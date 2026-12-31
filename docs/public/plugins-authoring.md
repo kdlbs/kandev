@@ -3993,6 +3993,28 @@ code-host plugins use the host's exact glyphs instead of copying SVG paths. Runt
 components remain host-owned; do not move or duplicate them in a plugin UI package. See
 `apps/web/lib/plugins/host-api.ts` for the exact current list.
 
+### Typed host.ui props
+
+The SDK ships prop types for the shared components it describes: Accordion,
+Alert, Badge, Button, Card, Checkbox, Collapsible, Combobox, Dialog, Drawer,
+DropdownMenu, Empty, Input, Kbd, Label, Pagination, Popover, Progress,
+ScrollArea, Select, Separator, SettingsCard, SettingsSection, Sheet, Skeleton,
+Spinner, Switch, Table, Tabs, Textarea, and Tooltip, each with its compound
+parts. Action, ActionGroup, PromptMentionText, SettingsRow, and the Workspace
+surfaces keep their dedicated public prop types. `PluginToastOptions` types
+the `host.toast` options and still accepts extra keys.
+
+TypeScript reports mistakes in TSX, in direct typed calls such as
+`host.ui.Tabs({ ... })`, and in a `props satisfies PluginButtonProps` check.
+`host.jsx` itself accepts any props and does not check them. A cast that
+contradicts the host component, such as a numeric `Select` value, now fails. If
+a test mocks a `host.ui` component with `{}` or a string, replace the mock with
+a function component or cast it through `as unknown as`.
+
+Components that remain untyped keep `unknown` props: Chart, ChangeRequest,
+Integration, PageTopbar, RichTextEditor, RichTextReadOnly, TaskCreateDialog,
+TaskRowIndicator, and WorkspaceScopedSection.
+
 Native integration settings also expose `IntegrationAuthStatusBanner`,
 `IntegrationEnabledControl`, `SettingsSection`, `SettingsCard`, and
 `WorkspaceScopedSection`. The host supplies the shared settings layout and
