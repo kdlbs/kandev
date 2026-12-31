@@ -8,7 +8,9 @@ import (
 
 type fakeProviderProcessReader struct {
 	*envCapableReader
-	providerErr error
+	providerErr  error
+	commandLines map[int][]string
+	commandErrs  map[int]error
 }
 
 func (r fakeProviderProcessReader) HasProviderWorkloadID(pid int, id string) (bool, error) {
@@ -16,6 +18,17 @@ func (r fakeProviderProcessReader) HasProviderWorkloadID(pid int, id string) (bo
 		return false, r.providerErr
 	}
 	return r.HasSessionID(pid, id)
+}
+
+func (r fakeProviderProcessReader) ReadCommandLine(pid int) ([]string, error) {
+	if err := r.commandErrs[pid]; err != nil {
+		return nil, err
+	}
+	args, ok := r.commandLines[pid]
+	if !ok {
+		return nil, errors.New("command line unavailable")
+	}
+	return append([]string(nil), args...), nil
 }
 
 func TestProviderProbeUnreadableWorkloadMarkerIsUnknown(t *testing.T) {

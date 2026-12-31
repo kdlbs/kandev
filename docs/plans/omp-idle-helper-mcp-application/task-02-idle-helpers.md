@@ -1,0 +1,129 @@
+---
+id: "02-idle-helpers"
+specification_version: 1
+title: "Ignore idle OMP helpers"
+status: done
+wave: 2
+depends_on: ["01-negotiated-version"]
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-AGENTS-MCP-APPLY-001
+acceptance_criteria:
+  - AC-AGENTS-MCP-APPLY-001.2
+  - AC-AGENTS-MCP-APPLY-001.3
+  - AC-AGENTS-MCP-APPLY-001.6
+  - AC-AGENTS-MCP-APPLY-001.7
+  - AC-AGENTS-MCP-APPLY-001.9
+system_design:
+  - ../../specs/agents/system-design/task-mcp-application.md
+  - ../../specs/agents/system-design/omp-idle-helpers.md
+---
+
+# Task 02: Ignore idle OMP helpers
+
+## Summary
+
+The provider workload probe ignores the Python runner, JavaScript eval process and daemon that OMP keeps between
+turns. Commands and services started through them still defer an MCP package change.
+
+## In scope
+
+- `ProbeOMPWorkloads` and its use for `omp-acp` on Linux and macOS.
+- A native test that runs a real OMP binary when one is supplied.
+- One sentence about lost interpreter variables in the public OMP documentation.
+
+## Out of scope
+
+- Windows, other agents and the turn-level background probe.
+- OMP job tracking in the ACP adapter.
+
+## Acceptance
+
+- Each helper alone gives `settled`. A lookalike command or an eval process below another child
+  gives `live`.
+- A child of a helper, a reparented member of an eval process group, and a marked daemon service give `live`.
+- With real OMP, a change applies after a Python, a JavaScript and a `bash` call, in the same conversation.
+
+## Scenarios
+
+```json
+{"version":1,"inputs":["apps/backend/internal/agentctl/server/process/probe/omp.go","apps/backend/internal/agentctl/server/process/probe/omp_test.go","apps/backend/internal/agentctl/server/process/probe/provider.go","apps/backend/internal/agentctl/server/process/probe/provider_test.go","apps/backend/internal/agentctl/server/process/probe/probe.go","apps/backend/internal/agentctl/server/process/provider_workloads.go","apps/backend/internal/agentctl/server/process/provider_workloads_linux.go","apps/backend/internal/agentctl/server/process/provider_workloads_common.go","apps/backend/internal/agentctl/server/process/provider_environment.go","apps/backend/internal/agentctl/server/api/provider_omp_conformance_test.go","apps/backend/internal/agentctl/server/api/provider_conformance_test.go","apps/backend/internal/agentctl/server/api/provider_native_peer_test.go","docs/public/agents-and-profiles.md"],"scenarios":[{"id":"helper-shapes","ac":["AC-AGENTS-MCP-APPLY-001.6","AC-AGENTS-MCP-APPLY-001.9"],"owner":"02-idle-helpers","setup":"Build process tables with each helper, lookalikes, children, a reparented group member, a daemon service and unreadable arguments","action":"Probe with the recorded settlement start","expected":"Only exact idle helpers settle and every other in-window process is live","check":"TestOMPWorkloads table cases","surfaces":[],"risk":"high","cadence":"early"},{"id":"native-omp","ac":["AC-AGENTS-MCP-APPLY-001.2","AC-AGENTS-MCP-APPLY-001.3","AC-AGENTS-MCP-APPLY-001.7","AC-AGENTS-MCP-APPLY-001.9"],"owner":"02-idle-helpers","setup":"Start real OMP in an isolated home with v2 preferred, tool approvals off and a scripted local model, then complete one Python, JavaScript or bash call","action":"Replace the MCP packages, and repeat after a cell and a named service that leave a command running","expected":"Idle sessions resume the same conversation with no extra session prompt and running commands keep blocking","check":"TestProviderReplacementOMP with KANDEV_OMP_MCP_CONFORMANCE_BIN set, a skipped run is not proof","prerequisites":["OMP 19.8.14 native binary","Python 3.8 or later"],"surfaces":[]}]}
+```
+
+## Verification
+
+The most consequential failure is hidden running work, because replacement ends it. The table cases and the two
+blocking native cases expose it. Set `KANDEV_OMP_MCP_CONFORMANCE_BIN` to a verified OMP 19.8.14 release binary.
+
+```bash
+: "${KANDEV_OMP_MCP_CONFORMANCE_BIN:?set the OMP binary path}"
+(cd apps/backend && go test ./internal/agentctl/server/process/probe -count=1)
+(cd apps/backend && go test ./internal/agentctl/server/process -run 'TestProviderReplacement' -count=1)
+(cd apps/backend && go test ./internal/agentctl/server/api -run 'TestProviderReplacementOMP' -count=1 -v)
+(cd apps/backend && GOOS=darwin GOARCH=arm64 go vet ./internal/agentctl/server/process/probe)
+(cd apps/backend && GOOS=windows GOARCH=amd64 go vet ./internal/agentctl/server/process/probe)
+```
+
+## Files likely touched
+
+- `apps/backend/internal/agentctl/server/process/probe/omp.go`
+- `apps/backend/internal/agentctl/server/process/probe/omp_test.go`
+- `apps/backend/internal/agentctl/server/process/provider_workloads.go`
+- `apps/backend/internal/agentctl/server/process/provider_workloads_linux.go`
+- `apps/backend/internal/agentctl/server/api/provider_omp_conformance_test.go`
+- `docs/public/agents-and-profiles.md`
+
+## Dependencies
+
+[Task 01](task-01-negotiated-version.md). Without it, a change that no longer waits stops the agent and fails.
+
+## Risks
+
+- OMP can ask for `bash` approval, which correctly blocks replacement. Set `tools.approvalMode: yolo` in the
+  fixture's `config.yml`.
+- OMP sends extra model requests for titles and routing hints. Answer the tool call only in a request that
+  offers the tool, and do not count all model requests.
+- The daemon outlives the provider. The fixture must end it.
+
+## Parallelism
+
+`sequential`
+
+## Inputs
+
+- [Recognized helpers](../../specs/agents/system-design/omp-idle-helpers.md#recognized-helpers) and
+  [work that still counts](../../specs/agents/system-design/omp-idle-helpers.md#work-that-still-counts)
+- `process/probe/cursor_linux.go`: `probeCursorProcess`, the matcher pattern to follow.
+- `process/probe/groups.go`: the interface that declares `ReadCommandLine`.
+- `process/probe/provider_test.go`: `fakeProviderProcessReader`, to extend with arguments.
+- `api/provider_acp_conformance_test.go`: `checkClaudeReplacement`, the native test pattern.
+- `api/provider_conformance_test.go`: `replaceConformancePackages` and `awaitConformanceTurn`.
+- `docs/public/agents-and-profiles.md`: the Oh My Pi part of "Inspect agent background work".
+
+## Results
+
+```json
+[
+  {
+    "id": "helper-shapes",
+    "attempt": 1,
+    "revision": "a26fdb844b+dirty",
+    "digest": "6d7dba1a94be7dcca5ef6f9ff270f93fcd477e64a10d675c3d6fc21c254a3a67",
+    "observed": "The OMP process table cases passed for idle Python, JavaScript and daemon helpers, lookalikes, nested helpers, descendants, a reparented eval group member, a marked daemon service and unreadable arguments.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/helper-shapes.txt"],
+    "sha256": {"/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/helper-shapes.txt": "4f87a245e504bb69df597896f6f600fc9b2de16cc545f75a7e2956fe2da41a71"},
+    "verdict": "pass"
+  },
+  {
+    "id": "native-omp",
+    "attempt": 1,
+    "revision": "a26fdb844b+dirty",
+    "digest": "6d7dba1a94be7dcca5ef6f9ff270f93fcd477e64a10d675c3d6fc21c254a3a67",
+    "observed": "With verified OMP 19.8.14 and Python 3.13, the native test selected ACP v1 after v2 preference, applied package changes after Python, JavaScript and Bash calls, retained the same session and prompt history, and rejected replacement while a named service was live. The API provider replacement suite passed.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/native-omp-focused.txt", "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/native-omp.txt"],
+    "sha256": {"/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/native-omp-focused.txt": "88ac28fc2522d7dbe8e780a95d5488eb1abaf29e84b1de7c543b9773219cc7d2", "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/native-omp.txt": "2f92e29c03dee2cf0f5d87bfd7604d1ffe39cc1eb6029a72b5555b225fc89005"},
+    "verdict": "pass"
+  }
+]
+```
