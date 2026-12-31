@@ -88,7 +88,13 @@ describe("chat card host context", () => {
     await Promise.all([first, second, latest]);
 
     expect(postCardData).toHaveBeenCalledTimes(1);
-    expect(postCardData).toHaveBeenCalledWith("workspace-1", "card-1", savedKey, finalNote);
+    expect(postCardData).toHaveBeenCalledWith(
+      "workspace-1",
+      "card-1",
+      savedKey,
+      finalNote,
+      expect.any(AbortSignal),
+    );
     expect(applySavedValue).toHaveBeenCalledWith(session, "card-1", savedKey, finalNote);
   });
 });

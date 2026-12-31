@@ -35,8 +35,8 @@ function savedWriter(
   }
   let writer = writers.get(cardId);
   if (writer) return writer;
-  writer = createSavedWriteQueue(async (key, value) => {
-    await postCardData(workspaceId, cardId, key, value);
+  writer = createSavedWriteQueue(async (key, value, options) => {
+    await postCardData(workspaceId, cardId, key, value, options?.signal);
     if (isLive()) host.applySavedValue(session, cardId, key, value);
   });
   writers.set(cardId, writer);
@@ -78,6 +78,7 @@ export function buildChatCardHostContext(
       if (!isLive()) return Promise.reject(new Error("Card is not live"));
       return savedWriter(session, cardId, session.workspaceId, isLive, host)(key, value);
     },
-    flushSaved: (key) => savedWriter(session, cardId, session.workspaceId, isLive, host).flush(key),
+    flushSaved: (key, options) =>
+      savedWriter(session, cardId, session.workspaceId, isLive, host).flush(key, options),
   };
 }

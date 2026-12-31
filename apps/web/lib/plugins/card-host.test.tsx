@@ -41,9 +41,12 @@ function deferred<T>() {
 
 function makeContext(overrides: Partial<CardHostContext> = {}) {
   let token = JSON.stringify([true, false]);
+  const keyedTokens = new Map<string, string>();
   const listeners = new Set<() => void>();
   const writeSaved = vi.fn<(...args: [string, unknown]) => Promise<void>>().mockResolvedValue();
-  const flushSaved = vi.fn<(...args: [string]) => Promise<void>>().mockResolvedValue();
+  const flushSaved = vi
+    .fn<(...args: [string, { interrupt?: boolean }?]) => Promise<void>>()
+    .mockResolvedValue();
   const context: CardHostContext = {
     workspaceId: WORKSPACE_ID,
     cardId: "card-1",
@@ -51,7 +54,7 @@ function makeContext(overrides: Partial<CardHostContext> = {}) {
     isLive: () => true,
     canReadTasks: () => true,
     canWriteTasks: () => true,
-    getSavedSnapshot: () => token,
+    getSavedSnapshot: (key) => keyedTokens.get(key) ?? token,
     subscribeSaved: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -64,13 +67,17 @@ function makeContext(overrides: Partial<CardHostContext> = {}) {
     context,
     writeSaved,
     flushSaved,
-    publishLoading() {
-      token = JSON.stringify([false, false]);
-      for (const listener of [...listeners]) listener();
+    publishLoading(key?: string) {
+      const next = JSON.stringify([false, false]);
+      if (key) keyedTokens.set(key, next);
+      else token = next;
+      for (const listener of listeners) listener();
     },
-    publishSaved(value: unknown) {
-      token = JSON.stringify([true, true, value]);
-      for (const listener of [...listeners]) listener();
+    publishSaved(value: unknown, key?: string) {
+      const next = JSON.stringify([true, true, value]);
+      if (key) keyedTokens.set(key, next);
+      else token = next;
+      for (const listener of listeners) listener();
     },
   };
 }
@@ -131,7 +138,7 @@ describe("card saved state", () => {
     act(() => hook.result.current[1](NEW_TYPED_VALUE));
     act(() => document.dispatchEvent(new Event("visibilitychange")));
     expect(saved.flushSaved).toHaveBeenCalledTimes(1);
-    expect(saved.flushSaved).toHaveBeenCalledWith(SAVED_KEY);
+    expect(saved.flushSaved).toHaveBeenCalledWith(SAVED_KEY, { interrupt: true });
 
     act(() => window.dispatchEvent(new Event("pagehide")));
     expect(saved.flushSaved).toHaveBeenCalledTimes(2);
@@ -227,6 +234,42 @@ describe("card saved writes", () => {
 
     saved.publishSaved("other tab");
     await waitFor(() => expect(result.current[0]).toBe("other tab"));
+  });
+
+  it("keeps values, pending failures, and writes scoped to the current key", async () => {
+    const pendingA = deferred<void>();
+    const writeSaved = vi.fn((key: string, _value: unknown) =>
+      key === "note.a" ? pendingA.promise : Promise.resolve(),
+    );
+    const saved = makeContext({ writeSaved });
+    saved.publishSaved("stored B", "note.b");
+    const card = buildCardV1(saved.context, createAppStore(), vi.fn());
+    let key = "note.a";
+    const hook = renderHook(() => card.useSaved(key, `initial ${key}`));
+
+    act(() => hook.result.current[1]("text A"));
+    expect(hook.result.current[0]).toBe("text A");
+    expect(writeSaved).toHaveBeenCalledWith("note.a", "text A");
+
+    key = "note.b";
+    hook.rerender();
+    expect(hook.result.current[0]).toBe("stored B");
+    act(() => hook.result.current[1]("text B"));
+    await waitFor(() => expect(hook.result.current[2].saving).toBe(false));
+    expect(hook.result.current[0]).toBe("text B");
+
+    await act(async () => pendingA.reject(new Error("offline")));
+    expect(hook.result.current[0]).toBe("text B");
+    expect(hook.result.current[2].error).toBe("");
+
+    key = "note.a";
+    hook.rerender();
+    expect(hook.result.current[0]).toBe("text A");
+    expect(hook.result.current[2].error).toBe("Could not save. Your change is still on this card.");
+    expect(writeSaved.mock.calls.map(([savedKey, value]) => [savedKey, value])).toEqual([
+      ["note.a", "text A"],
+      ["note.b", "text B"],
+    ]);
   });
 });
 
@@ -366,7 +409,34 @@ describe("card task moves", () => {
     await expect(Promise.all([firstResult, secondResult])).resolves.toEqual([true, true]);
   });
 
-  it("shows the server refusal and asks the person to open the task", async () => {
+  it("moves directly into a step that starts its agent, like a board drag", async () => {
+    mocks.fetchTask.mockResolvedValue({ id: TASK_ID, workflow_id: WORKFLOW_ID });
+    mocks.listWorkflowSteps.mockResolvedValue({
+      steps: [
+        {
+          id: "step-2",
+          name: "Start agent",
+          position: 2,
+          events: { on_enter: [{ type: "auto_start_agent" }] },
+        },
+      ],
+    });
+    const refreshOpenTasks = vi.fn().mockResolvedValue(undefined);
+    const card = buildCardV1(makeContext().context, createAppStore(), refreshOpenTasks);
+    const { result } = renderHook(() => card.useMoveTask());
+
+    await act(async () => {
+      expect(await result.current.run({ taskId: TASK_ID, step: "Start agent" })).toBe(true);
+    });
+
+    expect(mocks.moveTask).toHaveBeenCalledWith(TASK_ID, {
+      workflow_id: WORKFLOW_ID,
+      workflow_step_id: "step-2",
+    });
+    expect(refreshOpenTasks).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the card-specific refusal and asks the person to open the task", async () => {
     mocks.fetchTask.mockResolvedValue({ id: TASK_ID, workflow_id: WORKFLOW_ID });
     mocks.listWorkflowSteps.mockResolvedValue({
       steps: [{ id: "step-2", name: "Review", position: 2 }],
@@ -383,7 +453,6 @@ describe("card task moves", () => {
       workflow_id: WORKFLOW_ID,
       workflow_step_id: "step-2",
     });
-    expect(result.current.error).toContain("The server refused this move.");
-    expect(result.current.error).toContain("Open the task to move it.");
+    expect(result.current.error).toBe("Could not move the task. Open it to change its step.");
   });
 });

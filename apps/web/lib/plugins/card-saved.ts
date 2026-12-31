@@ -1,7 +1,13 @@
-export type SavedWrite = (key: string, value: unknown) => Promise<void>;
+export type SavedWrite = (
+  key: string,
+  value: unknown,
+  options?: { signal: AbortSignal },
+) => Promise<void>;
+
+export type SavedWriteFlushOptions = { interrupt?: boolean };
 
 export type SavedWriteQueue = SavedWrite & {
-  flush: (key?: string) => Promise<void>;
+  flush: (key?: string, options?: SavedWriteFlushOptions) => Promise<void>;
 };
 
 type Waiter = { resolve: () => void; reject: (error: unknown) => void };
@@ -10,7 +16,8 @@ type PendingWrite = {
   waiters: Waiter[];
   timer: ReturnType<typeof setTimeout> | null;
 };
-type KeyQueue = { pending?: PendingWrite; inFlight?: Promise<void> };
+type InFlightWrite = { promise: Promise<void>; controller: AbortController };
+type KeyQueue = { pending?: PendingWrite; inFlight?: InFlightWrite };
 
 const SAVE_DELAY_MS = 150;
 
@@ -27,33 +34,40 @@ export function createSavedWriteQueue(write: SavedWrite, delayMs = SAVE_DELAY_MS
     return queue;
   };
 
-  const dispatch = (key: string): Promise<void> => {
+  const dispatch = (key: string, interrupt = false): Promise<void> => {
     const queue = queues.get(key);
     if (!queue) return Promise.resolve();
     const pending = queue.pending;
-    if (!pending) return queue.inFlight ?? Promise.resolve();
+    if (!pending) return queue.inFlight?.promise ?? Promise.resolve();
     if (pending.timer !== null) clearTimeout(pending.timer);
     pending.timer = null;
     queue.pending = undefined;
 
-    const previous = queue.inFlight ?? Promise.resolve();
-    const request = previous.catch(() => undefined).then(() => write(key, pending.value));
-    queue.inFlight = request;
+    const previous = queue.inFlight;
+    if (interrupt) previous?.controller.abort();
+    const controller = new AbortController();
+    const request = interrupt
+      ? Promise.resolve().then(() => write(key, pending.value, { signal: controller.signal }))
+      : (previous?.promise ?? Promise.resolve())
+          .catch(() => undefined)
+          .then(() => write(key, pending.value, { signal: controller.signal }));
+    const inFlight = { promise: request, controller };
+    queue.inFlight = inFlight;
     void request
       .then(
         () => pending.waiters.forEach((waiter) => waiter.resolve()),
         (error: unknown) => pending.waiters.forEach((waiter) => waiter.reject(error)),
       )
       .finally(() => {
-        if (queue.inFlight === request) queue.inFlight = undefined;
+        if (queue.inFlight === inFlight) queue.inFlight = undefined;
         if (!queue.pending && !queue.inFlight) queues.delete(key);
       });
     return request;
   };
 
-  const drain = async (key: string): Promise<void> => {
+  const drain = async (key: string, interrupt = false): Promise<void> => {
     while (queues.has(key)) {
-      await dispatch(key);
+      await dispatch(key, interrupt);
       const queue = queues.get(key);
       if (!queue || (!queue.pending && !queue.inFlight)) return;
     }
@@ -77,9 +91,9 @@ export function createSavedWriteQueue(write: SavedWrite, delayMs = SAVE_DELAY_MS
     return saved;
   }) as SavedWriteQueue;
 
-  save.flush = async (key?: string) => {
+  save.flush = async (key?: string, options?: SavedWriteFlushOptions) => {
     const keys = key === undefined ? [...queues.keys()] : [key];
-    await Promise.all(keys.map(drain));
+    await Promise.all(keys.map((queuedKey) => drain(queuedKey, options?.interrupt)));
   };
 
   return save;

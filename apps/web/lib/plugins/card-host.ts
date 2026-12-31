@@ -1,9 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { createTask, fetchTask, listWorkflows, moveTask } from "@/lib/api/domains/kanban-api";
-import { getTaskMoveErrorMessage } from "@/components/task/task-move-error-message";
 import { listWorkflowSteps } from "@/lib/api/domains/workflow-api";
 import type { Workflow, WorkflowStep } from "@/lib/types/http";
 import type { StoreApi } from "zustand";
@@ -37,7 +36,7 @@ export type CardHostContext = {
   getSavedSnapshot(key: string): string;
   subscribeSaved(listener: () => void): () => void;
   writeSaved(key: string, value: unknown): Promise<void>;
-  flushSaved(key: string): Promise<void>;
+  flushSaved(key: string, options?: { interrupt?: boolean }): Promise<void>;
 };
 
 export type CardV1Api = {
@@ -60,6 +59,14 @@ export type CardV1Api = {
 };
 
 type SavedSnapshot = { loaded: boolean; hasValue: boolean; value?: unknown };
+type LocalSavedValue<T> = {
+  value: T;
+  token: string;
+  dirty: boolean;
+  generation: number;
+  saving: boolean;
+  error: string;
+};
 
 function parseSavedSnapshot(snapshot: string): SavedSnapshot {
   try {
@@ -77,27 +84,31 @@ function useSaved<T>(context: CardHostContext, key: string, initial: T) {
     () => context.getSavedSnapshot(key),
   );
   const remote = parseSavedSnapshot(token);
-  const [value, setValue] = useState<T>(() => (remote.hasValue ? (remote.value as T) : initial));
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const currentValue = useRef(value);
-  const initialValue = useRef(initial);
-  const generation = useRef(0);
-  const dirty = useRef(false);
+  const keyedValues = useRef(new Map<string, LocalSavedValue<T>>());
+  const [, rerender] = useReducer((version: number) => version + 1, 0);
   const { t } = useTranslation("plugins");
-
-  currentValue.current = value;
-
-  useEffect(() => {
-    if (dirty.current) return;
-    const next = remote.hasValue ? (remote.value as T) : initialValue.current;
-    currentValue.current = next;
-    setValue(next);
-  }, [key, token]);
+  let local = keyedValues.current.get(key);
+  if (!local) {
+    local = {
+      value: remote.hasValue ? (remote.value as T) : initial,
+      token,
+      dirty: false,
+      generation: 0,
+      saving: false,
+      error: "",
+    };
+    keyedValues.current.set(key, local);
+  } else if (local.token !== token) {
+    local.token = token;
+    if (!local.dirty) {
+      local.value = remote.hasValue ? (remote.value as T) : initial;
+      local.error = "";
+    }
+  }
 
   useEffect(() => {
     const flush = () => {
-      void context.flushSaved(key).catch(() => undefined);
+      void context.flushSaved(key, { interrupt: true }).catch(() => undefined);
     };
     const flushWhenHidden = () => {
       if (document.visibilityState === "hidden") flush();
@@ -115,42 +126,45 @@ function useSaved<T>(context: CardHostContext, key: string, initial: T) {
     (next: T | ((previous: T) => T)) => {
       if (!remote.loaded) return;
       const nextValue =
-        typeof next === "function" ? (next as (previous: T) => T)(currentValue.current) : next;
-      const requestGeneration = ++generation.current;
-      currentValue.current = nextValue;
-      dirty.current = true;
-      setValue(nextValue);
-      setError("");
+        typeof next === "function" ? (next as (previous: T) => T)(local!.value) : next;
+      const requestGeneration = ++local!.generation;
+      local!.value = nextValue;
+      local!.dirty = true;
+      local!.error = "";
+      rerender();
       if (!context.isLive()) {
-        dirty.current = false;
-        setSaving(false);
+        local!.dirty = false;
+        local!.saving = false;
+        rerender();
         return;
       }
-      setSaving(true);
+      local!.saving = true;
       void context
         .writeSaved(key, nextValue)
         .then(() => {
-          if (generation.current !== requestGeneration) return;
-          dirty.current = false;
-          setSaving(false);
-          setError("");
+          if (local!.generation !== requestGeneration) return;
+          local!.dirty = false;
+          local!.saving = false;
+          local!.error = "";
+          rerender();
         })
         .catch(() => {
-          if (generation.current !== requestGeneration) return;
-          setSaving(false);
-          setError(t("chatCardSavedValueError"));
+          if (local!.generation !== requestGeneration) return;
+          local!.saving = false;
+          local!.error = t("chatCardSavedValueError");
+          rerender();
         });
     },
-    [context, key, remote.loaded, t],
+    [context, key, local, remote.loaded, rerender, t],
   );
 
   return [
-    value,
+    local.value,
     setSavedValue,
     {
       loading: !remote.loaded,
-      saving,
-      error,
+      saving: local.saving,
+      error: local.error,
     },
   ] as [T, (next: T | ((previous: T) => T)) => void, CardSavedState];
 }
@@ -384,15 +398,8 @@ export function buildCardV1(
         assertCanWrite(context);
         try {
           await moveTask(task.id, payload);
-        } catch (error) {
-          const message = getTaskMoveErrorMessage(error, t("task:taskMoveErrorGeneric"), (key) =>
-            t(key),
-          );
-          throw new CardTaskError(
-            "chatCardMoveOpenTask",
-            undefined,
-            `${message} ${t("chatCardMoveOpenTask")}`,
-          );
+        } catch {
+          throw new CardTaskError("chatCardMoveOpenTask");
         }
         await refreshOpenTasks().catch(() => undefined);
       },
