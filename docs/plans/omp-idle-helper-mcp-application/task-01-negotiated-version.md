@@ -115,6 +115,17 @@ None.
     "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/negotiated-version.txt"],
     "sha256": {"/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/negotiated-version.txt": "3cd370dfd3e8b18fb219399941e772983b0060e74b1d17ede718b85722d38ee7"},
     "verdict": "pass"
+  },
+  {
+    "id": "negotiated-version",
+    "attempt": 4,
+    "revision": "7f0d6efb3120f79aa925b79ac58f4113536364aa",
+    "digest": "34b166db117983682249cd654fea092fa790da0f294b70a7af8d8a0be37b6bc9",
+    "observed": "The focused process and API provider replacement suites passed at the current inputs. V1 and v2 successors used their negotiated ACP versions, and each replacement advanced one process generation.",
+    "resolution": "The focused replacement tests were rerun with the work order's -trimpath commands.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-01-process.txt", "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-01-api.txt"],
+    "sha256": {"/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-01-process.txt": "816451dd1be3f9a0b73051c08e6690ac0298181f9c9941089f4f2eafa14a84bb", "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-01-api.txt": "4316c272c773044f84c9389672cbffc80241dd8a9ff5ef8ca6fc000dd272a59d"},
+    "verdict": "pass"
   }
 ]
 ```

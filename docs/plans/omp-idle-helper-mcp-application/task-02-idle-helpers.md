@@ -155,6 +155,28 @@ export KANDEV_OMP_MCP_CONFORMANCE_BIN
       "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/review/native-omp-2.txt": "038c8912d911527e8a025b654eb919e1048c7e62d5ea6b8cde0eb9092aaf4343"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "helper-shapes",
+    "attempt": 3,
+    "revision": "7f0d6efb3120f79aa925b79ac58f4113536364aa",
+    "digest": "268a50f647c3e47832fc4f1414a36f3708479b7e65380fa04a07def6975fa996",
+    "observed": "The complete probe package passed with the Python runner filename lookalike remaining live. Darwin/arm64 and Windows/amd64 vet checks also passed.",
+    "resolution": "The Python runner predicate now requires its directory prefix and runner filename prefix and suffix.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-02-probe.txt", "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-02-vet-darwin.txt", "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-02-vet-windows.txt"],
+    "sha256": {"/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-02-probe.txt": "0bc524cf144b03b2e1256b402610f1f0062fb01862fb9433173380377dd27d5f", "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-02-vet-darwin.txt": "daee31efd370e5069eb11270b578b4b3b0fdf05c40059c7a65a9e192da732eb2", "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-02-vet-windows.txt": "151eef06ababe9ee938ef5d1908a47b9619bdd20b4247f740d03b010eee4af71"},
+    "verdict": "pass"
+  },
+  {
+    "id": "native-omp",
+    "attempt": 3,
+    "revision": "7f0d6efb3120f79aa925b79ac58f4113536364aa",
+    "digest": "268a50f647c3e47832fc4f1414a36f3708479b7e65380fa04a07def6975fa996",
+    "observed": "With OMP 19.8.14, the native test preserved the conversation and verified package refresh through OMP bash commands. After a diagnostics-only replacement, diagnostics returned 0 and configuration returned 127; after a configuration-only replacement, configuration returned 0 and diagnostics returned 127. Live background work and a named service continued to block replacement.",
+    "resolution": "The native test now checks the included and excluded package commands after both replacement directions.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-01-api.txt"],
+    "sha256": {"/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-01-api.txt": "4316c272c773044f84c9389672cbffc80241dd8a9ff5ef8ca6fc000dd272a59d"},
+    "verdict": "pass"
   }
 ]
 ```
