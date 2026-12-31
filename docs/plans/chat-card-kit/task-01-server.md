@@ -1,0 +1,104 @@
+---
+id: "01-server"
+specification_version: 1
+title: "Task 01 · One card type, abilities, saved data and agent text"
+status: pending
+wave: 1
+depends_on: []
+finishes_after: []
+plan: plan.md
+requirements:
+  - REQ-PLUGINS-CARDKIT-001
+  - REQ-PLUGINS-CARDKIT-002
+  - REQ-PLUGINS-CARDKIT-003
+acceptance_criteria:
+  - AC-PLUGINS-CARDKIT-001.3
+  - AC-PLUGINS-CARDKIT-002.2
+  - AC-PLUGINS-CARDKIT-003.1
+  - AC-PLUGINS-CARDKIT-003.2
+system_design:
+  - ../../specs/plugins/system-design/chat-home-card-kit.md
+---
+
+# Task 01 · One card type, abilities, saved data and agent text
+
+## Summary
+
+The checker accepts one card environment with every building block, derives abilities, and the server stores per-card data. Checkout: chat-plugins-task-li (Go). One commit per bullet.
+
+## In scope
+
+- `env.d.ts` + `card.d.ts` from the contract; one module template; no required frame; `status`/`tasks` drafts check against it; delete the two old type files.
+- Ability derivation, conditional binding, union approval and `Reads` containment.
+- `cardEntry.Saved`, the data route with limits, `saved` in state.
+- Starters, `types` in create and detail results, shorter tool descriptions.
+
+## Out of scope
+
+- Any file under `apps/web`.
+
+## Acceptance
+
+- Both old starters, the board example and the four new starters compile with the real compiler.
+- A view that only names a write function needs Allow for `tasks.write`; approvals saved by the current build still allow their versions.
+- Saved data survives edit, Remove then Undo and reload; rejects a removed or never-live card, oversize values and the 33rd key; leaves `revision` and `pending` unchanged.
+
+## Scenarios
+
+```json
+{"version":1,"inputs":["apps/backend/internal/plugins/recipes/env.d.ts","apps/backend/internal/plugins/recipes/card.d.ts","apps/backend/internal/plugins/recipes/status.d.ts","apps/backend/internal/plugins/recipes/tasks.d.ts","apps/backend/internal/plugins/recipes/board.tsx","apps/backend/internal/plugins/recipes/todo.tsx","apps/backend/internal/plugins/recipes/notes.tsx","apps/backend/internal/plugins/recipes/summary.tsx","apps/backend/internal/plugins/recipe_registry.go","apps/backend/internal/plugins/check.go","apps/backend/internal/plugins/card_abilities.go","apps/backend/internal/plugins/card_abilities_test.go","apps/backend/internal/plugins/card_approval.go","apps/backend/internal/plugins/card_store.go","apps/backend/internal/plugins/card_data.go","apps/backend/internal/plugins/card_data_test.go","apps/backend/internal/plugins/card_handlers.go","apps/backend/internal/plugins/draft.go","apps/backend/internal/mcp/server/plugin_tools.go"],"scenarios":[{"id":"abilities","ac":["AC-PLUGINS-CARDKIT-001.3","AC-PLUGINS-CARDKIT-003.2"],"setup":"old journal with a tasks approval","action":"apply versions needing less, same and more","expected":"only more asks","check":"Go TestCardAbilities","surfaces":[],"risk":"high","cadence":"early","owner":"01-server"},{"id":"saved","ac":["AC-PLUGINS-CARDKIT-002.2"],"setup":"live, pending and removed cards","action":"write through the route","expected":"limits and lifecycle as designed","check":"Go TestCardData","surfaces":[],"owner":"01-server"},{"id":"starters","ac":["AC-PLUGINS-CARDKIT-003.1","AC-PLUGINS-CARDKIT-003.2"],"setup":"real compiler","action":"check every starter and old draft source","expected":"all compile; binding matches abilities","check":"Go TestCardStarters","surfaces":[],"owner":"01-server"}]}
+```
+
+## Verification
+
+```bash
+cd apps/backend && go test -trimpath -tags fts5 ./internal/plugins -run 'Card|Recipe|Check|Draft' -count=1
+cd apps/backend && go test -trimpath -tags fts5 ./internal/mcp/... -run 'Plugin|HomeCard|Builtin' -count=1
+git diff --name-only HEAD~4 | grep '\.go$' | xargs -r gofmt -l
+```
+
+## Files likely touched
+
+- `apps/backend/internal/plugins/recipes/env.d.ts`
+- `apps/backend/internal/plugins/recipes/card.d.ts`
+- `apps/backend/internal/plugins/recipes/status.d.ts`
+- `apps/backend/internal/plugins/recipes/tasks.d.ts`
+- `apps/backend/internal/plugins/recipes/board.tsx`
+- `apps/backend/internal/plugins/recipes/todo.tsx`
+- `apps/backend/internal/plugins/recipes/notes.tsx`
+- `apps/backend/internal/plugins/recipes/summary.tsx`
+- `apps/backend/internal/plugins/recipe_registry.go`
+- `apps/backend/internal/plugins/check.go`
+- `apps/backend/internal/plugins/card_abilities.go`
+- `apps/backend/internal/plugins/card_abilities_test.go`
+- `apps/backend/internal/plugins/card_approval.go`
+- `apps/backend/internal/plugins/card_store.go`
+- `apps/backend/internal/plugins/card_data.go`
+- `apps/backend/internal/plugins/card_data_test.go`
+- `apps/backend/internal/plugins/card_handlers.go`
+- `apps/backend/internal/plugins/draft.go`
+- `apps/backend/internal/mcp/server/plugin_tools.go`
+
+## Dependencies
+
+None to start. The [contract](../../specs/plugins/system-design/chat-home-card-kit.md#contract) is the interface between the two orders.
+
+## Risks
+
+- The compiler may accept only the fixed file names; if so concatenate env and card types.
+- `card_store.go` copies entry fields in three places; `saved` must not be lost by any of them.
+- The data route must not reuse the 4 KiB body limit.
+
+## Parallelism
+
+parallel with the other order, in a separate checkout
+
+## Inputs
+
+[Design](../../specs/plugins/system-design/chat-home-card-kit.md).
+
+## Resume
+
+## Results
+
+Pending.
