@@ -29,6 +29,10 @@ function liveSnapshot(): ChatCardSnapshot {
   };
 }
 
+function setContainerWidth(width: number) {
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+}
+
 function renderColumn() {
   return render(
     <ChatCardHomeColumn
@@ -41,7 +45,10 @@ function renderColumn() {
   );
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("ChatCardHomeColumn", () => {
   it("looks like plain Home when there is no card", () => {
@@ -57,6 +64,7 @@ describe("ChatCardHomeColumn", () => {
       undoing: false,
     };
     state.mobile = false;
+    setContainerWidth(1088);
     renderColumn();
     expect(screen.getByTestId("chat-body")).not.toBeNull();
     expect(screen.getByTestId("recent")).not.toBeNull();
@@ -64,19 +72,36 @@ describe("ChatCardHomeColumn", () => {
     expect(document.querySelector("[data-home-column]")?.className).toContain("max-w-2xl");
   });
 
-  it("places the live card beside chat on desktop", () => {
+  it("places the live card beside chat on wide desktop containers", () => {
     state.snapshot = liveSnapshot();
     state.mobile = false;
+    setContainerWidth(1088);
     renderColumn();
     expect(screen.getByTestId("chat-body")).not.toBeNull();
     expect(screen.getByTestId("card-body")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Undo" })).not.toBeNull();
-    expect(document.querySelector("[data-home-column]")?.className).toContain("md:max-w-6xl");
+    expect(screen.getByTestId("chat-card-side").className).toContain("w-80");
+    expect(screen.queryByTestId("chat-card-row")).toBeNull();
+    const wrapper = document.querySelector("[data-home-column] .max-w-\\[63\\.5rem\\]");
+    expect(wrapper?.className).toContain("gap-6");
+    expect(wrapper?.querySelector(".max-w-2xl")).not.toBeNull();
+  });
+
+  it("uses the phone title row on narrow desktop containers", () => {
+    state.snapshot = liveSnapshot();
+    state.mobile = false;
+    setContainerWidth(800);
+    renderColumn();
+    expect(screen.getByTestId("chat-body")).not.toBeNull();
+    expect(screen.queryByTestId("card-body")).toBeNull();
+    expect(screen.getByTestId("chat-card-row")).not.toBeNull();
+    expect(document.querySelector("[data-home-column]")?.className).toContain("max-w-2xl");
   });
 
   it("opens the phone title row as a full view with Back and Undo", () => {
     state.snapshot = liveSnapshot();
     state.mobile = true;
+    setContainerWidth(358);
     renderColumn();
     expect(screen.getByTestId("chat-body")).not.toBeNull();
     expect(screen.queryByTestId("card-body")).toBeNull();

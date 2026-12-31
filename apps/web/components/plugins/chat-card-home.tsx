@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useState, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { IconChevronRight } from "@tabler/icons-react";
 import { cn } from "@kandev/ui/utils";
@@ -14,9 +21,11 @@ import {
 } from "@/lib/plugins/chat-card";
 import { ChatCardPanel } from "./chat-card-panel";
 
+const WIDE_MIN_WIDTH = 1016;
 const HOME_COLUMN =
   "relative mx-auto w-full max-w-2xl [@media(min-height:561px)]:mt-[max(-16dvh,calc(-1*var(--home-error,0px)))]";
-const HOME_COLUMN_WITH_CARD = cn(HOME_COLUMN, "md:max-w-6xl");
+const HOME_COLUMN_ROOT =
+  "relative mx-auto w-full [@media(min-height:561px)]:mt-[max(-16dvh,calc(-1*var(--home-error,0px)))]";
 const RECENT_POSITION = "absolute inset-x-0 top-full mt-6 md:[@media(max-height:560px)]:static";
 
 type ChatCardHomeColumnProps = {
@@ -33,6 +42,24 @@ function focusHomeComposer(): void {
     "textarea, input, [contenteditable='true'], button",
   );
   (target ?? composer)?.focus();
+}
+
+function useWideContainer(ref: RefObject<HTMLDivElement | null>): boolean {
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const update = () => setWide(element.clientWidth >= WIDE_MIN_WIDTH);
+    update();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", update);
+      return () => window.removeEventListener("resize", update);
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  return wide;
 }
 
 function PhoneCardRow({ snapshot, onOpen }: { snapshot: ChatCardSnapshot; onOpen: () => void }) {
@@ -52,39 +79,36 @@ function PhoneCardRow({ snapshot, onOpen }: { snapshot: ChatCardSnapshot; onOpen
   );
 }
 
-/** Places the live chat card beside chat on desktop and in flow on a phone. */
-export function ChatCardHomeColumn({
+type CardActions = {
+  onUndo: () => void;
+  onRetry: () => void;
+  onBackToChat: () => void;
+};
+
+function CompactColumn({
   columnRef,
-  workspaceId,
+  snapshot,
+  liveId,
+  isMobile,
+  openCardId,
+  setOpenCardId,
   keyboardOpen,
   body,
   recent,
-}: ChatCardHomeColumnProps) {
-  const snapshot = useChatCard();
-  const { isMobile } = useResponsiveBreakpoint();
-  const [openCardId, setOpenCardId] = useState<string | null>(null);
-  useEffect(() => {
-    if (!isMobile || snapshot.phase !== "live") setOpenCardId(null);
-  }, [isMobile, snapshot.phase]);
-  const owned = snapshot.workspaceId === null || snapshot.workspaceId === workspaceId;
-  const active = owned && snapshot.phase !== "empty";
-  if (!active) {
-    return (
-      <div ref={columnRef} data-home-column="" className={HOME_COLUMN}>
-        {body}
-        {!keyboardOpen && <div className={RECENT_POSITION}>{recent}</div>}
-      </div>
-    );
-  }
-  const onUndo = () => void undoChatCard();
-  const onRetry = () => retryChatCard();
-  const onBackToChat = () => {
-    dismissRemovedCard();
-    focusHomeComposer();
-  };
-  const liveId = snapshot.phase === "live" ? (snapshot.card?.id ?? null) : null;
-  const fullViewOpen = isMobile && liveId !== null && openCardId === liveId;
-  if (fullViewOpen) {
+  actions,
+}: {
+  columnRef: RefObject<HTMLDivElement | null>;
+  snapshot: ChatCardSnapshot;
+  liveId: string | null;
+  isMobile: boolean;
+  openCardId: string | null;
+  setOpenCardId: (id: string | null) => void;
+  keyboardOpen: boolean;
+  body: ReactNode;
+  recent: ReactNode;
+  actions: CardActions;
+}) {
+  if (liveId !== null && openCardId === liveId) {
     return (
       <div ref={columnRef} data-home-column="" className={HOME_COLUMN}>
         {body}
@@ -96,50 +120,135 @@ export function ChatCardHomeColumn({
             snapshot={snapshot}
             variant="phone-full"
             onBack={() => setOpenCardId(null)}
-            onUndo={onUndo}
-            onRetry={onRetry}
-            onBackToChat={onBackToChat}
+            onUndo={actions.onUndo}
+            onRetry={actions.onRetry}
+            onBackToChat={actions.onBackToChat}
           />
         </div>
       </div>
     );
   }
-  if (isMobile) {
+  return (
+    <div ref={columnRef} data-home-column="" className={HOME_COLUMN}>
+      {body}
+      <div className="mt-6">
+        {liveId !== null ? (
+          <PhoneCardRow snapshot={snapshot} onOpen={() => setOpenCardId(liveId)} />
+        ) : (
+          <ChatCardPanel
+            snapshot={snapshot}
+            variant={isMobile ? "phone" : "desktop"}
+            onUndo={actions.onUndo}
+            onRetry={actions.onRetry}
+            onBackToChat={actions.onBackToChat}
+          />
+        )}
+      </div>
+      {!keyboardOpen && <div className={RECENT_POSITION}>{recent}</div>}
+    </div>
+  );
+}
+
+function WideColumn({
+  columnRef,
+  snapshot,
+  keyboardOpen,
+  body,
+  recent,
+  actions,
+}: {
+  columnRef: RefObject<HTMLDivElement | null>;
+  snapshot: ChatCardSnapshot;
+  keyboardOpen: boolean;
+  body: ReactNode;
+  recent: ReactNode;
+  actions: CardActions;
+}) {
+  return (
+    <div ref={columnRef} data-home-column="" className={cn(HOME_COLUMN_ROOT, "@container")}>
+      <div className="mx-auto flex w-full max-w-[63.5rem] items-start justify-center gap-6">
+        <div className="relative w-full max-w-2xl min-w-0 shrink-0">
+          {body}
+          {!keyboardOpen && <div className={RECENT_POSITION}>{recent}</div>}
+        </div>
+        <div className="w-80 shrink-0" data-testid="chat-card-side">
+          <ChatCardPanel
+            snapshot={snapshot}
+            variant="desktop"
+            onUndo={actions.onUndo}
+            onRetry={actions.onRetry}
+            onBackToChat={actions.onBackToChat}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Places the live chat card beside chat on wide containers and in flow below it otherwise. */
+export function ChatCardHomeColumn({
+  columnRef,
+  workspaceId,
+  keyboardOpen,
+  body,
+  recent,
+}: ChatCardHomeColumnProps) {
+  const snapshot = useChatCard();
+  const { isMobile } = useResponsiveBreakpoint();
+  const wide = useWideContainer(columnRef);
+  const compact = isMobile || !wide;
+  const [openCardId, setOpenCardId] = useState<string | null>(null);
+  const wasActive = useRef(false);
+  const owned = snapshot.workspaceId === null || snapshot.workspaceId === workspaceId;
+  const active = owned && snapshot.phase !== "empty";
+  const liveId = snapshot.phase === "live" ? (snapshot.card?.id ?? null) : null;
+  useEffect(() => {
+    if (!compact || snapshot.phase !== "live") setOpenCardId(null);
+  }, [compact, snapshot.phase]);
+  useEffect(() => {
+    if (wasActive.current && !active) focusHomeComposer();
+    wasActive.current = active;
+  }, [active]);
+  if (!active) {
     return (
       <div ref={columnRef} data-home-column="" className={HOME_COLUMN}>
         {body}
-        <div className="mt-6">
-          {liveId !== null ? (
-            <PhoneCardRow snapshot={snapshot} onOpen={() => setOpenCardId(liveId)} />
-          ) : (
-            <ChatCardPanel
-              snapshot={snapshot}
-              variant="phone"
-              onUndo={onUndo}
-              onRetry={onRetry}
-              onBackToChat={onBackToChat}
-            />
-          )}
-        </div>
         {!keyboardOpen && <div className={RECENT_POSITION}>{recent}</div>}
       </div>
     );
   }
+  const actions: CardActions = {
+    onUndo: () => void undoChatCard(),
+    onRetry: () => retryChatCard(),
+    onBackToChat: () => {
+      dismissRemovedCard();
+      focusHomeComposer();
+    },
+  };
+  if (compact) {
+    return (
+      <CompactColumn
+        columnRef={columnRef}
+        snapshot={snapshot}
+        liveId={liveId}
+        isMobile={isMobile}
+        openCardId={openCardId}
+        setOpenCardId={setOpenCardId}
+        keyboardOpen={keyboardOpen}
+        body={body}
+        recent={recent}
+        actions={actions}
+      />
+    );
+  }
   return (
-    <div ref={columnRef} data-home-column="" className={HOME_COLUMN_WITH_CARD}>
-      <div className="grid grid-cols-2 items-start gap-6">
-        <div className="relative min-w-0">
-          {body}
-          {!keyboardOpen && <div className={RECENT_POSITION}>{recent}</div>}
-        </div>
-        <ChatCardPanel
-          snapshot={snapshot}
-          variant="desktop"
-          onUndo={onUndo}
-          onRetry={onRetry}
-          onBackToChat={onBackToChat}
-        />
-      </div>
-    </div>
+    <WideColumn
+      columnRef={columnRef}
+      snapshot={snapshot}
+      keyboardOpen={keyboardOpen}
+      body={body}
+      recent={recent}
+      actions={actions}
+    />
   );
 }
