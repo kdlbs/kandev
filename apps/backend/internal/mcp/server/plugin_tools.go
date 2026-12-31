@@ -42,8 +42,9 @@ const (
 	pluginCreateDescription   = "Create a draft for a Home card: a small card on the user's Home. Use when the user asks to make, add, or show a card, widget, badge, agent status, task list, or task board on Home. Recipes: status (the selected agent's name, state, and an Open chat button) and tasks (read-only; the workspace's open tasks as a list or step board). Edit the returned starter source, then call check_home_card_kandev and apply_home_card_kandev. Check returns located errors to fix. The draft stays private until apply_home_card_kandev and the person's open Kandev window make it live. Components: " + pluginAuthoringComponents + ". No imports, no style or className. The returned starter is the example."
 	pluginCheckDescription    = "Save and check a Home card draft after editing its title or source. Use to rename the card, change the badge or layout, or fix located errors. Recipes: status (chat agent status) and tasks (read-only; reads the workspace's open tasks). Check returns located errors to fix, a saved revision and digest, or a conflict when the draft changed. Call apply_home_card_kandev with the revision and digest. The draft stays private until apply_home_card_kandev and the person's open Kandev window make it live. Components: " + pluginAuthoringComponents + ". No imports, no style or className. Example board for the tasks recipe:\n" + pluginBoardExample
 	pluginListDescription     = "List the user's Home card state and your Home card drafts. Use first when the user refers to the card on Home, asks to rename or change it, or asks to undo it. The card state shows the live card, its title, revision, and whether Undo can restore the previous card. Give id to read one draft with its source and diagnostics."
-	pluginApplyDescription    = "Put a checked Home card draft on the user's Home. Use after check_home_card_kandev to make the first card live, or to rename or change the live card. Pass the current card revision from list_home_cards_kandev as baseSelection, or 0 before the first card. Returns pending; the person's open Kandev window makes it live. Call list_home_cards_kandev to confirm. To rename, call check_home_card_kandev with the new title, then apply_home_card_kandev. A card that reads tasks waits until the person clicks Allow on Home: tell them, and do not apply again while it is pending. If they choose Not now, the last status is declined."
-	pluginRollbackDescription = "Undo the last Home card change once. Use when the user asks to undo or revert it. Restores the previous card, or removes the first card at once; it cannot remove a card that has a previous version. Returns pending when it restores a previous card; call list_home_cards_kandev to confirm."
+	pluginApplyDescription    = "Put a checked Home card draft on the user's Home. Use after check_home_card_kandev to make the first card live, or to rename or change the live card. Pass the current card revision from list_home_cards_kandev as baseSelection, or 0 before the first card. Returns pending; the person's open Kandev window makes it live. Call list_home_cards_kandev to confirm. To rename, call check_home_card_kandev with the new title, then apply_home_card_kandev. Applying a new card after a card was removed discards the removed card, so it can no longer be undone. A card that reads tasks waits until the person clicks Allow on Home: tell them, and do not apply again while it is pending. If they choose Not now, the last status is declined."
+	pluginRollbackDescription = "Undo the last Home card change once. Use when the user asks to undo or revert it, or to restore a removed Home card. Restores the previous or removed card, or removes the first card at once; it cannot remove a card that has a previous version. Returns pending when it restores a card; call list_home_cards_kandev to confirm."
+	pluginRemoveDescription   = "Remove a Home card from the user's Home at once. Use when the user asks to remove, delete, or take down a card. Pass the card id and current revision from list_home_cards_kandev as baseSelection. Returns removed; Undo can bring the card back once. Works after a second person joins. Call list_home_cards_kandev to confirm."
 )
 
 // registerPluginAuthoringTools advertises the private draft tools only when the
@@ -112,10 +113,23 @@ func (s *Server) registerPluginAuthoringTools() {
 			mcp.WithIdempotentHintAnnotation(true),
 			mcp.WithOpenWorldHintAnnotation(false),
 			mcp.WithString(pluginRequestIDArg, mcp.Required(), mcp.Description("Unique request id for safe retries.")),
-			mcp.WithString(pluginDraftIDArg, mcp.Required(), mcp.Description("Draft id of the live Home card from list_home_cards_kandev.")),
-			mcp.WithNumber(pluginBaseSelectionArg, mcp.Required(), mcp.Description("Current live Home card revision from list_home_cards_kandev.")),
+			mcp.WithString(pluginDraftIDArg, mcp.Required(), mcp.Description("Draft id of the live or removed Home card from list_home_cards_kandev.")),
+			mcp.WithNumber(pluginBaseSelectionArg, mcp.Required(), mcp.Description("Current Home card revision from list_home_cards_kandev.")),
 		),
 		s.wrapSensitiveHandler("undo_home_card_kandev", s.rollbackPluginHandler()),
+	)
+	s.mcpServer.AddTool(
+		mcp.NewTool("remove_home_card_kandev",
+			mcp.WithDescription(pluginRemoveDescription),
+			mcp.WithReadOnlyHintAnnotation(false),
+			mcp.WithDestructiveHintAnnotation(false),
+			mcp.WithIdempotentHintAnnotation(true),
+			mcp.WithOpenWorldHintAnnotation(false),
+			mcp.WithString(pluginRequestIDArg, mcp.Required(), mcp.Description("Unique request id for safe retries.")),
+			mcp.WithString(pluginDraftIDArg, mcp.Required(), mcp.Description("Home card draft id from list_home_cards_kandev.")),
+			mcp.WithNumber(pluginBaseSelectionArg, mcp.Required(), mcp.Description("Current Home card revision from list_home_cards_kandev.")),
+		),
+		s.wrapSensitiveHandler("remove_home_card_kandev", s.removePluginHandler()),
 	)
 }
 
@@ -222,6 +236,26 @@ func (s *Server) rollbackPluginHandler() server.ToolHandlerFunc {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
 		return s.requestPluginTool(ctx, ws.ActionMCPRollbackPlugin, map[string]interface{}{
+			pluginRequestIDArg: requestID, pluginDraftIDArg: id, pluginBaseSelectionArg: baseSelection,
+		})
+	}
+}
+
+func (s *Server) removePluginHandler() server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		requestID, err := requiredPluginString(req, pluginRequestIDArg)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		id, err := requiredPluginString(req, pluginDraftIDArg)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		baseSelection, err := pluginSelectionArgument(req)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		return s.requestPluginTool(ctx, ws.ActionMCPRemovePlugin, map[string]interface{}{
 			pluginRequestIDArg: requestID, pluginDraftIDArg: id, pluginBaseSelectionArg: baseSelection,
 		})
 	}

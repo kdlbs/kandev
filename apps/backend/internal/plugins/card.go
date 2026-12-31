@@ -43,8 +43,15 @@ type CardApplyRequest struct {
 	BaseSelection uint64
 }
 
-// CardRollbackRequest asks to undo the latest change.
+// CardRollbackRequest asks to undo the latest change or restore a removed card.
 type CardRollbackRequest struct {
+	RequestID     string
+	ID            string
+	BaseSelection uint64
+}
+
+// CardRemoveRequest asks to take one card off Home. Undo can bring it back once.
+type CardRemoveRequest struct {
 	RequestID     string
 	ID            string
 	BaseSelection uint64
@@ -219,8 +226,20 @@ func (s *CardStore) newPending(kind string, target CardVersion, base uint64) *ca
 	}
 }
 
+// rollbackTarget reports whether the request names a live card or a removed
+// card that Undo can bring back.
+func rollbackTarget(record *cardRecord, id string) bool {
+	if record.Current != nil {
+		return id == "" || record.Current.DraftID == id
+	}
+	if record.Previous == nil || !record.CanUndo {
+		return false
+	}
+	return id == "" || record.Previous.DraftID == id
+}
+
 // Rollback undoes the latest change once. A first card is removed at once;
-// restoring a previous version waits for the browser like an apply.
+// restoring a previous or removed version waits for the browser like an apply.
 func (s *CardStore) Rollback(author Author, req CardRollbackRequest) (CardState, error) {
 	if err := validateDraftAuthor(author); err != nil {
 		return CardState{}, err
@@ -238,7 +257,7 @@ func (s *CardStore) Rollback(author Author, req CardRollbackRequest) (CardState,
 	if done, err := record.replayed(req.RequestID, hash); done || err != nil {
 		return record.state(), err
 	}
-	if record.Current == nil || (req.ID != "" && record.Current.DraftID != req.ID) {
+	if !rollbackTarget(record, req.ID) {
 		return CardState{}, ErrDraftNotFound
 	}
 	if record.Revision != req.BaseSelection {
@@ -257,6 +276,105 @@ func (s *CardStore) Rollback(author Author, req CardRollbackRequest) (CardState,
 	} else {
 		record.Pending = s.newPending(CardKindRollback, *record.Previous, record.Revision)
 		record.Last = &CardOutcome{Operation: record.Pending.Operation, Kind: CardKindRollback, Status: CardStatusPending}
+	}
+	if author.SessionID != "" {
+		record.sequence++
+		record.changed = record.sequence
+		record.session = author.SessionID
+	}
+	record.remember(req.RequestID, hash)
+	if err := s.save(record); err != nil {
+		return CardState{}, err
+	}
+	s.notify()
+	return record.state(), nil
+}
+
+type cardRemoveTarget struct {
+	live        bool
+	dropApprove bool
+	draftID     string
+}
+
+// cardRemoveTarget finds the live or waiting card that Remove names.
+func findCardRemoveTarget(record *cardRecord, id string) (cardRemoveTarget, bool) {
+	if record.Current != nil {
+		if id != "" && record.Current.DraftID != id {
+			return cardRemoveTarget{}, false
+		}
+		return cardRemoveTarget{live: true, draftID: record.Current.DraftID}, true
+	}
+	p := record.Pending
+	if p == nil {
+		return cardRemoveTarget{}, false
+	}
+	if p.Kind == CardKindApply {
+		if id != "" && p.Target.DraftID != id {
+			return cardRemoveTarget{}, false
+		}
+		return cardRemoveTarget{dropApprove: true, draftID: p.Target.DraftID}, true
+	}
+	if p.Kind == CardKindRollback && record.Previous != nil {
+		if id != "" && record.Previous.DraftID != id && p.Target.DraftID != id {
+			return cardRemoveTarget{}, false
+		}
+		return cardRemoveTarget{draftID: record.Previous.DraftID}, true
+	}
+	return cardRemoveTarget{}, false
+}
+
+func dropCardApprovals(approvals []cardApproval, draftID string) []cardApproval {
+	if draftID == "" {
+		return approvals
+	}
+	kept := approvals[:0]
+	for _, approval := range approvals {
+		if approval.DraftID != draftID {
+			kept = append(kept, approval)
+		}
+	}
+	return kept
+}
+
+// Remove takes a card off Home at once, including after a second person joins.
+// A live card moves to Previous; a never-live card is deleted. Pending changes
+// and browser claims for it are dropped.
+func (s *CardStore) Remove(author Author, req CardRemoveRequest) (CardState, error) {
+	if err := validateDraftAuthor(author); err != nil {
+		return CardState{}, err
+	}
+	if strings.TrimSpace(req.RequestID) == "" {
+		return CardState{}, draftValidation("requestId is required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record, err := s.load(author)
+	if err != nil {
+		return CardState{}, err
+	}
+	hash := draftPayloadHash(CardKindRemove, req.ID, strconv.FormatUint(req.BaseSelection, 10))
+	if done, err := record.replayed(req.RequestID, hash); done || err != nil {
+		return record.state(), err
+	}
+	target, ok := findCardRemoveTarget(record, req.ID)
+	if !ok {
+		return CardState{}, ErrDraftNotFound
+	}
+	if record.Revision != req.BaseSelection {
+		return CardState{}, cardBusy(record, "the card has changed; list and retry")
+	}
+	if target.live {
+		record.Previous, record.CanUndo = record.Current, true
+	} else {
+		record.CanUndo = record.Previous != nil
+		if target.dropApprove {
+			record.Approvals = dropCardApprovals(record.Approvals, target.draftID)
+		}
+	}
+	record.Current, record.Pending = nil, nil
+	record.Revision++
+	record.Last = &CardOutcome{
+		Operation: uuid.NewString(), Kind: CardKindRemove, Status: CardStatusRemoved,
 	}
 	if author.SessionID != "" {
 		record.sequence++

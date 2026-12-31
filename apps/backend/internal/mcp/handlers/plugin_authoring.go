@@ -57,6 +57,7 @@ func pluginAuthoringContext(
 type pluginCards interface {
 	Apply(ctx context.Context, author plugins.Author, req plugins.CardApplyRequest) (plugins.CardState, error)
 	Rollback(author plugins.Author, req plugins.CardRollbackRequest) (plugins.CardState, error)
+	Remove(author plugins.Author, req plugins.CardRemoveRequest) (plugins.CardState, error)
 	State(viewer plugins.Author) (plugins.CardState, error)
 }
 
@@ -85,6 +86,7 @@ func (h *Handlers) registerPluginAuthoringHandlers(d mcpActionRegistrar) {
 	}
 	d.RegisterFunc(ws.ActionMCPApplyPlugin, h.handleApplyPlugin)
 	d.RegisterFunc(ws.ActionMCPRollbackPlugin, h.handleRollbackPlugin)
+	d.RegisterFunc(ws.ActionMCPRemovePlugin, h.handleRemovePlugin)
 }
 
 func (h *Handlers) handleCreatePlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -219,28 +221,57 @@ func (h *Handlers) handleApplyPlugin(ctx context.Context, msg *ws.Message) (*ws.
 	return h.pluginDraftResponse(msg, result, callErr)
 }
 
+type pluginCardSelection struct {
+	requestID     string
+	id            string
+	baseSelection uint64
+}
+
+func pluginCardSelectionFields(fields map[string]json.RawMessage) (pluginCardSelection, error) {
+	if err := pluginAllowFields(fields, "requestId", "id", "baseSelection"); err != nil {
+		return pluginCardSelection{}, err
+	}
+	requestID, err := pluginStringField(fields, "requestId", true)
+	if err != nil {
+		return pluginCardSelection{}, err
+	}
+	id, err := pluginStringField(fields, "id", true)
+	if err != nil {
+		return pluginCardSelection{}, err
+	}
+	baseSelection, err := pluginSelectionField(fields)
+	if err != nil {
+		return pluginCardSelection{}, err
+	}
+	return pluginCardSelection{requestID: requestID, id: id, baseSelection: baseSelection}, nil
+}
+
 func (h *Handlers) handleRollbackPlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
 	fields, author, response, err := pluginAuthoringContext(ctx, msg, h.pluginAuthorizer)
 	if response != nil || err != nil {
 		return response, err
 	}
-	if err := pluginAllowFields(fields, "requestId", "id", "baseSelection"); err != nil {
-		return canvasBadRequest(msg, err.Error())
-	}
-	requestID, err := pluginStringField(fields, "requestId", true)
-	if err != nil {
-		return canvasBadRequest(msg, err.Error())
-	}
-	id, err := pluginStringField(fields, "id", true)
-	if err != nil {
-		return canvasBadRequest(msg, err.Error())
-	}
-	baseSelection, err := pluginSelectionField(fields)
+	selection, err := pluginCardSelectionFields(fields)
 	if err != nil {
 		return canvasBadRequest(msg, err.Error())
 	}
 	result, callErr := h.pluginCards.Rollback(author, plugins.CardRollbackRequest{
-		RequestID: requestID, ID: id, BaseSelection: baseSelection,
+		RequestID: selection.requestID, ID: selection.id, BaseSelection: selection.baseSelection,
+	})
+	return h.pluginDraftResponse(msg, result, callErr)
+}
+
+func (h *Handlers) handleRemovePlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
+	fields, author, response, err := pluginAuthoringContext(ctx, msg, h.pluginAuthorizer)
+	if response != nil || err != nil {
+		return response, err
+	}
+	selection, err := pluginCardSelectionFields(fields)
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	result, callErr := h.pluginCards.Remove(author, plugins.CardRemoveRequest{
+		RequestID: selection.requestID, ID: selection.id, BaseSelection: selection.baseSelection,
 	})
 	return h.pluginDraftResponse(msg, result, callErr)
 }

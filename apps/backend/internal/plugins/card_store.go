@@ -40,6 +40,7 @@ const (
 
 	CardKindApply    = "apply"
 	CardKindRollback = "rollback"
+	CardKindRemove   = "remove"
 
 	CardStatusPending  = "pending"
 	CardStatusApplied  = "applied"

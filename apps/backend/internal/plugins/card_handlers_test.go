@@ -77,6 +77,7 @@ func TestCardHandlersRequireIdentity(t *testing.T) {
 		{http.MethodPost, "confirm"},
 		{http.MethodPost, "fail"},
 		{http.MethodPost, "undo"},
+		{http.MethodPost, "remove"},
 	}
 	for _, tc := range paths {
 		var body any
@@ -114,6 +115,10 @@ func TestCardHandlersDenyForbiddenCases(t *testing.T) {
 	requireDataCode(t, rec, http.StatusForbidden, dataCodeDenied)
 	rec = cardHandlerRequest(t, router, http.MethodPost, "undo", map[string]any{
 		"workspaceId": "ws-1", "revision": 1, "requestId": "r1",
+	})
+	requireDataCode(t, rec, http.StatusForbidden, dataCodeDenied)
+	rec = cardHandlerRequest(t, router, http.MethodPost, "remove", map[string]any{
+		"workspaceId": "ws-1", "id": "chat-1", "revision": 1, "requestId": "r1",
 	})
 	requireDataCode(t, rec, http.StatusForbidden, dataCodeDenied)
 
@@ -215,4 +220,35 @@ func TestCardHandlersValidateMutationBody(t *testing.T) {
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+func TestCardHandlersRemoveRoute(t *testing.T) {
+	synthetic := dataSyntheticUser()
+	router, _, cards, drafts := newCardHandlerEnv(t, true, &synthetic)
+	author := Author{UserID: synthetic.UserID, Synthetic: true, WorkspaceID: "ws-1"}
+	live, candidate, _ := publishCard(t, cards, drafts, author, "chat-1", "My agent", []byte("module-a"), 0)
+	rec := cardHandlerRequest(t, router, http.MethodPost, "remove", map[string]any{
+		"workspaceId": "ws-1", "id": candidate.ID, "revision": live.Revision, "requestId": "remove-1",
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Header().Get("Cache-Control"), "private, no-store")
+	removed := decodeCardValue[CardState](t, rec)
+	require.Nil(t, removed.Card)
+	require.True(t, removed.CanUndo)
+	require.Equal(t, live.Revision+1, removed.Revision)
+	require.NotNil(t, removed.Last)
+	require.Equal(t, CardKindRemove, removed.Last.Kind)
+	require.Equal(t, CardStatusRemoved, removed.Last.Status)
+
+	rec = cardHandlerRequest(t, router, http.MethodGet, "module/"+candidate.Digest+"?workspace_id=ws-1", nil)
+	requireDataCode(t, rec, http.StatusNotFound, "notFound")
+
+	rec = cardHandlerRequest(t, router, http.MethodPost, "undo", map[string]any{
+		"workspaceId": "ws-1", "revision": removed.Revision, "requestId": "undo-1",
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	restoring := decodeCardValue[CardState](t, rec)
+	require.Nil(t, restoring.Card)
+	require.NotNil(t, restoring.Pending)
+	require.Equal(t, candidate.Digest, restoring.Pending.Target.Digest)
 }
