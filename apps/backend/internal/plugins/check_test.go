@@ -189,6 +189,7 @@ func TestRecipeCheckCompilerDiagnostics(t *testing.T) {
 		{"type", "view.tsx(2,12): error TS2322: Type '\"oops\"' is not assignable to type '\"ok\"'.\n", "type", "TS2322", 2, 12},
 		{"continuation", "view.tsx(1,2): error TS2322: Bad.\n  Property 'x' does not exist.\n", "type", "TS2322", 1, 2},
 		{"status declaration", "status.d.ts(3,1): error TS2304: Cannot find name 'X'.\n", "type", "type_error", 1, 1},
+		{"mixed with status declaration", "view.tsx(2,3): error TS2322: Bad.\nstatus.d.ts(1,1): error TS2304: Missing.\n", "type", "TS2322", 2, 3},
 		{"unparsable", "something broke\n", "type", "type_error", 1, 1},
 		{"empty log", "", "type", "type_error", 1, 1},
 	}

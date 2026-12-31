@@ -176,7 +176,6 @@ var tsErrorLine = regexp.MustCompile(`^([^\s(]+)\((\d+),(\d+)\): error (TS\d+): 
 
 func compileDiagnostics(log string) []CheckDiagnostic {
 	var diags []CheckDiagnostic
-	generic := false
 	for _, raw := range strings.Split(log, "\n") {
 		line := strings.TrimRight(raw, "\r")
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
@@ -184,7 +183,6 @@ func compileDiagnostics(log string) []CheckDiagnostic {
 		}
 		match := tsErrorLine.FindStringSubmatch(line)
 		if match == nil || match[1] != viewFileName {
-			generic = true
 			continue
 		}
 		lineNo, _ := strconv.Atoi(match[2])
@@ -198,7 +196,7 @@ func compileDiagnostics(log string) []CheckDiagnostic {
 			Code: match[4], Message: truncateMessage(match[5]),
 		})
 	}
-	if generic || len(diags) == 0 {
+	if len(diags) == 0 {
 		return []CheckDiagnostic{{
 			Phase: phaseType, File: viewFileName, Line: 1, Column: 1,
 			Code: "type_error", Message: "The view could not be type checked",
