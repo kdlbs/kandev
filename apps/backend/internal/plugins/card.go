@@ -223,6 +223,7 @@ func cardOutcomeView(outcome *CardOutcome) *CardOutcome {
 	}
 	view := *outcome
 	view.ID, view.Title = "", ""
+	view.ResultAt = nil
 	return &view
 }
 
@@ -385,11 +386,17 @@ func enforceRemovedLimit(r *cardRecord) {
 func enforceLeftoverLimit(r *cardRecord) {
 	for {
 		count, oldest := 0, -1
+		var oldestAt time.Time
 		for i, entry := range r.entries {
 			if entryLeftover(entry) {
 				count++
-				if oldest < 0 {
+				resultAt := time.Time{}
+				if entry.Last != nil && entry.Last.ResultAt != nil {
+					resultAt = *entry.Last.ResultAt
+				}
+				if oldest < 0 || resultAt.Before(oldestAt) {
 					oldest = i
+					oldestAt = resultAt
 				}
 			}
 		}

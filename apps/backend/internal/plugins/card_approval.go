@@ -91,6 +91,7 @@ func (s *CardStore) Decline(viewer Author, operation string) (CardState, error) 
 	record.Last = &CardOutcome{
 		Operation: operation, Kind: record.Pending.Kind, Status: CardStatusDeclined,
 		ID: record.Pending.Target.DraftID, Title: record.Pending.Target.Title,
+		ResultAt: cardResultAt(s.now()),
 	}
 	record.Pending = nil
 	if err := s.save(record); err != nil {

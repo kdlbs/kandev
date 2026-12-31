@@ -179,6 +179,87 @@ func TestCardLeftoverLimitDropsOldestAndApprovals(t *testing.T) {
 	store.mu.Unlock()
 }
 
+func TestCardLeftoverLimitUsesMostRecentResultTime(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-a", "ws-1", false)
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	store.now = func() time.Time { return now }
+
+	decline := func(id string, revision int64) {
+		t.Helper()
+		candidate := drafts.addTasks(author, id, revision, []byte("module-"+id))
+		suffix := "-first"
+		if revision > 1 {
+			suffix = "-again"
+		}
+		applied := applyCard(t, store, author, "apply-"+id+suffix, id, revision, candidate.Digest, 0)
+		_, err := store.Decline(author, applied.Pending.Operation)
+		require.NoError(t, err)
+		now = now.Add(time.Minute)
+	}
+
+	decline("card-a", 1)
+	decline("card-b", 1)
+	decline("card-c", 1)
+	decline("card-a", 2)
+	decline("card-d", 1)
+
+	state, err := store.State(author)
+	require.NoError(t, err)
+	require.Len(t, state.Leftovers, 3)
+	ids := make([]string, 0, len(state.Leftovers))
+	for _, view := range state.Leftovers {
+		ids = append(ids, view.ID)
+	}
+	require.ElementsMatch(t, []string{"card-a", "card-c", "card-d"}, ids)
+
+	raw, err := json.Marshal(state)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "resultAt")
+}
+
+func TestCardJournalKeepsStoredIDsForOlderOutcomes(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-a", "ws-1", false)
+	owner := cardOwnerOf(author)
+	journal := cardJournal{
+		Version: cardJournalVersion,
+		Owner:   owner,
+		Cards: []cardEntry{
+			{
+				ID:      "live-id",
+				Current: &CardVersion{DraftID: "live-id", Title: "Live"},
+				Last:    &CardOutcome{Operation: "old-live-result", Kind: CardKindApply, Status: CardStatusFailed},
+			},
+			{
+				ID:       "removed-id",
+				Previous: &CardVersion{DraftID: "removed-id", Title: "Removed"},
+				CanUndo:  true,
+				Last:     &CardOutcome{Operation: "old-removed-result", Kind: CardKindApply, Status: CardStatusExpired},
+			},
+		},
+	}
+	data, err := json.Marshal(journal)
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(store.cardDir(owner), 0o700))
+	require.NoError(t, os.WriteFile(store.journalPath(owner), data, 0o600))
+
+	loaded, err := store.load(author)
+	require.NoError(t, err)
+	loaded.selectEntry(0)
+	require.NoError(t, store.save(loaded))
+	loaded.selectEntry(1)
+	require.NoError(t, store.save(loaded))
+
+	data, err = os.ReadFile(store.journalPath(owner))
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(data, &journal))
+	require.Equal(t, "live-id", journal.Cards[0].ID)
+	require.Equal(t, "removed-id", journal.Cards[1].ID)
+}
+
 func TestCardApplySingleEntryFallbackOnlyEmpty(t *testing.T) {
 	t.Run("live entry", func(t *testing.T) {
 		drafts := newFakeCardDrafts()
