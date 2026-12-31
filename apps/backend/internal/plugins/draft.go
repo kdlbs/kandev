@@ -21,7 +21,7 @@ import (
 )
 
 // DraftStore keeps private authoring drafts as plain files below
-// <pluginsDir>/drafts. No file under it is served, installed or executed.
+// <pluginsDir>/.drafts. No file under it is served, installed or executed.
 // Every result and error leaves out filesystem paths.
 type DraftStore struct {
 	mu      sync.Mutex
@@ -34,7 +34,7 @@ type draftChecker interface {
 }
 
 const (
-	draftDirName       = "drafts"
+	draftDirName       = ".drafts" // no plugin id starts with a dot
 	draftRevisionsName = "revisions"
 	draftRequestsName  = ".requests"
 	draftRecordName    = "record.json"

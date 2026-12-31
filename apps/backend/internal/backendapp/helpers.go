@@ -2969,7 +2969,7 @@ func registerMCPAndDebugRoutes(
 	if access := newPluginAuthorAccess(p.config, p.authSvc, p.taskSvc); access != nil && p.homeDir != "" {
 		pluginsDir := filepath.Join(p.homeDir, "plugins")
 		drafts := plugins.NewDraftStore(pluginsDir, plugins.NewRecipeChecker(tscompiler.New(tscompiler.Options{
-			Dir: filepath.Join(pluginsDir, "compiler"),
+			Dir: filepath.Join(pluginsDir, ".compiler"),
 		})))
 		mcpHandlers.SetPluginAuthoring(access, drafts)
 	}
