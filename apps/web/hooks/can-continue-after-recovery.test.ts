@@ -35,6 +35,10 @@ describe("canContinueAfterRecovery", () => {
   it.each<[string, Message[]]>([
     ["without a boot record", []],
     ["after a fresh start", [boot({ is_resuming: false })]],
+    [
+      "after a fresh start followed by a resumed boot",
+      [boot({ id: "fresh-agent-boot", is_resuming: false }), boot()],
+    ],
     ["after a failed resume", [boot({ status: "failed" })]],
     ["after a later user message", [boot(), laterMessage({ author_type: "user" })]],
     ["after later agent output", [boot(), laterMessage({ type: "message", content: "Done." })]],

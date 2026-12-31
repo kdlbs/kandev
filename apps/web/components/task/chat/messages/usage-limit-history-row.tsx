@@ -30,13 +30,11 @@ export function UsageLimitHistoryRow({
   detailFields: readonly SessionErrorDetailsField[];
 }) {
   const { t } = useTranslation();
+  const detailsId = useId();
+  const [detailsExpanded, setDetailsExpanded] = useState(false);
   const provider = metadata?.provider_name || t("chat:providerQuotaProviderFallback");
-  const title = t("chat:providerQuotaTitle", { provider });
   const errorStamp = metadata?.recovery_stamp ?? metadata?.error_stamp;
-  const canContinue =
-    status === "resolved" &&
-    Boolean(errorStamp && comment.session_id && comment.task_id) &&
-    canContinueAfterRecovery(messages, comment);
+  const continuation = usageLimitContinuation(status, errorStamp, comment, messages);
   const detailText = usageLimitDetailsText(metadata, detailFields, t);
 
   return (
@@ -49,22 +47,54 @@ export function UsageLimitHistoryRow({
         <div className="flex min-w-0 flex-1 items-start gap-2">
           <IconClock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <p className="wrap-anywhere" data-testid="usage-limit-history-sentence">
-            {title}. {t("chat:usageLimitTurnUnfinished")}
+            {t("chat:usageLimitHistorySentence", { provider })}
           </p>
         </div>
-        {detailText && <UsageLimitHistoryDetails text={detailText} />}
-        {canContinue && comment.task_id && comment.session_id && errorStamp && (
+        {detailText && (
+          <button
+            type="button"
+            aria-expanded={detailsExpanded}
+            aria-controls={detailsId}
+            data-testid="usage-limit-history-details-summary"
+            className="min-h-7 shrink-0 cursor-pointer whitespace-nowrap text-xs text-muted-foreground underline-offset-4 hover:underline max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+            onClick={() => setDetailsExpanded((open) => !open)}
+          >
+            {detailsExpanded ? t("task:hideDetails") : t("task:showDetails")}
+          </button>
+        )}
+        {continuation && (
           <TurnErrorActions
-            taskId={comment.task_id}
-            sessionId={comment.session_id}
-            stamp={errorStamp}
+            taskId={continuation.taskId}
+            sessionId={continuation.sessionId}
+            stamp={continuation.stamp}
             showDismiss={false}
             className="flex min-w-0 flex-wrap items-center gap-2 max-md:w-full md:max-w-1/2"
           />
         )}
       </div>
+      {detailText && detailsExpanded ? (
+        <UsageLimitHistoryDetailsPanel id={detailsId} text={detailText} />
+      ) : null}
     </div>
   );
+}
+
+function usageLimitContinuation(
+  status: "resolved" | "dismissed" | null,
+  stamp: string | undefined,
+  comment: Message,
+  messages: readonly Message[] | undefined,
+) {
+  if (
+    status !== "resolved" ||
+    !stamp ||
+    !comment.task_id ||
+    !comment.session_id ||
+    !canContinueAfterRecovery(messages, comment)
+  ) {
+    return null;
+  }
+  return { taskId: comment.task_id, sessionId: comment.session_id, stamp };
 }
 
 function usageLimitDetailsText(
@@ -83,48 +113,32 @@ function usageLimitDetailsText(
   return [providerMessage, model, identifiers].filter(Boolean).join("\n").slice(0, 4096);
 }
 
-function UsageLimitHistoryDetails({ text }: { text: string }) {
+function UsageLimitHistoryDetailsPanel({ id, text }: { id: string; text: string }) {
   const { t } = useTranslation();
-  const detailsId = useId();
-  const [expanded, setExpanded] = useState(false);
   const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
   const copy = async () => {
     setCopyStatus((await copyToClipboard(text)) ? "copied" : "failed");
   };
 
   return (
-    <div className="min-w-0 shrink-0">
-      <button
-        type="button"
-        aria-expanded={expanded}
-        aria-controls={detailsId}
-        data-testid="usage-limit-history-details-summary"
-        className="min-h-7 cursor-pointer whitespace-nowrap text-xs text-muted-foreground underline-offset-4 hover:underline max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-        onClick={() => setExpanded((open) => !open)}
-      >
-        {expanded ? t("task:hideDetails") : t("task:showDetails")}
-      </button>
-      {expanded && (
-        <div id={detailsId} className="mt-2 ml-6 min-w-0" data-testid="usage-limit-history-details">
-          <pre className="w-full min-w-0 whitespace-pre-wrap wrap-anywhere border-l-2 border-border pl-3 font-mono text-[11px] leading-relaxed">
-            {text}
-          </pre>
-          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void copy()}
-              className={controlSizingClassName("standard", "w-full cursor-pointer md:w-auto")}
-            >
-              {t("task:copyRecoveryDetails")}
-            </Button>
-            <span role="status" aria-live="polite">
-              {copyStatus === "copied" ? t("task:recoveryDetailsCopied") : null}
-              {copyStatus === "failed" ? t("task:recoveryDetailsCopyFailed") : null}
-            </span>
-          </div>
-        </div>
-      )}
+    <div id={id} className="mt-2 ml-6 min-w-0" data-testid="usage-limit-history-details">
+      <pre className="w-full min-w-0 whitespace-pre-wrap wrap-anywhere border-l-2 border-border pl-3 font-mono text-[11px] leading-relaxed">
+        {text}
+      </pre>
+      <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => void copy()}
+          className={controlSizingClassName("standard", "w-full cursor-pointer md:w-auto")}
+        >
+          {t("task:copyRecoveryDetails")}
+        </Button>
+        <span role="status" aria-live="polite">
+          {copyStatus === "copied" ? t("task:recoveryDetailsCopied") : null}
+          {copyStatus === "failed" ? t("task:recoveryDetailsCopyFailed") : null}
+        </span>
+      </div>
     </div>
   );
 }

@@ -40,12 +40,15 @@ limit. After a resume, the row offers **Continue** for the unfinished turn.
 - **Continue** submits one `continue` message, whatever the reset time, and is
   present only when the resumed row still ends the conversation.
 
-## UI mocks
+## UI views
 
-[mocks.html](mocks.html), views `ui-01` (desktop) and `ui-02` (phone), criteria
-001.16 and 001.17. Required order: sentence, Show details, **Continue**. Details
-start closed. The row has no badge or warning colour. Phone can wrap the two
-controls below the sentence, with targets of at least 44 px.
+- `ui-01`: desktop with details closed and open, criteria 001.16 and 001.17.
+- `ui-02`: phone with details closed and open, then the row after Continue,
+  criteria 001.16 and 001.17.
+
+Required order: sentence, Show details, **Continue**. Details start closed. The
+row has no badge or warning colour. Phone can wrap the two controls below the
+sentence, with targets of at least 44 px.
 
 ## Scenarios
 
@@ -75,7 +78,7 @@ controls below the sentence, with targets of at least 44 px.
     "apps/web/src/locales/zh-hk/chat.json",
     "apps/web/src/locales/zh-tw/chat.json",
     "docs/public/agents-and-profiles.md",
-    "docs/plans/usage-limit-history-row/mocks.html"
+    ".changelog/pr-6570.json"
   ],
   "scenarios": [
     {
@@ -89,10 +92,7 @@ controls below the sentence, with targets of at least 44 px.
       "action": "Open details, choose Continue, then reload",
       "expected": "The row names the limit and its details show the provider message; one continue message starts a turn, the draft stays, Continue is absent afterwards and nothing overflows",
       "check": "provider-quota-recovery.spec.ts and mobile-provider-quota-recovery.spec.ts",
-      "surfaces": [
-        "desktop",
-        "phone"
-      ]
+      "surfaces": ["desktop", "phone"]
     },
     {
       "id": "continue-eligibility",
@@ -169,6 +169,16 @@ None.
   `e2e/helpers/session-error-recovery-ui.ts`, which seeds `recovery_resolutions`.
 
 ## Results
+
+Review correction TDD: the fresh-start then resumed-boot case first returned
+`true`, and the Japanese whole-sentence assertion first showed the hard-coded
+ASCII period. Both fail against the old implementation and pass with the new
+boot check and whole-sentence translation key. The long unbroken diagnostic
+first exceeded the chat bounds in both browser projects; moving the expanded
+panel below the flex header fixed the layout. The initial ASCII diagnostic test
+fixture was sanitized, so the final fixture uses a long Unicode token. One
+phone rerun collided with a concurrent E2E server on port 18090 and failed
+before the row assertion; the final full phone run used `E2E_PORT_OFFSET=28`.
 
 ```json
 [
@@ -305,6 +315,130 @@ None.
     },
     "verdict": "pass",
     "resolution": "Added the approved mock to the shared scenario inputs and reran the focused unit suite."
+  },
+  {
+    "id": "continue-after-limit",
+    "attempt": 4,
+    "revision": "99a7a89b8e270da58b8e656b3e702ba139b3d383+dirty",
+    "digest": "0eb7aa7ee9222fb19e5bb04a94cb0b9262815c95ca4241e8dbd16ce66bae1be3",
+    "commands": [
+      "pnpm --dir apps/web e2e:run --host --project chromium e2e/tests/session/provider-quota-recovery.spec.ts",
+      "E2E_PORT_OFFSET=28 pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome e2e/tests/session/mobile-provider-quota-recovery.spec.ts"
+    ],
+    "environment": "CAPTURE_PR_ASSETS=1; inherited KANDEV_FEATURES_* variables unset; mobile E2E_PORT_OFFSET=28.",
+    "observed": "All 4 desktop and 4 phone provider-quota cases passed. The long unbroken diagnostic stayed inside the chat bounds on both viewports with no document overflow. Continue sent exactly one visible message, disappeared after the turn, and left the draft in the composer before reload; after reload the row remained and the persisted continue message was present.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-review-fix-20261231/e2e-desktop-final.log",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-review-fix-20261231/e2e-phone-final-isolated.log",
+      "apps/web/.pr-assets/provider-quota-recovery-desktop-usage-limit-history-explains-the-unfinished-turn-and-continues-once--usage-limit-history-row-desktop.png",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone-details.png",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone.png",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone-after-continue.png"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-review-fix-20261231/e2e-desktop-final.log": "4537d8d2454963b9da699d7a86aa7e2c8ed9c763b86d22fc89821778daf1f5ff",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-review-fix-20261231/e2e-phone-final-isolated.log": "625c0dc8a6d229cd52bbfa96c0beac22ee41411c8cb3a64d8a7220099746e666",
+      "apps/web/.pr-assets/provider-quota-recovery-desktop-usage-limit-history-explains-the-unfinished-turn-and-continues-once--usage-limit-history-row-desktop.png": "b15e50d6dfee66bc19f4f7632807cd8dfb380af9f302a70fcd0aa3b85113e812",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone-details.png": "87802ffaa1308657fcf3e82e8679310bf50271d25f0aacb7ee177562b1530976",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone.png": "579fe6707289fe8269f53aa1187d4e664e872463418fa4b2fb31596d45610eeb",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone-after-continue.png": "29282f8b959f33d5e90c2f003ce959925fb2cdddeadb73f69f927f849b995eb2"
+    },
+    "verdict": "pass",
+    "resolution": "Moved the expanded panel below the flex header and captured the four intended desktop and phone states. The isolated phone E2E run passed after the shared host's default port was occupied.",
+    "review": {
+      "desktop": {
+        "capture": "apps/web/.pr-assets/provider-quota-recovery-desktop-usage-limit-history-explains-the-unfinished-turn-and-continues-once--usage-limit-history-row-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The sentence, details toggle and Continue remain together in the row header; expanded details use the available row width.",
+        "visual_verdict": "pass",
+        "visual": "The long provider diagnostic wraps within the desktop chat, and the row controls stay visible."
+      },
+      "phone": {
+        "capture": "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone-details.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The long diagnostic stays below the row header while Continue remains reachable on the phone.",
+        "visual_verdict": "pass",
+        "visual": "The expanded diagnostic wraps within the phone chat; the captured details, closed row and after-Continue states have no horizontal overflow."
+      }
+    }
+  },
+  {
+    "id": "continue-eligibility",
+    "attempt": 3,
+    "revision": "99a7a89b8e270da58b8e656b3e702ba139b3d383+dirty",
+    "digest": "0eb7aa7ee9222fb19e5bb04a94cb0b9262815c95ca4241e8dbd16ce66bae1be3",
+    "command": "cd apps && pnpm --filter @kandev/web exec vitest run components/task/chat/messages/action-message-recovery.test.tsx components/task/chat/messages/usage-limit-history-row.test.tsx components/task/chat/messages/turn-error-actions.test.tsx hooks/can-continue-after-recovery.test.ts",
+    "observed": "The fresh-start followed by resumed-boot regression first failed against the old helper; after the fix, all 4 focused files and 49 tests passed. The Japanese whole-sentence punctuation regression also passed with the full-sentence locale key.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-review-fix-20261231/unit-final-latest.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-review-fix-20261231/unit-final-latest.log": "3695458357d158b6a1582c58ccb688f9d6aece4d897aea9e3929e0dbe05f0cb6"
+    },
+    "verdict": "pass",
+    "resolution": "Reject continuation if any later agent boot is a fresh start and translate the whole history sentence per locale."
+  },
+  {
+    "id": "continue-after-limit",
+    "attempt": 5,
+    "revision": "99a7a89b8e270da58b8e656b3e702ba139b3d383+dirty",
+    "digest": "35eeaa097795dca93c0b77bac3df56ffdf49b24e0a2fe56d26354f9cbd52b0fe",
+    "commands": [
+      "pnpm --dir apps/web e2e:run --host --project chromium e2e/tests/session/provider-quota-recovery.spec.ts",
+      "E2E_PORT_OFFSET=28 pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome e2e/tests/session/mobile-provider-quota-recovery.spec.ts"
+    ],
+    "environment": "CAPTURE_PR_ASSETS=1; inherited KANDEV_FEATURES_* variables unset; mobile E2E_PORT_OFFSET=28.",
+    "observed": "All 4 desktop and 4 phone provider-quota cases passed. The long unbroken diagnostic stayed inside the chat bounds on both viewports with no document overflow. Continue sent exactly one visible message, disappeared after the turn, and left the draft in the composer before reload; after reload the row remained and the persisted continue message was present.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-review-fix-20261231/e2e-desktop-current-inputs.log",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-review-fix-20261231/e2e-phone-current-inputs.log",
+      "apps/web/.pr-assets/provider-quota-recovery-desktop-usage-limit-history-explains-the-unfinished-turn-and-continues-once--usage-limit-history-row-desktop.png",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone-details.png",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone.png",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone-after-continue.png"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-review-fix-20261231/e2e-desktop-current-inputs.log": "93457618443dba722ad43a4522325fd7a5e9aa231cbe44789874620012637841",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-review-fix-20261231/e2e-phone-current-inputs.log": "c1f5abee4681b50991d41ce496a02c9bed26e1ee58df43ecbb4d8ab966a561ca",
+      "apps/web/.pr-assets/provider-quota-recovery-desktop-usage-limit-history-explains-the-unfinished-turn-and-continues-once--usage-limit-history-row-desktop.png": "b15e50d6dfee66bc19f4f7632807cd8dfb380af9f302a70fcd0aa3b85113e812",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone-details.png": "87802ffaa1308657fcf3e82e8679310bf50271d25f0aacb7ee177562b1530976",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone.png": "579fe6707289fe8269f53aa1187d4e664e872463418fa4b2fb31596d45610eeb",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone-after-continue.png": "29282f8b959f33d5e90c2f003ce959925fb2cdddeadb73f69f927f849b995eb2"
+    },
+    "verdict": "pass",
+    "resolution": "Moved expanded details below the flex header and confirmed both desktop and phone bounds with the seeded long diagnostic. Captured the four intended states.",
+    "review": {
+      "desktop": {
+        "capture": "apps/web/.pr-assets/provider-quota-recovery-desktop-usage-limit-history-explains-the-unfinished-turn-and-continues-once--usage-limit-history-row-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The sentence, details toggle and Continue remain together in the row header; expanded details use the available row width.",
+        "visual_verdict": "pass",
+        "visual": "The long provider diagnostic wraps within the desktop chat, and the row controls stay visible."
+      },
+      "phone": {
+        "capture": "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone-details.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The long diagnostic stays below the row header while Continue remains reachable on the phone.",
+        "visual_verdict": "pass",
+        "visual": "The expanded diagnostic wraps within the phone chat; the captured details, closed row and after-Continue states have no horizontal overflow."
+      }
+    }
+  },
+  {
+    "id": "continue-eligibility",
+    "attempt": 4,
+    "revision": "99a7a89b8e270da58b8e656b3e702ba139b3d383+dirty",
+    "digest": "35eeaa097795dca93c0b77bac3df56ffdf49b24e0a2fe56d26354f9cbd52b0fe",
+    "command": "cd apps && pnpm --filter @kandev/web exec vitest run components/task/chat/messages/action-message-recovery.test.tsx components/task/chat/messages/usage-limit-history-row.test.tsx components/task/chat/messages/turn-error-actions.test.tsx hooks/can-continue-after-recovery.test.ts",
+    "observed": "All 4 focused files and 49 tests passed. The fresh-start followed by resumed-boot regression is ineligible for Continue, and the Japanese whole-sentence punctuation regression passes with the full-sentence locale key.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-review-fix-20261231/unit-final-current-inputs.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-review-fix-20261231/unit-final-current-inputs.log": "10b5fedca76e5d8ab253c8cb5028b967e7db4e580e09f5372dfb7f552f1b57e5"
+    },
+    "verdict": "pass",
+    "resolution": "Reject continuation if any later agent boot is a fresh start and translate the whole history sentence per locale."
   }
 ]
 ```

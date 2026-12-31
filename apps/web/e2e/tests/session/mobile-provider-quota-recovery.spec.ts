@@ -7,6 +7,7 @@ import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-asserti
 import { refuseRecoveryWithGuard } from "../../helpers/session-error-recovery-ui";
 import {
   createOtherProfile,
+  LONG_PROVIDER_DIAGNOSTIC,
   PROVIDER_MESSAGE,
   seedResumedUsageLimitSession,
   seedUsageLimitSession,
@@ -216,10 +217,29 @@ test("phone: usage-limit history explains and continues the unfinished turn", as
   await detailsToggle.tap();
   const details = row.getByTestId("usage-limit-history-details");
   await expect(details).toContainText(PROVIDER_MESSAGE);
+  await expect(details).toContainText(LONG_PROVIDER_DIAGNOSTIC);
   await expect(details).toContainText("Model: sonnet");
   await expect(details).toContainText("Attempt: resume-1");
   await expect(details).toContainText("Execution: 00000000-0000-4000-8000-000000000001");
+  const [chatBox, detailsBox] = await Promise.all([
+    session.activeChat().boundingBox(),
+    details.boundingBox(),
+  ]);
+  expect(chatBox).not.toBeNull();
+  expect(detailsBox).not.toBeNull();
+  if (!chatBox || !detailsBox) throw new Error("usage-limit details are missing layout bounds");
+  expect(detailsBox.x, "phone details left edge stays inside chat").toBeGreaterThanOrEqual(
+    chatBox.x - 1,
+  );
+  expect(
+    detailsBox.x + detailsBox.width,
+    "phone details right edge stays inside chat",
+  ).toBeLessThanOrEqual(chatBox.x + chatBox.width + 1);
   await assertNoDocumentHorizontalOverflow(testPage, "phone usage-limit history details");
+  await row.scrollIntoViewIfNeeded();
+  await prCapture.screenshot("usage-limit-history-row-phone-details", {
+    caption: "Expanded provider details wrap within the phone chat viewport.",
+  });
   await detailsToggle.tap();
   await expect(row.getByTestId("usage-limit-history-details")).toHaveCount(0);
   await prCapture.screenshot("usage-limit-history-row-phone", {

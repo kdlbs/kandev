@@ -133,7 +133,7 @@
   "providerQuotaReset": "Capacity resets {{resetAt}}.",
   "providerQuotaResetUnknown": "Try again when the provider makes capacity available.",
   "providerQuotaTitle": "{{provider}} usage limit reached",
-  "usageLimitTurnUnfinished": "The turn did not finish.",
+  "usageLimitHistorySentence": "{{provider}} usage limit reached. The turn did not finish.",
   "providerRecoveryCancelledBody": "Automatic recovery was cancelled. Resume or start fresh to continue.",
   "providerRecoveryDisabledBody": "Automatic continuation is disabled. Resume to try again, or start a fresh session.",
   "providerRecoveryEvidenceBody": "Automatic continuation stopped because conversation identity or safety evidence is missing. Review the work before resuming.",

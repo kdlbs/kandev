@@ -3,6 +3,7 @@ import type { ApiClient } from "./api-client";
 import { waitForSessionDone } from "./session";
 
 export const PROVIDER_MESSAGE = "You've hit your 5-hour limit · resets 3:50am (UTC)";
+export const LONG_PROVIDER_DIAGNOSTIC = "診断記録".repeat(40);
 export const LONG_PROFILE_NAME = "Claude-with-a-very-long-unbroken-profile-name-for-review-work";
 
 const ERROR = `Agent encountered an error: ${PROVIDER_MESSAGE}`;
@@ -152,7 +153,7 @@ export async function seedResumedUsageLimitSession(apiClient: ApiClient, seedDat
       reset_at: new Date(Date.now() + 130 * 60_000).toISOString(),
       attempt_id: "resume-1",
       execution_id: "00000000-0000-4000-8000-000000000001",
-      error_output: PROVIDER_MESSAGE,
+      error_output: `${PROVIDER_MESSAGE}\n${LONG_PROVIDER_DIAGNOSTIC}`,
       actions: [
         {
           type: "ws_request",

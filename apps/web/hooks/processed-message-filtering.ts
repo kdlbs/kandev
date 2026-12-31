@@ -245,9 +245,11 @@ export function canContinueAfterRecovery(
   ) {
     return false;
   }
-  const latestBoot = [...laterMessages].reverse().find(isAgentBootMessage);
+  const laterBoots = laterMessages.filter(isAgentBootMessage);
+  const latestBoot = laterBoots[laterBoots.length - 1];
   return (
     latestBoot !== undefined &&
+    laterBoots.every(isAgentBootResumeMessage) &&
     isSuccessfulAgentBootMessage(latestBoot) &&
     isAgentBootResumeMessage(latestBoot)
   );

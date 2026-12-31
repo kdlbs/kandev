@@ -53,11 +53,13 @@ resume only reloads the agent and the interrupted turn stays unfinished.
 ## Technical approach
 
 **Row.** Add `messages/usage-limit-history-row.tsx`. It follows
-`RetainedTurnFailureRow`: icon, sentence, Show details, then the action.
+`RetainedTurnFailureRow`: icon, sentence, Show details, then the action. The
+expanded details render below the flex header at the row's available width.
 `RecoveryHistory` returns it for the limit kind and keeps its current view for
 everything else. Reuse `chat:providerQuotaTitle`, `chat:providerQuotaModel`,
 `formatSessionErrorDetails` and the fields of `historicalRecoveryPresentation`.
-Add one key, `chat:usageLimitTurnUnfinished`.
+Add one whole-sentence key, `chat:usageLimitHistorySentence`, with the provider
+as a parameter.
 
 **Continue.** Render `TurnErrorActions` with a new `showDismiss` property that
 defaults to `true`. The row passes `false`, because its error is already retired.
@@ -67,13 +69,13 @@ session, sends `continue` once per error and reports a rejected message.
 **Eligibility.** Add the pure helper `canContinueAfterRecovery(messages, comment)`
 to `hooks/processed-message-filtering.ts`, beside the boot helpers it uses.
 
-| Later messages | Continue |
-| --- | --- |
-| Successful resuming boot only | Shown |
-| Fresh-start boot | Absent |
-| User message or agent output | Absent |
-| Newer recovery failure | Absent on the older row |
-| No successful boot | Absent |
+| Later messages                | Continue                |
+| ----------------------------- | ----------------------- |
+| Successful resuming boot only | Shown                   |
+| Fresh-start boot              | Absent                  |
+| User message or agent output  | Absent                  |
+| Newer recovery failure        | Absent on the older row |
+| No successful boot            | Absent                  |
 
 This is the simplest sufficient solution. It adds no stored state, because the
 transcript already records each fact.
@@ -87,12 +89,9 @@ transcript already records each fact.
 
 ## UI mocks
 
-Source: [mocks.html](mocks.html). Before is based on the checked source and the
-reported session's screenshot. Sample content is invented.
-
 - `ui-01`: desktop, closed and open details. Criteria 001.16 and 001.17.
-- `ui-02`: phone, closed details and the row after Continue. Criteria 001.16 and
-  001.17.
+- `ui-02`: phone, closed and open details, then the row after Continue. Criteria
+  001.16 and 001.17.
 
 Required: one row in the failure's position, sentence before Show details before
 **Continue**, details closed at first, and no badge or warning colour. On phone,
@@ -101,17 +100,17 @@ outline style of the existing failed-turn row. Icon and spacing are illustrative
 
 ## Tests
 
-| Criterion | Evidence |
-| --- | --- |
-| 001.16 | `usage-limit-history-row.test.tsx`: the quiet limit title and closed, readable details |
-| 001.17 eligibility | `can-continue-after-recovery.test.ts`: each row of the table above |
-| 001.17 action | `usage-limit-history-row.test.tsx`: one submission, a rejected submission, a passed and a future reset time |
+| Criterion          | Evidence                                                                                                    |
+| ------------------ | ----------------------------------------------------------------------------------------------------------- |
+| 001.16             | `usage-limit-history-row.test.tsx`: the quiet limit title and closed, readable details                      |
+| 001.17 eligibility | `can-continue-after-recovery.test.ts`: each row of the table above                                          |
+| 001.17 action      | `usage-limit-history-row.test.tsx`: one submission, a rejected submission, a passed and a future reset time |
 
 ## E2E tests
 
-| Criterion | Test |
-| --- | --- |
-| 001.16, 001.17 | `apps/web/e2e/tests/session/provider-quota-recovery.spec.ts` (`chromium`) |
+| Criterion      | Test                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------- |
+| 001.16, 001.17 | `apps/web/e2e/tests/session/provider-quota-recovery.spec.ts` (`chromium`)             |
 | 001.16, 001.17 | `apps/web/e2e/tests/session/mobile-provider-quota-recovery.spec.ts` (`mobile-chrome`) |
 
 ## Work orders
@@ -120,11 +119,16 @@ outline style of the existing failed-turn row. Icon and spacing are illustrative
 
 ## Verification results
 
-- The four focused Vitest files passed: 47 tests total.
-- Web typecheck and changed-file Oxlint passed. The managed E2E runner passed
-  all 4 desktop and all 4 phone provider-quota cases, including the new
-  continuation journeys, and reused verified backend, web and plugin builds.
-- `i18n:check`, `i18n:ratchet`, docs catalog validation, full spec lint, public
+- The four focused Vitest files passed: 49 tests total. The new fresh-start then
+  resume sequence is ineligible for Continue, and the Japanese sentence keeps
+  its translated punctuation.
+- Web typecheck, changed-file Oxlint, `i18n:check` and `i18n:ratchet` passed.
+- The managed E2E runner passed all 4 desktop and all 4 phone provider-quota
+  cases. With a long unbroken diagnostic, the expanded panel stays within the
+  chat bounds on both viewports and the document has no horizontal overflow.
+  Fresh captures cover desktop details, phone details, the closed phone row and
+  the phone row after Continue.
+- Docs catalog validation, full spec lint, public
   docs validation (63 pages), the 63 public-doc validator tests and
   `git diff --check` passed.
 - The browser journeys use a seeded usage limit and mock agent; they do not

@@ -133,7 +133,7 @@
   "providerQuotaReset": "용량이 {{resetAt}}에 초기화됩니다.",
   "providerQuotaResetUnknown": "공급자가 용량을 제공하면 다시 시도하세요.",
   "providerQuotaTitle": "{{provider}} 사용량 한도에 도달했습니다",
-  "usageLimitTurnUnfinished": "이 턴은 완료되지 않았습니다.",
+  "usageLimitHistorySentence": "{{provider}} 사용량 한도에 도달했습니다. 이 턴은 완료되지 않았습니다.",
   "providerRecoveryCancelledBody": "자동 복구가 취소되었습니다. 계속하려면 재개하거나 새 세션을 시작하세요.",
   "providerRecoveryDisabledBody": "자동 계속 기능이 비활성화되어 있습니다. 재개하여 다시 시도하거나 새 세션을 시작하세요.",
   "providerRecoveryEvidenceBody": "대화 식별 정보 또는 안전성 정보가 없어 자동 계속을 중단했습니다. 재개하기 전에 작업을 확인하세요.",

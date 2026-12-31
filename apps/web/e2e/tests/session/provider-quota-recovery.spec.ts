@@ -5,6 +5,7 @@ import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-asserti
 import { refuseRecoveryWithGuard } from "../../helpers/session-error-recovery-ui";
 import {
   createOtherProfile,
+  LONG_PROVIDER_DIAGNOSTIC,
   PROVIDER_MESSAGE,
   seedResumedUsageLimitSession,
   seedUsageLimitSession,
@@ -215,9 +216,24 @@ test("desktop: usage-limit history explains the unfinished turn and continues on
   await detailsToggle.click();
   const details = row.getByTestId("usage-limit-history-details");
   await expect(details).toContainText(PROVIDER_MESSAGE);
+  await expect(details).toContainText(LONG_PROVIDER_DIAGNOSTIC);
   await expect(details).toContainText("Model: sonnet");
   await expect(details).toContainText("Attempt: resume-1");
   await expect(details).toContainText("Execution: 00000000-0000-4000-8000-000000000001");
+  const [chatBox, detailsBox] = await Promise.all([
+    session.activeChat().boundingBox(),
+    details.boundingBox(),
+  ]);
+  expect(chatBox).not.toBeNull();
+  expect(detailsBox).not.toBeNull();
+  if (!chatBox || !detailsBox) throw new Error("usage-limit details are missing layout bounds");
+  expect(detailsBox.x, "desktop details left edge stays inside chat").toBeGreaterThanOrEqual(
+    chatBox.x - 1,
+  );
+  expect(
+    detailsBox.x + detailsBox.width,
+    "desktop details right edge stays inside chat",
+  ).toBeLessThanOrEqual(chatBox.x + chatBox.width + 1);
   await prCapture.screenshot("usage-limit-history-row-desktop", {
     caption: "The resumed transcript names the usage limit and keeps its details available.",
   });
