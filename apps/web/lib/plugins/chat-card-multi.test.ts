@@ -9,7 +9,9 @@ import {
   setChatCardConnected,
   startChatCard,
   stopChatCard,
+  retryChatCard,
   removeChatCard,
+  declineChatCard,
   useChatCard,
   type ChatCardSnapshot,
   type ChatCardState,
@@ -27,6 +29,8 @@ vi.mock("./host-api", () => ({ buildHostApi: vi.fn(() => ({})) }));
 
 const cardA = { id: "chat-a", draft: 1, title: "Card A", digest: "digest-a" };
 const cardB = { id: "chat-b", draft: 1, title: "Card B", digest: "digest-b" };
+const MODULE_SOURCE = "export {}";
+const MODULE_HEADERS = { "content-type": "text/javascript" };
 
 function liveEntries(): ChatCardState {
   return {
@@ -156,9 +160,9 @@ function installTrialBackend(gate: PromiseWithResolvers<void>, claims: string[])
   });
   vi.mocked(fetchResponse).mockImplementation(
     async () =>
-      new Response("export {}", {
+      new Response(MODULE_SOURCE, {
         status: 200,
-        headers: { "content-type": "text/javascript" },
+        headers: MODULE_HEADERS,
       }),
   );
 }
@@ -169,9 +173,9 @@ describe("several Home cards", () => {
     vi.mocked(fetchJson).mockResolvedValue({ value: state });
     vi.mocked(fetchResponse).mockImplementation(async (url) => {
       if (String(url).includes("digest-b")) throw new Error("module unavailable");
-      return new Response("export {}", {
+      return new Response(MODULE_SOURCE, {
         status: 200,
-        headers: { "content-type": "text/javascript" },
+        headers: MODULE_HEADERS,
       });
     });
     start();
@@ -195,7 +199,135 @@ describe("several Home cards", () => {
     await waitFor(() => expect(cardSnapshot("chat-a")?.phase).toBe("live"));
     await waitFor(() => expect(cardSnapshot("chat-b")?.phase).toBe("live"));
   });
+});
 
+describe("several Home card reloads", () => {
+  it("reloads other cards and restores the old card after declining a pending update", async () => {
+    const oldA = { ...cardA, draft: 1, title: "Old A", digest: "old-a" };
+    const backend: ChatCardState = {
+      revision: 3,
+      canUndo: false,
+      cards: [
+        {
+          id: "chat-a",
+          title: "Updated A",
+          revision: 2,
+          card: oldA,
+          canUndo: true,
+          pending: {
+            operation: "update-a",
+            kind: "apply",
+            target: { ...cardA, draft: 2, title: "Updated A", digest: "new-a" },
+            claimed: false,
+            needsApproval: true,
+          },
+        },
+        {
+          id: "chat-b",
+          title: cardB.title,
+          revision: 1,
+          card: cardB,
+          canUndo: false,
+        },
+      ],
+    };
+    const fetchedModules: string[] = [];
+    vi.mocked(fetchJson).mockImplementation(async (url, options) => {
+      const path = String(url).replace("/api/plugins/chat-card/v1/", "").split("?")[0];
+      if (path === "state") return { value: structuredClone(backend) };
+      if (path === "decline") {
+        const body = JSON.parse(String(options?.init?.body ?? "{}")) as { operation: string };
+        const entry = backend.cards!.find(
+          (candidate) => candidate.pending?.operation === body.operation,
+        )!;
+        entry.pending = undefined;
+        entry.revision += 1;
+        entry.last = { operation: body.operation, kind: "apply", status: "declined" };
+        return { value: structuredClone(backend) };
+      }
+      throw new Error(`unexpected ${path}`);
+    });
+    vi.mocked(fetchResponse).mockImplementation(async (url) => {
+      fetchedModules.push(String(url));
+      return new Response(MODULE_SOURCE, {
+        status: 200,
+        headers: MODULE_HEADERS,
+      });
+    });
+
+    start();
+    await waitFor(() => expect(cardSnapshot("chat-a")?.phase).toBe("approval"));
+    await waitFor(() => expect(cardSnapshot("chat-b")?.phase).toBe("live"));
+    expect(fetchedModules.some((url) => url.includes("old-a"))).toBe(false);
+    await declineChatCard("chat-a");
+
+    await waitFor(() => expect(cardSnapshot("chat-a")?.phase).toBe("live"));
+    expect(cardSnapshot("chat-a")?.title).toBe("Old A");
+    expect(cardSnapshot("chat-a")?.component).not.toBeNull();
+    expect(cardSnapshot("chat-b")?.phase).toBe("live");
+    expect(fetchedModules.some((url) => url.includes("old-a"))).toBe(true);
+  });
+});
+
+describe("several Home card retries", () => {
+  it("retries only the selected failed card module", async () => {
+    const state = liveEntries();
+    const attempts = new Map<string, number>();
+    vi.mocked(fetchJson).mockResolvedValue({ value: state });
+    vi.mocked(fetchResponse).mockImplementation(async (url) => {
+      const digest = String(url).includes("digest-a") ? "digest-a" : "digest-b";
+      const count = (attempts.get(digest) ?? 0) + 1;
+      attempts.set(digest, count);
+      if (count === 1) throw new Error(`${digest} unavailable`);
+      return new Response(MODULE_SOURCE, {
+        status: 200,
+        headers: MODULE_HEADERS,
+      });
+    });
+
+    start();
+    await waitFor(() => expect(cardSnapshot("chat-a")?.phase).toBe("failed"));
+    await waitFor(() => expect(cardSnapshot("chat-b")?.phase).toBe("failed"));
+    retryChatCard("chat-a");
+
+    await waitFor(() => expect(cardSnapshot("chat-a")?.phase).toBe("live"));
+    expect(cardSnapshot("chat-b")?.phase).toBe("failed");
+    expect(attempts).toEqual(
+      new Map([
+        ["digest-a", 2],
+        ["digest-b", 1],
+      ]),
+    );
+  });
+});
+
+describe("several Home card loaded retries", () => {
+  it("reloads only the selected loaded card module", async () => {
+    const state = liveEntries();
+    const attempts = new Map<string, number>();
+    vi.mocked(fetchJson).mockResolvedValue({ value: state });
+    vi.mocked(fetchResponse).mockImplementation(async (url) => {
+      const digest = String(url).includes("digest-a") ? "digest-a" : "digest-b";
+      attempts.set(digest, (attempts.get(digest) ?? 0) + 1);
+      return new Response(MODULE_SOURCE, {
+        status: 200,
+        headers: MODULE_HEADERS,
+      });
+    });
+
+    start();
+    await waitFor(() => expect(cardSnapshot("chat-a")?.phase).toBe("live"));
+    await waitFor(() => expect(cardSnapshot("chat-b")?.phase).toBe("live"));
+    retryChatCard("chat-a");
+
+    await waitFor(() => expect(attempts.get("digest-a")).toBe(2));
+    expect(attempts.get("digest-b")).toBe(1);
+    expect(cardSnapshot("chat-a")?.phase).toBe("live");
+    expect(cardSnapshot("chat-b")?.phase).toBe("live");
+  });
+});
+
+describe("several Home card mutations", () => {
   it("removes only the selected card and leaves the others live", async () => {
     const backend = liveEntries();
     const calls: Array<{ path: string; id?: string }> = [];
@@ -218,9 +350,9 @@ describe("several Home cards", () => {
     });
     vi.mocked(fetchResponse).mockImplementation(
       async () =>
-        new Response("export {}", {
+        new Response(MODULE_SOURCE, {
           status: 200,
-          headers: { "content-type": "text/javascript" },
+          headers: MODULE_HEADERS,
         }),
     );
     start();

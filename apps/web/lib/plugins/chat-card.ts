@@ -26,6 +26,7 @@ import {
 } from "./chat-card-types";
 import {
   abortSessionWork,
+  retryCardModule,
   retireLoadedRuntimes,
   runtimeOf,
   syncCardModules,
@@ -606,6 +607,11 @@ export function dismissRemovedCard(id?: string): void {
   publishSession(session);
 }
 
-export function retryChatCard(): void {
+export function retryChatCard(id?: string): void {
+  const session = current;
+  if (id && session && session.connected && retryCardModule(session, id, moduleHost)) {
+    publishSession(session);
+    return;
+  }
   void refreshChatCard();
 }

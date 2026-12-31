@@ -88,7 +88,7 @@ function actionsFor(cardId?: string): CardActions {
   return {
     onUndo: () => void undoChatCard(cardId),
     onRemove: () => void removeChatCard(cardId),
-    onRetry: () => retryChatCard(),
+    onRetry: () => retryChatCard(cardId),
     onAllow: () => void allowChatCard(cardId),
     onDecline: () => void declineChatCard(cardId),
     onBackToChat: () => {
@@ -104,7 +104,7 @@ function cardIdentity(card: ChatCardSnapshot): string | undefined {
 
 function cardKey(card: ChatCardSnapshot, index: number): string {
   const id = cardIdentity(card);
-  return id ? `${id}:${card.phase}` : `card-${index}:${card.phase}`;
+  return id ?? `card-${index}`;
 }
 
 function CardPanel({

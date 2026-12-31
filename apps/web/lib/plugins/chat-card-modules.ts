@@ -170,3 +170,11 @@ export function syncCardModules(
     ensureLiveModule(session, entry.card, entry.id, host);
   }
 }
+
+export function retryCardModule(session: Session, id: string, host: ModuleRuntimeHost): boolean {
+  const entry = normalizeCardEntries(session.state).find((candidate) => candidate.id === id);
+  if (!entry?.card) return false;
+  retireRuntime(session, id);
+  ensureLiveModule(session, entry.card, id, host);
+  return true;
+}

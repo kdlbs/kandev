@@ -149,6 +149,61 @@ describe("ChatCardPanel", () => {
   });
 });
 
+describe("ChatCardPanel touch targets", () => {
+  it("uses a touch-sized Try again button for a failed phone card", () => {
+    const p = props(
+      snap({ phase: "failed", component: null, card: null, canUndo: false, title: "Phone card" }),
+    );
+    render(<ChatCardPanel {...p} variant="phone" />);
+
+    expect(screen.getByRole("button", { name: "Try again" }).className).toContain(
+      "max-md:min-h-[44px]",
+    );
+  });
+});
+
+describe("ChatCardPanel phase changes", () => {
+  it("closes the card menu and restores focus when a live card changes phase", async () => {
+    const p = props(snap());
+    const { rerender } = render(<ChatCardPanel {...p} />);
+    const trigger = screen.getByRole("button", { name: CARD_ACTIONS });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    const undo = await screen.findByRole("menuitem", { name: "Undo" });
+    expect(document.activeElement).toBe(undo);
+
+    rerender(
+      <ChatCardPanel
+        {...p}
+        snapshot={snap({ phase: "approval", component: null, title: "Updated agent" })}
+      />,
+    );
+
+    expect(screen.queryByRole("menuitem", { name: "Undo" })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    rerender(<ChatCardPanel {...p} />);
+    expect(screen.queryByRole("menuitem", { name: "Undo" })).toBeNull();
+  });
+
+  it("returns focus to the card when Undo restores a removed card", () => {
+    const p = props(
+      snap({
+        phase: "removed",
+        card: null,
+        component: null,
+        title: null,
+        canUndo: true,
+        state: { revision: 2, canUndo: true },
+      }),
+    );
+    const { rerender } = render(<ChatCardPanel {...p} />);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+
+    rerender(<ChatCardPanel {...p} snapshot={snap()} />);
+
+    expect(document.activeElement).toBe(screen.getByTestId("chat-card-panel"));
+  });
+});
+
 describe("ChatCardPanel approval", () => {
   it("renders the approval text and buttons without Undo or a dialog", () => {
     const p = props(

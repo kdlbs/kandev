@@ -164,6 +164,71 @@ describe("ChatCardHomeColumn", () => {
   });
 });
 
+describe("ChatCardHomeColumn card identity", () => {
+  it("ignores a last-only journal result while showing other cards", () => {
+    state.snapshot = {
+      ...liveSnapshot(),
+      phase: "empty",
+      card: null,
+      title: null,
+      component: null,
+      cards: [
+        {
+          ...liveSnapshot(),
+          id: "journal-only",
+          phase: "empty",
+          card: null,
+          title: null,
+          component: null,
+          state: {
+            revision: 3,
+            canUndo: false,
+            last: { operation: "finished", kind: "apply", status: "applied" },
+          },
+        },
+        { ...liveSnapshot(), id: "chat-1" },
+      ],
+    };
+    state.mobile = false;
+    setContainerWidth(1088);
+    renderColumn();
+
+    const side = screen.getByTestId(SIDE_TEST_ID);
+    expect(side.querySelectorAll(`[data-testid="${CARD_PANEL_TEST_ID}"]`)).toHaveLength(1);
+    expect(screen.getByText("My agent", { exact: true })).not.toBeNull();
+  });
+
+  it("keeps a card panel and its focused menu trigger mounted while an update is checked", () => {
+    state.snapshot = liveSnapshot();
+    state.mobile = false;
+    setContainerWidth(1088);
+    const { rerender } = renderColumn();
+    const panel = screen.getByTestId(CARD_PANEL_TEST_ID);
+    const trigger = within(panel).getByRole("button", { name: CARD_ACTIONS });
+    trigger.focus();
+
+    state.snapshot = {
+      ...liveSnapshot(),
+      phase: "approval",
+      component: null,
+      title: "Updated agent",
+    };
+    rerender(
+      <ChatCardHomeColumn
+        columnRef={{ current: null }}
+        workspaceId="ws-1"
+        keyboardOpen={false}
+        body={<div data-testid="chat-body">Chat body</div>}
+        recent={<div data-testid="recent">Recent</div>}
+      />,
+    );
+
+    expect(screen.getByTestId(CARD_PANEL_TEST_ID)).toBe(panel);
+    expect(document.activeElement).toBe(trigger);
+    expect(within(panel).getByRole("button", { name: "Allow" })).not.toBeNull();
+  });
+});
+
 describe("ChatCardHomeColumn removal", () => {
   it("returns to normal centred Home and focuses the composer when the card is removed", () => {
     state.snapshot = liveSnapshot();

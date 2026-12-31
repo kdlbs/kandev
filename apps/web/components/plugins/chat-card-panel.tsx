@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { IconArrowLeft, IconDots } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -49,12 +49,28 @@ function CardActionsMenu({
   onRemove: () => void;
 }) {
   const { t } = useTranslation("plugins");
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const previousPhase = useRef(snapshot.phase);
+  const wasOpen = useRef(false);
+  const [menu, setMenu] = useState({ phase: snapshot.phase, open: false });
+  if (menu.phase !== snapshot.phase) setMenu({ phase: snapshot.phase, open: false });
+  const open = menu.phase === snapshot.phase && menu.open;
+  useLayoutEffect(() => {
+    if (previousPhase.current !== snapshot.phase && wasOpen.current) triggerRef.current?.focus();
+    previousPhase.current = snapshot.phase;
+    wasOpen.current = open;
+  }, [open, snapshot.phase]);
   if (!canShowMenu(snapshot)) return null;
   const itemClass = touch ? "min-h-11" : "min-h-8";
   return (
-    <DropdownMenu modal={touch ? undefined : false}>
+    <DropdownMenu
+      open={open}
+      onOpenChange={(nextOpen) => setMenu({ phase: snapshot.phase, open: nextOpen })}
+      modal={touch ? undefined : false}
+    >
       <DropdownMenuTrigger asChild>
         <Button
+          ref={triggerRef}
           type="button"
           variant="ghost"
           size="icon"
@@ -387,6 +403,14 @@ export function ChatCardPanel({
   variant = "desktop",
 }: ChatCardPanelProps) {
   const { t } = useTranslation("plugins");
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const previousPhase = useRef(snapshot.phase);
+  useLayoutEffect(() => {
+    if (previousPhase.current === "removed" && snapshot.phase !== "removed") {
+      panelRef.current?.focus();
+    }
+    previousPhase.current = snapshot.phase;
+  }, [snapshot.phase]);
   const touch = variant !== "desktop";
   const title = panelTitle(snapshot);
   if (snapshot.phase === "removed") {
@@ -418,10 +442,12 @@ export function ChatCardPanel({
   const showHeader = Boolean(title) || showMenu;
   return (
     <Card
+      ref={panelRef}
       data-testid="chat-card-panel"
       data-variant={variant}
       role="region"
       aria-label={t("chatCardLabel")}
+      tabIndex={-1}
       className="w-full min-w-0"
     >
       {showHeader ? (
