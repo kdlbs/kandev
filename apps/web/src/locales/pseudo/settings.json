@@ -658,6 +658,8 @@
   "unreadTaskDotHideDelay": "Ũńŕēàď ďōţ ĥĩďē ďēĺàŷ (śēćōńďś)",
   "unreadTaskDotHideDelayHelp": "Ōńĺŷ ćĥàńĝēś ĥōŵ ĺōńĝ àń ōƥēńēď ţàśķ'ś ďōţ śţàŷś vĩśĩƀĺē. Ḿēśśàĝēś àŕē ḿàŕķēď ŕēàď àś śōōń àś ŷōũ vĩēŵ ţĥēḿ. Śēţ 0 ţō 60 śēćōńďś; 0 ĥĩďēś ĩţ ĩḿḿēďĩàţēĺŷ.",
   "unreadTaskDotHideDelayError": "Ēńţēŕ à ŵĥōĺē ńũḿƀēŕ ƒŕōḿ 0 ţō 60.",
+  "showMediumPriorityIcon": "Śĥōŵ ĩćōń ƒōŕ ḿēďĩũḿ ƥŕĩōŕĩţŷ",
+  "showMediumPriorityIconDescription": "Ḿēďĩũḿ ĩś ţĥē ďēƒàũĺţ ƥŕĩōŕĩţŷ, śō ĩţ ĥàś ńō ĩćōń ũńĺēśś ŷōũ ţũŕń ţĥĩś ōń. Ţĥē ōţĥēŕ ƥŕĩōŕĩţĩēś àĺŵàŷś śĥōŵ ţĥēĩŕś.",
   "showScrollToLastPrompt": "Śĥōŵ śćŕōĺĺ ţō ĺàśţ ƥŕōḿƥţ",
   "showScrollToStart": "Śĥōŵ śćŕōĺĺ ţō śţàŕţ",
   "showStatusBar": "Śĥōŵ śţàţũś ƀàŕ",

@@ -658,6 +658,8 @@
   "unreadTaskDotHideDelay": "Unread dot hide delay (seconds)",
   "unreadTaskDotHideDelayHelp": "Only changes how long an opened task's dot stays visible. Messages are marked read as soon as you view them. Set 0 to 60 seconds; 0 hides it immediately.",
   "unreadTaskDotHideDelayError": "Enter a whole number from 0 to 60.",
+  "showMediumPriorityIcon": "Show icon for medium priority",
+  "showMediumPriorityIconDescription": "Medium is the default priority, so it has no icon unless you turn this on. The other priorities always show theirs.",
   "showScrollToLastPrompt": "Show scroll to last prompt",
   "showScrollToStart": "Show scroll to start",
   "showStatusBar": "Show status bar",

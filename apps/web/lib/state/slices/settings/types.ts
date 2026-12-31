@@ -497,6 +497,7 @@ export type UserSettingsState = {
   preventAutoStartAgentOnOpen: boolean;
   unreadDivider: boolean;
   unreadTaskDot: boolean;
+  showMediumPriorityIcon: boolean;
   unreadTaskDotHideDelaySeconds: number;
   agentGeneratedTaskTitles: boolean;
   /** Show next-prompt suggestions in the chat composer. */

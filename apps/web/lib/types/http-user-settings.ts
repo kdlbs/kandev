@@ -305,6 +305,7 @@ export type UserSettings = {
   prevent_auto_start_agent_on_open?: boolean;
   unread_divider?: boolean;
   unread_task_dot?: boolean;
+  show_medium_priority_icon?: boolean;
   unread_task_dot_hide_delay_seconds?: number;
   agent_generated_task_titles?: boolean;
   prompt_suggestions?: boolean;
@@ -414,6 +415,7 @@ export type UserSettingsUpdatePayload = {
   prevent_auto_start_agent_on_open?: boolean;
   unread_divider?: boolean;
   unread_task_dot?: boolean;
+  show_medium_priority_icon?: boolean;
   unread_task_dot_hide_delay_seconds?: number;
   agent_generated_task_titles?: boolean;
   prompt_suggestions?: boolean;

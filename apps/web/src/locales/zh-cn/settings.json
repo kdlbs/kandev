@@ -659,6 +659,8 @@
   "unreadTaskDotHideDelay": "未读圆点隐藏延迟（秒）",
   "unreadTaskDotHideDelayHelp": "仅改变已打开任务的圆点保持显示的时长。你查看消息时，消息会立即标记为已读。可设置 0 到 60 秒；0 表示立即隐藏。",
   "unreadTaskDotHideDelayError": "请输入 0 到 60 之间的整数。",
+  "showMediumPriorityIcon": "显示中优先级图标",
+  "showMediumPriorityIconDescription": "中是默认优先级，因此除非开启此选项，否则不显示图标。其他优先级始终显示各自的图标。",
   "showScrollToLastPrompt": "显示滚动到最后一条提示按钮",
   "showScrollToStart": "显示滚动到开头按钮",
   "showStatusBar": "显示状态栏",

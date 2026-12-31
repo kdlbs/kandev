@@ -644,6 +644,8 @@
   "unreadTaskDotHideDelay": "Atraso para ocultar o ponto de não lidas (segundos)",
   "unreadTaskDotHideDelayHelp": "Altera apenas o tempo durante o qual o ponto de uma tarefa aberta fica visível. As mensagens são marcadas como lidas assim que as vê. Defina de 0 a 60 segundos; 0 oculta-o de imediato.",
   "unreadTaskDotHideDelayError": "Introduza um número inteiro de 0 a 60.",
+  "showMediumPriorityIcon": "Mostrar ícone da prioridade média",
+  "showMediumPriorityIconDescription": "A prioridade média é a predefinida, por isso não tem ícone, a menos que ative esta opção. As outras prioridades mostram sempre o seu.",
   "showScrollToLastPrompt": "Mostrar o botão para ir ao último prompt",
   "showScrollToStart": "Mostrar o botão para ir ao início",
   "showTheControlThatJumpsTo": "Mostrar o controlo que salta para o início da transcrição.",

@@ -179,6 +179,7 @@ type UserSettings struct {
 	UnreadDivider                     bool                              `json:"unread_divider"`
 	UnreadTaskDot                     bool                              `json:"unread_task_dot"`
 	UnreadTaskDotHideDelaySeconds     int                               `json:"unread_task_dot_hide_delay_seconds"`
+	ShowMediumPriorityIcon            bool                              `json:"show_medium_priority_icon"`
 	AgentGeneratedTaskTitles          bool                              `json:"agent_generated_task_titles"`
 	PromptSuggestions                 bool                              `json:"prompt_suggestions"`
 	AutoFocusNewTasks                 bool                              `json:"auto_focus_new_tasks"`

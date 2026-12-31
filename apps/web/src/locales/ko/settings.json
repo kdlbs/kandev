@@ -658,6 +658,8 @@
   "unreadTaskDotHideDelay": "읽지 않음 점 숨김 지연(초)",
   "unreadTaskDotHideDelayHelp": "연 작업의 점이 표시되는 시간만 변경합니다. 메시지는 확인하는 즉시 읽음으로 처리됩니다. 0~60초로 설정하며, 0이면 바로 사라집니다.",
   "unreadTaskDotHideDelayError": "0에서 60 사이의 정수를 입력하세요.",
+  "showMediumPriorityIcon": "보통 우선순위 아이콘 표시",
+  "showMediumPriorityIconDescription": "보통은 기본 우선순위이므로 이 설정을 켜지 않으면 아이콘이 표시되지 않습니다. 다른 우선순위의 아이콘은 항상 표시됩니다.",
   "showScrollToLastPrompt": "마지막 프롬프트로 스크롤 표시",
   "showScrollToStart": "시작으로 스크롤 표시",
   "showStatusBar": "상태 표시줄 표시",

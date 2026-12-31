@@ -1256,7 +1256,9 @@ selection.
 
 In **List** view, compact and detailed task rows show critical, high, and low
 priority indicators after the task title on desktop and phones. Medium priority
-remains unmarked.
+remains unmarked unless you turn on **Show icon for medium priority** in
+**Settings > Preferences > Task Behavior > Conversation**. That setting also
+applies to the board and the task sidebar.
 
 Press **Cmd/Ctrl+K** and choose **Go to archived tasks** to open the current
 workspace archive. The shortcut starts with an empty search, all workflows,

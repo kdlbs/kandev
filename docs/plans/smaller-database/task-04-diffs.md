@@ -4,7 +4,7 @@ specification_version: 1
 title: "Compress saved diffs of quiet tasks"
 status: done
 wave: 2
-depends_on: 
+depends_on:
   - "03-indexes"
 finishes_after: []
 plan: "plan.md"

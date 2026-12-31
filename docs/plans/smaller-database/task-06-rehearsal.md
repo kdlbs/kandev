@@ -4,7 +4,7 @@ specification_version: 1
 title: "Rehearse on a database copy"
 status: done
 wave: 4
-depends_on: 
+depends_on:
   - "02-github-results"
   - "03-indexes"
   - "04-diffs"

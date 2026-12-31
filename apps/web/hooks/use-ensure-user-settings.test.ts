@@ -70,6 +70,7 @@ function makeUnloadedSettings(): UserSettingsState {
     preventAutoStartAgentOnOpen: false,
     unreadDivider: true,
     unreadTaskDot: false,
+    showMediumPriorityIcon: false,
     unreadTaskDotHideDelaySeconds: 2,
     agentGeneratedTaskTitles: false,
     promptSuggestions: false,

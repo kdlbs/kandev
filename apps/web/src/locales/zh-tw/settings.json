@@ -659,6 +659,8 @@
   "unreadTaskDotHideDelay": "未讀圓點隱藏延遲（秒）",
   "unreadTaskDotHideDelayHelp": "僅改變已開啟任務的圓點保持顯示的時長。你檢視訊息時，訊息會立即標記為已讀。可設定 0 到 60 秒；0 表示立即隱藏。",
   "unreadTaskDotHideDelayError": "請輸入 0 到 60 之間的整數。",
+  "showMediumPriorityIcon": "顯示中優先順序圖示",
+  "showMediumPriorityIconDescription": "中是預設的優先順序，因此除非開啟此選項，否則不會顯示圖示。其他優先順序一律顯示各自的圖示。",
   "showScrollToLastPrompt": "顯示滾動到最後一條提示按鈕",
   "showScrollToStart": "顯示滾動到開頭按鈕",
   "showStatusBar": "顯示狀態列",

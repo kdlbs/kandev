@@ -53,6 +53,7 @@ export const GENERAL_SETTINGS_TARGETS = {
   unreadMessages: "setting-unread-messages",
   unreadTaskDot: "setting-unread-task-dot",
   unreadTaskDotHideDelay: "setting-unread-task-dot-hide-delay",
+  mediumPriorityIcon: "setting-medium-priority-icon",
   turnChangedFiles: "setting-turn-changed-files",
   transcriptNavigation: "setting-transcript-navigation",
   messageQueue: "setting-message-queue",
@@ -540,6 +541,13 @@ export const PREFERENCES_DISCOVERY_DEFINITIONS: SettingsDiscoveryDefinition[] = 
     "settings:unreadTaskDotHideDelay",
     GENERAL_SETTINGS_TARGETS.unreadTaskDotHideDelay,
     65,
+  ),
+  taskBehaviorControlDefinition(
+    "task-actions-medium-priority-icon",
+    "settings:showMediumPriorityIcon",
+    GENERAL_SETTINGS_TARGETS.mediumPriorityIcon,
+    65.1,
+    "settings:showMediumPriorityIconDescription",
   ),
   taskBehaviorControlDefinition(
     "task-behavior-turn-changed-files",

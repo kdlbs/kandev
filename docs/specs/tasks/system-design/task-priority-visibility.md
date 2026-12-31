@@ -8,6 +8,7 @@ requirements:
   - REQ-TASKS-PRIORITY-VISIBILITY-004
   - REQ-TASKS-PRIORITY-VISIBILITY-005
   - REQ-TASKS-PRIORITY-VISIBILITY-006
+  - REQ-TASKS-MEDIUM-PRIORITY-ICON-001
 created: 2026-09-03
 owners:
   - kandev
@@ -31,6 +32,7 @@ Office task surface remains a separate consumer with its own vocabulary.
 | REQ-TASKS-PRIORITY-VISIBILITY-004 | Data and contracts, Persistence |
 | REQ-TASKS-PRIORITY-VISIBILITY-005 | Components and responsibilities, Data and contracts, Control flow, Failure and recovery |
 | REQ-TASKS-PRIORITY-VISIBILITY-006 | Components and responsibilities, Data and contracts, Control flow |
+| REQ-TASKS-MEDIUM-PRIORITY-ICON-001 | Components and responsibilities, Data and contracts, Persistence |
 
 ## Components and responsibilities
 
@@ -45,13 +47,22 @@ Office task surface remains a separate consumer with its own vocabulary.
 - The boot-state mapper includes priority in the task snapshot used by the
   initial kanban render.
 - The web task API client uses the shared `TaskPriority` type. The kanban card
-  renders a non-medium indicator, and the shared card menu sends priority
+  renders the shared indicator, and the shared card menu sends priority
   changes through the existing update hook. The Priority submenu uses a
   leading icon consistent with the other card actions.
 - The shared `TaskPriorityIndicator` renders `critical` with Tabler
   `IconChevronsUp` in the existing red, 14-pixel badge. Failed session rows
   render the warning triangle through `getSessionStateIcon`. The two glyphs
   differ at the badge size in both themes (`AC-TASKS-PRIORITY-VISIBILITY-001.11`).
+- `TaskPriorityIndicator` also decides whether `medium` is drawn. It reads
+  `userSettings.showMediumPriorityIcon` only when the task is `medium`, so the
+  board, the task switcher and the task list follow one rule and callers pass no
+  extra property. The glyph is Tabler `IconEqual` in the muted foreground color.
+- `MediumPriorityIconSettings` edits the preference on the Conversation tab of
+  Task Behavior through the shared settings save provider. The row reconciles
+  its local draft with accepted settings from HTTP responses and WebSocket
+  events. A draft that matches the saved value becomes clean, while a distinct
+  edit made during a save remains available to save or discard.
 - The desktop sidebar and the phone or tablet task-navigation surface render the
   shared `TaskSwitcher`. Its task projection carries priority, its row uses the
   same task-owned indicator presentation as the kanban card, and its single-task
@@ -96,6 +107,10 @@ the workspace task list endpoint and from `routeData.tasksPage.tasks` in the Go
 boot payload. The SPA route passes these initial tasks to `TasksPageClient`.
 The backend task DTO already carries the field, so no contract change is needed.
 The task switcher does not store another priority value.
+
+The user settings contract carries the boolean `show_medium_priority_icon`. The
+update request treats it as optional, so an omitted field keeps the stored value.
+The response, the boot payload and the user settings event always carry it.
 
 ## Control flow
 
@@ -153,6 +168,9 @@ adds no migration. The field-scoped update changes only `priority` and
 description, metadata, workflow placement, parent, or position from a task
 snapshot.
 
+The medium indicator preference is part of the existing user settings JSON. A
+missing or null value reads as `false`, so it needs no migration or backfill.
+
 ## Security and accessibility
 
 The task service applies the existing task authorization before either update
@@ -182,6 +200,11 @@ from a touch disclosure for coarse pointers.
 - Desktop sidebar and mobile task-action Playwright scenarios verify first
   render, menu reachability, persistence, live convergence, touch target size,
   viewport containment and the absence of document horizontal overflow.
+- User settings tests verify that a missing medium indicator preference reads as
+  off, and that an explicit value survives storage, the update event and the boot
+  payload. Shared indicator, card, switcher and list row tests verify both states.
+  A desktop and a phone Playwright scenario turn the setting on and check the
+  board, the task switcher and, on desktop, the task list.
 - Task list row tests verify the indicator in compact and detailed rows, the
   medium and invalid fallback, and badge order. Desktop and mobile task list
   Playwright scenarios verify first render and the absence of document

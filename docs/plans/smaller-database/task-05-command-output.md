@@ -4,7 +4,7 @@ specification_version: 1
 title: "Compress command output of quiet tasks"
 status: done
 wave: 3
-depends_on: 
+depends_on:
   - "02-github-results"
   - "04-diffs"
 finishes_after: []
