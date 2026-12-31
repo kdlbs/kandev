@@ -128,13 +128,14 @@ test("classifies surfaces", (t) => {
   record("0.13.0", "additive");
   write(entry, original.replace("void", "void; action?: string"));
   schema(
-    "string id=1; string label=2;",
+    "string id=1; string label=2; optional string first_occurrence_at=3;",
     readMethod + "rpc Update(Change) returns (Session);",
     "message Change { string value=1; }",
   );
   const added = check(0);
   assert.equal(added.classification, "additive");
   assert.ok(added.additions.includes("Session.label"));
+  assert.ok(added.additions.includes("Session.first_occurrence_at"));
   assert.ok(added.additions.includes("Host.Update"));
   assert.ok(added.additions.includes("Added message Change"));
   assert.match(added.additions.join(), /Registry.action/);

@@ -320,6 +320,53 @@ jobs:
           node --test scripts/pluginsdk/sync-record.test.mjs scripts/pluginsdk/pack-candidate.test.mjs scripts/pluginsdk/npm-workspace.test.mjs scripts/pluginsdk/public-trust.test.mjs scripts/release/plugin-sdk.test.mjs scripts/release/publish-plugin-sdk.test.mjs scripts/release/npm-auth-preflight.test.mjs scripts/release/sdk-*.test.mjs
           node scripts/pluginsdk/consumer-smoke.mjs --mode local
 
+  sdk_compatibility:
+    name: Plugin SDK compatibility
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read comparison tool versions
+        id: tools
+        run: |
+          node -e 'const c=require("./scripts/pluginsdk/pack-config.json"); console.log("node="+c.node); console.log("npm="+c.npm)' >> "$GITHUB_OUTPUT"
+          node -e 'const p=require("./apps/package.json"); console.log("pnpm="+p.packageManager.split("@").at(-1))' >> "$GITHUB_OUTPUT"
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: ${{ steps.tools.outputs.node }}
+          package-manager-cache: false
+      - name: Install pinned npm and pnpm
+        env:
+          NPM_VERSION: ${{ steps.tools.outputs.npm }}
+          PNPM_VERSION: ${{ steps.tools.outputs.pnpm }}
+        run: npm install --global --ignore-scripts "npm@${NPM_VERSION}" "pnpm@${PNPM_VERSION}"
+      - name: Set up Go
+        uses: actions/setup-go@5064d95ba18d4a9dda7c4cc67adeb03aea1a2a14 # v7.0.0 + upstream dependency refresh
+        with:
+          go-version-file: pluginsdk/go.mod
+          cache: false
+      - name: Install workspace dependencies
+        run: pnpm -C apps install --frozen-lockfile
+      - name: Compare the SDK contract to its published baseline
+        env:
+          GOWORK: off
+          SDK_BASE_TAG: pluginsdk/v0.12.0
+          SDK_BASE_COMMIT: f05cdd1e912e98dd5c5c9070c8f968236d724dca
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse --verify "refs/tags/${SDK_BASE_TAG}^{commit}")" = "${SDK_BASE_COMMIT}"
+          node --test scripts/pluginsdk/check-contract.test.mjs
+          node scripts/pluginsdk/check-contract.mjs --base "${SDK_BASE_TAG}" --commit "${SDK_BASE_COMMIT}"
+
   static_checks:
     name: Backend Static Checks
     needs: changes
@@ -1171,6 +1218,7 @@ jobs:
       - static_checks
       - sdk_builder
       - sdk_package
+      - sdk_compatibility
       - test_shards
       - repository_tests
       - test_ambient_env
@@ -1199,6 +1247,7 @@ jobs:
           SIDEBAR_REQUIRED: ${{ needs.changes.outputs.sidebar_resources }}
           SDK_PACKAGE_RESULT: ${{ needs.sdk_package.result }}
           SDK_BUILDER_RESULT: ${{ needs.sdk_builder.result }}
+          SDK_COMPATIBILITY_RESULT: ${{ needs.sdk_compatibility.result }}
           STATIC_CHECKS_RESULT: ${{ needs.static_checks.result }}
           TEST_SHARDS_RESULT: ${{ needs.test_shards.result }}
           REPOSITORY_TESTS_RESULT: ${{ needs.repository_tests.result }}
@@ -1232,6 +1281,7 @@ jobs:
           for entry in \
             "sdk_package:${SDK_PACKAGE_RESULT}" \
             "sdk_builder:${SDK_BUILDER_RESULT}" \
+            "sdk_compatibility:${SDK_COMPATIBILITY_RESULT}" \
             "static_checks:${STATIC_CHECKS_RESULT}" \
             "test_shards:${TEST_SHARDS_RESULT}" \
             "repository_tests:${REPOSITORY_TESTS_RESULT}" \
@@ -1244,6 +1294,7 @@ jobs:
             result="${entry#*:}"
             required="${full_expected}"
             if [[ "${name}" == "static_checks" ]]; then required="${static_expected}"; fi
+            if [[ "${name}" == "sdk_compatibility" ]]; then required="${quick_expected}"; fi
             if [[ "${name}" == "sidebar-resources" ]]; then
               case "${SIDEBAR_REQUIRED}" in
                 true)

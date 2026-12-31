@@ -78,6 +78,27 @@ class SDKSelectionTests(unittest.TestCase):
         job = text.split("  sdk_package:\n", 1)[1].split("  static_checks:\n", 1)[0]
         self.assertIn("consumer-smoke.mjs --mode local\n", job)
 
+    def test_contract_comparison_is_required_by_backend_quick_and_full_verdicts(self):
+        text = (ROOT / ".github/workflows/backend-tests.yml").read_text()
+        job = text.split("  sdk_compatibility:\n", 1)[1].split("\n  static_checks:\n", 1)[0]
+        self.assertIn("name: Plugin SDK compatibility", job)
+        self.assertIn("if: needs.changes.outputs.run == 'true'", job)
+        self.assertIn("node --test scripts/pluginsdk/check-contract.test.mjs", job)
+        self.assertIn("scripts/pluginsdk/check-contract.mjs --base", job)
+        self.assertIn("SDK_BASE_TAG: pluginsdk/v0.12.0", job)
+        self.assertIn("SDK_BASE_COMMIT: f05cdd1e912e98dd5c5c9070c8f968236d724dca", job)
+
+        gate = text.split("  test:\n", 1)[1]
+        self.assertIn("      - sdk_compatibility", gate)
+        self.assertIn("SDK_COMPATIBILITY_RESULT: ${{ needs.sdk_compatibility.result }}", gate)
+        self.assertIn('"sdk_compatibility:${SDK_COMPATIBILITY_RESULT}"', gate)
+        self.assertIn(
+            'if [[ "${name}" == "sdk_compatibility" ]]; then required="${quick_expected}"; fi',
+            gate,
+        )
+        full_ci_gate = (ROOT / ".github/scripts/full-ci-gate.py").read_text()
+        self.assertIn('"Backend full suite / Backend suite verdict"', full_ci_gate)
+
     def test_docker_build_preserves_the_backend_replacement_layout(self):
         dockerfile = (ROOT / "e2e.Dockerfile").read_text()
         stage = dockerfile.split("FROM node:", 1)[0]

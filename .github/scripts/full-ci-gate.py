@@ -39,7 +39,7 @@ MERGED_CLEANUP_READBACK_MAX_POLLS = 16
 MERGED_CLEANUP_READBACK_INTERVAL_SECONDS = 2
 GITHUB_HOSTED_RUNNER_LABELS = frozenset({"ubuntu-latest", "windows-latest"})
 CLEANUP_SAFE_DEFINITION_BLOBS = {
-    ".github/workflows/backend-tests.yml": "1c182f353b56262166a0a0322162502006b1b207",
+    ".github/workflows/backend-tests.yml": "a568e51ff38f3c503d95fc4a430c2b04faa04d40",
     ".github/workflows/e2e-tests.yml": "263039e3b357b58a58eb9be29b4a4f858494fa91",
     ".github/actions/plan-external-runners/action.yml": "3a5696884b9f2aa2e0fb005acb47f22b83b3bdc0",
     ".github/scripts/runner-plan.py": "439653b1c4d14523d456824432ee2464245d7c88",
