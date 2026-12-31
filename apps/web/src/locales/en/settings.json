@@ -102,7 +102,7 @@
   "changesPanelLayout": "Changes Panel Layout",
   "changesTheLanguageOfTheKandev": "Changes the language of the Kandev interface. Applies immediately and is remembered on this device. Task titles, chat, and other content you create are not translated.",
   "chatInput": "Chat Input",
-  "chooseAMonospaceFontForThe": "Choose a monospace font for the terminal. Nerd Fonts include icons for CLI tools.",
+  "chooseAMonospaceFontForThe": "Choose a monospace font for the terminal. Nerd Fonts include icons for CLI tools. Fira Code and JetBrains Mono work on every device, other fonts only where they are installed.",
   "chooseHowDeepTheSettingsMenuGoes": "Choose whether the settings menu lists only pages, or expands Workspaces, Agents and Executors into what they contain.",
   "chooseTheLanguageUsedAcrossThe": "Choose the language used across the Kandev interface",
   "chooseWhatOpensWhenKandevStarts": "Choose a startup destination. Select Threads to use it for Home too.",

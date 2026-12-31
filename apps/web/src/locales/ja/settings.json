@@ -102,7 +102,7 @@
   "changesPanelLayout": "変更パネルのレイアウト",
   "changesTheLanguageOfTheKandev": "Kandev インターフェースの言語を変更します。すぐ反映され、この端末に記憶されます。タスク名、チャット、ほか自分で作った内容は翻訳されません。",
   "chatInput": "チャット入力",
-  "chooseAMonospaceFontForThe": "ターミナル用の等幅フォントを選びます。Nerd Fonts には CLI ツール用のアイコンが含まれます。",
+  "chooseAMonospaceFontForThe": "ターミナル用の等幅フォントを選びます。Nerd Fonts には CLI ツール用のアイコンが含まれます。Fira Code と JetBrains Mono はどのデバイスでも使えます。その他のフォントは、インストール済みのデバイスでのみ使えます。",
   "chooseHowDeepTheSettingsMenuGoes": "設定メニューでページだけを表示するか、Workspaces, Agents, Executors を中身まで展開するか選びます。",
   "chooseTheLanguageUsedAcrossThe": "Kandev インターフェース全体で使う言語を選択",
   "chooseWhatOpensWhenKandevStarts": "起動先を選択。Threads を選ぶと Home にも使う。",

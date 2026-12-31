@@ -103,7 +103,7 @@
   "changesPanelLayout": "Disposition du panneau des modifications",
   "changesTheLanguageOfTheKandev": "Modifie la langue de l'interface Kandev. S'applique immédiatement et est mémorisée sur cet appareil. Les titres de tâches, le chat et les autres contenus que vous créez ne sont pas traduits.",
   "chatInput": "Saisie du chat",
-  "chooseAMonospaceFontForThe": "Choisissez une police à chasse fixe pour le terminal. Les Nerd Fonts incluent des icônes pour les outils CLI.",
+  "chooseAMonospaceFontForThe": "Choisissez une police à chasse fixe pour le terminal. Les Nerd Fonts incluent des icônes pour les outils CLI. Fira Code et JetBrains Mono fonctionnent sur tous les appareils, les autres polices uniquement là où elles sont installées.",
   "chooseHowDeepTheSettingsMenuGoes": "Choisissez si le menu des paramètres liste uniquement les pages ou s'il développe Espaces de travail, Agents et Exécuteurs pour afficher leur contenu.",
   "chooseTheLanguageUsedAcrossThe": "Choisissez la langue utilisée dans l'interface Kandev",
   "chooseWhatOpensWhenKandevStarts": "Choisissez une destination de démarrage. Sélectionnez Fils pour l'utiliser aussi pour l'accueil.",

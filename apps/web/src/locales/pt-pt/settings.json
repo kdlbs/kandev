@@ -101,7 +101,7 @@
   "changesPanelLayout": "Esquema do painel de alterações",
   "changesTheLanguageOfTheKandev": "Altera o idioma da interface do Kandev. Aplica-se de imediato e fica memorizado neste dispositivo. Os títulos das tarefas, o chat e outros conteúdos que criar não são traduzidos.",
   "chatInput": "Campo de chat",
-  "chooseAMonospaceFontForThe": "Escolha um tipo de letra monoespaçado para o terminal. As Nerd Fonts incluem ícones para ferramentas de CLI.",
+  "chooseAMonospaceFontForThe": "Escolha um tipo de letra monoespaçado para o terminal. As Nerd Fonts incluem ícones para ferramentas de CLI. O Fira Code e o JetBrains Mono funcionam em todos os dispositivos, os outros tipos de letra apenas onde estiverem instalados.",
   "chooseTheLanguageUsedAcrossThe": "Escolha o idioma usado em toda a interface do Kandev",
   "chooseWhatOpensWhenKandevStarts": "Escolha um destino de arranque. Selecione Tópicos para o usar também no Início.",
   "chooseWhichTranscriptNavigationControls": "Escolha que controlos de navegação da transcrição aparecem, incluindo a barra de prompt fixa exclusiva do computador",

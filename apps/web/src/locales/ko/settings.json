@@ -102,7 +102,7 @@
   "changesPanelLayout": "변경 사항 패널 레이아웃",
   "changesTheLanguageOfTheKandev": "Kandev 인터페이스의 언어를 변경합니다. 즉시 적용되며 이 기기에 기억됩니다. 작업 제목, 채팅, 사용자가 만든 기타 콘텐츠는 번역되지 않습니다.",
   "chatInput": "채팅 입력",
-  "chooseAMonospaceFontForThe": "터미널용 고정폭 글꼴을 선택하세요. Nerd Fonts는 CLI 도구용 아이콘을 포함합니다.",
+  "chooseAMonospaceFontForThe": "터미널용 고정폭 글꼴을 선택하세요. Nerd Fonts는 CLI 도구용 아이콘을 포함합니다. Fira Code와 JetBrains Mono는 모든 기기에서 사용할 수 있고, 다른 글꼴은 설치된 기기에서만 사용할 수 있습니다.",
   "chooseHowDeepTheSettingsMenuGoes": "설정 메뉴가 페이지만 나열할지, 워크스페이스, 에이전트, 실행기를 그 내용까지 펼칠지 선택합니다.",
   "chooseTheLanguageUsedAcrossThe": "Kandev 인터페이스에서 사용할 언어를 선택하세요",
   "chooseWhatOpensWhenKandevStarts": "시작 대상을 선택하세요. Threads를 선택하면 홈에도 사용됩니다.",
