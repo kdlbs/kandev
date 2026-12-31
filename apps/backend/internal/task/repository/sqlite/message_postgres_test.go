@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmoiron/sqlx"
+
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/testutil"
 )
@@ -40,16 +42,7 @@ func TestPostgresPermissionClaimIgnoresEmptyMetadataRows(t *testing.T) {
 	// Simulate a legacy database from before the metadata expression indexes.
 	// Current indexes correctly reject malformed metadata before claim lookup,
 	// but the claim still needs to tolerate historical empty rows.
-	for _, index := range []string{
-		"idx_messages_metadata_tool_call_id",
-		"idx_messages_metadata_pending_id",
-		"idx_messages_metadata_pending_id_lookup",
-		"idx_messages_metadata_pending_id_lookup_ordered",
-	} {
-		if _, err := repo.db.Exec("DROP INDEX " + index); err != nil {
-			t.Fatalf("drop metadata index %s: %v", index, err)
-		}
-	}
+	dropPostgresMetadataIndexes(t, repo.db)
 	now := time.Now().UTC()
 	if _, err := repo.db.Exec(repo.db.Rebind(`
 		INSERT INTO task_session_messages
@@ -70,5 +63,26 @@ func TestPostgresPermissionClaimIgnoresEmptyMetadataRows(t *testing.T) {
 	})
 	if err != nil || claimed == nil || claimed.Outcome != models.PermissionClaimed || claimed.Message == nil || claimed.Message.ID != "permission-valid-pg" {
 		t.Fatalf("claim = %+v, err=%v, want the valid permission row", claimed, err)
+	}
+}
+
+// dropPostgresMetadataIndexes removes every task_session_messages index whose
+// definition reads metadata. Postgres evaluates those expression indexes on
+// insert, so a literal empty-string metadata row can only be seeded once they
+// are gone, which matches a legacy database that predates them.
+func dropPostgresMetadataIndexes(t *testing.T, db *sqlx.DB) {
+	t.Helper()
+	var names []string
+	if err := db.Select(&names, `
+		SELECT indexname FROM pg_indexes
+		WHERE schemaname = current_schema()
+		  AND tablename = 'task_session_messages'
+		  AND indexdef LIKE '%metadata%'`); err != nil {
+		t.Fatalf("list metadata indexes: %v", err)
+	}
+	for _, name := range names {
+		if _, err := db.Exec(`DROP INDEX ` + name); err != nil {
+			t.Fatalf("drop metadata index %s: %v", name, err)
+		}
 	}
 }
