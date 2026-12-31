@@ -34,6 +34,7 @@ journey in the browser.
 
 - The option row, its controls, dirty state, duplication, and all locales.
 - Public documentation for the option and the portable field.
+- The PR release highlight for the capability.
 - The integrated journey.
 
 ## Out of scope
@@ -59,6 +60,7 @@ and phone controls wrap and have 44px touch targets. `AC-TASKS-WORKFLOW-EARLY-ST
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6573.json",
     "apps/backend/config/prompts/config-context.md",
     "apps/backend/config/workflows/loader.go",
     "apps/backend/config/workflows/loader_test.go",
@@ -285,7 +287,8 @@ git diff --check
       "apps/web/.pr-assets/workflow-early-stop-configures-one-continuation-and-asks-the-user-after-the-limit--desktop-settings.png": "5eb5185c26725f615447369c2331a1fc48d367aa91ffdb7e12c31aaf5100a3ed",
       "apps/web/.pr-assets/mobile-workflow-early-stop-saves-the-policy-by-touch-and-continues-once-before-asking-the-user--phone-settings.png": "b30e4f725e441c7de1da65fc7a931e2e9e16f3eeb3d410b49ea167d3892a4b42",
       "apps/web/.pr-assets/workflow-early-stop-configures-one-continuation-and-asks-the-user-after-the-limit--desktop-conversation.png": "dc7935c29b70c8f40ecbf7ed9fd2a2e00fe4f401e0fced299a5d0de5b1ee108a",
-      "apps/web/.pr-assets/mobile-workflow-early-stop-saves-the-policy-by-touch-and-continues-once-before-asking-the-user--phone-conversation.png": "8f7743f76340adc025917fb1b650f372263cd35584d190c45182c7e09a7b5134"
+      "apps/web/.pr-assets/mobile-workflow-early-stop-saves-the-policy-by-touch-and-continues-once-before-asking-the-user--phone-conversation.png": "8f7743f76340adc025917fb1b650f372263cd35584d190c45182c7e09a7b5134",
+      "docs/plans/workflow-early-stop-continuation/evidence/03-review-fix-validation.txt": "b281d91aed2b70fa64729f4b955c81a8beacc24ebd9fb1a7dfee5cc906e2200a"
     },
     "review": {
       "desktop/settings": {
@@ -318,6 +321,70 @@ git diff --check
       }
     },
     "verdict": "pass"
+  },
+  {
+    "id": "option-controls",
+    "attempt": 2,
+    "revision": "c5c6f05be2d9610a5195d51f65ae0770fe7bc278 (dirty worktree)",
+    "digest": "cb4d5b9a726b650f86a837f336d29f7d6926371738a3c097408483203de474af",
+    "evidence": [
+      "docs/plans/workflow-early-stop-continuation/evidence/03-review-fix-validation.txt"
+    ],
+    "sha256": {
+      "docs/plans/workflow-early-stop-continuation/evidence/03-review-fix-validation.txt": "b281d91aed2b70fa64729f4b955c81a8beacc24ebd9fb1a7dfee5cc906e2200a"
+    },
+    "verdict": "pass",
+    "observed": "The focused settings and workspace Vitest suite passed: 412 files and 3,165 tests.",
+    "resolution": "Re-ran the focused settings and workspace suite against the current tree after the post-limit E2E assertion change."
+  },
+  {
+    "id": "early-stop-journey",
+    "attempt": 3,
+    "revision": "c5c6f05be2d9610a5195d51f65ae0770fe7bc278 (dirty worktree)",
+    "digest": "cb4d5b9a726b650f86a837f336d29f7d6926371738a3c097408483203de474af",
+    "evidence": [
+      "docs/plans/workflow-early-stop-continuation/evidence/03-review-fix-validation.txt"
+    ],
+    "sha256": {
+      "docs/plans/workflow-early-stop-continuation/evidence/03-review-fix-validation.txt": "b281d91aed2b70fa64729f4b955c81a8beacc24ebd9fb1a7dfee5cc906e2200a",
+      "apps/web/.pr-assets/workflow-early-stop-configures-one-continuation-and-asks-the-user-after-the-limit--desktop-settings.png": "5eb5185c26725f615447369c2331a1fc48d367aa91ffdb7e12c31aaf5100a3ed",
+      "apps/web/.pr-assets/mobile-workflow-early-stop-saves-the-policy-by-touch-and-continues-once-before-asking-the-user--phone-settings.png": "b30e4f725e441c7de1da65fc7a931e2e9e16f3eeb3d410b49ea167d3892a4b42",
+      "apps/web/.pr-assets/workflow-early-stop-configures-one-continuation-and-asks-the-user-after-the-limit--desktop-conversation.png": "dc7935c29b70c8f40ecbf7ed9fd2a2e00fe4f401e0fced299a5d0de5b1ee108a",
+      "apps/web/.pr-assets/mobile-workflow-early-stop-saves-the-policy-by-touch-and-continues-once-before-asking-the-user--phone-conversation.png": "8f7743f76340adc025917fb1b650f372263cd35584d190c45182c7e09a7b5134"
+    },
+    "verdict": "pass",
+    "observed": "The desktop and phone managed journeys both passed with the post-limit continuation check. Each showed one agent marker, one continuation user-message bubble and one singular limit message, and remained on Working after reload.",
+    "resolution": "The detached drain and positive direct-user marker checks prevent the ready-path deadlock and automated continuation reset. The browser check now reasserts the single continuation after the limit message appears.",
+    "review": {
+      "desktop/settings": {
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One row shows the setting, count, recipient and remove action.",
+        "visual": "The row is legible in the desktop workflow step panel.",
+        "capture": "apps/web/.pr-assets/workflow-early-stop-configures-one-continuation-and-asks-the-user-after-the-limit--desktop-settings.png"
+      },
+      "phone/settings": {
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The setting description, count, recipient and remove action remain one clear control group.",
+        "visual": "The count and recipient wrap below the description with phone-sized controls.",
+        "capture": "apps/web/.pr-assets/mobile-workflow-early-stop-saves-the-policy-by-touch-and-continues-once-before-asking-the-user--phone-settings.png"
+      },
+      "desktop/conversation": {
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The continuation and limit message appear in the existing conversation flow.",
+        "visual": "Both messages remain readable in the desktop chat view.",
+        "capture": "apps/web/.pr-assets/workflow-early-stop-configures-one-continuation-and-asks-the-user-after-the-limit--desktop-conversation.png"
+      },
+      "phone/conversation": {
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The continuation and limit message appear in the existing conversation flow.",
+        "visual": "Messages fit the phone conversation view without horizontal overflow.",
+        "capture": "apps/web/.pr-assets/mobile-workflow-early-stop-saves-the-policy-by-touch-and-continues-once-before-asking-the-user--phone-conversation.png"
+      }
+    }
   }
 ]
 ```
