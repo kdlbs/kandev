@@ -152,6 +152,15 @@ export function workspaceAppsHomeLostReplyJourneys(mobile: boolean) {
 
     const retry = home.getByTestId("quick-chat-creation-retry");
     await expect(retry).toBeEnabled();
+    await expect(retry).toHaveText("Try again");
+    await expect(home.getByTestId("quick-chat-creation-status")).toContainText(
+      "We couldn't confirm that your message was sent. Your draft is saved.",
+    );
+    await expect(home.getByTestId("quick-chat-creation-check")).toHaveCount(0);
+    const retryBox = await retry.boundingBox();
+    expect(retryBox).not.toBeNull();
+    if (mobile) expect(retryBox!.height).toBeGreaterThanOrEqual(44);
+    else expect(retryBox!.height).toBeLessThan(44);
     await expect(editor).toHaveValue(prompt);
 
     releaseReply();

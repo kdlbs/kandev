@@ -14,6 +14,7 @@ import type { QuickChatSessionKind } from "@/lib/state/slices/ui/types";
 import { ConfigurationChatAction } from "./configuration-chat-action";
 import { QuickChatEnvironmentAction } from "./quick-chat-environment-action";
 import { QuickChatCreationStatus } from "./quick-chat-creation-status";
+import { HomeQuickChatCreationStatus } from "./quick-chat-home-creation-status";
 import {
   QuickChatSetupError,
   QuickChatSendButton,
@@ -456,6 +457,29 @@ export function QuickChatSetupLayout(props: QuickChatSetupLayoutProps) {
   );
 }
 
+function HomeCreationStatus(props: QuickChatSetupLayoutProps) {
+  const { pendingCreation, checkingCreation, onCheckCreation, onRetryCreation, onDeleteCreation } =
+    props;
+  if (!pendingCreation || pendingCreation.state === "submitting") return null;
+  if (pendingCreation.state === "unknown") {
+    return (
+      <HomeQuickChatCreationStatus
+        checking={checkingCreation}
+        onRetry={() => void onRetryCreation()}
+      />
+    );
+  }
+  return (
+    <QuickChatCreationStatus
+      pending={pendingCreation}
+      checking={checkingCreation}
+      onCheck={() => void onCheckCreation()}
+      onRetry={() => void onRetryCreation()}
+      onDelete={(options) => void onDeleteCreation(options)}
+    />
+  );
+}
+
 function QuickChatInlineLayout(props: QuickChatSetupLayoutProps) {
   const { pendingCreation, quickChatError, isStarting } = props;
   const feedback = useRef<HTMLDivElement>(null);
@@ -482,15 +506,7 @@ function QuickChatInlineLayout(props: QuickChatSetupLayoutProps) {
     <div className="relative min-w-0" data-testid="quick-chat-setup">
       <div ref={feedback} className="pb-2 empty:hidden">
         <QuickChatSetupError error={quickChatError} />
-        {pendingCreation?.state !== "submitting" ? (
-          <QuickChatCreationStatus
-            pending={pendingCreation}
-            checking={props.checkingCreation}
-            onCheck={() => void props.onCheckCreation()}
-            onRetry={() => void props.onRetryCreation()}
-            onDelete={(options) => void props.onDeleteCreation(options)}
-          />
-        ) : null}
+        <HomeCreationStatus {...props} />
       </div>
       <fieldset
         disabled={isStarting}

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useAppStoreApi } from "@/components/state-provider";
 import { QuickChatSetup } from "./quick-chat-setup";
 import { useQuickChatCreation } from "./use-quick-chat-creation";
+import { pendingCreationMatchesDraft } from "./quick-chat-creation";
 import type { InlineDelivery } from "./use-quick-chat-agent-selection";
 import {
   abandonHomeCreation,
@@ -83,6 +84,34 @@ function useHomeCreationHandlers(
     });
   }, [attend, check, scope]);
   return { retryCreation, checkCreation };
+}
+
+type HomeStartCreation = ReturnType<typeof useQuickChatCreation>["start"];
+
+function useHomeStartCreation(
+  scope: string,
+  creation: ReturnType<typeof useQuickChatCreation>,
+  retryCreation: () => Promise<boolean>,
+) {
+  const { pending, start } = creation;
+  return useCallback(
+    (...args: Parameters<HomeStartCreation>) => {
+      const [agentProfileId, repositories, payload, capturedDraft] = args;
+      const matchesPending =
+        pending?.state === "unknown" &&
+        pendingCreationMatchesDraft(pending, {
+          agentProfileId,
+          repositories,
+          workspaceSources: capturedDraft.workspaceSources,
+          destination: capturedDraft.destination,
+          message: payload.message,
+          attachments: capturedDraft.attachments,
+        });
+      if (matchesPending) return retryCreation();
+      return trackSubmission(scope, () => start(...args));
+    },
+    [pending, retryCreation, scope, start],
+  );
 }
 
 type HomeSetupProps = {
@@ -187,6 +216,7 @@ function HomeForm({
     creation.retry,
     creation.check,
   );
+  const startCreation = useHomeStartCreation(scope, creation, retryCreation);
   const uploads = useRef(draft.draft.attachments);
   useLayoutEffect(
     () =>
@@ -234,7 +264,7 @@ function HomeForm({
       onDeleteCreation={creation.remove}
       draft={draft.draft}
       onDraftChange={updateDraft}
-      onStartQuickChat={(...args) => trackSubmission(scope, () => creation.start(...args))}
+      onStartQuickChat={startCreation}
       onStartConfigChat={noConfigurationChat}
       onKindChange={noop}
       onDiscardDraft={noop}

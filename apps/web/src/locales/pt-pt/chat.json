@@ -166,6 +166,7 @@
   "quickChatCreationAccepted": "Esta conversa está pronta a abrir.",
   "quickChatCreationIncomplete": "Esta conversa está guardada, mas a configuração ainda está em curso.",
   "quickChatCreationUnknown": "O servidor ainda não confirmou esta conversa. O seu rascunho está guardado.",
+  "quickChatHomeUnconfirmed": "Não foi possível confirmar que a sua mensagem foi enviada. O seu rascunho está guardado.",
   "quickChatDialogIntro": "Inicie uma conversa rápida com um agente sem criar uma tarefa formal.",
   "quickChatExecutorProfileAmbiguous": "O Quick Chat precisa de um perfil de anfitrião elegível. Em Definições > Executores, mantenha um único perfil correspondente; ou em Definições da área de trabalho, escolha um executor predefinido com exatamente um perfil elegível.",
   "quickChatExecutorProfileMissing": "Adicione um perfil para este executor em Definições > Executores.",

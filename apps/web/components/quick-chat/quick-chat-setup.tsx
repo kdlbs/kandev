@@ -15,7 +15,11 @@ import type { WorkspaceSourceRequest } from "@/lib/types/http-workspace-sources"
 import type { TaskFormInputsHandle } from "@/components/task-create-dialog-types";
 import type { FileAttachment } from "@/components/task/chat/file-attachment";
 import type { QuickChatSetupDraft } from "./use-quick-chat-setup-draft";
-import type { PendingQuickChatCreation, QuickChatDestination } from "./quick-chat-creation";
+import {
+  pendingCreationMatchesDraft,
+  type PendingQuickChatCreation,
+  type QuickChatDestination,
+} from "./quick-chat-creation";
 import { useQuickChatSources } from "./use-quick-chat-sources";
 import { useQuickChatSetupEnvironment } from "./use-quick-chat-setup-environment";
 import { QuickChatSetupLayout } from "./quick-chat-setup-layout";
@@ -121,7 +125,7 @@ function useQuickChatSetupActions(args: {
   profileEnabled: boolean;
   selectionInvalid: boolean;
   isStarting: boolean;
-  hasPendingCreation: boolean;
+  pendingCreationBlocksSubmit: boolean;
   onStartQuickChat: QuickChatSetupProps["onStartQuickChat"];
   onStartConfigChat: QuickChatSetupProps["onStartConfigChat"];
 }) {
@@ -131,7 +135,7 @@ function useQuickChatSetupActions(args: {
   const needsAgent = Boolean(args.agentTriggerId && !args.draft.agentProfileId);
   const composerSubmitDisabled =
     args.isStarting ||
-    args.hasPendingCreation ||
+    args.pendingCreationBlocksSubmit ||
     (!args.profileEnabled && !needsAgent) ||
     args.selectionInvalid ||
     hasUnavailableAttachment(args.draft.attachments);
@@ -139,7 +143,7 @@ function useQuickChatSetupActions(args: {
   const canSubmit = promptReady && !composerSubmitDisabled;
 
   const handleSend = useCallback(async () => {
-    if (submitLock.current || args.hasPendingCreation) return false;
+    if (submitLock.current || args.pendingCreationBlocksSubmit) return false;
     const message = formRef.current?.getValue() ?? args.draft.message;
     if (needsAgent && message.trim() && !args.isStarting) {
       document.getElementById(args.agentTriggerId!)?.click();
@@ -202,6 +206,39 @@ function useSetupAutoFocus(surface: QuickChatSetupProps["surface"]) {
   return !usesTouchDrawer && (surface !== "home" || !isMobile);
 }
 
+function homePendingRetryMatches(args: {
+  kind: QuickChatSessionKind;
+  surface?: "home";
+  pendingCreation: PendingQuickChatCreation | null;
+  draft: QuickChatSetupDraft;
+  workspaceSources: WorkspaceSourceRequest[];
+  destination?: QuickChatDestination;
+}) {
+  const { kind, surface, pendingCreation, draft, workspaceSources, destination } = args;
+  if (kind !== "chat" || surface !== "home" || pendingCreation?.state !== "unknown") {
+    return false;
+  }
+  return pendingCreationMatchesDraft(pendingCreation, {
+    agentProfileId: draft.agentProfileId,
+    repositories: [],
+    workspaceSources,
+    destination,
+    message: draft.message,
+    attachments: draft.attachments,
+  });
+}
+
+function setupEnvironmentNotice(
+  draft: QuickChatSetupDraft,
+  t: ReturnType<typeof useTranslation>["t"],
+) {
+  if (draft.environmentNotice === "repository-worktree") {
+    return t("chat:quickChatRepositoryUsesWorktree");
+  }
+  if (draft.environmentNotice === "folder-local") return t("task:folderOnlyExecutorSwitched");
+  return undefined;
+}
+
 export function QuickChatSetup(props: QuickChatSetupProps) {
   const { workspaceId, kind, pendingAgentId, configurationStarting } = props;
   const autoFocus = useSetupAutoFocus(props.surface);
@@ -230,6 +267,15 @@ export function QuickChatSetup(props: QuickChatSetupProps) {
   };
   const triggerId = useId();
   const agentTriggerId = props.surface === "home" ? triggerId : undefined;
+  const pendingCreation = props.pendingCreation;
+  const retryMatchesDraft = homePendingRetryMatches({
+    kind,
+    surface: props.surface,
+    pendingCreation,
+    draft: resolvedDraft,
+    workspaceSources: setup.workspaceSources,
+    destination: setup.environment.destination,
+  });
   const actions = useQuickChatSetupActions({
     agentTriggerId,
     kind,
@@ -240,7 +286,7 @@ export function QuickChatSetup(props: QuickChatSetupProps) {
       profile.selectedProfileEnabled && (kind === "config" || setup.environment.ready),
     selectionInvalid: setup.selectionInvalid,
     isStarting,
-    hasPendingCreation: kind === "chat" && Boolean(props.pendingCreation),
+    pendingCreationBlocksSubmit: kind === "chat" && Boolean(pendingCreation) && !retryMatchesDraft,
     onStartQuickChat: props.onStartQuickChat,
     onStartConfigChat: props.onStartConfigChat,
   });
@@ -250,12 +296,7 @@ export function QuickChatSetup(props: QuickChatSetupProps) {
   }, [actions.formRef, props.onDiscardDraft]);
   useEffect(() => props.onRegisterDiscard(handleDiscard), [handleDiscard, props.onRegisterDiscard]);
 
-  let environmentNotice: string | undefined;
-  if (props.draft.environmentNotice === "repository-worktree") {
-    environmentNotice = t("chat:quickChatRepositoryUsesWorktree");
-  } else if (props.draft.environmentNotice === "folder-local") {
-    environmentNotice = t("task:folderOnlyExecutorSwitched");
-  }
+  const environmentNotice = setupEnvironmentNotice(props.draft, t);
 
   return (
     <QuickChatSetupLayout
