@@ -6,6 +6,11 @@ export type NavigationIntent = {
 export type NavigationBlocker = (intent: NavigationIntent) => void;
 
 const HISTORY_POSITION_KEY = "__kandevNavigationPosition";
+const PHONE_OVERLAY_KEY = "__kandevPhoneOverlay";
+
+type PhoneOverlay = { id: string; onBack: () => void };
+const phoneOverlays = new Map<string, PhoneOverlay>();
+let phoneOverlayClosePosition: number | null = null;
 
 let activeBlocker: NavigationBlocker | null = null;
 let currentPosition: number | null = null;
@@ -94,6 +99,13 @@ export function pushNavigationState(
 ): void {
   ensureHistoryTracking();
   requestNavigation(() => {
+    if (consumePhoneOverlayForNavigation(url)) {
+      const position = currentPosition ?? 0;
+      window.history.replaceState(withPosition(state, position), title, url);
+      currentPosition = position;
+      onNavigated?.();
+      return;
+    }
     const nextPosition = (currentPosition ?? 0) + 1;
     window.history.pushState(withPosition(state, nextPosition), title, url);
     currentPosition = nextPosition;
@@ -109,14 +121,66 @@ export function replaceNavigationState(
 ): void {
   ensureHistoryTracking();
   requestNavigation(() => {
+    consumePhoneOverlayForNavigation(url);
     const position = currentPosition ?? 0;
     window.history.replaceState(withPosition(state, position), title, url);
     onNavigated?.();
   });
 }
 
+/** Registers an open phone overlay on the current route's history entry. */
+export function registerPhoneOverlayHistory(id: string, onBack: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  ensureHistoryTracking();
+  phoneOverlays.set(id, { id, onBack });
+  if (readPhoneOverlayId(window.history.state) === null) {
+    window.history.pushState({ ...historyState(), [PHONE_OVERLAY_KEY]: id }, "");
+  }
+  return () => releasePhoneOverlayHistory(id);
+}
+
+function releasePhoneOverlayHistory(id: string): void {
+  const deleted = phoneOverlays.delete(id);
+  if (!deleted) return;
+  if (phoneOverlays.size !== 0 || typeof window === "undefined") return;
+  queueMicrotask(() => {
+    if (phoneOverlays.size === 0 && readPhoneOverlayId(window.history.state) !== null) {
+      // The overlay entry shares the position of the route entry below it.
+      phoneOverlayClosePosition = currentPosition ?? 0;
+      window.history.back();
+    }
+  });
+}
+
+function consumePhoneOverlayForNavigation(url?: string | URL | null): boolean {
+  if (phoneOverlays.size === 0 || !isRouteChange(url)) return false;
+  const overlays = [...phoneOverlays.values()];
+  phoneOverlays.clear();
+  phoneOverlayClosePosition = null;
+  for (const overlay of overlays) overlay.onBack();
+  return true;
+}
+
+function isRouteChange(url?: string | URL | null): boolean {
+  if (url == null || typeof window === "undefined") return false;
+  return new URL(url, window.location.href).href !== window.location.href;
+}
+
+function historyState(): Record<string, unknown> {
+  const state = window.history.state;
+  return state && typeof state === "object" ? state : {};
+}
+
+function readPhoneOverlayId(state: unknown): string | null {
+  if (!state || typeof state !== "object") return null;
+  const id = (state as Record<string, unknown>)[PHONE_OVERLAY_KEY];
+  return typeof id === "string" ? id : null;
+}
+
 export function clearNavigationBlockerForTests(): void {
   activeBlocker = null;
+  phoneOverlays.clear();
+  phoneOverlayClosePosition = null;
   currentPosition = null;
   allowedPop = false;
   restoringPop = false;
@@ -144,7 +208,9 @@ function ensureHistoryTracking(): void {
 }
 
 function handlePopState(event: PopStateEvent): void {
+  if (closeTopPhoneOverlay(event)) return;
   const targetPosition = readPosition(event.state);
+  if (consumePhoneOverlayClose(targetPosition)) return;
   if (targetPosition === null) {
     if (allowedPop) {
       allowedPop = false;
@@ -193,6 +259,32 @@ function handlePopState(event: PopStateEvent): void {
   blockPop(event, delta, fromPosition);
 }
 
+/** The pop caused by closing an overlay from the UI is not a navigation. */
+function consumePhoneOverlayClose(targetPosition: number | null): boolean {
+  if (targetPosition === null || targetPosition !== phoneOverlayClosePosition) return false;
+  phoneOverlayClosePosition = null;
+  currentPosition = targetPosition;
+  return true;
+}
+
+function closeTopPhoneOverlay(event: PopStateEvent): boolean {
+  const overlays = [...phoneOverlays.values()];
+  const top = overlays.at(-1);
+  if (!top) return false;
+  event.stopImmediatePropagation();
+  phoneOverlays.delete(top.id);
+  const targetPosition = readPosition(event.state);
+  if (targetPosition !== null) currentPosition = targetPosition;
+  top.onBack();
+
+  const remaining = [...phoneOverlays.values()].at(-1);
+  phoneOverlayClosePosition = null;
+  if (remaining) {
+    window.history.pushState({ [PHONE_OVERLAY_KEY]: remaining.id }, "");
+  }
+  return true;
+}
+
 function blockPop(event: PopStateEvent, delta: number, restorePosition: number): void {
   const blocker = activeBlocker;
   if (!blocker) return;
@@ -222,6 +314,14 @@ function trackNativeHistoryMutations(): void {
   const replaceState = window.history.replaceState.bind(window.history);
   window.history.pushState = (state, title, url) => {
     const fromHref = locationHref();
+    if (phoneOverlays.size > 0 && isRouteChange(url)) {
+      consumePhoneOverlayForNavigation(url);
+      const position = currentPosition ?? 0;
+      replaceState(withPosition(state, position), title, url);
+      currentPosition = position;
+      notifyHistoryCommit(fromHref);
+      return;
+    }
     const position = readPosition(state) ?? (currentPosition ?? 0) + 1;
     pushState(withPosition(state, position), title, url);
     currentPosition = position;
@@ -229,14 +329,17 @@ function trackNativeHistoryMutations(): void {
     // without this the cancelled restoration position could eat a later
     // legitimate popstate to the same position.
     canceledRestorationPosition = null;
+    phoneOverlayClosePosition = null;
     notifyHistoryCommit(fromHref);
   };
   window.history.replaceState = (state, title, url) => {
     const fromHref = locationHref();
+    if (phoneOverlays.size > 0 && isRouteChange(url)) consumePhoneOverlayForNavigation(url);
     const position = readPosition(state) ?? currentPosition ?? 0;
     replaceState(withPosition(state, position), title, url);
     currentPosition = position;
     canceledRestorationPosition = null;
+    phoneOverlayClosePosition = null;
     notifyHistoryCommit(fromHref);
   };
 }

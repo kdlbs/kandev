@@ -402,3 +402,27 @@ describe("host.ui.ActionGroup", () => {
     expect(readSurface.mock.calls.length).toBeGreaterThan(callsBeforeEmptyGroup);
   });
 });
+
+describe("host.ui.Action in a phone menu", () => {
+  it("renders a full-width named row with the value at the end", () => {
+    const action = makeAction({
+      label: "Provider usage · 45%",
+      text: "45%",
+      "data-testid": "row-action",
+    });
+    register(() => action);
+
+    render(
+      <pluginActionSurface.PluginActionRowsContext.Provider value>
+        <PluginSlot name={SLOT} actionSurface={{ surface: "composer", presentation: "mobile" }} />
+      </pluginActionSurface.PluginActionRowsContext.Provider>,
+    );
+
+    const button = screen.getByTestId("row-action");
+    expect(button.classList.contains("w-full")).toBe(true);
+    expect(button.querySelector('[data-slot="surface-action-text"]')?.textContent).toBe(
+      "Provider usage",
+    );
+    expect(button.querySelector('[data-slot="surface-action-value"]')?.textContent).toBe("45%");
+  });
+});

@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { Textarea } from "@kandev/ui/textarea";
+import { Button } from "@kandev/ui/button";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { cn } from "@/lib/utils";
 import type { ClarificationOption } from "@/lib/types/http";
@@ -249,14 +250,16 @@ function CustomInputControls({
   if (showFinalSubmit) {
     const canSubmit = !finalSubmitDisabled && !isSubmitting;
     return (
-      <button
+      <Button
         type="button"
         onClick={() => onFinalSubmit?.()}
         disabled={!canSubmit}
+        variant="default"
+        size="default"
         data-testid="clarification-custom-submit"
         aria-label={t("task:sendAnswer")}
         className={cn(
-          "flex h-7 flex-shrink-0 items-center gap-1 rounded px-2 text-xs font-medium transition-colors [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:px-3",
+          "phone-action h-7 flex-shrink-0 gap-1 rounded px-2 text-xs font-medium transition-colors",
           canSubmit
             ? "bg-blue-500 text-white hover:bg-blue-500/90 cursor-pointer"
             : "bg-muted text-muted-foreground cursor-not-allowed",
@@ -270,7 +273,7 @@ function CustomInputControls({
         ) : (
           <IconCornerDownLeft className="h-3 w-3" />
         )}
-      </button>
+      </Button>
     );
   }
   if (isFinePointer) {
@@ -291,14 +294,16 @@ function CustomInputControls({
   }
   const canSend = trimmed.length > 0 && !isSubmitting && !overLimit;
   return (
-    <button
+    <Button
       type="button"
       onClick={() => onSubmit(trimmed)}
       disabled={!canSend}
+      variant="default"
+      size="default"
       data-testid="clarification-custom-submit"
       aria-label={t("task:sendAnswer")}
       className={cn(
-        "flex h-7 flex-shrink-0 items-center gap-1 rounded px-2 text-xs font-medium transition-colors [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:px-3",
+        "phone-action h-7 flex-shrink-0 gap-1 rounded px-2 text-xs font-medium transition-colors",
         canSend
           ? "bg-blue-500 text-white hover:bg-blue-500/90 cursor-pointer"
           : "bg-muted text-muted-foreground cursor-not-allowed",
@@ -306,7 +311,7 @@ function CustomInputControls({
     >
       {t("task:send")}
       <IconCornerDownLeft className="h-3 w-3" />
-    </button>
+    </Button>
   );
 }
 

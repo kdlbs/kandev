@@ -461,7 +461,7 @@ export function ChangesPanelHeaderLeft({
             <Button
               size="sm"
               variant="ghost"
-              className={`${PANEL_ACTION_BUTTON_CLASS} hidden @[350px]/changes-panel:inline-flex`}
+              className={`${PANEL_ACTION_BUTTON_CLASS} hidden md:@[350px]/changes-panel:inline-flex max-md:@[370px]/changes-panel:inline-flex`}
               aria-label={t("task:diff")}
               onClick={onOpenDiffAll}
             >
@@ -524,7 +524,7 @@ function ChangesPanelWalkthroughButton({
     <Tooltip>
       <TooltipTrigger asChild>
         <span
-          className="hidden @[350px]/changes-panel:inline-flex"
+          className="hidden md:@[350px]/changes-panel:inline-flex max-md:@[370px]/changes-panel:inline-flex"
           tabIndex={requestWalkthroughDisabled ? 0 : undefined}
         >
           <Button
@@ -537,7 +537,9 @@ function ChangesPanelWalkthroughButton({
             onClick={onRequestWalkthrough}
           >
             <IconRoute className="h-3 w-3" />
-            <span className="hidden @[350px]/changes-panel:inline">{t("task:walkthrough2")}</span>
+            <span className="hidden md:@[350px]/changes-panel:inline">
+              {t("task:walkthrough2")}
+            </span>
           </Button>
         </span>
       </TooltipTrigger>

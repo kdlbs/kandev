@@ -169,11 +169,27 @@ valid saved tabs would be closed.
 ### Last focused session
 
 `tasks.lastSessionByTaskId` stays the in-memory record. `setActiveSession` and an
-admitted workflow focus request also write the session ID to `sessionStorage`
+admitted workflow focus request also write the session ID to `localStorage`
 under a per-task key. `setActiveSessionAuto` does not write it, so a primary
 session chosen at page load cannot replace the user's choice. Storage failures
 are ignored. `cleanupTaskStorage` removes the key with the task's other local
-state.
+state. The in-memory record takes precedence, so a live page is not changed by
+another tab. Values left in `sessionStorage` by earlier builds are not migrated.
+
+#### No remembered session
+
+The session summary gains a read-only `last_activity_at`: the latest turn start,
+turn completion or user message of that session. It reuses the sources and the
+lifecycle-only turn exclusion of `LoadTaskLastActivity`.
+`task_sessions.updated_at` is not used because metadata, rename and state-reset
+writes move it (AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.6).
+
+One web resolver and the Go boot selection (`resolveTaskDetailSessionID`) apply
+the same order: working session, latest `last_activity_at`, primary, first
+listed. Entry paths without a usable remembered session wait for the task's
+session list instead of switching to the primary from cached state. The server
+cannot read the device's remembered value, so the client still applies that
+value over the boot selection.
 
 A shared reader returns the in-memory record, then the stored one. Every task
 entry path uses it:

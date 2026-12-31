@@ -705,7 +705,7 @@ function MobileSelectionToggle({ active, onToggle }: { active: boolean; onToggle
   return (
     <div className="ml-auto min-w-0 pl-1">
       <Button
-        variant="outline"
+        variant={active ? "secondary" : "ghost"}
         className="phone-action max-w-full cursor-pointer"
         aria-pressed={active}
         onClick={onToggle}

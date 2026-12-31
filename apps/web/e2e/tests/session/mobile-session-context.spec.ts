@@ -5,6 +5,10 @@ import { GitHelper, makeGitEnv } from "../../helpers/git-helper";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { waitForSessionDone } from "../../helpers/session";
 import {
+  expectCompactPhoneAction,
+  expectInvisibleHitArea,
+} from "../../helpers/mobile-action-geometry";
+import {
   savePhoneWorkspaceView,
   SIDEBAR_QUERY_PATH,
   waitForSidebarQuery,
@@ -73,6 +77,110 @@ test("keeps task context and chat state through phone drawer and landscape trans
   await expect(draft).toContainText("Preserve this phone draft");
   await prCapture.screenshot("desktop-task-chat", {
     caption: "Desktop task chat keeps the same draft after leaving the phone layout.",
+  });
+});
+
+test("keeps phone setup and task overview hit areas at 44px without enlarging their faces", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  const task = await apiClient.createTask(seedData.workspaceId, "Phone setup hit areas", {
+    workflow_id: seedData.workflowId,
+    workflow_step_id: seedData.startStepId,
+  });
+  const sessionRow = await apiClient.seedTaskSession(task.id, { state: "WAITING_FOR_INPUT" });
+  await apiClient.seedTaskSession(task.id, {
+    sessionId: sessionRow.session_id,
+    state: "WAITING_FOR_INPUT",
+    metadata: {
+      prepare_result: {
+        status: "failed",
+        preparation_id: "phone-setup-hit-area",
+        preparation_started_at: "2099-01-01T00:00:00.000000001Z",
+        steps: [
+          {
+            name: "Run setup script",
+            status: "failed",
+            output: "Setup log output",
+            error: "Setup script exited with status 1",
+          },
+        ],
+      },
+    },
+  });
+  await testPage.setViewportSize({ width: 393, height: 852 });
+  await testPage.goto(`/t/${task.id}`);
+  await new SessionPage(testPage).waitForLoad();
+
+  const overview = testPage.getByRole("link", { name: "Task overview", exact: true });
+  await expectInvisibleHitArea(overview);
+  const overviewIconBox = await overview.locator("svg").boundingBox();
+  expect(overviewIconBox).not.toBeNull();
+  expect(overviewIconBox!.height).toBe(12);
+  expect(overviewIconBox!.width).toBe(12);
+
+  const panel = testPage.getByTestId("prepare-progress-panel");
+  await expect(panel).toBeVisible();
+  await testPage.getByRole("button", { name: "Show preparation details" }).tap();
+  const detailToggles = panel.getByTestId("prepare-step-details-toggle");
+  await expect(detailToggles.first()).toBeVisible();
+  for (const toggle of await detailToggles.all()) {
+    await expectInvisibleHitArea(toggle);
+    await expect(toggle).toHaveCSS("font-size", "10px");
+  }
+  await prCapture.screenshot("phone-setup-actions-393", {
+    caption: "Setup and overview controls keep compact faces inside 44px targets.",
+    locator: panel,
+  });
+  await testPage.setViewportSize({ width: 320, height: 800 });
+  await expectInvisibleHitArea(overview);
+  for (const toggle of await detailToggles.all()) await expectInvisibleHitArea(toggle);
+  await prCapture.screenshot("phone-setup-actions-320", {
+    caption: "Setup and overview controls remain compact at 320px.",
+    locator: panel,
+  });
+  await testPage.emulateMedia({ colorScheme: "dark" });
+  await prCapture.screenshot("phone-setup-actions-320-dark", {
+    caption: "Phone setup controls remain visible in dark mode.",
+    locator: panel,
+  });
+});
+
+test("draws the New session action inside its 44px target", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  const task = await apiClient.createTask(seedData.workspaceId, "Phone new session action", {
+    workflow_id: seedData.workflowId,
+    workflow_step_id: seedData.startStepId,
+  });
+  await apiClient.seedTaskSession(task.id, { state: "IDLE" });
+  await testPage.setViewportSize({ width: 393, height: 852 });
+  await testPage.goto(`/t/${task.id}`);
+  await new SessionPage(testPage).waitForLoad();
+  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  const context = testPage.getByTestId("mobile-task-context-drawer");
+  const newSession = context.getByTestId("mobile-launch-session");
+  await expect(newSession).toBeVisible();
+  await expectCompactPhoneAction(newSession);
+  await prCapture.screenshot("new-session-action-393", {
+    caption: "New session keeps a compact face and full phone hit area.",
+    locator: context,
+  });
+  await testPage.setViewportSize({ width: 320, height: 800 });
+  await expectCompactPhoneAction(newSession);
+  await prCapture.screenshot("new-session-action-320", {
+    caption: "New session remains compact at 320px.",
+    locator: context,
+  });
+  await testPage.emulateMedia({ colorScheme: "dark" });
+  await prCapture.screenshot("new-session-action-320-dark", {
+    caption: "New session action remains visible in dark mode.",
+    locator: context,
   });
 });
 

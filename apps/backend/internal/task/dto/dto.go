@@ -704,6 +704,7 @@ type TaskSessionSummaryDTO struct {
 	ErrorMessage      string                   `json:"error_message,omitempty"`
 	Metadata          map[string]interface{}   `json:"metadata,omitempty"`
 	StartedAt         time.Time                `json:"started_at"`
+	LastActivityAt    *time.Time               `json:"last_activity_at,omitempty"`
 	CompletedAt       *time.Time               `json:"completed_at,omitempty"`
 	UpdatedAt         time.Time                `json:"updated_at"`
 	IsPrimary         bool                     `json:"is_primary"`
@@ -1365,6 +1366,7 @@ func FromTaskSessionSummary(session *models.TaskSession) TaskSessionSummaryDTO {
 		ErrorMessage:                session.ErrorMessage,
 		Metadata:                    models.PublicSessionMetadata(session.Metadata),
 		StartedAt:                   session.StartedAt,
+		LastActivityAt:              session.LastActivityAt,
 		CompletedAt:                 session.CompletedAt,
 		UpdatedAt:                   session.UpdatedAt,
 		IsPrimary:                   session.IsPrimary,

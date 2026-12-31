@@ -2721,21 +2721,23 @@ type TaskSession struct {
 	// StateLayout is the pinned native state location for this session. It is
 	// empty until the first native creation records it. StateLayoutKnown is
 	// false for historical rows whose column is SQL NULL.
-	StateLayout                 TaskSessionStateLayout `json:"state_layout,omitempty"`
-	StateLayoutKnown            bool                   `json:"-"`
-	Worktrees                   []*TaskEnvironmentRepo `json:"-"` // Environment repository rows for this session's workspace
-	AgentProfileSnapshot        map[string]interface{} `json:"agent_profile_snapshot,omitempty"`
-	ExecutorSnapshot            map[string]interface{} `json:"executor_snapshot,omitempty"`
-	EnvironmentSnapshot         map[string]interface{} `json:"environment_snapshot,omitempty"`
-	RepositorySnapshot          map[string]interface{} `json:"repository_snapshot,omitempty"`
-	State                       TaskSessionState       `json:"state"`
-	ErrorMessage                string                 `json:"error_message,omitempty"`
-	Metadata                    map[string]interface{} `json:"metadata,omitempty"`
-	StartedAt                   time.Time              `json:"started_at"`
-	CompletedAt                 *time.Time             `json:"completed_at,omitempty"`
-	UpdatedAt                   time.Time              `json:"updated_at"`
-	AdmittedExecutionGrade      string                 `json:"admitted_execution_grade"`
-	AdmittedExecutionGradeKnown bool                   `json:"admitted_execution_grade_known"`
+	StateLayout          TaskSessionStateLayout `json:"state_layout,omitempty"`
+	StateLayoutKnown     bool                   `json:"-"`
+	Worktrees            []*TaskEnvironmentRepo `json:"-"` // Environment repository rows for this session's workspace
+	AgentProfileSnapshot map[string]interface{} `json:"agent_profile_snapshot,omitempty"`
+	ExecutorSnapshot     map[string]interface{} `json:"executor_snapshot,omitempty"`
+	EnvironmentSnapshot  map[string]interface{} `json:"environment_snapshot,omitempty"`
+	RepositorySnapshot   map[string]interface{} `json:"repository_snapshot,omitempty"`
+	State                TaskSessionState       `json:"state"`
+	ErrorMessage         string                 `json:"error_message,omitempty"`
+	Metadata             map[string]interface{} `json:"metadata,omitempty"`
+	StartedAt            time.Time              `json:"started_at"`
+	// LastActivityAt is populated only by the compact task-session summary projection.
+	LastActivityAt              *time.Time `json:"-" db:"-"`
+	CompletedAt                 *time.Time `json:"completed_at,omitempty"`
+	UpdatedAt                   time.Time  `json:"updated_at"`
+	AdmittedExecutionGrade      string     `json:"admitted_execution_grade"`
+	AdmittedExecutionGradeKnown bool       `json:"admitted_execution_grade_known"`
 
 	// Environment reference
 	TaskEnvironmentID string `json:"task_environment_id,omitempty"` // FK to task_environments for shared env

@@ -1,5 +1,5 @@
 import { replaceTaskUrl } from "@/lib/links";
-import { resolveDefaultSessionId } from "@/lib/session/default-session";
+import { resolveEntrySessionId } from "@/lib/session/entry-session";
 import { launchSession } from "@/lib/services/session-launch-service";
 import { buildPrepareRequest } from "@/lib/services/session-launch-helpers";
 import type { TaskPendingAction, TaskSession } from "@/lib/types/http";
@@ -173,10 +173,10 @@ async function selectTaskWithoutPrimarySession(
   try {
     const sessions = await actions.loadTaskSessionsForTask(taskId);
     if (!selectionIsCurrent(actions)) return;
-    const sessionId =
-      resolveDefaultSessionId(sessions, listedSessionId(sessions, lastSessionId)) ??
-      sessions[0]?.id ??
-      null;
+    const sessionId = resolveEntrySessionId(sessions, {
+      taskId,
+      rememberedSessionId: listedSessionId(sessions, lastSessionId),
+    });
     if (sessionId) {
       actions.setActiveSession(taskId, sessionId);
       navigate(taskId, sessionId);
@@ -220,7 +220,12 @@ function resolveArchivedSessionId(
   );
   let preferredSessionId: string | undefined;
   if (storedSessionId) {
-    preferredSessionId = resolveDefaultSessionId(ownedSessions, storedSessionId);
+    preferredSessionId =
+      resolveEntrySessionId(ownedSessions, {
+        taskId,
+        rememberedSessionId: storedSessionId,
+        primarySessionId: task.primarySessionId,
+      }) ?? undefined;
   } else if (task.primarySessionId) {
     preferredSessionId = resolvePreferredSessionId({
       taskId,

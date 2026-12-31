@@ -85,8 +85,10 @@ test.describe("Plugin action UX, composer on phone", () => {
     for (const box of [actionBox!, stopBox!, attachBox!]) {
       expectTouchDimension(box.height);
     }
-    expectTouchDimension(actionBox!.width);
-    expect(actionBox!.width).toBeCloseTo(actionBox!.height, 1);
+    // Plugin actions are full-width named rows, so the whole line is tappable.
+    const toolsBox = await tools.boundingBox();
+    expect(actionBox!.width).toBeGreaterThan(toolsBox!.width * 0.85);
+    await expect(action.locator('[data-slot="surface-action-text"]')).toBeVisible();
 
     await prCapture.screenshot("tools");
     await action.tap();

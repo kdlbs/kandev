@@ -58,6 +58,7 @@ import { useTaskCreateDialogSetup } from "@/components/task-create-dialog-setup"
 import { useVisualViewportOffset } from "@/hooks/use-visual-viewport-offset";
 import { useKeepFocusedTaskPromptCaretVisible } from "@/hooks/use-keep-focused-task-prompt-caret-visible";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useCreateDialogBackDismiss } from "@/hooks/use-back-dismiss";
 import { isRecoverySubmitBlocked } from "@/components/task-create-dialog-recovery";
 import {
   shouldShowMobileTaskOptionsHeader,
@@ -481,6 +482,7 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
     { ...props, onSuccess },
     { preserveQueuedLastUsedOnClose },
   );
+  useCreateDialogBackDismiss(props, isMobile, setup.isCreateMode);
   const { guardedHandleSubmit } = setup;
   const recoveryActive = isRecoverySubmitBlocked(setup.recovery?.receipt ?? null);
   const focusReturn = useTaskCreateFocusReturn(props, setup.isCreateMode);

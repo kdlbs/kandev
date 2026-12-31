@@ -22,9 +22,9 @@ type PermissionActionRowProps = {
 };
 
 const ACTION_BUTTON_CLASS =
-  "h-6 px-3 text-foreground border-border bg-background hover:bg-muted hover:border-foreground/40 transition-colors cursor-pointer max-md:h-auto max-md:min-h-11 pointer-coarse:h-auto pointer-coarse:min-h-11";
+  "control-face phone-action h-6 px-3 text-foreground border-border bg-background hover:bg-muted hover:border-foreground/40 transition-colors cursor-pointer";
 const OFFERED_CHOICE_BUTTON_CLASS =
-  "h-7 min-h-7 px-3 leading-tight text-foreground border-border bg-background hover:bg-muted hover:border-foreground/40 transition-colors cursor-pointer max-w-full whitespace-normal max-md:h-auto max-md:min-h-11 pointer-coarse:h-auto pointer-coarse:min-h-11";
+  "control-face phone-action h-7 min-h-7 px-3 leading-tight text-foreground border-border bg-background hover:bg-muted hover:border-foreground/40 transition-colors cursor-pointer max-w-full whitespace-normal";
 
 export const PermissionActionRow = memo(function PermissionActionRow({
   onApprove,

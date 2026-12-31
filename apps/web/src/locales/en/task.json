@@ -2078,6 +2078,7 @@
   "sessionStatusFailed": "Failed",
   "sessionStatusPermissionRequested": "Permission requested",
   "sessionStatusRunning": "Running",
+  "sessionStatusReady": "Ready",
   "sessionStatusWaitingForInput": "Waiting for input",
   "sessions": "Sessions",
   "setAsDefaultLayout": "Set as default layout",

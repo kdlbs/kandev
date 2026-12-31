@@ -146,8 +146,9 @@ function StepRow({
         {hasExpandable && (
           <button
             type="button"
-            className="text-muted-foreground/40 hover:text-muted-foreground/70 cursor-pointer text-[10px]"
+            className="phone-hit-area text-muted-foreground/40 hover:text-muted-foreground/70 cursor-pointer text-[10px]"
             onClick={() => setDetailsExpanded(!detailsExpanded)}
+            data-testid="prepare-step-details-toggle"
           >
             {detailsExpanded ? "[-]" : "[+]"}
           </button>
