@@ -9,6 +9,7 @@ import {
   useAgentProfileOptions,
   useExecutorProfileOptions,
 } from "./task-create-dialog-options";
+import { getCapabilityWarning } from "@/lib/capability-warning";
 import { createAppStore } from "@/lib/state/store";
 import type { Agent } from "@/lib/types/http";
 import { AGENT_PROFILE_RECENT_USE_CONTEXTS } from "@/lib/types/http-agent-profile-recent-use";
@@ -414,5 +415,32 @@ describe("useAgentProfileOptions executor-authoritative model hint", () => {
     setAvailableAgents([]);
     const option = renderOptions([profileOption({ model: GONE_MODEL })]);
     expect(option.getAttribute(DATA_DISABLED)).toBeNull();
+  });
+});
+
+describe("useAgentProfileOptions covered sign-in", () => {
+  const signedOut = profileOption({ capability_status: "auth_required" });
+  const title = getCapabilityWarning("auth_required", undefined)!.title;
+
+  function lockCounts(coveredProfileId?: string) {
+    const { result } = renderHook(() =>
+      useAgentProfileOptions([signedOut], undefined, coveredProfileId),
+    );
+    const count = (node: React.ReactNode) => {
+      const view = render(<TooltipProvider>{node}</TooltipProvider>);
+      const found = view.queryAllByTitle(title).length;
+      view.unmount();
+      return found;
+    };
+    const option = result.current[0]!;
+    return { list: count(option.renderLabel()), trigger: count(option.renderTriggerLabel?.()) };
+  }
+
+  it("keeps the lock on both when nothing else states the sign-in", () => {
+    expect(lockCounts()).toEqual({ list: 1, trigger: 1 });
+  });
+
+  it("drops the lock from the closed selector only", () => {
+    expect(lockCounts(signedOut.id)).toEqual({ list: 1, trigger: 0 });
   });
 });

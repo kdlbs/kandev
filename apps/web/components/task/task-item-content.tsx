@@ -57,6 +57,7 @@ type TaskItemContentProps = {
   isArchived?: boolean;
   isPinned?: boolean;
   repositoryPath?: string;
+  repositories?: string[];
   prInfo?: { number: number; state: string; aggregateState?: string };
   queuedCount?: number;
   wipQueue?: WipQueueStatus;
@@ -335,6 +336,7 @@ type TaskItemDesktopDetailsProps = Pick<
   | "resolvedTaskRow"
   | "relativeTime"
   | "repositoryPath"
+  | "repositories"
   | "prInfo"
   | "primarySessionId"
   | "queuedCount"
@@ -357,6 +359,7 @@ function TaskItemDetails(props: TaskItemDesktopDetailsProps) {
       <TaskItemStatsRow
         updatedAt={props.relativeTime}
         repositoryLabel={props.resolvedTaskRow.showRepository ? props.repositoryPath : undefined}
+        repositories={props.repositories}
         prInfo={props.resolvedTaskRow.showPullRequestNumber ? props.prInfo : undefined}
         primarySessionId={props.primarySessionId}
         queuedCount={props.queuedCount}

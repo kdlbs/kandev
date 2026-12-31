@@ -105,6 +105,7 @@ export {
   fetchSessionCapacitySettings,
   updateSessionCapacitySettings,
 } from "./session-capacity-api";
+export { fetchTaskMemorySettings, updateTaskMemorySettings } from "./task-memory-api";
 
 export {
   listExecutors,
@@ -149,6 +150,16 @@ export async function probeAgentCapabilities(
   return fetchJson<AgentCapabilitiesSnapshot>(
     `/api/v1/agent-capabilities/${encodeURIComponent(agentName)}/probe`,
     { ...options, init: { method: "POST", ...options?.init } },
+  );
+}
+
+export async function releaseAgentProfileAccountBlock(
+  profileId: string,
+  options?: ApiRequestOptions,
+): Promise<{ released: boolean }> {
+  return fetchJson<{ released: boolean }>(
+    `/api/v1/agent-profiles/${encodeURIComponent(profileId)}/account-block/release`,
+    { ...options, init: { ...(options?.init ?? {}), method: "POST" } },
   );
 }
 

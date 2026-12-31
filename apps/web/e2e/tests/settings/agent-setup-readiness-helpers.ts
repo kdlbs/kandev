@@ -15,9 +15,8 @@ const FALLBACK_RUNTIME_REVISION = "setup-readiness-e2e";
  * new revision, and a probe result carrying the previous revision is correctly
  * discarded as stale.
  */
-async function liveRuntimeRevision(page: Page, agentName: string): Promise<string | undefined> {
+async function liveRuntimeRevision(origin: string, agentName: string): Promise<string | undefined> {
   try {
-    const origin = new URL(page.url()).origin;
     const response = await fetch(`${origin}/api/v1/agents/available`, {
       cache: "no-store",
     } as RequestInit);
@@ -34,7 +33,7 @@ async function liveRuntimeRevision(page: Page, agentName: string): Promise<strin
 export async function installHostSetupReadinessRoutes(
   page: Page,
   options: { holdProbe?: boolean; agentName?: string } = {},
-): Promise<{ probeStarted: Promise<void>; releaseProbe: () => void }> {
+): Promise<{ probeStarted: Promise<void>; releaseProbe: () => void; markReady: () => void }> {
   const agentName = options.agentName ?? AGENT_NAME;
   // The real backend keeps broadcasting its live host snapshot. Stamp the
   // simulated snapshot ahead of it so the stale-snapshot guard keeps the
@@ -105,7 +104,8 @@ export async function installHostSetupReadinessRoutes(
     await probeGate;
     state = "ready";
     const runtimeRevision =
-      (await liveRuntimeRevision(page, agentName)) ?? FALLBACK_RUNTIME_REVISION;
+      (await liveRuntimeRevision(new URL(page.url()).origin, agentName)) ??
+      FALLBACK_RUNTIME_REVISION;
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -116,7 +116,32 @@ export async function installHostSetupReadinessRoutes(
       }),
     });
   });
-  return { probeStarted, releaseProbe };
+  return {
+    probeStarted,
+    releaseProbe,
+    markReady: () => {
+      state = "ready";
+    },
+  };
+}
+
+export async function pushReadyAvailableAgents(page: Page) {
+  await page.evaluate(async () => {
+    const store = (
+      window as Window & {
+        __KANDEV_E2E_STORE__?: {
+          getState: () => {
+            setAvailableAgents: (agents: unknown[], tools?: unknown[]) => void;
+          };
+        };
+      }
+    ).__KANDEV_E2E_STORE__;
+    if (!store) throw new Error("E2E app store is unavailable");
+    const response = await fetch("/api/v1/agents/available", { cache: "no-store" });
+    if (!response.ok) throw new Error(`available agents failed: ${response.status}`);
+    const payload = (await response.json()) as { agents?: unknown[]; tools?: unknown[] };
+    store.getState().setAvailableAgents(payload.agents ?? [], payload.tools ?? []);
+  });
 }
 
 export async function restartWithMockClaudeCLI(backend: {
@@ -337,7 +362,15 @@ function hostSetup(state: HostSetupState, runtimeRevision?: string, checkedAt?: 
   };
 }
 
-export async function mockCodexLogin(page: Page) {
+/**
+ * Waits for the backend's own Codex revision before mocking the flow. The app
+ * closes an open Codex sign-in when the runtime revision changes, so a page
+ * that starts on the fallback revision would lose its dialog mid-test.
+ */
+export async function mockCodexLogin(page: Page, appOrigin: string) {
+  await expect
+    .poll(() => liveRuntimeRevision(appOrigin, "codex-acp"), { timeout: 30_000 })
+    .toBeTruthy();
   await installHostSetupReadinessRoutes(page, { agentName: "codex-acp" });
   let approved = false;
   let cancelled = false;

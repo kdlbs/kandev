@@ -97,8 +97,9 @@ func (r *Repository) initWorkflowWaitSchema() error {
 
 func (r *Repository) completeWorkflowWaitTurn(ctx context.Context, turnID string, abandon bool) error {
 	var taskID string
-	if err := r.db.GetContext(ctx, &taskID, r.db.Rebind(
-		`SELECT task_id FROM task_session_turns WHERE id = ?`), turnID); err != nil {
+	var startedAt time.Time
+	if err := r.db.QueryRowContext(ctx, r.db.Rebind(
+		`SELECT task_id, started_at FROM task_session_turns WHERE id = ?`), turnID).Scan(&taskID, &startedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -114,9 +115,9 @@ func (r *Repository) completeWorkflowWaitTurn(ctx context.Context, turnID string
 	} else if err != nil {
 		return err
 	}
-	now := time.Now().UTC()
+	now := r.nowUTC()
 	query := `UPDATE task_session_turns SET completed_at = ?, updated_at = ? WHERE id = ?`
-	args := []any{now, now, turnID}
+	args := []any{turnCompletionTime(ctx, startedAt, now), now, turnID}
 	if abandon {
 		query = `UPDATE task_session_turns SET completed_at = started_at, updated_at = ?, metadata = ` +
 			markTurnEndUnknownExpression(r.db.DriverName()) + ` WHERE id = ? AND completed_at IS NULL`

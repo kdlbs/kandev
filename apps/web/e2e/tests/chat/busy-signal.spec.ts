@@ -119,65 +119,28 @@ test.describe("Coarse RUNNING busy signal", () => {
   });
 });
 
-test.describe.serial("Claude background prompt handoff experiment", () => {
+test.describe.serial("Running input and detached background work", () => {
   test.describe.configure({ retries: 1 });
 
-  test.beforeAll(async ({ backend }) => {
-    await backend.restart({
-      KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF: "true",
-    });
-    const response = await fetch(`${backend.baseUrl}/api/v1/features`);
-    expect(response.ok).toBeTruthy();
-    expect(await response.json()).toMatchObject({
-      claudeBackgroundPromptHandoff: true,
-    });
-  });
-
-  test.afterAll(async ({ backend }) => {
-    await backend.restart();
-  });
-
-  test("async subagent accepts a foreground turn and clears on completion", async ({
+  test("accepts direct input after an async subagent launch settles its turn", async ({
     testPage,
     apiClient,
     seedData,
   }) => {
     test.setTimeout(120_000);
-
     const session = await seedTaskAndWaitForIdle(
       testPage,
       apiClient,
       seedData,
-      "Experimental async subagent",
+      "Async subagent settled input",
     );
-    const agentName = await testPage.evaluate(() => {
-      const store = (
-        window as Window & {
-          __KANDEV_E2E_STORE__?: {
-            getState: () => {
-              tasks: { activeSessionId: string | null };
-              taskSessions: { items: Record<string, Record<string, unknown>> };
-            };
-          };
-        }
-      ).__KANDEV_E2E_STORE__;
-      const state = store?.getState();
-      const sessionID = state?.tasks.activeSessionId;
-      const snapshot = sessionID
-        ? (state?.taskSessions.items[sessionID]?.agent_profile_snapshot as
-            | Record<string, unknown>
-            | undefined)
-        : undefined;
-      return snapshot?.agent_name;
-    });
-    expect(agentName).toBe("mock-agent");
 
     await session.sendMessage("/async-subagent-lifecycle 30s");
     await expect(testPage.getByText("Foreground response after async launch.")).toBeVisible({
       timeout: 20_000,
     });
+    await waitForActiveSessionForegroundActivity(testPage, null);
     await expect(session.idleInput()).toBeVisible({ timeout: 20_000 });
-    await waitForActiveSessionForegroundActivity(testPage, "background");
 
     const foregroundGeneration = waitForActiveSessionForegroundActivity(testPage, "generating");
     await Promise.all([session.sendMessage("/slow 2s"), foregroundGeneration]);
@@ -186,39 +149,39 @@ test.describe.serial("Claude background prompt handoff experiment", () => {
     ).toBeVisible({ timeout: 15_000 });
     await expect(testPage.getByTestId("queue-chip")).not.toBeVisible();
     await expect(session.idleInput()).toBeVisible({ timeout: 15_000 });
-    await waitForActiveSessionForegroundActivity(testPage, "background");
-    await waitForActiveSessionForegroundActivity(testPage, null, undefined, 40_000);
   });
 
-  test("detached work accepts input and preserves the background state on reload", async ({
+  test("detached work leaves a settled session promptable across reload", async ({
     testPage,
     apiClient,
     seedData,
   }) => {
     test.setTimeout(120_000);
-
     const session = await seedTaskAndWaitForIdle(
       testPage,
       apiClient,
       seedData,
-      "Experimental detached work",
+      "Detached background settled promptability",
     );
 
     await session.sendMessage("/detached-background 20s");
-    await expect(session.agentStatus()).toBeVisible({ timeout: 15_000 });
+    await expect(
+      testPage.getByText("Launching detached background work; this foreground turn is complete."),
+    ).toBeVisible({ timeout: 20_000 });
     await expect(session.idleInput()).toBeVisible({ timeout: 20_000 });
-    await waitForActiveSessionForegroundActivity(testPage, "background");
+    await expect(testPage.getByTestId("background-work-chip")).toBeVisible({ timeout: 20_000 });
 
     await testPage.reload();
     await session.waitForLoad();
-    await expect(session.agentStatus()).toBeVisible();
-    await expect(session.idleInput()).toBeVisible({ timeout: 15_000 });
-    await waitForActiveSessionForegroundActivity(testPage, "background");
+    await session.waitForChatIdle({ timeout: 30_000 });
+    await expect(session.idleInput()).toBeVisible();
+    await expect(testPage.getByTestId("background-work-chip")).toBeVisible({ timeout: 20_000 });
 
     await session.sendMessage("/slow 2s");
     await expect(
       session.activeChat().getByTestId("user-message-bubble").filter({ hasText: "/slow 2s" }),
     ).toBeVisible({ timeout: 15_000 });
     await expect(testPage.getByTestId("queue-chip")).not.toBeVisible();
+    await waitForActiveSessionForegroundActivity(testPage, "generating");
   });
 });

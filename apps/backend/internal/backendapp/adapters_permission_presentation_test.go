@@ -2,6 +2,7 @@ package backendapp
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/kandev/kandev/internal/task/models"
@@ -123,5 +124,29 @@ func TestAutomaticPermissionPresentationPromotionRequiresLiveUnclaimedRow(t *tes
 	}
 	if updated {
 		t.Fatal("a claimed request must not be promoted")
+	}
+}
+
+func TestPermissionRequestRecordsTheSubagentThatAsked(t *testing.T) {
+	ctx, adapter, taskID, sessionID := createPermissionPresentationFixture(t)
+	for call, parent := range map[string]string{"child-tool": "agent-1", "main-tool": ""} {
+		if _, err := adapter.CreatePermissionRequestMessage(
+			ctx, taskID, sessionID, "request-"+call, "pending-"+call, call, "Run", "", nil, "command", nil,
+			models.PermissionRequestMessageOptions{ParentToolCallID: parent},
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+	messages, err := adapter.svc.ListMessages(ctx, sessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owners := map[string]any{}
+	for _, message := range messages {
+		owners[message.Metadata["tool_call_id"].(string)] = message.Metadata["parent_tool_call_id"]
+	}
+	want := map[string]any{"child-tool": "agent-1", "main-tool": nil}
+	if !reflect.DeepEqual(owners, want) {
+		t.Fatalf("request owners = %#v, want %#v", owners, want)
 	}
 }

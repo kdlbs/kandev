@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -70,6 +71,9 @@ func (sm *StreamManager) prepareAgentEventWithReceipt(
 	deferReceipt bool,
 	attempt *deliveryStartupAttempt,
 ) (preparedAgentEvent, error) {
+	if event.EventTime.IsZero() {
+		event.EventTime = streamEventTimeFor(time.Now().UTC(), event.DeliveryAgeMS)
+	}
 	if connectionScopedStartupControlEvent(event) {
 		return preparedLegacyAgentEvent(execution, event), nil
 	}
@@ -648,7 +652,7 @@ func durableAgentEventIdentity(execution *AgentExecution, event agentctl.AgentEv
 		return true, nil
 	}
 	if durableAgentEventIdentityPartial(event) || durableDeliveryExpected(execution) {
-		return false, fmt.Errorf("%w: durable agent event identity is missing", ErrUncertainPromptDelivery)
+		return false, fmt.Errorf("%w: durable agent event identity is missing for event type %q", ErrUncertainPromptDelivery, event.Type)
 	}
 	return false, nil
 }

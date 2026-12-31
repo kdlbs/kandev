@@ -15,7 +15,7 @@ const richOutputInstruction = "For charts, previews, or metrics with data, call 
 const officePostMessageTool = "- post_message_kandev: Post Markdown the user must read to this chat as an agent message, verbatim. Send the explanation a question depends on here, wait for its result, then call ask_user_question_kandev with no prose in between. Not for progress updates. Required: content.\n"
 
 const walkthroughSection = "- show_walkthrough_kandev, get_walkthrough_kandev, delete_walkthrough_kandev."
-const subscriptionsSection = "- subscribe_kandev: watch session/task changes; observe by default; mode=wait blocks settlement. Wakes may coalesce; reread target state."
+const subscriptionsSection = "- subscribe_kandev: watch session/task or linked GitHub PR changes; observe by default; mode=wait blocks settlement. Wakes may coalesce; reread target state."
 
 func resolveBuiltinPrompt(name string, values map[string]string, manifest *p.BuiltinManifest) string {
 	values["rich_output_instruction"] = richOutputInstruction

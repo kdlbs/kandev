@@ -10,15 +10,16 @@ import (
 )
 
 const (
-	copilotSkillBudgetFixtureEnv   = "E2E_MOCK_COPILOT_SKILL_BUDGET"
-	copilotSkillBudgetSignalEnv    = "E2E_MOCK_COPILOT_SKILL_BUDGET_SIGNAL"
-	copilotNativeTypeWarning       = "session.warning"
-	copilotSkillBudgetSetupPrompt  = "/e2e:copilot-skill-budget-setup"
-	copilotSkillBudgetFirstMessage = "4 of 4 skills exceeded the 100-character skill prompt budget and were partially or completely redacted. Set SKILL_CHAR_BUDGET to adjust (too many skills can degrade model performance)."
-	copilotSkillBudgetLaterMessage = "3 of 4 skills exceeded the 450-character skill prompt budget and were partially or completely redacted. Set SKILL_CHAR_BUDGET to adjust (too many skills can degrade model performance)."
-	copilotSkillBudgetWarningType  = "skill_budget"
-	copilotConnectorWarningType    = "managed_connectors_unavailable"
-	copilotConnectorMessage        = "Connected Connectors could not be loaded; existing local and self-hosted MCP servers remain available."
+	copilotSkillBudgetFixtureEnv     = "E2E_MOCK_COPILOT_SKILL_BUDGET"
+	copilotSkillBudgetSignalEnv      = "E2E_MOCK_COPILOT_SKILL_BUDGET_SIGNAL"
+	copilotSkillBudgetSetupSignalEnv = "E2E_MOCK_COPILOT_SKILL_BUDGET_SETUP_SIGNAL"
+	copilotNativeTypeWarning         = "session.warning"
+	copilotSkillBudgetSetupPrompt    = "/e2e:copilot-skill-budget-setup"
+	copilotSkillBudgetFirstMessage   = "4 of 4 skills exceeded the 100-character skill prompt budget and were partially or completely redacted. Set SKILL_CHAR_BUDGET to adjust (too many skills can degrade model performance)."
+	copilotSkillBudgetLaterMessage   = "3 of 4 skills exceeded the 450-character skill prompt budget and were partially or completely redacted. Set SKILL_CHAR_BUDGET to adjust (too many skills can degrade model performance)."
+	copilotSkillBudgetWarningType    = "skill_budget"
+	copilotConnectorWarningType      = "managed_connectors_unavailable"
+	copilotConnectorMessage          = "Connected Connectors could not be loaded; existing local and self-hosted MCP servers remain available."
 )
 
 func copilotSkillBudgetFixtureEnabled() bool {
@@ -62,6 +63,9 @@ func (a *mockAgent) handleCopilotSkillBudgetFixture(
 	}
 	if strings.TrimSpace(stripKandevSystem(prompt)) != copilotSkillBudgetSetupPrompt {
 		return acp.PromptResponse{}, nil, false
+	}
+	if !a.waitForCopilotSkillBudgetSetupSignal(ctx) {
+		return acp.PromptResponse{}, ctx.Err(), true
 	}
 	traceACP("copilot_skill_budget_setup", string(sessionID), nil)
 	if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{
@@ -140,6 +144,25 @@ func (a *mockAgent) waitForCopilotSkillBudgetSignal(ctx context.Context) bool {
 		case <-ctx.Done():
 			return false
 		case <-timeout.C:
+			return false
+		case <-ticker.C:
+		}
+	}
+}
+
+func (a *mockAgent) waitForCopilotSkillBudgetSetupSignal(ctx context.Context) bool {
+	path := strings.TrimSpace(os.Getenv(copilotSkillBudgetSetupSignalEnv))
+	if path == "" {
+		return true
+	}
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if _, err := os.Stat(path); err == nil {
+			return true
+		}
+		select {
+		case <-ctx.Done():
 			return false
 		case <-ticker.C:
 		}

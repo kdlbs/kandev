@@ -2974,6 +2974,10 @@ func dropSourceAndCommit(ctx context.Context, tx *sqlx.Tx, id string) error {
 
 // --- TaskPR operations ---
 
+func normalizeTaskPRUpdatedAt(updatedAt time.Time) time.Time {
+	return updatedAt.UTC().Truncate(time.Microsecond)
+}
+
 // CreateTaskPR associates a PR with a task. RepositoryID may be empty for
 // single-repo tasks; multi-repo task launches set it so each repo's PR is
 // distinguishable.
@@ -2981,7 +2985,7 @@ func (s *Store) CreateTaskPR(ctx context.Context, tp *TaskPR) error {
 	if tp.ID == "" {
 		tp.ID = uuid.New().String()
 	}
-	now := time.Now().UTC()
+	now := normalizeTaskPRUpdatedAt(time.Now())
 	tp.UpdatedAt = now
 	tp.WorkflowAttentionJSON = marshalWorkflowAttention(tp.WorkflowAttention)
 	tp.CheckSummaryJSON = marshalCheckSummary(tp.CheckSummary)
@@ -3308,7 +3312,7 @@ func (s *Store) ListTaskPRsByTaskIncludingDetached(ctx context.Context, taskID s
 // retaining the row so automatic PR discovery cannot silently resurrect it.
 // The bool return reports whether this call performed the transition.
 func (s *Store) DetachTaskPR(ctx context.Context, associationID string) (*TaskPR, bool, error) {
-	now := time.Now().UTC()
+	now := normalizeTaskPRUpdatedAt(time.Now())
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return nil, false, err
@@ -3392,7 +3396,7 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 	}
 
 	if inboxEvidenceRejectsStatus(&outgoing, status) {
-		restoredAt := time.Now().UTC()
+		restoredAt := normalizeTaskPRUpdatedAt(time.Now())
 		if _, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE github_task_prs SET detached_at = NULL, updated_at = ? WHERE id = ?`), restoredAt, outgoing.ID); err != nil {
 			return nil, err
 		}
@@ -3425,7 +3429,7 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 		pr.RepoOwner, pr.RepoName, pr.HTMLURL, pr.Title, pr.HeadBranch, pr.BaseBranch, headSHA, pr.AuthorLogin,
 		pr.State, effectivePRMergeableState(pr), observedTaskPRMergeConflict(outgoing.HasMergeConflicts, pr, pr.MergeableState), queue.state, queue.position, queue.entryID, queue.entryHeadSHA, queue.estimate,
 		queue.lastRemovalID, queue.lastRemovedAt, queue.lastRemovalReason, queue.lastRemovalBeforeSHA,
-		pr.Additions, pr.Deletions, pr.MergedAt, pr.ClosedAt, time.Now().UTC(),
+		pr.Additions, pr.Deletions, pr.MergedAt, pr.ClosedAt, normalizeTaskPRUpdatedAt(time.Now()),
 		isDraft, changedFiles, mergedByLogin, closedByLogin, autoMergeObservedAt,
 		marshalWorkflowAttention(workflowAttention),
 		marshalCheckSummary(checkSummary),
@@ -3580,7 +3584,7 @@ func (s *Store) ReplaceTaskPR(ctx context.Context, tp *TaskPR, status *PRStatus)
 	if tp.ID == "" {
 		tp.ID = uuid.New().String()
 	}
-	now := time.Now().UTC()
+	now := normalizeTaskPRUpdatedAt(time.Now())
 	tp.UpdatedAt = now
 
 	tx, err := s.db.BeginTxx(ctx, nil)
@@ -3785,7 +3789,7 @@ func (s *Store) UpdateTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) err
 	if err := s.preserveNewerCheckDisplayTx(ctx, tx, tp); err != nil {
 		return err
 	}
-	tp.UpdatedAt = time.Now().UTC()
+	tp.UpdatedAt = normalizeTaskPRUpdatedAt(time.Now())
 	removalAfter := dialect.DurationMs(s.db.DriverName(), "?", "merge_queue_last_removed_at")
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
 		UPDATE github_task_prs SET state = ?, review_state = ?, checks_state = ?, mergeable_state = ?, has_merge_conflicts = ?,
@@ -3828,12 +3832,10 @@ func (s *Store) UpdateTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) err
 
 // --- Task CI automation operations ---
 
-// preserveNewerCheckDisplayTx reapplies the same-head display freshness rule
-// against the committed row under the write lock. A sync that read the row
-// before a newer sample landed must not write its older display observation
-// back over that newer evidence.
+// preserveNewerCheckDisplayTx reapplies same-head check evidence freshness
+// against the committed row under the write lock.
 func (s *Store) preserveNewerCheckDisplayTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) error {
-	if tp == nil || tp.ID == "" || tp.CheckSummary == nil {
+	if tp == nil || tp.ID == "" {
 		return nil
 	}
 	var stored struct {
@@ -3857,13 +3859,21 @@ func (s *Store) preserveNewerCheckDisplayTx(ctx context.Context, tx *sqlx.Tx, tp
 		return nil
 	}
 	previous := validCheckSummary(&summary, stored.HeadSHA)
-	if previous == nil || previous.Display == nil {
+	if previous == nil {
 		return nil
 	}
-	if tp.CheckSummary.HeadSHA != tp.HeadSHA {
+	if tp.CheckSummary == nil {
+		tp.CheckSummary = cloneCheckSummary(previous)
 		return nil
 	}
-	tp.CheckSummary.Display = chooseCheckDisplayObservation(previous.Display, tp.CheckSummary.Display)
+	incoming := validCheckSummary(tp.CheckSummary, tp.HeadSHA)
+	if incoming == nil {
+		tp.CheckSummary = cloneCheckSummary(previous)
+		return nil
+	}
+	incoming.Display = chooseCheckDisplayObservation(previous.Display, incoming.Display)
+	incoming.Settlement = chooseCheckSettlementObservation(previous.Settlement, incoming.Settlement)
+	tp.CheckSummary = incoming
 	return nil
 }
 
@@ -4020,7 +4030,7 @@ func (s *Store) UpdateTaskCIOptionsWithPRAutomation(
 func (s *Store) updateTaskCIOptionsTx(
 	ctx context.Context, tx *sqlx.Tx, taskID string, patch TaskCIOptionsPatch,
 ) error {
-	now := time.Now().UTC()
+	now := normalizeTaskPRUpdatedAt(time.Now())
 	version, err := s.advanceTaskCIOptionsVersion(ctx, tx, taskID, now)
 	if err != nil {
 		return err

@@ -1,11 +1,19 @@
 ---
 id: "11-core-routing-observability"
 title: "Core routing observability"
-status: pending
+status: in_progress
 wave: 9
 depends_on: ["04-core-route-engine", "06-logical-session-integration", "10-office-routing-handoff"]
 plan: "plan.md"
-spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
+requirements:
+  - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
+acceptance_criteria:
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.19
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.20
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.21
+system_design:
+  - ../../specs/agents/system-design/dynamic-agent-routing-01.md
+  - ../../specs/agents/system-design/dynamic-agent-routing-02.md
 ---
 
 # Task 11: Core routing observability
@@ -31,6 +39,23 @@ spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
 
 ## Results
 
-Not started in this implementation slice. Dynamic routing metrics and the
-Office observability migration remain deferred to the later implementation
-wave.
+In progress. Shared expvar and structured `routing.metric.*` counters now live
+in `internal/agent/runtime/dynamic/metrics.go`. Route attempts/fallback keep
+their names, resource circuits use opened/closed, waiting sessions replace
+parked-run counts, and probes, decisions, retries, continuation, stale events,
+and utility outcomes have bounded labels. Office scheduler helpers forward to
+the shared package and retired provider-degraded/recovered and parked-run
+expvars are no longer published.
+
+Restart reconciliation now has production callers in orchestrator startup
+paths (`pending_wait_restored`, `orphaned_starting`,
+`stranded_starting_activated`, `failed_route_retry_restored`, and
+`failed_route_retry_expired`) with a focused metrics test. The order remains
+in_progress only because its declared dependencies orders 06 and 10 are open.
+
+Verification:
+
+- `go test -tags fts5 ./internal/agent/runtime/dynamic ./internal/office/scheduler ./internal/utility/... -count=1`
+- `go test -tags fts5 ./internal/agent/runtime/... ./internal/utility/... ./internal/plugins/... -count=1`
+- `go test -timeout 30m ./...` (passed on the final tree)
+- `golangci-lint run --build-tags fts5 --new-from-rev=HEAD ./...` (0 issues on the final tree)

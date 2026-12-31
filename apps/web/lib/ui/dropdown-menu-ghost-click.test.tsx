@@ -31,4 +31,18 @@ describe("DropdownMenuContent", () => {
     fireEvent.click(item, { detail: 1 });
     expect(onSelect).toHaveBeenCalledTimes(2);
   });
+
+  it.each(["click", "pointerCancel"] as const)(
+    "does not carry an inside press past a %s",
+    (end) => {
+      const onSelect = vi.fn();
+      const item = openMenu(onSelect);
+      fireEvent.pointerDown(item);
+      if (end === "click") fireEvent.click(item, { detail: 1 });
+      else fireEvent.pointerCancel(item);
+      onSelect.mockClear();
+      fireEvent.click(item, { detail: 1 });
+      expect(onSelect).not.toHaveBeenCalled();
+    },
+  );
 });

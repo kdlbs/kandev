@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { StateProvider } from "@/components/state-provider";
+import { defaultState } from "@/lib/state/default-state";
 import type { HydrationState } from "@/lib/state/store";
 import type { TaskPR } from "@/lib/types/github";
 import type { TaskMR } from "@/lib/types/gitlab";
@@ -208,6 +209,15 @@ describe("TaskListRowPrimaryContent, priority (AC-TASKS-PRIORITY-VISIBILITY-006)
       if (priority) expect(screen.queryByText(priority)).toBeNull();
     },
   );
+
+  it.each([
+    ["compact", false],
+    ["detailed", true],
+  ] as const)("renders medium in the %s row when the user turned it on", (_label, details) => {
+    const userSettings = { ...defaultState.userSettings, showMediumPriorityIcon: true };
+    renderRow(details, { userSettings }, { priority: "medium" });
+    expect(screen.getByTestId(PRIORITY_TEST_ID).getAttribute("aria-label")).toBe("Priority Medium");
+  });
 });
 
 describe("TaskListRowPrimaryContent, contributions hidden (AC10)", () => {

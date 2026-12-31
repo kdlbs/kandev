@@ -600,16 +600,21 @@ func computeDuration(startedAt string, completedAt *string, now time.Time) int64
 // GetDashboardData. Hard fields fail the request; soft fields fall back to
 // zero/empty so the dashboard still renders.
 type dashboardQueryBundle struct {
-	agents           []*models.AgentInstance
-	pendingApprovals int
-	monthSpend       int64
-	activity         []*models.ActivityEntry
-	taskCount        int
-	skillCount       int
-	routineCount     int
-	runActivity      []models.RunActivityDay
-	taskBreakdown    models.TaskBreakdown
-	recentTasks      []models.RecentTask
+	agents                   []*models.AgentInstance
+	pendingApprovals         int
+	monthSpend               int64
+	activity                 []*models.ActivityEntry
+	taskCount                int
+	skillCount               int
+	routineCount             int
+	runActivity              []models.RunActivityDay
+	taskBreakdown            models.TaskBreakdown
+	recentTasks              []models.RecentTask
+	routingMigrationWarnings []models.RoutingMigrationWarning
+}
+
+type routingMigrationWarningReader interface {
+	GetRoutingMigrationWarnings(ctx context.Context, workspaceID string) ([]models.RoutingMigrationWarning, error)
 }
 
 func (s *DashboardService) runHardQueries(
@@ -681,6 +686,21 @@ func (s *DashboardService) runSoftQueries(
 	g.Go(func() error { b.runActivity = s.getRunActivity(gctx, wsID); return nil })
 	g.Go(func() error { b.taskBreakdown = s.getTaskBreakdown(gctx, wsID); return nil })
 	g.Go(func() error { b.recentTasks = s.getRecentTasks(gctx, wsID); return nil })
+	g.Go(func() error {
+		reader, ok := s.repo.(routingMigrationWarningReader)
+		if !ok {
+			return nil
+		}
+		warnings, err := reader.GetRoutingMigrationWarnings(gctx, wsID)
+		if err != nil {
+			if s.logger != nil {
+				s.logger.Warn("load office routing migration warnings", zap.Error(err))
+			}
+			return nil
+		}
+		b.routingMigrationWarnings = warnings
+		return nil
+	})
 }
 
 func countUserSkills(skills []*models.Skill) int {
@@ -727,6 +747,8 @@ func (s *DashboardService) GetDashboardData(ctx context.Context, wsID string) (*
 		RunActivity:        b.runActivity,
 		TaskBreakdown:      b.taskBreakdown,
 		RecentTasks:        b.recentTasks,
+		RoutingMigrationWarnings: append(
+			[]models.RoutingMigrationWarning{}, b.routingMigrationWarnings...),
 	}, nil
 }
 

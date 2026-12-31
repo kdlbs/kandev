@@ -85,18 +85,19 @@ Response handling preserves the current hook policy:
 - A successful response marks the scoped task as loaded.
 - A non-empty response writes each association through `setTaskPR` with the
   entry's workspace scope, resets the retry count, and stops retry scheduling.
-- An empty response leaves pull request detection eligible for the bounded
-  retry schedule.
+- An empty response also stops retry scheduling. The server poller finds a later
+  pull request and pushes it, as
+  [Idle live updates](../../platform/system-design/idle-live-updates.md#pull-request-discovery)
+  defines.
 - A permanent response stops the retry schedule.
 - A transient request failure keeps loading pending while retry attempts
   remain. The final failed retry marks the task as loaded.
-- One retry is attempted every five seconds, up to six attempts after the
-  initial freshness request.
+- After a failure, one retry is attempted every five seconds, up to six attempts
+  after the initial freshness request.
 
 The entry observes scoped task pull request state in the application store. A
 pull request added through any path cancels the retry timer. If the scoped
-association later becomes empty while a consumer remains, the entry can resume
-the remaining retry lifecycle as the current hook does.
+association later becomes empty, no request follows.
 
 The last consumer release cancels the retry timer, removes the connection and
 task-state observer, and invalidates the entry generation. An unresolved
@@ -108,8 +109,8 @@ settlement so a later mount performs a new freshness check.
 
 The entry, rather than each hook, detects the transition edge into
 `connected`. That edge clears the retry and permanent state, starts one
-immediate refresh, and starts one fresh bounded retry window if the result is
-empty.
+immediate refresh, and starts one fresh bounded retry window if the request
+fails.
 
 Repeated writes of `connected` do nothing. Different scoped entries recover
 independently.

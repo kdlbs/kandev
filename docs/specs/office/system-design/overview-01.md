@@ -212,7 +212,7 @@ When a user opens `/office`, the backend checks both DB and filesystem state via
 1. Office workspace: `kandev.yml` on filesystem + DB row in `workspaces` + system office workflow (7 steps).
 2. CEO Office identity with `role=ceo`, full Office permissions, and bundled skills (kandev-protocol, memory, kandev-projects).
 3. Agent runtime row `status=idle` in `office_agent_runtime`.
-4. CEO execution-profile binding: the selected concrete or dynamic profile is persisted. Office does not create workspace provider mappings or routing rules. Legacy routing rows, when present from an older build, remain stored but inactive and hidden.
+4. CEO execution-profile binding: the selected concrete or dynamic profile is persisted. Office does not create workspace provider mappings or routing rules for migrated identities. On upgrade, legacy workspace routing, overrides, fallback order, role tiers, and provider mappings are migrated once into deterministic dynamic profiles and unbound identities are bound without overwriting existing bindings or user edits. Legacy routing rows remain stored unchanged but are no longer viewable, editable, or served; unrepresentable settings are reported as migration warnings.
 5. First task if not skipped: assigned to the CEO, `status=todo`; a `task_assigned` wakeup is enqueued so the scheduler picks it up. The task brief tells the CEO to create the required projects, including one per repository, and propose follow-up tasks for human approval before creating them.
 6. Onboarding state marked completed in the DB.
 

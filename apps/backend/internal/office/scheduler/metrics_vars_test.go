@@ -5,13 +5,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/kandev/kandev/internal/agent/runtime/dynamic"
 )
 
-// readCounter walks the expvar map looking for a key that matches the
-// supplied prefix. Returns 0 when no key matches. The prefix match
-// keeps the assertion robust against process-wide test pollution
-// (other tests in the package may push entries with different
-// workspace IDs).
 func readCounter(t *testing.T, m *expvar.Map, prefix string) int64 {
 	t.Helper()
 	var total int64
@@ -26,6 +23,19 @@ func readCounter(t *testing.T, m *expvar.Map, prefix string) int64 {
 		total += n
 	})
 	return total
+}
+
+func readNamedCounter(t *testing.T, name, prefix string) int64 {
+	t.Helper()
+	raw := expvar.Get(name)
+	if raw == nil {
+		return 0
+	}
+	m, ok := raw.(*expvar.Map)
+	if !ok {
+		t.Fatalf("expvar %q is not a map", name)
+	}
+	return readCounter(t, m, prefix)
 }
 
 func TestMetricLabel(t *testing.T) {
@@ -51,52 +61,48 @@ func TestMetricLabel(t *testing.T) {
 	}
 }
 
-func TestIncrementersRecordOnExpvarMaps(t *testing.T) {
+func TestSharedMetricIncrementersUseCompatibleExpvarNames(t *testing.T) {
 	const ws = "ws-metrics-test"
 
-	before := readCounter(t, routingRouteAttemptsTotal, metricLabel(
+	before := readNamedCounter(t, "routing_route_attempts_total", metricLabel(
 		"workspace", ws, "provider", "claude-acp", "outcome", "success"))
-	incRouteAttempt(ws, "claude-acp", "success")
-	after := readCounter(t, routingRouteAttemptsTotal, metricLabel(
+	dynamic.RecordRouteAttempt(nil, ws, "claude-acp", "success", "")
+	after := readNamedCounter(t, "routing_route_attempts_total", metricLabel(
 		"workspace", ws, "provider", "claude-acp", "outcome", "success"))
 	if after-before != 1 {
 		t.Errorf("route_attempt counter delta = %d, want 1", after-before)
 	}
 
-	beforeFB := readCounter(t, routingFallbackTotal, metricLabel(
+	beforeFB := readNamedCounter(t, "routing_fallback_total", metricLabel(
 		"workspace", ws, "from", "claude-acp", "to", "codex-acp", "code", ""))
-	incRouteFallback(ws, "claude-acp", "codex-acp", "")
-	afterFB := readCounter(t, routingFallbackTotal, metricLabel(
+	dynamic.RecordRouteFallback(nil, ws, "claude-acp", "codex-acp", "")
+	afterFB := readNamedCounter(t, "routing_fallback_total", metricLabel(
 		"workspace", ws, "from", "claude-acp", "to", "codex-acp", "code", ""))
 	if afterFB-beforeFB != 1 {
 		t.Errorf("route_fallback counter delta = %d, want 1", afterFB-beforeFB)
 	}
 
-	beforePark := readCounter(t, routingParkedRunsTotal, metricLabel(
+	beforeWait := readNamedCounter(t, "routing_waiting_sessions_total", metricLabel(
 		"workspace", ws, "status", "waiting_for_provider_capacity"))
-	incRouteParked(ws, "waiting_for_provider_capacity")
-	afterPark := readCounter(t, routingParkedRunsTotal, metricLabel(
+	dynamic.RecordWaitingSession(nil, ws, "waiting_for_provider_capacity")
+	afterWait := readNamedCounter(t, "routing_waiting_sessions_total", metricLabel(
 		"workspace", ws, "status", "waiting_for_provider_capacity"))
-	if afterPark-beforePark != 1 {
-		t.Errorf("parked counter delta = %d, want 1", afterPark-beforePark)
+	if afterWait-beforeWait != 1 {
+		t.Errorf("waiting_sessions counter delta = %d, want 1", afterWait-beforeWait)
 	}
 
-	beforeDeg := readCounter(t, routingProviderDegraded, metricLabel(
-		"workspace", ws, "provider", "claude-acp", "code", "quota_exceeded"))
-	incProviderDegraded(ws, "claude-acp", "quota_exceeded")
-	afterDeg := readCounter(t, routingProviderDegraded, metricLabel(
-		"workspace", ws, "provider", "claude-acp", "code", "quota_exceeded"))
-	if afterDeg-beforeDeg != 1 {
-		t.Errorf("provider_degraded counter delta = %d, want 1", afterDeg-beforeDeg)
+	beforeOpen := readNamedCounter(t, "routing_resource_circuit_opened_total", "scope=provider;code=quota_exceeded")
+	dynamic.RecordCircuitOpened(nil, "provider:claude-acp", "quota_exceeded")
+	afterOpen := readNamedCounter(t, "routing_resource_circuit_opened_total", "scope=provider;code=quota_exceeded")
+	if afterOpen-beforeOpen != 1 {
+		t.Errorf("circuit_opened counter delta = %d, want 1", afterOpen-beforeOpen)
 	}
 
-	beforeRec := readCounter(t, routingProviderRecovered, metricLabel(
-		"workspace", ws, "provider", "claude-acp"))
-	incProviderRecovered(ws, "claude-acp")
-	afterRec := readCounter(t, routingProviderRecovered, metricLabel(
-		"workspace", ws, "provider", "claude-acp"))
-	if afterRec-beforeRec != 1 {
-		t.Errorf("provider_recovered counter delta = %d, want 1", afterRec-beforeRec)
+	beforeClose := readNamedCounter(t, "routing_resource_circuit_closed_total", "scope=provider;reason=recovered")
+	dynamic.RecordCircuitClosed(nil, "provider:claude-acp", "recovered")
+	afterClose := readNamedCounter(t, "routing_resource_circuit_closed_total", "scope=provider;reason=recovered")
+	if afterClose-beforeClose != 1 {
+		t.Errorf("circuit_closed counter delta = %d, want 1", afterClose-beforeClose)
 	}
 }
 
@@ -104,13 +110,22 @@ func TestExpvarMapsPublishedAtKnownNames(t *testing.T) {
 	expected := []string{
 		"routing_fallback_total",
 		"routing_route_attempts_total",
-		"routing_provider_degraded_total",
-		"routing_provider_recovered_total",
-		"routing_parked_runs_total",
+		"routing_resource_circuit_opened_total",
+		"routing_resource_circuit_closed_total",
+		"routing_waiting_sessions_total",
 	}
 	for _, name := range expected {
 		if expvar.Get(name) == nil {
 			t.Errorf("expvar %q not published — /debug/vars consumers will miss it", name)
+		}
+	}
+	for _, retired := range []string{
+		"routing_provider_degraded_total",
+		"routing_provider_recovered_total",
+		"routing_parked_runs_total",
+	} {
+		if expvar.Get(retired) != nil {
+			t.Errorf("retired expvar %q is still published", retired)
 		}
 	}
 }

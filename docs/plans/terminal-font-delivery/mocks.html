@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Terminal font delivery UI mocks</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+        color: #172033;
+        background: #e7ebf2;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        padding: 24px;
+      }
+      body > section {
+        display: none;
+        width: 100%;
+        max-width: 1400px;
+        margin: 0 auto;
+      }
+      body[data-view="ui-01"] #ui-01,
+      body[data-view="ui-02"] #ui-02,
+      body[data-view="ui-03"] #ui-03,
+      body[data-view="ui-04"] #ui-04 {
+        display: block;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 24px;
+      }
+      .caption {
+        margin: 0 0 20px;
+        color: #526078;
+        font-size: 14px;
+      }
+      .compare {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      .sample {
+        padding: 14px;
+        border: 1px solid #cbd3df;
+        border-radius: 12px;
+        background: #fff;
+      }
+      .sample h2 {
+        margin: 0 0 10px;
+        font-size: 15px;
+        font-weight: 650;
+      }
+      .terminal {
+        height: 550px;
+        padding: 22px;
+        border: 1px solid #303846;
+        border-radius: 10px;
+        background: #111827;
+        color: #dce5f2;
+      }
+      .terminal-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding-bottom: 18px;
+        color: #9aa8bb;
+        font-size: 13px;
+      }
+      .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: #f97373;
+      }
+      .dot:nth-child(2) {
+        background: #f7c75e;
+      }
+      .dot:nth-child(3) {
+        background: #57c883;
+      }
+      .terminal pre {
+        margin: 0;
+        font:
+          16px/1.8 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        white-space: pre;
+      }
+      .output {
+        display: flex;
+        align-items: center;
+        font:
+          16px/1.8 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+      }
+      .icon-cell {
+        position: relative;
+        flex: 0 0 1ch;
+        width: 1ch;
+        height: 1.8em;
+        background: #1d4ed8;
+      }
+      .folder {
+        position: absolute;
+        top: 0.36em;
+        left: 0;
+        display: block;
+        width: 1.55ch;
+        height: 0.9em;
+      }
+      .folder::before {
+        content: "";
+        position: absolute;
+        top: 0.08em;
+        left: 0;
+        width: 1.48ch;
+        height: 0.72em;
+        border: 1px solid #facc15;
+        border-radius: 2px;
+        background: #facc15;
+        clip-path: polygon(0 22%, 38% 22%, 50% 0, 100% 0, 100% 100%, 0 100%);
+      }
+      .folder::after {
+        content: "";
+        position: absolute;
+        top: 0.1em;
+        left: 0.08ch;
+        width: 0.5ch;
+        height: 0.14em;
+        border-radius: 2px 2px 0 0;
+        background: #facc15;
+      }
+      .next-cell {
+        height: 1.8em;
+        padding: 0 0.24ch;
+        background: #b91c1c;
+        color: #fff;
+      }
+      .before .icon-cell {
+        overflow: hidden;
+      }
+      .after .icon-cell {
+        z-index: 1;
+      }
+      .tail {
+        color: #86efac;
+      }
+      .branch {
+        color: #c4b5fd;
+      }
+      .phone-frame {
+        width: 350px;
+        height: 640px;
+        margin: 0 auto;
+        overflow: hidden;
+        border: 10px solid #111827;
+        border-radius: 28px;
+        background: #111827;
+      }
+      .phone-frame .terminal {
+        height: 100%;
+        padding: 14px 10px;
+        border: 0;
+        border-radius: 18px;
+      }
+      .phone-frame .terminal pre,
+      .phone-frame .output {
+        font-size: 12px;
+      }
+      .phone-frame .terminal-head {
+        padding-bottom: 14px;
+      }
+      .settings {
+        min-height: 550px;
+        padding: 28px;
+        border: 1px solid #cbd3df;
+        border-radius: 10px;
+        background: #f8fafc;
+      }
+      .settings h3 {
+        margin: 0 0 24px;
+        font-size: 20px;
+      }
+      .font-row {
+        padding: 18px;
+        border: 1px solid #d5dce7;
+        border-radius: 10px;
+        background: #fff;
+      }
+      .font-label {
+        display: block;
+        margin-bottom: 9px;
+        color: #29364d;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .select {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 42px;
+        padding: 0 12px;
+        border: 1px solid #bac5d4;
+        border-radius: 7px;
+        color: #182238;
+        background: #fff;
+        font-size: 14px;
+      }
+      .help {
+        margin: 10px 0 0;
+        color: #64748b;
+        font-size: 13px;
+        line-height: 1.45;
+      }
+      .settings-phone {
+        width: 350px;
+        height: 640px;
+        margin: 0 auto;
+        padding: 12px;
+        border: 10px solid #111827;
+        border-radius: 28px;
+        background: #f8fafc;
+      }
+      .settings-phone .settings {
+        min-height: 100%;
+        padding: 16px 10px;
+        border: 0;
+        background: transparent;
+      }
+      .settings-phone .settings h3 {
+        margin-bottom: 18px;
+        font-size: 17px;
+      }
+      .settings-phone .font-row {
+        padding: 14px 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <section id="ui-01">
+      <h1>UI-01: Desktop task terminal</h1>
+      <p class="caption">
+        Task &gt; Terminal, 1280 px desktop. Same sample output and scale in
+        both states.
+      </p>
+      <div class="compare">
+        <article class="sample before">
+          <h2>Before - icon can sit behind the next cell</h2>
+          <div class="terminal">
+            <div class="terminal-head">
+              <i class="dot"></i><i class="dot"></i><i class="dot"></i
+              ><span>Terminal</span>
+            </div>
+            <pre>$ printf icons</pre>
+            <div class="output">
+              <span class="icon-cell"><i class="folder"></i></span
+              ><span class="next-cell">src</span
+              ><span class="branch"> ⎇ main</span
+              ><span class="tail"> ⚙ cargo</span>
+            </div>
+            <pre>$ </pre>
+          </div>
+        </article>
+        <article class="sample after">
+          <h2>After - icon is drawn above the next cell</h2>
+          <div class="terminal">
+            <div class="terminal-head">
+              <i class="dot"></i><i class="dot"></i><i class="dot"></i
+              ><span>Terminal</span>
+            </div>
+            <pre>$ printf icons</pre>
+            <div class="output">
+              <span class="icon-cell"><i class="folder"></i></span
+              ><span class="next-cell">src</span
+              ><span class="branch"> ⎇ main</span
+              ><span class="tail"> ⚙ cargo</span>
+            </div>
+            <pre>$ </pre>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section id="ui-02">
+      <h1>UI-02: Phone task terminal</h1>
+      <p class="caption">
+        Task &gt; Terminal, 390 px phone. The terminal fills the phone view in
+        both states.
+      </p>
+      <div class="compare">
+        <article class="sample before">
+          <h2>Before</h2>
+          <div class="phone-frame">
+            <div class="terminal">
+              <div class="terminal-head">
+                <i class="dot"></i><i class="dot"></i><i class="dot"></i
+                ><span>Terminal</span>
+              </div>
+              <pre>$ printf icons</pre>
+              <div class="output">
+                <span class="icon-cell"><i class="folder"></i></span
+                ><span class="next-cell">src</span
+                ><span class="branch"> ⎇ main</span>
+              </div>
+              <pre>$ </pre>
+            </div>
+          </div>
+        </article>
+        <article class="sample after">
+          <h2>After</h2>
+          <div class="phone-frame">
+            <div class="terminal">
+              <div class="terminal-head">
+                <i class="dot"></i><i class="dot"></i><i class="dot"></i
+                ><span>Terminal</span>
+              </div>
+              <pre>$ printf icons</pre>
+              <div class="output">
+                <span class="icon-cell"><i class="folder"></i></span
+                ><span class="next-cell">src</span
+                ><span class="branch"> ⎇ main</span>
+              </div>
+              <pre>$ </pre>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section id="ui-03">
+      <h1>UI-03: Desktop terminal font setting</h1>
+      <p class="caption">
+        Settings &gt; Preferences &gt; Terminal &amp; Editors, desktop. The
+        control stays above its help text.
+      </p>
+      <div class="compare">
+        <article class="sample">
+          <h2>Before - no delivery guidance</h2>
+          <div class="settings">
+            <h3>Terminal &amp; Editors</h3>
+            <div class="font-row">
+              <label class="font-label">Font Family</label>
+              <div class="select">JetBrains Mono Nerd Font <span>⌄</span></div>
+            </div>
+          </div>
+        </article>
+        <article class="sample">
+          <h2>After - explain device support</h2>
+          <div class="settings">
+            <h3>Terminal &amp; Editors</h3>
+            <div class="font-row">
+              <label class="font-label">Font Family</label>
+              <div class="select">JetBrains Mono Nerd Font <span>⌄</span></div>
+              <p class="help">
+                Choose a monospace font for the terminal. Nerd Fonts include
+                icons for CLI tools. Fira Code and JetBrains Mono work on every
+                device, other fonts only where they are installed.
+              </p>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section id="ui-04">
+      <h1>UI-04: Phone terminal font setting</h1>
+      <p class="caption">
+        Settings &gt; Preferences &gt; Terminal &amp; Editors, 390 px phone. The
+        control stays above the help text.
+      </p>
+      <div class="compare">
+        <article class="sample">
+          <h2>Before</h2>
+          <div class="settings-phone">
+            <div class="settings">
+              <h3>Terminal &amp; Editors</h3>
+              <div class="font-row">
+                <label class="font-label">Font Family</label>
+                <div class="select">
+                  JetBrains Mono Nerd Font <span>⌄</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+        <article class="sample">
+          <h2>After</h2>
+          <div class="settings-phone">
+            <div class="settings">
+              <h3>Terminal &amp; Editors</h3>
+              <div class="font-row">
+                <label class="font-label">Font Family</label>
+                <div class="select">
+                  JetBrains Mono Nerd Font <span>⌄</span>
+                </div>
+                <p class="help">
+                  Choose a monospace font for the terminal. Nerd Fonts include
+                  icons for CLI tools. Fira Code and JetBrains Mono work on
+                  every device, other fonts only where they are installed.
+                </p>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+    <script>
+      document.body.dataset.view =
+        new URLSearchParams(location.search).get("view") || "ui-01";
+    </script>
+  </body>
+</html>

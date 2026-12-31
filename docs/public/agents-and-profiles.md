@@ -22,9 +22,11 @@ backend user's environment. A remote agent uses the remote executor's
 environment.
 
 When Kandev confirms a provider authentication failure, the session recovery
-card names the configured provider and shows any login method the agent
-advertises. Some methods are protocol actions, not terminal commands. Follow
-the displayed guidance, then choose the available restart or resume action.
+card names the configured provider and asks you to sign in on the named
+execution environment. It shows each usable terminal login command with
+**Copy**; protocol-only login methods are not shown as commands. Use any
+provider sign-in link shown in the notice when one is available. Run the
+command, then choose **Restart session** or **Resume** when it is offered.
 Kandev keeps the recovery card until the agent confirms that it is ready.
 
 Provider account sign-in does not grant repository access or authenticate an
@@ -43,11 +45,15 @@ for the separate credential boundaries.
 ## Check sign-in on the Kandev host
 
 In **Settings > Agents**, find the installed agent on the Kandev server.
-For Claude Code, choose **Sign in**, finish the terminal steps, then choose
-**Check sign-in**. Use the refresh icon to check an existing login again.
+For Claude Code, choose **Sign in** and finish the terminal steps. The login
+dialog stays open. Choose its **Check sign-in** button to run the check, which
+also closes the dialog. To check an existing login again later, select
+the **Check sign-in** button on the agent row.
 
 Open-source Kandev includes ChatGPT sign-in by default. For Codex ACP or
-the enabled Codex app server, choose **Sign in with ChatGPT**.
+the enabled Codex app server, choose **Sign in**. The dialog starts the
+ChatGPT authorization flow and shows the next step, so continue with the flow
+it displays.
 This connects the operating-system account running Kandev. Other jobs running
 under that account can use the same login.
 
@@ -73,8 +79,9 @@ from Codex app-server authentication. If you offer such a service, use
 OpenAI's [registered Sign in with ChatGPT integration](https://developers.openai.com/siwc)
 instead. Kandev does not include that integration.
 
-Start Task offers sign-in only when a matching host login is needed. A
-successful check removes the prompt and keeps the draft for you to start.
+Start Task shows a sign-in note in its footer only when a matching host login
+is needed. A successful check removes the note and keeps the draft for you to
+start. On phones the note stays above the footer actions.
 This applies when the selected Claude or Codex profile uses
 the default credentials and the selected executor uses the Kandev host. This
 applies to Local and Worktree profiles. Custom providers, profile credential
@@ -88,9 +95,11 @@ executor's environment, then use the available retry action.
 
 ## Agent page options
 
-On **Settings > Agents**, select **Options** beside **Terminal** to open Agent
-options. Turn on **Hide disabled profiles from navigation** to remove disabled
-profiles from the Settings navigation tree. Disabled profiles remain available
+On **Settings > Agents**, open the page actions menu beside **Install agents**
+and select **Options** to open Agent options. That menu also contains
+**Agent runtime updates**, **Terminal**, **Rescan**, and **Add custom agent**.
+Turn on **Hide disabled profiles from navigation** to remove disabled profiles
+from the Settings navigation tree. Disabled profiles remain available
 on the Agents page, and the preference applies immediately in this browser
 profile.
 
@@ -98,7 +107,7 @@ profile.
 
 Open **Settings > Agents** (`/settings/agents`). Kandev scans the host on which its backend runs, not the browser computer.
 
-![Settings > Agents showing detected agent CLIs, profiles, configured status, unavailable status, update indicators, and New profile controls.](../screenshots/settings-agents.png)
+![Settings > Agents showing Ready, Sign in to use, and Other agents groups with profile counts, actions menus, and the Install agents button.](../screenshots/settings-agents.png)
 
 The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, MiniMax, FreeHand, ZCode, and Maki. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
 
@@ -130,7 +139,7 @@ A legacy Grok 1.x installation keeps working in chat. Install the unified CLI to
 
 ### Update Grok
 
-Run `grok update` on the host. Kandev shows the running version, the update channel and whether a newer release exists, but it never installs Grok updates or changes the channel. If the status is unknown, open the Grok entry under **Runtime updates** and choose **Retry**.
+Run `grok update` on the host. Kandev shows the running version, the update channel and whether a newer release exists, but it never installs Grok updates or changes the channel. If the status is unknown, open the Grok entry under **Agent runtime updates** in the page actions menu and choose **Retry**.
 
 ### Create a Grok profile from Cursor
 
@@ -184,14 +193,16 @@ After a completed turn, use **Fork conversation** to create another session thro
 
 ### Inspect agent background work
 
-Select **Background** above the message box to see running commands, subagents, and monitors. Choose **View all** for waiting jobs and history. You can also open **Background Work** from the desktop **+** panel menu or from **Views** on a phone in a managed session, even when nothing is running. See [Tasks and workflows](tasks-and-workflows.md#inspect-background-work).
+Select the activity chip above the message box to see running subagents, commands, and monitors. Choose **View all** for a full list. You can also open **Agents** or **Background Work** from the desktop **+** panel menu or from **Views** on a phone in a managed session, even when nothing is running. See [Inspect background work](tasks-and-workflows.md#inspect-background-work) and [Follow subagents](tasks-and-workflows.md#follow-subagents).
 
 Provider support differs, and Kandev shows only what the connected runtime verifies:
 
 - **Claude ACP and native Codex** report job lifecycle and, for native Codex, supported job actions. Explicit controls appear only for an advertised capability.
 - **Codex ACP with negotiated ACP v2** reports detached terminals and child sessions from live background snapshots. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
-- **OpenCode ACP** reports a detached shell launch with its native shell identity. A launch alone enters History as **Unknown**. When the plugin verifies an active shell, the composer counts it as background work. On an eligible OpenCode v2 runtime (2.2.0 or later), Kandev supplies its integration plugin and can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message. OpenCode ACP also reports background child sessions when the connected runtime reports child-session updates. A confirmed child appears as an expandable card in chat and contributes one Active job while it runs. Expanding it shows its own and nested children's tool activity, including calls that arrive after the parent turn returns. When OpenCode reports its outcome, the card shows that result and the job moves to History as completed, failed, or interrupted without adding a parent reply. If the native session is replaced or the connection is lost before an outcome, active child cards and jobs retire as Unknown without claiming completion.
-- **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child appears in Active while it runs and moves to History when Cursor reports its outcome. Cursor can deliver the result in the original chat turn.
+- **OpenCode ACP** reports a detached shell launch with its native shell identity. A launch alone enters History as **Unknown**. When the plugin verifies an active shell, the composer counts it as background work. On an eligible OpenCode v2 runtime (2.2.0 or later), Kandev supplies its integration plugin and can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message. OpenCode ACP also reports background child sessions when the connected runtime reports child-session updates. A confirmed child counts as a running agent. Its view shows its text and tool activity, including calls that arrive after the parent turn returns. When OpenCode reports its outcome, the agent becomes completed, failed, or stopped without adding a parent reply. If the native session is replaced or the connection is lost before an outcome, the agent becomes Unknown.
+- **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child counts as a running agent until Cursor reports its outcome. Cursor does not share the child's messages, and can deliver the result in the original chat turn.
+- **Grok** shares each subagent's messages, tool calls, and outcome, including for subagents that continue after the main agent's turn ends.
+- **Antigravity** reports only that a subagent was launched. Kandev shows it as **Started**, with its prompt but without messages or an outcome.
 - **Oh My Pi (`omp`)** reports `bash`, `eval`, and `task` calls that it moves to the background. See [Oh My Pi background jobs](#oh-my-pi-background-jobs).
 - **Other ACP agents** keep their existing behavior when they do not report background lifecycle.
 
@@ -263,7 +274,7 @@ where the process table cannot be read.
 #### OpenCode terminal outcomes
 
 On supported OpenCode 2.x runtimes starting with 2.6.7 and using ACP 1,
-the background jobs chip above the composer includes commands verified by
+the chip above the composer includes commands verified by
 OpenCode, including commands that outlive their foreground timeout.
 Open it to see each job, its elapsed time or result, and whether OpenCode
 is expected to continue. Select a row to inspect that job, or select
@@ -346,7 +357,7 @@ and local ZCode credentials.
    [manual Coding Plan setup](https://github.com/william0wang/zcode-acp#manual-coding-plan-account-setup)
    for an individual plan key. A CLI login alone may leave the bridge
    without a provider. Enter keys only at the terminal prompt.
-3. In **Settings > Agents**, select **Rescan**. Open a **ZCode** profile
+3. In **Settings > Agents**, open the page actions menu and select **Rescan**. Open a **ZCode** profile
    and refresh its capabilities.
 4. Choose any model the bridge advertises, including models from custom
    providers. Check the provider when names repeat. **GLM-5.3** and
@@ -443,8 +454,8 @@ portable credentials. No provider or account fallback is injected on failure.
 
 ### Claude Code and Codex CLI version and model discovery
 
-Select the info icon on an agent card in **Settings > Agents** to open
-**Runtime details**. Under **For new sessions**, you can see which runtime
+In **Settings > Agents**, select the **Runtime details** button on an agent
+row. Under **For new sessions**, you can see which runtime
 Kandev selects. Managed runtimes show the npm package and effective version.
 The Codex ACP entry names the bridge and its package. Unavailable runtime or
 version information appears as unknown.
@@ -612,12 +623,14 @@ Pi uses separate executables for its two Kandev modes:
 - CLI Passthrough starts the globally installed `pi` executable.
 - The Pi install action runs `npm install -g --ignore-scripts @earendil-works/pi-coding-agent`.
 
-After installation, select **Rescan**. Kandev detects Pi when `pi` is on the
+After installation, open the page actions menu in **Settings > Agents** and
+select **Rescan**. Kandev detects Pi when `pi` is on the
 `PATH` of the backend process and responds to the non-interactive `--version`
 check. The `pi-acp` adapter is not the interactive terminal CLI, and managed
 ACP runtime selection does not replace the passthrough command.
 
-1. Select **Rescan** after installing or updating a CLI.
+1. Open the page actions menu in **Settings > Agents** and select **Rescan**
+   after installing or updating a CLI.
 2. If the card offers an install action, review the command before running it. Installation runs on the Kandev host.
 3. If the card reports that login is required, open its login terminal or authenticate the CLI as the same operating-system user that runs Kandev.
 4. Open the seeded default profile and review it before selecting the agent in a workflow step or session. Discovery creates one default profile the first time it provisions an agent. If you deliberately delete every profile, later rescans do not recreate one; create a replacement manually.
@@ -646,7 +659,8 @@ Kandev uses the capabilities reported by Pi. Incorrect model metadata in a provi
 
 ### Update Oh My Pi on the Kandev host
 
-On an installed `omp` card, select the update icon under **Settings > Agents**.
+On an installed `omp` card under **Settings > Agents**, select the **Update omp**
+button.
 Review the installed version, the result of OMP's own update check, and the
 `omp update` command, then choose **Update runtime** or **Repair runtime**.
 Kandev runs OMP's own updater as the Kandev service user on the host, streams
@@ -693,11 +707,11 @@ catalogue; Kandev cannot restore an executable that OMP already changed.
 
 ### Update a managed agent runtime
 
-Open **Runtime updates** beside **Install agents** on **Settings > Agents**. The
-button stays visible when no updates are available. Its count includes known
-newer versions that have a supported individual update action; unknown checks,
-external guidance, unavailable runtimes, and active maintenance do not increase
-it. On a phone the same button appears below the page heading.
+On **Settings > Agents**, open the page actions menu beside **Install agents**
+and select **Agent runtime updates**. The menu button shows the available update
+count when it is above zero. The count includes known newer versions that have
+a supported individual update action; unknown checks, external guidance,
+unavailable runtimes, and active maintenance do not increase it.
 
 The manager groups available updates first. Each row shows the agent, current and
 available versions, and the supported actions. A confirmed managed Codex app-server
@@ -705,9 +719,9 @@ row also names Kandev as its owner. Up-to-date, unknown, externally
 managed, and unavailable registrations stay available in separate groups. For
 every other runtime, its details hold the source and ownership information.
 
-The update icon on a managed agent card, **Manage versions**, and the manager row
-all open that agent's details in the same desktop dialog or phone drawer. Closing
-the surface returns you to the page. Opening a notification fragment does not
+The update button on an agent row (for example **Update omp**), **Manage versions**, and the manager
+row all open that agent's details in the same desktop dialog or phone drawer.
+Closing the surface returns focus to the button that opened it. Opening a notification fragment does not
 scroll to another card or open a second overlay.
 
 The update control is available on managed Claude, Codex, OpenCode, Copilot,
@@ -743,7 +757,8 @@ versions. The dot is only a hint. Opening the control performs a fresh,
 authoritative preview before any update starts. If the check is unavailable,
 the control has no dot but remains usable.
 
-1. Select **Runtime updates**, or select the update icon on an agent card.
+1. Select **Agent runtime updates** from the page actions menu, or select
+   the update button on an agent row.
 2. Review the current and selected versions.
 3. To choose another stable version or restore the default, select **Change version**.
 4. Select **Update to** for the selected version, or use the action for rollback, repair, or the default.
@@ -768,7 +783,7 @@ Use this action only after you review the shared-data boundary. OpenCode v1 and
 v2 use the same configuration and session data paths.
 
 1. Stop standalone OpenCode v1 processes that use the same session data.
-2. Open the OpenCode update control in **Settings > Agents**.
+2. Select the update button on the OpenCode row in **Settings > Agents**.
 3. Select **Upgrade to managed OpenCode v2** and review the package, version, and scope.
 4. Select **Upgrade to managed OpenCode v2** again to start the upgrade.
 5. Keep Kandev open while it installs the package and checks ACP startup.
@@ -842,7 +857,8 @@ session, and initial prompt. It does not delete the selected npm execution tree
 or a sibling tree. While it waits, the existing session status shows the second
 attempt. If that attempt succeeds, the conversation continues without a
 recovery card. If it fails, the card reports the cause and actual attempt count
-and shows one **Retry runtime** action with collapsed technical details.
+in one short reason, shows one **Retry runtime** action, and keeps the detailed
+diagnostics in **Technical details**.
 
 This startup recovery applies to managed npm runtimes on a local PC, in a local
 Docker executor, or in a remote SSH executor. It does not establish that an npm
@@ -892,8 +908,10 @@ in the task repository does not change the managed runtime's package lookup.
 The task repository remains the command's working directory. User and global npm
 settings still apply, including `min-release-age` and `before` policies. If an
 age policy blocks the selected version, Kandev does not repair the npm cache or
-repeat the lookup online. Wait until the version meets the policy, or select an
-older trusted version, then choose **Retry runtime**.
+repeat the lookup online. The card states that the version is too new and
+offers **Retry runtime**; **Technical details** names `min-release-age` or
+`before` as the npm settings to check. Wait until the version meets the policy,
+or select an older trusted version, then choose **Retry runtime**.
 
 Do not use `npm cache clean --force` as the normal recovery step. It removes
 unrelated npm data and does not target the stale execution tree. If the
@@ -922,7 +940,7 @@ store instead of deleting it.
 
 ### Refresh profile models after a runtime update
 
-Manage runtime versions from **Runtime updates** on **Settings > Agents**.
+Manage runtime versions from **Agent runtime updates** in the page actions menu on **Settings > Agents**.
 Profile pages focus on model selection and launch settings.
 
 After a managed runtime update succeeds, an open profile refreshes its model
@@ -982,8 +1000,8 @@ same 30-second window appear in one summary. **Review updates** opens the runtim
 manager. A notice for one runtime keeps its name and direct link. Update
 success, failure, and interruption notices remain individual and immediate.
 
-**Runtime updates** stays visible beside **Install agents** on desktop and below
-the page heading on phones. The manager groups available updates first, then
+**Agent runtime updates** is available in the page actions menu on desktop and
+phones. The manager groups available updates first, then
 up-to-date, unknown, externally managed, and unavailable registrations. **Unknown**
 means Kandev could not verify the version or release source. It does not mean the
 runtime is up to date. Unavailable and disabled registrations remain listed
@@ -1060,7 +1078,7 @@ other runtimes without a supported updater explicitly show the unsupported state
 
 ### Add a custom terminal agent
 
-Use **Settings > Agents > Add custom agent** for a CLI that Kandev does not register. Enter a display name, a protocol, and a command. The entire command is split on whitespace with Go's `strings.Fields`.
+In **Settings > Agents**, open the page actions menu and select **Add custom agent** for a CLI that Kandev does not register. Enter a display name, a protocol, and a command. The entire command is split on whitespace with Go's `strings.Fields`.
 
 That parser is not a shell and is not quote-aware: quotes and backslashes do not preserve a path or model containing spaces as one argument. Test the exact resulting argument split before assigning it to work.
 
@@ -1144,9 +1162,10 @@ can retry it.
 ### Use a dynamic profile
 
 > [!EXPERIMENTAL]
-> Dynamic agent routing is disabled in production by default. Enable
-> `features.dynamicAgentRouting` under **Settings > System > Feature Toggles**
-> and restart Kandev before creating or using a dynamic profile.
+> Dynamic agent routing is enabled by default in production, development, and
+> E2E. To turn it off, disable `features.dynamicAgentRouting` under
+> **Settings > System > Feature Toggles** and restart Kandev. Saved profiles and
+> circuit history are retained while it is off.
 
 Choose the **Dynamic** agent family when you create a profile. Add concrete
 profiles in the order that Kandev must try them. The logical dynamic profile
@@ -1160,13 +1179,25 @@ selected for new work, when dynamic routing is disabled. A new profile starts
 with its name and candidates; enable or disable it later from the profile
 editor.
 
+Office identities select a concrete or dynamic execution profile on their
+Configuration page. On upgrade, legacy Office workspace routing, agent
+overrides, fallback order, role tiers, and provider tier mappings are migrated
+once per workspace into deterministic dynamic profiles, and unbound Office
+identities are bound to them. Existing bindings and user-edited profiles are
+not overwritten; legacy rows remain unchanged but are no longer editable or
+served. Unrepresentable configuration such as wake-reason tier policy is
+reported as a migration warning on the Office dashboard. With dynamic routing
+disabled, concrete Office bindings continue to launch and dynamic Office
+bindings launch their first enabled candidate without fallback.
+
 **Candidate tiers.**
 
-Enable **Dynamic profile tiers** in **Settings > System > Feature Toggles** and
-restart Kandev, with dynamic routing enabled. The independent toggle is off by
-default. In the dynamic profile editor, select **=** between adjacent candidates
-to join or split their tier. Move and remove controls retain candidate identity
-and saved selection metadata.
+Candidate tiers are part of the single **Dynamic agent routing** setting; there
+is no separate tiers toggle. With dynamic routing enabled, select **=** between
+adjacent candidates in the dynamic profile editor to join or split their tier.
+Move and remove controls retain candidate identity and saved selection metadata.
+Turning dynamic routing off hides dynamic profiles and preserves their saved
+tier metadata.
 
 Each tier head offers saved order, round-robin or pace, plus same-tier-next or
 next-tier failure direction. Tier order always takes precedence. Existing
@@ -1270,11 +1301,14 @@ provider reset time can extend the wait; inferred reset times are capped at
 24 hours. Kandev runs an exclusive health probe before a dynamic candidate
 becomes eligible again.
 
-When `features.dynamicAgentRouting` is enabled, fixed profiles use the same
-shared circuits. A fixed profile waits for its resource circuit to expire and
-does not switch to another provider. This flag remains off by default. This
-shared error classification is used by task/Kanban and Office routing, while
-per-candidate policies are configured on dynamic profiles.
+Because `features.dynamicAgentRouting` is enabled by default, fixed profiles use
+the same shared circuits even when no dynamic profile exists. A fixed profile waits for
+its resource circuit to expire and does not switch to another provider. The
+flag ships off in production, development, and E2E profiles and requires a
+restart. Setting it to `false` stops new fixed-profile circuit charging and
+resets and preserves saved dynamic profiles and circuit history. This shared
+error classification is used by task/Kanban, utility and Office execution,
+while per-candidate policies are configured on dynamic profiles.
 
 #### Send messages while a fixed profile waits
 
@@ -1367,58 +1401,40 @@ cannot bypass it. A hold never replays a prompt or starts another agent by
 itself; the existing output and tool-effect safeguards still decide whether
 fallback is safe.
 
-Find the affected `execution_profile_id` in the backend's
-`routing.metric.account_block_hold` log event. A failed save also emits a
-persistence warning: the hold remains active in memory and its save is retried
-on later circuit changes, but a restart before a successful save can lose it.
+Resolve the account restriction with your provider first. In the chat notice,
+choose **View held profiles**, or open **Settings > Agents**. Find the affected
+profile and choose **Release hold**, then **Confirm release**. This clears the
+hold for that profile only; other profiles sharing the same credentials remain
+eligible. Return to your session to continue. Kandev does not resend a message
+automatically.
 
-Resolve the restriction with the provider first. Release is currently API-only;
-there is no release button. From a signed-in Kandev browser tab with settings
-configuration access, open the developer console and replace the profile ID
-in this request:
+If you cannot configure settings, ask someone with settings configuration access
+to release the hold. If the hold is already clear, refresh the session. If
+release fails, check the profile status and retry if it is still held. **Try now**
+is available only for timed waits.
 
-```js
-const profileId = "replace-with-execution-profile-id";
-const boot = await (
-  await fetch("/api/v1/app-state", { credentials: "same-origin" })
-).json();
-const response = await fetch(
-  `/api/v1/agent-profiles/${encodeURIComponent(profileId)}/account-block/release`,
-  {
-    method: "POST",
-    credentials: "same-origin",
-    headers: {
-      "X-Kandev-Interim-Settings-Interlock": boot.interimSettingsInterlockToken,
-    },
-  },
-);
-console.log(response.status, await response.json());
-```
-
-HTTP 200 with `{"released":true}` means the hold was durably closed;
-`{"released":false}` means there was no hold. Release changes no credentials,
-profile settings, other holds, or candidate order, and does not resume a task
-automatically. Use the session recovery action when ready.
-
-HTTP 404 means the profile is missing or workspace-scoped. HTTP 503 means the
-routing release runtime is unavailable. HTTP 500 means release failed and the
-hold remains. A 401 or 403 requires checking authentication, settings access,
-and the current per-boot interlock. Bearer credentials are rejected on this
-settings route. The interlock is an accidental-mutation guard, not an
-authentication credential; see [Scope agent profiles and MCP definitions](security.md#scope-agent-profiles-and-mcp-definitions).
+Release changes no credentials, profile settings, other holds, or candidate
+order. The authenticated release request is still available if the UI is rolled
+back: `POST /api/v1/agent-profiles/:id/account-block/release` with settings
+configuration access and the interim settings interlock; HTTP 200 returns
+`{"released":true}` for a closed hold or `{"released":false}` when already
+clear. HTTP 404 means missing or workspace-scoped, 503 means runtime unavailable,
+and 500 means the hold remains. A 401 or 403 indicates authentication,
+permissions, or interlock rejection. Bearer credentials are rejected on this
+settings route; see
+[Scope agent profiles and MCP definitions](security.md#scope-agent-profiles-and-mcp-definitions).
 
 #### Provider keyword and context classification
 
-> [!EXPERIMENTAL]
-> Provider keyword and context classification is disabled in all shipped profiles.
-> Enable `features.providerKeywordContext` under **Settings > System > Feature
-> Toggles** and restart Kandev to use it with dynamic routing.
-
-This classifier recognizes unmatched provider diagnostics using structural
-signals and keyword combinations. Existing typed errors,
-known signatures, candidate policies and output/tool safety checks still take
-precedence. New assistant text remains output unless the existing diagnostic
-correlation accepts it; this toggle does not authorize replay after effects.
+Contextual classification is governed by `features.dynamicAgentRouting` for
+eligible dynamic attempts; the standalone keyword-context setting is retired
+and its old saved or environment overrides are inert. This classifier recognizes
+unmatched provider diagnostics using structural signals and keyword
+combinations. Existing typed errors, known signatures, candidate policies and
+output/tool safety checks still take precedence, and fixed or non-route attempts
+use the classifier-off baseline. New assistant text remains output unless the
+existing diagnostic correlation accepts it; routing never authorizes replay
+after effects.
 Explicit reset hints control suspension expiry. Model-scoped failures do not
 suspend unrelated models. Account-wide limits require a proven current launch
 credential binding; unknown bindings retain narrower scope.
@@ -2000,7 +2016,6 @@ Deleting a profile is irreversible. Kandev checks references before deletion:
 
 - active sessions and watcher references are soft conflicts; force bypasses the active-session check and soft-deletes the profile, while disabling affected watchers is best effort rather than guaranteed cleanup;
 - enabled automations bound to the profile are disabled **before** it is deleted, and a failure to disable them aborts the deletion. Unlike watchers, an automation has no preflight that would notice a profile had vanished, so it would otherwise keep firing at a profile that no longer exists;
-- feature-flagged Office routing-tier references are hard conflicts and cannot be forced;
 - Kandev attempts to clean every ephemeral task with a session using the profile, including matching Quick Chat and Configuration Chat. A cleanup failure is logged and does not prevent profile deletion, so audit leftover resources afterward.
 
 When tasks still use a profile, the conflict dialog lists them with their
@@ -2022,8 +2037,8 @@ Only custom TUI agents can be deleted from the agent list. Built-in definitions 
 
 ## Troubleshooting
 
-- **Agent unavailable after install:** confirm the executable as Kandev's service user, select **Rescan**, and compare the service `PATH` with your shell.
-- **Login required:** for Claude Code or Codex on the Kandev host, select **Sign in** on the agent card and select **Check sign-in** if Kandev cannot verify the result. For other agents, use the offered login terminal or authenticate as the operating-system user that runs the selected executor. A host login does not authenticate a remote executor.
+- **Agent unavailable after install:** confirm the executable as Kandev's service user, select **Rescan** from the page actions menu, and compare the service `PATH` with your shell.
+- **Login required:** for Claude Code or Codex on the Kandev host, select **Sign in** on the agent row and select the **Check sign-in** button on the row if Kandev cannot verify the result. For other agents, use the offered login terminal or authenticate as the operating-system user that runs the selected executor. A host login does not authenticate a remote executor.
 - **Model, mode, or command probe fails:** authenticate first, refresh discovery, and choose a value advertised by the installed version.
 - **Launch fails after editing flags:** inspect the command preview, remove stale arguments, and correct unmatched quotes or trailing escapes. If a queued automatic launch has an invalid built agent or continue command, Kandev drops that launch instead of retrying it. Correct the profile before starting the task again. Temporary provider or environment failures are not command-validation failures.
 - **Managed npm runtime cannot start:** Retry covers strict `ETARGET` for the exact package or a verified exact dependency, recognized temporary npm errors, an ordinary pre-initialization exit with complete generation-matched evidence of empty stderr, and independently verified missing npm execution manifests. Other permanent or unclassified errors and incomplete evidence do not retry. Kandev confirms cleanup and keeps the selected package and npm trees. A successful repair is reused by later compatible cold launches on the same execution-host storage; a changed user, version, platform, npm configuration, or installer environment falls back to a normal start. If startup still fails, review the card's technical details and verify the service user's npm configuration and registry. Use **Settings > Agents** to prepare another trusted stable version when needed. Do not start with `npm cache clean --force`.

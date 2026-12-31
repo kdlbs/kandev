@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
+	"github.com/kandev/kandev/internal/task/gitinit"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -531,19 +532,18 @@ func (m *Manager) addMissingCheckoutGitWorktreeWithStrategy(
 		args = append(args, plan.branch)
 	}
 	cmd := newGitCommand(ctx, args...)
-	cmd.Dir = repositoryPath
 	if usePinnedWorkingDirectory {
-		gitArgs := append([]string(nil), cmd.Args[1:]...)
-		shell := exec.CommandContext(ctx, "/bin/sh", "-c", `cd "$1" && shift && exec "$@"`, "kandev", processPath, cmd.Path)
-		shell.Args = append(shell.Args, gitArgs...)
-		shell.Dir = repositoryPath
-		shell.Env = cmd.Env
-		cmd = shell
-	}
-	// Windows ProcessPath yields a lexical path; Unix descriptor targets pass this file to Git.
-	if targetFile != nil {
+		// Darwin refuses to chdir through /dev/fd, so a helper enters the descriptor.
+		pinned, err := gitinit.InDirectory(ctx, cmd, targetFile)
+		if err != nil {
+			return fmt.Errorf("prepare pinned worktree add: %w", err)
+		}
+		cmd = pinned
+	} else if targetFile != nil {
+		// Unix descriptor targets pass this file to Git; Windows uses a lexical path.
 		cmd.ExtraFiles = []*os.File{targetFile}
 	}
+	cmd.Dir = repositoryPath
 	output, err := runGitCmdCombinedOutput(ctx, cmd)
 	if err != nil {
 		return ClassifyGitError(string(output), err)

@@ -261,7 +261,7 @@ func TestBuildAuthMethods(t *testing.T) {
 	})
 
 	t.Run("agent identity connects to the socket", func(t *testing.T) {
-		sock := filepath.Join(t.TempDir(), "agent.sock")
+		sock := filepath.Join(agentSocketTestDir(t), "agent.sock")
 		listener, err := net.Listen("unix", sock)
 		if err != nil {
 			t.Skipf("unix sockets unavailable: %v", err)
@@ -571,7 +571,7 @@ Host file-host
 }
 
 func TestBuildAuthMethodsIdentityAgentOverridesEnvironment(t *testing.T) {
-	dir := t.TempDir()
+	dir := agentSocketTestDir(t)
 	configuredPath := filepath.Join(dir, "configured.sock")
 	envPath := filepath.Join(dir, "env.sock")
 	configured, err := net.Listen("unix", configuredPath)

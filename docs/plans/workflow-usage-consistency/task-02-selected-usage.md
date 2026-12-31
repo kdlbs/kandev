@@ -317,3 +317,10 @@ pending state. Analytics, stepusage and persistence tests passed on SQLite and
 PostgreSQL 18. Usage E2E passed on phone (the empty case on a focused rerun). On
 desktop, seven passed; the `conversation-usage.spec.ts` popover case fails on a
 lingering chart tooltip, also with the merge-base popover components.
+
+Job 2B source update: selected summaries and workflow reports keep per-metric
+selection, including agent-reported preference for a proven transcript window.
+`TestUsageHistoryAgentReportedAndTranscriptUsageNeverSum` and the selected
+publication tests pass on SQLite. PostgreSQL repeats (`Test*Postgres`) and the
+filtered/dated real-package/performance cases remain open; no PostgreSQL DSN was
+available in this worker environment.

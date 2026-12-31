@@ -280,9 +280,10 @@ const PluginSidebarGroupingUpdated = "plugins.sidebar-grouping.updated"
 // create/restore, disk walk). Published by internal/system/jobs.Tracker on
 // every state transition and broadcast to all WebSocket clients.
 const (
-	SystemJobUpdate                 = "system.job.update"
-	SystemStorageAnalysisUpdated    = "system.storage.analysis.updated"
-	AgentRuntimeAvailabilityChanged = "system.agent_runtime.availability_changed"
+	SystemJobUpdate                  = "system.job.update"
+	SystemStorageAnalysisUpdated     = "system.storage.analysis.updated"
+	SystemDatabaseMaintenanceUpdated = "system.database.maintenance.updated"
+	AgentRuntimeAvailabilityChanged  = "system.agent_runtime.availability_changed"
 )
 
 // Event types for environments
@@ -395,8 +396,18 @@ const (
 	// managed-plugin refresh warning. It never creates a turn or unread activity.
 	SessionCopilotManagedPluginsWarning = "session.copilot_managed_plugins_warning"
 	SessionNoticeChanged                = "session.notice_changed"
-	BackgroundWorkUpdated               = "background_work.updated" // Background workload updated
-	BackgroundWorkOutput                = "background_work.output"  // Background workload output streamed
+	SessionSubagentUpdated              = "session.subagent.updated" // Subagent launch row updated
+	BackgroundWorkUpdated               = "background_work.updated"  // Background workload updated
+	BackgroundWorkOutput                = "background_work.output"   // Background workload output streamed
+)
+
+// Event types for dynamic route transitions
+const (
+	SessionRouteChanging        = "session.route_changing"
+	SessionRouteChanged         = "session.route_changed"
+	SessionCapabilitiesReplaced = "session.capabilities_replaced"
+	SessionRouteWaiting         = "session.route_waiting"
+	SessionRoutePending         = "session.route_pending"
 )
 
 // Event types for session todos (ACP plan entries)
@@ -414,6 +425,7 @@ const (
 const (
 	AutomationTriggered  = "automation.triggered"   // A trigger fired
 	AutomationRunCreated = "automation.run.created" // Run outcome recorded
+	AutomationChanged    = "automation.changed"     // Automation definition or run history changed
 )
 
 // Event types for GitHub integration
@@ -620,6 +632,46 @@ func BuildSessionCopilotManagedPluginsWarningWildcardSubject() string {
 	return SessionCopilotManagedPluginsWarning + ".*"
 }
 
+func BuildSessionRouteChangingSubject(sessionID string) string {
+	return SessionRouteChanging + "." + sessionID
+}
+
+func BuildSessionRouteChangingWildcardSubject() string {
+	return SessionRouteChanging + ".*"
+}
+
+func BuildSessionRouteChangedSubject(sessionID string) string {
+	return SessionRouteChanged + "." + sessionID
+}
+
+func BuildSessionRouteChangedWildcardSubject() string {
+	return SessionRouteChanged + ".*"
+}
+
+func BuildSessionCapabilitiesReplacedSubject(sessionID string) string {
+	return SessionCapabilitiesReplaced + "." + sessionID
+}
+
+func BuildSessionCapabilitiesReplacedWildcardSubject() string {
+	return SessionCapabilitiesReplaced + ".*"
+}
+
+func BuildSessionRouteWaitingSubject(sessionID string) string {
+	return SessionRouteWaiting + "." + sessionID
+}
+
+func BuildSessionRouteWaitingWildcardSubject() string {
+	return SessionRouteWaiting + ".*"
+}
+
+func BuildSessionRoutePendingSubject(sessionID string) string {
+	return SessionRoutePending + "." + sessionID
+}
+
+func BuildSessionRoutePendingWildcardSubject() string {
+	return SessionRoutePending + ".*"
+}
+
 func BuildSessionNoticeSubject(sessionID string) string {
 	return SessionNoticeChanged + "." + sessionID
 }
@@ -745,6 +797,16 @@ func BuildSessionRecoverySummarySubject(sessionID string) string {
 // BuildSessionRecoverySummaryWildcardSubject subscribes to every recovery summary event.
 func BuildSessionRecoverySummaryWildcardSubject() string {
 	return TaskSessionRecoverySummaryChanged + ".*"
+}
+
+// BuildSessionSubagentUpdatedSubject creates one session's subagent update subject.
+func BuildSessionSubagentUpdatedSubject(sessionID string) string {
+	return SessionSubagentUpdated + "." + sessionID
+}
+
+// BuildSessionSubagentUpdatedWildcardSubject subscribes to every subagent update.
+func BuildSessionSubagentUpdatedWildcardSubject() string {
+	return SessionSubagentUpdated + ".*"
 }
 
 // BuildSessionPromptUsageSubject creates a prompt usage subject for a specific session

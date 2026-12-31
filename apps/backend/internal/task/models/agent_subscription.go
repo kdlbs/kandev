@@ -52,22 +52,72 @@ const (
 )
 
 type AgentSubscriptionPendingOccurrence struct {
-	OccurrenceID       string                        `json:"occurrence_id"`
-	State              AgentSubscriptionPendingState `json:"state"`
-	RecipientSessionID string                        `json:"recipient_session_id,omitempty"`
-	EntryID            string                        `json:"entry_id,omitempty"`
-	Detail             string                        `json:"detail,omitempty"`
-	Terminal           bool                          `json:"terminal,omitempty"`
-	RetryAttempt       int                           `json:"retry_attempt,omitempty"`
-	NextRetryAt        *time.Time                    `json:"next_retry_at,omitempty"`
-	FirstRetryAt       *time.Time                    `json:"first_retry_at,omitempty"`
-	LastRetryCode      string                        `json:"last_retry_code,omitempty"`
+	OccurrenceID       string                         `json:"occurrence_id"`
+	State              AgentSubscriptionPendingState  `json:"state"`
+	RecipientSessionID string                         `json:"recipient_session_id,omitempty"`
+	EntryID            string                         `json:"entry_id,omitempty"`
+	Detail             string                         `json:"detail,omitempty"`
+	HeadSHA            string                         `json:"head_sha,omitempty"`
+	CheckWake          *AgentSubscriptionCheckWake    `json:"check_wake,omitempty"`
+	FeedbackWake       *AgentSubscriptionFeedbackWake `json:"feedback_wake,omitempty"`
+	Terminal           bool                           `json:"terminal,omitempty"`
+	RetryAttempt       int                            `json:"retry_attempt,omitempty"`
+	NextRetryAt        *time.Time                     `json:"next_retry_at,omitempty"`
+	FirstRetryAt       *time.Time                     `json:"first_retry_at,omitempty"`
+	LastRetryCode      string                         `json:"last_retry_code,omitempty"`
+}
+
+type AgentSubscriptionCheckWake struct {
+	Passed         int                             `json:"passed,omitempty"`
+	Failed         int                             `json:"failed,omitempty"`
+	Skipped        int                             `json:"skipped,omitempty"`
+	Unfinished     int                             `json:"unfinished,omitempty"`
+	Minutes        int                             `json:"minutes,omitempty"`
+	FailedNames    []string                        `json:"failed_names,omitempty"`
+	UnfinishedRuns []AgentSubscriptionWakeCheckRun `json:"unfinished_runs,omitempty"`
+}
+
+type AgentSubscriptionWakeCheckRun struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
+type AgentSubscriptionFeedbackWake struct {
+	NewApprovals       int    `json:"new_approvals,omitempty"`
+	NewComments        int    `json:"new_comments,omitempty"`
+	UnresolvedThreads  int    `json:"unresolved_threads,omitempty"`
+	ReviewState        string `json:"review_state,omitempty"`
+	ReviewStateChanged bool   `json:"review_state_changed,omitempty"`
 }
 
 type AgentSubscriptionOccurrence struct {
-	LastKey  string                              `json:"last_key,omitempty"`
-	SeenKeys []string                            `json:"seen_keys,omitempty"`
-	Pending  *AgentSubscriptionPendingOccurrence `json:"pending,omitempty"`
+	LastKey         string                              `json:"last_key,omitempty"`
+	WakeID          string                              `json:"wake_id,omitempty"`
+	SeenKeys        []string                            `json:"seen_keys,omitempty"`
+	Pending         *AgentSubscriptionPendingOccurrence `json:"pending,omitempty"`
+	SourceUpdatedAt time.Time                           `json:"source_updated_at,omitempty"`
+}
+
+// IsCurrentOccurrenceID reports whether occurrenceID names the event's current
+// wake. WakeID outlives Pending and baseline changes, so a replay stays current
+// until a newer wake replaces it.
+func (o AgentSubscriptionOccurrence) IsCurrentOccurrenceID(occurrenceID string) bool {
+	return occurrenceID != "" &&
+		(occurrenceID == o.WakeID || o.Pending != nil && occurrenceID == o.Pending.OccurrenceID)
+}
+
+type AgentSubscriptionEvaluationEvent struct {
+	Event           string
+	Key             string
+	Detail          string
+	HeadSHA         string
+	CheckWake       *AgentSubscriptionCheckWake
+	FeedbackWake    *AgentSubscriptionFeedbackWake
+	Fire            bool
+	UpdateBaseline  bool
+	CompareLastKey  bool
+	ExpectedLastKey string
+	SourceUpdatedAt time.Time
 }
 
 type AgentSubscription struct {

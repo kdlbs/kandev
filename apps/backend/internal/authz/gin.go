@@ -17,6 +17,15 @@ func SubjectFromGin(c *gin.Context) Subject {
 	if !ok || identity.Synthetic {
 		return Subject{Unscoped: true}
 	}
+	return SubjectFromIdentity(identity)
+}
+
+// SubjectFromIdentity resolves an authenticated identity for scope checks.
+// The synthetic auth-disabled identity remains unscoped and holds every scope.
+func SubjectFromIdentity(identity authn.Identity) Subject {
+	if identity.Synthetic {
+		return Subject{Unscoped: true}
+	}
 	return Subject{
 		UserID:         identity.UserID,
 		OrgID:          identity.OrgID,

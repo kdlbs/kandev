@@ -12,6 +12,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/task/dto"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/pkg/api/v1"
 )
@@ -32,7 +33,7 @@ func TestHTTPGetTaskSessionConditional(t *testing.T) {
 	etag := first.Header().Get("ETag")
 	require.True(t, ifNoneMatch([]string{etag}, etag))
 	require.NotEmpty(t, etag)
-	require.Regexp(t, `^"[a-f0-9]{64}"$`, etag)
+	require.Regexp(t, `^W/"[a-f0-9]{64}"$`, etag)
 	require.Equal(t, "private, no-cache", first.Header().Get("Cache-Control"))
 
 	different := getConditionalTaskSessionRecorder(t, h, "sess-conditional", `"another-session-version"`)
@@ -50,6 +51,55 @@ func TestHTTPGetTaskSessionConditional(t *testing.T) {
 	require.Equal(t, http.StatusOK, changed.Code)
 	require.Contains(t, changed.Body.String(), `"foreground_activity":"background"`)
 	require.NotEqual(t, etag, changed.Header().Get("ETag"))
+}
+
+type storageHealthStub struct{ health dto.RuntimeStorageHealthDTO }
+
+func (s *storageHealthStub) RuntimeStorageHealth(string) *dto.RuntimeStorageHealthDTO {
+	health := s.health
+	return &health
+}
+
+// @covers AC-UI-SESSION-REFRESH-EFFICIENCY-001.1
+func TestHTTPGetTaskSessionStorageReceiptAndValidator(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tt := range []struct {
+		name          string
+		state         string
+		writePressure bool
+		wantStatus    int
+	}{
+		{"no advisory keeps the validator", dto.RuntimeStorageStateNormal, false, http.StatusNotModified},
+		{"capacity warning publishes a new receipt", dto.RuntimeStorageStateWarning, false, http.StatusOK},
+		{"write pressure publishes a new receipt", dto.RuntimeStorageStateNormal, true, http.StatusOK},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, _ := newSessionHandlerService(t, &models.TaskSession{
+				ID: "sess-storage", TaskID: "task-1", State: models.TaskSessionStateRunning,
+			})
+			storage := &storageHealthStub{health: dto.RuntimeStorageHealthDTO{
+				State: tt.state, WritePressure: tt.writePressure,
+			}}
+			observe := func(second int) {
+				at := time.Date(2026, 12, 30, 12, 0, second, 0, time.UTC)
+				age := int64(second)
+				storage.health.ObservedAt, storage.health.PressureObservedAt = &at, &at
+				storage.health.AgeSeconds, storage.health.PressureAgeSeconds = age, &age
+			}
+			h := &TaskHandlers{service: svc, runtimeStorageHealth: storage, logger: newTestLogger(t)}
+
+			observe(1)
+			first := getConditionalTaskSessionRecorder(t, h, "sess-storage", "")
+			require.Contains(t, first.Body.String(), `"pressure_age_seconds":1`)
+			observe(2)
+			second := getConditionalTaskSessionRecorder(t, h, "sess-storage", first.Header().Get("ETag"))
+			require.Equal(t, tt.wantStatus, second.Code)
+
+			storage.health.State = dto.RuntimeStorageStateUnavailable
+			changed := getConditionalTaskSessionRecorder(t, h, "sess-storage", first.Header().Get("ETag"))
+			require.Equal(t, http.StatusOK, changed.Code)
+		})
+	}
 }
 
 func TestHTTPGetTaskSessionConditionalAuthorizesBeforeMatching(t *testing.T) {

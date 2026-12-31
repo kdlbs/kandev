@@ -6,6 +6,7 @@ requirements:
   - REQ-EXECUTORS-LOCAL-DOCKER-002
   - REQ-EXECUTORS-LOCAL-DOCKER-003
   - REQ-EXECUTORS-LOCAL-DOCKER-004
+  - REQ-EXECUTORS-LOCAL-DOCKER-005
 ---
 
 # Local Docker container lifecycle
@@ -136,6 +137,23 @@ an existing container keeps the helper that the container was created with.
 `build-agentctl-dev` builds the `linux/arm64` helper on ARM64 hosts in addition
 to `linux/amd64`, because development builds have no release manifest to
 download from.
+
+## Orphaned processes (REQ-EXECUTORS-LOCAL-DOCKER-005)
+
+`agentctl` replaces the bootstrap shell with `exec`. It only waits for processes
+it started itself. As the container's first process it would also inherit every
+orphan and leave each one behind as a zombie.
+
+`buildHostConfig` therefore sets `HostConfig.Init`, which covers both create
+methods on Local Docker and Remote Docker. The daemon starts its own init as the
+first process. It forwards signals, returns the exit status of `agentctl`, and
+reaps orphans. A general `wait4(-1)` loop inside `agentctl` is not an option,
+because it can take the exit status away from Go's `os/exec`.
+
+A daemon host without an init program rejects the container, and the launch
+fails with the daemon's error. Kandev does not retry without an init, because
+that would silently restore the leak. An existing container keeps the setting it
+was created with until the environment is reset.
 
 ## Compatibility
 

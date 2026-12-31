@@ -179,6 +179,7 @@ type UserSettings struct {
 	UnreadDivider                     bool                              `json:"unread_divider"`
 	UnreadTaskDot                     bool                              `json:"unread_task_dot"`
 	UnreadTaskDotHideDelaySeconds     int                               `json:"unread_task_dot_hide_delay_seconds"`
+	ShowMediumPriorityIcon            bool                              `json:"show_medium_priority_icon"`
 	AgentGeneratedTaskTitles          bool                              `json:"agent_generated_task_titles"`
 	PromptSuggestions                 bool                              `json:"prompt_suggestions"`
 	AutoFocusNewTasks                 bool                              `json:"auto_focus_new_tasks"`
@@ -252,8 +253,88 @@ type UserSettings struct {
 
 type SystemMetricsDisplaySettings struct {
 	ShowInTopbar bool `json:"show_in_topbar"`
-	Simplified   bool `json:"simplified"`
+	// Simplified is the legacy display flag retained for stored preferences.
+	Simplified bool `json:"simplified"`
+	// SessionVisibility controls the composer's session meters. Empty means
+	// SessionVisibilityActive.
+	SessionVisibility string `json:"session_visibility,omitempty"`
+	// Labels is nil until the user changes them. An empty label shows only
+	// the ring.
+	Labels *SystemMetricsLabels `json:"labels,omitempty"`
+	// Indicator is labels, icons or none. Empty resolves from Simplified.
+	Indicator string `json:"indicator,omitempty"`
+	// Rings is nil until explicitly saved. Nil resolves from Simplified.
+	Rings *bool `json:"rings,omitempty"`
+	// Values is nil until explicitly saved. Nil means on.
+	Values *bool `json:"values,omitempty"`
+	// SessionDetailsTrigger is click or hover. Empty means click.
+	SessionDetailsTrigger string `json:"session_details_trigger,omitempty"`
+	// CollectAllSessions is nil until explicitly saved. Nil means on.
+	CollectAllSessions *bool `json:"collect_all_sessions,omitempty"`
 }
+
+// WantsAllSessionCollection defaults on when the preference is absent.
+func (s SystemMetricsDisplaySettings) WantsAllSessionCollection() bool {
+	return s.CollectAllSessions == nil || *s.CollectAllSessions
+}
+
+func (s SystemMetricsDisplaySettings) EffectiveIndicator() string {
+	if s.Indicator != "" {
+		return s.Indicator
+	}
+	if s.Simplified {
+		return SystemMetricsIndicatorIcons
+	}
+	return SystemMetricsIndicatorLabels
+}
+
+func (s SystemMetricsDisplaySettings) EffectiveRings() bool {
+	if s.Rings != nil {
+		return *s.Rings
+	}
+	return !s.Simplified
+}
+
+func (s SystemMetricsDisplaySettings) EffectiveValues() bool {
+	if s.Values != nil {
+		return *s.Values
+	}
+	return true
+}
+
+func (s SystemMetricsDisplaySettings) EffectiveSessionDetailsTrigger() string {
+	if s.SessionDetailsTrigger == SessionDetailsTriggerHover {
+		return SessionDetailsTriggerHover
+	}
+	return SessionDetailsTriggerClick
+}
+
+// SystemMetricsLabels are the short texts next to the compact meters.
+type SystemMetricsLabels struct {
+	CPU    string `json:"cpu"`
+	Memory string `json:"memory"`
+	Disk   string `json:"disk"`
+}
+
+// SystemMetricsLabelMaxLength is counted in characters.
+const SystemMetricsLabelMaxLength = 6
+
+const (
+	SessionVisibilityActive = "active"
+	SessionVisibilityAlways = "always"
+	SessionVisibilityOff    = "off"
+)
+
+const (
+	SystemMetricsIndicatorLabels = "labels"
+	SystemMetricsIndicatorIcons  = "icons"
+	SystemMetricsIndicatorNone   = "none"
+)
+
+const (
+	SessionDetailsTriggerClick = "click"
+	SessionDetailsTriggerHover = "hover"
+)
 
 type AppStatusBarOrder struct {
 	LeftItemIDs  []string `json:"left_item_ids"`

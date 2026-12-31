@@ -16,6 +16,7 @@ import (
 	"github.com/kandev/kandev/internal/common/securityutil"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/watchreset"
 )
 
@@ -731,6 +732,19 @@ func (s *Service) syncTaskMRWithStatus(
 	}
 	now := time.Now().UTC()
 	mr := status.MR
+	observedAt := status.ObservedAt
+	if observedAt.IsZero() {
+		observedAt = now
+	}
+	status.ObservedAt = observedAt
+	previous, err := store.GetTaskMR(ctx, taskID, repositoryID, projectPath, mr.IID)
+	if err != nil {
+		return nil, fmt.Errorf("read prior MR status: %w", err)
+	}
+	var previousSettlement *github.CheckSettlement
+	if previous != nil {
+		previousSettlement = previous.CheckSettlement
+	}
 	row := &TaskMR{
 		TaskID:              taskID,
 		RepositoryID:        repositoryID,
@@ -760,10 +774,18 @@ func (s *Service) syncTaskMRWithStatus(
 		MergedAt:            mr.MergedAt,
 		ClosedAt:            mr.ClosedAt,
 		LastSyncedAt:        &now,
+		CheckSettlement:     taskMRCheckSettlement(previousSettlement, status),
 	}
 	if existing == nil {
 		if err := store.UpsertTaskMR(ctx, row); err != nil {
 			return nil, fmt.Errorf("upsert task MR: %w", err)
+		}
+		persisted, err := store.GetTaskMR(ctx, taskID, repositoryID, projectPath, mr.IID)
+		if err != nil {
+			return nil, fmt.Errorf("read synced task MR: %w", err)
+		}
+		if persisted != nil {
+			row = persisted
 		}
 	} else {
 		row.ID = existing.ID
@@ -806,6 +828,27 @@ func (s *Service) ListTaskMRsByTask(ctx context.Context, taskID string) ([]*Task
 		return nil, nil
 	}
 	return store.ListTaskMRsByTask(ctx, taskID)
+}
+
+// UpdateTaskMRUnresolvedDiscussions stores the latest feedback count for a
+// linked merge request without changing its lifecycle or check evidence.
+func (s *Service) UpdateTaskMRUnresolvedDiscussions(ctx context.Context, id string, count int) error {
+	_, err := s.UpdateTaskMRUnresolvedDiscussionsAt(ctx, id, count)
+	return err
+}
+
+func (s *Service) UpdateTaskMRUnresolvedDiscussionsAt(ctx context.Context, id string, count int) (time.Time, error) {
+	s.mu.RLock()
+	store := s.store
+	s.mu.RUnlock()
+	if store == nil {
+		return time.Time{}, errors.New("gitlab store not configured")
+	}
+	updatedAt := normalizeTaskMRUpdatedAt(time.Now().UTC())
+	if err := store.UpdateTaskMRUnresolvedDiscussionsAt(ctx, id, count, updatedAt); err != nil {
+		return time.Time{}, err
+	}
+	return updatedAt, nil
 }
 
 // ListTaskMRsByTaskIDs surfaces GitLab MR associations grouped by task ID.

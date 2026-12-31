@@ -14,6 +14,7 @@ import { useFileEditors } from "@/hooks/use-file-editors";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { buildStartRequest } from "@/lib/services/session-launch-helpers";
 import { MessageRenderer } from "@/components/task/chat/message-renderer";
+import { AgentImageGalleryProvider } from "@/components/task/chat/agent-image-gallery";
 import { TaskMarkdownFileLinkProvider } from "@/components/shared/task-markdown-file-link-provider";
 import type { Message } from "@/lib/types/http";
 import { getSessionWorkspacePath } from "@/lib/session-workspace-path";
@@ -89,22 +90,24 @@ function MessageList({
     );
   }
   return (
-    <div ref={scrollRef} className="flex-1 overflow-y-auto p-4">
-      <div className="flex flex-col gap-2">
-        {messages.map((msg, idx) => (
-          <MessageRenderer
-            key={msg.id}
-            comment={msg}
-            isTaskDescription={idx === 0 && msg.author_type === "user"}
-            taskId={taskId}
-            sessionId={sessionId ?? undefined}
-            worktreePath={worktreePath}
-            onOpenFile={onOpenFile}
-            isContainingTurnActive={Boolean(activeTurnId && msg.turn_id === activeTurnId)}
-          />
-        ))}
+    <AgentImageGalleryProvider messages={messages}>
+      <div ref={scrollRef} className="flex-1 overflow-y-auto p-4">
+        <div className="flex flex-col gap-2">
+          {messages.map((msg, idx) => (
+            <MessageRenderer
+              key={msg.id}
+              comment={msg}
+              isTaskDescription={idx === 0 && msg.author_type === "user"}
+              taskId={taskId}
+              sessionId={sessionId ?? undefined}
+              worktreePath={worktreePath}
+              onOpenFile={onOpenFile}
+              isContainingTurnActive={Boolean(activeTurnId && msg.turn_id === activeTurnId)}
+            />
+          ))}
+        </div>
       </div>
-    </div>
+    </AgentImageGalleryProvider>
   );
 }
 

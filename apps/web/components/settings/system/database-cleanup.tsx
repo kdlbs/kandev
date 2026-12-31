@@ -115,16 +115,33 @@ function retryAnalysisIsDisabled(cleanup: DatabaseCleanupController, workspace: 
   );
 }
 
-/** An accepted run that has not reported yet must not show the previous result. */
-function reportedRunStatus(status: Workspace["status"], awaiting: boolean) {
-  if (!awaiting || !status || status.run?.state === "running") return status;
-  return { ...status, run: undefined, run_lookup: undefined };
+/**
+ * An accepted run that has not reported yet must not show the previous result.
+ * A finished run hidden by the user stays hidden until another run reports.
+ */
+function reportedRunStatus(
+  status: Workspace["status"],
+  awaiting: boolean,
+  dismissedRunId: string | null,
+) {
+  if (!status) return status;
+  if (awaiting && status.run?.state !== "running") {
+    return { ...status, run: undefined, run_lookup: undefined };
+  }
+  if (status.run?.id && status.run.state !== "running" && status.run.id === dismissedRunId) {
+    return { ...status, run: undefined, run_lookup: undefined };
+  }
+  return status;
+}
+
+function focusCleanupPeriod() {
+  document.querySelector<HTMLElement>('[data-testid="database-cleanup-period"]')?.focus();
 }
 
 function AdminRunSections({ cleanup, workspace }: AdminSectionsProps) {
   const { status, offline, outcome } = workspace;
   const awaiting = isAwaitingAcceptedRun(cleanup, status);
-  const shown = reportedRunStatus(status, awaiting);
+  const shown = reportedRunStatus(status, awaiting, workspace.dismissedRun.dismissedRunId);
   const hasRun = Boolean(shown?.run || (shown?.run_lookup && !shown.run_lookup.retained));
   return (
     <>
@@ -143,6 +160,10 @@ function AdminRunSections({ cleanup, workspace }: AdminSectionsProps) {
           onCancel={(id) => void cleanup.cancel(id).catch(() => undefined)}
           onRetryShrink={(id) => void cleanup.shrink(id).catch(() => undefined)}
           onAnalyzeAgain={workspace.analyze}
+          onDismiss={(runId) => {
+            workspace.dismissedRun.dismiss(runId);
+            focusCleanupPeriod();
+          }}
         />
       )}
     </>
@@ -203,10 +224,16 @@ function useCleanupAliases() {
 function useCleanupRunRegion(workspace: Workspace, cleanup: DatabaseCleanupController) {
   const runId = workspace.status?.run?.id;
   const runState = workspace.status?.run?.state;
+  const awaiting = isAwaitingAcceptedRun(cleanup, workspace.status);
+  const shown = reportedRunStatus(
+    workspace.status,
+    awaiting,
+    workspace.dismissedRun.dismissedRunId,
+  );
   const visible =
-    Boolean(workspace.status?.run) ||
-    Boolean(workspace.status?.run_lookup && !workspace.status.run_lookup.retained) ||
-    (cleanup.acceptedKind === "run" && cleanup.acceptedOperationId !== null) ||
+    Boolean(shown?.run) ||
+    Boolean(shown?.run_lookup && !shown.run_lookup.retained) ||
+    awaiting ||
     workspace.outcome.kind === "awaiting" ||
     Boolean(workspace.actionError);
 

@@ -43,7 +43,8 @@ func (c *Controller) prepareLiveUsageAction(ctx context.Context, httpCtx *gin.Co
 	case source.TranscriptID == "":
 		verified.LiveUsageSource = &pluginsdk.LiveUsageSource{Status: pluginsdk.LiveUsageSourceNoTranscript}
 	default:
-		verified.LiveUsageSource = &pluginsdk.LiveUsageSource{Status: pluginsdk.LiveUsageSourceEligible, TranscriptID: source.TranscriptID}
+		verified.LiveUsageSource = &pluginsdk.LiveUsageSource{Status: pluginsdk.LiveUsageSourceEligible, TranscriptID: source.TranscriptID,
+			AgentReportedUsage: liveUsageAgentReportedUsage(source.AgentReportedUsage)}
 	}
 	return &source, true
 }
@@ -63,7 +64,7 @@ func (c *Controller) revalidateLiveUsageAction(ctx context.Context, httpCtx *gin
 		writeLiveUsageSourceError(ctx, httpCtx, err)
 		return false
 	}
-	if current != expected {
+	if !sameLiveUsageSourceIdentity(current, expected) {
 		httpCtx.JSON(http.StatusConflict, gin.H{actionErrorField: "live usage source changed"})
 		return false
 	}
@@ -81,4 +82,27 @@ func writeLiveUsageSourceError(ctx context.Context, httpCtx *gin.Context, err er
 	default:
 		httpCtx.JSON(http.StatusServiceUnavailable, gin.H{actionErrorField: "live usage source unavailable"})
 	}
+}
+
+func liveUsageAgentReportedUsage(source *models.AgentReportedUsage) *pluginsdk.UsageAgentReportedUsageV1 {
+	if source == nil {
+		return nil
+	}
+	return &pluginsdk.UsageAgentReportedUsageV1{
+		Reported: source.Reported,
+		Tokens: &pluginsdk.UsageTokenAmountsV1{
+			InputTokens: agentReportedInt64Ptr(source.InputTokens), OutputTokens: agentReportedInt64Ptr(source.OutputTokens),
+			CacheReadTokens: agentReportedInt64Ptr(source.CacheReadTokens), CacheWriteTokens: agentReportedInt64Ptr(source.CacheWriteTokens),
+			ReasoningTokens: agentReportedInt64Ptr(source.ReasoningTokens), TotalTokens: agentReportedInt64Ptr(source.TotalTokens),
+		},
+		CostSubcents: source.CostSubcents, Currency: source.Currency,
+	}
+}
+
+func agentReportedInt64Ptr(value int64) *int64 { return &value }
+
+func sameLiveUsageSourceIdentity(left, right models.LiveUsageSource) bool {
+	return left.ScopeID == right.ScopeID && left.TaskIncarnationID == right.TaskIncarnationID &&
+		left.SessionIncarnationID == right.SessionIncarnationID && left.TranscriptID == right.TranscriptID &&
+		left.Ineligible == right.Ineligible
 }

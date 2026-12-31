@@ -29,7 +29,10 @@ vi.mock("@/lib/api/domains/question-image-api", () => ({
 }));
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({ auth: { mode: "none", authenticated: true, user: null } }),
+    selector({
+      auth: { mode: "none", authenticated: true, user: null },
+      userSettings: { chatSubmitKey: "enter" },
+    }),
   useAppStoreApi: () => ({
     getState: () => ({ updateMessage: mockUpdateMessage }),
   }),

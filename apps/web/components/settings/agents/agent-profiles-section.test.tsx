@@ -20,7 +20,8 @@ function profile(id: string, name: string): AgentProfile {
 const ALPHA_PROFILE_NAME = "Alpha";
 const PROFILE_ROW_TEST_ID = "agent-profile-row";
 const PROFILE_ROW_SELECTOR = `[data-testid="${PROFILE_ROW_TEST_ID}"]`;
-const PROFILE_ACTIONS_MENU_SELECTOR = '[data-testid="profile-actions-menu-p-1"]';
+const DELETE_ACTION_SELECTOR = '[data-testid="delete-profile-inline-p-1"]';
+const DUP_ACTION_SELECTOR = '[data-testid="duplicate-profile-inline-p-1"]';
 
 const AGENT = {
   id: "agent-1",
@@ -86,31 +87,63 @@ vi.mock("@/components/routing/app-link", () => ({
 
 // Radix's dropdown does not open under jsdom clicks, so keep menu items inline
 // and reachable while exercising the real local confirmation shell.
-vi.mock("@kandev/ui/dropdown-menu", () => ({
-  DropdownMenu: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  DropdownMenuTrigger: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  DropdownMenuContent: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  DropdownMenuItem: ({
-    children,
-    onSelect,
-    disabled,
-    "data-testid": testId,
-  }: {
-    children?: ReactNode;
-    onSelect?: () => void;
-    disabled?: boolean;
-    "data-testid"?: string;
-  }) => (
-    <button
-      type="button"
-      disabled={disabled}
-      data-testid={testId ?? "delete-item"}
-      onClick={onSelect}
-    >
-      {children}
-    </button>
-  ),
-}));
+vi.mock("@kandev/ui/dropdown-menu", async () => {
+  const { createContext, useContext } = await import("react");
+  const CloseContext = createContext<((event: { preventDefault: () => void }) => void) | null>(
+    null,
+  );
+  return {
+    DropdownMenu: ({
+      children,
+      onOpenChange,
+    }: {
+      children?: ReactNode;
+      onOpenChange?: (open: boolean) => void;
+    }) => <div onClick={() => onOpenChange?.(false)}>{children}</div>,
+    DropdownMenuTrigger: ({ children }: { children?: ReactNode }) => <>{children}</>,
+    DropdownMenuContent: ({
+      children,
+      onCloseAutoFocus,
+    }: {
+      children?: ReactNode;
+      onCloseAutoFocus?: (event: { preventDefault: () => void }) => void;
+    }) => (
+      <CloseContext.Provider
+        value={(event) => {
+          onCloseAutoFocus?.(event);
+        }}
+      >
+        <div>{children}</div>
+      </CloseContext.Provider>
+    ),
+    DropdownMenuItem: ({
+      children,
+      onSelect,
+      disabled,
+      "data-testid": testId,
+    }: {
+      children?: ReactNode;
+      onSelect?: () => void;
+      disabled?: boolean;
+      "data-testid"?: string;
+    }) => {
+      const close = useContext(CloseContext);
+      return (
+        <button
+          type="button"
+          disabled={disabled}
+          data-testid={testId ?? "delete-item"}
+          onClick={() => {
+            onSelect?.();
+            close?.({ preventDefault: () => {} });
+          }}
+        >
+          {children}
+        </button>
+      );
+    },
+  };
+});
 
 import { AgentProfilesSubList, ProfileRow } from "./agent-profiles-section";
 
@@ -141,7 +174,11 @@ describe("ProfileRow fallback summary", () => {
   });
   afterEach(() => cleanup());
 
-  it("renders the opaque fallback badge immediately after the model badge", () => {
+  function summaryText() {
+    return screen.getByTestId("agent-profile-summary").textContent;
+  }
+
+  it("shows the opaque fallback as one quiet summary line with no pill badges", () => {
     const fallbackModel = "  provider/model:with spaces  ";
     const fallbackProfile = {
       ...profile("p-fallback", "Fallback"),
@@ -152,12 +189,12 @@ describe("ProfileRow fallback summary", () => {
 
     renderWithTooltipProvider(<ProfileRow agent={AGENT} profile={fallbackProfile} />);
 
-    const badges = Array.from(
+    expect(summaryText()).toBe(`${MODEL_NAME}, fallback: ${fallbackModel}`);
+    expect(
       screen.getByTestId(PROFILE_ROW_TEST_ID).querySelectorAll(PROFILE_BADGES_SELECTOR),
-    ).map((badge) => badge.textContent);
-    expect(badges).toEqual([MODEL_NAME, `fallback: ${fallbackModel}`]);
+    ).toHaveLength(0);
   });
-  it("renders the no-configured-fallback label", () => {
+  it("shows the no-configured-fallback label", () => {
     const strictProfile = {
       ...profile("p-strict", "Strict"),
       model: MODEL_NAME,
@@ -167,12 +204,9 @@ describe("ProfileRow fallback summary", () => {
 
     renderWithTooltipProvider(<ProfileRow agent={AGENT} profile={strictProfile} />);
 
-    const badges = screen
-      .getByTestId(PROFILE_ROW_TEST_ID)
-      .querySelectorAll(PROFILE_BADGES_SELECTOR);
-    expect(badges[1]?.textContent).toBe("fallback: none");
+    expect(summaryText()).toBe(`${MODEL_NAME}, fallback: none`);
   });
-  it("renders exact when exact-model selection keeps a saved explicit fallback", () => {
+  it("shows exact when exact-model selection keeps a saved explicit fallback", () => {
     const exactProfile = {
       ...profile("p-exact", "Exact"),
       model: MODEL_NAME,
@@ -183,12 +217,9 @@ describe("ProfileRow fallback summary", () => {
 
     renderWithTooltipProvider(<ProfileRow agent={AGENT} profile={exactProfile} />);
 
-    const badges = screen
-      .getByTestId(PROFILE_ROW_TEST_ID)
-      .querySelectorAll(PROFILE_BADGES_SELECTOR);
-    expect(badges[1]?.textContent).toBe("fallback: exact");
+    expect(summaryText()).toBe(`${MODEL_NAME}, fallback: exact`);
   });
-  it("renders exact when exact-model selection keeps automatic fallback enabled", () => {
+  it("shows exact when exact-model selection keeps automatic fallback enabled", () => {
     const exactProfile = {
       ...profile("p-exact-auto", "Exact automatic"),
       model: MODEL_NAME,
@@ -199,12 +230,9 @@ describe("ProfileRow fallback summary", () => {
 
     renderWithTooltipProvider(<ProfileRow agent={AGENT} profile={exactProfile} />);
 
-    const badges = screen
-      .getByTestId(PROFILE_ROW_TEST_ID)
-      .querySelectorAll(PROFILE_BADGES_SELECTOR);
-    expect(badges[1]?.textContent).toBe("fallback: exact");
+    expect(summaryText()).toBe(`${MODEL_NAME}, fallback: exact`);
   });
-  it("renders next when automatic fallback takes precedence", () => {
+  it("shows next when automatic fallback takes precedence", () => {
     const automaticProfile = {
       ...profile("p-automatic", "Automatic"),
       model: MODEL_NAME,
@@ -214,20 +242,17 @@ describe("ProfileRow fallback summary", () => {
 
     renderWithTooltipProvider(<ProfileRow agent={AGENT} profile={automaticProfile} />);
 
-    const badges = screen
-      .getByTestId(PROFILE_ROW_TEST_ID)
-      .querySelectorAll(PROFILE_BADGES_SELECTOR);
-    expect(badges[1]?.textContent).toBe("fallback: next");
+    expect(summaryText()).toBe(`${MODEL_NAME}, fallback: next`);
   });
 });
 
-function confirmDeleteFor(name: string) {
+async function confirmDeleteFor(name: string) {
   const row = screen.getByLabelText(name).closest(PROFILE_ROW_SELECTOR);
   if (!row) throw new Error(`no row for ${name}`);
   const profileId = AGENT.profiles.find((p) => p.name === name)?.id;
   if (!profileId) throw new Error(`no profile id for ${name}`);
-  fireEvent.click(row.querySelector(`[data-testid="delete-profile-${profileId}"]`)!);
-  fireEvent.click(row.querySelector('[data-testid="agent-profile-delete-confirm"]')!);
+  fireEvent.click(row.querySelector(`[data-testid="delete-profile-inline-${profileId}"]`)!);
+  fireEvent.click(await screen.findByTestId("agent-profile-delete-confirm"));
 }
 
 describe("ProfileRow deletion", () => {
@@ -247,7 +272,7 @@ describe("ProfileRow deletion", () => {
     storeState.agentProfiles.items = [{ id: "p-2" }, { id: "office" }, { id: "p-1" }];
     mocks.deleteAgentProfileAction.mockResolvedValue({ status: "ok" });
     renderRows();
-    confirmDeleteFor("Alpha");
+    await confirmDeleteFor("Alpha");
     await waitFor(() =>
       expect(storeState.agentProfiles.items.map((item) => item.id)).toEqual(["p-2", "office"]),
     );
@@ -276,8 +301,8 @@ describe("ProfileRow deletion", () => {
     );
 
     renderRows();
-    confirmDeleteFor("Alpha");
-    confirmDeleteFor("Beta");
+    await confirmDeleteFor("Alpha");
+    await confirmDeleteFor("Beta");
     await waitFor(() => expect(gate).toHaveLength(2));
 
     gate[0]();
@@ -298,27 +323,24 @@ describe("ProfileRow deletion", () => {
 
     const row = screen.getByLabelText(ALPHA_PROFILE_NAME).closest(PROFILE_ROW_SELECTOR);
     if (!row) throw new Error(`no row for ${ALPHA_PROFILE_NAME}`);
-    fireEvent.click(row.querySelector('[data-testid="delete-profile-p-1"]')!);
+    fireEvent.click(row.querySelector(DELETE_ACTION_SELECTOR)!);
 
+    const inlineConfirmation = await screen.findByTestId(
+      "agent-profile-delete-inline-confirmation",
+    );
     expect(
       row.querySelector('[data-testid="agent-profile-delete-inline-confirmation"]'),
     ).not.toBeNull();
     expect(screen.queryByRole("alertdialog")).toBeNull();
 
-    const inlineConfirmation = row.querySelector(
-      '[data-testid="agent-profile-delete-inline-confirmation"]',
-    );
-    if (!inlineConfirmation) throw new Error("no inline confirmation");
-    fireEvent.click(
-      within(inlineConfirmation as HTMLElement).getByRole("button", { name: "Cancel" }),
-    );
+    fireEvent.click(within(inlineConfirmation).getByRole("button", { name: "Cancel" }));
 
     expect(mocks.deleteAgentProfileAction).not.toHaveBeenCalled();
     expect(
       row.querySelector('[data-testid="agent-profile-delete-inline-confirmation"]'),
     ).toBeNull();
     await waitFor(() =>
-      expect(document.activeElement).toBe(row.querySelector(PROFILE_ACTIONS_MENU_SELECTOR)),
+      expect(document.activeElement).toBe(row.querySelector(DELETE_ACTION_SELECTOR)),
     );
   });
 
@@ -328,15 +350,15 @@ describe("ProfileRow deletion", () => {
 
     const row = screen.getByLabelText(ALPHA_PROFILE_NAME).closest(PROFILE_ROW_SELECTOR);
     if (!row) throw new Error(`no row for ${ALPHA_PROFILE_NAME}`);
-    if (!row.querySelector(PROFILE_ACTIONS_MENU_SELECTOR)) {
+    if (!row.querySelector(DELETE_ACTION_SELECTOR)) {
       throw new Error("no profile actions trigger");
     }
-    fireEvent.click(row.querySelector('[data-testid="delete-profile-p-1"]')!);
-    fireEvent.click(row.querySelector('[data-testid="agent-profile-delete-confirm"]')!);
+    fireEvent.click(row.querySelector(DELETE_ACTION_SELECTOR)!);
+    fireEvent.click(await screen.findByTestId("agent-profile-delete-confirm"));
 
     await waitFor(() => expect(mocks.deleteAgentProfileAction).toHaveBeenCalledWith("p-1"));
     await waitFor(() =>
-      expect(document.activeElement).toBe(row.querySelector(PROFILE_ACTIONS_MENU_SELECTOR)),
+      expect(document.activeElement).toBe(row.querySelector(DELETE_ACTION_SELECTOR)),
     );
   });
 });
@@ -361,7 +383,7 @@ describe("ProfileRow duplicate", () => {
 
     const row = screen.getByLabelText(ALPHA_PROFILE_NAME).closest(PROFILE_ROW_SELECTOR);
     if (!row) throw new Error(`no row for ${ALPHA_PROFILE_NAME}`);
-    fireEvent.click(row.querySelector('[data-testid="duplicate-profile-p-1"]')!);
+    fireEvent.click(row.querySelector(DUP_ACTION_SELECTOR)!);
 
     await waitFor(() => expect(mocks.duplicateAgentProfileAction).toHaveBeenCalledWith("p-1"));
   });
@@ -371,8 +393,12 @@ describe("ProfileRow duplicate", () => {
     storeState.features = { codexAppServer: false };
     renderWithTooltipProvider(<ProfileRow agent={nativeAgent} profile={nativeAgent.profiles[0]} />);
 
-    expect((screen.getByTestId("duplicate-profile-p-1") as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByTestId("delete-profile-p-1") as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByTestId("duplicate-profile-inline-p-1") as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect((screen.getByTestId("delete-profile-inline-p-1") as HTMLButtonElement).disabled).toBe(
+      false,
+    );
   });
 });
 
@@ -389,46 +415,30 @@ describe("ProfileRow responsive actions", () => {
   });
   afterEach(() => cleanup());
 
-  it("renders compact icon-only duplicate and delete actions inline on full desktop", async () => {
-    mocks.responsive.isFullDesktop = true;
+  it.each([true, false])(
+    "shows inline duplicate and delete when isFullDesktop=%s",
+    (isFullDesktop) => {
+      mocks.responsive.isFullDesktop = isFullDesktop;
+      renderWithTooltipProvider(<ProfileRow agent={AGENT} profile={AGENT.profiles[0]} />);
+
+      const row = screen.getByLabelText(ALPHA_PROFILE_NAME).closest(PROFILE_ROW_SELECTOR);
+      if (!row) throw new Error(`no row for ${ALPHA_PROFILE_NAME}`);
+      expect(row.querySelector(DUP_ACTION_SELECTOR)).not.toBeNull();
+      expect(row.querySelector(DELETE_ACTION_SELECTOR)).not.toBeNull();
+    },
+  );
+
+  it("keeps the saved profile name and summary in one divided row", () => {
     renderWithTooltipProvider(<ProfileRow agent={AGENT} profile={AGENT.profiles[0]} />);
 
     const row = screen.getByLabelText(ALPHA_PROFILE_NAME).closest(PROFILE_ROW_SELECTOR);
     if (!row) throw new Error(`no row for ${ALPHA_PROFILE_NAME}`);
-    expect(row.querySelector('[data-testid="profile-actions-inline-p-1"]')).not.toBeNull();
-    const duplicate = row.querySelector<HTMLButtonElement>(
-      '[data-testid="duplicate-profile-inline-p-1"]',
-    );
-    const deleteButton = row.querySelector<HTMLButtonElement>(
-      '[data-testid="delete-profile-inline-p-1"]',
-    );
-    expect(duplicate).not.toBeNull();
-    expect(deleteButton).not.toBeNull();
-    expect(duplicate?.textContent).toBe("");
-    expect(deleteButton?.textContent).toBe("");
-    expect(duplicate?.getAttribute("data-size")).toBe("icon");
-    expect(deleteButton?.getAttribute("data-size")).toBe("icon");
-    expect(row.querySelector(PROFILE_ACTIONS_MENU_SELECTOR)).toBeNull();
-
-    fireEvent.focus(duplicate!);
-    await waitFor(() => expect(screen.getByRole("tooltip", { name: "Duplicate" })).toBeTruthy());
-    fireEvent.focus(deleteButton!);
-    await waitFor(() => expect(screen.getByRole("tooltip", { name: "Delete" })).toBeTruthy());
+    expect(row.getAttribute("data-slot")).toBeNull();
+    expect(row.querySelector('[data-slot="badge"]')).toBeNull();
+    expect(row.querySelector('[data-testid="agent-profile-summary"]')).not.toBeNull();
   });
 
-  it("keeps duplicate and delete in the overflow menu below full desktop", () => {
-    renderWithTooltipProvider(<ProfileRow agent={AGENT} profile={AGENT.profiles[0]} />);
-
-    const row = screen.getByLabelText(ALPHA_PROFILE_NAME).closest(PROFILE_ROW_SELECTOR);
-    if (!row) throw new Error(`no row for ${ALPHA_PROFILE_NAME}`);
-    expect(row.querySelector('[data-testid="profile-actions-inline-p-1"]')).toBeNull();
-    expect(row.querySelector(PROFILE_ACTIONS_MENU_SELECTOR)).not.toBeNull();
-    expect(row.querySelector('[data-testid="duplicate-profile-p-1"]')).not.toBeNull();
-    expect(row.querySelector('[data-testid="delete-profile-p-1"]')).not.toBeNull();
-  });
-
-  it("wires inline duplicate and delete to the shared row behavior", async () => {
-    mocks.responsive.isFullDesktop = true;
+  it("wires menu duplicate and delete to the shared row behavior", async () => {
     mocks.duplicateAgentProfileAction.mockResolvedValue({
       id: "p-3",
       name: "Alpha Copy",
@@ -438,24 +448,24 @@ describe("ProfileRow responsive actions", () => {
 
     const row = screen.getByLabelText(ALPHA_PROFILE_NAME).closest(PROFILE_ROW_SELECTOR);
     if (!row) throw new Error(`no row for ${ALPHA_PROFILE_NAME}`);
-    fireEvent.click(row.querySelector('[data-testid="duplicate-profile-inline-p-1"]')!);
-    fireEvent.click(row.querySelector('[data-testid="delete-profile-inline-p-1"]')!);
-    fireEvent.click(row.querySelector('[data-testid="agent-profile-delete-confirm"]')!);
+    fireEvent.click(row.querySelector(DUP_ACTION_SELECTOR)!);
+    fireEvent.click(row.querySelector(DELETE_ACTION_SELECTOR)!);
+    fireEvent.click(await screen.findByTestId("agent-profile-delete-confirm"));
 
     await waitFor(() => expect(mocks.duplicateAgentProfileAction).toHaveBeenCalledWith("p-1"));
     await waitFor(() => expect(mocks.deleteAgentProfileAction).toHaveBeenCalledWith("p-1"));
   });
 
-  it("anchors simple confirmation to the row action on fine pointers", () => {
+  it("anchors simple confirmation to the row action on fine pointers", async () => {
     mocks.responsive.isFullDesktop = true;
     mocks.responsive.isFinePointer = true;
     renderWithTooltipProvider(<ProfileRow agent={AGENT} profile={AGENT.profiles[0]} />);
 
     const row = screen.getByLabelText(ALPHA_PROFILE_NAME).closest(PROFILE_ROW_SELECTOR);
     if (!row) throw new Error(`no row for ${ALPHA_PROFILE_NAME}`);
-    fireEvent.click(row.querySelector('[data-testid="delete-profile-inline-p-1"]')!);
+    fireEvent.click(row.querySelector(DELETE_ACTION_SELECTOR)!);
 
-    expect(screen.getByTestId("agent-profile-delete-confirm-popover")).toBeTruthy();
+    expect(await screen.findByTestId("agent-profile-delete-confirm-popover")).toBeTruthy();
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });
@@ -477,6 +487,41 @@ describe("AgentProfilesSubList layout", () => {
     expect(screen.queryByText("2 profiles", { exact: true })).toBeNull();
     expect(screen.getAllByTestId(PROFILE_ROW_TEST_ID)).toHaveLength(2);
     expect(screen.queryByTestId("new-profile-claude")).toBeNull();
+  });
+
+  it("renders the add action as the quiet last line after the profiles", () => {
+    renderWithTooltipProvider(
+      <AgentProfilesSubList
+        savedAgent={AGENT}
+        agentName="claude"
+        canManage={false}
+        onReorder={() => {}}
+        addAction={<a data-testid="add-profile-line">New profile</a>}
+      />,
+    );
+
+    const rows = screen.getAllByTestId(PROFILE_ROW_TEST_ID);
+    const addLine = screen.getByTestId("add-profile-line");
+    expect(rows).toHaveLength(2);
+    expect(
+      rows[1].compareDocumentPosition(addLine) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByTestId("add-profile-line").closest("button")).toBeNull();
+  });
+
+  it("renders the add action when no profiles exist yet", () => {
+    renderWithTooltipProvider(
+      <AgentProfilesSubList
+        savedAgent={EMPTY_AGENT}
+        agentName="claude"
+        canManage={false}
+        onReorder={() => {}}
+        addAction={<a data-testid="add-profile-line">Setup Profile</a>}
+      />,
+    );
+
+    expect(screen.queryAllByTestId(PROFILE_ROW_TEST_ID)).toHaveLength(0);
+    expect(screen.getByTestId("add-profile-line")).toBeTruthy();
   });
 
   it("omits the profile body when no agent record exists", () => {

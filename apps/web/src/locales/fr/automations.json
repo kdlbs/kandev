@@ -132,6 +132,7 @@
   "noWorkflow": "Aucun flux de travail",
   "nothingHasRunYet": "Rien ne s'est encore exécuté.",
   "openAutomations": "Ouvrir les automatisations",
+  "automationNoLongerExists": "Cette automatisation n'existe plus",
   "orUseWebhookInstead": "Ou utiliser plutôt un webhook",
   "outcome": "Résultat",
   "pickAWorkflowFirst": "Choisissez d'abord un flux de travail",

@@ -74,6 +74,12 @@ even when a task or session requests cleanup.
   the launch shall fail with an error that identifies its platform. It shall
   not substitute a helper for another architecture.
 
+### REQ-EXECUTORS-LOCAL-DOCKER-005: Orphaned processes
+
+- **AC-EXECUTORS-LOCAL-DOCKER-005.1:** When a process in a new Local Docker or
+  Remote Docker container ends after its parent has exited, it shall be reaped.
+  It shall not count against the container's process limit any longer.
+
 ## Out of scope
 
 [Workspace selection](../../tasks/requirements/mcp-workspace-mode.md),

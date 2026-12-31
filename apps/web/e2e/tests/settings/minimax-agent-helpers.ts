@@ -78,7 +78,7 @@ export async function exerciseMiniMaxSetup({
       )
       .toBe("auth_required");
     await page.goto("/settings/agents");
-    const auth = page.getByTestId("auth-icon-minimax-acp");
+    const auth = page.getByTestId("host-setup-sign-in-minimax-acp");
     await expect(auth).toBeVisible({ timeout: 15_000 });
     await activate(auth);
     const region = info.project.name === "mobile-chrome" ? "Global" : "Mainland China";
@@ -321,7 +321,7 @@ async function exerciseConflictingLogin({
     info.project.name === "mobile-chrome" ? control.tap() : control.click();
   try {
     await other.goto("/settings/agents");
-    await activate(other.getByTestId("auth-icon-minimax-acp"));
+    await activate(other.getByTestId("host-setup-sign-in-minimax-acp"));
     await activate(
       other.getByRole("button", {
         name: region === "cn" ? "Global" : "Mainland China",

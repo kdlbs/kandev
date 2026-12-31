@@ -184,6 +184,66 @@ export async function assertNoDocumentHorizontalOverflow(
 }
 
 /**
+ * Asserts the phone Settings shell owns the only vertical scroll and reserves
+ * bottom safe-area clearance for its content.
+ */
+export async function assertPhoneSettingsScrollSurface(
+  page: { evaluate: <T>(fn: () => T) => Promise<T> },
+  label = "phone settings",
+): Promise<{ scrollHeight: number; clientHeight: number }> {
+  const metrics = await page.evaluate(() => {
+    const container = document.querySelector<HTMLElement>(
+      '[data-testid="settings-scroll-container"]',
+    );
+    if (!container) return null;
+    const style = getComputedStyle(container);
+    const visibleScrollers: string[] = [];
+    for (const element of Array.from(document.querySelectorAll<HTMLElement>("*"))) {
+      if (element === document.documentElement || element === document.body) continue;
+      const rect = element.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      const elementStyle = getComputedStyle(element);
+      if (
+        (elementStyle.overflowY === "auto" || elementStyle.overflowY === "scroll") &&
+        element.scrollHeight > element.clientHeight + 1
+      ) {
+        visibleScrollers.push(element.dataset.testid ?? element.tagName.toLowerCase());
+      }
+    }
+    return {
+      overflowY: style.overflowY,
+      overscrollBehaviorY: style.overscrollBehaviorY,
+      paddingBottom: Number.parseFloat(style.paddingBottom || "0"),
+      className: container.className,
+      scrollHeight: container.scrollHeight,
+      clientHeight: container.clientHeight,
+      visibleScrollers,
+      documentScrollHeight: document.documentElement.scrollHeight,
+      documentClientHeight: document.documentElement.clientHeight,
+    };
+  });
+  expect(metrics, `${label}: settings scroll container missing`).not.toBeNull();
+  if (!metrics) throw new Error(`${label}: settings scroll container missing`);
+  expect(metrics.overflowY, `${label}: settings scroll owner`).toBe("auto");
+  expect(metrics.overscrollBehaviorY, `${label}: settings scroll containment`).toBe("contain");
+  expect(metrics.className, `${label}: safe-area clearance`).toContain("safe-area-inset-bottom");
+  expect(metrics.className, `${label}: status-bar clearance`).toContain("app-status-bar-height");
+  expect(metrics.paddingBottom, `${label}: bottom padding`).toBeGreaterThanOrEqual(16);
+  expect(metrics.visibleScrollers, `${label}: visible vertical scroll owners`).toEqual([
+    "settings-scroll-container",
+  ]);
+  expect(
+    metrics.scrollHeight,
+    `${label}: content should scroll inside the settings owner`,
+  ).toBeGreaterThan(metrics.clientHeight);
+  expect(
+    metrics.documentScrollHeight,
+    `${label}: document itself must not become a second scroll owner`,
+  ).toBeLessThanOrEqual(metrics.documentClientHeight + 1);
+  return { scrollHeight: metrics.scrollHeight, clientHeight: metrics.clientHeight };
+}
+
+/**
  * Asserts that an element's rendered contents do not exceed its own horizontal
  * content box. Unlike bounding-box checks, this catches overflowing text glyphs.
  */

@@ -394,10 +394,9 @@ func taskMRFromStatus(taskID, repositoryID, host, projectPath string, status *MR
 		UnapprovedReviewers: status.UnapprovedReviewers,
 		// UnresolvedDiscussions is deliberately NOT taken from status (it is
 		// always 0 there — GetMRStatus skips discussions, see MRStatus's type
-		// doc). The auto-fix/auto-merge evaluation pass persists it separately
-		// via Store.UpdateTaskMRUnresolvedDiscussions for automation-subscribed
-		// MRs only; overwriting it here on every lifecycle sync would clobber
-		// that value back to 0 on the very next poll.
+		// doc). Feedback subscription evaluation persists it separately via
+		// Store.UpdateTaskMRUnresolvedDiscussions; overwriting it here on every
+		// lifecycle sync would clobber that observation back to 0.
 	}
 }
 

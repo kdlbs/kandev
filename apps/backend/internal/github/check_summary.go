@@ -47,10 +47,11 @@ func (d *CheckDisplayObservation) IsFailureWithActiveChecks() bool {
 // detailed check snapshot. It distinguishes an all-skipped observation from an
 // empty one without changing pass-rate or repair semantics.
 type CheckSummary struct {
-	HeadSHA  string                   `json:"head_sha"`
-	Observed int                      `json:"observed"`
-	Skipped  int                      `json:"skipped"`
-	Display  *CheckDisplayObservation `json:"display,omitempty"`
+	HeadSHA    string                   `json:"head_sha"`
+	Observed   int                      `json:"observed"`
+	Skipped    int                      `json:"skipped"`
+	Display    *CheckDisplayObservation `json:"display,omitempty"`
+	Settlement *CheckSettlement         `json:"settlement,omitempty"`
 }
 
 // summarizeSelectedChecks records how many selected check records were
@@ -83,11 +84,12 @@ func validCheckSummary(summary *CheckSummary, headSHA string) *CheckSummary {
 	if summary.Observed > maxCheckSummaryObserved {
 		return nil
 	}
-	if summary.Display == nil {
+	if summary.Display == nil && summary.Settlement == nil {
 		return summary
 	}
 	copy := *summary
 	copy.Display = validCheckDisplayObservation(summary.Display)
+	copy.Settlement = validCheckSettlement(summary.Settlement, headSHA)
 	return &copy
 }
 
@@ -130,6 +132,7 @@ func cloneCheckSummary(summary *CheckSummary) *CheckSummary {
 		display := *summary.Display
 		copy.Display = &display
 	}
+	copy.Settlement = cloneCheckSettlement(summary.Settlement)
 	return &copy
 }
 
@@ -143,7 +146,8 @@ func checkSummarySemanticEqual(left, right *CheckSummary) bool {
 	if left.HeadSHA != right.HeadSHA || left.Observed != right.Observed || left.Skipped != right.Skipped {
 		return false
 	}
-	return checkDisplaySemanticEqual(left.Display, right.Display)
+	return checkDisplaySemanticEqual(left.Display, right.Display) &&
+		checkSettlementSemanticEqual(left.Settlement, right.Settlement)
 }
 
 func checkDisplaySemanticEqual(left, right *CheckDisplayObservation) bool {
@@ -197,6 +201,9 @@ func resolveTaskPRCheckSummary(previous *TaskPR, status *PRStatus, nextHeadSHA s
 	if status.ChecksPopulated {
 		if incoming := validCheckSummary(status.CheckSummary, nextHeadSHA); incoming != nil {
 			next = cloneCheckSummary(incoming)
+			if previousSummary != nil {
+				next.Settlement = chooseCheckSettlementObservation(previousSummary.Settlement, incoming.Settlement)
+			}
 		}
 	}
 	previousDisplay := (*CheckDisplayObservation)(nil)

@@ -20,10 +20,10 @@ Kandev needs to merge medium and large changes into `main` without making an unf
 
 #### Acceptance criteria
 
-- **AC-PLATFORM-FEATURE-TOGGLES-001.1:** Kandev provides install-wide runtime toggles under **Settings > System > Feature Toggles** at `/settings/system/feature-toggles`.
+- **AC-PLATFORM-FEATURE-TOGGLES-001.1:** Kandev provides install-wide experimental release and diagnostic toggles under **Settings > System > Feature Toggles** at `/settings/system/feature-toggles`, and permanent stable installation policy (Authentication & users, SSH Connection Manager and Canvases) once each under **Settings > System > Installation controls** at `/settings/system/installation-controls`.
 - **AC-PLATFORM-FEATURE-TOGGLES-001.2:** Runtime toggles have two uses:
 - **AC-PLATFORM-FEATURE-TOGGLES-001.3:** **Release toggles** temporarily protect unfinished or risky behavior while it bakes on selected installations. They are removed after graduation.
-- **AC-PLATFORM-FEATURE-TOGGLES-001.4:** **Operator configuration toggles** are supported long-lived installation choices such as Authentication or Debug mode.
+- **AC-PLATFORM-FEATURE-TOGGLES-001.4:** **Operator configuration toggles** are supported long-lived installation choices such as Authentication, SSH Connection Manager, Canvases or Debug mode. Stable feature controls render under Installation controls with independent draft scope; experimental features and Debug remain under Feature Toggles.
 - **AC-PLATFORM-FEATURE-TOGGLES-001.5:** A new release toggle defaults to `false` in the `prod`, `dev`, and `e2e` profiles. A feature spec may deliberately choose a different non-production default, but `prod` remains off until the default-on rollout.
 - **AC-PLATFORM-FEATURE-TOGGLES-001.6:** An administrator can save an installation override from Feature Toggles. Explicit environment variables remain authoritative and lock the UI control.
 - **AC-PLATFORM-FEATURE-TOGGLES-001.7:** Every toggle change requires restart before its effective runtime value changes. The page reads restart capability from the running backend: a restart-capable supervisor is offered an in-app restart action that applies the saved override, while unsupported or unavailable capability results show manual restart guidance. Capability is a property of the running process, never a build-time constant.
@@ -48,7 +48,10 @@ duplicating flag identity or config-binding code across many files.
 
 - Kandev provides install-wide runtime toggles under
   **Settings > System > Feature Toggles** at
-  `/settings/system/feature-toggles`.
+  `/settings/system/feature-toggles`. Stable installation policy for
+  Authentication & users, SSH Connection Manager and Canvases lives once under
+  **Settings > System > Installation controls** at
+  `/settings/system/installation-controls`.
 - Runtime toggles have two uses:
   - **Release toggles** temporarily protect unfinished or risky behavior while
     it bakes on selected installations. They are removed after graduation.
@@ -191,6 +194,23 @@ true prefix, and unknown levels fail closed. The four compatibility keys remain
 registered; the coordinator selector is the only visible control. Retired
 `features.dynamicProfileTiers` and `features.officeAgentErrorSessionVerdict`
 keys remain inert and preserve old override rows.
+
+### Installation controls
+
+Stable feature rows (`kind=feature`, `stability=stable`) are presented once
+under `/settings/system/installation-controls`; experimental features, Debug
+and the Coordinator level stay under `/settings/system/feature-toggles`. Each
+page keeps the full server snapshot for dependency checks, scopes dirty state,
+reset and PATCH payloads to its visible group, and never submits hidden drafts.
+Organizations requires saved Authentication on; Authentication cannot be saved
+off while Organizations is saved on. Each page links to the prerequisite page,
+and rejected writes refresh dependencies. Saving an effective Authentication
+change, including reset to profile, opens a localized accessible confirmation
+before any PATCH; enable explains first-admin ownership and shared host
+credentials, while disable explains open access and retained ownership. Cancel
+or Escape reverts only the Authentication draft and writes nothing. A failed
+save preserves the draft for retry. Running and requested values are shown
+separately and the global restart guidance remains.
 
 ### `GET /api/v1/features`
 

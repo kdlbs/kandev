@@ -1,8 +1,8 @@
 package gitlab
 
 // PipelineJob represents a single CI job within a GitLab pipeline, as
-// returned by GET /projects/:id/pipelines/:id/jobs. Used by the pass-rate
-// summary (job counts) and by MR auto-fix (failing job names/URLs).
+// returned by GET /projects/:id/pipelines/:id/jobs. Used by pass-rate
+// summaries, MR auto-fix, and per-job change-request settlement.
 type PipelineJob struct {
 	ID           int64  `json:"id"`
 	Name         string `json:"name"`

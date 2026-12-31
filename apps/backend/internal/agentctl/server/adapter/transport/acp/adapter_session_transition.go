@@ -310,5 +310,5 @@ func (a *Adapter) clearPendingSessionWorkLocked() {
 	a.clearClaudeSubagentsLocked("")
 	a.clearCursorTaskMetaLocked("")
 	clear(a.cursorTodosBySession)
-	a.clearPromptHandoffToolTrackingLocked()
+	a.clearToolCallLineageLocked()
 }

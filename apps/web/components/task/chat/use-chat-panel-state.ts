@@ -6,10 +6,7 @@ import { useLayoutStore } from "@/lib/state/layout-store";
 import { useDockviewStore } from "@/lib/state/dockview-store";
 import { useNativeHistory, useProjectedChatRows, useReaderTodos } from "./projected-chat";
 import { useSessionState } from "@/hooks/domains/session/use-session-state";
-import {
-  deriveSessionInputMode,
-  resolvesSteeringAffordance,
-} from "@/hooks/domains/session/session-input-mode";
+import { deriveSessionInputMode } from "@/hooks/domains/session/session-input-mode";
 import { useSessionMcp } from "@/hooks/domains/session/use-session-mcp";
 import { useProcessedMessages } from "@/hooks/use-processed-messages";
 import { useSessionModel } from "@/hooks/domains/session/use-session-model";
@@ -454,7 +451,7 @@ function useSessionData(
     retryHistory,
     ...processed,
     todoItems: useReaderTodos(timeline, processed.todoItems),
-    groupedItems: useProjectedChatRows(processed.groupedItems, timeline),
+    groupedItems: useProjectedChatRows(resolvedSessionId, processed.groupedItems, timeline),
     ...model,
     chatSubmitKey,
     agentCommands,
@@ -615,7 +612,6 @@ export function useChatPanelState({
     prompts,
     todoItems,
     ...deriveQueueAwareSessionInput(sessionState.session, sessionData.count),
-    supportsSteering: resolvesSteeringAffordance(sessionState.supportsSteering, sessionData.count),
   };
 }
 

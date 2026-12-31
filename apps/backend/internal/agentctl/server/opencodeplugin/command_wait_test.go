@@ -22,11 +22,13 @@ func TestOpenCodeCommandWaitLease(t *testing.T) {
 	setShellClaims(h, []Claim{claim})
 	ev := testEvent(claim, "running", nil)
 	ev.Payload = []byte(`{"kind":"shell.live","shellId":"shell-1","wait":"live","startedAt":1}`)
-	if code, retry := h.commitOne(context.Background(), ShellOutcomesBehavior{}, ev); code != "" || retry {
+	if code, retry := h.commitOne(context.Background(), testInstanceID, ShellOutcomesBehavior{}, ev); code != "" || retry {
 		t.Fatalf("live rejected %q", code)
 	}
 	old := h.commandEpoch
-	h.markConfigRequested(1)
+	h.fence.Lock()
+	h.markConfigRequestedLocked(1)
+	h.fence.Unlock()
 	h.expireCommandLease(old)
 	if c.count() != 1 {
 		t.Fatal("superseded lease fired")
@@ -36,16 +38,18 @@ func TestOpenCodeCommandWaitLease(t *testing.T) {
 	if c.count() != 2 || c.admissions[1].Observation.CommandWait != "lost" {
 		t.Fatal("lost lease did not withdraw evidence")
 	}
-	h.markConfigRequested(2)
+	h.fence.Lock()
+	h.markConfigRequestedLocked(2)
+	h.fence.Unlock()
 	if c.count() != 2 {
 		t.Fatal("poll alone cannot prove a shell survived")
 	}
 	ev.EventID = "reconfirmed"
 	ev.Payload = []byte(`{"kind":"shell.live","shellId":"shell-1","wait":"confirmed","startedAt":1,"confirmedAt":30001}`)
-	if code, _ := h.commitOne(context.Background(), ShellOutcomesBehavior{}, ev); code != "" || c.count() != 3 {
+	if code, _ := h.commitOne(context.Background(), testInstanceID, ShellOutcomesBehavior{}, ev); code != "" || c.count() != 3 {
 		t.Fatal("fresh coverage rejected", code)
 	}
-	if code, _ := h.commitOne(context.Background(), ShellOutcomesBehavior{}, testEvent(claim, "exited", nil)); code != "" {
+	if code, _ := h.commitOne(context.Background(), testInstanceID, ShellOutcomesBehavior{}, testEvent(claim, "exited", nil)); code != "" {
 		t.Fatal("late exit lost its claim", code)
 	}
 }

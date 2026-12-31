@@ -118,6 +118,9 @@ func (s *Service) applyManagedScheduleUpdate(ctx context.Context, installationID
 	if err != nil {
 		return pluginsdk.ManagedConversationSchedule{}, false, err
 	}
+	if !replayed {
+		s.publishAutomationChanged(ctx, workspaceID, automationID)
+	}
 	updated, err := s.store.GetOwnedManagedSchedule(ctx, installationID, workspaceID, automationID)
 	if err != nil {
 		return pluginsdk.ManagedConversationSchedule{}, replayed, err
@@ -134,6 +137,9 @@ func (s *Service) SetManagedConversationScheduleEnabled(ctx context.Context, ins
 	if err != nil {
 		return pluginsdk.ManagedConversationSchedule{}, false, err
 	}
+	if !replayed {
+		s.publishAutomationChanged(ctx, workspaceID, automationID)
+	}
 	item, err := s.store.GetOwnedManagedSchedule(ctx, installationID, workspaceID, automationID)
 	if err != nil {
 		return pluginsdk.ManagedConversationSchedule{}, replayed, err
@@ -145,8 +151,15 @@ func (s *Service) SetManagedConversationScheduleEnabled(ctx context.Context, ins
 }
 
 func (s *Service) DeleteManagedConversationSchedule(ctx context.Context, installationID, workspaceID, automationID string, expectedRevision uint64, operationID, payloadDigest string) (bool, error) {
-	return s.store.DeleteManagedSchedule(ctx, installationID, workspaceID, automationID,
+	replayed, err := s.store.DeleteManagedSchedule(ctx, installationID, workspaceID, automationID,
 		expectedRevision, operationID, payloadDigest)
+	if err != nil {
+		return false, err
+	}
+	if !replayed {
+		s.publishAutomationChanged(ctx, workspaceID, automationID)
+	}
+	return replayed, nil
 }
 
 func (s *Service) managedScheduleAutomation(ctx context.Context, schedule pluginsdk.ManagedConversationSchedule, ownerInstallationID string) (*Automation, error) {

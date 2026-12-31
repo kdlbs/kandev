@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -733,11 +735,20 @@ func writeFakeGitScript(t *testing.T, scriptBody string) string {
 
 	scriptDir := t.TempDir()
 	scriptPath := filepath.Join(scriptDir, "git")
-	content := "#!/bin/sh\nset -eu\n\n" +
+	content := "#!/bin/sh\nset -eu\n[ -z \"${KD_FAKE_GIT_WARMUP:-}\" ] || exit 0\n\n" +
 		"while [ \"${1:-}\" = \"-c\" ] && [ \"${2:-}\" = \"core.longpaths=true\" ]; do shift 2; done\n\n" +
 		scriptBody + "\n"
 	if err := os.WriteFile(scriptPath, []byte(content), 0755); err != nil {
 		t.Fatalf("failed to write fake git script: %v", err)
+	}
+	// macOS delays the first launch of a new executable. Pay that cost here so
+	// it does not consume the short deadlines under test.
+	if runtime.GOOS != "windows" {
+		warmup := exec.Command(scriptPath)
+		warmup.Env = append(os.Environ(), "KD_FAKE_GIT_WARMUP=1")
+		if output, err := warmup.CombinedOutput(); err != nil {
+			t.Fatalf("warm up fake git script: %v: %s", err, output)
+		}
 	}
 	return scriptDir
 }

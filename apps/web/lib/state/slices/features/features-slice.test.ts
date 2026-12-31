@@ -17,15 +17,20 @@ function flagsWith(value: boolean): FeatureFlags {
 }
 
 describe("features slice", () => {
-  // Production-safety invariant: every flag must be false out of the box.
-  // If this test starts failing because a new flag was added defaulting to
-  // true, that is the bug — fix the default, not the test.
-  it("defaults every flag to false", () => {
+  // Dynamic agent routing and usage history ship on by explicit product
+  // decision. All other release toggles stay off in the frontend fallback
+  // state until SSR hydrates the backend's effective values.
+  it("defaults only shipped-on flags to true", () => {
     const store = makeStore();
+    const shippedOn = new Set(["dynamicAgentRouting", "usageHistory"]);
     for (const [name, value] of Object.entries(defaultFeaturesState.features)) {
-      expect(value, `default of features.${name}`).toBe(false);
+      expect(value, `default of features.${name}`).toBe(shippedOn.has(name));
     }
-    expect(store.getState().features).toEqual(flagsWith(false));
+    expect(store.getState().features).toEqual({
+      ...flagsWith(false),
+      dynamicAgentRouting: true,
+      usageHistory: true,
+    });
   });
 
   it("setFeatures replaces the whole flag map", () => {

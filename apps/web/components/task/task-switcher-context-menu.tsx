@@ -25,6 +25,7 @@ import { isWorkflowMoveOptionsTarget } from "@/components/task/workflow-move-sur
 import type { WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
 import type { TaskLinkHandlers } from "./task-switcher-link-menu";
 import type { StepDef, TaskSwitcherItem } from "./task-switcher-types";
+import { TaskMenuRepositories } from "./task-repository-names";
 import { useTaskSwitcherArchiveConfirmation } from "./task-switcher-archive-confirmation";
 import {
   BulkSelectionMenuItems,
@@ -44,6 +45,8 @@ export { createTaskLinkSelectAction } from "./task-switcher-link-menu";
 
 type ContextMenuProps = TaskLinkHandlers & {
   task: TaskSwitcherItem;
+  /** Names of the repositories the row counts; unset when it shows no count. */
+  countedRepositories?: string[];
   nestCandidateTasks?: TaskSwitcherItem[];
   nestHierarchyTasks?: TaskSwitcherItem[];
   getNestCandidateTasks?: () => TaskSwitcherItem[];
@@ -565,11 +568,14 @@ function TaskContextMenuItems(props: TaskContextMenuItemsProps) {
     return <BulkSelectionMenuItems {...props} actingIds={actingIds} />;
   }
   return (
-    <SingleSelectionMenuItems
-      {...props}
-      actingIds={actingIds}
-      actingOnSelection={actingOnSelection}
-    />
+    <>
+      <TaskMenuRepositories names={props.countedRepositories} />
+      <SingleSelectionMenuItems
+        {...props}
+        actingIds={actingIds}
+        actingOnSelection={actingOnSelection}
+      />
+    </>
   );
 }
 

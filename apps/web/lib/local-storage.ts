@@ -1,3 +1,4 @@
+import { clearAgentsPanelStorage } from "@/lib/agents-panel-storage";
 import { setWalkthroughLastSeen } from "@/lib/walkthrough-notification-storage";
 import { attachmentContentUrl } from "@/lib/api/domains/attachment-api";
 import type { LayoutProfileIdentity } from "@/lib/layout/layout-profiles";
@@ -785,17 +786,17 @@ export function setStoredAutoScrollTop(sessionId: string, scrollTop: number): vo
   setSessionStorage(`${AUTO_SCROLL_TOP_PREFIX}${sessionId}`, scrollTop);
 }
 
-// --- Last focused session (sessionStorage, keyed per task) ---
+// --- Last focused session (localStorage, keyed per task) ---
 
 const LAST_SESSION_PREFIX = "kandev.task.last-session-v1.";
 
-/** The session the user last selected for this task in this browser tab. */
+/** The session the user last selected for this task in this browser. */
 export function getStoredLastSession(taskId: string): string | null {
-  return getSessionStorage<string | null>(`${LAST_SESSION_PREFIX}${taskId}`, null);
+  return getLocalStorage<string | null>(`${LAST_SESSION_PREFIX}${taskId}`, null);
 }
 
 export function setStoredLastSession(taskId: string, sessionId: string): void {
-  setSessionStorage(`${LAST_SESSION_PREFIX}${taskId}`, sessionId);
+  setLocalStorage(`${LAST_SESSION_PREFIX}${taskId}`, sessionId);
 }
 
 // --- Task storage cleanup ---
@@ -818,7 +819,7 @@ export function cleanupTaskStorage(
   removeSessionStorage(`${PR_CLOSED_BANNER_DISMISSED_PREFIX}${taskId}`);
 
   removeSessionStorage(`${STORAGE_NOTICE_DISMISSED_PREFIX}${taskId}`);
-  removeSessionStorage(`${LAST_SESSION_PREFIX}${taskId}`);
+  removeLocalStorage(`${LAST_SESSION_PREFIX}${taskId}`);
 
   // Sidebar collapsed-subtask set (sessionStorage, array keyed by parent taskId)
   const collapsed = getStoredCollapsedSubtaskParents();
@@ -833,6 +834,8 @@ export function cleanupTaskStorage(
     removeEnvLayoutProfile(envId);
     clearManualRightWidth(envId);
   }
+
+  clearAgentsPanelStorage(sessionIds);
 
   // Session-keyed storage — drafts, files panel state, scroll, etc.
   for (const sessionId of sessionIds) {

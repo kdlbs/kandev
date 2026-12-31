@@ -20,7 +20,6 @@ export type {
 } from "./task-create-dialog-source-types";
 import type { BuiltinMCPCreateDraft } from "@/lib/types/builtin-mcp";
 import type React from "react";
-import type { RefObject } from "react";
 import type { ComboboxOption } from "@/components/combobox";
 import type {
   LocalRepository,
@@ -135,7 +134,7 @@ export interface TaskCreateDialogProps {
   /** Element to return keyboard focus to on close, confirmed or cancelled.
    * Omitted callers keep Radix's default restore-to-previously-focused-element
    * behavior. */
-  focusReturnRef?: RefObject<HTMLElement | null>;
+  focusReturnRef?: React.RefObject<HTMLElement | null>;
 }
 
 export type DialogPromptEnhance = {
@@ -726,6 +725,8 @@ export type TaskCreateEnvironmentSetupReadinessView = {
 };
 
 export type DialogFormBodyProps = {
+  /** Stable id of the agent profile trigger, used as sign-in focus fallback. */
+  agentTriggerId?: string;
   /** Enables the phone writing canvas and fixed options drawer entry point. */
   mobileWritingSpace?: boolean;
   mobileOptionsOpen?: boolean;

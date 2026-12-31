@@ -54,15 +54,15 @@ function snapshotRows(snapshot: TaskAgentSubscriptions): AgentSubscription[] {
   return [...snapshot.watching, ...snapshot.watched_by, ...snapshot.history];
 }
 
-export function selectAgentSubscriptionWatchCount(
+export function selectAgentSubscriptionWatching(
   snapshot: TaskAgentSubscriptions | undefined,
   sessionId: string,
-): number {
+): AgentSubscription[] {
   return (
     snapshot?.watching.filter(
       (subscription) =>
         subscription.status === "active" && subscription.subscriber_session_id === sessionId,
-    ).length ?? 0
+    ) ?? []
   );
 }
 

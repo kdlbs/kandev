@@ -8,19 +8,23 @@ import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import Link from "@/components/routing/app-link";
 import { PageTopbar } from "@/components/page-topbar";
 import { useAppStore } from "@/components/state-provider";
+import { useForegroundRefresh } from "@/hooks/use-foreground-refresh";
+import { useReconnectRefresh } from "@/hooks/use-reconnect-refresh";
 import { useRouter } from "@/lib/routing/client-router";
 import { linkToTask } from "@/lib/links";
 import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
 import { cn } from "@/lib/utils";
-import type { WorkspaceAutomationRun } from "@/lib/types/automation";
-import { buildAgenda } from "./automation-rows";
+import type { AutomationSummary, WorkspaceAutomationRun } from "@/lib/types/automation";
+import { buildAgenda, summaryHasActiveWork } from "./automation-rows";
 import { automationRunPresentation } from "./automation-run-presentation";
 import type { AutomationRow } from "./automation-rows";
 import { RunFeedItem } from "./run-feed-item";
 import { AUTOMATIONS_HREF, RUNS_FEED_HREF } from "./runs-view";
 import { useAutomationSummaries } from "./use-automation-summaries";
 import { useLiveRefresh } from "./use-live-refresh";
+import { useAutomationChanged } from "./use-automation-changed";
 import { useAutomationRunRecorded } from "./use-automation-run-recorded";
+import { useInFlightRefresh } from "./use-in-flight-refresh";
 import { useWorkspaceAutomations } from "./use-workspace-automations";
 import { useWorkspaceRuns } from "./use-workspace-runs";
 
@@ -209,6 +213,18 @@ function RecentRuns({
   );
 }
 
+function needsPolling(
+  rows: AutomationRow[],
+  summaries: AutomationSummary[],
+  error: string | null,
+): boolean {
+  return (
+    error != null ||
+    rows.some((row) => row.state === "running") ||
+    summaries.some(summaryHasActiveWork)
+  );
+}
+
 export function RunsListPage({ workspaceId }: { workspaceId?: string }) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -229,21 +245,25 @@ export function RunsListPage({ workspaceId }: { workspaceId?: string }) {
     [automationsState.automations, summariesState.summaries],
   );
   const loading = automationsState.loading || summariesState.loading || runsState.loading;
-  const refresh = useCallback(() => {
-    automationsState.refresh();
-    summariesState.refresh();
-    runsState.refresh();
-  }, [automationsState, summariesState, runsState]);
-
-  // Poll only while something is actually open — an idle workspace makes no
-  // requests at all.
-  useLiveRefresh(
-    rows.some((row) => row.state === "running"),
-    refresh,
-  );
-  useAutomationRunRecorded(effectiveWorkspaceId, undefined, refresh);
+  const { refresh: refreshAutomations } = automationsState;
+  const { refresh: refreshSummaries } = summariesState;
+  const { refresh: refreshRuns } = runsState;
+  const load = useCallback((): Promise<void> => {
+    return Promise.all([refreshAutomations(), refreshSummaries(), refreshRuns()]).then(
+      () => undefined,
+    );
+  }, [refreshAutomations, refreshRuns, refreshSummaries]);
+  const { refresh, refreshIfIdle } = useInFlightRefresh(load);
 
   const error = automationsState.error ?? summariesState.error ?? runsState.error;
+  // Poll only while work is active or a read needs retrying — an idle workspace
+  // makes no requests at all.
+  useLiveRefresh(needsPolling(rows, summariesState.summaries, error), refreshIfIdle);
+  useAutomationChanged(effectiveWorkspaceId, undefined, refresh);
+  useAutomationRunRecorded(effectiveWorkspaceId, undefined, refresh);
+  useForegroundRefresh(refreshIfIdle, Boolean(effectiveWorkspaceId), effectiveWorkspaceId);
+  useReconnectRefresh(refresh, Boolean(effectiveWorkspaceId));
+
   const empty = rows.length === 0 && !loading;
 
   return (

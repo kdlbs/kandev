@@ -347,6 +347,9 @@ and fresh evidence can return it to Active.
 
 ### Composer and independent entry
 
+[Subagent navigation](subagent-navigation.md) extends this chip and moves
+subagents out of the background counts, rows and overview below.
+
 `ChatStatusBar` keeps `BackgroundWorkChip` mounted with one
 `useBackgroundWork` subscription and no layout shift. Desktop fine pointers
 toggle a nonmodal `@kandev/ui/popover` (`side="top"`, `align="start"`,
@@ -358,7 +361,7 @@ inspection closes the summary drawer first so drawers never stack; `Back`
 reopens it while the job runs. Scope open state to the session.
 
 Keep the quiet status chip with localized plural name and active muted fill
-while open. Cap list scroll height (`max-h-56`). Rows show GridSpinner,
+while open. Cap list scroll height (`max-h-[min(24rem,50dvh)]`, or `60dvh` in the drawer). Rows show GridSpinner,
 compact title, visible Monitor, and optional elapsed time from one clock
 (omit missing, invalid, or future `started_at`; reset on run replacement; no
 live timer announcements). Keep inspection independent of running count.

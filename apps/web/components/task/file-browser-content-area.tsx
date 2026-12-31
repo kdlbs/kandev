@@ -42,6 +42,7 @@ export function FileBrowserContentArea(props: FileBrowserContentAreaProps) {
         onRetry={props.onRestoreWorkspace}
         retryDisabled={props.restoreWorkspaceDisabled}
         compact
+        contentKind="files"
       />
     );
     if (props.isSearchActive && props.searchResults !== null) {

@@ -94,7 +94,7 @@ Implementation status belongs to that package. Completed earlier packages retain
   It shall not repeat an already accepted prompt.
   Desktop and phone shall provide the same acknowledgement outcomes with localized controls.
 
-- **AC-PLATFORM-TURN-CONTINUITY-005.9:** When the current retained-turn error permits ordinary manual input, Chat shall offer **Dismiss and continue** beside **Dismiss turn error**.
+- **AC-PLATFORM-TURN-CONTINUITY-005.9:** When the current retained-turn error permits ordinary manual input, Chat shall offer **Continue** beside **Dismiss**.
   The action shall target that error's session, including task-backed Quick Chat.
   Historical errors and errors from another session shall not expose this action.
 - **AC-PLATFORM-TURN-CONTINUITY-005.10:** One activation shall submit the exact user message `continue` through normal manual prompt admission.
@@ -108,7 +108,7 @@ Implementation status belongs to that package. Completed earlier packages retain
 - **AC-PLATFORM-TURN-CONTINUITY-005.12:** The action shall remain unavailable while automatic recovery or another foreground turn owns the session.
   Existing permission, cancellation, lifecycle, access, and prompt-admission barriers shall remain authoritative.
   Desktop and phone shall expose the same outcome without another confirmation step.
-  Phone controls shall stack within Chat and provide targets of at least 44px.
+  Phone controls shall share one wrapping row within Chat and provide targets of at least 44px.
   Busy status shall be accessible, and all new copy shall be localized.
 
 The sidebar amendment extends the October 29 package through requirement 005.
@@ -118,6 +118,7 @@ It does not gain a normal sidebar row or task menu. Sidebar/menu criteria apply 
 
 - **AC-PLATFORM-TURN-CONTINUITY-005.13:** In desktop and phone Chat, when a Codex ACP v2 turn ends with the recognized cybersecurity policy notice followed by the generic foreground failure, show the full notice once as an accessible warning in place of the redundant explanation. Preserve the notice link, failed outcome, manual actions and history across dismissal and reload.
 - **AC-PLATFORM-TURN-CONTINUITY-005.14:** Incomplete, ambiguous, unrelated or unrecognized output shall keep its original presentation. A warning shall never trigger another prompt, change recovery eligibility or disclose private diagnostics.
+- **AC-PLATFORM-TURN-CONTINUITY-005.15:** A retained failed turn shall show one quiet transcript row in plain words, with the original failure behind Show details. The row shall have no red text and no warning surface. Only the current error shall show Continue and Dismiss. Automatic recovery feedback shall remain readable without opening details. Provider usage-limit rows and the notice in criterion .13 shall keep their content.
 
 ## Compatibility and exclusions
 
@@ -133,3 +134,4 @@ Normal task-menu dismissal remains available independently of inline continuatio
 - [System design](../system-design/acp-prompt-error-continuity.md)
 - [Original delivery package](../../../plans/acp-prompt-error-continuity/plan.md)
 - [Dismiss and continue amendment](../../../plans/turn-error-continue-capacity/plan.md)
+- [Quiet row amendment](../../../plans/recovery-notices/plan.md)

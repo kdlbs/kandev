@@ -60,6 +60,8 @@ type Poller struct {
 	taskBranchProvider   TaskBranchProvider
 	taskActivityProvider TaskActivityProvider
 	clock                func() time.Time
+	// subscribedCheckAttempts rotates subscribed reads; only the PR monitor loop uses it.
+	subscribedCheckAttempts map[subscribedPRCheckTargetKey]time.Time
 
 	// circuits tracks per-workspace auth/config backoff for the PR-monitor
 	// loop only (see poller_circuit.go). Safe for concurrent use; never nil.
@@ -184,6 +186,11 @@ func resetPollerTimer(timer *time.Timer, wait time.Duration) {
 }
 
 func (p *Poller) checkPRWatches(ctx context.Context) {
+	defer func() {
+		if err := p.runSubscribedPRCheckPass(ctx); err != nil && p.logger != nil {
+			p.logger.Debug("selected PR check pass failed", zap.Error(err))
+		}
+	}()
 	p.reconcileWatches(ctx)
 
 	watches, err := p.service.ListActivePRWatches(ctx)

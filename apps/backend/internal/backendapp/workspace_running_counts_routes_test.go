@@ -30,8 +30,8 @@ type runningTaskCountsResponse struct {
 // @covers AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.1
 // @covers AC-TASKS-WORKSPACE-RUNNING-COUNTS-001.3
 func TestWorkspaceRunningTaskCountsRouteIsAvailableInBothControlModes(t *testing.T) {
-	for _, integratedControl := range []bool{false, true} {
-		router, taskSvc, harness := workspaceOverviewRouteFixture(t, integratedControl, nil)
+	for _, coordinatorEnabled := range []bool{false, true} {
+		router, taskSvc, harness := workspaceOverviewRouteFixture(t, coordinatorEnabled, nil)
 		require.True(t, hasRoute(router.Routes(), http.MethodGet, workspaceRunningTaskCountsRoute))
 
 		workspaceID := seedOwnedWorkspace(t, taskSvc, userstore.DefaultUserID)

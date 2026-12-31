@@ -50,7 +50,7 @@ func TestOpenCodeContextBindingWaitsForPluginConfigApplication(t *testing.T) {
 	defer cancel()
 	request, err := http.NewRequestWithContext(requestCtx, http.MethodGet,
 		fixture.bootstrap.Endpoint+"/v1/config?lease="+fixture.bootstrap.LeaseID+
-			"&revision="+strconv.FormatUint(revision, 10), nil)
+			"&revision="+strconv.FormatUint(revision, 10)+"&instanceId="+processPluginInstanceID, nil)
 	require.NoError(t, err)
 	request.Header.Set("Authorization", "Bearer "+fixture.bootstrap.Credential)
 	requestDone := make(chan struct{})
@@ -77,6 +77,9 @@ func handshakeContextHost(t *testing.T, bootstrap opencodeplugin.Bootstrap) {
 			ProtocolVersion: opencodeplugin.ProtocolVersion,
 			LeaseID:         bootstrap.LeaseID,
 			ArtifactHash:    bootstrap.ArtifactHash,
+			InstanceID:      processPluginInstanceID,
+			ProcessID:       processPluginProcessID,
+			Directory:       processPluginDirectory,
 			Runtime:         opencodeplugin.RuntimeInfo{Family: "opencode", Version: "2.5.1"},
 			Behaviors: []opencodeplugin.BehaviorRef{{
 				ID: opencodeplugin.BehaviorContextWindow, Version: opencodeplugin.ContextWindowVersion,
@@ -84,7 +87,7 @@ func handshakeContextHost(t *testing.T, bootstrap opencodeplugin.Bootstrap) {
 		})
 	require.Equal(t, http.StatusOK, status, string(raw))
 	status, raw = scheduledHostHTTP(t, bootstrap, http.MethodPost,
-		"/v1/activate?lease="+bootstrap.LeaseID, nil)
+		"/v1/activate?lease="+bootstrap.LeaseID+"&instanceId="+processPluginInstanceID, nil)
 	require.Equal(t, http.StatusOK, status, string(raw))
 	var response opencodeplugin.HelloResponse
 	require.NoError(t, json.Unmarshal(raw, &response))

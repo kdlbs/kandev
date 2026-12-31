@@ -149,3 +149,11 @@ The rebase changed shared inputs, so pre-rebase receipts remain historical.
 Task 01 was reopened to refresh affected evidence, and Task 02 still requires
 hosted PostgreSQL reports for the rebased candidate. The migration manifest
 retains both main's expectations and the subscription mode column check.
+
+## Watch entry point follow-up (2026-12-30)
+
+[Composer watch chip](../subscription-watch-chip/plan.md) now owns the pending
+005.7 presentation change and 005.11–005.13. Earlier bell/tab scenarios and
+receipts describe the prior UI; they do not prove the composer chip. Preserve
+those historical results. New focused desktop/phone and live-journey evidence
+belongs to the follow-up package; existing backend obligations are unchanged.

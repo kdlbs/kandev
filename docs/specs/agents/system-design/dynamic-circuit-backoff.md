@@ -92,7 +92,7 @@ or settings card. A stale true value cannot enable dynamic agents. A stale false
 value cannot select the former fixed-minute policy. Existing source precedence
 and restart requirements for the remaining product flag stay intact.
 
-`features.dynamicAgentRouting` remains off in prod, dev, and e2e. The separate
+The routing switch requires a restart. All shipped profiles default off until [graduation 04](../../../plans/selected-feature-graduation/task-04-dynamic-routing-default-on.md), then default on with explicit opt-outs preserved. The separate
 future [dynamic-routing graduation](dynamic-routing-graduation.md) is not part
 of this change. Other application flags and per-candidate routing policies are
 outside this retirement.

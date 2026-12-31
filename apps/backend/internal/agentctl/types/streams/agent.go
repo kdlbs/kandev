@@ -300,11 +300,6 @@ func (d ReplyDisposition) Valid() bool {
 	}
 }
 
-// AgentEventDataPromptHandoff marks a generation-bearing foreground-idle event
-// whose provider and transport have attested that the next human prompt may
-// take ownership before the held session/prompt RPC returns.
-const AgentEventDataPromptHandoff = "prompt_handoff"
-
 // AgentEventDataConfigurationCommandResult carries a transient result for a
 // configuration command completed by this prompt generation.
 const AgentEventDataConfigurationCommandResult = "configuration_result"
@@ -370,6 +365,14 @@ type AgentEvent struct {
 	// DeliverySequence is the committed sequence within DeliveryStreamID.
 	// Consumers use it as a reconnect cursor, never as a product message ID.
 	DeliverySequence uint64 `json:"delivery_sequence,omitempty"`
+
+	// DeliveryAgeMS is the replay age stamped by agentctl from the journal
+	// commit time. It is transport data and never part of the durable payload.
+	DeliveryAgeMS int64 `json:"delivery_age_ms,omitempty"`
+
+	// EventTime is the backend receipt-derived production time. It is backend
+	// context and never serialized back onto the wire.
+	EventTime time.Time `json:"-"`
 
 	// DeliverySubmissionID links an event to the immutable prompt submission
 	// when agentctl can establish that association.
@@ -730,11 +733,8 @@ type AgentEvent struct {
 	// SupportsEmbeddedContext indicates the agent supports embedded context.
 	SupportsEmbeddedContext bool `json:"supports_embedded_context"`
 
-	// SupportsPromptQueueing indicates the agent advertised that it accepts a
-	// prompt while another prompt for the same session is still in flight. It is
-	// the negotiated precondition for prompt handoff and mid-turn steering, and
-	// does not by itself promise the agent will fold that prompt into the running
-	// turn. See docs/specs/platform/requirements/mid-turn-steering.md.
+	// SupportsPromptQueueing reports the agent's negotiated capability
+	// advertisement for reporting only; concurrent delivery remains withdrawn.
 	SupportsPromptQueueing bool `json:"supports_prompt_queueing"`
 
 	// SupportsPromptSuggestions indicates this session asked an agent with

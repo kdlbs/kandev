@@ -1845,6 +1845,24 @@ func (m *Manager) handleStreamDisconnect(
 	m.handleStreamDisconnectWithAttempt(execution, err, promptGeneration, "", nil)
 }
 
+func (m *Manager) streamDisconnectIdleExecution(execution *AgentExecution, promptGeneration uint64) bool {
+	if execution == nil || currentDeliverySubmissionID(execution) != "" {
+		return false
+	}
+	idle := false
+	err := m.executionStore.WithPromptLifecycleLock(execution.ID, func(current *AgentExecution) {
+		if current != execution || current.Status != v1.AgentStatusReady {
+			return
+		}
+		if promptGeneration != 0 &&
+			(current.promptCompletionGeneration != promptGeneration || current.promptSettlementGeneration != 0) {
+			return
+		}
+		idle = true
+	})
+	return err == nil && idle
+}
+
 func (m *Manager) handleStreamDisconnectWithAttempt(
 	execution *AgentExecution,
 	err error,
@@ -1891,6 +1909,11 @@ func (m *Manager) handleStreamDisconnectWithAttempt(
 	} else {
 		m.logger.Warn("agent updates stream disconnected", disconnectFields...)
 	}
+	if errors.Is(err, errStreamTransportRetriesExhausted) &&
+		m.streamDisconnectIdleExecution(execution, promptGeneration) {
+		m.logger.Debug("keeping idle execution available after stream reattach exhaustion", disconnectFields...)
+		return
+	}
 	if promptGeneration == 0 && currentDeliverySubmissionID(execution) != "" {
 		m.recordUncertainPromptFailure(execution, promptGeneration, currentDeliverySubmissionID(execution))
 		m.publishStreamDisconnectErrorWithAttempt(execution, errors.Join(ErrUncertainPromptDelivery, err), attemptID)
@@ -1919,7 +1942,8 @@ func (m *Manager) handleStreamDisconnectWithAttempt(
 			// Unsettled durable submissions still require reconciliation.
 			if current.Status == v1.AgentStatusReady &&
 				current.promptCompletionGeneration == promptGeneration &&
-				current.promptSettlementGeneration == 0 && uncertainSubmissionID == "" {
+				current.promptSettlementGeneration == 0 && uncertainSubmissionID == "" &&
+				!errors.Is(err, errStreamRecoveryBlocked) {
 				return
 			}
 			if current.cancelEscalatedPromptGeneration.Load() == promptGeneration {
@@ -2278,51 +2302,6 @@ func (m *Manager) publishStreamDisconnectErrorWithAttempt(
 	m.eventPublisher.PublishAgentctlEvent(
 		WithResumeAttemptID(context.Background(), attemptID), events.AgentctlError, execution,
 		message,
-	)
-}
-
-// handlePromptHandoffEvent finalizes lifecycle's shared streaming-buffer and
-// completion-wait ownership at the same generation-bearing boundary where the
-// ACP adapter made one human successor eligible to inherit prompt ownership.
-// It does not mark the execution Ready: foreground/background activity and
-// coarse turn completion remain separate orchestrator/provider concerns.
-func (m *Manager) handlePromptHandoffEvent(
-	execution *AgentExecution,
-	event agentctl.AgentEvent,
-) {
-	handoff, _ := event.Data[streams.AgentEventDataPromptHandoff].(bool)
-	if !handoff || event.PromptGeneration == 0 {
-		return
-	}
-
-	execution.promptLifecycleMu.Lock()
-	defer execution.promptLifecycleMu.Unlock()
-
-	ownsGeneration := false
-	err := m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
-		ownsGeneration = current == execution &&
-			current.promptGeneration == event.PromptGeneration
-	})
-	if err != nil || !ownsGeneration {
-		m.logger.Debug("ignoring prompt handoff for superseded generation",
-			zap.String("execution_id", execution.ID),
-			zap.Uint64("event_prompt_generation", event.PromptGeneration))
-		return
-	}
-
-	m.flushMessageBuffer(execution, event.PromptGeneration, event.AttemptID)
-	execution.messageMu.Lock()
-	execution.clearProtocolMessageCorrelationLocked()
-	execution.commitResponseAttemptLocked()
-	execution.messageMu.Unlock()
-	m.flushAssistantHistory(execution)
-
-	execution.signalPromptCompletionForStartupGenerationLeased(
-		execution.startupAttemptSnapshot(),
-		PromptCompletionSignal{
-			StopReason:       streams.EventTypeForegroundIdle,
-			PromptGeneration: event.PromptGeneration,
-		},
 	)
 }
 
@@ -2848,8 +2827,6 @@ func (m *Manager) handleAgentEventState(execution *AgentExecution, event agentct
 					startupModelProofFromState(execution.GetModelState(), 0))
 			}
 		}
-	case streams.EventTypeForegroundIdle:
-		m.handlePromptHandoffEvent(execution, event)
 	}
 	return event
 }

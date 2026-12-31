@@ -63,6 +63,8 @@ const viewport = vi.hoisted(() => ({ isMobile: false }));
 const shareable = vi.hoisted(() => ({ value: false }));
 const graphAvailable = vi.hoisted(() => ({ value: false }));
 
+vi.mock("../subscriptions/subscription-watch-chip", () => ({ SubscriptionWatchChip: () => null }));
+
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => ({
     breakpoint: viewport.isMobile ? "mobile" : "desktop",
@@ -96,6 +98,9 @@ vi.mock("@/components/github/pr-status-chip", () => ({ PRStatusChip: () => null 
 vi.mock("@/components/gitlab/mr-status-chip", () => ({ MRStatusChip: () => null }));
 vi.mock("@/components/task/task-dependency-chip", () => ({ TaskDependencyChip: () => null }));
 vi.mock("./background-work/background-work-chip", () => ({ BackgroundWorkChip: () => null }));
+vi.mock("@/components/system-metrics/session-resources", () => ({
+  SessionResources: () => null,
+}));
 vi.mock("@/components/task-graph/task-graph-button", () => ({
   TaskGraphButton: ({ taskId }: { taskId: string | null }) =>
     graphAvailable.value && taskId ? (

@@ -1116,96 +1116,51 @@ func (o *steerRecordingOrchestrator) PromptTask(
 	return &orchestrator.PromptResult{}, nil
 }
 
-// TestWSAddMessage_SteerEligibleDispatchesSteer proves the end-to-end steer path:
-// a generating RUNNING session that is steer-eligible is admitted past the busy
-// guard (the P1 regression) and dispatched via SteerTask, and a session that has
-// since become ineligible falls back to PromptTask.
-func TestWSAddMessage_SteerEligibleDispatchesSteer(t *testing.T) {
-	tests := []struct {
-		name        string
-		steerErr    error
-		wantSteered bool
-		wantPrompt  bool
-		wantErrMsg  bool
-	}{
-		{name: "eligible steers", wantSteered: true},
-		{name: "not-eligible falls back to prompt", steerErr: orchestrator.ErrSteerNotEligible, wantSteered: true, wantPrompt: true},
-		// A genuine dispatch error may mean the steer was already written to the
-		// agent (ack failed after the write), so the handler must NOT re-send it as
-		// an ordinary prompt — that would double-deliver the operator's message.
-		// Instead it surfaces an operator-visible error.
-		{name: "dispatch error surfaces, does not re-send", steerErr: errors.New("stream disconnected while waiting for response"), wantSteered: true, wantPrompt: false, wantErrMsg: true},
+// TestWSAddMessage_RunningSessionRejectsDirectInput pins the withdrawn
+// concurrent delivery contract: a RUNNING session never advertises steering
+// eligibility through the handler, so message.add is rejected and the client
+// uses the ordinary queue path instead.
+func TestWSAddMessage_RunningSessionRejectsDirectInput(t *testing.T) {
+	now := time.Now().UTC()
+	repo := &messageAddSwitchRepo{
+		tasks: map[string]*models.Task{
+			"t1": {ID: "t1", State: v1.TaskStateInProgress, UpdatedAt: now},
+		},
+		sessions: map[string]*models.TaskSession{
+			"s1": {ID: "s1", TaskID: "t1", State: models.TaskSessionStateRunning, AgentProfileID: "profile-1", UpdatedAt: now},
+		},
+		primaryID: "s1",
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			now := time.Now().UTC()
-			repo := &messageAddSwitchRepo{
-				tasks: map[string]*models.Task{
-					"t1": {ID: "t1", State: v1.TaskStateInProgress, UpdatedAt: now},
-				},
-				sessions: map[string]*models.TaskSession{
-					"s1": {ID: "s1", TaskID: "t1", State: models.TaskSessionStateRunning, AgentProfileID: "profile-1", UpdatedAt: now},
-				},
-				primaryID: "s1",
-			}
-			log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "json"})
-			require.NoError(t, err)
-			svc := service.NewService(service.Repos{
-				Workspaces: repo, Tasks: repo, TaskRepos: repo,
-				Workflows: repo, Messages: repo, Turns: repo,
-				Sessions: repo, GitSnapshots: repo, RepoEntities: repo,
-				Executors: repo, Environments: repo, TaskEnvironments: repo,
-				Reviews: repo,
-			}, nil, log, service.RepositoryDiscoveryConfig{})
-			orch := &steerRecordingOrchestrator{
-				steerErr: tt.steerErr,
-				steered:  make(chan string, 1),
-				prompted: make(chan string, 1),
-			}
-			h := NewMessageHandlers(svc, orch, log)
-			req, err := ws.NewRequest("req-steer", ws.ActionMessageAdd, map[string]interface{}{
-				"task_id": "t1", "session_id": "s1", "content": "steer this",
-			})
-			require.NoError(t, err)
-
-			resp, err := h.wsAddMessage(t.Context(), req)
-			require.NoError(t, err)
-			require.Equal(t, ws.MessageTypeResponse, resp.Type, "steer-eligible RUNNING must be admitted, not blocked")
-
-			if tt.wantSteered {
-				select {
-				case <-orch.steered:
-				case <-time.After(time.Second):
-					t.Fatal("steer-eligible message was not dispatched via SteerTask")
-				}
-				// The steer forwards the same canonicalized content the transcript
-				// row stored — references/context are not stripped on the steer path.
-				assert.Equal(t, repo.firstMessageContent(), orch.getSteeredContent(),
-					"steered content must match the persisted message (no divergence)")
-			}
-			if tt.wantPrompt {
-				select {
-				case <-orch.prompted:
-				case <-time.After(time.Second):
-					t.Fatal("ineligible steer did not fall back to PromptTask")
-				}
-			} else {
-				// A steer that succeeded or that hit a dispatch error must never
-				// also dispatch an ordinary prompt (a fallback would double-deliver).
-				select {
-				case <-orch.prompted:
-					t.Fatal("steer path must not also dispatch an ordinary prompt")
-				case <-time.After(100 * time.Millisecond):
-				}
-			}
-			if tt.wantErrMsg {
-				// The operator is still informed: the dispatch error surfaces as a
-				// second (error) message rather than being silently dropped.
-				require.Eventually(t, func() bool { return repo.messageCount() == 2 }, time.Second, 5*time.Millisecond,
-					"a dispatch error must surface an operator-visible error message")
-			}
-		})
+	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "json"})
+	require.NoError(t, err)
+	svc := service.NewService(service.Repos{
+		Workspaces: repo, Tasks: repo, TaskRepos: repo,
+		Workflows: repo, Messages: repo, Turns: repo,
+		Sessions: repo, GitSnapshots: repo, RepoEntities: repo,
+		Executors: repo, Environments: repo, TaskEnvironments: repo,
+		Reviews: repo,
+	}, nil, log, service.RepositoryDiscoveryConfig{})
+	orch := &steerRecordingOrchestrator{
+		steered:  make(chan string, 1),
+		prompted: make(chan string, 1),
 	}
+	h := NewMessageHandlers(svc, orch, log)
+	req, err := ws.NewRequest("req-steer", ws.ActionMessageAdd, map[string]interface{}{
+		"task_id": "t1", "session_id": "s1", "content": "queued while busy",
+	})
+	require.NoError(t, err)
+
+	resp, err := h.wsAddMessage(t.Context(), req)
+	require.NoError(t, err)
+	require.Equal(t, ws.MessageTypeError, resp.Type, "RUNNING session must reject direct concurrent dispatch")
+	select {
+	case <-orch.steered:
+		t.Fatal("withdrawn steer path was invoked")
+	case <-orch.prompted:
+		t.Fatal("direct prompt was dispatched to running session")
+	case <-time.After(100 * time.Millisecond):
+	}
+	require.Zero(t, repo.messageCount())
 }
 
 func TestWSAddMessage_ForegroundActivityAdmissionWiring(t *testing.T) {
@@ -1217,11 +1172,11 @@ func TestWSAddMessage_ForegroundActivityAdmissionWiring(t *testing.T) {
 		wantPrompt   bool
 	}{
 		{
-			name:         "running eligible background is accepted",
+			name:         "running background is rejected after withdrawal",
 			state:        models.TaskSessionStateRunning,
 			activity:     v1.ForegroundActivityBackground,
-			wantResponse: ws.MessageTypeResponse,
-			wantPrompt:   true,
+			wantResponse: ws.MessageTypeError,
+			wantPrompt:   false,
 		},
 		{
 			name:         "running generating is rejected",
@@ -1292,11 +1247,9 @@ func TestWSAddMessage_ForegroundActivityAdmissionWiring(t *testing.T) {
 	}
 }
 
-// TestErrorForBlockedMessageSession_RunningAlwaysBlocks proves a legacy
-// TestErrorForBlockedMessageSession_UsesOrchestratorActivityPolicy proves the
-// transport accepts only the provider/flag-filtered background value returned
-// by the orchestrator while retaining the coarse block for generating turns.
-func TestErrorForBlockedMessageSession_UsesOrchestratorActivityPolicy(t *testing.T) {
+// TestErrorForBlockedMessageSession_RunningAlwaysBlocks proves the transport
+// applies the coarse busy rule to every RUNNING session after withdrawal.
+func TestErrorForBlockedMessageSession_RunningAlwaysBlocks(t *testing.T) {
 	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "json"})
 	require.NoError(t, err)
 	msg := &ws.Message{ID: "1", Action: ws.ActionMessageAdd}
@@ -1308,7 +1261,7 @@ func TestErrorForBlockedMessageSession_UsesOrchestratorActivityPolicy(t *testing
 		wantBlock bool
 	}{
 		{"running + generating is blocked", v1.ForegroundActivityGenerating, models.TaskSessionStateRunning, true},
-		{"running + eligible background is accepted", v1.ForegroundActivityBackground, models.TaskSessionStateRunning, false},
+		{"running + background is blocked", v1.ForegroundActivityBackground, models.TaskSessionStateRunning, true},
 		{"waiting is accepted regardless", v1.ForegroundActivityGenerating, models.TaskSessionStateWaitingForInput, false},
 		{"failed stays blocked", v1.ForegroundActivityBackground, models.TaskSessionStateFailed, true},
 	}

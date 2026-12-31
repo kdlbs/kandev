@@ -148,7 +148,7 @@ func (s *Service) closeLowDiskInterruptedTurn(ctx context.Context, data watcher.
 	completionCtx := withWorkflowEffect(
 		withReplyDisposition(ctx, streams.ReplyDispositionExcluded), workflowEffectForCompletion(data, data.TurnID),
 	)
-	if err := s.completeTurnForTaskSessionCheckedOwned(completionCtx, data.TaskID, data.SessionID, data.TurnID); err != nil {
+	if err := s.completeTurnForTaskSessionCheckedOwned(withCompletionEventTime(completionCtx, data.EventTime), data.TaskID, data.SessionID, data.TurnID); err != nil {
 		return fmt.Errorf("close low-disk interrupted turn: %w", err)
 	}
 	s.clearAcceptedQueuedDispatch(data.SessionID)

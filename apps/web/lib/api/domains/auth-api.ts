@@ -15,6 +15,7 @@ export type AuthState = {
   authenticated: boolean;
   user?: AuthUser;
   sso?: { admin: boolean; mode?: string };
+  orgScopes?: string[];
 };
 
 export type SsoRoleRule = {

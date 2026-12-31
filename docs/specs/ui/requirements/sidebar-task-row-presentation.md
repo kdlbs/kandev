@@ -2,7 +2,7 @@
 status: active
 system: ui
 created: 2026-08-23
-updated: 2026-09-22
+updated: 2026-12-31
 owners:
   - kandev
 ---
@@ -41,6 +41,10 @@ defaults, persistence ownership, accessibility, or responsive interaction behavi
 - **AC-UI-SIDEBAR-TASK-ROW-PRESENTATION-001.15:** On desktop fine-pointer rows, the time/action column occupies only the wider of the localized time and the menu button. Long titles use the remaining space after visible badges and normal row spacing. Hover, keyboard focus, and opening or closing the menu do not change the title's available width for an unchanged timestamp. Short titles keep their badges adjacent.
 - **AC-UI-SIDEBAR-TASK-ROW-PRESENTATION-001.16:** Phone rows retain a visible action with a target of at least 44 by 44 CSS pixels. Time and action remain contained without overlap, and tapping the row still navigates to the task.
 - **AC-UI-SIDEBAR-TASK-ROW-PRESENTATION-001.17:** Selecting Nothing hides change-request status indicators from the title and trailing areas, while preserving independently selected pull request number details and task actions.
+- **AC-UI-SIDEBAR-TASK-ROW-PRESENTATION-001.18:** When a task has more than one repository, the visible repository detail shows the name of the primary repository and the number of the others, for example `cloud-app +2`, on desktop and phone. A long name shortens before the number does. A task with one repository keeps its plain name, and a list grouped by repository shows neither.
+- **AC-UI-SIDEBAR-TASK-ROW-PRESENTATION-001.19:** Hovering or focusing that detail lists every repository name in attachment order, one per line. Assistive technology receives all names instead of the number.
+- **AC-UI-SIDEBAR-TASK-ROW-PRESENTATION-001.20:** On phones and with a coarse pointer, the task actions menu lists every repository name above its actions whenever the row shows the number. The number adds no separate touch action, and tapping it opens the task.
+- **AC-UI-SIDEBAR-TASK-ROW-PRESENTATION-001.21:** The recent task switcher uses the same name and number for a task with more than one repository, and shows no repository after all of them were removed from the task.
 
 ## Migrated source detail
 

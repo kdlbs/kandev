@@ -540,7 +540,7 @@ describe("useMessageHandler input routing", () => {
     getWebSocketClientMock.mockReturnValue({ request: vi.fn().mockResolvedValue(undefined) });
   });
 
-  it("sends directly for RUNNING background work despite another generating session", async () => {
+  it("queues for RUNNING background work", async () => {
     selectedSession("RUNNING", "background");
     const { result } = renderMessageHandler();
 
@@ -548,18 +548,16 @@ describe("useMessageHandler input routing", () => {
       await result.current.handleSendMessage(submit("follow up"));
     });
 
-    expect(getWebSocketClientMock().request).toHaveBeenCalledWith(
-      MESSAGE_ADD_ACTION,
-      expect.objectContaining({ session_id: SESSION_ID, content: "follow up" }),
-      10000,
+    expect(queueMock).toHaveBeenCalledWith(
+      expect.objectContaining({ taskId: TASK_ID, content: "follow up" }),
     );
-    expect(queueMock).not.toHaveBeenCalled();
+    expect(getWebSocketClientMock().request).not.toHaveBeenCalled();
   });
 
   it("reads the selected session at action time instead of capturing an earlier mode", async () => {
     selectedSession("RUNNING", "generating");
     const { result } = renderMessageHandler();
-    selectedSession("RUNNING", "background");
+    selectedSession("WAITING_FOR_INPUT");
 
     await act(async () => {
       await result.current.handleSendMessage(submit("fresh state"));

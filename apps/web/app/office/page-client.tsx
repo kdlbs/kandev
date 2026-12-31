@@ -24,7 +24,7 @@ import { MetricCard } from "./components/metric-card";
 import { ActivityRow } from "./workspace/activity/activity-row";
 import { RunActivityChart, SuccessRateChart } from "./components/dashboard-charts";
 import { AgentCardsPanel } from "./components/agent-cards-panel";
-import { ProviderHealthCard } from "./components/routing/provider-health-card";
+import { RoutingMigrationWarnings } from "./components/routing-migration-warnings";
 import { timeAgo } from "@/lib/utils/time";
 
 import { UtilizationBars } from "./components/utilization-bars";
@@ -286,6 +286,7 @@ export function OfficePageClient({ initialDashboard, initialWorkspaceId }: Offic
 
   return (
     <div className="space-y-4 p-6">
+      <RoutingMigrationWarnings dashboard={dashboard} />
       <AgentCardsPanel summaries={dashboard?.agent_summaries ?? []} />
       <MetricsGrid m={metrics} />
       {hasSubscriptionAgents && (
@@ -307,7 +308,6 @@ export function OfficePageClient({ initialDashboard, initialWorkspaceId }: Offic
         <div className="space-y-4">
           <RecentTasksCard tasks={dashboard?.recent_tasks ?? []} agents={agents} />
           <SubscriptionUsageCard agents={agents} />
-          <ProviderHealthCard />
         </div>
       </div>
     </div>

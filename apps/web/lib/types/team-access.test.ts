@@ -34,6 +34,7 @@ describe("scope identifiers", () => {
       repositoryManage: "repository.manage",
       secretManage: "secret.manage",
       memberManage: "member.manage",
+      orgConfigManage: "org.config.manage",
     });
   });
 

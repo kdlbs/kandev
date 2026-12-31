@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kandev/kandev/internal/common/gitfetchdiag"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -34,6 +35,7 @@ func RemoteContributionSetupScript(binding *models.RemoteContribution) (string, 
 # The target repository remains origin. The source fork is a separate,
 # binding-derived remote and the fetched head is verified before checkout.
 (
+  set +x
   set -eu
   cd %s
   contribution_remote=%s
@@ -50,8 +52,15 @@ func RemoteContributionSetupScript(binding *models.RemoteContribution) (string, 
   else
     git remote add "$contribution_remote" "$contribution_url"
   fi
-  if ! git fetch --no-tags "$contribution_remote" "$contribution_refspec" >/dev/null 2>&1; then
-    echo 'kandev: contribution source branch is unavailable' >&2
+  contribution_result=$(
+    {
+      fetch_status=0
+      LC_ALL=C git fetch --quiet --no-tags "$contribution_remote" "$contribution_refspec" 2>&1 >/dev/null || fetch_status=$?
+      printf '%s%%d\n' "$fetch_status"
+    } | LC_ALL=C awk -v ref="refs/heads/$contribution_branch" %s
+  ) || contribution_result=%s
+  if [ "$contribution_result" != ok ]; then
+    printf '%%s\n' "$contribution_result" >&2
     exit 1
   fi
   actual_head=$(git rev-parse --verify "$contribution_ref" 2>/dev/null || true)
@@ -73,8 +82,13 @@ func RemoteContributionSetupScript(binding *models.RemoteContribution) (string, 
   git checkout -b "$checkout_branch" "$contribution_ref"
   git branch --set-upstream-to="$contribution_remote/$contribution_branch" "$checkout_branch"
 )
+contribution_status=$?
+if [ "$contribution_status" -ne 0 ]; then
+  exit "$contribution_status"
+fi
 `, shellQuote("/workspace"), shellQuote(remoteName), shellQuote(binding.SourceRepository.RemoteURL),
 		shellQuote(remoteBranch), shellQuote(remoteRef), shellQuote(refspec), shellQuote(binding.HeadSHA),
+		gitfetchdiag.PrepareExitPrefix, shellQuote(gitfetchdiag.PrepareClassifier()), shellQuote("kandev: "+gitfetchdiag.Unknown.Message()),
 		branchSuffix, branchSuffix), nil
 }
 

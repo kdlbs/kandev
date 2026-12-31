@@ -4,6 +4,7 @@ package process
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,9 @@ import (
 )
 
 func TestProviderReplacementWorkloadIdentityExcludesWorkspaceProcesses(t *testing.T) {
+	// A suite run from inside a Kandev session inherits that session's marker.
+	t.Setenv(probe.ProviderWorkloadEnvKey, "")
+	require.NoError(t, os.Unsetenv(probe.ProviderWorkloadEnvKey))
 	cfg := persistentRestartConfig(t.TempDir())
 	cfg.Protocol = agent.ProtocolCodexAppServer
 	cfg.SessionID = "same-session"

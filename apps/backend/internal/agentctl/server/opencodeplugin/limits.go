@@ -61,6 +61,9 @@ const (
 
 	// ConfigPollTimeout is the long-poll ceiling.
 	ConfigPollTimeout = 15 * time.Second
+	// InstanceStaleTimeout is how long a ready instance may have no
+	// configuration poll before a replacement may take its place.
+	InstanceStaleTimeout = 10 * time.Second
 	// RequestTimeout bounds ordinary event/hello requests.
 	RequestTimeout = 5 * time.Second
 	// ReadinessBudget bounds the handshake after the plugin first contacts the

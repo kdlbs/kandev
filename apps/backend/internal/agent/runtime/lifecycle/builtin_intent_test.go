@@ -40,12 +40,12 @@ func TestBuiltinIntentRuntimeAdmissionRejectsChangedTarget(t *testing.T) {
 	}
 }
 
-func TestBuiltinIntentGuardsSteeringPassthroughAndStartup(t *testing.T) {
+func TestBuiltinIntentGuardsPromptPassthroughAndStartup(t *testing.T) {
 	manager := newTestManager(t)
 	execution := &AgentExecution{ID: "execution", TaskID: "task", SessionID: "session", WorkspaceID: "workspace"}
 	require.NoError(t, manager.executionStore.Add(execution))
 	ctx := builtinintent.Bind(context.Background(), builtinintent.Binding{Intent: builtinintent.Walkthrough, TaskID: "task", SessionID: "session", ExecutionID: "retired"})
-	_, err := (&SessionManager{}).SendPromptSteerWithDispatchCallback(ctx, execution, "request", false, nil, false, nil)
+	_, err := manager.sessionManager.admitExecutorPrompt(ctx, execution)
 	require.ErrorIs(t, err, builtinintent.ErrUnavailable)
 	require.ErrorIs(t, manager.WritePassthroughStdin(ctx, "session", "request"), builtinintent.ErrUnavailable)
 	require.ErrorIs(t, manager.StartAgentProcess(ctx, "execution"), builtinintent.ErrUnavailable)

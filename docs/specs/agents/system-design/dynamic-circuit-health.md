@@ -21,7 +21,7 @@ owners:
 
 ## Admission and persistence
 
-Fixed-profile admission and failure charging require `features.dynamicAgentRouting`. The flag is off in all shipped profiles and requires a restart. When disabled, fixed-profile dispatch follows the pre-feature behavior.
+Fixed-profile admission and failure charging require `features.dynamicAgentRouting`. The routing switch requires a restart. All shipped profiles default on with explicit opt-outs preserved across upgrades, including the user-authorized default flip ahead of [graduation 04](../../../plans/selected-feature-graduation/task-04-dynamic-routing-default-on.md)'s open gates. When disabled, fixed-profile dispatch follows the pre-feature behavior.
 
 The existing dynamic engine owns resource circuits. Fixed-profile admission reads
 the same registry before launch or prompt delivery and reports a suspension

@@ -30,7 +30,8 @@ describe("CONFIGURABLE_SHORTCUTS", () => {
     expect(ids).toContain("WORKSPACE_PICKER");
     expect(ids).toContain("PALETTE_TASK_ACTIONS");
     expect(ids).toContain("QUICK_TERMINAL");
-    expect(ids).toHaveLength(18);
+    expect(ids).toContain("TASK_MANAGER");
+    expect(ids).toHaveLength(19);
   });
 
   it("each entry has a catalog key and default matching SHORTCUTS", () => {
@@ -54,6 +55,11 @@ describe("CONFIGURABLE_SHORTCUTS", () => {
     expect(CONFIGURABLE_SHORTCUTS.REVERSE_SEARCH.default).toBe(SHORTCUTS.REVERSE_SEARCH);
     expect(CONFIGURABLE_SHORTCUTS.OPEN_TASK_PR.default).toBe(SHORTCUTS.OPEN_TASK_PR);
     expect(CONFIGURABLE_SHORTCUTS.WORKSPACE_PICKER.default).toBe(SHORTCUTS.WORKSPACE_PICKER);
+    expect(CONFIGURABLE_SHORTCUTS.TASK_MANAGER.default).toBe(SHORTCUTS.TASK_MANAGER);
+    expect(SHORTCUTS.TASK_MANAGER).toEqual({
+      key: "Escape",
+      modifiers: { ctrlOrCmd: true, shift: true },
+    });
   });
 });
 
@@ -109,6 +115,17 @@ describe("resolveAllShortcuts", () => {
     expect(result.SEARCH).toBe(SHORTCUTS.SEARCH);
     expect(result.TASK_SWITCHER).toBe(SHORTCUTS.TASK_SWITCHER);
   });
+});
+
+// @covers AC-PLATFORM-RESOURCES-004.2
+it("resolves a remapped or cleared Task Manager shortcut", () => {
+  expect(getShortcut("TASK_MANAGER")).toEqual({
+    key: "Escape",
+    modifiers: { ctrlOrCmd: true, shift: true },
+  });
+  const remap = { key: "m", modifiers: { alt: true } };
+  expect(getShortcut("TASK_MANAGER", { TASK_MANAGER: remap })).toEqual(remap);
+  expect(isUnboundShortcut(getShortcut("TASK_MANAGER", { TASK_MANAGER: { key: "" } }))).toBe(true);
 });
 
 // @covers AC-TASKS-PALETTE-ACTIONS-002.2

@@ -37,6 +37,8 @@ export const CONFIG_POLL_TIMEOUT_MS = 20_000;
 export const REQUEST_TIMEOUT_MS = 10_000;
 export const RETRY_INITIAL_MS = 250;
 export const RETRY_MAX_MS = 5_000;
+export const RETRY_BUDGET_MS = 60_000;
+export const RELEASE_TIMEOUT_MS = 1_000;
 
 export class ProtocolError extends Error {
   readonly code: string;
@@ -66,6 +68,9 @@ export interface HelloRequest {
   readonly protocolVersion: number;
   readonly leaseId: string;
   readonly artifactHash: string;
+  readonly instanceId: string;
+  readonly processId: number;
+  readonly directory: string;
   readonly runtime: {
     readonly family: string;
     readonly version: string;
@@ -77,6 +82,7 @@ export interface HelloResponse {
   readonly protocolVersion: number;
   readonly leaseId: string;
   readonly ready: boolean;
+  readonly lastSequence: number;
   readonly behaviors: readonly BehaviorRef[];
 }
 
@@ -228,8 +234,13 @@ export interface Observation {
 export interface EventRequest {
   readonly protocolVersion: number;
   readonly leaseId: string;
+  readonly instanceId: string;
   readonly producerId: string;
   readonly events: readonly Observation[];
+}
+
+export interface ReleaseRequest {
+  readonly instanceId: string;
 }
 
 export interface EventRejection {
@@ -292,6 +303,7 @@ export function decodeHelloResponse(value: unknown, leaseId: string): HelloRespo
     protocolVersion,
     leaseId,
     ready: record.ready === true,
+    lastSequence: asOptionalInteger(record.lastSequence),
     behaviors,
   };
 }

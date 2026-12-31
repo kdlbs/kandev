@@ -342,7 +342,7 @@ function ForkConversationAction({ message, turn }: { message: Message; turn: Tur
       type="button"
       data-testid="fork-conversation-trigger"
       className={cn(
-        "h-11 w-11 p-3 sm:h-5 sm:w-5 sm:p-1",
+        "h-11 w-11 shrink-0 p-3 sm:h-5 sm:w-5 sm:p-1",
         ACTION_BUTTON_HOVER,
         ACTION_BUTTON_TRANSITION,
       )}

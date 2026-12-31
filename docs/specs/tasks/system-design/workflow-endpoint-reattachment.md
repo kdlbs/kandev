@@ -4,13 +4,14 @@ system: tasks
 created: 2026-12-28
 requirements:
   - REQ-TASKS-STEP-AUTHORITY-001
+  - REQ-TASKS-WORKFLOW-STEP-AGENT-START-OWNERSHIP-002
 owners:
   - kandev
 ---
 
 # Completion endpoint reattachment
 
-This extends the [adapter boundary](workflow-completion.md#real-adapter-boundary-and-rollout) for AC-TASKS-STEP-AUTHORITY-001.2. It defines how a reused conversation gets the endpoint for its next routed prompt, and what happens when it cannot. See the [requirements](../requirements/workflow-completion.md), [plan](../../../plans/load-only-completion-endpoint/plan.md) and [re-adoption fix plan](../../../plans/readopted-session-capabilities/plan.md).
+This extends the [adapter boundary](workflow-completion.md#real-adapter-boundary-and-rollout) for AC-TASKS-STEP-AUTHORITY-001.2. It defines how a reused conversation gets the endpoint for its next routed prompt, and what happens when it cannot. See the [requirements](../requirements/workflow-completion.md), [plan](../../../plans/load-only-completion-endpoint/plan.md) [re-adoption fix plan](../../../plans/readopted-session-capabilities/plan.md) and [unprompted conversation fix plan](../../../plans/unprompted-conversation-rebind/plan.md).
 
 ## Choosing the path
 
@@ -34,6 +35,21 @@ Unknown capabilities are not declined capabilities. A backend that re-adopts a s
 - If the read fails, does not match, or omits either value, as an older agentctl does, the reason is `unverified`. Keep the capabilities unknown, so that the next attempt reads them again.
 - Use `unsupported` only when the capabilities are known and, with the agent's declared runtime behavior, allow no path.
 
+### Conversations that never received a prompt
+
+REQ-TASKS-WORKFLOW-STEP-AGENT-START-OWNERSHIP-002
+
+A provider can save a conversation only after its first prompt. Codex does. Paths 1 and 3 stop the process, so such a conversation cannot be loaded afterwards. A context reset immediately before a step prompt always leaves one.
+
+- Lifecycle records that a conversation is unprompted when this execution creates it with `session/new` or an in-place reset. The record clears before any prompt or steer request is handed to agentctl, and stays cleared if the outcome is unknown.
+- A loaded, resumed or re-adopted conversation is never recorded as unprompted. Without the record, paths 1 and 3 restore the conversation as before. A failed restore never creates a replacement.
+- For an unprompted conversation, paths 1 and 3 keep their checks and process restart, then send `session/new` with the new turn's endpoint instead of `session/load`. Model, mode and options are restored as after a context reset. Nothing is lost, because the conversation has no content. Path 3 requires the same [attachment proof](#attachment-proof-on-path-3) from `session/new` as from `session/load`. Without it the new ID is still committed and the reason is `unverified`.
+- The native ID changes. The orchestrator verifies the committed identity before the bind and allows the replacement only if that succeeds. Without this permission, lifecycle returns an error before it stops the process.
+- Before the prompt is sent, the orchestrator commits the new ID, resume token and generation through the [context reset rebind](../../agents/system-design/harness-session-continuity.md#in-place-context-reset). If the commit fails, the prompt is not sent and admission stays blocked for the existing reset reconciliation.
+- Path 2 keeps the process and is unchanged.
+
+The record is held in memory. After a backend restart between a reset and the first prompt, the restore is attempted and can fail with the existing recovery actions.
+
 ## Restart safety on path 3
 
 Stop the process only with positive evidence that nothing it started is still running.
@@ -47,9 +63,9 @@ Stop the process only with positive evidence that nothing it started is still ru
 
 ## Attachment proof on path 3
 
-A successful `session/load` is not enough. Agentctl waits up to 10 seconds for an MCP `initialize` on the new route and reports the result with the load response. Without it the reason is `unverified`. The conversation is loaded in both cases, so restore its model, mode and options before returning the reason. If the prompt is then sent, its route stays valid. A client that connects later in that turn names the right turn and passes the normal checks. If the prompt is held, see [held turns](#held-turns).
+A successful `session/load`, or `session/new` for a replacement, is not enough. Agentctl waits up to 10 seconds for an MCP `initialize` on the new route and reports the result with the response. Without it the reason is `unverified`. The conversation is loaded in both cases, so restore its model, mode and options before returning the reason. If the prompt is then sent, its route stays valid. A client that connects later in that turn names the right turn and passes the normal checks. If the prompt is held, see [held turns](#held-turns).
 
-If the restore fails after the stop, do not send the prompt, create a new conversation or record the endpoint as attached. Use the existing session recovery.
+If the restore of a prompted conversation fails after the stop, do not send the prompt, create a new conversation or record the endpoint as attached. Use the existing session recovery.
 
 ## Dispatch without an endpoint
 

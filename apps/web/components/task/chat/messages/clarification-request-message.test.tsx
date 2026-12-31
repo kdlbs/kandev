@@ -10,6 +10,8 @@ import { ClarificationRequestMessage } from "./clarification-request-message";
 
 const mockUpdateMessage = vi.hoisted(() => vi.fn());
 vi.mock("@/components/state-provider", () => ({
+  useAppStore: (selector: (state: unknown) => unknown) =>
+    selector({ userSettings: { chatSubmitKey: "enter" } }),
   useAppStoreApi: () => ({
     getState: () => ({
       updateMessage: mockUpdateMessage,

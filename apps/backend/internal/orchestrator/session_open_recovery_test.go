@@ -46,7 +46,7 @@ func TestSessionOpenRecoveryEligibility(t *testing.T) {
 		},
 		{
 			name:        "pending dynamic route action stays owned by routing",
-			routeState:  "retry_wait",
+			routeState:  routeStatusRetryWait,
 			wantAllowed: false,
 			wantReason:  autoResumeBlockedDynamicRoute,
 		},

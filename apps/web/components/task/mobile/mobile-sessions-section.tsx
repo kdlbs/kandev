@@ -12,10 +12,7 @@ import { useSessionActions } from "@/hooks/domains/session/use-session-actions";
 import { NewSessionDialog, type HandoffPreset } from "../new-session-dialog";
 import { persistedSessionModels } from "../session-tab-title";
 import { useSessionTitles } from "../use-session-titles";
-import { formatTaskSessionStateLabel } from "@/lib/ui/state-labels";
-import { getSessionStateIcon } from "@/lib/ui/state-icons";
 import { repositorySlug } from "@/lib/repository-slug";
-import { useSessionPendingInput, type PendingInput } from "@/hooks/use-task-pending-input";
 import type { ForegroundActivity, TaskSession, TaskSessionState } from "@/lib/types/http";
 import type { AgentProfileOption } from "@/lib/state/slices";
 import { resolveSessionModelSummary } from "@/components/task/model-selector";
@@ -24,15 +21,12 @@ import { t } from "@/lib/i18n";
 import { MobileSessionDeleteConfirmation } from "./mobile-session-delete-confirmation";
 import { SessionShutdownFeedback } from "../session-shutdown-feedback";
 import { SessionActionsMenu } from "./session-actions-menu";
+import { StateBadge } from "./mobile-session-state-badge";
 import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
 import {
   SessionRecoveryIndicator,
   useSessionRecoveryIndicator,
 } from "../session-recovery-indicator";
-
-import { selectAgentSubscriptionWatchCount } from "@/lib/state/slices/agent-subscriptions/agent-subscriptions-slice";
-import type { TaskAgentSubscriptions } from "@/lib/api/domains/agent-subscriptions-api";
-import { SubscriptionBellCount } from "../subscriptions/subscription-bell-count";
 
 export type SessionRow = {
   id: string;
@@ -50,7 +44,6 @@ export type SessionRow = {
   index: number;
   startedAt: string;
   session: TaskSession;
-  subscriptionWatchCount: number;
 };
 
 type SessionRowContext = {
@@ -59,7 +52,6 @@ type SessionRowContext = {
   modelLabelsBySessionId: ReadonlyMap<string, string>;
   primarySessionId: string | null | undefined;
   repositoryLabelsById: ReadonlyMap<string, string>;
-  subscriptionSnapshot: TaskAgentSubscriptions | undefined;
 };
 
 function buildSessionRows(sessions: TaskSession[], context: SessionRowContext): SessionRow[] {
@@ -106,10 +98,6 @@ function buildSessionRow(
     index: index + 1,
     startedAt: session.started_at,
     session,
-    subscriptionWatchCount: selectAgentSubscriptionWatchCount(
-      context.subscriptionSnapshot,
-      session.id,
-    ),
   };
 }
 
@@ -126,77 +114,13 @@ function latestSessionProjection(
   return membership;
 }
 
-// The mobile sessions section reads the per-session substate through the same
-// shared vocabulary as the desktop session switcher and the reopen menu
-// `getSessionStateIcon` carries background-running
-// as a spinner distinct — by SHAPE and MOTION, not hue alone — from generating
-// (a static dot) and from done (a check), so the three read apart even in a
-// grayscale scan. The label reinforces the distinction in words: while spawned
-// background work runs, the row reads "Working in background" rather than the
-// bare "Running", so background is never confused with generating.
-// A catalog key, not copy: `t()` at module scope would freeze at the boot locale.
-const BACKGROUND_RUNNING_LABEL_KEY = "task:workingInBackground";
-
-function sessionStateLabel(
-  state: TaskSessionState,
-  foregroundActivity: ForegroundActivity | null,
-  pending: PendingInput,
-  parkedOnBackgroundWork: boolean,
-): string {
-  const canRequestInput = state === "RUNNING" || state === "WAITING_FOR_INPUT";
-  if (canRequestInput && pending.permission) return t("task:approval");
-  if (canRequestInput && pending.clarification) {
-    return t("task:question");
-  }
-  if (canRequestInput && foregroundActivity === "generating") {
-    return formatTaskSessionStateLabel("RUNNING");
-  }
-  if (canRequestInput && foregroundActivity === "background") {
-    return t(BACKGROUND_RUNNING_LABEL_KEY);
-  }
-  if (canRequestInput && parkedOnBackgroundWork) {
-    return t(BACKGROUND_RUNNING_LABEL_KEY);
-  }
-  return state === "WAITING_FOR_INPUT" ? "" : formatTaskSessionStateLabel(state);
-}
-
-function StateBadge({
-  sessionId,
-  state,
-  foregroundActivity,
-  parkedOnBackgroundWork,
-  testId,
-  recovering,
+export function MobileSessionRowStatus({
+  row,
+  hideReady,
 }: {
-  sessionId: string;
-  state: TaskSessionState | null;
-  foregroundActivity: ForegroundActivity | null;
-  parkedOnBackgroundWork: boolean;
-  testId?: string;
-  recovering: boolean;
+  row: SessionRow;
+  hideReady?: boolean;
 }) {
-  const pending = useSessionPendingInput(sessionId);
-  if (!state || (recovering && !pending.permission && !pending.clarification)) return null;
-  const label = sessionStateLabel(state, foregroundActivity, pending, parkedOnBackgroundWork);
-  if (!label) return null;
-  return (
-    <span
-      data-testid={testId}
-      title={label}
-      className="flex items-center gap-1 whitespace-nowrap text-[10px] font-medium leading-none text-muted-foreground shrink-0"
-    >
-      {getSessionStateIcon(state, "h-3 w-3 shrink-0", {
-        foregroundActivity,
-        hasPendingClarification: pending.clarification,
-        hasPendingPermission: pending.permission,
-        parkedOnBackgroundWork,
-      })}
-      {label}
-    </span>
-  );
-}
-
-export function MobileSessionRowStatus({ row }: { row: SessionRow }) {
   const indicator = useSessionRecoveryIndicator(row.session);
   return (
     <>
@@ -214,44 +138,35 @@ export function MobileSessionRowStatus({ row }: { row: SessionRow }) {
         foregroundActivity={row.foregroundActivity}
         parkedOnBackgroundWork={row.parkedOnBackgroundWork}
         testId={`mobile-session-state-${row.id}`}
+        hideReady={hideReady}
       />
     </>
   );
 }
 
-function SessionIdentity({ row }: { row: SessionRow }) {
-  return (
-    <div className="flex min-w-0 flex-1 flex-col">
-      <span className="truncate text-sm">{row.agentLabel}</span>
-      {row.session.name && row.modelLabel && row.agentLabel.trim() !== row.modelLabel.trim() && (
-        <span
-          className="truncate text-[11px] text-muted-foreground"
-          data-testid={`mobile-session-model-${row.id}`}
-        >
-          {row.modelLabel}
-        </span>
-      )}
-      {row.repositoryLabel && (
-        <span
-          className="truncate text-[11px] text-muted-foreground"
-          data-testid={`mobile-session-repository-${row.id}`}
-        >
-          {row.repositoryLabel}
-        </span>
-      )}
-    </div>
-  );
-}
-
-function SessionRowDetails({ row }: { row: SessionRow }) {
+/** Name on the first line; model, repository and state share one line under it. */
+function SessionRowDetails({ row, showPrimary }: { row: SessionRow; showPrimary: boolean }) {
+  const modelLabel =
+    row.session.name && row.modelLabel && row.agentLabel.trim() !== row.modelLabel.trim()
+      ? row.modelLabel
+      : null;
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
-      <SessionIdentity row={row} />
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <SubscriptionBellCount
-          count={row.subscriptionWatchCount}
-          testId={`mobile-session-subscription-count-${row.id}`}
-        />
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span className="truncate text-sm leading-5">{row.agentLabel}</span>
+        {showPrimary && <IconStar className="size-3 shrink-0 fill-foreground/60 stroke-0" />}
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] leading-4 text-muted-foreground empty:hidden">
+        {modelLabel && (
+          <span className="truncate" data-testid={`mobile-session-model-${row.id}`}>
+            {modelLabel}
+          </span>
+        )}
+        {row.repositoryLabel && (
+          <span className="truncate" data-testid={`mobile-session-repository-${row.id}`}>
+            {row.repositoryLabel}
+          </span>
+        )}
         <MobileSessionRowStatus row={row} />
       </div>
     </div>
@@ -363,20 +278,19 @@ function SessionRowItem({
           }
         }}
         data-testid={`mobile-session-row-${row.id}`}
-        className={`flex items-start gap-2 border px-2 py-2 rounded-md cursor-pointer select-none ${
+        className={`flex min-h-14 items-center gap-2 border rounded-md py-1.5 pl-2 pr-1 cursor-pointer select-none ${
           isActive ? "border-primary/50 bg-card" : "border-transparent hover:bg-muted"
         }`}
       >
-        {row.isPrimary && showBadges && (
-          <IconStar className="h-3.5 w-3.5 fill-foreground/60 stroke-0 shrink-0" />
-        )}
         {showBadges && (
-          <span className="text-[11px] font-medium leading-none text-muted-foreground bg-foreground/10 rounded px-1.5 py-0.5 shrink-0">
+          <span className="flex size-5 shrink-0 items-center justify-center rounded bg-foreground/10 text-[11px] font-medium leading-none text-muted-foreground">
             {row.index}
           </span>
         )}
-        {row.agentName && <AgentLogo agentName={row.agentName} size={16} className="shrink-0" />}
-        <SessionRowDetails row={row} />
+        <span className="flex size-4 shrink-0 items-center justify-center">
+          {row.agentName && <AgentLogo agentName={row.agentName} size={16} />}
+        </span>
+        <SessionRowDetails row={row} showPrimary={row.isPrimary && showBadges} />
         <SessionRowTrailingActions
           row={row}
           taskId={taskId}
@@ -423,9 +337,6 @@ export function useSessionRows(taskId: string | null) {
   const activeModelsBySessionId = useAppStore((s) => s.activeModel.bySessionId);
   const sessionModelsById = useAppStore((s) => s.sessionModels.bySessionId);
   const repositoriesByWorkspace = useAppStore((s) => s.repositories.itemsByWorkspaceId);
-  const subscriptionSnapshot = useAppStore((state) =>
-    taskId ? state.agentSubscriptions.byTaskId[taskId] : undefined,
-  );
   const primarySessionId = useAppStore((s) => {
     if (!taskId) return null;
     const task = s.kanban.tasks.find((t: { id: string }) => t.id === taskId);
@@ -474,7 +385,6 @@ export function useSessionRows(taskId: string | null) {
         modelLabelsBySessionId,
         primarySessionId,
         repositoryLabelsById,
-        subscriptionSnapshot,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language is the locale trigger
     [
@@ -484,7 +394,6 @@ export function useSessionRows(taskId: string | null) {
       modelLabelsBySessionId,
       primarySessionId,
       repositoryLabelsById,
-      subscriptionSnapshot,
       i18n.language,
     ],
   );
@@ -537,9 +446,9 @@ export const MobileSessionsList = memo(function MobileSessionsList({
           {t("task:sessionCount", { count: rows.length })}
         </span>
         <Button
-          size="sm"
+          size="default"
           variant="outline"
-          className="h-11 gap-1 cursor-pointer"
+          className="phone-action gap-1 cursor-pointer"
           onClick={() => setLaunchOpen(true)}
           data-testid="mobile-launch-session"
         >

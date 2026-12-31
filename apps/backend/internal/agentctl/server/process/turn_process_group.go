@@ -280,7 +280,10 @@ func sanitizedTurnProcessGroupCommand(commands [][]string) string {
 		return ""
 	}
 	command := processCommandText(commands[0])
-	command = securityutil.Sanitize(command)
+	return truncateCommand(securityutil.Sanitize(command))
+}
+
+func truncateCommand(command string) string {
 	if len(command) <= maxTurnProcessGroupCommandBytes {
 		return command
 	}

@@ -14,6 +14,7 @@ const OTHER_TASK_SCOPE_KEY = userShellScopeKey({ environmentId: "env-1", taskId:
 const FOREIGN_TERMINAL_ID = "shell-b";
 
 const appState = vi.hoisted(() => ({
+  taskSessions: { items: {} as Record<string, { state: string }> },
   tasks: { activeSessionId: "session-1" as string | null, activeTaskId: "task-1" as string | null },
   userShells: {
     byScope: {} as Record<string, Array<{ terminalId: string; kind: string; state?: string }>>,
@@ -49,6 +50,11 @@ vi.mock("./task-archived-context", () => ({
   ArchivedPanelPlaceholder: () => <div data-testid="archived" />,
 }));
 
+const ownerContext = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock("./task-launch-error-context", () => ({
+  useTaskLaunchErrorContext: () => ownerContext.current,
+}));
+
 vi.mock("./shell-terminal", () => ({
   ShellTerminal: ({
     processId,
@@ -70,6 +76,8 @@ vi.mock("./passthrough-terminal", () => ({
 }));
 
 beforeEach(() => {
+  appState.taskSessions.items = {};
+  ownerContext.current = null;
   appState.tasks.activeSessionId = SESSION_ID;
   appState.tasks.activeTaskId = "task-1";
   appState.userShells.byScope = {
@@ -132,6 +140,25 @@ describe("TerminalPanel", () => {
       "shell-1",
     );
     expect(screen.queryByTestId("shell-terminal")).toBeNull();
+  });
+
+  it("shows the panel sentence only while a notice owns the failed session", () => {
+    const sentence = "The terminal appears when the session resumes.";
+    const params = { terminalId: "shell-pending", type: "shell" };
+    const owner = { scope: "session", session_id: SESSION_ID, stamp: "current" };
+    ownerContext.current = { taskId: "task-1", statusSummary: { active_error: owner } };
+    const { unmount } = render(<TerminalPanel panelId="p" params={params} />);
+    expect(screen.queryByText(sentence)).toBeNull();
+    unmount();
+
+    appState.taskSessions.items = { [SESSION_ID]: { state: "FAILED" } };
+    render(<TerminalPanel panelId="p" params={params} />);
+    expect(screen.getByText(sentence)).toBeTruthy();
+    cleanup();
+
+    ownerContext.current = null;
+    render(<TerminalPanel panelId="p" params={params} />);
+    expect(screen.queryByText(sentence)).toBeNull();
   });
 
   it("never attaches a foreign ordinary terminal", () => {

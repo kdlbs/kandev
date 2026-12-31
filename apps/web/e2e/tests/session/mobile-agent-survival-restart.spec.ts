@@ -98,7 +98,7 @@ test.describe("mobile: agent survival across backend restart", () => {
       );
 
       await expect(session.chat.getByText(/Started agent|Resumed agent/i)).toHaveCount(1);
-      await expect(session.recoveryFreshButton()).toHaveCount(0);
+      await session.expectRecoveryActionAbsent("recovery-fresh-button");
       await expect(session.recoveryResumeButton()).toHaveCount(0);
       await turn.release();
       const completion = session.chat

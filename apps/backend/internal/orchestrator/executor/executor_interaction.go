@@ -24,6 +24,10 @@ import (
 	"go.uber.org/zap"
 )
 
+// ErrExecutionChanged reports a stop whose expected concrete execution no
+// longer owns the session. The replacement execution is left untouched.
+var ErrExecutionChanged = errors.New("session execution changed before stop")
+
 // Stop stops an active execution by session ID
 func (e *Executor) Stop(ctx context.Context, sessionID string, reason string, force bool) error {
 	session, err := e.repo.GetTaskSession(ctx, sessionID)
@@ -39,6 +43,63 @@ func (e *Executor) Stop(ctx context.Context, sessionID string, reason string, fo
 		return ErrExecutionNotFound
 	}
 	return e.stopWithSession(ctx, session, reason, force)
+}
+
+// StopLoaded stops a session from an already loaded row. It avoids a second
+// repository read when the caller already inspected the row for routing.
+func (e *Executor) StopLoaded(
+	ctx context.Context,
+	session *models.TaskSession,
+	reason string,
+	force bool,
+) error {
+	if session == nil {
+		return ErrExecutionNotFound
+	}
+	return e.stopWithSession(ctx, session, reason, force)
+}
+
+// StopExpected stops the session only while expectedExecutionID is still its
+// live execution. An empty expectation means no live execution may exist, so
+// a replacement that appeared after the caller's decision is never stopped.
+func (e *Executor) StopExpected(
+	ctx context.Context,
+	sessionID, expectedExecutionID, reason string,
+	force bool,
+) error {
+	session, err := e.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		if errors.Is(err, models.ErrTaskSessionNotFound) {
+			return fmt.Errorf("%w: %w: %w", ErrExecutionNotFound, runtimeapi.ErrNotFound, err)
+		}
+		return ErrExecutionNotFound
+	}
+	sessionLock := e.getSessionLock(session.ID)
+	sessionLock.Lock()
+	defer sessionLock.Unlock()
+	executionID, err := e.resolveExecutionIDForStop(ctx, session.ID)
+	if err != nil {
+		return err
+	}
+	if expectedExecutionID == "" || executionID != expectedExecutionID {
+		return fmt.Errorf("%w: expected %q, found %q", ErrExecutionChanged, expectedExecutionID, executionID)
+	}
+	return e.stopWithSessionExecution(ctx, session, executionID, reason, force, true)
+}
+
+// StopExecutionExpected stops only the exact live execution id. The conductor
+// owns selecting and fencing the predecessor; the runtime must never resolve a
+// replacement execution from a stale session snapshot for this stop.
+func (e *Executor) StopExecutionExpected(
+	ctx context.Context,
+	_ string,
+	expectedExecutionID, reason string,
+	force bool,
+) error {
+	if expectedExecutionID == "" {
+		return ErrExecutionNotFound
+	}
+	return e.StopExecution(ctx, expectedExecutionID, reason, force)
 }
 
 // StopSessionSynchronously cancels a session and waits for its agent process to
@@ -644,15 +705,6 @@ const stopReasonPassthrough = "passthrough_dispatched"
 var ErrPromptDispatchCallbackUnsupported = errors.New("agent manager does not support prompt dispatch callback")
 var ErrPromptAdmissionCallbackUnsupported = errors.New("agent manager does not support prompt admission callback")
 
-// ErrSteerNotDispatched reports that no active prompt generation accepted a
-// steer. The orchestrator must route this outcome through ordinary admission.
-var ErrSteerNotDispatched = lifecycle.ErrSteerNotDispatched
-
-// ErrSteerAttachmentMaterialization identifies a steer attachment failure that
-// happened before agentctl accepted the request. The orchestrator uses it to
-// retry queued draining after it releases the steer slot.
-var ErrSteerAttachmentMaterialization = lifecycle.ErrSteerAttachmentMaterialization
-
 // Prompt sends a follow-up prompt to a running agent for a task
 // Returns PromptResult indicating if the agent needs input
 // Attachments (images) are passed to the agent if provided.
@@ -672,7 +724,7 @@ func (e *Executor) Prompt(ctx context.Context, taskID, sessionID string, prompt 
 // prompt but before waiting for the turn to complete.
 func (e *Executor) PromptWithDispatchCallback(ctx context.Context, taskID, sessionID string, prompt string, attachments []v1.MessageAttachment, dispatchOnly bool, onDispatched func(), preloadedSession ...*models.TaskSession) (*PromptResult, error) {
 	return e.promptWithAdmissionCallbackAndSubmissionID(
-		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, nil, onDispatched, "", false, nil,
+		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, nil, onDispatched, "", nil,
 		preloadedSession...,
 	)
 }
@@ -689,7 +741,7 @@ func (e *Executor) PromptWithAdmissionCallback(
 	preloadedSession ...*models.TaskSession,
 ) (*PromptResult, error) {
 	return e.promptWithAdmissionCallbackAndSubmissionID(
-		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, beforeAdmission, onDispatched, "", false, nil,
+		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, beforeAdmission, onDispatched, "", nil,
 		preloadedSession...,
 	)
 }
@@ -709,7 +761,7 @@ func (e *Executor) PromptWithAdmissionCallbackAndSubmissionID(
 	preloadedSession ...*models.TaskSession,
 ) (*PromptResult, error) {
 	return e.promptWithAdmissionCallbackAndSubmissionID(
-		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, beforeAdmission, onDispatched, submissionID, false, markPassthroughRunning,
+		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, beforeAdmission, onDispatched, submissionID, markPassthroughRunning,
 		preloadedSession...,
 	)
 }
@@ -727,17 +779,7 @@ func (e *Executor) PromptWithDispatchCallbackAndSubmissionID(
 	preloadedSession ...*models.TaskSession,
 ) (*PromptResult, error) {
 	return e.promptWithAdmissionCallbackAndSubmissionID(
-		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, nil, onDispatched, submissionID, false, nil,
-		preloadedSession...,
-	)
-}
-
-// SteerWithDispatchCallback delivers a steer into a still-generating turn. It
-// always uses the dispatch-callback path: steering is a dispatch-and-continue
-// action, so the caller keeps admission serialized until agentctl accepts it.
-func (e *Executor) SteerWithDispatchCallback(ctx context.Context, taskID, sessionID string, prompt string, attachments []v1.MessageAttachment, dispatchOnly bool, onDispatched func(), preloadedSession ...*models.TaskSession) (*PromptResult, error) {
-	return e.promptWithAdmissionCallbackAndSubmissionID(
-		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, nil, onDispatched, "", true, nil,
+		ctx, taskID, sessionID, prompt, attachments, dispatchOnly, nil, onDispatched, submissionID, nil,
 		preloadedSession...,
 	)
 }
@@ -762,17 +804,9 @@ type promptAgentWithSubmissionID interface {
 	PromptAgentWithSubmissionID(context.Context, string, string, []v1.MessageAttachment, bool, string) (*PromptResult, error)
 }
 
-// steerAgentWithDispatchCallback is the optional capability an agent manager
-// implements to accept steers. It is a separate interface (like
-// promptAgentWithDispatchCallback) so the core agentManager interface and its
-// test mocks need no change when steering is unused.
-type steerAgentWithDispatchCallback interface {
-	SteerAgentWithDispatchCallback(context.Context, string, string, []v1.MessageAttachment, bool, func()) (*PromptResult, error)
-}
-
-// dispatchToAgent selects the agent-manager call for a prompt, a dispatch-callback
-// prompt, or a steer. Extracted from prompt() to keep that function under the
-// cyclomatic limit.
+// dispatchToAgent selects the agent-manager call for an ordinary or
+// callback-tagged prompt. Extracted from prompt() to keep that function under
+// the cyclomatic limit.
 func (e *Executor) dispatchToAgent(
 	ctx context.Context,
 	executionID, prompt string,
@@ -780,13 +814,9 @@ func (e *Executor) dispatchToAgent(
 	dispatchOnly bool,
 	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
 	onDispatched func(),
-	steer bool,
 	submissionID string,
 ) (*PromptResult, error) {
 	if beforeAdmission != nil && submissionID != "" {
-		if steer {
-			return nil, ErrPromptAdmissionCallbackUnsupported
-		}
 		notifier, ok := e.agentManager.(promptAgentWithAdmissionCallbackAndSubmissionID)
 		if !ok {
 			return nil, ErrPromptAdmissionCallbackUnsupported
@@ -796,9 +826,6 @@ func (e *Executor) dispatchToAgent(
 		)
 	}
 	if beforeAdmission != nil {
-		if steer {
-			return nil, ErrPromptAdmissionCallbackUnsupported
-		}
 		notifier, ok := e.agentManager.(promptAgentWithAdmissionCallback)
 		if !ok {
 			return nil, ErrPromptAdmissionCallbackUnsupported
@@ -808,9 +835,6 @@ func (e *Executor) dispatchToAgent(
 		)
 	}
 	if submissionID != "" {
-		if steer {
-			return nil, ErrPromptDispatchCallbackUnsupported
-		}
 		notifier, ok := e.agentManager.(promptAgentWithDispatchCallbackAndSubmissionID)
 		if !ok {
 			return nil, ErrPromptDispatchCallbackUnsupported
@@ -818,13 +842,6 @@ func (e *Executor) dispatchToAgent(
 		return notifier.PromptAgentWithDispatchCallbackAndSubmissionID(
 			ctx, executionID, prompt, attachments, dispatchOnly, onDispatched, submissionID,
 		)
-	}
-	if steer {
-		steerer, ok := e.agentManager.(steerAgentWithDispatchCallback)
-		if !ok {
-			return nil, ErrPromptDispatchCallbackUnsupported
-		}
-		return steerer.SteerAgentWithDispatchCallback(ctx, executionID, prompt, attachments, dispatchOnly, onDispatched)
 	}
 	if onDispatched != nil {
 		notifier, ok := e.agentManager.(promptAgentWithDispatchCallback)
@@ -852,7 +869,6 @@ func (e *Executor) promptWithAdmissionCallbackAndSubmissionID(
 	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
 	onDispatched func(),
 	submissionID string,
-	steer bool,
 	markPassthroughRunning func() error,
 	preloadedSession ...*models.TaskSession,
 ) (*PromptResult, error) {
@@ -900,7 +916,7 @@ func (e *Executor) promptWithAdmissionCallbackAndSubmissionID(
 	}
 
 	result, err := e.dispatchToAgent(
-		ctx, executionID, prompt, attachments, dispatchOnly, beforeAdmission, onDispatched, steer, submissionID,
+		ctx, executionID, prompt, attachments, dispatchOnly, beforeAdmission, onDispatched, submissionID,
 	)
 	if err != nil {
 		if errors.Is(err, lifecycle.ErrExecutionNotFound) {

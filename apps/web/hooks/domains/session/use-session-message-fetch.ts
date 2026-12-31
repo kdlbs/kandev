@@ -183,6 +183,8 @@ type DoFetchMessagesParams = {
 export type MessageFetchOptions = {
   force?: boolean;
   authoritative?: MessageWindowAuthority;
+  /** Report message-window repairs from the running-session backfill loop. */
+  reportRepairs?: boolean;
 };
 
 export async function doFetchMessages({

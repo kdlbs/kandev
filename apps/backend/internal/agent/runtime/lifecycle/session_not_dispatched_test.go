@@ -18,10 +18,11 @@ func TestSendPromptFailureBeforeTransportIsNotDispatched(t *testing.T) {
 	sm.beforePromptDispatchHook = func() { reached = true }
 	want := errors.New("canonical admission failed")
 
-	_, err := sm.sendPrompt(t.Context(), execution, "follow-up", false, nil, true,
-		sendPromptCallbacks{beforeAdmission: func(context.Context, string, []v1.MessageAttachment) error {
+	_, err := sm.sendPrompt(
+		t.Context(), execution, "follow-up", false, nil, true, sendPromptCallbacks{beforeAdmission: func(context.Context, string, []v1.MessageAttachment) error {
 			return want
-		}}, false)
+		}},
+	)
 
 	require.False(t, reached)
 	require.ErrorIs(t, err, ErrPromptNotDispatched)
@@ -41,7 +42,9 @@ func TestSendPromptTransportFailureIsNotClassifiedUndispatched(t *testing.T) {
 		return mock.defaultHandler(msg)
 	}
 
-	_, err := sm.sendPrompt(t.Context(), execution, "follow-up", false, nil, true, sendPromptCallbacks{}, false)
+	_, err := sm.sendPrompt(
+		t.Context(), execution, "follow-up", false, nil, true, sendPromptCallbacks{},
+	)
 
 	require.Error(t, err)
 	require.NotErrorIs(t, err, ErrPromptNotDispatched)

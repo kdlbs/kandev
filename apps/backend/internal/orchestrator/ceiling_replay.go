@@ -773,8 +773,6 @@ func (s *Service) replayCeilingLaunchStart(ctx context.Context, task *models.Tas
 	decodeCeilingPayloadField(payload[metaKeyAttachments], &attachments)
 	var env map[string]string
 	decodeCeilingPayloadField(payload["env"], &env)
-	var route *executor.RouteOverride
-	decodeCeilingPayloadField(payload["route"], &route)
 	var additionalSkillSlugs []string
 	decodeCeilingPayloadField(payload["additional_skill_slugs"], &additionalSkillSlugs)
 	var entryOptions *workflowmove.EntryOptions
@@ -798,7 +796,6 @@ func (s *Service) replayCeilingLaunchStart(ctx context.Context, task *models.Tas
 	opts := startTaskOptions{
 		ProfileExplicit:      boolField(payload, "profile_explicit"),
 		Env:                  env,
-		Route:                route,
 		AdditionalSkillSlugs: additionalSkillSlugs,
 		EntryOptions:         entryOptions,
 		WorkflowEntryID:      int64Field(payload, "workflow_entry_id"),

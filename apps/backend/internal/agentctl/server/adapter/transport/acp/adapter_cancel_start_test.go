@@ -18,8 +18,8 @@ func TestCancelWaitsForPromptStart(t *testing.T) {
 		return acpsdk.PromptResponse{StopReason: acpsdk.StopReasonCancelled}, nil
 	}
 	connectCancelPeer(t, a, peer)
-	_, holder := newPromptTurnState(context.Background(), 1, false)
-	require.NoError(t, a.acquirePromptTurn(context.Background(), holder, false))
+	_, holder := newPromptTurnState(context.Background(), 1)
+	require.NoError(t, a.acquirePromptTurn(context.Background(), holder))
 
 	started, returned := make(chan struct{}), make(chan error, 1)
 	ctx := streams.WithPromptStarted(context.Background(), func() { close(started) })

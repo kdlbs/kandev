@@ -11,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/task/dto"
+	"github.com/kandev/kandev/internal/task/service"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"github.com/stretchr/testify/require"
 )
@@ -581,6 +582,86 @@ func TestRemoteContinuityRevision(t *testing.T) {
 			return
 		case <-timeout:
 			t.Fatalf("client did not receive %s", ws.ActionSessionRecoverySummaryChanged)
+		}
+	}
+}
+
+func TestSubagentRunsNotificationRoutesOnlyToSessionSubscribers(t *testing.T) {
+	hub := newAccessTestHub(t)
+	eventBus := bus.NewMemoryEventBus(testLogger())
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_ = RegisterSessionStreamNotifications(ctx, eventBus, hub, testLogger())
+
+	const (
+		sessionID = "session-subagent-a"
+		otherID   = "session-subagent-b"
+	)
+	subscriber := registerAccessClient(t, hub, "subagent-subscriber", authn.Identity{UserID: "user-1", Role: authn.RoleMember})
+	other := registerAccessClient(t, hub, "subagent-other", authn.Identity{UserID: "user-1", Role: authn.RoleMember})
+	subscribeClient := func(client *Client, id, sid string) {
+		raw, err := json.Marshal(map[string]any{"session_id": sid})
+		require.NoError(t, err)
+		client.handleSessionSubscribe(&ws.Message{
+			ID: id, Type: ws.MessageTypeRequest, Action: ws.ActionSessionSubscribe, Payload: raw,
+		})
+	}
+	subscribeClient(subscriber, "1", sessionID)
+	subscribeClient(other, "2", otherID)
+
+	now := time.Now().UTC()
+	update := service.SubagentRunUpdate{
+		SessionID: sessionID,
+		SubagentRunDTO: service.SubagentRunDTO{
+			ToolCallID: "call-subagent-1",
+			Title:      "Review auth changes",
+			Model:      "claude-opus",
+			ObservedAt: now,
+			UpdatedAt:  now,
+			HasDetails: true,
+		},
+	}
+	require.NoError(t, eventBus.Publish(
+		ctx,
+		events.BuildSessionSubagentUpdatedSubject(sessionID),
+		bus.NewEvent(events.SessionSubagentUpdated, "test", update),
+	))
+
+	timeout := time.After(2 * time.Second)
+	for {
+		select {
+		case raw := <-subscriber.send:
+			var message ws.Message
+			require.NoError(t, json.Unmarshal(raw.data, &message))
+			if message.Action != ws.ActionSessionSubagentUpdated {
+				continue
+			}
+			require.Equal(t, ws.MessageTypeNotification, message.Type)
+			var payload map[string]any
+			require.NoError(t, json.Unmarshal(message.Payload, &payload))
+			require.Equal(t, sessionID, payload["session_id"])
+			require.Equal(t, "call-subagent-1", payload["tool_call_id"])
+			require.Equal(t, "Review auth changes", payload["title"])
+			require.Equal(t, "claude-opus", payload["model"])
+			require.Equal(t, true, payload["has_details"])
+			select {
+			case raw := <-other.send:
+				t.Fatalf("subscriber of another session received %s", string(raw.data))
+			case raw := <-other.controlSend:
+				var otherMessage ws.Message
+				if err := json.Unmarshal(raw.data, &otherMessage); err == nil && otherMessage.Action == ws.ActionSessionSubagentUpdated {
+					t.Fatalf("subscriber of another session received %s", string(raw.data))
+				}
+			default:
+			}
+			return
+		case raw := <-subscriber.controlSend:
+			var message ws.Message
+			if err := json.Unmarshal(raw.data, &message); err == nil && message.Action == ws.ActionSessionSubagentUpdated {
+				t.Fatal("expected notification, not a control response")
+			}
+		case <-timeout:
+			t.Fatal("session subscriber did not receive session.subagent.updated")
 		}
 	}
 }

@@ -153,8 +153,8 @@ test.describe("Background work viewer", () => {
 
     const chip = testPage.getByTestId("background-work-chip");
     await expect(chip).toBeVisible();
-    await expect(chip).toHaveAccessibleName("1 Background Job");
-    await expect(chip).toHaveText("1 background");
+    await expect(chip).toHaveAccessibleName("1 agent · 1 background");
+    await expect(chip).toHaveText("1 agent · 1 background");
     await expect(chip).toHaveAttribute("aria-expanded", "false");
     const chipBoxBefore = await chip.boundingBox();
     const statusBarBoxBefore = await testPage.getByTestId("chat-status-bar").boundingBox();
@@ -183,10 +183,18 @@ test.describe("Background work viewer", () => {
     expect(Math.abs(statusBarBoxAfter!.height - statusBarBoxBefore!.height)).toBeLessThanOrEqual(1);
     expect(popoverBox!.y + popoverBox!.height).toBeLessThanOrEqual(chipBoxAfter!.y + 2);
     await expect(summary.getByTestId(`background-work-summary-item-${RUNNING_ID}`)).toBeVisible();
+    const agentsSection = summary.getByTestId("background-work-agents-section");
+    await expect(agentsSection).toBeVisible();
+    const waitingAgent = agentsSection
+      .locator('[data-testid^="agent-list-item-"]')
+      .filter({ hasText: "Waiting subagent" });
+    await expect(waitingAgent).toBeVisible();
+    await expect(waitingAgent).toContainText("Waiting for you");
+    const backgroundSection = summary.getByTestId("background-work-background-section");
+    await expect(backgroundSection).not.toContainText("Waiting subagent");
     await expect(summary.getByTestId(`background-work-summary-item-${WAITING_ID}`)).toHaveCount(0);
     await expect(summary.getByTestId(`background-work-summary-item-${UNKNOWN_ID}`)).toHaveCount(0);
-    await expect(summary).not.toContainText("waiting");
-    await expect(summary).not.toContainText("unknown");
+    await expect(summary).not.toContainText("Unknown poller");
     await prCapture.screenshot("background-work-running-summary", {
       caption: "Toggleable floating popover above the chip with one row per running job",
     });
@@ -202,7 +210,7 @@ test.describe("Background work viewer", () => {
     const overview = testPage.getByTestId("background-work-overview");
     await expect(overview).toBeVisible();
     await expect(overview.getByText("Background Work", { exact: true })).toHaveCount(0);
-    await expect(testPage.getByTestId("background-work-tab-active")).toContainText("Active (2)");
+    await expect(testPage.getByTestId("background-work-tab-active")).toContainText("Active (1)");
     await expect(testPage.getByTestId("background-work-tab-history")).toContainText("History (2)");
     const running = overview.getByTestId(`background-workload-card-${RUNNING_ID}`);
     const badge = running.getByTestId(`background-work-state-${RUNNING_ID}`);
@@ -216,9 +224,7 @@ test.describe("Background work viewer", () => {
       badge,
       "Shell and status",
     );
-    const waiting = overview.getByTestId(`background-workload-card-${WAITING_ID}`);
-    await expect(waiting).toBeVisible();
-    await expect(waiting.getByText(/^(No output|Output unavailable)$/)).toHaveCount(0);
+    await expect(testPage.getByTestId(`background-workload-card-${WAITING_ID}`)).toHaveCount(0);
     await expect(testPage.getByTestId(`background-workload-card-${UNKNOWN_ID}`)).toHaveCount(0);
     await prCapture.screenshot("background-work-desktop-overview", {
       caption:
@@ -251,13 +257,16 @@ test.describe("Background work viewer", () => {
       exit_code: 0,
       revision: 11,
     });
-    await expect(testPage.getByTestId("background-work-tab-active")).toContainText("Active (1)");
+    await expect(testPage.getByTestId("background-work-tab-active")).toContainText("Active (0)");
     await expect(testPage.getByTestId("background-work-tab-history")).toContainText("History (3)");
     await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
       "data-state",
       "active",
     );
-    await expect(chip).toHaveCount(0);
+    await expect(chip).toHaveAttribute("aria-label", "1 agent");
+    await session.clickSessionChatTab();
+    await expect(chip).toBeVisible();
+    await expect(chip).toHaveAccessibleName("1 agent");
   });
 
   test("running summary presents one compact, accessible action per job", async ({

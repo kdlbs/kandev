@@ -123,7 +123,7 @@ are supported in PR 6188; change-request and plugin rows are future extensions:
 | ---------------------------------------------------------- | -------------- | -------------------------------------------- |
 | `session:<session_id>`                                     | session        |                                              |
 | `task:<task_id>`                                           | task           |                                              |
-| `https://…/pull/<n>` or `https://…/-/merge_requests/<iid>` | change request | Task 03 extension; parsing and linking rules in the main design |
+| `https://…/pull/<n>` or `https://…/-/merge_requests/<iid>` | change request | Tasks 03 and 09 extension; parsing and linking rules in [part 3](agent-subscriptions-change-requests.md) |
 | `plugin:<plugin_id>/<source_key>`                          | plugin         | Task 07 extension; split on the last `/`; `ref` required |
 
 In the future Task 07 extension, `ref` is required for plugin targets and
@@ -205,7 +205,7 @@ extension:
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | session        | `running`, `waiting`, `needs_input`, `settled`, `failed`                                                                                | `waiting` names the blocker: `background work`, `blocking waits`, `queued messages` |
 | task           | same as session, aggregated: `needs_input` or `failed` if any session is, else `running` or `waiting` if any session is, else `settled` | `2 of 3 sessions settled`                                                              |
-| change request | `checks_running`, `checks_passed`, `checks_failed`, `checks_skipped`, `no_checks`                                                       | `12/14 passed, 2 running; 1 unresolved thread`                                         |
+| change request | `checks_running`, `checks_stalled`, `checks_passed`, `checks_failed`, `checks_skipped`, `no_checks` | `18 passed, 1 unfinished: Full CI Gate; 1 unresolved thread` |
 | plugin         | `active`                                                                                                                                | Plugin `current_state`, sanitized, quoted                                              |
 
 `waiting` means the latest turn finished but a settled blocker remains.
@@ -290,29 +290,80 @@ small.
 Each wake is at most 600 characters, rendered by the host from a template:
 
 ```text
-[kandev subscription=3f2a… event=failed occurrence=3f2a…:failed:abc1234]
-Session "API worker" in task "Add billing": failed: process exited.
-Stop: unsubscribe_kandev subscription_id=3f2a…
+<kandev-system>[kandev subscription=3f2a… event=failed occurrence=abc1234]
+Target: session:9b1c…
+Read current target state; notifications may coalesce.
+Stop: unsubscribe_kandev subscription_id=3f2a…</kandev-system>
+**API worker** in "Add billing" failed: process exited.
 ```
 
-- Line 1 is fixed and machine-readable. It carries the full IDs.
-- Line 2 is `<label>: <event phrase>. <detail>`.
-- Line 3 is the stop hint for a non-final wake, or `Subscription ended.` for
-  a final notice.
+- The `kandev-system` block is for the agent. Chat hides it, and the raw
+  message view still shows it.
+- Its first line is fixed and machine-readable. It carries the full
+  subscription ID. `occurrence` is a short reference: the stored occurrence ID
+  without its subscription and event prefix, replaced by the first 16 hex
+  characters of its SHA-256 when longer than 32 characters. The full occurrence
+  ID stays in the message metadata. The
+  `Target:` line carries `session:<id>`, `task:<id>` or
+  `owner/repo#N head <short SHA>` (`group/project!N` on GitLab). The last line
+  is the stop hint for a non-final wake, or `Subscription ended.` for a final
+  notice.
+- A `checks_stalled` block adds `Something may be blocking CI, such as a
+  missing label or approval. Investigate.`
+- The visible line is one plain sentence for the user, without IDs, commit
+  SHAs or the word "settled". Chat labels the message "Subscription", not as
+  a workflow step.
 
-Per-event detail:
+The visible line starts with a bold subject:
 
-| Event                      | Phrase and detail                                                                               |
+| Target                               | Subject                                          |
+| ------------------------------------ | ------------------------------------------------ |
+| Session in the subscriber's own task | `**<session name>**`                             |
+| Session in another task              | `**<session name>** in "<task title>"`           |
+| Unnamed session                      | `**Agent session**`, with the same task suffix   |
+| Deleted session or task              | The same, from the quoted names in the stored label. An ID used there as a name reads `**Agent session**` or `**Task**` |
+| Task                                 | `Task **<task title>**`                          |
+| Pull or merge request                | `**PR #N**` or `**MR !N**`                       |
+
+| Event                      | Text after the subject                                                                          |
 | -------------------------- | ----------------------------------------------------------------------------------------------- |
-| `settled`                  | `settled.` For a task: `All N sessions settled.` or `N settled, M ended.`                       |
-| `needs_input`              | `needs input: question.` or `needs input: permission for <tool>.`                               |
-| `failed`                   | `failed: <failure kind>.` using the session's recorded failure classification, never log output |
-| `ended` (final)            | `ended: completed`, `cancelled`, `archived` or `deleted`                                        |
-| `checks_finished`          | Task 03 extension: result, short head SHA, counts, and at most 5 failed check names with `(+N more)` |
-| `new_feedback`             | Task 03 extension: increases only: `+1 review (changes requested), +3 comments. Unresolved threads: 2.` |
-| `merged`, `closed` (final) | Task 03 extension: `merged.` or `closed without merging.`                                        |
+| `settled`                  | ` finished its turn.` For a task with several sessions: `: all N sessions finished.` or `: N finished, M ended.` |
+| `needs_input`              | ` is waiting for an answer.` or ` needs permission for <tool>.`                                 |
+| `failed`                   | ` failed: <failure kind>.` using the session's recorded failure classification, never log output |
+| `ended` (final)            | ` completed.`, ` was cancelled.`, ` was archived.`, ` was deleted.`, otherwise ` ended.`         |
+| `checks_finished`          | `: CI passed, N passed, K skipped.`, `: CI failed, N passed, M failed (<names>), K skipped.` or `: CI finished, all K checks skipped.` Zero counts are omitted. At most 5 names, then `+N more` |
+| `checks_stalled`           | `: CI stuck for N min, waiting on <name> ("<description>").` At most 3 checks, then `+N more`. Without reported checks: `: no CI checks appeared for N min.` |
+| `new_feedback`             | Increases only: `: changes requested, 1 new approval, 3 new comments, 2 unresolved threads.` A state change without a new approval reads `changes requested`, `approved`, otherwise `review status changed` |
+| `merged`, `closed` (final) | ` was merged.` or ` was closed without merging.`                                                |
 | Plugin event               | Task 07 extension: `<event label>.` then `Plugin-reported: "<summary>"`, summary at most 300 characters |
-| Plugin terminal event      | Task 07 extension: as a plugin event, then `Subscription ended.`                                |
+| Plugin terminal event      | Task 07 extension: as a plugin event, then `Subscription ended.` in the block                   |
+
+A stall states facts and leaves the diagnosis to the agent:
+
+```text
+<kandev-system>[kandev subscription=3f2a… event=checks_stalled occurrence=9c1e4b7a20d35f68]
+Target: acme/app#482 head abc1234
+Something may be blocking CI, such as a missing label or approval. Investigate.
+Read current target state; notifications may coalesce.
+Stop: unsubscribe_kandev subscription_id=3f2a…</kandev-system>
+**PR #482**: CI stuck for 10 min, waiting on Full CI Gate ("Add run-full-ci after review").
+```
+
+At least 200 of the 600 characters are reserved for the visible line. When the
+block does not fit in the rest, the project path in `Target:` is shortened in
+the middle; the number and head SHA always stay.
+Descriptions are dropped before names, and names before counts, to stay within
+the limit. `checks_stalled` is delivered to every `checks_finished`
+subscription. It cannot be selected, so the tool definitions do not grow.
+
+Every count uses the singular for one: `1 unresolved thread`, and
+`CI finished, 1 check skipped.`
+
+Names, titles, check names and descriptions are data. Session names and task
+titles are cut to 60 characters, so the event text always fits. Only the
+characters that would change formatting inside the line are escaped, because
+the agent reads the same text: backslash, backtick, `*`, `_`, `~`, `[`, `]`
+and `<`. The head SHA is a plain 12-character prefix.
 
 Labels and check names are stripped of control characters and newlines before
 rendering. The Task 07 extension applies the same rule to plugin text, which

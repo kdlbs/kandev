@@ -47,6 +47,14 @@ func (h *Host) expireCommandLease(epoch uint64) {
 		h.fence.Unlock()
 		return
 	}
+	publications := h.expireLiveCommandsLocked()
+	h.fence.Unlock()
+	for _, publish := range publications {
+		publish()
+	}
+}
+
+func (h *Host) expireLiveCommandsLocked() []func() {
 	admissionEpoch := h.admissionEpoch.Load()
 	var publications []func()
 	for key, a := range h.liveCommands {
@@ -66,8 +74,5 @@ func (h *Host) expireCommandLease(epoch uint64) {
 		}
 	}
 	h.renewCommandLeaseLocked()
-	h.fence.Unlock()
-	for _, publish := range publications {
-		publish()
-	}
+	return publications
 }

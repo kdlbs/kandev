@@ -5,6 +5,7 @@ import type {
   TaskCreateWorkflowStepsResult,
 } from "./task-create-dialog-types";
 import {
+  buildDialogHostSetupProps,
   computeHasAllBranches,
   localRepositoryCreationEnabled,
   resolveDialogLaunchPreview,
@@ -256,5 +257,31 @@ describe("resolveDialogLaunchPreview", () => {
       ),
     ).toBeNull();
     expect(resolveDialogLaunchPreview(true, WORKFLOW_ID, selected("error"), true)).toBeNull();
+  });
+});
+
+describe("buildDialogHostSetupProps", () => {
+  it("passes an empty repository selection in no-repository mode", () => {
+    const repositories = [{ key: "repo-row", repositoryId: "repo-1", branch: "main" }];
+    const props = buildDialogHostSetupProps({
+      agentProfiles: [],
+      effectiveAgentProfileId: "profile-1",
+      agentTriggerId: "agent-trigger",
+      fs: formState({ noRepository: true, repositories }),
+      repositories: [],
+    });
+    expect(props.selectedRepositories).toEqual([]);
+    expect(props.triggerId).toBe("agent-trigger");
+  });
+
+  it("keeps repository rows outside no-repository mode", () => {
+    const repositories = [{ key: "repo-row", repositoryId: "repo-1", branch: "main" }];
+    const props = buildDialogHostSetupProps({
+      agentProfiles: [],
+      effectiveAgentProfileId: "profile-1",
+      fs: formState({ repositories }),
+      repositories: [],
+    });
+    expect(props.selectedRepositories).toEqual(repositories);
   });
 });

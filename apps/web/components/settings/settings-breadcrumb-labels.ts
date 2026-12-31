@@ -64,6 +64,7 @@ const SEGMENT_LABEL_KEYS: Record<string, string> = {
   "external-mcp": "common:externalMcp",
   "executor-policy": "system:executorPolicyTitle",
   "feature-toggles": "system:navFeatureToggles",
+  "installation-controls": "system:navInstallationControls",
   organizations: "orgs:navOrganizations",
   integrations: "common:integrations",
   "keyboard-shortcuts": "settings:keyboardShortcuts",

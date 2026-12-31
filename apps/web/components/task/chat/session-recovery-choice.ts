@@ -30,7 +30,7 @@ function recoveryActionCopy(
       label: t("task:managedCloneRelocateResume"),
       testId: "managed-clone-relocate-button",
     };
-  return { label: t("task:resumeSession"), testId: "recovery-resume-button" };
+  return { label: t("task:resume"), testId: "recovery-resume-button" };
 }
 
 export function createRecoveryChoice({
@@ -58,6 +58,10 @@ export function createRecoveryChoice({
 }): RecoveryChoice {
   const freshPreAttachment = isFreshPreAttachmentBootstrapFailure(model);
   const copy = recoveryActionCopy(kind, t, authenticationRequired, freshPreAttachment);
+  const tooltip =
+    kind === "fresh_start" && freshPreAttachment
+      ? undefined
+      : model.metadata?.actions?.find((action) => sessionRecoveryAction(action) === kind)?.tooltip;
   return {
     kind,
     label: copy.label,
@@ -68,11 +72,7 @@ export function createRecoveryChoice({
         ? t("task:providerRestoredResumeDisclosure")
         : undefined,
     disabled: kind === "resume" && !profileExists,
-    tooltip:
-      kind === "fresh_start" && freshPreAttachment
-        ? undefined
-        : model.metadata?.actions?.find((action) => sessionRecoveryAction(action) === kind)
-            ?.tooltip,
+    tooltip,
     onClick: () => {
       if (inspectionBusy && kind === "resume" && onInspectionRetry) {
         void onInspectionRetry();

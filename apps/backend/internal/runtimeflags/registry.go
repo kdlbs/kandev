@@ -65,41 +65,13 @@ var retiredRuntimeFlagIdentities = []runtimeFlagIdentity{
 	{key: "features.acpV2", envVar: "KANDEV_FEATURES_ACP_V2"},
 	{key: "features.opencodePlugin", envVar: "KANDEV_FEATURES_OPENCODE_PLUGIN"},
 	{key: "features.environmentSetup", envVar: "KANDEV_FEATURES_ENVIRONMENT_SETUP"},
+	{key: "features.integratedControl", envVar: "KANDEV_FEATURES_INTEGRATED_CONTROL"},
+	{key: "features.providerKeywordContext", envVar: "KANDEV_FEATURES_PROVIDER_KEYWORD_CONTEXT"},
+	{key: "features.claudeBackgroundPromptHandoff", envVar: "KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF"},
+	{key: "features.claudeMidTurnSteering", envVar: "KANDEV_FEATURES_CLAUDE_MID_TURN_STEERING"},
 }
 
 var registrations = []runtimeFlagRegistration{
-	{
-		definition: RuntimeFlagDefinition{
-			Key:             "features.providerKeywordContext",
-			EnvVar:          "KANDEV_FEATURES_PROVIDER_KEYWORD_CONTEXT",
-			Kind:            KindFeature,
-			Label:           "Provider keyword and context classification",
-			Description:     "Classifies unmatched provider diagnostics using structural signals, keyword groups, and invocation context.",
-			Stability:       StabilityExperimental,
-			RiskLevel:       RiskMedium,
-			RiskDescription: "May change recovery classification for new provider diagnostics. Existing candidate policies and invocation safety checks still apply.",
-			RestartRequired: true,
-			Mutable:         true,
-		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.ProviderKeywordContext },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.ProviderKeywordContext = value },
-	},
-	{
-		definition: RuntimeFlagDefinition{
-			Key:             "features.integratedControl",
-			EnvVar:          "KANDEV_FEATURES_INTEGRATED_CONTROL",
-			Kind:            KindFeature,
-			Label:           "Integrated control",
-			Description:     "Adds dedicated navigation across authorized workspaces, coordinators, and existing conversations.",
-			Stability:       StabilityExperimental,
-			RiskLevel:       RiskLow,
-			RiskDescription: "Shows existing workspace and coordinator data. Conversation interaction retains native workspace permissions; navigation never starts an agent.",
-			RestartRequired: true,
-			Mutable:         true,
-		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.IntegratedControl },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.IntegratedControl = value },
-	},
 	{
 		definition: RuntimeFlagDefinition{
 			Key:             "features.workspaceCollaboration",
@@ -121,7 +93,7 @@ var registrations = []runtimeFlagRegistration{
 			Key: "features.sshConnectionManager", EnvVar: "KANDEV_FEATURES_SSH_CONNECTION_MANAGER",
 			Kind: KindFeature, Label: "SSH connection manager",
 			Description: "Enables SSH executors, connection management, and host enrollment. Disabling this blocks SSH executor launches and remote recovery.",
-			Stability:   StabilityExperimental, RiskLevel: RiskHigh,
+			Stability:   StabilityStable, RiskLevel: RiskHigh,
 			RiskDescription: "Stores encrypted SSH credentials and authorizes remote access. Back up the database and matching master key together.",
 			RestartRequired: true, Mutable: true,
 		},
@@ -185,7 +157,7 @@ var registrations = []runtimeFlagRegistration{
 			Kind:        KindFeature,
 			Label:       "Authentication & users",
 			Description: "Requires every visitor to sign in and gives each user their own private workspaces. The first person to sign in after enabling becomes the admin.",
-			Stability:   StabilityExperimental,
+			Stability:   StabilityStable,
 			RiskLevel:   RiskHigh,
 			RiskDescription: "Turning this ON locks the instance behind a login after restart — the first visitor " +
 				"completes a setup wizard and becomes the admin, and existing workspaces/secrets are assigned to " +
@@ -204,7 +176,7 @@ var registrations = []runtimeFlagRegistration{
 			Kind:        KindFeature,
 			Label:       "Agent-authored canvases",
 			Description: "Enables isolated agent-authored web application canvases for tasks and workspaces.",
-			Stability:   StabilityExperimental,
+			Stability:   StabilityStable,
 			RiskLevel:   RiskHigh,
 			RiskDescription: "Canvas applications execute arbitrary packaged browser code in a sandboxed runtime and " +
 				"can access only explicitly granted Kandev data.",
@@ -244,7 +216,7 @@ var registrations = []runtimeFlagRegistration{
 			Stability:   StabilityExperimental,
 			RiskLevel:   RiskHigh,
 			RiskDescription: "Dynamic routing can change the concrete provider used by a logical session and is still experimental. " +
-				"Shared resource circuits use a 1-minute to 4-hour backoff ladder, which can delay fixed profiles and dynamic candidates; a later provider reset time can extend it. Account holds require owner release. Enable on a controlled installation.",
+				"Shared resource circuits use a 1-minute to 4-hour backoff ladder, which can delay fixed profiles and dynamic candidates; a later provider reset time can extend it. Account holds require owner release from Settings > Agents. Set false and restart to disable.",
 			RestartRequired: true,
 			Mutable:         true,
 		},
@@ -282,42 +254,6 @@ var registrations = []runtimeFlagRegistration{
 		},
 		read:  func(cfg *config.Config) bool { return cfg.Features.UsageHistory },
 		apply: func(cfg *config.Config, value bool) { cfg.Features.UsageHistory = value },
-	},
-	{
-		definition: RuntimeFlagDefinition{
-			Key:         "features.claudeBackgroundPromptHandoff",
-			EnvVar:      "KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF",
-			Kind:        KindFeature,
-			Label:       "Claude background prompt handoff",
-			Description: "Allows Claude Code to accept a new prompt after its foreground yields while recognized background work remains active.",
-			Stability:   StabilityExperimental,
-			RiskLevel:   RiskHigh,
-			RiskDescription: "Claude ACP background lifecycle signals can be missing, delayed, duplicated, or ambiguous. " +
-				"Enabling this experiment can misclassify session activity or dispatch overlapping prompts. " +
-				"Use it only for controlled testing and disable it if a session behaves unexpectedly.",
-			RestartRequired: true,
-			Mutable:         true,
-		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.ClaudeBackgroundPromptHandoff },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.ClaudeBackgroundPromptHandoff = value },
-	},
-	{
-		definition: RuntimeFlagDefinition{
-			Key:         "features.claudeMidTurnSteering",
-			EnvVar:      "KANDEV_FEATURES_CLAUDE_MID_TURN_STEERING",
-			Kind:        KindFeature,
-			Label:       "Claude mid-turn steering",
-			Description: "Delivers a new prompt into a Claude turn that is still generating, instead of holding it until the turn ends.",
-			Stability:   StabilityExperimental,
-			RiskLevel:   RiskHigh,
-			RiskDescription: "Whether the agent folds the delivered prompt into the running turn is decided by the agent CLI and is not advertised over the protocol, " +
-				"so the message may instead run as the next turn. Enabling this also lets two prompts overlap on one session, which can misattribute a turn's " +
-				"completion, usage, or tool state. Use it for controlled testing and disable it if a session behaves unexpectedly.",
-			RestartRequired: true,
-			Mutable:         true,
-		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.ClaudeMidTurnSteering },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.ClaudeMidTurnSteering = value },
 	},
 	{
 		definition: RuntimeFlagDefinition{

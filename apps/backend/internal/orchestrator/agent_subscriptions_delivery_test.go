@@ -17,7 +17,8 @@ import (
 func TestAgentSubscriptionWakeTextNeedsInputGolden(t *testing.T) {
 	service := &Service{}
 	subscription := &models.AgentSubscription{
-		ID:          "sub-1",
+		ID: "sub-1", TargetKind: models.AgentSubscriptionTargetSession,
+		SubscriberTaskID: "task-1", TargetTaskID: "task-1", TargetSessionID: "session-1",
 		TargetLabel: `Session "API worker"`,
 		Occurrences: map[string]models.AgentSubscriptionOccurrence{
 			agentSubscriptionEventNeedsInput: {
@@ -36,9 +37,9 @@ func TestAgentSubscriptionWakeTextNeedsInputGolden(t *testing.T) {
 	got := service.agentSubscriptionWakeText(
 		context.Background(), subscription, agentSubscriptionEventNeedsInput, pending,
 	)
-	want := "[kandev subscription=sub-1 event=needs_input occurrence=sub-1:needs_input:session-1:question-1]\n" +
-		`Session "API worker": needs input: question.` + "\n" +
-		"Read current target state; notifications may coalesce.\nStop: unsubscribe_kandev subscription_id=sub-1"
+	want := "<kandev-system>[kandev subscription=sub-1 event=needs_input occurrence=session-1:question-1]\n" +
+		"Target: session:session-1\nRead current target state; notifications may coalesce.\nStop: unsubscribe_kandev subscription_id=sub-1</kandev-system>\n" +
+		`**API worker** is waiting for an answer.`
 	require.Equal(t, want, got)
 }
 
@@ -47,13 +48,15 @@ func TestAgentSubscriptionTaskSettledWakeTextGolden(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		detail string
+		want   string
 	}{
-		{name: "all settled", detail: "All 3 sessions settled."},
-		{name: "settled and ended", detail: "2 settled, 1 ended."},
+		{name: "all settled", detail: "All 3 sessions settled.", want: `Task **Build**: all 3 sessions finished.`},
+		{name: "settled and ended", detail: "2 settled, 1 ended.", want: `Task **Build**: 2 finished, 1 ended.`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			subscription := &models.AgentSubscription{
-				ID: "sub-1", TargetLabel: `Task "Build"`,
+				ID: "sub-1", TargetKind: models.AgentSubscriptionTargetTask,
+				TargetTaskID: "task-1", TargetLabel: `Task "Build"`,
 			}
 			pending := &models.AgentSubscriptionPendingOccurrence{
 				OccurrenceID: "sub-1:settled:cycle-1", Detail: test.detail,
@@ -61,9 +64,9 @@ func TestAgentSubscriptionTaskSettledWakeTextGolden(t *testing.T) {
 			got := (&Service{}).agentSubscriptionWakeText(
 				context.Background(), subscription, agentSubscriptionEventSettled, pending,
 			)
-			want := "[kandev subscription=sub-1 event=settled occurrence=sub-1:settled:cycle-1]\n" +
-				`Task "Build": ` + test.detail + "\n" +
-				"Read current target state; notifications may coalesce.\nStop: unsubscribe_kandev subscription_id=sub-1"
+			want := "<kandev-system>[kandev subscription=sub-1 event=settled occurrence=cycle-1]\n" +
+				"Target: task:task-1\nRead current target state; notifications may coalesce.\nStop: unsubscribe_kandev subscription_id=sub-1</kandev-system>\n" +
+				test.want
 			require.Equal(t, want, got)
 		})
 	}
@@ -73,6 +76,10 @@ func TestAgentSubscriptionWakeTextUsesRecordedFailureKind(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)
 	seedSession(t, repo, "task-1", "session-1", "step1")
+	targetSession, err := repo.GetTaskSession(ctx, "session-1")
+	require.NoError(t, err)
+	targetSession.Name = "API worker"
+	require.NoError(t, repo.RenameTaskSession(ctx, targetSession.ID, targetSession.Name))
 	require.NoError(t, repo.SetSessionMetadataKey(ctx, "session-1", models.SessionMetaKeyLastAgentError, map[string]interface{}{
 		"message": "provider token should never be copied into a wake",
 		"code":    "provider_quota_limited",
@@ -80,6 +87,7 @@ func TestAgentSubscriptionWakeTextUsesRecordedFailureKind(t *testing.T) {
 	service := &Service{repo: repo}
 	subscription := &models.AgentSubscription{
 		ID: "sub-1", TargetKind: models.AgentSubscriptionTargetSession,
+		SubscriberTaskID: "task-1", TargetTaskID: "task-1",
 		TargetSessionID: "session-1", TargetLabel: `Session "API worker"`,
 		Occurrences: map[string]models.AgentSubscriptionOccurrence{
 			agentSubscriptionEventFailed: {
@@ -94,14 +102,15 @@ func TestAgentSubscriptionWakeTextUsesRecordedFailureKind(t *testing.T) {
 	pending := subscription.Occurrences[agentSubscriptionEventFailed].Pending
 
 	got := service.agentSubscriptionWakeText(ctx, subscription, agentSubscriptionEventFailed, pending)
-	require.Contains(t, got, `Session "API worker": failed: provider quota limited.`)
+	require.Contains(t, got, `**API worker** failed: provider quota limited.`)
 	require.NotContains(t, got, "provider token")
 }
 
 func TestAgentSubscriptionWakeTextSanitizesAndBoundsUnicode(t *testing.T) {
 	service := &Service{}
 	subscription := &models.AgentSubscription{
-		ID:          "sub-1",
+		ID: "sub-1", TargetKind: models.AgentSubscriptionTargetSession,
+		TargetSessionID: "target-session", TargetTaskID: "task-1", SubscriberTaskID: "task-1",
 		TargetLabel: strings.Repeat("界\n", 800),
 		Occurrences: map[string]models.AgentSubscriptionOccurrence{
 			agentSubscriptionEventSettled: {LastKey: "turn-1"},
@@ -115,7 +124,7 @@ func TestAgentSubscriptionWakeTextSanitizesAndBoundsUnicode(t *testing.T) {
 		context.Background(), subscription, agentSubscriptionEventSettled, pending,
 	)
 	require.LessOrEqual(t, len([]rune(got)), 600)
-	require.Len(t, strings.Split(got, "\n"), 4)
+	require.Len(t, strings.Split(got, "\n"), 5)
 }
 
 func TestAgentSubscriptionNeedsInputDetailsAreRecorded(t *testing.T) {
@@ -187,7 +196,7 @@ func TestAgentSubscriptionFailureKindIsRecordedWithoutFailureText(t *testing.T) 
 	require.Equal(t, "provider quota limited", pending.Detail)
 
 	wake := fixture.service.agentSubscriptionWakeText(ctx, stored, agentSubscriptionEventFailed, pending)
-	require.Contains(t, wake, `Session "Target": failed: provider quota limited.`)
+	require.Contains(t, wake, `**Agent session** in "Target" failed: provider quota limited.`)
 	require.NotContains(t, wake, "provider token")
 }
 

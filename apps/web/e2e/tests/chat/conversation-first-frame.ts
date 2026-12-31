@@ -111,7 +111,7 @@ export async function installConversationFrameProbe(
         return state.activeLoads.get(page.sessionId) ?? null;
       };
       const isHistoryUrl = (url: URL) =>
-        /\/api\/v1\/(?:task-sessions|agent-sessions)\/[^/]+\/(?:messages|activity-groups|subagents)(?:\/|$)/.test(
+        /\/api\/v1\/(?:task-sessions|agent-sessions)\/[^/]+\/(?:messages|activity-groups|subagents\/[^/]+\/messages)(?:\/|$)/.test(
           url.pathname,
         );
       const originalFetch = window.fetch;

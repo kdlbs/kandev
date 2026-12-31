@@ -38,11 +38,13 @@ const (
 // callback, releasing the waiter once everything queued ahead has completed.
 //
 // weight is the encoded-byte charge held in notifBytes for this item. Barrier,
-// Cursor child, and Copilot native items carry zero weight.
+// Cursor child, and Copilot native items carry zero weight; Grok extension
+// notifications carry their encoded size like standard notifications.
 type notifWork struct {
 	notif            acp.SessionNotification
 	cursorChild      *cursorChildFrame
 	openCodeChild    *openCodeChildNotification
+	grokNotification *grokSessionNotification
 	native           *decodedCopilotNativeEvent
 	sync             chan struct{}
 	afterBarrier     func()
@@ -333,6 +335,10 @@ func (a *Adapter) processNotifWork(item notifWork) {
 		a.observeOpenCodeChildNotification(*item.openCodeChild)
 		return
 	}
+	if item.grokNotification != nil {
+		a.handleGrokSessionNotification(*item.grokNotification)
+		return
+	}
 	if item.native != nil {
 		a.handleCopilotNativeWork(*item.native)
 		return
@@ -362,6 +368,9 @@ func (a *Adapter) handleQueuedACPUpdate(
 	receivedAt time.Time,
 ) {
 	sessionID := string(n.SessionId)
+	if a.handleGrokChildNotification(n, promptGeneration) {
+		return
+	}
 	if a.consumeCopilotSkillBudgetWarningEcho(sessionID, n.Update) {
 		// The provider echoes an eligible native warning as assistant text. The
 		// typed warning already owns this information.
@@ -556,7 +565,7 @@ func (a *Adapter) handleQueuedACPUpdate(
 			if lifecycleEvent != nil &&
 				lifecycleEvent.Type == streams.EventTypeForegroundIdle &&
 				promptGeneration != 0 &&
-				!a.supportsPromptHandoff() {
+				!a.supportsPromptQueueing() {
 				lifecycleEvent = nil
 			}
 			if lifecycleEvent != nil {
@@ -567,6 +576,9 @@ func (a *Adapter) handleQueuedACPUpdate(
 	a.stampUpdateTurnIdentity(leadingEvent, promptGeneration)
 	a.stampUpdateTurnIdentity(event, promptGeneration)
 	a.stampSessionSettingsReports(sessionID, leadingEvent, event)
+	if a.agentID == grokAgentID {
+		a.trackGrokRootEvent(event)
+	}
 	if n.Update.ToolCallUpdate != nil {
 		for _, controlUpdate := range a.codexControlCardUpdates(sessionID, n.Update.ToolCallUpdate) {
 			a.stampUpdateTurnIdentity(&controlUpdate, promptGeneration)
@@ -599,13 +611,6 @@ func (a *Adapter) handleQueuedACPUpdate(
 		a.maybeScheduleAsyncTurnComplete(*leadingEvent)
 	}
 	if event != nil {
-		if event.Type == streams.EventTypeForegroundIdle &&
-			a.markPromptHandoff(sessionID, event.PromptGeneration) {
-			if event.Data == nil {
-				event.Data = make(map[string]any)
-			}
-			event.Data[streams.AgentEventDataPromptHandoff] = true
-		}
 		shared.LogNormalizedEvent(shared.ProtocolACP, a.agentID, sessionID, event)
 		shared.TraceProtocolEvent(a.getPromptTraceCtx(), shared.ProtocolACP, a.agentID,
 			event.Type, rawData, event)

@@ -28,6 +28,8 @@ Cleanup removes eligible detail. Shrink rebuilds the database file. Reusable pag
 
 - **AC-SYSTEM-PAGE-DATABASE-CLEANUP-001.1:** Cleanup shall preserve every recorded event, original session and turn attribution, provider, model, time, token breakdown, reported totals, cost, currency or unit, pricing inputs and completeness. Authorized all-time totals and daily, workspace, session and model breakdowns shall match the same source set exactly, without loss or double counting.
 - **AC-SYSTEM-PAGE-DATABASE-CLEANUP-001.2:** The service shall skip protected or ambiguous data, preserve conversation text, attachments, task and session identities, summaries and accounting sources, and explain aggregate skip reasons without exposing content. Preserve sole or uncertain accounting evidence even inside removable output and unprojected delivery records.
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-001.3:** Tool-output cleanup shall remove structured results of recognized read-only GitHub tools under the selected scope and age, and keep the tool row, name, status and title. Results of GitHub write tools, Kandev tools and unrecognized tools shall stay intact. A result that carries usage or cost evidence shall stay intact.
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-001.4:** A schedule approved before GitHub result removal existed shall keep its original removal rules until an administrator saves the schedule again.
 
 ### REQ-SYSTEM-PAGE-DATABASE-CLEANUP-002: Storage and cleanup estimates
 
@@ -57,6 +59,7 @@ Cleanup removes eligible detail. Shrink rebuilds the database file. Reusable pag
 #### Acceptance criteria
 
 - **AC-SYSTEM-PAGE-DATABASE-CLEANUP-004.1:** Each prior approval shall retain its original scope and cadence until replaced. No duplicate or broader cleanup shall run. New schedules shall default off and changing a one-time draft shall leave them untouched. After adoption previous controls shall remain readable and refuse changes with a conflict directing administrators to the new settings.
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-004.2:** When every preserved rule is paused, the page shall show one line with their count and a review action. An active preserved rule shall show what it removes and its next check. The page shall never show an empty rule field.
 
 ### REQ-SYSTEM-PAGE-DATABASE-CLEANUP-005: Storage and analysis workspace
 
@@ -68,6 +71,8 @@ Cleanup removes eligible detail. Shrink rebuilds the database file. Reusable pag
 - **AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.2:** The page shall show one current result, clearly identify partial progress, reject late responses, disable review until fresh and explain empty, stale and error states with the next action. Both former settings links shall reach the new page.
 - **AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.3:** The workspace shall prioritize one current action and keep the selected scope visible through analysis. By default the page shall show only the database and backup sizes, one sentence of purpose, the period, one primary action, the latest outcome in one line and the automatic-cleanup state. Task scope, categories and custom ages shall sit behind one options control whose label shows when they differ from the defaults. Secondary controls shall stay reachable without pushing the current action below old receipts.
 - **AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.4:** The page shall omit categories that cannot be selected and never display internal reason codes. Categories that are optional but available shall look enabled.
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.5:** An administrator shall be able to dismiss a finished cleanup result. It shall stay hidden in that browser after a reload, and a different run shall show its own result. A running cleanup and a result that offers a shrink retry shall not be dismissible. Dismissal shall change no cleanup data.
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.6:** The page shall say that options changed only after the user edits them in the current visit.
 
 ### REQ-SYSTEM-PAGE-DATABASE-CLEANUP-006: Review, execution and recovery
 

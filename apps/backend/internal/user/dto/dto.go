@@ -42,6 +42,7 @@ type UserSettingsDTO struct {
 	UnreadDivider                     bool                                    `json:"unread_divider"`
 	UnreadTaskDot                     bool                                    `json:"unread_task_dot"`
 	UnreadTaskDotHideDelaySeconds     int                                     `json:"unread_task_dot_hide_delay_seconds"`
+	ShowMediumPriorityIcon            bool                                    `json:"show_medium_priority_icon"`
 	AgentGeneratedTaskTitles          bool                                    `json:"agent_generated_task_titles"`
 	PromptSuggestions                 bool                                    `json:"prompt_suggestions"`
 	AutoFocusNewTasks                 bool                                    `json:"auto_focus_new_tasks"`
@@ -194,6 +195,7 @@ type UpdateUserSettingsRequest struct {
 	UnreadDivider                     *bool                              `json:"unread_divider,omitempty"`
 	UnreadTaskDot                     *bool                              `json:"unread_task_dot,omitempty"`
 	UnreadTaskDotHideDelaySeconds     *int                               `json:"unread_task_dot_hide_delay_seconds,omitempty"`
+	ShowMediumPriorityIcon            *bool                              `json:"show_medium_priority_icon,omitempty"`
 	AgentGeneratedTaskTitles          *bool                              `json:"agent_generated_task_titles,omitempty"`
 	PromptSuggestions                 *bool                              `json:"prompt_suggestions,omitempty"`
 	AutoFocusNewTasks                 *bool                              `json:"auto_focus_new_tasks,omitempty"`
@@ -258,8 +260,16 @@ type UpdateUserSettingsRequest struct {
 }
 
 type SystemMetricsDisplaySettingsPatch struct {
-	ShowInTopbar *bool `json:"show_in_topbar,omitempty"`
-	Simplified   *bool `json:"simplified,omitempty"`
+	ShowInTopbar          *bool   `json:"show_in_topbar,omitempty"`
+	Simplified            *bool   `json:"simplified,omitempty"`
+	SessionVisibility     *string `json:"session_visibility,omitempty"`
+	Indicator             *string `json:"indicator,omitempty"`
+	Rings                 *bool   `json:"rings,omitempty"`
+	Values                *bool   `json:"values,omitempty"`
+	SessionDetailsTrigger *string `json:"session_details_trigger,omitempty"`
+	CollectAllSessions    *bool   `json:"collect_all_sessions,omitempty"`
+
+	Labels *models.SystemMetricsLabels `json:"labels,omitempty"`
 }
 
 // NullableSidebarDraft preserves the JSON PATCH distinction between an omitted
@@ -413,6 +423,7 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 		UnreadDivider:                     settings.UnreadDivider,
 		UnreadTaskDot:                     settings.UnreadTaskDot,
 		UnreadTaskDotHideDelaySeconds:     settings.UnreadTaskDotHideDelaySeconds,
+		ShowMediumPriorityIcon:            settings.ShowMediumPriorityIcon,
 		AgentGeneratedTaskTitles:          settings.AgentGeneratedTaskTitles,
 		PromptSuggestions:                 settings.PromptSuggestions,
 		AutoFocusNewTasks:                 settings.AutoFocusNewTasks,

@@ -296,3 +296,38 @@ func stateByKey(t *testing.T, states []RuntimeFlagState, key string) RuntimeFlag
 	t.Fatalf("state %q missing", key)
 	return RuntimeFlagState{}
 }
+
+func TestSavedFalseSurvivesUpgradeToDefaultOn(t *testing.T) {
+	ctx := context.Background()
+	store := &memoryStore{values: map[string]bool{"features.dynamicAgentRouting": false}}
+	options := Options{
+		DefaultValues: map[string]bool{"features.dynamicAgentRouting": true},
+		RuntimeValues: map[string]bool{"features.dynamicAgentRouting": true},
+		IsExplicitEnv: func(string) bool { return false },
+	}
+	assertOff := func(svc *Service) {
+		t.Helper()
+		states, err := svc.ListStates(ctx)
+		if err != nil {
+			t.Fatalf("ListStates: %v", err)
+		}
+		state := stateByKey(t, states, "features.dynamicAgentRouting")
+		if state.EffectiveValue || state.Source != SourceOverride {
+			t.Fatalf("dynamic routing state = %+v, want saved override false", state)
+		}
+	}
+	assertOff(NewService(store, options))
+	assertOff(NewService(store, options))
+
+	if err := store.DeleteOverride(ctx, "features.dynamicAgentRouting"); err != nil {
+		t.Fatalf("DeleteOverride: %v", err)
+	}
+	states, err := NewService(store, options).ListStates(ctx)
+	if err != nil {
+		t.Fatalf("ListStates after reset: %v", err)
+	}
+	state := stateByKey(t, states, "features.dynamicAgentRouting")
+	if !state.EffectiveValue || state.Source != SourceProfile {
+		t.Fatalf("reset dynamic routing state = %+v, want default true", state)
+	}
+}

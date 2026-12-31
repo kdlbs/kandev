@@ -77,6 +77,8 @@ Git's own locks remain authoritative. A new global lock manager is outside this 
 A failed pull can update the index and files before its branch-ref update fails.
 Repeating the existing fast-forward-only pull lets Git complete that update after contention ends.
 Git performs its normal checks for local edits and incompatible history.
+The pull passes `--no-rebase` and `--no-autostash`, so user configuration cannot
+refuse a dirty checkout or move local edits out of it.
 The normal base-ref and ancestry checks still govern a successful refresh.
 
 Do not reject a retry solely because the index contains staged changes.

@@ -235,23 +235,17 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 	if err != nil {
 		return err
 	}
+	replace, err := unpromptedReplacementForBind(ctx, execution, freshTransport)
+	if err != nil {
+		return err
+	}
 	// Reattaching applies saved settings strictly. A conversation recovered
 	// without those settings must keep its provider's choices until relaunch.
 	if execution.sessionSettingsProjectionPolicy() == SessionSettingsPolicyProviderRestored {
 		return &WorkflowEndpointUnattachedError{Reason: models.WorkflowEndpointReasonUnsupported}
 	}
-	// Even an in-place load resets the adapter's tracking of live child jobs.
-	if liveLoad || (freshTransport && !client.SupportsSessionResume()) {
-		probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		result, probeErr := client.ProbeReplacementBackgroundWorkloads(probeCtx, execution.SessionID)
-		cancel()
-		if probeErr != nil || result != agentctl.ProbeResultSettled {
-			reason := models.WorkflowEndpointReasonUnverified
-			if probeErr == nil && result == agentctl.ProbeResultLive {
-				reason = models.WorkflowEndpointReasonBackgroundWork
-			}
-			return &WorkflowEndpointUnattachedError{Reason: reason}
-		}
+	if err := probeBackgroundWorkForBind(ctx, client, execution, freshTransport, liveLoad); err != nil {
+		return err
 	}
 	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, execution)
 	operation, err := m.prepareExecutionMCP(ctx, execution, agentConfig)
@@ -260,7 +254,7 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 	}
 	if freshTransport {
 		return m.rebindWorkflowInvocationOnFreshTransport(
-			ctx, client, execution, acpSessionID, agentConfig, operation, runtimeConfig, turnID,
+			ctx, client, execution, acpSessionID, agentConfig, operation, runtimeConfig, turnID, replace,
 		)
 	}
 	attachCtx := streams.WithWorkflowInvocationID(operation.context(ctx), turnID)
@@ -343,20 +337,114 @@ func (m *Manager) rebindWorkflowInvocationOnFreshTransport(
 	operation *preparedMCPOperation,
 	runtimeConfig models.SessionRuntimeConfig,
 	turnID string,
+	replace bool,
 ) error {
 	if m.sessionManager == nil {
 		return errors.New("workflow invocation reattachment requires session management")
 	}
-	preparation, err := m.prepareAgentRestart(ctx, execution, &runtimeConfig)
+	preparation, err := m.prepareFreshTransportRestart(ctx, client, execution, &runtimeConfig)
 	if err != nil {
 		return err
 	}
-	if err := client.ValidateLaunchWrapper(ctx, preparation.commands.wrapper); err != nil {
+	if err := m.startFreshBindTransport(ctx, client, execution, operation, preparation); err != nil {
 		return err
+	}
+	loadID := acpSessionID
+	if replace {
+		loadID = ""
+		_ = m.executionStore.WithLock(execution.ID, func(exec *AgentExecution) { exec.SetModelState(nil) })
+	}
+	attachCtx := streams.WithWorkflowInvocationID(operation.context(ctx), turnID)
+	if !client.SupportsSessionResume() {
+		attachCtx = streams.WithWorkflowEndpointHandshakeRequired(attachCtx)
+	}
+	result, err := m.sessionManager.InitializeSessionWithSettingsPolicyAndDirectories(
+		attachCtx, execution, client, preparation.agentConfig, loadID,
+		execution.WorkspacePath, operation.servers, SessionSettingsPolicyStrict,
+		execution.ProjectWritableRoots,
+	)
+	if err != nil {
+		m.updateExecutionError(execution.ID, "failed to resume native conversation on fresh transport: "+err.Error())
+		m.setFreshTransportFailureStatus(ctx, execution.ID)
+		return fmt.Errorf("reattach workflow completion endpoint on fresh transport: %w", err)
+	}
+	if replace {
+		if err := m.adoptReplacementConversation(ctx, execution, client, result.SessionID, runtimeConfig); err != nil {
+			m.setFreshTransportFailureStatus(ctx, execution.ID)
+			return err
+		}
+		acpSessionID = result.SessionID
+	} else if result.SessionID != acpSessionID {
+		m.updateExecutionError(execution.ID, "fresh transport resume changed the native conversation identity")
+		m.setFreshTransportFailureStatus(ctx, execution.ID)
+		return fmt.Errorf("fresh transport resume replaced native conversation %q with %q", acpSessionID, result.SessionID)
+	}
+	if err := m.restoreSessionRuntimeConfigWithClient(ctx, execution, client, acpSessionID, runtimeConfig); err != nil {
+		m.setFreshTransportFailureStatus(ctx, execution.ID)
+		return err
+	}
+	m.recordAcceptedMCPSetupOperation(operation.context(ctx), execution, operation.setup, operation.revision, result.AttachmentAttemptID)
+	if result.WorkflowEndpointUnverified {
+		return &WorkflowEndpointUnattachedError{Reason: models.WorkflowEndpointReasonUnverified}
+	}
+	execution.markWorkflowInvocationAttached(turnID)
+	return nil
+}
+
+// unpromptedReplacementForBind reports whether the bind replaces a conversation
+// that never received a prompt. A new process may be unable to load such a
+// conversation. The replacement changes the native identity, so the caller must
+// have granted permission to commit it.
+func unpromptedReplacementForBind(ctx context.Context, execution *AgentExecution, freshTransport bool) (bool, error) {
+	replace := freshTransport && execution.isACPSessionUnprompted() && requiredNativeConversationID(ctx) == ""
+	if replace && !UnpromptedConversationReplacementAllowed(ctx) {
+		return false, errors.New("unprompted conversation replacement requires a committable native identity")
+	}
+	return replace, nil
+}
+
+// probeBackgroundWorkForBind refuses a bind that could reset the adapter's
+// tracking of child jobs while they still run. Even an in-place load does this.
+func probeBackgroundWorkForBind(
+	ctx context.Context,
+	client *agentctl.Client,
+	execution *AgentExecution,
+	freshTransport, liveLoad bool,
+) error {
+	if !liveLoad && (!freshTransport || client.SupportsSessionResume()) {
+		return nil
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	result, probeErr := client.ProbeReplacementBackgroundWorkloads(probeCtx, execution.SessionID)
+	cancel()
+	if probeErr != nil || result != agentctl.ProbeResultSettled {
+		reason := models.WorkflowEndpointReasonUnverified
+		if probeErr == nil && result == agentctl.ProbeResultLive {
+			reason = models.WorkflowEndpointReasonBackgroundWork
+		}
+		return &WorkflowEndpointUnattachedError{Reason: reason}
+	}
+	return nil
+}
+
+// prepareFreshTransportRestart validates the launch and records the restart
+// state before the idle agent process is stopped.
+func (m *Manager) prepareFreshTransportRestart(
+	ctx context.Context,
+	client *agentctl.Client,
+	execution *AgentExecution,
+	runtimeConfig *models.SessionRuntimeConfig,
+) (agentRestartPreparation, error) {
+	preparation, err := m.prepareAgentRestart(ctx, execution, runtimeConfig)
+	if err != nil {
+		return preparation, err
+	}
+	if err := client.ValidateLaunchWrapper(ctx, preparation.commands.wrapper); err != nil {
+		return preparation, err
 	}
 	if runtime := preparation.agentConfig.Runtime(); runtime != nil {
 		if err := m.prepareCursorMCPAuth(execution, preparation.profileInfo, execution.ExecutorType, runtime.ProjectMCPStrategy); err != nil {
-			return err
+			return preparation, err
 		}
 	}
 	if preparation.profileInfo != nil {
@@ -368,8 +456,20 @@ func (m *Manager) rebindWorkflowInvocationOnFreshTransport(
 		})
 	}
 	if err := m.applyFreshTransportRestartState(execution, preparation); err != nil {
-		return err
+		return preparation, err
 	}
+	return preparation, nil
+}
+
+// startFreshBindTransport replaces the idle agent process with one started from
+// the prepared launch, and waits until it accepts requests.
+func (m *Manager) startFreshBindTransport(
+	ctx context.Context,
+	client *agentctl.Client,
+	execution *AgentExecution,
+	operation *preparedMCPOperation,
+	preparation agentRestartPreparation,
+) error {
 	if err := client.StopAgentProcess(ctx); err != nil {
 		m.updateExecutionError(execution.ID, "failed to stop idle agent transport before workflow binding: "+err.Error())
 		return fmt.Errorf("stop idle agent transport: %w", err)
@@ -384,34 +484,29 @@ func (m *Manager) rebindWorkflowInvocationOnFreshTransport(
 		m.setFreshTransportFailureStatus(ctx, execution.ID)
 		return fmt.Errorf("fresh agent transport not ready: %w", err)
 	}
-	attachCtx := streams.WithWorkflowInvocationID(operation.context(ctx), turnID)
-	if !client.SupportsSessionResume() {
-		attachCtx = streams.WithWorkflowEndpointHandshakeRequired(attachCtx)
+	return nil
+}
+
+// adoptReplacementConversation publishes the conversation that replaced an
+// unprompted one and waits for its model catalog, which the runtime
+// configuration restore consults.
+func (m *Manager) adoptReplacementConversation(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctl.Client,
+	sessionID string,
+	runtimeConfig models.SessionRuntimeConfig,
+) error {
+	if sessionID == "" {
+		m.updateExecutionError(execution.ID, "replacement conversation returned an empty session ID")
+		return errors.New("replacement conversation returned an empty session ID")
 	}
-	result, err := m.sessionManager.InitializeSessionWithSettingsPolicyAndDirectories(
-		attachCtx, execution, client, preparation.agentConfig, acpSessionID,
-		execution.WorkspacePath, operation.servers, SessionSettingsPolicyStrict,
-		execution.ProjectWritableRoots,
-	)
-	if err != nil {
-		m.updateExecutionError(execution.ID, "failed to resume native conversation on fresh transport: "+err.Error())
-		m.setFreshTransportFailureStatus(ctx, execution.ID)
-		return fmt.Errorf("reattach workflow completion endpoint on fresh transport: %w", err)
+	execution.setCreatedACPSessionID(sessionID)
+	// The caller already holds the client lease, so this must not take it again.
+	if !cacheSessionModelStateFromClient(execution, client) &&
+		(runtimeConfig.Model != "" || len(runtimeConfig.ConfigOptions) > 0) {
+		waitForFreshSessionModelState(ctx, m.logger, execution)
 	}
-	if result.SessionID != acpSessionID {
-		m.updateExecutionError(execution.ID, "fresh transport resume changed the native conversation identity")
-		m.setFreshTransportFailureStatus(ctx, execution.ID)
-		return fmt.Errorf("fresh transport resume replaced native conversation %q with %q", acpSessionID, result.SessionID)
-	}
-	if err := m.restoreSessionRuntimeConfigWithClient(ctx, execution, client, acpSessionID, runtimeConfig); err != nil {
-		m.setFreshTransportFailureStatus(ctx, execution.ID)
-		return err
-	}
-	m.recordAcceptedMCPSetupOperation(operation.context(ctx), execution, operation.setup, operation.revision, result.AttachmentAttemptID)
-	if result.WorkflowEndpointUnverified {
-		return &WorkflowEndpointUnattachedError{Reason: models.WorkflowEndpointReasonUnverified}
-	}
-	execution.markWorkflowInvocationAttached(turnID)
 	return nil
 }
 

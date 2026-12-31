@@ -604,8 +604,11 @@ type LaunchAgentRequest struct {
 	InterruptedSubmissionID      string
 	InterruptedStreamID          string
 	InterruptedHarnessGeneration uint64
-	CandidateExecutionID         string
-	OnExecutionAllocated         func(context.Context, string) error
+	// RestartSynthesizedRestore advances the current native generation for a
+	// silent restart whose block never bound a delivery submission or stream.
+	RestartSynthesizedRestore bool
+	CandidateExecutionID      string
+	OnExecutionAllocated      func(context.Context, string) error
 
 	TaskID string
 	// OwnerUserID is the authenticated application owner used for reusable
@@ -796,11 +799,6 @@ type LaunchAgentRequest struct {
 	Repositories     []RepoSpec
 	WorkspaceFolders []WorkspaceFolderSpec
 	ProjectWorkspace *ProjectWorkspaceAccess
-
-	// RouteOverride carries a provider-routing override resolved by the
-	// office scheduler. nil when routing is disabled or this is a kanban
-	// launch.
-	RouteOverride *RouteOverride
 }
 
 type WorkspaceFolderSpec struct {
@@ -946,21 +944,6 @@ type LaunchOptions struct {
 	// AdditionalSkillSlugs are materialized for this launch in addition to the
 	// durable profile selection.
 	AdditionalSkillSlugs []string
-	// RouteOverride carries a provider-routing override resolved by the
-	// office scheduler. When nil, launch behavior is identical to today.
-	RouteOverride *RouteOverride
-}
-
-// RouteOverride is the orchestrator-side mirror of routing.Candidate
-// fields that need to flow into the lifecycle launch.
-type RouteOverride struct {
-	ExecutionProfileID string
-	ProviderID         string
-	Model              string
-	Tier               string
-	Mode               string
-	Flags              []string
-	Env                map[string]string
 }
 
 // LaunchContext is the orchestrator-side mirror of the Office launch
@@ -984,6 +967,8 @@ type LaunchContext struct {
 	AdditionalSkillSlugs []string
 	// TargetSessionID pins an Office wake to the exact admitted session.
 	TargetSessionID string
+	// ExcludedProviders are provider IDs excluded from this launch's shared routing decision.
+	ExcludedProviders []string
 }
 
 // LaunchAgentResponse contains the result of launching an agent
@@ -1389,6 +1374,10 @@ type Executor struct {
 	// after the executor's normal lifecycle bookkeeping.
 	onAgentProcessStarted     AgentProcessStartedFunc
 	onAgentProcessStartFailed AgentProcessStartFailedFunc
+
+	agentProcessLifecycleMu        sync.RWMutex
+	agentProcessLifecycleSubs      map[uint64]func(context.Context, AgentProcessLifecycleEvent)
+	nextAgentProcessLifecycleSubID uint64
 
 	// Callback for session launch failures (pre-start). Allows orchestrator
 	// to emit user-friendly guidance for known failure patterns.

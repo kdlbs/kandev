@@ -238,23 +238,6 @@ func TestLifecycleWorkspaceFoldersMapsEveryField(t *testing.T) {
 	}
 }
 
-// TestLifecycleRouteOverrideMapsEveryField pins the same all-fields contract on
-// the sibling route-override mapper.
-func TestLifecycleRouteOverrideMapsEveryField(t *testing.T) {
-	if got := lifecycleRouteOverride(nil); got != nil {
-		t.Errorf("lifecycleRouteOverride(nil) = %#v, want nil", got)
-	}
-
-	override := &orchestratorexecutor.RouteOverride{}
-	(&distinctFiller{}).fillStruct(t, override)
-
-	got := lifecycleRouteOverride(override)
-	if got == nil {
-		t.Fatal("lifecycleRouteOverride returned nil for a non-nil override")
-	}
-	assertSameNamedFieldsEqual(t, "route override", *override, *got)
-}
-
 // TestLifecycleRepoLaunchSpecsMapsEveryField pins the all-fields contract on
 // the multi-repo launch spec mapper — the widest of the three (19 fields).
 func TestLifecycleRepoLaunchSpecsMapsEveryField(t *testing.T) {
@@ -293,8 +276,6 @@ func TestBuildLifecycleLaunchRequestWiresMappedCollections(t *testing.T) {
 	for i := range repos {
 		filler.fillStruct(t, &repos[i])
 	}
-	override := &orchestratorexecutor.RouteOverride{}
-	filler.fillStruct(t, override)
 	projectWorkspace := &orchestratorexecutor.ProjectWorkspaceAccess{
 		ContextPath:             "/kandev/agent-projects/project/context",
 		Tier:                    "coordinator",
@@ -303,7 +284,6 @@ func TestBuildLifecycleLaunchRequestWiresMappedCollections(t *testing.T) {
 
 	launchReq := buildLifecycleLaunchRequest(&orchestratorexecutor.LaunchAgentRequest{
 		WorkspaceFolders: folders,
-		RouteOverride:    override,
 		Repositories:     repos,
 		ProjectWorkspace: projectWorkspace,
 	}, "/workspace", "office-profile")
@@ -314,11 +294,6 @@ func TestBuildLifecycleLaunchRequestWiresMappedCollections(t *testing.T) {
 	for i := range folders {
 		assertSameNamedFieldsEqual(t, fmt.Sprintf("launch workspace folder %d", i), folders[i], launchReq.WorkspaceFolders[i])
 	}
-
-	if launchReq.RouteOverride == nil {
-		t.Fatal("RouteOverride was dropped from the launch request")
-	}
-	assertSameNamedFieldsEqual(t, "launch route override", *override, *launchReq.RouteOverride)
 
 	if len(launchReq.Repositories) != len(repos) {
 		t.Fatalf("Repositories length = %d, want %d", len(launchReq.Repositories), len(repos))

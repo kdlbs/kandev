@@ -58,9 +58,18 @@ func (r *Repository) updateMessageWithPayloadGuardTx(ctx context.Context, tx *sq
 	if err != nil {
 		return err
 	}
-	metadataJSON, replacement, err := reconcileShellOutputStorageTx(ctx, tx, message.ID, message.PayloadDigest, []byte(raw), metadataJSON)
+	reconciled, err := reconcileShellOutputStorageTx(
+		ctx, tx, message.ID, message.PayloadDigest, message.PayloadSize,
+		storedPayloadDigest, storedPayloadSize, []byte(raw), metadataJSON,
+	)
 	if err != nil {
 		return err
+	}
+	metadataJSON = reconciled.metadata
+	replacement := reconciled.replacement
+	if sanitized == nil {
+		message.PayloadDigest = reconciled.digest
+		message.PayloadSize = reconciled.size
 	}
 	nextType := message.Type
 	if sanitized != nil {

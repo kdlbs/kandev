@@ -14,6 +14,8 @@ import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { PlanCommentMigrationNotice } from "@/components/task/plan-comment-migration-notice";
 import { ComposerAgentStartHint } from "./composer-agent-start-hint";
 import { DynamicRouteRecovery } from "./dynamic-route-recovery";
+import { useSessionComposerRecovery } from "./session-recovery-context";
+import { RouteEventHistory } from "./route-event-history";
 import { ProviderWaitNotice } from "./provider-wait-notice";
 import { SessionDeliveryStorageNotice } from "./session-delivery-storage-notice";
 import { RemoteContinuitySummary } from "./remote-continuity-summary";
@@ -109,6 +111,7 @@ export function ComposerStatusNotices({
   isRestarting: boolean;
 }) {
   const session = panelState.session;
+  const composerRecovery = useSessionComposerRecovery(session?.id);
   const recoverySummary = session ? summaryForSession(session) : null;
   const recoveryView = session ? summarizeRecoveryView(session, recoverySummary, true) : null;
   const needsRecovery = panelState.needsRecovery || Boolean(recoveryView?.sendBlocked);
@@ -130,7 +133,11 @@ export function ComposerStatusNotices({
         health={panelState.session?.runtime_storage_health}
       />
       <TaskEnvironmentChatNotice sessionId={panelState.resolvedSessionId} />
-      <DynamicRouteRecovery session={panelState.session} />
+      <RouteEventHistory sessionId={panelState.session?.id} />
+      <DynamicRouteRecovery
+        session={panelState.session}
+        ownedByCard={Boolean(composerRecovery?.model)}
+      />
       <ComposerAgentStartHint
         show={showAgentStartHint && !isRestarting}
         needsRecovery={needsRecovery}

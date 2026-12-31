@@ -45,7 +45,6 @@ func admitHeldUserMessage(t *testing.T, svc *Service, beforeInsert func()) {
 }
 
 // @covers AC-AGENTS-WAKEUP-HOLD-001.3
-// @covers AC-UI-MESSAGE-QUEUE-AUTOMATION-CONTROLS-001.11
 func TestUserQueueAdmissionEndsWakeupHold(t *testing.T) {
 	svc := newHeldQueueFixture(t)
 	admitHeldUserMessage(t, svc, nil)
@@ -99,33 +98,3 @@ func TestQueueComposerPromptEndsStopPauseAndHold(t *testing.T) {
 }
 
 // @covers AC-UI-MESSAGE-QUEUE-AUTOMATION-CONTROLS-001.11
-// @covers AC-UI-MESSAGE-QUEUE-AUTOMATION-CONTROLS-001.12
-func TestSteerUsesStopIDFromMessageArrival(t *testing.T) {
-	const taskID, sessionID = "task-steer-stop", "session-steer-stop"
-	for _, queued := range []bool{true, false} {
-		for _, newerStop := range []bool{true, false} {
-			name := map[bool]string{true: "queued", false: "direct"}[queued] +
-				map[bool]string{true: " after newer Stop", false: ""}[newerStop]
-			t.Run(name, func(t *testing.T) {
-				svc, _ := steerDispatchService(t, taskID, sessionID)
-				if queued {
-					_, err := svc.messageQueue.QueueMessage(t.Context(), sessionID, taskID, "parked", "",
-						messagequeue.QueuedByAgent, false, nil)
-					require.NoError(t, err)
-				}
-				_, err := svc.messageQueue.PauseAutoRunForStop(t.Context(), sessionID, false)
-				require.NoError(t, err)
-				arrival := svc.CaptureUserQueueResume(t.Context(), sessionID)
-				if newerStop {
-					_, err = svc.messageQueue.PauseAutoRunForStop(t.Context(), sessionID, false)
-					require.NoError(t, err)
-				}
-
-				_, err = svc.SteerTask(messagequeue.WithResumeStopID(t.Context(), arrival.StopID),
-					taskID, sessionID, "steer", "", false, nil)
-				require.NoError(t, err)
-				require.Equal(t, !newerStop, svc.messageQueue.GetStatus(t.Context(), sessionID).AutoRun)
-			})
-		}
-	}
-}

@@ -44,12 +44,16 @@ type agentSubscriptionPanelItem struct {
 	ID                     string                                        `json:"id"`
 	SubscriberTaskID       string                                        `json:"subscriber_task_id"`
 	SubscriberSessionID    string                                        `json:"subscriber_session_id"`
+	SubscriberTaskTitle    string                                        `json:"subscriber_task_title,omitempty"`
+	SubscriberSessionName  string                                        `json:"subscriber_session_name,omitempty"`
 	TargetKind             models.AgentSubscriptionTargetKind            `json:"target_kind"`
 	TargetKey              string                                        `json:"target_key"`
 	TargetTaskID           string                                        `json:"target_task_id"`
 	TargetSessionID        string                                        `json:"target_session_id,omitempty"`
 	TargetURL              string                                        `json:"target_url,omitempty"`
 	TargetLabel            string                                        `json:"target_label,omitempty"`
+	TargetTaskTitle        string                                        `json:"target_task_title,omitempty"`
+	TargetSessionName      string                                        `json:"target_session_name,omitempty"`
 	TargetRef              json.RawMessage                               `json:"target_ref,omitempty"`
 	Mode                   models.AgentSubscriptionMode                  `json:"mode"`
 	Events                 []string                                      `json:"events"`
@@ -100,6 +104,7 @@ func (h *TaskHandlers) httpGetAgentSubscriptions(c *gin.Context) {
 		return
 	}
 	response := projectAgentSubscriptionsPanel(taskID, task.WorkspaceID, rows)
+	h.nameAgentSubscriptions(ctx, task.WorkspaceID, &response)
 
 	if h.taskPRAutomationSummaryReader != nil {
 		summaries, readErr := h.taskPRAutomationSummaryReader.ListTaskPRAutomationSummaries(ctx, taskID)
@@ -112,6 +117,107 @@ func (h *TaskHandlers) httpGetAgentSubscriptions(c *gin.Context) {
 		response.PRAutomation = append([]TaskPRAutomationSummary{}, summaries...)
 	}
 	c.JSON(http.StatusOK, response)
+}
+
+// nameAgentSubscriptions adds same-workspace task and session names to panel rows.
+func (h *TaskHandlers) nameAgentSubscriptions(
+	ctx context.Context,
+	workspaceID string,
+	response *agentSubscriptionsPanelResponse,
+) {
+	groups := [][]agentSubscriptionPanelItem{response.Watching, response.WatchedBy, response.History}
+	taskIDs, sessionTaskIDs := agentSubscriptionPanelTaskIDs(groups)
+	if len(taskIDs) == 0 {
+		return
+	}
+	tasks, err := h.service.GetTasksByIDs(ctx, taskIDs)
+	if err != nil {
+		h.logger.Warn("failed to name agent subscription targets", zap.Error(err))
+		return
+	}
+	titles := make(map[string]string, len(tasks))
+	for _, task := range tasks {
+		if task != nil && task.WorkspaceID == workspaceID {
+			titles[task.ID] = task.Title
+		}
+	}
+	names := h.agentSubscriptionSessionNames(ctx, sameWorkspaceTaskIDs(sessionTaskIDs, titles))
+	for _, group := range groups {
+		for i := range group {
+			item := &group[i]
+			if title, found := titles[item.TargetTaskID]; found && agentSubscriptionTargetsAgent(item.TargetKind) {
+				item.TargetTaskTitle = title
+				if item.TargetKind == models.AgentSubscriptionTargetSession {
+					item.TargetSessionName = names[item.TargetSessionID]
+				}
+			}
+			if title, found := titles[item.SubscriberTaskID]; found {
+				item.SubscriberTaskTitle = title
+				item.SubscriberSessionName = names[item.SubscriberSessionID]
+			}
+		}
+	}
+}
+
+func sameWorkspaceTaskIDs(taskIDs []string, titles map[string]string) []string {
+	filtered := make([]string, 0, len(taskIDs))
+	for _, taskID := range taskIDs {
+		if _, ok := titles[taskID]; ok {
+			filtered = append(filtered, taskID)
+		}
+	}
+	return filtered
+}
+
+func (h *TaskHandlers) agentSubscriptionSessionNames(ctx context.Context, taskIDs []string) map[string]string {
+	names := make(map[string]string)
+	if len(taskIDs) == 0 {
+		return names
+	}
+	sessions, err := h.service.BatchGetTaskSessionSummaryObservations(ctx, taskIDs)
+	if err != nil {
+		h.logger.Warn("failed to name agent subscription sessions", zap.Error(err))
+		return names
+	}
+	for _, group := range sessions {
+		for _, session := range group {
+			names[session.ID] = session.Name
+		}
+	}
+	return names
+}
+
+func agentSubscriptionTargetsAgent(kind models.AgentSubscriptionTargetKind) bool {
+	return kind == models.AgentSubscriptionTargetSession || kind == models.AgentSubscriptionTargetTask
+}
+
+// agentSubscriptionPanelTaskIDs returns row task IDs and tasks with session names.
+func agentSubscriptionPanelTaskIDs(groups [][]agentSubscriptionPanelItem) (tasks, sessionTasks []string) {
+	seen := make(map[string]struct{})
+	seenSession := make(map[string]struct{})
+	for _, group := range groups {
+		for _, item := range group {
+			if item.TargetTaskID != "" && agentSubscriptionTargetsAgent(item.TargetKind) {
+				addAgentSubscriptionPanelTask(&tasks, seen, item.TargetTaskID)
+				if item.TargetKind == models.AgentSubscriptionTargetSession {
+					addAgentSubscriptionPanelTask(&sessionTasks, seenSession, item.TargetTaskID)
+				}
+			}
+			if item.SubscriberTaskID != "" {
+				addAgentSubscriptionPanelTask(&tasks, seen, item.SubscriberTaskID)
+				addAgentSubscriptionPanelTask(&sessionTasks, seenSession, item.SubscriberTaskID)
+			}
+		}
+	}
+	return tasks, sessionTasks
+}
+
+func addAgentSubscriptionPanelTask(taskIDs *[]string, seen map[string]struct{}, taskID string) {
+	if _, ok := seen[taskID]; ok {
+		return
+	}
+	seen[taskID] = struct{}{}
+	*taskIDs = append(*taskIDs, taskID)
 }
 
 func (h *TaskHandlers) httpDeleteAgentSubscription(c *gin.Context) {
@@ -244,6 +350,7 @@ func projectAgentSubscriptionOccurrences(
 	projected := make(map[string]models.AgentSubscriptionOccurrence, len(occurrences))
 	for event, occurrence := range occurrences {
 		occurrence.SeenKeys = nil
+		occurrence.WakeID = ""
 		if occurrence.Pending != nil {
 			pending := *occurrence.Pending
 			pending.EntryID = ""

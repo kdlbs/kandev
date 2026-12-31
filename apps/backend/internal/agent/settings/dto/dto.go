@@ -71,6 +71,9 @@ type AgentProfileDTO struct {
 	CreatedAt   time.Time               `json:"created_at"`
 	UpdatedAt   time.Time               `json:"updated_at"`
 	Dynamic     *DynamicAgentProfileDTO `json:"dynamic,omitempty"`
+	// AccountBlockHeld is read-only runtime state for covered concrete global
+	// profiles. Nil distinguishes an unavailable runtime from a clear profile.
+	AccountBlockHeld *bool `json:"account_block_held,omitempty"`
 }
 
 // DynamicAgentProfileDTO is the versioned routing document attached to a

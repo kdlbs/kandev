@@ -225,7 +225,9 @@ async function inspectFailedStartup(options: {
   const session = new SessionPage(page);
   await session.waitForLoad();
   await expect(session.activeChat().getByTestId("session-recovery-card")).toBeVisible();
-  await expect(session.recoveryFreshButton()).toBeVisible();
+  await session.checkRecoveryAction("recovery-fresh-button", (action) =>
+    expect(action).toBeVisible(),
+  );
   const { sessions } = await apiClient.listTaskSessionDetails(taskId);
   const captured = sessions.find((entry) => entry.id === sessionId);
   if (!captured) throw new Error("initial recovery session was not persisted");
@@ -252,7 +254,7 @@ async function inspectFailedStartup(options: {
     throw new Error("failed startup is missing its original attachment or warning identity");
   }
   if (mobile) {
-    const buttonBox = await session.recoveryFreshButton().boundingBox();
+    const buttonBox = await (await session.recoveryAction("recovery-fresh-button")).boundingBox();
     expect(buttonBox?.height).toBeGreaterThanOrEqual(44);
   }
   return { imageAttachmentId, resourceAttachmentId, errorStamp: error.stamp };
@@ -317,8 +319,10 @@ async function assertUnavailableAttachment(
   const { page, apiClient, fixture, mobile, tracePath, session, recovery } = context;
   await page.goto(`/t/${fixture.taskId}`);
   await session.waitForLoad();
-  await expect(session.recoveryFreshButton()).toBeVisible();
-  await activate(session.recoveryFreshButton(), mobile);
+  await session.checkRecoveryAction("recovery-fresh-button", (action) =>
+    expect(action).toBeVisible(),
+  );
+  await activate(await session.recoveryAction("recovery-fresh-button"), mobile);
   await expect
     .poll(() => recovery.requestCounts.fresh_start ?? 0, {
       message: "the attachment preflight refusal should come from the fresh-start request",
@@ -341,7 +345,7 @@ async function assertUnavailableAttachment(
   ).toContain("original task attachments are unavailable");
   await expect(session.recoveryError()).toBeVisible();
   if (mobile) {
-    const buttonBox = await session.recoveryFreshButton().boundingBox();
+    const buttonBox = await (await session.recoveryAction("recovery-fresh-button")).boundingBox();
     expect(buttonBox?.height).toBeGreaterThanOrEqual(44);
   }
   await waitForSessionState(apiClient, {
@@ -356,7 +360,7 @@ async function assertUnavailableAttachment(
 
 async function restoreWorkspaceReadOnly(context: ScenarioContext) {
   const { apiClient, fixture, mobile, session } = context;
-  await activate(session.recoveryRestoreWorkspaceButton(), mobile);
+  await activate(await session.recoveryAction("recovery-restore-workspace-button"), mobile);
   await expect(session.activeChat().getByTestId("session-recovery-workspace-status")).toContainText(
     "read-only mode",
   );
@@ -375,7 +379,7 @@ async function startFreshAfterRestore(context: ScenarioContext) {
     model: "mock-fast",
     env_vars: [{ key: "E2E_MOCK_AGENT_ACP_TRACE_FILE", value: tracePath }],
   });
-  await activate(session.recoveryFreshButton(), mobile);
+  await activate(await session.recoveryAction("recovery-fresh-button"), mobile);
   await expect.poll(() => recovery.requestCounts.fresh_start ?? 0).toBe(2);
   await expect
     .poll(
@@ -455,7 +459,7 @@ async function assertHistoryAndDraft(context: ScenarioContext) {
   const { page, mobile, session } = context;
   await page.reload();
   await session.waitForLoad();
-  await expect(session.recoveryFreshButton()).toHaveCount(0);
+  await session.expectRecoveryActionAbsent("recovery-fresh-button");
   await expect(
     page.getByTestId("session-recovery-history").first().getByTestId("session-recovery-resolved"),
   ).toBeVisible();

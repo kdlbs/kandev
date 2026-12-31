@@ -10,6 +10,11 @@ requirements:
 
 # Provider Error Signature Classification System Design
 
+## Current boundary
+
+The standalone prefilter setting is retired. Dynamic routing plus verified dynamic ownership governs contextual classification, known-rule priority is preserved, and fixed continuation and non-route failures skip contextual enrichment. The retired child identity stays inert.
+
+
 ## Purpose and boundaries
 
 The Agents system owns provider-error classification. This design describes
@@ -180,9 +185,15 @@ new classification through their existing policies, without a new retry policy.
 
 ## Opt-in unmatched diagnostic prefilter
 
-Requirement 002 adds `features.providerKeywordContext`, off in every profile
-and restart-required. Configuration/registry/profile/frontend feature bindings
-share that identity and `KANDEV_FEATURES_PROVIDER_KEYWORD_CONTEXT`.
+Requirement 002 is governed by the resolved `features.dynamicAgentRouting`
+setting and restart-required off switch. The former
+`features.providerKeywordContext` / `KANDEV_FEATURES_PROVIDER_KEYWORD_CONTEXT`
+identity is retired: stale environment or saved values are inert and edits are
+rejected. Candidate eligibility comes from the enabled resolver and dynamic
+candidate ownership. Event enrichment requires a verified dynamic attempt;
+fixed attempts, continuations, utility and non-route paths skip keyword metadata
+lookups, history, account binding and escalation. Unknown owner or evidence
+fails closed to baseline classification.
 
 Existing injection, typed status, managed-runtime, provider-specific,
 provider-neutral and runtime-environment checks retain their order. Only an
@@ -226,8 +237,9 @@ models; a missing model stays candidate-scoped. Proven paid-account limits
 use a separate opt-in account key. Reset hints retain their
 deadline, and timed capacity/limit backoff progresses through 5, 15 and 30
 minutes. A model-qualified structured 404 holds only that model key; changing
-the configured model selects a different key. The registry's existing owner
-`ReleaseHold` operation can close a held key; no release API is added.
+the configured model selects a different key. The authenticated settings release endpoint clears one held concrete global
+profile after confirmation and reports clear versus already-clear; timed waits
+retain their one-turn actions.
 Disabled candidates ignore keyword metadata when choosing defaults and circuit
 durations, retaining the legacy circuit behavior.
 

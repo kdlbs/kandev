@@ -512,12 +512,16 @@ Policies are not offered in **Quick Chat**, **Add Sources**, or **Add Branch** f
 
 Kandev remembers draft or recently used repository, branch, executor, and profile choices. Review the restored values before submitting, especially after changing workspace.
 
-When the selected profile is dynamic, the task keeps one logical profile and one
-session tab while Kandev chooses a concrete candidate in the configured order.
-Provider errors before a result may move execution to the next configured
-candidate. Kandev does not switch candidates after an ambiguous started turn.
-If the route has no eligible candidate, wait for the current turn to settle and
-use the session's **Retry current agent** or **Try next agent** recovery action.
+When the selected profile is dynamic, the task, workflow step, utility call, or
+Office identity keeps one logical profile and one visible session tab while
+Kandev chooses a concrete candidate in the configured order. Provider errors
+before a result may move execution to the next configured candidate. Kandev
+does not switch candidates after an ambiguous started turn. If the route has no
+eligible candidate, wait for the current turn to settle and use the session's
+**Retry current agent** or **Try next agent** recovery action. When dynamic
+routing is enabled, fixed profiles also observe the shared resource wait even
+without a dynamic profile; on a fixed profile use **Try now** after a timed wait,
+or release an account hold from **Settings > Agents**.
 
 Every editable local repository row in **New Task** offers **Refresh repositories** and **Create new repository**, including populated lists and empty search results. Refresh updates the available repositories without changing your selections. It stays visible but disabled during the request.
 
@@ -815,24 +819,30 @@ Kandev keeps the file counts and names after history compaction expires the diff
 
 Saved files stay available while the remaining content is preserved. A selected file whose content is still pending shows the usual loading state. If preservation stops, the missing files report an explicit unavailable reason.
 
-By default, a running session keeps the coarse **Generating** state and queues
-another message even if Kandev detects background work. Operators can opt into
-the high-risk **Claude background prompt handoff** feature toggle for controlled
-testing. With that experiment enabled, a Claude Code session shows **Working in
-background** after its foreground yields while a recognized async subagent,
-`run_in_background` shell, or Monitor remains active. A follow-up is then sent
-immediately and the child may continue streaming. Other providers and
-foreground-generating Claude turns retain the coarse queueing behavior.
+A running session keeps the coarse **Generating** state and queues another
+message in submission order, including after a foreground yield or when an
+agent advertises `promptQueueing`. Detached background work remains available
+under **Background** for inspection without opening a second concurrent send.
+After the running turn settles, queued input drains once and the session accepts
+ordinary input normally.
 
 ### Inspect background work
 
-Select **Background** above the message box to see running jobs without
-leaving your draft. The count includes only running jobs. The list shows
-elapsed time when the agent supplies a valid start time.
+A chip above the message box shows what is running in the session, for example
+**2 agents · 2 background**. Agents are subagents that the main agent or another
+subagent started. Background jobs are other work, such as shells and monitors.
+The chip adds a failed count when an agent or a job failed after your latest
+message, and clears that count when you send a new message. The chip is absent
+when nothing runs and nothing failed recently.
+
+Select the chip to see an **Agents** section and a **Background jobs** section
+without leaving your draft. Each section appears only when it has entries. The
+list shows elapsed time when the agent supplies a valid start time.
 
 Select a job to open a central tab on desktop or a full-height view on a
-phone. Choose **View all** to open the Background Work overview. Closing
-the list, tab, or detail view leaves the job running.
+phone. Choose **View all** in the Background jobs section to open the
+Background Work overview. Closing the list, tab, or detail view leaves the job
+running.
 
 Cursor shell watches also appear as Monitor entries. An explicit ACP failure
 appears as Failed. A cancelled prompt interrupts only its watches that are still
@@ -858,29 +868,13 @@ completion. Unknown work can return to Active when new evidence arrives.
 
 Background Work is available in all managed sessions. Each provider determines
 which jobs and controls are available. Observation-only jobs have no controls.
-The Claude background prompt handoff experiment remains independent.
+Background work informs accounting and inspection only; it never relaxes prompt
+admission while a session is running.
 
 The chip never changes how a prompt is admitted. A foreground that is still
 generating keeps its normal **Queue** behavior. An idle foreground accepts an
 ordinary new prompt while earlier jobs continue, and those jobs keep their
 identity and history across the new turn.
-
-Subagent launches also stay visible as cards in chat. Copilot cards show the
-reported type, name, and description, with the prompt, result, and child tool
-calls in the expanded card. On runtimes that report child-session updates,
-OpenCode background children keep expandable cards across nested levels,
-including calls that arrive after the parent turn returns, and stay active in
-chat and Background Work until OpenCode reports an outcome. Open an OpenCode
-child in Background Work to see its tool calls under **Activity** and its
-text as it streams. Short text can wait for a newline, tool call, output buffer
-threshold, or run end before it appears. Jobs with the saved transcript and
-stream capabilities retain their text and activity in **History**; older jobs
-keep the capabilities recorded when they were created. A native session
-replacement can retire active child cards and jobs as Unknown without a child outcome.
-Other providers keep their existing result and child-call presentation. When
-Claude sends another message to a child, the card
-shows how many times it has resumed. A final report appears when the runtime
-permits Kandev to read the child's matching output file.
 
 What a job row can show depends on the agent runtime:
 
@@ -911,6 +905,38 @@ shell launch without the integration plugin, show no Stop, Interrupt, or input
 controls, and their output is labeled unavailable rather than shown as live
 logs. The launch banner in the original tool message is not live command
 output.
+
+### Follow subagents
+
+Each subagent has one line in the chat where it was launched. The line shows
+its state, title, and latest known step or result. Select the line, or select
+the agent from the chip, to read its work in its own tab on desktop or in a
+full-height view on a phone.
+
+The agent view shows the prompt, messages, tool calls, and result that the
+provider shares, and the reported model, usage, and resume count. New messages
+appear while the agent runs. Select **Load earlier** for older messages, or
+**Show in chat** to return to the launch position. **Stop** appears only while
+the agent runs and its provider supports stopping it. Closing the view leaves
+the agent running. Permission requests from a subagent stay in the main chat,
+below its line.
+
+On desktop, an **Agents** tab appears in the right panel when a subagent starts,
+without changing your selected tab. It lists the session's agents, with nested
+agents under the agent that started them. If you close the tab, it stays closed
+for that session. Reopen it from the **+** panel menu or with **View all** in
+the chip's Agents section. On a phone, choose **Views > Agents**.
+
+Two states need explanation:
+
+- **Started** means the provider confirmed a background launch but does not
+  report progress or an outcome.
+- **Unknown** means the main agent or its connection ended before the provider
+  reported an outcome. It does not mean that the agent completed.
+
+Subagents appear in the Agents list, not in Background Work. See
+[provider support](agents-and-profiles.md#inspect-agent-background-work) for what
+each agent shares.
 
 ### Prevent auto-start on open
 
@@ -1019,20 +1045,23 @@ or a backend restart stops pending automatic recovery.
 ### Prompt errors on a usable runtime
 
 When an ACP agent returns a prompt error while its process and ACP connection
-are still usable, Kandev ends that turn with a sanitized error entry and keeps
-the same native conversation. This includes generic internal, database,
+are still usable, Kandev ends that turn with a quiet error row and keeps the
+same native conversation. This includes generic internal, database,
 authentication, quota, and invalid-model errors. The composer stays available,
 so your next message runs on the existing runtime instead of starting a new
 conversation.
 
 Retention is not a retry. Kandev does not replay the failed prompt and does not
-start automatic recovery for an error class that has no existing policy. The
-task row keeps an error badge until you select **Dismiss turn error**, use the
-task menu dismissal, send a new prompt after the error appears, or select
-**Dismiss and continue**. **Dismiss and continue** sends one visible `continue`
-message to the same conversation, then acknowledges the error after the message
-is accepted. It keeps your composer draft and attachments, and it is unavailable
-while another turn or automatic recovery owns the session.
+start automatic recovery for an error class that has no existing policy. Chat
+shows one quiet row saying **The agent couldn't finish this turn.**, with the
+original failure behind **Show details** and no red text or warning surface.
+The task row keeps an error badge until you select **Dismiss** in the current
+failed-turn row, use the task menu **Dismiss turn error** action, send a new
+prompt after the error appears, or select **Continue**. **Continue** sends one
+visible `continue` message to the same conversation, then acknowledges the error
+after the message is accepted. It keeps your composer draft and attachments, and
+it is unavailable while another turn or automatic recovery owns the session.
+Older failed turns keep the sentence and **Show details** without live actions.
 A real process exit, transport loss, or recovery failure still uses the normal
 runtime recovery controls.
 
@@ -1230,7 +1259,9 @@ selection.
 
 In **List** view, compact and detailed task rows show critical, high, and low
 priority indicators after the task title on desktop and phones. Medium priority
-remains unmarked.
+remains unmarked unless you turn on **Show icon for medium priority** in
+**Settings > Preferences > Task Behavior > Conversation**. That setting also
+applies to the board and the task sidebar.
 
 Press **Cmd/Ctrl+K** and choose **Go to archived tasks** to open the current
 workspace archive. The shortcut starts with an empty search, all workflows,
@@ -1305,6 +1336,8 @@ On desktop, open **Sort** from the sidebar filter button. On a phone, open **Tas
 When tasks are grouped, expand **Group by** and use **Indent grouped tasks** to align the rows with the normal sidebar inset. It is enabled by default. Turning it off removes only the group inset; headings, counts, collapse controls, and subtask nesting remain.
 
 Expand **Task row** in sidebar filters to choose the details shown below each title and the value on the right. Choose **Nothing** on the right to hide change-request status icons; pull request numbers remain available as a separate detail. The task actions menu remains available.
+
+When a task has several repositories, its row shows the first name and the number of the others, for example `cloud-app +2`. Hover over the name to list them all. On a phone or tablet, open **Task actions** to see the list.
 
 On a phone, tap the three-dot **Task actions** button beside a sidebar task. The sheet shows the task title. Swipe up in the action list to reach actions such as **Archive**. Choose **Priority**, **Link**, or **Move to** to see its choices. Use **Back** to return to the action list or **Close** to dismiss the sheet.
 

@@ -24,7 +24,6 @@ import { cn } from "@/lib/utils";
 import { SHORTCUTS } from "@/lib/keyboard/constants";
 import { KeyboardShortcutTooltip } from "@/components/keyboard-shortcut-tooltip";
 import { useTranslation } from "react-i18next";
-import { TaskCreateDialogSupportingNotice } from "@/components/task-create-dialog-supporting-notice";
 
 type UpdateButtonProps = {
   isCreatingTask: boolean;
@@ -609,12 +608,8 @@ export const TaskCreateDialogFooter = memo(function TaskCreateDialogFooter(
 ) {
   const { t } = useTranslation();
   const {
-    isSessionMode,
-    isTaskStarted,
     isCreatingSession,
     isCreatingTask,
-    executorHint,
-    executorSourceNotice,
     onCancel,
     compactPhone,
     isMobileViewport = false,
@@ -630,44 +625,47 @@ export const TaskCreateDialogFooter = memo(function TaskCreateDialogFooter(
 
   return (
     <>
-      {!compactPhone && !isSessionMode && !isTaskStarted && (
-        <TaskCreateDialogSupportingNotice
-          executorHint={executorHint}
-          executorSourceNotice={executorSourceNotice}
-          className="md:self-center"
-        />
+      {isMobileViewport && disabledDescription && (
+        <p
+          className={`w-full text-xs ${props.submitBlockedReason || props.startBlockedReason ? "text-destructive" : "text-muted-foreground"}`}
+          data-testid="task-create-disabled-reason"
+        >
+          {disabledDescription}
+        </p>
       )}
-      <DialogClose asChild>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onCancel}
-          disabled={isCreatingSession || isCreatingTask}
-          className={`cursor-pointer max-md:min-h-11 md:w-auto ${compactPhone ? "w-auto shrink-0 px-3" : "w-full"}`}
-          data-testid="submit-cancel"
+      <div className={compactPhone ? "flex min-w-0 w-full items-center gap-2" : "contents"}>
+        <DialogClose asChild>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onCancel}
+            disabled={isCreatingSession || isCreatingTask}
+            className={`cursor-pointer max-md:min-h-11 md:w-auto ${compactPhone ? "w-auto shrink-0 px-3" : "w-full"}`}
+            data-testid="submit-cancel"
+          >
+            {t("common:cancel")}
+          </Button>
+        </DialogClose>
+        <KeyboardShortcutTooltip
+          shortcut={SHORTCUTS.SUBMIT}
+          description={disabledDescription}
+          enabled={!isMobileViewport || Boolean(disabledDescription)}
+          showShortcut={!isMobileViewport}
         >
-          {t("common:cancel")}
-        </Button>
-      </DialogClose>
-      <KeyboardShortcutTooltip
-        shortcut={SHORTCUTS.SUBMIT}
-        description={disabledDescription}
-        enabled={!isMobileViewport || Boolean(disabledDescription)}
-        showShortcut={!isMobileViewport}
-      >
-        <span
-          className={compactPhone ? "inline-flex min-w-0 flex-1" : "inline-flex w-full md:w-auto"}
-          data-testid="submit-start-agent-wrapper"
-        >
-          <SubmitAction
-            props={props}
-            showStartTask={showStartTask}
-            splitDisabled={splitDisabled}
-            altDisabled={altDisabled}
-            defaultDisabled={defaultDisabled}
-          />
-        </span>
-      </KeyboardShortcutTooltip>
+          <span
+            className={compactPhone ? "inline-flex min-w-0 flex-1" : "inline-flex w-full md:w-auto"}
+            data-testid="submit-start-agent-wrapper"
+          >
+            <SubmitAction
+              props={props}
+              showStartTask={showStartTask}
+              splitDisabled={splitDisabled}
+              altDisabled={altDisabled}
+              defaultDisabled={defaultDisabled}
+            />
+          </span>
+        </KeyboardShortcutTooltip>
+      </div>
     </>
   );
 });

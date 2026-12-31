@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/taskmemory"
 	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
 	tools "github.com/kandev/kandev/internal/tools/installer"
 	"go.uber.org/zap"
@@ -266,6 +267,7 @@ func (v *VscodeManager) startProcess(ctx context.Context, generationDone chan st
 		v.mu.Unlock()
 		return fmt.Errorf("failed to start code-server: %w", err)
 	}
+	taskmemory.PreferOOMKill(cmd.Process.Pid)
 	lifecycle, lifecycleErr := installProcessLifecycle(cmd)
 	if lifecycleErr != nil {
 		reapErr := killAndWaitStartedCommand(cmd)

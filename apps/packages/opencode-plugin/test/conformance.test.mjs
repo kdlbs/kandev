@@ -907,6 +907,7 @@ async function startBridge(behavior = "shell-outcomes") {
     protocolVersion: 1,
     leaseId,
     ready: true,
+    lastSequence: 0,
     behaviors: [{ id: behavior, version: 1 }],
   });
   const waiters = new Set();
@@ -959,6 +960,11 @@ async function startBridge(behavior = "shell-outcomes") {
         accepted: (body.events ?? []).map((event) => event.eventId),
         rejected: [],
       });
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/v1/release") {
+      await readJSON(request);
+      sendJSON(response, { released: true });
       return;
     }
     response.writeHead(404).end();

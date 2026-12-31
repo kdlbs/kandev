@@ -22,6 +22,7 @@ import type {
   SessionPromptUsagePayload,
   SessionUsageUpdatedPayload,
   SessionTodosPayload,
+  SessionRouteEventPayload,
 } from "./session-runtime-payloads";
 import type { TurnChangeSetSummary } from "./turn-changes";
 
@@ -382,6 +383,14 @@ export type SessionBackendMessageMap = {
     "session.agent_capabilities",
     AgentCapabilitiesPayload
   >;
+  "session.route_changing": BackendMessage<"session.route_changing", SessionRouteEventPayload>;
+  "session.route_changed": BackendMessage<"session.route_changed", SessionRouteEventPayload>;
+  "session.capabilities_replaced": BackendMessage<
+    "session.capabilities_replaced",
+    SessionRouteEventPayload
+  >;
+  "session.route_waiting": BackendMessage<"session.route_waiting", SessionRouteEventPayload>;
+  "session.route_pending": BackendMessage<"session.route_pending", SessionRouteEventPayload>;
   "session.models_updated": BackendMessage<"session.models_updated", SessionModelsPayload>;
   "session.model_fallback": BackendMessage<
     "session.model_fallback",
@@ -439,6 +448,10 @@ export type SessionBackendMessageMap = {
   "session.background_work.output": BackendMessage<
     "session.background_work.output",
     import("@/lib/types/background-work").WorkloadOutputChunk
+  >;
+  "session.subagent.updated": BackendMessage<
+    "session.subagent.updated",
+    import("@/lib/types/subagent-run").SubagentRunUpdate
   >;
   "message.queue.status_changed": BackendMessage<
     "message.queue.status_changed",

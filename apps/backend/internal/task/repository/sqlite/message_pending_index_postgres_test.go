@@ -28,7 +28,7 @@ func TestPostgresPendingIDIndexFreshReplayAndPlanner(t *testing.T) {
 	if !strings.Contains(strings.ToUpper(definition), "WHERE") {
 		t.Fatalf("pending-ID index definition = %q, want partial-index predicate", definition)
 	}
-	assertPostgresIndexExists(t, repo, "idx_messages_metadata_pending_id")
+	assertPostgresIndexExists(t, repo, "idx_messages_metadata_pending_id_partial")
 	clarificationBundleDefinition := assertPostgresIndexExists(t, repo, "idx_messages_clarification_bundle")
 	if !strings.Contains(clarificationBundleDefinition, "pending_id") ||
 		!strings.Contains(clarificationBundleDefinition, "task_session_id") ||

@@ -27,17 +27,6 @@ test.use({ trace: "retain-on-failure" });
 test.describe.serial("Mobile Quick Chat cancellation", () => {
   test.describe.configure({ retries: 0 });
 
-  test.beforeAll(async ({ backend }) => {
-    await backend.restart({
-      KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF: "true",
-      KANDEV_FEATURES_CLAUDE_MID_TURN_STEERING: "true",
-    });
-  });
-
-  test.afterAll(async ({ backend }) => {
-    await backend.restart();
-  });
-
   test("cancels an active Quick Chat turn through the visible touch composer control", async ({
     testPage,
     apiClient,
@@ -59,7 +48,7 @@ test.describe.serial("Mobile Quick Chat cancellation", () => {
       30_000,
     );
 
-    const quickSessionId = await waitForActiveQuickChatSupportsSteering(testPage);
+    const quickSessionId = await waitForActiveQuickChatSupportsSteering(testPage, false);
     expect(quickSessionId).toBe(started.session_id);
     await waitForActiveQuickChatForegroundActivity(testPage, "generating");
     const editor = quickChat.locator('.tiptap.ProseMirror[contenteditable="true"]:visible');

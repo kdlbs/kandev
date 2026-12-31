@@ -17,6 +17,7 @@ export type CopilotSkillBudgetFixture = {
   sessionId: string;
   tracePath: string;
   signalPath: string;
+  setupSignalPath: string;
   dispose: () => Promise<void>;
 };
 
@@ -44,6 +45,10 @@ export async function seedCopilotSkillBudgetTask(
 ): Promise<CopilotSkillBudgetFixture> {
   const tracePath = path.join(backend.tmpDir, `copilot-skill-budget-${Date.now()}.jsonl`);
   const signalPath = path.join(backend.tmpDir, `copilot-skill-budget-${Date.now()}.signal`);
+  const setupSignalPath = path.join(
+    backend.tmpDir,
+    `copilot-skill-budget-${Date.now()}.setup.signal`,
+  );
   let profileId = "";
   let taskId = "";
   const { agents } = await apiClient.listAgents();
@@ -59,6 +64,7 @@ export async function seedCopilotSkillBudgetTask(
         { key: "E2E_MOCK_AGENT_ACP_TRACE_FILE", value: tracePath },
         { key: "E2E_MOCK_COPILOT_SKILL_BUDGET", value: "true" },
         { key: "E2E_MOCK_COPILOT_SKILL_BUDGET_SIGNAL", value: signalPath },
+        { key: "E2E_MOCK_COPILOT_SKILL_BUDGET_SETUP_SIGNAL", value: setupSignalPath },
       ],
     },
   );
@@ -68,6 +74,7 @@ export async function seedCopilotSkillBudgetTask(
     if (profileId) await apiClient.deleteAgentProfile(profileId, true).catch(() => undefined);
     fs.rmSync(tracePath, { force: true });
     fs.rmSync(signalPath, { force: true });
+    fs.rmSync(setupSignalPath, { force: true });
   };
 
   try {
@@ -84,7 +91,14 @@ export async function seedCopilotSkillBudgetTask(
     );
     taskId = task.id;
     if (!task.session_id) throw new Error("Copilot skill budget task has no session ID");
-    return { taskId: task.id, sessionId: task.session_id, tracePath, signalPath, dispose };
+    return {
+      taskId: task.id,
+      sessionId: task.session_id,
+      tracePath,
+      signalPath,
+      setupSignalPath,
+      dispose,
+    };
   } catch (error) {
     await dispose();
     throw error;
@@ -156,6 +170,10 @@ export async function waitForCopilotSkillBudgetStartup(
 /** Release the idle reports only after the startup warning has committed. */
 export function signalCopilotSkillBudgetIdle(fixture: CopilotSkillBudgetFixture): void {
   fs.writeFileSync(fixture.signalPath, "idle\n");
+}
+
+export function signalCopilotSkillBudgetSetupReply(fixture: CopilotSkillBudgetFixture): void {
+  fs.writeFileSync(fixture.setupSignalPath, "ready\n");
 }
 
 export async function waitForCopilotSkillBudgetDelivery(

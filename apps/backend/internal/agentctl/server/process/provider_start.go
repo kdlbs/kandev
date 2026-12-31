@@ -11,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kandev/kandev/internal/common/taskmemory"
 	"go.uber.org/zap"
 )
 
@@ -117,6 +118,7 @@ func (m *Manager) startManagedProcessWithWorkspace(workspace bool, reservedGener
 	}
 
 	m.ClearStderrBuffer()
+	m.recordTaskMemoryStart()
 	// Start the subprocess now that pipes are connected
 	if err := m.cmd.Start(); err != nil {
 		_ = m.closeStderrPipe()
@@ -126,6 +128,7 @@ func (m *Manager) startManagedProcessWithWorkspace(workspace bool, reservedGener
 		}
 		return 0, formatAgentStartError(err, m.cfg.AgentEnv)
 	}
+	taskmemory.PreferOOMKill(m.cmd.Process.Pid)
 	processGeneration := reservedGeneration
 	if processGeneration == 0 {
 		processGeneration = m.beginManagedStartupGeneration()

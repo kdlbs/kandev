@@ -95,9 +95,9 @@ The package must:
 - Name the regression test that fails before the correction.
 - Name exact files, dependencies, acceptance conditions, and commands.
 - Use dependency waves only when they clarify implementation order.
-- For rendered UI changes, include ASCII previews in the plan and relevant UI
-  work orders per `docs/specs/guide/plans-and-work-orders.md#ascii-ui-previews`.
-  Show before/after when it explains the defect and correction.
+- For rendered UI changes, include image mocks in the plan and relevant UI
+  work orders per `docs/specs/guide/ui-mocks.md`. Show the defect and the
+  correction as before and after.
 
 Keep work orders sequential by default. A wave does not authorize delegation.
 
@@ -110,8 +110,8 @@ Before you change production or permanent test code, report:
 - Plan and work-order paths.
 - Dependency order and exact commands.
 - Risks and exclusions.
-- For UI changes, a compact inline ASCII preview of the correction, including
-  phone composition when different, and links to the full plan/work-order views.
+- For UI changes, the rendered before and after images, including the phone
+  composition when different.
 
 Then end the turn. Do not ask the user to approve the package or switch models.
 Wait for a later explicit implementation request.

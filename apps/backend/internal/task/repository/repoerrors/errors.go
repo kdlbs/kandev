@@ -255,3 +255,6 @@ var ErrWorkflowStepRoutingConflict = errors.New("workflow step routing changed w
 
 // ErrAgentSubscriptionTargetUnavailable reports a stale or ended admission target.
 var ErrAgentSubscriptionTargetUnavailable = errors.New("subscription target unavailable")
+
+// ErrAgentSubscriptionNotLinked reports a change request outside the caller's linked task targets.
+var ErrAgentSubscriptionNotLinked = errors.New("change request is not linked to the task")

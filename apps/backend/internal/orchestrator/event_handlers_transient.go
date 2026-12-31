@@ -229,6 +229,12 @@ func (s *Service) handleTransientFailure(ctx context.Context, data watcher.Agent
 		return true
 	}
 	data = s.withPromptAttemptEvidenceLocked(data)
+	classified := s.classifyKanbanFailure(data)
+	if classified.Code == routingerr.CodeAgentStorageUnavailable && !s.agentStoreFailureSessionEligible(ctx, data) {
+		noticeState.mu.Unlock()
+		releaseNoticeState()
+		return false
+	}
 	mode := recoveryModeReplay
 	var binding *continuationBinding
 	previous, _ := s.transientRetries.Load(data.SessionID)
@@ -236,7 +242,8 @@ func (s *Service) handleTransientFailure(ctx context.Context, data watcher.Agent
 	continuing := previousEntry != nil && previousEntry.mode == recoveryModeContinue
 	if continuing || !s.promptAttemptPreResultSafe(data) {
 		binding = s.continuationBindingForFailureWithPrevious(ctx, data, previousEntry)
-		if continuing && binding != nil && *binding != *previousEntry.continuation {
+		if continuing && binding != nil &&
+			(previousEntry.continuation == nil || *binding != *previousEntry.continuation) {
 			binding = nil
 		}
 		if binding != nil {
@@ -244,6 +251,10 @@ func (s *Service) handleTransientFailure(ctx context.Context, data watcher.Agent
 		}
 	}
 	if data.DynamicRouteAttempt || ((continuing || !s.promptAttemptPreResultSafe(data)) && binding == nil) {
+		refusalReason := ""
+		if continuing || !s.promptAttemptPreResultSafe(data) {
+			refusalReason = s.continuationRefusalReason(ctx, data)
+		}
 		noticeState.mu.Unlock()
 		releaseNoticeState()
 		s.logger.Debug("refusing automatic transient retry without safe prompt-attempt evidence",
@@ -252,10 +263,11 @@ func (s *Service) handleTransientFailure(ctx context.Context, data watcher.Agent
 			zap.String("task_id", data.TaskID),
 			zap.String("session_id", data.SessionID),
 			zap.String("agent_execution_id", data.AgentExecutionID),
-			zap.Uint64("prompt_generation", data.PromptGeneration))
+			zap.Uint64("prompt_generation", data.PromptGeneration),
+			zap.String("failure_code", string(classified.Code)),
+			zap.String("continuation_refusal_reason", refusalReason))
 		return false
 	}
-	classified := s.classifyKanbanFailure(data)
 	if routingerr.Decide(routingerr.ContextKanban, classified, time.Now().UTC()) != routingerr.DecisionShortRetry {
 		noticeState.mu.Unlock()
 		releaseNoticeState()
@@ -290,12 +302,18 @@ func (s *Service) handleTransientFailure(ctx context.Context, data watcher.Agent
 		retryAt = policy.windowEndsAt
 		delay = retryAt.Sub(now)
 	}
+	continuationRefusal := ""
+	if binding == nil {
+		continuationRefusal = s.continuationRefusalReason(ctx, data)
+	}
 	s.logger.Info("scheduling transient provider-error retry",
 		zap.String("task_id", data.TaskID),
 		zap.String("session_id", data.SessionID),
 		zap.Int("attempt", attempt),
 		zap.Int("max_attempts", policy.maxAttempts()),
-		zap.Duration("delay", delay))
+		zap.Duration("delay", delay),
+		zap.String("failure_code", string(classified.Code)),
+		zap.String("continuation_refusal_reason", continuationRefusal))
 
 	data.RecoveryMode = mode
 	// Emit the yellow status (against the failed turn) before completing it.
@@ -337,7 +355,7 @@ func (s *Service) handleTransientFailure(ctx context.Context, data watcher.Agent
 		s.lastTurnPrompt.Delete(data.SessionID)
 	} else {
 		s.reconcileCIAutoFixTurnBeforeCompletion(ctx, data.TaskID, data.SessionID, "")
-		s.completeTurnForSession(ctx, data.SessionID)
+		s.completeTurnForSession(withCompletionEventTime(ctx, data.EventTime), data.SessionID)
 	}
 
 	// Park the session in WAITING_FOR_INPUT (a calm, banner-less state that
@@ -359,6 +377,17 @@ func (s *Service) handleTransientFailure(ctx context.Context, data watcher.Agent
 	}
 
 	return true
+}
+
+func (s *Service) agentStoreFailureSessionEligible(ctx context.Context, data watcher.AgentEventData) bool {
+	session, err := s.repo.GetTaskSession(ctx, data.SessionID)
+	if err != nil || session == nil || session.TaskID != data.TaskID || session.IsPassthrough ||
+		session.AgentProfileID == "" || isTerminalSessionState(session.State) {
+		return false
+	}
+	task, err := s.repo.GetTask(ctx, data.TaskID)
+	return err == nil && task != nil && !task.IsFromOffice && task.ArchivedAt == nil &&
+		!models.IsAutomationTaskOrigin(task.Origin)
 }
 
 // nextTransientAttempt returns the next 1-based attempt number for a session,
@@ -536,7 +565,7 @@ func (s *Service) retryTransientPrompt(ctx context.Context, taskID, sessionID, e
 			s.retryRetainedRuntimePrompt(ctx, taskID, sessionID, retryEntry, cp)
 			return
 		case retainedRuntimeRetryLost:
-			if !retryEntry.policy.windowEndsAt.IsZero() {
+			if !retryEntry.policy.windowEndsAt.IsZero() || retryEntry.failureCode == routingerr.CodeAgentStorageUnavailable {
 				s.finishRetainedRetryWithoutDispatch(ctx, taskID, sessionID, retryEntry, "refused")
 				return
 			}
@@ -589,6 +618,7 @@ func (s *Service) retryTransientPrompt(ctx context.Context, taskID, sessionID, e
 
 	if _, err := s.promptTask(ctx, taskID, sessionID, cp.text, cp.model, cp.planMode, cp.attachments, false, launchOriginAutomatic, promptTaskOptions{
 		capacityIntent:                 turnCapacityOverride,
+		automaticReplay:                true,
 		deliveryMessageID:              cp.deliveryMessageID,
 		onAccepted:                     cp.onAccepted,
 		initialCreatePromptPassthrough: initialCreatePromptPassthrough,

@@ -378,7 +378,11 @@ func buildDockerMounts(configs []MountConfig) []mount.Mount {
 // buildHostConfig constructs a container.HostConfig from a ContainerConfig,
 // pre-built mounts, and port bindings.
 func buildHostConfig(cfg ContainerConfig, mounts []mount.Mount, portBindings network.PortMap) *container.HostConfig {
+	// The main process is not written to reap processes it did not start. Without
+	// an init, every orphan stays a zombie until the container hits its PID limit.
+	useInit := true
 	hc := &container.HostConfig{
+		Init:         &useInit,
 		Mounts:       mounts,
 		NetworkMode:  container.NetworkMode(cfg.NetworkMode),
 		AutoRemove:   cfg.AutoRemove,

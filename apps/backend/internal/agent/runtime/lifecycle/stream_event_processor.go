@@ -3,9 +3,11 @@ package lifecycle
 import (
 	"context"
 	"fmt"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 )
@@ -36,6 +38,9 @@ type streamEventProcessor struct {
 	progress          *streamProjectionProgress
 	events            chan streamEventAdmission
 	done              chan struct{}
+	projectedCursor   atomic.Uint64
+	failedSequence    atomic.Uint64
+	lastEventTime     time.Time
 
 	closeOnce sync.Once
 	errMu     sync.Mutex
@@ -43,8 +48,54 @@ type streamEventProcessor struct {
 }
 
 type streamEventAdmission struct {
-	event    agentctl.AgentEvent
-	accepted chan struct{}
+	event      agentctl.AgentEvent
+	receivedAt time.Time
+	accepted   chan struct{}
+}
+
+const (
+	streamEventDelayThresholdMS int64 = 2000
+	maxStreamEventAgeDuration         = time.Duration(1 << 62)
+)
+
+// streamEventTimeFor converts a transport age into a backend production time.
+// Ages below the delay threshold, negative ages, and missing ages use the
+// receipt time; a wrong age can therefore never produce a future time.
+func streamEventTimeFor(receivedAt time.Time, deliveryAgeMS int64) time.Time {
+	receivedAt = receivedAt.UTC()
+	if deliveryAgeMS < streamEventDelayThresholdMS {
+		return receivedAt
+	}
+	age := maxStreamEventAgeDuration
+	if maxAgeMS := int64(maxStreamEventAgeDuration / time.Millisecond); deliveryAgeMS <= maxAgeMS {
+		age = time.Duration(deliveryAgeMS) * time.Millisecond
+	}
+	eventTime := receivedAt.Add(-age)
+	if !eventTime.Before(receivedAt) {
+		return receivedAt
+	}
+	return eventTime
+}
+
+func (p *streamEventProcessor) stampEventTime(event agentctl.AgentEvent, receivedAt time.Time) agentctl.AgentEvent {
+	if receivedAt.IsZero() {
+		receivedAt = time.Now().UTC()
+	}
+	eventTime := streamEventTimeFor(receivedAt, event.DeliveryAgeMS)
+	if p != nil && !isUnagedSetupFrame(event) {
+		lastMicro := p.lastEventTime.Truncate(time.Microsecond)
+		if !p.lastEventTime.IsZero() && !eventTime.Truncate(time.Microsecond).After(lastMicro) {
+			eventTime = p.lastEventTime.Add(time.Microsecond)
+		}
+		p.lastEventTime = eventTime
+	}
+	event.EventTime = eventTime
+	return event
+}
+
+func isUnagedSetupFrame(event agentctl.AgentEvent) bool {
+	return event.DeliveryAgeMS == 0 &&
+		(event.Type == streams.EventTypeAgentCapabilities || event.Type == streams.EventTypeAuthRequired)
 }
 
 type streamEventBatch struct {
@@ -81,8 +132,45 @@ func newStreamEventProcessor(
 	return processor
 }
 
+func (p *streamEventProcessor) setReplayCursor(cursor uint64) {
+	if p == nil {
+		return
+	}
+	p.projectedCursor.Store(cursor)
+	p.progress.advanceProcessed(cursor)
+}
+
+func (p *streamEventProcessor) recordProjected(sequence uint64) {
+	if p == nil || sequence == 0 {
+		return
+	}
+	p.progress.advanceProcessed(sequence)
+	for {
+		current := p.projectedCursor.Load()
+		if sequence <= current {
+			return
+		}
+		if !p.projectedCursor.CompareAndSwap(current, sequence) {
+			continue
+		}
+		if p.execution != nil {
+			p.execution.noteStreamProjectionProgress(p.startupGeneration, sequence)
+		}
+		return
+	}
+}
+
+func (p *streamEventProcessor) noteFailedSequence(sequence uint64) {
+	if p == nil || sequence == 0 {
+		return
+	}
+	p.failedSequence.CompareAndSwap(0, sequence)
+}
+
 func (p *streamEventProcessor) enqueue(event agentctl.AgentEvent) bool {
-	admission := streamEventAdmission{event: event, accepted: make(chan struct{})}
+	admission := streamEventAdmission{
+		event: event, receivedAt: time.Now().UTC(), accepted: make(chan struct{}),
+	}
 	select {
 	case p.events <- admission:
 		p.progress.enqueued()
@@ -140,7 +228,9 @@ func (p *streamEventProcessor) run() {
 			if !p.waitForAdmission(admission) {
 				return
 			}
-			if err := p.handleEvent(batch, admission.event); err != nil {
+			event := p.stampEventTime(admission.event, admission.receivedAt)
+			if err := p.handleEvent(batch, event); err != nil {
+				p.noteFailedSequence(admission.event.DeliverySequence)
 				p.fail(err)
 				return
 			}
@@ -165,6 +255,7 @@ func (p *streamEventProcessor) handleEvent(batch *streamEventBatch, event agentc
 	if prepared.duplicate {
 		p.manager.scheduleDurableDeliveryAck(p.execution, p.client, prepared.event)
 		p.progress.completed(1)
+		p.recordProjected(prepared.event.DeliverySequence)
 		return nil
 	}
 	if !p.batchable(prepared) {
@@ -177,6 +268,7 @@ func (p *streamEventProcessor) handleEvent(batch *streamEventBatch, event agentc
 			)
 			if err == nil {
 				p.progress.completed(1)
+				p.recordProjected(prepared.event.DeliverySequence)
 			}
 			return err
 		}
@@ -185,6 +277,7 @@ func (p *streamEventProcessor) handleEvent(batch *streamEventBatch, event agentc
 		)
 		if err == nil {
 			p.progress.completed(1)
+			p.recordProjected(prepared.event.DeliverySequence)
 		}
 		return err
 	}
@@ -219,11 +312,16 @@ func (p *streamEventProcessor) flushBatch(batch *streamEventBatch) error {
 		return nil
 	}
 	count := len(batch.items)
+	firstSequence := batch.items[0].event.DeliverySequence
+	lastSequence := batch.items[count-1].event.DeliverySequence
 	err := p.manager.commitPreparedAgentEvents(
 		p.ctx, p.execution, batch.items, p.delivery, p.client, p.startupGeneration, p.attempt,
 	)
-	if err == nil {
+	if err != nil {
+		p.noteFailedSequence(firstSequence)
+	} else {
 		p.progress.completed(uint64(count))
+		p.recordProjected(lastSequence)
 	}
 	batch.items = nil
 	batch.bytes = 0

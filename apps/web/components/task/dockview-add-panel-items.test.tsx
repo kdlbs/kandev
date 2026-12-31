@@ -20,6 +20,7 @@ const {
   mockListTaskCanvases,
   mockAddCanvasPanel,
   mockAddBackgroundWorkPanel,
+  mockAddAgentsPanel,
 } = vi.hoisted(() => ({
   mockAddMRPanel: vi.fn(),
   mockAddPRPanel: vi.fn(),
@@ -28,6 +29,7 @@ const {
   mockListTaskCanvases: vi.fn(),
   mockAddCanvasPanel: vi.fn(),
   mockAddBackgroundWorkPanel: vi.fn(),
+  mockAddAgentsPanel: vi.fn(),
 }));
 
 const mockDockviewStore = vi.hoisted(() => ({
@@ -49,6 +51,7 @@ const mockDockviewStore = vi.hoisted(() => ({
   addReviewPanel: mockAddReviewPanel,
   addTerminalPanel: vi.fn(),
   addBackgroundWorkPanel: mockAddBackgroundWorkPanel,
+  addAgentsPanel: mockAddAgentsPanel,
 }));
 const CENTER_GROUP_ID = mockDockviewStore.centerGroupId;
 const SECONDARY_GROUP_ID = "group-secondary";
@@ -260,6 +263,7 @@ beforeEach(() => {
   mockAddReviewPanel.mockClear();
   mockAddTodosPanel.mockClear();
   mockAddBackgroundWorkPanel.mockClear();
+  mockAddAgentsPanel.mockClear();
 });
 
 afterEach(() => cleanup());
@@ -735,5 +739,24 @@ describe("AddPanelMenuItems — Background Work", () => {
   it("hides the entry for passthrough sessions", () => {
     renderMenu({ isPassthrough: true });
     expect(screen.queryByTestId(BACKGROUND_WORK_MENU_ITEM)).toBeNull();
+  });
+});
+
+describe("AddPanelMenuItems — Agents", () => {
+  it("reopens the fixed Agents panel for the active session", () => {
+    renderMenu();
+    fireEvent.click(screen.getByTestId("add-panel-agents"));
+
+    expect(mockAddAgentsPanel).toHaveBeenCalledWith({ sessionId: "session-1" });
+  });
+
+  it("stays available without agents", () => {
+    renderMenu();
+    expect(screen.getByTestId("add-panel-agents")).toBeTruthy();
+  });
+
+  it("hides the entry for passthrough sessions", () => {
+    renderMenu({ isPassthrough: true });
+    expect(screen.queryByTestId("add-panel-agents")).toBeNull();
   });
 });

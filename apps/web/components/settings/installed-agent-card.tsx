@@ -1,33 +1,19 @@
 "use client";
 
-import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import Link from "@/components/routing/app-link";
-import {
-  IconChevronDown,
-  IconLoader2,
-  IconLock,
-  IconPlus,
-  IconRefresh,
-  IconSettings,
-} from "@tabler/icons-react";
-import { Badge } from "@kandev/ui/badge";
+import { IconLoader2 } from "@tabler/icons-react";
 import { NotInstalledBadge } from "@/components/settings/record-badges";
-import { Button } from "@kandev/ui/button";
 import { Card } from "@kandev/ui/card";
 import { Collapsible, CollapsibleContent } from "@kandev/ui/collapsible";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useCollapsedAgentBlocks } from "@/hooks/domains/settings/use-collapsed-agent-blocks";
 import { AgentLogo } from "@/components/agent-logo";
 import { AgentLifecycleBadge } from "@/components/settings/agent-lifecycle-badge";
-import { AgentLoginDialog } from "@/components/settings/agent-login-dialog";
-import { AgentHostSetupActions } from "@/components/settings/agent-host-setup-actions";
-import { AntigravityLoginDialog } from "@/components/settings/antigravity-login-dialog";
-import { AgentRuntimeUpdateControl } from "@/components/settings/agent-runtime-update-control";
-import { settingsActionClassName } from "@/components/settings/settings-control";
-import { HostShellDialog } from "@/components/settings/host-shell-dialog";
+import { AgentSignInAction } from "@/components/settings/agent-sign-in-action";
 import { isHostSetupAgent } from "@/lib/host-setup-agent";
+import { cn } from "@/lib/utils";
+import { agentReadiness, readinessReasonKeys, type AgentReadiness } from "@/lib/agent-readiness";
 import type { AgentSetupCheck } from "@/hooks/domains/settings/use-agent-setup";
 import type {
   AgentUpdateJob,
@@ -40,10 +26,17 @@ import type {
   Agent,
   AgentDiscovery,
   AntigravityRuntimeVariant,
+  CapabilityStatus,
   HostSetup,
   RuntimeUpdate,
 } from "@/lib/types/http";
-import { AgentRuntimeInfo } from "./agent-runtime-summary";
+import { AgentRowActions } from "./agent-row-actions";
+import {
+  AgentCollapseControl,
+  OpenCodeReinstallAction,
+  ProfileCountLabel,
+  agentExpandControlId,
+} from "./installed-agent-card-actions";
 
 type Props = {
   agent: AgentDiscovery;
@@ -51,9 +44,14 @@ type Props = {
   displayName: string;
   profileCreationDisabled?: boolean;
   /** Capability status from the host utility probe ("ok", "auth_required", etc.). */
-  capabilityStatus?: string;
+  capabilityStatus?: CapabilityStatus;
   hostSetup?: HostSetup;
   setupCheck?: AgentSetupCheck;
+  /**
+   * The readiness result the page resolved, with its group retained across
+   * checks. Without it the card classifies its own inputs.
+   */
+  readiness?: AgentReadiness;
   canManage?: boolean;
   onCheckHostSetup?: () => Promise<unknown>;
   runtimeVariant?: AntigravityRuntimeVariant;
@@ -81,22 +79,17 @@ type Props = {
    */
   onOpenRuntime?: (agentName: string, opener: HTMLElement) => void;
   /**
-   * Called when the auth/shell dialog closes so the page can refresh
-   * discovery + availability. Without this the yellow lock stays put even
-   * after a successful sign-in, making the recovery flow look broken.
+   * Called when a sign-in surface completes so the page can refresh discovery
+   * and availability. Without this the Sign in button stays after success.
    */
   onAuthComplete?: () => void;
   /** Opens the install catalogue focused on a missing managed OpenCode runtime. */
   reinstallHref?: string;
   /** The agent's profiles sub-list, rendered inside the group card. */
   children?: ReactNode;
+  /** Border and corner classes that frame the row inside its readiness group. */
+  className?: string;
 };
-
-function authTooltipKey(antigravityLogin: boolean, loginAvailable: boolean): string {
-  if (antigravityLogin) return "agents:authRequiredOpenAntigravityLogin";
-  if (loginAvailable) return "agents:authRequiredOpenLoginTerminal";
-  return "agents:authRequiredOpenShell";
-}
 
 function safelyToggleCollapsedAgent(
   setCollapsed: ReturnType<typeof useCollapsedAgentBlocks>["setCollapsed"],
@@ -110,292 +103,191 @@ function safelyToggleCollapsedAgent(
   }
 }
 
-function InstalledAgentIdentity({
-  agent,
-  displayName,
-  configured,
-  probing,
-  authRequired,
-  loginAvailable,
-  antigravityLogin,
-  onAuthClick,
-  runtimeVariant,
-}: {
-  agent: AgentDiscovery;
-  displayName: string;
-  configured: boolean;
-  probing: boolean;
-  authRequired: boolean;
-  loginAvailable: boolean;
-  antigravityLogin: boolean;
-  onAuthClick: () => void;
-  runtimeVariant?: AntigravityRuntimeVariant;
-}) {
+/** The short reason an Other agent is not ready. Empty for other groups and for not-installed agents, which show their own badge. */
+function ReadinessReasonText({ readiness }: { readiness: AgentReadiness }) {
   const { t } = useTranslation();
-  return (
-    <div className="space-y-1">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <AgentLogo agentName={agent.name} size={20} className="shrink-0" />
-        <h4 className="min-w-0 truncate text-lg font-semibold">{displayName}</h4>
-        <AgentLifecycleBadge agentName={agent.name} />
-        {agent.supports_mcp && <Badge variant="secondary">MCP</Badge>}
-        {configured && <Badge variant="outline">{t("agents:configured")}</Badge>}
-        {/* Its profiles are still listed and editable below, so the card has to
-            say why none of them can run. */}
-        {!agent.available && <NotInstalledBadge />}
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          {probing && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  data-testid={`probing-icon-${agent.name}`}
-                  className="flex items-center text-muted-foreground cursor-help"
-                  aria-label={t("agents:checkingAuthentication")}
-                >
-                  <IconLoader2 className="h-3.5 w-3.5 animate-spin" />
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{t("agents:checkingCapabilitiesAndAuth")}</TooltipContent>
-            </Tooltip>
-          )}
-          {authRequired && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={onAuthClick}
-                  data-testid={`auth-icon-${agent.name}`}
-                  className="flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-amber-500 cursor-pointer hover:bg-amber-500/10 md:min-h-0 md:min-w-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-                  aria-label={t("agents:authenticationRequired")}
-                >
-                  <IconLock className="h-3.5 w-3.5" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent>{t(authTooltipKey(antigravityLogin, loginAvailable))}</TooltipContent>
-            </Tooltip>
-          )}
-        </div>
-      </div>
-      {agent.name === "antigravity-acp" && runtimeVariant !== "cli" && (
-        <a
-          href="https://antigravity.google/docs/cli"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex h-7 cursor-pointer items-center text-xs text-primary underline underline-offset-4 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-          data-testid="antigravity-cli-setup-guide"
-        >
-          {t("agents:antigravityCLISetupGuide")}
-        </a>
-      )}
-    </div>
-  );
-}
-
-/**
- * The header's collapse toggle. Sized and styled exactly like the runtime
- * update trigger it sits beside (`ghost` + `icon`, grey only on hover, 44px on
- * touch, 28px from `sm` up) so the action cluster reads as one row. The
- * profiles body is a `CollapsibleContent` driven by this button (no Radix
- * trigger — the trigger would live outside the root, so the button owns the
- * state transition).
- */
-function AgentCollapseControl({
-  agentName,
-  displayName,
-  isCollapsed,
-  onToggle,
-}: {
-  agentName: string;
-  displayName: string;
-  isCollapsed: boolean;
-  onToggle: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      // The ghost variant paints `aria-expanded:bg-muted`, which would give a
-      // permanent grey while expanded — this button uses aria-expanded as a
-      // disclosure state, not a select/trigger visual. Keep it transparent at
-      // rest and grey only on hover, matching the update trigger beside it.
-      className="cursor-pointer active:scale-95 aria-expanded:bg-transparent hover:bg-muted!"
-      onClick={onToggle}
-      data-testid={`collapse-agent-${agentName}`}
-      aria-expanded={!isCollapsed}
-      aria-label={
-        isCollapsed
-          ? t("agents:expandAgentProfiles", { name: displayName })
-          : t("agents:collapseAgentProfiles", { name: displayName })
-      }
-    >
-      <IconChevronDown
-        className={`size-4 transition-transform ${isCollapsed ? "" : "rotate-180"}`}
-      />
-    </Button>
-  );
-}
-
-/**
- * The profile count shown in the header while the block is collapsed — the
- * same copy the profile list's first line normally shows, so a collapsed block
- * never hides how many profiles the agent has (or that it has none yet). Renders
- * left of the update and collapse buttons.
- */
-function CollapsedCountLabel({ agentName, count }: { agentName: string; count: number }) {
-  const { t } = useTranslation();
-  const label = count === 0 ? t("agents:noProfilesYetShort") : t("agents:profileCount", { count });
+  const keys = readinessReasonKeys(readiness);
+  if (keys.length === 0) return null;
   return (
     <span
-      className="min-w-0 text-sm text-muted-foreground"
-      data-testid={`collapsed-count-${agentName}`}
+      className="min-w-0 truncate text-sm text-muted-foreground"
+      data-testid="agent-readiness-reason"
     >
-      {label}
+      {keys.map((key) => t(key)).join(" ")}
     </span>
   );
 }
 
-/**
- * The header's primary action: "New profile" once the agent has a saved
- * record with profiles, "Setup Profile" otherwise (create mode when a saved
- * record exists so the first profile is drafted).
- */
-function AgentProfileActionButton({
-  agentName,
-  configured,
-  hasAgentRecord,
-  agentHref,
-  disabled,
+function InstalledAgentIdentity({
+  agent,
+  displayName,
+  profileCount,
+  probing,
+  readiness,
+  crowded,
 }: {
-  agentName: string;
-  configured: boolean;
-  hasAgentRecord: boolean;
-  agentHref: string;
-  disabled: boolean;
+  agent: AgentDiscovery;
+  displayName: string;
+  profileCount: number;
+  probing: boolean;
+  readiness: AgentReadiness;
+  /** Check progress sits in the row, so a phone row has less space. */
+  crowded: boolean;
 }) {
   const { t } = useTranslation();
-  if (disabled) {
-    return (
-      <Button
-        type="button"
-        disabled
-        title={t("agents:nativeCodexUnavailable")}
-        className={settingsActionClassName("cursor-not-allowed")}
-        data-testid={`profile-unavailable-${agentName}`}
-      >
-        {t("agents:nativeCodexUnavailableShort")}
-      </Button>
-    );
-  }
-  if (configured) {
-    return (
-      <Button className={settingsActionClassName("cursor-pointer")} asChild>
-        <Link href={`${agentHref}?mode=create`} data-testid={`new-profile-${agentName}`}>
-          <IconPlus className="mr-2 h-4 w-4" />
-          {t("agents:newProfile")}
-        </Link>
-      </Button>
-    );
-  }
-  // Keep the setup action for agents without a usable profile. A saved record
-  // needs create mode so its first profile is drafted.
   return (
-    <Button className={settingsActionClassName("cursor-pointer")} asChild>
-      <Link
-        href={hasAgentRecord ? `${agentHref}?mode=create` : agentHref}
-        data-testid={`setup-profile-${agentName}`}
-      >
-        <IconSettings className="mr-2 h-4 w-4" />
-        {t("agents:setupProfile")}
-      </Link>
-    </Button>
+    <div className="flex min-w-0 flex-1 basis-0 items-center gap-2 overflow-hidden">
+      <AgentLogo agentName={agent.name} size={16} className="shrink-0" />
+      <h4 className="min-w-0 shrink truncate text-base font-semibold">{displayName}</h4>
+      <AgentLifecycleBadge agentName={agent.name} />
+      <ProfileCountLabel
+        agentName={agent.name}
+        count={profileCount}
+        yieldsWhenNarrow={profileCount === 0 || crowded}
+      />
+      {/* The profiles are still listed and editable, so the row has to say why none can run. */}
+      {!agent.available && <NotInstalledBadge />}
+      <ReadinessReasonText readiness={readiness} />
+      {probing && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              data-testid={`probing-icon-${agent.name}`}
+              className="flex shrink-0 items-center text-muted-foreground cursor-help"
+              aria-label={t("agents:checkingAuthentication")}
+            >
+              <IconLoader2 className="h-3.5 w-3.5 animate-spin" />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>{t("agents:checkingCapabilitiesAndAuth")}</TooltipContent>
+        </Tooltip>
+      )}
+    </div>
   );
 }
 
+function checkedHostSetup(card: Props) {
+  return card.setupCheck?.status === "checked" ? card.setupCheck.setup : undefined;
+}
+
+function codexRevision(card: Props) {
+  const { agent } = card;
+  if (agent.name !== "codex-acp" && agent.name !== "codex-app-server") return undefined;
+  return (checkedHostSetup(card) ?? card.hostSetup)?.runtime_revision;
+}
+
+/** The row's sign-in control for host setup agents and provider sign-in agents. */
+function InstalledAgentSignIn({ card, readiness }: { card: Props; readiness: AgentReadiness }) {
+  const { agent, displayName, runtimeVariant } = card;
+  const hostAgent = isHostSetupAgent(agent.name);
+  return (
+    <AgentSignInAction
+      agentName={agent.name}
+      displayName={displayName}
+      canManage={card.canManage ?? false}
+      showSignIn={readiness.group === "sign-in" && !readiness.checking}
+      checking={hostAgent && readiness.checking}
+      checkFailed={hostAgent && readiness.checkFailed}
+      revision={codexRevision(card)}
+      loginCommand={card.loginCommand ?? agent.login_command}
+      runtimeVariant={runtimeVariant}
+      onCheckSignIn={hostAgent ? card.onCheckHostSetup : undefined}
+      onSignedIn={() => (hostAgent ? card.onCheckHostSetup?.() : card.onAuthComplete?.())}
+      getFallbackFocus={() => document.getElementById(agentExpandControlId(agent.name))}
+    />
+  );
+}
+
+/** The row's action cluster: sign-in when needed, reinstall, inline actions and the collapse chevron. */
 function InstalledAgentActions({
   card,
+  readiness,
   isCollapsed,
   onToggle,
 }: {
   card: Props;
+  readiness: AgentReadiness;
   isCollapsed: boolean;
   onToggle: () => void;
 }) {
-  const { agent, displayName, savedAgent, runtimeUpdate, runtimeUpdateStatus, runtimeVariant } =
-    card;
-  const profileCount = savedAgent?.profiles.length ?? 0;
+  const { agent, displayName, runtimeUpdate, runtimeUpdateStatus, runtimeVariant } = card;
+  // The details button alone fits beside the name; anything more does not.
+  const crowded =
+    readiness.group === "sign-in" ||
+    isHostSetupAgent(agent.name) ||
+    Boolean(card.canManage && runtimeUpdate?.supported) ||
+    Boolean(card.reinstallHref);
   return (
-    <div className="flex min-w-0 w-full flex-wrap items-center justify-end gap-2 md:w-auto">
-      {isCollapsed && <CollapsedCountLabel agentName={agent.name} count={profileCount} />}
-      {card.reinstallHref && (
-        <OpenCodeReinstallAction agentName={agent.name} href={card.reinstallHref} />
-      )}
-      <AgentRuntimeInfo
-        agent={agent}
-        displayName={displayName}
-        runtime={runtimeUpdate}
-        status={runtimeUpdateStatus}
-        runtimeVariant={runtimeVariant}
-      />
-      <RuntimeVersionControl {...card} />
-      <AgentCollapseControl
-        agentName={agent.name}
-        displayName={displayName}
-        isCollapsed={isCollapsed}
-        onToggle={onToggle}
-      />
-      <AgentProfileActionButton
-        agentName={agent.name}
-        configured={profileCount > 0}
-        hasAgentRecord={Boolean(savedAgent)}
-        agentHref={`/settings/agents/${encodeURIComponent(agent.name)}`}
-        disabled={card.profileCreationDisabled ?? false}
-      />
-    </div>
+    <>
+      {/* A narrow row has no room for several actions beside the name, so they get their own line. */}
+      <div
+        className={cn(
+          "flex shrink-0 flex-wrap items-center gap-1",
+          crowded && "@max-md:order-last @max-md:basis-full @max-md:pl-6",
+        )}
+      >
+        <InstalledAgentSignIn card={card} readiness={readiness} />
+        {card.reinstallHref && (
+          <OpenCodeReinstallAction agentName={agent.name} href={card.reinstallHref} />
+        )}
+        <AgentRowActions
+          agent={agent}
+          displayName={displayName}
+          canManage={card.canManage ?? false}
+          runtimeUpdate={runtimeUpdate}
+          runtimeUpdateStatus={runtimeUpdateStatus}
+          runtimeVariant={runtimeVariant}
+          onOpenRuntime={card.onOpenRuntime}
+          // A failed check already offers Check again beside its message.
+          onCheckSignIn={
+            isHostSetupAgent(agent.name) && !readiness.checkFailed
+              ? card.onCheckHostSetup
+              : undefined
+          }
+          checkingSignIn={readiness.checking}
+        />
+      </div>
+      <div className="flex shrink-0 items-center">
+        <AgentCollapseControl
+          agentName={agent.name}
+          displayName={displayName}
+          isCollapsed={isCollapsed}
+          onToggle={onToggle}
+        />
+      </div>
+    </>
   );
 }
 
-function InstalledAgentHostSetup({
-  agent,
-  displayName,
-  hostSetup,
-  loginCommand,
-  canManage,
-  setupCheck,
-  onCheckHostSetup,
-}: Pick<
-  Props,
-  | "agent"
-  | "displayName"
-  | "hostSetup"
-  | "loginCommand"
-  | "canManage"
-  | "setupCheck"
-  | "onCheckHostSetup"
->) {
-  if (!agent.available || !onCheckHostSetup) return null;
+/** Antigravity's CLI setup guide, shown under the header until the CLI runtime is in use. */
+function AntigravityCliGuide({
+  agentName,
+  runtimeVariant,
+}: {
+  agentName: string;
+  runtimeVariant?: AntigravityRuntimeVariant;
+}) {
+  const { t } = useTranslation();
+  if (agentName !== "antigravity-acp" || runtimeVariant === "cli") return null;
   return (
-    <div className="border-t px-3 py-2">
-      <AgentHostSetupActions
-        agentName={agent.name}
-        displayName={displayName}
-        available={agent.available}
-        hostSetup={hostSetup}
-        loginCommand={loginCommand}
-        canManage={canManage ?? false}
-        check={setupCheck}
-        onCheckSignIn={onCheckHostSetup}
-      />
+    <div className="px-3 pb-2 pl-9">
+      <a
+        href="https://antigravity.google/docs/cli"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex h-7 cursor-pointer items-center text-xs text-primary underline underline-offset-4 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+        data-testid="antigravity-cli-setup-guide"
+      >
+        {t("agents:antigravityCLISetupGuide")}
+      </a>
     </div>
   );
 }
 
 /**
- * Card rendered under "Installed Agents" - links to the agent's page (its
- * profile list) once configured, or straight into profile creation otherwise.
- * Surfaces a yellow lock icon when the capability probe reports
- * `auth_required`. Clicking the lock opens a PTY login dialog if the agent
- * type has a registered LoginCommand.
+ * One agent row in its readiness group, with its profiles in the expanded area.
+ * Its sign-in control comes from the readiness result: one Sign in button in
+ * the sign-in group, and the reason in the Other group.
  */
 export function InstalledAgentCard(props: Props) {
   const {
@@ -405,201 +297,56 @@ export function InstalledAgentCard(props: Props) {
     capabilityStatus,
     hostSetup,
     setupCheck,
-    canManage = false,
-    onCheckHostSetup,
     runtimeVariant,
-    loginCommand: resolvedLoginCommand,
-    onAuthComplete,
     children,
+    className,
   } = props;
+  const readiness =
+    props.readiness ??
+    agentReadiness({
+      agentName: agent.name,
+      available: agent.available,
+      hostSetup,
+      capabilityStatus,
+      setupCheck,
+    });
   const { collapsed, setCollapsed } = useCollapsedAgentBlocks();
-  const isCollapsed = collapsed(agent.name);
-  const configured = Boolean(savedAgent && savedAgent.profiles.length > 0);
-  const [loginOpen, setLoginOpen] = useState(false);
-  const [shellOpen, setShellOpen] = useState(false);
-  const [antigravityLoginOpen, setAntigravityLoginOpen] = useState(false);
-  const authRequired =
-    !isHostSetupAgent(agent.name) &&
-    capabilityStatus === "auth_required" &&
-    hostSetup?.state !== "sign_in_required";
+  // An absent stored choice follows the group: Ready starts expanded, the rest collapsed.
+  const isCollapsed = collapsed(agent.name, readiness.group !== "ready");
+  const profileCount = savedAgent?.profiles.length ?? 0;
   const probing = capabilityStatus === "probing";
-  const loginCommand = resolvedLoginCommand ?? agent.login_command;
-  const loginAvailable = Boolean(loginCommand);
-  const antigravityAgent = agent.name === "antigravity-acp";
-  const antigravityStandaloneLogin = antigravityAgent && runtimeVariant === "standalone";
-
-  // Either we have a registered login command (open the dedicated login PTY)
-  // or we don't (open a plain host shell so the user can explore via
-  // `<agent> --help`, run their own auth recipe, etc.).
-  const handleAuthClick = () => {
-    if (antigravityStandaloneLogin) setAntigravityLoginOpen(true);
-    else if (loginAvailable) setLoginOpen(true);
-    else setShellOpen(true);
-  };
 
   return (
     <Card
       id={`installed-agent-${agent.name}`}
-      className="min-w-0 scroll-mt-4 gap-0 py-0"
+      className={`min-w-0 scroll-mt-4 gap-0 py-0 ${className ?? ""}`}
       data-testid={`agent-group-${agent.name}`}
+      data-readiness-group={readiness.group}
     >
-      {/* Header section: identity + agent-level actions. */}
-      <div
-        className="flex min-w-0 flex-col items-start justify-between gap-2 px-3 py-2.5 md:flex-row md:flex-wrap md:items-center"
-        data-testid={`agent-card-header-${agent.name}`}
-      >
-        <div className="min-w-0 w-full md:w-auto md:flex-1">
+      <div className="@container px-3 py-2.5" data-testid={`agent-card-header-${agent.name}`}>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <InstalledAgentIdentity
             agent={agent}
             displayName={displayName}
-            configured={configured}
+            profileCount={profileCount}
             probing={probing}
-            authRequired={authRequired}
-            loginAvailable={loginAvailable}
-            antigravityLogin={antigravityStandaloneLogin}
-            onAuthClick={handleAuthClick}
-            runtimeVariant={runtimeVariant}
+            readiness={readiness}
+            crowded={readiness.checking}
+          />
+          <InstalledAgentActions
+            card={props}
+            readiness={readiness}
+            isCollapsed={isCollapsed}
+            onToggle={() => safelyToggleCollapsedAgent(setCollapsed, agent.name, isCollapsed)}
           />
         </div>
-        <InstalledAgentActions
-          card={props}
-          isCollapsed={isCollapsed}
-          onToggle={() => safelyToggleCollapsedAgent(setCollapsed, agent.name, isCollapsed)}
-        />
       </div>
-      <InstalledAgentHostSetup
-        agent={agent}
-        displayName={displayName}
-        hostSetup={hostSetup}
-        loginCommand={loginCommand}
-        canManage={canManage}
-        setupCheck={setupCheck}
-        onCheckHostSetup={onCheckHostSetup}
-      />
+      <AntigravityCliGuide agentName={agent.name} runtimeVariant={runtimeVariant} />
       {/* Profiles area: full-bleed below the header, split off by a 1px border.
           Hidden while the card is collapsed. */}
       <Collapsible open={!isCollapsed}>
         <CollapsibleContent>{children}</CollapsibleContent>
       </Collapsible>
-      <AuthDialogs
-        agent={agent}
-        loginOpen={loginOpen}
-        setLoginOpen={setLoginOpen}
-        shellOpen={shellOpen}
-        setShellOpen={setShellOpen}
-        loginAvailable={loginAvailable}
-        runtimeVariant={runtimeVariant}
-        loginCommand={loginCommand}
-        antigravityLoginOpen={antigravityLoginOpen}
-        setAntigravityLoginOpen={setAntigravityLoginOpen}
-        onAuthComplete={onAuthComplete}
-      />
     </Card>
   );
-}
-
-function OpenCodeReinstallAction({ agentName, href }: { agentName: string; href: string }) {
-  const { t } = useTranslation();
-  return (
-    <Button asChild variant="outline" className={settingsActionClassName("cursor-pointer")}>
-      <Link href={href} data-testid={`reinstall-${agentName}`}>
-        <IconRefresh className="mr-2 h-4 w-4" />
-        {t("agents:reinstallOpenCode")}
-      </Link>
-    </Button>
-  );
-}
-
-function RuntimeVersionControl({
-  agent,
-  displayName,
-  runtimeUpdate,
-  runtimeUpdateStatus,
-  updateJob,
-  installJob,
-  onPreview,
-  onUpdate,
-  onOpenRuntime,
-}: Pick<
-  Props,
-  | "agent"
-  | "displayName"
-  | "runtimeUpdate"
-  | "runtimeUpdateStatus"
-  | "updateJob"
-  | "installJob"
-  | "onPreview"
-  | "onUpdate"
-  | "onOpenRuntime"
->) {
-  if (!runtimeUpdate?.supported || !onPreview || !onUpdate) return null;
-  return (
-    <AgentRuntimeUpdateControl
-      agentName={agent.name}
-      displayName={displayName}
-      runtimeUpdate={runtimeUpdate}
-      runtimeUpdateStatus={runtimeUpdateStatus}
-      job={updateJob}
-      installJob={installJob}
-      onPreview={onPreview}
-      onUpdate={onUpdate}
-      onOpen={onOpenRuntime ? (opener) => onOpenRuntime(agent.name, opener) : undefined}
-    />
-  );
-}
-
-function AuthDialogs({
-  agent,
-  loginOpen,
-  setLoginOpen,
-  shellOpen,
-  setShellOpen,
-  loginAvailable,
-  runtimeVariant,
-  loginCommand,
-  antigravityLoginOpen,
-  setAntigravityLoginOpen,
-  onAuthComplete,
-}: {
-  agent: AgentDiscovery;
-  loginOpen: boolean;
-  setLoginOpen: (open: boolean) => void;
-  shellOpen: boolean;
-  setShellOpen: (open: boolean) => void;
-  loginAvailable: boolean;
-  runtimeVariant?: AntigravityRuntimeVariant;
-  loginCommand?: AgentDiscovery["login_command"];
-  antigravityLoginOpen: boolean;
-  setAntigravityLoginOpen: (open: boolean) => void;
-  onAuthComplete?: () => void;
-}) {
-  if (agent.name === "antigravity-acp") {
-    if (runtimeVariant === "standalone") {
-      return (
-        <AntigravityLoginDialog
-          open={antigravityLoginOpen}
-          onOpenChange={setAntigravityLoginOpen}
-          onComplete={onAuthComplete}
-        />
-      );
-    }
-  }
-  if (loginAvailable) {
-    return (
-      <AgentLoginDialog
-        open={loginOpen}
-        onOpenChange={setLoginOpen}
-        agentName={agent.name}
-        description={loginCommand?.description}
-        command={loginCommand?.cmd}
-        variants={loginCommand?.variants}
-        runtimeVariant={runtimeVariant}
-        onLoginSuccess={onAuthComplete}
-        refreshModelsOnDone={
-          agent.name === "minimax-acp" || agent.name === "grok-acp" || runtimeVariant === "cli"
-        }
-      />
-    );
-  }
-  return <HostShellDialog open={shellOpen} onOpenChange={setShellOpen} onClose={onAuthComplete} />;
 }

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"time"
 
+	"github.com/kandev/kandev/internal/common/taskmemory"
 	"go.uber.org/zap"
 )
 
@@ -21,6 +22,7 @@ func runACPCommandWithOutput(ctx context.Context, cmd *exec.Cmd, log *zap.Logger
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
+	taskmemory.PreferOOMKill(cmd.Process.Pid)
 	lifecycle, err := installACPCommandLifecycle(cmd)
 	if err != nil {
 		acpCommandLogger(log).Warn("failed to install ACP command lifecycle; falling back to process-tree cleanup",

@@ -491,6 +491,7 @@ func buildLifecycleLaunchRequest(
 		InterruptedSubmissionID:       req.InterruptedSubmissionID,
 		InterruptedStreamID:           req.InterruptedStreamID,
 		InterruptedHarnessGeneration:  req.InterruptedHarnessGeneration,
+		RestartSynthesizedRestore:     req.RestartSynthesizedRestore,
 		CandidateExecutionID:          req.CandidateExecutionID,
 		OnExecutionAllocated:          req.OnExecutionAllocated,
 		WorkspaceID:                   req.WorkspaceID,
@@ -585,7 +586,6 @@ func buildLifecycleLaunchRequest(
 	}
 	launchReq.WorkspaceFolders = lifecycleWorkspaceFolders(req.WorkspaceFolders)
 	launchReq.ProjectWorkspace = lifecycleProjectWorkspace(req.ProjectWorkspace)
-	launchReq.RouteOverride = lifecycleRouteOverride(req.RouteOverride)
 	launchReq.Repositories = lifecycleRepoLaunchSpecs(req.Repositories)
 	return launchReq
 }
@@ -621,21 +621,6 @@ func lifecycleWorkspaceFolders(folders []executor.WorkspaceFolderSpec) []lifecyc
 		})
 	}
 	return result
-}
-
-func lifecycleRouteOverride(override *executor.RouteOverride) *lifecycle.RouteOverride {
-	if override == nil {
-		return nil
-	}
-	return &lifecycle.RouteOverride{
-		ExecutionProfileID: override.ExecutionProfileID,
-		ProviderID:         override.ProviderID,
-		Model:              override.Model,
-		Tier:               override.Tier,
-		Mode:               override.Mode,
-		Flags:              override.Flags,
-		Env:                override.Env,
-	}
 }
 
 func lifecycleRepoLaunchSpecs(repos []executor.RepoSpec) []lifecycle.RepoLaunchSpec {
@@ -1053,16 +1038,6 @@ func (a *lifecycleAdapter) PromptAgentWithDispatchCallbackAndSubmissionID(
 	return &executor.PromptResult{StopReason: result.StopReason, AgentMessage: result.AgentMessage}, nil
 }
 
-// Compile-time guard for the steer capability. The executor selects the steer
-// path by asserting the agent manager to its unexported
-// steerAgentWithDispatchCallback interface (internal/orchestrator/executor); that
-// assertion fails silently at runtime if this method's signature drifts,
-// disabling every production steer. Pin the exact shape here so drift is a build
-// error, not a runtime regression.
-var _ interface {
-	SteerAgentWithDispatchCallback(context.Context, string, string, []v1.MessageAttachment, bool, func()) (*executor.PromptResult, error)
-} = (*lifecycleAdapter)(nil)
-
 var _ interface {
 	StopPromptBeforeDispatch(context.Context, string) (bool, error)
 } = (*lifecycleAdapter)(nil)
@@ -1073,22 +1048,6 @@ var _ interface {
 	RegisterInitialPromptCompletionCallback(string, func()) error
 	RegisterInitialPromptDispatchCallbacks(string, func(), func()) error
 } = (*lifecycleAdapter)(nil)
-
-// SteerAgentWithDispatchCallback forwards a mid-turn steer to the lifecycle
-// manager. Without it the executor's steer path type-assertion fails and every
-// eligible steer returns ErrPromptDispatchCallbackUnsupported, so the production
-// agent-manager client must satisfy the steerAgentWithDispatchCallback capability
-// exactly as it does the ordinary dispatch-callback prompt.
-func (a *lifecycleAdapter) SteerAgentWithDispatchCallback(ctx context.Context, agentInstanceID string, prompt string, attachments []v1.MessageAttachment, dispatchOnly bool, onDispatched func()) (*executor.PromptResult, error) {
-	result, err := a.mgr.SteerAgentWithDispatchCallback(ctx, agentInstanceID, prompt, attachments, dispatchOnly, onDispatched)
-	if err != nil {
-		return nil, err
-	}
-	return &executor.PromptResult{
-		StopReason:   result.StopReason,
-		AgentMessage: result.AgentMessage,
-	}, nil
-}
 
 // CancelAgent interrupts the current agent turn without terminating the process.
 func (a *lifecycleAdapter) CancelAgent(ctx context.Context, sessionID string) error {
@@ -1192,6 +1151,10 @@ func (a *lifecycleAdapter) IsAgentReadyForPrompt(ctx context.Context, sessionID 
 
 func (a *lifecycleAdapter) RecoverAgentPromptStream(ctx context.Context, sessionID string) error {
 	return a.mgr.RecoverAgentPromptStream(ctx, sessionID)
+}
+
+func (a *lifecycleAdapter) CatchUpAgentPromptStream(ctx context.Context, sessionID string) error {
+	return a.mgr.CatchUpAgentPromptStream(ctx, sessionID)
 }
 
 func (a *lifecycleAdapter) RecoverSilentRestoreCandidateStream(ctx context.Context, sessionID, executionID, nativeID string) error {
@@ -1559,6 +1522,12 @@ var _ taskhandlers.AtomicQueuedPromptCoordinator = (*orchestratorWrapper)(nil)
 var _ orchestrator.DeliverySubmissionPromptStarter = (*orchestratorWrapper)(nil)
 var _ orchestrator.DirectPromptStarterWithDeliverySubmission = (*orchestratorWrapper)(nil)
 
+// CatchUpSessionStream gives delayed durable output a bounded chance to finish
+// before a message handler opens a new turn.
+func (w *orchestratorWrapper) CatchUpSessionStream(ctx context.Context, sessionID string) error {
+	return w.svc.CatchUpSessionStream(ctx, sessionID)
+}
+
 // PromptTask forwards directly to the orchestrator service.
 // Attachments (images) are passed through to the agent.
 func (w *orchestratorWrapper) PromptTask(ctx context.Context, taskID, taskSessionID, prompt, model string, planMode bool, attachments []v1.MessageAttachment, dispatchOnly bool) (*orchestrator.PromptResult, error) {
@@ -1901,18 +1870,6 @@ func (w *orchestratorWrapper) ForegroundActivity(sessionID string) v1.Foreground
 	return w.svc.ForegroundActivity(sessionID)
 }
 
-func (w *orchestratorWrapper) SteerEligible(sessionID string, state models.TaskSessionState) bool {
-	return w.svc.SteerEligible(sessionID, state)
-}
-
-func (w *orchestratorWrapper) SteerTask(ctx context.Context, taskID, sessionID, prompt, model string, planMode bool, attachments []v1.MessageAttachment) (*orchestrator.PromptResult, error) {
-	return w.svc.SteerTask(ctx, taskID, sessionID, prompt, model, planMode, attachments)
-}
-
-func (w *orchestratorWrapper) SteerRecordedMessage(ctx context.Context, taskID, sessionID, prompt, model string, planMode bool, attachments []v1.MessageAttachment) (*orchestrator.PromptResult, error) {
-	return w.svc.SteerRecordedMessage(ctx, taskID, sessionID, prompt, model, planMode, attachments)
-}
-
 // subagentContextAdapter adapts the task service to the
 // orchestrator.SubagentContextRecorder interface.
 type subagentContextAdapter struct {
@@ -2238,6 +2195,9 @@ func (a *messageCreatorAdapter) CreatePermissionRequestMessage(ctx context.Conte
 		presentation = models.PermissionPresentationInteractive
 	}
 	metadata[models.PermissionPresentationMetadataKey] = string(presentation)
+	if messageOptions.ParentToolCallID != "" {
+		metadata["parent_tool_call_id"] = messageOptions.ParentToolCallID
+	}
 	if messageOptions.Decision != nil {
 		metadata["permission_decision"] = messageOptions.Decision
 		metadata["status"] = string(models.PermissionStatusApproved)

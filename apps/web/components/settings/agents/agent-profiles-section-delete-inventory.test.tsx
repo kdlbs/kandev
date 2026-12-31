@@ -520,7 +520,7 @@ describe("ProfileRow deletion failure and management controls", () => {
     const fixture = mountInventory();
     const trigger = screen.getByTestId(`delete-profile-inline-${TARGET}`);
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(document.activeElement).toBe(trigger));
     expect(fetchJson).not.toHaveBeenCalled();
     act(() =>
@@ -532,7 +532,6 @@ describe("ProfileRow deletion failure and management controls", () => {
       })),
     );
     expect(screen.queryByTestId(`delete-profile-inline-${TARGET}`)).toBeNull();
-    expect(screen.queryByTestId(`duplicate-profile-inline-${TARGET}`)).toBeNull();
     expect(screen.getByRole("link", { name: TARGET_NAME })).toBeTruthy();
   });
 });

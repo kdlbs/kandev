@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
@@ -29,6 +30,24 @@ func (m *unattachedWorkflowAgentManager) SetWorkflowInvocationID(context.Context
 }
 
 func newWorkflowEndpointHoldFixture(t *testing.T) (
+	*Service,
+	*sqliterepo.Repository,
+	*mockAgentManager,
+	*models.TaskSession,
+	*wfmodels.WorkflowStep,
+	*serviceBackedMessageCreator,
+) {
+	t.Helper()
+	return newRoutedStepFixture(t, func(manager *mockAgentManager) executor.AgentManagerClient {
+		return &unattachedWorkflowAgentManager{mockAgentManager: manager, reason: "unsupported"}
+	})
+}
+
+// newRoutedStepFixture builds a task whose step needs a completion signal and
+// whose session owns the current visit.
+func newRoutedStepFixture(
+	t *testing.T, wrap func(*mockAgentManager) executor.AgentManagerClient,
+) (
 	*Service,
 	*sqliterepo.Repository,
 	*mockAgentManager,
@@ -78,8 +97,7 @@ func newWorkflowEndpointHoldFixture(t *testing.T) (
 		State: v1.TaskStateInProgress,
 	}
 	manager := &mockAgentManager{repoForExecutionLookup: repo, isAgentRunning: true}
-	managerWithMissingEndpoint := &unattachedWorkflowAgentManager{mockAgentManager: manager, reason: "unsupported"}
-	svc := createTestServiceWithScheduler(repo, steps, tasks, managerWithMissingEndpoint)
+	svc := createTestServiceWithScheduler(repo, steps, tasks, wrap(manager))
 	queueRepo := newWorkflowStartPromptSQLiteRepository(t, repo)
 	svc.messageQueue = messagequeue.NewService(queueRepo, messagequeue.DefaultMaxPerSession, testLogger())
 	creator := newServiceBackedMessageCreator(repo)

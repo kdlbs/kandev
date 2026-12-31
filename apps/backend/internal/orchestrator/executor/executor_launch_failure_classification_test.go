@@ -496,6 +496,19 @@ func TestBootstrapFailureProjection(t *testing.T) {
 	}
 }
 
+func TestContributionFetchLaunchFailureProjection(t *testing.T) {
+	executor := &Executor{}
+	const detail = "contribution source fetch failed: Git authentication is required"
+	report := executor.buildLastAgentError(
+		context.Background(), "task-1", "task-repo-1", &lifecycle.BootstrapFailure{Detail: detail},
+	)
+	require.Equal(t, detail, report.Details)
+	require.Equal(t, []string{models.RecoveryActionRetryLaunch}, report.RecoveryActions)
+	require.Len(t, report.Causes, 1)
+	require.Equal(t, models.AgentErrorCauseCodeUnknown, report.Causes[0].Code)
+	require.Equal(t, detail, report.Causes[0].Detail)
+}
+
 func TestBootstrapFailureHistoryRepairRunsAfterAcceptedCommitError(t *testing.T) {
 	repo := newMockRepository()
 	repo.sessions["session-repair"] = &models.TaskSession{

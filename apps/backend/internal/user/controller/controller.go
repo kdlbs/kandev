@@ -121,6 +121,7 @@ func (c *Controller) UpdateUserSettings(ctx context.Context, req dto.UpdateUserS
 		UnreadDivider:                     req.UnreadDivider,
 		UnreadTaskDot:                     req.UnreadTaskDot,
 		UnreadTaskDotHideDelaySeconds:     req.UnreadTaskDotHideDelaySeconds,
+		ShowMediumPriorityIcon:            req.ShowMediumPriorityIcon,
 		AgentGeneratedTaskTitles:          req.AgentGeneratedTaskTitles,
 		PromptSuggestions:                 req.PromptSuggestions,
 		AutoFocusNewTasks:                 req.AutoFocusNewTasks,
@@ -200,8 +201,15 @@ func systemMetricsDisplayPatch(patch *dto.SystemMetricsDisplaySettingsPatch) *se
 		return nil
 	}
 	return &service.SystemMetricsDisplaySettingsPatch{
-		ShowInTopbar: patch.ShowInTopbar,
-		Simplified:   patch.Simplified,
+		ShowInTopbar:          patch.ShowInTopbar,
+		Simplified:            patch.Simplified,
+		SessionVisibility:     patch.SessionVisibility,
+		Labels:                patch.Labels,
+		Indicator:             patch.Indicator,
+		Rings:                 patch.Rings,
+		Values:                patch.Values,
+		SessionDetailsTrigger: patch.SessionDetailsTrigger,
+		CollectAllSessions:    patch.CollectAllSessions,
 	}
 }
 

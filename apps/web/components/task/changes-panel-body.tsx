@@ -232,6 +232,7 @@ export function ChangesPanelBody(props: ChangesPanelBodyProps) {
             restoration={props.workspaceRestoration}
             onRetry={props.onRestoreWorkspace}
             retryDisabled={props.restoreWorkspaceDisabled}
+            contentKind="changes"
           />
         ) : (
           <>
@@ -241,6 +242,7 @@ export function ChangesPanelBody(props: ChangesPanelBodyProps) {
                 onRetry={props.onRestoreWorkspace}
                 retryDisabled={props.restoreWorkspaceDisabled}
                 compact
+                contentKind="changes"
               />
             )}
             <ChangesPanelTimeline

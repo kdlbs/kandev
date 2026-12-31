@@ -166,141 +166,55 @@ describe("FeatureTogglesSettings", () => {
 });
 
 describe("FeatureTogglesSettings organization dependency", () => {
-  it("explains the prerequisite and blocks saving while organizations are on without authentication", () => {
+  it("links to installation controls and blocks enabling Organizations while saved Auth is off", () => {
     render(
       <TooltipProvider>
         <FeatureTogglesSettings
-          initialFlags={[authFlag(true), organizationsFlag(true)]}
+          initialFlags={[authFlag(false), organizationsFlag(false)]}
           restartCapability={null}
         />
       </TooltipProvider>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: AUTH_TOGGLE_LABEL }));
+    expect(screen.queryByRole("button", { name: AUTH_TOGGLE_LABEL })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL }));
 
-    expect(screen.getByTestId("feature-toggle-dependency-notice").textContent).toContain(
-      "Enable Authentication & users first.",
+    const notice = screen.getByTestId("feature-toggle-dependency-notice");
+    expect(notice.textContent).toContain("Enable Authentication & users first.");
+    expect(notice.querySelector("a")?.getAttribute("href")).toBe(
+      "/settings/system/installation-controls",
     );
     expect(saveContributor?.canSave).toBe(false);
     expect(saveContributor?.invalidReason).toBe("Enable Authentication & users first.");
   });
 
-  it("saves authentication before organizations when enabling both", async () => {
+  it("saves an Organizations change without submitting hidden stable controls", async () => {
     updateRuntimeFlagMock.mockResolvedValue({ flags: [] });
+    const sshFlag = flagState({
+      key: "features.sshConnectionManager",
+      env_var: "KANDEV_FEATURES_SSH_CONNECTION_MANAGER",
+      label: "SSH connection manager",
+      kind: "feature",
+      stability: "stable",
+      override_value: true,
+      effective_value: true,
+      source: "default",
+    });
     render(
       <TooltipProvider>
         <FeatureTogglesSettings
-          initialFlags={[authFlag(false), organizationsFlag(false)]}
+          initialFlags={[authFlag(true), organizationsFlag(false), sshFlag]}
           restartCapability={null}
         />
       </TooltipProvider>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: AUTH_TOGGLE_LABEL }));
+    expect(screen.queryByTestId("feature-toggle-features.sshConnectionManager")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL }));
     if (!saveContributor) throw new Error(SAVE_CONTRIBUTOR_MISSING);
     await saveContributor.save(saveContributor.revision);
 
-    expect(updateRuntimeFlagMock.mock.calls.map(([key]) => key)).toEqual([
-      "features.auth",
-      "features.multiTenancy",
-    ]);
-  });
-
-  it("saves organizations before authentication when disabling both", async () => {
-    updateRuntimeFlagMock.mockResolvedValue({ flags: [] });
-    render(
-      <TooltipProvider>
-        <FeatureTogglesSettings
-          initialFlags={[authFlag(true), organizationsFlag(true)]}
-          restartCapability={null}
-        />
-      </TooltipProvider>,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: AUTH_TOGGLE_LABEL }));
-    fireEvent.click(screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL }));
-    if (!saveContributor) throw new Error(SAVE_CONTRIBUTOR_MISSING);
-    await saveContributor.save(saveContributor.revision);
-
-    expect(updateRuntimeFlagMock.mock.calls.map(([key]) => key)).toEqual([
-      "features.multiTenancy",
-      "features.auth",
-    ]);
-  });
-});
-
-describe("FeatureTogglesSettings organization dependency save recovery", () => {
-  it("reloads saved state when a multi-flag save fails partway", async () => {
-    const savedAuth = authFlag(true);
-    updateRuntimeFlagMock
-      .mockResolvedValueOnce({ flags: [savedAuth, organizationsFlag(true)] })
-      .mockRejectedValueOnce(new Error("conflict"));
-    fetchRuntimeFlagsMock.mockResolvedValue({
-      flags: [savedAuth, organizationsFlag(true)],
-    });
-    render(
-      <TooltipProvider>
-        <FeatureTogglesSettings
-          initialFlags={[authFlag(false), organizationsFlag(false)]}
-          restartCapability={null}
-        />
-      </TooltipProvider>,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: AUTH_TOGGLE_LABEL }));
-    fireEvent.click(screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL }));
-    if (!saveContributor) throw new Error(SAVE_CONTRIBUTOR_MISSING);
-    await expect(saveContributor.save(saveContributor.revision)).rejects.toThrow("conflict");
-
-    expect(fetchRuntimeFlagsMock).toHaveBeenCalledTimes(1);
-    expect(toastMock).toHaveBeenCalledWith({
-      title: "Feature toggles could not be saved",
-      description: "conflict",
-      variant: "error",
-    });
-    const organizationsToggle = screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL });
-    expect(organizationsToggle.getAttribute("aria-pressed")).toBe("true");
-  });
-
-  it("preserves edits made while a failed save was in flight", async () => {
-    const firstSave = deferred<{ flags: RuntimeFlagState[] }>();
-    const savedAuth = authFlag(true);
-    const savedOrganizations = organizationsFlag(true);
-    updateRuntimeFlagMock
-      .mockReturnValueOnce(firstSave.promise)
-      .mockRejectedValueOnce(new Error("conflict"));
-    fetchRuntimeFlagsMock.mockResolvedValue({ flags: [savedAuth, savedOrganizations] });
-    render(
-      <TooltipProvider>
-        <FeatureTogglesSettings
-          initialFlags={[authFlag(false), organizationsFlag(false)]}
-          restartCapability={null}
-        />
-      </TooltipProvider>,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: AUTH_TOGGLE_LABEL }));
-    fireEvent.click(screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL }));
-    if (!saveContributor) throw new Error(SAVE_CONTRIBUTOR_MISSING);
-    const save = saveContributor.save(saveContributor.revision);
-    await waitFor(() => expect(updateRuntimeFlagMock).toHaveBeenCalledTimes(1));
-
-    // A newer draft edit must survive the recovery reload.
-    fireEvent.click(screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL }));
-    firstSave.resolve({ flags: [savedAuth, savedOrganizations] });
-    await expect(save).rejects.toThrow("conflict");
-
-    await waitFor(() => expect(fetchRuntimeFlagsMock).toHaveBeenCalledTimes(1));
-    const authToggle = screen.getByRole("button", { name: AUTH_TOGGLE_LABEL });
-    const organizationsToggle = screen.getByRole("button", { name: ORGANIZATIONS_TOGGLE_LABEL });
-    expect(authToggle.getAttribute("aria-pressed")).toBe("true");
-    expect(organizationsToggle.getAttribute("aria-pressed")).toBe("false");
-    expect(toastMock).toHaveBeenCalledWith({
-      title: "Feature toggles could not be saved",
-      description: "conflict",
-      variant: "error",
-    });
+    expect(updateRuntimeFlagMock.mock.calls.map(([key]) => key)).toEqual(["features.multiTenancy"]);
   });
 });
 
@@ -396,7 +310,7 @@ function authFlag(enabled: boolean): RuntimeFlagState {
     label: "Authentication & users",
     description: "Requires every visitor to sign in.",
     kind: "feature",
-    stability: "experimental",
+    stability: "stable",
     risk_level: "high",
     risk_description: "Turning this on locks the instance behind a login.",
     default_value: false,
@@ -445,12 +359,4 @@ function flagState(overrides: Partial<RuntimeFlagState> = {}): RuntimeFlagState 
     mutable: true,
     ...overrides,
   };
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((promiseResolve) => {
-    resolve = promiseResolve;
-  });
-  return { promise, resolve };
 }

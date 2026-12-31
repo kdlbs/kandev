@@ -31,7 +31,18 @@ export function surfaceActionClassName(
     : `${controlSizingClassName("standard")} max-w-48 gap-1.5 px-2`;
 }
 
-export function surfaceActionGlyphClassName(surface: PluginActionSurfaceName): string {
+/** Matches the neighbouring rows: borderless in the composer sheet, framed in menus. */
+export function surfaceActionRowClassName(surface: PluginActionSurfaceName): string {
+  const inset = surface === "composer" ? "px-2" : "px-3";
+  return `min-h-11 w-full max-w-none justify-start gap-3 ${inset} text-left text-sm`;
+}
+
+export function surfaceActionGlyphClassName(
+  surface: PluginActionSurfaceName,
+  row?: boolean,
+): string {
+  // Plugin glyphs stay 16px; the margin keeps row labels aligned with 14px host icons.
+  if (row && surface === "composer") return "size-4 -mx-px";
   switch (surface) {
     case "sidebar":
       return "size-3.5";

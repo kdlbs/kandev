@@ -16,7 +16,33 @@ import {
   type RecentTaskSwitcherController,
 } from "./recent-task-switcher-hooks";
 import type { RecentTaskDisplayItem } from "./recent-task-switcher-model";
+import { RepositoryCountLabel } from "./task-repository-names";
 import { useTranslation } from "react-i18next";
+
+function RepositoryBadge({ item }: { item: RecentTaskDisplayItem }) {
+  if (item.repositories && item.repositories.length > 1) {
+    return (
+      <Badge
+        asChild
+        variant="outline"
+        data-testid="recent-task-switcher-badge-repository"
+        className="max-w-[11rem]"
+      >
+        <RepositoryCountLabel names={item.repositories} />
+      </Badge>
+    );
+  }
+  if (!item.repositoryPath) return null;
+  return (
+    <Badge
+      variant="outline"
+      data-testid="recent-task-switcher-badge-repository"
+      className="max-w-[11rem] truncate"
+    >
+      {item.repositoryPath}
+    </Badge>
+  );
+}
 
 function TaskBadges({ item }: { item: RecentTaskDisplayItem }) {
   const { t } = useTranslation();
@@ -31,15 +57,7 @@ function TaskBadges({ item }: { item: RecentTaskDisplayItem }) {
           {t(item.statusBadge.labelKey)}
         </Badge>
       )}
-      {item.repositoryPath && (
-        <Badge
-          variant="outline"
-          data-testid="recent-task-switcher-badge-repository"
-          className="max-w-[11rem] truncate"
-        >
-          {item.repositoryPath}
-        </Badge>
-      )}
+      <RepositoryBadge item={item} />
       {item.workflowName && (
         <Badge
           variant="secondary"

@@ -241,7 +241,7 @@ func (a *Adapter) convertToolCallUpdateForGeneration(
 	}
 
 	toolKind := string(tc.Kind)
-	toolName := resolveToolCallIdentity(toolKind, tc.Name, tc.Meta)
+	toolName := resolveToolCallIdentity(a.agentID, toolKind, tc.Name, tc.Meta)
 	normalizedPayload := a.normalizer.NormalizeToolCall(toolName, args)
 	if frame, ok := a.dialect.parseMCPToolCall(tc.Name, tc.Meta, tc.RawInput); ok && a.mcpToolCallFrameTrusted(sessionID, frame) {
 		toolName = frame.name
@@ -1203,7 +1203,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 			}
 			delete(a.activeToolCalls, emittedToolCallID)
 			a.deleteToolCallNameLocked(sessionID, toolCallID)
-			a.forgetPromptHandoffToolLocked(emittedToolCallID)
+			a.forgetToolCallLineageLocked(emittedToolCallID)
 		}
 		// Also drop tracked Monitor: this terminal update is the
 		// agent-emitted close, so the prompt-end sweep must not re-emit a
@@ -1329,9 +1329,16 @@ func (a *Adapter) enrichSubagentResultLocked(
 	backgroundBeforeEnrichment := snapshotClaudeBackgroundWork(payload, resumedClaudeSubagent)
 	a.normalizer.EnrichSubagentResult(payload, meta, rawOutput)
 	restoreBackgroundWork(payload, backgroundBeforeEnrichment)
+	if a.agentID == grokAgentID {
+		applyGrokLaunchDetachedFallbackLocked(payload, rawOutput, isTerminal, status)
+		a.reconcileGrokSubagentCardLocked(payload, emittedToolCallID)
+	}
 	a.updateCopilotSubagentCallLocked(sessionID, emittedToolCallID, payload, isTerminal)
 	if isTerminal && a.agentID == codexAgentID && strings.TrimSpace(payload.SubagentTask().Status) == "" {
 		fillCodexStatus(payload.SubagentTask(), status)
+	}
+	if isTerminal && status == toolStatusError {
+		fillSubagentFailureReason(payload.SubagentTask(), rawOutput)
 	}
 	if payload.BackgroundWork() != nil && !resumedClaudeSubagent {
 		stampSubagentBackgroundWork(payload, a.agentID)
@@ -1340,6 +1347,18 @@ func (a *Adapter) enrichSubagentResultLocked(
 	a.trackClaudeSubagentCallLocked(sessionID, emittedToolCallID, promptGeneration, payload)
 	if isTerminal && a.agentID == codexAgentID && codexSubagentPayloadTerminal(payload) {
 		a.markCodexSubagentTerminalLocked(sessionID, emittedToolCallID)
+	}
+}
+
+// fillSubagentFailureReason keeps the error text of a failed launch as its
+// result. The text is a plain string or an array of text blocks.
+func fillSubagentFailureReason(subagent *streams.SubagentTaskPayload, rawOutput any) {
+	if subagent.ResultText != "" {
+		return
+	}
+	subagent.ResultText = toolErrorText(rawOutput, nil)
+	if subagent.ResultText == "" {
+		subagent.ResultText = contentBlocksText(rawOutput)
 	}
 }
 
@@ -1400,13 +1419,18 @@ func (a *Adapter) markCodexSubagentTerminalLocked(sessionID, emittedToolCallID s
 }
 
 // resolveToolCallIdentity keeps the programmatic tool name across updates that
-// omit it, falling back to Claude metadata before the ACP kind.
-func resolveToolCallIdentity(kind string, name *string, meta map[string]any) string {
+// omit it, falling back to provider metadata before the ACP kind.
+func resolveToolCallIdentity(agentID, kind string, name *string, meta map[string]any) string {
 	if name != nil && strings.TrimSpace(*name) != "" {
 		return strings.TrimSpace(*name)
 	}
 	if metaName := claudeMetaToolName(meta); metaName != "" {
 		return metaName
+	}
+	if agentID == grokAgentID {
+		if metaName := grokMetaToolName(meta); metaName != "" {
+			return metaName
+		}
 	}
 	return kind
 }
@@ -1454,6 +1478,10 @@ func (a *Adapter) resolveUpdateToolNameLocked(
 		resolved = strings.TrimSpace(*name)
 	} else if metaName := claudeMetaToolName(meta); metaName != "" {
 		resolved = metaName
+	} else if a.agentID == grokAgentID {
+		if metaName := grokMetaToolName(meta); metaName != "" {
+			resolved = metaName
+		}
 	}
 	if resolved == "" {
 		resolved = a.toolCallNames[toolCallNameKey(sessionID, toolCallID)]

@@ -6,10 +6,13 @@ import type {
   ConfigurationCommandResult,
 } from "@/lib/types/backend";
 import type { ConversationChangedPayload } from "@/lib/types/session-events";
+import type { ResourceHistory, ResourceSessionPage } from "@/lib/types/session-resources";
+import type { ResourceDemandPayload } from "@/lib/ws/resource-demand";
 import type { ConnectionStatus } from "@/lib/types/connection";
 import { generateUUID } from "@/lib/utils";
 import { createDebugLogger, isDebug } from "@/lib/debug/log";
 import { dispatchToPluginWsHandlers } from "@/lib/ws/plugin-bridge";
+import { ResourceDemandRegistry } from "@/lib/ws/resource-demand";
 import { createDeliveryProfileCollector } from "@/lib/ws/delivery-profile";
 import {
   isWebSocketRequestTimeoutError,
@@ -426,6 +429,39 @@ export class WebSocketClient {
   private runSubscriptionReady = new Set<string>();
   private runSubscriptionReadyListeners = new Map<string, Map<symbol, () => void>>();
   private systemMetricsSubscriptionCount = 0;
+  private systemMetricsActive = false;
+  private resourceRejectedListeners = new Set<(payload: ResourceDemandPayload) => void>();
+  readonly resources = new ResourceDemandRegistry(
+    (payload) => {
+      void this.request<{ histories?: ResourceHistory[] }>("system.resources.replace", payload)
+        .then((response) => {
+          if (response?.histories?.length) {
+            this.dispatchLocalHistory("system.resources.history", {
+              histories: response.histories,
+            });
+          }
+        })
+        .catch(() => {
+          this.resourceRejectedListeners.forEach((listener) => listener(payload));
+        });
+    },
+    () => this.status === "connected",
+  );
+
+  /** Listens for rejected resource demand updates so a page can recover once. */
+  onResourceDemandRejected(listener: (payload: ResourceDemandPayload) => void) {
+    this.resourceRejectedListeners.add(listener);
+    return () => {
+      this.resourceRejectedListeners.delete(listener);
+    };
+  }
+
+  listResourceSessions(cursor?: string): Promise<ResourceSessionPage> {
+    return this.request<ResourceSessionPage>("system.resources.list", {
+      ...(cursor ? { cursor } : {}),
+      limit: 50,
+    });
+  }
 
   constructor(
     private url: string,
@@ -812,19 +848,45 @@ export class WebSocketClient {
   subscribeSystemMetrics() {
     this.systemMetricsSubscriptionCount += 1;
     if (this.status === "connected" && this.systemMetricsSubscriptionCount === 1) {
-      this.send({
-        id: generateUUID(),
-        type: "request",
-        action: "system.metrics.subscribe",
-        payload: {},
-      });
+      this.requestSystemMetricsSubscription();
     }
     return () => this.unsubscribeSystemMetrics();
+  }
+
+  private requestSystemMetricsSubscription() {
+    void this.request<{ history?: ResourceHistory }>("system.metrics.subscribe", {
+      active: this.systemMetricsActive,
+    })
+      .then((response) => {
+        if (response?.history)
+          this.dispatchLocalHistory("system.metrics.history", response.history);
+      })
+      .catch(() => undefined);
+  }
+
+  /** Raises the host sample rate while machine readings are hovered or open. */
+  setSystemMetricsActive(active: boolean) {
+    if (this.systemMetricsActive === active) return;
+    this.systemMetricsActive = active;
+    if (this.status === "connected" && this.systemMetricsSubscriptionCount > 0) {
+      this.requestSystemMetricsSubscription();
+    }
+  }
+
+  private dispatchLocalHistory(
+    action: "system.metrics.history" | "system.resources.history",
+    payload: unknown,
+  ) {
+    const handlers = this.handlers.get(action);
+    if (!handlers) return;
+    const message = { type: "notification", action, payload } as never;
+    handlers.forEach((handler) => handler(message));
   }
 
   unsubscribeSystemMetrics() {
     this.systemMetricsSubscriptionCount = Math.max(0, this.systemMetricsSubscriptionCount - 1);
     if (this.status === "connected" && this.systemMetricsSubscriptionCount === 0) {
+      this.systemMetricsActive = false;
       this.send({
         id: generateUUID(),
         type: "request",
@@ -1784,13 +1846,9 @@ export class WebSocketClient {
       });
     }
     if (this.systemMetricsSubscriptionCount > 0) {
-      this.send({
-        id: generateUUID(),
-        type: "request",
-        action: "system.metrics.subscribe",
-        payload: {},
-      });
+      this.requestSystemMetricsSubscription();
     }
+    this.resources.resend();
   }
 
   private flushQueue() {

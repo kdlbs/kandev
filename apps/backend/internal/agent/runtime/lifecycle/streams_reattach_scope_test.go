@@ -13,7 +13,7 @@ import (
 func TestScheduleStreamReattachSkipsLegacyStreams(t *testing.T) {
 	sm := newReattachTestManager(t)
 	execution := &AgentExecution{ID: "exec", DeliveryMode: DurableDeliveryLegacy}
-	require.False(t, sm.scheduleStreamReattach(execution, errStreamDrop, 0),
+	require.False(t, sm.scheduleStreamReattach(execution, errStreamDrop, 0, streamRecoveryStarterDrop),
 		"a legacy stream cannot replay a lost completion, so its drop must be reported at once")
 }
 
@@ -33,7 +33,7 @@ func TestScheduleStreamReattachReportsDropTimePromptGeneration(t *testing.T) {
 	}, nil, nil)
 	t.Cleanup(sm.Wait)
 	sm.reattachBackoff = []time.Duration{time.Millisecond, time.Millisecond}
-	require.True(t, sm.scheduleStreamReattach(execution, errStreamDrop, 0))
+	require.True(t, sm.scheduleStreamReattach(execution, errStreamDrop, 0, streamRecoveryStarterDrop))
 	select {
 	case generation := <-reported:
 		require.EqualValues(t, 7, generation, "the delayed report must not fail the prompt admitted after the drop")

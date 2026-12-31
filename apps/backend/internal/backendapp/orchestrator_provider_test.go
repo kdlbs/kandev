@@ -35,7 +35,7 @@ func TestKeywordBindingRequiresActualLocalCredentialContext(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
 			profile := &settingsmodels.AgentProfile{ID: "candidate", AgentID: "family", EnvVars: tc.variables}
-			got := keywordBindingFromLaunch(tc.executor, tc.env, profile, home, func() string { calls++; return "subscription" })
+			got := keywordBindingFromLaunch("family", tc.executor, tc.env, profile, home, func() string { calls++; return "subscription" })
 			if (got.CredentialLocator != "") != tc.known {
 				t.Fatalf("binding knowledge=%+v, want known=%v", got, tc.known)
 			}

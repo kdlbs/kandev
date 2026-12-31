@@ -1,5 +1,13 @@
 import type { SettingsMenuMode } from "@/lib/settings/settings-menu-mode";
 import type { Theme } from "@/lib/settings/types";
+import { resolveMetricDisplay } from "@/lib/system-metric-display";
+import { DEFAULT_METRIC_LABELS } from "@/lib/system-metric-labels";
+import type { SessionResourceVisibility } from "@/lib/types/session-resources";
+import type {
+  SessionDetailsTrigger,
+  SystemMetricIndicator,
+  SystemMetricLabels,
+} from "@/lib/types/system";
 import type { UserSettingsState } from "@/lib/state/slices/settings/types";
 import type { UserSettingsUpdatePayload } from "@/lib/types/http";
 
@@ -14,7 +22,13 @@ export type AppearanceState = {
   sidebarHoverEnabled: boolean;
   sidebarHoverDelayMs: string;
   showMetrics: boolean;
-  simplifiedMetrics: boolean;
+  indicator: SystemMetricIndicator;
+  rings: boolean;
+  values: boolean;
+  sessionDetailsTrigger: SessionDetailsTrigger;
+  collectAllSessions: boolean;
+  sessionVisibility: SessionResourceVisibility;
+  labels: SystemMetricLabels;
 };
 
 export function createAppearanceSavedState(
@@ -32,6 +46,7 @@ export function createAppearanceSavedState(
   >,
   chatAnimationsEnabled = true,
 ): AppearanceState {
+  const display = resolveMetricDisplay(userSettings.systemMetricsDisplay);
   return {
     theme,
     sidebarHoverEnabled: userSettings.sidebarHoverEnabled,
@@ -44,8 +59,46 @@ export function createAppearanceSavedState(
     changesPanelLayout: userSettings.changesPanelLayout,
     startupPage: userSettings.startupPage,
     showMetrics: userSettings.systemMetricsDisplay.showInTopbar,
-    simplifiedMetrics: userSettings.systemMetricsDisplay.simplified,
+    indicator: display.indicator,
+    rings: display.rings,
+    values: display.values,
+    sessionDetailsTrigger: display.sessionDetailsTrigger,
+    collectAllSessions: userSettings.systemMetricsDisplay.collectAllSessions ?? true,
+    sessionVisibility: userSettings.systemMetricsDisplay.sessionVisibility ?? "active",
+    labels: userSettings.systemMetricsDisplay.labels ?? DEFAULT_METRIC_LABELS,
   };
+}
+
+function buildMetricsDisplayPatch(
+  submitted: AppearanceState,
+  saved: AppearanceState,
+): NonNullable<UserSettingsUpdatePayload["system_metrics_display"]> {
+  const metrics: NonNullable<UserSettingsUpdatePayload["system_metrics_display"]> = {};
+  if (submitted.showMetrics !== saved.showMetrics) {
+    metrics.show_in_topbar = submitted.showMetrics;
+  }
+  if (submitted.indicator !== saved.indicator) {
+    metrics.indicator = submitted.indicator;
+  }
+  if (submitted.rings !== saved.rings) {
+    metrics.rings = submitted.rings;
+  }
+  if (submitted.values !== saved.values) {
+    metrics.values = submitted.values;
+  }
+  if (submitted.sessionDetailsTrigger !== saved.sessionDetailsTrigger) {
+    metrics.session_details_trigger = submitted.sessionDetailsTrigger;
+  }
+  if (submitted.collectAllSessions !== saved.collectAllSessions) {
+    metrics.collect_all_sessions = submitted.collectAllSessions;
+  }
+  if (submitted.sessionVisibility !== saved.sessionVisibility) {
+    metrics.session_visibility = submitted.sessionVisibility;
+  }
+  if (!sameLabels(submitted.labels, saved.labels)) {
+    metrics.labels = submitted.labels;
+  }
+  return metrics;
 }
 
 export function buildAppearanceUserSettingsPatch(
@@ -71,13 +124,7 @@ export function buildAppearanceUserSettingsPatch(
   if (submitted.appStatusBarEnabled !== saved.appStatusBarEnabled) {
     patch.app_status_bar_enabled = submitted.appStatusBarEnabled;
   }
-  const metrics: NonNullable<UserSettingsUpdatePayload["system_metrics_display"]> = {};
-  if (submitted.showMetrics !== saved.showMetrics) {
-    metrics.show_in_topbar = submitted.showMetrics;
-  }
-  if (submitted.simplifiedMetrics !== saved.simplifiedMetrics) {
-    metrics.simplified = submitted.simplifiedMetrics;
-  }
+  const metrics = buildMetricsDisplayPatch(submitted, saved);
   if (Object.keys(metrics).length > 0) {
     patch.system_metrics_display = metrics;
   }
@@ -105,7 +152,17 @@ export function rebaseAppearanceDraft(
     changesPanelLayout: rebase("changesPanelLayout"),
     appStatusBarEnabled: rebase("appStatusBarEnabled"),
     showMetrics: rebase("showMetrics"),
-    simplifiedMetrics: rebase("simplifiedMetrics"),
+    indicator: rebase("indicator"),
+    rings: rebase("rings"),
+    values: rebase("values"),
+    sessionDetailsTrigger: rebase("sessionDetailsTrigger"),
+    collectAllSessions: rebase("collectAllSessions"),
+    sessionVisibility: rebase("sessionVisibility"),
+    // Saved values arrive as new objects, so compare the text.
+    labels:
+      preserveDraftFields.has("labels") || !sameLabels(draft.labels, baseline.labels)
+        ? draft.labels
+        : nextSaved.labels,
   };
 }
 
@@ -121,8 +178,18 @@ export function appearanceRevision(state: AppearanceState): string {
     state.changesPanelLayout,
     state.appStatusBarEnabled,
     state.showMetrics,
-    state.simplifiedMetrics,
+    state.indicator,
+    state.rings,
+    state.values,
+    state.sessionDetailsTrigger,
+    state.collectAllSessions,
+    state.sessionVisibility,
+    state.labels,
   ]);
+}
+
+export function sameLabels(a: SystemMetricLabels, b: SystemMetricLabels) {
+  return a.cpu === b.cpu && a.memory === b.memory && a.disk === b.disk;
 }
 
 export function parseSidebarHoverDelay(value: string): number | null {

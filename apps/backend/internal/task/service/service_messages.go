@@ -329,12 +329,11 @@ func (s *Service) CreateMessage(ctx context.Context, req *CreateMessageRequest) 
 		Type:          messageType,
 		Metadata:      req.Metadata,
 		RequestsInput: req.RequestsInput,
-		// CreatedAt deliberately left zero: the repository assigns it inside
-		// the atomic per-session create boundary, which treats a zero
-		// timestamp as a LIVE create (advancing a colliding or backward key
-		// by one tick). Pre-populating it here would misclassify the message
-		// as an explicit import and reject same-microsecond creates.
+		// CreatedAt is left zero here: user messages must use the repository's
+		// atomic per-session create boundary, which treats a zero timestamp as
+		// a LIVE create. Agent rows receive their stream row time below.
 	}
+	applyDeliveryEventTime(ctx, message)
 
 	snapshots, err := s.persistMessage(ctx, message, req)
 	if err != nil {
@@ -895,7 +894,7 @@ func (s *Service) buildMessage(ctx context.Context, id string, req *CreateMessag
 		}
 	}
 
-	return &models.Message{
+	message := &models.Message{
 		ID:            id,
 		TaskSessionID: req.TaskSessionID,
 		TaskID:        taskID,
@@ -906,9 +905,30 @@ func (s *Service) buildMessage(ctx context.Context, id string, req *CreateMessag
 		Type:          messageType,
 		Metadata:      req.Metadata,
 		RequestsInput: req.RequestsInput,
-		// CreatedAt deliberately left zero: the repository's atomic per-session
-		// create boundary assigns it (live creates advance a colliding key).
-	}, nil
+		// CreatedAt is left zero here: user messages must use the repository's
+		// atomic per-session create boundary. Agent rows receive their stream
+		// row time below.
+	}
+	applyDeliveryEventTime(ctx, message)
+	return message, nil
+}
+
+func applyDeliveryEventTime(ctx context.Context, message *models.Message) {
+	if message == nil || message.AuthorType != models.MessageAuthorAgent {
+		return
+	}
+	eventTime := models.NextDeliveryRowTimeFromContext(ctx)
+	if eventTime.IsZero() {
+		return
+	}
+	now := time.Now().UTC()
+	if eventTime.After(now) {
+		eventTime = now
+	} else {
+		eventTime = eventTime.UTC()
+	}
+	message.CreatedAt = eventTime
+	message.UpdatedAt = now
 }
 
 // createMessageWithRetry persists a message with retry logic for transient DB errors.

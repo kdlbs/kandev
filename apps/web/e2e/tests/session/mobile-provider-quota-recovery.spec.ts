@@ -7,6 +7,7 @@ import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-asserti
 import { refuseRecoveryWithGuard } from "../../helpers/session-error-recovery-ui";
 import { createOtherProfile, seedUsageLimitSession } from "../../helpers/usage-limit";
 import { SessionPage } from "../../pages/session-page";
+import { openRecoveryTechnicalDetails } from "../../helpers/recovery-notice";
 
 async function seedProviderQuotaRecovery(apiClient: ApiClient, seedData: SeedData) {
   const task = await apiClient.createTask(seedData.workspaceId, "Mobile OpenCode quota recovery", {
@@ -66,8 +67,7 @@ test("keeps OpenCode quota recovery touch-safe on mobile", async ({
 
   const technicalOutput = recovery.locator("pre");
   await expect(technicalOutput).toHaveCount(0);
-  await recovery.getByRole("button", { name: "More actions" }).tap();
-  await testPage.getByRole("menuitem", { name: "Technical details" }).tap();
+  await openRecoveryTechnicalDetails(testPage, recovery);
   await expect(technicalOutput).toBeVisible();
   await expect(recovery).toContainText("kimi-k3");
   await expect(technicalOutput).toContainText("5-hour usage limit reached");

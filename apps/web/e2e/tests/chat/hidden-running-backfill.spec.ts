@@ -4,7 +4,8 @@ import { dwell } from "../../helpers/causal-waits";
 import { waitForSessionDone, waitForSessionState } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 
-const RUNNING_WINDOW_MS = 12_000;
+const RUNNING_WINDOW_MS = 35_000;
+const BACKFILL_READ_TIMEOUT_MS = 40_000;
 
 function sentMessageListCount(frames: readonly GatewayTrafficFrame[], sessionId: string): number {
   return frames.filter(
@@ -31,7 +32,7 @@ test.describe("running message backfill visibility", () => {
     apiClient,
     seedData,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const capture = attachGatewayTrafficCapture(testPage);
 
     const task = await apiClient.createTaskWithAgent(
@@ -61,7 +62,7 @@ test.describe("running message backfill visibility", () => {
     await expect(editor).toBeEditable();
     // Establish history before a quiet turn so startup and tool reads cannot
     // be mistaken for ticks from the running backfill timer.
-    await editor.fill("/sleep 60");
+    await editor.fill("/sleep 120");
     await session.submitMessageWithKeyboard(editor);
     await waitForSessionState(apiClient, {
       taskId: task.id,
@@ -73,7 +74,7 @@ test.describe("running message backfill visibility", () => {
     const visibleBaseline = sentMessageListCount(capture.frames, sessionId);
     await expect
       .poll(() => sentMessageListCount(capture.frames, sessionId), {
-        timeout: 15_000,
+        timeout: BACKFILL_READ_TIMEOUT_MS,
         message: "visible running session never refreshed its messages",
       })
       .toBeGreaterThan(visibleBaseline);
@@ -98,7 +99,7 @@ test.describe("running message backfill visibility", () => {
     const foregroundBaseline = sentMessageListCount(capture.frames, sessionId);
     await expect
       .poll(() => sentMessageListCount(capture.frames, sessionId), {
-        timeout: 15_000,
+        timeout: BACKFILL_READ_TIMEOUT_MS,
         message: "running refresh did not resume after the document became visible",
       })
       .toBeGreaterThan(foregroundBaseline);

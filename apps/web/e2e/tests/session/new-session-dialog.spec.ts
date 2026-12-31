@@ -123,7 +123,7 @@ test.describe("New session dialog", () => {
     await expect(session.submitButton()).not.toBeVisible();
     await expect(session.recoveryResumeButton()).toBeVisible();
     await expect(session.recoveryResumeButton()).toHaveText("Resume");
-    await expect(session.recoveryFreshButton()).not.toBeVisible();
+    await session.expectRecoveryActionAbsent("recovery-fresh-button");
 
     await session.completedSessionNewAgentButton().click();
     await expect(session.newSessionDialog()).toBeVisible({ timeout: 5_000 });
@@ -189,7 +189,7 @@ test.describe("New session dialog", () => {
       const sessionItems = session.sessionReopenItems();
       await expect(sessionItems.first()).toBeVisible({ timeout: 5_000 });
       await expect(sessionItems.first()).toContainText("#1");
-      await expect(testPage.getByText("Agents", { exact: true })).toBeVisible();
+      await expect(testPage.getByTestId("add-panel-agents")).toBeVisible();
       await testPage.keyboard.press("Escape");
       await expect(sessionItems.first()).not.toBeVisible();
     });

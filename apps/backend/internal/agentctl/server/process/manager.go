@@ -44,6 +44,7 @@ import (
 	"github.com/kandev/kandev/internal/common/processidentity"
 	"github.com/kandev/kandev/internal/common/securityutil"
 	"github.com/kandev/kandev/internal/common/startupdiag"
+	"github.com/kandev/kandev/internal/common/taskmemory"
 	"github.com/kandev/kandev/internal/gitconfigenv"
 	"github.com/kandev/kandev/internal/githubauth"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
@@ -82,6 +83,11 @@ const defaultUpdatesChannelCapacity = 100
 // errorWrapper wraps an error so it can be stored in atomic.Value (which cannot store nil)
 type errorWrapper struct {
 	err error
+}
+
+type taskMemoryRuntime struct {
+	enabled      bool
+	oomKillCount func() (uint64, error)
 }
 
 // PendingPermission represents a permission request waiting for user response
@@ -258,6 +264,9 @@ type Manager struct {
 	stopInProgress              atomic.Int32
 	exitCode                    atomic.Int32
 	exitErr                     atomic.Value // error
+	taskMemory                  taskMemoryRuntime
+	oomKillAtStart              atomic.Uint64
+	oomKillRecorded             atomic.Bool
 
 	// Stderr buffering for error context
 	stderrBuffer            []string
@@ -488,9 +497,10 @@ type Manager struct {
 	waitGroupExitFn  func(context.Context, int) bool
 	managerWaitFn    func(context.Context, <-chan struct{}, time.Duration) bool
 
-	// agentProcessIdentity is the running agent child's process-group identity,
+	// agentProcessIdentity is the running agent child's birth identity,
 	// reported in the delivery descriptor for per-session termination proof.
 	agentProcessIdentity atomic.Pointer[processidentity.Identity]
+	resourceProofs       resourceProofs
 }
 
 // ErrManagerStopping indicates that process admission is closed for teardown.
@@ -762,6 +772,10 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		workspaceSourceRoots:       canonicalWorkspaceSourceRoots(cfg.WorkspaceSourceRoots),
 		workspaceExcludedRoots:     canonicalWorkspaceSourceRoots(cfg.WorkspaceExcludedRoots),
 		trackerGitEnv:              append([]string(nil), cfg.AgentEnv...),
+		taskMemory: taskMemoryRuntime{
+			enabled:      taskmemory.KillPreferenceEnabled(),
+			oomKillCount: taskmemory.OOMKillCount,
+		},
 	}
 	m.refreshAntigravityMCPInventory()
 	if cfg.HomeDir != "" {
@@ -5172,6 +5186,30 @@ func (m *Manager) ClearStderrBuffer() {
 	m.managedNPMRawOverflow = false
 }
 
+func (m *Manager) recordTaskMemoryStart() {
+	m.oomKillRecorded.Store(false)
+	if !m.taskMemory.enabled || m.taskMemory.oomKillCount == nil {
+		return
+	}
+	count, err := m.taskMemory.oomKillCount()
+	if err != nil {
+		return
+	}
+	m.oomKillAtStart.Store(count)
+	m.oomKillRecorded.Store(true)
+}
+
+func (m *Manager) taskMemoryOOMKilled(err error) bool {
+	if !m.taskMemory.enabled || m.taskMemory.oomKillCount == nil || !m.oomKillRecorded.Load() {
+		return false
+	}
+	if !processExitedByKillSignal(err) {
+		return false
+	}
+	count, err := m.taskMemory.oomKillCount()
+	return err == nil && count > m.oomKillAtStart.Load()
+}
+
 // waitForExit waits for the process to exit
 func (m *Manager) waitForExit(stderrDone <-chan stderrReadResult) {
 	m.waitForExitGeneration(stderrDone, m.ProcessGeneration())
@@ -5206,7 +5244,12 @@ func (m *Manager) waitForExitGeneration(stderrDone <-chan stderrReadResult, gene
 			zap.String("exit_disposition", string(evidence.ExitDisposition)),
 			zap.Uint64("process_generation", generation))
 	case err != nil:
-		m.exitErr.Store(errorWrapper{err: err})
+		oomKilled := m.taskMemoryOOMKilled(err)
+		if oomKilled {
+			m.exitErr.Store(errorWrapper{err: fmt.Errorf("tasks ran out of memory: %w", err)})
+		} else {
+			m.exitErr.Store(errorWrapper{err: err})
+		}
 		exitCode := -1
 		if exitErr, ok := err.(*exec.ExitError); ok {
 			exitCode = exitErr.ExitCode()
@@ -5230,19 +5273,26 @@ func (m *Manager) waitForExitGeneration(stderrDone <-chan stderrReadResult, gene
 		// waiting on this same waitForExit goroutine to finish, so reading
 		// stopCh under m.mu here would deadlock against it.
 		errorMsg := fmt.Sprintf("Agent process exited with code %d", exitCode)
+		if oomKilled {
+			errorMsg = fmt.Sprintf("Agent process exited with code %d: tasks ran out of memory", exitCode)
+		}
 		if len(recentStderr) > 0 {
 			errorMsg = fmt.Sprintf("%s: %s", errorMsg, strings.Join(recentStderr, "; "))
+		}
+		data := map[string]any{
+			"exit_code":          exitCode,
+			"recent_stderr":      recentStderr,
+			"process_generation": generation,
+			"process_manager_id": m.ProcessManagerID(),
+			"startup_evidence":   evidence,
+		}
+		if oomKilled {
+			data["reason"] = "out_of_memory"
 		}
 		event := adapter.AgentEvent{
 			Type:  adapter.EventTypeError,
 			Error: errorMsg,
-			Data: map[string]any{
-				"exit_code":          exitCode,
-				"recent_stderr":      recentStderr,
-				"process_generation": generation,
-				"process_manager_id": m.ProcessManagerID(),
-				"startup_evidence":   evidence,
-			},
+			Data:  data,
 		}
 		m.publishProviderExitError(event)
 	default:

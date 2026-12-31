@@ -450,7 +450,7 @@ describe("SystemInfoQueryProvider scoped event updates", () => {
     await waitFor(() => expect(api.fetchDiskUsage).toHaveBeenCalledTimes(2));
     act(() => updateJob(job("retained-0", "succeeded")));
     expect(api.fetchDiskUsage).toHaveBeenCalledTimes(2);
-    act(() => updateJob(job("retained-0", "running")));
+    act(() => store?.getState().clearSystemJob("retained-0"));
     act(() => updateJob(job("retained-0", "succeeded")));
     await waitFor(() => expect(api.fetchDiskUsage).toHaveBeenCalledTimes(3));
     expect(store?.getState().system.jobs["retained-0"]?.state).toBe("succeeded");

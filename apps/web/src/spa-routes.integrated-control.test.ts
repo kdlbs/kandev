@@ -4,24 +4,23 @@ import { CONTROL_VIEWS } from "@/lib/navigation/integrated-control";
 
 describe("Integrated control route admission", () => {
   it.each(["/control", ...CONTROL_VIEWS.map((view) => `/control/${view}`)])(
-    "requires explicit feature admission for %s",
+    "follows the running Coordinator level for %s",
     (path) => {
       expect(resolveSpaRoute(path, new URLSearchParams()).kind).not.toBe("integratedControl");
       expect(
-        resolveSpaRoute(path, new URLSearchParams(), { integratedControlEnabled: false }).kind,
+        resolveSpaRoute(path, new URLSearchParams(), { coordinatorEnabled: false }).kind,
       ).not.toBe("integratedControl");
-      expect(
-        resolveSpaRoute(path, new URLSearchParams(), { integratedControlEnabled: true }),
-      ).toEqual({ kind: "integratedControl" });
+      expect(resolveSpaRoute(path, new URLSearchParams(), { coordinatorEnabled: true })).toEqual({
+        kind: "integratedControl",
+      });
     },
   );
-  it("admits the Kanban overview independently of the Integrated control flag", () => {
+  it("admits the Kanban overview independently of the Coordinator level", () => {
     expect(resolveSpaRoute("/control/workspace-overview", new URLSearchParams()).kind).toBe(
       "integratedControl",
     );
     expect(
       resolveSpaRoute("/control/workspace-overview", new URLSearchParams(), {
-        integratedControlEnabled: false,
         coordinatorEnabled: false,
       }),
     ).toEqual({ kind: "integratedControl" });
@@ -30,12 +29,9 @@ describe("Integrated control route admission", () => {
     "retains ordinary route ownership for %s",
     (path) => {
       const options = { coordinatorEnabled: true };
-      expect(
-        resolveSpaRoute(path, new URLSearchParams(), {
-          ...options,
-          integratedControlEnabled: true,
-        }),
-      ).toEqual(resolveSpaRoute(path, new URLSearchParams(), options));
+      expect(resolveSpaRoute(path, new URLSearchParams(), options)).toEqual(
+        resolveSpaRoute(path, new URLSearchParams(), options),
+      );
     },
   );
 });

@@ -14,6 +14,7 @@ let mockProceedStepName: string | null = null;
 let mockQueuePopulated = false;
 
 const mockState = {
+  auth: { mode: "disabled", authenticated: true },
   system: { metrics: null },
   connection: { status: "connected" },
   environmentFreshnessBySession: {},
@@ -148,6 +149,7 @@ vi.mock("@/lib/ws/connection", () => ({
   useWebSocketClient: () => ({ subscribeSystemMetrics: () => () => {} }),
 }));
 
+import { environmentLiveResource } from "@/hooks/domains/session/environment-live-resource";
 import {
   ChatInputArea,
   resolveInputPlaceholder,
@@ -217,7 +219,6 @@ function composerPanelState(overrides = {}) {
     planModeAvailable: true,
     mcpServers: [],
     mcpAttachmentHistory: [],
-    supportsSteering: false,
     isStarting: false,
     isQueueReady: true,
     inputMode: "direct",
@@ -363,6 +364,33 @@ describe("useChatPanelHandlers", () => {
       expect.anything(),
       expect.objectContaining({ enabled: false }),
     );
+  });
+});
+
+describe("useSubmitHandler environment recheck", () => {
+  // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-005.5
+  it("sends the prompt without waiting for the environment refresh or failing on its error", async () => {
+    let resolveRefresh!: () => void;
+    const pendingRefresh = new Promise<void>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    const refresh = vi
+      .spyOn(environmentLiveResource, "refresh")
+      .mockReturnValueOnce(pendingRefresh)
+      .mockRejectedValueOnce(new Error("environment read failed"));
+    const { result } = renderHook(() => useSubmitHandler(panelState()));
+
+    await expect(result.current.handleSubmit({ message: "hello" })).resolves.toBe(true);
+    expect(refresh).toHaveBeenCalledWith(expect.anything(), "task-1", "session-1");
+    expect(handleSendMessageMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveRefresh();
+      await pendingRefresh;
+    });
+    await expect(result.current.handleSubmit({ message: "again" })).resolves.toBe(true);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(toastMock).not.toHaveBeenCalled();
   });
 });
 

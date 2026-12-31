@@ -50,6 +50,8 @@ export function buildStateOverrides(m: DefaultState) {
     terminal: m.terminal,
     shell: m.shell,
     processes: m.processes,
+    backgroundWork: m.backgroundWork,
+    subagents: m.subagents,
     gitStatus: m.gitStatus,
     gitCheckoutGeneration: m.gitCheckoutGeneration,
     contextWindow: m.contextWindow,

@@ -579,7 +579,7 @@ until the subscription ends. Kandev rejects self-session watches, ended
 targets, and blocking wait cycles, including cycles through tasks. Each
 session can have up to 20 active subscriptions. Read the current target state
 on each wake because undelivered changes can coalesce. See
-[agent communication](agent-communication.md#subscribe-to-session-and-task-activity)
+[agent communication](agent-communication.md#subscribe-to-session-task-pull-request-and-merge-request-activity)
 for delivery and retry behavior. This package is selected by default for Kanban tasks and automations,
 but workspace or task policy can remove it. Office and configuration sessions
 do not receive it.
@@ -833,7 +833,7 @@ before you correct the call.
 | `StatusList`  | Up to 20 ordered, static verification findings with visible status labels and icons.                                                                                                                                                                                                                                                     |
 | `Callout`     | A static info, success, warning or error note with optional title and plain text.                                                                                                                                                                                                                                                        |
 | `Metrics`     | One to six label/value pairs with optional details.                                                                                                                                                                                                                                                                                      |
-| `FilePreview` | A workspace-relative file path with optional `repo`, title, caption, and `sandboxUri` exact export alias. Prefer ordinary relative Markdown links. Use a path such as `reports/snapshots.diff` for a unified patch. Native previews for `.diff` and `.patch` expand automatically in side-by-side view and support switching to Unified. |
+| `FilePreview` | A workspace-relative file path with optional title, caption, and `sandboxUri` exact export alias. In a workspace with several repositories, set `repo` and make `path` relative to that repository. Prefer ordinary relative Markdown links. Use a path such as `reports/snapshots.diff` for a unified patch. Native previews for `.diff` and `.patch` expand automatically in side-by-side view and support switching to Unified. |
 
 Agents choose hierarchy and ordering from this catalog. Kandev owns styling,
 axes, legends, tooltips, and responsive behavior. HTML, Markdown, JavaScript,

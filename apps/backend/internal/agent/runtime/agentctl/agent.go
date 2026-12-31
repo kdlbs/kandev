@@ -182,18 +182,21 @@ type NewSessionResponse struct {
 	ModelState          *streams.SessionModelState `json:"model_state,omitempty"`
 	AttachmentAttemptID string                     `json:"attachment_attempt_id,omitempty"`
 	Error               string                     `json:"error,omitempty"`
+	// WorkflowEndpointConnected is set only when the request required proof.
+	WorkflowEndpointConnected bool `json:"workflow_endpoint_connected,omitempty"`
 }
 
 // createSessionRequest sends a session creation request and parses the response.
 // Used by both NewSession and ResetSession which share the same payload/response format.
 func (c *Client) createSessionRequest(ctx context.Context, action, cwd string, mcpServers []types.McpServer, additionalDirectories []string) (NewSessionResponse, error) {
 	payload := struct {
-		Cwd                   string                       `json:"cwd"`
-		McpServers            []types.McpServer            `json:"mcp_servers,omitempty"`
-		WorkflowInvocationID  string                       `json:"workflow_invocation_id,omitempty"`
-		AdditionalDirectories []string                     `json:"additional_directories,omitempty"`
-		MCPResolution         []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
-	}{Cwd: cwd, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), AdditionalDirectories: additionalDirectories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
+		Cwd                              string                       `json:"cwd"`
+		McpServers                       []types.McpServer            `json:"mcp_servers,omitempty"`
+		WorkflowInvocationID             string                       `json:"workflow_invocation_id,omitempty"`
+		RequireWorkflowEndpointConnected bool                         `json:"require_workflow_endpoint_connected,omitempty"`
+		AdditionalDirectories            []string                     `json:"additional_directories,omitempty"`
+		MCPResolution                    []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
+	}{Cwd: cwd, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), RequireWorkflowEndpointConnected: streams.WorkflowEndpointHandshakeRequiredFromContext(ctx), AdditionalDirectories: additionalDirectories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
 
 	c.setLastSessionModelState(nil)
 	resp, err := c.sendStreamRequest(ctx, action, payload)
@@ -724,7 +727,7 @@ func (c *Client) Prompt(
 	attachments []v1.MessageAttachment,
 	promptGeneration uint64,
 ) error {
-	return c.prompt(ctx, text, attachments, promptGeneration, false, "")
+	return c.prompt(ctx, text, attachments, promptGeneration, "")
 }
 
 // PromptWithSubmissionID sends a prompt with a backend-owned durable delivery
@@ -736,31 +739,7 @@ func (c *Client) PromptWithSubmissionID(
 	promptGeneration uint64,
 	submissionID string,
 ) error {
-	return c.prompt(ctx, text, attachments, promptGeneration, false, submissionID)
-}
-
-// PromptSteer sends a prompt with the steer flag set, asking agentctl to deliver
-// it into a turn that is still generating rather than serializing behind it.
-// agentctl honors this only when its adapter can steer and the connected agent
-// advertised the capability; otherwise it falls back to an ordinary prompt.
-func (c *Client) PromptSteer(
-	ctx context.Context,
-	text string,
-	attachments []v1.MessageAttachment,
-	promptGeneration uint64,
-) error {
-	return c.prompt(ctx, text, attachments, promptGeneration, true, "")
-}
-
-// PromptSteerWithSubmissionID is the durable-identity variant of PromptSteer.
-func (c *Client) PromptSteerWithSubmissionID(
-	ctx context.Context,
-	text string,
-	attachments []v1.MessageAttachment,
-	promptGeneration uint64,
-	submissionID string,
-) error {
-	return c.prompt(ctx, text, attachments, promptGeneration, true, submissionID)
+	return c.prompt(ctx, text, attachments, promptGeneration, submissionID)
 }
 
 type workflowPrefixKey struct{}
@@ -776,7 +755,6 @@ func (c *Client) promptOnce(
 	text string,
 	attachments []v1.MessageAttachment,
 	promptGeneration uint64,
-	steer bool,
 	submissionID string,
 ) error {
 	c.setLastDeliverySubmissionID("")
@@ -787,10 +765,9 @@ func (c *Client) promptOnce(
 		Attachments          []v1.MessageAttachment `json:"attachments,omitempty"`
 		PromptGeneration     uint64                 `json:"prompt_generation,omitempty"`
 		DeliverySubmissionID string                 `json:"delivery_submission_id,omitempty"`
-		Steer                bool                   `json:"steer,omitempty"`
 	}{
 		Text: text, Attachments: attachments, PromptGeneration: promptGeneration,
-		DeliverySubmissionID: submissionID, Steer: steer, WorkflowPrefix: prefix,
+		DeliverySubmissionID: submissionID, WorkflowPrefix: prefix,
 	}
 
 	resp, err := c.sendStreamRequest(ctx, "agent.prompt", payload)
@@ -950,6 +927,14 @@ func (c *Client) HasAgentStream() bool {
 	return c.agentStreamConn != nil
 }
 
+// HasPendingUpdatesStreamDial reports whether an updates-stream dial is in
+// progress, including one waiting for the WebSocket upgrade response.
+func (c *Client) HasPendingUpdatesStreamDial() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.updatesDial != nil
+}
+
 // readUpdatesStream is the read loop for the agent updates WebSocket stream.
 //
 // Agent events (message_chunk, tool_call, complete, ...) are NOT run inline on
@@ -1055,8 +1040,10 @@ func (c *Client) readUpdatesStream(
 			if c.consumeUpdateStreamMetadata(stage, wsMsg) {
 				continue
 			}
-			// Check if this is a response/error to a pending request
-			if (wsMsg.Type == ws.MessageTypeResponse || wsMsg.Type == ws.MessageTypeError) && c.resolvePendingRequest(&wsMsg) {
+			// Reply frames never become agent events, including late replies
+			// for requests that already ended. Agent error events have no
+			// request ID and still fall through to event decoding.
+			if c.handleStreamReplyFrame(&wsMsg) {
 				continue
 			}
 

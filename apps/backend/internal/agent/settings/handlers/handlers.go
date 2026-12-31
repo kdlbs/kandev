@@ -609,8 +609,18 @@ func (h *Handlers) broadcastAvailableAgentsAsync() {
 	}()
 }
 
+func canManageAgentSettings(c *gin.Context) bool {
+	return authz.SubjectOrgScopes(authz.SubjectFromGin(c)).Has(authz.ScopeOrgConfigManage)
+}
+
 func (h *Handlers) httpListAgents(c *gin.Context) {
-	resp, err := h.controller.ListAgents(c.Request.Context())
+	var resp *dto.ListAgentsResponse
+	var err error
+	if canManageAgentSettings(c) {
+		resp, err = h.controller.ListAgentsForSettings(c.Request.Context())
+	} else {
+		resp, err = h.controller.ListAgents(c.Request.Context())
+	}
 	if err != nil {
 		h.logger.Error("failed to list agents", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list agents"})
@@ -713,7 +723,13 @@ func writeClaudeExactModelAliasConflict(c *gin.Context, err error) bool {
 }
 
 func (h *Handlers) httpGetAgent(c *gin.Context) {
-	resp, err := h.controller.GetAgent(c.Request.Context(), c.Param("id"))
+	var resp *dto.AgentDTO
+	var err error
+	if canManageAgentSettings(c) {
+		resp, err = h.controller.GetAgentForSettings(c.Request.Context(), c.Param("id"))
+	} else {
+		resp, err = h.controller.GetAgent(c.Request.Context(), c.Param("id"))
+	}
 	if err != nil {
 		if err == controller.ErrAgentNotFound {
 			c.JSON(http.StatusNotFound, gin.H{"error": "agent not found"})

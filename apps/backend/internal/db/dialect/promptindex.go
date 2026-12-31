@@ -59,18 +59,17 @@ func PromptOrderIndexDDL(driver, indexName, table string) string {
 	)
 }
 
-// PromptUserOrderIndexDDL returns an index for filtered prompt pages. The
-// author_type prefix lets the database skip interleaved agent and tool rows
-// before it applies the normalized timestamp ordering expression.
+// PromptUserOrderIndexDDL returns the partial index for user-only prompt pages.
+// The user predicate keeps interleaved agent and tool rows out of the index.
 func PromptUserOrderIndexDDL(driver, indexName, table string) string {
 	if IsPostgres(driver) {
 		return fmt.Sprintf(
-			"CREATE INDEX IF NOT EXISTS %s ON %s(task_session_id, author_type, created_at, id)",
+			"CREATE INDEX IF NOT EXISTS %s ON %s(task_session_id, created_at, id) WHERE author_type = 'user'",
 			indexName, table,
 		)
 	}
 	return fmt.Sprintf(
-		"CREATE INDEX IF NOT EXISTS %s ON %s(task_session_id, author_type, (%s), id)",
+		"CREATE INDEX IF NOT EXISTS %s ON %s(task_session_id, (%s), id) WHERE author_type = 'user'",
 		indexName, table, NormalizedMicrosecond(driver, "created_at"),
 	)
 }

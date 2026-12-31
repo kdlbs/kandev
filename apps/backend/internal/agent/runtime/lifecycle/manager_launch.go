@@ -36,7 +36,6 @@ import (
 	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/executors/authmode"
-	"github.com/kandev/kandev/internal/gitconfigenv"
 	"github.com/kandev/kandev/internal/mcp/plugintools"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/sysprompt"
@@ -95,12 +94,6 @@ func (m *Manager) resolveAgentProfile(ctx context.Context, req *LaunchRequest) (
 	profileInfo, err := m.profileResolver.ResolveProfile(ctx, profileID)
 	if err != nil {
 		return "", nil, fmt.Errorf("failed to resolve agent profile: %w", err)
-	}
-	// Legacy model-only routes still use overlays until their persisted config
-	// is migrated. A concrete execution profile is authoritative and must not
-	// be mixed with fields from another provider.
-	if !hasConcreteRouteExecutionProfile(req) {
-		applyRouteOverrideToProfile(profileInfo, req)
 	}
 	m.logger.Debug("resolved agent profile",
 		zap.String("profile_id", profileID),
@@ -174,41 +167,6 @@ func executionProfileID(req *LaunchRequest) string {
 		return req.ExecutionProfileID
 	}
 	return req.AgentProfileID
-}
-
-func hasConcreteRouteExecutionProfile(req *LaunchRequest) bool {
-	return req != nil && req.RouteOverride != nil && req.RouteOverride.ExecutionProfileID != ""
-}
-
-// appendRouteOverrideFlags preserves legacy model-only routing overlays.
-// Concrete execution profiles own their complete CLI configuration.
-func appendRouteOverrideFlags(tokens []string, req *LaunchRequest) []string {
-	if req == nil || hasConcreteRouteExecutionProfile(req) || req.RouteOverride == nil || len(req.RouteOverride.Flags) == 0 {
-		return tokens
-	}
-	out := make([]string, 0, len(tokens)+len(req.RouteOverride.Flags))
-	out = append(out, tokens...)
-	out = append(out, req.RouteOverride.Flags...)
-	return out
-}
-
-// applyRouteOverrideToProfile mutates profileInfo in-place when the
-// request carries a RouteOverride. Empty fields on the override are
-// preserved on the profile — the override only replaces explicit values.
-// Mode override is applied unconditionally because routing's mode
-// belongs to the provider, not the base profile.
-func applyRouteOverrideToProfile(profile *AgentProfileInfo, req *LaunchRequest) {
-	if profile == nil || req == nil || req.RouteOverride == nil {
-		return
-	}
-	ov := req.RouteOverride
-	if ov.ProviderID != "" {
-		profile.AgentName = ov.ProviderID
-	}
-	if ov.Model != "" {
-		profile.Model = ov.Model
-	}
-	profile.Mode = ov.Mode
 }
 
 // trustedExecutorConfigKeys are the metadata keys whose value MUST come from
@@ -893,12 +851,11 @@ func (m *Manager) buildAgentCommandWithRuntimeOptions(
 	if req.ModelOverride != "" {
 		model = req.ModelOverride
 	}
-	if agentConfig.ID() == agents.CopilotACPAgentID && profileInfo != nil && (req.ModelOverride != "" || req.RouteOverride != nil) {
-		if err := cliflags.ValidateFusion(profileInfo.CLIFlags, model, profileInfo.ConfigOptions, profileInfo.CLIPassthrough, appendRouteOverrideFlags(nil, req)...); err != nil {
+	if agentConfig.ID() == agents.CopilotACPAgentID && profileInfo != nil && req.ModelOverride != "" {
+		if err := cliflags.ValidateFusion(profileInfo.CLIFlags, model, profileInfo.ConfigOptions, profileInfo.CLIPassthrough); err != nil {
 			return agentCommands{}, err
 		}
 	}
-	cliFlagTokens = appendRouteOverrideFlags(cliFlagTokens, req)
 	// Only pass SessionID (for --resume flag) if the agent supports recovery.
 	// Agents with CanRecover=false (e.g. Auggie) use history context injection instead.
 	sessionID := req.ACPSessionID
@@ -1398,27 +1355,7 @@ func (m *Manager) launchPrepareRequest(ctx context.Context, req *LaunchRequest, 
 		reqWithWorktree.Metadata[initialDeliverySubmissionIDMetadataKey] = req.InitialDeliverySubmissionID
 	}
 
-	if err := mergeRouteOverrideEnv(&reqWithWorktree); err != nil {
-		return LaunchRequest{}, "", err
-	}
 	return reqWithWorktree, executionID, nil
-}
-
-// mergeRouteOverrideEnv preserves legacy model-only routing overlays.
-// Concrete execution profiles own their complete environment.
-func mergeRouteOverrideEnv(req *LaunchRequest) error {
-	if req == nil || hasConcreteRouteExecutionProfile(req) || req.RouteOverride == nil || len(req.RouteOverride.Env) == 0 {
-		return nil
-	}
-	if req.Env == nil {
-		req.Env = make(map[string]string, len(req.RouteOverride.Env))
-	}
-	merged, err := gitconfigenv.Merge(req.Env, req.RouteOverride.Env)
-	if err != nil {
-		return fmt.Errorf("compose legacy route environment: %w", err)
-	}
-	req.Env = merged
-	return nil
 }
 
 // newProgressCallback builds a PrepareProgressCallback that publishes progress events for a task/session.
@@ -1548,6 +1485,21 @@ func (r *prepareProgressRecorder) Callback(offset int) PrepareProgressCallback {
 		if r.callback != nil {
 			r.callback(step, absoluteIndex, totalSteps+offset)
 		}
+	}
+}
+
+// NamedCallback keeps independent runtime steps that each report from index zero.
+func (r *prepareProgressRecorder) NamedCallback() PrepareProgressCallback {
+	indexes := make(map[string]int)
+	var mu sync.Mutex
+	return func(step PrepareStep, _, _ int) {
+		mu.Lock()
+		defer mu.Unlock()
+		if index, ok := indexes[step.Name]; ok {
+			r.UpdateStep(index, step)
+			return
+		}
+		indexes[step.Name] = r.AppendStep(step)
 	}
 }
 
@@ -1890,7 +1842,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		McpProfile:                       reqWithWorktree.McpProfile,
 		AuthToken:                        launchSecrets.authToken,
 		BootstrapNonce:                   launchSecrets.bootstrapNonce,
-		AgentctlStartupConfig:            agentctlStartupConfigForExecutor(m.agentctlStartupConfig, reqWithWorktree.ExecutorType),
+		AgentctlStartupConfig:            agentctlStartupConfigForExecutor(m.agentctlStartupConfig, reqWithWorktree.ExecutorType, m.taskMemoryRemote.Load()),
 		OpenCodePluginRuntime:            openCodePluginRuntime,
 		ManagedRuntimeVersion:            pluginRuntimeOptions.ManagedRuntimeVersion,
 		ManagedRuntimeFamily:             pluginRuntimeOptions.ManagedRuntimeFamily,
@@ -2615,6 +2567,7 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		execution.InterruptedSubmissionID = req.InterruptedSubmissionID
 		execution.InterruptedStreamID = req.InterruptedStreamID
 		execution.InterruptedHarnessGeneration = req.InterruptedHarnessGeneration
+		execution.RestartSynthesizedRestore = req.RestartSynthesizedRestore
 		execution.startupRoundAttempt = req.StartupRoundAttempt
 		// The workspace-only execution was created before a prompt was admitted.
 		// Transfer this launch's prompt payload before StartAgentProcess reads it.
@@ -3040,6 +2993,9 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	var runtimeProgress PrepareProgressCallback
 	if shouldPrepareEnvironment(req) {
 		runtimeProgress = progressRecorder.Callback(progressRecorder.Len())
+		if reqWithWorktree.ExecutorType == string(models.ExecutorTypeKubernetes) {
+			runtimeProgress = progressRecorder.NamedCallback()
+		}
 	}
 	generatedSSHBranch := prepResult != nil && prepResult.generatedSSH.name != ""
 	reqWithWorktree.generatedSSHBranchCandidate = generatedSSHBranch
@@ -3517,6 +3473,7 @@ func (m *Manager) buildExecutionFromInstance(
 	execution.InterruptedSubmissionID = req.InterruptedSubmissionID
 	execution.InterruptedStreamID = req.InterruptedStreamID
 	execution.InterruptedHarnessGeneration = req.InterruptedHarnessGeneration
+	execution.RestartSynthesizedRestore = req.RestartSynthesizedRestore
 	if err := execution.bindLaunchPromptInput(req); err != nil {
 		return nil, err
 	}

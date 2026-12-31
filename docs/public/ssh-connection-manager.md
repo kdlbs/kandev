@@ -117,4 +117,4 @@ The guard also applies to identities used through a bastion. If someone adds a d
 
 Existing SSH executors migrate to shared connections at startup. Their profiles and task links are retained. First use can verify imported trust and the platform. Open the manager to repair incomplete routes and run **Test executor** after changing a binding. See [upgrade and recovery guidance](executors.md#upgrading-existing-ssh-executors) for backup and rollback.
 
-If the manager is missing, confirm administrator access and check **SSH Connection Manager** in **Settings > System > Feature Toggles**. A restart applies the change. Disabling the feature blocks remote SSH work and recovery. Local conversion still runs.
+If the manager is missing, confirm administrator access and check **SSH Connection Manager** in **Settings > System > Installation controls**. The control is on by default with a restart-required off switch, running/requested values and environment locks. A restart applies the change. Disabling it blocks remote SSH launch and recovery after restart; local conversion still runs and other installation controls remain independent.

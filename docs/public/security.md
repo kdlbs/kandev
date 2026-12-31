@@ -193,8 +193,12 @@ Task MCP is scoped to an active Kandev agent session, but it can still create or
 
 ## Isolated web applications
 
-> [!EXPERIMENTAL]
-> Canvases are experimental and enabled by default. Review the canvas source and each permission request before approval.
+> [!NOTE]
+> The Canvases installation switch is stable and enabled by default under
+> **Settings > System > Installation controls**, while the canvas application
+> runtime remains experimental. Review the canvas source and each permission
+> request before approval. An administrator can turn the switch off and restart
+> to hide canvas tools, routes and navigation.
 
 An isolated web app is a packaged static app that runs inside a sandboxed
 iframe. It is different from a native plugin bundle. Native bundles run as

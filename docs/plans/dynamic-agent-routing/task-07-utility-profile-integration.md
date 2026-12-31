@@ -5,7 +5,15 @@ status: in_progress
 wave: 7
 depends_on: ["06-logical-session-integration"]
 plan: "plan.md"
-spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
+requirements:
+  - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
+acceptance_criteria:
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.6
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.7
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.10
+system_design:
+  - ../../specs/agents/system-design/dynamic-agent-routing-01.md
+  - ../../specs/agents/system-design/dynamic-agent-routing-02.md
 ---
 
 # Task 07: Utility profile integration
@@ -29,16 +37,18 @@ spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
 
 ## Results
 
-In progress. Utility bindings now retain the logical profile, persist the
-concrete execution profile, pass the concrete ID to session and host executors,
-expose that attribution in call DTOs, and advance only classified pre-result
-failures. Each utility invocation has an isolated transient route identity, and
-partial responses are rejected before fallback. Ambiguous or post-start
-runtime failures remain fail-closed.
+In progress. Utility bindings retain the logical profile, persist concrete
+execution attribution, route through the shared resolver, allow only
+classified pre-result fallback, and fail closed on partial or ambiguous
+output. Plugin Host.InvokeUtilityAgent routes through the same utility
+resolver with isolated transient route identity and concrete attribution.
+
+The order returns to in_progress because its declared dependency order 06 is
+open again (and transitively depends on order 05). The required utility
+fallback E2E proving one result with no task tab is still not demonstrated;
+the existing utility journey only covers a successful first candidate.
 
 Verification:
 
-- `go test -tags fts5 ./internal/utility/... ./internal/agent/hostutility/... -count=1`
-
-The utility suite passed, including a concrete-profile fallback test. Plugin
-host utility routing and caller-selection E2E coverage remain open.
+- `go test -tags fts5 ./internal/utility/... ./internal/agent/hostutility/... ./internal/plugins/... ./internal/backendapp -count=1`
+- `pnpm --dir apps/web e2e:run --host --no-build --project dynamic-routing tests/settings/dynamic-utility-profile.spec.ts` (first-candidate success only)

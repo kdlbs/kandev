@@ -38,6 +38,8 @@ import { PassthroughToolbar } from "../passthrough-toolbar";
 import { MobileTerminalKeybar, KEYBAR_HEIGHT_PX } from "./mobile-terminal-keybar";
 import { MobileTerminalPane } from "./mobile-terminal-pane";
 import { BackgroundWorkMobilePanel } from "../chat/background-work/background-work-mobile-surface";
+import { AgentsPanel } from "../chat/subagents/agents-panel";
+import { OpenAgentProvider } from "../chat/subagents/open-agent";
 import { EnvironmentMobileArea } from "../environment/environment-panel";
 import { SubscriptionsMobileArea } from "../subscriptions/subscriptions-mobile-area";
 import { SessionPanelContent } from "@kandev/ui/pannel-session";
@@ -459,6 +461,7 @@ export function MobilePanelArea({
           onClose={() => handlePanelChangeAndClearSheet("chat")}
         />
       )}
+      {renderMobileAgentsPanel(currentMobilePanel, onNavigateToPrompt, handleOpenFileFromChat)}
       <MobileReviewPanel
         currentMobilePanel={currentMobilePanel}
         reviews={reviews}
@@ -470,6 +473,25 @@ export function MobilePanelArea({
         onOpenMessage={onNavigateToPrompt}
       />
     </div>
+  );
+}
+
+function renderMobileAgentsPanel(
+  currentMobilePanel: MobileSessionPanel,
+  onNavigateToPrompt: (messageId: string) => PluginOpenMessageResult,
+  handleOpenFileFromChat: MobilePanelAreaProps["handleOpenFileFromChat"],
+) {
+  if (currentMobilePanel !== "agents") return null;
+  return (
+    <OpenAgentProvider
+      dockviewHosted={false}
+      onShowInChat={onNavigateToPrompt}
+      onOpenFile={handleOpenFileFromChat}
+    >
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col p-2" data-testid="agents-mobile-panel">
+        <AgentsPanel touchTargets />
+      </div>
+    </OpenAgentProvider>
   );
 }
 
@@ -558,12 +580,14 @@ function useMobileReviewPanelState({
   currentMobilePanel,
   handlePanelChangeAndClearSheet,
   backgroundWorkAvailable,
+  agentsAvailable,
 }: {
   activeTaskId: string | null;
   effectiveSessionId: string | null;
   currentMobilePanel: MobileSessionPanel;
   handlePanelChangeAndClearSheet: (panel: MobileSessionPanel) => void;
   backgroundWorkAvailable: boolean;
+  agentsAvailable: boolean;
 }) {
   const preferredReviewId = useAppStore((state) =>
     effectiveSessionId
@@ -597,6 +621,7 @@ function useMobileReviewPanelState({
     reviews.length > 0 || reviewsLoading ? "reviews" : null,
     handlePanelChangeAndClearSheet,
     backgroundWorkAvailable,
+    agentsAvailable,
   );
   return {
     reviews,
@@ -989,7 +1014,9 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
   if (effectiveSessionId) {
     sessionKind = isPassthroughMode ? "passthrough" : "managed";
   }
-  const backgroundWorkAvailable = Boolean(effectiveSessionId && sessionKind === "managed");
+  const sessionViewsAvailable = Boolean(effectiveSessionId && sessionKind === "managed");
+  const backgroundWorkAvailable = sessionViewsAvailable;
+  const agentsAvailable = sessionViewsAvailable;
   const { reviews, selectedReview, selectReview, effectiveMobilePanel, handleMobilePanelChange } =
     useMobileReviewPanelState({
       activeTaskId,
@@ -997,6 +1024,7 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
       currentMobilePanel,
       handlePanelChangeAndClearSheet: handlePanelChangeAndClearTarget,
       backgroundWorkAvailable,
+      agentsAvailable,
     });
   useLayoutEffect(() => {
     if (currentMobilePanel !== "chat" || effectiveMobilePanel !== "chat") {
