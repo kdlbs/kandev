@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
-import { dwell } from "../../helpers/causal-waits";
+import { dwell, watchWs, type WsWatcher } from "../../helpers/causal-waits";
 import { seedRunningGeneratingSession } from "../../helpers/generating-session";
 import { typeWhileBusy } from "../../helpers/type-while-busy";
 import type { SessionPage } from "../../pages/session-page";
@@ -24,6 +24,7 @@ export async function openBusyComposer(
   seedData: SeedData,
   title: string,
 ) {
+  const ws = watchWs(page);
   const { session, taskId, sessionId } = await seedRunningGeneratingSession(
     page,
     apiClient,
@@ -36,6 +37,7 @@ export async function openBusyComposer(
   );
   const chat = session.activeChat();
   return {
+    ws,
     session,
     taskId,
     sessionId,
@@ -56,17 +58,29 @@ export async function openBusyComposer(
   };
 }
 
+/** Runs a send and returns once the server answered the request it makes. */
+export async function sendAndAwait(
+  ws: WsWatcher,
+  action: "message.add" | "message.queue.add" | "message.queue.send_now",
+  send: () => Promise<unknown>,
+): Promise<void> {
+  // A replacement is answered only after the running turn has stopped.
+  const reply = ws.waitForResponse(action, { timeout: 40_000 });
+  await send();
+  await reply;
+}
+
 function userMessage(chat: Locator, text: string): Locator {
   return chat.getByTestId("user-message-bubble").filter({ hasText: text });
 }
 
 /** The message replaced a turn that still had more than a minute to run. */
 export async function expectSentNow(chat: Locator, text: string): Promise<void> {
-  await expect(userMessage(chat, text)).toHaveCount(1, { timeout: 30_000 });
+  await expect(userMessage(chat, text)).toHaveCount(1);
 }
 
 export async function expectOnlyQueued(chat: Locator, text: string): Promise<void> {
-  await expect(chat.getByTestId("queue-chip")).toContainText("1 queued", { timeout: 10_000 });
+  await expect(chat.getByTestId("queue-chip")).toContainText("1 queued");
   await expect(userMessage(chat, text)).toHaveCount(0);
 }
 

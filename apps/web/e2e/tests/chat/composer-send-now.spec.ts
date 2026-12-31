@@ -9,6 +9,7 @@ import {
   openBusyComposer,
   refuseSendNow,
   SEND_NOW_KEYS,
+  sendAndAwait,
 } from "./composer-send-now-helpers";
 
 registerSeparateQueueRows(test);
@@ -41,7 +42,7 @@ test.describe("Send now from the composer", () => {
       caption: "The send button's menu while the agent works",
       locator: chat,
     });
-    await send.click();
+    await sendAndAwait(composer.ws, "message.queue.add", () => send.click());
     await expectOnlyQueued(chat, "run the slow tests afterwards");
     await expect(menu).toBeHidden();
     await expect(editor).toHaveText("");
@@ -61,7 +62,9 @@ test.describe("Send now from the composer", () => {
 
     await composer.attachImage();
     await send.hover();
-    await testPage.getByTestId("send-option-now").click();
+    await sendAndAwait(composer.ws, "message.queue.send_now", () =>
+      testPage.getByTestId("send-option-now").click(),
+    );
 
     await expectSentNow(chat, "wrong branch, change course");
     await expect(editor).toHaveText("");
@@ -94,7 +97,7 @@ test.describe("Send now from the composer", () => {
         return menuBox.y + menuBox.height <= buttonBox.y;
       })
       .toBe(true);
-    await send.click();
+    await sendAndAwait(composer.ws, "message.queue.add", () => send.click());
     await expectOnlyQueued(chat, "click where the menu opened");
   });
 
@@ -111,14 +114,16 @@ test.describe("Send now from the composer", () => {
       const { chat, editor } = composer;
 
       await composer.writeDraft("stop and read this first");
-      await editor.press(SEND_NOW_KEYS);
+      await sendAndAwait(composer.ws, "message.queue.send_now", () =>
+        editor.press(SEND_NOW_KEYS),
+      );
       await expectSentNow(chat, "stop and read this first");
       await expect(composer.chip).toBeHidden();
       await expect(editor).toBeFocused();
 
       await composer.session.waitForChatIdle({ timeout: 45_000, requireEditable: true });
       await testPage.keyboard.type("an ordinary follow-up");
-      await editor.press(SEND_NOW_KEYS);
+      await sendAndAwait(composer.ws, "message.add", () => editor.press(SEND_NOW_KEYS));
       await expectSentNow(chat, "an ordinary follow-up");
       await expect(editor).toHaveText("");
     });
@@ -141,7 +146,9 @@ test.describe("Send now from the composer", () => {
     await testPage.keyboard.press("ArrowDown");
     await testPage.keyboard.press("ArrowDown");
     await expect(testPage.getByTestId("send-option-now")).toBeFocused();
-    await testPage.keyboard.press("Enter");
+    await sendAndAwait(composer.ws, "message.queue.send_now", () =>
+      testPage.keyboard.press("Enter"),
+    );
     await expectSentNow(chat, "sent with the arrow keys");
   });
 
@@ -156,7 +163,7 @@ test.describe("Send now from the composer", () => {
     const { chat, editor } = composer;
 
     await composer.writeDraft("keep this message");
-    await editor.press(SEND_NOW_KEYS);
+    await sendAndAwait(composer.ws, "message.queue.add", () => editor.press(SEND_NOW_KEYS));
 
     await expect(
       testPage.getByText("Not sent now. The message is still in the queue."),

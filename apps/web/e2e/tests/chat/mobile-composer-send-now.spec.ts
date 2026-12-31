@@ -6,6 +6,7 @@ import {
   expectSentNow,
   holdFinger,
   openBusyComposer,
+  sendAndAwait,
 } from "./composer-send-now-helpers";
 
 registerSeparateQueueRows(test);
@@ -24,7 +25,7 @@ test("mobile: holding the send button offers Send now while a tap still queues",
   const { chat, editor, send, menu } = composer;
 
   await composer.writeDraft("run the slow tests afterwards");
-  await send.tap();
+  await sendAndAwait(composer.ws, "message.queue.add", () => send.tap());
   await expectOnlyQueued(chat, "run the slow tests afterwards");
   await expect(menu).toBeHidden();
 
@@ -48,7 +49,9 @@ test("mobile: holding the send button offers Send now while a tap still queues",
     fullPage: false,
   });
 
-  await testPage.getByTestId("send-option-now").tap();
+  await sendAndAwait(composer.ws, "message.queue.send_now", () =>
+    testPage.getByTestId("send-option-now").tap(),
+  );
   await expectSentNow(chat, "wrong branch, change course");
   await expect(editor).toHaveText("");
   await expect(composer.chip).toContainText("1 queued");
