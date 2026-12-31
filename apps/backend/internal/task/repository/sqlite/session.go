@@ -23,6 +23,7 @@ import (
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/recoveryclaim"
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 type taskSessionExecutor interface {
@@ -1585,6 +1586,9 @@ func (r *Repository) createTaskSession(ctx context.Context, exec taskSessionExec
 		if err := r.verifyTaskRunnerResolutionTx(ctx, tx, session); err != nil {
 			return err
 		}
+		if err := repositoryfence.EnsureRepositoryTx(ctx, tx, session.TaskID, session.RepositoryID); err != nil {
+			return err
+		}
 		if session.TaskEnvironmentID != "" {
 			if err := recoveryclaim.EnsureAvailableTx(ctx, r.db, tx, session.TaskEnvironmentID); err != nil {
 				return err
@@ -2897,6 +2901,9 @@ func (r *Repository) updateTaskSessionWithSnapshotGuard(
 	expectedWorkflowParkingStamp *string,
 ) (bool, error) {
 	if tx, ok := exec.(*sqlx.Tx); ok {
+		if err := repositoryfence.EnsureRepositoryTx(ctx, tx, session.TaskID, session.RepositoryID); err != nil {
+			return false, err
+		}
 		if err := r.ensureTaskSessionEnvironmentAvailableTx(ctx, tx, session.ID, session.TaskEnvironmentID); err != nil {
 			return false, err
 		}
@@ -4739,12 +4746,15 @@ func (r *Repository) ResetTaskSessionBasesForRepository(ctx context.Context, tas
 	if repositoryID == "" {
 		return 0, fmt.Errorf("repository_id is required")
 	}
-	now := time.Now().UTC()
-	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
+	return resetTaskSessionBases(ctx, r.db, taskID, repositoryID, baseBranch)
+}
+
+func resetTaskSessionBases(ctx context.Context, exec sqlx.ExtContext, taskID, repositoryID, baseBranch string) (int64, error) {
+	result, err := exec.ExecContext(ctx, exec.Rebind(`
 		UPDATE task_sessions
 		SET base_branch = ?, base_commit_sha = '', updated_at = ?
 		WHERE task_id = ? AND repository_id = ?
-	`), baseBranch, now, taskID, repositoryID)
+	`), baseBranch, time.Now().UTC(), taskID, repositoryID)
 	if err != nil {
 		return 0, err
 	}

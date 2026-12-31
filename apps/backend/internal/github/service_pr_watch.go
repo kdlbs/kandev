@@ -202,17 +202,14 @@ func (s *Service) ListActivePRWatchesForWorkspace(ctx context.Context, workspace
 }
 
 // UpdatePRWatchBranchIfSearching atomically updates branch only when pr_number = 0.
-func (s *Service) UpdatePRWatchBranchIfSearching(ctx context.Context, id, branch string) error {
-	watch, err := s.store.GetPRWatch(ctx, id)
-	if err != nil {
+func (s *Service) UpdatePRWatchBranchIfSearching(ctx context.Context, watch *PRWatch, branch string) error {
+	if watch == nil {
+		return nil
+	}
+	if err := s.store.UpdatePRWatchBranchIfSearching(ctx, watch, branch); err != nil {
 		return err
 	}
-	if err := s.store.UpdatePRWatchBranchIfSearching(ctx, id, branch); err != nil {
-		return err
-	}
-	if watch != nil {
-		s.resetPassiveWorkspaceRefreshAdmission(watch.WorkspaceID)
-	}
+	s.resetPassiveWorkspaceRefreshAdmission(watch.WorkspaceID)
 	s.removePRDiscoveryWatchConsumer(watch)
 	return nil
 }
@@ -225,8 +222,8 @@ func (s *Service) UpdatePRWatchPRNumber(ctx context.Context, id string, prNumber
 // UpdatePRWatchRepository updates a watch's provider repository identity after
 // PR discovery. This keeps future status polling on the repository that owns
 // the PR rather than the repository used to discover the branch.
-func (s *Service) UpdatePRWatchRepository(ctx context.Context, id, owner, repo string) error {
-	return s.store.UpdatePRWatchRepository(ctx, id, owner, repo)
+func (s *Service) UpdatePRWatchRepository(ctx context.Context, watch *PRWatch, owner, repo string) error {
+	return s.store.UpdatePRWatchRepository(ctx, watch, owner, repo)
 }
 
 func (s *Service) rebindPRWatchRepository(ctx context.Context, watch *PRWatch, pr *PR) error {
@@ -236,7 +233,7 @@ func (s *Service) rebindPRWatchRepository(ctx context.Context, watch *PRWatch, p
 	if sameRepositoryIdentity(watch.Owner, watch.Repo, pr.RepoOwner, pr.RepoName) {
 		return nil
 	}
-	if err := s.store.UpdatePRWatchRepository(ctx, watch.ID, pr.RepoOwner, pr.RepoName); err != nil {
+	if err := s.store.UpdatePRWatchRepository(ctx, watch, pr.RepoOwner, pr.RepoName); err != nil {
 		return fmt.Errorf("update PR watch repository: %w", err)
 	}
 	watch.Owner = pr.RepoOwner
@@ -715,6 +712,12 @@ func (s *Service) associatePRWithTaskForSession(
 		if existing.GitHubHost != host.String() {
 			return nil, ErrGitHubHostMismatch
 		}
+		if source != TaskPRSourceWatch {
+			// A link without a repository keeps its key when the task moves.
+			if err := s.store.EnsureTaskWorkspace(ctx, taskID, workspaceID); err != nil {
+				return nil, err
+			}
+		}
 		if existing.DetachedAt != nil && restoreDetached {
 			// RestoreTaskPR resolves the five outcome-attribution columns
 			// itself, inside its own transaction, against the row it is
@@ -723,7 +726,7 @@ func (s *Service) associatePRWithTaskForSession(
 			// value resolved here would be stale by the time the store's
 			// statement executes.
 			restored, restoreErr := s.store.RestoreTaskPR(
-				ctx, taskID, repositoryID, &PRStatus{PR: pr, OutcomeFieldsPopulated: outcomeFieldsPopulated},
+				ctx, workspaceID, taskID, repositoryID, &PRStatus{PR: pr, OutcomeFieldsPopulated: outcomeFieldsPopulated},
 			)
 			if restoreErr != nil || restored == nil {
 				return restored, restoreErr
@@ -2061,10 +2064,17 @@ func appendChangedField(changed []string, field string, isChanged bool) []string
 //
 //nolint:cyclop // sequential field-by-field reconciliation keeps update intent clear
 func (s *Service) SyncTaskPR(ctx context.Context, taskID string, status *PRStatus) error {
+	return s.syncTaskPRFromWorkspace(ctx, "", taskID, status)
+}
+
+// syncTaskPRFromWorkspace applies a status fetched through one workspace's
+// connection. It discards the status when the association has left that
+// workspace since. A blank workspace applies to the current association.
+func (s *Service) syncTaskPRFromWorkspace(ctx context.Context, workspaceID, taskID string, status *PRStatus) error {
 	if err := requireGitHubOperationCurrent(ctx); err != nil {
 		return err
 	}
-	prepared, err := s.prepareTaskPRSync(ctx, taskID, status)
+	prepared, err := s.prepareTaskPRSync(ctx, workspaceID, taskID, status)
 	if err != nil || prepared == nil {
 		return err
 	}
@@ -2083,7 +2093,9 @@ type preparedTaskPRSync struct {
 	baseBranchChanged bool
 }
 
-func (s *Service) prepareTaskPRSync(ctx context.Context, taskID string, status *PRStatus) (*preparedTaskPRSync, error) {
+// prepareTaskPRSync reports nothing to sync before it uses the connection of
+// another workspace than the one the status was read in.
+func (s *Service) prepareTaskPRSync(ctx context.Context, workspaceID, taskID string, status *PRStatus) (*preparedTaskPRSync, error) {
 	if status == nil || status.PR == nil {
 		return nil, fmt.Errorf("sync task PR: missing PR data for task %s", taskID)
 	}
@@ -2091,6 +2103,9 @@ func (s *Service) prepareTaskPRSync(ctx context.Context, taskID string, status *
 	tp, err := s.findTaskPRForStatus(ctx, taskID, status.PR)
 	if err != nil || tp == nil {
 		return nil, err
+	}
+	if workspaceID != "" && tp.WorkspaceID != "" && tp.WorkspaceID != workspaceID {
+		return nil, nil
 	}
 	var unlock func()
 	ctx, unlock, err = s.lockResourceMutation(ctx, tp.WorkspaceID)
@@ -2209,9 +2224,17 @@ func (s *Service) propagateTaskRepositoryBaseBranch(ctx context.Context, tp *Tas
 	if !changed || s.taskRepositoryUpdater == nil || tp == nil || IsObservationTaskPR(tp) {
 		return
 	}
-	if err := s.taskRepositoryUpdater.UpdateTaskRepositoryBaseBranch(
-		ctx, tp.TaskID, tp.RepositoryID, tp.HeadBranch, tp.BaseBranch,
-	); err != nil && s.logger != nil {
+	err := s.taskRepositoryUpdater.UpdateTaskRepositoryBaseBranch(ctx, tp.TaskID, tp.RepositoryID, tp.HeadBranch, tp.BaseBranch)
+	if err != nil {
+		// A workspace transfer rebinds the association and the task repository
+		// together. Later syncs see no change, so follow it now.
+		if current, readErr := s.store.GetTaskPRByID(ctx, tp.ID); readErr == nil && current != nil &&
+			current.DetachedAt == nil && current.RepositoryID != tp.RepositoryID {
+			tp = current
+			err = s.taskRepositoryUpdater.UpdateTaskRepositoryBaseBranch(ctx, tp.TaskID, tp.RepositoryID, tp.HeadBranch, tp.BaseBranch)
+		}
+	}
+	if err != nil && s.logger != nil {
 		s.logger.Warn("failed to propagate pull request base branch to task repository",
 			zap.String("task_id", tp.TaskID),
 			zap.String("repository_id", tp.RepositoryID),

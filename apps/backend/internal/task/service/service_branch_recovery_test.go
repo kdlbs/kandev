@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -205,5 +207,117 @@ func TestRecoverTaskBranches_PicksNewestWorktreePerRepo(t *testing.T) {
 	}
 	if len(repos.updated) != 1 || repos.updated[0].CheckoutBranch != "feature/latest-session" {
 		t.Fatalf("checkout_branch = %+v, want feature/latest-session", repos.updated)
+	}
+}
+
+type holdObservingTaskRepoRepo struct {
+	stubTaskRepoRepo
+	observe func()
+}
+
+func (s *holdObservingTaskRepoRepo) UpdateTaskRepository(ctx context.Context, tr *models.TaskRepository) error {
+	s.observe()
+	return s.stubTaskRepoRepo.UpdateTaskRepository(ctx, tr)
+}
+
+func TestRecoverTaskBranches_HoldsTheTask(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	svc.SetWorktreeCleanup(&stubWorktreeRecovery{
+		worktrees: []*worktree.Worktree{{RepositoryID: "repo-1", RepositoryPath: "/repos/one", Branch: "old"}},
+		statuses:  map[string]string{"old": worktree.BranchStatusLocal},
+	})
+	held := 0
+	svc.taskRepos = &holdObservingTaskRepoRepo{
+		stubTaskRepoRepo: stubTaskRepoRepo{repos: []*models.TaskRepository{{TaskID: "task-1", RepositoryID: "repo-1"}}},
+		observe: func() {
+			if err := repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations WHERE task_id = 'task-1'`).Scan(&held); err != nil {
+				t.Error(err)
+			}
+		}}
+	if err := svc.tasks.CreateTask(ctx, &models.Task{ID: "task-1", WorkspaceID: "ws-1", WorkflowID: "wf-1", WorkflowStepID: "step-1", Title: "t"}); err != nil {
+		t.Fatal(err)
+	}
+	if out := svc.RecoverTaskBranches(ctx, "task-1"); len(out) != 1 || held != 1 {
+		t.Fatalf("recovered %+v with %d holds, want one of each", out, held)
+	}
+}
+
+// Two requests with one external ID race, and the loser cannot reserve its task.
+func TestCreateTaskFindsTheWinnerWhenItsReservationFails(t *testing.T) {
+	for _, raced := range []bool{true, false} {
+		t.Run(fmt.Sprintf("raced=%t", raced), func(t *testing.T) { checkCreationWithoutReservation(t, raced) })
+	}
+}
+
+func checkCreationWithoutReservation(t *testing.T, raced bool) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	if err := repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-1", Name: "Workspace"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreateWorkflow(ctx, &models.Workflow{ID: "wf-1", WorkspaceID: "ws-1", Name: "Board"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreateRepository(ctx, &models.Repository{ID: "repo-1", WorkspaceID: "ws-1", Name: "repo", LocalPath: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	winner := &models.Task{ID: "winner", WorkspaceID: "ws-1", WorkflowID: "wf-1", WorkflowStepID: "step-1", Title: "t", ExternalID: "one"}
+	svc.tasks = &losingTaskRepo{TaskRepository: repo, win: func() error {
+		if !raced {
+			return nil
+		}
+		return repo.CreateTask(ctx, winner)
+	}}
+	result, err := svc.CreateTask(ctx, &CreateTaskRequest{WorkspaceID: "ws-1", WorkflowID: "wf-1", Title: "t", ExternalID: "one",
+		Repositories: []TaskRepositoryInput{{RepositoryID: "repo-1", BaseBranch: "main"}}})
+	if err != nil || result.Task == nil || (result.Task.ID == "winner") != raced {
+		t.Fatalf("CreateTask = %+v, %v; want the winner: %t", result, err, raced)
+	}
+}
+
+type losingTaskRepo struct {
+	repository.TaskRepository
+	win func() error
+}
+
+func (r *losingTaskRepo) ReserveTaskCreation(context.Context, string) (context.Context, func(context.Context) error, error) {
+	if err := r.win(); err != nil {
+		return nil, nil, err
+	}
+	return nil, nil, errors.New("database is locked")
+}
+
+// Nothing repeats a base branch update that a pull request has caused.
+func TestTaskRowsChangeWithoutAReservation(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	for _, create := range []func() error{
+		func() error { return repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-1", Name: "Workspace"}) },
+		func() error {
+			return repo.CreateWorkflow(ctx, &models.Workflow{ID: "wf-1", WorkspaceID: "ws-1", Name: "Board"})
+		},
+		func() error {
+			return repo.CreateRepository(ctx, &models.Repository{ID: "repo-1", WorkspaceID: "ws-1", Name: "repo"})
+		},
+		func() error {
+			return repo.CreateTask(ctx, &models.Task{ID: "task-1", WorkspaceID: "ws-1", WorkflowID: "wf-1", WorkflowStepID: "step-1", Title: "t"})
+		},
+		func() error {
+			return repo.CreateTaskRepository(ctx, &models.TaskRepository{ID: "attachment", TaskID: "task-1", RepositoryID: "repo-1", BaseBranch: "main"})
+		},
+		func() error {
+			_, err := repo.DB().Exec(`CREATE TRIGGER refuse BEFORE INSERT ON task_runtime_creations BEGIN SELECT RAISE(ABORT, 'reservation unavailable'); END`)
+			return err
+		},
+	} {
+		if err := create(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	updated, err := svc.UpdateRepositoryBaseBranchFromSystem(ctx, UpdateRepositoryBaseBranchRequest{
+		TaskID: "task-1", TaskRepositoryID: "attachment", BaseBranch: "release"})
+	if err != nil || updated.BaseBranch != "release" {
+		t.Fatalf("UpdateRepositoryBaseBranchFromSystem = %+v, %v", updated, err)
 	}
 }

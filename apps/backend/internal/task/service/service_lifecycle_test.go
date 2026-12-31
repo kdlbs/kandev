@@ -68,7 +68,7 @@ func TestRollbackPartialTaskUsesLifecycleCoordinator(t *testing.T) {
 	coordinator := &recordingTaskLifecycleCoordinator{}
 	svc := &Service{taskLifecycleCoordinator: coordinator}
 
-	if err := svc.rollbackPartialTask(context.Background(), "task-rollback", cause); !errors.Is(err, cause) {
+	if err := svc.rollbackPartialTask(context.Background(), "task-rollback", "workspace", cause); !errors.Is(err, cause) {
 		t.Fatalf("rollbackPartialTask error = %v, want original cause", err)
 	}
 	if len(coordinator.calls) != 1 || coordinator.calls[0] != "task-rollback" {

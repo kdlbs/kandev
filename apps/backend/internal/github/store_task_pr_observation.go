@@ -26,6 +26,9 @@ func (s *Store) CreateTaskPRObservation(ctx context.Context, observation *TaskPR
 		return nil, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := ensureRowPlacementTx(ctx, tx, tp.TaskID, tp.RepositoryID, tp.WorkspaceID); err != nil {
+		return nil, false, err
+	}
 	inserted, err := insertTaskPRObservationTx(ctx, tx, tp)
 	if err != nil {
 		return nil, false, err

@@ -90,7 +90,7 @@ func (s *Service) persistMatchedComparisonTarget(
 			return nil, fmt.Errorf("clear same-repository comparison target: %w", err)
 		}
 		if changed {
-			s.applyComparisonTargetSideEffects(context.WithoutCancel(ctx), taskID, matched.RepositoryID, matched.BaseBranch)
+			s.applyComparisonTargetSideEffects(context.WithoutCancel(ctx), taskID)
 		}
 		return &models.ComparisonTargetReconciliation{
 			Status:           models.ComparisonTargetSameRepository,
@@ -102,7 +102,7 @@ func (s *Service) persistMatchedComparisonTarget(
 		return nil, fmt.Errorf("persist comparison target: %w", err)
 	}
 	if changed {
-		s.applyComparisonTargetSideEffects(context.WithoutCancel(ctx), taskID, matched.RepositoryID, target.TargetBranch)
+		s.applyComparisonTargetSideEffects(context.WithoutCancel(ctx), taskID)
 	}
 	return &models.ComparisonTargetReconciliation{
 		Status:           models.ComparisonTargetMatched,

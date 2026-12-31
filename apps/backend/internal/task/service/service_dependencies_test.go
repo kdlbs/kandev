@@ -436,7 +436,7 @@ func TestAddDependency_RejectsSelfEdge(t *testing.T) {
 }
 
 func TestAddDependency_RejectsCrossWorkspaceEdge(t *testing.T) {
-	svc, _ := setupOfficeTest(t)
+	svc, repo := setupOfficeTest(t)
 	svc.SetBlockerRepository(&mockBlockerRepo{})
 	ctx := context.Background()
 	local := mustSeedTask(t, svc, "Local")
@@ -444,8 +444,7 @@ func TestAddDependency_RejectsCrossWorkspaceEdge(t *testing.T) {
 	// requires a provisioned workspace, and the point here is only that the
 	// validator compares the two tasks' workspaces.
 	foreign := mustSeedTask(t, svc, "Foreign")
-	foreign.WorkspaceID = "ws-other"
-	if err := svc.tasks.UpdateTask(ctx, foreign); err != nil {
+	if _, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws-other' WHERE id = ?`, foreign.ID); err != nil {
 		t.Fatalf("move foreign task: %v", err)
 	}
 	if err := svc.AddDependency(ctx, local.ID, foreign.ID); err == nil {

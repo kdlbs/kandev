@@ -67,9 +67,15 @@ func (s *Service) updateRepositoryBaseBranch(
 	// Ahead of every repository read. The WS action names task_id so the gateway
 	// backstop already covers that transport, but this method is also reachable
 	// over HTTP and MCP, and a backstop is not a substitute for a service guard.
-	if err := s.authorizeTaskScope(ctx, req.TaskID, authz.ScopeRepositoryManage); err != nil {
+	workspaceID, err := s.authorizeTaskScopeWorkspace(ctx, req.TaskID, authz.ScopeRepositoryManage)
+	if err != nil {
 		return nil, err
 	}
+	ctx, release, err := s.holdTaskRepositories(ctx, req.TaskID, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	taskRepo, err := s.loadTaskRepositoryForUpdate(ctx, req.TaskID, req.TaskRepositoryID)
 	if err != nil {
 		return nil, err

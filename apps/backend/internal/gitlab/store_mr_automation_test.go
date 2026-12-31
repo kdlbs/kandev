@@ -429,7 +429,7 @@ func TestStore_RebindTaskMRReviewer_ClearsBaselines(t *testing.T) {
 		t.Fatalf("SetTaskMRReviewRequestState: %v", err)
 	}
 
-	changed, err := store.RebindTaskMRReviewer(ctx, "task-1", "alice")
+	changed, err := store.RebindTaskMRReviewer(ctx, "task-1", "", "alice")
 	if err != nil {
 		t.Fatalf("RebindTaskMRReviewer (unchanged): %v", err)
 	}
@@ -444,7 +444,7 @@ func TestStore_RebindTaskMRReviewer_ClearsBaselines(t *testing.T) {
 		t.Fatalf("baseline should survive an unchanged rebind: %+v", got)
 	}
 
-	changed, err = store.RebindTaskMRReviewer(ctx, "task-1", "bob")
+	changed, err = store.RebindTaskMRReviewer(ctx, "task-1", "", "bob")
 	if err != nil {
 		t.Fatalf("RebindTaskMRReviewer (changed): %v", err)
 	}
@@ -763,7 +763,7 @@ func TestStore_MRAutomationTables_FreshDBAndReplay(t *testing.T) {
 	sqlxDB := sqlx.NewDb(dbConn, "sqlite3")
 	t.Cleanup(func() { _ = sqlxDB.Close() })
 	if _, err := sqlxDB.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY);
-		CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL DEFAULT '', archived_at DATETIME)`); err != nil {
+		` + placementTablesSQL + `CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL DEFAULT '', archived_at DATETIME)`); err != nil {
 		t.Fatalf("create tasks table: %v", err)
 	}
 	store, err := NewStore(sqlxDB, sqlxDB)

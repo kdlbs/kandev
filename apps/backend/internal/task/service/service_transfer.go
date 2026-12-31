@@ -140,6 +140,9 @@ func (s *Service) TransferTask(
 	}
 	command.AuthorizedOwnerID = authorizedOwnerID
 	command.OwnerPredicateSet = true
+	if err := s.attachTaskTransferRepositoryProof(ctx, &command); err != nil {
+		return nil, err
+	}
 	receipt, err := repository.TransferTask(ctx, command)
 	if err != nil {
 		return nil, err

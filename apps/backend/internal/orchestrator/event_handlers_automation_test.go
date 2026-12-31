@@ -1850,7 +1850,10 @@ func TestCreateAutomationTask_DoesNotLaunchWhenTheRunCannotBeRecorded(t *testing
 
 type taskLifecycleDeleterFunc func(context.Context, string) error
 
-func (f taskLifecycleDeleterFunc) DeleteTaskWithLifecycle(ctx context.Context, id string) error {
+func (f taskLifecycleDeleterFunc) DeleteCreatedTask(ctx context.Context, id, workspaceID string) error {
+	if workspaceID == "" {
+		return errors.New("created task deleted without its workspace")
+	}
 	return f(ctx, id)
 }
 

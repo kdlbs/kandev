@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kandev/kandev/internal/common/gitlocator"
 	"github.com/kandev/kandev/internal/task/retention"
 
 	"github.com/google/uuid"
@@ -335,13 +336,8 @@ func (s *Service) createTask(ctx context.Context, req *CreateTaskRequest) (Creat
 		})
 	}
 	ctx = taskrepo.WithTaskCreationParentValidator(ctx, hierarchy.ValidateCreationParent)
-	insertTask := func() error { return s.createTaskWithCapacity(ctx, prepared.task) }
-	var createErr error
-	if prepared.task.CreationAttachmentClaim != nil && s.attachmentSvc != nil {
-		createErr = s.attachmentSvc.withClaimAdmission(insertTask)
-	} else {
-		createErr = insertTask()
-	}
+	defer s.holdTaskCreation(ctx, prepared)()
+	createErr := s.insertPreparedTask(ctx, prepared)
 	if createErr != nil {
 		if found, ok, lookupErr := s.recoverFoundTaskAfterInsertFailure(ctx, req.WorkspaceID, externalID); ok {
 			return found, nil
@@ -353,6 +349,38 @@ func (s *Service) createTask(ctx context.Context, req *CreateTaskRequest) (Creat
 	}
 
 	return s.finalizeCreatedTask(ctx, prepared, req)
+}
+
+func (s *Service) insertPreparedTask(ctx context.Context, prepared *preparedTask) error {
+	insertTask := func() error { return s.createTaskWithCapacity(ctx, prepared.task) }
+	if prepared.task.CreationAttachmentClaim != nil && s.attachmentSvc != nil {
+		return s.attachmentSvc.withClaimAdmission(insertTask)
+	}
+	return insertTask()
+}
+
+// holdTaskCreation keeps a task with repositories in its workspace while they are
+// stored one after another. The creation keeps its own context, because a task
+// without all of its repositories is worse than one that can move early.
+func (s *Service) holdTaskCreation(ctx context.Context, prepared *preparedTask) func() {
+	reserver, ok := s.tasks.(interface {
+		ReserveTaskCreation(ctx context.Context, taskID string) (context.Context, func(context.Context) error, error)
+	})
+	if !ok || (len(prepared.repositories) == 0 && prepared.workspaceSourceBatch == nil) {
+		return func() {}
+	}
+	_, release, err := reserver.ReserveTaskCreation(ctx, prepared.task.ID)
+	if err != nil {
+		s.logger.Warn("task creation continues without holding its task",
+			zap.String("task_id", prepared.task.ID), zap.Error(err))
+		return func() {}
+	}
+	return func() {
+		if err := release(context.WithoutCancel(ctx)); err != nil {
+			s.logger.Warn("failed to release task creation; it expires on its own",
+				zap.String("task_id", prepared.task.ID), zap.Error(err))
+		}
+	}
 }
 
 func (s *Service) preflightTaskCreate(
@@ -625,19 +653,19 @@ func (s *Service) loadContributionDestinationRepositories(
 func (s *Service) finalizeCreatedTask(ctx context.Context, prepared *preparedTask, req *CreateTaskRequest) (CreateTaskResult, error) {
 	task := prepared.task
 	if err := s.applyBuiltinTaskCreation(ctx, task.ID, req); err != nil {
-		return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, err)
+		return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, req.WorkspaceID, err)
 	}
 	// Create blocker relationships if specified. Every id here was validated
 	// pre-insert, so a failure now means the blocker was deleted underneath
 	// us — rare, but it must not leave the half-built task behind.
 	for _, blockerID := range req.BlockedBy {
 		if err := s.AddBlocker(ctx, task.ID, blockerID); err != nil {
-			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, fmt.Errorf("add blocker %s: %w", blockerID, err))
+			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, req.WorkspaceID, fmt.Errorf("add blocker %s: %w", blockerID, err))
 		}
 	}
 	for _, relatedID := range req.RelatedTaskIDs {
 		if err := s.relations.AddRelation(ctx, task.ID, relatedID); err != nil {
-			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, fmt.Errorf("add related task %s: %w", relatedID, err))
+			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, req.WorkspaceID, fmt.Errorf("add related task %s: %w", relatedID, err))
 		}
 		// The peer already exists and may be open in another client; its own
 		// task.created already fired, so it only learns about this edge via an
@@ -646,20 +674,20 @@ func (s *Service) finalizeCreatedTask(ctx context.Context, prepared *preparedTas
 	}
 
 	if err := s.persistPreparedWorkspace(ctx, task.ID, prepared); err != nil {
-		return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, err)
+		return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, req.WorkspaceID, err)
 	}
 	if req.WorkspacePolicy != nil && req.WorkspacePolicy.NeedsAttachment() {
 		if s.workspacePolicyAttacher == nil {
-			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID,
+			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, req.WorkspaceID,
 				errors.New("workspace policy attachment is unavailable"))
 		}
 		if err := s.workspacePolicyAttacher.AttachWorkspacePolicy(ctx, task.ID, req.ParentID, *req.WorkspacePolicy); err != nil {
-			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, fmt.Errorf("attach workspace policy: %w", err))
+			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, req.WorkspaceID, fmt.Errorf("attach workspace policy: %w", err))
 		}
 	}
 	if s.mcpSelectionWriter != nil && len(req.MCPServerIDs) > 0 {
 		if err := s.mcpSelectionWriter.Replace(ctx, mcpconfig.SelectionScopeTask, task.WorkspaceID, task.ID, req.MCPServerIDs); err != nil {
-			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, fmt.Errorf("persist MCP selections: %w", err))
+			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, req.WorkspaceID, fmt.Errorf("persist MCP selections: %w", err))
 		}
 	}
 
@@ -2176,7 +2204,7 @@ func remoteProviderHost(provider, remoteURL string) string {
 	if !strings.EqualFold(provider, providerGitLab) {
 		return ""
 	}
-	origin, _ := ParseGitRemoteIdentity(remoteURL)
+	origin, _ := gitlocator.ParseRemoteIdentity(remoteURL)
 	if strings.HasPrefix(origin, protocolHTTP+"://") || strings.HasPrefix(origin, protocolHTTPS+"://") {
 		return origin
 	}
@@ -2372,8 +2400,17 @@ func (s *Service) UpdateTask(ctx context.Context, id string, req *UpdateTaskRequ
 }
 
 func (s *Service) updateTask(ctx context.Context, id string, req *UpdateTaskRequest, admission *completion.Admission) (*models.Task, error) {
-	if err := s.validateTaskUpdateInput(ctx, id, req); err != nil {
+	workspaceID, err := s.validateTaskUpdateInput(ctx, id, req)
+	if err != nil {
 		return nil, err
+	}
+	if req.Repositories != nil {
+		held, release, err := s.holdTaskRepositories(ctx, id, workspaceID)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		ctx = held
 	}
 	task, assignee, replacement, err := s.prepareTaskUpdate(ctx, id, req)
 	if err != nil {
@@ -2393,32 +2430,34 @@ func (s *Service) updateTask(ctx context.Context, id string, req *UpdateTaskRequ
 	return s.finishTaskUpdate(ctx, id, req, replacement, result)
 }
 
-func (s *Service) validateTaskUpdateInput(ctx context.Context, id string, req *UpdateTaskRequest) error {
-	if err := s.authorizeTaskScope(ctx, id, authz.ScopeTaskWrite); err != nil {
-		return err
+// validateTaskUpdateInput returns the workspace the caller was authorized for.
+func (s *Service) validateTaskUpdateInput(ctx context.Context, id string, req *UpdateTaskRequest) (string, error) {
+	workspaceID, err := s.authorizeTaskScopeWorkspace(ctx, id, authz.ScopeTaskWrite)
+	if err != nil {
+		return "", err
 	}
 	if req.ExecutionGrade != nil {
 		if err := sessioncapacity.ValidateGrade(*req.ExecutionGrade); err != nil {
-			return err
+			return "", err
 		}
 	}
 	if err := validateTaskFlagNote(req.FlagNote); err != nil {
-		return err
+		return "", err
 	}
 	if err := refuseReservedMetadata(req.Metadata, req.AllowReservedMetadata); err != nil {
-		return err
+		return "", err
 	}
 	if req.Title != nil {
 		if err := validateTaskTitle(*req.Title); err != nil {
-			return err
+			return "", err
 		}
 	}
 	if req.Priority != nil {
 		if err := ValidateTaskPriority(*req.Priority); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return nil
+	return workspaceID, nil
 }
 
 func (s *Service) prepareTaskUpdate(

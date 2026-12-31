@@ -21,11 +21,17 @@ var ErrPrimaryTaskRepositoryRoot = errors.New("the primary repository root canno
 // DetachTaskRepository removes a non-primary root from the task without
 // touching its files, branch, worktree registration, or linked pull requests.
 func (s *Service) DetachTaskRepository(ctx context.Context, taskID, taskRepositoryID string) error {
-	if err := s.authorizeTaskScope(ctx, taskID, authz.ScopeRepositoryManage); err != nil {
+	workspaceID, err := s.authorizeTaskScopeWorkspace(ctx, taskID, authz.ScopeRepositoryManage)
+	if err != nil {
 		return err
 	}
 	unlock := s.lockWorkspaceSources(taskID)
 	defer unlock()
+	ctx, release, err := s.holdTaskRepositories(ctx, taskID, workspaceID)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := s.detachTaskRepositoryLocked(ctx, taskID, taskRepositoryID, true); err != nil {
 		return err
 	}
@@ -34,10 +40,16 @@ func (s *Service) DetachTaskRepository(ctx context.Context, taskID, taskReposito
 }
 
 // DetachTaskRepositoryFromDisk removes a root whose adopted worktree no longer
-// exists. It never records a suppression row and never touches task_prs.
-func (s *Service) DetachTaskRepositoryFromDisk(ctx context.Context, taskID, taskRepositoryID string) error {
+// exists. It never records a suppression row and never touches task_prs. The
+// workspace is the one the observation was made in, or empty for the current one.
+func (s *Service) DetachTaskRepositoryFromDisk(ctx context.Context, taskID, workspaceID, taskRepositoryID string) error {
 	unlock := s.lockWorkspaceSources(taskID)
 	defer unlock()
+	ctx, release, err := s.holdTaskRepositories(ctx, taskID, workspaceID)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := s.detachTaskRepositoryLocked(ctx, taskID, taskRepositoryID, false); err != nil {
 		return err
 	}
@@ -55,7 +67,7 @@ func (s *Service) detachTaskRepositoryLocked(ctx context.Context, taskID, taskRe
 		return err
 	}
 	detachPath := taskRepositoryDetachPath(environment, taskRepo, envRepo)
-	if err := s.detachAttachmentRows(ctx, taskID, taskRepo.ID, envRepo, detachPath, markDetached); err != nil {
+	if err := s.detachAttachmentRows(ctx, taskID, taskRepo, envRepo, detachPath, markDetached); err != nil {
 		return err
 	}
 	// A user detach leaves the worktree directory on disk. Keep the managed
@@ -95,7 +107,7 @@ func (s *Service) removableDetachmentTarget(ctx context.Context, taskID string, 
 	return environment, envRepo, envRows, nil
 }
 
-func (s *Service) detachAttachmentRows(ctx context.Context, taskID, taskRepositoryID string, envRepo *models.TaskEnvironmentRepo, path string, markDetached bool) error {
+func (s *Service) detachAttachmentRows(ctx context.Context, taskID string, taskRepo *models.TaskRepository, envRepo *models.TaskEnvironmentRepo, path string, markDetached bool) error {
 	environmentRepoID := ""
 	if envRepo != nil {
 		environmentRepoID = envRepo.ID
@@ -104,7 +116,7 @@ func (s *Service) detachAttachmentRows(ctx context.Context, taskID, taskReposito
 	if !ok {
 		return fmt.Errorf("detach repository attachment: atomic detachment storage is unavailable")
 	}
-	if err := store.DetachTaskRepositoryAttachment(ctx, taskID, taskRepositoryID, environmentRepoID, path, markDetached); err != nil {
+	if err := store.DetachTaskRepositoryAttachment(ctx, taskID, taskRepo.ID, taskRepo.RepositoryID, environmentRepoID, path, markDetached); err != nil {
 		return fmt.Errorf("detach repository attachment: %w", err)
 	}
 	return nil

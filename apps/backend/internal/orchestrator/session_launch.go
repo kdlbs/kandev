@@ -479,6 +479,28 @@ func (req *LaunchSessionRequest) ValidateAdHoc() error {
 	return nil
 }
 
+// holdAuthorizedTask runs the access check of a request and keeps the task in
+// the workspace it was checked in until the returned release. A move during the
+// check refuses the request before it has changed anything.
+func (s *Service) holdAuthorizedTask(
+	ctx context.Context, taskID string, authorize func() error,
+) (context.Context, func(), error) {
+	if s.repo == nil || taskID == "" {
+		return ctx, func() {}, authorize()
+	}
+	task, readErr := s.repo.GetTask(ctx, taskID)
+	if err := authorize(); err != nil {
+		return nil, nil, err
+	}
+	if errors.Is(readErr, taskrepo.ErrTaskNotFound) {
+		return ctx, func() {}, nil
+	}
+	if readErr != nil {
+		return nil, nil, fmt.Errorf("read task before its launch: %w", readErr)
+	}
+	return s.executor.HoldTask(ctx, task)
+}
+
 func (s *Service) prepareLaunchRequest(
 	ctx context.Context,
 	req *LaunchSessionRequest,
@@ -529,10 +551,20 @@ func (s *Service) LaunchSession(ctx context.Context, req *LaunchSessionRequest) 
 	if req != nil && req.transientLaunchFailure != nil {
 		ctx = withTransientLaunchRetryContext(ctx, *req.transientLaunchFailure)
 	}
-	preparedCtx, intent, err := s.prepareLaunchRequest(ctx, req)
+	if req == nil {
+		return nil, errors.New("launch request is required")
+	}
+	var intent SessionIntent
+	preparedCtx := ctx
+	// The launch keeps its own context: work that outlives this call derives from it.
+	_, releaseTask, err := s.holdAuthorizedTask(ctx, req.TaskID, func() (err error) {
+		preparedCtx, intent, err = s.prepareLaunchRequest(ctx, req)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
+	defer releaseTask()
 	ctx = preparedCtx
 	if intent == IntentResume && req.ActivationSource == LaunchActivationSourceSessionOpen && req.StartupOpenIntent != "" &&
 		req.RecoveryAction == "" && req.InitialPromptSubmission == nil && req.InitialPromptOverride == nil &&
@@ -1858,10 +1890,15 @@ func (s *Service) RecoverSessionWithOptions(
 	if err := validateSessionRecoverySettingsPolicyAction(action, options.SettingsPolicy); err != nil {
 		return nil, err
 	}
-	session, err := s.loadSessionForRecovery(ctx, taskID, sessionID, options.SettingsPolicy)
+	var session *models.TaskSession
+	_, releaseTask, err := s.holdAuthorizedTask(ctx, taskID, func() (err error) {
+		session, err = s.loadSessionForRecovery(ctx, taskID, sessionID, options.SettingsPolicy)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
+	defer releaseTask()
 	if options.transientLaunchFailure != nil {
 		ctx = withTransientLaunchRetryContext(ctx, *options.transientLaunchFailure)
 		if err := s.validateTransientLaunchFailure(ctx, taskID, sessionID, *options.transientLaunchFailure); err != nil {

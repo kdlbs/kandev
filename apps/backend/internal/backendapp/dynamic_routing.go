@@ -13,6 +13,7 @@ import (
 	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
 	"github.com/kandev/kandev/internal/orchestrator"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 )
 
@@ -53,6 +54,11 @@ func applyDynamicRouteAction(
 	launchSuccessor func(context.Context, string) error,
 	request orchestrator.RouteActionRequest,
 ) (*orchestrator.RouteActionResult, error) {
+	ctx, release, err := holdDynamicRouteActionTask(ctx, repo, request.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	session, err := loadDynamicRouteActionSession(ctx, repo, profileRepo, resolver, request.SessionID)
 	if err != nil {
 		return nil, err
@@ -100,6 +106,33 @@ func applyDynamicRouteAction(
 		return routeActionResult(ctx, repo, session), nil
 	}
 	return finishDynamicRouteAction(ctx, repo, resolver, session.ID, decision.Generation, launchSuccessor)
+}
+
+// holdDynamicRouteActionTask keeps the task in place from the route claim until
+// its successor is admitted. The claim and its projection on the session commit
+// separately, and a move between them would strand the claim.
+func holdDynamicRouteActionTask(
+	ctx context.Context, repo *sqliterepo.Repository, sessionID string,
+) (context.Context, func(), error) {
+	if repo == nil {
+		return ctx, func() {}, nil
+	}
+	session, err := repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	task, err := repo.GetTask(ctx, session.TaskID)
+	if err != nil {
+		return nil, nil, err
+	}
+	held, release, err := repo.AdmitRuntimeCreation(ctx, task.ID, session.ID, task.WorkspaceID)
+	if repoerrors.ReservationUnavailable(ctx, err) {
+		return ctx, func() {}, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return held, func() { _ = release(context.WithoutCancel(ctx)) }, nil
 }
 
 func loadDynamicRouteActionSession(

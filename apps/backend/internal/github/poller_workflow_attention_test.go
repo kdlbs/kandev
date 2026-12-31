@@ -463,7 +463,7 @@ func TestPRMonitorWorkflowAttention_IndependentPrincipalProgresses(t *testing.T)
 
 	for _, workspaceID := range []string{"workspace-a", "workspace-b"} {
 		taskID := "task-" + workspaceID
-		seedTask(t, store, taskID, false)
+		seedWorkspaceTask(t, store, workspaceID, taskID, false)
 		row := &TaskPR{
 			WorkspaceID: workspaceID, TaskID: taskID, RepositoryID: "repo-1",
 			Owner: "acme", Repo: "widget", PRNumber: 21,

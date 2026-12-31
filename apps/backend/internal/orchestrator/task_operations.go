@@ -429,6 +429,22 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 		zap.String("workflow_step_id", workflowStepID),
 		zap.Bool("launch_workspace", launchWorkspace))
 
+	// An Office session is selected and stored outside the generic session
+	// preparation, so the task stays in place for all of it.
+	var heldTask *models.Task
+	if s.repo != nil {
+		var err error
+		if heldTask, err = s.repo.GetTask(ctx, taskID); err != nil {
+			return "", err
+		}
+		heldCtx, releaseTask, err := s.executor.HoldTask(ctx, heldTask)
+		if err != nil {
+			return "", err
+		}
+		defer releaseTask()
+		ctx = heldCtx
+	}
+
 	// Fetch the task to get workspace info
 	task, err := s.scheduler.GetTask(ctx, taskID)
 	if err != nil {
@@ -505,6 +521,14 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 	// This ensures sessions created via the kanban card (which doesn't send workflow_step_id)
 	// inherit the task's step and participate in workflow events.
 	dbTask, dbTaskErr := s.repo.GetTask(ctx, taskID)
+	if dbTaskErr != nil && workflowStepID != "" {
+		return "", fmt.Errorf("check requested workflow step: %w", dbTaskErr)
+	}
+	if dbTaskErr == nil {
+		if err := s.refuseForeignWorkflowStepID(ctx, dbTask, workflowStepID); err != nil {
+			return "", err
+		}
+	}
 	if workflowStepID == "" && ctx.Value(adHocPrepareKey{}) != true {
 		if dbTaskErr != nil {
 			s.logger.Warn("failed to fetch task for workflow step fallback",
@@ -553,6 +577,14 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 		// and shows preparation progress via executor.prepare.progress WS events.
 		go func() {
 			bgCtx := context.Background()
+			heldCtx, releaseTask, holdErr := s.executor.HoldTask(bgCtx, heldTask)
+			if holdErr != nil {
+				s.logger.Warn("prepared session was not launched because its task could not be held",
+					zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(holdErr))
+				_ = s.handleSessionPreparationFailure(bgCtx, taskID, sessionID, holdErr)
+				return
+			}
+			defer releaseTask()
 			launchProfileID := agentProfileID
 			// This workspace-only launch (StartAgent unset) never starts the
 			// agent, so it never reaches "active" itself — the eventual
@@ -572,7 +604,7 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 			}()
 			if s.profileExecutionResolver != nil {
 				route, routeErr := s.resolvePreparedSessionDynamicRoute(
-					bgCtx, sessionID, launchProfileID, preservePreparedOfficeProfile,
+					heldCtx, sessionID, launchProfileID, preservePreparedOfficeProfile,
 				)
 				if routeErr != nil {
 					launchSession := route.session
@@ -594,7 +626,7 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 				launchProfileID = route.launchProfileID
 				claimedRouteGeneration = route.claimedRouteGeneration
 			}
-			prepExec, launchErr := s.executor.LaunchPreparedSession(bgCtx, task, sessionID, executor.LaunchOptions{AgentProfileID: launchProfileID, ExecutorID: executorID, WorkflowStepID: workflowStepID})
+			prepExec, launchErr := s.executor.LaunchPreparedSession(heldCtx, task, sessionID, executor.LaunchOptions{AgentProfileID: launchProfileID, ExecutorID: executorID, WorkflowStepID: workflowStepID})
 			if launchErr != nil {
 				if executor.IsSessionStateSwitched(launchErr) {
 					// A concurrent workflow session switch owns this session now.
@@ -1007,6 +1039,11 @@ func (s *Service) startCreatedSession(
 		}
 		return nil, fmt.Errorf("session is not in CREATED or WAITING_FOR_INPUT state (current: %s)", session.State)
 	}
+	ctx, releaseTask, err := s.executor.HoldTaskForSession(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseTask()
 	if err := s.validateClaimedCeilingBinding(ctx, taskID, options.ceilingEntryBinding); err != nil {
 		return nil, err
 	}
@@ -1432,7 +1469,8 @@ func (s *Service) configureInitialPromptDispatch(
 			return nil
 		}
 	}
-	if admit := autoStartStepPromptAdmissionFromContext(ctx); admit != nil {
+	// The agent asks for this admission after the start has released its hold.
+	if admit := autoStartStepPromptAdmissionFromContext(executor.UnheldContext(ctx)); admit != nil {
 		previous := launchOptions.BeforeInitialPromptDispatch
 		launchOptions.BeforeInitialPromptDispatch = func(admissionCtx context.Context, executionID, prompt string, attachments []v1.MessageAttachment) error {
 			if err := admit(); err != nil {
@@ -1535,6 +1573,11 @@ func (s *Service) handleSessionLaunchFailureWithRetry(
 		s.logger.Info("ignoring launch superseded by a concurrent workflow session switch",
 			zap.String("task_id", taskID),
 			zap.String("session_id", sessionID))
+		return routingerr.SanitizeError(launchErr)
+	}
+	// The session belongs to another workspace now and nothing was started, so
+	// there is no failure to record on it.
+	if errors.Is(launchErr, executor.ErrTaskMovedBeforeLaunch) {
 		return routingerr.SanitizeError(launchErr)
 	}
 	// A retryable recovery-guard refusal is a temporary deferral, not a
@@ -2010,6 +2053,15 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	if s.repo != nil {
 		task, err := s.repo.GetTask(ctx, taskID)
 		if err != nil {
+			return nil, err
+		}
+		held, releaseTask, err := s.executor.HoldTask(ctx, task)
+		if err != nil {
+			return nil, err
+		}
+		defer releaseTask()
+		ctx = held
+		if err := s.refuseForeignWorkflowStepID(ctx, task, workflowStepID); err != nil {
 			return nil, err
 		}
 		if task != nil && task.AgentProjectID != "" {
@@ -3242,6 +3294,27 @@ func targetSessionStateTerminal(state models.TaskSessionState) bool {
 		state == models.TaskSessionStateCancelled
 }
 
+// refuseForeignWorkflowStep stops a start that names a step of another workflow,
+// such as one requested before the task moved to another workspace. Only the step
+// would be written, and the task would leave its board.
+func refuseForeignWorkflowStep(task *models.Task, step *wfmodels.WorkflowStep) error {
+	if task == nil || step == nil || step.WorkflowID == "" || task.WorkflowID == "" || step.WorkflowID == task.WorkflowID {
+		return nil
+	}
+	return fmt.Errorf("%w: workflow step %s is not in the workflow of task %s", executor.ErrTaskMovedBeforeLaunch, step.ID, task.ID)
+}
+
+func (s *Service) refuseForeignWorkflowStepID(ctx context.Context, task *models.Task, stepID string) error {
+	if stepID == "" || s.workflowStepGetter == nil || task == nil || task.WorkflowStepID == stepID {
+		return nil
+	}
+	step, err := s.workflowStepGetter.GetStep(ctx, stepID)
+	if err != nil {
+		return fmt.Errorf("check requested workflow step: %w", err)
+	}
+	return refuseForeignWorkflowStep(task, step)
+}
+
 func (s *Service) moveTaskToWorkflowStep(ctx context.Context, taskID, workflowStepID string) {
 	if workflowStepID == "" {
 		return
@@ -4157,6 +4230,25 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 		}
 	}
 
+	// Ceiling admission can persist a deferred resume, and dispatch preparation
+	// persists the resolved route on the session.
+	// The admission may have reloaded the session. The hold compares the
+	// repository that was read first.
+	admitted := *session
+	admitted.RepositoryID = admission.repositoryID
+	heldCtx, releaseTask, err := s.executor.HoldTaskForSession(resumeCtx, &admitted)
+	if err != nil {
+		if attemptErr := s.validateResumeAttempt(attempt); attemptErr != nil {
+			s.cleanupCancelledResumeAttempt(attempt)
+			return nil, attemptErr
+		}
+		if errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
+			return nil, err
+		}
+		return nil, decorateResumeFailure(err)
+	}
+	defer releaseTask()
+	resumeCtx = heldCtx
 	seam4Res, deferred, err := s.admitResumeSessionLaunch(
 		ctx, resumeCtx, taskID, sessionID, session, options, entryBinding, preReserved, attempt, decorateResumeFailure,
 	)
@@ -4253,7 +4345,7 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 			// without mutating task/session state (archive already handled cleanup).
 			// Check both the sentinel (early rejection) and re-read the task to catch
 			// the race where archive completed after the executor's archived check.
-			if errors.Is(err, executor.ErrTaskArchived) {
+			if errors.Is(err, executor.ErrTaskArchived) || errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
 				return nil, err
 			}
 			if task, taskErr := s.repo.GetTask(resumeCtx, taskID); taskErr == nil && task != nil && task.ArchivedAt != nil {
@@ -4490,6 +4582,8 @@ type resumeSessionAdmission struct {
 	options           executor.ResumeOptions
 	attempt           *resumeAttempt
 	existingExecution *executor.TaskExecution
+	// repositoryID is the repository of the session as it was first read.
+	repositoryID string
 }
 
 type resumeSessionCandidate struct {
@@ -4523,12 +4617,13 @@ func (s *Service) prepareResumeSessionAdmission(
 	if !owner {
 		return s.joinResumeSessionAdmission(ctx, sessionID, candidate.options, hasContinuation, attempt)
 	}
+	repositoryID := candidate.session.RepositoryID
 	if s.retireStartingConfigCaptureBeforeResume(ctx, candidate.session) {
 		if latest, reloadErr := s.repo.GetTaskSession(ctx, sessionID); reloadErr == nil && latest != nil {
 			candidate.session = latest
 		}
 	}
-	return &resumeSessionAdmission{session: candidate.session, options: candidate.options, attempt: attempt}, nil
+	return &resumeSessionAdmission{session: candidate.session, options: candidate.options, attempt: attempt, repositoryID: repositoryID}, nil
 }
 
 func (s *Service) resumeSessionProvenanceShortcut(
@@ -4807,6 +4902,7 @@ func (s *Service) WaitForSessionPromptable(ctx context.Context, taskID, sessionI
 // step's prompt_prefix, prompt_suffix, and plan_mode settings combined with the task description.
 func (s *Service) StartSessionForWorkflowStep(ctx context.Context, taskID, sessionID, workflowStepID string) error {
 	ctx = withWorkflowMetaCache(ctx)
+	callerCtx := ctx
 	entryBinding := ceilingEntryBindingFromContext(ctx)
 	s.logger.Debug("starting session for workflow step",
 		zap.String("task_id", taskID),
@@ -4829,6 +4925,13 @@ func (s *Service) StartSessionForWorkflowStep(ctx context.Context, taskID, sessi
 	if err != nil {
 		return fmt.Errorf("failed to get session: %w", err)
 	}
+	// A refused admission persists a deferred step start, and an admitted one
+	// writes the task's new step.
+	ctx, releaseTask, err := s.executor.HoldTaskForSession(ctx, session)
+	if err != nil {
+		return err
+	}
+	defer releaseTask()
 	if err := s.validateWorkflowAutoStartAdmission(ctx, session); err != nil {
 		return err
 	}
@@ -4839,6 +4942,9 @@ func (s *Service) StartSessionForWorkflowStep(ctx context.Context, taskID, sessi
 	dbTask, err := s.repo.GetTask(ctx, taskID)
 	if err != nil {
 		return fmt.Errorf("failed to get task: %w", err)
+	}
+	if err := refuseForeignWorkflowStep(dbTask, step); err != nil {
+		return err
 	}
 	derivedEntryBinding := false
 	replayWorkflowStepBinding := entryBinding != nil &&
@@ -4899,6 +5005,14 @@ func (s *Service) StartSessionForWorkflowStep(ctx context.Context, taskID, sessi
 		return err
 	}
 	preConsultRes.consume()
+
+	// The running session keeps the task in place while it is prompted, so the
+	// prompt does not depend on the hold.
+	releaseTask()
+	ctx = callerCtx
+	if entryBinding != nil {
+		ctx = withCeilingEntryBinding(ctx, entryBinding)
+	}
 
 	// Apply conditional session settings after a manual resume and before the
 	// step prompt. The helper reloads the session so a resume-created runtime

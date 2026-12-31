@@ -50,6 +50,8 @@ export type TaskMRAutomationOptionsState = {
   // wins over a slower local response, instead of a stale fetch/optimistic
   // rollback clobbering fresher externally-pushed state.
   externalGeneration: Record<string, number>;
+  /** Counts the moves to another workspace that made the entry of a task obsolete. */
+  generation?: Record<string, number>;
 };
 
 export type GitLabSliceState = {

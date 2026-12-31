@@ -192,7 +192,7 @@ func TestPRObservationExistingActiveWinsAndDetachSuppresses(t *testing.T) {
 		t.Fatalf("existing active automation options = %+v, err=%v", options, err)
 	}
 
-	if _, transitioned, err := f.store.DetachTaskPR(ctx, existing.ID); err != nil || !transitioned {
+	if _, transitioned, err := f.store.DetachTaskPR(ctx, existing); err != nil || !transitioned {
 		t.Fatalf("detach existing row: transitioned=%v err=%v", transitioned, err)
 	}
 	row, created, err = f.svc.RegisterObservationPRByURLForWorkspace(
@@ -490,6 +490,10 @@ func (o *recordingComparisonObserver) RemoveComparisonTargetForChange(
 ) error {
 	o.calls++
 	return nil
+}
+
+func (o *recordingComparisonObserver) ReserveTaskPlacement(ctx context.Context, _, _ string) (context.Context, func(), error) {
+	return ctx, func() {}, nil
 }
 
 func TestPRObservationReadsFilterRevokedWorkspaceAccess(t *testing.T) {

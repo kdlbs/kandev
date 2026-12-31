@@ -222,8 +222,9 @@ not switch your active workspace. On a phone, the form opens in a bottom
 drawer.
 
 The same task moves with its history, plan, sessions, repositories, and pull
-requests, including an agent turn that is still running. A workspace move does
-not enter the step as a new move, so the step's entry actions do not run.
+requests. A task without repositories can move while an agent turn is running.
+A workspace move does not enter the step as a new move, so the step's entry
+actions do not run.
 
 Kandev accepts a workspace move only when it is safe to keep everything intact:
 
@@ -236,6 +237,47 @@ Kandev accepts a workspace move only when it is safe to keep everything intact:
 - Workspace-owned associations such as labels, a project, or a workspace group,
   workspace-specific agent profiles, and a queued move without a matching
   destination step block the move until you resolve them.
+
+A task with repositories has more conditions, because its files, branches, and
+credentials must work in the new workspace without being copied:
+
+- Each repository must match exactly one repository in the destination
+  workspace. A provider repository matches the same repository on the
+  same provider host; a local repository matches the same Git repository on
+  disk. A self-hosted provider needs a connection there. Kandev
+  does not add missing repositories for you. If the task has several
+  repositories or folders, each repository also needs the same name there,
+  because its place in the task's workspace is named after it. A
+  repository that is downloaded on demand or in part also needs Git credentials
+  managed by Kandev there. Linked pull requests and merge requests also need the destination workspace to be connected to the same
+  provider host, with the repository under the same path. Public GitHub needs no
+  connection of its own, and a pull request from a fork can stay in the parent
+  repository.
+- Nothing can still be using the repositories. Stop the task's sessions, close
+  its terminals, and wait for queued messages, background work, reviews, and
+  cleanup to finish.
+- A task that an issue or review watch created stays in the watch's workspace,
+  because the watch can still delete it. The same applies to the task that an
+  automation keeps for a pull request.
+- A conversation that is waiting for your next message must be resumable. If its
+  agent kept nothing to resume from, the task cannot move.
+- Files and branches already created for the task must belong to a local Git
+  repository that both workspaces use, on the **Local** or **Worktree**
+  executor. A task whose worktree comes from a provider clone, or that ran on a
+  container or remote executor, cannot move. A task that used a Kandev-created
+  **Worktree** folder cannot move yet, because that folder records the source
+  workspace. A repository that was attached but never used can.
+- Branch policies, contributions to another repository, and files kept by an
+  earlier workspace recovery prevent a move. So does pull request or merge request
+  automation while it is turned on or still working. Turn it off and let its
+  current work finish. The settings then move with the task, so you can turn them
+  on again in the destination.
+
+After the move, open the same session to continue its conversation and checkout
+with the destination workspace's repositories and credentials. The next start
+also uses its GitHub connection, secrets, profile settings, and default
+executor. If one of them is missing or conflicts, the start fails and tells you
+why; correct it there and start again.
 
 If the move is rejected, the form explains why and keeps your choices. After a
 successful move from a board or list, the listing stays where it is and offers

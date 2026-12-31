@@ -44,6 +44,10 @@ export type TransferRejectionCode =
   | "profile_mapping_required"
   | "pending_step_unmapped"
   | "cleanup_active"
+  | "repository_mapping_required"
+  | "repository_runtime_busy"
+  | "repository_records_retained"
+  | "repository_context_unsupported"
   | "idempotency_conflict"
   | "transfer_unsupported"
   | "relations_busy"
@@ -60,6 +64,10 @@ const KNOWN_CONFLICT_CODES = new Set<string>([
   "profile_mapping_required",
   "pending_step_unmapped",
   "cleanup_active",
+  "repository_mapping_required",
+  "repository_runtime_busy",
+  "repository_records_retained",
+  "repository_context_unsupported",
   "idempotency_conflict",
   "transfer_unsupported",
   "relations_busy",

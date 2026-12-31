@@ -193,7 +193,7 @@ func TestInboxAttentionRefreshHonorsRetirementBeforeAndDuringFetch(t *testing.T)
 			row := seedInboxRefreshPR(t, s, tasks, "a", 1)
 			watch := &PRWatch{WorkspaceID: "workspace", SessionID: "session", TaskID: row.TaskID, RepositoryID: row.RepositoryID, Owner: row.Owner, Repo: row.Repo, PRNumber: row.PRNumber, Branch: row.HeadBranch}
 			require.NoError(t, s.store.CreatePRWatch(ctx, watch))
-			retire := func() { _, err := s.store.RetirePRWatch(ctx, watch.ID, time.Now().UTC()); require.NoError(t, err) }
+			retire := func() { _, err := s.store.RetirePRWatch(ctx, watch, time.Now().UTC()); require.NoError(t, err) }
 			if !duringFetch {
 				retire()
 			}

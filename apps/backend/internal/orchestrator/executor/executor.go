@@ -266,6 +266,9 @@ var (
 	ErrExecutionAlreadyRunning   = errors.New("execution already running")
 	ErrNoCloneURL                = errors.New("repository has no clone URL: provider owner and name are required")
 	ErrTaskArchived              = errors.New("task is archived")
+	// ErrTaskMovedBeforeLaunch reports a launch or resume prepared for a workspace
+	// the task has left. Nothing was started and no state was changed.
+	ErrTaskMovedBeforeLaunch = errors.New("task moved to another workspace before the agent started")
 	// ErrTaskCleanupActive is the lifecycle admission sentinel for a durable cleanup conflict.
 	ErrTaskCleanupActive   = lifecycle.ErrTaskCleanupActive
 	ErrStaleExecution      = errors.New("stale execution: no live execution in memory")

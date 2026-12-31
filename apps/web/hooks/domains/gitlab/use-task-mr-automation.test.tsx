@@ -1,7 +1,8 @@
 import { createElement, type ReactNode } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { StateProvider, useAppStore } from "@/components/state-provider";
+import { StateProvider, useAppStore, useAppStoreApi } from "@/components/state-provider";
+import { forgetTaskAutomation } from "@/lib/ws/handlers/task-transfer-automation";
 import type { TaskMRAutomationOptions, TaskMRAutomationOptionsForMR } from "@/lib/types/gitlab";
 
 const api = vi.hoisted(() => ({
@@ -569,5 +570,53 @@ describe("useTaskMRAutomationOptions refresh/save interaction", () => {
       update.resolve(baseOptions({ mr_options: [defaultMROption({ prompt_on_merged: true })] }));
     });
     expect(result.current.options?.mr_options?.[0]?.prompt_on_merged).toBe(true);
+  });
+});
+
+describe("useTaskMRAutomationOptions after a workspace move", () => {
+  it("loads once, after a pending save has ended", async () => {
+    api.getTaskMRAutomation.mockResolvedValue(baseOptions());
+    const save = deferred<TaskMRAutomationOptions>();
+    api.updateTaskMRAutomation.mockReturnValue(save.promise);
+    const { result } = renderHook(
+      () => ({ hook: useTaskMRAutomationOptions("task-1"), store: useAppStoreApi() }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.hook.options).not.toBeNull());
+    await act(async () => {
+      void result.current.hook.update({ auto_fix_prompt_override: "x" });
+      forgetTaskAutomation(result.current.store, "task-1");
+    });
+    expect(api.getTaskMRAutomation).toHaveBeenCalledTimes(1);
+    // A push from before the move fills the cache in the meantime.
+    act(() => {
+      const state = result.current.store.getState();
+      state.setTaskMRAutomationOptions("task-1", baseOptions({ automation_revision: 1 }));
+      state.markTaskMRAutomationExternalUpdate("task-1");
+    });
+    api.getTaskMRAutomation.mockResolvedValue(baseOptions({ automation_revision: 2 }));
+    await act(async () => save.resolve(baseOptions()));
+    await waitFor(() => expect(result.current.hook.options?.automation_revision).toBe(2));
+    expect(api.getTaskMRAutomation).toHaveBeenCalledTimes(2);
+  });
+
+  it("prefers the moved settings to a push that preceded the move", async () => {
+    api.getTaskMRAutomation.mockResolvedValueOnce(baseOptions({ automation_revision: 1 }));
+    const { result } = renderHook(
+      () => ({ hook: useTaskMRAutomationOptions("task-1"), store: useAppStoreApi() }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.hook.options).not.toBeNull());
+    const read = deferred<TaskMRAutomationOptions>();
+    api.getTaskMRAutomation.mockReturnValue(read.promise);
+    act(() => forgetTaskAutomation(result.current.store, "task-1"));
+    await waitFor(() => expect(api.getTaskMRAutomation).toHaveBeenCalledTimes(2));
+    act(() => {
+      const state = result.current.store.getState();
+      state.setTaskMRAutomationOptions("task-1", baseOptions({ automation_revision: 2 }));
+      state.markTaskMRAutomationExternalUpdate("task-1");
+    });
+    await act(async () => read.resolve(baseOptions({ automation_revision: 3 })));
+    expect(result.current.hook.options?.automation_revision).toBe(3);
   });
 });

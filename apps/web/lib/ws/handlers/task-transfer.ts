@@ -21,6 +21,7 @@ import {
 import { removeArchivedTaskFromCache } from "./task-status-summary";
 import { redirectAwayFromRemovedTask } from "./task-lifecycle-side-effects";
 import { applyTaskOverviewPatch } from "./task-overview";
+import { forgetTaskAutomation } from "./task-transfer-automation";
 
 /**
  * Transfer-aware workspace membership reconciliation.
@@ -381,6 +382,8 @@ function adoptOpenTaskWorkspace(
 ): void {
   const { activeTaskId, activeSessionId } = store.getState().tasks;
   store.getState().setActiveWorkspace(task.workspace_id);
+  // Switching the workspace ended the reads that the transfer event had started.
+  forgetTaskAutomation(store, task.id);
   store.setState((state) =>
     state.tasks.activeTaskId === activeTaskId && state.tasks.activeSessionId === activeSessionId
       ? state

@@ -63,8 +63,9 @@ func cleanupCacheAliasFixture(t *testing.T) (*Manager, *SQLiteStore, *Worktree, 
 	created := createReferenceCleanupWorktree(t, mgr, "task-owner", "session-creator")
 	_, err := store.db.ExecContext(context.Background(), `
 		INSERT INTO repositories (id, workspace_id, name, local_path, default_branch, created_at, updated_at)
-		VALUES (?, 'workspace', 'repository', ?, 'main', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-		created.RepositoryID, created.RepositoryPath)
+		VALUES (?, 'workspace', 'repository', ?, 'main', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+			('sibling-repository', 'workspace', 'sibling', ?, 'main', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+		created.RepositoryID, created.RepositoryPath, created.RepositoryPath)
 	require.NoError(t, err)
 	_, err = store.db.ExecContext(context.Background(), `
 		INSERT INTO task_sessions (id, task_id, state, task_environment_id, started_at, updated_at)

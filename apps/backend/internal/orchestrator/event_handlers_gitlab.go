@@ -74,7 +74,7 @@ func (s *Service) handleGitLabTaskMRUpdated(ctx context.Context, event *bus.Even
 		return nil
 	}
 	s.startTaskMRLifecycleAutomationWithObservation(
-		ctx, payload.TaskMR, taskMRReviewerObservationFromEvent(payload),
+		ctx, payload.WorkspaceID, payload.TaskMR, taskMRReviewerObservationFromEvent(payload),
 	)
 	s.handleTaskPRWorkflowEvent(ctx, gitlabTaskChange(payload.TaskMR))
 	return nil
@@ -169,11 +169,11 @@ func mrAutomationInFlightKey(mr *gitlab.TaskMR) string {
 // detached, single-flight goroutine keyed by (task, repository, project,
 // iid) — mirrors startTaskPRCIAutomationWithRefresh (AC23).
 func (s *Service) startTaskMRLifecycleAutomation(ctx context.Context, mr *gitlab.TaskMR) {
-	s.startTaskMRLifecycleAutomationWithObservation(ctx, mr, nil)
+	s.startTaskMRLifecycleAutomationWithObservation(ctx, "", mr, nil)
 }
 
 func (s *Service) startTaskMRLifecycleAutomationWithObservation(
-	ctx context.Context, mr *gitlab.TaskMR, observation *taskMRReviewerObservation,
+	ctx context.Context, workspaceID string, mr *gitlab.TaskMR, observation *taskMRReviewerObservation,
 ) {
 	if mr == nil {
 		return
@@ -190,7 +190,7 @@ func (s *Service) startTaskMRLifecycleAutomationWithObservation(
 		defer s.mrAutomationInFlight.Delete(key)
 		automationCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ciAutomationDetachedTimeout)
 		defer cancel()
-		if err := s.handleTaskMRLifecycleAutomationWithObservation(automationCtx, mr, observation); err != nil {
+		if err := s.handleTaskMRLifecycleAutomationWithObservation(automationCtx, workspaceID, mr, observation); err != nil {
 			s.logger.Debug("MR lifecycle automation handling failed", zap.String("task_id", mr.TaskID), zap.Error(err))
 		}
 	}()

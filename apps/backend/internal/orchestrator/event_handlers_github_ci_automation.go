@@ -18,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/github"
+	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/sysprompt"
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepo "github.com/kandev/kandev/internal/task/repository"
@@ -110,7 +111,41 @@ func (s *Service) handleTaskPRCIAutomationWithRefresh(ctx context.Context, pr *g
 		return nil
 	}
 	options = resolvePRScopedCIOptions(options, pr)
-	forkCIPolicy := options.ForkCIApproval != nil && options.ForkCIApproval.Enabled
+	if !ciAutomationEnabled(options) {
+		return s.runTaskPRCIAutomation(ctx, pr, options, refresh)
+	}
+	// Unlinking the pull request removes the options that keep the task in its
+	// workspace, so only options read under a hold allow a provider write or a prompt.
+	ctx, release, err := s.executor.RequireTaskHold(ctx, task)
+	if errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer release()
+	if pr.WorkspaceID != "" && task.WorkspaceID != "" && pr.WorkspaceID != task.WorkspaceID {
+		// The event was queued before the task moved.
+		return nil
+	}
+	options, err = s.githubService.GetTaskCIOptionsResponse(ctx, pr.TaskID)
+	if err != nil {
+		return err
+	}
+	return s.runTaskPRCIAutomation(ctx, pr, resolvePRScopedCIOptions(options, pr), refresh)
+}
+
+func ciAutomationForkApprovalEnabled(options *github.TaskCIOptionsResponse) bool {
+	return options.ForkCIApproval != nil && options.ForkCIApproval.Enabled
+}
+
+func ciAutomationEnabled(options *github.TaskCIOptionsResponse) bool {
+	return options.AutoFixEnabled || options.AutoMergeEnabled || ciAutomationForkApprovalEnabled(options) ||
+		options.PromptOnReviewRequested || options.PromptOnMerged || options.PromptOnClosed
+}
+
+func (s *Service) runTaskPRCIAutomation(ctx context.Context, pr *github.TaskPR, options *github.TaskCIOptionsResponse, refresh bool) error {
+	forkCIPolicy := ciAutomationForkApprovalEnabled(options)
 	freshlySynced := ciAutomationHasFreshPRStatus(pr)
 	if refresh && !freshlySynced && (options.AutoFixEnabled || options.AutoMergeEnabled || forkCIPolicy) {
 		refreshed, synced, syncErr := s.refreshTaskPRForCIAutomation(ctx, pr)
@@ -141,6 +176,11 @@ func (s *Service) handleTaskPRCIAutomationWithRefresh(ctx context.Context, pr *g
 		}
 	}
 	s.handleTaskPRLifecycleAutomation(ctx, pr, options)
+	s.recordCIAutomationOutcome(ctx, pr, autoFixError, ciError)
+	return nil
+}
+
+func (s *Service) recordCIAutomationOutcome(ctx context.Context, pr *github.TaskPR, autoFixError string, ciError ciAutomationMergeOutcome) {
 	if autoFixError != "" {
 		s.recordCIAutomationError(ctx, pr, autoFixError)
 		s.publishTaskCIOptionsState(ctx, pr.TaskID)
@@ -149,7 +189,6 @@ func (s *Service) handleTaskPRCIAutomationWithRefresh(ctx context.Context, pr *g
 		s.recordCIAutoMergeError(ctx, pr, ciError.message)
 		s.publishTaskCIOptionsState(ctx, pr.TaskID)
 	}
-	return nil
 }
 
 type forkCIApprovalService interface {
@@ -208,6 +247,11 @@ func resolvePRScopedCIOptions(options *github.TaskCIOptionsResponse, pr *github.
 		return options
 	}
 	scoped := *options
+	if len(options.PROptions) > 0 {
+		// Every linked PR is listed, so one that is not has no switches of its own.
+		scoped.AutoFixEnabled, scoped.AutoMergeEnabled = false, false
+		scoped.PromptOnReviewRequested, scoped.PromptOnMerged, scoped.PromptOnClosed = false, false, false
+	}
 	for _, opt := range options.PROptions {
 		if opt == nil || opt.RepositoryID != pr.RepositoryID || opt.PRNumber != pr.PRNumber {
 			continue

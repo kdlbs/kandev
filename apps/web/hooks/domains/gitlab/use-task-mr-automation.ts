@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { getTaskMRAutomation, updateTaskMRAutomation } from "@/lib/api/domains/gitlab-api";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import type { AppState } from "@/lib/state/store";
@@ -56,6 +56,17 @@ function isCurrentAndUnchangedExternally(
   );
 }
 
+// A push that left the server before a response can arrive after the response
+// was requested, so a newer revision commits as well.
+function isNewerRevision(
+  cached: TaskMRAutomationOptions | undefined,
+  response: TaskMRAutomationOptions,
+): boolean {
+  return (
+    cached !== undefined && (response.automation_revision ?? 0) > (cached.automation_revision ?? 0)
+  );
+}
+
 type MRAutomationRequestContext = {
   taskId: string;
   storeApi: AppStoreApi;
@@ -103,7 +114,9 @@ async function performRefresh(
         refreshRequestRef.current,
         taskId,
         requestId,
-        externalGenAtStart,
+        isNewerRevision(automation.byTaskId[taskId], response)
+          ? (automation.externalGeneration[taskId] ?? 0)
+          : externalGenAtStart,
       ) &&
       !automation.saving[taskId] &&
       (updateSettleCounterRef.current[taskId] ?? 0) === settleCounterAtStart;
@@ -362,12 +375,21 @@ export function useTaskMRAutomationOptions(taskId: string | null) {
     [setError, setLoading, setOptions, setSaving, storeApi, taskId],
   );
 
+  const generation = useAppStore((state) =>
+    taskId ? (state.taskMRAutomation.generation?.[taskId] ?? 0) : 0,
+  );
+  const loaded = useRef({ taskId, generation });
   useEffect(() => {
-    if (!taskId || options || loading || error) return;
+    // A refresh cannot commit while a save is pending.
+    if (!taskId || loading || saving) return;
+    // A move makes whatever arrived since obsolete, also a late push or error.
+    const moved = loaded.current.taskId === taskId && loaded.current.generation !== generation;
+    loaded.current = { taskId, generation };
+    if (!moved && (options || error)) return;
     void refresh().catch(() => {
       // Error state is stored for the UI; callers can retry via refresh.
     });
-  }, [error, loading, options, refresh, taskId]);
+  }, [error, generation, loading, options, refresh, saving, taskId]);
 
   // Clears the per-task auto-fix prompt override, restoring the default
   // (editable) template — an explicit empty string, not undefined, since

@@ -54,11 +54,18 @@ function useTaskCIRead(taskId: string | null) {
     [setError, setLoading, setOptions, store, taskId],
   );
 
+  const generation = useAppStore((state) =>
+    taskId ? (state.taskCIAutomation.generation?.[taskId] ?? 0) : 0,
+  );
+  const loaded = useRef({ taskId, generation });
   useEffect(() => {
     if (!taskId) return;
+    // An error of a read that a move has ended does not keep the new one away.
+    const moved = loaded.current.taskId === taskId && loaded.current.generation !== generation;
+    loaded.current = { taskId, generation };
     const state = store.getState().taskCIAutomation;
-    if (!state.byTaskId[taskId] && !state.errors[taskId]) {
-      void refresh(false).catch(() => {
+    if (moved || (!state.byTaskId[taskId] && !state.errors[taskId])) {
+      void refresh(moved).catch(() => {
         // Error state is stored for the UI; callers can retry via refresh.
       });
     }
@@ -66,7 +73,7 @@ function useTaskCIRead(taskId: string | null) {
     return () => {
       for (const controller of active.get(taskId) ?? []) controller.abort();
     };
-  }, [refresh, store, taskId]);
+  }, [generation, refresh, store, taskId]);
   return refresh;
 }
 

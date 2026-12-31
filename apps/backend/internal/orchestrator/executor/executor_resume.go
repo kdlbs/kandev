@@ -1317,6 +1317,11 @@ func (e *Executor) resumeSession(
 		return nil, err
 	}
 	defer unlock()
+	ctx, releaseCreation, err := e.admitRuntimeCreation(ctx, task, session.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseCreation()
 	resumeInitialState := session.State
 	resumeInitialErrorMessage := session.ErrorMessage
 	previousCredentialSnapshot := captureResumeCredentialSnapshot(session)
@@ -2132,6 +2137,9 @@ func (e *Executor) refreshResumeSessionState(
 			State:     fresh.State,
 		}
 	}
+	if err := refuseSessionReadBeforeMove(session, fresh); err != nil {
+		return err
+	}
 	session.State = fresh.State
 	return nil
 }
@@ -2328,10 +2336,7 @@ func newResumeLaunchRequest(
 	if len(ownerUserIDs) > 0 {
 		ownerUserID = ownerUserIDs[0]
 	}
-	executionProfileID := session.ExecutionProfileID
-	if executionProfileID == "" {
-		executionProfileID = session.AgentProfileID
-	}
+	executionProfileID := session.EffectiveExecutionProfileID()
 	req := &LaunchAgentRequest{
 		WorkspaceLayout:              task.InitialWorkspaceLayout,
 		ResumePassthrough:            startAgent && session.IsPassthrough && !options.ForceContextContinuation,
@@ -2798,7 +2803,7 @@ func (e *Executor) applyRunningRecordToResumeRequest(
 				req.SessionSettingsPolicy == ResumeSettingsPolicyProviderRestored)
 		if startAgent && noAutoPromptState && !req.ForceContextContinuation {
 			req.TaskDescription = ""
-			if token := persistedSessionResumeToken(session); restoreNative && token != "" {
+			if token := session.PersistedResumeToken(); restoreNative && token != "" {
 				req.ACPSessionID = token
 				e.logger.Info("found persisted session resume token after runtime cleanup",
 					zap.String("task_id", task.ID),
@@ -2834,7 +2839,7 @@ func (e *Executor) applyRunningRecordToResumeRequest(
 		}
 	}
 
-	if token := resumeTokenForExecutionProfile(running, req.AgentProfileID); token != "" && restoreNative {
+	if token := running.ResumeTokenFor(req.AgentProfileID); token != "" && restoreNative {
 		req.ACPSessionID = token
 		// Clear TaskDescription so the agent doesn't receive an automatic prompt on resume.
 		// The session context is restored via ACP session/load; sending a prompt here would
@@ -2857,34 +2862,6 @@ func (e *Executor) applyRunningRecordToResumeRequest(
 	}
 
 	return running
-}
-
-// persistedSessionResumeToken returns the provider conversation identity that
-// survives executors_running cleanup. The dynamic route projection is checked
-// first; the generic ACP metadata mirror is the fallback for ordinary sessions.
-func persistedSessionResumeToken(session *models.TaskSession) string {
-	if session == nil {
-		return ""
-	}
-	if session.DownstreamACPSessionID != "" {
-		return session.DownstreamACPSessionID
-	}
-	if session.Metadata == nil {
-		return ""
-	}
-	acp, ok := session.Metadata["acp"]
-	if !ok {
-		return ""
-	}
-	switch value := acp.(type) {
-	case map[string]interface{}:
-		token, _ := value["session_id"].(string)
-		return token
-	case map[string]string:
-		return value["session_id"]
-	default:
-		return ""
-	}
 }
 
 // applyResumeRepoConfig resolves repository details and applies them to req.

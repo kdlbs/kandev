@@ -654,7 +654,8 @@ func (s *Service) finishLaunchedSilentRestoreCandidateLocked(
 	if !ready {
 		return nil
 	}
-	inputs.ownerCtx = ownerCtx
+	// The recovery notice is published after the resume has ended its hold.
+	inputs.ownerCtx = executor.UnheldContext(ownerCtx)
 	attempt, err := store.GetRestoreAttempt(ctx, attemptID)
 	if err != nil {
 		return err

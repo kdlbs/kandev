@@ -171,10 +171,10 @@ func TestCredentialBrokerStoresHashAndRenewsCredentialOnRedemption(t *testing.T)
 	if credential.Password != "workspace-secret" || credential.Username != "x-access-token" {
 		t.Fatalf("credential = %+v", credential)
 	}
-	if authorizer.calls != 2 {
-		t.Fatalf("scope checks = %d, want 2", authorizer.calls)
+	if authorizer.calls != 3 {
+		t.Fatalf("scope checks = %d, want issue and both sides of one redemption", authorizer.calls)
 	}
-	if got := authorizer.sessionIDs; len(got) != 2 || got[0] != "session-1" || got[1] != "session-1" {
+	if got := authorizer.sessionIDs; len(got) != 3 || got[0] != "session-1" || got[1] != "session-1" || got[2] != "session-1" {
 		t.Fatalf("authorized sessions = %v, want session-1 twice", got)
 	}
 }

@@ -28,7 +28,7 @@ func TestPublishWorktreeInventoryCarriesExecutionIdentity(t *testing.T) {
 	defer func() { _ = sub.Unsubscribe() }()
 
 	pub.PublishWorktreeInventory(&AgentExecution{
-		ID: "exec-1", TaskID: "task-1", SessionID: "sess-inventory",
+		ID: "exec-1", TaskID: "task-1", WorkspaceID: "workspace-1", SessionID: "sess-inventory",
 		TaskEnvironmentID: "env-inventory", ExecutorType: "worktree",
 	}, &agentctl.WorktreeInventory{
 		RepositoryName: "frontend",
@@ -45,7 +45,7 @@ func TestPublishWorktreeInventoryCarriesExecutionIdentity(t *testing.T) {
 		if !ok || payload == nil {
 			t.Fatalf("expected *WorktreeInventoryData, got %T", ev.Data)
 		}
-		if payload.TaskID != "task-1" || payload.SessionID != "sess-inventory" || payload.TaskEnvironmentID != "env-inventory" || payload.ExecutorType != "worktree" {
+		if payload.TaskID != "task-1" || payload.WorkspaceID != "workspace-1" || payload.SessionID != "sess-inventory" || payload.TaskEnvironmentID != "env-inventory" || payload.ExecutorType != "worktree" {
 			t.Fatalf("identity was dropped: %+v", payload)
 		}
 		if payload.RepositoryName != "frontend" || len(payload.Entries) != 1 || payload.Entries[0].Branch != "fix" {
@@ -53,5 +53,36 @@ func TestPublishWorktreeInventoryCarriesExecutionIdentity(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for worktree inventory event")
+	}
+}
+
+// A restarted backend adopts an execution before its binding is verified.
+func TestWorktreeInventoryOfRecoveredExecutionNamesItsWorkspace(t *testing.T) {
+	mgr := newTestManager(t)
+	mgr.SetWorkspaceInfoProvider(&fakeTaskEnvironmentProvider{info: &WorkspaceInfo{TaskEnvironmentID: "env-1", WorkspaceID: "workspace-1"}})
+	execution := &AgentExecution{ID: "exec-1", TaskID: "task-1", SessionID: "session-1"}
+	if err := mgr.hydrateRecoveredTaskEnvironmentID(context.Background(), execution); err != nil {
+		t.Fatal(err)
+	}
+	eventBus := bus.NewMemoryEventBus(newTestLogger())
+	defer eventBus.Close()
+	received := make(chan *bus.Event, 1)
+	if _, err := eventBus.Subscribe(events.BuildWorkspaceWorktreesSubject("session-1"), func(_ context.Context, event *bus.Event) error {
+		received <- event
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	NewEventPublisher(eventBus, newTestLogger()).PublishWorktreeInventory(execution, &agentctl.WorktreeInventory{CommonDir: "/task/.git"})
+	select {
+	case event := <-received:
+		if payload, ok := event.Data.(*WorktreeInventoryData); !ok || payload.WorkspaceID != "workspace-1" {
+			t.Fatalf("snapshot = %+v, want workspace-1", event.Data)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no snapshot was published")
+	}
+	if execution.WorkspaceID != "" {
+		t.Fatalf("WorkspaceID = %q before the binding is verified", execution.WorkspaceID)
 	}
 }

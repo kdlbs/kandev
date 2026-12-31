@@ -880,6 +880,8 @@ type TaskCIOptions struct {
 // currently linked to the task. AutoFixPromptOverride and ReviewReviewerLogin
 // are always task-level regardless of PR identity.
 type TaskCIOptionsPatch struct {
+	// expectedWorkspaceID is the workspace the caller was authorized for.
+	expectedWorkspaceID     string
 	RepositoryID            *string
 	PRNumber                *int
 	AutoFixEnabled          *bool
@@ -1366,6 +1368,8 @@ type UpdateReviewWatchRequest struct {
 
 // PRFeedbackEvent is published to the event bus when a PR has new feedback.
 type PRFeedbackEvent struct {
+	// WorkspaceID is the workspace the feedback was read in.
+	WorkspaceID    string `json:"workspace_id,omitempty"`
 	SessionID      string `json:"session_id"`
 	TaskID         string `json:"task_id"`
 	PRNumber       int    `json:"pr_number"`

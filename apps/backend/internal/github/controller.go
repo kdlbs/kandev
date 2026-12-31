@@ -275,6 +275,11 @@ func (c *Controller) httpCreateTaskPR(ctx *gin.Context) {
 		if errors.Is(err, ErrInvalidPRURL) {
 			status = http.StatusBadRequest
 		}
+		if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) || errors.Is(err, repoerrors.ErrTaskNotFound) ||
+			errors.Is(err, ErrTaskPRRepositoryMismatch) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": ErrTaskPRNotFound.Error()})
+			return
+		}
 		ctx.JSON(status, gin.H{"error": err.Error()})
 		return
 	}

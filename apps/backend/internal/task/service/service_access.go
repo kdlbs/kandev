@@ -193,6 +193,12 @@ func (s *Service) requireWorkspaceScopeAction(
 }
 
 // authorizeTaskID checks reach of a task via its workspace.
+// authorizeTaskScopeWorkspace applies authorizeTaskScope and returns the
+// workspace it was granted for, or none for a caller without that limit.
+func (s *Service) authorizeTaskScopeWorkspace(ctx context.Context, taskID string, scope authz.Scope) (string, error) {
+	return s.authorizeTaskScopeActionWorkspace(ctx, taskID, scope, collaborationAction(scope))
+}
+
 func (s *Service) authorizeTaskID(ctx context.Context, taskID string) error {
 	return s.authorizeTaskScope(ctx, taskID, authz.ScopeWorkspaceRead)
 }

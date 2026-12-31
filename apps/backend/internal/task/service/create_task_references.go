@@ -150,15 +150,19 @@ func (s *Service) validateBlockerReferences(ctx context.Context, req *CreateTask
 // fallback removes them before the task row; lifecycle deletion performs the
 // task mutation first, then the same edge cleanup runs against the committed
 // result. task_blockers predates the tasks foreign key, so nothing cascades.
-func (s *Service) rollbackPartialTask(ctx context.Context, taskID string, cause error) error {
+func (s *Service) rollbackPartialTask(ctx context.Context, taskID, workspaceID string, cause error) error {
 	rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	var deleteErr error
 	if s.taskLifecycleCoordinator != nil {
-		deleteErr = s.DeleteTaskWithLifecycle(rollbackCtx, taskID)
+		deleteErr = s.DeleteCreatedTask(rollbackCtx, taskID, workspaceID)
 	} else {
-		s.deleteDependencyEdgesForTask(rollbackCtx, taskID)
-		deleteErr = s.tasks.DeleteTask(rollbackCtx, taskID)
+		deleteErr = s.deleteCreatedTaskRow(rollbackCtx, taskID, workspaceID)
+	}
+	if deleteErr != nil && s.taskLeftWorkspace(rollbackCtx, taskID, workspaceID) {
+		s.logger.Warn("task left the workspace it was created in before creation finished; keeping it",
+			zap.String("task_id", taskID), zap.Error(cause))
+		return cause
 	}
 	if deleteErr != nil {
 		s.logger.Error("rollback delete failed; task left in inconsistent state",
@@ -183,6 +187,30 @@ func (s *Service) rollbackPartialTask(ctx context.Context, taskID string, cause 
 		}
 	}
 	return cause
+}
+
+func (s *Service) deleteCreatedTaskRow(ctx context.Context, taskID, workspaceID string) error {
+	fenced, ok := s.tasks.(workspaceCascadeDeleteTaskRepository)
+	if !ok {
+		s.deleteDependencyEdgesForTask(ctx, taskID)
+		return s.tasks.DeleteTask(ctx, taskID)
+	}
+	_, err := fenced.DeleteTaskWithVacatedStepInWorkspace(ctx, taskID, workspaceID)
+	return err
+}
+
+// taskLeftWorkspace reports whether a task exists outside the workspace it was
+// created in. A failed read counts as moved: cleanup must not touch a task whose
+// owner is unknown.
+func (s *Service) taskLeftWorkspace(ctx context.Context, taskID, workspaceID string) bool {
+	if s.tasks == nil || workspaceID == "" {
+		return false
+	}
+	task, err := s.tasks.GetTask(ctx, taskID)
+	if errors.Is(err, taskrepo.ErrTaskNotFound) || (err == nil && task == nil) {
+		return false
+	}
+	return err != nil || task.WorkspaceID != workspaceID
 }
 
 // classifyRepositoryResolutionError converts a repository lookup failure into

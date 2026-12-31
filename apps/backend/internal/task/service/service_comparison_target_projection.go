@@ -77,7 +77,7 @@ func (s *Service) RemoveComparisonTargetForChange(
 	} else if !changed {
 		return nil
 	}
-	s.applyComparisonTargetSideEffects(context.WithoutCancel(ctx), taskID, taskRepo.RepositoryID, taskRepo.BaseBranch)
+	s.applyComparisonTargetSideEffects(context.WithoutCancel(ctx), taskID)
 	return nil
 }
 
@@ -113,15 +113,7 @@ func comparisonTargetAttachmentForChange(
 	return matched, nil
 }
 
-func (s *Service) applyComparisonTargetSideEffects(ctx context.Context, taskID, repositoryID, baseBranch string) {
-	if s.sessions != nil {
-		if _, err := s.sessions.ResetTaskSessionBasesForRepository(ctx, taskID, repositoryID, baseBranch); err != nil {
-			s.logger.Warn("comparison target update: failed to reset session bases",
-				zap.String("task_id", taskID),
-				zap.String("repository_id", repositoryID),
-				zap.Error(err))
-		}
-	}
+func (s *Service) applyComparisonTargetSideEffects(ctx context.Context, taskID string) {
 	if task, err := s.tasks.GetTask(ctx, taskID); err == nil && task != nil {
 		s.publishTaskEvent(ctx, events.TaskUpdated, task, nil)
 	}

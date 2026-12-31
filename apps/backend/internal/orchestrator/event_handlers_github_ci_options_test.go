@@ -46,8 +46,8 @@ func TestResolvePRScopedCIOptions(t *testing.T) {
 	}
 
 	missing := resolvePRScopedCIOptions(options, &github.TaskPR{TaskID: "task-1", RepositoryID: "repo-3", PRNumber: 3})
-	if !missing.AutoFixEnabled || !missing.AutoMergeEnabled || !missing.PromptOnReviewRequested || !missing.PromptOnMerged || !missing.PromptOnClosed {
-		t.Fatal("missing PR row did not preserve the task aggregate fallback")
+	if missing.AutoFixEnabled || missing.AutoMergeEnabled || missing.PromptOnReviewRequested || missing.PromptOnMerged || missing.PromptOnClosed {
+		t.Fatalf("an unlinked PR inherited the switches of its siblings: %+v", missing)
 	}
 
 	withNil := *options

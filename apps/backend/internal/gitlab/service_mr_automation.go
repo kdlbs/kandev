@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	promptcfg "github.com/kandev/kandev/config/prompts"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 // defaultMRAutoFixPromptName is the embedded default prompt template name
@@ -127,7 +128,7 @@ func (s *Service) GetTaskMRAutomationEvaluation(
 	// persisted reviewer and clears review-request baselines in one transaction,
 	// so an account change cannot be evaluated against the previous account's
 	// edge state.
-	if _, err := s.rebindTaskMRReviewerFromConfig(ctx, taskID, reviewerUsername); err != nil {
+	if _, err := s.rebindTaskMRReviewerFromConfig(ctx, taskID, workspaceID, reviewerUsername); err != nil {
 		return nil, err
 	}
 	opts, err := store.GetTaskMRAutomationOptions(ctx, taskID)
@@ -158,12 +159,12 @@ func (s *Service) GetTaskMRAutomationEvaluation(
 	}, nil
 }
 
-func (s *Service) rebindTaskMRReviewerFromConfig(ctx context.Context, taskID, username string) (bool, error) {
+func (s *Service) rebindTaskMRReviewerFromConfig(ctx context.Context, taskID, workspaceID, username string) (bool, error) {
 	store := s.requireStore()
 	if store == nil {
 		return false, errStoreUnavailable
 	}
-	return store.RebindTaskMRReviewer(ctx, taskID, username)
+	return store.RebindTaskMRReviewer(ctx, taskID, workspaceID, username)
 }
 
 func (s *Service) taskMRAutomationResponseFromOptions(
@@ -248,22 +249,25 @@ func (s *Service) effectiveMRAutoFixPrompt(ctx context.Context, opts *TaskMRAuto
 // Resolution always goes through the strict, non-ambient workspace client
 // (AC32).
 func (s *Service) UpdateTaskMRAutomationOptions(ctx context.Context, taskID string, patch TaskMRAutomationPatch) (*TaskMRAutomationResponse, error) {
-	if err := s.authorizeTaskMRAccess(ctx, taskID); err != nil {
-		return nil, err
-	}
 	store := s.requireStore()
 	if store == nil {
 		return nil, errStoreUnavailable
 	}
+	// See the identical check in GetTaskMRAutomationResponse: rejects an
+	// unknown task ID before it can create an orphan options row. Reading the
+	// workspace before the access check lets the write refuse a task that moved
+	// at any point after it.
+	workspaceID, workspaceErr := store.WorkspaceIDForTask(ctx, taskID)
+	if err := s.authorizeTaskMRAccess(ctx, taskID); err != nil {
+		return nil, err
+	}
+	if workspaceErr != nil {
+		return nil, workspaceErr
+	}
 	if patch.HasPartialMRIdentity() {
 		return nil, ErrTaskMRIdentityIncomplete
 	}
-	// See the identical check in GetTaskMRAutomationResponse: rejects an
-	// unknown task ID before it can create an orphan options row.
-	workspaceID, err := store.WorkspaceIDForTask(ctx, taskID)
-	if err != nil {
-		return nil, err
-	}
+	patch.expectedWorkspaceID = workspaceID
 	targets, err := s.resolveTaskMRAutomationTargets(ctx, taskID, patch)
 	if err != nil {
 		return nil, err
@@ -287,6 +291,9 @@ func (s *Service) UpdateTaskMRAutomationOptions(ctx context.Context, taskID stri
 	opts, err := store.UpdateTaskMRAutomationOptionsWithMRs(
 		ctx, taskID, patch, reviewerUsername, targets, patch.SwitchPatch(),
 	)
+	if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		return nil, fmt.Errorf("%w: %w", ErrNotConfigured, err)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -345,7 +352,7 @@ func (s *Service) resolveReviewerUsernameForPatch(
 		return nil, nil
 	}
 	if *patch.PromptOnReviewRequested {
-		username, err := s.resolveAuthenticatedUsernameStrict(ctx, taskID)
+		username, err := s.resolveAuthenticatedUsernameStrict(ctx, patch.expectedWorkspaceID)
 		if err != nil {
 			return nil, err
 		}
@@ -391,8 +398,8 @@ func (s *Service) anyOtherMRHasReviewRequestEnabled(
 	return false, nil
 }
 
-func (s *Service) resolveAuthenticatedUsernameStrict(ctx context.Context, taskID string) (string, error) {
-	client, err := s.clientForTaskStrict(ctx, taskID)
+func (s *Service) resolveAuthenticatedUsernameStrict(ctx context.Context, workspaceID string) (string, error) {
+	client, err := s.clientForWorkspaceStrict(ctx, workspaceID)
 	if err != nil {
 		return "", err
 	}
@@ -436,11 +443,15 @@ func (s *Service) RebindTaskMRReviewer(ctx context.Context, taskID string) (stri
 	if store == nil {
 		return "", false, errStoreUnavailable
 	}
-	username, err := s.resolveAuthenticatedUsernameStrict(ctx, taskID)
+	workspaceID, err := s.workspaceForTaskStrict(ctx, taskID)
 	if err != nil {
 		return "", false, err
 	}
-	changed, err := store.RebindTaskMRReviewer(ctx, taskID, username)
+	username, err := s.resolveAuthenticatedUsernameStrict(ctx, workspaceID)
+	if err != nil {
+		return "", false, err
+	}
+	changed, err := store.RebindTaskMRReviewer(ctx, taskID, workspaceID, username)
 	if err != nil {
 		return "", false, err
 	}

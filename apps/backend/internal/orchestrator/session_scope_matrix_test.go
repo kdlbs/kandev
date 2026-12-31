@@ -269,3 +269,7 @@ func TestAuthorizeTaskSessionPairAcceptsConsistentPair(t *testing.T) {
 		t.Errorf("consistent pair was refused: %v", err)
 	}
 }
+
+func (r *pairStubRepo) GetTask(_ context.Context, id string) (*models.Task, error) {
+	return &models.Task{ID: id}, nil
+}

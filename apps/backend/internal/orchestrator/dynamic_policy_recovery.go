@@ -9,6 +9,7 @@ import (
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
 	"github.com/kandev/kandev/internal/agent/runtime/routingpolicy"
+	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
 )
@@ -195,6 +196,13 @@ func (s *Service) runDynamicPolicyRecovery(ctx context.Context, sessionID string
 	// window so a timer cannot reset a session owned by explicit recovery.
 	releaseRouteAction := s.acquireRouteActionOperationLock(sessionID)
 	defer releaseRouteAction()
+	// The claim and its projection on the session commit separately. A move
+	// between them would strand the claim.
+	ctx, releaseTask, held := s.holdDynamicPolicyTask(ctx, sessionID)
+	if !held {
+		return
+	}
+	defer releaseTask()
 	// The cancel guard protects projection writes. Release it before launch,
 	// which takes the session lifecycle lock; keep route-operation ownership.
 	lock, release := s.acquireCancelInFlightGuard(sessionID)
@@ -225,6 +233,28 @@ func (s *Service) runDynamicPolicyRecovery(ctx context.Context, sessionID string
 	locked = false
 	if err := s.LaunchDynamicRouteActionForRecovery(ctx, sessionID); err != nil {
 		s.markDynamicPolicyRecoveryActionRequired(ctx, sessionID, generation, err)
+	}
+}
+
+// holdDynamicPolicyTask keeps the task in place for one recovery. A session read
+// just before a move is read again; any other failure leaves the durable route
+// for the next recovery start.
+func (s *Service) holdDynamicPolicyTask(ctx context.Context, sessionID string) (context.Context, func(), bool) {
+	for {
+		session, err := s.repo.GetTaskSession(ctx, sessionID)
+		if err != nil || session == nil {
+			return nil, nil, false
+		}
+		heldCtx, release, err := s.executor.HoldTaskForSession(ctx, session)
+		if errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
+			continue
+		}
+		if err != nil {
+			s.logger.Warn("dynamic policy recovery could not hold its task",
+				zap.String("session_id", sessionID), zap.Error(err))
+			return nil, nil, false
+		}
+		return heldCtx, release, true
 	}
 }
 

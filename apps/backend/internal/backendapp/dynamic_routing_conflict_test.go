@@ -65,6 +65,9 @@ func TestDynamicRouteActionCandidateSwitchConflictRequiresRecovery(t *testing.T)
 				require.NotNil(t, route)
 				require.Equal(t, int64(2), route.Generation, "the resolver must claim the successor before the session write")
 				require.Equal(t, "candidate-b", route.ExecutionProfileID)
+				var held int
+				require.NoError(t, repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations WHERE session_id = ?`, session.ID).Scan(&held))
+				require.Equal(t, 1, held, "a claimed route must hold its task until the session records it")
 
 				switch scenario {
 				case "revision_conflict":
@@ -209,4 +212,22 @@ func newDynamicRouteActionConflictResolver(
 	t.Helper()
 	engine := dynamicruntime.NewEngine(dynamicruntime.WithPersistence(repo), dynamicruntime.WithStateLoader(repo))
 	return runtime.NewProfileExecutionResolver(profiles, engine, true)
+}
+
+// A route action of a task that stays must not depend on its reservation.
+func TestDynamicRouteActionContinuesWithoutAReservation(t *testing.T) {
+	_, profiles, repo := openTasklessDynamicRepo(t)
+	seedDynamicRouteActionConflictFixture(t, profiles, repo)
+	var sessionID string
+	require.NoError(t, repo.DB().QueryRow(`SELECT id FROM task_sessions LIMIT 1`).Scan(&sessionID))
+	_, err := repo.DB().Exec(`CREATE TRIGGER refuse BEFORE INSERT ON task_runtime_creations BEGIN SELECT RAISE(ABORT, 'reservation unavailable'); END`)
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	held, release, err := holdDynamicRouteActionTask(ctx, repo, sessionID)
+	require.NoError(t, err)
+	require.NoError(t, held.Err())
+	release()
+	cancel()
+	_, _, err = holdDynamicRouteActionTask(ctx, repo, sessionID)
+	require.Error(t, err)
 }

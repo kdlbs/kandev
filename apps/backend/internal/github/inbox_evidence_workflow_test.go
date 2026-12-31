@@ -128,7 +128,7 @@ func TestWorkflowPhase_FansOutToSiblingURLLinkedTasks(t *testing.T) {
 		RepositoryID: "repo-1", Owner: "acme", Repo: "widget", PRNumber: 55, Branch: pr.branch,
 	}
 	require.NoError(t, store.CreatePRWatch(context.Background(), retiredWatch))
-	_, err = store.RetirePRWatch(context.Background(), retiredWatch.ID, time.Now().UTC())
+	_, err = store.RetirePRWatch(context.Background(), retiredWatch, time.Now().UTC())
 	require.NoError(t, err)
 
 	result := service.runWorkflowPhase(context.Background(), client, executor, "test-scope", []*PRWatch{watch}, false)

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -632,5 +633,112 @@ func TestAttachWorkspaceSourcesExplicitPlacementBackfillsLegacyBranch(t *testing
 	}
 	if links[0].BaseBranch != "main" {
 		t.Fatalf("legacy primary base branch = %q, want main", links[0].BaseBranch)
+	}
+}
+
+type reservationCheckingMaterializer struct{ check func() }
+
+func (m reservationCheckingMaterializer) MaterializeWorkspaceSources(context.Context, string, *models.WorkspaceSourceBatch) (*WorkspaceSourceMaterializationResult, error) {
+	m.check()
+	return nil, errors.New("materialize failed")
+}
+
+// Materialization clones with the workspace's credentials after the attachment
+// is committed, so the task must stay in place until it ends.
+func TestAttachWorkspaceSourcesHoldsTaskPlacement(t *testing.T) {
+	ctx := context.Background()
+	svc, _, repo, _ := replacementFixture(t)
+	svc.workspaceFolders = repo
+	reservations := func() int {
+		var count int
+		if err := repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations WHERE task_id = 'task-replacement'`).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
+	held := -1
+	svc.SetWorkspaceSourceMaterializer(reservationCheckingMaterializer{check: func() { held = reservations() }})
+	_, err := svc.AttachWorkspaceSources(ctx, AttachWorkspaceSourcesRequest{TaskID: "task-replacement",
+		Sources: []WorkspaceSourceInput{{Kind: WorkspaceSourceFolder, LocalPath: t.TempDir(), DisplayName: "docs"}}})
+	if err == nil || held != 1 {
+		t.Fatalf("reservations during materialization = %d (%v), want 1", held, err)
+	}
+	if left := reservations(); left != 0 {
+		t.Fatalf("reservations after a failed attachment = %d, want 0", left)
+	}
+}
+
+// movedAfterAuthorizationTasks moves a task right after its first read, which
+// is the one that authorizes the caller.
+type movedAfterAuthorizationTasks struct {
+	*sqliterepo.Repository
+	move func()
+}
+
+func (r *movedAfterAuthorizationTasks) GetTask(ctx context.Context, id string) (*models.Task, error) {
+	task, err := r.Repository.GetTask(ctx, id)
+	if move := r.move; move != nil {
+		r.move = nil
+		move()
+	}
+	return task, err
+}
+
+// Attachments keep their IDs across a move, so access to the source workspace
+// must not reach them in the destination.
+func TestRepositoryChangesRefuseTaskMovedAfterAuthorization(t *testing.T) {
+	for name, change := range map[string]func(context.Context, *Service) error{
+		"detach": func(ctx context.Context, svc *Service) error {
+			return svc.DetachTaskRepository(ctx, "task-replacement", "link-original-b")
+		},
+		"attach": func(ctx context.Context, svc *Service) error {
+			_, err := svc.AttachWorkspaceSources(ctx, AttachWorkspaceSourcesRequest{TaskID: "task-replacement",
+				Sources: []WorkspaceSourceInput{{Kind: WorkspaceSourceFolder, LocalPath: t.TempDir(), DisplayName: "docs"}}})
+			return err
+		},
+		"adopt": func(ctx context.Context, svc *Service) error {
+			_, err := svc.AdoptWorktree(ctx, AdoptWorktreeRequest{TaskID: "task-replacement", Path: t.TempDir()})
+			return err
+		},
+		"replace": func(ctx context.Context, svc *Service) error {
+			title := "Renamed"
+			_, err := svc.UpdateTask(ctx, "task-replacement", &UpdateTaskRequest{
+				Title: &title, Repositories: []TaskRepositoryInput{{RepositoryID: "new-a", BaseBranch: "main"}}})
+			return err
+		},
+		"base branch": func(ctx context.Context, svc *Service) error {
+			_, err := svc.UpdateRepositoryBaseBranch(ctx, UpdateRepositoryBaseBranchRequest{
+				TaskID: "task-replacement", TaskRepositoryID: "link-original-a", BaseBranch: "main"})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, _, repo, _ := replacementFixture(t)
+			svc.workspaceFolders = repo
+			ctx := ctxAs("user-a")
+			for _, statement := range []string{
+				`INSERT INTO workspaces (id, name, owner_id, created_at, updated_at) VALUES ('ws-moved', 'Moved', 'user-b', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+				`UPDATE workspaces SET owner_id = 'user-a' WHERE id = 'ws-title'`,
+			} {
+				if _, err := repo.DB().Exec(statement); err != nil {
+					t.Fatal(err)
+				}
+			}
+			svc.tasks = &movedAfterAuthorizationTasks{Repository: repo, move: func() {
+				if _, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws-moved' WHERE id = 'task-replacement'`); err != nil {
+					t.Fatal(err)
+				}
+			}}
+			if err := change(ctx, svc); !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) || !errors.Is(err, repoerrors.ErrTaskNotFound) {
+				t.Fatalf("stale change error = %v, want a missing task", err)
+			}
+			if task, err := repo.GetTask(context.Background(), "task-replacement"); err != nil || task.Title == "Renamed" {
+				t.Fatalf("task = %+v, %v; want its title unchanged", task, err)
+			}
+			links, err := repo.ListTaskRepositories(context.Background(), "task-replacement")
+			if err != nil || len(links) != 2 || links[0].BaseBranch != "release" {
+				t.Fatalf("attachments = %+v, %v; want them unchanged", links, err)
+			}
+		})
 	}
 }

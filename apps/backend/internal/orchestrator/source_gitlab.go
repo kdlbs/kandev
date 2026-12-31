@@ -23,12 +23,12 @@ const (
 // without depending on GitLab's polling implementation.
 type GitLabWatchService interface {
 	ReserveReviewMRTask(context.Context, string, int64, string, int, string) (bool, error)
-	AssignReviewMRTaskID(context.Context, string, int64, string, int, string) error
+	AssignReviewMRTaskID(context.Context, string, string, int64, string, int, string) error
 	ReleaseReviewMRTask(context.Context, string, int64, string, int) error
 	LinkWatchedMR(ctx context.Context, e *gitlab.NewReviewMREvent, taskID string) error
 	DisableReviewWatchWithError(context.Context, string, string) error
 	ReserveIssueWatchTask(context.Context, string, int64, string, int, string) (bool, error)
-	AssignIssueWatchTaskID(context.Context, string, int64, string, int, string) error
+	AssignIssueWatchTaskID(context.Context, string, string, int64, string, int, string) error
 	ReleaseIssueWatchTask(context.Context, string, int64, string, int) error
 	DisableIssueWatchWithError(context.Context, string, string) error
 }
@@ -105,7 +105,7 @@ func (s *GitLabReviewWatcherSource) AttachTaskID(ctx context.Context, evt any, t
 	if err != nil || s.service == nil {
 		return err
 	}
-	if err := s.service.AssignReviewMRTaskID(ctx, e.ReviewWatchID, e.WatchGeneration, e.MR.ProjectPath, e.MR.IID, taskID); err != nil {
+	if err := s.service.AssignReviewMRTaskID(ctx, e.WorkspaceID, e.ReviewWatchID, e.WatchGeneration, e.MR.ProjectPath, e.MR.IID, taskID); err != nil {
 		return err
 	}
 	s.linkWatchedMR(ctx, e, taskID)
@@ -229,7 +229,7 @@ func (s *GitLabIssueWatcherSource) AttachTaskID(ctx context.Context, evt any, ta
 	if err != nil || s.service == nil {
 		return err
 	}
-	return s.service.AssignIssueWatchTaskID(ctx, e.IssueWatchID, e.WatchGeneration, e.Issue.ProjectPath, e.Issue.IID, taskID)
+	return s.service.AssignIssueWatchTaskID(ctx, e.WorkspaceID, e.IssueWatchID, e.WatchGeneration, e.Issue.ProjectPath, e.Issue.IID, taskID)
 }
 
 func (s *GitLabIssueWatcherSource) IsTerminalAttachError(err error) bool {

@@ -337,3 +337,73 @@ func TestPoller_RunMRLifecycleSync_ClearsRecoveredError(t *testing.T) {
 		t.Fatalf("expected last_sync_error cleared after a successful sync, got %+v", state)
 	}
 }
+
+type movingStatusClient struct {
+	*MockClient
+	move func()
+}
+
+func (c *movingStatusClient) GetMRStatus(ctx context.Context, project string, iid int) (*MRStatus, error) {
+	c.move()
+	return c.MockClient.GetMRStatus(ctx, project, iid)
+}
+
+func (c *movingStatusClient) GetAuthenticatedUser(context.Context) (string, error) {
+	return "source-user", nil
+}
+
+// The task can be unlinked and moved while its merge request is fetched.
+func TestPoller_LifecycleSyncFollowsNoMovedTask(t *testing.T) {
+	const host = "https://gitlab.example.com"
+	for name, move := range map[string]string{
+		"unlinked and moved": `DELETE FROM gitlab_task_mrs; UPDATE tasks SET workspace_id = 'ws-2'`,
+		"moved":              `UPDATE tasks SET workspace_id = 'ws-2'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			store := newTestStore(t)
+			seedWorkspace(t, store, "ws-1")
+			seedWorkspace(t, store, "ws-2")
+			seedTask(t, store, "task-1", "ws-1")
+			if err := store.SaveConfigForWorkspace(ctx, "ws-1", &GitLabConfig{Host: host, AuthMethod: AuthMethodPAT}); err != nil {
+				t.Fatal(err)
+			}
+			svc := newWorkspaceConfigService(t, store, &configTestSecrets{values: map[string]string{SecretKeyForWorkspace("ws-1"): "token"}})
+			client := &movingStatusClient{MockClient: NewMockClient(host), move: func() {
+				if _, err := store.db.Exec(move); err != nil {
+					t.Error(err)
+				}
+			}}
+			client.SeedMR("group/a", &MR{IID: 1, State: "opened", HeadBranch: "feat", BaseBranch: "main", WebURL: host + "/group/a/-/merge_requests/1"})
+			svc.workspaceClientFn = func(context.Context, *GitLabConfig, string) (Client, error) { return client, nil }
+			row := newTestMR("task-1", "", "group/a", 1)
+			row.Host = host
+			if err := store.UpsertTaskMR(ctx, row); err != nil {
+				t.Fatal(err)
+			}
+			setMRSwitches(t, store, "task-1", mrIdentity("group/a", 1), TaskMRAutomationSwitchPatch{PromptOnMerged: boolPtr(true)})
+			memBus := bus.NewMemoryEventBus(newTestLogger(t))
+			svc.SetEventBus(memBus)
+			if _, err := memBus.Subscribe(events.GitLabTaskMRUpdated, func(context.Context, *bus.Event) error {
+				t.Error("published a status of the source workspace")
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var before, after int
+			if err := store.db.Get(&before, `SELECT COUNT(*) FROM gitlab_task_mrs`); err != nil {
+				t.Fatal(err)
+			}
+			NewPoller(svc, memBus, newTestLogger(t)).runMRLifecycleSync(ctx)
+			if err := store.db.Get(&after, `SELECT COUNT(*) FROM gitlab_task_mrs`); err != nil {
+				t.Fatal(err)
+			}
+			if want := before - map[bool]int{true: 1}[name == "unlinked and moved"]; after != want {
+				t.Fatalf("associations = %d, want %d", after, want)
+			}
+			if username, err := svc.resolveAuthenticatedUsernameStrict(ctx, "ws-1"); err != nil || username != "source-user" {
+				t.Fatalf("reviewer of ws-1 = %q, %v", username, err)
+			}
+		})
+	}
+}

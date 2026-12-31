@@ -90,7 +90,7 @@ func TestRollbackPartialTaskReleasesCreationAttachments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := taskService.rollbackPartialTask(ctx, result.Task.ID, errors.New("later create step failed")); err == nil {
+	if err := taskService.rollbackPartialTask(ctx, result.Task.ID, result.Task.WorkspaceID, errors.New("later create step failed")); err == nil {
 		t.Fatal("rollbackPartialTask returned no cause")
 	}
 	if _, err := repo.GetTask(ctx, result.Task.ID); err == nil {

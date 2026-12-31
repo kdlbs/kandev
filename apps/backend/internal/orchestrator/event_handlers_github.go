@@ -17,6 +17,7 @@ import (
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/github"
+	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/service"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
@@ -49,10 +50,10 @@ type GitHubService interface {
 	GetPRWatchBySessionAndRepo(ctx context.Context, sessionID, repositoryID string) (*github.PRWatch, error)
 	GetPRWatchBySessionRepoAndBranch(ctx context.Context, sessionID, repositoryID, branch string) (*github.PRWatch, error)
 	ListPRWatchesBySession(ctx context.Context, sessionID string) ([]*github.PRWatch, error)
-	UpdatePRWatchBranchIfSearching(ctx context.Context, id, branch string) error
+	UpdatePRWatchBranchIfSearching(ctx context.Context, watch *github.PRWatch, branch string) error
 	ApplyPRWatchDiscoveryResult(ctx context.Context, watch *github.PRWatch, pr *github.PR) (bool, error)
 	UpdatePRWatchPRNumber(ctx context.Context, id string, prNumber int) error
-	UpdatePRWatchRepository(ctx context.Context, id, owner, repo string) error
+	UpdatePRWatchRepository(ctx context.Context, watch *github.PRWatch, owner, repo string) error
 	ResetPRWatch(ctx context.Context, id, branch string) error
 	AssociatePRWithTask(ctx context.Context, taskID, repositoryID string, pr *github.PR) (*github.TaskPR, error)
 	AssociatePRWithTaskForWorkspace(ctx context.Context, workspaceID, taskID, repositoryID string, pr *github.PR) (*github.TaskPR, error)
@@ -202,6 +203,10 @@ func (s *Service) handlePRFeedback(ctx context.Context, event *bus.Event) error 
 		pr, err := s.githubService.GetTaskPRByOwnerRepoNumber(ctx, feedbackEvt.TaskID, feedbackEvt.Owner, feedbackEvt.Repo, feedbackEvt.PRNumber)
 		if err != nil {
 			s.logger.Debug("failed to load task PR for CI automation", zap.String("task_id", feedbackEvt.TaskID), zap.Error(err))
+			return nil
+		}
+		if pr != nil && feedbackEvt.WorkspaceID != "" && pr.WorkspaceID != "" && pr.WorkspaceID != feedbackEvt.WorkspaceID {
+			// The feedback was read before the task moved.
 			return nil
 		}
 		if pr != nil && !github.IsObservationTaskPR(pr) {
@@ -735,6 +740,10 @@ func (s *Service) autoStartReviewTask(
 			zap.String("task_id", task.ID),
 			zap.Error(err))
 		s.restoreAutoStartClaim(ctx, task.ID, "review.auto_start")
+		if errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
+			// The step the task is in now may have lost the claim to this start.
+			s.setTaskAutoStartFailedMarker(ctx, task.ID, "review.auto_start")
+		}
 		if createAutoStartOwned || s.ownsAutoStartOnCreateInFlight(task.ID) {
 			s.restoreAutoStartOnCreate(ctx, task.ID, "review.auto_start")
 		}
@@ -1161,7 +1170,7 @@ func (s *Service) searchPRForExistingWatch(
 	// Update branch if the agent switched branches since the watch was created.
 	// Use the atomic variant to guard against a concurrent PR association.
 	if watch.Branch != branch {
-		if err := s.githubService.UpdatePRWatchBranchIfSearching(ctx, watch.ID, branch); err != nil {
+		if err := s.githubService.UpdatePRWatchBranchIfSearching(ctx, watch, branch); err != nil {
 			s.logger.Warn("failed to update PR watch branch",
 				zap.String("watch_id", watch.ID),
 				zap.String("old_branch", watch.Branch),

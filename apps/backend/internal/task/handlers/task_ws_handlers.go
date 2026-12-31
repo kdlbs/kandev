@@ -679,7 +679,7 @@ func (h *TaskHandlers) wsUpdateTaskRepository(ctx context.Context, msg *ws.Messa
 	})
 	if err != nil {
 		h.logger.Error("failed to update task repository", zap.Error(err))
-		if errors.Is(err, service.ErrTaskRepositoryNotFound) {
+		if isTaskRepositoryMissing(err) {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, err.Error(), nil)
 		}
 		// Validation errors (required-field, invalid ref name) surface to
@@ -709,7 +709,7 @@ func (h *TaskHandlers) wsDetachTaskRepository(ctx context.Context, msg *ws.Messa
 	}
 	if err := h.service.DetachTaskRepository(ctx, req.TaskID, req.TaskRepositoryID); err != nil {
 		h.logger.Error("failed to detach task repository", zap.Error(err))
-		if errors.Is(err, service.ErrTaskRepositoryNotFound) {
+		if isTaskRepositoryMissing(err) {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, err.Error(), nil)
 		}
 		if errors.Is(err, service.ErrPrimaryTaskRepositoryRoot) || isValidationError(err) {

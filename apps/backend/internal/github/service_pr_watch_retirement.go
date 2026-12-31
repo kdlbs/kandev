@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 type prWatchLifecycleLock struct {
@@ -64,7 +66,10 @@ func (s *Service) DeletePRWatch(ctx context.Context, id string) error {
 	if err := s.authorizeWorkspaceAccess(ctx, watch.WorkspaceID); err != nil {
 		return err
 	}
-	retired, err := s.store.RetirePRWatch(ctx, id, time.Now().UTC())
+	retired, err := s.store.RetirePRWatch(ctx, watch, time.Now().UTC())
+	if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		return ErrPRWatchNotFound
+	}
 	if err != nil {
 		return err
 	}
@@ -93,7 +98,10 @@ func (s *Service) ResumePRWatch(ctx context.Context, id, workspaceID string) (*P
 	if err := s.validatePRWatchResumeTarget(ctx, watch); err != nil {
 		return nil, err
 	}
-	resumed, err := s.store.ResumePRWatch(ctx, id, time.Now().UTC())
+	resumed, err := s.store.ResumePRWatch(ctx, watch, time.Now().UTC())
+	if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		return nil, ErrPRWatchNotFound
+	}
 	if err != nil {
 		return nil, err
 	}

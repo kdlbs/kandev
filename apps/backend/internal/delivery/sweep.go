@@ -13,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	dbutil "github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 // Boundary values fixed by spec "Evaluation triggers and cadence §
@@ -214,7 +215,7 @@ func (s *Sweep) evaluatePair(ctx context.Context, pair CandidatePair) error {
 		Classification: classification, EvaluatedAt: evaluatedAt,
 	})
 	if err != nil {
-		if errors.Is(err, errRepositoryNotLive) {
+		if errors.Is(err, errRepositoryNotLive) || errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
 			return nil
 		}
 		recordWriteError()

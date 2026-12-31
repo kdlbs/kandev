@@ -2,11 +2,13 @@ package github
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	promptcfg "github.com/kandev/kandev/config/prompts"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 // errTaskPRIdentityIncomplete signals a patch that set exactly one of
@@ -50,6 +52,7 @@ func (s *Service) UpdateTaskCIOptions(ctx context.Context, taskID string, patch 
 	if (patch.RepositoryID == nil) != (patch.PRNumber == nil) {
 		return nil, errTaskPRIdentityIncomplete
 	}
+	patch.expectedWorkspaceID = workspaceID
 	prPatch := patch.PRAutomationPatch()
 	var targets []*TaskPR
 	if patch.RepositoryID != nil || prPatch.HasAny() {
@@ -72,6 +75,9 @@ func (s *Service) UpdateTaskCIOptions(ctx context.Context, taskID string, patch 
 		)
 	} else {
 		opts, err = s.store.UpdateTaskCIOptions(ctx, taskID, patch)
+	}
+	if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		return nil, fmt.Errorf("%w: %w", ErrTaskNotFound, err)
 	}
 	if err != nil {
 		return nil, err

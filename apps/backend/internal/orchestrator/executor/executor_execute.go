@@ -413,6 +413,7 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 	if len(expectedStartAttemptID) > 0 {
 		startAttemptID = expectedStartAttemptID[0]
 	}
+	ctx = UnheldContext(ctx)
 	go func() {
 		var startupErr error
 		defer func() {
@@ -1759,6 +1760,11 @@ func workflowEnvironmentHasRepository(rows []*models.TaskEnvironmentRepo, reposi
 // caller loaded the task. Explicit runner selections keep their existing
 // caller-owned semantics and are not replaced by the task metadata.
 func (e *Executor) prepareSession(ctx context.Context, task *v1.Task, agentProfileID string, executorID string, executorProfileID string, workflowStepID string, bindWorkspace bool, taskEnvironmentID string, workflowRoute *models.WorkflowSessionRoute, seed *models.PreparedSessionSeed) (string, error) {
+	ctx, release, err := e.admitRuntimeCreation(ctx, task, "")
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	runnerProfileExplicit := taskRunnerProfileExplicit(ctx, strings.TrimSpace(executorProfileID) != "")
 	currentTask := task
 	currentExecutorProfileID := executorProfileID
@@ -2354,6 +2360,13 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 				return nil, err
 			}
 		}
+		// The held context ends with this function; the cleanup after it still
+		// has to tell a canceled launch from a failed one.
+		ctx, releaseCreation, err := e.admitRuntimeCreation(ctx, task, session.ID)
+		if err != nil {
+			return nil, err
+		}
+		defer releaseCreation()
 		sessionOwned = true
 		if strings.TrimSpace(agentProfileID) == "" {
 			agentProfileID = strings.TrimSpace(session.ExecutionProfileID)
@@ -2586,7 +2599,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 				zap.String("session_id", sessionID),
 				zap.String("acp_session_id", opts.PriorACPSession))
 		} else if startAgent {
-			if token := resumeTokenForExecutionProfile(running, agentProfileID); token != "" {
+			if token := running.ResumeTokenFor(agentProfileID); token != "" {
 				req.ACPSessionID = token
 				e.logger.Info("resuming ACP session via stored resume token",
 					zap.String("task_id", task.ID),
@@ -2943,14 +2956,6 @@ func extractLaunchFailureBranch(err error) string {
 		}
 	}
 	return ""
-}
-
-func resumeTokenForExecutionProfile(running *models.ExecutorRunning, profileID string) string {
-	if running == nil || profileID == "" ||
-		(running.ExecutionProfileID != "" && running.ExecutionProfileID != profileID) {
-		return ""
-	}
-	return running.ResumeToken
 }
 
 // handleLaunchFailure marks the session and task as FAILED and returns a

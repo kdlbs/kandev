@@ -52,7 +52,7 @@ func (s *Service) syncInboxWatchConsumers(ctx context.Context, watch *PRWatch, t
 			}
 			continue
 		}
-		failures = append(failures, s.SyncTaskPR(ctx, row.TaskID, status))
+		failures = append(failures, s.syncTaskPRFromWorkspace(ctx, watch.WorkspaceID, row.TaskID, status))
 	}
 	return errors.Join(failures...)
 }

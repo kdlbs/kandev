@@ -69,6 +69,11 @@ type AddBranchToTaskResult struct {
 func (s *Service) AddBranchToTask(ctx context.Context, req AddBranchToTaskRequest) (*AddBranchToTaskResult, error) {
 	unlock := s.lockWorkspaceSources(req.TaskID)
 	defer unlock()
+	ctx, release, err := s.holdTaskRepositories(ctx, req.TaskID, "")
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	// prepareBranchAdd fills req.BaseBranch from LocalPath/GitHubURL resolution.
 	// Capture whether the caller supplied one before that mutation so the
 	// persisted selection intent does not depend on how the repository was

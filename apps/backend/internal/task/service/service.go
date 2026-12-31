@@ -23,9 +23,12 @@ import (
 	"github.com/kandev/kandev/internal/task/changes"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	"github.com/kandev/kandev/internal/worktree"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
+
+	"go.uber.org/zap"
 )
 
 // WorktreeCleanup provides worktree cleanup on task deletion.
@@ -958,6 +961,82 @@ func (s *Service) DeleteTaskWithLifecycle(ctx context.Context, id string) error 
 		return nil
 	}
 	return err
+}
+
+// DeleteCreatedTask compensates a failed creation. It deletes the task only
+// while the task is still in the workspace it was created in.
+func (s *Service) DeleteCreatedTask(ctx context.Context, id, workspaceID string) error {
+	coordinator, ok := s.taskLifecycleCoordinator.(workspaceFencedDeleter)
+	if !ok {
+		if s.taskLeftWorkspace(ctx, id, workspaceID) {
+			return fmt.Errorf("%w: %s", repository.ErrTaskNotFound, id)
+		}
+		return s.DeleteTaskWithLifecycle(ctx, id)
+	}
+	_, err := coordinator.DeleteTaskTreeWithOptionsForExternalManagement(ctx, id, false, DeleteTaskOptions{},
+		func(_ context.Context, taskID, currentWorkspaceID string) error {
+			if taskID == id && currentWorkspaceID != workspaceID {
+				return fmt.Errorf("%w: %s", repository.ErrTaskNotFound, id)
+			}
+			return nil
+		})
+	var postCommitErr *CascadePostCommitError
+	if errors.As(err, &postCommitErr) {
+		return nil
+	}
+	return err
+}
+
+type workspaceFencedDeleter interface {
+	DeleteTaskTreeWithOptionsForExternalManagement(
+		ctx context.Context, rootID string, cascade bool, options DeleteTaskOptions, authorize ExternalTaskLifecycleAuthorizer,
+	) (*CascadeOutcome, error)
+}
+
+// ReserveTaskPlacement holds a task in its workspace until the returned
+// release. Work that changes the task's repositories outside a runtime takes it
+// before its first external effect and uses the returned context. The work
+// continues when the reservation cannot be stored.
+func (s *Service) ReserveTaskPlacement(ctx context.Context, taskID, workspaceID string) (context.Context, func(), error) {
+	reserver, ok := s.tasks.(interface {
+		ReserveTaskPlacement(ctx context.Context, taskID, expectedWorkspaceID string) (context.Context, func(context.Context) error, error)
+	})
+	if !ok {
+		return ctx, func() {}, nil
+	}
+	held, release, err := reserver.ReserveTaskPlacement(ctx, taskID, workspaceID)
+	if repoerrors.ReservationUnavailable(ctx, err) {
+		s.logger.Warn("task repositories change without holding the task",
+			zap.String("task_id", taskID), zap.Error(err))
+		return ctx, func() {}, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return held, func() {
+		if err := release(context.WithoutCancel(ctx)); err != nil {
+			s.logger.Warn("failed to release task placement; it expires on its own",
+				zap.String("task_id", taskID), zap.Error(err))
+		}
+	}, nil
+}
+
+// holdTaskRepositories reserves the task in the workspace its caller was
+// authorized for. A task that has left it is reported as missing. The workspace
+// is empty for a caller that is not limited to one; it gets the current one.
+func (s *Service) holdTaskRepositories(
+	ctx context.Context, taskID, authorizedWorkspaceID string,
+) (context.Context, func(), error) {
+	if authorizedWorkspaceID == "" && s.tasks != nil {
+		if task, err := s.tasks.GetTask(ctx, taskID); err == nil && task != nil {
+			authorizedWorkspaceID = task.WorkspaceID
+		}
+	}
+	held, release, err := s.ReserveTaskPlacement(ctx, taskID, authorizedWorkspaceID)
+	if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		return nil, nil, fmt.Errorf("%w: %w", repository.ErrTaskNotFound, err)
+	}
+	return held, release, err
 }
 
 // DeleteTaskWithLifecycleAndReason preserves deletion attribution when the

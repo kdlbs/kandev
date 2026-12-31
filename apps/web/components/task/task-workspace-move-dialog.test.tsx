@@ -147,6 +147,19 @@ describe("TaskWorkspaceMoveDialog", () => {
 });
 
 describe("TaskWorkspaceMoveDialog outcomes", () => {
+  it("explains why a task whose repositories or conversation cannot move stays", () => {
+    useTaskWorkspaceMoveMock.mockReturnValue(
+      state({ operation: operation("rejected", { code: "repository_context_unsupported" }) }),
+    );
+    renderDialog();
+
+    const text = screen.getByTestId(OUTCOME_TEST_ID).textContent;
+    expect(text).toContain(
+      "repository files, settings, or conversation belong to its current workspace",
+    );
+    expect(text).toContain("The task was not changed");
+  });
+
   it("keeps an uncertain or unverifiable request checkable without offering a new move", () => {
     for (const status of ["uncertain", "check-unavailable"] as const) {
       const hook = state({ operation: operation(status), frozen: true });

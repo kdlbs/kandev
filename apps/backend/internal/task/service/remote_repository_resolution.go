@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/kandev/kandev/internal/common/gitlocator"
 	"github.com/kandev/kandev/internal/repoclone"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -124,7 +125,7 @@ func remoteSelectionOriginIdentity(raw, provider string) (origin, path string) {
 	if https := repoclone.CanonicalHTTPSCloneURL(raw); https != "" {
 		raw = https
 	}
-	origin, path = ParseGitRemoteIdentity(raw)
+	origin, path = gitlocator.ParseRemoteIdentity(raw)
 	if provider == providerGitHub && origin == "https://www.github.com" {
 		origin = githubProviderHost
 	}

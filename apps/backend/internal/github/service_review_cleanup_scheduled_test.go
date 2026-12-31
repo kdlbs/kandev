@@ -743,7 +743,7 @@ func TestReviewCleanupCircuit_PRMonitorSuccessDoesNotClear(t *testing.T) {
 		t.Fatalf("initial review feedback calls = %d, want 1", client.feedbackCalls)
 	}
 
-	seedTask(t, store, "pr-monitor-task", false)
+	seedWorkspaceTask(t, store, "ws-1", "pr-monitor-task", false)
 	prWatch := &PRWatch{
 		ID: "pr-watch", WorkspaceID: "ws-1", SessionID: "session-1", TaskID: "pr-monitor-task",
 		Owner: "acme", Repo: "widget", PRNumber: 99, Branch: "feature",

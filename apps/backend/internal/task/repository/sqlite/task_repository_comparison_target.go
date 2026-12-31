@@ -17,7 +17,9 @@ import (
 
 // UpdateTaskRepositoryComparisonTarget atomically persists a provider-owned
 // target on the exact task-repository attachment. It never changes the
-// attachment's checkout or base branch. It mutates the link in place and
+// attachment's checkout or base branch. Sessions of the attachment's repository
+// follow the target in the same transaction, because a workspace transfer in
+// between would rebind them. It mutates the link in place and
 // bumps task_repositories.updated_at, so it takes the owning task's row
 // lock: a concurrent runner switch's compatibility re-check must resolve
 // fully before or fully after this write.
@@ -65,6 +67,13 @@ func (r *Repository) UpdateTaskRepositoryComparisonTarget(
 
 	taskRepo.UpdatedAt = r.nowUTC()
 	if err := updateTaskRepositoryMetadata(ctx, tx, taskRepo); err != nil {
+		return nil, false, err
+	}
+	sessionBase := taskRepo.BaseBranch
+	if target != nil {
+		sessionBase = target.TargetBranch
+	}
+	if _, err := resetTaskSessionBases(ctx, tx, taskRepo.TaskID, taskRepo.RepositoryID, sessionBase); err != nil {
 		return nil, false, err
 	}
 	if err := tx.Commit(); err != nil {

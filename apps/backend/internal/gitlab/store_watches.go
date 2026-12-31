@@ -11,6 +11,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 // --- MR Watch CRUD ---
@@ -25,7 +28,15 @@ func (s *Store) CreateMRWatch(ctx context.Context, w *MRWatch) error {
 		w.CreatedAt = now
 	}
 	w.UpdatedAt = now
-	_, err := s.db.NamedExecContext(ctx, `
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, w.TaskID, w.RepositoryID); err != nil {
+		return err
+	}
+	if _, err := tx.NamedExecContext(ctx, `
 		INSERT INTO gitlab_mr_watches (
 			id, session_id, task_id, repository_id, project_path, mr_iid, branch,
 			last_checked_at, last_note_at, last_pipeline_state, last_approval_state,
@@ -34,8 +45,10 @@ func (s *Store) CreateMRWatch(ctx context.Context, w *MRWatch) error {
 			:id, :session_id, :task_id, :repository_id, :project_path, :mr_iid, :branch,
 			:last_checked_at, :last_note_at, :last_pipeline_state, :last_approval_state,
 			:created_at, :updated_at
-		)`, w)
-	return err
+		)`, w); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 const mrWatchSelectCols = ` id, session_id, task_id, repository_id, project_path,
@@ -161,26 +174,39 @@ func (s *Store) listMRWatchesForWorkspace(ctx context.Context, workspaceID, pred
 }
 
 // UpdateMRWatchTimestamps records the last poll cycle's observation.
-func (s *Store) UpdateMRWatchTimestamps(ctx context.Context, id string, checkedAt time.Time, noteAt *time.Time, pipelineState, approvalState string) error {
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+// It refuses a watch that a workspace transfer has rebound since it was read.
+func (s *Store) UpdateMRWatchTimestamps(ctx context.Context, id, repositoryID string, checkedAt time.Time, noteAt *time.Time, pipelineState, approvalState string) error {
+	result, err := s.db.ExecContext(ctx, s.db.Rebind(`
 		UPDATE gitlab_mr_watches SET
 			last_checked_at = ?, last_note_at = ?,
 			last_pipeline_state = ?, last_approval_state = ?, updated_at = ?
-		WHERE id = ?`), checkedAt, noteAt, pipelineState, approvalState, time.Now().UTC(), id)
-	return err
+		WHERE id = ? AND repository_id = ?`), checkedAt, noteAt, pipelineState, approvalState, time.Now().UTC(), id, repositoryID)
+	return requireMRWatchBinding(result, err)
+}
+
+func requireMRWatchBinding(result sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	if rows, err := result.RowsAffected(); err != nil || rows == 1 {
+		return err
+	}
+	return fmt.Errorf("%w: MR watch was rebound or removed", repoerrors.ErrTaskRepositoryPlacementChanged)
 }
 
 // UpdateMRWatchMRIID stamps the watch with the MR iid once detected.
-func (s *Store) UpdateMRWatchMRIID(ctx context.Context, id string, iid int) error {
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(
-		`UPDATE gitlab_mr_watches SET mr_iid = ?, updated_at = ? WHERE id = ?`),
-		iid, time.Now().UTC(), id)
-	return err
+// It refuses a watch that a workspace transfer has rebound since it was read.
+func (s *Store) UpdateMRWatchMRIID(ctx context.Context, id, repositoryID string, iid int) error {
+	result, err := s.db.ExecContext(ctx, s.db.Rebind(
+		`UPDATE gitlab_mr_watches SET mr_iid = ?, updated_at = ? WHERE id = ? AND repository_id = ?`),
+		iid, time.Now().UTC(), id, repositoryID)
+	return requireMRWatchBinding(result, err)
 }
 
-// DeleteMRWatch removes a single MR watch by id.
-func (s *Store) DeleteMRWatch(ctx context.Context, id string) error {
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`DELETE FROM gitlab_mr_watches WHERE id = ?`), id)
+// DeleteMRWatch removes the watch that was read for the repository. It keeps
+// one that a workspace transfer has rebound since.
+func (s *Store) DeleteMRWatch(ctx context.Context, id, repositoryID string) error {
+	_, err := s.db.ExecContext(ctx, s.db.Rebind(`DELETE FROM gitlab_mr_watches WHERE id = ? AND repository_id = ?`), id, repositoryID)
 	return err
 }
 

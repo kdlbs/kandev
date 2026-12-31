@@ -4,6 +4,7 @@ package events
 // execution identity a consumer needs for authorization.
 type WorktreeInventoryData struct {
 	TaskID            string                       `json:"task_id"`
+	WorkspaceID       string                       `json:"workspace_id,omitempty"`
 	SessionID         string                       `json:"session_id"`
 	TaskEnvironmentID string                       `json:"task_environment_id,omitempty"`
 	ExecutorType      string                       `json:"executor_type,omitempty"`

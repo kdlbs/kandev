@@ -5,26 +5,27 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 // RetirePRWatch records explicit retirement without changing task-owned PR
 // history. Repeating the operation preserves the first retirement timestamp.
-func (s *Store) RetirePRWatch(ctx context.Context, id string, retiredAt time.Time) (*PRWatch, error) {
+func (s *Store) RetirePRWatch(ctx context.Context, authorized *PRWatch, retiredAt time.Time) (*PRWatch, error) {
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin PR watch retirement: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := lockPRWatchID(ctx, tx, s.db.DriverName(), id); err != nil {
-		return nil, err
-	}
-	watch, err := getPRWatchInTransaction(ctx, tx, id)
+	id := authorized.ID
+	watch, err := lockAuthorizedPRWatch(ctx, tx, s.db.DriverName(), authorized)
 	if err != nil || watch == nil {
 		return watch, commitPRWatchTransaction(tx, err)
 	}
@@ -51,16 +52,14 @@ func (s *Store) RetirePRWatch(ctx context.Context, id string, retiredAt time.Tim
 
 // ResumePRWatch replaces a retired row with a new active lifetime. A live
 // watch is returned unchanged, and an unknown ID returns nil.
-func (s *Store) ResumePRWatch(ctx context.Context, id string, resumedAt time.Time) (*PRWatch, error) {
+func (s *Store) ResumePRWatch(ctx context.Context, authorized *PRWatch, resumedAt time.Time) (*PRWatch, error) {
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin PR watch resumption: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := lockPRWatchID(ctx, tx, s.db.DriverName(), id); err != nil {
-		return nil, err
-	}
-	watch, err := getPRWatchInTransaction(ctx, tx, id)
+	id := authorized.ID
+	watch, err := lockAuthorizedPRWatch(ctx, tx, s.db.DriverName(), authorized)
 	if err != nil || watch == nil {
 		return watch, commitPRWatchTransaction(tx, err)
 	}
@@ -107,11 +106,13 @@ func (s *Store) ResumePRWatch(ctx context.Context, id string, resumedAt time.Tim
 
 // ApplyPRWatchResult admits a provider result only while the same watch ID is
 // present and active. The callback must perform database work through tx only;
-// provider requests must finish before this method is called.
+// provider requests must finish before this method is called. otherTaskIDs names
+// every other task whose rows the callback changes.
 func (s *Store) ApplyPRWatchResult(
 	ctx context.Context,
 	id string,
 	apply func(tx *sqlx.Tx, current *PRWatch) error,
+	otherTaskIDs ...string,
 ) (bool, error) {
 	if apply == nil {
 		return false, errors.New("apply PR watch result callback is required")
@@ -121,10 +122,7 @@ func (s *Store) ApplyPRWatchResult(
 		return false, fmt.Errorf("begin PR watch result: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := lockPRWatchID(ctx, tx, s.db.DriverName(), id); err != nil {
-		return false, err
-	}
-	watch, err := getPRWatchInTransaction(ctx, tx, id)
+	watch, err := lockPlacedPRWatch(ctx, tx, s.db.DriverName(), id, otherTaskIDs...)
 	if err != nil || watch == nil {
 		return false, commitPRWatchTransaction(tx, err)
 	}
@@ -227,6 +225,44 @@ func acquirePRWatchAdvisoryLock(ctx context.Context, tx *sqlx.Tx, key string) er
 		return fmt.Errorf("acquire PR watch identity lock: %w", err)
 	}
 	return nil
+}
+
+// lockPlacedPRWatch locks a watch and the placement of its task, then reads the
+// watch. A workspace transfer rebinds watches in place, so a binding read
+// before the task lock may already be stale. Task rows are locked in one order,
+// before the identity locks that writers of either task wait for.
+func lockPlacedPRWatch(ctx context.Context, tx *sqlx.Tx, driver, id string, otherTaskIDs ...string) (*PRWatch, error) {
+	if err := lockPRWatchID(ctx, tx, driver, id); err != nil {
+		return nil, err
+	}
+	watch, err := getPRWatchInTransaction(ctx, tx, id)
+	if err != nil || watch == nil {
+		return watch, err
+	}
+	taskIDs := append([]string{watch.TaskID}, otherTaskIDs...)
+	slices.Sort(taskIDs)
+	for _, taskID := range slices.Compact(taskIDs) {
+		if err := repositoryfence.LockTaskTx(ctx, tx, taskID); err != nil {
+			return nil, err
+		}
+	}
+	return getPRWatchInTransaction(ctx, tx, id)
+}
+
+// lockAuthorizedPRWatch refuses a watch whose binding is no longer the one the
+// caller was authorized for.
+func lockAuthorizedPRWatch(ctx context.Context, tx *sqlx.Tx, driver string, authorized *PRWatch) (*PRWatch, error) {
+	watch, err := lockPlacedPRWatch(ctx, tx, driver, authorized.ID)
+	if err != nil || watch == nil || samePRWatchBinding(watch, authorized) {
+		return watch, err
+	}
+	return nil, fmt.Errorf("%w: PR watch %s was rebound", repoerrors.ErrTaskRepositoryPlacementChanged, authorized.ID)
+}
+
+// samePRWatchBinding reports whether a watch still observes the repository
+// registration and workspace whose connection produced a provider result.
+func samePRWatchBinding(current, expected *PRWatch) bool {
+	return current.RepositoryID == expected.RepositoryID && current.WorkspaceID == expected.WorkspaceID
 }
 
 func getPRWatchInTransaction(ctx context.Context, tx *sqlx.Tx, id string) (*PRWatch, error) {

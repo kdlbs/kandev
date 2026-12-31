@@ -394,7 +394,7 @@ func TestPRDiscoveryHealth_PrunesArchivedAndBranchSwitchedTargets(t *testing.T) 
 		if failed.FailedTargetCount != 1 {
 			t.Fatalf("branch failure health = %+v, want degraded", failed)
 		}
-		if err := service.UpdatePRWatchBranchIfSearching(ctx, watch.ID, "feature/new-branch"); err != nil {
+		if err := service.UpdatePRWatchBranchIfSearching(ctx, watch, "feature/new-branch"); err != nil {
 			t.Fatalf("switch branch: %v", err)
 		}
 		health := service.prDiscoveryHealth.snapshot(testWorkspaceID, scope, 0)

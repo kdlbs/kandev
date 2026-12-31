@@ -385,3 +385,21 @@ func TestEnsureWorkspaceExecutionLockedRequiresProviderAndInfo(t *testing.T) {
 		require.ErrorIs(t, err, ErrSessionWorkspaceNotReady)
 	})
 }
+
+// The task moved after the first check, and the execution was created there.
+func TestEnsurePassthroughExecutionChecksAccessToTheExecutionItFound(t *testing.T) {
+	mgr := newTestManager(t)
+	mgr.profileResolver = &mockPassthroughProfileResolver{agentName: "claude-acp", cliPassthrough: true}
+	require.NoError(t, mgr.executionStore.Add(&AgentExecution{
+		ID: "exec-1", TaskID: "task-1", SessionID: "session-1", AgentProfileID: "profile-1", PassthroughProcessID: "pty-dead",
+	}))
+	denied, checks := errors.New("no access to the destination"), 0
+	mgr.SetSessionAccessChecker(func(context.Context, string) error {
+		if checks++; checks > 1 {
+			return denied
+		}
+		return nil
+	})
+	_, err := mgr.EnsurePassthroughExecution(context.Background(), "session-1")
+	require.ErrorIs(t, err, denied)
+}

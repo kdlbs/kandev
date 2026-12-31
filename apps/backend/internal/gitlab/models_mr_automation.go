@@ -96,6 +96,8 @@ func (p TaskMRAutomationSwitchPatch) HasAny() bool {
 // server-resolved from the workspace's authenticated GitLab user, never
 // client-supplied.
 type TaskMRAutomationPatch struct {
+	// expectedWorkspaceID is the workspace the caller was authorized for.
+	expectedWorkspaceID     string
 	RepositoryID            *string
 	ProjectPath             *string
 	MRIID                   *int

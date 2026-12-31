@@ -13,6 +13,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 	dbutil "github.com/kandev/kandev/internal/db"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 // InboxEvidence records facts, never Inbox membership. Missing groups are unknown.
@@ -478,7 +479,8 @@ func inboxEvidenceFingerprint(ctx context.Context) string {
 // MarkTaskPRInboxEvidenceStale qualifies only facts preceding the failed
 // attempt start. Capture attemptedAt before provider I/O so a delayed failure
 // cannot stale a newer successful observation. Concurrent commits use a CAS.
-func (s *Store) MarkTaskPRInboxEvidenceStale(ctx context.Context, id, expectedHead, scope, fingerprint string, attemptedAt time.Time) (*TaskPR, bool, error) {
+func (s *Store) MarkTaskPRInboxEvidenceStale(ctx context.Context, observed *TaskPR, scope, fingerprint string, attemptedAt time.Time) (*TaskPR, bool, error) {
+	id, expectedHead := observed.ID, observed.HeadSHA
 	if expectedHead == "" || attemptedAt.IsZero() {
 		return nil, false, nil
 	}
@@ -494,6 +496,9 @@ func (s *Store) MarkTaskPRInboxEvidenceStale(ctx context.Context, id, expectedHe
 		}
 		return nil, false, err
 	}
+	if !sameTaskPRBinding(&row, observed) {
+		return nil, false, nil
+	}
 	if err = hydrateTaskPRMetadata(&row); err != nil {
 		return nil, false, err
 	}
@@ -502,7 +507,7 @@ func (s *Store) MarkTaskPRInboxEvidenceStale(ctx context.Context, id, expectedHe
 	if inboxEvidenceSemanticEqual(row.InboxEvidence, next) {
 		return nil, false, nil
 	}
-	result, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE github_task_prs SET inbox_evidence = ? WHERE id = ? AND head_sha = ? AND inbox_evidence = ? AND detached_at IS NULL`), marshalInboxEvidence(next), id, expectedHead, row.InboxEvidenceJSON)
+	result, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE github_task_prs SET inbox_evidence = ? WHERE id = ? AND workspace_id = ? AND repository_id = ? AND head_sha = ? AND inbox_evidence = ? AND detached_at IS NULL`), marshalInboxEvidence(next), id, row.WorkspaceID, row.RepositoryID, expectedHead, row.InboxEvidenceJSON)
 	if err != nil {
 		return nil, false, err
 	}
@@ -528,6 +533,8 @@ func inboxEvidenceRejectsStatus(tp *TaskPR, status *PRStatus) bool {
 	return pr.ObservedAt.Before(tp.InboxEvidence.IdentityObservedAt) && (pr.HeadSHA != tp.HeadSHA || pr.BaseBranch != tp.BaseBranch || pr.BaseSHA != tp.InboxEvidence.BaseSHA || pr.State != tp.State)
 }
 
+// fenceInboxEvidenceUpdate locks the stored association. It refuses an update
+// read through a registration that a workspace transfer has since replaced.
 func fenceInboxEvidenceUpdate(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) error {
 	var outgoing TaskPR
 	query := `SELECT ` + taskPRColumns + ` FROM github_task_prs WHERE id = ?`
@@ -538,6 +545,9 @@ func fenceInboxEvidenceUpdate(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) erro
 	}
 	if err != nil {
 		return err
+	}
+	if !sameTaskPRBinding(&outgoing, tp) {
+		return fmt.Errorf("%w: task PR %s was rebound", repoerrors.ErrTaskRepositoryPlacementChanged, tp.ID)
 	}
 	if err = hydrateTaskPRMetadata(&outgoing); err != nil {
 		return err

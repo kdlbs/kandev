@@ -344,7 +344,7 @@ func TestRestoreTaskPR_PreservesAutoMergeLatch(t *testing.T) {
 		Title:     "latch seed (restored)",
 		State:     "open",
 	}
-	restored, err := store.RestoreTaskPR(ctx, "task-latch-restore", "", &PRStatus{PR: pr})
+	restored, err := store.RestoreTaskPR(ctx, "", "task-latch-restore", "", &PRStatus{PR: pr})
 	if err != nil {
 		t.Fatalf("RestoreTaskPR: %v", err)
 	}
@@ -473,13 +473,13 @@ func TestRestoreTaskPR_ConcurrentWritersBothLand(t *testing.T) {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		if _, err := store.RestoreTaskPR(ctx, "task-race-restore", "", mergerStatus); err != nil {
+		if _, err := store.RestoreTaskPR(ctx, "", "task-race-restore", "", mergerStatus); err != nil {
 			errs <- err
 		}
 	}()
 	go func() {
 		defer wg.Done()
-		if _, err := store.RestoreTaskPR(ctx, "task-race-restore", "", closerStatus); err != nil {
+		if _, err := store.RestoreTaskPR(ctx, "", "task-race-restore", "", closerStatus); err != nil {
 			errs <- err
 		}
 	}()

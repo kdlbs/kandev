@@ -2426,7 +2426,7 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 		m.markAgentStartPending(execution)
 		m.trackActivity(executionActivityKey(execution.ID), activityLease)
 	}
-	execution.bindSuccessorGenerationOwner(ctx, req)
+	execution.bindSuccessorGenerationOwner(LaunchOwner(ctx), req)
 	return execution, nil
 }
 
@@ -2790,6 +2790,11 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		return nil, err
 	}
 	defer release()
+	ctx, releaseCreation, err := m.admitRuntimeCreation(ctx, req.TaskID, req.SessionID, req.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseCreation()
 	// Required-runtime admission is repeated before profile resolution so a
 	// sibling launch path cannot prepare credentials or workspaces for an
 	// unavailable required backend.

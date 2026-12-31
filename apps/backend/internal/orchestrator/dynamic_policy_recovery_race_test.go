@@ -407,6 +407,8 @@ func TestExplicitRecoveryWaitsForPolicyRouteOperation(t *testing.T) {
 	releasePolicyAndWait := func() { releaseOnce.Do(func() { close(releasePolicy) }) }
 	prepared := make(chan struct{})
 	svc.repo = newRepoDouble(&dynamicPolicySessionWriteBarrier{Repository: repo, prepared: prepared, release: releasePolicy})
+	_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws1' WHERE id = ?`, taskID)
+	require.NoError(t, err)
 	policyDone := make(chan struct{})
 	go func() {
 		defer close(policyDone)
@@ -421,6 +423,9 @@ func TestExplicitRecoveryWaitsForPolicyRouteOperation(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("policy recovery did not reach its claimed session projection")
 	}
+	var held int
+	require.NoError(t, repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations WHERE session_id = ?`, sessionID).Scan(&held))
+	require.Equal(t, 1, held, "a claimed route must hold its task until the session records it")
 
 	explicitDone := make(chan error, 1)
 	explicitSettled := make(chan struct{})

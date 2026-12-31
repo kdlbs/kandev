@@ -15,6 +15,7 @@ import (
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 var (
@@ -234,6 +235,7 @@ func (s *Service) LinkWatchedMR(ctx context.Context, e *NewReviewMREvent, taskID
 		return err
 	}
 	association := taskMRFromStatus(taskID, repositoryID, client.Host(), projectPath, status)
+	association.expectedWorkspaceID = workspaceID
 	if err := store.UpsertReviewWatchTaskMR(ctx, e.ReviewWatchID, e.WatchGeneration, association); err != nil {
 		return fmt.Errorf("upsert review watch task MR: %w", err)
 	}
@@ -244,7 +246,11 @@ func (s *Service) LinkWatchedMR(ctx context.Context, e *NewReviewMREvent, taskID
 func (s *Service) persistTaskMRLink(
 	ctx context.Context, store *Store, workspaceID string, association *TaskMR, mr *MR,
 ) (*TaskMR, error) {
+	association.expectedWorkspaceID = workspaceID
 	if err := store.UpsertTaskMR(ctx, association); err != nil {
+		if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+			return nil, fmt.Errorf("%w: %w", ErrTaskMRNotFound, err)
+		}
 		return nil, fmt.Errorf("upsert task MR: %w", err)
 	}
 	s.announceTaskMRLink(ctx, workspaceID, association, mr)
@@ -268,6 +274,11 @@ func (s *Service) AssociateExistingMRByURLForSession(
 	ctx context.Context,
 	workspaceID, sessionID, taskID, repositoryID, mrURL string,
 ) (*TaskMR, error) {
+	ctx, release, err := s.holdTaskPlacement(ctx, taskID, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	association, err := s.AssociateExistingMRByURL(ctx, workspaceID, taskID, repositoryID, mrURL)
 	if err != nil {
 		return nil, err
@@ -337,6 +348,19 @@ func (s *Service) IsConfiguredGitLabHost(ctx context.Context, workspaceID, remot
 	return sameGitLabHost(host, cfg.Host)
 }
 
+// holdTaskPlacement keeps the task in the workspace while an association and a
+// row that depends on it are written one after another.
+func (s *Service) holdTaskPlacement(ctx context.Context, taskID, workspaceID string) (context.Context, func(), error) {
+	if s.comparisonTargetObserver == nil {
+		return ctx, func() {}, nil
+	}
+	held, release, err := s.comparisonTargetObserver.ReserveTaskPlacement(ctx, taskID, workspaceID)
+	if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		return nil, nil, fmt.Errorf("%w: %w", ErrTaskMRNotFound, err)
+	}
+	return held, release, err
+}
+
 // UnlinkTaskMR removes one association and its matching refresh watch without
 // mutating the task, other associations, or the upstream merge request.
 func (s *Service) UnlinkTaskMR(ctx context.Context, workspaceID, associationID string) error {
@@ -349,6 +373,12 @@ func (s *Service) UnlinkTaskMR(ctx context.Context, workspaceID, associationID s
 		return lookupErr
 	}
 	if association != nil && s.comparisonTargetObserver != nil && association.RepositoryID != "" {
+		held, release, err := s.holdTaskPlacement(ctx, association.TaskID, workspaceID)
+		if err != nil {
+			return err
+		}
+		defer release()
+		ctx = held
 		if err := s.comparisonTargetObserver.RemoveComparisonTargetForChange(
 			ctx,
 			association.TaskID,
@@ -438,12 +468,13 @@ func (e TaskMRDeletedEvent) GetWorkspaceID() string { return e.WorkspaceID }
 // publishTaskMRLifecycleSyncEvent publishes a TaskMRUpdatedEvent after the
 // poller's lifecycle sync pass refreshes a linked MR (AC22). Unlike
 // publishTaskMRUpdated (an HTTP/link-flow caller that already has a trusted
-// workspace ID), this path resolves the workspace itself — a lookup failure
-// skips publishing rather than emitting an event the websocket layer could
+// workspace ID), this path checks that the task is still in the workspace the
+// status was read in. A lookup failure skips publishing rather than emitting an event the websocket layer could
 // broadcast instance-wide; the next poll retries.
 func (s *Service) publishTaskMRLifecycleSyncEvent(
-	ctx context.Context, mr *TaskMR, reviewers []MRReviewer, reviewersValid bool,
+	ctx context.Context, result *taskMRSyncResult,
 ) {
+	mr := result.taskMR
 	if mr == nil {
 		return
 	}
@@ -460,10 +491,13 @@ func (s *Service) publishTaskMRLifecycleSyncEvent(
 			zap.String("task_id", mr.TaskID), zap.Error(err))
 		return
 	}
+	if workspaceID != result.workspaceID {
+		return
+	}
 	event := bus.NewEvent(events.GitLabTaskMRUpdated, eventSource, &TaskMRUpdatedEvent{
 		WorkspaceID:    workspaceID,
-		Reviewers:      reviewers,
-		ReviewersValid: reviewersValid,
+		Reviewers:      result.reviewers,
+		ReviewersValid: result.reviewersValid,
 		TaskMR:         mr,
 	})
 	if err := eventBus.Publish(ctx, events.GitLabTaskMRUpdated, event); err != nil {

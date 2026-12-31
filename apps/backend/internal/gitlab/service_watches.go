@@ -87,7 +87,7 @@ func (s *Service) EnsureMRWatch(ctx context.Context, sessionID, taskID, reposito
 	// to a replacement MR (the prior one closed and a new one opened), and
 	// without this the watch keeps polling the stale iid forever.
 	if iid > 0 && existing.MRIID != iid {
-		if err := store.UpdateMRWatchMRIID(ctx, existing.ID, iid); err != nil {
+		if err := store.UpdateMRWatchMRIID(ctx, existing.ID, existing.RepositoryID, iid); err != nil {
 			return nil, fmt.Errorf("update MR watch iid: %w", err)
 		}
 		existing.MRIID = iid
@@ -138,15 +138,6 @@ func (s *Service) ListActiveMRWatches(ctx context.Context) ([]*MRWatch, error) {
 		return nil, errStoreUnavailable
 	}
 	return store.ListActiveMRWatches(ctx)
-}
-
-// DeleteMRWatch removes a single MR watch.
-func (s *Service) DeleteMRWatch(ctx context.Context, id string) error {
-	store := s.requireStore()
-	if store == nil {
-		return errStoreUnavailable
-	}
-	return store.DeleteMRWatch(ctx, id)
 }
 
 func (s *Service) ListMRWatchesBySessionForWorkspace(ctx context.Context, workspaceID, sessionID string) ([]*MRWatch, error) {
@@ -230,10 +221,10 @@ func (s *Service) CheckMRWatch(ctx context.Context, watch *MRWatch) (*MRStatus, 
 		mr, err := client.FindMRByBranch(ctx, watch.ProjectPath, watch.Branch)
 		if err != nil || mr == nil {
 			now := time.Now().UTC()
-			_ = store.UpdateMRWatchTimestamps(ctx, watch.ID, now, watch.LastNoteAt, watch.LastPipelineState, watch.LastApprovalState)
+			_ = store.UpdateMRWatchTimestamps(ctx, watch.ID, watch.RepositoryID, now, watch.LastNoteAt, watch.LastPipelineState, watch.LastApprovalState)
 			return nil, false, err
 		}
-		if err := store.UpdateMRWatchMRIID(ctx, watch.ID, mr.IID); err != nil {
+		if err := store.UpdateMRWatchMRIID(ctx, watch.ID, watch.RepositoryID, mr.IID); err != nil {
 			return nil, false, fmt.Errorf("update MR watch iid: %w", err)
 		}
 		watch.MRIID = mr.IID
@@ -245,7 +236,7 @@ func (s *Service) CheckMRWatch(ctx context.Context, watch *MRWatch) (*MRStatus, 
 	notable := watch.LastPipelineState != status.PipelineState ||
 		watch.LastApprovalState != status.ApprovalState
 	now := time.Now().UTC()
-	if err := store.UpdateMRWatchTimestamps(ctx, watch.ID, now, watch.LastNoteAt, status.PipelineState, status.ApprovalState); err != nil {
+	if err := store.UpdateMRWatchTimestamps(ctx, watch.ID, watch.RepositoryID, now, watch.LastNoteAt, status.PipelineState, status.ApprovalState); err != nil {
 		return nil, false, fmt.Errorf("record MR watch poll: %w", err)
 	}
 	if notable {
@@ -297,7 +288,7 @@ func (s *Service) watchMatchesTaskRepository(ctx context.Context, store *Store, 
 	}
 	s.logger.Warn("dropping MR watch whose repository no longer matches the task",
 		zap.String("watch_id", watch.ID), zap.String("task_id", watch.TaskID), zap.Error(err))
-	if delErr := store.DeleteMRWatch(ctx, watch.ID); delErr != nil {
+	if delErr := store.DeleteMRWatch(ctx, watch.ID, watch.RepositoryID); delErr != nil {
 		s.logger.Warn("failed to delete mismatched MR watch",
 			zap.String("watch_id", watch.ID), zap.Error(delErr))
 	}

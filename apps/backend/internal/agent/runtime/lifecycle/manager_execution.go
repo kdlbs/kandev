@@ -297,16 +297,31 @@ func (m *Manager) submitExecutionOperation(
 	key string,
 	operation func(context.Context) (interface{}, error),
 ) (interface{}, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		led := false
+		result := m.ensureExecutionGroup.DoChan(coalescedExecutionKey(ctx, key), func() (interface{}, error) {
+			led = true
+			sharedCtx, cancel := m.coalescedExecutionContext(ctx)
+			defer cancel()
+			return operation(sharedCtx)
+		})
+		value, err := awaitCoalescedResult(ctx, result)
+		var denied *callerAccessError
+		if errors.As(err, &denied) && !led {
+			continue
+		}
+		return value, err
 	}
-	result := m.ensureExecutionGroup.DoChan(coalescedExecutionKey(ctx, key), func() (interface{}, error) {
-		sharedCtx, cancel := m.coalescedExecutionContext(ctx)
-		defer cancel()
-		return operation(sharedCtx)
-	})
-	return awaitCoalescedResult(ctx, result)
 }
+
+// callerAccessError refuses the caller whose identity an operation ran with. It
+// says nothing about the callers that joined it.
+type callerAccessError struct{ error }
+
+func (e *callerAccessError) Unwrap() error { return e.error }
 
 // coalescedExecutionKey scopes the session-keyed singleflight bucket by the
 // held recovery claim's operation identity. A launch carrying a held recovery
@@ -965,6 +980,13 @@ func (m *Manager) requireNoPendingLaunch(sessionID string) error {
 // resumeExistingExecution starts the passthrough process for an existing execution
 // that has no running process (e.g., after backend restart).
 func (m *Manager) resumeExistingExecution(ctx context.Context, sessionID string, execution *AgentExecution) (*AgentExecution, error) {
+	// A task moves only without a live execution, so one that exists now keeps it
+	// in place. It can have been created after a move that followed the first check.
+	if check := m.execAccessCheck(); check != nil {
+		if err := check(ctx, sessionID); err != nil {
+			return nil, err
+		}
+	}
 	m.logger.Info("execution exists but passthrough process not running, starting",
 		zap.String("session_id", sessionID),
 		zap.String("execution_id", execution.ID))
@@ -974,18 +996,21 @@ func (m *Manager) resumeExistingExecution(ctx context.Context, sessionID string,
 		// Terminal attachment shares the first launch's admission and prompt.
 		err = m.StartAgentProcess(ctx, execution.ID)
 	} else {
-		err = m.ResumePassthroughSession(ctx, sessionID)
+		err = m.resumePassthroughExecution(ctx, execution, "")
 	}
 	if err != nil {
 		return nil, fmt.Errorf("resume passthrough session %s: %w", sessionID, err)
 	}
 
 	// Get updated execution with process ID
-	execution, exists := m.executionStore.GetBySessionID(sessionID)
+	current, exists := m.executionStore.GetBySessionID(sessionID)
 	if !exists {
 		return nil, fmt.Errorf("execution disappeared after resuming passthrough session %s", sessionID)
 	}
-	return execution, nil
+	if current.ID != execution.ID {
+		return nil, fmt.Errorf("%w: passthrough session %s", models.ErrExecutionRotated, sessionID)
+	}
+	return current, nil
 }
 
 // createExecutionFromSessionInfo creates a new execution for a passthrough session
@@ -1191,6 +1216,17 @@ func (m *Manager) createExecutionWithMode(
 		return nil, err
 	}
 	defer release()
+	ctx, releaseCreation, err := m.admitRuntimeCreation(ctx, taskID, info.SessionID, info.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseCreation()
+	if check := m.execAccessCheck(); check != nil {
+		// The task can have moved between the check of the caller and the admission.
+		if err := check(ctx, info.SessionID); err != nil {
+			return nil, &callerAccessError{err}
+		}
+	}
 	if agentLaunch {
 		if err := m.ensureLaunchSessionStillActive(ctx, info.SessionID, executionAdmissionAgent); err != nil {
 			return nil, err

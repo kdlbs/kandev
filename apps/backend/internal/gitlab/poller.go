@@ -165,7 +165,7 @@ func (p *Poller) runMRLifecycleSync(ctx context.Context) {
 
 func (p *Poller) syncOneLifecycleMR(ctx context.Context, row *TaskMR) {
 	result, err := p.service.syncTaskMRStrictWithObservation(
-		ctx, row.TaskID, row.RepositoryID, row.ProjectPath, row.MRIID, row.Host,
+		ctx, row.TaskID, row.RepositoryID, row.ProjectPath, row.MRIID, row.Host, row,
 	)
 	if err != nil {
 		p.logger.Debug("gitlab poller: MR lifecycle sync failed",
@@ -178,12 +178,15 @@ func (p *Poller) syncOneLifecycleMR(ctx context.Context, row *TaskMR) {
 		}
 		return
 	}
+	if result == nil {
+		return
+	}
 	if clearErr := p.service.ClearTaskMRSyncError(
 		ctx, row.TaskID, row.RepositoryID, row.ProjectPath, row.MRIID,
 	); clearErr != nil {
 		p.logger.Debug("gitlab poller: clear MR lifecycle error failed", zap.Error(clearErr))
 	}
-	p.service.publishTaskMRLifecycleSyncEvent(ctx, result.taskMR, result.reviewers, result.reviewersValid)
+	p.service.publishTaskMRLifecycleSyncEvent(ctx, result)
 }
 
 // --- Review watcher loop ---

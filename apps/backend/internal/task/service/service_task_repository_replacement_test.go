@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/stretchr/testify/require"
 )
@@ -251,6 +252,57 @@ type replacementInterleavingStore struct {
 func (r replacementInterleavingStore) ReplaceTaskRepositories(ctx context.Context, id string, build func(models.TaskRepositoryReplacementSnapshot) ([]*models.TaskRepository, error)) ([]*models.TaskRepository, error) {
 	r.before()
 	return r.TaskRepoRepository.ReplaceTaskRepositories(ctx, id, build)
+}
+
+// A replacement prepared before a workspace move must not touch the attachments
+// the move rebound, even when it names no repository itself.
+func TestTaskRepositoryReplacementRefusesMovedTask(t *testing.T) {
+	for name, inputs := range map[string][]TaskRepositoryInput{
+		"empty set": {}, "source repository": {{RepositoryID: "new-a", BaseBranch: "main"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			svc, _, repo, original := replacementFixture(t)
+			require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-moved", Name: "Moved"}))
+			svc.taskRepos = replacementInterleavingStore{TaskRepoRepository: svc.taskRepos, before: func() {
+				_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws-moved' WHERE id = 'task-replacement'`)
+				require.NoError(t, err)
+			}}
+			_, err := svc.UpdateTask(ctx, "task-replacement", &UpdateTaskRequest{Repositories: inputs})
+			require.ErrorIs(t, err, repoerrors.ErrTaskRepositoryPlacementChanged)
+			rows, err := repo.ListTaskRepositories(ctx, "task-replacement")
+			require.NoError(t, err)
+			require.Equal(t, original, rows)
+		})
+	}
+}
+
+// A task can move before its creation finishes. The failed creation must not
+// delete it from the destination.
+func TestCreationRollbackKeepsMovedTask(t *testing.T) {
+	cause := errors.New("later creation step failed")
+	for name, tc := range map[string]struct{ moved, coordinated bool }{
+		"moved": {moved: true}, "still in place": {},
+		"moved with lifecycle": {moved: true, coordinated: true}, "still in place with lifecycle": {coordinated: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			moved := tc.moved
+			svc, _, repo, _ := replacementFixture(t)
+			if tc.coordinated {
+				svc.SetTaskLifecycleCoordinator(NewHandoffService(repo, repo, nil, nil, nil, nil))
+			}
+			if moved {
+				require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-moved", Name: "Moved"}))
+				_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws-moved' WHERE id = 'task-replacement'`)
+				require.NoError(t, err)
+			}
+			require.ErrorIs(t, svc.rollbackPartialTask(ctx, "task-replacement", "ws-title", cause), cause)
+			var tasks int
+			require.NoError(t, repo.DB().QueryRow(`SELECT COUNT(*) FROM tasks WHERE id = 'task-replacement'`).Scan(&tasks))
+			require.Equal(t, moved, tasks == 1)
+		})
+	}
 }
 
 func testReplacementCanonicalState(t *testing.T) {

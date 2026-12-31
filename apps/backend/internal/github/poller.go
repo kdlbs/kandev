@@ -784,6 +784,7 @@ func (p *Poller) publishPRStatusEvent(ctx context.Context, watch *PRWatch, taskI
 		return
 	}
 	evt := &PRFeedbackEvent{
+		WorkspaceID:    watch.WorkspaceID,
 		SessionID:      watch.SessionID,
 		TaskID:         taskID,
 		PRNumber:       watch.PRNumber,
@@ -873,7 +874,7 @@ func (p *Poller) refreshStaleBranches(ctx context.Context) {
 			zap.String("session_id", watch.SessionID),
 			zap.String("old_branch", watch.Branch),
 			zap.String("new_branch", currentBranch))
-		if updateErr := p.service.UpdatePRWatchBranchIfSearching(ctx, watch.ID, currentBranch); updateErr != nil {
+		if updateErr := p.service.UpdatePRWatchBranchIfSearching(ctx, watch, currentBranch); updateErr != nil {
 			p.logger.Error("failed to update PR watch branch",
 				zap.String("watch_id", watch.ID), zap.Error(updateErr))
 		}

@@ -113,6 +113,15 @@ var ErrMessageIdentityConflict = errors.New("message identity conflict")
 // relation a cross-task mutation was authorized against.
 var ErrTaskParentMismatch = errors.New("task parent relation no longer matches")
 
+// ErrTaskRepositoryPlacementChanged reports a write prepared for a workspace the
+// task no longer belongs to: the repository registration or the captured
+// workspace is not the task's current one.
+var ErrTaskRepositoryPlacementChanged = errors.New("task repository placement changed")
+
+// ErrTaskReservationLost is the cause of a canceled context whose reservation
+// could not be renewed. The task may move, so the work must stop.
+var ErrTaskReservationLost = errors.New("task reservation could not be renewed")
+
 // ErrTaskPlanNotFound reports that no task plan row matched the supplied task id.
 var ErrTaskPlanNotFound = errors.New("task plan not found")
 

@@ -20,7 +20,7 @@ func TestPRWatchRetirement_PostgresConcurrency(t *testing.T) {
 	t.Cleanup(cancel)
 	if _, err := primaryDB.ExecContext(ctx, `
 		CREATE TABLE workspaces (id TEXT PRIMARY KEY);
-		CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ);
+		`+placementTablesSQL+`CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ);
 		INSERT INTO workspaces (id) VALUES ('ws-retirement-pg');
 		INSERT INTO tasks (id, workspace_id) VALUES ('task-retirement-pg', 'ws-retirement-pg');
 	`); err != nil {
@@ -77,9 +77,9 @@ func TestPRWatchRetirement_PostgresConcurrency(t *testing.T) {
 	var retireErr error
 	go func() {
 		defer close(retireDone)
-		retired, retireErr = worker.RetirePRWatch(ctx, watch.ID, time.Now().UTC())
+		retired, retireErr = worker.RetirePRWatch(ctx, watch, time.Now().UTC())
 	}()
-	waitForPRWatchAdvisoryWait(t, ctx, monitorDB, workerPID, retireDone)
+	waitForPRWatchLockWait(t, ctx, monitorDB, workerPID, retireDone)
 	release()
 	joinPRWatchPostgresWork(t, ctx, resultDone)
 	joinPRWatchPostgresWork(t, ctx, retireDone)
@@ -104,7 +104,7 @@ func TestPRWatchRetirement_PostgresConcurrency(t *testing.T) {
 	var resumeErr error
 	go func() {
 		defer close(resumeDone)
-		resumed, resumeErr = worker.ResumePRWatch(ctx, watch.ID, time.Now().UTC())
+		resumed, resumeErr = worker.ResumePRWatch(ctx, watch, time.Now().UTC())
 	}()
 	createDone := make(chan struct{})
 	createErr := make(chan error, 1)
@@ -115,8 +115,8 @@ func TestPRWatchRetirement_PostgresConcurrency(t *testing.T) {
 			Owner: watch.Owner, Repo: watch.Repo, Branch: watch.Branch,
 		})
 	}()
-	waitForPRWatchAdvisoryWait(t, ctx, monitorDB, workerPID, resumeDone)
-	waitForPRWatchAdvisoryWait(t, ctx, monitorDB, observerPID, createDone)
+	waitForPRWatchLockWait(t, ctx, monitorDB, workerPID, resumeDone)
+	waitForPRWatchLockWait(t, ctx, monitorDB, observerPID, createDone)
 	require.NoError(t, holder.Commit())
 	joinPRWatchPostgresWork(t, ctx, resumeDone)
 	joinPRWatchPostgresWork(t, ctx, createDone)
@@ -148,7 +148,7 @@ func openPRWatchRetirementPostgresConnection(t *testing.T, dsn string) *sqlx.DB 
 	return database
 }
 
-func waitForPRWatchAdvisoryWait(t *testing.T, ctx context.Context, observer *sqlx.DB, pid int, done <-chan struct{}) {
+func waitForPRWatchLockWait(t *testing.T, ctx context.Context, observer *sqlx.DB, pid int, done <-chan struct{}) {
 	t.Helper()
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
@@ -156,12 +156,12 @@ func waitForPRWatchAdvisoryWait(t *testing.T, ctx context.Context, observer *sql
 		var waitType, waitEvent string
 		err := observer.QueryRowContext(ctx,
 			`SELECT wait_event_type, wait_event FROM pg_stat_activity WHERE pid = $1`, pid).Scan(&waitType, &waitEvent)
-		if err == nil && waitType == "Lock" && waitEvent == "advisory" {
+		if err == nil && waitType == "Lock" {
 			return
 		}
 		select {
 		case <-done:
-			t.Fatalf("PostgreSQL operation completed before waiting on the shared PR watch lock (wait=%s/%s, err=%v)", waitType, waitEvent, err)
+			t.Fatalf("PostgreSQL operation completed before waiting on a lock the other holds (wait=%s/%s, err=%v)", waitType, waitEvent, err)
 		case <-ctx.Done():
 			t.Fatal(ctx.Err())
 		case <-ticker.C:

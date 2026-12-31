@@ -2213,7 +2213,7 @@ type freshBranchIdentityRepository struct {
 }
 
 func (r *freshBranchIdentityRepository) ReplaceTaskRepositories(_ context.Context, _ string, build func(models.TaskRepositoryReplacementSnapshot) ([]*models.TaskRepository, error)) ([]*models.TaskRepository, error) {
-	rows, err := build(models.TaskRepositoryReplacementSnapshot{Repositories: r.taskRepos})
+	rows, err := build(models.TaskRepositoryReplacementSnapshot{WorkspaceID: r.task.WorkspaceID, Repositories: r.taskRepos})
 	if err != nil {
 		return nil, err
 	}
@@ -2321,6 +2321,82 @@ func TestCommitFreshBranchRollsBackTaskWhenPersistedRepositoriesCannotBeLoaded(t
 	}
 	if !repo.deletedTask {
 		t.Fatal("created task was not rolled back")
+	}
+}
+
+// reservingFreshBranchRepository ends the held context with its release, as the
+// real reservation does.
+type reservingFreshBranchRepository struct{ freshBranchIdentityRepository }
+
+func (r *reservingFreshBranchRepository) ReserveTaskPlacement(ctx context.Context, _, _ string) (context.Context, func(context.Context) error, error) {
+	held, cancel := context.WithCancel(ctx)
+	return held, func(context.Context) error { cancel(); return nil }, nil
+}
+
+// Session preparation and settlement follow in the same request.
+func TestCommitFreshBranchKeepsRequestUsable(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repoPath := initHandlerGitRepository(t, filepath.Join(canonicalTempDir(t), "real"))
+	repo := &reservingFreshBranchRepository{freshBranchIdentityRepository{
+		task:      &models.Task{ID: "task-1", WorkspaceID: "ws-1"},
+		taskRepos: []*models.TaskRepository{{ID: "task-repo-1", TaskID: "task-1", RepositoryID: "repo-1", BaseBranch: "main"}},
+		repositories: map[string]*models.Repository{
+			"repo-1": {ID: "repo-1", WorkspaceID: "ws-1", Name: "real", SourceType: "local", LocalPath: repoPath},
+		},
+	}}
+	log := newTestLogger(t)
+	svc := service.NewService(service.Repos{
+		Workspaces: repo, Tasks: repo, TaskRepos: repo, Workflows: repo, Messages: repo, Turns: repo, Sessions: repo,
+		GitSnapshots: repo, RepoEntities: repo, Executors: repo, Environments: repo, TaskEnvironments: repo, Reviews: repo,
+	}, nil, log, service.RepositoryDiscoveryConfig{Roots: []string{filepath.Dir(repoPath)}})
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/tasks", nil)
+	inputs := []httpTaskRepositoryInput{{RepositoryID: "repo-1", BaseBranch: "main", FreshBranch: true, NewBranchName: "feature/kept"}}
+	if !(&TaskHandlers{service: svc, logger: log}).commitFreshBranch(c, "task-1", "Kept", "ws-1", inputs, []dto.TaskRepositoryInput{{RepositoryID: "repo-1"}}) {
+		t.Fatalf("commitFreshBranch failed: %d %s", recorder.Code, recorder.Body.String())
+	}
+	if err := c.Request.Context().Err(); err != nil {
+		t.Fatalf("request context after the fresh branch = %v, want it usable", err)
+	}
+}
+
+type movedFreshBranchRepository struct{ freshBranchIdentityRepository }
+
+func (r *movedFreshBranchRepository) ReserveTaskPlacement(context.Context, string, string) (context.Context, func(context.Context) error, error) {
+	return nil, nil, repoerrors.ErrTaskRepositoryPlacementChanged
+}
+
+// A task can move as soon as it is created. Its branch is then not created in
+// the source workspace, and the task is not deleted from the destination.
+func TestCommitFreshBranchLeavesMovedTaskAlone(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repoPath := initHandlerGitRepository(t, filepath.Join(canonicalTempDir(t), "real"))
+	repo := &movedFreshBranchRepository{freshBranchIdentityRepository{
+		task:      &models.Task{ID: "task-1", WorkspaceID: "ws-moved"},
+		taskRepos: []*models.TaskRepository{{ID: "task-repo-1", TaskID: "task-1", RepositoryID: "repo-1", BaseBranch: "main"}},
+		repositories: map[string]*models.Repository{
+			"repo-1": {ID: "repo-1", WorkspaceID: "ws-moved", Name: "real", SourceType: "local", LocalPath: repoPath},
+		},
+	}}
+	log := newTestLogger(t)
+	svc := service.NewService(service.Repos{
+		Workspaces: repo, Tasks: repo, TaskRepos: repo, Workflows: repo, Messages: repo, Turns: repo, Sessions: repo,
+		GitSnapshots: repo, RepoEntities: repo, Executors: repo, Environments: repo, TaskEnvironments: repo, Reviews: repo,
+	}, nil, log, service.RepositoryDiscoveryConfig{Roots: []string{filepath.Dir(repoPath)}})
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/tasks", nil)
+	inputs := []httpTaskRepositoryInput{{RepositoryID: "repo-1", BaseBranch: "main", FreshBranch: true, NewBranchName: "feature/moved"}}
+
+	if (&TaskHandlers{service: svc, logger: log}).commitFreshBranch(c, "task-1", "Moved", "ws-1", inputs, []dto.TaskRepositoryInput{{RepositoryID: "repo-1"}}) {
+		t.Fatal("commitFreshBranch succeeded for a task that moved")
+	}
+	if recorder.Code != http.StatusConflict || repo.deletedTask {
+		t.Fatalf("status = %d, deleted = %v; want 409 and the task kept", recorder.Code, repo.deletedTask)
+	}
+	if branch := handlerGitCurrentBranch(t, repoPath); branch != "main" {
+		t.Fatalf("checked out branch = %q, want main", branch)
 	}
 }
 

@@ -68,8 +68,9 @@ func (r *Repository) DeleteTaskDetachedWorktreesByTask(ctx context.Context, task
 
 // DetachTaskRepositoryAttachment atomically records the suppression row (when
 // requested), marks the environment inventory row detached for later cleanup,
-// and removes the task-side attachment. A failure rolls back all three.
-func (r *Repository) DetachTaskRepositoryAttachment(ctx context.Context, taskID, taskRepositoryID, environmentRepoID, worktreePath string, markDetached bool) error {
+// and removes the task-side attachment. A failure rolls back all three, and so
+// does an attachment that a workspace transfer has rebound since it was read.
+func (r *Repository) DetachTaskRepositoryAttachment(ctx context.Context, taskID, taskRepositoryID, repositoryID, environmentRepoID, worktreePath string, markDetached bool) error {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
@@ -89,10 +90,10 @@ func (r *Repository) DetachTaskRepositoryAttachment(ctx context.Context, taskID,
 		result, err := tx.ExecContext(ctx, r.db.Rebind(`
 			UPDATE task_environment_repos
 			SET status = ?, updated_at = ?
-			WHERE id = ? AND EXISTS (
+			WHERE id = ? AND repository_id = ? AND EXISTS (
 				SELECT 1 FROM task_environments WHERE id = task_environment_id AND task_id = ?
 			)
-		`), models.TaskEnvironmentRepoStatusDetached, now, environmentRepoID, taskID)
+		`), models.TaskEnvironmentRepoStatusDetached, now, environmentRepoID, repositoryID, taskID)
 		if err != nil {
 			return fmt.Errorf("mark environment repository detached: %w", err)
 		}
@@ -101,7 +102,7 @@ func (r *Repository) DetachTaskRepositoryAttachment(ctx context.Context, taskID,
 			return fmt.Errorf("environment repository not found: %s", environmentRepoID)
 		}
 	}
-	result, err := tx.ExecContext(ctx, r.db.Rebind(`DELETE FROM task_repositories WHERE id = ? AND task_id = ?`), taskRepositoryID, taskID)
+	result, err := tx.ExecContext(ctx, r.db.Rebind(`DELETE FROM task_repositories WHERE id = ? AND task_id = ? AND repository_id = ?`), taskRepositoryID, taskID, repositoryID)
 	if err != nil {
 		return fmt.Errorf("delete task repository: %w", err)
 	}

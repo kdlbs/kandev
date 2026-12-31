@@ -163,6 +163,9 @@ func (r *resumeAttemptRegistry) begin(parent context.Context, taskID, sessionID 
 		parent = context.Background()
 	}
 	parent, _ = worktree.WithRecoveryInspectionWait(parent, worktree.RecoveryInspectionWaitBudget)
+	// The attempt decides how long the resumed agent may start, not the hold of
+	// the caller or the request behind it.
+	parent = executor.WithoutHold(parent)
 	if owned, _ := parent.Value(continuationOwnedContextKey{}).(bool); !owned && !isTransientLaunchRetryContext(parent) && startupRoundFromContext(parent) == nil {
 		parent = context.WithoutCancel(parent)
 	}

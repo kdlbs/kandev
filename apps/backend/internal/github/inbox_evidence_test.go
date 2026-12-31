@@ -183,7 +183,7 @@ func TestInboxEvidenceHeadFence(t *testing.T) {
 	if got.HeadSHA != "new" || got.InboxEvidence.Reviews != nil {
 		t.Fatalf("delayed writer restored old head evidence: %#v", got)
 	}
-	if changed, ok, err := store.MarkTaskPRInboxEvidenceStale(ctx, row.ID, "h", "", "", at.Add(time.Hour)); err != nil || changed != nil || ok {
+	if changed, ok, err := store.MarkTaskPRInboxEvidenceStale(ctx, row, "", "", at.Add(time.Hour)); err != nil || changed != nil || ok {
 		t.Fatalf("old head failure write: %#v %v %v", changed, ok, err)
 	}
 }
@@ -228,7 +228,7 @@ func TestInboxEvidenceWriterParity(t *testing.T) {
 			case "replace":
 				_, err = store.ReplaceTaskPR(ctx, row, status)
 			case "restore":
-				_, err = store.RestoreTaskPR(ctx, "t1", "", status)
+				_, err = store.RestoreTaskPR(ctx, "", "t1", "", status)
 			case "lifecycle":
 				err = service.reconcileTaskPRLifecycle(ctx, row, status)
 			}

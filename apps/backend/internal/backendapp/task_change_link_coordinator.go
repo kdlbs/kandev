@@ -377,10 +377,25 @@ func (c taskChangeLinkCoordinator) registerObservation(
 }
 
 func (c taskChangeLinkCoordinator) UnlinkTaskChange(ctx context.Context, req mcp.TaskChangeLinkRequest) ([]mcp.TaskChangeLink, error) {
+	ctx, release, err := c.holdTask(ctx, req.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if err := c.unlink(ctx, req.TaskID, req.Link); err != nil {
 		return nil, err
 	}
 	return c.list(ctx, req.TaskID)
+}
+
+// holdTask keeps the task in its workspace while its associations are changed
+// one after another. Each is found by its repository, which a move replaces.
+func (c taskChangeLinkCoordinator) holdTask(ctx context.Context, taskID string) (context.Context, func(), error) {
+	task, _, err := c.taskRepository(ctx, taskID, "")
+	if err != nil {
+		return nil, nil, err
+	}
+	return c.tasks.ReserveTaskPlacement(ctx, task.ID, task.WorkspaceID)
 }
 
 func (c taskChangeLinkCoordinator) ReplaceTaskChange(ctx context.Context, req mcp.TaskChangeLinkRequest) ([]mcp.TaskChangeLink, error) {
@@ -408,6 +423,11 @@ func (c taskChangeLinkCoordinator) replaceTaskChangeResult(
 	if req.Link.Provider != req.Old.Provider {
 		return c.taskChangeMutationFailure(req.TaskID, fmt.Errorf("cross-provider task change replacement is not supported"))
 	}
+	ctx, release, err := c.holdTask(ctx, req.TaskID)
+	if err != nil {
+		return c.taskChangeMutationFailure(req.TaskID, err)
+	}
+	defer release()
 	before, err := c.list(ctx, req.TaskID)
 	if err != nil {
 		return c.taskChangeMutationFailure(req.TaskID, err)

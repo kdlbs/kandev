@@ -11,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/gitlab"
+	"github.com/kandev/kandev/internal/orchestrator/executor"
 	taskrepo "github.com/kandev/kandev/internal/task/repository"
 )
 
@@ -38,11 +39,14 @@ func runTaskMRAutomationFollowUp(
 // definitive ErrTaskNotFound, a nil task, or an archived task discards the
 // event.
 func (s *Service) handleTaskMRLifecycleAutomation(ctx context.Context, mr *gitlab.TaskMR) error {
-	return s.handleTaskMRLifecycleAutomationWithObservation(ctx, mr, nil)
+	return s.handleTaskMRLifecycleAutomationWithObservation(ctx, "", mr, nil)
 }
 
+// handleTaskMRLifecycleAutomationWithObservation discards an event read in
+// another workspace than the one that holds the task. The workspace is empty
+// for an association read just now.
 func (s *Service) handleTaskMRLifecycleAutomationWithObservation(
-	ctx context.Context, mr *gitlab.TaskMR, observation *taskMRReviewerObservation,
+	ctx context.Context, workspaceID string, mr *gitlab.TaskMR, observation *taskMRReviewerObservation,
 ) error {
 	if s.gitlabMRAutomation == nil || mr == nil {
 		return nil
@@ -55,6 +59,9 @@ func (s *Service) handleTaskMRLifecycleAutomationWithObservation(
 		return err
 	}
 	if task == nil || task.ArchivedAt != nil {
+		return nil
+	}
+	if workspaceID != "" && task.WorkspaceID != "" && workspaceID != task.WorkspaceID {
 		return nil
 	}
 	evaluation, err := s.gitlabMRAutomation.GetTaskMRAutomationEvaluation(
@@ -71,6 +78,26 @@ func (s *Service) handleTaskMRLifecycleAutomationWithObservation(
 		!options.PromptOnReviewRequested && !options.PromptOnMerged && !options.PromptOnClosed {
 		return nil
 	}
+	// Unlinking the merge request removes the options that keep the task in
+	// its workspace, so only options read under a hold allow a provider write or a prompt.
+	ctx, release, err := s.executor.RequireTaskHold(ctx, task)
+	if errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer release()
+	evaluation, err = s.gitlabMRAutomation.GetTaskMRAutomationEvaluation(
+		ctx, mr.TaskID, mr.RepositoryID, mr.ProjectPath, mr.MRIID,
+	)
+	if err != nil {
+		return err
+	}
+	if evaluation == nil || evaluation.Options == nil {
+		return nil
+	}
+	options = evaluation.Options
 	// Auto-fix and auto-merge run first (mirrors GitHub's
 	// handleTaskPRCIAutomationWithRefresh ordering): a fresh auto-fix
 	// dispatch in this pass must be able to block the same pass's

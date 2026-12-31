@@ -123,3 +123,12 @@ func TestOrdinaryResumeEventStillRejectsForeignGeneration(t *testing.T) {
 		t.Fatal("ordinary resume received a foreign-generation event")
 	}
 }
+
+func TestLaunchOwnerDefaultsToTheLaunchContext(t *testing.T) {
+	launch, cancel := context.WithCancel(t.Context())
+	owned := WithLaunchOwner(launch, t.Context())
+	cancel()
+	if LaunchOwner(launch).Err() == nil || LaunchOwner(owned).Err() != nil {
+		t.Fatal("the launch owner is not the named context, or the launch context without one")
+	}
+}
