@@ -11,11 +11,11 @@ import (
 
 var errIncompleteLatestMessage = errors.New("latest message needs a session, a message, a time, and a preview")
 
-// LatestMessageLoader returns the newest previewable agent message of every
-// session of one task. A session without one is absent.
-type LatestMessageLoader func(ctx context.Context, taskID string) (map[string]LatestMessageSummary, error)
+// LatestMessageLoader returns the previewable agent messages of every session
+// of one task. A session without one is absent.
+type LatestMessageLoader func(ctx context.Context, taskID string) (map[string]SessionLatestMessages, error)
 
-// restoreLatestMessages reads every session's newest message after a cold
+// restoreLatestMessages reads every session's messages after a cold
 // start or a rejected write. A failed read keeps the stored preview.
 func (p *Projector) restoreLatestMessages(ctx context.Context, taskID string, state *projectionState) {
 	state.latestMessages = nil
@@ -30,17 +30,17 @@ func (p *Projector) restoreLatestMessages(ctx context.Context, taskID string, st
 			zap.Error(err))
 		return
 	}
-	state.latestMessages = make(map[string]LatestMessageSummary, len(loaded))
-	for sessionID, message := range loaded {
-		state.latestMessages[sessionID] = message
+	state.latestMessages = make(map[string]SessionLatestMessages, len(loaded))
+	for sessionID, messages := range loaded {
+		state.latestMessages[sessionID] = messages
 	}
 	state.latestObserved = true
 }
 
 // refreshLatestMessagesBeforeEventLocked performs the reads an event needs
 // before its synchronous fold: all sessions while they are unobserved, and
-// again when the message that is shown stops being one, because only the
-// database knows the message before it.
+// again when a message it holds stops being one, because only the database
+// knows the message before it.
 func (p *Projector) refreshLatestMessagesBeforeEventLocked(
 	ctx context.Context,
 	taskID string,
@@ -72,8 +72,7 @@ func isLatestMessageEvent(eventType string) bool {
 }
 
 func latestMessageWithdrawn(state *projectionState, eventType string, data map[string]interface{}) bool {
-	current, tracked := state.latestMessages[stringField(data, "session_id")]
-	if !tracked || current.MessageID != stringField(data, "message_id") {
+	if !state.latestMessages[stringField(data, "session_id")].holds(stringField(data, "message_id")) {
 		return false
 	}
 	return eventType == events.MessageDeleted ||
@@ -89,7 +88,7 @@ func latestMessageFromEvent(data map[string]interface{}) *LatestMessageSummary {
 }
 
 // applyLatestMessageEventLocked folds one event into the per-session messages.
-// It only moves a session forward or rewrites the message it already holds, so
+// It only moves a session forward or rewrites a message it already holds, so
 // replaying it after a rejected write is idempotent.
 func applyLatestMessageEventLocked(state *projectionState, eventType string, data map[string]interface{}) {
 	if !state.latestObserved {
@@ -101,10 +100,8 @@ func applyLatestMessageEventLocked(state *projectionState, eventType string, dat
 		if message == nil {
 			return
 		}
-		current, tracked := state.latestMessages[message.SessionID]
-		if !tracked || current.MessageID == message.MessageID || message.rank().After(current.rank()) {
-			state.latestMessages[message.SessionID] = *message
-		}
+		state.latestMessages[message.SessionID] = state.latestMessages[message.SessionID].
+			Observe(*message, stringField(data, "type"))
 	case events.SessionRemoved:
 		delete(state.latestMessages, firstString(data, "session_id", "id"))
 	}

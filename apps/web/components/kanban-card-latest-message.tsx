@@ -10,6 +10,7 @@ import { useAppStore } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useNow } from "@/hooks/use-now";
 import { useTaskPendingInput } from "@/hooks/use-task-pending-input";
+import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
 import { formatDateTime, formatRelativeTime, formatSidebarElapsedTime } from "@/lib/i18n/formats";
 import { statusSummaryRowErrorPreview } from "@/lib/task-status-summary";
 import type { TaskStatusSummaryLatestMessage } from "@/lib/types/task-status-summary";
@@ -17,6 +18,7 @@ import { cn } from "@/lib/utils";
 
 const AGE_REFRESH_MS = 30_000;
 const MINUTE_MS = 60_000;
+const NANOSECONDS_PER_MS = BigInt(1_000_000);
 
 // The hues match the card's status icons, so icon and strip read as one state.
 const TONE_CLASS: Record<LatestMessageTone, { strip: string; status: string }> = {
@@ -67,7 +69,9 @@ function useHasUnacknowledgedError(task: Task): boolean {
 
 /** The compact age, or "now" while the refresh interval is too coarse for seconds. */
 function formatMessageAge(createdAt: string, now: number): string {
-  return now - Date.parse(createdAt) < MINUTE_MS
+  const created = parseTurnTimestamp(createdAt);
+  if (created === null) return "";
+  return now - Number(created / NANOSECONDS_PER_MS) < MINUTE_MS
     ? formatRelativeTime(now, now)
     : formatSidebarElapsedTime(createdAt, now);
 }

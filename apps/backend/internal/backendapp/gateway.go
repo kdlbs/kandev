@@ -589,7 +589,7 @@ func taskLatestMessageLoader(taskRepo *sqliterepo.Repository) statussummary.Late
 	if !taskRepo.LatestMessageEnabled() {
 		return nil
 	}
-	return func(ctx context.Context, taskID string) (map[string]statussummary.LatestMessageSummary, error) {
+	return func(ctx context.Context, taskID string) (map[string]statussummary.SessionLatestMessages, error) {
 		byTask, err := taskRepo.LoadTaskStatusSummaryLatestMessages(ctx, []string{taskID})
 		return byTask[taskID], err
 	}

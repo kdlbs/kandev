@@ -405,6 +405,140 @@ None.
         "visual": "The question wraps to a second line and stays inside the card."
       }
     }
+  },
+  {
+    "id": "toggle",
+    "attempt": 2,
+    "revision": "7f0a5fe5ad + working tree",
+    "digest": "24cfcbdd2d8ca8dad09fc0a11bbcf3f3e7b20ea8096f3946376f625b1980b061",
+    "command": "cd apps/backend && go test -trimpath ./internal/task/... ./internal/gateway/... ./internal/events/... ./internal/runtimeflags/... ./internal/backendapp/... # sqlite and backendapp from a built test program, in 4 parts each",
+    "observed": "Same result as attempt 1 after the change of the message choice: nothing is read or returned while the toggle is off. The Go tests passed except TestUsageHistoryToggleOffStopsWritesAndKeepsErasure and TestUsageHistoryToggleReenableCatchesUpOffPeriodWork in backendapp, which fail the same way on the base commit. The Go lint and the settings catalog check passed. The PostgreSQL variants did not run here.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-packages.log",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-sqlite.log",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-lint.log",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-backendapp.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-packages.log": "79df79f901508513ee83810d2eaab913b4177853bfe37e6f74bf9bf60564391a",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-sqlite.log": "5dbdabacb2db02b86fbc61e594b2d5dad9d8411078fa56b8fb6dd247f008a67f",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-backendapp.log": "4dc513122a94cee68ed6b06bb1de439f2514ea93b804030552006b7ca3d35583"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "An open question is no longer hidden by a sentence that is stored after it, and a malformed time shows no age. The checks of the changed parts ran again on the final code."
+  },
+  {
+    "id": "choose-and-mask",
+    "attempt": 2,
+    "revision": "7f0a5fe5ad + working tree",
+    "digest": "24cfcbdd2d8ca8dad09fc0a11bbcf3f3e7b20ea8096f3946376f625b1980b061",
+    "command": "cd apps/backend && go test -trimpath ./internal/task/... ./internal/gateway/... ./internal/events/... ./internal/runtimeflags/... ./internal/backendapp/... # sqlite and backendapp from a built test program, in 4 parts each",
+    "observed": "A hand test found a gap: a sentence that introduces a question can be stored right after it, and then hid the question. While a question is open, it is now shown instead of the text around it, on the live path and on the database path, and also after a restart. The PostgreSQL variants did not run here.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-packages.log",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-sqlite.log",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-packages.log": "79df79f901508513ee83810d2eaab913b4177853bfe37e6f74bf9bf60564391a",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-sqlite.log": "5dbdabacb2db02b86fbc61e594b2d5dad9d8411078fa56b8fb6dd247f008a67f",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "An open question is no longer hidden by a sentence that is stored after it, and a malformed time shows no age. The checks of the changed parts ran again on the final code."
+  },
+  {
+    "id": "follow-the-chat",
+    "attempt": 2,
+    "revision": "7f0a5fe5ad + working tree",
+    "digest": "24cfcbdd2d8ca8dad09fc0a11bbcf3f3e7b20ea8096f3946376f625b1980b061",
+    "command": "cd apps/backend && go test -trimpath ./internal/task/... ./internal/gateway/... ./internal/events/... ./internal/runtimeflags/... ./internal/backendapp/... # sqlite and backendapp from a built test program, in 4 parts each",
+    "observed": "After the answer the newest text is shown again. An edited, deleted or withdrawn message, a removed session and a failed read behave as in attempt 1. The PostgreSQL variants did not run here.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-packages.log",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-sqlite.log",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-lint.log",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-backendapp.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-packages.log": "79df79f901508513ee83810d2eaab913b4177853bfe37e6f74bf9bf60564391a",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-sqlite.log": "5dbdabacb2db02b86fbc61e594b2d5dad9d8411078fa56b8fb6dd247f008a67f",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/go-backendapp.log": "4dc513122a94cee68ed6b06bb1de439f2514ea93b804030552006b7ca3d35583"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "An open question is no longer hidden by a sentence that is stored after it, and a malformed time shows no age. The checks of the changed parts ran again on the final code."
+  },
+  {
+    "id": "say-who-has-to-act",
+    "attempt": 2,
+    "revision": "7f0a5fe5ad + working tree",
+    "digest": "24cfcbdd2d8ca8dad09fc0a11bbcf3f3e7b20ea8096f3946376f625b1980b061",
+    "command": "cd apps/web && TZ=UTC pnpm exec vitest run --maxWorkers=3 components/kanban app/\ncd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check",
+    "observed": "2,355 web tests of the board and the pages passed. A malformed time shows no age instead of a wrong one. The rest of the web app did not change since attempt 1, so its other tests did not run again.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/card-latest-message/a2/web-cards.log",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/typecheck.log",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/lint.log",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/i18n.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/card-latest-message/a2/web-cards.log": "7d9a0be9fcd9443c05da6765452df03abdf29aa90db8159bc5583e2c6dca4486",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/typecheck.log": "ba97ab47bc9bc40bb7109c180f2f7d3534ba184acbc9e5935534bae3e6a7eb91",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/lint.log": "dcbb0fd410b9e18cef7455c99d5fe68998430e77629e867cd4d5d1fccfed9fc2",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/i18n.log": "34577e04211b967508733ba98034a834b34dfee722cdba09dcb508b63132edd5"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "An open question is no longer hidden by a sentence that is stored after it, and a malformed time shows no age. The checks of the changed parts ran again on the final code."
+  },
+  {
+    "id": "read-the-board",
+    "attempt": 2,
+    "revision": "7f0a5fe5ad + working tree",
+    "digest": "24cfcbdd2d8ca8dad09fc0a11bbcf3f3e7b20ea8096f3946376f625b1980b061",
+    "command": "cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project chromium e2e/tests/kanban/card-latest-message.spec.ts -- --retries=0\ncd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/kanban/mobile-card-latest-message.spec.ts -- --retries=0",
+    "observed": "The asking agent now writes a sentence before its question, and the card shows the question. The other steps passed as in attempt 1. The control files run with the toggle off, which did not change, so they did not run again.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/card-latest-message/a2/e2e-desktop.log",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/e2e-phone.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/card-latest-message/a2/e2e-desktop.log": "ebb60b3e99d03b110f697fbc398069e35dd79f7514c2093800035f2863b0971d",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/e2e-phone.log": "8e447f67b41a46173cf29258b20c78a9bc9638d10eb17a8a4dac4d7e57438cf6",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/desktop-light.png": "200056e948246ffaf8d47898dd7bf8e1905faa7670ff09827a8802e520b59217",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/desktop-dark.png": "13cd413a2199a6c38770ad7bd322db995358f4d3666aee09dbeed2b67b50a41d",
+      "~/.cache/kdev-control/runs/card-latest-message/a2/phone-board.png": "60e4ae1eabdc2692f7bb7628774a8020e2862e223db7ee8b60575b1d2fb7c5a7"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/board-light": {
+        "capture": "~/.cache/kdev-control/runs/card-latest-message/a2/desktop-light.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One strip with a status, an age and two lines. No new control, and nothing on the task without an agent.",
+        "visual_verdict": "pass",
+        "visual": "The strip fills the card's width and ends with it. Blue and amber are easy to tell apart, and the message is easy to read."
+      },
+      "desktop/board-dark": {
+        "capture": "~/.cache/kdev-control/runs/card-latest-message/a2/desktop-dark.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Same content as in the light theme.",
+        "visual_verdict": "pass",
+        "visual": "The tints stay quiet on the dark card, and the status word keeps enough contrast."
+      },
+      "phone/board": {
+        "capture": "~/.cache/kdev-control/runs/card-latest-message/a2/phone-board.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same strip. The whole card opens the task.",
+        "visual_verdict": "pass",
+        "visual": "The question wraps to a second line and stays inside the card."
+      }
+    },
+    "resolution": "An open question is no longer hidden by a sentence that is stored after it, and a malformed time shows no age. The checks of the changed parts ran again on the final code."
   }
 ]
 ```

@@ -14,8 +14,9 @@ import (
 const (
 	// latestMessageTailLimit is the first batched read's per-session row limit.
 	// The newest candidate nearly always has text; only a session whose newest
-	// rows are all rejected continues with the paged walk.
-	latestMessageTailLimit = 3
+	// rows are all rejected continues with the paged walk. The limit leaves room
+	// for a bundle of questions and the text that is stored after it.
+	latestMessageTailLimit = 8
 	latestMessageWalkLimit = 64
 	// latestMessageTailParams is the bind parameters one session adds to a tail
 	// query: session id, three walk bounds, and the row limit.
@@ -33,16 +34,17 @@ func (r *Repository) SetLatestMessageEnabled(enabled bool) {
 func (r *Repository) LatestMessageEnabled() bool { return r.latestMessageEnabled }
 
 // LoadTaskStatusSummaryLatestMessages returns, per task, the newest previewable
-// agent message of each of its sessions. A session without one is absent. The
+// agent message of each of its sessions, and the newest question among the rows
+// read for it. A session without a message is absent. The
 // result is nil while previews are off, which callers read as unobserved.
 func (r *Repository) LoadTaskStatusSummaryLatestMessages(
 	ctx context.Context,
 	taskIDs []string,
-) (map[string]map[string]statussummary.LatestMessageSummary, error) {
+) (map[string]map[string]statussummary.SessionLatestMessages, error) {
 	if !r.latestMessageEnabled {
 		return nil, nil
 	}
-	result := make(map[string]map[string]statussummary.LatestMessageSummary, len(taskIDs))
+	result := make(map[string]map[string]statussummary.SessionLatestMessages, len(taskIDs))
 	taskBySession, err := r.loadSessionTaskIDs(ctx, taskIDs)
 	if err != nil {
 		return nil, err
@@ -56,12 +58,12 @@ func (r *Repository) LoadTaskStatusSummaryLatestMessages(
 		if err != nil {
 			return nil, err
 		}
-		for sessionID, message := range found {
+		for sessionID, messages := range found {
 			taskID := taskBySession[sessionID]
 			if result[taskID] == nil {
-				result[taskID] = make(map[string]statussummary.LatestMessageSummary)
+				result[taskID] = make(map[string]statussummary.SessionLatestMessages)
 			}
-			result[taskID][sessionID] = message
+			result[taskID][sessionID] = messages
 		}
 		positions = next
 	}
@@ -97,19 +99,19 @@ func (r *Repository) loadSessionTaskIDChunk(ctx context.Context, taskIDs []strin
 }
 
 // loadLatestMessagePage reads up to limit candidate rows per session, newest
-// first and strictly before the given position. It returns the first
-// previewable message of each session, and the position to continue from for
+// first and strictly before the given position. It returns the previewable
+// messages of each session, and the position to continue from for
 // each session whose full page had none.
 func (r *Repository) loadLatestMessagePage(
 	ctx context.Context,
 	positions map[string]unreadPosition,
 	limit int,
-) (map[string]statussummary.LatestMessageSummary, map[string]unreadPosition, error) {
+) (map[string]statussummary.SessionLatestMessages, map[string]unreadPosition, error) {
 	sessionIDs := make([]string, 0, len(positions))
 	for sessionID := range positions {
 		sessionIDs = append(sessionIDs, sessionID)
 	}
-	found := make(map[string]statussummary.LatestMessageSummary, len(positions))
+	found := make(map[string]statussummary.SessionLatestMessages, len(positions))
 	next := make(map[string]unreadPosition)
 	for _, chunk := range chunkIDs(sessionIDs, sqliteMaxHostParams/latestMessageTailParams) {
 		if err := r.loadLatestMessageChunk(ctx, chunk, positions, limit, found, next); err != nil {
@@ -124,7 +126,7 @@ func (r *Repository) loadLatestMessageChunk(
 	sessionIDs []string,
 	positions map[string]unreadPosition,
 	limit int,
-	found map[string]statussummary.LatestMessageSummary,
+	found map[string]statussummary.SessionLatestMessages,
 	next map[string]unreadPosition,
 ) error {
 	query, args := r.latestMessageQuery(sessionIDs, positions, limit)
@@ -140,16 +142,11 @@ func (r *Repository) loadLatestMessageChunk(
 			return err
 		}
 		rowCount[row.sessionID]++
-		// Rows of one session arrive newest first, so the first match wins.
-		if _, done := found[row.sessionID]; done {
-			continue
-		}
 		if row.message != nil {
-			found[row.sessionID] = *row.message
-			delete(next, row.sessionID)
+			found[row.sessionID] = found[row.sessionID].Observe(*row.message, row.messageType)
 			continue
 		}
-		if rowCount[row.sessionID] == limit {
+		if _, done := found[row.sessionID]; !done && rowCount[row.sessionID] == limit {
 			next[row.sessionID] = row.position
 		}
 	}
@@ -209,9 +206,10 @@ var latestMessageCandidateFilter = func() string {
 }()
 
 type latestMessageRow struct {
-	sessionID string
-	position  unreadPosition
-	message   *statussummary.LatestMessageSummary
+	sessionID   string
+	messageType string
+	position    unreadPosition
+	message     *statussummary.LatestMessageSummary
 }
 
 func scanLatestMessageRow(scan func(...interface{}) error) (latestMessageRow, error) {
@@ -231,8 +229,9 @@ func scanLatestMessageRow(scan func(...interface{}) error) (latestMessageRow, er
 		}
 	}
 	return latestMessageRow{
-		sessionID: sessionID,
-		position:  unreadPosition{key: key, id: id},
+		sessionID:   sessionID,
+		messageType: messageType,
+		position:    unreadPosition{key: key, id: id},
 		message: statussummary.LatestMessageFromSource(
 			sessionID, id, authorType, messageType, content, metadata, createdAt),
 	}, nil

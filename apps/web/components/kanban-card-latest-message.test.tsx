@@ -133,6 +133,16 @@ describe("latest message on a task card", () => {
     expect(screen.getByRole("time").firstChild?.textContent).toBe(age);
   });
 
+  it.each(["", "yesterday", "2026-02-30T10:00:00Z", "2026-12-30 12:00"])(
+    "shows no age for the malformed time %j",
+    (created_at) => {
+      const latest_message = { ...SUMMARY.latest_message!, created_at };
+      renderCard({ ...TASK, statusSummary: { ...SUMMARY, latest_message } });
+      expect(screen.getByTestId(STRIP)).toBeTruthy();
+      expect(screen.queryByRole("time")).toBeNull();
+    },
+  );
+
   // @covers AC-TASKS-CARD-LATEST-MESSAGE-001.1
   it("leaves the card as it is while the toggle is off", () => {
     renderCard(TASK, { enabled: false });

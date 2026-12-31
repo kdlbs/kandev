@@ -107,7 +107,7 @@ export async function seedOpenQuestion(
     apiClient,
     seedData,
     title,
-    `e2e:mcp:kandev:ask_user_question_kandev(${JSON.stringify({ questions })})`,
+    `e2e:message("I have one question before I go on.")\ne2e:mcp:kandev:ask_user_question_kandev(${JSON.stringify({ questions })})`,
   );
   await waitForSessionState(apiClient, {
     taskId: task.taskId,

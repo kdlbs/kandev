@@ -252,7 +252,7 @@ type projectionState struct {
 	quotaWaitObserved bool
 	// latestMessages holds the newest previewable agent message per session
 	// once latestObserved is set; until then latestBaseline is projected.
-	latestMessages map[string]LatestMessageSummary
+	latestMessages map[string]SessionLatestMessages
 	latestObserved bool
 	latestBaseline *LatestMessageSummary
 }

@@ -27,15 +27,18 @@ only source of the message. The preview can be derived again at any time.
 
 - `statussummary.LatestMessageFromSource` decides whether a message counts and builds its
   preview. The live path and the database path both use it, so they agree.
-- `statussummary.SelectLatestMessage` picks one message from the newest of each session. A
-  session with a pending question or permission request goes first.
-- The projector keeps the newest message of each session. An event can only move a
-  session forward or rewrite the message it holds. When the shown message is deleted or
-  stops qualifying, it reads the sessions again, because only the database knows the
-  message before it.
+- `statussummary.SelectLatestMessage` picks one message from those of each session. A
+  session with a pending question or permission request goes first. While a question is
+  pending, it wins over newer text, because an agent often introduces a question with a
+  sentence that is stored right after it.
+- The projector keeps the newest message and the newest question of each session. An event
+  can only move a session forward or rewrite a message it holds. When a message it holds
+  is deleted or stops qualifying, it reads the sessions again, because only the database
+  knows the message before it.
 - `Repository.LoadTaskStatusSummaryLatestMessages` reads the newest candidates of each
-  session through the existing `idx_messages_prompt_user_order` index, three rows at
-  first and pages of 64 only for a session whose newest rows do not count.
+  session through the existing `idx_messages_prompt_user_order` index, eight rows at
+  first and pages of 64 only for a session whose newest rows do not count. Eight rows
+  hold a bundle of questions and the text around it.
 - The task service compares stored previews with the messages when a task list or board
   loads, and publishes a new revision for the ones that differ. This is what fills the
   cards after the toggle is turned on.

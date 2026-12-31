@@ -136,17 +136,21 @@ func TestSelectLatestMessagePrefersTheSessionThatWaits(t *testing.T) {
 	message := func(session, id string, age time.Duration) LatestMessageSummary {
 		return LatestMessageSummary{SessionID: session, MessageID: id, CreatedAt: latestTestTime.Add(-age), Preview: id}
 	}
-	sessions := map[string]LatestMessageSummary{
-		"old": message("old", "m-old", time.Hour), "new": message("new", "m-new", 0), "mid": message("mid", "m-mid", time.Minute),
+	sessions := map[string]SessionLatestMessages{
+		"old": {Newest: message("old", "m-old", time.Hour)},
+		"new": {Newest: message("new", "m-new", 0)},
+		"mid": {Newest: message("mid", "m-mid", time.Minute), Question: message("mid", "m-mid-question", time.Hour)},
 	}
 	for name, tc := range map[string]struct {
 		pending map[string]string
 		want    string
 	}{
-		"newest without a request":        {nil, "m-new"},
-		"waiting session first":           {map[string]string{"old": pendingClarification}, "m-old"},
-		"newest of two waiting":           {map[string]string{"old": pendingClarification, "mid": pendingPermission}, "m-mid"},
-		"waiting session without message": {map[string]string{"silent": pendingPermission}, "m-new"},
+		"newest without a request":                   {nil, "m-new"},
+		"waiting session first":                      {map[string]string{"old": pendingClarification}, "m-old"},
+		"newest of two waiting":                      {map[string]string{"old": pendingClarification, "mid": pendingPermission}, "m-mid"},
+		"waiting session without message":            {map[string]string{"silent": pendingPermission}, "m-new"},
+		"question of a session that asks":            {map[string]string{"mid": pendingClarification}, "m-mid-question"},
+		"text of a session that asks for permission": {map[string]string{"mid": pendingPermission}, "m-mid"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			// Map order is random, so a few rounds also prove a stable choice.
@@ -159,6 +163,25 @@ func TestSelectLatestMessagePrefersTheSessionThatWaits(t *testing.T) {
 	}
 	if SelectLatestMessage(nil, nil) != nil {
 		t.Fatal("no messages must select nothing")
+	}
+}
+
+// The order of the calls must not matter, because events and rows arrive in
+// opposite orders.
+func TestSessionLatestMessagesObserveInAnyOrder(t *testing.T) {
+	question := LatestMessageSummary{SessionID: "s", MessageID: "q", CreatedAt: latestTestTime, Preview: "Which one?"}
+	intro := LatestMessageSummary{SessionID: "s", MessageID: "m", CreatedAt: latestTestTime.Add(time.Millisecond), Preview: "I have a question."}
+	want := SessionLatestMessages{Newest: intro, Question: question}
+	if got := (SessionLatestMessages{}).Observe(question, "clarification_request").Observe(intro, "message"); got != want {
+		t.Errorf("oldest first = %+v, want %+v", got, want)
+	}
+	if got := (SessionLatestMessages{}).Observe(intro, "message").Observe(question, "clarification_request"); got != want {
+		t.Errorf("newest first = %+v, want %+v", got, want)
+	}
+	edited := question
+	edited.Preview = "Which of the two?"
+	if got := want.Observe(edited, "clarification_request"); got.Question != edited || got.Newest != intro {
+		t.Errorf("after an edit = %+v", got)
 	}
 }
 

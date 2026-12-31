@@ -39,8 +39,9 @@ database schema.
 
 ## Technical approach
 
-**Server.** The status summary projector keeps the newest agent message of each session and
-picks one for the task. A session that waits for an answer goes first. The same function
+**Server.** The status summary projector keeps the newest agent message and the newest
+question of each session and picks one for the task. A session that waits for an answer
+goes first, and its open question wins over the text around it. The same function
 builds the preview from a live event and from a stored message. Loading a board repairs
 the previews of tasks that existed before the toggle was turned on.
 
@@ -120,6 +121,9 @@ default setting and stay as controls.
 - Three new browser tests passed, two on desktop and one on the emulated phone. The
   existing board, reorder, multi-select, priority and large column tests passed as
   controls: 23 on desktop and 25 on the emulated phone.
+- A hand test found that a sentence before a question could hide the question. After the
+  correction, the Go tests, the board tests of the web app and the three browser tests ran
+  again and passed, with the same two known failures.
 
 ## Risks
 

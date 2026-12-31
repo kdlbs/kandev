@@ -47,7 +47,7 @@ first.
 - **AC-TASKS-CARD-LATEST-MESSAGE-001.3:** Tool calls, thinking, status rows, subagent
   output and the user's own messages shall not count as a latest message. With several
   sessions the newest message shall win, except that a session waiting for an answer
-  goes first.
+  goes first. While a question is open, it shall be shown instead of the text around it.
 - **AC-TASKS-CARD-LATEST-MESSAGE-001.4:** A new, edited or deleted message and a removed
   session shall update the card in every open client without a reload.
 - **AC-TASKS-CARD-LATEST-MESSAGE-001.5:** Existing tasks shall show their latest message

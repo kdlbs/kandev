@@ -43,6 +43,45 @@ type LatestMessageSummary struct {
 
 func (m LatestMessageSummary) rank() UnreadRank { return NewUnreadRank(m.MessageID, m.CreatedAt) }
 
+// SessionLatestMessages holds the messages of one session a preview can come
+// from. A zero value means there is none.
+type SessionLatestMessages struct {
+	Newest LatestMessageSummary
+	// Question is the newest question. An agent often introduces a question
+	// with a sentence that is stored right after it, so the newest message
+	// alone would hide what the session waits for.
+	Question LatestMessageSummary
+}
+
+// Observe folds one message of the given stored type into the session. The
+// order of the calls does not matter, and a repeated message replaces itself.
+func (s SessionLatestMessages) Observe(message LatestMessageSummary, messageType string) SessionLatestMessages {
+	s.Newest = newerLatestMessage(s.Newest, message)
+	if models.MessageType(messageType) == models.MessageTypeClarificationRequest {
+		s.Question = newerLatestMessage(s.Question, message)
+	}
+	return s
+}
+
+func newerLatestMessage(current, next LatestMessageSummary) LatestMessageSummary {
+	if current.MessageID == "" || current.MessageID == next.MessageID || next.rank().After(current.rank()) {
+		return next
+	}
+	return current
+}
+
+func (s SessionLatestMessages) holds(messageID string) bool {
+	return messageID != "" && (s.Newest.MessageID == messageID || s.Question.MessageID == messageID)
+}
+
+// shown returns the message that stands for the session in its pending state.
+func (s SessionLatestMessages) shown(pendingAction string) LatestMessageSummary {
+	if pendingAction == pendingClarification && s.Question.MessageID != "" {
+		return s.Question
+	}
+	return s.Newest
+}
+
 // LatestMessageCandidateTypes returns the stored message types that can supply
 // a preview, including the empty type that is read as a message.
 func LatestMessageCandidateTypes() []models.MessageType {
@@ -92,16 +131,21 @@ func isLatestMessageCandidate(authorType, messageType, content string, metadata 
 	}
 }
 
-// SelectLatestMessage picks the message a task shows from the newest one of
-// each session. A session that waits for input goes first, so the text belongs
-// to the state the task reports. Otherwise the newest message wins.
+// SelectLatestMessage picks the message a task shows from its sessions. A
+// session that waits for input goes first, and one that waits for an answer
+// shows its question, so the text belongs to the state the task reports.
+// Otherwise the newest message wins.
 func SelectLatestMessage(
-	bySession map[string]LatestMessageSummary,
+	bySession map[string]SessionLatestMessages,
 	pendingBySession map[string]string,
 ) *LatestMessageSummary {
 	var selected *LatestMessageSummary
 	selectedWaits := false
-	for sessionID, message := range bySession {
+	for sessionID, messages := range bySession {
+		message := messages.shown(pendingBySession[sessionID])
+		if message.MessageID == "" {
+			continue
+		}
 		waits := pendingBySession[sessionID] != ""
 		if selected != nil {
 			if selectedWaits && !waits {

@@ -17,18 +17,18 @@ type latestFakeLoader struct {
 	calls int
 }
 
-func (l *latestFakeLoader) load(context.Context, string) (map[string]LatestMessageSummary, error) {
+func (l *latestFakeLoader) load(context.Context, string) (map[string]SessionLatestMessages, error) {
 	l.calls++
 	if l.fail {
 		return nil, errors.New("latest message read failed")
 	}
 	l.db.mu.Lock()
 	defer l.db.mu.Unlock()
-	result := make(map[string]LatestMessageSummary)
+	result := make(map[string]SessionLatestMessages)
 	for sessionID, messages := range l.db.messages {
 		for _, m := range messages {
 			if found := LatestMessageFromSource(sessionID, m.id, m.authorType, m.messageType, m.content, m.metadata, m.createdAt); found != nil {
-				result[sessionID] = *found
+				result[sessionID] = result[sessionID].Observe(*found, m.messageType)
 			}
 		}
 	}
@@ -133,6 +133,40 @@ func TestLatestMessageFollowsTheConversation(t *testing.T) {
 	f.assertPreview(t, "All green")
 	if f.loader.calls != 1 {
 		t.Fatalf("read messages %d times, want once for the cold start", f.loader.calls)
+	}
+}
+
+// An agent often writes a sentence before it asks. That sentence can be stored
+// right after the question, and must not hide it.
+// @covers AC-TASKS-CARD-LATEST-MESSAGE-001.3
+func TestLatestMessageShowsTheQuestionWhileItIsOpen(t *testing.T) {
+	for name, introFirst := range map[string]bool{"text arrives after the question": false, "text arrives before the question": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newLatestFixture(true, 0, "a")
+			question := f.db.add("a", "q1", "clarification_request", "Which region?", map[string]interface{}{"pending_id": "p1"})
+			intro := f.db.add("a", "m1", "message", "I have one question.", nil)
+			if introFirst {
+				handleUnreadEvent(t, f.projector, events.MessageAdded, intro)
+			}
+			f.pending = map[string]string{"a": pendingClarification}
+			handleUnreadEvent(t, f.projector, events.MessageAdded, question)
+			if !introFirst {
+				handleUnreadEvent(t, f.projector, events.MessageAdded, intro)
+			}
+			f.assertPreview(t, "Which region?")
+
+			f.restart(true, 0)
+			handleUnreadEvent(t, f.projector, events.MessageUpdated, intro)
+			f.assertPreview(t, "Which region?")
+
+			f.pending = map[string]string{}
+			answered := updated(question, "Which region?")
+			answered["metadata"] = map[string]interface{}{"pending_id": "p1", "status": "answered"}
+			handleUnreadEvent(t, f.projector, events.MessageUpdated, answered)
+			f.assertPreview(t, "I have one question.")
+			handleUnreadEvent(t, f.projector, events.MessageAdded, f.db.add("a", "m2", "message", "Using the west region.", nil))
+			f.assertPreview(t, "Using the west region.")
+		})
 	}
 }
 

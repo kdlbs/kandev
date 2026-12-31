@@ -11,15 +11,15 @@ import (
 	"github.com/kandev/kandev/internal/task/statussummary"
 )
 
-// latestMessagesByTask holds the newest previewable agent message of every
-// session, keyed by task and session. Nil means previews are off or could not
+// latestMessagesByTask holds the previewable agent messages of every session,
+// keyed by task and session. Nil means previews are off or could not
 // be read, so stored summaries stay as they are.
-type latestMessagesByTask map[string]map[string]statussummary.LatestMessageSummary
+type latestMessagesByTask map[string]map[string]statussummary.SessionLatestMessages
 
 type taskStatusSummaryLatestMessageReader interface {
 	LoadTaskStatusSummaryLatestMessages(
 		context.Context, []string,
-	) (map[string]map[string]statussummary.LatestMessageSummary, error)
+	) (map[string]map[string]statussummary.SessionLatestMessages, error)
 }
 
 func (s *Service) loadSummaryLatestMessages(ctx context.Context, taskIDs []string) (latestMessagesByTask, error) {
@@ -82,7 +82,7 @@ func (s *Service) reconcileSummaryLatestMessage(
 	task *models.Task,
 	current *statussummary.TaskStatusSummary,
 	pending map[string]string,
-	bySession map[string]statussummary.LatestMessageSummary,
+	bySession map[string]statussummary.SessionLatestMessages,
 ) (*statussummary.TaskStatusSummary, error) {
 	for attempt := 0; attempt < maxSummaryReconcileAttempts && current != nil; attempt++ {
 		if statussummary.EqualLatestMessage(current.LatestMessage, statussummary.SelectLatestMessage(bySession, pending)) {

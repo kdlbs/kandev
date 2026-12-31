@@ -26,6 +26,9 @@ func runLatestMessageContract(t *testing.T, repo *Repository, db *sqlx.DB) {
 
 	seed.add(t, "s-question", "q-1", "clarification_request", "Which region?", map[string]interface{}{"question_index": 0})
 	seed.add(t, "s-question", "q-2", "clarification_request", "Which size?", map[string]interface{}{"question_index": 1})
+	seed.add(t, "s-question", "q-3", "clarification_request", "Which name?", map[string]interface{}{"question_index": 2})
+	seed.add(t, "s-question", "q-4", "clarification_request", "Which day?", map[string]interface{}{"question_index": 3})
+	seed.add(t, "s-question", "q-5", "message", "I have a few questions.", nil)
 
 	// The only readable message lies behind more rejected rows than one walk
 	// page holds.
@@ -46,22 +49,28 @@ func runLatestMessageContract(t *testing.T, repo *Repository, db *sqlx.DB) {
 		t.Fatal(err)
 	}
 	for sessionID, want := range map[string]string{
-		"s-plain": "Newest text", "s-question": "Which region?", "s-walk": "Found in the end",
+		"s-plain": "Newest text", "s-question": "I have a few questions.", "s-walk": "Found in the end",
 	} {
-		if message := got["task-latest"][sessionID]; message.Preview != want || message.SessionID != sessionID {
+		if message := got["task-latest"][sessionID].Newest; message.Preview != want || message.SessionID != sessionID {
 			t.Errorf("%s = %+v, want preview %q", sessionID, message, want)
 		}
 	}
-	if at := got["task-latest"]["s-plain"].CreatedAt; !at.Equal(plainAt.Truncate(time.Microsecond)) {
+	if question := got["task-latest"]["s-question"].Question; question.Preview != "Which region?" {
+		t.Errorf("question = %+v, want the first of the bundle", question)
+	}
+	if question := got["task-latest"]["s-plain"].Question; question.MessageID != "" {
+		t.Errorf("a session without a question has %+v", question)
+	}
+	if at := got["task-latest"]["s-plain"].Newest.CreatedAt; !at.Equal(plainAt.Truncate(time.Microsecond)) {
 		t.Errorf("created_at = %v, want %v", at, plainAt)
 	}
 	if _, exists := got["task-latest"]["s-silent"]; exists {
 		t.Error("a session without an agent message has one")
 	}
-	if long := got["task-latest"]["s-long"].Preview; !strings.HasSuffix(long, "ü…") {
+	if long := got["task-latest"]["s-long"].Newest.Preview; !strings.HasSuffix(long, "ü…") {
 		t.Errorf("long message preview = %q", long)
 	}
-	if len(got) != 2 || got["task-latest-other"]["s-other"].Preview != "Other task" {
+	if len(got) != 2 || got["task-latest-other"]["s-other"].Newest.Preview != "Other task" {
 		t.Errorf("tasks are mixed up: %+v", got)
 	}
 }
@@ -100,7 +109,7 @@ func TestLatestMessageReadMatchesTheLiveEvent(t *testing.T) {
 		if live == nil {
 			continue
 		}
-		if read := stored["task-same"]["s-same"]; !statussummary.EqualLatestMessage(&read, live) {
+		if read := stored["task-same"]["s-same"].Newest; !statussummary.EqualLatestMessage(&read, live) {
 			t.Errorf("message %d: read %+v, live %+v", index, read, *live)
 		}
 	}

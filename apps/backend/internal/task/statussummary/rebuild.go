@@ -97,7 +97,7 @@ type RebuildInput struct {
 	UnreadObserved bool
 	// LatestMessages holds the newest previewable agent message per session.
 	// Nil projects none.
-	LatestMessages map[string]LatestMessageSummary
+	LatestMessages map[string]SessionLatestMessages
 	Now            time.Time
 }
 
