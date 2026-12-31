@@ -9,6 +9,7 @@ import { Skeleton } from "@kandev/ui/skeleton";
 import { cn } from "@kandev/ui/utils";
 import type {
   PluginDataActivity,
+  PluginDataOpenStep,
   PluginDataOpenTask,
   PluginDataOpenTasks,
   PluginDataOpenTasksResource,
@@ -55,11 +56,36 @@ const ACTIVITY_LABEL_KEYS: Record<PluginDataActivity, string> = {
   "": "",
 };
 
-function groupSteps(tasks: readonly TaskRowData[], noStepLabel: string): readonly TaskStep[] {
-  const groups = new Map<
-    string,
-    { name: string; order: number; tasks: TaskRowData[]; noStep: boolean }
-  >();
+type StepGroup = { name: string; order: number; tasks: TaskRowData[]; noStep: boolean };
+
+function seedStepGroups(
+  stepSeeds: readonly PluginDataOpenStep[],
+  noStepLabel: string,
+): Map<string, StepGroup> {
+  const groups = new Map<string, StepGroup>();
+  for (const seed of stepSeeds) {
+    const noStep = seed.name === "";
+    const existing = groups.get(seed.name);
+    if (existing) {
+      existing.order = Math.min(existing.order, seed.order);
+      continue;
+    }
+    groups.set(seed.name, {
+      name: noStep ? noStepLabel : seed.name,
+      order: seed.order,
+      tasks: [],
+      noStep,
+    });
+  }
+  return groups;
+}
+
+function groupSteps(
+  tasks: readonly TaskRowData[],
+  stepSeeds: readonly PluginDataOpenStep[] | undefined,
+  noStepLabel: string,
+): readonly TaskStep[] {
+  const groups = seedStepGroups(stepSeeds ?? [], noStepLabel);
   for (const task of tasks) {
     const group = groups.get(task.stepName);
     if (group) {
@@ -144,6 +170,15 @@ function rowData(item: PluginDataOpenTask, t: (key: string) => string): TaskRowD
   };
 }
 
+function buildTasksView(
+  value: PluginDataOpenTasks | null,
+  t: (key: string) => string,
+): { tasks: readonly TaskRowData[]; steps: readonly TaskStep[] } {
+  const tasks: readonly TaskRowData[] = value ? value.items.map((item) => rowData(item, t)) : [];
+  const stepSeeds: readonly PluginDataOpenStep[] = value?.steps ?? [];
+  return { tasks, steps: groupSteps(tasks, stepSeeds, t("tasksFrameNoStep")) };
+}
+
 function errorCopy(
   code: "denied" | "offline" | "unavailable" | "invalidCursor",
   t: (key: string) => string,
@@ -206,8 +241,7 @@ export function TasksFrame({ resource, onOpenTask, onStart, children }: TasksFra
     resource.getSnapshot,
   );
   const value = snapshot.kind === "ready" ? snapshot.value : null;
-  const tasks: readonly TaskRowData[] = value ? value.items.map((item) => rowData(item, t)) : [];
-  const steps = groupSteps(tasks, t("tasksFrameNoStep"));
+  const { tasks, steps } = buildTasksView(value, t);
   const openTask = (id: string) => {
     let pending: Promise<PluginDataResult>;
     try {
@@ -259,7 +293,15 @@ export function TasksFrame({ resource, onOpenTask, onStart, children }: TasksFra
         <TasksError title={errorTitle} description={errorDescription} resource={resource} />
       ) : null}
       {isReady && tasks.length === 0 ? <TasksEmpty onStart={onStart} /> : null}
-      {showList ? children({ tasks, steps, openTask }) : null}
+      {showList ? (
+        <div
+          data-testid="tasks-frame-scroll"
+          tabIndex={0}
+          className="-mx-2 flex max-h-[min(32rem,70dvh)] min-w-0 flex-col gap-3 overflow-x-hidden overflow-y-auto rounded-md px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          {children({ tasks, steps, openTask })}
+        </div>
+      ) : null}
       {showList && value ? (
         <TasksFooter value={value} shown={tasks.length} resource={resource} />
       ) : null}

@@ -442,5 +442,6 @@
   "chatCardApprovalText": "此卡片可以读取你在此工作区中能看到的任务。",
   "chatCardAllow": "允许",
   "chatCardNotNow": "暂不",
-  "chatCardOpenLarger": "放大查看"
+  "chatCardOpenLarger": "放大查看",
+  "tasksFrameNoTasks": "没有任务"
 }

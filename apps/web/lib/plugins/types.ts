@@ -31,6 +31,7 @@ export type {
   PluginComposerSurface,
   PluginContextApi,
   PluginDataActivity,
+  PluginDataOpenStep,
   PluginDataOpenTask,
   PluginDataOpenTasks,
   PluginDataOpenTasksResource,

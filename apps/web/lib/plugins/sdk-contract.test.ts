@@ -12,6 +12,7 @@ import type {
   PluginConversationMessage as PublicPluginConversationMessage,
   PluginConversationTurn as PublicPluginConversationTurn,
   PluginDataActivity as PublicPluginDataActivity,
+  PluginDataOpenStep as PublicPluginDataOpenStep,
   PluginDataOpenTask as PublicPluginDataOpenTask,
   PluginDataOpenTasks as PublicPluginDataOpenTasks,
   PluginDataOpenTasksResource as PublicPluginDataOpenTasksResource,
@@ -56,6 +57,7 @@ import type {
   PluginConversationMessage,
   PluginConversationTurn,
   PluginDataActivity,
+  PluginDataOpenStep,
   PluginDataOpenTask,
   PluginDataOpenTasks,
   PluginDataOpenTasksResource,
@@ -326,6 +328,7 @@ describe("plugin data v1 SDK contract", () => {
     const dataStatusIsCanonical: SameType<PluginDataStatus, PublicPluginDataStatus> = true;
     const dataTaskIsCanonical: SameType<PluginDataTask, PublicPluginDataTask> = true;
     const dataActivityIsCanonical: SameType<PluginDataActivity, PublicPluginDataActivity> = true;
+    const dataOpenStepIsCanonical: SameType<PluginDataOpenStep, PublicPluginDataOpenStep> = true;
     const dataOpenTaskIsCanonical: SameType<PluginDataOpenTask, PublicPluginDataOpenTask> = true;
     const dataOpenTasksIsCanonical: SameType<PluginDataOpenTasks, PublicPluginDataOpenTasks> = true;
     const dataOpenTasksResourceIsCanonical: SameType<
@@ -348,6 +351,7 @@ describe("plugin data v1 SDK contract", () => {
     expect(dataStatusIsCanonical).toBe(true);
     expect(dataTaskIsCanonical).toBe(true);
     expect(dataActivityIsCanonical).toBe(true);
+    expect(dataOpenStepIsCanonical).toBe(true);
     expect(dataOpenTaskIsCanonical).toBe(true);
     expect(dataOpenTasksIsCanonical).toBe(true);
     expect(dataOpenTasksResourceIsCanonical).toBe(true);

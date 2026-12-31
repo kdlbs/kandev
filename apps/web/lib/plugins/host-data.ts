@@ -163,6 +163,7 @@ async function fetchOpenTasks(
   return {
     items: (value.items ?? []) as readonly PluginDataOpenTask[],
     total: value.total ?? 0,
+    ...(Array.isArray(value.steps) ? { steps: value.steps } : {}),
   };
 }
 

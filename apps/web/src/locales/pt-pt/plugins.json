@@ -442,5 +442,6 @@
   "chatCardApprovalText": "Esta carta pode ler as tarefas que pode ver neste espaço de trabalho.",
   "chatCardAllow": "Permitir",
   "chatCardNotNow": "Agora não",
-  "chatCardOpenLarger": "Abrir em tamanho maior"
+  "chatCardOpenLarger": "Abrir em tamanho maior",
+  "tasksFrameNoTasks": "Sem tarefas"
 }

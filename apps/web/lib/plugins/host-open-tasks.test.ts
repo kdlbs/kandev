@@ -173,6 +173,20 @@ describe("open tasks resource", () => {
     stop();
   });
 
+  it("keeps the workflow steps included in the open tasks reply", async () => {
+    const { calls, resource } = openTasksApi();
+    const stop = resource.subscribe(vi.fn());
+    const steps = [
+      { name: "Backlog", order: 0 },
+      { name: "Review", order: 2 },
+    ];
+    const page = { items: [openTask("task-1")], total: 1, steps };
+    calls[0]!.respond({ value: page });
+    await flush();
+    expect(resource.getSnapshot()).toEqual({ kind: "ready", value: page });
+    stop();
+  });
+
   it("returns an empty ready value without a request when no workspace is active", () => {
     const { fetchMock, resource } = openTasksApi({ workspaceId: null });
     const stop = resource.subscribe(vi.fn());

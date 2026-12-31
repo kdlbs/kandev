@@ -442,5 +442,6 @@
   "chatCardApprovalText": "このカードはこのワークスペースで表示できるタスクを読み取れます。",
   "chatCardAllow": "許可",
   "chatCardNotNow": "今はしない",
-  "chatCardOpenLarger": "大きく開く"
+  "chatCardOpenLarger": "大きく開く",
+  "tasksFrameNoTasks": "タスクなし"
 }

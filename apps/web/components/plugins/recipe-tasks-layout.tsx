@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import { Children, createContext, useContext, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@kandev/ui/badge";
 import { cn } from "@kandev/ui/utils";
@@ -52,7 +52,7 @@ export function TaskList({ children }: TaskListProps) {
         "flex min-w-0 flex-col",
         insideColumn
           ? "gap-1.5"
-          : "divide-y divide-border @min-[30rem]/tasks:gap-1.5 @min-[30rem]/tasks:divide-y-0",
+          : "-mx-2 divide-y divide-border @min-[30rem]/tasks:gap-1.5 @min-[30rem]/tasks:divide-y-0",
       )}
     >
       {children}
@@ -77,8 +77,10 @@ export function Columns({ children }: ColumnsProps) {
 }
 
 export function Column({ title, count, children }: ColumnProps) {
+  const { t } = useTranslation("plugins");
+  const empty = count === 0 || (count === undefined && Children.count(children) === 0);
   return (
-    <section className="flex min-w-0 flex-col gap-2 @min-[30rem]/tasks:w-56 @min-[30rem]/tasks:shrink-0 @min-[30rem]/tasks:rounded-md @min-[30rem]/tasks:bg-muted/30 @min-[30rem]/tasks:p-2">
+    <section className="flex min-w-0 flex-col gap-2 @min-[30rem]/tasks:min-w-56 @min-[30rem]/tasks:flex-1 @min-[30rem]/tasks:basis-0 @min-[30rem]/tasks:rounded-md @min-[30rem]/tasks:bg-muted/30 @min-[30rem]/tasks:p-2">
       <div className="flex min-w-0 items-center justify-between gap-2 px-0.5">
         <h3 className="truncate text-xs font-medium text-muted-foreground">{title}</h3>
         {count === undefined ? null : (
@@ -87,6 +89,9 @@ export function Column({ title, count, children }: ColumnProps) {
       </div>
       <div className="flex min-w-0 flex-col gap-1.5 @min-[30rem]/tasks:max-h-80 @min-[30rem]/tasks:overflow-y-auto">
         <InsideColumn.Provider value={true}>{children}</InsideColumn.Provider>
+        {empty ? (
+          <p className="px-0.5 text-xs text-muted-foreground">{t("tasksFrameNoTasks")}</p>
+        ) : null}
       </div>
     </section>
   );
@@ -119,7 +124,7 @@ export function TaskRow({ task, onOpen }: TaskRowProps) {
   );
   const surface = insideColumn
     ? "rounded-md border border-border bg-card px-2.5 py-2"
-    : "py-2.5 @min-[30rem]/tasks:rounded-md @min-[30rem]/tasks:border @min-[30rem]/tasks:border-border @min-[30rem]/tasks:bg-card @min-[30rem]/tasks:px-2.5 @min-[30rem]/tasks:py-2";
+    : "rounded-md px-2 py-2.5 @min-[30rem]/tasks:border @min-[30rem]/tasks:border-border @min-[30rem]/tasks:bg-card @min-[30rem]/tasks:py-2";
   const classes = cn(
     "flex w-full min-w-0 flex-col gap-1 text-left text-card-foreground",
     surface,
