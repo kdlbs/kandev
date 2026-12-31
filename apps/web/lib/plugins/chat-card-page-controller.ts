@@ -33,10 +33,10 @@ export async function changeChatCardPage(
   id: string,
   page: boolean,
   host: PageMutationHost,
-): Promise<void> {
-  if (!session) return;
+): Promise<boolean> {
+  if (!session) return false;
   const entry = normalizeCardEntries(session.state).find((item) => item.id === id);
-  if (!entry || !pageChangeAllowed(session, entry, page)) return;
+  if (!entry || !pageChangeAllowed(session, entry, page)) return false;
   session.removing = true;
   host.publishSession(session);
   const token = session.token;
@@ -47,28 +47,36 @@ export async function changeChatCardPage(
     requestId: generateUUID(),
     page,
   });
-  if (!host.isCurrentToken(session, token)) return;
+  if (!host.isCurrentToken(session, token)) return false;
   session.removing = false;
   if (session.answering) {
     host.publishSession(session);
-    return;
+    return false;
   }
   if (result.forbidden) {
     host.loseAccess(session);
-    return;
+    return false;
   }
   if (!result.state) {
     host.publishSession(session);
     host.refresh();
-    return;
+    return false;
   }
-  completePageMutation(session, result, host);
+  return completePageMutation(session, result, id, page, host);
 }
 
-function completePageMutation(session: Session, result: PageResult, host: PageMutationHost): void {
+function completePageMutation(
+  session: Session,
+  result: PageResult,
+  id: string,
+  page: boolean,
+  host: PageMutationHost,
+): boolean {
   const next = result.state;
-  if (!next) return;
+  if (!next) return false;
+  const entry = normalizeCardEntries(next).find((candidate) => candidate.id === id);
   host.applyMutationReply(session, next);
   host.publishSession(session);
   host.maybeStartTrial(session, next);
+  return Boolean(entry && Boolean(entry.page) === page);
 }

@@ -457,6 +457,7 @@
   "chatCardOpenPage": "Ouvrir la page",
   "tasksFrameNoTasks": "Aucune tâche",
   "chatCardPageRemoved": "Page supprimée. La carte est toujours sur l’accueil.",
+  "chatCardPageTitle": "Page",
   "chatCardPageUnavailable": "Cette page n’est pas disponible.",
   "chatCardRemovePage": "Supprimer la page",
   "chatCardBackHome": "Retour à l’accueil"

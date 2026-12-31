@@ -1,0 +1,111 @@
+import crypto from "node:crypto";
+import path from "node:path";
+import { devices, expect } from "@playwright/test";
+import { backendFixture as test } from "../../fixtures/backend";
+import {
+  TASKS_BOARD_SOURCE,
+  applyDraftForApproval,
+  createSoloChat,
+  createSoloWorkspace,
+  openSoloHome,
+  seedSoloTasks,
+  setupSoloAdmin,
+  waitForCard,
+} from "../../helpers/chat-plugin-solo";
+import { captureCardPageScreenshots } from "../../helpers/chat-plugin-card-pages";
+
+const ADMIN = {
+  email: "chat-card-page-mobile@demo.dev",
+  password: "adminpass123",
+  displayName: "Card Page Mobile",
+};
+const TASK_TITLES = ["Write launch notes", "Fix login redirect", "Review billing copy"];
+
+test.describe.serial("chat card page phone", () => {
+  test.beforeAll(async ({ backend }) => {
+    await backend.restart({
+      KANDEV_FEATURES_AUTH: "true",
+      KANDEV_FEATURES_CANVASES: "true",
+      KANDEV_DATABASE_PATH: path.join(
+        backend.tmpDir,
+        `chat-card-page-mobile-${crypto.randomUUID()}.db`,
+      ),
+    });
+  });
+
+  test.afterAll(async ({ backend }) => {
+    await backend.restart();
+  });
+
+  test("opens, reloads and removes a tasks page on phone", async ({ browser, backend }) => {
+    test.setTimeout(300_000);
+    const context = await browser.newContext({
+      ...devices["Pixel 5"],
+      deviceScaleFactor: 1,
+      baseURL: backend.frontendUrl,
+    });
+    await context.addInitScript(() => localStorage.setItem("kandev.onboarding.completed", "true"));
+    try {
+      await setupSoloAdmin(context, backend, ADMIN);
+      const workspace = await createSoloWorkspace(context, backend, "Card page phone");
+      await seedSoloTasks(context, backend, workspace.workspaceId, TASK_TITLES);
+      const boardChat = await createSoloChat(
+        context,
+        backend,
+        workspace.workspaceId,
+        workspace.profileId,
+        { recipe: "tasks", title: "Phone task board" },
+      );
+      const home = await openSoloHome(context, backend, workspace.workspaceId);
+      home.setDefaultTimeout(15_000);
+      await applyDraftForApproval(home, backend, boardChat, "Phone task board", TASKS_BOARD_SOURCE);
+      await home.getByTestId("chat-card-panel").getByRole("button", { name: "Allow" }).tap();
+      await waitForCard(
+        context,
+        backend,
+        workspace.workspaceId,
+        (state) => Boolean(state.cards?.find((entry) => entry.id === boardChat.draftId)?.card),
+        "phone task board should go live",
+      );
+
+      const row = home.getByTestId("chat-card-row").filter({ hasText: "Phone task board" });
+      await expect(row).toBeVisible({ timeout: 30_000 });
+      await row.tap();
+      const panel = home.getByTestId("chat-card-full-view").getByTestId("chat-card-panel");
+      await expect(panel).toBeVisible();
+      await panel.getByRole("button", { name: "Card actions" }).tap();
+      await home.getByRole("menuitem", { name: "Open as page" }).tap();
+      await expect(home).toHaveURL(new RegExp(`/pages/${boardChat.draftId}$`));
+      await expect(home.getByText(TASK_TITLES[0]!, { exact: true })).toBeVisible({
+        timeout: 30_000,
+      });
+      await home.reload();
+      await expect(home.getByText(TASK_TITLES[1]!, { exact: true })).toBeVisible({
+        timeout: 30_000,
+      });
+      await home.goBack();
+      await expect(home.getByTestId("workspace-home")).toBeVisible();
+      await expect(row).toBeVisible();
+
+      await captureCardPageScreenshots({
+        page: home,
+        backend,
+        chat: boardChat,
+        title: "Phone task board",
+        phone: true,
+        viewports: [{ width: 390, height: 844, label: "390x844" }],
+      });
+
+      const otherWorkspace = await createSoloWorkspace(context, backend, "Other phone workspace");
+      await home.goto(`${backend.frontendUrl}/?workspaceId=${otherWorkspace.workspaceId}`);
+      await expect(home.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
+      await home.getByTestId("app-nav-trigger").tap();
+      const sidebarEntry = home
+        .getByTestId("app-nav-sheet")
+        .getByTestId(`mobile-plugin-nav-item-${boardChat.draftId}`);
+      await expect(sidebarEntry).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
+});

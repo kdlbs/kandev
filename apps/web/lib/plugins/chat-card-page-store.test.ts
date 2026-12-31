@@ -148,7 +148,11 @@ describe("setChatCardPage", () => {
     const loadedComponent = hook.result.current.cards?.[0]?.component;
     expect(backend.moduleFetches).toBe(1);
 
-    await act(async () => setChatCardPage("chat-a", true));
+    let accepted: boolean | undefined;
+    await act(async () => {
+      accepted = await setChatCardPage("chat-a", true);
+    });
+    expect(accepted).toBe(true);
     await waitFor(() => expect(hook.result.current.cards?.[0]?.page).toBe(true));
     expect(backend.calls.at(-1)).toEqual({
       path: "page",
@@ -166,8 +170,12 @@ describe("setChatCardPage", () => {
     await waitFor(() => expect(hook.result.current.cards?.[0]?.phase).toBe("live"));
     backend.forbidden = true;
 
-    await act(async () => setChatCardPage("chat-a", true));
+    let accepted: boolean | undefined;
+    await act(async () => {
+      accepted = await setChatCardPage("chat-a", true);
+    });
 
+    expect(accepted).toBe(false);
     expect(hook.result.current.accessRefused).toBe(true);
     expect(hook.result.current.cards).toEqual([]);
   });
@@ -200,7 +208,7 @@ describe("setChatCardPage", () => {
     start();
     await waitFor(() => expect(hook.result.current.cards?.[0]?.phase).toBe("approval"));
 
-    let firstRequest: Promise<void>;
+    let firstRequest: Promise<boolean>;
     act(() => {
       firstRequest = setChatCardPage("chat-a", true);
     });

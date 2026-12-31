@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { IconDots } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import {
@@ -137,14 +138,18 @@ function hasVisiblePage(
 function PageUnavailable() {
   const { t } = useTranslation("plugins");
   return (
-    <div className="flex flex-col items-start gap-3">
-      <p role="status" className={TEXT}>
-        {t("chatCardPageUnavailable")}
-      </p>
-      <Button asChild variant="outline">
-        <Link href="/">{t("chatCardBackHome")}</Link>
-      </Button>
-    </div>
+    <PageMessage
+      message={
+        <p role="status" className={TEXT}>
+          {t("chatCardPageUnavailable")}
+        </p>
+      }
+      actions={
+        <Button asChild variant="outline">
+          <Link href="/">{t("chatCardBackHome")}</Link>
+        </Button>
+      }
+    />
   );
 }
 
@@ -159,24 +164,46 @@ function PageRemoved({
 }) {
   const { t } = useTranslation("plugins");
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <p role="status" className={`${TEXT} mr-2`}>
-        {t("chatCardPageRemoved")}
-      </p>
-      {canUndo ? (
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11 md:min-h-9"
-          disabled={disabled}
-          onClick={() => void undoChatCard(id)}
-        >
-          {t("chatCardUndo")}
-        </Button>
-      ) : null}
-      <Button asChild variant="outline">
-        <Link href="/">{t("chatCardBackHome")}</Link>
-      </Button>
+    <PageMessage
+      message={
+        <p role="status" className={TEXT}>
+          {t("chatCardPageRemoved")}
+        </p>
+      }
+      actions={
+        <>
+          {canUndo ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={disabled}
+              onClick={() => void undoChatCard(id)}
+            >
+              {t("chatCardUndo")}
+            </Button>
+          ) : null}
+          <Button asChild variant="outline">
+            <Link href="/">{t("chatCardBackHome")}</Link>
+          </Button>
+        </>
+      }
+    />
+  );
+}
+
+function PageMessage({ message, actions }: { message: ReactNode; actions: ReactNode }) {
+  return (
+    <div
+      data-testid="chat-card-page-message"
+      className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 text-center"
+    >
+      {message}
+      <div
+        data-testid="chat-card-page-message-actions"
+        className="flex items-center justify-center gap-3"
+      >
+        {actions}
+      </div>
     </div>
   );
 }
@@ -192,7 +219,7 @@ export function ChatCardPage({ id }: { id: string }) {
     id,
     activeWorkspaceId,
     activeAccountId,
-    t("chatCardLabel"),
+    t("chatCardPageTitle"),
   );
   return (
     <PageShell
@@ -200,11 +227,13 @@ export function ChatCardPage({ id }: { id: string }) {
       backHref="/"
       backLabel={t("chatCardBackHome")}
       actions={<PageFrameActions id={id} model={model} />}
-      contentClassName="p-4"
+      contentClassName="flex flex-col p-4"
+      contentTestId="chat-card-page-content"
     >
       <div
+        data-testid="chat-card-page-frame"
         className={[
-          "mx-auto w-full [&_[data-testid='tasks-frame-scroll']]:max-h-none [&_[data-testid='tasks-frame-scroll']]:overflow-visible",
+          "mx-auto flex min-h-0 w-full flex-1 flex-col [&_[data-testid='tasks-frame-scroll']]:max-h-none [&_[data-testid='tasks-frame-scroll']]:overflow-visible",
           model.fullWidth ? "max-w-none" : "max-w-2xl",
         ].join(" ")}
       >

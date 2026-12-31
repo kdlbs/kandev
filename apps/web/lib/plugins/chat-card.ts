@@ -604,7 +604,7 @@ export async function removeChatCard(id?: string): Promise<void> {
   finishRemove(session, result);
 }
 
-export async function setChatCardPage(id: string, page: boolean): Promise<void> {
+export async function setChatCardPage(id: string, page: boolean): Promise<boolean> {
   return changeChatCardPage(current, id, page, moduleHost);
 }
 

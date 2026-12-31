@@ -72,6 +72,7 @@ test.describe.serial("chat card workspace reconnect", () => {
       await page.getByTestId(`sidebar-workspace-item-${workspace.workspaceId}`).click();
       await expect(page).toHaveURL(new RegExp(`workspaceId=${workspace.workspaceId}`));
 
+      await page.getByRole("button", { name: "Open card Reconnect board" }).click();
       const card = page.getByTestId("chat-card-panel").filter({ hasText: "Reconnect board" });
       await expect(card.getByText("Offline", { exact: true })).toHaveCount(0, { timeout: 30_000 });
       await expect(page.getByText(TASK_TITLES[0]!, { exact: true })).toBeVisible();

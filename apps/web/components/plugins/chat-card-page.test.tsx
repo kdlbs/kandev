@@ -241,9 +241,17 @@ describe("ChatCardPage unavailable states", () => {
     });
     renderPageInWorkspace("ws-1");
     expect(screen.getByText("Page removed. The card is still on Home.")).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    const undo = screen.getByRole("button", { name: "Undo" });
+    const backHome = screen.getByRole("link", { name: "Back to Home" });
+    expect(undo.getAttribute("data-variant")).toBe("outline");
+    expect(backHome.getAttribute("data-variant")).toBe("outline");
+    expect(undo.getAttribute("data-size")).toBe("default");
+    expect(backHome.getAttribute("data-size")).toBe("default");
+    expect(undo.className).toBe(backHome.className);
+    expect(undo.className).toContain("max-md:min-h-[44px]");
+    fireEvent.click(undo);
     expect(actions.undo).toHaveBeenCalledWith(CARD_ID);
-    expect(screen.getByRole("link", { name: "Back to Home" })).not.toBeNull();
+    expect(backHome).not.toBeNull();
   });
 });
 
@@ -286,6 +294,12 @@ describe("ChatCardPage removed-page state", () => {
     });
     renderPageInWorkspace("ws-1");
     expect(screen.getByText("Page removed. The card is still on Home.")).not.toBeNull();
+    const message = screen.getByTestId("chat-card-page-message");
+    expect(message.className).toContain("justify-center");
+    expect(message.className).toContain("flex-1");
+    expect(message.parentElement?.className).toContain("flex-1");
+    expect(screen.getByTestId("chat-card-page-content").className).toContain("flex-col");
+    expect(screen.getByTestId("chat-card-page-message-actions").className).toContain("gap-3");
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
@@ -308,6 +322,7 @@ describe("ChatCardPage removed-page state", () => {
     });
     renderPageInWorkspace("ws-1");
     expect(screen.getByRole("button", { name: "Undo" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByTestId("chat-card-page-message-actions").children).toHaveLength(2);
   });
 });
 
@@ -316,6 +331,18 @@ describe("ChatCardPage unavailable states", () => {
     state.snapshot = pageSnapshot({ cards: [] });
     const view = renderPageInWorkspace("ws-1");
     expect(screen.getByText("This page is not available.")).not.toBeNull();
+    const backHome = screen.getByRole("link", { name: "Back to Home" });
+    expect(backHome.getAttribute("aria-current")).toBe(null);
+    expect(backHome.getAttribute("data-variant")).toBe("outline");
+    expect(backHome.getAttribute("data-size")).toBe("default");
+    expect(backHome.className).toContain("max-md:min-h-[44px]");
+    expect(screen.getByRole("link", { name: "Page" }).getAttribute("aria-current")).toBe("page");
+    const message = screen.getByTestId("chat-card-page-message");
+    expect(message.className).toContain("justify-center");
+    expect(message.className).toContain("flex-1");
+    expect(message.parentElement?.className).toContain("flex-1");
+    expect(screen.getByTestId("chat-card-page-content").className).toContain("flex-col");
+    expect(screen.getByTestId("chat-card-page-message-actions").className).toContain("gap-3");
     view.rerender(
       <StateProvider initialState={{ workspaces: { activeId: "ws-1", items: [] } }}>
         <ChatCardPage id={CARD_ID} />

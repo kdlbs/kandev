@@ -17,7 +17,7 @@ The user decided these on 31 December 2026. The reasons are part of the design.
 | Decision | Instead of | Reason |
 | --- | --- | --- |
 | The card stays on Home and also has a page | Moving the card to the page | "Remove page" then loses nothing |
-| Entry in the existing plugin group, under Canvases | Directly under Home | No sidebar component changes |
+| Entry after Canvases when it exists | Directly under Home | Keep page links with workspace canvas tools while retaining saved positions |
 | Any card can have a page | Task cards only | One rule for every card |
 | Removing a card removes its page; one Undo restores both | A page that outlives its card | A page is a place for a card, not a second thing to manage |
 
@@ -53,13 +53,13 @@ The title is the card title. The back link goes to Home. The title bar menu has 
 
 ## Sidebar
 
-The only extension point used is `pluginRegistry.registerNavItem`, with `unregisterPlugin` to take entries away. The card store already runs on every screen, so one function keeps the host-owned owner `kandev-card-page` equal to the live cards that have a page: `{id: card id, label: title, path: "/pages/<card id>", icon}`. That reaches the desktop rail, the collapsed rail, the phone menu and saved sidebar layouts with no change to sidebar or title bar components. Entries sit in the existing plugin group, below Home. In a saved layout that already placed an entry, a removed page follows the existing rule for a missing plugin destination and shows as unavailable.
+The only extension point used is `pluginRegistry.registerNavItem`, with `unregisterPlugin` to take entries away. The card store already runs on every screen, so one function keeps the host-owned owner `kandev-card-page` equal to the live cards that have a page: `{id: card id, label: title, path: "/pages/<card id>", icon}`. The sidebar layout projection places new card page entries directly after Canvases, in page registration order. When Canvases is absent, the page follows the ordinary plugin insertion rule after New Task. Existing saved positions stay in place, and the same projected order is used by the desktop rail and phone menu. In a saved layout, a removed page follows the existing rule for a missing plugin destination and shows as unavailable.
 
 The entries are per workspace and per person, like the cards. Switching workspace replaces them.
 
 ## Menus
 
-The card menu reads Undo, Open as page, Remove. With a page it reads Undo, Open page, Remove page, Remove. Phone full view uses the same menu with 44px targets. "Open larger" on a task card is unchanged.
+The card menu reads Undo, Open as page, Remove. Choosing Open as page also opens the page once the server has accepted it, if the person is still on Home in the same workspace; a page made from chat does not navigate. With a page it reads Undo, Open page, Remove page, Remove. Phone full view uses the same menu with 44px targets. "Open larger" on a task card is unchanged.
 
 ## Risks
 

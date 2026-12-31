@@ -46,6 +46,7 @@ function fakeCompilerScript(): string {
     path.join(COMPILER_FIXTURES, "tasks-starter-view.js"),
     "utf8",
   );
+  const pageText = fs.readFileSync(path.join(COMPILER_FIXTURES, "page-text-view.js"), "utf8");
   const crash = fs.readFileSync(path.join(COMPILER_FIXTURES, "render-crash-view.js"), "utf8");
   const write = (fixture: string) =>
     [
@@ -71,6 +72,10 @@ function fakeCompilerScript(): string {
     "    ;;",
     "  *boom.call*)",
     write(crash),
+    "    exit 0",
+    "    ;;",
+    "  *E2E_PAGE_TEXT*)",
+    write(pageText),
     "    exit 0",
     "    ;;",
     "  *'<Columns>'*)",
@@ -250,7 +255,7 @@ export async function createSoloChat(
         agent_profile_id: profileId,
         title: "Solo chat",
         prompt: `e2e:mcp:kandev:create_home_card_kandev(${JSON.stringify({
-          requestId: "e2e-create-1",
+          requestId: `e2e-create-${crypto.randomUUID()}`,
           title: options.title ?? "My agent",
           recipe: options.recipe ?? "status",
         })})`,
@@ -445,6 +450,7 @@ export async function applyDraft(
 ): Promise<{ digest: string; revision: number; checkRevision: number }> {
   const context = page.context();
   const current = await getCardState(context, backend, chat.workspaceId);
+  const currentCard = cardEntry(current, chat.draftId);
   const checked = await checkSource(page, backend, chat, title, source);
   expect(checked.ok, JSON.stringify(checked.diagnostics)).toBe(true);
   expect(checked.digest).toBeTruthy();
@@ -453,24 +459,35 @@ export async function applyDraft(
     id: chat.draftId,
     draft: checked.revision,
     digest: checked.digest,
-    baseSelection: current.revision,
-  })) as { pending?: unknown };
-  expect(applied.pending, "apply must create a pending change for the browser").toBeTruthy();
+    baseSelection: current.cards?.some((card) => card.id === chat.draftId)
+      ? currentCard.revision
+      : 0,
+  })) as ChatCardState;
+  expect(
+    cardEntry(applied, chat.draftId).pending,
+    "apply must create a pending change for the browser",
+  ).toBeTruthy();
   const next = await waitForCard(
     context,
     backend,
     chat.workspaceId,
-    (state) =>
-      Boolean(
-        state.card &&
-        state.card.title === title &&
-        state.card.digest === checked.digest &&
-        !state.pending &&
-        state.last?.status === "applied",
-      ),
+    (state) => {
+      const entry = cardEntry(state, chat.draftId);
+      return Boolean(
+        entry.card &&
+        entry.card.title === title &&
+        entry.card.digest === checked.digest &&
+        !entry.pending &&
+        entry.last?.status === "applied",
+      );
+    },
     `card did not become live with title ${title}`,
   );
-  return { digest: checked.digest!, revision: next.revision, checkRevision: checked.revision };
+  return {
+    digest: checked.digest!,
+    revision: cardEntry(next, chat.draftId).revision,
+    checkRevision: checked.revision,
+  };
 }
 
 export async function applyDraftForApproval(
@@ -494,8 +511,11 @@ export async function applyDraftForApproval(
     baseSelection: current.cards?.some((card) => card.id === chat.draftId)
       ? currentCard.revision
       : 0,
-  })) as { pending?: unknown };
-  expect(applied.pending, "apply must create a pending change for the browser").toBeTruthy();
+  })) as ChatCardState;
+  expect(
+    cardEntry(applied, chat.draftId).pending,
+    "apply must create a pending change for the browser",
+  ).toBeTruthy();
   const next = await waitForCard(
     context,
     backend,
@@ -615,6 +635,16 @@ export const TASKS_BOARD_SOURCE = `export default function Board() {
 }
 `;
 
+export const PAGE_TEXT_SOURCE = `// E2E_PAGE_TEXT
+export default function Note({ openChat }: ViewProps) {
+  return (
+    <StatusFrame>
+      {() => <Input aria-label="Card note" data-testid="card-page-note" />}
+    </StatusFrame>
+  );
+}
+`;
+
 export async function brokenCheck(
   page: Page,
   backend: BackendContext,
@@ -679,7 +709,11 @@ export function expectLocatedTypeDiagnostic(diagnostics: unknown[] | undefined):
 }
 
 /** Picks an item from the card header menu. */
-export async function chooseCardAction(page: Page, panel: Locator, name: "Undo" | "Remove") {
+export async function chooseCardAction(
+  page: Page,
+  panel: Locator,
+  name: "Undo" | "Remove" | "Open as page" | "Open page" | "Remove page",
+) {
   await panel.getByRole("button", { name: "Card actions" }).click();
   await page.getByRole("menuitem", { name }).click();
 }

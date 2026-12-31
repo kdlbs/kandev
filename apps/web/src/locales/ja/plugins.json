@@ -449,6 +449,7 @@
   "chatCardOpenPage": "ページを開く",
   "tasksFrameNoTasks": "タスクなし",
   "chatCardPageRemoved": "ページを削除しました。カードはホームに残っています。",
+  "chatCardPageTitle": "ページ",
   "chatCardPageUnavailable": "このページは利用できません。",
   "chatCardRemovePage": "ページを削除",
   "chatCardBackHome": "ホームに戻る"

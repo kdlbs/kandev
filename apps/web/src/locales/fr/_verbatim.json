@@ -255,6 +255,7 @@
   "task:envPanelBindingSecret": "French uses the same word or technical term for this UI label.",
   "task:startupRecoveryCauseLabel": "French uses the same word or technical term for this UI label.",
   "integrations:pullRequests": "French keeps the technical term \"pull requests\".",
+  "plugins:chatCardPageTitle": "French uses the same word or technical term for this UI label.",
   "task:workflowUsage.conversationTab": "French uses the same word or technical term for this UI label.",
   "task:workflowUsage.sessions": "French uses the same word or technical term for this UI label.",
   "task:workflowUsage.agents": "French uses the same word or technical term for this UI label.",

@@ -449,6 +449,7 @@
   "chatCardOpenPage": "開啟頁面",
   "tasksFrameNoTasks": "沒有任務",
   "chatCardPageRemoved": "頁面已移除。卡片仍在首頁上。",
+  "chatCardPageTitle": "頁面",
   "chatCardPageUnavailable": "此頁面無法使用。",
   "chatCardRemovePage": "移除頁面",
   "chatCardBackHome": "返回首頁"
