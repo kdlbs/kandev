@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
-	"github.com/kandev/kandev/internal/plugins"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,24 +41,25 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	}
 	create := with.mcpServer.ListTools()["create_home_card_kandev"]
 	for _, want := range []string{
-		"status recipe", "tasks recipe", "read-only", "open tasks", "located errors", "apply_home_card_kandev", "open Kandev window",
-		"StatusFrame", "TasksFrame", "TaskList", "TaskRow", "Columns", "Column", "Card", "CardHeader",
-		"CardTitle", "CardContent", "Badge", "Action", "Button", "Row", "imports", "style", "className",
+		"status, tasks, board, todo, notes, or summary", "types", "whole card API",
+		"Change a little, check, apply, say what to try",
 	} {
 		assert.Contains(t, create.Tool.Description, want)
+	}
+	for _, omitted := range []string{"StatusFrame", "TasksFrame", "TaskList", "TaskRow", "Columns", "Column", "CardHeader"} {
+		assert.NotContains(t, create.Tool.Description, omitted)
 	}
 	assert.NotContains(t, create.Tool.Description, "Nothing goes live")
 	check := with.mcpServer.ListTools()["check_home_card_kandev"]
 	for _, want := range []string{
-		"status recipe", "tasks recipe", "read-only", "open tasks", "located errors", "apply_home_card_kandev", "open Kandev window",
-		"StatusFrame", "TasksFrame", "TaskList", "TaskRow", "Columns", "Column", "style", "className",
-		plugins.TasksBoardExampleSource,
+		"same id", "located errors", "checked revision and digest", "For types", "card detail",
+		"Change a little, check, apply, say what to try",
 	} {
 		assert.Contains(t, check.Tool.Description, want)
 	}
 	recipeProperty, ok := toolInputProperties(t, with, "create_home_card_kandev")["recipe"].(map[string]interface{})
 	require.True(t, ok)
-	assert.Contains(t, recipeProperty["description"], "status or tasks")
+	assert.Contains(t, recipeProperty["description"], "status, tasks, board, todo, notes or summary")
 	assert.NotContains(t, check.Tool.Description, "Nothing goes live")
 	apply := with.mcpServer.ListTools()["apply_home_card_kandev"]
 	for _, want := range []string{
@@ -96,8 +96,8 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	}
 	list := with.mcpServer.ListTools()["list_home_cards_kandev"]
 	for name, want := range map[string][]string{
-		"create_home_card_kandev":   {"small card on the user's Home", "widget", "badge", "check_home_card_kandev"},
-		"check_home_card_kandev":    {"rename", "badge", "revision and digest"},
+		"create_home_card_kandev":   {"new Home card draft", "types", "whole card API"},
+		"check_home_card_kandev":    {"same id", "located errors", "revision and digest"},
 		"list_home_cards_kandev":    {"card on Home", "Undo", "rename", "undo", "latestFromThisChat", "titleShared", "ask which one"},
 		"apply_home_card_kandev":    {"Home card", "baseSelection", "rename"},
 		"undo_home_card_kandev":     {"undo", "revert", "remove", "Home card"},
@@ -112,6 +112,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	}
 	assert.Contains(t, create.Tool.Description, "located errors")
 	assert.Contains(t, list.Tool.Description, "whether Undo can restore the previous card")
+	assert.Contains(t, list.Tool.Description, "source, types and diagnostics")
 	for _, tool := range names {
 		properties := toolInputProperties(t, with, tool)
 		for _, identity := range []string{"task_id", "session_id", "workspace_id", "user_id", "owner_id", "execution_id"} {
