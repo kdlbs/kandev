@@ -37,6 +37,8 @@ func registerChatCardRoutes(api *gin.RouterGroup, ctrl *Controller) {
 	group := api.Group("/chat-card/v1")
 	group.GET("/state", ctrl.cardState)
 	group.GET("/module/:digest", ctrl.cardModule)
+	group.POST("/allow", ctrl.cardAllow)
+	group.POST("/decline", ctrl.cardDecline)
 	group.POST("/claim", ctrl.cardClaim)
 	group.POST("/entry", ctrl.cardEntry)
 	group.POST("/confirm", ctrl.cardConfirm)
@@ -140,6 +142,24 @@ func (c *Controller) cardModule(ctx *gin.Context) {
 	}
 	module, err := c.svc.cards.Module(viewer, ctx.Param("digest"))
 	cardBytes(ctx, module, err)
+}
+
+func (c *Controller) cardAllow(ctx *gin.Context) {
+	request, viewer, _, ok := c.cardMutation(ctx)
+	if !ok {
+		return
+	}
+	state, err := c.svc.cards.Allow(ctx.Request.Context(), viewer, request.Operation)
+	cardReply(ctx, state, err)
+}
+
+func (c *Controller) cardDecline(ctx *gin.Context) {
+	request, viewer, _, ok := c.cardMutation(ctx)
+	if !ok {
+		return
+	}
+	state, err := c.svc.cards.Decline(viewer, request.Operation)
+	cardReply(ctx, state, err)
 }
 
 func (c *Controller) cardClaim(ctx *gin.Context) {

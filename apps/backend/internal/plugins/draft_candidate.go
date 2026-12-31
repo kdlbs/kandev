@@ -13,6 +13,8 @@ type DraftCandidate struct {
 	Title    string
 	Digest   string
 	Module   []byte
+	// Data comes from the server's recipe, never from the request.
+	Data string
 }
 
 // Candidate returns the compiled module only when the author's current draft
@@ -27,9 +29,10 @@ func (s *DraftStore) Candidate(author Author, id string, revision int64, digest 
 	}
 	stale := &DraftConflictError{Reason: "check the current draft before applying it", CurrentRevision: record.Revision}
 	check := record.Check
-	if record.Revision != revision || record.Recipe != draftRecipeStatus || check == nil || !check.OK ||
+	spec, known := recipeRegistry[record.Recipe]
+	if record.Revision != revision || !known || check == nil || !check.OK ||
 		check.Revision != revision || check.Digest != digest ||
-		check.CompilerVersion != tscompiler.Version || check.RecipeVersion != statusRecipeVersion {
+		check.CompilerVersion != tscompiler.Version || check.RecipeVersion != spec.version {
 		return DraftCandidate{}, stale
 	}
 	module, err := os.ReadFile(s.candidatePath(record.ID))
@@ -38,5 +41,6 @@ func (s *DraftStore) Candidate(author Author, id string, revision int64, digest 
 	}
 	return DraftCandidate{
 		ID: record.ID, Revision: revision, Title: record.Title, Digest: digest, Module: module,
+		Data: spec.data,
 	}, nil
 }

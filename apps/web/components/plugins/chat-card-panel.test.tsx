@@ -1,9 +1,12 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatCardSnapshot } from "@/lib/plugins/chat-card";
 import { ChatCardPanel } from "./chat-card-panel";
+import { usePluginActionSurface } from "./plugin-action-surface";
 
 const FAILED_TEXT = "This card couldn't load. Undo the change, or ask the agent to fix it.";
+const OPEN_LARGER = "Open larger";
+const TASK_BOARD_TITLE = "Task board";
 
 function snap(overrides: Partial<ChatCardSnapshot> = {}): ChatCardSnapshot {
   return {
@@ -16,6 +19,7 @@ function snap(overrides: Partial<ChatCardSnapshot> = {}): ChatCardSnapshot {
     canUndo: true,
     failure: null,
     undoing: false,
+    answering: false,
     ...overrides,
   };
 }
@@ -25,6 +29,8 @@ function props(snapshot: ChatCardSnapshot) {
     snapshot,
     onUndo: vi.fn(),
     onRetry: vi.fn(),
+    onAllow: vi.fn(),
+    onDecline: vi.fn(),
     onBackToChat: vi.fn(),
     onBack: vi.fn(),
   };
@@ -102,5 +108,142 @@ describe("ChatCardPanel", () => {
     expect(undo.className).toContain("control-face");
     expect(container.querySelector('[data-slot="card"]')).toBeNull();
     expect(screen.getByTestId("chat-card-panel").className).toContain("px-4");
+  });
+});
+
+describe("ChatCardPanel approval", () => {
+  it("renders the approval text and buttons without Undo or a dialog", () => {
+    const p = props(
+      snap({
+        phase: "approval",
+        component: null,
+        canUndo: false,
+        title: TASK_BOARD_TITLE,
+        answering: false,
+      }),
+    );
+    const { rerender } = render(<ChatCardPanel {...p} />);
+    expect(screen.getByText(TASK_BOARD_TITLE)).not.toBeNull();
+    expect(
+      screen.getByText("This card can read the tasks you can see in this workspace."),
+    ).not.toBeNull();
+    const allow = screen.getByRole("button", { name: "Allow" });
+    const notNow = screen.getByRole("button", { name: "Not now" });
+    expect(allow.getAttribute("data-variant")).toBe("default");
+    expect(notNow.getAttribute("data-variant")).toBe("outline");
+    expect(allow.className).not.toContain("min-h-11");
+    expect(notNow.className).not.toContain("min-h-11");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(allow);
+    fireEvent.click(notNow);
+    expect(p.onAllow).toHaveBeenCalledTimes(1);
+    expect(p.onDecline).toHaveBeenCalledTimes(1);
+
+    rerender(<ChatCardPanel {...p} snapshot={{ ...p.snapshot, answering: true }} />);
+    expect((screen.getByRole("button", { name: "Allow" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect((screen.getByRole("button", { name: "Not now" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    expect(p.onAllow).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses touch-sized approval buttons in phone views", () => {
+    render(
+      <ChatCardPanel
+        {...props(
+          snap({
+            phase: "approval",
+            component: null,
+            canUndo: false,
+            title: TASK_BOARD_TITLE,
+          }),
+        )}
+        variant="phone-full"
+      />,
+    );
+    const allow = screen.getByRole("button", { name: "Allow" });
+    const notNow = screen.getByRole("button", { name: "Not now" });
+    expect(allow.className).toContain("min-h-11");
+    expect(notNow.className).toContain("min-h-11");
+    expect(screen.getByRole("button", { name: "Back" })).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+});
+
+function tasksSnapshot(overrides: Partial<ChatCardSnapshot> = {}): ChatCardSnapshot {
+  return snap({
+    title: TASK_BOARD_TITLE,
+    card: { id: "chat-1", draft: 1, title: TASK_BOARD_TITLE, digest: "digest-1", data: "tasks" },
+    component: () => <span data-testid="expand-body">Board body</span>,
+    ...overrides,
+  });
+}
+
+describe("ChatCardPanel open larger", () => {
+  it("shows Open larger only on desktop live task cards", () => {
+    const p = props(tasksSnapshot());
+    const { rerender } = render(<ChatCardPanel {...p} />);
+    const button = screen.getByRole("button", { name: OPEN_LARGER });
+    expect(button).not.toBeNull();
+    fireEvent.focus(button);
+    expect(screen.getByRole("tooltip").textContent).toContain(OPEN_LARGER);
+
+    rerender(<ChatCardPanel {...p} variant="phone" />);
+    expect(screen.queryByRole("button", { name: OPEN_LARGER })).toBeNull();
+    rerender(<ChatCardPanel {...p} variant="phone-full" />);
+    expect(screen.queryByRole("button", { name: OPEN_LARGER })).toBeNull();
+    rerender(<ChatCardPanel {...p} snapshot={tasksSnapshot({ phase: "approval" })} />);
+    expect(screen.queryByRole("button", { name: OPEN_LARGER })).toBeNull();
+    rerender(
+      <ChatCardPanel
+        {...p}
+        snapshot={tasksSnapshot({
+          card: { id: "chat-1", draft: 1, title: TASK_BOARD_TITLE, digest: "digest-1" },
+        })}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: OPEN_LARGER })).toBeNull();
+  });
+
+  it("opens a wide dialog with the title and the card in a desktop surface", () => {
+    const Probe = () => {
+      const surface = usePluginActionSurface();
+      return (
+        <span data-testid="expand-provider">
+          {surface?.presentation}:{surface?.surface}
+        </span>
+      );
+    };
+    const p = props(tasksSnapshot({ component: Probe }));
+    render(<ChatCardPanel {...p} />);
+    fireEvent.click(screen.getByRole("button", { name: OPEN_LARGER }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(TASK_BOARD_TITLE)).not.toBeNull();
+    expect(within(dialog).getByTestId("expand-provider").textContent).toBe("desktop:composer");
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    expect(dialog.className).toContain("sm:max-w-5xl");
+    expect(dialog.className).toContain("max-h-[85vh]");
+    expect(dialog.className).toContain("overflow-y-auto");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps the error boundary and retry inside the dialog", () => {
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    const crash = () => {
+      throw new Error("dialog render failed");
+    };
+    const p = props(tasksSnapshot({ component: crash }));
+    render(<ChatCardPanel {...p} />);
+    fireEvent.click(screen.getByRole("button", { name: OPEN_LARGER }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("alert").textContent).toBe(FAILED_TEXT);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
+    expect(p.onRetry).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalled();
   });
 });

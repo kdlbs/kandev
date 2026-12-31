@@ -13,6 +13,8 @@ import {
   retryChatCard,
   useChatCard,
   undoChatCard,
+  allowChatCard,
+  declineChatCard,
   type ChatCardSnapshot,
   type ChatCardState,
 } from "./chat-card";
@@ -122,6 +124,26 @@ function installBackend(backend: Backend): void {
         revision: backend.state.revision + 1,
         canUndo: false,
         last: { operation: "undo-op", kind: "rollback", status: "removed" },
+      };
+      return { value: structuredClone(backend.state) };
+    }
+    if (path === "allow") {
+      const pending = backend.state.pending!;
+      backend.state.pending = {
+        operation: pending.operation,
+        kind: pending.kind,
+        target: pending.target,
+        claimed: pending.claimed,
+      };
+      return { value: structuredClone(backend.state) };
+    }
+    if (path === "decline") {
+      const pending = backend.state.pending!;
+      backend.state = {
+        revision: backend.state.revision,
+        card: backend.state.card,
+        canUndo: backend.state.canUndo,
+        last: { operation: pending.operation, kind: pending.kind, status: "declined" },
       };
       return { value: structuredClone(backend.state) };
     }
@@ -456,8 +478,8 @@ describe("refused trial 403", () => {
     await waitFor(() => expect(backend.calls.some((call) => call.path === "claim")).toBe(true));
     await waitFor(() => expect(snapshot().state?.last?.reason).toBe("refused"));
     expect(snapshot().phase).toBe("live");
-    expect(snapshot().title).toBe("Old card");
-    expect(snapshot().card?.digest).toBe("old-digest");
+    expect(snapshot().title).toBe(OLD_CARD.title);
+    expect(snapshot().card?.digest).toBe(OLD_CARD.digest);
     expect(vi.mocked(unloadPlugin)).not.toHaveBeenCalled();
     expect(backend.stateReads).toBeGreaterThanOrEqual(3);
   });
@@ -479,6 +501,85 @@ describe("refused trial 403", () => {
     expect(snapshot().phase).toBe("live");
     expect(snapshot().title).toBe("Old card");
     expect(vi.mocked(unloadPlugin)).not.toHaveBeenCalled();
+  });
+});
+
+describe("card approval", () => {
+  const approvalTarget = { ...TARGET, title: "Task board", data: "tasks" };
+
+  function approvalBackend(extra: Partial<ChatCardState> = {}) {
+    return makeBackend({
+      revision: 0,
+      canUndo: false,
+      pending: {
+        operation: "op-approval",
+        kind: "apply",
+        target: approvalTarget,
+        claimed: false,
+        needsApproval: true,
+      },
+      ...extra,
+    });
+  }
+
+  it("waits for approval without claiming and titles the pending target", async () => {
+    const backend = approvalBackend();
+    installBackend(backend);
+    mockLoader({});
+    start();
+    await waitFor(() => expect(snapshot().phase).toBe("approval"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(snapshot().title).toBe("Task board");
+    expect(snapshot().answering).toBe(false);
+    expect(snapshot().component).toBeNull();
+    expect(backend.calls).toHaveLength(0);
+    expect(backend.entries).toBe(0);
+  });
+
+  it("posts allow with the operation, shows answering, then claims and goes live", async () => {
+    const backend = approvalBackend();
+    installBackend(backend);
+    mockLoader({});
+    const gate = Promise.withResolvers<void>();
+    const original = vi.mocked(fetchJson).getMockImplementation()!;
+    vi.mocked(fetchJson).mockImplementation(async (url, options) => {
+      if (String(url).includes("/allow")) await gate.promise;
+      return original(url, options);
+    });
+    start();
+    await waitFor(() => expect(snapshot().phase).toBe("approval"));
+    const allowing = allowChatCard();
+    await waitFor(() => expect(snapshot().answering).toBe(true));
+    gate.resolve();
+    await allowing;
+    await waitFor(() => expect(snapshot().phase).toBe("live"));
+    expect(snapshot().answering).toBe(false);
+    expect(snapshot().card?.digest).toBe("digest-1");
+    expect(backend.calls.find((call) => call.path === "allow")?.body).toMatchObject({
+      workspaceId: "ws-1",
+      operation: "op-approval",
+    });
+    const paths = backend.calls.map((call) => call.path);
+    expect(paths).toContain("claim");
+    expect(paths.indexOf("allow")).toBeLessThan(paths.indexOf("claim"));
+    expect(paths).toContain("confirm");
+    expect(backend.entries).toBe(1);
+  });
+
+  it("declines without claiming and keeps the previous live card", async () => {
+    const backend = approvalBackend({ revision: 2, card: OLD_CARD, canUndo: true });
+    installBackend(backend);
+    mockLoader({});
+    start();
+    await waitFor(() => expect(snapshot().phase).toBe("approval"));
+    await declineChatCard();
+    await waitFor(() => expect(snapshot().phase).toBe("live"));
+    expect(snapshot().title).toBe(OLD_CARD.title);
+    expect(snapshot().card?.digest).toBe(OLD_CARD.digest);
+    expect(snapshot().state?.last?.status).toBe("declined");
+    expect(backend.calls.map((call) => call.path)).toEqual(["decline"]);
+    expect(backend.calls[0]?.body).toMatchObject({ workspaceId: "ws-1", operation: "op-approval" });
+    expect(backend.entries).toBe(0);
   });
 });
 

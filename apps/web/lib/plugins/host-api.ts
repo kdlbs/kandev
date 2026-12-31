@@ -128,7 +128,7 @@ import { TaskRowIndicator } from "@/components/integrations/task-row-indicator";
 import { IntegrationChangeRequestStatus } from "@/components/integrations/integration-change-request-status";
 import { PluginAction, PluginActionGroup } from "@/components/plugins/plugin-action";
 import { PluginActionMenu } from "@/components/plugins/plugin-action-menu";
-import { RecipeStatusFrame } from "@/components/plugins/recipe-status-frame";
+import { RECIPE_UI } from "@/components/plugins/recipe-ui";
 import { IntegrationIcon } from "@/components/integrations/integration-icon";
 import { TaskChangeRequestLinkForm } from "@/components/integrations/task-change-request-link-form";
 import { IntegrationAuthStatusBanner } from "@/components/integrations/auth-status-banner";
@@ -331,7 +331,7 @@ const PLUGIN_UI: PluginUIApi & Record<string, unknown> = {
   SheetTrigger,
   Skeleton,
   Spinner,
-  StatusFrame: RecipeStatusFrame,
+  ...RECIPE_UI,
   Switch,
   Table,
   TableBody,

@@ -52,8 +52,8 @@ var (
 	ErrInvalidPluginID = errors.New("invalid plugin id")
 )
 
-// RecipeChecker compiles the starter status recipe against the host contract
-// and emits one self-contained plugin bundle. It never executes view code.
+// RecipeChecker compiles a recipe view against its host contract and emits
+// one self-contained plugin bundle. It never executes view code.
 type RecipeChecker struct {
 	compiler recipeCompiler
 	sem      chan struct{}
@@ -90,12 +90,12 @@ type CheckDiagnostic struct {
 	Retryable bool   `json:"retryable"`
 }
 
-// Check compiles one view for pluginID. Compiler failures are diagnostics;
-// cancellation and unexpected failures are returned as errors.
-func (c *RecipeChecker) Check(ctx context.Context, pluginID string, source []byte) (result CheckResult, err error) {
+// Check compiles one view for pluginID with the named recipe. Compiler
+// failures are diagnostics; cancellation and unexpected failures are returned
+// as errors.
+func (c *RecipeChecker) Check(ctx context.Context, pluginID, recipe string, source []byte) (result CheckResult, err error) {
 	started := time.Now()
 	phase, outcome := phaseRecipe, outcomeError
-	result = CheckResult{CompilerVersion: tscompiler.Version, RecipeVersion: statusRecipeVersion}
 	defer func() {
 		c.log.Info("plugin view check",
 			zap.String("phase", phase),
@@ -109,6 +109,11 @@ func (c *RecipeChecker) Check(ctx context.Context, pluginID string, source []byt
 	if !validRecipePluginID(pluginID) {
 		return CheckResult{}, ErrInvalidPluginID
 	}
+	spec, err := lookupRecipe(recipe)
+	if err != nil {
+		return CheckResult{}, err
+	}
+	result = CheckResult{CompilerVersion: tscompiler.Version, RecipeVersion: spec.version}
 	select {
 	case c.sem <- struct{}{}:
 		defer func() { <-c.sem }()
@@ -116,19 +121,19 @@ func (c *RecipeChecker) Check(ctx context.Context, pluginID string, source []byt
 		outcome = outcomeCanceled
 		return CheckResult{}, ctx.Err()
 	}
-	result, phase, outcome, err = c.checkLocked(ctx, pluginID, source)
+	result, phase, outcome, err = c.checkLocked(ctx, pluginID, spec, source)
 	return result, err
 }
 
-func (c *RecipeChecker) checkLocked(ctx context.Context, pluginID string, source []byte) (CheckResult, string, string, error) {
-	result := CheckResult{CompilerVersion: tscompiler.Version, RecipeVersion: statusRecipeVersion}
+func (c *RecipeChecker) checkLocked(ctx context.Context, pluginID string, spec recipeSpec, source []byte) (CheckResult, string, string, error) {
+	result := CheckResult{CompilerVersion: tscompiler.Version, RecipeVersion: spec.version}
 	if diags := sourceRuleDiagnostics(source); len(diags) > 0 {
 		result.Diagnostics = diags
 		return result, phaseRecipe, outcomeFailed, nil
 	}
 	compiled, err := c.compiler.Compile(ctx, map[string][]byte{
-		"status.d.ts": statusRecipeDTS,
-		viewFileName:  source,
+		spec.name + ".d.ts": spec.dts,
+		viewFileName:        source,
 	})
 	if err != nil {
 		diag, ok := compilerErrorDiagnostic(err)
@@ -142,7 +147,7 @@ func (c *RecipeChecker) checkLocked(ctx context.Context, pluginID string, source
 		result.Diagnostics = compileDiagnostics(compiled.Log)
 		return result, result.Diagnostics[0].Phase, outcomeFailed, nil
 	}
-	module, diags := buildRecipeModule(pluginID, compiled.Output["view.js"])
+	module, diags := buildRecipeModule(pluginID, compiled.Output["view.js"], spec)
 	if len(diags) > 0 {
 		result.Diagnostics = diags
 		return result, phaseRecipe, outcomeFailed, nil
@@ -665,7 +670,8 @@ func decodeUnicodeEscape(src string) (string, int) {
 var reservedViewNames = map[string]bool{
 	"host": true, "React": true, "registry": true, "openChat": true, "statusResource": true,
 	"StatusFrame": true, "Card": true, "CardHeader": true, "CardTitle": true, "CardContent": true,
-	"Badge": true, "Action": true, "Button": true, "Row": true,
+	"Badge": true, "Action": true, "Button": true, "Row": true, "TasksFrame": true, "TaskList": true,
+	"TaskRow": true, "Columns": true, "Column": true, "tasksResource": true, "openTask": true,
 }
 
 func validViewFunctionName(name string) bool {
@@ -682,12 +688,12 @@ var literalColourPattern = regexp.MustCompile(`(?i)^(#([0-9a-f]{3}|[0-9a-f]{4}|[
 
 var jsIdentifierPattern = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
 
-func buildRecipeModule(pluginID string, viewJS []byte) ([]byte, []CheckDiagnostic) {
+func buildRecipeModule(pluginID string, viewJS []byte, spec recipeSpec) ([]byte, []CheckDiagnostic) {
 	tokens, err := tokenizeJS(string(viewJS))
 	if err != nil {
 		return nil, []CheckDiagnostic{tokenErrorDiagnostic(err)}
 	}
-	if diags := viewStructureDiagnostics(tokens); len(diags) > 0 {
+	if diags := viewStructureDiagnostics(tokens, spec); len(diags) > 0 {
 		return nil, diags
 	}
 	function, name, ok := stripDefaultExport(string(viewJS))
@@ -696,7 +702,7 @@ func buildRecipeModule(pluginID string, viewJS []byte) ([]byte, []CheckDiagnosti
 	}
 	idJSON, _ := json.Marshal(pluginID)
 	pathJSON, _ := json.Marshal("/plugins/" + pluginID)
-	module := fmt.Sprintf(recipeModuleTemplate, idJSON, indentBlock(function, "    "), pathJSON, name)
+	module := fmt.Sprintf(spec.moduleTemplate, idJSON, indentBlock(function, "    "), pathJSON, name)
 	return []byte(module), nil
 }
 
@@ -729,7 +735,7 @@ func recipeStructureDiag(code, message string) CheckDiagnostic {
 	return CheckDiagnostic{Phase: phaseRecipe, File: viewFileName, Code: code, Message: message}
 }
 
-func viewStructureDiagnostics(tokens []jsToken) []CheckDiagnostic {
+func viewStructureDiagnostics(tokens []jsToken, spec recipeSpec) []CheckDiagnostic {
 	var diags []CheckDiagnostic
 	bodyStart, bodyEnd, name, shaped := topLevelFunction(tokens)
 	if !shaped || !jsIdentifierPattern.MatchString(name) {
@@ -738,8 +744,8 @@ func viewStructureDiagnostics(tokens []jsToken) []CheckDiagnostic {
 		if !validViewFunctionName(name) {
 			diags = append(diags, recipeStructureDiag("reserved_name", "Use a function name that starts with a capital letter and is not a host name"))
 		}
-		if !identifierInRange(tokens, bodyStart, bodyEnd, "StatusFrame") {
-			diags = append(diags, recipeStructureDiag("missing_status_frame", "The view must render StatusFrame"))
+		if !identifierInRange(tokens, bodyStart, bodyEnd, spec.frameName) {
+			diags = append(diags, recipeStructureDiag(spec.missingFrameCode, spec.missingFrameMessage))
 		}
 	}
 	seen := map[string]bool{}

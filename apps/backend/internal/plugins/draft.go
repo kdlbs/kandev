@@ -30,7 +30,7 @@ type DraftStore struct {
 }
 
 type draftChecker interface {
-	Check(ctx context.Context, pluginID string, source []byte) (CheckResult, error)
+	Check(ctx context.Context, pluginID, recipe string, source []byte) (CheckResult, error)
 }
 
 const (
@@ -40,6 +40,7 @@ const (
 	draftRecordName    = "record.json"
 	draftCandidateName = "candidate.js"
 	draftRecipeStatus  = "status"
+	draftRecipeTasks   = "tasks"
 	draftMaxPerAuthor  = 50
 	draftMaxRevisions  = 20
 	draftMaxTitleRunes = 80
@@ -208,7 +209,7 @@ func draftCheckPayloadHash(req DraftCheckRequest) string {
 	return draftPayloadHash("check", req.ID, strconv.FormatInt(req.BaseDraft, 10), req.Title, req.Source)
 }
 
-// CreateDraft creates one draft from the starter status recipe.
+// CreateDraft creates one draft from a starter recipe.
 func (s *DraftStore) CreateDraft(_ context.Context, author Author, req DraftCreateRequest) (any, error) {
 	if err := validateDraftAuthor(author); err != nil {
 		return nil, err
@@ -220,9 +221,10 @@ func (s *DraftStore) CreateDraft(_ context.Context, author Author, req DraftCrea
 	if err != nil {
 		return nil, err
 	}
-	if req.Recipe != draftRecipeStatus {
-		return nil, draftValidation("only the status recipe is available")
+	if req.Recipe != draftRecipeStatus && req.Recipe != draftRecipeTasks {
+		return nil, draftValidation("recipe must be status or tasks")
 	}
+	spec := recipeRegistry[req.Recipe]
 	payloadHash := draftPayloadHash("create", title, req.Recipe)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -248,13 +250,13 @@ func (s *DraftStore) CreateDraft(_ context.Context, author Author, req DraftCrea
 		},
 		Title: title, Recipe: req.Recipe, Revision: 1, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := s.createDraftFiles(record, statusRecipeStarter); err != nil {
+	if err := s.createDraftFiles(record, spec.starter); err != nil {
 		_ = os.RemoveAll(s.draftPath(id))
 		return nil, err
 	}
 	result := DraftCreateResult{
-		ID: id, Revision: 1, Title: title, Recipe: req.Recipe, Source: string(statusRecipeStarter),
-		SDKVersion: draftPluginSDKVer, CompilerVersion: tscompiler.Version, RecipeVersion: statusRecipeVersion,
+		ID: id, Revision: 1, Title: title, Recipe: req.Recipe, Source: string(spec.starter),
+		SDKVersion: draftPluginSDKVer, CompilerVersion: tscompiler.Version, RecipeVersion: spec.version,
 	}
 	if err := s.storeReceipt(author, "create", req.RequestID, payloadHash, result); err != nil {
 		_ = os.RemoveAll(s.draftPath(id))
@@ -336,7 +338,7 @@ func (s *DraftStore) CheckDraft(ctx context.Context, author Author, req DraftChe
 	if err != nil || done {
 		return result, err
 	}
-	checkResult, err := s.checker.Check(ctx, saved.ID, []byte(req.Source))
+	checkResult, err := s.checker.Check(ctx, saved.ID, saved.Recipe, []byte(req.Source))
 	if err != nil {
 		return nil, err
 	}

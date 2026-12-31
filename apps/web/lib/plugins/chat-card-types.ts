@@ -1,16 +1,24 @@
 import type { ComponentType } from "react";
 
-export type ChatCardVersion = { id: string; draft: number; title: string; digest: string };
+export type ChatCardVersion = {
+  id: string;
+  draft: number;
+  title: string;
+  digest: string;
+  data?: string;
+};
 export type ChatCardPending = {
   operation: string;
   kind: "apply" | "rollback";
   target: ChatCardVersion;
   claimed: boolean;
+  needsApproval?: boolean;
+  note?: string;
 };
 export type ChatCardLast = {
   operation: string;
   kind: "apply" | "rollback";
-  status: "pending" | "applied" | "restored" | "removed" | "failed" | "expired";
+  status: "pending" | "applied" | "restored" | "removed" | "failed" | "expired" | "declined";
   reason?: string;
 };
 export type ChatCardState = {
@@ -25,6 +33,7 @@ export type ChatCardPhase =
   | "loading"
   | "live"
   | "applying"
+  | "approval"
   | "failed"
   | "offline"
   | "removed";
@@ -39,6 +48,7 @@ export type ChatCardSnapshot = {
   canUndo: boolean;
   failure: ChatCardFailure | null;
   undoing: boolean;
+  answering: boolean;
 };
 
 export const EMPTY_CHAT_CARD_SNAPSHOT: ChatCardSnapshot = {
@@ -51,4 +61,5 @@ export const EMPTY_CHAT_CARD_SNAPSHOT: ChatCardSnapshot = {
   canUndo: false,
   failure: null,
   undoing: false,
+  answering: false,
 };

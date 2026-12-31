@@ -1,0 +1,268 @@
+"use client";
+
+import { useSyncExternalStore, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { Alert, AlertDescription } from "@kandev/ui/alert";
+import { Button } from "@kandev/ui/button";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@kandev/ui/empty";
+import { Skeleton } from "@kandev/ui/skeleton";
+import { cn } from "@kandev/ui/utils";
+import type {
+  PluginDataActivity,
+  PluginDataOpenTask,
+  PluginDataOpenTasks,
+  PluginDataOpenTasksResource,
+  PluginDataResult,
+} from "@kdlbs/plugin-sdk";
+import type { TaskRowData, TaskStep } from "./recipe-tasks-layout";
+import { RecipeErrorAlert } from "./recipe-error-alert";
+import { useTouchTargets } from "./use-touch-targets";
+
+export type { TaskRowData, TaskStep } from "./recipe-tasks-layout";
+
+export type TasksView = {
+  readonly tasks: readonly TaskRowData[];
+  readonly steps: readonly TaskStep[];
+  openTask: (id: string) => void;
+};
+
+export type TasksFrameProps = {
+  resource: PluginDataOpenTasksResource;
+  onOpenTask: (id: string) => Promise<PluginDataResult>;
+  onStart: () => void;
+  children: (view: TasksView) => ReactNode;
+};
+
+const OPEN_TASKS_MAX = 200;
+
+const STATE_LABEL_KEYS: Record<string, string> = {
+  CREATED: "tasksFrameStateCreated",
+  SCHEDULING: "tasksFrameStateScheduling",
+  TODO: "tasksFrameStateTodo",
+  IN_PROGRESS: "tasksFrameStateInProgress",
+  REVIEW: "tasksFrameStateReview",
+  BLOCKED: "tasksFrameStateBlocked",
+  WAITING_FOR_INPUT: "tasksFrameStateWaitingForInput",
+  COMPLETED: "tasksFrameStateCompleted",
+  FAILED: "tasksFrameStateFailed",
+  CANCELLED: "tasksFrameStateCancelled",
+};
+
+const ACTIVITY_LABEL_KEYS: Record<PluginDataActivity, string> = {
+  working: "tasksFrameActivityWorking",
+  background: "tasksFrameActivityBackground",
+  waiting: "tasksFrameActivityWaiting",
+  "": "",
+};
+
+function groupSteps(tasks: readonly TaskRowData[], noStepLabel: string): readonly TaskStep[] {
+  const groups = new Map<
+    string,
+    { name: string; order: number; tasks: TaskRowData[]; noStep: boolean }
+  >();
+  for (const task of tasks) {
+    const group = groups.get(task.stepName);
+    if (group) {
+      group.tasks.push(task);
+      group.order = Math.min(group.order, task.stepOrder);
+      continue;
+    }
+    const noStep = task.stepName === "";
+    groups.set(task.stepName, {
+      name: noStep ? noStepLabel : task.stepName,
+      order: task.stepOrder,
+      tasks: [task],
+      noStep,
+    });
+  }
+  return [...groups.values()]
+    .sort((a, b) => {
+      if (a.noStep !== b.noStep) return a.noStep ? 1 : -1;
+      return a.order - b.order || a.name.localeCompare(b.name);
+    })
+    .map(({ name, order, tasks: grouped }) => ({ name, order, tasks: grouped }));
+}
+
+function TasksLoading() {
+  return (
+    <div className="flex flex-col gap-2" aria-busy="true">
+      <Skeleton className="h-5 w-36" />
+      <Skeleton className="h-16 w-full" />
+      <Skeleton className="h-16 w-full" />
+    </div>
+  );
+}
+
+function TasksEmpty({ onStart }: { onStart: () => void }) {
+  const { t } = useTranslation("plugins");
+  const touchTargets = useTouchTargets();
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>{t("tasksFrameEmptyTitle")}</EmptyTitle>
+        <EmptyDescription>{t("tasksFrameEmptyDescription")}</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button onClick={onStart} className={cn(touchTargets && "min-h-11")}>
+          {t("tasksFrameOpenChat")}
+        </Button>
+      </EmptyContent>
+    </Empty>
+  );
+}
+
+function TasksError({
+  title,
+  description,
+  resource,
+}: {
+  title: string;
+  description: string;
+  resource: PluginDataOpenTasksResource;
+}) {
+  const { t } = useTranslation("plugins");
+  return (
+    <RecipeErrorAlert
+      title={title}
+      description={description}
+      retryLabel={t("tasksFrameRetry")}
+      onRetry={() => void resource.refetch()}
+    />
+  );
+}
+
+function rowData(item: PluginDataOpenTask, t: (key: string) => string): TaskRowData {
+  const activityKey = ACTIVITY_LABEL_KEYS[item.activity] ?? "";
+  return {
+    id: item.id,
+    title: item.title,
+    stateLabel: t(STATE_LABEL_KEYS[item.state] ?? "tasksFrameStateUnknown"),
+    stepName: item.stepName,
+    stepOrder: item.stepOrder,
+    activityLabel: activityKey ? t(activityKey) : "",
+    updatedAt: item.version,
+  };
+}
+
+function errorCopy(
+  code: "denied" | "offline" | "unavailable" | "invalidCursor",
+  t: (key: string) => string,
+): { title: string; description: string } {
+  if (code === "offline") {
+    return {
+      title: t("tasksFrameOfflineTitle"),
+      description: t("tasksFrameOfflineDescription"),
+    };
+  }
+  if (code === "denied") {
+    return {
+      title: t("tasksFrameDeniedTitle"),
+      description: t("tasksFrameDeniedDescription"),
+    };
+  }
+  return { title: t("tasksFrameErrorTitle"), description: t("tasksFrameErrorDescription") };
+}
+
+function TasksFooter({
+  value,
+  shown,
+  resource,
+}: {
+  value: PluginDataOpenTasks;
+  shown: number;
+  resource: PluginDataOpenTasksResource;
+}) {
+  const { t } = useTranslation("plugins");
+  const touchTargets = useTouchTargets();
+  if (value.total <= shown) return null;
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-1">
+      {shown < OPEN_TASKS_MAX ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className={cn(touchTargets && "min-h-11")}
+          onClick={() => void resource.loadMore()}
+        >
+          {t("tasksFrameLoadMore")}
+        </Button>
+      ) : (
+        <p className="text-xs text-muted-foreground">{t("tasksFrameFirstLimit")}</p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        {t("tasksFrameShowing", { shown, total: value.total })}
+      </p>
+    </div>
+  );
+}
+
+export function TasksFrame({ resource, onOpenTask, onStart, children }: TasksFrameProps) {
+  const { t } = useTranslation("plugins");
+  const touchTargets = useTouchTargets();
+  const [openFailed, setOpenFailed] = useState(false);
+  const snapshot = useSyncExternalStore(
+    resource.subscribe,
+    resource.getSnapshot,
+    resource.getSnapshot,
+  );
+  const value = snapshot.kind === "ready" ? snapshot.value : null;
+  const tasks: readonly TaskRowData[] = value ? value.items.map((item) => rowData(item, t)) : [];
+  const steps = groupSteps(tasks, t("tasksFrameNoStep"));
+  const openTask = (id: string) => {
+    let pending: Promise<PluginDataResult>;
+    try {
+      pending = onOpenTask(id);
+    } catch {
+      setOpenFailed(true);
+      return;
+    }
+    void pending
+      .then((result) => {
+        if (result !== "ok") setOpenFailed(true);
+      })
+      .catch(() => setOpenFailed(true));
+  };
+  const isReady = snapshot.kind === "ready";
+  const showList = isReady && tasks.length > 0;
+  let errorTitle = "";
+  let errorDescription = "";
+  if (snapshot.kind === "error") {
+    const copy = errorCopy(snapshot.code, t);
+    errorTitle = copy.title;
+    errorDescription = copy.description;
+  }
+  return (
+    <section
+      className="@container/tasks flex min-w-0 flex-col gap-3"
+      aria-label={t("tasksFrameLabel")}
+    >
+      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {value ? t("tasksFrameCount", { count: value.total }) : ""}
+      </span>
+      {openFailed ? (
+        <Alert>
+          <AlertDescription className="flex items-center justify-between gap-2">
+            <span>{t("tasksFrameOpenFailed")}</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn(touchTargets && "min-h-11")}
+              onClick={() => setOpenFailed(false)}
+            >
+              {t("tasksFrameDismiss")}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {snapshot.kind === "loading" ? <TasksLoading /> : null}
+      {snapshot.kind === "error" ? (
+        <TasksError title={errorTitle} description={errorDescription} resource={resource} />
+      ) : null}
+      {isReady && tasks.length === 0 ? <TasksEmpty onStart={onStart} /> : null}
+      {showList ? children({ tasks, steps, openTask }) : null}
+      {showList && value ? (
+        <TasksFooter value={value} shown={tasks.length} resource={resource} />
+      ) : null}
+    </section>
+  );
+}

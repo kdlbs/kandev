@@ -6,16 +6,13 @@ import { ApiError } from "@/lib/api/client";
 import { generateUUID } from "@/lib/utils";
 import type { AppState } from "@/lib/state/store";
 import { buildHostApi } from "./host-api";
-import {
-  ReviewedPluginLoadError,
-  loadReviewedPlugin,
-  unloadPlugin,
-  type PluginHostFactory,
-} from "./host";
+import { ReviewedPluginLoadError, unloadPlugin, type PluginHostFactory } from "./host";
 import { renderOffscreenOnce } from "./chat-card-preview";
+import { startReviewedModule } from "./chat-card-module";
 import { fetchCardEntry, fetchCardModule, fetchCardState, postCardValue } from "./chat-card-api";
 import { TrialConfirmError, confirmTrialChange } from "./chat-card-confirm";
 import { requestUndo } from "./chat-card-undo";
+import { requestCardApproval } from "./chat-card-approval";
 import { focusHomeComposer } from "./chat-card-focus";
 import {
   EMPTY_CHAT_CARD_SNAPSHOT,
@@ -73,6 +70,7 @@ type Session = {
   trial: TrialRun | null;
   removedOperation: string | null;
   undoing: boolean;
+  answering: boolean;
   pollTimer: ReturnType<typeof setTimeout> | null;
   unsubscribeHint: (() => void) | null;
 };
@@ -218,6 +216,7 @@ export function startChatCard(options: {
     trial: null,
     removedOperation: null,
     undoing: false,
+    answering: false,
     pollTimer: null,
     unsubscribeHint: null,
   };
@@ -235,49 +234,6 @@ export function setChatCardConnected(connected: boolean): void {
   session.connected = connected;
   publishSession(session);
   if (connected) void refreshChatCard();
-}
-
-type ModuleOptions = {
-  signal: AbortSignal;
-  trial?: { render: (component: ComponentType) => Promise<void>; confirm: () => Promise<void> };
-};
-
-async function startReviewedModule(
-  session: Session,
-  card: ChatCardVersion,
-  response: Response,
-  options: ModuleOptions,
-): Promise<ComponentType> {
-  const type = response.headers.get("content-type") ?? "";
-  if (!type.startsWith("text/javascript")) {
-    throw new ReviewedPluginLoadError("load", new Error("Invalid card module"));
-  }
-  const blob = await response.blob();
-  if (options.signal.aborted) throw new DOMException("Aborted", "AbortError");
-  const url = URL.createObjectURL(blob);
-  let component: ComponentType | null = null;
-  try {
-    await loadReviewedPlugin(
-      { id: card.id, name: card.title, bundleUrl: url },
-      session.hostFactory,
-      {
-        signal: options.signal,
-        preview: async (routes) => {
-          const route = routes.find((item) => item.path === `/plugins/${card.id}`) ?? routes[0];
-          if (!route) throw new Error("Card module did not register a route");
-          component = route.Component;
-          if (options.trial) await options.trial.render(route.Component);
-        },
-        confirm: async () => {
-          if (options.trial) await options.trial.confirm();
-        },
-      },
-    );
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-  if (!component) throw new ReviewedPluginLoadError("start", new Error("Missing card route"));
-  return component;
 }
 
 function ensureLiveModule(session: Session, card: ChatCardVersion): void {
@@ -310,7 +266,10 @@ function isStaleModuleLoad(session: Session, load: ModuleLoad): boolean {
 async function runLiveModuleLoad(session: Session, card: ChatCardVersion, load: ModuleLoad) {
   try {
     const response = await fetchCardModule(session.workspaceId, card.digest, load.abort.signal);
-    const component = await startReviewedModule(session, card, response, {
+    const component = await startReviewedModule({
+      card,
+      hostFactory: session.hostFactory,
+      response,
       signal: load.abort.signal,
     });
     if (isStaleModuleLoad(session, load)) return;
@@ -503,7 +462,10 @@ async function runTrialModule(session: Session, step: TrialStep): Promise<void> 
   const { token, trial, claim, entry, target } = step;
   let confirmed: ChatCardState | null = null;
   try {
-    const component = await startReviewedModule(session, target, entry, {
+    const component = await startReviewedModule({
+      card: target,
+      hostFactory: session.hostFactory,
+      response: entry,
       signal: trial.abort.signal,
       trial: {
         render: (candidate) => renderOffscreenOnce(candidate),
@@ -549,7 +511,8 @@ async function runTrialModule(session: Session, step: TrialStep): Promise<void> 
 
 function maybeStartTrial(session: Session, state: ChatCardState): void {
   const pending = state.pending;
-  if (!pending || pending.claimed || session.trial || !session.connected) return;
+  if (!pending || pending.needsApproval || pending.claimed || session.trial || !session.connected)
+    return;
   const token = session.token;
   session.trial = {
     operation: pending.operation,
@@ -607,6 +570,34 @@ export async function undoChatCard(): Promise<void> {
   publishSession(session);
   void refreshChatCard();
 }
+
+async function answerChatCard(decision: "allow" | "decline"): Promise<void> {
+  const session = current;
+  const pending = session?.state?.pending;
+  if (!session || !session.connected || !pending?.needsApproval || session.answering) return;
+  session.answering = true;
+  publishSession(session);
+  const token = session.token;
+  const result = await requestCardApproval(decision, session.workspaceId, pending.operation);
+  if (!isCurrentToken(session, token)) return;
+  session.answering = false;
+  if (result.forbidden) {
+    loseAccess(session);
+    return;
+  }
+  const next = result.state;
+  if (!next) {
+    publishSession(session);
+    void refreshChatCard();
+    return;
+  }
+  applyServerState(session, next);
+  publishSession(session);
+  maybeStartTrial(session, next);
+}
+
+export const allowChatCard = (): Promise<void> => answerChatCard("allow");
+export const declineChatCard = (): Promise<void> => answerChatCard("decline");
 
 export function dismissRemovedCard(): void {
   const session = current;

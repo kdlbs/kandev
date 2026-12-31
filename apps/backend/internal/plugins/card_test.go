@@ -510,7 +510,7 @@ func TestPrivateTrialScopingModuleAndTamper(t *testing.T) {
 // through the real DraftStore candidate path.
 func TestPrivateTrialRealDraftStoreChecks(t *testing.T) {
 	pluginsDir := t.TempDir()
-	checker := &fakeDraftChecker{fn: func(_ context.Context, _ string, source []byte) (CheckResult, error) {
+	checker := &fakeDraftChecker{fn: func(_ context.Context, _, _ string, source []byte) (CheckResult, error) {
 		module := []byte("module:" + string(source))
 		return CheckResult{
 			OK: true, Module: module, Digest: testDigest(module),

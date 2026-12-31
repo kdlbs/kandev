@@ -41,6 +41,11 @@ function compilerRoot(backend: BackendContext): string {
 
 function fakeCompilerScript(): string {
   const starter = fs.readFileSync(path.join(COMPILER_FIXTURES, "starter-view.js"), "utf8");
+  const board = fs.readFileSync(path.join(COMPILER_FIXTURES, "tasks-board-view.js"), "utf8");
+  const tasksStarter = fs.readFileSync(
+    path.join(COMPILER_FIXTURES, "tasks-starter-view.js"),
+    "utf8",
+  );
   const crash = fs.readFileSync(path.join(COMPILER_FIXTURES, "render-crash-view.js"), "utf8");
   const write = (fixture: string) =>
     [
@@ -66,6 +71,14 @@ function fakeCompilerScript(): string {
     "    ;;",
     "  *boom.call*)",
     write(crash),
+    "    exit 0",
+    "    ;;",
+    "  *'<Columns>'*)",
+    write(board),
+    "    exit 0",
+    "    ;;",
+    "  *'<TaskList>'*)",
+    write(tasksStarter),
     "    exit 0",
     "    ;;",
     "esac",
@@ -220,6 +233,7 @@ export async function createSoloChat(
   backend: BackendContext,
   workspaceId: string,
   profileId: string,
+  options: { recipe?: "status" | "tasks"; title?: string } = {},
 ): Promise<SoloChat> {
   installFakeCompiler(backend);
   const created = await context.request.post(
@@ -231,8 +245,8 @@ export async function createSoloChat(
         title: "Solo chat",
         prompt: `e2e:mcp:kandev:create_home_card_kandev(${JSON.stringify({
           requestId: "e2e-create-1",
-          title: "My agent",
-          recipe: "status",
+          title: options.title ?? "My agent",
+          recipe: options.recipe ?? "status",
         })})`,
       },
     },
@@ -448,6 +462,121 @@ export async function applyDraft(
   );
   return { digest: checked.digest!, revision: next.revision, checkRevision: checked.revision };
 }
+
+export async function applyDraftForApproval(
+  page: Page,
+  backend: BackendContext,
+  chat: SoloChat,
+  title: string,
+  source: string,
+): Promise<{ digest: string; revision: number; checkRevision: number; operation: string }> {
+  const context = page.context();
+  const current = await getCardState(context, backend, chat.workspaceId);
+  const checked = await checkSource(page, backend, chat, title, source);
+  expect(checked.ok, JSON.stringify(checked.diagnostics)).toBe(true);
+  expect(checked.digest).toBeTruthy();
+  const applied = (await sendAgentCommand(page, backend, chat, "apply_home_card_kandev", {
+    requestId: `e2e-apply-${crypto.randomUUID()}`,
+    id: chat.draftId,
+    draft: checked.revision,
+    digest: checked.digest,
+    baseSelection: current.revision,
+  })) as { pending?: unknown };
+  expect(applied.pending, "apply must create a pending change for the browser").toBeTruthy();
+  const next = await waitForCard(
+    context,
+    backend,
+    chat.workspaceId,
+    (state) =>
+      Boolean(
+        state.pending?.needsApproval &&
+        state.pending.target.title === title &&
+        state.pending.target.digest === checked.digest,
+      ),
+    `card did not ask for approval with title ${title}`,
+  );
+  const pending = next.pending!;
+  return {
+    digest: checked.digest!,
+    revision: next.revision,
+    checkRevision: checked.revision,
+    operation: pending.operation,
+  };
+}
+
+export type SoloTask = { id: string; title: string; stepId: string };
+export type SoloTasks = {
+  workflowId: string;
+  steps: Array<{ id: string; name: string; position: number }>;
+  tasks: SoloTask[];
+};
+
+export async function seedSoloTasks(
+  context: BrowserContext,
+  backend: BackendContext,
+  workspaceId: string,
+  titles: string[],
+): Promise<SoloTasks> {
+  const workflowResponse = await context.request.post(`${backend.baseUrl}/api/v1/workflows`, {
+    data: { workspace_id: workspaceId, name: "Solo tasks", workflow_template_id: "simple" },
+  });
+  expect(workflowResponse.ok(), await workflowResponse.text()).toBeTruthy();
+  const workflow = (await workflowResponse.json()) as { id: string };
+  const stepsResponse = await context.request.get(
+    `${backend.baseUrl}/api/v1/workflows/${workflow.id}/workflow/steps`,
+  );
+  expect(stepsResponse.ok(), await stepsResponse.text()).toBeTruthy();
+  const body = (await stepsResponse.json()) as {
+    steps: Array<{ id: string; name: string; position: number }>;
+  };
+  const steps = [...body.steps].sort((left, right) => left.position - right.position);
+  const openSteps = steps.filter((step) => step.name !== "Done").slice(0, 3);
+  const tasks: SoloTask[] = [];
+  for (const [index, title] of titles.entries()) {
+    const step = openSteps[index % openSteps.length]!;
+    const response = await context.request.post(`${backend.baseUrl}/api/v1/tasks`, {
+      data: {
+        workspace_id: workspaceId,
+        title,
+        workflow_id: workflow.id,
+        workflow_step_id: step.id,
+      },
+    });
+    expect(response.ok(), await response.text()).toBeTruthy();
+    const task = (await response.json()) as { id: string };
+    tasks.push({ id: task.id, title, stepId: step.id });
+  }
+  return { workflowId: workflow.id, steps, tasks };
+}
+
+export async function updateSoloTaskTitle(
+  context: BrowserContext,
+  backend: BackendContext,
+  taskId: string,
+  title: string,
+): Promise<void> {
+  const response = await context.request.patch(`${backend.baseUrl}/api/v1/tasks/${taskId}`, {
+    data: { title },
+  });
+  expect(response.ok(), await response.text()).toBeTruthy();
+}
+
+export const TASKS_BOARD_SOURCE = `export default function Board() {
+  return (
+    <TasksFrame>
+      {({ steps, openTask }) => (
+        <Columns>
+          {steps.map((step) => (
+            <Column key={step.name} title={step.name} count={step.tasks.length}>
+              {step.tasks.map((task) => <TaskRow key={task.id} task={task} onOpen={openTask} />)}
+            </Column>
+          ))}
+        </Columns>
+      )}
+    </TasksFrame>
+  );
+}
+`;
 
 export async function brokenCheck(
   page: Page,

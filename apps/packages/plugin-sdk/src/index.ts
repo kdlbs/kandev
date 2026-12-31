@@ -729,6 +729,25 @@ export interface PluginDataTask {
   version: string;
 }
 
+/** What an open task's agent sessions are doing right now. */
+export type PluginDataActivity = "working" | "background" | "waiting" | "";
+
+export interface PluginDataOpenTask extends PluginDataTask {
+  state: string;
+  stepName: string;
+  stepOrder: number;
+  activity: PluginDataActivity;
+}
+
+export interface PluginDataOpenTasks {
+  items: readonly PluginDataOpenTask[];
+  total: number;
+}
+
+export interface PluginDataOpenTasksResource extends PluginDataResource<PluginDataOpenTasks> {
+  loadMore(): Promise<void>;
+}
+
 export interface PluginDataSession {
   id: string;
   taskId: string;
@@ -748,6 +767,8 @@ export interface PluginDataV1 {
   selectedAgent(): PluginDataResource<PluginDataStatus | null>;
   tasks(workflowId: string, cursor?: string): PluginDataResource<PluginDataPage<PluginDataTask>>;
   sessions(taskId: string, cursor?: string): PluginDataResource<PluginDataPage<PluginDataSession>>;
+  /** The workspace's open tasks. Optional on older runtimes. */
+  openTasks?(): PluginDataOpenTasksResource;
   openTask(taskId: string, sessionId?: string): Promise<PluginDataResult>;
   openChat(): Promise<PluginDataResult>;
 }
