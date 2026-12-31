@@ -121,3 +121,17 @@ Validation passed:
 The focused checks cover the six starters and all declared building blocks with the real compiler, ability approval upgrades, saved data through edit/remove/undo/reload, per-card isolation, key/value limits, and the independent route body limit. Full CI was not run per the work order. The unfiltered gofmt pipeline includes the intentionally deleted legacy Go test, so the recorded formatting check excludes deleted paths.
 
 After the follow-up commit, the focused plugin tests, real compiler test, and MCP authoring checks were rerun and passed. The todo list stays private, stores each `{id, text, done}` item with a persistent increasing ID, and has no task ability; the board adds Kandev tasks and reports per-row move state; the summary counts tasks per step and in total; notes shows only save errors.
+
+Review follow-up commits:
+
+- `6a41c9460ca5` — write saved JSON without HTML escaping so the on-disk size stays within the same limit after reload; added a reload-then-write regression test.
+- `7aba612c42f2` — strip `saved` from author-tool MCP responses while keeping it in browser state; added coverage for list, apply, undo, remove, and page results.
+- `90d0426a8e39` — clear saved data when an empty entry is reused for a different card ID; added a lifecycle regression test.
+
+Validation rerun after these review fixes:
+
+- `env -i HOME="$HOME" PATH="$PATH" go test -trimpath -tags fts5 ./internal/plugins -run 'Card|Recipe|Check|Draft' -count=1`
+- `env -i HOME="$HOME" PATH="$PATH" KANDEV_TSC_REAL=1 go test -trimpath -tags fts5 ./internal/plugins -run '^TestRecipeCheckRealCompiler$' -count=1`
+- `env -i HOME="$HOME" PATH="$PATH" go test -trimpath -tags fts5 ./internal/mcp/... -run 'Plugin|HomeCard|Builtin' -count=1`
+
+All three checks passed. Full CI was not run per the work order.
