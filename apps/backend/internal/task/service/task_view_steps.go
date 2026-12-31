@@ -30,19 +30,38 @@ func (s *Service) ListWorkflowStepSummaries(
 	if err != nil {
 		return nil, err
 	}
-	summaries := make([]WorkflowStepSummary, 0, len(steps))
+	ordered := make([]*wfmodels.WorkflowStep, 0, len(steps))
 	for _, step := range steps {
 		if step != nil {
-			summaries = append(summaries, WorkflowStepSummary{Name: step.Name, Order: step.Position})
+			ordered = append(ordered, step)
 		}
 	}
-	sort.SliceStable(summaries, func(i, j int) bool {
-		if summaries[i].Order != summaries[j].Order {
-			return summaries[i].Order < summaries[j].Order
+	sort.SliceStable(ordered, func(i, j int) bool {
+		if ordered[i].Position != ordered[j].Position {
+			return ordered[i].Position < ordered[j].Position
 		}
-		return summaries[i].Name < summaries[j].Name
+		return ordered[i].Name < ordered[j].Name
 	})
+	summaries := make([]WorkflowStepSummary, 0, len(ordered))
+	for i, step := range ordered {
+		if wfmodels.CompletesTaskOnEnter(step, nextStepWithHigherPosition(ordered[i+1:], step.Position)) {
+			continue
+		}
+		summaries = append(summaries, WorkflowStepSummary{Name: step.Name, Order: step.Position})
+	}
 	return summaries, nil
+}
+
+func nextStepWithHigherPosition(
+	steps []*wfmodels.WorkflowStep,
+	position int,
+) *wfmodels.WorkflowStep {
+	for _, step := range steps {
+		if step.Position > position {
+			return step
+		}
+	}
+	return nil
 }
 
 // GetWorkflowStepSummary returns the display name and position of one workflow

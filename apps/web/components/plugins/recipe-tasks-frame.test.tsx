@@ -522,8 +522,11 @@ describe("task grouping seeds and frame scrolling", () => {
     const { resource } = makeResource({
       kind: "ready",
       value: {
-        items: [openTask({ id: "task-1", stepName: "Review", stepOrder: 2 })],
-        total: 1,
+        items: [
+          openTask({ id: "task-1", stepName: "Review", stepOrder: 2 }),
+          openTask({ id: "task-2", stepName: "Done", stepOrder: 3 }),
+        ],
+        total: 2,
         steps: [
           { name: "Backlog", order: 0 },
           { name: "Review", order: 2 },
@@ -543,6 +546,7 @@ describe("task grouping seeds and frame scrolling", () => {
     expect(captured).toEqual([
       { name: "Backlog", order: 0, tasks: [] },
       { name: "Review", order: 2, tasks: [expect.objectContaining({ id: "task-1" })] },
+      { name: "Done", order: 3, tasks: [expect.objectContaining({ id: "task-2" })] },
     ]);
   });
 
