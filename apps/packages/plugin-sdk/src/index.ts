@@ -1198,9 +1198,14 @@ export type PluginUIEventHandler<Event> = {
   bivarianceHack(event: Event): void;
 }["bivarianceHack"];
 
-/** Props every DOM-backed host component accepts. Any `data-*` attribute is allowed. */
-export type PluginUIBaseProps = {
-  [attribute: `data-${string}`]: string | number | boolean | undefined;
+/** Any `data-*` attribute. */
+export type PluginUIDataAttributes = Record<
+  `data-${string}`,
+  string | number | boolean | undefined
+>;
+
+/** Props every DOM-backed host component accepts. */
+export type PluginUIBaseProps = PluginUIDataAttributes & {
   key?: string | number | null;
   ref?: PluginUIRef;
   children?: PluginUINode;
