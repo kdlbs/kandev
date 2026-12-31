@@ -189,7 +189,7 @@ test.describe("New session dialog", () => {
       const sessionItems = session.sessionReopenItems();
       await expect(sessionItems.first()).toBeVisible({ timeout: 5_000 });
       await expect(sessionItems.first()).toContainText("#1");
-      await expect(testPage.getByText("Agents", { exact: true })).toBeVisible();
+      await expect(testPage.getByTestId("add-panel-agents")).toBeVisible();
       await testPage.keyboard.press("Escape");
       await expect(sessionItems.first()).not.toBeVisible();
     });

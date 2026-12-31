@@ -423,7 +423,9 @@ test.describe("Docker executor — launch + reuse + recovery", () => {
       )
       .toBe("exited");
 
-    await expect(editor).toBeHidden({ timeout: 15_000 });
+    // A completed session has no agent stream to signal the stop, so the
+    // environment background read (30 seconds) is the first update path.
+    await expect(editor).toBeHidden({ timeout: 40_000 });
     await expect(session.recoveryResumeButton()).toBeVisible();
     await session.recoveryResumeButton().click();
 

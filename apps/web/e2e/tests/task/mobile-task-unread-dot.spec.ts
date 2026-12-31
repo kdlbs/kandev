@@ -257,12 +257,10 @@ test.describe("Mobile task unread dot", () => {
       );
       const failureTail = await failedResumeTail(apiClient, seeded);
       await expect(session.activeChat().getByTestId("session-recovery-card")).toBeVisible();
-      await expect(
-        session
-          .activeChat()
-          .getByTestId("session-recovery-card")
-          .getByRole("button", { name: "Start fresh session", exact: true }),
-      ).toBeVisible();
+      await session.checkRecoveryAction("recovery-fresh-button", async (action) => {
+        await expect(action).toBeVisible();
+        await expect(action).toContainText("Start fresh session");
+      });
       await expect(
         session
           .activeChat()

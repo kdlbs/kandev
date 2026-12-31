@@ -267,6 +267,36 @@ test.describe("Session resources and Task Manager", () => {
     test.setTimeout(120_000);
     const first = await createMetricsTask(apiClient, seedData, "Picker alpha fixture");
     const second = await createMetricsTask(apiClient, seedData, "Picker beta fixture");
+    // The Task Manager samples selected sessions immediately; keep its live
+    // frames from replacing the deterministic process and chart fixture below.
+    await testPage.routeWebSocket(/\/ws(?:\?.*)?$/, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        if (typeof message !== "string") {
+          socket.send(message);
+          return;
+        }
+        const kept = message
+          .split("\n")
+          .filter((part) => {
+            if (!part.trim()) return true;
+            try {
+              const frame = JSON.parse(part) as {
+                action?: string;
+                payload?: { session_id?: string };
+              };
+              return !(
+                frame.action === "system.resources.updated" &&
+                frame.payload?.session_id === second.sessionId
+              );
+            } catch {
+              return true;
+            }
+          })
+          .join("\n");
+        if (kept.trim()) socket.send(kept);
+      });
+    });
     await testPage.goto(`/t/${first.taskId}?sessionId=${first.sessionId}`);
     await expect(testPage.getByTestId("chat-input-area")).toBeVisible();
     await testPage.keyboard.press("Control+Shift+Escape");
