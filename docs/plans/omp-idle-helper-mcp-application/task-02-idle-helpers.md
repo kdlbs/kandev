@@ -177,6 +177,28 @@ export KANDEV_OMP_MCP_CONFORMANCE_BIN
     "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-01-api.txt"],
     "sha256": {"/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-01-api.txt": "4316c272c773044f84c9389672cbffc80241dd8a9ff5ef8ca6fc000dd272a59d"},
     "verdict": "pass"
+  },
+  {
+    "id": "helper-shapes",
+    "attempt": 4,
+    "revision": "885718df074408da41b6cffa072343a5ed862caa",
+    "digest": "04f1a4c4d3bb2d6514d8744bd54ffdbfdfa32949605470949b3c544a654669a4",
+    "observed": "The current probe package, changed-file lint and Darwin/arm64 and Windows/amd64 vet checks passed after extracting the Linux platform token to a constant.",
+    "resolution": "The ompLinuxOS constant resolves the CI goconst finding without changing helper matching.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/linux-runtime-lint.txt", "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/probe-after-linux-runtime-constant.txt", "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/vet-darwin-after-linux-runtime-constant.txt", "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/vet-windows-after-linux-runtime-constant.txt"],
+    "sha256": {"/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/linux-runtime-lint.txt": "51b929d88fca4a9b02da7afcca3f3530d66a9187668d0da86fa588d5e6b10634", "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/probe-after-linux-runtime-constant.txt": "bead3494de9682426869d58e951a11e7e35c64291a1b52933598c4cec5d07253", "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/vet-darwin-after-linux-runtime-constant.txt": "a7faba0d02d1fad862e01f3d074e1f305e1c5d1235abe4751e4300b5b13f00a5", "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/vet-windows-after-linux-runtime-constant.txt": "bc270a5cc4f09794c3484428de00d1b40af917fb75dd1936163ceca993b1e7ab"},
+    "verdict": "pass"
+  },
+  {
+    "id": "native-omp",
+    "attempt": 4,
+    "revision": "885718df074408da41b6cffa072343a5ed862caa",
+    "digest": "04f1a4c4d3bb2d6514d8744bd54ffdbfdfa32949605470949b3c544a654669a4",
+    "observed": "The native OMP 19.8.14 conformance test passed with both included and excluded package commands checked after replacement. Background commands and the named service remained blockers.",
+    "resolution": "Reran native OMP conformance against the current code after the lint-only platform constant correction.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/native-omp-after-linux-runtime-constant.txt"],
+    "sha256": {"/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/native-omp-after-linux-runtime-constant.txt": "0f308afa733a6267dae85d69fc60747d72f9932959f9606db22c3ca254dabb6d"},
+    "verdict": "pass"
   }
 ]
 ```
