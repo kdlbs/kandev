@@ -59,6 +59,22 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	for _, want := range []string{"once", "previous", "removes the first card", "list_home_cards_kandev"} {
 		assert.Contains(t, rollback.Tool.Description, want)
 	}
+	list := with.mcpServer.ListTools()["list_home_cards_kandev"]
+	for name, want := range map[string][]string{
+		"create_home_card_kandev": {"small card on the user's Home", "widget", "badge", "check_home_card_kandev"},
+		"check_home_card_kandev":  {"rename", "badge", "revision and digest"},
+		"list_home_cards_kandev":  {"card on Home", "Undo", "rename", "undo"},
+		"apply_home_card_kandev":  {"Home card", "baseSelection", "rename"},
+		"undo_home_card_kandev":   {"undo", "revert", "remove", "Home card"},
+	} {
+		tool := with.mcpServer.ListTools()[name]
+		assert.Contains(t, tool.Tool.Description, "Home card", name)
+		for _, phrase := range want {
+			assert.Contains(t, tool.Tool.Description, phrase, name)
+		}
+	}
+	assert.Contains(t, create.Tool.Description, "located errors")
+	assert.Contains(t, list.Tool.Description, "whether Undo can restore the previous card")
 	for _, tool := range names {
 		properties := toolInputProperties(t, with, tool)
 		for _, identity := range []string{"task_id", "session_id", "workspace_id", "user_id", "owner_id", "execution_id"} {
