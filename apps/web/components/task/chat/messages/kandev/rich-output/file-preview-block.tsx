@@ -1,7 +1,13 @@
 "use client";
 
 import { useCallback, useId, useMemo, useEffect, useState } from "react";
-import { IconChevronDown, IconChevronRight, IconExternalLink, IconFile } from "@tabler/icons-react";
+import {
+  IconAlertCircle,
+  IconChevronDown,
+  IconChevronRight,
+  IconExternalLink,
+  IconFile,
+} from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { useTranslation } from "react-i18next";
 import { useOptionalAppStore } from "@/components/state-provider";
@@ -46,6 +52,14 @@ function FilePreviewContent({
         <GridSpinner />
         <span>{t("task:richOutputLoadingPreview")}</span>
       </div>
+    );
+  }
+  if (state.kind === "error" && state.reason === "file_not_found") {
+    return (
+      <p className="flex items-center gap-2 py-4 text-xs text-muted-foreground">
+        <IconAlertCircle className="size-4 shrink-0" aria-hidden />
+        <span>{t("task:richOutputFileNotFound")}</span>
+      </p>
     );
   }
   if (state.kind === "error" || state.kind === "idle") {

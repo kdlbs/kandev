@@ -227,7 +227,8 @@ func (h *WorkspaceFileHandlers) wsGetFileContent(ctx context.Context, msg *ws.Me
 			h.logger.Debug("file not found (expected for deleted or stale files)",
 				zap.String("session_id", req.SessionID),
 				zap.String("path", req.Path))
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, err.Error(), nil)
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, err.Error(),
+				map[string]any{"reason": "file_not_found"})
 		}
 		var tooLarge *agentctltypes.FileTooLargeError
 		if errors.As(err, &tooLarge) {

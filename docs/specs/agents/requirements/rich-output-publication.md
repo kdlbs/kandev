@@ -13,6 +13,7 @@ owners:
 Task and Office users should see the presentation Kandev accepted even if their
 agent omits tool activity. This contract owns delivery. The [catalog](agent-rich-output.md)
 owns authoring, component limits, error disclosure and file access.
+[File references](rich-output-file-references.md) own feedback about missing files.
 
 ## Requirements
 
