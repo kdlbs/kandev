@@ -8,4 +8,8 @@ export type SessionResourceBackendMessageMap = {
     "system.resources.history",
     { histories: ResourceHistory[] }
   >;
+  "system.resources.released": BackendMessage<
+    "system.resources.released",
+    { session_ids: string[] }
+  >;
 };

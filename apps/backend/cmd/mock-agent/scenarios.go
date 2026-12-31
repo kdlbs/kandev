@@ -27,6 +27,7 @@ var scenarioRegistry = map[string]func(e *emitter){
 	"tool-image-batch":                     scenarioToolImageBatch,
 	"codex-rich-output-no-echo":            func(e *emitter) { emitCodexRichOutputUpdateFirst(e, false, false) },
 	"codex-rich-output-update-first":       scenarioCodexRichOutputUpdateFirst,
+	"rich-output-task-artifacts":           scenarioRichOutputTaskArtifacts,
 	"simple-message":                       scenarioSimpleMessage,
 	"read-and-edit":                        scenarioReadAndEdit,
 	"permission-flow":                      scenarioPermissionFlow,

@@ -4,12 +4,9 @@ import { SessionPage } from "../../pages/session-page";
 
 const DONE_STATES = ["COMPLETED", "WAITING_FOR_INPUT"];
 
-/**
- * Tests that the kanban preview panel shows the primary session's chat,
- * not the most recently created session.
- */
-test.describe("Preview primary session", () => {
-  test("preview panel shows primary session content, not latest session", async ({
+/** Tests that preview entry follows remembered and recent session activity. */
+test.describe("Preview session selection", () => {
+  test("preview panel opens the latest session when this device has no remembered choice", async ({
     testPage,
     backend,
     apiClient,
@@ -98,9 +95,12 @@ test.describe("Preview primary session", () => {
     await expect(rememberedPanel).toBeHidden();
     await expect(testPage).not.toHaveURL(/taskId=/);
 
-    // A fresh tab has no remembered session for this task.
+    // Preview entry without this device's remembered session follows the latest activity.
     const previewPage = await testPage.context().newPage();
     await setupPage(previewPage, backend);
+    await previewPage.addInitScript((taskId) => {
+      localStorage.removeItem(`kandev.task.last-session-v1.${taskId}`);
+    }, task.id);
     const freshBoard = new KanbanPage(previewPage);
     await freshBoard.goto(seedData.workflowId);
 
@@ -137,15 +137,15 @@ test.describe("Preview primary session", () => {
     // Wait for preview panel to appear
     await expect(previewPage).toHaveURL(/taskId=/, { timeout: 10_000 });
 
-    // 9. The preview should show the primary session's content
+    // 9. A new device with no remembered choice opens the most active session.
     const previewPanel = previewPage.getByTestId("task-preview-panel");
-    await expect(previewPanel.getByText("simple mock response", { exact: false })).toBeVisible({
+    await expect(previewPanel.getByText("secondary-agent-response", { exact: true })).toBeVisible({
       timeout: 15_000,
     });
 
-    // 10. The secondary session's content should NOT be visible
-    await expect(
-      previewPanel.getByText("secondary-agent-response", { exact: false }),
-    ).not.toBeVisible({ timeout: 3_000 });
+    // 10. The older primary session is not the latest activity.
+    await expect(previewPanel.getByText("simple mock response", { exact: false })).not.toBeVisible({
+      timeout: 3_000,
+    });
   });
 });

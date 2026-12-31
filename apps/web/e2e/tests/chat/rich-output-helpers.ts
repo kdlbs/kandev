@@ -199,6 +199,7 @@ export async function seedRichOutputTask({
   title,
   historical = false,
   failureRetry = false,
+  taskArtifacts = false,
   payload,
 }: {
   page: Page;
@@ -207,12 +208,14 @@ export async function seedRichOutputTask({
   title: string;
   historical?: boolean;
   failureRetry?: boolean;
+  taskArtifacts?: boolean;
   payload?: unknown;
 }): Promise<SessionPage> {
   fs.writeFileSync(path.join(seedData.repositoryPath, RICH_OUTPUT_FILE), RICH_OUTPUT_FILE_CONTENT);
   fs.writeFileSync(path.join(seedData.repositoryPath, RICH_OUTPUT_CSV), RICH_OUTPUT_CSV_CONTENT);
   let description = richOutputScript();
   if (failureRetry) description = 'e2e:message("Rich output retry fixture ready.")';
+  if (taskArtifacts) description = "e2e:rich-output-task-artifacts";
   if (payload)
     description = `e2e:mcp:kandev-rich-output:show_rich_output_kandev(${JSON.stringify(payload)})\ne2e:message("Rich output complete.")`;
   if (historical) description = 'e2e:message("Historical replay fixture.")';
@@ -225,6 +228,7 @@ export async function seedRichOutputTask({
       workflow_id: seedData.workflowId,
       workflow_step_id: seedData.startStepId,
       repository_ids: [seedData.repositoryId],
+      ...(taskArtifacts ? { executor_profile_id: seedData.worktreeExecutorProfileId } : {}),
     },
   );
   if (historical) {
