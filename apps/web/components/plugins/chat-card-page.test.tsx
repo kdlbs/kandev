@@ -111,6 +111,18 @@ describe("ChatCardPage", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Remove page" }));
     expect(actions.setPage).toHaveBeenCalledWith(CARD_ID, false);
   });
+
+  it("disables page actions while a card answer is in flight", async () => {
+    const snapshot = pageSnapshot();
+    state.snapshot = {
+      ...snapshot,
+      cards: snapshot.cards?.map((entry) => ({ ...entry, answering: true })),
+    };
+    renderPageInWorkspace("ws-1");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Card actions" }), { key: "Enter" });
+    const removePage = await screen.findByRole("menuitem", { name: "Remove page" });
+    expect(removePage.getAttribute("aria-disabled")).toBe("true");
+  });
 });
 
 describe("ChatCardPage approval state", () => {

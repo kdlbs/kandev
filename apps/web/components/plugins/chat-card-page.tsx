@@ -277,7 +277,7 @@ function PageFrameActions({ id, model }: { id: string; model: PageModel }) {
     <PageActions
       id={id}
       canUndo={entry.canUndo}
-      disabled={entry.phase === "offline" || entry.removing || entry.undoing}
+      disabled={entry.phase === "offline" || entry.removing || entry.undoing || entry.answering}
     />
   );
 }
