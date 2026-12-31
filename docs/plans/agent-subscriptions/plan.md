@@ -15,6 +15,7 @@ requirements:
 system_design:
   - ../../specs/tasks/system-design/agent-subscriptions.md
   - ../../specs/tasks/system-design/agent-subscriptions-mcp-contract.md
+  - ../../specs/tasks/system-design/agent-subscriptions-change-requests.md
   - ../../specs/plugins/system-design/agent-subscription-sources.md
 legacy_specs: []
 ---
@@ -36,6 +37,13 @@ change-request events remain in Task 03 for a later PR. Plugin subscription
 sources are not shipped; Tasks 06 to 08 remain pending. The Task 06 protocol
 implementation is preserved locally on
 `feature/agent-subscription-plugin-sources`.
+
+On 2026-12-30 the user approved building change-request events and simplified
+the stuck-CI rule: report that CI had no updates for ten minutes, stay quiet
+until something changes, and let the agent investigate. This replaced
+required-check lookups and separate label and approval rules. GitHub (Task 03)
+comes first, then GitLab (Task 09). The user also authorized one additional
+Kandev session as the implementation worker; the primary session reviews it.
 
 Order:
 
@@ -155,10 +163,11 @@ locale. The subscriber comes from `scope.Principal`. Definitions, responses,
 error codes and budgets follow the
 [MCP contract](../../specs/tasks/system-design/agent-subscriptions-mcp-contract.md).
 
-### Change requests (task 03)
+### Change requests (tasks 03 and 09)
 
 - The change-request evaluator consumes `github.task_pr.updated` and
-  `gitlab.task_mr.updated`. GitHub rules read `CheckSummary.Display` only.
+  `gitlab.task_mr.updated`. GitHub rules read the new `CheckSummary.Settlement`,
+  which separates running checks from unfinished ones that nobody is running.
 - Link deletion ends rows through per-task reconciliation on the PR and MR
   delete events, which carry only the task and association IDs.
 - GitLab `Poller.runMRLifecycleSync` merges a `SubscribedMRProvider` into
@@ -171,7 +180,7 @@ error codes and budgets follow the
 
 | Provider            | Identity                 | Checks signal                        | Feedback fingerprint                                | Unobserved fallback                                         |
 | ------------------- | ------------------------ | ------------------------------------ | --------------------------------------------------- | ----------------------------------------------------------- |
-| GitHub, watched PR  | host, owner/repo, number | `CheckSummary.Display` for `HeadSHA` | reviews, comments, unresolved threads, review state | none needed                                                 |
+| GitHub, watched PR  | host, owner/repo, number | `CheckSummary.Settlement` for `HeadSHA` | reviews, comments, unresolved threads, review state | none needed                                                 |
 | GitHub, URL-only PR | same                     | same, via full-status refresh        | same                                                | subscription stays active without wakes until refreshed     |
 | GitLab MR           | host, project path, IID  | `PipelineState` for `HeadSHA`        | approvals, approval state, unresolved discussions   | subscription stays active without wakes until the next poll |
 
@@ -350,7 +359,7 @@ UI-05: Phone (375px), opened from the task views sheet. AC 005.8.
 | 001.7, 001.9          | `apps/backend/internal/mcp/server/builtin_catalog_test.go`: `TestSubscriptionsPackage*`, `TestSubscriptionToolDefinitionBudget`; `apps/backend/internal/mcp/profile/builtin_packages_test.go`; `apps/backend/internal/sysprompt/builtin_packages_test.go`                                                                                                                                                                                                                                                                                                                                                                     |
 | 001.4 atomicity       | `apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go`: `TestAgentSubscriptionAdmission*`, PostgreSQL-gated `TestAgentSubscriptionAdmissionPostgres`                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | 002.1 to 002.6        | `apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go`: `TestAgentSubscriptionSettledCycles`, `TestAgentSubscriptionSettledBlockers`, `TestAgentSubscriptionSettledSuperseded`, `TestAgentSubscriptionNeedsInputAndFailed`, `TestAgentSubscriptionEnded`, `TestAgentSubscriptionTaskTarget`                                                                                                                                                                                                                                                                                                            |
-| 003.1 to 003.6        | `apps/backend/internal/orchestrator/agent_subscriptions_eval_change_request_test.go`: `TestAgentSubscriptionGitHubChecksFinished`, `TestAgentSubscriptionGitLabChecksFinished`, `TestAgentSubscriptionNewFeedback`, `TestAgentSubscriptionChangeRequestTerminal`, `TestAgentSubscriptionChangeRequestUnlink`, `TestAgentSubscriptionGitLabSwitchlessFeedback`, `TestAgentSubscriptionReconcileChangeRequests`; `apps/backend/internal/gitlab/poller_lifecycle_test.go`: `TestRunMRLifecycleSyncIncludesSubscribedMRs`; `apps/backend/internal/github/service_pr_unwatched_test.go`: `TestUnwatchedSubscribedPRUsesFullStatus` |
+| 003.1 to 003.10       | `apps/backend/internal/orchestrator/agent_subscriptions_eval_change_request_test.go`: `TestAgentSubscriptionGitHubChecksFinished`, `TestAgentSubscriptionGitLabChecksFinished`, `TestAgentSubscriptionNewFeedback`, `TestAgentSubscriptionChangeRequestTerminal`, `TestAgentSubscriptionChangeRequestUnlink`, `TestAgentSubscriptionGitLabSwitchlessFeedback`, `TestAgentSubscriptionReconcileChangeRequests`, `TestAgentSubscriptionCIStalled`, `TestAgentSubscriptionCICycle`; `apps/backend/internal/github/check_settlement_test.go`: `TestCheckSettlement*`; `apps/backend/internal/gitlab/poller_lifecycle_test.go`: `TestRunMRLifecycleSyncIncludesSubscribedMRs`; `apps/backend/internal/github/service_pr_unwatched_test.go`: `TestUnwatchedSubscribedPRUsesFullStatus` |
 | 004.1 to 004.7        | `apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go`: `TestAgentSubscriptionDelivery*`, `TestAgentSubscriptionFencing*`, `TestAgentSubscriptionNoRecipient`, `TestAgentSubscriptionTaskTransfer` (structured and passthrough consumers), existing `TestQueuedLifecycleDelivery*`; `agent_subscriptions_reconcile_test.go`: `TestAgentSubscriptionReconcile` (crash points, offline target loss, second run); `task/repository/sqlite`: `TestTransferTaskEndsAgentSubscriptions`                                                                                                                          |
 | Store                 | `apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go` and the PostgreSQL-gated `TestAgentSubscriptionStorePostgres`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | 005.x API             | `apps/backend/internal/task/handlers/agent_subscriptions_handlers_test.go`; `apps/backend/internal/gateway/websocket`: `TestAgentSubscriptionChangedForwarding`; `apps/web/lib/api/domains/agent-subscriptions-api.test.ts`; `apps/web/hooks/domains/task/use-task-subscriptions.test.ts`                                                                                                                                                                                                                                                                                                                                     |
@@ -373,12 +382,16 @@ UI-05: Phone (375px), opened from the task views sheet. AC 005.8.
 
 - [ ] [Task 01: Subscription core and session events](task-01-subscription-core.md)
 - [ ] [Task 02: Subscription MCP tools](task-02-mcp-tools.md)
-- [ ] [Task 03: Change-request events on GitHub and GitLab](task-03-change-request-events.md)
+- [ ] [Task 03: GitHub pull request events](task-03-change-request-events.md)
 - [ ] [Task 04: Subscriptions panel](task-04-subscriptions-panel.md)
 - [ ] [Task 05: Integrated subscription journey](task-05-integrated-journey.md)
 - [ ] [Task 06: Plugin subscription source protocol](task-06-plugin-source-protocol.md)
 - [ ] [Task 07: Plugin sources in Kandev](task-07-plugin-sources-host.md)
 - [ ] [Task 08: Plugin subscription rows and journey](task-08-plugin-subscription-panel.md)
+- [ ] [Task 09: GitLab merge request events](task-09-gitlab-merge-request-events.md)
+- [ ] [Task 10: Wake recipient loop and message text](task-10-wake-recipient-and-text.md)
+- [ ] [Task 11: Readable wake messages](task-11-readable-wake-messages.md)
+- [ ] [Task 12: Code review fixes](task-12-review-fixes.md)
 
 ## Verification results
 
@@ -421,9 +434,10 @@ is available.
   structured and passthrough, and the queue helper is split. Neither may
   change other lifecycle origins; task 01 re-runs the existing lifecycle
   delivery tests.
-- **GitHub evidence.** `CheckSummary` has no queued or running counters, so
-  rules rely on `Display` and wait on rollup-only failures. A wrong rule
-  fires early or never; task 03 covers each evidence shape.
+- **GitHub evidence.** `CheckSummary` has no queued or running counters today.
+  Task 03 adds settlement evidence and waits on rollup-only failures. A wrong
+  rule fires early or never. A label-gated required check is the known never
+  case, covered by the `cr-stalled` scenario.
 - **Duplicate wakes.** Delivery is at least once. A crash between queueing
   and marking can repeat one wake, which carries the same occurrence ID.
 - **Mutual holds.** Admission rejects own-task and direct reciprocal
@@ -448,3 +462,11 @@ is available.
 - **Unavailable plugins hold watchers.** A subscription to a plugin that stays
   disabled keeps its subscriber from settling until a user removes it. The
   panel badge makes that visible.
+
+## Watch entry point follow-up (2026-12-30)
+
+[Composer watch chip](../subscription-watch-chip/plan.md) now owns the pending
+005.7 presentation change and 005.11–005.13. Earlier bell/tab scenarios and
+receipts describe the prior UI; they do not prove the composer chip. Preserve
+those historical results. New focused desktop/phone and live-journey evidence
+belongs to the follow-up package; existing backend obligations are unchanged.

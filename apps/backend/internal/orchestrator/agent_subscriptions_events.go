@@ -42,6 +42,9 @@ func (s *Service) subscribeAgentSubscriptionEvents() {
 		{events.SessionRemoved, s.handleAgentSubscriptionSessionRemoved},
 		{events.TaskUpdated, s.handleAgentSubscriptionTaskUpdated},
 		{events.TaskDeleted, s.handleAgentSubscriptionTaskDeleted},
+		{events.GitHubTaskPRUpdated, s.handleAgentSubscriptionGitHubPRUpdated},
+		{events.GitHubTaskPRDeleted, s.handleAgentSubscriptionGitHubPRDeleted},
+		{events.GitLabTaskMRDeleted, s.handleAgentSubscriptionGitLabMRDeleted},
 		{events.AgentSubscriptionChanged, s.handleAgentSubscriptionChanged},
 	} {
 		if _, err := s.eventBus.Subscribe(subscription.subject, subscription.handler); err != nil {

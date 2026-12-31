@@ -326,6 +326,8 @@ function readGetFixture(
     return Response.json({ workloads: [] });
   if (sessions.some(({ id }) => request.pathname === `/api/v1/task-sessions/${id}/subagents`))
     return Response.json({ subagents: [] });
+  if (request.pathname === `/api/v1/tasks/${TASK}/subscriptions`)
+    return Response.json({ watching: [], watched_by: [], history: [], pr_automation: [] });
   if (request.pathname === "/api/v1/workspaces/workspace/mcp-servers")
     return Response.json({ servers: [] });
   const selection = selections.get(request.pathname);

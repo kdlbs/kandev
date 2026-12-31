@@ -53,10 +53,7 @@ export function SubscriptionsError({ onRetry }: { onRetry: () => void }) {
 
 export function SubscriptionEmpty({ message }: { message: string }) {
   return (
-    <div
-      className="rounded-md border border-dashed p-4 text-sm text-muted-foreground"
-      role="status"
-    >
+    <div className="px-3 py-2 text-sm text-muted-foreground" role="status">
       {message}
     </div>
   );

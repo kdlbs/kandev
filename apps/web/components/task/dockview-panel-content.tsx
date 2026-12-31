@@ -262,9 +262,9 @@ function EnvironmentSetupContent() {
   return <TaskEnvironmentSetupSlot taskId={taskId} />;
 }
 
-function SubscriptionsContent() {
+function SubscriptionsContent({ params }: { params: Record<string, unknown> }) {
   const taskId = useAppStore((state) => state.tasks.activeTaskId);
-  return <SubscriptionsPanel taskId={taskId} />;
+  return <SubscriptionsPanel key={String(params.watchingRequest ?? "")} taskId={taskId} />;
 }
 
 function CanvasContent({ params }: { params: Record<string, unknown> }) {
@@ -322,7 +322,7 @@ const PANEL_RENDERERS: Record<string, PanelRenderer> = {
   todos: () => <NativeTodosContent />,
   environment: (panelId) => <EnvironmentPanel panelId={panelId} />,
   "environment-setup": () => <EnvironmentSetupContent />,
-  subscriptions: () => <SubscriptionsContent />,
+  subscriptions: (_panelId, params) => <SubscriptionsContent params={params} />,
   canvas: (_panelId, params) => <CanvasContent params={params} />,
   "pr-detail": (panelId, params) => (
     <ReviewDetailPanelComponent panelId={panelId} params={params} />

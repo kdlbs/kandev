@@ -97,6 +97,8 @@ const createTablesSQL = `
 		required_approvals INTEGER DEFAULT 0,
 		pipeline_jobs_total INTEGER DEFAULT 0,
 		pipeline_jobs_pass INTEGER DEFAULT 0,
+		check_settlement_json TEXT NOT NULL DEFAULT '',
+		check_settlement_observed_at DATETIME,
 		detailed_merge_status TEXT NOT NULL DEFAULT '',
 		reviewer_count INTEGER NOT NULL DEFAULT 0,
 		unapproved_reviewers INTEGER NOT NULL DEFAULT 0,
@@ -247,6 +249,9 @@ func (s *Store) createTables() error {
 		return err
 	}
 	if err := s.migrateTaskMRSHAColumns(); err != nil {
+		return err
+	}
+	if err := s.migrateTaskMRCheckSettlementFields(); err != nil {
 		return err
 	}
 	if err := s.migrateMRWatchUniqueKey(); err != nil {
@@ -504,6 +509,13 @@ func (s *Store) migrateTaskMRSHAColumns() error {
 	return nil
 }
 
+func (s *Store) migrateTaskMRCheckSettlementFields() error {
+	return addMissingColumns(s, "gitlab_task_mrs", []struct{ name, ddl string }{
+		{"check_settlement_json", sqlTextDefaultEmpty},
+		{"check_settlement_observed_at", sqlDateTime},
+	})
+}
+
 func (s *Store) migrateWatchColumns() error {
 	columns := []struct {
 		name string
@@ -617,6 +629,7 @@ const taskMRSelectCols = `id, task_id, repository_id, host, project_path, mr_iid
 	mr_url, mr_title, head_branch, head_sha, base_branch, base_sha, author_username, state,
 	approval_state, pipeline_state, merge_status, draft, approval_count,
 	required_approvals, pipeline_jobs_total, pipeline_jobs_pass,
+	check_settlement_json, check_settlement_observed_at,
 	detailed_merge_status, reviewer_count, unapproved_reviewers, unresolved_discussions,
 	created_at, merged_at, closed_at, last_synced_at, updated_at`
 
@@ -628,7 +641,8 @@ const taskMRSelectColsQualified = `gtm.id, gtm.task_id, gtm.repository_id,
 	gtm.head_branch, gtm.head_sha, gtm.base_branch, gtm.base_sha, gtm.author_username, gtm.state,
 	gtm.approval_state, gtm.pipeline_state, gtm.merge_status, gtm.draft,
 	gtm.approval_count, gtm.required_approvals, gtm.pipeline_jobs_total,
-	gtm.pipeline_jobs_pass, gtm.detailed_merge_status, gtm.reviewer_count,
+	gtm.pipeline_jobs_pass, gtm.check_settlement_json, gtm.check_settlement_observed_at,
+	gtm.detailed_merge_status, gtm.reviewer_count,
 	gtm.unapproved_reviewers, gtm.unresolved_discussions,
 	gtm.created_at, gtm.merged_at, gtm.closed_at,
 	gtm.last_synced_at, gtm.updated_at`
@@ -638,6 +652,7 @@ const taskMRSelectColsQualified = `gtm.id, gtm.task_id, gtm.repository_id,
 // insert; otherwise replaces the row's mutable fields and bumps updated_at.
 func (s *Store) UpsertTaskMR(ctx context.Context, tm *TaskMR) error {
 	now := time.Now().UTC()
+	prepareTaskMRCheckSettlementStorage(tm)
 	tm.UpdatedAt = now
 	if tm.ID == "" {
 		tm.ID = uuid.New().String()
@@ -651,6 +666,7 @@ func (s *Store) UpsertTaskMR(ctx context.Context, tm *TaskMR) error {
 			head_branch, head_sha, base_branch, base_sha, author_username, state, approval_state, pipeline_state,
 			merge_status, draft, approval_count, required_approvals,
 			pipeline_jobs_total, pipeline_jobs_pass,
+			check_settlement_json, check_settlement_observed_at,
 			detailed_merge_status, reviewer_count, unapproved_reviewers, unresolved_discussions,
 			created_at, merged_at, closed_at, last_synced_at, updated_at
 		) VALUES (
@@ -658,6 +674,7 @@ func (s *Store) UpsertTaskMR(ctx context.Context, tm *TaskMR) error {
 			:head_branch, :head_sha, :base_branch, :base_sha, :author_username, :state, :approval_state, :pipeline_state,
 			:merge_status, CASE WHEN :draft THEN 1 ELSE 0 END, :approval_count, :required_approvals,
 			:pipeline_jobs_total, :pipeline_jobs_pass,
+			:check_settlement_json, :check_settlement_observed_at,
 			:detailed_merge_status, :reviewer_count, :unapproved_reviewers, :unresolved_discussions,
 			:created_at, :merged_at, :closed_at, :last_synced_at, :updated_at
 		)
@@ -671,18 +688,29 @@ func (s *Store) UpsertTaskMR(ctx context.Context, tm *TaskMR) error {
 			required_approvals = excluded.required_approvals,
 			pipeline_jobs_total = excluded.pipeline_jobs_total,
 			pipeline_jobs_pass = excluded.pipeline_jobs_pass,
+			check_settlement_json = CASE
+				WHEN excluded.check_settlement_json = '' THEN gitlab_task_mrs.check_settlement_json
+				WHEN gitlab_task_mrs.check_settlement_json = '' OR gitlab_task_mrs.check_settlement_observed_at IS NULL
+					OR excluded.check_settlement_observed_at >= gitlab_task_mrs.check_settlement_observed_at
+					THEN excluded.check_settlement_json
+				ELSE gitlab_task_mrs.check_settlement_json END,
+			check_settlement_observed_at = CASE
+				WHEN excluded.check_settlement_json = '' THEN gitlab_task_mrs.check_settlement_observed_at
+				WHEN gitlab_task_mrs.check_settlement_json = '' OR gitlab_task_mrs.check_settlement_observed_at IS NULL
+					OR excluded.check_settlement_observed_at >= gitlab_task_mrs.check_settlement_observed_at
+					THEN excluded.check_settlement_observed_at
+				ELSE gitlab_task_mrs.check_settlement_observed_at END,
 			detailed_merge_status = excluded.detailed_merge_status,
 			reviewer_count = excluded.reviewer_count,
 			unapproved_reviewers = excluded.unapproved_reviewers,
 			-- unresolved_discussions is deliberately NOT updated here. It is
 			-- only ever 0 on the incoming row (GetMRStatus never fetches
 			-- discussions — see MRStatus's type doc), so overwriting it on
-			-- every lifecycle sync would clobber the value the auto-fix
-			-- evaluation pass sets via UpdateTaskMRUnresolvedDiscussions for
-			-- automation-subscribed MRs.
+			-- every lifecycle sync would clobber the value persisted separately
+			-- by feedback subscription evaluation.
 			merged_at = excluded.merged_at, closed_at = excluded.closed_at,
 			last_synced_at = excluded.last_synced_at, updated_at = excluded.updated_at
-		RETURNING id, created_at, updated_at`, tm)
+		RETURNING id, created_at, updated_at, check_settlement_json, check_settlement_observed_at`, tm)
 	if err != nil {
 		return err
 	}
@@ -693,13 +721,18 @@ func (s *Store) UpsertTaskMR(ctx context.Context, tm *TaskMR) error {
 		}
 		return errors.New("upsert task MR returned no row")
 	}
-	return rows.Scan(&tm.ID, &tm.CreatedAt, &tm.UpdatedAt)
+	if err := rows.Scan(&tm.ID, &tm.CreatedAt, &tm.UpdatedAt,
+		&tm.CheckSettlementJSON, &tm.CheckSettlementObservedAt); err != nil {
+		return err
+	}
+	return hydrateTaskMRCheckSettlement(tm)
 }
 
 // UpdateTaskMRForSync refreshes an existing association without recreating it
 // if it was unlinked after the workspace list was read. The discussion count
-// stays owned by the automation evaluator, as it does in UpsertTaskMR.
+// stays owned by feedback evaluation, as it does in UpsertTaskMR.
 func (s *Store) UpdateTaskMRForSync(ctx context.Context, tm *TaskMR) (*TaskMR, error) {
+	prepareTaskMRCheckSettlementStorage(tm)
 	tm.UpdatedAt = time.Now().UTC()
 	rows, err := s.db.NamedQueryContext(ctx, `
 		UPDATE gitlab_task_mrs SET
@@ -711,6 +744,16 @@ func (s *Store) UpdateTaskMRForSync(ctx context.Context, tm *TaskMR) (*TaskMR, e
 			merge_status = :merge_status, draft = CASE WHEN :draft THEN 1 ELSE 0 END,
 			approval_count = :approval_count, required_approvals = :required_approvals,
 			pipeline_jobs_total = :pipeline_jobs_total, pipeline_jobs_pass = :pipeline_jobs_pass,
+			check_settlement_json = CASE
+				WHEN :check_settlement_json = '' THEN check_settlement_json
+				WHEN check_settlement_json = '' OR check_settlement_observed_at IS NULL
+					OR :check_settlement_observed_at >= check_settlement_observed_at
+					THEN :check_settlement_json ELSE check_settlement_json END,
+			check_settlement_observed_at = CASE
+				WHEN :check_settlement_json = '' THEN check_settlement_observed_at
+				WHEN check_settlement_json = '' OR check_settlement_observed_at IS NULL
+					OR :check_settlement_observed_at >= check_settlement_observed_at
+					THEN :check_settlement_observed_at ELSE check_settlement_observed_at END,
 			detailed_merge_status = :detailed_merge_status,
 			reviewer_count = :reviewer_count, unapproved_reviewers = :unapproved_reviewers,
 			merged_at = :merged_at, closed_at = :closed_at,
@@ -732,6 +775,9 @@ func (s *Store) UpdateTaskMRForSync(ctx context.Context, tm *TaskMR) (*TaskMR, e
 	if err := rows.StructScan(&persisted); err != nil {
 		return nil, err
 	}
+	if err := hydrateTaskMRCheckSettlement(&persisted); err != nil {
+		return nil, err
+	}
 	return &persisted, nil
 }
 
@@ -741,10 +787,27 @@ func (s *Store) UpdateTaskMRForSync(ctx context.Context, tm *TaskMR) (*TaskMR, e
 // comment there for why the general lifecycle sync must never touch this
 // column.
 func (s *Store) UpdateTaskMRUnresolvedDiscussions(ctx context.Context, id string, count int) error {
+	return s.UpdateTaskMRUnresolvedDiscussionsAt(ctx, id, count, time.Now().UTC())
+}
+
+func (s *Store) UpdateTaskMRUnresolvedDiscussionsAt(
+	ctx context.Context,
+	id string,
+	count int,
+	updatedAt time.Time,
+) error {
+	updatedAt = normalizeTaskMRUpdatedAt(updatedAt)
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(
 		`UPDATE gitlab_task_mrs SET unresolved_discussions = ?, updated_at = ? WHERE id = ?`),
-		count, time.Now().UTC(), id)
+		count, updatedAt, id)
 	return err
+}
+
+func normalizeTaskMRUpdatedAt(updatedAt time.Time) time.Time {
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	return updatedAt.UTC().Truncate(time.Microsecond)
 }
 
 // GetTaskMR returns one task-MR association keyed by
@@ -763,6 +826,9 @@ func (s *Store) GetTaskMR(ctx context.Context, taskID, repositoryID, projectPath
 	if err != nil {
 		return nil, err
 	}
+	if err := hydrateTaskMRCheckSettlement(&tm); err != nil {
+		return nil, err
+	}
 	return &tm, nil
 }
 
@@ -778,6 +844,9 @@ func (s *Store) GetTaskMRByID(ctx context.Context, id string) (*TaskMR, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := hydrateTaskMRCheckSettlement(&tm); err != nil {
+		return nil, err
+	}
 	return &tm, nil
 }
 
@@ -787,6 +856,9 @@ func (s *Store) ListTaskMRsByTask(ctx context.Context, taskID string) ([]*TaskMR
 	if err := s.ro.SelectContext(ctx, &mrs, s.ro.Rebind(
 		`SELECT `+taskMRSelectCols+` FROM gitlab_task_mrs
 		 WHERE task_id = ? ORDER BY created_at ASC`), taskID); err != nil {
+		return nil, err
+	}
+	if err := hydrateTaskMRCheckSettlements(mrs); err != nil {
 		return nil, err
 	}
 	out := make([]*TaskMR, 0, len(mrs))
@@ -814,6 +886,9 @@ func (s *Store) ListTaskMRsByTaskIDs(ctx context.Context, taskIDs []string) (map
 	if err := s.ro.SelectContext(ctx, &mrs, query, args...); err != nil {
 		return nil, err
 	}
+	if err := hydrateTaskMRCheckSettlements(mrs); err != nil {
+		return nil, err
+	}
 	out := make(map[string][]*TaskMR)
 	for i := range mrs {
 		out[mrs[i].TaskID] = append(out[mrs[i].TaskID], &mrs[i])
@@ -831,6 +906,9 @@ func (s *Store) ListTaskMRsByWorkspaceID(ctx context.Context, workspaceID string
 		 INNER JOIN tasks t ON gtm.task_id = t.id
 		 WHERE t.workspace_id = ?
 		 ORDER BY gtm.created_at ASC`), workspaceID); err != nil {
+		return nil, err
+	}
+	if err := hydrateTaskMRCheckSettlements(mrs); err != nil {
 		return nil, err
 	}
 	out := make(map[string][]*TaskMR)

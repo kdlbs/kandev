@@ -10,14 +10,12 @@ owners:
 
 ## Overview
 
-Delivery status: PR 6188 ships session and task subscriptions only. GitHub and
-GitLab change-request events are deferred to a later PR, and plugin
-subscription sources are not shipped yet.
+Delivery status: session and task subscriptions are shipped (PR 6188).
+Change-request events and plugin sources are not.
 
 Agent subscriptions let an agent session ask Kandev to wake it when something
-it does not control changes: another session in the same task finishes or
-needs input, another task ends, or a linked pull request or merge request
-finishes its checks or receives feedback. The agent subscribes through MCP,
+else changes: another session finishes or needs input, another task ends, or a
+linked pull or merge request finishes its checks or receives feedback. The agent subscribes through MCP,
 ends its turn, and receives a queued message when the event happens.
 
 The task system owns this contract because the subscriber, the delivery
@@ -181,13 +179,11 @@ address feedback.
   trailing subpaths, queries or fragments, treat host, owner, repository and
   project path case-insensitively, and reject a merged, closed or locked
   change request as already ended.
-- **AC-TASKS-AGENT-SUBSCRIPTIONS-003.2:** When complete evidence for the
-  current head commit shows every check or pipeline job terminal, with none
-  queued or running, the system shall produce one `checks_finished` event for
-  that head commit with the pass, fail or all-skipped result and counts. A
-  failure reported while other checks are still queued or running, or with
-  incomplete evidence, shall not produce the event. A head with no checks
-  shall not produce it.
+- **AC-TASKS-AGENT-SUBSCRIPTIONS-003.2:** When every reported check or pipeline of
+  the current head commit is finished and a later observation confirms it, the
+  system shall produce one `checks_finished` event with counts and a result:
+  `failed` if any check failed, else `passed`, or `skipped` if all were. A
+  failure while other checks are unfinished shall not produce it.
 - **AC-TASKS-AGENT-SUBSCRIPTIONS-003.3:** When reviews, comments or unresolved
   review threads increase, or the review or approval state changes, the system
   shall produce a `new_feedback` event describing what changed. It shall not
@@ -202,6 +198,19 @@ address feedback.
   GitHub pull requests linked only by URL.
 - **AC-TASKS-AGENT-SUBSCRIPTIONS-003.6:** The existing five per-PR automation
   switches shall keep their current storage, controls and prompts.
+- **AC-TASKS-AGENT-SUBSCRIPTIONS-003.7:** When checks are unfinished, none is running
+  and nothing changed for ten minutes, the system shall produce one
+  `checks_stalled` event for `checks_finished` subscribers. It shall state the
+  time without updates, name unfinished checks and quote their descriptions,
+  so the agent can investigate what blocks CI, such as a missing label.
+- **AC-TASKS-AGENT-SUBSCRIPTIONS-003.8:** After either event the subscription shall stay
+  active and silent until checks change. A change on the same head commit, such
+  as after adding a label, shall lead to a new event.
+- **AC-TASKS-AGENT-SUBSCRIPTIONS-003.9:** Time without provider observations shall not
+  count as time without CI updates.
+- **AC-TASKS-AGENT-SUBSCRIPTIONS-003.10:** Subscribing shall report the current CI state,
+  including `checks_stalled`. Provider text shall be bounded, quoted and
+  treated as untrusted.
 
 ### REQ-TASKS-AGENT-SUBSCRIPTIONS-004: Wake delivery
 
@@ -223,10 +232,11 @@ my current turn, so that my work is never interrupted.
 - **AC-TASKS-AGENT-SUBSCRIPTIONS-004.3:** When a newer event of the same kind
   for the same subscription arrives before the earlier wake is delivered, the
   system shall replace the queued wake with the newer one.
-- **AC-TASKS-AGENT-SUBSCRIPTIONS-004.4:** When the subscriber session has
-  completed, been cancelled or been deleted and its task is still active, the
-  system shall deliver the wake to the session the task's lifecycle prompts use
-  and record that session as the recipient. When no session can receive it,
+- **AC-TASKS-AGENT-SUBSCRIPTIONS-004.4:** When the subscriber session
+  ended or was deleted and its task is still active, the
+  system shall deliver the wake to another session of that task and record it
+  as the recipient. A watched session shall not receive its own wake. When
+  no session can receive it,
   the wake shall stay pending, the panel shall show it as pending, and the
   system shall deliver it when a session becomes eligible.
 - **AC-TASKS-AGENT-SUBSCRIPTIONS-004.5:** When the subscriber task is archived
@@ -277,9 +287,8 @@ and can stop unwanted watches.
 - **AC-TASKS-AGENT-SUBSCRIPTIONS-005.2:** The panel's Watching tab shall group
   the task's active subscriptions by subscriber session and show target,
   events, last wake, any pending undelivered wake and age. Change-request rows
-  shall also show when the change request was last observed. It shall also list which of the task's change
-  requests have per-PR automation switches enabled, with a link to those
-  switches.
+  shall also show when they were last observed. It shall also list the task's
+  change requests with per-PR automation enabled, linking to those switches.
 - **AC-TASKS-AGENT-SUBSCRIPTIONS-005.3:** The Watched by tab shall list active
   subscriptions from any session in the workspace that target this task or one
   of its sessions, with the subscriber's task and session.
@@ -292,9 +301,11 @@ and can stop unwanted watches.
 - **AC-TASKS-AGENT-SUBSCRIPTIONS-005.6:** The panel shall update live when
   subscriptions are created, fire or end, and show distinct empty, loading
   and error states with a retry action.
-- **AC-TASKS-AGENT-SUBSCRIPTIONS-005.7:** Desktop session tabs and phone
-  session rows shall show a bell indicator with the active subscription count
-  for watching sessions.
+- **AC-TASKS-AGENT-SUBSCRIPTIONS-005.7:** The active conversation shall show a
+  localized Watching chip above the composer beside background work when its
+  session owns active subscriptions, counting both observation and wait modes.
+  Desktop session tabs and phone session rows shall not show watch indicators.
+  The chip shall disappear at zero; existing panel-menu access shall remain.
 - **AC-TASKS-AGENT-SUBSCRIPTIONS-005.8:** On phones, the panel shall open from
   the task views sheet as a full-height view with the same tabs, touch
   targets of at least 44 pixels, and no horizontal scrolling at 375 pixels
@@ -308,20 +319,44 @@ and can stop unwanted watches.
   and clear after recovery. Removal shall remain available during retries.
   These states shall preserve desktop and phone access and localization.
 
+- **AC-TASKS-AGENT-SUBSCRIPTIONS-005.11:** Activating the chip shall show the
+  current session's subscriptions using the same desktop popover and touch
+  summary drawer interaction as background jobs. View all shall open or focus
+  the task Subscriptions panel on Watching, grouped by subscriber session, or
+  the full-height touch view. Repeated activation shall not duplicate panels.
+- **AC-TASKS-AGENT-SUBSCRIPTIONS-005.12:** Switching conversations shall never
+  show another session's count. Before the first successful read no numeric
+  count shall be claimed; initial errors shall expose a Subscriptions action
+  leading to retry. Refresh errors shall retain known data with a visible
+  stale indication. Removing the last watch shall leave the panel usable;
+  closing it shall return focus to the chip or composer if the chip is gone.
+- **AC-TASKS-AGENT-SUBSCRIPTIONS-005.13:** The chip shall support keyboard and
+  touch activation, visible focus, and an accessible name including the count.
+  Phone layouts shall fit at 375 pixels without horizontal scrolling and
+  preserve at least 44-pixel tap targets with compact visible controls.
+- **AC-TASKS-AGENT-SUBSCRIPTIONS-005.14:** Each watch in the chip summary shall take
+  two lines: the target's current task and session name, or its stored label,
+  with its latest state or delivery problem; and only its own conditions.
+- **AC-TASKS-AGENT-SUBSCRIPTIONS-005.15:** Panel rows shall use the same
+  two-line form. Selecting live rows shall show mode, age and wake count.
+  Watched by rows shall name the watcher, and History rows the end reason.
+  Session headings shall appear only with several sessions.
+
 ## Out of scope
 
 - Users creating subscriptions from the UI.
-- Subscriptions across workspaces.
-- User-scheduled wakes and heartbeats. Internal delivery retries are in scope.
+- Cross-workspace watches.
+- User-scheduled wakes and heartbeats, but not internal delivery retries.
 - A subscribe shortcut on `create_task_kandev` or `spawn_session_kandev`.
 - Changes to the five existing per-PR automation switches or to auto-fix
   and auto-merge.
 - Showing "waiting on a watch" in task lists, the board or wait reasons.
-- Subscribing to change requests not linked to the subscriber's task, or to
-  issues, workflow steps or other built-in integrations. Other providers use
-  plugin subscription sources.
+- Unlinked change requests, issues, workflow steps and other built-in
+  integrations. Others use plugin subscription sources.
 
 ## Implementation plans
 
 - [Initial delivery](../../../plans/agent-subscriptions/plan.md).
 - [Mode and delivery corrections](../../../plans/agent-subscription-reliability/plan.md).
+
+- [Composer watch chip](../../../plans/subscription-watch-chip/plan.md).

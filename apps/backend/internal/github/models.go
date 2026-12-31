@@ -306,6 +306,7 @@ type PR struct {
 	URL                  string `json:"url"`
 	HTMLURL              string `json:"html_url"`
 	State                string `json:"state"` // open, closed, merged
+	Locked               bool   `json:"locked,omitempty"`
 	HeadBranch           string `json:"head_branch"`
 	HeadSHA              string `json:"head_sha"`
 	BaseBranch           string `json:"base_branch"`
@@ -601,6 +602,8 @@ type PRStatus struct {
 	MergeQueueLastRemovalReason           string     `json:"merge_queue_last_removal_reason,omitempty"`
 	MergeQueueLastRemovalBeforeSHA        string     `json:"merge_queue_last_removal_before_sha,omitempty"`
 	ReviewCount                           int        `json:"review_count"`
+	CommentCount                          int        `json:"comment_count"`
+	CommentCountPopulated                 bool       `json:"comment_count_populated,omitempty"`
 	PendingReviewCount                    int        `json:"pending_review_count"`
 	RequiredReviews                       *int       `json:"required_reviews,omitempty"` // nil when no branch protection rule found
 	ChecksTotal                           int        `json:"checks_total"`

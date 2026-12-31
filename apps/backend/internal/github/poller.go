@@ -184,6 +184,11 @@ func resetPollerTimer(timer *time.Timer, wait time.Duration) {
 }
 
 func (p *Poller) checkPRWatches(ctx context.Context) {
+	defer func() {
+		if err := p.runSubscribedPRCheckPass(ctx); err != nil && p.logger != nil {
+			p.logger.Debug("selected PR check pass failed", zap.Error(err))
+		}
+	}()
 	p.reconcileWatches(ctx)
 
 	watches, err := p.service.ListActivePRWatches(ctx)

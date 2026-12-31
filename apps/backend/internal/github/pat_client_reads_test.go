@@ -121,7 +121,7 @@ func TestPATClient_GetPR_DecodesEveryField(t *testing.T) {
 	c, requests := newRecordingPATServer(t, map[string]string{
 		"/repos/acme/widget/pulls/42": `{
 			"number":42,"title":"Add widgets","html_url":"https://github.com/acme/widget/pull/42",
-			"body":"the body","state":"open","draft":true,"mergeable":true,"mergeable_state":"CLEAN",
+			"body":"the body","state":"open","draft":true,"locked":true,"mergeable":true,"mergeable_state":"CLEAN",
 			"additions":12,"deletions":3,
 			"created_at":"2026-01-01T10:00:00Z","updated_at":"2026-01-02T11:00:00Z",
 			"merged_at":null,"closed_at":null,"maintainer_can_modify":true,
@@ -142,6 +142,9 @@ func TestPATClient_GetPR_DecodesEveryField(t *testing.T) {
 	}
 	assertPRScalars(t, pr)
 	assertPRRepositories(t, pr)
+	if !pr.Locked {
+		t.Fatal("locked = false, want true from the REST pull request")
+	}
 	if pr.AutoMergeObserved || pr.RequestedReviewCount == nil || *pr.RequestedReviewCount != 2 {
 		t.Fatalf("absent auto-merge and explicit reviewer presence mismatch: %#v", pr)
 	}

@@ -30,10 +30,6 @@ import {
   useSessionRecoveryIndicator,
 } from "../session-recovery-indicator";
 
-import { selectAgentSubscriptionWatchCount } from "@/lib/state/slices/agent-subscriptions/agent-subscriptions-slice";
-import type { TaskAgentSubscriptions } from "@/lib/api/domains/agent-subscriptions-api";
-import { SubscriptionBellCount } from "../subscriptions/subscription-bell-count";
-
 export type SessionRow = {
   id: string;
   agentName: string | null;
@@ -50,7 +46,6 @@ export type SessionRow = {
   index: number;
   startedAt: string;
   session: TaskSession;
-  subscriptionWatchCount: number;
 };
 
 type SessionRowContext = {
@@ -59,7 +54,6 @@ type SessionRowContext = {
   modelLabelsBySessionId: ReadonlyMap<string, string>;
   primarySessionId: string | null | undefined;
   repositoryLabelsById: ReadonlyMap<string, string>;
-  subscriptionSnapshot: TaskAgentSubscriptions | undefined;
 };
 
 function buildSessionRows(sessions: TaskSession[], context: SessionRowContext): SessionRow[] {
@@ -106,10 +100,6 @@ function buildSessionRow(
     index: index + 1,
     startedAt: session.started_at,
     session,
-    subscriptionWatchCount: selectAgentSubscriptionWatchCount(
-      context.subscriptionSnapshot,
-      session.id,
-    ),
   };
 }
 
@@ -248,10 +238,6 @@ function SessionRowDetails({ row }: { row: SessionRow }) {
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <SessionIdentity row={row} />
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <SubscriptionBellCount
-          count={row.subscriptionWatchCount}
-          testId={`mobile-session-subscription-count-${row.id}`}
-        />
         <MobileSessionRowStatus row={row} />
       </div>
     </div>
@@ -423,9 +409,6 @@ export function useSessionRows(taskId: string | null) {
   const activeModelsBySessionId = useAppStore((s) => s.activeModel.bySessionId);
   const sessionModelsById = useAppStore((s) => s.sessionModels.bySessionId);
   const repositoriesByWorkspace = useAppStore((s) => s.repositories.itemsByWorkspaceId);
-  const subscriptionSnapshot = useAppStore((state) =>
-    taskId ? state.agentSubscriptions.byTaskId[taskId] : undefined,
-  );
   const primarySessionId = useAppStore((s) => {
     if (!taskId) return null;
     const task = s.kanban.tasks.find((t: { id: string }) => t.id === taskId);
@@ -474,7 +457,6 @@ export function useSessionRows(taskId: string | null) {
         modelLabelsBySessionId,
         primarySessionId,
         repositoryLabelsById,
-        subscriptionSnapshot,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language is the locale trigger
     [
@@ -484,7 +466,6 @@ export function useSessionRows(taskId: string | null) {
       modelLabelsBySessionId,
       primarySessionId,
       repositoryLabelsById,
-      subscriptionSnapshot,
       i18n.language,
     ],
   );

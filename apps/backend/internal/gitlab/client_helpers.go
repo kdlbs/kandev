@@ -354,6 +354,21 @@ func convertRawPipelineJob(raw *rawPipelineJob) PipelineJob {
 	}
 }
 
+func latestPipelineForHead(pipelines []Pipeline, headSHA string) *Pipeline {
+	if strings.TrimSpace(headSHA) == "" {
+		if len(pipelines) == 0 {
+			return nil
+		}
+		return &pipelines[0]
+	}
+	for i := range pipelines {
+		if strings.EqualFold(strings.TrimSpace(pipelines[i].SHA), strings.TrimSpace(headSHA)) {
+			return &pipelines[i]
+		}
+	}
+	return nil
+}
+
 // mrStateOpen is the normalized "open" state value shared with the GitHub
 // integration vocabulary. GitLab's API returns "opened"; we expose "open".
 const mrStateOpen = "open"

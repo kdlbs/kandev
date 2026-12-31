@@ -464,6 +464,7 @@ func (c *PATClient) populatePipelineJobCounts(ctx context.Context, projectPath s
 	total, passing, _ := summarizePipelineJobs(jobs)
 	pipeline.JobsTotal = total
 	pipeline.JobsPassing = passing
+	pipeline.Jobs = jobs
 	return nil
 }
 
@@ -527,10 +528,18 @@ func (c *PATClient) GetMRStatus(ctx context.Context, projectPath string, iid int
 			return nil, err
 		}
 	}
+	latestPipeline := latestPipelineForHead(pipelines, mr.HeadSHA)
+	if latestPipeline != nil && len(pipelines) > 0 && latestPipeline.ID != pipelines[0].ID {
+		if err := c.populatePipelineJobCounts(ctx, projectPath, latestPipeline); err != nil {
+			return nil, err
+		}
+	}
 	pipelineState, jobsTotal, jobsPassing := summarizePipelines(pipelines)
 	approvalState := summarizeApprovals(len(approvals), required)
 	return &MRStatus{
+		ObservedAt:          time.Now().UTC(),
 		MR:                  mr,
+		LatestPipeline:      latestPipeline,
 		ApprovalState:       approvalState,
 		PipelineState:       pipelineState,
 		MergeStatus:         mr.MergeStatus,

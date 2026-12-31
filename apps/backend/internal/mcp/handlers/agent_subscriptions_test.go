@@ -32,6 +32,32 @@ type subscriptionAdmissionRaceService struct {
 	beforeAdmit func(context.Context)
 }
 
+type changeRequestHandlerService struct {
+	AgentSubscriptionMCPService
+	repo       *sqliterepo.Repository
+	target     *models.AgentSubscription
+	resolveErr error
+	state      string
+	detail     string
+}
+
+func (s changeRequestHandlerService) ResolveAgentSubscriptionChangeRequest(
+	context.Context, string, string, string,
+) (*models.AgentSubscription, error) {
+	if s.resolveErr != nil {
+		return nil, s.resolveErr
+	}
+	copy := *s.target
+	return &copy, nil
+}
+
+func (s changeRequestHandlerService) AdmitAgentSubscriptionWithState(
+	ctx context.Context, candidate *models.AgentSubscription,
+) (*models.AgentSubscription, bool, string, string, error) {
+	subscription, created, err := s.repo.AdmitAgentSubscription(ctx, candidate, 20)
+	return subscription, created, s.state, s.detail, err
+}
+
 func (s subscriptionAdmissionRaceService) AdmitAgentSubscriptionWithState(ctx context.Context, candidate *models.AgentSubscription) (*models.AgentSubscription, bool, string, string, error) {
 	s.beforeAdmit(ctx)
 	return s.AgentSubscriptionMCPService.AdmitAgentSubscriptionWithState(ctx, candidate)
@@ -48,6 +74,99 @@ func TestSubscribeKandevTargetEndsDuringAdmission(t *testing.T) {
 	response := callAgentSubscription(t, f.handler.handleSubscribeAgent, f.context(), ws.ActionMCPSubscribe,
 		map[string]any{"target": "session:" + f.targetSession.ID, "events": []string{"failed"}})
 	requireSubscriptionToolError(t, response, subscriptionErrorTargetEnded)
+}
+
+func TestParseSubscriptionTargetAcceptsCanonicalGitHubPullRequestURLs(t *testing.T) {
+	urls := []string{
+		"https://GitHub.COM/Acme/App/pull/482",
+		"https://github.com/acme/app/pull/482/files?diff=split#files",
+		"https://GITHUB.com/ACME/APP/pull/482/commits?sha=head-a",
+	}
+	var identity string
+	for _, target := range urls {
+		kind, parsed, err := parseSubscriptionTarget(target)
+		require.NoError(t, err, "target %q should be accepted", target)
+		require.Equal(t, models.AgentSubscriptionTargetChangeRequest, kind)
+		require.NotEmpty(t, parsed)
+		if identity == "" {
+			identity = parsed
+		}
+		require.Equal(t, identity, parsed, "URL presentation variants must resolve to one target")
+	}
+}
+
+func TestSubscribeKandevChangeRequest(t *testing.T) {
+	f := newAgentSubscriptionHandlerFixture(t)
+	service := changeRequestHandlerService{
+		AgentSubscriptionMCPService: f.service,
+		repo:                        f.repo,
+		target: &models.AgentSubscription{
+			TargetKind: models.AgentSubscriptionTargetChangeRequest,
+			TargetKey:  "change_request:github:github.com:acme/app#482", TargetTaskID: f.senderTask.ID,
+			TargetURL: "https://github.com/acme/app/pull/482", TargetLabel: "acme/app#482",
+		},
+		state: "checks_running", detail: "1 unfinished: Full CI Gate",
+	}
+	f.handler.SetAgentSubscriptionService(service)
+	response := callAgentSubscription(t, f.handler.handleSubscribeAgent, f.context(), ws.ActionMCPSubscribe, map[string]any{
+		"target": "https://GitHub.COM/Acme/App/pull/482/files?diff=split#files",
+		"events": []string{"new_feedback", "checks_finished"},
+	})
+	payload := subscriptionResponsePayload(t, response)
+	require.Equal(t, "checks_running", payload["state"])
+	require.Equal(t, true, payload["created"])
+	require.Equal(t, []any{"checks_finished", "new_feedback"}, payload["events"])
+	require.Contains(t, payload["label"], "acme/app#482")
+
+	unlinkedService := service
+	unlinkedService.resolveErr = repoerrors.ErrAgentSubscriptionNotLinked
+	f.handler.SetAgentSubscriptionService(unlinkedService)
+	unlinked := callAgentSubscription(t, f.handler.handleSubscribeAgent, f.context(), ws.ActionMCPSubscribe, map[string]any{
+		"target": "https://github.com/acme/app/pull/482", "events": []string{"new_feedback"},
+	})
+	requireSubscriptionToolError(t, unlinked, subscriptionErrorNotLinked)
+}
+
+func TestSubscribeKandevGitLabMergeRequest(t *testing.T) {
+	f := newAgentSubscriptionHandlerFixture(t)
+	f.handler.SetAgentSubscriptionService(changeRequestHandlerService{
+		AgentSubscriptionMCPService: f.service,
+		repo:                        f.repo,
+		target: &models.AgentSubscription{
+			TargetKind: models.AgentSubscriptionTargetChangeRequest,
+			TargetKey:  "change_request:gitlab:gitlab.example.com/acme/app#42", TargetTaskID: f.senderTask.ID,
+			TargetURL: "https://gitlab.example.com/acme/app/-/merge_requests/42", TargetLabel: "acme/app!42",
+		},
+	})
+	response := callAgentSubscription(t, f.handler.handleSubscribeAgent, f.context(), ws.ActionMCPSubscribe, map[string]any{
+		"target": "https://GitLab.example.com/acme/app/-/merge_requests/42/diffs?view=parallel#changes",
+		"events": []string{"checks_finished", "new_feedback"},
+	})
+	payload := subscriptionResponsePayload(t, response)
+	require.Equal(t, true, payload["created"])
+	require.Equal(t, []any{"checks_finished", "new_feedback"}, payload["events"])
+	require.Contains(t, payload["label"], "acme/app!42")
+}
+
+func TestSubscribeKandevChangeRequestRejectsNonSelectableEvents(t *testing.T) {
+	f := newAgentSubscriptionHandlerFixture(t)
+	f.handler.SetAgentSubscriptionService(changeRequestHandlerService{
+		AgentSubscriptionMCPService: f.service,
+		repo:                        f.repo,
+		target: &models.AgentSubscription{
+			TargetKind: models.AgentSubscriptionTargetChangeRequest,
+			TargetKey:  "change_request:github:github.com:acme/app#482", TargetTaskID: f.senderTask.ID,
+		},
+	})
+	response := callAgentSubscription(t, f.handler.handleSubscribeAgent, f.context(), ws.ActionMCPSubscribe, map[string]any{
+		"target": "https://github.com/acme/app/pull/482", "events": []string{"checks_stalled"},
+	})
+	requireSubscriptionToolError(t, response, subscriptionErrorUnsupportedEvent)
+
+	kind, mergeRequest, err := parseSubscriptionTarget("https://GitLab.example.com/acme/app/-/merge_requests/42/diffs?view=parallel#changes")
+	require.NoError(t, err)
+	require.Equal(t, models.AgentSubscriptionTargetChangeRequest, kind)
+	require.Equal(t, "gitlab:gitlab.example.com/acme/app#42", mergeRequest)
 }
 
 func newAgentSubscriptionHandlerFixture(t *testing.T) agentSubscriptionHandlerFixture {
@@ -293,7 +412,7 @@ func TestSubscriptionToolErrorCodes(t *testing.T) {
 		{"ref on task", map[string]any{"target": "task:" + f.targetTask.ID, "events": []string{"failed"}, "ref": map[string]any{}}, subscriptionErrorInvalidArgument},
 		{"plugin source target not supported", map[string]any{"target": "plugin:plugin/deploy", "events": []string{"failed"}, "ref": map[string]any{}}, subscriptionErrorInvalidArgument},
 		{"plugin event target not supported", map[string]any{"target": "plugin:plugin/deploy", "events": []string{"deployment_complete"}}, subscriptionErrorInvalidArgument},
-		{"change-request target not supported", map[string]any{"target": "https://github.com/kdlbs/kandev/pull/1", "events": []string{"failed"}}, subscriptionErrorInvalidArgument},
+		{"change-request target rejects session event", map[string]any{"target": "https://github.com/kdlbs/kandev/pull/1", "events": []string{"failed"}}, subscriptionErrorUnsupportedEvent},
 		{"self session", map[string]any{"target": "session:" + f.senderSession.ID, "events": []string{"failed"}}, subscriptionErrorSelfTarget},
 		{"own task settled", map[string]any{"target": "task:" + f.senderTask.ID, "events": []string{"settled"}, "mode": "wait"}, subscriptionErrorWouldNeverSettle},
 	}

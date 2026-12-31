@@ -34,7 +34,7 @@ and phone.
   through `PluginSubscriptionSourceReader` injected from
   `backendapp/gateway.go`.
 - API client types, slice handling and the plugin variant of
-  `subscription-row.tsx` and the phone card.
+  `subscription-compact-row.tsx` and the phone card.
 - `subscriptions.plugin.*` and `subscriptions.endReason.source_removed` in
   every locale's `task.json`.
 - A browser journey with the fixture plugin: a mock agent subscribes to a
@@ -90,7 +90,7 @@ phone card:
     "apps/web/lib/api/domains/agent-subscriptions-api.ts",
     "apps/web/lib/state/slices/agent-subscriptions/agent-subscriptions-slice.ts",
     "apps/web/lib/state/slices/agent-subscriptions/agent-subscriptions-slice.test.ts",
-    "apps/web/components/task/subscriptions/subscription-row.tsx",
+    "apps/web/components/task/subscriptions/subscription-compact-row.tsx",
     "apps/web/lib/plugins/subscription-source-labels.ts",
     "apps/web/lib/plugins/subscription-source-labels.test.ts",
     "apps/web/hooks/use-sidebar-groupings.ts",
