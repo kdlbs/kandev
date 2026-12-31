@@ -50,9 +50,7 @@ export function TaskList({ children }: TaskListProps) {
     <div
       className={cn(
         "flex min-w-0 flex-col",
-        insideColumn
-          ? "gap-1.5"
-          : "-mx-2 divide-y divide-border @min-[30rem]/tasks:gap-1.5 @min-[30rem]/tasks:divide-y-0",
+        insideColumn ? "gap-1.5" : "-mx-2 @min-[30rem]/tasks:gap-1.5",
       )}
     >
       {children}
@@ -124,7 +122,7 @@ export function TaskRow({ task, onOpen }: TaskRowProps) {
   );
   const surface = insideColumn
     ? "rounded-md border border-border bg-card px-2.5 py-2"
-    : "rounded-md px-2 py-2.5 @min-[30rem]/tasks:border @min-[30rem]/tasks:border-border @min-[30rem]/tasks:bg-card @min-[30rem]/tasks:py-2";
+    : "relative rounded-md px-2 py-2.5 before:pointer-events-none before:absolute before:inset-x-2 before:top-0 before:h-px before:bg-border first:before:hidden @min-[30rem]/tasks:border @min-[30rem]/tasks:border-border @min-[30rem]/tasks:bg-card @min-[30rem]/tasks:py-2 @min-[30rem]/tasks:before:hidden";
   const classes = cn(
     "flex w-full min-w-0 flex-col gap-1 text-left text-card-foreground",
     surface,
