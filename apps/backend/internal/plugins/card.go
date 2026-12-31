@@ -12,6 +12,13 @@ import (
 	"github.com/google/uuid"
 )
 
+const (
+	cardMaxLive      = 6
+	cardMaxRemoved   = 6
+	cardMaxLeftovers = 3
+	cardLimitMessage = "Home already has 6 cards, the most it can hold. Ask the person which one to remove, or change an existing card with its id."
+)
+
 // CardStore owns every chat card journal.
 type CardStore struct {
 	mu      sync.Mutex
@@ -57,7 +64,22 @@ type CardRemoveRequest struct {
 	BaseSelection uint64
 }
 
-// CardState is what the author and their agent can see.
+// CardView is one card entry in the viewer's state.
+type CardView struct {
+	ID       string            `json:"id"`
+	Title    string            `json:"title,omitempty"`
+	Revision uint64            `json:"revision"`
+	Card     *CardVersion      `json:"card,omitempty"`
+	CanUndo  bool              `json:"canUndo"`
+	Pending  *CardPendingState `json:"pending,omitempty"`
+	Last     *CardOutcome      `json:"last,omitempty"`
+	Removed  bool              `json:"removed,omitempty"`
+	Session  string            `json:"session,omitempty"`
+	Changed  uint64            `json:"changed,omitempty"`
+}
+
+// CardState is what the author and their agent can see. Top-level fields keep
+// the single-card compatibility view; Cards is the ordered list.
 type CardState struct {
 	Revision uint64       `json:"revision"`
 	Card     *CardVersion `json:"card,omitempty"`
@@ -65,6 +87,9 @@ type CardState struct {
 	// Pending is the change waiting for the author's browser.
 	Pending *CardPendingState `json:"pending,omitempty"`
 	Last    *CardOutcome      `json:"last,omitempty"`
+	Cards   []CardView        `json:"cards"`
+	// Leftovers are never-live cards (declined, failed or expired) shown only to the agent list.
+	Leftovers []CardView `json:"-"`
 }
 
 // CardPendingState describes a change without its claim handle.
@@ -87,21 +112,163 @@ type CardClaim struct {
 
 var cardFailureReasons = map[string]bool{"load": true, "start": true, "render": true}
 
-func (r *cardRecord) state() CardState {
-	state := CardState{Revision: r.Revision, Card: r.Current, CanUndo: r.CanUndo, Last: r.Last}
-	if p := r.Pending; p != nil {
-		state.Pending = &CardPendingState{
+func entryID(entry cardEntry) string {
+	if entry.Current != nil {
+		return entry.Current.DraftID
+	}
+	if entry.ID != "" {
+		return entry.ID
+	}
+	if entry.Previous != nil {
+		return entry.Previous.DraftID
+	}
+	if entry.Pending != nil {
+		return entry.Pending.Target.DraftID
+	}
+	return ""
+}
+
+func entryRemoved(entry cardEntry) bool {
+	return entry.Current == nil && entry.Previous != nil && entry.CanUndo
+}
+
+func entryListable(entry cardEntry) bool {
+	return entry.Current != nil || entry.Previous != nil || entry.Pending != nil
+}
+
+func entryEmpty(entry cardEntry) bool {
+	return entry.Current == nil && entry.Previous == nil && entry.Pending == nil
+}
+
+func entryLeftover(entry cardEntry) bool {
+	if !entryEmpty(entry) || entry.ID == "" {
+		return false
+	}
+	return leftoverStatus(entry.Last)
+}
+
+func leftoverStatus(last *CardOutcome) bool {
+	if last == nil {
+		return false
+	}
+	switch last.Status {
+	case CardStatusDeclined, CardStatusFailed, CardStatusExpired:
+		return true
+	default:
+		return false
+	}
+}
+
+func liveOrWaiting(entry cardEntry) bool {
+	return entry.Current != nil || (entry.Pending != nil && entry.Pending.Kind == CardKindApply)
+}
+
+func countLiveOrWaiting(entries []cardEntry) int {
+	count := 0
+	for _, entry := range entries {
+		if liveOrWaiting(entry) {
+			count++
+		}
+	}
+	return count
+}
+
+func entryTitle(entry cardEntry) string {
+	if entry.Current != nil {
+		return entry.Current.Title
+	}
+	if entry.Previous != nil {
+		return entry.Previous.Title
+	}
+	if entry.Pending != nil {
+		return entry.Pending.Target.Title
+	}
+	if entry.Last != nil {
+		return entry.Last.Title
+	}
+	return ""
+}
+
+func (r *cardRecord) entryView(entry cardEntry) CardView {
+	view := CardView{
+		ID: entryID(entry), Title: entryTitle(entry), Revision: entry.Revision, Card: entry.Current,
+		CanUndo: entry.CanUndo, Last: entry.Last, Removed: entryRemoved(entry),
+		Session: entry.Session, Changed: entry.Changed,
+	}
+	if p := entry.Pending; p != nil {
+		pending := &CardPendingState{
 			Operation: p.Operation, Kind: p.Kind, Target: p.Target, Claimed: p.Handle != "",
 		}
-		if r.awaitsApproval() {
-			state.Pending.NeedsApproval, state.Pending.Note = true, cardApprovalNote
+		if !r.allows(p.Target) {
+			pending.NeedsApproval, pending.Note = true, cardApprovalNote
 		}
+		view.Pending = pending
+	}
+	view.Last = cardOutcomeView(view.Last)
+	return view
+}
+
+func cardOutcomeView(outcome *CardOutcome) *CardOutcome {
+	if outcome == nil {
+		return nil
+	}
+	view := *outcome
+	view.ID, view.Title = "", ""
+	view.ResultAt = nil
+	return &view
+}
+
+func (r *cardRecord) state() CardState {
+	r.ensureEntries()
+	r.flushSelected()
+	enforceLeftoverLimit(r)
+	state := CardState{Cards: []CardView{}}
+	for _, entry := range r.entries {
+		if entryListable(entry) {
+			state.Cards = append(state.Cards, r.entryView(entry))
+		} else if entryLeftover(entry) {
+			state.Leftovers = append(state.Leftovers, r.entryView(entry))
+		}
+	}
+	top := -1
+	if r.selected >= 0 && r.selected < len(r.entries) && entryListable(r.entries[r.selected]) {
+		top = r.selected
+	}
+	if top < 0 {
+		for i, entry := range r.entries {
+			if entryListable(entry) {
+				top = i
+				break
+			}
+		}
+	}
+	if top < 0 {
+		for i, entry := range r.entries {
+			if entryLeftover(entry) || entry.Last == nil || entry.Last.Status != CardStatusRemoved {
+				continue
+			}
+			top = i
+			break
+		}
+	}
+	if top >= 0 {
+		view := r.entryView(r.entries[top])
+		state.Revision, state.Card, state.CanUndo = view.Revision, view.Card, view.CanUndo
+		state.Pending, state.Last = view.Pending, view.Last
 	}
 	return state
 }
 
 func cardBusy(r *cardRecord, reason string) error {
 	return &DraftConflictError{Reason: reason, CurrentRevision: int64(r.Revision)}
+}
+
+func cardBusyEntry(entry cardEntry, reason string) error {
+	return &DraftConflictError{Reason: reason, CurrentRevision: int64(entry.Revision)}
+}
+
+func cardLimitError() error {
+	return &DraftConflictError{Reason: cardLimitMessage}
 }
 
 func (s *CardStore) notify() {
@@ -133,6 +300,153 @@ func (s *CardStore) requireSolo(ctx context.Context) error {
 	return nil
 }
 
+func (r *cardRecord) findEntryByID(id string) int {
+	if id == "" {
+		return -1
+	}
+	for i, entry := range r.entries {
+		if entryID(entry) == id {
+			return i
+		}
+		if entry.Current != nil && entry.Current.DraftID == id {
+			return i
+		}
+		if entry.Current == nil && entry.Previous != nil && entry.Previous.DraftID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func findEntryByOperation(record *cardRecord, operation string) int {
+	if operation == "" {
+		return -1
+	}
+	for i, entry := range record.entries {
+		if entry.Pending != nil && entry.Pending.Operation == operation {
+			return i
+		}
+	}
+	return -1
+}
+
+func (r *cardRecord) dropEntry(i int) {
+	if i < 0 || i >= len(r.entries) {
+		return
+	}
+	r.entries = append(r.entries[:i], r.entries[i+1:]...)
+	if r.selected == i {
+		r.selected = -1
+	} else if r.selected > i {
+		r.selected--
+	}
+}
+
+func dropEntryApprovals(r *cardRecord, entry cardEntry) {
+	ids := map[string]bool{}
+	if entry.Current != nil {
+		ids[entry.Current.DraftID] = true
+	}
+	if entry.Previous != nil {
+		ids[entry.Previous.DraftID] = true
+	}
+	if entry.Pending != nil {
+		ids[entry.Pending.Target.DraftID] = true
+	}
+	if entry.ID != "" {
+		ids[entry.ID] = true
+	}
+	if entry.Last != nil && entry.Last.ID != "" {
+		ids[entry.Last.ID] = true
+	}
+	for id := range ids {
+		r.Approvals = dropCardApprovals(r.Approvals, id)
+	}
+}
+
+func pruneCardApprovals(r *cardRecord) {
+	ids := map[string]bool{}
+	for _, entry := range r.entries {
+		if entry.Current != nil {
+			ids[entry.Current.DraftID] = true
+		}
+		if entry.Previous != nil {
+			ids[entry.Previous.DraftID] = true
+		}
+		if entry.Pending != nil {
+			ids[entry.Pending.Target.DraftID] = true
+		}
+		if entryEmpty(entry) && entry.ID != "" {
+			ids[entry.ID] = true
+		}
+	}
+	if len(r.Approvals) == 0 {
+		return
+	}
+	kept := r.Approvals[:0]
+	for _, approval := range r.Approvals {
+		if ids[approval.DraftID] {
+			kept = append(kept, approval)
+		}
+	}
+	r.Approvals = kept
+}
+
+func enforceRemovedLimit(r *cardRecord) {
+	for {
+		count, oldest := 0, -1
+		for i, entry := range r.entries {
+			if entryRemoved(entry) {
+				count++
+				if oldest < 0 {
+					oldest = i
+				}
+			}
+		}
+		if count <= cardMaxRemoved || oldest < 0 {
+			return
+		}
+		dropEntryApprovals(r, r.entries[oldest])
+		r.dropEntry(oldest)
+	}
+}
+
+func enforceLeftoverLimit(r *cardRecord) {
+	for {
+		count, oldest := 0, -1
+		var oldestAt time.Time
+		for i, entry := range r.entries {
+			if entryLeftover(entry) {
+				count++
+				resultAt := time.Time{}
+				if entry.Last != nil && entry.Last.ResultAt != nil {
+					resultAt = *entry.Last.ResultAt
+				}
+				if oldest < 0 || resultAt.Before(oldestAt) {
+					oldest = i
+					oldestAt = resultAt
+				}
+			}
+		}
+		if count <= cardMaxLeftovers || oldest < 0 {
+			return
+		}
+		dropEntryApprovals(r, r.entries[oldest])
+		r.dropEntry(oldest)
+	}
+}
+
+func dropEmptyIfMultiple(r *cardRecord) {
+	if len(r.entries) <= 1 || r.selected < 0 || r.selected >= len(r.entries) {
+		return
+	}
+	entry := r.entries[r.selected]
+	if entry.Current != nil || entry.Previous != nil || entry.Pending != nil {
+		return
+	}
+	r.dropEntry(r.selected)
+}
+
 // Apply records a pending change for a checked draft. It never changes what is
 // live; the author's browser does that with Confirm.
 func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyRequest) (CardState, error) {
@@ -156,9 +470,37 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 	if err := s.requireSolo(ctx); err != nil {
 		return CardState{}, err
 	}
-	if record.Revision != req.BaseSelection {
-		return CardState{}, cardBusy(record, "the card has changed; list and retry")
+	idx := record.findEntryByID(req.ID)
+	if idx < 0 && req.BaseSelection != 0 && len(record.entries) == 1 {
+		only := record.entries[0]
+		if entryEmpty(only) && only.Revision == req.BaseSelection {
+			idx = 0
+		}
 	}
+	var entry cardEntry
+	if idx >= 0 {
+		entry = record.entries[idx]
+		if entryEmpty(entry) {
+			if req.BaseSelection != 0 && req.BaseSelection != entry.Revision {
+				return CardState{}, cardBusyEntry(entry, "the card has changed; list and retry")
+			}
+		} else if entry.Revision != req.BaseSelection {
+			return CardState{}, cardBusyEntry(entry, "the card has changed; list and retry")
+		}
+		if entry.Current == nil && countLiveOrWaiting(record.entries) >= cardMaxLive {
+			return CardState{}, cardLimitError()
+		}
+	} else {
+		if req.BaseSelection != 0 {
+			return CardState{}, cardBusy(record, "the card has changed; list and retry")
+		}
+		if countLiveOrWaiting(record.entries) >= cardMaxLive {
+			return CardState{}, cardLimitError()
+		}
+		record.entries = append(record.entries, cardEntry{ID: req.ID})
+		idx = len(record.entries) - 1
+	}
+	record.selectEntry(idx)
 	candidate, err := s.drafts.Candidate(author, req.ID, req.Draft, req.Digest)
 	if err != nil {
 		return CardState{}, err
@@ -226,16 +568,23 @@ func (s *CardStore) newPending(kind string, target CardVersion, base uint64) *ca
 	}
 }
 
-// rollbackTarget reports whether the request names a live card or a removed
-// card that Undo can bring back.
-func rollbackTarget(record *cardRecord, id string) bool {
-	if record.Current != nil {
-		return id == "" || record.Current.DraftID == id
+func rollbackTargetEntry(entry cardEntry, id string) bool {
+	if entry.Current != nil {
+		return id == "" || entry.Current.DraftID == id
 	}
-	if record.Previous == nil || !record.CanUndo {
+	if entry.Previous == nil || !entry.CanUndo {
 		return false
 	}
-	return id == "" || record.Previous.DraftID == id
+	return id == "" || entry.Previous.DraftID == id
+}
+
+func (r *cardRecord) findRollbackEntry(id string) int {
+	for i, entry := range r.entries {
+		if rollbackTargetEntry(entry, id) {
+			return i
+		}
+	}
+	return -1
 }
 
 // Rollback undoes the latest change once. A first card is removed at once;
@@ -257,30 +606,51 @@ func (s *CardStore) Rollback(author Author, req CardRollbackRequest) (CardState,
 	if done, err := record.replayed(req.RequestID, hash); done || err != nil {
 		return record.state(), err
 	}
-	if !rollbackTarget(record, req.ID) {
+	if req.ID == "" {
+		matches := 0
+		for _, candidate := range record.entries {
+			if rollbackTargetEntry(candidate, "") {
+				matches++
+			}
+		}
+		if matches > 1 {
+			return CardState{}, draftValidation("card id is required when more than one card matches")
+		}
+	}
+	idx := record.findRollbackEntry(req.ID)
+	if idx < 0 {
 		return CardState{}, ErrDraftNotFound
 	}
-	if record.Revision != req.BaseSelection {
-		return CardState{}, cardBusy(record, "the card has changed; list and retry")
+	entry := record.entries[idx]
+	if entry.Revision != req.BaseSelection {
+		return CardState{}, cardBusyEntry(entry, "the card has changed; list and retry")
 	}
-	if record.Pending != nil {
-		return CardState{}, cardBusy(record, "another change is waiting; wait for it to finish")
+	if entry.Pending != nil {
+		return CardState{}, cardBusyEntry(entry, "another change is waiting; wait for it to finish")
 	}
-	if !record.CanUndo {
-		return CardState{}, cardBusy(record, "there is nothing to undo")
+	if !entry.CanUndo {
+		return CardState{}, cardBusyEntry(entry, "there is nothing to undo")
 	}
+	if entry.Current == nil && entry.Previous != nil && countLiveOrWaiting(record.entries) >= cardMaxLive {
+		return CardState{}, cardLimitError()
+	}
+	record.selectEntry(idx)
 	if record.Previous == nil {
 		record.Current, record.CanUndo = nil, false
 		record.Revision++
 		record.Last = &CardOutcome{Operation: uuid.NewString(), Kind: CardKindRollback, Status: CardStatusRemoved}
+		record.flushSelected()
+		dropEmptyIfMultiple(record)
 	} else {
 		record.Pending = s.newPending(CardKindRollback, *record.Previous, record.Revision)
 		record.Last = &CardOutcome{Operation: record.Pending.Operation, Kind: CardKindRollback, Status: CardStatusPending}
 	}
-	if author.SessionID != "" {
-		record.sequence++
-		record.changed = record.sequence
-		record.session = author.SessionID
+	if record.selected >= 0 {
+		if author.SessionID != "" {
+			record.sequence++
+			record.changed = record.sequence
+			record.session = author.SessionID
+		}
 	}
 	record.remember(req.RequestID, hash)
 	if err := s.save(record); err != nil {
@@ -336,6 +706,18 @@ func dropCardApprovals(approvals []cardApproval, draftID string) []cardApproval 
 	return kept
 }
 
+func (r *cardRecord) findRemoveEntry(id string) int {
+	for i, entry := range r.entries {
+		if id != "" && entryID(entry) != id {
+			continue
+		}
+		if entry.Current != nil || entry.Pending != nil {
+			return i
+		}
+	}
+	return -1
+}
+
 // Remove takes a card off Home at once, including after a second person joins.
 // A live card moves to Previous; a never-live card is deleted. Pending changes
 // and browser claims for it are dropped.
@@ -356,13 +738,31 @@ func (s *CardStore) Remove(author Author, req CardRemoveRequest) (CardState, err
 	if done, err := record.replayed(req.RequestID, hash); done || err != nil {
 		return record.state(), err
 	}
+	if req.ID == "" {
+		matches := 0
+		for _, candidate := range record.entries {
+			if candidate.Current != nil || candidate.Pending != nil {
+				matches++
+			}
+		}
+		if matches > 1 {
+			return CardState{}, draftValidation("card id is required when more than one card matches")
+		}
+	}
+	idx := record.findRemoveEntry(req.ID)
+	if idx < 0 {
+		return CardState{}, ErrDraftNotFound
+	}
+	entry := record.entries[idx]
+	if entry.Revision != req.BaseSelection {
+		return CardState{}, cardBusyEntry(entry, "the card has changed; list and retry")
+	}
+	record.selectEntry(idx)
 	target, ok := findCardRemoveTarget(record, req.ID)
 	if !ok {
 		return CardState{}, ErrDraftNotFound
 	}
-	if record.Revision != req.BaseSelection {
-		return CardState{}, cardBusy(record, "the card has changed; list and retry")
-	}
+	wasLive := target.live
 	if target.live {
 		record.Previous, record.CanUndo = record.Current, true
 	} else {
@@ -381,6 +781,11 @@ func (s *CardStore) Remove(author Author, req CardRemoveRequest) (CardState, err
 		record.changed = record.sequence
 		record.session = author.SessionID
 	}
+	record.flushSelected()
+	if !wasLive && record.Previous == nil {
+		dropEmptyIfMultiple(record)
+	}
+	enforceRemovedLimit(record)
 	record.remember(req.RequestID, hash)
 	if err := s.save(record); err != nil {
 		return CardState{}, err
@@ -389,7 +794,7 @@ func (s *CardStore) Remove(author Author, req CardRemoveRequest) (CardState, err
 	return record.state(), nil
 }
 
-// State returns the viewer's own card.
+// State returns the viewer's own cards.
 func (s *CardStore) State(viewer Author) (CardState, error) {
 	if err := validateDraftAuthor(viewer); err != nil {
 		return CardState{}, err

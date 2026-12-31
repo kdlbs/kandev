@@ -74,15 +74,14 @@ func TestCardApprovalDeclineKeepsLiveCard(t *testing.T) {
 	drafts := newFakeCardDrafts()
 	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
 	author := cardTestAuthor("user-a", "ws-1", false)
-	live, status, _ := publishCard(t, store, drafts, author, "chat-status", "Mine", []byte("module-status"), 0)
+	_, status, _ := publishCard(t, store, drafts, author, "chat-status", "Mine", []byte("module-status"), 0)
 	board := drafts.addTasks(author, "chat-board", 1, []byte("module-board"))
-	applied := applyCard(t, store, author, "apply-board", board.ID, 1, board.Digest, live.Revision)
+	applied := applyCard(t, store, author, "apply-board", board.ID, 1, board.Digest, 0)
 	operation := applied.Pending.Operation
 
 	declined, err := store.Decline(author, operation)
 	require.NoError(t, err)
 	require.Nil(t, declined.Pending)
-	require.Equal(t, CardStatusDeclined, declined.Last.Status)
 	require.Equal(t, status.Digest, declined.Card.Digest)
 	_, err = store.Decline(author, operation)
 	require.NoError(t, err)
@@ -92,7 +91,11 @@ func TestCardApprovalDeclineKeepsLiveCard(t *testing.T) {
 	// A status card never gains the task kind.
 	require.False(t, store.Reads(author, status.ID, cardDataTasks))
 	// Declining records nothing, so the next apply asks again.
-	again := applyCard(t, store, author, "apply-again", board.ID, 1, board.Digest, live.Revision)
+	require.Len(t, declined.Leftovers, 1)
+	leftover := declined.Leftovers[0]
+	require.Equal(t, board.ID, leftover.ID)
+	require.Equal(t, CardStatusDeclined, leftover.Last.Status)
+	again := applyCard(t, store, author, "apply-again", board.ID, 1, board.Digest, leftover.Revision)
 	require.True(t, again.Pending.NeedsApproval)
 }
 
@@ -119,7 +122,7 @@ func TestCardApprovalIsPerCardAndWorkspace(t *testing.T) {
 	require.NoError(t, err)
 
 	other := drafts.addTasks(author, "chat-second", 1, []byte("module-second"))
-	applied = applyCard(t, store, author, "a3", other.ID, 1, other.Digest, state.Revision)
+	applied = applyCard(t, store, author, "a3", other.ID, 1, other.Digest, 0)
 	require.True(t, applied.Pending.NeedsApproval)
 
 	elsewhere := cardTestAuthor("user-a", "ws-2", false)
@@ -134,7 +137,7 @@ func TestCardApprovalNewerChangeReplacesWaitingOne(t *testing.T) {
 	author := cardTestAuthor("user-a", "ws-1", false)
 	first := drafts.addTasks(author, "chat-board", 1, []byte("module-v1"))
 	stale := applyCard(t, store, author, "a1", first.ID, 1, first.Digest, 0).Pending.Operation
-	second := drafts.addTasks(author, "chat-board", 2, []byte("module-v2"))
+	second := drafts.addTasks(author, first.ID, 2, []byte("module-v2"))
 	applied := applyCard(t, store, author, "a2", second.ID, 2, second.Digest, 0)
 	require.Equal(t, second.Digest, applied.Pending.Target.Digest)
 	_, err := store.Allow(context.Background(), author, stale)

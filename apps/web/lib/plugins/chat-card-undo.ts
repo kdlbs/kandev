@@ -2,7 +2,7 @@ import { ApiError } from "@/lib/api/client";
 import { fetchCardState, postCardValue } from "./chat-card-api";
 import type { ChatCardState } from "./chat-card-types";
 
-type UndoBody = { workspaceId: string; revision: number; requestId: string };
+type UndoBody = { workspaceId: string; id?: string; revision: number; requestId: string };
 type UndoAttempt = { state?: ChatCardState; error?: unknown; forbidden?: boolean };
 export type UndoResult = { state: ChatCardState | null; forbidden: boolean };
 
@@ -18,8 +18,14 @@ async function readState(workspaceId: string): Promise<ChatCardState | null> {
   }
 }
 
-function shouldRetryUndo(state: ChatCardState | null, revision: number): boolean {
-  return !state || state.revision === revision || !state.card;
+function shouldRetryUndo(state: ChatCardState | null, id: string, revision: number): boolean {
+  if (!state) return true;
+  if (state.cards) {
+    const card = state.cards.find((entry) => entry.id === id);
+    if (!card) return false;
+    return card.revision === revision;
+  }
+  return state.revision === revision || !state.card;
 }
 
 async function postUndoOnce(body: UndoBody): Promise<UndoAttempt> {
@@ -36,7 +42,7 @@ export async function requestUndo(workspaceId: string, body: UndoBody): Promise<
   if (first.forbidden) return { state: null, forbidden: true };
   if (first.state) return { state: first.state, forbidden: false };
   const after = await readState(workspaceId);
-  if (after && !shouldRetryUndo(after, body.revision)) {
+  if (after && !shouldRetryUndo(after, body.id ?? "", body.revision)) {
     return { state: after, forbidden: false };
   }
   const second = await postUndoOnce(body);

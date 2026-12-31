@@ -93,19 +93,23 @@ type cardPending struct {
 
 // CardOutcome reports the latest change.
 type CardOutcome struct {
-	Operation string `json:"operation"`
-	Kind      string `json:"kind"`
-	Status    string `json:"status"`
-	Reason    string `json:"reason,omitempty"`
+	Operation string     `json:"operation"`
+	Kind      string     `json:"kind"`
+	Status    string     `json:"status"`
+	Reason    string     `json:"reason,omitempty"`
+	ID        string     `json:"id,omitempty"`
+	Title     string     `json:"title,omitempty"`
+	ResultAt  *time.Time `json:"resultAt,omitempty"`
 }
+
+func cardResultAt(now time.Time) *time.Time { return &now }
 
 type cardReceipt struct {
 	RequestID string `json:"requestId"`
 	Hash      string `json:"hash"`
 }
 
-// cardJournal is the persisted version 2 journal. Step A holds at most one
-// card entry; the shape already carries the journal-level fields.
+// cardJournal is the persisted version 2 journal with up to six cards.
 type cardJournal struct {
 	Version   int            `json:"version"`
 	Owner     draftOwner     `json:"owner"`
@@ -146,6 +150,9 @@ type cardRecord struct {
 	changed  uint64
 	session  string
 	legacy   bool
+
+	entries  []cardEntry
+	selected int
 }
 
 func cardOwnerOf(author Author) draftOwner {
@@ -204,22 +211,62 @@ func (s *CardStore) load(author Author) (*cardRecord, error) {
 func parseCardJournal(owner draftOwner, data []byte) (*cardRecord, error) {
 	var journal cardJournal
 	if json.Unmarshal(data, &journal) != nil || journal.Version != cardJournalVersion ||
-		journal.Owner != owner || len(journal.Cards) > 1 {
+		journal.Owner != owner {
 		return nil, errCardStorage
 	}
 	record := &cardRecord{
 		Owner: journal.Owner, Approvals: journal.Approvals, Receipts: journal.Receipts,
-		sequence: journal.Sequence,
+		sequence: journal.Sequence, entries: journal.Cards, selected: -1,
 	}
 	if len(journal.Cards) == 0 {
 		return record, nil
 	}
-	entry := journal.Cards[0]
 	record.hasEntry = true
-	record.Revision, record.Current, record.Previous = entry.Revision, entry.Current, entry.Previous
-	record.CanUndo, record.Pending, record.Last = entry.CanUndo, entry.Pending, entry.Last
-	record.session, record.changed = entry.Session, entry.Changed
+	record.selectEntry(0)
 	return record, nil
+}
+
+func entryFromRecord(r *cardRecord) cardEntry {
+	id := cardEntryID(r)
+	if r.Current == nil && r.Previous == nil && r.Pending == nil && leftoverStatus(r.Last) && r.Last.ID != "" {
+		id = r.Last.ID
+	}
+	return cardEntry{
+		ID: id, Current: r.Current, Previous: r.Previous, CanUndo: r.CanUndo,
+		Revision: r.Revision, Pending: r.Pending, Last: r.Last,
+		Session: r.session, Changed: r.changed,
+	}
+}
+
+func (r *cardRecord) hasLegacyEntry() bool {
+	return r.hasEntry || r.Current != nil || r.Previous != nil || r.Pending != nil ||
+		r.Revision != 0 || r.Last != nil
+}
+
+func (r *cardRecord) ensureEntries() {
+	if len(r.entries) == 0 && r.hasLegacyEntry() {
+		r.entries = []cardEntry{entryFromRecord(r)}
+		r.selected = 0
+	}
+}
+
+// selectEntry mirrors one persisted card into the working fields used by the
+// single-card APIs. Callers flush the selected entry before switching away.
+func (r *cardRecord) selectEntry(i int) {
+	if i < 0 || i >= len(r.entries) {
+		return
+	}
+	r.selected = i
+	entry := r.entries[i]
+	r.Revision, r.Current, r.Previous = entry.Revision, entry.Current, entry.Previous
+	r.CanUndo, r.Pending, r.Last = entry.CanUndo, entry.Pending, entry.Last
+	r.session, r.changed, r.hasEntry = entry.Session, entry.Changed, true
+}
+
+func (r *cardRecord) flushSelected() {
+	if r.selected >= 0 && r.selected < len(r.entries) {
+		r.entries[r.selected] = entryFromRecord(r)
+	}
 }
 
 func (s *CardStore) loadLegacy(owner draftOwner) (*cardRecord, error) {
@@ -255,7 +302,18 @@ func (s *CardStore) readLegacyRecord(owner draftOwner) (*cardRecord, error) {
 }
 
 func (s *CardStore) expirePending(record *cardRecord) error {
-	if !s.retireExpiredPending(record) {
+	changed := false
+	for i := range record.entries {
+		record.selectEntry(i)
+		if s.retireExpiredPending(record) {
+			record.flushSelected()
+			changed = true
+		}
+	}
+	if len(record.entries) > 0 && (record.selected < 0 || record.selected >= len(record.entries)) {
+		record.selectEntry(0)
+	}
+	if !changed {
 		return nil
 	}
 	return s.save(record)
@@ -267,7 +325,11 @@ func (s *CardStore) retireExpiredPending(record *cardRecord) bool {
 		return false
 	}
 	record.Pending = nil
-	record.Last = &CardOutcome{Operation: p.Operation, Kind: p.Kind, Status: CardStatusExpired}
+	record.Last = &CardOutcome{
+		Operation: p.Operation, Kind: p.Kind, Status: CardStatusExpired,
+		ID: p.Target.DraftID, Title: p.Target.Title,
+		ResultAt: cardResultAt(s.now()),
+	}
 	return true
 }
 
@@ -314,9 +376,14 @@ func (s *CardStore) persist(record *cardRecord) error {
 }
 
 func (s *CardStore) journalOf(record *cardRecord) *cardJournal {
+	record.ensureEntries()
+	record.flushSelected()
+	enforceLeftoverLimit(record)
+	pruneCardApprovals(record)
 	journal := &cardJournal{
 		Version: cardJournalVersion, Owner: record.Owner, Sequence: record.sequence,
-		Cards: []cardEntry{}, Approvals: record.Approvals, Receipts: record.Receipts,
+		Cards: append([]cardEntry{}, record.entries...), Approvals: record.Approvals,
+		Receipts: record.Receipts,
 	}
 	if journal.Approvals == nil {
 		journal.Approvals = []cardApproval{}
@@ -324,19 +391,7 @@ func (s *CardStore) journalOf(record *cardRecord) *cardJournal {
 	if journal.Receipts == nil {
 		journal.Receipts = []cardReceipt{}
 	}
-	if s.hasCardEntry(record) {
-		journal.Cards = append(journal.Cards, cardEntry{
-			ID: cardEntryID(record), Current: record.Current, Previous: record.Previous,
-			CanUndo: record.CanUndo, Revision: record.Revision, Pending: record.Pending,
-			Last: record.Last, Session: record.session, Changed: record.changed,
-		})
-	}
 	return journal
-}
-
-func (s *CardStore) hasCardEntry(record *cardRecord) bool {
-	return record.hasEntry || record.Current != nil || record.Previous != nil ||
-		record.Pending != nil || record.Revision != 0 || record.Last != nil
 }
 
 func cardEntryID(record *cardRecord) string {
@@ -427,11 +482,20 @@ func referencedCardDigests(record *cardRecord) []string {
 		seen[version.Digest] = true
 		digests = append(digests, version.Digest)
 	}
-	add(record.Current)
-	add(record.Previous)
-	if record.Pending != nil {
-		add(&record.Pending.Target)
+	addEntry := func(entry cardEntry) {
+		add(entry.Current)
+		add(entry.Previous)
+		if entry.Pending != nil {
+			add(&entry.Pending.Target)
+		}
 	}
+	if len(record.entries) > 0 {
+		for _, entry := range record.entries {
+			addEntry(entry)
+		}
+		return digests
+	}
+	addEntry(entryFromRecord(record))
 	return digests
 }
 
@@ -487,13 +551,8 @@ func (s *CardStore) syncModuleDir(owner draftOwner) error {
 
 func (s *CardStore) prune(record *cardRecord) {
 	keep := map[string]bool{}
-	for _, version := range []*CardVersion{record.Current, record.Previous} {
-		if version != nil {
-			keep[version.Digest+cardModuleExt] = true
-		}
-	}
-	if record.Pending != nil && record.Pending.Target.Digest != "" {
-		keep[record.Pending.Target.Digest+cardModuleExt] = true
+	for _, digest := range referencedCardDigests(record) {
+		keep[digest+cardModuleExt] = true
 	}
 	dir := s.cardDir(record.Owner)
 	entries, err := os.ReadDir(dir)

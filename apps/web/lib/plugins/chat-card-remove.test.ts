@@ -91,13 +91,25 @@ function undoResult(backend: Backend): ChatCardState {
 }
 
 function removeResult(backend: Backend, body: Record<string, unknown>): ChatCardState {
-  if (backend.state.card) backend.previous = backend.state.card;
-  backend.state = {
-    revision: backend.state.revision + 1,
-    canUndo: Boolean(backend.previous),
-    last: { operation: "remove-op", kind: "remove", status: "removed" },
-  };
   if (typeof body.id !== "string") throw new ApiError("bad", 400, { code: "bad" });
+  if (backend.state.card) backend.previous = backend.state.card;
+  const revision = backend.state.revision + 1;
+  const last = { operation: "remove-op", kind: "remove" as const, status: "removed" as const };
+  backend.state = {
+    revision,
+    canUndo: Boolean(backend.previous),
+    last,
+    cards: [
+      {
+        id: body.id,
+        title: backend.previous?.title,
+        revision,
+        canUndo: Boolean(backend.previous),
+        removed: true,
+        last,
+      },
+    ],
+  };
   return backend.state;
 }
 
@@ -263,7 +275,15 @@ describe("card removal controller", () => {
     backend.state = {
       revision: 2,
       canUndo: true,
-      last: { operation: "remote-remove", kind: "remove", status: "removed" },
+      cards: [
+        {
+          id: TARGET.id,
+          revision: 2,
+          canUndo: true,
+          removed: true,
+          last: { operation: "remote-remove", kind: "remove", status: "removed" },
+        },
+      ],
     };
     retryChatCard();
     await waitFor(() => expect(snapshot().phase).toBe("removed"));

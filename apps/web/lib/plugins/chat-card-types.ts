@@ -21,12 +21,23 @@ export type ChatCardLast = {
   status: "pending" | "applied" | "restored" | "removed" | "failed" | "expired" | "declined";
   reason?: string;
 };
+export type ChatCardEntry = {
+  id: string;
+  title?: string;
+  revision: number;
+  card?: ChatCardVersion;
+  canUndo: boolean;
+  pending?: ChatCardPending;
+  last?: ChatCardLast;
+  removed?: boolean;
+};
 export type ChatCardState = {
   revision: number;
   card?: ChatCardVersion;
   canUndo: boolean;
   pending?: ChatCardPending;
   last?: ChatCardLast;
+  cards?: ChatCardEntry[];
 };
 export type ChatCardPhase =
   | "empty"
@@ -39,10 +50,12 @@ export type ChatCardPhase =
   | "removed";
 export type ChatCardFailure = "load" | "start" | "render" | "module";
 export type ChatCardSnapshot = {
+  id?: string;
   phase: ChatCardPhase;
   workspaceId: string | null;
   state: ChatCardState | null;
   card: ChatCardVersion | null;
+  pending?: ChatCardPending;
   title: string | null;
   component: ComponentType | null;
   canUndo: boolean;
@@ -50,9 +63,12 @@ export type ChatCardSnapshot = {
   undoing: boolean;
   removing: boolean;
   answering: boolean;
+  removed?: boolean;
+  cards?: ChatCardSnapshot[];
 };
 
 export const EMPTY_CHAT_CARD_SNAPSHOT: ChatCardSnapshot = {
+  id: undefined,
   phase: "empty",
   workspaceId: null,
   state: null,
@@ -64,4 +80,27 @@ export const EMPTY_CHAT_CARD_SNAPSHOT: ChatCardSnapshot = {
   undoing: false,
   removing: false,
   answering: false,
+  removed: false,
+  cards: [],
 };
+
+export function normalizeCardEntries(state: ChatCardState | null): ChatCardEntry[] {
+  if (!state) return [];
+  if (Array.isArray(state.cards)) {
+    return state.cards.map((entry) => ({ ...entry, id: entry.id ?? "" }));
+  }
+  const legacyId = state.card?.id ?? state.pending?.target.id ?? "";
+  if (!state.card && !state.pending) return [];
+  return [
+    {
+      id: legacyId,
+      title: state.card?.title ?? state.pending?.target.title,
+      revision: state.revision,
+      card: state.card,
+      canUndo: state.canUndo,
+      pending: state.pending,
+      last: state.last,
+      removed: !state.card && state.last?.status === "removed",
+    },
+  ];
+}

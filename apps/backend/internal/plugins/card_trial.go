@@ -6,6 +6,15 @@ import (
 	"github.com/google/uuid"
 )
 
+// findPendingByOperation selects the card whose pending change has operation.
+func (r *cardRecord) findPendingByOperation(operation string) int {
+	idx := findEntryByOperation(r, operation)
+	if idx >= 0 {
+		r.selectEntry(idx)
+	}
+	return idx
+}
+
 // Claim gives one browser the pending change. A second claim is refused until
 // the trial ends.
 func (s *CardStore) Claim(ctx context.Context, viewer Author, session, operation string) (CardClaim, error) {
@@ -14,6 +23,9 @@ func (s *CardStore) Claim(ctx context.Context, viewer Author, session, operation
 	record, err := s.load(viewer)
 	if err != nil {
 		return CardClaim{}, err
+	}
+	if record.findPendingByOperation(operation) < 0 {
+		return CardClaim{}, cardBusy(record, "this change is not available")
 	}
 	p := record.Pending
 	if p == nil || p.Operation != operation || p.Handle != "" || p.Base != record.Revision {
@@ -38,7 +50,11 @@ func (s *CardStore) Claim(ctx context.Context, viewer Author, session, operation
 // What is already live stays.
 func (s *CardStore) refuse(record *cardRecord, cause error) error {
 	p := record.Pending
-	record.Last = &CardOutcome{Operation: p.Operation, Kind: p.Kind, Status: CardStatusFailed, Reason: "refused"}
+	record.Last = &CardOutcome{
+		Operation: p.Operation, Kind: p.Kind, Status: CardStatusFailed, Reason: "refused",
+		ID: p.Target.DraftID, Title: p.Target.Title,
+		ResultAt: cardResultAt(s.now()),
+	}
 	record.Pending = nil
 	if err := s.save(record); err != nil {
 		return err
@@ -52,6 +68,10 @@ func (s *CardStore) trial(viewer Author, session, operation, handle string) (*ca
 	record, err := s.load(viewer)
 	if err != nil {
 		return nil, err
+	}
+	idx := record.findPendingByOperation(operation)
+	if idx < 0 {
+		return nil, cardBusy(record, "this change is not available")
 	}
 	p := record.Pending
 	if p == nil || handle == "" || p.Operation != operation || p.Handle != handle || p.Session != session ||
@@ -86,6 +106,16 @@ func (s *CardStore) Entry(viewer Author, session, operation, handle string) ([]b
 	return module, nil
 }
 
+func (r *cardRecord) committedOperation(operation string) bool {
+	for _, entry := range r.entries {
+		if entry.Pending == nil && entry.Last != nil && entry.Last.Operation == operation &&
+			(entry.Last.Status == CardStatusApplied || entry.Last.Status == CardStatusRestored) {
+			return true
+		}
+	}
+	return false
+}
+
 // Confirm promotes the change after the claiming browser started it.
 func (s *CardStore) Confirm(ctx context.Context, viewer Author, session, operation, handle string) (CardState, error) {
 	s.mu.Lock()
@@ -95,8 +125,7 @@ func (s *CardStore) Confirm(ctx context.Context, viewer Author, session, operati
 		return CardState{}, err
 	}
 	// A repeated confirm after a lost reply reports the committed result.
-	if done := record.Last; record.Pending == nil && done != nil && done.Operation == operation &&
-		(done.Status == CardStatusApplied || done.Status == CardStatusRestored) {
+	if record.committedOperation(operation) {
 		return record.state(), nil
 	}
 	record, err = s.trial(viewer, session, operation, handle)
@@ -145,7 +174,11 @@ func (s *CardStore) Fail(viewer Author, session, operation, handle, reason strin
 	if !cardFailureReasons[reason] {
 		reason = "load"
 	}
-	record.Last = &CardOutcome{Operation: operation, Kind: record.Pending.Kind, Status: CardStatusFailed, Reason: reason}
+	record.Last = &CardOutcome{
+		Operation: operation, Kind: record.Pending.Kind, Status: CardStatusFailed,
+		Reason: reason, ID: record.Pending.Target.DraftID, Title: record.Pending.Target.Title,
+		ResultAt: cardResultAt(s.now()),
+	}
 	record.Pending = nil
 	if err := s.save(record); err != nil {
 		return CardState{}, err
@@ -154,7 +187,7 @@ func (s *CardStore) Fail(viewer Author, session, operation, handle, reason strin
 	return record.state(), nil
 }
 
-// Module returns the live card's bytes to its owner.
+// Module returns a live card's bytes to its owner.
 func (s *CardStore) Module(viewer Author, digest string) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -162,14 +195,16 @@ func (s *CardStore) Module(viewer Author, digest string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if record.Current == nil || record.Current.Digest != digest || !record.allows(*record.Current) {
-		return nil, ErrDraftNotFound
+	for _, entry := range record.entries {
+		if entry.Current != nil && entry.Current.Digest == digest && record.allows(*entry.Current) {
+			return s.verifiedModule(record.Owner, digest)
+		}
 	}
-	return s.verifiedModule(record.Owner, digest)
+	return nil, ErrDraftNotFound
 }
 
-// Serves reports whether id is the viewer's live card, or the one their browser
-// is trying, so that it may read the viewer's selected chat status.
+// Serves reports whether id is one of the viewer's live cards, or one their
+// browser is trying, so that it may read the viewer's selected chat status.
 func (s *CardStore) Serves(viewer Author, id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -177,8 +212,13 @@ func (s *CardStore) Serves(viewer Author, id string) bool {
 	if err != nil || id == "" {
 		return false
 	}
-	if record.Current != nil && record.Current.DraftID == id {
-		return true
+	for _, entry := range record.entries {
+		if entry.Current != nil && entry.Current.DraftID == id {
+			return true
+		}
+		if entry.Pending != nil && entry.Pending.Handle != "" && entry.Pending.Target.DraftID == id {
+			return true
+		}
 	}
-	return record.Pending != nil && record.Pending.Handle != "" && record.Pending.Target.DraftID == id
+	return false
 }

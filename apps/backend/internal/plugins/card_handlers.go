@@ -105,6 +105,8 @@ func cardFail(ctx *gin.Context, err error) {
 		dataFail(ctx, http.StatusConflict, "conflict")
 	case errors.Is(err, ErrDraftNotFound):
 		dataFail(ctx, http.StatusNotFound, "notFound")
+	case errors.Is(err, ErrDraftValidation):
+		dataFail(ctx, http.StatusBadRequest, "invalidRequest")
 	case errors.Is(err, ErrAuthoringDenied):
 		dataFail(ctx, http.StatusForbidden, dataCodeDenied)
 	default:
@@ -206,7 +208,7 @@ func (c *Controller) cardUndo(ctx *gin.Context) {
 		return
 	}
 	state, err := c.svc.cards.Rollback(viewer, CardRollbackRequest{
-		RequestID: request.RequestID, BaseSelection: request.Revision,
+		RequestID: request.RequestID, ID: request.ID, BaseSelection: request.Revision,
 	})
 	cardReply(ctx, state, err)
 }

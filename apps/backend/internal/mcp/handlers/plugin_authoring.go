@@ -172,12 +172,54 @@ func (h *Handlers) handleListPlugin(ctx context.Context, msg *ws.Message) (*ws.M
 	if cardErr != nil {
 		return h.pluginDraftResponse(msg, nil, cardErr)
 	}
-	return ws.NewResponse(msg.ID, msg.Action, pluginListResult{Drafts: pluginDraftsValue(result), Card: card})
+	listed := append(append([]plugins.CardView{}, card.Cards...), card.Leftovers...)
+	return ws.NewResponse(msg.ID, msg.Action, pluginListResult{
+		Drafts: pluginDraftsValue(result), Card: card, Cards: pluginCardSummaries(listed, author.SessionID),
+	})
+}
+
+type pluginCardSummary struct {
+	ID                 string                    `json:"id"`
+	Title              string                    `json:"title"`
+	Revision           uint64                    `json:"revision"`
+	CanUndo            bool                      `json:"canUndo"`
+	Pending            *plugins.CardPendingState `json:"pending,omitempty"`
+	Removed            bool                      `json:"removed,omitempty"`
+	TitleShared        bool                      `json:"titleShared,omitempty"`
+	LatestFromThisChat bool                      `json:"latestFromThisChat,omitempty"`
+	Last               *plugins.CardOutcome      `json:"last,omitempty"`
 }
 
 type pluginListResult struct {
-	Drafts any               `json:"drafts"`
-	Card   plugins.CardState `json:"card"`
+	Drafts any                 `json:"drafts"`
+	Card   plugins.CardState   `json:"card"`
+	Cards  []pluginCardSummary `json:"cards"`
+}
+
+func pluginCardSummaries(cards []plugins.CardView, chat string) []pluginCardSummary {
+	counts := map[string]int{}
+	for _, card := range cards {
+		counts[card.Title]++
+	}
+	latest, latestChanged := -1, uint64(0)
+	if chat != "" {
+		for i, card := range cards {
+			if card.Session == chat && (latest < 0 || card.Changed > latestChanged) {
+				latest, latestChanged = i, card.Changed
+			}
+		}
+	}
+	summaries := make([]pluginCardSummary, 0, len(cards))
+	for i, card := range cards {
+		summaries = append(summaries, pluginCardSummary{
+			ID: card.ID, Title: card.Title, Revision: card.Revision, CanUndo: card.CanUndo,
+			Pending: card.Pending, Removed: card.Removed,
+			TitleShared:        card.Title != "" && counts[card.Title] > 1,
+			LatestFromThisChat: i == latest,
+			Last:               card.Last,
+		})
+	}
+	return summaries
 }
 
 func pluginDraftsValue(result any) any {

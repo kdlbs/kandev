@@ -147,8 +147,8 @@ func TestCardRemoveDropsLiveApprovalWaitAndClaimedApply(t *testing.T) {
 		store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
 		author := cardTestAuthor("user-a", "ws-1", false)
 		first, _, _ := publishCard(t, store, drafts, author, "chat-a", "A", []byte("module-a"), 0)
-		board := drafts.addTasks(author, "chat-board", 1, []byte("module-board"))
-		applied := applyCard(t, store, author, "apply-board", board.ID, 1, board.Digest, first.Revision)
+		board := drafts.addTasks(author, "chat-a", 2, []byte("module-board"))
+		applied := applyCard(t, store, author, "apply-board", board.ID, 2, board.Digest, first.Revision)
 		require.True(t, applied.Pending.NeedsApproval)
 		removed := removeCard(t, store, author, "remove-1", "chat-a", first.Revision)
 		require.Nil(t, removed.Card)
@@ -162,8 +162,8 @@ func TestCardRemoveDropsLiveApprovalWaitAndClaimedApply(t *testing.T) {
 		store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
 		author := cardTestAuthor("user-a", "ws-1", false)
 		first, _, _ := publishCard(t, store, drafts, author, "chat-a", "A", []byte("module-a"), 0)
-		next := drafts.add(author, "chat-b", 1, "B", []byte("module-b"))
-		applied := applyCard(t, store, author, "apply-b", next.ID, 1, next.Digest, first.Revision)
+		next := drafts.add(author, "chat-a", 2, "B", []byte("module-b"))
+		applied := applyCard(t, store, author, "apply-b", next.ID, 2, next.Digest, first.Revision)
 		claim, err := store.Claim(context.Background(), author, "browser", applied.Pending.Operation)
 		require.NoError(t, err)
 		removed := removeCard(t, store, author, "remove-1", "chat-a", first.Revision)
@@ -181,8 +181,13 @@ func TestCardRemoveDropsClaimedRollback(t *testing.T) {
 	drafts := newFakeCardDrafts()
 	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
 	author := cardTestAuthor("user-a", "ws-1", false)
-	first, _, _ := publishCard(t, store, drafts, author, "chat-a", "A", []byte("module-a"), 0)
-	second, candidateB, _ := publishCard(t, store, drafts, author, "chat-b", "B", []byte("module-b"), first.Revision)
+	first, candidateA, _ := publishCard(t, store, drafts, author, "chat-a", "A", []byte("module-a"), 0)
+	candidateB := drafts.add(author, candidateA.ID, 2, "B", []byte("module-b"))
+	applied := applyCard(t, store, author, "apply-b", candidateB.ID, 2, candidateB.Digest, first.Revision)
+	claimB, entryB := claimAndEnter(t, store, author, "sess-1", applied.Pending.Operation)
+	require.Equal(t, candidateB.Module, entryB)
+	second, err := store.Confirm(context.Background(), author, "sess-1", claimB.Operation, claimB.Handle)
+	require.NoError(t, err)
 	undo, err := store.Rollback(author, CardRollbackRequest{
 		RequestID: "undo-1", ID: candidateB.ID, BaseSelection: second.Revision,
 	})
@@ -273,7 +278,7 @@ func TestCardRemoveAfterSecondHuman(t *testing.T) {
 
 	next := drafts.add(author, "chat-b", 1, "B", []byte("module-b"))
 	_, err = store.Apply(context.Background(), author, CardApplyRequest{
-		RequestID: "apply-b", ID: next.ID, Draft: 1, Digest: next.Digest, BaseSelection: restored.Revision,
+		RequestID: "apply-b", ID: next.ID, Draft: 1, Digest: next.Digest, BaseSelection: 0,
 	})
 	require.ErrorIs(t, err, ErrAuthoringDenied, "apply stays refused after a second person joins")
 }
@@ -307,9 +312,10 @@ func TestCardRemoveThenApplyDiscardsRemoved(t *testing.T) {
 	author := cardTestAuthor("user-a", "ws-1", false)
 	first, candidateA, _ := publishCard(t, store, drafts, author, "chat-a", "A", []byte("module-a"), 0)
 	removed := removeCard(t, store, author, "remove-1", candidateA.ID, first.Revision)
+	require.True(t, removed.CanUndo)
 
 	next := drafts.add(author, "chat-b", 1, "B", []byte("module-b"))
-	applied := applyCard(t, store, author, "apply-b", next.ID, 1, next.Digest, removed.Revision)
+	applied := applyCard(t, store, author, "apply-b", next.ID, 1, next.Digest, 0)
 	claim, entry := claimAndEnter(t, store, author, "browser", applied.Pending.Operation)
 	require.Equal(t, next.Module, entry)
 	live, err := store.Confirm(context.Background(), author, "browser", claim.Operation, claim.Handle)
@@ -326,7 +332,10 @@ func TestCardRemoveThenApplyDiscardsRemoved(t *testing.T) {
 	withoutCard, err := store.State(author)
 	require.NoError(t, err)
 	require.Nil(t, withoutCard.Card, "undo on the new first card removes it instead of restoring A")
-	require.False(t, withoutCard.CanUndo)
+	require.True(t, withoutCard.CanUndo, "the removed A card can still be restored")
+	removedA, ok := cardByID(withoutCard, candidateA.ID)
+	require.True(t, ok)
+	require.True(t, removedA.Removed)
 }
 
 func TestCardRemoveKeptWhenNewApplyFails(t *testing.T) {
@@ -335,8 +344,9 @@ func TestCardRemoveKeptWhenNewApplyFails(t *testing.T) {
 	author := cardTestAuthor("user-a", "ws-1", false)
 	first, candidateA, _ := publishCard(t, store, drafts, author, "chat-a", "A", []byte("module-a"), 0)
 	removed := removeCard(t, store, author, "remove-1", candidateA.ID, first.Revision)
+	require.True(t, removed.CanUndo)
 	next := drafts.add(author, "chat-b", 1, "B", []byte("module-b"))
-	applied := applyCard(t, store, author, "apply-b", next.ID, 1, next.Digest, removed.Revision)
+	applied := applyCard(t, store, author, "apply-b", next.ID, 1, next.Digest, 0)
 	claim, _ := claimAndEnter(t, store, author, "browser", applied.Pending.Operation)
 	failed, err := store.Fail(author, "browser", claim.Operation, claim.Handle, "start")
 	require.NoError(t, err)

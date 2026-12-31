@@ -194,7 +194,13 @@ function parseToolResult(call: Record<string, unknown>): unknown {
   const generic = normalized?.generic as Record<string, unknown> | undefined;
   const output = generic?.output as Record<string, unknown> | undefined;
   const raw = output?.result;
-  if (typeof raw === "string") return JSON.parse(raw) as unknown;
+  if (typeof raw === "string") {
+    try {
+      return JSON.parse(raw) as unknown;
+    } catch {
+      return raw;
+    }
+  }
   return raw;
 }
 
@@ -340,6 +346,10 @@ export async function getCardState(
   return ((await response.json()) as { value: ChatCardState }).value;
 }
 
+function cardEntry(state: ChatCardState, id: string) {
+  return state.cards?.find((card) => card.id === id) ?? state;
+}
+
 export async function cardPost(
   context: BrowserContext,
   backend: BackendContext,
@@ -472,6 +482,7 @@ export async function applyDraftForApproval(
 ): Promise<{ digest: string; revision: number; checkRevision: number; operation: string }> {
   const context = page.context();
   const current = await getCardState(context, backend, chat.workspaceId);
+  const currentCard = cardEntry(current, chat.draftId);
   const checked = await checkSource(page, backend, chat, title, source);
   expect(checked.ok, JSON.stringify(checked.diagnostics)).toBe(true);
   expect(checked.digest).toBeTruthy();
@@ -480,7 +491,9 @@ export async function applyDraftForApproval(
     id: chat.draftId,
     draft: checked.revision,
     digest: checked.digest,
-    baseSelection: current.revision,
+    baseSelection: current.cards?.some((card) => card.id === chat.draftId)
+      ? currentCard.revision
+      : 0,
   })) as { pending?: unknown };
   expect(applied.pending, "apply must create a pending change for the browser").toBeTruthy();
   const next = await waitForCard(
@@ -489,19 +502,43 @@ export async function applyDraftForApproval(
     chat.workspaceId,
     (state) =>
       Boolean(
-        state.pending?.needsApproval &&
-        state.pending.target.title === title &&
-        state.pending.target.digest === checked.digest,
+        cardEntry(state, chat.draftId).pending?.needsApproval &&
+        cardEntry(state, chat.draftId).pending?.target.title === title &&
+        cardEntry(state, chat.draftId).pending?.target.digest === checked.digest,
       ),
     `card did not ask for approval with title ${title}`,
   );
-  const pending = next.pending!;
+  const pending = cardEntry(next, chat.draftId).pending!;
   return {
     digest: checked.digest!,
     revision: next.revision,
     checkRevision: checked.revision,
     operation: pending.operation,
   };
+}
+
+/** Saves light and dark Home captures under the multi-card workbench run. */
+export async function captureHomeCardScreenshots(
+  page: Page,
+  name: string,
+  prepare?: () => Promise<void>,
+): Promise<void> {
+  const directory = "/root/.cache/kdev-control/runs/workbench/multi-card/real/09";
+  fs.mkdirSync(directory, { recursive: true });
+  const reloadWithTheme = async (theme: "light" | "dark") => {
+    await page.evaluate((nextTheme) => localStorage.setItem("theme", nextTheme), theme);
+    await page.reload();
+    await expect(page.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
+    await prepare?.();
+  };
+  for (const theme of ["light", "dark"] as const) {
+    await reloadWithTheme(theme);
+    await page.screenshot({
+      path: path.join(directory, `${name}-${theme}.png`),
+      animations: "disabled",
+    });
+  }
+  await reloadWithTheme("light");
 }
 
 export type SoloTask = { id: string; title: string; stepId: string };
@@ -655,4 +692,49 @@ export async function expectCardMenu(page: Page, panel: Locator, undo: boolean) 
   else await expect(page.getByRole("menuitem", { name: "Undo" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
+}
+
+/** Creates a new draft, checks it and applies it as an additional Home card. */
+export async function addHomeCard(
+  page: Page,
+  backend: BackendContext,
+  chat: SoloChat,
+  title: string,
+  sourceOverride?: string,
+): Promise<string> {
+  const created = (await sendAgentCommand(page, backend, chat, "create_home_card_kandev", {
+    requestId: `e2e-create-${crypto.randomUUID()}`,
+    title,
+    recipe: "status",
+  })) as { id: string; source: string; revision: number };
+  const checked = (await sendAgentCommand(page, backend, chat, "check_home_card_kandev", {
+    requestId: `e2e-check-${crypto.randomUUID()}`,
+    id: created.id,
+    baseDraft: created.revision,
+    title,
+    source: sourceOverride ?? created.source,
+  })) as { ok: boolean; revision: number; digest: string };
+  expect(checked.ok).toBe(true);
+  const applied = (await sendAgentCommand(page, backend, chat, "apply_home_card_kandev", {
+    requestId: `e2e-apply-${crypto.randomUUID()}`,
+    id: created.id,
+    draft: checked.revision,
+    digest: checked.digest,
+    baseSelection: 0,
+  })) as { pending?: unknown };
+  expect(applied.pending).toBeTruthy();
+  await waitForCard(
+    page.context(),
+    backend,
+    chat.workspaceId,
+    (state) =>
+      !state.pending &&
+      Boolean(
+        state.cards?.some(
+          (card) => card.title === title && card.card?.title === title && !card.removed,
+        ),
+      ),
+    `${title} must be a live Home card`,
+  );
+  return created.id;
 }

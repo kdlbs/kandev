@@ -44,6 +44,71 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("ChatCardPanel card menu ownership", () => {
+  it("hides the action menu when only another card has a pending change", () => {
+    const pending = {
+      operation: "sibling-operation",
+      kind: "apply" as const,
+      target: {
+        id: "chat-sibling",
+        draft: 2,
+        title: "Sibling update",
+        digest: "sibling-digest",
+      },
+      claimed: false,
+    };
+    const p = props(
+      snap({
+        id: "chat-own",
+        phase: "empty",
+        state: {
+          revision: 2,
+          canUndo: false,
+          pending,
+          cards: [
+            { id: "chat-own", revision: 1, canUndo: false },
+            { id: "chat-sibling", revision: 2, canUndo: false, pending },
+          ],
+        },
+        card: null,
+        component: null,
+        title: null,
+      }),
+    );
+    render(<ChatCardPanel {...p} />);
+
+    expect(screen.queryByRole("button", { name: CARD_ACTIONS })).toBeNull();
+  });
+
+  it("keeps the action menu for its own pending card", () => {
+    const pending = {
+      operation: "own-operation",
+      kind: "apply" as const,
+      target: {
+        id: "chat-own",
+        draft: 2,
+        title: "My pending card",
+        digest: "own-digest",
+      },
+      claimed: false,
+    };
+    const p = props(
+      snap({
+        id: "chat-own",
+        phase: "approval",
+        state: { revision: 2, canUndo: false, pending },
+        pending,
+        card: null,
+        component: null,
+        title: "My pending card",
+      }),
+    );
+    render(<ChatCardPanel {...p} />);
+
+    expect(screen.getByRole("button", { name: CARD_ACTIONS })).not.toBeNull();
+  });
+});
+
 describe("ChatCardPanel", () => {
   it("renders the live card title, body and one menu with Undo and Remove", async () => {
     const live = props(snap());
@@ -146,6 +211,214 @@ describe("ChatCardPanel", () => {
     expect(panel.className).toContain("px-4");
     expect(panel.className).toContain("[&_[data-testid='tasks-frame-scroll']]:max-h-none");
     expect(panel.className).toContain("[&_[data-testid='tasks-frame-scroll']]:overflow-visible");
+  });
+});
+
+describe("ChatCardPanel touch targets", () => {
+  it("offers Try again for a failed live card and keeps the phone target touch-sized", () => {
+    const p = props(
+      snap({
+        phase: "failed",
+        component: null,
+        failure: "load",
+        canUndo: true,
+        title: "Phone card",
+      }),
+    );
+    render(<ChatCardPanel {...p} variant="phone" />);
+
+    expect(screen.getByRole("button", { name: "Try again" }).className).toContain("min-h-11");
+  });
+});
+
+describe("ChatCardPanel shared mutations", () => {
+  it("disables other card actions while a global mutation is pending", async () => {
+    const p = props(snap({ answering: true }));
+    const { rerender } = render(<ChatCardPanel {...p} />);
+    fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
+    expect(
+      (await screen.findByRole("menuitem", { name: "Undo" })).getAttribute("aria-disabled"),
+    ).toBe("true");
+    expect(screen.getByRole("menuitem", { name: "Remove" }).getAttribute("aria-disabled")).toBe(
+      "true",
+    );
+
+    rerender(
+      <ChatCardPanel
+        {...p}
+        snapshot={snap({
+          phase: "approval",
+          component: null,
+          title: "Task board",
+          removing: true,
+        })}
+      />,
+    );
+    expect((screen.getByRole("button", { name: "Allow" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect((screen.getByRole("button", { name: "Not now" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    rerender(
+      <ChatCardPanel
+        {...p}
+        snapshot={snap({
+          phase: "removed",
+          card: null,
+          component: null,
+          title: null,
+          canUndo: true,
+          answering: true,
+        })}
+      />,
+    );
+    expect((screen.getByRole("button", { name: "Undo" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("ChatCardPanel phase changes", () => {
+  it("closes the card menu and restores focus when a live card changes phase", async () => {
+    const p = props(snap());
+    const { rerender } = render(<ChatCardPanel {...p} />);
+    const trigger = screen.getByRole("button", { name: CARD_ACTIONS });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    const undo = await screen.findByRole("menuitem", { name: "Undo" });
+    expect(document.activeElement).toBe(undo);
+
+    rerender(
+      <ChatCardPanel
+        {...p}
+        snapshot={snap({ phase: "approval", component: null, title: "Updated agent" })}
+      />,
+    );
+
+    expect(screen.queryByRole("menuitem", { name: "Undo" })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    rerender(<ChatCardPanel {...p} />);
+    expect(screen.queryByRole("menuitem", { name: "Undo" })).toBeNull();
+  });
+
+  it("returns focus to the card when Undo restores a removed card", () => {
+    const p = props(
+      snap({
+        phase: "removed",
+        card: null,
+        component: null,
+        title: null,
+        canUndo: true,
+        state: { revision: 2, canUndo: true },
+      }),
+    );
+    const { rerender } = render(<ChatCardPanel {...p} />);
+    const undo = screen.getByRole("button", { name: "Undo" });
+    undo.focus();
+    fireEvent.click(undo);
+
+    rerender(<ChatCardPanel {...p} snapshot={snap()} />);
+
+    const panel = screen.getByTestId("chat-card-panel");
+    expect(document.activeElement).toBe(panel);
+    expect(panel.className).toContain("focus-visible:ring-2");
+  });
+
+  it("keeps chat input focus when Undo restores a removed row elsewhere", () => {
+    const p = props(
+      snap({
+        phase: "removed",
+        card: null,
+        component: null,
+        title: null,
+        canUndo: true,
+        state: { revision: 2, canUndo: true },
+      }),
+    );
+    const { rerender } = render(
+      <div>
+        <textarea data-testid="chat-input" />
+        <ChatCardPanel {...p} />
+      </div>,
+    );
+    const chatInput = screen.getByTestId("chat-input");
+    chatInput.focus();
+
+    rerender(
+      <div>
+        <textarea data-testid="chat-input" />
+        <ChatCardPanel {...p} snapshot={snap()} />
+      </div>,
+    );
+
+    expect(document.activeElement).toBe(chatInput);
+  });
+
+  it("keeps external focus when an open menu changes card phase", async () => {
+    const p = props(snap());
+    const { rerender } = render(
+      <div>
+        <input data-testid="outside-input" />
+        <ChatCardPanel {...p} />
+      </div>,
+    );
+    const trigger = screen.getByRole("button", { name: CARD_ACTIONS });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    expect(await screen.findByRole("menuitem", { name: "Undo" })).not.toBeNull();
+    const outsideInput = screen.getByTestId("outside-input");
+    outsideInput.focus();
+
+    rerender(
+      <div>
+        <input data-testid="outside-input" />
+        <ChatCardPanel
+          {...p}
+          snapshot={snap({ phase: "approval", component: null, title: "Updated agent" })}
+        />
+      </div>,
+    );
+
+    expect(document.activeElement).toBe(outsideInput);
+  });
+});
+
+describe("ChatCardPanel pending undo focus", () => {
+  it("keeps chat input focus if it changes after Undo starts", () => {
+    const p = props(
+      snap({
+        phase: "removed",
+        card: null,
+        component: null,
+        title: null,
+        canUndo: true,
+        state: { revision: 2, canUndo: true },
+      }),
+    );
+    const { rerender } = render(
+      <div>
+        <textarea data-testid="chat-input" />
+        <ChatCardPanel {...p} />
+      </div>,
+    );
+    const undo = screen.getByRole("button", { name: "Undo" });
+    fireEvent.focus(undo);
+    fireEvent.click(undo);
+    rerender(
+      <div>
+        <textarea data-testid="chat-input" />
+        <ChatCardPanel {...p} snapshot={snap({ ...p.snapshot, undoing: true })} />
+      </div>,
+    );
+
+    const chatInput = screen.getByTestId("chat-input");
+    chatInput.focus();
+    rerender(
+      <div>
+        <textarea data-testid="chat-input" />
+        <ChatCardPanel {...p} snapshot={snap()} />
+      </div>,
+    );
+
+    expect(document.activeElement).toBe(chatInput);
   });
 });
 
