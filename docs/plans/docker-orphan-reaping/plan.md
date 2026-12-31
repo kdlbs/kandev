@@ -100,7 +100,7 @@ CI runs the rest of the `containers` project, including Remote Docker.
 - After review, the orphan test now proves adoption by the first process before release. The same file passed again: 13 passed, one skipped. Its script leaves 5 of 5 orphans in a container without an init.
 - `remote-docker-task.spec.ts` in the `containers` project: 4 passed. It has no orphan check.
 - `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, and `git diff --check` all passed.
-- `pnpm install --frozen-lockfile` was skipped because `apps/node_modules` was present and pnpm 9.15.9 was available.
+- After the rebase onto `main` 7bf0bb7c590f, `pnpm install --frozen-lockfile`, the full Docker package test and all of `docker-launch.spec.ts` with a full build passed again: 13 passed, one skipped.
 
 ## Risks
 

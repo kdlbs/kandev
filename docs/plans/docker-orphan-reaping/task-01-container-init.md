@@ -46,6 +46,7 @@ and a reaping loop in `agentctl`.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6534.json",
     "apps/backend/internal/agent/docker/client.go",
     "apps/backend/internal/agent/docker/client_test.go",
     "apps/web/e2e/helpers/docker.ts",
@@ -202,6 +203,38 @@ None.
     ],
     "sha256": {
       "docs/plans/docker-orphan-reaping/evidence/host-config-recheck.txt": "72c9654fe8a24cf3352b1515d13ae2dfeb101aa1b99eda0b4232cb51fe35b855"
+    }
+  },
+  {
+    "id": "host-config-init",
+    "attempt": 4,
+    "revision": "695031b9acda rebased onto main 7bf0bb7c590f",
+    "digest": "ef4e59110c44c356602eba12b48256a66663633214e4b5a1f1b5c8e986a31e21",
+    "command": "go test -trimpath ./internal/agent/docker -count=1",
+    "observed": "The complete Docker package test passed on the new base.",
+    "resolution": "Repeated after the rebase onto main.",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/docker-orphan-reaping/evidence/host-config-rebased.txt"
+    ],
+    "sha256": {
+      "docs/plans/docker-orphan-reaping/evidence/host-config-rebased.txt": "221dc0d5ed31070b39552af28c794fbd5b63af3e3fe83f7294e884d42064ab0d"
+    }
+  },
+  {
+    "id": "orphans-reaped",
+    "attempt": 3,
+    "revision": "695031b9acda rebased onto main 7bf0bb7c590f",
+    "digest": "ef4e59110c44c356602eba12b48256a66663633214e4b5a1f1b5c8e986a31e21",
+    "command": "pnpm e2e:run --project containers tests/docker/docker-launch.spec.ts",
+    "observed": "13 passed and 1 skipped (existing fixme) with a full build. The orphan reaping test passed.",
+    "resolution": "Repeated after the rebase onto main.",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/docker-orphan-reaping/evidence/docker-launch-e2e-rebased.txt"
+    ],
+    "sha256": {
+      "docs/plans/docker-orphan-reaping/evidence/docker-launch-e2e-rebased.txt": "056b37985715206fd007202b02fe590a8c55c78f91ff8aea7be0bf9b059a2d00"
     }
   }
 ]
