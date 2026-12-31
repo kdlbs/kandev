@@ -10,6 +10,7 @@ import {
 import { backendFixture as test } from "../../fixtures/backend";
 import type { BackendContext } from "../../fixtures/backend";
 import {
+  applyDraft,
   applyDraftForApproval,
   createSoloChat,
   createSoloWorkspace,
@@ -42,6 +43,7 @@ type CardKitState = {
 
 type Theme = "light" | "dark";
 type DeviceName = "desktop" | "phone";
+type CaptureOptions = { title?: string; live?: boolean };
 
 let shared: CardKitState | undefined;
 
@@ -83,6 +85,28 @@ async function newBrowserState(browser: Browser, backend: BackendContext): Promi
   await setupSoloAdmin(desktopContext, backend, ADMIN);
   const workspace = await createSoloWorkspace(desktopContext, backend, "Card kit browser");
   await seedSoloTasks(desktopContext, backend, workspace.workspaceId, []);
+  const workflowsResponse = await desktopContext.request.get(
+    `${backend.baseUrl}/api/v1/workflows?workspace_id=${workspace.workspaceId}`,
+  );
+  expect(workflowsResponse.ok(), await workflowsResponse.text()).toBeTruthy();
+  const workflows = (await workflowsResponse.json()) as { workflows: Array<{ id: string }> };
+  for (const workflow of workflows.workflows) {
+    const stepsResponse = await desktopContext.request.get(
+      `${backend.baseUrl}/api/v1/workflows/${workflow.id}/workflow/steps`,
+    );
+    expect(stepsResponse.ok(), await stepsResponse.text()).toBeTruthy();
+    const { steps } = (await stepsResponse.json()) as {
+      steps: Array<{ id: string; name: string }>;
+    };
+    const backlog = steps.find((step) => step.name === "Backlog");
+    if (backlog) {
+      const updated = await desktopContext.request.put(
+        `${backend.baseUrl}/api/v1/workflow/steps/${backlog.id}`,
+        { data: { id: backlog.id, is_start_step: true } },
+      );
+      expect(updated.ok(), await updated.text()).toBeTruthy();
+    }
+  }
   const board = await createSoloChat(
     desktopContext,
     backend,
@@ -142,19 +166,54 @@ async function setTheme(page: Page, device: DeviceName, theme: Theme): Promise<v
   );
 }
 
+async function setOpenCardTheme(page: Page, theme: Theme): Promise<void> {
+  await page.evaluate((requested) => {
+    localStorage.setItem("theme", requested);
+    document.documentElement.classList.toggle("dark", requested === "dark");
+  }, theme);
+  await page.waitForFunction(
+    (requested) => document.documentElement.classList.contains("dark") === (requested === "dark"),
+    theme,
+  );
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+}
+
 async function cardPanel(page: Page, title: string, device: DeviceName): Promise<Locator> {
   if (device === "desktop") {
     const panel = page.getByTestId("chat-card-panel").filter({ hasText: title }).first();
     await expect(panel).toBeVisible();
     return panel;
   }
-  const approvalPanel = page.getByTestId("chat-card-panel").filter({ hasText: title }).first();
-  if (await approvalPanel.isVisible()) return approvalPanel;
   const fullView = page.getByTestId("chat-card-full-view");
   if (await fullView.isVisible()) {
     const current = fullView.getByTestId("chat-card-panel").filter({ hasText: title }).first();
     if (await current.isVisible()) return current;
-    await page.keyboard.press("Escape");
+    await fullView.getByRole("button", { name: "Back", exact: true }).tap();
+    await expect(fullView).toHaveCount(0);
+  }
+  const row = page.getByTestId("chat-card-row").filter({ hasText: title }).first();
+  if (await row.isVisible()) {
+    await row.tap();
+    await expect(fullView).toBeVisible();
+    const panel = fullView.getByTestId("chat-card-panel").filter({ hasText: title }).first();
+    await expect(panel).toBeVisible();
+    return panel;
+  }
+  const approvalPanel = page.getByTestId("chat-card-panel").filter({ hasText: title }).first();
+  await expect(approvalPanel).toBeVisible();
+  return approvalPanel;
+}
+
+async function livePhoneCardPanel(page: Page, title: string): Promise<Locator> {
+  const fullView = page.getByTestId("chat-card-full-view");
+  if (await fullView.isVisible()) {
+    const current = fullView.getByTestId("chat-card-panel").filter({ hasText: title }).first();
+    if (await current.isVisible()) return current;
+    await fullView.getByRole("button", { name: "Back", exact: true }).tap();
+    await expect(fullView).toHaveCount(0);
   }
   const row = page.getByTestId("chat-card-row").filter({ hasText: title }).first();
   await expect(row).toBeVisible();
@@ -180,14 +239,31 @@ async function capturePanel(
   panel: Locator,
   device: DeviceName,
   name: string,
+  options: CaptureOptions = {},
 ): Promise<void> {
+  const { title, live = false } = options;
   const directory = screenshotDirectory();
   const width = device === "phone" ? 390 : 1440;
   for (const theme of ["light", "dark"] as const) {
-    await setTheme(page, device, theme);
-    await panel.screenshot({
+    const fullView = page.getByTestId("chat-card-full-view");
+    if (device === "phone" && (await fullView.isVisible())) {
+      await setOpenCardTheme(page, theme);
+    } else {
+      await setTheme(page, device, theme);
+    }
+    let target = panel;
+    if (device === "phone" && title && live) {
+      target = await livePhoneCardPanel(page, title);
+    } else if (device === "phone" && title) {
+      target = page.getByTestId("chat-card-panel").filter({ hasText: title }).first();
+      await expect(target).toBeVisible();
+    }
+    await target.scrollIntoViewIfNeeded();
+    await page.screenshot({
       path: path.join(directory, `${device}-${width}-${theme}-${name}.png`),
       animations: "disabled",
+      fullPage: true,
+      scale: "css",
     });
   }
   if (device === "phone") {
@@ -272,7 +348,11 @@ async function prepareCard(
     state.profileId,
     { recipe, title },
   );
-  await applyDraftForApproval(state.desktopPage, state.backend, chat, title, chat.source);
+  if (recipe === "summary") {
+    await applyDraftForApproval(state.desktopPage, state.backend, chat, title, chat.source);
+  } else {
+    await applyDraft(state.desktopPage, state.backend, chat, title, chat.source);
+  }
   return chat;
 }
 
@@ -314,20 +394,23 @@ test.describe.serial("home card kit browser journeys", () => {
     ).toBeVisible();
     await expect(phonePanel.getByRole("button", { name: "Allow", exact: true })).toBeVisible();
     await capturePanel(state.desktopPage, desktopPanel, "desktop", "allow");
-    await capturePanel(state.phonePage, phonePanel, "phone", "allow");
+    await capturePanel(state.phonePage, phonePanel, "phone", "allow", { title: "Task board" });
 
     await state.phonePage.close();
     await allowCard(desktopPanel, state.desktopPage, "desktop");
     await waitForLiveCard(state, boardChat, "Task board");
-    await expect(desktopPanel.getByText("No tasks", { exact: true })).toBeVisible();
+    await expect(desktopPanel.getByText("No open tasks", { exact: true })).toBeVisible();
     await expect(
       desktopPanel.getByRole("button", { name: "Add task", exact: true }),
     ).toBeDisabled();
     await capturePanel(state.desktopPage, desktopPanel, "desktop", "board-empty");
     await reopenPhonePage(state);
-    const mobileBoard = await cardPanel(state.phonePage, "Task board", "phone");
-    await expect(mobileBoard.getByText("No tasks", { exact: true })).toBeVisible();
-    await capturePanel(state.phonePage, mobileBoard, "phone", "board-empty");
+    const mobileBoard = await livePhoneCardPanel(state.phonePage, "Task board");
+    await expect(mobileBoard.getByText("No open tasks", { exact: true })).toBeVisible();
+    await capturePanel(state.phonePage, mobileBoard, "phone", "board-empty", {
+      title: "Task board",
+      live: true,
+    });
   });
 
   test("keeps to-do values after refresh and card Undo, and retains failed edits", async () => {
@@ -336,14 +419,17 @@ test.describe.serial("home card kit browser journeys", () => {
     const todo = await prepareCard(state, "todo", "Daily to-dos");
     state.todo = todo;
     const desktopPanel = await cardPanel(state.desktopPage, "Daily to-dos", "desktop");
+    await expect(desktopPanel.getByRole("button", { name: "Allow", exact: true })).toHaveCount(0);
     await state.phonePage.close();
-    await allowCard(desktopPanel, state.desktopPage, "desktop");
     await waitForLiveCard(state, todo, "Daily to-dos");
     await expect(desktopPanel.getByText("No to-dos yet", { exact: true })).toBeVisible();
     await reopenPhonePage(state);
-    const livePhoneTodo = await cardPanel(state.phonePage, "Daily to-dos", "phone");
+    const livePhoneTodo = await livePhoneCardPanel(state.phonePage, "Daily to-dos");
     await capturePanel(state.desktopPage, desktopPanel, "desktop", "todo-empty");
-    await capturePanel(state.phonePage, livePhoneTodo, "phone", "todo-empty");
+    await capturePanel(state.phonePage, livePhoneTodo, "phone", "todo-empty", {
+      title: "Daily to-dos",
+      live: true,
+    });
 
     await desktopPanel.getByRole("textbox", { name: "To-do" }).fill("Buy milk");
     await activate(state.desktopPage, "desktop", desktopPanel.getByRole("button", { name: "Add" }));
@@ -359,12 +445,15 @@ test.describe.serial("home card kit browser journeys", () => {
       nextId: 3,
     };
     await expectSavedValue(state, todo, "todo.items", savedTodo);
-    const phoneTodo = await cardPanel(state.phonePage, "Daily to-dos", "phone");
+    const phoneTodo = await livePhoneCardPanel(state.phonePage, "Daily to-dos");
     await expect(phoneTodo.getByRole("checkbox", { name: "Buy milk" })).toBeVisible();
     await activate(state.phonePage, "phone", phoneTodo.getByRole("checkbox", { name: "Buy milk" }));
     await expect(desktopPanel.getByText("1 of 2 done", { exact: true })).toBeVisible();
     await capturePanel(state.desktopPage, desktopPanel, "desktop", "todo-filled");
-    await capturePanel(state.phonePage, phoneTodo, "phone", "todo-filled");
+    await capturePanel(state.phonePage, phoneTodo, "phone", "todo-filled", {
+      title: "Daily to-dos",
+      live: true,
+    });
 
     const secondTab = await openSoloHome(state.desktopContext, state.backend, state.workspaceId);
     secondTab.setDefaultTimeout(5_000);
@@ -392,8 +481,8 @@ test.describe.serial("home card kit browser journeys", () => {
     await expect(restoredPanel.getByRole("checkbox", { name: "Buy milk" })).toBeVisible();
     await expect(restoredPanel.getByRole("checkbox", { name: "Call Sam" })).toHaveCount(0);
 
-    await failTodoSave(state.desktopPage, restoredPanel, "Call Sam", "desktop");
-    const restoredPhone = await cardPanel(state.phonePage, "Daily to-dos", "phone");
+    await failTodoSave(state.desktopPage, restoredPanel, "Buy milk", "desktop");
+    const restoredPhone = await livePhoneCardPanel(state.phonePage, "Daily to-dos");
     await failTodoSave(state.phonePage, restoredPhone, "Buy milk", "phone");
   });
 
@@ -405,32 +494,31 @@ test.describe.serial("home card kit browser journeys", () => {
       capturePanel(state.desktopPage, desktopPanel, "desktop", "board-adding"),
     );
     await expect(desktopPanel.getByText("Fix login", { exact: true })).toBeVisible();
-    const phonePanel = await cardPanel(state.phonePage, "Task board", "phone");
+    const phonePanel = await livePhoneCardPanel(state.phonePage, "Task board");
     await expect(phonePanel.getByText("Fix login", { exact: true })).toBeVisible();
     const taskBeforeMove = await workspaceTask(state, "Fix login");
     expect(taskBeforeMove?.workflow_step_id).toBeTruthy();
-    await activate(
-      state.desktopPage,
-      "desktop",
-      desktopPanel.getByRole("button", { name: "Next step", exact: true }).first(),
-    );
-    await expect
-      .poll(async () => (await workspaceTask(state, "Fix login"))?.workflow_step_id, {
-        timeout: 10_000,
-      })
-      .not.toBe(taskBeforeMove?.workflow_step_id);
-    await capturePanel(state.desktopPage, desktopPanel, "desktop", "board-tasks");
-    await capturePanel(state.phonePage, phonePanel, "phone", "board-tasks");
-
     await withPendingCreate(state.phonePage, phonePanel, "Review queue", "phone", () =>
-      capturePanel(state.phonePage, phonePanel, "phone", "board-adding"),
+      capturePanel(state.phonePage, phonePanel, "phone", "board-adding", {
+        title: "Task board",
+        live: true,
+      }),
     );
     await expect(phonePanel.getByText("Review queue", { exact: true })).toBeVisible();
     await capturePanel(state.desktopPage, desktopPanel, "desktop", "board-tasks");
-    await capturePanel(state.phonePage, phonePanel, "phone", "board-tasks");
+    await capturePanel(state.phonePage, phonePanel, "phone", "board-tasks", {
+      title: "Task board",
+      live: true,
+    });
 
     await failBoardMove(state.desktopPage, desktopPanel, "desktop");
+    await expect
+      .poll(async () => (await workspaceTask(state, "Fix login"))?.workflow_step_id)
+      .toBe(taskBeforeMove?.workflow_step_id);
     await failBoardMove(state.phonePage, phonePanel, "phone");
+    await expect
+      .poll(async () => (await workspaceTask(state, "Fix login"))?.workflow_step_id)
+      .toBe(taskBeforeMove?.workflow_step_id);
   });
 
   test("preserves the latest note through a slow save and renders the summary", async () => {
@@ -439,43 +527,70 @@ test.describe.serial("home card kit browser journeys", () => {
     const notes = await prepareCard(state, "notes", "Project notes");
     state.notes = notes;
     const desktopNotes = await cardPanel(state.desktopPage, "Project notes", "desktop");
+    await expect(desktopNotes.getByRole("button", { name: "Allow", exact: true })).toHaveCount(0);
     await reopenPhonePage(state);
-    await state.phonePage.close();
-    await allowCard(desktopNotes, state.desktopPage, "desktop");
-    await waitForLiveCard(state, notes, "Project notes");
-    await reopenPhonePage(state);
-    const phoneNotes = await cardPanel(state.phonePage, "Project notes", "phone");
+    const phoneNotes = await livePhoneCardPanel(state.phonePage, "Project notes");
     await expect(desktopNotes.getByRole("textbox", { name: "Notes" })).toBeVisible();
 
     const noteRequestSeen = deferred();
     const releaseNoteRequest = deferred();
     let blocked = false;
+    let noteRequests = 0;
     await state.desktopPage.route("**/api/plugins/chat-card/v1/data", async (route) => {
       if (!blocked && route.request().method() === "POST") {
         blocked = true;
+        noteRequests += 1;
         noteRequestSeen.resolve();
         await releaseNoteRequest.promise;
+      } else if (route.request().method() === "POST") {
+        noteRequests += 1;
       }
       await route.continue();
     });
     const noteField = desktopNotes.getByRole("textbox", { name: "Notes" });
     try {
-      await noteField.fill("First draft");
+      await noteField.pressSequentially("First draft", { delay: 10 });
       await expect.poll(noteRequestSeen.isResolved, { timeout: 5_000 }).toBe(true);
       await noteRequestSeen.promise;
-      await noteField.fill("Latest note stays here");
+      expect(noteRequests).toBe(1);
+      await noteField.fill("");
+      await noteField.pressSequentially("Latest note stays here", { delay: 10 });
       await expect(noteField).toHaveValue("Latest note stays here");
       expect(await noteField.evaluate((element) => element === document.activeElement)).toBe(true);
     } finally {
       releaseNoteRequest.resolve();
     }
     await expectSavedValue(state, notes, "notes.text", "Latest note stays here");
+    expect(noteRequests).toBe(2);
     await expect(noteField).toHaveValue("Latest note stays here");
-    await capturePanel(state.desktopPage, desktopNotes, "desktop", "notes");
     await expect(phoneNotes.getByRole("textbox", { name: "Notes" })).toHaveValue(
       "Latest note stays here",
     );
-    await capturePanel(state.phonePage, phoneNotes, "phone", "notes");
+
+    await noteField.fill("Saved when the card closes");
+    await desktopNotes.getByRole("button", { name: "Card actions" }).click();
+    await state.desktopPage.getByRole("menuitem", { name: "Remove" }).click();
+    await expect(state.desktopPage.getByText("Card removed", { exact: true })).toBeVisible();
+    await expectSavedValue(state, notes, "notes.text", "Saved when the card closes");
+    expect(noteRequests).toBe(3);
+    const removedNotes = state.desktopPage
+      .getByTestId("chat-card-panel")
+      .filter({ hasText: "Card removed" })
+      .first();
+    await removedNotes.getByRole("button", { name: "Undo" }).click();
+    await waitForLiveCard(state, notes, "Project notes");
+    await expect(desktopNotes.getByRole("textbox", { name: "Notes" })).toHaveValue(
+      "Saved when the card closes",
+    );
+    const restoredPhoneNotes = await livePhoneCardPanel(state.phonePage, "Project notes");
+    await expect(restoredPhoneNotes.getByRole("textbox", { name: "Notes" })).toHaveValue(
+      "Saved when the card closes",
+    );
+    await capturePanel(state.desktopPage, desktopNotes, "desktop", "notes");
+    await capturePanel(state.phonePage, restoredPhoneNotes, "phone", "notes", {
+      title: "Project notes",
+      live: true,
+    });
 
     const summary = await prepareCard(state, "summary", "Task summary");
     state.summary = summary;
@@ -486,9 +601,12 @@ test.describe.serial("home card kit browser journeys", () => {
     await expect(summaryPanel.getByText("Total tasks", { exact: true })).toBeVisible();
     await capturePanel(state.desktopPage, summaryPanel, "desktop", "summary");
     await reopenPhonePage(state);
-    const phoneSummary = await cardPanel(state.phonePage, "Task summary", "phone");
+    const phoneSummary = await livePhoneCardPanel(state.phonePage, "Task summary");
     await expect(phoneSummary.getByText("Total tasks", { exact: true })).toBeVisible();
-    await capturePanel(state.phonePage, phoneSummary, "phone", "summary");
+    await capturePanel(state.phonePage, phoneSummary, "phone", "summary", {
+      title: "Task summary",
+      live: true,
+    });
   });
 });
 
@@ -535,25 +653,63 @@ async function failTodoSave(
     route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"offline"}' }),
   );
   const checkbox = panel.getByRole("checkbox", { name: item });
+  const expectedChecked = (await checkbox.getAttribute("aria-checked")) !== "true";
   await activate(page, device, checkbox);
   await expect(
     panel.getByText("Could not save this value. It is still on the card.", { exact: true }),
   ).toBeVisible();
-  await expect(checkbox).toHaveAttribute("aria-checked", "true");
-  await capturePanel(page, panel, device, "todo-save-error");
+  await expect(checkbox).toHaveAttribute("aria-checked", String(expectedChecked));
+  await capturePanel(page, panel, device, "todo-save-error", {
+    title: "Daily to-dos",
+    live: device === "phone",
+  });
   await page.unroute("**/api/plugins/chat-card/v1/data");
 }
 
 async function failBoardMove(page: Page, panel: Locator, device: DeviceName): Promise<void> {
-  await page.route("**/api/v1/tasks/*/move", (route) =>
-    route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"offline"}' }),
-  );
-  const firstMove = panel.getByRole("button", { name: "Next step", exact: true }).first();
-  await activate(page, device, firstMove);
-  await expect(
-    panel.getByText("The action could not be completed. Try again.", { exact: true }),
-  ).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Next step", exact: true })).toBeVisible();
-  await capturePanel(page, panel, device, "board-move-error");
-  await page.unroute("**/api/v1/tasks/*/move");
+  await withPendingMove(page, panel, device, async () => {
+    await expect(panel.getByRole("button", { name: "Moving…", exact: true })).toBeDisabled();
+  });
+  await expect(panel.getByText("Open the task to move it.", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Next step", exact: true }).first()).toBeVisible();
+  await capturePanel(page, panel, device, "board-move-error", {
+    title: "Task board",
+    live: device === "phone",
+  });
+}
+
+async function withPendingMove(
+  page: Page,
+  panel: Locator,
+  device: DeviceName,
+  inspectPending: () => Promise<void>,
+): Promise<void> {
+  const requestSeen = deferred();
+  const releaseRequest = deferred();
+  const routeFinished = deferred();
+  const handler = async (route: import("@playwright/test").Route) => {
+    if (route.request().method() === "POST") {
+      requestSeen.resolve();
+      await releaseRequest.promise;
+    }
+    try {
+      await route.continue();
+    } finally {
+      routeFinished.resolve();
+    }
+  };
+  await page.route("**/api/v1/tasks/*/move-preview", handler);
+  try {
+    await activate(
+      page,
+      device,
+      panel.getByRole("button", { name: "Next step", exact: true }).first(),
+    );
+    await expect.poll(requestSeen.isResolved, { timeout: 5_000 }).toBe(true);
+    await inspectPending();
+  } finally {
+    releaseRequest.resolve();
+    await expect.poll(routeFinished.isResolved, { timeout: 5_000 }).toBe(true);
+    await page.unroute("**/api/v1/tasks/*/move-preview", handler);
+  }
 }

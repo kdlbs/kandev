@@ -2,7 +2,7 @@
 id: "02-web"
 specification_version: 1
 title: "Task 02 · Controls, task actions, saved state and Allow text"
-status: pending
+status: done
 wave: 1
 depends_on: []
 finishes_after: ["01-server"]
@@ -100,4 +100,10 @@ parallel with the other order, in a separate checkout
 
 ## Results
 
-Pending.
+- Implemented the card host controls and task actions against the shared server contract.
+- Saved writes coalesce by key, serialize in order, and flush on hidden page, page hide, card unmount, and card removal. Failed writes leave the current value visible.
+- Added coverage for refreshed object and array initial values in `useSaved`; the regression test was confirmed to fail before the stable-initial-value fix and passes after it.
+- Playwright card-kit journey: 4 passed in 55.6s, Chromium, one worker. Command: `nice -n 10 env E2E_PORT_OFFSET=23 KANDEV_E2E_SCREENSHOT_DIR=/root/.cache/kdev-control/runs/workbench/card-kit pnpm --dir apps/web e2e:raw --project=chromium --output=/root/.cache/kdev-control/runs/workbench/card-kit/test-results tests/plugins/card-kit.spec.ts`.
+- Focused Vitest: 4 files, 16 tests passed. Typecheck, lint, i18n check, E2E sleep ratchet, and `git diff --check` passed.
+- `build:e2e` passed; Vite completed in 16.52s.
+- 40 screenshots are in `/root/.cache/kdev-control/runs/workbench/card-kit`. Each state has desktop 1440px and phone 390px images in light and dark themes: `allow`, `board-adding`, `board-empty`, `board-move-error`, `board-tasks`, `notes`, `summary`, `todo-empty`, `todo-filled`, and `todo-save-error`.

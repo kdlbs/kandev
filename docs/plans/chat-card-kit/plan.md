@@ -1,6 +1,6 @@
 ---
 created: 2026-12-31
-status: approved
+status: done
 requirements:
   - REQ-PLUGINS-CARDKIT-001
   - REQ-PLUGINS-CARDKIT-002
@@ -18,8 +18,8 @@ Read the [requirements](../../specs/plugins/requirements/chat-home-card-kit.md) 
 
 ## Work orders
 
-- [ ] [Task 01 · Server, checker and agent text](task-01-server.md) (Go checkout)
-- [ ] [Task 02 · Web controls, actions, saved state and Allow](task-02-web.md) (web checkout)
+- [x] [Task 01 · Server, checker and agent text](task-01-server.md) (Go checkout)
+- [x] [Task 02 · Web controls, actions, saved state and Allow](task-02-web.md) (web checkout)
 
 Task 02 merges task 01 before its browser journeys. The two ship together.
 
