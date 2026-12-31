@@ -24,11 +24,11 @@ const (
 	pluginSourceArg        = "source"
 
 	pluginAuthoringComponents = "StatusFrame, Row, Card, CardHeader, CardTitle, CardContent, Badge, Action, Button"
-	pluginCreateDescription   = "Create a private plugin draft from the starter status recipe. Only the status recipe exists. Check returns located errors to fix. The draft stays private until apply_plugin_kandev and the person's open Kandev window make it live. Components: " + pluginAuthoringComponents + ". No imports, no style or className. The returned starter is the example."
-	pluginCheckDescription    = "Save and check plugin draft source against the previous revision. Only the status recipe exists. Check returns located errors to fix, a saved revision, or a conflict when the draft changed. The draft stays private until apply_plugin_kandev and the person's open Kandev window make it live. Components: " + pluginAuthoringComponents + ". No imports, no style or className."
+	pluginCreateDescription   = "Create a private plugin draft from the starter status recipe. Only the status recipe exists. Check returns located errors to fix. The draft stays private until apply_home_card_kandev and the person's open Kandev window make it live. Components: " + pluginAuthoringComponents + ". No imports, no style or className. The returned starter is the example."
+	pluginCheckDescription    = "Save and check plugin draft source against the previous revision. Only the status recipe exists. Check returns located errors to fix, a saved revision, or a conflict when the draft changed. The draft stays private until apply_home_card_kandev and the person's open Kandev window make it live. Components: " + pluginAuthoringComponents + ". No imports, no style or className."
 	pluginListDescription     = "List your private plugin drafts and chat card state. Give id to read one draft with its source and diagnostics."
-	pluginApplyDescription    = "Apply a checked plugin draft revision as your private chat card. Returns pending; the person's open Kandev window makes it live. Call list_plugins_kandev to confirm. To rename, check the draft with a new title, then apply."
-	pluginRollbackDescription = "Undo your live chat card once. Restores the previous card, or removes the first card at once. Returns pending when it restores a previous card; call list_plugins_kandev to confirm."
+	pluginApplyDescription    = "Apply a checked plugin draft revision as your private chat card. Returns pending; the person's open Kandev window makes it live. Call list_home_cards_kandev to confirm. To rename, check the draft with a new title, then apply."
+	pluginRollbackDescription = "Undo your live chat card once. Restores the previous card, or removes the first card at once. Returns pending when it restores a previous card; call list_home_cards_kandev to confirm."
 )
 
 // registerPluginAuthoringTools advertises the private draft tools only when the
@@ -36,7 +36,7 @@ const (
 // authorized again by the backend from the execution stream.
 func (s *Server) registerPluginAuthoringTools() {
 	s.mcpServer.AddTool(
-		mcp.NewTool("create_plugin_kandev",
+		mcp.NewTool("create_home_card_kandev",
 			mcp.WithDescription(pluginCreateDescription),
 			mcp.WithReadOnlyHintAnnotation(false),
 			mcp.WithDestructiveHintAnnotation(false),
@@ -46,25 +46,25 @@ func (s *Server) registerPluginAuthoringTools() {
 			mcp.WithString(pluginTitleArg, mcp.Required(), mcp.Description("Short draft title.")),
 			mcp.WithString(pluginRecipeArg, mcp.Required(), mcp.Description("Recipe name. Use status.")),
 		),
-		s.wrapSensitiveHandler("create_plugin_kandev", s.createPluginHandler()),
+		s.wrapSensitiveHandler("create_home_card_kandev", s.createPluginHandler()),
 	)
 	s.mcpServer.AddTool(
-		mcp.NewTool("check_plugin_kandev",
+		mcp.NewTool("check_home_card_kandev",
 			mcp.WithDescription(pluginCheckDescription),
 			mcp.WithReadOnlyHintAnnotation(false),
 			mcp.WithDestructiveHintAnnotation(false),
 			mcp.WithIdempotentHintAnnotation(true),
 			mcp.WithOpenWorldHintAnnotation(false),
 			mcp.WithString(pluginRequestIDArg, mcp.Required(), mcp.Description("Unique request id for safe retries.")),
-			mcp.WithString(pluginDraftIDArg, mcp.Required(), mcp.Description("Draft id returned by create_plugin_kandev or list_plugins_kandev.")),
-			mcp.WithNumber(pluginBaseDraftArg, mcp.Required(), mcp.Description("Current draft revision from create_plugin_kandev or list_plugins_kandev.")),
+			mcp.WithString(pluginDraftIDArg, mcp.Required(), mcp.Description("Draft id returned by create_home_card_kandev or list_home_cards_kandev.")),
+			mcp.WithNumber(pluginBaseDraftArg, mcp.Required(), mcp.Description("Current draft revision from create_home_card_kandev or list_home_cards_kandev.")),
 			mcp.WithString(pluginTitleArg, mcp.Required(), mcp.Description("Draft title.")),
 			mcp.WithString(pluginSourceArg, mcp.Required(), mcp.Description("Complete view.tsx source.")),
 		),
-		s.wrapSensitiveHandler("check_plugin_kandev", s.checkPluginHandler()),
+		s.wrapSensitiveHandler("check_home_card_kandev", s.checkPluginHandler()),
 	)
 	s.mcpServer.AddTool(
-		mcp.NewTool("list_plugins_kandev",
+		mcp.NewTool("list_home_cards_kandev",
 			mcp.WithDescription(pluginListDescription),
 			mcp.WithReadOnlyHintAnnotation(true),
 			mcp.WithDestructiveHintAnnotation(false),
@@ -72,35 +72,35 @@ func (s *Server) registerPluginAuthoringTools() {
 			mcp.WithOpenWorldHintAnnotation(false),
 			mcp.WithString(pluginDraftIDArg, mcp.Description("Optional draft id for source and diagnostics.")),
 		),
-		s.wrapSensitiveHandler("list_plugins_kandev", s.listPluginsHandler()),
+		s.wrapSensitiveHandler("list_home_cards_kandev", s.listPluginsHandler()),
 	)
 	s.mcpServer.AddTool(
-		mcp.NewTool("apply_plugin_kandev",
+		mcp.NewTool("apply_home_card_kandev",
 			mcp.WithDescription(pluginApplyDescription),
 			mcp.WithReadOnlyHintAnnotation(false),
 			mcp.WithDestructiveHintAnnotation(false),
 			mcp.WithIdempotentHintAnnotation(true),
 			mcp.WithOpenWorldHintAnnotation(false),
 			mcp.WithString(pluginRequestIDArg, mcp.Required(), mcp.Description("Unique request id for safe retries.")),
-			mcp.WithString(pluginDraftIDArg, mcp.Required(), mcp.Description("Draft id returned by create_plugin_kandev or list_plugins_kandev.")),
-			mcp.WithNumber(pluginDraftArg, mcp.Required(), mcp.Description("Checked draft revision from check_plugin_kandev or list_plugins_kandev.")),
-			mcp.WithString(pluginDigestArg, mcp.Required(), mcp.Description("Checked module digest from check_plugin_kandev.")),
-			mcp.WithNumber(pluginBaseSelectionArg, mcp.Required(), mcp.Description("Current card revision from list_plugins_kandev. Use 0 before the first card.")),
+			mcp.WithString(pluginDraftIDArg, mcp.Required(), mcp.Description("Draft id returned by create_home_card_kandev or list_home_cards_kandev.")),
+			mcp.WithNumber(pluginDraftArg, mcp.Required(), mcp.Description("Checked draft revision from check_home_card_kandev or list_home_cards_kandev.")),
+			mcp.WithString(pluginDigestArg, mcp.Required(), mcp.Description("Checked module digest from check_home_card_kandev.")),
+			mcp.WithNumber(pluginBaseSelectionArg, mcp.Required(), mcp.Description("Current card revision from list_home_cards_kandev. Use 0 before the first card.")),
 		),
-		s.wrapSensitiveHandler("apply_plugin_kandev", s.applyPluginHandler()),
+		s.wrapSensitiveHandler("apply_home_card_kandev", s.applyPluginHandler()),
 	)
 	s.mcpServer.AddTool(
-		mcp.NewTool("rollback_plugin_kandev",
+		mcp.NewTool("undo_home_card_kandev",
 			mcp.WithDescription(pluginRollbackDescription),
 			mcp.WithReadOnlyHintAnnotation(false),
 			mcp.WithDestructiveHintAnnotation(false),
 			mcp.WithIdempotentHintAnnotation(true),
 			mcp.WithOpenWorldHintAnnotation(false),
 			mcp.WithString(pluginRequestIDArg, mcp.Required(), mcp.Description("Unique request id for safe retries.")),
-			mcp.WithString(pluginDraftIDArg, mcp.Required(), mcp.Description("Draft id of the live card from list_plugins_kandev.")),
-			mcp.WithNumber(pluginBaseSelectionArg, mcp.Required(), mcp.Description("Current card revision from list_plugins_kandev.")),
+			mcp.WithString(pluginDraftIDArg, mcp.Required(), mcp.Description("Draft id of the live card from list_home_cards_kandev.")),
+			mcp.WithNumber(pluginBaseSelectionArg, mcp.Required(), mcp.Description("Current card revision from list_home_cards_kandev.")),
 		),
-		s.wrapSensitiveHandler("rollback_plugin_kandev", s.rollbackPluginHandler()),
+		s.wrapSensitiveHandler("undo_home_card_kandev", s.rollbackPluginHandler()),
 	)
 }
 

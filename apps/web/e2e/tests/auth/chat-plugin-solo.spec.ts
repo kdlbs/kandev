@@ -129,7 +129,7 @@ test.describe.serial("private chat card solo desktop", () => {
         RENDER_CRASH_SOURCE,
       );
       expect(crashCheck.ok).toBe(true);
-      const crashApply = (await sendAgentCommand(page, backend, chat, "apply_plugin_kandev", {
+      const crashApply = (await sendAgentCommand(page, backend, chat, "apply_home_card_kandev", {
         requestId: `e2e-crash-${Date.now()}`,
         id: chat.draftId,
         draft: crashCheck.revision,
