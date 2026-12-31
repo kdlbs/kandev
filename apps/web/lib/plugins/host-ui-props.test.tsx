@@ -1,15 +1,25 @@
 import type {
+  ButtonHTMLAttributes,
+  ChangeEvent,
   ComponentProps,
   ComponentType,
   CSSProperties,
   FocusEvent,
+  FormEvent,
+  InputHTMLAttributes,
   KeyboardEvent,
   MouseEvent,
   ReactNode,
   Ref,
+  TdHTMLAttributes,
 } from "react";
 import { describe, expect, it } from "vitest";
-import type { PluginButtonProps, PluginUIApi } from "@kdlbs/plugin-sdk";
+import type {
+  PluginButtonProps,
+  PluginToastApi,
+  PluginToastOptions,
+  PluginUIApi,
+} from "@kdlbs/plugin-sdk";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@kandev/ui/accordion";
 import { Alert, AlertDescription, AlertTitle } from "@kandev/ui/alert";
 import { Badge } from "@kandev/ui/badge";
@@ -530,7 +540,32 @@ export function legacyCasts(ui: PluginUIApi) {
     ui.SelectItem as ComponentType<{ children: ReactNode }>,
     ui.Select as ComponentType<{ value: "a" | "b"; onValueChange: (value: "a" | "b") => void }>,
     ui.Dialog as ComponentType<{ isOpen: boolean }>,
+    ui.Input as ComponentType<{
+      value: string;
+      onChange: (e: ChangeEvent<HTMLInputElement>) => void;
+      onInput?: (e: FormEvent<HTMLInputElement>) => void;
+    }>,
+    ui.Textarea as ComponentType<{
+      value: string;
+      onChange: (e: ChangeEvent<HTMLTextAreaElement>) => void;
+      onInput?: (e: FormEvent<HTMLTextAreaElement>) => void;
+    }>,
+    ui.TableCell as ComponentType<TdHTMLAttributes<HTMLTableCellElement>>,
+    ui.Button as ComponentType<ButtonHTMLAttributes<HTMLButtonElement> & { variant?: string }>,
+    ui.Input as ComponentType<InputHTMLAttributes<HTMLInputElement>>,
   ];
+}
+
+/** Never called: compile checks for toast options with React event annotations. */
+export function toastOptionsAssertions(toast: PluginToastApi) {
+  const options = {
+    position: "bottom-right",
+    action: {
+      label: "Undo",
+      onClick: (event: MouseEvent) => event.preventDefault(),
+    },
+  } satisfies PluginToastOptions;
+  return toast("Saved", options);
 }
 
 describe("host.ui prop contract", () => {

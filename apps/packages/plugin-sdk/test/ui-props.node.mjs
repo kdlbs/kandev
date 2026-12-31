@@ -49,6 +49,15 @@ test("correct host.toast options compile and keep extra keys", async () => {
   );
 });
 
+test("host.toast accepts options held in variables", async () => {
+  assert.deepEqual(
+    await diagnose(
+      `const options = { position: "bottom-right" };\ntoast("Saved", options);\nconst record: Record<string, unknown> = { duration: 1000 };\ntoast("Saved", record);`,
+    ),
+    [],
+  );
+});
+
 test("a wrong host.toast option type is a clear type error", async () => {
   const messages = await diagnose(`toast("Saved", { duration: "fast" });`);
   assert.equal(messages.length, 1, messages.join("\n"));

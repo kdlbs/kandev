@@ -1178,8 +1178,8 @@ export interface PluginUIFocusEvent extends PluginUIEvent {
 
 /** Change event from a form field; currentTarget carries its string value. */
 export interface PluginUIChangeEvent extends PluginUIEvent {
-  target: EventTarget & { value: string };
-  currentTarget: EventTarget & { value: string };
+  target: EventTarget & { value: string; checked?: boolean; files?: FileList | null };
+  currentTarget: EventTarget & { value: string; checked?: boolean; files?: FileList | null };
 }
 
 /** Input event from a form field. React types its native target as a plain EventTarget. */
@@ -1244,6 +1244,8 @@ export type PluginUIBaseProps = {
   onDoubleClick?: PluginUIEventHandler<PluginUIMouseEvent>;
   onMouseEnter?: PluginUIEventHandler<PluginUIMouseEvent>;
   onMouseLeave?: PluginUIEventHandler<PluginUIMouseEvent>;
+  onPointerDown?: PluginUIEventHandler<PluginUIMouseEvent>;
+  onPointerUp?: PluginUIEventHandler<PluginUIMouseEvent>;
   onKeyDown?: PluginUIEventHandler<PluginUIKeyboardEvent>;
   onKeyUp?: PluginUIEventHandler<PluginUIKeyboardEvent>;
   onFocus?: PluginUIEventHandler<PluginUIFocusEvent>;
@@ -1273,6 +1275,15 @@ export type PluginUIPlacementProps = {
   sideOffset?: number;
   align?: "start" | "center" | "end";
   alignOffset?: number;
+};
+
+/** Dismiss and focus events shared by overlays. Not every overlay supports every event. */
+export type PluginUIDismissableProps = {
+  onEscapeKeyDown?: PluginUIEventHandler<PluginUIDismissEvent>;
+  onPointerDownOutside?: PluginUIEventHandler<PluginUIDismissEvent>;
+  onInteractOutside?: PluginUIEventHandler<PluginUIDismissEvent>;
+  onCloseAutoFocus?: PluginUIEventHandler<PluginUIDismissEvent>;
+  onOpenAutoFocus?: PluginUIEventHandler<PluginUIDismissEvent>;
 };
 
 // Button
@@ -1330,20 +1341,16 @@ export type PluginDialogProps = PluginUIOpenProps & {
   modal?: boolean;
 };
 
-export type PluginDialogContentProps = PluginUIAsChildProps & {
-  /** Default: true. */
-  showCloseButton?: boolean;
-  /** Pressing Enter activates the primary action. Default: true. */
-  enterConfirms?: boolean;
-  /** Shows host toasts inside a modal dialog. Default: true. */
-  toastOutlet?: boolean;
-  overlayClassName?: string;
-  onEscapeKeyDown?: PluginUIEventHandler<PluginUIDismissEvent>;
-  onPointerDownOutside?: PluginUIEventHandler<PluginUIDismissEvent>;
-  onInteractOutside?: PluginUIEventHandler<PluginUIDismissEvent>;
-  onOpenAutoFocus?: PluginUIEventHandler<PluginUIDismissEvent>;
-  onCloseAutoFocus?: PluginUIEventHandler<PluginUIDismissEvent>;
-};
+export type PluginDialogContentProps = PluginUIAsChildProps &
+  PluginUIDismissableProps & {
+    /** Default: true. */
+    showCloseButton?: boolean;
+    /** Pressing Enter activates the primary action. Default: true. */
+    enterConfirms?: boolean;
+    /** Shows host toasts inside a modal dialog. Default: true. */
+    toastOutlet?: boolean;
+    overlayClassName?: string;
+  };
 
 export type PluginDialogFooterProps = PluginUIBaseProps & {
   /** Adds a host "Close" button. Default: false. */
@@ -1522,6 +1529,10 @@ export type PluginInputProps = PluginUIBaseProps & {
   readOnly?: boolean;
   disabled?: boolean;
   autoFocus?: boolean;
+  accept?: string;
+  multiple?: boolean;
+  pattern?: string;
+  minLength?: number;
   maxLength?: number;
   min?: string | number;
   max?: string | number;
@@ -1584,9 +1595,11 @@ export type PluginDropdownMenuProps = PluginUIOpenProps & {
   modal?: boolean;
 };
 
-export type PluginDropdownMenuContentProps = PluginUIAsChildProps & PluginUIPlacementProps;
+export type PluginDropdownMenuContentProps = PluginUIAsChildProps &
+  PluginUIPlacementProps &
+  Omit<PluginUIDismissableProps, "onOpenAutoFocus">;
 
-export type PluginDropdownMenuItemProps = PluginUIBaseProps & {
+export type PluginDropdownMenuItemProps = PluginUIAsChildProps & {
   inset?: boolean;
   /** Default: "default". */
   variant?: "default" | "destructive";
@@ -1602,7 +1615,8 @@ export type PluginPopoverProps = PluginUIOpenProps & {
 };
 
 export type PluginPopoverContentProps = PluginUIAsChildProps &
-  PluginUIPlacementProps & {
+  PluginUIPlacementProps &
+  PluginUIDismissableProps & {
     /** Render inline without a portal. Default: true. */
     portal?: boolean;
   };
@@ -1629,14 +1643,15 @@ export type PluginSheetProps = PluginUIOpenProps & {
   modal?: boolean;
 };
 
-export type PluginSheetContentProps = PluginUIAsChildProps & {
-  /** Default: "right". */
-  side?: "top" | "right" | "bottom" | "left";
-  /** Default: true. */
-  showCloseButton?: boolean;
-  /** Default: true. */
-  toastOutlet?: boolean;
-};
+export type PluginSheetContentProps = PluginUIAsChildProps &
+  PluginUIDismissableProps & {
+    /** Default: "right". */
+    side?: "top" | "right" | "bottom" | "left";
+    /** Default: true. */
+    showCloseButton?: boolean;
+    /** Default: true. */
+    toastOutlet?: boolean;
+  };
 
 // Drawer
 
@@ -1653,9 +1668,19 @@ export type PluginDrawerPortalProps = {
   children?: PluginUINode;
 };
 
-export type PluginDrawerContentProps = PluginUIAsChildProps & {
-  /** Default: true. */
-  toastOutlet?: boolean;
+export type PluginDrawerContentProps = PluginUIAsChildProps &
+  PluginUIDismissableProps & {
+    /** Default: true. */
+    toastOutlet?: boolean;
+  };
+
+// Table
+
+export type PluginTableCellProps = PluginUIBaseProps & {
+  colSpan?: number;
+  rowSpan?: number;
+  scope?: string;
+  headers?: string;
 };
 
 // Pagination
@@ -1741,8 +1766,8 @@ export type PluginToastOptions = {
   id?: string | number;
   description?: PluginUINode;
   duration?: number;
-  action?: { label: PluginUINode; onClick: (event: PluginUIMouseEvent) => void };
-  cancel?: { label: PluginUINode; onClick: (event: PluginUIMouseEvent) => void };
+  action?: { label: PluginUINode; onClick: PluginUIEventHandler<PluginUIMouseEvent> };
+  cancel?: { label: PluginUINode; onClick: PluginUIEventHandler<PluginUIMouseEvent> };
   icon?: PluginUINode;
   closeButton?: boolean;
   dismissible?: boolean;
@@ -1753,7 +1778,8 @@ export type PluginToastOptions = {
     | "bottom-left"
     | "bottom-right"
     | "top-center"
-    | "bottom-center";
+    | "bottom-center"
+    | (string & {});
   testId?: string;
   onDismiss?: (toast: PluginUINode) => void;
   onAutoClose?: (toast: PluginUINode) => void;
@@ -1874,8 +1900,8 @@ interface PluginUIShape {
   Switch: Component<PluginSwitchProps>;
   Table: Component<PluginUIBaseProps>;
   TableBody: Component<PluginUIBaseProps>;
-  TableCell: Component<PluginUIBaseProps>;
-  TableHead: Component<PluginUIBaseProps>;
+  TableCell: Component<PluginTableCellProps>;
+  TableHead: Component<PluginTableCellProps>;
   TableHeader: Component<PluginUIBaseProps>;
   TableRow: Component<PluginUIBaseProps>;
   Tabs: Component<PluginTabsProps>;
