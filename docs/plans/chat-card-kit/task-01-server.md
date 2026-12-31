@@ -2,7 +2,7 @@
 id: "01-server"
 specification_version: 1
 title: "Task 01 · One card type, abilities, saved data and agent text"
-status: pending
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -101,4 +101,20 @@ parallel with the other order, in a separate checkout
 
 ## Results
 
-Pending.
+Done.
+
+Implementation commits:
+
+- `ed78670ed0d7` — unified card types, shared checker/module template, abilities, and six starters.
+- `bd64fcc8b8c7` — union-based ability approvals and `Reads` containment.
+- `e4cd3f96235c` — per-card saved data, lifecycle persistence, and dedicated data route limit.
+- `aa8a556f2b5e` — shorter authoring tool descriptions with shared types guidance.
+
+Validation passed:
+
+- `env -i HOME="$HOME" PATH="$PATH" go test -trimpath -tags fts5 ./internal/plugins -run 'Card|Recipe|Check|Draft' -count=1`
+- `env -i HOME="$HOME" PATH="$PATH" KANDEV_TSC_REAL=1 go test -trimpath -tags fts5 ./internal/plugins -run '^TestRecipeCheckRealCompiler$' -count=1`
+- `env -i HOME="$HOME" PATH="$PATH" go test -trimpath -tags fts5 ./internal/mcp/... -run 'Plugin|HomeCard|Builtin' -count=1`
+- `git diff --name-only --diff-filter=ACMRT HEAD~4 | grep '\.go$' | xargs -r gofmt -l` and `git diff --check HEAD~4`
+
+The focused checks cover the six starters and all declared building blocks with the real compiler, ability approval upgrades, saved data through edit/remove/undo/reload, per-card isolation, key/value limits, and the independent route body limit. Full CI was not run per the work order. The unfiltered gofmt pipeline includes the intentionally deleted legacy Go test, so the recorded formatting check excludes deleted paths.
