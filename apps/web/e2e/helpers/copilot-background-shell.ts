@@ -111,8 +111,7 @@ export function registerCopilotBackgroundShellTest() {
       });
       await session.waitForChatIdle({ timeout: 30_000 });
       await expect(notice).toHaveCount(0);
-      await expect(chip).toHaveCount(1);
-      await expect(chip).toHaveAccessibleName("1 failed");
+      await expect(chip).toHaveCount(0);
       await expect(testPage.getByTestId("background-work-summary-list")).toHaveCount(0);
       expect((await apiClient.listSessionTurns(sessionId)).turns).toHaveLength(1);
     } finally {

@@ -831,9 +831,10 @@ ordinary input normally.
 A chip above the message box shows what is running in the session, for example
 **2 agents · 2 background**. Agents are subagents that the main agent or another
 subagent started. Background jobs are other work, such as shells and monitors.
-The chip adds a failed count when an agent or a job failed after your latest
-message, and clears that count when you send a new message. The chip is absent
-when nothing runs and nothing failed recently.
+Failures do not add to the chip; find agent failures in the agent row or Agents
+list, and job failures in Background Work history. The chip is absent when
+nothing runs and no command wait is present. A command wait keeps its result in
+the chip until the wait clears.
 
 Select the chip to see an **Agents** section and a **Background jobs** section
 without leaving your draft. Each section appears only when it has entries. The
@@ -860,6 +861,10 @@ one-line command preview. Select **Show command** to expand the full command,
 or **Copy command** to copy it with its original spacing and line breaks. On a
 phone, the full command wraps inside the detail view and **Copy command** stays
 beside it.
+
+A failed job's history row shows its nonzero exit code, such as **Exit 2**. If
+the exit code is missing or zero, the row shows **Failed**. Details keep the
+Failed state and reported exit code.
 
 Background Work stays reachable when no jobs are running. On desktop, open it from the
 **+** panel menu. On a phone in a managed session, choose **Views > Background Work**. A job with unknown activity

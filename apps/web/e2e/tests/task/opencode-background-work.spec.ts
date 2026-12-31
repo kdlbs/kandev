@@ -112,12 +112,14 @@ test.describe("OpenCode background inspection", () => {
     }
   });
 
-  test("command wait and recovery", async ({ testPage, apiClient, seedData }, info) => {
+  test("command wait and recovery", async ({ testPage, apiClient, seedData, prCapture }, info) => {
     test.setTimeout(180000);
     await commandJourney(
       { page: testPage, api: apiClient, seed: seedData },
       await createOpenCodeProfile(apiClient),
       info,
+      undefined,
+      prCapture,
     );
   });
 

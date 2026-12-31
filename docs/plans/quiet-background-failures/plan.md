@@ -1,0 +1,118 @@
+---
+created: 2026-12-31
+status: implemented
+requirements:
+  - REQ-AGENTS-SUBAGENT-NAVIGATION-001
+  - REQ-AGENTS-BACKGROUND-WORK-005
+system_design:
+  - ../../specs/agents/system-design/subagent-navigation.md
+  - ../../specs/agents/system-design/background-work.md
+legacy_specs: []
+---
+
+# Implementation Plan: Quiet Background Failures
+
+## Overview
+
+The composer chip stops reporting failures that the agent handles itself. The
+failures stay in history with neutral styling. Order 01 changes the chip and
+order 02 changes history. They are independent; 01 is first because it removes
+the misleading "1 failed" chip that opens an empty popover.
+
+## Scope
+
+### In scope
+
+1. Remove the failed count from the chip for background jobs and agents.
+2. Keep failed jobs in history, shown neutrally with their exit code.
+3. Leave indicators for a failed session, permission or question unchanged.
+4. Keep the result of a command wait in the chip and its popover.
+
+### Out of scope
+
+- Backend changes: what is recorded, its state and its retention.
+- Deciding which commands count as background jobs.
+- Agent rows in chat, the Agents list and agent details.
+- Failed rows inside the command-wait popover, which keep their current icon.
+- Publication is deferred to the assigned PR step.
+
+## Technical approach
+
+All paths are under `apps/web/components/task/chat/background-work/`.
+
+**Cause.** `countRecentFailures` in `activity-summary.ts` counts every failed
+job, but `summarizeBackgroundWork` in `command-wait-summary.ts` returns only
+running jobs when there is no command wait. The chip can therefore say
+"1 failed" while its popover has no rows.
+
+**Chip (order 01).** In `activity-summary.ts`, delete `countRecentFailures`, its
+time helpers, `failedWaitOutcomeIsCovered`, the `failed` segment kind and the
+`failed` field. `summarizeBackgroundWork` already returns the wait result as its
+label, so it needs no new state. Export `outcomeLabel` and use it in the existing
+empty-segment fallback, which would otherwise show "0 background" for a wait
+that covers only a failed subagent. In `background-work-chip.tsx`, delete the
+failure icon branches.
+
+**History (order 02).** `workloadStateBadgeVariant` returns `outline` for
+`failed`. `WorkloadCard` shows `task:backgroundExitStatus` for a failed job with
+a nonzero exit code. Details keep both badges. No new translation is needed.
+
+This is the simplest sufficient approach: it removes a rule and reuses existing
+labels. Listing failures in the popover would keep an alert for normal retries.
+
+## UI structure
+
+The approved mock's expected structure is reflected here. The phone uses the
+same chip, rows and badges, so it has no separate composition.
+
+- A chip is absent when only failures remain. A command wait result uses the
+  standard activity icon (AC-AGENTS-SUBAGENT-NAVIGATION-001.6 and 001.7).
+- History rows use one neutral badge. Details keep the state and exit code as
+  separate badges (AC-AGENTS-BACKGROUND-WORK-005.12).
+
+Required structure: no chip when only failures remain; the standard activity
+icon for a wait result; one neutral badge per history row; state and exit code
+as two badges in details. Other details are illustrative.
+
+## Tests
+
+| Criterion | Evidence |
+| --- | --- |
+| AC-AGENTS-SUBAGENT-NAVIGATION-001.6 | `activity-summary.test.ts`: replace "recent failures"; `background-work-combined.test.tsx`: failed work hides the chip and adds no segment |
+| AC-AGENTS-SUBAGENT-NAVIGATION-001.7 | `activity-summary.test.ts`: "combined command wait labels", including a wait that covers only a subagent |
+| AC-AGENTS-BACKGROUND-WORK-005.12 | `background-work-panel.test.tsx`: row label with and without an exit code, neutral badge, both badges in details |
+
+Item 3 needs no new test. The change does not touch those indicators, and the
+command-wait journey already checks that a question stays visible.
+
+## E2E tests
+
+Existing journeys are updated. No new spec file is needed.
+
+| Flow | Criterion | File under `apps/web/e2e/tests/` | Project |
+| --- | --- | --- | --- |
+| A Copilot shell exits 3 and the chip leaves | 001.6 | `session/copilot-background-shell.spec.ts`, `session/mobile-copilot-background-shell.spec.ts` | desktop and phone |
+| A wait keeps "1 failed", then clears | 001.7 | `task/opencode-background-work.spec.ts`, `task/mobile-opencode-background-work.spec.ts` | desktop and phone |
+| History shows "Exit 2" after reload | 005.12 | `task/omp-background-work.spec.ts`, `task/mobile-opencode-background-work.spec.ts` | desktop and phone |
+
+## Work orders
+
+- [x] [Task 01: Show only running work in the chip](task-01-running-only-chip.md)
+- [x] [Task 02: Show failed jobs neutrally in history](task-02-neutral-history.md)
+
+## Verification results
+
+Focused unit tests passed (5 files, 86 tests). Managed desktop and phone
+journeys passed for the failed Copilot shell, command-wait result, and failed
+history row/detail. Changed-file formatting and lint, i18n lint, public docs
+validation, specification validation, and `git diff --check` passed.
+
+## Risks
+
+- Removing the count could also remove the result of a command wait. Order 01
+  covers this with unit tests and the command-wait journey.
+- A chip that leaves while its popover is open must return focus to the composer.
+  Existing behavior handles this, and order 01 checks it.
+- The [subagent navigation plan](../subagent-navigation/plan.md) recorded the
+  failed count as delivered. Its orders stay as history; this package replaces
+  that criterion.
