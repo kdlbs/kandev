@@ -203,6 +203,7 @@ function StoreFailureStoppedRow({
   stamp?: string;
   diagnosticFallback?: string;
 }) {
+  const { t } = useTranslation();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
   const diagnostic = storageFailureDiagnostic(metadata, diagnosticFallback);
@@ -213,7 +214,7 @@ function StoreFailureStoppedRow({
       ? turnError.stamp
       : undefined;
   const effectiveStamp = stamp ?? derivedStamp;
-  const { available, pending, continueTurn } = useContinueTurnError({
+  const { available, pending, outcome, continueTurn } = useContinueTurnError({
     taskId,
     sessionId,
     stamp: effectiveStamp,
@@ -240,6 +241,15 @@ function StoreFailureStoppedRow({
         busy={busy}
         onContinue={() => void continueTurn()}
       />
+      {outcome === "failed" && (
+        <p
+          role="alert"
+          data-testid="store-failure-continue-error"
+          className="mt-1 text-xs text-destructive wrap-anywhere"
+        >
+          {t("task:failedToContinueTurnError")}
+        </p>
+      )}
       {detailsOpen && (
         <StoreFailureStoppedDetails
           detailsId={detailsId}

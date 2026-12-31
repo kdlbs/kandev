@@ -338,6 +338,21 @@ describe("StoreFailureNotice stopped", () => {
   });
 });
 
+describe("StoreFailureNotice Continue failure", () => {
+  it("says so when Continue fails and leaves it available", async () => {
+    sendMessageRequestMock.mockRejectedValue(new Error("offline"));
+    renderNotice("stopped", stoppedMetadata());
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: CONTINUE_NAME }));
+    });
+    const alert = await screen.findByTestId("store-failure-continue-error");
+    expect(alert.textContent).not.toBe("");
+    expect(screen.getByRole("button", { name: CONTINUE_NAME }).hasAttribute("disabled")).toBe(
+      false,
+    );
+  });
+});
+
 describe("StoreFailureNotice other failures", () => {
   it("keeps the existing retry card for other failure codes", () => {
     const metadata = {
