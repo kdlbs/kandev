@@ -6,6 +6,7 @@ import { ChatCardHomeColumn } from "./chat-card-home";
 const CARD_ROW_TEST_ID = "chat-card-row";
 const CARD_ACTIONS = "Card actions";
 const CARD_PANEL_TEST_ID = "chat-card-panel";
+const FULL_VIEW_TEST_ID = "chat-card-full-view";
 
 const state = vi.hoisted(() => ({ snapshot: null as ChatCardSnapshot | null, mobile: false }));
 
@@ -116,7 +117,7 @@ describe("ChatCardHomeColumn", () => {
     setContainerWidth(358);
     const { rerender } = renderColumn();
     fireEvent.click(screen.getByTestId(CARD_ROW_TEST_ID));
-    expect(screen.getByTestId("chat-card-full-view")).not.toBeNull();
+    expect(screen.getByTestId(FULL_VIEW_TEST_ID)).not.toBeNull();
     state.snapshot = {
       ...liveSnapshot(),
       phase: "approval",
@@ -157,7 +158,7 @@ describe("ChatCardHomeColumn", () => {
     fireEvent.keyDown(trigger, { key: "Enter" });
     expect(await screen.findByRole("menuitem", { name: "Undo" })).not.toBeNull();
     expect(screen.getByRole("menuitem", { name: "Remove" })).not.toBeNull();
-    expect(screen.getByTestId("chat-card-full-view")).not.toBeNull();
+    expect(screen.getByTestId(FULL_VIEW_TEST_ID)).not.toBeNull();
   });
 });
 
@@ -273,5 +274,65 @@ describe("ChatCardHomeColumn removed row", () => {
       />,
     );
     expect(screen.queryByTestId(CARD_PANEL_TEST_ID)).toBeNull();
+  });
+});
+
+describe("ChatCardHomeColumn several cards", () => {
+  function multiSnapshot(cards: ChatCardSnapshot[]): ChatCardSnapshot {
+    return { ...liveSnapshot(), cards };
+  }
+
+  function liveCard(id: string, title: string): ChatCardSnapshot {
+    return {
+      ...liveSnapshot(),
+      id,
+      title,
+      card: { id, draft: 1, title, digest: `digest-${id}` },
+      component: () => <span data-testid={`body-${id}`}>{title} body</span>,
+      cards: undefined,
+    };
+  }
+
+  it("shows several desktop cards in one side column even when one fails", () => {
+    state.snapshot = multiSnapshot([
+      liveCard("chat-a", "Card A"),
+      { ...liveCard("chat-b", "Card B"), phase: "failed", failure: "load", component: null },
+    ]);
+    state.mobile = false;
+    setContainerWidth(1088);
+    renderColumn();
+    const side = screen.getByTestId("chat-card-side");
+    expect(side.className).toContain("w-80");
+    expect(within(side).getAllByTestId(CARD_PANEL_TEST_ID)).toHaveLength(2);
+    expect(within(side).getByText("Card A")).not.toBeNull();
+    expect(within(side).getByTestId("body-chat-a")).not.toBeNull();
+    expect(within(side).getByText("Card B")).not.toBeNull();
+    expect(within(side).getByRole("alert")).not.toBeNull();
+    expect(within(side).getAllByRole("button", { name: CARD_ACTIONS })).toHaveLength(2);
+  });
+
+  it("shows one phone row per live card and opens the tapped card larger", () => {
+    state.snapshot = multiSnapshot([liveCard("chat-a", "Card A"), liveCard("chat-b", "Card B")]);
+    state.mobile = true;
+    setContainerWidth(358);
+    renderColumn();
+    const rows = screen.getAllByTestId(CARD_ROW_TEST_ID);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain("Card A");
+    expect(rows[1].textContent).toContain("Card B");
+    fireEvent.click(rows[1]);
+    const full = screen.getByTestId(FULL_VIEW_TEST_ID);
+    expect(within(full).getByText("Card B")).not.toBeNull();
+    expect(within(full).getByTestId("body-chat-b")).not.toBeNull();
+  });
+
+  it("places the card block and recent chats 24px apart below chat", () => {
+    state.snapshot = multiSnapshot([liveCard("chat-a", "Card A")]);
+    state.mobile = true;
+    setContainerWidth(358);
+    renderColumn();
+    expect(screen.getByTestId(CARD_ROW_TEST_ID).parentElement?.className).toContain("mt-6");
+    expect(screen.getByTestId("recent").parentElement?.className).toContain("mt-6");
+    expect(screen.getByTestId("recent").parentElement?.className).toContain("top-full");
   });
 });
