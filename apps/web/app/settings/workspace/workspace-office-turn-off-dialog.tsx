@@ -23,6 +23,7 @@ type RoutineCountState =
 function descriptionText(t: TFunction, state: RoutineCountState): string {
   if (state.status === "loading") return t("common:loadingEllipsis");
   if (state.status === "failed") return t("settings:workspaceAppOfficeTurnOffUnknown");
+  if (state.count === 0) return t("settings:workspaceAppOfficeTurnOffNone");
   return t("settings:workspaceAppOfficeTurnOffCount", { count: state.count });
 }
 

@@ -55,7 +55,7 @@ The workspace **Coordinators**, **Needs you**, and **Queue** surfaces have their
 
 ## Turn Office off for a workspace
 
-A workspace manager can switch Office off in **Settings > Workspaces > _workspace_ > Overview** under **Apps**. The confirmation names how many active routines will stop starting. Select **Save changes** to persist the switch. Turning Office back on needs no confirmation.
+A workspace manager can switch Office off in **Settings > Workspaces > _workspace_ > Overview** under **Apps**. The confirmation names how many active routines will pause. Select **Save changes** to persist the switch. Turning Office back on needs no confirmation.
 
 While Office is off, that workspace opens core Home with the Kanban-off layout. Office navigation, settings links, and Office workspace reads are hidden. Routines and other automatic Office work do not start. Missed schedule slots are skipped and never caught up. Manual and webhook routine fires are refused. Work already running finishes, and nothing is deleted or rewritten. Actions on an existing task, such as a comment or an assignment, and a finishing subtask can still wake its agent.
 

@@ -51,9 +51,10 @@ export async function saveWorkspace(page: Page, id: string, expectedStatus = 200
 }
 
 export function officeTurnOffNotice(activeCount: number): string {
-  return activeCount === 1
-    ? "1 active routine will stop starting. Work already running will finish. Missed runs are skipped."
-    : `${activeCount} active routines will stop starting. Work already running will finish. Missed runs are skipped.`;
+  const rest = "Work already running will finish. Runs missed while Office is off are skipped.";
+  if (activeCount === 0) return rest;
+  const noun = activeCount === 1 ? "routine" : "routines";
+  return `${activeCount} active ${noun} will pause. ${rest}`;
 }
 
 export async function captureScreen(page: Page, screen: string, width: number, theme: string) {

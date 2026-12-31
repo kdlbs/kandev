@@ -67,7 +67,7 @@ describe("WorkspaceAppsSettings", () => {
     expect((screen.getByTestId(TURN_OFF_CONFIRM) as HTMLButtonElement).disabled).toBe(true);
     await waitFor(() =>
       expect(screen.getByTestId(TURN_OFF_DESCRIPTION).textContent).toBe(
-        "2 active routines will stop starting. Work already running will finish. Missed runs are skipped.",
+        "2 active routines will pause. Work already running will finish. Runs missed while Office is off are skipped.",
       ),
     );
     expect((screen.getByTestId(TURN_OFF_CONFIRM) as HTMLButtonElement).disabled).toBe(false);
@@ -85,7 +85,7 @@ describe("WorkspaceAppsSettings", () => {
     fireEvent.click(screen.getByTestId(OFFICE_SWITCH));
     await waitFor(() =>
       expect(screen.getByTestId(TURN_OFF_DESCRIPTION).textContent).toBe(
-        "0 active routines will stop starting. Work already running will finish. Missed runs are skipped.",
+        "Work already running will finish. Runs missed while Office is off are skipped.",
       ),
     );
   });
@@ -110,7 +110,7 @@ describe("WorkspaceAppsSettings", () => {
     fireEvent.click(screen.getByTestId(OFFICE_SWITCH));
     await waitFor(() =>
       expect(screen.getByTestId(TURN_OFF_DESCRIPTION).textContent).toBe(
-        "Active routines will stop starting. Work already running will finish. Missed runs are skipped.",
+        "Active routines will pause. Work already running will finish. Runs missed while Office is off are skipped.",
       ),
     );
     const confirm = screen.getByTestId(TURN_OFF_CONFIRM);

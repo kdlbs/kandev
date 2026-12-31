@@ -100,4 +100,4 @@ Set the routine status to **Paused** when you want to suspend that routine. Use 
 
 ## Turn Office off for a workspace
 
-Switch Office off in **Settings > Workspaces > _workspace_ > Overview** under **Apps**, then select **Save changes**. The confirmation names how many active routines will stop starting. While Office is off, routines do not start, missed schedule slots are skipped and never caught up, and manual and webhook routine fires are refused. Work already running finishes, and nothing is deleted or rewritten. Saved routines and their schedules stay in place for when Office is on again.
+Switch Office off in **Settings > Workspaces > _workspace_ > Overview** under **Apps**, then select **Save changes**. The confirmation names how many active routines will pause. While Office is off, routines do not start, missed schedule slots are skipped and never caught up, and manual and webhook routine fires are refused. Work already running finishes, and nothing is deleted or rewritten. Saved routines and their schedules stay in place for when Office is on again.
