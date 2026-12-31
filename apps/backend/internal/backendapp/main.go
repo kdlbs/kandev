@@ -965,6 +965,7 @@ func startAgentInfrastructure(
 		cfg, services, repos, orchestratorSvc, lifecycleMgr, eventBus, userSecretStore, log,
 	)
 	orchestratorSvc.SetEnvironmentSetupReader(services.EnvironmentSetup)
+	wirePluginAuthoringAdmission(cfg, services, orchestratorSvc.SetPluginAuthoring)
 	orchestratorSvc.SetAgentctlBinaryPath(agentctlBinaryPath)
 	if services.Plugins != nil {
 		services.Plugins.SetSSHCloneRecovery(orchestratorSvc.RecoverSSHCloneForAction)

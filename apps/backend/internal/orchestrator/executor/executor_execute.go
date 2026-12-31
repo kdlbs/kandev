@@ -303,6 +303,10 @@ func (e *Executor) resolveTaskSessionMCPProfile(ctx context.Context, taskID stri
 			profile = profile.WithCapability(mcpprofile.CapabilityEnvironmentSetup)
 		}
 	}
+	if e.pluginAuthoring != nil && session != nil && surface == mcpprofile.SurfaceKanbanTask &&
+		!session.IsPassthrough && e.pluginAuthoring(ctx, task.ID, session.ID) {
+		profile = profile.WithCapability(mcpprofile.CapabilityPluginAuthoring)
+	}
 	return e.withTaskCapabilities(profile), nil
 }
 

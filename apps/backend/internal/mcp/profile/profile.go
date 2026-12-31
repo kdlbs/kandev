@@ -158,6 +158,9 @@ const (
 	CapabilityGitHubPR       Capability = "github-pr"
 	CapabilityGitLabMR       Capability = "gitlab-mr"
 	CapabilityCanvas         Capability = "canvas-authoring"
+	// CapabilityPluginAuthoring lists the plugin draft tools. The backend
+	// authorizes every call again.
+	CapabilityPluginAuthoring Capability = "plugin-authoring"
 	// CapabilityPostMessage exposes post_message_kandev. Only Claude ACP
 	// sessions that also have CapabilityUserQuestion receive it.
 	CapabilityPostMessage Capability = "post-message"
