@@ -1,0 +1,310 @@
+---
+id: "01-history-row"
+specification_version: 1
+title: "Show the usage-limit history row"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-AGENTS-CLAUDE-SESSION-LIMIT-001
+acceptance_criteria:
+  - AC-AGENTS-CLAUDE-SESSION-LIMIT-001.16
+  - AC-AGENTS-CLAUDE-SESSION-LIMIT-001.17
+system_design:
+  - ../../specs/agents/system-design/claude-session-limit-classification.md
+---
+
+# Task 01: Show the usage-limit history row
+
+## Summary
+
+A usage limit in the transcript history becomes one quiet row that names the
+limit. After a resume, the row offers **Continue** for the unfinished turn.
+
+## In scope
+
+- The row, its details and its selection in `RecoveryHistory`.
+- **Continue** and its eligibility helper.
+- One sentence in every locale, and the usage-limit paragraph in the public guide.
+
+## Out of scope
+
+- The usage-limit bar, **Resume**, retained turns and other history rows.
+- Changes to `useContinueTurnError` or the backend.
+
+## Acceptance
+
+- The row and its details show the provider's limit instead of the generic error.
+- **Continue** submits one `continue` message, whatever the reset time, and is
+  present only when the resumed row still ends the conversation.
+
+## UI mocks
+
+[mocks.html](mocks.html), views `ui-01` (desktop) and `ui-02` (phone), criteria
+001.16 and 001.17. Required order: sentence, Show details, **Continue**. Details
+start closed. The row has no badge or warning colour. Phone can wrap the two
+controls below the sentence, with targets of at least 44 px.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/components/task/chat/messages/usage-limit-history-row.tsx",
+    "apps/web/components/task/chat/messages/action-message-recovery-history.tsx",
+    "apps/web/components/task/chat/messages/turn-error-actions.tsx",
+    "apps/web/components/task/chat/messages/action-message-recovery.test.tsx",
+    "apps/web/components/task/chat/messages/turn-error-actions.test.tsx",
+    "apps/web/components/task/chat/messages/usage-limit-history-row.test.tsx",
+    "apps/web/hooks/processed-message-filtering.ts",
+    "apps/web/hooks/can-continue-after-recovery.test.ts",
+    "apps/web/hooks/use-continue-turn-error.ts",
+    "apps/web/e2e/helpers/usage-limit.ts",
+    "apps/web/e2e/tests/session/provider-quota-recovery.spec.ts",
+    "apps/web/e2e/tests/session/mobile-provider-quota-recovery.spec.ts",
+    "apps/web/src/locales/en/chat.json",
+    "apps/web/src/locales/fr/chat.json",
+    "apps/web/src/locales/ja/chat.json",
+    "apps/web/src/locales/ko/chat.json",
+    "apps/web/src/locales/pseudo/chat.json",
+    "apps/web/src/locales/pt-pt/chat.json",
+    "apps/web/src/locales/zh-cn/chat.json",
+    "apps/web/src/locales/zh-hk/chat.json",
+    "apps/web/src/locales/zh-tw/chat.json",
+    "docs/public/agents-and-profiles.md",
+    "docs/plans/usage-limit-history-row/mocks.html"
+  ],
+  "scenarios": [
+    {
+      "id": "continue-after-limit",
+      "ac": [
+        "AC-AGENTS-CLAUDE-SESSION-LIMIT-001.16",
+        "AC-AGENTS-CLAUDE-SESSION-LIMIT-001.17"
+      ],
+      "owner": "01-history-row",
+      "setup": "A usable mock-agent session with a stored usage limit whose reset time is in the future, a later resuming boot and a composer draft",
+      "action": "Open details, choose Continue, then reload",
+      "expected": "The row names the limit and its details show the provider message; one continue message starts a turn, the draft stays, Continue is absent afterwards and nothing overflows",
+      "check": "provider-quota-recovery.spec.ts and mobile-provider-quota-recovery.spec.ts",
+      "surfaces": [
+        "desktop",
+        "phone"
+      ]
+    },
+    {
+      "id": "continue-eligibility",
+      "ac": [
+        "AC-AGENTS-CLAUDE-SESSION-LIMIT-001.16",
+        "AC-AGENTS-CLAUDE-SESSION-LIMIT-001.17"
+      ],
+      "owner": "01-history-row",
+      "setup": "Limit messages followed by a resume, a fresh start, a user message, agent output, a newer failure or no boot; also a rejected submission and another failure kind",
+      "action": "Render each history row and activate Continue where present",
+      "expected": "Only the resumed final row offers Continue, a rejected submission keeps it with feedback, and other failures keep their current view",
+      "check": "can-continue-after-recovery.test.ts, usage-limit-history-row.test.tsx and turn-error-actions.test.tsx",
+      "surfaces": []
+    }
+  ]
+}
+```
+
+## Verification
+
+Highest-risk journey: `continue-after-limit`. A likely failure is a button that
+looks correct but sends nothing or sends twice. Read the stored messages after
+the reload and require exactly one `continue` message from the user.
+
+Run from the repository root. Write the failing tests first. Unset inherited
+`KANDEV_FEATURES_*` variables before browser runs. Compare both captures with the
+mocks.
+
+```bash
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps && pnpm --filter @kandev/web exec vitest run components/task/chat/messages/usage-limit-history-row.test.tsx components/task/chat/messages/turn-error-actions.test.tsx hooks/can-continue-after-recovery.test.ts)
+(cd apps && pnpm --filter @kandev/web run typecheck)
+(cd apps && pnpm --filter @kandev/web run lint)
+(cd apps && pnpm --filter @kandev/web run i18n:check)
+(cd apps && pnpm --filter @kandev/web run i18n:ratchet)
+(cd apps/web && pnpm e2e:run tests/session/provider-quota-recovery.spec.ts)
+(cd apps/web && pnpm e2e:run --project mobile-chrome tests/session/mobile-provider-quota-recovery.spec.ts)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
+```
+
+## Files likely touched
+
+- The files in the scenario inputs, except `use-continue-turn-error.ts`.
+
+## Dependencies
+
+None.
+
+## Risks
+
+- `RecoveryHistory` must keep its hooks unconditional when it selects the row.
+- The browser session needs a live mock agent, so that `continue` starts a turn.
+
+## Parallelism
+
+`sequential`
+
+## Inputs
+
+- [Usage-limit history row design](../../specs/agents/system-design/claude-session-limit-classification.md#usage-limit-history-row).
+- `action-message-recovery-history.tsx`: `RecoveryHistory`, `recoveryHistoryStatus`
+  and `historicalRecoveryPresentation`, which select the row and supply its fields.
+- `retained-turn-failure-row.tsx`: `RetainedTurnFailureRow`, the layout to follow.
+- `turn-error-actions.tsx`: `TurnErrorActions`, which gets `showDismiss`.
+- `use-continue-turn-error.ts`: `useContinueTurnError`, reused without changes.
+- `processed-message-filtering.ts`: `isSuccessfulAgentBootMessage`,
+  `isAgentBootResumeMessage` and `isRealAgentOutput`, for the new helper.
+- `usage-limit-history-row.test.tsx`: history row and continuation behavior.
+- `can-continue-after-recovery.test.ts`: successful boot, fresh start, newer output
+  and newer failure eligibility.
+- `e2e/helpers/usage-limit.ts`: `seedUsageLimitSession`; and
+  `e2e/helpers/session-error-recovery-ui.ts`, which seeds `recovery_resolutions`.
+
+## Results
+
+```json
+[
+  {
+    "id": "continue-after-limit",
+    "attempt": 1,
+    "revision": "a26fdb844b+dirty",
+    "digest": "aa844b2360815567ccb44cbdfa324dea3bdc2be123f7f58f39b27cb511fd7c65",
+    "observed": "The first desktop E2E attempt did not render the history row because the seeded recovery action metadata had no actions entry, so the timeline did not route through RecoveryHistory.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-history-row-20261231/attempt-1-fixture-gap.md"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-history-row-20261231/attempt-1-fixture-gap.md": "05ce9805fa09ff2a1a5c906d7344412f7909f413b01edb056a88bb30a9dfb09e"
+    },
+    "verdict": "fail",
+    "resolution": "The helper now seeds a Resume action, which makes the renderer route through ActionMessage and RecoveryHistory."
+  },
+  {
+    "id": "continue-after-limit",
+    "attempt": 2,
+    "revision": "a26fdb844b+dirty",
+    "digest": "2a07eb0ec1b34b8ac48892fd472e1e356d23da14d734666b5df36e925e9e5b14",
+    "commands": [
+      "cd apps/web; pnpm e2e:run --host --reuse-build --project chromium tests/session/provider-quota-recovery.spec.ts",
+      "cd apps/web; pnpm e2e:run --host --reuse-build --project mobile-chrome tests/session/mobile-provider-quota-recovery.spec.ts"
+    ],
+    "environment": "CAPTURE_PR_ASSETS=1; inherited KANDEV_FEATURES_* variables unset.",
+    "observed": "All 4 desktop and all 4 phone provider-quota cases passed. The row names the limit and shows sanitized details. Continue submits one visible continue message; it disappears after the new turn, the unsent draft remains before reload, and the persisted message is present after reload. Both viewports have no horizontal overflow.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-history-row-20261231/e2e-desktop-final.log",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-history-row-20261231/e2e-mobile-visible-continue.log",
+      "apps/web/.pr-assets/provider-quota-recovery-desktop-usage-limit-history-explains-the-unfinished-turn-and-continues-once--usage-limit-history-row-desktop.png",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone.png",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone-after-continue.png"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-history-row-20261231/e2e-desktop-final.log": "b8248802ad6073533e3ffc4110a2de80b03fb16fcd6df8ef0ccf84470c176a33",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-history-row-20261231/e2e-mobile-visible-continue.log": "367cd99036f8a8cf7d9eb7740131371947e0dc4cb325e671feb0a1e916b78347",
+      "apps/web/.pr-assets/provider-quota-recovery-desktop-usage-limit-history-explains-the-unfinished-turn-and-continues-once--usage-limit-history-row-desktop.png": "771b51b6b9f89fc381667c514be6ba4b5e193fb8974f677b94133dbc985163e4",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone.png": "707a64f6a010cf43be89a54ceb6f626e9cc7cfbeb835e909ceb2d91f177141a4",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone-after-continue.png": "d60661c76081a56f7f28c9b61a52d84a7097c0efdc4f1703a50014d58b3b04e6"
+    },
+    "verdict": "pass",
+    "resolution": "Seeded a Resume action, added a phone viewport visibility assertion for Continue and reran both browser projects.",
+    "review": {
+      "desktop": {
+        "capture": "apps/web/.pr-assets/provider-quota-recovery-desktop-usage-limit-history-explains-the-unfinished-turn-and-continues-once--usage-limit-history-row-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The row states the unfinished turn once and keeps details and Continue next to it.",
+        "visual_verdict": "pass",
+        "visual": "The neutral row and expanded provider details are readable, with no warning badge or clipped text."
+      },
+      "phone": {
+        "capture": "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The message, disclosure and Continue action remain together in the transcript.",
+        "visual_verdict": "pass",
+        "visual": "Continue wraps below the sentence with a 44px target; after use it disappears while the transcript and draft remain readable."
+      }
+    }
+  },
+  {
+    "id": "continue-after-limit",
+    "attempt": 3,
+    "revision": "a26fdb844b+dirty",
+    "digest": "36069885f572f6b483575668c33d0f89983b3fe293f64029f5764c570c04b42b",
+    "commands": [
+      "cd apps/web; pnpm e2e:run --host --reuse-build --project chromium tests/session/provider-quota-recovery.spec.ts",
+      "cd apps/web; pnpm e2e:run --host --reuse-build --project mobile-chrome tests/session/mobile-provider-quota-recovery.spec.ts"
+    ],
+    "environment": "CAPTURE_PR_ASSETS=1; inherited KANDEV_FEATURES_* variables unset.",
+    "observed": "All 4 desktop and all 4 phone provider-quota cases passed with the approved mock declared as an input. Continue is visible in the phone viewport, submits exactly one user message and disappears after the new turn; the unsent draft remains before reload and the persisted message is present after reload. Both viewports have no horizontal overflow.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-history-row-20261231/e2e-desktop-receipt.log",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-history-row-20261231/e2e-mobile-receipt.log",
+      "apps/web/.pr-assets/provider-quota-recovery-desktop-usage-limit-history-explains-the-unfinished-turn-and-continues-once--usage-limit-history-row-desktop.png",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone.png",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone-after-continue.png"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-history-row-20261231/e2e-desktop-receipt.log": "e7cba0b2fff2be9d36d322aa34d42cb4e8e7701a0cd237a1c79ef6e4d6da77a9",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-history-row-20261231/e2e-mobile-receipt.log": "08542cc682503f31f03221f622e0132740296a9b24ba57dc81b4913cb4201ede",
+      "apps/web/.pr-assets/provider-quota-recovery-desktop-usage-limit-history-explains-the-unfinished-turn-and-continues-once--usage-limit-history-row-desktop.png": "60d7987739ea2c7b00f52ba1f9191895994ae112634a5d0b31de5c0717d660fd",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone.png": "c1b50197b130df03a87f414cf841aae48ae99ac51445a016ccb7c665a610dcd5",
+      "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone-after-continue.png": "f87cf25f033d96b65ded1763338acfb78351f423a22b0b10e53cfa42d5f40966"
+    },
+    "verdict": "pass",
+    "resolution": "The approved mock is now in the scenario inputs; reran both browser projects and reviewed the fresh desktop, compact-phone and after-Continue captures.",
+    "review": {
+      "desktop": {
+        "capture": "apps/web/.pr-assets/provider-quota-recovery-desktop-usage-limit-history-explains-the-unfinished-turn-and-continues-once--usage-limit-history-row-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The row states the unfinished turn once and keeps details and Continue next to it.",
+        "visual_verdict": "pass",
+        "visual": "The neutral row and expanded provider details are readable, with no warning badge or clipped text."
+      },
+      "phone": {
+        "capture": "apps/web/.pr-assets/mobile-provider-quota-recovery-phone-usage-limit-history-explains-and-continues-the-unfinished-turn--usage-limit-history-row-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The message, disclosure and Continue action remain together in the transcript.",
+        "visual_verdict": "pass",
+        "visual": "Continue wraps below the sentence with a 44px target; after use it disappears while the transcript and draft remain readable."
+      }
+    }
+  },
+  {
+    "id": "continue-eligibility",
+    "attempt": 1,
+    "revision": "a26fdb844b+dirty",
+    "digest": "2a07eb0ec1b34b8ac48892fd472e1e356d23da14d734666b5df36e925e9e5b14",
+    "command": "cd apps && pnpm --filter @kandev/web exec vitest run components/task/chat/messages/action-message-recovery.test.tsx components/task/chat/messages/usage-limit-history-row.test.tsx components/task/chat/messages/turn-error-actions.test.tsx hooks/can-continue-after-recovery.test.ts",
+    "observed": "All 4 focused files and 47 tests passed. Only the successfully resumed final limit row offers Continue; fresh-start, later user or agent output, a newer failure and missing boot cases do not. Rejected sends retain the action with feedback, and unrelated recovery rows keep their existing controls.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-history-row-20261231/unit-tests-final.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-history-row-20261231/unit-tests-final.log": "32149420c60d9ff1226a4a4d410fc33a1cd0970f0ce055a2bed17f2731ee9f82"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "continue-eligibility",
+    "attempt": 2,
+    "revision": "a26fdb844b+dirty",
+    "digest": "36069885f572f6b483575668c33d0f89983b3fe293f64029f5764c570c04b42b",
+    "command": "cd apps && pnpm --filter @kandev/web exec vitest run components/task/chat/messages/action-message-recovery.test.tsx components/task/chat/messages/usage-limit-history-row.test.tsx components/task/chat/messages/turn-error-actions.test.tsx hooks/can-continue-after-recovery.test.ts",
+    "observed": "All 4 focused files and 47 tests passed again against the scenario inputs including the approved mock. Eligibility, rejected-send feedback and unchanged unrelated recovery controls remain covered.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-history-row-20261231/unit-tests-receipt.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-history-row-20261231/unit-tests-receipt.log": "56b1f473f154ec99685e22890dd5c9bd0a0c185ceaed1a8a54ded85f729b8ab9"
+    },
+    "verdict": "pass",
+    "resolution": "Added the approved mock to the shared scenario inputs and reran the focused unit suite."
+  }
+]
+```

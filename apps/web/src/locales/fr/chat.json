@@ -133,6 +133,7 @@
   "providerQuotaReset": "La capacité sera réinitialisée {{resetAt}}.",
   "providerQuotaResetUnknown": "Réessayez lorsque le fournisseur aura rétabli sa capacité.",
   "providerQuotaTitle": "Limite d'utilisation de {{provider}} atteinte",
+  "usageLimitTurnUnfinished": "Le tour ne s’est pas terminé.",
   "providerRecoveryCancelledBody": "La récupération automatique a été annulée. Reprenez ou démarrez une nouvelle session pour continuer.",
   "providerRecoveryDisabledBody": "La poursuite automatique est désactivée. Reprenez pour réessayer ou démarrez une nouvelle session.",
   "providerRecoveryEvidenceBody": "La poursuite automatique s'est arrêtée car l'identité de la conversation ou les preuves de sécurité sont manquantes. Examinez le travail avant de reprendre.",

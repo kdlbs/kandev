@@ -133,6 +133,7 @@
   "providerQuotaReset": "容量將於 {{resetAt}} 恢復。",
   "providerQuotaResetUnknown": "請在提供者恢復可用容量後重試。",
   "providerQuotaTitle": "{{provider}} 使用額度已達上限",
+  "usageLimitTurnUnfinished": "本輪未能完成。",
   "providerRecoveryCancelledBody": "自動恢復已取消。請恢復或新建工作階段以繼續。",
   "providerRecoveryDisabledBody": "自動繼續已停用。恢復以重試，或啟動新工作階段。",
   "providerRecoveryEvidenceBody": "自動繼續已停止，因為缺少對話標識或安全資訊。請先檢查工作，再恢復工作階段。",

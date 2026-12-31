@@ -133,6 +133,7 @@
   "providerQuotaReset": "容量は {{resetAt}} にリセットされます。",
   "providerQuotaResetUnknown": "プロバイダーが容量を利用可能にしたら再度お試しください。",
   "providerQuotaTitle": "{{provider}} の使用量上限に達しました",
+  "usageLimitTurnUnfinished": "このターンは完了しませんでした。",
   "providerRecoveryCancelledBody": "自動復旧がキャンセルされました。再開するか、新しいセッションを開始してください。",
   "providerRecoveryDisabledBody": "自動続行は無効です。再開して再試行するか、新しいセッションを開始してください。",
   "providerRecoveryEvidenceBody": "会話の識別情報または安全性の情報が不足しているため、自動続行を停止しました。再開する前に作業を確認してください。",
