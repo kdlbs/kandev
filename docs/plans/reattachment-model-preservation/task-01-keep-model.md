@@ -54,12 +54,15 @@ Capture the session's model from the newest state that agentctl reported, and re
     "apps/backend/internal/agent/runtime/lifecycle/manager_mcp_reconfiguration_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/workflow_invocation_model_test.go",
     "apps/web/e2e/helpers/remote-acp-v2.ts",
-    "apps/web/e2e/tests/workflow/workflow-readopted-completion.spec.ts"
+    "apps/web/e2e/tests/workflow/workflow-readopted-completion.spec.ts",
+    ".changelog/pr-6553.json"
   ],
   "scenarios": [
     {
       "id": "queued-model-event",
-      "ac": ["AC-TASKS-WORKFLOW-SESSION-SETTINGS-001.4"],
+      "ac": [
+        "AC-TASKS-WORKFLOW-SESSION-SETTINGS-001.4"
+      ],
       "owner": "01-keep-model",
       "setup": "Cache a state with model default at generation 1. Apply the profile model opus through the start-model policy. Its reply is confirmed with opus at generation 2, and no event is delivered.",
       "action": "Bind a turn. The resume reply reports generation 3.",
@@ -69,7 +72,9 @@ Capture the session's model from the newest state that agentctl reported, and re
     },
     {
       "id": "readopted-catalog",
-      "ac": ["AC-TASKS-WORKFLOW-SESSION-SETTINGS-001.4"],
+      "ac": [
+        "AC-TASKS-WORKFLOW-SESSION-SETTINGS-001.4"
+      ],
       "owner": "01-keep-model",
       "setup": "Create a re-adopted execution without a model state. The reply advertises default and opus, with default current. Use session/resume in place, session/load on a fresh process, and an MCP update of an idle session.",
       "action": "Bind a turn in the first two cases. Apply the pending MCP selection in the third.",
@@ -79,7 +84,9 @@ Capture the session's model from the newest state that agentctl reported, and re
     },
     {
       "id": "state-selection",
-      "ac": ["AC-TASKS-WORKFLOW-SESSION-SETTINGS-001.4"],
+      "ac": [
+        "AC-TASKS-WORKFLOW-SESSION-SETTINGS-001.4"
+      ],
       "owner": "01-keep-model",
       "setup": "Use these client states: none, another native conversation, a lower generation, an equal generation, no generation, and a higher generation.",
       "action": "Select the state for the capture.",
@@ -89,7 +96,9 @@ Capture the session's model from the newest state that agentctl reported, and re
     },
     {
       "id": "waiting-replacement",
-      "ac": ["AC-TASKS-WORKFLOW-SESSION-SETTINGS-001.4"],
+      "ac": [
+        "AC-TASKS-WORKFLOW-SESSION-SETTINGS-001.4"
+      ],
       "owner": "01-keep-model",
       "setup": "Hold the bind after it has leased the client. Start a writer for agentctlLifecycleMu and wait until TryRLock fails.",
       "action": "Let the bind continue.",
@@ -99,7 +108,9 @@ Capture the session's model from the newest state that agentctl reported, and re
     },
     {
       "id": "restart-journey",
-      "ac": ["AC-TASKS-WORKFLOW-SESSION-SETTINGS-001.4"],
+      "ac": [
+        "AC-TASKS-WORKFLOW-SESSION-SETTINGS-001.4"
+      ],
       "owner": "01-keep-model",
       "setup": "Use the existing restart journey with agent survival enabled.",
       "action": "Restart the backend and move the task to the step that prompts the surviving conversation. Read the session messages after the turn completes.",
@@ -157,8 +168,8 @@ None.
   {
     "id": "queued-model-event",
     "attempt": 1,
-    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d-dirty",
-    "digest": "4098ee825e9c7b0c9a4a13d02358eaea3a9e0692d7658aa4e4b9536de44dfb62",
+    "revision": "48b732e7b2bbf0f4e4c9ba5c765c61c55d56f821",
+    "digest": "a834426e837df1ec12571690de209eaf7d0c8f953c690632661c55ce73955680",
     "observed": "The expected-red regression failed before the fix: after selecting opus the bind applied default. The lifecycle regression and confirmed-reply memory regression passed after the fix; agentctl package and lifecycle race checks passed.",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/reattachment-model-preservation-6d66eff6/backend-focused.md"
@@ -171,8 +182,8 @@ None.
   {
     "id": "readopted-catalog",
     "attempt": 1,
-    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d-dirty",
-    "digest": "4098ee825e9c7b0c9a4a13d02358eaea3a9e0692d7658aa4e4b9536de44dfb62",
+    "revision": "48b732e7b2bbf0f4e4c9ba5c765c61c55d56f821",
+    "digest": "a834426e837df1ec12571690de209eaf7d0c8f953c690632661c55ce73955680",
     "observed": "Expected-red resume and fresh-load regressions failed before the fix because opus was not restored. In-place resume, fresh-process load and idle MCP update regressions passed after the fix. Chromium restart/readoption E2E passed with no model_selection_warning.",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/reattachment-model-preservation-6d66eff6/backend-focused.md",
@@ -187,8 +198,8 @@ None.
   {
     "id": "state-selection",
     "attempt": 1,
-    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d-dirty",
-    "digest": "4098ee825e9c7b0c9a4a13d02358eaea3a9e0692d7658aa4e4b9536de44dfb62",
+    "revision": "48b732e7b2bbf0f4e4c9ba5c765c61c55d56f821",
+    "digest": "a834426e837df1ec12571690de209eaf7d0c8f953c690632661c55ce73955680",
     "observed": "The pre-fix state-selection regression failed because a higher-generation client state did not replace cached default. The full state-selection matrix passed after the fix: only a higher generation for the same native conversation wins.",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/reattachment-model-preservation-6d66eff6/backend-focused.md"
@@ -201,8 +212,8 @@ None.
   {
     "id": "waiting-replacement",
     "attempt": 1,
-    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d-dirty",
-    "digest": "4098ee825e9c7b0c9a4a13d02358eaea3a9e0692d7658aa4e4b9536de44dfb62",
+    "revision": "48b732e7b2bbf0f4e4c9ba5c765c61c55d56f821",
+    "digest": "a834426e837df1ec12571690de209eaf7d0c8f953c690632661c55ce73955680",
     "observed": "The lifecycle race check passed with a waiting client replacement. The bind completed while holding its existing client lease, then the waiting writer acquired the lock; no nested read lease blocked it.",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/reattachment-model-preservation-6d66eff6/backend-focused.md"
@@ -215,8 +226,8 @@ None.
   {
     "id": "restart-journey",
     "attempt": 1,
-    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d-dirty",
-    "digest": "4098ee825e9c7b0c9a4a13d02358eaea3a9e0692d7658aa4e4b9536de44dfb62",
+    "revision": "48b732e7b2bbf0f4e4c9ba5c765c61c55d56f821",
+    "digest": "a834426e837df1ec12571690de209eaf7d0c8f953c690632661c55ce73955680",
     "observed": "Chromium restart/readoption E2E passed (1 test). The routed step completed and no model_selection_warning was present. The containers Remote ACP v2 assertion was not run locally because Docker is unavailable and remains pending CI.",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/reattachment-model-preservation-6d66eff6/web-e2e-and-quality.md"
