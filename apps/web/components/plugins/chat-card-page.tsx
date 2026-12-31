@@ -75,15 +75,7 @@ function PageActions({
   );
 }
 
-function PageBody({
-  id,
-  unavailable,
-  isMobile,
-}: {
-  id: string;
-  unavailable: boolean;
-  isMobile: boolean;
-}) {
+function PageBody({ id, unavailable }: { id: string; unavailable: boolean }) {
   const snapshot = useChatCard();
   const entry = snapshot.cards?.find((card) => card.id === id);
   const serverEntry = normalizeCardEntries(snapshot.state).find((card) => card.id === id);
@@ -95,7 +87,6 @@ function PageBody({
         onRetry={() => retryChatCard(id)}
         onAllow={() => void allowChatCard(id)}
         onDecline={() => void declineChatCard(id)}
-        touch={isMobile}
       />
     );
   }
@@ -115,7 +106,6 @@ function PageBody({
       onRetry={() => retryChatCard(id)}
       onAllow={() => void allowChatCard(id)}
       onDecline={() => void declineChatCard(id)}
-      touch={isMobile}
     />
   );
 }
@@ -240,7 +230,7 @@ export function ChatCardPage({ id }: { id: string }) {
         <PluginActionSurfaceProvider
           value={{ surface: "composer", presentation: isMobile ? "mobile" : "desktop" }}
         >
-          <PageBody id={id} unavailable={model.unavailable} isMobile={isMobile} />
+          <PageBody id={id} unavailable={model.unavailable} />
         </PluginActionSurfaceProvider>
       </div>
     </PageShell>
