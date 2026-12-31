@@ -45,7 +45,11 @@ connection loss.
   "version": 1,
   "inputs": [
     "apps/backend/internal/agent/runtime/lifecycle/streams_events.go",
-    "apps/backend/internal/agent/runtime/lifecycle/streams_events_background_work_test.go"
+    "apps/backend/internal/agent/runtime/lifecycle/streams_events_background_work_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/delivery_reconciliation.go",
+    "apps/backend/internal/agent/runtime/lifecycle/streams.go",
+    "apps/backend/internal/agent/runtime/lifecycle/delivery_reconciliation_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/durable_retention_bootstrap_test.go"
   ],
   "scenarios": [
     {
@@ -112,6 +116,10 @@ In the full lifecycle package without the race detector, only retained-workspace
 tests fail on this machine. The five that the first focused selection ran fail in the
 same way with the original source file.
 
+After adding the recovery implementation and shared fixtures to the scenario inputs,
+the focused race command passes for both scenarios. The new attempts use the updated
+input digest and keep the original attempts for history.
+
 ```json
 [
   {
@@ -140,6 +148,36 @@ same way with the original source file.
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/omp-background-work/order07/focused.log": "8fc5375ab412cca608340e42f8c30f7c1e77c7a8f0df4057176cd8930588c61e"
+    }
+  },
+  {
+    "id": "durable-recovery-owner",
+    "attempt": 2,
+    "revision": "e48cd33c21bd63438751731d7c78fa09697882e4 with scenario input correction",
+    "digest": "9cc4ff29efbbcfeed5f821a7ba9691a4ee9abbd83da0f6e7c3c96e0280d21e35",
+    "resolution": "Re-ran with the recovery implementation and shared fixtures included in the input digest.",
+    "observed": "Both reports were received for prompt A, recovery attached prompt B, and only prompt B settled.",
+    "verdict": "pass",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/pr-6541-inputs.CCm2Ac/focused.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/pr-6541-inputs.CCm2Ac/focused.log": "8e6e8583658112eb1904b4efb2c3f5c6f71ac065877b4764612c887c46fdc4d2"
+    }
+  },
+  {
+    "id": "legacy-disconnect-owner",
+    "attempt": 2,
+    "revision": "e48cd33c21bd63438751731d7c78fa09697882e4 with scenario input correction",
+    "digest": "9cc4ff29efbbcfeed5f821a7ba9691a4ee9abbd83da0f6e7c3c96e0280d21e35",
+    "resolution": "Re-ran with the recovery implementation and shared fixtures included in the input digest.",
+    "observed": "The disconnect reported an uncertain outcome for prompt B.",
+    "verdict": "pass",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/pr-6541-inputs.CCm2Ac/focused.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/pr-6541-inputs.CCm2Ac/focused.log": "8e6e8583658112eb1904b4efb2c3f5c6f71ac065877b4764612c887c46fdc4d2"
     }
   }
 ]
