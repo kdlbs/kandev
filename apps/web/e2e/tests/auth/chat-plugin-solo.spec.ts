@@ -683,6 +683,7 @@ test.describe.serial("private chat card solo desktop", () => {
         await expect(rows).toHaveCount(6);
         await rows.nth(5).scrollIntoViewIfNeeded();
         await expect(rows.nth(5)).toBeInViewport();
+        await rows.nth(5).hover();
       });
       const six = await getCardState(context, backend, workspace.workspaceId);
       expect(six.cards?.filter((card) => card.card && !card.removed)).toHaveLength(6);

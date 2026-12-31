@@ -381,6 +381,47 @@ describe("ChatCardPanel phase changes", () => {
   });
 });
 
+describe("ChatCardPanel pending undo focus", () => {
+  it("keeps chat input focus if it changes after Undo starts", () => {
+    const p = props(
+      snap({
+        phase: "removed",
+        card: null,
+        component: null,
+        title: null,
+        canUndo: true,
+        state: { revision: 2, canUndo: true },
+      }),
+    );
+    const { rerender } = render(
+      <div>
+        <textarea data-testid="chat-input" />
+        <ChatCardPanel {...p} />
+      </div>,
+    );
+    const undo = screen.getByRole("button", { name: "Undo" });
+    fireEvent.focus(undo);
+    fireEvent.click(undo);
+    rerender(
+      <div>
+        <textarea data-testid="chat-input" />
+        <ChatCardPanel {...p} snapshot={snap({ ...p.snapshot, undoing: true })} />
+      </div>,
+    );
+
+    const chatInput = screen.getByTestId("chat-input");
+    chatInput.focus();
+    rerender(
+      <div>
+        <textarea data-testid="chat-input" />
+        <ChatCardPanel {...p} snapshot={snap()} />
+      </div>,
+    );
+
+    expect(document.activeElement).toBe(chatInput);
+  });
+});
+
 describe("ChatCardPanel approval", () => {
   it("renders the approval text and buttons without Undo or a dialog", () => {
     const p = props(

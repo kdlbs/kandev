@@ -427,6 +427,33 @@ function PhoneFullPanel({
   );
 }
 
+function useRemovedRowFocus(snapshot: ChatCardSnapshot) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const removedRowHadFocus = useRef(false);
+  const previousPhase = useRef(snapshot.phase);
+  useLayoutEffect(() => {
+    if (previousPhase.current === "removed" && snapshot.phase !== "removed") {
+      const panel = panelRef.current;
+      const activeElement = document.activeElement;
+      const focusIsAvailable =
+        activeElement === null ||
+        activeElement === document.body ||
+        Boolean(panel?.contains(activeElement));
+      if (removedRowHadFocus.current && focusIsAvailable) {
+        panel?.focus({ preventScroll: true });
+      }
+      removedRowHadFocus.current = false;
+    }
+    previousPhase.current = snapshot.phase;
+  }, [snapshot.phase]);
+  return {
+    panelRef,
+    onRemovedRowFocusChange: (focused: boolean) => {
+      removedRowHadFocus.current = focused;
+    },
+  };
+}
+
 export function ChatCardPanel({
   snapshot,
   onUndo,
@@ -439,16 +466,7 @@ export function ChatCardPanel({
   variant = "desktop",
 }: ChatCardPanelProps) {
   const { t } = useTranslation("plugins");
-  const panelRef = useRef<HTMLDivElement | null>(null);
-  const removedRowHadFocus = useRef(false);
-  const previousPhase = useRef(snapshot.phase);
-  useLayoutEffect(() => {
-    if (previousPhase.current === "removed" && snapshot.phase !== "removed") {
-      if (removedRowHadFocus.current) panelRef.current?.focus({ preventScroll: true });
-      removedRowHadFocus.current = false;
-    }
-    previousPhase.current = snapshot.phase;
-  }, [snapshot.phase]);
+  const { panelRef, onRemovedRowFocusChange } = useRemovedRowFocus(snapshot);
   const touch = variant !== "desktop";
   const title = panelTitle(snapshot);
   if (snapshot.phase === "removed") {
@@ -459,9 +477,7 @@ export function ChatCardPanel({
         onUndo={onUndo}
         onBackToChat={onBackToChat}
         onRetry={onRetry}
-        onFocusChange={(focused) => {
-          removedRowHadFocus.current = focused;
-        }}
+        onFocusChange={onRemovedRowFocusChange}
       />
     );
   }

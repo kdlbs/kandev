@@ -416,6 +416,18 @@ describe("ChatCardHomeColumn several cards", () => {
     expect(within(full).getByTestId("body-chat-b")).not.toBeNull();
   });
 
+  it("keeps compact card rows quiet on hover and visible on keyboard focus", () => {
+    state.snapshot = multiSnapshot([liveCard("chat-a", "Card A")]);
+    state.mobile = true;
+    setContainerWidth(358);
+    renderColumn();
+
+    const row = screen.getByTestId(CARD_ROW_TEST_ID);
+    expect(row.className).toContain("hover:bg-muted");
+    expect(row.className).not.toContain("hover:bg-accent");
+    expect(row.className).toContain("focus-visible:ring-2");
+  });
+
   it("places the card block and recent chats 24px apart below chat", () => {
     state.snapshot = multiSnapshot([liveCard("chat-a", "Card A")]);
     state.mobile = true;
