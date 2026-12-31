@@ -1,0 +1,54 @@
+---
+status: draft
+system: plugins
+requirements:
+  - REQ-PLUGINS-CARDPAGE-001
+  - REQ-PLUGINS-CARDPAGE-002
+---
+
+# A card with its own page
+
+Builds on the private card journal in [typed views built from chat](chat-plugins.md) and on `cards.json` from [several cards on Home](chat-home-cards.md). A page is a second place where one card is shown. It is not a copy, a package or a new recipe. The source, checker, compiled module, loader, frames and approval are the card's.
+
+## Journal
+
+A card gains two optional fields.
+
+- `page`: true while the card has a page.
+- `pageUndo`: `{page, canUndo}`, the values from before the last page change.
+
+A page change sets `pageUndo`, sets `page` and `canUndo`, and raises the card's revision. It runs no code, so like Remove it takes effect at once, needs the same administrator check, and stays allowed after a second person joins. It does not touch `current`, `previous`, `pending` or approvals, and confirming a claimed trial must not depend on the revision it changes. Undo with `pageUndo` present restores both values and drops it, so the person is back exactly where they were, including any Undo of an earlier edit. Any later apply, rollback or removal drops `pageUndo`.
+
+A card waiting to go live for the first time may be given a page, so the agent need not wait for Allow. The page appears when the card does. Such a change records no `pageUndo`. Removing a card keeps `page` with it: the entry disappears while the card is off Home and returns with Undo. An older build that rewrites `cards.json` drops the page and keeps the card.
+
+## Tools and browser
+
+One new tool, `set_home_card_page_kandev {requestId, id, baseSelection, page}`, returns the card with `page` and `address`. `list_home_cards_kandev` returns both too. Its description says: use when the person asks for a page or a sidebar entry for a card, or to remove one; the card stays on Home; no new approval is involved; if the card still waits for Allow, say the page appears after Allow. Undo stays `undo_home_card_kandev`. `POST page` takes `workspaceId`, `id`, `revision`, `requestId` and `page`, with the same checks as Remove.
+
+## Address and route
+
+The address is `/pages/<card id>`, resolved against the active workspace and the signed-in person's journal. The host adds one static route for `/pages/:id`. A plugin route cannot serve it: an unmatched plugin path falls through to the board before the cards have loaded. The route shows, inside the shared `PageShell`:
+
+| Card state | Page shows |
+| --- | --- |
+| cards not loaded yet | the card loading state |
+| live, loading, failed, offline, waiting for Allow | the same body as the card |
+| page removed in this tab | "Page removed" with Undo and Back to Home |
+| unknown id, no page, card removed, another workspace or person | "This page is not available" with Back to Home |
+
+The title is the card title. The back link goes to Home. The title bar menu has Undo and Remove page. A task card uses the full content width and lifts the list height cap, as the phone full view does; other cards keep a `max-w-2xl` column. The card's container queries choose list or board layout from that width.
+
+## Sidebar
+
+The only extension point used is `pluginRegistry.registerNavItem`, with `unregisterPlugin` to take entries away. The card store already runs on every screen, so one function keeps the host-owned owner `kandev-card-page` equal to the live cards that have a page: `{id: card id, label: title, path: "/pages/<card id>", icon}`. That reaches the desktop rail, the collapsed rail, the phone menu and saved sidebar layouts with no change to sidebar or title bar components. Entries sit in the existing plugin group, below Home. In a saved layout that already placed an entry, a removed page follows the existing rule for a missing plugin destination and shows as unavailable.
+
+The entries are per workspace and per person, like the cards. Switching workspace replaces them.
+
+## Menus
+
+The card menu reads Undo, Open as page, Remove. With a page it reads Undo, Open page, Remove page, Remove. Phone full view uses the same menu with 44px targets. "Open larger" on a task card is unchanged.
+
+## Risks
+
+- A card that changes id (only an upgraded single card whose Undo restores another draft) changes its address. The old address shows the unavailable state.
+- A bookmark opened while another workspace is active shows the unavailable state.
