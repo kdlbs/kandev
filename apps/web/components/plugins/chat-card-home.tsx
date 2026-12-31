@@ -10,7 +10,6 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { IconChevronRight } from "@tabler/icons-react";
-import { cn } from "@kandev/ui/utils";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import {
   allowChatCard,
@@ -85,110 +84,127 @@ type CardActions = {
   onBackToChat: () => void;
 };
 
+function actionsFor(cardId?: string): CardActions {
+  return {
+    onUndo: () => void undoChatCard(cardId),
+    onRemove: () => void removeChatCard(cardId),
+    onRetry: () => retryChatCard(cardId),
+    onAllow: () => void allowChatCard(cardId),
+    onDecline: () => void declineChatCard(cardId),
+    onBackToChat: () => {
+      dismissRemovedCard(cardId);
+      focusHomeComposer();
+    },
+  };
+}
+
+function cardIdentity(card: ChatCardSnapshot): string | undefined {
+  return card.id ?? card.card?.id;
+}
+
+function cardKey(card: ChatCardSnapshot, index: number): string {
+  const id = cardIdentity(card);
+  return id ?? `card-${index}`;
+}
+
+function CardPanel({
+  card,
+  variant,
+  onBack,
+}: {
+  card: ChatCardSnapshot;
+  variant: "desktop" | "phone" | "phone-full";
+  onBack?: () => void;
+}) {
+  return (
+    <ChatCardPanel
+      snapshot={card}
+      variant={variant}
+      onBack={onBack}
+      {...actionsFor(cardIdentity(card))}
+    />
+  );
+}
+
 function CompactContent({
-  snapshot,
-  liveId,
+  cards,
   isMobile,
   openCardId,
   setOpenCardId,
   keyboardOpen,
   body,
   recent,
-  actions,
 }: {
-  snapshot: ChatCardSnapshot;
-  liveId: string | null;
+  cards: ChatCardSnapshot[];
   isMobile: boolean;
   openCardId: string | null;
   setOpenCardId: (id: string | null) => void;
   keyboardOpen: boolean;
   body: ReactNode;
   recent: ReactNode;
-  actions: CardActions;
 }) {
-  if (liveId !== null && openCardId === liveId) {
-    return (
-      <div className="relative mx-auto w-full max-w-2xl">
-        {body}
+  const openCard = cards.find((card) => card.phase === "live" && cardIdentity(card) === openCardId);
+  return (
+    <div className="relative mx-auto w-full max-w-2xl">
+      {body}
+      <div className="mt-6 flex flex-col gap-3">
+        {cards.map((card, index) => {
+          const id = cardIdentity(card);
+          return card.phase === "live" && id ? (
+            <PhoneCardRow
+              key={cardKey(card, index)}
+              snapshot={card}
+              onOpen={() => setOpenCardId(id)}
+            />
+          ) : (
+            <CardPanel
+              key={cardKey(card, index)}
+              card={card}
+              variant={isMobile ? "phone" : "desktop"}
+            />
+          );
+        })}
+      </div>
+      {openCard ? (
         <div
           data-testid="chat-card-full-view"
           className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-background pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
         >
-          <ChatCardPanel
-            snapshot={snapshot}
-            variant="phone-full"
-            onBack={() => setOpenCardId(null)}
-            onUndo={actions.onUndo}
-            onRemove={actions.onRemove}
-            onRetry={actions.onRetry}
-            onAllow={actions.onAllow}
-            onDecline={actions.onDecline}
-            onBackToChat={actions.onBackToChat}
-          />
+          <CardPanel card={openCard} variant="phone-full" onBack={() => setOpenCardId(null)} />
         </div>
-      </div>
-    );
-  }
-  return (
-    <div className="relative mx-auto w-full max-w-2xl">
-      {body}
-      <div className="mt-6">
-        {liveId !== null ? (
-          <PhoneCardRow snapshot={snapshot} onOpen={() => setOpenCardId(liveId)} />
-        ) : (
-          <ChatCardPanel
-            snapshot={snapshot}
-            variant={isMobile ? "phone" : "desktop"}
-            onUndo={actions.onUndo}
-            onRemove={actions.onRemove}
-            onRetry={actions.onRetry}
-            onAllow={actions.onAllow}
-            onDecline={actions.onDecline}
-            onBackToChat={actions.onBackToChat}
-          />
-        )}
-      </div>
+      ) : null}
       {!keyboardOpen && <div className={RECENT_POSITION}>{recent}</div>}
     </div>
   );
 }
 
 function WideContent({
-  snapshot,
+  cards,
   keyboardOpen,
   body,
   recent,
-  actions,
 }: {
-  snapshot: ChatCardSnapshot;
+  cards: ChatCardSnapshot[];
   keyboardOpen: boolean;
   body: ReactNode;
   recent: ReactNode;
-  actions: CardActions;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-[63.5rem] items-start justify-center gap-6">
-      <div className="relative w-full max-w-2xl min-w-0 shrink-0">
+    <div className="relative mx-auto w-full max-w-[63.5rem]">
+      <div className="relative w-full max-w-2xl min-w-0">
         {body}
         {!keyboardOpen && <div className={RECENT_POSITION}>{recent}</div>}
       </div>
-      <div className="w-80 shrink-0" data-testid="chat-card-side">
-        <ChatCardPanel
-          snapshot={snapshot}
-          variant="desktop"
-          onUndo={actions.onUndo}
-          onRemove={actions.onRemove}
-          onRetry={actions.onRetry}
-          onAllow={actions.onAllow}
-          onDecline={actions.onDecline}
-          onBackToChat={actions.onBackToChat}
-        />
+      <div className="absolute top-0 right-0 flex w-80 flex-col gap-3" data-testid="chat-card-side">
+        {cards.map((card, index) => (
+          <CardPanel key={cardKey(card, index)} card={card} variant="desktop" />
+        ))}
       </div>
     </div>
   );
 }
 
-/** Places the live chat card beside chat on wide containers and in flow below it otherwise. */
+/** Places the live chat cards beside chat on wide containers and in flow below it otherwise. */
 export function ChatCardHomeColumn({
   columnRef,
   workspaceId,
@@ -198,31 +214,27 @@ export function ChatCardHomeColumn({
 }: ChatCardHomeColumnProps) {
   const snapshot = useChatCard();
   const { isMobile } = useResponsiveBreakpoint();
+  const cards = (snapshot.cards ?? (snapshot.phase === "empty" ? [] : [snapshot])).filter(
+    (card) => card.phase !== "empty",
+  );
   const owned = snapshot.workspaceId === null || snapshot.workspaceId === workspaceId;
-  const active = owned && snapshot.phase !== "empty";
+  const active = owned && cards.length > 0;
   const wide = useWideContainer(columnRef, active);
   const compact = isMobile || !wide;
   const [openCardId, setOpenCardId] = useState<string | null>(null);
   const wasActive = useRef(false);
-  const liveId = snapshot.phase === "live" ? (snapshot.card?.id ?? null) : null;
+  const liveKey = cards
+    .filter((card) => card.phase === "live")
+    .map((card) => cardIdentity(card) ?? "")
+    .join("|");
   useEffect(() => {
-    if (!compact || snapshot.phase !== "live") setOpenCardId(null);
-  }, [compact, snapshot.phase]);
+    if (!compact) setOpenCardId(null);
+    else if (openCardId && !liveKey.split("|").includes(openCardId)) setOpenCardId(null);
+  }, [compact, liveKey, openCardId]);
   useEffect(() => {
     if (wasActive.current && !active) focusHomeComposer();
     wasActive.current = active;
   }, [active]);
-  const actions: CardActions = {
-    onUndo: () => void undoChatCard(),
-    onRemove: () => void removeChatCard(),
-    onRetry: () => retryChatCard(),
-    onAllow: () => void allowChatCard(),
-    onDecline: () => void declineChatCard(),
-    onBackToChat: () => {
-      dismissRemovedCard();
-      focusHomeComposer();
-    },
-  };
   let content: ReactNode;
   if (!active) {
     content = (
@@ -234,34 +246,20 @@ export function ChatCardHomeColumn({
   } else if (compact) {
     content = (
       <CompactContent
-        snapshot={snapshot}
-        liveId={liveId}
+        cards={cards}
         isMobile={isMobile}
         openCardId={openCardId}
         setOpenCardId={setOpenCardId}
         keyboardOpen={keyboardOpen}
         body={body}
         recent={recent}
-        actions={actions}
       />
     );
   } else {
-    content = (
-      <WideContent
-        snapshot={snapshot}
-        keyboardOpen={keyboardOpen}
-        body={body}
-        recent={recent}
-        actions={actions}
-      />
-    );
+    content = <WideContent cards={cards} keyboardOpen={keyboardOpen} body={body} recent={recent} />;
   }
   return (
-    <div
-      ref={columnRef}
-      data-home-column=""
-      className={active ? cn(HOME_COLUMN_ROOT, "@container") : HOME_COLUMN}
-    >
+    <div ref={columnRef} data-home-column="" className={active ? HOME_COLUMN_ROOT : HOME_COLUMN}>
       {content}
     </div>
   );

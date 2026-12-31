@@ -6,34 +6,38 @@ import { ApiError } from "@/lib/api/client";
 import { generateUUID } from "@/lib/utils";
 import type { AppState } from "@/lib/state/store";
 import { buildHostApi } from "./host-api";
-import { ReviewedPluginLoadError, unloadPlugin } from "./host";
+import { ReviewedPluginLoadError } from "./host";
 import { renderOffscreenOnce } from "./chat-card-preview";
 import { startReviewedModule } from "./chat-card-module";
-import { fetchCardEntry, fetchCardModule, fetchCardState, postCardValue } from "./chat-card-api";
+import { fetchCardEntry, fetchCardState, postCardValue } from "./chat-card-api";
 import { TrialConfirmError, confirmTrialChange } from "./chat-card-confirm";
 import { requestUndo } from "./chat-card-undo";
 import { requestRemove, type RemoveResult } from "./chat-card-remove";
-import type {
-  BridgeClient,
-  Claim,
-  ModuleLoad,
-  Session,
-  TrialRun,
-  TrialStep,
-} from "./chat-card-session";
 import { requestCardApproval } from "./chat-card-approval";
 import { focusHomeComposer } from "./chat-card-focus";
 import {
   EMPTY_CHAT_CARD_SNAPSHOT,
+  normalizeCardEntries,
+  type ChatCardEntry,
   type ChatCardFailure,
   type ChatCardPending,
   type ChatCardSnapshot,
   type ChatCardState,
-  type ChatCardVersion,
 } from "./chat-card-types";
+import {
+  abortSessionWork,
+  retryCardModule,
+  retireLoadedRuntimes,
+  runtimeOf,
+  syncCardModules,
+  type ModuleRuntimeHost,
+} from "./chat-card-modules";
+import type { BridgeClient, Claim, Session, TrialRun, TrialStep } from "./chat-card-session";
 import { buildChatCardSnapshot } from "./chat-card-view";
+import { syncRemovedOperations } from "./chat-card-removed";
 
 export type {
+  ChatCardEntry,
   ChatCardFailure,
   ChatCardLast,
   ChatCardPending,
@@ -97,8 +101,12 @@ function clearPendingPoll(session: Session): void {
   }
 }
 
+function hasPending(state: ChatCardState | null): boolean {
+  return normalizeCardEntries(state).some((entry) => Boolean(entry.pending));
+}
+
 function syncPendingPoll(session: Session): void {
-  const shouldPoll = isLive(session) && session.connected && Boolean(session.state?.pending);
+  const shouldPoll = isLive(session) && session.connected && hasPending(session.state);
   if (!shouldPoll) {
     clearPendingPoll(session);
     return;
@@ -106,39 +114,17 @@ function syncPendingPoll(session: Session): void {
   if (session.pollTimer !== null) return;
   session.pollTimer = setTimeout(() => {
     session.pollTimer = null;
-    if (!isLive(session) || !session.connected || !session.state?.pending) return;
+    if (!isLive(session) || !session.connected || !hasPending(session.state)) return;
     syncPendingPoll(session);
     void refreshChatCard();
   }, PENDING_POLL_MS);
-}
-
-function publishSession(session: Session): void {
-  if (!isLive(session)) return;
-  publish(buildChatCardSnapshot(session));
-  syncPendingPoll(session);
-}
-
-function retireLoaded(session: Session): void {
-  session.moduleLoad?.abort.abort();
-  session.moduleLoad = null;
-  if (session.loaded) unloadPlugin(session.loaded.id, { evictCache: true });
-  session.loaded = null;
-  session.component = null;
-  session.moduleFailure = null;
-}
-
-function abortSessionWork(session: Session): void {
-  session.moduleLoad?.abort.abort();
-  session.moduleLoad = null;
-  session.trial?.abort.abort();
-  session.trial = null;
 }
 
 function loseAccess(session: Session): void {
   if (!isLive(session)) return;
   abortSessionWork(session);
   clearPendingPoll(session);
-  retireLoaded(session);
+  retireLoadedRuntimes(session);
   session.unsubscribeHint?.();
   session.unsubscribeHint = null;
   current = null;
@@ -151,7 +137,7 @@ export function stopChatCard(): void {
     current = null;
     abortSessionWork(session);
     clearPendingPoll(session);
-    retireLoaded(session);
+    retireLoadedRuntimes(session);
     session.unsubscribeHint?.();
     session.unsubscribeHint = null;
   }
@@ -175,13 +161,9 @@ export function startChatCard(options: {
     stateRequest: 0,
     refreshing: false,
     refreshQueued: false,
-    component: null,
-    loaded: null,
-    moduleLoad: null,
-    moduleFailure: null,
-    attemptedTitle: null,
+    runtimes: {},
     trial: null,
-    removedOperation: null,
+    removedOperations: {},
     undoing: false,
     removing: false,
     answering: false,
@@ -204,119 +186,49 @@ export function setChatCardConnected(connected: boolean): void {
   if (connected) void refreshChatCard();
 }
 
-function ensureLiveModule(session: Session, card: ChatCardVersion): void {
-  if (session.loaded?.id === card.id && session.loaded.digest === card.digest) {
-    session.component = session.loaded.component;
-    session.moduleFailure = null;
-    return;
-  }
-  if (session.moduleLoad?.id === card.id && session.moduleLoad.digest === card.digest) return;
-  session.moduleLoad?.abort.abort();
-  session.component = null;
-  session.moduleFailure = null;
-  const token = session.token;
-  const load: ModuleLoad = {
-    id: card.id,
-    digest: card.digest,
-    token,
-    abort: new AbortController(),
-  };
-  session.moduleLoad = load;
-  void runLiveModuleLoad(session, card, load);
-}
-
-function isStaleModuleLoad(session: Session, load: ModuleLoad): boolean {
-  return (
-    load.abort.signal.aborted || !isCurrentToken(session, load.token) || session.moduleLoad !== load
+function publishSession(session: Session): void {
+  if (!isLive(session)) return;
+  publish(
+    buildChatCardSnapshot({
+      workspaceId: session.workspaceId,
+      connected: session.connected,
+      fetchFailed: session.fetchFailed,
+      state: session.state,
+      runtimes: session.runtimes,
+      removedOperations: session.removedOperations,
+      undoing: session.undoing,
+      removing: session.removing,
+      answering: session.answering,
+    }),
   );
-}
-
-async function runLiveModuleLoad(session: Session, card: ChatCardVersion, load: ModuleLoad) {
-  try {
-    const response = await fetchCardModule(session.workspaceId, card.digest, load.abort.signal);
-    const component = await startReviewedModule({
-      card,
-      hostFactory: session.hostFactory,
-      response,
-      signal: load.abort.signal,
-    });
-    if (isStaleModuleLoad(session, load)) return;
-    if (session.state?.card?.digest !== card.digest) return;
-    session.loaded = { id: card.id, digest: card.digest, component };
-    session.component = component;
-    session.moduleFailure = null;
-  } catch (error) {
-    if (isStaleModuleLoad(session, load)) return;
-    if (isForbidden(error)) {
-      loseAccess(session);
-      return;
-    }
-    if (session.state?.card?.digest === card.digest) {
-      session.moduleFailure = failureFrom(error, "load");
-    }
-  } finally {
-    if (session.moduleLoad === load) session.moduleLoad = null;
-    if (isCurrentToken(session, load.token)) publishSession(session);
-  }
+  syncPendingPoll(session);
 }
 
 function syncPending(session: Session, next: ChatCardState): void {
-  if (next.pending) {
-    session.attemptedTitle = next.pending.target.title;
-    if (session.trial && session.trial.operation !== next.pending.operation) session.trial = null;
-  } else if (session.trial) {
-    session.trial = null;
+  const entries = normalizeCardEntries(next);
+  for (const entry of entries) {
+    if (entry.pending) runtimeOf(session, entry.id).attemptedTitle = entry.pending.target.title;
+  }
+  if (session.trial) {
+    const stillPending = entries.some(
+      (entry) => entry.pending?.operation === session.trial?.operation,
+    );
+    if (!stillPending) session.trial = null;
   }
 }
 
-function matchesLoaded(session: Session, card: ChatCardVersion): boolean {
-  return session.loaded?.id === card.id && session.loaded.digest === card.digest;
-}
-
-function syncCardModule(
-  session: Session,
-  previous: ChatCardState | null,
-  next: ChatCardState,
-): void {
-  const card = next.card;
-  if (!card) {
-    if (session.loaded || session.moduleLoad) retireLoaded(session);
-    return;
-  }
-  if (next.pending) return;
-  if (matchesLoaded(session, card)) {
-    session.moduleFailure = null;
-    session.component = session.loaded!.component;
-    return;
-  }
-  const changed = previous?.card?.id !== card.id || previous?.card?.digest !== card.digest;
-  if (changed || session.moduleFailure || !session.component) ensureLiveModule(session, card);
-}
-
-function syncRemoved(session: Session, previous: ChatCardState | null, next: ChatCardState): void {
-  if (next.card || next.pending || next.last?.status !== "removed") {
-    session.removedOperation = null;
-    return;
-  }
-  if (!previous) {
-    session.removedOperation = null;
-    return;
-  }
-  const sameRemoved =
-    !previous.card &&
-    !previous.pending &&
-    previous.last?.status === "removed" &&
-    previous.last.operation === next.last?.operation;
-  if (sameRemoved) return;
-  session.removedOperation = next.last?.operation ?? null;
-}
+const moduleHost: ModuleRuntimeHost = {
+  isCurrentToken,
+  publishSession,
+  loseAccess,
+};
 
 function applyServerState(session: Session, next: ChatCardState): void {
   const previous = session.state;
-  syncRemoved(session, previous, next);
+  syncRemovedOperations(session, previous, next);
   session.state = next;
   syncPending(session, next);
-  syncCardModule(session, previous, next);
+  syncCardModules(session, next, moduleHost);
 }
 
 async function refreshChatCard(): Promise<void> {
@@ -374,11 +286,13 @@ async function failTrial(
     if (!isCurrentToken(session, token)) return;
     if (session.trial?.operation === operation) session.trial = null;
     applyServerState(session, state);
+    publishSession(session);
+    maybeStartTrial(session, state);
   } catch (_error) {
     if (isCurrentToken(session, token) && session.trial?.operation === operation)
       session.trial = null;
+    publishSession(session);
   }
-  publishSession(session);
 }
 
 async function claimTrial(session: Session, pending: ChatCardPending): Promise<Claim | null> {
@@ -469,12 +383,18 @@ async function runTrialModule(session: Session, step: TrialStep): Promise<void> 
     });
     if (!isCurrentToken(session, token) || session.trial !== trial) return;
     session.trial = null;
-    session.loaded = { id: target.id, digest: target.digest, component };
-    session.component = component;
-    session.moduleFailure = null;
-    if (confirmed) applyServerState(session, confirmed);
+    const runtime = runtimeOf(session, trial.id);
+    runtime.loaded = { id: target.id, digest: target.digest, component };
+    runtime.component = component;
+    runtime.moduleFailure = null;
+    if (confirmed) {
+      applyServerState(session, confirmed);
+      publishSession(session);
+      maybeStartTrial(session, confirmed);
+      return;
+    }
     publishSession(session);
-    if (!confirmed) void refreshChatCard();
+    void refreshChatCard();
   } catch (error) {
     if (!isCurrentToken(session, token) || session.trial !== trial || trial.abort.signal.aborted)
       return;
@@ -487,6 +407,7 @@ async function runTrialModule(session: Session, step: TrialStep): Promise<void> 
       if (error.state) {
         applyServerState(session, error.state);
         publishSession(session);
+        maybeStartTrial(session, error.state);
       }
       void refreshChatCard();
       return;
@@ -497,11 +418,15 @@ async function runTrialModule(session: Session, step: TrialStep): Promise<void> 
 }
 
 function maybeStartTrial(session: Session, state: ChatCardState): void {
-  const pending = state.pending;
-  if (!pending || pending.needsApproval || pending.claimed || session.trial || !session.connected)
-    return;
+  if (session.trial || !session.connected) return;
+  const entry = normalizeCardEntries(state).find(
+    (item) => item.pending && !item.pending.needsApproval && !item.pending.claimed,
+  );
+  const pending = entry?.pending;
+  if (!entry || !pending) return;
   const token = session.token;
   session.trial = {
+    id: entry.id,
     operation: pending.operation,
     kind: pending.kind,
     target: pending.target,
@@ -512,22 +437,53 @@ function maybeStartTrial(session: Session, state: ChatCardState): void {
   void runTrial(session, token, pending);
 }
 
-function applyUndoResult(session: Session, next: ChatCardState): boolean {
+function applyUndoResult(session: Session, next: ChatCardState, id: string): boolean {
   applyServerState(session, next);
-  const removed = !next.card && !next.pending && next.last?.status === "removed";
-  if (removed) session.removedOperation = null;
+  const entries = normalizeCardEntries(next);
+  const after = entries.find((entry) => entry.id === id);
+  if (!after) {
+    if (hasPending(next)) {
+      publishSession(session);
+      return false;
+    }
+    delete session.removedOperations[id];
+    if (entries.length <= 1) session.removedOperations = {};
+    else {
+      for (const entry of entries) {
+        if (!entry.card && !entry.pending && entry.last?.status === "removed") {
+          delete session.removedOperations[entry.id];
+        }
+      }
+    }
+    publishSession(session);
+    if (!entries.some((entry) => entry.card || entry.pending)) focusHomeComposer();
+    return true;
+  }
+  if (!after.card && !after.pending && after.last?.status === "removed") {
+    delete session.removedOperations[id];
+    publishSession(session);
+    if (!entries.some((entry) => entry.card || entry.pending)) focusHomeComposer();
+    return true;
+  }
   publishSession(session);
-  if (!removed) return false;
-  focusHomeComposer();
-  return true;
+  return false;
 }
 
-export async function undoChatCard(): Promise<void> {
+function undoTarget(session: Session, id?: string): ChatCardEntry | null {
+  const entries = normalizeCardEntries(session.state);
+  if (id) return entries.find((entry) => entry.id === id) ?? null;
+  return entries.find((entry) => entry.canUndo) ?? entries[0] ?? null;
+}
+
+export async function undoChatCard(id?: string): Promise<void> {
   const session = current;
+  const target = session ? undoTarget(session, id) : null;
   if (
     !session ||
     !session.connected ||
-    !session.state?.canUndo ||
+    !session.state ||
+    !target ||
+    !target.canUndo ||
     session.undoing ||
     session.removing
   )
@@ -535,12 +491,12 @@ export async function undoChatCard(): Promise<void> {
   session.undoing = true;
   publishSession(session);
   const token = session.token;
-  const body = {
+  const result = await requestUndo(session.workspaceId, {
     workspaceId: session.workspaceId,
-    revision: session.state.revision,
+    id: target.id,
+    revision: target.revision,
     requestId: generateUUID(),
-  };
-  const result = await requestUndo(session.workspaceId, body);
+  });
   if (!isCurrentToken(session, token)) return;
   if (result.forbidden) {
     loseAccess(session);
@@ -549,20 +505,26 @@ export async function undoChatCard(): Promise<void> {
   const next = result.state;
   session.undoing = false;
   if (next) {
-    if (applyUndoResult(session, next)) return;
+    if (applyUndoResult(session, next, target.id)) return;
     maybeStartTrial(session, next);
-    if (!next.pending) void refreshChatCard();
+    if (!hasPending(next)) void refreshChatCard();
     return;
   }
   publishSession(session);
   void refreshChatCard();
 }
 
-function removeSelection(session: Session): { id: string; revision: number } | null {
-  const state = session.state;
-  const id = state?.card?.id ?? state?.pending?.target.id;
-  if (!state || !id) return null;
-  return { id, revision: state.revision };
+function removeSelection(
+  session: Session,
+  id?: string,
+): { id: string; removeId: string; revision: number } | null {
+  const entries = normalizeCardEntries(session.state);
+  const entry = id
+    ? entries.find((item) => item.id === id)
+    : (entries.find((item) => item.card || item.pending) ?? entries[0]);
+  const removeId = entry?.card?.id ?? entry?.pending?.target.id ?? entry?.id;
+  if (!entry || !removeId) return null;
+  return { id: entry.id, removeId, revision: entry.revision };
 }
 
 function finishRemove(session: Session, result: RemoveResult): void {
@@ -580,28 +542,38 @@ function finishRemove(session: Session, result: RemoveResult): void {
   applyServerState(session, next);
   publishSession(session);
   maybeStartTrial(session, next);
-  if (!next.pending) void refreshChatCard();
+  if (!hasPending(next)) void refreshChatCard();
 }
 
-export async function removeChatCard(): Promise<void> {
+export async function removeChatCard(id?: string): Promise<void> {
   const session = current;
-  const selection = session ? removeSelection(session) : null;
+  const selection = session ? removeSelection(session, id) : null;
   if (!session || !session.connected || !selection || session.removing || session.undoing) return;
   session.removing = true;
   publishSession(session);
   const token = session.token;
   const result = await requestRemove(session.workspaceId, {
     workspaceId: session.workspaceId,
-    ...selection,
+    id: selection.removeId,
+    revision: selection.revision,
     requestId: generateUUID(),
   });
   if (!isCurrentToken(session, token)) return;
   finishRemove(session, result);
 }
 
-async function answerChatCard(decision: "allow" | "decline"): Promise<void> {
+function approvalTarget(session: Session | null, id?: string): ChatCardEntry | null {
+  if (!session) return null;
+  const entries = normalizeCardEntries(session.state);
+  const pendingMatches = entries.filter((entry) => entry.pending?.needsApproval);
+  if (id) return pendingMatches.find((entry) => entry.id === id) ?? null;
+  return pendingMatches[0] ?? null;
+}
+
+async function answerChatCard(decision: "allow" | "decline", id?: string): Promise<void> {
   const session = current;
-  const pending = session?.state?.pending;
+  const target = approvalTarget(session, id);
+  const pending = target?.pending;
   if (!session || !session.connected || !pending?.needsApproval || session.answering) return;
   session.answering = true;
   publishSession(session);
@@ -624,16 +596,22 @@ async function answerChatCard(decision: "allow" | "decline"): Promise<void> {
   maybeStartTrial(session, next);
 }
 
-export const allowChatCard = (): Promise<void> => answerChatCard("allow");
-export const declineChatCard = (): Promise<void> => answerChatCard("decline");
+export const allowChatCard = (id?: string): Promise<void> => answerChatCard("allow", id);
+export const declineChatCard = (id?: string): Promise<void> => answerChatCard("decline", id);
 
-export function dismissRemovedCard(): void {
+export function dismissRemovedCard(id?: string): void {
   const session = current;
   if (!session) return;
-  session.removedOperation = null;
+  if (id) delete session.removedOperations[id];
+  else session.removedOperations = {};
   publishSession(session);
 }
 
-export function retryChatCard(): void {
+export function retryChatCard(id?: string): void {
+  const session = current;
+  if (id && session && session.connected && retryCardModule(session, id, moduleHost)) {
+    publishSession(session);
+    return;
+  }
   void refreshChatCard();
 }

@@ -18,8 +18,14 @@ async function readState(workspaceId: string): Promise<ChatCardState | null> {
   }
 }
 
-function shouldRetryRemove(state: ChatCardState | null, revision: number): boolean {
-  return !state || state.revision === revision;
+function shouldRetryRemove(state: ChatCardState | null, id: string, revision: number): boolean {
+  if (!state) return true;
+  if (state.cards) {
+    const card = state.cards.find((entry) => entry.id === id);
+    if (!card) return false;
+    return card.revision === revision;
+  }
+  return state.revision === revision;
 }
 
 async function postRemoveOnce(body: RemoveBody): Promise<RemoveAttempt> {
@@ -36,7 +42,7 @@ export async function requestRemove(workspaceId: string, body: RemoveBody): Prom
   if (first.forbidden) return { state: null, forbidden: true };
   if (first.state) return { state: first.state, forbidden: false };
   const after = await readState(workspaceId);
-  if (after && !shouldRetryRemove(after, body.revision)) {
+  if (after && !shouldRetryRemove(after, body.id, body.revision)) {
     return { state: after, forbidden: false };
   }
   const second = await postRemoveOnce(body);

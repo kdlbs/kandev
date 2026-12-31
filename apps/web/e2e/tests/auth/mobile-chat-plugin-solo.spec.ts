@@ -4,8 +4,10 @@ import { backendFixture as test } from "../../fixtures/backend";
 import { login } from "../../helpers/auth";
 import {
   RENDER_CRASH_SOURCE,
+  addHomeCard,
   applyDraft,
   assertSeededFakeCompilerOnly,
+  captureHomeCardScreenshots,
   expectLocatedTypeDiagnostic,
   brokenCheck,
   cardPost,
@@ -27,6 +29,7 @@ const ADMIN = {
 };
 const FAILED_TEXT = "This card couldn't load. Undo the change, or ask the agent to fix it.";
 const RENAMED = "Renamed mobile agent with a longer title";
+const LONG_HOME_TITLE = "Phone card title long enough to check the full label in the narrow layout";
 
 async function choosePhoneCardAction(page: Page, panel: Locator, name: "Undo" | "Remove") {
   await panel.getByRole("button", { name: "Card actions" }).tap();
@@ -342,6 +345,90 @@ test.describe.serial("private chat card solo phone", () => {
         "chat undo must restore the removed phone card through the open browser",
       );
       await expect(row).toContainText("Only phone card", { timeout: 30_000 });
+      assertSeededFakeCompilerOnly(backend);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("keeps failed phone cards between live rows and opens the selected card", async ({
+    browser,
+    backend,
+  }) => {
+    test.setTimeout(180_000);
+    const context = await browser.newContext({
+      ...devices["Pixel 5"],
+      viewport: { width: 390, height: 844 },
+      baseURL: backend.frontendUrl,
+    });
+    await context.addInitScript(() => {
+      localStorage.setItem("kandev.onboarding.completed", "true");
+    });
+    try {
+      await login(context, backend.baseUrl, ADMIN);
+      const workspace = await createSoloWorkspace(context, backend, "Solo mobile several");
+      const chat = await createSoloChat(
+        context,
+        backend,
+        workspace.workspaceId,
+        workspace.profileId,
+      );
+      const page = await openSoloHome(context, backend, workspace.workspaceId);
+      await applyDraft(page, backend, chat, LONG_HOME_TITLE, chat.source);
+      await captureHomeCardScreenshots(page, "phone-long-title", async () => {
+        await expect(page.getByTestId("chat-card-row")).toContainText(LONG_HOME_TITLE);
+      });
+      const phoneTwoId = await addHomeCard(page, backend, chat, "Phone two");
+      await addHomeCard(page, backend, chat, "Phone three");
+      const stateBeforeFailure = await getCardState(context, backend, workspace.workspaceId);
+      const failedDigest = stateBeforeFailure.cards?.find((card) => card.id === phoneTwoId)?.card
+        ?.digest;
+      expect(failedDigest).toBeTruthy();
+      const failSecondModule = (url: URL) => url.pathname.endsWith(`/module/${failedDigest}`);
+      await page.route(failSecondModule, (route) =>
+        route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ code: "unavailable" }),
+        }),
+      );
+      await page.reload();
+      await expect(page.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
+      const rows = page.getByTestId("chat-card-row");
+      await expect(rows).toHaveCount(2, { timeout: 30_000 });
+      await expect(rows.nth(0)).toContainText(LONG_HOME_TITLE);
+      await expect(rows.nth(1)).toContainText("Phone three");
+      const failedPanel = page.getByTestId("chat-card-panel").filter({ hasText: FAILED_TEXT });
+      await expect(failedPanel).toBeVisible();
+      const [firstRowBox, failedBox, lastRowBox] = await Promise.all([
+        rows.nth(0).boundingBox(),
+        failedPanel.boundingBox(),
+        rows.nth(1).boundingBox(),
+      ]);
+      expect(failedBox!.y).toBeGreaterThan(firstRowBox!.y + firstRowBox!.height);
+      expect(lastRowBox!.y).toBeGreaterThan(failedBox!.y + failedBox!.height);
+      await captureHomeCardScreenshots(page, "phone-failed-between", async () => {
+        await expect(page.getByTestId("chat-card-row")).toHaveCount(2);
+        await expect(
+          page.getByTestId("chat-card-panel").filter({ hasText: FAILED_TEXT }),
+        ).toBeVisible();
+      });
+      await rows.nth(1).tap();
+      const panel = page.getByTestId("chat-card-full-view").getByTestId("chat-card-panel");
+      await expect(panel.getByText("Phone three", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Back" }).tap();
+      await expect(page.getByTestId("chat-card-full-view")).toHaveCount(0);
+      await page.unroute(failSecondModule);
+      await page.reload();
+      await expect(page.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
+      await expect(rows).toHaveCount(3, { timeout: 30_000 });
+      await expect(rows.filter({ hasText: "Phone two" })).toBeVisible();
+      const state = await getCardState(context, backend, workspace.workspaceId);
+      expect(state.cards?.filter((card) => card.card && !card.removed)).toHaveLength(3);
+      const [scrollWidth, clientWidth] = await page
+        .locator("html")
+        .evaluate((element) => [element.scrollWidth, element.clientWidth]);
+      expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
       assertSeededFakeCompilerOnly(backend);
     } finally {
       await context.close();

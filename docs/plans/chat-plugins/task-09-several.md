@@ -2,7 +2,7 @@
 id: "09-several"
 specification_version: 1
 title: "Several cards on Home"
-status: pending
+status: done
 wave: 6
 depends_on: ["08-remove"]
 finishes_after: []
@@ -33,6 +33,10 @@ Drag and drop, resizing, sharing.
 ## Acceptance
 
 "That card" changes one card. The seventh is refused with the designed message. Chat does not move vertically and an empty Home is unchanged.
+
+## Presentation
+
+Wide Home keeps live cards in a side column beside the composer. The column scrolls with the Home content so the last card remains reachable at shorter heights. On phone and narrower desktop layouts, live cards become 44px title rows below the composer; pending, failed, and removed states stay inline in list order. Tapping a live row opens that card in the full view. The narrow layout follows the existing Recent Chats row pattern and keeps the controls in a single vertical flow.
 
 ## Verification
 
@@ -66,4 +70,10 @@ sequential
 
 ## Results
 
-Pending.
+Web work is complete. Card panels use stable card IDs across phase changes, close an open action menu directly, and preserve focus through pending updates and Undo. Reloading with a pending approval keeps that panel visible while sibling cards load; declining restores the previous card module without another reload. Retry targets one card module, and a last-only journal result does not create an empty panel.
+
+At wide desktop sizes, the side column contributes to Home's scroll height so the sixth card is reachable. The 1280×720 compact layout shows all six rows without clipping or horizontal overflow. Browser coverage checks that adding and removing cards leaves the composer position and width stable, and that a seventh card is refused in chat without changing Home.
+
+Verification passed: 670 Vitest tests across `lib/plugins` and `components/plugins`; web typecheck; targeted web lint; i18n checks; spec and plan artifact checks; desktop chat-card browser tests (4 passed); phone chat-card browser tests (3 passed). The i18n check reports 1,162 existing orphan catalog entries. Backend Go tests were not run in this web checkout; they belong to the backend worker.
+
+Inspected light and dark screenshots are in `/root/.cache/kdev-control/runs/workbench/multi-card/real/09/`: long-title cards on desktop and phone, Allow beside live cards on desktop and phone, a failed card between live cards on desktop and phone, and six compact cards at 1280×720.

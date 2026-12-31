@@ -6,6 +6,8 @@ import { ChatCardHomeColumn } from "./chat-card-home";
 const CARD_ROW_TEST_ID = "chat-card-row";
 const CARD_ACTIONS = "Card actions";
 const CARD_PANEL_TEST_ID = "chat-card-panel";
+const FULL_VIEW_TEST_ID = "chat-card-full-view";
+const SIDE_TEST_ID = "chat-card-side";
 
 const state = vi.hoisted(() => ({ snapshot: null as ChatCardSnapshot | null, mobile: false }));
 
@@ -91,12 +93,13 @@ describe("ChatCardHomeColumn", () => {
     expect(screen.getByTestId("chat-body")).not.toBeNull();
     expect(screen.getByTestId("card-body")).not.toBeNull();
     expect(screen.getByRole("button", { name: CARD_ACTIONS })).not.toBeNull();
-    expect(screen.getByTestId("chat-card-side").className).toContain("w-80");
+    expect(screen.getByTestId(SIDE_TEST_ID).className).toContain("w-80");
     expect(screen.queryByTestId(CARD_ROW_TEST_ID)).toBeNull();
-    expect(document.querySelector("[data-home-column]")?.className).toContain("@container");
     const wrapper = document.querySelector("[data-home-column] .max-w-\\[63\\.5rem\\]");
-    expect(wrapper?.className).toContain("gap-6");
+    expect(wrapper?.className).toContain("relative");
     expect(wrapper?.querySelector(".max-w-2xl")).not.toBeNull();
+    expect(screen.getByTestId(SIDE_TEST_ID).className).toContain("right-0");
+    expect(screen.getByTestId(SIDE_TEST_ID).className).toContain("absolute");
   });
 
   it("uses the phone title row on narrow desktop containers", () => {
@@ -116,7 +119,7 @@ describe("ChatCardHomeColumn", () => {
     setContainerWidth(358);
     const { rerender } = renderColumn();
     fireEvent.click(screen.getByTestId(CARD_ROW_TEST_ID));
-    expect(screen.getByTestId("chat-card-full-view")).not.toBeNull();
+    expect(screen.getByTestId(FULL_VIEW_TEST_ID)).not.toBeNull();
     state.snapshot = {
       ...liveSnapshot(),
       phase: "approval",
@@ -157,7 +160,72 @@ describe("ChatCardHomeColumn", () => {
     fireEvent.keyDown(trigger, { key: "Enter" });
     expect(await screen.findByRole("menuitem", { name: "Undo" })).not.toBeNull();
     expect(screen.getByRole("menuitem", { name: "Remove" })).not.toBeNull();
-    expect(screen.getByTestId("chat-card-full-view")).not.toBeNull();
+    expect(screen.getByTestId(FULL_VIEW_TEST_ID)).not.toBeNull();
+  });
+});
+
+describe("ChatCardHomeColumn card identity", () => {
+  it("ignores a last-only journal result while showing other cards", () => {
+    state.snapshot = {
+      ...liveSnapshot(),
+      phase: "empty",
+      card: null,
+      title: null,
+      component: null,
+      cards: [
+        {
+          ...liveSnapshot(),
+          id: "journal-only",
+          phase: "empty",
+          card: null,
+          title: null,
+          component: null,
+          state: {
+            revision: 3,
+            canUndo: false,
+            last: { operation: "finished", kind: "apply", status: "applied" },
+          },
+        },
+        { ...liveSnapshot(), id: "chat-1" },
+      ],
+    };
+    state.mobile = false;
+    setContainerWidth(1088);
+    renderColumn();
+
+    const side = screen.getByTestId(SIDE_TEST_ID);
+    expect(side.querySelectorAll(`[data-testid="${CARD_PANEL_TEST_ID}"]`)).toHaveLength(1);
+    expect(screen.getByText("My agent", { exact: true })).not.toBeNull();
+  });
+
+  it("keeps a card panel and its focused menu trigger mounted while an update is checked", () => {
+    state.snapshot = liveSnapshot();
+    state.mobile = false;
+    setContainerWidth(1088);
+    const { rerender } = renderColumn();
+    const panel = screen.getByTestId(CARD_PANEL_TEST_ID);
+    const trigger = within(panel).getByRole("button", { name: CARD_ACTIONS });
+    trigger.focus();
+
+    state.snapshot = {
+      ...liveSnapshot(),
+      phase: "approval",
+      component: null,
+      title: "Updated agent",
+    };
+    rerender(
+      <ChatCardHomeColumn
+        columnRef={{ current: null }}
+        workspaceId="ws-1"
+        keyboardOpen={false}
+        body={<div data-testid="chat-body">Chat body</div>}
+        recent={<div data-testid="recent">Recent</div>}
+      />,
+    );
+
+    expect(screen.getByTestId(CARD_PANEL_TEST_ID)).toBe(panel);
+    expect(document.activeElement).toBe(trigger);
+    expect(within(panel).getByRole("button", { name: "Allow" })).not.toBeNull();
   });
 });
 
@@ -273,5 +341,65 @@ describe("ChatCardHomeColumn removed row", () => {
       />,
     );
     expect(screen.queryByTestId(CARD_PANEL_TEST_ID)).toBeNull();
+  });
+});
+
+describe("ChatCardHomeColumn several cards", () => {
+  function multiSnapshot(cards: ChatCardSnapshot[]): ChatCardSnapshot {
+    return { ...liveSnapshot(), cards };
+  }
+
+  function liveCard(id: string, title: string): ChatCardSnapshot {
+    return {
+      ...liveSnapshot(),
+      id,
+      title,
+      card: { id, draft: 1, title, digest: `digest-${id}` },
+      component: () => <span data-testid={`body-${id}`}>{title} body</span>,
+      cards: undefined,
+    };
+  }
+
+  it("shows several desktop cards in one side column even when one fails", () => {
+    state.snapshot = multiSnapshot([
+      liveCard("chat-a", "Card A"),
+      { ...liveCard("chat-b", "Card B"), phase: "failed", failure: "load", component: null },
+    ]);
+    state.mobile = false;
+    setContainerWidth(1088);
+    renderColumn();
+    const side = screen.getByTestId(SIDE_TEST_ID);
+    expect(side.className).toContain("w-80");
+    expect(within(side).getAllByTestId(CARD_PANEL_TEST_ID)).toHaveLength(2);
+    expect(within(side).getByText("Card A")).not.toBeNull();
+    expect(within(side).getByTestId("body-chat-a")).not.toBeNull();
+    expect(within(side).getByText("Card B")).not.toBeNull();
+    expect(within(side).getByRole("alert")).not.toBeNull();
+    expect(within(side).getAllByRole("button", { name: CARD_ACTIONS })).toHaveLength(2);
+  });
+
+  it("shows one phone row per live card and opens the tapped card larger", () => {
+    state.snapshot = multiSnapshot([liveCard("chat-a", "Card A"), liveCard("chat-b", "Card B")]);
+    state.mobile = true;
+    setContainerWidth(358);
+    renderColumn();
+    const rows = screen.getAllByTestId(CARD_ROW_TEST_ID);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain("Card A");
+    expect(rows[1].textContent).toContain("Card B");
+    fireEvent.click(rows[1]);
+    const full = screen.getByTestId(FULL_VIEW_TEST_ID);
+    expect(within(full).getByText("Card B")).not.toBeNull();
+    expect(within(full).getByTestId("body-chat-b")).not.toBeNull();
+  });
+
+  it("places the card block and recent chats 24px apart below chat", () => {
+    state.snapshot = multiSnapshot([liveCard("chat-a", "Card A")]);
+    state.mobile = true;
+    setContainerWidth(358);
+    renderColumn();
+    expect(screen.getByTestId(CARD_ROW_TEST_ID).parentElement?.className).toContain("mt-6");
+    expect(screen.getByTestId("recent").parentElement?.className).toContain("mt-6");
+    expect(screen.getByTestId("recent").parentElement?.className).toContain("top-full");
   });
 });

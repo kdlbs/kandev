@@ -4,7 +4,9 @@ import type { ChatCardFailure, ChatCardState, ChatCardVersion } from "./chat-car
 
 export type Claim = { operation: string; handle: string; target: ChatCardVersion };
 export type ModuleLoad = { id: string; digest: string; token: number; abort: AbortController };
+export type LoadedModule = { id: string; digest: string; component: ComponentType };
 export type TrialRun = {
+  id: string;
   operation: string;
   kind: "apply" | "rollback";
   target: ChatCardVersion;
@@ -12,13 +14,19 @@ export type TrialRun = {
   stage: "claiming" | "starting" | "confirming";
   abort: AbortController;
 };
-export type LoadedModule = { id: string; digest: string; component: ComponentType };
 export type TrialStep = {
   token: number;
   trial: TrialRun;
   claim: Claim;
   entry: Response;
   target: ChatCardVersion;
+};
+export type CardRuntime = {
+  component: ComponentType | null;
+  loaded: LoadedModule | null;
+  moduleLoad: ModuleLoad | null;
+  moduleFailure: ChatCardFailure | null;
+  attemptedTitle: string | null;
 };
 export type Session = {
   token: number;
@@ -30,13 +38,9 @@ export type Session = {
   stateRequest: number;
   refreshing: boolean;
   refreshQueued: boolean;
-  component: ComponentType | null;
-  loaded: LoadedModule | null;
-  moduleLoad: ModuleLoad | null;
-  moduleFailure: ChatCardFailure | null;
-  attemptedTitle: string | null;
+  runtimes: Record<string, CardRuntime>;
   trial: TrialRun | null;
-  removedOperation: string | null;
+  removedOperations: Record<string, string | undefined>;
   undoing: boolean;
   removing: boolean;
   answering: boolean;
