@@ -21,16 +21,29 @@ const PLUGIN_ID = "kandev-plugin-demo";
 
 type RegisteredPlugin = { initialize(registry: unknown, host: unknown): void };
 type TasksSnapshot = PluginDataSnapshot<PluginDataOpenTasks>;
+type RegisterWindow = Window & {
+  registerKandevPlugin?: (id: string, plugin: RegisteredPlugin, moduleUrl?: string) => void;
+};
+let moduleInstance = 0;
 
-function loadRegisteredPlugin(): RegisteredPlugin {
+async function loadRegisteredPlugin(): Promise<RegisteredPlugin> {
   let registered: RegisteredPlugin | undefined;
-  const win = {
-    registerKandevPlugin: (id: string, plugin: RegisteredPlugin) => {
-      expect(id).toBe(PLUGIN_ID);
-      registered = plugin;
-    },
+  let registeredUrl = "";
+  const target = window as RegisterWindow;
+  const previous = target.registerKandevPlugin;
+  const source = `${MODULE_SOURCE}\n// evaluation ${++moduleInstance}`;
+  const url = `data:text/javascript;base64,${Buffer.from(source, "utf8").toString("base64")}`;
+  target.registerKandevPlugin = (id, plugin, moduleUrl) => {
+    expect(id).toBe(PLUGIN_ID);
+    registeredUrl = moduleUrl ?? "";
+    registered = plugin;
   };
-  new Function("window", MODULE_SOURCE)(win);
+  try {
+    await import(/* @vite-ignore */ url);
+  } finally {
+    target.registerKandevPlugin = previous;
+  }
+  expect(registeredUrl).toBe(url);
   if (!registered) throw new Error("module did not register a plugin");
   return registered;
 }
@@ -92,8 +105,8 @@ function stubHost(snapshot: TasksSnapshot) {
   return { host, openChat, openTask, openTasks };
 }
 
-function mountGeneratedRoute(snapshot: TasksSnapshot) {
-  const plugin = loadRegisteredPlugin();
+async function mountGeneratedRoute(snapshot: TasksSnapshot) {
+  const plugin = await loadRegisteredPlugin();
   const { host, openChat, openTask, openTasks } = stubHost(snapshot);
   const registerRoute = vi.fn();
   plugin.initialize({ registerRoute }, host);
@@ -110,8 +123,8 @@ afterEach(() => {
 });
 
 describe("generated tasks recipe module", () => {
-  it("renders the board columns by step and opens a task from its row", () => {
-    const { Component, openTask, openTasks } = mountGeneratedRoute({
+  it("renders the board columns by step and opens a task from its row", async () => {
+    const { Component, openTask, openTasks } = await mountGeneratedRoute({
       kind: "ready",
       value: {
         items: [
@@ -145,8 +158,8 @@ describe("generated tasks recipe module", () => {
     expect(openTasks).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the empty state through the generated frame and opens chat", () => {
-    const { Component, openChat } = mountGeneratedRoute({
+  it("shows the empty state through the generated frame and opens chat", async () => {
+    const { Component, openChat } = await mountGeneratedRoute({
       kind: "ready",
       value: { items: [], total: 0 },
     });
@@ -159,7 +172,7 @@ describe("generated tasks recipe module", () => {
   });
 
   it("shows the open failure alert when the host refuses the task", async () => {
-    const { Component, openTask } = mountGeneratedRoute({
+    const { Component, openTask } = await mountGeneratedRoute({
       kind: "ready",
       value: {
         items: [makeTask("task-a", "Todo", 0, { title: "Write the plan" })],

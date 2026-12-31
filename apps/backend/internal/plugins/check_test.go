@@ -658,6 +658,7 @@ func TestRecipeTasksModuleFixtureMatchesTemplate(t *testing.T) {
 		"React.createElement(TaskRow, { key: task.id, task: task, onOpen: openTask })",
 		`registry.registerRoute("/plugins/kandev-plugin-demo", function PluginView() {`,
 		"React.createElement(Board, { openChat })",
+		"}, import.meta.url);",
 	} {
 		if !strings.Contains(module, want) {
 			t.Errorf("tasks module fixture missing %q", want)

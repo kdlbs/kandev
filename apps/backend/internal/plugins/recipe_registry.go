@@ -104,5 +104,5 @@ window.registerKandevPlugin(%s, {
       return React.createElement(%s, { openChat });
     });
   },
-});
+}, import.meta.url);
 `

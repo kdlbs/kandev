@@ -14,4 +14,4 @@ window.registerKandevPlugin("kandev-plugin-demo", {
       return React.createElement(Board, { openChat });
     });
   },
-});
+}, import.meta.url);
