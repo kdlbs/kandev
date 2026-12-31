@@ -6684,6 +6684,16 @@ func (s *Service) dispatchTakenQueuedMessageForSessionWithRequiredExecution(
 	if !ok || queuedMsg == nil {
 		return false
 	}
+	earlyStopStale, earlyStopErr := s.workflowEarlyStopPromptIsStale(ctx, identity, queuedMsg)
+	if earlyStopErr != nil {
+		s.logger.Warn("failed to verify queued workflow early-stop prompt", zap.Error(earlyStopErr))
+		s.requeueMessageForReservation(context.WithoutCancel(ctx), &queuedDispatchReservation{identity: identity}, queuedMsg, queuedMsg.QueuedBy)
+		return false
+	}
+	if earlyStopStale {
+		s.acknowledgeLifecycleQueueEntryForSession(ctx, identity, queuedMsg)
+		return false
+	}
 	stale, err := s.queuedWorkflowWaitWakeIsStale(ctx, identity, queuedMsg)
 	if err != nil {
 		s.logger.Warn("failed to verify queued workflow notice", zap.Error(err))

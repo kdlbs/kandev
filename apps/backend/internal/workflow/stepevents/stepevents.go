@@ -88,6 +88,7 @@ func payload(step *models.WorkflowStep) map[string]interface{} {
 		"cancel_triggers_turn_complete": step.CancelTriggersTurnComplete,
 		"complete_task_on_enter":        step.CompleteTaskOnEnter,
 		"completion_conditions":         models.CloneCompletionConditions(step.CompletionConditions),
+		"early_stop":                    models.CloneEarlyStopPolicy(step.EarlyStop),
 		"order_revision":                step.OrderRevision,
 		"created_at":                    step.CreatedAt,
 		"updated_at":                    step.UpdatedAt,

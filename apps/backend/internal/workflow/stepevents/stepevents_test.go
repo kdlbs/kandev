@@ -62,6 +62,7 @@ func fullStep() *models.WorkflowStep {
 		CompletionConditions: &models.CompletionConditions{
 			Version: models.CompletionConditionsVersion, State: models.CompletionRequestStateReady, RequiredCI: true,
 		},
+		EarlyStop:     &models.EarlyStopPolicy{MaxContinues: 4, Then: models.EarlyStopThenInitialAgent},
 		OrderRevision: 7,
 		CreatedAt:     created,
 		UpdatedAt:     updated,
@@ -114,6 +115,7 @@ func TestPublishCarriesEveryStepField(t *testing.T) {
 		"cancel_triggers_turn_complete": step.CancelTriggersTurnComplete,
 		"complete_task_on_enter":        step.CompleteTaskOnEnter,
 		"completion_conditions":         models.CloneCompletionConditions(step.CompletionConditions),
+		"early_stop":                    models.CloneEarlyStopPolicy(step.EarlyStop),
 		"order_revision":                step.OrderRevision,
 		"created_at":                    step.CreatedAt,
 		"updated_at":                    step.UpdatedAt,

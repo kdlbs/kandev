@@ -561,6 +561,7 @@ func (r *Repository) ensureRunnerProjectionTables() error {
 			pull_from_step_id TEXT NOT NULL DEFAULT '',
 			complete_task_on_enter INTEGER NOT NULL DEFAULT 0,
 			completion_conditions TEXT,
+			early_stop TEXT,
 			order_revision INTEGER NOT NULL DEFAULT 0,
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP

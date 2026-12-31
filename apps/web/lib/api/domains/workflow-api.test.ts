@@ -31,6 +31,7 @@ describe("normalizeWorkflowTemplate", () => {
         resolved_threads: false,
         human_approval: true,
       },
+      early_stop: { max_continues: 4, then: "initial_agent" as const },
       complete_task_on_enter: false,
       events: {
         on_turn_complete: [{ type: "move_to_step" as const, config: { step_id: "review" } }],
@@ -61,6 +62,7 @@ describe("normalizeWorkflowTemplate", () => {
         resolved_threads: false,
         human_approval: true,
       },
+      early_stop: { max_continues: 4, then: "initial_agent" },
     });
   });
 });
@@ -90,6 +92,7 @@ describe("createWorkflowStep", () => {
         resolved_threads: true,
         human_approval: false,
       },
+      early_stop: { max_continues: 2, then: "user" },
     };
     await createWorkflowStep(payload, requestOptions);
 

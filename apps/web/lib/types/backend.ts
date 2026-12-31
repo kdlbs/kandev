@@ -18,7 +18,7 @@ import type {
 import type { CaptureRequest } from "@/lib/logger/capture";
 import type { AgentUpdateJob } from "@/lib/api/domains/agent-update-api";
 import type { WorkflowPayload } from "./workflow-payload";
-import type { WorkflowCompletionConditions } from "./http";
+import type { WorkflowCompletionConditions, WorkflowEarlyStopPolicy } from "./http";
 
 export type { WorkflowPayload } from "./workflow-payload";
 
@@ -87,6 +87,7 @@ export type KanbanUpdatePayload = {
     };
     show_in_command_panel?: boolean;
     auto_advance_requires_signal?: boolean;
+    early_stop?: WorkflowEarlyStopPolicy | null;
     wip_limit?: number;
     pull_from_step_id?: string | null;
   }>;
@@ -322,6 +323,7 @@ export type StepPayload = {
   /** Phase 2 (ADR-0004) UX hint — frontend-only. */
   stage_type?: "work" | "review" | "approval" | "custom" | "hold";
   completion_conditions?: WorkflowCompletionConditions | null;
+  early_stop?: WorkflowEarlyStopPolicy | null;
   created_at?: string;
   updated_at?: string;
 };

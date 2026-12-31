@@ -26,6 +26,7 @@ export function stepUpdatePayload(step: WorkflowStep): Partial<WorkflowStep> {
     session_target: step.session_target ?? null,
     auto_advance_requires_signal: step.auto_advance_requires_signal ?? false,
     cancel_triggers_turn_complete: step.cancel_triggers_turn_complete ?? false,
+    early_stop: step.early_stop ?? null,
     wip_limit: step.wip_limit ?? 0,
     pull_from_step_id: step.pull_from_step_id ?? "",
   };

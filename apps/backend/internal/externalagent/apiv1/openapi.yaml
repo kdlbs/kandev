@@ -1941,6 +1941,10 @@ components:
           type: boolean
         complete_task_on_enter:
           type: boolean
+        early_stop:
+          allOf:
+            - $ref: '#/components/schemas/WorkflowEarlyStopPolicy'
+          nullable: true
         order_revision:
           type: integer
           format: int64
@@ -2056,6 +2060,10 @@ components:
           type: boolean
         complete_task_on_enter:
           type: boolean
+        early_stop:
+          allOf:
+            - $ref: '#/components/schemas/WorkflowEarlyStopPolicy'
+          nullable: true
         profile_session_start_policy:
           type: string
         profile_session_end_policy:
@@ -2105,6 +2113,10 @@ components:
           type: boolean
         complete_task_on_enter:
           type: boolean
+        early_stop:
+          allOf:
+            - $ref: '#/components/schemas/WorkflowEarlyStopPolicy'
+          nullable: true
         profile_session_start_policy:
           type: string
         profile_session_end_policy:
@@ -2118,6 +2130,18 @@ components:
           minimum: 0
         pull_from_step_id:
           type: string
+    WorkflowEarlyStopPolicy:
+      type: object
+      required: [max_continues, then]
+      additionalProperties: false
+      properties:
+        max_continues:
+          type: integer
+          minimum: 1
+          maximum: 20
+        then:
+          type: string
+          enum: [user, initial_agent]
     ReorderWorkflowStepsRequest:
       type: object
       required: [step_ids]

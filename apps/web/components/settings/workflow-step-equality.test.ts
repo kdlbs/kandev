@@ -45,4 +45,22 @@ describe("workflow step update payload", () => {
 
     expect(stepUpdatePayload(step)).toMatchObject({ completion_conditions: policy });
   });
+
+  it("includes early stop policy in the saved step payload", () => {
+    const policy = { max_continues: 3, then: "initial_agent" as const };
+    const step = Object.assign(
+      {
+        id: "step-1",
+        workflow_id: toWorkflowId("wf-1"),
+        name: "Review",
+        position: 1,
+        color: "blue",
+        created_at: "",
+        updated_at: "",
+      },
+      { early_stop: policy },
+    );
+
+    expect(stepUpdatePayload(step)).toMatchObject({ early_stop: policy });
+  });
 });
