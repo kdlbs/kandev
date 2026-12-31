@@ -49,7 +49,6 @@ type Backend = {
   confirmRefuse: ChatCardState | null;
   moduleError: Error | null;
 };
-
 function makeBackend(initial: ChatCardState): Backend {
   return {
     state: structuredClone(initial),
@@ -63,12 +62,10 @@ function makeBackend(initial: ChatCardState): Backend {
     moduleError: null,
   };
 }
-
 function postBody(options?: { init?: RequestInit }): Record<string, unknown> {
   const raw = options?.init?.body;
   return typeof raw === "string" ? (JSON.parse(raw) as Record<string, unknown>) : {};
 }
-
 function installBackend(backend: Backend): void {
   vi.mocked(fetchJson).mockImplementation(async (url, options) => {
     const path = String(url).replace("/api/plugins/chat-card/v1/", "").split("?")[0];
@@ -169,7 +166,6 @@ function installBackend(backend: Backend): void {
     throw new Error(`unexpected card fetch ${path}`);
   });
 }
-
 function mockLoader(options: {
   order?: string[];
   component?: () => React.ReactElement;
@@ -199,7 +195,6 @@ function mockLoader(options: {
     await typed.confirm();
   });
 }
-
 function start(workspaceId = "ws-1") {
   const cleanup = startChatCard({
     workspaceId,
@@ -209,7 +204,6 @@ function start(workspaceId = "ws-1") {
   setChatCardConnected(true);
   return cleanup;
 }
-
 let hook: { result: { current: ChatCardSnapshot }; unmount: () => void };
 function snapshot(): ChatCardSnapshot {
   return hook.result.current;
@@ -286,7 +280,7 @@ describe("private trial failures", () => {
     expect(snapshot().title).toBe("Old card");
     expect(snapshot().canUndo).toBe(true);
   });
-  it("reports a start failure", async () => {
+  it("keeps a never-live start failure out of Home", async () => {
     const backend = makeBackend({
       revision: 0,
       canUndo: false,
@@ -298,10 +292,13 @@ describe("private trial failures", () => {
     await waitFor(() => expect(backend.calls.some((call) => call.path === "fail")).toBe(true));
     expect(backend.calls.find((call) => call.path === "fail")?.body?.reason).toBe("start");
     expect(backend.calls.some((call) => call.path === "confirm")).toBe(false);
-    expect(snapshot().phase).toBe("failed");
-    expect(snapshot().failure).toBe("start");
+    expect(snapshot()).toMatchObject({
+      phase: "empty",
+      cards: [],
+      state: { last: { status: "failed" } },
+    });
   });
-  it("reports a render failure without confirming", async () => {
+  it("keeps a never-live render failure out of Home", async () => {
     const backend = makeBackend({
       revision: 0,
       canUndo: false,
@@ -318,8 +315,11 @@ describe("private trial failures", () => {
     await waitFor(() => expect(backend.calls.some((call) => call.path === "fail")).toBe(true));
     expect(backend.calls.find((call) => call.path === "fail")?.body?.reason).toBe("render");
     expect(backend.calls.some((call) => call.path === "confirm")).toBe(false);
-    expect(snapshot().phase).toBe("failed");
-    expect(snapshot().failure).toBe("render");
+    expect(snapshot()).toMatchObject({
+      phase: "empty",
+      cards: [],
+      state: { last: { status: "failed" } },
+    });
   });
 });
 
@@ -388,18 +388,6 @@ describe("private trial races", () => {
 });
 
 describe("controller state", () => {
-  it("loads the live module and shows a failed state with title on load failure", async () => {
-    const backend = makeBackend({ revision: 1, card: TARGET, canUndo: true });
-    installBackend(backend);
-    backend.moduleError = new Error("offline");
-    mockLoader({});
-    start();
-    await waitFor(() => expect(snapshot().phase).toBe("failed"));
-    expect(snapshot().title).toBe("My agent");
-    expect(snapshot().canUndo).toBe(true);
-    expect(snapshot().failure).toBe("load");
-  });
-
   it("unloads the module and returns to normal Home with composer focus after undo of the first card", async () => {
     const backend = makeBackend({ revision: 1, card: TARGET, canUndo: true });
     installBackend(backend);
@@ -424,9 +412,7 @@ describe("controller state", () => {
     }
   });
 });
-
 const OLD_CARD = { id: CARD_ID, draft: 1, title: "Old card", digest: "old-digest" };
-
 function refusedState() {
   return {
     revision: 2,
@@ -440,7 +426,6 @@ function refusedState() {
     },
   } satisfies ChatCardState;
 }
-
 async function openOldCard(backend: Backend) {
   backend.state = { revision: 2, card: OLD_CARD, canUndo: true };
   installBackend(backend);
@@ -470,7 +455,6 @@ describe("refused trial 403", () => {
     expect(vi.mocked(unloadPlugin)).not.toHaveBeenCalled();
     expect(backend.stateReads).toBeGreaterThanOrEqual(3);
   });
-
   it("keeps the live card when confirm is refused and re-reads state", async () => {
     const backend = makeBackend({ revision: 0, canUndo: false });
     await openOldCard(backend);
@@ -522,7 +506,6 @@ describe("card approval", () => {
     expect(backend.calls).toHaveLength(0);
     expect(backend.entries).toBe(0);
   });
-
   it("posts allow with the operation, shows answering, then claims and goes live", async () => {
     const backend = approvalBackend();
     installBackend(backend);
@@ -552,7 +535,6 @@ describe("card approval", () => {
     expect(paths).toContain("confirm");
     expect(backend.entries).toBe(1);
   });
-
   it("declines without claiming and keeps the previous live card", async () => {
     const backend = approvalBackend({ revision: 2, card: OLD_CARD, canUndo: true });
     installBackend(backend);

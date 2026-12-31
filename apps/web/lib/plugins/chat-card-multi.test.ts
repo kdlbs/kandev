@@ -170,6 +170,7 @@ function installTrialBackend(gate: PromiseWithResolvers<void>, claims: string[])
 describe("several Home cards", () => {
   it("loads each card module separately and one failure does not block another", async () => {
     const state = liveEntries();
+    state.cards![1]!.canUndo = true;
     vi.mocked(fetchJson).mockResolvedValue({ value: state });
     vi.mocked(fetchResponse).mockImplementation(async (url) => {
       if (String(url).includes("digest-b")) throw new Error("module unavailable");
@@ -183,6 +184,8 @@ describe("several Home cards", () => {
     await waitFor(() => expect(cardSnapshot("chat-a")?.phase).toBe("live"));
     await waitFor(() => expect(cardSnapshot("chat-b")?.phase).toBe("failed"));
     expect(cardSnapshot("chat-a")?.component).not.toBeNull();
+    expect(cardSnapshot("chat-b")?.title).toBe("Card B");
+    expect(cardSnapshot("chat-b")?.canUndo).toBe(true);
     expect(cardSnapshot("chat-b")?.failure).toBe("load");
   });
 
@@ -198,6 +201,41 @@ describe("several Home cards", () => {
     await waitFor(() => expect(claims).toEqual(["op-a", "op-b"]));
     await waitFor(() => expect(cardSnapshot("chat-a")?.phase).toBe("live"));
     await waitFor(() => expect(cardSnapshot("chat-b")?.phase).toBe("live"));
+  });
+});
+
+describe("last-only Home card state", () => {
+  it.each(["failed", "expired", "declined"] as const)(
+    "does not show a never-live top-level %s result",
+    async (status) => {
+      vi.mocked(fetchJson).mockResolvedValue({
+        value: {
+          revision: 1,
+          canUndo: false,
+          last: { operation: "op-1", kind: "apply", status },
+        },
+      });
+      start();
+      await waitFor(() => expect(snapshot().state?.last?.status).toBe(status));
+      expect(snapshot().phase).toBe("empty");
+      expect(snapshot().cards).toEqual([]);
+      expect(fetchResponse).not.toHaveBeenCalled();
+    },
+  );
+
+  it("prefers an empty cards array over a top-level last result", async () => {
+    vi.mocked(fetchJson).mockResolvedValue({
+      value: {
+        revision: 1,
+        canUndo: false,
+        cards: [],
+        last: { operation: "op-1", kind: "apply", status: "failed" },
+      },
+    });
+    start();
+    await waitFor(() => expect(snapshot().state?.last?.status).toBe("failed"));
+    expect(snapshot().phase).toBe("empty");
+    expect(snapshot().cards).toEqual([]);
   });
 });
 

@@ -31,6 +31,13 @@ function isCommittedState(state: ChatCardState, operation: string): boolean {
   return state.last.status === "applied" || state.last.status === "restored";
 }
 
+function hasPendingOperation(state: ChatCardState, operation: string): boolean {
+  return (
+    state.pending?.operation === operation ||
+    Boolean(state.cards?.some((card) => card.pending?.operation === operation))
+  );
+}
+
 async function postConfirmOnce(
   body: Record<string, unknown>,
   signal: AbortSignal,
@@ -65,7 +72,7 @@ export async function confirmTrialChange(
   if (first.state) return first.state;
   const state = await readState(workspaceId);
   if (state && isCommittedState(state, operation)) return state;
-  if (state && state.pending?.operation !== operation)
+  if (state && !hasPendingOperation(state, operation))
     throw new TrialConfirmError(first.error, state);
   const second = await postConfirmOnce(body, signal);
   if (second.state) return second.state;

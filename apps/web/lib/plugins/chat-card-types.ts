@@ -57,6 +57,7 @@ export type ChatCardSnapshot = {
   accountId?: string | null;
   state: ChatCardState | null;
   card: ChatCardVersion | null;
+  pending?: ChatCardPending;
   title: string | null;
   component: ComponentType | null;
   canUndo: boolean;
@@ -93,9 +94,11 @@ export const EMPTY_CHAT_CARD_SNAPSHOT: ChatCardSnapshot = {
 
 export function normalizeCardEntries(state: ChatCardState | null): ChatCardEntry[] {
   if (!state) return [];
-  if (state.cards) return state.cards.map((entry) => ({ ...entry, id: entry.id ?? "" }));
+  if (Array.isArray(state.cards)) {
+    return state.cards.map((entry) => ({ ...entry, id: entry.id ?? "" }));
+  }
   const legacyId = state.card?.id ?? state.pending?.target.id ?? "";
-  if (!state.card && !state.pending && !state.last) return [];
+  if (!state.card && !state.pending) return [];
   return [
     {
       id: legacyId,

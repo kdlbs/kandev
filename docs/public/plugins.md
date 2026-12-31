@@ -99,6 +99,25 @@ Kandev does not inspect or reorder children inside a contribution, and disabled
 plugins return to their saved position when re-enabled.
 Full-bleed routes that opt out of host topbar chrome own their Status trigger.
 
+## Home cards from chat
+
+This feature is experimental. You can ask a Home chat for a small card, such as
+the status of your selected agent or a read-only list of open tasks. The agent
+writes the card, Kandev checks it and returns errors to the agent, and your open
+Kandev window makes it live.
+
+- A trusted install administrator who manages the workspace authors cards.
+  Cards can only go live while you are the only person on the install.
+- Home holds up to six cards. Ask in chat to change, rename, undo, or remove one.
+  Each card's menu also offers Undo and Remove.
+- A card that reads workspace tasks waits until you click **Allow** on Home.
+- **A card is trusted native code.** It is not sandboxed and runs with your
+  access. Undo changes which code loads; it cannot reverse actions already taken.
+- The first check downloads a pinned TypeScript compiler from
+  `registry.npmjs.org`, verifies its checksum, and reuses it offline. The request
+  carries no user, workspace, or project data. If the download fails or the
+  platform is unsupported, the agent receives an error and nothing goes live.
+
 ## Use plugins on a phone
 
 In task chat or an active Quick Chat, tap **More actions** next to the send

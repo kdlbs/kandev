@@ -169,6 +169,29 @@ describe("ChatCardHomeColumn", () => {
 });
 
 describe("ChatCardHomeColumn card identity", () => {
+  it("keeps Home empty when an empty cards list has a top-level result", () => {
+    state.snapshot = {
+      ...liveSnapshot(),
+      phase: "empty",
+      state: {
+        revision: 3,
+        canUndo: false,
+        last: { operation: "finished", kind: "apply", status: "failed" },
+      },
+      card: null,
+      title: null,
+      component: null,
+      cards: [],
+    };
+    state.mobile = false;
+    setContainerWidth(1088);
+    renderColumn();
+
+    expect(screen.getByTestId("chat-body")).not.toBeNull();
+    expect(screen.getByTestId("recent")).not.toBeNull();
+    expect(screen.queryByTestId(CARD_PANEL_TEST_ID)).toBeNull();
+  });
+
   it("ignores a last-only journal result while showing other cards", () => {
     state.snapshot = {
       ...liveSnapshot(),
@@ -399,6 +422,18 @@ describe("ChatCardHomeColumn several cards", () => {
     const full = screen.getByTestId(FULL_VIEW_TEST_ID);
     expect(within(full).getByText("Card B")).not.toBeNull();
     expect(within(full).getByTestId("body-chat-b")).not.toBeNull();
+  });
+
+  it("keeps compact card rows quiet on hover and visible on keyboard focus", () => {
+    state.snapshot = multiSnapshot([liveCard("chat-a", "Card A")]);
+    state.mobile = true;
+    setContainerWidth(358);
+    renderColumn();
+
+    const row = screen.getByTestId(CARD_ROW_TEST_ID);
+    expect(row.className).toContain("hover:bg-muted");
+    expect(row.className).not.toContain("hover:bg-accent");
+    expect(row.className).toContain("focus-visible:ring-2");
   });
 
   it("places the card block and recent chats 24px apart below chat", () => {

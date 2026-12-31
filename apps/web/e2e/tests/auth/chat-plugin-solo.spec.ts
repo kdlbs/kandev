@@ -234,7 +234,6 @@ test.describe.serial("private chat card solo desktop", () => {
     const context = await browser.newContext({
       baseURL: backend.frontendUrl,
       viewport: { width: 1440, height: 900 },
-      hasTouch: true,
     });
     await context.addInitScript(() => {
       localStorage.setItem("kandev.onboarding.completed", "true");
@@ -258,41 +257,101 @@ test.describe.serial("private chat card solo desktop", () => {
         "Tasks waiting approval",
         TASKS_BOARD_SOURCE,
       );
+      await page.reload();
+      await expect(page.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
 
       const approvalPanel = page
         .getByTestId("chat-card-panel")
         .filter({ hasText: "Tasks waiting approval" });
       const side = page.getByTestId("chat-card-side");
+      const livePanel = side.getByTestId("chat-card-panel").filter({ hasText: "Live sibling" });
       await expect(side.getByTestId("chat-card-panel")).toHaveCount(2);
       await expect(side.getByText("Live sibling", { exact: true })).toBeVisible();
+      await expect(livePanel.getByText("mock-fast", { exact: true })).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(livePanel.getByText(/Waiting for input|Idle|Completed/).first()).toBeVisible();
+      await expect(livePanel.getByRole("button", { name: "Open chat" })).toBeVisible();
       await expect(approvalPanel.getByRole("button", { name: "Allow" })).toBeVisible();
       await captureHomeCardScreenshots(page, "desktop-allow-with-live", async () => {
+        const screenshotSide = page.getByTestId("chat-card-side");
+        const screenshotLivePanel = screenshotSide
+          .getByTestId("chat-card-panel")
+          .filter({ hasText: "Live sibling" });
+        await expect(screenshotLivePanel.getByText("mock-fast", { exact: true })).toBeVisible({
+          timeout: 30_000,
+        });
         await expect(
-          page.getByTestId("chat-card-side").getByText("Tasks waiting approval", { exact: true }),
+          screenshotLivePanel.getByText(/Waiting for input|Idle|Completed/).first(),
         ).toBeVisible();
+        await expect(screenshotLivePanel.getByRole("button", { name: "Open chat" })).toBeVisible();
         await expect(
-          page.getByTestId("chat-card-side").getByRole("button", { name: "Allow" }),
+          screenshotSide.getByText("Tasks waiting approval", { exact: true }),
         ).toBeVisible();
-        await expect(
-          page
-            .getByTestId("chat-card-side")
-            .getByTestId("chat-card-panel")
-            .filter({ hasText: "Live sibling" })
-            .getByRole("button", { name: "Open chat" }),
-        ).toBeVisible();
+        await expect(screenshotSide.getByRole("button", { name: "Allow" })).toBeVisible();
+        const menuBox = await screenshotLivePanel
+          .getByRole("button", { name: "Card actions" })
+          .boundingBox();
+        expect(menuBox!.height).toBeLessThan(44);
       });
 
-      await page.setViewportSize({ width: 390, height: 844 });
-      await expect(page.getByTestId("chat-card-row")).toHaveCount(1);
-      await expect(page.getByTestId("chat-card-row")).toContainText("Live sibling");
-      await expect(approvalPanel.getByRole("button", { name: "Allow" })).toBeVisible();
-      await captureHomeCardScreenshots(page, "phone-allow-with-live", async () => {
-        await expect(page.getByTestId("chat-card-row")).toContainText("Live sibling");
-        await expect(
-          page.getByTestId("chat-card-panel").getByRole("button", { name: "Allow" }),
-        ).toBeVisible();
+      const phoneContext = await browser.newContext({
+        baseURL: backend.frontendUrl,
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 1,
+        isMobile: true,
+        hasTouch: true,
       });
-      await approvalPanel.getByRole("button", { name: "Allow" }).tap();
+      await phoneContext.addInitScript(() => {
+        localStorage.setItem("kandev.onboarding.completed", "true");
+      });
+      try {
+        await login(phoneContext, backend.baseUrl, ADMIN);
+        const phonePage = await openSoloHome(phoneContext, backend, workspace.workspaceId);
+        await phonePage.reload();
+        await expect(phonePage.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
+        const rows = phonePage.getByTestId("chat-card-row");
+        const phoneApprovalPanel = phonePage
+          .getByTestId("chat-card-panel")
+          .filter({ hasText: "Tasks waiting approval" });
+        await expect(rows).toHaveCount(1);
+        await expect(rows.first()).toContainText("Live sibling");
+        await expect(phoneApprovalPanel.getByRole("button", { name: "Allow" })).toBeVisible();
+        await rows.first().tap();
+        const phoneLivePanel = phonePage
+          .getByTestId("chat-card-full-view")
+          .getByTestId("chat-card-panel");
+        await expect(phoneLivePanel.getByText("mock-fast", { exact: true })).toBeVisible({
+          timeout: 30_000,
+        });
+        await expect(
+          phoneLivePanel.getByText(/Waiting for input|Idle|Completed/).first(),
+        ).toBeVisible();
+        await expect(phoneLivePanel.getByRole("button", { name: "Open chat" })).toBeVisible();
+        await expect(phoneApprovalPanel.getByRole("button", { name: "Allow" })).toBeVisible();
+        await phonePage.getByRole("button", { name: "Back" }).tap();
+        await captureHomeCardScreenshots(phonePage, "phone-allow-with-live", async () => {
+          await expect(rows.first()).toContainText("Live sibling");
+          await expect(phoneApprovalPanel.getByRole("button", { name: "Allow" })).toBeVisible();
+        });
+        await phoneApprovalPanel.getByRole("button", { name: "Allow" }).tap();
+        await waitForCard(
+          phoneContext,
+          backend,
+          workspace.workspaceId,
+          (state) => {
+            const entry = state.cards?.find((card) => card.id === chat.draftId);
+            return Boolean(
+              entry?.card?.title === "Tasks waiting approval" &&
+              !entry.pending &&
+              entry.last?.status === "applied",
+            );
+          },
+          "phone Allow should apply the requested second card before its tab closes",
+        );
+      } finally {
+        await phoneContext.close();
+      }
       const applied = await waitForCard(
         context,
         backend,
@@ -374,6 +433,7 @@ test.describe.serial("private chat card solo desktop", () => {
       expect(restored.canUndo).toBe(false);
       await expect(panel.getByText("Only card", { exact: true })).toBeVisible({ timeout: 30_000 });
       await expect(panel.getByRole("button", { name: "Card actions" })).toBeVisible();
+      expect(await panel.evaluate((element) => element.matches(":focus-visible"))).toBe(false);
 
       await chooseCardAction(page, panel, "Remove");
       const removedAgain = await waitForCard(
@@ -384,6 +444,40 @@ test.describe.serial("private chat card solo desktop", () => {
         "Remove works again after the card returned",
       );
       expect(removedAgain.canUndo).toBe(true);
+      const keyboardUndo = page
+        .getByTestId("chat-card-panel")
+        .getByRole("button", { name: "Undo" });
+      let undoReachedByTab = false;
+      for (let index = 0; index < 80; index += 1) {
+        await page.keyboard.press("Tab");
+        undoReachedByTab = await keyboardUndo.evaluate(
+          (button) => button === document.activeElement,
+        );
+        if (undoReachedByTab) break;
+      }
+      expect(undoReachedByTab).toBe(true);
+      await page.keyboard.press("Enter");
+      const restoredByKeyboard = await waitForCard(
+        context,
+        backend,
+        workspace.workspaceId,
+        (state) =>
+          !state.pending && state.card?.title === "Only card" && state.last?.status === "restored",
+        "keyboard Undo must restore the card through its browser trial",
+      );
+      expect(restoredByKeyboard.canUndo).toBe(false);
+      await expect(panel.getByText("Only card", { exact: true })).toBeVisible({ timeout: 30_000 });
+      expect(await panel.evaluate((element) => element.matches(":focus-visible"))).toBe(true);
+
+      await chooseCardAction(page, panel, "Remove");
+      const removedForChatUndo = await waitForCard(
+        context,
+        backend,
+        workspace.workspaceId,
+        (state) => !state.pending && !state.card && state.last?.status === "removed",
+        "the card can be removed again after keyboard Undo",
+      );
+      expect(removedForChatUndo.canUndo).toBe(true);
       await expect(page.getByText("Card removed", { exact: true })).toBeVisible();
       await page.reload();
       await expect(page.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
@@ -393,7 +487,7 @@ test.describe.serial("private chat card solo desktop", () => {
       const chatUndo = (await sendAgentCommand(page, backend, chat, "undo_home_card_kandev", {
         requestId: `e2e-chat-undo-${Date.now()}`,
         id: chat.draftId,
-        baseSelection: removedAgain.revision,
+        baseSelection: removedForChatUndo.revision,
       })) as { pending?: unknown };
       expect(chatUndo.pending).toBeTruthy();
       const restoredByChat = await waitForCard(
@@ -562,6 +656,13 @@ test.describe.serial("private chat card solo desktop", () => {
       expect(lastWidePanelBox!.y + lastWidePanelBox!.height).toBeLessThanOrEqual(900);
       expect(await homeScroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
 
+      await page.setViewportSize({ width: 1440, height: 720 });
+      const lastWideActions = lastWidePanel.getByRole("button", { name: "Card actions" });
+      await lastWideActions.scrollIntoViewIfNeeded();
+      await expect(lastWideActions).toBeInViewport();
+      const lastWideActionsBox = await lastWideActions.boundingBox();
+      expect(lastWideActionsBox!.x + lastWideActionsBox!.width).toBeLessThanOrEqual(1440);
+
       await page.setViewportSize({ width: 1280, height: 720 });
       const scrollMetrics = await page.evaluate(() => ({
         documentHeight: document.documentElement.scrollHeight,
@@ -582,6 +683,7 @@ test.describe.serial("private chat card solo desktop", () => {
         await expect(rows).toHaveCount(6);
         await rows.nth(5).scrollIntoViewIfNeeded();
         await expect(rows.nth(5)).toBeInViewport();
+        await rows.nth(5).hover();
       });
       const six = await getCardState(context, backend, workspace.workspaceId);
       expect(six.cards?.filter((card) => card.card && !card.removed)).toHaveLength(6);

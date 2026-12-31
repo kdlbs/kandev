@@ -67,7 +67,7 @@ function PhoneCardRow({ snapshot, onOpen }: { snapshot: ChatCardSnapshot; onOpen
       data-testid="chat-card-row"
       aria-label={t("chatCardOpenCard", { title })}
       onClick={onOpen}
-      className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-md border border-border bg-card px-4 py-2 text-start text-sm font-medium text-card-foreground hover:bg-accent hover:text-accent-foreground"
+      className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-md border border-border bg-card px-4 py-2 text-start text-sm font-medium text-card-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
     >
       <span className="min-w-0 truncate">{title}</span>
       <IconChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -104,7 +104,7 @@ function cardIdentity(card: ChatCardSnapshot): string | undefined {
 
 function cardKey(card: ChatCardSnapshot, index: number): string {
   const id = cardIdentity(card);
-  return id ?? `card-${index}`;
+  return id || `card-${index}`;
 }
 
 function CardPanel({

@@ -14,7 +14,7 @@ import { TrialConfirmError, confirmTrialChange } from "./chat-card-confirm";
 import { requestUndo } from "./chat-card-undo";
 import { requestRemove, type RemoveResult } from "./chat-card-remove";
 import { changeChatCardPage, type PageMutationHost } from "./chat-card-page-controller";
-import { requestCardApproval } from "./chat-card-approval";
+import { answerChatCard, type ApprovalMutationHost } from "./chat-card-approval-controller";
 import { focusHomeComposer } from "./chat-card-focus";
 import {
   EMPTY_CHAT_CARD_SNAPSHOT,
@@ -116,6 +116,7 @@ function syncPendingPoll(session: Session): void {
   session.pollTimer = setTimeout(() => {
     session.pollTimer = null;
     if (!isLive(session) || !session.connected || !hasPending(session.state)) return;
+    session.refusedOperations = {};
     syncPendingPoll(session);
     void refreshChatCard();
   }, PENDING_POLL_MS);
@@ -171,6 +172,7 @@ export function startChatCard(options: {
     refreshQueued: false,
     runtimes: {},
     trial: null,
+    refusedOperations: {},
     removedOperations: {},
     removedPages: {},
     undoing: false,
@@ -180,7 +182,11 @@ export function startChatCard(options: {
     unsubscribeHint: null,
   };
   current = session;
-  session.unsubscribeHint = options.client?.on(CARD_EVENT, () => void refreshChatCard()) ?? null;
+  session.unsubscribeHint =
+    options.client?.on(CARD_EVENT, () => {
+      session.refusedOperations = {};
+      void refreshChatCard();
+    }) ?? null;
   publish({
     ...EMPTY_CHAT_CARD_SNAPSHOT,
     workspaceId: session.workspaceId,
@@ -228,15 +234,24 @@ function syncPending(session: Session, next: ChatCardState): void {
     const stillPending = entries.some(
       (entry) => entry.pending?.operation === session.trial?.operation,
     );
-    if (!stillPending) session.trial = null;
+    if (!stillPending) {
+      session.trial.abort.abort();
+      session.trial = null;
+    }
+  }
+  for (const operation of Object.keys(session.refusedOperations)) {
+    if (!entries.some((entry) => entry.pending?.operation === operation)) {
+      delete session.refusedOperations[operation];
+    }
   }
 }
 
-const moduleHost: ModuleRuntimeHost & PageMutationHost = {
+const moduleHost: ModuleRuntimeHost & PageMutationHost & ApprovalMutationHost = {
   isCurrentToken,
   publishSession,
   loseAccess,
   applyServerState,
+  applyMutationReply,
   maybeStartTrial,
   hasPending,
   refresh: () => void refreshChatCard(),
@@ -248,6 +263,13 @@ function applyServerState(session: Session, next: ChatCardState): void {
   session.state = next;
   syncPending(session, next);
   syncCardModules(session, next, moduleHost);
+}
+
+function applyMutationReply(session: Session, next: ChatCardState): void {
+  session.stateRequest += 1;
+  if (session.refreshing) session.refreshQueued = true;
+  applyServerState(session, next);
+  void refreshChatCard();
 }
 
 async function refreshChatCard(): Promise<void> {
@@ -304,7 +326,7 @@ async function failTrial(
     });
     if (!isCurrentToken(session, token)) return;
     if (session.trial?.operation === operation) session.trial = null;
-    applyServerState(session, state);
+    applyMutationReply(session, state);
     publishSession(session);
     maybeStartTrial(session, state);
   } catch (_error) {
@@ -330,20 +352,9 @@ async function recoverRefusedTrial(
   token: number,
   trial: TrialRun,
 ): Promise<void> {
-  if (session.trial === trial) session.trial = null;
-  let next: ChatCardState | null = null;
-  try {
-    next = await fetchCardState(session.workspaceId);
-  } catch (error) {
-    if (isForbidden(error) && isCurrentToken(session, token)) loseAccess(session);
-  }
-  if (!isCurrentToken(session, token)) return;
-  if (next) {
-    applyServerState(session, next);
-    publishSession(session);
-    maybeStartTrial(session, next);
-    return;
-  }
+  if (!isCurrentToken(session, token) || session.trial !== trial) return;
+  session.refusedOperations[trial.operation] = true;
+  session.trial = null;
   publishSession(session);
   void refreshChatCard();
 }
@@ -370,6 +381,8 @@ async function runTrial(session: Session, token: number, pending: ChatCardPendin
   } catch {
     if (!isCurrentToken(session, token) || session.trial !== trial) return;
   }
+  if (!isCurrentToken(session, token) || session.trial !== trial || trial.abort.signal.aborted)
+    return;
   if (!entry) {
     await failTrial(session, claim.operation, claim.handle, "load");
     void refreshChatCard();
@@ -407,7 +420,7 @@ async function runTrialModule(session: Session, step: TrialStep): Promise<void> 
     runtime.component = component;
     runtime.moduleFailure = null;
     if (confirmed) {
-      applyServerState(session, confirmed);
+      applyMutationReply(session, confirmed);
       publishSession(session);
       maybeStartTrial(session, confirmed);
       return;
@@ -424,7 +437,7 @@ async function runTrialModule(session: Session, step: TrialStep): Promise<void> 
     if (error instanceof TrialConfirmError) {
       session.trial = null;
       if (error.state) {
-        applyServerState(session, error.state);
+        applyMutationReply(session, error.state);
         publishSession(session);
         maybeStartTrial(session, error.state);
       }
@@ -439,7 +452,11 @@ async function runTrialModule(session: Session, step: TrialStep): Promise<void> 
 function maybeStartTrial(session: Session, state: ChatCardState): void {
   if (session.trial || !session.connected) return;
   const entry = normalizeCardEntries(state).find(
-    (item) => item.pending && !item.pending.needsApproval && !item.pending.claimed,
+    (item) =>
+      item.pending &&
+      !item.pending.needsApproval &&
+      !item.pending.claimed &&
+      !session.refusedOperations[item.pending.operation],
   );
   const pending = entry?.pending;
   if (!entry || !pending) return;
@@ -457,26 +474,20 @@ function maybeStartTrial(session: Session, state: ChatCardState): void {
 }
 
 function applyUndoResult(session: Session, next: ChatCardState, id: string): boolean {
-  applyServerState(session, next);
+  applyMutationReply(session, next);
   const entries = normalizeCardEntries(next);
   const after = entries.find((entry) => entry.id === id);
   if (!after) {
-    if (hasPending(next)) {
-      publishSession(session);
-      return false;
-    }
     delete session.removedOperations[id];
-    if (entries.length <= 1) session.removedOperations = {};
-    else {
-      for (const entry of entries) {
-        if (!entry.card && !entry.pending && entry.last?.status === "removed") {
-          delete session.removedOperations[entry.id];
-        }
-      }
+    if (entries.length === 1 && !entries[0]?.id) delete session.removedOperations[""];
+    const entryIds = new Set(entries.map((entry) => entry.id));
+    for (const removedId of Object.keys(session.removedOperations)) {
+      if (!entryIds.has(removedId)) delete session.removedOperations[removedId];
     }
     publishSession(session);
-    if (!entries.some((entry) => entry.card || entry.pending)) focusHomeComposer();
-    return true;
+    if (!hasPending(next) && !entries.some((entry) => entry.card || entry.pending))
+      focusHomeComposer();
+    return !hasPending(next);
   }
   if (!after.card && !after.pending && after.last?.status === "removed") {
     delete session.removedOperations[id];
@@ -491,6 +502,7 @@ function applyUndoResult(session: Session, next: ChatCardState, id: string): boo
 function undoTarget(session: Session, id?: string): ChatCardEntry | null {
   const entries = normalizeCardEntries(session.state);
   if (id) return entries.find((entry) => entry.id === id) ?? null;
+  if (entries.length > 1) return null;
   return entries.find((entry) => entry.canUndo) ?? entries[0] ?? null;
 }
 
@@ -526,7 +538,6 @@ export async function undoChatCard(id?: string): Promise<void> {
   if (next) {
     if (applyUndoResult(session, next, target.id)) return;
     maybeStartTrial(session, next);
-    if (!hasPending(next)) void refreshChatCard();
     return;
   }
   publishSession(session);
@@ -538,10 +549,13 @@ function removeSelection(
   id?: string,
 ): { id: string; removeId: string; revision: number } | null {
   const entries = normalizeCardEntries(session.state);
-  const entry = id
-    ? entries.find((item) => item.id === id)
-    : (entries.find((item) => item.card || item.pending) ?? entries[0]);
-  const removeId = entry?.card?.id ?? entry?.pending?.target.id ?? entry?.id;
+  let entry: ChatCardEntry | undefined;
+  if (id) {
+    entry = entries.find((item) => item.id === id);
+  } else if (entries.length <= 1) {
+    entry = entries.find((item) => item.card || item.pending) ?? entries[0];
+  }
+  const removeId = entry?.id;
   if (!entry || !removeId) return null;
   return { id: entry.id, removeId, revision: entry.revision };
 }
@@ -558,10 +572,9 @@ function finishRemove(session: Session, result: RemoveResult): void {
     void refreshChatCard();
     return;
   }
-  applyServerState(session, next);
+  applyMutationReply(session, next);
   publishSession(session);
   maybeStartTrial(session, next);
-  if (!hasPending(next)) void refreshChatCard();
 }
 
 export async function removeChatCard(id?: string): Promise<void> {
@@ -585,48 +598,21 @@ export async function setChatCardPage(id: string, page: boolean): Promise<void> 
   return changeChatCardPage(current, id, page, moduleHost);
 }
 
-function approvalTarget(session: Session | null, id?: string): ChatCardEntry | null {
-  if (!session) return null;
-  const entries = normalizeCardEntries(session.state);
-  const pendingMatches = entries.filter((entry) => entry.pending?.needsApproval);
-  if (id) return pendingMatches.find((entry) => entry.id === id) ?? null;
-  return pendingMatches[0] ?? null;
-}
-
-async function answerChatCard(decision: "allow" | "decline", id?: string): Promise<void> {
-  const session = current;
-  const target = approvalTarget(session, id);
-  const pending = target?.pending;
-  if (!session || !session.connected || !pending?.needsApproval || session.answering) return;
-  session.answering = true;
-  publishSession(session);
-  const token = session.token;
-  const result = await requestCardApproval(decision, session.workspaceId, pending.operation);
-  if (!isCurrentToken(session, token)) return;
-  session.answering = false;
-  if (result.forbidden) {
-    loseAccess(session);
-    return;
-  }
-  const next = result.state;
-  if (!next) {
-    publishSession(session);
-    void refreshChatCard();
-    return;
-  }
-  applyServerState(session, next);
-  publishSession(session);
-  maybeStartTrial(session, next);
-}
-
-export const allowChatCard = (id?: string): Promise<void> => answerChatCard("allow", id);
-export const declineChatCard = (id?: string): Promise<void> => answerChatCard("decline", id);
+export const allowChatCard = (id?: string): Promise<void> =>
+  answerChatCard(current, "allow", id, moduleHost);
+export const declineChatCard = (id?: string): Promise<void> =>
+  answerChatCard(current, "decline", id, moduleHost);
 
 export function dismissRemovedCard(id?: string): void {
   const session = current;
   if (!session) return;
   if (id) delete session.removedOperations[id];
-  else session.removedOperations = {};
+  else {
+    const entries = normalizeCardEntries(session.state);
+    if (entries.length > 1) return;
+    if (entries.length === 1) delete session.removedOperations[entries[0]!.id];
+    else return;
+  }
   publishSession(session);
 }
 

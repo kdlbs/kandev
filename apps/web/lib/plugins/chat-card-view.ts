@@ -64,6 +64,7 @@ function entryBase(
     accountId: input.accountId,
     state: input.state,
     card: entry.card ?? null,
+    pending: entry.pending,
     title: snapshotTitle(entry, runtime),
     component: null,
     canUndo: false,
