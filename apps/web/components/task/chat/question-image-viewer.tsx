@@ -1,14 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
+} from "react";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@kandev/ui/dialog";
 import { Button } from "@kandev/ui/button";
 import { useTranslation } from "react-i18next";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useClarificationEscapeGuard } from "@/hooks/use-clarification-escape-guard";
-import { swipeDirection } from "@/lib/question-review/viewport";
 import { cn } from "@/lib/utils";
+import {
+  ImageGalleryCounter,
+  ImageGalleryHandles,
+  imageGalleryStepForKey,
+  isGalleryCanvasTarget,
+  useImageGallerySwipe,
+} from "./image-gallery-controls";
 import {
   useGalleryRegistration,
   useQuestionImageGallery,
@@ -96,6 +108,19 @@ export function QuestionImageViewer({ src, alt, imageId, onInspectionChange }: P
   );
 }
 
+function handleViewerKeyDown(
+  event: ReactKeyboardEvent<HTMLDivElement>,
+  actualSize: boolean,
+  onStep: (direction: 1 | -1) => void,
+) {
+  event.stopPropagation();
+  const actualSizeCanvas = actualSize && isGalleryCanvasTarget(event.target);
+  const step = imageGalleryStepForKey(event, actualSizeCanvas);
+  if (!step) return;
+  event.preventDefault();
+  onStep(step);
+}
+
 function QuestionImageViewerDialog({
   triggerRef,
   position,
@@ -119,16 +144,7 @@ function QuestionImageViewerDialog({
       enterConfirms={false}
       aria-describedby={undefined}
       onEscapeKeyDown={(event) => event.stopPropagation()}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key] as 1 | -1 | undefined;
-        const scrolling =
-          actualSize && event.target instanceof HTMLElement && event.target.dataset.canvas;
-        if (step && !scrolling) {
-          event.preventDefault();
-          onStep(step);
-        }
-      }}
+      onKeyDown={(event) => handleViewerKeyDown(event, actualSize, onStep)}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
         (position.items[position.index]?.trigger.current ?? triggerRef.current)?.focus();
@@ -160,7 +176,7 @@ function QuestionImageViewerDialog({
           </Button>
         </DialogClose>
       </div>
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className="group/gallery relative flex min-h-0 flex-1 flex-col">
         <ImageCanvas
           src={position.current.url}
           alt={position.current.alt}
@@ -168,7 +184,11 @@ function QuestionImageViewerDialog({
           onSwipe={actualSize ? undefined : onStep}
         />
         {gallery && (
-          <GalleryHandles items={position.items} index={position.index} onStep={onStep} />
+          <ImageGalleryHandles
+            index={position.index}
+            total={position.items.length}
+            onStep={onStep}
+          />
         )}
       </div>
       <div
@@ -182,7 +202,14 @@ function QuestionImageViewerDialog({
         ) : (
           <SizeButtons actualSize={actualSize} onChange={setActualSize} />
         )}
-        {gallery && <GalleryCounter items={position.items} index={position.index} />}
+        {gallery && (
+          <ImageGalleryCounter
+            index={position.index}
+            total={position.items.length}
+            name={position.items[position.index]?.name}
+            hasLabel={position.items[position.index]?.hasLabel}
+          />
+        )}
       </div>
     </DialogContent>
   );
@@ -220,67 +247,6 @@ function SizeButtons({
   );
 }
 
-const handleClass =
-  "absolute top-1/2 z-10 flex h-16 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-background/70 text-foreground shadow-sm backdrop-blur-sm transition-opacity opacity-70 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-0 max-md:h-12 max-md:w-12";
-
-/** Large Previous and Next handles over the image edges. */
-function GalleryHandles({
-  items,
-  index,
-  onStep,
-}: {
-  items: readonly GalleryItem[];
-  index: number;
-  onStep: (direction: 1 | -1) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <button
-        type="button"
-        className={cn(handleClass, "left-2")}
-        disabled={index === 0}
-        aria-label={t("task:questionImagePrevious")}
-        data-testid="question-image-previous"
-        onClick={() => onStep(-1)}
-      >
-        <IconChevronLeft className="h-6 w-6" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        className={cn(handleClass, "right-2")}
-        disabled={index === items.length - 1}
-        aria-label={t("task:questionImageNext")}
-        data-testid="question-image-next"
-        onClick={() => onStep(1)}
-      >
-        <IconChevronRight className="h-6 w-6" aria-hidden="true" />
-      </button>
-    </>
-  );
-}
-
-function GalleryCounter({ items, index }: { items: readonly GalleryItem[]; index: number }) {
-  const { t } = useTranslation();
-  const item = items[index];
-  const counter = item.hasLabel
-    ? t("task:questionImageCounterNamed", {
-        name: item.name,
-        index: index + 1,
-        total: items.length,
-      })
-    : t("task:questionImageCounter", { index: index + 1, total: items.length });
-  return (
-    <span
-      className="ml-auto text-xs tabular-nums"
-      aria-live="polite"
-      data-testid="question-image-counter"
-    >
-      {counter}
-    </span>
-  );
-}
-
 function ImageCanvas({
   src,
   alt,
@@ -293,7 +259,7 @@ function ImageCanvas({
   onSwipe?: (direction: 1 | -1) => void;
 }) {
   const { t } = useTranslation();
-  const start = useRef<{ id: number; x: number; y: number } | null>(null);
+  const { onPointerDown, onPointerUp } = useImageGallerySwipe(onSwipe);
   return (
     <div
       className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-md bg-muted/40"
@@ -302,18 +268,8 @@ function ImageCanvas({
       data-canvas="true"
       aria-label={t("task:questionImageCanvas")}
       data-testid="question-image-canvas"
-      onPointerDown={(event) => {
-        start.current = onSwipe
-          ? { id: event.pointerId, x: event.clientX, y: event.clientY }
-          : null;
-      }}
-      onPointerUp={(event) => {
-        const origin = start.current;
-        start.current = null;
-        if (!origin || origin.id !== event.pointerId || !onSwipe) return;
-        const direction = swipeDirection(event.clientX - origin.x, event.clientY - origin.y);
-        if (direction !== 0) onSwipe(direction);
-      }}
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
     >
       <div
         className={cn(

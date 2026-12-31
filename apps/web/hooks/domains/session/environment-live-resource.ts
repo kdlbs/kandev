@@ -40,12 +40,14 @@ const EMPTY_SNAPSHOT: EnvironmentLiveSnapshot = {
   notFound: false,
 };
 const ACTIVE_INTERVAL_MS = 3000;
-const BACKGROUND_INTERVAL_MS = 7000;
+const BACKGROUND_INTERVAL_MS = 30_000;
 
 type Registry = {
   requester: EnvironmentLiveRequester;
   fallbackEntries: Map<string, Entry>;
   storeEntries: WeakMap<object, Map<string, Entry>>;
+  mountedEntries: Set<Entry>;
+  visibilityHandler: (() => void) | null;
 };
 
 function entriesFor(registry: Registry, owner: object | null, create: boolean) {
@@ -115,6 +117,35 @@ function stopTimer(entry: Entry): void {
   entry.intervalMs = null;
 }
 
+function isDocumentHidden(): boolean {
+  return typeof document !== "undefined" && document.visibilityState === "hidden";
+}
+
+function syncMountedEntry(registry: Registry, entry: Entry): void {
+  if (entry.consumers.size > 0) {
+    registry.mountedEntries.add(entry);
+    if (!registry.visibilityHandler && typeof document !== "undefined") {
+      registry.visibilityHandler = () => {
+        if (document.visibilityState !== "visible") return;
+        for (const mounted of registry.mountedEntries) {
+          void loadEntry(registry, mounted);
+        }
+      };
+      document.addEventListener("visibilitychange", registry.visibilityHandler);
+    }
+    return;
+  }
+  registry.mountedEntries.delete(entry);
+  if (
+    registry.mountedEntries.size === 0 &&
+    registry.visibilityHandler &&
+    typeof document !== "undefined"
+  ) {
+    document.removeEventListener("visibilitychange", registry.visibilityHandler);
+    registry.visibilityHandler = null;
+  }
+}
+
 function retireIfUnused(registry: Registry, entry: Entry): void {
   if (entry.consumers.size !== 0 || entry.request) return;
   const entries = entriesFor(registry, entry.owner, false);
@@ -139,6 +170,7 @@ function updateTimer(registry: Registry, entry: Entry): void {
   stopTimer(entry);
   entry.intervalMs = intervalMs;
   entry.timer = setInterval(() => {
+    if (isDocumentHidden()) return;
     void loadEntry(registry, entry);
   }, intervalMs);
 }
@@ -190,6 +222,8 @@ export function createEnvironmentLiveResource(
     requester,
     fallbackEntries: new Map(),
     storeEntries: new WeakMap(),
+    mountedEntries: new Set(),
+    visibilityHandler: null,
   };
   return {
     getSnapshot(
@@ -211,6 +245,7 @@ export function createEnvironmentLiveResource(
       const entry = entryFor(registry, owner, taskId, sessionId);
       entry.consumers.set(consumerId, active);
       entry.listeners.set(consumerId, listener);
+      syncMountedEntry(registry, entry);
       updateTimer(registry, entry);
       if (!entry.snapshot.response && !entry.snapshot.notFound && !entry.request) {
         void loadEntry(registry, entry);
@@ -218,6 +253,7 @@ export function createEnvironmentLiveResource(
       return () => {
         entry.consumers.delete(consumerId);
         entry.listeners.delete(consumerId);
+        syncMountedEntry(registry, entry);
         updateTimer(registry, entry);
         retireIfUnused(registry, entry);
       };

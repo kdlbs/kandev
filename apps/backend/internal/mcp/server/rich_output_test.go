@@ -170,7 +170,7 @@ func TestRichOutputToolDescriptionStaysFocusedAndDiscoverable(t *testing.T) {
 	s := New(&testBackend{}, "session-1", "task-1", 10005, newTestLogger(t), "", false, ModeTask)
 	tool := s.mcpServer.ListTools()[richOutputToolName].Tool
 
-	for _, phrase := range []string{"FilePreview image: workspace-relative path", "graph", "plot", "KPI", "metrics"} {
+	for _, phrase := range []string{"FilePreview workspace-relative", "multi-repo: set repo", "graph", "plot", "KPI", "metrics"} {
 		assert.Contains(t, tool.Description, phrase)
 	}
 	for _, phrase := range []string{
@@ -178,10 +178,11 @@ func TestRichOutputToolDescriptionStaysFocusedAndDiscoverable(t *testing.T) {
 		"recorded checks",
 		"with data: call directly",
 		"No ASCII/SVG/HTML/separate app",
-		"Kandev owns axes/legends/tooltips/layout/style",
+		"Kandev owns axes/legend/tooltip/layout/style",
 		"CSV: workspace-relative",
-		"Markdown for small text tables",
-		"Label series with units",
+		"Small tables: Markdown",
+		"Label series: units",
+		"Callout{kind,title?,text}",
 	} {
 		assert.Contains(t, tool.Description, phrase)
 	}
@@ -199,7 +200,13 @@ func TestRichOutputToolDescriptionStaysFocusedAndDiscoverable(t *testing.T) {
 	compact.Write(compactBytes)
 	encoded = []byte(compact.String())
 	require.NotEmpty(t, encoded)
-	for _, phrase := range []string{"workspace-relative CSV", "x-axis", "numeric column"} {
+	for _, phrase := range []string{
+		"workspace-relative CSV",
+		"x-axis",
+		"numeric column",
+		"several repositories",
+		"path is then relative to that repository",
+	} {
 		assert.Contains(t, string(encoded), phrase)
 	}
 	assert.NotContains(t, string(encoded), `"examples"`)

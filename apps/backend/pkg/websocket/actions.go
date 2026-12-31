@@ -459,9 +459,10 @@ const (
 	// System maintenance jobs (VACUUM, factory reset, snapshot create/restore,
 	// disk walk). Broadcast to all connected clients so the System pages can
 	// render progress.
-	ActionSystemJobUpdate                 = "system.job.update"
-	ActionSystemStorageAnalysisUpdated    = "system.storage.analysis.updated"
-	ActionSystemAgentRuntimeStatusChanged = "system.agent_runtime.status_changed"
+	ActionSystemJobUpdate                  = "system.job.update"
+	ActionSystemStorageAnalysisUpdated     = "system.storage.analysis.updated"
+	ActionSystemDatabaseMaintenanceUpdated = "system.database.maintenance.updated"
+	ActionSystemAgentRuntimeStatusChanged  = "system.agent_runtime.status_changed"
 
 	// VS Code server actions
 	ActionVscodeStart    = "vscode.start"    // Start code-server for a session
@@ -783,6 +784,9 @@ const (
 	// ActionAutomationRunCreated is a workspace-scoped notification that a run
 	// was recorded, so open run pages refresh.
 	ActionAutomationRunCreated = "automation.run.created"
+	// ActionAutomationChanged is a workspace-scoped notification that an
+	// automation definition or its run history changed.
+	ActionAutomationChanged = "automation.changed"
 )
 
 // Error codes

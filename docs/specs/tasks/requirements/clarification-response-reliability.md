@@ -102,6 +102,35 @@ without entering their answers again.
   change shall preserve the same draft and question position. Answer retention
   shall not reset unrelated task panels or their pending focus state.
 
+### REQ-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-003: Answer keys follow the chat submit setting
+
+**Intent:** The chat submit setting names the key that sends. A question form in
+the same conversation shall not use, or show, a different one.
+
+**User story:** As a user who chose the key that submits chat messages, I want
+custom answers to use the same key, so that I do not send too early or press a
+shown key that does not send.
+
+#### Acceptance criteria
+
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-003.1:** When the submit setting
+  is Cmd/Ctrl+Enter, plain Enter in a custom answer shall add a line. It shall
+  neither save the answer, change the question, nor send the form.
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-003.2:** When the submit setting
+  is Cmd/Ctrl+Enter, that key in a custom answer shall save the answer and show
+  the next question while another question is unanswered. From the last question
+  it shall go back to the first unanswered one. It shall send the form when every
+  question has an answer.
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-003.3:** When the submit setting
+  is Enter, plain Enter shall save the answer and show the next question, or
+  send a single question. Cmd/Ctrl+Enter shall send a complete form.
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-003.4:** With a hardware keyboard,
+  the shown keys shall match the setting and the platform: the submit key, the
+  key for a new line, and the key on the Send action of a single question.
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-003.5:** Under both settings,
+  Shift+Enter shall add a line, and an over-limit answer shall not be saved or
+  sent by any key. Touch devices shall keep Enter as a new line and Send as a button.
+
 ## Out of scope
 
 - Changing current-turn authority, detached-resume semantics, or the durable

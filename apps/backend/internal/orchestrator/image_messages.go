@@ -26,7 +26,7 @@ func (s *Service) persistImageMessage(ctx context.Context, payload *agentruntime
 	if payload.Data.ParentToolCallID != "" {
 		metadata["parent_tool_call_id"] = payload.Data.ParentToolCallID
 	}
-	if err := s.messageCreator.CreateSessionMessageIdempotent(ctx, payload.Data.MessageID, payload.TaskID, "", payload.SessionID, "message", turnID, metadata, false); err != nil {
+	if err := s.messageCreator.CreateSessionMessageIdempotent(withStreamRowEventTime(ctx, payload), payload.Data.MessageID, payload.TaskID, "", payload.SessionID, "message", turnID, metadata, false); err != nil {
 		s.logger.Error("failed to persist image message", zap.Error(err))
 	}
 }

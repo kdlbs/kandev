@@ -25,9 +25,13 @@ import { MobileQuickActions } from "@/components/kanban/mobile-listing-menu-acti
 import { StatusSurfaceMetrics } from "@/components/system-metrics/status-surface-metrics";
 import { useAppStore } from "@/components/state-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useBackDismiss } from "@/hooks/use-back-dismiss";
 import { useInOffice } from "@/hooks/use-in-office";
 import { usePathname } from "@/lib/routing/client-router";
-import { useHasSavedSidebarLayout } from "@/hooks/domains/sidebar/use-sidebar-layout-navigation";
+import {
+  useHasSavedSidebarLayout,
+  useSidebarLayoutNavigation,
+} from "@/hooks/domains/sidebar/use-sidebar-layout-navigation";
 import { AppNavSections, useAppNavDialogs } from "./app-nav-sections";
 import { MobileAutomationsSection } from "./mobile-automations-section";
 import { MobileCoordinatorsSection } from "./mobile-coordinators-section";
@@ -97,6 +101,7 @@ export function AppNavSheet(props: AppNavSheetProps) {
     },
     [props.onOpenChange, props.open],
   );
+  useBackDismiss(isMobile && open, setOpen);
   const opener = useRef<HTMLButtonElement | null>(null);
   const restoreFocus = useRef(true);
   const close = useCallback(() => setOpen(false), []);
@@ -298,7 +303,7 @@ function NavigationWorkspacePicker({ close }: { close: () => void }) {
       <AppSidebarWorkspacePicker
         modal={false}
         onActionComplete={close}
-        triggerClassName="min-h-11 w-full flex-none"
+        triggerClassName="phone-action w-full flex-none"
         triggerTestId="mobile-workspace-trigger"
         chevronTestId="mobile-workspace-trigger-chevron"
         itemTestIdPrefix="mobile-workspace-item"
@@ -334,13 +339,14 @@ function MobileNavigationHeader({
           <Button
             asChild
             type="button"
-            variant="outline"
-            className="min-h-11 shrink-0 gap-2 px-2.5"
+            variant="ghost"
+            size="icon"
+            className="phone-action shrink-0"
+            aria-label={t("settings:sidebarCustomize")}
             data-testid="mobile-customize-sidebar-button"
           >
             <Link href={SIDEBAR_LAYOUT_TAB_HREF} onClick={close}>
               <IconLayoutList className="size-4 shrink-0" aria-hidden />
-              <span>{t("settings:sidebarCustomize")}</span>
             </Link>
           </Button>
         )}
@@ -349,7 +355,7 @@ function MobileNavigationHeader({
             type="button"
             variant="ghost"
             size="icon"
-            className="size-11 shrink-0"
+            className="phone-action shrink-0"
             aria-label={t("common:close")}
           >
             <IconX className="size-4" aria-hidden />
@@ -454,6 +460,29 @@ function MobileTaskOutlet({ close, listContext }: { close: () => void; listConte
   return <section ref={element} data-testid="mobile-navigation-tasks" />;
 }
 
+function DefaultMobileAutomations({
+  workspaceId,
+  close,
+}: {
+  workspaceId: string;
+  close: () => void;
+}) {
+  const navigation = useSidebarLayoutNavigation();
+  return (
+    <MobileAutomationsSection
+      workspaceId={workspaceId}
+      onNavigate={close}
+      automations={navigation.automations}
+      definitionsLoading={navigation.definitionsLoading}
+      definitionsError={navigation.definitionsError}
+      summaries={navigation.summaries}
+      summariesLoading={navigation.summariesLoading}
+      summariesError={navigation.summariesError}
+      refresh={navigation.refresh}
+    />
+  );
+}
+
 function NavigationAutomations({
   isMobile,
   open,
@@ -472,7 +501,7 @@ function NavigationAutomations({
   return (
     <>
       <MobileCoordinatorsSection onNavigate={close} />
-      <MobileAutomationsSection key={workspaceId} workspaceId={workspaceId} onNavigate={close} />
+      <DefaultMobileAutomations key={workspaceId} workspaceId={workspaceId} close={close} />
     </>
   );
 }

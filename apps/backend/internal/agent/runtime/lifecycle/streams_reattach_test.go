@@ -229,7 +229,7 @@ func TestScheduleStreamReattachReportsDisconnectWhenExhausted(t *testing.T) {
 	}, nil, nil)
 	t.Cleanup(sm.Wait)
 	sm.reattachBackoff = []time.Duration{time.Millisecond, time.Millisecond}
-	require.True(t, sm.scheduleStreamReattach(execution, errStreamDrop, 0))
+	require.True(t, sm.scheduleStreamReattach(execution, errStreamDrop, 0, streamRecoveryStarterDrop))
 	select {
 	case err := <-reported:
 		require.ErrorIs(t, err, errStreamDrop)
@@ -241,8 +241,8 @@ func TestScheduleStreamReattachReportsDisconnectWhenExhausted(t *testing.T) {
 func TestStreamDropReattachSkipsNonTransportCauses(t *testing.T) {
 	sm := newReattachTestManager(t)
 	execution := &AgentExecution{ID: "exec", DeliveryMode: DurableDeliveryV1}
-	require.False(t, sm.scheduleStreamReattach(execution, nil, 0))
-	require.False(t, sm.scheduleStreamReattach(execution, fmt.Errorf("%w: x", ErrUncertainPromptDelivery), 0))
-	require.False(t, sm.scheduleStreamReattach(execution, errDeliveryReplayReconciled, 0))
-	require.False(t, sm.scheduleStreamReattach(execution, errors.New("durable agent event processing failed"), 0))
+	require.False(t, sm.scheduleStreamReattach(execution, nil, 0, streamRecoveryStarterDrop))
+	require.False(t, sm.scheduleStreamReattach(execution, fmt.Errorf("%w: x", ErrUncertainPromptDelivery), 0, streamRecoveryStarterDrop))
+	require.False(t, sm.scheduleStreamReattach(execution, errDeliveryReplayReconciled, 0, streamRecoveryStarterDrop))
+	require.True(t, sm.scheduleStreamReattach(execution, errors.New("durable agent event processing failed"), 0, streamRecoveryStarterDrop))
 }

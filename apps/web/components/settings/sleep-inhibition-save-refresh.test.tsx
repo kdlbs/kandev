@@ -10,6 +10,7 @@ import type {
   SessionCapacitySettingsResponse,
   SleepInhibitionResponse,
 } from "@/lib/types/system";
+import type { TaskMemorySettingsResponse } from "@/lib/types/system-task-memory";
 import { clearNavigationBlockerForTests } from "@/lib/routing/navigation-guard";
 import { SleepInhibitionSettings } from "./sleep-inhibition-settings";
 import { TaskBehaviorSettings } from "./task-behavior-settings";
@@ -55,6 +56,15 @@ const queue: MessageQueueSettingsResponse = {
 const capacity: SessionCapacitySettingsResponse = {
   settings: { enabled: false, max_sessions: 2 },
   effective: { enabled: false, max_sessions: 2, source: "default", locked: false },
+};
+const taskMemory: TaskMemorySettingsResponse = {
+  settings: { mode: "off", custom_gib: 0, remote: false },
+  usable_bytes: 0,
+  automatic_bytes: 0,
+  effective_bytes: null,
+  state: "off",
+  reason: "",
+  kill_count: null,
 };
 function snapshot(enabled = false, active = false): SleepInhibitionResponse {
   return { settings: { enabled }, status: { platform: "linux", supported: true, active } };
@@ -152,6 +162,7 @@ beforeEach(() => {
   transport.mockImplementation((url: string, options?: ApiRequestOptions) => {
     if (url === "/api/v1/system/message-queue/settings") return Promise.resolve(queue);
     if (url === "/api/v1/system/session-capacity/settings") return Promise.resolve(capacity);
+    if (url === "/api/v1/system/task-memory/settings") return Promise.resolve(taskMemory);
     if (url !== "/api/v1/system/sleep-inhibition")
       throw new Error(`Unexpected actual consumer transport: ${url}`);
     return new Promise<SleepInhibitionResponse>((resolve, reject) => {

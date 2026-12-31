@@ -63,7 +63,14 @@ describe("message favorites storage", () => {
 
 describe("last focused session storage", () => {
   beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("keeps the last focused session available outside the current tab", () => {
+    setStoredLastSession("task-a", "session-a");
     window.sessionStorage.clear();
+
+    expect(getStoredLastSession("task-a")).toBe("session-a");
   });
 
   it("removes only the deleted task's last focused session", () => {

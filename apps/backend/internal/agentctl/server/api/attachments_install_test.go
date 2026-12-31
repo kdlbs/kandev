@@ -193,7 +193,7 @@ func TestMaterializeAttachment_FailedFallbackCleansAndLogs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := part.Write([]byte("private")); err != nil {
+	if _, err := part.Write([]byte("s3cr3t!")); err != nil {
 		t.Fatal(err)
 	}
 	if err := writer.Close(); err != nil {
@@ -216,7 +216,7 @@ func TestMaterializeAttachment_FailedFallbackCleansAndLogs(t *testing.T) {
 		t.Fatalf("storage error logs = %d", len(logs))
 	}
 	cause, ok := logs[0].ContextMap()["error"].(string)
-	if !ok || !strings.Contains(cause, syscall.EPERM.Error()) || strings.Contains(cause, "private") {
+	if !ok || !strings.Contains(cause, syscall.EPERM.Error()) || strings.Contains(cause, "s3cr3t!") {
 		t.Fatalf("logged cause = %q", cause)
 	}
 }

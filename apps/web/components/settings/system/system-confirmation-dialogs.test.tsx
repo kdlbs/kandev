@@ -37,6 +37,7 @@ vi.mock("@/lib/api/domains/system-api", () => ({
 
 vi.mock("@/hooks/domains/system/use-system-jobs", () => ({
   useSystemJob: () => restoreDialogTestState.job,
+  useTrackedSystemJob: () => restoreDialogTestState.job,
   useSystemJobs: () => [],
 }));
 

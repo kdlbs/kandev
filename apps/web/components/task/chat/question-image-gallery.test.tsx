@@ -60,11 +60,13 @@ describe("thumbnail inspector gallery", () => {
     expect(within(dialog).getByTestId(COUNTER).textContent).toBe("2 of 3");
     fireEvent.click(within(dialog).getByTestId(NEXT));
     expect(within(dialog).getByRole("img").getAttribute("src")).toBe("blob:alt");
-    expect(within(dialog).getByTestId(NEXT)).toHaveProperty("disabled", true);
+    expect(within(dialog).getByTestId(NEXT).getAttribute("aria-disabled")).toBe("true");
     fireEvent.keyDown(dialog, { key: "ArrowLeft" });
     fireEvent.keyDown(dialog, { key: "ArrowLeft" });
     expect(within(dialog).getByTestId(COUNTER).textContent).toBe("before, 1 of 3");
-    expect(within(dialog).getByTestId("question-image-previous")).toHaveProperty("disabled", true);
+    expect(
+      within(dialog).getByTestId("question-image-previous").getAttribute("aria-disabled"),
+    ).toBe("true");
   });
 
   it("returns focus to the thumbnail of the image that was showing", async () => {

@@ -121,17 +121,19 @@ registration order. It uses the read group in `Service.RegisterRoutes`, like
 ```
 
 `started_at` is null without a run. `shrink` is described in
-[Shrink suggestion](#shrink-suggestion). A poll is enough for slowly changing
-values, so this adds no WebSocket event, store slice, or boot payload field.
+[Shrink suggestion](#shrink-suggestion). A content-free event
+starts and ends client polling, as [Idle live updates](../../platform/system-design/idle-live-updates.md#maintenance-progress)
+defines. There is no store slice or boot payload field.
 
 ## Notice
 
 `useMaintenanceProgress` is one TanStack Query with the identity key pattern from
 `system-info-query.ts`. The key includes the boot ID. It polls every 5 seconds
-while any operation is not `idle`, and every 10 seconds otherwise or after an
-error. A run is shown after 30 seconds, so a 10-second read catches a run that
-starts between reads and lasts about 35 seconds or longer. A shorter gap is
-possible; closing it needs a server push, which this design does not add. It does not poll in a hidden tab. A read error hides the notices, because
+while any operation is not `idle` or after an error, and not at all when every
+operation is `idle`. The start event and a reconnect cause a new read, so a run is
+shown by the first read after its 30-second threshold, at most 5 seconds later. A run that
+finishes before that read is not shown, and a maintenance event cancels an in-flight read,
+which discards its response. It does not poll in a hidden tab. A read error hides the notices, because
 the connection notice covers an unreachable backend.
 
 `AppNoticeRegion` adds one `MaintenanceProgressNotice` for each operation in

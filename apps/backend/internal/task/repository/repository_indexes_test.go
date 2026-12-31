@@ -30,10 +30,12 @@ func TestSQLiteRepository_CreatesPerformanceIndexes(t *testing.T) {
 
 	required := []string{
 		"idx_tasks_workspace_archived",
-		"idx_messages_metadata_tool_call_id",
-		"idx_messages_metadata_pending_id",
-		"idx_messages_metadata_pending_id_lookup",
-		"idx_messages_prompt_user_order",
+		"idx_messages_metadata_tool_call_id_partial",
+		"idx_messages_metadata_pending_id_partial",
+		"idx_messages_metadata_pending_id_lookup_ordered",
+		"idx_messages_prompt_order",
+		"idx_messages_prompt_user_order_partial",
+		"idx_messages_session_id",
 	}
 	for _, idx := range required {
 		if _, ok := indexNames[idx]; !ok {

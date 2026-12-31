@@ -18,6 +18,7 @@ export const TASK_BEHAVIOR_TARGET_TABS: Readonly<Record<string, TaskBehaviorTab>
   [targets.messageTimeDisplay]: "conversation",
   [targets.promptSuggestions]: "conversation",
   [targets.sessionCapacity]: "runtime",
+  [targets.taskMemory]: "runtime",
   [targets.messageQueue]: "runtime",
 };
 const CONTRIBUTOR_TABS: Readonly<Record<string, TaskBehaviorTab>> = {
@@ -38,6 +39,7 @@ const CONTRIBUTOR_TABS: Readonly<Record<string, TaskBehaviorTab>> = {
   "general-prompt-suggestions": "conversation",
   "general-prompt-suggestion-profile": "conversation",
   "system-session-capacity": "runtime",
+  "system-task-memory": "runtime",
   "system-message-queue": "runtime",
   "general-task-sleep-inhibition": "runtime",
 };

@@ -64,6 +64,10 @@ type taskTitleSessionClaimer interface {
 	ClaimTaskTitleSession(ctx context.Context, taskID, sessionID string) (bool, error)
 }
 
+type sessionStreamCatchUpOrchestrator interface {
+	CatchUpSessionStream(ctx context.Context, sessionID string) error
+}
+
 type correlatedSessionRecoveryProvider interface {
 	HasActiveSessionRecoveryForFailure(ctx context.Context, taskID, sessionID string, failure error) bool
 }
@@ -861,6 +865,17 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 		}
 		h.logger.Error("failed to authorize task and session", zap.Error(err))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to authorize message", nil)
+	}
+
+	// Recover delayed output before reading mutable session state or running
+	// turn-start hooks. The wait is bounded and never rejects the message.
+	if catchUp, ok := h.orchestrator.(sessionStreamCatchUpOrchestrator); ok {
+		if catchUpErr := catchUp.CatchUpSessionStream(admissionCtx, req.TaskSessionID); catchUpErr != nil {
+			h.logger.Debug("stream catch-up before message did not finish",
+				zap.String("task_id", req.TaskID),
+				zap.String("session_id", req.TaskSessionID),
+				zap.Error(catchUpErr))
+		}
 	}
 
 	if err := h.service.CanonicalizeCommentFiles(admissionCtx, req.TaskID, req.Attachments); err != nil {

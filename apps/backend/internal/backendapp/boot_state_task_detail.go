@@ -250,25 +250,64 @@ func resolveTaskDetailSessionID(task *taskmodels.Task, sessions []*taskmodels.Ta
 	if task == nil {
 		return ""
 	}
+	owned := make([]*taskmodels.TaskSession, 0, len(sessions))
 	for _, session := range sessions {
-		if session != nil && session.TaskID == task.ID && session.ID == requestedSessionID && requestedSessionID != "" {
+		if session == nil || session.TaskID != task.ID || session.ID == "" {
+			continue
+		}
+		owned = append(owned, session)
+	}
+	for _, session := range owned {
+		if session.ID == requestedSessionID && requestedSessionID != "" {
 			return session.ID
 		}
 	}
-	for _, session := range sessions {
-		if session != nil && session.TaskID == task.ID && session.IsPrimary {
-			if session.DefaultSessionID != "" {
-				return session.DefaultSessionID
-			}
-			return session.ID
+	var running, recent *taskmodels.TaskSession
+	for _, session := range owned {
+		if session.State == taskmodels.TaskSessionStateRunning && isMoreRecentlyActive(session, running) {
+			running = session
+		}
+		if session.LastActivityAt != nil && isMoreRecentlyActive(session, recent) {
+			recent = session
 		}
 	}
-	for _, session := range sessions {
-		if session != nil && session.TaskID == task.ID && session.ID != "" {
-			return session.ID
+	if running != nil {
+		return taskDetailSessionDestination(owned, running)
+	}
+	if recent != nil {
+		return taskDetailSessionDestination(owned, recent)
+	}
+	for _, session := range owned {
+		if session.IsPrimary {
+			return taskDetailSessionDestination(owned, session)
 		}
+	}
+	if len(owned) > 0 {
+		return taskDetailSessionDestination(owned, owned[0])
 	}
 	return ""
+}
+
+func taskDetailSessionDestination(sessions []*taskmodels.TaskSession, session *taskmodels.TaskSession) string {
+	for _, candidate := range sessions {
+		if candidate.ID == session.DefaultSessionID && candidate.TaskID == session.TaskID && session.DefaultSessionID != "" {
+			return candidate.ID
+		}
+	}
+	return session.ID
+}
+
+func isMoreRecentlyActive(candidate, current *taskmodels.TaskSession) bool {
+	if current == nil {
+		return true
+	}
+	if candidate.LastActivityAt == nil {
+		return current.LastActivityAt == nil && candidate.ID < current.ID
+	}
+	if current.LastActivityAt == nil || candidate.LastActivityAt.After(*current.LastActivityAt) {
+		return true
+	}
+	return candidate.LastActivityAt.Equal(*current.LastActivityAt) && candidate.ID < current.ID
 }
 
 func (b bootStateBuilder) taskDetailInitialState(

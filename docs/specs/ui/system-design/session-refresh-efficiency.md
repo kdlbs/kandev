@@ -42,8 +42,10 @@ maps to Editor and render lifecycle; `005` maps to PR feedback coordination;
 
 `GET /api/v1/task-sessions/:id` remains the full authorized session contract.
 After the existing service read and runtime DTO enrichment, the task handler
-serializes the exact response representation. It computes an opaque strong ETag
-from those bytes and sends it with private revalidation headers. The tag must
+serializes the response. It computes an opaque weak ETag from the displayable
+state and sends it with private revalidation headers. Without a storage advisory,
+the tag omits the storage observation times and ages, which nothing displays. An
+advisory includes them, so its staleness stays correct. The tag must
 include transient fields such as foreground activity, cancellation, parked
 state, steering, and pending action. The `updated_at` field alone is insufficient. The
 handler evaluates `If-None-Match` only after authorization and DTO assembly.
@@ -97,7 +99,7 @@ fields that can change without a new `updated_at` value.
 `fetchTaskEnvironmentLive(taskId)` through separate timers. A task-keyed,
 reference-counted client resource owns one in-flight request, the latest
 successful result, and one timer. Each consumer registers its requested mode:
-active uses the current 3-second cadence and background uses 7 seconds. The
+active uses a 3-second cadence and background uses 30 seconds (see [Idle live updates](../../platform/system-design/idle-live-updates.md)). The
 resource chooses the shortest live interval, then returns to background
 cadence when the active consumer releases. Mounting a second consumer joins an
 in-flight request and receives the same result. Manual refresh joins the

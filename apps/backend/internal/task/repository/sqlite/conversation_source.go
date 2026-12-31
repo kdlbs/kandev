@@ -415,7 +415,10 @@ func buildConversationMessagePageQuery(
 		query += " AND task_id = ?"
 		args = append(args, *req.TaskID)
 	}
-	if len(req.Authors) > 0 {
+	switch {
+	case userOnlyConversationAuthors(req.Authors):
+		query += " AND " + userAuthorFilterSQL
+	case len(req.Authors) > 0:
 		placeholders := make([]string, len(req.Authors))
 		for index, author := range req.Authors {
 			placeholders[index] = "?"
@@ -437,6 +440,18 @@ func buildConversationMessagePageQuery(
 	query += sqlLimitClause
 	args = append(args, limit+1)
 	return query, args
+}
+
+func userOnlyConversationAuthors(authors []string) bool {
+	if len(authors) == 0 {
+		return false
+	}
+	for _, author := range authors {
+		if author != string(models.MessageAuthorUser) {
+			return false
+		}
+	}
+	return true
 }
 
 func buildConversationTurnPageQuery(driver string, req models.ConversationTurnPageRequest, cursorStarted time.Time, cursorID string, limit int) (string, []interface{}) {

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { IconChevronRight, IconLayoutGrid, IconListDetails } from "@tabler/icons-react";
 import Link from "@/components/routing/app-link";
 import { PluginSlot } from "@/components/plugins/plugin-slot";
+import { usePluginActionRows } from "@/components/plugins/plugin-action-surface";
 import { useAppStore } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { usePathname } from "@/lib/routing/client-router";
@@ -31,6 +32,7 @@ export function AppSidebarWorkspaceActions(props: {
 }) {
   const { workspaceId, workspaceLabel, presentation } = props;
   const registry = usePluginRegistry();
+  const rows = usePluginActionRows();
   const hasRegistrations = registry.getSlotRegistrations("sidebar-workspace-actions").length > 0;
 
   const slotProps = useMemo<SidebarWorkspaceActionsSlotProps>(
@@ -47,6 +49,7 @@ export function AppSidebarWorkspaceActions(props: {
         presentation === "mobile"
           ? "min-w-0 max-w-full flex-wrap gap-2 [&_a:not([data-slot=surface-action])]:min-h-11 [&_a:not([data-slot=surface-action])]:min-w-11 [&_button:not([data-slot=surface-action])]:min-h-11 [&_button:not([data-slot=surface-action])]:min-w-11"
           : "min-w-0 max-w-full flex-wrap gap-1",
+        rows && "flex-col flex-nowrap items-stretch",
       )}
       data-sidebar-drag-exclude
       data-plugin-slot="sidebar-workspace-actions"

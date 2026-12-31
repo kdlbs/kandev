@@ -13,7 +13,7 @@ func TestIncrementalShellRetentionReduction(t *testing.T) {
 	metadata := map[string]any{"tool_call_id": "tool", "shell_output_storage": 1, "normalized": map[string]any{"kind": "shell_exec", "shell_exec": map[string]any{"command": "cmd", "output": map[string]any{"has_output": true, "stdout_bytes": 8192, "stderr_bytes": 0, "exit_code": 0}}}}
 	raw, err := json.Marshal(metadata)
 	require.NoError(t, err)
-	reduced, err := ReduceToolPayload("tool_execute", raw, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	reduced, err := ReduceToolPayload("tool_execute", raw, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), ToolPayloadRuleSetV1)
 	require.NoError(t, err)
 	require.Empty(t, reduced.Reason)
 	var after map[string]any
@@ -36,7 +36,7 @@ func TestIncrementalShellRetentionRemovesSmallStoredOutputs(t *testing.T) {
 			metadata := map[string]any{ShellOutputStorageKey: 1, "normalized": map[string]any{"kind": "shell_exec", "shell_exec": map[string]any{"command": "cmd", "output": map[string]any{"has_output": bytes > 0, "stdout_bytes": bytes, "stderr_bytes": 0}}}}
 			raw, err := json.Marshal(metadata)
 			require.NoError(t, err)
-			reduced, err := ReduceToolPayload("tool_execute", raw, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+			reduced, err := ReduceToolPayload("tool_execute", raw, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), ToolPayloadRuleSetV1)
 			require.NoError(t, err)
 			require.Empty(t, reduced.Reason, "removing retained output must not depend on receipt size")
 			var after map[string]any

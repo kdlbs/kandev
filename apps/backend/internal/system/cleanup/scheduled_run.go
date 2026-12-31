@@ -42,9 +42,9 @@ func newScheduledRun(
 }
 
 func selectionFromNewSchedule(schedule *ScheduleState, now time.Time) (NormalizedSelection, error) {
-	return NormalizeSelection(Selection{
+	return normalizeSelection(Selection{
 		Scope: schedule.Scope, Age: schedule.Age, Categories: schedule.Categories,
-	}, now)
+	}, now, schedule.RuleSetVersion)
 }
 
 func selectionFromLegacyRule(rule *ScheduleRule, now time.Time) (NormalizedSelection, error) {
@@ -66,9 +66,9 @@ func selectionFromLegacyRule(rule *ScheduleRule, now time.Time) (NormalizedSelec
 	if baseAge.Value == 0 {
 		baseAge = Age{Value: 30, Unit: AgeUnitDays}
 	}
-	return NormalizeSelection(Selection{
+	return normalizeSelection(Selection{
 		Scope: rule.Scope, Age: baseAge, Categories: categories,
-	}, now)
+	}, now, rule.RuleSetVersion)
 }
 
 func scheduleRunValid(r *record, run *Run) bool {

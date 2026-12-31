@@ -597,6 +597,7 @@ test-scripts:
 	@bash scripts/pr-state.test.sh
 	@bash scripts/pr-await.test.sh
 	@bash scripts/run-quiet.test.sh
+	@bash scripts/test-go-darwin.test.sh
 	@bash scripts/dev-prod-db-path.test.sh
 	@bash scripts/desktop-dev-env.test.sh
 	@bash scripts/opencode-code-review.test.sh

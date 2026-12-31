@@ -4,7 +4,9 @@ import type {
   WorkloadCapabilities,
   WorkloadRunObservation,
 } from "@/lib/types/background-work";
+import type { Message } from "@/lib/types/http";
 import {
+  countRecentUnknownWorkloads,
   filterWorkloadsByQuery,
   resolveInitialBackgroundWorkTab,
   selectActiveWorkloads,
@@ -138,5 +140,131 @@ describe("workload view selectors", () => {
     expect(filterWorkloadsByQuery(rows, "subagent").map((row) => row.work_id)).toEqual(["review"]);
     expect(filterWorkloadsByQuery(rows, "")).toEqual(rows);
     expect(filterWorkloadsByQuery(rows, "missing")).toEqual([]);
+  });
+});
+
+const OPENCODE_AGENT = "opencode-acp";
+const USER_TIME = "2026-12-30T10:00:00Z";
+const AFTER_USER_TIME = "2026-12-30T10:01:00Z";
+const AFTER_LIMIT_TIME = "2026-12-30T10:00:00.000001Z";
+const AGENT_TIME = "2026-12-30T10:05:00Z";
+
+function message(
+  authorType: Message["author_type"],
+  createdAt: string,
+): Pick<Message, "author_type" | "created_at"> {
+  return { author_type: authorType, created_at: createdAt };
+}
+
+function recentUnknownCount({
+  workloads,
+  messages = [message("user", USER_TIME), message("agent", AGENT_TIME)],
+  agentName = OPENCODE_AGENT,
+  commandWait = null,
+  processDetected = false,
+}: {
+  workloads: WorkloadRunObservation[];
+  messages?: ReturnType<typeof message>[];
+  agentName?: string | null;
+  commandWait?: Parameters<typeof countRecentUnknownWorkloads>[0]["commandWait"];
+  processDetected?: boolean;
+}) {
+  return countRecentUnknownWorkloads({
+    agentName,
+    workloads,
+    messages,
+    commandWait,
+    processDetected,
+  });
+}
+
+describe("countRecentUnknownWorkloads boundaries", () => {
+  it("leaves out subagents, which History does not list", () => {
+    const rows = [workload("child", "unknown", { kind: "subagent", started_at: AFTER_USER_TIME })];
+
+    expect(recentUnknownCount({ workloads: rows })).toBe(0);
+  });
+
+  const messages = [message("user", USER_TIME), message("agent", AGENT_TIME)];
+
+  it("counts only recent unknown jobs across waiting and terminal history", () => {
+    const rows = [
+      workload("unknown-before", "unknown", { started_at: "2026-12-30T09:59:59Z" }),
+      workload("unknown-at-limit", "unknown", { started_at: USER_TIME }),
+      workload("unknown-after", "unknown", { started_at: AFTER_LIMIT_TIME }),
+      workload("unknown-after-2", "unknown", { started_at: AFTER_USER_TIME }),
+      workload("waiting-after", "waiting", { started_at: "2026-12-30T10:02:00Z" }),
+      workload("completed-after", "completed", { started_at: "2026-12-30T10:03:00Z" }),
+      workload("failed-after", "failed", { started_at: "2026-12-30T10:04:00Z" }),
+      workload("ended-after", "ended", { started_at: "2026-12-30T10:05:00Z" }),
+    ];
+
+    expect(recentUnknownCount({ workloads: rows, messages })).toBe(2);
+  });
+
+  it("hides the count when a running job, command wait or process is shown", () => {
+    const recentUnknown = workload("recent", "unknown", { started_at: AFTER_USER_TIME });
+    const running = workload("running", "running", { started_at: "2026-12-30T10:02:00Z" });
+    const commandWait = {
+      phase: "live" as const,
+      active: 1,
+      completed: 0,
+      failed: 0,
+      interrupted: 0,
+      started: 1,
+      observed: 1,
+    };
+
+    expect(recentUnknownCount({ workloads: [recentUnknown, running], messages })).toBe(0);
+    expect(recentUnknownCount({ workloads: [recentUnknown], messages, commandWait })).toBe(0);
+    expect(
+      recentUnknownCount({ workloads: [recentUnknown], messages, processDetected: true }),
+    ).toBe(0);
+  });
+
+  it("uses the oldest message when the loaded window has no user message", () => {
+    const rows = [
+      workload("before-oldest", "unknown", { started_at: "2026-12-30T09:59:59Z" }),
+      workload("at-oldest", "unknown", { started_at: USER_TIME }),
+      workload("after-oldest", "unknown", { started_at: "2026-12-30T10:00:01Z" }),
+      workload("after-later", "unknown", { started_at: "2026-12-30T10:06:00Z" }),
+    ];
+    const agentMessages = [message("agent", AGENT_TIME), message("agent", USER_TIME)];
+
+    expect(recentUnknownCount({ workloads: rows, messages: agentMessages })).toBe(2);
+    expect(recentUnknownCount({ workloads: rows, messages: [] })).toBe(0);
+  });
+});
+
+describe("countRecentUnknownWorkloads ownership and freshness", () => {
+  const messages = [message("user", USER_TIME)];
+  const recent = [workload("recent", "unknown", { started_at: AFTER_USER_TIME })];
+
+  it("returns zero for another agent type and ignores missing or invalid boundaries", () => {
+    expect(recentUnknownCount({ workloads: recent, messages, agentName: "codex-acp" })).toBe(0);
+    expect(recentUnknownCount({ workloads: recent, messages, agentName: null })).toBe(0);
+    expect(
+      recentUnknownCount({
+        workloads: [
+          workload("missing-started", "unknown"),
+          workload("invalid-started", "unknown", { started_at: "2026-02-30T00:00:00Z" }),
+        ],
+        messages,
+      }),
+    ).toBe(0);
+    expect(recentUnknownCount({ workloads: recent, messages: [message("user", "invalid")] })).toBe(
+      0,
+    );
+  });
+
+  it("uses the newest revision once for duplicate work ids", () => {
+    const rows = [
+      workload("work", "unknown", { revision: 1, started_at: AFTER_USER_TIME }),
+      workload("work", "unknown", { revision: 2, started_at: "2026-12-30T10:02:00Z" }),
+      workload("work", "completed", { revision: 3, started_at: "2026-12-30T10:03:00Z" }),
+    ];
+
+    expect(recentUnknownCount({ workloads: rows, messages })).toBe(0);
+    expect(recentUnknownCount({ workloads: rows.slice(0, 2), messages })).toBe(1);
   });
 });

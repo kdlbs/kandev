@@ -1,10 +1,12 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Automation, AutomationRun } from "@/lib/types/automation";
+import { emitAutomationChanged } from "@/lib/automation-changed";
 import { emitAutomationRunRecorded } from "@/lib/automation-run-recorded";
 
 const AUTOMATION_ID = "automation-1";
 const WORKSPACE_ID = "workspace-1";
+const AUTOMATION_NAME = "PR reviewer";
 
 const mocks = vi.hoisted(() => ({
   getAutomation: vi.fn(),
@@ -16,8 +18,8 @@ vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => ({ isMobile: false, isFinePointer: true }),
 }));
 vi.mock("@/components/state-provider", () => ({
-  useAppStore: (selector: (state: { workspaces: { activeId: string } }) => unknown) =>
-    selector({ workspaces: { activeId: WORKSPACE_ID } }),
+  useAppStore: (selector: (state: unknown) => unknown) =>
+    selector({ workspaces: { activeId: WORKSPACE_ID }, connection: { status: "connected" } }),
 }));
 vi.mock("@/lib/api/domains/automation-api", () => ({
   getAutomation: mocks.getAutomation,
@@ -51,7 +53,7 @@ describe("AutomationDetailPage live runs", () => {
     mocks.getAutomation.mockResolvedValue({
       id: AUTOMATION_ID,
       workspace_id: WORKSPACE_ID,
-      name: "PR reviewer",
+      name: AUTOMATION_NAME,
       enabled: true,
       max_concurrent_runs: 1,
       triggers: [],
@@ -59,7 +61,7 @@ describe("AutomationDetailPage live runs", () => {
     mocks.getAutomationSummary.mockResolvedValue({ automation_id: AUTOMATION_ID, open_runs: 0 });
     mocks.listAutomationRuns.mockResolvedValue([]);
     render(<AutomationDetailPage automationId={AUTOMATION_ID} tab="activity" />);
-    await screen.findAllByText("PR reviewer");
+    await screen.findAllByText(AUTOMATION_NAME);
     expect(screen.queryByTestId("run-transcript")).toBeNull();
 
     mocks.listAutomationRuns.mockResolvedValue([
@@ -89,5 +91,39 @@ describe("AutomationDetailPage live runs", () => {
     );
     const transcript = await screen.findByTestId("run-transcript", {}, { timeout: 10_000 });
     expect(transcript.getAttribute("data-session-id")).toBe("session-pr");
+  });
+
+  // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-003.1
+  it("refreshes the automation and its runs when its change event arrives", async () => {
+    mocks.getAutomation.mockResolvedValue({
+      id: AUTOMATION_ID,
+      workspace_id: WORKSPACE_ID,
+      name: AUTOMATION_NAME,
+      enabled: true,
+      max_concurrent_runs: 1,
+      triggers: [],
+    } as unknown as Automation);
+    mocks.getAutomationSummary.mockResolvedValue({ automation_id: AUTOMATION_ID, open_runs: 0 });
+    mocks.listAutomationRuns.mockResolvedValue([]);
+    render(<AutomationDetailPage automationId={AUTOMATION_ID} tab="activity" />);
+    await screen.findAllByText(AUTOMATION_NAME);
+    expect(mocks.getAutomation).toHaveBeenCalledTimes(1);
+
+    mocks.getAutomation.mockResolvedValue({
+      id: AUTOMATION_ID,
+      workspace_id: WORKSPACE_ID,
+      name: "Renamed reviewer",
+      enabled: true,
+      max_concurrent_runs: 1,
+      triggers: [],
+    } as unknown as Automation);
+    await vi.waitFor(
+      () => {
+        emitAutomationChanged({ workspace_id: WORKSPACE_ID, automation_id: AUTOMATION_ID });
+        expect(mocks.getAutomation.mock.calls.length).toBeGreaterThanOrEqual(2);
+      },
+      { timeout: 10_000, interval: 500 },
+    );
+    await screen.findByText("Renamed reviewer", {}, { timeout: 10_000 });
   });
 });

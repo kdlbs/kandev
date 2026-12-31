@@ -15,6 +15,9 @@ type Props = {
    * pre-filling a recovery command from an auth banner.
    */
   initialInput?: string;
+  /** Overrides the default host terminal description. */
+  description?: string;
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 /**
@@ -27,6 +30,8 @@ export function HostShellDialog({
   onClose,
   initialInput,
   presentation = "standard",
+  description,
+  onCloseAutoFocus,
 }: Props) {
   const { t } = useTranslation();
   return (
@@ -34,12 +39,13 @@ export function HostShellDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={presentation === "quick" ? t("sidebar:quickTerminal") : t("agents:hostTerminal")}
-      description={t("agents:hostTerminalDescription")}
+      description={description ?? t("agents:hostTerminalDescription")}
       testIdPrefix="host-shell"
       startSession={startHostShell}
       onDone={onClose}
       initialInput={initialInput}
       presentation={presentation}
+      onCloseAutoFocus={onCloseAutoFocus}
     />
   );
 }

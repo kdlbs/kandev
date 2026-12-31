@@ -105,9 +105,9 @@ Kandev creates these records when no prior workspace or executor configuration e
 - A Local Docker executor configured with the platform's default Docker host. The record is created even when no usable Docker daemon is available; task launch still requires one.
 - A disabled Sprites executor entry.
 
-When its browser-local completion marker is unset, the first-run dialog opens on Home at 768 CSS pixels or wider. **Show in graph** opens the focused task graph immediately. Phone visits and focused graph visits leave the marker untouched, so the tour can appear on a later ordinary Home visit at 768 CSS pixels or wider. The dialog scans supported agent CLIs, lets you choose a starting model, its supported options inside the shared picker, and optional CLI passthrough for detected profiles, and introduces executors, workflows, and the command panel. If no agent is detected, administrators can select **Install agents** to open the install catalog. Its Executors step presents informational cards for Local, Worktree, Local Docker, Sprites.dev, SSH, and Kubernetes. It recommends Worktree for existing Git repositories and summarizes each option's setup needs. Configure full profiles in **Settings > Agents** and **Settings > Executors**, then choose one when starting a task. See [Executors](executors.md) for setup and trust-boundary details. **Skip** stores only a browser-local onboarding marker. Advancing/completing saves only edited model, model-option, and passthrough choices made in the dialog. Neither path creates another workspace. The dialog warns that default agent profiles can have **Auto Approve** enabled. Inspect every profile before assigning trusted code or credentials.
+When its browser-local completion marker is unset, the first-run dialog opens on Home at 768 CSS pixels or wider. **Show in graph** opens the focused task graph immediately. Phone visits and focused graph visits leave the marker untouched, so the tour can appear on a later ordinary Home visit at 768 CSS pixels or wider. Its **Your agents** step scans supported agent CLIs and groups installed agents under **Ready**, **Sign in to use**, and **Other agents**. A Ready row shows its current start model; activate the row to choose a model, its supported options inside the shared picker, and optional CLI passthrough for the saved profile. A signed-out agent shows one **Sign in** button and does not expand to model controls until sign-in is confirmed. The **Install more agents** section starts collapsed when an agent is installed and opens when none is installed; administrators can select **Install agents** inside it to open the catalog. The dialog also introduces executors, workflows, and the command panel. Its Executors step presents informational cards for Local, Worktree, Local Docker, Sprites.dev, SSH, and Kubernetes. It recommends Worktree for existing Git repositories and summarizes each option's setup needs. Configure full profiles in **Settings > Agents** and **Settings > Executors**, then choose one when starting a task. See [Executors](executors.md) for setup and trust-boundary details. **Skip** stores only a browser-local onboarding marker. Advancing/completing saves only edited model, model-option, and passthrough choices made in the dialog. Neither path creates another workspace. The dialog warns that default agent profiles can have **Auto Approve** enabled. Inspect every profile before assigning trusted code or credentials.
 
-If the Agents step shows a **No auth** lock, hover over the row or move keyboard focus to it for details. On a touch screen, tap the row to read the message in the expanded settings.
+Hover over or focus a **Sign in** button to read any provider error detail. Its accessible description carries the same detail.
 
 </details>
 
@@ -294,26 +294,28 @@ Repositories saved by an older Kandev version may still contain a path spelling 
 ## Configure an agent profile
 
 1. Open **Settings > Agents**.
-2. Select **Rescan** if an installed CLI is missing. An available agent appears with its detected installation and authentication state.
-3. If you need an agent, select **Install agents** to open the catalog. Select **Install** next to your agent. Kandev runs the install script on the Kandev host and shows its output. If you install the CLI yourself, return to **Settings > Agents** and select **Rescan**.
+2. Open the page actions menu and select **Rescan** if an installed CLI is missing. An available agent appears with its detected installation and authentication state.
+3. If you need an agent, select **Install agents** to open the catalog. Select **Install** next to your agent. Kandev runs the install script on the Kandev host and shows its output. If you install the CLI yourself, return to **Settings > Agents**, open the page actions menu, and select **Rescan**.
 4. Complete the provider sign-in shown in **Settings > Agents**. For agents without a sign-in action, use the login terminal or the provider's CLI as the operating-system user that runs Kandev.
 5. Open the agent and its profile. Verify the selected model and mode, permission switches, CLI flags, environment variables, MCP configuration, and CLI-passthrough setting. Save changes.
 
 Claude Code and Codex show sign-in readiness on the Kandev host. Select
-**Sign in** on the agent card. Claude Code opens its login terminal; Codex
+**Sign in** on the agent row. Claude Code opens its login terminal; Codex
 opens the native ChatGPT authorization flow and offers browser or device-code
 options. Kandev checks the result after authorization. If the status remains
-unverified, select **Check sign-in**. The native ChatGPT flow is available by
-default in open-source Kandev; see [Agents and profiles](agents-and-profiles.md#check-sign-in-on-the-kandev-host)
+unverified, select the **Check sign-in** button on the agent row. The
+native ChatGPT flow is available by default in open-source Kandev; see
+[Agents and profiles](agents-and-profiles.md#check-sign-in-on-the-kandev-host)
 for the hosted and commercial service eligibility limit.
 
-Start Task shows host sign-in when the selected profile uses the default
-credentials on a Local or Worktree executor. SSH and container executors use
-separate credential contexts. The host Codex login is not copied to remote
-executors; configure credentials through the selected executor's existing
-authentication settings.
+Start Task shows a sign-in note in its footer when the selected profile uses
+the default credentials on a Local or Worktree executor. Signing in keeps the
+draft and does not submit the task. SSH and container executors use separate
+credential contexts. The host Codex login is not copied to remote executors;
+configure credentials through the selected executor's existing authentication
+settings.
 
-Detected capabilities come from the installed CLI and can change after an agent upgrade or login. A model or mode shown in documentation is not guaranteed for every account. If no built-in adapter fits, **Add custom agent** registers the CLI as a Terminal or an ACP agent; Terminal passthrough has a different resume, usage, and MCP contract from an ACP-capable agent.
+Detected capabilities come from the installed CLI and can change after an agent upgrade or login. A model or mode shown in documentation is not guaranteed for every account. If no built-in adapter fits, open the page actions menu and select **Add custom agent** to register the CLI as a Terminal or an ACP agent; Terminal passthrough has a different resume, usage, and MCP contract from an ACP-capable agent.
 
 For the first task on an existing repository, keep the seeded **Worktree** executor profile. It creates a separate Git checkout so concurrent Kandev tasks do not edit the same working tree. A worktree is Git isolation, not operating-system isolation. Choose **Local** only when direct edits in the selected checkout are intentional. A repository initialized from **New Task** has one empty initial commit and no project files. Creation selects a direct Local profile for a single-row task when one is available and preserves the selected executor for multiple rows. Without a direct Local profile, single-row creation remains disabled. See [Agents and profiles](agents-and-profiles.md) and [Executors](executors.md) before using Docker, SSH, Sprites, custom scripts, or shared infrastructure.
 

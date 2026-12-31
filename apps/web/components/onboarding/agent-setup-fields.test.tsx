@@ -40,6 +40,7 @@ vi.mock("@/lib/api/domains/profile-capability-api", () => ({
 
 vi.mock("@/lib/api/domains/settings-api", () => ({
   resolveAgentModelConfig: (...args: unknown[]) => resolveAgentModelConfigMock(...args),
+  startHostShell: vi.fn(),
 }));
 
 const mockAgent: AvailableAgent = {
@@ -251,7 +252,7 @@ it("announces authentication failure and links to the saved profile settings", a
   );
 });
 
-it("forwards the profile error with its unsupported status and keeps the collapsed row unhealthy", async () => {
+it("forwards the profile error without moving a Ready agent out of its group", async () => {
   const error = "Saved profile discovery is unsupported";
   probeAgentProfileMock.mockResolvedValue({
     ...capabilityResponse([]),
@@ -282,11 +283,13 @@ it("forwards the profile error with its unsupported status and keeps the collaps
     </StateProvider>,
   );
   const trigger = screen.getByRole("button", { name: /Test Agent/ });
+  expect(trigger.closest('[data-readiness-group="ready"]')).not.toBeNull();
   fireEvent.click(trigger);
-  await screen.findByText("Error");
+  expect((await screen.findByRole("alert")).textContent).toBe(error);
+  expect(trigger.closest('[data-readiness-group="ready"]')).not.toBeNull();
   fireEvent.click(trigger);
-  expect(trigger.textContent).toContain("Error");
-  expect(trigger.textContent).not.toContain("Installed");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(trigger.closest('[data-readiness-group="ready"]')).not.toBeNull();
 });
 
 it("forwards a localized fallback when a failed profile probe has no error text", async () => {
@@ -403,6 +406,9 @@ it.each([false, true])(
     );
     useIsAdmin.mockReturnValue(false);
     const view = render(step());
+    if (installed) {
+      fireEvent.click(screen.getByTestId("onboarding-install-more-trigger"));
+    }
     expect(screen.queryByRole("link", { name: INSTALL_AGENTS_LINK_NAME })).toBeNull();
     useIsAdmin.mockReturnValue(true);
     view.rerender(step());

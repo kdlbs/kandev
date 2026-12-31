@@ -35,6 +35,7 @@ Normal task creation does not gain that exception.
 | .9, .14 | Acceptance and existing creation modes |
 | .12, .13 | Recovery surface |
 | .15 | Explicit discard |
+| .16 | REST contract and rejection evidence |
 
 ## Current source boundaries
 
@@ -160,6 +161,11 @@ A later request's pre-allocation rejection proves nothing about the earlier requ
 That earlier request can still allocate after the rejection or a lookup miss.
 The browser therefore keeps the original identity and snapshot in this race.
 No ordinary status code, elapsed timeout, or repeated miss clears this latch.
+
+A repository refusal raised before allocation, such as a repository that points
+at a Kandev task worktree, is wrapped as `PreAllocationTaskCreateError` so that
+`handleTaskCreateFailure` returns the reason with rejection evidence
+(AC-TASKS-CREATE-RECOVERY-001.16).
 
 ## Receipt persistence and ownership
 

@@ -19,6 +19,7 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/auth/httpmw"
 	"github.com/kandev/kandev/internal/common/logger"
+	commonmemory "github.com/kandev/kandev/internal/common/taskmemory"
 	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
@@ -26,6 +27,7 @@ import (
 	"github.com/kandev/kandev/internal/system/jobs"
 	systemsettings "github.com/kandev/kandev/internal/system/settings"
 	"github.com/kandev/kandev/internal/system/storage"
+	systemtaskmemory "github.com/kandev/kandev/internal/system/taskmemory"
 	_ "github.com/mattn/go-sqlite3"
 	"go.uber.org/zap"
 )
@@ -459,6 +461,68 @@ func TestStorageMutatingRoutesUnchangedForAdminAndSyntheticIdentity(t *testing.T
 				t.Fatalf("PATCH settings status = %d, want the route to run; body=%s", patch.Code, patch.Body.String())
 			}
 		})
+	}
+}
+
+type taskMemoryAuthzRawStore struct {
+	value []byte
+	found bool
+}
+
+func (s *taskMemoryAuthzRawStore) Get(context.Context, string) ([]byte, bool, error) {
+	return append([]byte(nil), s.value...), s.found, nil
+}
+
+func (s *taskMemoryAuthzRawStore) Save(_ context.Context, _ string, value []byte) error {
+	s.value = append([]byte(nil), value...)
+	s.found = true
+	return nil
+}
+
+type taskMemoryAuthzPool struct{}
+
+func (taskMemoryAuthzPool) Availability() commonmemory.Reason { return "" }
+
+func (taskMemoryAuthzPool) UsableMemory() (uint64, error) {
+	return 16 * commonmemory.GiB, nil
+}
+
+func (taskMemoryAuthzPool) ApplyLimit(context.Context, uint64) error { return nil }
+
+func (taskMemoryAuthzPool) AttachProcess(int) error { return nil }
+
+func (taskMemoryAuthzPool) ProcessInPool(int) bool { return false }
+
+func (taskMemoryAuthzPool) SliceKillCount() (uint64, error) { return 0, nil }
+
+func (taskMemoryAuthzPool) SetKillPreference(bool) {}
+
+func newTaskMemoryAuthzRouter(t *testing.T, router *gin.Engine) *gin.Engine {
+	t.Helper()
+	service := systemtaskmemory.NewService(
+		systemtaskmemory.NewStore(&taskMemoryAuthzRawStore{}),
+		taskMemoryAuthzPool{}, systemtaskmemory.Environment{}, testLoggerForAuthz(t),
+	)
+	(&Service{TaskMemory: service}).RegisterRoutes(router, testLoggerForAuthz(t))
+	return router
+}
+
+func TestTaskMemorySettingsPermissions(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	memberRouter := newTaskMemoryAuthzRouter(t, systemRouterForRole(authn.RoleMember))
+	getResponse := serve(memberRouter, newRequest(http.MethodGet, "/api/v1/system/task-memory/settings", ""))
+	if getResponse.Code != http.StatusOK {
+		t.Fatalf("member GET status = %d, body=%s", getResponse.Code, getResponse.Body.String())
+	}
+	patchResponse := serve(memberRouter, newRequest(http.MethodPatch, "/api/v1/system/task-memory/settings", `{"remote":true}`))
+	if patchResponse.Code != http.StatusForbidden {
+		t.Fatalf("member PATCH status = %d, body=%s", patchResponse.Code, patchResponse.Body.String())
+	}
+
+	adminRouter := newTaskMemoryAuthzRouter(t, systemRouterForRole(authn.RoleAdmin))
+	adminResponse := serve(adminRouter, newRequest(http.MethodPatch, "/api/v1/system/task-memory/settings", `{"remote":true}`))
+	if adminResponse.Code != http.StatusOK || !strings.Contains(adminResponse.Body.String(), `"remote":true`) {
+		t.Fatalf("admin PATCH status = %d, body=%s", adminResponse.Code, adminResponse.Body.String())
 	}
 }
 

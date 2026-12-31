@@ -19,6 +19,7 @@ import {
   MobileConfirmationHostBody,
 } from "@/components/confirmation/mobile-confirmation-host";
 import { keepMoveOpenForPromptSuggestions } from "../workflow-move-surface";
+import { useBackDismiss } from "@/hooks/use-back-dismiss";
 import { MobileSessionsList } from "./mobile-sessions-section";
 import { MobileTaskViewRow } from "./mobile-task-view-row";
 
@@ -69,6 +70,7 @@ export function MobileTaskContextDrawer({
   onOpenAppMenu,
 }: MobileTaskContextDrawerProps) {
   const { t } = useTranslation();
+  useBackDismiss(open, onOpenChange);
   const [moreViewsOpen, setMoreViewsOpen] = useState(false);
   const title = taskTitle ?? t("task:taskDetails");
   const selectPanel = (panel: MobileSessionPanel) => {

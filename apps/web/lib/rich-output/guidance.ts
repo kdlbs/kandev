@@ -12,10 +12,10 @@ type Shape = {
 
 // i18n-exempt: Agent-facing discovery policy, not browser copy.
 const routing =
-  "For structured comparisons, recorded checks or chart/graph/plot/KPI/metrics with data: call directly.";
+  "For structured comparisons, recorded checks, chart/graph/plot/KPI/metrics with data: call directly.";
 // i18n-exempt: Host presentation policy for agent discovery.
 const presentation =
-  "Kandev owns axes/legends/tooltips/layout/style. No ASCII/SVG/HTML/separate app. Markdown for small text tables. CSV: workspace-relative. Label series with units. FilePreview image: workspace-relative path. sandboxUri declares exact alias.";
+  "Kandev owns axes/legend/tooltip/layout/style. No ASCII/SVG/HTML/separate app. Small tables: Markdown. CSV: workspace-relative. Label series: units. FilePreview workspace-relative; multi-repo: set repo, path relative to it. sandboxUri=exact alias.";
 
 function objectFields(shape: Shape, includeEnumValues = false): string {
   return Object.entries(shape.properties ?? {})
@@ -70,7 +70,7 @@ function componentGuidance(name: string, props: Shape): string {
     return name + " " + keys[0] + ":" + values + ".";
   }
   if (keys.length === 1) return name + " " + fieldShape(keys[0], fields[keys[0]]) + ".";
-  return name + " {" + objectFields(first) + "}.";
+  return name + "{" + objectFields(first) + "}.";
 }
 
 export function createRichOutputDescription(schema: ToolSchema): string {
@@ -87,7 +87,7 @@ export function createRichOutputDescription(schema: ToolSchema): string {
   const version = schema.properties.version.const;
   const catalogVersion = schema.properties.catalog_version.const;
   // i18n-exempt: Generated shape guidance for the MCP tool contract.
-  const envelope = `version:${version},catalog_version:${catalogVersion}; spec:{root,elements}; Each element: {${elementKeys}}; leaves [].`;
+  const envelope = `version:${version},catalog_version:${catalogVersion};spec:{root,elements};Each element: {${elementKeys}};leaves [].`;
   const description = [routing, envelope, ...components, presentation].join(" ");
   if (Array.from(description).length > 650) {
     // i18n-exempt: Build error for overflowing agent discovery metadata.

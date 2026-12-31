@@ -209,7 +209,7 @@ func sumGitSnapshotBytes(ctx context.Context, db *sql.DB, ids []string) (int64, 
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(batch)), ",")
 		query := fmt.Sprintf(`
 			SELECT COALESCE(SUM(
-				COALESCE(LENGTH(files), 0) + COALESCE(LENGTH(metadata), 0) +
+				COALESCE(LENGTH(files), 0) + COALESCE(LENGTH(files_packed), 0) + COALESCE(LENGTH(metadata), 0) +
 				COALESCE(LENGTH(branch), 0) + COALESCE(LENGTH(remote_branch), 0) +
 				COALESCE(LENGTH(head_commit), 0) + COALESCE(LENGTH(base_commit), 0) +
 				COALESCE(LENGTH(triggered_by), 0) + 96

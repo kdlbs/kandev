@@ -96,7 +96,7 @@ export function MobileSessionHeaderSummary({
       {row.session.name && row.modelLabel && row.agentLabel.trim() !== row.modelLabel.trim() && (
         <span className="min-w-0 truncate">{row.modelLabel}</span>
       )}
-      <MobileSessionRowStatus row={row} />
+      <MobileSessionRowStatus row={row} hideReady />
     </span>
   );
 }

@@ -91,9 +91,6 @@ func (r *Repository) ensureStatsIndexes() error {
 		`CREATE INDEX IF NOT EXISTS idx_messages_author_type
 			ON task_session_messages(task_session_id, author_type, type)`,
 
-		`CREATE INDEX IF NOT EXISTS idx_messages_turn
-			ON task_session_messages(turn_id)`,
-
 		// Task session commits indexes
 		`CREATE INDEX IF NOT EXISTS idx_commits_session_time
 			ON task_session_commits(session_id, committed_at)`,

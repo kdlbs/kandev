@@ -278,6 +278,9 @@ A grade maximum of zero pauses new admissions for that grade. Ordinary message
 turns use both limits before warm dispatch or a cold resume. Their admitted grade
 is retained through the resume.
 
+The same tab can limit the memory that tasks use. See
+[Task memory limit](executors.md#task-memory-limit).
+
 Profiles and tasks expose an optional `execution_grade` through their existing
 APIs. A nonempty task grade takes precedence over its selected logical profile.
 The grade is fixed when the session is admitted. Under all-execution policy,

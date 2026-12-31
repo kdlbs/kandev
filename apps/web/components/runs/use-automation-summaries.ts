@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listAutomationSummaries } from "@/lib/api/domains/automation-api";
 import type { AutomationSummary } from "@/lib/types/automation";
+import { useInFlightRefresh } from "./use-in-flight-refresh";
 import { t } from "@/lib/i18n";
 
 const EMPTY_SUMMARIES: AutomationSummary[] = [];
@@ -15,57 +16,61 @@ const EMPTY_SUMMARIES: AutomationSummary[] = [];
  * — reports the wrong thing about the wrong automation.
  */
 type LoadedSummaries = {
-  workspaceId: string;
+  workspaceId: string | undefined;
   summaries: AutomationSummary[];
+  settled: boolean;
 };
 
-const NOTHING_LOADED: LoadedSummaries = { workspaceId: "", summaries: EMPTY_SUMMARIES };
+const NOTHING_LOADED: LoadedSummaries = {
+  workspaceId: undefined,
+  summaries: EMPTY_SUMMARIES,
+  settled: true,
+};
 
 export function useAutomationSummaries(workspaceId: string | undefined) {
   const [loaded, setLoaded] = useState<LoadedSummaries>(NOTHING_LOADED);
-  const [loading, setLoading] = useState(Boolean(workspaceId));
   const [error, setError] = useState<string | null>(null);
   const requestRef = useRef(0);
 
-  const refresh = useCallback(() => {
+  const load = useCallback((): Promise<void> => {
     const requestId = ++requestRef.current;
     if (!workspaceId) {
-      setLoading(false);
-      return;
+      setLoaded({ workspaceId: undefined, summaries: EMPTY_SUMMARIES, settled: true });
+      setError(null);
+      return Promise.resolve();
     }
-    setLoading(true);
-    listAutomationSummaries(workspaceId)
+    return listAutomationSummaries(workspaceId)
       .then((summaries) => {
         if (requestRef.current !== requestId) return;
-        setLoaded({ workspaceId, summaries: summaries ?? EMPTY_SUMMARIES });
+        setLoaded({ workspaceId, summaries: summaries ?? EMPTY_SUMMARIES, settled: true });
         setError(null);
       })
       .catch((err: unknown) => {
         if (requestRef.current !== requestId) return;
         setLoaded((current) =>
           current.workspaceId === workspaceId
-            ? current
-            : { workspaceId, summaries: EMPTY_SUMMARIES },
+            ? { ...current, settled: true }
+            : { workspaceId, summaries: EMPTY_SUMMARIES, settled: true },
         );
         setError(
           err instanceof Error ? err.message : t("automations:failedToLoadAutomationActivity"),
         );
-      })
-      .finally(() => {
-        if (requestRef.current !== requestId) return;
-        setLoading(false);
       });
   }, [workspaceId]);
 
+  const { refresh, refreshIfIdle } = useInFlightRefresh(load);
+
   useEffect(() => {
-    refresh();
+    void refresh();
   }, [refresh]);
 
   const switching = loaded.workspaceId !== workspaceId;
+  const loading = Boolean(workspaceId) && (switching || !loaded.settled);
   return {
     summaries: switching ? EMPTY_SUMMARIES : loaded.summaries,
-    loading: loading || (switching && Boolean(workspaceId)),
+    loading,
     error: switching ? null : error,
     refresh,
+    refreshIfIdle,
   };
 }

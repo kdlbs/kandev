@@ -128,7 +128,8 @@ function StepRow({
 
   return (
     <div className="text-xs">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {/* A row with a toggle is as tall as its tap area, so neighbours never overlap. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-2 max-md:has-[button]:min-h-11">
         <div className="flex-shrink-0">
           <StepIcon
             status={step.status}
@@ -146,8 +147,9 @@ function StepRow({
         {hasExpandable && (
           <button
             type="button"
-            className="text-muted-foreground/40 hover:text-muted-foreground/70 cursor-pointer text-[10px]"
+            className="phone-hit-area text-muted-foreground/40 hover:text-muted-foreground/70 cursor-pointer text-[10px]"
             onClick={() => setDetailsExpanded(!detailsExpanded)}
+            data-testid="prepare-step-details-toggle"
           >
             {detailsExpanded ? "[-]" : "[+]"}
           </button>

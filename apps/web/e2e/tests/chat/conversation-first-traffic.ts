@@ -137,7 +137,7 @@ function flattenStack(stack: ProtocolStack | undefined): string[] {
 
 // Member reads count as history traffic, so eager downloads cannot go unnoticed.
 const HISTORY_PATH =
-  /\/api\/v1\/(?:task-sessions|agent-sessions)\/([^/]+)\/(?:messages|activity-groups|subagents)(?:\/|$)/;
+  /\/api\/v1\/(?:task-sessions|agent-sessions)\/([^/]+)\/(?:messages|activity-groups|subagents\/[^/]+\/messages)(?:\/|$)/;
 
 function isHistoryUrl(url: URL): boolean {
   return HISTORY_PATH.test(url.pathname);

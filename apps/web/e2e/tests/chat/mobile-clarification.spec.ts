@@ -15,6 +15,7 @@ import { setComposerKeyboardOverlay } from "../../helpers/composer-visual-viewpo
 import { dwell, waitForHttp, watchWs } from "../../helpers/causal-waits";
 import { waitForSessionState } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
+import { expectCompactPhoneAction } from "../../helpers/mobile-action-geometry";
 import { waitForFiniteAnimations } from "../../helpers/pr-capture";
 import { waitForSessionSettled } from "./quick-chat-helpers";
 import { expectClarificationReferencePopup } from "../../helpers/clarification-markdown";
@@ -167,7 +168,7 @@ test.describe("Mobile clarification multiline answer", () => {
     seedData,
     prCapture,
   }) => {
-    await testPage.setViewportSize({ width: 432, height: 848 });
+    await testPage.setViewportSize({ width: 393, height: 848 });
     const session = await seedClarificationSession(
       testPage,
       apiClient,
@@ -232,6 +233,24 @@ test.describe("Mobile clarification multiline answer", () => {
 
     // The inline Send button is the touch send affordance.
     await expect(session.clarificationCustomSubmit()).toBeVisible();
+    await expectCompactPhoneAction(session.clarificationCustomSubmit());
+    await prCapture.screenshot("clarification-send-393", {
+      caption: "Clarification Send uses a compact face and full phone hit area.",
+      locator: session.clarificationOverlay(),
+    });
+    await testPage.setViewportSize({ width: 320, height: 800 });
+    await expectCompactPhoneAction(session.clarificationCustomSubmit());
+    await prCapture.screenshot("clarification-send-320", {
+      caption: "Clarification Send stays compact at 320px.",
+      locator: session.clarificationOverlay(),
+    });
+    await testPage.emulateMedia({ colorScheme: "dark" });
+    await prCapture.screenshot("clarification-send-320-dark", {
+      caption: "Clarification Send remains visible in dark mode.",
+      locator: session.clarificationOverlay(),
+    });
+    await testPage.emulateMedia({ colorScheme: "light" });
+    await testPage.setViewportSize({ width: 393, height: 848 });
     await session.clarificationCustomSubmit().tap();
 
     await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
@@ -742,7 +761,9 @@ test.describe("Mobile clarification multiline answer", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
+    await testPage.setViewportSize({ width: 393, height: 852 });
     const session = await seedClarificationSession(
       testPage,
       apiClient,
@@ -785,6 +806,9 @@ test.describe("Mobile clarification multiline answer", () => {
     if (!headerBox || !stepperBox || !idleSubmitBox || !skipBox || !collapseBox) {
       throw new Error("expected mobile clarification header controls to have bounding boxes");
     }
+    await expectCompactPhoneAction(submit);
+    await expectCompactPhoneAction(skip);
+    await expectCompactPhoneAction(collapse);
 
     expect(idleSubmitBox.y).toBeGreaterThanOrEqual(stepperBox.y + stepperBox.height + 4);
     expect(skipBox.height).toBeGreaterThanOrEqual(44);
@@ -793,6 +817,25 @@ test.describe("Mobile clarification multiline answer", () => {
     expect(collapseBox.width).toBeGreaterThanOrEqual(44);
     expect(idleSubmitBox.x).toBeGreaterThanOrEqual(headerBox.x);
     expect(collapseBox.x + collapseBox.width).toBeLessThanOrEqual(headerBox.x + headerBox.width);
+    await prCapture.screenshot("clarification-header-393", {
+      caption: "Clarification header actions use compact phone faces.",
+      locator: header,
+    });
+    await testPage.setViewportSize({ width: 320, height: 800 });
+    await expectCompactPhoneAction(submit);
+    await expectCompactPhoneAction(skip);
+    await expectCompactPhoneAction(collapse);
+    await prCapture.screenshot("clarification-header-320", {
+      caption: "Clarification header actions fit the 320px phone width.",
+      locator: header,
+    });
+    await testPage.emulateMedia({ colorScheme: "dark" });
+    await prCapture.screenshot("clarification-header-320-dark", {
+      caption: "Clarification header actions remain visible in dark mode.",
+      locator: header,
+    });
+    await testPage.emulateMedia({ colorScheme: "light" });
+    await testPage.setViewportSize({ width: 393, height: 852 });
     try {
       await submit.tap();
       await expect(submit).toContainText("Submitting");
@@ -822,6 +865,9 @@ test.describe("Mobile clarification multiline answer", () => {
       if (!pendingSubmitBox || !pendingSkipBox || !pendingCollapseBox) {
         throw new Error("expected pending mobile clarification controls to have bounding boxes");
       }
+      await expectCompactPhoneAction(submit);
+      await expectCompactPhoneAction(skip);
+      await expectCompactPhoneAction(collapse);
       expect(pendingSkipBox.height).toBeGreaterThanOrEqual(44);
       expect(pendingSkipBox.width).toBeGreaterThanOrEqual(44);
       expect(pendingCollapseBox.height).toBeGreaterThanOrEqual(44);

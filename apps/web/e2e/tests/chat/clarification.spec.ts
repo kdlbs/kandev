@@ -306,8 +306,8 @@ test.describe("Clarification flow", () => {
 
     await expect(session.clarificationOverlay()).toBeVisible({ timeout: 30_000 });
 
-    // The custom answer is a textarea: Shift+Enter inserts a newline, plain
-    // Enter submits the whole multi-line draft.
+    // The custom answer is a textarea: Shift+Enter inserts a newline, the
+    // submit key sends the whole multi-line draft.
     const input = session.clarificationInput();
     await input.click();
     await input.pressSequentially("first line");
@@ -315,7 +315,7 @@ test.describe("Clarification flow", () => {
     await input.pressSequentially("second line");
     await expect(input).toHaveValue("first line\nsecond line");
 
-    await input.press("Enter");
+    await input.press("ControlOrMeta+Enter");
 
     await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
     await expect(session.chat).toContainText("first line");
@@ -556,7 +556,7 @@ test.describe("Clarification flow", () => {
     const rowCenter = filledInputRowBox.y + filledInputRowBox.height / 2;
     expect(Math.abs(inputCenter - rowCenter)).toBeLessThanOrEqual(1);
 
-    await input.press("Enter");
+    await input.press("ControlOrMeta+Enter");
     await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
     await expect(session.chat).toContainText("Use the embedded database for this task");
   });
@@ -633,7 +633,7 @@ test.describe("Clarification flow", () => {
     await inputRow.click({ position: { x: 4, y: 4 } });
     await expect(input).toBeFocused();
     await input.pressSequentially("Use the embedded database for this task");
-    await input.press("Enter");
+    await input.press("ControlOrMeta+Enter");
 
     await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
     await expect(session.chat).toContainText("Use the embedded database for this task");
@@ -895,11 +895,11 @@ test.describe("Multi-question clarification carousel", () => {
     // Q1: option click → advances.
     await session.clarificationOption("SQLite").click();
 
-    // Q2: custom text via Enter → advances.
+    // Q2: custom text via the submit key → advances.
     const langInput = session.clarificationInputForQuestion("language");
     await langInput.click();
     await langInput.fill("Elixir");
-    await langInput.press("Enter");
+    await langInput.press("ControlOrMeta+Enter");
     await expect(session.clarificationGroupProgress()).toContainText("2 of 3 answered");
 
     // Q3: option click; submit batch.

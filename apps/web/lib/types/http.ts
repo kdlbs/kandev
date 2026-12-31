@@ -994,6 +994,7 @@ export type TaskSession = ActiveSubagentCountFields & {
   environment_snapshot?: Record<string, unknown> | null;
   repository_snapshot?: Record<string, unknown> | null;
   started_at: string;
+  last_activity_at?: string | null;
   completed_at?: string | null;
   updated_at: string;
   // Workflow fields

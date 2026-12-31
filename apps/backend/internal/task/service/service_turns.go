@@ -103,16 +103,23 @@ func (s *Service) createTurn(
 		metadata[models.TurnMetaKeyDeliveryStreamIDAtStart] = origin.StreamID
 		metadata[models.TurnMetaKeyDeliverySequenceAtStart] = strconv.FormatUint(origin.Sequence, 10)
 	}
+	now := time.Now().UTC()
+	startedAt := origin.EventTime
+	if startedAt.IsZero() || startedAt.After(now) {
+		startedAt = now
+	} else {
+		startedAt = startedAt.UTC()
+	}
 	turn := &models.Turn{
 		ID:                 uuid.New().String(),
 		TaskSessionID:      sessionID,
 		TaskID:             session.TaskID,
 		ExecutionProfileID: session.ExecutionProfileID,
 		RouteGeneration:    session.RouteGeneration,
-		StartedAt:          time.Now().UTC(),
+		StartedAt:          startedAt,
 		Metadata:           metadata,
-		CreatedAt:          time.Now().UTC(),
-		UpdatedAt:          time.Now().UTC(),
+		CreatedAt:          startedAt,
+		UpdatedAt:          now,
 	}
 	if identity, reserved := models.ReservedLaunchIdentityFromContext(ctx); reserved {
 		if identity.TaskID != session.TaskID || identity.SessionID != sessionID {
@@ -375,6 +382,10 @@ func (s *Service) createCompletedTurn(ctx context.Context, session *models.TaskS
 		return nil, errors.New("cannot create completed turn without a session")
 	}
 	now := time.Now().UTC()
+	producedAt := now
+	if eventTime := models.DeliveryEventTimeFromContext(ctx); !eventTime.IsZero() && eventTime.Before(now) {
+		producedAt = eventTime
+	}
 	metadata := turnStartRuntimeMetadata(session)
 	metadata[models.TurnMetaKeyLifecycleOnly] = true
 	turn := &models.Turn{
@@ -383,10 +394,10 @@ func (s *Service) createCompletedTurn(ctx context.Context, session *models.TaskS
 		TaskID:             session.TaskID,
 		ExecutionProfileID: session.ExecutionProfileID,
 		RouteGeneration:    session.RouteGeneration,
-		StartedAt:          now,
-		CompletedAt:        &now,
+		StartedAt:          producedAt,
+		CompletedAt:        &producedAt,
 		Metadata:           metadata,
-		CreatedAt:          now,
+		CreatedAt:          producedAt,
 		UpdatedAt:          now,
 	}
 	stamped, err := s.turns.CreateTurnWithStepStamp(ctx, turn)

@@ -5,12 +5,10 @@ import { INTEGRATION_DISCOVERY_DEFINITIONS } from "./integrations";
 import { PREFERENCES_DISCOVERY_DEFINITIONS } from "./preferences";
 import { STANDALONE_DISCOVERY_DEFINITIONS } from "./standalone";
 import { SYSTEM_DISCOVERY_DEFINITIONS } from "./system";
-import { TASK_BEHAVIOR_DISCOVERY_DEFINITIONS } from "./task-behavior";
 import { WORKSPACE_DISCOVERY_DEFINITIONS } from "./workspaces";
 
 export const SETTINGS_DISCOVERY_DEFINITIONS = [
   ...PREFERENCES_DISCOVERY_DEFINITIONS,
-  ...TASK_BEHAVIOR_DISCOVERY_DEFINITIONS,
   ...WORKSPACE_DISCOVERY_DEFINITIONS,
   ...AGENT_DISCOVERY_DEFINITIONS,
   ...EXECUTOR_DISCOVERY_DEFINITIONS,
@@ -84,5 +82,4 @@ export * from "./integrations";
 export * from "./preferences";
 export * from "./standalone";
 export * from "./system";
-export * from "./task-behavior";
 export * from "./workspaces";

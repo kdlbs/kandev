@@ -872,8 +872,11 @@ func writeConditionalTaskSessionResponse(c *gin.Context, response dto.GetTaskSes
 		return
 	}
 
-	digest := sha256.Sum256(body)
-	etag := `"` + hex.EncodeToString(digest[:]) + `"`
+	etag, err := taskSessionValidator(response)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to encode task session"})
+		return
+	}
 	c.Header("ETag", etag)
 	c.Header("Cache-Control", "private, no-cache")
 	if ifNoneMatch(c.Request.Header.Values("If-None-Match"), etag) {
@@ -884,7 +887,26 @@ func writeConditionalTaskSessionResponse(c *gin.Context, response dto.GetTaskSes
 	c.Data(http.StatusOK, "application/json; charset=utf-8", body)
 }
 
+// taskSessionValidator hashes everything a client can show. Without a storage
+// advisory nothing shows when storage was last observed, so that receipt does
+// not invalidate the session. The tag is weak because such bodies can differ.
+func taskSessionValidator(response dto.GetTaskSessionResponse) (string, error) {
+	if health := response.Session.RuntimeStorageHealth; health != nil && !health.HasAdvisory() {
+		quiet := *health
+		quiet.ObservedAt, quiet.AgeSeconds = nil, 0
+		quiet.PressureObservedAt, quiet.PressureAgeSeconds = nil, nil
+		response.Session.RuntimeStorageHealth = &quiet
+	}
+	body, err := json.Marshal(response)
+	if err != nil {
+		return "", err
+	}
+	digest := sha256.Sum256(body)
+	return `W/"` + hex.EncodeToString(digest[:]) + `"`, nil
+}
+
 func ifNoneMatch(values []string, etag string) bool {
+	etag = strings.TrimPrefix(etag, "W/")
 	for _, value := range values {
 		for _, candidate := range strings.Split(value, ",") {
 			candidate = strings.TrimSpace(candidate)

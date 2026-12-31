@@ -1177,6 +1177,13 @@ func TestService_CreateTask_ErrorsForTaskWorktreeRepositoryWithoutProviderIdenti
 	if err == nil {
 		t.Fatal("expected missing provider identity error")
 	}
+	if !errors.Is(err, ErrInvalidWorkspaceSource) {
+		t.Fatalf("expected repository refusal to carry pre-allocation source evidence, got %v", err)
+	}
+	var preAllocationErr *PreAllocationTaskCreateError
+	if !errors.As(err, &preAllocationErr) {
+		t.Fatalf("expected repository refusal to be marked pre-allocation, got %T", err)
+	}
 	if !strings.Contains(err.Error(), "points at a Kandev task worktree") {
 		t.Fatalf("expected task worktree provider identity error, got %v", err)
 	}
@@ -1186,6 +1193,13 @@ func TestService_CreateTask_ErrorsForTaskWorktreeRepositoryWithoutProviderIdenti
 	}
 	if len(repos) != 1 {
 		t.Fatalf("expected no provider repository to be created, got %d repositories", len(repos))
+	}
+	var taskCount int
+	if queryErr := repo.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM tasks WHERE workspace_id = ?", workspaceID).Scan(&taskCount); queryErr != nil {
+		t.Fatal(queryErr)
+	}
+	if taskCount != 0 {
+		t.Fatalf("expected refused task not to be allocated, got %d task rows", taskCount)
 	}
 }
 

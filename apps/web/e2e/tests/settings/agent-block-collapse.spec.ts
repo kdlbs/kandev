@@ -63,17 +63,17 @@ test.describe("Agent block collapse", () => {
     const toggle = group.getByTestId(`collapse-agent-${agent.name}`);
     await toggle.click();
     await expect(body).toBeHidden();
-    await expect(group.getByTestId(`collapsed-count-${agent.name}`)).toHaveText(countLabel);
+    await expect(group.getByTestId(`profile-count-${agent.name}`)).toHaveText(countLabel);
 
     // The choice survives a reload.
     await testPage.reload();
     await expect(group).toBeVisible({ timeout: 15_000 });
     await expect(group.getByTestId(`agent-profiles-${agent.name}`)).toBeHidden();
-    await expect(group.getByTestId(`collapsed-count-${agent.name}`)).toHaveText(countLabel);
+    await expect(group.getByTestId(`profile-count-${agent.name}`)).toHaveText(countLabel);
 
-    // Expanding restores the body and moves the count back out of the header.
+    // Expanding restores the body and keeps the profile count beside the name.
     await group.getByTestId(`collapse-agent-${agent.name}`).click();
     await expect(group.getByTestId(`agent-profiles-${agent.name}`)).toBeVisible();
-    await expect(group.getByTestId(`collapsed-count-${agent.name}`)).toHaveCount(0);
+    await expect(group.getByTestId(`profile-count-${agent.name}`)).toHaveText(countLabel);
   });
 });

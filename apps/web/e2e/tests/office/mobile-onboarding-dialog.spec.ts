@@ -28,7 +28,7 @@ test.describe("First-run onboarding availability — mobile", () => {
     await testPage.setViewportSize({ width: 768, height: 851 });
     await expect(dialog).toBeVisible();
     expect((await dialog.boundingBox())!.height).toBeLessThanOrEqual(720);
-    await expect(testPage.getByRole("heading", { name: "AI Agents" })).toBeVisible();
+    await expect(testPage.getByRole("heading", { name: "Your agents" })).toBeVisible();
     expect(
       await testPage.evaluate(() => localStorage.getItem("kandev.onboarding.completed")),
     ).toBeNull();

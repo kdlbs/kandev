@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { openAgentsPageMenu } from "../../helpers/agents-settings-menus";
 import { seededAgentProfile } from "../../helpers/seeded-agent-profile";
 
 test.describe("Agent settings profile layout on mobile", () => {
@@ -23,7 +24,7 @@ test.describe("Agent settings profile layout on mobile", () => {
 
     const card = testPage.getByTestId(`agent-group-${agent.name}`);
     const newProfile = card
-      .getByTestId(`agent-card-header-${agent.name}`)
+      .getByTestId(`agent-profiles-${agent.name}`)
       .getByTestId(`new-profile-${agent.name}`);
     await expect(newProfile).toBeVisible({ timeout: 15_000 });
     await expect
@@ -36,20 +37,49 @@ test.describe("Agent settings profile layout on mobile", () => {
       )
       .toBeGreaterThanOrEqual(44);
 
-    const actions = testPage.getByTestId("installed-agents-actions");
-    for (const testId of ["open-host-shell", "rescan-agents-button", "new-agent-button"]) {
-      const control = actions.getByTestId(testId);
+    const menuTrigger = testPage.getByTestId("agents-page-menu-trigger");
+    await expect(menuTrigger).toBeVisible();
+    await expect
+      .poll(
+        async () => {
+          const box = await menuTrigger.boundingBox();
+          return box ? Math.min(box.width, box.height) : null;
+        },
+        { timeout: 10_000 },
+      )
+      .toBeGreaterThanOrEqual(44);
+    await expect
+      .poll(
+        async () => {
+          const box = await testPage.getByTestId("install-agents-button").boundingBox();
+          return box ? box.height : null;
+        },
+        { timeout: 10_000 },
+      )
+      .toBeGreaterThanOrEqual(44);
+
+    const menu = await openAgentsPageMenu(testPage, { touch: true });
+    for (const testId of [
+      "runtime-updates-button",
+      "agent-options-trigger",
+      "open-host-shell",
+      "rescan-agents-button",
+      "new-agent-button",
+    ]) {
+      const control = menu.getByTestId(testId);
       await expect(control).toBeVisible();
       await expect
         .poll(
           async () => {
             const box = await control.boundingBox();
-            return box ? Math.min(box.width, box.height) : null;
+            return box ? box.height : null;
           },
           { timeout: 10_000 },
         )
         .toBeGreaterThanOrEqual(44);
     }
+    await testPage.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
 
     await newProfile.tap();
     await expect(testPage).toHaveURL(
@@ -94,30 +124,33 @@ test.describe("Agent settings profile layout on mobile", () => {
           { timeout: 15_000 },
         )
         .toBe(true);
-      await expect(row.locator('[data-slot="badge"]')).toHaveText([
-        profile.model,
-        `fallback: ${fallbackModel}`,
-      ]);
-      const fallbackBadge = row.locator('[data-slot="badge"]').nth(1);
-      await expect(fallbackBadge).toBeVisible();
+      const summary = row.getByTestId("agent-profile-summary");
+      await expect(summary).toHaveText(`${profile.model}, fallback: ${fallbackModel}`);
+      await expect(summary).toBeVisible();
       await expect(async () => {
-        const geometry = await fallbackBadge.evaluate((element) => {
+        const geometry = await summary.evaluate((element) => {
           const owner = element.closest('[data-testid="agent-profile-row"]');
-          if (!owner) throw new Error("Fallback badge has no profile row");
+          if (!owner) throw new Error("Fallback summary has no profile row");
           return {
-            badge: element.getBoundingClientRect().toJSON(),
+            summary: element.getBoundingClientRect().toJSON(),
             row: owner.getBoundingClientRect().toJSON(),
-            fitsWidth: element.scrollWidth <= element.clientWidth + 1,
-            fitsHeight: element.scrollHeight <= element.clientHeight + 1,
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth,
+            scrollHeight: element.scrollHeight,
+            clientHeight: element.clientHeight,
           };
         });
-        expect(geometry.badge.width).toBeGreaterThan(0);
-        expect(geometry.badge.height).toBeGreaterThan(0);
-        expect(geometry.badge.width).toBeLessThanOrEqual(geometry.row.width);
-        expect(geometry.fitsWidth).toBe(true);
-        expect(geometry.fitsHeight).toBe(true);
-        expect(geometry.badge.y).toBeGreaterThanOrEqual(geometry.row.y - 1);
-        expect(geometry.badge.y + geometry.badge.height).toBeLessThanOrEqual(
+        // Clipped text overflows its box, so the summary must not truncate.
+        expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth);
+        expect(geometry.scrollHeight).toBeLessThanOrEqual(geometry.clientHeight);
+        expect(geometry.summary.width).toBeGreaterThan(0);
+        expect(geometry.summary.height).toBeGreaterThan(0);
+        expect(geometry.summary.x).toBeGreaterThanOrEqual(geometry.row.x - 1);
+        expect(geometry.summary.x + geometry.summary.width).toBeLessThanOrEqual(
+          geometry.row.x + geometry.row.width + 1,
+        );
+        expect(geometry.summary.y).toBeGreaterThanOrEqual(geometry.row.y - 1);
+        expect(geometry.summary.y + geometry.summary.height).toBeLessThanOrEqual(
           geometry.row.y + geometry.row.height + 1,
         );
       }).toPass({ timeout: 5_000 });

@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { test } from "../../fixtures/test-base";
+import { agentsPageMenuTrigger, openRuntimeUpdates } from "../../helpers/agents-settings-menus";
 import {
   checkBulkPreviewGroupRecovery,
   checkBulkPreviewRecovery,
@@ -32,8 +33,8 @@ test("multiple failed checks share one group retry", async ({ testPage, prCaptur
 test("bulk manager reviews exact targets and approves only the selection", async ({ testPage }) => {
   const runtime = await installBulkRuntimeFixture(testPage);
   await testPage.goto("/settings/agents");
-  await expect(testPage.getByTestId("runtime-updates-button")).toBeVisible();
-  await testPage.getByTestId("runtime-updates-button").click();
+  await expect(agentsPageMenuTrigger(testPage)).toBeVisible();
+  await openRuntimeUpdates(testPage);
   await expectBulkManager(testPage, false);
   const approve = testPage.getByTestId("runtime-bulk-approve");
   await expect(approve).toContainText("Update all (2)");
@@ -55,7 +56,7 @@ test("bulk manager reviews exact targets and approves only the selection", async
 test("partial admission failure retries only the failed target once", async ({ testPage }) => {
   const runtime = await installBulkRuntimeFixture(testPage);
   await testPage.goto("/settings/agents");
-  await testPage.getByTestId("runtime-updates-button").click();
+  await openRuntimeUpdates(testPage);
   await expectBulkManager(testPage, false);
 
   await testPage.getByTestId("runtime-bulk-approve").click();

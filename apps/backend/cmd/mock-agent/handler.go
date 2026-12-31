@@ -523,6 +523,11 @@ func handlePrompt(e *emitter, prompt, model string) {
 		return
 	}
 
+	if reply, ok := streamGapFollowupResponse(cmd); ok {
+		e.text(reply)
+		return
+	}
+
 	// Bulk mode: emit many messages to populate a long, paginated chat history.
 	// Handled before the switch so `/e2e:bulk` doesn't fall into the generic
 	// `/e2e:<scenario>` branch.

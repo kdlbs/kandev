@@ -1,5 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
-import { expect } from "../fixtures/test-base";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * Compact recovery notices keep their secondary actions and technical details

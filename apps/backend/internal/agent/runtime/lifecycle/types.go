@@ -65,6 +65,15 @@ type AgentExecution struct {
 	successorGenerationOwner     atomic.Pointer[successorGenerationOwner]
 	streamProgress               atomic.Pointer[streamProjectionProgress]
 	streamProjection             atomic.Pointer[streamProjectionTracker]
+	streamRecoveryMu             sync.Mutex
+	streamRecovery               streamRecoveryFailureState
+	streamReattachMu             sync.Mutex
+	streamReattachActive         bool
+	streamReattachPending        *streamReattachRequest
+	// A re-attached socket is connected before its replay has been processed.
+	// Catch-up confirms the replay and records the request count it covered.
+	streamReattachRequests  atomic.Uint64
+	streamReplayConfirmedAt atomic.Uint64
 
 	ID string
 	// CausingRunID is the trusted Office run that initiated this task-owned

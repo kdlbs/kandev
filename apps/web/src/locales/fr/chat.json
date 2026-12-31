@@ -42,6 +42,8 @@
   "continuationPhase_continuing": "Reprise de la requête précédente...",
   "continuationPhase_reconnecting": "Reconnexion...",
   "continuationPhase_waiting": "En attente de reconnexion.",
+  "storeFailurePaused": "L’agent s’est interrompu de façon inattendue.",
+  "storeFailureReconnecting": "Reconnexion…",
   "coordinatorAboutTag": "à propos de {{id}}",
   "delete": "Supprimer",
   "deleteQuickChat": "Supprimer la discussion rapide ?",

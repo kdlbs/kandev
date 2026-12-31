@@ -13,6 +13,8 @@ owners:
 Tasks owns the persisted conversation and its attachments. Images returned by
 agent tools must be visible in that conversation, including after reload.
 Platform delivery supplies events; UI supplies the existing image viewer.
+[Agent image thumbnails](agent-image-thumbnails.md) defines their size, grouping,
+and navigation.
 
 ## Requirements
 

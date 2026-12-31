@@ -194,8 +194,9 @@ func (s *Service) retryRetainedRuntimePrompt(
 	}
 	_, err := s.promptTask(ctx, taskID, sessionID, prompt.text, prompt.model, prompt.planMode, prompt.attachments,
 		false, launchOriginAutomatic, promptTaskOptions{
-			capacityIntent: turnCapacityOverride,
-			onAccepted:     onAccepted,
+			capacityIntent:  turnCapacityOverride,
+			automaticReplay: true,
+			onAccepted:      onAccepted,
 			beforeProviderAdmission: func() error {
 				if current, ok := s.transientRetries.Load(sessionID); !ok || current != entry || entry.policy.expired(s.transientRetryNow()) {
 					return ErrResumeAttemptCancelled

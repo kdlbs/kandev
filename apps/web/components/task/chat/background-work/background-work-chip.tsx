@@ -35,6 +35,7 @@ import { BackgroundWorkMobileSurface } from "./background-work-mobile-surface";
 import { WakeupHoldControl } from "./wakeup-hold";
 import { SummarySurface, type FocusHandlers } from "./background-work-summary-surface";
 import { summarizeActivity, type ActivityChipSegment } from "./activity-summary";
+import { UnknownJobsLabel } from "./unknown-jobs-label";
 
 import type { CommandWait } from "@/lib/types/http";
 
@@ -116,8 +117,14 @@ function trackFocus(ref: { current: boolean }) {
 }
 
 function SessionBackgroundWork(props: BackgroundWorkChipProps) {
-  const { sessionId, detailActive = true, onRequestComposerFocus } = props;
-  const work = useBackgroundWork(sessionId, { detailActive });
+  const {
+    sessionId,
+    detailActive = true,
+    commandWait,
+    processDetected,
+    onRequestComposerFocus,
+  } = props;
+  const work = useBackgroundWork(sessionId, { detailActive, commandWait, processDetected });
   const hasRunningJobs = work.runningWorkloads.some((job) => job.kind !== "subagent");
   return (
     <>
@@ -379,13 +386,23 @@ function BackgroundWorkSummary({
     t,
   });
   const focusHandlers = trackFocus(ui.ownsFocus);
+  const showUnknownJobs = !visible && !processDetected && work.unknownJobCount > 0;
   return (
     <>
       <ProcessIndicator
+        announcement={
+          showUnknownJobs ? t("task:backgroundUnknownJobs", { count: work.unknownJobCount }) : ""
+        }
         visible={!visible && processDetected === true && !ui.inspectionOpen}
         usesDrawer={usesDrawer}
         onRequestComposerFocus={onRequestComposerFocus}
       />
+      {showUnknownJobs && (
+        <UnknownJobsLabel
+          count={work.unknownJobCount}
+          onOpen={() => ui.inspect(undefined, undefined, true)}
+        />
+      )}
       {visible && (
         <SummarySurface
           usesDrawer={usesDrawer}
@@ -440,10 +457,12 @@ function BackgroundWorkSummary({
 }
 
 function ProcessIndicator({
+  announcement,
   visible,
   usesDrawer,
   onRequestComposerFocus,
 }: {
+  announcement: string;
   visible: boolean;
   usesDrawer: boolean;
   onRequestComposerFocus?: () => void;
@@ -461,7 +480,7 @@ function ProcessIndicator({
   return (
     <>
       <span role="status" className="sr-only">
-        {visible ? label : ""}
+        {visible ? label : announcement}
       </span>
       {visible && (
         <ProcessIndicatorSurface

@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { agentsPageMenuTrigger, openRuntimeUpdates } from "../../helpers/agents-settings-menus";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 
@@ -86,16 +87,16 @@ export async function compactRuntimeSettings(
   capture?: PrAssetCapture,
 ) {
   await page.goto("/settings/agents");
-  const entry = page.getByTestId("runtime-updates-button");
-  await expect(entry).toBeVisible();
+  const trigger = agentsPageMenuTrigger(page);
+  await expect(trigger).toBeVisible();
   await expect(page.getByTestId("runtime-updates-count")).toHaveText("1");
-  if (mobile) expect((await entry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  if (mobile) expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await capture?.screenshot("runtime-settings-entry", {
-    caption: "Runtime updates stays visible above installed agents on ordinary Settings entry.",
+    caption:
+      "Agent runtime updates is reachable from the page actions menu on ordinary Settings entry.",
   });
   const touch = mobile && (await page.evaluate(() => matchMedia("(pointer:coarse)").matches));
-  if (touch) await entry.tap();
-  else await entry.click();
+  await openRuntimeUpdates(page, { touch });
 
   const overview = page.getByTestId(mobile ? "runtime-manager-drawer" : "runtime-manager-dialog");
   await expect(overview).toBeVisible();
@@ -154,8 +155,7 @@ export async function compactRuntimeSettings(
 }
 
 export async function retainRuntimePolicyDraft(page: Page) {
-  const entry = page.getByTestId("runtime-updates-button");
-  await entry.click();
+  await openRuntimeUpdates(page);
   await page.getByTestId("runtime-manage-versions-claude-acp").click();
   const automatic = page
     .getByTestId("agent-update-dialog-claude-acp")
@@ -166,7 +166,7 @@ export async function retainRuntimePolicyDraft(page: Page) {
   await page.getByTestId("agent-update-back-claude-acp").click();
   await expect(page.getByTestId("runtime-policy-dirty-footer")).toBeVisible();
   await page.getByTestId("runtime-manager-close").click();
-  await entry.click();
+  await openRuntimeUpdates(page);
   await page.getByTestId("runtime-manage-versions-claude-acp").click();
   await expect(automatic).toBeChecked();
 }

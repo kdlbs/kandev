@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -221,13 +222,28 @@ func startOpenCodePluginManager(
 	env []string,
 ) *process.Manager {
 	t.Helper()
+	return startOpenCodePluginManagerLogging(t, ctx, binary, version, workspace, home, root, env, "")
+}
+
+func startOpenCodePluginManagerLogging(
+	t *testing.T,
+	ctx context.Context,
+	binary, version, workspace, home, root string,
+	env []string,
+	logPath string,
+) *process.Manager {
+	t.Helper()
 	provider := agents.NewOpenCodeACP()
 	spec, err := provider.ManagedNPMRuntimeForFamily(managedruntime.OpenCodeFamilyV2)
 	if err != nil {
 		t.Fatalf("resolve OpenCode v2 command: %v", err)
 	}
 	command := binary + " " + strings.Join(spec.ACPArgs, " ")
-	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "console", OutputPath: "stderr"})
+	logging := logger.LoggingConfig{Level: "error", Format: "console", OutputPath: "stderr"}
+	if logPath != "" {
+		logging = logger.LoggingConfig{Level: "info", Format: "json", OutputPath: logPath}
+	}
+	log, err := logger.NewLogger(logging)
 	if err != nil {
 		t.Fatalf("create logger: %v", err)
 	}
@@ -269,6 +285,10 @@ func waitForPluginJournalEvent(t *testing.T, deliveryJournal *journal.Journal, s
 	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
 		events, _, err := deliveryJournal.Replay(context.Background(), streamID, 0, 1000)
+		if errors.Is(err, journal.ErrStreamNotFound) {
+			time.Sleep(100 * time.Millisecond)
+			continue
+		}
 		if err != nil {
 			t.Fatalf("replay journal: %v", err)
 		}

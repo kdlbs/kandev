@@ -1,3 +1,4 @@
+import { openAgentRuntimeUpdate } from "./agents-settings-menus";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -377,10 +378,10 @@ export async function approveRuntimeUpdateInOtherTab(
     });
 
     await updatePage.goto("/settings/agents");
-    const trigger = updatePage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
-    await expect(trigger).toBeVisible();
-    if ((updatePage.viewportSize()?.width ?? 768) < 768) await trigger.tap();
-    else await trigger.click();
+    const menuTrigger = updatePage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
+    await expect(menuTrigger).toBeVisible();
+    const touch = (updatePage.viewportSize()?.width ?? 768) < 768;
+    await openAgentRuntimeUpdate(updatePage, runtime.agentName, { touch });
 
     const surfaceId =
       (updatePage.viewportSize()?.width ?? 768) < 768

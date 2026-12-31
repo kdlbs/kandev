@@ -1,3 +1,4 @@
+import { openRuntimeUpdates } from "../../helpers/agents-settings-menus";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
@@ -137,6 +138,9 @@ async function checkDiscoveryAndUpdateRetry({
   const cursorCard = page.getByTestId("agent-group-cursor-acp");
   await expect(grokCard).toHaveCount(1);
   await expect(cursorCard).toHaveCount(1);
+  // A signed-out agent's profiles are collapsed by default, and the migration action lives in them.
+  const cursorToggle = page.getByTestId("collapse-agent-cursor-acp");
+  if ((await cursorToggle.getAttribute("aria-expanded")) === "false") await activate(cursorToggle);
   await expect(grokCard.getByTestId("agent-recommended-badge")).toHaveCount(0);
   await expect(cursorCard.getByTestId("agent-legacy-badge")).toBeVisible();
   await expect(page.getByTestId("agent-group-agent")).toHaveCount(0);
@@ -152,7 +156,7 @@ async function checkDiscoveryAndUpdateRetry({
     caption: "Grok above legacy Cursor with a single deduplicated entry",
   });
 
-  await activate(page.getByTestId("runtime-updates-button"));
+  await openRuntimeUpdates(page, { touch: isMobile });
   const overview = page.getByTestId(isMobile ? "runtime-manager-drawer" : "runtime-manager-dialog");
   await expect(overview).toBeVisible();
   const grokDetails = overview.getByTestId("runtime-details-grok-acp");
@@ -257,7 +261,7 @@ async function checkMigrationAndSignIn({
   expect(grokIdsAfter).toEqual(grokIdsBefore);
 
   // Sign in via Grok's real device-auth login dialog.
-  const authIcon = page.getByTestId("auth-icon-grok-acp");
+  const authIcon = page.getByTestId("host-setup-sign-in-grok-acp");
   await expect(authIcon).toBeVisible({ timeout: 15_000 });
   await activate(authIcon);
   await expect.poll(() => fixture.isAuthenticated(), { timeout: 20_000 }).toBe(true);

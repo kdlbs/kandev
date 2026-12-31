@@ -3494,7 +3494,7 @@ func (s *Service) completeFailedLaunchTurnIfCurrent(ctx context.Context, session
 // If no active turn exists and the session ID is provided, it will start a new turn.
 // This ensures messages always have a valid turn ID even in edge cases like resumed sessions.
 func (s *Service) getActiveTurnID(sessionID string) string {
-	turnID, _ := s.getActiveTurnIDForOrigin(context.Background(), sessionID, "", 0)
+	turnID, _ := s.getActiveTurnIDForOrigin(context.Background(), sessionID, "", 0, time.Time{})
 	return turnID
 }
 
@@ -3503,7 +3503,7 @@ func (s *Service) getActiveTurnID(sessionID string) string {
 // later synthetic idle terminal can settle the exact turn it created. A newly
 // created turn whose origin cannot be persisted is closed before the error is
 // returned; adopted turns keep their existing provenance.
-func (s *Service) getActiveTurnIDForOrigin(ctx context.Context, sessionID, streamID string, sequence uint64) (string, error) {
+func (s *Service) getActiveTurnIDForOrigin(ctx context.Context, sessionID, streamID string, sequence uint64, eventTime time.Time) (string, error) {
 	if sessionID == "" {
 		return "", nil
 	}
@@ -3519,7 +3519,9 @@ func (s *Service) getActiveTurnIDForOrigin(ctx context.Context, sessionID, strea
 	}
 	// No active turn exists - start one lazily
 	// This handles edge cases like resumed sessions or race conditions
-	startCtx := models.WithTurnDeliveryOrigin(ctx, models.TurnDeliveryOrigin{StreamID: streamID, Sequence: sequence})
+	startCtx := models.WithTurnDeliveryOrigin(ctx, models.TurnDeliveryOrigin{
+		StreamID: streamID, Sequence: sequence, EventTime: eventTime,
+	})
 	turnID, created, _, err := s.startTurnForSessionWithOwnershipChecked(startCtx, sessionID, false, nil)
 	if err != nil {
 		s.logger.Warn("failed to start turn",

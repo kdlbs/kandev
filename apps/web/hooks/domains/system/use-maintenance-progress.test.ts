@@ -1,12 +1,101 @@
-import { act, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MaintenanceOperation, MaintenanceOperationState } from "@/lib/types/system";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { focusManager, useQueryClient } from "@tanstack/react-query";
+import { createElement, type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StateProvider, useAppStoreApi } from "@/components/state-provider";
+import { SystemInfoQueryProvider } from "@/components/system-info-query-provider";
+import * as systemApi from "@/lib/api/domains/system-api";
+import { registerSystemEventsHandlers } from "@/lib/ws/handlers/system-events";
+import type {
+  MaintenanceOperation,
+  MaintenanceOperationState,
+  MaintenanceProgress,
+} from "@/lib/types/system";
+import { createMaintenanceProgressQueryKey } from "./system-info-query";
 import {
   maintenanceDismissalStorageKey,
   maintenanceRefreshDelay,
   useMaintenanceDismissal,
+  useMaintenanceProgress,
   useShrinkDismissal,
 } from "./use-maintenance-progress";
+
+const mocks = vi.hoisted(() => ({
+  apiBaseUrl: "https://backend.example/api",
+}));
+
+vi.mock("@/lib/config", () => ({
+  getBackendConfig: () => ({ apiBaseUrl: mocks.apiBaseUrl }),
+}));
+vi.mock("@/lib/api/domains/system-api");
+
+const AUTH = {
+  mode: "enabled" as const,
+  authenticated: true,
+  user: {
+    id: "user-1",
+    email: "user@example.com",
+    display_name: "User",
+    role: "admin",
+    status: "active",
+  },
+};
+const CONNECTION = {
+  status: "connected" as const,
+  error: null,
+  issueSeverity: "none" as const,
+  generation: 0,
+};
+
+function setVisibility(state: DocumentVisibilityState) {
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: state });
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+function wrapper({ children }: { children: ReactNode }) {
+  return createElement(StateProvider, {
+    initialState: { auth: AUTH, connection: CONNECTION },
+    children: createElement(SystemInfoQueryProvider, {
+      bootId: "maintenance-test-boot",
+      children,
+    }),
+  });
+}
+
+function useMaintenanceHarness() {
+  return {
+    progress: useMaintenanceProgress(),
+    store: useAppStoreApi(),
+    queryClient: useQueryClient(),
+  };
+}
+
+function idleProgress(): MaintenanceProgress {
+  return { operations: [operation("delivery_cleanup", "idle")], shrink: null };
+}
+
+async function flushPromises() {
+  await act(async () => {
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
+  });
+}
+
+function dispatchMaintenanceEvent(store: ReturnType<typeof useAppStoreApi>) {
+  const handler = registerSystemEventsHandlers(store)["system.database.maintenance.updated"];
+  handler?.({
+    type: "notification",
+    action: "system.database.maintenance.updated",
+    payload: {},
+  } as never);
+}
 
 function operation(kind: string, state: MaintenanceOperationState): MaintenanceOperation {
   return {
@@ -26,21 +115,176 @@ function renderDismissal(operations: MaintenanceOperation[]) {
   });
 }
 
+beforeEach(() => {
+  vi.mocked(systemApi.fetchMaintenanceProgress).mockReset();
+  setVisibility("visible");
+  focusManager.setFocused(true);
+});
+
 afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
   window.localStorage.clear();
+  setVisibility("visible");
+  focusManager.setFocused(true);
   vi.restoreAllMocks();
 });
 
 describe("maintenanceRefreshDelay", () => {
   // @covers AC-SYSTEM-PAGE-DATABASE-MAINTENANCE-PROGRESS-001.2
-  it("polls every 5 seconds while an operation is not idle and every 10 seconds otherwise", () => {
+  it("polls every 5 seconds while an operation is not idle or after an error and never while idle", () => {
     expect(maintenanceRefreshDelay([operation("delivery_cleanup", "running")], null)).toBe(5_000);
     expect(maintenanceRefreshDelay([operation("delivery_cleanup", "checking")], null)).toBe(5_000);
-    expect(maintenanceRefreshDelay([operation("delivery_cleanup", "idle")], null)).toBe(10_000);
-    expect(maintenanceRefreshDelay(undefined, null)).toBe(10_000);
+    expect(maintenanceRefreshDelay([operation("delivery_cleanup", "idle")], null)).toBe(false);
+    expect(maintenanceRefreshDelay(undefined, null)).toBe(false);
     expect(
       maintenanceRefreshDelay([operation("delivery_cleanup", "running")], new Error("down")),
-    ).toBe(10_000);
+    ).toBe(5_000);
+  });
+});
+
+describe("useMaintenanceProgress polling", () => {
+  // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-004.4
+  it("sends no idle requests and starts polling from the pushed event until operations idle", async () => {
+    vi.useFakeTimers();
+    const fetchProgress = vi.mocked(systemApi.fetchMaintenanceProgress);
+    let runStarted = 0;
+    fetchProgress.mockImplementation(async () => {
+      if (runStarted === 0) return idleProgress();
+      const elapsed = Date.now() - runStarted;
+      if (elapsed < 29_000) {
+        return { operations: [operation("delivery_cleanup", "checking")], shrink: null };
+      }
+      if (elapsed < 34_000) {
+        return { operations: [operation("delivery_cleanup", "running")], shrink: null };
+      }
+      return idleProgress();
+    });
+    const { result } = renderHook(() => useMaintenanceHarness(), { wrapper });
+    await flushPromises();
+    expect(fetchProgress).toHaveBeenCalledTimes(1);
+    expect(result.current.progress.operations[0]?.state).toBe("idle");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(fetchProgress).toHaveBeenCalledTimes(1);
+
+    runStarted = Date.now();
+    act(() => dispatchMaintenanceEvent(result.current.store));
+    await flushPromises();
+    expect(fetchProgress).toHaveBeenCalledTimes(2);
+    expect(result.current.progress.operations[0]?.state).toBe("checking");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(29_999);
+    });
+    expect(result.current.progress.operations[0]?.state).toBe("checking");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    await flushPromises();
+    expect(result.current.progress.operations[0]?.state).toBe("running");
+    const afterRunning = fetchProgress.mock.calls.length;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    await flushPromises();
+    expect(result.current.progress.operations[0]?.state).toBe("idle");
+    const afterIdle = fetchProgress.mock.calls.length;
+    expect(afterIdle).toBeGreaterThan(afterRunning);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(fetchProgress).toHaveBeenCalledTimes(afterIdle);
+  });
+});
+
+describe("useMaintenanceProgress invalidation", () => {
+  // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-004.4
+  it("starts a fresh read after an event arrives during a pending read and covers every identity", async () => {
+    vi.useFakeTimers();
+    const fetchProgress = vi.mocked(systemApi.fetchMaintenanceProgress);
+    const pending = deferred<MaintenanceProgress>();
+    const fresh: MaintenanceProgress = {
+      operations: [operation("delivery_cleanup", "running")],
+      shrink: null,
+    };
+    fetchProgress.mockReturnValueOnce(pending.promise).mockResolvedValue(fresh);
+    const { result } = renderHook(() => useMaintenanceHarness(), { wrapper });
+    await flushPromises();
+    expect(fetchProgress).toHaveBeenCalledTimes(1);
+
+    const otherKey = createMaintenanceProgressQueryKey({
+      apiBaseUrl: "https://other.example/api",
+      bootId: "other-boot",
+      authMode: "enabled",
+      authenticated: true,
+      userId: "user-2",
+    });
+    result.current.queryClient.setQueryData(otherKey, idleProgress());
+
+    act(() => dispatchMaintenanceEvent(result.current.store));
+    await flushPromises();
+    expect(fetchProgress).toHaveBeenCalledTimes(2);
+    expect(result.current.progress.operations[0]?.state).toBe("running");
+    expect(result.current.queryClient.getQueryState(otherKey)?.isInvalidated).toBe(true);
+  });
+
+  // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-004.4
+  it("invalidates the query once when the connection returns", async () => {
+    vi.useFakeTimers();
+    const fetchProgress = vi.mocked(systemApi.fetchMaintenanceProgress);
+    fetchProgress.mockResolvedValue(idleProgress());
+    const { result } = renderHook(() => useMaintenanceHarness(), { wrapper });
+    await flushPromises();
+    expect(fetchProgress).toHaveBeenCalledTimes(1);
+
+    act(() => result.current.store.getState().setConnectionStatus("reconnecting", null));
+    act(() => result.current.store.getState().setConnectionStatus("connected", null));
+    await flushPromises();
+    expect(fetchProgress).toHaveBeenCalledTimes(2);
+  });
+
+  // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-004.4
+  it("reads once for one event seen by two mounted observers", async () => {
+    vi.useFakeTimers();
+    const fetchProgress = vi.mocked(systemApi.fetchMaintenanceProgress);
+    fetchProgress.mockResolvedValue(idleProgress());
+    const { result } = renderHook(
+      () => ({ first: useMaintenanceHarness(), second: useMaintenanceHarness() }),
+      { wrapper },
+    );
+    await flushPromises();
+    expect(fetchProgress).toHaveBeenCalledTimes(1);
+
+    act(() => dispatchMaintenanceEvent(result.current.first.store));
+    await flushPromises();
+    expect(fetchProgress).toHaveBeenCalledTimes(2);
+  });
+
+  // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-004.4
+  it("pauses maintenance polling while the document is hidden", async () => {
+    vi.useFakeTimers();
+    const fetchProgress = vi.mocked(systemApi.fetchMaintenanceProgress);
+    fetchProgress.mockResolvedValue({
+      operations: [operation("delivery_cleanup", "checking")],
+      shrink: null,
+    });
+    const { result } = renderHook(() => useMaintenanceHarness(), { wrapper });
+    await flushPromises();
+    expect(fetchProgress).toHaveBeenCalledTimes(1);
+
+    setVisibility("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    act(() => focusManager.setFocused(false));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(fetchProgress).toHaveBeenCalledTimes(1);
+    expect(result.current.progress.operations[0]?.state).toBe("checking");
   });
 });
 

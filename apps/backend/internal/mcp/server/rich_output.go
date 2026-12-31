@@ -106,7 +106,8 @@ func (s *Server) showRichOutputHandler() server.ToolHandlerFunc {
 				return mcplib.NewToolResultError("Publication unconfirmed. Check chat history before retrying."), nil
 			}
 		}
-		return result, nil
+		warning := s.richOutputMissingFileWarning(req.GetArguments(), !enabled && snapshot != nil)
+		return appendRichOutputWarning(result, warning), nil
 	}
 }
 

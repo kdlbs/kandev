@@ -149,6 +149,13 @@ function isQuestionAnsweredAt(
   return questionId ? Boolean(answers[questionId]) : false;
 }
 
+function firstOpenQuestionIndex(
+  messages: readonly Message[],
+  answers: Record<string, ClarificationAnswer>,
+): number {
+  return messages.findIndex((_, index) => !isQuestionAnsweredAt(messages, answers, index));
+}
+
 function computeAllAnswered(
   sortedMessages: Message[],
   answers: Record<string, ClarificationAnswer>,
@@ -178,7 +185,7 @@ type CardProps = {
   showAgentDisconnected: boolean;
   onSelectOption: (optionId: string) => void;
   onCustomDraftChange: (text: string) => void;
-  onSubmitCustom: (text: string) => void;
+  onSubmitCustom: (text: string, toOpenQuestion?: boolean) => void;
   onRequestFinalSubmit: () => void;
   attachmentActions?: ReactNode;
   onPasteFiles?: (files: File[], issue?: "unreadable-image") => void;
@@ -514,6 +521,8 @@ type QuestionHandlerCtx = {
   activeIndex: number;
   total: number;
   setActiveIndex: (idx: number) => void;
+  /** Index of the first question without an answer, or -1. */
+  firstOpenIndex: number;
   setCustomDrafts: React.Dispatch<React.SetStateAction<Record<string, string>>>;
 };
 
@@ -534,7 +543,7 @@ function chooseSubmitter(
 type QuestionHandlers = {
   onSelectOption: (optionId: string) => void;
   onCustomDraftChange: (value: string) => void;
-  onSubmitCustom: (text: string) => void;
+  onSubmitCustom: (text: string, toOpenQuestion?: boolean) => void;
 };
 
 type SelectionState = {
@@ -560,15 +569,17 @@ function deriveSelectionState(
 }
 
 function buildQuestionHandlers(ctx: QuestionHandlerCtx): QuestionHandlers {
-  const { meta, group, stayOnAnswer, activeIndex, total, setActiveIndex, setCustomDrafts } = ctx;
+  const { meta, group, stayOnAnswer, activeIndex, total, firstOpenIndex } = ctx;
+  const { setActiveIndex, setCustomDrafts } = ctx;
 
   // Every answer now records a draft. Single-question bundles submit only
   // through the explicit trailing Send action, so files can be attached after
   // a choice is made.
-  const commitAnswer = (answer: ClarificationAnswer) => {
+  const commitAnswer = (answer: ClarificationAnswer, toOpenQuestion = false) => {
     group.recordAnswer(meta.questionId, answer);
     if (stayOnAnswer) return;
     if (activeIndex < total - 1) setActiveIndex(activeIndex + 1);
+    else if (toOpenQuestion && firstOpenIndex >= 0) setActiveIndex(firstOpenIndex);
   };
 
   return {
@@ -602,14 +613,13 @@ function buildQuestionHandlers(ctx: QuestionHandlerCtx): QuestionHandlers {
         custom_text: trimmed,
       });
     },
-    onSubmitCustom(text) {
+    onSubmitCustom(text, toOpenQuestion) {
       const trimmed = text.trim();
       if (!trimmed) return;
-      commitAnswer({
-        question_id: meta.questionId,
-        selected_options: [],
-        custom_text: trimmed,
-      });
+      commitAnswer(
+        { question_id: meta.questionId, selected_options: [], custom_text: trimmed },
+        toOpenQuestion,
+      );
     },
   };
 }
@@ -676,6 +686,7 @@ function ClarificationCarouselBody({
     stayOnAnswer: isSingleQuestion || Boolean(stageOwnsImages),
     activeIndex,
     total,
+    firstOpenIndex: firstOpenQuestionIndex(sortedMessages, group.answers),
     setActiveIndex,
     setCustomDrafts,
   });

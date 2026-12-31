@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures/test-base";
 import { getMockAgent } from "../../helpers/agent-fixtures";
+import { selectAgentsPageMenuItem } from "../../helpers/agents-settings-menus";
 
 // Covers docs/specs/agents/requirements/hide-disabled-profiles-nav.md's nav-visibility
 // scenarios: with "Hide disabled profiles from navigation"
@@ -49,7 +50,7 @@ test.describe("hide disabled agent profiles from left panel navigation", () => {
       await expect(disabledLink).toBeVisible({ timeout: 15_000 });
 
       // The setting lives inside the Agent options surface and is off by default.
-      await testPage.getByRole("button", { name: "Options", exact: true }).click();
+      await selectAgentsPageMenuItem(testPage, "agent-options-trigger");
       const hideDisabledSwitch = testPage.locator("#hide-disabled-agent-profiles-in-nav");
       await expect(hideDisabledSwitch).toHaveAttribute("aria-checked", "false");
 

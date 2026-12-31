@@ -9,6 +9,7 @@ import {
   markCopilotSkillBudgetSessionRead,
   seedCopilotSkillBudgetTask,
   signalCopilotSkillBudgetIdle,
+  signalCopilotSkillBudgetSetupReply,
   skillBudgetWarningContrast,
   waitForCopilotSkillBudgetDelivery,
   waitForCopilotSkillBudgetStartup,
@@ -31,8 +32,9 @@ test.describe("Copilot skill budget warning on mobile", () => {
       await testPage.goto(`/t/${fixture.taskId}`);
       const session = new SessionPage(testPage);
       await session.waitForLoad();
-      await session.waitForChatIdle({ timeout: 45_000 });
       await waitForCopilotSkillBudgetStartup(apiClient, fixture.tracePath, fixture);
+      signalCopilotSkillBudgetSetupReply(fixture);
+      await session.waitForChatIdle({ timeout: 45_000 });
       const warning = testPage.getByTestId("copilot-skill-budget-warning");
       await expect(warning).toBeVisible();
       await expect(warning).toContainText("100-character");

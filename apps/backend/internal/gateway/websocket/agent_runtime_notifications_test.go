@@ -161,6 +161,36 @@ func TestSystemStorageAnalysisNotificationsBroadcastProgressState(t *testing.T) 
 	}
 }
 
+// @covers AC-PLATFORM-IDLE-LIVE-UPDATES-004.4
+func TestSystemNotificationMaintenanceProgressBroadcast(t *testing.T) {
+	hub := newTestHub(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go hub.Run(ctx)
+	eventBus := bus.NewMemoryEventBus(testLoggerForUserNotifications(t))
+	t.Cleanup(eventBus.Close)
+	broadcaster := RegisterSystemNotifications(ctx, eventBus, hub, testLoggerForUserNotifications(t))
+	t.Cleanup(broadcaster.Close)
+	client := newTestClient("maintenance")
+	registerTestClient(hub, client)
+
+	if err := eventBus.Publish(ctx, events.SystemDatabaseMaintenanceUpdated,
+		bus.NewEvent(events.SystemDatabaseMaintenanceUpdated, "test", map[string]any{})); err != nil {
+		t.Fatalf("publish maintenance event: %v", err)
+	}
+	message := readNotification(t, client)
+	if message.Action != ws.ActionSystemDatabaseMaintenanceUpdated {
+		t.Fatalf("maintenance action = %q, want %q", message.Action, ws.ActionSystemDatabaseMaintenanceUpdated)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(message.Payload, &payload); err != nil {
+		t.Fatalf("decode maintenance payload: %v", err)
+	}
+	if len(payload) != 0 {
+		t.Fatalf("maintenance payload = %#v, want empty", payload)
+	}
+}
+
 func readNotification(t *testing.T, client *Client) ws.Message {
 	t.Helper()
 	select {

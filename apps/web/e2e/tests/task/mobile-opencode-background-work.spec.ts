@@ -18,6 +18,8 @@ import { SessionPage } from "../../pages/session-page";
 const OPENCODE_FIXTURE_SCRIPT = "/opencode-background-fixture auto";
 const SHELL_IDS = ["ses_e2e_shell_ci", "ses_e2e_shell_await", "ses_e2e_shell_tests"];
 const UNSENT_DRAFT = "keep this draft while I inspect the jobs";
+const UNKNOWN_LABEL_TEST_ID = "background-work-unknown-label";
+const UNKNOWN_LABEL_TEXT = "3 jobs, status unknown";
 let releaseOpenCodeProvider: (() => Promise<void>) | undefined;
 
 async function expectPersistedNestedOutcomes(
@@ -118,8 +120,9 @@ test.describe("OpenCode background inspection on a phone", () => {
     apiClient,
     seedData,
     testPage,
+    prCapture,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const agentProfileId = await createOpenCodeProfile(apiClient);
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
@@ -205,12 +208,47 @@ test.describe("OpenCode background inspection on a phone", () => {
       )
       .toBe("WAITING_FOR_INPUT");
 
-    const editor = await session.fillMessage(UNSENT_DRAFT);
-
-    // No verified running job means no composer chip.
+    const unknownLabel = testPage.getByTestId(UNKNOWN_LABEL_TEST_ID);
     await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
     await expect(testPage.getByTestId("background-work-history-chip")).toHaveCount(0);
+    await expect(unknownLabel).toBeVisible();
+    await expect(unknownLabel).toHaveAccessibleName(UNKNOWN_LABEL_TEXT);
 
+    await testPage.reload();
+    await session.waitForLoad();
+    await expect(unknownLabel).toBeVisible();
+    await expect(unknownLabel).toHaveAccessibleName(UNKNOWN_LABEL_TEXT);
+    await prCapture.screenshot("unknown-label-phone", {
+      caption: "Phone: recent unknown jobs label above the composer opens full-height History",
+    });
+
+    // AC-008.1 / AC-008.2: the phone label opens full-height History and keeps the draft.
+    const editor = await session.fillMessage(UNSENT_DRAFT);
+    await unknownLabel.tap();
+    const unknownDrawer = testPage.getByTestId("background-work-drawer-content");
+    await expect(unknownDrawer).toBeVisible();
+    const drawerBox = await unknownDrawer.boundingBox();
+    expect(drawerBox).not.toBeNull();
+    expect(drawerBox!.height).toBeGreaterThanOrEqual((testPage.viewportSize()?.height ?? 0) * 0.8);
+    await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
+      "data-state",
+      "active",
+    );
+    for (const shellID of SHELL_IDS) {
+      await expect(testPage.getByTestId(`background-workload-card-${shellID}`)).toBeVisible();
+      await expect(testPage.getByTestId(`background-work-state-${shellID}`)).toHaveText("Unknown");
+    }
+    await prCapture.screenshot("unknown-label-history-phone", {
+      caption: "Phone: full-height History lists the unknown jobs",
+    });
+    await testPage.getByTestId("background-work-overview-close").tap();
+    await expect(unknownDrawer).toHaveCount(0);
+    await expect(editor).toHaveText(UNSENT_DRAFT);
+    await expect(unknownLabel).toBeVisible();
+    // A focused composer would open the phone keyboard.
+    await expect(editor).not.toBeFocused();
+
+    // The independent Panels entry keeps the same History and detail behavior.
     await testPage.getByTestId("mobile-task-views-trigger").tap();
     await testPage.getByTestId("mobile-background-work-open").tap();
 
@@ -285,6 +323,11 @@ test.describe("OpenCode background inspection on a phone", () => {
     await expect(panel).toHaveCount(0);
     await expect(editor).toHaveText(UNSENT_DRAFT);
     await expect(testPage.getByTestId("mobile-task-views-trigger")).toBeFocused();
+
+    // AC-008.2: sending the message removes the recent unknown label.
+    await session.tapSubmitWhenReady();
+    await expect(session.activeChat()).toContainText(UNSENT_DRAFT);
+    await expect(unknownLabel).toHaveCount(0);
   });
 
   test("nested OpenCode children expand and keep outcomes after reload on a phone", async ({

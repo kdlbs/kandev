@@ -29,6 +29,7 @@ import (
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/npmresolution"
+	"github.com/kandev/kandev/internal/common/taskmemory"
 	"go.uber.org/zap"
 )
 
@@ -127,6 +128,7 @@ func (e *ACPInferenceExecutor) Execute(ctx context.Context, req *PromptRequest) 
 	if err := cmd.Start(); err != nil {
 		return &PromptResponse{Success: false, Error: utilityStartError(cfg, err)}, nil
 	}
+	taskmemory.PreferOOMKill(cmd.Process.Pid)
 	lifecycle, err := installACPCommandLifecycle(cmd)
 	if err != nil {
 		e.logger.Warn("failed to install ACP command lifecycle; falling back to process-tree cleanup",
@@ -656,6 +658,7 @@ func (e *ACPInferenceExecutor) Probe(ctx context.Context, req *ProbeRequest) (*P
 	if err := cmd.Start(); err != nil {
 		return &ProbeResponse{Success: false, Error: utilityStartError(cfg, err)}, nil
 	}
+	taskmemory.PreferOOMKill(cmd.Process.Pid)
 	lifecycle, err := installACPCommandLifecycle(cmd)
 	if err != nil {
 		e.logger.Warn("failed to install ACP command lifecycle; falling back to process-tree cleanup",

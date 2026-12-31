@@ -306,6 +306,7 @@ func (a *Adapter) sendPrompt(
 			failureUsage = a.promptUsageForTerminal(sessionID, nil, true)
 		}
 		// Cleanup removes launches that this snapshot must still report.
+		storageContinuation := a.storageContinuationForError(turn, err)
 		capacityContinuation := a.capacityContinuationSnapshot(turn, notificationsDrained)
 		a.settleUnverifiedOpenCodeBackgroundWork(sessionID)
 		a.cancelPromptEndToolCalls(sessionID)
@@ -343,7 +344,7 @@ func (a *Adapter) sendPrompt(
 		}
 		if providerError, ok := a.antigravityPromptProviderError(normalizedErr); ok && disposition != "" {
 			a.sendRetainedPromptError(
-				sessionID, promptGeneration, capacityContinuation, disposition, providerError, syntheticReason, failureUsage,
+				sessionID, promptGeneration, capacityContinuation, nil, disposition, providerError, syntheticReason, failureUsage,
 			)
 			return nil
 		}
@@ -359,7 +360,7 @@ func (a *Adapter) sendPrompt(
 				if remote && disposition != "" {
 					mergeAllowlistedProviderErrorMetadata(providerError, err, a.agentID, "")
 					a.sendRetainedPromptError(
-						sessionID, promptGeneration, capacityContinuation, disposition, providerError, syntheticReason,
+						sessionID, promptGeneration, capacityContinuation, nil, disposition, providerError, syntheticReason,
 						failureUsage,
 					)
 					return nil
@@ -369,7 +370,8 @@ func (a *Adapter) sendPrompt(
 		}
 		if providerError, ok := a.retainedACPApplicationError(normalizedErr); ok && disposition != "" {
 			a.sendRetainedPromptError(
-				sessionID, promptGeneration, capacityContinuation, disposition, providerError, syntheticReason, failureUsage,
+				sessionID, promptGeneration, capacityContinuation, storageContinuation, disposition, providerError,
+				syntheticReason, failureUsage,
 			)
 			return nil
 		}

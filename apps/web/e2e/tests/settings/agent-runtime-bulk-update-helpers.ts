@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { openRuntimeUpdates } from "../../helpers/agents-settings-menus";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { installRuntimeUpdateFixture } from "./agent-runtime-update-helpers";
@@ -9,6 +10,10 @@ const NOW = "2026-07-26T12:00:00.000Z";
 
 function interactWith(page: Page, mobile: boolean) {
   return async (testId: string) => {
+    if (testId === "runtime-updates-button") {
+      await openRuntimeUpdates(page, { touch: mobile });
+      return;
+    }
     const control = page.getByTestId(testId);
     if (mobile) await control.tap();
     else await control.click();

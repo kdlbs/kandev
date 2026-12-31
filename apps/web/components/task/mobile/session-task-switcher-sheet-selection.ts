@@ -1,5 +1,5 @@
 import { replaceTaskUrl } from "@/lib/links";
-import { resolveDefaultSessionId } from "@/lib/session/default-session";
+import { resolveEntrySessionId } from "@/lib/session/entry-session";
 import { launchSession } from "@/lib/services/session-launch-service";
 import { buildPrepareRequest } from "@/lib/services/session-launch-helpers";
 import type { TaskPendingAction, TaskSession } from "@/lib/types/http";
@@ -11,6 +11,7 @@ import {
 import {
   effectiveTaskPendingAction,
   listedSessionId,
+  rememberedTaskSessionId,
   resolvePreferredSessionId,
   resolveTaskSessionId,
   taskPendingSelectionMatches,
@@ -137,24 +138,37 @@ export async function selectPendingTaskFromSheet(
   params.onOpenChange(false);
 }
 
-/** Open a session stored before a reload, or the fallback when the task no longer lists it. */
-async function selectUnconfirmedSessionFromSheet(
-  params: { taskId: string; storedSessionId: string; fallbackSessionId: string } & SelectionActions,
+/**
+ * Choose from a fresh session list: the stored session when the task still lists
+ * it, else the entry session. An unreadable list opens the fallback.
+ */
+async function selectListedSessionFromSheet(
+  params: {
+    taskId: string;
+    storedSessionId: string | null;
+    fallbackSessionId: string;
+  } & SelectionActions,
 ): Promise<void> {
   const { taskId, fallbackSessionId } = params;
   const navigate = params.navigate ?? replaceTaskUrl;
   let sessionId = fallbackSessionId;
   let confirmed = false;
   try {
-    const sessions = await params.loadTaskSessionsForTask(taskId);
-    sessionId = resolveTaskSessionId({
-      sessions,
-      preferredSessionId: listedSessionId(sessions, params.storedSessionId) ?? fallbackSessionId,
-    });
+    const stored = params.storedSessionId;
+    const sessions = await params.loadTaskSessionsForTask(
+      taskId,
+      stored ? undefined : { force: true },
+    );
+    sessionId =
+      resolveEntrySessionId(sessions, {
+        taskId,
+        rememberedSessionId: listedSessionId(sessions, stored),
+        primarySessionId: fallbackSessionId,
+      }) ?? fallbackSessionId;
     confirmed = true;
   } catch (error) {
     if (isAbortError(error)) return;
-    console.error("Failed to confirm the last focused session:", error);
+    console.error("Failed to confirm the task session:", error);
   }
   if (!selectionIsCurrent(params)) return;
   // An unreadable list cannot tell whether the saved session still exists, so keep it saved.
@@ -173,10 +187,10 @@ async function selectTaskWithoutPrimarySession(
   try {
     const sessions = await actions.loadTaskSessionsForTask(taskId);
     if (!selectionIsCurrent(actions)) return;
-    const sessionId =
-      resolveDefaultSessionId(sessions, listedSessionId(sessions, lastSessionId)) ??
-      sessions[0]?.id ??
-      null;
+    const sessionId = resolveEntrySessionId(sessions, {
+      taskId,
+      rememberedSessionId: listedSessionId(sessions, lastSessionId),
+    });
     if (sessionId) {
       actions.setActiveSession(taskId, sessionId);
       navigate(taskId, sessionId);
@@ -218,24 +232,12 @@ function resolveArchivedSessionId(
     ownedSessions,
     getLastFocusedSessionId(taskId, state.lastSessionByTaskId),
   );
-  let preferredSessionId: string | undefined;
-  if (storedSessionId) {
-    preferredSessionId = resolveDefaultSessionId(ownedSessions, storedSessionId);
-  } else if (task.primarySessionId) {
-    preferredSessionId = resolvePreferredSessionId({
-      taskId,
-      primarySessionId: task.primarySessionId,
-      lastSessionByTaskId: state.lastSessionByTaskId,
-      environmentIdBySessionId: state.environmentIdBySessionId,
-      taskSessionsById: state.taskSessionsById,
-    });
-  }
-  return (
-    ownedSessions.find((session) => session.id === preferredSessionId)?.id ??
-    ownedSessions.find((session) => session.id === task.primarySessionId)?.id ??
-    ownedSessions.find((session) => session.is_primary)?.id ??
-    ownedSessions[0]?.id
-  );
+  const entrySessionId = resolveEntrySessionId(ownedSessions, {
+    taskId,
+    rememberedSessionId: storedSessionId,
+    primarySessionId: task.primarySessionId,
+  });
+  return ownedSessions.find((session) => session.id === entrySessionId)?.id ?? ownedSessions[0]?.id;
 }
 
 export function selectTaskFromSheet(
@@ -296,8 +298,19 @@ export function selectTaskFromSheet(
     state.lastSessionByTaskId,
     state.environmentIdBySessionId,
   );
-  if (preferredSessionId && storedSessionId && storedSessionId !== preferredSessionId) {
-    void selectUnconfirmedSessionFromSheet({
+  const unremembered =
+    !storedSessionId &&
+    !rememberedTaskSessionId({
+      taskId,
+      lastSessionByTaskId: state.lastSessionByTaskId,
+      environmentIdBySessionId: state.environmentIdBySessionId,
+      taskSessionsById: state.taskSessionsById,
+    });
+  if (
+    preferredSessionId &&
+    (unremembered || (storedSessionId && storedSessionId !== preferredSessionId))
+  ) {
+    void selectListedSessionFromSheet({
       ...guardedParams,
       storedSessionId,
       fallbackSessionId: preferredSessionId,

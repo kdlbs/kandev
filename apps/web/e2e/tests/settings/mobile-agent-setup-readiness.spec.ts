@@ -26,9 +26,10 @@ test.describe("agent setup readiness on mobile", () => {
       await testPage.goto("/settings/agents");
 
       const agent = testPage.getByTestId("agent-group-claude-acp");
-      const status = agent.getByTestId("host-setup-status-claude-acp");
       const signIn = agent.getByTestId("host-setup-sign-in-claude-acp");
-      await expect(status).toContainText("Sign-in needed on Kandev server");
+      await expect(
+        testPage.getByRole("heading", { name: "Sign in to use", exact: true }),
+      ).toBeVisible();
       await expect(signIn).toBeVisible();
       const signInBounds = await signIn.boundingBox();
       expect(signInBounds).not.toBeNull();
@@ -58,8 +59,8 @@ test.describe("agent setup readiness on mobile", () => {
       await done.tap();
       await expect(dialog).toHaveCount(0);
       expect((await probeResponse).ok()).toBe(true);
-      await expect(status).toContainText("Ready on Kandev server", { timeout: 10_000 });
-      await expect(agent.getByTestId("host-setup-check-claude-acp")).toBeVisible();
+      await expect(agent).toHaveAttribute("data-readiness-group", "ready", { timeout: 10_000 });
+      await expect(agent.getByTestId("collapse-agent-claude-acp")).toBeVisible();
       await assertNoDocumentHorizontalOverflow(testPage, "ready agent setup on mobile");
       if (prCapture.capturing) {
         await agent.scrollIntoViewIfNeeded();
@@ -67,6 +68,39 @@ test.describe("agent setup readiness on mobile", () => {
           caption: "Phone Agent Settings confirms Ready on Kandev server after sign-in",
         });
       }
+    } finally {
+      await backend.restart();
+    }
+  });
+
+  test("keeps the agent name and controls visible after a failed check on a narrow phone", async ({
+    testPage,
+    backend,
+  }) => {
+    await testPage.setViewportSize({ width: 320, height: 844 });
+    await backend.restart({ KANDEV_MOCK_PROVIDERS: "claude-acp" });
+    try {
+      await allowAgentSetupGatewayAccess(testPage, backend.frontendUrl);
+      await installHostSetupReadinessRoutes(testPage);
+      await testPage.route("**/api/v1/agent-capabilities/claude-acp/probe", (route) =>
+        route.fulfill({ status: 500, contentType: "application/json", body: "{}" }),
+      );
+      await testPage.goto("/settings/agents");
+
+      const agent = testPage.getByTestId("agent-group-claude-acp");
+      await expect(agent).toHaveAttribute("data-readiness-group", "sign-in");
+      await agent.getByTestId("agent-check-sign-in-claude-acp").tap();
+
+      const checkAgain = agent.getByTestId("host-setup-check-claude-acp");
+      await expect(checkAgain).toBeInViewport({ ratio: 1 });
+      await expect(agent).toHaveAttribute("data-readiness-group", "sign-in");
+      const name = agent.getByRole("heading", { level: 4 });
+      expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await expect(agent.getByTestId("collapse-agent-claude-acp")).toBeInViewport({ ratio: 1 });
+      const nameBox = await name.boundingBox();
+      const checkBox = await checkAgain.boundingBox();
+      expect(checkBox!.y).toBeGreaterThanOrEqual(nameBox!.y + nameBox!.height);
+      await assertNoDocumentHorizontalOverflow(testPage, "failed check on a narrow phone");
     } finally {
       await backend.restart();
     }
@@ -115,11 +149,11 @@ test("connects Codex without a terminal and verifies automatically", async ({
   await backend.restart({ KANDEV_MOCK_PROVIDERS: "codex-acp" });
   try {
     await allowAgentSetupGatewayAccess(testPage, backend.frontendUrl);
-    const flow = await mockCodexLogin(testPage);
+    const flow = await mockCodexLogin(testPage, backend.frontendUrl);
     await testPage.context().route("https://auth.openai.com/**", (route) => route.abort());
     await testPage.goto("/settings/agents");
     const agent = testPage.getByTestId("agent-group-codex-acp");
-    await agent.getByRole("button", { name: "Sign in with ChatGPT" }).click();
+    await agent.getByRole("button", { name: /^Sign in: / }).click();
     await expect(testPage.getByText("TEST-CODE")).toBeVisible();
     await expect(testPage.getByTestId("agent-login-command")).toHaveCount(0);
     await expect(testPage.getByText("Kandev update available", { exact: true }).first()).toBeHidden(
@@ -135,10 +169,7 @@ test("connects Codex without a terminal and verifies automatically", async ({
     await testPage.setViewportSize({ width: 390, height: 844 });
     await assertNoDocumentHorizontalOverflow(testPage, "Codex device authorization on phone");
     flow.approve();
-    await expect(agent.getByTestId("host-setup-status-codex-acp")).toContainText(
-      "Ready on Kandev server",
-      { timeout: 10000 },
-    );
+    await expect(agent).toHaveAttribute("data-readiness-group", "ready", { timeout: 10000 });
     await expect(testPage.getByRole("dialog")).toHaveCount(0);
   } finally {
     await backend.restart();

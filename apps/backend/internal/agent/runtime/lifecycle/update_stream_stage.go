@@ -24,6 +24,8 @@ type streamProjectionTracker struct {
 	completed          uint64
 	lastEnqueued       int64
 	lastCompleted      int64
+	processedSequence  uint64
+	processedChanged   chan struct{}
 }
 
 type streamProjectionSnapshot struct {
@@ -81,6 +83,63 @@ func (progress *streamProjectionProgress) enqueued() {
 	} else if progress.ownerID < tracker.currentOwnerID {
 		tracker.predecessorPending++
 	}
+}
+
+// advanceProcessed records the highest event sequence whose projection,
+// including every lifecycle callback, has finished.
+func (tracker *streamProjectionTracker) advanceProcessed(sequence uint64) {
+	if tracker == nil || sequence == 0 {
+		return
+	}
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
+	if sequence <= tracker.processedSequence {
+		return
+	}
+	tracker.processedSequence = sequence
+	tracker.notifyProcessedLocked()
+}
+
+func (tracker *streamProjectionTracker) notifyProcessedLocked() {
+	if tracker.processedChanged != nil {
+		close(tracker.processedChanged)
+		tracker.processedChanged = nil
+	}
+}
+
+// notifyProcessedWaiters wakes catch-up waiters when recovery changes state
+// without advancing the projected sequence, such as entering the blocked state.
+func (tracker *streamProjectionTracker) notifyProcessedWaiters() {
+	if tracker == nil {
+		return
+	}
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
+	tracker.notifyProcessedLocked()
+}
+
+// waitForProcessed returns a channel that closes on the next progress update.
+// done is true when the requested sequence has already completed.
+func (tracker *streamProjectionTracker) waitForProcessed(target uint64) (<-chan struct{}, bool) {
+	if tracker == nil {
+		return nil, true
+	}
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
+	if tracker.processedSequence >= target {
+		return nil, true
+	}
+	if tracker.processedChanged == nil {
+		tracker.processedChanged = make(chan struct{})
+	}
+	return tracker.processedChanged, false
+}
+
+func (progress *streamProjectionProgress) advanceProcessed(sequence uint64) {
+	if progress == nil || progress.tracker == nil {
+		return
+	}
+	progress.tracker.advanceProcessed(sequence)
 }
 
 func (progress *streamProjectionProgress) completed(count uint64) {

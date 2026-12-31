@@ -7828,7 +7828,9 @@ func (s *Service) promptTaskWithPromptContext(
 
 type promptTaskOptions struct {
 	internalContinuation bool
-	userInitiatedPrompt  bool
+	// automaticReplay marks the transient retry owner resending its cached prompt.
+	automaticReplay     bool
+	userInitiatedPrompt bool
 	// recoveryAction is populated only by the explicit context-continuation
 	// path. It allows the already-authorized prompt to cross the recovery block
 	// without reopening the ordinary launch gate.
@@ -8988,8 +8990,8 @@ func (s *Service) preparePromptDispatchCallback(
 	releaseDispatchGuard func(),
 	resumeAttempt *resumeAttempt,
 ) (onDispatched func(), dispatchOutcome *promptDispatchOutcome, err error) {
-	if !options.internalContinuation {
-		s.retireContinuationForHumanDispatch(sessionID)
+	if !options.internalContinuation && !options.automaticReplay {
+		s.retireContinuationForHumanDispatch(sessionID, true)
 	}
 	if err := s.bindPromptTurnID(promptCtx, session, rollback.turnID); err != nil {
 		var unattached *lifecycle.WorkflowEndpointUnattachedError
@@ -12762,7 +12764,7 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 		return ErrResumeAttemptCancelled
 	}
 	if expected, _ := ctx.Value(continuationCancelContextKey{}).(*transientRetryEntry); expected == nil {
-		s.retireContinuationForHumanDispatch(sessionID)
+		s.retireContinuationForHumanDispatch(sessionID, false)
 	}
 	cancelledResumeAttempt := s.invalidateResumeAttempt(sessionID)
 	prepared, err := s.prepareExplicitCancellation(ctx, sessionID, stopped)

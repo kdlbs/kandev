@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { openAgentRuntimeUpdate } from "../../helpers/agents-settings-menus";
 import { installRuntimeUpdateFixture } from "./agent-runtime-update-helpers";
 
 const AGENT_NAME = "copilot-acp";
@@ -51,7 +52,7 @@ test.describe("Copilot runtime plugin compatibility", () => {
   }) => {
     const runtime = await installCopilotRuntimeFixture(testPage, 2);
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${AGENT_NAME}`).click();
+    await openAgentRuntimeUpdate(testPage, AGENT_NAME);
 
     const dialog = testPage.getByTestId(`agent-update-dialog-${AGENT_NAME}`);
     const notice = dialog.getByTestId(`agent-update-copilot-compatibility-${AGENT_NAME}`);
@@ -78,7 +79,7 @@ test.describe("Copilot runtime plugin compatibility", () => {
   test("shows unknown impact without claiming zero affected profiles", async ({ testPage }) => {
     await installCopilotRuntimeFixture(testPage, null);
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${AGENT_NAME}`).click();
+    await openAgentRuntimeUpdate(testPage, AGENT_NAME);
 
     const notice = testPage.getByTestId(`agent-update-copilot-compatibility-${AGENT_NAME}`);
     await expect(notice).toBeVisible();

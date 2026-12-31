@@ -267,6 +267,8 @@ export async function exerciseInstallCatalog(
     await expect(dialog).toHaveCount(0);
     await page.setViewportSize({ width: 768, height: 851 });
   }
+  const installMore = dialog.getByTestId("onboarding-install-more-trigger");
+  if ((await installMore.getAttribute("aria-expanded")) !== "true") await installMore.click();
   await expect(dialog.getByText("Antigravity", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Cursor", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Gemini", { exact: true })).toHaveCount(0);
@@ -334,6 +336,6 @@ export async function exerciseInstallCatalog(
   await expect(cards).toHaveText(["Codex", "OpenCode", "GitHub Copilot", "Grok"]);
   await installAntigravityRuntimeFixture(page, "cli");
   await page.goto("/settings/agents");
-  await expect(page.getByTestId("auth-icon-antigravity-acp")).toBeVisible();
+  await expect(page.getByTestId("host-setup-sign-in-antigravity-acp")).toBeVisible();
   await capture("installed");
 }
