@@ -94,8 +94,10 @@ transcript already records each fact.
   001.16 and 001.17.
 
 Required: one row in the failure's position, sentence before Show details before
-**Continue**, details closed at first, and no badge or warning colour. On phone,
-Show details and **Continue** can wrap below the sentence. Continue uses the
+**Continue**, details closed at first, and no badge or warning colour. The open
+details have no copy button. On phone, Show details and **Continue** share one
+line below the sentence and align with its text. A rejected submission shows its
+feedback below the two controls without moving them. Continue uses the
 outline style of the existing failed-turn row. Icon and spacing are illustrative.
 
 ## Tests
@@ -128,6 +130,12 @@ outline style of the existing failed-turn row. Icon and spacing are illustrative
   chat bounds on both viewports and the document has no horizontal overflow.
   Fresh captures cover desktop details, phone details, the closed phone row and
   the phone row after Continue.
+- QA compared the running app with the approved mocks at 1280, 820, 390 and
+  320 px in light and dark. It removed an extra copy button, aligned the phone
+  controls with the sentence, kept the controls in place after a rejected
+  submission and matched the Traditional Chinese wording to the usage-limit bar.
+- Temporary browser probes passed for a rejected submission and retry, two
+  viewers that activate **Continue** together, a later fresh start and keyboard use.
 - Docs catalog validation, full spec lint, public
   docs validation (63 pages), the 63 public-doc validator tests and
   `git diff --check` passed.

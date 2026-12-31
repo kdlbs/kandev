@@ -250,8 +250,7 @@ export function canContinueAfterRecovery(
   return (
     latestBoot !== undefined &&
     laterBoots.every(isAgentBootResumeMessage) &&
-    isSuccessfulAgentBootMessage(latestBoot) &&
-    isAgentBootResumeMessage(latestBoot)
+    isSuccessfulAgentBootMessage(latestBoot)
   );
 }
 

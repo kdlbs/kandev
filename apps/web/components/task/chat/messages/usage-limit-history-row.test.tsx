@@ -118,6 +118,7 @@ describe("usage-limit recovery history", () => {
     expect(details.textContent).toContain("Occurred: 2026-05-30T00:00:00Z");
     expect(details.textContent).toContain("Attempt: resume-12");
     expect(details.textContent).toContain("Execution: 00000000-0000-4000-8000-000000000001");
+    expect(details.querySelector("button")).toBeNull();
   });
 
   it("keeps Japanese sentence punctuation inside the translated sentence", async () => {

@@ -214,6 +214,14 @@ test("phone: usage-limit history explains and continues the unfinished turn", as
   expect(continueBox?.height ?? 0).toBeGreaterThanOrEqual(44);
   await expect(continueButton).toBeVisible();
   await expect(continueButton).toBeInViewport();
+  const sentenceBox = await row.getByTestId("usage-limit-history-sentence").boundingBox();
+  if (!sentenceBox || !toggleBox || !continueBox) throw new Error("usage-limit row has no layout");
+  expect(toggleBox.y, "controls sit below the sentence").toBeGreaterThanOrEqual(
+    sentenceBox.y + sentenceBox.height - 1,
+  );
+  expect(Math.abs(toggleBox.x - sentenceBox.x), "controls align with the text").toBeLessThan(2);
+  expect(Math.abs(toggleBox.y - continueBox.y), "controls share one line").toBeLessThan(2);
+  expect(continueBox.x).toBeGreaterThan(toggleBox.x + toggleBox.width);
   await detailsToggle.tap();
   const details = row.getByTestId("usage-limit-history-details");
   await expect(details).toContainText(PROVIDER_MESSAGE);
