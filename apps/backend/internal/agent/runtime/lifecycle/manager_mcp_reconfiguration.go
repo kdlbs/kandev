@@ -369,7 +369,7 @@ func (m *Manager) rebindWorkflowInvocationOnFreshTransport(
 		return fmt.Errorf("reattach workflow completion endpoint on fresh transport: %w", err)
 	}
 	if replace {
-		if err := m.adoptReplacementConversation(ctx, execution, result.SessionID, runtimeConfig); err != nil {
+		if err := m.adoptReplacementConversation(ctx, execution, client, result.SessionID, runtimeConfig); err != nil {
 			m.setFreshTransportFailureStatus(ctx, execution.ID)
 			return err
 		}
@@ -493,6 +493,7 @@ func (m *Manager) startFreshBindTransport(
 func (m *Manager) adoptReplacementConversation(
 	ctx context.Context,
 	execution *AgentExecution,
+	client *agentctl.Client,
 	sessionID string,
 	runtimeConfig models.SessionRuntimeConfig,
 ) error {
@@ -501,7 +502,8 @@ func (m *Manager) adoptReplacementConversation(
 		return errors.New("replacement conversation returned an empty session ID")
 	}
 	execution.setCreatedACPSessionID(sessionID)
-	if !cacheFreshSessionModelState(execution) &&
+	// The caller already holds the client lease, so this must not take it again.
+	if !cacheSessionModelStateFromClient(execution, client) &&
 		(runtimeConfig.Model != "" || len(runtimeConfig.ConfigOptions) > 0) {
 		waitForFreshSessionModelState(ctx, m.logger, execution)
 	}
