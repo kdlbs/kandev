@@ -139,7 +139,12 @@ export function MobilePluginRow({
   );
   if (!href) {
     return (
-      <Button variant="outline" disabled className="h-11 w-full justify-start gap-3 px-3">
+      <Button
+        variant="outline"
+        disabled
+        className="h-11 w-full justify-start gap-3 px-3"
+        data-testid={`mobile-plugin-nav-item-${node.pluginItemId ?? node.destinationId ?? node.id}`}
+      >
         {content}
       </Button>
     );

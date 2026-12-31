@@ -15,6 +15,7 @@ import {
   waitForCard,
 } from "../../helpers/chat-plugin-solo";
 import {
+  captureLoadingSidebarEntryScreenshot,
   captureCardPageScreenshots,
   expectPageSidebarEntry,
   setPageFromChat,
@@ -114,6 +115,8 @@ test.describe.serial("chat card page phone", () => {
       const home = await openSoloHome(context, backend, workspace.workspaceId);
       home.setDefaultTimeout(15_000);
       await selectSoloWorkspace(home, backend, otherWorkspace.workspaceId, true);
+      await home.reload();
+      await expect(home.getByTestId("workspace-home")).toBeVisible();
       await selectSoloWorkspace(home, backend, workspace.workspaceId, true);
       await applyDraftForApproval(home, backend, boardChat, "Phone task board", TASKS_BOARD_SOURCE);
       await home.getByTestId("chat-card-panel").getByRole("button", { name: "Allow" }).tap();
@@ -136,7 +139,14 @@ test.describe.serial("chat card page phone", () => {
       await expect(home.getByText(TASK_TITLES[0]!, { exact: true })).toBeVisible({
         timeout: 30_000,
       });
-      await home.reload();
+      await captureLoadingSidebarEntryScreenshot({
+        page: home,
+        backend,
+        chat: boardChat,
+        testInfo: test.info(),
+        phone: true,
+        viewport: { width: 390, height: 844, label: "390x844" },
+      });
       expect(await readActiveWorkspaceCookie(home, backend)).toBe(workspace.workspaceId);
       await expect(home.getByText(TASK_TITLES[0]!, { exact: true })).toBeVisible({
         timeout: 30_000,
@@ -172,6 +182,8 @@ test.describe.serial("chat card page phone", () => {
       await expectPageSidebarEntry(home, boardChat.draftId, true, true);
       await selectSoloWorkspace(home, backend, otherWorkspace.workspaceId, true);
       await expectPageSidebarEntry(home, boardChat.draftId, true, false);
+      await home.reload();
+      await expect(home.getByTestId("workspace-home")).toBeVisible();
       await selectSoloWorkspace(home, backend, workspace.workspaceId, true);
       await expectPageSidebarEntry(home, boardChat.draftId, true, true);
     } finally {
