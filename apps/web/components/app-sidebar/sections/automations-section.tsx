@@ -137,6 +137,7 @@ type AutomationsSectionProps = {
   summaries: AutomationSummary[];
   summariesLoading?: boolean;
   summariesError?: string | null;
+  definitionsError?: string | null;
 };
 
 export function AutomationsSection({
@@ -145,14 +146,16 @@ export function AutomationsSection({
   summaries,
   summariesLoading = false,
   summariesError = null,
+  definitionsError = null,
 }: AutomationsSectionProps) {
   const { t } = useTranslation();
   const pathname = usePathname();
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
   const rows = buildAutomationRows(automations, summaries);
+  const activityError = summariesError || definitionsError;
   const unavailable =
-    summariesLoading || summariesError
-      ? { loading: summariesLoading, error: Boolean(summariesError) }
+    summariesLoading || activityError
+      ? { loading: summariesLoading, error: Boolean(activityError) }
       : undefined;
   const newAutomationHref = workspaceId
     ? `${workspaceSettingsHref(workspaceId, "automations")}/new`

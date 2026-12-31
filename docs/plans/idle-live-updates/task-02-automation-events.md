@@ -157,7 +157,7 @@ Publish `automation.changed` for each definition change and run deletion. Then r
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/backend && env $(env | sed -n 's/^\(KANDEV_FEATURES_[A-Z0-9_]*\)=.*/-u \1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)
+(cd apps/backend && env $(env | sed -n 's/^\(KANDEV_FEATURES_[A-Z0-9_]*\)=.*/-u \1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile|ReportADeletedAutomationAsNotFound' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)
 (cd apps/web && CHOKIDAR_USEPOLLING=true pnpm exec vitest run lib/ws/handlers/automation-runs.test.ts hooks/domains/sidebar/ components/runs/)
 (cd apps/web && pnpm run typecheck)
 ```
@@ -248,7 +248,7 @@ passed.
   "attempt": 1,
   "revision": "1e9e5bc4f22e2578f5ab2d014a643ee75b74f97c+dirty",
   "digest": "dbbd233ad7d644543fb1047481c74144c26d0adc2c61dd9b3b868816acaa54d2",
-  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
+  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile|ReportADeletedAutomationAsNotFound' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
   "observed": "Exact Go command passed for internal/automation, internal/gateway/websocket, and internal/backendapp (no backendapp matching tests): table tests cover post-commit AutomationChanged sources and failed writes publishing nothing.",
   "evidence": [
    "~/.cache/kdev-control/runs/idle-live-updates/task02-go.log"
@@ -263,7 +263,7 @@ passed.
   "attempt": 1,
   "revision": "1e9e5bc4f22e2578f5ab2d014a643ee75b74f97c+dirty",
   "digest": "dbbd233ad7d644543fb1047481c74144c26d0adc2c61dd9b3b868816acaa54d2",
-  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
+  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile|ReportADeletedAutomationAsNotFound' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
   "observed": "Exact Go command passed: gateway tests cover workspace-scoped owner delivery and foreign users receiving no event, with identifiers only.",
   "evidence": [
    "~/.cache/kdev-control/runs/idle-live-updates/task02-go.log"
@@ -293,7 +293,7 @@ passed.
   "attempt": 1,
   "revision": "1e9e5bc4f22e2578f5ab2d014a643ee75b74f97c+dirty",
   "digest": "dbbd233ad7d644543fb1047481c74144c26d0adc2c61dd9b3b868816acaa54d2",
-  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile' ./internal/automation ./internal/gateway/websocket ./internal/backendapp) ; (cd apps/web && CHOKIDAR_USEPOLLING=true pnpm exec vitest run lib/ws/handlers/automation-runs.test.ts hooks/domains/sidebar/ components/runs/)",
+  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile|ReportADeletedAutomationAsNotFound' ./internal/automation ./internal/gateway/websocket ./internal/backendapp) ; (cd apps/web && CHOKIDAR_USEPOLLING=true pnpm exec vitest run lib/ws/handlers/automation-runs.test.ts hooks/domains/sidebar/ components/runs/)",
   "observed": "Go handler tests passed and Vitest passed (29 files, 299 tests): deleted automation reads return NOT_FOUND, the detail page drops retained data and shows the missing state, and polling stops.",
   "evidence": [
    "~/.cache/kdev-control/runs/idle-live-updates/task02-go.log",
@@ -310,7 +310,7 @@ passed.
   "attempt": 2,
   "revision": "1e9e5bc4f22e2578f5ab2d014a643ee75b74f97c+dirty",
   "digest": "5df00d81b83f12748b0b677749ad3af2c4bbd01e23171637bbf8397b9df9c818",
-  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
+  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile|ReportADeletedAutomationAsNotFound' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
   "observed": "Exact Go command passed for internal/automation, internal/gateway/websocket, and internal/backendapp (no backendapp matching tests): table tests cover post-commit AutomationChanged sources and failed writes publishing nothing.",
   "evidence": [
    "~/.cache/kdev-control/runs/idle-live-updates/task02-go-r2.log"
@@ -326,7 +326,7 @@ passed.
   "attempt": 2,
   "revision": "1e9e5bc4f22e2578f5ab2d014a643ee75b74f97c+dirty",
   "digest": "5df00d81b83f12748b0b677749ad3af2c4bbd01e23171637bbf8397b9df9c818",
-  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
+  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile|ReportADeletedAutomationAsNotFound' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
   "observed": "Exact Go command passed: gateway tests cover workspace-scoped owner delivery and foreign users receiving no event, with identifiers only.",
   "evidence": [
    "~/.cache/kdev-control/runs/idle-live-updates/task02-go-r2.log"
@@ -358,7 +358,7 @@ passed.
   "attempt": 2,
   "revision": "1e9e5bc4f22e2578f5ab2d014a643ee75b74f97c+dirty",
   "digest": "5df00d81b83f12748b0b677749ad3af2c4bbd01e23171637bbf8397b9df9c818",
-  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile' ./internal/automation ./internal/gateway/websocket ./internal/backendapp) ; (cd apps/web && CHOKIDAR_USEPOLLING=true pnpm exec vitest run lib/ws/handlers/automation-runs.test.ts hooks/domains/sidebar/ components/runs/)",
+  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile|ReportADeletedAutomationAsNotFound' ./internal/automation ./internal/gateway/websocket ./internal/backendapp) ; (cd apps/web && CHOKIDAR_USEPOLLING=true pnpm exec vitest run lib/ws/handlers/automation-runs.test.ts hooks/domains/sidebar/ components/runs/)",
   "observed": "Go handler tests passed and Vitest passed (29 files, 299 tests): deleted automation reads return NOT_FOUND, the detail page drops retained data and shows the missing state, and polling stops.",
   "evidence": [
    "~/.cache/kdev-control/runs/idle-live-updates/task02-go-r2.log",
@@ -376,7 +376,7 @@ passed.
   "attempt": 3,
   "revision": "9d1780ff190b884e8bcccf90f2dcfe0bb518423f+dirty",
   "digest": "f52d0c99cde1e6cbea51fb07949b31f64a52a89919c9813263df747533737fca",
-  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
+  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile|ReportADeletedAutomationAsNotFound' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
   "observed": "Automation and gateway packages passed.",
   "evidence": [
    "~/.cache/kdev-control/runs/idle-live-updates/task02-go-r3.log"
@@ -392,7 +392,7 @@ passed.
   "attempt": 3,
   "revision": "9d1780ff190b884e8bcccf90f2dcfe0bb518423f+dirty",
   "digest": "f52d0c99cde1e6cbea51fb07949b31f64a52a89919c9813263df747533737fca",
-  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
+  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile|ReportADeletedAutomationAsNotFound' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
   "observed": "Automation and gateway packages passed.",
   "evidence": [
    "~/.cache/kdev-control/runs/idle-live-updates/task02-go-r3.log"
@@ -424,7 +424,7 @@ passed.
   "attempt": 3,
   "revision": "9d1780ff190b884e8bcccf90f2dcfe0bb518423f+dirty",
   "digest": "f52d0c99cde1e6cbea51fb07949b31f64a52a89919c9813263df747533737fca",
-  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile' ./internal/automation ./internal/gateway/websocket ./internal/backendapp) ; (cd apps/web && CHOKIDAR_USEPOLLING=true pnpm exec vitest run lib/ws/handlers/automation-runs.test.ts hooks/domains/sidebar/ components/runs/)",
+  "command": "(cd apps/backend && env $(env | sed -n 's/^\\(KANDEV_FEATURES_[A-Z0-9_]*\\)=.*/-u \\1/p') go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile|ReportADeletedAutomationAsNotFound' ./internal/automation ./internal/gateway/websocket ./internal/backendapp) ; (cd apps/web && CHOKIDAR_USEPOLLING=true pnpm exec vitest run lib/ws/handlers/automation-runs.test.ts hooks/domains/sidebar/ components/runs/)",
   "observed": "Go packages passed; 29 files and 299 web tests passed.",
   "evidence": [
    "~/.cache/kdev-control/runs/idle-live-updates/task02-go-r3.log",
@@ -442,7 +442,7 @@ passed.
   "attempt": 4,
   "revision": "a58f09b204e27ae43e23db8565331332687b7602+dirty",
   "digest": "65bd0f9b4079d1d10588ef9c10a23511b1741c40b2780f0b06f312cd06f2431d",
-  "command": "(cd apps/backend && go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
+  "command": "(cd apps/backend && go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile|ReportADeletedAutomationAsNotFound' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
   "observed": "Automation, gateway and backend application packages passed.",
   "evidence": [
    "~/.cache/kdev-control/runs/idle-live-updates/task02-go-fx.log"
@@ -458,7 +458,7 @@ passed.
   "attempt": 4,
   "revision": "a58f09b204e27ae43e23db8565331332687b7602+dirty",
   "digest": "65bd0f9b4079d1d10588ef9c10a23511b1741c40b2780f0b06f312cd06f2431d",
-  "command": "(cd apps/backend && go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
+  "command": "(cd apps/backend && go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile|ReportADeletedAutomationAsNotFound' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
   "observed": "Automation, gateway and backend application packages passed.",
   "evidence": [
    "~/.cache/kdev-control/runs/idle-live-updates/task02-go-fx.log"
@@ -490,7 +490,7 @@ passed.
   "attempt": 4,
   "revision": "a58f09b204e27ae43e23db8565331332687b7602+dirty",
   "digest": "65bd0f9b4079d1d10588ef9c10a23511b1741c40b2780f0b06f312cd06f2431d",
-  "command": "(cd apps/backend && go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile' ./internal/automation ./internal/gateway/websocket ./internal/backendapp) ; (cd apps/web && CHOKIDAR_USEPOLLING=true pnpm exec vitest run lib/ws/handlers/automation-runs.test.ts hooks/domains/sidebar/ components/runs/)",
+  "command": "(cd apps/backend && go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile|ReportADeletedAutomationAsNotFound' ./internal/automation ./internal/gateway/websocket ./internal/backendapp) ; (cd apps/web && CHOKIDAR_USEPOLLING=true pnpm exec vitest run lib/ws/handlers/automation-runs.test.ts hooks/domains/sidebar/ components/runs/)",
   "observed": "Go packages passed; 29 files and 299 web tests passed.",
   "evidence": [
    "~/.cache/kdev-control/runs/idle-live-updates/task02-go-fx.log",

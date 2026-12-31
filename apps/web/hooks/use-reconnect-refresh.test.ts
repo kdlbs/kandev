@@ -21,14 +21,24 @@ afterEach(() => {
 });
 
 describe("useReconnectRefresh", () => {
-  it("does not refresh for the first connection", () => {
+  it("refreshes on the first connection when mounted before the socket opened", () => {
     mocks.status = "disconnected";
     const refresh = vi.fn();
     const { rerender } = renderHook(() => useReconnectRefresh(refresh));
 
     mocks.status = "connecting";
     rerender();
+    expect(refresh).not.toHaveBeenCalled();
+
     mocks.status = "connected";
+    rerender();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not refresh when mounted while already connected", () => {
+    const refresh = vi.fn();
+    const { rerender } = renderHook(() => useReconnectRefresh(refresh));
+
     rerender();
 
     expect(refresh).not.toHaveBeenCalled();
@@ -57,13 +67,13 @@ describe("useReconnectRefresh", () => {
 
     mocks.status = "connected";
     rerender();
-    expect(refresh).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledTimes(1);
 
     mocks.status = "disconnected";
     rerender();
     mocks.status = "connected";
     rerender();
-    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 
   it("does not refresh while disabled", () => {

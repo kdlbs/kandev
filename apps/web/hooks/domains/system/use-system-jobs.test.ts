@@ -173,3 +173,25 @@ it("keeps a pushed terminal state when a held running response arrives", async (
   });
   expect(result.current.job?.state).toBe("succeeded");
 });
+
+// @covers AC-PLATFORM-IDLE-LIVE-UPDATES-004.1
+it("frees the in-flight slot after a stalled read so a later poll reads again", async () => {
+  vi.useFakeTimers();
+  let stalledSignal: AbortSignal | undefined;
+  mocks.fetchSystemJob.mockReset().mockImplementationOnce(
+    (_jobId: string, options?: { init?: { signal?: AbortSignal } }) =>
+      new Promise((_resolve, reject) => {
+        stalledSignal = options?.init?.signal;
+        stalledSignal?.addEventListener("abort", () => reject(new Error("aborted")));
+      }),
+  );
+  mocks.fetchSystemJob.mockResolvedValue(JOB);
+  renderHook(() => useJobHarness("job-1"), { wrapper });
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(20_000);
+  });
+
+  expect(stalledSignal?.aborted).toBe(true);
+  expect(mocks.fetchSystemJob.mock.calls.length).toBeGreaterThanOrEqual(2);
+});

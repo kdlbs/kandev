@@ -131,7 +131,9 @@ defines. There is no store slice or boot payload field.
 `system-info-query.ts`. The key includes the boot ID. It polls every 5 seconds
 while any operation is not `idle` or after an error, and not at all when every
 operation is `idle`. The start event and a reconnect cause a new read, so a run is
-shown within 5 seconds of its 30-second threshold. It does not poll in a hidden tab. A read error hides the notices, because
+shown by the first read after its 30-second threshold, at most 5 seconds later. A run that
+finishes before that read is not shown, and a maintenance event cancels an in-flight read,
+which discards its response. It does not poll in a hidden tab. A read error hides the notices, because
 the connection notice covers an unreachable backend.
 
 `AppNoticeRegion` adds one `MaintenanceProgressNotice` for each operation in

@@ -534,6 +534,10 @@ test.describe("PR external detection", () => {
     const syncsBeforeLink = syncCount();
     expect(syncsBeforeLink).toBeGreaterThan(0);
 
+    const prUpdated = ws.waitForEvent("github.task_pr.updated", {
+      timeout: 30_000,
+      where: (payload) => payload.task_id === task.id && payload.pr_number === 43,
+    });
     await apiClient.mockGitHubAssociateTaskPR({
       task_id: task.id,
       workspace_id: seedData.workspaceId,
@@ -547,6 +551,7 @@ test.describe("PR external detection", () => {
       author_login: "test-user",
       state: "open",
     });
+    await prUpdated;
     await expect(session.prTopbarButton()).toBeVisible({ timeout: 2_000 });
     await expect(session.prTopbarButton()).toContainText("#43");
 

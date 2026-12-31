@@ -17,11 +17,15 @@ owners:
 
 ## Purpose and boundaries
 
-One rule applies to every surface in this design:
+One rule applies to every surface in this design, except the retained exceptions below:
 
 1. An event starts a refresh.
 2. A timer runs only while work is active or the last read failed, and only in a visible document.
 3. A reconnect or a return to the foreground causes one recovery read.
+
+Two retained exceptions do not follow rule 2. PR sync failure retries run without a
+visibility guard or foreground listener, and system-job polling continues while the
+document is hidden. Each keeps its own bounded retry or poll interval.
 
 HTTP stays the source of truth. Events carry identifiers and tell the client to
 read again. No snapshot-on-subscribe protocol or revision number is needed: the
@@ -215,7 +219,7 @@ opens just before the chat can therefore appear up to one poll interval later.
 | Refresh fails while connected | Lists stay. The visible timer retries every ten seconds until success. |
 | Event publish fails | The write succeeds. The next event, foreground return, or navigation repairs the view. |
 | Chat change lost on an open connection | The 5-second revision check starts one recovery read. |
-| Document hidden | Events still update state. Timers send nothing. |
+| Document hidden | Events still update state. Timers send nothing, except the retained exceptions under Purpose and boundaries. |
 
 ## Security
 

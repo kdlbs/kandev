@@ -151,7 +151,7 @@ describe("useSidebarLayoutNavigation", () => {
   });
 
   // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-003.1
-  it("refreshes definitions and summaries once on a workspace change event", () => {
+  it("refreshes summaries once on a workspace change event and leaves definitions to the catalog", () => {
     vi.useFakeTimers();
     refreshes.catalog.mockReset();
     refreshes.catalogAutomations.mockReset();
@@ -165,8 +165,8 @@ describe("useSidebarLayoutNavigation", () => {
       vi.advanceTimersByTime(AUTOMATION_CHANGED_DEBOUNCE_MS);
     });
 
-    expect(refreshes.catalogAutomations).toHaveBeenCalledOnce();
     expect(refreshes.activity).toHaveBeenCalledOnce();
+    expect(refreshes.catalogAutomations).not.toHaveBeenCalled();
     expect(refreshes.catalog).not.toHaveBeenCalled();
   });
 });

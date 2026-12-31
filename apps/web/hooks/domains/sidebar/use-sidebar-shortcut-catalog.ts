@@ -7,6 +7,7 @@ import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useStaticDestinations, useAppDestinations } from "@/hooks/use-app-destinations";
 import { listWorkspaceCanvases, type Canvas } from "@/lib/api/domains/canvas-api";
 import { buildShortcutCatalog, type ShortcutCatalogEntry } from "@/lib/sidebar/shortcut-catalog";
+import { useAutomationChanged } from "@/components/runs/use-automation-changed";
 import { useWorkspaceAutomations } from "@/components/runs/use-workspace-automations";
 import { useLiveRefresh } from "@/components/runs/use-live-refresh";
 import { useForegroundRefresh } from "@/hooks/use-foreground-refresh";
@@ -120,6 +121,11 @@ export function useSidebarShortcutCatalog({ active = true }: { active?: boolean 
   useLiveRefresh(definitionsRetrying, automations.refreshIfIdle);
   useForegroundRefresh(automations.refreshIfIdle, canReadAutomations, workspaceId);
   useReconnectRefresh(automations.refresh, canReadAutomations);
+  useAutomationChanged(
+    canReadAutomations ? workspaceId : undefined,
+    undefined,
+    automations.refresh,
+  );
   const catalog = useMemo<ShortcutCatalogEntry[]>(
     () =>
       buildShortcutCatalog({

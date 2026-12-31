@@ -129,7 +129,7 @@ run at any time. 06 runs last. 05 needs
 fixture and one settled `/e2e:simple-message` chat. The branch sends no automation,
 canvas, or pull request sync requests while idle.
 
-**Before — merge base `1e9e5bc4f2`, 60s**
+**Before — base `1e9e5bc4f2` (10 commits before the PR merge base `9d1780ff19`), 60s**
 
 | Page | HTTP total | WebSocket request total |
 | --- | ---: | ---: |

@@ -367,6 +367,10 @@ it.each(["loading", "error", "definitions", "missing"])(
         definitionsLoading: unavailable === "definitions",
       }),
     );
+    // Let the summary read settle, so a late stale summary cannot pass as the unavailable state.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
     if (unavailable === "error") {
       await waitFor(() => expect(result.current.getActivity("a").error).toBe(true));
     }

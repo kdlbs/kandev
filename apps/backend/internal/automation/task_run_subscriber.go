@@ -56,6 +56,8 @@ func (s *TaskRunSubscriber) Start(_ context.Context) {
 		events.TaskSessionStateChanged: s.handleTaskSessionStateChanged,
 		events.TaskUpdated:             s.handleTaskUpdated,
 		events.TaskDeleted:             s.handleTaskDeleted,
+		// A removed session can change its task's open run, so re-read that state.
+		events.SessionRemoved: s.handleTaskUpdated,
 	} {
 		sub, err := s.eventBus.Subscribe(subject, handler)
 		if err != nil {

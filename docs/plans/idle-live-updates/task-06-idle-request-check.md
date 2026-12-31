@@ -301,6 +301,9 @@ measurement spec was removed afterwards). HTTP counts are all page HTTP requests
 by normalized path (query strings omitted), and WebSocket counts are sent
 gateway request frames.
 
+These counts are an earlier run, taken before the final fixup. The final 60-second
+counts are recorded in `plan.md` Verification results.
+
 | Revision | Page | HTTP total | WebSocket request total |
 | --- | --- | ---: | ---: |
 | branch | workspace `/?workspaceId=...` | 5 | 0 |

@@ -7,6 +7,9 @@ import { useReconnectRefresh } from "@/hooks/use-reconnect-refresh";
 import { fetchSystemJob } from "@/lib/api/domains/system-api";
 import type { SystemJob } from "@/lib/types/system";
 
+/** Bounds one job read, so a stalled request cannot block later reads. */
+const JOB_READ_TIMEOUT_MS = 15_000;
+
 /**
  * Reads the system-job map from the store. The map is kept in sync with the
  * backend by the central `system.job.update` WS handler in
@@ -68,13 +71,16 @@ export function useSystemJob(jobId: string | null | undefined): SystemJob | unde
     if (!jobId) return Promise.resolve();
     const existing = inFlightRef.current;
     if (existing && existing.jobId === jobId) return existing.promise;
-    const request = fetchSystemJob(jobId)
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), JOB_READ_TIMEOUT_MS);
+    const request = fetchSystemJob(jobId, { init: { signal: controller.signal } })
       .then((fresh) => {
         if (!mountedRef.current || jobIdRef.current !== jobId) return;
         upsertSystemJob(fresh);
       })
       .catch(() => undefined)
       .finally(() => {
+        clearTimeout(timer);
         if (inFlightRef.current?.promise === request) inFlightRef.current = null;
       });
     inFlightRef.current = { jobId, promise: request };

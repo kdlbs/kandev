@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IconList } from "@tabler/icons-react";
 import type { Canvas } from "@/lib/api/domains/canvas-api";
 import type { Automation } from "@/lib/types/automation";
+import { emitAutomationChanged } from "@/lib/automation-changed";
+import { AUTOMATION_CHANGED_DEBOUNCE_MS } from "@/components/runs/use-automation-changed";
 
 const CANVAS_ERROR = "canvas unavailable";
 const PINNED_CANVAS = "Pinned canvas";
@@ -380,4 +382,21 @@ it("sends no timer requests while hidden and performs one recovery read on foreg
   rerender();
   await waitFor(() => expect(mocks.canvases).toHaveBeenCalledTimes(canvasCalls + 2));
   await waitFor(() => expect(mocks.listAutomations).toHaveBeenCalledTimes(automationCalls + 2));
+});
+
+it("refreshes definitions once for a burst of workspace automation changes", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  renderHook(() => useSidebarShortcutCatalog());
+  await waitFor(() => expect(mocks.listAutomations).toHaveBeenCalledTimes(1));
+
+  act(() => {
+    emitAutomationChanged({ workspace_id: WORKSPACE_ID, automation_id: "a" });
+    emitAutomationChanged({ workspace_id: WORKSPACE_ID, automation_id: "b" });
+  });
+
+  await waitFor(() => expect(mocks.listAutomations).toHaveBeenCalledTimes(2));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(AUTOMATION_CHANGED_DEBOUNCE_MS * 4);
+  });
+  expect(mocks.listAutomations).toHaveBeenCalledTimes(2);
 });

@@ -1,6 +1,7 @@
 import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emitAutomationChanged } from "@/lib/automation-changed";
+import { AUTOMATION_EVENT_MAX_WAIT_MS } from "./automation-event-debounce";
 import { AUTOMATION_CHANGED_DEBOUNCE_MS, useAutomationChanged } from "./use-automation-changed";
 
 function changed(automationId: string, workspaceId = "ws-1") {
@@ -34,5 +35,16 @@ describe("useAutomationChanged", () => {
     unmount();
     vi.advanceTimersByTime(AUTOMATION_CHANGED_DEBOUNCE_MS);
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("refreshes within the max wait while a burst keeps the debounce from settling", () => {
+    const refresh = vi.fn();
+    renderHook(() => useAutomationChanged("ws-1", undefined, refresh));
+    const step = 100;
+    for (let elapsed = 0; elapsed < AUTOMATION_EVENT_MAX_WAIT_MS; elapsed += step) {
+      changed("auto-1");
+      vi.advanceTimersByTime(step);
+    }
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });

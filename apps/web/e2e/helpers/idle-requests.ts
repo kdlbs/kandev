@@ -89,9 +89,11 @@ function buildReport(
   windowMs: number,
   elapsedMs: number,
 ): IdleRequestReport {
-  const http = [...state.http.values()].sort((left, right) =>
-    requestKey(left.method, left.path).localeCompare(requestKey(right.method, right.path)),
-  );
+  const http = [...state.http.values()]
+    .map((row) => ({ ...row }))
+    .sort((left, right) =>
+      requestKey(left.method, left.path).localeCompare(requestKey(right.method, right.path)),
+    );
   const wsCounts = new Map<string, number>();
   for (const frame of frames.slice(state.frameStart)) {
     if (!isSentRequestFrame(frame)) continue;

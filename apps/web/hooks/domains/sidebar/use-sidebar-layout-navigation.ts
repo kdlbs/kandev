@@ -112,8 +112,8 @@ export function useSidebarLayoutNavigation({ active = true }: { active?: boolean
     catalog.refresh();
     activity.refresh();
   }, [activity.refresh, catalog.refresh]);
+  // Definitions refresh through the catalog's own automation subscription.
   useAutomationChanged(active ? workspaceId : undefined, undefined, () => {
-    void catalog.refreshAutomations();
     activity.refresh();
   });
   const automationData: SidebarAutomationData = {

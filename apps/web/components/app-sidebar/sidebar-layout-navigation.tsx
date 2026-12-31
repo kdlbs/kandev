@@ -81,6 +81,7 @@ function builtinNode(
           summaries={automationData.summaries}
           summariesLoading={automationData.summariesLoading}
           summariesError={automationData.summariesError}
+          definitionsError={automationData.definitionsError}
         />
       );
     case "coordinators":
