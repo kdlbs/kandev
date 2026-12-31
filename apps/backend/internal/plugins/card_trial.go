@@ -21,7 +21,7 @@ func (s *CardStore) Claim(ctx context.Context, viewer Author, session, operation
 	}
 	if p.Kind == CardKindApply {
 		if err := s.requireSolo(ctx); err != nil {
-			return CardClaim{}, err
+			return CardClaim{}, s.refuse(record, err)
 		}
 	}
 	p.Handle, p.Session, p.Expires = uuid.NewString(), session, s.now().Add(cardTrialTTL)
@@ -29,6 +29,19 @@ func (s *CardStore) Claim(ctx context.Context, viewer Author, session, operation
 		return CardClaim{}, err
 	}
 	return CardClaim{Operation: p.Operation, Handle: p.Handle, Target: p.Target}, nil
+}
+
+// refuse drops a change that may no longer go live, so no browser retries it.
+// What is already live stays.
+func (s *CardStore) refuse(record *cardRecord, cause error) error {
+	p := record.Pending
+	record.Last = &CardOutcome{Operation: p.Operation, Kind: p.Kind, Status: CardStatusFailed, Reason: "refused"}
+	record.Pending = nil
+	if err := s.save(record); err != nil {
+		return err
+	}
+	s.notify()
+	return cause
 }
 
 // trial returns the record only for the browser holding the claim.
@@ -90,7 +103,7 @@ func (s *CardStore) Confirm(ctx context.Context, viewer Author, session, operati
 	}
 	if p.Kind == CardKindApply {
 		if err := s.requireSolo(ctx); err != nil {
-			return CardState{}, err
+			return CardState{}, s.refuse(record, err)
 		}
 	}
 	if _, err := s.verifiedModule(record.Owner, p.Target.Digest); err != nil {
