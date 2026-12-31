@@ -66,7 +66,7 @@ Replace two waits with a signal: a stopped environment, and an automation run th
    "owner": "08-loss-and-stop-signals",
    "setup": "open a task with a running environment",
    "action": "deliver an agent connection error, then submit a prompt while the read is pending",
-   "expected": "one read for each trigger, and the prompt is sent without waiting",
+   "expected": "each trigger makes one refresh call; a call that overlaps an active read joins that HTTP request rather than starting another, and the prompt is sent without waiting",
    "check": "Vitest",
    "surfaces": []
   },

@@ -48,7 +48,7 @@ so loss always leads to a reconnect and its recovery read.
 
 - `useLiveRefresh(active, refresh)` skips a tick while `document.visibilityState` is `"hidden"`. All its consumers get this rule.
 - `useForegroundRefresh` is unchanged and supplies the read on return.
-- A new `useReconnectRefresh(refresh, enabled)` reads `connection.status`. It calls `refresh` when the status returns to `connected` after a drop. It does not run for the first connection, because mounting already reads.
+- A new `useReconnectRefresh(refresh, enabled)` reads `connection.status`. It calls `refresh` when the status becomes `connected` after the hook saw it not connected. A mount that already sees `connected` does not call it, because mounting reads. A mount made before the first connection calls it on that connection, because events published before the socket opened are not replayed.
 
 ## Navigation data owner
 
