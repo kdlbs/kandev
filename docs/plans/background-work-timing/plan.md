@@ -209,9 +209,10 @@ Command and output                               scrolls
 
 ## Verification results
 
-2026-12-30. Every command in both work orders passed on the final inputs. Desktop
-browser cases: 4 subagent and 14 viewer. Phone browser cases: 4 subagent and 7
-viewer. Details, first failures and evidence are in the work orders.
+2026-12-31, after the rebase. The Go, unit, locale, typecheck and web lint checks
+passed. Desktop browser cases: 6 subagent and 16 viewer. Phone browser cases: 6
+subagent and 7 viewer. The subagent runs include the navigation specs from `main`.
+First failures and evidence are in the work orders.
 
 Left to CI: Go lint, which timed out locally, PostgreSQL at the PR head, and the
 pinned Playwright browser.

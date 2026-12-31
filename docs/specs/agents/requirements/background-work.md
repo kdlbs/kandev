@@ -161,7 +161,6 @@ unless independently proven for thread-owned commands in the pinned version.
 
 - [Design](../system-design/background-work.md)
 - [Claude jobs](claude-background-jobs.md)
-- [Job timing](background-work-timing.md)
 - [Stuck turn and queue delivery repair](../../../plans/stuck-turn-queue-delivery/plan.md)
 - [Native Codex requirements](codex-app-server.md)
 - [Subagent invocation history](subagent-context-persistence.md)

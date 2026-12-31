@@ -95,7 +95,6 @@ time, not the replay time, for jobs recovered after a backend restart.
     "apps/web/e2e/tests/chat/subagent-background-work-helpers.ts",
     "apps/web/e2e/tests/chat/subagent.spec.ts",
     "apps/web/e2e/tests/chat/mobile-subagent.spec.ts",
-    "docs/specs/agents/requirements/background-work.md",
     "docs/specs/agents/requirements/subagent-provider-lifecycle.md",
     "docs/specs/agents/system-design/subagent-provider-lifecycle.md"
   ],
@@ -208,7 +207,8 @@ None.
 
 ## Results
 
-Implemented on 2026-12-30. Each new regression was seen failing first:
+Implemented on 2026-12-30. The records below are
+from 2026-12-31, after the rebase. Each new regression was seen failing first:
 
 - Service: the replacement kept the 09:00 start, and the replayed exit had a
   finish.
@@ -236,15 +236,15 @@ duplicate to a completed one. Alias merge rules are out of scope.
   {
     "id": "stored-run-start",
     "attempt": 1,
-    "revision": "239e4319da8 with uncommitted changes",
-    "digest": "dff88f02fe7371f0b7e24c2d39ad4c3c82a35efaba0b842e3bbb03735d7a2449",
+    "revision": "ad7ed17d41e",
+    "digest": "35447d31e623c375403abddb4356f8eebd7777d3b9b817fcdabef990e2fd1706",
     "observed": "The original start survived the first run ID, repeated updates and a stale replay. A replacement start, or its absence, was returned by write, detail and list.",
     "evidence": [
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-service.log",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/service.log",
       "~/.cache/kdev-control/runs/background-work-timing-20261230/red1.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-service.log": "f53f89f64ebd3608433365dab14a2a20773e64129d125d3ee1975f2e29ae0c44",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/service.log": "f9a7ab4636ac27c0f35a86e35750f5791927f7f7f02a7e93d251d204b4b28fcc",
       "~/.cache/kdev-control/runs/background-work-timing-20261230/red1.log": "d11ff35a8eeb5704da3fdbdeb1cea59a2d1cf737cda787d06047f2cae6a8eaca"
     },
     "verdict": "pass"
@@ -252,15 +252,15 @@ duplicate to a completed one. Alias merge rules are out of scope.
   {
     "id": "late-outcome-finish",
     "attempt": 1,
-    "revision": "239e4319da8 with uncommitted changes",
-    "digest": "dff88f02fe7371f0b7e24c2d39ad4c3c82a35efaba0b842e3bbb03735d7a2449",
+    "revision": "ad7ed17d41e",
+    "digest": "35447d31e623c375403abddb4356f8eebd7777d3b9b817fcdabef990e2fd1706",
     "observed": "The replayed and late outcomes had no finish, also after a repeated terminal observation. The observed finish and the settlement finish of an ended job were kept.",
     "evidence": [
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-service.log",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/service.log",
       "~/.cache/kdev-control/runs/background-work-timing-20261230/red1.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-service.log": "f53f89f64ebd3608433365dab14a2a20773e64129d125d3ee1975f2e29ae0c44",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/service.log": "f9a7ab4636ac27c0f35a86e35750f5791927f7f7f02a7e93d251d204b4b28fcc",
       "~/.cache/kdev-control/runs/background-work-timing-20261230/red1.log": "d11ff35a8eeb5704da3fdbdeb1cea59a2d1cf737cda787d06047f2cae6a8eaca"
     },
     "verdict": "pass"
@@ -268,21 +268,21 @@ duplicate to a completed one. Alias merge rules are out of scope.
   {
     "id": "async-subagent-finish",
     "attempt": 1,
-    "revision": "239e4319da8 with uncommitted changes",
-    "digest": "dff88f02fe7371f0b7e24c2d39ad4c3c82a35efaba0b842e3bbb03735d7a2449",
-    "observed": "Async subagents had one completed row without a finish after settlement, resume and reload. Foreground subagents kept a finish. Desktop 4 passed, phone 4 passed.",
+    "revision": "ad7ed17d41e",
+    "digest": "35447d31e623c375403abddb4356f8eebd7777d3b9b817fcdabef990e2fd1706",
+    "observed": "Async subagents had one completed row without a finish after settlement, resume and reload. Foreground subagents kept a finish. Desktop 6 passed, phone 6 passed.",
     "evidence": [
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-acp.log",
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-orchestrator.log",
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-e2e-desktop.log",
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-e2e-phone.log",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/acp.log",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/orchestrator.log",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/e2e-build-subagent.log",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/e2e-subagent-phone.log",
       "~/.cache/kdev-control/runs/background-work-timing-20261230/red2.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-acp.log": "8c39050a13541c0154b458f917a9ffecb33b744bd5baff4a24ec5edf567dc4b0",
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-orchestrator.log": "74b664c686beba161a79acd3fd5dfe6f1c1004f06cc02778d006ee7ded9349b2",
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-e2e-desktop.log": "c62d3f34314816bf5d4ebb9bd573a54bee1a60f2b2ba56b1885a8873212ca95c",
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-e2e-phone.log": "1813e7356b94f2fef5ae2057a3a3bfee5a59bdf37a5241f5c4683ce0e0dc460a",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/acp.log": "48c30bf81f8e9ab1ab50baa12cd23ebf0481659eb41b6833e07e8c74a3e03809",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/orchestrator.log": "ee1bd3febfe08402a6e6145ab13f149e5155ab4f1efaa2b51b26b4c1ac66b67c",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/e2e-build-subagent.log": "3f5b093021848c507b0693025bae2b10f9346f82b387d7de3aa936a1569d78ad",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/e2e-subagent-phone.log": "45075172bc87433ecc82d9cbcef50453d7c602c4f46a4b79da54add520f2b2b8",
       "~/.cache/kdev-control/runs/background-work-timing-20261230/red2.log": "c47f768fa63cd77fc74a924d1b1ba1d812f61c7c1fada2c29ff2d9cddbbce721"
     },
     "verdict": "pass"
@@ -290,15 +290,15 @@ duplicate to a completed one. Alias merge rules are out of scope.
   {
     "id": "copilot-exit-finish",
     "attempt": 1,
-    "revision": "239e4319da8 with uncommitted changes",
-    "digest": "dff88f02fe7371f0b7e24c2d39ad4c3c82a35efaba0b842e3bbb03735d7a2449",
+    "revision": "ad7ed17d41e",
+    "digest": "35447d31e623c375403abddb4356f8eebd7777d3b9b817fcdabef990e2fd1706",
     "observed": "A read exit had its exit code and no finish. A stop and a native report had a finish.",
     "evidence": [
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-acp.log",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/acp.log",
       "~/.cache/kdev-control/runs/background-work-timing-20261230/red2.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-acp.log": "8c39050a13541c0154b458f917a9ffecb33b744bd5baff4a24ec5edf567dc4b0",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/acp.log": "48c30bf81f8e9ab1ab50baa12cd23ebf0481659eb41b6833e07e8c74a3e03809",
       "~/.cache/kdev-control/runs/background-work-timing-20261230/red2.log": "c47f768fa63cd77fc74a924d1b1ba1d812f61c7c1fada2c29ff2d9cddbbce721"
     },
     "verdict": "pass"
@@ -306,18 +306,18 @@ duplicate to a completed one. Alias merge rules are out of scope.
   {
     "id": "recovered-event-times",
     "attempt": 1,
-    "revision": "239e4319da8 with uncommitted changes",
-    "digest": "dff88f02fe7371f0b7e24c2d39ad4c3c82a35efaba0b842e3bbb03735d7a2449",
+    "revision": "ad7ed17d41e",
+    "digest": "35447d31e623c375403abddb4356f8eebd7777d3b9b817fcdabef990e2fd1706",
     "observed": "Replayed journal events were published with their recorded times. After the event bus and watcher, the job had the recorded start and finish. A provider finish was unchanged and live events used the current time.",
     "evidence": [
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-lifecycle.log",
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-orchestrator.log",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/lifecycle.log",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/orchestrator.log",
       "~/.cache/kdev-control/runs/background-work-timing-20261230/red3.log",
       "~/.cache/kdev-control/runs/background-work-timing-20261230/red4.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-lifecycle.log": "76e1b54214e717246c83a5c7ddc57bea20a58580d076faf1158964f654b23ec0",
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-orchestrator.log": "74b664c686beba161a79acd3fd5dfe6f1c1004f06cc02778d006ee7ded9349b2",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/lifecycle.log": "ae6bafd209f00e52e859006de2f4513deeb8f6a6d8f6ad3f0f8da63881fe3f1d",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/orchestrator.log": "ee1bd3febfe08402a6e6145ab13f149e5155ab4f1efaa2b51b26b4c1ac66b67c",
       "~/.cache/kdev-control/runs/background-work-timing-20261230/red3.log": "28e0b4d377b4d76b8a5cc13e81514421b0177f14c19a2cc842f63e9f2797c8e6",
       "~/.cache/kdev-control/runs/background-work-timing-20261230/red4.log": "ede79d478488fb617a84886ffc46baae1f176a6783c041a8eb4431ada729002a"
     },
@@ -326,14 +326,14 @@ duplicate to a completed one. Alias merge rules are out of scope.
   {
     "id": "browser-run-start",
     "attempt": 1,
-    "revision": "239e4319da8 with uncommitted changes",
-    "digest": "dff88f02fe7371f0b7e24c2d39ad4c3c82a35efaba0b842e3bbb03735d7a2449",
-    "observed": "A same-run update and a first run ID kept the start. A replacement cleared both times. A late outcome cleared the settlement finish. 19 tests passed.",
+    "revision": "ad7ed17d41e",
+    "digest": "35447d31e623c375403abddb4356f8eebd7777d3b9b817fcdabef990e2fd1706",
+    "observed": "A same-run update and a first run ID kept the start. A replacement cleared both times. A late outcome cleared the settlement finish. 343 unit tests passed in the affected folders.",
     "evidence": [
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-store.log"
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/unit.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t1-store.log": "b2cb50572e99e91022c273a5ca2cb2c85bd63b0f99266e408998e71a3920c826"
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/unit.log": "54bb4301b50a4c9309643dca0413ceeb35dd9cb3cacbcdaf3db2b41a079a334d"
     },
     "verdict": "pass"
   }

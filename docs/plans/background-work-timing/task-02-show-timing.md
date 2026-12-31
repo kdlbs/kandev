@@ -211,7 +211,8 @@ node scripts/validate-public-docs.mjs
 
 ## Results
 
-Implemented on 2026-12-30. The timing and panel tests failed first because no
+Implemented on 2026-12-30. The records below are
+from 2026-12-31, after the rebase. The timing and panel tests failed first because no
 value was derived and no timing was rendered. The browser cases were added after
 the implementation, because those unit tests already covered the missing values.
 
@@ -230,42 +231,42 @@ strings. Only the three new keys were kept.
   {
     "id": "timing-rules",
     "attempt": 1,
-    "revision": "239e4319da8 with uncommitted changes",
-    "digest": "f5d5afc4dd8e56d52b2bc4649ceb38f64023d66fd324ae0099fe5b1df8682850",
-    "observed": "Every state, missing, malformed, future and reversed times gave the specified values. The active detail advanced and the completed detail did not. 64 tests passed, including the summary timing case.",
+    "revision": "ad7ed17d41e",
+    "digest": "82c9515d4f7141e4c161752f665982e5c7b8954f8d227315bd4671655b472e8d",
+    "observed": "Every state, missing, malformed, future and reversed times gave the specified values. The active detail advanced and the completed detail did not. 343 unit tests passed in the affected folders.",
     "evidence": [
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t2-unit.log"
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/unit.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t2-unit.log": "1f0b52cc1ace7d8874500d4ac292e95b31b39d032c5a7af290a101f8c7a38a72"
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/unit.log": "54bb4301b50a4c9309643dca0413ceeb35dd9cb3cacbcdaf3db2b41a079a334d"
     },
     "verdict": "pass"
   },
   {
     "id": "desktop-timing",
     "attempt": 1,
-    "revision": "239e4319da8 with uncommitted changes",
-    "digest": "f5d5afc4dd8e56d52b2bc4649ceb38f64023d66fd324ae0099fe5b1df8682850",
+    "revision": "ad7ed17d41e",
+    "digest": "82c9515d4f7141e4c161752f665982e5c7b8954f8d227315bd4671655b472e8d",
     "observed": "Rows and details showed the same start. Elapsed time advanced without moving the output scroll position. The completed job showed 3m 5s before and after reload. The ended job showed no duration and the unknown job no timing.",
     "evidence": [
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t2-e2e-desktop.log"
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/e2e-viewer.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t2-e2e-desktop.log": "d88a617cdd5c2c328882a913d0b2afc0640e2ded224e1020d774caacd67325bf",
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/captures/background-work-viewer--background-work-timing-history-rows.png": "f9f1657430267aa9c43bc5fffb5204ae55586b5d2478ebd8252ad50a6335ea58",
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/captures/background-work-viewer--background-work-timing-completed-detail.png": "b63b8fa0e1b690a25e893f15494cdbce4713c4cbf3a5aa1407662237854139ac"
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/e2e-viewer.log": "1474816cc5070564892f558b2a462cfc0bf93e55ce6f41de52a6f4823d4eab7a",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/captures/desktop-history.png": "0616904b72a733c05cd454b4ff100d3209153e3b992b81cd203a384d47138f7e",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/captures/desktop-completed.png": "7baa5f222f240c1a08b50833afc1105a5b45810ca1b9bf427431c36642c7335b"
     },
     "verdict": "pass",
     "review": {
       "desktop/overview": {
-        "capture": "~/.cache/kdev-control/runs/background-work-timing-20261230/captures/background-work-viewer--background-work-timing-history-rows.png",
+        "capture": "~/.cache/kdev-control/runs/background-work-timing-20261231/captures/desktop-history.png",
         "simplicity_verdict": "pass",
         "simplicity": "The start joins the existing secondary line and adds no control",
         "visual_verdict": "pass",
         "visual": "Rows keep their height. The unknown job has no gap or placeholder"
       },
       "desktop/detail": {
-        "capture": "~/.cache/kdev-control/runs/background-work-timing-20261230/captures/background-work-viewer--background-work-timing-completed-detail.png",
+        "capture": "~/.cache/kdev-control/runs/background-work-timing-20261231/captures/desktop-completed.png",
         "simplicity_verdict": "pass",
         "simplicity": "Start and duration read in one line beside the status",
         "visual_verdict": "pass",
@@ -276,20 +277,20 @@ strings. Only the three new keys were kept.
   {
     "id": "narrow-localized-timing",
     "attempt": 1,
-    "revision": "239e4319da8 with uncommitted changes",
-    "digest": "f5d5afc4dd8e56d52b2bc4649ceb38f64023d66fd324ae0099fe5b1df8682850",
+    "revision": "ad7ed17d41e",
+    "digest": "82c9515d4f7141e4c161752f665982e5c7b8954f8d227315bd4671655b472e8d",
     "observed": "At 180px and 200px the Portuguese timing stayed inside the toolbar. Stop, auto-scroll, Clear and the command controls received their pointer actions.",
     "evidence": [
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t2-e2e-desktop.log"
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/e2e-viewer.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t2-e2e-desktop.log": "d88a617cdd5c2c328882a913d0b2afc0640e2ded224e1020d774caacd67325bf",
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/captures/background-work-narrow-toolbar--background-work-pt-180-autoscroll-on.png": "98c0587b95a7f68b2c17240385ade91a87c60bb5fec568f41b4365952c3d6ec3"
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/e2e-viewer.log": "1474816cc5070564892f558b2a462cfc0bf93e55ce6f41de52a6f4823d4eab7a",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/captures/narrow-pt-180.png": "fdaa7f91cc874c26af01df46fd7a833f717903a8f516e7949c545164632dc9ca"
     },
     "verdict": "pass",
     "review": {
       "desktop/narrow-detail": {
-        "capture": "~/.cache/kdev-control/runs/background-work-timing-20261230/captures/background-work-narrow-toolbar--background-work-pt-180-autoscroll-on.png",
+        "capture": "~/.cache/kdev-control/runs/background-work-timing-20261231/captures/narrow-pt-180.png",
         "simplicity_verdict": "pass",
         "simplicity": "Start and elapsed time take two short lines above Stop",
         "visual_verdict": "pass",
@@ -300,28 +301,28 @@ strings. Only the three new keys were kept.
   {
     "id": "phone-timing",
     "attempt": 1,
-    "revision": "239e4319da8 with uncommitted changes",
-    "digest": "f5d5afc4dd8e56d52b2bc4649ceb38f64023d66fd324ae0099fe5b1df8682850",
+    "revision": "ad7ed17d41e",
+    "digest": "82c9515d4f7141e4c161752f665982e5c7b8954f8d227315bd4671655b472e8d",
     "observed": "The phone showed the same start, live elapsed time and 3m 5s duration without horizontal overflow. Stop, Back and Close measured at least 44px.",
     "evidence": [
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t2-e2e-phone.log"
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/e2e-viewer-phone.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/t2-e2e-phone.log": "9c88d8bc557f403ed33a66e5a33aaaef47abd07fb727b50d0f02f6a3cad9dc10",
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/captures/mobile-background-work-viewer--mobile-background-work-timing-rows.png": "f2f2707cad15debe1f946e387e8e73b637051704094f5d4085aa7f180b6f9b41",
-      "~/.cache/kdev-control/runs/background-work-timing-20261230/captures/mobile-background-work-viewer--mobile-background-work-timing-running-detail.png": "534dd9fb699ccbf93a16115c7395f79273ad73954258c761439464e67b7a8f19"
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/e2e-viewer-phone.log": "7950dcb3404cb344f3dd8bfc584c6d6a88e286b83f1340b6a3175cb175a076eb",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/captures/phone-rows.png": "4576cf70d5c352890fe2570f2bec9999681be6a74933e53ce7ec8f87b14b9675",
+      "~/.cache/kdev-control/runs/background-work-timing-20261231/captures/phone-running.png": "24dc15478498fbf794b4341a358150c90de6dc1dfd312d6289061226ac21429a"
     },
     "verdict": "pass",
     "review": {
       "phone/overview": {
-        "capture": "~/.cache/kdev-control/runs/background-work-timing-20261230/captures/mobile-background-work-viewer--mobile-background-work-timing-rows.png",
+        "capture": "~/.cache/kdev-control/runs/background-work-timing-20261231/captures/phone-rows.png",
         "simplicity_verdict": "pass",
         "simplicity": "The start joins the existing secondary line of the tappable row",
         "visual_verdict": "pass",
         "visual": "The line fits beside the kind and output notice"
       },
       "phone/detail": {
-        "capture": "~/.cache/kdev-control/runs/background-work-timing-20261230/captures/mobile-background-work-viewer--mobile-background-work-timing-running-detail.png",
+        "capture": "~/.cache/kdev-control/runs/background-work-timing-20261231/captures/phone-running.png",
         "simplicity_verdict": "pass",
         "simplicity": "Timing has its own line between the status and Stop",
         "visual_verdict": "pass",
