@@ -350,6 +350,78 @@ describe("recent tasks with several repositories", () => {
       REPOSITORIES,
     );
   });
+
+  it("uses canonical overview repositories for a task outside the board and snapshots", () => {
+    const context = contextWithTwoRepositories();
+    const boardTask = context.kanbanTasks[0]!;
+    const taskId = "task-sidebar-only";
+    const canonicalTask = { ...boardTask, id: taskId, title: "Sidebar only task" };
+    const sidebarOnlyContext: RecentTaskBuildContext = {
+      ...context,
+      kanbanTasks: [],
+      snapshots: {},
+      taskOverviewById: { [taskId]: canonicalTask },
+    };
+    const visit = { ...recent(taskId, "Stored task"), repositories: ["stale/repository"] };
+
+    expect(buildRecentTaskDisplayItems([visit], sidebarOnlyContext)[0]).toMatchObject({
+      title: "Stored task",
+      repositories: REPOSITORIES,
+      repositoryPath: "cloud-app",
+    });
+    expect(buildRecentTaskEntry(taskId, sidebarOnlyContext, visit).repositories).toEqual(
+      REPOSITORIES,
+    );
+  });
+
+  it("uses an explicit empty canonical repository list instead of saved names", () => {
+    const context = contextWithTwoRepositories();
+    const boardTask = context.kanbanTasks[0]!;
+    const emptyTask: RecentTaskBuildContext = {
+      ...context,
+      kanbanTasks: [],
+      snapshots: {},
+      taskOverviewById: { [boardTask.id]: { ...boardTask, repositories: [] } },
+    };
+    const visit = {
+      ...recent(boardTask.id, "Stored task"),
+      repositoryPath: "cloud-app",
+      repositories: REPOSITORIES,
+    };
+
+    expect(buildRecentTaskDisplayItems([visit], emptyTask)[0]).toMatchObject({
+      repositories: [],
+      repositoryPath: undefined,
+    });
+    expect(buildRecentTaskEntry(boardTask.id, emptyTask, visit).repositories).toEqual([]);
+  });
+
+  it("uses the canonical repository slug for a local repository without a name", () => {
+    const context = buildContext();
+    const repository = context.repositoriesByWorkspace[WORKSPACE_ID]![0]!;
+    context.repositoriesByWorkspace[WORKSPACE_ID] = [
+      {
+        ...repository,
+        name: "",
+        provider_owner: "",
+        provider_name: "",
+        local_path: "/home/alice/workspaces/local-api",
+      },
+    ];
+    context.kanbanTasks = context.kanbanTasks.map((task) => ({
+      ...task,
+      repositories: [
+        { id: "link-1", repository_id: REPOSITORY_ID, base_branch: "main", position: 0 },
+      ],
+    }));
+
+    expect(
+      buildRecentTaskDisplayItems([recent(CURRENT_TASK_ID, "Stored task")], context)[0],
+    ).toMatchObject({
+      repositoryPath: "local-api",
+      repositories: ["local-api"],
+    });
+  });
 });
 
 describe("status badge localization", () => {

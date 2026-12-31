@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   getRecentTasks,
+  getRecentTaskRepositoriesStorageKey,
   findMostRecentTaskForWorkspace,
   MAX_RECENT_TASKS,
   RECENT_TASKS_STORAGE_KEY,
@@ -82,12 +83,57 @@ describe("recent task storage", () => {
       undefined,
     ]);
 
-    const malformed = [
-      { ...entry("1"), repositories: "cloud-app" },
-      { ...entry("2"), repositories: ["cloud-app", 7, ""] },
-    ];
-    window.localStorage.setItem(RECENT_TASKS_STORAGE_KEY, JSON.stringify(malformed));
-    expect(getRecentTasks().map((item) => item.repositories)).toEqual([undefined, ["cloud-app"]]);
+    const malformed = {
+      "1": { repositories: "cloud-app" },
+      "2": { repositories: ["cloud-app", 7, ""] },
+    };
+    window.localStorage.setItem(
+      getRecentTaskRepositoriesStorageKey("malformed"),
+      JSON.stringify(malformed),
+    );
+    expect(getRecentTasks("malformed").map((item) => item.repositories)).toEqual([
+      undefined,
+      ["cloud-app"],
+    ]);
+  });
+
+  it("keeps repository labels scoped when the account changes in the same browser", () => {
+    setRecentTasks(
+      [
+        {
+          ...entry("shared-task"),
+          repositoryPath: "account-a/app",
+          repositories: ["account-a/app"],
+        },
+      ],
+      "user:account-a",
+    );
+
+    expect(getRecentTasks("user:account-a")[0]).toMatchObject({
+      repositoryPath: "account-a/app",
+      repositories: ["account-a/app"],
+    });
+    expect(getRecentTasks("user:account-b")[0]).toMatchObject({
+      repositoryPath: undefined,
+      repositories: undefined,
+    });
+
+    setRecentTasks(
+      [
+        {
+          ...entry("shared-task"),
+          repositoryPath: "account-b/api",
+          repositories: ["account-b/api"],
+        },
+      ],
+      "user:account-b",
+    );
+
+    expect(getRecentTasks("user:account-a")[0]?.repositories).toEqual(["account-a/app"]);
+    expect(getRecentTasks("user:account-b")[0]?.repositories).toEqual(["account-b/api"]);
+    const [stored] = JSON.parse(window.localStorage.getItem(RECENT_TASKS_STORAGE_KEY) ?? "[]");
+    expect(stored).not.toHaveProperty("repositoryPath");
+    expect(stored).not.toHaveProperty("repositories");
   });
 
   it("removes a task from stored recents", () => {
