@@ -41,7 +41,8 @@ in the chat again. Let shared commit and diff reads use a live workspace.
    writes. Ineligible, inactive and unknown actors are denied. A denied workflow
    prompt is not sent and leaves queued input unclaimed.
 2. Commits and cumulative diff load from a live workspace when exec admission is
-   denied. File reads and stopped-workspace recovery stay denied.
+   denied. File reads stay denied. Without a live workspace, a history read
+   recovers one only for a caller with `session.exec`; others get `ready: false`.
 3. Requests with an identity, including a synthetic one, behave as before.
 
 ## Scenarios
@@ -55,6 +56,7 @@ in the chat again. Let shared commit and diff reads use a live workspace.
     "apps/backend/internal/task/service/org_secret_transfer_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/read_only_workspace_execution.go",
     "apps/backend/internal/agent/handlers/git_handlers.go",
+    "apps/backend/internal/agent/handlers/git_handlers_test.go",
     "apps/backend/internal/agent/handlers/read_only_workspace_reuse_test.go",
     "apps/backend/internal/backendapp/org_secret_background_test.go",
     "apps/backend/internal/backendapp/org_secret_integration_test.go",
@@ -91,10 +93,10 @@ in the chat again. Let shared commit and diff reads use a live workspace.
       "ac": ["AC-WORKSPACES-ORG-SECRETS-003.7"],
       "risk": "high",
       "cadence": "early",
-      "setup": "Install an exec checker that always denies. Use one live and one stopped workspace.",
-      "action": "Request commits, cumulative diff and a file from each.",
-      "expected": "Live commits and diff load. The file read and every stopped-workspace request are denied.",
-      "check": "TestSharedGitReadsDoNotRequireExecAdmission",
+      "setup": "Use one live and one stopped workspace. Install an exec checker that denies a viewer, permits an exec-capable caller, and permits an absent identity, as an eligible recorded actor does.",
+      "action": "Request commits, cumulative diff and a file from each, including concurrent viewer and exec-capable requests on the stopped workspace.",
+      "expected": "Live commits and diff load for a viewer. The viewer file read is denied. On a stopped workspace a viewer gets ready false without starting anything, while an exec-capable caller recovers it. A concurrent viewer cannot borrow the exec caller's recovery. Permission denial returns ready false, while infrastructure errors surface.",
+      "check": "TestSharedGitReadsDoNotRequireExecAdmission, TestSharedGitHistoryRecoveryUsesCallerSessionExec, TestSharedGitHistoryDoesNotBorrowConcurrentRecoveryAdmission, and TestSharedGitHistorySurfacesRecoveryInfrastructureErrors",
       "surfaces": []
     },
     {
@@ -121,6 +123,7 @@ failure is widening access, so keep the denied cases in each test.
 (cd apps/backend && go test -trimpath -p 3 -count=1 -run '^(TestOrgSecret|TestSharedGitReads|TestReadOnly|TestWsGitCommits|TestWsCumulativeDiff)' ./internal/backendapp ./internal/task/service ./internal/agent/handlers)
 (cd apps/backend && go test -trimpath -p 3 -count=1 -run 'Secret|Access|Scope|Prompt|Ownership|Admission|ReadOnly' ./internal/task/service ./internal/agent/runtime/lifecycle)
 (cd apps/backend && go test -trimpath -p 3 -count=1 -run '^(TestAutoStart|TestPassthrough|TestLaunchSession|TestPeerMessage|TestTaskPromptChecker)' ./internal/orchestrator ./internal/backendapp)
+(cd apps/backend && go test -trimpath -p 3 -count=1 -run '^(TestSharedGitReadsDoNotRequireExecAdmission|TestSharedGitHistoryRecoveryUsesCallerSessionExec|TestSharedGitHistoryDoesNotBorrowConcurrentRecoveryAdmission|TestSharedGitHistorySurfacesRecoveryInfrastructureErrors|TestWsGitCommits_SingleflightDedupesConcurrentRequests|TestWsCumulativeDiff_SingleflightDedupesConcurrentRequests)$' ./internal/agent/handlers)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -156,6 +159,10 @@ None.
 
 - Restoring the identity too early would apply workspace checks to internal
   callers. Limit it to the org check.
+- Cumulative diff includes uncommitted changes to tracked files, so it can
+  contain a delivered value an agent wrote to one. Live Git status events
+  already carry working-tree patches under the same `workspace.read` scope.
+  Limiting either requires one policy for both.
 
 ## Parallelism
 
@@ -339,6 +346,53 @@ None.
     },
     "verdict": "pass",
     "resolution": "Refreshed after the review fixes changed the package inputs."
+  },
+  {
+    "id": "background-actor",
+    "attempt": 5,
+    "revision": "a487121c030d2a492af96a0400e4fc9c4afc1430+dirty",
+    "digest": "b8cc841fc3462ec00aeed4588edf24c587ea500b9400f3fe116609eb33742270",
+    "observed": "The recorded-actor and session-actor background admission regressions passed. The denied workflow auto-start prompt was not sent or claimed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/background-actor-final.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/workflow-prompt-final.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/background-actor-final.log": "965566ce1a783dcb2dac199b8f6cfe14b659884cbea0cea631a9f00215325c42",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/workflow-prompt-final.log": "840fcebbfb775daf9ae40b2c0e12e00346fe165fd7d4f7c180d01e2864ac0312"
+    },
+    "verdict": "pass",
+    "resolution": "Retested recorded-actor fallback, session actor precedence, and denied workflow prompt admission against the delivery worktree."
+  },
+  {
+    "id": "history-read",
+    "attempt": 5,
+    "revision": "a487121c030d2a492af96a0400e4fc9c4afc1430+dirty",
+    "digest": "b8cc841fc3462ec00aeed4588edf24c587ea500b9400f3fe116609eb33742270",
+    "observed": "Live history reads passed for viewer and executor callers. Stopped-workspace recovery was admitted only for the exec-capable caller; concurrent viewer admission stayed isolated and infrastructure errors surfaced. The full lifecycle package passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/handlers-focused-final.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/lifecycle-package.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/handlers-focused-final.log": "89eed1696501b3d66b1a70ebdcb55ba003854f1aa7a373555d0d3a2f118db3ca",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/lifecycle-package.log": "b732739db9d4909dff8d8e7d0248913bb11a246514b495d08e87e16976ffa572"
+    },
+    "verdict": "pass",
+    "resolution": "Kept recovery admission per caller and limited the shared singleflight bodies to existing live executions."
+  },
+  {
+    "id": "identity-unchanged",
+    "attempt": 4,
+    "revision": "a487121c030d2a492af96a0400e4fc9c4afc1430+dirty",
+    "digest": "b8cc841fc3462ec00aeed4588edf24c587ea500b9400f3fe116609eb33742270",
+    "observed": "The org-secret revocation/deletion and transfer admission regressions passed.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/identity-unchanged-final.log"],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/identity-unchanged-final.log": "3bbc1aab7d1d056be3988da6dda9d2d82a7d790fee911de5c37a64d17df8b8fa"
+    },
+    "verdict": "pass",
+    "resolution": "Retested the existing revocation, deletion, and transfer denials against the delivery worktree."
   }
 ]
 ```

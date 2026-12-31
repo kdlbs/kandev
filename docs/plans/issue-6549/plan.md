@@ -65,7 +65,12 @@ and `org`, while the same calls as an admin passed.
 2. In `internal/agent/runtime/lifecycle/read_only_workspace_execution.go`, add a
    context marker for an authorized history read. `ResolveReadOnlyWorkspaceExecution`
    skips its exec check only when the marker is present. Set it in the shared
-   bodies of `wsGitCommits` and `wsCumulativeDiff`. Keep the fallback check.
+   bodies of `wsGitCommits` and `wsCumulativeDiff`. Those bodies use a live
+   execution only and return `ready: false` when none exists. Before joining,
+   each handler looks for a live execution. If none exists, it calls
+   `GetOrEnsureExecution` with the caller's own context, which checks
+   `session.exec`. Map only a permission refusal to `ready: false`; keep other
+   errors.
 3. In `internal/orchestrator`, pass the known session to the task prompt checker
    and wire it to `AuthorizeTaskSessionPromptStart`. Run the checker before a
    workflow auto-start claims a queued handoff or writes to a passthrough
@@ -76,6 +81,10 @@ This needs no schema, configuration or new service. Rejected alternatives:
 - **Allow every identity-less caller:** ignores revocation and deletion.
 - **Pass the first caller's identity into the shared body:** viewers would lose
   diffs that `workspace.read` grants, and one caller's denial would reach others.
+- **Never recover for history reads:** callers with `session.exec` would lose
+  history on every task without a live execution, including unexposed tasks.
+- **Recover inside the shared body:** its context has no identity, so an eligible
+  recorded actor would admit recovery for a viewer.
 - **Use the read check for the whole resolver:** also opens six workspace file
   handlers to viewers and revoked accounts.
 
@@ -85,7 +94,7 @@ This needs no schema, configuration or new service. Rejected alternatives:
 | --- | --- |
 | 003.6 | `internal/backendapp/org_secret_background_test.go`: `TestOrgSecretBackgroundAdmissionUsesRecordedActor` and `TestOrgSecretBackgroundLaunchUsesSessionActor` |
 | 003.6 | `internal/orchestrator/workflow_auto_start_permission_test.go`: `TestAutoStartDeniedPromptIsNotSentOrClaimed` |
-| 003.7 | `internal/agent/handlers/read_only_workspace_reuse_test.go`: `TestSharedGitReadsDoNotRequireExecAdmission` |
+| 003.7 | `internal/agent/handlers/read_only_workspace_reuse_test.go`: `TestSharedGitReadsDoNotRequireExecAdmission`, `TestSharedGitHistoryRecoveryUsesCallerSessionExec`, `TestSharedGitHistoryDoesNotBorrowConcurrentRecoveryAdmission`, and `TestSharedGitHistorySurfacesRecoveryInfrastructureErrors` |
 | 003.3 | Existing `TestOrgSecretMCPDeliveryRevocationAndDeletionAdmission` and `TestOrgSecretTransferUsesCurrentWorkspaceWithoutRewritingExposure` |
 
 No rendered UI changes. The integration tests cover the failed boundary with the
@@ -122,3 +131,7 @@ was denied.
   is only in the backend log, as for other failed auto-starts.
 - PostgreSQL and Kubernetes were not exercised. The change adds one existing
   single-row read and no SQL.
+- Cumulative diff includes uncommitted changes to tracked files, so it can
+  contain a delivered value an agent wrote to one. Live Git status events
+  already carry working-tree patches under the same `workspace.read` scope.
+  Limiting either requires one policy for both.

@@ -35,6 +35,24 @@ type WorkspaceExecutionLookup interface {
 	GetOrEnsureExecution(ctx context.Context, sessionID string) (*AgentExecution, error)
 }
 
+// ResolveExistingReadOnlyWorkspaceExecution returns only a live execution
+// selected by the read-only resolver. A false handled result leaves any
+// recovery decision to the caller, which must use its own admission context.
+func ResolveExistingReadOnlyWorkspaceExecution(
+	ctx context.Context,
+	lookup WorkspaceExecutionLookup,
+	sessionID string,
+) (*AgentExecution, bool, error) {
+	if lookup == nil {
+		return nil, false, nil
+	}
+	resolver, ok := lookup.(readOnlyWorkspaceExecutionResolver)
+	if !ok {
+		return nil, false, nil
+	}
+	return resolveHandledReadOnlyWorkspaceExecution(ctx, resolver, sessionID)
+}
+
 // ResolveWorkspaceExecutionForRead resolves the execution that serves read-only
 // workspace operations for sessionID. The read-only resolver decides when it
 // can; otherwise the session's own execution is recovered.
@@ -46,11 +64,9 @@ func ResolveWorkspaceExecutionForRead(
 	if lookup == nil {
 		return nil, fmt.Errorf("no agent running for session %s", sessionID)
 	}
-	if resolver, ok := lookup.(readOnlyWorkspaceExecutionResolver); ok {
-		execution, handled, err := resolveHandledReadOnlyWorkspaceExecution(ctx, resolver, sessionID)
-		if handled {
-			return execution, err
-		}
+	execution, handled, err := ResolveExistingReadOnlyWorkspaceExecution(ctx, lookup, sessionID)
+	if handled {
+		return execution, err
 	}
 	return lookup.GetOrEnsureExecution(ctx, sessionID)
 }
