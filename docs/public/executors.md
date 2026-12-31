@@ -1352,6 +1352,8 @@ Before deleting any environment, push or otherwise preserve uncommitted work. Pr
 - **Prepare reports failure but agent starts:** expected for Local, Worktree, and Docker; inspect the failed step output and retry commands inside the same environment.
 - **Docker unavailable:** verify global `docker.enabled`, effective `docker.host`, daemon permission, image existence, and the released Linux helper path.
 - **Docker clone fails:** test the clone URL, base branch, DNS, CA trust, and token scope from inside the selected image.
+- **Contribution source fetch fails:** open the preparation details for the Git failure reason. Check the executor's network access after a timeout, its Git credentials after an authentication error, or whether the source branch still exists after a missing-branch error. Then retry setup.
+- **Preparation warns about incomplete Git history:** the agent can start on the task branch, but diffs and rebases may need commits outside the shallow checkout. Restore access to the origin and fetch the full history before relying on those operations.
 - **Kubernetes test fails at streaming:** check `pods/exec` and `pods/portforward` `get/create`, API proxy WebSocket/SPDY upgrades, probe-Pod scheduling, and image support for `sh`/`sleep`.
 - **Kubernetes session cannot resume or clean up:** restore cluster credentials and context that can reach the recorded namespace, then compare the recorded Pod/PVC UID and complete ownership labels. Do not delete a same-name object.
 - **Kubernetes workspace fails:** inspect StorageClass, quota, claim binding/access mode, volume permissions, runtime user, and Pod `fsGroup`; an `emptyDir` workspace cannot survive a missing Pod.

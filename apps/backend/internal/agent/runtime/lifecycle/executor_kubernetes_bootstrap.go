@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -19,6 +20,7 @@ import (
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/common/constants"
+	"github.com/kandev/kandev/internal/common/gitfetchdiag"
 	"github.com/kandev/kandev/internal/githubauth"
 	"github.com/kandev/kandev/internal/scriptengine"
 	"github.com/kandev/kandev/internal/task/models"
@@ -76,7 +78,7 @@ func (r *KubernetesExecutor) bootstrapPod(
 	if err := r.materializeKubernetesRemoteFiles(ctx, runtime, req, pod, profile.MainContainer); err != nil {
 		return err
 	}
-	if err := runKubernetesPrepareScript(ctx, runtime.streams, pod, profile.MainContainer); err != nil {
+	if err := runKubernetesPrepareScript(ctx, runtime.streams, pod, profile.MainContainer, req); err != nil {
 		return err
 	}
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
@@ -139,15 +141,73 @@ func (w *kubernetesPrepareOutput) diagnostic() string {
 	return strings.TrimSpace(diagnostic)
 }
 
+// kubernetesPrepareStderr reads only complete, bounded managed diagnostic lines.
+type kubernetesPrepareStderr struct {
+	mu             sync.Mutex
+	line           []byte
+	discard        bool
+	fetch          gitfetchdiag.Reason
+	historyWarning bool
+}
+
+const kubernetesPrepareLineLimit = 128
+
+func (w *kubernetesPrepareStderr) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	total := len(p)
+	for len(p) > 0 {
+		part, rest, complete := bytes.Cut(p, []byte("\n"))
+		if !w.discard {
+			if len(part) > kubernetesPrepareLineLimit-len(w.line) {
+				w.discard = true
+			} else {
+				w.line = append(w.line, part...)
+			}
+		}
+		if complete {
+			if !w.discard {
+				w.recordLine(strings.TrimSuffix(string(w.line), "\r"))
+			}
+			w.line = w.line[:0]
+			w.discard = false
+		}
+		p = rest
+	}
+	return total, nil
+}
+
+func (w *kubernetesPrepareStderr) result() (gitfetchdiag.Reason, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.fetch, w.historyWarning
+}
+
+func (w *kubernetesPrepareStderr) recordLine(line string) {
+	if line == incompleteHistoryWarningLine {
+		w.historyWarning = true
+		return
+	}
+	if reason := gitfetchdiag.PrepareReason(line); reason != "" {
+		if w.fetch != "" && w.fetch != reason {
+			w.fetch = gitfetchdiag.Unknown
+		} else {
+			w.fetch = reason
+		}
+	}
+}
+
 func runKubernetesPrepareScript(
 	ctx context.Context,
 	streams *kubeexecutor.StreamOperations,
 	pod *corev1.Pod,
 	container string,
+	req *ExecutorCreateRequest,
 ) error {
 	prepareCtx, cancel := context.WithTimeout(preparationContext(ctx), constants.SetupScriptTimeout)
 	defer cancel()
 	output := &kubernetesPrepareOutput{}
+	stderr := &kubernetesPrepareStderr{}
 	command := `set -eu
 set -a
 . /opt/kandev/runtime.env
@@ -157,10 +217,22 @@ sh /opt/kandev/prepare.sh
 : > /opt/kandev/prepared`
 	err := streams.Exec(prepareCtx, kubeexecutor.ExecRequest{
 		Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
-		Command: []string{"sh", "-c", command}, Stdout: output, Stderr: output,
+		Command: []string{"sh", "-c", command}, Stdout: output, Stderr: io.MultiWriter(output, stderr),
 	})
+	fetchReason, historyWarning := stderr.result()
 	if err == nil {
+		if historyWarning {
+			step := beginStep("Expand Git history")
+			step.Warning = incompleteHistoryWarning
+			completeStepSuccess(&step)
+			reportProgress(req.OnProgress, step, 0, 1)
+		}
 		return nil
+	}
+	var exit interface{ ExitStatus() int }
+	_, contribution := req.RemoteContributions[""]
+	if contribution && fetchReason != "" && errors.As(err, &exit) && exit.ExitStatus() != 0 {
+		return &BootstrapFailure{Detail: fetchReason.Message()}
 	}
 	diagnostic := output.diagnostic()
 	if diagnostic == "" {

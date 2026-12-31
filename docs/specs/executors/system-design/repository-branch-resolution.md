@@ -26,6 +26,7 @@ The existing URL resolver reads `origin`; this correction does not introduce rem
 | AC-EXECUTORS-REPOSITORY-BRANCH-001.4 | Script integration; Template expansion |
 | AC-EXECUTORS-REPOSITORY-BRANCH-001.5 | Failure behavior |
 | AC-EXECUTORS-REPOSITORY-BRANCH-002.6, .7, .8 | Remote materialization request budget |
+| AC-EXECUTORS-REPOSITORY-BRANCH-002.9 | Best-effort history expansion |
 | AC-EXECUTORS-REPOSITORY-BRANCH-004.1, .2, .3 | Sprite task branch push |
 
 ## Branch conversion
@@ -122,6 +123,20 @@ establish command construction and checkout without claiming live executor cover
 The change performs no network lookup and adds no retry.
 Git retains authority to reject missing branches. The existing launch error path records that failure.
 This design does not repair unrelated credential, provisioning, or agent-start failures.
+
+## Best-effort history expansion
+
+For `AC-EXECUTORS-REPOSITORY-BRANCH-002.9`, the shared POSIX generated-branch
+postlude handles `git fetch --unshallow` explicitly. On failure it emits a
+fixed warning on stderr and continues with the existing branch checkout order.
+The warning contains no Git output or repository URL. Kubernetes surfaces only
+the recognized warning through its existing preparation progress on success.
+Other POSIX consumers can see the same warning in prepare output. Fully cloned
+repositories and successful history fetches produce no warning.
+
+Explicit selections still use their strict preparation path. Contribution
+source checkout uses the [task launch error contract](../../tasks/system-design/task-launch-failure-recovery.md#contribution-source-fetch).
+See the [fix package](../../../plans/contribution-fetch-diagnostics-6531/plan.md).
 
 ## Validation
 

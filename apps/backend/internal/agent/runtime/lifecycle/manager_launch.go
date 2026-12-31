@@ -1551,6 +1551,21 @@ func (r *prepareProgressRecorder) Callback(offset int) PrepareProgressCallback {
 	}
 }
 
+// NamedCallback keeps independent runtime steps that each report from index zero.
+func (r *prepareProgressRecorder) NamedCallback() PrepareProgressCallback {
+	indexes := make(map[string]int)
+	var mu sync.Mutex
+	return func(step PrepareStep, _, _ int) {
+		mu.Lock()
+		defer mu.Unlock()
+		if index, ok := indexes[step.Name]; ok {
+			r.UpdateStep(index, step)
+			return
+		}
+		indexes[step.Name] = r.AppendStep(step)
+	}
+}
+
 func (r *prepareProgressRecorder) AppendStep(step PrepareStep) int {
 	r.mu.Lock()
 	index := len(r.steps)
@@ -3040,6 +3055,9 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	var runtimeProgress PrepareProgressCallback
 	if shouldPrepareEnvironment(req) {
 		runtimeProgress = progressRecorder.Callback(progressRecorder.Len())
+		if reqWithWorktree.ExecutorType == string(models.ExecutorTypeKubernetes) {
+			runtimeProgress = progressRecorder.NamedCallback()
+		}
 	}
 	generatedSSHBranch := prepResult != nil && prepResult.generatedSSH.name != ""
 	reqWithWorktree.generatedSSHBranchCandidate = generatedSSHBranch
