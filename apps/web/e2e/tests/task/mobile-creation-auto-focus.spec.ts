@@ -69,13 +69,15 @@ test("follows a focused task's board step and leaves manual selection alone", as
     await expect(board.boardNavigator).toContainText(
       steps.find((step) => step.id === seedData.startStepId)!.name,
     );
-    await expect(board.taskCardByTitle("Focused board task")).toBeVisible();
+    await expect(board.taskCardByTitle("Focused board task")).toBeInViewport();
 
     await apiClient.saveUserSettings({ auto_focus_new_tasks: false });
     await selectStep(alternateStep.name);
     await createOnBoard("Unfocused board task");
     await expect(board.boardNavigator).toContainText(alternateStep.name);
-    await expect(board.taskCardByTitle("Unfocused board task")).toHaveCount(0);
+    // Every column stays mounted, so the new card exists but sits off screen.
+    await expect(board.taskCardByTitle("Unfocused board task")).toHaveCount(1);
+    await expect(board.taskCardByTitle("Unfocused board task")).not.toBeInViewport();
   } finally {
     await apiClient.saveUserSettings({
       auto_focus_new_tasks: baseline.auto_focus_new_tasks as boolean,
