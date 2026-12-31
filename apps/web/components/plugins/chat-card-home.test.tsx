@@ -26,6 +26,7 @@ function liveSnapshot(): ChatCardSnapshot {
     canUndo: true,
     failure: null,
     undoing: false,
+    answering: false,
   };
 }
 
@@ -62,6 +63,7 @@ describe("ChatCardHomeColumn", () => {
       canUndo: false,
       failure: null,
       undoing: false,
+      answering: false,
     };
     state.mobile = false;
     setContainerWidth(1088);
@@ -151,6 +153,7 @@ describe("ChatCardHomeColumn removal", () => {
       canUndo: false,
       failure: null,
       undoing: false,
+      answering: false,
     };
     rerender(
       <ChatCardHomeColumn

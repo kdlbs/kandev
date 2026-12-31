@@ -18,17 +18,23 @@ export type ChatCardViewInput = {
   attemptedTitle: string | null;
   removedOperation: string | null;
   undoing: boolean;
+  answering: boolean;
 };
 
-type SnapshotBase = Omit<ChatCardSnapshot, "phase" | "component" | "canUndo" | "failure"> & {
+type SnapshotBase = Omit<
+  ChatCardSnapshot,
+  "phase" | "component" | "canUndo" | "failure" | "answering"
+> & {
   component: ComponentType | null;
   canUndo: boolean;
   failure: ChatCardFailure | null;
 };
 
 function snapshotTitle(input: ChatCardViewInput): string | null {
-  if (input.state?.card) return input.state.card.title;
-  if (input.state?.last?.status === "failed") return input.attemptedTitle;
+  const state = input.state;
+  if (state?.pending?.needsApproval) return state.pending.target.title;
+  if (state?.card) return state.card.title;
+  if (state?.last?.status === "failed") return input.attemptedTitle;
   return null;
 }
 
@@ -43,6 +49,7 @@ function snapshotBase(input: ChatCardViewInput): SnapshotBase {
     canUndo: false,
     failure: null,
     undoing: input.undoing,
+    answering: input.answering,
   };
 }
 
@@ -82,12 +89,18 @@ function lastSnapshot(input: ChatCardViewInput, base: SnapshotBase): ChatCardSna
 export function buildChatCardSnapshot(input: ChatCardViewInput): ChatCardSnapshot {
   const state = input.state;
   if (!state) {
-    return { ...EMPTY_CHAT_CARD_SNAPSHOT, workspaceId: input.workspaceId, undoing: input.undoing };
+    return {
+      ...EMPTY_CHAT_CARD_SNAPSHOT,
+      workspaceId: input.workspaceId,
+      undoing: input.undoing,
+      answering: input.answering,
+    };
   }
   const base = snapshotBase(input);
   const card = state.card ?? null;
   const offline = !input.connected || input.fetchFailed;
   if (offline && (card || state.pending)) return { ...base, phase: "offline" };
+  if (state.pending?.needsApproval) return { ...base, phase: "approval" };
   if (state.pending) return { ...base, phase: "applying" };
   if (card) return moduleSnapshot(input, base);
   return lastSnapshot(input, base);
