@@ -670,6 +670,28 @@ func TestRecipeTasksModuleFixtureMatchesTemplate(t *testing.T) {
 	}
 }
 
+func tasksBoardViewFixturePath() string {
+	return filepath.Join("..", "..", "..", "web", "e2e", "fixtures", "chat-plugin-compiler", "tasks-board-view.js")
+}
+
+func TestRecipeTasksBoardViewFixtureMatchesModule(t *testing.T) {
+	view, err := os.ReadFile(tasksBoardViewFixturePath())
+	if err != nil {
+		t.Fatalf("read tasks board view fixture: %v", err)
+	}
+	module, diags := buildRecipeModule("kandev-plugin-demo", view, recipeRegistry[draftRecipeTasks])
+	if len(diags) > 0 {
+		t.Fatalf("build tasks board module: %+v", diags)
+	}
+	fixture, err := os.ReadFile(tasksModuleFixturePath())
+	if err != nil {
+		t.Fatalf("read tasks module fixture: %v", err)
+	}
+	if !bytes.Equal(fixture, module) {
+		t.Fatal("tasks board view fixture is out of sync with the generated module fixture")
+	}
+}
+
 func assertRealSuccess(t *testing.T, name string, result CheckResult) {
 	t.Helper()
 	if len(result.Module) == 0 || result.Digest == "" {
