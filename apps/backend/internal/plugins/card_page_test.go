@@ -162,22 +162,17 @@ func cardPageWaitingFirstCardAndApprovals(t *testing.T) {
 	require.False(t, applied.CanUndo)
 	require.False(t, store.Reads(author, board.ID, cardDataTasks))
 
-	// A never-live card cannot be given a page while it waits for approval.
-	_, err := store.Page(author, CardPageRequest{
-		RequestID: "page-waiting", ID: board.ID, BaseSelection: applied.Revision, Page: true,
-	})
-	require.ErrorIs(t, err, ErrDraftConflict)
-	waiting, err := store.State(author)
-	require.NoError(t, err)
+	// The person may give a waiting first card a page before approving it.
+	waiting := pageCard(t, store, author, "page-waiting", board.ID, applied.Revision, true)
 	require.NotNil(t, waiting.Pending)
 	require.True(t, waiting.Pending.NeedsApproval)
-	require.False(t, waiting.Cards[0].Page)
-	require.Equal(t, applied.Revision, waiting.Revision)
+	require.True(t, waiting.Cards[0].Page)
+	require.Equal(t, applied.Revision+1, waiting.Revision)
 	require.False(t, store.Reads(author, board.ID, cardDataTasks))
 
-	// Allow, claim and confirm still work; the card starts without a page.
+	// Allow, claim and confirm make the already-paged card live.
 	live := allowAndPublish(t, store, author, applied.Pending.Operation)
-	require.False(t, live.Cards[0].Page)
+	require.True(t, live.Cards[0].Page)
 	require.Equal(t, board.Digest, live.Card.Digest)
 	require.True(t, store.Reads(author, board.ID, cardDataTasks))
 
