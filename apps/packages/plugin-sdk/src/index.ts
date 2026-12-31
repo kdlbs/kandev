@@ -1577,6 +1577,52 @@ export type PluginSwitchProps = PluginUIBaseProps & {
   size?: "sm" | "default";
 };
 
+// DropdownMenu
+
+export type PluginDropdownMenuProps = PluginUIOpenProps & {
+  dir?: "ltr" | "rtl";
+  modal?: boolean;
+};
+
+export type PluginDropdownMenuContentProps = PluginUIAsChildProps & PluginUIPlacementProps;
+
+export type PluginDropdownMenuItemProps = PluginUIBaseProps & {
+  inset?: boolean;
+  /** Default: "default". */
+  variant?: "default" | "destructive";
+  disabled?: boolean;
+  textValue?: string;
+  onSelect?: PluginUIEventHandler<PluginUIDismissEvent>;
+};
+
+// Popover
+
+export type PluginPopoverProps = PluginUIOpenProps & {
+  modal?: boolean;
+};
+
+export type PluginPopoverContentProps = PluginUIAsChildProps &
+  PluginUIPlacementProps & {
+    /** Render inline without a portal. Default: true. */
+    portal?: boolean;
+  };
+
+// Tooltip
+
+export type PluginTooltipProviderProps = {
+  children: PluginUINode;
+  delayDuration?: number;
+  skipDelayDuration?: number;
+  disableHoverableContent?: boolean;
+};
+
+export type PluginTooltipProps = PluginUIOpenProps & {
+  delayDuration?: number;
+  disableHoverableContent?: boolean;
+};
+
+export type PluginTooltipContentProps = PluginUIAsChildProps & PluginUIPlacementProps;
+
 // host.ui prop types (end)
 
 /** Named host components. Values are runtime-owned and rendered through host.jsx. */
@@ -1630,11 +1676,11 @@ interface PluginUIShape {
   DrawerPortal: unknown;
   DrawerTitle: unknown;
   DrawerTrigger: unknown;
-  DropdownMenu: unknown;
-  DropdownMenuContent: unknown;
-  DropdownMenuItem: unknown;
-  DropdownMenuSeparator: unknown;
-  DropdownMenuTrigger: unknown;
+  DropdownMenu: Component<PluginDropdownMenuProps>;
+  DropdownMenuContent: Component<PluginDropdownMenuContentProps>;
+  DropdownMenuItem: Component<PluginDropdownMenuItemProps>;
+  DropdownMenuSeparator: Component<PluginUIBaseProps>;
+  DropdownMenuTrigger: Component<PluginUITriggerProps>;
   Empty: Component<PluginUIBaseProps>;
   EmptyContent: Component<PluginUIBaseProps>;
   EmptyDescription: Component<PluginUIBaseProps>;
@@ -1661,13 +1707,13 @@ interface PluginUIShape {
   PaginationLink: unknown;
   PaginationNext: unknown;
   PaginationPrevious: unknown;
-  Popover: unknown;
-  PopoverAnchor: unknown;
-  PopoverContent: unknown;
-  PopoverDescription: unknown;
-  PopoverHeader: unknown;
-  PopoverTitle: unknown;
-  PopoverTrigger: unknown;
+  Popover: Component<PluginPopoverProps>;
+  PopoverAnchor: Component<PluginUIAsChildProps>;
+  PopoverContent: Component<PluginPopoverContentProps>;
+  PopoverDescription: Component<PluginUIBaseProps>;
+  PopoverHeader: Component<PluginUIBaseProps>;
+  PopoverTitle: Component<PluginUIBaseProps>;
+  PopoverTrigger: Component<PluginUITriggerProps>;
   Progress: Component<PluginProgressProps>;
   PromptMentionText: Component<{ text: string; interactive?: boolean }>;
   RichTextEditor: unknown;
@@ -1703,10 +1749,10 @@ interface PluginUIShape {
   TaskCreateDialog: unknown;
   TaskRowIndicator: unknown;
   Textarea: Component<PluginTextareaProps>;
-  Tooltip: unknown;
-  TooltipContent: unknown;
-  TooltipProvider: unknown;
-  TooltipTrigger: unknown;
+  Tooltip: Component<PluginTooltipProps>;
+  TooltipContent: Component<PluginTooltipContentProps>;
+  TooltipProvider: Component<PluginTooltipProviderProps>;
+  TooltipTrigger: Component<PluginUITriggerProps>;
   Combobox: unknown;
   IntegrationAuthStatusBanner: unknown;
   IntegrationEnabledControl: unknown;

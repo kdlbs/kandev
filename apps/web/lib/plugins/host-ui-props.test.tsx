@@ -36,6 +36,13 @@ import {
   DialogTrigger,
 } from "@kandev/ui/dialog";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@kandev/ui/dropdown-menu";
+import {
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -46,6 +53,15 @@ import {
 import { Input } from "@kandev/ui/input";
 import { Kbd, KbdGroup } from "@kandev/ui/kbd";
 import { Label } from "@kandev/ui/label";
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@kandev/ui/popover";
 import { Progress } from "@kandev/ui/progress";
 import { ScrollArea } from "@kandev/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
@@ -55,6 +71,7 @@ import { Spinner } from "@kandev/ui/spinner";
 import { Switch } from "@kandev/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 import { Textarea } from "@kandev/ui/textarea";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kandev/ui/tooltip";
 
 /**
  * Compile-time contract between the SDK `host.ui` prop types and the real host
@@ -92,6 +109,11 @@ const HOST_COMPONENTS = {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -102,6 +124,13 @@ const HOST_COMPONENTS = {
   Kbd,
   KbdGroup,
   Label,
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
   Progress,
   ScrollArea,
   Select,
@@ -118,6 +147,10 @@ const HOST_COMPONENTS = {
   TabsList,
   TabsTrigger,
   Textarea,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
 };
 
 /** Typed in the SDK against a dedicated public props type, checked by their own tests. */
@@ -174,24 +207,17 @@ export type AllChecked = Expect<
 
 /** Never rendered: these are type assertions for TSX plugin authors. */
 export function typeAssertions(ui: PluginUIApi) {
-  const {
-    Accordion: PluginAccordion,
-    AccordionItem: PluginAccordionItem,
-    Badge: PluginBadge,
-    Button: PluginButton,
-    Checkbox: PluginCheckbox,
-    Collapsible: PluginCollapsible,
-    CollapsibleTrigger: PluginCollapsibleTrigger,
-    Input: PluginInput,
-    Progress: PluginProgress,
-    SelectItem: PluginSelectItem,
-    Switch: PluginSwitch,
-    Tabs: PluginTabs,
-    TabsContent: PluginTabsContent,
-    TabsList: PluginTabsList,
-    TabsTrigger: PluginTabsTrigger,
-    Textarea: PluginTextarea,
-  } = ui;
+  return [
+    ...buttonAndSelectAssertions(ui),
+    ...accordionAndTabsAssertions(ui),
+    ...badgeAndProgressAssertions(ui),
+    ...formAssertions(ui),
+    ...overlayAssertions(ui),
+  ];
+}
+
+function buttonAndSelectAssertions(ui: PluginUIApi) {
+  const { Button: PluginButton, SelectItem: PluginSelectItem } = ui;
   return [
     <PluginButton key="ok" variant="outline" size="icon-sm" data-testid="ok" aria-label="ok" />,
     // @ts-expect-error wrong Button variant
@@ -200,6 +226,21 @@ export function typeAssertions(ui: PluginUIApi) {
     <PluginButton key="typo" varient="outline" />,
     // @ts-expect-error SelectItem requires value
     <PluginSelectItem key="missing">A</PluginSelectItem>,
+  ];
+}
+
+function accordionAndTabsAssertions(ui: PluginUIApi) {
+  const {
+    Accordion: PluginAccordion,
+    AccordionItem: PluginAccordionItem,
+    Collapsible: PluginCollapsible,
+    CollapsibleTrigger: PluginCollapsibleTrigger,
+    Tabs: PluginTabs,
+    TabsContent: PluginTabsContent,
+    TabsList: PluginTabsList,
+    TabsTrigger: PluginTabsTrigger,
+  } = ui;
+  return [
     <PluginAccordion key="accordion" type="single" collapsible defaultValue="a">
       <PluginAccordionItem key="item" value="a">
         A
@@ -226,6 +267,12 @@ export function typeAssertions(ui: PluginUIApi) {
     </PluginTabs>,
     // @ts-expect-error TabsTrigger requires value
     <PluginTabsTrigger key="tabs-trigger-missing">A</PluginTabsTrigger>,
+  ];
+}
+
+function badgeAndProgressAssertions(ui: PluginUIApi) {
+  const { Badge: PluginBadge, Progress: PluginProgress } = ui;
+  return [
     <PluginBadge key="badge" variant="outline">
       New
     </PluginBadge>,
@@ -236,6 +283,17 @@ export function typeAssertions(ui: PluginUIApi) {
     <PluginProgress key="progress" value={50} max={100} />,
     // @ts-expect-error Progress value must be a number or null
     <PluginProgress key="progress-bad" value="half" />,
+  ];
+}
+
+function formAssertions(ui: PluginUIApi) {
+  const {
+    Checkbox: PluginCheckbox,
+    Input: PluginInput,
+    Switch: PluginSwitch,
+    Textarea: PluginTextarea,
+  } = ui;
+  return [
     <PluginInput
       key="input"
       type="search"
@@ -251,6 +309,46 @@ export function typeAssertions(ui: PluginUIApi) {
       onCheckedChange={(checked) => checked}
     />,
     <PluginSwitch key="switch" size="sm" checked onCheckedChange={(checked) => checked} />,
+  ];
+}
+
+function overlayAssertions(ui: PluginUIApi) {
+  const {
+    DropdownMenu: PluginDropdownMenu,
+    DropdownMenuContent: PluginDropdownMenuContent,
+    DropdownMenuItem: PluginDropdownMenuItem,
+    DropdownMenuTrigger: PluginDropdownMenuTrigger,
+    Popover: PluginPopover,
+    PopoverContent: PluginPopoverContent,
+    PopoverTrigger: PluginPopoverTrigger,
+    Tooltip: PluginTooltip,
+    TooltipContent: PluginTooltipContent,
+    TooltipProvider: PluginTooltipProvider,
+    TooltipTrigger: PluginTooltipTrigger,
+  } = ui;
+  return [
+    <PluginDropdownMenu key="menu" open onOpenChange={() => {}}>
+      <PluginDropdownMenuTrigger key="menu-trigger">Open</PluginDropdownMenuTrigger>
+      <PluginDropdownMenuContent key="menu-content" side="bottom" align="end">
+        <PluginDropdownMenuItem key="menu-item" onSelect={(event) => event.preventDefault()}>
+          A
+        </PluginDropdownMenuItem>
+      </PluginDropdownMenuContent>
+    </PluginDropdownMenu>,
+    <PluginPopover key="popover">
+      <PluginPopoverTrigger key="popover-trigger">Open</PluginPopoverTrigger>
+      <PluginPopoverContent key="popover-content" side="right" align="start" portal={false}>
+        A
+      </PluginPopoverContent>
+    </PluginPopover>,
+    <PluginTooltipProvider key="tooltip-provider" delayDuration={200} skipDelayDuration={100}>
+      <PluginTooltip key="tooltip">
+        <PluginTooltipTrigger key="tooltip-trigger">Hover</PluginTooltipTrigger>
+        <PluginTooltipContent key="tooltip-content" side="top">
+          Tip
+        </PluginTooltipContent>
+      </PluginTooltip>
+    </PluginTooltipProvider>,
   ];
 }
 
