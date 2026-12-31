@@ -421,7 +421,7 @@ The files listed as scenario inputs.
   {
     "id": "plugin-retries",
     "attempt": 5,
-    "revision": "acf0e875e5+merge-of-9686a13635",
+    "revision": "acf0e875e5+merge-of-155f14890c",
     "digest": "fdefbd614461592528c95c19414e1a4150637871cef6d2a9c96750902302a954",
     "resolution": "Repeated after merging main, which changed contributor files.",
     "observed": "All 107 plugin tests, the type check and the embedded artifact check passed.",
@@ -436,7 +436,7 @@ The files listed as scenario inputs.
   {
     "id": "superseded-stops",
     "attempt": 5,
-    "revision": "acf0e875e5+merge-of-9686a13635",
+    "revision": "acf0e875e5+merge-of-155f14890c",
     "digest": "fdefbd614461592528c95c19414e1a4150637871cef6d2a9c96750902302a954",
     "resolution": "Repeated after merging main, which changed contributor files.",
     "observed": "All 107 plugin tests, the type check and the embedded artifact check passed.",
@@ -451,7 +451,7 @@ The files listed as scenario inputs.
   {
     "id": "control-after-reload",
     "attempt": 5,
-    "revision": "acf0e875e5+merge-of-9686a13635",
+    "revision": "acf0e875e5+merge-of-155f14890c",
     "digest": "fdefbd614461592528c95c19414e1a4150637871cef6d2a9c96750902302a954",
     "resolution": "Repeated after merging main, which changed contributor files.",
     "observed": "All 107 plugin tests, the type check and the embedded artifact check passed.",
@@ -466,7 +466,7 @@ The files listed as scenario inputs.
   {
     "id": "packaged-reload",
     "attempt": 5,
-    "revision": "acf0e875e5+merge-of-9686a13635",
+    "revision": "acf0e875e5+merge-of-155f14890c",
     "digest": "fdefbd614461592528c95c19414e1a4150637871cef6d2a9c96750902302a954",
     "resolution": "Repeated after merging main, which changed contributor files.",
     "observed": "The packaged reload and shell outcome tests passed on real OpenCode with the rebuilt artifact.",

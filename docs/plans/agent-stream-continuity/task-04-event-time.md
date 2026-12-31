@@ -279,7 +279,7 @@ The files listed as scenario inputs.
   {
     "id": "age-to-time",
     "attempt": 4,
-    "revision": "acf0e875e5+merge-of-9686a13635",
+    "revision": "acf0e875e5+merge-of-155f14890c",
     "digest": "1e5d90b4edb66ce6abca04a55ffcb4e045215093b295299ea037e27b03ee972f",
     "resolution": "Repeated after merging main, which changed contributor files.",
     "observed": "The affected backend packages passed on the merged tree.",
@@ -296,7 +296,7 @@ The files listed as scenario inputs.
   {
     "id": "rows-use-event-time",
     "attempt": 4,
-    "revision": "acf0e875e5+merge-of-9686a13635",
+    "revision": "acf0e875e5+merge-of-155f14890c",
     "digest": "1e5d90b4edb66ce6abca04a55ffcb4e045215093b295299ea037e27b03ee972f",
     "resolution": "Repeated after merging main, which changed contributor files.",
     "observed": "The affected backend packages passed on the merged tree.",

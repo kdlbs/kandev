@@ -427,7 +427,7 @@ E2E helpers. The other inputs are contributors from earlier tasks.
   {
     "id": "catch-up-bounds",
     "attempt": 4,
-    "revision": "acf0e875e5+merge-of-9686a13635",
+    "revision": "acf0e875e5+merge-of-155f14890c",
     "digest": "6986cd31ad8f41365ab9926022ded302ad096b5cff8283449fb24e73238526bb",
     "resolution": "Repeated after merging main, which changed contributor files.",
     "observed": "The affected backend packages passed on the merged tree. The lifecycle catch-up, reattach and delivery tests also passed with the race detector.",
@@ -446,7 +446,7 @@ E2E helpers. The other inputs are contributors from earlier tasks.
   {
     "id": "stream-gap-journey",
     "attempt": 4,
-    "revision": "acf0e875e5+merge-of-9686a13635",
+    "revision": "acf0e875e5+merge-of-155f14890c",
     "digest": "6986cd31ad8f41365ab9926022ded302ad096b5cff8283449fb24e73238526bb",
     "resolution": "Repeated after merging main, which changed contributor files.",
     "observed": "Managed Playwright passed on desktop and phone on the merged tree. Each late turn is followed by its own notice.",

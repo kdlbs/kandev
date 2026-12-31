@@ -319,7 +319,7 @@ None.
   {
     "id": "unknown-count-rule",
     "attempt": 5,
-    "revision": "acf0e875e5+merge-of-9686a13635",
+    "revision": "acf0e875e5+merge-of-155f14890c",
     "digest": "11980d1e6877287e44d90f6b4f6672ae502c2ab7e3b2cf01df2749c5c2a7de6b",
     "resolution": "Repeated after merging main, which changed contributor files.",
     "observed": "The chat, session hook, background work and subagent suites passed 4723 tests. All locale checks passed.",
@@ -336,7 +336,7 @@ None.
   {
     "id": "unknown-label-journey",
     "attempt": 4,
-    "revision": "acf0e875e5+merge-of-9686a13635",
+    "revision": "acf0e875e5+merge-of-155f14890c",
     "digest": "11980d1e6877287e44d90f6b4f6672ae502c2ab7e3b2cf01df2749c5c2a7de6b",
     "resolution": "Repeated after merging main, which changed contributor files.",
     "observed": "Managed Playwright passed on desktop and phone on the merged tree. The label fits the new status area.",
