@@ -29,6 +29,7 @@ export type ChatCardEntry = {
   canUndo: boolean;
   pending?: ChatCardPending;
   last?: ChatCardLast;
+  saved?: Readonly<Record<string, unknown>>;
   removed?: boolean;
   page?: boolean;
 };

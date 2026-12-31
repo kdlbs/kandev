@@ -27,8 +27,12 @@ export async function startReviewedModule(
   if (signal.aborted) throw new DOMException("Aborted", "AbortError");
   const url = URL.createObjectURL(blob);
   let component: ComponentType | null = null;
+  const scopedHostFactory: PluginHostFactory = (pluginId) =>
+    hostFactory(pluginId, {
+      card: { digest: card.digest, data: card.data, trial: Boolean(trial) },
+    });
   try {
-    await loadReviewedPlugin({ id: card.id, name: card.title, bundleUrl: url }, hostFactory, {
+    await loadReviewedPlugin({ id: card.id, name: card.title, bundleUrl: url }, scopedHostFactory, {
       signal,
       preview: async (routes) => {
         const route = routes.find((item) => item.path === `/plugins/${card.id}`) ?? routes[0];

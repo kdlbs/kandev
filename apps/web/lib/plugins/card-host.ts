@@ -1,0 +1,394 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  createTask,
+  fetchTask,
+  listWorkflows,
+  moveTask,
+  previewWorkflowMove,
+  type WorkflowMovePreviewResponse,
+} from "@/lib/api/domains/kanban-api";
+import { listWorkflowSteps } from "@/lib/api/domains/workflow-api";
+import type { Workflow, WorkflowStep } from "@/lib/types/http";
+import type { StoreApi } from "zustand";
+import type { AppState } from "@/lib/state/store";
+
+export type CardSavedState = {
+  readonly loading: boolean;
+  readonly saving: boolean;
+  readonly error: string;
+};
+
+export type CardAction<Input> = {
+  run: (input: Input) => Promise<boolean>;
+  readonly pending: boolean;
+  readonly error: string;
+  readonly done: boolean;
+};
+
+export type CardWorkflow = {
+  readonly name: string;
+  readonly steps: readonly string[];
+};
+
+export type CardHostContext = {
+  readonly workspaceId: string;
+  readonly cardId: string;
+  readonly data?: string;
+  readonly trial: boolean;
+  isLive(): boolean;
+  canReadTasks(): boolean;
+  canWriteTasks(): boolean;
+  getSavedSnapshot(key: string): string;
+  subscribeSaved(listener: () => void): () => void;
+  writeSaved(key: string, value: unknown): Promise<void>;
+};
+
+export type CardV1Api = {
+  useSaved<T>(
+    key: string,
+    initial: T,
+  ): [T, (next: T | ((previous: T) => T)) => void, CardSavedState];
+  useWorkflows(): {
+    readonly loading: boolean;
+    readonly error: string;
+    readonly workflows: readonly CardWorkflow[];
+  };
+  useCreateTask(): CardAction<{
+    title: string;
+    prompt?: string;
+    workflow?: string;
+    step?: string;
+  }>;
+  useMoveTask(): CardAction<{ taskId: string; step: string }>;
+};
+
+type SavedSnapshot = { loaded: boolean; hasValue: boolean; value?: unknown };
+
+function parseSavedSnapshot(snapshot: string): SavedSnapshot {
+  try {
+    const [loaded, hasValue, value] = JSON.parse(snapshot) as [boolean, boolean, unknown?];
+    return { loaded, hasValue, value };
+  } catch {
+    return { loaded: false, hasValue: false };
+  }
+}
+
+function useSaved<T>(context: CardHostContext, key: string, initial: T) {
+  const token = useSyncExternalStore(
+    context.subscribeSaved,
+    () => context.getSavedSnapshot(key),
+    () => context.getSavedSnapshot(key),
+  );
+  const remote = parseSavedSnapshot(token);
+  const initialToken = JSON.stringify(initial);
+  const [value, setValue] = useState<T>(() => (remote.hasValue ? (remote.value as T) : initial));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const currentValue = useRef(value);
+  const generation = useRef(0);
+  const dirty = useRef(false);
+  const { t } = useTranslation("plugins");
+
+  currentValue.current = value;
+
+  useEffect(() => {
+    if (dirty.current) return;
+    const next = remote.hasValue ? (remote.value as T) : initial;
+    currentValue.current = next;
+    setValue(next);
+  }, [initial, initialToken, token]);
+
+  const setSavedValue = useCallback(
+    (next: T | ((previous: T) => T)) => {
+      const nextValue =
+        typeof next === "function" ? (next as (previous: T) => T)(currentValue.current) : next;
+      const requestGeneration = ++generation.current;
+      currentValue.current = nextValue;
+      dirty.current = true;
+      setValue(nextValue);
+      setError("");
+      if (context.trial) {
+        dirty.current = false;
+        setSaving(false);
+        return;
+      }
+      setSaving(true);
+      void context
+        .writeSaved(key, nextValue)
+        .then(() => {
+          if (generation.current !== requestGeneration) return;
+          dirty.current = false;
+          setSaving(false);
+          setError("");
+        })
+        .catch(() => {
+          if (generation.current !== requestGeneration) return;
+          setSaving(false);
+          setError(t("chatCardSavedValueError"));
+        });
+    },
+    [context, key, t],
+  );
+
+  return [
+    value,
+    setSavedValue,
+    {
+      loading: !remote.loaded,
+      saving,
+      error,
+    },
+  ] as [T, (next: T | ((previous: T) => T)) => void, CardSavedState];
+}
+
+type LoadedWorkflow = { workflow: Workflow; steps: WorkflowStep[] };
+
+async function loadWorkflows(workspaceId: string): Promise<LoadedWorkflow[]> {
+  const response = await listWorkflows(workspaceId);
+  return Promise.all(
+    response.workflows.map(async (workflow) => {
+      const result = await listWorkflowSteps(workflow.id);
+      return {
+        workflow,
+        steps: [...result.steps].sort((left, right) => left.position - right.position),
+      };
+    }),
+  );
+}
+
+function useWorkflows(context: CardHostContext) {
+  const { t } = useTranslation("plugins");
+  const [result, setResult] = useState<{
+    loading: boolean;
+    error: string;
+    workflows: readonly CardWorkflow[];
+  }>({ loading: true, error: "", workflows: [] });
+  const canRead = context.canReadTasks();
+
+  useEffect(() => {
+    let active = true;
+    if (!canRead) {
+      setResult({ loading: false, error: t("chatCardTasksUnavailable"), workflows: [] });
+      return () => {
+        active = false;
+      };
+    }
+    setResult((current) => ({ ...current, loading: true, error: "" }));
+    void loadWorkflows(context.workspaceId)
+      .then((loaded) => {
+        if (!active) return;
+        setResult({
+          loading: false,
+          error: "",
+          workflows: loaded.map(({ workflow, steps }) => ({
+            name: workflow.name,
+            steps: steps.map((step) => step.name),
+          })),
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setResult({ loading: false, error: t("chatCardTasksLoadError"), workflows: [] });
+      });
+    return () => {
+      active = false;
+    };
+  }, [canRead, context, t]);
+
+  return result;
+}
+
+class CardTaskError extends Error {
+  constructor(
+    readonly key: string,
+    readonly values?: Record<string, string>,
+  ) {
+    super(key);
+  }
+}
+
+function matchName<T extends { name: string }>(items: readonly T[], name: string): T {
+  const target = name.trim().toLocaleLowerCase();
+  const matches = items.filter((item) => item.name.trim().toLocaleLowerCase() === target);
+  if (matches.length === 0) {
+    throw new CardTaskError("chatCardTaskNameUnknown", { name });
+  }
+  if (matches.length > 1) {
+    throw new CardTaskError("chatCardTaskNameAmbiguous", { name });
+  }
+  return matches[0]!;
+}
+
+function assertCanWrite(context: CardHostContext): void {
+  if (context.trial || !context.isLive()) {
+    throw new CardTaskError("chatCardTaskRequiresLive");
+  }
+  if (!context.canWriteTasks()) {
+    throw new CardTaskError("chatCardTaskPermissionRequired");
+  }
+}
+
+function hasUserActivation(): boolean {
+  if (typeof navigator === "undefined" || !("userActivation" in navigator)) return true;
+  const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } })
+    .userActivation;
+  return activation?.isActive ?? true;
+}
+
+function taskActionMessage(
+  error: unknown,
+  t: (key: string, options?: Record<string, unknown>) => string,
+) {
+  if (error instanceof CardTaskError) return t(error.key, error.values);
+  return t("chatCardTaskActionError");
+}
+
+function useTaskAction<Input>(
+  context: CardHostContext,
+  t: (key: string, options?: Record<string, unknown>) => string,
+  action: (input: Input) => Promise<void>,
+): CardAction<Input> {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
+  const pendingRef = useRef(false);
+
+  const run = useCallback(
+    async (input: Input): Promise<boolean> => {
+      if (pendingRef.current) return false;
+      if (!hasUserActivation()) {
+        setError(t("chatCardTaskClickRequired"));
+        setDone(false);
+        return false;
+      }
+      try {
+        assertCanWrite(context);
+      } catch (reason) {
+        setError(taskActionMessage(reason, t));
+        setDone(false);
+        return false;
+      }
+      pendingRef.current = true;
+      setPending(true);
+      setError("");
+      setDone(false);
+      try {
+        await action(input);
+        setDone(true);
+        return true;
+      } catch (reason) {
+        setError(taskActionMessage(reason, t));
+        return false;
+      } finally {
+        pendingRef.current = false;
+        setPending(false);
+      }
+    },
+    [action, context, t],
+  );
+
+  return { run, pending, error, done };
+}
+
+function chooseWorkflow(
+  workflows: readonly LoadedWorkflow[],
+  requestedName: string | undefined,
+  activeWorkflowId: string | null,
+): LoadedWorkflow {
+  if (requestedName?.trim()) {
+    const matched = matchName(
+      workflows.map((entry) => entry.workflow),
+      requestedName,
+    );
+    const selected = workflows.find((entry) => entry.workflow.id === matched.id);
+    if (!selected) throw new CardTaskError("chatCardTaskNoWorkflow");
+    return selected;
+  }
+  const active = workflows.find((entry) => entry.workflow.id === activeWorkflowId);
+  if (active) return active;
+  const first = workflows[0];
+  if (!first) throw new CardTaskError("chatCardTaskNoWorkflow");
+  return first;
+}
+
+function chooseStep(steps: readonly WorkflowStep[], requestedName?: string): WorkflowStep {
+  if (requestedName?.trim()) return matchName(steps, requestedName);
+  const ordered = [...steps].sort((left, right) => left.position - right.position);
+  const start = ordered.find((step) => step.is_start_step) ?? ordered[0];
+  if (!start) throw new CardTaskError("chatCardTaskNoStep");
+  return start;
+}
+
+function moveNeedsPerson(preview: WorkflowMovePreviewResponse): boolean {
+  return (
+    preview.dispatch === "prompt" ||
+    preview.step_agent?.mode === "choice" ||
+    (preview.context_reset &&
+      (preview.context_reset_state === "planned" || preview.context_reset_state === "unknown"))
+  );
+}
+
+export function buildCardV1(
+  context: CardHostContext,
+  store: StoreApi<AppState>,
+  refreshOpenTasks: () => Promise<void>,
+): CardV1Api {
+  function useCreateTask() {
+    const { t } = useTranslation("plugins");
+    const action = useCallback(
+      async (input: { title: string; prompt?: string; workflow?: string; step?: string }) => {
+        if (!input.title.trim()) throw new CardTaskError("chatCardTaskTitleRequired");
+        assertCanWrite(context);
+        const workflows = await loadWorkflows(context.workspaceId);
+        const selected = chooseWorkflow(
+          workflows,
+          input.workflow,
+          store.getState().workflows.activeId,
+        );
+        const step = chooseStep(selected.steps, input.step);
+        assertCanWrite(context);
+        await createTask({
+          workspace_id: context.workspaceId,
+          workflow_id: selected.workflow.id,
+          workflow_step_id: step.id,
+          title: input.title.trim(),
+          ...(input.prompt ? { description: input.prompt } : {}),
+          start_agent: false,
+        });
+        await refreshOpenTasks().catch(() => undefined);
+      },
+      [context, refreshOpenTasks, store],
+    );
+    return useTaskAction(context, (key, values) => t(key, values), action);
+  }
+
+  function useMoveTask() {
+    const { t } = useTranslation("plugins");
+    const action = useCallback(
+      async (input: { taskId: string; step: string }) => {
+        assertCanWrite(context);
+        const task = await fetchTask(input.taskId);
+        const response = await listWorkflowSteps(task.workflow_id);
+        const target = chooseStep(response.steps, input.step);
+        const payload = { workflow_id: task.workflow_id, workflow_step_id: target.id };
+        const preview = await previewWorkflowMove(task.id, payload);
+        if (moveNeedsPerson(preview)) throw new CardTaskError("chatCardMoveOpenTask");
+        assertCanWrite(context);
+        await moveTask(task.id, payload);
+        await refreshOpenTasks().catch(() => undefined);
+      },
+      [context, refreshOpenTasks],
+    );
+    return useTaskAction(context, (key, values) => t(key, values), action);
+  }
+
+  return {
+    useSaved: (key, initial) => useSaved(context, key, initial),
+    useWorkflows: () => useWorkflows(context),
+    useCreateTask,
+    useMoveTask,
+  };
+}

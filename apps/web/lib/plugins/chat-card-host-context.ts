@@ -1,0 +1,80 @@
+import type { CardHostContext } from "./card-host";
+import { createSavedWriteQueue, type SavedWrite } from "./card-saved";
+import { postCardData } from "./chat-card-api";
+import { normalizeCardEntries } from "./chat-card-types";
+import type { Session } from "./chat-card-session";
+
+type CardLoad = { digest: string; data?: string; trial: boolean };
+
+type ContextHost = {
+  subscribeSaved(listener: () => void): () => void;
+  applySavedValue(session: Session, cardId: string, key: string, value: unknown): void;
+};
+
+const writersBySession = new WeakMap<Session, Map<string, SavedWrite>>();
+
+function cardEntry(session: Session, cardId: string) {
+  return normalizeCardEntries(session.state).find((entry) => entry.id === cardId);
+}
+
+function abilities(data: string | undefined): Set<string> {
+  return new Set((data ?? "").split(/\s+/).filter(Boolean));
+}
+
+function savedWriter(
+  session: Session,
+  cardId: string,
+  workspaceId: string,
+  isLive: () => boolean,
+  host: ContextHost,
+): SavedWrite {
+  let writers = writersBySession.get(session);
+  if (!writers) {
+    writers = new Map();
+    writersBySession.set(session, writers);
+  }
+  let writer = writers.get(cardId);
+  if (writer) return writer;
+  writer = createSavedWriteQueue(async (key, value) => {
+    if (!isLive()) throw new Error("Card is no longer live");
+    await postCardData(workspaceId, cardId, key, value);
+    if (isLive()) host.applySavedValue(session, cardId, key, value);
+  });
+  writers.set(cardId, writer);
+  return writer;
+}
+
+export function buildChatCardHostContext(
+  session: Session,
+  cardId: string,
+  load: CardLoad,
+  host: ContextHost,
+): CardHostContext {
+  const isLive = () => {
+    if (load.trial || session.state === null) return false;
+    const entry = cardEntry(session, cardId);
+    return Boolean(entry?.card && !entry.pending && entry.card.digest === load.digest);
+  };
+  const currentAbilities = () => abilities(cardEntry(session, cardId)?.card?.data);
+
+  return {
+    workspaceId: session.workspaceId,
+    cardId,
+    data: load.data,
+    trial: load.trial,
+    isLive,
+    canReadTasks: () => isLive() && currentAbilities().has("tasks"),
+    canWriteTasks: () => isLive() && currentAbilities().has("tasks.write"),
+    getSavedSnapshot: (key) => {
+      if (session.state === null) return JSON.stringify([false, false]);
+      const saved = cardEntry(session, cardId)?.saved;
+      const hasValue = saved ? Object.prototype.hasOwnProperty.call(saved, key) : false;
+      return JSON.stringify([true, hasValue, hasValue ? saved?.[key] : null]);
+    },
+    subscribeSaved: host.subscribeSaved,
+    writeSaved: (key, value) => {
+      if (!isLive()) return Promise.reject(new Error("Card is not live"));
+      return savedWriter(session, cardId, session.workspaceId, isLive, host)(key, value);
+    },
+  };
+}
