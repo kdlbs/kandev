@@ -75,6 +75,21 @@ describe("recent task storage", () => {
     expect(result.some((item) => item.taskId === "0")).toBe(false);
   });
 
+  it("keeps the repository names of a visit and drops malformed ones", () => {
+    setRecentTasks([{ ...entry("1"), repositories: ["cloud-app", "cloud-api"] }, entry("2")]);
+    expect(getRecentTasks().map((item) => item.repositories)).toEqual([
+      ["cloud-app", "cloud-api"],
+      undefined,
+    ]);
+
+    const malformed = [
+      { ...entry("1"), repositories: "cloud-app" },
+      { ...entry("2"), repositories: ["cloud-app", 7, ""] },
+    ];
+    window.localStorage.setItem(RECENT_TASKS_STORAGE_KEY, JSON.stringify(malformed));
+    expect(getRecentTasks().map((item) => item.repositories)).toEqual([undefined, ["cloud-app"]]);
+  });
+
   it("removes a task from stored recents", () => {
     setRecentTasks([entry("1"), entry("2")]);
 

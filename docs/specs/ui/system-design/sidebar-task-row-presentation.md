@@ -20,7 +20,7 @@ full relative-time formatter used by other surfaces.
 
 | Requirement                                | Design sections                                                                                                                                                  |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `REQ-UI-SIDEBAR-TASK-ROW-PRESENTATION-001` | [Trailing layout](#trailing-layout), [Compact elapsed time](#compact-elapsed-time), [Responsive behavior](#responsive-behavior), [Accessibility](#accessibility) |
+| `REQ-UI-SIDEBAR-TASK-ROW-PRESENTATION-001` | [Trailing layout](#trailing-layout), [Compact elapsed time](#compact-elapsed-time), [Several repositories](#several-repositories), [Responsive behavior](#responsive-behavior), [Accessibility](#accessibility) |
 
 ## Components and responsibilities
 
@@ -84,6 +84,31 @@ stable width on system WebKit runtimes without a new `Intl.DurationFormat` compa
 
 Invalid or empty input returns no display value. `TaskItemTrailing` then renders no time column and
 does not reserve an empty gap.
+
+## Several repositories
+
+`TaskSwitcherItem.repositories` already carries the ordered names for
+[repository grouping](sidebar-repository-grouping.md). `TaskItemStatsRow` uses the same list, so the
+count needs no new request or stored field. With more than one name it renders `RepositoryCountLabel`
+instead of the plain label.
+
+- The shown name is `repositoryPath` when the list contains it, otherwise the first name. The count is
+  always the list length minus one. A pull request can point to a repository outside the list, for
+  example an upstream project. The first name then keeps name and count consistent.
+- Only the name can shrink. The count does not shrink and stays inside the row.
+- The label is one tooltip trigger and one tab stop, like the WIP and launch queue indicators. It does
+  not stop clicks, so the row stays the target. The visible text is hidden from assistive technology,
+  which receives the joined names as part of the row's accessible name.
+- Unresolved repositories are missing from the list and from the count until their records load.
+
+`TaskMenuRepositories` lists the names at the top of the single-task menu on phone layouts and with a
+coarse pointer, where the tooltip is out of reach. `TaskRow` passes the names only when the resolved
+presentation shows the repository, so grouping by repository or hiding the detail also leaves the menu
+unchanged. The list is static text inside the menu's existing scroll area.
+
+The recent task switcher resolves the names from the loaded task and keeps them in its browser-local
+visit entry, next to the existing repository name, for tasks that are not loaded. An entry without
+names keeps the single name.
 
 ## Responsive behavior
 

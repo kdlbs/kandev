@@ -9,6 +9,7 @@ export type RecentTaskEntry = {
   title: string;
   visitedAt: string;
   repositoryPath?: string | null;
+  repositories?: string[];
   workflowId?: string | null;
   workflowName?: string | null;
   workflowStepTitle?: string | null;
@@ -27,6 +28,11 @@ function optionalString(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
+function optionalStrings(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.filter((item): item is string => typeof item === "string" && item.length > 0);
+}
+
 function normalizeEntry(value: unknown): RecentTaskEntry | null {
   if (!isRecord(value)) return null;
   const taskId = optionalString(value.taskId);
@@ -39,6 +45,7 @@ function normalizeEntry(value: unknown): RecentTaskEntry | null {
     title,
     visitedAt,
     repositoryPath: optionalString(value.repositoryPath),
+    repositories: optionalStrings(value.repositories),
     workflowId: optionalString(value.workflowId),
     workflowName: optionalString(value.workflowName),
     workflowStepTitle: optionalString(value.workflowStepTitle),

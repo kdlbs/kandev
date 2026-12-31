@@ -4,6 +4,7 @@ import type { KanbanState, WorkflowSnapshotData } from "@/lib/state/slices/kanba
 import type { Repository, TaskSessionState, TaskState } from "@/lib/types/http";
 import { getRepositoryDisplayName } from "@/lib/utils";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
+import { resolveTaskRepositorySlugs } from "@/lib/sidebar/sidebar-task-repositories";
 
 type KanbanTask = KanbanState["tasks"][number];
 
@@ -43,6 +44,8 @@ export type RecentTaskDisplayItem = {
   visitedAt: string;
   isCurrent: boolean;
   repositoryPath?: string;
+  /** Every repository of the task in attachment order, primary first. */
+  repositories?: string[];
   workflowId?: string;
   workflowName?: string;
   workflowStepTitle?: string;
@@ -189,6 +192,17 @@ function resolveRepositoryPath(
   );
 }
 
+function resolveRepositories(
+  entry: RecentTaskEntry,
+  task: KanbanTask | undefined,
+  maps: RecentTaskDisplayMaps,
+): string[] | undefined {
+  const names = resolveTaskRepositorySlugs(task?.repositories, {
+    get: (id) => formatRepository(maps.repositoryById.get(id)),
+  });
+  return names.length > 0 ? names : entry.repositories;
+}
+
 function resolveWorkflowName(
   resolution: DisplayResolution,
   entry: RecentTaskEntry,
@@ -222,6 +236,7 @@ function buildDisplayItem(
     visitedAt: entry.visitedAt,
     isCurrent: entry.taskId === ctx.activeTaskId,
     repositoryPath: resolveRepositoryPath(entry, resolution.task, maps),
+    repositories: resolveRepositories(entry, resolution.task, maps),
     workflowId: resolution.workflowId,
     workflowName: resolveWorkflowName(resolution, entry, ctx),
     workflowStepTitle: resolveWorkflowStepTitle(entry, resolution.task, maps),
@@ -304,6 +319,7 @@ function buildEntryMetadata(
 ) {
   return {
     repositoryPath: pickNullable(displayItem?.repositoryPath, previous?.repositoryPath),
+    repositories: displayItem?.repositories ?? previous?.repositories,
     workflowId: pickNullable(displayItem?.workflowId, previous?.workflowId),
     workflowName: pickNullable(displayItem?.workflowName, previous?.workflowName),
     workflowStepTitle: pickNullable(displayItem?.workflowStepTitle, previous?.workflowStepTitle),
