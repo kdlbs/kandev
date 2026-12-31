@@ -44,6 +44,71 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("ChatCardPanel card menu ownership", () => {
+  it("hides the action menu when only another card has a pending change", () => {
+    const pending = {
+      operation: "sibling-operation",
+      kind: "apply" as const,
+      target: {
+        id: "chat-sibling",
+        draft: 2,
+        title: "Sibling update",
+        digest: "sibling-digest",
+      },
+      claimed: false,
+    };
+    const p = props(
+      snap({
+        id: "chat-own",
+        phase: "empty",
+        state: {
+          revision: 2,
+          canUndo: false,
+          pending,
+          cards: [
+            { id: "chat-own", revision: 1, canUndo: false },
+            { id: "chat-sibling", revision: 2, canUndo: false, pending },
+          ],
+        },
+        card: null,
+        component: null,
+        title: null,
+      }),
+    );
+    render(<ChatCardPanel {...p} />);
+
+    expect(screen.queryByRole("button", { name: CARD_ACTIONS })).toBeNull();
+  });
+
+  it("keeps the action menu for its own pending card", () => {
+    const pending = {
+      operation: "own-operation",
+      kind: "apply" as const,
+      target: {
+        id: "chat-own",
+        draft: 2,
+        title: "My pending card",
+        digest: "own-digest",
+      },
+      claimed: false,
+    };
+    const p = props(
+      snap({
+        id: "chat-own",
+        phase: "approval",
+        state: { revision: 2, canUndo: false, pending },
+        pending,
+        card: null,
+        component: null,
+        title: "My pending card",
+      }),
+    );
+    render(<ChatCardPanel {...p} />);
+
+    expect(screen.getByRole("button", { name: CARD_ACTIONS })).not.toBeNull();
+  });
+});
+
 describe("ChatCardPanel", () => {
   it("renders the live card title, body and one menu with Undo and Remove", async () => {
     const live = props(snap());

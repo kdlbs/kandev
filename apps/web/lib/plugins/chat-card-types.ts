@@ -55,6 +55,7 @@ export type ChatCardSnapshot = {
   workspaceId: string | null;
   state: ChatCardState | null;
   card: ChatCardVersion | null;
+  pending?: ChatCardPending;
   title: string | null;
   component: ComponentType | null;
   canUndo: boolean;

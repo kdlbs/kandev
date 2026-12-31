@@ -61,6 +61,7 @@ function entryBase(
     workspaceId: input.workspaceId,
     state: input.state,
     card: entry.card ?? null,
+    pending: entry.pending,
     title: snapshotTitle(entry, runtime),
     component: null,
     canUndo: false,

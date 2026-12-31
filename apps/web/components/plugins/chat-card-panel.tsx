@@ -34,7 +34,7 @@ export type ChatCardPanelProps = {
 const TEXT = "text-sm text-muted-foreground";
 
 function canShowMenu(snapshot: ChatCardSnapshot): boolean {
-  return Boolean(snapshot.card || snapshot.state?.pending);
+  return Boolean(snapshot.card || snapshot.pending);
 }
 
 function CardActionsMenu({
