@@ -399,6 +399,16 @@ test.describe("Docker executor — launch + reuse + recovery", () => {
     const editor = testPage.locator(".tiptap.ProseMirror").first();
     await expect(editor).toHaveAttribute("contenteditable", "true");
 
+    const liveRefresh = testPage.waitForResponse(async (response) => {
+      if (response.request().method() !== "GET") return false;
+      if (new URL(response.url()).pathname !== `/api/v1/tasks/${task.id}/environment/live`) {
+        return false;
+      }
+      const live = (await response.json().catch(() => null)) as {
+        container?: { state?: string };
+      } | null;
+      return live?.container?.state === "exited";
+    });
     dockerStop(before!.container_id!);
     await expect
       .poll(() => dockerState(before!.container_id!), {
@@ -423,9 +433,8 @@ test.describe("Docker executor — launch + reuse + recovery", () => {
       )
       .toBe("exited");
 
-    // A completed session has no agent stream to signal the stop, so the
-    // environment background read (30 seconds) is the first update path.
-    await expect(editor).toBeHidden({ timeout: 40_000 });
+    await liveRefresh;
+    await expect(editor).toBeHidden();
     await expect(session.recoveryResumeButton()).toBeVisible();
     await session.recoveryResumeButton().click();
 

@@ -136,7 +136,6 @@ const profileRoute = (profileId: string) => `/settings/agents/${id}/profiles/${p
 
 async function refreshModels({ page, activate }: Context) {
   const refresh = page.getByTestId("profile-refresh-capabilities");
-  await expect(refresh).toBeEnabled({ timeout: 15000 });
   const probe = waitForHttp(page, "POST", probePath, {
     predicate: (response) => response.request().postDataJSON().refresh === true,
   });

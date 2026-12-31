@@ -465,6 +465,7 @@ test.describe("Mobile remote task metrics", () => {
     await expect(localStatus.getByLabel("Host metrics")).toBeVisible();
     await expect(localStatus.getByLabel("CPU 42%")).toBeVisible();
     await expect(localStatus.getByTestId("remote-metrics-source")).toHaveCount(0);
+    // Opening the drawer can send the subscribe plus its active-rate update.
     await expect
       .poll(() => socket.countAction("system.metrics.subscribe"))
       .toBeGreaterThan(subscriptionsBeforeLocalStatus);
