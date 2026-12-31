@@ -4,6 +4,7 @@ import { backendFixture as test } from "../../fixtures/backend";
 import { login } from "../../helpers/auth";
 import {
   RENDER_CRASH_SOURCE,
+  addHomeCard,
   applyDraft,
   assertSeededFakeCompilerOnly,
   expectLocatedTypeDiagnostic,
@@ -342,6 +343,47 @@ test.describe.serial("private chat card solo phone", () => {
         "chat undo must restore the removed phone card through the open browser",
       );
       await expect(row).toContainText("Only phone card", { timeout: 30_000 });
+      assertSeededFakeCompilerOnly(backend);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("shows one row per phone card and opens each card separately", async ({
+    browser,
+    backend,
+  }) => {
+    test.setTimeout(180_000);
+    const context = await browser.newContext({
+      ...devices["Pixel 5"],
+      baseURL: backend.frontendUrl,
+    });
+    await context.addInitScript(() => {
+      localStorage.setItem("kandev.onboarding.completed", "true");
+    });
+    try {
+      await login(context, backend.baseUrl, ADMIN);
+      const workspace = await createSoloWorkspace(context, backend, "Solo mobile several");
+      const chat = await createSoloChat(
+        context,
+        backend,
+        workspace.workspaceId,
+        workspace.profileId,
+      );
+      const page = await openSoloHome(context, backend, workspace.workspaceId);
+      await applyDraft(page, backend, chat, "Phone one", chat.source);
+      await addHomeCard(page, backend, chat, "Phone two");
+      const rows = page.getByTestId("chat-card-row");
+      await expect(rows).toHaveCount(2, { timeout: 30_000 });
+      await expect(rows.nth(0)).toContainText("Phone one");
+      await expect(rows.nth(1)).toContainText("Phone two");
+      await rows.nth(1).tap();
+      const panel = page.getByTestId("chat-card-panel");
+      await expect(panel.getByText("Phone two", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Back" }).tap();
+      await expect(page.getByTestId("chat-card-full-view")).toHaveCount(0);
+      const state = await getCardState(context, backend, workspace.workspaceId);
+      expect(state.cards?.filter((card) => card.card && !card.removed)).toHaveLength(2);
       assertSeededFakeCompilerOnly(backend);
     } finally {
       await context.close();

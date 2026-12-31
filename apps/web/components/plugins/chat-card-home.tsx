@@ -10,7 +10,6 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { IconChevronRight } from "@tabler/icons-react";
-import { cn } from "@kandev/ui/utils";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import {
   allowChatCard,
@@ -191,12 +190,15 @@ function WideContent({
   recent: ReactNode;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-[63.5rem] items-start justify-center gap-6">
-      <div className="relative w-full max-w-2xl min-w-0 shrink-0">
+    <div className="relative mx-auto w-full max-w-[63.5rem]">
+      <div className="relative w-full max-w-2xl min-w-0">
         {body}
         {!keyboardOpen && <div className={RECENT_POSITION}>{recent}</div>}
       </div>
-      <div className="flex w-80 shrink-0 flex-col gap-3" data-testid="chat-card-side">
+      <div
+        className="absolute top-0 left-full ml-6 flex w-80 flex-col gap-3"
+        data-testid="chat-card-side"
+      >
         {cards.map((card, index) => (
           <CardPanel key={cardKey(card, index)} card={card} variant="desktop" />
         ))}
@@ -215,7 +217,9 @@ export function ChatCardHomeColumn({
 }: ChatCardHomeColumnProps) {
   const snapshot = useChatCard();
   const { isMobile } = useResponsiveBreakpoint();
-  const cards = snapshot.cards ?? (snapshot.phase === "empty" ? [] : [snapshot]);
+  const cards = (snapshot.cards ?? (snapshot.phase === "empty" ? [] : [snapshot])).filter(
+    (card) => card.phase !== "empty",
+  );
   const owned = snapshot.workspaceId === null || snapshot.workspaceId === workspaceId;
   const active = owned && cards.length > 0;
   const wide = useWideContainer(columnRef, active);
@@ -258,11 +262,7 @@ export function ChatCardHomeColumn({
     content = <WideContent cards={cards} keyboardOpen={keyboardOpen} body={body} recent={recent} />;
   }
   return (
-    <div
-      ref={columnRef}
-      data-home-column=""
-      className={active ? cn(HOME_COLUMN_ROOT, "@container") : HOME_COLUMN}
-    >
+    <div ref={columnRef} data-home-column="" className={active ? HOME_COLUMN_ROOT : HOME_COLUMN}>
       {content}
     </div>
   );

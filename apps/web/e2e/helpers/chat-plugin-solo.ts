@@ -656,3 +656,48 @@ export async function expectCardMenu(page: Page, panel: Locator, undo: boolean) 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
 }
+
+/** Creates a new draft, checks it and applies it as an additional Home card. */
+export async function addHomeCard(
+  page: Page,
+  backend: BackendContext,
+  chat: SoloChat,
+  title: string,
+  sourceOverride?: string,
+): Promise<string> {
+  const created = (await sendAgentCommand(page, backend, chat, "create_home_card_kandev", {
+    requestId: `e2e-create-${crypto.randomUUID()}`,
+    title,
+    recipe: "status",
+  })) as { id: string; source: string; revision: number };
+  const checked = (await sendAgentCommand(page, backend, chat, "check_home_card_kandev", {
+    requestId: `e2e-check-${crypto.randomUUID()}`,
+    id: created.id,
+    baseDraft: created.revision,
+    title,
+    source: sourceOverride ?? created.source,
+  })) as { ok: boolean; revision: number; digest: string };
+  expect(checked.ok).toBe(true);
+  const applied = (await sendAgentCommand(page, backend, chat, "apply_home_card_kandev", {
+    requestId: `e2e-apply-${crypto.randomUUID()}`,
+    id: created.id,
+    draft: checked.revision,
+    digest: checked.digest,
+    baseSelection: 0,
+  })) as { pending?: unknown };
+  expect(applied.pending).toBeTruthy();
+  await waitForCard(
+    page.context(),
+    backend,
+    chat.workspaceId,
+    (state) =>
+      !state.pending &&
+      Boolean(
+        state.cards?.some(
+          (card) => card.title === title && card.card?.title === title && !card.removed,
+        ),
+      ),
+    `${title} must be a live Home card`,
+  );
+  return created.id;
+}

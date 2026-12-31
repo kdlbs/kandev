@@ -7,6 +7,7 @@ const CARD_ROW_TEST_ID = "chat-card-row";
 const CARD_ACTIONS = "Card actions";
 const CARD_PANEL_TEST_ID = "chat-card-panel";
 const FULL_VIEW_TEST_ID = "chat-card-full-view";
+const SIDE_TEST_ID = "chat-card-side";
 
 const state = vi.hoisted(() => ({ snapshot: null as ChatCardSnapshot | null, mobile: false }));
 
@@ -92,12 +93,13 @@ describe("ChatCardHomeColumn", () => {
     expect(screen.getByTestId("chat-body")).not.toBeNull();
     expect(screen.getByTestId("card-body")).not.toBeNull();
     expect(screen.getByRole("button", { name: CARD_ACTIONS })).not.toBeNull();
-    expect(screen.getByTestId("chat-card-side").className).toContain("w-80");
+    expect(screen.getByTestId(SIDE_TEST_ID).className).toContain("w-80");
     expect(screen.queryByTestId(CARD_ROW_TEST_ID)).toBeNull();
-    expect(document.querySelector("[data-home-column]")?.className).toContain("@container");
     const wrapper = document.querySelector("[data-home-column] .max-w-\\[63\\.5rem\\]");
-    expect(wrapper?.className).toContain("gap-6");
+    expect(wrapper?.className).toContain("relative");
     expect(wrapper?.querySelector(".max-w-2xl")).not.toBeNull();
+    expect(screen.getByTestId(SIDE_TEST_ID).className).toContain("ml-6");
+    expect(screen.getByTestId(SIDE_TEST_ID).className).toContain("absolute");
   });
 
   it("uses the phone title row on narrow desktop containers", () => {
@@ -301,7 +303,7 @@ describe("ChatCardHomeColumn several cards", () => {
     state.mobile = false;
     setContainerWidth(1088);
     renderColumn();
-    const side = screen.getByTestId("chat-card-side");
+    const side = screen.getByTestId(SIDE_TEST_ID);
     expect(side.className).toContain("w-80");
     expect(within(side).getAllByTestId(CARD_PANEL_TEST_ID)).toHaveLength(2);
     expect(within(side).getByText("Card A")).not.toBeNull();

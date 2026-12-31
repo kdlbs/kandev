@@ -4,6 +4,7 @@ import { backendFixture as test } from "../../fixtures/backend";
 import { login } from "../../helpers/auth";
 import {
   RENDER_CRASH_SOURCE,
+  addHomeCard,
   applyDraft,
   assertSeededFakeCompilerOnly,
   expectLocatedTypeDiagnostic,
@@ -306,6 +307,59 @@ test.describe.serial("private chat card solo desktop", () => {
       );
       expect(restoredByChat.canUndo).toBe(false);
       await expect(panel.getByText("Only card", { exact: true })).toBeVisible({ timeout: 30_000 });
+      assertSeededFakeCompilerOnly(backend);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("shows six cards in one column without moving chat and keeps one failing card from blocking another", async ({
+    browser,
+    backend,
+  }) => {
+    test.setTimeout(240_000);
+    const context = await browser.newContext({
+      baseURL: backend.frontendUrl,
+      viewport: { width: 1440, height: 900 },
+    });
+    await context.addInitScript(() => {
+      localStorage.setItem("kandev.onboarding.completed", "true");
+    });
+    try {
+      await login(context, backend.baseUrl, ADMIN);
+      const workspace = await createSoloWorkspace(context, backend, "Solo desktop several");
+      const chat = await createSoloChat(
+        context,
+        backend,
+        workspace.workspaceId,
+        workspace.profileId,
+      );
+      const page = await openSoloHome(context, backend, workspace.workspaceId);
+      const composer = page.getByTestId("workspace-home-composer");
+      await expect(composer).toBeVisible();
+      const baseline = await composer.boundingBox();
+      expect(baseline).not.toBeNull();
+      const expectChatStill = async () => {
+        const box = await composer.boundingBox();
+        expect(Math.abs(box!.y - baseline!.y)).toBeLessThan(2);
+        expect(Math.abs(box!.width - baseline!.width)).toBeLessThan(2);
+      };
+
+      await applyDraft(page, backend, chat, "Card one", chat.source);
+      await expectChatStill();
+      await addHomeCard(page, backend, chat, "Card two", RENDER_CRASH_SOURCE);
+      await expectChatStill();
+      for (const title of ["Card three", "Card four", "Card five", "Card six"]) {
+        await addHomeCard(page, backend, chat, title);
+        await expectChatStill();
+      }
+      const side = page.getByTestId("chat-card-side");
+      await expect(side.getByTestId("chat-card-panel")).toHaveCount(6);
+      await expect(side.getByText("Card two", { exact: true })).toBeVisible();
+      await expect(side.getByText(FAILED_TEXT, { exact: true })).toBeVisible();
+      await expect(side.getByText("Card six", { exact: true })).toBeVisible();
+      const six = await getCardState(context, backend, workspace.workspaceId);
+      expect(six.cards?.filter((card) => card.card && !card.removed)).toHaveLength(6);
       assertSeededFakeCompilerOnly(backend);
     } finally {
       await context.close();
