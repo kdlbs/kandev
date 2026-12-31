@@ -368,9 +368,9 @@ func TestUpdateAgent_ProfileSelectionRebindsExecutionProfile(t *testing.T) {
 	if stored.Model == "opus" || stored.Mode == "bypassPermissions" {
 		t.Errorf("Office runtime fields were overwritten: model=%q mode=%q", stored.Model, stored.Mode)
 	}
-	if stored.AgentID != provider.ID || stored.ExecutionAgentProfileID != "" {
-		t.Errorf("concrete source selection = family %q binding %q, want family %q and no dynamic binding",
-			stored.AgentID, stored.ExecutionAgentProfileID, provider.ID)
+	if stored.AgentID != provider.ID || stored.ExecutionAgentProfileID != source.ID {
+		t.Errorf("concrete source selection = family %q binding %q, want family %q binding %q",
+			stored.AgentID, stored.ExecutionAgentProfileID, provider.ID, source.ID)
 	}
 	if stored.AutoApprove || len(stored.CLIFlags) != 0 {
 		t.Errorf("Office permission fields were overwritten: auto=%v flags=%+v", stored.AutoApprove, stored.CLIFlags)
@@ -402,8 +402,8 @@ func TestApplyProfileConfigurationCopiesOnlyProviderFamily(t *testing.T) {
 	if err := svc.ApplyProfileConfiguration(ctx, target, source.ID); err != nil {
 		t.Fatalf("assign provider family: %v", err)
 	}
-	if target.AgentID != provider.ID {
-		t.Fatalf("agent family = %q, want %q", target.AgentID, provider.ID)
+	if target.AgentID != provider.ID || target.ExecutionAgentProfileID != source.ID {
+		t.Fatalf("agent family/binding = %q/%q, want %q/%q", target.AgentID, target.ExecutionAgentProfileID, provider.ID, source.ID)
 	}
 	if target.Model != "identity-model" || target.AutoApprove || len(target.EnvVars) != 0 {
 		t.Fatalf("runtime config copied onto Office identity: %+v", target)

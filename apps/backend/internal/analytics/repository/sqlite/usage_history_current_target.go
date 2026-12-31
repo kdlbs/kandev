@@ -41,6 +41,9 @@ func (r *Repository) listCurrentUsageTargetTx(ctx context.Context, tx *sqlx.Tx, 
 		if err := r.attachUsageOwnershipSourceHandleTx(ctx, tx, source, target); err != nil {
 			return page, err
 		}
+		if err := r.attachAgentReportedUsageTx(ctx, tx, target); err != nil {
+			return page, err
+		}
 		page.Targets = []pluginsdk.UsageCollectionTargetV1{target.dto()}
 	}
 	return page, nil

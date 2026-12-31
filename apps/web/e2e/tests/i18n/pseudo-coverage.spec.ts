@@ -360,11 +360,6 @@ const SCREENS: Screen[] = [
     anchor: 'main[data-office-route="/office/workspace/activity"]',
   },
   {
-    name: "office — workspace routing",
-    url: "/office/workspace/routing",
-    anchor: 'main[data-office-route="/office/workspace/routing"]',
-  },
-  {
     name: "office — workspace skills",
     url: "/office/workspace/skills",
     anchor: 'main[data-office-route="/office/workspace/skills"]',

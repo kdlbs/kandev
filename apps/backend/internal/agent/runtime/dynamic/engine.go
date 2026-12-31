@@ -177,6 +177,7 @@ func (e *Engine) selectContext(
 		currentGeneration = state.Generation
 	}
 	if expectedGeneration != currentGeneration {
+		RecordStaleRouteEvent(e.logger, sessionID, "select", expectedGeneration)
 		return RouteDecision{}, ErrStaleGeneration
 	}
 	generation := currentGeneration + 1
@@ -228,6 +229,7 @@ func (e *Engine) selectContext(
 		if plan.ordered {
 			e.logTierSelection(profile, sessionID, generation, reason, candidate.ID, plan.observe, now)
 		}
+		RecordRouteDecision(e.logger, sessionID, profile.ID, candidate.ID, reason, "selected", generation)
 		return decision, nil
 	}
 	policyState := ""
@@ -255,6 +257,8 @@ func (e *Engine) persistNoEligibleDecision(ctx context.Context, expectedGenerati
 		return RouteDecision{}, err
 	}
 	e.states[nextState.SessionID] = nextState
+	RecordRouteDecision(e.logger, nextState.SessionID, nextState.LogicalProfileID, "", "no_eligible_candidate", nextState.Status, nextState.Generation)
+	RecordWaitingSession(e.logger, "", nextState.Status)
 	return RouteDecision{}, &NoEligibleCandidateError{
 		SessionID: nextState.SessionID, LogicalProfile: nextState.LogicalProfileID, Generation: nextState.Generation,
 	}
@@ -470,9 +474,17 @@ func (e *Engine) ApplyFailureContext(
 	action := e.ActionForFailure(profile, currentCandidateID, failure)
 	switch action {
 	case ActionRetrySame:
-		return e.selectContext(ctx, sessionID, profile, expectedGeneration, "", currentCandidateID, "retry")
+		decision, err := e.selectContext(ctx, sessionID, profile, expectedGeneration, "", currentCandidateID, "retry")
+		if err == nil {
+			RecordRouteRetry(e.logger, sessionID, decision.ExecutionProfileID, "retry", decision.Generation, decision.RetryOrdinal)
+		}
+		return decision, err
 	case ActionTryNext:
-		return e.selectContext(ctx, sessionID, profile, expectedGeneration, currentCandidateID, "", "try_next")
+		decision, err := e.selectContext(ctx, sessionID, profile, expectedGeneration, currentCandidateID, "", "try_next")
+		if err == nil {
+			RecordRouteFallback(e.logger, "", currentCandidateID, decision.ExecutionProfileID, string(failure.Code))
+		}
+		return decision, err
 	default:
 		return RouteDecision{}, ErrNoEligibleCandidate
 	}
@@ -974,6 +986,13 @@ func (e *Engine) recordPolicyFailure(
 		CatalogueVersion: evaluation.CatalogueVersion,
 		RetryOrdinal:     evaluation.RetryOrdinal, PendingOutcome: evaluation.PendingOutcome,
 	}
+	switch evaluation.Kind {
+	case routingpolicy.DecisionRetry:
+		RecordRouteRetry(e.logger, sessionID, currentCandidateID, string(evaluation.Kind), expectedGeneration, evaluation.RetryOrdinal)
+	case routingpolicy.DecisionWaitForReset:
+		RecordWaitingSession(e.logger, "", nextState.Status)
+	}
+	RecordRouteDecision(e.logger, sessionID, profile.ID, currentCandidateID, string(evaluation.Kind), nextState.Status, expectedGeneration)
 	if evaluation.Kind == routingpolicy.DecisionStop {
 		return decision, false, ErrNoEligibleCandidate
 	}

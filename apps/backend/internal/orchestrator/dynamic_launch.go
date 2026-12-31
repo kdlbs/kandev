@@ -15,6 +15,7 @@ import (
 	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
@@ -25,6 +26,9 @@ import (
 const dynamicRouteStatusWaiting = "waiting"
 const dynamicRouteStatusActive = "active"
 const dynamicRouteStatusActionRequired = "action_required"
+const routeStatusRetryWait = "retry_wait"
+const routeDownstreamActionCreated = "created"
+const routeDownstreamActionResumed = "resumed"
 
 type dynamicStartupAttemptContextKey struct{}
 
@@ -84,13 +88,37 @@ type dynamicTaskDownstream struct {
 	task      *v1.Task
 	sessionID string
 	options   executor.LaunchOptions
-	execution *executor.TaskExecution
+}
+
+// dynamicTaskLaunchOptions carries one caller's launch input through the
+// conductor so a single long-lived conductor can serve every dynamic session.
+type dynamicTaskLaunchOptions struct {
+	task    *v1.Task
+	options executor.LaunchOptions
+	result  **executor.TaskExecution
+}
+
+// dynamicTaskResumeOptions carries one caller's resume input and result cell
+// through the conductor.
+type dynamicTaskResumeOptions struct {
+	session    *models.TaskSession
+	startAgent bool
+	options    executor.ResumeOptions
+	result     **executor.TaskExecution
 }
 
 func (d *dynamicTaskDownstream) Launch(
 	ctx context.Context,
 	launch dynamicruntime.DownstreamLaunch,
 ) (dynamicruntime.DownstreamExecution, error) {
+	task, sessionID, launchOptions := d.task, d.sessionID, d.options
+	var result **executor.TaskExecution
+	if request, ok := launch.Options.(dynamicTaskLaunchOptions); ok {
+		task, launchOptions, result = request.task, request.options, request.result
+	}
+	if sessionID == "" {
+		sessionID = launch.Decision.SessionID
+	}
 	ctx = withDynamicStartupAttempt(ctx, launch)
 	if claim := unclassifiedFallbackLaunchClaimFromContext(ctx); claim != nil {
 		if d.service.profileExecutionResolver == nil {
@@ -104,32 +132,32 @@ func (d *dynamicTaskDownstream) Launch(
 			return dynamicruntime.DownstreamExecution{}, err
 		}
 	}
-	if err := d.service.persistDynamicLaunchDecision(ctx, d.sessionID, launch.Decision); err != nil {
+	if err := d.service.persistDynamicLaunchDecision(ctx, sessionID, launch.Decision); err != nil {
 		return dynamicruntime.DownstreamExecution{}, err
 	}
-	options := d.options
+	options := launchOptions
 	options.AgentProfileID = launch.ExecutionProfileID
 	options.Prompt = launch.Prompt
 	options.PriorACPSession = launch.PriorACPSession
-	if d.task != nil {
-		if err := d.service.admitCeilingDispatch(ctx, d.task.ID); err != nil {
+	if task != nil {
+		if err := d.service.admitCeilingDispatch(ctx, task.ID); err != nil {
 			return dynamicruntime.DownstreamExecution{}, err
 		}
 	}
-	d.service.flushPendingDynamicStreakReset(ctx, d.sessionID, nil)
-	startupEvidence := d.service.beginDynamicAttempt(d.sessionID)
+	d.service.flushPendingDynamicStreakReset(ctx, sessionID, nil)
+	startupEvidence := d.service.beginDynamicAttempt(sessionID)
 	previousAdmission := options.OnExecutionAdmitted
 	options.OnExecutionAdmitted = func(executionID string) {
 		if startupEvidence != nil {
-			d.service.bindDynamicAttemptExecution(d.sessionID, executionID, startupEvidence)
+			d.service.bindDynamicAttemptExecution(sessionID, executionID, startupEvidence)
 		}
 		if previousAdmission != nil {
 			previousAdmission(executionID)
 		}
 	}
 	taskID := ""
-	if d.task != nil {
-		taskID = d.task.ID
+	if task != nil {
+		taskID = task.ID
 	}
 	dispatchCtx, releaseDispatchCommit, err := d.service.commitCeilingEntryDispatch(
 		ctx, taskID, ceilingEntryBindingFromContext(ctx),
@@ -139,22 +167,24 @@ func (d *dynamicTaskDownstream) Launch(
 	}
 	defer releaseDispatchCommit()
 	launchCtx := withBootstrapFailureTurnID(dispatchCtx, options.TurnID)
-	execution, err := d.service.executor.LaunchPreparedSession(launchCtx, d.task, d.sessionID, options)
+	execution, err := d.service.executor.LaunchPreparedSession(launchCtx, task, sessionID, options)
 	if err != nil {
-		return dynamicruntime.DownstreamExecution{}, classifyDynamicLaunchFailure(err, launch.ExecutionProfileID, d.service.config.ProviderKeywordContext)
+		return dynamicruntime.DownstreamExecution{}, classifyDynamicLaunchFailure(err, launch.ExecutionProfileID, d.service.keywordContextEnabled())
 	}
 	if startupEvidence != nil {
-		d.service.bindDynamicAttemptExecution(d.sessionID, execution.AgentExecutionID, startupEvidence)
-		generation := d.service.promptGenerationForSession(dispatchCtx, d.sessionID)
-		d.service.bindPromptAttemptIfCurrent(d.sessionID, execution.AgentExecutionID, generation, startupEvidence)
+		d.service.bindDynamicAttemptExecution(sessionID, execution.AgentExecutionID, startupEvidence)
+		generation := d.service.promptGenerationForSession(dispatchCtx, sessionID)
+		d.service.bindPromptAttemptIfCurrent(sessionID, execution.AgentExecutionID, generation, startupEvidence)
 	}
-	d.execution = execution
+	if result != nil {
+		*result = execution
+	}
 	acpSessionID := ""
-	if session, sessionErr := d.service.repo.GetTaskSession(ctx, d.sessionID); sessionErr == nil && session != nil {
+	if session, sessionErr := d.service.repo.GetTaskSession(ctx, sessionID); sessionErr == nil && session != nil {
 		acpSessionID = session.DownstreamACPSessionID
 	}
 	if acpSessionID != "" {
-		if err := d.service.persistDynamicACPSession(ctx, d.sessionID, launch.Decision, acpSessionID); err != nil {
+		if err := d.service.persistDynamicACPSession(ctx, sessionID, launch.Decision, acpSessionID); err != nil {
 			return dynamicruntime.DownstreamExecution{}, err
 		}
 	}
@@ -162,6 +192,8 @@ func (d *dynamicTaskDownstream) Launch(
 		ID:                 execution.AgentExecutionID,
 		ExecutionProfileID: launch.ExecutionProfileID,
 		ACPSessionID:       acpSessionID,
+		RouteGeneration:    launch.Decision.Generation,
+		LogicalProfileID:   launch.Decision.LogicalProfileID,
 	}, nil
 }
 
@@ -176,22 +208,130 @@ func (d *dynamicTaskDownstream) LoadExecution(
 	if err != nil {
 		return dynamicruntime.DownstreamExecution{}, false, err
 	}
-	if session == nil || session.AgentExecutionID == "" {
+	if session == nil {
 		return dynamicruntime.DownstreamExecution{}, false, nil
 	}
 	return dynamicruntime.DownstreamExecution{
 		ID:                 session.AgentExecutionID,
 		ExecutionProfileID: session.ExecutionProfileID,
 		ACPSessionID:       session.DownstreamACPSessionID,
-	}, true, nil
+		RouteGeneration:    session.RouteGeneration,
+		LogicalProfileID:   session.AgentProfileID,
+	}, session.AgentExecutionID != "", nil
 }
 
-func (d *dynamicTaskDownstream) Resume(context.Context, string, string) error {
-	return errors.New("dynamic task downstream resume is owned by the orchestrator")
+func (d *dynamicTaskDownstream) Resume(
+	ctx context.Context,
+	request dynamicruntime.DownstreamResume,
+) (dynamicruntime.DownstreamExecution, error) {
+	resume, ok := request.Options.(dynamicTaskResumeOptions)
+	if !ok || resume.session == nil {
+		return dynamicruntime.DownstreamExecution{}, errors.New("dynamic task downstream resume requires a session")
+	}
+	session := resume.session
+	if session.ID != request.SessionID {
+		return dynamicruntime.DownstreamExecution{}, dynamicruntime.ErrStaleGeneration
+	}
+	if request.Generation > 0 && session.RouteGeneration > 0 &&
+		session.RouteGeneration != request.Generation {
+		return dynamicruntime.DownstreamExecution{}, dynamicruntime.ErrStaleGeneration
+	}
+	if request.Execution.ExecutionProfileID != "" && session.ExecutionProfileID != "" &&
+		request.Execution.ExecutionProfileID != session.ExecutionProfileID {
+		return dynamicruntime.DownstreamExecution{}, dynamicruntime.ErrStaleGeneration
+	}
+	execution, err := d.service.executor.ResumeSessionWithOptions(
+		ctx, session, resume.startAgent, resume.options,
+	)
+	if err != nil {
+		return dynamicruntime.DownstreamExecution{}, err
+	}
+	if resume.result != nil {
+		*resume.result = execution
+	}
+	result := dynamicruntime.DownstreamExecution{
+		ExecutionProfileID: session.ExecutionProfileID,
+		ACPSessionID:       session.DownstreamACPSessionID,
+		RouteGeneration:    session.RouteGeneration,
+		LogicalProfileID:   session.AgentProfileID,
+	}
+	if execution != nil {
+		result.ID = execution.AgentExecutionID
+	}
+	return result, nil
 }
 
-func (d *dynamicTaskDownstream) Stop(context.Context, string, string) error {
-	return nil
+// resumeSessionWithDynamicRoute keeps concrete sessions on the unchanged
+// executor path while dynamic sessions delegate option forwarding and
+// generation fencing to the conductor.
+func (s *Service) resumeSessionWithDynamicRoute(
+	ctx context.Context,
+	session *models.TaskSession,
+	startAgent bool,
+	options executor.ResumeOptions,
+) (*executor.TaskExecution, error) {
+	if s.profileExecutionResolver == nil || !s.isDynamicPromptSession(session) {
+		return s.executor.ResumeSessionWithOptions(ctx, session, startAgent, options)
+	}
+	conductor := s.dynamicConductorRuntime()
+	if conductor == nil {
+		return nil, errors.New("dynamic conductor is not configured")
+	}
+	var result *executor.TaskExecution
+	err := conductor.Resume(ctx, dynamicruntime.ConductorResume{
+		SessionID: session.ID, ExecutionID: session.AgentExecutionID,
+		ExecutionProfileID: session.ExecutionProfileID,
+		ExpectedGeneration: session.RouteGeneration,
+		Options: dynamicTaskResumeOptions{
+			session: session, startAgent: startAgent, options: options, result: &result,
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if result == nil {
+		return nil, errors.New("dynamic conductor returned no task execution")
+	}
+	return result, nil
+}
+
+func (d *dynamicTaskDownstream) Stop(
+	ctx context.Context,
+	request dynamicruntime.DownstreamStop,
+) error {
+	var err error
+	if request.ExecutionOnly {
+		err = d.service.executor.StopExecutionExpected(
+			ctx, request.SessionID, request.ExecutionID, request.Reason, request.Force,
+		)
+		if agentruntime.IsNotFound(err) {
+			// An exact execution that is already gone is stopped; reporting
+			// success lets the conductor release its active ownership instead
+			// of retaining a predecessor the runtime no longer has.
+			return nil
+		}
+		return err
+	}
+	err = d.service.executor.StopExpected(
+		ctx, request.SessionID, request.ExecutionID, request.Reason, request.Force,
+	)
+	return err
+}
+
+func (s *Service) dynamicConductorRuntime() *dynamicruntime.Conductor {
+	s.dynamicConductorMu.Lock()
+	defer s.dynamicConductorMu.Unlock()
+	if s.profileExecutionResolver == nil {
+		return nil
+	}
+	if s.dynamicConductor == nil || s.dynamicConductorResolver != s.profileExecutionResolver {
+		s.dynamicConductor = s.profileExecutionResolver.NewConductor(
+			&dynamicTaskDownstream{service: s},
+			dynamicruntime.WithLifecycleObserver(s.handleConductorLifecycleEvent),
+		)
+		s.dynamicConductorResolver = s.profileExecutionResolver
+	}
+	return s.dynamicConductor
 }
 
 func (s *Service) persistDynamicLaunchDecision(
@@ -241,9 +381,24 @@ func (s *Service) persistDynamicLaunchDecision(
 		if !changed {
 			return dynamicruntime.ErrStaleGeneration
 		}
-		return nil
+	} else if err := s.repo.UpdateTaskSession(ctx, session); err != nil {
+		return err
 	}
-	return s.repo.UpdateTaskSession(ctx, session)
+	if decision.PendingOutcome != "" || session.RoutePendingOutcome != "" {
+		s.publishSessionRouteEvent(ctx, session, sessionRouteEventOptions{
+			EventType:               events.SessionRoutePending,
+			Subject:                 events.BuildSessionRoutePendingSubject,
+			PriorExecutionProfileID: previousExecutionProfileID,
+		})
+	}
+	if previousExecutionProfileID != "" && previousExecutionProfileID != decision.ExecutionProfileID {
+		s.publishSessionRouteEvent(ctx, session, sessionRouteEventOptions{
+			EventType:               events.SessionRouteChanging,
+			Subject:                 events.BuildSessionRouteChangingSubject,
+			PriorExecutionProfileID: previousExecutionProfileID,
+		})
+	}
+	return nil
 }
 
 func (s *Service) persistDynamicACPSession(
@@ -278,26 +433,54 @@ func (s *Service) markDynamicRouteActive(ctx context.Context, sessionID string, 
 	if s.profileExecutionResolver == nil || sessionID == "" || generation <= 0 {
 		return nil
 	}
-	if err := s.profileExecutionResolver.MarkRouteActive(ctx, sessionID, generation); err != nil {
-		if errors.Is(err, dynamicruntime.ErrStaleGeneration) || errors.Is(err, dynamicruntime.ErrRouteStateNotFound) {
-			return nil
-		}
-		s.logger.Warn("failed to mark dynamic route active",
-			zap.String("session_id", sessionID), zap.Error(err))
-		return err
+	conductor := s.dynamicConductorRuntime()
+	if conductor == nil {
+		return nil
+	}
+	// The conductor owns the durable transition; its lifecycle observer calls
+	// projectDynamicRouteActive for the session projection and route events.
+	return conductor.ActivateRoute(ctx, sessionID, generation)
+}
+
+// projectDynamicRouteActive mirrors an already committed active route onto
+// the task-session projection and publishes the replacement capabilities.
+func (s *Service) projectDynamicRouteActive(ctx context.Context, sessionID string, generation int64) {
+	if sessionID == "" || generation <= 0 {
+		return
 	}
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil || session == nil || session.RouteGeneration != generation {
-		return nil
+		return
 	}
 	if loader, ok := s.repo.(dynamicRouteStateLoader); ok {
 		state, loadErr := loader.LoadRouteState(ctx, sessionID)
 		if loadErr != nil || state == nil || state.Generation != generation || state.Status != dynamicRouteStatusActive {
-			return nil
+			return
 		}
 	}
+	wasActive := session.RouteState == dynamicRouteStatusActive
 	s.mirrorDynamicRouteProjection(ctx, session, generation, dynamicRouteStatusActive, session.RouteReason)
-	return nil
+	if !wasActive {
+		s.publishSessionRouteEvent(ctx, session, sessionRouteEventOptions{
+			EventType:               events.SessionRouteChanged,
+			Subject:                 events.BuildSessionRouteChangedSubject,
+			PriorExecutionProfileID: "",
+			DownstreamAction:        routeDownstreamAction(session),
+			IncludeCapabilities:     true,
+		})
+		s.publishSessionRouteEvent(ctx, session, sessionRouteEventOptions{
+			EventType:           events.SessionCapabilitiesReplaced,
+			Subject:             events.BuildSessionCapabilitiesReplacedSubject,
+			IncludeCapabilities: true,
+		})
+	}
+}
+
+func routeDownstreamAction(session *models.TaskSession) string {
+	if session != nil && session.DownstreamACPSessionID != "" {
+		return routeDownstreamActionResumed
+	}
+	return routeDownstreamActionCreated
 }
 
 // markDynamicRouteActionRequired transitions a claimed dynamic route to
@@ -349,11 +532,19 @@ func (s *Service) applyDynamicRouteActionRequired(
 	if decision.Status != dynamicRouteStatusActionRequired {
 		return nil, false
 	}
+	return s.projectDynamicRouteActionRequired(ctx, sessionID, generation, reason)
+}
+
+// projectDynamicRouteActionRequired mirrors an already committed
+// action_required route onto the session projection and publishes it.
+func (s *Service) projectDynamicRouteActionRequired(
+	ctx context.Context, sessionID string, generation int64, reason string,
+) (*models.TaskSession, bool) {
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil || session == nil || session.RouteGeneration != generation {
 		return nil, false
 	}
-	return s.applyDynamicRouteProjection(ctx, session, generation, decision.Status, reason)
+	return s.applyDynamicRouteProjection(ctx, session, generation, dynamicRouteStatusActionRequired, reason)
 }
 
 type dynamicRouteSessionProjector interface {
@@ -383,6 +574,9 @@ func (s *Service) mirrorDynamicRouteProjection(
 		ctx, updated.TaskID, updated.ID, oldState, updated.State,
 		updated.ErrorMessage, &updatedAt, updated,
 	)
+	if status != dynamicRouteStatusActive && status != "starting" {
+		s.publishRouteWaitingEvent(ctx, updated)
+	}
 }
 
 func (s *Service) applyDynamicRouteProjection(
@@ -466,7 +660,11 @@ func (s *Service) handleAgentProcessStarted(
 		session.State != models.TaskSessionStateWaitingForInput {
 		return
 	}
-	_ = s.markDynamicRouteActive(ctx, sessionID, session.RouteGeneration)
+	if conductor := s.dynamicConductorRuntime(); conductor != nil {
+		_ = conductor.NotifyProcessStarted(ctx, sessionID, agentExecutionID, session.RouteGeneration)
+	} else {
+		_ = s.markDynamicRouteActive(ctx, sessionID, session.RouteGeneration)
+	}
 }
 
 // handleAgentProcessStartFailed settles a claimed dynamic route when process
@@ -501,7 +699,11 @@ func (s *Service) handleAgentProcessStartFailed(
 	if session.State == models.TaskSessionStateCancelled || session.State == models.TaskSessionStateCompleted {
 		return
 	}
-	s.markDynamicRouteActionRequired(ctx, sessionID, session.RouteGeneration, "agent_process_start_failed")
+	if conductor := s.dynamicConductorRuntime(); conductor != nil {
+		_ = conductor.NotifyProcessStartFailed(ctx, sessionID, agentExecutionID, session.RouteGeneration, "agent_process_start_failed")
+	} else {
+		s.markDynamicRouteActionRequired(ctx, sessionID, session.RouteGeneration, "agent_process_start_failed")
+	}
 }
 
 func applyDynamicRouteDecisionProjection(
@@ -561,10 +763,12 @@ func (s *Service) launchPreparedSessionWithDynamicFallbackWithContinuation(
 	if !dynamic {
 		return s.launchConcretePreparedSession(ctx, task, sessionID, options)
 	}
-	downstream := &dynamicTaskDownstream{
-		service: s, task: task, sessionID: sessionID, options: options,
+	downstream := &dynamicTaskDownstream{service: s}
+	var launchResult *executor.TaskExecution
+	conductor := s.dynamicConductorRuntime()
+	if conductor == nil {
+		return nil, errors.New("dynamic conductor is not configured")
 	}
-	conductor := s.profileExecutionResolver.NewConductor(downstream)
 	prebuiltContinuation, continuationInput, err := s.dynamicContinuationForLaunch(
 		ctx, task, sessionID, options.Prompt, continuationInput,
 	)
@@ -575,6 +779,9 @@ func (s *Service) launchPreparedSessionWithDynamicFallbackWithContinuation(
 		SessionID: session.ID, LogicalProfileID: session.AgentProfileID,
 		Decision: decision, Prompt: options.Prompt,
 		PriorACPSession: session.DownstreamACPSessionID,
+		Options: dynamicTaskLaunchOptions{
+			task: task, options: options, result: &launchResult,
+		},
 	}
 	if prebuiltContinuation != nil {
 		selected.PrebuiltContinuation = prebuiltContinuation
@@ -590,13 +797,14 @@ func (s *Service) launchPreparedSessionWithDynamicFallbackWithContinuation(
 	if err != nil {
 		return nil, err
 	}
-	if downstream.execution == nil {
+	if launchResult == nil {
 		return nil, errors.New("dynamic conductor returned no task execution")
 	}
 	if result.Execution.ExecutionProfileID == "" {
 		result.Execution.ExecutionProfileID = session.ExecutionProfileID
 	}
-	return downstream.execution, nil
+	_ = downstream
+	return launchResult, nil
 }
 
 func (s *Service) launchConcretePreparedSession(
@@ -832,6 +1040,9 @@ func (s *Service) dynamicLaunchDecision(
 		Reason:             session.RouteReason,
 	}
 	dynamic := decision.Generation > 0 && decision.ExecutionProfileID != ""
+	if s.profileExecutionResolver != nil && !s.profileExecutionResolver.Enabled() && session.RouteGeneration == 0 {
+		return decision, false, nil
+	}
 	loader, ok := s.repo.(dynamicRouteStateLoader)
 	if !ok {
 		return decision, dynamic, nil
@@ -1204,6 +1415,7 @@ func (s *Service) persistPendingDynamicRecovery(
 		return false
 	}
 	s.publishTaskSessionStateChanged(ctx, session.TaskID, session.ID, oldState, session.State, session.ErrorMessage, &session.UpdatedAt, session)
+	s.publishRouteWaitingEvent(ctx, session)
 	s.schedulePersistedDynamicRecovery(ctx, session.ID, decision.Generation)
 	return true
 }
@@ -1888,20 +2100,29 @@ func (s *Service) prepareDynamicRelaunchAfterFailure(
 	prompt, promptFound := s.dynamicRelaunchPrompt(ctx, data.SessionID)
 	task, err := s.scheduler.GetTask(ctx, data.TaskID)
 	if err != nil {
+		s.logger.Debug("dynamic relaunch declined: task lookup failed",
+			zap.String("task_id", data.TaskID), zap.Error(err))
 		return nil, nil, capturedPrompt{}, dynamicRelaunchLaunchModePrepared, false
 	}
 	session, err := s.repo.GetTaskSession(ctx, data.SessionID)
 	if err != nil || session == nil {
+		s.logger.Debug("dynamic relaunch declined: session lookup failed",
+			zap.String("session_id", data.SessionID), zap.Error(err))
 		return nil, nil, capturedPrompt{}, dynamicRelaunchLaunchModePrepared, false
 	}
 	if session.RouteReason == agentruntime.RouteReasonAutoProviderFailover {
 		prompt, promptFound = midTurnSuccessorPrompt(session, prompt), true
 	}
 	if !promptFound {
+		s.logger.Debug("dynamic relaunch declined: prompt unavailable",
+			zap.String("session_id", data.SessionID))
 		return nil, nil, capturedPrompt{}, dynamicRelaunchLaunchModePrepared, false
 	}
 	turnID, turnOwned := s.dynamicRelaunchTurnOwner(ctx, data.SessionID, data.TurnID)
 	if !turnOwned {
+		s.logger.Debug("dynamic relaunch declined: turn ownership lost",
+			zap.String("session_id", data.SessionID),
+			zap.String("event_turn_id", data.TurnID))
 		return nil, nil, capturedPrompt{}, dynamicRelaunchLaunchModePrepared, false
 	}
 	isOfficeTask, officeErr := s.lookupOfficeTask(ctx, data.TaskID)
@@ -1911,10 +2132,16 @@ func (s *Service) prepareDynamicRelaunchAfterFailure(
 	} else if origin == launchOriginManual {
 		launchMode = dynamicRelaunchLaunchModePrompt
 	}
-	if !s.stopDynamicRelaunchPredecessor(ctx, data.AgentExecutionID) {
+	if !s.stopDynamicRelaunchPredecessor(ctx, data.SessionID, data.AgentExecutionID) {
+		s.logger.Debug("dynamic relaunch declined: predecessor stop refused",
+			zap.String("session_id", data.SessionID),
+			zap.String("agent_execution_id", data.AgentExecutionID))
 		return nil, nil, capturedPrompt{}, launchMode, false
 	}
 	if !s.dynamicRelaunchTurnStillOwned(ctx, data.SessionID, turnID) {
+		s.logger.Debug("dynamic relaunch declined: turn changed during predecessor stop",
+			zap.String("session_id", data.SessionID),
+			zap.String("turn_id", turnID))
 		return nil, nil, capturedPrompt{}, launchMode, false
 	}
 	targetState := models.TaskSessionStateWaitingForInput
@@ -1922,6 +2149,10 @@ func (s *Service) prepareDynamicRelaunchAfterFailure(
 		targetState = models.TaskSessionStateCreated
 	}
 	if !s.resetDynamicRelaunchSessionForRecovery(ctx, data.SessionID, targetState, session.RouteGeneration, origin == launchOriginManual) {
+		s.logger.Debug("dynamic relaunch declined: session reset refused",
+			zap.String("session_id", data.SessionID),
+			zap.String("target_state", string(targetState)),
+			zap.Int64("expected_generation", session.RouteGeneration))
 		return nil, nil, capturedPrompt{}, launchMode, false
 	}
 	s.reconcileCIAutoFixTurnBeforeCompletion(ctx, data.TaskID, data.SessionID, turnID)
@@ -1931,6 +2162,9 @@ func (s *Service) prepareDynamicRelaunchAfterFailure(
 		s.completeTurnForSession(completionCtx, data.SessionID)
 	case turnID != "":
 		if !s.markTurnErrorTerminatedOwned(ctx, data.SessionID, turnID) {
+			s.logger.Debug("dynamic relaunch declined: predecessor turn ownership lost",
+				zap.String("session_id", data.SessionID),
+				zap.String("turn_id", turnID))
 			return nil, nil, capturedPrompt{}, launchMode, false
 		}
 		s.clearAcceptedQueuedDispatch(data.SessionID)
@@ -1943,6 +2177,8 @@ func (s *Service) prepareDynamicRelaunchAfterFailure(
 			return nil, nil, capturedPrompt{}, launchMode, false
 		}
 	case !s.dynamicRelaunchTurnStillOwned(ctx, data.SessionID, ""):
+		s.logger.Debug("dynamic relaunch declined: active turn is not owned",
+			zap.String("session_id", data.SessionID))
 		return nil, nil, capturedPrompt{}, launchMode, false
 	}
 	s.retireExecutionActivityAndPublish(ctx, data.TaskID, data.SessionID, data.AgentExecutionID)
@@ -1987,11 +2223,25 @@ func (s *Service) markTurnErrorTerminatedOwned(ctx context.Context, sessionID, t
 	return true
 }
 
-func (s *Service) stopDynamicRelaunchPredecessor(ctx context.Context, agentExecutionID string) bool {
+func (s *Service) stopDynamicRelaunchPredecessor(ctx context.Context, sessionID, agentExecutionID string) bool {
+	return s.stopDynamicRelaunchExecution(ctx, sessionID, agentExecutionID)
+}
+
+func (s *Service) stopDynamicRelaunchExecution(ctx context.Context, sessionID, agentExecutionID string) bool {
 	if s.lspLeases != nil {
 		s.lspLeases.StopLSPLeasesForExecution(agentExecutionID)
 	}
-	err := s.executor.StopExecution(ctx, agentExecutionID, agentruntime.StopReasonDynamicRouteFallback, true)
+	conductor := s.dynamicConductorRuntime()
+	var err error
+	if conductor != nil {
+		err = conductor.Stop(ctx, dynamicruntime.ConductorStop{
+			SessionID: sessionID, ExecutionID: agentExecutionID,
+			Reason: agentruntime.StopReasonDynamicRouteFallback, Force: true,
+			ExecutionOnly: true,
+		})
+	} else {
+		err = s.executor.StopExecution(ctx, agentExecutionID, agentruntime.StopReasonDynamicRouteFallback, true)
+	}
 	if err == nil {
 		return true
 	}

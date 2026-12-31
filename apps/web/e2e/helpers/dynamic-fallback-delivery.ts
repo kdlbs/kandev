@@ -308,6 +308,14 @@ export async function runAcceptedFallback(
   const baseline = await apiClient.listSessionTurns(started.sessionId);
   const baselineTurnIDs = new Set(baseline.turns.map((turn) => turn.id));
   const turnFinishedBaseline = turnFinishedNotifications.length;
+  const composer = started.session
+    .activeChat()
+    .locator('.tiptap.ProseMirror[contenteditable="true"]')
+    .first();
+  await expect(composer).toBeVisible();
+  await composer.evaluate((element) => {
+    (element as HTMLElement).dataset.e2eComposerNode = "kept";
+  });
   await preventFocusedTaskNotificationSuppression(page);
   const browserNotificationBaseline = (await getCapturedNotifications(page)).length;
   await started.session.sendMessageViaButton(DYNAMIC_FALLBACK_DELIVERY_PROMPT);
@@ -397,6 +405,7 @@ export async function runAcceptedFallback(
   await expect(
     started.session.activeChat().getByText(DYNAMIC_FALLBACK_DELIVERY_RESPONSE, { exact: true }),
   ).toBeVisible();
+  await expect(composer).toHaveAttribute("data-e2e-composer-node", "kept");
   await started.session
     .activeChat()
     .screenshot({ path: testInfo.outputPath(`${device}-accepted.png`) });

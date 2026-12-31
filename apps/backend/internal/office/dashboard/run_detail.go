@@ -28,7 +28,6 @@ type RunDetailRepo interface {
 		ctx context.Context, agentInstanceID string, cursor time.Time, cursorID string, limit int,
 	) ([]*runsmodels.Run, error)
 	GetAgentInstance(ctx context.Context, id string) (*models.AgentInstance, error)
-	ListRouteAttempts(ctx context.Context, runID string) ([]models.RouteAttempt, error)
 }
 
 type runSessionReader interface {
@@ -233,6 +232,14 @@ func GetRunDetail(
 	repo RunDetailRepo,
 	agentID, runID string,
 ) (*RunDetailResponse, error) {
+	return getRunDetail(ctx, repo, agentID, runID)
+}
+
+func getRunDetail(
+	ctx context.Context,
+	repo RunDetailRepo,
+	agentID, runID string,
+) (*RunDetailResponse, error) {
 	run, costs, err := repo.GetRunWithCosts(ctx, runID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -254,16 +261,7 @@ func GetRunDetail(
 	if err != nil {
 		return nil, err
 	}
-	eventDTOs := make([]RunEventDTO, len(events))
-	for i, e := range events {
-		eventDTOs[i] = RunEventDTO{
-			Seq:       e.Seq,
-			EventType: string(e.EventType),
-			Level:     string(e.Level),
-			Payload:   e.Payload,
-			CreatedAt: e.CreatedAt.UTC().Format(time.RFC3339),
-		}
-	}
+	eventDTOs := runEventDTOs(events)
 
 	invocation, agentName := buildInvocation(ctx, repo, run)
 	_, sessionID := currentRunSession(ctx, repo, run)
@@ -308,31 +306,34 @@ func GetRunDetail(
 		v := *run.CancelReason
 		resp.CancelReason = &v
 	}
-	if routingBlock, rerr := buildRunRouting(ctx, repo, run); rerr == nil {
-		resp.Routing = routingBlock
-	}
+	resp.Routing = buildRunRouting(run)
 	return resp, nil
 }
 
-// buildRunRouting populates the routing block on the run-detail response.
-// Returns (nil, nil) when the run has no routing snapshot and no
-// attempts — the column-typed fields are nullable on legacy rows.
-func buildRunRouting(
-	ctx context.Context, repo RunDetailRepo, run *runsmodels.Run,
-) (*RunRouting, error) {
-	attempts, err := repo.ListRouteAttempts(ctx, run.ID)
-	if err != nil {
-		return nil, err
+func runEventDTOs(events []*runsmodels.RunEvent) []RunEventDTO {
+	items := make([]RunEventDTO, len(events))
+	for i, e := range events {
+		items[i] = RunEventDTO{
+			Seq:       e.Seq,
+			EventType: string(e.EventType),
+			Level:     string(e.Level),
+			Payload:   e.Payload,
+			CreatedAt: e.CreatedAt.UTC().Format(time.RFC3339),
+		}
 	}
-	if len(attempts) == 0 && !runHasRoutingSnapshot(run) {
-		return nil, nil
+	return items
+}
+
+// buildRunRouting populates the routing summary on the run-detail response
+// from the run snapshot columns only. Retained legacy route-attempt rows are
+// never read.
+func buildRunRouting(run *runsmodels.Run) *RunRouting {
+	if !runHasRoutingSnapshot(run) {
+		return nil
 	}
 	out := &RunRouting{
 		LogicalProviderOrder: decodeOrderSnapshot(run.LogicalProviderOrder),
-		Attempts:             make([]RouteAttemptDTO, len(attempts)),
-	}
-	for i, a := range attempts {
-		out.Attempts[i] = routeAttemptToDTO(a)
+		Attempts:             []RouteAttemptDTO{},
 	}
 	if run.RequestedTier != nil {
 		out.RequestedTier = *run.RequestedTier
@@ -359,7 +360,7 @@ func buildRunRouting(
 		s := run.EarliestRetryAt.UTC().Format(time.RFC3339)
 		out.EarliestRetryAt = &s
 	}
-	return out, nil
+	return out
 }
 
 func runHasRoutingSnapshot(run *runsmodels.Run) bool {

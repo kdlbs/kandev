@@ -51,6 +51,11 @@ function pickOptionalString(raw: RawProfile, camel: string, snake: string): stri
   return typeof value === "string" ? value : undefined;
 }
 
+function pickOptionalBool(raw: RawProfile, camel: string, snake: string): boolean | undefined {
+  const value = raw[camel] ?? raw[snake];
+  return typeof value === "boolean" ? value : undefined;
+}
+
 function pickFlags(raw: RawProfile): CLIFlag[] {
   const value = raw.cliFlags ?? raw.cli_flags;
   return Array.isArray(value) ? (value as CLIFlag[]) : [];
@@ -345,6 +350,7 @@ export function normalizeAgentProfile(raw: unknown): AgentProfile {
     ).sort(),
     // Absent on legacy payloads → enabled by default.
     enabled: pickBool(profile, "enabled", "enabled", true),
+    accountBlockHeld: pickOptionalBool(profile, "accountBlockHeld", "account_block_held"),
     workspaceId: (() => {
       const value = pickOptionalString(profile, "workspaceId", "workspace_id");
       return value ? toWorkspaceId(value) : undefined;

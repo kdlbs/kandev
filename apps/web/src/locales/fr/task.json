@@ -2730,6 +2730,10 @@
   "dynamicRouteReasonNoEligibleCandidate": "Aucun candidat éligible",
   "dynamicRouteReasonProviderUnavailable": "Fournisseur indisponible",
   "dynamicRouteReasonQuotaLimited": "Limite d'utilisation du fournisseur",
+  "dynamicRouteReasonRetryDue": "Délai de nouvelle tentative du fournisseur atteint",
+  "dynamicRouteReasonLaunchFailed": "Échec du lancement de l'agent",
+  "dynamicRouteReasonUnclassifiedManualRecovery": "Récupération manuelle requise",
+  "dynamicRouteReasonManualRouteAction": "Action manuelle d'itinéraire",
   "dynamicRouteErrorClass": "Classe d'erreur : {{class}}",
   "dynamicRouteErrorCode": "Code d'erreur : {{code}}",
   "dynamicRouteRetryOrdinal_one": "Nouvelle tentative {{count}}",
@@ -4418,5 +4422,9 @@
   "panelEnvironmentSetup": "Configuration de l'environnement",
   "environmentSetupOpenProfile": "Ouvrir les paramètres du profil",
   "fileBrowserWorkspaceEnded": "Cet espace de travail est terminé ; les fichiers ne sont pas disponibles.",
-  "backgroundResources": "Ressources"
+  "backgroundResources": "Ressources",
+  "providerWaitViewHeldProfiles": "Voir les profils en attente",
+  "providerWaitHoldOtherViewer": "Demandez à une personne disposant d’un accès de configuration de libérer ce blocage.",
+  "dynamicRouteChanged": "Itinéraire modifié",
+  "dynamicRouteChangedTo": "Dirigé vers {{profile}}"
 }

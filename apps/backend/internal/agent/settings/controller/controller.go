@@ -78,6 +78,7 @@ type Controller struct {
 	executionPolicy                *policy.Policy
 	repo                           store.Repository
 	accountBlockReleaser           AccountBlockReleaser
+	accountBlockStateReader        AccountBlockStateReader
 	routingCircuitReader           RoutingCircuitReader
 	discovery                      *discovery.Registry
 	agentRegistry                  *registry.Registry

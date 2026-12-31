@@ -57,12 +57,6 @@ func (s *DashboardService) GetInboxItems(ctx context.Context, wsID string) ([]*m
 	}
 	items = append(items, reviewItems...)
 
-	providerItems, err := s.inboxProviderDegradedItems(ctx, wsID)
-	if err != nil {
-		return nil, fmt.Errorf("provider degraded items: %w", err)
-	}
-	items = append(items, providerItems...)
-
 	permItems := s.inboxPermissionItems()
 	items = append(items, permItems...)
 

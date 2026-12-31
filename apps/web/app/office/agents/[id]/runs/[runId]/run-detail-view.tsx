@@ -11,7 +11,6 @@ import { PromptPanel } from "../components/prompt-panel";
 import { EventsLog } from "../components/events-log";
 import { RunConversation } from "../components/conversation";
 import { TasksTouched } from "../components/tasks-touched";
-import { RoutePanel } from "../../../../components/routing/route-panel";
 import { useRunLiveSync } from "./use-run-live-sync";
 
 type Props = {
@@ -55,7 +54,6 @@ export function RunDetailView({ agentId, initial, recent }: Props) {
       {/* Not a <main>: AppShell owns that landmark, one per page. */}
       <div className="space-y-4 min-w-0">
         <RunHeader run={liveRun} />
-        <RoutePanel runId={initial.id} />
         <SessionCollapsible session={initial.session} />
         <InvocationPanel invocation={initial.invocation} />
         <RuntimePanel runtime={initial.runtime} />

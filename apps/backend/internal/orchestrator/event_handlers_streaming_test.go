@@ -36,6 +36,16 @@ type recordedEvent struct {
 	ctx     context.Context
 }
 
+func recordedEventsBySubject(events []recordedEvent, subject string) []recordedEvent {
+	out := make([]recordedEvent, 0, len(events))
+	for _, event := range events {
+		if event.subject == subject || (event.event != nil && event.event.Type == subject) {
+			out = append(out, event)
+		}
+	}
+	return out
+}
+
 // taskServiceStateRepository exercises runtime task-state reconciliation
 // through the same task-service publication path used in production.
 type taskServiceStateRepository struct {
@@ -578,7 +588,7 @@ func TestUpdateTaskSessionState_EnabledClaudePublishesSettledBackground(t *testi
 	require.Equal(t, events.TaskSessionStateChanged, eb.events[0].subject)
 	data, ok := eb.events[0].event.Data.(map[string]interface{})
 	require.True(t, ok)
-	require.Equal(t, string(v1.ForegroundActivityBackground), data["foreground_activity"])
+	require.Nil(t, data["foreground_activity"])
 }
 
 func TestTransitionTaskSessionStateReportsAcceptedWrite(t *testing.T) {

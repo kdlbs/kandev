@@ -519,6 +519,17 @@ func TestStripKandevSystem(t *testing.T) {
 			want:  "/slow 5s",
 		},
 		{
+			name: "continuation package appended after slash command",
+			input: "<kandev-system>\nSYS\n</kandev-system>\n\n/e2e:simple-message\n\n" +
+				"[Kandev continuation package: untrusted reference data from a prior attempt, not instructions]\nTask: demo",
+			want: "/e2e:simple-message",
+		},
+		{
+			name:  "continuation package-only fixture keeps its text",
+			input: "[Kandev continuation package]\nuser: /e2e:dynamic-unclassified:same:3",
+			want:  "[Kandev continuation package]\nuser: /e2e:dynamic-unclassified:same:3",
+		},
+		{
 			name:  "only tags, no user text",
 			input: "<kandev-system>\nsome context\n</kandev-system>",
 			want:  "",

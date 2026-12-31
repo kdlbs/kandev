@@ -153,6 +153,16 @@ export async function probeAgentCapabilities(
   );
 }
 
+export async function releaseAgentProfileAccountBlock(
+  profileId: string,
+  options?: ApiRequestOptions,
+): Promise<{ released: boolean }> {
+  return fetchJson<{ released: boolean }>(
+    `/api/v1/agent-profiles/${encodeURIComponent(profileId)}/account-block/release`,
+    { ...options, init: { ...(options?.init ?? {}), method: "POST" } },
+  );
+}
+
 export async function getAgentProfileMcpConfig(
   profileId: string,
   options?: ApiRequestOptions,

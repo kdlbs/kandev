@@ -26,6 +26,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	runtimekind "github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -64,24 +65,17 @@ const maxStartupTransferReconcileAttempts = 30
 
 // ServiceConfig holds orchestrator service configuration
 type ServiceConfig struct {
-	ProviderKeywordContext bool
-	RetryClock             RetryClock
-	Scheduler              scheduler.SchedulerConfig
-	QueueSize              int
-	QueueGroup             string
+	RetryClock RetryClock
+	Scheduler  scheduler.SchedulerConfig
+	QueueSize  int
+	QueueGroup string
 	// CodexAppServerEnabled controls native-only lifecycle actions such as
 	// conversation forks. It is restart-required, matching agentctl transport
 	// composition and the feature's runtime flag.
 	CodexAppServerEnabled bool
 	// SessionCapacity is the effective instance-wide limit for automatic
 	// session launches. Zero disables the ceiling.
-	SessionCapacity               int
-	ClaudeBackgroundPromptHandoff bool
-
-	// ClaudeMidTurnSteering enables delivering a prompt into a still-generating
-	// turn for an agent that advertised prompt queueing. Independent of
-	// ClaudeBackgroundPromptHandoff, which covers the foreground-idle handoff.
-	ClaudeMidTurnSteering bool
+	SessionCapacity int
 }
 
 // AttachmentReader is the narrow attachment-store seam needed when the
@@ -1033,6 +1027,12 @@ type Service struct {
 	// profileExecutionResolver is the shared logical-to-concrete profile
 	// boundary used by task and workflow launch paths.
 	profileExecutionResolver *agentruntime.ProfileExecutionResolver
+	// dynamicConductor is the long-lived lifecycle owner for dynamic sessions.
+	// It is rebuilt when the resolver changes so tests replacing the resolver
+	// cannot retain a conductor bound to the old engine.
+	dynamicConductorMu       sync.Mutex
+	dynamicConductor         *dynamicruntime.Conductor
+	dynamicConductorResolver *agentruntime.ProfileExecutionResolver
 	// fixedAttempts holds the one-turn permissions of waiting fixed sessions.
 	fixedAttempts fixedProfileAttempts
 	// candidateAgents reports which agent a concrete candidate profile runs.
@@ -1587,17 +1587,6 @@ type Service struct {
 	launchRetryDelay      time.Duration
 	launchRetry           func(context.Context, string, string) error
 
-	// steerInFlight tracks sessions with an unacknowledged mid-turn steer.
-	// The spec allows at most one in-flight steer per session; a second attempt
-	// while one is outstanding queues instead. Keyed by sessionID, cleared when
-	// the steer dispatch is accepted or fails.
-	//
-	// Also read by the non-cancelling queue-drain paths (see isSteerInFlight):
-	// SteerTask releases the per-session message-queue admission lock before
-	// its own blocking dispatch, so a message queued in that window — with the
-	// turn completing in the same window — must not let an ordinary drain
-	// dispatch it ahead of the steer that was admitted first.
-	steerInFlight sync.Map
 	// initialTaskBriefDispatches tracks selected first prompts while their
 	// direct dispatch owns the first-turn boundary.
 	initialTaskBriefDispatches sync.Map
@@ -1775,10 +1764,11 @@ type Service struct {
 	recoveryLifecycleCancel context.CancelFunc
 	stopRecoveryParent      func() bool
 
-	agentSubscriptionRetryDone  chan struct{}
-	agentSubscriptionRetryClock func() time.Time
-	agentSubscriptionReleases   sync.Map
-	agentSubscriptionEnqueues   sync.Map
+	agentSubscriptionRetryDone    chan struct{}
+	agentSubscriptionRetryClock   func() time.Time
+	agentSubscriptionReleases     sync.Map
+	agentSubscriptionDeliveriesMu sync.Mutex
+	agentSubscriptionDeliveries   map[[2]string]*agentSubscriptionDeliveryGate
 
 	// sendNowWorkers owns one generation of asynchronous replacement handoffs.
 	// Stop cancels the generation and waits only for a bounded interval; a late
@@ -1898,7 +1888,6 @@ func (s *Service) SetProfileExecutionResolver(resolver *agentruntime.ProfileExec
 	s.candidateAgents = nil
 	if resolver != nil {
 		s.candidateAgents = resolver
-		resolver.SetKeywordContextEnabled(s.config.ProviderKeywordContext)
 	}
 }
 
@@ -4997,7 +4986,7 @@ func (s *Service) queueUserPromptWithReceipt(
 	// Three SQL reads per enqueue (clarification guard, session, and task)
 	// is small and acceptable for the user-message volume; the load-path hot
 	// loop is already gated by the guarded clarification check and
-	// isCancelInFlight / isQueuedDispatchInFlight / isSteerInFlight
+	// isCancelInFlight / isQueuedDispatchInFlight
 	// in-flight checks (cheaper than the DB read).
 	s.tryFastPathDrainAfterEnqueue(ctx, taskID, sessionID)
 	return queuedEntryID, nil
@@ -5043,7 +5032,7 @@ func (s *Service) NotifyQueuedUserPrompt(ctx context.Context, taskID, sessionID 
 // increasing cost order:
 //
 //  1. messageQueue is non-nil (cheap pointer check).
-//  2. isCancelInFlight / isQueuedDispatchInFlight / isSteerInFlight
+//  2. isCancelInFlight / isQueuedDispatchInFlight
 //     are false (in-memory atomic loads). These guard the next drain
 //     from racing an in-flight sibling. False negatives are safe: the
 //     next turn-end re-evaluates.
@@ -5092,7 +5081,7 @@ func (s *Service) tryQueueAdmissionReadiness(
 	if s.isInitialTaskBriefDispatchPending(sessionID) {
 		return
 	}
-	if s.isCancelInFlight(sessionID) || s.isQueuedDispatchInFlight(sessionID) || s.isSteerInFlight(sessionID) {
+	if s.isCancelInFlight(sessionID) || s.isQueuedDispatchInFlight(sessionID) {
 		return
 	}
 	const maxTaskAdmissionReadAttempts = 2

@@ -441,7 +441,7 @@ func (a *Adapter) emitCurrentAsyncTurnComplete(sessionID string, seq uint64, pro
 		Type:      streams.EventTypeComplete,
 		SessionID: sessionID,
 		Data: map[string]any{
-			"stop_reason":                         "end_turn",
+			"stop_reason":                         stopReasonEndTurn,
 			"synthetic":                           true,
 			streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
 		},

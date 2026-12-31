@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/authz"
 	usermodels "github.com/kandev/kandev/internal/user/models"
 )
 
@@ -25,6 +26,9 @@ type StatePayload struct {
 	// SSO carries host-computed Single sign-on capabilities. Admin is true
 	// only for an independent local operator under the persisted predicate.
 	SSO *SSOCapabilities `json:"sso,omitempty"`
+	// OrgScopes carries the caller's effective org-level scopes, including
+	// mapped org-admin elevation, so UI authority gates match server authz.
+	OrgScopes []string `json:"orgScopes,omitempty"`
 }
 
 // SSOProvider is one external login option shown on the login screen. Clicking
@@ -46,6 +50,7 @@ func (s *Service) StateFor(ctx context.Context, identity *authn.Identity) StateP
 		return payload
 	}
 	payload.Authenticated = true
+	payload.OrgScopes = orgScopesForIdentity(*identity)
 	if s.Mode() == ModeEnabled && s.SSOMode() != "" {
 		payload.SSO = &SSOCapabilities{
 			Admin: s.SSOAdminCapability(ctx, *identity),
@@ -66,4 +71,13 @@ func (s *Service) StateFor(ctx context.Context, identity *authn.Identity) StateP
 		payload.User = user
 	}
 	return payload
+}
+
+func orgScopesForIdentity(identity authn.Identity) []string {
+	scopes := authz.SubjectOrgScopes(authz.SubjectFromIdentity(identity)).List()
+	out := make([]string, len(scopes))
+	for i, scope := range scopes {
+		out[i] = string(scope)
+	}
+	return out
 }

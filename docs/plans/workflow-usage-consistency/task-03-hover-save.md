@@ -200,3 +200,11 @@ recording proof. No subagents authorized.
 that earlier stopped on the rebuild status text now completes on desktop and phone.
 Ten plugin tests in `retained-usage-state-inspection` fail in this environment with and
 without the change. The candidate package is recorded in [plugin inputs](plugin-inputs.md).
+
+Job 2B source update: `TestHoverPersistence` now covers a running session saved
+by the scheduled pass without hover, the 30-second freshness window, concurrent
+hover coalescing, a cancelled caller not stopping the admitted worker, a revoked
+target writing nothing, and final collection without hover. A separate
+`TestReportCoordinatorCancelledWaiterKeepsSharedReport` covers the shared waiter
+boundary. Plugin-only tests pass with the local SDK checkout; installed package
+and SDK v0.12.0 release proof remain blocked as reported in plugin inputs.

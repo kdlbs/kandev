@@ -403,6 +403,7 @@ export function mergeTaskSession(existing: TaskSession, incoming: TaskSession): 
       incoming.copilot_managed_plugins_warning_at,
     ),
     session_notices: mergeSessionNotices(existing.session_notices, incoming.session_notices),
+    route_events: incoming.route_events ?? existing.route_events,
   };
 }
 

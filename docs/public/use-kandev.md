@@ -117,7 +117,7 @@ profile's authentication controls, then return to the tour.
 
 ## See which boards need attention
 
-Open the workspace picker and choose **Kanban overview**. The entry appears when you can access at least two Kanban workspaces in the active organization or local installation. Office workspaces do not count toward the threshold or appear in the overview. On a phone, open the navigation menu first. The broader **Integrated control** dashboard keeps its own feature flag.
+Open the workspace picker and choose **Kanban overview**. The entry appears independently at every Coordinator level when you can access at least two Kanban workspaces in the active organization or local installation. Office workspaces do not count toward the threshold or appear in the overview. On a phone, open the navigation menu first. The broader **Integrated control** destination follows the running Coordinator level.
 
 **Needs your attention** lists tasks across eligible boards with each task's board and recorded reason. Select a task to open it. Boards with more matches link to the full task list. When no tasks need attention across all boards, one quiet-state message names the board count. If part of the overview cannot load, the available results stay visible; select **Retry** to refresh.
 
@@ -127,13 +127,17 @@ With **Office** enabled, **Recent activity (24 hours)** follows these sections f
 
 ## Browse coordinator conversations across workspaces
 
-Enable **Integrated control** and **Workspace coordinators** in
-**Settings > System > Feature Toggles** and
-restart Kandev, then select **Integrated control** in the workspace picker. The
-toggle is off by default. Its dedicated navigation lists available workspaces,
-coordinators and each coordinator’s existing current conversation. The phone
-navigation menu provides the same tree.
+Set the running **Coordinator level** to **Proposals**, **Control**,
+**Autonomy**, or **Measured autonomy** in **Settings > System > Feature Toggles**,
+restart Kandev if requested, then select **Integrated control** in the workspace
+picker. Disabled (the production and development default) hides the destination
+and denies its deep links without integrated reads; E2E retains Autonomy.
+Pending level changes take effect only after restart. The standalone Integrated
+control setting is retired: old saved or environment values are inert and stale
+writes fail.
 
+The destination lists available workspaces, coordinators and each coordinator's
+existing current conversation. The phone navigation menu provides the same tree.
 Select a conversation to open its original task and runtime sessions in the
 center while keeping this navigation visible. The conversation keeps its source
 workspace, permissions and draft; browsing it does not switch the active
@@ -143,7 +147,9 @@ coordinator conversations or aggregate archived conversations.
 
 The **Provider / model** and **History** views summarize the current coordinator
 records available in this first slice. They do not provide provider usage totals
-or a searchable archive of past conversations.
+or a searchable archive of past conversations. When Coordinator is Disabled,
+chat provider wait notices and the independent Kanban overview remain available
+without the Integrated control dashboard.
 
 ## Find a setting
 

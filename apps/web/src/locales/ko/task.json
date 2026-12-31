@@ -2594,6 +2594,10 @@
   "dynamicRouteReasonNoEligibleCandidate": "적합한 후보 없음",
   "dynamicRouteReasonProviderUnavailable": "제공자를 사용할 수 없음",
   "dynamicRouteReasonQuotaLimited": "제공자 사용 한도",
+  "dynamicRouteReasonRetryDue": "제공자 재시도 시간 도달",
+  "dynamicRouteReasonLaunchFailed": "에이전트 실행 실패",
+  "dynamicRouteReasonUnclassifiedManualRecovery": "수동 복구 필요",
+  "dynamicRouteReasonManualRouteAction": "수동 라우트 작업",
   "dynamicRouteErrorClass": "오류 클래스: {{class}}",
   "dynamicRouteErrorCode": "오류 코드: {{code}}",
   "dynamicRouteRetryOrdinal_one": "재시도 {{count}}",
@@ -4271,5 +4275,9 @@
   "panelEnvironmentSetup": "환경 설정",
   "environmentSetupOpenProfile": "프로필 설정 열기",
   "fileBrowserWorkspaceEnded": "이 작업 공간이 종료되어 파일을 사용할 수 없습니다.",
-  "backgroundResources": "리소스"
+  "backgroundResources": "리소스",
+  "providerWaitViewHeldProfiles": "보류된 프로필 보기",
+  "providerWaitHoldOtherViewer": "설정 구성 권한이 있는 사람에게 이 보류 해제를 요청하세요.",
+  "dynamicRouteChanged": "경로 변경됨",
+  "dynamicRouteChangedTo": "{{profile}}(으)로 라우팅됨"
 }

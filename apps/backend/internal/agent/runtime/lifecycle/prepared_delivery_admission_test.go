@@ -73,8 +73,9 @@ func TestInitialPromptAdmitsMaterializedPayload(t *testing.T) {
 				require.Equal(t, admitted, stored.Payload)
 				require.Equal(t, journal.SubmissionHash(admitted), stored.PayloadHash)
 			}
-			_, err := sm.sendPrompt(ctx, execution, "initial instruction", false, input, true,
-				sendPromptCallbacks{beforeAdmission: admit, deliverySubmissionID: "first-message"}, false)
+			_, err := sm.sendPrompt(
+				ctx, execution, "initial instruction", false, input, true, sendPromptCallbacks{beforeAdmission: admit, deliverySubmissionID: "first-message"},
+			)
 			require.NoError(t, err)
 			require.True(t, reached)
 			var dispatched struct {
@@ -100,9 +101,9 @@ func TestPreparedDeliveryAdmissionFailureNeverDispatches(t *testing.T) {
 	reached := false
 	sm.beforePromptDispatchHook = func() { reached = true }
 	want := errors.New("canonical admission failed")
-	_, err := sm.sendPrompt(t.Context(), execution, "initial instruction", false,
-		[]v1.MessageAttachment{{AttachmentID: "attachment", Type: "resource", Name: "bundle.zip"}}, true,
-		sendPromptCallbacks{deliverySubmissionID: id, beforeAdmission: func(context.Context, string, []v1.MessageAttachment) error { return want }}, false)
+	_, err := sm.sendPrompt(
+		t.Context(), execution, "initial instruction", false, []v1.MessageAttachment{{AttachmentID: "attachment", Type: "resource", Name: "bundle.zip"}}, true, sendPromptCallbacks{deliverySubmissionID: id, beforeAdmission: func(context.Context, string, []v1.MessageAttachment) error { return want }},
+	)
 	require.ErrorIs(t, err, want)
 	require.False(t, reached)
 	require.Zero(t, execution.promptGenerationSnapshot())

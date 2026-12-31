@@ -23,15 +23,7 @@ requirements:
 
 ## Purpose and boundaries
 
-This design covers the `features.coordinator` flag, the `internal/coordinator`
-package with its store and CRUD routes, the backend wiring, workspace deletion
-and the Coordinators settings tab. The conversation, tool surface, stall
-records and proposals reuse the same package and store and are designed in
-[copilot](copilot.md), [needs-you](needs-you.md) and [proposals](proposals.md).
-
-Tasks, sessions, agent profiles, executor profiles and workspace scopes are
-used through their owners' existing services; this design adds no field to
-them.
+`internal/coordinator` owns the store, CRUD routes, startup wiring, workspace deletion and settings tab. [Copilot](copilot.md), [needs-you](needs-you.md) and [proposals](proposals.md) share that store. Tasks, sessions, profiles and workspace scopes use their existing services and schemas.
 
 ## Requirement mapping
 
@@ -52,6 +44,7 @@ them.
 Startup resolves the four compatibility bits (`features.coordinator`, its
 Phase2/Phase3/Phase31 siblings) by consecutive-true prefix and derives
 cumulative permissions for services, routes, tools, jobs and `/api/v1/features`.
+The running coordinator bit gates [Integrated Control](../../ui/system-design/integrated-control-navigation.md) at Proposals or higher. Kanban overview stays independent.
 Settings exposes one level selector via
 `PUT /api/v1/runtime-flags/coordinator-level`; individual coordinator PATCHes
 are rejected.

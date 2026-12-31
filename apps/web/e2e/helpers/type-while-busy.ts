@@ -5,10 +5,9 @@ import { expect, type Locator, type Page } from "@playwright/test";
  *
  * The live-turn status indicator renders straight off `session.state`, but the
  * composer's queue affordance comes from a separate derivation
- * (`deriveSessionInputMode`: state + foreground_activity +
- * supports_steering). Asserting the status alone can therefore return before
- * the toolbar has re-rendered into queue mode, which is why these call sites
- * used to chase it with a fixed sleep.
+ * (`deriveSessionInputMode`). Asserting the status alone can therefore return
+ * before the toolbar has re-rendered into queue mode, which is why these call
+ * sites used to chase it with a fixed sleep.
  *
  * The cancel button is also available while direct input is working, so it is
  * not a queue-mode signal. Wait on the explicit queue-derived input mode,
@@ -31,9 +30,9 @@ export async function typeWhileBusy(page: Page, editor: Locator, text: string): 
   const modifier = process.platform === "darwin" ? "Meta" : "Control";
   const coarsePointer = await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches);
   await editor.scrollIntoViewIfNeeded();
-  // The busy state can arrive before the queue/steering input mode enables the
-  // editor. A click sent during that transition is discarded and cannot focus
-  // the composer, so wait for the editable state before attempting interaction.
+  // The busy state can arrive before the queue input mode enables the editor.
+  // A click sent during that transition is discarded and cannot focus the
+  // composer, so wait for the editable state before attempting interaction.
   await expect(editor).toHaveAttribute("contenteditable", "true", { timeout: 15_000 });
   for (let attempt = 0; attempt < 3; attempt++) {
     // TipTap briefly flips this attribute off after submit; its generic editor

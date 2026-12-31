@@ -1,6 +1,6 @@
 # ADR-2026-07-24-opt-in-authentication: Opt-in Authentication and Per-User Workspace Scoping
 
-**Status:** accepted (amended 2026-08-12)
+**Status:** accepted (amended 2026-08-12, 2026-12-29)
 **Date:** 2026-07-24
 **Area:** backend, frontend, protocol, security
 
@@ -64,6 +64,15 @@ a login screen or any behavioral change.
    through the global layer to `AgentAuthMiddleware`. Plugin webhooks
    (`/api/plugins/*/webhooks/*`) are NOT in this allowlist — see the
    2026-08-12 plugin-webhook-auth-gate ADR amendment below.
+
+**Amendment (2026-12-29):** Authentication & users remains opt-in and off in
+every shipped profile, but its stable control now lives once under
+**Settings > System > Installation controls** with direction-specific
+confirmation and dependency checks alongside SSH Connection Manager and
+Canvases. See
+`2026-12-29-permanent-installation-controls.md`. The earlier toggle location
+in this ADR is superseded for presentation only; authorization, setup and
+ownership semantics are unchanged.
 
 **Amendment (2026-08-12):** point 6 originally allowlisted plugin webhooks
 too, on the premise that "the plugin subprocess owns signature validation."

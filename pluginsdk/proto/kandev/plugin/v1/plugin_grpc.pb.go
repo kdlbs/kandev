@@ -1109,6 +1109,7 @@ const (
 	Host_SealUsageOwnershipGenerationV1_FullMethodName             = "/kandev.plugin.v1.Host/SealUsageOwnershipGenerationV1"
 	Host_GetUsageOwnershipGenerationReceiptV1_FullMethodName       = "/kandev.plugin.v1.Host/GetUsageOwnershipGenerationReceiptV1"
 	Host_AbortUsageOwnershipGenerationV1_FullMethodName            = "/kandev.plugin.v1.Host/AbortUsageOwnershipGenerationV1"
+	Host_GetUsageOwnershipCapabilitiesV1_FullMethodName            = "/kandev.plugin.v1.Host/GetUsageOwnershipCapabilitiesV1"
 	Host_ListMessages_FullMethodName                               = "/kandev.plugin.v1.Host/ListMessages"
 	Host_ListPendingInteractions_FullMethodName                    = "/kandev.plugin.v1.Host/ListPendingInteractions"
 	Host_GetInteraction_FullMethodName                             = "/kandev.plugin.v1.Host/GetInteraction"
@@ -1316,6 +1317,8 @@ type HostClient interface {
 	SealUsageOwnershipGenerationV1(ctx context.Context, in *SealUsageOwnershipGenerationV1Request, opts ...grpc.CallOption) (*SealUsageOwnershipGenerationV1Response, error)
 	GetUsageOwnershipGenerationReceiptV1(ctx context.Context, in *GetUsageOwnershipGenerationReceiptV1Request, opts ...grpc.CallOption) (*GetUsageOwnershipGenerationReceiptV1Response, error)
 	AbortUsageOwnershipGenerationV1(ctx context.Context, in *AbortUsageOwnershipGenerationV1Request, opts ...grpc.CallOption) (*AbortUsageOwnershipGenerationV1Response, error)
+	// Optional capability negotiation; older Hosts return Unimplemented.
+	GetUsageOwnershipCapabilitiesV1(ctx context.Context, in *GetUsageOwnershipCapabilitiesV1Request, opts ...grpc.CallOption) (*GetUsageOwnershipCapabilitiesV1Response, error)
 	// Conversation content — capability api_read:messages. Historical
 	// user/agent message content for a session or task, filterable by a time
 	// range (e.g. "yesterday"). Content is sanitized: kandev-injected
@@ -2477,6 +2480,16 @@ func (c *hostClient) AbortUsageOwnershipGenerationV1(ctx context.Context, in *Ab
 	return out, nil
 }
 
+func (c *hostClient) GetUsageOwnershipCapabilitiesV1(ctx context.Context, in *GetUsageOwnershipCapabilitiesV1Request, opts ...grpc.CallOption) (*GetUsageOwnershipCapabilitiesV1Response, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetUsageOwnershipCapabilitiesV1Response)
+	err := c.cc.Invoke(ctx, Host_GetUsageOwnershipCapabilitiesV1_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *hostClient) ListMessages(ctx context.Context, in *ListMessagesRequest, opts ...grpc.CallOption) (*ListMessagesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListMessagesResponse)
@@ -2835,6 +2848,8 @@ type HostServer interface {
 	SealUsageOwnershipGenerationV1(context.Context, *SealUsageOwnershipGenerationV1Request) (*SealUsageOwnershipGenerationV1Response, error)
 	GetUsageOwnershipGenerationReceiptV1(context.Context, *GetUsageOwnershipGenerationReceiptV1Request) (*GetUsageOwnershipGenerationReceiptV1Response, error)
 	AbortUsageOwnershipGenerationV1(context.Context, *AbortUsageOwnershipGenerationV1Request) (*AbortUsageOwnershipGenerationV1Response, error)
+	// Optional capability negotiation; older Hosts return Unimplemented.
+	GetUsageOwnershipCapabilitiesV1(context.Context, *GetUsageOwnershipCapabilitiesV1Request) (*GetUsageOwnershipCapabilitiesV1Response, error)
 	// Conversation content — capability api_read:messages. Historical
 	// user/agent message content for a session or task, filterable by a time
 	// range (e.g. "yesterday"). Content is sanitized: kandev-injected
@@ -3230,6 +3245,9 @@ func (UnimplementedHostServer) GetUsageOwnershipGenerationReceiptV1(context.Cont
 }
 func (UnimplementedHostServer) AbortUsageOwnershipGenerationV1(context.Context, *AbortUsageOwnershipGenerationV1Request) (*AbortUsageOwnershipGenerationV1Response, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AbortUsageOwnershipGenerationV1 not implemented")
+}
+func (UnimplementedHostServer) GetUsageOwnershipCapabilitiesV1(context.Context, *GetUsageOwnershipCapabilitiesV1Request) (*GetUsageOwnershipCapabilitiesV1Response, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetUsageOwnershipCapabilitiesV1 not implemented")
 }
 func (UnimplementedHostServer) ListMessages(context.Context, *ListMessagesRequest) (*ListMessagesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListMessages not implemented")
@@ -5240,6 +5258,24 @@ func _Host_AbortUsageOwnershipGenerationV1_Handler(srv interface{}, ctx context.
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Host_GetUsageOwnershipCapabilitiesV1_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetUsageOwnershipCapabilitiesV1Request)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostServer).GetUsageOwnershipCapabilitiesV1(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Host_GetUsageOwnershipCapabilitiesV1_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostServer).GetUsageOwnershipCapabilitiesV1(ctx, req.(*GetUsageOwnershipCapabilitiesV1Request))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Host_ListMessages_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListMessagesRequest)
 	if err := dec(in); err != nil {
@@ -5980,6 +6016,10 @@ var Host_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AbortUsageOwnershipGenerationV1",
 			Handler:    _Host_AbortUsageOwnershipGenerationV1_Handler,
+		},
+		{
+			MethodName: "GetUsageOwnershipCapabilitiesV1",
+			Handler:    _Host_GetUsageOwnershipCapabilitiesV1_Handler,
 		},
 		{
 			MethodName: "ListMessages",

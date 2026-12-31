@@ -55,20 +55,10 @@ test.describe("Mobile coarse RUNNING busy signal", () => {
   });
 });
 
-test.describe.serial("Mobile Claude background prompt handoff experiment", () => {
+test.describe.serial("Mobile running input and detached background work", () => {
   test.describe.configure({ retries: 1 });
 
-  test.beforeAll(async ({ backend }) => {
-    await backend.restart({
-      KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF: "true",
-    });
-  });
-
-  test.afterAll(async ({ backend }) => {
-    await backend.restart();
-  });
-
-  test("background-only work keeps working visible while input sends immediately", async ({
+  test("detached background work remains inspectable while settled input sends immediately", async ({
     testPage,
     apiClient,
     seedData,
@@ -77,7 +67,7 @@ test.describe.serial("Mobile Claude background prompt handoff experiment", () =>
 
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
-      "Mobile experimental background handoff",
+      "Mobile detached background promptability",
       seedData.agentProfileId,
       {
         description: "/e2e:simple-message",
@@ -96,15 +86,20 @@ test.describe.serial("Mobile Claude background prompt handoff experiment", () =>
     await editor.tap();
     await editor.fill("/detached-background 20s");
     await testPage.getByTestId("submit-message-button").tap();
-    await expect(session.backgroundWorkStatus()).toBeVisible({ timeout: 20_000 });
+    await expect(
+      testPage.getByText("Launching detached background work; this foreground turn is complete."),
+    ).toBeVisible({ timeout: 20_000 });
     await expect(session.idleInput()).toBeVisible({ timeout: 20_000 });
-    await waitForActiveSessionForegroundActivity(testPage, "background");
+    await expect(testPage.getByTestId("background-work-chip")).toBeVisible({ timeout: 20_000 });
+    await expect(session.activeChat().getByTestId("cancel-agent-button")).not.toBeVisible();
 
     await editor.tap();
     await editor.fill("/slow 2s");
     await testPage.getByTestId("submit-message-button").tap();
 
-    await expect(testPage.getByText("/slow 2s")).toBeVisible({ timeout: 15_000 });
+    await expect(
+      session.activeChat().getByTestId("user-message-bubble").filter({ hasText: "/slow 2s" }),
+    ).toBeVisible({ timeout: 15_000 });
     await expect(testPage.getByTestId("queue-chip")).not.toBeVisible();
     await waitForActiveSessionForegroundActivity(testPage, "generating");
   });

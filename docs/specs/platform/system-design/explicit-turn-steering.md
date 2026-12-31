@@ -13,18 +13,15 @@ requirements:
 
 Platform owns foreground input delivery. Follow the
 [explicit-intent decision](../../../decisions/2026-09-27-explicit-same-turn-steering.md).
-This design adds an opt-in same-turn path alongside existing
-[ACP/opportunistic steering](../requirements/mid-turn-steering.md), without
+This design adds an opt-in same-turn path after withdrawal of
+[automatic ACP steering](../requirements/mid-turn-steering.md), without
 changing automatic sends, queued prompts, or the background-work admission tracker.
 [Agent background work](../../agents/system-design/background-work.md) supplies
 inspection surfaces, not a second authority for prompt admission.
 
 PR #3916 baseline `b3ead0d0376317215ddcadc48b316b3743782744` contains the pinned
 Codex 0.154.0 TurnSteerParams schema, but no native PromptSteer/SupportsSteering
-implementation or typed turn/steer operation. Existing optional
-`adapter.SteerablePrompter`, `SteerTask`, runtime/lifecycle steering forwarding,
-and the composer's supports_steering boolean are reusable integration points,
-not proof of native same-turn support.
+implementation or typed turn/steer operation. Do not depend on retired SteerTask or adapter forwarding. Recheck all live boundaries before implementing native delivery.
 
 | Requirement | Sections |
 | --- | --- |
@@ -46,24 +43,21 @@ changes and cannot resolve to the latest turn by fallback.
 The optional adapter capability reports semantics explicitly. Codex advertises
 same_turn only after the pinned native implementation is connected and the
 current ordinary turn can accept steering. Review/manual compaction and unknown
-turn kinds default unavailable. ACP's current negotiated promptQueueing maps to
-provider_managed, never same_turn. Providers without the extension are unsupported.
+turn kinds default unavailable. ACP promptQueueing alone maps to unsupported after withdrawal. Reserve provider_managed for independently proven future adapters.
 A future Claude-native adapter may advertise only semantics its tests establish.
 Do not implement a provider-name whitelist or infer support from a background job.
 
 Add `features.sameTurnSteering` / `KANDEV_FEATURES_SAME_TURN_STEERING`,
 restart-required, default false in prod/dev/e2e. Use current runtimeflags registry
 read/apply wiring, config tags, profile/embedded-profile contract and frontend
-defaults. Native Codex requires this flag AND features.codexAppServer. Existing features.claudeMidTurnSteering
-and Claude background prompt handoff retain their meanings and defaults.
+defaults. Native Codex requires this flag AND features.codexAppServer. Neither withdrawn experiment is a dependency or fallback. See [retirement design](runtime-control-rollout.md#claude-input).
 
 Backend gates cover capability serialization, explicit admission, receipt writes,
 runtime dispatch and any direct agentctl entry. Disabled requests cannot reach
 the provider or persist a pending send. Existing normalized messages, queueing,
-ACP steering and cancellation continue. No new MCP or synthetic-wakeup entry.
+ordinary ACP queueing and cancellation continue. No new MCP or synthetic-wakeup entry.
 
-For old clients preserve `supports_steering`'s legacy ACP contract: do not set it
-true solely because native same_turn is available. New clients use `steering`
+Keep legacy `supports_steering` false or omitted for ACP. Native same_turn cannot set that field. New clients use `steering`
 for explicit actions; missing metadata follows the existing boolean/queue path.
 This prevents an older client from accidentally invoking new bypass semantics.
 On reconnect, public availability stays false until live ownership is confirmed;
@@ -93,10 +87,10 @@ rejection, bounded timeout or disconnected/uncertain outcome; subsequent sends
 may use a refreshed live target without waiting for root completion. An uncertain
 send remains visible as such even when a later distinct send is allowed.
 
-Do not implement this as an unconditional relaxation of SteerTask's queue-first
-rules. Share validation/transport where their semantics match, while keeping
-explicit intent distinguishable from legacy opportunistic steering. The native
-path reuses the active dispatched prompt generation and its completion owner.
+Do not relax ordinary automatic queue admission. Share validation and
+transport where semantics match, while keeping explicit same-turn intent
+distinguishable from automatic queued sends. The native path reuses the active
+dispatched prompt generation and its completion owner.
 It does not transfer ACP prompt gates, cancel the predecessor, allocate a new
 foreground turn, or await turn/completed before acknowledging accepted input.
 
@@ -104,8 +98,7 @@ Hold only bounded admission/ownership locks; no provider RPC or attachment I/O
 under them. While an explicit send owns its dispatch reservation, queue drain
 must respect that reservation, including a root completion racing the send.
 Release/recheck drain on every terminal dispatch outcome. No stale reservation
-can strand queued work. Automatic ACP steering and explicit mode cannot both
-own the same session dispatch slot.
+can strand queued work. ACP queueing never takes an explicit dispatch slot.
 
 ## Targeting and receipts
 
@@ -256,8 +249,7 @@ automatic resend button. A deliberate new send or queue action after uncertainty
 warns that the previous message may already have arrived. Do not display raw
 provider errors or claim the model acted on accepted input.
 
-Use normalized capability mode for rendering: provider_managed retains its current
-opportunistic copy/queue-first behavior; unsupported retains ordinary queueing.
+Use normalized capability mode for rendering: unsupported ACP retains ordinary queueing. Never infer provider_managed from the old advertisement.
 Task chat and Quick Chat share intent/draft logic. Passthrough terminals keep
 terminal semantics. Permission/clarification controls remain separate; ordinary
 steering does not satisfy an outstanding question. Add all six language catalogs

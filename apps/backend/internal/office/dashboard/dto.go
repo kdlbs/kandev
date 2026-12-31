@@ -81,6 +81,10 @@ type DashboardResponse struct {
 	// (Stream A + G of office optimization). Always non-nil; empty array
 	// for workspaces with no agents.
 	AgentSummaries []AgentSummary `json:"agent_summaries"`
+	// RoutingMigrationWarnings lists legacy Office routing settings that
+	// could not be migrated losslessly. Always non-nil so clients can render
+	// warnings without a separate request.
+	RoutingMigrationWarnings []models.RoutingMigrationWarning `json:"routing_migration_warnings"`
 }
 
 // NewDashboardResponse maps the internal dashboard model to the public JSON
@@ -90,7 +94,10 @@ func NewDashboardResponse(data *models.DashboardData, summaries []AgentSummary) 
 		summaries = []AgentSummary{}
 	}
 	if data == nil {
-		return DashboardResponse{AgentSummaries: summaries}
+		return DashboardResponse{
+			AgentSummaries:           summaries,
+			RoutingMigrationWarnings: []models.RoutingMigrationWarning{},
+		}
 	}
 
 	runActivity := make([]RunActivityDay, len(data.RunActivity))
@@ -138,6 +145,8 @@ func NewDashboardResponse(data *models.DashboardData, summaries []AgentSummary) 
 		},
 		RecentTasks:    recentTasks,
 		AgentSummaries: summaries,
+		RoutingMigrationWarnings: append(
+			[]models.RoutingMigrationWarning{}, data.RoutingMigrationWarnings...),
 	}
 }
 

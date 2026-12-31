@@ -32,7 +32,6 @@
   "collapseClarification": "Recolher o esclarecimento",
   "collapseMessage": "Recolher a mensagem",
   "collapseQueuedMessages": "Recolher as mensagens em fila",
-  "composerSteerPlaceholder": "Enviar agora; entregue ao turno em curso",
   "configChatPlaceholder": "Pergunte o que quiser sobre a sua configuração...",
   "configurationChat": "Chat de configuração",
   "configurationChatDescription": "Deixe o agente atualizar as definições, fluxos de trabalho, perfis de agente e configuração MCP do Kandev.",

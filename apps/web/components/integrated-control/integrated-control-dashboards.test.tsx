@@ -36,7 +36,7 @@ it("renders the activity timestamp with the active locale and preserves its mach
   const view = render(
     <StateProvider
       initialState={{
-        features: { ...defaultFeatureFlags, integratedControl: true, coordinator: true },
+        features: { ...defaultFeatureFlags, coordinator: true },
       }}
     >
       <IntegratedControlProvider>

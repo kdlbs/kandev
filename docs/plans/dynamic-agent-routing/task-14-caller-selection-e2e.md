@@ -1,11 +1,19 @@
 ---
 id: "14-caller-selection-e2e"
 title: "Caller selection E2E"
-status: pending
+status: in_progress
 wave: 11
 depends_on: ["07-utility-profile-integration", "13-routed-session-e2e"]
 plan: "plan.md"
-spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
+requirements:
+  - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
+acceptance_criteria:
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.6
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.7
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.10
+system_design:
+  - ../../specs/agents/system-design/dynamic-agent-routing-01.md
+  - ../../specs/agents/system-design/dynamic-agent-routing-02.md
 ---
 
 # Task 14: Caller selection E2E
@@ -30,5 +38,19 @@ spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
 
 ## Results
 
-Not started in this implementation slice. Workflow and utility selector E2E
-coverage remains pending.
+In progress. Dedicated workflow E2E routes a dynamic logical profile through
+the workflow selector to concrete turn attribution with one logical session.
+The utility E2E routes a dynamic profile to its first concrete candidate without
+creating a task tab and covers the classified pre-result fallback: the first
+candidate returns an ACP provider-unavailable error once, the successor
+completes the same logical utility call, and one call is recorded for the
+second concrete profile with no task tab.
+
+The utility fallback gap is closed. The order remains open because declared
+dependencies orders 07 and 13 are open.
+
+Verification:
+
+- `pnpm --dir apps/web e2e:run --host --no-build --project dynamic-routing` (7 passed on final artifacts, including both `dynamic-agent-profile.spec.ts` workflow routing and `dynamic-utility-profile.spec.ts` success plus fallback)
+- `go test -tags fts5 ./internal/utility/service ./cmd/mock-agent -run 'TestProfilePromptClassifiesWrappedUtilityACPError|TestConfiguredOnceFailureFailsFirstPromptOnly' -count=1` (passed)
+- `go test -tags fts5 ./internal/backendapp -run 'TestPluginUtility|TestPlugins' -count=1`

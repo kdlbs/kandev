@@ -1,6 +1,6 @@
 # ADR-2026-08-04-mid-turn-steering: Deliver Operator Input Into a Generating Turn
 
-**Status:** accepted
+**Status:** superseded (withdrawn 2026-12-29)
 **Date:** 2026-08-04
 **Area:** backend, frontend, protocol
 
@@ -124,3 +124,14 @@ high-risk, experimental nature and that folding is the agent's decision.
 - **Keep the agent-name whitelist and just add steering.** Rejected: it would
   perpetuate the exact anti-pattern ADR 0049 rejected and would trust a
   name-matching bridge too old to advertise the capability.
+
+
+## Withdrawal (2026-12-29)
+
+Order 06 of the runtime control rollout withdrew this delivery experiment and
+the background prompt handoff experiment. `features.claudeMidTurnSteering` and
+`features.claudeBackgroundPromptHandoff` with their environment variables are
+retired; old opt-ins and negotiated `promptQueueing` advertisements grant no
+concurrent admission. Running input queues in submission order and drains once
+on completion, while shared queue, cancellation, generation fencing, background
+accounting and settled-session inspection remain.

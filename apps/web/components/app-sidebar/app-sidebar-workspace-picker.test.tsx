@@ -66,7 +66,7 @@ function defaultWorkspaceItems() {
 }
 
 const storeState = {
-  features: { office: false, integratedControl: false },
+  features: { office: false, coordinator: false },
   userSettings: { startupPage: "task_overview" as StartupPage },
   workspaces: {
     items: defaultWorkspaceItems(),
@@ -93,7 +93,7 @@ let cookieDescriptor: PropertyDescriptor | undefined;
 function resetWorkspaceSelectTest() {
   navigationMock.push = vi.fn();
   navigationMock.pathname = "/";
-  storeState.features.integratedControl = false;
+  storeState.features.coordinator = false;
   storeState.features.office = false;
   storeState.userSettings.startupPage = "task_overview";
   storeState.workspaces.items = defaultWorkspaceItems();
@@ -115,7 +115,7 @@ function resetWorkspaceSelectTest() {
 }
 
 function cleanupWorkspaceSelectTest() {
-  storeState.features.integratedControl = false;
+  storeState.features.coordinator = false;
   navigationMock.pathname = "/";
   storeState.workspaces.items = defaultWorkspaceItems();
   clearNavigationBlockerForTests();
@@ -458,7 +458,7 @@ describe("AppSidebarWorkspacePicker — Kanban overview admission", () => {
   beforeEach(resetWorkspaceSelectTest);
   afterEach(cleanupWorkspaceSelectTest);
 
-  it("offers Kanban overview with two Kanban workspaces even when Integrated control is off", () => {
+  it("offers Kanban overview with two Kanban workspaces even when Coordinator is disabled", () => {
     render(<AppSidebarWorkspacePicker />);
 
     expect(screen.getByTestId(OVERVIEW_ITEM).textContent).toContain(KANBAN_OVERVIEW_LABEL);
@@ -484,8 +484,8 @@ describe("AppSidebarWorkspacePicker — Kanban overview admission", () => {
     expect(screen.queryByTestId(OVERVIEW_ITEM)).toBeNull();
   });
 
-  it("offers Kanban overview and keeps Integrated control behind its own flag", () => {
-    storeState.features.integratedControl = true;
+  it("offers Kanban overview and Integrated control when Coordinator is running", () => {
+    storeState.features.coordinator = true;
     storeState.workspaces.items = [
       { id: "w1", name: DEFAULT_WORKSPACE_NAME, office_workflow_id: "" },
       { id: "w2", name: OFFICE_WORKSPACE_NAME, office_workflow_id: "wf-office" },
@@ -497,7 +497,7 @@ describe("AppSidebarWorkspacePicker — Kanban overview admission", () => {
     expect(screen.getByTestId(INTEGRATED_CONTROL_ITEM)).toBeTruthy();
   });
 
-  it("keeps ordinary active-workspace behavior on a control URL when the flag is off", () => {
+  it("keeps ordinary active-workspace behavior on a control URL when Coordinator is disabled", () => {
     navigationMock.pathname = "/control/overview";
     render(<AppSidebarWorkspacePicker />);
 
@@ -508,7 +508,7 @@ describe("AppSidebarWorkspacePicker — Kanban overview admission", () => {
     expect(navigationMock.push).not.toHaveBeenCalled();
   });
 
-  it("titles the picker as Kanban overview on its deep link with Integrated control off", () => {
+  it("titles the picker as Kanban overview on its deep link with Coordinator disabled", () => {
     navigationMock.pathname = "/control/workspace-overview";
     render(<AppSidebarWorkspacePicker />);
 
@@ -518,8 +518,8 @@ describe("AppSidebarWorkspacePicker — Kanban overview admission", () => {
     expect(navigationMock.push).toHaveBeenCalledWith(KANBAN_WORKSPACE_HOME);
   });
 
-  it("enters opted-in control without changing the ordinary active workspace", () => {
-    storeState.features.integratedControl = true;
+  it("enters Integrated control without changing the ordinary active workspace", () => {
+    storeState.features.coordinator = true;
     const onActionComplete = vi.fn();
     render(<AppSidebarWorkspacePicker onActionComplete={onActionComplete} />);
 
@@ -532,7 +532,7 @@ describe("AppSidebarWorkspacePicker — Kanban overview admission", () => {
   });
 
   it("leaves control for the original active workspace when its row is selected", () => {
-    storeState.features.integratedControl = true;
+    storeState.features.coordinator = true;
     navigationMock.pathname = "/control/history";
     render(<AppSidebarWorkspacePicker />);
 

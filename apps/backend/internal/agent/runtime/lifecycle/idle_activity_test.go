@@ -64,7 +64,6 @@ func TestIdleActivityReplayPreservesNewerLiveObservation(t *testing.T) {
 			{"content", func(e *AgentExecution) {
 				newTestManager(t).recordActivity(e, agentctl.AgentEvent{Type: "message_chunk", Text: "live"})
 			}},
-			{"steer", func(e *AgentExecution) { (&SessionManager{}).recordSteerActivity(e, "steer") }},
 		} {
 			t.Run(live.name+"/"+replay.name, func(t *testing.T) {
 				e := createTestExecution("execution", "task", "session")

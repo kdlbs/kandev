@@ -5,6 +5,7 @@ import {
   openSession,
   QUEUED_PROMPT,
   replyCount,
+  seedHeldProfileWait,
   seedProviderLimit,
 } from "../../helpers/provider-wait";
 
@@ -73,4 +74,23 @@ test("Try now delivers the queued message and releases other waiting sessions", 
   } finally {
     await releaseFeature();
   }
+});
+
+test("a held account links to Settings without Try now or automatic dispatch", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const held = await seedHeldProfileWait(apiClient, seedData, "Desktop provider wait");
+  const session = await openSession(testPage, held.taskId);
+  const notice = session.activeChat().getByTestId("provider-wait-notice");
+  await expect(notice).toBeVisible({ timeout: 30_000 });
+  await expect(notice).toHaveAttribute("data-kind", "hold");
+  await expect(notice).toContainText("Claude account needs attention");
+  await expect(notice).toContainText("until the account hold is released");
+  await expect(notice.getByRole("button", { name: "Try now" })).toHaveCount(0);
+  const link = notice.getByRole("link", { name: "View held profiles" });
+  await expect(link).toHaveAttribute("href", "/settings/agents");
+  await expect(session.idleInput()).toBeVisible({ timeout: 15_000 });
+  expect((await apiClient.listSessionMessages(held.sessionId)).messages).toHaveLength(0);
 });

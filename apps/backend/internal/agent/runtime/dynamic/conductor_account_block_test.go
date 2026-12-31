@@ -18,12 +18,12 @@ func (d *accountBlockDownstream) Launch(_ context.Context, request DownstreamLau
 	return DownstreamExecution{ID: "execution", ExecutionProfileID: request.ExecutionProfileID}, nil
 }
 
-func (d *accountBlockDownstream) Resume(context.Context, string, string) error {
+func (d *accountBlockDownstream) Resume(context.Context, DownstreamResume) (DownstreamExecution, error) {
 	d.resumes++
-	return nil
+	return DownstreamExecution{}, nil
 }
 
-func (*accountBlockDownstream) Stop(context.Context, string, string) error { return nil }
+func (*accountBlockDownstream) Stop(context.Context, DownstreamStop) error { return nil }
 
 func TestConductorAccountBlockedAfterSelectionCannotLaunch(t *testing.T) {
 	for _, selected := range []bool{false, true} {
@@ -79,13 +79,13 @@ func TestConductorAccountBlockedActiveExecutionCannotResume(t *testing.T) {
 	if err := engine.HoldAccountBlock("candidate", routingerr.CodeAccountBlocked); err != nil {
 		t.Fatal(err)
 	}
-	if err := conductor.Resume(ctx, "session", "next turn"); !errors.Is(err, ErrExecutionProfileHeld) || downstream.resumes != 0 {
+	if err := conductor.Resume(ctx, ConductorResume{SessionID: "session", Prompt: "next turn"}); !errors.Is(err, ErrExecutionProfileHeld) || downstream.resumes != 0 {
 		t.Fatalf("held resume = %v, downstream calls = %d; want refusal", err, downstream.resumes)
 	}
 	if released, err := engine.ReleaseAccountBlock("candidate"); err != nil || !released {
 		t.Fatalf("release = %v, %v", released, err)
 	}
-	if err := conductor.Resume(ctx, "session", "next turn"); err != nil || downstream.resumes != 1 {
+	if err := conductor.Resume(ctx, ConductorResume{SessionID: "session", Prompt: "next turn"}); err != nil || downstream.resumes != 1 {
 		t.Fatalf("released resume = %v, downstream calls = %d; want one", err, downstream.resumes)
 	}
 }

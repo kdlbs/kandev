@@ -13,7 +13,7 @@ import {
 import { Button } from "@kandev/ui/button";
 import { Badge } from "@kandev/ui/badge";
 import { useAppStore } from "@/components/state-provider";
-import { dismissInboxItem, retryProvider } from "@/lib/api/domains/office-extended-api";
+import { dismissInboxItem } from "@/lib/api/domains/office-extended-api";
 import type { InboxItem } from "@/lib/state/slices/office/types";
 import { timeAgo } from "@/lib/utils/time";
 import { useTranslation } from "react-i18next";
@@ -142,54 +142,6 @@ export function InboxItemRow({ item, onApprove, onReject, onChanged }: Props) {
       {(item.type === "agent_run_failed" || item.type === "agent_paused_after_failures") && (
         <MarkFixedButton item={item} onChanged={onChanged} />
       )}
-      {item.type === "provider_degraded" && (
-        <ProviderDegradedActions item={item} onChanged={onChanged} />
-      )}
-    </div>
-  );
-}
-
-function ProviderDegradedActions({ item, onChanged }: { item: InboxItem; onChanged?: () => void }) {
-  const { t } = useTranslation();
-  const workspaceId = useAppStore((s) => s.workspaces.activeId);
-  const [busy, setBusy] = useState(false);
-  const action = (item.payload?.action as string | undefined) ?? "configure";
-  const providerId = (item.payload?.provider_id as string | undefined) ?? "";
-
-  const handleRetry = async () => {
-    if (!workspaceId || !providerId || busy) return;
-    setBusy(true);
-    try {
-      await retryProvider(workspaceId, providerId);
-      onChanged?.();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="flex gap-2 shrink-0">
-      {action === "wait_for_capacity" ? (
-        <Button size="sm" variant="outline" disabled className="cursor-pointer">
-          {t("office:waiting")}
-        </Button>
-      ) : (
-        <Link
-          href="/office/workspace/routing"
-          className="text-xs underline-offset-4 hover:underline cursor-pointer"
-        >
-          {action === "reconnect" ? t("office:reconnect") : t("office:configure")}
-        </Link>
-      )}
-      <Button
-        size="sm"
-        variant="outline"
-        className="cursor-pointer"
-        onClick={handleRetry}
-        disabled={busy || !providerId}
-      >
-        {busy ? t("office:retrying") : t("office:retryNow")}
-      </Button>
     </div>
   );
 }

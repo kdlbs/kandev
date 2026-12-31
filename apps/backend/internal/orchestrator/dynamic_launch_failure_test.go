@@ -191,9 +191,9 @@ func launchDynamicDownstreamWithError(t *testing.T, launchErr error, keywordEnab
 		},
 	}
 	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, agentManager)
-	svc.config.ProviderKeywordContext = len(keywordEnabled) != 0 && keywordEnabled[0]
+	keywordOn := len(keywordEnabled) != 0 && keywordEnabled[0]
 	engine := dynamicruntime.NewEngine(dynamicruntime.WithPersistence(repo))
-	svc.SetProfileExecutionResolver(agentruntime.NewProfileExecutionResolver(nil, engine, true))
+	svc.SetProfileExecutionResolver(agentruntime.NewProfileExecutionResolver(nil, engine, keywordOn))
 	decision := seedClaimedDynamicRoute(t, ctx, repo, engine, sessionID, "")
 
 	downstream := &dynamicTaskDownstream{

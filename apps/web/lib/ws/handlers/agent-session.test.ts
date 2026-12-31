@@ -426,14 +426,14 @@ function assertRealStoreActivityRouting() {
     makeActivityMessage({ task_id: "t-1", session_id: "s-1", foreground_activity: "background" }),
   );
   expect(store.getState().taskSessions.items["s-1"].foreground_activity).toBe("background");
-  expect(deriveSessionInputMode(store.getState().taskSessions.items["s-1"])).toBe("direct");
+  expect(deriveSessionInputMode(store.getState().taskSessions.items["s-1"])).toBe("queue");
   expect(store.getState().taskSessions.items["s-2"].foreground_activity).toBe("background");
 
   handler(
     makeActivityMessage({ task_id: "t-1", session_id: "s-1", foreground_activity: "generating" }),
   );
   expect(deriveSessionInputMode(store.getState().taskSessions.items["s-1"])).toBe("queue");
-  expect(deriveSessionInputMode(store.getState().taskSessions.items["s-2"])).toBe("direct");
+  expect(deriveSessionInputMode(store.getState().taskSessions.items["s-2"])).toBe("queue");
 }
 
 // eslint-disable-next-line max-lines-per-function -- state transition contracts use the shared store fixture.
@@ -2117,7 +2117,7 @@ describe("session.activity_changed handler — fine-grained busy signal", () => 
   });
 
   it(
-    "drives the selected session queue→direct→queue in the real store without affecting peers",
+    "keeps a RUNNING session queued across activity changes without affecting peers",
     assertRealStoreActivityRouting,
   );
 

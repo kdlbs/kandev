@@ -162,13 +162,17 @@ func (r *CircuitRegistry) Open(key string, until time.Time, code routingerr.Code
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.flushPendingLocked(key)
-	if r.circuits[key].held() {
+	previous := r.circuits[key]
+	if previous.held() {
 		// A timed suspension never replaces an owner-release hold.
 		return
 	}
 	r.circuits[key] = circuit{
 		state: CircuitOpen, until: until, code: code,
 		updatedAt: r.now().UTC(), observation: r.nextObservationLocked(),
+	}
+	if previous.state != CircuitOpen {
+		recordResourceCircuitOpened(r.logger, key, code)
 	}
 	_ = r.persistSnapshotLocked(key)
 }
@@ -202,6 +206,9 @@ func (r *CircuitRegistry) OpenPreservingDeadline(key string, until time.Time, co
 		state: CircuitOpen, until: until, code: code,
 		probeUntil: probeUntil, updatedAt: now.UTC(), observation: r.nextObservationLocked(),
 	}
+	if previous.state != CircuitOpen {
+		recordResourceCircuitOpened(r.logger, key, code)
+	}
 	_ = r.persistSnapshotLocked(key)
 }
 
@@ -233,6 +240,7 @@ func (r *CircuitRegistry) Hold(key string, code routingerr.Code) (bool, error) {
 			updatedAt: r.now().UTC(), observation: r.nextObservationLocked(),
 		}
 		established = true
+		recordResourceCircuitOpened(r.logger, key, code)
 	}
 	return established, r.persistSnapshotLocked(key)
 }
@@ -257,6 +265,7 @@ func (r *CircuitRegistry) ReleaseHold(key string) (bool, error) {
 		r.circuits[key] = entry
 		return false, err
 	}
+	recordResourceCircuitClosed(r.logger, key, "released")
 	return true, nil
 }
 
@@ -351,6 +360,7 @@ func (r *CircuitRegistry) CloseTimed(key string, observation uint64) bool {
 	entry.updatedAt = r.now().UTC()
 	r.circuits[key] = entry
 	_ = r.persistSnapshotLocked(key)
+	recordResourceCircuitClosed(r.logger, key, "healthy_turn")
 	return true
 }
 
@@ -392,6 +402,7 @@ func (r *CircuitRegistry) AcquireProbe(key string, duration time.Duration) (Prob
 	entry.updatedAt = now.UTC()
 	r.circuits[key] = entry
 	_ = r.persistSnapshotLocked(key)
+	recordRouteProbe(r.logger, key, "acquired")
 	return lease, true
 }
 
@@ -429,6 +440,12 @@ func (r *CircuitRegistry) ReleaseProbe(lease ProbeLease, success bool, backoff t
 	}
 	entry.updatedAt = now.UTC()
 	r.circuits[lease.Key] = entry
+	if success {
+		recordResourceCircuitClosed(r.logger, lease.Key, "probe_success")
+		recordRouteProbe(r.logger, lease.Key, "success")
+	} else if backoff > 0 {
+		recordRouteProbe(r.logger, lease.Key, "failure")
+	}
 	_ = r.persistSnapshotLocked(lease.Key)
 }
 

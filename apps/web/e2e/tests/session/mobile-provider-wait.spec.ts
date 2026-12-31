@@ -6,6 +6,7 @@ import {
   openSession,
   QUEUED_PROMPT,
   replyCount,
+  seedHeldProfileWait,
   seedProviderLimit,
 } from "../../helpers/provider-wait";
 
@@ -51,4 +52,24 @@ test("Try now is touch-safe and delivers the queued message", async ({
   } finally {
     await releaseFeature();
   }
+});
+
+test("a held account shows touch-safe settings guidance without Try now", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const held = await seedHeldProfileWait(apiClient, seedData, "Mobile provider wait");
+  const session = await openSession(testPage, held.taskId);
+  const notice = session.activeChat().getByTestId("provider-wait-notice");
+  await expect(notice).toBeVisible({ timeout: 30_000 });
+  await expect(notice).toHaveAttribute("data-kind", "hold");
+  await expect(notice).toContainText("until the account hold is released");
+  await expect(notice.getByRole("button", { name: "Try now" })).toHaveCount(0);
+  const link = notice.getByRole("link", { name: "View held profiles" });
+  await expect(link).toHaveAttribute("href", "/settings/agents");
+  const box = await link.boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  await assertNoDocumentHorizontalOverflow(testPage, "mobile provider hold notice");
+  expect((await apiClient.listSessionMessages(held.sessionId)).messages).toHaveLength(0);
 });

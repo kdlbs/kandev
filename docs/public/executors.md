@@ -1183,7 +1183,7 @@ Enrollment failures identify the destination or bastion when that information is
 
 Select **Delete** beside **Edit** on a saved item, then confirm. Connections and identities cannot be deleted while referenced. An identity’s details show the connections, executors, and retained sessions that use it, including connections reached through a bastion. Open the linked management pages to resolve those dependencies before retrying deletion. Transport changes are blocked while live or recoverable sessions depend on either hop; display-name edits remain available. Changing a host key requires independent verification and a new explicit trust action.
 
-To disable SSH executors, turn off **SSH Connection Manager** in **Settings > System > Feature Toggles** and restart, or set `KANDEV_FEATURES_SSH_CONNECTION_MANAGER=false` and restart. Local conversion still runs. The switch blocks SSH executor connections, including remote recovery and cleanup, until you enable it again.
+To disable SSH executors, turn off **SSH Connection Manager** in **Settings > System > Installation controls** and restart, or set `KANDEV_FEATURES_SSH_CONNECTION_MANAGER=false` and restart. Local conversion still runs. The switch blocks SSH executor connections, including remote recovery and cleanup, until you enable it again. It is on by default in every shipped profile and remains independent of other installation controls.
 
 ### SSH workload settings
 

@@ -32,7 +32,6 @@
   "collapseClarification": "摺疊澄清",
   "collapseMessage": "摺疊訊息",
   "collapseQueuedMessages": "摺疊排隊中的訊息",
-  "composerSteerPlaceholder": "立即傳送；將送入正在進行的回合",
   "configChatPlaceholder": "詢問任何關於你設定的問題…",
   "configurationChat": "設定聊天",
   "configurationChatDescription": "讓代理程式更新 Kandev 設定、工作流程、代理程式設定檔和 MCP 設定。",

@@ -3,6 +3,7 @@ package dynamic
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -22,18 +23,74 @@ type DownstreamLaunch struct {
 	Prompt             string
 	PriorACPSession    string
 	Continuation       Continuation
+	Options            any
 }
 
 type DownstreamExecution struct {
 	ID                 string
 	ExecutionProfileID string
 	ACPSessionID       string
+	RouteGeneration    int64
+	LogicalProfileID   string
 }
 
 type DownstreamRuntime interface {
 	Launch(context.Context, DownstreamLaunch) (DownstreamExecution, error)
-	Resume(context.Context, string, string) error
-	Stop(context.Context, string, string) error
+	Resume(context.Context, DownstreamResume) (DownstreamExecution, error)
+	Stop(context.Context, DownstreamStop) error
+}
+
+// DownstreamResume carries the fenced execution and caller launch options to
+// the concrete runtime. The conductor owns option forwarding and generation
+// validation; the downstream only resumes the named execution.
+type DownstreamResume struct {
+	SessionID  string
+	Execution  DownstreamExecution
+	Generation int64
+	Prompt     string
+	Options    any
+}
+
+// ConductorResume is the generation-fenced resume request accepted by the
+// conductor. ExpectedGeneration and ExecutionID are checked against durable
+// route state and the active or restored execution before the downstream call.
+type ConductorResume struct {
+	SessionID          string
+	ExecutionID        string
+	ExecutionProfileID string
+	ExpectedGeneration int64
+	Prompt             string
+	Options            any
+}
+
+// DownstreamStop is the generation-fenced stop request the conductor sends to
+// a concrete runtime. The conductor owns resolving and fencing the execution;
+// the downstream only performs the process stop for the named execution.
+type DownstreamStop struct {
+	SessionID          string
+	ExecutionID        string
+	ExecutionProfileID string
+	Generation         int64
+	Reason             string
+	Force              bool
+	ExecutionOnly      bool
+	Options            any
+}
+
+// ConductorStop carries the caller's fencing identity for one session stop.
+// ExpectedGeneration and ExecutionID are checked against the active or durable
+// execution before any downstream stop is issued.
+type ConductorStop struct {
+	SessionID          string
+	ExecutionID        string
+	ExecutionProfileID string
+	ExpectedGeneration int64
+	Reason             string
+	Force              bool
+	// ExecutionOnly stops the concrete runtime without cancelling the logical
+	// session, used for predecessor teardown before a successor launch.
+	ExecutionOnly bool
+	Options       any
 }
 
 // DownstreamExecutionLoader restores the concrete execution identity after a
@@ -57,6 +114,12 @@ func WithContinuationPersistence(persistence ContinuationPersistence) ConductorO
 	return func(conductor *Conductor) { conductor.continuationPersistence = persistence }
 }
 
+// WithLifecycleObserver installs a projection hook called after a fenced
+// lifecycle transition changes the durable route state.
+func WithLifecycleObserver(observer LifecycleObserver) ConductorOption {
+	return func(conductor *Conductor) { conductor.lifecycleObserver = observer }
+}
+
 // Conductor owns the logical session while concrete runtimes own downstream
 // process and ACP identities.
 type Conductor struct {
@@ -66,13 +129,22 @@ type Conductor struct {
 	downstream              DownstreamRuntime
 	continuationBuilder     func(context.Context, ContinuationInput) (Continuation, error)
 	continuationPersistence ContinuationPersistence
-	active                  map[string]DownstreamExecution
+	lifecycleObserver       LifecycleObserver
+	active                  map[string]activeExecution
+	subscriptions           map[string]lifecycleSubscriptionRecord
+}
+
+type activeExecution struct {
+	execution        DownstreamExecution
+	generation       int64
+	logicalProfileID string
 }
 
 func NewConductor(engine *Engine, profiles ProfileLoader, downstream DownstreamRuntime, options ...ConductorOption) *Conductor {
 	conductor := &Conductor{
 		engine: engine, profiles: profiles, downstream: downstream,
-		active: make(map[string]DownstreamExecution),
+		active:        make(map[string]activeExecution),
+		subscriptions: make(map[string]lifecycleSubscriptionRecord),
 	}
 	for _, option := range options {
 		option(conductor)
@@ -88,6 +160,7 @@ type ConductorLaunch struct {
 	Prompt             string
 	PriorACPSession    string
 	Continuation       ContinuationInput
+	Options            any
 }
 
 // ConductorSelectedLaunch hands the conductor a route that was already
@@ -102,6 +175,7 @@ type ConductorSelectedLaunch struct {
 	PriorACPSession      string
 	Continuation         ContinuationInput
 	PrebuiltContinuation *Continuation
+	Options              any
 }
 
 type ConductorResult struct {
@@ -133,9 +207,7 @@ func (c *Conductor) Launch(ctx context.Context, request ConductorLaunch) (Conduc
 	if execution.ExecutionProfileID == "" {
 		execution.ExecutionProfileID = decision.ExecutionProfileID
 	}
-	c.mu.Lock()
-	c.active[request.SessionID] = execution
-	c.mu.Unlock()
+	c.rememberExecution(ctx, request.SessionID, request.LogicalProfileID, decision, execution)
 	return ConductorResult{Decision: decision, Execution: execution, FreshRoute: true}, nil
 }
 
@@ -174,6 +246,7 @@ func (c *Conductor) LaunchSelected(ctx context.Context, request ConductorSelecte
 			Prompt:           request.Prompt,
 			PriorACPSession:  request.PriorACPSession,
 			Continuation:     request.Continuation,
+			Options:          request.Options,
 		},
 		continuation,
 	)
@@ -183,9 +256,7 @@ func (c *Conductor) LaunchSelected(ctx context.Context, request ConductorSelecte
 	if execution.ExecutionProfileID == "" {
 		execution.ExecutionProfileID = decision.ExecutionProfileID
 	}
-	c.mu.Lock()
-	c.active[request.SessionID] = execution
-	c.mu.Unlock()
+	c.rememberExecution(ctx, request.SessionID, request.LogicalProfileID, decision, execution)
 	return ConductorResult{Decision: decision, Execution: execution}, nil
 }
 
@@ -278,9 +349,13 @@ func (c *Conductor) launchWithFallback(
 			Prompt:             ContinuationPrompt(request.Prompt, currentContinuation),
 			PriorACPSession:    priorACPSession(request.PriorACPSession, decision, current),
 			Continuation:       currentContinuation,
+			Options:            request.Options,
 		})
 		if err == nil {
 			c.engine.ReleaseProbe(current, true)
+			if current.ExecutionProfileID != decision.ExecutionProfileID {
+				RecordRouteFallback(c.engine.logger, "", decision.ExecutionProfileID, current.ExecutionProfileID, "")
+			}
 			return execution, current, nil
 		}
 		// Every probe attempt has a terminal launch result. Release it before
@@ -413,44 +488,281 @@ func (c *Conductor) persistContinuation(ctx context.Context, decision RouteDecis
 }
 
 // Resume reuses a downstream ACP session only when its concrete profile owns
-// the current logical route. A caller that changes candidates must call Launch
-// with the new generation, which always creates a fresh downstream session.
-func (c *Conductor) Resume(ctx context.Context, sessionID, prompt string) error {
-	c.mu.Lock()
-	execution, ok := c.active[sessionID]
-	c.mu.Unlock()
-	if !ok {
-		loader, supportsLoading := c.downstream.(DownstreamExecutionLoader)
-		if !supportsLoading {
-			return errors.New("dynamic conductor has no active downstream execution")
-		}
-		loaded, found, err := loader.LoadExecution(ctx, sessionID)
-		if err != nil {
-			return err
-		}
-		if !found {
-			return errors.New("dynamic conductor has no active downstream execution")
-		}
-		execution = loaded
-		c.mu.Lock()
-		c.active[sessionID] = execution
-		c.mu.Unlock()
+// the current logical route and the caller's generation still owns durable
+// route state. A caller that changes candidates must call Launch with the new
+// generation, which always creates a fresh downstream session.
+func (c *Conductor) Resume(ctx context.Context, request ConductorResume) error {
+	if request.SessionID == "" {
+		return errors.New("dynamic conductor resume requires a session id")
 	}
-	if c.engine != nil && c.engine.Circuits().IsHeld(accountBlockKey(execution.ExecutionProfileID)) {
+	if c.downstream == nil {
+		return errors.New("dynamic conductor is not configured")
+	}
+	if err := c.validateResumeRouteState(ctx, request); err != nil {
+		return err
+	}
+	execution, err := c.resumeExecution(ctx, request)
+	if err != nil {
+		return err
+	}
+	profileID := firstNonEmptyString(request.ExecutionProfileID, execution.ExecutionProfileID)
+	if c.engine != nil && profileID != "" && c.engine.Circuits().IsHeld(accountBlockKey(profileID)) {
 		return ErrExecutionProfileHeld
 	}
-	return c.downstream.Resume(ctx, execution.ID, prompt)
+	return c.completeResume(ctx, request, execution, profileID)
 }
 
-func (c *Conductor) Stop(ctx context.Context, sessionID, reason string) error {
-	c.mu.Lock()
-	execution, ok := c.active[sessionID]
-	delete(c.active, sessionID)
-	c.mu.Unlock()
-	if !ok {
+func (c *Conductor) validateResumeRouteState(ctx context.Context, request ConductorResume) error {
+	if c.engine == nil || request.ExpectedGeneration <= 0 {
 		return nil
 	}
-	return c.downstream.Stop(ctx, execution.ID, reason)
+	state, ok, err := c.engine.LoadState(ctx, request.SessionID)
+	if err != nil || !ok {
+		return err
+	}
+	if state.Generation != request.ExpectedGeneration {
+		return ErrStaleGeneration
+	}
+	if request.ExecutionProfileID != "" && state.ExecutionProfileID != "" &&
+		state.ExecutionProfileID != request.ExecutionProfileID {
+		return ErrStaleGeneration
+	}
+	return nil
+}
+
+func (c *Conductor) resumeExecution(ctx context.Context, request ConductorResume) (DownstreamExecution, error) {
+	fallback := DownstreamExecution{
+		ID: request.ExecutionID, ExecutionProfileID: request.ExecutionProfileID,
+		RouteGeneration: request.ExpectedGeneration,
+	}
+	c.mu.Lock()
+	active, activeOK := c.active[request.SessionID]
+	c.mu.Unlock()
+	if activeOK {
+		if err := validateConductorExecutionFence(
+			request.ExpectedGeneration, active.generation,
+			request.ExecutionID, active.execution.ID,
+			request.ExecutionProfileID, active.execution.ExecutionProfileID,
+		); err != nil {
+			return DownstreamExecution{}, err
+		}
+		return active.execution, nil
+	}
+	loader, ok := c.downstream.(DownstreamExecutionLoader)
+	if !ok {
+		return fallback, nil
+	}
+	loaded, found, err := loader.LoadExecution(ctx, request.SessionID)
+	if err != nil || !found {
+		return fallback, err
+	}
+	if err := validateConductorExecutionFence(
+		request.ExpectedGeneration, loaded.RouteGeneration,
+		request.ExecutionID, loaded.ID,
+		request.ExecutionProfileID, loaded.ExecutionProfileID,
+	); err != nil {
+		return DownstreamExecution{}, err
+	}
+	return loaded, nil
+}
+
+func (c *Conductor) completeResume(
+	ctx context.Context, request ConductorResume, execution DownstreamExecution, profileID string,
+) error {
+	resumed, err := c.downstream.Resume(ctx, DownstreamResume{
+		SessionID: request.SessionID, Execution: execution,
+		Generation: request.ExpectedGeneration, Prompt: request.Prompt,
+		Options: request.Options,
+	})
+	if err != nil {
+		return err
+	}
+	if resumed.ID == "" {
+		resumed = execution
+	}
+	if resumed.ExecutionProfileID == "" {
+		resumed.ExecutionProfileID = profileID
+	}
+	if resumed.RouteGeneration == 0 {
+		resumed.RouteGeneration = request.ExpectedGeneration
+	}
+	c.rememberExecution(ctx, request.SessionID, resumed.LogicalProfileID, RouteDecision{
+		SessionID: request.SessionID, ExecutionProfileID: resumed.ExecutionProfileID,
+		Generation: request.ExpectedGeneration,
+	}, resumed)
+	return nil
+}
+
+// Stop resolves the session's downstream execution, fences the caller's
+// generation and execution identity against the active and durable route
+// state, removes the active ownership, and asks the downstream runtime to
+// stop only that exact execution. A stale stop cannot affect a replacement
+// generation or execution.
+func (c *Conductor) Stop(ctx context.Context, request ConductorStop) error {
+	if request.SessionID == "" {
+		return errors.New("dynamic conductor stop requires a session id")
+	}
+	if err := c.validateStopRouteState(ctx, request); err != nil {
+		return err
+	}
+	execution, generation, activeOK, active, err := c.stopExecution(ctx, request)
+	if err != nil {
+		return err
+	}
+	requestedExecutionID := request.ExecutionID
+	if requestedExecutionID == "" {
+		requestedExecutionID = execution.ID
+	}
+	profileID := firstNonEmptyString(request.ExecutionProfileID, execution.ExecutionProfileID)
+	if activeOK {
+		c.removeActiveExecution(request.SessionID, active)
+	}
+	if c.downstream == nil {
+		return errors.New("dynamic conductor is not configured")
+	}
+	err = c.downstream.Stop(ctx, DownstreamStop{
+		SessionID: request.SessionID, ExecutionID: requestedExecutionID,
+		ExecutionProfileID: profileID, Generation: request.ExpectedGeneration,
+		Reason: request.Reason, Force: request.Force, ExecutionOnly: request.ExecutionOnly,
+		Options: request.Options,
+	})
+	if err != nil && activeOK {
+		c.restoreActiveExecution(request.SessionID, active)
+	}
+	if err == nil {
+		stoppedGeneration := request.ExpectedGeneration
+		if stoppedGeneration == 0 {
+			stoppedGeneration = generation
+		}
+		c.closeLifecycleSubscription(request.SessionID, requestedExecutionID, stoppedGeneration)
+	}
+	return err
+}
+
+func (c *Conductor) validateStopRouteState(ctx context.Context, request ConductorStop) error {
+	if c.engine == nil || request.ExpectedGeneration <= 0 {
+		return nil
+	}
+	state, ok, err := c.engine.LoadState(ctx, request.SessionID)
+	if err != nil || !ok {
+		return err
+	}
+	if state.Generation != request.ExpectedGeneration {
+		return ErrStaleGeneration
+	}
+	return nil
+}
+
+func (c *Conductor) stopExecution(
+	ctx context.Context, request ConductorStop,
+) (DownstreamExecution, int64, bool, activeExecution, error) {
+	c.mu.Lock()
+	active, activeOK := c.active[request.SessionID]
+	c.mu.Unlock()
+	if activeOK {
+		if err := validateConductorExecutionFence(
+			request.ExpectedGeneration, active.generation,
+			request.ExecutionID, active.execution.ID,
+			request.ExecutionProfileID, active.execution.ExecutionProfileID,
+		); err != nil {
+			return DownstreamExecution{}, 0, false, activeExecution{}, err
+		}
+		return active.execution, active.generation, true, active, nil
+	}
+	loader, ok := c.downstream.(DownstreamExecutionLoader)
+	if !ok {
+		return DownstreamExecution{}, 0, false, activeExecution{}, nil
+	}
+	loaded, found, err := loader.LoadExecution(ctx, request.SessionID)
+	if err != nil || !found {
+		return DownstreamExecution{}, 0, false, activeExecution{}, err
+	}
+	if err := validateConductorExecutionFence(
+		request.ExpectedGeneration, loaded.RouteGeneration,
+		request.ExecutionID, loaded.ID,
+		request.ExecutionProfileID, loaded.ExecutionProfileID,
+	); err != nil {
+		return DownstreamExecution{}, 0, false, activeExecution{}, err
+	}
+	return loaded, 0, false, activeExecution{}, nil
+}
+
+func validateConductorExecutionFence(
+	expectedGeneration, actualGeneration int64,
+	expectedExecutionID, actualExecutionID string,
+	expectedProfileID, actualProfileID string,
+) error {
+	if expectedGeneration > 0 && actualGeneration > 0 && actualGeneration != expectedGeneration {
+		return ErrStaleGeneration
+	}
+	if expectedExecutionID != "" && actualExecutionID != "" && actualExecutionID != expectedExecutionID {
+		return fmt.Errorf("%w: active execution %q request %q", ErrStaleGeneration, actualExecutionID, expectedExecutionID)
+	}
+	if expectedProfileID != "" && actualProfileID != "" && actualProfileID != expectedProfileID {
+		return ErrStaleGeneration
+	}
+	return nil
+}
+
+func (c *Conductor) removeActiveExecution(sessionID string, active activeExecution) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	current, still := c.active[sessionID]
+	if still && current.execution.ID == active.execution.ID && current.generation == active.generation {
+		delete(c.active, sessionID)
+	}
+}
+
+func (c *Conductor) restoreActiveExecution(sessionID string, active activeExecution) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, still := c.active[sessionID]; !still {
+		c.active[sessionID] = active
+	}
+}
+
+// Close releases every downstream lifecycle subscription without disabling
+// future launches. A later Launch or Resume attaches a fresh subscription.
+func (c *Conductor) Close() error {
+	c.mu.Lock()
+	subscriptions := c.subscriptions
+	c.subscriptions = make(map[string]lifecycleSubscriptionRecord)
+	c.mu.Unlock()
+	var joined error
+	for _, record := range subscriptions {
+		if record.subscription != nil {
+			joined = errors.Join(joined, record.subscription.Close())
+		}
+	}
+	return joined
+}
+
+func (c *Conductor) rememberExecution(ctx context.Context, sessionID, logicalProfileID string, decision RouteDecision, execution DownstreamExecution) {
+	if execution.ExecutionProfileID == "" {
+		execution.ExecutionProfileID = decision.ExecutionProfileID
+	}
+	c.mu.Lock()
+	previous := c.subscriptions[sessionID]
+	delete(c.subscriptions, sessionID)
+	c.active[sessionID] = activeExecution{
+		execution:        execution,
+		generation:       decision.Generation,
+		logicalProfileID: logicalProfileID,
+	}
+	c.mu.Unlock()
+	if previous.subscription != nil {
+		_ = previous.subscription.Close()
+	}
+	c.subscribeLifecycle(ctx, sessionID, decision.Generation, execution)
+}
+
+func firstNonEmptyString(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 func (c *Conductor) AcceptsGeneration(sessionID string, generation int64) bool {

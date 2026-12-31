@@ -3,8 +3,6 @@ package lifecycle
 import (
 	"context"
 	"testing"
-
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
 func TestCompletionPolicyDispatch(t *testing.T) {
@@ -34,29 +32,5 @@ func TestCompletionPolicyDispatch(t *testing.T) {
 	e.IsPassthrough = true
 	if got := sm.withCompletionGuidance(t.Context(), e, "follow up"); got != "follow up" {
 		t.Fatal(got)
-	}
-}
-
-func TestCompletionGuidanceCommandFrames(t *testing.T) {
-	h := newSteerHarness(t)
-	h.mgr.SetCompletionGuidance(func(context.Context, string, string, string) string { return "guidance" })
-	sm := h.mgr.sessionManager
-	if err := sm.callAgentctlPrompt(h.ctx, h.exec, "/model mock-smart", nil, 1, false, ""); err != nil {
-		t.Fatal(err)
-	}
-	if got := h.probe.next(t); got.text != "/model mock-smart" {
-		t.Fatal(got)
-	}
-	done := h.startForegroundTurn(t, 1)
-	_, err := sm.SendPromptSteerWithDispatchCallback(h.ctx, h.exec, "/compact", false, nil, true, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := h.probe.next(t); got.text != "/compact" || !got.steer {
-		t.Fatal(got)
-	}
-	h.mgr.handleAgentEvent(h.exec, streams.AgentEvent{Type: streams.EventTypeComplete, PromptGeneration: 1, Data: map[string]any{"stop_reason": "end_turn"}})
-	if err := <-done; err != nil {
-		t.Fatal(err)
 	}
 }

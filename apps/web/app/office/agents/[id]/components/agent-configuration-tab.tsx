@@ -13,14 +13,12 @@ import { selectOfficeAgentProfiles } from "@/lib/state/slices/office/selectors";
 import { updateAgentProfile } from "@/lib/api/domains/office-api";
 import { ApiError } from "@/lib/api/client";
 import type { AgentProfile, AgentRole } from "@/lib/state/slices/office/types";
-import { AgentRoutingCard } from "./agent-routing-card";
 import { reportsToOptions } from "./reports-to-options";
 import { useTranslation } from "react-i18next";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { AgentSelector } from "@/components/task-create-dialog-selectors";
 import { useAgentProfileOptions } from "@/components/task-create-dialog-options";
 import { useSettingsData } from "@/hooks/domains/settings/use-settings-data";
-import { useFeature } from "@/hooks/domains/features/use-feature";
 
 type AgentConfigurationTabProps = {
   agent: AgentProfile;
@@ -116,7 +114,6 @@ export function AgentConfigurationTab({ agent }: AgentConfigurationTabProps) {
   const meta = useAppStore((s) => s.office.meta);
   const allOfficeAgents = useAppStore(selectOfficeAgentProfiles);
   const allExecutionProfiles = useAppStore((s) => s.agentProfiles.items);
-  const dynamicRoutingEnabled = useFeature("dynamicAgentRouting");
   useSettingsData(true);
 
   const roles =
@@ -132,16 +129,15 @@ export function AgentConfigurationTab({ agent }: AgentConfigurationTabProps) {
     () => (form.role === "ceo" ? [] : reportsToOptions(allOfficeAgents, agent.id)),
     [allOfficeAgents, agent.id, form.role],
   );
-  const dynamicExecutionProfiles = useMemo(
-    () =>
-      allExecutionProfiles.filter(
-        (profile) =>
-          profile.kind === "dynamic" &&
-          (!profile.workspace_id || profile.workspace_id === agent.workspaceId),
-      ),
-    [agent.workspaceId, allExecutionProfiles],
-  );
-  const executionProfileOptions = useAgentProfileOptions(dynamicExecutionProfiles);
+  const executionProfiles = useMemo(() => {
+    const officeIdentityIds = new Set<string>(allOfficeAgents.map((identity) => identity.id));
+    return allExecutionProfiles.filter(
+      (profile) =>
+        !officeIdentityIds.has(profile.id) &&
+        (!profile.workspace_id || profile.workspace_id === agent.workspaceId),
+    );
+  }, [agent.workspaceId, allExecutionProfiles, allOfficeAgents]);
+  const executionProfileOptions = useAgentProfileOptions(executionProfiles);
 
   return (
     <div className="space-y-4 mt-4" data-testid="agent-configuration-tab">
@@ -163,13 +159,12 @@ export function AgentConfigurationTab({ agent }: AgentConfigurationTabProps) {
         executorTypes={executorTypes}
         executionProfileId={form.executionAgentProfileId}
         executionProfileOptions={executionProfileOptions}
-        showExecutionProfile={dynamicRoutingEnabled}
+        showExecutionProfile={true}
         onBudgetChange={(v) => patch({ budgetMonthlyCents: v })}
         onMaxConcurrentChange={(v) => patch({ maxConcurrentSessions: v })}
         onExecutorChange={(v) => patch({ executorType: v })}
         onExecutionProfileChange={(v) => patch({ executionAgentProfileId: v })}
       />
-      <AgentRoutingCard agentId={agent.id} />
       {dirty && (
         <div className="flex justify-end">
           <Button onClick={handleSave} disabled={saving} className="cursor-pointer">

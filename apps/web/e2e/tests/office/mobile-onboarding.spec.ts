@@ -9,9 +9,8 @@ import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-asserti
 
 const SETUP_ROUTE = "/office/setup?mode=new";
 const STEP_0_HEADING = "Set up your Office workspace";
-const STEP_1_HEADING = "Setup tier agent profiles";
-const STEP_2_HEADING = "Create your coordinator agent";
-const STEP_3_HEADING = "Give your CEO something to do";
+const STEP_1_HEADING = "Create your coordinator agent";
+const STEP_2_HEADING = "Give your CEO something to do";
 
 test.describe("Office onboarding — mobile layout", () => {
   test("setup wizard does not overflow horizontally on Pixel 5", async ({
@@ -58,7 +57,7 @@ test.describe("Office onboarding — mobile layout", () => {
     await expect(testPage).toHaveURL((url) => url.pathname === "/office", { timeout: 10_000 });
   });
 
-  test("tier profile step (Step 1) fits within the viewport horizontally", async ({
+  test("agent profile step (Step 1) fits within the viewport horizontally", async ({
     testPage,
     officeSeed: _,
   }) => {
@@ -66,9 +65,9 @@ test.describe("Office onboarding — mobile layout", () => {
     await expect(testPage.getByRole("heading", { name: STEP_0_HEADING })).toBeVisible();
     await testPage.getByRole("button", { name: /next/i }).click();
     await expect(testPage.getByRole("heading", { name: STEP_1_HEADING })).toBeVisible();
-    await expect(testPage.getByText("Agent tier profiles")).toBeVisible();
+    await expect(testPage.getByText("CLI agent profile")).toBeVisible();
 
-    await assertNoDocumentHorizontalOverflow(testPage, "tier profile step (Step 1)");
+    await assertNoDocumentHorizontalOverflow(testPage, "agent profile step (Step 1)");
 
     const viewport = testPage.viewportSize();
     expect(viewport).not.toBeNull();
@@ -89,7 +88,7 @@ test.describe("Office onboarding — mobile layout", () => {
     }
   });
 
-  test("tier profile step (Step 1) heading and Next button are reachable on mobile", async ({
+  test("agent profile step (Step 1) heading and Next button are reachable on mobile", async ({
     testPage,
     officeSeed: _,
   }) => {
@@ -141,7 +140,7 @@ test.describe("Office onboarding — mobile layout", () => {
     });
   });
 
-  test("task step (Step 3) starter brief fits horizontally on mobile", async ({
+  test("task step (Step 2) starter brief fits horizontally on mobile", async ({
     testPage,
     officeSeed: _,
   }) => {
@@ -150,17 +149,15 @@ test.describe("Office onboarding — mobile layout", () => {
     await testPage.getByRole("button", { name: /next/i }).click();
     await expect(testPage.getByRole("heading", { name: STEP_1_HEADING })).toBeVisible();
     await testPage.getByRole("button", { name: /next/i }).click();
-    await expect(testPage.getByRole("heading", { name: STEP_2_HEADING })).toBeVisible();
-    await testPage.getByRole("button", { name: /next/i }).click();
 
-    await expect(testPage.getByRole("heading", { name: STEP_3_HEADING })).toBeVisible();
+    await expect(testPage.getByRole("heading", { name: STEP_2_HEADING })).toBeVisible();
     await expect(testPage.getByLabel("Task title")).toHaveValue("Setup Workspace");
     await expect(testPage.getByLabel("Description")).toHaveValue(
       /Create one project per repository/,
     );
     await expect(testPage.getByLabel("Description")).toHaveValue(/proposed plan/);
 
-    await assertNoDocumentHorizontalOverflow(testPage, "task step (Step 3)");
+    await assertNoDocumentHorizontalOverflow(testPage, "task step (Step 2)");
   });
 
   test("opening the agent profile combobox keeps the document within the viewport", async ({
@@ -170,8 +167,6 @@ test.describe("Office onboarding — mobile layout", () => {
     await testPage.goto(SETUP_ROUTE);
     await testPage.getByRole("button", { name: /next/i }).click();
     await expect(testPage.getByRole("heading", { name: STEP_1_HEADING })).toBeVisible();
-    await testPage.getByRole("button", { name: /next/i }).click();
-    await expect(testPage.getByRole("heading", { name: STEP_2_HEADING })).toBeVisible();
 
     await testPage.getByTestId("agent-profile-selector").click();
     // Wait for the popover to actually mount instead of sleeping — the

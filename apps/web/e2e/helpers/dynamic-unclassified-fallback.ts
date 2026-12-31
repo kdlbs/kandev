@@ -31,6 +31,8 @@ export async function createDynamicFallbackProfile(
   },
 ) {
   const seededCandidate = await apiClient.getAgentProfile(seedData.agentProfileId);
+  const uniqueCredential = () =>
+    `e2e-isolated-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   const firstCandidate = options.isolateFirstCandidate
     ? await apiClient.createAgentProfile(
         seededCandidate.agentId,
@@ -46,7 +48,10 @@ export async function createDynamicFallbackProfile(
           cli_passthrough: seededCandidate.cliPassthrough,
           cli_flags: seededCandidate.cliFlags,
           command_prefix: seededCandidate.commandPrefix,
-          env_vars: seededCandidate.envVars,
+          env_vars: [
+            ...(seededCandidate.envVars ?? []),
+            { key: "ANTHROPIC_API_KEY", value: uniqueCredential() },
+          ],
           copilot_selected_plugins: seededCandidate.copilotSelectedPlugins,
         },
       )
@@ -56,7 +61,10 @@ export async function createDynamicFallbackProfile(
     `${options.name} successor`,
     {
       model: options.successorModel ?? firstCandidate.model,
-      env_vars: options.successorEnvVars,
+      env_vars: [
+        ...(options.successorEnvVars ?? []),
+        { key: "ANTHROPIC_API_KEY", value: uniqueCredential() },
+      ],
     },
   );
   const dynamicProfile = await apiClient.createDynamicAgentProfile(options.name, [
@@ -171,6 +179,34 @@ export async function waitForRouteActionRequired(
   return current;
 }
 
+export async function expectStaleRouteActionRejected(options: {
+  apiClient: ApiClient;
+  sessionId: string;
+  action?: "retry" | "try_next" | "skip";
+  staleGeneration: number;
+  currentGeneration: number;
+  currentExecutionProfileId: string;
+  currentState?: string;
+}) {
+  const result = await options.apiClient.wsRequestResult("session.route_action", {
+    session_id: options.sessionId,
+    action: options.action ?? "retry",
+    expected_generation: options.staleGeneration,
+  });
+  expect(result.ok).toBe(false);
+  if (result.ok) throw new Error("stale dynamic route action was unexpectedly accepted");
+  expect(result.code).toBe("CONFLICT");
+  expect(result.message).toContain("stale");
+  expect(result.details).toMatchObject({
+    route: {
+      session_id: options.sessionId,
+      route_generation: options.currentGeneration,
+      execution_profile_id: options.currentExecutionProfileId,
+      state: options.currentState ?? "action_required",
+    },
+  });
+}
+
 export async function waitForDynamicRouteRecoveryControls(page: Page, sessionId: string) {
   await page.waitForFunction(
     (id) => {
@@ -228,5 +264,29 @@ export async function expectCurrentCandidate(
     agent_profile_id: logicalProfileId,
     execution_profile_id: executionProfileId,
   });
+  return current;
+}
+
+/** A keyword-only classified failure selects the successor exactly once. */
+export async function expectKeywordFallbackOnce(
+  apiClient: ApiClient,
+  taskId: string,
+  sessionId: string,
+  logicalProfileId: string,
+  successorProfileId: string,
+) {
+  const current = await expectCurrentCandidate(
+    apiClient,
+    taskId,
+    sessionId,
+    logicalProfileId,
+    successorProfileId,
+  );
+  expect(current?.route_state).toBe("active");
+  expect(current?.route_generation).toBeGreaterThanOrEqual(2);
+  const { turns } = await apiClient.listSessionTurns(sessionId);
+  expect(turns).toHaveLength(2);
+  expect(turns.filter((turn) => turn.metadata?.error_terminated === true)).toHaveLength(1);
+  expect(turns.every((turn) => Boolean(turn.completed_at))).toBe(true);
   return current;
 }

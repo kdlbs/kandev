@@ -5,6 +5,10 @@ import type { BackendContext } from "../../fixtures/backend";
 import type { ApiClient } from "../../helpers/api-client";
 import { OfficeApiClient } from "../../helpers/office-api-client";
 import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
+import {
+  useCoordinatorParentLevel,
+  type CoordinatorParentLevel,
+} from "../../helpers/coordinator-level";
 import { assertTarget, openPicker } from "./integrated-control-helpers";
 
 type Context = {
@@ -53,10 +57,9 @@ async function toggleRunning(page: Page, mobile: boolean, toggle: Locator) {
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
 
-async function officeScope(context: Context, mobile: boolean) {
+async function officeScope(context: Context, mobile: boolean, level: CoordinatorParentLevel) {
   const { testPage: page, backend, apiClient, seedData } = context;
-  const release = await backend.useEnv({
-    KANDEV_FEATURES_INTEGRATED_CONTROL: "false",
+  const release = await useCoordinatorParentLevel(backend, level, {
     KANDEV_FEATURES_OFFICE: "true",
   });
   const suffix = Date.now().toString(36);
@@ -143,10 +146,14 @@ async function officeScope(context: Context, mobile: boolean) {
   }
 }
 
-async function attentionAndRunning(context: Context, mobile: boolean, prCapture: PrAssetCapture) {
+async function attentionAndRunning(
+  context: Context,
+  mobile: boolean,
+  prCapture: PrAssetCapture,
+  level: CoordinatorParentLevel,
+) {
   const { testPage: page, backend, apiClient, seedData } = context;
-  const release = await backend.useEnv({
-    KANDEV_FEATURES_INTEGRATED_CONTROL: "false",
+  const release = await useCoordinatorParentLevel(backend, level, {
     KANDEV_FEATURES_OFFICE: "false",
   });
   const suffix = Date.now().toString(36);
@@ -327,10 +334,14 @@ async function retryRunningDetails(page: Page, running: Locator, mobile: boolean
   return details;
 }
 
-async function quietAndFailure(context: Context, mobile: boolean, prCapture: PrAssetCapture) {
+async function quietAndFailure(
+  context: Context,
+  mobile: boolean,
+  prCapture: PrAssetCapture,
+  level: CoordinatorParentLevel,
+) {
   const { testPage: page, backend, apiClient, seedData } = context;
-  const release = await backend.useEnv({
-    KANDEV_FEATURES_INTEGRATED_CONTROL: "false",
+  const release = await useCoordinatorParentLevel(backend, level, {
     KANDEV_FEATURES_OFFICE: "false",
   });
   const { other } = await kanbanBoards(apiClient, seedData);
@@ -400,36 +411,46 @@ async function quietAndFailure(context: Context, mobile: boolean, prCapture: PrA
 }
 
 export function kanbanOverviewOfficeScopeCase(mobile: boolean) {
-  test("scopes Kanban overview and activity to eligible boards when Office is enabled", async ({
+  test("scopes Kanban overview and activity to eligible boards when Office and Coordinator are disabled", async ({
     testPage,
     backend,
     apiClient,
     seedData,
   }) => {
-    await officeScope({ testPage, backend, apiClient, seedData }, mobile);
+    await officeScope({ testPage, backend, apiClient, seedData }, mobile, "disabled");
   });
 }
 
 export function kanbanOverviewAttentionAndRunningCase(mobile: boolean) {
-  test("leads with attention tasks and expands distinct running tasks", async ({
+  test("leads with attention tasks and expands distinct running tasks at the E2E default Coordinator level", async ({
     testPage,
     backend,
     apiClient,
     seedData,
     prCapture,
   }) => {
-    await attentionAndRunning({ testPage, backend, apiClient, seedData }, mobile, prCapture);
+    await attentionAndRunning(
+      { testPage, backend, apiClient, seedData },
+      mobile,
+      prCapture,
+      "default",
+    );
   });
 }
 
 export function kanbanOverviewQuietAndFailureCase(mobile: boolean) {
-  test("shows quiet states only from complete reads and recovers after a failed board", async ({
+  test("shows quiet states only from complete reads and recovers after a failed board at Proposals", async ({
     testPage,
     backend,
     apiClient,
     seedData,
     prCapture,
   }) => {
-    await quietAndFailure({ testPage, backend, apiClient, seedData }, mobile, prCapture);
+    await quietAndFailure(
+      { testPage, backend, apiClient, seedData },
+      mobile,
+      prCapture,
+      "proposals",
+    );
   });
 }

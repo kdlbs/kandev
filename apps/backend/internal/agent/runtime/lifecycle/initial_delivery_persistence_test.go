@@ -30,7 +30,9 @@ func TestInitialPromptPersistsCanonicalSubmissionBeforeDispatch(t *testing.T) {
 		require.Equal(t, "initial instruction", payload.Text)
 		require.Equal(t, journal.SubmissionHash(stored.Payload), stored.PayloadHash)
 	}
-	_, err := sm.sendPrompt(ctx, execution, "initial instruction", false, nil, true, sendPromptCallbacks{deliverySubmissionID: id}, false)
+	_, err := sm.sendPrompt(
+		ctx, execution, "initial instruction", false, nil, true, sendPromptCallbacks{deliverySubmissionID: id},
+	)
 	require.NoError(t, err)
 	require.True(t, reached)
 }
@@ -50,8 +52,9 @@ func TestInitialPromptUsesCanonicalSubmissionAdmittedByItsCallback(t *testing.T)
 		})
 		return err
 	}
-	_, err := sm.sendPrompt(ctx, execution, "initial instruction", false, nil, true,
-		sendPromptCallbacks{beforeAdmission: admit, deliverySubmissionID: "first-message"}, false)
+	_, err := sm.sendPrompt(
+		ctx, execution, "initial instruction", false, nil, true, sendPromptCallbacks{beforeAdmission: admit, deliverySubmissionID: "first-message"},
+	)
 	require.NoError(t, err)
 	require.True(t, reached, "the admitted first instruction must reach native dispatch")
 	stored, err := repo.GetAgentDeliverySubmission(ctx, "prompt:first-message")
@@ -59,8 +62,9 @@ func TestInitialPromptUsesCanonicalSubmissionAdmittedByItsCallback(t *testing.T)
 	require.Equal(t, "first-message", stored.DispatchAttemptID)
 	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "end_turn", PromptGeneration: execution.promptGenerationSnapshot()}
 	reached = false
-	_, err = sm.sendPrompt(ctx, execution, "initial instruction", false, nil, true,
-		sendPromptCallbacks{beforeAdmission: admit, deliverySubmissionID: "first-message"}, false)
+	_, err = sm.sendPrompt(
+		ctx, execution, "initial instruction", false, nil, true, sendPromptCallbacks{beforeAdmission: admit, deliverySubmissionID: "first-message"},
+	)
 	require.Error(t, err, "a caller callback cannot authorize a repeated runtime dispatch")
 	require.False(t, reached)
 }
@@ -95,7 +99,9 @@ func TestInitialPromptNeverReusesUnownedCanonicalSubmission(t *testing.T) {
 			if test.callback {
 				callbacks.beforeAdmission = func(context.Context, string, []v1.MessageAttachment) error { return nil }
 			}
-			_, err = sm.sendPrompt(ctx, execution, "initial instruction", false, nil, true, callbacks, false)
+			_, err = sm.sendPrompt(
+				ctx, execution, "initial instruction", false, nil, true, callbacks,
+			)
 			require.Error(t, err)
 			require.False(t, reached)
 		})
@@ -115,8 +121,9 @@ func TestInitialPromptUsesCanonicalSubmissionFromLaunchHandoff(t *testing.T) {
 	require.NoError(t, err)
 	reached := false
 	sm.beforePromptDispatchHook = func() { reached = true }
-	_, err = sm.sendPrompt(ctx, execution, "initial instruction", false, nil, true,
-		sendPromptCallbacks{deliverySubmissionID: "first-message"}, false)
+	_, err = sm.sendPrompt(
+		ctx, execution, "initial instruction", false, nil, true, sendPromptCallbacks{deliverySubmissionID: "first-message"},
+	)
 	require.NoError(t, err)
 	require.True(t, reached)
 }

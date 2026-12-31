@@ -157,11 +157,8 @@ type PromptRequest struct {
 	// immutable submission identity across the transport boundary. It is not
 	// part of the payload hash and is ignored by legacy peers.
 	DeliverySubmissionID string `json:"delivery_submission_id,omitempty"`
-	// Steer asks for delivery into a turn that is still generating rather than
-	// waiting for it to end. Honored only when the adapter implements
-	// SteerablePrompter and the connected agent advertised the capability;
-	// otherwise it degrades silently to an ordinary prompt, which is the
-	// specified behavior for an agent that cannot steer.
+	// Steer is accepted from legacy clients for wire compatibility and ignored;
+	// every prompt uses the ordinary serialized path.
 	Steer bool `json:"steer,omitempty"`
 }
 
@@ -1488,7 +1485,6 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "invalid request: "+err.Error(), nil)
 		return resp
 	}
-
 	adapter := s.procMgr.GetAdapter()
 	if adapter == nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "agent not running", nil)
@@ -1527,17 +1523,11 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 		})
 		return resp
 	}
-	// A steer is part of the already-admitted foreground generation. It is
-	// deliberately allowed to overlap that generation, so the predecessor's
-	// in-flight submission must not block the concurrent ACP prompt. The
-	// predecessor remains the durable owner of the shared turn and its terminal
-	// event settles the journal entry. Independent prompts still fail closed
-	// until unresolved delivery has been reconciled.
-	if resp := unresolvedDeliveryResponse(msg, deliveryCapability, req.Steer); resp != nil {
+	if resp := unresolvedDeliveryResponse(msg, deliveryCapability); resp != nil {
 		return resp
 	}
 
-	preparation := s.prepareWSPromptAdmission(ctx, msg, adapter, req, deliveryCapability.Durable, req.Steer && promptSteerSupported(adapter))
+	preparation := s.prepareWSPromptAdmission(ctx, msg, adapter, req, deliveryCapability.Durable)
 	if preparation.response != nil {
 		return preparation.response
 	}
@@ -1555,7 +1545,7 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 	s.procMgr.CancelForegroundPermissions()
 
 	submissionID := ""
-	if deliveryCapability.Durable && !req.Steer {
+	if deliveryCapability.Durable {
 		var resp *ws.Message
 		submissionID, resp = s.admitDurablePrompt(ctx, msg, req)
 		if resp != nil {
@@ -1565,11 +1555,7 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 			return resp
 		}
 	}
-	// A steer shares the foreground generation and its predecessor's durable
-	// submission. It must enter the ACP prompt path directly; attempting to
-	// dispatch an empty replacement submission would either trip the journal's
-	// ownership checks or silently skip the steer.
-	durableDelivery := deliveryCapability.Durable && !req.Steer
+	durableDelivery := deliveryCapability.Durable
 
 	// Start prompt processing asynchronously.
 	// Completion is signaled via the WebSocket complete event, not this response.
@@ -1662,8 +1648,8 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 	return resp
 }
 
-func unresolvedDeliveryResponse(msg *ws.Message, capability journal.StorageCapability, steer bool) *ws.Message {
-	if steer || !capability.Durable || !capability.Unresolved {
+func unresolvedDeliveryResponse(msg *ws.Message, capability journal.StorageCapability) *ws.Message {
+	if !capability.Durable || !capability.Unresolved {
 		return nil
 	}
 	resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, "durable delivery requires reconciliation before a new prompt", map[string]interface{}{
@@ -1742,14 +1728,13 @@ func durableSubmissionResponse(msg *ws.Message, submission journal.Submission) *
 
 // promptSubmissionPayload excludes transport correlation fields from the
 // immutable submission hash. A reconnect can allocate a new prompt generation
-// while preserving the same prompt, attachments, and steering intent.
+// while preserving the same prompt and attachments.
 func promptSubmissionPayload(req PromptRequest) ([]byte, error) {
 	return json.Marshal(struct {
 		Text        string                 `json:"text"`
 		Attachments []v1.MessageAttachment `json:"attachments,omitempty"`
-		Steer       bool                   `json:"steer,omitempty"`
 	}{
-		Text: strings.TrimPrefix(req.Text, req.WorkflowPrefix), Attachments: req.Attachments, Steer: req.Steer,
+		Text: strings.TrimPrefix(req.Text, req.WorkflowPrefix), Attachments: req.Attachments,
 	})
 }
 
@@ -2221,11 +2206,6 @@ func providerErrorContext(agentAdapter adapter.AgentAdapter) (providerID, modelI
 	return provider.ProviderErrorContext()
 }
 
-// promptOrSteer routes a prompt to the steering path when the caller asked for it
-// and the adapter can actually do it. An adapter that does not implement
-// SteerablePrompter, or a connected agent that never advertised the capability,
-// falls back to the ordinary prompt — the message still reaches the agent, just
-// at the next turn boundary, which is exactly today's behavior.
 type promptAdmissionPreparation struct {
 	run           func(context.Context) error
 	abort         func()
@@ -2240,17 +2220,16 @@ func (s *Server) prepareWSPromptAdmission(
 	adpt adapter.AgentAdapter,
 	req PromptRequest,
 	durable bool,
-	steerSupported bool,
 ) promptAdmissionPreparation {
 	pendingCanvas := s.pendingCanvasGuidance.Load()
 	prepared, guided := preparePromptRequest(req, pendingCanvas)
 	preparation := promptAdmissionPreparation{pendingCanvas: pendingCanvas, canvasGuided: guided}
 	admitter, ok := promptAdmitterFor(adpt)
-	if !ok || steerSupported {
+	if !ok {
 		return preparation
 	}
 	admissionCtx := ctx
-	if durable && !req.Steer {
+	if durable {
 		admissionCtx = streams.WithPromptSubmissionID(admissionCtx, promptSubmissionID(req, msg.ID))
 	}
 	run, abort, err := admitter.AdmitPrompt(
@@ -2277,22 +2256,4 @@ func (s *Server) prepareWSPromptAdmission(
 func promptAdmitterFor(adpt adapter.AgentAdapter) (adapter.PromptAdmitter, bool) {
 	admitter, ok := adpt.(adapter.PromptAdmitter)
 	return admitter, ok
-}
-
-func promptSteerSupported(adpt adapter.AgentAdapter) bool {
-	steerable, ok := adpt.(adapter.SteerablePrompter)
-	return ok && steerable.SupportsSteering()
-}
-
-func promptOrSteer(
-	ctx context.Context,
-	adpt adapter.AgentAdapter,
-	req PromptRequest,
-) error {
-	if req.Steer && promptSteerSupported(adpt) {
-		return adpt.(adapter.SteerablePrompter).PromptSteer(
-			ctx, req.Text, req.Attachments, req.PromptGeneration,
-		)
-	}
-	return adpt.Prompt(ctx, req.Text, req.Attachments, req.PromptGeneration)
 }

@@ -514,11 +514,8 @@ type TaskSessionDTO struct {
 	// RecoverySummary mirrors the verified remote continuity projection. It is
 	// revisioned by backend generation and never persisted in this shape.
 	RecoverySummary *RecoverySummaryDTO `json:"recovery_summary,omitempty"`
-	// SupportsSteering is true when a send right now would be delivered into the
-	// still-generating turn (mid-turn steering) rather than blocked/queued.
-	// Derived live at serialization from the connected agent's negotiated
-	// capability plus the runtime flag; never persisted (see mid-turn-steering
-	// spec). The composer uses it to promise delivery, not folding.
+	// SupportsSteering remains an optional wire field for compatibility. The
+	// concurrent steering experiments are withdrawn, so it is false and omitted.
 	SupportsSteering bool `json:"supports_steering,omitempty"`
 	// PendingAction is the compact per-session projection used when the
 	// session transcript is not loaded in the client.
@@ -725,7 +722,7 @@ type TaskSessionSummaryDTO struct {
 	RuntimeStorageHealth *RuntimeStorageHealthDTO `json:"runtime_storage_health,omitempty"`
 	// RecoverySummary mirrors the revisioned remote continuity projection.
 	RecoverySummary *RecoverySummaryDTO `json:"recovery_summary,omitempty"`
-	// SupportsSteering mirrors TaskSessionDTO.SupportsSteering for list endpoints.
+	// SupportsSteering mirrors TaskSessionDTO.SupportsSteering and stays false.
 	SupportsSteering bool `json:"supports_steering,omitempty"`
 	// PendingAction is the compact per-session projection used when the
 	// session transcript is not loaded in the client.
@@ -812,14 +809,16 @@ type SearchMessagesResponse struct {
 }
 
 type TurnDTO struct {
-	ID          string                 `json:"id"`
-	SessionID   string                 `json:"session_id"`
-	TaskID      string                 `json:"task_id"`
-	StartedAt   string                 `json:"started_at"`
-	CompletedAt *string                `json:"completed_at,omitempty"`
-	Metadata    map[string]interface{} `json:"metadata,omitempty"`
-	CreatedAt   string                 `json:"created_at"`
-	UpdatedAt   string                 `json:"updated_at"`
+	ID                 string                 `json:"id"`
+	SessionID          string                 `json:"session_id"`
+	TaskID             string                 `json:"task_id"`
+	ExecutionProfileID string                 `json:"execution_profile_id,omitempty"`
+	RouteGeneration    int64                  `json:"route_generation,omitempty"`
+	StartedAt          string                 `json:"started_at"`
+	CompletedAt        *string                `json:"completed_at,omitempty"`
+	Metadata           map[string]interface{} `json:"metadata,omitempty"`
+	CreatedAt          string                 `json:"created_at"`
+	UpdatedAt          string                 `json:"updated_at"`
 }
 
 type ListTurnsResponse struct {
@@ -1483,13 +1482,6 @@ type ActiveSubagentCountProvider interface {
 	ActiveSubagentCount(sessionID string) int
 }
 
-// SteerEligibleProvider reports whether a send to a session right now would be
-// delivered as a mid-turn steer. Optional: a provider that does not implement it
-// simply never advertises steering, which is the conservative default.
-type SteerEligibleProvider interface {
-	SteerEligible(sessionID string, state models.TaskSessionState) bool
-}
-
 // EnrichForegroundActivity stamps the live fine-grained busy substate onto a full
 // session DTO. Generating is emitted only for RUNNING sessions; detached
 // background activity remains meaningful after the coarse state settles.
@@ -1501,7 +1493,6 @@ func EnrichForegroundActivity(dto *TaskSessionDTO, provider ForegroundActivityPr
 		dto.ForegroundActivity = activity
 	}
 	dto.ActiveSubagentCount = activeSubagentCount(dto.ID, provider)
-	dto.SupportsSteering = steerEligible(dto.ID, dto.State, provider)
 }
 
 // EnrichForegroundActivitySummary is EnrichForegroundActivity for the lightweight
@@ -1514,7 +1505,6 @@ func EnrichForegroundActivitySummary(dto *TaskSessionSummaryDTO, provider Foregr
 		dto.ForegroundActivity = activity
 	}
 	dto.ActiveSubagentCount = activeSubagentCount(dto.ID, provider)
-	dto.SupportsSteering = steerEligible(dto.ID, dto.State, provider)
 }
 
 func activeSubagentCount(sessionID string, provider ForegroundActivityProvider) int {
@@ -1523,18 +1513,6 @@ func activeSubagentCount(sessionID string, provider ForegroundActivityProvider) 
 		return 0
 	}
 	return countProvider.ActiveSubagentCount(sessionID)
-}
-
-// steerEligible reports whether the live provider would deliver a send to this
-// session as a mid-turn steer. Derived here at the serialization boundary from
-// the live in-memory provider and never persisted, so a restart with no
-// connected execution serializes false.
-func steerEligible(sessionID string, state models.TaskSessionState, provider ForegroundActivityProvider) bool {
-	steerProvider, ok := provider.(SteerEligibleProvider)
-	if !ok {
-		return false
-	}
-	return steerProvider.SteerEligible(sessionID, state)
 }
 
 // WorkflowStepDTO represents a workflow step for API responses
@@ -1852,13 +1830,15 @@ func FromTurn(turn *models.Turn) TurnDTO {
 		metadata = nil
 	}
 	return TurnDTO{
-		ID:          turn.ID,
-		SessionID:   turn.TaskSessionID,
-		TaskID:      turn.TaskID,
-		StartedAt:   turn.StartedAt.UTC().Format(turnTimestampLayout),
-		CompletedAt: completedAt,
-		Metadata:    metadata,
-		CreatedAt:   turn.CreatedAt.UTC().Format(turnTimestampLayout),
-		UpdatedAt:   turn.UpdatedAt.UTC().Format(turnTimestampLayout),
+		ID:                 turn.ID,
+		SessionID:          turn.TaskSessionID,
+		TaskID:             turn.TaskID,
+		ExecutionProfileID: turn.ExecutionProfileID,
+		RouteGeneration:    turn.RouteGeneration,
+		StartedAt:          turn.StartedAt.UTC().Format(turnTimestampLayout),
+		CompletedAt:        completedAt,
+		Metadata:           metadata,
+		CreatedAt:          turn.CreatedAt.UTC().Format(turnTimestampLayout),
+		UpdatedAt:          turn.UpdatedAt.UTC().Format(turnTimestampLayout),
 	}
 }

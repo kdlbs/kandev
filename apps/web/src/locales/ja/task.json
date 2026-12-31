@@ -2648,6 +2648,10 @@
   "dynamicRouteReasonNoEligibleCandidate": "条件を満たす候補なし",
   "dynamicRouteReasonProviderUnavailable": "プロバイダ利用不可",
   "dynamicRouteReasonQuotaLimited": "プロバイダ使用上限",
+  "dynamicRouteReasonRetryDue": "プロバイダの再試行時刻に到達",
+  "dynamicRouteReasonLaunchFailed": "エージェントの起動に失敗",
+  "dynamicRouteReasonUnclassifiedManualRecovery": "手動復旧が必要",
+  "dynamicRouteReasonManualRouteAction": "手動ルート操作",
   "dynamicRouteErrorClass": "エラークラス: {{class}}",
   "dynamicRouteErrorCode": "エラーコード: {{code}}",
   "dynamicRouteRetryOrdinal_one": "{{count}}回目を再試行",
@@ -4271,5 +4275,9 @@
   "panelEnvironmentSetup": "環境設定",
   "environmentSetupOpenProfile": "プロファイル設定を開く",
   "fileBrowserWorkspaceEnded": "このワークスペースは終了しました。ファイルは利用できません。",
-  "backgroundResources": "リソース"
+  "backgroundResources": "リソース",
+  "providerWaitViewHeldProfiles": "保留中プロファイルを表示",
+  "providerWaitHoldOtherViewer": "設定権限を持つ担当者にこの保留の解除を依頼してください。",
+  "dynamicRouteChanged": "ルート変更",
+  "dynamicRouteChangedTo": "{{profile}} にルーティング"
 }

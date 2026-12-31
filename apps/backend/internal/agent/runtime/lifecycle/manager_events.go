@@ -2305,51 +2305,6 @@ func (m *Manager) publishStreamDisconnectErrorWithAttempt(
 	)
 }
 
-// handlePromptHandoffEvent finalizes lifecycle's shared streaming-buffer and
-// completion-wait ownership at the same generation-bearing boundary where the
-// ACP adapter made one human successor eligible to inherit prompt ownership.
-// It does not mark the execution Ready: foreground/background activity and
-// coarse turn completion remain separate orchestrator/provider concerns.
-func (m *Manager) handlePromptHandoffEvent(
-	execution *AgentExecution,
-	event agentctl.AgentEvent,
-) {
-	handoff, _ := event.Data[streams.AgentEventDataPromptHandoff].(bool)
-	if !handoff || event.PromptGeneration == 0 {
-		return
-	}
-
-	execution.promptLifecycleMu.Lock()
-	defer execution.promptLifecycleMu.Unlock()
-
-	ownsGeneration := false
-	err := m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
-		ownsGeneration = current == execution &&
-			current.promptGeneration == event.PromptGeneration
-	})
-	if err != nil || !ownsGeneration {
-		m.logger.Debug("ignoring prompt handoff for superseded generation",
-			zap.String("execution_id", execution.ID),
-			zap.Uint64("event_prompt_generation", event.PromptGeneration))
-		return
-	}
-
-	m.flushMessageBuffer(execution, event.PromptGeneration, event.AttemptID)
-	execution.messageMu.Lock()
-	execution.clearProtocolMessageCorrelationLocked()
-	execution.commitResponseAttemptLocked()
-	execution.messageMu.Unlock()
-	m.flushAssistantHistory(execution)
-
-	execution.signalPromptCompletionForStartupGenerationLeased(
-		execution.startupAttemptSnapshot(),
-		PromptCompletionSignal{
-			StopReason:       streams.EventTypeForegroundIdle,
-			PromptGeneration: event.PromptGeneration,
-		},
-	)
-}
-
 // handleAgentEvent processes incoming agent events from the agent
 func (m *Manager) handleAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) {
 	startupGeneration := execution.startupAttemptSnapshot()
@@ -2872,8 +2827,6 @@ func (m *Manager) handleAgentEventState(execution *AgentExecution, event agentct
 					startupModelProofFromState(execution.GetModelState(), 0))
 			}
 		}
-	case streams.EventTypeForegroundIdle:
-		m.handlePromptHandoffEvent(execution, event)
 	}
 	return event
 }

@@ -27,10 +27,11 @@ If the refresh fails, select **Retry** in the conversation pane.
 
 ## Find pull requests that need attention
 
-> [!EXPERIMENTAL]
-> The production profile disables Inbox by default. To enable it, see [runtime feature toggles](configuration.md#runtime-feature-toggles).
+Inbox is enabled by default in production, development and E2E. An explicit
+saved or environment opt-out hides Inbox and its routes after restart while
+history stays intact; see [runtime feature toggles](configuration.md#runtime-feature-toggles).
 
-If `features.needsYouInbox` is enabled, open **Inbox > Needs you** to see **Questions** and **Pull requests** for the active workspace.
+Open **Inbox > Needs you** to see **Questions** and **Pull requests** for the active workspace.
 Kandev groups pull requests by task. Select a PR reference to open GitHub, or **Open task** to return to its conversation.
 
 An open, non-draft linked PR can appear when no agent session on its task is starting or running. Reasons include requested or required review, requested changes, unresolved threads, failed checks, merge conflicts, workflow approval, merge-queue recovery, and awaiting manual merge. A PR that is only waiting for CI, a merge queue, or automatic merge does not add attention. Reading its task does not clear outstanding work. Closing, merging, or unlinking the PR clears its contribution; other actionable PRs on the task remain.
@@ -993,7 +994,7 @@ You can still close Review while waiting. Reopen the current diff before sending
 
 ## Generate a walkthrough
 
-Select **Walkthrough** from Changes or Review. Kandev sends the built-in `changes-walkthrough` prompt to the active session. If the agent is actively generating, the request queues; if it is idle, it starts a new turn immediately. A running Claude Code session that is only waiting on recognized background work also starts immediately when the high-risk **Claude background prompt handoff** experiment is enabled; the default behavior queues it. The agent must have task MCP and must call `show_walkthrough_kandev` with an ordered list of file and line anchors.
+Select **Walkthrough** from Changes or Review. Kandev sends the built-in `changes-walkthrough` prompt to the active session. If the agent is actively generating, the request queues in submission order; if it is settled, it starts a new turn immediately even when detached background jobs remain. The agent must have task MCP and must call `show_walkthrough_kandev` with an ordered list of file and line anchors.
 
 <DocsVideo
   webm="./media/feature-guides/code-walkthrough.webm"

@@ -53,10 +53,14 @@ func TestOpenCodeScheduledTurnSerializesPromptBeforeRunningProjection(t *testing
 	require.False(t, reserved, "a foreground prompt admitted before RUNNING projection must be refused")
 	require.Nil(t, releaseReservation)
 
-	promptCtx, promptTurn := newPromptTurnState(context.Background(), 1, false)
+	promptCtx, promptTurn := newPromptTurnState(
+		context.Background(), 1,
+	)
 	acquired := make(chan error, 1)
 	go func() {
-		acquired <- adapter.acquirePromptTurn(promptCtx, promptTurn, true)
+		acquired <- adapter.acquirePromptTurn(
+			promptCtx, promptTurn,
+		)
 	}()
 	select {
 	case err := <-acquired:
@@ -107,8 +111,12 @@ func TestOpenCodeScheduledTurnRejectsStartWhileForegroundPromptOwnsAdmission(t *
 	require.ErrorIs(t, err, opencodeplugin.ErrAdmissionRevoked)
 	release()
 
-	promptCtx, promptTurn := newPromptTurnState(context.Background(), 2, false)
-	require.NoError(t, adapter.acquirePromptTurn(promptCtx, promptTurn, true))
+	promptCtx, promptTurn := newPromptTurnState(
+		context.Background(), 2,
+	)
+	require.NoError(t, adapter.acquirePromptTurn(
+		promptCtx, promptTurn,
+	))
 	_, _, _, err = adapter.BeginOpenCodePluginScheduledObservation(
 		scheduledTestAdmission("scheduled.turn.started"),
 	)

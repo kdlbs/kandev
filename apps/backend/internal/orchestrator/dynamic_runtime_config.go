@@ -9,6 +9,7 @@ import (
 	"go.uber.org/zap"
 
 	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
+	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/task/models"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 )
@@ -58,6 +59,13 @@ func (s *Service) persistDynamicRouteProjection(
 	}
 	if !changed {
 		return dynamicruntime.ErrStaleGeneration
+	}
+	if previousProfileID != "" && previousProfileID != session.ExecutionProfileID {
+		s.publishSessionRouteEvent(ctx, session, sessionRouteEventOptions{
+			EventType:               events.SessionRouteChanging,
+			Subject:                 events.BuildSessionRouteChangingSubject,
+			PriorExecutionProfileID: previousProfileID,
+		})
 	}
 	return nil
 }

@@ -5,6 +5,10 @@
 **Area:** backend, frontend, protocol
 **Related:** [Background work liveness spec](../specs/platform/requirements/background-work-liveness.md)
 
+Withdrawn 2026-12-29 for prompt admission and operator-visible activity: both Claude
+concurrent input experiments were retired. Background-work accounting and
+settled-session inspection remain.
+
 ## Context
 
 A session's durable state is a single scalar (`RUNNING`, `WAITING_FOR_INPUT`, …). That scalar cannot distinguish three independent lifecycle facts:

@@ -19,6 +19,93 @@ const (
 	agentSubscriptionDispatchSuperseded = "superseded"
 )
 
+type agentSubscriptionDeliveryGate struct {
+	sem  chan struct{}
+	refs int
+}
+
+// acquireAgentSubscriptionDelivery serializes deliveries for one subscription
+// occurrence stream. Concurrent signals must wait and re-read the current
+// pending occurrence rather than returning while another caller still holds
+// the earlier occurrence snapshot.
+func (s *Service) acquireAgentSubscriptionDelivery(ctx context.Context, key [2]string) (func(), error) {
+	s.agentSubscriptionDeliveriesMu.Lock()
+	if s.agentSubscriptionDeliveries == nil {
+		s.agentSubscriptionDeliveries = make(map[[2]string]*agentSubscriptionDeliveryGate)
+	}
+	gate := s.agentSubscriptionDeliveries[key]
+	if gate == nil {
+		gate = &agentSubscriptionDeliveryGate{sem: make(chan struct{}, 1)}
+		s.agentSubscriptionDeliveries[key] = gate
+	}
+	gate.refs++
+	s.agentSubscriptionDeliveriesMu.Unlock()
+	select {
+	case gate.sem <- struct{}{}:
+		return func() {
+			<-gate.sem
+			s.agentSubscriptionDeliveriesMu.Lock()
+			s.releaseAgentSubscriptionDelivery(key, gate)
+			s.agentSubscriptionDeliveriesMu.Unlock()
+		}, nil
+	case <-ctx.Done():
+		s.agentSubscriptionDeliveriesMu.Lock()
+		s.releaseAgentSubscriptionDelivery(key, gate)
+		s.agentSubscriptionDeliveriesMu.Unlock()
+		return nil, ctx.Err()
+	}
+}
+
+func (s *Service) releaseAgentSubscriptionDelivery(key [2]string, gate *agentSubscriptionDeliveryGate) {
+	gate.refs--
+	if gate.refs == 0 {
+		delete(s.agentSubscriptionDeliveries, key)
+	}
+}
+
+type agentSubscriptionDeliveryHeldKey struct{}
+
+func withAgentSubscriptionDeliveryHeld(ctx context.Context, key [2]string) context.Context {
+	held, _ := ctx.Value(agentSubscriptionDeliveryHeldKey{}).(map[[2]string]struct{})
+	next := make(map[[2]string]struct{}, len(held)+1)
+	for k := range held {
+		next[k] = struct{}{}
+	}
+	next[key] = struct{}{}
+	return context.WithValue(ctx, agentSubscriptionDeliveryHeldKey{}, next)
+}
+
+func agentSubscriptionDeliveryHeld(ctx context.Context, key [2]string) bool {
+	held, _ := ctx.Value(agentSubscriptionDeliveryHeldKey{}).(map[[2]string]struct{})
+	_, ok := held[key]
+	return ok
+}
+
+func sameAgentSubscriptionPending(
+	left, right *models.AgentSubscriptionPendingOccurrence,
+) bool {
+	if left == nil || right == nil {
+		return left == right
+	}
+	return left.OccurrenceID == right.OccurrenceID &&
+		left.State == right.State &&
+		left.RecipientSessionID == right.RecipientSessionID &&
+		left.EntryID == right.EntryID &&
+		left.Detail == right.Detail &&
+		left.Terminal == right.Terminal &&
+		left.RetryAttempt == right.RetryAttempt &&
+		sameAgentSubscriptionRetryTime(left.NextRetryAt, right.NextRetryAt) &&
+		sameAgentSubscriptionRetryTime(left.FirstRetryAt, right.FirstRetryAt) &&
+		left.LastRetryCode == right.LastRetryCode
+}
+
+func sameAgentSubscriptionRetryTime(left, right *time.Time) bool {
+	if left == nil || right == nil {
+		return left == right
+	}
+	return left.Equal(*right)
+}
+
 func (s *Service) deliverAgentSubscriptionOccurrence(
 	ctx context.Context,
 	subscription *models.AgentSubscription,
@@ -30,28 +117,44 @@ func (s *Service) deliverAgentSubscriptionOccurrence(
 		return nil
 	}
 	key := [2]string{subscription.ID, event}
-	if _, active := s.agentSubscriptionEnqueues.LoadOrStore(key, struct{}{}); active {
+	if agentSubscriptionDeliveryHeld(ctx, key) {
+		// A nested synchronous event handler must not wait on the gate its
+		// own call chain holds. The outer holder re-reads and loops instead.
 		return nil
 	}
-	defer s.agentSubscriptionEnqueues.Delete(key)
+	release, err := s.acquireAgentSubscriptionDelivery(ctx, key)
+	if err != nil {
+		return err
+	}
+	defer release()
+	heldCtx := withAgentSubscriptionDeliveryHeld(ctx, key)
 	store, err := s.agentSubscriptionRepository()
 	if err != nil {
 		return err
 	}
-	current, err := store.GetAgentSubscription(ctx, subscription.ID)
-	if err != nil {
-		return err
+	var lastAttempted *models.AgentSubscriptionPendingOccurrence
+	for {
+		current, err := store.GetAgentSubscription(heldCtx, subscription.ID)
+		if err != nil {
+			return err
+		}
+		pending = agentSubscriptionPending(current, event)
+		if pending == nil || pending.State != models.AgentSubscriptionPendingStatePending ||
+			!agentSubscriptionRetryDue(pending, s.agentSubscriptionRetryTime()) {
+			return nil
+		}
+		if sameAgentSubscriptionPending(lastAttempted, pending) {
+			return nil
+		}
+		snapshot := *pending
+		lastAttempted = &snapshot
+		if err := s.deliverPendingAgentSubscriptionOccurrence(
+			heldCtx, store, current, event, pending,
+		); err != nil {
+			s.saveAgentSubscriptionRetry(heldCtx, current, event, *pending, "enqueue")
+			return err
+		}
 	}
-	pending = agentSubscriptionPending(current, event)
-	if pending == nil || pending.State != models.AgentSubscriptionPendingStatePending ||
-		!agentSubscriptionRetryDue(pending, s.agentSubscriptionRetryTime()) {
-		return nil
-	}
-	err = s.deliverPendingAgentSubscriptionOccurrence(ctx, store, current, event, pending)
-	if err != nil {
-		s.saveAgentSubscriptionRetry(ctx, current, event, *pending, "enqueue")
-	}
-	return err
 }
 
 func (s *Service) deliverPendingAgentSubscriptionOccurrence(

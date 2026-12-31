@@ -575,7 +575,7 @@ func (a *Adapter) sweepMonitorsOnReplayEnd(sessionID string) {
 		payload := a.activeToolCalls[toolCallID]
 		markMonitorEnded(payload, "session_restart")
 		delete(a.activeToolCalls, toolCallID)
-		a.forgetPromptHandoffToolLocked(toolCallID)
+		a.forgetToolCallLineageLocked(toolCallID)
 		a.mu.Unlock()
 		a.sendUpdate(monitorTerminalEvent(sessionID, toolCallID, toolStatusCancelled, "Monitor ended (session restart)", payload))
 	}

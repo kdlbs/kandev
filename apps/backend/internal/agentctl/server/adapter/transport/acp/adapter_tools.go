@@ -1203,7 +1203,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 			}
 			delete(a.activeToolCalls, emittedToolCallID)
 			a.deleteToolCallNameLocked(sessionID, toolCallID)
-			a.forgetPromptHandoffToolLocked(emittedToolCallID)
+			a.forgetToolCallLineageLocked(emittedToolCallID)
 		}
 		// Also drop tracked Monitor: this terminal update is the
 		// agent-emitted close, so the prompt-end sweep must not re-emit a

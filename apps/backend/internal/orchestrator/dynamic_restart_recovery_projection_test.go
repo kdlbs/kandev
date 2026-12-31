@@ -83,7 +83,7 @@ func TestDynamicPolicyResumeErrorMirrorsActionRequiredRoute(t *testing.T) {
 		wantMirror  bool
 	}{
 		{name: "action required route", routeStatus: dynamicRouteStatusActionRequired, wantMirror: true},
-		{name: "route still waiting", routeStatus: "retry_wait"},
+		{name: "route still waiting", routeStatus: routeStatusRetryWait},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -96,7 +96,7 @@ func TestDynamicPolicyResumeErrorMirrorsActionRequiredRoute(t *testing.T) {
 			session.State = models.TaskSessionStateWaitingForInput
 			session.AgentProfileID = "dynamic-profile"
 			session.RouteGeneration = 4
-			session.RouteState = "retry_wait"
+			session.RouteState = routeStatusRetryWait
 			session.RouteReason = "quota_limited"
 			if err := repo.UpdateTaskSession(ctx, session); err != nil {
 				t.Fatal(err)
@@ -123,16 +123,20 @@ func TestDynamicPolicyResumeErrorMirrorsActionRequiredRoute(t *testing.T) {
 				if persisted.RouteState != dynamicRouteStatusActionRequired {
 					t.Fatalf("session route state = %q, want action_required", persisted.RouteState)
 				}
-				if len(eventBus.events) != 1 || eventBus.events[0].subject != events.TaskSessionStateChanged {
+				stateEvents := recordedEventsBySubject(eventBus.events, events.TaskSessionStateChanged)
+				if len(stateEvents) != 1 {
 					t.Fatalf("published events = %#v, want one task-session state event", eventBus.events)
 				}
-				data := eventBus.events[0].event.Data.(map[string]interface{})
+				if len(recordedEventsBySubject(eventBus.events, events.SessionRouteWaiting)) != 1 {
+					t.Fatalf("published events = %#v, want one route waiting event", eventBus.events)
+				}
+				data := stateEvents[0].event.Data.(map[string]interface{})
 				if data["route_state"] != dynamicRouteStatusActionRequired {
 					t.Fatalf("published route state = %#v, want action_required", data["route_state"])
 				}
 				return
 			}
-			if persisted.RouteState != "retry_wait" || len(eventBus.events) != 0 {
+			if persisted.RouteState != routeStatusRetryWait || len(eventBus.events) != 0 {
 				t.Fatalf("non-terminal route was changed or published: session=%+v events=%#v", persisted, eventBus.events)
 			}
 		})

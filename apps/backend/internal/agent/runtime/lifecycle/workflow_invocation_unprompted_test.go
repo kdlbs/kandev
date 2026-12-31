@@ -116,7 +116,7 @@ func TestSetWorkflowInvocationIDKeepsPromptedConversation(t *testing.T) {
 		require.NoError(t, f.mgr.ResetAgentContext(f.ctx, f.execution.ID))
 	}
 	prompt := func(ctx context.Context, f unpromptedBindFixture) error {
-		return f.mgr.sessionManager.callAgentctlPrompt(ctx, f.execution, "hello", nil, 1, false, "")
+		return f.mgr.sessionManager.callAgentctlPrompt(ctx, f.execution, "hello", nil, 1, "")
 	}
 	for _, tc := range []struct {
 		name    string

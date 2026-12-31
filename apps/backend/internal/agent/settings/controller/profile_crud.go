@@ -1673,9 +1673,19 @@ func (c *Controller) cleanupEphemeralTasks(ctx context.Context, profileID string
 }
 
 func (c *Controller) toAgentDTO(agent *models.Agent, profiles []*models.AgentProfile) dto.AgentDTO {
+	return c.toAgentDTOWithAccountBlock(agent, profiles, false)
+}
+
+func (c *Controller) toAgentDTOWithAccountBlock(
+	agent *models.Agent, profiles []*models.AgentProfile, includeAccountBlock bool,
+) dto.AgentDTO {
 	profileDTOs := make([]dto.AgentProfileDTO, 0, len(profiles))
 	for _, profile := range profiles {
-		profileDTOs = append(profileDTOs, toProfileDTO(profile))
+		profileDTO := toProfileDTO(profile)
+		if includeAccountBlock {
+			profileDTO.AccountBlockHeld = c.accountBlockHeld(profile)
+		}
+		profileDTOs = append(profileDTOs, profileDTO)
 	}
 	result := dto.AgentDTO{
 		ID:            agent.ID,

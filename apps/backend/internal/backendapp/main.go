@@ -65,6 +65,7 @@ import (
 	workflowsyncpkg "github.com/kandev/kandev/internal/workflowsync"
 
 	// Agent infrastructure
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/hostutility"
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/agent/registry"
@@ -108,14 +109,12 @@ import (
 	officedashboard "github.com/kandev/kandev/internal/office/dashboard"
 	officeinfra "github.com/kandev/kandev/internal/office/infra"
 	officelabels "github.com/kandev/kandev/internal/office/labels"
-	officemodels "github.com/kandev/kandev/internal/office/models"
 	officeonboarding "github.com/kandev/kandev/internal/office/onboarding"
 	officepause "github.com/kandev/kandev/internal/office/pause"
 	officeprojects "github.com/kandev/kandev/internal/office/projects"
 	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
 	"github.com/kandev/kandev/internal/office/retention"
 	officeroutines "github.com/kandev/kandev/internal/office/routines"
-	"github.com/kandev/kandev/internal/office/routing"
 	officescheduler "github.com/kandev/kandev/internal/office/scheduler"
 	officeshared "github.com/kandev/kandev/internal/office/shared"
 	officeskills "github.com/kandev/kandev/internal/office/skills"
@@ -140,7 +139,6 @@ import (
 	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 	workflowservice "github.com/kandev/kandev/internal/workflow/service"
-	"github.com/kandev/kandev/internal/workflow/stepevents"
 
 	// Repository cloning
 	"github.com/kandev/kandev/internal/repoclone"
@@ -795,6 +793,7 @@ func startAgentInfrastructure(
 	}
 	if services.DynamicProfileResolver != nil {
 		services.DynamicProfileResolver.SetModelProviderResolver(providerModelResolver(agentRegistry))
+		services.DynamicProfileResolver.SetBillingTypeResolver(agentBillingTypeResolver(agentRegistry))
 		lifecycleMgr.SetResourceCircuitKeyResolver(services.DynamicProfileResolver.ResourceCircuitKeyForProfile)
 	}
 
@@ -1041,11 +1040,9 @@ func startAgentInfrastructure(
 		log:    log,
 	})
 	agentSettingsController.SetUtilityDependencyChecker(&utilityDepsAdapter{svc: services.Utility, userSvc: services.User})
-	agentSettingsController.SetRoutingTierDependencyChecker(&routingTierDepsAdapter{
-		repo: repos.Office,
-	})
 	if services.DynamicProfileResolver != nil {
 		agentSettingsController.SetAccountBlockReleaser(services.DynamicProfileResolver)
+		agentSettingsController.SetAccountBlockStateReader(services.DynamicProfileResolver)
 		agentSettingsController.SetRoutingCircuitReader(newRoutingCircuitReader(services.DynamicProfileResolver))
 	}
 	// An enabled automation is a standing instruction to launch against a
@@ -1406,11 +1403,18 @@ func startGatewayAndServe(
 	hostUtilityMgr := hostutility.NewManager(agentRegistry, "", 0, nil, log)
 	hostUtilityMgr.SetExecutionPolicy(services.ExecutionPolicy)
 	hostUtilityMgr.SetRuntimeOwner(agentRuntimeAvailability)
-	pluginProfileResolver := profilebinding.New(repos.AgentSettings, func(agentID string) bool {
+	hostUtilityProfileResolver := profilebinding.New(repos.AgentSettings, func(agentID string) bool {
 		_, ok := agentRegistry.GetInferenceAgent(agentID)
 		return ok
 	})
-	hostUtilityMgr.SetProfileResolver(pluginProfileResolver)
+	hostUtilityMgr.SetProfileResolver(hostUtilityProfileResolver)
+	pluginProfileResolver := profilebinding.New(repos.AgentSettings, func(agentID string) bool {
+		if agentID == agents.DynamicAgentID {
+			return cfg.Features.DynamicAgentRouting
+		}
+		_, ok := agentRegistry.GetInferenceAgent(agentID)
+		return ok
+	})
 	hostUtilityMgr.SetProfileEnvironmentResolver(lifecycleMgr.ResolveUtilityProfileEnvironment)
 	hostUtilityMgr.SetProviderGatewayAuthResolver(lifecycleMgr.ResolveProviderGatewayAuth)
 	hostUtilityMgr.SetManagedRuntimeSelectionStore(services.ManagedRuntimeSelections)
@@ -1445,7 +1449,7 @@ func startGatewayAndServe(
 		services.Plugins.SetUtilityAgent(
 			pluginsDefaultUtilityProfileAdapter{source: services.User},
 			pluginsAgentProfileAdapter{resolver: pluginProfileResolver},
-			pluginsHostUtilityAdapter{mgr: hostUtilityMgr},
+			pluginsHostUtilityAdapter{mgr: hostUtilityMgr, resolver: services.DynamicProfileResolver},
 		)
 	}
 
@@ -2317,144 +2321,23 @@ func wireOfficeSvcsDependencies(
 		newOfficeFailureInboxAdapter(services.Office),
 	)
 	services.OfficeSvcs.Dashboard.SetMarkFixedHandler(services.Office)
-	wireOfficeProviderRouting(services, repos, orchestratorSvc, eventBus, agentRegistry)
+	wireOfficeExecutionPreview(services, repos, orchestratorSvc)
 }
 
-// wireOfficeProviderRouting builds the routing resolver + TaskStarter
-// adapter and wires the scheduler.SchedulerService as the office
-// service's routing dispatcher. No-op effect on non-routing launches
-// because the resolver short-circuits when no workspace has routing
-// enabled.
-func wireOfficeProviderRouting(
+// wireOfficeExecutionPreview wires the shared execution resolver's read-only
+// preview into Office session preparation. Office routing policy is owned by
+// the agent execution profile, not a separate Office router.
+func wireOfficeExecutionPreview(
 	services *Services,
 	repos *Repositories,
 	orchestratorSvc *orchestrator.Service,
-	eventBus bus.EventBus,
-	agentRegistry *registry.Registry,
 ) {
-	scheduler := services.OfficeSvcs.Scheduler
-	resolver := routing.NewResolver(&officeRoutingRepoAdapter{repo: repos.Office}, nil)
-	resolver.SetExecutionProfileStore(repos.AgentSettings, agentRegistry)
-	scheduler.SetResolver(resolver)
+	if services.DynamicProfileResolver == nil {
+		return
+	}
 	orchestratorSvc.SetOfficeLaunchProfilePreview((&officeLaunchProfilePreview{
-		agents: repos.Office, resolver: resolver,
+		agents: repos.Office, resolver: services.DynamicProfileResolver,
 	}).Preview)
-	scheduler.SetTaskStarter(&schedulerTaskStarterAdapter{orch: orchestratorSvc})
-	scheduler.SetRunSessionLauncher(services.Office.RunSessionLauncherHandle())
-	scheduler.SetEventBus(eventBus)
-	services.Office.SetRoutingDispatcher(scheduler)
-
-	provider := routing.NewProvider(repos.Office, agentRegistry, resolver, scheduler)
-	provider.SetExecutionProfileStore(repos.AgentSettings)
-	services.OfficeSvcs.Dashboard.SetRoutingProvider(provider)
-	services.OfficeSvcs.Dashboard.SetRouteAttemptLister(repos.Office)
-	if services.Workflow != nil {
-		services.Workflow.SetImportExclusionAdvisor(&importExclusionAdvisorAdapter{setup: provider})
-		services.OfficeSvcs.Dashboard.SetSeatAuthorExclusionWriter(&seatExclusionWriterAdapter{
-			workflow:  services.Workflow,
-			publisher: stepevents.NewPublisher(eventBus, "office-routing", logger.Default()),
-		})
-	}
-	services.OfficeSvcs.Agents.SetKnownProvidersFn(func() []routing.ProviderID {
-		return routing.KnownProviders(agentRegistry)
-	})
-}
-
-// officeRoutingRepoAdapter satisfies routing.Repo over the office
-// sqlite repo. Lives here (not in the routing package) so the routing
-// package stays repo-agnostic.
-type officeRoutingRepoAdapter struct {
-	repo *officesqlite.Repository
-}
-
-// GetWorkspaceRouting returns the routing configuration for a workspace.
-func (a *officeRoutingRepoAdapter) GetWorkspaceRouting(
-	ctx context.Context, workspaceID string,
-) (*routing.WorkspaceConfig, error) {
-	return a.repo.GetWorkspaceRouting(ctx, workspaceID)
-}
-
-// ListProviderHealth returns the provider health statuses for a workspace.
-func (a *officeRoutingRepoAdapter) ListProviderHealth(
-	ctx context.Context, workspaceID string,
-) ([]officemodels.ProviderHealth, error) {
-	return a.repo.ListProviderHealth(ctx, workspaceID)
-}
-
-// schedulerTaskStarterAdapter satisfies scheduler.TaskStarter against
-// the orchestrator service.
-type schedulerTaskStarterAdapter struct {
-	orch *orchestrator.Service
-}
-
-// The production routed-launch adapter is required to satisfy
-// TaskStarterWithSession — no silent fallback to a session-less launch
-// (AC-OFFICE-LOOP-LIVENESS-002.7). A compile-time assertion pins this
-// harder than a runtime wiring test: dropping the method fails the
-// build, not just a test run.
-var _ officescheduler.TaskStarterWithSession = (*schedulerTaskStarterAdapter)(nil)
-
-// StartTask starts a task on the orchestrator with the given launch parameters.
-func (a *schedulerTaskStarterAdapter) StartTask(
-	ctx context.Context,
-	taskID, agentProfileID, executorID, executorProfileID string,
-	priority, prompt, workflowStepID string,
-	planMode bool, attachments []interface{},
-) error {
-	_, err := a.orch.StartTask(ctx, taskID, agentProfileID,
-		executorID, executorProfileID, priority, prompt,
-		workflowStepID, planMode, false, nil)
-	return err
-}
-
-// StartTaskWithRoute starts a task on the orchestrator with an explicit launch
-// context and route override.
-func (a *schedulerTaskStarterAdapter) StartTaskWithRoute(
-	ctx context.Context,
-	taskID, agentProfileID string,
-	launch officescheduler.LaunchContext,
-	route officescheduler.RouteOverride,
-) error {
-	_, err := a.startTaskWithRoute(ctx, taskID, agentProfileID, launch, route)
-	return err
-}
-
-// StartTaskWithRouteReturningSession implements
-// officescheduler.TaskStarterWithSession so the routed launch path can
-// persist the session id it started (AC-OFFICE-LOOP-LIVENESS-002.7).
-func (a *schedulerTaskStarterAdapter) StartTaskWithRouteReturningSession(
-	ctx context.Context,
-	taskID, agentProfileID string,
-	launch officescheduler.LaunchContext,
-	route officescheduler.RouteOverride,
-) (string, error) {
-	execution, err := a.startTaskWithRoute(ctx, taskID, agentProfileID, launch, route)
-	if errors.Is(err, orchestrator.ErrCeilingLaunchDeferred) {
-		return "", officeservice.ErrLaunchDeferredByCapacity
-	}
-	if err != nil || execution == nil {
-		return "", err
-	}
-	return execution.SessionID, nil
-}
-
-func (a *schedulerTaskStarterAdapter) startTaskWithRoute(
-	ctx context.Context,
-	taskID, agentProfileID string,
-	launch officescheduler.LaunchContext,
-	route officescheduler.RouteOverride,
-) (*orchexecutor.TaskExecution, error) {
-	return a.orch.StartTaskWithRoute(ctx, taskID, agentProfileID,
-		orchestratorLaunchContext(launch),
-		orchexecutor.RouteOverride{
-			ExecutionProfileID: route.ExecutionProfileID,
-			ProviderID:         route.ProviderID,
-			Model:              route.Model,
-			Tier:               route.Tier,
-			Mode:               route.Mode,
-			Flags:              route.Flags,
-			Env:                route.Env,
-		})
 }
 
 // launchSafetyLimits bundles the boot-time-resolved
@@ -3070,6 +2953,7 @@ func orchestratorLaunchContext(launch officeservice.LaunchContext) orchexecutor.
 		Env:                  launch.Env,
 		AdditionalSkillSlugs: append([]string(nil), launch.AdditionalSkillSlugs...),
 		TargetSessionID:      launch.TargetSessionID,
+		ExcludedProviders:    append([]string(nil), launch.ExcludedProviders...),
 	}
 }
 

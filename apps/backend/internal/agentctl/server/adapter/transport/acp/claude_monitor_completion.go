@@ -535,7 +535,7 @@ func (a *Adapter) settleClaudeMonitorLocked(
 	markMonitorEnded(payload, string(completion.State))
 	delete(a.activeToolCalls, completion.ToolUseID)
 	a.dropMonitorByToolCallIDLocked(sessionID, completion.ToolUseID)
-	a.forgetPromptHandoffToolLocked(completion.ToolUseID)
+	a.forgetToolCallLineageLocked(completion.ToolUseID)
 	observation := claudeMonitorRunObservation(sessionID, completion, payload)
 	toolStatus, _ := claudeMonitorToolStatus(completion.State)
 	return &claudeMonitorSettlement{

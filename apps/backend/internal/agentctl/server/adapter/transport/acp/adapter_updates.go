@@ -565,7 +565,7 @@ func (a *Adapter) handleQueuedACPUpdate(
 			if lifecycleEvent != nil &&
 				lifecycleEvent.Type == streams.EventTypeForegroundIdle &&
 				promptGeneration != 0 &&
-				!a.supportsPromptHandoff() {
+				!a.supportsPromptQueueing() {
 				lifecycleEvent = nil
 			}
 			if lifecycleEvent != nil {
@@ -611,13 +611,6 @@ func (a *Adapter) handleQueuedACPUpdate(
 		a.maybeScheduleAsyncTurnComplete(*leadingEvent)
 	}
 	if event != nil {
-		if event.Type == streams.EventTypeForegroundIdle &&
-			a.markPromptHandoff(sessionID, event.PromptGeneration) {
-			if event.Data == nil {
-				event.Data = make(map[string]any)
-			}
-			event.Data[streams.AgentEventDataPromptHandoff] = true
-		}
 		shared.LogNormalizedEvent(shared.ProtocolACP, a.agentID, sessionID, event)
 		shared.TraceProtocolEvent(a.getPromptTraceCtx(), shared.ProtocolACP, a.agentID,
 			event.Type, rawData, event)

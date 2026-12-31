@@ -15,6 +15,7 @@ import { PlanCommentMigrationNotice } from "@/components/task/plan-comment-migra
 import { ComposerAgentStartHint } from "./composer-agent-start-hint";
 import { DynamicRouteRecovery } from "./dynamic-route-recovery";
 import { useSessionComposerRecovery } from "./session-recovery-context";
+import { RouteEventHistory } from "./route-event-history";
 import { ProviderWaitNotice } from "./provider-wait-notice";
 import { SessionDeliveryStorageNotice } from "./session-delivery-storage-notice";
 import { RemoteContinuitySummary } from "./remote-continuity-summary";
@@ -132,6 +133,7 @@ export function ComposerStatusNotices({
         health={panelState.session?.runtime_storage_health}
       />
       <TaskEnvironmentChatNotice sessionId={panelState.resolvedSessionId} />
+      <RouteEventHistory sessionId={panelState.session?.id} />
       <DynamicRouteRecovery
         session={panelState.session}
         ownedByCard={Boolean(composerRecovery?.model)}

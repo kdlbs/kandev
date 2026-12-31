@@ -1141,12 +1141,8 @@ Current lifecycle code broadcasts `session.turn.started` and `session.turn.compl
 `session.activity_changed` carries `task_id`, `session_id`,
 `foreground_activity`, and `active_subagent_count`. The activity is
 `generating` while the session is `RUNNING` and otherwise clears with the
-coarse lifecycle by default; background-work accounting does not expose a
-separate activity tier. When
-`KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF=true`, a persisted Claude
-Code session may instead expose `background` while its foreground has yielded
-and adapter-attested async subagent, background shell, or Monitor work remains
-active. Other providers remain coarse. The count is always an integer and is
+coarse lifecycle; background-work accounting does not expose a separate
+activity tier or relax prompt admission. The count is always an integer and is
 zero when no adapter-attested subagent is live for that session. Task lifecycle
 notifications expose the same count aggregated across the task's sessions as
 `active_subagent_count`. Count-only changes may emit
@@ -1284,3 +1280,13 @@ leases are attached, Kandev rejects the new request.
 The browser shows **Reconnecting** for an uncertain transport loss and retries attachment. A browser-reported `1005` or `1006`, graceful backend restart close `1001`, or backend transport close `4009` does not confirm that the language-server process exited. Close `4006` means the task-host process exited; the editor clears that generation's providers and diagnostics and offers **Retry**. Close `4010` means the task runtime stopped, so the editor ends the lease without reconnecting it. A backend restart releases leases, so the next connection starts a fresh process and repeats project analysis.
 
 Related guides: [Configuration](configuration.md), [Executors](executors.md), [Git Operations](git-operations.md), [Operations](operations.md), [Workflow Import / Export](workflow-import-export.md), and [Workflow Sync](workflow-sync.md).
+
+
+## Session activity compatibility
+
+Session records and `session.activity_changed` payloads include the optional legacy
+`supports_steering` boolean. It remains `false` or omitted after withdrawal of the
+Claude concurrent-input experiments; omitted and false have the same queue-first
+meaning. No client should treat the field as true or expect a steer action.
+Running input queues in submission order and drains once on normal completion,
+including with detached background work.

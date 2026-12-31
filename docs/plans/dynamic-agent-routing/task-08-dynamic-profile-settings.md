@@ -5,7 +5,17 @@ status: completed
 wave: 4
 depends_on: ["03-dynamic-profile-management"]
 plan: "plan.md"
-spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
+requirements:
+  - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
+acceptance_criteria:
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.2
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.5
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.9
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.32
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.33
+system_design:
+  - ../../specs/agents/system-design/dynamic-agent-routing-01.md
+  - ../../specs/agents/system-design/dynamic-agent-routing-02.md
 ---
 
 # Task 08: Dynamic profile settings

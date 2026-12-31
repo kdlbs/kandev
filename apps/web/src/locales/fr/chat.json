@@ -32,7 +32,6 @@
   "collapseClarification": "Réduire la clarification",
   "collapseMessage": "Réduire le message",
   "collapseQueuedMessages": "Réduire les messages en file d'attente",
-  "composerSteerPlaceholder": "Envoyer maintenant ; remis au tour en cours d'exécution",
   "configChatPlaceholder": "Posez une question sur votre configuration...",
   "configurationChat": "Discussion de configuration",
   "configurationChatDescription": "Laissez l'agent mettre à jour les paramètres Kandev, les flux de travail, les profils d'agent et la configuration MCP.",

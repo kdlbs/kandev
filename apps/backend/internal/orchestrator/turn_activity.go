@@ -1296,39 +1296,16 @@ func (s *Service) recordSessionPromptQueueing(sessionID string, queueing bool) {
 	ta.mu.Unlock()
 }
 
-// claudeBackgroundPromptHandoffEnabled reports whether sessionID is allowed to
-// use the high-risk fine-grained policy: the experiment must be enabled and the
-// connected agent must have advertised prompt queueing.
-func (s *Service) claudeBackgroundPromptHandoffEnabled(sessionID string) bool {
-	if !s.config.ClaudeBackgroundPromptHandoff {
-		return false
-	}
-	return s.sessionAdvertisesPromptQueueing(sessionID)
-}
-
-func (s *Service) claudeBackgroundPromptHandoffEnabledForSession(
-	session *models.TaskSession,
-) bool {
-	if !s.config.ClaudeBackgroundPromptHandoff || session == nil {
-		return false
-	}
-	return s.sessionAdvertisesPromptQueueing(session.ID)
-}
-
-// ForegroundActivity exposes the conservative operator-facing busy signal by
-// default. A deployment that explicitly enables the experiment may expose the
-// private tracker value only for a persisted Claude Code session (or the mock
-// provider used to exercise Claude lifecycle frames in E2E).
-func (s *Service) ForegroundActivity(sessionID string) v1.ForegroundActivity {
-	if s.claudeBackgroundPromptHandoffEnabled(sessionID) {
-		return s.foregroundActivityValue(sessionID)
-	}
+// ForegroundActivity exposes the conservative operator-facing busy signal.
+// Concurrent background handoff was withdrawn, so every RUNNING turn reports
+// generating until it settles.
+func (s *Service) ForegroundActivity(_ string) v1.ForegroundActivity {
 	return v1.ForegroundActivityGenerating
 }
 
-// publishForegroundActivityChanged emits a provider-aware refresh when the
-// internal tracker changes. publishForegroundActivityNow applies the coarse
-// default or the explicitly enabled Claude experiment before broadcasting.
+// publishForegroundActivityChanged emits a coarse refresh when the internal
+// tracker changes. Detached background work remains in accounting and job
+// inspection, never as a prompt-admission exemption.
 func (s *Service) publishForegroundActivityChanged(ctx context.Context, taskID, sessionID string) {
 	publicationLock, releasePublication := s.acquireActivityPublicationGuard(sessionID)
 	defer releasePublication()
@@ -1341,13 +1318,11 @@ func (s *Service) publishForegroundActivityChanged(ctx context.Context, taskID, 
 		)
 		return
 	}
-	value := v1.ForegroundActivityGenerating
-	if !ta.generatingLocked() {
-		value = v1.ForegroundActivityBackground
-	}
 	activeSubagentCount := ta.activeSubagentCountLocked()
 	ta.mu.Unlock()
-	s.publishForegroundActivityNow(ctx, taskID, sessionID, string(value), activeSubagentCount)
+	s.publishForegroundActivityNow(
+		ctx, taskID, sessionID, string(v1.ForegroundActivityGenerating), activeSubagentCount,
+	)
 }
 
 func (s *Service) publishForegroundActivitySnapshot(
@@ -1403,7 +1378,6 @@ func (s *Service) publishForegroundActivityNow(
 		metaKeySessionID:        sessionID,
 		"foreground_activity":   s.publicForegroundActivityValue(ctx, sessionID, value),
 		"active_subagent_count": activeSubagentCount,
-		"supports_steering":     s.steerEligibleForSession(ctx, sessionID),
 	}
 	if err := s.eventBus.Publish(ctx, events.TaskSessionActivityChanged,
 		bus.NewEvent(events.TaskSessionActivityChanged, "task-session", eventData)); err != nil {
@@ -1433,10 +1407,6 @@ func (s *Service) publicForegroundActivityValue(
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil || session == nil {
 		return publicValue
-	}
-	if s.claudeBackgroundPromptHandoffEnabledForSession(session) &&
-		value == string(v1.ForegroundActivityBackground) {
-		return value
 	}
 	if session.State != models.TaskSessionStateRunning {
 		return nil

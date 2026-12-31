@@ -32,7 +32,6 @@
   "collapseClarification": "확인 접기",
   "collapseMessage": "메시지 접기",
   "collapseQueuedMessages": "대기 중인 메시지 접기",
-  "composerSteerPlaceholder": "지금 보내기: 실행 중인 턴에 전달됩니다",
   "configChatPlaceholder": "구성에 대해 무엇이든 질문하세요...",
   "configurationChat": "구성 채팅",
   "configurationChatDescription": "에이전트가 Kandev 설정, 워크플로, 에이전트 프로필, MCP 구성을 업데이트하도록 합니다.",

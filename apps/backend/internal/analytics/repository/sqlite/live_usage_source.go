@@ -56,6 +56,19 @@ func (r *Repository) resolveLiveUsageSourceTx(ctx context.Context, tx *sqlx.Tx, 
 	}
 	if !source.Ineligible {
 		source.TranscriptID = target.ExternalSessionID
+		reported, err := r.agentReportedUsageTx(ctx, tx, target.SessionID)
+		if err != nil {
+			return models.LiveUsageSource{}, err
+		}
+		if reported != nil && reported.Reported {
+			source.AgentReportedUsage = &models.AgentReportedUsage{
+				Reported:    true,
+				InputTokens: scalarUsageToken(reported.Tokens.InputTokens), OutputTokens: scalarUsageToken(reported.Tokens.OutputTokens),
+				CacheReadTokens: scalarUsageToken(reported.Tokens.CacheReadTokens), CacheWriteTokens: scalarUsageToken(reported.Tokens.CacheWriteTokens),
+				ReasoningTokens: scalarUsageToken(reported.Tokens.ReasoningTokens), TotalTokens: scalarUsageToken(reported.Tokens.TotalTokens),
+				CostSubcents: reported.CostSubcents, Currency: reported.Currency,
+			}
+		}
 	}
 	return source, nil
 }

@@ -15,45 +15,24 @@ owners:
 The existing [dynamic routing designs](dynamic-agent-routing-01.md) and
 [rollout blocker requirements](../requirements/dynamic-agent-routing-rollout-blockers.md)
 own candidate, conductor, recovery, and shared-health behavior. This design
-changes only availability and retires the release gate. The
-[base implementation plan](../../../plans/dynamic-agent-routing/plan.md) is
-still in progress; completing its open work orders is a promotion dependency.
+changes the profile fallback and preserves operator control.
 
 ## Requirement mapping
 
-| Requirement | Design section |
-| --- | --- |
-| `REQ-AGENTS-DYNAMIC-ROUTING-GRADUATION-001` | Promotion, retirement, and verification |
+REQ-AGENTS-DYNAMIC-ROUTING-GRADUATION-001 maps to release ordering (.1), configuration (.2), recovery safety (.3–.5) and fixed-profile recovery (.6–.7).
 
-## Promotion and retirement
+## Release ordering
 
-First reconcile the base plan's recorded results with current code and complete
-its remaining conductor, lifecycle, Office, observability, and desktop/phone
-E2E work. The completed rollout-blocker plan is not a substitute for those
-unfinished work orders. Then promote all shipped profile defaults to true for a
-stable release, retaining the active registry entry and disabled path as a
-working kill switch.
+[Graduation 04](../../../plans/selected-feature-graduation/task-04-dynamic-routing-default-on.md) owns the flip. First deliver [keyword consolidation](../../../plans/runtime-control-rollout/task-05-keywords.md) while routing is opt-in. Confirm fixed classification stays unchanged. Complete [account hold recovery](account-hold-release.md) before the flip and ship it before or with the default. Resolve the [base audit](../../../plans/dynamic-agent-routing/plan.md#promotion-readiness-audit), including Office 10 and 16 for already-enabled upgrades. Never count absent projects, skipped cases or old checkboxes as passing evidence.
 
-In the retirement release, remove `FeaturesConfig.DynamicAgentRouting` from
-backend composition and settings CRUD, conductor/recovery scheduling, and
-route-action admission. Preserve candidate eligibility, pre-result evidence,
-generation fencing, circuit/probe leases, and durable route recovery. Remove
-frontend `useFeature("dynamicAgentRouting")` checks from agent settings,
-profile pickers, task and utility launchers, watchers, and routed chat while
-keeping profile-kind and permission checks. Existing concrete bindings stay
-concrete; no data rewrite occurs.
+## Configuration
 
-Remove the profile key, typed config field, active runtime definition,
-feature-response field, frontend default, and live startup-catalog
-classification. Append `features.dynamicAgentRouting` /
-`KANDEV_FEATURES_DYNAMIC_AGENT_ROUTING` to the retired registry and retain old
-SQLite override rows as inert data. An old false environment value is ignored.
+KANDEV_FEATURES_DYNAMIC_AGENT_ROUTING is true in prod, dev and E2E in profiles.yaml by explicit user decision ahead of the graduation gates, which remain open. Retain FeaturesConfig.DynamicAgentRouting, runtime registration, frontend defaults, /api/v1/features projection and all disabled branches. Leave override rows and the live identity intact. Resolve explicit environment over saved settings over profile at restart. Test fresh and upgraded stores, saved false, contrary locked values and unlocked reset across restart. Roll back by setting false and restarting without deleting routing state.
 
-## UI and verification
+## Recovery safety
 
-Desktop retains the Dynamic agents card and profile editor; phone retains the
-direct editor route and touch picker. Both use the same profile and route data.
-Verify concrete-profile flows, dynamic selection and fallback, waiting-route
-recovery after restart, utility isolation, Office integration, and rendered
-phone recovery controls under the production profile without an override.
-Retain failure and persistence tests when disabled-flag assertions are removed.
+Keep explicit profile selection, generation fencing, capability replacement, durable route recovery and pre-result checks. No implicit profile migration, provider switch after effects or duplicate prompt dispatch. Verify task, utility and Office selection and recovery with desktop and phone clients, including disabled access to new dynamic execution. Preserve the desktop editor and direct phone editor.
+
+## Fixed-profile recovery
+
+With no dynamic profiles, prove resource sharing, independent credentials, probe exclusivity and backoff with a controlled clock. Try now, Resume, Start fresh session and history continuation each permit one timed-wait attempt. Only a successful turn clears sibling waits. A persisted account_blocked hold targets one execution profile and has no expiry or bypass. Use the existing settings-authorized POST /api/v1/agent-profiles/:id/account-block/release with the interlock. Verify denied access, durable success, idempotency, persistence failure and no automatic replay. The linked recovery design owns the accessible UI and fallback guidance.
