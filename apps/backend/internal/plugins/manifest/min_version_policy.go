@@ -124,7 +124,7 @@ var releasePattern = regexp.MustCompile(`^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0
 // CheckUIOnlyHost rejects unknown host identities before extraction.
 func (m *Manifest) CheckUIOnlyHost(host string) error {
 	if !canonicalRelease(host) || CompareVersions(host, m.MinKandevVersion) < 0 {
-		return fmt.Errorf("incompatible UI-only host version %q", host)
+		return fmt.Errorf("%w: UI-only plugin requires kandev >= %s, running %s", ErrIncompatibleHostVersion, m.MinKandevVersion, host)
 	}
 	return nil
 }

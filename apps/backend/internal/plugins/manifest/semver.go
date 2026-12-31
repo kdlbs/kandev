@@ -1,11 +1,16 @@
 package manifest
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
 )
+
+// ErrIncompatibleHostVersion reports that a package requires a Kandev release
+// newer than the running host.
+var ErrIncompatibleHostVersion = errors.New("plugins: incompatible host version")
 
 var comparableVersionPattern = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)*(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`)
 
@@ -27,10 +32,10 @@ func CheckMinimumKandevVersion(minVersion, runningVersion string) error {
 	}
 	minimum, minimumRelease := NormalizeReleaseVersion(minVersion)
 	if !minimumRelease {
-		return fmt.Errorf("plugins: min_kandev_version %q is not a release version", minVersion)
+		return fmt.Errorf("%w: min_kandev_version %q is not a release version", ErrIncompatibleHostVersion, minVersion)
 	}
 	if CompareVersions(running, minimum) < 0 {
-		return fmt.Errorf("plugins: requires kandev >= %s, running %s", minVersion, runningVersion)
+		return fmt.Errorf("%w: requires kandev >= %s, running %s", ErrIncompatibleHostVersion, minVersion, runningVersion)
 	}
 	return nil
 }
