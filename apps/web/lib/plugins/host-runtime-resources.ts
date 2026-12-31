@@ -1,14 +1,21 @@
 import { reviewItemId } from "@/components/task/review-selection";
 import { reviewPanelId } from "@/lib/state/dockview-panel-actions";
 import { useDockviewStore } from "@/lib/state/dockview-store";
+import { disposePluginDataApi } from "./host-data";
 import type {
   PluginConversationApi,
+  PluginDataResource,
+  PluginDataResult,
+  PluginDataSnapshot,
+  PluginDataV1,
   PluginHostApi,
   PluginModalHandle,
   PluginStorageApi,
   PluginTaskReviewOptions,
   PluginToastApi,
 } from "./types";
+
+const DATA_LOADING: PluginDataSnapshot<never> = { kind: "loading" };
 
 function pluginLoadAbortError(): DOMException {
   return new DOMException("Plugin load is no longer active", "AbortError");
@@ -108,11 +115,20 @@ export function generationFencedHost(
     );
   };
 
+  const dataV1 = host.dataV1
+    ? generationFencedDataV1(host.dataV1, isCurrent, resources)
+    : undefined;
+  if (host.dataV1) {
+    const api = host.dataV1;
+    resources.track(() => disposePluginDataApi(api));
+  }
+
   return {
     pluginId: host.pluginId,
     React: host.React,
     jsx: host.jsx,
     conversation: generationFencedConversation(host.conversation, isCurrent),
+    dataV1,
     store: { ...host.store, setState, subscribe },
     context: generationFencedContext(host, isCurrent, resources),
     api: {
@@ -153,6 +169,49 @@ export function generationFencedHost(
     setIntegrationEnabled: (integrationId, workspaceId, enabled) => {
       if (isCurrent()) host.setIntegrationEnabled(integrationId, workspaceId, enabled);
     },
+  };
+}
+
+function generationFencedDataV1(
+  data: PluginDataV1,
+  isCurrent: () => boolean,
+  resources: PluginLoadResources,
+): PluginDataV1 {
+  const wrappers = new WeakMap<PluginDataResource<unknown>, PluginDataResource<unknown>>();
+  const fence = <T>(resource: PluginDataResource<T>): PluginDataResource<T> => {
+    const existing = wrappers.get(resource);
+    if (existing) return existing as PluginDataResource<T>;
+    const wrapped = generationFencedResource(resource, isCurrent, resources);
+    wrappers.set(resource, wrapped as PluginDataResource<unknown>);
+    return wrapped;
+  };
+  return {
+    selectedAgent: () => fence(data.selectedAgent()),
+    tasks: (workflowId, cursor) => fence(data.tasks(workflowId, cursor)),
+    sessions: (taskId, cursor) => fence(data.sessions(taskId, cursor)),
+    openTask: (taskId, sessionId) =>
+      isCurrent() ? data.openTask(taskId, sessionId) : Promise.resolve("unavailable"),
+    openChat: (): Promise<PluginDataResult> =>
+      isCurrent() ? data.openChat() : Promise.resolve("unavailable"),
+  };
+}
+
+function generationFencedResource<T>(
+  resource: PluginDataResource<T>,
+  isCurrent: () => boolean,
+  resources: PluginLoadResources,
+): PluginDataResource<T> {
+  return {
+    getSnapshot: () => (isCurrent() ? resource.getSnapshot() : DATA_LOADING),
+    subscribe: (onChange) => {
+      if (!isCurrent()) return () => {};
+      return resources.track(
+        resource.subscribe(() => {
+          if (isCurrent()) onChange();
+        }),
+      );
+    },
+    refetch: () => (isCurrent() ? resource.refetch() : Promise.resolve()),
   };
 }
 

@@ -375,6 +375,8 @@ type Handlers struct {
 	reviewRunner       ReviewRunner
 	pluginSvc          *plugins.Service
 	canvasAuthoringSvc CanvasAuthoringService
+	pluginAuthorizer   pluginAuthorizer
+	pluginDrafts       plugins.DraftService
 	// pluginToolAuthEnabled reports whether endpoint authentication is
 	// enforced; external workspace scope fails closed when it cannot resolve a
 	// real caller identity.
@@ -621,6 +623,7 @@ func (h *Handlers) registerTaskModeHandlers(d *guardedMCPDispatcher) {
 	h.registerAgentProjectHandlers(d)
 	h.registerReviewHandlers(d)
 	h.registerCanvasHandlers(d)
+	h.registerPluginAuthoringHandlers(d)
 	h.registerEnvironmentSetupHandlers(d)
 }
 

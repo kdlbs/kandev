@@ -1,0 +1,74 @@
+package backendapp
+
+import (
+	"context"
+	"net"
+
+	"github.com/kandev/kandev/internal/auth"
+	"github.com/kandev/kandev/internal/auth/authn"
+	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
+	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kandev/kandev/internal/plugins"
+	taskservice "github.com/kandev/kandev/internal/task/service"
+	usermodels "github.com/kandev/kandev/internal/user/models"
+)
+
+type pluginAuthorAccounts struct{ auth *auth.Service }
+
+func (a pluginAuthorAccounts) SignInEnabled() bool { return a.auth.Mode() != auth.ModeDisabled }
+
+func (a pluginAuthorAccounts) ListUsers(ctx context.Context) ([]*usermodels.User, error) {
+	return a.auth.ListUsers(ctx)
+}
+
+func (a pluginAuthorAccounts) IdentityForUser(ctx context.Context, userID string) (authn.Identity, bool) {
+	return a.auth.IdentityForUser(ctx, userID)
+}
+
+// newPluginAuthorAccess returns nil, which denies authoring, when a
+// dependency is missing.
+func newPluginAuthorAccess(cfg *config.Config, authSvc *auth.Service, tasks *taskservice.Service) *plugins.AuthorAccess {
+	if cfg == nil || authSvc == nil || tasks == nil {
+		return nil
+	}
+	return &plugins.AuthorAccess{
+		Tasks:        tasks,
+		Accounts:     pluginAuthorAccounts{auth: authSvc},
+		Local:        authhttpmw.SyntheticIdentity(),
+		LoopbackOnly: listensOnLoopbackOnly(cfg),
+	}
+}
+
+// wirePluginAuthoringAdmission decides which chats list the draft tools.
+func wirePluginAuthoringAdmission(
+	cfg *config.Config,
+	services *Services,
+	install func(func(ctx context.Context, taskID, sessionID string) bool),
+) {
+	if services == nil || services.Plugins == nil {
+		return
+	}
+	access := newPluginAuthorAccess(cfg, services.Auth, services.Task)
+	if access == nil {
+		return
+	}
+	install(func(ctx context.Context, taskID, sessionID string) bool {
+		_, err := access.Authorize(ctx, taskID, sessionID)
+		return err == nil
+	})
+}
+
+const loopbackHostname = "localhost"
+
+func listensOnLoopbackOnly(cfg *config.Config) bool {
+	hosts, err := cfg.Server.ResolvedBinds()
+	if err != nil || len(hosts) == 0 {
+		return false
+	}
+	for _, host := range hosts {
+		if ip := net.ParseIP(host); host != loopbackHostname && (ip == nil || !ip.IsLoopback()) {
+			return false
+		}
+	}
+	return true
+}

@@ -2335,6 +2335,13 @@ func (s *Service) SetAttachmentReader(reader AttachmentReader) {
 	s.executor.SetAttachmentReader(reader)
 }
 
+// SetPluginAuthoring wires the plugin draft tool admission check.
+func (s *Service) SetPluginAuthoring(allowed func(ctx context.Context, taskID, sessionID string) bool) {
+	if s.executor != nil {
+		s.executor.SetPluginAuthoring(allowed)
+	}
+}
+
 // SetCanvasesEnabled applies the release gate to task MCP profiles before
 // agentctl receives them. Disabled profiles do not register canvas tools.
 func (s *Service) SetCanvasesEnabled(enabled bool) {

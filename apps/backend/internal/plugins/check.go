@@ -1,0 +1,830 @@
+package plugins
+
+import (
+	"context"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"go.uber.org/zap"
+
+	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/plugins/tscompiler"
+)
+
+//go:embed recipes/status.d.ts recipes/status.tsx
+var recipeFiles embed.FS
+
+const (
+	maxRecipeSourceBytes = 64 << 10
+	maxCheckDiagnostics  = 20
+	maxDiagnosticMessage = 300
+	recipeConfigSuffix   = ".config"
+	viewFileName         = "view.tsx"
+
+	phaseRecipe   = "recipe"
+	phaseCompiler = "compiler"
+	phaseType     = "type"
+	phaseSyntax   = "syntax"
+	phaseOK       = "ok"
+
+	outcomeOK          = "ok"
+	outcomeFailed      = "failed"
+	outcomeUnavailable = "unavailable"
+	outcomeError       = "error"
+	outcomeCanceled    = "canceled"
+)
+
+var (
+	statusRecipeDTS     = mustRecipeFile("recipes/status.d.ts")
+	statusRecipeStarter = mustRecipeFile("recipes/status.tsx")
+	statusRecipeVersion = sha256Hex(statusRecipeDTS)
+
+	// ErrInvalidPluginID means the caller passed an id the manifest rules reject.
+	ErrInvalidPluginID = errors.New("invalid plugin id")
+)
+
+// RecipeChecker compiles the starter status recipe against the host contract
+// and emits one self-contained plugin bundle. It never executes view code.
+type RecipeChecker struct {
+	compiler recipeCompiler
+	sem      chan struct{}
+	log      *logger.Logger
+}
+
+type recipeCompiler interface {
+	Compile(ctx context.Context, files map[string][]byte) (tscompiler.Result, error)
+}
+
+// NewRecipeChecker returns a checker that serializes compiler runs.
+func NewRecipeChecker(compiler recipeCompiler) *RecipeChecker {
+	return &RecipeChecker{compiler: compiler, sem: make(chan struct{}, 1), log: logger.Default()}
+}
+
+// CheckResult is the outcome of one recipe check.
+type CheckResult struct {
+	OK              bool              `json:"ok"`
+	Diagnostics     []CheckDiagnostic `json:"diagnostics,omitempty"`
+	Module          []byte            `json:"module,omitempty"`
+	Digest          string            `json:"digest,omitempty"`
+	CompilerVersion string            `json:"compilerVersion"`
+	RecipeVersion   string            `json:"recipeVersion"`
+}
+
+// CheckDiagnostic is one problem found while checking a view.
+type CheckDiagnostic struct {
+	Phase     string `json:"phase"`
+	File      string `json:"file,omitempty"`
+	Line      int    `json:"line,omitempty"`
+	Column    int    `json:"column,omitempty"`
+	Code      string `json:"code"`
+	Message   string `json:"message"`
+	Retryable bool   `json:"retryable"`
+}
+
+// Check compiles one view for pluginID. Compiler failures are diagnostics;
+// cancellation and unexpected failures are returned as errors.
+func (c *RecipeChecker) Check(ctx context.Context, pluginID string, source []byte) (result CheckResult, err error) {
+	started := time.Now()
+	phase, outcome := phaseRecipe, outcomeError
+	result = CheckResult{CompilerVersion: tscompiler.Version, RecipeVersion: statusRecipeVersion}
+	defer func() {
+		c.log.Info("plugin view check",
+			zap.String("phase", phase),
+			zap.Duration("duration", time.Since(started)),
+			zap.String("outcome", outcome))
+	}()
+	if err := ctx.Err(); err != nil {
+		outcome = outcomeCanceled
+		return CheckResult{}, err
+	}
+	if !validRecipePluginID(pluginID) {
+		return CheckResult{}, ErrInvalidPluginID
+	}
+	select {
+	case c.sem <- struct{}{}:
+		defer func() { <-c.sem }()
+	case <-ctx.Done():
+		outcome = outcomeCanceled
+		return CheckResult{}, ctx.Err()
+	}
+	result, phase, outcome, err = c.checkLocked(ctx, pluginID, source)
+	return result, err
+}
+
+func (c *RecipeChecker) checkLocked(ctx context.Context, pluginID string, source []byte) (CheckResult, string, string, error) {
+	result := CheckResult{CompilerVersion: tscompiler.Version, RecipeVersion: statusRecipeVersion}
+	if diags := sourceRuleDiagnostics(source); len(diags) > 0 {
+		result.Diagnostics = diags
+		return result, phaseRecipe, outcomeFailed, nil
+	}
+	compiled, err := c.compiler.Compile(ctx, map[string][]byte{
+		"status.d.ts": statusRecipeDTS,
+		viewFileName:  source,
+	})
+	if err != nil {
+		diag, ok := compilerErrorDiagnostic(err)
+		if !ok {
+			return result, phaseCompiler, outcomeError, err
+		}
+		result.Diagnostics = []CheckDiagnostic{diag}
+		return result, diag.Phase, outcomeUnavailable, nil
+	}
+	if !compiled.OK {
+		result.Diagnostics = compileDiagnostics(compiled.Log)
+		return result, result.Diagnostics[0].Phase, outcomeFailed, nil
+	}
+	module, diags := buildRecipeModule(pluginID, compiled.Output["view.js"])
+	if len(diags) > 0 {
+		result.Diagnostics = diags
+		return result, phaseRecipe, outcomeFailed, nil
+	}
+	result.OK = true
+	result.Module = module
+	result.Digest = sha256Hex(module)
+	return result, phaseOK, outcomeOK, nil
+}
+
+func compilerErrorDiagnostic(err error) (CheckDiagnostic, bool) {
+	diag := CheckDiagnostic{Phase: phaseCompiler, Retryable: true}
+	switch {
+	case errors.Is(err, tscompiler.ErrUnsupportedPlatform):
+		diag.Code, diag.Message, diag.Retryable = "compiler_unsupported", "This platform cannot run the plugin checker", false
+	case errors.Is(err, tscompiler.ErrUnavailable):
+		diag.Code, diag.Message = "compiler_unavailable", "The plugin checker could not be downloaded"
+	case errors.Is(err, tscompiler.ErrIntegrity):
+		diag.Code, diag.Message = "compiler_integrity", "The plugin checker download was corrupt"
+	case errors.Is(err, tscompiler.ErrTimeout):
+		diag.Code, diag.Message = "timeout", "The plugin check took too long"
+	case errors.Is(err, tscompiler.ErrResourceLimit):
+		diag.Code, diag.Message = "resource_limit", "The plugin check used too much memory or output"
+	default:
+		return CheckDiagnostic{}, false
+	}
+	return diag, true
+}
+
+var tsErrorLine = regexp.MustCompile(`^([^\s(]+)\((\d+),(\d+)\): error (TS\d+): (.*)$`)
+
+func compileDiagnostics(log string) []CheckDiagnostic {
+	var diags []CheckDiagnostic
+	for _, raw := range strings.Split(log, "\n") {
+		line := strings.TrimRight(raw, "\r")
+		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
+			continue
+		}
+		match := tsErrorLine.FindStringSubmatch(line)
+		if match == nil || match[1] != viewFileName {
+			continue
+		}
+		lineNo, _ := strconv.Atoi(match[2])
+		colNo, _ := strconv.Atoi(match[3])
+		phase := phaseType
+		if strings.HasPrefix(match[4], "TS1") {
+			phase = phaseSyntax
+		}
+		diags = append(diags, CheckDiagnostic{
+			Phase: phase, File: viewFileName, Line: lineNo, Column: colNo,
+			Code: match[4], Message: truncateMessage(match[5]),
+		})
+	}
+	if len(diags) == 0 {
+		return []CheckDiagnostic{{
+			Phase: phaseType, File: viewFileName, Line: 1, Column: 1,
+			Code: "type_error", Message: "The view could not be type checked",
+		}}
+	}
+	return capDiagnostics(diags)
+}
+
+func recipeSourceDiag(code, message string, line, column int) CheckDiagnostic {
+	return CheckDiagnostic{Phase: phaseRecipe, File: viewFileName, Line: line, Column: column, Code: code, Message: message}
+}
+
+var anyTypePattern = regexp.MustCompile(`(?m)(?::|\bas\b|[<|&(,=])\s*any\b|\bany\s*\[\s*\]|\bany\s*[|&]`)
+
+func sourceRuleDiagnostics(source []byte) []CheckDiagnostic {
+	if len(source) > maxRecipeSourceBytes {
+		return []CheckDiagnostic{recipeSourceDiag("source_too_large", "Source is larger than 64 KiB", 1, 1)}
+	}
+	if !utf8.Valid(source) {
+		return []CheckDiagnostic{recipeSourceDiag("invalid_utf8", "Source must be valid UTF-8", 1, 1)}
+	}
+	text := string(source)
+	var diags []CheckDiagnostic
+	if idx := strings.Index(text, "///"); idx >= 0 {
+		line, col := lineColumn(text, idx)
+		diags = append(diags, recipeSourceDiag("forbidden_directive", "Reference directives are not allowed", line, col))
+	}
+	for _, marker := range []string{"@jsx", "@ts-"} {
+		if idx := strings.Index(text, marker); idx >= 0 {
+			line, col := lineColumn(text, idx)
+			diags = append(diags, recipeSourceDiag("forbidden_comment", "Compiler comments are not allowed", line, col))
+			break
+		}
+	}
+	if loc := anyTypePattern.FindStringIndex(stripSourceNoise(text)); loc != nil {
+		line, col := lineColumn(text, loc[0])
+		diags = append(diags, recipeSourceDiag("forbidden_any", "Do not use the any type", line, col))
+	}
+	return capDiagnostics(diags)
+}
+
+func validRecipePluginID(id string) bool {
+	return recipePluginIDPattern.MatchString(id) && !strings.HasSuffix(id, recipeConfigSuffix)
+}
+
+var recipePluginIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func mustRecipeFile(name string) []byte {
+	data, err := recipeFiles.ReadFile(name)
+	if err != nil {
+		panic(fmt.Sprintf("read embedded recipe %s: %v", name, err))
+	}
+	return data
+}
+
+func capDiagnostics(diags []CheckDiagnostic) []CheckDiagnostic {
+	for i := range diags {
+		diags[i].Message = truncateMessage(diags[i].Message)
+	}
+	if len(diags) > maxCheckDiagnostics {
+		diags = diags[:maxCheckDiagnostics]
+	}
+	return diags
+}
+
+func truncateMessage(message string) string {
+	runes := []rune(message)
+	if len(runes) <= maxDiagnosticMessage {
+		return message
+	}
+	return string(runes[:maxDiagnosticMessage-3]) + "..."
+}
+
+func lineColumn(text string, offset int) (int, int) {
+	if offset < 0 {
+		offset = 0
+	}
+	if offset > len(text) {
+		offset = len(text)
+	}
+	line, column := 1, 1
+	for i := 0; i < offset; i++ {
+		if text[i] == '\n' {
+			line, column = line+1, 1
+		} else {
+			column++
+		}
+	}
+	return line, column
+}
+
+// sourceNoiseStripper blanks comments, strings and template text while
+// keeping byte offsets and newlines intact, so type patterns only match code.
+type sourceNoiseStripper struct {
+	src string
+	out []byte
+	pos int
+}
+
+func stripSourceNoise(src string) string {
+	s := &sourceNoiseStripper{src: src, out: []byte(src)}
+	s.scan(false)
+	return string(s.out)
+}
+
+func (s *sourceNoiseStripper) blank(from, to int) {
+	if from < 0 {
+		from = 0
+	}
+	if to > len(s.out) {
+		to = len(s.out)
+	}
+	for i := from; i < to; i++ {
+		if s.out[i] != '\n' && s.out[i] != '\r' {
+			s.out[i] = ' '
+		}
+	}
+}
+
+func (s *sourceNoiseStripper) scan(stopAtBrace bool) {
+	depth := 0
+	for s.pos < len(s.src) {
+		c := s.src[s.pos]
+		if stopAtBrace && c == '}' && depth == 0 {
+			s.blank(s.pos, s.pos+1)
+			s.pos++
+			return
+		}
+		switch c {
+		case '/':
+			if !s.blankComment() {
+				s.pos++
+			}
+		case '\'', '"':
+			s.blankQuoted(c)
+		case '`':
+			s.blankTemplate()
+		case '{':
+			depth++
+			s.pos++
+		case '}':
+			if depth > 0 {
+				depth--
+			}
+			s.pos++
+		default:
+			s.pos++
+		}
+	}
+}
+
+func (s *sourceNoiseStripper) blankComment() bool {
+	rest := s.src[s.pos:]
+	if strings.HasPrefix(rest, "//") {
+		end := strings.IndexByte(rest, '\n')
+		if end < 0 {
+			end = len(s.src)
+		} else {
+			end += s.pos
+		}
+		s.blank(s.pos, end)
+		s.pos = end
+		return true
+	}
+	if strings.HasPrefix(rest, "/*") {
+		end := strings.Index(rest[2:], "*/")
+		if end < 0 {
+			end = len(s.src)
+		} else {
+			end += s.pos + 4
+		}
+		s.blank(s.pos, end)
+		s.pos = end
+		return true
+	}
+	return false
+}
+
+func (s *sourceNoiseStripper) blankQuoted(quote byte) {
+	start := s.pos
+	s.pos++
+	for s.pos < len(s.src) {
+		c := s.src[s.pos]
+		if c == '\\' {
+			s.pos += 2
+			continue
+		}
+		s.pos++
+		if c == quote || c == '\n' {
+			break
+		}
+	}
+	s.blank(start, s.pos)
+}
+
+func (s *sourceNoiseStripper) blankTemplate() {
+	s.blank(s.pos, s.pos+1)
+	s.pos++
+	for s.pos < len(s.src) {
+		c := s.src[s.pos]
+		switch {
+		case c == '\\':
+			s.blank(s.pos, s.pos+2)
+			s.pos += 2
+		case c == '`':
+			s.blank(s.pos, s.pos+1)
+			s.pos++
+			return
+		case c == '$' && strings.HasPrefix(s.src[s.pos:], "${"):
+			s.blank(s.pos, s.pos+2)
+			s.pos += 2
+			s.scan(true)
+		default:
+			s.blank(s.pos, s.pos+1)
+			s.pos++
+		}
+	}
+}
+
+type jsTokenKind uint8
+
+const (
+	jsIdentifier jsTokenKind = iota
+	jsString
+	jsTemplate
+	jsNumber
+	jsPunctuation
+)
+
+type jsToken struct {
+	kind   jsTokenKind
+	text   string
+	offset int
+}
+
+func (t jsToken) isPunct(punct string) bool {
+	return t.kind == jsPunctuation && t.text == punct
+}
+
+type jsTokenError struct {
+	code    string
+	message string
+	offset  int
+}
+
+func (e *jsTokenError) Error() string { return e.message }
+
+type jsTokenizer struct {
+	src    string
+	pos    int
+	tokens []jsToken
+}
+
+func tokenizeJS(src string) ([]jsToken, error) {
+	t := &jsTokenizer{src: src}
+	if err := t.scan(false, 0); err != nil {
+		return nil, err
+	}
+	return t.tokens, nil
+}
+
+func (t *jsTokenizer) scan(inTemplate bool, braceDepth int) error {
+	for t.pos < len(t.src) {
+		c := t.src[t.pos]
+		if isJSSpace(c) {
+			t.pos++
+			continue
+		}
+		if c == '/' {
+			return &jsTokenError{code: "forbidden_slash", message: "The view cannot use / outside text", offset: t.pos}
+		}
+		if inTemplate && braceDepth == 0 && c == '}' {
+			t.pos++
+			return nil
+		}
+		if err := t.scanOne(c, &braceDepth); err != nil {
+			return err
+		}
+	}
+	if inTemplate {
+		return &jsTokenError{code: "invalid_view", message: "The view contains unfinished template text", offset: t.pos}
+	}
+	return nil
+}
+
+func (t *jsTokenizer) scanOne(c byte, braceDepth *int) error {
+	switch {
+	case c == '{':
+		*braceDepth++
+		t.add(jsPunctuation, "{", 1)
+	case c == '}':
+		*braceDepth--
+		t.add(jsPunctuation, "}", 1)
+	case c == '`':
+		return t.scanTemplate()
+	case c == '\'' || c == '"':
+		return t.scanString(c)
+	case isJSIdentStart(c) || (c == '\\' && strings.HasPrefix(t.src[t.pos:], `\u`)):
+		t.scanIdentifier()
+	case c >= '0' && c <= '9':
+		t.scanNumber()
+	default:
+		t.add(jsPunctuation, t.src[t.pos:t.pos+1], 1)
+	}
+	return nil
+}
+
+func isJSSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v'
+}
+
+func (t *jsTokenizer) add(kind jsTokenKind, text string, width int) {
+	t.tokens = append(t.tokens, jsToken{kind: kind, text: text, offset: t.pos})
+	t.pos += width
+}
+
+func (t *jsTokenizer) scanNumber() {
+	start := t.pos
+	for t.pos < len(t.src) && isJSNumberPart(t.src[t.pos]) {
+		t.pos++
+	}
+	t.tokens = append(t.tokens, jsToken{kind: jsNumber, text: t.src[start:t.pos], offset: start})
+}
+
+func (t *jsTokenizer) scanIdentifier() {
+	start := t.pos
+	var name strings.Builder
+	for t.pos < len(t.src) {
+		if t.src[t.pos] == '\\' && strings.HasPrefix(t.src[t.pos:], `\u`) {
+			decoded, width := decodeJSEscape(t.src[t.pos:])
+			name.WriteString(decoded)
+			t.pos += width
+			continue
+		}
+		if !isJSIdentPart(t.src[t.pos]) {
+			break
+		}
+		name.WriteByte(t.src[t.pos])
+		t.pos++
+	}
+	t.tokens = append(t.tokens, jsToken{kind: jsIdentifier, text: name.String(), offset: start})
+}
+
+func (t *jsTokenizer) scanString(quote byte) error {
+	start := t.pos
+	t.pos++
+	var value strings.Builder
+	for t.pos < len(t.src) {
+		c := t.src[t.pos]
+		if c == quote {
+			t.pos++
+			t.tokens = append(t.tokens, jsToken{kind: jsString, text: value.String(), offset: start})
+			return nil
+		}
+		if c == '\n' || c == '\r' {
+			break
+		}
+		if c == '\\' {
+			decoded, width := decodeJSEscape(t.src[t.pos:])
+			value.WriteString(decoded)
+			t.pos += width
+			continue
+		}
+		value.WriteByte(c)
+		t.pos++
+	}
+	return &jsTokenError{code: "invalid_view", message: "The view contains unfinished text", offset: start}
+}
+
+func (t *jsTokenizer) scanTemplate() error {
+	start := t.pos
+	t.pos++
+	chunk := strings.Builder{}
+	chunkOffset := t.pos
+	flush := func() {
+		if chunk.Len() > 0 {
+			t.tokens = append(t.tokens, jsToken{kind: jsTemplate, text: chunk.String(), offset: chunkOffset})
+			chunk.Reset()
+		}
+	}
+	for t.pos < len(t.src) {
+		c := t.src[t.pos]
+		switch {
+		case c == '`':
+			flush()
+			t.pos++
+			return nil
+		case c == '\\':
+			decoded, width := decodeJSEscape(t.src[t.pos:])
+			chunk.WriteString(decoded)
+			t.pos += width
+		case c == '$' && strings.HasPrefix(t.src[t.pos:], "${"):
+			flush()
+			t.pos += 2
+			if err := t.scan(true, 0); err != nil {
+				return err
+			}
+			chunkOffset = t.pos
+		default:
+			chunk.WriteByte(c)
+			t.pos++
+		}
+	}
+	return &jsTokenError{code: "invalid_view", message: "The view contains unfinished template text", offset: start}
+}
+
+func isJSIdentStart(c byte) bool {
+	return c == '_' || c == '$' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c >= 0x80
+}
+
+func isJSIdentPart(c byte) bool {
+	return isJSIdentStart(c) || (c >= '0' && c <= '9')
+}
+
+func isJSNumberPart(c byte) bool {
+	return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '.' || c == '_'
+}
+
+var simpleJSEscapes = map[byte]string{
+	'n': "\n", 'r': "\r", 't': "\t", 'b': "\b", 'f': "\f", 'v': "\v", '0': "\x00", '\n': "",
+}
+
+func decodeJSEscape(src string) (string, int) {
+	if len(src) < 2 || src[0] != '\\' {
+		return src[0:1], 1
+	}
+	if value, ok := simpleJSEscapes[src[1]]; ok {
+		return value, 2
+	}
+	switch src[1] {
+	case 'x':
+		if len(src) >= 4 {
+			if value, err := strconv.ParseUint(src[2:4], 16, 8); err == nil {
+				return string(rune(value)), 4
+			}
+		}
+	case 'u':
+		return decodeUnicodeEscape(src)
+	}
+	return src[1:2], 2
+}
+
+func decodeUnicodeEscape(src string) (string, int) {
+	if len(src) >= 3 && src[2] == '{' {
+		end := strings.IndexByte(src[3:], '}')
+		if end >= 0 {
+			if value, err := strconv.ParseUint(src[3:3+end], 16, 32); err == nil {
+				return string(rune(value)), 4 + end
+			}
+		}
+		return "u", 2
+	}
+	if len(src) >= 6 {
+		if value, err := strconv.ParseUint(src[2:6], 16, 32); err == nil {
+			return string(rune(value)), 6
+		}
+	}
+	return "u", 2
+}
+
+var reservedViewNames = map[string]bool{
+	"host": true, "React": true, "registry": true, "openChat": true, "statusResource": true,
+	"StatusFrame": true, "Card": true, "CardHeader": true, "CardTitle": true, "CardContent": true,
+	"Badge": true, "Action": true,
+}
+
+func validViewFunctionName(name string) bool {
+	return name != "" && name[0] >= 'A' && name[0] <= 'Z' && !reservedViewNames[name]
+}
+
+var forbiddenViewNames = map[string]bool{
+	"import": true, "require": true, "eval": true, "Function": true,
+	"globalThis": true, "window": true, "document": true,
+	"constructor": true, "prototype": true, "__proto__": true, "this": true,
+}
+
+var literalColourPattern = regexp.MustCompile(`(?i)^(#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|rgba?\(|hsla?\(|oklch\()`)
+
+var jsIdentifierPattern = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
+
+func buildRecipeModule(pluginID string, viewJS []byte) ([]byte, []CheckDiagnostic) {
+	tokens, err := tokenizeJS(string(viewJS))
+	if err != nil {
+		return nil, []CheckDiagnostic{tokenErrorDiagnostic(err)}
+	}
+	if diags := viewStructureDiagnostics(tokens); len(diags) > 0 {
+		return nil, diags
+	}
+	function, name, ok := stripDefaultExport(string(viewJS))
+	if !ok {
+		return nil, []CheckDiagnostic{recipeStructureDiag("top_level_code", "The view must be one export default function")}
+	}
+	idJSON, _ := json.Marshal(pluginID)
+	pathJSON, _ := json.Marshal("/plugins/" + pluginID)
+	module := fmt.Sprintf(recipeModuleTemplate, idJSON, indentBlock(function, "    "), pathJSON, name)
+	return []byte(module), nil
+}
+
+const recipeModuleTemplate = `window.registerKandevPlugin(%s, {
+  initialize(registry, host) {
+    const React = host.React;
+    const { Card, CardHeader, CardTitle, CardContent, Badge, Action } = host.ui;
+    const openChat = () => host.dataV1.openChat();
+    const statusResource = host.dataV1.selectedAgent();
+    const StatusFrame = (props) => React.createElement(host.ui.StatusFrame, { ...props, resource: statusResource, onStart: openChat });
+%s
+    registry.registerRoute(%s, function PluginView() {
+      return React.createElement(%s, { openChat });
+    });
+  },
+});
+`
+
+func tokenErrorDiagnostic(err error) CheckDiagnostic {
+	var tokenErr *jsTokenError
+	if errors.As(err, &tokenErr) {
+		return recipeStructureDiag(tokenErr.code, tokenErr.message)
+	}
+	return recipeStructureDiag("invalid_view", "The view could not be read")
+}
+
+func recipeStructureDiag(code, message string) CheckDiagnostic {
+	return CheckDiagnostic{Phase: phaseRecipe, File: viewFileName, Code: code, Message: message}
+}
+
+func viewStructureDiagnostics(tokens []jsToken) []CheckDiagnostic {
+	var diags []CheckDiagnostic
+	bodyStart, bodyEnd, name, shaped := topLevelFunction(tokens)
+	if !shaped || !jsIdentifierPattern.MatchString(name) {
+		diags = append(diags, recipeStructureDiag("top_level_code", "The view must be one export default function"))
+	} else {
+		if !validViewFunctionName(name) {
+			diags = append(diags, recipeStructureDiag("reserved_name", "Use a function name that starts with a capital letter and is not a host name"))
+		}
+		if !identifierInRange(tokens, bodyStart, bodyEnd, "StatusFrame") {
+			diags = append(diags, recipeStructureDiag("missing_status_frame", "The view must render StatusFrame"))
+		}
+	}
+	seen := map[string]bool{}
+	for _, tok := range tokens {
+		if tok.kind == jsIdentifier && forbiddenViewNames[tok.text] && !seen[tok.text] {
+			seen[tok.text] = true
+			diags = append(diags, recipeStructureDiag("forbidden_identifier", fmt.Sprintf("The name %q cannot be used in a view", tok.text)))
+		}
+		if (tok.kind == jsString || tok.kind == jsTemplate) && isLiteralColour(tok.text) {
+			diags = append(diags, recipeStructureDiag("literal_color", "Use theme colours instead of fixed colours"))
+		}
+	}
+	return capDiagnostics(diags)
+}
+
+func topLevelFunction(tokens []jsToken) (bodyStart, bodyEnd int, name string, ok bool) {
+	if len(tokens) < 7 || !isName(tokens[0], "export") || !isName(tokens[1], "default") ||
+		!isName(tokens[2], "function") || tokens[3].kind != jsIdentifier || !tokens[4].isPunct("(") {
+		return 0, 0, "", false
+	}
+	paramsEnd := matchDelimiter(tokens, 4, "(", ")")
+	if paramsEnd < 0 || paramsEnd+1 >= len(tokens) || !tokens[paramsEnd+1].isPunct("{") {
+		return 0, 0, "", false
+	}
+	bodyClose := matchDelimiter(tokens, paramsEnd+1, "{", "}")
+	if bodyClose != len(tokens)-1 {
+		return 0, 0, "", false
+	}
+	return paramsEnd + 1, bodyClose, tokens[3].text, true
+}
+
+func isName(token jsToken, name string) bool {
+	return token.kind == jsIdentifier && token.text == name
+}
+
+func matchDelimiter(tokens []jsToken, start int, open, close string) int {
+	depth := 0
+	for i := start; i < len(tokens); i++ {
+		if tokens[i].isPunct(open) {
+			depth++
+		} else if tokens[i].isPunct(close) {
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+func identifierInRange(tokens []jsToken, start, end int, name string) bool {
+	for i := start; i < end && i < len(tokens); i++ {
+		if isName(tokens[i], name) {
+			return true
+		}
+	}
+	return false
+}
+
+func isLiteralColour(value string) bool {
+	return literalColourPattern.MatchString(strings.TrimSpace(value))
+}
+
+func stripDefaultExport(viewJS string) (string, string, bool) {
+	trimmed := strings.TrimSpace(viewJS)
+	rest, ok := strings.CutPrefix(trimmed, "export default function ")
+	if !ok {
+		return "", "", false
+	}
+	rest = strings.TrimLeft(rest, " \t\r\n")
+	nameEnd := strings.IndexAny(rest, "( \t\r\n")
+	if nameEnd <= 0 {
+		return "", "", false
+	}
+	name := rest[:nameEnd]
+	if !jsIdentifierPattern.MatchString(name) {
+		return "", "", false
+	}
+	return "function " + rest, name, true
+}
+
+func indentBlock(block, prefix string) string {
+	lines := strings.Split(block, "\n")
+	for i, line := range lines {
+		if line != "" {
+			lines[i] = prefix + line
+		}
+	}
+	return strings.Join(lines, "\n")
+}

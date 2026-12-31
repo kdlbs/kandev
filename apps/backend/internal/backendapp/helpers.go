@@ -86,6 +86,7 @@ import (
 	"github.com/kandev/kandev/internal/persistence/requiredstores"
 	"github.com/kandev/kandev/internal/plugins"
 	pluginstore "github.com/kandev/kandev/internal/plugins/store"
+	"github.com/kandev/kandev/internal/plugins/tscompiler"
 	"github.com/kandev/kandev/internal/profiles"
 	agentprojects "github.com/kandev/kandev/internal/projects"
 	promptcontroller "github.com/kandev/kandev/internal/prompts/controller"
@@ -1201,6 +1202,7 @@ type routeParams struct {
 	planCoalesceWindowConfigured  bool
 	homeDir                       string
 	dataDir                       string
+	config                        *config.Config
 	interimSettingsInterlockToken string
 	sshReachabilityPoller         *reachabilitypkg.Poller
 	log                           *logger.Logger
@@ -2445,6 +2447,7 @@ func registerSecondaryRoutes(
 		conversationReaders := make([]plugins.ConversationReader, 0, 1)
 		if p.services.Task != nil {
 			conversationReaders = append(conversationReaders, p.services.Task)
+			p.services.Plugins.SetDataViewSource(p.services.Task)
 			p.services.Plugins.SetFilePreviewWorkspaceAuthorizer(p.services.Task.AuthorizeWorkspaceAccess)
 			wirePluginFilePreviews(p)
 			p.services.Plugins.SetCapabilityApprovalWorkspaceAuthorizer(func(ctx context.Context, workspaceID string) error {
@@ -2963,6 +2966,13 @@ func registerMCPAndDebugRoutes(
 	)
 	mcpHandlers.SetPluginService(p.services.Plugins)
 	mcpHandlers.SetPluginToolAuthEnabled(func() bool { return p.authSvc != nil && p.authSvc.Mode() != auth.ModeDisabled })
+	if access := newPluginAuthorAccess(p.config, p.authSvc, p.taskSvc); access != nil && p.homeDir != "" {
+		pluginsDir := filepath.Join(p.homeDir, "plugins")
+		drafts := plugins.NewDraftStore(pluginsDir, plugins.NewRecipeChecker(tscompiler.New(tscompiler.Options{
+			Dir: filepath.Join(pluginsDir, ".compiler"),
+		})))
+		mcpHandlers.SetPluginAuthoring(access, drafts)
+	}
 	if p.services.AgentProjects != nil {
 		mcpHandlers.SetAgentProjectService(p.services.AgentProjects)
 	}

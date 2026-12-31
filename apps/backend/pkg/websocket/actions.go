@@ -569,6 +569,9 @@ const (
 	ActionMCPPublishCanvas            = "mcp.publish_canvas"
 	ActionMCPGetCanvasState           = "mcp.get_canvas_state"
 	ActionMCPSetCanvasState           = "mcp.set_canvas_state"
+	ActionMCPCreatePlugin             = "mcp.create_plugin"
+	ActionMCPCheckPlugin              = "mcp.check_plugin"
+	ActionMCPListPlugins              = "mcp.list_plugins"
 
 	// Config-mode MCP actions (agent-native configuration)
 	ActionMCPCreateAutomation = "mcp.create_automation"

@@ -20,6 +20,7 @@ import { pluginModalManager } from "./modal-manager";
 import { trackFileViewerLoad } from "./file-viewer-selection";
 import { pluginRegistry } from "./registry";
 import { generationFencedHost, PluginLoadResources } from "./host-runtime-resources";
+import { clearPluginDataResources } from "./host-data";
 import type { ActivePlugin, KandevPlugin, PluginHostApi, PluginRegistry } from "./types";
 
 /** Builds the per-plugin `PluginHostApi` for a given pluginId. */
@@ -600,6 +601,7 @@ export function unloadPlugin(
   // Supersede any in-flight load so a plugin whose initialize() is still
   // awaiting can't re-register after we've disabled/uninstalled it.
   deactivatePluginRuntime(id);
+  clearPluginDataResources(id);
   if (options?.evictCache) {
     registeredPlugins.delete(id);
   }

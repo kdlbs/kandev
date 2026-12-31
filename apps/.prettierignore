@@ -11,3 +11,5 @@ web/lib/settings-discovery/contract.generated.json
 web/lib/settings-discovery/profile-contract.generated.json
 # The SDK release record is a byte-for-byte copy of the canonical Go SDK record.
 packages/plugin-sdk/sdk-release.json
+# Byte-for-byte output of the recipe checker, kept as a rendering fixture.
+web/lib/plugins/__fixtures__/recipe-status-module.js

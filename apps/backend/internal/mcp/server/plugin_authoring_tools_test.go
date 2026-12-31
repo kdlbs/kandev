@@ -1,0 +1,144 @@
+package mcp
+
+import (
+	"testing"
+
+	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func newPluginAuthoringTestServer(t *testing.T, backend BackendClient) *Server {
+	t.Helper()
+	return NewWithProfile(
+		backend, "session-1", "task-1", 10005, newTestLogger(t), "", false,
+		mcpprofile.New(
+			mcpprofile.SurfaceKanbanTask,
+			[]mcpprofile.Capability{mcpprofile.CapabilityPluginAuthoring},
+			nil,
+		),
+	)
+}
+
+func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
+	names := []string{"create_plugin_kandev", "check_plugin_kandev", "list_plugins_kandev"}
+	without := NewWithProfile(
+		&testBackend{}, "session-1", "task-1", 10005, newTestLogger(t), "", false,
+		mcpprofile.New(mcpprofile.SurfaceKanbanTask, nil, nil),
+	)
+	for _, name := range names {
+		assert.NotContains(t, without.mcpServer.ListTools(), name)
+	}
+
+	with := newPluginAuthoringTestServer(t, &testBackend{})
+	for _, name := range names {
+		assert.Contains(t, with.mcpServer.ListTools(), name)
+	}
+	create := with.mcpServer.ListTools()["create_plugin_kandev"]
+	for _, want := range []string{
+		"status recipe", "located errors", "Nothing goes live", "StatusFrame", "Card", "CardHeader",
+		"CardTitle", "CardContent", "Badge", "Action", "imports", "style", "className",
+	} {
+		assert.Contains(t, create.Tool.Description, want)
+	}
+	check := with.mcpServer.ListTools()["check_plugin_kandev"]
+	for _, want := range []string{"status recipe", "located errors", "Nothing goes live", "style", "className"} {
+		assert.Contains(t, check.Tool.Description, want)
+	}
+	for _, tool := range []string{"create_plugin_kandev", "check_plugin_kandev", "list_plugins_kandev"} {
+		properties := toolInputProperties(t, with, tool)
+		for _, identity := range []string{"task_id", "session_id", "workspace_id", "user_id", "owner_id", "execution_id"} {
+			assert.NotContains(t, properties, identity, tool)
+		}
+	}
+}
+
+func TestAuthorToolsForwardOnlyAuthoringArguments(t *testing.T) {
+	backend := &testBackend{response: map[string]interface{}{"id": "chat-0123456789abcdef"}}
+	s := newPluginAuthoringTestServer(t, backend)
+
+	created := callTool(t, s, "create_plugin_kandev", map[string]interface{}{
+		"requestId": "req-1", "title": "My agent", "recipe": "status",
+	})
+	require.False(t, created.IsError)
+	assert.Equal(t, ws.ActionMCPCreatePlugin, backend.lastAction)
+	assert.Equal(t, map[string]interface{}{
+		"requestId": "req-1", "title": "My agent", "recipe": "status",
+	}, backend.lastPayload)
+
+	checked := callTool(t, s, "check_plugin_kandev", map[string]interface{}{
+		"requestId": "req-2", "id": "chat-0123456789abcdef", "baseDraft": float64(1),
+		"title": "My agent", "source": "export default function MyAgent() {}",
+	})
+	require.False(t, checked.IsError)
+	assert.Equal(t, ws.ActionMCPCheckPlugin, backend.lastAction)
+	assert.Equal(t, map[string]interface{}{
+		"requestId": "req-2", "id": "chat-0123456789abcdef", "baseDraft": int64(1),
+		"title": "My agent", "source": "export default function MyAgent() {}",
+	}, backend.lastPayload)
+
+	listed := callTool(t, s, "list_plugins_kandev", map[string]interface{}{})
+	require.False(t, listed.IsError)
+	assert.Equal(t, ws.ActionMCPListPlugins, backend.lastAction)
+	assert.Equal(t, map[string]interface{}{}, backend.lastPayload)
+
+	detail := callTool(t, s, "list_plugins_kandev", map[string]interface{}{"id": "chat-0123456789abcdef"})
+	require.False(t, detail.IsError)
+	assert.Equal(t, map[string]interface{}{"id": "chat-0123456789abcdef"}, backend.lastPayload)
+}
+
+func TestAuthorToolsRejectInvalidArgumentsBeforeForwarding(t *testing.T) {
+	backend := &testBackend{}
+	s := newPluginAuthoringTestServer(t, backend)
+
+	for _, tc := range []struct {
+		name string
+		tool string
+		args map[string]interface{}
+	}{
+		{"create missing title", "create_plugin_kandev", map[string]interface{}{"requestId": "r1", "recipe": "status"}},
+		{"create unknown identity field", "create_plugin_kandev", map[string]interface{}{
+			"requestId": "r1", "title": "My agent", "recipe": "status", "task_id": "task-1",
+		}},
+		{"check missing source", "check_plugin_kandev", map[string]interface{}{
+			"requestId": "r2", "id": "chat-0123456789abcdef", "baseDraft": float64(1), "title": "My agent",
+		}},
+		{"check non numeric baseDraft", "check_plugin_kandev", map[string]interface{}{
+			"requestId": "r2", "id": "chat-0123456789abcdef", "baseDraft": "one", "title": "My agent", "source": "x",
+		}},
+		{"list unknown field", "list_plugins_kandev", map[string]interface{}{"owner": "someone"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := callTool(t, s, tc.tool, tc.args)
+			require.True(t, result.IsError)
+		})
+	}
+	require.Empty(t, backend.lastAction, "invalid arguments must not reach the backend")
+}
+
+func TestAuthorToolsProjectProfilesDropCapability(t *testing.T) {
+	for _, surface := range []mcpprofile.Surface{
+		mcpprofile.SurfaceProjectCoordinator, mcpprofile.SurfaceProjectWorker,
+	} {
+		profile := mcpprofile.New(surface, []mcpprofile.Capability{mcpprofile.CapabilityPluginAuthoring}, nil)
+		normalized := normalizeProjectProfile(profile, false)
+		assert.False(t, normalized.HasCapability(mcpprofile.CapabilityPluginAuthoring), surface)
+	}
+	kanban := mcpprofile.New(mcpprofile.SurfaceKanbanTask, []mcpprofile.Capability{mcpprofile.CapabilityPluginAuthoring}, nil)
+	assert.True(t, normalizeProjectProfile(kanban, false).HasCapability(mcpprofile.CapabilityPluginAuthoring))
+}
+
+func TestAuthorToolsBuiltinActionsRelayDraftTools(t *testing.T) {
+	profile := packageTestProfile(mcpprofile.PackageCore).WithCapability(mcpprofile.CapabilityPluginAuthoring)
+	actions, err := ResolveBuiltinActions(profile, newTestLogger(t))
+	require.NoError(t, err)
+	assert.Contains(t, actions, ws.ActionMCPCreatePlugin)
+	assert.Contains(t, actions, ws.ActionMCPCheckPlugin)
+	assert.Contains(t, actions, ws.ActionMCPListPlugins)
+
+	without := packageTestProfile(mcpprofile.PackageCore)
+	actions, err = ResolveBuiltinActions(without, newTestLogger(t))
+	require.NoError(t, err)
+	assert.NotContains(t, actions, ws.ActionMCPCreatePlugin)
+}

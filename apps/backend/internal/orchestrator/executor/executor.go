@@ -1295,6 +1295,7 @@ type Executor struct {
 	gitlabCredentials                    GitLabCredentialResolver
 	logger                               *logger.Logger
 	canvasesEnabled                      bool
+	pluginAuthoring                      func(ctx context.Context, taskID, sessionID string) bool
 	workspaceCollaborationEnabled        bool
 	agentProjectContextPathResolver      AgentProjectContextPathResolver
 	agentProjectDelegationPolicyResolver AgentProjectDelegationPolicyResolver
@@ -1641,6 +1642,12 @@ func (e *Executor) SetAttachmentReader(reader AttachmentReader) {
 // before any new agent session is launched.
 func (e *Executor) SetCanvasesEnabled(enabled bool) {
 	e.canvasesEnabled = enabled
+}
+
+// SetPluginAuthoring installs the check that decides which chat sessions list
+// the plugin draft tools. Applied before any new session launch.
+func (e *Executor) SetPluginAuthoring(allowed func(ctx context.Context, taskID, sessionID string) bool) {
+	e.pluginAuthoring = allowed
 }
 
 // SetWorkspaceCollaborationEnabled controls whether task MCP profiles expose

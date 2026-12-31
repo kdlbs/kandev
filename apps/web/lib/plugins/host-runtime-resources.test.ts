@@ -129,6 +129,29 @@ describe("generationFencedHost integration state", () => {
   });
 });
 
+describe("generationFencedHost data resources", () => {
+  it("returns the same fenced wrapper for repeated resource lookups", () => {
+    const host = makeHost(vi.fn() as PluginHostApi["setIntegrationEnabled"]);
+    const resource = {
+      getSnapshot: () => ({ kind: "loading" as const }),
+      subscribe: () => () => {},
+      refetch: async () => {},
+    };
+    host.dataV1 = {
+      selectedAgent: () => resource,
+      tasks: () => resource,
+      sessions: () => resource,
+      openTask: async () => "unavailable",
+      openChat: async () => "unavailable",
+    };
+    const fenced = generationFencedHost(host, () => true, new PluginLoadResources(host.pluginId));
+
+    expect(fenced.dataV1?.selectedAgent()).toBe(fenced.dataV1?.selectedAgent());
+    expect(fenced.dataV1?.tasks("workflow-1")).toBe(fenced.dataV1?.tasks("workflow-1"));
+    expect(fenced.dataV1?.sessions("task-1")).toBe(fenced.dataV1?.sessions("task-1"));
+  });
+});
+
 describe("generationFencedHost conversation state", () => {
   it("returns inert conversation capabilities after generation revocation", async () => {
     let current = true;
