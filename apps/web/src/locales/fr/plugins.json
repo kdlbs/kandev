@@ -446,5 +446,9 @@
   "tasksFrameStateScheduling": "Planification",
   "tasksFrameStateTodo": "À faire",
   "tasksFrameStateUnknown": "Inconnu",
-  "tasksFrameStateWaitingForInput": "En attente de réponse"
+  "tasksFrameStateWaitingForInput": "En attente de réponse",
+  "chatCardApprovalText": "Cette carte peut lire les tâches que vous voyez dans cet espace de travail.",
+  "chatCardAllow": "Autoriser",
+  "chatCardNotNow": "Pas maintenant",
+  "chatCardOpenLarger": "Ouvrir en grand"
 }

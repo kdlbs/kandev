@@ -438,5 +438,9 @@
   "tasksFrameStateScheduling": "スケジュール中",
   "tasksFrameStateTodo": "未着手",
   "tasksFrameStateUnknown": "不明",
-  "tasksFrameStateWaitingForInput": "入力待ち"
+  "tasksFrameStateWaitingForInput": "入力待ち",
+  "chatCardApprovalText": "このカードはこのワークスペースで表示できるタスクを読み取れます。",
+  "chatCardAllow": "許可",
+  "chatCardNotNow": "今はしない",
+  "chatCardOpenLarger": "大きく開く"
 }

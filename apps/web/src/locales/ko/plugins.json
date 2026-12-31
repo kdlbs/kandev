@@ -438,5 +438,9 @@
   "tasksFrameStateScheduling": "일정 예약 중",
   "tasksFrameStateTodo": "할 일",
   "tasksFrameStateUnknown": "알 수 없음",
-  "tasksFrameStateWaitingForInput": "입력 대기"
+  "tasksFrameStateWaitingForInput": "입력 대기",
+  "chatCardApprovalText": "이 카드는 이 워크스페이스에서 볼 수 있는 작업을 읽을 수 있습니다.",
+  "chatCardAllow": "허용",
+  "chatCardNotNow": "나중에",
+  "chatCardOpenLarger": "크게 열기"
 }

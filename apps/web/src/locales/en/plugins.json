@@ -438,5 +438,9 @@
   "tasksFrameStateScheduling": "Scheduling",
   "tasksFrameStateTodo": "To do",
   "tasksFrameStateUnknown": "Unknown",
-  "tasksFrameStateWaitingForInput": "Waiting for input"
+  "tasksFrameStateWaitingForInput": "Waiting for input",
+  "chatCardApprovalText": "This card can read the tasks you can see in this workspace.",
+  "chatCardAllow": "Allow",
+  "chatCardNotNow": "Not now",
+  "chatCardOpenLarger": "Open larger"
 }

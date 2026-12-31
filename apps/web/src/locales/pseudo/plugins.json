@@ -438,5 +438,9 @@
   "tasksFrameStateScheduling": "Śćĥēďũĺĩńĝ",
   "tasksFrameStateTodo": "Ţō ďō",
   "tasksFrameStateUnknown": "Ũńķńōŵń",
-  "tasksFrameStateWaitingForInput": "Ŵàĩţĩńĝ ƒōŕ ĩńƥũţ"
+  "tasksFrameStateWaitingForInput": "Ŵàĩţĩńĝ ƒōŕ ĩńƥũţ",
+  "chatCardApprovalText": "Ţĥĩś ćàŕď ćàń ŕēàď ţĥē ţàśķś ŷōũ ćàń śēē ĩń ţĥĩś ŵōŕķśƥàćē.",
+  "chatCardAllow": "Àĺĺōŵ",
+  "chatCardNotNow": "Ńōţ ńōŵ",
+  "chatCardOpenLarger": "Ōƥēń ĺàŕĝēŕ"
 }

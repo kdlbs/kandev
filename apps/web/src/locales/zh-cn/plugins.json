@@ -438,5 +438,9 @@
   "tasksFrameStateScheduling": "调度中",
   "tasksFrameStateTodo": "待办",
   "tasksFrameStateUnknown": "未知",
-  "tasksFrameStateWaitingForInput": "等待输入"
+  "tasksFrameStateWaitingForInput": "等待输入",
+  "chatCardApprovalText": "此卡片可以读取你在此工作区中能看到的任务。",
+  "chatCardAllow": "允许",
+  "chatCardNotNow": "暂不",
+  "chatCardOpenLarger": "放大查看"
 }

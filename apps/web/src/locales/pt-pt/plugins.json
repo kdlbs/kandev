@@ -438,5 +438,9 @@
   "tasksFrameStateScheduling": "A agendar",
   "tasksFrameStateTodo": "Por fazer",
   "tasksFrameStateUnknown": "Desconhecido",
-  "tasksFrameStateWaitingForInput": "A aguardar resposta"
+  "tasksFrameStateWaitingForInput": "A aguardar resposta",
+  "chatCardApprovalText": "Esta carta pode ler as tarefas que pode ver neste espaço de trabalho.",
+  "chatCardAllow": "Permitir",
+  "chatCardNotNow": "Agora não",
+  "chatCardOpenLarger": "Abrir em tamanho maior"
 }
