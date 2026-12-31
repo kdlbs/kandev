@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
+import { useChatCard } from "@/lib/plugins/chat-card";
+import { isChatCardPageNavLoading } from "@/lib/plugins/chat-card-page-nav";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useStaticDestinations, useAppDestinations } from "@/hooks/use-app-destinations";
 import { listWorkspaceCanvases, type Canvas } from "@/lib/api/domains/canvas-api";
@@ -104,6 +106,12 @@ function useSidebarCanvases(workspaceId: string | undefined, enabled: boolean, a
 export function useSidebarShortcutCatalog({ active = true }: { active?: boolean } = {}) {
   const { t } = useTranslation();
   const workspaceId = useAppStore((state) => state.workspaces.activeId) ?? undefined;
+  const account = useAppStore((state) => state.auth.user?.id ?? "");
+  const chatCardSnapshot = useChatCard();
+  const chatCardPagesLoading = isChatCardPageNavLoading(chatCardSnapshot, {
+    account,
+    workspaceId: workspaceId ?? null,
+  });
   const automationStoreItems = useAppStore((state) => state.automations.items);
   const canvasesEnabled = useFeature("canvases");
   const staticDestinations = useStaticDestinations("sidebar", ["primary", "plugins", "insights"]);
@@ -166,6 +174,7 @@ export function useSidebarShortcutCatalog({ active = true }: { active?: boolean 
     definitionsError: automations.error,
     canvasLoading: canvases.loading,
     canvasError: canvases.error,
+    chatCardPagesLoading,
     refresh,
     refreshAutomations,
   };

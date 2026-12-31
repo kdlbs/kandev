@@ -14,6 +14,16 @@ function sameContext(left: ChatCardPageContext | null, right: ChatCardPageContex
   return left?.account === right.account && left.workspaceId === right.workspaceId;
 }
 
+export function isChatCardPageNavLoading(
+  snapshot: ChatCardSnapshot,
+  context: ChatCardPageContext,
+): boolean {
+  if (!context.workspaceId || snapshot.accessRefused) return false;
+  if (snapshot.workspaceId !== context.workspaceId) return true;
+  if (snapshot.accountId != null && snapshot.accountId !== context.account) return true;
+  return snapshot.state === null;
+}
+
 function pagesFromSnapshot(snapshot: ChatCardSnapshot): RegisteredPage[] {
   const cards = snapshot.cards ?? (snapshot.id ? [snapshot] : []);
   return cards

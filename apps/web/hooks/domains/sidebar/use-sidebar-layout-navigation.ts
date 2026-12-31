@@ -77,10 +77,12 @@ export function useSidebarLayoutNavigation({ active = true }: { active?: boolean
     () =>
       projectSidebarLayout(layout, catalog.catalog, {
         unavailableLabel: t("common:unavailable"),
+        loadingLabel: t("common:loading"),
+        chatCardPagesLoading: catalog.chatCardPagesLoading,
         builtinLabels,
         builtinContext,
       }),
-    [builtinContext, builtinLabels, catalog.catalog, layout, t],
+    [builtinContext, builtinLabels, catalog.catalog, catalog.chatCardPagesLoading, layout, t],
   );
   const projection = useMemo(
     () => visibleProjection(rawProjection, kanbanOff),
