@@ -107,7 +107,10 @@ describe("ChatCardPanel", () => {
     const undo = screen.getByRole("button", { name: "Undo" });
     expect(undo.className).toContain("control-face");
     expect(container.querySelector('[data-slot="card"]')).toBeNull();
-    expect(screen.getByTestId("chat-card-panel").className).toContain("px-4");
+    const panel = screen.getByTestId("chat-card-panel");
+    expect(panel.className).toContain("px-4");
+    expect(panel.className).toContain("[&_[data-testid='tasks-frame-scroll']]:max-h-none");
+    expect(panel.className).toContain("[&_[data-testid='tasks-frame-scroll']]:overflow-visible");
   });
 });
 
