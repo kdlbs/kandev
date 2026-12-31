@@ -660,6 +660,11 @@ type FeaturesConfig struct {
 	// preservation, the migration worker, Host reads, and the Token Usage
 	// surface. Erasure and task/session completion remain active when it is off.
 	UsageHistory bool `mapstructure:"usage_history" json:"usageHistory"`
+
+	// CardLatestMessage adds a bounded preview of the agent's latest message to
+	// the task status summary and shows it on task cards. While it is off no
+	// message text is derived into, or read back from, the summary.
+	CardLatestMessage bool `mapstructure:"card_latest_message" json:"cardLatestMessage"`
 }
 
 // LoggingConfig holds logging configuration.

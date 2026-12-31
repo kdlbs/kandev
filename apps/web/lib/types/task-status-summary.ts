@@ -83,6 +83,17 @@ export type TaskStatusSummaryQuotaWait = {
   deadline: string;
 };
 
+/**
+ * The newest thing the agent said to the user, as bounded plain text. Present
+ * only while the `cardLatestMessage` feature toggle is on.
+ */
+export type TaskStatusSummaryLatestMessage = {
+  session_id: string;
+  message_id: string;
+  created_at: string;
+  preview: string;
+};
+
 export type TaskStatusSummaryCompletionGate = {
   revision: number;
   criteria_count: number;
@@ -129,6 +140,8 @@ export type TaskStatusSummary = {
   unread_session_ids?: string[];
   /** A session parked on an exhausted provider limit, until it lifts. */
   quota_wait?: TaskStatusSummaryQuotaWait | null;
+  /** Newest agent message across the task's sessions; a session waiting for an answer goes first. */
+  latest_message?: TaskStatusSummaryLatestMessage | null;
   active_error?: TaskStatusSummaryActiveError | null;
   /** Current task-owned failure, independent of the selected session. */
   task_error?: TaskStatusSummaryActiveError | null;

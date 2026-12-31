@@ -30,10 +30,30 @@ import {
   type TaskWaitReason,
 } from "@/lib/ui/waiting-reason";
 
+/**
+ * What a task icon says, for surfaces that write the status out next to it.
+ * It lives on the icon config, so the words cannot follow another precedence
+ * than the icon. A wait reason has its own label and needs no kind.
+ */
+export type TaskStatusKind =
+  | "permission"
+  | "clarification"
+  | "working"
+  | "background"
+  | "waiting"
+  | "interrupted"
+  | "auto_start_failed"
+  | "workspace_orphaned"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
 type IconConfig = {
   Icon: ComponentType<{ className?: string }>;
   className: string;
   animated?: boolean;
+  /** Set on task icons that state something; an idle task's icon has none. */
+  kind?: TaskStatusKind;
   /**
    * Set when the config stands for a wait reason (lib/ui/waiting-reason)
    * rather than a state. The renderer routes it through the shared
@@ -52,14 +72,14 @@ const WAITING_FOR_INPUT = "WAITING_FOR_INPUT";
 
 const TASK_STATE_ICONS: Record<TaskState, IconConfig> = {
   CREATED: { Icon: IconAlertCircle, className: STYLE_MUTED },
-  SCHEDULING: { Icon: IconLoader2, className: STYLE_LOADING, animated: true },
-  IN_PROGRESS: { Icon: IconLoader2, className: STYLE_LOADING, animated: true },
+  SCHEDULING: { Icon: IconLoader2, className: STYLE_LOADING, animated: true, kind: "working" },
+  IN_PROGRESS: { Icon: IconLoader2, className: STYLE_LOADING, animated: true, kind: "working" },
   REVIEW: { Icon: IconCheck, className: STYLE_WARNING },
   BLOCKED: { Icon: IconAlertCircle, className: STYLE_WARNING },
-  WAITING_FOR_INPUT: { Icon: IconMessageQuestion, className: STYLE_WARNING },
-  COMPLETED: { Icon: IconCheck, className: "text-green-500" },
-  FAILED: { Icon: IconX, className: STYLE_ERROR },
-  CANCELLED: { Icon: IconX, className: STYLE_ERROR },
+  WAITING_FOR_INPUT: { Icon: IconMessageQuestion, className: STYLE_WARNING, kind: "waiting" },
+  COMPLETED: { Icon: IconCheck, className: "text-green-500", kind: "completed" },
+  FAILED: { Icon: IconX, className: STYLE_ERROR, kind: "failed" },
+  CANCELLED: { Icon: IconX, className: STYLE_ERROR, kind: "cancelled" },
   TODO: { Icon: IconAlertCircle, className: STYLE_MUTED },
 };
 
@@ -107,6 +127,7 @@ const TASK_GENERATING_ICON: IconConfig = {
   Icon: IconLoader2,
   className: STYLE_LOADING,
   animated: true,
+  kind: "working",
 };
 
 // The task-level background-running affordance:
@@ -125,11 +146,19 @@ const TASK_BACKGROUND_ICON: IconConfig = {
   Icon: IconLoader,
   className: "text-violet-500",
   animated: true,
+  kind: "background",
 };
 
 const PENDING_PERMISSION_ICON: IconConfig = {
   Icon: IconShieldQuestion,
   className: STYLE_PERMISSION,
+  kind: "permission",
+};
+
+// Same icon as a finished turn: the status text is what tells them apart.
+const PENDING_CLARIFICATION_ICON: IconConfig = {
+  ...TASK_STATE_ICONS.WAITING_FOR_INPUT,
+  kind: "clarification",
 };
 
 // The task-level interrupted affordance: the session was mid-turn when the
@@ -138,6 +167,7 @@ const PENDING_PERMISSION_ICON: IconConfig = {
 const TASK_INTERRUPTED_ICON: IconConfig = {
   Icon: IconAlertTriangle,
   className: STYLE_WARNING,
+  kind: "interrupted",
 };
 
 // The task-level auto-start-failed affordance: a workflow step's
@@ -148,6 +178,7 @@ const TASK_INTERRUPTED_ICON: IconConfig = {
 const TASK_AUTO_START_FAILED_ICON: IconConfig = {
   Icon: IconAlertTriangle,
   className: STYLE_ERROR,
+  kind: "auto_start_failed",
 };
 
 // Sentinel for the task-level parked-on-background-work affordance (spec:
@@ -159,6 +190,7 @@ const TASK_AUTO_START_FAILED_ICON: IconConfig = {
 const TASK_PARKED_ICON: IconConfig = {
   Icon: IconCircleDashed,
   className: "text-violet-500 animate-spin",
+  kind: "background",
 };
 
 // The task-level workspace-orphaned affordance: this task inherits an
@@ -169,6 +201,7 @@ const TASK_PARKED_ICON: IconConfig = {
 const TASK_WORKSPACE_ORPHANED_ICON: IconConfig = {
   Icon: IconFolderOff,
   className: STYLE_DISABLED,
+  kind: "workspace_orphaned",
 };
 
 const DEFAULT_TASK_ICON: IconConfig = {
@@ -379,7 +412,7 @@ export function isTaskInFlight(foregroundActivity?: ForegroundActivity | null): 
   return foregroundActivity === "generating" || foregroundActivity === "background";
 }
 
-type TaskStateIconOptions = {
+export type TaskStateIconOptions = {
   hasPendingClarification?: boolean;
   foregroundActivity?: ForegroundActivity | null;
   hasPendingPermission?: boolean;
@@ -458,7 +491,7 @@ function getPendingOrActiveTaskIcon(
     return PENDING_PERMISSION_ICON;
   }
   if (hasPendingClarification) {
-    return TASK_STATE_ICONS.WAITING_FOR_INPUT;
+    return PENDING_CLARIFICATION_ICON;
   }
   if (foregroundActivity === "generating") return TASK_GENERATING_ICON;
   if (foregroundActivity === "background") return TASK_BACKGROUND_ICON;
@@ -510,6 +543,21 @@ function getTaskStateIconConfig(state?: TaskState, options: TaskStateIconOptions
   }
   if (!state) return DEFAULT_TASK_ICON;
   return TASK_STATE_ICONS[state] ?? DEFAULT_TASK_ICON;
+}
+
+/** What an icon states: a status or a recorded wait. Both are null when it states nothing. */
+export type TaskStatusDescription = {
+  kind: TaskStatusKind | null;
+  waitReason: TaskWaitReason | null;
+};
+
+/** Names what `getTaskStateIcon` shows for the same arguments. */
+export function describeTaskStatus(
+  state?: TaskState,
+  options: TaskStateIconOptions = {},
+): TaskStatusDescription {
+  const config = getTaskStateIconConfig(state, options);
+  return { kind: config.kind ?? null, waitReason: config.waitReason ?? null };
 }
 
 function renderConfiguredIcon(config: IconConfig, className?: string) {

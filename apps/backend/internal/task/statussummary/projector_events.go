@@ -17,6 +17,8 @@ import (
 func (p *Projector) applySourceEventLocked(state *projectionState, eventType string, data map[string]interface{}) bool {
 	activityChanged := applyTaskActivityEventLocked(state, eventType, data)
 	unreadChanged := applyUnreadEventLocked(state, eventType, data)
+	// Its change is found by comparing the derived value with the stored one.
+	applyLatestMessageEventLocked(state, eventType, data)
 	var sourceChanged bool
 	switch eventType {
 	case events.TaskCreated, events.TaskStateChanged:
@@ -338,6 +340,7 @@ func (p *Projector) restorePersistedState(ctx context.Context, taskID string, st
 	if err := p.restoreQuotaWait(ctx, taskID, state); err != nil {
 		return err
 	}
+	p.restoreLatestMessages(ctx, taskID, state)
 	return nil
 }
 
@@ -352,6 +355,7 @@ func applySummaryBaseline(state *projectionState, summary *TaskStatusSummary) {
 	state.unreadBaseline = slices.Clone(summary.UnreadSessionIDs)
 	state.quotaWait = cloneQuotaWait(summary.QuotaWait)
 	state.quotaWaitObserved = summary.QuotaWait != nil
+	state.latestBaseline = cloneLatestMessage(summary.LatestMessage)
 	state.taskPending = summary.PendingAction
 	state.lastActivityAt = maxTimePtr(state.lastActivityAt, summary.LastActivityAt)
 	if summary.PrimarySession != nil && summary.PrimarySession.ID != "" {
@@ -486,6 +490,7 @@ func (p *Projector) rebaseProjectionStateFromCurrent(
 	if err := p.restoreQuotaWait(ctx, taskID, state); err != nil {
 		return err
 	}
+	p.restoreLatestMessages(ctx, taskID, state)
 	return nil
 }
 

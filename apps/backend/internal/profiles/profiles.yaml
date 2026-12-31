@@ -111,6 +111,13 @@ features:
     dev:  "false"
     e2e:  "true"
 
+  # Latest agent message on task cards. Off everywhere while it is unclear
+  # whether it should become a display setting; its e2e specs opt in per spec.
+  KANDEV_FEATURES_CARD_LATEST_MESSAGE:
+    prod: "false"
+    dev:  "false"
+    e2e:  "false"
+
   # Native Codex app-server is separate from Codex ACP and remains opt-in.
   KANDEV_FEATURES_CODEX_APP_SERVER:
     prod: "false"

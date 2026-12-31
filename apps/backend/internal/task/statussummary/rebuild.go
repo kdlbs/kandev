@@ -95,6 +95,9 @@ type RebuildInput struct {
 	// UnreadObserved marks Sessions' Unread ranks as authoritative. When false
 	// the rebuilt summary projects no unread aggregate.
 	UnreadObserved bool
+	// LatestMessages holds the newest previewable agent message per session.
+	// Nil projects none.
+	LatestMessages map[string]LatestMessageSummary
 	Now            time.Time
 }
 
@@ -125,6 +128,8 @@ func BuildFromAuthoritative(input RebuildInput) TaskStatusSummary {
 		workflowCompletionObserved: input.WorkflowCompletionObserved,
 		workflowCompletion:         cloneWorkflowCompletion(input.WorkflowCompletion),
 		unreadObserved:             input.UnreadObserved,
+		latestMessages:             input.LatestMessages,
+		latestObserved:             true,
 	}
 	for _, inputSession := range input.Sessions {
 		if strings.TrimSpace(inputSession.ID) == "" {

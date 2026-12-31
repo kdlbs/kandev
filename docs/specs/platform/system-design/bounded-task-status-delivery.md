@@ -4,7 +4,7 @@ system: platform
 requirements:
   - REQ-PLATFORM-BOUNDED-TASK-STATUS-DELIVERY-001
 created: 2026-08-01
-updated: 2026-10-13
+updated: 2026-12-30
 owners:
   - kandev
 ---
@@ -73,6 +73,7 @@ The initial contract is:
 | `foreground_activity`, `active_subagent_count` | Existing task-level busy aggregate                                                    | Constant                                    |
 | `pending_action`                               | `permission`, `clarification`, or absent                                              | Constant                                    |
 | `active_error`                                 | Optional session and task-repository IDs, stamp, time, preview, category, and actions | One preview and at most three known actions |
+| `latest_message`                               | Optional session ID, message ID, time, and preview of the agent's latest message, only while `features.cardLatestMessage` is on | One preview of at most 160 characters       |
 | `git`                                          | Aggregate additions, deletions, changed files, ahead, and behind                      | Numeric totals only                         |
 | `pull_request`                                 | Count, bounded representative identity, aggregate display state, and active GitHub automation flags | Constant regardless of PR count             |
 
@@ -80,7 +81,7 @@ The initial contract is:
 `awaiting_review`, `ready`, `passing`, `draft`, `merged`, `closed`, or
 `neutral`. It preserves the existing most-attention-worthy task-row rule.
 
-The summary never contains message bodies, transcript entries, file names,
+The summary never contains whole message bodies, transcript entries, file names,
 patches, shell output, model lists, MCP payloads, or an unbounded array of
 sessions, repositories, or pull requests. Existing flat task runtime fields may
 remain during migration, but switchers use the summary when present.
@@ -139,6 +140,9 @@ already cached the task's workspace before deletion.
 - Successful session deletion is an authoritative removal of that session's
   error. The summary removes the error without a backend restart or another
   session event.
+- `latest_message` is a preview of what the agent last said to the user, or of its
+  newest question. Its selection, bounds, and masking belong to the
+  [latest message design](../../tasks/system-design/card-latest-message.md).
 - Git totals aggregate the latest observation for every repository in the
   task. A multi-repository update must not expose a partial replacement that
   forgets unchanged repositories. On projector restart, configured keyed Git

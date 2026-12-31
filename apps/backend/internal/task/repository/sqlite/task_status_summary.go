@@ -55,6 +55,9 @@ func (r *Repository) LoadTaskStatusSummaries(ctx context.Context, taskIDs []stri
 			}
 			summary.Revision = uint64(revision)
 			summary.UpdatedAt = updatedAt
+			if !r.latestMessageEnabled {
+				summary.LatestMessage = nil
+			}
 			if err := summary.Validate(); err != nil {
 				_ = rows.Close()
 				return nil, fmt.Errorf("validate task status summary %q: %w", taskID, err)

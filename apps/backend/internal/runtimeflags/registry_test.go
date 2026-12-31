@@ -54,6 +54,42 @@ func TestIntegratedControlIsOptInAndRestartRequired(t *testing.T) {
 	}
 }
 
+// @covers AC-TASKS-CARD-LATEST-MESSAGE-001.1
+func TestCardLatestMessageIsOptInEverywhere(t *testing.T) {
+	const key = "features.cardLatestMessage"
+	def, ok := DefinitionByKey(key)
+	if !ok || def.EnvVar != "KANDEV_FEATURES_CARD_LATEST_MESSAGE" {
+		t.Fatalf("Card latest message identity missing or changed: %+v", def)
+	}
+	if !def.RestartRequired || !def.Mutable || def.Stability != StabilityExperimental || def.RiskLevel != RiskLow {
+		t.Fatalf("Card latest message must stay a restart-required, low-risk experiment: %+v", def)
+	}
+	for _, profile := range []struct{ name, dev, e2e string }{
+		{name: "prod", dev: "false", e2e: "false"},
+		{name: "dev", dev: "true", e2e: "false"},
+		{name: "e2e", dev: "false", e2e: "true"},
+	} {
+		t.Run(profile.name, func(t *testing.T) {
+			t.Setenv("KANDEV_DEBUG_DEV_MODE", profile.dev)
+			t.Setenv("KANDEV_E2E_MOCK", profile.e2e)
+			defaults, err := profiles.FeatureFlagDefaults()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if defaults["card_latest_message"] != "false" {
+				t.Fatalf("Card latest message defaults to %q in %s", defaults["card_latest_message"], profile.name)
+			}
+		})
+	}
+	cfg := &config.Config{}
+	for _, enabled := range []bool{true, false} {
+		ApplyStatesToConfig(cfg, []RuntimeFlagState{{Key: key, EffectiveValue: enabled}})
+		if cfg.Features.CardLatestMessage != enabled || ValuesFromConfig(cfg)[key] != enabled {
+			t.Fatalf("Card latest message override did not round trip %v", enabled)
+		}
+	}
+}
+
 func TestDefinitionsIncludeOfficeExperimentalMetadata(t *testing.T) {
 	def, ok := DefinitionByKey("features.office")
 	if !ok {

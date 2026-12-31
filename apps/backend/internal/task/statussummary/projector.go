@@ -136,6 +136,10 @@ type ProjectorConfig struct {
 	// refreshed on session lifecycle events, which is when a routing decision
 	// can install or clear such a wait; nil disables the projection.
 	LoadQuotaWait QuotaWaitLoader
+	// LoadLatestMessages reads the newest previewable agent message per
+	// session. Nil keeps message text out of the projection, which is how the
+	// card-latest-message feature is turned off.
+	LoadLatestMessages LatestMessageLoader
 	// CountQueuedPrompts returns the number of prompts currently en-queued for
 	// a task across all of its sessions (pending semantics identical to
 	// message.queue.get). Wired from the messagequeue service at the
@@ -153,7 +157,8 @@ type ProjectorConfig struct {
 	RetryBackoff func(ctx context.Context, attempt int) error
 	// UnreadRiseHold defers a write whose only change is a newly unread
 	// session, so a prompt mark-read of the displayed session coalesces with
-	// it. Zero writes every rise immediately.
+	// it. It also groups the updates of a latest message that is still being
+	// written. Zero writes every such change immediately.
 	UnreadRiseHold time.Duration
 	// ScheduleUnreadFlush runs flush after delay and returns a cancel
 	// function. Nil uses a timer; tests inject a manual scheduler.
@@ -180,6 +185,7 @@ type Projector struct {
 	loadWorkflowCompletion  WorkflowCompletionLoader
 	loadSessionUnreadState  SessionUnreadStateLoader
 	loadQuotaWait           QuotaWaitLoader
+	loadLatestMessages      LatestMessageLoader
 	countQueuedPrompts      func(context.Context, string) (int, error)
 	logger                  *logger.Logger
 	now                     func() time.Time
@@ -244,6 +250,11 @@ type projectionState struct {
 	unreadBaseline    []string
 	quotaWait         *QuotaWaitSummary
 	quotaWaitObserved bool
+	// latestMessages holds the newest previewable agent message per session
+	// once latestObserved is set; until then latestBaseline is projected.
+	latestMessages map[string]LatestMessageSummary
+	latestObserved bool
+	latestBaseline *LatestMessageSummary
 }
 
 type sessionObservation struct {
@@ -323,6 +334,7 @@ func NewProjector(cfg ProjectorConfig) *Projector {
 		loadWorkflowCompletion:  cfg.LoadWorkflowCompletion,
 		loadSessionUnreadState:  cfg.LoadSessionUnreadState,
 		loadQuotaWait:           cfg.LoadQuotaWait,
+		loadLatestMessages:      cfg.LoadLatestMessages,
 		countQueuedPrompts:      cfg.CountQueuedPrompts,
 		logger:                  log.WithFields(zap.String("component", "task-status-summary-projector")),
 		now:                     now,
@@ -617,6 +629,7 @@ func (p *Projector) handleEvent(ctx context.Context, event *bus.Event) error {
 		return p.applyQueueStatusEvent(ctx, state, taskID, pendingChanged || activityChanged || taskErrorChanged || turnErrorChanged || launchQueueChanged || completionGateChanged || workflowCompletionChanged || quotaWaitChanged, event.Type, data)
 	}
 	p.refreshUnreadBeforeEventLocked(ctx, taskID, state, event.Type, data)
+	p.refreshLatestMessagesBeforeEventLocked(ctx, taskID, state, event.Type, data)
 	refreshPending := p.loadPendingActions != nil &&
 		(!state.pendingObserved || isPendingSensitiveEvent(event.Type, data))
 	if refreshPending {
@@ -624,15 +637,15 @@ func (p *Projector) handleEvent(ctx context.Context, event *bus.Event) error {
 		if refreshErr != nil {
 			return refreshErr
 		}
-		changed := p.applySourceEventLocked(state, event.Type, data) || pendingChanged || taskErrorChanged || turnErrorChanged || pullRequestChanged || launchQueueChanged || completionGateChanged || workflowCompletionChanged || quotaWaitChanged || unreadDiffersFromCurrent(state)
-		if changed && p.holdUnreadRiseLocked(taskID, state) {
+		changed := p.applySourceEventLocked(state, event.Type, data) || pendingChanged || taskErrorChanged || turnErrorChanged || pullRequestChanged || launchQueueChanged || completionGateChanged || workflowCompletionChanged || quotaWaitChanged || heldFieldsDifferFromCurrent(state)
+		if changed && p.holdDeferrableChangeLocked(taskID, state) {
 			return nil
 		}
 		return p.persistPendingRefreshLocked(ctx, taskID, state, changed, event.Type, data)
 	}
 
-	changed := p.applySourceEventLocked(state, event.Type, data) || taskErrorChanged || turnErrorChanged || pullRequestChanged || launchQueueChanged || completionGateChanged || workflowCompletionChanged || quotaWaitChanged || unreadDiffersFromCurrent(state)
-	if !changed || p.holdUnreadRiseLocked(taskID, state) {
+	changed := p.applySourceEventLocked(state, event.Type, data) || taskErrorChanged || turnErrorChanged || pullRequestChanged || launchQueueChanged || completionGateChanged || workflowCompletionChanged || quotaWaitChanged || heldFieldsDifferFromCurrent(state)
+	if !changed || p.holdDeferrableChangeLocked(taskID, state) {
 		return nil
 	}
 	return p.persistPendingRefreshLocked(ctx, taskID, state, true, event.Type, data)

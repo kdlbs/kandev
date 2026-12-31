@@ -319,12 +319,19 @@ func unreadRiseOnly(current *TaskStatusSummary, next TaskStatusSummary) bool {
 // arrive and short enough that a background task's dot still appears promptly.
 const DefaultUnreadRiseHold = 1500 * time.Millisecond
 
-// holdUnreadRiseLocked defers a write whose only effect is a new unread
-// session. A displayed session is normally marked read within the hold, so the
-// rise and its fall coalesce into no write; otherwise the flush persists it.
-// Falls and every other field change are never held.
-func (p *Projector) holdUnreadRiseLocked(taskID string, state *projectionState) bool {
-	if p.unreadRiseHold <= 0 || !unreadRiseOnly(state.current, deriveSummary(state)) {
+// heldFieldsDifferFromCurrent reports whether a field whose write can be held,
+// or that a cold restore can correct, differs from the stored summary.
+func heldFieldsDifferFromCurrent(state *projectionState) bool {
+	return unreadDiffersFromCurrent(state) || latestMessageDiffersFromCurrent(state)
+}
+
+// holdDeferrableChangeLocked defers a write whose only effect is a new unread
+// session or progress in the latest message. A displayed session is normally
+// marked read within the hold, so the rise and its fall coalesce into no
+// write; otherwise the flush persists it. Falls and every other field change
+// are never held.
+func (p *Projector) holdDeferrableChangeLocked(taskID string, state *projectionState) bool {
+	if p.unreadRiseHold <= 0 || !deferrableChangeOnly(state.current, deriveSummary(state)) {
 		return false
 	}
 	p.flushMu.Lock()
@@ -354,7 +361,7 @@ func (p *Projector) flushHeldUnread(taskID string) {
 	p.mu.Lock()
 	state := p.state[taskID]
 	p.mu.Unlock()
-	if state == nil || !unreadDiffersFromCurrent(state) {
+	if state == nil || !heldFieldsDifferFromCurrent(state) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), unreadFlushTimeout)

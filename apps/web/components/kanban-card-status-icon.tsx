@@ -1,5 +1,11 @@
 import { IconUsersGroup } from "@tabler/icons-react";
-import { getTaskStateIcon, shouldUseQuestionTaskIcon } from "@/lib/ui/state-icons";
+import {
+  describeTaskStatus,
+  getTaskStateIcon,
+  shouldUseQuestionTaskIcon,
+  type TaskStateIconOptions,
+  type TaskStatusDescription,
+} from "@/lib/ui/state-icons";
 import { resolveWaitReason } from "@/lib/ui/waiting-reason";
 import type { Task } from "@/components/kanban-card";
 
@@ -59,23 +65,13 @@ function resolveForegroundActivity(
   return shouldForceGenerating ? "generating" : task.foregroundActivity;
 }
 
-/**
- * Resolves the card status icon, or null when the actions cluster shows none
- * (a resting done/todo task). The backend task-level MOST-ACTIVE-WINS
- * aggregate takes precedence: a background-running task shows the distinct
- * background affordance — even when its primary session has finished and
- * only a secondary session is still working, so it reads as working, not
- * done — while any generating session keeps the spinner. When the aggregate
- * is absent it falls back to the primary-session-driven spinner (covers
- * STARTING/SCHEDULING before a session reads RUNNING) or the pending-input
- * question icon.
- */
-export function renderTaskStatusIcon(
+/** The options behind the card's status icon, or null when the card shows none. */
+function resolveStatusIconOptions(
   task: Task,
   showRunningSpinner: boolean,
   hasPendingClarification: boolean,
   hasPendingPermission: boolean,
-) {
+): TaskStateIconOptions | null {
   const waitReason = resolveWaitReason({
     primarySessionState: task.primarySessionState,
     wipAdmitted: task.wipAdmitted,
@@ -96,10 +92,9 @@ export function renderTaskStatusIcon(
   const hasActivity =
     task.foregroundActivity === "generating" || task.foregroundActivity === "background";
   if (hasNoStatusAffordance(showRunningSpinner, hasActivity, flags)) return null;
-  const foregroundActivity = resolveForegroundActivity(task, showRunningSpinner, flags);
-  return getTaskStateIcon(task.state, "h-4 w-4", {
+  return {
     hasPendingClarification,
-    foregroundActivity,
+    foregroundActivity: resolveForegroundActivity(task, showRunningSpinner, flags),
     hasPendingPermission,
     interrupted: flags.showInterrupted,
     autoStartFailed: flags.showAutoStartFailed,
@@ -108,7 +103,49 @@ export function renderTaskStatusIcon(
     waitReason,
     launchQueue: task.statusSummary?.launch_queue,
     quotaWait: task.statusSummary?.quota_wait,
-  });
+  };
+}
+
+/**
+ * Resolves the card status icon, or null when the actions cluster shows none
+ * (a resting done/todo task). The backend task-level MOST-ACTIVE-WINS
+ * aggregate takes precedence: a background-running task shows the distinct
+ * background affordance — even when its primary session has finished and
+ * only a secondary session is still working, so it reads as working, not
+ * done — while any generating session keeps the spinner. When the aggregate
+ * is absent it falls back to the primary-session-driven spinner (covers
+ * STARTING/SCHEDULING before a session reads RUNNING) or the pending-input
+ * question icon.
+ */
+export function renderTaskStatusIcon(
+  task: Task,
+  showRunningSpinner: boolean,
+  hasPendingClarification: boolean,
+  hasPendingPermission: boolean,
+) {
+  const options = resolveStatusIconOptions(
+    task,
+    showRunningSpinner,
+    hasPendingClarification,
+    hasPendingPermission,
+  );
+  return options && getTaskStateIcon(task.state, "h-4 w-4", options);
+}
+
+/** Names what `renderTaskStatusIcon` shows, or null when the card shows no status icon. */
+export function describeTaskCardStatus(
+  task: Task,
+  showRunningSpinner: boolean,
+  hasPendingClarification: boolean,
+  hasPendingPermission: boolean,
+): TaskStatusDescription | null {
+  const options = resolveStatusIconOptions(
+    task,
+    showRunningSpinner,
+    hasPendingClarification,
+    hasPendingPermission,
+  );
+  return options && describeTaskStatus(task.state, options);
 }
 
 /**

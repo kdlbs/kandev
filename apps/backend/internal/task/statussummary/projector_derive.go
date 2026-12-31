@@ -37,6 +37,7 @@ func deriveSummary(state *projectionState) TaskStatusSummary {
 		WorkflowCompletion:  cloneWorkflowCompletion(state.workflowCompletion),
 		UnreadSessionIDs:    deriveUnreadSessionIDs(state),
 		QuotaWait:           cloneQuotaWait(state.quotaWait),
+		LatestMessage:       deriveLatestMessage(state),
 	}
 }
 

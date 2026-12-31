@@ -285,6 +285,23 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
+			Key:         "features.cardLatestMessage",
+			EnvVar:      "KANDEV_FEATURES_CARD_LATEST_MESSAGE",
+			Kind:        KindFeature,
+			Label:       "Latest message on task cards",
+			Description: "Shows a short preview of the agent's latest message and its status at the bottom of each task card on the board.",
+			Stability:   StabilityExperimental,
+			RiskLevel:   RiskLow,
+			RiskDescription: "Everyone who can see a task on the board also sees the preview on its card. " +
+				"Cards become taller, so fewer fit on the screen.",
+			RestartRequired: true,
+			Mutable:         true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.CardLatestMessage },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.CardLatestMessage = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
 			Key:         "features.claudeBackgroundPromptHandoff",
 			EnvVar:      "KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF",
 			Kind:        KindFeature,

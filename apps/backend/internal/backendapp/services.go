@@ -170,6 +170,7 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 		})
 	}
 	services.SSHConnections = newSSHConnections(cfg, repos)
+	repos.Task.SetLatestMessageEnabled(cfg.Features.CardLatestMessage)
 	repos.Task.SetExecutorBindingGuard(sshconnections.NewService(cfg.Features.SSHConnectionManager, repos.SSHConnections, repos.SSHIdentityVault))
 	if services.SSHConnections != nil {
 		if err := services.SSHConnections.RecoverEnrollments(ctx); err != nil {

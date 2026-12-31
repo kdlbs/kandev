@@ -21,6 +21,7 @@ import (
 type Repository struct {
 	completionPolicies      []completion.Policy
 	executorBindingGuard    ExecutorBindingGuard
+	latestMessageEnabled    bool
 	db                      *sqlx.DB // writer
 	ro                      *sqlx.DB // reader (read-only pool)
 	ownsDB                  bool

@@ -1260,6 +1260,15 @@ remains unmarked unless you turn on **Show icon for medium priority** in
 **Settings > Preferences > Task Behavior > Conversation**. That setting also
 applies to the board and the task sidebar.
 
+Task cards can show the agent's latest message. An administrator turns on the
+experimental **Latest message on task cards** toggle in **Settings > System >
+Feature Toggles** and restarts Kandev. Each card with an agent message then ends in
+a colored strip with a status such as **Working**, **Waiting for you** or **Question
+for you**, the age of the message, and its first lines as plain text. The strip takes
+the place of the task description on the card. It applies to everyone who uses the
+installation, on desktop and phones. Code blocks and values that look like
+credentials are not shown.
+
 Press **Cmd/Ctrl+K** and choose **Go to archived tasks** to open the current
 workspace archive. The shortcut starts with an empty search, all workflows,
 and all repositories. It keeps your saved board filters.

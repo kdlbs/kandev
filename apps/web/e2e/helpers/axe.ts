@@ -12,6 +12,8 @@ export type AxeScanOptions = {
   tags?: string[];
   /** Rule IDs to skip, for a known/tracked false positive. */
   disableRules?: string[];
+  /** CSS selector that limits the scan to matching elements. */
+  include?: string;
 };
 
 /** Runs an axe-core accessibility scan of the current page. */
@@ -20,6 +22,7 @@ export async function runAxeScan(
   options: AxeScanOptions = {},
 ): Promise<AxeScanResults> {
   let builder = new AxeBuilder({ page }).withTags(options.tags ?? DEFAULT_TAGS);
+  if (options.include) builder = builder.include(options.include);
   if (options.disableRules) builder = builder.disableRules(options.disableRules);
   return builder.analyze();
 }

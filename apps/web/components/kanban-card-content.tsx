@@ -17,6 +17,10 @@ import {
   KanbanCardRelationship,
   RepoChipRow,
 } from "@/components/kanban-card-status-strip";
+import {
+  KanbanCardLatestMessage,
+  useCardLatestMessage,
+} from "@/components/kanban-card-latest-message";
 import { KanbanCardPriorityIndicator } from "@/components/kanban-card-priority-indicator";
 import { CardTitle } from "@/components/kanban-card-title";
 import { RemoteCloudTooltip } from "@/components/task/remote-cloud-tooltip";
@@ -68,11 +72,14 @@ export function KanbanCardBody({
   repositoryChips,
   actions,
   enableTitleHover,
+  hideDescription,
 }: {
   task: Task;
   repositoryChips: RepositoryChip[];
   actions?: React.ReactNode;
   enableTitleHover?: boolean;
+  /** The latest-message strip takes the description's place, to keep cards short. */
+  hideDescription?: boolean;
 }) {
   return (
     <>
@@ -99,7 +106,7 @@ export function KanbanCardBody({
         )}
         {actions}
       </div>
-      {task.description && (
+      {task.description && !hideDescription && (
         <p className="text-xs text-muted-foreground mt-1 leading-tight line-clamp-1">
           {task.description}
         </p>
@@ -146,12 +153,16 @@ function getKanbanCardShellClassName(
     isDragging?: boolean;
     isPreviewed?: boolean;
     isPickedUpForReorder?: boolean;
+    hasLatestMessage?: boolean;
   },
 ): string {
-  const { isSelected, isDragging, isPreviewed, isPickedUpForReorder } = state;
+  const { isSelected, isDragging, isPreviewed, isPickedUpForReorder, hasLatestMessage } = state;
   return cn(
     "group max-h-48 bg-card rounded-sm data-[size=sm]:py-1 cursor-pointer mb-2 w-full py-0 relative border border-border overflow-visible shadow-none ring-0",
     "touch-auto",
+    // The strip closes the card: no height cap that it could run over, no
+    // padding below it, and only the content's own padding above it.
+    hasLatestMessage && "max-h-none data-[size=sm]:gap-0.5 data-[size=sm]:pb-0",
     needsAction(task) && !isSelected && "border-l-2 border-l-amber-500",
     isDragging && "opacity-50 z-50",
     isSelected && "ring-1 ring-primary/60 border-primary/60",
@@ -236,6 +247,7 @@ export function KanbanCardShell({
   onPRMenuOpenChange,
 }: KanbanCardShellProps) {
   const showCheckbox = isMultiSelectMode || !!isSelected;
+  const latestMessage = useCardLatestMessage(task);
   const style = {
     transform: CSS.Translate.toString(transform),
     transition: "none",
@@ -254,6 +266,7 @@ export function KanbanCardShell({
         isDragging,
         isPreviewed,
         isPickedUpForReorder,
+        hasLatestMessage: latestMessage !== null,
       })}
       aria-grabbed={(presentation !== "mobile" && isPickedUpForReorder) || undefined}
       onClick={onClick}
@@ -280,6 +293,7 @@ export function KanbanCardShell({
               task={task}
               repositoryChips={repositoryChips ?? []}
               enableTitleHover={!isMultiSelectMode}
+              hideDescription={latestMessage !== null}
               actions={
                 <KanbanCardActionSlot
                   isMultiSelectMode={isMultiSelectMode}
@@ -297,6 +311,7 @@ export function KanbanCardShell({
           </div>
         </div>
       </CardContent>
+      {latestMessage && <KanbanCardLatestMessage task={task} message={latestMessage} />}
     </Card>
   );
 }

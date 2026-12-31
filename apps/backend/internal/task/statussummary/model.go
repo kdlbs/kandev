@@ -1,6 +1,8 @@
 // Package statussummary contains the bounded, task-level status projection
 // used by task lists and switchers. It deliberately contains no transcript,
-// Git file, or provider payload data.
+// Git file, or provider payload data. The one text it can carry from a
+// conversation is the short preview in LatestMessageSummary, and only while
+// the card-latest-message feature is on.
 package statussummary
 
 import (
@@ -94,6 +96,10 @@ type TaskStatusSummary struct {
 	// provider limit. It carries the reason identity and the instant the limit
 	// lifts, never the policy body or provider payload behind the decision.
 	QuotaWait *QuotaWaitSummary `json:"quota_wait,omitempty"`
+	// LatestMessage previews the newest text an agent addressed to the user.
+	// It is derived only while the card-latest-message feature is on, and is
+	// omitted otherwise so the payload stays the same as without the feature.
+	LatestMessage *LatestMessageSummary `json:"latest_message,omitempty"`
 }
 
 // QuotaWaitSummary is the bounded form of one session's deadline-backed limit
@@ -284,6 +290,9 @@ func (s TaskStatusSummary) Validate() error {
 		return err
 	}
 	if err := validateQuotaWait(s.QuotaWait); err != nil {
+		return err
+	}
+	if err := validateLatestMessage(s.LatestMessage); err != nil {
 		return err
 	}
 	if err := validateCompletionGate(s.CompletionGate); err != nil {
@@ -544,6 +553,7 @@ func (s TaskStatusSummary) SemanticJSON() ([]byte, error) {
 		WorkflowCompletion:  s.WorkflowCompletion,
 		UnreadSessionIDs:    s.UnreadSessionIDs,
 		QuotaWait:           s.QuotaWait,
+		LatestMessage:       s.LatestMessage,
 	})
 }
 
@@ -566,6 +576,7 @@ type semanticPayload struct {
 	WorkflowCompletion  *WorkflowCompletionSummary `json:"workflow_completion,omitempty"`
 	UnreadSessionIDs    []string                   `json:"unread_session_ids,omitempty"`
 	QuotaWait           *QuotaWaitSummary          `json:"quota_wait,omitempty"`
+	LatestMessage       *LatestMessageSummary      `json:"latest_message,omitempty"`
 }
 
 // TurnErrorSummaryFromMetadata projects the current task turn-error attention.

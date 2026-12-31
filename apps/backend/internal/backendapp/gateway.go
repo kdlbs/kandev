@@ -419,6 +419,7 @@ func provideGateway(
 			LoadQuotaWait: func(ctx context.Context, taskID string) (*statussummary.QuotaWaitSummary, error) {
 				return loadTaskQuotaWait(ctx, taskRepo, taskID)
 			},
+			LoadLatestMessages: taskLatestMessageLoader(taskRepo),
 			ResolveWorkspace: func(ctx context.Context, taskID string) (string, error) {
 				task, err := taskRepo.GetTask(ctx, taskID)
 				if err != nil {
@@ -580,6 +581,18 @@ func loadTaskQuotaWait(
 		return nil, err
 	}
 	return waits[taskID], nil
+}
+
+// taskLatestMessageLoader returns nil while the card-latest-message feature is
+// off. Without a loader the projector ignores message text altogether.
+func taskLatestMessageLoader(taskRepo *sqliterepo.Repository) statussummary.LatestMessageLoader {
+	if !taskRepo.LatestMessageEnabled() {
+		return nil
+	}
+	return func(ctx context.Context, taskID string) (map[string]statussummary.LatestMessageSummary, error) {
+		byTask, err := taskRepo.LoadTaskStatusSummaryLatestMessages(ctx, []string{taskID})
+		return byTask[taskID], err
+	}
 }
 
 func loadTaskSessionObservations(

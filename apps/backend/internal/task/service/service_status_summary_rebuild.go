@@ -130,6 +130,7 @@ func (s *Service) ReconcileTaskStatusSummaries(
 		}
 		quotaWaits = nil
 	}
+	latestMessages := s.observeSummaryLatestMessages(ctx, tasks)
 	if err := ctx.Err(); err != nil {
 		return summaries, err
 	}
@@ -147,7 +148,7 @@ func (s *Service) ReconcileTaskStatusSummaries(
 	}
 	summaries = s.rebuildMissingSummaries(
 		ctx, rebuildTasks, sessionsByTask, pendingBySession, summaries, activityByTask,
-		activityObserved, launchQueueByTask, completionGates, completionGatesLoaded, unread, quotaWaits,
+		activityObserved, launchQueueByTask, completionGates, completionGatesLoaded, unread, quotaWaits, latestMessages,
 	)
 	if err := ctx.Err(); err != nil {
 		return summaries, err
@@ -168,6 +169,7 @@ func (s *Service) ReconcileTaskStatusSummaries(
 			summaries[task.ID] = repaired
 		}
 	}
+	s.reconcileSummaryLatestMessages(ctx, tasks, pendingBySession, summaries, latestMessages)
 	return summaries, reconcileErr
 }
 
@@ -345,6 +347,7 @@ func (s *Service) rebuildMissingSummaries(
 	completionGatesLoaded bool,
 	unread summaryUnreadObservation,
 	quotaWaits map[string]*statussummary.QuotaWaitSummary,
+	latestMessages latestMessagesByTask,
 ) map[string]*statussummary.TaskStatusSummary {
 	if ctx.Err() != nil {
 		return summaries
@@ -420,6 +423,7 @@ func (s *Service) rebuildMissingSummaries(
 			now,
 		)
 		input.QuotaWait = quotaWaits[task.ID]
+		input.LatestMessages = latestMessages[task.ID]
 		unread.applyToRebuild(&input)
 		s.rebuildMissingSummary(ctx, task, summaries, input)
 	}
