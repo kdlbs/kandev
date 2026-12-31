@@ -177,12 +177,18 @@ function generationFencedDataV1(
   isCurrent: () => boolean,
   resources: PluginLoadResources,
 ): PluginDataV1 {
+  const wrappers = new WeakMap<PluginDataResource<unknown>, PluginDataResource<unknown>>();
+  const fence = <T>(resource: PluginDataResource<T>): PluginDataResource<T> => {
+    const existing = wrappers.get(resource);
+    if (existing) return existing as PluginDataResource<T>;
+    const wrapped = generationFencedResource(resource, isCurrent, resources);
+    wrappers.set(resource, wrapped as PluginDataResource<unknown>);
+    return wrapped;
+  };
   return {
-    selectedAgent: () => generationFencedResource(data.selectedAgent(), isCurrent, resources),
-    tasks: (workflowId, cursor) =>
-      generationFencedResource(data.tasks(workflowId, cursor), isCurrent, resources),
-    sessions: (taskId, cursor) =>
-      generationFencedResource(data.sessions(taskId, cursor), isCurrent, resources),
+    selectedAgent: () => fence(data.selectedAgent()),
+    tasks: (workflowId, cursor) => fence(data.tasks(workflowId, cursor)),
+    sessions: (taskId, cursor) => fence(data.sessions(taskId, cursor)),
     openTask: (taskId, sessionId) =>
       isCurrent() ? data.openTask(taskId, sessionId) : Promise.resolve("unavailable"),
     openChat: (): Promise<PluginDataResult> =>
