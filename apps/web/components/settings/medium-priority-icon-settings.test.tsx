@@ -115,4 +115,17 @@ describe("MediumPriorityIconSettings", () => {
     receiveSetting(true, 5);
     expect(toggle.getAttribute(CHECKED)).toBe("true");
   });
+
+  it("clears a draft when successive remote settings values match then move away", () => {
+    const toggle = renderSettings();
+    fireEvent.click(toggle);
+
+    receiveSetting(true, 12);
+    expect(toggle.getAttribute(CHECKED)).toBe("true");
+    expect(screen.queryByRole("button", SAVE)).toBeNull();
+
+    receiveSetting(false, 13);
+    expect(toggle.getAttribute(CHECKED)).toBe("false");
+    expect(screen.queryByRole("button", SAVE)).toBeNull();
+  });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Switch } from "@kandev/ui/switch";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
@@ -26,6 +26,13 @@ export function MediumPriorityIconSettings() {
   // saved value is about to change then, and the choice must outlive that.
   const choose = (next: boolean) => setEdit(next === saved && !saving.current ? null : next);
 
+  useEffect(() => {
+    setEdit((choice) => {
+      if (saving.current) return choice;
+      return choice === storeApi.getState().userSettings.showMediumPriorityIcon ? null : choice;
+    });
+  }, [saved, storeApi]);
+
   useSettingsSaveContributor({
     id: "general-medium-priority-icon",
     revision: Number(checked),
@@ -41,6 +48,8 @@ export function MediumPriorityIconSettings() {
         setEdit((choice) => (choice === submitted ? null : choice));
       } finally {
         saving.current = false;
+        const latestSaved = storeApi.getState().userSettings.showMediumPriorityIcon;
+        setEdit((choice) => (choice === latestSaved ? null : choice));
       }
     },
     discard: () => setEdit(null),

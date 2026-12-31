@@ -59,7 +59,10 @@ Office task surface remains a separate consumer with its own vocabulary.
   board, the task switcher and the task list follow one rule and callers pass no
   extra property. The glyph is Tabler `IconEqual` in the muted foreground color.
 - `MediumPriorityIconSettings` edits the preference on the Conversation tab of
-  Task Behavior through the shared settings save provider.
+  Task Behavior through the shared settings save provider. The row reconciles
+  its local draft with accepted settings from HTTP responses and WebSocket
+  events. A draft that matches the saved value becomes clean, while a distinct
+  edit made during a save remains available to save or discard.
 - The desktop sidebar and the phone or tablet task-navigation surface render the
   shared `TaskSwitcher`. Its task projection carries priority, its row uses the
   same task-owned indicator presentation as the kanban card, and its single-task
