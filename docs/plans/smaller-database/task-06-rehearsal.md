@@ -2,7 +2,7 @@
 id: "06-rehearsal"
 specification_version: 1
 title: "Rehearse on a database copy"
-status: in_progress
+status: done
 wave: 4
 depends_on: 
   - "02-github-results"
@@ -327,3 +327,36 @@ stayed unfinished. The check now runs once per session outside the transaction,
 and each write compares the task state. The next pass finished every eligible
 task about three times faster. The 95th percentile of concurrent writes fell
 from 19 ms to 4 ms.
+
+```json
+[
+  {
+    "id": "real-copy",
+    "attempt": 1,
+    "revision": "6faccc9b2c50",
+    "digest": "5d88845cb2c69040d688e72a24d5ef30422ecf5635833c0972c6eb611ae1652a",
+    "observed": "All 3,450,691 digests matched, no concurrent write failed and the rebuilt file was 10.5 GiB.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/rehearsal.json"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/rehearsal.json": "d8a323046f09911216908fa0102633fba7471978df1fdfe33d7e455a7913042c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "downgrade",
+    "attempt": 1,
+    "revision": "6faccc9b2c50",
+    "digest": "5d88845cb2c69040d688e72a24d5ef30422ecf5635833c0972c6eb611ae1652a",
+    "observed": "The previous revision read all command output, and diffs returned in full after the second upgrade.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/rehearsal.json"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/rehearsal.json": "d8a323046f09911216908fa0102633fba7471978df1fdfe33d7e455a7913042c"
+    },
+    "verdict": "pass"
+  }
+]
+```

@@ -122,12 +122,12 @@ UI-01 and UI-03 map to AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.5 and 004.2. UI-02 ma
 
 ## Work orders
 
-- [ ] [Task 01: Simplify the cleanup page](task-01-page.md)
-- [ ] [Task 02: Remove old GitHub tool results](task-02-github-results.md)
-- [ ] [Task 03: Reduce message indexes](task-03-indexes.md)
-- [ ] [Task 04: Compress saved diffs of quiet tasks](task-04-diffs.md)
-- [ ] [Task 05: Compress command output of quiet tasks](task-05-command-output.md)
-- [ ] [Task 06: Rehearse on a database copy](task-06-rehearsal.md)
+- [x] [Task 01: Simplify the cleanup page](task-01-page.md)
+- [x] [Task 02: Remove old GitHub tool results](task-02-github-results.md)
+- [x] [Task 03: Reduce message indexes](task-03-indexes.md)
+- [x] [Task 04: Compress saved diffs of quiet tasks](task-04-diffs.md)
+- [x] [Task 05: Compress command output of quiet tasks](task-05-command-output.md)
+- [x] [Task 06: Rehearse on a database copy](task-06-rehearsal.md)
 
 ## Verification results
 

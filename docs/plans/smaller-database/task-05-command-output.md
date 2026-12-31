@@ -2,7 +2,7 @@
 id: "05-command-output"
 specification_version: 1
 title: "Compress command output of quiet tasks"
-status: in_progress
+status: done
 wave: 3
 depends_on: 
   - "02-github-results"
@@ -181,3 +181,50 @@ command is running. A finished command with a stored payload ignores late update
 
 All three cleanup paths remove compressed output with its last payload copy, and
 keep shared and usage-protected output. The estimate equals the removed bytes.
+
+```json
+[
+  {
+    "id": "output-content",
+    "attempt": 1,
+    "revision": "6faccc9b2c50",
+    "digest": "fe52bc8c322be7559fb919757d866261e204f9cd5917f511f1f17cf03b79fa55",
+    "observed": "Inline and incremental output read the same, shared one payload and survived late updates.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "output-recovery",
+    "attempt": 1,
+    "revision": "6faccc9b2c50",
+    "digest": "fe52bc8c322be7559fb919757d866261e204f9cd5917f511f1f17cf03b79fa55",
+    "observed": "Kills on both sides of the commit lost nothing, and a concurrent change won.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "output-removal",
+    "attempt": 1,
+    "revision": "6faccc9b2c50",
+    "digest": "fe52bc8c322be7559fb919757d866261e204f9cd5917f511f1f17cf03b79fa55",
+    "observed": "All three cleanup paths removed the estimated bytes and kept shared and protected output.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
+    },
+    "verdict": "pass"
+  }
+]
+```

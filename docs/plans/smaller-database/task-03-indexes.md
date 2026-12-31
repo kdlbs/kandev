@@ -2,7 +2,7 @@
 id: "03-indexes"
 specification_version: 1
 title: "Reduce message indexes"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -155,3 +155,36 @@ are unchanged. Plans for the unedited parent-call and bundle joins match `main`.
 - The three commands above pass on SQLite and a disposable PostgreSQL 16, with no skipped PostgreSQL case.
 - `TestMessageIndexFootprintReplay` passes on both engines.
 - `main` added a full index on `parent_tool_call_id` during this work. It became the fourth partial index.
+
+```json
+[
+  {
+    "id": "plans",
+    "attempt": 1,
+    "revision": "6faccc9b2c50",
+    "digest": "25f2c635bf6ee3da182430b81594cb9028c9d0b462de70d86f15e7fabadc108b",
+    "observed": "Every changed lookup used its partial index on SQLite and PostgreSQL.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "replay",
+    "attempt": 1,
+    "revision": "6faccc9b2c50",
+    "digest": "25f2c635bf6ee3da182430b81594cb9028c9d0b462de70d86f15e7fabadc108b",
+    "observed": "Legacy indexes were replaced once and stayed absent after later starts on both engines.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
+    },
+    "verdict": "pass"
+  }
+]
+```

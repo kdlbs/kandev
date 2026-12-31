@@ -2,7 +2,7 @@
 id: "02-github-results"
 specification_version: 1
 title: "Remove old GitHub tool results"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -173,3 +173,36 @@ envelopes, also blocks removal. The selection digest covers the rule-set version
 
 - `go test -trimpath -race ./internal/task/models -count=1`: pass.
 - `go test -trimpath -race ./internal/system/cleanup ./internal/system/toolretention ./internal/system/dataretention -count=1`: pass.
+
+```json
+[
+  {
+    "id": "github-reads",
+    "attempt": 1,
+    "revision": "6faccc9b2c50",
+    "digest": "fc4e49b490f4804155bb92c43a0f8d1d8b36cfc8ec9a04b37f63d17bb0b7214a",
+    "observed": "The named reduction and cleanup tests passed for reads, writes and usage evidence.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "schedule-consent",
+    "attempt": 1,
+    "revision": "6faccc9b2c50",
+    "digest": "fc4e49b490f4804155bb92c43a0f8d1d8b36cfc8ec9a04b37f63d17bb0b7214a",
+    "observed": "Earlier approvals kept rule set 1 and new approvals used rule set 2.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
+    },
+    "verdict": "pass"
+  }
+]
+```

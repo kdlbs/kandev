@@ -2,7 +2,7 @@
 id: "04-diffs"
 specification_version: 1
 title: "Compress saved diffs of quiet tasks"
-status: in_progress
+status: done
 wave: 2
 depends_on: 
   - "03-indexes"
@@ -193,3 +193,50 @@ Implemented as designed, with these safeguards from review:
 
 The repository package passes on SQLite and PostgreSQL. One case,
 `TestPostgresClearRecoveredAgentErrors`, fails the same way on unmodified `main`.
+
+```json
+[
+  {
+    "id": "diff-content",
+    "attempt": 1,
+    "revision": "6faccc9b2c50",
+    "digest": "624762def801342a764cf20c293d54e3192c0b5c9303b2b3e6ed83b4a377b750",
+    "observed": "Packed diffs read the same on SQLite, and PostgreSQL read a packed row.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "diff-recovery",
+    "attempt": 1,
+    "revision": "6faccc9b2c50",
+    "digest": "624762def801342a764cf20c293d54e3192c0b5c9303b2b3e6ed83b4a377b750",
+    "observed": "Kills on both sides of the commit left complete rows, and corrupt copies returned an error.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "worker-yield",
+    "attempt": 1,
+    "revision": "6faccc9b2c50",
+    "digest": "624762def801342a764cf20c293d54e3192c0b5c9303b2b3e6ed83b4a377b750",
+    "observed": "The worker yielded, paused for cleanup and maintenance, and stopped cleanly.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
+    },
+    "verdict": "pass"
+  }
+]
+```

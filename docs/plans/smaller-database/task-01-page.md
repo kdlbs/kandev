@@ -2,7 +2,7 @@
 id: "01-page"
 specification_version: 1
 title: "Simplify the cleanup page"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -219,3 +219,100 @@ shares the first row with its message on phones.
 
 - Component, hook, type and translation checks pass.
 - The desktop and phone cleanup specs pass, with visual checks in light and dark.
+
+```json
+[
+  {
+    "id": "dismiss",
+    "attempt": 1,
+    "revision": "6faccc9b2c50",
+    "digest": "e8e3e7a5758515783f69862b4ff9623278299bc42249f891e60f48c65b5e54b5",
+    "observed": "The result hid after dismissal and a reload, and a new run appeared. Both browser specs passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/smaller-db-e2e-desktop.log",
+      "/root/.cache/kdev-control/runs/smaller-database/smaller-db-e2e-mobile.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/smaller-db-e2e-desktop.log": "640fb75bd929ea6fffa70b6586939bf2e020d0d74c2be63f07d11294f0f6dee3",
+      "/root/.cache/kdev-control/runs/smaller-database/smaller-db-e2e-mobile.log": "c320be109f587dc02e9b7e7805594831652b3b3c6383a0e434b82b478dee5ae7",
+      "/root/.cache/kdev-control/runs/smaller-database/chromium-ok-paused-light.png": "5bb12452837d56a67284cf495615af496d99c17c24d1df25c67051de6d259fdc",
+      "/root/.cache/kdev-control/runs/smaller-database/mobile-chrome-ok-paused-light.png": "107b821160f0fe88d766a14db4a0db7ad98c4f5d9bab8dcd8332ef930b608f43"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/result": {
+        "capture": "/root/.cache/kdev-control/runs/smaller-database/chromium-ok-paused-light.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One control hides the finished result without a dialog",
+        "visual_verdict": "pass",
+        "visual": "The control aligns with the result message and the card has even dividers"
+      },
+      "phone/result": {
+        "capture": "/root/.cache/kdev-control/runs/smaller-database/mobile-chrome-ok-paused-light.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same control hides the result with one tap",
+        "visual_verdict": "pass",
+        "visual": "The 44 px control stays on the first row beside the message"
+      }
+    }
+  },
+  {
+    "id": "old-schedules",
+    "attempt": 1,
+    "revision": "6faccc9b2c50",
+    "digest": "e8e3e7a5758515783f69862b4ff9623278299bc42249f891e60f48c65b5e54b5",
+    "observed": "Paused rules took one line, active rules listed categories and next check, and Review opened the editor. Both browser specs passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/smaller-db-e2e-desktop.log",
+      "/root/.cache/kdev-control/runs/smaller-database/smaller-db-e2e-mobile.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/smaller-db-e2e-desktop.log": "640fb75bd929ea6fffa70b6586939bf2e020d0d74c2be63f07d11294f0f6dee3",
+      "/root/.cache/kdev-control/runs/smaller-database/smaller-db-e2e-mobile.log": "c320be109f587dc02e9b7e7805594831652b3b3c6383a0e434b82b478dee5ae7",
+      "/root/.cache/kdev-control/runs/smaller-database/chromium-failed-active-light-sched.png": "5f88eef54ac04b448a95621a0bc5b0d6bf48565266977a509dc77de1841a8a6b",
+      "/root/.cache/kdev-control/runs/smaller-database/mobile-chrome-ok-paused-light-sched.png": "4ff2ee5b716d1213fc1a2a7153040a55a26de0eb1cae5ee6b6ccd8cf06669223"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/schedule": {
+        "capture": "/root/.cache/kdev-control/runs/smaller-database/chromium-failed-active-light-sched.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One line replaces the box of paused rules and keeps one Review action",
+        "visual_verdict": "pass",
+        "visual": "Text sizes match and the next check aligns with the edit action"
+      },
+      "phone/schedule": {
+        "capture": "/root/.cache/kdev-control/runs/smaller-database/mobile-chrome-ok-paused-light-sched.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The paused count and Review fit on one line",
+        "visual_verdict": "pass",
+        "visual": "The badge, action and link do not wrap or clip"
+      }
+    }
+  },
+  {
+    "id": "changed-options",
+    "attempt": 1,
+    "revision": "6faccc9b2c50",
+    "digest": "e8e3e7a5758515783f69862b4ff9623278299bc42249f891e60f48c65b5e54b5",
+    "observed": "The message stayed absent on load and appeared after an edit. The component test and browser spec passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/smaller-db-e2e-desktop.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/smaller-db-e2e-desktop.log": "640fb75bd929ea6fffa70b6586939bf2e020d0d74c2be63f07d11294f0f6dee3",
+      "/root/.cache/kdev-control/runs/smaller-database/chromium-ok-paused-light.png": "5bb12452837d56a67284cf495615af496d99c17c24d1df25c67051de6d259fdc"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/analysis": {
+        "capture": "/root/.cache/kdev-control/runs/smaller-database/chromium-ok-paused-light.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The period and check action stay the only primary choices",
+        "visual_verdict": "pass",
+        "visual": "No stale message appears beside the check action"
+      }
+    }
+  }
+]
+```
