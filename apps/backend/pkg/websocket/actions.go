@@ -575,6 +575,7 @@ const (
 	ActionMCPApplyPlugin              = "mcp.apply_home_card"
 	ActionMCPRollbackPlugin           = "mcp.undo_home_card"
 	ActionMCPRemovePlugin             = "mcp.remove_home_card"
+	ActionMCPSetPluginPage            = "mcp.set_home_card_page"
 
 	// Config-mode MCP actions (agent-native configuration)
 	ActionMCPCreateAutomation = "mcp.create_automation"

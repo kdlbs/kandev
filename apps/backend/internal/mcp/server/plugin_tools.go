@@ -41,10 +41,11 @@ const (
 }`
 	pluginCreateDescription   = "Create a draft for an additional Home card: a small card on the user's Home. Use when the user asks to make, add, or show a card, widget, badge, agent status, task list, or task board on Home. Create a draft only for an additional card; to change an existing card, check its same draft id instead. Recipes: status (the selected agent's name, state, and an Open chat button) and tasks (read-only; the workspace's open tasks as a list or step board). Edit the returned starter source, then call check_home_card_kandev and apply_home_card_kandev. Check returns located errors to fix. The draft stays private until apply_home_card_kandev and the person's open Kandev window make it live. Components: " + pluginAuthoringComponents + ". No imports, no style or className. The returned starter is the example."
 	pluginCheckDescription    = "Save and check a Home card draft after editing its title or source. Use to rename the card, change the badge or layout, or fix located errors. Change a card by checking its same draft id; create a draft only for an additional card. Recipes: status (chat agent status) and tasks (read-only; reads the workspace's open tasks). Check returns located errors to fix, a saved revision and digest, or a conflict when the draft changed. Call apply_home_card_kandev with the revision and digest. The draft stays private until apply_home_card_kandev and the person's open Kandev window make it live. Components: " + pluginAuthoringComponents + ". No imports, no style or className. Example board for the tasks recipe:\n" + pluginBoardExample
-	pluginListDescription     = "List the user's Home cards and your Home card drafts. Use first when the user refers to a card on Home, asks to rename or change it, or asks to undo or remove it. Each card has id, title, revision, canUndo, pending, removed, titleShared and latestFromThisChat. Change a card by its id; that card means the latestFromThisChat card. When no card is latest from this chat and several exist, or when a title two cards share is named, ask which one, even if one is the latest. The list also shows whether Undo can restore the previous card. Give id to read one draft with its source and diagnostics."
+	pluginListDescription     = "List the user's Home cards and your Home card drafts. Use first when the user refers to a card on Home, asks to rename or change it, asks for its own page, or asks to undo or remove it. Each card has id, title, revision, canUndo, pending, removed, titleShared, latestFromThisChat, page and address (/pages/<id> when it has a page). Change a card by its id; that card means the latestFromThisChat card. When no card is latest from this chat and several exist, or when a title two cards share is named, ask which one, even if one is the latest. The list also shows whether Undo can restore the previous card. Give id to read one draft with its source and diagnostics."
 	pluginApplyDescription    = "Put a checked Home card draft on the user's Home. Use after check_home_card_kandev to make a new card live, or to rename or change an existing card with its same draft id. Pass the current card revision from list_home_cards_kandev as baseSelection; use 0 for a new card. Returns pending; the person's open Kandev window makes it live. Call list_home_cards_kandev to confirm. To rename, call check_home_card_kandev with the new title, then apply_home_card_kandev. Home holds up to six cards; ask the person which one to remove or change an existing card with its id. Only when the pending result includes needsApproval true does the card wait for the person to click Allow on Home first: tell them, and do not apply again while it is pending. Once they allow a card, later edits to that same card go live without another Allow. If they choose Not now, the last status is declined."
-	pluginRollbackDescription = "Undo the last Home card change once. Use when the user asks to undo or revert it, or to restore a removed Home card. Restores the previous or removed card, or removes the first card at once; to take a card off Home, use remove_home_card_kandev. Returns pending when it restores a card; the person's open Kandev window restores it without asking for Allow. Call list_home_cards_kandev to confirm."
+	pluginRollbackDescription = "Undo the last Home card change once. Use when the user asks to undo or revert it, or to restore a removed Home card. Restores the previous or removed card, or removes the first card at once; to take a card off Home, use remove_home_card_kandev. If the last change added or removed the card's page, Undo reverses that at once. Returns pending when it restores a card; the person's open Kandev window restores it without asking for Allow. Call list_home_cards_kandev to confirm."
 	pluginRemoveDescription   = "Remove a Home card from the user's Home at once. Use when the user asks to remove, delete, or take down a card. Pass the card id and current revision from list_home_cards_kandev as baseSelection. Returns removed; Undo can bring the card back once. Works after a second person joins. Call list_home_cards_kandev to confirm."
+	pluginPageDescription     = "Give a Home card its own page and sidebar entry, or remove its page. Use when the person asks for a page or a sidebar entry for a card, or to remove one. The card stays on Home. Pass the card id and current revision from list_home_cards_kandev as baseSelection, and page true to give the card a page or false to remove it. No new approval is involved. If the card still waits for Allow, tell the person the page appears after Allow. Returns page and address (/pages/<id>) on the card; Undo reverses a page change at once. Call list_home_cards_kandev to confirm."
 )
 
 // registerPluginAuthoringTools advertises the private draft tools only when the
@@ -130,6 +131,20 @@ func (s *Server) registerPluginAuthoringTools() {
 			mcp.WithNumber(pluginBaseSelectionArg, mcp.Required(), mcp.Description("Current Home card revision from list_home_cards_kandev.")),
 		),
 		s.wrapSensitiveHandler("remove_home_card_kandev", s.removePluginHandler()),
+	)
+	s.mcpServer.AddTool(
+		mcp.NewTool("set_home_card_page_kandev",
+			mcp.WithDescription(pluginPageDescription),
+			mcp.WithReadOnlyHintAnnotation(false),
+			mcp.WithDestructiveHintAnnotation(false),
+			mcp.WithIdempotentHintAnnotation(true),
+			mcp.WithOpenWorldHintAnnotation(false),
+			mcp.WithString(pluginRequestIDArg, mcp.Required(), mcp.Description("Unique request id for safe retries.")),
+			mcp.WithString(pluginDraftIDArg, mcp.Required(), mcp.Description("Home card id from list_home_cards_kandev.")),
+			mcp.WithNumber(pluginBaseSelectionArg, mcp.Required(), mcp.Description("Current Home card revision from list_home_cards_kandev.")),
+			mcp.WithBoolean("page", mcp.Required(), mcp.Description("True to give the card its own page, false to remove the page.")),
+		),
+		s.wrapSensitiveHandler("set_home_card_page_kandev", s.setPagePluginHandler()),
 	)
 }
 
@@ -259,6 +274,42 @@ func (s *Server) removePluginHandler() server.ToolHandlerFunc {
 			pluginRequestIDArg: requestID, pluginDraftIDArg: id, pluginBaseSelectionArg: baseSelection,
 		})
 	}
+}
+
+func (s *Server) setPagePluginHandler() server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		requestID, err := requiredPluginString(req, pluginRequestIDArg)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		id, err := requiredPluginString(req, pluginDraftIDArg)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		baseSelection, err := pluginSelectionArgument(req)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		page, err := pluginBoolArgument(req, "page")
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		return s.requestPluginTool(ctx, ws.ActionMCPSetPluginPage, map[string]interface{}{
+			pluginRequestIDArg: requestID, pluginDraftIDArg: id, pluginBaseSelectionArg: baseSelection, "page": page,
+		})
+	}
+}
+
+func pluginBoolArgument(req mcp.CallToolRequest, name string) (bool, error) {
+	value, ok := req.GetArguments()[name]
+	if !ok || value == nil {
+		return false, fmt.Errorf("%s is required", name)
+	}
+	flag, ok := value.(bool)
+	if !ok {
+		return false, fmt.Errorf("%s must be a boolean", name)
+	}
+	return flag, nil
 }
 
 func pluginPositiveIntegerArgument(req mcp.CallToolRequest, name string) (int64, error) {

@@ -26,7 +26,7 @@ func newPluginAuthoringTestServer(t *testing.T, backend BackendClient) *Server {
 func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	names := []string{
 		"create_home_card_kandev", "check_home_card_kandev", "list_home_cards_kandev",
-		"apply_home_card_kandev", "undo_home_card_kandev", "remove_home_card_kandev",
+		"apply_home_card_kandev", "undo_home_card_kandev", "remove_home_card_kandev", "set_home_card_page_kandev",
 	}
 	without := NewWithProfile(
 		&testBackend{}, "session-1", "task-1", 10005, newTestLogger(t), "", false,
@@ -71,21 +71,38 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	rollback := with.mcpServer.ListTools()["undo_home_card_kandev"]
 	for _, want := range []string{
 		"once", "previous", "removes the first card", "list_home_cards_kandev", "restore a removed", "without asking for Allow",
+		"If the last change added or removed the card's page, Undo reverses that at once.",
 	} {
 		assert.Contains(t, rollback.Tool.Description, want)
 	}
+	page := with.mcpServer.ListTools()["set_home_card_page_kandev"]
+	for _, want := range []string{
+		"page", "sidebar entry", "stays on Home", "No new approval", "appears after Allow", "pages/<id>",
+		"baseSelection", "Undo reverses a page change at once",
+	} {
+		assert.Contains(t, page.Tool.Description, want)
+	}
+	pageProps := toolInputProperties(t, with, "set_home_card_page_kandev")
+	for _, required := range []string{"requestId", "id", "baseSelection", "page"} {
+		_, ok := pageProps[required].(map[string]interface{})
+		require.True(t, ok, required)
+	}
+	pageProp, ok := pageProps["page"].(map[string]interface{})
+	require.True(t, ok)
+	assert.Equal(t, "boolean", pageProp["type"])
 	remove := with.mcpServer.ListTools()["remove_home_card_kandev"]
 	for _, want := range []string{"Remove a Home card", "at once", "Undo", "second person", "list_home_cards_kandev", "baseSelection"} {
 		assert.Contains(t, remove.Tool.Description, want)
 	}
 	list := with.mcpServer.ListTools()["list_home_cards_kandev"]
 	for name, want := range map[string][]string{
-		"create_home_card_kandev": {"small card on the user's Home", "widget", "badge", "check_home_card_kandev"},
-		"check_home_card_kandev":  {"rename", "badge", "revision and digest"},
-		"list_home_cards_kandev":  {"card on Home", "Undo", "rename", "undo", "latestFromThisChat", "titleShared", "ask which one"},
-		"apply_home_card_kandev":  {"Home card", "baseSelection", "rename"},
-		"undo_home_card_kandev":   {"undo", "revert", "remove", "Home card"},
-		"remove_home_card_kandev": {"remove", "remove", "Home card", "Undo"},
+		"create_home_card_kandev":   {"small card on the user's Home", "widget", "badge", "check_home_card_kandev"},
+		"check_home_card_kandev":    {"rename", "badge", "revision and digest"},
+		"list_home_cards_kandev":    {"card on Home", "Undo", "rename", "undo", "latestFromThisChat", "titleShared", "ask which one"},
+		"apply_home_card_kandev":    {"Home card", "baseSelection", "rename"},
+		"undo_home_card_kandev":     {"undo", "revert", "remove", "Home card"},
+		"remove_home_card_kandev":   {"remove", "remove", "Home card", "Undo"},
+		"set_home_card_page_kandev": {"page", "sidebar", "Home card", "Allow"},
 	} {
 		tool := with.mcpServer.ListTools()[name]
 		assert.Contains(t, tool.Tool.Description, "Home card", name)
@@ -165,6 +182,15 @@ func TestAuthorToolsForwardOnlyAuthoringArguments(t *testing.T) {
 	assert.Equal(t, map[string]interface{}{
 		"requestId": "req-5", "id": "chat-0123456789abcdef", "baseSelection": uint64(3),
 	}, backend.lastPayload)
+
+	paged := callTool(t, s, "set_home_card_page_kandev", map[string]interface{}{
+		"requestId": "req-6", "id": "chat-0123456789abcdef", "baseSelection": float64(4), "page": true,
+	})
+	require.False(t, paged.IsError)
+	assert.Equal(t, ws.ActionMCPSetPluginPage, backend.lastAction)
+	assert.Equal(t, map[string]interface{}{
+		"requestId": "req-6", "id": "chat-0123456789abcdef", "baseSelection": uint64(4), "page": true,
+	}, backend.lastPayload)
 }
 
 func TestAuthorToolsNeverApproveOrAllow(t *testing.T) {
@@ -220,6 +246,15 @@ func TestAuthorToolsRejectInvalidArgumentsBeforeForwarding(t *testing.T) {
 		{"remove negative baseSelection", "remove_home_card_kandev", map[string]interface{}{
 			"requestId": "r5", "id": "chat-0123456789abcdef", "baseSelection": float64(-1),
 		}},
+		{"page missing page", "set_home_card_page_kandev", map[string]interface{}{
+			"requestId": "r6", "id": "chat-0123456789abcdef", "baseSelection": float64(1),
+		}},
+		{"page non boolean", "set_home_card_page_kandev", map[string]interface{}{
+			"requestId": "r6", "id": "chat-0123456789abcdef", "baseSelection": float64(1), "page": "true",
+		}},
+		{"page missing id", "set_home_card_page_kandev", map[string]interface{}{
+			"requestId": "r6", "baseSelection": float64(1), "page": true,
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			result := callTool(t, s, tc.tool, tc.args)
@@ -251,6 +286,7 @@ func TestAuthorToolsBuiltinActionsRelayDraftTools(t *testing.T) {
 	assert.Contains(t, actions, ws.ActionMCPApplyPlugin)
 	assert.Contains(t, actions, ws.ActionMCPRollbackPlugin)
 	assert.Contains(t, actions, ws.ActionMCPRemovePlugin)
+	assert.Contains(t, actions, ws.ActionMCPSetPluginPage)
 
 	without := packageTestProfile(mcpprofile.PackageCore)
 	actions, err = ResolveBuiltinActions(without, newTestLogger(t))
@@ -258,4 +294,5 @@ func TestAuthorToolsBuiltinActionsRelayDraftTools(t *testing.T) {
 	assert.NotContains(t, actions, ws.ActionMCPCreatePlugin)
 	assert.NotContains(t, actions, ws.ActionMCPApplyPlugin)
 	assert.NotContains(t, actions, ws.ActionMCPRemovePlugin)
+	assert.NotContains(t, actions, ws.ActionMCPSetPluginPage)
 }

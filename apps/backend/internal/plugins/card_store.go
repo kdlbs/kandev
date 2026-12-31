@@ -114,16 +114,31 @@ type cardJournal struct {
 	Receipts  []cardReceipt  `json:"receipts"`
 }
 
+type cardPageUndo struct {
+	Page    bool `json:"page"`
+	CanUndo bool `json:"canUndo"`
+}
+
+func copyPageUndo(p *cardPageUndo) *cardPageUndo {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
+}
+
 type cardEntry struct {
-	ID       string       `json:"id"`
-	Current  *CardVersion `json:"current,omitempty"`
-	Previous *CardVersion `json:"previous,omitempty"`
-	CanUndo  bool         `json:"canUndo"`
-	Revision uint64       `json:"revision"`
-	Pending  *cardPending `json:"pending,omitempty"`
-	Last     *CardOutcome `json:"last,omitempty"`
-	Session  string       `json:"session"`
-	Changed  uint64       `json:"changed"`
+	ID       string        `json:"id"`
+	Current  *CardVersion  `json:"current,omitempty"`
+	Previous *CardVersion  `json:"previous,omitempty"`
+	CanUndo  bool          `json:"canUndo"`
+	Revision uint64        `json:"revision"`
+	Pending  *cardPending  `json:"pending,omitempty"`
+	Last     *CardOutcome  `json:"last,omitempty"`
+	Session  string        `json:"session"`
+	Changed  uint64        `json:"changed"`
+	Page     bool          `json:"page,omitempty"`
+	PageUndo *cardPageUndo `json:"pageUndo,omitempty"`
 }
 
 // cardRecord is the working view of the author's single card. The JSON tags
@@ -136,6 +151,8 @@ type cardRecord struct {
 	CanUndo  bool          `json:"canUndo"`
 	Pending  *cardPending  `json:"pending,omitempty"`
 	Last     *CardOutcome  `json:"last,omitempty"`
+	Page     bool          `json:"page,omitempty"`
+	PageUndo *cardPageUndo `json:"pageUndo,omitempty"`
 	Receipts []cardReceipt `json:"receipts,omitempty"`
 	// Approvals outlives Undo, so returning to a card does not ask again.
 	Approvals []cardApproval `json:"approvals,omitempty"`
@@ -226,6 +243,7 @@ func entryFromRecord(r *cardRecord) cardEntry {
 		ID: cardEntryID(r), Current: r.Current, Previous: r.Previous, CanUndo: r.CanUndo,
 		Revision: r.Revision, Pending: r.Pending, Last: r.Last,
 		Session: r.session, Changed: r.changed,
+		Page: r.Page, PageUndo: copyPageUndo(r.PageUndo),
 	}
 }
 
@@ -251,11 +269,15 @@ func (r *cardRecord) selectEntry(i int) {
 	entry := r.entries[i]
 	r.Revision, r.Current, r.Previous = entry.Revision, entry.Current, entry.Previous
 	r.CanUndo, r.Pending, r.Last = entry.CanUndo, entry.Pending, entry.Last
+	r.Page, r.PageUndo = entry.Page, copyPageUndo(entry.PageUndo)
 	r.session, r.changed, r.hasEntry = entry.Session, entry.Changed, true
 }
 
 func (r *cardRecord) flushSelected() {
 	if r.selected >= 0 && r.selected < len(r.entries) {
+		if r.Current == nil && r.Previous == nil && r.Pending == nil {
+			r.Page, r.PageUndo = false, nil
+		}
 		r.entries[r.selected] = entryFromRecord(r)
 	}
 }

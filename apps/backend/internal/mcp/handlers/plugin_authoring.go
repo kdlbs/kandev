@@ -58,6 +58,7 @@ type pluginCards interface {
 	Apply(ctx context.Context, author plugins.Author, req plugins.CardApplyRequest) (plugins.CardState, error)
 	Rollback(author plugins.Author, req plugins.CardRollbackRequest) (plugins.CardState, error)
 	Remove(author plugins.Author, req plugins.CardRemoveRequest) (plugins.CardState, error)
+	Page(author plugins.Author, req plugins.CardPageRequest) (plugins.CardState, error)
 	State(viewer plugins.Author) (plugins.CardState, error)
 }
 
@@ -87,6 +88,7 @@ func (h *Handlers) registerPluginAuthoringHandlers(d mcpActionRegistrar) {
 	d.RegisterFunc(ws.ActionMCPApplyPlugin, h.handleApplyPlugin)
 	d.RegisterFunc(ws.ActionMCPRollbackPlugin, h.handleRollbackPlugin)
 	d.RegisterFunc(ws.ActionMCPRemovePlugin, h.handleRemovePlugin)
+	d.RegisterFunc(ws.ActionMCPSetPluginPage, h.handleSetPagePlugin)
 }
 
 func (h *Handlers) handleCreatePlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -184,6 +186,8 @@ type pluginCardSummary struct {
 	CanUndo            bool                      `json:"canUndo"`
 	Pending            *plugins.CardPendingState `json:"pending,omitempty"`
 	Removed            bool                      `json:"removed,omitempty"`
+	Page               bool                      `json:"page,omitempty"`
+	Address            string                    `json:"address,omitempty"`
 	TitleShared        bool                      `json:"titleShared,omitempty"`
 	LatestFromThisChat bool                      `json:"latestFromThisChat,omitempty"`
 }
@@ -209,9 +213,13 @@ func pluginCardSummaries(cards []plugins.CardView, chat string) []pluginCardSumm
 	}
 	summaries := make([]pluginCardSummary, 0, len(cards))
 	for i, card := range cards {
+		address := ""
+		if card.Page {
+			address = "/pages/" + card.ID
+		}
 		summaries = append(summaries, pluginCardSummary{
 			ID: card.ID, Title: card.Title, Revision: card.Revision, CanUndo: card.CanUndo,
-			Pending: card.Pending, Removed: card.Removed,
+			Pending: card.Pending, Removed: card.Removed, Page: card.Page, Address: address,
 			TitleShared:        card.Title != "" && counts[card.Title] > 1,
 			LatestFromThisChat: i == latest,
 		})
@@ -313,6 +321,48 @@ func (h *Handlers) handleRemovePlugin(ctx context.Context, msg *ws.Message) (*ws
 		RequestID: selection.requestID, ID: selection.id, BaseSelection: selection.baseSelection,
 	})
 	return h.pluginDraftResponse(msg, result, callErr)
+}
+
+func (h *Handlers) handleSetPagePlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
+	fields, author, response, err := pluginAuthoringContext(ctx, msg, h.pluginAuthorizer)
+	if response != nil || err != nil {
+		return response, err
+	}
+	if err := pluginAllowFields(fields, "requestId", "id", "baseSelection", "page"); err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	requestID, err := pluginStringField(fields, "requestId", true)
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	id, err := pluginStringField(fields, "id", true)
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	baseSelection, err := pluginSelectionField(fields)
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	page, err := pluginBoolField(fields, "page")
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	result, callErr := h.pluginCards.Page(author, plugins.CardPageRequest{
+		RequestID: requestID, ID: id, BaseSelection: baseSelection, Page: page,
+	})
+	return h.pluginDraftResponse(msg, result, callErr)
+}
+
+func pluginBoolField(fields map[string]json.RawMessage, name string) (bool, error) {
+	raw, present := fields[name]
+	if !present {
+		return false, fmt.Errorf("%s is required", name)
+	}
+	var value bool
+	if string(raw) == jsonNull || json.Unmarshal(raw, &value) != nil {
+		return false, fmt.Errorf("%s must be a boolean", name)
+	}
+	return value, nil
 }
 
 func pluginAllowFields(fields map[string]json.RawMessage, allowed ...string) error {
