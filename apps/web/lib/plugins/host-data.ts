@@ -219,11 +219,18 @@ function taskSessionsHint(state: AppState, taskId: string): string {
   return `${sessionFingerprint(fromItems)}||${sessionFingerprint(listed)}`;
 }
 
+function openTaskSessionFingerprint(sessions: readonly StoredSession[]): string {
+  return sessions
+    .map((session) => [session.id, session.task_id, session.state].join(":"))
+    .sort()
+    .join("|");
+}
+
 function openTasksHint(state: AppState): string {
   const workspaceId = state.workspaces.activeId;
   if (!workspaceId) return "";
   const revision = state.sidebarArchivedTasks?.revisionByWorkspaceId?.[workspaceId] ?? 0;
-  return `${revision}|${sessionFingerprint(Object.values(state.taskSessions?.items ?? {}))}`;
+  return `${revision}|${openTaskSessionFingerprint(Object.values(state.taskSessions?.items ?? {}))}`;
 }
 
 /**

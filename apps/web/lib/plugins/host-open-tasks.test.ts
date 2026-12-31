@@ -242,6 +242,31 @@ describe("open tasks updates", () => {
     await flush();
     stop();
   });
+
+  it("ignores session metadata changes that cannot change task activity", async () => {
+    const { calls, fetchMock, store, resource } = openTasksApi({
+      sessions: [taskSession("session-1", "task-1", "RUNNING")],
+    });
+    const stop = resource.subscribe(vi.fn());
+    calls[0]!.respond({ value: { items: [], total: 0 } });
+    await flush();
+
+    setSessionItem(
+      store,
+      taskSession("session-1", "task-1", "RUNNING", {
+        updated_at: "2026-12-02T00:00:00Z",
+        name: "Renamed agent",
+        agent_profile_id: "profile-2",
+      }),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    setSessionItem(store, taskSession("session-1", "task-1", "WAITING_FOR_INPUT"));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    calls[1]!.respond({ value: { items: [], total: 0 } });
+    await flush();
+    stop();
+  });
 });
 
 describe("open tasks paging and lifecycle", () => {
