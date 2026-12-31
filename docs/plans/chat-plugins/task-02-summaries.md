@@ -2,7 +2,7 @@
 id: "02-summaries"
 specification_version: 1
 title: "Task and session summaries"
-status: pending
+status: done
 wave: 2
 depends_on: ["01-status"]
 finishes_after: []
@@ -75,4 +75,4 @@ sequential
 
 ## Results
 
-Pending.
+Done. `host.dataV1` adds paged `tasks`, `sessions` and `openTask` with shared resources keyed by workspace, arguments and cursor. Kanban, task-session and reconnect hints refresh reads; invalid cursors surface as `invalidCursor`. `openTask` checks `open-target` before navigating and drops replies after a workspace switch. Covered by `host-summaries.test.ts` and `TestSummaryScope*`.

@@ -2,7 +2,7 @@
 id: "03-compiler"
 specification_version: 1
 title: "Recipe checker"
-status: pending
+status: done
 wave: 2
 depends_on: ["01-status"]
 finishes_after: []
@@ -73,4 +73,4 @@ sequential
 
 ## Results
 
-Pending.
+Done. `tscompiler.Manager` fetches, verifies and installs the pinned native TypeScript 7.1.2 package, then compiles in a private directory with a clean environment, limits and timeout. `RecipeChecker` enforces the status recipe, source and structure rules, localized state labels, reserved names and stable diagnostics, and emits the host wrapper with a shared resource and route. Covered by the fixture-server compiler tests, `TestRecipeCheck*`, the opt-in real compiler test and the committed module fixture test.

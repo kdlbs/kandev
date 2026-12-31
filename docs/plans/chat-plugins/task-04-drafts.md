@@ -2,7 +2,7 @@
 id: "04-drafts"
 specification_version: 1
 title: "Create, check and list from chat"
-status: pending
+status: done
 wave: 3
 depends_on: ["03-compiler"]
 finishes_after: []
@@ -78,4 +78,4 @@ sequential
 
 ## Results
 
-Pending.
+Done. `DraftStore` persists private drafts and immutable revisions with replay receipts, stale-write conflicts, bounded caps and no path leakage. Authoring requires a bound execution stream, a private Home chat, workspace management, a sole active reader, an admin author and loopback-only local mode. MCP tools `create_plugin_kandev`, `check_plugin_kandev` and `list_plugins_kandev` are listed only with `plugin-authoring`, relayed by local and remote streams, and checked again on every call. Covered by `TestDraftReplay*`, `TestAuthorTools*` and existing MCP catalog tests.

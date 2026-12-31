@@ -2,7 +2,7 @@
 id: "01-status"
 specification_version: 1
 title: "Typed live status"
-status: pending
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -80,4 +80,4 @@ sequential
 
 ## Results
 
-Pending.
+Done. `host.dataV1` exposes `selectedAgent` and `openChat` through the SDK `PluginDataV1` types and the shared `DataResource` adapter. Selection uses only the viewer's explicit active or remembered ordinary chat; snapshots clear on switch, disconnect and unload, and late replies are ignored. `RecipeStatusFrame` renders loading, empty, error and live states, passes localized agent state labels and announces updates politely. Covered by `host-data.test.ts`, `TestStatusScope*`, `recipe-status-frame.test.tsx`, `recipe-status-module.test.tsx` and the SDK consumer typecheck.

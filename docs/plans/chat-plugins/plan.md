@@ -78,10 +78,10 @@ Under apps/web/e2e/tests/auth use chat-plugin-solo.spec.ts (003.2) and chat-plug
 
 ## Work orders
 
-- [ ] [Task 01 · Typed live status](task-01-status.md)
-- [ ] [Task 02 · Task and session summaries](task-02-summaries.md)
-- [ ] [Task 03 · Recipe checker](task-03-compiler.md)
-- [ ] [Task 04 · Create, check and list from chat](task-04-drafts.md)
+- [x] [Task 01 · Typed live status](task-01-status.md)
+- [x] [Task 02 · Task and session summaries](task-02-summaries.md)
+- [x] [Task 03 · Recipe checker](task-03-compiler.md)
+- [x] [Task 04 · Create, check and list from chat](task-04-drafts.md)
 - [ ] [Task 05 · Private trial and recovery](task-05-selection.md)
 - [ ] [Task 06 · Apply and undo the first card](task-06-solo.md)
 - [ ] [Task 07 · Approve one workspace version](task-07-share.md)
