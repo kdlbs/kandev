@@ -22,6 +22,8 @@ type CardStore struct {
 	now     func() time.Time
 	// epoch changes on every start, so a restart abandons pending changes.
 	epoch string
+	// hooks injects save-step failures in tests; production stores keep it nil.
+	hooks *cardStoreHooks
 }
 
 type cardDrafts interface {
@@ -164,6 +166,9 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 	if err := s.pinModule(record.Owner, target.Digest, candidate.Module); err != nil {
 		return CardState{}, err
 	}
+	if author.SessionID != "" {
+		record.session = author.SessionID
+	}
 	record.remember(req.RequestID, hash)
 	if err := s.save(record); err != nil {
 		return CardState{}, err
@@ -199,10 +204,7 @@ func (s *CardStore) pinModule(owner draftOwner, digest string, module []byte) er
 	if ensureDraftDir(s.dir) != nil || ensureDraftDir(s.cardDir(owner)) != nil {
 		return errCardStorage
 	}
-	if writeDraftFile(s.modulePath(owner, digest), module) != nil {
-		return errCardStorage
-	}
-	return nil
+	return s.writeCardModule(owner, digest, module)
 }
 
 func (s *CardStore) newPending(kind string, target CardVersion, base uint64) *cardPending {
@@ -250,6 +252,9 @@ func (s *CardStore) Rollback(author Author, req CardRollbackRequest) (CardState,
 	} else {
 		record.Pending = s.newPending(CardKindRollback, *record.Previous, record.Revision)
 		record.Last = &CardOutcome{Operation: record.Pending.Operation, Kind: CardKindRollback, Status: CardStatusPending}
+	}
+	if author.SessionID != "" {
+		record.session = author.SessionID
 	}
 	record.remember(req.RequestID, hash)
 	if err := s.save(record); err != nil {

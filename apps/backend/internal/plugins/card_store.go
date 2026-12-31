@@ -11,24 +11,31 @@ import (
 	"github.com/google/uuid"
 )
 
-// The chat card journal. An author has at most one live card per workspace. It
-// is not an installed plugin: the only bytes it can ever serve are a module
-// that Check produced from that author's own draft, so it carries no backend
-// code, manifest or permission.
+// The chat card journal. It is not an installed plugin: the only bytes it can
+// ever serve are a module that Check produced from that author's own draft, so
+// it carries no backend code, manifest or permission.
 //
-// card.json holds Current (what is live), Previous (what Undo restores) and at
-// most one Pending change. A change becomes live only when the author's browser
-// claims it, reads the pinned bytes once, starts them and confirms. Anything
-// else (failed start, expiry, restart) leaves Current untouched.
+// cards.json holds the journal as version 2. A card has Current (what is live),
+// Previous (what Undo restores), at most one Pending change, its revision and
+// last outcome. A change becomes live only when the author's browser claims it,
+// reads the pinned bytes once, starts them and confirms. Anything else (failed
+// start, expiry, restart) leaves Current untouched.
+//
+// Old installs kept one card in card.json and pinned its module as <digest>.js.
+// Those files are a frozen snapshot: they are read to convert an old install
+// and are never written or removed. New modules are <digest>.mod.
 
 const (
-	cardDirName      = ".cards" // no plugin id starts with a dot
-	cardRecordName   = "card.json"
-	cardSharedMarker = "shared"
-	cardModuleExt    = ".js"
-	cardMaxReceipts  = 50
-	cardPendingTTL   = 2 * time.Minute
-	cardTrialTTL     = 2 * time.Minute
+	cardDirName         = ".cards" // no plugin id starts with a dot
+	cardJournalName     = "cards.json"
+	cardJournalVersion  = 2
+	legacyCardRecord    = "card.json"
+	cardSharedMarker    = "shared"
+	cardModuleExt       = ".mod"
+	legacyCardModuleExt = ".js"
+	cardMaxReceipts     = 50
+	cardPendingTTL      = 2 * time.Minute
+	cardTrialTTL        = 2 * time.Minute
 
 	CardKindApply    = "apply"
 	CardKindRollback = "rollback"
@@ -42,6 +49,22 @@ const (
 )
 
 var errCardStorage = errors.New("card storage is unavailable")
+
+type cardSaveStep string
+
+const (
+	cardSaveModule        cardSaveStep = "module"
+	cardSaveJournalTemp   cardSaveStep = "journal-temp"
+	cardSaveJournalRename cardSaveStep = "journal-rename"
+	cardSaveJournalDir    cardSaveStep = "journal-dir"
+	cardSavePrune         cardSaveStep = "prune"
+)
+
+// cardStoreHooks lets tests inject a failure after one save step. Production
+// stores leave hooks nil.
+type cardStoreHooks struct {
+	after func(step cardSaveStep) error
+}
 
 // CardVersion identifies one pinned module.
 type CardVersion struct {
@@ -78,6 +101,31 @@ type cardReceipt struct {
 	Hash      string `json:"hash"`
 }
 
+// cardJournal is the persisted version 2 journal. Step A holds at most one
+// card entry; the shape already carries the journal-level fields.
+type cardJournal struct {
+	Version   int            `json:"version"`
+	Owner     draftOwner     `json:"owner"`
+	Sequence  uint64         `json:"sequence"`
+	Cards     []cardEntry    `json:"cards"`
+	Approvals []cardApproval `json:"approvals"`
+	Receipts  []cardReceipt  `json:"receipts"`
+}
+
+type cardEntry struct {
+	ID       string       `json:"id"`
+	Current  *CardVersion `json:"current,omitempty"`
+	Previous *CardVersion `json:"previous,omitempty"`
+	CanUndo  bool         `json:"canUndo"`
+	Revision uint64       `json:"revision"`
+	Pending  *cardPending `json:"pending,omitempty"`
+	Last     *CardOutcome `json:"last,omitempty"`
+	Session  string       `json:"session"`
+	Changed  uint64       `json:"changed"`
+}
+
+// cardRecord is the working view of the author's single card. The JSON tags
+// also read the legacy card.json snapshot produced by older builds.
 type cardRecord struct {
 	Owner    draftOwner    `json:"owner"`
 	Revision uint64        `json:"revision"`
@@ -89,6 +137,12 @@ type cardRecord struct {
 	Receipts []cardReceipt `json:"receipts,omitempty"`
 	// Approvals outlives Undo, so returning to a card does not ask again.
 	Approvals []cardApproval `json:"approvals,omitempty"`
+
+	hasEntry bool
+	sequence uint64
+	changed  uint64
+	session  string
+	legacy   bool
 }
 
 func cardOwnerOf(author Author) draftOwner {
@@ -104,53 +158,323 @@ func (s *CardStore) modulePath(owner draftOwner, digest string) string {
 	return filepath.Join(s.cardDir(owner), digest+cardModuleExt)
 }
 
-// load reads the author's card and retires a pending change that can no longer
-// complete. The caller holds s.mu.
+func (s *CardStore) legacyModulePath(owner draftOwner, digest string) string {
+	return filepath.Join(s.cardDir(owner), digest+legacyCardModuleExt)
+}
+
+func (s *CardStore) journalPath(owner draftOwner) string {
+	return filepath.Join(s.cardDir(owner), cardJournalName)
+}
+
+func (s *CardStore) legacyRecordPath(owner draftOwner) string {
+	return filepath.Join(s.cardDir(owner), legacyCardRecord)
+}
+
+func (s *CardStore) after(step cardSaveStep) error {
+	if s.hooks == nil || s.hooks.after == nil {
+		return nil
+	}
+	return s.hooks.after(step)
+}
+
+// load reads the author's journal and retires a pending change that can no
+// longer complete. The caller holds s.mu.
 func (s *CardStore) load(author Author) (*cardRecord, error) {
 	owner := cardOwnerOf(author)
-	record := &cardRecord{Owner: owner}
-	data, err := os.ReadFile(filepath.Join(s.cardDir(owner), cardRecordName))
+	data, err := os.ReadFile(s.journalPath(owner))
 	switch {
-	case os.IsNotExist(err):
-		return record, nil
-	case err != nil:
-		return nil, errCardStorage
-	}
-	if json.Unmarshal(data, record) != nil || record.Owner != owner {
-		return nil, errCardStorage
-	}
-	if p := record.Pending; p != nil && (p.Epoch != s.epoch || !s.now().Before(p.Expires)) {
-		record.Pending = nil
-		record.Last = &CardOutcome{Operation: p.Operation, Kind: p.Kind, Status: CardStatusExpired}
-		if err := s.save(record); err != nil {
+	case err == nil:
+		record, err := parseCardJournal(owner, data)
+		if err != nil {
 			return nil, err
 		}
+		if err := s.expirePending(record); err != nil {
+			return nil, err
+		}
+		return record, nil
+	case !os.IsNotExist(err):
+		return nil, errCardStorage
+	}
+	return s.loadLegacy(owner)
+}
+
+func parseCardJournal(owner draftOwner, data []byte) (*cardRecord, error) {
+	var journal cardJournal
+	if json.Unmarshal(data, &journal) != nil || journal.Version != cardJournalVersion ||
+		journal.Owner != owner || len(journal.Cards) > 1 {
+		return nil, errCardStorage
+	}
+	record := &cardRecord{
+		Owner: journal.Owner, Approvals: journal.Approvals, Receipts: journal.Receipts,
+		sequence: journal.Sequence,
+	}
+	if len(journal.Cards) == 0 {
+		return record, nil
+	}
+	entry := journal.Cards[0]
+	record.hasEntry = true
+	record.Revision, record.Current, record.Previous = entry.Revision, entry.Current, entry.Previous
+	record.CanUndo, record.Pending, record.Last = entry.CanUndo, entry.Pending, entry.Last
+	record.session, record.changed = entry.Session, entry.Changed
+	return record, nil
+}
+
+func (s *CardStore) loadLegacy(owner draftOwner) (*cardRecord, error) {
+	record, err := s.readLegacyRecord(owner)
+	if err != nil {
+		return nil, err
+	}
+	if record == nil {
+		return &cardRecord{Owner: owner}, nil
+	}
+	record.hasEntry = true
+	record.legacy = true
+	s.retireExpiredPending(record)
+	if err := s.persist(record, false); err != nil {
+		return nil, err
 	}
 	return record, nil
 }
 
+func (s *CardStore) readLegacyRecord(owner draftOwner) (*cardRecord, error) {
+	data, err := os.ReadFile(s.legacyRecordPath(owner))
+	switch {
+	case os.IsNotExist(err):
+		return nil, nil
+	case err != nil:
+		return nil, errCardStorage
+	}
+	record := &cardRecord{}
+	if json.Unmarshal(data, record) != nil || record.Owner != owner {
+		return nil, errCardStorage
+	}
+	return record, nil
+}
+
+func (s *CardStore) expirePending(record *cardRecord) error {
+	if !s.retireExpiredPending(record) {
+		return nil
+	}
+	return s.save(record)
+}
+
+func (s *CardStore) retireExpiredPending(record *cardRecord) bool {
+	p := record.Pending
+	if p == nil || (p.Epoch == s.epoch && s.now().Before(p.Expires)) {
+		return false
+	}
+	record.Pending = nil
+	record.Last = &CardOutcome{Operation: p.Operation, Kind: p.Kind, Status: CardStatusExpired}
+	return true
+}
+
 // save writes the record atomically, then drops unreferenced modules.
 func (s *CardStore) save(record *cardRecord) error {
-	data, err := json.Marshal(record)
-	if err != nil {
-		return errCardStorage
-	}
-	dir := s.cardDir(record.Owner)
+	return s.persist(record, true)
+}
+
+// persist writes referenced modules first, then the journal atomically, then
+// removes unreferenced modules. bumpSequence is false for a converted legacy
+// journal so conversion records no new change.
+func (s *CardStore) persist(record *cardRecord, bumpSequence bool) error {
+	owner := record.Owner
+	dir := s.cardDir(owner)
 	if err := ensureDraftDir(s.dir); err != nil {
 		return errCardStorage
 	}
 	if err := ensureDraftDir(dir); err != nil {
 		return errCardStorage
 	}
-	if err := writeDraftFile(filepath.Join(dir, cardRecordName), data); err != nil {
+	if record.legacy {
+		if err := s.copyLegacyModules(record); err != nil {
+			return errCardStorage
+		}
+		record.legacy = false
+	}
+	if bumpSequence {
+		record.sequence++
+		record.changed = record.sequence
+	}
+	journal := s.journalOf(record)
+	record.hasEntry = len(journal.Cards) > 0
+	data, err := json.Marshal(journal)
+	if err != nil {
+		return errCardStorage
+	}
+	if err := s.writeJournal(dir, s.journalPath(owner), data); err != nil {
 		return errCardStorage
 	}
 	s.prune(record)
+	if s.after(cardSavePrune) != nil {
+		return errCardStorage
+	}
+	return nil
+}
+
+func (s *CardStore) journalOf(record *cardRecord) *cardJournal {
+	journal := &cardJournal{
+		Version: cardJournalVersion, Owner: record.Owner, Sequence: record.sequence,
+		Cards: []cardEntry{}, Approvals: record.Approvals, Receipts: record.Receipts,
+	}
+	if journal.Approvals == nil {
+		journal.Approvals = []cardApproval{}
+	}
+	if journal.Receipts == nil {
+		journal.Receipts = []cardReceipt{}
+	}
+	if s.hasCardEntry(record) {
+		journal.Cards = append(journal.Cards, cardEntry{
+			ID: cardEntryID(record), Current: record.Current, Previous: record.Previous,
+			CanUndo: record.CanUndo, Revision: record.Revision, Pending: record.Pending,
+			Last: record.Last, Session: record.session, Changed: record.changed,
+		})
+	}
+	return journal
+}
+
+func (s *CardStore) hasCardEntry(record *cardRecord) bool {
+	return record.hasEntry || record.Current != nil || record.Previous != nil ||
+		record.Pending != nil || record.Revision != 0 || record.Last != nil
+}
+
+func cardEntryID(record *cardRecord) string {
+	switch {
+	case record.Current != nil:
+		return record.Current.DraftID
+	case record.Pending != nil:
+		return record.Pending.Target.DraftID
+	case record.Previous != nil:
+		return record.Previous.DraftID
+	default:
+		return ""
+	}
+}
+
+func (s *CardStore) writeJournal(dir, target string, data []byte) error {
+	tmp, err := os.CreateTemp(dir, ".cards-*")
+	if err != nil {
+		return errCardStorage
+	}
+	tmpPath := tmp.Name()
+	cleanup := func() { _ = os.Remove(tmpPath) }
+	if err := tmp.Chmod(draftFilePerm); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return errCardStorage
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return errCardStorage
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return errCardStorage
+	}
+	if err := tmp.Close(); err != nil {
+		cleanup()
+		return errCardStorage
+	}
+	if err := s.after(cardSaveJournalTemp); err != nil {
+		cleanup()
+		return errCardStorage
+	}
+	if err := os.Rename(tmpPath, target); err != nil {
+		cleanup()
+		return errCardStorage
+	}
+	if err := s.after(cardSaveJournalRename); err != nil {
+		return errCardStorage
+	}
+	if err := syncApprovalLedgerDirectory(dir); err != nil {
+		return errCardStorage
+	}
+	if err := s.after(cardSaveJournalDir); err != nil {
+		return errCardStorage
+	}
+	return nil
+}
+
+func (s *CardStore) copyLegacyModules(record *cardRecord) error {
+	for _, digest := range referencedCardDigests(record) {
+		data, err := os.ReadFile(s.legacyModulePath(record.Owner, digest))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return errCardStorage
+		}
+		if sha256Hex(data) != digest {
+			continue
+		}
+		if err := s.writeCardModule(record.Owner, digest, data); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func referencedCardDigests(record *cardRecord) []string {
+	seen := map[string]bool{}
+	digests := make([]string, 0, 3)
+	add := func(version *CardVersion) {
+		if version == nil || version.Digest == "" || seen[version.Digest] {
+			return
+		}
+		seen[version.Digest] = true
+		digests = append(digests, version.Digest)
+	}
+	add(record.Current)
+	add(record.Previous)
+	if record.Pending != nil {
+		add(&record.Pending.Target)
+	}
+	return digests
+}
+
+func (s *CardStore) writeCardModule(owner draftOwner, digest string, data []byte) error {
+	dir := s.cardDir(owner)
+	if err := ensureDraftDir(dir); err != nil {
+		return errCardStorage
+	}
+	tmp, err := os.CreateTemp(dir, ".mod-*")
+	if err != nil {
+		return errCardStorage
+	}
+	tmpPath := tmp.Name()
+	cleanup := func() { _ = os.Remove(tmpPath) }
+	if err := tmp.Chmod(draftFilePerm); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return errCardStorage
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return errCardStorage
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return errCardStorage
+	}
+	if err := tmp.Close(); err != nil {
+		cleanup()
+		return errCardStorage
+	}
+	if err := os.Rename(tmpPath, s.modulePath(owner, digest)); err != nil {
+		cleanup()
+		return errCardStorage
+	}
+	if s.after(cardSaveModule) != nil {
+		return errCardStorage
+	}
 	return nil
 }
 
 func (s *CardStore) prune(record *cardRecord) {
-	keep := map[string]bool{cardRecordName: true}
+	keep := map[string]bool{}
 	for _, version := range []*CardVersion{record.Current, record.Previous} {
 		if version != nil {
 			keep[version.Digest+cardModuleExt] = true
@@ -159,13 +483,14 @@ func (s *CardStore) prune(record *cardRecord) {
 	if record.Pending != nil && record.Pending.Target.Digest != "" {
 		keep[record.Pending.Target.Digest+cardModuleExt] = true
 	}
-	entries, err := os.ReadDir(s.cardDir(record.Owner))
+	dir := s.cardDir(record.Owner)
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
 	for _, entry := range entries {
 		if filepath.Ext(entry.Name()) == cardModuleExt && !keep[entry.Name()] {
-			_ = os.Remove(filepath.Join(s.cardDir(record.Owner), entry.Name()))
+			_ = os.Remove(filepath.Join(dir, entry.Name()))
 		}
 	}
 }
