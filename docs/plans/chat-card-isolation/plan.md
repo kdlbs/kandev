@@ -1,6 +1,6 @@
 ---
 created: 2026-12-31
-status: draft
+status: deferred
 requirements:
   - REQ-PLUGINS-CARDISO-001
   - REQ-PLUGINS-CARDISO-002

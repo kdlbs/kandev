@@ -1,6 +1,6 @@
 # ADR-2026-12-31-card-chats-run-isolated: Card tools run only in isolated card chats
 
-**Status:** proposed
+**Status:** deferred
 **Date:** 2026-12-31
 **Area:** backend, frontend, protocol, security
 
