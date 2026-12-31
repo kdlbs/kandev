@@ -569,11 +569,11 @@ const (
 	ActionMCPPublishCanvas            = "mcp.publish_canvas"
 	ActionMCPGetCanvasState           = "mcp.get_canvas_state"
 	ActionMCPSetCanvasState           = "mcp.set_canvas_state"
-	ActionMCPCreatePlugin             = "mcp.create_plugin"
-	ActionMCPCheckPlugin              = "mcp.check_plugin"
-	ActionMCPListPlugins              = "mcp.list_plugins"
-	ActionMCPApplyPlugin              = "mcp.apply_plugin"
-	ActionMCPRollbackPlugin           = "mcp.rollback_plugin"
+	ActionMCPCreatePlugin             = "mcp.create_home_card"
+	ActionMCPCheckPlugin              = "mcp.check_home_card"
+	ActionMCPListPlugins              = "mcp.list_home_cards"
+	ActionMCPApplyPlugin              = "mcp.apply_home_card"
+	ActionMCPRollbackPlugin           = "mcp.undo_home_card"
 
 	// Config-mode MCP actions (agent-native configuration)
 	ActionMCPCreateAutomation = "mcp.create_automation"

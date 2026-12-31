@@ -120,6 +120,10 @@ type taskCanvasGuidanceResolver interface {
 	TaskSessionCanvasGuidanceEnabled(ctx context.Context, taskID, sessionID string) (bool, error)
 }
 
+type taskHomeCardGuidanceResolver interface {
+	TaskSessionHomeCardGuidanceEnabled(ctx context.Context, taskID, sessionID string) (bool, error)
+}
+
 type taskPostMessageGuidanceResolver interface {
 	TaskSessionPostMessageGuidance(ctx context.Context, taskID, sessionID string) (bool, error)
 }
@@ -313,6 +317,7 @@ func (h *MessageHandlers) injectMessageContext(
 	startCreatedSession bool,
 	titleOwner bool,
 	includeCanvasGuidance bool,
+	includeHomeCardGuidance bool,
 	content string,
 	trustedPromptContext string,
 ) string {
@@ -342,6 +347,7 @@ func (h *MessageHandlers) injectMessageContext(
 		IncludeCoordinatorTaskControls:   !configMode,
 		IncludeTaskTitleTool:             !configMode && titleOwner,
 		IncludeCanvasGuidance:            includeCanvasGuidance,
+		IncludeHomeCardGuidance:          includeHomeCardGuidance,
 		IncludeTaskChangeRequestGuidance: !configMode,
 		IncludeWorktreeAdoption:          includeWorktreeAdoption,
 		Autopilot:                        task.Autopilot,
@@ -360,6 +366,17 @@ func (h *MessageHandlers) resolveCanvasGuidance(
 		return false, nil
 	}
 	return resolver.TaskSessionCanvasGuidanceEnabled(ctx, taskID, sessionID)
+}
+
+func (h *MessageHandlers) resolveHomeCardGuidance(
+	ctx context.Context,
+	taskID, sessionID string,
+) (bool, error) {
+	resolver, ok := h.orchestrator.(taskHomeCardGuidanceResolver)
+	if !ok {
+		return false, nil
+	}
+	return resolver.TaskSessionHomeCardGuidanceEnabled(ctx, taskID, sessionID)
 }
 
 func (h *MessageHandlers) resolvePostMessageGuidance(ctx context.Context, taskID, sessionID string) bool {
@@ -739,6 +756,7 @@ type wsAddMessageRequest struct {
 	canvasGuidanceResolved          bool
 	builtinPackages                 *mcpprofile.BuiltinManifest
 	includeCanvasGuidance           bool
+	includeHomeCardGuidance         bool
 	initialTaskBriefSelected        bool
 	promptReferencesPrepared        bool
 	initialTaskBriefDispatchPending bool
@@ -1075,6 +1093,7 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 		// system block before persisting so the DB row matches what the agent
 		// receives (and "Show formatted" reveals it).
 		includeCanvasGuidance := false
+		includeHomeCardGuidance := false
 		canvasGuidanceResolved := false
 		if task != nil && !task.IsFromOffice && !sessionResp.Session.IsPassthrough && !configMode {
 			canvasGuidanceResolved = true
@@ -1090,13 +1109,25 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 					zap.Error(resolveErr))
 				includeCanvasGuidance = false
 			}
+			includeHomeCardGuidance, resolveErr = h.resolveHomeCardGuidance(ctx, req.TaskID, req.TaskSessionID)
+			if resolveErr != nil {
+				if errors.Is(resolveErr, orchestrator.ErrTaskSessionPairMismatch) {
+					return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "Task and session do not match", nil)
+				}
+				h.logger.Warn("failed to resolve Home card prompt capability; omitting optional guidance",
+					zap.String("task_id", req.TaskID),
+					zap.String("session_id", req.TaskSessionID),
+					zap.Error(resolveErr))
+				includeHomeCardGuidance = false
+			}
 		}
 		storedContent = h.injectMessageContext(
-			ctx, req, sessionResp, task, configMode, startCreatedSession, titleOwner, includeCanvasGuidance, storedContent,
-			trustedPromptContext,
+			ctx, req, sessionResp, task, configMode, startCreatedSession, titleOwner, includeCanvasGuidance,
+			includeHomeCardGuidance, storedContent, trustedPromptContext,
 		)
 		req.canvasGuidanceResolved = canvasGuidanceResolved
 		req.includeCanvasGuidance = includeCanvasGuidance
+		req.includeHomeCardGuidance = includeHomeCardGuidance
 	}
 	if err := h.service.AdmitProjectWorkerChat(admissionCtx, req.TaskID); err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, err.Error(), nil)

@@ -23,8 +23,8 @@ func newPluginAuthoringTestServer(t *testing.T, backend BackendClient) *Server {
 
 func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	names := []string{
-		"create_plugin_kandev", "check_plugin_kandev", "list_plugins_kandev",
-		"apply_plugin_kandev", "rollback_plugin_kandev",
+		"create_home_card_kandev", "check_home_card_kandev", "list_home_cards_kandev",
+		"apply_home_card_kandev", "undo_home_card_kandev",
 	}
 	without := NewWithProfile(
 		&testBackend{}, "session-1", "task-1", 10005, newTestLogger(t), "", false,
@@ -38,27 +38,43 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	for _, name := range names {
 		assert.Contains(t, with.mcpServer.ListTools(), name)
 	}
-	create := with.mcpServer.ListTools()["create_plugin_kandev"]
+	create := with.mcpServer.ListTools()["create_home_card_kandev"]
 	for _, want := range []string{
-		"status recipe", "located errors", "apply_plugin_kandev", "open Kandev window", "StatusFrame",
+		"status recipe", "located errors", "apply_home_card_kandev", "open Kandev window", "StatusFrame",
 		"Card", "CardHeader", "CardTitle", "CardContent", "Badge", "Action", "Button", "Row", "imports", "style", "className",
 	} {
 		assert.Contains(t, create.Tool.Description, want)
 	}
 	assert.NotContains(t, create.Tool.Description, "Nothing goes live")
-	check := with.mcpServer.ListTools()["check_plugin_kandev"]
-	for _, want := range []string{"status recipe", "located errors", "apply_plugin_kandev", "open Kandev window", "style", "className"} {
+	check := with.mcpServer.ListTools()["check_home_card_kandev"]
+	for _, want := range []string{"status recipe", "located errors", "apply_home_card_kandev", "open Kandev window", "style", "className"} {
 		assert.Contains(t, check.Tool.Description, want)
 	}
 	assert.NotContains(t, check.Tool.Description, "Nothing goes live")
-	apply := with.mcpServer.ListTools()["apply_plugin_kandev"]
-	for _, want := range []string{"pending", "open Kandev window", "list_plugins_kandev", "rename", "check", "apply"} {
+	apply := with.mcpServer.ListTools()["apply_home_card_kandev"]
+	for _, want := range []string{"pending", "open Kandev window", "list_home_cards_kandev", "rename", "check", "apply"} {
 		assert.Contains(t, apply.Tool.Description, want)
 	}
-	rollback := with.mcpServer.ListTools()["rollback_plugin_kandev"]
-	for _, want := range []string{"once", "previous", "removes the first card", "list_plugins_kandev"} {
+	rollback := with.mcpServer.ListTools()["undo_home_card_kandev"]
+	for _, want := range []string{"once", "previous", "removes the first card", "list_home_cards_kandev"} {
 		assert.Contains(t, rollback.Tool.Description, want)
 	}
+	list := with.mcpServer.ListTools()["list_home_cards_kandev"]
+	for name, want := range map[string][]string{
+		"create_home_card_kandev": {"small card on the user's Home", "widget", "badge", "check_home_card_kandev"},
+		"check_home_card_kandev":  {"rename", "badge", "revision and digest"},
+		"list_home_cards_kandev":  {"card on Home", "Undo", "rename", "undo"},
+		"apply_home_card_kandev":  {"Home card", "baseSelection", "rename"},
+		"undo_home_card_kandev":   {"undo", "revert", "remove", "Home card"},
+	} {
+		tool := with.mcpServer.ListTools()[name]
+		assert.Contains(t, tool.Tool.Description, "Home card", name)
+		for _, phrase := range want {
+			assert.Contains(t, tool.Tool.Description, phrase, name)
+		}
+	}
+	assert.Contains(t, create.Tool.Description, "located errors")
+	assert.Contains(t, list.Tool.Description, "whether Undo can restore the previous card")
 	for _, tool := range names {
 		properties := toolInputProperties(t, with, tool)
 		for _, identity := range []string{"task_id", "session_id", "workspace_id", "user_id", "owner_id", "execution_id"} {
@@ -71,7 +87,7 @@ func TestAuthorToolsForwardOnlyAuthoringArguments(t *testing.T) {
 	backend := &testBackend{response: map[string]interface{}{"id": "chat-0123456789abcdef"}}
 	s := newPluginAuthoringTestServer(t, backend)
 
-	created := callTool(t, s, "create_plugin_kandev", map[string]interface{}{
+	created := callTool(t, s, "create_home_card_kandev", map[string]interface{}{
 		"requestId": "req-1", "title": "My agent", "recipe": "status",
 	})
 	require.False(t, created.IsError)
@@ -80,7 +96,7 @@ func TestAuthorToolsForwardOnlyAuthoringArguments(t *testing.T) {
 		"requestId": "req-1", "title": "My agent", "recipe": "status",
 	}, backend.lastPayload)
 
-	checked := callTool(t, s, "check_plugin_kandev", map[string]interface{}{
+	checked := callTool(t, s, "check_home_card_kandev", map[string]interface{}{
 		"requestId": "req-2", "id": "chat-0123456789abcdef", "baseDraft": float64(1),
 		"title": "My agent", "source": "export default function MyAgent() {}",
 	})
@@ -91,17 +107,17 @@ func TestAuthorToolsForwardOnlyAuthoringArguments(t *testing.T) {
 		"title": "My agent", "source": "export default function MyAgent() {}",
 	}, backend.lastPayload)
 
-	listed := callTool(t, s, "list_plugins_kandev", map[string]interface{}{})
+	listed := callTool(t, s, "list_home_cards_kandev", map[string]interface{}{})
 	require.False(t, listed.IsError)
 	assert.Equal(t, ws.ActionMCPListPlugins, backend.lastAction)
 	assert.Equal(t, map[string]interface{}{}, backend.lastPayload)
 
-	detail := callTool(t, s, "list_plugins_kandev", map[string]interface{}{"id": "chat-0123456789abcdef"})
+	detail := callTool(t, s, "list_home_cards_kandev", map[string]interface{}{"id": "chat-0123456789abcdef"})
 	require.False(t, detail.IsError)
 	assert.Equal(t, ws.ActionMCPListPlugins, backend.lastAction)
 	assert.Equal(t, map[string]interface{}{"id": "chat-0123456789abcdef"}, backend.lastPayload)
 
-	applied := callTool(t, s, "apply_plugin_kandev", map[string]interface{}{
+	applied := callTool(t, s, "apply_home_card_kandev", map[string]interface{}{
 		"requestId": "req-3", "id": "chat-0123456789abcdef", "draft": float64(3),
 		"digest": "abc", "baseSelection": float64(0),
 	})
@@ -112,7 +128,7 @@ func TestAuthorToolsForwardOnlyAuthoringArguments(t *testing.T) {
 		"digest": "abc", "baseSelection": uint64(0),
 	}, backend.lastPayload)
 
-	rolledBack := callTool(t, s, "rollback_plugin_kandev", map[string]interface{}{
+	rolledBack := callTool(t, s, "undo_home_card_kandev", map[string]interface{}{
 		"requestId": "req-4", "id": "chat-0123456789abcdef", "baseSelection": float64(2),
 	})
 	require.False(t, rolledBack.IsError)
@@ -131,30 +147,30 @@ func TestAuthorToolsRejectInvalidArgumentsBeforeForwarding(t *testing.T) {
 		tool string
 		args map[string]interface{}
 	}{
-		{"create missing title", "create_plugin_kandev", map[string]interface{}{"requestId": "r1", "recipe": "status"}},
-		{"create unknown identity field", "create_plugin_kandev", map[string]interface{}{
+		{"create missing title", "create_home_card_kandev", map[string]interface{}{"requestId": "r1", "recipe": "status"}},
+		{"create unknown identity field", "create_home_card_kandev", map[string]interface{}{
 			"requestId": "r1", "title": "My agent", "recipe": "status", "task_id": "task-1",
 		}},
-		{"check missing source", "check_plugin_kandev", map[string]interface{}{
+		{"check missing source", "check_home_card_kandev", map[string]interface{}{
 			"requestId": "r2", "id": "chat-0123456789abcdef", "baseDraft": float64(1), "title": "My agent",
 		}},
-		{"check non numeric baseDraft", "check_plugin_kandev", map[string]interface{}{
+		{"check non numeric baseDraft", "check_home_card_kandev", map[string]interface{}{
 			"requestId": "r2", "id": "chat-0123456789abcdef", "baseDraft": "one", "title": "My agent", "source": "x",
 		}},
-		{"list unknown field", "list_plugins_kandev", map[string]interface{}{"owner": "someone"}},
-		{"apply missing digest", "apply_plugin_kandev", map[string]interface{}{
+		{"list unknown field", "list_home_cards_kandev", map[string]interface{}{"owner": "someone"}},
+		{"apply missing digest", "apply_home_card_kandev", map[string]interface{}{
 			"requestId": "r3", "id": "chat-0123456789abcdef", "draft": float64(2), "baseSelection": float64(0),
 		}},
-		{"apply bad draft", "apply_plugin_kandev", map[string]interface{}{
+		{"apply bad draft", "apply_home_card_kandev", map[string]interface{}{
 			"requestId": "r3", "id": "chat-0123456789abcdef", "draft": "two", "digest": "abc", "baseSelection": float64(0),
 		}},
-		{"apply negative baseSelection", "apply_plugin_kandev", map[string]interface{}{
+		{"apply negative baseSelection", "apply_home_card_kandev", map[string]interface{}{
 			"requestId": "r3", "id": "chat-0123456789abcdef", "draft": float64(2), "digest": "abc", "baseSelection": float64(-1),
 		}},
-		{"rollback missing id", "rollback_plugin_kandev", map[string]interface{}{
+		{"rollback missing id", "undo_home_card_kandev", map[string]interface{}{
 			"requestId": "r4", "baseSelection": float64(1),
 		}},
-		{"rollback fractional baseSelection", "rollback_plugin_kandev", map[string]interface{}{
+		{"rollback fractional baseSelection", "undo_home_card_kandev", map[string]interface{}{
 			"requestId": "r4", "id": "chat-0123456789abcdef", "baseSelection": 1.5,
 		}},
 	} {

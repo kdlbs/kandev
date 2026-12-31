@@ -2419,11 +2419,45 @@ func (s *Service) TaskSessionCanvasGuidanceEnabled(ctx context.Context, taskID, 
 // two rows that do not belong together.
 var ErrTaskSessionPairMismatch = errors.New("task session pair mismatch")
 
+// TaskSessionHomeCardGuidanceEnabled reports whether the resolved MCP profile
+// for a session offers the Home card tools. It mirrors the canvas authoring
+// read-only seam so message handlers include card guidance only when the
+// runtime registers those tools.
+func (s *Service) TaskSessionHomeCardGuidanceEnabled(ctx context.Context, taskID, sessionID string) (bool, error) {
+	if err := s.authorizeTaskSessionPair(ctx, taskID, sessionID); err != nil {
+		return false, err
+	}
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return false, err
+	}
+	return s.taskSessionHomeCardGuidanceEnabled(ctx, taskID, session, true)
+}
+
 func (s *Service) taskSessionCanvasGuidanceEnabled(
 	ctx context.Context,
 	taskID string,
 	session *models.TaskSession,
 	allowTitleTool bool,
+) (bool, error) {
+	return s.taskSessionCapabilityEnabled(ctx, taskID, session, allowTitleTool, mcpprofile.CapabilityCanvas)
+}
+
+func (s *Service) taskSessionHomeCardGuidanceEnabled(
+	ctx context.Context,
+	taskID string,
+	session *models.TaskSession,
+	allowTitleTool bool,
+) (bool, error) {
+	return s.taskSessionCapabilityEnabled(ctx, taskID, session, allowTitleTool, mcpprofile.CapabilityPluginAuthoring)
+}
+
+func (s *Service) taskSessionCapabilityEnabled(
+	ctx context.Context,
+	taskID string,
+	session *models.TaskSession,
+	allowTitleTool bool,
+	capability mcpprofile.Capability,
 ) (bool, error) {
 	if s.executor == nil || session == nil {
 		return false, nil
@@ -2432,7 +2466,7 @@ func (s *Service) taskSessionCanvasGuidanceEnabled(
 	if err != nil {
 		return false, err
 	}
-	return profile.HasCapability(mcpprofile.CapabilityCanvas), nil
+	return profile.HasCapability(capability), nil
 }
 
 // SetLaunchAttachmentClaimer wires staged-descriptor admission into the

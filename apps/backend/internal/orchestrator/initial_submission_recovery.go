@@ -511,15 +511,20 @@ func (s *Service) wrapInitialSubmissionReplayPrompt(
 		}
 	}
 	includeCanvasGuidance := false
+	includeHomeCardGuidance := false
 	if (prompt != "" || len(attachments) > 0) && !isOfficeTask && !session.IsPassthrough && !configMode {
 		includeCanvasGuidance, err = s.taskSessionCanvasGuidanceEnabled(ctx, taskID, session, true)
 		if err != nil {
 			return "", fmt.Errorf("resolve canvas prompt capability for initial submission replay: %w", err)
 		}
+		includeHomeCardGuidance, err = s.taskSessionHomeCardGuidanceEnabled(ctx, taskID, session, true)
+		if err != nil {
+			return "", fmt.Errorf("resolve Home card prompt capability for initial submission replay: %w", err)
+		}
 	}
 	return s.wrapCreatedSessionPrompt(
 		ctx, prompt, taskID, sessionID, session, dbTask,
-		isOfficeTask, configMode, titleOwner, includeCanvasGuidance, nil, promptReferenceContext,
+		isOfficeTask, configMode, titleOwner, includeCanvasGuidance, includeHomeCardGuidance, nil, promptReferenceContext,
 	), nil
 }
 
