@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 2,
+  "category": "warning",
+  "summary": "New Docker task containers reap finished orphaned processes before zombies exhaust the PID limit. Reset existing environments to get the fix; Docker hosts need docker-init and Podman hosts need catatonit."
+}
