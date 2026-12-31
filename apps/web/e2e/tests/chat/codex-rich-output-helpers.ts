@@ -146,9 +146,22 @@ async function checkFailedPreview(page: Page, session: SessionPage) {
   const error = chat.getByTestId("rich-output-error-trigger");
   await expect(error).toBeVisible({ timeout: 15_000 });
   await expect(chat.getByTestId("rich-output")).toHaveCount(1);
+  await error.click();
+  const errorDialog = page.getByRole("dialog", { name: "Visual output error" });
+  await expect(errorDialog).toContainText("Codex preview fixture rejected.");
+  await errorDialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(errorDialog).toBeHidden();
 
   await page.reload();
   await session.waitForLoad();
-  await expect(error).toBeVisible();
-  await expect(chat.getByTestId("rich-output")).toHaveCount(1);
+  const restoredChat = session.activeChat();
+  const restoredError = restoredChat.getByTestId("rich-output-error-trigger");
+  await expect(restoredError).toBeVisible();
+  await expect(restoredChat.getByTestId("rich-output")).toHaveCount(1);
+  await restoredError.click();
+  const restoredErrorDialog = page.getByRole("dialog", { name: "Visual output error" });
+  await expect(restoredErrorDialog).toContainText("Codex preview fixture rejected.");
+  await restoredErrorDialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(restoredErrorDialog).toBeHidden();
+  await expect(restoredChat.getByTestId("rich-output")).toHaveCount(1);
 }

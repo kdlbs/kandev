@@ -228,6 +228,58 @@ None.
       }
     },
     "resolution": "Repeated after the QA fixes changed the declared inputs."
+  },
+  {
+    "id": "reject-before-publish",
+    "attempt": 3,
+    "revision": "b7c82c7569b5ee1495c9c292e04481cdcbb12d63 (dirty)",
+    "digest": "7e0bff3e9f41057ee415d02cae430e8e712b202c3c441745a711818800817401",
+    "observed": "Focused RichOutput MCP tests pass: known missing files return an error before CSV reads, backend requests, or publication; existing and undetermined checks pass.",
+    "evidence": [
+      "apps/backend/internal/mcp/server/rich_output_files_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/mcp/server/rich_output_files_test.go": "15b4cca92d368b9ffc6558e995efb8a7a4676be238e20b12f7fe21af02703af2"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the focused MCP tests against the current work order inputs."
+  },
+  {
+    "id": "deleted-after-publish",
+    "attempt": 3,
+    "revision": "b7c82c7569b5ee1495c9c292e04481cdcbb12d63 (dirty)",
+    "digest": "7e0bff3e9f41057ee415d02cae430e8e712b202c3c441745a711818800817401",
+    "observed": "Managed Chromium and mobile-chrome Codex rich-output journeys pass. After reload, the deleted file shows its missing-file state while the other preview remains available.",
+    "evidence": [
+      "apps/backend/cmd/mock-agent/scenarios_codex_rich_output.go",
+      "apps/web/e2e/tests/chat/codex-rich-output-helpers.ts",
+      "apps/web/.pr-assets-history/plan-review-evidence/05-desktop-deleted-file.png",
+      "apps/web/.pr-assets-history/plan-review-evidence/05-phone-deleted-file.png"
+    ],
+    "sha256": {
+      "apps/backend/cmd/mock-agent/scenarios_codex_rich_output.go": "37ee3fca865711e152417769b3676420982a4ba93544f50ede9327a0be9f540b",
+      "apps/web/e2e/tests/chat/codex-rich-output-helpers.ts": "a8cb0d6fe9c9e067d36b2eb8f6be3b77cf80e8f819ce5b42f5b4c431b0267bba",
+      "apps/web/.pr-assets-history/plan-review-evidence/05-desktop-deleted-file.png": "7dfeebd878f04bacb96429acbf7444b5da3d0c158702dbf5382e0d175ee7b24c",
+      "apps/web/.pr-assets-history/plan-review-evidence/05-phone-deleted-file.png": "fc04ba2fdc98789a8c89389715597c95a42fb0a28446b95316510cc906d0665f"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/deleted-file": {
+        "capture": "apps/web/.pr-assets-history/plan-review-evidence/05-desktop-deleted-file.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The missing file stays inside its existing card and the available preview remains separate.",
+        "visual_verdict": "pass",
+        "visual": "Both file titles and the missing-file message are readable without clipping at desktop width."
+      },
+      "phone/deleted-file": {
+        "capture": "apps/web/.pr-assets-history/plan-review-evidence/05-phone-deleted-file.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The two existing file cards keep their established actions and show the missing file state plainly.",
+        "visual_verdict": "pass",
+        "visual": "The cards and missing-file message remain legible in the narrow chat layout."
+      }
+    },
+    "resolution": "Repeated the desktop and phone journeys with fresh captures after the mock and helper inputs changed."
   }
 ]
 ```

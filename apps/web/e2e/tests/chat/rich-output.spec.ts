@@ -431,9 +431,24 @@ test("rejects a missing preview then persists a task artifact preview", async ({
     title: "Task artifact rich output",
     taskArtifacts: true,
   });
-  const report = session.activeChat().getByTestId("rich-output");
+  const chat = session.activeChat();
+  const report = chat.getByTestId("rich-output");
+  const errorTrigger = chat.getByTestId("rich-output-error-trigger");
   const card = report.getByTestId("rich-output-file").filter({ hasText: "Task artifact" });
   await expect(report).toHaveCount(1);
+  await expect(errorTrigger).toHaveCount(1);
+  await expect(card).toHaveCount(1);
+  await errorTrigger.click();
+  const errorDialog = testPage.getByRole("dialog", { name: "Visual output error" });
+  await expect(errorDialog).toContainText("File not found");
+  await expect(errorDialog).toContainText("Nothing was published");
+  if (prCapture.capturing) {
+    await prCapture.screenshot("desktop-missing-file-error", {
+      caption: "Desktop rich-output error from a missing task artifact",
+    });
+  }
+  await errorDialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(errorDialog).toBeHidden();
   await expect(card).toBeVisible({ timeout: 30_000 });
   await expect(card.locator("img")).toBeVisible();
   await expect
@@ -441,11 +456,14 @@ test("rejects a missing preview then persists a task artifact preview", async ({
     .toBe(160);
   await testPage.reload();
   await session.waitForLoad();
-  const restored = session.activeChat().getByTestId("rich-output");
+  const restoredChat = session.activeChat();
+  const restored = restoredChat.getByTestId("rich-output");
+  await expect(restoredChat.getByTestId("rich-output-error-trigger")).toHaveCount(1);
   await expect(restored).toHaveCount(1);
   const restoredCard = restored
     .getByTestId("rich-output-file")
     .filter({ hasText: "Task artifact" });
+  await expect(restoredCard).toHaveCount(1);
   await expect(restoredCard.locator("img")).toBeVisible();
   if (prCapture.capturing) {
     await restoredCard.scrollIntoViewIfNeeded();

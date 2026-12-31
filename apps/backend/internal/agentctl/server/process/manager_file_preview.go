@@ -53,12 +53,15 @@ func (m *Manager) PrepareFilePreviewMode(ctx context.Context, path, repo, mode s
 		}
 	}
 	preview, err := preparePreviewMode(tracker.workDir, path, mode)
-	if err != nil && artifactPath {
+	if errors.Is(err, errFilePreviewMissing) && artifactPath {
 		previewRoot, available := tracker.taskArtifactsRoot()
 		if !available {
 			return nil, errFilePreviewUnavailable
 		}
 		preview, err = preparePreviewMode(previewRoot, previewPath, mode)
+	}
+	if errors.Is(err, errFilePreviewMissing) {
+		return nil, errFilePreviewUnavailable
 	}
 	if err != nil {
 		return nil, err

@@ -65,6 +65,7 @@ are with several repositories. Teach agents the prefix and where paths start.
     "apps/backend/internal/agentctl/server/process/workspace_task_artifacts_test.go",
     "apps/backend/internal/agentctl/server/process/workspace_file_save_target_test.go",
     "apps/backend/internal/agentctl/server/process/workspace_download_test.go",
+    "apps/backend/internal/agentctl/server/process/file_preview.go",
     "apps/backend/internal/agentctl/server/process/manager_file_preview.go",
     "apps/backend/internal/agentctl/server/process/manager_file_preview_test.go",
     "apps/backend/internal/agentctl/server/process/manager_rich_output_files.go",
@@ -375,6 +376,118 @@ Task 01, which introduces the error that this order extends.
       }
     },
     "resolution": "Repeated after the QA fixes changed the declared inputs."
+  },
+  {
+    "id": "save-stays-out-of-checkout",
+    "attempt": 3,
+    "revision": "b7c82c7569b5ee1495c9c292e04481cdcbb12d63 (dirty)",
+    "digest": "94e0a13e647260abe77fcea3918b5b9ff97145f7fccd1c07d63632c31f0844fb",
+    "observed": "Focused process tests pass: single-repository artifact saves are rejected, artifact contents remain unchanged, and no artifacts folder is written into the checkout.",
+    "evidence": [
+      "apps/backend/internal/agentctl/server/process/workspace_task_artifacts_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/agentctl/server/process/workspace_task_artifacts_test.go": "15f8d1983231358b3cb61a5d48245664672987ca72e427550842ee77abc17072"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the focused process tests against the current inputs after the read-path fixes."
+  },
+  {
+    "id": "artifact-readers",
+    "attempt": 3,
+    "revision": "b7c82c7569b5ee1495c9c292e04481cdcbb12d63 (dirty)",
+    "digest": "94e0a13e647260abe77fcea3918b5b9ff97145f7fccd1c07d63632c31f0844fb",
+    "observed": "Focused process and MCP tests pass: task artifacts remain readable for content, download, status and plugin previews; checkout paths win and escaping symlinks are refused.",
+    "evidence": [
+      "apps/backend/internal/agentctl/server/process/workspace_task_artifacts_test.go",
+      "apps/backend/internal/agentctl/server/process/manager_file_preview_test.go",
+      "apps/backend/internal/agentctl/server/process/manager_rich_output_files_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/agentctl/server/process/workspace_task_artifacts_test.go": "15f8d1983231358b3cb61a5d48245664672987ca72e427550842ee77abc17072",
+      "apps/backend/internal/agentctl/server/process/manager_file_preview_test.go": "6246c7ec7c374e659ffb976e0c275c82f1919407ee40ccec014beb4cca3d4ee1",
+      "apps/backend/internal/agentctl/server/process/manager_rich_output_files_test.go": "aa45ce68d0bdca8581a6eaa15d563070fc3c155478831ebef0473d9e94a09c5d"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the process checks with the current preview fallback and symlink handling."
+  },
+  {
+    "id": "path-guidance",
+    "attempt": 3,
+    "revision": "b7c82c7569b5ee1495c9c292e04481cdcbb12d63 (dirty)",
+    "digest": "94e0a13e647260abe77fcea3918b5b9ff97145f7fccd1c07d63632c31f0844fb",
+    "observed": "Generated catalog check, focused Vitest, MCP and sysprompt tests, public-doc validation and spec validation pass; guidance remains within its 650-character limit.",
+    "evidence": [
+      "apps/web/lib/rich-output/guidance.test.ts",
+      "apps/web/scripts/generate-rich-output-catalog.test.ts",
+      "apps/backend/internal/mcp/server/rich_output_catalog_v1.guidance.txt",
+      "apps/backend/internal/mcp/server/sysprompt_sync_test.go",
+      "apps/backend/internal/sysprompt/builtin_packages_test.go",
+      "apps/backend/internal/sysprompt/builtin_packages.go",
+      "apps/backend/internal/sysprompt/sysprompt.go",
+      "docs/public/operations.md",
+      "docs/public/automation-and-mcp.md"
+    ],
+    "sha256": {
+      "apps/web/lib/rich-output/guidance.test.ts": "c1e4e79b6e5638dd18cbe72c39c37739ce633af8fcdeb2fce14322acd868e31b",
+      "apps/web/scripts/generate-rich-output-catalog.test.ts": "176c058f12c8c711dd021dbacba7a2e14b7ae5e2221dd1f1984f71e6d723efab",
+      "apps/backend/internal/mcp/server/rich_output_catalog_v1.guidance.txt": "61b82b2557cee3af830cbd4ed7a8a410d816fee975b0d2121c661904322ca9ca",
+      "apps/backend/internal/mcp/server/sysprompt_sync_test.go": "f1307532ed0acd657183a0a0249d6dfed0e63f7bd5e5267266f157297b287690",
+      "apps/backend/internal/sysprompt/builtin_packages_test.go": "8912f8a643b3f19ebec1d41cbd23f53d1ca61f058f3916b9f139264565e32486",
+      "apps/backend/internal/sysprompt/builtin_packages.go": "9981d9a7b779de6a014d0764d6657f741733633c123ea5c6e9b07e8cb576b875",
+      "apps/backend/internal/sysprompt/sysprompt.go": "166870914fb169718fd97343083f857eb49fb75ccd82a56d3ce7e99ccf5abc4a",
+      "docs/public/operations.md": "14d47dead69ca0d99d228f006df16f580bf863c0382f31a9ec03dd876653f89d",
+      "docs/public/automation-and-mcp.md": "d0b9130ffce850266b667d300973975bdbfe95e2a849c58c8003ac38b39992a1"
+    },
+    "verdict": "pass",
+    "resolution": "Updated one stale wording assertion to match the clarified save-directory and FilePreview reference guidance, then reran the affected test and validation checks."
+  },
+  {
+    "id": "reject-then-show-artifact",
+    "attempt": 3,
+    "revision": "b7c82c7569b5ee1495c9c292e04481cdcbb12d63 (dirty)",
+    "digest": "94e0a13e647260abe77fcea3918b5b9ff97145f7fccd1c07d63632c31f0844fb",
+    "observed": "Fresh managed desktop and phone journeys pass: the real failed tool call exposes “File not found” and “Nothing was published,” one artifact card appears after the corrected call, and the opened artifact has no symlink label.",
+    "evidence": [
+      "apps/backend/cmd/mock-agent/scenarios_codex_rich_output.go",
+      "apps/web/e2e/tests/chat/rich-output.spec.ts",
+      "apps/web/e2e/tests/chat/mobile-rich-output.spec.ts",
+      "apps/web/.pr-assets-history/plan-review-evidence/05-desktop-rejected-call.png",
+      "apps/web/.pr-assets-history/plan-review-evidence/05-phone-rejected-call.png",
+      "apps/web/.pr-assets-history/plan-review-evidence/05-desktop-task-artifact-preview.png",
+      "apps/web/.pr-assets-history/plan-review-evidence/05-phone-task-artifact-preview.png",
+      "apps/web/.pr-assets-history/plan-review-evidence/05-desktop-task-artifact-open.png",
+      "apps/web/.pr-assets-history/plan-review-evidence/05-phone-task-artifact-open.png"
+    ],
+    "sha256": {
+      "apps/backend/cmd/mock-agent/scenarios_codex_rich_output.go": "37ee3fca865711e152417769b3676420982a4ba93544f50ede9327a0be9f540b",
+      "apps/web/e2e/tests/chat/rich-output.spec.ts": "b205acaa49bff1039f416abc19925198a0129d585a2dcb80e2522b7bad8d08ed",
+      "apps/web/e2e/tests/chat/mobile-rich-output.spec.ts": "8c365dc18da8fca874b5688dfa59819e325e19e53091c7e4407d92c551081c86",
+      "apps/web/.pr-assets-history/plan-review-evidence/05-desktop-rejected-call.png": "2416d12a00d830d5653892c17df0d045ec4443fb9c6a0f9d3f698886f0ae34cf",
+      "apps/web/.pr-assets-history/plan-review-evidence/05-phone-rejected-call.png": "07c7fdf7c7d4efc434dc3c0bc06aae5dc0e4a5d8f7d8c79f1b6bf2c698c6130c",
+      "apps/web/.pr-assets-history/plan-review-evidence/05-desktop-task-artifact-preview.png": "d724fcdf9ec0a356cc7fd37f88ccb59f671b17f9d53c93e2fc46feacc31b0be3",
+      "apps/web/.pr-assets-history/plan-review-evidence/05-phone-task-artifact-preview.png": "40173950987a8197af4db7f29d0d06b958516aef9db290c06ee7df88ac7e5e7d",
+      "apps/web/.pr-assets-history/plan-review-evidence/05-desktop-task-artifact-open.png": "d1bdafae6306d006d5f0c569776dfd3a832ab0e3ebd22489156fdefa86426d95",
+      "apps/web/.pr-assets-history/plan-review-evidence/05-phone-task-artifact-open.png": "4c975173d24c6f27189d5f28ba47bbbf5b165c7e19e1537454166ea601108381"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/artifact-preview": {
+        "capture": "apps/web/.pr-assets-history/plan-review-evidence/05-desktop-rejected-call.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The failed call has one error trigger; the corrected call adds the only artifact card.",
+        "visual_verdict": "pass",
+        "visual": "The popover text is readable and the artifact card stays visible without clipping."
+      },
+      "phone/artifact-preview": {
+        "capture": "apps/web/.pr-assets-history/plan-review-evidence/05-phone-rejected-call.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The failed call uses the existing error trigger and the corrected call leaves one artifact card.",
+        "visual_verdict": "pass",
+        "visual": "The drawer shows the full rejection text and close action at phone width."
+      }
+    },
+    "resolution": "Attempt 2 proved the resulting card and image but did not prove the failed MCP tool call. This run emits an ACP ToolCall frame with the real rejection, then verifies its error text on desktop and phone before and after reload."
   }
 ]
 ```

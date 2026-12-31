@@ -25,8 +25,8 @@ func TestBuiltinGuidanceFollowsBoundManifest(t *testing.T) {
 			require.Equal(t, selected, strings.Contains(text, optional), optional)
 		}
 		if selected {
-			require.Contains(t, text, "Screenshots: save in the workspace, or in $KANDEV_TASK_ARTIFACTS_DIR if set")
-			require.Contains(t, text, "FilePreview path from cwd or .kandev-artifacts/")
+			require.Contains(t, text, "Screenshots: save to $KANDEV_TASK_ARTIFACTS_DIR; FilePreview uses .kandev-artifacts/<file>; otherwise save/reference from cwd")
+			require.Contains(t, text, "Multi-repo artifacts omit repo.")
 			require.Contains(t, text, "Workspace-relative [View image](./preview.png); avoid /mnt/data exports; sandboxUri declares exact alias")
 		} else {
 			require.Contains(t, text, "![Screenshot](previews/view.png)")
@@ -71,8 +71,8 @@ func TestBuiltinOfficeGuidanceKeepsRequiredTools(t *testing.T) {
 	manifest.Origins[p.PackageRichOutput] = "workspace"
 	selected := FormatOfficeContextWithPackages("task", "session", OfficeContextOptions{RequiresCompletionSignal: true, BuiltinPackages: manifest})
 	require.Contains(t, selected, "show_rich_output_kandev")
-	require.Contains(t, selected, "Save screenshots in the workspace, or $KANDEV_TASK_ARTIFACTS_DIR if set")
-	require.Contains(t, selected, "FilePreview path from cwd or .kandev-artifacts/")
+	require.Contains(t, selected, "Screenshots: save to $KANDEV_TASK_ARTIFACTS_DIR and reference .kandev-artifacts/<file>")
+	require.Contains(t, selected, "Multi-repo artifacts omit repo.")
 	require.NotContains(t, selected, "from the \"kandev\" server")
 	require.Contains(t, selected, "client-specific callable names")
 	require.Contains(t, FormatOfficeContext("task", "session"), "from the \"kandev\" server")

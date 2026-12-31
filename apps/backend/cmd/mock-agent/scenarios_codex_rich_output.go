@@ -21,6 +21,13 @@ func scenarioCodexRichOutputUpdateFirstFailure(e *emitter) {
 	emitCodexRichOutputUpdateFirst(e, true, true)
 }
 
+func mcpToolResultEnvelope(text string, isError bool) map[string]any {
+	return map[string]any{
+		"isError": isError,
+		"content": []map[string]string{{"type": "text", "text": text}},
+	}
+}
+
 func emitCodexRichOutputUpdateFirst(e *emitter, fail, echo bool) {
 	if !fail {
 		if err := writeCodexPreviews(); err != nil {
@@ -129,8 +136,44 @@ func scenarioRichOutputTaskArtifacts(e *emitter) {
 	missing := map[string]any{"version": 2, "catalog_version": 1, "title": "Missing file retry", "spec": map[string]any{
 		"root": "image", "elements": map[string]any{"image": map[string]any{"type": "FilePreview", "props": map[string]any{"path": "missing-artifact.png"}, "children": []string{}}},
 	}}
-	if result, err := e.callMCPToolCtx(e.ctx, "kandev-rich-output", "show_rich_output_kandev", missing); err != nil || !strings.Contains(result, "File not found") {
-		e.text(fmt.Sprintf("Missing-file rejection failed: %s %v", result, err))
+	missingCallID := nextToolID()
+	missingToolName := "kandev-rich-output/show_rich_output_kandev"
+	missingTitle := "kandev-rich-output: show_rich_output_kandev"
+	missingKind := acp.ToolKindOther
+	missingStatus := acp.ToolCallStatusInProgress
+	if err := e.conn.SessionUpdate(e.ctx, acp.SessionNotification{
+		SessionId: e.sid,
+		Update: acp.SessionUpdate{ToolCall: &acp.SessionUpdateToolCall{
+			ToolCallId: missingCallID,
+			Name:       &missingToolName,
+			Title:      missingTitle,
+			Kind:       missingKind,
+			Status:     missingStatus,
+			RawInput:   missing,
+		}},
+	}); err != nil {
+		e.text(err.Error())
+		return
+	}
+	missingResult, missingErr := e.callMCPToolCtx(e.ctx, "kandev-rich-output", "show_rich_output_kandev", missing)
+	missingIsError := missingErr != nil || strings.Contains(missingResult, "File not found")
+	missingStatus = acp.ToolCallStatusCompleted
+	if missingIsError {
+		missingStatus = acp.ToolCallStatusFailed
+	}
+	if err := e.conn.SessionUpdate(e.ctx, acp.SessionNotification{
+		SessionId: e.sid,
+		Update: acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{
+			ToolCallId: missingCallID,
+			Status:     &missingStatus,
+			RawOutput:  mcpToolResultEnvelope(missingResult, missingIsError),
+		}},
+	}); err != nil {
+		e.text(err.Error())
+		return
+	}
+	if missingErr != nil || !strings.Contains(missingResult, "File not found") {
+		e.text(fmt.Sprintf("Missing-file rejection failed: %s %v", missingResult, missingErr))
 		return
 	}
 	if err := os.MkdirAll(artifactDir, 0o700); err != nil {
