@@ -20,35 +20,86 @@ The `status` and `tasks` recipes differ in types, module template and a required
 Both work orders build to this. It is appended to the React and JSX declarations of `status.d.ts`, which become `recipes/env.d.ts`; the rest is `recipes/card.d.ts`. Declarations of `status.d.ts` and `tasks.d.ts` not listed here stay as they are.
 
 ```ts
-declare function useState<T>(initial: T): [T, (next: T | ((previous: T) => T)) => void];
+declare function useState<T>(
+  initial: T,
+): [T, (next: T | ((previous: T) => T)) => void];
 
 // Saved per card. Change the key when you change the shape.
-type SaveState = { readonly loading: boolean; readonly saving: boolean; readonly error: string };
-declare function useSaved<T>(key: string, initial: T): [T, (next: T | ((previous: T) => T)) => void, SaveState];
+type SaveState = {
+  readonly loading: boolean;
+  readonly saving: boolean;
+  readonly error: string;
+};
+declare function useSaved<T>(
+  key: string,
+  initial: T,
+): [T, (next: T | ((previous: T) => T)) => void, SaveState];
 
 type TaskAction<I> = {
   run: (input: I) => Promise<boolean>; // false: see error
   readonly pending: boolean;
-  readonly error: string;              // "" when none, ready to show
+  readonly error: string; // "" when none, ready to show
   readonly done: boolean;
 };
-declare function useCreateTask(): TaskAction<{ title: string; prompt?: string; workflow?: string; step?: string }>;
+declare function useCreateTask(): TaskAction<{
+  title: string;
+  prompt?: string;
+  workflow?: string;
+  step?: string;
+}>;
 declare function useMoveTask(): TaskAction<{ taskId: string; step: string }>;
 declare function useWorkflows(): {
   readonly loading: boolean;
   readonly error: string;
-  readonly workflows: readonly { readonly name: string; readonly steps: readonly string[] }[];
+  readonly workflows: readonly {
+    readonly name: string;
+    readonly steps: readonly string[];
+  }[];
 };
 
-declare function Form(props: { onSubmit: () => void; children?: React.ReactNode }): React.ReactElement;
-declare function Input(props: { label: string; value: string; onValueChange: (value: string) => void; type?: "text" | "number"; placeholder?: string }): React.ReactElement;
-declare function Textarea(props: { label: string; value: string; onValueChange: (value: string) => void; placeholder?: string }): React.ReactElement;
-declare function Checkbox(props: { label: string; checked: boolean; onCheckedChange: (checked: boolean) => void }): React.ReactElement;
-declare function Select(props: { label: string; value: string; onValueChange: (value: string) => void; options: readonly { value: string; label: string }[] }): React.ReactElement;
-declare function Progress(props: { label: string; value: number; max: number }): React.ReactElement;
-declare function EmptyState(props: { title: string; description?: string }): React.ReactElement;
-declare function ListItem(props: { children?: React.ReactNode }): React.ReactElement;
-declare function Stack(props: { children?: React.ReactNode }): React.ReactElement;
+declare function Form(props: {
+  onSubmit: () => void;
+  children?: React.ReactNode;
+}): React.ReactElement;
+declare function Input(props: {
+  label: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  type?: "text" | "number";
+  placeholder?: string;
+}): React.ReactElement;
+declare function Textarea(props: {
+  label: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  placeholder?: string;
+}): React.ReactElement;
+declare function Checkbox(props: {
+  label: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}): React.ReactElement;
+declare function Select(props: {
+  label: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  options: readonly { value: string; label: string }[];
+}): React.ReactElement;
+declare function Progress(props: {
+  label: string;
+  value: number;
+  max: number;
+}): React.ReactElement;
+declare function EmptyState(props: {
+  title: string;
+  description?: string;
+}): React.ReactElement;
+declare function ListItem(props: {
+  children?: React.ReactNode;
+}): React.ReactElement;
+declare function Stack(props: {
+  children?: React.ReactNode;
+}): React.ReactElement;
 ```
 
 Changes to existing declarations: `TaskRowData` gains `workflowName`, and `TaskRow` accepts `children` shown as trailing controls.
@@ -66,11 +117,13 @@ A version is allowed when every ability is in the union of approvals for that ca
 - `tasks`: "Read your tasks and workflows in this workspace."
 - `tasks.write`: "Create and move tasks. Moving a task can start its agent, as the step is set up."
 
-The browser task functions also check that the card's live version has `tasks.write`, that the call happens with `navigator.userActivation.isActive` (where the browser has it), and are inert for a version on trial. These limit mistakes. They are not a sandbox: the server authorizes the viewer, not the card.
+The browser task functions also check that the card's live version has `tasks.write` and that the call happens with `navigator.userActivation.isActive` (where the browser has it). They do nothing unless the module's digest is the card's live one. These limit mistakes. They are not a sandbox: the server authorizes the viewer, not the card.
 
 ## Task actions
 
-`useCreateTask` uses `createTask` and `useMoveTask` uses `moveTask` (`web/lib/api/domains/kanban-api.ts`), so validation, permissions, events and store updates are the app's. Names are resolved in the active workspace. Create without a workflow uses the active workflow, else the first visible one; without a step, its start step. Move resolves the step inside the task's own workflow. An unknown or ambiguous name, or a move for which the app would first ask the person something (`use-task-move-guard.ts`), returns an error that says to open the task. After success the hook refetches the open tasks. There is no second optimistic store. `useWorkflows` lists every visible step, including completing ones that the open task list omits.
+`useWorkflows` and name resolution use the app's `listWorkflows(activeWorkspaceId)` and `listWorkflowSteps(workflowId)` APIs. `TaskRowData.workflowName` is filled in the frame from that workflow list and is empty until the list loads. `TasksFrame` continues to read task rows from `host.dataV1.openTasks()`.
+
+`useCreateTask` uses `createTask` and `useMoveTask` uses `moveTask` (`web/lib/api/domains/kanban-api.ts`), so validation, permissions, events and store updates are the app's. Names are resolved in the active workspace. Create without a workflow uses the active workflow, else the first visible one; without a step, its start step. Move resolves the step inside the task's own workflow. An unknown or ambiguous name returns an error before the call. Move calls the app's move as a board drag does and shows the server's refusal, with a prompt to open the task. Only one move per task can be in flight. After success the hook refetches the open tasks through `host.dataV1.openTasks()`. There is no second optimistic store. `useWorkflows` lists every visible step, including completing ones that the open task list omits.
 
 ## Saved data
 
@@ -82,7 +135,7 @@ The plugin user-state store needs an installed plugin with a capability and does
 - `state` returns each card's `saved`. Last write wins per key.
 - Data belongs to the card, not to a version: edits and Undo of an edit keep it. It goes when the entry is deleted.
 
-In the browser, `useSaved` returns the stored value or `initial`, shows a write at once, sends writes for one key in order, and keeps the screen value with an `error` when a write fails. During a trial it reads and does not write.
+In the browser, `useSaved` returns the stored value or `initial`, shows a write at once, sends writes for one key in order, and keeps the screen value with an `error` when a write fails. The setter does nothing while the first saved snapshot is loading. It writes only while the module digest matches the card's live digest; a trial or removed version can read but cannot write.
 
 ## Agent side
 
