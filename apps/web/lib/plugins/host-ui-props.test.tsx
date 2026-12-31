@@ -1,0 +1,150 @@
+import type {
+  ComponentProps,
+  ComponentType,
+  CSSProperties,
+  FocusEvent,
+  KeyboardEvent,
+  MouseEvent,
+  ReactNode,
+  Ref,
+} from "react";
+import { describe, expect, it } from "vitest";
+import type { PluginButtonProps, PluginUIApi } from "@kdlbs/plugin-sdk";
+import { Button } from "@kandev/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@kandev/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
+
+/**
+ * Compile-time contract between the SDK `host.ui` prop types and the real host
+ * components. `pnpm run typecheck` is what fails on drift.
+ *
+ * To type another component: declare its props in the SDK, then add the real
+ * component here.
+ */
+const HOST_COMPONENTS = {
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+};
+
+/** Typed in the SDK against a dedicated public props type, checked by their own tests. */
+type TypedElsewhere =
+  | "Action"
+  | "ActionGroup"
+  | "ActionMenu"
+  | "PromptMentionText"
+  | "SettingsRow"
+  | "WorkspaceAgentChat"
+  | "WorkspaceTaskStatus"
+  | "WorkspaceTaskUsage";
+
+type TypedName = {
+  [Name in keyof PluginUIApi]-?: unknown extends PluginUIApi[Name] ? never : Name;
+}[keyof PluginUIApi];
+
+type SdkProps<Name extends keyof PluginUIApi> =
+  NonNullable<PluginUIApi[Name]> extends (props: infer Props) => unknown ? Props : never;
+
+type KeysOfUnion<T> = T extends unknown ? keyof T : never;
+
+/** Declared keys the real component does not have. `data-*` and `key` are always legal. */
+type UnknownKeys<Sdk, Real> = Exclude<
+  KeysOfUnion<Sdk>,
+  KeysOfUnion<Real> | `data-${string}` | "key"
+>;
+
+type Mismatch<Sdk, Real> = [UnknownKeys<Sdk, Real>] extends [never]
+  ? [Sdk] extends [Real]
+    ? never
+    : "incompatible prop types"
+  : UnknownKeys<Sdk, Real>;
+
+type Mismatches = {
+  [Name in keyof typeof HOST_COMPONENTS]: Mismatch<
+    SdkProps<Name>,
+    ComponentProps<(typeof HOST_COMPONENTS)[Name]>
+  >;
+};
+type Drifted = {
+  [Name in keyof Mismatches]: [Mismatches[Name]] extends [never] ? never : Name;
+}[keyof Mismatches];
+
+type Expect<T extends true> = T;
+type IsNever<T> = [T] extends [never] ? true : false;
+
+// A failure here names the component whose SDK props the host does not accept.
+export type NoDrift = Expect<IsNever<Drifted>>;
+// A failure here names a typed component that is missing from HOST_COMPONENTS.
+export type AllChecked = Expect<
+  IsNever<Exclude<TypedName, keyof typeof HOST_COMPONENTS | TypedElsewhere>>
+>;
+
+/** Never rendered: these are type assertions for TSX plugin authors. */
+export function typeAssertions(ui: PluginUIApi) {
+  const { Button: PluginButton, SelectItem: PluginSelectItem } = ui;
+  return [
+    <PluginButton key="ok" variant="outline" size="icon-sm" data-testid="ok" aria-label="ok" />,
+    // @ts-expect-error wrong Button variant
+    <PluginButton key="variant" variant="primary" />,
+    // @ts-expect-error misspelled prop
+    <PluginButton key="typo" varient="outline" />,
+    // @ts-expect-error SelectItem requires value
+    <PluginSelectItem key="missing">A</PluginSelectItem>,
+  ];
+}
+
+/**
+ * Casts existing plugins may already write must keep compiling. A cast that
+ * contradicts the host (a numeric Select value) is rejected on purpose.
+ */
+export function legacyCasts(ui: PluginUIApi) {
+  type Own = {
+    variant?: string;
+    children?: ReactNode;
+    style?: CSSProperties;
+    ref?: Ref<HTMLButtonElement>;
+    onClick?: (event: MouseEvent) => void;
+    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
+    onFocus?: (event: FocusEvent) => void;
+    extra: number;
+  };
+  type Loose = { onClick?: () => void; onKeyDown?: (event: globalThis.KeyboardEvent) => void };
+  return [
+    ui.Button as ComponentType<Own>,
+    ui.Button as ComponentType<Loose>,
+    ui.Button as ComponentType<Record<string, unknown>>,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ui.Button as ComponentType<any>,
+    ui.Button as (props: Own) => unknown,
+    ui.SelectItem as ComponentType<{ children: ReactNode }>,
+    ui.Select as ComponentType<{ value: "a" | "b"; onValueChange: (value: "a" | "b") => void }>,
+    ui.Dialog as ComponentType<{ isOpen: boolean }>,
+  ];
+}
+
+describe("host.ui prop contract", () => {
+  it("keeps the exported Button props usable as a plain object", () => {
+    const props = { variant: "ghost", "data-testid": "x" } satisfies PluginButtonProps;
+    expect(props.variant).toBe("ghost");
+  });
+});

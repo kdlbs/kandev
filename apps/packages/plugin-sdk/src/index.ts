@@ -1111,6 +1111,235 @@ export type PluginPersonalSettingsSlotProps = {
   shortcutEditor?(bindingId: string): PluginShortcutEditorMount | null;
 };
 
+// ---------------------------------------------------------------------------
+// host.ui prop types (start)
+//
+// A stable subset of what the real host components accept. Every declared prop
+// must be accepted by the component in apps/web/lib/plugins/host-api.ts;
+// apps/web/lib/plugins/host-ui-props.test.tsx checks that at compile time.
+// Components that stay `unknown` in PluginUIShape are not described here.
+// Keep these as type aliases so plugin casts such as
+// `host.ui.Button as ComponentType<...>` keep compiling.
+// ---------------------------------------------------------------------------
+
+/**
+ * Anything the host React can render. `any` because this package has no React
+ * types: `host.jsx` returns `unknown`, which must stay usable as a child.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type PluginUINode = any;
+
+/** Ref to the DOM element a host component renders. */
+export type PluginUIRef =
+  | {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      bivarianceHack(instance: any): void;
+    }["bivarianceHack"]
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  | { current: any };
+
+/** Optional methods keep React events typed on a plain `Element` compatible. */
+export interface PluginUIElement extends EventTarget {
+  focus?(options?: FocusOptions): void;
+  blur?(): void;
+}
+
+export interface PluginUIEvent {
+  currentTarget: EventTarget & PluginUIElement;
+  target: EventTarget;
+  defaultPrevented: boolean;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
+
+export interface PluginUIMouseEvent extends PluginUIEvent {
+  button: number;
+  clientX: number;
+  clientY: number;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+}
+
+export interface PluginUIKeyboardEvent extends PluginUIEvent {
+  key: string;
+  code: string;
+  repeat: boolean;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+}
+
+export interface PluginUIFocusEvent extends PluginUIEvent {
+  relatedTarget: EventTarget | null;
+}
+
+/** Cancelable event from an overlay: call preventDefault to keep the default from running. */
+export interface PluginUIDismissEvent {
+  defaultPrevented: boolean;
+  preventDefault(): void;
+}
+
+export type PluginUIEventHandler<Event> = {
+  bivarianceHack(event: Event): void;
+}["bivarianceHack"];
+
+/** Props every DOM-backed host component accepts. Any `data-*` attribute is allowed. */
+export type PluginUIBaseProps = {
+  [attribute: `data-${string}`]: string | number | boolean | undefined;
+  key?: string | number | null;
+  ref?: PluginUIRef;
+  children?: PluginUINode;
+  className?: string;
+  style?: object;
+  id?: string;
+  title?: string;
+  role?:
+    | "alert"
+    | "button"
+    | "dialog"
+    | "group"
+    | "list"
+    | "listitem"
+    | "menu"
+    | "menuitem"
+    | "none"
+    | "presentation"
+    | "region"
+    | "status"
+    | "tab"
+    | "tablist"
+    | "tabpanel";
+  tabIndex?: number;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  "aria-controls"?: string;
+  "aria-hidden"?: boolean;
+  "aria-expanded"?: boolean;
+  "aria-pressed"?: boolean;
+  "aria-selected"?: boolean;
+  "aria-checked"?: boolean | "mixed";
+  "aria-disabled"?: boolean;
+  "aria-invalid"?: boolean;
+  "aria-busy"?: boolean;
+  "aria-current"?: boolean | "page" | "step" | "location" | "date" | "time";
+  "aria-haspopup"?: boolean | "menu" | "listbox" | "tree" | "grid" | "dialog";
+  "aria-live"?: "off" | "polite" | "assertive";
+  onClick?: PluginUIEventHandler<PluginUIMouseEvent>;
+  onDoubleClick?: PluginUIEventHandler<PluginUIMouseEvent>;
+  onMouseEnter?: PluginUIEventHandler<PluginUIMouseEvent>;
+  onMouseLeave?: PluginUIEventHandler<PluginUIMouseEvent>;
+  onKeyDown?: PluginUIEventHandler<PluginUIKeyboardEvent>;
+  onKeyUp?: PluginUIEventHandler<PluginUIKeyboardEvent>;
+  onFocus?: PluginUIEventHandler<PluginUIFocusEvent>;
+  onBlur?: PluginUIEventHandler<PluginUIFocusEvent>;
+};
+
+/** Parts that can render their single child instead of their own element. */
+export type PluginUIAsChildProps = PluginUIBaseProps & { asChild?: boolean };
+
+/** Parts that render a native button, such as overlay triggers and close controls. */
+export type PluginUITriggerProps = PluginUIAsChildProps & {
+  disabled?: boolean;
+  type?: "button" | "submit" | "reset";
+};
+
+/** Controlled or uncontrolled visibility of an overlay or disclosure. */
+export type PluginUIOpenProps = {
+  children?: PluginUINode;
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+};
+
+/** Placement of floating content relative to its trigger. */
+export type PluginUIPlacementProps = {
+  side?: "top" | "right" | "bottom" | "left";
+  sideOffset?: number;
+  align?: "start" | "center" | "end";
+  alignOffset?: number;
+};
+
+// Button
+
+export type PluginButtonProps = PluginUITriggerProps & {
+  /** Default: "default". */
+  variant?: "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
+  /** Default: "default". Use an `icon*` size for an icon-only button with `aria-label`. */
+  size?: "default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg";
+  name?: string;
+  value?: string;
+  form?: string;
+  autoFocus?: boolean;
+};
+
+// Select
+
+export type PluginSelectProps = PluginUIOpenProps & {
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
+  disabled?: boolean;
+  required?: boolean;
+  name?: string;
+};
+
+export type PluginSelectTriggerProps = PluginUITriggerProps & {
+  size?: "sm" | "default";
+};
+
+export type PluginSelectValueProps = PluginUIAsChildProps & {
+  placeholder?: PluginUINode;
+};
+
+export type PluginSelectContentProps = PluginUIAsChildProps &
+  PluginUIPlacementProps & {
+    /** Default: "item-aligned". Placement props apply to "popper". */
+    position?: "item-aligned" | "popper";
+  };
+
+export type PluginSelectItemProps = PluginUIAsChildProps & {
+  /** Required and nonempty. */
+  value: string;
+  disabled?: boolean;
+  /** Text used for typeahead when children are not plain text. */
+  textValue?: string;
+  /** Secondary line under the label. */
+  description?: PluginUINode;
+};
+
+// Dialog
+
+export type PluginDialogProps = PluginUIOpenProps & {
+  /** Default: true. */
+  modal?: boolean;
+};
+
+export type PluginDialogContentProps = PluginUIAsChildProps & {
+  /** Default: true. */
+  showCloseButton?: boolean;
+  /** Pressing Enter activates the primary action. Default: true. */
+  enterConfirms?: boolean;
+  /** Shows host toasts inside a modal dialog. Default: true. */
+  toastOutlet?: boolean;
+  overlayClassName?: string;
+  onEscapeKeyDown?: PluginUIEventHandler<PluginUIDismissEvent>;
+  onPointerDownOutside?: PluginUIEventHandler<PluginUIDismissEvent>;
+  onInteractOutside?: PluginUIEventHandler<PluginUIDismissEvent>;
+  onOpenAutoFocus?: PluginUIEventHandler<PluginUIDismissEvent>;
+  onCloseAutoFocus?: PluginUIEventHandler<PluginUIDismissEvent>;
+};
+
+export type PluginDialogFooterProps = PluginUIBaseProps & {
+  /** Adds a host "Close" button. Default: false. */
+  showCloseButton?: boolean;
+};
+
+// host.ui prop types (end)
+
 /** Named host components. Values are runtime-owned and rendered through host.jsx. */
 interface PluginUIShape {
   Accordion: unknown;
@@ -1121,7 +1350,7 @@ interface PluginUIShape {
   AlertDescription: unknown;
   AlertTitle: unknown;
   Badge: unknown;
-  Button: unknown;
+  Button: Component<PluginButtonProps>;
   Action: Component<PluginActionProps>;
   ActionGroup: Component<PluginActionGroupProps>;
   Card: unknown;
@@ -1144,14 +1373,14 @@ interface PluginUIShape {
   ChangeRequestDetail: unknown;
   ChangeRequestList: unknown;
   ChangeRequestRow: unknown;
-  Dialog: unknown;
-  DialogClose: unknown;
-  DialogContent: unknown;
-  DialogDescription: unknown;
-  DialogFooter: unknown;
-  DialogHeader: unknown;
-  DialogTitle: unknown;
-  DialogTrigger: unknown;
+  Dialog: Component<PluginDialogProps>;
+  DialogClose: Component<PluginUITriggerProps>;
+  DialogContent: Component<PluginDialogContentProps>;
+  DialogDescription: Component<PluginUIAsChildProps>;
+  DialogFooter: Component<PluginDialogFooterProps>;
+  DialogHeader: Component<PluginUIBaseProps>;
+  DialogTitle: Component<PluginUIAsChildProps>;
+  DialogTrigger: Component<PluginUITriggerProps>;
   Drawer: unknown;
   DrawerClose: unknown;
   DrawerContent: unknown;
@@ -1205,11 +1434,11 @@ interface PluginUIShape {
   RichTextEditor: unknown;
   RichTextReadOnly: unknown;
   ScrollArea: unknown;
-  Select: unknown;
-  SelectContent: unknown;
-  SelectItem: unknown;
-  SelectTrigger: unknown;
-  SelectValue: unknown;
+  Select: Component<PluginSelectProps>;
+  SelectContent: Component<PluginSelectContentProps>;
+  SelectItem: Component<PluginSelectItemProps>;
+  SelectTrigger: Component<PluginSelectTriggerProps>;
+  SelectValue: Component<PluginSelectValueProps>;
   Separator: unknown;
   Sheet: unknown;
   SheetClose: unknown;
