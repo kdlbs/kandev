@@ -579,7 +579,7 @@ until the subscription ends. Kandev rejects self-session watches, ended
 targets, and blocking wait cycles, including cycles through tasks. Each
 session can have up to 20 active subscriptions. Read the current target state
 on each wake because undelivered changes can coalesce. See
-[agent communication](agent-communication.md#subscribe-to-session-and-task-activity)
+[agent communication](agent-communication.md#subscribe-to-session-task-pull-request-and-merge-request-activity)
 for delivery and retry behavior. This package is selected by default for Kanban tasks and automations,
 but workspace or task policy can remove it. Office and configuration sessions
 do not receive it.

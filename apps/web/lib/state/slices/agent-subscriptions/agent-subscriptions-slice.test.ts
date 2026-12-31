@@ -4,7 +4,7 @@ import type {
   AgentSubscription,
   TaskAgentSubscriptions,
 } from "@/lib/api/domains/agent-subscriptions-api";
-import { selectAgentSubscriptionWatchCount } from "./agent-subscriptions-slice";
+import { selectAgentSubscriptionWatching } from "./agent-subscriptions-slice";
 
 type ReadToken = { requestId: number; changeVersion: number };
 type SubscriptionActions = {
@@ -114,7 +114,12 @@ it("counts active watches per session from only the selected task snapshot", () 
   ]);
   const taskB = snapshot([row({ id: "other-task", subscriber_session_id: "session-1" })]);
 
-  expect(selectAgentSubscriptionWatchCount(taskA, "session-1")).toBe(2);
-  expect(selectAgentSubscriptionWatchCount(taskA, "session-2")).toBe(1);
-  expect(selectAgentSubscriptionWatchCount(taskB, "session-2")).toBe(0);
+  expect(selectAgentSubscriptionWatching(taskA, "session-1").map((row) => row.id)).toEqual([
+    "s1-a",
+    "s1-b",
+  ]);
+  expect(selectAgentSubscriptionWatching(taskA, "session-2").map((row) => row.id)).toEqual([
+    "s2-a",
+  ]);
+  expect(selectAgentSubscriptionWatching(taskB, "session-2")).toEqual([]);
 });

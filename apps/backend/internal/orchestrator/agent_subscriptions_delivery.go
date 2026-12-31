@@ -160,7 +160,76 @@ func (s *Service) agentSubscriptionRecipient(
 	if err != nil && !agentSubscriptionNotFound(err) {
 		return nil, err
 	}
-	return s.resolveTaskPRAgentSession(ctx, subscription.SubscriberTaskID)
+	return s.agentSubscriptionFallbackRecipient(ctx, subscription)
+}
+
+// agentSubscriptionFallbackRecipient picks another session of the subscriber
+// task. A watched session never receives its own wake, because the resulting
+// turn would settle and produce the next wake.
+func (s *Service) agentSubscriptionFallbackRecipient(
+	ctx context.Context,
+	subscription *models.AgentSubscription,
+) (*models.TaskSession, error) {
+	sessions, err := s.repo.ListTaskSessions(ctx, subscription.SubscriberTaskID)
+	if err != nil {
+		return nil, err
+	}
+	var fallback *models.TaskSession
+	for _, session := range sessions {
+		if !ciAutomationSessionCanReceivePrompt(session) || agentSubscriptionWatches(subscription, session) {
+			continue
+		}
+		if session.IsPrimary {
+			return session, nil
+		}
+		if fallback == nil {
+			fallback = session
+		}
+	}
+	if fallback == nil {
+		return nil, fmt.Errorf("%w: %s", errTaskPRNoPromptableSession, subscription.SubscriberTaskID)
+	}
+	return fallback, nil
+}
+
+func agentSubscriptionWatches(subscription *models.AgentSubscription, session *models.TaskSession) bool {
+	switch subscription.TargetKind {
+	case models.AgentSubscriptionTargetSession:
+		return session.ID == subscription.TargetSessionID
+	case models.AgentSubscriptionTargetTask:
+		return session.TaskID == subscription.TargetTaskID
+	default:
+		return false
+	}
+}
+
+// selectAgentSubscriptionWakeSession keeps a queued wake on its recipient
+// while that session can receive prompts, whichever session is primary.
+func (s *Service) selectAgentSubscriptionWakeSession(
+	ctx context.Context,
+	sessionID string,
+	message *messagequeue.QueuedMessage,
+) (*models.TaskSession, error) {
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil && !agentSubscriptionNotFound(err) {
+		return nil, err
+	}
+	if err == nil && ciAutomationSessionCanReceivePrompt(session) {
+		return session, nil
+	}
+	store, err := s.agentSubscriptionRepository()
+	if err != nil {
+		return nil, err
+	}
+	subscriptionID, _ := message.Metadata["subscription_id"].(string)
+	subscription, err := store.GetAgentSubscription(ctx, subscriptionID)
+	if agentSubscriptionNotFound(err) {
+		return nil, fmt.Errorf("%w: subscription is unavailable", errTaskPRNoPromptableSession)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.agentSubscriptionRecipient(ctx, subscription)
 }
 
 func (s *Service) handleAgentSubscriptionQueueError(
@@ -184,106 +253,11 @@ func (s *Service) agentSubscriptionWakeText(
 	event string,
 	pending *models.AgentSubscriptionPendingOccurrence,
 ) string {
-	label := subscription.TargetLabel
-	if label == "" {
-		label = s.agentSubscriptionTargetLabel(ctx, subscription)
-	}
-	detail := agentSubscriptionEventDetail(
-		event, subscription.EndReason, subscription.Occurrences[event].LastKey, pending.Detail,
-	)
-	header := fmt.Sprintf("[kandev subscription=%s event=%s occurrence=%s]",
-		subscription.ID, event, pending.OccurrenceID)
-	stop := "Stop: unsubscribe_kandev subscription_id=" + subscription.ID
-	if pending.Terminal {
-		stop = "Subscription ended."
-	}
-	line := sanitizeAgentSubscriptionText(label) + ": " + detail
-	const maxWakeLength = 600
-	const guidance = "Read current target state; notifications may coalesce."
-	available := maxWakeLength - len(header) - len(stop) - len(guidance) - 3
-	if available < 0 {
-		available = 0
-	}
-	line = truncateAgentSubscriptionText(line, available)
-	return header + "\n" + line + "\n" + guidance + "\n" + stop
-}
-
-func (s *Service) agentSubscriptionTargetLabel(ctx context.Context, subscription *models.AgentSubscription) string {
-	switch subscription.TargetKind {
-	case models.AgentSubscriptionTargetSession:
-		session, err := s.repo.GetTaskSession(ctx, subscription.TargetSessionID)
-		if err == nil && session != nil {
-			name := session.Name
-			if name == "" {
-				name = session.ID
-			}
-			return `Session "` + sanitizeAgentSubscriptionText(name) + `"`
-		}
-	case models.AgentSubscriptionTargetTask:
-		task, err := s.repo.GetTask(ctx, subscription.TargetTaskID)
-		if err == nil && task != nil {
-			title := task.Title
-			if title == "" {
-				title = task.ID
-			}
-			return `Task "` + sanitizeAgentSubscriptionText(title) + `"`
-		}
-	case models.AgentSubscriptionTargetChangeRequest:
-		if subscription.TargetURL != "" {
-			return "Change request " + sanitizeAgentSubscriptionText(subscription.TargetURL)
-		}
-	}
-	if subscription.TargetLabel != "" {
-		return sanitizeAgentSubscriptionText(subscription.TargetLabel)
-	}
-	return string(subscription.TargetKind) + " " + subscription.TargetKey
-}
-
-func agentSubscriptionEventDetail(
-	event string,
-	reason models.AgentSubscriptionEndReason,
-	occurrenceKey string,
-	detail string,
-) string {
-	switch event {
-	case agentSubscriptionEventSettled:
-		detail = sanitizeAgentSubscriptionText(detail)
-		if detail != "" {
-			return detail
-		}
-		return "settled."
-	case agentSubscriptionEventNeedsInput:
-		detail = sanitizeAgentSubscriptionText(detail)
-		if detail == "" {
-			detail = "question"
-		}
-		return "needs input: " + detail + "."
-	case agentSubscriptionEventFailed:
-		detail = sanitizeAgentSubscriptionText(detail)
-		if detail == "" {
-			detail = agentSubscriptionDefaultFailure
-		}
-		return "failed: " + detail + "."
-	case agentSubscriptionEventEnded:
-		switch strings.ToLower(occurrenceKey) {
-		case agentEventCompleted, stopReasonCancelled, agentSubscriptionTerminalArchived, "deleted":
-			return "ended: " + strings.ToLower(occurrenceKey) + "."
-		}
-		if reason == "" {
-			return "ended."
-		}
-		return "ended: " + strings.ReplaceAll(string(reason), "_", " ") + "."
-	case string(models.AgentSubscriptionEndMerged):
-		return "merged."
-	case string(models.AgentSubscriptionEndClosed):
-		return "closed without merging."
-	default:
-		return sanitizeAgentSubscriptionText(event) + "."
-	}
+	return s.renderAgentSubscriptionWakeText(ctx, subscription, event, pending)
 }
 
 func sanitizeAgentSubscriptionText(value string) string {
-	return strings.Map(func(r rune) rune {
+	clean := strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			if r == '\n' || r == '\r' || r == '\t' {
 				return ' '
@@ -292,6 +266,7 @@ func sanitizeAgentSubscriptionText(value string) string {
 		}
 		return r
 	}, strings.TrimSpace(value))
+	return strings.TrimSpace(clean)
 }
 
 func truncateAgentSubscriptionText(value string, max int) string {
@@ -423,8 +398,7 @@ func agentSubscriptionDispatchPendingMatches(
 	terminal bool,
 ) (bool, string) {
 	occurrence, ok := subscription.Occurrences[event]
-	if !ok || occurrenceID == "" ||
-		subscription.ID+":"+event+":"+occurrence.LastKey != occurrenceID {
+	if !ok || !occurrence.IsCurrentOccurrenceID(occurrenceID) {
 		return false, agentSubscriptionDispatchSuperseded
 	}
 	pending := occurrence.Pending

@@ -78,6 +78,43 @@ func TestPATClient_GetMRStatus_PopulatesJobCounts(t *testing.T) {
 	}
 }
 
+func TestPATClient_GetMRStatusRetainsPipelineAndJobsForSettlement(t *testing.T) {
+	host, stop := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/projects/g/p/merge_requests/1":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"iid": 1, "state": "opened", "source_branch": "feature", "sha": "abc123",
+			})
+		case "/projects/g/p/merge_requests/1/approvals":
+			_ = json.NewEncoder(w).Encode(map[string]any{"approved_by": []any{}, "approvals_required": 0})
+		case "/projects/g/p/pipelines":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"id": 99, "status": "success", "sha": "abc123"}})
+		case "/projects/g/p/pipelines/99/jobs":
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{"id": 2, "name": "review gate", "status": "manual", "allow_failure": false},
+			})
+		default:
+			t.Fatalf("unexpected path %q", r.URL.Path)
+		}
+	}))
+	t.Cleanup(stop)
+
+	status, err := NewPATClient(host, "tok").GetMRStatus(context.Background(), "g/p", 1)
+	if err != nil {
+		t.Fatalf("GetMRStatus() error = %v", err)
+	}
+	if status.LatestPipeline == nil || status.LatestPipeline.ID != 99 || status.LatestPipeline.Status != "success" {
+		t.Fatalf("LatestPipeline = %+v, want the raw pipeline returned by GitLab", status.LatestPipeline)
+	}
+	if len(status.LatestPipeline.Jobs) != 1 || status.LatestPipeline.Jobs[0].Name != "review gate" ||
+		status.LatestPipeline.Jobs[0].Status != "manual" || status.LatestPipeline.Jobs[0].AllowFailure {
+		t.Fatalf("LatestPipeline.Jobs = %+v, want a blocking manual job", status.LatestPipeline.Jobs)
+	}
+	if status.ObservedAt.IsZero() {
+		t.Fatal("ObservedAt is zero for a complete status read")
+	}
+}
+
 func TestPipelineJobBucket(t *testing.T) {
 	cases := []struct {
 		name string

@@ -10,6 +10,8 @@ import (
 	"go.uber.org/zap"
 )
 
+const inboxMonitorBatchLimit = 20
+
 // unwatchedTaskPRs returns the linked TaskPR rows whose upstream state can
 // still change but which no supplied watch is pointing at.
 //
@@ -480,7 +482,10 @@ func (s *Service) syncInboxUnwatchedTargets(ctx context.Context, watches []*PRWa
 	if s == nil || s.store == nil || s.inboxTaskReader == nil {
 		return
 	}
-	rows := s.inboxMonitorCandidates(ctx)
+	subscribed := s.subscribedInboxCandidates(ctx, watches)
+	rows := append([]*TaskPR(nil), subscribed...)
+	rows = append(rows, s.inboxMonitorCandidates(ctx, inboxMonitorBatchLimit-len(subscribed))...)
+	rows = deduplicateTaskPRRows(rows)
 	if len(rows) == 0 {
 		return
 	}
@@ -497,19 +502,22 @@ func (s *Service) syncInboxUnwatchedTargets(ctx context.Context, watches []*PRWa
 	}
 }
 
-func (s *Service) inboxMonitorCandidates(ctx context.Context) []*TaskPR {
+func (s *Service) inboxMonitorCandidates(ctx context.Context, limit int) []*TaskPR {
+	if limit <= 0 {
+		return nil
+	}
 	s.inboxHealthMu.Lock()
 	cursor := s.inboxMonitorCursor
 	s.inboxHealthMu.Unlock()
 	var rows []*TaskPR
-	err := s.store.ro.SelectContext(ctx, &rows, s.store.ro.Rebind(`SELECT `+taskPRColumns+` FROM github_task_prs WHERE state = 'open' AND detached_at IS NULL AND id > ? ORDER BY id LIMIT 21`), cursor)
+	err := s.store.ro.SelectContext(ctx, &rows, s.store.ro.Rebind(`SELECT `+taskPRColumns+` FROM github_task_prs WHERE state = 'open' AND detached_at IS NULL AND id > ? ORDER BY id LIMIT ?`), cursor, limit+1)
 	if err != nil {
 		s.logger.Debug("load Inbox monitor candidates", zap.Error(err))
 		return nil
 	}
 	next := ""
-	if len(rows) > 20 {
-		rows = rows[:20]
+	if len(rows) > limit {
+		rows = rows[:limit]
 		next = rows[len(rows)-1].ID
 	}
 	s.inboxHealthMu.Lock()
@@ -517,6 +525,94 @@ func (s *Service) inboxMonitorCandidates(ctx context.Context) []*TaskPR {
 	s.inboxHealthMu.Unlock()
 
 	return rows
+}
+
+func (s *Service) subscribedInboxCandidates(ctx context.Context, watches []*PRWatch) []*TaskPR {
+	targets, err := s.subscribedPRTargets(ctx)
+	if err != nil {
+		s.logger.Debug("load subscribed PR targets for Inbox monitor", zap.Error(err))
+		return nil
+	}
+	if len(targets) == 0 {
+		return nil
+	}
+	byTask, err := s.store.ListTaskPRsByTaskIDs(ctx, subscribedPRTargetTaskIDs(targets))
+	if err != nil {
+		s.logger.Debug("load subscribed task PR rows for Inbox monitor", zap.Error(err))
+		return nil
+	}
+	return prioritizeSubscribedInboxRows(subscribedPRTaskRows(targets, byTask), watches, s.now())
+}
+
+func subscribedPRTargetTaskIDs(targets []SubscribedPRTarget) []string {
+	taskIDs := make([]string, 0, len(targets))
+	seenTasks := make(map[string]struct{}, len(targets))
+	for _, target := range targets {
+		if target.TaskID == "" {
+			continue
+		}
+		if _, ok := seenTasks[target.TaskID]; ok {
+			continue
+		}
+		seenTasks[target.TaskID] = struct{}{}
+		taskIDs = append(taskIDs, target.TaskID)
+	}
+	return taskIDs
+}
+
+func subscribedPRTaskRows(targets []SubscribedPRTarget, byTask map[string][]*TaskPR) []*TaskPR {
+	byIdentity := make(map[string]struct{}, len(targets))
+	for _, target := range targets {
+		byIdentity[inboxMonitorTarget(target.WorkspaceID, target.GitHubHost,
+			target.Owner, target.Repo, target.PRNumber)] = struct{}{}
+	}
+	var rows []*TaskPR
+	for _, taskRows := range byTask {
+		for _, row := range taskRows {
+			if row == nil || row.DetachedAt != nil {
+				continue
+			}
+			if _, ok := byIdentity[inboxMonitorTarget(row.WorkspaceID, row.GitHubHost,
+				row.Owner, row.Repo, row.PRNumber)]; ok {
+				rows = append(rows, row)
+			}
+		}
+	}
+	return rows
+}
+
+func prioritizeSubscribedInboxRows(rows []*TaskPR, watches []*PRWatch, now time.Time) []*TaskPR {
+	rows = unwatchedTaskPRs(rows, watches, now, false)
+	sort.Slice(rows, func(i, j int) bool {
+		left, right := rows[i], rows[j]
+		if left.LastSyncedAt == nil || right.LastSyncedAt == nil {
+			return left.LastSyncedAt == nil && right.LastSyncedAt != nil
+		}
+		if !left.LastSyncedAt.Equal(*right.LastSyncedAt) {
+			return left.LastSyncedAt.Before(*right.LastSyncedAt)
+		}
+		return left.ID < right.ID
+	})
+	if len(rows) > inboxMonitorBatchLimit {
+		rows = rows[:inboxMonitorBatchLimit]
+	}
+	return rows
+}
+
+func deduplicateTaskPRRows(rows []*TaskPR) []*TaskPR {
+	seen := make(map[string]struct{}, len(rows))
+	unique := make([]*TaskPR, 0, len(rows))
+	for _, row := range rows {
+		if row == nil || row.ID == "" {
+			continue
+		}
+		if _, ok := seen[row.ID]; ok {
+			continue
+		}
+		seen[row.ID] = struct{}{}
+		unique = append(unique, row)
+	}
+	return unique
 }
 
 func (s *Service) inboxUnwatchedGroups(ctx context.Context, rows []*TaskPR, watches []*PRWatch) map[string][]*TaskPR {

@@ -33,8 +33,6 @@ import {
   SessionRecoveryIndicator,
   useSessionRecoveryIndicator,
 } from "./session-recovery-indicator";
-import { selectAgentSubscriptionWatchCount } from "@/lib/state/slices/agent-subscriptions/agent-subscriptions-slice";
-import { SubscriptionBellCount } from "./subscriptions/subscription-bell-count";
 
 function useSessionTabState(sessionId: string | undefined) {
   const isPrimary = useAppStore((state) => {
@@ -89,11 +87,6 @@ function useSessionTabState(sessionId: string | undefined) {
     sessionId ? state.taskSessions.items[sessionId] : null,
   );
   const recoveryIndicator = useSessionRecoveryIndicator(recoverySession);
-  const subscriptionWatchCount = useAppStore((state) =>
-    taskId && sessionId
-      ? selectAgentSubscriptionWatchCount(state.agentSubscriptions.byTaskId[taskId], sessionId)
-      : 0,
-  );
   return {
     isPrimary,
     sessionState,
@@ -104,7 +97,6 @@ function useSessionTabState(sessionId: string | undefined) {
     sessionNumber,
     sessionCount,
     recoveryIndicator,
-    subscriptionWatchCount,
   };
 }
 
@@ -260,7 +252,6 @@ function SessionTabTriggerContent({
   onRefreshShutdown,
   recoveryIndicator,
   sessionName,
-  subscriptionWatchCount,
 }: {
   props: IDockviewPanelHeaderProps;
   sessionName: string | null;
@@ -278,7 +269,6 @@ function SessionTabTriggerContent({
   onRetryShutdown?: () => void | Promise<unknown>;
   onRefreshShutdown?: () => void | Promise<unknown>;
   recoveryIndicator?: ReturnType<typeof useSessionRecoveryIndicator>;
-  subscriptionWatchCount: number;
 }) {
   const { t } = useTranslation();
   const isDeleting = shutdownFeedback?.feedback === "tab" && shutdownFeedback.phase === "pending";
@@ -291,11 +281,6 @@ function SessionTabTriggerContent({
         sessionNumber={sessionNumber}
       />
       <SessionTabAgentIcon agentName={agentName} sessionState={sessionState} isActive={isActive} />
-      <SubscriptionBellCount
-        count={subscriptionWatchCount}
-        className="ml-1"
-        testId={sessionId ? `session-tab-subscription-count-${sessionId}` : undefined}
-      />
       <SessionRecoveryIndicator
         indicator={recoveryIndicator ?? null}
         sessionName={sessionLabel}
@@ -394,7 +379,6 @@ function SessionTabBody({
   onRetryShutdown?: () => void | Promise<unknown>;
   onRefreshShutdown?: () => void | Promise<unknown>;
   recoveryIndicator?: ReturnType<typeof useSessionRecoveryIndicator>;
-  subscriptionWatchCount: number;
 }) {
   if (isRenaming) {
     return (
@@ -487,7 +471,6 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
     sessionNumber,
     sessionCount,
     recoveryIndicator,
-    subscriptionWatchCount,
   } = useSessionTabState(sessionId);
   const actions = useSessionTabActions(sessionId, taskId, api, containerApi);
   const onDoubleClick = useTabMaximizeOnDoubleClick(api);
@@ -547,7 +530,6 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
             onRetryShutdown={actions.handleRetryShutdown}
             onRefreshShutdown={actions.handleRefreshShutdown}
             recoveryIndicator={recoveryIndicator}
-            subscriptionWatchCount={subscriptionWatchCount}
           />
         </ContextMenuTrigger>
         <SessionContextMenuItems

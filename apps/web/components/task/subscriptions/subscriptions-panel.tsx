@@ -17,18 +17,20 @@ import {
   SubscriptionsLoading,
 } from "./subscriptions-panel-primitives";
 import {
-  PRAutomationList,
   SubscriptionHistory,
   WatchedBySubscriptions,
   WatchingSubscriptions,
 } from "./subscription-lists";
+import { PRAutomationList } from "./subscription-pr-automation-list";
 
 function SubscriptionPanelContent({
   taskId,
-  showTitle = true,
+  touch = false,
+  onTargetNavigate,
 }: {
   taskId: string | null;
-  showTitle?: boolean;
+  touch?: boolean;
+  onTargetNavigate?: () => void;
 }) {
   const { t } = useTranslation();
   const { data, status, retry, remove, removeError } = useTaskSubscriptions(taskId);
@@ -53,11 +55,6 @@ function SubscriptionPanelContent({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="subscriptions-panel-content">
-      {showTitle && (
-        <h2 className="shrink-0 px-3 pb-2 pt-3 text-sm font-semibold">
-          {t("task:subscriptions.title")}
-        </h2>
-      )}
       {status === "loading" && hasSnapshot && (
         <p role="status" className="sr-only" data-testid="subscriptions-refreshing">
           {t("task:subscriptions.refreshing")}
@@ -73,7 +70,13 @@ function SubscriptionPanelContent({
           {t("task:subscriptions.removeError")}
         </p>
       )}
-      <SubscriptionPanelTabs data={data} taskId={taskId} onRemove={requestRemove} />
+      <SubscriptionPanelTabs
+        data={data}
+        taskId={taskId}
+        touch={touch}
+        onRemove={requestRemove}
+        onTargetNavigate={onTargetNavigate}
+      />
       <RemoveSubscriptionDialog
         subscription={selectedSubscription}
         onOpenChange={(open) => {
@@ -88,11 +91,15 @@ function SubscriptionPanelContent({
 function SubscriptionPanelTabs({
   data,
   taskId,
+  touch,
   onRemove,
+  onTargetNavigate,
 }: {
   data: TaskAgentSubscriptions;
   taskId: string | null;
+  touch: boolean;
   onRemove: (subscription: AgentSubscription) => void;
+  onTargetNavigate?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -120,13 +127,18 @@ function SubscriptionPanelTabs({
           {t("task:subscriptions.history")}
         </TabsTrigger>
       </TabsList>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2">
         <TabsContent value="watching" className="m-0 space-y-4">
           {data.watching.length === 0 && (
             <SubscriptionEmpty message={t("task:subscriptions.emptyWatching")} />
           )}
           {data.watching.length > 0 && (
-            <WatchingSubscriptions rows={data.watching} onRemove={onRemove} />
+            <WatchingSubscriptions
+              rows={data.watching}
+              touch={touch}
+              onRemove={onRemove}
+              onNavigate={onTargetNavigate}
+            />
           )}
           {taskId && <PRAutomationList rows={data.pr_automation} taskId={taskId} />}
         </TabsContent>
@@ -134,14 +146,19 @@ function SubscriptionPanelTabs({
           {data.watched_by.length === 0 ? (
             <SubscriptionEmpty message={t("task:subscriptions.emptyWatchedBy")} />
           ) : (
-            <WatchedBySubscriptions rows={data.watched_by} onRemove={onRemove} />
+            <WatchedBySubscriptions
+              rows={data.watched_by}
+              touch={touch}
+              onRemove={onRemove}
+              onNavigate={onTargetNavigate}
+            />
           )}
         </TabsContent>
         <TabsContent value="history" className="m-0">
           {data.history.length === 0 ? (
             <SubscriptionEmpty message={t("task:subscriptions.emptyHistory")} />
           ) : (
-            <SubscriptionHistory rows={data.history} />
+            <SubscriptionHistory rows={data.history} touch={touch} onNavigate={onTargetNavigate} />
           )}
         </TabsContent>
       </div>
@@ -157,6 +174,12 @@ export function SubscriptionsPanel({ taskId }: { taskId: string | null }) {
   );
 }
 
-export function SubscriptionsMobileContent({ taskId }: { taskId: string | null }) {
-  return <SubscriptionPanelContent taskId={taskId} showTitle={false} />;
+export function SubscriptionsMobileContent({
+  taskId,
+  onTargetNavigate,
+}: {
+  taskId: string | null;
+  onTargetNavigate: () => void;
+}) {
+  return <SubscriptionPanelContent taskId={taskId} touch onTargetNavigate={onTargetNavigate} />;
 }

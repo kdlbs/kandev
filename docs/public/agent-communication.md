@@ -673,15 +673,50 @@ Kandev normalizes the object, omits empty optional strings, and validates the de
 
 **Failed/cancelled tasks cannot receive messages.** If `message_task_kandev` returns an error, the target task is in a terminal state. Create a fresh task with `create_task_kandev` and start over.
 
-## Subscribe to session and task activity
+## Subscribe to session, task, pull request, and merge request activity
 
 Messaging sends a prompt to a task; a subscription instead queues a wake in
 your own session when another session or task changes. With the optional
 `kandev-subscriptions` package, use `subscribe_kandev` for `session:<id>` or
-`task:<id>` targets and the `settled`, `needs_input`, or `failed` events.
+`task:<id>` targets and the `settled`, `needs_input`, or `failed` events. You
+can also watch an open GitHub pull request or GitLab merge request linked to
+the current task:
+
+```text
+subscribe_kandev(
+  target="https://github.com/acme/app/pull/42",
+  events=["checks_finished", "new_feedback"]
+)
+```
+
+For GitLab, use a merge request URL such as
+`https://gitlab.example.com/acme/app/-/merge_requests/42`.
+
+The change request must already be linked to that task. A merged, closed,
+locked, unlinked, or detached change request cannot be subscribed to. A check
+watch also receives `checks_stalled`; that notice does not end the
+subscription. Check results are reported after the same set of reported checks
+stays unchanged for one minute. If nothing is running and the set has not
+changed for ten minutes, Kandev reports a stall, including short descriptions
+of unfinished checks when the provider supplies them. GitLab manual and
+scheduled pipeline states count as unfinished. The agent can inspect the
+change request to learn why CI stalled. A cancelled check counts as failed.
+For GitHub, `new_feedback` reports increases in approvals, conversation
+comments, or unresolved threads, and changes to review state. For GitLab, it
+reports approval and unresolved-discussion increases, and approval-state
+changes. A decrease updates the baseline without a wake. Merging or closing a
+subscribed change request sends a final notice; removing its task link ends
+the watch silently.
+
 `list_subscriptions_kandev` shows your active watches, and
 `unsubscribe_kandev` stops one. See [Task MCP](automation-and-mcp.md#subscribe-to-session-and-task-activity)
 for package availability and limits.
+
+A wake appears as one short sentence using the current session or task name.
+When you watch a session in another task, the sentence includes that task's
+title, for example: `**Background worker** in "Agent subscription worker"
+finished its turn.` The raw message view keeps the target IDs and stop
+instruction in a system block.
 
 New subscriptions default to `observe`, so an open watch does not keep its
 owner unsettled. Use `mode: "wait"` when the owner should remain unsettled
@@ -698,31 +733,43 @@ mutual `settled` watches unless you intend recurring wakes.
 Kandev retries temporary delivery failures with increasing delays. The
 Subscriptions panel shows the mode and delivery status, including pending
 wakes with no eligible recipient and retries that take longer than expected.
-You can remove a subscription while delivery is pending.
+Select an active row to see when the watch started, its wake count, last check,
+and retry timing. Watched by names the watcher task and session. History
+shows why and when a watch ended and how many times it woke the agent. You can
+remove a subscription while delivery is pending.
+
+The **Watching** chip above the chat input shows the current session's active
+subscriptions. Select it for a quick summary. Each entry shows what is being
+watched, its latest state, and the conditions that notify the agent, such as
+"Finishes, needs input, fails". If a notification can't be delivered yet, the
+entry says so. **View all** opens the full Subscriptions panel
+with Watching, Watched by, and History tabs. Removing a watch asks for
+confirmation. When no watches remain, the chip disappears; the panel remains
+available from the task's panel menu or phone Views menu.
 
 ## Related built-in actions
 
 These tools complement cross-task communication for common coordination patterns. The full MCP surface is documented in [Automation and MCP](automation-and-mcp.md).
 
-| Tool | Use for |
-|---|---|
-| `message_task_kandev` | Send a prompt to any task by UUID |
-| `get_task_conversation_kandev` | Read a task's message history (pagination, type filters); defaults to the primary session |
-| `get_task_message_operation_kandev` | Read your own retained send result after a timeout without delivering again |
-| `list_task_sessions_kandev` | List a task's sessions to find the `session_id` for the two tools above |
-| `list_related_tasks_kandev` | Discover parent / child / sibling / blocker task IDs |
-| `create_task_kandev` | Delegate work to a new subtask; returns the new task's ID |
-| `spawn_session_kandev` | Start another session on an existing task; returns `{task_id, session_id, state, agent_profile_id}`, where `agent_profile_id` is the actual profile used by the returned session; use the `session_id` field to message the new session directly |
-| `move_task_kandev` | Hand off a task to a workflow step with optional one-time entry options for the receiving agent |
-| `create_task_plan_kandev` | Record an agreed implementation plan (both tasks can create/update their own plans) |
-| `get_task_plan_kandev` | Read the whole plan or an exact bounded range using `offset`/`limit`; pin later pages with `expected_version` |
-| `edit_task_plan_kandev` | Apply one exact, unique text edit to a reachable task plan |
-| `list_task_plan_revisions_kandev` | List bounded metadata for a reachable task plan's history |
-| `get_task_plan_revision_kandev` | Read one exact revision before a conditional restore |
-| `restore_task_plan_revision_kandev` | Restore a revision after checking current and source versions |
-| `step_complete_kandev` | Signal that the current workflow step is done (task-mode only) |
-| `ask_user_question_kandev` | Escalate to a human when agent negotiation cannot resolve a question |
-| `post_message_kandev` | Claude only: post the explanation a question depends on as verbatim agent text |
+| Tool                                | Use for                                                                                                                                                                                                                                          |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `message_task_kandev`               | Send a prompt to any task by UUID                                                                                                                                                                                                                |
+| `get_task_conversation_kandev`      | Read a task's message history (pagination, type filters); defaults to the primary session                                                                                                                                                        |
+| `get_task_message_operation_kandev` | Read your own retained send result after a timeout without delivering again                                                                                                                                                                      |
+| `list_task_sessions_kandev`         | List a task's sessions to find the `session_id` for the two tools above                                                                                                                                                                          |
+| `list_related_tasks_kandev`         | Discover parent / child / sibling / blocker task IDs                                                                                                                                                                                             |
+| `create_task_kandev`                | Delegate work to a new subtask; returns the new task's ID                                                                                                                                                                                        |
+| `spawn_session_kandev`              | Start another session on an existing task; returns `{task_id, session_id, state, agent_profile_id}`, where `agent_profile_id` is the actual profile used by the returned session; use the `session_id` field to message the new session directly |
+| `move_task_kandev`                  | Hand off a task to a workflow step with optional one-time entry options for the receiving agent                                                                                                                                                  |
+| `create_task_plan_kandev`           | Record an agreed implementation plan (both tasks can create/update their own plans)                                                                                                                                                              |
+| `get_task_plan_kandev`              | Read the whole plan or an exact bounded range using `offset`/`limit`; pin later pages with `expected_version`                                                                                                                                    |
+| `edit_task_plan_kandev`             | Apply one exact, unique text edit to a reachable task plan                                                                                                                                                                                       |
+| `list_task_plan_revisions_kandev`   | List bounded metadata for a reachable task plan's history                                                                                                                                                                                        |
+| `get_task_plan_revision_kandev`     | Read one exact revision before a conditional restore                                                                                                                                                                                             |
+| `restore_task_plan_revision_kandev` | Restore a revision after checking current and source versions                                                                                                                                                                                    |
+| `step_complete_kandev`              | Signal that the current workflow step is done (task-mode only)                                                                                                                                                                                   |
+| `ask_user_question_kandev`          | Escalate to a human when agent negotiation cannot resolve a question                                                                                                                                                                             |
+| `post_message_kandev`               | Claude only: post the explanation a question depends on as verbatim agent text                                                                                                                                                                   |
 
 For focused plan changes, combine a bounded read with an exact edit or append.
 Ranges count Unicode code points and preserve the stored text. A partial read

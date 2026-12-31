@@ -63,6 +63,8 @@ const viewport = vi.hoisted(() => ({ isMobile: false }));
 const shareable = vi.hoisted(() => ({ value: false }));
 const graphAvailable = vi.hoisted(() => ({ value: false }));
 
+vi.mock("../subscriptions/subscription-watch-chip", () => ({ SubscriptionWatchChip: () => null }));
+
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => ({
     breakpoint: viewport.isMobile ? "mobile" : "desktop",

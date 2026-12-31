@@ -2736,6 +2736,12 @@ func (s *Service) finishQueuedMessageExecution(
 		}
 		return
 	}
+	if errors.Is(err, errTaskPRNoPromptableSession) && isAgentSubscriptionQueueMessage(queuedMsg) {
+		if exactReservation {
+			s.discardLifecycleReservationForReplacedSession(ctx, queuedMsg, reservation.identity)
+		}
+		return
+	}
 	if errors.Is(err, errLifecyclePromptInactive) {
 		if exactReservation {
 			s.acknowledgeLifecycleQueueEntryForSession(ctx, reservation.identity, queuedMsg)

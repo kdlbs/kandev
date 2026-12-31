@@ -9925,7 +9925,7 @@ func (s *Service) validateModelSwitchLifecycleSelection(
 	if !options.lifecyclePrompt {
 		return nil
 	}
-	return s.validateLifecyclePromptSelection(ctx, taskID, sessionID)
+	return s.validateLifecyclePromptSelection(ctx, taskID, sessionID, options.claimEntryID)
 }
 
 func (s *Service) validateModelSwitchQueueOwnership(
@@ -10778,7 +10778,7 @@ func (s *Service) validatePromptDispatchOwnership(
 		return ErrSessionResetInProgress
 	}
 	if options.lifecyclePrompt {
-		if err := s.validateLifecyclePromptSelection(ctx, taskID, sessionID); err != nil {
+		if err := s.validateLifecyclePromptSelection(ctx, taskID, sessionID, options.claimEntryID); err != nil {
 			return err
 		}
 	}
@@ -10930,7 +10930,7 @@ func (s *Service) claimLifecyclePrompt(
 	if claimEntryID != "" && !s.isCurrentQueuedDispatch(sessionID, claimEntryID) {
 		return nil, models.PromptableTaskSessionClaim{}, errQueuedDispatchSuperseded
 	}
-	if err := s.validateLifecyclePromptSelection(ctx, taskID, sessionID); err != nil {
+	if err := s.validateLifecyclePromptSelection(ctx, taskID, sessionID, claimEntryID); err != nil {
 		return nil, models.PromptableTaskSessionClaim{}, err
 	}
 	reservation := s.queuedDispatchReservationForEntry(sessionID, claimEntryID)
@@ -11059,10 +11059,16 @@ func (s *Service) restoreLifecycleClaimForIdentity(
 
 func (s *Service) validateLifecyclePromptSelection(
 	ctx context.Context,
-	taskID, sessionID string,
+	taskID, sessionID, claimEntryID string,
 ) error {
-	selectedSession, err := s.resolveTaskPRAgentSession(ctx, taskID)
+	selectedSession, err := s.selectLifecyclePromptSession(ctx, taskID, sessionID, claimEntryID)
 	if err != nil || selectedSession == nil {
+		if errors.Is(err, errTaskPRNoPromptableSession) {
+			reservation := s.queuedDispatchReservationForEntry(sessionID, claimEntryID)
+			if reservation != nil && isAgentSubscriptionQueueMessage(reservation.source) {
+				return errTaskPRNoPromptableSession
+			}
+		}
 		task, taskErr := s.repo.GetTask(ctx, taskID)
 		if taskErr != nil || task == nil || task.ArchivedAt != nil {
 			return errLifecyclePromptInactive
@@ -11073,6 +11079,20 @@ func (s *Service) validateLifecyclePromptSelection(
 		return &lifecyclePromptReselectedError{sessionID: selectedSession.ID}
 	}
 	return nil
+}
+
+// selectLifecyclePromptSession keeps subscription wakes on their subscriber
+// or an eligible unwatched replacement. Other lifecycle prompts follow the
+// task's current agent session.
+func (s *Service) selectLifecyclePromptSession(
+	ctx context.Context,
+	taskID, sessionID, claimEntryID string,
+) (*models.TaskSession, error) {
+	reservation := s.queuedDispatchReservationForEntry(sessionID, claimEntryID)
+	if reservation != nil && isAgentSubscriptionQueueMessage(reservation.source) {
+		return s.selectAgentSubscriptionWakeSession(ctx, sessionID, reservation.source)
+	}
+	return s.resolveTaskPRAgentSession(ctx, taskID)
 }
 
 func (s *Service) validateLifecyclePromptTurn(

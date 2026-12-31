@@ -218,6 +218,14 @@ func mergeAgentSubscriptionUpdate(existing, candidate *models.AgentSubscription)
 			occurrences[event] = models.AgentSubscriptionOccurrence{}
 		}
 	}
+	if candidate.TargetKind == models.AgentSubscriptionTargetChangeRequest &&
+		containsAgentSubscriptionEvent(candidate.Events, "checks_finished") {
+		if current, ok := existing.Occurrences["checks_stalled"]; ok {
+			occurrences["checks_stalled"] = current
+		} else if baseline, ok := candidate.Occurrences["checks_stalled"]; ok {
+			occurrences["checks_stalled"] = baseline
+		}
+	}
 	existing.Mode = candidate.Mode
 	existing.Events = append([]string(nil), candidate.Events...)
 	existing.Occurrences = occurrences
@@ -367,16 +375,19 @@ func (r *Repository) RecordOccurrenceWithDetail(
 		return nil, false, err
 	}
 	if subscription.Status != models.AgentSubscriptionStatusActive ||
-		!containsAgentSubscriptionEvent(subscription.Events, event) {
+		(!containsAgentSubscriptionEvent(subscription.Events, event) &&
+			!agentSubscriptionAllowsAutomaticStall(subscription, event)) {
 		return subscription, false, nil
 	}
 	occurrence := subscription.Occurrences[event]
 	if occurrence.LastKey == key {
 		return subscription, false, nil
 	}
-	for _, baselineKey := range occurrence.SeenKeys {
-		if baselineKey == key {
-			return subscription, false, nil
+	if agentSubscriptionTracksSeenKeys(subscription, event) {
+		for _, baselineKey := range occurrence.SeenKeys {
+			if baselineKey == key {
+				return subscription, false, nil
+			}
 		}
 	}
 	occurrence.LastKey = key
@@ -394,6 +405,7 @@ func (r *Repository) RecordOccurrenceWithDetail(
 		State:        models.AgentSubscriptionPendingStatePending,
 		Detail:       detail,
 	}
+	occurrence.WakeID = occurrence.Pending.OccurrenceID
 	subscription.Occurrences[event] = occurrence
 	now := r.nowUTC()
 	if err := updateAgentSubscriptionOccurrences(ctx, tx, subscription, now, false); err != nil {
@@ -405,12 +417,234 @@ func (r *Repository) RecordOccurrenceWithDetail(
 	return subscription, true, nil
 }
 
+func agentSubscriptionAllowsAutomaticStall(subscription *models.AgentSubscription, event string) bool {
+	return subscription.TargetKind == models.AgentSubscriptionTargetChangeRequest && event == "checks_stalled" &&
+		containsAgentSubscriptionEvent(subscription.Events, "checks_finished")
+}
+
+func (r *Repository) ApplyAgentSubscriptionEvaluation(
+	ctx context.Context,
+	subscriptionID string,
+	observedAt time.Time,
+	events []models.AgentSubscriptionEvaluationEvent,
+) (*models.AgentSubscription, []string, bool, error) {
+	if subscriptionID == "" {
+		return nil, nil, false, fmt.Errorf("subscription evaluation identity is required")
+	}
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	subscription, err := getAgentSubscriptionForUpdate(ctx, tx, r.db, subscriptionID)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if subscription.Status != models.AgentSubscriptionStatusActive {
+		return subscription, nil, false, nil
+	}
+	changed := updateAgentSubscriptionLastObservedAt(subscription, observedAt)
+	created := make([]string, 0, len(events))
+	for _, candidate := range events {
+		createdEvent, changedEvent := applyAgentSubscriptionEvaluationCandidate(subscription, candidate)
+		if changedEvent {
+			changed = true
+		}
+		if createdEvent {
+			created = append(created, candidate.Event)
+		}
+	}
+	if !changed {
+		return subscription, nil, false, nil
+	}
+	encoded, err := json.Marshal(subscription.Occurrences)
+	if err != nil {
+		return nil, nil, false, fmt.Errorf("encode agent subscription evaluation: %w", err)
+	}
+	var lastObserved any
+	if subscription.LastObservedAt != nil {
+		lastObserved = *subscription.LastObservedAt
+	}
+	now := r.nowUTC()
+	expectedRevision := subscription.Revision
+	subscription.Revision++
+	subscription.UpdatedAt = now
+	result, err := tx.ExecContext(ctx, tx.Rebind(`
+		UPDATE agent_subscriptions SET
+			occurrences = ?, last_observed_at = ?, revision = ?, updated_at = ?
+		WHERE id = ? AND status = 'active' AND revision = ?
+	`), string(encoded), lastObserved, subscription.Revision, now, subscription.ID, expectedRevision)
+	if err != nil {
+		return nil, nil, false, fmt.Errorf("persist agent subscription evaluation: %w", err)
+	}
+	if err := requireAgentSubscriptionUpdate(result); err != nil {
+		return nil, nil, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, nil, false, err
+	}
+	return subscription, created, true, nil
+}
+
+func updateAgentSubscriptionLastObservedAt(subscription *models.AgentSubscription, observedAt time.Time) bool {
+	if observedAt.IsZero() || (subscription.LastObservedAt != nil && !observedAt.After(*subscription.LastObservedAt)) {
+		return false
+	}
+	copy := observedAt
+	subscription.LastObservedAt = &copy
+	return true
+}
+
+func applyAgentSubscriptionEvaluationCandidate(
+	subscription *models.AgentSubscription,
+	candidate models.AgentSubscriptionEvaluationEvent,
+) (created, changed bool) {
+	if !agentSubscriptionCandidateAllowed(subscription, candidate.Event) {
+		return false, false
+	}
+	occurrence := subscription.Occurrences[candidate.Event]
+	changed, stale := updateAgentSubscriptionOccurrenceSourceVersion(&occurrence, candidate.SourceUpdatedAt)
+	if stale {
+		return false, false
+	}
+	if !agentSubscriptionCandidateKeyMatches(occurrence, candidate) {
+		if changed {
+			subscription.Occurrences[candidate.Event] = occurrence
+		}
+		return false, changed
+	}
+	if agentSubscriptionShouldFireCandidate(subscription, occurrence, candidate) {
+		recordAgentSubscriptionCandidateWake(subscription, &occurrence, candidate)
+		subscription.Occurrences[candidate.Event] = occurrence
+		return true, true
+	}
+	if candidate.UpdateBaseline && occurrence.LastKey != candidate.Key {
+		occurrence.LastKey = candidate.Key
+		subscription.Occurrences[candidate.Event] = occurrence
+		return false, true
+	}
+	if changed {
+		subscription.Occurrences[candidate.Event] = occurrence
+	}
+	return false, changed
+}
+
+func agentSubscriptionCandidateAllowed(subscription *models.AgentSubscription, event string) bool {
+	if event == "" {
+		return false
+	}
+	return containsAgentSubscriptionEvent(subscription.Events, event) ||
+		agentSubscriptionAllowsAutomaticStall(subscription, event)
+}
+
+func updateAgentSubscriptionOccurrenceSourceVersion(
+	occurrence *models.AgentSubscriptionOccurrence,
+	observedVersion time.Time,
+) (changed, stale bool) {
+	if observedVersion.IsZero() {
+		return false, false
+	}
+	version := observedVersion.UTC().Truncate(time.Microsecond)
+	storedVersion := occurrence.SourceUpdatedAt.UTC().Truncate(time.Microsecond)
+	if !occurrence.SourceUpdatedAt.IsZero() && version.Before(storedVersion) {
+		return false, true
+	}
+	if occurrence.SourceUpdatedAt.IsZero() || version.After(storedVersion) {
+		occurrence.SourceUpdatedAt = version
+		return true, false
+	}
+	return false, false
+}
+
+func agentSubscriptionCandidateKeyMatches(
+	occurrence models.AgentSubscriptionOccurrence,
+	candidate models.AgentSubscriptionEvaluationEvent,
+) bool {
+	if candidate.Key == "" {
+		return false
+	}
+	return !candidate.CompareLastKey || occurrence.LastKey == candidate.ExpectedLastKey
+}
+
+func agentSubscriptionShouldFireCandidate(
+	subscription *models.AgentSubscription,
+	occurrence models.AgentSubscriptionOccurrence,
+	candidate models.AgentSubscriptionEvaluationEvent,
+) bool {
+	return candidate.Fire && occurrence.LastKey != candidate.Key &&
+		!agentSubscriptionEvaluationKeySeen(subscription, candidate.Event, occurrence, candidate.Key)
+}
+
+func recordAgentSubscriptionCandidateWake(
+	subscription *models.AgentSubscription,
+	occurrence *models.AgentSubscriptionOccurrence,
+	candidate models.AgentSubscriptionEvaluationEvent,
+) {
+	occurrence.LastKey = candidate.Key
+	appendAgentSubscriptionEvaluationKey(subscription, candidate.Event, occurrence, candidate.Key)
+	occurrence.Pending = &models.AgentSubscriptionPendingOccurrence{
+		OccurrenceID: agentSubscriptionEvaluationOccurrenceID(
+			subscription.ID, candidate.Event, candidate.Key, subscription.Revision+1,
+		),
+		State:        models.AgentSubscriptionPendingStatePending,
+		Detail:       candidate.Detail,
+		HeadSHA:      candidate.HeadSHA,
+		CheckWake:    candidate.CheckWake,
+		FeedbackWake: candidate.FeedbackWake,
+	}
+	occurrence.WakeID = occurrence.Pending.OccurrenceID
+}
+
+func agentSubscriptionEvaluationKeySeen(
+	subscription *models.AgentSubscription,
+	event string,
+	occurrence models.AgentSubscriptionOccurrence,
+	key string,
+) bool {
+	if !agentSubscriptionTracksSeenKeys(subscription, event) {
+		return false
+	}
+	for _, prior := range occurrence.SeenKeys {
+		if prior == key {
+			return true
+		}
+	}
+	return false
+}
+
+func appendAgentSubscriptionEvaluationKey(
+	subscription *models.AgentSubscription,
+	event string,
+	occurrence *models.AgentSubscriptionOccurrence,
+	key string,
+) {
+	if !agentSubscriptionTracksSeenKeys(subscription, event) {
+		return
+	}
+	occurrence.SeenKeys = append(occurrence.SeenKeys, key)
+	if len(occurrence.SeenKeys) > models.AgentSubscriptionSeenKeyLimit {
+		occurrence.SeenKeys = append([]string(nil),
+			occurrence.SeenKeys[len(occurrence.SeenKeys)-models.AgentSubscriptionSeenKeyLimit:]...)
+	}
+}
+
+func agentSubscriptionEvaluationOccurrenceID(subscriptionID, event, key string, revision int64) string {
+	if event != agentSubscriptionEventNewFeedback {
+		return subscriptionID + ":" + event + ":" + key
+	}
+	return fmt.Sprintf("%s:%s:%s:%d", subscriptionID, event, key, revision)
+}
+
 const (
-	agentSubscriptionEventNeedsInput = "needs_input"
-	agentSubscriptionEventFailed     = "failed"
+	agentSubscriptionEventNeedsInput  = "needs_input"
+	agentSubscriptionEventFailed      = "failed"
+	agentSubscriptionEventNewFeedback = "new_feedback"
 )
 
 func agentSubscriptionTracksSeenKeys(subscription *models.AgentSubscription, event string) bool {
+	if subscription.TargetKind == models.AgentSubscriptionTargetChangeRequest {
+		return event == "checks_finished" || event == "checks_stalled"
+	}
 	if subscription.TargetKind != models.AgentSubscriptionTargetSession &&
 		subscription.TargetKind != models.AgentSubscriptionTargetTask {
 		return false
@@ -459,6 +693,7 @@ func (r *Repository) EndAgentSubscription(
 			State:        models.AgentSubscriptionPendingStatePending,
 			Terminal:     true,
 		}
+		occurrence.WakeID = occurrence.Pending.OccurrenceID
 		subscription.Occurrences[terminalEvent] = occurrence
 	} else {
 		for event, occurrence := range subscription.Occurrences {

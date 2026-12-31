@@ -56,6 +56,35 @@ func TestStoreCheckSummaryRoundTrip(t *testing.T) {
 	}
 }
 
+func TestStoreUpdateTaskPRPreservesNewerSettlementUnderWriteLock(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	newerAt := time.Date(2026, 12, 30, 12, 2, 0, 0, time.UTC)
+	taskPR := newCheckSummaryTaskPR(t, store, &CheckSummary{HeadSHA: "head-a", Settlement: &CheckSettlement{
+		HeadSHA: "head-a", SetDigest: "newer", Finished: 1, Passed: 1,
+		ObservedAt: newerAt, UnchangedSince: newerAt,
+	}})
+	stale, err := store.GetTaskPRByID(ctx, taskPR.ID)
+	if err != nil {
+		t.Fatalf("load stale task PR: %v", err)
+	}
+	stale.CheckSummary = &CheckSummary{HeadSHA: "head-a", Settlement: &CheckSettlement{
+		HeadSHA: "head-a", SetDigest: "older", Finished: 1, Failed: 1,
+		ObservedAt: newerAt.Add(-time.Minute), UnchangedSince: newerAt.Add(-time.Minute),
+	}}
+	if err := store.UpdateTaskPR(ctx, stale); err != nil {
+		t.Fatalf("update stale task PR: %v", err)
+	}
+	got, err := store.GetTaskPRByID(ctx, taskPR.ID)
+	if err != nil {
+		t.Fatalf("reload task PR: %v", err)
+	}
+	if got.CheckSummary == nil || got.CheckSummary.Settlement == nil ||
+		got.CheckSummary.Settlement.SetDigest != "newer" || !got.CheckSummary.Settlement.ObservedAt.Equal(newerAt) {
+		t.Fatalf("stored settlement = %#v, want the newer observation", got.CheckSummary)
+	}
+}
+
 func TestStoreCheckSummaryLegacyRowIsUnknown(t *testing.T) {
 	store := newTestStore(t)
 	ctx := context.Background()

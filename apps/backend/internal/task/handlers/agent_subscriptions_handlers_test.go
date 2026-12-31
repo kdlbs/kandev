@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -310,4 +311,129 @@ func TestAgentSubscriptionRemoveRequiresTaskWrite(t *testing.T) {
 	require.Equal(t, http.StatusOK, member.Code, member.Body.String())
 	require.Equal(t, 1, orchestrator.endCalls)
 	require.Equal(t, models.AgentSubscriptionEndRemovedByUser, orchestrator.endReason)
+}
+
+type subscriptionNamesRepo struct {
+	foreignSessionRepo
+	tasks    []*models.Task
+	sessions map[string][]*models.TaskSession
+	err      error
+}
+
+func (r *subscriptionNamesRepo) GetTasksByIDs(context.Context, []string) ([]*models.Task, error) {
+	return r.tasks, r.err
+}
+
+func (r *subscriptionNamesRepo) BatchGetSessionsByTaskIDs(
+	context.Context, []string,
+) (map[string][]*models.TaskSession, error) {
+	return r.sessions, nil
+}
+
+func TestAgentSubscriptionsHandlersNameTargets(t *testing.T) {
+	watch := func(id, taskID, sessionID string, kind models.AgentSubscriptionTargetKind) *models.AgentSubscription {
+		return &models.AgentSubscription{
+			ID: id, WorkspaceID: "ws-b", SubscriberTaskID: "task-b", TargetTaskID: taskID,
+			TargetSessionID: sessionID, TargetKind: kind, TargetLabel: "stored label",
+			Status: models.AgentSubscriptionStatusActive,
+		}
+	}
+	watcher := func(id, subscriberTaskID, subscriberSessionID string) *models.AgentSubscription {
+		return &models.AgentSubscription{
+			ID: id, WorkspaceID: "ws-b", SubscriberTaskID: subscriberTaskID,
+			SubscriberSessionID: subscriberSessionID, TargetTaskID: "task-b",
+			TargetKind: models.AgentSubscriptionTargetSession, Status: models.AgentSubscriptionStatusActive,
+		}
+	}
+	rows := []*models.AgentSubscription{
+		watch("named", "task-a", "named-session", models.AgentSubscriptionTargetSession),
+		watch("unnamed", "task-a", "unnamed-session", models.AgentSubscriptionTargetSession),
+		watch("whole-task", "task-a", "", models.AgentSubscriptionTargetTask),
+		watch("foreign", "task-foreign", "foreign-session", models.AgentSubscriptionTargetSession),
+		watch("missing", "task-gone", "", models.AgentSubscriptionTargetTask),
+		watch("pull-request", "task-a", "", models.AgentSubscriptionTargetChangeRequest),
+		watcher("watched-by", "task-watcher", "watcher-session"),
+		watcher("watched-by-foreign", "task-foreign", "foreign-session"),
+	}
+	repo := subscriptionNamesRepo{
+		tasks: []*models.Task{
+			{ID: "task-a", WorkspaceID: "ws-b", Title: "Renamed task"},
+			{ID: "task-b", WorkspaceID: "ws-b", Title: "Current task"},
+			{ID: "task-watcher", WorkspaceID: "ws-b", Title: "Release coordinator"},
+			{ID: "task-foreign", WorkspaceID: "ws-other", Title: "Private title"},
+		},
+		sessions: map[string][]*models.TaskSession{
+			"task-a":       {{ID: "named-session", Name: "Reviewer"}, {ID: "unnamed-session"}},
+			"task-watcher": {{ID: "watcher-session", Name: "Release session"}},
+			"task-foreign": {{ID: "foreign-session", Name: "Private name"}},
+		},
+	}
+	type names struct {
+		title, session                             string
+		subscriberTaskTitle, subscriberSessionName string
+	}
+	for name, tc := range map[string]struct {
+		err  error
+		want map[string]names
+	}{
+		"current names": {want: map[string]names{
+			"named":      {title: "Renamed task", session: "Reviewer"},
+			"unnamed":    {title: "Renamed task"},
+			"whole-task": {title: "Renamed task"}, "foreign": {}, "missing": {}, "pull-request": {},
+			"watched-by":         {title: "Current task", subscriberTaskTitle: "Release coordinator", subscriberSessionName: "Release session"},
+			"watched-by-foreign": {title: "Current task"},
+		}},
+		"lookup failure keeps stored labels": {err: errors.New("unavailable"), want: map[string]names{
+			"named": {}, "unnamed": {}, "whole-task": {}, "foreign": {}, "missing": {}, "pull-request": {},
+			"watched-by": {}, "watched-by-foreign": {},
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			current := repo
+			current.err = tc.err
+			gin.SetMode(gin.TestMode)
+			h := newForeignSessionHandlers(t)
+			h.service = taskservice.NewService(taskservice.Repos{
+				Workspaces: &current, Tasks: &current, TaskRepos: &current, Sessions: &current,
+			}, nil, h.logger, taskservice.RepositoryDiscoveryConfig{})
+			h.orchestrator = &agentSubscriptionsHandlerOrchestrator{rows: rows}
+			router := gin.New()
+			h.registerHTTP(router)
+			recorder := performAgentSubscriptionRequest(
+				router, http.MethodGet, "/api/v1/tasks/task-b/subscriptions", "user-b",
+			)
+			require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+			var body struct {
+				Watching []*struct {
+					ID                string `json:"id"`
+					TargetLabel       string `json:"target_label"`
+					TargetTaskTitle   string `json:"target_task_title"`
+					TargetSessionName string `json:"target_session_name"`
+				} `json:"watching"`
+				WatchedBy []*struct {
+					ID                    string `json:"id"`
+					TargetLabel           string `json:"target_label"`
+					TargetTaskTitle       string `json:"target_task_title"`
+					TargetSessionName     string `json:"target_session_name"`
+					SubscriberTaskTitle   string `json:"subscriber_task_title"`
+					SubscriberSessionName string `json:"subscriber_session_name"`
+				} `json:"watched_by"`
+			}
+			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+			got := map[string]names{}
+			for _, item := range body.Watching {
+				require.Equal(t, "stored label", item.TargetLabel)
+				got[item.ID] = names{title: item.TargetTaskTitle, session: item.TargetSessionName}
+			}
+			for _, item := range body.WatchedBy {
+				require.Empty(t, item.TargetLabel)
+				got[item.ID] = names{
+					title: item.TargetTaskTitle, session: item.TargetSessionName,
+					subscriberTaskTitle:   item.SubscriberTaskTitle,
+					subscriberSessionName: item.SubscriberSessionName,
+				}
+			}
+			require.Equal(t, tc.want, got)
+		})
+	}
 }
