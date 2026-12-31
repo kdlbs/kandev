@@ -90,7 +90,8 @@ func newInstallController(t *testing.T, ag agents.Agent) (*Controller, *captureB
 // deadline expires.
 func waitForStatus(t *testing.T, ctrl *Controller, jobID string, want ...dto.InstallJobStatus) *dto.InstallJobDTO {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	// Install jobs launch real shell scripts, which start slowly on a loaded host.
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		snap, ok := ctrl.GetInstallJob(jobID)
 		if ok {
