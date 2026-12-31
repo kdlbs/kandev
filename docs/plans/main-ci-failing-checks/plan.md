@@ -49,44 +49,32 @@ Use run 52957682766's retry summary and diagnostic artifacts as the initial evid
 
 After a change, run the focused test three times with retries disabled. Keep unresolved cases visible with their original failure signature; a green retry result alone is not proof of repair.
 
-## Desktop footer preview
+## UI mocks
 
-The footer remains a single action row on desktop. The existing notice stays vertically centered with both actions.
+The [mock source](mocks.html) shows `UI-01: Desktop task-create footer`, with Before and After at the same scale. The Before view is based on the checked `origin/main` source for `task-create-dialog-host-setup-action.tsx`; the After view reflects the current wrapping row implementation. The rendered view is [UI-01](../../../apps/web/.pr-assets/mocks/main-ci-failing-checks/ui-01-desktop-task-create-footer.png).
 
-```text
-UI-01: Desktop task-create footer
-
-┌─────────────────────────────────────────────────────────────┐
-│ [Workspace hint, wrapped as needed] [Cancel] [Start task]   │
-└─────────────────────────────────────────────────────────────┘
-                         ↑ shared vertical center
-
-At short viewport: retain the existing stacked layout and keep
-the hint and both actions visible within the viewport.
-```
-
-The preview shows placement only; existing copy, wrapping, and compact phone behavior remain governed by the UI and requirement.
+The notice and both actions remain in one desktop footer row. The notice wraps without moving the actions, and its vertical center stays within 1 CSS pixel of both actions. Compact phone actions and the stacked short-viewport layout remain unchanged. This view covers AC-PLATFORM-REMOTE-CONTINUITY-005.6 and AC-PLATFORM-REMOTE-CONTINUITY-005.8.
 
 ## Current retry-only cases
 
-| Test | Initial failure evidence |
-| --- | --- |
-| `chat/copilot-skill-budget-warning.spec.ts`: one quiet status row across idle changes and reload | Expected warning text did not match the visible warning plus token count. |
-| `git/turn-changes-history-conflict.spec.ts`: hides unavailable comparison and keeps assistant reply | Waited 15 seconds for `session.turn.changes.updated` notification. |
-| `pr/pr-multi-popover.spec.ts`: active running PR wins over conflicted draft | Expected in-progress CI bubble was not visible on the first attempt. |
-| `session/agent-startup-process-diagnostics.spec.ts`: confirmed mise startup refusal | Recovery card heading was absent on the first two attempts; third passed. |
-| `session/session-error-recovery-ui.spec.ts`: automatic recovery has one owner | Expected empty changed-files panel text was absent on first attempt. |
-| `session/session-primary-removal.spec.ts`: remote removal keeps split neighbor unread | Expected session chat element was not visible on first attempt. |
-| `task/local-executor-branch-split.spec.ts`: base branch payload stays verbatim | First attempt reached the 60-second test timeout; retry passed. |
-| `task/task-pagination.spec.ts`: narrow fine-pointer List uses saved-view pagination | Expected page 1, but page 2 remained visible through the first assertion window. |
-| `ssh/cleanup-reconciliation.spec.ts`: replacement session directory and controller survive | Archive request returned 404 “task not archived” on first attempt. |
+| Test                                                                                                | Initial failure evidence                                                         |
+| --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `chat/copilot-skill-budget-warning.spec.ts`: one quiet status row across idle changes and reload    | Expected warning text did not match the visible warning plus token count.        |
+| `git/turn-changes-history-conflict.spec.ts`: hides unavailable comparison and keeps assistant reply | Waited 15 seconds for `session.turn.changes.updated` notification.               |
+| `pr/pr-multi-popover.spec.ts`: active running PR wins over conflicted draft                         | Expected in-progress CI bubble was not visible on the first attempt.             |
+| `session/agent-startup-process-diagnostics.spec.ts`: confirmed mise startup refusal                 | Recovery card heading was absent on the first two attempts; third passed.        |
+| `session/session-error-recovery-ui.spec.ts`: automatic recovery has one owner                       | Expected empty changed-files panel text was absent on first attempt.             |
+| `session/session-primary-removal.spec.ts`: remote removal keeps split neighbor unread               | Expected session chat element was not visible on first attempt.                  |
+| `task/local-executor-branch-split.spec.ts`: base branch payload stays verbatim                      | First attempt reached the 60-second test timeout; retry passed.                  |
+| `task/task-pagination.spec.ts`: narrow fine-pointer List uses saved-view pagination                 | Expected page 1, but page 2 remained visible through the first assertion window. |
+| `ssh/cleanup-reconciliation.spec.ts`: replacement session directory and controller survive          | Archive request returned 404 “task not archived” on first attempt.               |
 
 ## Tests
 
-| Acceptance criteria | Evidence |
-| --- | --- |
-| Remote continuity .8 | `apps/web/e2e/tests/task/remote-01-estimates.spec.ts`: footer center alignment and short-viewport visibility/wrapping. |
-| E2E reliability .3 | Current run retry summary identifies each passed-after-retry test by stable key, attempt status, error category, and diagnostic artifacts; work order 02 verifies the listed cases with focused no-retry runs. |
+| Acceptance criteria  | Evidence                                                                                                                                                                                                       |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Remote continuity .8 | `apps/web/e2e/tests/task/remote-01-estimates.spec.ts`: footer center alignment and short-viewport visibility/wrapping.                                                                                         |
+| E2E reliability .3   | Current run retry summary identifies each passed-after-retry test by stable key, attempt status, error category, and diagnostic artifacts; work order 02 verifies the listed cases with focused no-retry runs. |
 
 ## E2E tests
 

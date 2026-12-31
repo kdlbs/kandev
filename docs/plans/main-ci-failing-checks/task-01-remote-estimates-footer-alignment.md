@@ -40,10 +40,45 @@ Fix the desktop task-create footer alignment failure in the current main E2E run
 - The focused E2E case passes with retries disabled.
 - The notice still wraps and remains visible with both actions at the short viewport.
 
+## UI mocks
+
+The [mock source](mocks.html) and rendered [UI-01: Desktop task-create footer](../../../apps/web/.pr-assets/mocks/main-ci-failing-checks/ui-01-desktop-task-create-footer.png) show Before and After at the same scale. This view covers AC-PLATFORM-REMOTE-CONTINUITY-005.6 and AC-PLATFORM-REMOTE-CONTINUITY-005.8. The desktop notice and both actions share one row, with the notice center within 1 CSS pixel of both actions. Existing short-viewport stacking and compact phone actions stay unchanged.
+
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/web/components/task-create-dialog-footer.tsx","apps/web/components/task-create-dialog-host-setup-action.tsx","apps/web/components/task-create-dialog-short-viewport-content.tsx","apps/web/components/task-create-dialog-supporting-notice.tsx","apps/web/e2e/tests/task/remote-01-estimates-helpers.ts","apps/web/e2e/tests/task/remote-01-estimates.spec.ts","docs/specs/platform/requirements/remote-executor-continuity.md","docs/specs/platform/system-design/remote-executor-continuity.md"],"scenarios":[{"id":"desktop-footer-center","ac":["AC-PLATFORM-REMOTE-CONTINUITY-005.6","AC-PLATFORM-REMOTE-CONTINUITY-005.8"],"owner":"01-remote-estimates-footer-alignment","setup":"Open task creation at the 1440x900 desktop viewport and select a Worktree profile with a workspace hint.","action":"Measure the supporting notice, Cancel action, and launch action bounding boxes.","expected":"All three vertical centers differ by at most 1 CSS pixel; wrapped text and short-viewport placement remain intact.","check":"(cd apps/web && pnpm e2e:run --host --project chromium tests/task/remote-01-estimates.spec.ts --grep \"recovery estimates follow the selected profile without moving task controls\" --workers=1 --retries=0)","surfaces":["desktop/task-create-dialog/full-desktop","desktop/task-create-dialog/short-viewport"]}]}
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/components/task-create-dialog-footer.tsx",
+    "apps/web/components/task-create-dialog-host-setup-action.tsx",
+    "apps/web/components/task-create-dialog-short-viewport-content.tsx",
+    "apps/web/components/task-create-dialog-supporting-notice.tsx",
+    "apps/web/e2e/tests/task/remote-01-estimates-helpers.ts",
+    "apps/web/e2e/tests/task/remote-01-estimates.spec.ts",
+    "docs/specs/platform/requirements/remote-executor-continuity.md",
+    "docs/specs/platform/system-design/remote-executor-continuity.md",
+    "docs/plans/main-ci-failing-checks/mocks.html"
+  ],
+  "scenarios": [
+    {
+      "id": "desktop-footer-center",
+      "ac": [
+        "AC-PLATFORM-REMOTE-CONTINUITY-005.6",
+        "AC-PLATFORM-REMOTE-CONTINUITY-005.8"
+      ],
+      "owner": "01-remote-estimates-footer-alignment",
+      "setup": "Open task creation at the 1440x900 desktop viewport and select a Worktree profile with a workspace hint.",
+      "action": "Measure the supporting notice, Cancel action, and launch action bounding boxes.",
+      "expected": "All three vertical centers differ by at most 1 CSS pixel; wrapped text and short-viewport placement remain intact.",
+      "check": "(cd apps/web && pnpm e2e:run --host --project chromium tests/task/remote-01-estimates.spec.ts --grep \"recovery estimates follow the selected profile without moving task controls\" --workers=1 --retries=0)",
+      "surfaces": [
+        "desktop/task-create-dialog/full-desktop",
+        "desktop/task-create-dialog/short-viewport"
+      ]
+    }
+  ]
+}
 ```
 
 ## Verification
@@ -90,16 +125,18 @@ Can run independently from work order 02.
     "id": "desktop-footer-center",
     "attempt": 1,
     "observed": "The supporting notice aligns with both footer actions within 1 CSS pixel at desktop width and remains visible in the short and wrapped layouts.",
-    "revision": "7bf0bb7c590f66ddac566aea0e7ef2b4212a0ef2 with the current working-tree changes included in the input digest",
-    "digest": "4b2ef4d7392b84c9ff148014917273ff4ae0ddeccb966222dd7ce0662becad99",
+    "revision": "ec89c41705a131d987e6f71530dc41fd6e3c084e with current task-01 code and mock source included in the input digest",
+    "digest": "e6aff0ac743e267b4d90a450b7fee2fcea06770c0f09cd91c75ed752ebeb109b",
     "verdict": "pass",
     "evidence": [
-      "/home/worker/.cache/kdev-control/runs/main-ci-repair-2026-12-31/footer-e2e.log"
+      "/home/worker/.cache/kdev-control/runs/main-ci-repair-2026-12-31/footer-e2e.log",
+      "/home/worker/.cache/kdev-control/runs/main-ci-repair-2026-12-31/footer-e2e-pr-fixup.log"
     ],
     "sha256": {
       "/home/worker/.cache/kdev-control/runs/main-ci-repair-2026-12-31/footer-e2e.log": "9ccd7b5a492f67204f864b7d335935d705f6e712ae6450a2a88161685c4b4b6a",
       "apps/web/.pr-assets/remote-01-estimates-recovery-estimates-follow-the-selected-profile-without-moving-task-controls--task-picker-worktree-footer-full-desktop.png": "81b9effa442ec1f8757025090228ba8afb969527f3ab11014fa28a769a9c17b8",
-      "apps/web/.pr-assets/remote-01-estimates-recovery-estimates-follow-the-selected-profile-without-moving-task-controls--task-picker-worktree-footer-200-percent.png": "6f3d13f4930a961b7c9c61f76b60be3f5e6e3bd38786dfbc41dfdaabfea85739"
+      "apps/web/.pr-assets/remote-01-estimates-recovery-estimates-follow-the-selected-profile-without-moving-task-controls--task-picker-worktree-footer-200-percent.png": "6f3d13f4930a961b7c9c61f76b60be3f5e6e3bd38786dfbc41dfdaabfea85739",
+      "/home/worker/.cache/kdev-control/runs/main-ci-repair-2026-12-31/footer-e2e-pr-fixup.log": "283ae9f09ca4dbe42f1b032562dab568ef4e872873dc1302406cc7510e819662"
     },
     "review": {
       "desktop/task-create-dialog/full-desktop": {

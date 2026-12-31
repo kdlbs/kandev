@@ -156,10 +156,21 @@ func TestCopilotSkillBudgetSetupSignalGatesSetupReply(t *testing.T) {
 	signalPath := filepath.Join(t.TempDir(), "skill-budget-setup.signal")
 	t.Setenv(copilotSkillBudgetSetupSignalEnv, signalPath)
 	agent := &mockAgent{}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
 	released := make(chan bool, 1)
 	go func() {
-		released <- agent.waitForCopilotSkillBudgetSetupSignal(context.Background())
+		defer close(done)
+		released <- agent.waitForCopilotSkillBudgetSetupSignal(ctx)
 	}()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Error("setup signal waiter did not stop")
+		}
+	})
 	select {
 	case <-released:
 		t.Fatal("setup reply was released before the fixture signal")
