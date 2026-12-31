@@ -245,6 +245,102 @@ None.
         "visual": "The existing desktop executor row remains readable and the selected name and profile badge fit without clipping."
       }
     }
+  },
+  {
+    "id": "keyboard-toolbar",
+    "attempt": 2,
+    "revision": "c38835660a4ecd3f036b9b73a4137ab6b87cfef9",
+    "digest": "737741d5883cfb3f0ad670803456432d1c273d095df18ffb2e6bc13dd76ec51e",
+    "observed": "phone/keyboard-open: Editor 95px; Attach bottom 278 inside body bottom 285; footer bottom 368 of 385; body scrollTop 0; panned by 60px Attach top 294 and footer bottom 428; phone/keyboard-closed: Editor grew 95px to 320px and the footer inset returned",
+    "evidence": [
+      "docs/plans/mobile-new-task-writing/evidence/qa-results.json",
+      "apps/web/.pr-assets/qa6571/keyboard-toolbar-phone-keyboard-open.png",
+      "apps/web/.pr-assets/qa6571/keyboard-toolbar-phone-keyboard-closed.png"
+    ],
+    "sha256": {
+      "docs/plans/mobile-new-task-writing/evidence/qa-results.json": "c16bb00be25a6dbe0ae9c868a9f9aa8ab07db14aeb25256d69036be4985f015b",
+      "apps/web/.pr-assets/qa6571/keyboard-toolbar-phone-keyboard-open.png": "5744a875bbd5e2ad4da8c22cb8177e252bcdde8ad9ab994525dd143e71cd02eb",
+      "apps/web/.pr-assets/qa6571/keyboard-toolbar-phone-keyboard-closed.png": "45d5a7cc744632bd2c4a9320780f88b5053f07abfa3f0fb4d94f13c387c5084c"
+    },
+    "verdict": "pass",
+    "resolution": "Keyboard-open fill, wrapped attachments and Task name focus fixed in QA.",
+    "review": {
+      "phone/keyboard-open": {
+        "capture": "apps/web/.pr-assets/qa6571/keyboard-toolbar-phone-keyboard-open.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The next action is visible without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "Inspected capture: no clipping or obstruction; matches the approved mock where one exists."
+      },
+      "phone/keyboard-closed": {
+        "capture": "apps/web/.pr-assets/qa6571/keyboard-toolbar-phone-keyboard-closed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The next action is visible without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "Inspected capture: no clipping or obstruction; matches the approved mock where one exists."
+      }
+    }
+  },
+  {
+    "id": "matched-choices",
+    "attempt": 2,
+    "revision": "c38835660a4ecd3f036b9b73a4137ab6b87cfef9",
+    "digest": "737741d5883cfb3f0ad670803456432d1c273d095df18ffb2e6bc13dd76ec51e",
+    "observed": "phone/choices: Both 313x44px with identical fill, border, radius and font size; label insets 35px and 35px",
+    "evidence": [
+      "docs/plans/mobile-new-task-writing/evidence/qa-results.json",
+      "apps/web/.pr-assets/qa6571/matched-choices-phone-choices.png"
+    ],
+    "sha256": {
+      "docs/plans/mobile-new-task-writing/evidence/qa-results.json": "c16bb00be25a6dbe0ae9c868a9f9aa8ab07db14aeb25256d69036be4985f015b",
+      "apps/web/.pr-assets/qa6571/matched-choices-phone-choices.png": "aadb0542ac8ddf414169062cdad7368e66122e57754bf6b1fefcfe62f4048248"
+    },
+    "verdict": "pass",
+    "resolution": "Workflow label alignment, size and dark-theme fill fixed in QA.",
+    "review": {
+      "phone/choices": {
+        "capture": "apps/web/.pr-assets/qa6571/matched-choices-phone-choices.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The next action is visible without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "Inspected capture: no clipping or obstruction; matches the approved mock where one exists."
+      }
+    }
+  },
+  {
+    "id": "executor-label",
+    "attempt": 2,
+    "revision": "c38835660a4ecd3f036b9b73a4137ab6b87cfef9",
+    "digest": "737741d5883cfb3f0ad670803456432d1c273d095df18ffb2e6bc13dd76ec51e",
+    "observed": "phone/choices: Equal label omitted (trigger \"Worktree\"); for a long profile name the Worktree badge is whole and the name truncates; desktop/dialog: Equal label omitted (trigger \"Worktree\"); for a long profile name the Worktree badge is whole and the name truncates",
+    "evidence": [
+      "docs/plans/mobile-new-task-writing/evidence/qa-results.json",
+      "apps/web/.pr-assets/qa6571/executor-label-phone-choices.png",
+      "apps/web/.pr-assets/qa6571/executor-label-desktop-dialog.png"
+    ],
+    "sha256": {
+      "docs/plans/mobile-new-task-writing/evidence/qa-results.json": "c16bb00be25a6dbe0ae9c868a9f9aa8ab07db14aeb25256d69036be4985f015b",
+      "apps/web/.pr-assets/qa6571/executor-label-phone-choices.png": "c3b10baaec09561bf27f4e0a94238b88764011fa3f40d2cee4423294e8096e21",
+      "apps/web/.pr-assets/qa6571/executor-label-desktop-dialog.png": "79a18952a2ed1bca308fc9717bee618e8aae98242f285d0d49b00da44b9e87f9"
+    },
+    "verdict": "pass",
+    "resolution": "Inputs changed by QA fixes; rechecked.",
+    "review": {
+      "phone/choices": {
+        "capture": "apps/web/.pr-assets/qa6571/executor-label-phone-choices.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The next action is visible without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "Inspected capture: no clipping or obstruction; matches the approved mock where one exists."
+      },
+      "desktop/dialog": {
+        "capture": "apps/web/.pr-assets/qa6571/executor-label-desktop-dialog.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The next action is visible without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "Inspected capture: no clipping or obstruction; matches the approved mock where one exists."
+      }
+    }
   }
 ]
 ```

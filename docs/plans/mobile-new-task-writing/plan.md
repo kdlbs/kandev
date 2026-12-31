@@ -78,6 +78,9 @@ E2E uses the Board command-palette entry point.
 Known gap: the simulated visual viewport does not reproduce the iOS Safari
 keyboard and accessory bar. Real iOS remains untested.
 
+Review and QA rechecked every scenario after its fixes; see
+`evidence/qa-results.json` and the second attempt in each work order.
+
 ## Decisions
 
 - 2026-12-31, Review and QA, under the approved `AC-UI-MOBILE-TASK-LAYOUT-003.2`

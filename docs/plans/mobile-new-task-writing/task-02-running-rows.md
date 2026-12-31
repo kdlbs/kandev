@@ -127,6 +127,32 @@ None.
         "visual": "Compared with UI-03, the green leading spinner and single workflow-context line retain the compact row hierarchy without a duplicate running label. This E2E workflow names its start step In Progress, so that visible text is the workflow step."
       }
     }
+  },
+  {
+    "id": "running-row",
+    "attempt": 2,
+    "revision": "c38835660a4ecd3f036b9b73a4137ab6b87cfef9",
+    "digest": "aee94fe16472331607fd435cc2de2e30b66ef155a30f6cb7d238f2eb65f79a69",
+    "observed": "phone/list: Running row reads \"Review contributor PR impl | In Progress | just now\" with no activity line; spinner named \"In progress on <span role=img>\"",
+    "evidence": [
+      "docs/plans/mobile-new-task-writing/evidence/qa-results.json",
+      "apps/web/.pr-assets/qa6571/running-row-phone-list.png"
+    ],
+    "sha256": {
+      "docs/plans/mobile-new-task-writing/evidence/qa-results.json": "c16bb00be25a6dbe0ae9c868a9f9aa8ab07db14aeb25256d69036be4985f015b",
+      "apps/web/.pr-assets/qa6571/running-row-phone-list.png": "2c532209f05991ba54cfb4c057a5133f95b792638d177e95a07b0f6fb0ff934b"
+    },
+    "verdict": "pass",
+    "resolution": "Inputs changed; rechecked.",
+    "review": {
+      "phone/list": {
+        "capture": "apps/web/.pr-assets/qa6571/running-row-phone-list.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The next action is visible without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "Inspected capture: no clipping or obstruction; matches the approved mock where one exists."
+      }
+    }
   }
 ]
 ```

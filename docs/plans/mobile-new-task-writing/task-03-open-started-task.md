@@ -226,11 +226,98 @@ None.
     "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d plus dirty worktree inputs",
     "digest": "24a134b1509249945f09d42a8f46a96fb88066ea81346d28d244da26204e7569",
     "observed": "Queued starts and recovered submissions preserve the startedAgent decision in success metadata; create-only reports false. The focused four-file suite passed all 117 tests.",
-    "evidence": ["docs/plans/mobile-new-task-writing/evidence/implement-results.json"],
+    "evidence": [
+      "docs/plans/mobile-new-task-writing/evidence/implement-results.json"
+    ],
     "sha256": {
       "docs/plans/mobile-new-task-writing/evidence/implement-results.json": "7e7ffc4708f24b58272b3edb4600caa4e3b1b4a2fef2c820043633176930aaf3"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "start-opens",
+    "attempt": 2,
+    "revision": "c38835660a4ecd3f036b9b73a4137ab6b87cfef9",
+    "digest": "d5d79089f607163074cba4a63d8da3ed6b894cb619ede2f5d8dbeffda52fc8ac",
+    "observed": "phone/list: plan mode: opened /t/9554dff9, Back to /tasks, one task, no dialog; agent start: opened /t/0da7aa79, Back to /tasks, one task, no dialog; desktop/board: plan mode: opened /t/7b98aa4f, Back to /, one task, no dialog; agent start: opened /t/40fd4382, Back to /, one task, no dialog",
+    "evidence": [
+      "docs/plans/mobile-new-task-writing/evidence/qa-results.json",
+      "apps/web/.pr-assets/qa6571/start-opens-phone-list.png",
+      "apps/web/.pr-assets/qa6571/start-opens-desktop-board.png"
+    ],
+    "sha256": {
+      "docs/plans/mobile-new-task-writing/evidence/qa-results.json": "c16bb00be25a6dbe0ae9c868a9f9aa8ab07db14aeb25256d69036be4985f015b",
+      "apps/web/.pr-assets/qa6571/start-opens-phone-list.png": "b9c298da8425dcffdcbaa1e4b4d0aa7fadca6c482e097ef66265158173d6aa09",
+      "apps/web/.pr-assets/qa6571/start-opens-desktop-board.png": "a1eaee5322a00743aab14d5ecf29981f9800dd12adb66e14a4ed370b9cb3764e"
+    },
+    "verdict": "pass",
+    "resolution": "Specs that expected to stay on the List updated; rechecked.",
+    "review": {
+      "phone/list": {
+        "capture": "apps/web/.pr-assets/qa6571/start-opens-phone-list.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The next action is visible without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "Inspected capture: no clipping or obstruction; matches the approved mock where one exists."
+      },
+      "desktop/board": {
+        "capture": "apps/web/.pr-assets/qa6571/start-opens-desktop-board.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The next action is visible without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "Inspected capture: no clipping or obstruction; matches the approved mock where one exists."
+      }
+    }
+  },
+  {
+    "id": "stays",
+    "attempt": 2,
+    "revision": "c38835660a4ecd3f036b9b73a4137ab6b87cfef9",
+    "digest": "d5d79089f607163074cba4a63d8da3ed6b894cb619ede2f5d8dbeffda52fc8ac",
+    "observed": "phone/list: auto-focus off start: stayed on /tasks, task listed; create without agent: stayed on /tasks, task listed; desktop/board: auto-focus off start: stayed on /, task listed; create without agent: stayed on /, task listed",
+    "evidence": [
+      "docs/plans/mobile-new-task-writing/evidence/qa-results.json",
+      "apps/web/.pr-assets/qa6571/stays-phone-list.png",
+      "apps/web/.pr-assets/qa6571/stays-desktop-board.png"
+    ],
+    "sha256": {
+      "docs/plans/mobile-new-task-writing/evidence/qa-results.json": "c16bb00be25a6dbe0ae9c868a9f9aa8ab07db14aeb25256d69036be4985f015b",
+      "apps/web/.pr-assets/qa6571/stays-phone-list.png": "5ffc19663a32641e942e3f9f39b212bcb9247c11a08d5b992b471bf80a157a3b",
+      "apps/web/.pr-assets/qa6571/stays-desktop-board.png": "0b7ec3a36ebe755ba7b442b3ae744ac790b954cce65db011ce87e77356689826"
+    },
+    "verdict": "pass",
+    "resolution": "Inputs changed; rechecked.",
+    "review": {
+      "phone/list": {
+        "capture": "apps/web/.pr-assets/qa6571/stays-phone-list.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The next action is visible without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "Inspected capture: no clipping or obstruction; matches the approved mock where one exists."
+      },
+      "desktop/board": {
+        "capture": "apps/web/.pr-assets/qa6571/stays-desktop-board.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The next action is visible without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "Inspected capture: no clipping or obstruction; matches the approved mock where one exists."
+      }
+    }
+  },
+  {
+    "id": "metadata",
+    "attempt": 2,
+    "revision": "c38835660a4ecd3f036b9b73a4137ab6b87cfef9",
+    "digest": "d5d79089f607163074cba4a63d8da3ed6b894cb619ede2f5d8dbeffda52fc8ac",
+    "observed": "Test Files 4 passed (4) Tests 117 passed (117)",
+    "evidence": [
+      "docs/plans/mobile-new-task-writing/evidence/qa-results.json"
+    ],
+    "sha256": {
+      "docs/plans/mobile-new-task-writing/evidence/qa-results.json": "c16bb00be25a6dbe0ae9c868a9f9aa8ab07db14aeb25256d69036be4985f015b"
+    },
+    "verdict": "pass",
+    "resolution": "Inputs changed; unit tests rerun."
   }
 ]
 ```
