@@ -133,32 +133,34 @@ func copyPageUndo(p *cardPageUndo) *cardPageUndo {
 }
 
 type cardEntry struct {
-	ID       string        `json:"id"`
-	Current  *CardVersion  `json:"current,omitempty"`
-	Previous *CardVersion  `json:"previous,omitempty"`
-	CanUndo  bool          `json:"canUndo"`
-	Revision uint64        `json:"revision"`
-	Pending  *cardPending  `json:"pending,omitempty"`
-	Last     *CardOutcome  `json:"last,omitempty"`
-	Session  string        `json:"session"`
-	Changed  uint64        `json:"changed"`
-	Page     bool          `json:"page,omitempty"`
-	PageUndo *cardPageUndo `json:"pageUndo,omitempty"`
+	ID       string                     `json:"id"`
+	Current  *CardVersion               `json:"current,omitempty"`
+	Previous *CardVersion               `json:"previous,omitempty"`
+	CanUndo  bool                       `json:"canUndo"`
+	Revision uint64                     `json:"revision"`
+	Pending  *cardPending               `json:"pending,omitempty"`
+	Last     *CardOutcome               `json:"last,omitempty"`
+	Session  string                     `json:"session"`
+	Changed  uint64                     `json:"changed"`
+	Page     bool                       `json:"page,omitempty"`
+	PageUndo *cardPageUndo              `json:"pageUndo,omitempty"`
+	Saved    map[string]json.RawMessage `json:"saved,omitempty"`
 }
 
 // cardRecord is the working view of the author's single card. The JSON tags
 // also read the legacy card.json snapshot produced by older builds.
 type cardRecord struct {
-	Owner    draftOwner    `json:"owner"`
-	Revision uint64        `json:"revision"`
-	Current  *CardVersion  `json:"current,omitempty"`
-	Previous *CardVersion  `json:"previous,omitempty"`
-	CanUndo  bool          `json:"canUndo"`
-	Pending  *cardPending  `json:"pending,omitempty"`
-	Last     *CardOutcome  `json:"last,omitempty"`
-	Page     bool          `json:"page,omitempty"`
-	PageUndo *cardPageUndo `json:"pageUndo,omitempty"`
-	Receipts []cardReceipt `json:"receipts,omitempty"`
+	Owner    draftOwner                 `json:"owner"`
+	Revision uint64                     `json:"revision"`
+	Current  *CardVersion               `json:"current,omitempty"`
+	Previous *CardVersion               `json:"previous,omitempty"`
+	CanUndo  bool                       `json:"canUndo"`
+	Pending  *cardPending               `json:"pending,omitempty"`
+	Last     *CardOutcome               `json:"last,omitempty"`
+	Page     bool                       `json:"page,omitempty"`
+	PageUndo *cardPageUndo              `json:"pageUndo,omitempty"`
+	Saved    map[string]json.RawMessage `json:"saved,omitempty"`
+	Receipts []cardReceipt              `json:"receipts,omitempty"`
 	// Approvals outlives Undo, so returning to a card does not ask again.
 	Approvals []cardApproval `json:"approvals,omitempty"`
 
@@ -252,7 +254,7 @@ func entryFromRecord(r *cardRecord) cardEntry {
 		ID: id, Current: r.Current, Previous: r.Previous, CanUndo: r.CanUndo,
 		Revision: r.Revision, Pending: r.Pending, Last: r.Last,
 		Session: r.session, Changed: r.changed,
-		Page: r.Page, PageUndo: copyPageUndo(r.PageUndo),
+		Page: r.Page, PageUndo: copyPageUndo(r.PageUndo), Saved: cloneCardSaved(r.Saved),
 	}
 }
 
@@ -279,6 +281,7 @@ func (r *cardRecord) selectEntry(i int) {
 	r.Revision, r.Current, r.Previous = entry.Revision, entry.Current, entry.Previous
 	r.CanUndo, r.Pending, r.Last = entry.CanUndo, entry.Pending, entry.Last
 	r.Page, r.PageUndo = entry.Page, copyPageUndo(entry.PageUndo)
+	r.Saved = cloneCardSaved(entry.Saved)
 	r.session, r.changed, r.hasEntry = entry.Session, entry.Changed, true
 }
 
