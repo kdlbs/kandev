@@ -1643,7 +1643,7 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 
 	// Success — update execution state without restarting process
 	if err := m.executionStore.WithLock(executionID, func(exec *AgentExecution) {
-		exec.setACPSessionID(newSessionID)
+		exec.setCreatedACPSessionID(newSessionID)
 		exec.needsResumeContext = false
 		exec.resumeContextInjected = false
 
@@ -2578,7 +2578,7 @@ func (m *Manager) initializeACPSessionForRestart(
 		return fmt.Errorf("ACP session initialization failed: %w", err)
 	}
 
-	execution.setACPSessionID(result.SessionID)
+	execution.setCreatedACPSessionID(result.SessionID)
 	if captured {
 		execution.withStartupAttempt(mcpStartupGeneration, func(string) {
 			m.recordAcceptedMCPSetupOperation(ctx, execution, setup, revision, result.AttachmentAttemptID)
