@@ -64,8 +64,8 @@ evidence and isolation requirements remain authoritative.
   failures, skips and reasons. A failed, cancelled or incomplete suite shall not
   be reported as passing.
 - **AC-PLATFORM-BACKEND-TESTS-003.3:** Verification shall preserve live Kandev
-  processes and data, remove inherited `KANDEV_*` and `npm_config_*` settings
-  from child test runs except explicit test and diagnostic opt-ins, use owned
+  processes and data, on macOS remove inherited `KANDEV_*` and `npm_config_*`
+  settings from child test runs except explicit test and diagnostic opt-ins, use owned
   scratch and remove only owned resources.
   Full suites shall not run concurrently on the same host.
 

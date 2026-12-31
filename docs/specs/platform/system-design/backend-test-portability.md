@@ -80,11 +80,10 @@ on the recorded main revision.
   `durableStateHasNestedMount` returns true. Cover refusal on those hosts and
   retain Linux deletion coverage; do not remove its mount protection.
 
-The missing-checkout recovery path using `/dev/fd/3` is a suspected application
-bug, not a fixture correction. Keep its regression enabled. Report a current-main
-reproduction, affected callers and safety constraints before proposing changes
-in the owning workspace design. Do not replace descriptor pinning with an
-unchecked lexical path. This plan grants no blanket production repair authority.
+Missing-checkout recovery enters its pinned directory with `fchdir` through the
+`gitinit` helper on macOS, because `/bin/sh` cannot change into `/dev/fd`. The
+[worktree metadata recovery design](../../tasks/system-design/worktree-metadata-recovery.md)
+owns that boundary. Do not replace descriptor pinning with a lexical path.
 
 ## Measurement, isolation and failure reporting
 

@@ -34,7 +34,7 @@ func TestInDirectoryKeepsPreparedEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EvalSymlinks: %v", err)
 	}
-	if got := strings.Fields(string(output)); len(got) != 2 || got[0] != want || got[1] != "from-command" {
+	if got := strings.Split(strings.TrimRight(string(output), "\n"), "\n"); len(got) != 2 || got[0] != want || got[1] != "from-command" {
 		t.Fatalf("output = %q, want %q and the command environment only", output, want)
 	}
 }
