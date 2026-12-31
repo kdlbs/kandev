@@ -29,13 +29,11 @@ afterEach(() => {
 });
 
 describe("MobilePluginRow", () => {
-  it("marks the active card-page row as the current page with the shared subtle look", () => {
+  it("marks the active card-page row as the current page", () => {
     pathname = "/pages/chat-1";
     render(<MobilePluginRow node={PAGE_NODE} href="/pages/chat-1" onNavigate={() => {}} />);
 
     const row = screen.getByTestId("mobile-plugin-nav-item-chat-1");
     expect(row.getAttribute("aria-current")).toBe("page");
-    expect(row.className).toContain("border-primary/40");
-    expect(row.className).toContain("bg-accent");
   });
 });

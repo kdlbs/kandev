@@ -14,7 +14,6 @@ import { useStaticDestinations } from "@/hooks/use-app-destinations";
 import { useOfficeModeState } from "@/hooks/use-in-office";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { usePathname } from "@/lib/routing/client-router";
-import { cn } from "@/lib/utils";
 import {
   useSidebarLayoutNavigation,
   type SidebarAutomationData,
@@ -149,10 +148,7 @@ export function MobilePluginRow({
     <Button
       asChild
       variant="outline"
-      className={cn(
-        "h-11 w-full cursor-pointer justify-start gap-3 px-3",
-        current && "border-primary/40 bg-accent",
-      )}
+      className="h-11 w-full cursor-pointer justify-start gap-3 px-3 aria-[current=page]:bg-primary/10 dark:aria-[current=page]:bg-primary/10"
     >
       <Link
         href={href}
