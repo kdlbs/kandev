@@ -5,6 +5,8 @@ import { login } from "../../helpers/auth";
 import {
   RENDER_CRASH_SOURCE,
   applyDraft,
+  assertSeededFakeCompilerOnly,
+  expectLocatedTypeDiagnostic,
   brokenCheck,
   cardPost,
   checkSource,
@@ -90,6 +92,7 @@ test.describe.serial("private chat card solo desktop", () => {
       );
       expect(broken.ok).toBe(false);
       expect(broken.diagnostics?.length ?? 0).toBeGreaterThan(0);
+      expectLocatedTypeDiagnostic(broken.diagnostics);
       const afterBroken = await getCardState(context, backend, workspace.workspaceId);
       expect(afterBroken.card?.title).toBe(RENAMED);
       expect(afterBroken.card?.digest).toBe(renamed.card?.digest);
@@ -201,6 +204,7 @@ test.describe.serial("private chat card solo desktop", () => {
       await expect(panel.getByRole("button", { name: "Open chat" })).toBeVisible();
       await expect(panel.getByText("mock-fast", { exact: true })).toBeVisible();
       await expect(page.locator("html")).toHaveClass(/dark/);
+      assertSeededFakeCompilerOnly(backend);
     } finally {
       await context.close();
     }
@@ -262,6 +266,7 @@ test.describe.serial("private chat card solo desktop", () => {
       });
       await expect(otherPanel.getByRole("button", { name: "Back to chat" })).toBeVisible();
       await otherPage.close();
+      assertSeededFakeCompilerOnly(backend);
     } finally {
       await context.close();
     }

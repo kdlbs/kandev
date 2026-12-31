@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import type { BackendContext } from "../fixtures/backend";
 import type { ChatCardState } from "../../lib/plugins/chat-card-types";
@@ -17,6 +19,88 @@ export type SoloChat = {
 };
 
 const SETTLED = new Set(["IDLE", "WAITING_FOR_INPUT", "COMPLETED", "FAILED", "CANCELLED"]);
+
+const FAKE_COMPILER_VERSION = "7.1.2";
+const FAKE_COMPILER_MARKER = "# kandev-e2e-fake-compiler";
+const COMPILER_FIXTURES = path.resolve(__dirname, "../fixtures/chat-plugin-compiler");
+
+function platformArch(): string {
+  if (process.arch === "x64") return "x64";
+  if (process.arch === "arm64") return "arm64";
+  return process.arch;
+}
+
+function npmPlatform(): string {
+  const os = process.platform === "win32" ? "win32" : process.platform;
+  return `${os}-${platformArch()}`;
+}
+
+function compilerRoot(backend: BackendContext): string {
+  return path.join(backend.tmpDir, ".kandev", "plugins", ".compiler");
+}
+
+function fakeCompilerScript(): string {
+  const starter = fs.readFileSync(path.join(COMPILER_FIXTURES, "starter-view.js"), "utf8");
+  const crash = fs.readFileSync(path.join(COMPILER_FIXTURES, "render-crash-view.js"), "utf8");
+  const write = (fixture: string) =>
+    [
+      "    /bin/mkdir -p out",
+      '    while IFS= read -r jsline || [ -n "$jsline" ]; do',
+      "      printf '%s\\n' \"$jsline\"",
+      "    done > out/view.js <<'__KANDEV_E2E_JS__'",
+      fixture.replace(/\n$/, ""),
+      "__KANDEV_E2E_JS__",
+    ].join("\n");
+  return [
+    "#!/bin/sh",
+    FAKE_COMPILER_MARKER,
+    'src=""',
+    'while IFS= read -r line || [ -n "$line" ]; do',
+    '  src="$src',
+    '$line"',
+    "done < view.tsx",
+    'case "$src" in',
+    "  *'variant=\"loud\"'*)",
+    "    printf '%s\\n' 'view.tsx(8,20): error TS2322: Type loud is not assignable to type BadgeVariant.' >&2",
+    "    exit 1",
+    "    ;;",
+    "  *boom.call*)",
+    write(crash),
+    "    exit 0",
+    "    ;;",
+    "esac",
+    write(starter),
+    "exit 0",
+    "",
+  ].join("\n");
+}
+
+/** Seeds the compiler location with a deterministic fake so checks never use the network. */
+export function installFakeCompiler(backend: BackendContext): void {
+  if (process.env.KANDEV_E2E_REAL_TSC === "1") return;
+  const platform = npmPlatform();
+  const libDir = path.join(
+    compilerRoot(backend),
+    `typescript-${FAKE_COMPILER_VERSION}-${platform}`,
+    "lib",
+  );
+  fs.mkdirSync(libDir, { recursive: true, mode: 0o700 });
+  const binary = path.join(libDir, process.platform === "win32" ? "tsc.exe" : "tsc");
+  fs.writeFileSync(binary, fakeCompilerScript(), { mode: 0o700 });
+  fs.chmodSync(binary, 0o700);
+}
+
+/** Proves the seeded fake compiler was reused and nothing was downloaded. */
+export function assertSeededFakeCompilerOnly(backend: BackendContext): void {
+  if (process.env.KANDEV_E2E_REAL_TSC === "1") return;
+  const root = compilerRoot(backend);
+  const expected = `typescript-${FAKE_COMPILER_VERSION}-${npmPlatform()}`;
+  expect(fs.readdirSync(root)).toEqual([expected]);
+  const binary = path.join(root, expected, "lib", process.platform === "win32" ? "tsc.exe" : "tsc");
+  expect(fs.lstatSync(binary).isFile()).toBe(true);
+  expect(fs.lstatSync(binary).mode & 0o777).toBe(0o700);
+  expect(fs.readFileSync(binary, "utf8")).toContain(FAKE_COMPILER_MARKER);
+}
 
 export async function setupSoloAdmin(
   context: BrowserContext,
@@ -137,6 +221,7 @@ export async function createSoloChat(
   workspaceId: string,
   profileId: string,
 ): Promise<SoloChat> {
+  installFakeCompiler(backend);
   const created = await context.request.post(
     `${backend.baseUrl}/api/v1/workspaces/${workspaceId}/quick-chat`,
     {
@@ -414,4 +499,15 @@ export async function sendChatMessage(dialog: Locator, page: Page, text: string)
   await expect(dialog.getByTestId("submit-message-button")).toBeEnabled({ timeout: 15_000 });
   await dialog.getByTestId("submit-message-button").click();
   await expect(editor).toHaveText("", { timeout: 15_000 });
+}
+
+export function expectLocatedTypeDiagnostic(diagnostics: unknown[] | undefined): void {
+  expect(diagnostics?.[0]).toMatchObject({
+    code: "TS2322",
+    file: "view.tsx",
+    phase: "type",
+  });
+  const first = diagnostics?.[0] as { line?: number; column?: number } | undefined;
+  expect(first?.line ?? 0).toBeGreaterThan(0);
+  expect(first?.column ?? 0).toBeGreaterThan(0);
 }
