@@ -4361,8 +4361,8 @@
           "writable": true,
           "validator": "user-settings",
           "authority": "user.self",
-          "change_timing": "future_views",
-          "settings_href": "/settings/preferences"
+          "change_timing": "immediate",
+          "settings_href": "/settings/preferences/task-behavior?tab=conversation#setting-medium-priority-icon"
         },
         {
           "key": "user_settings.agent_generated_task_titles",

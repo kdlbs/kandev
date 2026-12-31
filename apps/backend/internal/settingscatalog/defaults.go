@@ -655,6 +655,9 @@ func userSettingsDomain() DomainDescriptor {
 			field.SettingsHref = "/settings/preferences/layouts?tab=sidebar"
 			field.DefaultBehavior = "simple for new users; compact for existing users without a saved value"
 			field.Schema = map[string]any{"type": "string", "enum": []string{"simple", "compact"}}
+		case "show_medium_priority_icon":
+			field.SettingsHref = "/settings/preferences/task-behavior?tab=conversation#setting-medium-priority-icon"
+			field.ChangeTiming = "immediate"
 		case "unread_task_dot_hide_delay_seconds":
 			field.DefaultBehavior = "2 seconds"
 			field.Schema = map[string]any{"type": "integer", "minimum": 0, "maximum": 60}

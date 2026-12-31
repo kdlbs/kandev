@@ -95,11 +95,11 @@ run with the default setting and stay as controls.
 
 ## Verification results
 
-- 37,730 web tests passed, with typecheck, lint and locale checks. 28 more failed on this
-  machine without touching this change: 4 expect the UTC time zone and pass with
-  `TZ=UTC`, the other 24 fail the same way on the base commit.
-- The Go tests for the user, settings catalog and boot packages passed, without the
-  PostgreSQL variants.
+- 37,737 web tests passed, with typecheck, lint and locale checks. 24 more failed on this
+  machine the same way as on the base commit.
+- The Go tests for the user, settings catalog and boot packages passed, except two usage
+  history tests in the boot package that fail the same way on the base commit. The
+  PostgreSQL variants did not run.
 - Two new browser tests passed, one on desktop and one on the emulated phone. The existing
   priority, task list, sidebar and Task Behavior tests passed as controls: 33 on desktop
   and 19 on the emulated phone.

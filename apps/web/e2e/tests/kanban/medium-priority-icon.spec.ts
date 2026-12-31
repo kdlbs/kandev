@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { waitForHttp } from "../../helpers/causal-waits";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
 
@@ -38,7 +39,9 @@ test("medium tasks show an icon everywhere once the user turns it on", async ({
       caption: "The setting in Task Behavior, off by default",
     });
     const save = testPage.getByTestId("settings-floating-save");
+    const stored = waitForHttp(testPage, "PATCH", /\/api\/v1\/user\/settings$/);
     await save.getByRole("button", { name: "Save changes" }).click();
+    await stored;
     await expect(save).not.toBeVisible();
 
     await kanban.goto();

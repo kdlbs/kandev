@@ -176,9 +176,9 @@ UI-02
 Run from the repository root.
 
 ```bash
-(cd apps/web && for part in 1 2 3 4; do pnpm exec vitest run --shard=$part/4; done)
+(cd apps/web && for part in 1 2 3 4; do pnpm exec vitest run --shard=$part/4 || exit $?; done)
 (cd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check)
-(cd apps/backend && go test ./internal/user/... ./internal/settingscatalog/... ./internal/backendapp/... && go run ./cmd/settings-catalog --check)
+(cd apps/backend && go test -trimpath ./internal/user/... ./internal/settingscatalog/... ./internal/backendapp/... && go run ./cmd/settings-catalog --check)
 (cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project chromium e2e/tests/kanban/medium-priority-icon.spec.ts -- --retries=0)
 (cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/kanban/mobile-medium-priority-icon.spec.ts -- --retries=0)
 (cd apps/web && pnpm e2e:run --host --reuse-build --shards 2 --project chromium e2e/tests/kanban/task-priority.spec.ts e2e/tests/task/task-list.spec.ts e2e/tests/settings/task-behavior-concise-help.spec.ts e2e/tests/task/sidebar-layout.spec.ts -- --retries=0)
@@ -311,6 +311,110 @@ None.
         "visual": "The icon sits beside the title and the row keeps its height and actions."
       }
     }
+  },
+  {
+    "id": "stored-setting",
+    "attempt": 2,
+    "revision": "cc59532788 + working tree",
+    "digest": "10532bba9c339cab56e2800319de38de485e0dd674c857c695c89281070fc2d5",
+    "command": "cd apps/backend && go test -trimpath ./internal/user/... ./internal/settingscatalog/... ./internal/backendapp/... ; go run -trimpath ./cmd/settings-catalog --check && golangci-lint run ./internal/user/... ./internal/settingscatalog/...\ncd apps/web && TZ=UTC pnpm exec vitest run --maxWorkers=3 --shard=1/4 # and 2/4, 3/4, 4/4",
+    "observed": "The setting is off without a stored value, survives a reload and reaches the page through the boot state and the live update. A late answer to an own save no longer replaces a newer value, and an edit made during a save stays. The settings catalog check and the Go lint passed. The Go tests passed except two usage history tests in backendapp, TestUsageHistoryToggleOffStopsWritesAndKeepsErasure and TestUsageHistoryToggleReenableCatchesUpOffPeriodWork, which fail the same way on the base commit. They also failed in attempt 1, and its entry does not say so. The PostgreSQL variants did not run here. 37,737 web tests passed. 24 more failed on this machine the same way as on the base commit. After that run, two repeated texts in the test file of the setting became constants, and that file ran again: 5 passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/go.log",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/go-base.log",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/go-check.log",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web-setting.log",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web1.log",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web2.log",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web3.log",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web4.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/go.log": "b85bf076e00293cd1aaa33f3ed0ad22f5f18d7c1b8488a1e102c71e6e9a8338c",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/go-base.log": "2b0f2b9f527160dabe6e17259e29bcfd40ae00afe5efdeaa813980af8d436b9d",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/go-check.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web-setting.log": "b17b463763406e45d20fdc7239878aa4bff05af111af51af60d588c4fb793ad6",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web1.log": "e015f92e2c51a9afc1e4826c3f7a226091f990156ddb20397aa703172481a532",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web2.log": "046fb47ddae83863742a95e883dee723f4c39155ab559caea895d5e04e41383d",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web3.log": "7ddb7dc6d7e1dfe0b3c71fdb6a4474b46b79675cffb1b9226cd69cb98899b3d7",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web4.log": "4c73576181f8d44a5e1a2cc2f09cfa3b3553a6d7075fec9605b3bfb0ba826ac5"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "After a review, the switch keeps a newer value and an edit made during a save, the setting has a direct link in the settings catalog, and the browser tests wait for the save. All checks ran again on the final code."
+  },
+  {
+    "id": "icon-by-setting",
+    "attempt": 2,
+    "revision": "cc59532788 + working tree",
+    "digest": "10532bba9c339cab56e2800319de38de485e0dd674c857c695c89281070fc2d5",
+    "command": "cd apps/web && TZ=UTC pnpm exec vitest run --maxWorkers=3 --shard=1/4 # and 2/4, 3/4, 4/4\ncd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check",
+    "observed": "Medium showed its icon with the setting on and nothing with it off. Critical, high and low kept theirs, and a missing or unknown priority showed nothing. Typecheck, lint and locale checks passed. 37,737 web tests passed. 24 more failed on this machine the same way as on the base commit.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web1.log",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web2.log",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web3.log",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web4.log",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/static.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web1.log": "e015f92e2c51a9afc1e4826c3f7a226091f990156ddb20397aa703172481a532",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web2.log": "046fb47ddae83863742a95e883dee723f4c39155ab559caea895d5e04e41383d",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web3.log": "7ddb7dc6d7e1dfe0b3c71fdb6a4474b46b79675cffb1b9226cd69cb98899b3d7",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/web4.log": "4c73576181f8d44a5e1a2cc2f09cfa3b3553a6d7075fec9605b3bfb0ba826ac5",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/static.log": "e0ee87898c98d4ad2017425d018268cbd2df0a0f7a7f0caac1186bb89b89b914"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "After a review, the switch keeps a newer value and an edit made during a save, the setting has a direct link in the settings catalog, and the browser tests wait for the save. All checks ran again on the final code."
+  },
+  {
+    "id": "turn-it-on",
+    "attempt": 2,
+    "revision": "cc59532788 + working tree",
+    "digest": "10532bba9c339cab56e2800319de38de485e0dd674c857c695c89281070fc2d5",
+    "command": "cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project chromium e2e/tests/kanban/medium-priority-icon.spec.ts -- --retries=0\ncd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/kanban/mobile-medium-priority-icon.spec.ts -- --retries=0\ncd apps/web && pnpm e2e:run --host --reuse-build --shards 2 --project chromium e2e/tests/kanban/task-priority.spec.ts e2e/tests/task/task-list.spec.ts e2e/tests/settings/task-behavior-concise-help.spec.ts e2e/tests/task/sidebar-layout.spec.ts -- --retries=0\ncd apps/web && pnpm e2e:run --host --reuse-build --shards 2 --project mobile-chrome e2e/tests/kanban/mobile-task-priority.spec.ts e2e/tests/task/mobile-sidebar-task-actions.spec.ts -- --retries=0",
+    "observed": "Turning the setting on showed the icon on the board, in the sidebar, in the task list and in the phone task switcher, also after a reload. The control files passed: 33 tests on desktop and 19 on the emulated phone.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/e2e-desktop.log",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/e2e-phone.log",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/control-desktop.log",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/control-phone.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/e2e-desktop.log": "ef96f963874b61b30fc69cc6cbba38a9422dd8e3f22173b2bd34b72bbb51a168",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/e2e-phone.log": "2e5cf0ce5f08b3f47047a6e57787f94a10e3f84ce71a99a676a95bf86f478b43",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/control-desktop.log": "7ac4cdfbbb50a715413f8461b9cfedf0014083b3d0b7b8f85f34d0270ca3926d",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/control-phone.log": "6890d117973cdd6646c2f40c83179344a38edc2b0e148b1885e96fdf6058eeeb",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/desktop-setting.png": "6aabd83f881c5ca950efa5756992ae6e8f3a11b3da07778dfb5f455ef4a9966c",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/desktop-board.png": "2d64bc261ebc33eb7ce99bb00c256d97b1789860281b103c0a3eaa483a403e89",
+      "~/.cache/kdev-control/runs/medium-priority-icon/a2/phone-switcher.png": "5f90b8ffb105e2b931cb016c76a09ae9b4dbe72cea742d04159b57eb74537d7c"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/setting": {
+        "capture": "~/.cache/kdev-control/runs/medium-priority-icon/a2/desktop-setting.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One switch in the existing list, with one line of help.",
+        "visual_verdict": "pass",
+        "visual": "The row lines up with the rows around it and the text stays on one line."
+      },
+      "desktop/board": {
+        "capture": "~/.cache/kdev-control/runs/medium-priority-icon/a2/desktop-board.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The icon takes the place the other priorities use. No new text.",
+        "visual_verdict": "pass",
+        "visual": "The muted equals sign is readable and stays behind the red, orange and blue icons."
+      },
+      "phone/task-switcher": {
+        "capture": "~/.cache/kdev-control/runs/medium-priority-icon/a2/phone-switcher.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Same row as before with one small icon.",
+        "visual_verdict": "pass",
+        "visual": "The icon sits beside the title and the row keeps its height and actions."
+      }
+    },
+    "resolution": "After a review, the switch keeps a newer value and an edit made during a save, the setting has a direct link in the settings catalog, and the browser tests wait for the save. All checks ran again on the final code."
   }
 ]
 ```

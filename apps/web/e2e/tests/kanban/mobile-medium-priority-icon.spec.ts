@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { waitForHttp } from "../../helpers/causal-waits";
 import { KanbanPage } from "../../pages/kanban-page";
 import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
 import { SessionPage } from "../../pages/session-page";
@@ -25,7 +26,9 @@ test("a phone shows the medium icon on the card and in the task switcher", async
     await expect(toggle).not.toBeChecked();
     await toggle.tap();
     const save = testPage.getByTestId("settings-floating-save");
+    const stored = waitForHttp(testPage, "PATCH", /\/api\/v1\/user\/settings$/);
     await save.getByRole("button", { name: "Save changes" }).tap();
+    await stored;
     await expect(save).not.toBeVisible();
 
     await new MobileKanbanPage(testPage).goto();
