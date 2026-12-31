@@ -97,7 +97,7 @@ function RepositorySummary({
       {count > 1 && (
         <span className="shrink-0 rounded bg-foreground/10 px-1.5 tabular-nums">+{count - 1}</span>
       )}
-      <IconChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <IconChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground" aria-hidden />
     </>
   );
 }

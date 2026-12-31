@@ -61,7 +61,7 @@ The `mobileWritingSpace` classes in `TaskDescriptionInput` size the editor in `d
 
 On phone create mode the body is a flex column. The prompt section grows through `DialogPromptSection`, `TaskFormInputs` and `TaskPromptReferenceEditor`. Attachments and the toolbar keep their intrinsic size; the editor element takes the rest and stays the scroll container, so `useKeepFocusedTaskPromptCaretVisible` keeps working. The minimum is one editable line plus the toolbar.
 
-With the keyboard closed, the prompt shares the body with the choices below it. With the keyboard open, the prompt takes the full body height and the choices follow it in the same scroll region. Switch on the existing `keyboardOpen` flag without remounting the editor. Session, edit and desktop forms keep their sizing.
+With the keyboard closed, the prompt shares the body with the choices below it. With the keyboard open, the prompt takes the full body height and the choices follow it in the same scroll region. Supporting notices move below the choices so they do not push the composer actions out of view; a submit error stays first. While a text input such as Task name is focused, the prompt drops to its minimum so the field stays visible. Attachments that wrap shrink and scroll within the box before the editor or toolbar is clipped. Switch on the existing `keyboardOpen` flag without remounting the editor. Session, edit and desktop forms keep their sizing.
 
 ### Choices (.3, .4)
 

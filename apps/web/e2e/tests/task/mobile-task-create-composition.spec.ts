@@ -510,6 +510,12 @@ test("phone writing space keeps the attachment action visible through keyboard r
     expect(repositoryBox?.height).toBe(workflowBox?.height);
     expect(repositoryBox?.width).toBe(workflowBox?.width);
     expect(repositoryStyle).toEqual(workflowStyle);
+    const labelInset = (trigger: typeof workflow) =>
+      trigger.evaluate((element) => {
+        const label = element.querySelector("span");
+        return label!.getBoundingClientRect().left - element.getBoundingClientRect().left;
+      });
+    expect(Math.abs((await labelInset(workflow)) - (await labelInset(repository)))).toBeLessThan(4);
     await prCapture.screenshot("mobile-create-matched-choice-frames", {
       caption: "Repository and workflow controls share a frame in the phone task composer.",
     });
@@ -547,10 +553,42 @@ test("phone writing space keeps the attachment action visible through keyboard r
     expect(attachBox.y + attachBox.height).toBeLessThanOrEqual(385);
     expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(385);
     expect(footerClass).not.toContain("pb-[env(safe-area-inset-bottom,0px)]");
+    const bodyBottom = await body.evaluate((element) => element.getBoundingClientRect().bottom);
+    expect(bodyBottom - (attachBox.y + attachBox.height)).toBeLessThanOrEqual(12);
     await assertTaskCreateLayout(dialog, "writing-space-keyboard-open");
     await prCapture.screenshot("mobile-create-writing-space-keyboard", {
       caption: "The prompt scrolls inside its editor while the attachment toolbar stays visible.",
     });
+
+    const titleInput = dialog.getByTestId("task-title-input");
+    await titleInput.evaluate((element) => element.focus());
+    const titleBox = await titleInput.boundingBox();
+    expect(titleBox!.y + titleBox!.height).toBeLessThanOrEqual(bodyBottom);
+    await editor.evaluate((element) => element.focus({ preventScroll: true }));
+    await body.evaluate((element) => element.scrollTo({ top: 0 }));
+
+    // Wrapped attachment chips on a narrow phone must not push the toolbar out.
+    await testPage.setViewportSize({ width: 360, height: 740 });
+    await dialog
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles({
+        name: `second-${attachmentName}`,
+        mimeType: "text/plain",
+        buffer: Buffer.from("A second attachment."),
+      });
+    await expect(dialog.getByTestId("composer-context-row")).toContainText(
+      `second-${attachmentName}`,
+    );
+    await expect
+      .poll(() =>
+        attach.evaluate((element) => {
+          const frame = element.closest(".overflow-hidden")!.getBoundingClientRect();
+          return element.getBoundingClientRect().bottom - frame.bottom;
+        }),
+      )
+      .toBeLessThanOrEqual(0);
+    await testPage.setViewportSize({ width: 669, height: 951 });
 
     await restoreVisualViewport(testPage);
     visualViewportSimulated = false;

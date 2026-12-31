@@ -78,6 +78,20 @@ E2E uses the Board command-palette entry point.
 Known gap: the simulated visual viewport does not reproduce the iOS Safari
 keyboard and accessory bar. Real iOS remains untested.
 
+## Decisions
+
+- 2026-12-31, Review and QA, under the approved `AC-UI-MOBILE-TASK-LAYOUT-003.2`
+  and UI-02 (scenario `keyboard-toolbar`). The assertion in
+  `mobile-task-create-escape.spec.ts` that the phone prompt is at least half the
+  screen height came from the earlier fixed `50dvh` sizing. The criterion gives
+  the prompt the height left by the rest of the form (320px of 812px at 390px
+  wide). The spec now asserts at least a third of the screen and no form scroll.
+  Recheck that spec.
+- 2026-12-31, Review and QA, under `AC-TASKS-CREATION-AUTO-FOCUS-002.1`
+  (scenario `start-opens`). The phone specs for mixed repositories, fork pull
+  request launch and creation under contention expected to stay on the List after
+  starting a task. They now expect the opened task. Recheck those specs.
+
 ## Risks
 
 - The simulated visual viewport cannot reproduce the iOS Safari keyboard and accessory bar. Check once on the reporter's device after deployment. Untested: real iOS.

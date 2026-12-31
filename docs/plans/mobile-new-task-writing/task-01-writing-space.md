@@ -56,10 +56,12 @@ Reviewed approved local UI-01 and UI-02 panels: header and footer stay fixed, th
   "apps/web/components/task-create-dialog-mixed-repository-chips-surfaces.tsx",
     "apps/web/components/task-prompt-reference-editor.tsx",
     "apps/web/components/workflow-selector-row.tsx",
+    "apps/web/components/workflow-selector-trigger.tsx",
     "apps/web/components/task-create-dialog-options.tsx",
     "apps/web/components/task-create-dialog-options.test.tsx",
     "apps/web/components/task-create-dialog-footer-slot.tsx",
-    "apps/web/e2e/tests/task/mobile-task-create-composition.spec.ts"
+    "apps/web/e2e/tests/task/mobile-task-create-composition.spec.ts",
+    "apps/web/e2e/tests/task/mobile-task-create-escape.spec.ts"
   ],
   "scenarios": [
     {

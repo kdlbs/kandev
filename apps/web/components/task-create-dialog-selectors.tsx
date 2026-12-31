@@ -967,9 +967,11 @@ function DraggingOverlay({ isDragging }: { isDragging: boolean }) {
 
 function taskFormMobileLayout(mobileWritingSpace?: boolean) {
   return {
-    root: mobileWritingSpace ? "flex min-h-36 flex-1 flex-col" : undefined,
+    root: mobileWritingSpace
+      ? "flex min-h-36 flex-1 flex-col [[data-keyboard-open=true]:not(:has(input:focus))_&]:min-h-[max(9rem,100%)]"
+      : undefined,
     frame: mobileWritingSpace ? "flex min-h-0 flex-1 flex-col overflow-hidden" : undefined,
-    context: mobileWritingSpace ? "shrink-0" : undefined,
+    context: mobileWritingSpace ? "min-h-0 overflow-y-auto" : undefined,
   };
 }
 
@@ -1025,7 +1027,7 @@ function TaskDescriptionInput({
         placeholder={descriptionPlaceholder}
         autoFocus={autoFocus}
         disabled={disabled}
-        containerClassName={mobileWritingSpace ? "flex min-h-0 flex-1 flex-col" : undefined}
+        containerClassName={mobileWritingSpace ? "flex min-h-10 flex-1 flex-col" : undefined}
         className={mobileWritingSpace ? "min-h-10 max-h-none flex-1 overflow-y-auto" : undefined}
         onKeyDown={onKeyDown}
         onPaste={onPaste}

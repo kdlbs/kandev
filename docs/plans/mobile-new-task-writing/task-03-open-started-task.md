@@ -42,6 +42,7 @@ Open a task that was started from the List or Board New task controls, on phone 
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6571.json",
   "apps/web/components/task-create-dialog-success-meta.ts",
     "apps/web/components/task-create-dialog-submit.tsx",
     "apps/web/components/task-create-dialog-native-handoff.ts",
@@ -52,7 +53,10 @@ Open a task that was started from the List or Board New task controls, on phone 
     "apps/web/components/task-create-dialog-submit.test.tsx",
     "apps/web/components/task-create-dialog-creation-retry.test.tsx",
     "apps/web/e2e/tests/task/mobile-create-task-opens-task.spec.ts",
-    "apps/web/e2e/tests/task/create-task-opens-task.spec.ts"
+    "apps/web/e2e/tests/task/create-task-opens-task.spec.ts",
+    "apps/web/e2e/tests/task/mobile-create-task-mixed-repositories.spec.ts",
+    "apps/web/e2e/tests/task/mobile-create-task-remote-repo.spec.ts",
+    "apps/web/e2e/tests/task/mobile-task-create-contention.spec.ts"
   ],
   "scenarios": [
     {
