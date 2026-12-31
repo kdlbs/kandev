@@ -720,7 +720,7 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
 
 /* The plain terminal renderer puts a character that is wider than its cell, such as an
    icon, into its own span. Lift it, or the background of the next cell cuts it off. */
-.xterm-rows span[style*="letter-spacing"] {
+[data-terminal-font-delivery="true"] .xterm-rows span[style*="letter-spacing"] {
   position: relative;
 }
 

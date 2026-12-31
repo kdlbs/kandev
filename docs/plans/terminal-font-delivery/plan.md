@@ -38,43 +38,48 @@ and load them only where they are missing, in one vertical change.
 **Fonts.** Two faces with names of their own in the shared `fonts.css`, so an installed
 font always wins, plus a face for the existing icon file without `size-adjust`.
 
-**Stack.** `buildTerminalFontFamily` already turns the saved value into the stack for
-xterm. It now puts the delivered faces behind the installed names.
+**Stack.** `buildTerminalFontFamily` turns the saved value into the stack for xterm. It adds
+the delivered faces only when the primary family is an exact supported Fira Code or
+JetBrains Mono name. It leaves custom and other primary families unchanged.
 
 **Late fonts.** `useTerminalFontLoad` makes xterm measure again, clears the shared glyphs
 and fits the terminal.
 
 ## UI mocks
 
-[Mock source](mocks.html). Rendered images are in
-`apps/web/.pr-assets/mocks/terminal-font-delivery/`. The before views follow the current
-components and a screenshot of a phone without the chosen font. The sample prompt is
+Open the [self-contained mock source](mocks.html). The before views follow the checked
+terminal and setting components. The terminal sample follows the E2E icon output. The source
+shows:
+
+- [UI-01: Desktop task terminal](mocks.html?view=ui-01), before and after, for
+  AC-UI-TERMINAL-FONT-DELIVERY-001.1 and AC-UI-TERMINAL-FONT-DELIVERY-001.2.
+- [UI-02: Phone task terminal](mocks.html?view=ui-02), before and after, for the same criteria.
+- [UI-03: Desktop font setting](mocks.html?view=ui-03) and
+  [UI-04: Phone font setting](mocks.html?view=ui-04), before and after, for
+  AC-UI-TERMINAL-FONT-DELIVERY-001.6.
+
+Rendered captures: [UI-01](../../../apps/web/.pr-assets/mocks/terminal-font-delivery/ui-01.png),
+[UI-02](../../../apps/web/.pr-assets/mocks/terminal-font-delivery/ui-02.png),
+[UI-03](../../../apps/web/.pr-assets/mocks/terminal-font-delivery/ui-03.png), and
+[UI-04](../../../apps/web/.pr-assets/mocks/terminal-font-delivery/ui-04.png).
+
+The terminal keeps its existing bounds and row order. The setting keeps the font control
+above its help text. These positions are required. The sample names and terminal output are
 illustrative.
-
-| View | Shows | Criteria |
-| --- | --- | --- |
-| UI-01 | A task terminal without the chosen font, desktop and phone, before and after | AC-UI-TERMINAL-FONT-DELIVERY-001.1, AC-UI-TERMINAL-FONT-DELIVERY-001.2 |
-| UI-02 | The help below the terminal font choice, before and after | AC-UI-TERMINAL-FONT-DELIVERY-001.6 |
-
-Required structure:
-
-- Text and icons share one line height. An icon is complete, also on a colored background.
-- The last terminal row stays inside the panel after the font arrives.
-- The help stays one paragraph below the choice. No new control is added.
 
 ## Tests
 
-| Criterion | Evidence |
-| --- | --- |
-| 001.1, 001.2, 001.3 | `terminal-font.test.ts` for the order of the stack |
+| Criterion           | Evidence                                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------ |
+| 001.1, 001.2, 001.3 | `terminal-font.test.ts` for the order of the stack                                         |
 | 001.2, 001.3, 001.5 | `globals-font-fallback.test.ts` for the faces, their ranges, the file hash and the license |
-| 001.4 | `use-terminal-font-load.test.ts` |
+| 001.4               | `use-terminal-font-load.test.ts`                                                           |
 
 ## E2E tests
 
-| Criterion | Test |
-| --- | --- |
-| 001.1, 001.2, 001.3, 001.4 | `terminal-font-delivery.spec.ts` (`chromium`, WebGL) |
+| Criterion                  | Test                                                                      |
+| -------------------------- | ------------------------------------------------------------------------- |
+| 001.1, 001.2, 001.3, 001.4 | `terminal-font-delivery.spec.ts` (`chromium`, WebGL)                      |
 | 001.1, 001.2, 001.4, 001.6 | `mobile-terminal-font-delivery.spec.ts` (`mobile-chrome`, plain renderer) |
 
 The existing terminal and terminal settings tests run with other fonts and stay as controls.
@@ -100,9 +105,21 @@ So do the Changes tests, which send a font event of their own.
   `pre-commit run --from-ref upstream/main --to-ref HEAD` passed. `git diff --check` reports
   only one space at a line end in the unchanged license text of Fira Code.
 
+## PR fixup verification
+
+Checked on 2026-12-31:
+
+- 20 focused terminal font unit tests passed.
+- Web typecheck and lint passed.
+- `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`,
+  and `git diff --check` passed.
+- The desktop and phone font delivery E2E tests passed. A phone rerun after the final
+  stack-prop refactor was stopped during the cold backend fixture build, before Playwright.
+
 ## Risks
 
-- The two files add 227 KB to a release. A browser downloads one of them, once, and only
-  when it needs it.
+- The font files add 227 KB to a release. A browser downloads a delivered text face only if
+  the chosen supported font is missing. It can also download the icon subset when the
+  terminal needs a glyph that installed fonts do not provide.
 - Until the file arrives, the terminal shows the fallback font for a moment and then
   changes its rows and columns once.

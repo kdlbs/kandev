@@ -43,17 +43,25 @@ where the chosen terminal font is not installed.
 - Without the font, a chosen Fira Code or JetBrains Mono shows its own letters and icons.
 - With the font, or with another choice, no text font is downloaded. The icon file loads only
   when a terminal with one of the two choices shows an icon that the installed font lacks.
+- A custom or other primary family stays unchanged.
 - When the font arrives late, the rows and columns fit again and the shell knows it.
 
 ## UI mocks
 
-UI-01 and UI-02 in the [mock source](mocks.html), described in
-[the plan](plan.md#ui-mocks). UI-01 covers AC-UI-TERMINAL-FONT-DELIVERY-001.1 and
-AC-UI-TERMINAL-FONT-DELIVERY-001.2. UI-02 covers AC-UI-TERMINAL-FONT-DELIVERY-001.6.
+See the [self-contained mock source](mocks.html). [UI-01](mocks.html?view=ui-01) shows the
+desktop terminal before and after. [UI-02](mocks.html?view=ui-02) shows the phone terminal.
+Both cover AC-UI-TERMINAL-FONT-DELIVERY-001.1 and AC-UI-TERMINAL-FONT-DELIVERY-001.2.
+[UI-03](mocks.html?view=ui-03) shows the desktop font setting. [UI-04](mocks.html?view=ui-04)
+shows the phone setting. Both cover AC-UI-TERMINAL-FONT-DELIVERY-001.6.
 
-- Text and icons share one line height, and icons are complete on a colored background.
-- The last terminal row stays inside the panel after the font arrives.
-- The help stays one paragraph below the choice.
+Rendered captures: [UI-01](../../../apps/web/.pr-assets/mocks/terminal-font-delivery/ui-01.png),
+[UI-02](../../../apps/web/.pr-assets/mocks/terminal-font-delivery/ui-02.png),
+[UI-03](../../../apps/web/.pr-assets/mocks/terminal-font-delivery/ui-03.png), and
+[UI-04](../../../apps/web/.pr-assets/mocks/terminal-font-delivery/ui-04.png).
+
+The terminal keeps its existing bounds and row order. The setting keeps the font control
+above its help text. These positions are required. The sample names and terminal output are
+illustrative.
 
 ## Scenarios
 
@@ -100,15 +108,13 @@ AC-UI-TERMINAL-FONT-DELIVERY-001.2. UI-02 covers AC-UI-TERMINAL-FONT-DELIVERY-00
       "owner": "01-deliver-fonts",
       "setup": "The default, every kind of choice, and a custom font.",
       "action": "Build the font stack and read the font faces.",
-      "expected": "The delivered faces stand directly behind the installed names of Fira Code and JetBrains Mono. Other stacks do not change. Each face covers only characters its file has. Each file matches the hash in its name and has a license.",
+      "expected": "The delivered faces stand directly behind exact supported primary names for Fira Code and JetBrains Mono. Custom and other primary families do not change. Each face covers only characters its file has. Each file matches the hash in its name and has a license.",
       "check": "Run the web tests of the font stack and the font faces.",
       "surfaces": []
     },
     {
       "id": "late-font",
-      "ac": [
-        "AC-UI-TERMINAL-FONT-DELIVERY-001.4"
-      ],
+      "ac": ["AC-UI-TERMINAL-FONT-DELIVERY-001.4"],
       "owner": "01-deliver-fonts",
       "setup": "An open terminal, a font of its stack and a font of the rest of the page.",
       "action": "Finish the download of each font, and unmount the terminal.",
@@ -128,13 +134,9 @@ AC-UI-TERMINAL-FONT-DELIVERY-001.2. UI-02 covers AC-UI-TERMINAL-FONT-DELIVERY-00
       "owner": "01-deliver-fonts",
       "setup": "A desktop and an emulated phone without JetBrains Mono, a proportional fallback font, and a slow download.",
       "action": "Open a task terminal with the default font, choose JetBrains Mono, open it again, ask the shell for its size before and after the font arrives, and print icons.",
-      "expected": "The default loads no font. The choice loads its own file once and the icons when they are shown. The shell reports more columns for the narrower letters. UI-01 and UI-02 are shown.",
-      "check": "Run terminal-font-delivery.spec.ts and mobile-terminal-font-delivery.spec.ts, with the existing terminal, terminal settings and Changes tests as controls. Inspect the captures against UI-01, UI-02 and the shared UI review.",
-      "surfaces": [
-        "desktop/terminal",
-        "phone/terminal",
-        "phone/setting"
-      ]
+      "expected": "The default loads no font. The choice loads its text font once when it is missing, and loads the icon subset when needed. The shell reports more columns for the narrower letters. UI-01 through UI-04 are shown.",
+      "check": "Run terminal-font-delivery.spec.ts and mobile-terminal-font-delivery.spec.ts, with the existing terminal, terminal settings and Changes tests as controls. Inspect the captures against UI-01 through UI-04 and the shared UI review.",
+      "surfaces": ["desktop/terminal", "phone/terminal", "phone/setting"]
     }
   ]
 }
@@ -188,7 +190,7 @@ None.
     "revision": "5f9287a2ab + working tree",
     "digest": "07b7f0095d487d57839250a104acc19470290ed950c6187e9837f42694551705",
     "command": "cd apps/web && TZ=UTC pnpm exec vitest run --maxWorkers=3 terminal globals-font-fallback\ncd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check",
-    "observed": "The delivered faces stand behind the installed names of both fonts, and all other stacks are unchanged. Every file matches its hash, has a license and covers only its own characters. 355 tests in 49 files passed, with typecheck, lint and the locale checks. By hand, a browser with the font installed downloaded nothing, also for characters that the font lacks.",
+    "observed": "This run checked preset stack order, font file hashes and licenses, character coverage, and the font event. It did not check custom prefixes in the primary family. 355 tests in 49 files passed, with typecheck, lint and the locale checks. The hand check did not confirm icon-subset requests for missing icon glyphs with an installed text font.",
     "evidence": [
       "~/.cache/kdev-control/runs/terminal-font/a1/vitest.log",
       "~/.cache/kdev-control/runs/terminal-font/a1/typecheck.log",
@@ -290,7 +292,7 @@ None.
     },
     "verdict": "pass",
     "review": {},
-    "resolution": "After a review, the criteria say that the icon file can still load with an installed font. All checks ran again on the final code."
+    "resolution": "This recorded attempt predates the exact primary-name matching and separate text-font download criteria. The fixup adds custom stack cases and updates the expected behavior."
   },
   {
     "id": "late-font",
@@ -299,9 +301,7 @@ None.
     "digest": "39dbb6dd754529cc315fe360f5614c270859ea9d911fafb413916d90f53842dd",
     "command": "cd apps/web && TZ=UTC pnpm exec vitest run --maxWorkers=3 terminal globals-font-fallback",
     "observed": "Only a font of its own stack made the terminal measure again, clear its glyphs and fit. A font event without fonts and events after unmount did nothing.",
-    "evidence": [
-      "~/.cache/kdev-control/runs/terminal-font/a2/vitest.log"
-    ],
+    "evidence": ["~/.cache/kdev-control/runs/terminal-font/a2/vitest.log"],
     "sha256": {
       "~/.cache/kdev-control/runs/terminal-font/a2/vitest.log": "598b901e3754f464e53c5969e3876aba393fc2c0ba4bac5540192e5f56c8b8c3"
     },

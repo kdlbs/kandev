@@ -87,25 +87,64 @@ const DEFAULT_FONT_FAMILY = 'Menlo, Monaco, "Courier New", monospace';
 
 export const DEFAULT_FONT_SIZE = 13;
 
-/** Font faces Kandev delivers, by the start of the installed names they stand in for. */
-const BUNDLED_FONTS: [installed: string, bundled: string][] = [
-  ["firacode", "FiraCodeBundled"],
-  ["jetbrainsmono", "JetBrainsMonoBundled"],
+// i18n-exempt: Font family names are CSS data, not user-facing copy.
+/** Font faces Kandev delivers, by the supported primary names they stand in for. */
+const BUNDLED_FONTS: { aliases: string[]; bundled: string }[] = [
+  { aliases: ["FiraCode Nerd Font", "Fira Code"], bundled: "FiraCodeBundled" },
+  { aliases: ["JetBrainsMono Nerd Font", "JetBrains Mono"], bundled: "JetBrainsMonoBundled" },
 ];
 
-function bundledFontFor(family: string): string | undefined {
-  const name = family.replace(/["'\s]/g, "").toLowerCase();
-  return BUNDLED_FONTS.find(([installed]) => name.startsWith(installed))?.[1];
+function splitFontFamilies(stack: string): string[] {
+  const families: string[] = [];
+  let quote: string | undefined;
+  let escaped = false;
+  let start = 0;
+
+  for (let index = 0; index < stack.length; index += 1) {
+    const character = stack[index];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (quote && character === "\\") {
+      escaped = true;
+      continue;
+    }
+    if (quote) {
+      if (character === quote) quote = undefined;
+      continue;
+    }
+    if (character === '"' || character === "'") {
+      quote = character;
+    } else if (character === ",") {
+      families.push(stack.slice(start, index).trim());
+      start = index + 1;
+    }
+  }
+
+  families.push(stack.slice(start).trim());
+  return families;
 }
 
-/** Puts the delivered font and icons behind the installed names, so an installed font wins. */
+function bundledFontFor(family: string): string | undefined {
+  const trimmed = family.trim();
+  const quote = trimmed[0];
+  const unquoted =
+    (quote === '"' || quote === "'") && trimmed.at(-1) === quote ? trimmed.slice(1, -1) : trimmed;
+  const name = unquoted.replace(/\s+/g, " ").toLowerCase();
+  return BUNDLED_FONTS.find(({ aliases }) => aliases.some((alias) => alias.toLowerCase() === name))
+    ?.bundled;
+}
+
+/** Puts delivered faces behind the supported installed names, so installed fonts win. */
 function withBundledFont(stack: string): string {
-  const families = stack.split(",");
-  const bundled = families.map(bundledFontFor);
-  const font = bundled.find(Boolean);
+  const families = splitFontFamilies(stack);
+  const font = bundledFontFor(families[0] ?? "");
   if (!font) return stack;
-  families.splice(bundled.lastIndexOf(font) + 1, 0, ` "${font}"`, ' "NerdFontTerminalGlyphs"');
-  return families.join(",");
+  let insertionIndex = 1;
+  while (bundledFontFor(families[insertionIndex] ?? "") === font) insertionIndex += 1;
+  families.splice(insertionIndex, 0, `"${font}"`, '"NerdFontTerminalGlyphs"');
+  return families.join(", ");
 }
 
 export function buildTerminalFontFamily(selected: string | null): string {

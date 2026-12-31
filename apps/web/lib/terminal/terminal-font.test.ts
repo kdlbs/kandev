@@ -40,6 +40,14 @@ describe("buildTerminalFontFamily", () => {
     const custom = "My Custom Font, monospace";
     expect(buildTerminalFontFamily(custom)).toBe(custom);
   });
+
+  it.each([
+    '"Fira Code, Custom", monospace',
+    'Menlo, "Fira Code", monospace',
+    "FiraCode Nerd Font Extra, monospace",
+  ])("leaves unsupported primary font stacks unchanged: %s", (custom) => {
+    expect(buildTerminalFontFamily(custom)).toBe(custom);
+  });
 });
 
 describe("TERMINAL_FONT_PRESETS", () => {

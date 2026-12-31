@@ -51,6 +51,7 @@ test("a phone gets the chosen terminal font", async ({
     await openTaskSession(testPage, task.id);
     await switchToTerminalPanel(testPage);
     await waitForShellReady(testPage);
+    await expect(testPage.locator('[data-terminal-font-delivery="true"]')).toHaveCount(1);
     const type = async (command: string) => {
       await focusTerminalForTyping(testPage);
       await testPage.keyboard.type(command, { delay: 5 });
@@ -59,7 +60,9 @@ test("a phone gets the chosen terminal font", async ({
     const read = () => readTerminalBuffer(testPage);
 
     const columnsBefore = await readShellColumns("BEFORE", type, read);
+    const resizeFrameStart = fonts.resizeFrameCount();
     await fonts.deliver();
+    await fonts.waitForResizeAfter(resizeFrameStart, columnsBefore);
     const columnsAfter = await readShellColumns("AFTER", type, read);
     expect(columnsAfter, "the terminal uses the width of the new letters").toBeGreaterThan(
       columnsBefore,

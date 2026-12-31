@@ -14,8 +14,8 @@ This design adds a delivered copy behind two font choices. The stored setting
 
 ## Requirement mapping
 
-| Requirement | Design section |
-| --- | --- |
+| Requirement                         | Design section                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------- |
 | `REQ-UI-TERMINAL-FONT-DELIVERY-001` | [Font faces](#font-faces), [Font stack](#font-stack), [Late fonts](#late-fonts) |
 
 ## Components and responsibilities
@@ -44,9 +44,9 @@ there. The plain renderer gives the icon its own span with a `letter-spacing`, a
 background of the next span would cover the rest. A rule in `apps/web/app/globals.css`
 lifts such spans.
 
-| File | Source | Size |
-| --- | --- | --- |
-| `fira-code-408e876a.woff2` | `FiraCode-VF.woff2` of release 6.2, unchanged | 113 KB |
+| File                            | Source                                                         | Size   |
+| ------------------------------- | -------------------------------------------------------------- | ------ |
+| `fira-code-408e876a.woff2`      | `FiraCode-VF.woff2` of release 6.2, unchanged                  | 113 KB |
 | `jetbrains-mono-fe7b565a.woff2` | `JetBrainsMono[wght].ttf` of release 2.304, converted to WOFF2 | 114 KB |
 
 Both fonts use the SIL Open Font License 1.1 without a reserved font name. To rebuild the
@@ -61,14 +61,15 @@ SHA-256 hash are part of the file name.
 
 ## Font stack
 
-`buildTerminalFontFamily` looks for the first family in the saved stack that Kandev can
-deliver. It inserts the delivered face and the icon face after the last installed name of
-that font. All other stacks stay as they are. The result exists only in the browser and is
-never saved, so the settings page still recognizes the choice.
+`buildTerminalFontFamily` checks the first family in the saved stack for an exact supported
+Fira Code or JetBrains Mono name. It inserts the matching delivered text face and the icon
+face after consecutive installed aliases for that font. A custom or other primary family
+stays unchanged. The result exists only in the browser and is never saved, so the settings
+page still recognizes the choice.
 
-The browser downloads a face only when no family before it has the character. That is what
-keeps devices with the font, and people with another font, free of a text font download. With
-an installed font that has no icons, the icon file still loads when an icon is shown.
+The browser downloads a face only when no family before it has the character. A device with
+the selected text font installed does not need the delivered text face. The icon subset is a
+separate face and can still load when an installed font does not provide a terminal icon.
 
 ## Late fonts
 

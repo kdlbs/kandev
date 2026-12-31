@@ -469,6 +469,8 @@ export function ShellTerminal({
   const linkHandler = useTerminalLinkHandler();
   const terminalFontFamily = useAppStore((s) => s.userSettings.terminalFontFamily);
   const terminalFontSize = useAppStore((s) => s.userSettings.terminalFontSize);
+  const terminalFontFamilyStack = buildTerminalFontFamily(terminalFontFamily);
+  const usesDeliveredTerminalFont = terminalFontFamilyStack.includes('"NerdFontTerminalGlyphs"');
   const refs: TerminalRefs = { terminalRef, xtermRef, fitAddonRef, lastOutputLengthRef, outputRef };
   const [isTerminalReady, setIsTerminalReady] = useState(false);
   const [terminal, setTerminal] = useState<Terminal | null>(null);
@@ -482,7 +484,7 @@ export function ShellTerminal({
     taskId,
     sessionId,
     linkHandler,
-    fontFamily: buildTerminalFontFamily(terminalFontFamily),
+    fontFamily: terminalFontFamilyStack,
     fontSize: terminalFontSize ?? undefined,
     onReady: onTerminalReady,
     resolvedTheme,
@@ -539,6 +541,7 @@ export function ShellTerminal({
         ref={containerRef}
         tabIndex={-1}
         data-panel-kind="terminal"
+        data-terminal-font-delivery={usesDeliveredTerminalFont ? "true" : undefined}
         className="h-full w-full bg-transparent relative outline-none"
       >
         <div className="p-1 pb-2 absolute inset-0">
@@ -568,6 +571,7 @@ export function ShellTerminal({
       ref={containerRef}
       tabIndex={-1}
       data-panel-kind="terminal"
+      data-terminal-font-delivery={usesDeliveredTerminalFont ? "true" : undefined}
       className="h-full p-1 pb-2 w-full overflow-hidden bg-transparent relative outline-none"
     >
       <div ref={terminalRef} className="h-full w-full" />

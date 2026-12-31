@@ -25,11 +25,14 @@ test("a chosen font that is not installed is delivered and measured", async ({
     await testPage.reload();
     await session.waitForLoad();
     await session.expectTerminalShellReady();
+    await expect(session.terminal.locator('[data-terminal-font-delivery="true"]')).toHaveCount(1);
     const type = (command: string) => session.typeInTerminal(command);
     const read = () => session.readTerminalBuffer();
 
     const columnsBefore = await readShellColumns("BEFORE", type, read);
+    const resizeFrameStart = fonts.resizeFrameCount();
     await fonts.deliver();
+    await fonts.waitForResizeAfter(resizeFrameStart, columnsBefore);
     const columnsAfter = await readShellColumns("AFTER", type, read);
     expect(columnsAfter, "the terminal uses the width of the new letters").toBeGreaterThan(
       columnsBefore,
