@@ -1,5 +1,5 @@
 import path from "node:path";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { backendFixture as test } from "../../fixtures/backend";
 import { login } from "../../helpers/auth";
 import {
@@ -9,9 +9,11 @@ import {
   expectLocatedTypeDiagnostic,
   brokenCheck,
   cardPost,
+  chooseCardAction,
   checkSource,
   createSoloChat,
   createSoloWorkspace,
+  expectCardMenu,
   getCardState,
   openSoloHome,
   sendAgentCommand,
@@ -27,20 +29,6 @@ const ADMIN = {
 };
 const FAILED_TEXT = "This card couldn't load. Undo the change, or ask the agent to fix it.";
 const RENAMED = "Renamed agent with a longer name";
-
-async function chooseCardAction(page: Page, panel: Locator, name: "Undo" | "Remove") {
-  await panel.getByRole("button", { name: "Card actions" }).click();
-  await page.getByRole("menuitem", { name }).click();
-}
-
-async function expectCardMenu(page: Page, panel: Locator, undo: boolean) {
-  await panel.getByRole("button", { name: "Card actions" }).click();
-  if (undo) await expect(page.getByRole("menuitem", { name: "Undo" })).toBeVisible();
-  else await expect(page.getByRole("menuitem", { name: "Undo" })).toHaveCount(0);
-  await expect(page.getByRole("menuitem", { name: "Remove" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("menu")).toHaveCount(0);
-}
 
 test.describe.serial("private chat card solo desktop", () => {
   test.beforeAll(async ({ backend }) => {
