@@ -256,7 +256,7 @@ describe("open tasks updates", () => {
       taskSession("session-1", "task-1", "RUNNING", {
         updated_at: "2026-12-02T00:00:00Z",
         name: "Renamed agent",
-        agent_profile_id: "profile-2",
+        agent_profile_id: "profile-2" as TaskSession["agent_profile_id"],
       }),
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
