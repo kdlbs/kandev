@@ -1,0 +1,57 @@
+/* An opened row shows its whole message, and the queue list scrolls through it. The line with the
+   position and the actions stays in view meanwhile. `useQueuedMessageOverflow` switches
+   `data-expanded` for a moment to measure the collapsed layout. */
+.queued-row[data-expanded="true"] {
+  align-items: flex-start;
+}
+
+.queued-row[data-expanded="true"] .queued-row-text {
+  max-height: none;
+}
+
+.queued-row[data-expanded="true"] > .queued-row-line {
+  position: sticky;
+  top: 0;
+  height: 1.5rem;
+}
+
+.queued-row-shell:has(> .queued-row[data-expanded="true"]) > .queued-row-handle {
+  top: 1.125rem;
+}
+
+/* The touch-sized actions leave no width for the message, so it goes below them. The 1px offsets
+   close the gaps that fractional positions leave in the opaque line. */
+@media (pointer: coarse) {
+  .queued-row[data-expanded="true"] {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+
+  .queued-row[data-expanded="true"] > .queued-row-content {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .queued-row[data-expanded="true"] > .queued-row-line {
+    z-index: 10;
+    top: -1px;
+    height: 2.75rem;
+    background: var(--background);
+  }
+
+  /* Beside the drag dots, so that five actions fit on the line at 360px. */
+  .queued-row[data-expanded="true"] > .queued-row-line:first-child {
+    margin-inline-start: -0.75rem;
+  }
+
+  .queued-row[data-expanded="true"] > .queued-row-actions {
+    flex: 1;
+    justify-content: flex-end;
+    gap: 0;
+    margin-inline-start: -1px;
+  }
+
+  .queued-row-shell:has(> .queued-row[data-expanded="true"]) > .queued-row-handle {
+    top: 1.75rem;
+  }
+}
