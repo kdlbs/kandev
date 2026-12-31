@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
@@ -16,6 +17,15 @@ import (
 )
 
 const midTurnUserRequest = "Start the long background job"
+
+func (f *midTurnFixture) setPersistedTaskState(state v1.TaskState) {
+	f.t.Helper()
+	mockRepo, ok := f.svc.taskRepo.(*mockTaskRepo)
+	require.True(f.t, ok)
+	require.NoError(f.t, mockRepo.UpdateTaskState(f.ctx, f.taskID, state))
+	require.NoError(f.t, f.repo.UpdateTaskState(f.ctx, f.taskID, state))
+	f.svc.taskRepo = newTaskServiceStateRepository(f.repo, bus.NewMemoryEventBus(testLogger()))
+}
 
 // recordSuccessorLaunches runs the real successor launcher against a resumable
 // runtime row of the failed candidate and a saved user request.
@@ -124,4 +134,60 @@ func TestMidTurnFailover_DeferredLaunchKeepsContinuationPrompt(t *testing.T) {
 
 	require.Equal(t, ceilingReplaySucceededResult(), result)
 	requireContinuationLaunch(t, *launches)
+}
+
+// @covers AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.8
+func TestMidTurnFailover_ContinuesConversationOfCompletedTask(t *testing.T) {
+	f := newMidTurnFixture(t, "midturn-completed-task", true)
+	launches := f.recordSuccessorLaunches()
+	f.setPersistedTaskState(v1.TaskStateCompleted)
+	f.svc.executor.SetOnTaskRuntimeStateReconcile(f.svc.reconcileTaskStateForRuntime)
+	f.observeOutput()
+	f.svc.lastTurnPrompt.Store(f.session, capturedPrompt{text: midTurnUserRequest, planMode: true})
+
+	f.failWithUsageLimit(false)
+
+	require.Equal(t, 1, f.requestCount())
+	require.NoError(t, f.launchErr)
+	requireContinuationLaunch(t, *launches)
+	f.svc.setSessionRunningForExecution(f.ctx, f.taskID, f.session, "execution-successor")
+	task, err := f.repo.GetTask(f.ctx, f.taskID)
+	require.NoError(t, err)
+	require.Equal(t, v1.TaskStateCompleted, task.State)
+
+	f.svc.setSessionWaitingForInput(f.ctx, f.taskID, f.session)
+	task, err = f.repo.GetTask(f.ctx, f.taskID)
+	require.NoError(t, err)
+	require.Equal(t, v1.TaskStateCompleted, task.State)
+}
+
+// @covers AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.8
+func TestMidTurnFailover_DoesNotContinueCancelledTask(t *testing.T) {
+	f := newMidTurnFixture(t, "midturn-cancelled-task", true)
+	launches := f.recordSuccessorLaunches()
+	f.setPersistedTaskState(v1.TaskStateCancelled)
+	f.observeOutput()
+	f.svc.lastTurnPrompt.Store(f.session, capturedPrompt{text: midTurnUserRequest, planMode: true})
+
+	f.failWithUsageLimit(false)
+
+	require.Equal(t, 1, f.requestCount())
+	require.Error(t, f.launchErr)
+	require.Empty(t, *launches)
+	task, err := f.repo.GetTask(f.ctx, f.taskID)
+	require.NoError(t, err)
+	require.Equal(t, v1.TaskStateCancelled, task.State)
+}
+
+// @covers AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.8
+func TestScheduleTaskForSessionRefusesCompletedTask(t *testing.T) {
+	f := newMidTurnFixture(t, "midturn-refuse-completed-task", true)
+	f.setPersistedTaskState(v1.TaskStateCompleted)
+
+	err := f.svc.scheduleTaskForSession(f.ctx, f.taskID, f.session)
+
+	require.ErrorContains(t, err, "cannot schedule session")
+	task, loadErr := f.repo.GetTask(f.ctx, f.taskID)
+	require.NoError(t, loadErr)
+	require.Equal(t, v1.TaskStateCompleted, task.State)
 }

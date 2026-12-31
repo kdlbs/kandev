@@ -6,7 +6,7 @@ requirements:
   - REQ-AGENTS-DYNAMIC-PROFILE-RECOVERY-002
   - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
 created: 2026-12-02
-updated: 2026-12-30
+updated: 2026-12-31
 owners:
   - kandev
 ---
@@ -101,6 +101,16 @@ replays a prompt or a tool call.
   Before rolling back to a backend without this continuation-prompt selection,
   drain or cancel deferred `auto_provider_failover` ceiling launches so an older
   replay worker does not send the captured user prompt as the instruction.
+- Completing a task does not end the conversation of an agent at work. The
+  automatic successor therefore starts its created session with an internal
+  continuation permission that task scheduling accepts on a `COMPLETED` task
+  without writing its state. Only the dynamic relaunch sets the permission, so
+  every other start on a completed task is still refused, as is any start on a
+  `CANCELLED` task. A ceiling replay uses the same relaunch and needs no stored
+  field. The existing runtime-state guards keep the task completed while the
+  successor runs and when its turn ends. The successor's session ownership and
+  workflow evaluation match those of the agent it replaces. See
+  [task completion](../../tasks/system-design/task-completion.md#follow-up-ownership).
 - The failed turn settles before the handoff, so its `last_agent_error` is
   already stored. The successor starts without a resume-attempt error stamp, so
   its boot does not retire that error. The shared dynamic relaunch therefore
