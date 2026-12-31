@@ -298,6 +298,9 @@ const canvasGuidanceSection = `CANVAS AUTHORING:
 Use these tools only when the user explicitly asks for a Kandev canvas: create_canvas_kandev, read_canvas_authoring_skill_kandev, and publish_canvas_kandev. Create it in Kandev before writing app files. Read the skill once, edit only in its returned source directory, then publish through MCP. Report publication status, including failures. Local files or a successful build do not publish a canvas.
 `
 
+const homeCardGuidanceSection = `HOME CARD: Use the Home card tools when the user asks to add, change, or undo something on their Home; start with list_home_cards_kandev.
+`
+
 // WithCanvasGuidance supplies the current attachment's instructions on its first prompt.
 func WithCanvasGuidance(prompt string) string {
 	if strings.Contains(prompt, canvasGuidanceSection) {
@@ -375,6 +378,7 @@ type KandevContextOptions struct {
 	IncludeCoordinatorTaskControls   bool
 	IncludeTaskTitleTool             bool
 	IncludeCanvasGuidance            bool
+	IncludeHomeCardGuidance          bool
 	IncludeTaskChangeRequestGuidance bool
 	Autopilot                        bool
 	IncludeUserQuestionTool          bool
@@ -433,6 +437,9 @@ func FormatKandevContextWithOptions(taskID, sessionID string, options KandevCont
 	canvasGuidance := ""
 	if options.IncludeCanvasGuidance {
 		canvasGuidance = canvasGuidanceSection
+	}
+	if options.IncludeHomeCardGuidance {
+		canvasGuidance += homeCardGuidanceSection
 	}
 	taskChangeRequestGuidance := ""
 	if options.IncludeTaskChangeRequestGuidance {
