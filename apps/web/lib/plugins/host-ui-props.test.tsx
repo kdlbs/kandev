@@ -10,7 +10,9 @@ import type {
 } from "react";
 import { describe, expect, it } from "vitest";
 import type { PluginButtonProps, PluginUIApi } from "@kdlbs/plugin-sdk";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@kandev/ui/accordion";
 import { Button } from "@kandev/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kandev/ui/collapsible";
 import {
   Dialog,
   DialogClose,
@@ -22,6 +24,7 @@ import {
   DialogTrigger,
 } from "@kandev/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 
 /**
  * Compile-time contract between the SDK `host.ui` prop types and the real host
@@ -31,7 +34,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
  * component here.
  */
 const HOST_COMPONENTS = {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
   Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   Dialog,
   DialogClose,
   DialogContent,
@@ -45,6 +55,10 @@ const HOST_COMPONENTS = {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
 };
 
 /** Typed in the SDK against a dedicated public props type, checked by their own tests. */
@@ -101,7 +115,18 @@ export type AllChecked = Expect<
 
 /** Never rendered: these are type assertions for TSX plugin authors. */
 export function typeAssertions(ui: PluginUIApi) {
-  const { Button: PluginButton, SelectItem: PluginSelectItem } = ui;
+  const {
+    Accordion: PluginAccordion,
+    AccordionItem: PluginAccordionItem,
+    Button: PluginButton,
+    Collapsible: PluginCollapsible,
+    CollapsibleTrigger: PluginCollapsibleTrigger,
+    SelectItem: PluginSelectItem,
+    Tabs: PluginTabs,
+    TabsContent: PluginTabsContent,
+    TabsList: PluginTabsList,
+    TabsTrigger: PluginTabsTrigger,
+  } = ui;
   return [
     <PluginButton key="ok" variant="outline" size="icon-sm" data-testid="ok" aria-label="ok" />,
     // @ts-expect-error wrong Button variant
@@ -110,6 +135,32 @@ export function typeAssertions(ui: PluginUIApi) {
     <PluginButton key="typo" varient="outline" />,
     // @ts-expect-error SelectItem requires value
     <PluginSelectItem key="missing">A</PluginSelectItem>,
+    <PluginAccordion key="accordion" type="single" collapsible defaultValue="a">
+      <PluginAccordionItem key="item" value="a">
+        A
+      </PluginAccordionItem>
+    </PluginAccordion>,
+    <PluginAccordion
+      key="accordion-multiple"
+      type="multiple"
+      value={["a"]}
+      onValueChange={() => {}}
+    />,
+    <PluginCollapsible key="collapsible" open onOpenChange={() => {}}>
+      <PluginCollapsibleTrigger key="collapsible-trigger">Toggle</PluginCollapsibleTrigger>
+    </PluginCollapsible>,
+    <PluginTabs key="tabs" value="a" onValueChange={() => {}}>
+      <PluginTabsList key="tabs-list" variant="line">
+        <PluginTabsTrigger key="tabs-trigger" value="a">
+          A
+        </PluginTabsTrigger>
+      </PluginTabsList>
+      <PluginTabsContent key="tabs-content" value="a">
+        A
+      </PluginTabsContent>
+    </PluginTabs>,
+    // @ts-expect-error TabsTrigger requires value
+    <PluginTabsTrigger key="tabs-trigger-missing">A</PluginTabsTrigger>,
   ];
 }
 

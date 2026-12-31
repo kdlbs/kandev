@@ -1338,14 +1338,78 @@ export type PluginDialogFooterProps = PluginUIBaseProps & {
   showCloseButton?: boolean;
 };
 
+// Accordion
+
+export type PluginAccordionProps = PluginUIBaseProps &
+  (
+    | {
+        type: "single";
+        value?: string;
+        defaultValue?: string;
+        onValueChange?: (value: string) => void;
+        /** Allow closing the open item. Default: false. */
+        collapsible?: boolean;
+      }
+    | {
+        type: "multiple";
+        value?: string[];
+        defaultValue?: string[];
+        onValueChange?: (value: string[]) => void;
+      }
+  ) & {
+    disabled?: boolean;
+    orientation?: "horizontal" | "vertical";
+    dir?: "ltr" | "rtl";
+  };
+
+export type PluginAccordionItemProps = PluginUIBaseProps & {
+  /** Required and unique within the accordion. */
+  value: string;
+  disabled?: boolean;
+};
+
+// Collapsible
+
+export type PluginCollapsibleProps = PluginUIBaseProps &
+  PluginUIOpenProps & {
+    disabled?: boolean;
+  };
+
+// Tabs
+
+export type PluginTabsProps = PluginUIBaseProps & {
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
+  orientation?: "horizontal" | "vertical";
+  dir?: "ltr" | "rtl";
+  activationMode?: "automatic" | "manual";
+};
+
+export type PluginTabsListProps = PluginUIBaseProps & {
+  /** Default: "default". */
+  variant?: "default" | "line";
+  loop?: boolean;
+};
+
+export type PluginTabsTriggerProps = PluginUITriggerProps & {
+  /** Required and unique within the tabs list. */
+  value: string;
+};
+
+export type PluginTabsContentProps = PluginUIAsChildProps & {
+  /** Required; matches a TabsTrigger value. */
+  value: string;
+};
+
 // host.ui prop types (end)
 
 /** Named host components. Values are runtime-owned and rendered through host.jsx. */
 interface PluginUIShape {
-  Accordion: unknown;
-  AccordionContent: unknown;
-  AccordionItem: unknown;
-  AccordionTrigger: unknown;
+  Accordion: Component<PluginAccordionProps>;
+  AccordionContent: Component<PluginUIAsChildProps>;
+  AccordionItem: Component<PluginAccordionItemProps>;
+  AccordionTrigger: Component<PluginUITriggerProps>;
   Alert: unknown;
   AlertDescription: unknown;
   AlertTitle: unknown;
@@ -1367,9 +1431,9 @@ interface PluginUIShape {
   ChartTooltip: unknown;
   ChartTooltipContent: unknown;
   Checkbox: unknown;
-  Collapsible: unknown;
-  CollapsibleContent: unknown;
-  CollapsibleTrigger: unknown;
+  Collapsible: Component<PluginCollapsibleProps>;
+  CollapsibleContent: Component<PluginUIAsChildProps>;
+  CollapsibleTrigger: Component<PluginUITriggerProps>;
   ChangeRequestDetail: unknown;
   ChangeRequestList: unknown;
   ChangeRequestRow: unknown;
@@ -1457,10 +1521,10 @@ interface PluginUIShape {
   TableHead: unknown;
   TableHeader: unknown;
   TableRow: unknown;
-  Tabs: unknown;
-  TabsContent: unknown;
-  TabsList: unknown;
-  TabsTrigger: unknown;
+  Tabs: Component<PluginTabsProps>;
+  TabsContent: Component<PluginTabsContentProps>;
+  TabsList: Component<PluginTabsListProps>;
+  TabsTrigger: Component<PluginTabsTriggerProps>;
   TaskCreateDialog: unknown;
   TaskRowIndicator: unknown;
   Textarea: unknown;
