@@ -7,7 +7,7 @@ import (
 	p "github.com/kandev/kandev/internal/mcp/profile"
 )
 
-const officeRichOutputSection = `- show_rich_output_kandev: For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now. Compose version=2,catalog_version=1,spec.root/spec.elements from catalog (Stack,Group,Text,Chart,Table,StatusList,Callout,Metrics,FilePreview). Inline workspace CSV sources. Screenshots: save to $KANDEV_TASK_ARTIFACTS_DIR and reference .kandev-artifacts/<file>; otherwise save/reference from cwd. Multi-repo artifacts omit repo. FilePreview sandboxUri: exact alias. Use tool discovery. No ASCII/SVG/HTML/separate app. Otherwise prose or small Markdown tables. Kandev owns axes, legends, tooltips, layout, styling. Label series with units.`
+const officeRichOutputSection = `- show_rich_output_kandev: For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now. Compose version=2,catalog_version=1,spec.root/spec.elements from catalog (Stack,Group,Text,Chart,Table,StatusList,Callout,Metrics,FilePreview). Inline workspace CSV sources. Screenshots: save in cwd, or $KANDEV_TASK_ARTIFACTS_DIR if set (FilePreview: .kandev-artifacts/<file>, no repo). FilePreview sandboxUri: exact alias. Use tool discovery. No ASCII/SVG/HTML/separate app. Otherwise prose or small Markdown tables. Kandev owns axes, legends, tooltips, layout, styling. Label series with units.`
 const richOutputInstruction = "For charts, previews, or metrics with data, call show_rich_output_kandev with its discovered schema."
 
 // officePostMessageTool lists post_message_kandev for Office sessions whose

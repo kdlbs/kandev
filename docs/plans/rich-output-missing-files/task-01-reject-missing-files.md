@@ -280,6 +280,66 @@ None.
       }
     },
     "resolution": "Repeated the desktop and phone journeys with fresh captures after the mock and helper inputs changed."
+  },
+  {
+    "id": "reject-before-publish",
+    "attempt": 4,
+    "revision": "15f3e305c847b3c3104348f0f7b0687a8521f79f (dirty)",
+    "digest": "31d08cc5f699ea658f0211bdfa68f1c10360656d53dcf2a36948df2e6beb75eb",
+    "observed": "Full mcp/server package tests pass on the corrected candidate; known missing files return a tool error before CSV reads, backend requests, or publication, while existing and undetermined files remain accepted.",
+    "evidence": [
+      "apps/backend/internal/mcp/server/rich_output_files_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/mcp/server/rich_output_files_test.go": "15b4cca92d368b9ffc6558e995efb8a7a4676be238e20b12f7fe21af02703af2"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after reviewer corrections changed the declared MCP and guidance inputs."
+  },
+  {
+    "id": "deleted-after-publish",
+    "attempt": 4,
+    "revision": "15f3e305c847b3c3104348f0f7b0687a8521f79f (dirty)",
+    "digest": "31d08cc5f699ea658f0211bdfa68f1c10360656d53dcf2a36948df2e6beb75eb",
+    "observed": "Fresh managed chromium and mobile-chrome Codex rich-output cases pass. After reload, each shows the deleted preview as unavailable while the generated preview remains visible.",
+    "evidence": [
+      "apps/backend/cmd/mock-agent/scenarios_codex_rich_output.go",
+      "apps/web/e2e/tests/chat/codex-rich-output-helpers.ts",
+      "apps/web/e2e/tests/chat/codex-rich-output.spec.ts",
+      "apps/web/e2e/tests/chat/mobile-codex-rich-output.spec.ts",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-desktop-codex-preview.png",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-desktop-deleted-file.png",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-phone-codex-preview.png",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-phone-deleted-file.png"
+    ],
+    "sha256": {
+      "apps/backend/cmd/mock-agent/scenarios_codex_rich_output.go": "37ee3fca865711e152417769b3676420982a4ba93544f50ede9327a0be9f540b",
+      "apps/web/e2e/tests/chat/codex-rich-output-helpers.ts": "a8cb0d6fe9c9e067d36b2eb8f6be3b77cf80e8f819ce5b42f5b4c431b0267bba",
+      "apps/web/e2e/tests/chat/codex-rich-output.spec.ts": "a3108f798221d6009258af80f73750393d5ed79a0c62cdd5ed0fbdccf7189fcf",
+      "apps/web/e2e/tests/chat/mobile-codex-rich-output.spec.ts": "335dae8f1116f9da5c74af170431285f88bfc592bb34cd464ec600c6eb0cf33e",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-desktop-codex-preview.png": "83b3a365930e9e5e21997f23921e58fd57b481f0c2167fba84d47217a4de5a20",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-desktop-deleted-file.png": "83b3a365930e9e5e21997f23921e58fd57b481f0c2167fba84d47217a4de5a20",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-phone-codex-preview.png": "2454282362d48c5e01506239729e59b8bffd79ee88f70854f9f6881b71946c5e",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-phone-deleted-file.png": "fc04ba2fdc98789a8c89389715597c95a42fb0a28446b95316510cc906d0665f"
+    },
+    "verdict": "pass",
+    "resolution": "Reran both Codex browser specs after reviewer corrections changed shared inputs.",
+    "review": {
+      "desktop/deleted-file": {
+        "capture": "apps/web/.pr-assets-history/plan-review-evidence/06-desktop-deleted-file.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The generated preview stays available beside one clear missing-file state.",
+        "visual_verdict": "pass",
+        "visual": "Both cards and the unavailable message fit and read clearly at desktop width."
+      },
+      "phone/deleted-file": {
+        "capture": "apps/web/.pr-assets-history/plan-review-evidence/06-phone-deleted-file.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The generated preview stays available beside one clear missing-file state.",
+        "visual_verdict": "pass",
+        "visual": "Both cards and the unavailable message remain legible in the phone layout."
+      }
+    }
   }
 ]
 ```

@@ -202,8 +202,7 @@ func TestRichOutputDocs_MakeExplicitAndCSVUseDiscoverable(t *testing.T) {
 					"Label series with units",
 					"Otherwise prose or small Markdown tables",
 					"Kandev owns layout/styling",
-					"Screenshots: save to $KANDEV_TASK_ARTIFACTS_DIR; FilePreview uses .kandev-artifacts/<file>; otherwise save/reference from cwd",
-					"Multi-repo artifacts omit repo.",
+					"Screenshots: save in cwd, or $KANDEV_TASK_ARTIFACTS_DIR if set (FilePreview: .kandev-artifacts/<file>, no repo).",
 				} {
 					assert.Contains(t, richOutputLine, phrase)
 				}
@@ -218,8 +217,7 @@ func TestRichOutputDocs_MakeExplicitAndCSVUseDiscoverable(t *testing.T) {
 				"version=2,catalog_version=1,spec.root/spec.elements",
 				"workspace CSV sources", "tool discovery", "No ASCII/SVG/HTML/separate app",
 				"small Markdown tables", "Kandev owns axes, legends, tooltips, layout", "Label series with units",
-				"Screenshots: save to $KANDEV_TASK_ARTIFACTS_DIR and reference .kandev-artifacts/<file>; otherwise save/reference from cwd",
-				"Multi-repo artifacts omit repo.",
+				"Screenshots: save in cwd, or $KANDEV_TASK_ARTIFACTS_DIR if set (FilePreview: .kandev-artifacts/<file>, no repo).",
 				"FilePreview sandboxUri: exact alias.",
 			} {
 				assert.Contains(t, richOutputLine, phrase)
@@ -557,8 +555,7 @@ func TestRichOutputEvidenceDiscoveryGuidance(t *testing.T) {
 	assert.Contains(t, tool.Tool.Description, "For structured comparisons, recorded checks, chart/graph/plot/KPI/metrics with data: call directly")
 	assert.Contains(t, tool.Tool.Description, "Each element: {type,props,children}")
 	assert.Contains(t, tool.Tool.Description, "Table columns:{key,label}[]; rows:string[][]")
-	assert.Contains(t, tool.Tool.Description, "FilePreview: cwd or .kandev-artifacts/<file>")
-	assert.Contains(t, tool.Tool.Description, "multi-repo artifacts omit repo")
+	assert.Contains(t, tool.Tool.Description, "FilePreview: cwd or .kandev-artifacts/; multi-repo: set repo, except artifacts.")
 	for _, component := range []string{"Table", "StatusList", "Callout"} {
 		assert.Contains(t, tool.Tool.Description, component)
 	}

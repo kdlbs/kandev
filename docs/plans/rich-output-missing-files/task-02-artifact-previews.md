@@ -488,6 +488,116 @@ Task 01, which introduces the error that this order extends.
       }
     },
     "resolution": "Attempt 2 proved the resulting card and image but did not prove the failed MCP tool call. This run emits an ACP ToolCall frame with the real rejection, then verifies its error text on desktop and phone before and after reload."
+  },
+  {
+    "id": "save-stays-out-of-checkout",
+    "attempt": 4,
+    "revision": "15f3e305c847b3c3104348f0f7b0687a8521f79f (dirty)",
+    "digest": "554bc8292ef2de5ff57f20579359dc985df6359bb244fae636f57a6331e96b2e",
+    "observed": "Focused process and lifecycle tests pass: matching-hash and stale-hash saves of task artifacts are rejected, artifact contents remain unchanged, and no artifacts folder is created in the checkout.",
+    "evidence": [
+      "apps/backend/internal/agentctl/server/process/workspace_task_artifacts_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/agentctl/server/process/workspace_task_artifacts_test.go": "15f8d1983231358b3cb61a5d48245664672987ca72e427550842ee77abc17072"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the high-risk save case after reviewer corrections changed declared inputs."
+  },
+  {
+    "id": "artifact-readers",
+    "attempt": 4,
+    "revision": "15f3e305c847b3c3104348f0f7b0687a8521f79f (dirty)",
+    "digest": "554bc8292ef2de5ff57f20579359dc985df6359bb244fae636f57a6331e96b2e",
+    "observed": "Focused process and lifecycle tests pass for task-root and multi-repository artifact reads, checkout-file precedence, escaping links, plugin previews, downloads, existence checks, and read-only saves.",
+    "evidence": [
+      "apps/backend/internal/agentctl/server/process/workspace_task_artifacts_test.go",
+      "apps/backend/internal/agentctl/server/process/manager_file_preview_test.go",
+      "apps/backend/internal/agentctl/server/process/manager_rich_output_files_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/agentctl/server/process/workspace_task_artifacts_test.go": "15f8d1983231358b3cb61a5d48245664672987ca72e427550842ee77abc17072",
+      "apps/backend/internal/agentctl/server/process/manager_file_preview_test.go": "6246c7ec7c374e659ffb976e0c275c82f1919407ee40ccec014beb4cca3d4ee1",
+      "apps/backend/internal/agentctl/server/process/manager_rich_output_files_test.go": "aa45ce68d0bdca8581a6eaa15d563070fc3c155478831ebef0473d9e94a09c5d"
+    },
+    "verdict": "pass",
+    "resolution": "Reran reader and lifecycle coverage after reviewer corrections changed declared inputs."
+  },
+  {
+    "id": "path-guidance",
+    "attempt": 4,
+    "revision": "15f3e305c847b3c3104348f0f7b0687a8521f79f (dirty)",
+    "digest": "554bc8292ef2de5ff57f20579359dc985df6359bb244fae636f57a6331e96b2e",
+    "observed": "Generated catalog check, guidance and catalog Vitest (6 tests), full sysprompt and mcp/server packages, public-doc tests and validation, docs index validation, and spec lint pass. Both prompt lines conditionally use the task artifact directory; tool guidance fits 650 characters and distinguishes checkout repo selection from task artifacts.",
+    "evidence": [
+      "apps/web/lib/rich-output/guidance.ts",
+      "apps/web/lib/rich-output/guidance.test.ts",
+      "apps/web/scripts/generate-rich-output-catalog.test.ts",
+      "apps/backend/internal/mcp/server/rich_output_catalog_v1.guidance.txt",
+      "apps/backend/internal/mcp/server/sysprompt_sync_test.go",
+      "apps/backend/internal/sysprompt/builtin_packages_test.go",
+      "docs/public/automation-and-mcp.md",
+      "docs/public/operations.md"
+    ],
+    "sha256": {
+      "apps/web/lib/rich-output/guidance.ts": "05de3151d6e7b5315fc01773d361cecc49abd805a7d1350ab25ce7d568530aaa",
+      "apps/web/lib/rich-output/guidance.test.ts": "93d6adcb1c0f11953b07afd85fbfbf06b27158eb4b75264c466c40d9e05a8416",
+      "apps/web/scripts/generate-rich-output-catalog.test.ts": "176c058f12c8c711dd021dbacba7a2e14b7ae5e2221dd1f1984f71e6d723efab",
+      "apps/backend/internal/mcp/server/rich_output_catalog_v1.guidance.txt": "7335ccb2c986627ad90b0f40dad0be14d58221cc15390bd2d167cae68fe04f27",
+      "apps/backend/internal/mcp/server/sysprompt_sync_test.go": "79ffc28cbabf5eef8501349a11244b13eac5f54977fd394eb295d41bf6552c49",
+      "apps/backend/internal/sysprompt/builtin_packages_test.go": "8dbeb19eba71746bfb6b7545fad7ee8c4580a025ec90c7be8468030db34cf89f",
+      "docs/public/automation-and-mcp.md": "7bddba9386d6fecd91b40ccf181e6e65efb0e12f00597f9f162b5db396e5f132",
+      "docs/public/operations.md": "b9bdcff5c402e07db15fd292253899564ecd7adcac0559f73bee1e7964190ac3"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the reviewer changes to both prompt lines, catalog guidance, and public docs."
+  },
+  {
+    "id": "reject-then-show-artifact",
+    "attempt": 4,
+    "revision": "15f3e305c847b3c3104348f0f7b0687a8521f79f (dirty)",
+    "digest": "554bc8292ef2de5ff57f20579359dc985df6359bb244fae636f57a6331e96b2e",
+    "observed": "Fresh chromium and mobile-chrome artifact journeys pass: exactly one failed-call trigger and one artifact card appear before and after reload; opening the error shows the real File not found and Nothing was published rejection, and the artifact preview opens. The combined mobile run had one unrelated 1600x128 dialog-containment assertion fail by 1.63 px; its isolated rerun passed.",
+    "evidence": [
+      "apps/backend/cmd/mock-agent/scenarios_codex_rich_output.go",
+      "apps/web/e2e/tests/chat/rich-output.spec.ts",
+      "apps/web/e2e/tests/chat/mobile-rich-output.spec.ts",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-desktop-rejected-call.png",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-desktop-artifact-preview.png",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-desktop-artifact-open.png",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-phone-rejected-call.png",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-phone-artifact-preview.png",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-phone-artifact-open.png"
+    ],
+    "sha256": {
+      "apps/backend/cmd/mock-agent/scenarios_codex_rich_output.go": "37ee3fca865711e152417769b3676420982a4ba93544f50ede9327a0be9f540b",
+      "apps/web/e2e/tests/chat/rich-output.spec.ts": "b205acaa49bff1039f416abc19925198a0129d585a2dcb80e2522b7bad8d08ed",
+      "apps/web/e2e/tests/chat/mobile-rich-output.spec.ts": "8c365dc18da8fca874b5688dfa59819e325e19e53091c7e4407d92c551081c86",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-desktop-rejected-call.png": "b1536d337bbceae5a4d8d4704e2b245cf9fa87faf66878aefd3f32d4b059ed9c",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-desktop-artifact-preview.png": "22e88b70ad21fb9573dea1750569f97cf31f1a03e2bff63e4ca41d61b94364d6",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-desktop-artifact-open.png": "4580ec2c58651a1c47dda7c69a75132ed8ff9d44e70d4f5a960eb0036b5901dc",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-phone-rejected-call.png": "07c7fdf7c7d4efc434dc3c0bc06aae5dc0e4a5d8f7d8c79f1b6bf2c698c6130c",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-phone-artifact-preview.png": "40173950987a8197af4db7f29d0d06b958516aef9db290c06ee7df88ac7e5e7d",
+      "apps/web/.pr-assets-history/plan-review-evidence/06-phone-artifact-open.png": "4c975173d24c6f27189d5f28ba47bbbf5b165c7e19e1537454166ea601108381"
+    },
+    "verdict": "pass",
+    "resolution": "Attempt 2 did not prove the failed-call portion. This attempt captures and asserts the real failed tool call on desktop and phone, then confirms one artifact card before and after reload.",
+    "review": {
+      "desktop/artifact-preview": {
+        "capture": "apps/web/.pr-assets-history/plan-review-evidence/06-desktop-artifact-preview.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The artifact uses the existing file-preview card and its established actions.",
+        "visual_verdict": "pass",
+        "visual": "The artifact path, image, and actions are clear and unclipped at desktop width."
+      },
+      "phone/artifact-preview": {
+        "capture": "apps/web/.pr-assets-history/plan-review-evidence/06-phone-artifact-preview.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The artifact uses the existing compact file-preview card and its established actions.",
+        "visual_verdict": "pass",
+        "visual": "The preview and actions fit the phone layout; the path truncates without clipping controls."
+      }
+    }
   }
 ]
 ```
