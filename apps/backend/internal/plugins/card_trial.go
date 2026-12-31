@@ -53,6 +53,7 @@ func (s *CardStore) refuse(record *cardRecord, cause error) error {
 	record.Last = &CardOutcome{
 		Operation: p.Operation, Kind: p.Kind, Status: CardStatusFailed, Reason: "refused",
 		ID: p.Target.DraftID, Title: p.Target.Title,
+		ResultAt: cardResultAt(s.now()),
 	}
 	record.Pending = nil
 	if err := s.save(record); err != nil {
@@ -176,6 +177,7 @@ func (s *CardStore) Fail(viewer Author, session, operation, handle, reason strin
 	record.Last = &CardOutcome{
 		Operation: operation, Kind: record.Pending.Kind, Status: CardStatusFailed,
 		Reason: reason, ID: record.Pending.Target.DraftID, Title: record.Pending.Target.Title,
+		ResultAt: cardResultAt(s.now()),
 	}
 	record.Pending = nil
 	if err := s.save(record); err != nil {

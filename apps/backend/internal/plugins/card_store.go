@@ -93,13 +93,16 @@ type cardPending struct {
 
 // CardOutcome reports the latest change.
 type CardOutcome struct {
-	Operation string `json:"operation"`
-	Kind      string `json:"kind"`
-	Status    string `json:"status"`
-	Reason    string `json:"reason,omitempty"`
-	ID        string `json:"id,omitempty"`
-	Title     string `json:"title,omitempty"`
+	Operation string     `json:"operation"`
+	Kind      string     `json:"kind"`
+	Status    string     `json:"status"`
+	Reason    string     `json:"reason,omitempty"`
+	ID        string     `json:"id,omitempty"`
+	Title     string     `json:"title,omitempty"`
+	ResultAt  *time.Time `json:"resultAt,omitempty"`
 }
+
+func cardResultAt(now time.Time) *time.Time { return &now }
 
 type cardReceipt struct {
 	RequestID string `json:"requestId"`
@@ -225,7 +228,7 @@ func parseCardJournal(owner draftOwner, data []byte) (*cardRecord, error) {
 
 func entryFromRecord(r *cardRecord) cardEntry {
 	id := cardEntryID(r)
-	if leftoverStatus(r.Last) {
+	if r.Current == nil && r.Previous == nil && r.Pending == nil && leftoverStatus(r.Last) && r.Last.ID != "" {
 		id = r.Last.ID
 	}
 	return cardEntry{
@@ -325,6 +328,7 @@ func (s *CardStore) retireExpiredPending(record *cardRecord) bool {
 	record.Last = &CardOutcome{
 		Operation: p.Operation, Kind: p.Kind, Status: CardStatusExpired,
 		ID: p.Target.DraftID, Title: p.Target.Title,
+		ResultAt: cardResultAt(s.now()),
 	}
 	return true
 }
