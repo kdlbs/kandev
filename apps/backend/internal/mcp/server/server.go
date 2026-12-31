@@ -1153,7 +1153,8 @@ func normalizeProjectProfile(profileContext mcpprofile.Context, disableAskQuesti
 	case mcpprofile.SurfaceProjectCoordinator:
 		profileContext = profileContext.WithoutCapability(mcpprofile.CapabilityParentQuestion).
 			WithoutCapability(mcpprofile.CapabilityTaskTitle).
-			WithoutCapability(mcpprofile.CapabilityCanvas)
+			WithoutCapability(mcpprofile.CapabilityCanvas).
+			WithoutCapability(mcpprofile.CapabilityPluginAuthoring)
 		if disableAskQuestion {
 			profileContext = profileContext.WithoutCapability(mcpprofile.CapabilityUserQuestion)
 		} else {
@@ -1162,7 +1163,8 @@ func normalizeProjectProfile(profileContext mcpprofile.Context, disableAskQuesti
 	case mcpprofile.SurfaceProjectWorker:
 		profileContext = profileContext.WithoutCapability(mcpprofile.CapabilityUserQuestion).
 			WithoutCapability(mcpprofile.CapabilityTaskTitle).
-			WithoutCapability(mcpprofile.CapabilityCanvas)
+			WithoutCapability(mcpprofile.CapabilityCanvas).
+			WithoutCapability(mcpprofile.CapabilityPluginAuthoring)
 	}
 	return profileContext
 }

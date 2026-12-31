@@ -58,13 +58,15 @@ func wirePluginAuthoringAdmission(
 	})
 }
 
+const loopbackHostname = "localhost"
+
 func listensOnLoopbackOnly(cfg *config.Config) bool {
 	hosts, err := cfg.Server.ResolvedBinds()
 	if err != nil || len(hosts) == 0 {
 		return false
 	}
 	for _, host := range hosts {
-		if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		if ip := net.ParseIP(host); host != loopbackHostname && (ip == nil || !ip.IsLoopback()) {
 			return false
 		}
 	}
