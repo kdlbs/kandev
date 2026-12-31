@@ -146,9 +146,9 @@ const taskCreatedPluginConsumerProps: PublicPluginComposerSlotProps = {
   registerTaskCreatedHandler,
 };
 
-const legacyHostUIConsumer: FeatureDetectablePluginUI = { Button: {} };
+const legacyHostUIConsumer: FeatureDetectablePluginUI = { Button: () => null };
 const actionCapableHostUIConsumer: FeatureDetectablePluginUI = {
-  Button: {},
+  Button: () => null,
   Action: (props) => props.label,
 };
 

@@ -1,4 +1,5 @@
 import { toast as upstreamToast } from "sonner";
+import type { PluginToastApi } from "@kdlbs/plugin-sdk";
 
 import { scheduleFrontendErrorReport } from "@/lib/api/domains/frontend-error-log-api";
 
@@ -39,7 +40,7 @@ export const toast = new Proxy(upstreamToast, {
  * matching every other plugin extension point — `PluginErrorBoundary`,
  * `dispatchToPluginWsHandlers`, and the `onThemeChange` listener guard.
  */
-export function createPluginToast(pluginId: string): typeof upstreamToast {
+export function createPluginToast(pluginId: string): PluginToastApi {
   const pluginError = (
     ...args: Parameters<typeof upstreamToast.error>
   ): ReturnType<typeof upstreamToast.error> => {
@@ -52,7 +53,7 @@ export function createPluginToast(pluginId: string): typeof upstreamToast {
       if (property === "error") return pluginError;
       return Reflect.get(target, property, receiver);
     },
-  }) as typeof upstreamToast;
+  }) as unknown as PluginToastApi;
 }
 
 function ownDataValue(value: unknown, property: string): unknown {

@@ -24,9 +24,24 @@ A star includes the base and every exported suffix in that family only.
 | --- | --- | --- |
 | Typed, stable in documented contexts | Action, ActionGroup, PromptMentionText, SettingsRow, WorkspaceAgentChat, WorkspaceTaskStatus, WorkspaceTaskUsage | Preserve public props. Action and ActionGroup require a mounted action surface. |
 | Existing opaque primitives | Accordion*, Alert*, Badge, Button, Card*, Chart*, Checkbox, Collapsible*, Empty*, Input, Kbd*, Label, Pagination*, Progress, ScrollArea, Select*, Separator, Skeleton, Spinner, Switch, Table*, Tabs*, Textarea | Preserve names and documented usage via host.jsx. No inference of private prop types. |
-| Opaque composition needing interaction adapters | Dialog*, Drawer*, DropdownMenu*, Popover*, Sheet*, Tooltip*, Combobox | Only DropdownMenu composition gains a typed adapter here. Direct composition retains author responsibility for behavior. |
-| Existing opaque app components | ChangeRequest*, Integration*, PageTopbar, RichTextEditor, RichTextReadOnly, SettingsSection, SettingsCard, TaskCreateDialog, TaskRowIndicator, WorkspaceScopedSection | Preserve existing use. Require a demonstrated need before adding generic typed wrappers. |
+| Opaque composition needing interaction adapters | Dialog*, Drawer*, DropdownMenu*, Popover*, Sheet*, Tooltip* | Only DropdownMenu composition gains a typed adapter here. Direct composition retains author responsibility for behavior. |
+| Existing opaque app components | ChangeRequest*, Integration*, PageTopbar, RichTextEditor, RichTextReadOnly, TaskCreateDialog, TaskRowIndicator, WorkspaceScopedSection | Preserve existing use. Require a demonstrated need before adding generic typed wrappers. |
 | Internal | Unlisted primitives such as Command, ContextMenu and Sidebar, Radix contexts, host hooks, registry internals, stores | No plugin imports or new exposure. |
+
+The SDK also ships public prop types for the shared `host.ui` components. The
+`PluginUIShape` entries for Accordion*, Alert*, Badge, Button, Card*, Checkbox,
+Collapsible*, Combobox, Dialog*, Drawer*, DropdownMenu*, Empty*, Input, Kbd*,
+Label, Pagination*, Popover*, Progress, ScrollArea, Select*, Separator,
+SettingsCard, SettingsSection, Sheet*, Skeleton, Spinner, Switch, Table*, Tabs*,
+Textarea and Tooltip* use `Component<Plugin...Props>`. The action and workspace
+surfaces keep their dedicated public prop types, and `PluginToastOptions` types
+`host.toast` options while `Record<string, unknown>` keeps extra keys accepted.
+The rest stay `unknown`: Chart*, ChangeRequest*, Integration*, PageTopbar,
+RichText*, TaskCreateDialog, TaskRowIndicator and WorkspaceScopedSection. Each
+props type is a small stable subset of the real component. Compile-time
+contract tests in `apps/web/lib/plugins/host-ui-props.test.tsx` compare the SDK
+aliases with the host components through `ComponentProps`; update both
+together. `host.jsx` itself does not check props.
 
 Keep `createPluginUIApi` owner bindings for IntegrationEnabledControl and
 WorkspaceAgentChat and the current workspace status and usage implementations.

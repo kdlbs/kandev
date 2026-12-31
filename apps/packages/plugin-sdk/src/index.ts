@@ -1170,69 +1170,750 @@ export type PluginPersonalSettingsSlotProps = {
   shortcutEditor?(bindingId: string): PluginShortcutEditorMount | null;
 };
 
+// ---------------------------------------------------------------------------
+// host.ui prop types (start)
+//
+// A stable subset of what the real host components accept. Every declared prop
+// must be accepted by the component in apps/web/lib/plugins/host-api.ts;
+// apps/web/lib/plugins/host-ui-props.test.tsx checks that at compile time.
+// Components that stay `unknown` in PluginUIShape are not described here.
+// Keep these as type aliases so plugin casts such as
+// `host.ui.Button as ComponentType<...>` keep compiling.
+// ---------------------------------------------------------------------------
+
+/**
+ * Anything the host React can render. `any` because this package has no React
+ * types: `host.jsx` returns `unknown`, which must stay usable as a child.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type PluginUINode = any;
+
+/** Ref to the DOM element a host component renders. */
+export type PluginUIRef =
+  | {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      bivarianceHack(instance: any): void;
+    }["bivarianceHack"]
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  | { current: any };
+
+/** Optional methods keep React events typed on a plain `Element` compatible. */
+export interface PluginUIElement extends EventTarget {
+  focus?(options?: FocusOptions): void;
+  blur?(): void;
+}
+
+export interface PluginUIEvent {
+  currentTarget: EventTarget & PluginUIElement;
+  target: EventTarget;
+  defaultPrevented: boolean;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
+
+export interface PluginUIMouseEvent extends PluginUIEvent {
+  button: number;
+  clientX: number;
+  clientY: number;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+}
+
+export interface PluginUIKeyboardEvent extends PluginUIEvent {
+  key: string;
+  code: string;
+  repeat: boolean;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+}
+
+export interface PluginUIFocusEvent extends PluginUIEvent {
+  relatedTarget: EventTarget | null;
+}
+
+/** Change event from a form field; currentTarget carries its string value. */
+export interface PluginUIChangeEvent extends PluginUIEvent {
+  target: EventTarget & { value: string; checked?: boolean; files?: FileList | null };
+  currentTarget: EventTarget & { value: string; checked?: boolean; files?: FileList | null };
+}
+
+/** Input event from a form field. React types its native target as a plain EventTarget. */
+export interface PluginUIInputEvent extends PluginUIEvent {
+  target: EventTarget;
+  currentTarget: EventTarget & PluginUIElement & { value: string };
+}
+
+/** Cancelable event from an overlay: call preventDefault to keep the default from running. */
+export interface PluginUIDismissEvent {
+  defaultPrevented: boolean;
+  preventDefault(): void;
+}
+
+export type PluginUIEventHandler<Event> = {
+  bivarianceHack(event: Event): void;
+}["bivarianceHack"];
+
+/** Any `data-*` attribute. */
+export type PluginUIDataAttributes = Record<
+  `data-${string}`,
+  string | number | boolean | undefined
+>;
+
+/** Props every DOM-backed host component accepts. */
+export type PluginUIBaseProps = PluginUIDataAttributes & {
+  key?: string | number | null;
+  ref?: PluginUIRef;
+  children?: PluginUINode;
+  className?: string;
+  style?: object;
+  id?: string;
+  title?: string;
+  role?:
+    | "alert"
+    | "button"
+    | "dialog"
+    | "group"
+    | "list"
+    | "listitem"
+    | "menu"
+    | "menuitem"
+    | "none"
+    | "presentation"
+    | "region"
+    | "status"
+    | "tab"
+    | "tablist"
+    | "tabpanel";
+  tabIndex?: number;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  "aria-controls"?: string;
+  "aria-hidden"?: boolean;
+  "aria-expanded"?: boolean;
+  "aria-pressed"?: boolean;
+  "aria-selected"?: boolean;
+  "aria-checked"?: boolean | "mixed";
+  "aria-disabled"?: boolean;
+  "aria-invalid"?: boolean;
+  "aria-busy"?: boolean;
+  "aria-current"?: boolean | "page" | "step" | "location" | "date" | "time";
+  "aria-haspopup"?: boolean | "menu" | "listbox" | "tree" | "grid" | "dialog";
+  "aria-live"?: "off" | "polite" | "assertive";
+  onClick?: PluginUIEventHandler<PluginUIMouseEvent>;
+  onDoubleClick?: PluginUIEventHandler<PluginUIMouseEvent>;
+  onMouseEnter?: PluginUIEventHandler<PluginUIMouseEvent>;
+  onMouseLeave?: PluginUIEventHandler<PluginUIMouseEvent>;
+  onPointerDown?: PluginUIEventHandler<PluginUIMouseEvent>;
+  onPointerUp?: PluginUIEventHandler<PluginUIMouseEvent>;
+  onKeyDown?: PluginUIEventHandler<PluginUIKeyboardEvent>;
+  onKeyUp?: PluginUIEventHandler<PluginUIKeyboardEvent>;
+  onFocus?: PluginUIEventHandler<PluginUIFocusEvent>;
+  onBlur?: PluginUIEventHandler<PluginUIFocusEvent>;
+};
+
+/** Parts that can render their single child instead of their own element. */
+export type PluginUIAsChildProps = PluginUIBaseProps & { asChild?: boolean };
+
+/** Parts that render a native button, such as overlay triggers and close controls. */
+export type PluginUITriggerProps = PluginUIAsChildProps & {
+  disabled?: boolean;
+  type?: "button" | "submit" | "reset";
+};
+
+/** Controlled or uncontrolled visibility of an overlay or disclosure. */
+export type PluginUIOpenProps = {
+  children?: PluginUINode;
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+};
+
+/** Placement of floating content relative to its trigger. */
+export type PluginUIPlacementProps = {
+  side?: "top" | "right" | "bottom" | "left";
+  sideOffset?: number;
+  align?: "start" | "center" | "end";
+  alignOffset?: number;
+};
+
+/** Dismiss and focus events shared by overlays. Not every overlay supports every event. */
+export type PluginUIDismissableProps = {
+  onEscapeKeyDown?: PluginUIEventHandler<PluginUIDismissEvent>;
+  onPointerDownOutside?: PluginUIEventHandler<PluginUIDismissEvent>;
+  onInteractOutside?: PluginUIEventHandler<PluginUIDismissEvent>;
+  onCloseAutoFocus?: PluginUIEventHandler<PluginUIDismissEvent>;
+  onOpenAutoFocus?: PluginUIEventHandler<PluginUIDismissEvent>;
+};
+
+// Button
+
+export type PluginButtonProps = PluginUITriggerProps & {
+  /** Default: "default". */
+  variant?: "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
+  /** Default: "default". Use an `icon*` size for an icon-only button with `aria-label`. */
+  size?: "default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg";
+  name?: string;
+  value?: string;
+  form?: string;
+  autoFocus?: boolean;
+};
+
+// Select
+
+export type PluginSelectProps = PluginUIOpenProps & {
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
+  disabled?: boolean;
+  required?: boolean;
+  name?: string;
+};
+
+export type PluginSelectTriggerProps = PluginUITriggerProps & {
+  size?: "sm" | "default";
+};
+
+export type PluginSelectValueProps = PluginUIAsChildProps & {
+  placeholder?: PluginUINode;
+};
+
+export type PluginSelectContentProps = PluginUIAsChildProps &
+  PluginUIPlacementProps & {
+    /** Default: "item-aligned". Placement props apply to "popper". */
+    position?: "item-aligned" | "popper";
+  };
+
+export type PluginSelectItemProps = PluginUIAsChildProps & {
+  /** Required and nonempty. */
+  value: string;
+  disabled?: boolean;
+  /** Text used for typeahead when children are not plain text. */
+  textValue?: string;
+  /** Secondary line under the label. */
+  description?: PluginUINode;
+};
+
+// Dialog
+
+export type PluginDialogProps = PluginUIOpenProps & {
+  /** Default: true. */
+  modal?: boolean;
+};
+
+export type PluginDialogContentProps = PluginUIAsChildProps &
+  PluginUIDismissableProps & {
+    /** Default: true. */
+    showCloseButton?: boolean;
+    /** Pressing Enter activates the primary action. Default: true. */
+    enterConfirms?: boolean;
+    /** Shows host toasts inside a modal dialog. Default: true. */
+    toastOutlet?: boolean;
+    overlayClassName?: string;
+  };
+
+export type PluginDialogFooterProps = PluginUIBaseProps & {
+  /** Adds a host "Close" button. Default: false. */
+  showCloseButton?: boolean;
+};
+
+// Accordion
+
+export type PluginAccordionProps = PluginUIBaseProps &
+  (
+    | {
+        type: "single";
+        value?: string;
+        defaultValue?: string;
+        onValueChange?: (value: string) => void;
+        /** Allow closing the open item. Default: false. */
+        collapsible?: boolean;
+      }
+    | {
+        type: "multiple";
+        value?: string[];
+        defaultValue?: string[];
+        onValueChange?: (value: string[]) => void;
+      }
+  ) & {
+    disabled?: boolean;
+    orientation?: "horizontal" | "vertical";
+    dir?: "ltr" | "rtl";
+  };
+
+export type PluginAccordionItemProps = PluginUIBaseProps & {
+  /** Required and unique within the accordion. */
+  value: string;
+  disabled?: boolean;
+};
+
+// Collapsible
+
+export type PluginCollapsibleProps = PluginUIBaseProps &
+  PluginUIOpenProps & {
+    disabled?: boolean;
+  };
+
+// Tabs
+
+export type PluginTabsProps = PluginUIBaseProps & {
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
+  orientation?: "horizontal" | "vertical";
+  dir?: "ltr" | "rtl";
+  activationMode?: "automatic" | "manual";
+};
+
+export type PluginTabsListProps = PluginUIBaseProps & {
+  /** Default: "default". */
+  variant?: "default" | "line";
+  loop?: boolean;
+};
+
+export type PluginTabsTriggerProps = PluginUITriggerProps & {
+  /** Required and unique within the tabs list. */
+  value: string;
+};
+
+export type PluginTabsContentProps = PluginUIAsChildProps & {
+  /** Required; matches a TabsTrigger value. */
+  value: string;
+};
+
+// Alert
+
+export type PluginAlertProps = PluginUIBaseProps & {
+  /** Default: "default". */
+  variant?: "default" | "destructive";
+};
+
+// Badge
+
+export type PluginBadgeProps = PluginUIAsChildProps & {
+  /** Default: "default". */
+  variant?: "default" | "secondary" | "destructive" | "outline" | "ghost" | "link";
+};
+
+// Card
+
+export type PluginCardProps = PluginUIBaseProps & {
+  /** Default: "default". */
+  size?: "default" | "sm";
+};
+
+// Empty
+
+export type PluginEmptyMediaProps = PluginUIBaseProps & {
+  /** Default: "default". */
+  variant?: "default" | "icon";
+};
+
+// Label
+
+export type PluginLabelProps = PluginUIBaseProps & {
+  htmlFor?: string;
+};
+
+// Separator
+
+export type PluginSeparatorProps = PluginUIBaseProps & {
+  /** Default: "horizontal". */
+  orientation?: "horizontal" | "vertical";
+  /** Default: true. */
+  decorative?: boolean;
+};
+
+// Progress
+
+export type PluginProgressProps = PluginUIBaseProps & {
+  /** Current value between 0 and max, or null for indeterminate. */
+  value?: number | null;
+  /** Default: 100. */
+  max?: number;
+};
+
+// ScrollArea
+
+export type PluginScrollAreaProps = PluginUIBaseProps & {
+  /** Default: "hover". */
+  type?: "auto" | "always" | "scroll" | "hover";
+  /** Default: "ltr". */
+  dir?: "ltr" | "rtl";
+  scrollHideDelay?: number;
+  /** Props forwarded to the viewport element. */
+  viewportProps?: PluginUIBaseProps;
+};
+
+// Spinner
+
+/** SVG root does not accept an HTML `title` attribute. */
+export type PluginSpinnerProps = Omit<PluginUIBaseProps, "title">;
+
+// Input
+
+export type PluginInputProps = PluginUIBaseProps & {
+  /** Default: "text". */
+  type?:
+    | "button"
+    | "checkbox"
+    | "color"
+    | "date"
+    | "datetime-local"
+    | "email"
+    | "file"
+    | "hidden"
+    | "image"
+    | "month"
+    | "number"
+    | "password"
+    | "radio"
+    | "range"
+    | "reset"
+    | "search"
+    | "submit"
+    | "tel"
+    | "text"
+    | "time"
+    | "url"
+    | "week";
+  /** Default: "standard". */
+  controlSize?: "standard" | "compact" | "none";
+  value?: string | number;
+  defaultValue?: string | number;
+  onChange?: PluginUIEventHandler<PluginUIChangeEvent>;
+  onInput?: PluginUIEventHandler<PluginUIInputEvent>;
+  placeholder?: string;
+  name?: string;
+  required?: boolean;
+  readOnly?: boolean;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  accept?: string;
+  multiple?: boolean;
+  pattern?: string;
+  minLength?: number;
+  maxLength?: number;
+  min?: string | number;
+  max?: string | number;
+  step?: string | number;
+  autoComplete?: string;
+  inputMode?: "none" | "text" | "tel" | "url" | "email" | "numeric" | "decimal" | "search";
+};
+
+// Textarea
+
+export type PluginTextareaProps = PluginUIBaseProps & {
+  value?: string | number;
+  defaultValue?: string | number;
+  onChange?: PluginUIEventHandler<PluginUIChangeEvent>;
+  onInput?: PluginUIEventHandler<PluginUIInputEvent>;
+  placeholder?: string;
+  name?: string;
+  required?: boolean;
+  readOnly?: boolean;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  maxLength?: number;
+  rows?: number;
+  cols?: number;
+  autoComplete?: string;
+  wrap?: "soft" | "hard" | "off";
+};
+
+// Checkbox
+
+export type PluginCheckboxProps = PluginUIBaseProps & {
+  checked?: boolean | "indeterminate";
+  defaultChecked?: boolean | "indeterminate";
+  onCheckedChange?: (checked: boolean | "indeterminate") => void;
+  disabled?: boolean;
+  required?: boolean;
+  name?: string;
+  form?: string;
+  value?: string;
+};
+
+// Switch
+
+export type PluginSwitchProps = PluginUIBaseProps & {
+  checked?: boolean;
+  defaultChecked?: boolean;
+  onCheckedChange?: (checked: boolean) => void;
+  disabled?: boolean;
+  required?: boolean;
+  name?: string;
+  value?: string;
+  /** Default: "default". */
+  size?: "sm" | "default";
+};
+
+// DropdownMenu
+
+export type PluginDropdownMenuProps = PluginUIOpenProps & {
+  dir?: "ltr" | "rtl";
+  modal?: boolean;
+};
+
+export type PluginDropdownMenuContentProps = PluginUIAsChildProps &
+  PluginUIPlacementProps &
+  Omit<PluginUIDismissableProps, "onOpenAutoFocus">;
+
+export type PluginDropdownMenuItemProps = PluginUIAsChildProps & {
+  inset?: boolean;
+  /** Default: "default". */
+  variant?: "default" | "destructive";
+  disabled?: boolean;
+  textValue?: string;
+  onSelect?: PluginUIEventHandler<PluginUIDismissEvent>;
+};
+
+// Popover
+
+export type PluginPopoverProps = PluginUIOpenProps & {
+  modal?: boolean;
+};
+
+export type PluginPopoverContentProps = PluginUIAsChildProps &
+  PluginUIPlacementProps &
+  PluginUIDismissableProps & {
+    /** Render inline without a portal. Default: true. */
+    portal?: boolean;
+  };
+
+// Tooltip
+
+export type PluginTooltipProviderProps = {
+  children: PluginUINode;
+  delayDuration?: number;
+  skipDelayDuration?: number;
+  disableHoverableContent?: boolean;
+};
+
+export type PluginTooltipProps = PluginUIOpenProps & {
+  delayDuration?: number;
+  disableHoverableContent?: boolean;
+};
+
+export type PluginTooltipContentProps = PluginUIAsChildProps & PluginUIPlacementProps;
+
+// Sheet
+
+export type PluginSheetProps = PluginUIOpenProps & {
+  modal?: boolean;
+};
+
+export type PluginSheetContentProps = PluginUIAsChildProps &
+  PluginUIDismissableProps & {
+    /** Default: "right". */
+    side?: "top" | "right" | "bottom" | "left";
+    /** Default: true. */
+    showCloseButton?: boolean;
+    /** Default: true. */
+    toastOutlet?: boolean;
+  };
+
+// Drawer
+
+export type PluginDrawerProps = PluginUIOpenProps & {
+  /** Default: "bottom". */
+  direction?: "top" | "bottom" | "left" | "right";
+  modal?: boolean;
+  dismissible?: boolean;
+  shouldScaleBackground?: boolean;
+  closeThreshold?: number;
+};
+
+export type PluginDrawerPortalProps = {
+  children?: PluginUINode;
+};
+
+export type PluginDrawerContentProps = PluginUIAsChildProps &
+  PluginUIDismissableProps & {
+    /** Default: true. */
+    toastOutlet?: boolean;
+  };
+
+// Table
+
+export type PluginTableCellProps = PluginUIBaseProps & {
+  colSpan?: number;
+  rowSpan?: number;
+  scope?: string;
+  headers?: string;
+};
+
+// Pagination
+
+export type PluginPaginationLinkProps = PluginUIBaseProps & {
+  isActive?: boolean;
+  href?: string;
+  size?: "default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg";
+};
+
+// Combobox
+
+export type PluginComboboxOption = {
+  value: string;
+  label: string;
+  description?: string;
+  keywords?: string[];
+  renderLabel?: () => PluginUINode;
+  renderTriggerLabel?: () => PluginUINode;
+  renderOptionAction?: () => PluginUINode;
+  disabled?: boolean;
+  disabledReason?: string;
+};
+
+export type PluginComboboxProps = {
+  options: PluginComboboxOption[];
+  value: string;
+  onValueChange: (value: string) => void;
+  ariaLabel?: string;
+  ariaDescribedBy?: string;
+  dropdownLabel?: string;
+  drawerTitle?: string;
+  placeholder?: string;
+  searchPlaceholder?: string;
+  emptyMessage?: string;
+  disabled?: boolean;
+  className?: string;
+  triggerClassName?: string;
+  showSearch?: boolean;
+  testId?: string;
+  dropdownTestId?: string;
+  popoverSide?: "top" | "right" | "bottom" | "left";
+  popoverAlign?: "start" | "center" | "end";
+  popoverPortal?: boolean;
+  plainTrigger?: boolean;
+  filter?: (value: string, search: string, keywords?: string[]) => number;
+  headerAction?: PluginUINode;
+  loading?: boolean;
+  touchTarget?: boolean;
+  triggerTooltip?: string;
+  showChevron?: boolean;
+  triggerId?: string;
+  triggerRef?: PluginUIRef;
+  onOpenChange?: (open: boolean) => void;
+};
+
+// SettingsSection and SettingsCard
+
+export type PluginSettingsSectionProps = {
+  icon?: PluginUINode;
+  title: string;
+  titleTestId?: string;
+  titleAccessory?: PluginUINode;
+  description?: string;
+  action?: PluginUINode;
+  children: PluginUINode;
+  discoveryTargetId?: string;
+  framed?: boolean;
+  showHeader?: boolean;
+  divided?: boolean;
+};
+
+export type PluginSettingsCardProps = PluginUIBaseProps & {
+  /** Default: "default". */
+  size?: "default" | "sm";
+  isDirty?: boolean;
+  discoveryTargetId?: string;
+};
+
+// Toast
+
+export type PluginToastOptions = {
+  id?: string | number;
+  description?: PluginUINode;
+  duration?: number;
+  action?: { label: PluginUINode; onClick: PluginUIEventHandler<PluginUIMouseEvent> };
+  cancel?: { label: PluginUINode; onClick: PluginUIEventHandler<PluginUIMouseEvent> };
+  icon?: PluginUINode;
+  closeButton?: boolean;
+  dismissible?: boolean;
+  className?: string;
+  position?:
+    | "top-left"
+    | "top-right"
+    | "bottom-left"
+    | "bottom-right"
+    | "top-center"
+    | "bottom-center"
+    | (string & {});
+  testId?: string;
+  onDismiss?: (toast: PluginUINode) => void;
+  onAutoClose?: (toast: PluginUINode) => void;
+};
+
+// host.ui prop types (end)
+
 /** Named host components. Values are runtime-owned and rendered through host.jsx. */
 interface PluginUIShape {
-  Accordion: unknown;
-  AccordionContent: unknown;
-  AccordionItem: unknown;
-  AccordionTrigger: unknown;
-  Alert: unknown;
-  AlertDescription: unknown;
-  AlertTitle: unknown;
-  Badge: unknown;
-  Button: unknown;
+  Accordion: Component<PluginAccordionProps>;
+  AccordionContent: Component<PluginUIAsChildProps>;
+  AccordionItem: Component<PluginAccordionItemProps>;
+  AccordionTrigger: Component<PluginUITriggerProps>;
+  Alert: Component<PluginAlertProps>;
+  AlertDescription: Component<PluginUIBaseProps>;
+  AlertTitle: Component<PluginUIBaseProps>;
+  Badge: Component<PluginBadgeProps>;
+  Button: Component<PluginButtonProps>;
   Action: Component<PluginActionProps>;
   ActionGroup: Component<PluginActionGroupProps>;
-  Card: unknown;
-  CardAction: unknown;
-  CardContent: unknown;
-  CardDescription: unknown;
-  CardFooter: unknown;
-  CardHeader: unknown;
-  CardTitle: unknown;
+  Card: Component<PluginCardProps>;
+  CardAction: Component<PluginUIBaseProps>;
+  CardContent: Component<PluginUIBaseProps>;
+  CardDescription: Component<PluginUIBaseProps>;
+  CardFooter: Component<PluginUIBaseProps>;
+  CardHeader: Component<PluginUIBaseProps>;
+  CardTitle: Component<PluginUIBaseProps>;
   ChartContainer: unknown;
   ChartLegend: unknown;
   ChartLegendContent: unknown;
   ChartStyle: unknown;
   ChartTooltip: unknown;
   ChartTooltipContent: unknown;
-  Checkbox: unknown;
-  Collapsible: unknown;
-  CollapsibleContent: unknown;
-  CollapsibleTrigger: unknown;
+  Checkbox: Component<PluginCheckboxProps>;
+  Collapsible: Component<PluginCollapsibleProps>;
+  CollapsibleContent: Component<PluginUIAsChildProps>;
+  CollapsibleTrigger: Component<PluginUITriggerProps>;
   ChangeRequestDetail: unknown;
   ChangeRequestList: unknown;
   ChangeRequestRow: unknown;
-  Dialog: unknown;
-  DialogClose: unknown;
-  DialogContent: unknown;
-  DialogDescription: unknown;
-  DialogFooter: unknown;
-  DialogHeader: unknown;
-  DialogTitle: unknown;
-  DialogTrigger: unknown;
-  Drawer: unknown;
-  DrawerClose: unknown;
-  DrawerContent: unknown;
-  DrawerDescription: unknown;
-  DrawerFooter: unknown;
-  DrawerHeader: unknown;
-  DrawerOverlay: unknown;
-  DrawerPortal: unknown;
-  DrawerTitle: unknown;
-  DrawerTrigger: unknown;
-  DropdownMenu: unknown;
-  DropdownMenuContent: unknown;
-  DropdownMenuItem: unknown;
-  DropdownMenuSeparator: unknown;
-  DropdownMenuTrigger: unknown;
-  Empty: unknown;
-  EmptyContent: unknown;
-  EmptyDescription: unknown;
-  EmptyHeader: unknown;
-  EmptyMedia: unknown;
-  EmptyTitle: unknown;
-  Input: unknown;
+  Dialog: Component<PluginDialogProps>;
+  DialogClose: Component<PluginUITriggerProps>;
+  DialogContent: Component<PluginDialogContentProps>;
+  DialogDescription: Component<PluginUIAsChildProps>;
+  DialogFooter: Component<PluginDialogFooterProps>;
+  DialogHeader: Component<PluginUIBaseProps>;
+  DialogTitle: Component<PluginUIAsChildProps>;
+  DialogTrigger: Component<PluginUITriggerProps>;
+  Drawer: Component<PluginDrawerProps>;
+  DrawerClose: Component<PluginUITriggerProps>;
+  DrawerContent: Component<PluginDrawerContentProps>;
+  DrawerDescription: Component<PluginUIAsChildProps>;
+  DrawerFooter: Component<PluginUIBaseProps>;
+  DrawerHeader: Component<PluginUIBaseProps>;
+  DrawerOverlay: Component<PluginUIAsChildProps>;
+  DrawerPortal: Component<PluginDrawerPortalProps>;
+  DrawerTitle: Component<PluginUIAsChildProps>;
+  DrawerTrigger: Component<PluginUITriggerProps>;
+  DropdownMenu: Component<PluginDropdownMenuProps>;
+  DropdownMenuContent: Component<PluginDropdownMenuContentProps>;
+  DropdownMenuItem: Component<PluginDropdownMenuItemProps>;
+  DropdownMenuSeparator: Component<PluginUIBaseProps>;
+  DropdownMenuTrigger: Component<PluginUITriggerProps>;
+  Empty: Component<PluginUIBaseProps>;
+  EmptyContent: Component<PluginUIBaseProps>;
+  EmptyDescription: Component<PluginUIBaseProps>;
+  EmptyHeader: Component<PluginUIBaseProps>;
+  EmptyMedia: Component<PluginEmptyMediaProps>;
+  EmptyTitle: Component<PluginUIBaseProps>;
+  Input: Component<PluginInputProps>;
   IntegrationCursorPagination: unknown;
   IntegrationChangeRequestStatus: unknown;
   IntegrationIcon: unknown;
@@ -1241,69 +1922,69 @@ interface PluginUIShape {
   IntegrationSaveQueryDialog: unknown;
   IntegrationScopeBar: unknown;
   IntegrationStartTaskMenu: unknown;
-  Kbd: unknown;
-  KbdGroup: unknown;
-  Label: unknown;
+  Kbd: Component<PluginUIBaseProps>;
+  KbdGroup: Component<PluginUIBaseProps>;
+  Label: Component<PluginLabelProps>;
   PageTopbar: unknown;
-  Pagination: unknown;
-  PaginationContent: unknown;
-  PaginationEllipsis: unknown;
-  PaginationItem: unknown;
-  PaginationLink: unknown;
-  PaginationNext: unknown;
-  PaginationPrevious: unknown;
-  Popover: unknown;
-  PopoverAnchor: unknown;
-  PopoverContent: unknown;
-  PopoverDescription: unknown;
-  PopoverHeader: unknown;
-  PopoverTitle: unknown;
-  PopoverTrigger: unknown;
-  Progress: unknown;
+  Pagination: Component<PluginUIBaseProps>;
+  PaginationContent: Component<PluginUIBaseProps>;
+  PaginationEllipsis: Component<PluginUIBaseProps>;
+  PaginationItem: Component<PluginUIBaseProps>;
+  PaginationLink: Component<PluginPaginationLinkProps>;
+  PaginationNext: Component<PluginPaginationLinkProps>;
+  PaginationPrevious: Component<PluginPaginationLinkProps>;
+  Popover: Component<PluginPopoverProps>;
+  PopoverAnchor: Component<PluginUIAsChildProps>;
+  PopoverContent: Component<PluginPopoverContentProps>;
+  PopoverDescription: Component<PluginUIBaseProps>;
+  PopoverHeader: Component<PluginUIBaseProps>;
+  PopoverTitle: Component<PluginUIBaseProps>;
+  PopoverTrigger: Component<PluginUITriggerProps>;
+  Progress: Component<PluginProgressProps>;
   PromptMentionText: Component<{ text: string; interactive?: boolean }>;
   RichTextEditor: unknown;
   RichTextReadOnly: unknown;
-  ScrollArea: unknown;
-  Select: unknown;
-  SelectContent: unknown;
-  SelectItem: unknown;
-  SelectTrigger: unknown;
-  SelectValue: unknown;
-  Separator: unknown;
-  Sheet: unknown;
-  SheetClose: unknown;
-  SheetContent: unknown;
-  SheetDescription: unknown;
-  SheetFooter: unknown;
-  SheetHeader: unknown;
-  SheetTitle: unknown;
-  SheetTrigger: unknown;
-  Skeleton: unknown;
-  Spinner: unknown;
-  Switch: unknown;
-  Table: unknown;
-  TableBody: unknown;
-  TableCell: unknown;
-  TableHead: unknown;
-  TableHeader: unknown;
-  TableRow: unknown;
-  Tabs: unknown;
-  TabsContent: unknown;
-  TabsList: unknown;
-  TabsTrigger: unknown;
+  ScrollArea: Component<PluginScrollAreaProps>;
+  Select: Component<PluginSelectProps>;
+  SelectContent: Component<PluginSelectContentProps>;
+  SelectItem: Component<PluginSelectItemProps>;
+  SelectTrigger: Component<PluginSelectTriggerProps>;
+  SelectValue: Component<PluginSelectValueProps>;
+  Separator: Component<PluginSeparatorProps>;
+  Sheet: Component<PluginSheetProps>;
+  SheetClose: Component<PluginUITriggerProps>;
+  SheetContent: Component<PluginSheetContentProps>;
+  SheetDescription: Component<PluginUIAsChildProps>;
+  SheetFooter: Component<PluginUIBaseProps>;
+  SheetHeader: Component<PluginUIBaseProps>;
+  SheetTitle: Component<PluginUIAsChildProps>;
+  SheetTrigger: Component<PluginUITriggerProps>;
+  Skeleton: Component<PluginUIBaseProps>;
+  Spinner: Component<PluginSpinnerProps>;
+  Switch: Component<PluginSwitchProps>;
+  Table: Component<PluginUIBaseProps>;
+  TableBody: Component<PluginUIBaseProps>;
+  TableCell: Component<PluginTableCellProps>;
+  TableHead: Component<PluginTableCellProps>;
+  TableHeader: Component<PluginUIBaseProps>;
+  TableRow: Component<PluginUIBaseProps>;
+  Tabs: Component<PluginTabsProps>;
+  TabsContent: Component<PluginTabsContentProps>;
+  TabsList: Component<PluginTabsListProps>;
+  TabsTrigger: Component<PluginTabsTriggerProps>;
   TaskCreateDialog: unknown;
   TaskRowIndicator: unknown;
-  Textarea: unknown;
-  Tooltip: unknown;
-  TooltipContent: unknown;
-  TooltipProvider: unknown;
-  TooltipTrigger: unknown;
-  Combobox: unknown;
+  Textarea: Component<PluginTextareaProps>;
+  Tooltip: Component<PluginTooltipProps>;
+  TooltipContent: Component<PluginTooltipContentProps>;
+  TooltipProvider: Component<PluginTooltipProviderProps>;
+  TooltipTrigger: Component<PluginUITriggerProps>;
+  Combobox: Component<PluginComboboxProps>;
   IntegrationAuthStatusBanner: unknown;
   IntegrationEnabledControl: unknown;
-  SettingsSection: unknown;
+  SettingsSection: Component<PluginSettingsSectionProps>;
   SettingsRow: Component<PluginSettingsRowProps>;
-  SettingsCard: unknown;
+  SettingsCard: Component<PluginSettingsCardProps>;
   WorkspaceScopedSection: unknown;
   WorkspaceAgentChat: Component<PluginWorkspaceAgentChatProps>;
   WorkspaceTaskStatus: Component<PluginWorkspaceTaskSurfaceProps>;
@@ -1344,11 +2025,11 @@ export type PluginUIApi = {
 };
 
 export interface PluginToastApi {
-  (message: string, options?: Record<string, unknown>): string | number;
-  success(message: string, options?: Record<string, unknown>): string | number;
-  error(message: string, options?: Record<string, unknown>): string | number;
-  warning(message: string, options?: Record<string, unknown>): string | number;
-  info(message: string, options?: Record<string, unknown>): string | number;
+  (message: string, options?: PluginToastOptions & Record<string, unknown>): string | number;
+  success(message: string, options?: PluginToastOptions & Record<string, unknown>): string | number;
+  error(message: string, options?: PluginToastOptions & Record<string, unknown>): string | number;
+  warning(message: string, options?: PluginToastOptions & Record<string, unknown>): string | number;
+  info(message: string, options?: PluginToastOptions & Record<string, unknown>): string | number;
   dismiss(id?: string | number): unknown;
 }
 
