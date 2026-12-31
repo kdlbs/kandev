@@ -5186,7 +5186,9 @@ go run github.com/kandev/kandev/cmd/plugin-pack \
 plugin-pack requires manifest.yaml, rejects pre-supplied checksum files, and
 generates checksums.txt. It is a packager, not an exhaustive semantic or
 JavaScript validator: it does not execute the plugin or prove every referenced
-UI asset is valid.
+UI asset is valid. Symbolic links are stored as regular files only when their
+final target is a regular file inside the resolved package folder, and a link
+that escapes the package stops packing with an error.
 
 ### In-tree fixture validation
 

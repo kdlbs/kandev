@@ -278,7 +278,8 @@ func (c *Controller) writeInstallError(ctx *gin.Context, err error) {
 		errors.Is(err, pkgtar.ErrUnlistedFile),
 		errors.Is(err, pkgtar.ErrChecksumMismatch),
 		errors.Is(err, pkgtar.ErrPathTraversal),
-		errors.Is(err, pkgtar.ErrPlatformNotSupported):
+		errors.Is(err, pkgtar.ErrPlatformNotSupported),
+		errors.Is(err, manifest.ErrIncompatibleHostVersion):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		c.log.Warn("plugin install error", zap.Error(err))
