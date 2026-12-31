@@ -89,7 +89,11 @@ export function useSendOptionsMenu(available: boolean) {
   );
   /** Focus inside the menu keeps it open when the pointer leaves. */
   const enterMenu = () => {
-    if (!available) return;
+    // A hold can outlast the turn. Its release then stays an ordinary click.
+    if (!available) {
+      consumePendingClick();
+      return;
+    }
     if (!held.current) {
       held.current = true;
       holdOpen();
@@ -125,6 +129,8 @@ export function useSendOptionsMenu(available: boolean) {
     enterMenu();
   };
   const gestures = isTouch ? pointerHandlers : { onPointerMove: pointAt, onPointerLeave: leave };
+  // A hold that ended without a click must not swallow a tap after the turn ended.
+  const idleProps = isTouch ? { onPointerDown: () => void consumePendingClick() } : {};
 
   return {
     open,
@@ -140,7 +146,7 @@ export function useSendOptionsMenu(available: boolean) {
     consumePendingClick,
     triggerProps: available
       ? { ...gestures, onKeyDown, "aria-haspopup": "menu" as const, "aria-expanded": open }
-      : {},
+      : idleProps,
   };
 }
 

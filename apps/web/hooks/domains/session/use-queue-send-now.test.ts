@@ -154,6 +154,27 @@ it("stays quiet when ordinary delivery sent the message first", async () => {
   expect(toastErrorMock).not.toHaveBeenCalled();
 });
 
+it("stays quiet when the queue no longer holds the message after another error", async () => {
+  api.sendQueuedNow.mockRejectedValue(new QueueSendNowError("turn_changed"));
+
+  expect(await admit(true, "turn-1")).toBe(true);
+
+  await waitFor(() => expect(api.getQueueStatus.mock.calls.length).toBeGreaterThan(3));
+  expect(toastErrorMock).not.toHaveBeenCalled();
+});
+
+it("still warns when the queue cannot be read after a failed replacement", async () => {
+  api.sendQueuedNow.mockImplementation(() => {
+    api.getQueueStatus.mockRejectedValue(new Error("connection lost"));
+    return Promise.reject(new Error("connection lost"));
+  });
+
+  expect(await admit(true, "turn-1")).toBe(true);
+
+  await waitFor(() => expect(toastErrorMock).toHaveBeenCalledOnce());
+  expect(toastErrorMock.mock.calls[0][0]).toBe("Not sent now. The message is still in the queue.");
+});
+
 it("does not touch the running turn when the queue refuses the message", async () => {
   api.queueMessage.mockRejectedValue(new QueueFullError(10, 10));
 

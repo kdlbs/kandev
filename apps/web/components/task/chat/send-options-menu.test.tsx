@@ -230,4 +230,33 @@ describe("send options on a touch screen", () => {
     fireEvent.click(button);
     expect(onSubmit).toHaveBeenCalledOnce();
   });
+
+  // @covers AC-UI-COMPOSER-SEND-NOW-001.2
+  it("sends on the release of a hold that outlasted the turn", () => {
+    touch.enabled = true;
+    const { button, onSubmit, setAvailable } = renderButton();
+
+    fireEvent.pointerDown(button, { button: 0, clientX: 5, clientY: 5 });
+    setAvailable(false);
+    advance(WORKFLOW_MOVE_LONG_PRESS_MS);
+    fireEvent.pointerUp(button);
+    fireEvent.click(button);
+
+    expect(screen.queryByTestId(MENU)).toBeNull();
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
+  it("takes the next tap after a hold that ended without a click and a finished turn", () => {
+    touch.enabled = true;
+    const { button, onSubmit, setAvailable } = renderButton();
+    hold(button);
+    fireEvent.pointerUp(button);
+    setAvailable(false);
+
+    fireEvent.pointerDown(button, { button: 0 });
+    fireEvent.pointerUp(button);
+    fireEvent.click(button);
+
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
 });

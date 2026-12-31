@@ -63,9 +63,10 @@ mode travel with the admission, so they need no second path.
   the old turn ended and a successor started during admission.
 - It does not keep the composer or the queue operation token busy. The turn can take up to
   30 seconds to stop, and the message is already safe.
-- After an error it reads the queue again. If the entry is still there, a toast says that
-  the message is still queued and gives the reason. If ordinary delivery took the entry
-  because the turn ended by itself, the message was sent and nothing is shown.
+- After an error it reads the queue again. A toast says that the message is still queued
+  and gives the reason, unless the server confirms that the entry is gone: ordinary
+  delivery can take it when the turn ends by itself. A queue that cannot be read counts
+  as still queued.
 
 A closed browser or a lost connection between the two requests leaves an ordinary queued
 message, so no step can lose it.

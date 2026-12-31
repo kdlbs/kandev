@@ -1,10 +1,14 @@
 import { useCallback } from "react";
-import { useAppStoreApi } from "@/components/state-provider";
 import { t } from "@/lib/i18n";
 import { sendNowErrorKey } from "@/lib/queue-mutation-error";
 import { notifyTurnErrorAcknowledgementFailure } from "@/lib/task-turn-error-feedback";
 import { toast } from "@/lib/toast/sonner";
-import { queueMessage, sendQueuedNow } from "@/lib/api/domains/queue-api";
+import {
+  getQueueStatus,
+  queueMessage,
+  QueueEntryNotFoundError,
+  sendQueuedNow,
+} from "@/lib/api/domains/queue-api";
 import type { QueueMessageParams, QueueSessionIdentity } from "@/lib/api/domains/queue-api";
 import type { QueueOperationToken, SessionSlice } from "@/lib/state/slices/session/types";
 import type { QueueRefetch } from "./use-queue-refetch";
@@ -42,6 +46,22 @@ async function queueWithTerminalRefetch(
   return result;
 }
 
+/** Ordinary delivery can win the race when the turn ends on its own. Only the
+ *  server can confirm that, so a queue that cannot be read counts as still queued. */
+async function hasLeftQueue(
+  identity: QueueSessionIdentity,
+  entryId: string,
+  sendError: unknown,
+): Promise<boolean> {
+  if (sendError instanceof QueueEntryNotFoundError) return true;
+  try {
+    const { entries } = await getQueueStatus(identity);
+    return !entries?.some(({ id }) => id === entryId);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Replaces the running turn with an entry the queue already holds. The draft was
  * settled by the admission, so this never blocks the composer or the queue
@@ -52,7 +72,6 @@ async function sendAdmittedEntryNow(
   entryId: string,
   expectedTurnId: string,
   refetch: QueueRefetch,
-  isStillQueued: () => boolean,
 ): Promise<void> {
   let sendError: unknown;
   try {
@@ -68,8 +87,7 @@ async function sendAdmittedEntryNow(
   await refetch(identity.session_id).catch((error) => {
     console.error("Failed to refresh the queue after Send Now:", error);
   });
-  // Ordinary delivery can win the race when the turn ends on its own.
-  if (!sendError || !isStillQueued()) return;
+  if (!sendError || (await hasLeftQueue(identity, entryId, sendError))) return;
   console.error("Failed to send the message now:", sendError);
   toast.error(t("chat:sendNowStillQueued"), { description: t(sendNowErrorKey(sendError)) });
 }
@@ -80,7 +98,6 @@ export function useQueueAdmissionAction(
   finishQueueOperation: FinishQueueOperation,
   refetch: QueueRefetch,
 ) {
-  const storeApi = useAppStoreApi();
   return useCallback(
     async ({
       taskId,
@@ -129,17 +146,13 @@ export function useQueueAdmissionAction(
         notifyTurnErrorAcknowledgementFailure(queueResult.acknowledgementFailed);
         const { entryId } = queueResult;
         if (sendNow && entryId && expectedTurnId) {
-          void sendAdmittedEntryNow(identity, entryId, expectedTurnId, refetch, () =>
-            Boolean(
-              storeApi.getState().queue.bySessionId[sessionId]?.some(({ id }) => id === entryId),
-            ),
-          );
+          void sendAdmittedEntryNow(identity, entryId, expectedTurnId, refetch);
         }
         return true;
       } finally {
         finishQueueOperation(sessionId, token);
       }
     },
-    [beginQueueOperation, finishQueueOperation, identity, refetch, storeApi],
+    [beginQueueOperation, finishQueueOperation, identity, refetch],
   );
 }
