@@ -111,9 +111,7 @@ The selected target's existing recovery region shows the guidance after the menu
 `SessionRecoveryProvider` can derive its request-local model from matching guidance when durable failure projection is delayed.
 The [Restart design](../../tasks/system-design/session-tab-restart.md) retains selection, draft, pending, and navigation ownership.
 
-Desktop uses the existing wrapping action row.
-Phone uses the inline composer recovery region with full-width stacked actions.
-The nearest exemplars are `SessionRecoveryCard`, `RecoveryActions`, and the phone Sessions picker.
+The recovery card arranges its actions as a [recovery notice](recovery-notices.md).
 Restart remains reachable through the picker's visible row-actions button.
 No new overlay or navigation destination is necessary.
 Expanded recovery content keeps its existing bounded scroll owner and safe-area wrapper.
@@ -123,12 +121,12 @@ Ordinary desktop actions retain 28-pixel sizing.
 
 ## Pending feedback
 
-`RecoveryActions` owns the shared operation status for `SessionRecoveryCard` and `SessionStoppedBanner`.
+`RecoveryBusyStatus` is the shared operation status for `SessionRecoveryCard` and `SessionStoppedBanner`.
 Keep its live status region mounted, with no visible height while idle.
 During checking or recovery, place the status before the recovery buttons, after any existing operation disclosure.
 Use `GridSpinner` inside an `aria-hidden` flex wrapper so the spinner and label share a vertical center without duplicate announcements.
 Use the existing `text-sm`, `font-medium`, and foreground text styles for the label.
-The spinner uses the primary color. The warning header retains its existing color and explanation.
+The spinner uses the primary color.
 
 Use `busy` and `busyAction` as the status inputs.
 Reuse `task:resumingSession` for Resume and the existing operation-specific labels for connection retry, restore, fresh start, runtime retry, and history continuation.
@@ -137,7 +135,7 @@ Use one polite status announcement for this shared row, and retain stable access
 
 Keep the buttons visible in their existing order. Equivalent recovery actions stay disabled during the attempt.
 When the existing uncertain-delivery surface offers Stop, it remains available during pending recovery.
-Desktop keeps its wrapping action row. Phone keeps full-width stacked actions and existing touch targets.
+Desktop and phone keep their action layout and touch targets.
 The status text can wrap within the recovery surface, with no document overflow or additional scroll region.
 
 Keep request ownership, authoritative completion, interrupted-prompt uncertainty, draft retention, and workspace progress projection in their existing owners.

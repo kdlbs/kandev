@@ -656,6 +656,8 @@ type PermissionRequestEventPayload struct {
 	RequestID        string             `json:"request_id"`
 	PendingID        string             `json:"pending_id"`
 	ToolCallID       string             `json:"tool_call_id"`
+	// ParentToolCallID is the launch call of the subagent that asks.
+	ParentToolCallID string             `json:"parent_tool_call_id,omitempty"`
 	Title            string             `json:"title"`
 	Options          []PermissionOption `json:"options"`
 	// HumanInput marks a provider-native question only a person can answer.

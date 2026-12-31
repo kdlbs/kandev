@@ -130,7 +130,8 @@ async function waitForLayoutReady(session: SessionPage, timeout = 60_000): Promi
           return "idle";
         if (
           await session
-            .recoveryFreshButton()
+            .activeChat()
+            .getByTestId("session-recovery-card")
             .isVisible()
             .catch(() => false)
         )
@@ -155,7 +156,7 @@ async function waitForLayoutReady(session: SessionPage, timeout = 60_000): Promi
 async function ensurePlanModeAvailable(session: SessionPage): Promise<void> {
   const planButton = session.activeChat().getByTestId("plan-mode-toggle-button");
   if (!(await planButton.isVisible().catch(() => false))) {
-    const freshButton = session.recoveryFreshButton();
+    const freshButton = await session.recoveryAction("recovery-fresh-button");
     await expect(freshButton).toBeVisible({ timeout: 10_000 });
     await freshButton.click();
 

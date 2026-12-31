@@ -9,6 +9,7 @@ import type { ApiClient } from "../../helpers/api-client";
 import { verifyNativeResumeClearsRecoveryNotice } from "../../helpers/native-resume-notice";
 
 import { verifyStartupRecoveryBar } from "../../helpers/startup-recovery-bar";
+import { expectRecoveryNoticeActionAbsent } from "../../helpers/recovery-notice";
 
 test("keeps the draft and blocks sending throughout the startup recovery states", async ({
   testPage,
@@ -82,7 +83,7 @@ test("surfaces uncertain delivery with state-only retry and Stop", async ({
     "The connection was interrupted. Kandev cannot confirm whether the agent processed your message.",
   );
   await expect(banner.getByTestId("recovery-resume-button")).toHaveCount(0);
-  await expect(banner.getByTestId("recovery-fresh-button")).toHaveCount(0);
+  await expectRecoveryNoticeActionAbsent(testPage, banner, "recovery-fresh-button");
   await expect(testPage.getByTestId("interrupted-sessions-notice")).toHaveCount(0);
   await expect(testPage.getByTestId("interrupted-session-continuation")).toHaveCount(0);
 

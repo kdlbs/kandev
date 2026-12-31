@@ -1,10 +1,17 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { StateProvider } from "@/components/state-provider";
+import { useDockviewStore } from "@/lib/state/dockview-store";
+import { CENTER_GROUP } from "@/lib/state/layout-manager";
+import { makeApi } from "@/lib/state/dockview-panel-actions.test-utils";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
 import type { ToolCallMetadata } from "@/components/task/chat/types";
 import { MessageRenderer } from "../message-renderer";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  useDockviewStore.setState({ api: null });
+});
 
 const SESSION_ID = toSessionId("session-1");
 const TASK_ID = toTaskId("task-1");
@@ -13,8 +20,8 @@ const ROOT_CARD = "root-card";
 const ROOT_CALL = "root-call";
 const CHILD_CARD = "child-card";
 const CHILD_CALL = "child-call";
-const ROOT_DESCRIPTION = "Explore root";
-const SUBAGENT_CARD = "subagent-card";
+const ROOT_DESCRIPTION = "Inspect the codebase";
+const FIRST_LEAF = "first-leaf.txt";
 
 function nestedCard(
   id: string,
@@ -73,70 +80,64 @@ function rootAndChild(): { root: Message; child: Message } {
   };
 }
 
-describe("MessageRenderer nested subagent index", () => {
-  it("refreshes an expanded nested card when a grandchild arrives without remounting", () => {
-    const { root, child } = rootAndChild();
-    const firstLeaf = leafMessage("leaf-1", CHILD_CALL, "first-leaf.txt");
-    const secondLeaf = leafMessage("leaf-2", CHILD_CALL, "second-leaf.txt");
-    const firstMap = new Map<string, Message[]>([
-      [ROOT_CALL, [child]],
-      [CHILD_CALL, [firstLeaf]],
-    ]);
-    const { rerender } = render(
+function renderMessage(message: Message, children: Map<string, Message[]>) {
+  return render(
+    <StateProvider>
       <MessageRenderer
-        comment={root}
+        comment={message}
         isTaskDescription={false}
-        childrenByParentToolCallId={firstMap}
-      />,
-    );
-    fireEvent.click(within(screen.getAllByTestId(SUBAGENT_CARD)[0]).getByRole("button"));
-    const cards = screen.getAllByTestId(SUBAGENT_CARD);
-    expect(cards).toHaveLength(2);
-    fireEvent.click(within(cards[1]).getByRole("button"));
-    expect(screen.getByText("first-leaf.txt")).toBeTruthy();
+        childrenByParentToolCallId={children}
+      />
+    </StateProvider>,
+  );
+}
 
-    const nextMap = new Map<string, Message[]>([
-      [ROOT_CALL, [child]],
-      [CHILD_CALL, [firstLeaf, secondLeaf]],
-    ]);
-    rerender(
-      <MessageRenderer
-        comment={root}
-        isTaskDescription={false}
-        childrenByParentToolCallId={nextMap}
-      />,
+describe("MessageRenderer nested subagent index", () => {
+  it("renders only the parent row in chat and does not expand children inline", () => {
+    const { root, child } = rootAndChild();
+    const issues = makeApi();
+    useDockviewStore.setState({ api: issues, centerGroupId: CENTER_GROUP });
+    renderMessage(
+      root,
+      new Map([
+        [ROOT_CALL, [child]],
+        [CHILD_CALL, [leafMessage("leaf-1", CHILD_CALL, FIRST_LEAF)]],
+      ]),
     );
-    expect(
-      screen
-        .getAllByTestId("subagent-card")[0]
-        .querySelector("button")
-        ?.getAttribute("aria-expanded"),
-    ).toBe("true");
-    expect(
-      screen
-        .getAllByTestId("subagent-card")[1]
-        .querySelector("button")
-        ?.getAttribute("aria-expanded"),
-    ).toBe("true");
-    expect(screen.getByText("first-leaf.txt")).toBeTruthy();
-    expect(screen.getAllByText("second-leaf.txt")).toHaveLength(1);
+
+    expect(screen.getAllByTestId("subagent-row")).toHaveLength(1);
+    expect(screen.queryByText("Nested child")).toBeNull();
+    expect(screen.queryByText(FIRST_LEAF)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Open agent, Inspect the codebase/ }));
+    expect(issues.getPanel(`subagent:session-1:${ROOT_CALL}`)).toMatchObject({
+      api: { component: "subagent" },
+      title: "Inspect the codebase",
+    });
   });
 
-  it("stops malformed cyclic attribution at the repeated card", () => {
+  it("opens each child row by its own call ID when rendered in details", () => {
+    const { child } = rootAndChild();
+    const issues = makeApi();
+    useDockviewStore.setState({ api: issues, centerGroupId: CENTER_GROUP });
+    renderMessage(child, new Map([[CHILD_CALL, [leafMessage("leaf-1", CHILD_CALL, FIRST_LEAF)]]]));
+
+    expect(screen.getAllByTestId("subagent-row")).toHaveLength(1);
+    expect(screen.queryByText(FIRST_LEAF)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Open agent, Nested child/ }));
+    expect(issues.getPanel(`subagent:session-1:${CHILD_CALL}`)).toBeTruthy();
+  });
+
+  it("stops malformed cyclic attribution without rendering nested rows inline", () => {
     const { root, child } = rootAndChild();
-    const cyclicMap = new Map<string, Message[]>([
-      [ROOT_CALL, [child]],
-      [CHILD_CALL, [root]],
-    ]);
-    render(
-      <MessageRenderer
-        comment={root}
-        isTaskDescription={false}
-        childrenByParentToolCallId={cyclicMap}
-      />,
+    renderMessage(
+      root,
+      new Map([
+        [ROOT_CALL, [child]],
+        [CHILD_CALL, [root]],
+      ]),
     );
-    fireEvent.click(within(screen.getAllByTestId(SUBAGENT_CARD)[0]).getByRole("button"));
-    fireEvent.click(within(screen.getAllByTestId(SUBAGENT_CARD)[1]).getByRole("button"));
-    expect(screen.getAllByTestId(SUBAGENT_CARD)).toHaveLength(2);
+    expect(screen.getAllByTestId("subagent-row")).toHaveLength(1);
+    expect(screen.getByTestId("subagent-row-title").textContent).toBe(ROOT_DESCRIPTION);
   });
 });

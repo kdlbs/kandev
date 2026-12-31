@@ -33,6 +33,7 @@ var scenarioRegistry = map[string]func(e *emitter){
 	"subagent":                             scenarioSubagent,
 	"late-subagent":                        scenarioLateSubagent,
 	"streaming-subagent":                   scenarioStreamingSubagent,
+	"agent-team":                           scenarioAgentTeam,
 	"subagent-resume-setup":                scenarioSubagentResumeSetup,
 	"subagent-resume":                      scenarioSubagentResume,
 	"all-tools":                            scenarioAllTools,

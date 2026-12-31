@@ -2,6 +2,18 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceUnavailable } from "./workspace-unavailable";
 
+const WORKSPACE_RETRY_ID = "workspace-retry";
+const UNAVAILABLE_TITLE = "Workspace unavailable";
+const DETAILS_LABEL = "Technical details";
+const FILES_SENTENCE = "Files appear when the session resumes.";
+const CHANGES_SENTENCE = "Changes appear when the session resumes.";
+const TERMINAL_SENTENCE = "The terminal appears when the session resumes.";
+
+const ownerContext = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock("./task-launch-error-context", () => ({
+  useTaskLaunchErrorContext: () => ownerContext.current,
+}));
+
 afterEach(() => {
   cleanup();
   ownerContext.current = null;
@@ -13,7 +25,7 @@ describe("WorkspaceUnavailable", () => {
       <WorkspaceUnavailable error="fatal: unable to access github.com: Could not resolve host" />,
     );
 
-    expect(screen.getByText("Workspace unavailable")).toBeTruthy();
+    expect(screen.getByText(UNAVAILABLE_TITLE)).toBeTruthy();
     expect(screen.queryByText("Session failed")).toBeNull();
     const details = screen.getByText(DETAILS_LABEL).closest("details");
     expect(details?.open).toBe(false);
@@ -68,14 +80,7 @@ describe("WorkspaceUnavailable", () => {
   });
 });
 
-const WORKSPACE_RETRY_ID = "workspace-retry";
-
-const ownerContext = vi.hoisted(() => ({ current: null as unknown }));
-vi.mock("./task-launch-error-context", () => ({
-  useTaskLaunchErrorContext: () => ownerContext.current,
-}));
-
-it("routes an explicitly correlated restore failure to its visible recovery owner", async () => {
+it("shows one muted files sentence while a visible owner owns a correlated restore failure", async () => {
   ownerContext.current = {
     taskId: "task-1",
     automaticRecovery: {
@@ -94,7 +99,8 @@ it("routes an explicitly correlated restore failure to its visible recovery owne
     status: "error" as const,
     details: "restore failed",
   };
-  const { rerender } = render(
+  const context = ownerContext.current;
+  const { container, rerender } = render(
     <>
       <div id="session-recovery-owner-attempt-1" tabIndex={-1}>
         Recovery owner
@@ -102,56 +108,97 @@ it("routes an explicitly correlated restore failure to its visible recovery owne
       <WorkspaceUnavailable restoration={restoration} onRetry={vi.fn()} />
     </>,
   );
-  expect(await screen.findByRole("link", { name: VIEW_RECOVERY })).toBeTruthy();
+  expect(await screen.findByText(FILES_SENTENCE)).toBeTruthy();
+  expect(screen.queryByText(UNAVAILABLE_TITLE)).toBeNull();
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
   expect(screen.queryByTestId(WORKSPACE_RETRY_ID)).toBeNull();
+  expect(screen.queryByText(DETAILS_LABEL)).toBeNull();
+  expect(container.querySelector("svg")).toBeNull();
   const owner = document.getElementById("session-recovery-owner-attempt-1")!;
   Object.defineProperty(owner, "checkVisibility", { value: () => false });
-  fireEvent.click(screen.getByRole("link", { name: VIEW_RECOVERY }));
-  expect(screen.getByTestId(WORKSPACE_RETRY_ID)).toBeTruthy();
+  ownerContext.current = { ...(context as object) };
   rerender(
-    <WorkspaceUnavailable
-      restoration={{ ...restoration, attemptId: "independent-attempt" }}
-      onRetry={vi.fn()}
-    />,
+    <>
+      <div id="session-recovery-owner-attempt-1" tabIndex={-1}>
+        Recovery owner
+      </div>
+      <WorkspaceUnavailable restoration={restoration} onRetry={vi.fn()} />
+    </>,
   );
-  expect(screen.getByTestId(WORKSPACE_RETRY_ID)).toBeTruthy();
-  ownerContext.current = null;
+  expect(await screen.findByTestId(WORKSPACE_RETRY_ID)).toBeTruthy();
+  expect(screen.getByText(UNAVAILABLE_TITLE)).toBeTruthy();
+  expect(screen.getByText(DETAILS_LABEL)).toBeTruthy();
 });
 
-it("navigates a dependent failed-session pane to Chat while preserving independent errors", () => {
-  const revealSessionRecovery = vi.fn();
+it.each([
+  ["files", FILES_SENTENCE],
+  ["changes", CHANGES_SENTENCE],
+  ["terminal", TERMINAL_SENTENCE],
+] as const)(
+  "shows the muted %s sentence for a dependent failed session",
+  (contentKind, sentence) => {
+    ownerContext.current = {
+      taskId: "task-1",
+      statusSummary: {
+        active_error: { scope: "session", session_id: "session-1", stamp: "current" },
+      },
+    };
+    const { container, rerender } = render(
+      <WorkspaceUnavailable
+        failedSessionId="session-1"
+        error="dependent failure"
+        contentKind={contentKind}
+      />,
+    );
+    expect(screen.getByText(sentence)).toBeTruthy();
+    expect(screen.queryByText(UNAVAILABLE_TITLE)).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText(DETAILS_LABEL)).toBeNull();
+    expect(container.querySelector("svg")).toBeNull();
+    rerender(<WorkspaceUnavailable failedSessionId="session-2" error="independent failure" />);
+    expect(screen.queryByText(sentence)).toBeNull();
+    expect(screen.getByText(UNAVAILABLE_TITLE)).toBeTruthy();
+    expect(screen.getByText(DETAILS_LABEL)).toBeTruthy();
+  },
+);
+
+it("keeps reconnecting progress for a dependent pane while restoration is pending", () => {
   ownerContext.current = {
     taskId: "task-1",
     statusSummary: {
       active_error: { scope: "session", session_id: "session-1", stamp: "current" },
     },
-    revealSessionRecovery,
   };
-  const { rerender } = render(
-    <WorkspaceUnavailable failedSessionId="session-1" error="dependent failure" />,
+  render(
+    <WorkspaceUnavailable
+      failedSessionId="session-1"
+      error="dependent failure"
+      contentKind="files"
+      restoration={{
+        taskId: "task-1",
+        sessionId: "session-1",
+        environmentId: "environment-1",
+        revision: 1,
+        status: "pending",
+      }}
+      onRetry={vi.fn()}
+      retryDisabled
+    />,
   );
-  fireEvent.click(screen.getByRole("link", { name: VIEW_RECOVERY }));
-  expect(revealSessionRecovery).toHaveBeenCalledWith("session-1");
-  expect(screen.queryByText(DETAILS_LABEL)).toBeNull();
-  rerender(<WorkspaceUnavailable failedSessionId="session-2" error="independent failure" />);
-  expect(screen.queryByRole("link", { name: VIEW_RECOVERY })).toBeNull();
-  expect(screen.getByText(DETAILS_LABEL)).toBeTruthy();
-  ownerContext.current = null;
+  expect(screen.getByText("Reconnecting to this workspace...")).toBeTruthy();
+  expect(screen.queryByText(FILES_SENTENCE)).toBeNull();
+  expect(screen.queryByRole("link")).toBeNull();
 });
 
-const DETAILS_LABEL = "Technical details";
-
-const VIEW_RECOVERY = "View recovery";
-
-it("routes automatic restore failure to the composer without bootstrap metadata", () => {
-  const revealSessionRecovery = vi.fn();
+it("routes automatic restore failure to the composer without bootstrap metadata", async () => {
   ownerContext.current = {
     taskId: "task-1",
     automaticRecoveryOwnerSessionId: "session-1",
     automaticRecovery: {
       recoveryFailure: { outcome: "recovery_failed", workspaceAttemptId: "restore-2" },
     },
-    revealSessionRecovery,
   };
   const restoration = {
     taskId: "task-1",
@@ -163,8 +210,8 @@ it("routes automatic restore failure to the composer without bootstrap metadata"
     details: "Restore failed",
   };
   const { rerender } = render(<WorkspaceUnavailable restoration={restoration} onRetry={vi.fn()} />);
-  fireEvent.click(screen.getByRole("link", { name: VIEW_RECOVERY }));
-  expect(revealSessionRecovery).toHaveBeenCalledWith("session-1");
+  expect(await screen.findByText(FILES_SENTENCE)).toBeTruthy();
+  expect(screen.queryByRole("link")).toBeNull();
   expect(screen.queryByTestId(WORKSPACE_RETRY_ID)).toBeNull();
   rerender(
     <WorkspaceUnavailable
@@ -173,28 +220,30 @@ it("routes automatic restore failure to the composer without bootstrap metadata"
     />,
   );
   expect(screen.getByTestId(WORKSPACE_RETRY_ID)).toBeTruthy();
-  ownerContext.current = null;
+  expect(screen.getByText(UNAVAILABLE_TITLE)).toBeTruthy();
 });
 
 // @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.9
 it("keeps the automatic session owner when workspace restoration no longer owns the pane", () => {
-  const revealSessionRecovery = vi.fn();
   ownerContext.current = {
     taskId: "task-1",
     automaticRecoveryOwnerSessionId: "session-1",
     automaticRecovery: {
       recoveryFailure: { outcome: "recovery_failed", workspaceAttemptId: "restore-2" },
     },
-    revealSessionRecovery,
   };
   const { rerender } = render(
-    <WorkspaceUnavailable failedSessionId="session-1" error="dependent failure" />,
+    <WorkspaceUnavailable
+      failedSessionId="session-1"
+      error="dependent failure"
+      contentKind="changes"
+    />,
   );
-  fireEvent.click(screen.getByRole("link", { name: VIEW_RECOVERY }));
-  expect(revealSessionRecovery).toHaveBeenCalledWith("session-1");
+  expect(screen.getByText(CHANGES_SENTENCE)).toBeTruthy();
+  expect(screen.queryByRole("link")).toBeNull();
   expect(screen.queryByText(DETAILS_LABEL)).toBeNull();
   rerender(<WorkspaceUnavailable failedSessionId="session-2" error="independent failure" />);
-  expect(screen.queryByRole("link", { name: VIEW_RECOVERY })).toBeNull();
+  expect(screen.queryByText(CHANGES_SENTENCE)).toBeNull();
+  expect(screen.getByText(UNAVAILABLE_TITLE)).toBeTruthy();
   expect(screen.getByText(DETAILS_LABEL)).toBeTruthy();
-  ownerContext.current = null;
 });

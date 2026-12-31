@@ -210,6 +210,8 @@ const (
 	ActionRunUnsubscribe           = "run.unsubscribe"
 	ActionSystemMetricsSubscribe   = "system.metrics.subscribe"
 	ActionSystemMetricsUnsubscribe = "system.metrics.unsubscribe"
+	ActionSystemResourcesReplace   = "system.resources.replace"
+	ActionSystemResourcesList      = "system.resources.list"
 
 	// Message actions
 	ActionMessageAdd                 = "message.add"
@@ -339,6 +341,7 @@ const (
 	ActionExecutorPrepareProgress         = "executor.prepare.progress"
 	ActionExecutorPrepareCompleted        = "executor.prepare.completed"
 	ActionSystemMetricsUpdated            = "system.metrics.updated"
+	ActionSystemResourcesUpdated          = "system.resources.updated"
 	ActionUpdateAvailable                 = "system.update_available"
 	ActionAgentSubscriptionChanged        = "agent_subscription.changed"
 
@@ -419,6 +422,7 @@ const (
 	ActionSessionBackgroundWorkUsage   = "session.background_work.usage"
 	ActionSessionBackgroundWorkUpdated = "session.background_work.updated"
 	ActionSessionBackgroundWorkOutput  = "session.background_work.output"
+	ActionSessionSubagentUpdated       = "session.subagent.updated"
 	// Git worktree actions
 	ActionWorktreePull                           = "worktree.pull"                             // Pull from remote
 	ActionWorktreePush                           = "worktree.push"                             // Push to remote
@@ -455,9 +459,10 @@ const (
 	// System maintenance jobs (VACUUM, factory reset, snapshot create/restore,
 	// disk walk). Broadcast to all connected clients so the System pages can
 	// render progress.
-	ActionSystemJobUpdate                 = "system.job.update"
-	ActionSystemStorageAnalysisUpdated    = "system.storage.analysis.updated"
-	ActionSystemAgentRuntimeStatusChanged = "system.agent_runtime.status_changed"
+	ActionSystemJobUpdate                  = "system.job.update"
+	ActionSystemStorageAnalysisUpdated     = "system.storage.analysis.updated"
+	ActionSystemDatabaseMaintenanceUpdated = "system.database.maintenance.updated"
+	ActionSystemAgentRuntimeStatusChanged  = "system.agent_runtime.status_changed"
 
 	// VS Code server actions
 	ActionVscodeStart    = "vscode.start"    // Start code-server for a session
@@ -779,6 +784,9 @@ const (
 	// ActionAutomationRunCreated is a workspace-scoped notification that a run
 	// was recorded, so open run pages refresh.
 	ActionAutomationRunCreated = "automation.run.created"
+	// ActionAutomationChanged is a workspace-scoped notification that an
+	// automation definition or its run history changed.
+	ActionAutomationChanged = "automation.changed"
 )
 
 // Error codes

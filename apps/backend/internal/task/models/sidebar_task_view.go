@@ -223,7 +223,7 @@ func validateSidebarSortCriterion(
 	index, criteriaCount int,
 	seenKeys, seenColors map[string]struct{},
 ) *SidebarQueryValidationError {
-	if !oneOf(criterion.Key, "state", "updatedAt", "lastActivityAt", "createdAt", "title", "running", "color", "custom") {
+	if !oneOf(criterion.Key, "state", "updatedAt", "lastActivityAt", "createdAt", "title", "priority", "running", "color", "custom") {
 		return sidebarSortValidationError("unsupported sort key", index)
 	}
 	if criterion.Key == "custom" && criteriaCount != 1 {

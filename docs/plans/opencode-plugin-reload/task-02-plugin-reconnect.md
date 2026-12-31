@@ -417,6 +417,66 @@ The files listed as scenario inputs.
       "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/opencode-plugin-reload-closing/host-race.log": "254b1b1bc7c0c168f42bbfe79497df4c6699402e3fcbd4e544e83f7ed15f11b0"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "plugin-retries",
+    "attempt": 5,
+    "revision": "acf0e875e5+merge-of-9686a13635",
+    "digest": "fdefbd614461592528c95c19414e1a4150637871cef6d2a9c96750902302a954",
+    "resolution": "Repeated after merging main, which changed contributor files.",
+    "observed": "All 107 plugin tests, the type check and the embedded artifact check passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/js.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/js.log": "cb1d88a372b09b68cac5a5faf68570ac041bd00e7a20d80d7f63d36be8332410"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "superseded-stops",
+    "attempt": 5,
+    "revision": "acf0e875e5+merge-of-9686a13635",
+    "digest": "fdefbd614461592528c95c19414e1a4150637871cef6d2a9c96750902302a954",
+    "resolution": "Repeated after merging main, which changed contributor files.",
+    "observed": "All 107 plugin tests, the type check and the embedded artifact check passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/js.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/js.log": "cb1d88a372b09b68cac5a5faf68570ac041bd00e7a20d80d7f63d36be8332410"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "control-after-reload",
+    "attempt": 5,
+    "revision": "acf0e875e5+merge-of-9686a13635",
+    "digest": "fdefbd614461592528c95c19414e1a4150637871cef6d2a9c96750902302a954",
+    "resolution": "Repeated after merging main, which changed contributor files.",
+    "observed": "All 107 plugin tests, the type check and the embedded artifact check passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/js.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/js.log": "cb1d88a372b09b68cac5a5faf68570ac041bd00e7a20d80d7f63d36be8332410"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "packaged-reload",
+    "attempt": 5,
+    "revision": "acf0e875e5+merge-of-9686a13635",
+    "digest": "fdefbd614461592528c95c19414e1a4150637871cef6d2a9c96750902302a954",
+    "resolution": "Repeated after merging main, which changed contributor files.",
+    "observed": "The packaged reload and shell outcome tests passed on real OpenCode with the rebuilt artifact.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/packaged.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/packaged.log": "d96304923c7ccaf9a8db67afdd03ee4c55e088c357b6a3719468e8b53f3fb745"
+    },
+    "verdict": "pass"
   }
 ]
 ```

@@ -41,6 +41,8 @@ import { EnvironmentPanel } from "./environment/environment-panel";
 import { TaskEnvironmentSetupSlot } from "./environment-setup/setup-panel";
 import { VscodePanel } from "./vscode-panel";
 import { BackgroundWorkPanel } from "./chat/background-work/background-work-panel";
+import { SubagentDetailPanel } from "./chat/subagents/agent-detail-panel";
+import { AgentsPanel } from "./chat/subagents/agents-panel";
 import { SubscriptionsPanel } from "./subscriptions/subscriptions-panel";
 import { useRemovalChatBlocked } from "./dockview-session-removal-focus";
 import { useTranslation } from "react-i18next";
@@ -343,6 +345,8 @@ const PANEL_RENDERERS: Record<string, PanelRenderer> = {
     />
   ),
   "background-work": (panelId, params) => <BackgroundWorkPanel panelId={panelId} params={params} />,
+  subagent: (panelId, params) => <SubagentDetailPanel panelId={panelId} params={params} />,
+  subagents: () => <AgentsPanel />,
   "task-graph": () => <TaskGraphPanel />,
   "workflow-usage": () => <WorkflowUsagePanel />,
 };

@@ -2242,6 +2242,9 @@ func (a *messageCreatorAdapter) CreatePermissionRequestMessage(ctx context.Conte
 		presentation = models.PermissionPresentationInteractive
 	}
 	metadata[models.PermissionPresentationMetadataKey] = string(presentation)
+	if messageOptions.ParentToolCallID != "" {
+		metadata["parent_tool_call_id"] = messageOptions.ParentToolCallID
+	}
 	if messageOptions.Decision != nil {
 		metadata["permission_decision"] = messageOptions.Decision
 		metadata["status"] = string(models.PermissionStatusApproved)

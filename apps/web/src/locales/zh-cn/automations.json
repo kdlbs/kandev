@@ -132,6 +132,7 @@
   "noWorkflow": "无工作流",
   "nothingHasRunYet": "尚未运行任何内容。",
   "openAutomations": "打开自动化",
+  "automationNoLongerExists": "此自动化已不存在",
   "orUseWebhookInstead": "或者改用 webhook",
   "outcome": "结果",
   "pickAWorkflowFirst": "请先选择工作流",

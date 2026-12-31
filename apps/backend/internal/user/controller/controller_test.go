@@ -232,15 +232,25 @@ func TestSystemMetricsDisplayPatch(t *testing.T) {
 	t.Run("explicit values are retained", func(t *testing.T) {
 		showInTopbar := true
 		simplified := false
+		indicator := "icons"
+		rings := false
+		values := false
+		trigger := "hover"
 		got := systemMetricsDisplayPatch(&dto.SystemMetricsDisplaySettingsPatch{
-			ShowInTopbar: &showInTopbar,
-			Simplified:   &simplified,
+			ShowInTopbar:          &showInTopbar,
+			Simplified:            &simplified,
+			Indicator:             &indicator,
+			Rings:                 &rings,
+			Values:                &values,
+			SessionDetailsTrigger: &trigger,
 		})
-		if got == nil || got.ShowInTopbar == nil || got.Simplified == nil {
-			t.Fatalf("systemMetricsDisplayPatch() = %#v, want both values", got)
+		if got == nil || got.ShowInTopbar == nil || got.Simplified == nil ||
+			got.Indicator == nil || got.Rings == nil || got.Values == nil || got.SessionDetailsTrigger == nil {
+			t.Fatalf("systemMetricsDisplayPatch() = %#v, want all explicit values", got)
 		}
-		if !*got.ShowInTopbar || *got.Simplified {
-			t.Fatalf("systemMetricsDisplayPatch() = %#v, want true and false", got)
+		if !*got.ShowInTopbar || *got.Simplified || *got.Indicator != indicator ||
+			*got.Rings != rings || *got.Values != values || *got.SessionDetailsTrigger != trigger {
+			t.Fatalf("systemMetricsDisplayPatch() = %#v, want explicit values retained", got)
 		}
 	})
 
@@ -250,8 +260,8 @@ func TestSystemMetricsDisplayPatch(t *testing.T) {
 		if got == nil || got.ShowInTopbar == nil || !*got.ShowInTopbar {
 			t.Fatalf("systemMetricsDisplayPatch() = %#v, want show_in_topbar=true", got)
 		}
-		if got.Simplified != nil {
-			t.Fatalf("Simplified = %v, want nil for omitted field", *got.Simplified)
+		if got.Simplified != nil || got.Values != nil {
+			t.Fatalf("systemMetricsDisplayPatch() = %#v, want omitted fields nil", got)
 		}
 	})
 }

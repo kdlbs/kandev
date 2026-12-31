@@ -75,6 +75,7 @@ export type MobileSessionCorePanel =
   | "terminal"
   | "review"
   | "background-work"
+  | "agents"
   | "environment"
   | "environment-setup"
   | "subscriptions";

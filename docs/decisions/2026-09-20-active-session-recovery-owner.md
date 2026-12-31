@@ -1,6 +1,6 @@
 # ADR-2026-09-20-active-session-recovery-owner: Active session recovery ownership
 
-**Status:** accepted
+**Status:** accepted (amended 2026-12-30)
 **Date:** 2026-09-20
 **Area:** frontend
 
@@ -42,6 +42,16 @@ A quota failure with no eligible recovery operation shows its prerequisite;
 it does not gain an invented model switch or retry. Archive and Delete stay in
 task menus. Independent workspace failures retain their own scope, while explicitly
 correlated dependent panes link to the session owner.
+
+## Amendment: Compact notices (2026-12-30)
+
+The user rejected the large tinted card and its row of equal buttons, and chose a
+compact neutral notice. This replaces two parts of the decision. At most two
+actions are visible, and the remaining eligible actions are in one labelled More
+actions menu. Dependent workspace panes show a quiet sentence instead of a link.
+Single ownership, eligibility, history and confirmations are unchanged. The cost
+is one more step for less common actions. See
+[recovery notices](../specs/agents/requirements/recovery-notices.md).
 
 ## Alternatives Considered
 

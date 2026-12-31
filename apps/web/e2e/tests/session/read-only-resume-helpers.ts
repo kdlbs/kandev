@@ -10,6 +10,10 @@ import {
   readSessionRuntimeIdentity,
 } from "../../helpers/session-resume-prompt-queue";
 import { SessionPage } from "../../pages/session-page";
+import {
+  expectRecoveryTechnicalDetailsAvailable,
+  recoveryNoticeAction,
+} from "../../helpers/recovery-notice";
 
 type GatewayFrame = {
   id?: string;
@@ -378,7 +382,11 @@ async function runReadOnlyResumeScenario(input: {
       metadata: { startup_recovery: { phase: "failed" } },
     });
   const recoveryCard = page.getByTestId("session-recovery-card");
-  const restore = recoveryCard.getByRole("button", { name: "Restore read-only workspace" });
+  const restore = await recoveryNoticeAction(
+    page,
+    recoveryCard,
+    "recovery-restore-workspace-button",
+  );
   await expect(restore).toBeEnabled();
   expect(launches.intents).toEqual(["resume"]);
   const restoredWorkspace = launches.waitForIntent("restore_workspace");
@@ -409,10 +417,7 @@ async function runReadOnlyResumeScenario(input: {
     name: "Workspace restored in read-only mode",
   });
   await expect(recoveryTitle).toBeVisible();
-  const details = recoveryCard.locator('details:has(> summary:text-is("Technical details"))');
-  await expect(details).toHaveCount(1);
-  await expect(details.locator("summary")).toContainText("Technical details");
-  await expect(details).not.toHaveAttribute("open", "");
+  await expectRecoveryTechnicalDetailsAvailable(page, recoveryCard);
   const resume = recoveryCard.getByTestId("recovery-resume-button");
   await expect(resume).toBeEnabled();
   expect(restoredPromptEvidence).toMatchObject({

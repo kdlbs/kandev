@@ -633,5 +633,535 @@
     "prompt: ok"
    ]
   }
+ },
+ "v2-children-and-compaction": {
+  "order": "01",
+  "reason": "ACP v2 subagent projections carry the child session ID so a child without a launch reference matches its workload.",
+  "outcome": {
+   "outbound": [
+    {
+     "method": "initialize",
+     "params": {
+      "info": {
+       "name": "kandev",
+       "version": "1.0.0"
+      },
+      "protocolVersion": 2
+     }
+    },
+    {
+     "method": "session/new",
+     "params": {
+      "cwd": "<workdir>"
+     }
+    },
+    {
+     "method": "session/prompt",
+     "params": {
+      "idempotencyKey": "submission-fixture",
+      "prompt": [
+       {
+        "text": "Explain the fixture.",
+        "type": "text"
+       }
+      ],
+      "sessionId": "session-1"
+     }
+    }
+   ],
+   "events": [
+    {
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": true,
+     "supports_prompt_queueing": false,
+     "type": "agent_capabilities"
+    },
+    {
+     "session_id": "session-1",
+     "session_status": "new",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "type": "session_status"
+    },
+    {
+     "data": {
+      "config_options_source": "session_setup"
+     },
+     "session_id": "session-1",
+     "session_settings_generation": 1,
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "type": "session_models"
+    },
+    {
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "type": "turn_started"
+    },
+    {
+     "delivery_submission_id": "submission-fixture",
+     "normalized": {
+      "kind": "subagent_task",
+      "subagent_task": {
+       "child_session_id": "child-1",
+       "description": "Child",
+       "prompt": "Inspect",
+       "subagent_type": ""
+      }
+     },
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "tool_call_id": "\"session-1\":subagent:child-1",
+     "tool_name": "Task",
+     "tool_status": "running",
+     "tool_title": "Child",
+     "type": "tool_call"
+    },
+    {
+     "delivery_submission_id": "submission-fixture",
+     "parent_tool_call_id": "\"session-1\":subagent:child-1",
+     "prompt_generation": 1,
+     "protocol_message_id": "\"child-1\":c-1",
+     "role": "assistant",
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "text": "Child text.",
+     "type": "message_chunk"
+    },
+    {
+     "delivery_submission_id": "submission-fixture",
+     "normalized": {
+      "kind": "subagent_task",
+      "subagent_task": {
+       "child_session_id": "child-1",
+       "description": "Child",
+       "prompt": "Inspect",
+       "subagent_type": ""
+      }
+     },
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "tool_call_id": "\"session-1\":subagent:child-1",
+     "tool_name": "Task",
+     "tool_status": "completed",
+     "tool_title": "Child",
+     "type": "tool_update"
+    },
+    {
+     "delivery_submission_id": "submission-fixture",
+     "normalized": {
+      "context_compaction": {
+       "compaction_id": "k-1",
+       "status": "in_progress"
+      },
+      "kind": "context_compaction"
+     },
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "tool_call_id": "compaction:session-1:k-1",
+     "tool_name": "context_compaction",
+     "tool_status": "in_progress",
+     "tool_title": "Context compaction",
+     "type": "tool_call"
+    },
+    {
+     "delivery_submission_id": "submission-fixture",
+     "normalized": {
+      "context_compaction": {
+       "compaction_id": "k-1",
+       "status": "in_progress",
+       "summary": "Summary"
+      },
+      "kind": "context_compaction"
+     },
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "tool_call_id": "compaction:session-1:k-1",
+     "tool_name": "context_compaction",
+     "tool_status": "in_progress",
+     "tool_title": "Context compaction",
+     "type": "tool_update"
+    },
+    {
+     "delivery_submission_id": "submission-fixture",
+     "normalized": {
+      "context_compaction": {
+       "compaction_id": "k-1",
+       "status": "completed",
+       "summary": "Summary"
+      },
+      "kind": "context_compaction"
+     },
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "tool_call_id": "compaction:session-1:k-1",
+     "tool_name": "context_compaction",
+     "tool_status": "complete",
+     "tool_title": "Context compaction",
+     "type": "tool_update"
+    },
+    {
+     "delivery_submission_id": "submission-fixture",
+     "prompt_generation": 1,
+     "protocol_message_id": "\"session-1\":a-1",
+     "role": "assistant",
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "text": "Answer.",
+     "type": "message_chunk"
+    },
+    {
+     "data": {
+      "stop_reason": "end_turn"
+     },
+     "delivery_submission_id": "submission-fixture",
+     "operation_id": "user-1",
+     "prompt_generation": 1,
+     "reply_disposition": "completed",
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "type": "complete"
+    }
+   ],
+   "results": [
+    "initialize: ok",
+    "new: ok",
+    "prompt: ok"
+   ]
+  }
+ },
+ "v2-tools": {
+  "order": "subagent navigation",
+  "reason": "A terminal that a shell call claims updates that call instead of creating a second entry for the same command.",
+  "outcome": {
+   "outbound": [
+    {
+     "method": "initialize",
+     "params": {
+      "info": {
+       "name": "kandev",
+       "version": "1.0.0"
+      },
+      "protocolVersion": 2
+     }
+    },
+    {
+     "method": "session/new",
+     "params": {
+      "cwd": "<workdir>"
+     }
+    },
+    {
+     "method": "session/prompt",
+     "params": {
+      "idempotencyKey": "submission-fixture",
+      "prompt": [
+       {
+        "text": "Explain the fixture.",
+        "type": "text"
+       }
+      ],
+      "sessionId": "session-1"
+     }
+    }
+   ],
+   "events": [
+    {
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": true,
+     "supports_prompt_queueing": false,
+     "type": "agent_capabilities"
+    },
+    {
+     "session_id": "session-1",
+     "session_status": "new",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "type": "session_status"
+    },
+    {
+     "data": {
+      "config_options_source": "session_setup"
+     },
+     "session_id": "session-1",
+     "session_settings_generation": 1,
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "type": "session_models"
+    },
+    {
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "type": "turn_started"
+    },
+    {
+     "delivery_submission_id": "submission-fixture",
+     "normalized": {
+      "kind": "read_file",
+      "read_file": {
+       "file_path": "/repo/notes.md"
+      }
+     },
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "tool_call_id": "\"session-1\":read-1",
+     "tool_name": "read",
+     "tool_status": "running",
+     "tool_title": "Read notes",
+     "type": "tool_call"
+    },
+    {
+     "delivery_submission_id": "submission-fixture",
+     "normalized": {
+      "kind": "read_file",
+      "read_file": {
+       "file_path": "/repo/notes.md"
+      }
+     },
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "tool_call_contents": [
+      {
+       "content": {
+        "text": "Notes",
+        "type": "text"
+       },
+       "type": "content"
+      }
+     ],
+     "tool_call_id": "\"session-1\":read-1",
+     "tool_name": "read",
+     "tool_status": "running",
+     "tool_title": "Read notes",
+     "type": "tool_update"
+    },
+    {
+     "delivery_submission_id": "submission-fixture",
+     "normalized": {
+      "kind": "read_file",
+      "read_file": {
+       "file_path": "/repo/notes.md"
+      }
+     },
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "tool_call_contents": [
+      {
+       "content": {
+        "text": "Notes",
+        "type": "text"
+       },
+       "type": "content"
+      }
+     ],
+     "tool_call_id": "\"session-1\":read-1",
+     "tool_name": "read",
+     "tool_status": "completed",
+     "tool_title": "Read notes",
+     "type": "tool_update"
+    },
+    {
+     "delivery_submission_id": "submission-fixture",
+     "normalized": {
+      "kind": "shell_exec",
+      "shell_exec": {
+       "command": ""
+      }
+     },
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "tool_call_id": "\"session-1\":run-1",
+     "tool_name": "execute",
+     "tool_status": "running",
+     "tool_title": "ls",
+     "type": "tool_call"
+    },
+    {
+     "delivery_submission_id": "submission-fixture",
+     "normalized": {
+      "kind": "shell_exec",
+      "shell_exec": {
+       "command": "ls"
+      }
+     },
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "tool_call_id": "\"session-1\":run-1",
+     "tool_name": "execute",
+     "tool_status": "running",
+     "tool_title": "ls",
+     "type": "tool_update"
+    },
+    {
+     "delivery_submission_id": "submission-fixture",
+     "normalized": {
+      "kind": "shell_exec",
+      "shell_exec": {
+       "command": "ls",
+       "output": {
+        "stdout": "notes"
+       }
+      }
+     },
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "tool_call_id": "\"session-1\":run-1",
+     "tool_name": "execute",
+     "tool_status": "running",
+     "tool_title": "ls",
+     "type": "tool_update"
+    },
+    {
+     "delivery_submission_id": "submission-fixture",
+     "normalized": {
+      "kind": "shell_exec",
+      "shell_exec": {
+       "command": "ls",
+       "output": {
+        "exit_code": 0,
+        "stdout": "notes"
+       }
+      }
+     },
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "tool_call_id": "\"session-1\":run-1",
+     "tool_name": "execute",
+     "tool_status": "running",
+     "tool_title": "ls",
+     "type": "tool_update"
+    },
+    {
+     "delivery_submission_id": "submission-fixture",
+     "normalized": {
+      "kind": "shell_exec",
+      "shell_exec": {
+       "command": "ls",
+       "output": {
+        "exit_code": 0,
+        "stdout": "notes"
+       }
+      }
+     },
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "tool_call_id": "\"session-1\":run-1",
+     "tool_name": "execute",
+     "tool_status": "completed",
+     "tool_title": "ls",
+     "type": "tool_update"
+    },
+    {
+     "delivery_submission_id": "submission-fixture",
+     "prompt_generation": 1,
+     "protocol_message_id": "\"session-1\":a-1",
+     "role": "assistant",
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "text": "Answer.",
+     "type": "message_chunk"
+    },
+    {
+     "data": {
+      "stop_reason": "end_turn"
+     },
+     "delivery_submission_id": "submission-fixture",
+     "operation_id": "user-1",
+     "prompt_generation": 1,
+     "reply_disposition": "completed",
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "type": "complete"
+    }
+   ],
+   "results": [
+    "initialize: ok",
+    "new: ok",
+    "prompt: ok"
+   ]
+  }
  }
 }

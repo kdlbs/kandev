@@ -27,7 +27,10 @@ import { useAppStore } from "@/components/state-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useInOffice } from "@/hooks/use-in-office";
 import { usePathname } from "@/lib/routing/client-router";
-import { useHasSavedSidebarLayout } from "@/hooks/domains/sidebar/use-sidebar-layout-navigation";
+import {
+  useHasSavedSidebarLayout,
+  useSidebarLayoutNavigation,
+} from "@/hooks/domains/sidebar/use-sidebar-layout-navigation";
 import { AppNavSections, useAppNavDialogs } from "./app-nav-sections";
 import { MobileAutomationsSection } from "./mobile-automations-section";
 import { MobileCoordinatorsSection } from "./mobile-coordinators-section";
@@ -454,6 +457,29 @@ function MobileTaskOutlet({ close, listContext }: { close: () => void; listConte
   return <section ref={element} data-testid="mobile-navigation-tasks" />;
 }
 
+function DefaultMobileAutomations({
+  workspaceId,
+  close,
+}: {
+  workspaceId: string;
+  close: () => void;
+}) {
+  const navigation = useSidebarLayoutNavigation();
+  return (
+    <MobileAutomationsSection
+      workspaceId={workspaceId}
+      onNavigate={close}
+      automations={navigation.automations}
+      definitionsLoading={navigation.definitionsLoading}
+      definitionsError={navigation.definitionsError}
+      summaries={navigation.summaries}
+      summariesLoading={navigation.summariesLoading}
+      summariesError={navigation.summariesError}
+      refresh={navigation.refresh}
+    />
+  );
+}
+
 function NavigationAutomations({
   isMobile,
   open,
@@ -472,7 +498,7 @@ function NavigationAutomations({
   return (
     <>
       <MobileCoordinatorsSection onNavigate={close} />
-      <MobileAutomationsSection key={workspaceId} workspaceId={workspaceId} onNavigate={close} />
+      <DefaultMobileAutomations key={workspaceId} workspaceId={workspaceId} close={close} />
     </>
   );
 }

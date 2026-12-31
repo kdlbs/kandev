@@ -106,6 +106,11 @@ func (a *Adapter) retainedACPApplicationError(err error) (*streams.ProviderError
 	if providerError == nil || !providerError.Valid() {
 		return nil, false
 	}
+	if a.dialect.promptErrorKind != nil {
+		if kind := a.dialect.promptErrorKind(err); kind != "" {
+			providerError.ErrorKind = kind
+		}
+	}
 	return providerError, true
 }
 
@@ -115,6 +120,7 @@ func (a *Adapter) sendRetainedPromptError(
 	sessionID string,
 	promptGeneration uint64,
 	capacityContinuation *streams.CapacityContinuationSnapshot,
+	continuationSafety *streams.ContinuationSafetySnapshot,
 	disposition streams.PromptFailureDisposition,
 	providerError *streams.ProviderError,
 	syntheticReason string,
@@ -132,6 +138,7 @@ func (a *Adapter) sendRetainedPromptError(
 		Error:                    providerError.Message,
 		ProviderError:            providerError,
 		CapacityContinuation:     capacityContinuation,
+		ContinuationSafety:       continuationSafety,
 		PromptFailureDisposition: disposition,
 		Usage:                    usage,
 	})

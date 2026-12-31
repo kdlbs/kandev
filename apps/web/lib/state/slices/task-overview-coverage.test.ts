@@ -176,6 +176,17 @@ it("requires a fresh scope inventory and snapshot after a reconnect gap", () => 
   expect(coveredTaskOverviews(store.getState(), "workspace", DEFAULT_VIEW)).toHaveLength(1);
 });
 
+it("requires the priority field before locally evaluating Priority sort", () => {
+  const store = fixture();
+  const view = { ...DEFAULT_VIEW, sort: { key: "priority", direction: "desc" } as const };
+  expect(coveredTaskOverviews(store.getState(), "workspace", view)).toBeNull();
+
+  store.setState((state) => {
+    state.taskOverview.byId.task.priority = "high";
+  });
+  expect(coveredTaskOverviews(store.getState(), "workspace", view)).toHaveLength(1);
+});
+
 describe("child running flag coverage", () => {
   it("requires the task-wide running field for a child, since its ancestors' counts depend on it", () => {
     const store = fixture();

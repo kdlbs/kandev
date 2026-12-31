@@ -155,7 +155,7 @@ test.describe("Agent profile deletion with dynamic profile references", () => {
       const forceDelete = waitForHttp(testPage, "DELETE", profileDeletePath(candidate.id), {
         predicate: (response) => response.status() !== 409,
       });
-      await conflictDialog.getByRole("button", { name: "Delete Anyway" }).click();
+      await conflictDialog.getByRole("button", { name: "Delete anyway" }).click();
       const forceResponse = await forceDelete;
       expect(forceResponse.ok()).toBe(true);
       created.candidateDeleted = true;

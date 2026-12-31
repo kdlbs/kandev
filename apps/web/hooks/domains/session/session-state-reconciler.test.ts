@@ -162,7 +162,6 @@ it("restarts with an unconditional read when consumers reacquire during a releas
   await vi.waitFor(() =>
     expect(store.getState().taskSessions.items[session.id].metadata).toEqual(session.metadata),
   );
-  vi.setSystemTime(Date.now() + 29_500);
   await vi.advanceTimersByTimeAsync(750);
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(fetch).toHaveBeenLastCalledWith(session.id, SESSION_ETAG_V1);
@@ -184,6 +183,81 @@ it("restarts with an unconditional read when consumers reacquire during a releas
     expect(store.getState().taskSessions.items[session.id].state).toBe("WAITING_FOR_INPUT"),
   );
   releaseSecond();
+});
+
+// @covers AC-PLATFORM-IDLE-LIVE-UPDATES-005.4
+it("backs off from 750ms with six reads inside the 30-second window", async () => {
+  vi.useFakeTimers();
+  const session = { ...sessionWithSavedModel(), state: "RUNNING" as const };
+  const store = createAppStore();
+  store.getState().setTaskSession({ ...session, metadata: {} });
+  const fetch = vi.spyOn(api, "fetchTaskSessionConditional").mockResolvedValue({
+    status: "ok",
+    data: { session },
+    etag: null,
+  });
+  const release = acquireSessionStateReconciliation(store, session.id);
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(749);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1_499);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(5_999);
+    expect(fetch).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(5);
+    await vi.advanceTimersByTimeAsync(11_999);
+    expect(fetch).toHaveBeenCalledTimes(5);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(6);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetch).toHaveBeenCalledTimes(6);
+  } finally {
+    release();
+  }
+});
+
+it("resets the reconciliation backoff when the loop restarts", async () => {
+  vi.useFakeTimers();
+  const session = { ...sessionWithSavedModel(), state: "RUNNING" as const };
+  const store = createAppStore();
+  store.getState().setTaskSession({ ...session, metadata: {} });
+  const fetch = vi.spyOn(api, "fetchTaskSessionConditional").mockResolvedValue({
+    status: "ok",
+    data: { session },
+    etag: null,
+  });
+  const releaseFirst = acquireSessionStateReconciliation(store, session.id);
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(750);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    releaseFirst();
+  }
+
+  const releaseSecond = acquireSessionStateReconciliation(store, session.id);
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(749);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(4);
+  } finally {
+    releaseSecond();
+  }
 });
 
 it("keeps a committed warning from a stale readiness snapshot", async () => {

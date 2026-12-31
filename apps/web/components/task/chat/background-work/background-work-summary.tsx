@@ -17,10 +17,16 @@ import { formatPromptDuration } from "@/lib/turn-duration";
 import { cn } from "@/lib/utils";
 import type { CommandWait } from "@/lib/types/http";
 import type { TFunction } from "i18next";
+import type { AgentView } from "@/lib/subagents/subagent-views";
+import { AgentList } from "../subagents/agent-list";
 import { commandWaitFooter } from "./command-wait-summary";
 import { workloadDisplayLabel, workloadKindLabelKey } from "./presentation";
 
 type RunningWorkSummaryProps = {
+  sessionId: string;
+  agents: AgentView[];
+  onOpenAgent: (agent: AgentView) => void;
+  onOpenAllAgents: () => void;
   workloads: WorkloadRunObservation[];
   onOpenWorkload: (workId: string, title: string) => void;
   onOpenAll: () => void;
@@ -29,12 +35,168 @@ type RunningWorkSummaryProps = {
   touchTargets?: boolean;
   initialFocusWorkId?: string;
   commandWait?: CommandWait | null;
+  onOpenResources?: () => void;
 };
 
 const ACTION_BASE_CLASS =
   "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1 rounded px-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
+function sectionHeaderClass(touchTargets: boolean) {
+  return cn(
+    "flex shrink-0 items-center gap-1 border-b border-border/60",
+    touchTargets ? "-mx-1.5 px-3 py-1" : "-mx-1 py-1.5 pr-1.5 pl-3",
+  );
+}
+
+function ResourcesButton({ actionClass, onClick }: { actionClass: string; onClick: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      className={actionClass}
+      onClick={onClick}
+      data-testid="background-work-resources-button"
+    >
+      {t("task:backgroundResources")}
+    </button>
+  );
+}
+
+function SectionHeader({
+  title,
+  onOpenAll,
+  viewAllTestId,
+  showClose,
+  onClose,
+  touchTargets,
+  actionClass,
+  onOpenResources,
+}: {
+  title: string;
+  onOpenResources?: () => void;
+  onOpenAll: () => void;
+  viewAllTestId: string;
+  showClose: boolean;
+  onClose?: () => void;
+  touchTargets: boolean;
+  actionClass: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className={sectionHeaderClass(touchTargets)}>
+      <span className="min-w-0 flex-1 truncate font-medium text-foreground/80">{title}</span>
+      <button type="button" className={actionClass} onClick={onOpenAll} data-testid={viewAllTestId}>
+        {t("task:viewAllBackgroundWork")} <IconArrowUpRight aria-hidden size={14} />
+      </button>
+      {onOpenResources && <ResourcesButton actionClass={actionClass} onClick={onOpenResources} />}
+      {showClose && onClose && (
+        <button
+          type="button"
+          className={actionClass}
+          onClick={onClose}
+          aria-label={t("task:backgroundWorkClose")}
+          data-testid="background-work-summary-close"
+        >
+          <IconX aria-hidden size={15} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SummarySections({
+  listRef,
+  scrollClass,
+  sessionId,
+  agents,
+  onOpenAgent,
+  onOpenAllAgents,
+  workloads,
+  onOpenWorkload,
+  onOpenAll,
+  commandWait,
+  now,
+  touchTargets,
+  showClose,
+  onClose,
+  actionClass,
+  onOpenResources,
+}: {
+  onOpenResources?: () => void;
+  listRef: React.RefObject<HTMLDivElement | null>;
+  scrollClass: string;
+  sessionId: string;
+  agents: AgentView[];
+  onOpenAgent: (agent: AgentView) => void;
+  onOpenAllAgents: () => void;
+  workloads: WorkloadRunObservation[];
+  onOpenWorkload: (workId: string, title: string) => void;
+  onOpenAll: () => void;
+  commandWait?: CommandWait | null;
+  now: number;
+  touchTargets: boolean;
+  showClose: boolean;
+  onClose?: () => void;
+  actionClass: string;
+}) {
+  const { t } = useTranslation();
+  const hasAgents = agents.length > 0;
+  return (
+    <div ref={listRef} data-testid="background-work-summary-scroll" className={scrollClass}>
+      {hasAgents && (
+        <section data-testid="background-work-agents-section" className="min-w-0">
+          <SectionHeader
+            title={t("common:agents")}
+            onOpenAll={onOpenAllAgents}
+            viewAllTestId="background-work-view-all-agents-button"
+            showClose={showClose}
+            onClose={onClose}
+            touchTargets={touchTargets}
+            actionClass={actionClass}
+            onOpenResources={workloads.length === 0 ? onOpenResources : undefined}
+          />
+          <AgentList
+            sessionId={sessionId}
+            agents={agents}
+            touchTargets={touchTargets}
+            onOpen={onOpenAgent}
+            testId="background-work-agents-list"
+          />
+        </section>
+      )}
+      {workloads.length > 0 && (
+        <section data-testid="background-work-background-section" className="min-w-0">
+          <SectionHeader
+            title={t("task:backgroundJobsSection")}
+            onOpenAll={onOpenAll}
+            viewAllTestId="background-work-view-all-button"
+            showClose={showClose && !hasAgents}
+            onClose={onClose}
+            touchTargets={touchTargets}
+            actionClass={actionClass}
+            onOpenResources={onOpenResources}
+          />
+          {workloads.map((workload) => (
+            <RunningRow
+              key={workload.work_id}
+              workload={workload}
+              now={now}
+              wait={commandWait}
+              touchTargets={touchTargets}
+              onOpen={onOpenWorkload}
+            />
+          ))}
+        </section>
+      )}
+    </div>
+  );
+}
+
 export function RunningWorkSummary({
+  sessionId,
+  agents,
+  onOpenAgent,
+  onOpenAllAgents,
   workloads,
   onOpenWorkload,
   onOpenAll,
@@ -43,6 +205,7 @@ export function RunningWorkSummary({
   touchTargets = false,
   initialFocusWorkId,
   commandWait,
+  onOpenResources,
 }: RunningWorkSummaryProps) {
   const { t } = useTranslation();
   const listRef = useRef<HTMLDivElement>(null);
@@ -65,62 +228,58 @@ export function RunningWorkSummary({
   }, [initialFocusWorkId]);
 
   const actionClass = cn(ACTION_BASE_CLASS, touchTargets ? "min-h-11 min-w-11 px-2" : "h-6");
-
+  const hasSections = agents.length > 0 || workloads.length > 0;
+  const showCloseButton = showClose && Boolean(onClose);
+  const scrollClass = cn(
+    "min-h-0 overflow-y-auto overscroll-contain",
+    touchTargets
+      ? "max-h-[60dvh] flex-1 p-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]"
+      : "max-h-[min(24rem,50dvh)] p-1",
+  );
   return (
     <section
       data-testid="background-work-summary-list"
       aria-label={t("task:backgroundJobs", { count: workloads.length })}
       className="flex min-h-0 min-w-0 flex-1 flex-col text-xs text-muted-foreground"
     >
-      <div
-        className={cn(
-          "flex shrink-0 items-center gap-1 border-b border-border/60",
-          touchTargets ? "px-3 py-1" : "py-1.5 pr-1.5 pl-3",
-        )}
-      >
-        <span className="min-w-0 flex-1 truncate font-medium text-foreground/80">
-          {t("task:backgroundActivity")}
-        </span>
-        <button
-          type="button"
-          className={actionClass}
-          onClick={onOpenAll}
-          data-testid="background-work-view-all-button"
-        >
-          {t("task:viewAllBackgroundWork")} <IconArrowUpRight aria-hidden size={14} />
-        </button>
-        {showClose && onClose && (
-          <button
-            type="button"
-            className={actionClass}
-            onClick={onClose}
-            aria-label={t("task:backgroundWorkClose")}
-            data-testid="background-work-summary-close"
-          >
-            <IconX aria-hidden size={15} />
-          </button>
-        )}
-      </div>
-      <div
-        ref={listRef}
-        className={cn(
-          "min-h-0 overflow-y-auto overscroll-contain",
-          touchTargets
-            ? "max-h-[min(16rem,45dvh)] flex-1 p-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]"
-            : "max-h-56 p-1",
-        )}
-      >
-        {workloads.map((workload) => (
-          <RunningRow
-            key={workload.work_id}
-            workload={workload}
-            now={now}
-            wait={commandWait}
-            touchTargets={touchTargets}
-            onOpen={onOpenWorkload}
-          />
-        ))}
-      </div>
+      {hasSections && (
+        <SummarySections
+          listRef={listRef}
+          scrollClass={scrollClass}
+          sessionId={sessionId}
+          agents={agents}
+          onOpenAgent={onOpenAgent}
+          onOpenAllAgents={onOpenAllAgents}
+          workloads={workloads}
+          onOpenWorkload={onOpenWorkload}
+          onOpenAll={onOpenAll}
+          commandWait={commandWait}
+          now={now}
+          touchTargets={touchTargets}
+          showClose={showCloseButton}
+          onClose={onClose}
+          actionClass={actionClass}
+          onOpenResources={onOpenResources}
+        />
+      )}
+      {!hasSections && (showCloseButton || onOpenResources) && (
+        <div className={cn(sectionHeaderClass(touchTargets), "justify-end")}>
+          {onOpenResources && (
+            <ResourcesButton actionClass={actionClass} onClick={onOpenResources} />
+          )}
+          {showCloseButton && (
+            <button
+              type="button"
+              className={actionClass}
+              onClick={onClose}
+              aria-label={t("task:backgroundWorkClose")}
+              data-testid="background-work-summary-close"
+            >
+              <IconX aria-hidden size={15} />
+            </button>
+          )}
+        </div>
+      )}
       {commandWait && (
         <p
           className="shrink-0 border-t border-border/60 px-3 py-2 text-muted-foreground"

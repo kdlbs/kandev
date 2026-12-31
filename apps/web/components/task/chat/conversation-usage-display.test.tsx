@@ -151,7 +151,7 @@ afterEach(() => {
 });
 
 describe("ConversationUsageDisplay triggers", () => {
-  it("shows an icon-only desktop trigger with its accessible Usage name", () => {
+  it("shows the session cost on the desktop trigger and keeps its Usage name", () => {
     render(
       <TooltipProvider>
         <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
@@ -159,9 +159,8 @@ describe("ConversationUsageDisplay triggers", () => {
     );
 
     const trigger = screen.getByRole("button", { name: "Usage" });
-    expect(trigger.textContent).toBe("");
+    expect(trigger.textContent).toBe("$15.00");
     expect(trigger.className).toContain("h-6");
-    expect(trigger.className).toContain("w-6");
   });
 
   it("opens the touch drawer with the latest usage and requests persisted response detail", () => {

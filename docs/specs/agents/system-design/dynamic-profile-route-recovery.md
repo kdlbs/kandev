@@ -193,10 +193,17 @@ bypass it. Both read the live session from the store; a route update rerenders
 them. The filter applies to actions on the same session, not to a choice that
 opens the New session dialog.
 
-`DynamicRouteRecovery` stays above the recovery card and remains the primary
-control on desktop and phone. The preview's Plan tab replaces the chat, so its
-recovery region renders the route notice itself. An empty card action row renders nothing. Layout,
-copy, scroll ownership and target sizes are unchanged.
+While a route is pending, its controls live in one compact recovery notice.
+`useDynamicRouteActions` owns the request, pending state and generation checks for
+the route actions. When a session recovery model exists, `SessionRecoveryCard`
+renders that notice and uses the hook; otherwise `DynamicRouteRecovery` renders
+the same notice alone. Exactly one of them mounts the route actions. The preview
+Plan tab keeps the same rule. Try next agent sends the existing `skip` action,
+which the backend resolves like `try_next`, and `dynamicRouteOwnsRecovery`
+continues to filter actions that relaunch the session, so a `retrying` route
+still offers Resume in the menu. Route updates move the notice between states
+without a reload. Layout, copy, scroll ownership and target sizes follow the
+[recovery notice design](recovery-notices.md).
 
 ## Scenarios
 

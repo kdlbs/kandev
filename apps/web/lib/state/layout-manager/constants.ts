@@ -56,6 +56,8 @@ export const KNOWN_PANEL_IDS = new Set([
   "environment",
   "environment-setup",
   "background-work",
+  "subagent",
+  "subagents",
   "subscriptions",
   "task-graph",
   "workflow-usage",
@@ -75,6 +77,8 @@ export const STRUCTURAL_COMPONENTS = new Set([
   "pr-detail",
   "mr-detail",
   "background-work",
+  "subagent",
+  "subagents",
   "subscriptions",
   // Every plugin-contributed task panel shares this one generic component
   // name (see lib/state/layout-manager/plugin-panels.ts) — structural
@@ -166,6 +170,11 @@ export const PANEL_REGISTRY: Record<string, Omit<LayoutPanel, "id"> & { titleKey
     component: "background-work",
     title: "Background Work",
     titleKey: "task:panelBackgroundWork",
+  },
+  subagents: {
+    component: "subagents",
+    title: "Agents",
+    titleKey: "common:agents",
   },
   subscriptions: {
     component: "subscriptions",

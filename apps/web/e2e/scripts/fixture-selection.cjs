@@ -11,6 +11,8 @@ const AUDITED_SPEC_FIXTURES = new Map([
   ["tests/session/mobile-durable-record-recovery.spec.ts", [DELIVERY_FIXTURE]],
   ["tests/session/repeated-native-resume.spec.ts", [DELIVERY_FIXTURE]],
   ["tests/session/mobile-repeated-native-resume.spec.ts", [DELIVERY_FIXTURE]],
+  ["tests/session/opencode-storage-retry.spec.ts", []],
+  ["tests/session/mobile-opencode-storage-retry.spec.ts", []],
   ["tests/auth/team-sso.spec.ts", [SSO_FIXTURE]],
   ["tests/auth/mobile-team-sso.spec.ts", [SSO_FIXTURE]],
 ]);

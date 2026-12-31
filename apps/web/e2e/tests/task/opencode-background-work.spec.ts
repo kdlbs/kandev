@@ -271,9 +271,7 @@ test.describe("OpenCode background inspection", () => {
       state: "running",
       revision: 1,
     });
-    await expect(testPage.getByTestId("background-work-chip")).toHaveAccessibleName(
-      "1 Background Job",
-    );
+    await expect(testPage.getByTestId("background-work-chip")).toHaveAccessibleName("1 background");
     await expect(unknownLabel).toHaveCount(0);
     await apiClient.recordBackgroundWorkload(settledSessionId, {
       work_id: "ses_e2e_shell_live",
@@ -436,15 +434,11 @@ test.describe("OpenCode background inspection", () => {
       ).length;
 
       const chat = session.activeChat();
-      const collapsedCards = chat.getByTestId("subagent-card");
-      await expect(collapsedCards).toHaveCount(1, { timeout: 30_000 });
-      const outerCard = collapsedCards.filter({ hasText: "Explore" });
-      await expect(outerCard).toHaveCount(1, { timeout: 30_000 });
-      await expect(outerCard).toBeVisible({ timeout: 30_000 });
-      await outerCard.getByRole("button").first().click();
-      const innerCard = outerCard.getByTestId("subagent-card");
-      await expect(innerCard).toHaveCount(1);
-      await innerCard.getByRole("button").first().click();
+      const rows = chat.locator('[data-testid="subagent-row"]');
+      await expect(rows).toHaveCount(1, { timeout: 30_000 });
+      const outerRow = rows.filter({ hasText: "Explore" });
+      await expect(outerRow).toHaveCount(1, { timeout: 30_000 });
+      await expect(outerRow).toHaveAttribute("data-state", "running");
 
       fs.writeFileSync(signalFile, "complete-outer");
       await expect
@@ -453,42 +447,44 @@ test.describe("OpenCode background inspection", () => {
           return workloads.map((workload) => `${workload.title}:${workload.state}`).sort();
         })
         .toEqual(["Check:running", "Explore:completed"]);
-      await expect(testPage.getByTestId("background-work-chip")).toHaveAccessibleName(
-        "1 Background Job",
-      );
+      const chip = testPage.getByTestId("background-work-chip");
+      await expect(chip).toHaveAccessibleName("1 agent");
+      await expect(outerRow).toHaveAttribute("data-state", "completed");
+      await expect(outerRow.getByLabel("Completed", { exact: true })).toHaveCount(1);
 
-      await expect(outerCard.getByLabel("Completed", { exact: true })).toHaveCount(1);
-      await expect(innerCard).toContainText("Working...");
-      await expect(innerCard.getByLabel("Completed", { exact: true })).toHaveCount(0);
+      await outerRow.click();
+      const outerDetail = testPage.locator('[data-testid="agent-detail-panel"]:visible');
+      await expect(outerDetail.getByTestId("agent-detail-title")).toHaveText("Explore");
+      await expect(outerDetail.getByTestId("agent-detail-meta")).toContainText("Completed");
+      const nestedRow = outerDetail
+        .locator('[data-testid="subagent-row"]')
+        .filter({ hasText: "Check" });
+      await expect(nestedRow).toHaveCount(1, { timeout: 30_000 });
+      await expect(nestedRow).toHaveAttribute("data-state", "running");
+      await expect(nestedRow.getByLabel("Completed", { exact: true })).toHaveCount(0);
 
-      const runningWorkloads = (await apiClient.listBackgroundWorkloads(sessionId)).workloads;
-      const checkWorkID = runningWorkloads.find((workload) => workload.title === "Check")?.work_id;
-      expect(checkWorkID).toBeTruthy();
-
-      await testPage.getByTestId("background-work-chip").click();
-      await testPage.getByTestId(`background-work-open-button-${checkWorkID}`).click();
-      const checkDetail = testPage.getByTestId(`background-work-detail-${checkWorkID}`);
-      await expect(checkDetail).toBeVisible();
-      await expect(checkDetail).not.toContainText("late-inner-text-marker");
+      await nestedRow.click();
+      const checkDetail = testPage.locator('[data-testid="agent-detail-panel"]:visible');
+      await expect(checkDetail.getByTestId("agent-detail-title")).toHaveText("Check");
+      await expect(checkDetail.getByTestId("agent-detail-meta")).toContainText("Running");
+      const checkBody = checkDetail.getByTestId("agent-detail-body");
+      await expect(checkBody).not.toContainText("late-inner-text-marker");
       fs.writeFileSync(signalFile, "late-tool");
-      await expect(checkDetail).toContainText("late-inner-text-marker", { timeout: 30_000 });
-      await expect(checkDetail.getByTestId("background-work-activity")).toContainText(
-        "late-inner-marker",
-      );
+      await expect(checkBody).toContainText("late-inner-text-marker", { timeout: 30_000 });
+      await expect(checkBody).toContainText("late-inner-marker");
       const desktopScrollOk = await checkDetail.evaluate((el) => {
-        const scroll = el.querySelector('[data-testid="background-work-detail-scroll"]');
-        const activity = el.querySelector('[data-testid="background-work-activity"]');
+        const body = el.querySelector('[data-testid="agent-detail-body"]');
         return Boolean(
-          scroll &&
-          activity &&
-          scroll.contains(activity) &&
+          body &&
+          getComputedStyle(body).overflowY === "auto" &&
+          body.scrollWidth <= body.clientWidth &&
           document.documentElement.scrollWidth <= window.innerWidth,
         );
       });
       expect(desktopScrollOk).toBe(true);
       await prCapture.screenshot("nested-desktop-running", {
         caption:
-          "Desktop: running Check job detail shows tool activity and streamed text with one scroll owner",
+          "Desktop: nested Check agent detail shows streamed text and late tool activity with one scroll owner",
       });
 
       fs.writeFileSync(signalFile, "interrupt-inner");
@@ -498,17 +494,18 @@ test.describe("OpenCode background inspection", () => {
           return workloads.map((workload) => `${workload.title}:${workload.state}`).sort();
         })
         .toEqual(["Check:interrupted", "Explore:completed"]);
-      await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
-      await expect(checkDetail).toContainText("late-inner-text-marker");
-      await expect(checkDetail.getByTestId("background-work-activity")).toContainText(
-        "late-inner-marker",
-      );
+      await expect(checkDetail.getByTestId("agent-detail-meta")).toContainText("Stopped", {
+        timeout: 30_000,
+      });
+      await expect(checkBody).toContainText("late-inner-text-marker");
+      await expect(checkBody).toContainText("late-inner-marker");
 
       await session.clickSessionChatTab();
-      await expect(outerCard).toContainText("Explore");
-      await expect(outerCard.getByLabel("Completed", { exact: true })).toHaveCount(1);
-      await expect(innerCard).toContainText("late-inner-marker");
-      await expect(innerCard.getByLabel("Cancelled", { exact: true })).toHaveCount(1);
+      await expect(chat).toBeVisible();
+      await expect(chip).toHaveCount(0);
+      await expect(rows).toHaveCount(1);
+      await expect(outerRow).toHaveAttribute("data-state", "completed");
+      await expect(outerRow.getByLabel("Completed", { exact: true })).toHaveCount(1);
 
       const afterMessages = (await apiClient.listSessionMessages(sessionId)).messages;
       expect(
@@ -522,18 +519,29 @@ test.describe("OpenCode background inspection", () => {
       await session.waitForChatIdle({ timeout: 30_000 });
       await session.waitForDirectInput(30_000);
       await expectPersistedNestedOutcomes(apiClient, sessionId);
-      const reloadedCards = session.activeChat().getByTestId("subagent-card");
-      await expect(reloadedCards).toHaveCount(1, { timeout: 30_000 });
-      const reloadedOuter = reloadedCards.filter({ hasText: "Explore" });
+      const reloadedRows = session.activeChat().locator('[data-testid="subagent-row"]');
+      await expect(reloadedRows).toHaveCount(1, { timeout: 30_000 });
+      const reloadedOuter = reloadedRows.filter({ hasText: "Explore" });
       await expect(reloadedOuter).toHaveCount(1, { timeout: 30_000 });
-      await expect(reloadedOuter).toContainText("Explore", { timeout: 30_000 });
-      await reloadedOuter.getByRole("button").first().click();
-      const reloadedInner = reloadedOuter.getByTestId("subagent-card");
-      await expect(reloadedInner).toHaveCount(1);
-      await reloadedInner.getByRole("button").first().click();
-      await expect(reloadedInner).toContainText("late-inner-marker");
+      await expect(reloadedOuter).toHaveAttribute("data-state", "completed");
       await expect(reloadedOuter.getByLabel("Completed", { exact: true })).toHaveCount(1);
-      await expect(reloadedInner.getByLabel("Cancelled", { exact: true })).toHaveCount(1);
+      await reloadedOuter.click();
+      const reloadedOuterDetail = testPage.locator('[data-testid="agent-detail-panel"]:visible');
+      await expect(reloadedOuterDetail.getByTestId("agent-detail-title")).toHaveText("Explore");
+      await expect(reloadedOuterDetail.getByTestId("agent-detail-meta")).toContainText("Completed");
+      const reloadedNested = reloadedOuterDetail
+        .locator('[data-testid="subagent-row"]')
+        .filter({ hasText: "Check" });
+      await expect(reloadedNested).toHaveCount(1, { timeout: 30_000 });
+      await expect(reloadedNested).toHaveAttribute("data-state", "stopped");
+      await expect(reloadedNested.getByLabel("Stopped", { exact: true })).toHaveCount(1);
+      await reloadedNested.click();
+      const reloadedDetail = testPage.locator('[data-testid="agent-detail-panel"]:visible');
+      await expect(reloadedDetail.getByTestId("agent-detail-title")).toHaveText("Check");
+      await expect(reloadedDetail.getByTestId("agent-detail-meta")).toContainText("Stopped");
+      const reloadedBody = reloadedDetail.getByTestId("agent-detail-body");
+      await expect(reloadedBody).toContainText("late-inner-text-marker");
+      await expect(reloadedBody).toContainText("late-inner-marker");
       await expect
         .poll(async () => {
           const { workloads } = await apiClient.listBackgroundWorkloads(sessionId);
@@ -541,23 +549,26 @@ test.describe("OpenCode background inspection", () => {
         })
         .toEqual(["Check:interrupted", "Explore:completed"]);
       await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
-      await testPage.getByTestId("dockview-add-panel-btn").first().click();
-      await testPage.getByTestId("add-panel-background-work").click();
-      await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
-        "data-state",
-        "active",
-      );
-      await testPage.getByTestId(`open-workload-${checkWorkID}`).click();
-      const reloadedDetail = testPage.getByTestId(`background-work-detail-${checkWorkID}`);
-      await expect(reloadedDetail).toBeVisible();
-      await expect(reloadedDetail).toContainText("late-inner-text-marker");
-      await expect(reloadedDetail.getByTestId("background-work-activity")).toContainText(
-        "late-inner-marker",
-      );
       await prCapture.screenshot("nested-desktop-reloaded", {
         caption:
-          "Desktop after reload: settled Check job detail retains tool activity and streamed text",
+          "Desktop after reload: nested agent details retain completed and stopped outcomes with late activity",
       });
+
+      await testPage.getByTestId("dockview-add-panel-btn").first().click();
+      await testPage.getByTestId("add-panel-agents").click();
+      const agentsPanel = testPage.getByTestId("agents-panel");
+      await expect(agentsPanel).toBeVisible();
+      const panelList = agentsPanel.getByTestId("agents-panel-list");
+      await expect(panelList.locator('[data-testid^="agent-list-item-"]')).toHaveCount(2);
+      const panelOuter = panelList
+        .locator('[data-testid^="agent-list-item-"]')
+        .filter({ hasText: "Explore" });
+      await expect(panelOuter.getByLabel("Completed", { exact: true })).toHaveCount(1);
+      const panelInner = panelList
+        .locator('[data-testid^="agent-list-item-"]')
+        .filter({ hasText: "Check" });
+      await expect(panelInner.getByLabel("Stopped", { exact: true })).toHaveCount(1);
+      await expect(panelInner).toHaveCSS("padding-left", "16px");
     } finally {
       fs.rmSync(signalFile, { force: true });
     }

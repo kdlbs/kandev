@@ -8,6 +8,7 @@ import {
   IconKey,
   IconLayoutGrid,
   IconNetwork,
+  IconRobot,
   IconShieldCheck,
   IconTerminal2,
 } from "@tabler/icons-react";
@@ -43,6 +44,8 @@ type PluginPanelPickerProps = {
   pluginContext?: PluginTaskPanelContext | null;
   /** Built-in Background Work entry, available without any plugin panels. */
   backgroundWorkAvailable?: boolean;
+  /** Built-in Agents entry, available for a managed session. */
+  agentsAvailable?: boolean;
   /** Built-in Subscriptions entry, available for any task. */
   subscriptionsAvailable?: boolean;
   /** Built-in Environment entry, available for any task session. */
@@ -62,6 +65,7 @@ export function PluginPanelPicker({
   taskId = null,
   pluginContext = null,
   backgroundWorkAvailable = false,
+  agentsAvailable = false,
   subscriptionsAvailable = false,
   environmentAvailable = false,
   environmentSetupAvailable = false,
@@ -105,6 +109,7 @@ export function PluginPanelPicker({
             onOpenChange(false);
           }}
           backgroundWorkAvailable={backgroundWorkAvailable}
+          agentsAvailable={agentsAvailable}
           subscriptionsAvailable={subscriptionsAvailable}
           environmentAvailable={environmentAvailable}
           environmentSetupAvailable={environmentSetupAvailable}
@@ -147,6 +152,7 @@ function BuiltInPanelRows({
   activePanel,
   onSelect,
   backgroundWorkAvailable,
+  agentsAvailable,
   subscriptionsAvailable,
   environmentAvailable,
   environmentSetupAvailable,
@@ -154,6 +160,7 @@ function BuiltInPanelRows({
   activePanel?: MobileSessionPanel;
   onSelect: (panel: MobileSessionPanel) => void;
   backgroundWorkAvailable: boolean;
+  agentsAvailable: boolean;
   subscriptionsAvailable: boolean;
   environmentAvailable: boolean;
   environmentSetupAvailable: boolean;
@@ -168,6 +175,15 @@ function BuiltInPanelRows({
           current={activePanel === "background-work"}
           testId="mobile-background-work-open"
           onSelect={() => onSelect("background-work")}
+        />
+      )}
+      {agentsAvailable && (
+        <MobileTaskViewRow
+          label={t("common:agents")}
+          icon={<IconRobot className="size-5" />}
+          current={activePanel === "agents"}
+          testId="mobile-agents-open"
+          onSelect={() => onSelect("agents")}
         />
       )}
       {subscriptionsAvailable && (

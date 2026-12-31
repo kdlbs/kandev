@@ -31,6 +31,10 @@ import {
   type ManagedCloneRecoveryGitOperationGate,
   type MultiRepoRelocationFixture,
 } from "../../helpers/multi-repo-managed-clone-recovery";
+import {
+  expectRecoveryNoticeActionAbsent,
+  recoveryNoticeAction,
+} from "../../helpers/recovery-notice";
 
 type MultiRepoFixture = MultiRepoRelocationFixture;
 type BackendRuntime = { tmpDir: string };
@@ -72,7 +76,7 @@ async function restoreWorkspaceAndReadRelocationStamp(
   launch: SessionLaunchCapture,
   recovery: SessionRecoveryCapture,
 ) {
-  const restore = page.getByTestId("recovery-restore-workspace-button");
+  const restore = await recoveryNoticeAction(page, page, "recovery-restore-workspace-button");
   await expect(restore).toBeVisible({ timeout: 30_000 });
   await expect(restore).toBeInViewport();
   expect((await restore.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -107,8 +111,8 @@ async function restoreWorkspaceAndReadRelocationStamp(
   await expect(page.getByTestId("managed-clone-relocate-button")).toHaveCount(1);
   await expect(page.getByTestId("managed-clone-relocate-button")).toBeInViewport();
   await expect(page.getByTestId("recovery-resume-button")).toHaveCount(0);
-  await expect(page.getByTestId("recovery-fresh-button")).toHaveCount(0);
-  await expect(page.getByTestId("recovery-restore-workspace-button")).toHaveCount(0);
+  await expectRecoveryNoticeActionAbsent(page, page, "recovery-fresh-button");
+  await expectRecoveryNoticeActionAbsent(page, page, "recovery-restore-workspace-button");
   return durableStamp as string;
 }
 
@@ -380,7 +384,9 @@ test.describe("mobile: multi-repository managed clone recovery", () => {
     const progress = testPage.getByTestId("workspace-recovery-progress");
     await expect(progress).toBeVisible({ timeout: 30_000 });
     await expect(progress).toHaveAttribute("data-recovery-phase", "publishing");
-    await expect(testPage.getByTestId("managed-clone-relocate-button")).toBeHidden();
+    const relocate = testPage.getByTestId("managed-clone-relocate-button");
+    await expect(relocate).toBeVisible();
+    await expect(relocate).toBeDisabled();
     expect(recovery.requestCounts.relocate_and_resume).toBe(1);
     await assertNoDocumentHorizontalOverflow(testPage, "reconnected mobile recovery");
 

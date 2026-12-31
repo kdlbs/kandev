@@ -148,6 +148,7 @@ vi.mock("@/lib/ws/connection", () => ({
   useWebSocketClient: () => ({ subscribeSystemMetrics: () => () => {} }),
 }));
 
+import { environmentLiveResource } from "@/hooks/domains/session/environment-live-resource";
 import {
   ChatInputArea,
   resolveInputPlaceholder,
@@ -366,6 +367,33 @@ describe("useChatPanelHandlers", () => {
   });
 });
 
+describe("useSubmitHandler environment recheck", () => {
+  // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-005.5
+  it("sends the prompt without waiting for the environment refresh or failing on its error", async () => {
+    let resolveRefresh!: () => void;
+    const pendingRefresh = new Promise<void>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    const refresh = vi
+      .spyOn(environmentLiveResource, "refresh")
+      .mockReturnValueOnce(pendingRefresh)
+      .mockRejectedValueOnce(new Error("environment read failed"));
+    const { result } = renderHook(() => useSubmitHandler(panelState()));
+
+    await expect(result.current.handleSubmit({ message: "hello" })).resolves.toBe(true);
+    expect(refresh).toHaveBeenCalledWith(expect.anything(), "task-1", "session-1");
+    expect(handleSendMessageMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveRefresh();
+      await pendingRefresh;
+    });
+    await expect(result.current.handleSubmit({ message: "again" })).resolves.toBe(true);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(toastMock).not.toHaveBeenCalled();
+  });
+});
+
 describe("useSubmitHandler routing", () => {
   it("queues through the shared handler instead of preview onSend while clarification is pending", async () => {
     const onSend = vi.fn();
@@ -551,7 +579,11 @@ describe("useSubmitHandler task feedback references", () => {
 });
 
 describe("useSubmitHandler recovery admission", () => {
-  it("blocks dispatch without clearing the draft while recovery is checking", async () => {
+  afterEach(() => {
+    mockState.taskSessions.items = {};
+  });
+
+  async function submitDuringRecovery(recovery: Record<string, unknown>) {
     mockState.taskSessions.items = {
       "session-1": {
         id: "session-1",
@@ -573,19 +605,30 @@ describe("useSubmitHandler recovery admission", () => {
           safe_action: "none",
           stage: "checking",
           recheck_allowed: true,
+          ...recovery,
         },
       },
     };
-    try {
-      const { result } = renderHook(() => useSubmitHandler(panelState()));
-      await act(async () => {
-        await expect(result.current.handleSubmit({ message: "keep draft" })).resolves.toBe(false);
-      });
-      expect(handleSendMessageMock).not.toHaveBeenCalled();
-      expect(toastMock).not.toHaveBeenCalled();
-    } finally {
-      mockState.taskSessions.items = {};
-    }
+    const { result } = renderHook(() => useSubmitHandler(panelState()));
+    await act(async () => {
+      await expect(result.current.handleSubmit({ message: "keep draft" })).resolves.toBe(false);
+    });
+    expect(handleSendMessageMock).not.toHaveBeenCalled();
+  }
+
+  it("blocks dispatch without clearing the draft while recovery is checking", async () => {
+    await submitDuringRecovery({});
+    expect(toastMock).not.toHaveBeenCalled();
+  });
+
+  // @covers AC-PLATFORM-REMOTE-CONTINUITY-005.12
+  it("names the reason when recovery refuses the session", async () => {
+    await submitDuringRecovery({ reason: "owner_mismatch" });
+    expect(toastMock).toHaveBeenCalledWith({
+      title: MESSAGE_NOT_SENT_TITLE,
+      description: "The saved session belongs to a different owner.",
+      variant: "error",
+    });
   });
 });
 

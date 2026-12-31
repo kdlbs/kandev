@@ -1451,7 +1451,6 @@
     "components/task/chat/messages/review-comments-attachment.test.tsx",
     "components/task/chat/messages/sender-task-badge.test.tsx",
     "components/task/chat/messages/status-message.test.tsx",
-    "components/task/chat/messages/subagent-meta.test.ts",
     "components/task/chat/messages/thinking-message.test.tsx",
     "components/task/chat/messages/todo-message.test.tsx",
     "components/task/chat/messages/tool-edit-message.test.tsx",

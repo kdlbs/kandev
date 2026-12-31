@@ -315,6 +315,64 @@ None.
       }
     },
     "verdict": "pass"
+  },
+  {
+    "id": "unknown-count-rule",
+    "attempt": 5,
+    "revision": "acf0e875e5+merge-of-9686a13635",
+    "digest": "11980d1e6877287e44d90f6b4f6672ae502c2ab7e3b2cf01df2749c5c2a7de6b",
+    "resolution": "Repeated after merging main, which changed contributor files.",
+    "observed": "The chat, session hook, background work and subagent suites passed 4723 tests. All locale checks passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/web-unit.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/i18n.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/web-unit.log": "3dfb4e9eb7466e0c70982dd72f2c4cb312ee675ab3d835187ff158aafa42e363",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/i18n.log": "73364111ab1c6b5d381565ae19ae5e47903b6909615eccf50d1da34c03f370bb"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "unknown-label-journey",
+    "attempt": 4,
+    "revision": "acf0e875e5+merge-of-9686a13635",
+    "digest": "11980d1e6877287e44d90f6b4f6672ae502c2ab7e3b2cf01df2749c5c2a7de6b",
+    "resolution": "Repeated after merging main, which changed contributor files.",
+    "observed": "Managed Playwright passed on desktop and phone on the merged tree. The label fits the new status area.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/e2e-desktop.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/e2e-mobile.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/e2e-desktop-captures.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/e2e-mobile-captures.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/opencode-background-work-three-identified-launches-stay-inspectable-after-the-foreground-settles--unknown-label-desktop.png",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--unknown-label-phone.png"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/e2e-desktop.log": "34cb6179518544e57d5cd71a5502108cb37238176288baf59f450d7370bcd7f5",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/e2e-mobile.log": "c5e04476c01b4fda3c65368a2d336164b54961ac62cc6594e19ffe7fdc2b1f85",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/e2e-desktop-captures.log": "879e108d312129ad5c26c859e0c5230edf1ab1dae151698846cf95e2b3352d59",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/e2e-mobile-captures.log": "b9f00b7b6ebe9a4b4fe034b378a919972bce79815aa1dac6496b67f2153bab0c",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/opencode-background-work-three-identified-launches-stay-inspectable-after-the-foreground-settles--unknown-label-desktop.png": "85c89f3c5f915acdc7db3da5f3841e18d82fb8088e37a94734629b882909a813",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--unknown-label-phone.png": "4f7105c1f047ca14e59ada7929c941f338d9c23ead3d691b0876678fdef4c2bc"
+    },
+    "review": {
+      "desktop/unknown-label": {
+        "capture": "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/opencode-background-work-three-identified-launches-stay-inspectable-after-the-foreground-settles--unknown-label-desktop.png",
+        "simplicity": "One status item in the existing row.",
+        "simplicity_verdict": "pass",
+        "visual": "Aligned with the row actions, on one line, no clipping.",
+        "visual_verdict": "pass"
+      },
+      "phone/unknown-label": {
+        "capture": "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--unknown-label-phone.png",
+        "simplicity": "One status item in the existing row.",
+        "simplicity_verdict": "pass",
+        "visual": "Aligned with the row actions, on one line, no clipping.",
+        "visual_verdict": "pass"
+      }
+    },
+    "verdict": "pass"
   }
 ]
 ```

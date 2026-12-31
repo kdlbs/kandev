@@ -423,6 +423,84 @@ E2E helpers. The other inputs are contributors from earlier tasks.
       }
     },
     "verdict": "pass"
+  },
+  {
+    "id": "catch-up-bounds",
+    "attempt": 4,
+    "revision": "acf0e875e5+merge-of-9686a13635",
+    "digest": "6986cd31ad8f41365ab9926022ded302ad096b5cff8283449fb24e73238526bb",
+    "resolution": "Repeated after merging main, which changed contributor files.",
+    "observed": "The affected backend packages passed on the merged tree. The lifecycle catch-up, reattach and delivery tests also passed with the race detector.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/go-packages.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/go-task-service.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/lifecycle-race.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/go-packages.log": "dbbf774e207c05b682d6d4f83697f7fa3a512280f9960c91c35f8eac819c96e5",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/go-task-service.log": "032586fb766c4c079cefc65009a220e1fb999ab6a241f8957a0423aad5711a93",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/lifecycle-race.log": "944571e49b28e04c6e1a9d166979350b2c88dfb62c03610edd6f5e13aee7392b"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "stream-gap-journey",
+    "attempt": 4,
+    "revision": "acf0e875e5+merge-of-9686a13635",
+    "digest": "6986cd31ad8f41365ab9926022ded302ad096b5cff8283449fb24e73238526bb",
+    "resolution": "Repeated after merging main, which changed contributor files.",
+    "observed": "Managed Playwright passed on desktop and phone on the merged tree. Each late turn is followed by its own notice.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/e2e-desktop.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/e2e-mobile.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/e2e-desktop-captures.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/e2e-mobile-captures.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/stream-gap-recovers-two-delayed-wakes-without-a-message--desktop-recovered.png",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/stream-gap-keeps-two-delayed-wakes-above-a-message-sent-during-the-gap--desktop-message-during-gap.png",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-stream-gap-recovers-two-delayed-wakes-without-a-message--phone-recovered.png",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-stream-gap-keeps-two-delayed-wakes-above-a-message-sent-during-the-gap--phone-message-during-gap.png"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/e2e-desktop.log": "34cb6179518544e57d5cd71a5502108cb37238176288baf59f450d7370bcd7f5",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/e2e-mobile.log": "c5e04476c01b4fda3c65368a2d336164b54961ac62cc6594e19ffe7fdc2b1f85",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/e2e-desktop-captures.log": "879e108d312129ad5c26c859e0c5230edf1ab1dae151698846cf95e2b3352d59",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/e2e-mobile-captures.log": "b9f00b7b6ebe9a4b4fe034b378a919972bce79815aa1dac6496b67f2153bab0c",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/stream-gap-recovers-two-delayed-wakes-without-a-message--desktop-recovered.png": "0becb8d2e24da69c2753aef8a6bd20a5e72a0551965fc11d2a608bde12b27877",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/stream-gap-keeps-two-delayed-wakes-above-a-message-sent-during-the-gap--desktop-message-during-gap.png": "563fcc8618d76e2441399ea2a4c351540303c78324fd070f759b0523cce20416",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-stream-gap-recovers-two-delayed-wakes-without-a-message--phone-recovered.png": "7740930f3ad3a14b4223e36fc31445bc82d3a9f662cea6e1359d2314b3da3c29",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-stream-gap-keeps-two-delayed-wakes-above-a-message-sent-during-the-gap--phone-message-during-gap.png": "4665e303b247879f9e3aba4b62d72193383ca4ef2e1252809ee974d85e12f720"
+    },
+    "review": {
+      "desktop/recovered": {
+        "capture": "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/stream-gap-recovers-two-delayed-wakes-without-a-message--desktop-recovered.png",
+        "simplicity": "No new component or layout.",
+        "simplicity_verdict": "pass",
+        "visual": "Late turns and notices alternate in time order, above any new message. No clipping or horizontal overflow.",
+        "visual_verdict": "pass"
+      },
+      "desktop/message-during-gap": {
+        "capture": "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/stream-gap-keeps-two-delayed-wakes-above-a-message-sent-during-the-gap--desktop-message-during-gap.png",
+        "simplicity": "No new component or layout.",
+        "simplicity_verdict": "pass",
+        "visual": "Late turns and notices alternate in time order, above any new message. No clipping or horizontal overflow.",
+        "visual_verdict": "pass"
+      },
+      "phone/recovered": {
+        "capture": "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-stream-gap-recovers-two-delayed-wakes-without-a-message--phone-recovered.png",
+        "simplicity": "No new component or layout.",
+        "simplicity_verdict": "pass",
+        "visual": "Late turns and notices alternate in time order, above any new message. No clipping or horizontal overflow.",
+        "visual_verdict": "pass"
+      },
+      "phone/message-during-gap": {
+        "capture": "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-stream-gap-keeps-two-delayed-wakes-above-a-message-sent-during-the-gap--phone-message-during-gap.png",
+        "simplicity": "No new component or layout.",
+        "simplicity_verdict": "pass",
+        "visual": "Late turns and notices alternate in time order, above any new message. No clipping or horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    },
+    "verdict": "pass"
   }
 ]
 ```

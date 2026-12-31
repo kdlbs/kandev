@@ -552,7 +552,13 @@ export function ShellTerminal({
     );
   }
   if (isSessionFailed && workspaceRestoration.status === null) {
-    return <WorkspaceUnavailable error={errorMessage} failedSessionId={sessionId} />;
+    return (
+      <WorkspaceUnavailable
+        error={errorMessage}
+        failedSessionId={sessionId}
+        contentKind="terminal"
+      />
+    );
   }
   return (
     <div
@@ -569,6 +575,7 @@ export function ShellTerminal({
             restoration={workspaceRestoration.attempt}
             onRetry={() => void workspaceRestoration.restore()}
             retryDisabled={workspaceRestoration.status === "pending"}
+            contentKind="terminal"
           />
         </div>
       )}

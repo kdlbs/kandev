@@ -4,6 +4,10 @@ import {
   createAgentStartupProcessFixture,
 } from "../../helpers/agent-startup-process-diagnostics";
 import { SessionPage } from "../../pages/session-page";
+import {
+  checkRecoveryNoticeAction,
+  openRecoveryTechnicalDetails,
+} from "../../helpers/recovery-notice";
 
 test("shows the confirmed mise startup refusal and preserves distinct failure history", async ({
   testPage,
@@ -39,9 +43,9 @@ test("shows the confirmed mise startup refusal and preserves distinct failure hi
       "Review the configuration on the execution host",
     );
 
+    await expect(recovery.locator("details")).toHaveCount(0);
+    await openRecoveryTechnicalDetails(testPage, recovery);
     const details = recovery.locator("details").first();
-    await expect(details).not.toHaveAttribute("open", "");
-    await details.locator("summary").click();
     await expect(details).toContainText("Cause: process_exited");
     await expect(details).toContainText("Reason: mise_config_untrusted");
     await expect(details).toContainText("Exit code: 1");
@@ -60,7 +64,9 @@ test("shows the confirmed mise startup refusal and preserves distinct failure hi
       reloaded.getByRole("heading", { name: "Agent startup blocked by mise" }),
     ).toBeVisible();
     await expect(reloaded).toContainText("mise did not trust this workspace's configuration.");
-    await expect(reloaded.getByTestId("recovery-fresh-button")).toBeVisible();
+    await checkRecoveryNoticeAction(testPage, reloaded, "recovery-fresh-button", (action) =>
+      expect(action).toBeVisible(),
+    );
 
     fixture.setMode("generic");
     const distinct = await clickFreshStartAndAwaitFailure(
@@ -75,8 +81,9 @@ test("shows the confirmed mise startup refusal and preserves distinct failure hi
       current.getByRole("heading", { name: "Agent exited before startup" }),
     ).toBeVisible();
     await expect(current).toContainText("The agent exited before startup completed.");
+    await expect(current.locator("details")).toHaveCount(0);
+    await openRecoveryTechnicalDetails(testPage, current);
     const distinctDetails = current.locator("details").first();
-    await distinctDetails.locator("summary").click();
     await expect(distinctDetails).toContainText("Exit code: 3");
     await expect(session.activeChat()).toContainText(
       "mise did not trust this workspace's configuration.",
@@ -92,7 +99,6 @@ async function clickFreshStartAndAwaitFailure(
   previousStamp: string,
   reason: string,
 ) {
-  const card = session.activeChat().getByTestId("session-recovery-card");
-  await card.getByTestId("recovery-fresh-button").click();
+  await (await session.recoveryAction("recovery-fresh-button")).click();
   return fixture.waitForNewFailure(previousStamp, reason);
 }

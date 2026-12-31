@@ -5234,6 +5234,9 @@ func (s *Service) buildRecoveryStatusMessage(ctx context.Context, data watcher.A
 		"is_auth_error":    authErr,
 		"resume_corrupted": resumeCorrupted,
 	}
+	if classified.Code == routingerr.CodeAgentStorageUnavailable {
+		meta["failure_code"] = string(classified.Code)
+	}
 	if restorable, available := recoveryWorkspaceRestorable(ctx, s.repo, data); available {
 		meta["workspace_restorable"] = restorable
 	}

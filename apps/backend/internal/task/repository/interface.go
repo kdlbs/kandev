@@ -498,6 +498,22 @@ type MessageRepository interface {
 	DeleteMessage(ctx context.Context, id string) error
 }
 
+// SubagentMessageRepository reads one subagent launch's direct child messages.
+// It is an optional message capability so unrelated repository fakes stay small.
+type SubagentMessageRepository interface {
+	// ListSubagentChildMessages returns one newest-first page of messages whose
+	// metadata.parent_tool_call_id equals parentToolCallID inside sessionID.
+	// before is the oldest message ID already shown; the boolean reports
+	// whether an older page remains.
+	ListSubagentChildMessages(ctx context.Context, sessionID, parentToolCallID, before string, limit int) ([]*models.Message, bool, error)
+	// ListSubagentParentCallIDs returns the distinct launch call IDs that own
+	// at least one child message inside sessionID.
+	ListSubagentParentCallIDs(ctx context.Context, sessionID string) ([]string, error)
+	// ListSubagentWaitingCallIDs returns the distinct launch call IDs whose
+	// agent has a pending request that the user must answer.
+	ListSubagentWaitingCallIDs(ctx context.Context, sessionID string) ([]string, error)
+}
+
 // ConversationSourceRepository provides the current-state conversation reads
 // used by the Host-only v2 transport. It is separate from MessageRepository
 // so existing repository fakes can continue to model the broader message
@@ -1282,9 +1298,10 @@ type PlanRepository interface {
 // docs/specs/agents/requirements/subagent-context-persistence.md.
 type SubagentContextRepository interface {
 	// UpsertSubagentContext inserts or merges one subagent invocation row,
-	// keyed on (task_session_id, tool_call_id). A single atomic statement —
-	// no read-then-write.
+	// keyed on (task_session_id, agent_execution_id, tool_call_id). A single
+	// atomic statement — no read-then-write.
 	UpsertSubagentContext(ctx context.Context, sc *models.SubagentContext) error
+	GetSubagentContextByCall(ctx context.Context, sessionID, executionID, toolCallID string) (*models.SubagentContext, error)
 	ListSubagentContextsBySession(ctx context.Context, sessionID string) ([]*models.SubagentContext, error)
 	ListSubagentContextsByTurn(ctx context.Context, turnID string) ([]*models.SubagentContext, error)
 }

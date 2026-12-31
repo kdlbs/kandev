@@ -11,6 +11,7 @@ import {
   expectCompletedCapacityProgress,
   expectKnownFailedCommandVisible,
   waitForKnownFailedCommandMessage,
+  expectCapacityRow,
   expectRetainedTurnReady,
   readMockACPTrace,
   waitForRetainedTurnFailure,
@@ -64,9 +65,9 @@ test("phone: capacity after tools shows one inline error and keeps the composer 
 
     const errorRows = session.activeChat().getByTestId("session-recovery-action-message");
     await expect(errorRows).toHaveCount(1);
-    await expect(errorRows).toContainText("Selected model is at capacity.");
+    await expectCapacityRow(errorRows);
     await expect(session.recoveryResumeButton()).toHaveCount(0);
-    await expect(session.recoveryFreshButton()).toHaveCount(0);
+    await session.expectRecoveryActionAbsent("recovery-fresh-button");
     await expect(session.activeChat().getByTestId("session-recovery-card")).toHaveCount(0);
     await expect(session.activeChat().getByTestId("chat-input-area")).toBeVisible();
     await expect(
@@ -74,11 +75,10 @@ test("phone: capacity after tools shows one inline error and keeps the composer 
     ).toBeVisible();
     await assertNoDocumentHorizontalOverflow(testPage);
 
-    const details = errorRows.locator("details");
-    await expect(details).toHaveCount(1);
-    await details.locator("summary").tap();
-    await expect(details.locator("pre")).toContainText("acp_prompt");
-    await expect(details.locator("pre")).toContainText("-32603");
+    await errorRows.getByTestId("turn-error-details-toggle").tap();
+    const details = errorRows.getByTestId("retained-turn-failure-details");
+    await expect(details).toContainText("acp_prompt");
+    await expect(details).toContainText("-32603");
     await assertNoDocumentHorizontalOverflow(testPage);
 
     await session.sendMessageViaButton("/e2e:simple-message");
@@ -375,7 +375,7 @@ test("phone and desktop: one capacity episode exhausts after eleven dispatches a
     expect(failure.metadata?.attempts_started).toBe(11);
     await expect(session.transientRetryCard()).toBeHidden();
     await expect(session.recoveryResumeButton()).toHaveCount(0);
-    await expect(session.recoveryFreshButton()).toHaveCount(0);
+    await session.expectRecoveryActionAbsent("recovery-fresh-button");
     await expect(session.activeChat().getByTestId("chat-input-area")).toBeVisible();
     const feedback = session.activeChat().getByTestId("retained-turn-recovery-feedback");
     await expect(feedback).toBeVisible();

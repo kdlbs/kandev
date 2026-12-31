@@ -4,12 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SystemJob } from "@/lib/types/system";
 
 const mocks = vi.hoisted(() => ({
-  useSystemJob: vi.fn(),
+  useTrackedSystemJob: vi.fn(),
   useSystemJobs: vi.fn(),
 }));
 
 vi.mock("@/hooks/domains/system/use-system-jobs", () => ({
-  useSystemJob: mocks.useSystemJob,
+  useTrackedSystemJob: mocks.useTrackedSystemJob,
   useSystemJobs: mocks.useSystemJobs,
 }));
 
@@ -30,7 +30,7 @@ function job(overrides: Partial<SystemJob> = {}): SystemJob {
 
 describe("JobProgressIndicator", () => {
   beforeEach(() => {
-    mocks.useSystemJob.mockReset();
+    mocks.useTrackedSystemJob.mockReset();
     mocks.useSystemJobs.mockReset();
   });
 
@@ -38,8 +38,8 @@ describe("JobProgressIndicator", () => {
     cleanup();
   });
 
-  it("renders a pinned job fetched by id when the websocket list missed it", () => {
-    mocks.useSystemJob.mockReturnValue(job({ id: pinnedJobID }));
+  it("renders a pinned job tracked by its owner when the websocket list missed it", () => {
+    mocks.useTrackedSystemJob.mockReturnValue(job({ id: pinnedJobID }));
     mocks.useSystemJobs.mockReturnValue([]);
 
     render(<JobProgressIndicator kind="self-update" jobId={pinnedJobID} />);
@@ -50,7 +50,7 @@ describe("JobProgressIndicator", () => {
   });
 
   it("falls back to the latest kind-matched job when no id is pinned", () => {
-    mocks.useSystemJob.mockReturnValue(undefined);
+    mocks.useTrackedSystemJob.mockReturnValue(undefined);
     mocks.useSystemJobs.mockReturnValue([job({ id: "job-2", state: "failed" })]);
 
     render(<JobProgressIndicator kind="self-update" />);
@@ -59,7 +59,7 @@ describe("JobProgressIndicator", () => {
   });
 
   it("renders a cancelled job as a terminal state", () => {
-    mocks.useSystemJob.mockReturnValue(job({ id: pinnedJobID, state: "cancelled" }));
+    mocks.useTrackedSystemJob.mockReturnValue(job({ id: pinnedJobID, state: "cancelled" }));
     mocks.useSystemJobs.mockReturnValue([]);
 
     render(<JobProgressIndicator kind="self-update" jobId={pinnedJobID} />);
@@ -69,7 +69,7 @@ describe("JobProgressIndicator", () => {
   });
 
   it("allows a flow-specific success label", () => {
-    mocks.useSystemJob.mockReturnValue(job({ id: pinnedJobID, state: "succeeded" }));
+    mocks.useTrackedSystemJob.mockReturnValue(job({ id: pinnedJobID, state: "succeeded" }));
     mocks.useSystemJobs.mockReturnValue([]);
 
     render(

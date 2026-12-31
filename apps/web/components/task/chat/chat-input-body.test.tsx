@@ -523,3 +523,35 @@ describe("shouldShowCancelAgent", () => {
     expect(shouldShowCancelAgent(false, attachedClarification, "session-1")).toBe(true);
   });
 });
+
+// @covers AC-PLATFORM-REMOTE-CONTINUITY-005.12
+describe("ChatInputBody refused send", () => {
+  it.each([
+    ["keep this draft", 1],
+    ["", 0],
+  ])("explains an Enter refusal only for a draft (%j)", (value, calls) => {
+    const handleSubmitWithReset = vi.fn();
+    const onRefusedSubmit = vi.fn();
+    const base = props();
+    render(
+      <TooltipProvider>
+        <ChatInputBody
+          {...base}
+          editorAreaProps={{
+            ...base.editorAreaProps,
+            value,
+            submitDisabled: true,
+            handleSubmitWithReset,
+            onRefusedSubmit,
+          }}
+        />
+      </TooltipProvider>,
+    );
+
+    const [editorProps] = tipTapPropsMock.mock.lastCall as [{ onSubmit: () => void }];
+    act(() => editorProps.onSubmit());
+
+    expect(onRefusedSubmit).toHaveBeenCalledTimes(calls);
+    expect(handleSubmitWithReset).not.toHaveBeenCalled();
+  });
+});

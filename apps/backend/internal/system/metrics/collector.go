@@ -37,12 +37,14 @@ func (c *Collector) Sample(ctx context.Context, metricIDs []string, diskPath str
 
 func (c *Collector) sample(ctx context.Context, metricIDs []string, diskPath string) (SourceSnapshot, time.Time) {
 	if err := ctx.Err(); err != nil {
-		return canceledBackendSnapshot(metricIDs, err), c.currentTime()
+		observed := c.currentTime()
+		return canceledBackendSnapshot(metricIDs, err, observed), observed
 	}
 	for !c.mu.TryLock() {
 		select {
 		case <-ctx.Done():
-			return canceledBackendSnapshot(metricIDs, ctx.Err()), c.currentTime()
+			observed := c.currentTime()
+			return canceledBackendSnapshot(metricIDs, ctx.Err(), observed), observed
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
@@ -62,7 +64,8 @@ func (c *Collector) sample(ctx context.Context, metricIDs []string, diskPath str
 	return SourceSnapshot{
 		ID:             "kandev-backend",
 		Label:          "Kandev backend",
-		Kind:           "backend",
+		Kind:           SourceKindBackend,
+		ObservedAt:     sampledAt.UTC(),
 		Metrics:        samples,
 		MemoryPressure: c.sampleMemoryPressure(sampledAt),
 	}, sampledAt
@@ -109,16 +112,17 @@ func (c *Collector) sampleMetric(ctx context.Context, id string, diskPath string
 	}
 }
 
-func canceledBackendSnapshot(metricIDs []string, err error) SourceSnapshot {
+func canceledBackendSnapshot(metricIDs []string, err error, observed time.Time) SourceSnapshot {
 	samples := make([]MetricSample, 0, len(metricIDs))
 	for _, id := range metricIDs {
 		samples = append(samples, sample(id, metricLabel(id), metricUnit(id), 0, err))
 	}
 	return SourceSnapshot{
-		ID:      "kandev-backend",
-		Label:   "Kandev backend",
-		Kind:    "backend",
-		Metrics: samples,
+		ID:         "kandev-backend",
+		Label:      "Kandev backend",
+		Kind:       SourceKindBackend,
+		ObservedAt: observed.UTC(),
+		Metrics:    samples,
 	}
 }
 

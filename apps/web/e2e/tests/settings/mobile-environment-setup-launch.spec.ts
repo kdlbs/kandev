@@ -4,6 +4,7 @@ import {
   openEnvironmentSetupProfile,
   pickSetupRepository,
 } from "../../helpers/environment-setup";
+import { openRecoveryTechnicalDetails } from "../../helpers/recovery-notice";
 
 const EMPTY_CHAT = "No messages yet. Start the conversation!";
 
@@ -65,7 +66,7 @@ test.describe("Mobile environment setup launch", () => {
       const recoveryCard = testPage.getByTestId("session-recovery-card");
       await expect(recoveryCard).toBeVisible({ timeout: 20_000 });
       await expect(recoveryCard.getByTestId("setup-recovery-open-profile")).toBeVisible();
-      await recoveryCard.getByText("Technical details", { exact: true }).tap();
+      await openRecoveryTechnicalDetails(testPage, recoveryCard);
       await expect(
         recoveryCard
           .getByText(/missing-branch/)

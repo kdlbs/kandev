@@ -275,6 +275,40 @@ The files listed as scenario inputs.
       "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/agent-stream-continuity-task05/go-lint-final.log": "da77b02ddc57d11bbc0a1d8c9945c487dcf9b9a534469b81fb88da1927b37e46"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "age-to-time",
+    "attempt": 4,
+    "revision": "acf0e875e5+merge-of-9686a13635",
+    "digest": "1e5d90b4edb66ce6abca04a55ffcb4e045215093b295299ea037e27b03ee972f",
+    "resolution": "Repeated after merging main, which changed contributor files.",
+    "observed": "The affected backend packages passed on the merged tree.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/go-packages.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/go-task-service.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/go-packages.log": "dbbf774e207c05b682d6d4f83697f7fa3a512280f9960c91c35f8eac819c96e5",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/go-task-service.log": "032586fb766c4c079cefc65009a220e1fb999ab6a241f8957a0423aad5711a93"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "rows-use-event-time",
+    "attempt": 4,
+    "revision": "acf0e875e5+merge-of-9686a13635",
+    "digest": "1e5d90b4edb66ce6abca04a55ffcb4e045215093b295299ea037e27b03ee972f",
+    "resolution": "Repeated after merging main, which changed contributor files.",
+    "observed": "The affected backend packages passed on the merged tree.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/go-packages.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/go-task-service.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/go-packages.log": "dbbf774e207c05b682d6d4f83697f7fa3a512280f9960c91c35f8eac819c96e5",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/go-task-service.log": "032586fb766c4c079cefc65009a220e1fb999ab6a241f8957a0423aad5711a93"
+    },
+    "verdict": "pass"
   }
 ]
 ```

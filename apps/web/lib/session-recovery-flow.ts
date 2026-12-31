@@ -338,6 +338,22 @@ export function deriveRecoveryProgressFlow(
   return passiveRecoveryFlow(summary, reason, anchorMs, elapsedMs);
 }
 
+/**
+ * Names why a send is refused once recovery is blocked, in the recovery
+ * notice's precedence. Null while recovery is healthy or still in progress.
+ */
+export function recoveryRefusalMessageKey(
+  session: Partial<SessionFacts> | null | undefined,
+  options: RecoveryFlowOptions = {},
+): string | null {
+  const summary = session ? summaryForSession(session as TaskSession) : null;
+  if (!summary) return null;
+  const priorityKey = priorityWarningMessageKey(summary);
+  if (priorityKey && isRecoverySubmissionBlocked(summary)) return priorityKey;
+  const flow = deriveRecoveryProgressFlow(summary, options);
+  return flow.phase === "blocked" ? flow.messageKey : null;
+}
+
 export function recoveryIndicatorLabelKey(indicator: RecoveryIndicator): string {
   return indicator === "progress"
     ? "task:recoverySessionProgress"

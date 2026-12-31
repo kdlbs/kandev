@@ -445,8 +445,10 @@ func TestUpdateUserSettingsRequestSystemMetricsDisplayPreservesOmittedFields(t *
 	if err := json.Unmarshal(encoded, &fields); err != nil {
 		t.Fatalf("decode system metrics display: %v", err)
 	}
-	if _, ok := fields["simplified"]; ok {
-		t.Fatalf("simplified = %s, want omitted field to remain absent", fields["simplified"])
+	for _, key := range []string{"simplified", "indicator", "rings", "values", "session_details_trigger", "collect_all_sessions"} {
+		if _, ok := fields[key]; ok {
+			t.Fatalf("%s = %s, want omitted field to remain absent", key, fields[key])
+		}
 	}
 }
 

@@ -7,77 +7,95 @@ import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useStaticDestinations, useAppDestinations } from "@/hooks/use-app-destinations";
 import { listWorkspaceCanvases, type Canvas } from "@/lib/api/domains/canvas-api";
 import { buildShortcutCatalog, type ShortcutCatalogEntry } from "@/lib/sidebar/shortcut-catalog";
+import { useAutomationChanged } from "@/components/runs/use-automation-changed";
 import { useWorkspaceAutomations } from "@/components/runs/use-workspace-automations";
 import { useLiveRefresh } from "@/components/runs/use-live-refresh";
 import { useForegroundRefresh } from "@/hooks/use-foreground-refresh";
+import { useReconnectRefresh } from "@/hooks/use-reconnect-refresh";
 import { useCanvasLifecycleRevision } from "@/lib/canvas-lifecycle";
+import { useInFlightRefresh } from "@/components/runs/use-in-flight-refresh";
 
 const EMPTY_CANVASES: Canvas[] = [];
 
 type CanvasState = {
   workspaceId: string | undefined;
   items: Canvas[];
-  status: "loading" | "ready" | "error";
+  settled: boolean;
+  failed: boolean;
   error: string | null;
 };
 
-function settledState(workspaceId: string | undefined): CanvasState {
+function initialCanvasState(workspaceId: string | undefined, enabled: boolean): CanvasState {
   return {
     workspaceId,
     items: EMPTY_CANVASES,
-    status: "ready",
+    settled: !workspaceId || !enabled,
+    failed: false,
     error: null,
   };
 }
 
 function useSidebarCanvases(workspaceId: string | undefined, enabled: boolean, active: boolean) {
   const lifecycleRevision = useCanvasLifecycleRevision();
-  const [state, setState] = useState<CanvasState>(() =>
-    enabled && workspaceId
-      ? { workspaceId, items: EMPTY_CANVASES, status: "loading", error: null }
-      : settledState(workspaceId),
-  );
+  const [state, setState] = useState<CanvasState>(() => initialCanvasState(workspaceId, enabled));
   const requestRef = useRef(0);
 
-  const refresh = useCallback(() => {
+  const load = useCallback((): Promise<void> => {
     const requestId = ++requestRef.current;
     if (!workspaceId || !enabled || !active) {
-      setState(settledState(workspaceId));
-      return;
+      setState({
+        workspaceId,
+        items: EMPTY_CANVASES,
+        settled: !workspaceId || !enabled,
+        failed: false,
+        error: null,
+      });
+      return Promise.resolve();
     }
-    setState({ workspaceId, items: EMPTY_CANVASES, status: "loading", error: null });
-    listWorkspaceCanvases(workspaceId)
+    return listWorkspaceCanvases(workspaceId)
       .then((response) => {
         if (requestRef.current !== requestId) return;
         setState({
           workspaceId,
           items: response.canvases ?? EMPTY_CANVASES,
-          status: "ready",
+          settled: true,
+          failed: false,
           error: null,
         });
       })
       .catch((error: unknown) => {
         if (requestRef.current !== requestId) return;
-        setState({
-          workspaceId,
-          items: EMPTY_CANVASES,
-          status: "error",
-          error: error instanceof Error ? error.message : null,
-        });
+        const message = error instanceof Error ? error.message : null;
+        setState((current) =>
+          current.workspaceId === workspaceId
+            ? { ...current, settled: true, failed: true, error: message }
+            : {
+                workspaceId,
+                items: EMPTY_CANVASES,
+                settled: true,
+                failed: true,
+                error: message,
+              },
+        );
       });
   }, [active, enabled, workspaceId]);
 
+  const { refresh, refreshIfIdle } = useInFlightRefresh(load);
+
   useEffect(() => {
-    refresh();
+    void refresh();
   }, [lifecycleRevision, refresh]);
 
-  useLiveRefresh(Boolean(workspaceId && enabled && active), refresh);
-  useForegroundRefresh(refresh, Boolean(workspaceId && enabled && active), workspaceId);
-
+  const canRead = Boolean(workspaceId && enabled && active);
   const switching = state.workspaceId !== workspaceId;
+  const retrying = canRead && !switching && state.failed;
+  useLiveRefresh(retrying, refreshIfIdle);
+  useForegroundRefresh(refreshIfIdle, canRead, workspaceId);
+  useReconnectRefresh(refresh, canRead);
+
   return {
     items: switching ? EMPTY_CANVASES : state.items,
-    loading: Boolean(workspaceId && active) && (switching || state.status === "loading"),
+    loading: canRead && (switching || !state.settled),
     error: switching ? null : state.error,
     refresh,
   };
@@ -92,14 +110,22 @@ export function useSidebarShortcutCatalog({ active = true }: { active?: boolean 
   const integrationDestinations = useAppDestinations("sidebar", "integrations");
   const automations = useWorkspaceAutomations(workspaceId, { active });
   const canvases = useSidebarCanvases(workspaceId, canvasesEnabled, active);
+  const canReadAutomations = Boolean(workspaceId && active);
   const previousAutomationItems = useRef(automationStoreItems);
   useEffect(() => {
     if (previousAutomationItems.current === automationStoreItems) return;
     previousAutomationItems.current = automationStoreItems;
-    if (active && workspaceId) automations.refresh();
-  }, [active, automationStoreItems, automations.refresh, workspaceId]);
-  useLiveRefresh(Boolean(workspaceId && active), automations.refresh);
-  useForegroundRefresh(automations.refresh, Boolean(workspaceId && active), workspaceId);
+    if (canReadAutomations) void automations.refresh();
+  }, [automationStoreItems, automations.refresh, canReadAutomations]);
+  const definitionsRetrying = canReadAutomations && automations.error != null;
+  useLiveRefresh(definitionsRetrying, automations.refreshIfIdle);
+  useForegroundRefresh(automations.refreshIfIdle, canReadAutomations, workspaceId);
+  useReconnectRefresh(automations.refresh, canReadAutomations);
+  useAutomationChanged(
+    canReadAutomations ? workspaceId : undefined,
+    undefined,
+    automations.refresh,
+  );
   const catalog = useMemo<ShortcutCatalogEntry[]>(
     () =>
       buildShortcutCatalog({
@@ -118,6 +144,13 @@ export function useSidebarShortcutCatalog({ active = true }: { active?: boolean 
       workspaceId,
     ],
   );
+  const refreshAutomations = useCallback(() => {
+    return automations.refresh();
+  }, [automations.refresh]);
+  const refresh = useCallback(() => {
+    void automations.refresh();
+    void canvases.refresh();
+  }, [automations.refresh, canvases.refresh]);
 
   return {
     workspaceId,
@@ -133,9 +166,7 @@ export function useSidebarShortcutCatalog({ active = true }: { active?: boolean 
     definitionsError: automations.error,
     canvasLoading: canvases.loading,
     canvasError: canvases.error,
-    refresh: () => {
-      automations.refresh();
-      canvases.refresh();
-    },
+    refresh,
+    refreshAutomations,
   };
 }

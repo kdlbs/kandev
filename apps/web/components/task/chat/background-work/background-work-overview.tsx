@@ -92,13 +92,17 @@ export function BackgroundWorkOverview({
   processGroupsStatus = null,
 }: BackgroundWorkOverviewProps) {
   const { t } = useTranslation();
+  const jobs = useMemo(
+    () => workloads.filter((workload) => workload.kind !== "subagent"),
+    [workloads],
+  );
   const { tab, search, setSearch, setTab } = useOverviewSelection(
-    workloads,
-    isLoading || (loadError && workloads.length === 0),
+    jobs,
+    isLoading || (loadError && jobs.length === 0),
     resetKey,
   );
-  const activeCount = useMemo(() => selectActiveWorkloads(workloads).length, [workloads]);
-  const historyCount = useMemo(() => selectHistoryWorkloads(workloads).length, [workloads]);
+  const activeCount = useMemo(() => selectActiveWorkloads(jobs).length, [jobs]);
+  const historyCount = useMemo(() => selectHistoryWorkloads(jobs).length, [jobs]);
 
   useEffect(() => {
     if (requestedTab) setTab(requestedTab.tab);
@@ -122,8 +126,8 @@ export function BackgroundWorkOverview({
       {showHeader && (
         <OverviewTopBar onClose={onClose} closeLabel={closeLabel} touchTargets={touchTargets} />
       )}
-      {showOverviewPlaceholder(loadError, workloads.length, tab) ? (
-        <OverviewPlaceholder loadError={loadError && workloads.length === 0} onRetry={onRetry} />
+      {showOverviewPlaceholder(loadError, jobs.length, tab) ? (
+        <OverviewPlaceholder loadError={loadError && jobs.length === 0} onRetry={onRetry} />
       ) : (
         <Tabs
           value={tab ?? "active"}
@@ -145,7 +149,7 @@ export function BackgroundWorkOverview({
             >
               <OverviewPanelBody
                 value="active"
-                workloads={workloads}
+                workloads={jobs}
                 search={search}
                 onOpenWorkload={onOpenWorkload}
               />
@@ -157,7 +161,7 @@ export function BackgroundWorkOverview({
             >
               <OverviewPanelBody
                 value="history"
-                workloads={workloads}
+                workloads={jobs}
                 search={search}
                 onOpenWorkload={onOpenWorkload}
               />

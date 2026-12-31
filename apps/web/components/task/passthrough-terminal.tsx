@@ -577,6 +577,7 @@ function TerminalPaneOverlay({
           restoration={workspaceRestoration.attempt}
           onRetry={() => void workspaceRestoration.restore()}
           retryDisabled={workspaceRestoration.status === "pending"}
+          contentKind="terminal"
         />
       </div>
     );

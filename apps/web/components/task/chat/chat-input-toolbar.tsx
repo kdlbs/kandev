@@ -43,6 +43,7 @@ export type ChatInputToolbarProps = {
   planActionDisabledReason?: string;
   isDisabled: boolean;
   submitDisabledReason?: string;
+  onRefusedSubmit?: () => void;
   isSending: boolean;
   onCancel: () => void | Promise<void>;
   onSubmit: () => void;
@@ -83,6 +84,7 @@ function MinimalToolbar({
   hasContent,
   isDisabled,
   submitDisabledReason,
+  onRefusedSubmit,
   isSending,
   onCancel,
   onSubmit,
@@ -99,6 +101,7 @@ function MinimalToolbar({
   | "hasContent"
   | "isDisabled"
   | "submitDisabledReason"
+  | "onRefusedSubmit"
   | "isSending"
   | "onCancel"
   | "onSubmit"
@@ -126,6 +129,7 @@ function MinimalToolbar({
         hasContent={hasContent ?? false}
         isDisabled={isDisabled}
         submitDisabledReason={submitDisabledReason}
+        onRefusedSubmit={onRefusedSubmit}
         isSending={isSending}
         planModeEnabled={false}
         onCancel={onCancel}
@@ -173,6 +177,7 @@ export const ChatInputToolbar = memo(function ChatInputToolbar(rawProps: ChatInp
         hasContent={props.hasContent}
         isDisabled={props.isDisabled}
         submitDisabledReason={props.submitDisabledReason}
+        onRefusedSubmit={props.onRefusedSubmit}
         isSending={props.isSending}
         onCancel={props.onCancel}
         onSubmit={props.onSubmit}
@@ -224,6 +229,7 @@ export const ChatInputToolbar = memo(function ChatInputToolbar(rawProps: ChatInp
         isUtilityConfigured={props.isUtilityConfigured}
         isDisabled={props.isDisabled}
         submitDisabledReason={props.submitDisabledReason}
+        onRefusedSubmit={props.onRefusedSubmit}
         isSending={props.isSending}
         onCancel={props.onCancel}
         onSubmit={props.onSubmit}

@@ -191,4 +191,32 @@ describe("PluginPanelPicker built-ins", () => {
     render(<PluginPanelPicker open onOpenChange={vi.fn()} onSelect={vi.fn()} />);
     expect(screen.queryByTestId("mobile-background-work-open")).toBeNull();
   });
+
+  it("offers the built-in Agents entry when available", () => {
+    const onSelect = vi.fn();
+    const onOpenChange = vi.fn();
+    render(
+      <PluginPanelPicker
+        taskId="task-1"
+        pluginContext={CONTEXT}
+        open
+        agentsAvailable
+        onOpenChange={onOpenChange}
+        onSelect={onSelect}
+      />,
+    );
+
+    const option = screen.getByTestId("mobile-agents-open");
+    expect(option.className).toContain("min-h-11");
+    expect(option.textContent).toContain("Agents");
+
+    fireEvent.click(option);
+    expect(onSelect).toHaveBeenCalledWith("agents");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("hides the built-in Agents entry when unavailable", () => {
+    render(<PluginPanelPicker open onOpenChange={vi.fn()} onSelect={vi.fn()} />);
+    expect(screen.queryByTestId("mobile-agents-open")).toBeNull();
+  });
 });

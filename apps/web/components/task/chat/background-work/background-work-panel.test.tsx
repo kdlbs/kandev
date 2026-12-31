@@ -1,7 +1,9 @@
+/* eslint-disable max-lines -- background-work panel regressions share one mock harness. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Message } from "@/lib/types/http";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
+import type { AgentView } from "@/lib/subagents/subagent-views";
 import { BackgroundWorkPanel } from "./background-work-panel";
 
 const COPY_COMMAND_LABEL = "Copy command";
@@ -41,6 +43,46 @@ let mockWorkloads: WorkloadRunObservation[] = [];
 const mockLoading = false;
 const executeActionMock = vi.fn().mockResolvedValue({ success: true });
 const fetchWorkloadsMock = vi.fn().mockResolvedValue(undefined);
+const subagentMocks = vi.hoisted(() => ({
+  agents: [] as AgentView[],
+  card: null as Message | null,
+  messages: [] as Message[],
+}));
+
+vi.mock("@/hooks/domains/session/use-subagents", () => ({
+  useSubagents: () => ({
+    agents: subagentMocks.agents,
+    counts: { running: 0, failed: 0 },
+    isInitialLoading: false,
+    loadError: false,
+    reload: vi.fn(),
+  }),
+}));
+
+vi.mock("@/hooks/domains/session/use-subagent-messages", () => ({
+  useSubagentMessages: () => ({
+    card: subagentMocks.card,
+    messages: subagentMocks.messages,
+    hasMore: false,
+    isLoading: false,
+    isLoadingOlder: false,
+    loadError: false,
+    loadOlder: vi.fn(),
+    reload: vi.fn(),
+  }),
+}));
+
+vi.mock("@/hooks/use-file-editors", () => ({
+  useFileEditors: () => ({ openFile: vi.fn() }),
+}));
+
+vi.mock("@/components/shared/task-markdown-file-link-provider", () => ({
+  TaskMarkdownFileLinkProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
+vi.mock("@/components/task/chat/messages/chat-pr-cards", () => ({
+  ChatPrMarkdown: ({ content }: { content: string }) => <div>{content}</div>,
+}));
 let mockProcessGroupHandles: Record<string, string> = {};
 let mockUnreportedProcessGroups = new Set<string>();
 let mockProcessGroupStatus: "known" | "unknown" | "not_applicable" | null = null;
@@ -76,7 +118,12 @@ vi.mock("@/hooks/domains/session/use-background-work", () => ({
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({ tasks: { activeSessionId: SESSION_ID }, taskSessions: { items: {} } }),
+    selector({
+      tasks: { activeSessionId: SESSION_ID },
+      taskSessions: { items: {} },
+      backgroundWork: { workloadsBySessionId: {} },
+      turns: { activeBySession: {} },
+    }),
 }));
 
 let mockSessionMessages: Message[] = [];
@@ -127,6 +174,9 @@ function resetPanelTestState() {
   mockProcessGroupStatus = null;
   mockProcessGroupHoldRevision = undefined;
   mockSessionMessages = [];
+  subagentMocks.agents = [];
+  subagentMocks.card = null;
+  subagentMocks.messages = [];
 }
 
 describe("BackgroundWorkPanel overview entry", () => {
@@ -328,58 +378,39 @@ describe("BackgroundWorkPanel child activity", () => {
   beforeEach(resetPanelTestState);
   afterEach(cleanup);
 
-  it("shows Activity above output only for subagents declaring transcript support", () => {
+  it("renders agent details instead of the terminal Activity for a subagent workload", () => {
     const childCallId = "child-call";
-    const baseMsg = {
-      session_id: SESSION_ID,
-      task_id: "task-1",
-      author_type: "agent",
-      type: "tool_call",
-      created_at: "2026-12-27T10:00:00Z",
-    };
-    mockSessionMessages = [
+    const subagent = workload({
+      kind: "subagent",
+      title: "Check",
+      source_call_id: childCallId,
+      output: "Checking callers next.",
+      capabilities: {
+        discovery: "events_only",
+        output: "stream",
+        transcript: true,
+        parentage: false,
+        reasoning_summary: false,
+        attributable_usage: false,
+      },
+    });
+    mockWorkloads = [subagent];
+    subagentMocks.agents = [
       {
-        ...baseMsg,
-        id: "card-1",
-        content: "Check",
-        metadata: { tool_call_id: childCallId },
-      } as unknown as Message,
-      {
-        ...baseMsg,
-        id: "child-tool-1",
-        content: "Read a.txt",
-        metadata: { tool_call_id: "tool-1", parent_tool_call_id: childCallId },
-      } as unknown as Message,
-    ];
-    const baseCaps = {
-      discovery: "events_only",
-      output: "stream",
-      parentage: false,
-      reasoning_summary: false,
-      attributable_usage: false,
-    };
-    const subagent = (transcript: boolean) =>
-      workload({
-        kind: "subagent",
+        id: childCallId,
         title: "Check",
-        source_call_id: childCallId,
-        output: "Checking callers next.",
-        capabilities: { ...baseCaps, transcript },
-      });
-    mockWorkloads = [subagent(true)];
-    const { rerender } = render(
-      <BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />,
-    );
-    const activity = screen.getByTestId("background-work-activity");
-    const output = screen.getByText("Checking callers next.");
-    expect(activity.contains(screen.getByTestId("activity-item-child-tool-1"))).toBe(true);
-    expect(
-      Boolean(activity.compareDocumentPosition(output) & Node.DOCUMENT_POSITION_FOLLOWING),
-    ).toBe(true);
+        state: "running",
+        hasDetails: true,
+        depth: 0,
+        workload: subagent,
+      },
+    ];
+    render(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
 
-    mockWorkloads = [subagent(false)];
-    rerender(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
+    expect(screen.getByTestId("agent-detail-panel")).toBeTruthy();
+    expect(screen.getByTestId("agent-detail-title").textContent).toBe("Check");
     expect(screen.queryByTestId("background-work-activity")).toBeNull();
+    expect(screen.queryByTestId("background-work-detail-scroll")).toBeNull();
   });
 });
 
@@ -423,10 +454,10 @@ describe("BackgroundWorkPanel initial overview state", () => {
     ];
     render(<BackgroundWorkPanel panelId="background-work" params={{}} />);
 
-    expect(screen.getByTestId(TAB_ACTIVE_TEST_ID).textContent).toBe("Active (2)");
+    expect(screen.getByTestId(TAB_ACTIVE_TEST_ID).textContent).toBe("Active (1)");
     expect(screen.getByTestId(TAB_HISTORY_TEST_ID).textContent).toBe("History (2)");
     expect(screen.getByTestId(CARD_WORK_1_TEST_ID)).toBeTruthy();
-    expect(screen.getByTestId("background-workload-card-work-2")).toBeTruthy();
+    expect(screen.queryByTestId("background-workload-card-work-2")).toBeNull();
     expect(screen.queryByTestId("background-workload-card-work-3")).toBeNull();
     expect(screen.queryByTestId("background-workload-card-work-4")).toBeNull();
 
@@ -476,7 +507,7 @@ describe("BackgroundWorkPanel overview updates", () => {
   it("searches the selected tab and keeps counts independent from the query", () => {
     mockWorkloads = [
       workload({ work_id: WORK_ID, state: "running", title: "Build watcher" }),
-      workload({ work_id: "work-2", state: "running", title: "Review auth", kind: "subagent" }),
+      workload({ work_id: "work-2", state: "running", title: "Review auth", kind: "monitor" }),
       workload({ work_id: "work-3", state: "completed", title: "Build once more" }),
     ];
     render(<BackgroundWorkPanel panelId="background-work" params={{}} />);
@@ -616,7 +647,7 @@ describe("BackgroundWorkPanel command controls", () => {
     fireEvent.click(screen.getByRole("button", { name: COPY_COMMAND_LABEL }));
     expect((await screen.findByRole("status")).textContent).toBe("Could not copy command");
 
-    mockWorkloads = [workload({ title: "Review child result", kind: "subagent" })];
+    mockWorkloads = [workload({ title: "Review child result", kind: "monitor" })];
     rerender(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
     expect(screen.queryByRole("button", { name: COPY_COMMAND_LABEL })).toBeNull();
     expect(screen.queryByRole("button", { name: SHOW_COMMAND_LABEL })).toBeNull();

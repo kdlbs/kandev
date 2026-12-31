@@ -175,6 +175,7 @@ func dropMessageMetadataIndex(t *testing.T, db *sqlx.DB) {
 	t.Helper()
 	for _, index := range []string{
 		"idx_messages_metadata_tool_call_id",
+		"idx_messages_metadata_parent_tool_call_id",
 		"idx_messages_metadata_pending_id",
 		"idx_messages_metadata_pending_id_lookup",
 		"idx_messages_metadata_pending_id_lookup_ordered",

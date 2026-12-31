@@ -3347,6 +3347,39 @@ func openRunArgs() []any {
 	}
 }
 
+// TaskRunOpenState is the shared open-run predicate projected for one
+// task_created run bound to a task.
+type TaskRunOpenState struct {
+	RunID        string `db:"run_id"`
+	AutomationID string `db:"automation_id"`
+	WorkspaceID  string `db:"workspace_id"`
+	IsOpen       int    `db:"is_open"`
+}
+
+// ListTaskCreatedRunOpenStates reads every task_created run bound to taskID
+// and projects whether it is still open through openRunPredicateSQL.
+func (s *Store) ListTaskCreatedRunOpenStates(ctx context.Context, taskID string) ([]TaskRunOpenState, error) {
+	var states []TaskRunOpenState
+	args := append(openRunArgs(), taskID, string(RunStatusTaskCreated))
+	err := s.ro.SelectContext(ctx, &states, s.ro.Rebind(`
+		SELECT ar.id AS run_id, ar.automation_id, a.workspace_id,
+			CASE WHEN `+openRunPredicateSQL+` THEN 1 ELSE 0 END AS is_open
+		FROM automation_runs ar
+		JOIN automations a ON a.id = ar.automation_id
+		LEFT JOIN tasks t ON t.id = ar.task_id
+		WHERE ar.task_id = ? AND ar.status = ?
+		ORDER BY ar.id`), args...)
+	if db.IsMissingTableError(err) {
+		err = s.ro.SelectContext(ctx, &states, s.ro.Rebind(`
+			SELECT ar.id AS run_id, ar.automation_id, a.workspace_id, 1 AS is_open
+			FROM automation_runs ar
+			JOIN automations a ON a.id = ar.automation_id
+			WHERE ar.task_id = ? AND ar.status = ?
+			ORDER BY ar.id`), taskID, string(RunStatusTaskCreated))
+	}
+	return states, err
+}
+
 func (s *Store) countActiveRunsWithTaskState(ctx context.Context, automationID string) (int, error) {
 	var count int
 	err := s.ro.GetContext(ctx, &count, s.ro.Rebind(`

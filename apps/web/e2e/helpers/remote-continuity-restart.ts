@@ -190,6 +190,8 @@ async function verifyCheckingDraftAndWake(ctx: RestartJourneyContext): Promise<v
   await activeEditor(ctx).press("Control+Enter");
   expect(ctx.transport.messageAdds).toHaveLength(0);
   await expect(activeEditor(ctx)).toHaveText(LUNA_DRAFT);
+  // Routine checking refuses without a notice.
+  await expect(refusedSendToast(ctx)).toHaveCount(0);
   await attachDraftFile(ctx, LUNA_ATTACHMENT, "preserved attachment bytes\n");
   await expect(activeSubmit(ctx)).toBeDisabled();
 
@@ -249,6 +251,28 @@ async function verifyReloadAndHealthySibling(
   evidence.initialOpusMessageIds = fixture.opus.inventory.rows.map((row) => row.id);
 }
 
+function refusedSendToast(ctx: RestartJourneyContext) {
+  return ctx.page.getByTestId("toast-message").filter({ hasText: "Message not sent" });
+}
+
+// @covers AC-PLATFORM-REMOTE-CONTINUITY-005.12
+async function verifyRefusedSend(ctx: RestartJourneyContext, cause: string): Promise<void> {
+  const send = activeSubmit(ctx);
+  if (ctx.mobile) {
+    expect((await send.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    // Playwright treats aria-disabled as disabled; force still delivers a real tap.
+    await send.tap({ force: true });
+  } else {
+    await activeEditor(ctx).press("Control+Enter");
+  }
+  const toast = refusedSendToast(ctx);
+  await expect(toast).toContainText(cause);
+  await captureSurface(ctx, "refused-send", "A refused send says why and keeps the draft.");
+  expect(ctx.transport.messageAdds).toHaveLength(0);
+  await expect(activeEditor(ctx)).toHaveText(LUNA_DRAFT);
+  await expect(ctx.session.activeChat().getByText(LUNA_ATTACHMENT, { exact: false })).toBeVisible();
+}
+
 async function verifyBlockedDetailsAndCloud(ctx: RestartJourneyContext): Promise<void> {
   const { fixture, mobile } = ctx;
   const summary = activeSummary(ctx);
@@ -277,6 +301,7 @@ async function verifyBlockedDetailsAndCloud(ctx: RestartJourneyContext): Promise
   await expect(summary.getByTestId("remote-continuity-check-again")).toBeEnabled();
   await expect(activeSubmit(ctx)).toBeDisabled();
   await expect(activeEditor(ctx)).toHaveText(LUNA_DRAFT);
+  await verifyRefusedSend(ctx, "The provider timed out.");
   if (mobile) {
     await expectMobilePillIndicator(ctx, fixture.luna, "attention");
     await expectMobileRowIndicatorAfterOpen(ctx, fixture, "attention");

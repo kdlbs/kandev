@@ -152,6 +152,7 @@ import (
 	// System pages (status / database / backups / logs / updates / about)
 	systemsvc "github.com/kandev/kandev/internal/system"
 	systeminfo "github.com/kandev/kandev/internal/system/info"
+	"github.com/kandev/kandev/internal/system/metrics"
 	"github.com/kandev/kandev/internal/system/sessioncapacity"
 	storagepkg "github.com/kandev/kandev/internal/system/storage"
 	"github.com/kandev/kandev/internal/system/storage/tempartifacts"
@@ -1024,7 +1025,7 @@ func startAgentInfrastructure(
 	// quietly, hours later. Name them in the confirmation instead.
 	if services.Automation != nil {
 		agentSettingsController.SetAutomationDependencyChecker(&automationDepsAdapter{
-			store: services.Automation.Service.Store(),
+			svc: services.Automation.Service,
 		})
 	}
 
@@ -1808,6 +1809,51 @@ func startGatewayAndServe(
 		systemSvc.Metrics.SetExecutionProvider(lifecycleMetricProvider{manager: lifecycleMgr})
 		services.Task.SetRemoteExecutionMetricsReader(systemSvc.Metrics)
 	}
+	resourceStream := metrics.NewResourceStream(
+		sessionResourceReader{executions: lifecycleMgr, workloads: repos.Task},
+		gateway.Hub.DeliverResource,
+	)
+	if systemSvc.Metrics != nil {
+		resourceStream.SetHistoryRecorder(systemSvc.Metrics.HistoryRecorder())
+		resourceStream.SetBackgroundInterval(systemSvc.Metrics.BackgroundInterval())
+		systemSvc.Metrics.SetSettingsListener(func(settings metrics.GlobalSettings) {
+			resourceStream.SetBackgroundInterval(time.Duration(settings.IntervalSeconds) * time.Second)
+		})
+		collectionPolicy := &resourceCollectionPolicy{
+			runningSessions: func() []string { return runningResourceSessions(lifecycleMgr) },
+			users:           repos.UserAccounts,
+			settings:        repos.User,
+			authorize:       services.Task.AuthorizeSessionAccess,
+			authEnforced: func() bool {
+				return services.Auth != nil && services.Auth.Mode() != auth.ModeDisabled
+			},
+		}
+		resourceStream.SetCollectionPolicy(collectionPolicy)
+		if _, err := eventBus.Subscribe(events.UserSettingsUpdated, func(_ context.Context, _ *bus.Event) error {
+			collectionPolicy.Invalidate()
+			resourceStream.RequestBackgroundRefresh()
+			return nil
+		}); err != nil {
+			log.Warn("failed to subscribe resource collection policy to user settings", zap.Error(err))
+		}
+		if _, err := eventBus.Subscribe(events.SessionRemoved, func(_ context.Context, event *bus.Event) error {
+			if sessionID := mcpEventString(event, "session_id"); sessionID != "" {
+				resourceStream.EvictSession(sessionID)
+			}
+			return nil
+		}); err != nil {
+			log.Warn("failed to subscribe resource history to session deletion", zap.Error(err))
+		}
+	}
+	gateway.Hub.SetResourceInterestTracker(resourceStream)
+	gateway.Hub.SetResourceSessionLister(resourceSessionLister{
+		runningSessions: func() []string { return runningResourceSessions(lifecycleMgr) },
+		sessions:        repos.Task,
+		executors:       repos.Task,
+		environments:    repos.Task,
+		authorize:       services.Task.AuthorizeSessionAccess,
+	})
+	addCleanup(func() error { resourceStream.Close(); return nil })
 	if systemSvc.Updates != nil {
 		systemSvc.Updates.SetNotifier(notificationSvc)
 		// E2E mode must not replay cached release alerts into unrelated tests.

@@ -16,6 +16,7 @@ import {
 import { buildSessionViewActions } from "./session-runtime-view-actions";
 import { buildSessionGitCheckoutActions } from "./session-runtime-git-checkout-actions";
 import { buildBackgroundWorkActions } from "./session-runtime-background-work";
+import { buildSubagentActions } from "./session-runtime-subagents";
 import { buildSessionConfigurationFeedbackActions } from "./session-configuration-feedback";
 import {
   buildUserShellActions,
@@ -73,6 +74,7 @@ function purgePerSessionRuntime(state: SessionRuntimeSliceState, sessionId: stri
   delete state.backgroundWork.loadingBySessionId[sessionId];
   delete state.backgroundWork.readGenerationBySessionId[sessionId];
   delete state.backgroundWork.retiredWorkIdsBySessionId[sessionId];
+  delete state.subagents.runsBySessionId[sessionId];
 }
 
 /** Process status + output for every process owned by the session. */
@@ -182,6 +184,7 @@ export const defaultSessionRuntimeState: SessionRuntimeSliceState = {
     nextReadGeneration: 1,
     retiredWorkIdsBySessionId: {},
   },
+  subagents: { runsBySessionId: {} },
 };
 
 export type ImmerSet = Parameters<typeof createSessionRuntimeSlice>[0];
@@ -632,5 +635,6 @@ export const createSessionRuntimeSlice: SliceCreator<SessionRuntimeSlice> = (set
     }),
   ...buildSessionViewActions(set),
   ...buildBackgroundWorkActions(set),
+  ...buildSubagentActions(set),
   ...buildUserShellActions(set),
 });

@@ -1,20 +1,19 @@
 import { act, renderHook } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import { deleteAgentProfileAction, updateAgentProfileAction } from "@/app/actions/agents";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { updateAgentProfileAction } from "@/app/actions/agents";
 import { ApiError } from "@/lib/api/client";
 import type { Agent } from "@/lib/types/http";
 import { createAppStore } from "@/lib/state/store";
-import { useAppStoreApi } from "@/components/state-provider";
+import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import type { AgentProfileOption } from "@/lib/state/slices/settings/types";
 import {
   reconcileAgentProfileOptions,
   shouldSyncProfileSaveResponse,
-  useProfileDelete,
+  useProfileDeletedHandler,
   useProfileSave,
 } from "./agent-profile-page-state";
 
 vi.mock("@/app/actions/agents", () => ({
-  deleteAgentProfileAction: vi.fn(),
   updateAgentProfileAction: vi.fn(),
 }));
 vi.mock("@/components/state-provider", () => ({ useAppStore: vi.fn(), useAppStoreApi: vi.fn() }));
@@ -53,6 +52,59 @@ function option(id: string, updatedAt = ""): AgentProfileOption {
     updatedAt,
   };
 }
+
+describe("useProfileDeletedHandler", () => {
+  function setup(pathname = "/settings/agents/a1/profiles/p1") {
+    const state = {
+      settingsAgents: { items: [agent("a1", "p1", "p2")] },
+      agentProfiles: { items: [] as AgentProfileOption[] },
+      setSettingsAgents: vi.fn(),
+      setAgentProfiles: vi.fn(),
+    };
+    vi.mocked(useAppStoreApi).mockReturnValue({ getState: () => state } as never);
+    vi.mocked(useAppStore).mockImplementation((selector) => selector(state as never));
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, pathname, assign });
+    const hook = renderHook(() => useProfileDeletedHandler("a1", "p1"));
+    return { state, assign, hook };
+  }
+
+  const savedProfileIds = (state: ReturnType<typeof setup>["state"]) =>
+    state.setSettingsAgents.mock.calls[0][0].flatMap((item: Agent) =>
+      item.profiles.map((profile) => profile.id),
+    );
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("removes the profile and returns to the agents list", () => {
+    const { state, assign, hook } = setup();
+
+    act(() => hook.result.current());
+
+    expect(savedProfileIds(state)).toEqual(["p2"]);
+    expect(assign).toHaveBeenCalledWith("/settings/agents");
+  });
+
+  it("still redirects when the delete event already unmounted the editor", () => {
+    const { state, assign, hook } = setup();
+    const onDeleted = hook.result.current;
+    hook.unmount();
+    state.settingsAgents.items = [agent("a1", "p2", "p3")];
+
+    act(() => onDeleted());
+
+    expect(savedProfileIds(state)).toEqual(["p2", "p3"]);
+    expect(assign).toHaveBeenCalledWith("/settings/agents");
+  });
+
+  it("does not redirect once the user has moved to another page", () => {
+    const { assign, hook } = setup("/settings/agents/a1/profiles/p2");
+
+    act(() => hook.result.current());
+
+    expect(assign).not.toHaveBeenCalled();
+  });
+});
 
 describe("reconcileAgentProfileOptions", () => {
   it("rebuilds options from the next agent list", () => {
@@ -148,38 +200,6 @@ describe("shouldSyncProfileSaveResponse", () => {
     const baseline = { ...current, name: "websocket update", updatedAt: "2026-01-01T01:00:00Z" };
 
     expect(shouldSyncProfileSaveResponse(response, baseline)).toBe(false);
-  });
-});
-
-describe("useProfileDelete dynamic profile conflicts", () => {
-  const conflictResult = {
-    status: "conflict" as const,
-    activeSessions: [],
-    watchers: [],
-    routingTiers: [],
-    automations: [],
-    utilityAgents: [],
-    dynamicProfiles: [{ id: "d1", name: "Balanced selector" }],
-  };
-
-  it("keeps dynamic profiles in the conflict and re-requests with force", async () => {
-    vi.mocked(deleteAgentProfileAction).mockResolvedValue(conflictResult);
-    const owner = agent("a1", "p1");
-    const { result } = renderHook(() =>
-      useProfileDelete(owner, owner.profiles[0], [owner], vi.fn(), vi.fn()),
-    );
-
-    await act(async () => {
-      await result.current.handleDeleteProfile();
-    });
-    expect(result.current.conflict?.dynamicProfiles).toEqual([
-      { id: "d1", name: "Balanced selector" },
-    ]);
-
-    await act(async () => {
-      await result.current.handleForceDelete();
-    });
-    expect(deleteAgentProfileAction).toHaveBeenLastCalledWith("p1", true);
   });
 });
 

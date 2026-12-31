@@ -22,9 +22,11 @@ backend user's environment. A remote agent uses the remote executor's
 environment.
 
 When Kandev confirms a provider authentication failure, the session recovery
-card names the configured provider and shows any login method the agent
-advertises. Some methods are protocol actions, not terminal commands. Follow
-the displayed guidance, then choose the available restart or resume action.
+card names the configured provider and asks you to sign in on the named
+execution environment. It shows each usable terminal login command with
+**Copy**; protocol-only login methods are not shown as commands. Use any
+provider sign-in link shown in the notice when one is available. Run the
+command, then choose **Restart session** or **Resume** when it is offered.
 Kandev keeps the recovery card until the agent confirms that it is ready.
 
 Provider account sign-in does not grant repository access or authenticate an
@@ -184,14 +186,16 @@ After a completed turn, use **Fork conversation** to create another session thro
 
 ### Inspect agent background work
 
-Select **Background** above the message box to see running commands, subagents, and monitors. Choose **View all** for waiting jobs and history. You can also open **Background Work** from the desktop **+** panel menu or from **Views** on a phone in a managed session, even when nothing is running. See [Tasks and workflows](tasks-and-workflows.md#inspect-background-work).
+Select the activity chip above the message box to see running subagents, commands, and monitors. Choose **View all** for a full list. You can also open **Agents** or **Background Work** from the desktop **+** panel menu or from **Views** on a phone in a managed session, even when nothing is running. See [Inspect background work](tasks-and-workflows.md#inspect-background-work) and [Follow subagents](tasks-and-workflows.md#follow-subagents).
 
 Provider support differs, and Kandev shows only what the connected runtime verifies:
 
 - **Claude ACP and native Codex** report job lifecycle and, for native Codex, supported job actions. Explicit controls appear only for an advertised capability.
 - **Codex ACP with negotiated ACP v2** reports detached terminals and child sessions from live background snapshots. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
-- **OpenCode ACP** reports a detached shell launch with its native shell identity. A launch alone enters History as **Unknown**. When the plugin verifies an active shell, the composer counts it as background work. On an eligible OpenCode v2 runtime (2.2.0 or later), Kandev supplies its integration plugin and can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message. OpenCode ACP also reports background child sessions when the connected runtime reports child-session updates. A confirmed child appears as an expandable card in chat and contributes one Active job while it runs. Expanding it shows its own and nested children's tool activity, including calls that arrive after the parent turn returns. When OpenCode reports its outcome, the card shows that result and the job moves to History as completed, failed, or interrupted without adding a parent reply. If the native session is replaced or the connection is lost before an outcome, active child cards and jobs retire as Unknown without claiming completion.
-- **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child appears in Active while it runs and moves to History when Cursor reports its outcome. Cursor can deliver the result in the original chat turn.
+- **OpenCode ACP** reports a detached shell launch with its native shell identity. A launch alone enters History as **Unknown**. When the plugin verifies an active shell, the composer counts it as background work. On an eligible OpenCode v2 runtime (2.2.0 or later), Kandev supplies its integration plugin and can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message. OpenCode ACP also reports background child sessions when the connected runtime reports child-session updates. A confirmed child counts as a running agent. Its view shows its text and tool activity, including calls that arrive after the parent turn returns. When OpenCode reports its outcome, the agent becomes completed, failed, or stopped without adding a parent reply. If the native session is replaced or the connection is lost before an outcome, the agent becomes Unknown.
+- **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child counts as a running agent until Cursor reports its outcome. Cursor does not share the child's messages, and can deliver the result in the original chat turn.
+- **Grok** shares each subagent's messages, tool calls, and outcome, including for subagents that continue after the main agent's turn ends.
+- **Antigravity** reports only that a subagent was launched. Kandev shows it as **Started**, with its prompt but without messages or an outcome.
 - **Oh My Pi (`omp`)** reports `bash`, `eval`, and `task` calls that it moves to the background. See [Oh My Pi background jobs](#oh-my-pi-background-jobs).
 - **Other ACP agents** keep their existing behavior when they do not report background lifecycle.
 
@@ -263,7 +267,7 @@ where the process table cannot be read.
 #### OpenCode terminal outcomes
 
 On supported OpenCode 2.x runtimes starting with 2.6.7 and using ACP 1,
-the background jobs chip above the composer includes commands verified by
+the chip above the composer includes commands verified by
 OpenCode, including commands that outlive their foreground timeout.
 Open it to see each job, its elapsed time or result, and whether OpenCode
 is expected to continue. Select a row to inspect that job, or select
@@ -842,7 +846,8 @@ session, and initial prompt. It does not delete the selected npm execution tree
 or a sibling tree. While it waits, the existing session status shows the second
 attempt. If that attempt succeeds, the conversation continues without a
 recovery card. If it fails, the card reports the cause and actual attempt count
-and shows one **Retry runtime** action with collapsed technical details.
+in one short reason, shows one **Retry runtime** action, and keeps the detailed
+diagnostics in **Technical details**.
 
 This startup recovery applies to managed npm runtimes on a local PC, in a local
 Docker executor, or in a remote SSH executor. It does not establish that an npm
@@ -892,8 +897,10 @@ in the task repository does not change the managed runtime's package lookup.
 The task repository remains the command's working directory. User and global npm
 settings still apply, including `min-release-age` and `before` policies. If an
 age policy blocks the selected version, Kandev does not repair the npm cache or
-repeat the lookup online. Wait until the version meets the policy, or select an
-older trusted version, then choose **Retry runtime**.
+repeat the lookup online. The card states that the version is too new and
+offers **Retry runtime**; **Technical details** names `min-release-age` or
+`before` as the npm settings to check. Wait until the version meets the policy,
+or select an older trusted version, then choose **Retry runtime**.
 
 Do not use `npm cache clean --force` as the normal recovery step. It removes
 unrelated npm data and does not target the stale execution tree. If the
@@ -2002,6 +2009,13 @@ Deleting a profile is irreversible. Kandev checks references before deletion:
 - enabled automations bound to the profile are disabled **before** it is deleted, and a failure to disable them aborts the deletion. Unlike watchers, an automation has no preflight that would notice a profile had vanished, so it would otherwise keep firing at a profile that no longer exists;
 - feature-flagged Office routing-tier references are hard conflicts and cannot be forced;
 - Kandev attempts to clean every ephemeral task with a session using the profile, including matching Quick Chat and Configuration Chat. A cleanup failure is logged and does not prevent profile deletion, so audit leftover resources afterward.
+
+When tasks still use a profile, the conflict dialog lists them with their
+session activity. **Also archive these tasks** is off by default. Selecting it
+deletes each task's Git worktree and local changes, and stops its sessions;
+subtasks stay active. Kandev deletes the profile only after all listed tasks
+are archived. If any archive fails, the profile stays, the failed tasks are
+shown, and you can retry or continue without archiving.
 
 You can also disable a profile that live dynamic profiles or utility agents use.
 The confirmation lists both kinds of references. A dynamic profile skips a
