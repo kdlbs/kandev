@@ -56,7 +56,8 @@ in the chat again. Let shared commit and diff reads use a live workspace.
     "apps/backend/internal/agent/handlers/read_only_workspace_reuse_test.go",
     "apps/backend/internal/backendapp/org_secret_background_test.go",
     "apps/backend/internal/backendapp/org_secret_integration_test.go",
-    "docs/public/team-access.md"
+    "docs/public/team-access.md",
+    ".changelog/pr-6564.json"
   ],
   "scenarios": [
     {
@@ -217,6 +218,49 @@ None.
       "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/workorder-2.log": "fa34aed458d80e2e1a560edd2e31b4570ae96e8c9bb22d76384672e7cbc4f8b0"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "background-actor",
+    "attempt": 3,
+    "revision": "20e273c91fcb9eb0a0f07a30f369d11f36821923+dirty",
+    "digest": "5ea5d002b4b676140f5cc66e535e3b5546719fa4701cffed6c12586d5f492f4c",
+    "observed": "The first work-order Go command passed again after adding the PR release highlight to the package inputs. The real-service actor, denial, prompt storage, and independent message readback cases remained green.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/workorder-1-refresh.log"],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/workorder-1-refresh.log": "9935c8647412dd2854136d3564034cee4d57713313e5dbb671de5767c5d9e769"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the implementation proof against the complete PR input manifest, including the release highlight."
+  },
+  {
+    "id": "history-read",
+    "attempt": 3,
+    "revision": "20e273c91fcb9eb0a0f07a30f369d11f36821923+dirty",
+    "digest": "5ea5d002b4b676140f5cc66e535e3b5546719fa4701cffed6c12586d5f492f4c",
+    "observed": "The first work-order Go command passed again: live commits and cumulative diff used the shared running workspace, while file reads and stopped-workspace recovery stayed denied.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/workorder-1-refresh.log"],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/workorder-1-refresh.log": "9935c8647412dd2854136d3564034cee4d57713313e5dbb671de5767c5d9e769"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the complete shared-history regression after adding the release note to the work-order inputs."
+  },
+  {
+    "id": "identity-unchanged",
+    "attempt": 2,
+    "revision": "20e273c91fcb9eb0a0f07a30f369d11f36821923+dirty",
+    "digest": "5ea5d002b4b676140f5cc66e535e3b5546719fa4701cffed6c12586d5f492f4c",
+    "observed": "Both focused work-order Go commands passed again against the complete PR input manifest, including the org-secret revocation, deletion, transfer, admission, and synthetic identity cases.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/workorder-1-refresh.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/workorder-2-refresh.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/workorder-1-refresh.log": "9935c8647412dd2854136d3564034cee4d57713313e5dbb671de5767c5d9e769",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/workorder-2-refresh.log": "9ac41cbaf4d51053fcf47fc3c20f8af1127ae1aab2a98fd9361ecb1af09b503e"
+    },
+    "verdict": "pass",
+    "resolution": "Reran both focused Go commands after completing the package input manifest."
   }
 ]
 ```
