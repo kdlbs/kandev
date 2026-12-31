@@ -2974,6 +2974,7 @@ func registerMCPAndDebugRoutes(
 		mcpHandlers.SetPluginAuthoring(access, drafts)
 		cards := plugins.NewCardStore(pluginsDir, drafts, pluginSoloCheck(p.authSvc, access.LoopbackOnly),
 			p.services.Plugins.NotifyChatCardChange)
+		mcpHandlers.SetPluginCards(cards)
 		p.services.Plugins.SetChatCards(cards, access.LoopbackOnly)
 	}
 	if p.services.AgentProjects != nil {

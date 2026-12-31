@@ -572,6 +572,8 @@ const (
 	ActionMCPCreatePlugin             = "mcp.create_plugin"
 	ActionMCPCheckPlugin              = "mcp.check_plugin"
 	ActionMCPListPlugins              = "mcp.list_plugins"
+	ActionMCPApplyPlugin              = "mcp.apply_plugin"
+	ActionMCPRollbackPlugin           = "mcp.rollback_plugin"
 
 	// Config-mode MCP actions (agent-native configuration)
 	ActionMCPCreateAutomation = "mcp.create_automation"
