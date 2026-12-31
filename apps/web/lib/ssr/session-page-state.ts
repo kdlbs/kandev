@@ -1,6 +1,6 @@
 import { buildSessionModelsState } from "@/lib/state/slices/session-runtime/model-hydration";
 import { resolveTaskRoute } from "@/lib/routing/resolve-task-route";
-import { resolveDefaultSessionId } from "@/lib/session/default-session";
+import { resolveEntrySessionId } from "@/lib/session/entry-session";
 import {
   listWorkflowSteps,
   fetchTask,
@@ -389,25 +389,12 @@ function resolveTaskSessionId(
 ) {
   const sessions = allSessionsResponse.sessions ?? [];
   const ownedSessions = sessions.filter((session) => session.task_id === task.id);
-  const requestedSession = requestedSessionId
-    ? ownedSessions.find((session) => session.id === requestedSessionId)
-    : undefined;
-  // A remembered session is a preference, so it follows default-session replacement like the primary.
-  const rememberedSession = ownedSessions.find((session) => session.id === lastFocusedSessionId);
-  const membershipPrimaries = ownedSessions.filter((session) => session.is_primary);
-  const primarySession = task.primary_session_id
-    ? ownedSessions.find((session) => session.id === task.primary_session_id)
-    : undefined;
-  return (
-    requestedSession?.id ??
-    resolveDefaultSessionId(
-      ownedSessions,
-      rememberedSession?.id ??
-        (membershipPrimaries.length === 1 ? membershipPrimaries[0].id : primarySession?.id),
-    ) ??
-    ownedSessions[0]?.id ??
-    null
-  );
+  return resolveEntrySessionId(ownedSessions, {
+    taskId: task.id,
+    explicitSessionId: requestedSessionId,
+    rememberedSessionId: lastFocusedSessionId,
+    primarySessionId: task.primary_session_id,
+  });
 }
 
 /**

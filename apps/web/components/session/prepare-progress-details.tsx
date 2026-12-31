@@ -38,7 +38,7 @@ function StepWarning({ warning, warningDetail }: { warning: string; warningDetai
         <>
           <button
             type="button"
-            className="text-amber-500/70 hover:text-amber-500 mt-0.5 flex cursor-pointer items-center gap-0.5 text-xs"
+            className="phone-hit-area text-amber-500/70 hover:text-amber-500 mt-0.5 flex w-fit cursor-pointer items-center gap-0.5 text-xs"
             onClick={() => setDetailExpanded(!detailExpanded)}
           >
             {t("task:details")}

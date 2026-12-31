@@ -21,6 +21,7 @@ import { useSidebarTaskLinking } from "../task-session-sidebar-task-linking";
 import { useSheetData, useSheetActions } from "./session-task-switcher-sheet-hooks";
 import { handleTaskSheetOpenChange } from "./session-task-switcher-sheet-selection";
 import { useQuickChatLauncher } from "@/hooks/use-quick-chat-launcher";
+import { useBackDismiss } from "@/hooks/use-back-dismiss";
 import { useMobileTaskRename } from "./use-mobile-task-rename";
 import { useSidebarTaskEdit } from "../task-session-sidebar-edit";
 import type { MobileSubtaskTarget } from "./session-task-switcher-sheet-dialogs";
@@ -133,6 +134,22 @@ function openTaskCreateDialog(
   setDialogOpen(true);
 }
 
+/** Routes every close through the selection controller, including phone Back. */
+function useSheetOpenChange(
+  selection: SessionTaskSwitcherSheetProps["selection"],
+  onOpenChange: (open: boolean) => void,
+  dismissibleByBack: boolean,
+) {
+  const localSelection = useTaskSheetSelectionController();
+  const selectionController = selection ?? localSelection;
+  const handleOpenChange = useCallback(
+    (nextOpen: boolean) => handleTaskSheetOpenChange(selectionController, nextOpen, onOpenChange),
+    [selectionController, onOpenChange],
+  );
+  useBackDismiss(dismissibleByBack, handleOpenChange);
+  return { selectionController, handleOpenChange };
+}
+
 export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
   open,
   onOpenChange,
@@ -163,11 +180,10 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
   } = useSessionTaskSwitcherState(workspaceId, presentation, initiallyExpanded);
   const opener = useTaskSheetOpener(open);
   const data = useSheetData(workspaceId, showInlineSearch ? queryOverrides : undefined, readTasks);
-  const localSelection = useTaskSheetSelectionController();
-  const selectionController = selection ?? localSelection;
-  const handleOpenChange = useCallback(
-    (nextOpen: boolean) => handleTaskSheetOpenChange(selectionController, nextOpen, onOpenChange),
-    [onOpenChange, selectionController],
+  const { selectionController, handleOpenChange } = useSheetOpenChange(
+    selection,
+    onOpenChange,
+    presentation === "drawer" && open && !renderInline,
   );
   const flagDrawer = useFlagDrawerHandoff(handleOpenChange, onCloseAutoFocus);
   const actions = useSheetActions(workspaceId, handleOpenChange, selectionController, {

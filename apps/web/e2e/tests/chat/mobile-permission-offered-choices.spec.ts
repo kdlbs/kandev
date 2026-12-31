@@ -1,13 +1,13 @@
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
-
-const MIN_TOUCH_TARGET_PX = 44;
+import { expectCompactPhoneAction } from "../../helpers/mobile-action-geometry";
 
 test.describe("Provider-offered permission choices on mobile", () => {
   test("shows every Codex decision with a reachable touch target", async ({
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     const task = await apiClient.createTask(seedData.workspaceId, "Mobile Codex approval choices", {
       workflow_id: seedData.workflowId,
@@ -58,6 +58,7 @@ test.describe("Provider-offered permission choices on mobile", () => {
       },
     });
 
+    await testPage.setViewportSize({ width: 393, height: 852 });
     await testPage.goto(`/t/${task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
@@ -68,11 +69,26 @@ test.describe("Provider-offered permission choices on mobile", () => {
     for (let index = 0; index < choices.length; index++) {
       const button = actionRow.getByTestId(`permission-choice-${index}`);
       await expect(button).toHaveText(choices[index]);
-      const box = await button.boundingBox();
-      expect(box, `${choices[index]} should have a visible touch target`).not.toBeNull();
-      expect(box!.width).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET_PX);
-      expect(box!.height).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET_PX);
+      await expectCompactPhoneAction(button);
     }
+
+    await prCapture.screenshot("permission-choices-393", {
+      caption: "Permission actions keep compact faces inside phone hit areas.",
+      locator: actionRow,
+    });
+    await testPage.setViewportSize({ width: 320, height: 800 });
+    for (let index = 0; index < choices.length; index++) {
+      await expectCompactPhoneAction(actionRow.getByTestId(`permission-choice-${index}`));
+    }
+    await prCapture.screenshot("permission-choices-320", {
+      caption: "Permission actions remain compact at 320px.",
+      locator: actionRow,
+    });
+    await testPage.emulateMedia({ colorScheme: "dark" });
+    await prCapture.screenshot("permission-choices-320-dark", {
+      caption: "Permission action faces remain visible in dark mode.",
+      locator: actionRow,
+    });
 
     await actionRow.getByTestId("permission-choice-2").tap();
     await expect(actionRow).toHaveCount(0);

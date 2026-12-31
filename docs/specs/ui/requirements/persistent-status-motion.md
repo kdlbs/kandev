@@ -49,6 +49,10 @@ so that I can identify ongoing work without high idle CPU use.
 - **AC-UI-PERSISTENT-STATUS-MOTION-001.5:** The desktop and mobile surfaces
   shall use the same status state and motion primitive without horizontal
   overflow or a new interaction.
+- **AC-UI-PERSISTENT-STATUS-MOTION-001.6:** On phone, while a session's agent
+  is generating, the task header and that session's row in the session list
+  shall show a rotating indicator beside the running label. Desktop indicators
+  are unchanged. Pending approval and question indicators keep precedence.
 
 ### REQ-UI-PERSISTENT-STATUS-MOTION-002: Efficient grid activity motion
 

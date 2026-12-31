@@ -34,3 +34,18 @@ describe("mobileKanban.focusedWorkflowId — phone board focus shared with the d
     expect(store.getState().mobileKanban.focusedWorkflowId).toBeNull();
   });
 });
+
+describe("mobileKanban.followedTask", () => {
+  const followedTask = { taskId: "task-1", workflowId: "wf-a", stepId: "todo" };
+
+  it("survives its own workflow and ends when another one is chosen", () => {
+    const store = makeStore();
+    store.getState().setMobileKanbanFollowedTask(followedTask);
+
+    store.getState().setMobileKanbanFocusedWorkflow("wf-a");
+    expect(store.getState().mobileKanban.followedTask).toEqual(followedTask);
+
+    store.getState().setMobileKanbanFocusedWorkflow("wf-b");
+    expect(store.getState().mobileKanban.followedTask).toBeNull();
+  });
+});

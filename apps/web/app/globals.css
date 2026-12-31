@@ -2633,6 +2633,22 @@ pre.shiki-placeholder code {
   }
 }
 
+/* A 44px tap area around a small text or icon control, with no visual change. */
+@media (width < 48rem) {
+  .phone-hit-area {
+    position: relative;
+  }
+  .phone-hit-area::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 2.75rem, 44px);
+    height: max(100%, 2.75rem, 44px);
+    translate: -50% -50%;
+  }
+}
+
 /* A definite flex basis lets the full-height editor scroll within the
    remaining space when the phone toolbar adds rows. */
 .composer-editor-field:has(~ .phone-composer-toolbar) {

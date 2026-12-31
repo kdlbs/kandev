@@ -447,6 +447,9 @@ export type AppState = KanbanSlice & {
   setMobileKanbanMenuOpen: (open: boolean) => void;
   setMobileKanbanSearchOpen: (open: boolean) => void;
   setMobileKanbanFocusedWorkflow: (workflowId: string | null) => void;
+  setMobileKanbanFollowedTask: (
+    followedTask: import("./slices/ui/types").MobileKanbanFollowedTask | null,
+  ) => void;
   setMobileSessionPanel: (sessionId: string, panel: UISliceTypes.MobileSessionPanel) => void;
   setTabletSessionTab: UIA["setTabletSessionTab"];
   setMobileSessionReview: (sessionId: string, mrKey: string | null) => void;
