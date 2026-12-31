@@ -416,6 +416,7 @@
   "tasksFrameDeniedDescription": "This view cannot read your tasks.",
   "tasksFrameDeniedTitle": "Tasks unavailable",
   "tasksFrameDismiss": "Dismiss",
+  "tasksFrameEmptyAddDescription": "Add one above.",
   "tasksFrameEmptyDescription": "Open a chat to see your tasks here.",
   "tasksFrameEmptyTitle": "No open tasks",
   "tasksFrameErrorDescription": "Open tasks could not be loaded.",
@@ -455,8 +456,8 @@
   "chatCardBackHome": "Back to Home",
   "chatCardCanDoTitle": "This card can:",
   "chatCardPermissionTasks": "Read your tasks and workflows in this workspace.",
-  "chatCardPermissionTasksWrite": "Create and move tasks. Moving a task can start its agent, as the step is set up.",
-  "chatCardSavedValueError": "Could not save this value. It is still on the card.",
+  "chatCardPermissionTasksWrite": "Create and move tasks. Moving a task can start its agent if that step is set up to do so.",
+  "chatCardSavedValueError": "Could not save. Your change is still on this card.",
   "chatCardTasksUnavailable": "Tasks are available when this card is live and allowed.",
   "chatCardTasksLoadError": "Could not load workflows.",
   "chatCardTaskActionError": "The action could not be completed. Try again.",
@@ -468,5 +469,5 @@
   "chatCardTaskNoWorkflow": "No visible workflow is available.",
   "chatCardTaskNoStep": "This workflow has no available steps.",
   "chatCardTaskTitleRequired": "Enter a task title.",
-  "chatCardMoveOpenTask": "Open the task to move it."
+  "chatCardMoveOpenTask": "Could not move the task. Open it to change its step."
 }

@@ -87,8 +87,8 @@ declare function Select(props: {
 }): React.ReactElement;
 declare function Progress(props: {
   label: string;
-  value: number;
-  max: number;
+  value: number; // current amount, clamped to 0..max
+  max: number; // positive total; visible fill is value / max
 }): React.ReactElement;
 declare function EmptyState(props: {
   title: string;
@@ -97,14 +97,18 @@ declare function EmptyState(props: {
 declare function ListItem(props: {
   children?: React.ReactNode;
 }): React.ReactElement;
+// Badge defaults to secondary. Button defaults to primary outside rows,
+// ghost and small in ListItem, and outline and small in TaskRow.
 declare function Stack(props: {
   children?: React.ReactNode;
 }): React.ReactElement;
 ```
 
-Changes to existing declarations: `TaskRowData` gains `workflowName`, and `TaskRow` accepts `children` shown as trailing controls.
+Changes to existing declarations: `TaskRowData` gains `workflowName`; `TasksFrame` accepts `hasAddForm`; and `TaskRow` accepts trailing `children` and an `error` shown beneath the row.
 
-**Binding.** The module template takes components from `host.ui` (`Form`, `Input`, `Textarea`, `Checkbox`, `Select`, `Progress`, `EmptyState`, `ListItem` plus today's), defines `Row` and `Stack` itself, takes `useState` from `React`, and takes `useSaved`, `useWorkflows`, `useCreateTask` and `useMoveTask` from `host.cardV1`. The host is built per card ID, so `cardV1` knows its card. `useCreateTask` and `useMoveTask` are bound only when the checker saw the name. All new names join `reservedViewNames`.
+**Binding.** The module template takes components from `host.ui` (`Form`, `Input`, `Textarea`, `Checkbox`, `Select`, `Progress`, `EmptyState`, `ListItem`, `Badge`, and `Button` plus today's), defines `Row` and `Stack` itself, takes `useState` from `React`, and takes `useSaved`, `useWorkflows`, `useCreateTask` and `useMoveTask` from `host.cardV1`. The host is built per card ID, so `cardV1` knows its card. `useCreateTask` and `useMoveTask` are bound only when the checker saw the name. All new names join `reservedViewNames`.
+
+Recipe forms keep their labelled input and primary Add button on one row. On phone and coarse-pointer layouts, controls and their hit areas are at least 44 CSS pixels high. Use one primary button per card; task-row actions default to small outline buttons, ListItem actions to small ghost buttons, and badges to the secondary style. Put action errors beside the control or row that failed, with `role="alert"` and destructive text styling.
 
 The view still cannot use `/` outside text or host globals. Hooks go at the top of the view, never inside a frame's children; the create result says so.
 
@@ -115,7 +119,7 @@ The checker derives the abilities from the names in the emitted JavaScript: `Tas
 A version is allowed when every ability is in the union of approvals for that card ID. `Reads` asks whether the version contains the ability. Allow lists one line per ability:
 
 - `tasks`: "Read your tasks and workflows in this workspace."
-- `tasks.write`: "Create and move tasks. Moving a task can start its agent, as the step is set up."
+- `tasks.write`: "Create and move tasks. Moving a task can start its agent if that step is set up to do so."
 
 The browser task functions also check that the card's live version has `tasks.write` and that the call happens with `navigator.userActivation.isActive` (where the browser has it). They do nothing unless the module's digest is the card's live one. These limit mistakes. They are not a sandbox: the server authorizes the viewer, not the card.
 
@@ -123,7 +127,7 @@ The browser task functions also check that the card's live version has `tasks.wr
 
 `useWorkflows` and name resolution use the app's `listWorkflows(activeWorkspaceId)` and `listWorkflowSteps(workflowId)` APIs. `TaskRowData.workflowName` is filled in the frame from that workflow list and is empty until the list loads. `TasksFrame` continues to read task rows from `host.dataV1.openTasks()`.
 
-`useCreateTask` uses `createTask` and `useMoveTask` uses `moveTask` (`web/lib/api/domains/kanban-api.ts`), so validation, permissions, events and store updates are the app's. Names are resolved in the active workspace. Create without a workflow uses the active workflow, else the first visible one; without a step, its start step. Move resolves the step inside the task's own workflow. An unknown or ambiguous name returns an error before the call. Move calls the app's move as a board drag does and shows the server's refusal, with a prompt to open the task. Only one move per task can be in flight. After success the hook refetches the open tasks through `host.dataV1.openTasks()`. There is no second optimistic store. `useWorkflows` lists every visible step, including completing ones that the open task list omits.
+`useCreateTask` uses `createTask` and `useMoveTask` uses `moveTask` (`web/lib/api/domains/kanban-api.ts`), so validation, permissions, events and store updates are the app's. Names are resolved in the active workspace. Create without a workflow uses the active workflow, else the first visible one; without a step, its start step. Move resolves the step inside the task's own workflow. An unknown or ambiguous name returns an error before the call. Move calls the app's move directly, as a board drag does, and displays `Could not move the task. Open it to change its step.` if the server refuses. A step configured to start an agent is still moved into directly; the server handles its entry action. Only one move per task can be in flight. After success the hook refetches the open tasks through `host.dataV1.openTasks()`. There is no second optimistic store. `useWorkflows` lists every visible step, including completing ones that the open task list omits.
 
 ## Saved data
 
@@ -135,7 +139,7 @@ The plugin user-state store needs an installed plugin with a capability and does
 - `state` returns each card's `saved`. Last write wins per key.
 - Data belongs to the card, not to a version: edits and Undo of an edit keep it. It goes when the entry is deleted.
 
-In the browser, `useSaved` returns the stored value or `initial`, shows a write at once, sends writes for one key in order, and keeps the screen value with an `error` when a write fails. The setter does nothing while the first saved snapshot is loading. It writes only while the module digest matches the card's live digest; a trial or removed version can read but cannot write.
+In the browser, `useSaved` returns the stored value or `initial`, shows a write at once, coalesces quick edits per key, and keeps the screen value with an `error` when a write fails. A key change selects that key's own value, initial value, pending write and error. The setter does nothing while the first saved snapshot is loading. On page hide and unmount, the queue aborts the older request where possible and sends the newest queued value with `keepalive` without waiting for the old response. An abort cannot retract a request already accepted by the server, so a response already being committed can still race the replacement; closing the page during that narrow server-side window has no client-only ordering guarantee. It writes only while the module digest matches the card's live digest; a trial or removed version can read but cannot write.
 
 ## Agent side
 

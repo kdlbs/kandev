@@ -57,8 +57,10 @@ declare function Card(props: CardProps): React.ReactElement;
 declare function CardHeader(props: { children?: React.ReactNode }): React.ReactElement;
 declare function CardTitle(props: { children?: React.ReactNode }): React.ReactElement;
 declare function CardContent(props: { children?: React.ReactNode }): React.ReactElement;
+/** Count and status badges default to a neutral secondary style. */
 declare function Badge(props: BadgeProps): React.ReactElement;
 declare function Action(props: ActionProps): React.ReactElement;
+/** Defaults to primary, quiet small inside ListItem, and small outline inside TaskRow. */
 declare function Button(props: ButtonProps): React.ReactElement;
 declare function Row(props: RowProps): React.ReactElement;
 
@@ -84,6 +86,7 @@ type TaskStep = {
 };
 
 declare function TasksFrame(props: {
+  hasAddForm?: boolean;
   children: (view: {
     readonly tasks: readonly TaskRowData[];
     readonly steps: readonly TaskStep[];
@@ -95,6 +98,7 @@ declare function TaskList(props: { children?: React.ReactNode }): React.ReactEle
 declare function TaskRow(props: {
   task: TaskRowData;
   onOpen?: (id: string) => void;
+  error?: string;
   children?: React.ReactNode;
 }): React.ReactElement;
 declare function Columns(props: { children?: React.ReactNode }): React.ReactElement;
@@ -140,24 +144,30 @@ declare function useWorkflows(): {
   }[];
 };
 
-declare function Form(props: { onSubmit: () => void; children?: React.ReactNode }): React.ReactElement;
+declare function Form(props: {
+  onSubmit: () => void;
+  children?: React.ReactNode;
+}): React.ReactElement;
 declare function Input(props: {
   label: string;
   value: string;
   onValueChange: (value: string) => void;
   type?: "text" | "number";
   placeholder?: string;
+  disabled?: boolean;
 }): React.ReactElement;
 declare function Textarea(props: {
   label: string;
   value: string;
   onValueChange: (value: string) => void;
   placeholder?: string;
+  disabled?: boolean;
 }): React.ReactElement;
 declare function Checkbox(props: {
   label: string;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
+  disabled?: boolean;
 }): React.ReactElement;
 declare function Select(props: {
   label: string;
@@ -165,6 +175,7 @@ declare function Select(props: {
   onValueChange: (value: string) => void;
   options: readonly { value: string; label: string }[];
 }): React.ReactElement;
+/** value is the current amount and max is the total; fill is value / max. */
 declare function Progress(props: { label: string; value: number; max: number }): React.ReactElement;
 declare function EmptyState(props: { title: string; description?: string }): React.ReactElement;
 declare function ListItem(props: { children?: React.ReactNode }): React.ReactElement;

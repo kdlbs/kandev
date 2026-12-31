@@ -31,6 +31,7 @@ export type TasksFrameProps = {
   resource: PluginDataOpenTasksResource;
   onOpenTask: (id: string) => Promise<PluginDataResult>;
   onStart: () => void;
+  hasAddForm?: boolean;
   children: (view: TasksView) => ReactNode;
 };
 
@@ -119,17 +120,21 @@ function TasksLoading() {
   );
 }
 
-function TasksEmpty({ onStart }: { onStart: () => void }) {
+function TasksEmpty({ onStart, hasAddForm }: { onStart: () => void; hasAddForm: boolean }) {
   const { t } = useTranslation("plugins");
   return (
     <Empty>
       <EmptyHeader>
         <EmptyTitle>{t("tasksFrameEmptyTitle")}</EmptyTitle>
-        <EmptyDescription>{t("tasksFrameEmptyDescription")}</EmptyDescription>
+        <EmptyDescription>
+          {hasAddForm ? t("tasksFrameEmptyAddDescription") : t("tasksFrameEmptyDescription")}
+        </EmptyDescription>
       </EmptyHeader>
-      <EmptyContent>
-        <Button onClick={onStart}>{t("tasksFrameOpenChat")}</Button>
-      </EmptyContent>
+      {hasAddForm ? null : (
+        <EmptyContent>
+          <Button onClick={onStart}>{t("tasksFrameOpenChat")}</Button>
+        </EmptyContent>
+      )}
     </Empty>
   );
 }
@@ -266,7 +271,13 @@ function useWorkflowNames(workspaceId: string | null): ReadonlyMap<string, strin
   return names;
 }
 
-export function TasksFrame({ resource, onOpenTask, onStart, children }: TasksFrameProps) {
+export function TasksFrame({
+  resource,
+  onOpenTask,
+  onStart,
+  hasAddForm = false,
+  children,
+}: TasksFrameProps) {
   const { t } = useTranslation("plugins");
   const activeWorkspaceId = useOptionalAppStore((state) => state.workspaces.activeId ?? null, null);
   const [openFailed, setOpenFailed] = useState(false);
@@ -323,7 +334,9 @@ export function TasksFrame({ resource, onOpenTask, onStart, children }: TasksFra
       {snapshot.kind === "error" ? (
         <TasksError title={errorTitle} description={errorDescription} resource={resource} />
       ) : null}
-      {isReady && tasks.length === 0 ? <TasksEmpty onStart={onStart} /> : null}
+      {isReady && tasks.length === 0 ? (
+        <TasksEmpty onStart={onStart} hasAddForm={hasAddForm} />
+      ) : null}
       {showList ? (
         <div
           data-testid="tasks-frame-scroll"

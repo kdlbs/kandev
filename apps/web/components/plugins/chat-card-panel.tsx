@@ -17,6 +17,7 @@ import Link from "@/components/routing/app-link";
 import { PluginActionSurfaceProvider } from "./plugin-action-surface";
 import { ChatCardErrorBoundary } from "./chat-card-error-boundary";
 import { ChatCardExpand } from "./chat-card-expand";
+import { useTouchTargets } from "./use-touch-targets";
 
 export type ChatCardPanelVariant = "desktop" | "phone" | "phone-full";
 
@@ -243,6 +244,7 @@ function ApprovalState({
   onDecline: () => void;
 }) {
   const { t } = useTranslation("plugins");
+  const touchTargets = useTouchTargets();
   const abilities = new Set(snapshot.pending?.target.data?.split(/\s+/).filter(Boolean) ?? []);
   const permissions = [
     abilities.has("tasks") ? t("chatCardPermissionTasks") : null,
@@ -266,6 +268,7 @@ function ApprovalState({
         <Button
           type="button"
           disabled={snapshot.answering || snapshot.undoing || snapshot.removing}
+          className={touchTargets ? "min-h-11" : undefined}
           onClick={onAllow}
         >
           {t("chatCardAllow")}
@@ -274,6 +277,7 @@ function ApprovalState({
           type="button"
           variant="outline"
           disabled={snapshot.answering || snapshot.undoing || snapshot.removing}
+          className={touchTargets ? "min-h-11" : undefined}
           onClick={onDecline}
         >
           {t("chatCardNotNow")}

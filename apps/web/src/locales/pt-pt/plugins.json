@@ -417,6 +417,7 @@
   "tasksFrameDeniedTitle": "Tarefas indisponíveis",
   "tasksFrameDismiss": "Fechar",
   "tasksFrameEmptyDescription": "Abra uma conversa para ver as suas tarefas aqui.",
+  "tasksFrameEmptyAddDescription": "Adicione uma acima.",
   "tasksFrameEmptyTitle": "Nenhuma tarefa aberta",
   "tasksFrameErrorDescription": "Não foi possível carregar as tarefas abertas.",
   "tasksFrameErrorTitle": "Tarefas indisponíveis",

@@ -43,18 +43,18 @@ Existing card frame and menu. Order is required; spacing is illustrative. Deskto
 | This card can:                                     |
 |  - Read your tasks and workflows in this workspace |
 |  - Create and move tasks. Moving a task can start  |
-|    its agent, as the step is set up.               |
+|    its agent if that step is set up to do so.      |
 | [Allow] [Not now]                                  |
 ```
 
 ### UI-02: Board with add and move
 
 ```text
-| [ New task title              ] [Add]              |
-| Fix login                              [Review v]  |
-| Write docs                             [Todo   v]  |
-|   Open the task to move it.          (error line)  |
-| (no tasks: the existing empty state, form stays)   |
+| New task label                                       |
+| [ New task title                    ] [Add]          |
+| Fix login                              [Next step]  |
+| Could not move the task. Open it to change its step.|
+| (empty: "No open tasks" / "Add one above.")         |
 ```
 
 ### UI-03: To-do
@@ -63,6 +63,6 @@ Existing card frame and menu. Order is required; spacing is illustrative. Deskto
 | [ Add an item                 ] [Add]              |
 | [x] Buy milk                                       |
 | [ ] Call Sam                                       |
-| [=====-----] 1 of 2 done                           |
+| [=====-----] 1 of 2 done (half the track is filled) |
 | (empty: "Nothing to do yet")                       |
 ```

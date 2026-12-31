@@ -11,7 +11,7 @@ export default function MySummary() {
             <ListItem key={index}>
               <Row>
                 <span>{step.name}</span>
-                <Badge>{step.tasks.length}</Badge>
+                <Badge variant="secondary">{step.tasks.length}</Badge>
               </Row>
             </ListItem>
           ))}

@@ -58,6 +58,7 @@ export default function MyTodo() {
               <Button
                 type="button"
                 size="xs"
+                variant="ghost"
                 disabled={saved.loading}
                 onClick={() => remove(item.id)}
               >
@@ -67,7 +68,11 @@ export default function MyTodo() {
           ))}
         </>
       )}
-      {saved.error && <p>{saved.error}</p>}
+      {saved.error && (
+        <p role="alert" className="text-xs text-destructive">
+          {saved.error}
+        </p>
+      )}
     </Stack>
   );
 }

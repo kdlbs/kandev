@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   Checkbox,
+  Badge,
+  Button,
   EmptyState,
   Form,
   Input,
@@ -84,11 +86,14 @@ describe("recipe controls", () => {
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
+});
 
+describe("recipe control defaults", () => {
   it("shows accessible progress and empty states and compact list layout", () => {
     render(
       <>
         <Progress label="Complete" value={3} max={5} />
+        <Progress label="1 of 2 done" value={1} max={2} />
         <EmptyState title="Nothing here" description="Add an item to begin." />
         <Stack>
           <ListItem>First item</ListItem>
@@ -106,5 +111,31 @@ describe("recipe controls", () => {
     expect(screen.getByText("Nothing here")).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
     expect(screen.getByRole("list").className).toContain("min-w-0");
+    expect(
+      screen.getByRole("progressbar", { name: "1 of 2 done" }).getAttribute("aria-valuenow"),
+    ).toBe("1");
+    expect(
+      screen.getByRole("progressbar", { name: "1 of 2 done" }).getAttribute("aria-valuemax"),
+    ).toBe("2");
+    expect(
+      screen
+        .getByRole("progressbar", { name: "1 of 2 done" })
+        .querySelector('[data-slot="progress-indicator"]')
+        ?.getAttribute("style"),
+    ).toContain("width: 50%");
+  });
+
+  it("defaults count badges and ListItem buttons to quiet variants", () => {
+    render(
+      <ListItem>
+        <Button>Remove</Button>
+        <Badge>2</Badge>
+      </ListItem>,
+    );
+
+    expect(screen.getByRole("button", { name: "Remove" }).getAttribute("data-variant")).toBe(
+      "ghost",
+    );
+    expect(screen.getByText("2").getAttribute("data-variant")).toBe("secondary");
   });
 });

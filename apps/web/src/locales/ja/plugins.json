@@ -417,6 +417,7 @@
   "tasksFrameDeniedTitle": "タスクを取得できません",
   "tasksFrameDismiss": "閉じる",
   "tasksFrameEmptyDescription": "チャットを開くとここにタスクが表示されます。",
+  "tasksFrameEmptyAddDescription": "上のフォームから追加してください。",
   "tasksFrameEmptyTitle": "オープンなタスクはありません",
   "tasksFrameErrorDescription": "オープンなタスクを読み込めませんでした。",
   "tasksFrameErrorTitle": "タスクを取得できません",

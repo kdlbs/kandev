@@ -425,6 +425,7 @@
   "tasksFrameDeniedTitle": "Tâches indisponibles",
   "tasksFrameDismiss": "Fermer",
   "tasksFrameEmptyDescription": "Ouvrez une discussion pour voir vos tâches ici.",
+  "tasksFrameEmptyAddDescription": "Ajoutez-en une ci-dessus.",
   "tasksFrameEmptyTitle": "Aucune tâche ouverte",
   "tasksFrameErrorDescription": "Impossible de charger les tâches ouvertes.",
   "tasksFrameErrorTitle": "Tâches indisponibles",

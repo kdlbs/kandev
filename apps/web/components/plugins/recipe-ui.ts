@@ -3,6 +3,8 @@ import { TasksFrame } from "./recipe-tasks-frame";
 import { Column, Columns, TaskList, TaskRow } from "./recipe-tasks-layout";
 import {
   Checkbox,
+  Badge,
+  Button,
   EmptyState,
   Form,
   Input,
@@ -23,6 +25,8 @@ export const RECIPE_UI = {
 };
 
 export const RECIPE_CONTROLS_UI = {
+  Badge,
+  Button,
   Checkbox,
   EmptyState,
   Form,

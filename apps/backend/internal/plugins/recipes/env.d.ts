@@ -30,6 +30,11 @@ declare namespace JSX {
   interface IntrinsicElements {
     div: { key?: string | number; children?: React.ReactNode };
     span: { key?: string | number; children?: React.ReactNode };
-    p: { key?: string | number; children?: React.ReactNode };
+    p: {
+      key?: string | number;
+      children?: React.ReactNode;
+      className?: string;
+      role?: "alert" | "status";
+    };
   }
 }

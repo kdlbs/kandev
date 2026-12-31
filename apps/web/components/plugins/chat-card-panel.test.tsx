@@ -508,7 +508,7 @@ describe("ChatCardPanel requested abilities", () => {
     expect(screen.getByText("Read your tasks and workflows in this workspace.")).not.toBeNull();
     expect(
       screen.getByText(
-        "Create and move tasks. Moving a task can start its agent, as the step is set up.",
+        "Create and move tasks. Moving a task can start its agent if that step is set up to do so.",
       ),
     ).not.toBeNull();
   });

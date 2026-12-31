@@ -417,6 +417,7 @@
   "tasksFrameDeniedTitle": "任务不可用",
   "tasksFrameDismiss": "关闭",
   "tasksFrameEmptyDescription": "打开对话即可在这里查看任务。",
+  "tasksFrameEmptyAddDescription": "在上方添加一项。",
   "tasksFrameEmptyTitle": "没有未完成的任务",
   "tasksFrameErrorDescription": "无法加载未完成的任务。",
   "tasksFrameErrorTitle": "任务不可用",

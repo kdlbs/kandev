@@ -10,7 +10,11 @@ export default function MyNotes() {
         placeholder="Write a note"
       />
       {saved.loading && <p>Loading saved notes…</p>}
-      {saved.error && <p>{saved.error}</p>}
+      {saved.error && (
+        <p role="alert" className="text-xs text-destructive">
+          {saved.error}
+        </p>
+      )}
     </Stack>
   );
 }

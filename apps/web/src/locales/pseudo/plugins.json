@@ -416,6 +416,7 @@
   "tasksFrameDeniedDescription": "Ţĥĩś vĩēŵ ćàńńōţ ŕēàď ŷōũŕ ţàśķś.",
   "tasksFrameDeniedTitle": "Ţàśķś ũńàvàĩĺàƀĺē",
   "tasksFrameDismiss": "Ďĩśḿĩśś",
+  "tasksFrameEmptyAddDescription": "Àďď ōńē àƀōvē.",
   "tasksFrameEmptyDescription": "Ōƥēń à ćĥàţ ţō śēē ŷōũŕ ţàśķś ĥēŕē.",
   "tasksFrameEmptyTitle": "Ńō ōƥēń ţàśķś",
   "tasksFrameErrorDescription": "Ōƥēń ţàśķś ćōũĺď ńōţ ƀē ĺōàďēď.",
@@ -455,8 +456,8 @@
   "chatCardBackHome": "Ɓàćķ ţō Ĥōḿē",
   "chatCardCanDoTitle": "Ţĥĩś ćàŕď ćàń:",
   "chatCardPermissionTasks": "Ŕēàď ŷōũŕ ţàśķś àńď ŵōŕķƒĺōŵś ĩń ţĥĩś ŵōŕķśƥàćē.",
-  "chatCardPermissionTasksWrite": "Ćŕēàţē àńď ḿōvē ţàśķś. Ḿōvĩńĝ à ţàśķ ćàń śţàŕţ ĩţś àĝēńţ, àś ţĥē śţēƥ ĩś śēţ ũƥ.",
-  "chatCardSavedValueError": "Ćōũĺď ńōţ śàvē ţĥĩś vàĺũē. Ĩţ ĩś śţĩĺĺ ōń ţĥē ćàŕď.",
+  "chatCardPermissionTasksWrite": "Ćŕēàţē àńď ḿōvē ţàśķś. Ḿōvĩńĝ à ţàśķ ćàń śţàŕţ ĩţś àĝēńţ ĩƒ ţĥàţ śţēƥ ĩś śēţ ũƥ ţō ďō śō.",
+  "chatCardSavedValueError": "Ćōũĺď ńōţ śàvē. Ŷōũŕ ćĥàńĝē ĩś śţĩĺĺ ōń ţĥĩś ćàŕď.",
   "chatCardTasksUnavailable": "Ţàśķś àŕē àvàĩĺàƀĺē ŵĥēń ţĥĩś ćàŕď ĩś ĺĩvē àńď àĺĺōŵēď.",
   "chatCardTasksLoadError": "Ćōũĺď ńōţ ĺōàď ŵōŕķƒĺōŵś.",
   "chatCardTaskActionError": "Ţĥē àćţĩōń ćōũĺď ńōţ ƀē ćōḿƥĺēţēď. Ţŕŷ àĝàĩń.",
@@ -468,5 +469,5 @@
   "chatCardTaskNoWorkflow": "Ńō vĩśĩƀĺē ŵōŕķƒĺōŵ ĩś àvàĩĺàƀĺē.",
   "chatCardTaskNoStep": "Ţĥĩś ŵōŕķƒĺōŵ ĥàś ńō àvàĩĺàƀĺē śţēƥś.",
   "chatCardTaskTitleRequired": "Ēńţēŕ à ţàśķ ţĩţĺē.",
-  "chatCardMoveOpenTask": "Ōƥēń ţĥē ţàśķ ţō ḿōvē ĩţ."
+  "chatCardMoveOpenTask": "Ćōũĺď ńōţ ḿōvē ţĥē ţàśķ. Ōƥēń ĩţ ţō ćĥàńĝē ĩţś śţēƥ."
 }

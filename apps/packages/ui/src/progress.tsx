@@ -8,12 +8,18 @@ import { cn } from "./lib/utils";
 function Progress({
   className,
   value,
+  max = 100,
   ...props
 }: React.ComponentProps<typeof ProgressPrimitive.Root>) {
+  const safeMax = Number.isFinite(max) && max > 0 ? max : 100;
+  const safeValue =
+    typeof value === "number" && Number.isFinite(value) ? Math.min(safeMax, Math.max(0, value)) : 0;
+  const percentage = (safeValue / safeMax) * 100;
   return (
     <ProgressPrimitive.Root
       data-slot="progress"
-      value={value}
+      value={safeValue}
+      max={safeMax}
       className={cn(
         "bg-muted h-1 rounded-md relative flex w-full items-center overflow-x-hidden",
         className,
@@ -22,8 +28,8 @@ function Progress({
     >
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
-        className="bg-primary size-full flex-1 transition-all"
-        style={{ transform: `translateX(-${100 - (value || 0)}%)` }}
+        className="bg-primary h-full rounded-md transition-all"
+        style={{ width: `${percentage}%` }}
       />
     </ProgressPrimitive.Root>
   );
