@@ -40,8 +40,9 @@ keep the state, exit code, command and output.
 - A failed job without an exit code, or with exit code 0, shows a neutral "Failed".
 - Details show neutral "Failed" and "Exit 2" badges, and the retained output.
 
-## UI structure
+## UI mocks
 
+`UI-02: Background job history` in [mocks.html](mocks.html).
 Rows have one neutral badge and details have two
 (AC-AGENTS-BACKGROUND-WORK-005.12).
 
@@ -175,6 +176,63 @@ None.
         "simplicity": "The detail header keeps Failed and Exit 2 distinct and shows retained output.",
         "visual_verdict": "pass",
         "visual": "The phone detail has readable controls, badges, command, and output without clipping."
+      }
+    }
+  },
+  {
+    "id": "neutral-exit-history",
+    "attempt": 3,
+    "revision": "ac22a64f2015e56fa63974c6f5920d6df73ae740-dirty",
+    "digest": "cf4c685c669a505725525bf3443896474acd86e689a0953b51191df547c39e7d",
+    "observed": "History rows showed neutral Exit 2 before and after reload. Details showed Failed, Exit 2 and the output, on desktop and phone. The desktop journey also passed in the dark theme.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/unit.log",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/typecheck.log",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/desktop.log",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/phone.log",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/dark.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/unit.log": "e7b929e147ae794717f3da21e42bc5bc93404807635ea9bdfaf856e88fd31cda",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/typecheck.log": "80db1fdba0b55395edbe5243b5af699ccd53c75f270fe05b4881fd37d17667c2",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/desktop.log": "2abcf7f887a53aef9109f17b2f3cc867afd9a58d2989d27fe0ca419083700ac6",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/phone.log": "a93ec9557e803f0ced36a371f723e6feab9757733f014c76a3063a18b0aaf1b2",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/dark.log": "d99c86d0d89b2a9f9480d4a736c340f7c9d5b88d3fb049ed4a0c512bfa091375",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/dark/tmpdark-omp-eval-failed-and-task-jobs-keep-their-own-title-and-outcome--omp-failed-job-history.png": "fbe7127d29a99884e21b648e435c55d0d8936227e89ccb6360a6565f29cf0a23",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/dark/tmpdark-omp-eval-failed-and-task-jobs-keep-their-own-title-and-outcome--omp-failed-job-detail.png": "571abb03918979e947fd0207cb04f619d807a123c2a5637aa79361986dd49647",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/phone/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--failed-job-history-phone.png": "615c691dcc15ab9bd5492584f28c49e0ee7723dfb0a3ba5eec5e997a9af42ca0",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/phone/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--failed-job-detail-phone.png": "86f0ad34486069444ac1c840f86bacc70a6bad1fdd4cf6364b7aa670e4f62a05"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after the QA changes to shared documents. History code is unchanged.",
+    "review": {
+      "desktop/history": {
+        "capture": "/home/worker/.cache/kdev-control/runs/quiet-qa/dark/tmpdark-omp-eval-failed-and-task-jobs-keep-their-own-title-and-outcome--omp-failed-job-history.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Each row has one label.",
+        "visual_verdict": "pass",
+        "visual": "Exit 2 has the same neutral badge as Completed. It matches UI-02."
+      },
+      "desktop/detail": {
+        "capture": "/home/worker/.cache/kdev-control/runs/quiet-qa/dark/tmpdark-omp-eval-failed-and-task-jobs-keep-their-own-title-and-outcome--omp-failed-job-detail.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "State, code and output are visible together.",
+        "visual_verdict": "pass",
+        "visual": "The three badges align and stay neutral. It matches UI-02."
+      },
+      "phone/history": {
+        "capture": "/home/worker/.cache/kdev-control/runs/quiet-qa/phone/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--failed-job-history-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Each row has one label and one action.",
+        "visual_verdict": "pass",
+        "visual": "The badge fits beside the title without wrapping."
+      },
+      "phone/detail": {
+        "capture": "/home/worker/.cache/kdev-control/runs/quiet-qa/phone/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--failed-job-detail-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "State, code, command and output are on one screen.",
+        "visual_verdict": "pass",
+        "visual": "Badges are neutral and nothing is clipped."
       }
     }
   }

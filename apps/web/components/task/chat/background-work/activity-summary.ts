@@ -110,7 +110,9 @@ function buildChipSegments({
   if (segments.length === 0 && commandWait) {
     segments.push({
       kind: "background",
-      text: outcomeLabel(commandWait, t) ?? t("task:backgroundCount", { count: background.count }),
+      text:
+        (commandWait.active ? undefined : outcomeLabel(commandWait, t)) ??
+        t("task:backgroundCount", { count: commandWait.active }),
     });
   }
   return segments;

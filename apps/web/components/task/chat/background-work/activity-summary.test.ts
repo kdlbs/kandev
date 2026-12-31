@@ -255,7 +255,7 @@ describe("user prompt time", () => {
 });
 
 describe("combined command wait labels", () => {
-  it.each([
+  it.each<WaitLabelCase>([
     {
       name: "finished command wait without agents",
       wait: commandWait({ phase: "awaiting", completed: 1, finished_work_ids: ["job"] }),
@@ -321,6 +321,19 @@ describe("combined command wait labels", () => {
       agents: [agent("sub-1", "failed", { workload: childWorkload("sub-1", "failed") })],
       expected: "1 failed",
       kinds: ["background"],
+    },
+    {
+      name: "live subagent-only command wait does not report an early result",
+      wait: commandWait({
+        phase: "live",
+        active: 1,
+        failed: 1,
+        live_work_ids: ["sub-1"],
+        finished_work_ids: ["sub-2"],
+      }),
+      jobs: [childWorkload("sub-1", "running"), childWorkload("sub-2", "failed")],
+      agents: [],
+      expected: "1 background",
     },
   ])("$name", async (input) => expectWaitLabelCase(input));
 

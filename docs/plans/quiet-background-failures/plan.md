@@ -60,10 +60,11 @@ a nonzero exit code. Details keep both badges. No new translation is needed.
 This is the simplest sufficient approach: it removes a rule and reuses existing
 labels. Listing failures in the popover would keep an alert for normal retries.
 
-## UI structure
+## UI mocks
 
-The approved mock's expected structure is reflected here. The phone uses the
-same chip, rows and badges, so it has no separate composition.
+Source: [mocks.html](mocks.html), views `UI-01: Composer chip` and
+`UI-02: Background job history`. The phone uses the same chip, rows and badges,
+so it has no separate composition.
 
 - A chip is absent when only failures remain. A command wait result uses the
   standard activity icon (AC-AGENTS-SUBAGENT-NAVIGATION-001.6 and 001.7).
@@ -92,6 +93,7 @@ Existing journeys are updated. No new spec file is needed.
 | Flow | Criterion | File under `apps/web/e2e/tests/` | Project |
 | --- | --- | --- | --- |
 | A Copilot shell exits 3 and the chip leaves | 001.6 | `session/copilot-background-shell.spec.ts`, `session/mobile-copilot-background-shell.spec.ts` | desktop and phone |
+| A failed agent stays in chat and the Agents list without a chip | 001.6 | `chat/subagent-navigation.spec.ts`, `chat/mobile-subagent-navigation.spec.ts` | desktop and phone |
 | A wait keeps "1 failed", then clears | 001.7 | `task/opencode-background-work.spec.ts`, `task/mobile-opencode-background-work.spec.ts` | desktop and phone |
 | History shows "Exit 2" after reload | 005.12 | `task/omp-background-work.spec.ts`, `task/mobile-opencode-background-work.spec.ts` | desktop and phone |
 
@@ -102,10 +104,12 @@ Existing journeys are updated. No new spec file is needed.
 
 ## Verification results
 
-Focused unit tests passed (5 files, 86 tests). Managed desktop and phone
-journeys passed for the failed Copilot shell, command-wait result, and failed
-history row/detail. Changed-file formatting and lint, i18n lint, public docs
-validation, specification validation, and `git diff --check` passed.
+The background work unit tests passed (14 files, 179 tests). Managed browser
+journeys passed on desktop (9 tests) and phone (6 tests). They cover the failed
+Copilot shell, a popover that is open when the job fails, a failed agent, the
+command-wait result, and the failed history row and details. The command-wait
+and history journeys also passed in the dark theme. Web typecheck, changed-file
+formatting and lint, i18n checks and specification validation passed.
 
 ## Risks
 

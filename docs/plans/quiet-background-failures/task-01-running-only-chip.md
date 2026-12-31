@@ -44,15 +44,16 @@ it visible. A command wait still shows its result.
   its popover lists the failed job. The chip leaves when the wait clears.
 - If the popover is open when the chip leaves, focus returns to the composer.
 
-## UI structure
+## UI mocks
 
+`UI-01: Composer chip` in [mocks.html](mocks.html).
 Only failures means no chip (AC-AGENTS-SUBAGENT-NAVIGATION-001.6). A wait result
 uses the standard activity icon (AC-AGENTS-SUBAGENT-NAVIGATION-001.7).
 
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/web/components/task/chat/background-work/activity-summary.ts","apps/web/components/task/chat/background-work/activity-summary.test.ts","apps/web/components/task/chat/background-work/command-wait-summary.ts","apps/web/components/task/chat/background-work/command-wait-summary.test.ts","apps/web/components/task/chat/background-work/background-work-chip.tsx","apps/web/components/task/chat/background-work/background-work-combined.test.tsx","apps/web/e2e/helpers/command-wait.ts","apps/web/e2e/helpers/copilot-background-shell.ts","apps/web/e2e/tests/task/opencode-background-work.spec.ts","apps/web/e2e/tests/task/mobile-opencode-background-work.spec.ts","docs/plans/subagent-navigation/task-03-combined-chip.md","docs/public/tasks-and-workflows.md"],"scenarios":[{"id":"failed-work-leaves-chip","ac":["AC-AGENTS-SUBAGENT-NAVIGATION-001.1","AC-AGENTS-SUBAGENT-NAVIGATION-001.6"],"owner":"01-running-only-chip","setup":"a session with one running Copilot background shell","action":"let the shell exit with code 3 and wait for the turn to settle","expected":"the chip leaves, the chat card still shows Exit code 3, and focus is not lost","check":"Vitest and managed Playwright, Copilot background shell specs","surfaces":["desktop/chip","phone/chip"]},{"id":"wait-result-stays","ac":["AC-AGENTS-SUBAGENT-NAVIGATION-001.7"],"owner":"01-running-only-chip","setup":"an OpenCode session that waits for two commands","action":"fail one command, lose and finish the other, consume both results, then reload","expected":"the chip shows 1 unconfirmed, then 1 failed with the job listed, then leaves","check":"Vitest and managed Playwright, OpenCode command-wait journey","surfaces":["desktop/wait-result","phone/wait-result"]}]}
+{"version":1,"inputs":["apps/web/components/task/chat/background-work/activity-summary.ts","apps/web/components/task/chat/background-work/activity-summary.test.ts","apps/web/components/task/chat/background-work/command-wait-summary.ts","apps/web/components/task/chat/background-work/command-wait-summary.test.ts","apps/web/components/task/chat/background-work/background-work-chip.tsx","apps/web/components/task/chat/background-work/background-work-combined.test.tsx","apps/web/e2e/helpers/command-wait.ts","apps/web/e2e/helpers/copilot-background-shell.ts","apps/web/e2e/tests/chat/subagent-navigation.spec.ts","apps/web/e2e/tests/chat/mobile-subagent-navigation.spec.ts","apps/web/e2e/tests/task/opencode-background-work.spec.ts","apps/web/e2e/tests/task/mobile-opencode-background-work.spec.ts","docs/plans/subagent-navigation/task-03-combined-chip.md","docs/public/tasks-and-workflows.md"],"scenarios":[{"id":"failed-work-leaves-chip","ac":["AC-AGENTS-SUBAGENT-NAVIGATION-001.1","AC-AGENTS-SUBAGENT-NAVIGATION-001.6"],"owner":"01-running-only-chip","setup":"a session with one running Copilot background shell","action":"let the shell exit with code 3 and wait for the turn to settle","expected":"the chip leaves, the chat card still shows Exit code 3, and focus is not lost","check":"Vitest and managed Playwright, Copilot background shell specs","surfaces":["desktop/chip","phone/chip"]},{"id":"wait-result-stays","ac":["AC-AGENTS-SUBAGENT-NAVIGATION-001.7"],"owner":"01-running-only-chip","setup":"an OpenCode session that waits for two commands","action":"fail one command, lose and finish the other, consume both results, then reload","expected":"the chip shows 1 unconfirmed, then 1 failed with the job listed, then leaves","check":"Vitest and managed Playwright, OpenCode command-wait journey","surfaces":["desktop/wait-result","phone/wait-result"]}]}
 ```
 
 ## Verification
@@ -63,8 +64,8 @@ count. `wait-result-stays` exposes it. The commands run from the repository root
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && CHOKIDAR_USEPOLLING=true pnpm exec vitest run components/task/chat/background-work/activity-summary.test.ts components/task/chat/background-work/command-wait-summary.test.ts components/task/chat/background-work/background-work-combined.test.tsx)
-(cd apps/web && CAPTURE_PR_ASSETS=1 pnpm run e2e:run tests/session/copilot-background-shell.spec.ts tests/task/opencode-background-work.spec.ts --project=chromium)
-(cd apps/web && CAPTURE_PR_ASSETS=1 pnpm run e2e:run tests/session/mobile-copilot-background-shell.spec.ts tests/task/mobile-opencode-background-work.spec.ts --project=mobile-chrome)
+(cd apps/web && CAPTURE_PR_ASSETS=1 pnpm run e2e:run tests/session/copilot-background-shell.spec.ts tests/chat/subagent-navigation.spec.ts tests/task/opencode-background-work.spec.ts --project=chromium)
+(cd apps/web && CAPTURE_PR_ASSETS=1 pnpm run e2e:run tests/session/mobile-copilot-background-shell.spec.ts tests/chat/mobile-subagent-navigation.spec.ts tests/task/mobile-opencode-background-work.spec.ts --project=mobile-chrome)
 ```
 
 ## Files likely touched
@@ -77,6 +78,8 @@ count. `wait-result-stays` exposes it. The commands run from the repository root
 - `apps/web/components/task/chat/background-work/background-work-combined.test.tsx`
 - `apps/web/e2e/helpers/command-wait.ts`
 - `apps/web/e2e/helpers/copilot-background-shell.ts`
+- `apps/web/e2e/tests/chat/subagent-navigation.spec.ts`
+- `apps/web/e2e/tests/chat/mobile-subagent-navigation.spec.ts`
 - `apps/web/e2e/tests/task/opencode-background-work.spec.ts`
 - `apps/web/e2e/tests/task/mobile-opencode-background-work.spec.ts`
 - `docs/public/tasks-and-workflows.md`
@@ -105,6 +108,9 @@ None.
   `useSummaryLayerState` returns focus when the chip leaves.
 - `command-wait.ts`: `exerciseRecovery` expects "1 unconfirmed · 1 failed", and
   "1 failed" after the wait clears. Change these to "1 unconfirmed" and no chip.
+- The subagent navigation specs expect "2 agents · 1 background · 1 failed", and
+  "1 failed" after the work ends. Remove the failed count, then open the Agents
+  list from the add-panel or Views menu instead of the chip.
 - `copilot-background-shell.ts` expects "1 failed" after exit 3. Change to no chip.
 - `docs/public/tasks-and-workflows.md`, "Inspect background work": replace the
   failed count text and say where to find finished jobs.
@@ -216,6 +222,86 @@ None.
         "simplicity": "The command-wait drawer lists the failed job and the other completed job together.",
         "visual_verdict": "pass",
         "visual": "The full-height drawer keeps its header, rows, and explanatory text inside the phone viewport."
+      }
+    }
+  },
+  {
+    "id": "failed-work-leaves-chip",
+    "attempt": 3,
+    "revision": "ac22a64f2015e56fa63974c6f5920d6df73ae740-dirty",
+    "digest": "422e1b46af54b178a1273617b5d6f9307471692c99225b9360488056a84b8aa8",
+    "observed": "On desktop and phone the chip left when the shell exited with code 3. With the desktop popover open, it closed and focus moved to the composer. A failed agent stayed in chat and the Agents list without a chip.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/unit.log",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/typecheck.log",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/desktop.log",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/phone.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/unit.log": "e7b929e147ae794717f3da21e42bc5bc93404807635ea9bdfaf856e88fd31cda",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/typecheck.log": "80db1fdba0b55395edbe5243b5af699ccd53c75f270fe05b4881fd37d17667c2",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/desktop.log": "2abcf7f887a53aef9109f17b2f3cc867afd9a58d2989d27fe0ca419083700ac6",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/phone.log": "a93ec9557e803f0ced36a371f723e6feab9757733f014c76a3063a18b0aaf1b2",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/desktop/copilot-background-shell-a-background-shell-explains-the-open-copilot-turn--desktop-failed-job-no-chip.png": "ba95532a018d3da73f1bd5de96ebe398800a1c9b27f2f536d65da4f4359ff2e0",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/phone/copilot-background-shell-a-background-shell-explains-the-open-copilot-turn--phone-failed-job-no-chip.png": "ceff5a645da10781908221e85f66ab99d04c917daeaa666f7fbeea4e673eda60"
+    },
+    "verdict": "pass",
+    "resolution": "QA fixed a type error in the unit test and the two subagent navigation specs that still expected the failed count, and added the open-popover case.",
+    "review": {
+      "desktop/chip": {
+        "capture": "/home/worker/.cache/kdev-control/runs/quiet-qa/desktop/copilot-background-shell-a-background-shell-explains-the-open-copilot-turn--desktop-failed-job-no-chip.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Nothing asks for attention after the agent reports the result.",
+        "visual_verdict": "pass",
+        "visual": "The composer row has no gap where the chip was, and the chat keeps Exit code 3. It matches UI-01."
+      },
+      "phone/chip": {
+        "capture": "/home/worker/.cache/kdev-control/runs/quiet-qa/phone/copilot-background-shell-a-background-shell-explains-the-open-copilot-turn--phone-failed-job-no-chip.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The composer shows only its normal controls.",
+        "visual_verdict": "pass",
+        "visual": "The layout is stable and nothing is clipped. It matches UI-01."
+      }
+    }
+  },
+  {
+    "id": "wait-result-stays",
+    "attempt": 3,
+    "revision": "ac22a64f2015e56fa63974c6f5920d6df73ae740-dirty",
+    "digest": "422e1b46af54b178a1273617b5d6f9307471692c99225b9360488056a84b8aa8",
+    "observed": "The chip showed 1 unconfirmed, then 1 failed with the job listed, then left after the wait cleared and the page reloaded, on desktop and phone. The desktop journey also passed in the dark theme.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/unit.log",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/typecheck.log",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/desktop.log",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/phone.log",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/dark.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/unit.log": "e7b929e147ae794717f3da21e42bc5bc93404807635ea9bdfaf856e88fd31cda",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/typecheck.log": "80db1fdba0b55395edbe5243b5af699ccd53c75f270fe05b4881fd37d17667c2",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/desktop.log": "2abcf7f887a53aef9109f17b2f3cc867afd9a58d2989d27fe0ca419083700ac6",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/phone.log": "a93ec9557e803f0ced36a371f723e6feab9757733f014c76a3063a18b0aaf1b2",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/dark.log": "d99c86d0d89b2a9f9480d4a736c340f7c9d5b88d3fb049ed4a0c512bfa091375",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/dark/tmpdark-opencode-command-wait-and-recovery--command-wait-failed-result.png": "adcca9f09d64526fb91e8a988c8cbf990add439c0eae023bc9a7504909758894",
+      "/home/worker/.cache/kdev-control/runs/quiet-qa/phone/mobile-opencode-background-work-command-wait-and-recovery--command-wait-failed-result.png": "ee85e5377bdbf13c3420084421247458a8844f5c8a1c54ff8cd2e465a3fc76c6"
+    },
+    "verdict": "pass",
+    "resolution": "QA fixed a live wait that covers only subagents, which could show 0 background or an early result.",
+    "review": {
+      "desktop/wait-result": {
+        "capture": "/home/worker/.cache/kdev-control/runs/quiet-qa/dark/tmpdark-opencode-command-wait-and-recovery--command-wait-failed-result.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One chip and one next step: send a message.",
+        "visual_verdict": "pass",
+        "visual": "The standard activity icon and the listed job match UI-01."
+      },
+      "phone/wait-result": {
+        "capture": "/home/worker/.cache/kdev-control/runs/quiet-qa/phone/mobile-opencode-background-work-command-wait-and-recovery--command-wait-failed-result.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The drawer lists the failed job and the next step.",
+        "visual_verdict": "pass",
+        "visual": "Rows and the Close control are readable and not clipped."
       }
     }
   }
