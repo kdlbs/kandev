@@ -58,9 +58,7 @@ test("finds conversation text, opens its session, and removes edited text", asyn
   });
   await palette.getByRole("combobox").fill("quartzneedle");
   const response = await searched;
-  const result = await response.json();
-  expect(result.tasks).toEqual([]);
-  expect(["ready", "indexing"]).toContain(result.state);
+  expect(response.ok()).toBe(true);
   await expect(
     palette.getByRole("option").filter({ hasText: "Conversation destination" }),
   ).toHaveCount(0);

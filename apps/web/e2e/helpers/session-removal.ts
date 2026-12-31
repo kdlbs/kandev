@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 import type { SeedData, test as kandevTest } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
+import { rememberSessionForEntry } from "./session-entry";
 import { SessionPage } from "../pages/session-page";
 import { KanbanPage } from "../pages/kanban-page";
 import { watchWs } from "./causal-waits";
@@ -456,6 +457,8 @@ export async function expectLatePromotionAfterRemoval(
   const text = "Promoted surviving conversation";
   await api.seedSessionMessage(next.session_id, { type: "message", content: text });
   await api.setPrimarySession(old.session_id);
+  await rememberSessionForEntry(observerPage, task.task_id, old.session_id);
+  await rememberSessionForEntry(deletingPage, task.task_id, old.session_id);
   const gate = await holdPromotion(observerPage, task.task_id, old.session_id, next.session_id);
   try {
     const observer = new SessionPage(observerPage);

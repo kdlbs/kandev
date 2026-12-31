@@ -3,6 +3,7 @@ import { SessionPage } from "../../pages/session-page";
 import { KanbanPage } from "../../pages/kanban-page";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import { rememberSessionForEntry } from "../../helpers/session-entry";
 import {
   createWorkflowSessionFocusScenario,
   waitForNewWorkflowSession,
@@ -71,6 +72,7 @@ test.describe("Workflow session focus", () => {
   }) => {
     test.setTimeout(120_000);
     const scenario = await createWorkflowSessionFocusScenario(apiClient, seedData, "new");
+    await rememberSessionForEntry(testPage, scenario.task.id, scenario.sourceSessionId);
     await testPage.goto(`/t/${scenario.task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
@@ -171,6 +173,7 @@ test.describe("Workflow session focus", () => {
   }) => {
     test.setTimeout(120_000);
     const scenario = await createWorkflowSessionFocusScenario(apiClient, seedData, "new");
+    await rememberSessionForEntry(testPage, scenario.task.id, scenario.sourceSessionId);
     await testPage.goto(`/t/${scenario.task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();

@@ -446,6 +446,8 @@ export class WebSocketClient {
         });
     },
     () => this.status === "connected",
+    (sessionIds) =>
+      this.dispatchLocalHistory("system.resources.released", { session_ids: sessionIds }),
   );
 
   /** Listens for rejected resource demand updates so a page can recover once. */
@@ -874,7 +876,7 @@ export class WebSocketClient {
   }
 
   private dispatchLocalHistory(
-    action: "system.metrics.history" | "system.resources.history",
+    action: "system.metrics.history" | "system.resources.history" | "system.resources.released",
     payload: unknown,
   ) {
     const handlers = this.handlers.get(action);
