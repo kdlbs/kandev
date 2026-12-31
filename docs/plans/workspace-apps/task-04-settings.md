@@ -2,7 +2,7 @@
 id: "04-settings"
 specification_version: 1
 title: "Apps settings and discovery"
-status: in_progress
+status: done
 wave: 4
 depends_on: ["02-kanban"]
 finishes_after: ["03-home"]
@@ -193,6 +193,11 @@ links, retry, and live changes after saves from a second tab on both form
 factors. The Off state uses Manage apps. The phone visual replay passed
 with the pseudo-locale heading scoped to the workspace Apps card.
 
+The failed-catalogue journey now reloads while the catalogue returns 503,
+checks that Try again remains available, then retries after restoring the
+catalogue. The desktop Chromium and mobile Chrome specs each passed all 5
+cases.
+
 The final captures cover both themes at 1440 × 900 and 390 × 844,
 plus Off and load failure on desktop light and phone dark. The final
 capture index is in `../s4-final-previews/index.txt` from the worktree root.
@@ -211,7 +216,7 @@ Kanban-switch base.
   "progress": "The Apps menu and Kanban previews are approved. The merged Settings matrix and targeted follow-up checks passed.",
   "files": "See the scenario inputs and local implementation commits.",
   "evidence": "The task workspace directory s4-final-previews holds the final screenshots and checksums. The merged replay summary records the managed checks.",
-  "remaining": "Review the final captures on the stacked PR and close the order after Task 03.",
-  "next": "Request review of the final stacked PR and captures."
+  "remaining": "None. Task 03 is done and the settings acceptance and reload recovery checks passed on desktop and phone.",
+  "next": "Keep the final capture index with the completed work order."
 }
 ```
