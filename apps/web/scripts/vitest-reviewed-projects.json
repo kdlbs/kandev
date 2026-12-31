@@ -2736,6 +2736,7 @@
     "components/task/workflow-move-preview.test.tsx",
     "lib/agent-runtime-update.test.ts",
     "lib/plugins/registry.test.ts",
+    "lib/settings/profile-drag-accessibility.test.ts",
     "lib/sidebar/apply-view-labels.test.ts",
     "lib/state/layout-manager/panel-titles.test.ts",
     "lib/task-colors.test.ts",
