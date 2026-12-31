@@ -398,13 +398,9 @@ async function failTrial(
     if (!isCurrentToken(session, token)) return;
     if (session.trial?.operation === operation) session.trial = null;
     applyServerState(session, state);
-  } catch (error) {
+  } catch (_error) {
     if (isCurrentToken(session, token) && session.trial?.operation === operation)
       session.trial = null;
-    if (isForbidden(error) && isCurrentToken(session, token)) {
-      loseAccess(session);
-      return;
-    }
   }
   publishSession(session);
 }
@@ -415,27 +411,41 @@ async function claimTrial(session: Session, pending: ChatCardPending): Promise<C
       workspaceId: session.workspaceId,
       operation: pending.operation,
     });
-  } catch (error) {
-    if (isForbidden(error)) throw error;
+  } catch {
     return null;
   }
+}
+
+async function recoverRefusedTrial(
+  session: Session,
+  token: number,
+  trial: TrialRun,
+): Promise<void> {
+  if (session.trial === trial) session.trial = null;
+  let next: ChatCardState | null = null;
+  try {
+    next = await fetchCardState(session.workspaceId);
+  } catch (error) {
+    if (isForbidden(error) && isCurrentToken(session, token)) loseAccess(session);
+  }
+  if (!isCurrentToken(session, token)) return;
+  if (next) {
+    applyServerState(session, next);
+    publishSession(session);
+    maybeStartTrial(session, next);
+    return;
+  }
+  publishSession(session);
+  void refreshChatCard();
 }
 
 async function runTrial(session: Session, token: number, pending: ChatCardPending): Promise<void> {
   const trial = session.trial;
   if (!trial) return;
-  let claim: Claim | null;
-  try {
-    claim = await claimTrial(session, pending);
-  } catch (_error) {
-    if (isCurrentToken(session, token)) loseAccess(session);
-    return;
-  }
+  const claim = await claimTrial(session, pending);
   if (!isCurrentToken(session, token) || session.trial !== trial) return;
   if (!claim) {
-    session.trial = null;
-    publishSession(session);
-    void refreshChatCard();
+    await recoverRefusedTrial(session, token, trial);
     return;
   }
   trial.handle = claim.handle;
@@ -448,12 +458,8 @@ async function runTrial(session: Session, token: number, pending: ChatCardPendin
       claim.handle,
       trial.abort.signal,
     );
-  } catch (error) {
+  } catch {
     if (!isCurrentToken(session, token) || session.trial !== trial) return;
-    if (isForbidden(error)) {
-      loseAccess(session);
-      return;
-    }
   }
   if (!entry) {
     await failTrial(session, claim.operation, claim.handle, "load");
@@ -494,7 +500,7 @@ async function runTrialModule(session: Session, step: TrialStep): Promise<void> 
     if (!isCurrentToken(session, token) || session.trial !== trial || trial.abort.signal.aborted)
       return;
     if (isForbidden(error)) {
-      loseAccess(session);
+      await recoverRefusedTrial(session, token, trial);
       return;
     }
     if (error instanceof TrialConfirmError) {

@@ -10,6 +10,7 @@ import {
   setChatCardConnected,
   startChatCard,
   stopChatCard,
+  retryChatCard,
   useChatCard,
   undoChatCard,
   type ChatCardSnapshot,
@@ -40,7 +41,10 @@ type Backend = {
   calls: CardCall[];
   entries: number;
   moduleFetches: number;
+  stateReads: number;
   claimConflict: boolean;
+  claimRefuse: ChatCardState | null;
+  confirmRefuse: ChatCardState | null;
   moduleError: Error | null;
 };
 
@@ -50,7 +54,10 @@ function makeBackend(initial: ChatCardState): Backend {
     calls: [],
     entries: 0,
     moduleFetches: 0,
+    stateReads: 0,
     claimConflict: false,
+    claimRefuse: null,
+    confirmRefuse: null,
     moduleError: null,
   };
 }
@@ -64,11 +71,16 @@ function installBackend(backend: Backend): void {
   vi.mocked(fetchJson).mockImplementation(async (url, options) => {
     const path = String(url).replace("/api/plugins/chat-card/v1/", "").split("?")[0];
     if (path === "state") {
+      backend.stateReads += 1;
       return { value: structuredClone(backend.state) };
     }
     const body = postBody(options);
     backend.calls.push({ path, body });
     if (path === "claim") {
+      if (backend.claimRefuse) {
+        backend.state = structuredClone(backend.claimRefuse);
+        throw new ApiError("denied", 403, { code: "denied" });
+      }
       if (backend.claimConflict) throw new ApiError("conflict", 409, { code: "conflict" });
       const pending = backend.state.pending!;
       backend.state.pending = { ...pending, claimed: true };
@@ -77,6 +89,10 @@ function installBackend(backend: Backend): void {
       };
     }
     if (path === "confirm") {
+      if (backend.confirmRefuse) {
+        backend.state = structuredClone(backend.confirmRefuse);
+        throw new ApiError("denied", 403, { code: "denied" });
+      }
       const pending = backend.state.pending!;
       backend.state = {
         revision: backend.state.revision + 1,
@@ -372,5 +388,71 @@ describe("controller state", () => {
     await waitFor(() => expect(snapshot().phase).toBe("removed"));
     expect(vi.mocked(unloadPlugin)).toHaveBeenCalled();
     expect(snapshot().canUndo).toBe(false);
+  });
+});
+
+const OLD_CARD = { id: CARD_ID, draft: 1, title: "Old card", digest: "old-digest" };
+
+function refusedState() {
+  return {
+    revision: 2,
+    card: OLD_CARD,
+    canUndo: true,
+    last: {
+      operation: "op-1",
+      kind: "apply" as const,
+      status: "failed" as const,
+      reason: "refused",
+    },
+  } satisfies ChatCardState;
+}
+
+async function openOldCard(backend: Backend) {
+  backend.state = { revision: 2, card: OLD_CARD, canUndo: true };
+  installBackend(backend);
+  mockLoader({});
+  start();
+  await waitFor(() => expect(snapshot().phase).toBe("live"));
+  expect(snapshot().title).toBe("Old card");
+}
+
+describe("refused trial 403", () => {
+  it("keeps the live card when claim is refused and re-reads state", async () => {
+    const backend = makeBackend({ revision: 0, canUndo: false });
+    await openOldCard(backend);
+    backend.claimRefuse = refusedState();
+    backend.state = {
+      revision: 2,
+      card: OLD_CARD,
+      canUndo: true,
+      pending: { operation: "op-1", kind: "apply", target: TARGET, claimed: false },
+    };
+    retryChatCard();
+    await waitFor(() => expect(backend.calls.some((call) => call.path === "claim")).toBe(true));
+    await waitFor(() => expect(snapshot().state?.last?.reason).toBe("refused"));
+    expect(snapshot().phase).toBe("live");
+    expect(snapshot().title).toBe("Old card");
+    expect(snapshot().card?.digest).toBe("old-digest");
+    expect(vi.mocked(unloadPlugin)).not.toHaveBeenCalled();
+    expect(backend.stateReads).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps the live card when confirm is refused and re-reads state", async () => {
+    const backend = makeBackend({ revision: 0, canUndo: false });
+    await openOldCard(backend);
+    backend.confirmRefuse = refusedState();
+    backend.state = {
+      revision: 2,
+      card: OLD_CARD,
+      canUndo: true,
+      pending: { operation: "op-1", kind: "apply", target: TARGET, claimed: false },
+    };
+    retryChatCard();
+    await waitFor(() => expect(backend.calls.some((call) => call.path === "confirm")).toBe(true));
+    await waitFor(() => expect(snapshot().state?.last?.reason).toBe("refused"));
+    expect(backend.calls.some((call) => call.path === "fail")).toBe(false);
+    expect(snapshot().phase).toBe("live");
+    expect(snapshot().title).toBe("Old card");
+    expect(vi.mocked(unloadPlugin)).not.toHaveBeenCalled();
   });
 });
