@@ -22,11 +22,13 @@ export class ResourceDemandRegistry {
   private readonly leases = new Map<symbol, ResourceDemandLease>();
   private generation = 0;
   private sent = "";
+  private demandedSessionIds: string[] = [];
   private scheduled = false;
 
   constructor(
     private readonly send: (payload: ResourceDemandPayload) => void,
     private readonly isConnected: () => boolean,
+    private readonly onReleased: (sessionIds: string[]) => void = () => {},
   ) {}
 
   acquire(lease: ResourceDemandLease): () => void {
@@ -60,13 +62,18 @@ export class ResourceDemandRegistry {
   }
 
   private flush(force: boolean) {
+    const leases = [...this.leases.values()];
+    const sessionIds = [...new Set(leases.map((lease) => lease.sessionId))].sort();
+    const wanted = new Set(sessionIds);
+    const released = this.demandedSessionIds.filter((sessionId) => !wanted.has(sessionId));
+    this.demandedSessionIds = sessionIds;
+    if (released.length > 0) this.onReleased(released);
+
     // A new socket starts with no demand, so there is nothing to queue offline.
     if (!this.isConnected()) {
       this.sent = "";
       return;
     }
-    const leases = [...this.leases.values()];
-    const sessionIds = [...new Set(leases.map((lease) => lease.sessionId))].sort();
     const detailIds = sessionIds.filter((sessionId) =>
       leases.some((lease) => lease.sessionId === sessionId && lease.detail),
     );
