@@ -195,10 +195,7 @@ function WideContent({
         {body}
         {!keyboardOpen && <div className={RECENT_POSITION}>{recent}</div>}
       </div>
-      <div
-        className="absolute top-0 left-full ml-6 flex w-80 flex-col gap-3"
-        data-testid="chat-card-side"
-      >
+      <div className="absolute top-0 right-0 flex w-80 flex-col gap-3" data-testid="chat-card-side">
         {cards.map((card, index) => (
           <CardPanel key={cardKey(card, index)} card={card} variant="desktop" />
         ))}

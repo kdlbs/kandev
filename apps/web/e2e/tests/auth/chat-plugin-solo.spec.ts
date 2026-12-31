@@ -344,15 +344,44 @@ test.describe.serial("private chat card solo desktop", () => {
         expect(Math.abs(box!.y - baseline!.y)).toBeLessThan(2);
         expect(Math.abs(box!.width - baseline!.width)).toBeLessThan(2);
       };
+      const expectCardsInWindow = async (count: number) => {
+        const side = page.getByTestId("chat-card-side");
+        const boxes = await side.getByTestId("chat-card-panel").evaluateAll((elements) =>
+          elements.map((element) => {
+            const rect = element.getBoundingClientRect();
+            return { left: rect.left, right: rect.right };
+          }),
+        );
+        expect(boxes).toHaveLength(count);
+        for (const box of boxes) {
+          expect(box.left).toBeGreaterThanOrEqual(0);
+          expect(box.right).toBeLessThanOrEqual(1440);
+        }
+        const chatBox = await composer.boundingBox();
+        expect(chatBox).not.toBeNull();
+        expect(chatBox!.x).toBeGreaterThanOrEqual(0);
+        expect(chatBox!.x + chatBox!.width).toBeLessThanOrEqual(1440);
+        expect(chatBox!.y).toBeGreaterThanOrEqual(0);
+        expect(chatBox!.y + chatBox!.height).toBeLessThanOrEqual(900);
+        const widths = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          clientWidth: document.documentElement.clientWidth,
+        }));
+        expect(widths.scrollWidth).toBeLessThanOrEqual(widths.clientWidth);
+      };
 
       await applyDraft(page, backend, chat, "Card one", chat.source);
       await expectChatStill();
       await addHomeCard(page, backend, chat, "Card two", RENDER_CRASH_SOURCE);
       await expectChatStill();
-      for (const title of ["Card three", "Card four", "Card five", "Card six"]) {
+      await addHomeCard(page, backend, chat, "Card three");
+      await expectChatStill();
+      await expectCardsInWindow(3);
+      for (const title of ["Card four", "Card five", "Card six"]) {
         await addHomeCard(page, backend, chat, title);
         await expectChatStill();
       }
+      await expectCardsInWindow(6);
       const side = page.getByTestId("chat-card-side");
       await expect(side.getByTestId("chat-card-panel")).toHaveCount(6);
       await expect(side.getByText("Card two", { exact: true })).toBeVisible();

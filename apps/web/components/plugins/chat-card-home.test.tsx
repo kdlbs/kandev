@@ -98,7 +98,7 @@ describe("ChatCardHomeColumn", () => {
     const wrapper = document.querySelector("[data-home-column] .max-w-\\[63\\.5rem\\]");
     expect(wrapper?.className).toContain("relative");
     expect(wrapper?.querySelector(".max-w-2xl")).not.toBeNull();
-    expect(screen.getByTestId(SIDE_TEST_ID).className).toContain("ml-6");
+    expect(screen.getByTestId(SIDE_TEST_ID).className).toContain("right-0");
     expect(screen.getByTestId(SIDE_TEST_ID).className).toContain("absolute");
   });
 
