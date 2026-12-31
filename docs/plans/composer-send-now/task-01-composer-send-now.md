@@ -2,7 +2,7 @@
 id: "01-composer-send-now"
 specification_version: 1
 title: "Add Send now to the composer"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -88,6 +88,7 @@ UI-03, a click goes into the running turn
 {
   "version": 1,
   "inputs": [
+    "apps/web/app/globals.css",
     "apps/web/components/keyboard-shortcut-tooltip.tsx",
     "apps/web/components/task/chat/chat-input-area.test.tsx",
     "apps/web/components/task/chat/chat-input-area.tsx",
@@ -173,7 +174,7 @@ UI-03, a click goes into the running turn
       "owner": "01-composer-send-now",
       "setup": "The send button on a fine pointer and on touch, with and without a turn to replace, and the editor with both submit keys.",
       "action": "Hover, click, hold, press the arrow keys and the shortcut, and record other shortcuts.",
-      "expected": "UI-01 and UI-03. The menu opens only for a moving pointer, a long press or an arrow key, takes no focus on hover, and never swallows a normal click. The shortcut follows its setting and never takes the submit key.",
+      "expected": "UI-01 and UI-03. The menu opens only for a moving pointer, a long press or an arrow key, stays off the button in a narrow mouse window, takes no focus on hover, and never swallows a normal click. The shortcut follows its setting and never takes the submit key.",
       "check": "Run the web tests of the menu, the toolbar, the editor and the shortcut settings, with typecheck, lint and locale checks.",
       "surfaces": []
     },
@@ -191,7 +192,7 @@ UI-03, a click goes into the running turn
       ],
       "owner": "01-composer-send-now",
       "setup": "A turn that works for 90 seconds, one queued message, an image attachment, the steering toggle on, and an emulated phone.",
-      "action": "Queue with a click, then send now from the menu, with the arrow keys and with the shortcut under both submit keys. Refuse the replacement once.",
+      "action": "Queue with a click, then send now from the menu, with the arrow keys and with the shortcut under both submit keys. Repeat in a mouse window narrower than 640px. Refuse the replacement once.",
       "expected": "UI-01 and UI-02 are shown. The new message starts the next turn long before the first one would have ended, and the queued message follows. After a refusal the message is in the queue and a notice says so.",
       "check": "Run composer-send-now.spec.ts, mobile-composer-send-now.spec.ts, mid-turn-steering.spec.ts and keyboard-shortcuts.spec.ts, with the existing queue, focus and IME tests as controls. Inspect the captures against UI-01, UI-02 and the shared UI review.",
       "surfaces": [
@@ -213,7 +214,7 @@ Run from the repository root.
 (cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project chromium e2e/tests/chat/composer-send-now.spec.ts -- --retries=0)
 (cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/chat/mobile-composer-send-now.spec.ts -- --retries=0)
 (cd apps/web && pnpm e2e:run --host --reuse-build --shards 2 --project chromium e2e/tests/chat/message-queue.spec.ts e2e/tests/chat/mid-turn-steering.spec.ts e2e/tests/settings/keyboard-shortcuts.spec.ts e2e/tests/chat/composer-focus-after-send.spec.ts e2e/tests/chat/composer-ime-submit.spec.ts -- --retries=0)
-(cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/chat/mobile-message-queue-management.spec.ts e2e/tests/chat/mobile-composer-focus-after-send.spec.ts -- --retries=0)
+(cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/chat/mobile-message-queue-management.spec.ts e2e/tests/chat/mobile-composer-focus-after-send.spec.ts e2e/tests/kanban/mobile-card-archive-confirmation.spec.ts e2e/tests/git/mobile-local-base-operations.spec.ts -- --retries=0)
 git diff --check
 ```
 
@@ -244,5 +245,112 @@ None.
 ## Results
 
 ```json
-[]
+[
+  {
+    "id": "safe-delivery",
+    "attempt": 1,
+    "revision": "0091f89de",
+    "digest": "d32b07838a0918bfb18583584e8a068e936567202c9220f5c44b1a1cadefdab6",
+    "command": "cd apps/web && TZ=UTC pnpm exec vitest run --maxWorkers=3 components/task/chat components/task/task-chat-panel components/task/workflow-move components/quick-chat components/runs components/settings/keyboard components/keyboard hooks/domains/session hooks/domains/comments hooks/domains/kanban hooks/use-message-handler lib/keyboard lib/plugins lib/api/domains/queue app/office/tasks",
+    "observed": "6,713 web tests passed, among them the cases for every session state, the order of the two requests, a refused replacement, a refused admission and ordinary delivery winning the race.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/composer-send-now/a4/unit.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/composer-send-now/a4/unit.log": "26eeffbf86076036b62a66a630ceda74758f1516780f0a9e1995cedc74951f98"
+    },
+    "verdict": "pass",
+    "review": {}
+  },
+  {
+    "id": "menu-and-key",
+    "attempt": 1,
+    "revision": "0091f89de",
+    "digest": "d32b07838a0918bfb18583584e8a068e936567202c9220f5c44b1a1cadefdab6",
+    "command": "cd apps/web && TZ=UTC pnpm exec vitest run --maxWorkers=3 components/task/chat components/task/task-chat-panel components/task/workflow-move components/quick-chat components/runs components/settings/keyboard components/keyboard hooks/domains/session hooks/domains/comments hooks/domains/kanban hooks/use-message-handler lib/keyboard lib/plugins lib/api/domains/queue app/office/tasks\ncd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check",
+    "observed": "6,713 web tests passed, among them the menu on mouse and touch, the arrow keys and the shortcut under both submit keys. Typecheck, lint and locale checks passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/composer-send-now/a4/unit.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/typecheck.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/lint.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/i18n.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/composer-send-now/a4/unit.log": "26eeffbf86076036b62a66a630ceda74758f1516780f0a9e1995cedc74951f98",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/typecheck.log": "ffa5638df22a182d992e9c08f078e694de6938618165e5163c14beac2825b85c",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/lint.log": "19c7b46ce30f2dd6ffee33a6cf04f0707aa50e503a58e051a614ffe55b023a04",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/i18n.log": "33080d58d2276f1680d460790a96f0d577a567d077123a8432bc525fd261d189"
+    },
+    "verdict": "pass",
+    "review": {}
+  },
+  {
+    "id": "correct-a-running-agent",
+    "attempt": 1,
+    "revision": "34dd40079",
+    "digest": "44153a6bc91497aa5facb39383e29e82000bd29e9ba018849efb18ff2ba6ce7f",
+    "command": "cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project chromium e2e/tests/chat/composer-send-now.spec.ts -- --retries=0",
+    "observed": "The browser tests passed, but by hand in a mouse window 600px wide the menu opened as a bottom sheet over the send button, and a click at the button chose Send now, which stopped the agent. The new test for it failed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/composer-send-now/a3/narrow-before-fix.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a3/hand/narrow.cjs",
+      "~/.cache/kdev-control/runs/composer-send-now/a3/hand/narrow-600.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/composer-send-now/a3/narrow-before-fix.log": "a21bfcc9a915b0ffab8a34c00b6f2e315400f89a1b8c3bcc34f32b10e51c9360",
+      "~/.cache/kdev-control/runs/composer-send-now/a3/hand/narrow.cjs": "cc5226f5f01415ac34805c1285257a63866dd5eec0163e4330ae8b074348b257",
+      "~/.cache/kdev-control/runs/composer-send-now/a3/hand/narrow-600.png": "92afbb5dbcc3a4a7a81173d5bf7ce46c1cf7582b3026ab1314acabca08cf0edf"
+    },
+    "verdict": "fail",
+    "review": {}
+  },
+  {
+    "id": "correct-a-running-agent",
+    "attempt": 2,
+    "revision": "0091f89de",
+    "digest": "d32b07838a0918bfb18583584e8a068e936567202c9220f5c44b1a1cadefdab6",
+    "command": "cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project chromium e2e/tests/chat/composer-send-now.spec.ts -- --retries=0\ncd apps/web && pnpm e2e:run --host --reuse-build --project chromium e2e/tests/chat/composer-send-now.spec.ts -- --retries=0 --repeat-each=5 --grep hovering\ncd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/chat/mobile-composer-send-now.spec.ts -- --retries=0\ncd apps/web && pnpm e2e:run --host --reuse-build --shards 2 --project chromium e2e/tests/chat/message-queue.spec.ts e2e/tests/chat/mid-turn-steering.spec.ts e2e/tests/settings/keyboard-shortcuts.spec.ts e2e/tests/chat/composer-focus-after-send.spec.ts e2e/tests/chat/composer-ime-submit.spec.ts -- --retries=0\ncd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/chat/mobile-message-queue-management.spec.ts e2e/tests/chat/mobile-composer-focus-after-send.spec.ts e2e/tests/kanban/mobile-card-archive-confirmation.spec.ts e2e/tests/git/mobile-local-base-operations.spec.ts -- --retries=0",
+    "observed": "Seven new browser tests passed, six on desktop and one on the emulated phone, the hover test five more times, and the controls: 43 on desktop and 15 on the phone. By hand on desktop, tablet and phone, light and dark, with the keyboard alone, in Quick Chat, in plan mode, with a file, with comments on a reply and on the plan, with a changed shortcut, with a pending question, in four other languages, from two tabs and with mid-turn steering on, the choices did what they say. A second message sent in the moment between the stopped turn and the new one stayed in the composer with a notice, or its letters were lost while the composer was locked, as with any send.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/composer-send-now/a4/e2e-desktop.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/e2e-repeat.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/e2e-phone.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/control-desktop.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/control-phone.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/hand/final.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/hand/steer.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/hand/rest.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/composer-send-now/a4/e2e-desktop.log": "668bcf811deffab6646c0e802d0ba2e4333990a4adccad5cf14d899b85ea5d73",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/e2e-repeat.log": "d62091eed07a586cf11b2da1ea7add508e0f37e050da988616f6610a0b41a228",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/e2e-phone.log": "40da7a648f6b571b904743eb2f46f94e55bc82994879116838d4617f02348dcb",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/control-desktop.log": "e58d6a08cea038897822a06f5ec0eeb2ce446ff15e61f56d41e09f92cc1f6d9b",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/control-phone.log": "d266d8bfe79e9b6301a26af02067f56ad2a71b8d43eb48e359b7953ac2a98cdf",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/hand/final.log": "58cf782a2c8f5f7f60e078f02f50d7386a2fc602c3435cfe9dade2a0386fc96a",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/hand/steer.log": "341950220d8b939ebfdba0e54bd7bb04a25b03399e48145f347163e46e5d06ba",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/hand/rest.log": "3456781e89dd44c4be4abebd66f85dc107b44d4d51f3fcbe5b5bf4eb6a1f70c2",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/desktop.png": "460a51d44f2d96b6f39d0e900d69d6ef42ba761cfb9a978058eaff4d1baa953e",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/phone.png": "3d419313c5a71add3cfba710e5cfbd2c8181c6aca6ac3e1b3497fdf5dbb60cde"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/send-menu": {
+        "capture": "~/.cache/kdev-control/runs/composer-send-now/a4/desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Two entries, each with one line that says what happens and its keys.",
+        "visual_verdict": "pass",
+        "visual": "The menu stands above the send button, aligned with its right edge, and leaves the draft readable."
+      },
+      "phone/send-menu": {
+        "capture": "~/.cache/kdev-control/runs/composer-send-now/a4/phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same two entries without key hints, in the bottom sheet that other menus use.",
+        "visual_verdict": "pass",
+        "visual": "Full-width rows over a dimmed page. The row under the finger keeps a light highlight after release, which chooses nothing."
+      }
+    },
+    "resolution": "The menu now stays at the button when a mouse opens it (0091f89de), with a browser test at 600px. Tried again at 600px and 420px: the menu stands above the button and a click queues. The phone keeps its sheet."
+  }
+]
 ```

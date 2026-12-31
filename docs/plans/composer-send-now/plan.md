@@ -1,6 +1,6 @@
 ---
 created: 2026-12-31
-status: in_progress
+status: implemented
 requirements:
   - REQ-UI-COMPOSER-SEND-NOW-001
 system_design:
@@ -117,11 +117,18 @@ The existing queue, steering, focus and IME tests stay as controls.
 
 ## Work orders
 
-- [ ] [Task 01: Add Send now to the composer](task-01-composer-send-now.md)
+- [x] [Task 01: Add Send now to the composer](task-01-composer-send-now.md)
 
 ## Verification results
 
-Recorded in the work order.
+- 6,713 web tests passed, with typecheck, lint and locale checks.
+- Seven new browser tests passed, six on desktop and one on the emulated phone. The hover
+  test passed five more times in a row.
+- The existing queue, steering, shortcut, focus, IME and phone menu tests passed as
+  controls: 43 on desktop and 15 on the emulated phone.
+- A test by hand found that in a mouse window narrower than 640px the menu opened as a
+  bottom sheet over the send button, so a click there chose from the menu. The menu now
+  stays at the button, and a browser test covers it.
 
 ## Risks
 
