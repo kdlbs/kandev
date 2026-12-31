@@ -1,0 +1,5 @@
+Docker package verification after rebasing onto main 7bf0bb7c590f
+
+Command: go test -trimpath ./internal/agent/docker -count=1
+Working directory: apps/backend
+Result: pass. gofmt -l printed no files for the two changed Go files.
