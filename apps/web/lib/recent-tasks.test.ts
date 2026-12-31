@@ -11,6 +11,9 @@ import {
   type RecentTaskEntry,
 } from "./recent-tasks";
 
+const ACCOUNT_A_REPOSITORY = "account-a/app";
+const ACCOUNT_B_REPOSITORY = "account-b/api";
+
 function entry(taskId: string, title = taskId): RecentTaskEntry {
   return {
     taskId,
@@ -97,45 +100,6 @@ describe("recent task storage", () => {
     ]);
   });
 
-  it("keeps repository labels scoped when the account changes in the same browser", () => {
-    setRecentTasks(
-      [
-        {
-          ...entry("shared-task"),
-          repositoryPath: "account-a/app",
-          repositories: ["account-a/app"],
-        },
-      ],
-      "user:account-a",
-    );
-
-    expect(getRecentTasks("user:account-a")[0]).toMatchObject({
-      repositoryPath: "account-a/app",
-      repositories: ["account-a/app"],
-    });
-    expect(getRecentTasks("user:account-b")[0]).toMatchObject({
-      repositoryPath: undefined,
-      repositories: undefined,
-    });
-
-    setRecentTasks(
-      [
-        {
-          ...entry("shared-task"),
-          repositoryPath: "account-b/api",
-          repositories: ["account-b/api"],
-        },
-      ],
-      "user:account-b",
-    );
-
-    expect(getRecentTasks("user:account-a")[0]?.repositories).toEqual(["account-a/app"]);
-    expect(getRecentTasks("user:account-b")[0]?.repositories).toEqual(["account-b/api"]);
-    const [stored] = JSON.parse(window.localStorage.getItem(RECENT_TASKS_STORAGE_KEY) ?? "[]");
-    expect(stored).not.toHaveProperty("repositoryPath");
-    expect(stored).not.toHaveProperty("repositories");
-  });
-
   it("removes a task from stored recents", () => {
     setRecentTasks([entry("1"), entry("2")]);
 
@@ -155,5 +119,50 @@ describe("recent task storage", () => {
 
     expect(findMostRecentTaskForWorkspace(entries, "workspace-2")?.taskId).toBe("local");
     expect(findMostRecentTaskForWorkspace(entries, "workspace-3")).toBeNull();
+  });
+});
+
+describe("recent task repository scope", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("keeps repository labels scoped when the account changes in the same browser", () => {
+    setRecentTasks(
+      [
+        {
+          ...entry("shared-task"),
+          repositoryPath: ACCOUNT_A_REPOSITORY,
+          repositories: [ACCOUNT_A_REPOSITORY],
+        },
+      ],
+      "user:account-a",
+    );
+
+    expect(getRecentTasks("user:account-a")[0]).toMatchObject({
+      repositoryPath: ACCOUNT_A_REPOSITORY,
+      repositories: [ACCOUNT_A_REPOSITORY],
+    });
+    expect(getRecentTasks("user:account-b")[0]).toMatchObject({
+      repositoryPath: undefined,
+      repositories: undefined,
+    });
+
+    setRecentTasks(
+      [
+        {
+          ...entry("shared-task"),
+          repositoryPath: ACCOUNT_B_REPOSITORY,
+          repositories: [ACCOUNT_B_REPOSITORY],
+        },
+      ],
+      "user:account-b",
+    );
+
+    expect(getRecentTasks("user:account-a")[0]?.repositories).toEqual([ACCOUNT_A_REPOSITORY]);
+    expect(getRecentTasks("user:account-b")[0]?.repositories).toEqual([ACCOUNT_B_REPOSITORY]);
+    const [stored] = JSON.parse(window.localStorage.getItem(RECENT_TASKS_STORAGE_KEY) ?? "[]");
+    expect(stored).not.toHaveProperty("repositoryPath");
+    expect(stored).not.toHaveProperty("repositories");
   });
 });
