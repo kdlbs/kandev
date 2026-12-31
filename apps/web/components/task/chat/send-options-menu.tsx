@@ -202,6 +202,8 @@ export function SendOptionsMenu({
         aria-labelledby={undefined}
         className="w-72"
         data-testid="send-options-menu"
+        // The sheet of narrow windows would open under a mouse pointer, over the button.
+        data-anchored-menu={isTouch ? undefined : ""}
         onOpenAutoFocus={focus.onOpenAutoFocus}
         onCloseAutoFocus={focus.onCloseAutoFocus}
         onPointerEnter={() => menu.onContentEnter()}

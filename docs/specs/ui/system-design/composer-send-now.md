@@ -86,7 +86,9 @@ colliding recording never stops a turn by accident.
 - The arrow keys and a long press move the focus into it, and a leaving pointer does not
   close it then. When it closes, the focus returns to where it was before.
 - While the pointer is on the button, the menu replaces the tooltip, which says less.
-- Below 640px the shared menu styles turn it into a bottom sheet.
+- Below 640px the shared menu styles turn it into a bottom sheet on touch screens. With a
+  mouse the menu carries `data-anchored-menu` and stays at the button, because the sheet
+  would open under the pointer, over the button, and a click would choose from it.
 
 The decoration slot stays a sibling of the button in the same positioned element.
 

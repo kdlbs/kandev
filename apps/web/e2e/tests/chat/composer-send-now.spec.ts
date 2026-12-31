@@ -74,6 +74,30 @@ test.describe("Send now from the composer", () => {
     );
   });
 
+  // @covers AC-UI-COMPOSER-SEND-NOW-001.2
+  test("in a narrow window the menu stays clear of the send button", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    await testPage.setViewportSize({ width: 600, height: 800 });
+    const composer = await openBusyComposer(testPage, apiClient, seedData, "Send now narrow");
+    const { chat, send, menu } = composer;
+
+    await composer.writeDraft("click where the menu opened");
+    await send.hover();
+    await expect(menu).toBeVisible();
+    await expect
+      .poll(async () => {
+        const menuBox = (await menu.boundingBox())!;
+        const buttonBox = (await send.boundingBox())!;
+        return menuBox.y + menuBox.height <= buttonBox.y;
+      })
+      .toBe(true);
+    await send.click();
+    await expectOnlyQueued(chat, "click where the menu opened");
+  });
+
   // @covers AC-UI-COMPOSER-SEND-NOW-001.4
   // @covers AC-UI-COMPOSER-SEND-NOW-001.6
   for (const submitKey of ["cmd_enter", "enter"] as const) {
