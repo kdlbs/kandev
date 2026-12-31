@@ -537,7 +537,8 @@ func TestRecipeCheckRealCompiler(t *testing.T) {
 	}
 	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
 	t.Cleanup(client.CloseIdleConnections)
-	checker := NewRecipeChecker(tscompiler.New(tscompiler.Options{Dir: t.TempDir(), HTTPClient: client}))
+	manager := tscompiler.New(tscompiler.Options{Dir: t.TempDir(), HTTPClient: client})
+	checker := NewRecipeChecker(manager)
 	for _, tc := range realRecipeCases() {
 		start := time.Now()
 		result, err := checker.Check(context.Background(), "kandev-plugin-demo", tc.recipe, []byte(tc.source))
@@ -561,6 +562,34 @@ func TestRecipeCheckRealCompiler(t *testing.T) {
 		}
 		t.Logf("%s: ok=%v elapsed=%s module=%d bytes digest=%s diagnostics=%d first=%+v",
 			tc.name, result.OK, elapsed.Round(time.Microsecond), len(result.Module), result.Digest, len(result.Diagnostics), firstDiagnostic(result.Diagnostics))
+	}
+	assertCompilerViewFixtures(t, manager)
+}
+
+func assertCompilerViewFixtures(t *testing.T, manager *tscompiler.Manager) {
+	t.Helper()
+	for _, tc := range []struct {
+		name   string
+		source string
+		path   string
+	}{
+		{"tasks starter view", string(tasksRecipeStarter), filepath.Join("..", "..", "..", "web", "e2e", "fixtures", "chat-plugin-compiler", "tasks-starter-view.js")},
+		{"tasks board view", TasksBoardExampleSource, tasksBoardViewFixturePath()},
+	} {
+		result, err := manager.Compile(context.Background(), map[string][]byte{
+			"tasks.d.ts": tasksRecipeDTS,
+			"view.tsx":   []byte(tc.source),
+		})
+		if err != nil || !result.OK {
+			t.Fatalf("%s: compile: %v %s", tc.name, err, result.Log)
+		}
+		expected, err := os.ReadFile(tc.path)
+		if err != nil {
+			t.Fatalf("%s: read fixture: %v", tc.name, err)
+		}
+		if !bytes.Equal(expected, result.Output["view.js"]) {
+			t.Fatalf("%s: fixture is out of date", tc.name)
+		}
 	}
 }
 

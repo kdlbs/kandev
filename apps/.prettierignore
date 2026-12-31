@@ -16,3 +16,4 @@ web/lib/plugins/__fixtures__/recipe-status-module.js
 web/lib/plugins/__fixtures__/recipe-tasks-module.js
 # Byte-for-byte output of the real compiler for the tasks board fake compiler fixture.
 web/e2e/fixtures/chat-plugin-compiler/tasks-board-view.js
+web/e2e/fixtures/chat-plugin-compiler/tasks-starter-view.js

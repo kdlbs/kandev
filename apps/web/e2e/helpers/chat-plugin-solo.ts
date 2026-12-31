@@ -42,6 +42,10 @@ function compilerRoot(backend: BackendContext): string {
 function fakeCompilerScript(): string {
   const starter = fs.readFileSync(path.join(COMPILER_FIXTURES, "starter-view.js"), "utf8");
   const board = fs.readFileSync(path.join(COMPILER_FIXTURES, "tasks-board-view.js"), "utf8");
+  const tasksStarter = fs.readFileSync(
+    path.join(COMPILER_FIXTURES, "tasks-starter-view.js"),
+    "utf8",
+  );
   const crash = fs.readFileSync(path.join(COMPILER_FIXTURES, "render-crash-view.js"), "utf8");
   const write = (fixture: string) =>
     [
@@ -71,6 +75,10 @@ function fakeCompilerScript(): string {
     "    ;;",
     "  *'<Columns>'*)",
     write(board),
+    "    exit 0",
+    "    ;;",
+    "  *'<TaskList>'*)",
+    write(tasksStarter),
     "    exit 0",
     "    ;;",
     "esac",
