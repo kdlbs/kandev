@@ -22,7 +22,10 @@ func newPluginAuthoringTestServer(t *testing.T, backend BackendClient) *Server {
 }
 
 func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
-	names := []string{"create_plugin_kandev", "check_plugin_kandev", "list_plugins_kandev"}
+	names := []string{
+		"create_plugin_kandev", "check_plugin_kandev", "list_plugins_kandev",
+		"apply_plugin_kandev", "rollback_plugin_kandev",
+	}
 	without := NewWithProfile(
 		&testBackend{}, "session-1", "task-1", 10005, newTestLogger(t), "", false,
 		mcpprofile.New(mcpprofile.SurfaceKanbanTask, nil, nil),
@@ -37,16 +40,26 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	}
 	create := with.mcpServer.ListTools()["create_plugin_kandev"]
 	for _, want := range []string{
-		"status recipe", "located errors", "Nothing goes live", "StatusFrame", "Card", "CardHeader",
-		"CardTitle", "CardContent", "Badge", "Action", "imports", "style", "className",
+		"status recipe", "located errors", "apply_plugin_kandev", "open Kandev window", "StatusFrame",
+		"Card", "CardHeader", "CardTitle", "CardContent", "Badge", "Action", "Button", "Row", "imports", "style", "className",
 	} {
 		assert.Contains(t, create.Tool.Description, want)
 	}
+	assert.NotContains(t, create.Tool.Description, "Nothing goes live")
 	check := with.mcpServer.ListTools()["check_plugin_kandev"]
-	for _, want := range []string{"status recipe", "located errors", "Nothing goes live", "style", "className"} {
+	for _, want := range []string{"status recipe", "located errors", "apply_plugin_kandev", "open Kandev window", "style", "className"} {
 		assert.Contains(t, check.Tool.Description, want)
 	}
-	for _, tool := range []string{"create_plugin_kandev", "check_plugin_kandev", "list_plugins_kandev"} {
+	assert.NotContains(t, check.Tool.Description, "Nothing goes live")
+	apply := with.mcpServer.ListTools()["apply_plugin_kandev"]
+	for _, want := range []string{"pending", "open Kandev window", "list_plugins_kandev", "rename", "check", "apply"} {
+		assert.Contains(t, apply.Tool.Description, want)
+	}
+	rollback := with.mcpServer.ListTools()["rollback_plugin_kandev"]
+	for _, want := range []string{"once", "previous", "removes the first card", "list_plugins_kandev"} {
+		assert.Contains(t, rollback.Tool.Description, want)
+	}
+	for _, tool := range names {
 		properties := toolInputProperties(t, with, tool)
 		for _, identity := range []string{"task_id", "session_id", "workspace_id", "user_id", "owner_id", "execution_id"} {
 			assert.NotContains(t, properties, identity, tool)
@@ -85,7 +98,28 @@ func TestAuthorToolsForwardOnlyAuthoringArguments(t *testing.T) {
 
 	detail := callTool(t, s, "list_plugins_kandev", map[string]interface{}{"id": "chat-0123456789abcdef"})
 	require.False(t, detail.IsError)
+	assert.Equal(t, ws.ActionMCPListPlugins, backend.lastAction)
 	assert.Equal(t, map[string]interface{}{"id": "chat-0123456789abcdef"}, backend.lastPayload)
+
+	applied := callTool(t, s, "apply_plugin_kandev", map[string]interface{}{
+		"requestId": "req-3", "id": "chat-0123456789abcdef", "draft": float64(3),
+		"digest": "abc", "baseSelection": float64(0),
+	})
+	require.False(t, applied.IsError)
+	assert.Equal(t, ws.ActionMCPApplyPlugin, backend.lastAction)
+	assert.Equal(t, map[string]interface{}{
+		"requestId": "req-3", "id": "chat-0123456789abcdef", "draft": int64(3),
+		"digest": "abc", "baseSelection": uint64(0),
+	}, backend.lastPayload)
+
+	rolledBack := callTool(t, s, "rollback_plugin_kandev", map[string]interface{}{
+		"requestId": "req-4", "id": "chat-0123456789abcdef", "baseSelection": float64(2),
+	})
+	require.False(t, rolledBack.IsError)
+	assert.Equal(t, ws.ActionMCPRollbackPlugin, backend.lastAction)
+	assert.Equal(t, map[string]interface{}{
+		"requestId": "req-4", "id": "chat-0123456789abcdef", "baseSelection": uint64(2),
+	}, backend.lastPayload)
 }
 
 func TestAuthorToolsRejectInvalidArgumentsBeforeForwarding(t *testing.T) {
@@ -108,6 +142,21 @@ func TestAuthorToolsRejectInvalidArgumentsBeforeForwarding(t *testing.T) {
 			"requestId": "r2", "id": "chat-0123456789abcdef", "baseDraft": "one", "title": "My agent", "source": "x",
 		}},
 		{"list unknown field", "list_plugins_kandev", map[string]interface{}{"owner": "someone"}},
+		{"apply missing digest", "apply_plugin_kandev", map[string]interface{}{
+			"requestId": "r3", "id": "chat-0123456789abcdef", "draft": float64(2), "baseSelection": float64(0),
+		}},
+		{"apply bad draft", "apply_plugin_kandev", map[string]interface{}{
+			"requestId": "r3", "id": "chat-0123456789abcdef", "draft": "two", "digest": "abc", "baseSelection": float64(0),
+		}},
+		{"apply negative baseSelection", "apply_plugin_kandev", map[string]interface{}{
+			"requestId": "r3", "id": "chat-0123456789abcdef", "draft": float64(2), "digest": "abc", "baseSelection": float64(-1),
+		}},
+		{"rollback missing id", "rollback_plugin_kandev", map[string]interface{}{
+			"requestId": "r4", "baseSelection": float64(1),
+		}},
+		{"rollback fractional baseSelection", "rollback_plugin_kandev", map[string]interface{}{
+			"requestId": "r4", "id": "chat-0123456789abcdef", "baseSelection": 1.5,
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			result := callTool(t, s, tc.tool, tc.args)
@@ -136,9 +185,12 @@ func TestAuthorToolsBuiltinActionsRelayDraftTools(t *testing.T) {
 	assert.Contains(t, actions, ws.ActionMCPCreatePlugin)
 	assert.Contains(t, actions, ws.ActionMCPCheckPlugin)
 	assert.Contains(t, actions, ws.ActionMCPListPlugins)
+	assert.Contains(t, actions, ws.ActionMCPApplyPlugin)
+	assert.Contains(t, actions, ws.ActionMCPRollbackPlugin)
 
 	without := packageTestProfile(mcpprofile.PackageCore)
 	actions, err = ResolveBuiltinActions(without, newTestLogger(t))
 	require.NoError(t, err)
 	assert.NotContains(t, actions, ws.ActionMCPCreatePlugin)
+	assert.NotContains(t, actions, ws.ActionMCPApplyPlugin)
 }

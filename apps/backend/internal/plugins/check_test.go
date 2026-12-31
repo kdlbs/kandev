@@ -87,13 +87,15 @@ func TestRecipeCheckBuildsModuleAndVersions(t *testing.T) {
 	for _, want := range []string{
 		`window.registerKandevPlugin("kandev-plugin-demo", {`,
 		"const React = host.React;",
-		"const { Card, CardHeader, CardTitle, CardContent, Badge, Action } = host.ui;",
+		"const { Card, CardHeader, CardTitle, CardContent, Badge, Action, Button } = host.ui;",
+		`const Row = (props) => React.createElement("div", { className: "flex min-w-0 items-center justify-between gap-3" }, props.children);`,
 		"const openChat = () => host.dataV1.openChat();",
 		"const statusResource = host.dataV1.selectedAgent();",
 		"resource: statusResource, onStart: openChat",
 		"function MyAgent({ openChat }) {",
 		`registry.registerRoute("/plugins/kandev-plugin-demo", function PluginView() {`,
 		"React.createElement(MyAgent, { openChat })",
+		"}, import.meta.url);",
 	} {
 		if !strings.Contains(module, want) {
 			t.Errorf("module missing %q:\n%s", want, module)
@@ -321,7 +323,7 @@ func TestRecipeCheckStructureRules(t *testing.T) {
 func TestRecipeCheckRejectsReservedViewNames(t *testing.T) {
 	names := []string{
 		"host", "React", "registry", "openChat", "statusResource", "StatusFrame", "Card",
-		"CardHeader", "CardTitle", "CardContent", "Badge", "Action", "myAgent", "a",
+		"CardHeader", "CardTitle", "CardContent", "Badge", "Action", "Button", "Row", "myAgent", "a",
 	}
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
@@ -423,8 +425,8 @@ func TestRecipeCheckRealCompiler(t *testing.T) {
 		{"wrong prop", strings.Replace(starter, `<Badge variant="secondary">`, `<Badge variant="loud">`, 1), false, "type", "TS"},
 		{"missing frame", missingFrame, false, "recipe", "missing_status_frame"},
 		{"broken syntax", strings.Replace(starter, "{status.agentLabel}", "{status.agentLabel", 1), false, "syntax", "TS1"},
-		{"style rejected", strings.Replace(starter, "<Card>", `<Card><p style={{ color: "red" }}>x</p>`, 1), false, "type", "TS"},
-		{"className rejected", strings.Replace(starter, "<Card>", `<Card className="x">`, 1), false, "type", "TS"},
+		{"style rejected", strings.Replace(starter, "<Row>", `<Row style={{ color: "red" }}>`, 1), false, "type", "TS"},
+		{"className rejected", strings.Replace(starter, "<Row>", `<Row className="x">`, 1), false, "type", "TS"},
 		{"import rejected", "import x from \"fs\";\n" + starter, false, "", "TS"},
 	}
 	for _, tc := range cases {

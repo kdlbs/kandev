@@ -372,3 +372,13 @@ func (s *Service) createLocalUser(ctx context.Context, user *usermodels.User, pa
 	}
 	return nil
 }
+
+// AccountCount is the number of accounts on the whole install, across every
+// organization. It reveals no account.
+func (s *Service) AccountCount(ctx context.Context) (int, error) {
+	users, err := s.users.ListUsers(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return len(users), nil
+}

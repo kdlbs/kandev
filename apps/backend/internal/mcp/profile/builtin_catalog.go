@@ -24,6 +24,8 @@ var builtinToolPackages = map[string]PackageID{
 	"ask_parent_question_kandev":                    PackageCore,
 	"ask_user_question_kandev":                      PackageCore,
 	"check_plugin_kandev":                           PackageCore,
+	"apply_plugin_kandev":                           PackageCore,
+	"rollback_plugin_kandev":                        PackageCore,
 	"create_canvas_kandev":                          PackageCore,
 	"create_plugin_kandev":                          PackageCore,
 	"create_task_kandev":                            PackageCore,

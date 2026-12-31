@@ -392,5 +392,17 @@
   "uiUpdateTitle": "Ũƥďàţē {{name}} ţō {{version}}?",
   "uiGoBackTitle": "Ĝō ƀàćķ ţō {{name}} {{version}}?",
   "uiEnabled": "Ēńàƀĺē {{name}}",
-  "uiMore": "Ḿōŕē ƥĺũĝĩń àćţĩōńś"
+  "uiMore": "Ḿōŕē ƥĺũĝĩń àćţĩōńś",
+  "chatCardApplying": "Àƥƥĺŷĩńĝ ćàŕď",
+  "chatCardBack": "Ɓàćķ",
+  "chatCardBackToChat": "Ɓàćķ ţō ćĥàţ",
+  "chatCardFailed": "Ţĥĩś ćàŕď ćōũĺďń'ţ ĺōàď. Ũńďō ţĥē ćĥàńĝē, ōŕ àśķ ţĥē àĝēńţ ţō ƒĩx ĩţ.",
+  "chatCardLabel": "Ćĥàţ ćàŕď",
+  "chatCardLoading": "Ĺōàďĩńĝ ćàŕď",
+  "chatCardOffline": "Ōƒƒĺĩńē",
+  "chatCardOpenCard": "Ōƥēń ćàŕď {{title}}",
+  "chatCardRemoved": "Ćàŕď ŕēḿōvēď",
+  "chatCardRetry": "Ŕēţŕŷ",
+  "chatCardTryAgain": "Ţŕŷ àĝàĩń",
+  "chatCardUndo": "Ũńďō"
 }

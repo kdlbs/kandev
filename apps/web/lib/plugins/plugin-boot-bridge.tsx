@@ -7,6 +7,7 @@ import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import { startUI, stopUI, refreshUI } from "./ui-only";
 import { buildHostApi } from "./host-api";
 import { bootPlugins } from "./boot";
+import { ChatCardBridge } from "./chat-card-bridge";
 import type { ActivePlugin } from "./types";
 import type { SidebarGroupingProvider } from "@kdlbs/plugin-sdk";
 import { sidebarTaskPageScope } from "@/lib/sidebar/sidebar-task-page-cache";
@@ -63,5 +64,5 @@ export function PluginBootBridge({ plugins, sidebarGroupings }: PluginBootBridge
     void refreshSidebarGroupingCatalog(store);
   }, [connectionStatus, scope, store]);
 
-  return null;
+  return <ChatCardBridge />;
 }

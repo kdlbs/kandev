@@ -60,6 +60,21 @@ func wirePluginAuthoringAdmission(
 
 const loopbackHostname = "localhost"
 
+// pluginSoloCheck reports whether this install has one human: a loopback-only
+// server with sign-in off, or exactly one account.
+func pluginSoloCheck(authSvc *auth.Service, loopbackOnly bool) plugins.SoloCheck {
+	return func(ctx context.Context) (bool, bool, error) {
+		if authSvc.Mode() == auth.ModeDisabled {
+			return loopbackOnly, false, nil
+		}
+		count, err := authSvc.AccountCount(ctx)
+		if err != nil {
+			return false, false, err
+		}
+		return count == 1, count > 1, nil
+	}
+}
+
 func listensOnLoopbackOnly(cfg *config.Config) bool {
 	hosts, err := cfg.Server.ResolvedBinds()
 	if err != nil || len(hosts) == 0 {

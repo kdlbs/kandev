@@ -1,0 +1,417 @@
+import crypto from "node:crypto";
+import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import type { BackendContext } from "../fixtures/backend";
+import type { ChatCardState } from "../../lib/plugins/chat-card-types";
+import { login, setupAdmin } from "./auth";
+import { dwell } from "./causal-waits";
+
+export type SoloCredentials = { email: string; password: string; displayName: string };
+export type SoloChat = {
+  workspaceId: string;
+  profileId: string;
+  taskId: string;
+  sessionId: string;
+  draftId: string;
+  source: string;
+  draftRevision: number;
+};
+
+const SETTLED = new Set(["IDLE", "WAITING_FOR_INPUT", "COMPLETED", "FAILED", "CANCELLED"]);
+
+export async function setupSoloAdmin(
+  context: BrowserContext,
+  backend: BackendContext,
+  credentials: SoloCredentials,
+): Promise<void> {
+  await setupAdmin(context, backend.baseUrl, credentials);
+  await login(context, backend.baseUrl, credentials);
+}
+
+export async function createSoloWorkspace(
+  context: BrowserContext,
+  backend: BackendContext,
+  name: string,
+): Promise<{ workspaceId: string; profileId: string }> {
+  const created = await context.request.post(`${backend.baseUrl}/api/v1/workspaces`, {
+    data: { name },
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const workspace = (await created.json()) as { id: string; updated_at?: string };
+  let updatedAt = workspace.updated_at;
+  if (!updatedAt) {
+    const list = await context.request.get(`${backend.baseUrl}/api/v1/workspaces`);
+    const body = (await list.json()) as { workspaces: Array<{ id: string; updated_at: string }> };
+    updatedAt = body.workspaces.find((item) => item.id === workspace.id)?.updated_at;
+  }
+  const patched = await context.request.patch(
+    `${backend.baseUrl}/api/v1/workspaces/${workspace.id}`,
+    {
+      data: {
+        expected_updated_at: updatedAt,
+        app_preferences: { enabled: { kanban: false } },
+      },
+    },
+  );
+  expect(patched.ok(), await patched.text()).toBeTruthy();
+  const agents = await context.request.get(`${backend.baseUrl}/api/v1/agents`);
+  const body = (await agents.json()) as {
+    agents: Array<{
+      name: string;
+      profiles: Array<{ id: string; enabled: boolean }>;
+    }>;
+  };
+  const mock = body.agents.find((agent) => agent.name === "mock-agent");
+  const profile = mock?.profiles.find((candidate) => candidate.enabled);
+  expect(profile?.id, "mock agent profile must be enabled").toBeTruthy();
+  return { workspaceId: workspace.id, profileId: profile!.id };
+}
+
+export async function listSessionMessages(
+  context: BrowserContext,
+  backend: BackendContext,
+  sessionId: string,
+): Promise<Array<Record<string, unknown>>> {
+  const response = await context.request.get(
+    `${backend.baseUrl}/api/v1/task-sessions/${sessionId}/messages?limit=100&sort=asc`,
+  );
+  expect(response.ok(), await response.text()).toBeTruthy();
+  return ((await response.json()) as { messages?: Array<Record<string, unknown>> }).messages ?? [];
+}
+
+async function sessionSettled(
+  context: BrowserContext,
+  backend: BackendContext,
+  sessionId: string,
+): Promise<boolean> {
+  const response = await context.request.get(
+    `${backend.baseUrl}/api/v1/task-sessions/${sessionId}`,
+  );
+  if (!response.ok()) return false;
+  const body = (await response.json()) as { session?: { state?: string } };
+  return Boolean(body.session?.state && SETTLED.has(body.session.state));
+}
+
+function parseToolResult(call: Record<string, unknown>): unknown {
+  const metadata = call.metadata as Record<string, unknown> | undefined;
+  const normalized = metadata?.normalized as Record<string, unknown> | undefined;
+  const generic = normalized?.generic as Record<string, unknown> | undefined;
+  const output = generic?.output as Record<string, unknown> | undefined;
+  const raw = output?.result;
+  if (typeof raw === "string") return JSON.parse(raw) as unknown;
+  return raw;
+}
+
+async function waitForToolResult(
+  context: BrowserContext,
+  backend: BackendContext,
+  sessionId: string,
+  title: string,
+  fromIndex: number,
+): Promise<unknown> {
+  let parsed: unknown;
+  await expect
+    .poll(
+      async () => {
+        const fresh = (await listSessionMessages(context, backend, sessionId)).slice(fromIndex);
+        const call = fresh.find((message) => {
+          const metadata = message.metadata as Record<string, unknown> | undefined;
+          return (
+            message.type === "tool_call" &&
+            metadata?.title === title &&
+            metadata?.status === "complete"
+          );
+        });
+        if (!call || !(await sessionSettled(context, backend, sessionId))) return false;
+        parsed = parseToolResult(call);
+        return true;
+      },
+      { timeout: 60_000, message: `waiting for ${title} tool result` },
+    )
+    .toBe(true);
+  return parsed;
+}
+
+export async function createSoloChat(
+  context: BrowserContext,
+  backend: BackendContext,
+  workspaceId: string,
+  profileId: string,
+): Promise<SoloChat> {
+  const created = await context.request.post(
+    `${backend.baseUrl}/api/v1/workspaces/${workspaceId}/quick-chat`,
+    {
+      data: {
+        creation_id: crypto.randomUUID(),
+        agent_profile_id: profileId,
+        title: "Solo chat",
+        prompt: `e2e:mcp:kandev:create_plugin_kandev(${JSON.stringify({
+          requestId: "e2e-create-1",
+          title: "My agent",
+          recipe: "status",
+        })})`,
+      },
+    },
+  );
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const chat = (await created.json()) as { task_id: string; session_id: string };
+  const createResult = (await waitForToolResult(
+    context,
+    backend,
+    chat.session_id,
+    "create_plugin_kandev",
+    0,
+  )) as { id: string; source: string; revision: number };
+  return {
+    workspaceId,
+    profileId,
+    taskId: chat.task_id,
+    sessionId: chat.session_id,
+    draftId: createResult.id,
+    source: createResult.source,
+    draftRevision: createResult.revision,
+  };
+}
+
+async function wsSend(page: Page, action: string, payload: unknown): Promise<void> {
+  await page.evaluate(
+    ({ action, payload }) =>
+      new Promise<void>((resolve, reject) => {
+        const ws = new WebSocket(`ws://${location.host}/ws`);
+        const id = `solo-${Date.now()}-${Math.random()}`;
+        const timer = setTimeout(() => {
+          ws.close();
+          reject(new Error("ws timeout"));
+        }, 30_000);
+        ws.addEventListener("open", () => {
+          ws.send(
+            JSON.stringify({
+              id,
+              type: "request",
+              action,
+              payload,
+              timestamp: new Date().toISOString(),
+            }),
+          );
+        });
+        ws.addEventListener("message", (event) => {
+          const msg = JSON.parse(String(event.data)) as {
+            id?: string;
+            type?: string;
+            payload?: { message?: string };
+            action?: string;
+          };
+          if (msg.id !== id) return;
+          clearTimeout(timer);
+          ws.close();
+          if (msg.type === "error") reject(new Error(msg.payload?.message ?? msg.action ?? action));
+          else resolve();
+        });
+        ws.addEventListener("error", () => reject(new Error("ws error")));
+      }),
+    { action, payload },
+  );
+}
+
+export async function sendAgentCommand(
+  page: Page,
+  backend: BackendContext,
+  chat: SoloChat,
+  toolName: string,
+  args: Record<string, unknown>,
+): Promise<unknown> {
+  const context = page.context();
+  const before = (await listSessionMessages(context, backend, chat.sessionId)).length;
+  await wsSend(page, "message.add", {
+    task_id: chat.taskId,
+    session_id: chat.sessionId,
+    content: `e2e:mcp:kandev:${toolName}(${JSON.stringify(args)})`,
+  });
+  return waitForToolResult(context, backend, chat.sessionId, toolName, before);
+}
+
+export async function getCardState(
+  context: BrowserContext,
+  backend: BackendContext,
+  workspaceId: string,
+): Promise<ChatCardState> {
+  const response = await context.request.get(
+    `${backend.baseUrl}/api/plugins/chat-card/v1/state?workspace_id=${encodeURIComponent(workspaceId)}`,
+  );
+  expect(response.ok(), await response.text()).toBeTruthy();
+  return ((await response.json()) as { value: ChatCardState }).value;
+}
+
+export async function cardPost(
+  context: BrowserContext,
+  backend: BackendContext,
+  path: string,
+  data: unknown,
+): Promise<{ ok: boolean; status: number; body: string }> {
+  const app = await context.request.get(
+    `${backend.baseUrl}/api/v1/app-state?path=%2Fsettings%2Fagents`,
+  );
+  const token = ((await app.json()) as { interimSettingsInterlockToken?: string })
+    .interimSettingsInterlockToken;
+  const response = await context.request.post(
+    `${backend.baseUrl}/api/plugins/chat-card/v1/${path}`,
+    {
+      data,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { "X-Kandev-Interim-Settings-Interlock": token } : {}),
+      },
+    },
+  );
+  return { ok: response.ok(), status: response.status(), body: await response.text() };
+}
+
+export async function waitForCard(
+  context: BrowserContext,
+  backend: BackendContext,
+  workspaceId: string,
+  predicate: (state: ChatCardState) => boolean,
+  message: string,
+): Promise<ChatCardState> {
+  let latest: ChatCardState | undefined;
+  await expect
+    .poll(
+      async () => {
+        latest = await getCardState(context, backend, workspaceId);
+        return predicate(latest);
+      },
+      { timeout: 30_000, message },
+    )
+    .toBe(true);
+  return latest!;
+}
+
+export async function openSoloHome(
+  context: BrowserContext,
+  backend: BackendContext,
+  workspaceId: string,
+): Promise<Page> {
+  const page = await context.newPage();
+  await page.goto(`${backend.frontendUrl}/?workspaceId=${workspaceId}`);
+  await expect(page.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
+  const recent = page.getByTestId("workspace-home-recent-chat").first();
+  await expect(recent).toBeVisible({ timeout: 30_000 });
+  await recent.click();
+  await expect(page.getByRole("dialog")).toBeVisible({ timeout: 15_000 });
+  await dwell(
+    page,
+    300,
+    "unverified",
+    "let the quick chat dialog settle before closing it with Escape",
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15_000 });
+  await page.mouse.move(2, 2);
+  return page;
+}
+
+export async function checkSource(
+  page: Page,
+  backend: BackendContext,
+  chat: SoloChat,
+  title: string,
+  source: string,
+): Promise<{ ok: boolean; revision: number; digest?: string; diagnostics?: unknown[] }> {
+  const result = (await sendAgentCommand(page, backend, chat, "check_plugin_kandev", {
+    requestId: `e2e-check-${crypto.randomUUID()}`,
+    id: chat.draftId,
+    baseDraft: chat.draftRevision,
+    title,
+    source,
+  })) as { ok: boolean; revision: number; digest?: string; diagnostics?: unknown[] };
+  chat.draftRevision = result.revision;
+  return result;
+}
+
+export async function applyDraft(
+  page: Page,
+  backend: BackendContext,
+  chat: SoloChat,
+  title: string,
+  source: string,
+): Promise<{ digest: string; revision: number; checkRevision: number }> {
+  const context = page.context();
+  const current = await getCardState(context, backend, chat.workspaceId);
+  const checked = await checkSource(page, backend, chat, title, source);
+  expect(checked.ok, JSON.stringify(checked.diagnostics)).toBe(true);
+  expect(checked.digest).toBeTruthy();
+  const applied = (await sendAgentCommand(page, backend, chat, "apply_plugin_kandev", {
+    requestId: `e2e-apply-${crypto.randomUUID()}`,
+    id: chat.draftId,
+    draft: checked.revision,
+    digest: checked.digest,
+    baseSelection: current.revision,
+  })) as { pending?: unknown };
+  expect(applied.pending, "apply must create a pending change for the browser").toBeTruthy();
+  const next = await waitForCard(
+    context,
+    backend,
+    chat.workspaceId,
+    (state) =>
+      Boolean(
+        state.card &&
+        state.card.title === title &&
+        state.card.digest === checked.digest &&
+        !state.pending &&
+        state.last?.status === "applied",
+      ),
+    `card did not become live with title ${title}`,
+  );
+  return { digest: checked.digest!, revision: next.revision, checkRevision: checked.revision };
+}
+
+export async function brokenCheck(
+  page: Page,
+  backend: BackendContext,
+  chat: SoloChat,
+  title: string,
+  source: string,
+): Promise<{ ok: boolean; diagnostics?: unknown[] }> {
+  return checkSource(page, backend, chat, title, source);
+}
+
+export const RENDER_CRASH_SOURCE = `export default function MyAgent({ openChat }: ViewProps) {
+  const boom = null as unknown as { call: () => string };
+  return (
+    <StatusFrame>
+      {(status) => (
+        <>
+          <Row>
+            <span>{status.agentLabel}</span>
+            <Badge variant="secondary">{status.stateLabel}</Badge>
+          </Row>
+          <Row>
+            <span>{boom.call()}</span>
+          </Row>
+          <Row>
+            <Button variant="outline" onClick={openChat}>Open chat</Button>
+          </Row>
+        </>
+      )}
+    </StatusFrame>
+  );
+}
+`;
+
+export async function sendChatMessage(dialog: Locator, page: Page, text: string): Promise<void> {
+  const editor = dialog.locator(".tiptap.ProseMirror");
+  await expect(async () => {
+    await expect(editor).toHaveAttribute("contenteditable", "true", { timeout: 1_000 });
+    await editor.click({ timeout: 1_000 });
+    await editor.fill(text, { timeout: 1_000 });
+    await expect
+      .poll(
+        () =>
+          editor.evaluate((element) => (element as HTMLElement).innerText.replace(/\n{2,}/g, "\n")),
+        { timeout: 1_000 },
+      )
+      .toBe(text);
+  }).toPass({ timeout: 30_000, intervals: [250, 500, 1_000] });
+  await expect(dialog.getByTestId("submit-message-button")).toBeEnabled({ timeout: 15_000 });
+  await dialog.getByTestId("submit-message-button").click();
+  await expect(editor).toHaveText("", { timeout: 15_000 });
+}

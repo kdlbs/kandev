@@ -76,12 +76,27 @@ interface ActionProps {
   onClick?: () => void;
 }
 
+interface ButtonProps {
+  children?: React.ReactNode;
+  variant?: "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
+  size?: "default" | "xs" | "sm" | "lg" | "icon";
+  type?: "button" | "submit" | "reset";
+  disabled?: boolean;
+  onClick?: () => void;
+}
+
+interface RowProps {
+  children?: React.ReactNode;
+}
+
 declare function Card(props: CardProps): React.ReactElement;
 declare function CardHeader(props: { children?: React.ReactNode }): React.ReactElement;
 declare function CardTitle(props: { children?: React.ReactNode }): React.ReactElement;
 declare function CardContent(props: { children?: React.ReactNode }): React.ReactElement;
 declare function Badge(props: BadgeProps): React.ReactElement;
 declare function Action(props: ActionProps): React.ReactElement;
+declare function Button(props: ButtonProps): React.ReactElement;
+declare function Row(props: RowProps): React.ReactElement;
 declare function StatusFrame(props: {
   children: (status: AgentStatus) => React.ReactElement | null;
 }): React.ReactElement;

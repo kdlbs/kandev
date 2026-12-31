@@ -392,5 +392,17 @@
   "uiUpdateTitle": "Atualizar {{name}} para {{version}}?",
   "uiGoBackTitle": "Voltar a {{name}} {{version}}?",
   "uiEnabled": "Ativar {{name}}",
-  "uiMore": "Mais ações do plugin"
+  "uiMore": "Mais ações do plugin",
+  "chatCardApplying": "A aplicar cartão",
+  "chatCardBack": "Voltar",
+  "chatCardBackToChat": "Voltar à conversa",
+  "chatCardFailed": "Não foi possível carregar este cartão. Anule a alteração ou peça ao agente para a corrigir.",
+  "chatCardLabel": "Cartão de conversa",
+  "chatCardLoading": "A carregar cartão",
+  "chatCardOffline": "Sem ligação",
+  "chatCardOpenCard": "Abrir cartão {{title}}",
+  "chatCardRemoved": "Cartão removido",
+  "chatCardRetry": "Tentar novamente",
+  "chatCardTryAgain": "Tentar novamente",
+  "chatCardUndo": "Anular"
 }

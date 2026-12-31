@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"go.uber.org/zap"
@@ -52,11 +53,24 @@ func pluginAuthoringContext(
 	return fields, author, nil, nil
 }
 
+// pluginCards is the chat card journal behind the apply and rollback tools.
+type pluginCards interface {
+	Apply(ctx context.Context, author plugins.Author, req plugins.CardApplyRequest) (plugins.CardState, error)
+	Rollback(author plugins.Author, req plugins.CardRollbackRequest) (plugins.CardState, error)
+	State(viewer plugins.Author) (plugins.CardState, error)
+}
+
 // SetPluginAuthoring wires the private draft handlers. Both values are
 // required; without them the actions stay unregistered.
 func (h *Handlers) SetPluginAuthoring(authorizer pluginAuthorizer, drafts plugins.DraftService) {
 	h.pluginAuthorizer = authorizer
 	h.pluginDrafts = drafts
+}
+
+// SetPluginCards wires the private chat card handlers for the author's own
+// card. Without it apply and rollback stay unregistered.
+func (h *Handlers) SetPluginCards(cards pluginCards) {
+	h.pluginCards = cards
 }
 
 func (h *Handlers) registerPluginAuthoringHandlers(d mcpActionRegistrar) {
@@ -66,6 +80,11 @@ func (h *Handlers) registerPluginAuthoringHandlers(d mcpActionRegistrar) {
 	d.RegisterFunc(ws.ActionMCPCreatePlugin, h.handleCreatePlugin)
 	d.RegisterFunc(ws.ActionMCPCheckPlugin, h.handleCheckPlugin)
 	d.RegisterFunc(ws.ActionMCPListPlugins, h.handleListPlugin)
+	if h.pluginCards == nil {
+		return
+	}
+	d.RegisterFunc(ws.ActionMCPApplyPlugin, h.handleApplyPlugin)
+	d.RegisterFunc(ws.ActionMCPRollbackPlugin, h.handleRollbackPlugin)
 }
 
 func (h *Handlers) handleCreatePlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -144,6 +163,85 @@ func (h *Handlers) handleListPlugin(ctx context.Context, msg *ws.Message) (*ws.M
 		return canvasBadRequest(msg, err.Error())
 	}
 	result, callErr := h.pluginDrafts.ListDrafts(ctx, author, plugins.DraftListRequest{ID: id})
+	if callErr != nil || h.pluginCards == nil {
+		return h.pluginDraftResponse(msg, result, callErr)
+	}
+	card, cardErr := h.pluginCards.State(author)
+	if cardErr != nil {
+		return h.pluginDraftResponse(msg, nil, cardErr)
+	}
+	return ws.NewResponse(msg.ID, msg.Action, pluginListResult{Drafts: pluginDraftsValue(result), Card: card})
+}
+
+type pluginListResult struct {
+	Drafts any               `json:"drafts"`
+	Card   plugins.CardState `json:"card"`
+}
+
+func pluginDraftsValue(result any) any {
+	if list, ok := result.(plugins.DraftListResult); ok {
+		return list.Drafts
+	}
+	return result
+}
+
+func (h *Handlers) handleApplyPlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
+	fields, author, response, err := pluginAuthoringContext(ctx, msg, h.pluginAuthorizer)
+	if response != nil || err != nil {
+		return response, err
+	}
+	if err := pluginAllowFields(fields, "requestId", "id", "draft", "digest", "baseSelection"); err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	requestID, err := pluginStringField(fields, "requestId", true)
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	id, err := pluginStringField(fields, "id", true)
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	draft, err := pluginPositiveIntField(fields, "draft")
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	digest, err := pluginStringField(fields, "digest", true)
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	baseSelection, err := pluginSelectionField(fields)
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	result, callErr := h.pluginCards.Apply(ctx, author, plugins.CardApplyRequest{
+		RequestID: requestID, ID: id, Draft: draft, Digest: digest, BaseSelection: baseSelection,
+	})
+	return h.pluginDraftResponse(msg, result, callErr)
+}
+
+func (h *Handlers) handleRollbackPlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
+	fields, author, response, err := pluginAuthoringContext(ctx, msg, h.pluginAuthorizer)
+	if response != nil || err != nil {
+		return response, err
+	}
+	if err := pluginAllowFields(fields, "requestId", "id", "baseSelection"); err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	requestID, err := pluginStringField(fields, "requestId", true)
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	id, err := pluginStringField(fields, "id", true)
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	baseSelection, err := pluginSelectionField(fields)
+	if err != nil {
+		return canvasBadRequest(msg, err.Error())
+	}
+	result, callErr := h.pluginCards.Rollback(author, plugins.CardRollbackRequest{
+		RequestID: requestID, ID: id, BaseSelection: baseSelection,
+	})
 	return h.pluginDraftResponse(msg, result, callErr)
 }
 
@@ -179,25 +277,49 @@ func pluginStringField(fields map[string]json.RawMessage, name string, required 
 }
 
 func pluginBaseDraftField(fields map[string]json.RawMessage) (int64, error) {
-	raw, present := fields["baseDraft"]
+	return pluginPositiveIntField(fields, "baseDraft")
+}
+
+func pluginPositiveIntField(fields map[string]json.RawMessage, name string) (int64, error) {
+	value, err := pluginWholeNumberField(fields, name)
+	if err != nil {
+		return 0, err
+	}
+	parsed, parseErr := strconv.ParseInt(value.String(), 10, 64)
+	if parseErr != nil || parsed < 1 {
+		return 0, fmt.Errorf("%s must be a positive integer", name)
+	}
+	return parsed, nil
+}
+
+func pluginSelectionField(fields map[string]json.RawMessage) (uint64, error) {
+	value, err := pluginWholeNumberField(fields, "baseSelection")
+	if err != nil {
+		return 0, err
+	}
+	parsed, parseErr := strconv.ParseUint(value.String(), 10, 64)
+	if parseErr != nil {
+		return 0, errors.New("baseSelection must be a non-negative integer")
+	}
+	return parsed, nil
+}
+
+func pluginWholeNumberField(fields map[string]json.RawMessage, name string) (json.Number, error) {
+	raw, present := fields[name]
 	if !present || string(raw) == jsonNull {
-		return 0, errors.New("baseDraft is required")
+		return "", fmt.Errorf("%s is required", name)
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
 	var value any
 	if err := decoder.Decode(&value); err != nil {
-		return 0, errors.New("baseDraft must be a positive integer")
+		return "", fmt.Errorf("%s must be a whole number", name)
 	}
 	number, ok := value.(json.Number)
 	if !ok {
-		return 0, errors.New("baseDraft must be a positive integer")
+		return "", fmt.Errorf("%s must be a whole number", name)
 	}
-	revision, err := number.Int64()
-	if err != nil || revision < 1 {
-		return 0, errors.New("baseDraft must be a positive integer")
-	}
-	return revision, nil
+	return number, nil
 }
 
 func (h *Handlers) pluginDraftResponse(msg *ws.Message, result any, operationErr error) (*ws.Message, error) {

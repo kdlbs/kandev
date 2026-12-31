@@ -54,6 +54,9 @@ type userStateCleanupStore interface {
 //     going through Service's error-wrapping Get).
 type Service struct {
 	dataViews DataViewSource // browser host.dataV1 reads
+	cards     *CardStore     // private chat cards
+	// cardsLocalAllowed lets the sign-in-off identity see cards.
+	cardsLocalAllowed bool
 
 	uiOnly                                uiLifecycle
 	recoverSSHClone                       sshCloneRecovery
