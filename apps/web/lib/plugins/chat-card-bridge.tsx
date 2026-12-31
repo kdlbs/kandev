@@ -26,7 +26,7 @@ export function ChatCardBridge() {
   }, [store, client, authenticated, account, workspaceId]);
   useEffect(() => {
     setChatCardConnected(connected);
-  }, [connected]);
+  }, [store, client, authenticated, account, workspaceId, connected]);
   useEffect(() => {
     updateChatCardPageNav(snapshot, { account, workspaceId });
   }, [account, snapshot, workspaceId]);
