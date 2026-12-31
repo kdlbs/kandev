@@ -118,7 +118,9 @@ These options do not limit the writable layer, workspace, other bind mounts, or 
 
 ### Finished processes
 
-Kandev creates Docker containers with an init process, like `docker run --init`. It cleans up finished processes whose parent is gone, so they do not fill the container's process limit. Docker Engine normally includes the `docker-init` program for this. Podman needs `catatonit` on its host. Existing containers keep the init setting they were created with. If a container was created without an init, reset its task environment to get one.
+Kandev creates Docker containers with an init process, like `docker run --init`. It cleans up finished processes whose parent is gone, so they do not fill the container's process limit. Docker Engine normally includes the `docker-init` program for this. Podman needs `catatonit` on its host. If the host has no init program, new task containers fail to start, and Kandev does not retry without one.
+
+Existing containers keep the init setting they were created with. If a container was created without an init, reset its task environment to get one. A reset can remove the container and its workspace, so commit and push your work first.
 
 ## Task memory limit
 

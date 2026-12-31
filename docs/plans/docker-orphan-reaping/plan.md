@@ -101,6 +101,7 @@ CI runs the rest of the `containers` project, including Remote Docker.
 - `remote-docker-task.spec.ts` in the `containers` project: 4 passed. It has no orphan check.
 - `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, and `git diff --check` all passed.
 - After the rebase onto `main` 7bf0bb7c590f, `pnpm install --frozen-lockfile`, the full Docker package test and all of `docker-launch.spec.ts` with a full build passed again: 13 passed, one skipped.
+- After the review corrections to the public documentation, both passed again with the same counts. An earlier `--no-build` run failed because its binaries were built before the last commit.
 
 ## Risks
 

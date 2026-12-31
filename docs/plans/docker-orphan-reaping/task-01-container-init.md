@@ -236,6 +236,53 @@ None.
     "sha256": {
       "docs/plans/docker-orphan-reaping/evidence/docker-launch-e2e-rebased.txt": "056b37985715206fd007202b02fe590a8c55c78f91ff8aea7be0bf9b059a2d00"
     }
+  },
+  {
+    "id": "host-config-init",
+    "attempt": 5,
+    "revision": "3a96a2254b23 with the public documentation correction",
+    "digest": "61fac6fefc9dad11b50b439731ab388d7d654a203e6e4de0f6f5f34f899769b0",
+    "command": "go test -trimpath ./internal/agent/docker -count=1",
+    "observed": "The complete Docker package test passed.",
+    "resolution": "Repeated after the review corrections to the public documentation.",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/docker-orphan-reaping/evidence/review-docs-recheck.txt"
+    ],
+    "sha256": {
+      "docs/plans/docker-orphan-reaping/evidence/review-docs-recheck.txt": "e93f69c67418bcf8b430d54f609f8220e76bd5ec48e4eefac580b3c8c46e4f0c"
+    }
+  },
+  {
+    "id": "orphans-reaped",
+    "attempt": 4,
+    "revision": "3a96a2254b23 with the public documentation correction",
+    "digest": "61fac6fefc9dad11b50b439731ab388d7d654a203e6e4de0f6f5f34f899769b0",
+    "command": "pnpm e2e:run --no-build --project containers tests/docker/docker-launch.spec.ts",
+    "observed": "13 failed and 1 skipped. The reused binaries carried an older commit than HEAD, so no container was started.",
+    "verdict": "fail",
+    "evidence": [
+      "docs/plans/docker-orphan-reaping/evidence/review-docs-recheck.txt"
+    ],
+    "sha256": {
+      "docs/plans/docker-orphan-reaping/evidence/review-docs-recheck.txt": "e93f69c67418bcf8b430d54f609f8220e76bd5ec48e4eefac580b3c8c46e4f0c"
+    }
+  },
+  {
+    "id": "orphans-reaped",
+    "attempt": 5,
+    "revision": "3a96a2254b23 with the public documentation correction",
+    "digest": "61fac6fefc9dad11b50b439731ab388d7d654a203e6e4de0f6f5f34f899769b0",
+    "command": "pnpm e2e:run --project containers tests/docker/docker-launch.spec.ts --max-failures=2",
+    "observed": "13 passed and 1 skipped (existing fixme).",
+    "resolution": "Rebuilt the binaries at the current commit.",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/docker-orphan-reaping/evidence/review-docs-recheck.txt"
+    ],
+    "sha256": {
+      "docs/plans/docker-orphan-reaping/evidence/review-docs-recheck.txt": "e93f69c67418bcf8b430d54f609f8220e76bd5ec48e4eefac580b3c8c46e4f0c"
+    }
   }
 ]
 ```
