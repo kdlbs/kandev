@@ -5,6 +5,7 @@ const ALL_FIXTURES = [DELIVERY_FIXTURE, SEND_NOW_FIXTURE, SSO_FIXTURE];
 
 const AUDITED_SPEC_FIXTURES = new Map([
   ["tests/plugins/ui-only.spec.ts", []],
+  ["tests/plugins/card-kit.spec.ts", []],
   ["tests/auth/chat-plugin-tasks-card.spec.ts", []],
   ["tests/auth/mobile-chat-plugin-tasks-card.spec.ts", []],
   ["tests/plugins/mobile-ui-only.spec.ts", []],

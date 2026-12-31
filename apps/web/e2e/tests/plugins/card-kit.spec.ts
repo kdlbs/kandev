@@ -1,0 +1,559 @@
+import fs from "node:fs";
+import path from "node:path";
+import {
+  expect,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
+import { backendFixture as test } from "../../fixtures/backend";
+import type { BackendContext } from "../../fixtures/backend";
+import {
+  applyDraftForApproval,
+  createSoloChat,
+  createSoloWorkspace,
+  getCardState,
+  openSoloHome,
+  seedSoloTasks,
+  setupSoloAdmin,
+  type SoloChat,
+} from "../../helpers/chat-plugin-solo";
+
+const ADMIN = {
+  email: "card-kit-browser@demo.dev",
+  password: "adminpass123",
+  displayName: "Card Kit Owner",
+};
+
+type CardKitState = {
+  backend: BackendContext;
+  desktopContext: BrowserContext;
+  phoneContext: BrowserContext;
+  desktopPage: Page;
+  phonePage: Page;
+  workspaceId: string;
+  profileId: string;
+  board: SoloChat;
+  todo?: SoloChat;
+  notes?: SoloChat;
+  summary?: SoloChat;
+};
+
+type Theme = "light" | "dark";
+type DeviceName = "desktop" | "phone";
+
+let shared: CardKitState | undefined;
+
+function screenshotDirectory(): string {
+  const configured = process.env.KANDEV_E2E_SCREENSHOT_DIR;
+  if (!configured) throw new Error("KANDEV_E2E_SCREENSHOT_DIR must name the screenshot directory");
+  const directory = path.resolve(configured);
+  fs.mkdirSync(directory, { recursive: true });
+  return directory;
+}
+
+function deferred(): { promise: Promise<void>; resolve: () => void; isResolved: () => boolean } {
+  let resolved = false;
+  let resolve!: () => void;
+  const promise = new Promise<void>((complete) => {
+    resolve = () => {
+      resolved = true;
+      complete();
+    };
+  });
+  return { promise, resolve, isResolved: () => resolved };
+}
+
+function requiredState(): CardKitState {
+  if (!shared) throw new Error("card kit browser state was not initialized");
+  return shared;
+}
+
+async function newBrowserState(browser: Browser, backend: BackendContext): Promise<CardKitState> {
+  await backend.restart({
+    KANDEV_FEATURES_AUTH: "true",
+    KANDEV_DATABASE_PATH: path.join(backend.tmpDir, "card-kit-browser.db"),
+  });
+  const desktopContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await desktopContext.addInitScript(() => {
+    localStorage.setItem("kandev.onboarding.completed", "true");
+    localStorage.setItem("theme", "light");
+  });
+  await setupSoloAdmin(desktopContext, backend, ADMIN);
+  const workspace = await createSoloWorkspace(desktopContext, backend, "Card kit browser");
+  await seedSoloTasks(desktopContext, backend, workspace.workspaceId, []);
+  const board = await createSoloChat(
+    desktopContext,
+    backend,
+    workspace.workspaceId,
+    workspace.profileId,
+    { recipe: "board", title: "Task board" },
+  );
+  const phoneContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+    storageState: await desktopContext.storageState(),
+  });
+  await phoneContext.addInitScript(() => {
+    localStorage.setItem("kandev.onboarding.completed", "true");
+  });
+  const desktopPage = await openSoloHome(desktopContext, backend, workspace.workspaceId);
+  const phonePage = await phoneContext.newPage();
+  await phonePage.goto(`${backend.frontendUrl}/?workspaceId=${workspace.workspaceId}`);
+  await expect(phonePage.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
+  desktopPage.setDefaultTimeout(5_000);
+  phonePage.setDefaultTimeout(5_000);
+  desktopPage.setDefaultNavigationTimeout(15_000);
+  phonePage.setDefaultNavigationTimeout(15_000);
+  return {
+    backend,
+    desktopContext,
+    phoneContext,
+    desktopPage,
+    phonePage,
+    workspaceId: workspace.workspaceId,
+    profileId: workspace.profileId,
+    board,
+  };
+}
+
+async function setTheme(page: Page, device: DeviceName, theme: Theme): Promise<void> {
+  const dark = await page.evaluate(() => document.documentElement.classList.contains("dark"));
+  if (dark !== (theme === "dark")) {
+    const target = theme === "dark" ? "Switch to Dark Mode" : "Switch to Light Mode";
+    if (device === "phone") {
+      await page.getByTestId("app-nav-trigger").tap();
+      await page.getByTestId("mobile-theme-toggle-button").tap();
+      await page.keyboard.press("Escape");
+    } else {
+      await page.getByRole("button", { name: target, exact: true }).click();
+    }
+  }
+  await page.waitForFunction(
+    (requested) => document.documentElement.classList.contains("dark") === (requested === "dark"),
+    theme,
+  );
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+}
+
+async function cardPanel(page: Page, title: string, device: DeviceName): Promise<Locator> {
+  if (device === "desktop") {
+    const panel = page.getByTestId("chat-card-panel").filter({ hasText: title }).first();
+    await expect(panel).toBeVisible();
+    return panel;
+  }
+  const approvalPanel = page.getByTestId("chat-card-panel").filter({ hasText: title }).first();
+  if (await approvalPanel.isVisible()) return approvalPanel;
+  const fullView = page.getByTestId("chat-card-full-view");
+  if (await fullView.isVisible()) {
+    const current = fullView.getByTestId("chat-card-panel").filter({ hasText: title }).first();
+    if (await current.isVisible()) return current;
+    await page.keyboard.press("Escape");
+  }
+  const row = page.getByTestId("chat-card-row").filter({ hasText: title }).first();
+  await expect(row).toBeVisible();
+  await row.tap();
+  await expect(fullView).toBeVisible();
+  const panel = fullView.getByTestId("chat-card-panel").filter({ hasText: title }).first();
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+async function reopenPhonePage(state: CardKitState): Promise<void> {
+  if (!state.phonePage.isClosed()) await state.phonePage.close();
+  const page = await state.phoneContext.newPage();
+  await page.goto(`${state.backend.frontendUrl}/?workspaceId=${state.workspaceId}`);
+  await expect(page.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
+  page.setDefaultTimeout(5_000);
+  page.setDefaultNavigationTimeout(15_000);
+  state.phonePage = page;
+}
+
+async function capturePanel(
+  page: Page,
+  panel: Locator,
+  device: DeviceName,
+  name: string,
+): Promise<void> {
+  const directory = screenshotDirectory();
+  const width = device === "phone" ? 390 : 1440;
+  for (const theme of ["light", "dark"] as const) {
+    await setTheme(page, device, theme);
+    await panel.screenshot({
+      path: path.join(directory, `${device}-${width}-${theme}-${name}.png`),
+      animations: "disabled",
+    });
+  }
+  if (device === "phone") {
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true);
+  }
+}
+
+async function activate(page: Page, device: DeviceName, control: Locator): Promise<void> {
+  if (device === "phone") await control.tap();
+  else await control.click();
+}
+
+async function allowCard(panel: Locator, page: Page, device: DeviceName): Promise<void> {
+  await activate(page, device, panel.getByRole("button", { name: "Allow", exact: true }));
+}
+
+async function expectSavedValue(
+  state: CardKitState,
+  chat: SoloChat,
+  key: string,
+  expected: unknown,
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const current = await getCardState(state.desktopContext, state.backend, state.workspaceId);
+        return current.cards?.find((card) => card.id === chat.draftId)?.saved?.[key];
+      },
+      { timeout: 15_000 },
+    )
+    .toEqual(expected);
+}
+
+async function workspaceTask(
+  state: CardKitState,
+  title: string,
+): Promise<{ id: string; workflow_step_id?: string } | undefined> {
+  const response = await state.desktopContext.request.get(
+    `${state.backend.baseUrl}/api/v1/workspaces/${state.workspaceId}/tasks`,
+  );
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const body = (await response.json()) as {
+    tasks: Array<{ id: string; title: string; workflow_step_id?: string }>;
+  };
+  return body.tasks.find((task) => task.title === title);
+}
+
+async function waitForLiveCard(state: CardKitState, chat: SoloChat, title: string): Promise<void> {
+  let observed = "no state";
+  try {
+    await expect
+      .poll(
+        async () => {
+          const current = await getCardState(
+            state.desktopContext,
+            state.backend,
+            state.workspaceId,
+          );
+          observed = JSON.stringify(current);
+          const card = current.cards?.find((entry) => entry.id === chat.draftId) ?? current;
+          return Boolean(card.card?.title === title && !card.pending);
+        },
+        { timeout: 8_000, message: `${title} should be live after Allow` },
+      )
+      .toBe(true);
+  } catch (error) {
+    throw new Error(`${title} did not become live. Last card state: ${observed}`, { cause: error });
+  }
+}
+
+async function prepareCard(
+  state: CardKitState,
+  recipe: "todo" | "notes" | "summary",
+  title: string,
+): Promise<SoloChat> {
+  const chat = await createSoloChat(
+    state.desktopContext,
+    state.backend,
+    state.workspaceId,
+    state.profileId,
+    { recipe, title },
+  );
+  await applyDraftForApproval(state.desktopPage, state.backend, chat, title, chat.source);
+  return chat;
+}
+
+test.describe.serial("home card kit browser journeys", () => {
+  test.beforeAll(async ({ browser, backend }) => {
+    test.setTimeout(180_000);
+    shared = await newBrowserState(browser, backend);
+  });
+
+  test.afterAll(async () => {
+    if (!shared) return;
+    await shared.desktopContext.close();
+    await shared.phoneContext.close();
+    await shared.backend.restart();
+    shared = undefined;
+  });
+
+  test("shows task abilities and an empty board before any task action", async () => {
+    test.setTimeout(120_000);
+    const state = requiredState();
+    const boardChat = state.board;
+    await applyDraftForApproval(
+      state.desktopPage,
+      state.backend,
+      boardChat,
+      "Task board",
+      boardChat.source,
+    );
+    const desktopPanel = await cardPanel(state.desktopPage, "Task board", "desktop");
+    const phonePanel = await cardPanel(state.phonePage, "Task board", "phone");
+    await expect(
+      desktopPanel.getByText("Read your tasks and workflows in this workspace.", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      desktopPanel.getByText(
+        "Create and move tasks. Moving a task can start its agent, as the step is set up.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(phonePanel.getByRole("button", { name: "Allow", exact: true })).toBeVisible();
+    await capturePanel(state.desktopPage, desktopPanel, "desktop", "allow");
+    await capturePanel(state.phonePage, phonePanel, "phone", "allow");
+
+    await state.phonePage.close();
+    await allowCard(desktopPanel, state.desktopPage, "desktop");
+    await waitForLiveCard(state, boardChat, "Task board");
+    await expect(desktopPanel.getByText("No tasks", { exact: true })).toBeVisible();
+    await expect(
+      desktopPanel.getByRole("button", { name: "Add task", exact: true }),
+    ).toBeDisabled();
+    await capturePanel(state.desktopPage, desktopPanel, "desktop", "board-empty");
+    await reopenPhonePage(state);
+    const mobileBoard = await cardPanel(state.phonePage, "Task board", "phone");
+    await expect(mobileBoard.getByText("No tasks", { exact: true })).toBeVisible();
+    await capturePanel(state.phonePage, mobileBoard, "phone", "board-empty");
+  });
+
+  test("keeps to-do values after refresh and card Undo, and retains failed edits", async () => {
+    test.setTimeout(180_000);
+    const state = requiredState();
+    const todo = await prepareCard(state, "todo", "Daily to-dos");
+    state.todo = todo;
+    const desktopPanel = await cardPanel(state.desktopPage, "Daily to-dos", "desktop");
+    await state.phonePage.close();
+    await allowCard(desktopPanel, state.desktopPage, "desktop");
+    await waitForLiveCard(state, todo, "Daily to-dos");
+    await expect(desktopPanel.getByText("No to-dos yet", { exact: true })).toBeVisible();
+    await reopenPhonePage(state);
+    const livePhoneTodo = await cardPanel(state.phonePage, "Daily to-dos", "phone");
+    await capturePanel(state.desktopPage, desktopPanel, "desktop", "todo-empty");
+    await capturePanel(state.phonePage, livePhoneTodo, "phone", "todo-empty");
+
+    await desktopPanel.getByRole("textbox", { name: "To-do" }).fill("Buy milk");
+    await activate(state.desktopPage, "desktop", desktopPanel.getByRole("button", { name: "Add" }));
+    await expect(desktopPanel.getByRole("checkbox", { name: "Buy milk" })).toBeVisible();
+    await desktopPanel.getByRole("textbox", { name: "To-do" }).fill("Call Sam");
+    await activate(state.desktopPage, "desktop", desktopPanel.getByRole("button", { name: "Add" }));
+    await expect(desktopPanel.getByRole("checkbox", { name: "Call Sam" })).toBeVisible();
+    const savedTodo = {
+      items: [
+        { id: "1", text: "Buy milk", done: false },
+        { id: "2", text: "Call Sam", done: false },
+      ],
+      nextId: 3,
+    };
+    await expectSavedValue(state, todo, "todo.items", savedTodo);
+    const phoneTodo = await cardPanel(state.phonePage, "Daily to-dos", "phone");
+    await expect(phoneTodo.getByRole("checkbox", { name: "Buy milk" })).toBeVisible();
+    await activate(state.phonePage, "phone", phoneTodo.getByRole("checkbox", { name: "Buy milk" }));
+    await expect(desktopPanel.getByText("1 of 2 done", { exact: true })).toBeVisible();
+    await capturePanel(state.desktopPage, desktopPanel, "desktop", "todo-filled");
+    await capturePanel(state.phonePage, phoneTodo, "phone", "todo-filled");
+
+    const secondTab = await openSoloHome(state.desktopContext, state.backend, state.workspaceId);
+    secondTab.setDefaultTimeout(5_000);
+    const secondTabTodo = await cardPanel(secondTab, "Daily to-dos", "desktop");
+    await expect(secondTabTodo.getByRole("checkbox", { name: "Buy milk" })).toBeVisible();
+    await expect(secondTabTodo.getByText("1 of 2 done", { exact: true })).toBeVisible();
+    await secondTab.close();
+
+    await reopenPhonePage(state);
+    const removeItem = desktopPanel.getByRole("button", { name: "Remove" }).nth(1);
+    await activate(state.desktopPage, "desktop", removeItem);
+    await expect(desktopPanel.getByRole("checkbox", { name: "Call Sam" })).toHaveCount(0);
+    await desktopPanel.getByRole("button", { name: "Card actions" }).click();
+    await state.desktopPage.getByRole("menuitem", { name: "Remove" }).click();
+    await expect(state.desktopPage.getByText("Card removed", { exact: true })).toBeVisible();
+    const removedPanel = state.desktopPage
+      .getByTestId("chat-card-panel")
+      .filter({ hasText: "Card removed" })
+      .first();
+    await state.phonePage.close();
+    await removedPanel.getByRole("button", { name: "Undo" }).click();
+    await waitForLiveCard(state, todo, "Daily to-dos");
+    await reopenPhonePage(state);
+    const restoredPanel = await cardPanel(state.desktopPage, "Daily to-dos", "desktop");
+    await expect(restoredPanel.getByRole("checkbox", { name: "Buy milk" })).toBeVisible();
+    await expect(restoredPanel.getByRole("checkbox", { name: "Call Sam" })).toHaveCount(0);
+
+    await failTodoSave(state.desktopPage, restoredPanel, "Call Sam", "desktop");
+    const restoredPhone = await cardPanel(state.phonePage, "Daily to-dos", "phone");
+    await failTodoSave(state.phonePage, restoredPhone, "Buy milk", "phone");
+  });
+
+  test("shows board create pending, task rows and failed move on desktop and phone", async () => {
+    test.setTimeout(180_000);
+    const state = requiredState();
+    const desktopPanel = await cardPanel(state.desktopPage, "Task board", "desktop");
+    await withPendingCreate(state.desktopPage, desktopPanel, "Fix login", "desktop", () =>
+      capturePanel(state.desktopPage, desktopPanel, "desktop", "board-adding"),
+    );
+    await expect(desktopPanel.getByText("Fix login", { exact: true })).toBeVisible();
+    const phonePanel = await cardPanel(state.phonePage, "Task board", "phone");
+    await expect(phonePanel.getByText("Fix login", { exact: true })).toBeVisible();
+    const taskBeforeMove = await workspaceTask(state, "Fix login");
+    expect(taskBeforeMove?.workflow_step_id).toBeTruthy();
+    await activate(
+      state.desktopPage,
+      "desktop",
+      desktopPanel.getByRole("button", { name: "Next step", exact: true }).first(),
+    );
+    await expect
+      .poll(async () => (await workspaceTask(state, "Fix login"))?.workflow_step_id, {
+        timeout: 10_000,
+      })
+      .not.toBe(taskBeforeMove?.workflow_step_id);
+    await capturePanel(state.desktopPage, desktopPanel, "desktop", "board-tasks");
+    await capturePanel(state.phonePage, phonePanel, "phone", "board-tasks");
+
+    await withPendingCreate(state.phonePage, phonePanel, "Review queue", "phone", () =>
+      capturePanel(state.phonePage, phonePanel, "phone", "board-adding"),
+    );
+    await expect(phonePanel.getByText("Review queue", { exact: true })).toBeVisible();
+    await capturePanel(state.desktopPage, desktopPanel, "desktop", "board-tasks");
+    await capturePanel(state.phonePage, phonePanel, "phone", "board-tasks");
+
+    await failBoardMove(state.desktopPage, desktopPanel, "desktop");
+    await failBoardMove(state.phonePage, phonePanel, "phone");
+  });
+
+  test("preserves the latest note through a slow save and renders the summary", async () => {
+    test.setTimeout(180_000);
+    const state = requiredState();
+    const notes = await prepareCard(state, "notes", "Project notes");
+    state.notes = notes;
+    const desktopNotes = await cardPanel(state.desktopPage, "Project notes", "desktop");
+    await reopenPhonePage(state);
+    await state.phonePage.close();
+    await allowCard(desktopNotes, state.desktopPage, "desktop");
+    await waitForLiveCard(state, notes, "Project notes");
+    await reopenPhonePage(state);
+    const phoneNotes = await cardPanel(state.phonePage, "Project notes", "phone");
+    await expect(desktopNotes.getByRole("textbox", { name: "Notes" })).toBeVisible();
+
+    const noteRequestSeen = deferred();
+    const releaseNoteRequest = deferred();
+    let blocked = false;
+    await state.desktopPage.route("**/api/plugins/chat-card/v1/data", async (route) => {
+      if (!blocked && route.request().method() === "POST") {
+        blocked = true;
+        noteRequestSeen.resolve();
+        await releaseNoteRequest.promise;
+      }
+      await route.continue();
+    });
+    const noteField = desktopNotes.getByRole("textbox", { name: "Notes" });
+    try {
+      await noteField.fill("First draft");
+      await expect.poll(noteRequestSeen.isResolved, { timeout: 5_000 }).toBe(true);
+      await noteRequestSeen.promise;
+      await noteField.fill("Latest note stays here");
+      await expect(noteField).toHaveValue("Latest note stays here");
+      expect(await noteField.evaluate((element) => element === document.activeElement)).toBe(true);
+    } finally {
+      releaseNoteRequest.resolve();
+    }
+    await expectSavedValue(state, notes, "notes.text", "Latest note stays here");
+    await expect(noteField).toHaveValue("Latest note stays here");
+    await capturePanel(state.desktopPage, desktopNotes, "desktop", "notes");
+    await expect(phoneNotes.getByRole("textbox", { name: "Notes" })).toHaveValue(
+      "Latest note stays here",
+    );
+    await capturePanel(state.phonePage, phoneNotes, "phone", "notes");
+
+    const summary = await prepareCard(state, "summary", "Task summary");
+    state.summary = summary;
+    const summaryPanel = await cardPanel(state.desktopPage, "Task summary", "desktop");
+    await state.phonePage.close();
+    await allowCard(summaryPanel, state.desktopPage, "desktop");
+    await waitForLiveCard(state, summary, "Task summary");
+    await expect(summaryPanel.getByText("Total tasks", { exact: true })).toBeVisible();
+    await capturePanel(state.desktopPage, summaryPanel, "desktop", "summary");
+    await reopenPhonePage(state);
+    const phoneSummary = await cardPanel(state.phonePage, "Task summary", "phone");
+    await expect(phoneSummary.getByText("Total tasks", { exact: true })).toBeVisible();
+    await capturePanel(state.phonePage, phoneSummary, "phone", "summary");
+  });
+});
+
+async function withPendingCreate(
+  page: Page,
+  panel: Locator,
+  title: string,
+  device: DeviceName,
+  inspectPending: () => Promise<void>,
+): Promise<void> {
+  const requestSeen = deferred();
+  const releaseRequest = deferred();
+  const handler = async (route: import("@playwright/test").Route) => {
+    if (route.request().method() === "POST") {
+      requestSeen.resolve();
+      await releaseRequest.promise;
+    }
+    await route.continue();
+  };
+  await page.route("**/api/v1/tasks", handler);
+  try {
+    await panel.getByRole("textbox", { name: "New task" }).fill(title);
+    const submit = panel.getByRole("button", { name: "Add task", exact: true });
+    const submitPromise = activate(page, device, submit);
+    await expect.poll(requestSeen.isResolved, { timeout: 5_000 }).toBe(true);
+    await requestSeen.promise;
+    await expect(panel.getByRole("button", { name: "Adding…", exact: true })).toBeDisabled();
+    await inspectPending();
+    releaseRequest.resolve();
+    await submitPromise;
+  } finally {
+    releaseRequest.resolve();
+    await page.unroute("**/api/v1/tasks", handler);
+  }
+}
+
+async function failTodoSave(
+  page: Page,
+  panel: Locator,
+  item: string,
+  device: DeviceName,
+): Promise<void> {
+  await page.route("**/api/plugins/chat-card/v1/data", (route) =>
+    route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"offline"}' }),
+  );
+  const checkbox = panel.getByRole("checkbox", { name: item });
+  await activate(page, device, checkbox);
+  await expect(
+    panel.getByText("Could not save this value. It is still on the card.", { exact: true }),
+  ).toBeVisible();
+  await expect(checkbox).toHaveAttribute("aria-checked", "true");
+  await capturePanel(page, panel, device, "todo-save-error");
+  await page.unroute("**/api/plugins/chat-card/v1/data");
+}
+
+async function failBoardMove(page: Page, panel: Locator, device: DeviceName): Promise<void> {
+  await page.route("**/api/v1/tasks/*/move", (route) =>
+    route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"offline"}' }),
+  );
+  const firstMove = panel.getByRole("button", { name: "Next step", exact: true }).first();
+  await activate(page, device, firstMove);
+  await expect(
+    panel.getByText("The action could not be completed. Try again.", { exact: true }),
+  ).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Next step", exact: true })).toBeVisible();
+  await capturePanel(page, panel, device, "board-move-error");
+  await page.unroute("**/api/v1/tasks/*/move");
+}
