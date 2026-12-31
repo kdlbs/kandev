@@ -180,6 +180,54 @@ None.
         "visual": "Both cards and the missing-file message remain legible in the narrow chat layout."
       }
     }
+  },
+  {
+    "id": "reject-before-publish",
+    "attempt": 2,
+    "revision": "bc4284cb9ea9f47822d64877b89aadd565eb3400 (dirty)",
+    "digest": "abc50cbca2882db0dd31e880e57cdb25bedf8d39b0c884c22c4b19fd4d99137a",
+    "observed": "QA: mcp/server suite passes. Restored exact error text for no, one and several named repositories; no card, CSV read or backend request happens before rejection.",
+    "evidence": [
+      "apps/backend/internal/mcp/server/rich_output_files_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/mcp/server/rich_output_files_test.go": "15b4cca92d368b9ffc6558e995efb8a7a4676be238e20b12f7fe21af02703af2"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after the QA fixes changed the declared inputs."
+  },
+  {
+    "id": "deleted-after-publish",
+    "attempt": 2,
+    "revision": "bc4284cb9ea9f47822d64877b89aadd565eb3400 (dirty)",
+    "digest": "abc50cbca2882db0dd31e880e57cdb25bedf8d39b0c884c22c4b19fd4d99137a",
+    "observed": "QA: Codex specs pass on chromium and mobile-chrome; after reload the deleted file shows the missing-file message and the other image still renders.",
+    "evidence": [
+      "apps/web/e2e/tests/chat/codex-rich-output-helpers.ts"
+    ],
+    "sha256": {
+      "apps/web/.pr-assets-history/plan-review-evidence/03-desktop-deleted-file.png": "0ca1bdd715cffc9c27794cfa0928e2f3f2cd8b40d0d918e9ba5ff6e1a2d31f0d",
+      "apps/web/.pr-assets-history/plan-review-evidence/03-phone-deleted-file.png": "fc04ba2fdc98789a8c89389715597c95a42fb0a28446b95316510cc906d0665f",
+      "apps/web/e2e/tests/chat/codex-rich-output-helpers.ts": "bb55dd91cc0b681c542bc446f8247422c9a5e9a3e007d236e7816d16285e4daf"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/deleted-file": {
+        "capture": "apps/web/.pr-assets-history/plan-review-evidence/03-desktop-deleted-file.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One card holds both files and the missing one has a single plain message.",
+        "visual_verdict": "pass",
+        "visual": "Message is aligned with the card content and nothing is clipped."
+      },
+      "phone/deleted-file": {
+        "capture": "apps/web/.pr-assets-history/plan-review-evidence/03-phone-deleted-file.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Same controls as other phone cards, with one missing-file message.",
+        "visual_verdict": "pass",
+        "visual": "Titles, paths and message are legible; actions wrap to their own row."
+      }
+    },
+    "resolution": "Repeated after the QA fixes changed the declared inputs."
   }
 ]
 ```

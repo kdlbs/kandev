@@ -283,6 +283,98 @@ Task 01, which introduces the error that this order extends.
         "visual": "The filename, preview, and actions fit the phone layout and remain legible."
       }
     }
+  },
+  {
+    "id": "save-stays-out-of-checkout",
+    "attempt": 2,
+    "revision": "bc4284cb9ea9f47822d64877b89aadd565eb3400 (dirty)",
+    "digest": "f65422419a584b964933cbf91070d708290308012a8dd6d6aaa02de74797ad65",
+    "observed": "QA: single-repository saves stay rejected without checkout writes. Fixed a regression that also rejected saves from the task root of a multi-repository task.",
+    "evidence": [
+      "apps/backend/internal/agentctl/server/process/workspace_task_artifacts_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/agentctl/server/process/workspace_task_artifacts_test.go": "15f8d1983231358b3cb61a5d48245664672987ca72e427550842ee77abc17072"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after the QA fixes changed the declared inputs."
+  },
+  {
+    "id": "artifact-readers",
+    "attempt": 2,
+    "revision": "bc4284cb9ea9f47822d64877b89aadd565eb3400 (dirty)",
+    "digest": "f65422419a584b964933cbf91070d708290308012a8dd6d6aaa02de74797ad65",
+    "observed": "QA: process and lifecycle tests pass. Fixed artifacts being reported as symlinks and a doubled slash being refused as traversal.",
+    "evidence": [
+      "apps/backend/internal/agentctl/server/process/workspace_task_artifacts_test.go",
+      "apps/backend/internal/agentctl/server/process/manager_file_preview_test.go",
+      "apps/backend/internal/agentctl/server/process/manager_rich_output_files_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/agentctl/server/process/manager_file_preview_test.go": "bc06d0c619bcb4e1231c8b08a93a23303e61f7f73caeedf46683f03be0729cbe",
+      "apps/backend/internal/agentctl/server/process/manager_rich_output_files_test.go": "aa45ce68d0bdca8581a6eaa15d563070fc3c155478831ebef0473d9e94a09c5d",
+      "apps/backend/internal/agentctl/server/process/workspace_task_artifacts_test.go": "15f8d1983231358b3cb61a5d48245664672987ca72e427550842ee77abc17072"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after the QA fixes changed the declared inputs."
+  },
+  {
+    "id": "path-guidance",
+    "attempt": 2,
+    "revision": "bc4284cb9ea9f47822d64877b89aadd565eb3400 (dirty)",
+    "digest": "f65422419a584b964933cbf91070d708290308012a8dd6d6aaa02de74797ad65",
+    "observed": "QA: instructions now tell agents to save in KANDEV_TASK_ARTIFACTS_DIR and preview by prefix, instead of saving in a relative folder. Catalog check, Vitest, Go prompt limits and sync tests pass.",
+    "evidence": [
+      "apps/web/lib/rich-output/guidance.test.ts",
+      "apps/backend/internal/mcp/server/sysprompt_sync_test.go",
+      "apps/backend/internal/sysprompt/builtin_packages_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/mcp/server/sysprompt_sync_test.go": "fba7b6d8e20aac0e0136960782b2c95c4d06ef41a4dc0fa89559c8d4427b0ed5",
+      "apps/backend/internal/sysprompt/builtin_packages_test.go": "27a14aa4c4f0f2ee671417b15ee8a76534193f71ac72050217ef96e289064393",
+      "apps/web/lib/rich-output/guidance.test.ts": "4737ccdbdce5b46706ddbc4f61ff086545443f4d50df0d09af4b9b5c6aef85d4"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after the QA fixes changed the declared inputs."
+  },
+  {
+    "id": "reject-then-show-artifact",
+    "attempt": 2,
+    "revision": "bc4284cb9ea9f47822d64877b89aadd565eb3400 (dirty)",
+    "digest": "f65422419a584b964933cbf91070d708290308012a8dd6d6aaa02de74797ad65",
+    "observed": "QA: chromium and mobile-chrome specs pass; one card before and after reload, Open file shows the image and no symlink label.",
+    "evidence": [
+      "apps/web/e2e/tests/chat/rich-output.spec.ts",
+      "apps/web/e2e/tests/chat/mobile-rich-output.spec.ts",
+      "apps/web/.pr-assets-history/plan-review-evidence/04-desktop-artifact-open.png",
+      "apps/web/.pr-assets-history/plan-review-evidence/04-phone-artifact-open.png"
+    ],
+    "sha256": {
+      "apps/web/.pr-assets-history/plan-review-evidence/04-desktop-artifact-open.png": "e70c8c99fbfb8210d2b1f15e3293992f7ad50a39e14fc36c4ea0338e8e67e623",
+      "apps/web/.pr-assets-history/plan-review-evidence/04-desktop-artifact-preview.png": "7c7f85e8b7f8ebbfd3d2f07a2ba56653148a690df00ad1ac9779c8a7c8e69f4d",
+      "apps/web/.pr-assets-history/plan-review-evidence/04-phone-artifact-open.png": "4c975173d24c6f27189d5f28ba47bbbf5b165c7e19e1537454166ea601108381",
+      "apps/web/.pr-assets-history/plan-review-evidence/04-phone-artifact-preview.png": "2340dc048c4795f3081df10697248b31bf3db90679c7cf88b9343d41ea3642f3",
+      "apps/web/e2e/tests/chat/mobile-rich-output.spec.ts": "042e1a84ae6527dd3b7bb422d070226027cf6cdeee96c27a0cdb111a78679a79",
+      "apps/web/e2e/tests/chat/rich-output.spec.ts": "d61809db9d0c544d0d5bfc9324c8a8e0ff9c535d6fcec81ec4c2af72c5f80ead"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/artifact-preview": {
+        "capture": "apps/web/.pr-assets-history/plan-review-evidence/04-desktop-artifact-preview.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Uses the existing file card with no new controls.",
+        "visual_verdict": "pass",
+        "visual": "Title, path, image and actions are clear and unclipped."
+      },
+      "phone/artifact-preview": {
+        "capture": "apps/web/.pr-assets-history/plan-review-evidence/04-phone-artifact-preview.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Uses the existing phone card with no new controls.",
+        "visual_verdict": "pass",
+        "visual": "Path truncates cleanly and actions stay reachable on their own row."
+      }
+    },
+    "resolution": "Repeated after the QA fixes changed the declared inputs."
   }
 ]
 ```

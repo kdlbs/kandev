@@ -749,7 +749,7 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 1024,
-                        "description": "Path from the session working directory or .kandev-artifacts/ in a marked task."
+                        "description": "Path from the session working directory. Use .kandev-artifacts/<name> for files in KANDEV_TASK_ARTIFACTS_DIR."
                       },
                       "repo": {
                         "type": "string",

@@ -326,4 +326,10 @@ test("mobile rejects a missing preview then persists a task artifact preview", a
   const viewer = testPage.getByTestId("mobile-file-viewer-panel");
   await expect(viewer).toBeVisible();
   await expect(viewer.locator("img")).toBeVisible();
+  await expect(viewer.getByTestId("symlink-indicator")).toHaveCount(0);
+  if (prCapture.capturing) {
+    await prCapture.screenshot("phone-task-artifact-open", {
+      caption: "Phone viewer with a task artifact",
+    });
+  }
 });

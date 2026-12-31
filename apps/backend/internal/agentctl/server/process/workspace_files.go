@@ -573,7 +573,7 @@ func (wt *WorkspaceTracker) withReadablePath(reqPath string, read func(path stri
 	}
 	if errors.Is(err, ErrFileNotFound) {
 		if artifactsPath, artifactErr := wt.resolveTaskArtifactPath(reqPath); artifactErr == nil {
-			return reqPath, read(artifactsPath)
+			return "", read(artifactsPath)
 		} else if !errors.Is(artifactErr, ErrFileNotFound) {
 			return "", artifactErr
 		}
@@ -604,7 +604,7 @@ func taskArtifactRelativePath(reqPath string) (string, bool) {
 	}
 	prefix := storageworkspaces.TaskArtifactsDirName + "/"
 	if strings.HasPrefix(normalized, prefix) {
-		return strings.TrimPrefix(normalized, prefix), true
+		return strings.TrimLeft(strings.TrimPrefix(normalized, prefix), "/"), true
 	}
 	return "", false
 }
@@ -655,11 +655,14 @@ func (wt *WorkspaceTracker) resolveTaskArtifactPath(reqPath string) (string, err
 	return realPath, nil
 }
 
+// taskArtifactWriteBlocked reports whether reqPath exists only through the
+// read fallback, where a write would create a new file in the checkout. A path
+// that exists in the workspace itself stays writable.
 func (wt *WorkspaceTracker) taskArtifactWriteBlocked(reqPath string) (bool, error) {
 	if _, artifactPath := taskArtifactRelativePath(reqPath); !artifactPath {
 		return false, nil
 	}
-	artifactTarget, err := wt.resolveTaskArtifactPath(reqPath)
+	_, err := wt.resolveTaskArtifactPath(reqPath)
 	if errors.Is(err, errPathTraversal) {
 		return false, err
 	}
@@ -668,9 +671,6 @@ func (wt *WorkspaceTracker) taskArtifactWriteBlocked(reqPath string) (bool, erro
 	}
 	workspacePath, err := wt.resolveSafePath(reqPath)
 	if err != nil {
-		return true, nil
-	}
-	if filepath.Clean(workspacePath) == filepath.Clean(artifactTarget) {
 		return true, nil
 	}
 	_, err = os.Stat(workspacePath)

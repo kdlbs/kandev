@@ -182,3 +182,30 @@ func TestRichOutputMissingFileErrorNamesAvailableTaskArtifacts(t *testing.T) {
 	require.True(t, result.IsError)
 	assert.Contains(t, resultTexts(result)[0], "Nothing was published. Paths start in the session working directory. Use .kandev-artifacts/ for task artifacts.")
 }
+
+func TestRichOutputMissingFileErrorExplainsRepo(t *testing.T) {
+	for _, tc := range []struct {
+		name, repo, want string
+		repos            []string
+	}{
+		{name: "no named repositories", want: "Check the path and send the preview again."},
+		{name: "repo set without named repositories", repo: "kandev", want: `This workspace has no named repositories. Omit "repo", check the path, and send the preview again.`},
+		{name: "one repository", repos: []string{"kandev"}, want: `This workspace has one repository: kandev. Set "repo" and send the preview again.`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			publisher := &fakeRichOutputFilePublisher{
+				enabled: true,
+				repos:   tc.repos,
+				files:   map[string]richOutputFileCheck{tc.repo + "\x00missing.png": {known: true}},
+			}
+			file := map[string]string{"id": "image", "path": "missing.png"}
+			if tc.repo != "" {
+				file["repo"] = tc.repo
+			}
+			result := callTool(t, newRichOutputFileServer(t, publisher, &testBackend{}), richOutputToolName, richOutputFileTestArgs(file))
+			require.True(t, result.IsError)
+			assert.Equal(t, []string{"File not found for element image. Nothing was published. Paths start in the session working directory. " + tc.want}, resultTexts(result))
+			assert.Empty(t, publisher.cards)
+		})
+	}
+}

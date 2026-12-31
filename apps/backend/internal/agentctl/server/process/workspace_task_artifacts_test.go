@@ -31,16 +31,19 @@ func TestTaskArtifactReadsStayWithinMarkedArtifactFolder(t *testing.T) {
 	artifactDir, tracker := taskArtifactTracker(t)
 	require.NoError(t, os.WriteFile(filepath.Join(artifactDir, "image.png"), []byte("artifact"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(tracker.workDir, "image.png"), []byte("checkout"), 0o600))
-	content, _, _, _, err := tracker.GetFileContent(".kandev-artifacts/image.png")
-	require.NoError(t, err)
-	require.Equal(t, "artifact", content)
+	for _, path := range []string{".kandev-artifacts/image.png", "./.kandev-artifacts//image.png"} {
+		content, _, _, linkTarget, err := tracker.GetFileContent(path)
+		require.NoError(t, err)
+		require.Equal(t, "artifact", content)
+		require.Empty(t, linkTarget, "an artifact is not a symlink")
+	}
 	file, _, err := tracker.OpenFileDownload(".kandev-artifacts/image.png")
 	require.NoError(t, err)
 	download, err := io.ReadAll(file)
 	require.NoError(t, err)
 	require.NoError(t, file.Close())
 	require.Equal(t, "artifact", string(download))
-	content, _, _, _, err = tracker.GetFileContent("image.png")
+	content, _, _, _, err := tracker.GetFileContent("image.png")
 	require.NoError(t, err)
 	require.Equal(t, "checkout", content)
 	_, _, _, _, err = tracker.GetFileContent(".kandev-artifacts/missing.png")
@@ -76,6 +79,18 @@ func TestTaskArtifactSaveIsRejectedWithoutCheckoutWrites(t *testing.T) {
 	content, err = os.ReadFile(checkout)
 	require.NoError(t, err)
 	require.Equal(t, "checkout", string(content))
+}
+
+func TestTaskArtifactSaveFromTaskRootWritesArtifact(t *testing.T) {
+	artifactDir, _ := taskArtifactTracker(t)
+	artifact := filepath.Join(artifactDir, "note.txt")
+	require.NoError(t, os.WriteFile(artifact, []byte("original"), 0o600))
+	tracker := NewWorkspaceTracker(filepath.Dir(artifactDir), newTestLogger(t))
+	_, _, err := tracker.ApplyFileDiff(context.Background(), ".kandev-artifacts/note.txt", "note.txt", "", "stale", stringPointer("replacement"))
+	require.NoError(t, err)
+	content, err := os.ReadFile(artifact)
+	require.NoError(t, err)
+	require.Equal(t, "replacement", string(content))
 }
 
 func TestTaskArtifactPrefixIsOrdinaryWorkspacePathWithoutArtifactFolder(t *testing.T) {

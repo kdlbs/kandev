@@ -457,4 +457,11 @@ test("rejects a missing preview then persists a task artifact preview", async ({
   await expect(
     testPage.locator('.dv-default-tab:has-text("task-artifact-preview.png")'),
   ).toBeVisible();
+  await expect(testPage.locator('img[alt*="task-artifact-preview.png"]').last()).toBeVisible();
+  await expect(testPage.getByTestId("symlink-indicator")).toHaveCount(0);
+  if (prCapture.capturing) {
+    await prCapture.screenshot("desktop-task-artifact-open", {
+      caption: "Desktop viewer with a task artifact",
+    });
+  }
 });

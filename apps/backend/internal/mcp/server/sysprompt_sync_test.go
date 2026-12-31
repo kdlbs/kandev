@@ -192,7 +192,7 @@ func TestRichOutputDocs_MakeExplicitAndCSVUseDiscoverable(t *testing.T) {
 			}
 			require.NotEmpty(t, richOutputLine)
 			assert.LessOrEqual(t, utf8.RuneCountInString(richOutputLine), 750)
-			assert.Contains(t, richOutputLine, "path with FilePreview")
+			assert.Contains(t, richOutputLine, "FilePreview path from cwd or .kandev-artifacts/")
 			if name == "task" {
 				for _, phrase := range []string{
 					"For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now",
@@ -202,7 +202,7 @@ func TestRichOutputDocs_MakeExplicitAndCSVUseDiscoverable(t *testing.T) {
 					"Label series with units",
 					"Otherwise prose or small Markdown tables",
 					"Kandev owns layout/styling",
-					"Screenshots: save in the workspace or .kandev-artifacts/",
+					"Screenshots: save in the workspace, or in $KANDEV_TASK_ARTIFACTS_DIR if set",
 				} {
 					assert.Contains(t, richOutputLine, phrase)
 				}
@@ -217,7 +217,7 @@ func TestRichOutputDocs_MakeExplicitAndCSVUseDiscoverable(t *testing.T) {
 				"version=2,catalog_version=1,spec.root/spec.elements",
 				"workspace CSV sources", "tool discovery", "No ASCII/SVG/HTML/separate app",
 				"small Markdown tables", "Kandev owns axes, legends, tooltips, layout", "Label series with units",
-				"Save screenshots in the workspace or .kandev-artifacts/",
+				"Save screenshots in the workspace, or $KANDEV_TASK_ARTIFACTS_DIR if set",
 			} {
 				assert.Contains(t, richOutputLine, phrase)
 			}
