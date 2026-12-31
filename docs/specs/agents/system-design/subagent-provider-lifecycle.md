@@ -278,18 +278,19 @@ settlement. Child calls keep nesting through the original `parentToolUseId`. `Se
 **Workload settlement and liveness isolation.** Initial prompt-end settlement of an async Claude
 subagent (`record.wasAsync && !record.backgroundWorkSettled`) attaches a typed terminal
 `streams.WorkloadRunObservation` (`WorkID: record.toolCallID`, `SourceCallID: record.toolCallID`,
-`Kind: subagent`, `State: completed`, non-nil `FinishedAt`, and subagent title) on
+`Kind: subagent`, `State: completed`, no `FinishedAt`, and subagent title) on
 `AgentEvent.BackgroundWork` and marks `record.backgroundWorkSettled = true`. In the orchestrator,
 `recordBackgroundWorkObservationFromToolPayload` prefers `payload.Data.BackgroundWork`, settling
-the single durable row to `completed` with `finished_at` set and publishing the committed
-projection. Meanwhile, `NormalizedPayload.BackgroundWork` remains unchanged so
+the single durable row to `completed` without `finished_at` and publishing the committed
+projection. The prompt end is not the subagent's finish, as the
+[trusted finish rule](background-work-timing.md#trusted-finish) explains. Meanwhile, `NormalizedPayload.BackgroundWork` remains unchanged so
 `isSubagentPresentationUpdate` continues preventing `trackBackgroundToolUpdate` from mutating
 in-memory `turnActivity` (`ActiveSubagentCount`, `foreground_activity`, or prompt admission).
 Resume (`SendMessage`) and post-resume re-settlement updates omit `AgentEvent.BackgroundWork` and
 stay presentation-only so they never reopen or duplicate durable rows. `buildObservationFromNormalized`
 also derives a subagent title fallback (`Description` -> `Name` -> `SubagentType`) when tool title
 and name are absent and sets `FinishedAt` on terminal normalized observations so foreground Claude
-subagents settle with `finished_at` set as well.
+subagents settle with the observed `finished_at`.
 
 ## Control labels
 

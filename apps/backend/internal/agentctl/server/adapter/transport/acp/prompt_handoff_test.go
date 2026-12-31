@@ -186,8 +186,8 @@ func TestClaudePromptEndAfterForegroundIdleWithoutTransferSettlesAsyncSubagent(t
 		t.Fatalf("un-transferred prompt end did not settle the async subagent: %+v", events)
 	}
 	if settled.BackgroundWork.State != streams.RunStateCompleted ||
-		settled.BackgroundWork.FinishedAt == nil {
-		t.Fatalf("settlement observation = %+v, want completed with finish time", settled.BackgroundWork)
+		settled.BackgroundWork.FinishedAt != nil {
+		t.Fatalf("settlement observation = %+v, want completed without a finish time", settled.BackgroundWork)
 	}
 	select {
 	case err := <-firstDone:

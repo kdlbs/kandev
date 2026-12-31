@@ -31,8 +31,8 @@ func TestCopilotNativeShellCompletion(t *testing.T) {
 	observation := settlement.BackgroundWork
 	if work == nil || !work.Ended || observation == nil ||
 		observation.State != streams.RunStateFailed ||
-		observation.ExitCode == nil || *observation.ExitCode != 3 {
-		t.Fatalf("native shell settlement = payload %+v observation %+v, want ended exit code 3", work, observation)
+		observation.ExitCode == nil || *observation.ExitCode != 3 || observation.FinishedAt == nil {
+		t.Fatalf("native shell settlement = payload %+v observation %+v, want ended exit code 3 with a finish time", work, observation)
 	}
 	output := settlement.NormalizedPayload.ShellExec().Output
 	if output == nil || output.ExitCode == nil || *output.ExitCode != 3 {

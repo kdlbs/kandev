@@ -38,6 +38,12 @@ export type SubagentWorkload = {
   finishedAt: string;
 };
 
+/**
+ * Claude reports when a foreground subagent ends. An async subagent settles at
+ * the end of its launching prompt, so its row has no finish time.
+ */
+export type SubagentLaunch = "foreground" | "async";
+
 async function subagentWorkloads(apiClient: BackgroundWorkApi, sessionId: string) {
   const { workloads } = await apiClient.listBackgroundWorkloads(sessionId);
   return workloads.filter((workload) => workload.kind === "subagent");
@@ -45,11 +51,12 @@ async function subagentWorkloads(apiClient: BackgroundWorkApi, sessionId: string
 
 /**
  * Asserts the durable projection keeps exactly one subagent row, keyed by the
- * launch tool call, and that it settled with a completion timestamp.
+ * launch tool call, and that only a foreground launch recorded a finish time.
  */
 export async function expectSingleCompletedSubagentWorkload(
   apiClient: BackgroundWorkApi,
   sessionId: string,
+  launch: SubagentLaunch,
 ): Promise<void> {
   await expect
     .poll(
@@ -65,14 +72,15 @@ export async function expectSingleCompletedSubagentWorkload(
         message: "expected exactly one completed subagent workload keyed by its launch tool call",
       },
     )
-    .toBe("completed|true|true");
+    .toBe(`completed|true|${launch === "foreground"}`);
 }
 
 export async function readSingleCompletedSubagentWorkload(
   apiClient: BackgroundWorkApi,
   sessionId: string,
+  launch: SubagentLaunch,
 ): Promise<SubagentWorkload> {
-  await expectSingleCompletedSubagentWorkload(apiClient, sessionId);
+  await expectSingleCompletedSubagentWorkload(apiClient, sessionId, launch);
   const rows = await subagentWorkloads(apiClient, sessionId);
   const row = rows[0];
   if (!row) throw new Error("completed subagent workload disappeared after the assertion");
@@ -86,7 +94,7 @@ export async function readSingleCompletedSubagentWorkload(
 
 /**
  * Asserts a resume or reload neither duplicates the subagent row nor rewrites
- * its original completion timestamp.
+ * its recorded finish, including an absent one.
  */
 export async function expectSubagentWorkloadPreserved(
   apiClient: BackgroundWorkApi,
@@ -104,7 +112,7 @@ export async function expectSubagentWorkloadPreserved(
           row.state,
           row.work_id === workload.workId,
           row.source_call_id === workload.sourceCallId,
-          row.finished_at === workload.finishedAt,
+          (row.finished_at ?? "") === workload.finishedAt,
         ].join("|");
       },
       {
@@ -336,7 +344,7 @@ export async function expectLateSubagentReadyAfterChild(
 
   fs.writeFileSync(signalFile, "release-late-child");
   await waitForPersistedLateChildMarker(apiClient, sessionId);
-  await expectSingleCompletedSubagentWorkload(apiClient, sessionId);
+  await expectSingleCompletedSubagentWorkload(apiClient, sessionId, "async");
   await expectReadyComposer(session, page);
   await openAgentRow(page, rows.first(), mobile);
   const detail = agentDetailSurface(page, mobile);
@@ -355,7 +363,7 @@ export async function expectLateSubagentReadyAfterChild(
   await expect(agentDetailSurface(page, mobile)).toContainText("echo late-child-marker", {
     timeout: 30_000,
   });
-  await expectSingleCompletedSubagentWorkload(apiClient, sessionId);
+  await expectSingleCompletedSubagentWorkload(apiClient, sessionId, "async");
   if (testInfo) {
     await page.screenshot({ path: testInfo.outputPath("late-subagent-reloaded.png") });
   }
@@ -461,7 +469,7 @@ export async function expectPromptReachesAgentDuringSubagentText(
   await closeAgentDetail(page, session, mobile);
 
   fs.writeFileSync(signalFile, "finish-streaming-child");
-  await expectSingleCompletedSubagentWorkload(apiClient, sessionId);
+  await expectSingleCompletedSubagentWorkload(apiClient, sessionId, "async");
   await expectReadyComposer(session, page);
   const lastStep = await latestStreamingChildStep(apiClient, sessionId);
   await page.reload();

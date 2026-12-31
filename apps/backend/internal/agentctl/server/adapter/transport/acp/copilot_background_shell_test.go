@@ -36,6 +36,7 @@ func copilotShellEvents(events []AgentEvent, toolCallID string) (launches, settl
 // commands, output, and identities replaced.
 // @covers AC-AGENTS-COPILOT-BACKGROUND-SHELLS-001.1
 // @covers AC-AGENTS-COPILOT-BACKGROUND-SHELLS-001.2
+// @covers AC-AGENTS-BACKGROUND-WORK-TIMING-001.4
 func TestCopilotBackgroundShellLifecycle(t *testing.T) {
 	a := newCopilotShellTestAdapter(t)
 	events := replayCopilotFixture(t, a, "copilot-background-shell.jsonl")
@@ -45,9 +46,10 @@ func TestCopilotBackgroundShellLifecycle(t *testing.T) {
 		launchID, command, status string
 		state                     streams.RunState
 		exitCode                  *int
+		finishObserved            bool
 	}{
-		{"launch-sync", "check-remote", toolStatusError, streams.RunStateFailed, &exitCode},
-		{"launch-async", "serve", toolStatusComplete, streams.RunStateInterrupted, nil},
+		{"launch-sync", "check-remote", toolStatusError, streams.RunStateFailed, &exitCode, false},
+		{"launch-async", "serve", toolStatusComplete, streams.RunStateInterrupted, nil, true},
 	} {
 		launches, settlements := copilotShellEvents(events, tc.launchID)
 		if len(launches) != 1 || len(settlements) != 1 {
@@ -66,6 +68,9 @@ func TestCopilotBackgroundShellLifecycle(t *testing.T) {
 		if (observation.ExitCode == nil) != (tc.exitCode == nil) ||
 			(tc.exitCode != nil && *observation.ExitCode != *tc.exitCode) {
 			t.Fatalf("%s: exit code = %v, want %v", tc.launchID, observation.ExitCode, tc.exitCode)
+		}
+		if (observation.FinishedAt != nil) != tc.finishObserved {
+			t.Fatalf("%s: finish = %v, want observed %t", tc.launchID, observation.FinishedAt, tc.finishObserved)
 		}
 		if tc.exitCode != nil {
 			output := settlements[0].NormalizedPayload.ShellExec().Output

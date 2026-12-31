@@ -5,6 +5,7 @@ import { watchWs, type WsWatcher } from "../../helpers/causal-waits";
 import { assertVerticalCentersAligned } from "../../helpers/layout-assertions";
 import { firstSessionId } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
+import { expectStartTime, readElapsedSeconds } from "./background-work-viewer-helpers";
 import { expectLiveJobSurvivesSnapshot } from "./background-work-snapshot.helpers";
 
 test("a live background job survives an older empty snapshot on a phone", async ({
@@ -189,6 +190,118 @@ test.describe("Background work viewer on a phone", () => {
     await testPage.getByTestId("background-work-overview-close").click();
     await expect(testPage.getByTestId("background-work-mobile-panel")).toHaveCount(0);
     await expect(editor).toHaveText("keep this draft while inspecting history");
+  });
+
+  // @covers AC-AGENTS-BACKGROUND-WORK-TIMING-001.1, AC-AGENTS-BACKGROUND-WORK-TIMING-001.2
+  // @covers AC-AGENTS-BACKGROUND-WORK-TIMING-001.3, AC-AGENTS-BACKGROUND-WORK-TIMING-001.6
+  test("phone rows and details show when jobs started and how long they ran", async ({
+    apiClient,
+    seedData,
+    testPage,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Phone background timing",
+      seedData.agentProfileId,
+      {
+        description: "phone background timing",
+        repository_ids: [seedData.repositoryId],
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+      },
+    );
+    const ws = watchWs(testPage);
+    await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    const sessionId = await firstSessionId(apiClient, task.id);
+    const runningStart = new Date(Date.now() - 134_000).toISOString();
+    const finishedStart = "2026-12-01T09:00:00Z";
+    for (const job of [
+      { work_id: RUNNING_ID, title: LONG_COMMAND, state: "running", started_at: runningStart },
+      {
+        work_id: COMPLETED_ID,
+        title: "Finished job",
+        state: "completed",
+        exit_code: 0,
+        started_at: finishedStart,
+        finished_at: "2026-12-01T09:03:05Z",
+      },
+    ]) {
+      const update = ws.waitForEvent("session.background_work.updated");
+      await apiClient.recordBackgroundWorkload(sessionId, {
+        ...job,
+        run_id: job.work_id,
+        kind: "shell",
+        capabilities: {
+          discovery: "snapshot",
+          output: "stream",
+          transcript: false,
+          parentage: false,
+          reasoning_summary: false,
+          attributable_usage: false,
+          actions: { stop: { supported: true, available: true } },
+        },
+        revision: 10,
+      });
+      await update;
+    }
+    await openBackgroundWorkFromPanels(testPage);
+
+    const surface = testPage.getByTestId("background-work-mobile-surface");
+    const detail = testPage.getByTestId("background-work-drawer-detail");
+    const card = (workId: string) => surface.getByTestId(`background-workload-card-${workId}`);
+    const expectContained = async () => {
+      const overflow = await surface.evaluate((element) =>
+        Math.max(
+          document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          element.scrollWidth - element.clientWidth,
+        ),
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+    };
+    const expectTouchTargets = async (...testIds: string[]) => {
+      for (const testId of testIds) {
+        const box = await detail.getByTestId(testId).boundingBox();
+        expect(box, testId).not.toBeNull();
+        expect(box!.height, testId).toBeGreaterThanOrEqual(44);
+        expect(box!.width, testId).toBeGreaterThanOrEqual(44);
+      }
+    };
+
+    await expectStartTime(card(RUNNING_ID), runningStart);
+    await expectContained();
+    await prCapture.screenshot("mobile-background-work-timing-rows", {
+      caption: "Phone job rows show when each job started",
+    });
+    await card(RUNNING_ID).getByRole("button").tap();
+    await expectStartTime(detail, runningStart);
+    const elapsed = await readElapsedSeconds(detail);
+    expect(elapsed).toBeGreaterThanOrEqual(134);
+    await expect.poll(() => readElapsedSeconds(detail)).toBeGreaterThan(elapsed);
+    await expectTouchTargets(
+      "background-work-drawer-back",
+      "background-work-drawer-close",
+      "stop-workload-button",
+    );
+    await expectContained();
+    await prCapture.screenshot("mobile-background-work-timing-running-detail", {
+      caption: "Phone detail shows the start and live elapsed time above Stop",
+    });
+
+    await detail.getByTestId("background-work-drawer-back").tap();
+    await surface.getByTestId("background-work-tab-history").tap();
+    await expectStartTime(card(COMPLETED_ID), finishedStart);
+    await card(COMPLETED_ID).getByRole("button").tap();
+    await expectStartTime(detail, finishedStart);
+    await expect(detail.getByTestId("background-work-duration")).toHaveText("Duration 3m 5s");
+    await expectTouchTargets("background-work-drawer-back", "background-work-drawer-close");
+    await expectContained();
+    await prCapture.screenshot("mobile-background-work-timing-completed-detail", {
+      caption: "Phone detail shows the start and fixed duration of a completed job",
+    });
   });
 
   test("running chip opens a summary and full-height overview, then dismisses with the last running job", async ({

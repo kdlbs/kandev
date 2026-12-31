@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events"
 	eventbus "github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 )
@@ -285,4 +287,68 @@ func TestCodexReplayExitDelivery(t *testing.T) {
 	require.Equal(t, streams.RunStateFailed, updates[0].State)
 	require.Equal(t, "kept", updates[0].Output)
 	require.Equal(t, exitCodePtr(-1), updates[0].ExitCode)
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-TIMING-001.1
+// @covers AC-AGENTS-BACKGROUND-WORK-TIMING-001.2
+// @covers AC-AGENTS-BACKGROUND-WORK-TIMING-001.3
+func TestBackgroundWorkRecoveredEventsKeepRecordedTimes(t *testing.T) {
+	ctx := t.Context()
+	const taskID, sessionID = "task-recovered", "session-recovered"
+	svc, repo := newClaudeSubagentDurableService(t, taskID, sessionID)
+	log := testLogger()
+	bus := eventbus.NewMemoryEventBus(log)
+	w := watcher.NewWatcher(bus, watcher.EventHandlers{OnAgentStreamEvent: svc.handleAgentStreamEvent}, "", log)
+	require.NoError(t, w.Start(ctx))
+	t.Cleanup(func() { _ = w.Stop() })
+	publisher := lifecycle.NewEventPublisher(bus, log)
+	execution := &lifecycle.AgentExecution{ID: "execution-recovered", TaskID: taskID, SessionID: sessionID}
+	publish := func(event streams.AgentEvent, recordedAt *time.Time) {
+		t.Helper()
+		event.Recovered, event.RecoveredActivityAt = recordedAt != nil, recordedAt
+		require.NoError(t, publisher.PublishAgentStreamEvent(execution, event))
+	}
+	launch := func(workID string, recordedAt *time.Time) {
+		t.Helper()
+		publish(streams.AgentEvent{Type: streams.EventTypeBackgroundWorkUpdated, BackgroundWork: &streams.WorkloadRunObservation{
+			WorkID: workID, Kind: streams.WorkloadKindShell, Title: workID, State: streams.RunStateRunning,
+		}}, recordedAt)
+	}
+	finish := func(workID string, recordedAt *time.Time) {
+		t.Helper()
+		normalized := streams.NewShellExec("sleep 60", "", "", 0, true)
+		normalized.SetBackgroundWorkIdentity(streams.BackgroundWorkKindShell, workID, true, true)
+		publish(streams.AgentEvent{
+			Type: streams.EventTypeToolUpdate, ToolCallID: workID, ToolStatus: "complete", NormalizedPayload: normalized,
+		}, recordedAt)
+	}
+	requireTimes := func(workID string, started, finished time.Time) {
+		t.Helper()
+		row, err := repo.GetBackgroundWorkload(ctx, sessionID, workID)
+		require.NoError(t, err)
+		require.NotNil(t, row)
+		require.Equal(t, string(streams.RunStateCompleted), row.State)
+		require.NotNil(t, row.StartedAt)
+		require.NotNil(t, row.FinishedAt)
+		require.WithinDuration(t, started, *row.StartedAt, 10*time.Second)
+		require.WithinDuration(t, finished, *row.FinishedAt, 10*time.Second)
+	}
+
+	launchedAt := time.Now().UTC().Add(-time.Hour)
+	endedAt := launchedAt.Add(20 * time.Minute)
+	launch("recovered", &launchedAt)
+	finish("recovered", &endedAt)
+	requireTimes("recovered", launchedAt, endedAt)
+
+	providerFinish := launchedAt.Add(5 * time.Minute)
+	launch("provider", &launchedAt)
+	publish(streams.AgentEvent{Type: streams.EventTypeBackgroundWorkUpdated, BackgroundWork: &streams.WorkloadRunObservation{
+		WorkID: "provider", Kind: streams.WorkloadKindShell, Title: "provider",
+		State: streams.RunStateCompleted, FinishedAt: &providerFinish,
+	}}, &endedAt)
+	requireTimes("provider", launchedAt, providerFinish)
+
+	launch("live", nil)
+	finish("live", nil)
+	requireTimes("live", time.Now(), time.Now())
 }

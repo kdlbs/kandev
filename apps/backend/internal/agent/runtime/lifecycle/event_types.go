@@ -436,6 +436,11 @@ type AgentStreamEventData struct {
 
 	// BackgroundWorkOutput contains background workload output chunk data.
 	BackgroundWorkOutput *streams.WorkloadOutputChunk `json:"background_work_output,omitempty"`
+
+	// RecoveredActivityAt is when an event replayed during recovery was first
+	// recorded. Live events omit it. It is serialized because consumers decode
+	// this payload from JSON.
+	RecoveredActivityAt *time.Time `json:"recovered_activity_at,omitempty"`
 }
 
 // AgentStreamEventPayload is the payload for agent stream events (WebSocket streaming).

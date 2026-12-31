@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 type ActionGeometry = {
   left: number;
@@ -84,4 +84,31 @@ export async function measureCommandActions(detail: Locator): Promise<CommandAct
       copy: describe("background-work-copy-command"),
     };
   });
+}
+
+/** Checks an English page's start against the browser's own formatter. */
+export async function expectStartTime(scope: Locator, startedAt: string) {
+  const time = scope.getByTestId("background-work-started-at");
+  await expect(time).toHaveCount(1);
+  await expect(time).toBeVisible();
+  await expect(time).toHaveAttribute("datetime", new Date(startedAt).toISOString());
+  const date = await scope
+    .page()
+    .evaluate(
+      (value) =>
+        new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(
+          new Date(value),
+        ),
+      startedAt,
+    );
+  await expect(time).toHaveText(`Started ${date}`);
+}
+
+/** Elapsed seconds shown by an open detail view. */
+export async function readElapsedSeconds(detail: Locator): Promise<number> {
+  const text = await detail.getByTestId("background-work-elapsed").innerText();
+  const match = /^Elapsed (?:(\d+)h )?(?:(\d+)m )?(\d+)s$/.exec(text);
+  if (!match) throw new Error(`Unexpected elapsed time: ${text}`);
+  const [, hours = "0", minutes = "0", seconds = "0"] = match;
+  return Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/executor"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/journal"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
@@ -55,16 +56,38 @@ func TestIdleActivityRetainedCompletionPreservesObservationAndDedup(t *testing.T
 }
 
 // @covers AC-EXECUTORS-IDLE-PARKING-001.11
+// @covers AC-AGENTS-BACKGROUND-WORK-TIMING-001.1
+// @covers AC-AGENTS-BACKGROUND-WORK-TIMING-001.3
 func TestIdleActivityDurableReplayUsesJournalTimeWithoutChangingPayload(t *testing.T) {
 	ctx := context.Background()
 	old := time.Now().UTC().Add(-time.Hour)
 	payload, err := json.Marshal(agentctl.AgentEvent{Type: "complete"})
 	require.NoError(t, err)
 	repository, database := runOwnerTestRepository(t)
-	client, committed, stream, acknowledged := newIdleActivityJournalPeer(t, journal.Event{
-		SessionID: "session", IncarnationID: "incarnation", HarnessGeneration: 2,
-		StreamID: "stream", Type: "complete", Payload: payload, CreatedAt: old, Terminal: true,
-	}, repository)
+	launchedAt, endedAt := old.Add(-2*time.Minute), old.Add(-time.Minute)
+	finished := streams.NewShellExec("sleep 60", "", "", 0, true)
+	finished.SetBackgroundWorkIdentity(streams.BackgroundWorkKindShell, "job", true, true)
+	launch, err := json.Marshal(agentctl.AgentEvent{
+		Type: streams.EventTypeBackgroundWorkUpdated,
+		BackgroundWork: &streams.WorkloadRunObservation{
+			WorkID: "job", Kind: streams.WorkloadKindShell, State: streams.RunStateRunning,
+		},
+	})
+	require.NoError(t, err)
+	end, err := json.Marshal(agentctl.AgentEvent{
+		Type: streams.EventTypeToolUpdate, ToolCallID: "job", ToolStatus: "complete", NormalizedPayload: finished,
+	})
+	require.NoError(t, err)
+	record := func(eventType string, payload []byte, at time.Time, terminal bool) journal.Event {
+		return journal.Event{
+			SessionID: "session", IncarnationID: "incarnation", HarnessGeneration: 2,
+			StreamID: "stream", Type: eventType, Payload: payload, CreatedAt: at, Terminal: terminal,
+		}
+	}
+	client, committed, stream, acknowledged := newIdleActivityJournalPeer(t, record("complete", payload, old, true), repository,
+		record(streams.EventTypeBackgroundWorkUpdated, launch, launchedAt, false),
+		record(streams.EventTypeToolUpdate, end, endedAt, false),
+	)
 	status, err := client.GetDeliveryStatus(ctx, "stream")
 	require.NoError(t, err, "positive control: real ACK owner descriptor route is available")
 	require.True(t, status.Durable)
@@ -86,7 +109,7 @@ func TestIdleActivityDurableReplayUsesJournalTimeWithoutChangingPayload(t *testi
 	owner, err := repository.GetExecutorRunningBySessionID(ctx, "session")
 	require.NoError(t, err)
 	require.Equal(t, e.ID, owner.AgentExecutionID, "positive control: real persistence installed the live delivery owner")
-	original := agentctl.AgentEvent{Type: "complete", DeliveryStreamID: "stream", DeliverySequence: 1,
+	original := agentctl.AgentEvent{Type: "complete", DeliveryStreamID: "stream", DeliverySequence: 3,
 		DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 2}
 	expectedPayload := durableAgentEvent(e, original).Payload
 	sm := NewStreamManager(newTestLogger(), StreamCallbacks{OnAgentEvent: mgr.handleAgentEvent}, nil, nil)
@@ -95,30 +118,47 @@ func TestIdleActivityDurableReplayUsesJournalTimeWithoutChangingPayload(t *testi
 	require.NoError(t, sm.ReplayRecoveredDelivery(ctx, e))
 	at, _, _ := e.promptActivitySnapshot()
 	require.True(t, at.Equal(old), "terminal lifecycle must use journal CreatedAt, never replay time")
-	require.Equal(t, uint64(1), e.DeliveryReplayCursor)
+	require.Equal(t, uint64(3), e.DeliveryReplayCursor)
+	recordedAt := map[string]time.Time{}
+	for _, published := range mgr.eventBus.(*MockEventBus).PublishedEvents {
+		payload, ok := published.Data.(AgentStreamEventPayload)
+		if !ok || payload.Data.RecoveredActivityAt == nil {
+			continue
+		}
+		recordedAt[payload.Data.Type] = *payload.Data.RecoveredActivityAt
+	}
+	require.True(t, recordedAt[streams.EventTypeBackgroundWorkUpdated].Equal(launchedAt),
+		"a replayed launch must carry its recorded time")
+	require.True(t, recordedAt[streams.EventTypeToolUpdate].Equal(endedAt),
+		"a replayed terminal update must carry its recorded time")
 	cursor, err := repository.GetAgentDeliveryCursor(ctx, "stream")
 	require.NoError(t, err)
-	require.EqualValues(t, 1, cursor.ProjectedSequence)
+	require.EqualValues(t, 3, cursor.ProjectedSequence)
 	var admitted []byte
-	require.NoError(t, database.QueryRowContext(ctx, `SELECT payload FROM agent_delivery_inbox WHERE stream_id = ? AND sequence = ?`, "stream", 1).Scan(&admitted))
+	require.NoError(t, database.QueryRowContext(ctx, `SELECT payload FROM agent_delivery_inbox WHERE stream_id = ? AND sequence = ?`, "stream", 3).Scan(&admitted))
 	require.Equal(t, expectedPayload, admitted, "recovery context must not alter admitted payload identity")
-	select {
-	case sequence := <-acknowledged:
-		require.Equal(t, uint64(1), sequence)
-	case <-time.After(5 * time.Second):
-		t.Fatal("projected terminal was not acknowledged")
+	for sequence := uint64(0); sequence != 3; {
+		select {
+		case sequence = <-acknowledged:
+		case <-time.After(5 * time.Second):
+			t.Fatal("projected terminal was not acknowledged")
+		}
 	}
 	require.NoError(t, sm.processRecoveredDeliveryEvent(ctx, e, client, repository, committed, 0, false))
 	replayed, _, _ := e.promptActivitySnapshot()
 	require.True(t, replayed.Equal(old))
 	var effects int
-	require.NoError(t, database.QueryRowContext(ctx, `SELECT COUNT(*) FROM agent_delivery_effects WHERE stream_id = ?`, "stream").Scan(&effects))
+	require.NoError(t, database.QueryRowContext(ctx, `SELECT COUNT(*) FROM agent_delivery_effects WHERE stream_id = ? AND sequence = ?`, "stream", 3).Scan(&effects))
 	require.Equal(t, 1, effects, "duplicate terminal must not apply twice")
 }
 
-func newIdleActivityJournalPeer(t *testing.T, source journal.Event, repository AgentDeliveryRepository) (*agentctl.Client, journal.Event, journal.Stream, <-chan uint64) {
+func newIdleActivityJournalPeer(t *testing.T, source journal.Event, repository AgentDeliveryRepository, earlier ...journal.Event) (*agentctl.Client, journal.Event, journal.Stream, <-chan uint64) {
 	t.Helper()
 	retained := openRetentionLifecycleJournal(t, filepath.Join(t.TempDir(), "idle.bbolt"))
+	for _, event := range earlier {
+		_, err := retained.Append(t.Context(), event)
+		require.NoError(t, err)
+	}
 	committed, err := retained.Append(t.Context(), source)
 	require.NoError(t, err)
 	stream, err := retained.GetStream(t.Context(), source.StreamID)

@@ -29,6 +29,7 @@ import { WorkloadOutputViewer, type WorkloadOutputView } from "./workload-output
 import { runWorkloadAction } from "./workload-action";
 import { workloadDisplayLabel, workloadExitStatusKey, workloadKindLabelKey } from "./presentation";
 import { WorkloadStateBadge } from "./workload-state-badge";
+import { WorkloadTiming } from "./workload-timing";
 
 export type BackgroundWorkPanelProps = {
   panelId: string;
@@ -233,6 +234,7 @@ function WorkloadStatusActions({
           </Badge>
         )}
       </div>
+      <WorkloadTiming workload={workload} />
       <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-1.5">
         {canInterrupt && (
           <Button

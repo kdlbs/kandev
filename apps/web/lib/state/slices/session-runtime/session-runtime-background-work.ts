@@ -41,6 +41,22 @@ function mergeWorkloadCommand(
   return existing.command;
 }
 
+/**
+ * Updates carry the committed row, so a missing finish means none is recorded.
+ * A missing start is kept within a run and never carried to its replacement.
+ */
+function mergeWorkloadTimes(
+  existing: WorkloadRunObservation,
+  incoming: WorkloadRunObservation,
+): Pick<WorkloadRunObservation, "started_at" | "finished_at"> {
+  const replacesRun =
+    Boolean(existing.run_id && incoming.run_id) && incoming.run_id !== existing.run_id;
+  return {
+    started_at: incoming.started_at ?? (replacesRun ? undefined : existing.started_at),
+    finished_at: incoming.finished_at,
+  };
+}
+
 function retireBackgroundWorkloads(
   backgroundWork: BackgroundWorkState,
   sessionId: string,
@@ -77,6 +93,7 @@ function applyWorkloadUpdateToRow(
   list[idx] = {
     ...existing,
     ...incoming,
+    ...mergeWorkloadTimes(existing, incoming),
     command: mergeWorkloadCommand(existing, incoming),
     capabilities: mergeWorkloadCapabilities(existing, incoming),
     output: incoming.output !== undefined ? incoming.output : existing.output,

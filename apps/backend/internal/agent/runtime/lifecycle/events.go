@@ -577,6 +577,7 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 		BackgroundWork:                   event.BackgroundWork,
 		ReplayShellExits:                 event.ReplayShellExits,
 		BackgroundWorkOutput:             event.BackgroundWorkOutput,
+		RecoveredActivityAt:              event.RecoveredActivityAt,
 	}
 }
 
