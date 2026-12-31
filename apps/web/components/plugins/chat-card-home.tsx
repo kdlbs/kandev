@@ -13,6 +13,8 @@ import { IconChevronRight } from "@tabler/icons-react";
 import { cn } from "@kandev/ui/utils";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import {
+  allowChatCard,
+  declineChatCard,
   dismissRemovedCard,
   retryChatCard,
   undoChatCard,
@@ -76,6 +78,8 @@ function PhoneCardRow({ snapshot, onOpen }: { snapshot: ChatCardSnapshot; onOpen
 type CardActions = {
   onUndo: () => void;
   onRetry: () => void;
+  onAllow: () => void;
+  onDecline: () => void;
   onBackToChat: () => void;
 };
 
@@ -114,6 +118,8 @@ function CompactContent({
             onBack={() => setOpenCardId(null)}
             onUndo={actions.onUndo}
             onRetry={actions.onRetry}
+            onAllow={actions.onAllow}
+            onDecline={actions.onDecline}
             onBackToChat={actions.onBackToChat}
           />
         </div>
@@ -132,6 +138,8 @@ function CompactContent({
             variant={isMobile ? "phone" : "desktop"}
             onUndo={actions.onUndo}
             onRetry={actions.onRetry}
+            onAllow={actions.onAllow}
+            onDecline={actions.onDecline}
             onBackToChat={actions.onBackToChat}
           />
         )}
@@ -166,6 +174,8 @@ function WideContent({
           variant="desktop"
           onUndo={actions.onUndo}
           onRetry={actions.onRetry}
+          onAllow={actions.onAllow}
+          onDecline={actions.onDecline}
           onBackToChat={actions.onBackToChat}
         />
       </div>
@@ -200,6 +210,8 @@ export function ChatCardHomeColumn({
   const actions: CardActions = {
     onUndo: () => void undoChatCard(),
     onRetry: () => retryChatCard(),
+    onAllow: () => void allowChatCard(),
+    onDecline: () => void declineChatCard(),
     onBackToChat: () => {
       dismissRemovedCard();
       focusHomeComposer();

@@ -26,6 +26,8 @@ function props(snapshot: ChatCardSnapshot) {
     snapshot,
     onUndo: vi.fn(),
     onRetry: vi.fn(),
+    onAllow: vi.fn(),
+    onDecline: vi.fn(),
     onBackToChat: vi.fn(),
     onBack: vi.fn(),
   };
@@ -103,5 +105,68 @@ describe("ChatCardPanel", () => {
     expect(undo.className).toContain("control-face");
     expect(container.querySelector('[data-slot="card"]')).toBeNull();
     expect(screen.getByTestId("chat-card-panel").className).toContain("px-4");
+  });
+});
+
+describe("ChatCardPanel approval", () => {
+  it("renders the approval text and buttons without Undo or a dialog", () => {
+    const p = props(
+      snap({
+        phase: "approval",
+        component: null,
+        canUndo: false,
+        title: "Task board",
+        answering: false,
+      }),
+    );
+    const { rerender } = render(<ChatCardPanel {...p} />);
+    expect(screen.getByText("Task board")).not.toBeNull();
+    expect(
+      screen.getByText("This card can read the tasks you can see in this workspace."),
+    ).not.toBeNull();
+    const allow = screen.getByRole("button", { name: "Allow" });
+    const notNow = screen.getByRole("button", { name: "Not now" });
+    expect(allow.getAttribute("data-variant")).toBe("default");
+    expect(notNow.getAttribute("data-variant")).toBe("outline");
+    expect(allow.className).not.toContain("min-h-11");
+    expect(notNow.className).not.toContain("min-h-11");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(allow);
+    fireEvent.click(notNow);
+    expect(p.onAllow).toHaveBeenCalledTimes(1);
+    expect(p.onDecline).toHaveBeenCalledTimes(1);
+
+    rerender(<ChatCardPanel {...p} snapshot={{ ...p.snapshot, answering: true }} />);
+    expect((screen.getByRole("button", { name: "Allow" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect((screen.getByRole("button", { name: "Not now" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    expect(p.onAllow).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses touch-sized approval buttons in phone views", () => {
+    render(
+      <ChatCardPanel
+        {...props(
+          snap({
+            phase: "approval",
+            component: null,
+            canUndo: false,
+            title: "Task board",
+          }),
+        )}
+        variant="phone-full"
+      />,
+    );
+    const allow = screen.getByRole("button", { name: "Allow" });
+    const notNow = screen.getByRole("button", { name: "Not now" });
+    expect(allow.className).toContain("min-h-11");
+    expect(notNow.className).toContain("min-h-11");
+    expect(screen.getByRole("button", { name: "Back" })).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 });

@@ -1,7 +1,9 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatCardSnapshot } from "@/lib/plugins/chat-card";
 import { ChatCardHomeColumn } from "./chat-card-home";
+
+const CARD_ROW_TEST_ID = "chat-card-row";
 
 const state = vi.hoisted(() => ({ snapshot: null as ChatCardSnapshot | null, mobile: false }));
 
@@ -9,6 +11,8 @@ vi.mock("@/lib/plugins/chat-card", () => ({
   useChatCard: () => state.snapshot,
   undoChatCard: vi.fn(),
   retryChatCard: vi.fn(),
+  allowChatCard: vi.fn(),
+  declineChatCard: vi.fn(),
   dismissRemovedCard: vi.fn(),
 }));
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
@@ -83,7 +87,7 @@ describe("ChatCardHomeColumn", () => {
     expect(screen.getByTestId("card-body")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Undo" })).not.toBeNull();
     expect(screen.getByTestId("chat-card-side").className).toContain("w-80");
-    expect(screen.queryByTestId("chat-card-row")).toBeNull();
+    expect(screen.queryByTestId(CARD_ROW_TEST_ID)).toBeNull();
     expect(document.querySelector("[data-home-column]")?.className).toContain("@container");
     const wrapper = document.querySelector("[data-home-column] .max-w-\\[63\\.5rem\\]");
     expect(wrapper?.className).toContain("gap-6");
@@ -97,8 +101,41 @@ describe("ChatCardHomeColumn", () => {
     renderColumn();
     expect(screen.getByTestId("chat-body")).not.toBeNull();
     expect(screen.queryByTestId("card-body")).toBeNull();
-    expect(screen.getByTestId("chat-card-row")).not.toBeNull();
+    expect(screen.getByTestId(CARD_ROW_TEST_ID)).not.toBeNull();
     expect(document.querySelector("[data-home-column] .max-w-2xl")).not.toBeNull();
+  });
+
+  it("shows approval inline and closes an open phone full view", () => {
+    state.snapshot = liveSnapshot();
+    state.mobile = true;
+    setContainerWidth(358);
+    const { rerender } = renderColumn();
+    fireEvent.click(screen.getByTestId(CARD_ROW_TEST_ID));
+    expect(screen.getByTestId("chat-card-full-view")).not.toBeNull();
+    state.snapshot = {
+      ...liveSnapshot(),
+      phase: "approval",
+      component: null,
+      canUndo: false,
+      title: "Task board",
+    };
+    rerender(
+      <ChatCardHomeColumn
+        columnRef={{ current: null }}
+        workspaceId="ws-1"
+        keyboardOpen={false}
+        body={<div data-testid="chat-body">Chat body</div>}
+        recent={<div data-testid="recent">Recent</div>}
+      />,
+    );
+    expect(screen.queryByTestId("chat-card-full-view")).toBeNull();
+    expect(screen.queryByTestId(CARD_ROW_TEST_ID)).toBeNull();
+    const panel = screen.getByTestId("chat-card-panel");
+    expect(panel.getAttribute("data-variant")).toBe("phone");
+    expect(within(panel).getByText("Task board")).not.toBeNull();
+    expect(within(panel).getByText("Allow")).not.toBeNull();
+    expect(within(panel).getByText("Not now")).not.toBeNull();
+    expect(within(panel).queryByText("Undo")).toBeNull();
   });
 
   it("opens the phone title row as a full view with Back and Undo", () => {
@@ -108,7 +145,7 @@ describe("ChatCardHomeColumn", () => {
     renderColumn();
     expect(screen.getByTestId("chat-body")).not.toBeNull();
     expect(screen.queryByTestId("card-body")).toBeNull();
-    fireEvent.click(screen.getByTestId("chat-card-row"));
+    fireEvent.click(screen.getByTestId(CARD_ROW_TEST_ID));
     expect(screen.getByTestId("card-body")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Back" })).not.toBeNull();
     expect(screen.getByRole("button", { name: "Undo" })).not.toBeNull();
