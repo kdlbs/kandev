@@ -39,6 +39,7 @@ func ompWorkloadCases(turnStart time.Time) []ompWorkloadCase {
 	return []ompWorkloadCase{
 		{name: "idle Python runner", processes: []processInfo{python}, commandLine: map[int][]string{200: pythonArgs}, want: ResultSettled},
 		{name: "idle JavaScript eval", processes: []processInfo{eval}, commandLine: map[int][]string{201: evalArgs}, want: ResultSettled},
+		{name: "absolute worker path for PATH-launched OMP", rootArgs: []string{"omp", "acp"}, processes: []processInfo{ompProcess(213, testAgentPID, 213, "omp", turnStart.Add(time.Second))}, commandLine: map[int][]string{213: []string{"/opt/omp", ompJSEvalWorker}}, want: ResultSettled},
 		{name: "idle shared daemon", processes: []processInfo{daemon}, commandLine: map[int][]string{202: daemonArgs}, want: ResultSettled},
 		{name: "runtime script eval", rootArgs: []string{"/opt/bun", "/opt/omp/index.ts", "acp"}, processes: []processInfo{ompProcess(203, testAgentPID, 203, "bun", turnStart)}, commandLine: map[int][]string{203: []string{"/opt/bun", "/opt/omp/index.ts", "__omp_worker_js_eval_process"}}, want: ResultSettled},
 		{name: "lookalike Python runner", processes: []processInfo{ompProcess(204, testAgentPID, 204, "python3", turnStart)}, commandLine: map[int][]string{204: []string{"python3", "-u", "/tmp/omp-python-runner-/runner-c3d4.py"}}, want: ResultLive},

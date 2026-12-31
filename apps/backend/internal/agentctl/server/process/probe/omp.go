@@ -118,7 +118,9 @@ func ompCommandPrefix(args []string) []string {
 }
 
 func ompWorkerCommand(args, command []string, worker string) bool {
-	return len(args) == len(command)+1 && slices.Equal(args[:len(command)], command) && args[len(command)] == worker
+	return len(command) > 0 && len(args) == len(command)+1 &&
+		filepath.Base(args[0]) == filepath.Base(command[0]) &&
+		slices.Equal(args[1:len(command)], command[1:]) && args[len(command)] == worker
 }
 
 func ompPythonRunner(args []string) bool {
