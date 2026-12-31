@@ -435,6 +435,68 @@ None.
         "visual_verdict": "pass"
       }
     }
+  },
+  {
+    "id": "unknown-count-rule",
+    "attempt": 7,
+    "revision": "2e07a2252a",
+    "digest": "b26174154474aa5f803fa42c34c81c18149fa20483e999e12552ad0bf1519e3e",
+    "resolution": "Carried over: only plugin startup files changed after these web runs.",
+    "observed": "Web unit tests, locale checks and the desktop and phone journeys passed on unchanged web code.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/web-unit.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/i18n.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/e2e-desktop.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/e2e-mobile.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/web-unit.log": "8b7b4119283b00fd0982c72c179de4d442f14c213bcaf0103ae915417c9a2c23",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/i18n.log": "73364111ab1c6b5d381565ae19ae5e47903b6909615eccf50d1da34c03f370bb",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/e2e-desktop.log": "f7fe335382a62004d3bd1f7f6bffaf5ac2a74556311a5e131cef322c701b6774",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/e2e-mobile.log": "86e6e8dd9f9183f390215b0dfa18acba49b62b1ecc9114c0c0d1d0e045079da2"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "unknown-label-journey",
+    "attempt": 6,
+    "revision": "2e07a2252a",
+    "digest": "b26174154474aa5f803fa42c34c81c18149fa20483e999e12552ad0bf1519e3e",
+    "resolution": "Carried over: only plugin startup files changed after these web runs.",
+    "observed": "Web unit tests, locale checks and the desktop and phone journeys passed on unchanged web code.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/web-unit.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/i18n.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/e2e-desktop.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/e2e-mobile.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/opencode-background-work-three-identified-launches-stay-inspectable-after-the-foreground-settles--unknown-label-desktop.png",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--unknown-label-phone.png"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/web-unit.log": "8b7b4119283b00fd0982c72c179de4d442f14c213bcaf0103ae915417c9a2c23",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/i18n.log": "73364111ab1c6b5d381565ae19ae5e47903b6909615eccf50d1da34c03f370bb",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/e2e-desktop.log": "f7fe335382a62004d3bd1f7f6bffaf5ac2a74556311a5e131cef322c701b6774",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/e2e-mobile.log": "86e6e8dd9f9183f390215b0dfa18acba49b62b1ecc9114c0c0d1d0e045079da2",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/opencode-background-work-three-identified-launches-stay-inspectable-after-the-foreground-settles--unknown-label-desktop.png": "85c89f3c5f915acdc7db3da5f3841e18d82fb8088e37a94734629b882909a813",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--unknown-label-phone.png": "4f7105c1f047ca14e59ada7929c941f338d9c23ead3d691b0876678fdef4c2bc"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/unknown-label": {
+        "capture": "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/opencode-background-work-three-identified-launches-stay-inspectable-after-the-foreground-settles--unknown-label-desktop.png",
+        "simplicity": "One status item in the existing row.",
+        "simplicity_verdict": "pass",
+        "visual": "Aligned with the row actions, on one line, no clipping.",
+        "visual_verdict": "pass"
+      },
+      "phone/unknown-label": {
+        "capture": "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--unknown-label-phone.png",
+        "simplicity": "One status item in the existing row.",
+        "simplicity_verdict": "pass",
+        "visual": "Aligned with the row actions, on one line, no clipping.",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```
