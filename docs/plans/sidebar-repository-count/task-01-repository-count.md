@@ -22,7 +22,7 @@ system_design:
 
 ## Summary
 
-A row of a task with several repositories shows one name and the number of the others.
+A row of a task with several repositories shows the first name and the number of the others.
 Hover and focus list all names, and the task actions menu does so where there is no hover.
 
 ## In scope
@@ -103,9 +103,9 @@ UI-02, phone and tablet
         "AC-UI-SIDEBAR-TASK-ROW-PRESENTATION-001.21"
       ],
       "owner": "01-repository-count",
-      "setup": "Rows of tasks with one and with three repositories, a pull request in a listed and in an unlisted repository, a list grouped by repository, a view that hides the repository, and visits of loaded and unloaded tasks.",
+      "setup": "Rows of tasks with one and with three repositories, a pull request in another repository, a list grouped by repository, a view that hides the repository, and visits of loaded and unloaded tasks and of a task whose repositories were removed.",
       "action": "Render the row, focus its label, open its menu with a mouse, on a phone and on a tablet, and build the recent task entries.",
-      "expected": "Several repositories show a listed name, the count and all names. The menu lists them only without hover and only when the row shows the count. One repository and a grouped list are unchanged.",
+      "expected": "Several repositories show the first name, the count and all names. The menu lists them only without hover and only when the row shows the count. One repository and a grouped list are unchanged.",
       "check": "Run the web tests of the row, the menu, the recent task switcher and the stored visits.",
       "surfaces": []
     },
@@ -243,6 +243,79 @@ None.
         "visual": "The names line up with the actions and a line separates them. The text is smaller and quieter than the actions."
       }
     }
+  },
+  {
+    "id": "label-and-menu",
+    "attempt": 2,
+    "revision": "39e8765c85 + working tree",
+    "digest": "fbeefe271dd98e0702cbfa62b331823da59dca0e7a08fa259504c6e5b8e2f58e",
+    "command": "cd apps/web && for part in 1 2 3 4; do TZ=UTC pnpm exec vitest run --shard=$part/4 components/task components/app-sidebar lib/sidebar lib/recent-tasks.test.ts lib/kanban lib/ws; done\ncd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check",
+    "observed": "Rows of tasks with several repositories showed the first name also with a pull request in another repository. A task whose repositories were removed showed no name in the recent tasks, loaded or not. The other results stayed the same. 11,142 web tests of the task, sidebar and store code passed. A first run in one part was stopped by the system for lack of memory, so the tests ran in four parts.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/web1.log",
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/web2.log",
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/web3.log",
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/web4.log",
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/checks.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/web1.log": "5d7b9aa17662f9b5b59f690ba37f948ec6984d3eaed4c38cd9b69c6163a42cd2",
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/web2.log": "e60ef9d230a1625a6e2497549eafba870b71e31619a98aff7cb07392f70a4e3b",
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/web3.log": "270de8edb01c32dc49836a32d2f038252944d2c0f0d99b849f829c5403c3f5e9",
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/web4.log": "14f81555a57f62c91f00c18c8fbbf06b5a9fb9020179ee995f88a2f27c79dd97",
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/checks.log": "51e89e36a196d1ab15c616717576ab06ad88b73fec31aa027cb214f2b364d2f7"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "After a review, a task with several repositories always shows the first one, so desktop, phone and the recent task switcher agree, and names of removed repositories leave the recent task switcher. The affected checks ran again on the final code."
+  },
+  {
+    "id": "count-in-the-app",
+    "attempt": 2,
+    "revision": "39e8765c85 + working tree",
+    "digest": "fbeefe271dd98e0702cbfa62b331823da59dca0e7a08fa259504c6e5b8e2f58e",
+    "command": "cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project chromium e2e/tests/task/sidebar-repository-count.spec.ts -- --retries=0\ncd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/task/mobile-sidebar-repository-count.spec.ts -- --retries=0\ncd apps/web && pnpm e2e:run --host --reuse-build --project chromium e2e/tests/task/sidebar-layout.spec.ts e2e/tests/task/sidebar-action-keyboard.spec.ts e2e/tests/task/sidebar-title-width.spec.ts e2e/tests/task/recent-task-switcher.spec.ts -- --retries=0\ncd apps/web && pnpm e2e:run --host --reuse-build --shards 2 --project mobile-chrome e2e/tests/task/mobile-sidebar-task-actions.spec.ts e2e/tests/task/mobile-sidebar-views.spec.ts e2e/tests/task/mobile-task-listing-display.spec.ts -- --retries=0",
+    "observed": "The label, the lists and the phone menu behaved as in the first attempt. The control files passed: 19 tests on desktop and 33 on the emulated phone.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/e2e-desktop.log",
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/e2e-phone.log",
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/controls-desktop.log",
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/controls-phone.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/e2e-desktop.log": "840ea0757abaf66d159b9d3b3666bef4291c156cdbd9ce85d900e79d509b3a52",
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/e2e-phone.log": "2b5fa0f9df08b61059b7f36bd59de9c60239d486fc6bf91b8117e2a3c8ae0a7f",
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/controls-desktop.log": "ee75867728d57793cb5ecda8058d6bf75ce235f323700d7ffc01f9a24bbdd78d",
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/controls-phone.log": "7bc9f4e5398db2153022b7af11d6653ef78fdf987453c90137efacce101f7892",
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/desktop-sidebar.png": "ccaff60cb9ea1379b906df9a23e33dc8195f0bf464afa1f48ab08f381327c09a",
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/phone-switcher.png": "87f0f89b9c3e44ef41d0960d51e30d9d62f17a8117330aec6ea19b59d9c39a1a",
+      "~/.cache/kdev-control/runs/sidebar-repository-count/a2/phone-menu.png": "6ff84ec0434f027097ccf2fbdb311e57ae76b0b39c860e0633782a7fab76f7a7"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/sidebar": {
+        "capture": "~/.cache/kdev-control/runs/sidebar-repository-count/a2/desktop-sidebar.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One number behind the name. The other rows look as before.",
+        "visual_verdict": "pass",
+        "visual": "The list opens below the label and leaves the title of the task readable. The count stays visible beside the cut name."
+      },
+      "phone/task-switcher": {
+        "capture": "~/.cache/kdev-control/runs/sidebar-repository-count/a2/phone-switcher.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same row with one number. No new control.",
+        "visual_verdict": "pass",
+        "visual": "The count stays beside the name, also when a long name moves to its own line as before."
+      },
+      "phone/task-menu": {
+        "capture": "~/.cache/kdev-control/runs/sidebar-repository-count/a2/phone-menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A heading and one line per name above the actions. Nothing to tap.",
+        "visual_verdict": "pass",
+        "visual": "The names line up with the actions and a line separates them. The text is smaller and quieter than the actions."
+      }
+    },
+    "resolution": "After a review, a task with several repositories always shows the first one, so desktop, phone and the recent task switcher agree, and names of removed repositories leave the recent task switcher. The affected checks ran again on the final code."
   }
 ]
 ```

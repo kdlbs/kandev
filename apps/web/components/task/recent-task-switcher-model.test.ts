@@ -319,6 +319,30 @@ describe("recent tasks with several repositories", () => {
     );
   });
 
+  it("drops the stored names after every repository was removed from the task", () => {
+    const context = contextWithTwoRepositories();
+    context.kanbanTasks = context.kanbanTasks.map((task) => ({
+      ...task,
+      repositoryId: undefined,
+      repositories: [],
+    }));
+    const visit = {
+      ...recent(CURRENT_TASK_ID, "Stored current"),
+      repositoryPath: "cloud-app",
+      repositories: REPOSITORIES,
+    };
+
+    const next = buildRecentTaskEntry(CURRENT_TASK_ID, context, visit);
+    expect(next.repositories).toEqual([]);
+    for (const items of [
+      buildRecentTaskDisplayItems([visit], context),
+      buildRecentTaskDisplayItems([{ ...next, taskId: "elsewhere" }], buildContext()),
+    ]) {
+      expect(items[0]?.repositories).toEqual([]);
+      expect(items[0]?.repositoryPath).toBeUndefined();
+    }
+  });
+
   it("uses the stored names while the task is not loaded", () => {
     const visit = { ...recent("elsewhere", "Stored task"), repositories: REPOSITORIES };
 

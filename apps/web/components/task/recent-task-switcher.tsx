@@ -28,7 +28,7 @@ function RepositoryBadge({ item }: { item: RecentTaskDisplayItem }) {
         data-testid="recent-task-switcher-badge-repository"
         className="max-w-[11rem]"
       >
-        <RepositoryCountLabel names={item.repositories} shownName={item.repositoryPath} />
+        <RepositoryCountLabel names={item.repositories} />
       </Badge>
     );
   }

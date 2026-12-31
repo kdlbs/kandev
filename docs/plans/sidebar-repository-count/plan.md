@@ -111,6 +111,8 @@ The existing sidebar layout, keyboard, title width, recent task and phone menu t
 - Two new browser tests passed, one on desktop and one on the emulated phone. The existing
   sidebar, recent task and phone menu tests passed as controls: 19 on desktop and 33 on the
   emulated phone.
+- After the review, 11,142 web tests of the task, sidebar and store code and all browser tests
+  above passed again on the final code.
 - By hand in a running copy: up to six repositories, long names, no repository, archived
   tasks, tablet, dark theme, keyboard only, a second language and a grouped list.
 

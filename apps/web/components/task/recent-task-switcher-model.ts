@@ -200,7 +200,8 @@ function resolveRepositories(
   const names = resolveTaskRepositorySlugs(task?.repositories, {
     get: (id) => formatRepository(maps.repositoryById.get(id)),
   });
-  return names.length > 0 ? names : entry.repositories;
+  const hasNoRepositories = task?.repositories?.length === 0;
+  return names.length > 0 || hasNoRepositories ? names : entry.repositories;
 }
 
 function resolveWorkflowName(
@@ -230,13 +231,15 @@ function buildDisplayItem(
   maps: RecentTaskDisplayMaps,
 ): RecentTaskDisplayItem {
   const resolution = resolveDisplay(entry, ctx);
+  const repositories = resolveRepositories(entry, resolution.task, maps);
   return {
     taskId: entry.taskId,
     title: resolution.task?.title ?? entry.title,
     visitedAt: entry.visitedAt,
     isCurrent: entry.taskId === ctx.activeTaskId,
-    repositoryPath: resolveRepositoryPath(entry, resolution.task, maps),
-    repositories: resolveRepositories(entry, resolution.task, maps),
+    repositoryPath:
+      repositories?.length === 0 ? undefined : resolveRepositoryPath(entry, resolution.task, maps),
+    repositories,
     workflowId: resolution.workflowId,
     workflowName: resolveWorkflowName(resolution, entry, ctx),
     workflowStepTitle: resolveWorkflowStepTitle(entry, resolution.task, maps),

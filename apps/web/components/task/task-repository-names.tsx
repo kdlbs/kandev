@@ -21,22 +21,20 @@ function RepositoryNameList({ names }: { names: string[] }) {
 }
 
 /**
- * One repository name and the number of others. The name shortens before the
- * count does. Hover, focus and screen readers get every name.
+ * The first repository name and the number of others. The name shortens before
+ * the count does. Hover, focus and screen readers get every name.
  */
 export function RepositoryCountLabel({
   names,
-  shownName,
   className,
   ...props
-}: ComponentProps<"span"> & { names: string[]; shownName?: string }) {
-  const name = shownName && names.includes(shownName) ? shownName : names[0];
+}: ComponentProps<"span"> & { names: string[] }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span {...props} className={cn("flex min-w-0 items-center gap-1", className)}>
           <span aria-hidden="true" className="min-w-0 truncate">
-            {name}
+            {names[0]}
           </span>
           <span aria-hidden="true" data-testid="task-repository-count" className="shrink-0">
             +{names.length - 1}

@@ -60,18 +60,11 @@ describe("TaskItem label for several repositories", () => {
     expect(screen.getByTestId(COUNT_TEST_ID).className).toContain("shrink-0");
   });
 
-  it("keeps a pull request's repository in front when the task has it", () => {
+  it("names the first repository when the pull request lives in another one", () => {
     renderTaskItem({ repositoryPath: "cloud-web", repositories: REPOSITORIES });
 
-    expect(screen.getByText("cloud-web").className).toContain("truncate");
-    expect(screen.getByTestId(COUNT_TEST_ID).textContent).toBe("+2");
-  });
-
-  it("names the first repository when the pull request lives in another one", () => {
-    renderTaskItem({ repositoryPath: "upstream/cloud-app", repositories: REPOSITORIES });
-
     expect(screen.getByText("cloud-app")).toBeTruthy();
-    expect(screen.queryByText("upstream/cloud-app")).toBeNull();
+    expect(screen.queryByText("cloud-web")).toBeNull();
   });
 
   it("reads every name to a screen reader", () => {

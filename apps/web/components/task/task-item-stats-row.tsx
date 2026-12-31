@@ -43,7 +43,6 @@ function RepositoryLabel({ label, repositories }: { label?: string; repositories
         data-testid="sidebar-task-repository"
         tabIndex={0}
         names={repositories}
-        shownName={label}
         className="text-muted-foreground/50 outline-none focus-visible:ring-1 focus-visible:ring-ring"
       />
     );

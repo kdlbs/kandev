@@ -1332,7 +1332,7 @@ When tasks are grouped, expand **Group by** and use **Indent grouped tasks** to 
 
 Expand **Task row** in sidebar filters to choose the details shown below each title and the value on the right. Choose **Nothing** on the right to hide change-request status icons; pull request numbers remain available as a separate detail. The task actions menu remains available.
 
-When a task has several repositories, its row shows one name and the number of the others, for example `cloud-app +2`. Hover over the name to list them all. On a phone or tablet, open **Task actions** to see the list.
+When a task has several repositories, its row shows the first name and the number of the others, for example `cloud-app +2`. Hover over the name to list them all. On a phone or tablet, open **Task actions** to see the list.
 
 On a phone, tap the three-dot **Task actions** button beside a sidebar task. The sheet shows the task title. Swipe up in the action list to reach actions such as **Archive**. Choose **Priority**, **Link**, or **Move to** to see its choices. Use **Back** to return to the action list or **Close** to dismiss the sheet.
 
