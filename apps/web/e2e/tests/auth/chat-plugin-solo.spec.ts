@@ -447,8 +447,16 @@ test.describe.serial("private chat card solo desktop", () => {
       const keyboardUndo = page
         .getByTestId("chat-card-panel")
         .getByRole("button", { name: "Undo" });
-      await keyboardUndo.focus();
-      await keyboardUndo.press("Enter");
+      let undoReachedByTab = false;
+      for (let index = 0; index < 80; index += 1) {
+        await page.keyboard.press("Tab");
+        undoReachedByTab = await keyboardUndo.evaluate(
+          (button) => button === document.activeElement,
+        );
+        if (undoReachedByTab) break;
+      }
+      expect(undoReachedByTab).toBe(true);
+      await page.keyboard.press("Enter");
       const restoredByKeyboard = await waitForCard(
         context,
         backend,
