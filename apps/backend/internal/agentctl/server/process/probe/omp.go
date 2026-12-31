@@ -10,6 +10,7 @@ import (
 )
 
 const (
+	ompLinuxOS            = "linux"
 	ompDarwinOS           = "darwin"
 	ompNodeRuntime        = "node"
 	ompPythonRunnerPrefix = "omp-python-runner-"
@@ -21,7 +22,7 @@ const (
 // ProbeOMPWorkloads excludes only the idle OMP helpers that match their
 // launch shape. The provider marker still attributes detached session work.
 func ProbeOMPWorkloads(agentPID int, turnStart time.Time, owner string) (Result, error) {
-	if runtime.GOOS != "linux" && runtime.GOOS != ompDarwinOS {
+	if runtime.GOOS != ompLinuxOS && runtime.GOOS != ompDarwinOS {
 		return ResultUnknown, nil
 	}
 	reader := platformProcessTableReader()
