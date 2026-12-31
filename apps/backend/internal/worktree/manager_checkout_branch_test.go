@@ -2,7 +2,6 @@ package worktree
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -445,7 +444,7 @@ func advanceRemoteBranch(t *testing.T, repoPath, branch string) string {
 func initManagedPRCheckoutBranch(t *testing.T, prNumber int, branch string) (string, string) {
 	t.Helper()
 	repoPath, _ := initGitRepoWithPullRef(t, prNumber, branch)
-	prRef := fmt.Sprintf("pull/%d/head:%s", prNumber, pullRequestSnapshotRef(prNumber))
+	prRef := pullHeadRef(prNumber) + ":" + pullRequestSnapshotRef(prNumber)
 	runGit(t, repoPath, "fetch", "origin", prRef)
 	runGit(t, repoPath, "branch", branch, pullRequestSnapshotRef(prNumber))
 	originURL := strings.TrimSpace(runGit(t, repoPath, "remote", "get-url", "origin"))

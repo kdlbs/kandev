@@ -52,6 +52,11 @@ func TestRecoverySetIDPreservesRequiredIdentity(t *testing.T) {
 	if err := os.Mkdir(stickyDir, 0o700); err != nil {
 		t.Fatalf("create sticky directory: %v", err)
 	}
+	for _, path := range []string{filePath, setGIDDir} {
+		if err := os.Chown(path, -1, os.Getegid()); err != nil {
+			t.Fatalf("set fixture to an owned group: %v", err)
+		}
+	}
 	if err := chmodRecoveryUnixMode(filePath, 0o6750); err != nil {
 		t.Fatalf("set set-ID file mode: %v", err)
 	}

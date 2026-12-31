@@ -53,3 +53,14 @@ When an experiment replaces `HOME`, set `GOCACHE` explicitly to a shared build c
 If an experiment needs a private cache, give it an owner and a disk budget. Record `du -sh` usage after major build/test stages and stop further builds when the budget is exceeded. Preserve results separately, then remove only the experiment-owned cache after all its Go processes exit. Go's age-based trimming runs through Go commands and does not provide a byte limit or background cleanup for abandoned caches.
 
 For the opt-in Go build diagnostics baseline, run `python3 scripts/go-build-diagnostics.py --revision HEAD --samples 1 --disk-budget-gib 12` from the repository root. The driver checks `scripts/verify.py go_locks`, load, peer build activity and free-space headroom before admission and again at safe boundaries before expensive launches; it stops on contention or failed commands instead of continuing. It snapshots the named revision into owner-only scratch, uses explicit private `GOCACHE`, `GOTMPDIR`, output and observer directories, disables network fetches, and enforces both the private scratch budget and free-space headroom during subprocesses and between stages, comparing the remaining budget against the actual scratch filesystem without double-counting consumed scratch while keeping the reserve and load/lock gates. It confirms owned process-group exit, stops residual owned children, retains uncertain scratch and partial observations outside scratch, and removes only verified owned scratch. Raw traces, logs, relative patches and partial evidence stay in the private run directory under `${XDG_CACHE_HOME:-~/.cache}/kandev/go-build-diagnostics`. By default the sanitized report is written to an owned file inside that private run; pass `--output PATH` for an explicit publication, and `--overwrite-output` only when intentionally replacing an existing regular file that remains unchanged during the run. Pass `--sentinel PATH` to assert a shared cache file remains unchanged; an absent sentinel is reported as unknown rather than proven. The tool is on demand only and does not optimize builds, edit workflows or create CI jobs.
+
+On macOS, Make test targets use `scripts/test-go-darwin.sh` to provide an
+owner-only physical temporary directory under `/private/tmp` and remove
+inherited `KANDEV_*` and `npm_config_*` settings. Test opt-ins such as
+`KANDEV_TEST_*`, `KANDEV_E2E_*`, `KANDEV_DEBUG_AGENT_MESSAGES` and
+`KANDEV_DEBUG_LOG_DIR` are kept; the script lists them all. Add new opt-in
+names there. Direct Go test commands need the same setup; from `apps/backend`, run:
+
+```bash
+bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -count=1 -p=1 -timeout=2m ./internal/agent/hostutility -run '^TestManagedRuntimeProbeRecoveryPreservesSharedTree$'
+```
