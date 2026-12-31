@@ -104,6 +104,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 import { Textarea } from "@kandev/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kandev/ui/tooltip";
+import { Combobox } from "@/components/combobox";
+import { SettingsCard } from "@/components/settings/settings-card";
+import { SettingsSection } from "@/components/settings/settings-section";
 
 /**
  * Compile-time contract between the SDK `host.ui` prop types and the real host
@@ -133,6 +136,7 @@ const HOST_COMPONENTS = {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  Combobox,
   Dialog,
   DialogClose,
   DialogContent,
@@ -188,6 +192,8 @@ const HOST_COMPONENTS = {
   SelectTrigger,
   SelectValue,
   Separator,
+  SettingsCard,
+  SettingsSection,
   Sheet,
   SheetClose,
   SheetContent,
@@ -278,6 +284,7 @@ export function typeAssertions(ui: PluginUIApi) {
     ...overlayAssertions(ui),
     ...sheetAndDrawerAssertions(ui),
     ...tableAndPaginationAssertions(ui),
+    ...appUiAssertions(ui),
   ];
 }
 
@@ -469,6 +476,31 @@ function tableAndPaginationAssertions(ui: PluginUIApi) {
         2
       </PluginPaginationLink>
     </PluginPagination>,
+  ];
+}
+
+function appUiAssertions(ui: PluginUIApi) {
+  const {
+    Combobox: PluginCombobox,
+    SettingsCard: PluginSettingsCard,
+    SettingsSection: PluginSettingsSection,
+  } = ui;
+  return [
+    <PluginCombobox
+      key="combobox"
+      options={[{ value: "a", label: "A" }]}
+      value="a"
+      onValueChange={() => {}}
+      showSearch
+      popoverSide="bottom"
+    />,
+    // @ts-expect-error Combobox requires options
+    <PluginCombobox key="combobox-missing-options" value="a" onValueChange={() => {}} />,
+    <PluginSettingsSection key="settings-section" title="General" description="Basics" framed>
+      <PluginSettingsCard key="settings-card" size="sm" isDirty>
+        Body
+      </PluginSettingsCard>
+    </PluginSettingsSection>,
   ];
 }
 

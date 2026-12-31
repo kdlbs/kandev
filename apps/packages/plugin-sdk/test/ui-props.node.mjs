@@ -14,7 +14,7 @@ async function diagnose(statement) {
   const root = await mkdtemp(join(tmpdir(), "sdk-ui-props-"));
   try {
     const file = join(root, "plugin.ts");
-    const header = `import type { PluginUIApi } from ${JSON.stringify(sdk.replace(/\.ts$/, ""))};\ndeclare const ui: PluginUIApi;\n`;
+    const header = `import type { PluginUIApi, PluginToastApi } from ${JSON.stringify(sdk.replace(/\.ts$/, ""))};\ndeclare const ui: PluginUIApi;\ndeclare const toast: PluginToastApi;\n`;
     await writeFile(file, header + statement);
     const program = ts.createProgram([file], {
       strict: true,
@@ -38,6 +38,21 @@ test("correct host.ui props compile", async () => {
     ),
     [],
   );
+});
+
+test("correct host.toast options compile and keep extra keys", async () => {
+  assert.deepEqual(
+    await diagnose(
+      `toast("Saved", { description: "Done", duration: 2000, id: "save", action: { label: "Undo", onClick: () => {} }, extra: true });\ntoast.error("Failed", { description: "Retry later" });`,
+    ),
+    [],
+  );
+});
+
+test("a wrong host.toast option type is a clear type error", async () => {
+  const messages = await diagnose(`toast("Saved", { duration: "fast" });`);
+  assert.equal(messages.length, 1, messages.join("\n"));
+  assert.match(messages[0], /'string' is not assignable to type 'number'/);
 });
 
 for (const [name, statement, expected] of [

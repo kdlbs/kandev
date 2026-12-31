@@ -1666,6 +1666,99 @@ export type PluginPaginationLinkProps = PluginUIBaseProps & {
   size?: "default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg";
 };
 
+// Combobox
+
+export type PluginComboboxOption = {
+  value: string;
+  label: string;
+  description?: string;
+  keywords?: string[];
+  renderLabel?: () => PluginUINode;
+  renderTriggerLabel?: () => PluginUINode;
+  renderOptionAction?: () => PluginUINode;
+  disabled?: boolean;
+  disabledReason?: string;
+};
+
+export type PluginComboboxProps = {
+  options: PluginComboboxOption[];
+  value: string;
+  onValueChange: (value: string) => void;
+  ariaLabel?: string;
+  ariaDescribedBy?: string;
+  dropdownLabel?: string;
+  drawerTitle?: string;
+  placeholder?: string;
+  searchPlaceholder?: string;
+  emptyMessage?: string;
+  disabled?: boolean;
+  className?: string;
+  triggerClassName?: string;
+  showSearch?: boolean;
+  testId?: string;
+  dropdownTestId?: string;
+  popoverSide?: "top" | "right" | "bottom" | "left";
+  popoverAlign?: "start" | "center" | "end";
+  popoverPortal?: boolean;
+  plainTrigger?: boolean;
+  filter?: (value: string, search: string, keywords?: string[]) => number;
+  headerAction?: PluginUINode;
+  loading?: boolean;
+  touchTarget?: boolean;
+  triggerTooltip?: string;
+  showChevron?: boolean;
+  triggerId?: string;
+  triggerRef?: PluginUIRef;
+  onOpenChange?: (open: boolean) => void;
+};
+
+// SettingsSection and SettingsCard
+
+export type PluginSettingsSectionProps = {
+  icon?: PluginUINode;
+  title: string;
+  titleTestId?: string;
+  titleAccessory?: PluginUINode;
+  description?: string;
+  action?: PluginUINode;
+  children: PluginUINode;
+  discoveryTargetId?: string;
+  framed?: boolean;
+  showHeader?: boolean;
+  divided?: boolean;
+};
+
+export type PluginSettingsCardProps = PluginUIBaseProps & {
+  /** Default: "default". */
+  size?: "default" | "sm";
+  isDirty?: boolean;
+  discoveryTargetId?: string;
+};
+
+// Toast
+
+export type PluginToastOptions = {
+  id?: string | number;
+  description?: PluginUINode;
+  duration?: number;
+  action?: { label: PluginUINode; onClick: (event: PluginUIMouseEvent) => void };
+  cancel?: { label: PluginUINode; onClick: (event: PluginUIMouseEvent) => void };
+  icon?: PluginUINode;
+  closeButton?: boolean;
+  dismissible?: boolean;
+  className?: string;
+  position?:
+    | "top-left"
+    | "top-right"
+    | "bottom-left"
+    | "bottom-right"
+    | "top-center"
+    | "bottom-center";
+  testId?: string;
+  onDismiss?: (toast: PluginUINode) => void;
+  onAutoClose?: (toast: PluginUINode) => void;
+};
+
 // host.ui prop types (end)
 
 /** Named host components. Values are runtime-owned and rendered through host.jsx. */
@@ -1796,12 +1889,12 @@ interface PluginUIShape {
   TooltipContent: Component<PluginTooltipContentProps>;
   TooltipProvider: Component<PluginTooltipProviderProps>;
   TooltipTrigger: Component<PluginUITriggerProps>;
-  Combobox: unknown;
+  Combobox: Component<PluginComboboxProps>;
   IntegrationAuthStatusBanner: unknown;
   IntegrationEnabledControl: unknown;
-  SettingsSection: unknown;
+  SettingsSection: Component<PluginSettingsSectionProps>;
   SettingsRow: Component<PluginSettingsRowProps>;
-  SettingsCard: unknown;
+  SettingsCard: Component<PluginSettingsCardProps>;
   WorkspaceScopedSection: unknown;
   WorkspaceAgentChat: Component<PluginWorkspaceAgentChatProps>;
   WorkspaceTaskStatus: Component<PluginWorkspaceTaskSurfaceProps>;
@@ -1842,11 +1935,11 @@ export type PluginUIApi = {
 };
 
 export interface PluginToastApi {
-  (message: string, options?: Record<string, unknown>): string | number;
-  success(message: string, options?: Record<string, unknown>): string | number;
-  error(message: string, options?: Record<string, unknown>): string | number;
-  warning(message: string, options?: Record<string, unknown>): string | number;
-  info(message: string, options?: Record<string, unknown>): string | number;
+  (message: string, options?: PluginToastOptions & Record<string, unknown>): string | number;
+  success(message: string, options?: PluginToastOptions & Record<string, unknown>): string | number;
+  error(message: string, options?: PluginToastOptions & Record<string, unknown>): string | number;
+  warning(message: string, options?: PluginToastOptions & Record<string, unknown>): string | number;
+  info(message: string, options?: PluginToastOptions & Record<string, unknown>): string | number;
   dismiss(id?: string | number): unknown;
 }
 
