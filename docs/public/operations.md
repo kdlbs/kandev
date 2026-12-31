@@ -605,7 +605,8 @@ To run a one-time cleanup:
    choice differs from the defaults.
 3. Select **Check what to remove**. The check only reads data, can be cancelled
    and ends with the amount that can be removed. If you change a choice, run the
-   check again.
+   check again. **Options changed.** appears after you edit a choice in the
+   current visit.
 4. Select **Clean up...**. The review lists the size per type and what is always
    kept: conversation text, attachments, task and session identities, summaries,
    costs, models and token usage. **Back up first** is selected by default; to
@@ -622,6 +623,9 @@ To run a one-time cleanup:
    with the measured database and disk-use changes. A new backup can increase net
    disk use even when cleanup shrinks the database. **Retry shrink** never
    repeats removal. If backup preparation fails, nothing is removed.
+7. Select **X** on a finished result to hide it in this browser. The next run
+   shows its own result. A running cleanup and a result that offers
+   **Retry shrink** cannot be dismissed.
 
 A backup made for cleanup stores the Git history behind old diffs as one pack per
 repository, next to the database copy. If the history for some old diffs is
@@ -638,21 +642,51 @@ Bounded scans report partial coverage separately from zero, and skipped reasons 
 aggregated without exposing content. Existing backups keep their size.
 
 Tool cleanup keeps tool messages, titles, commands, status, timestamps and useful
-summaries while removing supported result bodies and generic tool inputs. Historical
-diff expiry retains turn/file summaries and applies ownership checks to checkpoint
-refs and archive objects. Shared user repositories keep their branches and normal Git
-maintenance. After expiry, the turn card keeps its summary and shows that the
-historical diff is no longer available.
+summaries while removing supported result bodies and generic tool inputs. It also
+removes structured results of recognized read-only GitHub tools under the selected
+scope and age. GitHub write tools, Kandev tools, unrecognized tools and results that
+carry usage or cost evidence stay intact. Historical diff expiry retains turn/file
+summaries and applies ownership checks to checkpoint refs and archive objects. Shared
+user repositories keep their branches and normal Git maintenance. After expiry, the
+turn card keeps its summary and shows that the historical diff is no longer available.
+Approvals made before GitHub result removal existed keep their original removal rules
+until you save the schedule again; an estimate made before that change is stale and
+must be checked again.
 
 Automatic cleanup is off by default and is authorized separately from a one-time
-run. After upgrade, existing history-compaction and history-retention approvals keep
-their original scope, cadence and next due time as preserved rules until an
-administrator explicitly reviews and replaces them. The schedule editor shows those
-rules, requires a fresh backup choice and saves with a revision check. Enabled
-schedules run every 24 hours while the backend is running, never schedule shrink,
-and do not inherit a one-time backup waiver. The previous cleanup settings remain
-readable for compatibility and reject changes with `cleanup_policy_adopted` pointing
-to the new page. Old bookmark routes redirect to the owning Database or Backups tab.
+run. The **Automatic cleanup** heading shows an **On** or **Off** badge. After
+upgrade, existing history-compaction and history-retention approvals keep their
+original scope, cadence and next due time as preserved rules until an administrator
+explicitly reviews and replaces them. Each active preserved rule shows its name,
+removed categories with ages and next check. Paused preserved rules are summarized
+in one line with their count and a **Review** action; when no preserved rule is
+active, only that count line and **Review** appear. **Review** opens the schedule
+editor, which shows the replacement warning, requires a fresh backup choice and
+saves with a revision check. Enabled schedules run every 24 hours while the backend
+is running, never schedule shrink, and do not inherit a one-time backup waiver. The
+previous cleanup settings remain readable for compatibility and reject changes with
+`cleanup_policy_adopted` pointing to the new page. Old bookmark routes redirect to
+the owning Database or Backups tab.
+
+### Automatic compression of older detail
+
+On SQLite, Kandev compresses command output above 4 KiB and saved archive diffs
+in the background. It does this once a finished or archived task has been quiet
+for seven days. Nothing is removed: command output, diffs, costs and usage still
+open as before. There is no setting, and PostgreSQL databases are not changed.
+
+Compression pauses while a cleanup, backup or shrink runs. The first pass after an
+upgrade works through existing history in small batches. The freed space becomes
+reusable inside the database. To make the file smaller, run **Vacuum** after the
+first pass, when the reusable space shown on the Database page stops growing.
+
+The first start after the upgrade also replaces several message indexes with
+smaller ones. On a database of about 20 GB this can add a minute or more to that
+start.
+
+If you return to an earlier version, command output still opens. Compressed
+archive diffs show file names and line counts without the changed lines until you
+upgrade again.
 
 ## Backend delivery retention
 

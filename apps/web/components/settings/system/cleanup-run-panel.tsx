@@ -4,7 +4,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Spinner } from "@kandev/ui/spinner";
-import { IconAlertTriangle, IconCheck, IconChevronRight } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconChevronRight, IconX } from "@tabler/icons-react";
 import type { CleanupRunView, DatabaseCleanupStatus } from "@/lib/types/database-cleanup";
 import { formatBytes } from "@/lib/utils/format-bytes";
 import { settingsActionClassName } from "@/components/settings/settings-control";
@@ -280,6 +280,64 @@ function OutcomeAction(props: ActionProps) {
   );
 }
 
+function DismissRunButton({
+  runId,
+  onDismiss,
+}: {
+  runId: string;
+  onDismiss: (runId: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="-my-1 -mr-1.5 shrink-0 cursor-pointer text-muted-foreground hover:text-foreground max-md:-my-3 max-md:-mr-3 [@media(pointer:coarse)]:-my-3 [@media(pointer:coarse)]:-mr-3"
+      aria-label={t("system:dismiss")}
+      onClick={() => onDismiss(runId)}
+      data-testid="cleanup-run-dismiss"
+    >
+      <IconX className="size-4" aria-hidden="true" />
+    </Button>
+  );
+}
+
+type RunOutcomeRowProps = Omit<ActionProps, "action"> & {
+  outcome: CleanupOutcomeLine;
+  dismissibleRunId: string | undefined;
+  onDismiss: (runId: string) => void;
+};
+
+function RunOutcomeRow({
+  outcome,
+  dismissibleRunId,
+  onDismiss,
+  ...actionProps
+}: RunOutcomeRowProps) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex items-start gap-2">
+      <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 items-start gap-2 text-sm">
+          <ToneIcon tone={outcome.tone} />
+          <p className="min-w-0 break-words">
+            <span data-testid="cleanup-run-phase">{t(outcome.key, outcome.values)}</span>
+            {outcome.step && outcome.step.total > 1 && (
+              <span className="ml-2 text-muted-foreground" data-testid="cleanup-run-step">
+                {t("system:databaseCleanup.outcome.step", outcome.step)}
+              </span>
+            )}
+          </p>
+        </div>
+        <div className="shrink-0 empty:hidden sm:-my-1">
+          <OutcomeAction {...actionProps} action={outcome.action} />
+        </div>
+      </div>
+      {dismissibleRunId && <DismissRunButton runId={dismissibleRunId} onDismiss={onDismiss} />}
+    </div>
+  );
+}
+
 function RunDetails({ run }: { run: CleanupRunView }) {
   const { t } = useTranslation();
   return (
@@ -338,6 +396,7 @@ export type CleanupRunPanelProps = {
   onCancel: (operationId: string) => void;
   onRetryShrink: (operationId: string) => void;
   onAnalyzeAgain: () => void;
+  onDismiss: (runId: string) => void;
 };
 
 export function CleanupRunPanel({
@@ -346,6 +405,7 @@ export function CleanupRunPanel({
   busy = false,
   showRetryAction = true,
   retryAnalysisDisabled = false,
+  onDismiss,
   ...props
 }: CleanupRunPanelProps) {
   const { t } = useTranslation();
@@ -353,6 +413,7 @@ export function CleanupRunPanel({
   if (!run) return <PlaceholderRun status={status} awaiting={awaiting} />;
   const outcome = cleanupOutcomeLine(run);
   const running = run.state === "running";
+  const dismissibleRunId = !running && outcome.action !== "retry_shrink" ? run.id : undefined;
   return (
     <section
       className="space-y-1"
@@ -361,27 +422,16 @@ export function CleanupRunPanel({
       data-phase={run.phase}
       aria-live="polite"
     >
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 items-start gap-2 text-sm">
-          <ToneIcon tone={outcome.tone} />
-          <p className="min-w-0 break-words">
-            <span data-testid="cleanup-run-phase">{t(outcome.key, outcome.values)}</span>
-            {outcome.step && outcome.step.total > 1 && (
-              <span className="ml-2 text-muted-foreground" data-testid="cleanup-run-step">
-                {t("system:databaseCleanup.outcome.step", outcome.step)}
-              </span>
-            )}
-          </p>
-        </div>
-        <OutcomeAction
-          {...props}
-          run={run}
-          action={outcome.action}
-          retryDisabled={props.offline || busy || status?.active?.state === "running"}
-          retryAnalysisDisabled={retryAnalysisDisabled}
-          showRetryAction={showRetryAction}
-        />
-      </div>
+      <RunOutcomeRow
+        {...props}
+        run={run}
+        outcome={outcome}
+        dismissibleRunId={dismissibleRunId}
+        onDismiss={onDismiss}
+        retryDisabled={props.offline || busy || status?.active?.state === "running"}
+        retryAnalysisDisabled={retryAnalysisDisabled}
+        showRetryAction={showRetryAction}
+      />
       {running && run.phase === "shrinking" && (
         <p className="text-xs text-muted-foreground" data-testid="cleanup-run-cannot-cancel">
           {t("system:databaseCleanup.run.shrinkingNote")}

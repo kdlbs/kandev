@@ -79,6 +79,9 @@
       "command",
       "source_provenance"
     ],
+    "task_session_git_snapshots": [
+      "files_packed"
+    ],
     "task_session_notices": [
       "session_id",
       "notice_key",
@@ -988,6 +991,7 @@
       "task_message_send_operations",
       "task_message_shell_output",
       "task_message_shell_output_chunks",
+      "task_session_detail_packs",
       "task_session_launch_environments",
       "task_session_notices",
       "task_turn_pauses",

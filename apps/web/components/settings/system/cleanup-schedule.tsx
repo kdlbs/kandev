@@ -2,6 +2,7 @@
 
 import { useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
+import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Checkbox } from "@kandev/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@kandev/ui/radio-group";
@@ -22,8 +23,8 @@ import { CategorySelection, PeriodAndScope } from "./cleanup-selection-controls"
 import {
   formatCleanupAge,
   scheduleDraft,
+  scheduleRuleCategories,
   scheduleRuleSourceKey,
-  scheduleRuleSummary,
   summarizeSelection,
   type CleanupAnalysisOutcome,
   type CleanupDraft,
@@ -66,45 +67,64 @@ function scheduleErrorText(error: unknown, t: (key: string) => string): string {
   return t("system:databaseCleanup.scheduleError");
 }
 
+function PreservedRuleRow({ rule }: { rule: CleanupScheduleRule }) {
+  const { t } = useTranslation();
+  const categories = scheduleRuleCategories(rule, t);
+  const nextCheck = t(NEXT_CHECK_KEY, {
+    at: formatDue(rule.next_due_at, t(PENDING_KEY)),
+  });
+  return (
+    <li className="space-y-0.5 text-sm" data-testid={`cleanup-schedule-rule-${rule.id}`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+        <span className="min-w-0 break-words font-medium">
+          {t(scheduleRuleSourceKey(rule.source))}
+        </span>
+        <span className="text-muted-foreground">{nextCheck}</span>
+      </div>
+      {categories && <p className="break-words text-muted-foreground">{categories}</p>}
+    </li>
+  );
+}
+
 function PreservedRules({
   rules,
+  reviewRef,
   onReview,
 }: {
   rules: CleanupScheduleRule[];
+  reviewRef: RefObject<HTMLButtonElement | null>;
   onReview: () => void;
 }) {
   const { t } = useTranslation();
   if (rules.length === 0) return null;
+  const activeRules = rules.filter((rule) => rule.enabled);
+  const pausedCount = rules.length - activeRules.length;
   return (
-    <div className="space-y-2 rounded-md border px-3 py-2" data-testid="cleanup-schedule-preserved">
-      <p className="text-sm font-medium">{t("system:databaseCleanup.schedule.preserved")}</p>
-      <p className="text-xs text-muted-foreground">
-        {t("system:databaseCleanup.schedule.preservedHelp")}
-      </p>
-      <ul className="space-y-1.5">
-        {rules.map((rule) => (
-          <li key={rule.id} className="text-sm" data-testid={`cleanup-schedule-rule-${rule.id}`}>
-            <span className="font-medium">{t(scheduleRuleSourceKey(rule.source))}</span>
-            {" · "}
-            {scheduleRuleSummary(rule, t)}
-            {" · "}
-            {rule.enabled
-              ? t(NEXT_CHECK_KEY, {
-                  at: formatDue(rule.next_due_at, t(PENDING_KEY)),
-                })
-              : t("system:databaseCleanup.schedule.preservedPaused")}
-          </li>
-        ))}
-      </ul>
-      <Button
-        variant="outline"
-        size="sm"
-        className={ACTION_CLASS}
-        onClick={onReview}
-        data-testid="cleanup-schedule-review-preserved"
-      >
-        {t("system:databaseCleanup.schedule.replace")}
-      </Button>
+    <div className="space-y-2" data-testid="cleanup-schedule-preserved">
+      {activeRules.length > 0 && (
+        <ul className="space-y-2">
+          {activeRules.map((rule) => (
+            <PreservedRuleRow key={rule.id} rule={rule} />
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-center gap-x-2 text-sm">
+        {pausedCount > 0 && (
+          <p className="text-muted-foreground" data-testid="cleanup-schedule-paused">
+            {t("system:databaseCleanup.schedule.pausedCount", { count: pausedCount })}
+          </p>
+        )}
+        <Button
+          ref={reviewRef}
+          variant="link"
+          size="sm"
+          className={settingsActionClassName("cursor-pointer px-0 md:text-sm")}
+          onClick={onReview}
+          data-testid="cleanup-schedule-review-preserved"
+        >
+          {t("system:databaseCleanup.schedule.review")}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -119,7 +139,7 @@ function SchedulePreparation({
   if (state === "pending") {
     return (
       <p
-        className="flex items-center gap-1.5 text-xs text-muted-foreground"
+        className="flex items-center gap-1.5 text-sm text-muted-foreground"
         data-testid="cleanup-schedule-preparing"
       >
         <Spinner className="size-3" aria-hidden="true" />{" "}
@@ -150,10 +170,22 @@ function SchedulePreparation({
       ? "system:databaseCleanup.schedule.readySkipped"
       : "system:databaseCleanup.schedule.ready";
   return (
-    <p className="text-xs text-muted-foreground" data-testid="cleanup-schedule-next">
+    <p className="text-sm text-muted-foreground" data-testid="cleanup-schedule-next">
       {t(readyKey)}
       {due}
     </p>
+  );
+}
+
+function ScheduleStateBadge({ schedule }: { schedule: DatabaseCleanupStatus["schedule"] }) {
+  const { t } = useTranslation();
+  const preservedRuleActive =
+    !schedule?.replaced && (schedule?.rules ?? []).some((rule) => rule.enabled);
+  const active = schedule?.enabled === true || preservedRuleActive;
+  return (
+    <Badge variant={active ? "default" : "secondary"} data-testid="database-cleanup-schedule-state">
+      {active ? t("system:databaseCleanup.schedule.on") : t("system:databaseCleanup.schedule.off")}
+    </Badge>
   );
 }
 
@@ -165,18 +197,16 @@ function ScheduleSummary({ status }: { status: DatabaseCleanupStatus }) {
   const adoptionBlocked = status.adoption?.status === "blocked";
   return (
     <div className="min-w-0 space-y-1">
-      <h4 className="text-sm font-semibold">{t("system:databaseCleanup.schedule.title")}</h4>
-      <p className="text-sm" data-testid="database-cleanup-schedule-state">
-        {enabled
-          ? t("system:databaseCleanup.schedule.on")
-          : t("system:databaseCleanup.schedule.off")}
-        {enabled && summary ? ` · ${summary}` : ""}
-      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <h4 className="text-sm font-semibold">{t("system:databaseCleanup.schedule.title")}</h4>
+        <ScheduleStateBadge schedule={schedule} />
+      </div>
       {!enabled && (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           {t("system:databaseCleanup.schedule.disabled")}
         </p>
       )}
+      {enabled && summary && <p className="break-words text-sm text-muted-foreground">{summary}</p>}
       {enabled && schedule && <SchedulePreparation schedule={schedule} />}
       {adoptionBlocked && (
         <p className="text-xs text-amber-600" data-testid="cleanup-schedule-adoption-blocked">
@@ -510,14 +540,20 @@ export function CleanupScheduleSection({
 }) {
   const { t } = useTranslation();
   const [editorOpen, setEditorOpen] = useState(false);
+  const [returnFocus, setReturnFocus] = useState<"open" | "review">("open");
   const scheduleOpenRef = useRef<HTMLButtonElement>(null);
+  const reviewRef = useRef<HTMLButtonElement>(null);
   const schedule = status.schedule;
   const rules = schedule?.rules ?? [];
   const preserved = rules.length > 0 && !schedule?.replaced;
   const enabled = schedule?.enabled === true;
+  const openEditor = (target: "open" | "review") => {
+    setReturnFocus(target);
+    setEditorOpen(true);
+  };
   return (
-    <section className="space-y-3 border-t pt-4" data-testid="database-cleanup-schedule">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section className="space-y-3" data-testid="database-cleanup-schedule">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <ScheduleSummary status={status} />
         <Button
           ref={scheduleOpenRef}
@@ -525,7 +561,7 @@ export function CleanupScheduleSection({
           size="sm"
           className={ACTION_CLASS}
           disabled={cleanup.pending || offline}
-          onClick={() => setEditorOpen(true)}
+          onClick={() => openEditor("open")}
           data-testid="cleanup-schedule-open"
         >
           {enabled || preserved
@@ -533,7 +569,9 @@ export function CleanupScheduleSection({
             : t("system:databaseCleanup.schedule.set")}
         </Button>
       </div>
-      {preserved && <PreservedRules rules={rules} onReview={() => setEditorOpen(true)} />}
+      {preserved && (
+        <PreservedRules rules={rules} reviewRef={reviewRef} onReview={() => openEditor("review")} />
+      )}
       {editorOpen && (
         <ScheduleEditor
           open={editorOpen}
@@ -543,7 +581,7 @@ export function CleanupScheduleSection({
           currentDraft={currentDraft}
           preserved={preserved}
           offline={offline}
-          returnFocusRef={scheduleOpenRef}
+          returnFocusRef={returnFocus === "review" ? reviewRef : scheduleOpenRef}
         />
       )}
     </section>

@@ -516,6 +516,82 @@ func TestShrinkRecovery(t *testing.T) {
 	})
 }
 
+// @covers AC-SYSTEM-PAGE-DATABASE-CLEANUP-001.3
+func TestCleanupRunRemovesGitHubReads(t *testing.T) {
+	f := newCleanupFixture(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	sessionID := f.seedTask("github-task", "COMPLETED", false)
+	turnID := "turn-github-task"
+	type githubRunRow struct {
+		id      string
+		name    string
+		secret  string
+		output  map[string]any
+		removed bool
+	}
+	rows := []githubRunRow{
+		{"github-fetch", "codex_apps/github.fetch", "fetch-secret", githubResultOutput("fetch-secret", nil), true},
+		{"github-list", "codex_apps/github.list_issues", "list-secret", githubResultOutput("list-secret", nil), true},
+		{"github-get", "codex_apps/github.get_pull_request", "get-secret", githubResultOutput("get-secret", nil), true},
+		{"github-search", "codex_apps/github.search_code", "search-secret", githubResultOutput("search-secret", nil), true},
+		{"github-create", "codex_apps/github.create_issue", "create-secret", githubResultOutput("create-secret", nil), false},
+		{"github-update", "codex_apps/github.update_pull_request", "update-secret", githubResultOutput("update-secret", nil), false},
+		{"github-prefetch", "codex_apps/github.prefetch_issues", "prefetch-secret", githubResultOutput("prefetch-secret", nil), false},
+		{"github-fetching", "codex_apps/github.fetching_issues", "fetching-secret", githubResultOutput("fetching-secret", nil), false},
+		{"github-kandev", "codex_apps/github.get_kandev_issue", "kandev-secret", githubResultOutput("kandev-secret", nil), false},
+		{"github-unknown", "codex_apps/other.list_issues", "unknown-secret", githubResultOutput("unknown-secret", nil), false},
+		{"github-token", "codex_apps/github.get_issue", "token-secret", githubResultOutput("token-secret", map[string]any{
+			"token_usage": map[string]any{"input_tokens": 3, "total_tokens": 9},
+		}), false},
+	}
+	originals := map[string]string{}
+	for _, row := range rows {
+		metadata := githubResultMetadata(row.name, row.output)
+		originals[row.id] = mustJSON(t, seededMetadata(row.id, metadata))
+		f.seedMessage(row.id, "github-task", sessionID, turnID, "tool_call", metadata)
+	}
+	f.setTaskTimes("github-task", sessionID, turnID, now.AddDate(0, 0, -60))
+	svc := startRunService(t, f, Options{PageRows: 10}, now)
+	previewID, err := svc.Analyze(ctx, Selection{
+		Scope: ScopeFinishedOrArchived, Age: Age{Value: 30, Unit: AgeUnitDays},
+		Categories: []CategorySelection{{ID: CategoryToolPayloads, Enabled: true}},
+	})
+	require.NoError(t, err)
+	status := waitAnalysis(t, svc, previewID, 10*time.Second)
+	require.Equal(t, "succeeded", status.Last.State)
+	estimate := estimateFor(status, CategoryToolPayloads)
+	require.Equal(t, int64(4), estimate.Rows)
+	require.Greater(t, estimate.LogicalBytes, int64(0))
+	require.GreaterOrEqual(t, status.Last.Skipped["protected_usage"], int64(1))
+
+	created, err := svc.Run(ctx, RunRequest{PreviewID: previewID, RequestID: "github-run", BackupChoice: "skip"}, "admin")
+	require.NoError(t, err)
+	view := waitRun(t, svc, created.ID, 10*time.Second)
+	require.Equal(t, "succeeded", view.State)
+	require.Equal(t, int64(4), view.AppliedRows)
+	require.Equal(t, estimate.LogicalBytes, view.AppliedBytes)
+	for _, row := range rows {
+		raw := f.messageMetadata(row.id)
+		if !row.removed {
+			require.Equal(t, originals[row.id], raw, row.id)
+			require.NotContains(t, raw, "payload_retention", row.id)
+			requireGitHubToolIdentity(t, raw, row.name)
+			continue
+		}
+		require.Contains(t, raw, "payload_retention", row.id)
+		require.NotContains(t, raw, row.secret, row.id)
+		requireGitHubToolIdentity(t, raw, row.name)
+		metadata := messageMetadataObject(t, raw)
+		normalized := metadata["normalized"].(map[string]any)
+		generic := normalized["generic"].(map[string]any)
+		_, hasOutput := generic["output"]
+		require.False(t, hasOutput, row.id)
+		_, hasResult := metadata["result"]
+		require.False(t, hasResult, row.id)
+	}
+}
+
 func waitActiveRunPage(t *testing.T, f *cleanupFixture, runID string, page int, timeout time.Duration) {
 	t.Helper()
 	deadline := time.Now().Add(timeout)

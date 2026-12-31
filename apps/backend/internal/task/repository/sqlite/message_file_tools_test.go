@@ -149,7 +149,7 @@ func TestFileToolHistory(t *testing.T) {
 
 		// Retention removal strips every file body and derived total while
 		// preserving navigation identities and the omission marker.
-		reduced, err := models.ReduceToolPayload(string(models.MessageTypeToolEdit), raw, time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC))
+		reduced, err := models.ReduceToolPayload(string(models.MessageTypeToolEdit), raw, time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC), models.ToolPayloadRuleSetV1)
 		require.NoError(t, err)
 		require.Empty(t, reduced.Reason)
 		require.NotContains(t, string(reduced.Metadata), "secret")

@@ -136,7 +136,9 @@ async function mockCleanupReceipts(page: Page, readyStorage?: Record<string, num
     | "run-running"
     | "backup-failed"
     | "partial-cancelled"
-    | "shrink-failed" = "backup-failed";
+    | "shrink-failed"
+    | "succeeded"
+    | "succeeded-next" = "backup-failed";
   let analysisState: "succeeded" | "failed" | "cancelled" = "succeeded";
   let analyzeRequests = 0;
   let shrinkRequests = 0;
@@ -162,6 +164,20 @@ async function mockCleanupReceipts(page: Page, readyStorage?: Record<string, num
       started_at: "2026-12-17T11:00:00Z",
       finished_at: "2026-12-17T11:01:00Z",
     };
+    if (mode === "succeeded" || mode === "succeeded-next") {
+      return {
+        ...common,
+        id: mode === "succeeded" ? "run-cleanup-succeeded" : "run-cleanup-succeeded-next",
+        state: "succeeded",
+        phase: "complete",
+        applied_rows: 3,
+        removed_bytes: 4096,
+        pages_committed: 1,
+        backup: { choice: "skip", state: "skipped", verified: false },
+        cleanup: { state: "succeeded", applied_rows: 3, removed_bytes: 4096, pages_committed: 1 },
+        shrink: { state: "not_requested", requested: false },
+      };
+    }
     if (mode === "run-running") {
       return {
         ...common,
@@ -696,13 +712,19 @@ test.describe("Database cleanup workspace", () => {
       await expect(page.getByTestId("cleanup-run-phase")).toBeInViewport();
       await expect(page.getByTestId("cleanup-run-phase")).toContainText("Removed");
       await expect(page.getByTestId("database-cleanup-analyze")).toBeEnabled();
-      await expect(page.getByTestId("database-cleanup-analysis-state")).toHaveText(
-        "Options changed.",
-      );
+      await expect(page.getByTestId("database-cleanup-analyze")).toHaveText("Check what to remove");
+      await expect(page.getByTestId("database-cleanup-analysis-state")).toHaveCount(0);
       await expect(page.getByTestId("database-cleanup-review")).toHaveCount(0);
       await expect(
         page.getByTestId("database-cleanup-category-estimate-tool_payloads"),
       ).toHaveCount(0);
+      await page.getByTestId("database-cleanup-period").click();
+      await page.getByRole("option", { name: "7 days", exact: true }).click();
+      await expect(page.getByTestId("database-cleanup-analysis-state")).toHaveText(
+        "Options changed.",
+      );
+      await expect(page.getByTestId("database-cleanup-review")).toHaveCount(0);
+      await expect(page.getByTestId("database-cleanup-analyze")).toHaveText("Check again");
       expect((await cleanupStatus(page)).schedule?.enabled ?? false).toBe(false);
 
       const savedStatus = await cleanupStatus(page);
@@ -749,6 +771,135 @@ test.describe("Database cleanup workspace", () => {
     }
   });
 
+  test("dismisses a finished result across reloads while a new run stays visible", async ({
+    testPage: page,
+  }) => {
+    const scenario = await mockCleanupReceipts(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    scenario.show("succeeded");
+    await page.goto(RETENTION_ROUTE);
+    const run = page.getByTestId("database-cleanup-run");
+    await expect(run).toHaveAttribute("data-state", "succeeded");
+    await expect(page.getByTestId("cleanup-run-dismiss")).toBeVisible();
+    await page.getByTestId("cleanup-run-dismiss").click();
+    await expect(run).toHaveCount(0);
+    await expect(page.getByTestId("database-cleanup-period")).toBeFocused();
+    await page.reload();
+    await expect(page.getByTestId("database-cleanup-run")).toHaveCount(0);
+
+    scenario.show("succeeded-next");
+    await page.reload();
+    await expect(page.getByTestId("database-cleanup-run")).toHaveAttribute(
+      "data-state",
+      "succeeded",
+    );
+    await expect(page.getByTestId("cleanup-run-phase")).toContainText("Removed");
+    await expect(page.getByTestId("cleanup-run-dismiss")).toBeVisible();
+
+    scenario.show("run-running");
+    await page.reload();
+    await expect(page.getByTestId("database-cleanup-run")).toHaveAttribute("data-state", "running");
+    await expect(page.getByTestId("cleanup-run-dismiss")).toHaveCount(0);
+
+    scenario.show("shrink-failed");
+    await page.reload();
+    await expect(page.getByTestId("cleanup-run-phase")).toContainText("could not shrink");
+    await expect(page.getByTestId("cleanup-run-retry-shrink")).toBeVisible();
+    await expect(page.getByTestId("cleanup-run-dismiss")).toHaveCount(0);
+  });
+
+  test("shows paused legacy rules in one line and active rules with categories and next check", async ({
+    testPage: page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const base = await cleanupStatus(page);
+    const pausedRules = [
+      {
+        id: "legacy-paused-a",
+        source: "tool_payload_retention",
+        scope: "inactive",
+        age: { value: 3, unit: "months" },
+        categories: [
+          {
+            id: "tool_payloads",
+            enabled: true,
+            age: { value: 3, unit: "months" },
+          },
+        ],
+        enabled: false,
+        backup_choice: "backup",
+        preparation_state: "ready",
+        next_due_at: "2026-12-31T09:00:00Z",
+        last_outcome: "due",
+      },
+      {
+        id: "legacy-paused-b",
+        source: "archived_data_retention",
+        scope: "finished_or_archived",
+        age: { value: 14, unit: "days" },
+        categories: [],
+        enabled: false,
+        backup_choice: "skip",
+        preparation_state: "ready",
+        next_due_at: "2026-12-31T10:00:00Z",
+        last_outcome: "due",
+      },
+    ];
+    const activeRule = {
+      ...pausedRules[0],
+      id: "legacy-active",
+      enabled: true,
+      categories: [
+        { id: "tool_payloads", enabled: true, age: { value: 3, unit: "months" } },
+        { id: "historical_diffs", enabled: true, age: { value: 3, unit: "months" } },
+      ],
+    };
+    let rules = pausedRules;
+    await page.route("**/api/v1/system/database/cleanup", async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      await route.fulfill({
+        json: {
+          ...base,
+          run: undefined,
+          run_lookup: undefined,
+          active: undefined,
+          schedule: { revision: 1, enabled: false, preparation_state: "none", rules },
+        },
+      });
+    });
+    await page.goto(RETENTION_ROUTE);
+    await expect(page.getByTestId("database-cleanup-schedule-state")).toHaveText("Off");
+    await expect(page.getByTestId("cleanup-schedule-paused")).toHaveText(
+      "2 old schedules are paused.",
+    );
+    await expect(page.locator('[data-testid^="cleanup-schedule-rule-"]')).toHaveCount(0);
+    const review = page.getByTestId("cleanup-schedule-review-preserved");
+    await expect(review).toBeVisible();
+    await review.click();
+    const editor = page.getByTestId("cleanup-schedule-editor-dialog");
+    await expect(editor).toBeVisible();
+    await expect(editor.getByTestId("cleanup-schedule-replace-warning")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(editor).toBeHidden();
+    await expect(review).toBeFocused();
+
+    rules = [activeRule, pausedRules[1]];
+    await page.reload();
+    await expect(page.getByTestId("database-cleanup-schedule-state")).toHaveText("On");
+    const activeRow = page.getByTestId("cleanup-schedule-rule-legacy-active");
+    await expect(activeRow).toContainText("History compaction");
+    await expect(activeRow).toContainText("Tool results and terminal output (3 months)");
+    await expect(activeRow).toContainText("Historical diffs (3 months)");
+    await expect(activeRow).toContainText("Next check:");
+    await expect(page.getByTestId("cleanup-schedule-paused")).toHaveText(
+      "1 old schedule is paused.",
+    );
+    await expect(page.getByTestId("cleanup-schedule-rule-legacy-paused-b")).toHaveCount(0);
+  });
+
   test("requires separate schedule confirmation and edits recurrence independently", async ({
     testPage: page,
   }) => {
@@ -756,9 +907,7 @@ test.describe("Database cleanup workspace", () => {
     const priorRunId = (await cleanupStatus(page)).run?.id;
     try {
       await page.goto(RETENTION_ROUTE);
-      await expect(page.getByTestId("database-cleanup-schedule-state")).toHaveText(
-        "Automatic cleanup: off",
-      );
+      await expect(page.getByTestId("database-cleanup-schedule-state")).toHaveText("Off");
       await page.getByTestId("cleanup-schedule-open").click();
       let editor = page.getByTestId("cleanup-schedule-editor-dialog");
       await expect(editor).toBeVisible();
@@ -766,9 +915,7 @@ test.describe("Database cleanup workspace", () => {
       await page.keyboard.press("Escape");
       await expect(editor).toBeHidden();
       await expect(page.getByTestId("cleanup-schedule-open")).toBeFocused();
-      await expect(page.getByTestId("database-cleanup-schedule-state")).toHaveText(
-        "Automatic cleanup: off",
-      );
+      await expect(page.getByTestId("database-cleanup-schedule-state")).toHaveText("Off");
       await page.getByTestId("cleanup-schedule-open").click();
       editor = page.getByTestId("cleanup-schedule-editor-dialog");
       await expect(editor).toBeVisible();
@@ -786,9 +933,7 @@ test.describe("Database cleanup workspace", () => {
       expect(put.status(), await put.text()).toBe(200);
       expect(put.request().postDataJSON()).toMatchObject({ enabled: true, backup_choice: "skip" });
       await expect(editor).toBeHidden();
-      await expect(page.getByTestId("database-cleanup-schedule-state")).toContainText(
-        "Automatic cleanup: on",
-      );
+      await expect(page.getByTestId("database-cleanup-schedule-state")).toHaveText("On");
       await expect.poll(async () => (await cleanupStatus(page)).schedule?.enabled).toBe(true);
 
       await page.getByTestId("cleanup-schedule-open").click();
@@ -802,9 +947,7 @@ test.describe("Database cleanup workspace", () => {
       await editor.getByTestId("cleanup-schedule-save").click();
       await disabled;
       await expect(editor).toBeHidden();
-      await expect(page.getByTestId("database-cleanup-schedule-state")).toHaveText(
-        "Automatic cleanup: off",
-      );
+      await expect(page.getByTestId("database-cleanup-schedule-state")).toHaveText("Off");
       expect((await cleanupStatus(page)).run?.id).toBe(priorRunId);
     } finally {
       await resetRetention(page);
