@@ -93,4 +93,6 @@ Tests: `TestCardPage` in `card_page_test.go` covers add/remove, replay, stale re
 Verified:
 - `go test -trimpath -tags fts5 ./internal/plugins ./internal/mcp/... ./internal/sysprompt -count=1` passed (plugins 77.955s, mcp/server 22.973s, mcp/handlers 261.031s, sysprompt 0.050s).
 - `go test -trimpath -tags fts5 ./internal/orchestrator -run 'Prompt|HomeCard' -count=1` passed (64.499s).
+Follow-up fix: `POST /api/plugins/chat-card/v1/page` now requires the `page` boolean; a missing or null field returns 400 and changes nothing (`TestCardHandlersPageRouteRequiresPageField`, with `cardRequest.Page` as `*bool` checked in `cardPage`). The other routes are unchanged. Verified with `go test -trimpath -tags fts5 ./internal/plugins -run 'TestCard' -count=1` -> ok (10.976s).
+
 No web code, approval, data gate, recipe or checker changes. No known unfinished items in this work order.

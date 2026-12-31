@@ -366,3 +366,22 @@ func TestCardHandlersPageRoute(t *testing.T) {
 	require.Len(t, unpaged.Cards, 1)
 	require.False(t, unpaged.Cards[0].Page)
 }
+
+func TestCardHandlersPageRouteRequiresPageField(t *testing.T) {
+	synthetic := dataSyntheticUser()
+	router, _, cards, drafts := newCardHandlerEnv(t, true, &synthetic)
+	author := Author{UserID: synthetic.UserID, Synthetic: true, WorkspaceID: "ws-1"}
+	live, candidate, _ := publishCard(t, cards, drafts, author, "chat-1", "My agent", []byte("module-a"), 0)
+	for name, body := range map[string]map[string]any{
+		"missing page": {"workspaceId": "ws-1", "id": candidate.ID, "revision": live.Revision, "requestId": "page-missing"},
+		"null page":    {"workspaceId": "ws-1", "id": candidate.ID, "revision": live.Revision, "requestId": "page-null", "page": nil},
+	} {
+		rec := cardHandlerRequest(t, router, http.MethodPost, "page", body)
+		require.Equal(t, http.StatusBadRequest, rec.Code, name+": "+rec.Body.String())
+		state, err := cards.State(author)
+		require.NoError(t, err)
+		require.Equal(t, live.Revision, state.Revision, name)
+		require.Len(t, state.Cards, 1, name)
+		require.False(t, state.Cards[0].Page, name)
+	}
+}

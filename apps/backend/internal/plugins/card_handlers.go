@@ -23,7 +23,7 @@ type cardRequest struct {
 	Reason      string `json:"reason"`
 	RequestID   string `json:"requestId"`
 	Revision    uint64 `json:"revision"`
-	Page        bool   `json:"page"`
+	Page        *bool  `json:"page"`
 }
 
 // SetChatCards wires the card routes. localAllowed reports whether the
@@ -229,8 +229,12 @@ func (c *Controller) cardPage(ctx *gin.Context) {
 	if !ok {
 		return
 	}
+	if request.Page == nil {
+		ctx.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
 	state, err := c.svc.cards.Page(viewer, CardPageRequest{
-		RequestID: request.RequestID, ID: request.ID, BaseSelection: request.Revision, Page: request.Page,
+		RequestID: request.RequestID, ID: request.ID, BaseSelection: request.Revision, Page: *request.Page,
 	})
 	cardReply(ctx, state, err)
 }
