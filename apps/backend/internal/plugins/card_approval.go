@@ -2,7 +2,7 @@ package plugins
 
 import (
 	"context"
-	"slices"
+	"strings"
 	"time"
 )
 
@@ -13,8 +13,6 @@ import (
 // data of that kind is readable. Only the browser routes record consent.
 
 const (
-	cardDataTasks = "tasks"
-
 	// cardApprovalTTL is how long a change waits for the author's answer.
 	cardApprovalTTL = 24 * time.Hour
 
@@ -31,8 +29,21 @@ type cardApproval struct {
 
 // allows reports whether version may run and read its data.
 func (r *cardRecord) allows(version CardVersion) bool {
-	return version.Data == "" ||
-		slices.Contains(r.Approvals, cardApproval{DraftID: version.DraftID, Data: version.Data})
+	for _, ability := range strings.Fields(version.Data) {
+		if !r.approved(version.DraftID, ability) {
+			return false
+		}
+	}
+	return true
+}
+
+func (r *cardRecord) approved(id, ability string) bool {
+	for _, approval := range r.Approvals {
+		if approval.DraftID == id && cardAbilitiesContain(approval.Data, ability) {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *cardRecord) awaitsApproval() bool {
@@ -62,7 +73,11 @@ func (s *CardStore) Allow(ctx context.Context, viewer Author, operation string) 
 	if err := s.requireSolo(ctx); err != nil {
 		return CardState{}, s.refuse(record, err)
 	}
-	record.Approvals = append(record.Approvals, cardApproval{DraftID: p.Target.DraftID, Data: p.Target.Data})
+	for _, ability := range strings.Fields(p.Target.Data) {
+		if !record.approved(p.Target.DraftID, ability) {
+			record.Approvals = append(record.Approvals, cardApproval{DraftID: p.Target.DraftID, Data: ability})
+		}
+	}
 	p.Expires = s.now().Add(cardPendingTTL)
 	if err := s.save(record); err != nil {
 		return CardState{}, err
@@ -111,7 +126,7 @@ func (s *CardStore) Reads(viewer Author, id, data string) bool {
 		return false
 	}
 	may := func(version CardVersion) bool {
-		return version.DraftID == id && version.Data == data && record.allows(version)
+		return version.DraftID == id && cardAbilitiesContain(version.Data, data) && record.allows(version)
 	}
 	for _, entry := range record.entries {
 		if entry.Current != nil && may(*entry.Current) {
