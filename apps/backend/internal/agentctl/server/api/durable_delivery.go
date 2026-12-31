@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/agentctl/journal"
@@ -299,7 +300,7 @@ func (s *Server) handleDeliveryReplay(c *gin.Context) {
 	if !s.validateDeliveryStream(c, stream) {
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"events": events, "stream": stream})
+	c.JSON(http.StatusOK, gin.H{"events": events, "stream": stream, "server_time": time.Now().UTC()})
 }
 
 func (s *Server) handleDeliveryAcknowledgement(c *gin.Context) {
@@ -395,6 +396,8 @@ var errAgentStreamReplayStopped = errors.New("agent stream replay stopped")
 
 const agentStreamReplayPageSize = 1000
 
+var agentStreamReplayNow = time.Now
+
 // replayAgentStream sends committed replay pages before the live update
 // channel is selected. Agentctl commits events before publishing them, so a
 // backend reconnect can use the journal as the source of truth for the whole
@@ -487,6 +490,12 @@ func writeAgentStreamReplayEvent(event journal.Event, write func(adapter.AgentEv
 	notification.DeliveryHarnessGeneration = event.HarnessGeneration
 	notification.DeliverySequence = event.Sequence
 	notification.DeliverySubmissionID = event.SubmissionID
+	notification.DeliveryAgeMS = 0
+	if !event.CreatedAt.IsZero() {
+		if age := agentStreamReplayNow().Sub(event.CreatedAt); age > 0 {
+			notification.DeliveryAgeMS = age.Milliseconds()
+		}
+	}
 	return write(notification)
 }
 

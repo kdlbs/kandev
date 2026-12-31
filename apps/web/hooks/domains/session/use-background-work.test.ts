@@ -432,6 +432,45 @@ describe("useBackgroundWork calculations", () => {
 });
 
 describe("useBackgroundWork history views", () => {
+  it("counts recent unknown jobs when only the timeline holds the history", () => {
+    resetBackgroundWorkStore();
+    storeState.taskSessions = {
+      items: {
+        [SESSION_ID]: {
+          state: "WAITING_FOR_INPUT",
+          agent_profile_snapshot: { agent_name: "opencode-acp" },
+        },
+      },
+    };
+    storeState.messages = {
+      bySession: {},
+      timelineBySession: {
+        [SESSION_ID]: {
+          readerMessages: [{ author_type: "user", created_at: "2026-01-01T10:00:00Z" }],
+        },
+      },
+    };
+    storeState.backgroundWork = {
+      ...(storeState.backgroundWork as Record<string, unknown>),
+      workloadsBySessionId: {
+        [SESSION_ID]: [
+          {
+            work_id: "work-1",
+            title: "CI poller",
+            kind: "shell",
+            state: "unknown",
+            started_at: "2026-01-01T10:00:01Z",
+            revision: 1,
+          },
+        ],
+      },
+    };
+
+    const { result } = renderHook(() => useBackgroundWork(SESSION_ID));
+
+    expect(result.current.unknownJobCount).toBe(1);
+  });
+
   it("counts unknown activity separately and keeps terminal history", () => {
     storeState.backgroundWork = {
       workloadsBySessionId: {

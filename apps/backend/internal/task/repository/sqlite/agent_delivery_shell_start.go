@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -94,9 +95,10 @@ func (r *Repository) insertCanonicalShellStartTx(ctx context.Context, tx *sqlx.T
 		return err
 	}
 	now := r.nowUTC()
+	createdAt := canonicalEventTime(event, now)
 	_, err = tx.ExecContext(ctx, tx.Rebind(`INSERT INTO task_session_messages
  (id,task_session_id,task_id,turn_id,author_type,author_id,content,requests_input,type,metadata,created_at,updated_at,prompt_seq)
- VALUES(?,?,?,?,?,?,?,0,?,?,?,?,0)`), messageID, event.SessionID, taskID, turnID, string(models.MessageAuthorAgent), "", agent.ToolTitle, string(models.MessageTypeToolExecute), string(raw), now, now)
+ VALUES(?,?,?,?,?,?,?,0,?,?,?,?,0)`), messageID, event.SessionID, taskID, turnID, string(models.MessageAuthorAgent), "", agent.ToolTitle, string(models.MessageTypeToolExecute), string(raw), createdAt, now)
 	return err
 }
 
@@ -107,6 +109,17 @@ func isCanonicalForegroundShellStart(agent streams.AgentEvent) bool {
 	}
 	shell := agent.NormalizedPayload.ShellExec()
 	return shell != nil && !shell.Background && agent.ToolCallID != ""
+}
+
+func canonicalEventTime(event *models.AgentDeliveryEvent, now time.Time) time.Time {
+	if event == nil || event.EventTime.IsZero() {
+		return now
+	}
+	eventTime := event.EventTime.UTC()
+	if eventTime.After(now) {
+		return now
+	}
+	return eventTime
 }
 
 func (r *Repository) canonicalShellStartTurnTx(ctx context.Context, tx *sqlx.Tx, event *models.AgentDeliveryEvent, agent streams.AgentEvent, taskID string) (string, error) {

@@ -99,6 +99,9 @@ type HelloRequest struct {
 	ProtocolVersion int           `json:"protocolVersion"`
 	LeaseID         string        `json:"leaseId"`
 	ArtifactHash    string        `json:"artifactHash"`
+	InstanceID      string        `json:"instanceId"`
+	ProcessID       int           `json:"processId"`
+	Directory       string        `json:"directory"`
 	Runtime         RuntimeInfo   `json:"runtime"`
 	Behaviors       []BehaviorRef `json:"behaviors"`
 }
@@ -114,7 +117,13 @@ type HelloResponse struct {
 	ProtocolVersion int           `json:"protocolVersion"`
 	LeaseID         string        `json:"leaseId"`
 	Ready           bool          `json:"ready"`
+	LastSequence    uint64        `json:"lastSequence"`
 	Behaviors       []BehaviorRef `json:"behaviors"`
+}
+
+// ReleaseRequest tells the host that the named plugin instance is gone.
+type ReleaseRequest struct {
+	InstanceID string `json:"instanceId"`
 }
 
 // BehaviorConfig is the complete revisioned configuration for one behavior.
@@ -159,6 +168,7 @@ type ObservationEnvelope struct {
 type EventRequest struct {
 	ProtocolVersion int                   `json:"protocolVersion"`
 	LeaseID         string                `json:"leaseId"`
+	InstanceID      string                `json:"instanceId"`
 	ProducerID      string                `json:"producerId"`
 	Events          []ObservationEnvelope `json:"events"`
 }

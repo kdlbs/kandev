@@ -271,7 +271,7 @@ func (s *Service) settleRetainedTurnFailure(
 			zap.String("turn_id", failedTurnID), zap.Error(err))
 		return nil, false
 	}
-	if err := s.completeTurnForTaskSessionCheckedOwned(ctx, data.TaskID, data.SessionID, failedTurnID); err != nil {
+	if err := s.completeTurnForTaskSessionCheckedOwned(withCompletionEventTime(ctx, data.EventTime), data.TaskID, data.SessionID, failedTurnID); err != nil {
 		s.logger.Warn("failed to complete retained provider turn",
 			zap.String("task_id", data.TaskID), zap.String("session_id", data.SessionID),
 			zap.String("turn_id", failedTurnID), zap.Error(err))

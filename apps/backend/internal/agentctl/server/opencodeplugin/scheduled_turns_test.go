@@ -473,7 +473,7 @@ func TestOpenCodePluginScheduledHostCommitsOnceAndRejectsInvalidEvents(t *testin
 	}
 
 	status, config := doJSON(t, host, bootstrap, http.MethodGet,
-		"/v1/config?lease="+bootstrap.LeaseID+"&revision=0", nil, "")
+		"/v1/config?lease="+bootstrap.LeaseID+"&revision=0&instanceId="+testInstanceID, nil, "")
 	if status != http.StatusOK {
 		t.Fatalf("config status = %d", status)
 	}

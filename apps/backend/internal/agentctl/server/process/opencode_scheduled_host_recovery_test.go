@@ -90,6 +90,9 @@ func handshakeScheduledHost(t *testing.T, bootstrap opencodeplugin.Bootstrap) {
 			ProtocolVersion: opencodeplugin.ProtocolVersion,
 			LeaseID:         bootstrap.LeaseID,
 			ArtifactHash:    bootstrap.ArtifactHash,
+			InstanceID:      processPluginInstanceID,
+			ProcessID:       processPluginProcessID,
+			Directory:       processPluginDirectory,
 			Runtime:         opencodeplugin.RuntimeInfo{Family: "opencode", Version: "2.5.1"},
 			Behaviors: []opencodeplugin.BehaviorRef{{
 				ID: opencodeplugin.BehaviorScheduledTurns, Version: opencodeplugin.ScheduledTurnsVersion,
@@ -97,14 +100,14 @@ func handshakeScheduledHost(t *testing.T, bootstrap opencodeplugin.Bootstrap) {
 		})
 	require.Equal(t, http.StatusOK, status, string(raw))
 	status, raw = scheduledHostHTTP(t, bootstrap, http.MethodPost,
-		"/v1/activate?lease="+bootstrap.LeaseID, nil)
+		"/v1/activate?lease="+bootstrap.LeaseID+"&instanceId="+processPluginInstanceID, nil)
 	require.Equal(t, http.StatusOK, status, string(raw))
 }
 
 func scheduledHostConfig(t *testing.T, bootstrap opencodeplugin.Bootstrap) opencodeplugin.ConfigResponse {
 	t.Helper()
 	status, raw := scheduledHostHTTP(t, bootstrap, http.MethodGet,
-		"/v1/config?lease="+bootstrap.LeaseID+"&revision=0", nil)
+		"/v1/config?lease="+bootstrap.LeaseID+"&revision=0&instanceId="+processPluginInstanceID, nil)
 	require.Equal(t, http.StatusOK, status, string(raw))
 	var response opencodeplugin.ConfigResponse
 	require.NoError(t, json.Unmarshal(raw, &response))
@@ -140,6 +143,7 @@ func postScheduledHostEvents(
 		opencodeplugin.EventRequest{
 			ProtocolVersion: opencodeplugin.ProtocolVersion,
 			LeaseID:         bootstrap.LeaseID,
+			InstanceID:      processPluginInstanceID,
 			ProducerID:      "producer-1",
 			Events:          events,
 		})

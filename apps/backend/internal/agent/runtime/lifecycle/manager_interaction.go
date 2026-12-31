@@ -3522,8 +3522,12 @@ func (m *Manager) markCompletedWithTurnIDAndAttempt(
 		}
 		return nil
 	}
-	m.eventPublisher.publishAgentEventWithTurnID(
-		WithResumeAttemptID(context.Background(), attemptID), eventType, execution, turnID,
+	var completedEventTime time.Time
+	if len(terminalEvents) > 0 && terminalEvents[0] != nil {
+		completedEventTime = terminalEvents[0].EventTime
+	}
+	m.eventPublisher.publishAgentEventWithTurnIDAndTime(
+		WithResumeAttemptID(context.Background(), attemptID), eventType, execution, turnID, completedEventTime,
 	)
 
 	return nil

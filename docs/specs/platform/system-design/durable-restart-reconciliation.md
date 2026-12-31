@@ -248,6 +248,8 @@ retained session.
    a transport error, lifecycle captures the startup and prompt generations.
    It checks agentctl status and retries within a fixed bound. A legacy stream
    reports the drop at once because it cannot replay a lost completion.
+   [Agent stream continuity](agent-stream-continuity.md) extends this to
+   processing failures and adds a periodic check.
 2. **Stream ownership.** The client refuses an exclusive re-attach while a
    socket or dial is active. A pending dial is not treated as an attached
    socket; lifecycle continues its bounded retry and checks for an accepted
