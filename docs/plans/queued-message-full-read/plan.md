@@ -92,7 +92,7 @@ the collapsed row looks as before.
 | Criterion | Test |
 | --- | --- |
 | 001.11, 001.12 | `queued-message-full-read.spec.ts` (`chromium`): wheel, reading keys, one scroll owner, collapse |
-| 001.11, 001.12 | `mobile-queued-message-full-read.spec.ts` (`mobile-chrome`): touch, full width, 44-pixel actions, a 360-pixel screen, collapse, short message |
+| 001.11, 001.12 | `mobile-queued-message-full-read.spec.ts` (`mobile-chrome`): touch, full width, 44-pixel actions, a 360-pixel screen, reading position after a resize, collapse, short message |
 
 The existing queue tests on desktop and phone are the controls for the collapsed row,
 dragging, merging and the actions.
@@ -110,6 +110,9 @@ dragging, merging and the actions.
 - `typecheck`, `lint` and `i18n:check` passed.
 - Both new browser tests passed. The existing queue and long-message tests passed as
   controls: 22 on desktop and 11 on the emulated phone.
+- After the review, the phone test also checks the reading position after a resize. It fails
+  by 525 pixels when the measurement does not hold the row height. 191 focused queue tests
+  and both new browser tests passed again.
 
 ## Risks
 

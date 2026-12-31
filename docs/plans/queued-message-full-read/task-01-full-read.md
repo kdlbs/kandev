@@ -91,7 +91,7 @@ UI-02. The same message on a phone. Covers the same criteria.
       "setup": "Rows whose text overflows, fits, or fits only in the wider expanded layout.",
       "action": "Open and close the row, and resize the window while it is open.",
       "expected": "The arrow follows the collapsed fit. A row that fits only when open stays open. The closed row is scrolled into view, the opened one is not.",
-      "check": "Run queued-ghost-message-overflow.test.tsx with the whole web suite.",
+      "check": "Run queued-ghost-message-overflow.test.tsx with the other queue tests in components/task/chat.",
       "surfaces": []
     },
     {
@@ -102,8 +102,8 @@ UI-02. The same message on a phone. Covers the same criteria.
       ],
       "owner": "01-full-read",
       "setup": "A queue with a message of 25 paragraphs between two short ones, on desktop and on an emulated phone.",
-      "action": "Open the message, read to its last line with the wheel, the reading keys and by touch, and close it.",
-      "expected": "UI-01 and UI-02 are shown. The last line comes into view, only the list scrolls, the actions stay in view, and the closed row is in view at its old height.",
+      "action": "Open the message, read to its last line with the wheel, the reading keys and by touch, make the window shorter while reading on the phone, and close it.",
+      "expected": "UI-01 and UI-02 are shown. The last line comes into view, only the list scrolls, the actions stay in view, the shorter window keeps the reading position, and the closed row is in view at its old height.",
       "check": "Run queued-message-full-read.spec.ts and mobile-queued-message-full-read.spec.ts, with the existing queue specs as controls. Inspect the captures against UI-01, UI-02 and the shared UI review.",
       "surfaces": [
         "desktop/end-of-message",
@@ -119,7 +119,7 @@ UI-02. The same message on a phone. Covers the same criteria.
 Run from the repository root.
 
 ```bash
-(cd apps/web && pnpm exec vitest run)
+(cd apps/web && pnpm exec vitest run components/task/chat/queued-ghost components/task/chat/chat-input-area.test.tsx)
 (cd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check)
 (cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project chromium e2e/tests/chat/queued-message-full-read.spec.ts -- --retries=0)
 (cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/chat/mobile-queued-message-full-read.spec.ts -- --retries=0)
@@ -218,6 +218,61 @@ None.
         "visual": "The text uses the full row width and disappears cleanly below the line with #2 and the five actions."
       }
     }
+  },
+  {
+    "id": "fit-by-collapsed-layout",
+    "attempt": 2,
+    "revision": "5aa300fb95 + working tree",
+    "digest": "be2ad7e1b6cdf3fcdadb5122bde4457472a85cfe53047b560b2e17f546a62966",
+    "command": "cd apps/web && pnpm exec vitest run components/task/chat/queued-ghost components/task/chat/chat-input-area.test.tsx\ncd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check",
+    "observed": "191 tests in 7 files passed. A row that fits only when opened stayed open after a resize, and closing a row scrolled it into view while opening did not.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/queued-message-full-read/a2/web-focused.log",
+      "~/.cache/kdev-control/runs/queued-message-full-read/a2/static.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/queued-message-full-read/a2/web-focused.log": "b515a454c44882e074f346c85cab741a56a7494c2b0130349253269c85b3cc54",
+      "~/.cache/kdev-control/runs/queued-message-full-read/a2/static.log": "342a2e4df59c06cdb20c7daeb34b0d872cd99c9f9a7824000ef63f88c6332e33"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "After a review, the public docs name the preview limit, the phone test checks the reading position after a resize, and the unit check is the focused run the verification policy asks for. The components did not change since attempt 1, so its control runs still apply."
+  },
+  {
+    "id": "read-to-the-end",
+    "attempt": 2,
+    "revision": "5aa300fb95 + working tree",
+    "digest": "be2ad7e1b6cdf3fcdadb5122bde4457472a85cfe53047b560b2e17f546a62966",
+    "command": "cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project chromium e2e/tests/chat/queued-message-full-read.spec.ts -- --retries=0\ncd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/chat/mobile-queued-message-full-read.spec.ts -- --retries=0",
+    "observed": "The last line came into view with the wheel, Page Down and touch. Only the queue list scrolled, the actions stayed in view, a shorter window kept the reading position, and the closed row was in view. At 360 pixels the position and five actions shared the first line.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/queued-message-full-read/a2/e2e-new-desktop.log",
+      "~/.cache/kdev-control/runs/queued-message-full-read/a2/e2e-new-phone.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/queued-message-full-read/a2/e2e-new-desktop.log": "b27e7f9ecee6407f6b970b78794cfc662d10d37077f452a5db147fe883a7e9bb",
+      "~/.cache/kdev-control/runs/queued-message-full-read/a2/e2e-new-phone.log": "db86d71c7b138376d5a83ef9c710ced1c3e566fe5dd1d8ab9ff559b61c6093f5",
+      "~/.cache/kdev-control/runs/queued-message-full-read/a2/desktop-end.png": "c3fa74251b146e2a157ef9d7dc8901a3e2b16227ce31bdebfd33b073bbdeb64a",
+      "~/.cache/kdev-control/runs/queued-message-full-read/a2/phone-end.png": "b5f732d525033fc1f8774c16807b7738a040b53873ed6b22ce9056760375956b"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/end-of-message": {
+        "capture": "~/.cache/kdev-control/runs/queued-message-full-read/a2/desktop-end.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No new element. The list that already scrolled now reaches the whole message.",
+        "visual_verdict": "pass",
+        "visual": "The last line, the time and the next row are visible, with #2 and its actions at the top of the list."
+      },
+      "phone/end-of-message": {
+        "capture": "~/.cache/kdev-control/runs/queued-message-full-read/a2/phone-end.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same actions, on their own line above the text.",
+        "visual_verdict": "pass",
+        "visual": "The text uses the full row width and disappears cleanly below the line with #2 and the five actions."
+      }
+    },
+    "resolution": "After a review, the public docs name the preview limit, the phone test checks the reading position after a resize, and the unit check is the focused run the verification policy asks for. The components did not change since attempt 1, so its control runs still apply."
   }
 ]
 ```

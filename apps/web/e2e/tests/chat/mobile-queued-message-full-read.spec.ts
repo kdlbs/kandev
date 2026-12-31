@@ -27,6 +27,18 @@ test("mobile reads a long queued message to its end by touch", async ({
   expect(textBox!.width).toBeCloseTo(rowBox!.width, 0);
   await expect(lastLine).not.toBeInViewport();
 
+  // On a narrow phone the position and five actions still share the first line.
+  const viewport = testPage.viewportSize()!;
+  await testPage.setViewportSize({ width: 360, height: viewport.height });
+  const [position, sendNow] = await Promise.all([
+    row.getByLabel("Position #2").boundingBox(),
+    row.getByTestId("queue-entry-send-now").boundingBox(),
+  ]);
+  expect(position!.x + position!.width).toBeLessThanOrEqual(sendNow!.x);
+  expect(position!.y).toBeGreaterThanOrEqual(sendNow!.y);
+  expect(position!.y + position!.height).toBeLessThanOrEqual(sendNow!.y + sendNow!.height);
+  await testPage.setViewportSize(viewport);
+
   const region = (await scrollRegion.boundingBox())!;
   const x = region.x + region.width / 2;
   await expect(async () => {
@@ -60,18 +72,19 @@ test("mobile reads a long queued message to its end by touch", async ({
     )
     .toBe(true);
 
-  // On a narrow phone the position and five actions still share the first line.
-  await testPage.setViewportSize({ width: 360, height: 740 });
-  await scrollRegion.evaluate((element) => {
-    element.scrollTop = 0;
+  // A shorter window measures the row again, which must not lose the reading position.
+  const readingPosition = await scrollRegion.evaluate((element) => element.scrollTop);
+  await testPage.setViewportSize({ width: viewport.width, height: viewport.height - 60 });
+  await expect
+    .poll(async () => (await scrollRegion.boundingBox())!.height)
+    .toBeLessThan(region.height);
+  const positionAfterResize = await scrollRegion.evaluate(async (element) => {
+    for (let frame = 0; frame < 2; frame += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    return element.scrollTop;
   });
-  const [position, sendNow] = await Promise.all([
-    row.getByLabel("Position #2").boundingBox(),
-    row.getByTestId("queue-entry-send-now").boundingBox(),
-  ]);
-  expect(position!.x + position!.width).toBeLessThanOrEqual(sendNow!.x);
-  expect(position!.y).toBeGreaterThanOrEqual(sendNow!.y);
-  expect(position!.y + position!.height).toBeLessThanOrEqual(sendNow!.y + sendNow!.height);
+  expect(Math.abs(positionAfterResize - readingPosition)).toBeLessThanOrEqual(1);
 
   await toggle.tap();
   await expect(text).toHaveAttribute("data-expanded", "false");
