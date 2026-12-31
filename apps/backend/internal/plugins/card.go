@@ -167,6 +167,8 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 		return CardState{}, err
 	}
 	if author.SessionID != "" {
+		record.sequence++
+		record.changed = record.sequence
 		record.session = author.SessionID
 	}
 	record.remember(req.RequestID, hash)
@@ -204,7 +206,10 @@ func (s *CardStore) pinModule(owner draftOwner, digest string, module []byte) er
 	if ensureDraftDir(s.dir) != nil || ensureDraftDir(s.cardDir(owner)) != nil {
 		return errCardStorage
 	}
-	return s.writeCardModule(owner, digest, module)
+	if err := s.writeCardModule(owner, digest, module); err != nil {
+		return err
+	}
+	return s.syncModuleDir(owner)
 }
 
 func (s *CardStore) newPending(kind string, target CardVersion, base uint64) *cardPending {
@@ -254,6 +259,8 @@ func (s *CardStore) Rollback(author Author, req CardRollbackRequest) (CardState,
 		record.Last = &CardOutcome{Operation: record.Pending.Operation, Kind: CardKindRollback, Status: CardStatusPending}
 	}
 	if author.SessionID != "" {
+		record.sequence++
+		record.changed = record.sequence
 		record.session = author.SessionID
 	}
 	record.remember(req.RequestID, hash)

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -54,6 +55,7 @@ type cardSaveStep string
 
 const (
 	cardSaveModule        cardSaveStep = "module"
+	cardSaveModuleDir     cardSaveStep = "module-dir"
 	cardSaveJournalTemp   cardSaveStep = "journal-temp"
 	cardSaveJournalRename cardSaveStep = "journal-rename"
 	cardSaveJournalDir    cardSaveStep = "journal-dir"
@@ -230,7 +232,7 @@ func (s *CardStore) loadLegacy(owner draftOwner) (*cardRecord, error) {
 	record.hasEntry = true
 	record.legacy = true
 	s.retireExpiredPending(record)
-	if err := s.persist(record, false); err != nil {
+	if err := s.persist(record); err != nil {
 		return nil, err
 	}
 	return record, nil
@@ -268,15 +270,15 @@ func (s *CardStore) retireExpiredPending(record *cardRecord) bool {
 	return true
 }
 
-// save writes the record atomically, then drops unreferenced modules.
+// save writes the ordered journal atomically, then drops unreferenced modules.
 func (s *CardStore) save(record *cardRecord) error {
-	return s.persist(record, true)
+	return s.persist(record)
 }
 
-// persist writes referenced modules first, then the journal atomically, then
-// removes unreferenced modules. bumpSequence is false for a converted legacy
-// journal so conversion records no new change.
-func (s *CardStore) persist(record *cardRecord, bumpSequence bool) error {
+// persist flushes converted modules, writes the journal atomically, then
+// removes unreferenced modules. Sequence changes are recorded by Apply and
+// Rollback when a chat is named, never by saving as such.
+func (s *CardStore) persist(record *cardRecord) error {
 	owner := record.Owner
 	dir := s.cardDir(owner)
 	if err := ensureDraftDir(s.dir); err != nil {
@@ -289,11 +291,10 @@ func (s *CardStore) persist(record *cardRecord, bumpSequence bool) error {
 		if err := s.copyLegacyModules(record); err != nil {
 			return errCardStorage
 		}
+		if err := s.syncModuleDir(owner); err != nil {
+			return errCardStorage
+		}
 		record.legacy = false
-	}
-	if bumpSequence {
-		record.sequence++
-		record.changed = record.sequence
 	}
 	journal := s.journalOf(record)
 	record.hasEntry = len(journal.Cards) > 0
@@ -473,6 +474,16 @@ func (s *CardStore) writeCardModule(owner draftOwner, digest string, data []byte
 	return nil
 }
 
+func (s *CardStore) syncModuleDir(owner draftOwner) error {
+	if err := syncApprovalLedgerDirectory(s.cardDir(owner)); err != nil {
+		return errCardStorage
+	}
+	if s.after(cardSaveModuleDir) != nil {
+		return errCardStorage
+	}
+	return nil
+}
+
 func (s *CardStore) prune(record *cardRecord) {
 	keep := map[string]bool{}
 	for _, version := range []*CardVersion{record.Current, record.Previous} {
@@ -489,8 +500,16 @@ func (s *CardStore) prune(record *cardRecord) {
 		return
 	}
 	for _, entry := range entries {
-		if filepath.Ext(entry.Name()) == cardModuleExt && !keep[entry.Name()] {
-			_ = os.Remove(filepath.Join(dir, entry.Name()))
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if strings.HasPrefix(name, ".cards-") || strings.HasPrefix(name, ".mod-") {
+			_ = os.Remove(filepath.Join(dir, name))
+			continue
+		}
+		if filepath.Ext(name) == cardModuleExt && !keep[name] {
+			_ = os.Remove(filepath.Join(dir, name))
 		}
 	}
 }
