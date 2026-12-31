@@ -27,7 +27,7 @@ export async function startReviewedModule(
   if (signal.aborted) throw new DOMException("Aborted", "AbortError");
   const url = URL.createObjectURL(blob);
   let component: ComponentType | null = null;
-  const cardLoad = { digest: card.digest, data: card.data, trial: Boolean(trial) };
+  const cardLoad = { digest: card.digest, data: card.data, trial: false };
   const scopedHostFactory: PluginHostFactory = (pluginId) =>
     hostFactory(pluginId, { card: cardLoad });
   try {
@@ -40,10 +40,7 @@ export async function startReviewedModule(
         if (trial) await trial.render(route.Component);
       },
       confirm: async () => {
-        if (trial) {
-          await trial.confirm();
-          cardLoad.trial = false;
-        }
+        if (trial) await trial.confirm();
       },
     });
   } finally {

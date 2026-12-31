@@ -4,7 +4,7 @@ import { postCardData } from "./chat-card-api";
 import { normalizeCardEntries } from "./chat-card-types";
 import type { Session } from "./chat-card-session";
 
-type CardLoad = { digest: string; data?: string; trial: boolean };
+type CardLoad = { digest: string; data?: string };
 
 type ContextHost = {
   subscribeSaved(listener: () => void): () => void;
@@ -54,7 +54,7 @@ export function buildChatCardHostContext(
   host: ContextHost,
 ): CardHostContext {
   const isLive = () => {
-    if (load.trial || session.state === null) return false;
+    if (session.state === null) return false;
     const entry = cardEntry(session, cardId);
     return Boolean(entry?.card && !entry.pending && entry.card.digest === load.digest);
   };
@@ -64,9 +64,6 @@ export function buildChatCardHostContext(
     workspaceId: session.workspaceId,
     cardId,
     data: load.data,
-    get trial() {
-      return load.trial;
-    },
     isLive,
     canReadTasks: () => isLive() && currentAbilities().has("tasks"),
     canWriteTasks: () => isLive() && currentAbilities().has("tasks.write"),

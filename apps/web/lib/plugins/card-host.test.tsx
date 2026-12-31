@@ -2,7 +2,6 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppStore } from "@/lib/state/store";
 import { buildCardV1, type CardHostContext } from "./card-host";
-import type { WorkflowMovePreviewResponse } from "@/lib/api/domains/kanban-api";
 
 const WORKSPACE_ID = "workspace-1";
 const WORKFLOW_ID = "workflow-a";
@@ -17,7 +16,6 @@ const mocks = vi.hoisted(() => ({
   listWorkflows: vi.fn(),
   listWorkflowSteps: vi.fn(),
   moveTask: vi.fn(),
-  previewWorkflowMove: vi.fn(),
 }));
 
 vi.mock("@/lib/api/domains/kanban-api", () => ({
@@ -25,7 +23,6 @@ vi.mock("@/lib/api/domains/kanban-api", () => ({
   fetchTask: mocks.fetchTask,
   listWorkflows: mocks.listWorkflows,
   moveTask: mocks.moveTask,
-  previewWorkflowMove: mocks.previewWorkflowMove,
 }));
 
 vi.mock("@/lib/api/domains/workflow-api", () => ({
@@ -51,7 +48,6 @@ function makeContext(overrides: Partial<CardHostContext> = {}) {
     workspaceId: WORKSPACE_ID,
     cardId: "card-1",
     data: "tasks tasks.write",
-    trial: false,
     isLive: () => true,
     canReadTasks: () => true,
     canWriteTasks: () => true,
@@ -68,29 +64,16 @@ function makeContext(overrides: Partial<CardHostContext> = {}) {
     context,
     writeSaved,
     flushSaved,
+    publishLoading() {
+      token = JSON.stringify([false, false]);
+      for (const listener of [...listeners]) listener();
+    },
     publishSaved(value: unknown) {
       token = JSON.stringify([true, true, value]);
       for (const listener of [...listeners]) listener();
     },
   };
 }
-
-const preview = (overrides: Partial<WorkflowMovePreviewResponse> = {}) =>
-  ({
-    task_id: TASK_ID,
-    workflow_step_id: "step-2",
-    evaluated_at: "2026-12-31T00:00:00Z",
-    outcome: "reuse_current",
-    model: {
-      before: { known: true },
-      after: { known: true },
-    },
-    context_reset: false,
-    context_reset_state: "unchanged",
-    source_disposition: "keep",
-    dispatch: "no_prompt",
-    ...overrides,
-  }) satisfies WorkflowMovePreviewResponse;
 
 const priorActivation = Object.getOwnPropertyDescriptor(navigator, "userActivation");
 
@@ -107,7 +90,6 @@ beforeEach(() => {
   mocks.listWorkflows.mockReset().mockResolvedValue({ workflows: [] });
   mocks.listWorkflowSteps.mockReset().mockResolvedValue({ steps: [] });
   mocks.moveTask.mockReset().mockResolvedValue({});
-  mocks.previewWorkflowMove.mockReset().mockResolvedValue(preview());
   setUserActivation(true);
 });
 
@@ -158,9 +140,15 @@ describe("card saved state", () => {
     visibility.mockRestore();
     expect(saved.flushSaved).toHaveBeenCalledTimes(3);
   });
+});
 
+describe("card saved initial values", () => {
   it("does not loop when object and array initial values are recreated on render", () => {
-    const card = buildCardV1(makeContext().context, createAppStore(), vi.fn());
+    const card = buildCardV1(
+      makeContext().context,
+      createAppStore(),
+      vi.fn().mockResolvedValue(undefined),
+    );
     let objectRenders = 0;
     const objectValue = renderHook(() => {
       objectRenders += 1;
@@ -182,6 +170,37 @@ describe("card saved state", () => {
     expect(arrayValue.result.current[0]).toEqual(["first"]);
   });
 
+  it("does not loop when a stored object is parsed while the initial object is recreated", () => {
+    const saved = makeContext();
+    saved.publishSaved({ items: ["from storage"] });
+    const card = buildCardV1(saved.context, createAppStore(), vi.fn());
+    let renders = 0;
+    const objectValue = renderHook(() => {
+      renders += 1;
+      if (renders > 5) throw new Error("stored object caused repeated renders");
+      return card.useSaved("object", { items: [] });
+    });
+
+    objectValue.rerender();
+    expect(objectValue.result.current[0]).toEqual({ items: ["from storage"] });
+  });
+
+  it("does not write values assembled before the first saved snapshot loads", async () => {
+    const saved = makeContext();
+    saved.publishLoading();
+    const card = buildCardV1(saved.context, createAppStore(), vi.fn());
+    const { result } = renderHook(() => card.useSaved(SAVED_KEY, INITIAL_VALUE));
+
+    act(() => result.current[1]("value based on the initial value"));
+    expect(result.current[0]).toBe(INITIAL_VALUE);
+    expect(saved.writeSaved).not.toHaveBeenCalled();
+
+    saved.publishSaved("stored value");
+    await waitFor(() => expect(result.current[0]).toBe("stored value"));
+  });
+});
+
+describe("card saved writes", () => {
   it("keeps the edited value and exposes an error after a rejected save", async () => {
     const saved = makeContext({
       writeSaved: vi.fn().mockRejectedValue(new Error("offline")),
@@ -196,8 +215,8 @@ describe("card saved state", () => {
     expect(result.current[2].saving).toBe(false);
   });
 
-  it("shows later remote values and skips writes during a trial", async () => {
-    const saved = makeContext({ trial: true });
+  it("shows later remote values and skips writes until the card version is live", async () => {
+    const saved = makeContext({ isLive: () => false });
     const card = buildCardV1(saved.context, createAppStore(), vi.fn());
     const { result } = renderHook(() => card.useSaved(SAVED_KEY, INITIAL_VALUE));
 
@@ -230,9 +249,9 @@ describe("card task actions", () => {
     expect(mocks.createTask).not.toHaveBeenCalled();
     second.unmount();
 
-    const trial = makeContext({ trial: true });
-    const trialCard = buildCardV1(trial.context, store, vi.fn());
-    const third = renderHook(() => trialCard.useCreateTask());
+    const notLive = makeContext({ isLive: () => false });
+    const thirdCard = buildCardV1(notLive.context, store, vi.fn());
+    const third = renderHook(() => thirdCard.useCreateTask());
     await act(async () => expect(await third.result.current.run({ title: "Task" })).toBe(false));
     expect(mocks.createTask).not.toHaveBeenCalled();
   });
@@ -284,7 +303,7 @@ describe("card task actions", () => {
 });
 
 describe("card task moves", () => {
-  it("moves to a safe named step and refreshes open tasks", async () => {
+  it("moves to a named step and refreshes open tasks", async () => {
     mocks.fetchTask.mockResolvedValue({ id: TASK_ID, workflow_id: WORKFLOW_ID });
     mocks.listWorkflowSteps.mockResolvedValue({
       steps: [
@@ -292,7 +311,6 @@ describe("card task moves", () => {
         { id: "step-2", name: "Review", position: 2 },
       ],
     });
-    mocks.previewWorkflowMove.mockResolvedValue(preview({ dispatch: "no_prompt" }));
     const refreshOpenTasks = vi.fn().mockResolvedValue(undefined);
     const card = buildCardV1(makeContext().context, createAppStore(), refreshOpenTasks);
     const { result } = renderHook(() => card.useMoveTask());
@@ -309,12 +327,51 @@ describe("card task moves", () => {
     expect(result.current.done).toBe(true);
   });
 
-  it("returns an open-task error instead of bypassing a workflow move prompt", async () => {
+  it("allows different tasks to move concurrently and ignores a duplicate move for one task", async () => {
+    const firstMove = deferred<void>();
+    const secondMove = deferred<void>();
+    mocks.fetchTask.mockImplementation(async (id: string) => ({ id, workflow_id: WORKFLOW_ID }));
+    mocks.listWorkflowSteps.mockResolvedValue({
+      steps: [{ id: "step-2", name: "Review", position: 2 }],
+    });
+    mocks.moveTask.mockImplementation((id: string) =>
+      id === TASK_ID ? firstMove.promise : secondMove.promise,
+    );
+    const card = buildCardV1(
+      makeContext().context,
+      createAppStore(),
+      vi.fn().mockResolvedValue(undefined),
+    );
+    const { result } = renderHook(() => card.useMoveTask());
+
+    let firstResult!: Promise<boolean>;
+    act(() => {
+      firstResult = result.current.run({ taskId: TASK_ID, step: "Review" });
+    });
+    await waitFor(() => expect(mocks.moveTask).toHaveBeenCalledTimes(1));
+
+    let duplicateResult!: Promise<boolean>;
+    act(() => {
+      duplicateResult = result.current.run({ taskId: TASK_ID, step: "Review" });
+    });
+    await expect(duplicateResult).resolves.toBe(false);
+
+    let secondResult!: Promise<boolean>;
+    act(() => {
+      secondResult = result.current.run({ taskId: "task-2", step: "Review" });
+    });
+    await waitFor(() => expect(mocks.moveTask).toHaveBeenCalledTimes(2));
+    firstMove.resolve();
+    secondMove.resolve();
+    await expect(Promise.all([firstResult, secondResult])).resolves.toEqual([true, true]);
+  });
+
+  it("shows the server refusal and asks the person to open the task", async () => {
     mocks.fetchTask.mockResolvedValue({ id: TASK_ID, workflow_id: WORKFLOW_ID });
     mocks.listWorkflowSteps.mockResolvedValue({
       steps: [{ id: "step-2", name: "Review", position: 2 }],
     });
-    mocks.previewWorkflowMove.mockResolvedValue(preview({ dispatch: "prompt" }));
+    mocks.moveTask.mockRejectedValue(new Error("The server refused this move."));
     const card = buildCardV1(makeContext().context, createAppStore(), vi.fn());
     const { result } = renderHook(() => card.useMoveTask());
 
@@ -322,11 +379,11 @@ describe("card task moves", () => {
       expect(await result.current.run({ taskId: TASK_ID, step: "Review" })).toBe(false),
     );
 
-    expect(mocks.previewWorkflowMove).toHaveBeenCalledWith(TASK_ID, {
+    expect(mocks.moveTask).toHaveBeenCalledWith(TASK_ID, {
       workflow_id: WORKFLOW_ID,
       workflow_step_id: "step-2",
     });
-    expect(mocks.moveTask).not.toHaveBeenCalled();
-    expect(result.current.error).toBe("Open the task to move it.");
+    expect(result.current.error).toContain("The server refused this move.");
+    expect(result.current.error).toContain("Open the task to move it.");
   });
 });

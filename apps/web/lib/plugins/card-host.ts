@@ -2,14 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  createTask,
-  fetchTask,
-  listWorkflows,
-  moveTask,
-  previewWorkflowMove,
-  type WorkflowMovePreviewResponse,
-} from "@/lib/api/domains/kanban-api";
+import { createTask, fetchTask, listWorkflows, moveTask } from "@/lib/api/domains/kanban-api";
+import { getTaskMoveErrorMessage } from "@/components/task/task-move-error-message";
 import { listWorkflowSteps } from "@/lib/api/domains/workflow-api";
 import type { Workflow, WorkflowStep } from "@/lib/types/http";
 import type { StoreApi } from "zustand";
@@ -37,7 +31,6 @@ export type CardHostContext = {
   readonly workspaceId: string;
   readonly cardId: string;
   readonly data?: string;
-  readonly trial: boolean;
   isLive(): boolean;
   canReadTasks(): boolean;
   canWriteTasks(): boolean;
@@ -84,7 +77,6 @@ function useSaved<T>(context: CardHostContext, key: string, initial: T) {
     () => context.getSavedSnapshot(key),
   );
   const remote = parseSavedSnapshot(token);
-  const initialToken = JSON.stringify(initial);
   const [value, setValue] = useState<T>(() => (remote.hasValue ? (remote.value as T) : initial));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -95,14 +87,13 @@ function useSaved<T>(context: CardHostContext, key: string, initial: T) {
   const { t } = useTranslation("plugins");
 
   currentValue.current = value;
-  initialValue.current = initial;
 
   useEffect(() => {
     if (dirty.current) return;
     const next = remote.hasValue ? (remote.value as T) : initialValue.current;
     currentValue.current = next;
     setValue(next);
-  }, [initialToken, token]);
+  }, [key, token]);
 
   useEffect(() => {
     const flush = () => {
@@ -122,6 +113,7 @@ function useSaved<T>(context: CardHostContext, key: string, initial: T) {
 
   const setSavedValue = useCallback(
     (next: T | ((previous: T) => T)) => {
+      if (!remote.loaded) return;
       const nextValue =
         typeof next === "function" ? (next as (previous: T) => T)(currentValue.current) : next;
       const requestGeneration = ++generation.current;
@@ -129,7 +121,7 @@ function useSaved<T>(context: CardHostContext, key: string, initial: T) {
       dirty.current = true;
       setValue(nextValue);
       setError("");
-      if (context.trial) {
+      if (!context.isLive()) {
         dirty.current = false;
         setSaving(false);
         return;
@@ -149,7 +141,7 @@ function useSaved<T>(context: CardHostContext, key: string, initial: T) {
           setError(t("chatCardSavedValueError"));
         });
     },
-    [context, key, t],
+    [context, key, remote.loaded, t],
   );
 
   return [
@@ -224,6 +216,7 @@ class CardTaskError extends Error {
   constructor(
     readonly key: string,
     readonly values?: Record<string, string>,
+    readonly displayMessage?: string,
   ) {
     super(key);
   }
@@ -242,7 +235,7 @@ function matchName<T extends { name: string }>(items: readonly T[], name: string
 }
 
 function assertCanWrite(context: CardHostContext): void {
-  if (context.trial || !context.isLive()) {
+  if (!context.isLive()) {
     throw new CardTaskError("chatCardTaskRequiresLive");
   }
   if (!context.canWriteTasks()) {
@@ -261,7 +254,9 @@ function taskActionMessage(
   error: unknown,
   t: (key: string, options?: Record<string, unknown>) => string,
 ) {
-  if (error instanceof CardTaskError) return t(error.key, error.values);
+  if (error instanceof CardTaskError) {
+    return error.displayMessage ?? t(error.key, error.values);
+  }
   return t("chatCardTaskActionError");
 }
 
@@ -269,15 +264,17 @@ function useTaskAction<Input>(
   context: CardHostContext,
   t: (key: string, options?: Record<string, unknown>) => string,
   action: (input: Input) => Promise<void>,
+  getLockKey: (input: Input) => string = () => "action",
 ): CardAction<Input> {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
-  const pendingRef = useRef(false);
+  const pendingKeys = useRef(new Set<string>());
 
   const run = useCallback(
     async (input: Input): Promise<boolean> => {
-      if (pendingRef.current) return false;
+      const lockKey = getLockKey(input);
+      if (pendingKeys.current.has(lockKey)) return false;
       if (!hasUserActivation()) {
         setError(t("chatCardTaskClickRequired"));
         setDone(false);
@@ -290,7 +287,7 @@ function useTaskAction<Input>(
         setDone(false);
         return false;
       }
-      pendingRef.current = true;
+      pendingKeys.current.add(lockKey);
       setPending(true);
       setError("");
       setDone(false);
@@ -302,11 +299,11 @@ function useTaskAction<Input>(
         setError(taskActionMessage(reason, t));
         return false;
       } finally {
-        pendingRef.current = false;
-        setPending(false);
+        pendingKeys.current.delete(lockKey);
+        setPending(pendingKeys.current.size > 0);
       }
     },
-    [action, context, t],
+    [action, context, getLockKey, t],
   );
 
   return { run, pending, error, done };
@@ -339,15 +336,6 @@ function chooseStep(steps: readonly WorkflowStep[], requestedName?: string): Wor
   const start = ordered.find((step) => step.is_start_step) ?? ordered[0];
   if (!start) throw new CardTaskError("chatCardTaskNoStep");
   return start;
-}
-
-function moveNeedsPerson(preview: WorkflowMovePreviewResponse): boolean {
-  return (
-    preview.dispatch === "prompt" ||
-    preview.step_agent?.mode === "choice" ||
-    (preview.context_reset &&
-      (preview.context_reset_state === "planned" || preview.context_reset_state === "unknown"))
-  );
 }
 
 export function buildCardV1(
@@ -393,15 +381,29 @@ export function buildCardV1(
         const response = await listWorkflowSteps(task.workflow_id);
         const target = chooseStep(response.steps, input.step);
         const payload = { workflow_id: task.workflow_id, workflow_step_id: target.id };
-        const preview = await previewWorkflowMove(task.id, payload);
-        if (moveNeedsPerson(preview)) throw new CardTaskError("chatCardMoveOpenTask");
         assertCanWrite(context);
-        await moveTask(task.id, payload);
+        try {
+          await moveTask(task.id, payload);
+        } catch (error) {
+          const message = getTaskMoveErrorMessage(error, t("task:taskMoveErrorGeneric"), (key) =>
+            t(key),
+          );
+          throw new CardTaskError(
+            "chatCardMoveOpenTask",
+            undefined,
+            `${message} ${t("chatCardMoveOpenTask")}`,
+          );
+        }
         await refreshOpenTasks().catch(() => undefined);
       },
       [context, refreshOpenTasks],
     );
-    return useTaskAction(context, (key, values) => t(key, values), action);
+    return useTaskAction(
+      context,
+      (key, values) => t(key, values),
+      action,
+      (input) => input.taskId,
+    );
   }
 
   return {

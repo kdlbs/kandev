@@ -12,7 +12,7 @@ beforeEach(() => {
 });
 
 describe("chat card host context", () => {
-  it("becomes live after a reviewed trial is confirmed", () => {
+  it("becomes live when the matching digest is present in card state", () => {
     const liveState: ChatCardState = {
       revision: 2,
       canUndo: false,
@@ -35,19 +35,16 @@ describe("chat card host context", () => {
       workspaceId: "workspace-1",
       state: null,
     } as unknown as Session;
-    const load = { digest: "digest-1", data: "tasks tasks.write", trial: true };
+    const load = { digest: "digest-1", data: "tasks tasks.write" };
     const context = buildChatCardHostContext(session, "card-1", load, {
       subscribeSaved: () => () => {},
       applySavedValue: () => {},
     });
 
-    expect(context.trial).toBe(true);
     expect(context.canReadTasks()).toBe(false);
 
-    load.trial = false;
     session.state = liveState;
 
-    expect(context.trial).toBe(false);
     expect(context.canReadTasks()).toBe(true);
     expect(context.canWriteTasks()).toBe(true);
   });
@@ -80,7 +77,7 @@ describe("chat card host context", () => {
     const context = buildChatCardHostContext(
       session,
       "card-1",
-      { digest: "digest-1", trial: false },
+      { digest: "digest-1" },
       { subscribeSaved: () => () => {}, applySavedValue },
     );
 
