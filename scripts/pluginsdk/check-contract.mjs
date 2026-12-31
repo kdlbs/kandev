@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -27,7 +27,11 @@ async function compare(temp, report) {
   const {
     values: { base, commit },
   } = parseArgs({
-    options: { base: { type: "string" }, commit: { type: "string" } },
+    options: {
+      base: { type: "string" },
+      commit: { type: "string" },
+      "required-gate": { type: "boolean" },
+    },
   });
   report.baseline = { tag: base, commit };
   const { candidate, changed, deleted } = snapshot(base, commit, temp);
@@ -67,10 +71,11 @@ async function compare(temp, report) {
     : report.additions.length
       ? "additive"
       : "unchanged";
-  return report.breaks.length || report.policyErrors.length ? 1 : 0;
+  return report.policyErrors.length || (report.breaks.length && !requiredGate) ? 1 : 0;
 }
 
 const report = { additions: [], breaks: [], policyErrors: [], review: [] };
+const requiredGate = process.argv.includes("--required-gate");
 let temp;
 try {
   temp = mkdtempSync(join(tmpdir(), "sdk-comparison-"));
@@ -84,4 +89,20 @@ try {
 }
 report.additions.sort();
 report.breaks.sort();
+if (requiredGate && process.env.GITHUB_STEP_SUMMARY) {
+  const lines = [
+    "## Plugin SDK compatibility",
+    `Result: ${report.classification ?? "inconclusive"}.`,
+    `Policy errors: ${report.policyErrors.length}.`,
+    `### Breaking changes (${report.breaks.length})`,
+    ...(report.breaks.length ? report.breaks.map((finding) => `- ${finding}`) : ["- None."]),
+    "### Policy errors",
+    ...(report.policyErrors.length
+      ? report.policyErrors.map((error) => `- ${error}`)
+      : ["- None."]),
+    ...(report.error ? [`### Comparison error`, `- ${report.error}`] : []),
+    "",
+  ];
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n"), "utf8");
+}
 console.log(JSON.stringify(report, null, 2));

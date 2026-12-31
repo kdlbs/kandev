@@ -84,7 +84,7 @@ class SDKSelectionTests(unittest.TestCase):
         self.assertIn("name: Plugin SDK compatibility", job)
         self.assertIn("if: needs.changes.outputs.run == 'true'", job)
         self.assertIn("node --test scripts/pluginsdk/check-contract.test.mjs", job)
-        self.assertIn("scripts/pluginsdk/check-contract.mjs --base", job)
+        self.assertIn("check-contract.mjs --required-gate --base", job)
         self.assertIn("SDK_BASE_TAG: pluginsdk/v0.12.0", job)
         self.assertIn("SDK_BASE_COMMIT: f05cdd1e912e98dd5c5c9070c8f968236d724dca", job)
 

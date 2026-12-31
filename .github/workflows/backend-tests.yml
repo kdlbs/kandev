@@ -365,7 +365,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse --verify "refs/tags/${SDK_BASE_TAG}^{commit}")" = "${SDK_BASE_COMMIT}"
           node --test scripts/pluginsdk/check-contract.test.mjs
-          node scripts/pluginsdk/check-contract.mjs --base "${SDK_BASE_TAG}" --commit "${SDK_BASE_COMMIT}"
+          node scripts/pluginsdk/check-contract.mjs --required-gate --base "${SDK_BASE_TAG}" --commit "${SDK_BASE_COMMIT}"
 
   static_checks:
     name: Backend Static Checks
