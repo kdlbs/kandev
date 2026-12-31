@@ -1,0 +1,190 @@
+package plugins
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/kandev/kandev/internal/auth/authn"
+)
+
+// Browser routes for the viewer's own chat card. Every request resolves the
+// signed-in person and workspace again; nothing is addressed by owner, so one
+// account cannot name another's card. Bytes are private and never cached.
+
+const cardChangedEvent = "plugin.chat_card_changed"
+
+type cardRequest struct {
+	WorkspaceID string `json:"workspaceId"`
+	Operation   string `json:"operation"`
+	Handle      string `json:"handle"`
+	Reason      string `json:"reason"`
+	RequestID   string `json:"requestId"`
+	Revision    uint64 `json:"revision"`
+}
+
+// SetChatCards wires the card routes. localAllowed reports whether the
+// sign-in-off identity may see cards, which needs a loopback-only server.
+func (s *Service) SetChatCards(cards *CardStore, localAllowed bool) {
+	s.cards, s.cardsLocalAllowed = cards, localAllowed
+}
+
+// NotifyChatCardChange tells browsers to read their card again. It carries no data.
+func (s *Service) NotifyChatCardChange() { s.publishUIHint(cardChangedEvent) }
+
+func registerChatCardRoutes(api *gin.RouterGroup, ctrl *Controller) {
+	group := api.Group("/chat-card/v1")
+	group.GET("/state", ctrl.cardState)
+	group.GET("/module/:digest", ctrl.cardModule)
+	group.POST("/claim", ctrl.cardClaim)
+	group.POST("/entry", ctrl.cardEntry)
+	group.POST("/confirm", ctrl.cardConfirm)
+	group.POST("/fail", ctrl.cardFail)
+	group.POST("/undo", ctrl.cardUndo)
+}
+
+// cardViewer writes the refusal itself and returns false.
+func (c *Controller) cardViewer(ctx *gin.Context, workspaceID string) (Author, string, bool) {
+	if !uiPrivate(ctx) {
+		return Author{}, "", false
+	}
+	identity, _ := authn.FromGin(ctx)
+	if _, external := authn.ExternalAgentFromGin(ctx); external {
+		dataFail(ctx, http.StatusForbidden, dataCodeDenied)
+		return Author{}, "", false
+	}
+	if c.svc.cards == nil || c.svc.dataViews == nil {
+		dataFail(ctx, http.StatusServiceUnavailable, dataCodeUnavailable)
+		return Author{}, "", false
+	}
+	if workspaceID == "" || identity.Synthetic && !c.svc.cardsLocalAllowed {
+		dataFail(ctx, http.StatusForbidden, dataCodeDenied)
+		return Author{}, "", false
+	}
+	if err := c.svc.dataViews.AuthorizeWorkspaceAccess(ctx.Request.Context(), workspaceID); err != nil {
+		dataFail(ctx, http.StatusForbidden, dataCodeDenied)
+		return Author{}, "", false
+	}
+	viewer := Author{UserID: identity.UserID, Synthetic: identity.Synthetic, WorkspaceID: workspaceID}
+	return viewer, identity.SessionID, true
+}
+
+// cardMutation also requires a JSON body and, to change what runs, an
+// administrator: cards execute with the viewer's access.
+func (c *Controller) cardMutation(ctx *gin.Context) (cardRequest, Author, string, bool) {
+	var request cardRequest
+	if ctx.ContentType() != uiJSONContentType {
+		ctx.AbortWithStatus(http.StatusUnsupportedMediaType)
+		return request, Author{}, "", false
+	}
+	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, 4096)
+	if ctx.ShouldBindJSON(&request) != nil {
+		ctx.AbortWithStatus(http.StatusBadRequest)
+		return request, Author{}, "", false
+	}
+	viewer, session, ok := c.cardViewer(ctx, request.WorkspaceID)
+	if !ok {
+		return request, Author{}, "", false
+	}
+	if identity, _ := authn.FromGin(ctx); !identity.Synthetic && !identity.IsAdmin() {
+		dataFail(ctx, http.StatusForbidden, dataCodeDenied)
+		return request, Author{}, "", false
+	}
+	return request, viewer, session, true
+}
+
+func cardFail(ctx *gin.Context, err error) {
+	var conflict *DraftConflictError
+	switch {
+	case errors.As(err, &conflict):
+		dataFail(ctx, http.StatusConflict, "conflict")
+	case errors.Is(err, ErrDraftNotFound):
+		dataFail(ctx, http.StatusNotFound, "notFound")
+	case errors.Is(err, ErrAuthoringDenied):
+		dataFail(ctx, http.StatusForbidden, dataCodeDenied)
+	default:
+		dataFail(ctx, http.StatusServiceUnavailable, dataCodeUnavailable)
+	}
+}
+
+func cardReply(ctx *gin.Context, value any, err error) {
+	if err != nil {
+		cardFail(ctx, err)
+		return
+	}
+	dataValue(ctx, value)
+}
+
+func cardBytes(ctx *gin.Context, module []byte, err error) {
+	if err != nil {
+		cardFail(ctx, err)
+		return
+	}
+	ctx.Data(http.StatusOK, "text/javascript", module)
+}
+
+func (c *Controller) cardState(ctx *gin.Context) {
+	viewer, _, ok := c.cardViewer(ctx, ctx.Query("workspace_id"))
+	if !ok {
+		return
+	}
+	state, err := c.svc.cards.State(viewer)
+	cardReply(ctx, state, err)
+}
+
+func (c *Controller) cardModule(ctx *gin.Context) {
+	viewer, _, ok := c.cardViewer(ctx, ctx.Query("workspace_id"))
+	if !ok {
+		return
+	}
+	module, err := c.svc.cards.Module(viewer, ctx.Param("digest"))
+	cardBytes(ctx, module, err)
+}
+
+func (c *Controller) cardClaim(ctx *gin.Context) {
+	request, viewer, session, ok := c.cardMutation(ctx)
+	if !ok {
+		return
+	}
+	claim, err := c.svc.cards.Claim(ctx.Request.Context(), viewer, session, request.Operation)
+	cardReply(ctx, claim, err)
+}
+
+func (c *Controller) cardEntry(ctx *gin.Context) {
+	request, viewer, session, ok := c.cardMutation(ctx)
+	if !ok {
+		return
+	}
+	module, err := c.svc.cards.Entry(viewer, session, request.Operation, request.Handle)
+	cardBytes(ctx, module, err)
+}
+
+func (c *Controller) cardConfirm(ctx *gin.Context) {
+	request, viewer, session, ok := c.cardMutation(ctx)
+	if !ok {
+		return
+	}
+	state, err := c.svc.cards.Confirm(ctx.Request.Context(), viewer, session, request.Operation, request.Handle)
+	cardReply(ctx, state, err)
+}
+
+func (c *Controller) cardFail(ctx *gin.Context) {
+	request, viewer, session, ok := c.cardMutation(ctx)
+	if !ok {
+		return
+	}
+	state, err := c.svc.cards.Fail(viewer, session, request.Operation, request.Handle, request.Reason)
+	cardReply(ctx, state, err)
+}
+
+func (c *Controller) cardUndo(ctx *gin.Context) {
+	request, viewer, _, ok := c.cardMutation(ctx)
+	if !ok {
+		return
+	}
+	state, err := c.svc.cards.Rollback(viewer, CardRollbackRequest{
+		RequestID: request.RequestID, BaseSelection: request.Revision,
+	})
+	cardReply(ctx, state, err)
+}
