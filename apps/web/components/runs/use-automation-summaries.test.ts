@@ -18,7 +18,7 @@ function mkSummary(automationId: string, openRuns = 0): AutomationSummary {
 }
 
 beforeEach(() => {
-  mockList.mockResolvedValue([]);
+  mockList.mockReset().mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -75,6 +75,25 @@ describe("useAutomationSummaries", () => {
     expect(result.current.loading).toBe(false);
   });
 
+  it("keeps the last summaries and settles loading while a refresh is pending", async () => {
+    mockList.mockResolvedValueOnce([mkSummary(A1, 1)]);
+
+    const { result } = renderHook(() => useAutomationSummaries(WORKSPACE));
+    await waitFor(() => expect(result.current.summaries[0]?.open_runs).toBe(1));
+
+    let resolve!: (value: unknown) => void;
+    mockList.mockImplementationOnce(() => new Promise((yes) => (resolve = yes)));
+    act(() => {
+      void result.current.refresh();
+    });
+
+    expect(result.current.summaries).toEqual([mkSummary(A1, 1)]);
+    expect(result.current.loading).toBe(false);
+
+    await act(async () => resolve([mkSummary(A1, 2)]));
+    await waitFor(() => expect(result.current.summaries[0]?.open_runs).toBe(2));
+  });
+
   it("keeps the last successful summaries when a refresh fails", async () => {
     mockList
       .mockResolvedValueOnce([mkSummary(A1, 1)])
@@ -90,6 +109,7 @@ describe("useAutomationSummaries", () => {
     await waitFor(() => expect(result.current.error).toBe(SOCKET_CLOSED));
 
     expect(result.current.summaries).toEqual([mkSummary(A1, 1)]);
+    expect(result.current.loading).toBe(false);
   });
 
   it("clears a previous workspace's error when switching", async () => {
@@ -111,7 +131,9 @@ describe("useAutomationSummaries", () => {
     const { result } = renderHook(() => useAutomationSummaries(WORKSPACE));
 
     mockList.mockResolvedValue([mkSummary("fresh")]);
-    act(() => result.current.refresh());
+    act(() => {
+      void result.current.refresh();
+    });
     await waitFor(() => expect(result.current.summaries[0]?.automation_id).toBe("fresh"));
 
     await act(async () => {

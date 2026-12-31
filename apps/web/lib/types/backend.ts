@@ -464,6 +464,7 @@ export type BackendMessageMap = SessionBackendMessageMap &
   import("./plugins").PluginBackendMessageMap &
   import("./session-resource-events").SessionResourceBackendMessageMap &
   import("./task-environment-events").TaskEnvironmentBackendMessageMap &
+  import("./system-database-events").SystemDatabaseBackendMessageMap &
   import("./user-events").UserBackendMessageMap & {
     "prompts.changed": BackendMessage<"prompts.changed", Record<string, never>>;
     "kanban.update": BackendMessage<"kanban.update", KanbanUpdatePayload>;

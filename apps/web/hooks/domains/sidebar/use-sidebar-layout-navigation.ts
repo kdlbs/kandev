@@ -1,19 +1,31 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useOfficeModeState } from "@/hooks/use-in-office";
 import { useAppStore } from "@/components/state-provider";
 import { useSidebarShortcutCatalog } from "./use-sidebar-shortcut-catalog";
 import { useShortcutActivity } from "./use-shortcut-activity";
+import { useAutomationChanged } from "@/components/runs/use-automation-changed";
 import { fromApiSidebarLayout } from "@/lib/sidebar/layout-types";
 import { projectSidebarLayout } from "@/lib/sidebar/layout-projection";
+import type { Automation, AutomationSummary } from "@/lib/types/automation";
 import {
   BUILTIN_LAYOUT_NODES,
   builtinLayoutNodeLabelKey,
   type BuiltinLayoutContext,
 } from "@/lib/sidebar/builtin-layout-nodes";
+
+export type SidebarAutomationData = {
+  automations: Automation[];
+  definitionsLoading: boolean;
+  definitionsError: string | null;
+  summaries: AutomationSummary[];
+  summariesLoading: boolean;
+  summariesError: string | null;
+  refresh: () => void;
+};
 
 export function useHasSavedSidebarLayout(): boolean {
   return useAppStore((state) => {
@@ -96,6 +108,23 @@ export function useSidebarLayoutNavigation({ active = true }: { active?: boolean
     definitionsError: catalog.definitionsError,
     active,
   });
+  const refresh = useCallback(() => {
+    catalog.refresh();
+    activity.refresh();
+  }, [activity.refresh, catalog.refresh]);
+  // Definitions refresh through the catalog's own automation subscription.
+  useAutomationChanged(active ? workspaceId : undefined, undefined, () => {
+    activity.refresh();
+  });
+  const automationData: SidebarAutomationData = {
+    automations: catalog.automations,
+    definitionsLoading: catalog.definitionsLoading,
+    definitionsError: catalog.definitionsError,
+    summaries: activity.summaries,
+    summariesLoading: activity.summariesLoading,
+    summariesError: activity.summariesError,
+    refresh,
+  };
 
   return {
     workspaceId,
@@ -103,5 +132,6 @@ export function useSidebarLayoutNavigation({ active = true }: { active?: boolean
     layout,
     projection,
     activity,
+    ...automationData,
   };
 }

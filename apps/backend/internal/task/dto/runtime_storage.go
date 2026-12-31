@@ -49,6 +49,11 @@ type RuntimeStorageHealthDTO struct {
 	Epoch              uint64                    `json:"epoch"`
 }
 
+// HasAdvisory reports whether clients show a storage notice for this health.
+func (h *RuntimeStorageHealthDTO) HasAdvisory() bool {
+	return h.State == RuntimeStorageStateWarning || h.WritePressure
+}
+
 // RuntimeStorageHealthProvider surfaces the lifecycle-owned observation
 // without coupling serialization to the lifecycle package.
 type RuntimeStorageHealthProvider interface {

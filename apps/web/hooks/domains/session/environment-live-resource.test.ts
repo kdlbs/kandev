@@ -3,6 +3,10 @@ import { ApiError } from "@/lib/api/client";
 import type { TaskEnvironmentLiveResponse } from "@/lib/api/domains/task-environment-api";
 import { createEnvironmentLiveResource } from "./environment-live-resource";
 
+function setVisibility(state: DocumentVisibilityState) {
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: state });
+}
+
 function deferred<T>() {
   let resolve: (value: T) => void = () => undefined;
   let reject: (error: unknown) => void = () => undefined;
@@ -30,8 +34,15 @@ function response(taskId: string): TaskEnvironmentLiveResponse {
   };
 }
 
-beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+beforeEach(() => {
+  vi.useFakeTimers();
+  setVisibility("visible");
+});
+afterEach(() => {
+  vi.useRealTimers();
+  setVisibility("visible");
+  vi.restoreAllMocks();
+});
 
 describe("environment live resource sharing", () => {
   it("refreshes active one-second machine samples before their two-second expiry", async () => {
@@ -94,6 +105,68 @@ describe("environment live resource sharing", () => {
     releaseFirst();
     releaseSecond();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("environment live resource background cadence and visibility", () => {
+  it("polls every 30s, skips hidden ticks, and reads each mounted entry on return", async () => {
+    const requester = vi.fn(async (taskId: string) => response(taskId));
+    const resource = createEnvironmentLiveResource(requester);
+    const store = {};
+    const releaseOne = resource.subscribe(store, "task-1", Symbol("one"), vi.fn());
+    const releaseTwo = resource.subscribe(store, "task-2", Symbol("two"), vi.fn());
+    const removeListener = vi.spyOn(document, "removeEventListener");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(requester).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(requester).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(requester).toHaveBeenCalledTimes(4);
+
+    setVisibility("hidden");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(requester).toHaveBeenCalledTimes(4);
+
+    setVisibility("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(requester).toHaveBeenCalledTimes(6);
+
+    releaseOne();
+    expect(removeListener).not.toHaveBeenCalledWith("visibilitychange", expect.any(Function));
+    releaseTwo();
+    expect(removeListener).toHaveBeenCalledWith("visibilitychange", expect.any(Function));
+    const calls = requester.mock.calls.length;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(requester).toHaveBeenCalledTimes(calls);
+  });
+
+  it("keeps the active 3s interval and skips its hidden ticks", async () => {
+    const requester = vi.fn(async (taskId: string) => response(taskId));
+    const resource = createEnvironmentLiveResource(requester);
+    const store = {};
+    const consumer = Symbol("active");
+    const release = resource.subscribe(store, "task-1", consumer, vi.fn());
+    resource.setActive(store, "task-1", consumer, true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(requester).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(requester).toHaveBeenCalledTimes(2);
+
+    setVisibility("hidden");
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(requester).toHaveBeenCalledTimes(2);
+
+    setVisibility("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(requester).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(requester).toHaveBeenCalledTimes(4);
+    release();
   });
 });
 

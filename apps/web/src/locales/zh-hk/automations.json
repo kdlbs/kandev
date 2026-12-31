@@ -132,6 +132,7 @@
   "noWorkflow": "無工作流程",
   "nothingHasRunYet": "尚未執行任何內容。",
   "openAutomations": "開啟自動化",
+  "automationNoLongerExists": "此自動化已不存在",
   "orUseWebhookInstead": "或者改用 webhook",
   "outcome": "結果",
   "pickAWorkflowFirst": "請先選擇工作流程",

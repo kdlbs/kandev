@@ -50,6 +50,7 @@ type ResourceEntry = {
   requestGeneration: number;
   retryCount: number;
   permanent: boolean;
+  requestFailed: boolean;
   retryTimer: ReturnType<typeof setTimeout> | null;
   stopStoreSubscription: (() => void) | null;
   connectionStatus: AppState["connection"]["status"];
@@ -93,6 +94,7 @@ function createEntry(scope: TaskPRSyncScope): ResourceEntry {
     requestGeneration: 0,
     retryCount: 0,
     permanent: false,
+    requestFailed: false,
     retryTimer: null,
     stopStoreSubscription: null,
     connectionStatus: "disconnected",
@@ -210,8 +212,10 @@ function publishResponse(
   if (permanent) {
     entry.permanent = true;
     entry.retryCount = store.maxRetries;
-    clearRetryTimer(entry);
+  } else {
+    entry.retryCount = 0;
   }
+  clearRetryTimer(entry);
 
   setLoaded(entry, true);
   if (list.length === 0) return;
@@ -229,8 +233,6 @@ function publishResponse(
   for (const pr of list) {
     if (pr.task_id) store.appStore.getState().setTaskPR(entry.scope.taskId, pr, entry.scope);
   }
-  entry.retryCount = 0;
-  clearRetryTimer(entry);
 }
 
 function publishFailure(
@@ -247,18 +249,25 @@ async function runRequest(
   entry: ResourceEntry,
   requestGeneration: number,
   explicitRefresh: boolean,
-): Promise<void> {
+): Promise<boolean> {
   let result: TaskPRSyncResponse;
   try {
     result = await store.requester(entry.scope, { explicitRefresh });
   } catch (error) {
     if (error !== NO_WEBSOCKET_CLIENT) publishFailure(store, entry, requestGeneration);
-    return;
+    return false;
   }
   publishResponse(store, entry, requestGeneration, result);
+  return true;
 }
 
-function settleRequest(store: ResourceStore, entry: ResourceEntry, promise: Promise<void>): void {
+function settleRequest(
+  store: ResourceStore,
+  entry: ResourceEntry,
+  promise: Promise<void>,
+  requestGeneration: number,
+  succeeded: boolean,
+): void {
   if (entry.promise !== promise) return;
   const requestStartedAt = entry.requestStartedAt;
   entry.promise = null;
@@ -269,15 +278,22 @@ function settleRequest(store: ResourceStore, entry: ResourceEntry, promise: Prom
     store.entries.delete(entry.key);
     return;
   }
-  const state = storeState(store);
-  if (hasTaskPRs(state, entry.scope)) clearRetryTimer(entry);
-  else {
-    const retryDelay =
-      requestStartedAt === null
-        ? store.retryDelayMs
-        : Math.max(0, requestStartedAt + store.retryDelayMs - Date.now());
-    scheduleRetry(store, entry, retryDelay);
+  if (entry.requestGeneration !== requestGeneration) {
+    // The result was discarded by an unlink, so the current list is final.
+    setLoaded(entry, true);
+    return;
   }
+  entry.requestFailed = !succeeded;
+  const state = storeState(store);
+  if (succeeded || hasTaskPRs(state, entry.scope)) {
+    clearRetryTimer(entry);
+    return;
+  }
+  const retryDelay =
+    requestStartedAt === null
+      ? store.retryDelayMs
+      : Math.max(0, requestStartedAt + store.retryDelayMs - Date.now());
+  scheduleRetry(store, entry, retryDelay);
 }
 
 function startRequest(
@@ -295,12 +311,12 @@ function startRequest(
   const requestGeneration = ++entry.requestGeneration;
   entry.requestStartedAt = Date.now();
   entry.requestExplicitRefresh = explicitRefresh;
-  const promise = runRequest(store, entry, requestGeneration, explicitRefresh);
+  const promise: Promise<void> = runRequest(store, entry, requestGeneration, explicitRefresh)
+    .catch(() => false)
+    .then((succeeded) => {
+      settleRequest(store, entry, promise, requestGeneration, succeeded);
+    });
   entry.promise = promise;
-  void promise.then(
-    () => settleRequest(store, entry, promise),
-    () => settleRequest(store, entry, promise),
-  );
   return promise;
 }
 
@@ -308,6 +324,8 @@ function invalidate(store: ResourceStore, scope: TaskPRSyncScope): void {
   const entry = store.entries.get(scopeKey(scope));
   if (!entry) return;
   entry.requestGeneration += 1;
+  entry.requestFailed = false;
+  clearRetryTimer(entry);
 }
 
 function observeStore(store: ResourceStore, entry: ResourceEntry): void {
@@ -319,6 +337,7 @@ function observeStore(store: ResourceStore, entry: ResourceEntry): void {
     if (state.connection.status === "connected" && previousStatus !== "connected") {
       entry.retryCount = 0;
       entry.permanent = false;
+      entry.requestFailed = false;
       clearRetryTimer(entry);
       entry.promise = null;
       entry.requestStartedAt = null;
@@ -326,7 +345,8 @@ function observeStore(store: ResourceStore, entry: ResourceEntry): void {
       return;
     }
     if (hasTaskPRs(state, entry.scope)) clearRetryTimer(entry);
-    else if (!entry.promise) scheduleRetry(store, entry);
+    else if (!entry.promise && entry.requestFailed) scheduleRetry(store, entry);
+    else if (!entry.promise) clearRetryTimer(entry);
   });
 }
 

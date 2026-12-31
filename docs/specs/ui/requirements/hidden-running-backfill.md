@@ -36,7 +36,8 @@ messages when the window becomes visible again.
 - **AC-UI-HIDDEN-RUNNING-BACKFILL-001.1:** While the document is hidden, a
   running backfill tick shall not request messages.
 - **AC-UI-HIDDEN-RUNNING-BACKFILL-001.2:** While the document is visible, running
-  backfill shall keep its current initial delay and interval.
+  backfill shall use the initial delay and interval that
+  [Idle live updates](../../platform/requirements/idle-live-updates.md) defines.
 - **AC-UI-HIDDEN-RUNNING-BACKFILL-001.3:** The foreground refresh that runs when
   the document becomes visible shall not change, so messages missed while
   hidden are still recovered.

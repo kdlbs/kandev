@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Idle Kandev windows stop polling: a home page left open for a minute now sends 3 requests instead of 33, and an open chat sends 5 instead of 59, because updates arrive from the server."}

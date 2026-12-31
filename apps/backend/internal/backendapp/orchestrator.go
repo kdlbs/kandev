@@ -1057,7 +1057,7 @@ func (a *profileLookupAdapter) LookupProfile(ctx context.Context, profileID stri
 // automations bound to a profile without importing the automation package's
 // types into it.
 type automationDepsAdapter struct {
-	store *automationpkg.Store
+	svc *automationpkg.Service
 }
 
 type utilityDepsAdapter struct {
@@ -1103,10 +1103,10 @@ func (a *utilityDepsAdapter) ClearUtilityAgentProfileBindings(ctx context.Contex
 func (a *automationDepsAdapter) ListEnabledAutomationsByAgentProfile(
 	ctx context.Context, profileID string,
 ) ([]agentsettingscontroller.AutomationReference, error) {
-	if a == nil || a.store == nil {
+	if a == nil || a.svc == nil {
 		return nil, nil
 	}
-	bindings, err := a.store.ListEnabledByAgentProfile(ctx, profileID)
+	bindings, err := a.svc.Store().ListEnabledByAgentProfile(ctx, profileID)
 	if err != nil {
 		return nil, err
 	}
@@ -1124,10 +1124,10 @@ func (a *automationDepsAdapter) ListEnabledAutomationsByAgentProfile(
 func (a *automationDepsAdapter) DisableAutomationsByAgentProfile(
 	ctx context.Context, profileID string,
 ) ([]agentsettingscontroller.AutomationReference, error) {
-	if a == nil || a.store == nil {
+	if a == nil || a.svc == nil {
 		return nil, nil
 	}
-	bindings, err := a.store.DisableByAgentProfile(ctx, profileID)
+	bindings, err := a.svc.DisableByAgentProfile(ctx, profileID)
 	if err != nil {
 		return nil, err
 	}
