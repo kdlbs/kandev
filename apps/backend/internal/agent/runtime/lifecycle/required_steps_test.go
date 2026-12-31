@@ -109,6 +109,30 @@ func TestDockerRequiredPrepareScriptSupportsNonstandardCheckoutOptions(t *testin
 	}
 }
 
+func TestDockerRequiredPrepareScriptAllowsTaskWithoutRepository(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not available")
+	}
+	request := &ExecutorCreateRequest{Metadata: map[string]interface{}{
+		MetadataKeyRepositoryConfigured: false,
+	}}
+	required, err := resolveDockerRequiredPrepareScript(request, "local_docker")
+	if err != nil {
+		t.Fatalf("resolveDockerRequiredPrepareScript: %v", err)
+	}
+	root := t.TempDir()
+	workspace := filepath.Join(root, "workspace")
+	if err := os.Mkdir(workspace, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	required = strings.ReplaceAll(required, "/workspace", workspace)
+	cmd := exec.Command("bash", "-e", "-c", required)
+	cmd.Dir = root
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("repositoryless required steps failed: %v\n%s\nscript:\n%s", err, output, required)
+	}
+}
+
 func TestDockerRequiredStepsRejectPartialCheckout(t *testing.T) {
 	isolateGitEnv(t)
 	root, origin, _ := newSSHPrepareFixture(t)

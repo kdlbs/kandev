@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -339,7 +338,7 @@ func stopProviderTestProcess(t *testing.T, path string) {
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if err := syscall.Kill(pid, 0); err != nil {
+		if !providerTestProcessExists(pid) {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)

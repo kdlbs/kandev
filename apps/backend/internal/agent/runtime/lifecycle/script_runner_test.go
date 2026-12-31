@@ -640,11 +640,7 @@ func assertGroupStopped(t *testing.T, processRecord string) {
 		t.Fatalf("read process group: %v", err)
 	}
 	for i := 0; i < 20; i++ {
-		output, err := exec.Command("ps", "-axo", "pgid=,stat=").Output()
-		if err != nil {
-			t.Fatalf("list processes: %v", err)
-		}
-		if !hasLiveProcessInGroup(string(output), group) {
+		if runnerTestGroupStopped(group) {
 			return
 		}
 		time.Sleep(25 * time.Millisecond)
@@ -712,7 +708,9 @@ func killPIDFile(path string) {
 	}
 	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
 	if err == nil && pid > 1 {
-		_ = syscall.Kill(pid, syscall.SIGKILL)
+		if process, findErr := os.FindProcess(pid); findErr == nil {
+			_ = process.Kill()
+		}
 	}
 }
 
@@ -763,9 +761,9 @@ func cleanupRunnerGroups(root string) {
 		if err != nil || pid <= 1 {
 			continue
 		}
-		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		killRunnerTestGroup(pid)
 		for i := 0; i < 20; i++ {
-			if syscall.Kill(-pid, 0) != nil {
+			if runnerTestGroupStopped(pid) {
 				break
 			}
 			time.Sleep(25 * time.Millisecond)
