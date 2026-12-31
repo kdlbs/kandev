@@ -292,6 +292,11 @@ func (r *InteractiveRunner) startProcess(proc *interactiveProcess, cols, rows in
 		}
 		return fmt.Errorf("failed to start pty: %w", err)
 	}
+	// Publish the child before the start hook, which can take seconds, so a Stop in that window can still end it.
+	proc.mu.Lock()
+	proc.ptmx = ptmx
+	proc.cmd = cmd
+	proc.mu.Unlock()
 	if cmd.Process != nil {
 		taskmemory.PreferOOMKill(cmd.Process.Pid)
 		if kills, err := taskmemory.OOMKillCount(); err == nil {
@@ -338,8 +343,6 @@ func (r *InteractiveRunner) startProcess(proc *interactiveProcess, cols, rows in
 	}
 
 	proc.mu.Lock()
-	proc.ptmx = ptmx
-	proc.cmd = cmd
 	proc.statusTracker = statusTracker
 	proc.started = true
 	proc.mu.Unlock()
@@ -488,11 +491,14 @@ func (r *InteractiveRunner) Stop(ctx context.Context, processID string) error {
 	proc.mu.Unlock()
 
 	// Terminate the process directly (PTY handles its own session management)
-	if proc.cmd != nil && proc.cmd.Process != nil {
+	proc.mu.Lock()
+	cmd := proc.cmd
+	proc.mu.Unlock()
+	if cmd != nil && cmd.Process != nil {
 		r.logger.Debug("interactive process terminate requested",
 			zap.String("process_id", processID),
 			zap.Int("pid", pid))
-		_ = terminateProcess(proc.cmd.Process)
+		_ = terminateProcess(cmd.Process)
 
 		// Wait for the wait() goroutine to finish (it calls cmd.Wait).
 		// If it doesn't exit in time, force-kill the process.
@@ -506,7 +512,7 @@ func (r *InteractiveRunner) Stop(ctx context.Context, processID string) error {
 				zap.String("process_id", processID),
 				zap.Int("pid", pid),
 				zap.String("reason", "context_canceled"))
-			_ = proc.cmd.Process.Kill()
+			_ = cmd.Process.Kill()
 		case <-time.After(2 * time.Second):
 			r.logger.Warn("interactive process stop timed out; killing process",
 				zap.String("process_id", processID),
@@ -515,7 +521,7 @@ func (r *InteractiveRunner) Stop(ctx context.Context, processID string) error {
 				zap.String("process_id", processID),
 				zap.Int("pid", pid),
 				zap.String("reason", "grace_expired"))
-			_ = proc.cmd.Process.Kill()
+			_ = cmd.Process.Kill()
 		case <-proc.waitDone:
 			// Process exited cleanly
 		}

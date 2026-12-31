@@ -88,6 +88,7 @@ type Service struct {
 	corrupt              bool
 	paused               bool
 	applyFailure         bool
+	applyPending         bool // a change that could not be applied while the pool was unavailable
 	helperPID            int
 	helperStarted        bool
 	startedModeOn        bool
@@ -158,6 +159,9 @@ func (s *Service) StartupLocalConfig() commonmemory.Config {
 	if s.pool != nil && s.pool.Availability() == commonmemory.ReasonUnsupportedPlatform {
 		return commonmemory.Config{}
 	}
+	if s.paused && (settings.Mode == ModeAutomatic || settings.Mode == ModeCustom) {
+		return commonmemory.Config{Mode: commonmemory.ModeCustom, LimitBytes: commonmemory.Unlimited}
+	}
 	switch settings.Mode {
 	case ModeAutomatic:
 		return commonmemory.Config{Mode: commonmemory.ModeAutomatic}
@@ -204,8 +208,9 @@ func (s *Service) RecordHelperStarted(ctx context.Context, pid int, startedWithM
 			return
 		}
 	}
-	s.applyFailure = false
 	if s.environment.BrowserTest || s.pool == nil || pid <= 0 {
+		s.applyFailure = false
+		s.applyPending = false
 		return
 	}
 	if !s.helperStartAvailable || s.selfInPoolLocked() || !s.pool.ProcessInPool(pid) {
@@ -215,10 +220,19 @@ func (s *Service) RecordHelperStarted(ctx context.Context, pid int, startedWithM
 	if !adopted {
 		if s.paused {
 			s.applyAndRecordLocked(ctx, commonmemory.Unlimited, settings)
+			return
 		}
+		// The join already applied the saved limit.
+		s.applyFailure = false
+		s.applyPending = false
 		return
 	}
-	usable, _ := s.pool.UsableMemory()
+	usable, err := s.pool.UsableMemory()
+	if err != nil {
+		s.applyFailure = true
+		s.applyPending = true
+		return
+	}
 	s.applyAndRecordLocked(ctx, desiredLimit(settings, s.paused, usable), settings)
 }
 
@@ -259,6 +273,9 @@ func (s *Service) Get(ctx context.Context) (Response, error) {
 		return Response{}, err
 	}
 	usableBytes, availability := s.probeLocked()
+	if s.applyPending {
+		_ = s.applyUpdateLocked(ctx, settings, availability, usableBytes, s.paused, true)
+	}
 	return s.buildResponseLocked(settings, usableBytes, availability, s.paused), nil
 }
 
@@ -376,8 +393,11 @@ func (s *Service) applyUpdateLocked(
 	paused bool,
 	changed bool,
 ) error {
-	if !changed || s.environment.BrowserTest || s.pool == nil ||
-		availability != "" || s.selfInPoolLocked() {
+	if !changed || s.environment.BrowserTest || s.pool == nil || s.selfInPoolLocked() {
+		return nil
+	}
+	if availability != "" {
+		s.applyPending = true
 		return nil
 	}
 	limit := desiredLimit(settings, paused, usableBytes)
@@ -387,6 +407,7 @@ func (s *Service) applyUpdateLocked(
 		return nil
 	}
 	s.applyFailure = false
+	s.applyPending = false
 	return nil
 }
 
@@ -410,6 +431,7 @@ func (s *Service) applyAndRecordLocked(ctx context.Context, limit uint64, settin
 		return
 	}
 	s.applyFailure = false
+	s.applyPending = false
 }
 
 func (s *Service) logApplyFailure(settings Settings, limit uint64, err error) {
@@ -459,12 +481,12 @@ func (s *Service) probeLocked() (uint64, commonmemory.Reason) {
 	if s.pool == nil {
 		return 0, commonmemory.ReasonSetupFailed
 	}
-	var usable uint64
-	if value, err := s.pool.UsableMemory(); err == nil {
-		usable = value
-	}
+	usable, usableErr := s.pool.UsableMemory()
 	if s.environment.BrowserTest {
 		return usable, commonmemory.ReasonSetupFailed
+	}
+	if usableErr != nil {
+		return 0, commonmemory.ReasonSetupFailed
 	}
 	return usable, s.pool.Availability()
 }

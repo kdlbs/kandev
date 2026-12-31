@@ -18,6 +18,7 @@ import type {
   TaskMemorySettingsResponse,
 } from "@/lib/types/system-task-memory";
 import { useSettingsSaveContributor } from "../settings-save-provider";
+import { createSerialQueue, type EnqueueWrite } from "./task-memory-write-queue";
 
 export const TASK_MEMORY_GIB = 1024 ** 3;
 
@@ -30,8 +31,9 @@ export function taskMemoryGigabytesLabel(t: TFunction, bytes: number): string {
   return t("system:taskMemoryGigabytes", { value: formatTaskMemoryGibValue(bytes) });
 }
 
+// Matches the backend bound: custom_gib must be between 1 and floor(usable / GiB). Zero means no custom size fits.
 export function maxTaskMemoryCustomGiB(usableBytes: number): number {
-  return Math.max(1, Math.floor(usableBytes / TASK_MEMORY_GIB));
+  return Math.floor(usableBytes / TASK_MEMORY_GIB);
 }
 
 function clampGiB(value: number, maxGiB: number): number {
@@ -141,6 +143,7 @@ type ContributorOptions = {
   invalidReason: string | undefined;
   unsupportedPlatform: boolean;
   onSaveFailed: (failed: boolean) => void;
+  enqueueWrite: EnqueueWrite;
 };
 
 function useTaskMemoryContributor({
@@ -150,6 +153,7 @@ function useTaskMemoryContributor({
   invalidReason,
   unsupportedPlatform,
   onSaveFailed,
+  enqueueWrite,
 }: ContributorOptions) {
   const {
     snapshot,
@@ -182,7 +186,7 @@ function useTaskMemoryContributor({
       );
       onSaveFailed(false);
       try {
-        const response = await updateTaskMemorySettings(patch);
+        const response = await enqueueWrite(() => updateTaskMemorySettings(patch));
         setSnapshot(response);
         setModeDraft((current) => (current === submitted.mode ? savedMode(response) : current));
         setCustomGibDraft((current) =>
@@ -226,8 +230,10 @@ function taskMemorySliderState(
   const automaticGiB = snapshot
     ? clampGiB(snapshot.automatic_bytes / TASK_MEMORY_GIB, maxCustomGiB)
     : 1;
-  const sliderValue =
-    modeDraft === "custom" ? clampGiB(customGibDraft, maxCustomGiB) : automaticGiB;
+  const sliderValue = Math.max(
+    1,
+    modeDraft === "custom" ? clampGiB(customGibDraft, maxCustomGiB) : automaticGiB,
+  );
   return { maxCustomGiB, sliderValue };
 }
 
@@ -288,6 +294,7 @@ export function useTaskMemorySettings() {
   const [actionFailed, setActionFailed] = useState(false);
   const [actionPending, setActionPending] = useState(false);
   const load = useTaskMemoryLoad();
+  const [enqueueWrite] = useState(createSerialQueue);
   const {
     snapshot,
     modeDraft,
@@ -305,6 +312,7 @@ export function useTaskMemorySettings() {
 
   useTaskMemoryContributor({
     load,
+    enqueueWrite,
     isDirty: draft.isDirty,
     canSave,
     invalidReason,
@@ -335,7 +343,7 @@ export function useTaskMemorySettings() {
       setActionPending(true);
       setActionFailed(false);
       try {
-        const response = await updateTaskMemorySettings({ paused });
+        const response = await enqueueWrite(() => updateTaskMemorySettings({ paused }));
         setSnapshot(response);
       } catch {
         setActionFailed(true);
@@ -343,7 +351,7 @@ export function useTaskMemorySettings() {
         setActionPending(false);
       }
     },
-    [snapshot, isAdmin, actionPending, setSnapshot],
+    [snapshot, isAdmin, actionPending, setSnapshot, enqueueWrite],
   );
 
   return {

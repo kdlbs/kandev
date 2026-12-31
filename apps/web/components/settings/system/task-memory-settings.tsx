@@ -194,10 +194,10 @@ function TaskMemorySliderSection({ state }: { state: TaskMemorySettingsState }) 
         aria-label={t("system:taskMemorySliderLabel")}
         aria-valuetext={taskMemoryGigabytesLabel(t, draftBytes)}
         min={1}
-        max={state.maxCustomGiB}
+        max={Math.max(1, state.maxCustomGiB)}
         step={1}
         value={[state.sliderValue]}
-        disabled={!state.isAdmin}
+        disabled={!state.isAdmin || state.maxCustomGiB < 1}
         onValueChange={([value]) => {
           if (value !== undefined) state.selectCustomSize(value);
         }}
