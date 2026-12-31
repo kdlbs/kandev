@@ -240,7 +240,10 @@ export function TasksFrame({ resource, onOpenTask, onStart, children }: TasksFra
     errorDescription = copy.description;
   }
   return (
-    <section className="flex min-w-0 flex-col gap-3" aria-label={t("tasksFrameLabel")}>
+    <section
+      className="@container/tasks flex min-w-0 flex-col gap-3"
+      aria-label={t("tasksFrameLabel")}
+    >
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {value ? t("tasksFrameCount", { count: value.total }) : ""}
       </span>

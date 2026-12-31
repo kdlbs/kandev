@@ -4,7 +4,6 @@ import { createContext, useContext, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@kandev/ui/badge";
 import { cn } from "@kandev/ui/utils";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { formatRelativeTime } from "@/lib/i18n/formats";
 import { useTouchTargets } from "./use-touch-targets";
 
@@ -46,45 +45,47 @@ export type ColumnProps = {
 const InsideColumn = createContext(false);
 
 export function TaskList({ children }: TaskListProps) {
-  return <div className="flex min-w-0 flex-col gap-1.5">{children}</div>;
-}
-
-export function Columns({ children }: ColumnsProps) {
-  const { t } = useTranslation("plugins");
-  const { isMobile } = useResponsiveBreakpoint();
-  if (isMobile) {
-    return <div className="flex min-w-0 flex-col gap-3">{children}</div>;
-  }
+  const insideColumn = useContext(InsideColumn);
   return (
     <div
-      role="region"
-      aria-label={t("tasksFrameColumnsLabel")}
-      tabIndex={0}
-      className="flex min-w-0 gap-2 overflow-x-auto rounded-md pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className={cn(
+        "flex min-w-0 flex-col",
+        insideColumn
+          ? "gap-1.5"
+          : "divide-y divide-border @min-[30rem]/tasks:gap-1.5 @min-[30rem]/tasks:divide-y-0",
+      )}
     >
       {children}
     </div>
   );
 }
 
-export function Column({ title, count, children }: ColumnProps) {
-  const { isMobile } = useResponsiveBreakpoint();
+export function Columns({ children }: ColumnsProps) {
+  const { t } = useTranslation("plugins");
   return (
-    <section
-      className={cn(
-        "flex min-w-0 flex-col gap-2 rounded-md border border-border bg-muted/30 p-2",
-        isMobile ? "w-full" : "w-56 shrink-0",
-      )}
-    >
+    <div className="@container/tasks min-w-0">
+      <div
+        role="region"
+        aria-label={t("tasksFrameColumnsLabel")}
+        tabIndex={0}
+        className="flex min-w-0 flex-col gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @min-[30rem]/tasks:flex-row @min-[30rem]/tasks:gap-2 @min-[30rem]/tasks:overflow-x-auto @min-[30rem]/tasks:rounded-md @min-[30rem]/tasks:pb-1"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function Column({ title, count, children }: ColumnProps) {
+  return (
+    <section className="flex min-w-0 flex-col gap-2 @min-[30rem]/tasks:w-56 @min-[30rem]/tasks:shrink-0 @min-[30rem]/tasks:rounded-md @min-[30rem]/tasks:bg-muted/30 @min-[30rem]/tasks:p-2">
       <div className="flex min-w-0 items-center justify-between gap-2 px-0.5">
         <h3 className="truncate text-xs font-medium text-muted-foreground">{title}</h3>
         {count === undefined ? null : (
           <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{count}</span>
         )}
       </div>
-      <div
-        className={cn("flex min-w-0 flex-col gap-1.5", isMobile ? "" : "max-h-80 overflow-y-auto")}
-      >
+      <div className="flex min-w-0 flex-col gap-1.5 @min-[30rem]/tasks:max-h-80 @min-[30rem]/tasks:overflow-y-auto">
         <InsideColumn.Provider value={true}>{children}</InsideColumn.Provider>
       </div>
     </section>
@@ -116,8 +117,12 @@ export function TaskRow({ task, onOpen }: TaskRowProps) {
       </span>
     </>
   );
+  const surface = insideColumn
+    ? "rounded-md border border-border bg-card px-2.5 py-2"
+    : "py-2.5 @min-[30rem]/tasks:rounded-md @min-[30rem]/tasks:border @min-[30rem]/tasks:border-border @min-[30rem]/tasks:bg-card @min-[30rem]/tasks:px-2.5 @min-[30rem]/tasks:py-2";
   const classes = cn(
-    "flex w-full min-w-0 flex-col gap-1 rounded-md border border-border bg-card px-2.5 py-2 text-left text-card-foreground",
+    "flex w-full min-w-0 flex-col gap-1 text-left text-card-foreground",
+    surface,
     touchTargets && "min-h-11",
   );
   if (!onOpen) {

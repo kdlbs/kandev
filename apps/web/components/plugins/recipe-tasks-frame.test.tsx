@@ -35,6 +35,7 @@ function setViewport(options: { isMobile?: boolean; isFinePointer?: boolean } = 
 const TASKS_CHILD_ID = "tasks-child";
 const STEP_NAME = "In progress";
 const WAITING_ROOM = "Waiting room";
+const TASK_ONE_TITLE = "Task task-1";
 const UPDATED_AT = "2026-12-01T00:00:00Z";
 type Snapshot = PluginDataSnapshot<PluginDataOpenTasks>;
 
@@ -213,7 +214,7 @@ describe("TasksFrame content", () => {
     expect(screen.getByText("Waiting for you")).not.toBeNull();
     expect(screen.getByText("Unknown")).not.toBeNull();
     expect(screen.getByText("Background work")).not.toBeNull();
-    expect(screen.getByText("Task task-1").closest("button")).not.toBeNull();
+    expect(screen.getByText(TASK_ONE_TITLE).closest("button")).not.toBeNull();
     const live = screen.getByRole("status");
     expect(live.getAttribute("aria-live")).toBe("polite");
     expect(live.textContent).toBe("2 open tasks");
@@ -437,42 +438,128 @@ describe("TasksFrame open failures", () => {
   });
 });
 
-describe("task layout", () => {
-  it("renders a focusable horizontal scroll region on desktop and stacks on phones", () => {
+function classTokens(element: Element): string[] {
+  return element.className.split(/\s+/);
+}
+
+describe("task layout container queries", () => {
+  it("uses container queries instead of the viewport to lay out board columns", () => {
+    const renderBoard = () =>
+      render(
+        <Columns>
+          <Column title="Todo" count={1}>
+            <TaskRow task={row({ id: "task-1", stepName: "Todo" })} />
+          </Column>
+          <Column title="Review" count={0} />
+        </Columns>,
+      );
+
     setViewport({ isMobile: false });
-    const desktop = render(
-      <Columns>
-        <Column title="Todo" count={1}>
-          <TaskRow task={row({ id: "task-1", stepName: "Todo" })} />
-        </Column>
-        <Column title="Review" count={0} />
-      </Columns>,
-    );
+    const desktop = renderBoard();
+    const wrapper = desktop.container.firstElementChild!;
+    expect(classTokens(wrapper)).toContain("@container/tasks");
     const region = desktop.getByRole("region", { name: "Task steps" });
     expect(region.getAttribute("tabindex")).toBe("0");
-    expect(region.className).toContain("overflow-x-auto");
-    expect(region.className).toContain("flex");
-    expect(desktop.container.querySelectorAll("section")[0]!.className).toContain("w-56");
-    expect(
-      desktop.container.querySelectorAll("section")[0]!.querySelector(".max-h-80"),
-    ).not.toBeNull();
-    cleanup();
+    const regionClasses = classTokens(region);
+    expect(regionClasses).toEqual(
+      expect.arrayContaining([
+        "flex-col",
+        "gap-3",
+        "@min-[30rem]/tasks:flex-row",
+        "@min-[30rem]/tasks:overflow-x-auto",
+        "@min-[30rem]/tasks:rounded-md",
+      ]),
+    );
+    expect(regionClasses).not.toContain("overflow-x-auto");
+    expect(regionClasses).not.toContain("flex-row");
+
+    const column = desktop.container.querySelectorAll("section")[0]!;
+    const columnClasses = classTokens(column);
+    expect(columnClasses).toEqual(
+      expect.arrayContaining(["@min-[30rem]/tasks:w-56", "@min-[30rem]/tasks:shrink-0"]),
+    );
+    expect(columnClasses).not.toContain("w-56");
+    expect(columnClasses).not.toContain("border");
+    expect(columnClasses).not.toContain("bg-muted/30");
+    expect(columnClasses).toContain("@min-[30rem]/tasks:bg-muted/30");
+    const body = column.querySelector("div:last-child")!;
+    expect(classTokens(body)).toEqual(
+      expect.arrayContaining(["@min-[30rem]/tasks:max-h-80", "@min-[30rem]/tasks:overflow-y-auto"]),
+    );
+    expect(classTokens(body)).not.toContain("max-h-80");
+    expect(classTokens(body)).not.toContain("overflow-y-auto");
+    desktop.unmount();
 
     setViewport({ isMobile: true });
-    const phone = render(
+    const phone = renderBoard();
+    const phoneRegion = phone.getByRole("region", { name: "Task steps" });
+    expect(phoneRegion.className).toBe(region.className);
+    expect(phone.container.querySelectorAll("section")[0]!.className).toBe(column.className);
+  });
+
+  it("puts the container query on the tasks frame section", () => {
+    const { resource } = makeResource({
+      kind: "ready",
+      value: { items: [openTask({ id: "task-1" })], total: 1 },
+    });
+    render(
+      <TasksFrame resource={resource} onOpenTask={vi.fn()} onStart={vi.fn()}>
+        {({ tasks, openTask }) => <TaskRow task={tasks[0]!} onOpen={openTask} />}
+      </TasksFrame>,
+    );
+    const section = screen.getByRole("region", { name: "Open tasks" });
+    expect(classTokens(section)).toContain("@container/tasks");
+  });
+});
+
+describe("task list and column surfaces", () => {
+  it("uses divided rows in a narrow TaskList and keeps borders inside board columns", () => {
+    const list = render(
+      <TaskList>
+        <TaskRow task={row({ id: "task-1" })} />
+        <TaskRow task={row({ id: "task-2" })} />
+      </TaskList>,
+    );
+    const listClasses = classTokens(list.container.firstElementChild!);
+    expect(listClasses).toEqual(
+      expect.arrayContaining([
+        "divide-y",
+        "divide-border",
+        "@min-[30rem]/tasks:gap-1.5",
+        "@min-[30rem]/tasks:divide-y-0",
+      ]),
+    );
+    const rowClasses = classTokens(screen.getByText(TASK_ONE_TITLE).closest("div")!);
+    expect(rowClasses).not.toContain("border");
+    expect(rowClasses).not.toContain("bg-card");
+    expect(rowClasses).toEqual(
+      expect.arrayContaining(["@min-[30rem]/tasks:border", "@min-[30rem]/tasks:bg-card"]),
+    );
+    cleanup();
+
+    const board = render(
       <Columns>
-        <Column title="Todo" count={1}>
+        <Column title="Todo">
           <TaskRow task={row({ id: "task-1", stepName: "Todo" })} />
         </Column>
-        <Column title="Review" count={0} />
       </Columns>,
     );
-    expect(phone.queryByRole("region", { name: "Task steps" })).toBeNull();
-    const stack = phone.container.firstElementChild!;
-    expect(stack.className).toContain("flex-col");
-    expect(stack.className).not.toContain("overflow-x-auto");
-    expect(phone.container.querySelectorAll("section")[0]!.className).not.toContain("w-56");
-    expect(phone.container.querySelector(".max-h-80")).toBeNull();
+    const boardRow = classTokens(board.getByText(TASK_ONE_TITLE).closest("div")!);
+    expect(boardRow).toEqual(expect.arrayContaining(["border", "border-border", "bg-card"]));
+    cleanup();
+
+    const nested = render(
+      <Columns>
+        <Column title="Todo">
+          <TaskList>
+            <TaskRow task={row({ id: "task-1", stepName: "Todo" })} />
+          </TaskList>
+        </Column>
+      </Columns>,
+    );
+    const nestedList = classTokens(nested.getByText(TASK_ONE_TITLE).closest("div")!.parentElement!);
+    expect(nestedList).not.toContain("divide-y");
+    expect(nestedList).toContain("gap-1.5");
   });
 });
 
@@ -496,7 +583,7 @@ describe("task layout touch and props", () => {
     );
     expect(screen.queryByText(WAITING_ROOM)).toBeNull();
     expect(screen.getByText("Working")).not.toBeNull();
-    expect(screen.getByText("Task task-1").closest("button")!.className).not.toContain("min-h-11");
+    expect(screen.getByText(TASK_ONE_TITLE).closest("button")!.className).not.toContain("min-h-11");
     fireEvent.click(screen.getByRole("button", { name: /Task task-1/ }));
     expect(onOpen).toHaveBeenCalledWith("task-1");
     clickable.unmount();
