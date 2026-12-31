@@ -63,7 +63,10 @@ test.describe.serial("private chat card solo phone", () => {
   }) => {
     test.setTimeout(180_000);
     const context = await browser.newContext({
-      ...devices["Pixel 5"],
+      deviceScaleFactor: 1,
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 390, height: 844 },
       baseURL: backend.frontendUrl,
     });
     await context.addInitScript(() => {
@@ -357,7 +360,9 @@ test.describe.serial("private chat card solo phone", () => {
   }) => {
     test.setTimeout(180_000);
     const context = await browser.newContext({
-      ...devices["Pixel 5"],
+      deviceScaleFactor: 1,
+      hasTouch: true,
+      isMobile: true,
       viewport: { width: 390, height: 844 },
       baseURL: backend.frontendUrl,
     });
@@ -409,9 +414,14 @@ test.describe.serial("private chat card solo phone", () => {
       expect(lastRowBox!.y).toBeGreaterThan(failedBox!.y + failedBox!.height);
       await captureHomeCardScreenshots(page, "phone-failed-between", async () => {
         await expect(page.getByTestId("chat-card-row")).toHaveCount(2);
-        await expect(
-          page.getByTestId("chat-card-panel").filter({ hasText: FAILED_TEXT }),
-        ).toBeVisible();
+        const screenshotFailedPanel = page
+          .getByTestId("chat-card-panel")
+          .filter({ hasText: FAILED_TEXT });
+        await expect(screenshotFailedPanel).toBeVisible();
+        const retry = screenshotFailedPanel.getByRole("button", { name: "Try again" });
+        await expect(retry).toBeVisible();
+        const retryBox = await retry.boundingBox();
+        expect(retryBox!.height).toBeGreaterThanOrEqual(44);
       });
       await rows.nth(1).tap();
       const panel = page.getByTestId("chat-card-full-view").getByTestId("chat-card-panel");
