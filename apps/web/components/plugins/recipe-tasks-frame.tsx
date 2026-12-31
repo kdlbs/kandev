@@ -55,7 +55,10 @@ const ACTIVITY_LABEL_KEYS: Record<PluginDataActivity, string> = {
 };
 
 function groupSteps(tasks: readonly TaskRowData[], noStepLabel: string): readonly TaskStep[] {
-  const groups = new Map<string, { name: string; order: number; tasks: TaskRowData[] }>();
+  const groups = new Map<
+    string,
+    { name: string; order: number; tasks: TaskRowData[]; noStep: boolean }
+  >();
   for (const task of tasks) {
     const group = groups.get(task.stepName);
     if (group) {
@@ -63,13 +66,20 @@ function groupSteps(tasks: readonly TaskRowData[], noStepLabel: string): readonl
       group.order = Math.min(group.order, task.stepOrder);
       continue;
     }
+    const noStep = task.stepName === "";
     groups.set(task.stepName, {
-      name: task.stepName === "" ? noStepLabel : task.stepName,
+      name: noStep ? noStepLabel : task.stepName,
       order: task.stepOrder,
       tasks: [task],
+      noStep,
     });
   }
-  return [...groups.values()].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+  return [...groups.values()]
+    .sort((a, b) => {
+      if (a.noStep !== b.noStep) return a.noStep ? 1 : -1;
+      return a.order - b.order || a.name.localeCompare(b.name);
+    })
+    .map(({ name, order, tasks: grouped }) => ({ name, order, tasks: grouped }));
 }
 
 function TasksLoading() {

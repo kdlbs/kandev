@@ -339,7 +339,7 @@ describe("TasksFrame grouping", () => {
       value: {
         items: [
           openTask({ id: "task-1", stepName: "Review", stepOrder: 2 }),
-          openTask({ id: "task-2", stepName: "", stepOrder: 5 }),
+          openTask({ id: "task-2", stepName: "", stepOrder: -1 }),
           openTask({ id: "task-3", stepName: "Todo", stepOrder: 0 }),
           openTask({ id: "task-4", stepName: "Review", stepOrder: 1 }),
           openTask({ id: "task-5", stepName: "Blocked", stepOrder: 2 }),
@@ -388,7 +388,7 @@ describe("TasksFrame grouping", () => {
       },
       {
         name: "No step",
-        order: 5,
+        order: -1,
         tasks: [expect.objectContaining({ id: "task-2" })],
       },
     ]);
