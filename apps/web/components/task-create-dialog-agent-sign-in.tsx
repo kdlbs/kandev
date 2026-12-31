@@ -65,7 +65,7 @@ export function TaskCreateDialogAgentSignIn({
           className={
             visible
               ? "flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 max-md:justify-between"
-              : "contents"
+              : "sr-only"
           }
           data-testid={visible ? "task-agent-host-setup" : undefined}
         >
