@@ -1,6 +1,6 @@
 ---
 created: 2026-12-31
-status: draft
+status: approved
 requirements:
   - REQ-PLUGINS-CARDPAGE-001
   - REQ-PLUGINS-CARDPAGE-002

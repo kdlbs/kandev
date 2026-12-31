@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: plugins
 requirements:
   - REQ-PLUGINS-CARDPAGE-001
@@ -9,6 +9,17 @@ requirements:
 # A card with its own page
 
 Builds on the private card journal in [typed views built from chat](chat-plugins.md) and on `cards.json` from [several cards on Home](chat-home-cards.md). A page is a second place where one card is shown. It is not a copy, a package or a new recipe. The source, checker, compiled module, loader, frames and approval are the card's.
+
+## Decisions
+
+The user decided these on 31 December 2026. The reasons are part of the design.
+
+| Decision | Instead of | Reason |
+| --- | --- | --- |
+| The card stays on Home and also has a page | Moving the card to the page | "Remove page" then loses nothing |
+| Entry in the existing plugin group, under Canvases | Directly under Home | No sidebar component changes |
+| Any card can have a page | Task cards only | One rule for every card |
+| Removing a card removes its page; one Undo restores both | A page that outlives its card | A page is a place for a card, not a second thing to manage |
 
 ## Journal
 
@@ -36,7 +47,7 @@ The address is `/pages/<card id>`, resolved against the active workspace and the
 | page removed in this tab | "Page removed" with Undo and Back to Home |
 | unknown id, no page, card removed, another workspace or person | "This page is not available" with Back to Home |
 
-The title is the card title. The back link goes to Home. The title bar menu has Undo and Remove page. A task card uses the full content width and lifts the list height cap, as the phone full view does; other cards keep a `max-w-2xl` column. The card's container queries choose list or board layout from that width.
+The title is the card title. The back link goes to Home. The title bar menu has Undo and Remove page. A task card uses the full content width and lifts the list height cap, as the phone full view does; other cards keep a `max-w-2xl` column. The card's container queries choose list or board layout from that width. The page has the same columns as the card: a step that completes a task on entry has none, because no open task can be there.
 
 ## Sidebar
 

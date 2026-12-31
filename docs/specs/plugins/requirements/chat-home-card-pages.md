@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: plugins
 created: 2026-12-31
 owners:
@@ -11,6 +11,15 @@ owners:
 ## Overview
 
 Kandev can start blank and grow by chatting. A card on Home is small; a task board needs room. A person can give any of their cards a full-width page with its own address and one sidebar entry. It extends [a live view from chat](chat-plugins.md) and [several cards on Home](chat-home-cards.md). Authoring, approval and one-person rules stay as they are.
+
+## Decisions
+
+The user decided these on 31 December 2026.
+
+1. A card with a page stays on Home.
+2. The sidebar entry sits in the existing plugin group, under Canvases.
+3. Any card can have a page.
+4. Removing a card removes its page, and one Undo brings both back.
 
 ## Requirements
 
