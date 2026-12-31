@@ -36,6 +36,18 @@ the misleading "1 failed" chip that opens an empty popover.
 - Failed rows inside the command-wait popover, which keep their current icon.
 - Publication is deferred to the assigned PR step.
 
+## Decisions
+
+- 2026-12-31, user decision (relayed by the reviewer): keep the mock source out
+  of PR #6554. The previous plan linked and declared `mocks.html` as an input;
+  the current plan keeps the `UI-01: Composer chip` and
+  `UI-02: Background job history` names and their written view descriptions,
+  without committing the source. This affects scenarios
+  `failed-work-leaves-chip`, `wait-result-stays`, and `neutral-exit-history`
+  for AC-AGENTS-SUBAGENT-NAVIGATION-001.6, 001.7, and
+  AC-AGENTS-BACKGROUND-WORK-005.12. Repeat plan validation and the implementation
+  handoff; the reviewer will refresh captures and approval for the new identity.
+
 ## Technical approach
 
 All paths are under `apps/web/components/task/chat/background-work/`.
@@ -60,11 +72,13 @@ a nonzero exit code. Details keep both badges. No new translation is needed.
 This is the simplest sufficient approach: it removes a rule and reuses existing
 labels. Listing failures in the popover would keep an alert for normal retries.
 
-## UI mocks
+## UI views
 
-Source: [mocks.html](mocks.html), views `UI-01: Composer chip` and
-`UI-02: Background job history`. The phone uses the same chip, rows and badges,
-so it has no separate composition.
+`UI-01: Composer chip` shows no chip when only failures remain and the standard
+activity icon for a wait result. `UI-02: Background job history` shows one
+neutral badge per history row and separate state and exit-code badges in
+details. The phone uses the same chip, rows and badges, so it has no separate
+composition.
 
 - A chip is absent when only failures remain. A command wait result uses the
   standard activity icon (AC-AGENTS-SUBAGENT-NAVIGATION-001.6 and 001.7).
