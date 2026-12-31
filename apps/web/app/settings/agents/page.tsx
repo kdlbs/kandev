@@ -31,6 +31,7 @@ import {
 import { agentReadiness, type AgentReadiness } from "@/lib/agent-readiness";
 import { useAgentReadinessGroups } from "@/hooks/domains/settings/use-agent-readiness-groups";
 import { DynamicAgentsCard } from "@/components/settings/dynamic-agents-card";
+import { HeldProfilesCard } from "@/components/settings/agents/held-profiles-card";
 import { AGENTS_BROWSE_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/agents";
 import {
   DYNAMIC_AGENT_NAME,
@@ -562,6 +563,8 @@ export default function AgentsSettingsPage() {
             />
           }
         />
+
+        <HeldProfilesCard />
 
         <InstalledAgentsSettingsSection state={state} manager={manager} />
 

@@ -6,7 +6,7 @@ export type SidebarTaskRepositoryLink = {
 /** Resolve a task's repository links into the ordered slugs used by the sidebar. */
 export function resolveTaskRepositorySlugs(
   repositoryLinks: readonly SidebarTaskRepositoryLink[] | null | undefined,
-  repositorySlugById: ReadonlyMap<string, string | undefined>,
+  repositorySlugById: Pick<ReadonlyMap<string, string | undefined>, "get">,
 ): string[] {
   if (!repositoryLinks || repositoryLinks.length === 0) return [];
 

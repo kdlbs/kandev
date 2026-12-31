@@ -6,7 +6,7 @@ import {
   type TaskSession,
   type TaskSessionState,
 } from "@/lib/types/http";
-import { deriveSessionInputMode, resolvesSteeringAffordance } from "./session-input-mode";
+import { deriveSessionInputMode } from "./session-input-mode";
 
 function session(
   state: TaskSessionState,
@@ -31,7 +31,7 @@ describe("deriveSessionInputMode", () => {
     ["RUNNING", "generating", "queue"],
     ["RUNNING", undefined, "queue"],
     ["RUNNING", null, "queue"],
-    ["RUNNING", "background", "direct"],
+    ["RUNNING", "background", "queue"],
     ["IDLE", undefined, "direct"],
     ["WAITING_FOR_INPUT", undefined, "direct"],
     ["COMPLETED", undefined, "unavailable"],
@@ -46,12 +46,12 @@ describe("deriveSessionInputMode", () => {
     expect(deriveSessionInputMode(selected)).toBe("queue");
   });
 
-  it("delivers directly for a generating session that supports steering", () => {
+  it("queues a RUNNING session even when a stale payload says it supports steering", () => {
     const selected = session("RUNNING", "generating", true);
-    expect(deriveSessionInputMode(selected)).toBe("direct");
+    expect(deriveSessionInputMode(selected)).toBe("queue");
   });
 
-  it("queues a steer-capable session when a message is already queued", () => {
+  it("queues a legacy advertised session when a message is already queued", () => {
     const selected = session("RUNNING", "generating", true);
     expect(deriveSessionInputMode(selected, 1)).toBe("queue");
   });
@@ -70,27 +70,7 @@ describe("deriveSessionInputMode", () => {
     const selected = session("RUNNING", "background");
     const another = session("RUNNING", "generating");
 
-    expect(deriveSessionInputMode(selected)).toBe("direct");
+    expect(deriveSessionInputMode(selected)).toBe("queue");
     expect(deriveSessionInputMode(another)).toBe("queue");
-  });
-});
-
-describe("resolvesSteeringAffordance", () => {
-  it("shows the steer affordance when steering is supported and nothing is queued", () => {
-    expect(resolvesSteeringAffordance(true, 0)).toBe(true);
-  });
-
-  it("falls back to the queue affordance once anything is queued, even if steering is supported", () => {
-    // SteerTask never jumps an already-queued message — it silently joins the
-    // queue instead (see steer.go's order rule). The composer must not
-    // promise delivery into the running turn when the next send would
-    // actually be queued behind an existing entry.
-    expect(resolvesSteeringAffordance(true, 1)).toBe(false);
-    expect(resolvesSteeringAffordance(true, 2)).toBe(false);
-  });
-
-  it("stays false when steering is not supported, regardless of queue length", () => {
-    expect(resolvesSteeringAffordance(false, 0)).toBe(false);
-    expect(resolvesSteeringAffordance(false, 1)).toBe(false);
   });
 });

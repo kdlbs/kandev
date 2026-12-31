@@ -26,6 +26,8 @@ function validateCases(value: unknown): CatalogCase[] {
         "mobile-first-profile-capability",
         "agent-setup-readiness",
         "mobile-agent-setup-readiness",
+        "dynamic-routing",
+        "dynamic-routing-mobile",
         "containers",
       ].includes(item.project) ||
       typeof item.file !== "string" ||
@@ -65,6 +67,8 @@ export function discoverNativeCases(webRoot: string): CatalogCase[] {
       "--project=mobile-first-profile-capability",
       "--project=agent-setup-readiness",
       "--project=mobile-agent-setup-readiness",
+      "--project=dynamic-routing",
+      "--project=dynamic-routing-mobile",
       "--project=containers",
       "--list",
       `--reporter=${reporter}`,

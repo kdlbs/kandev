@@ -48,6 +48,10 @@ The executor system owns this representation at the script boundary. The task sy
   This applies to every primary or additional repository that uses remote workspace materialization.
 - **AC-EXECUTORS-REPOSITORY-BRANCH-002.7:** When the caller cancels materialization or its earlier deadline expires, preparation shall return the corresponding error before agent startup.
 - **AC-EXECUTORS-REPOSITORY-BRANCH-002.8:** When no earlier deadline applies, a remote materialization request shall stop after five minutes and return a timeout error.
+- **AC-EXECUTORS-REPOSITORY-BRANCH-002.9:** When the POSIX generated task
+  branch preparation cannot expand shallow history, emit a credential-free
+  warning that the history remains incomplete and continue branch preparation.
+  Kubernetes shall show the warning in its existing preparation progress.
 
 These timing criteria apply to remote workspace materialization requests.
 Script-based preparation retains its existing [setup and launch budgets](../../platform/requirements/setup-launch-timeout.md).

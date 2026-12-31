@@ -400,6 +400,15 @@ const (
 	BackgroundWorkOutput                = "background_work.output"   // Background workload output streamed
 )
 
+// Event types for dynamic route transitions
+const (
+	SessionRouteChanging        = "session.route_changing"
+	SessionRouteChanged         = "session.route_changed"
+	SessionCapabilitiesReplaced = "session.capabilities_replaced"
+	SessionRouteWaiting         = "session.route_waiting"
+	SessionRoutePending         = "session.route_pending"
+)
+
 // Event types for session todos (ACP plan entries)
 const (
 	SessionTodosUpdated = "session_todos.updated" // Agent plan/todo entries updated
@@ -620,6 +629,46 @@ func BuildSessionCopilotManagedPluginsWarningSubject(sessionID string) string {
 // Copilot managed-plugin refresh warning publications.
 func BuildSessionCopilotManagedPluginsWarningWildcardSubject() string {
 	return SessionCopilotManagedPluginsWarning + ".*"
+}
+
+func BuildSessionRouteChangingSubject(sessionID string) string {
+	return SessionRouteChanging + "." + sessionID
+}
+
+func BuildSessionRouteChangingWildcardSubject() string {
+	return SessionRouteChanging + ".*"
+}
+
+func BuildSessionRouteChangedSubject(sessionID string) string {
+	return SessionRouteChanged + "." + sessionID
+}
+
+func BuildSessionRouteChangedWildcardSubject() string {
+	return SessionRouteChanged + ".*"
+}
+
+func BuildSessionCapabilitiesReplacedSubject(sessionID string) string {
+	return SessionCapabilitiesReplaced + "." + sessionID
+}
+
+func BuildSessionCapabilitiesReplacedWildcardSubject() string {
+	return SessionCapabilitiesReplaced + ".*"
+}
+
+func BuildSessionRouteWaitingSubject(sessionID string) string {
+	return SessionRouteWaiting + "." + sessionID
+}
+
+func BuildSessionRouteWaitingWildcardSubject() string {
+	return SessionRouteWaiting + ".*"
+}
+
+func BuildSessionRoutePendingSubject(sessionID string) string {
+	return SessionRoutePending + "." + sessionID
+}
+
+func BuildSessionRoutePendingWildcardSubject() string {
+	return SessionRoutePending + ".*"
 }
 
 func BuildSessionNoticeSubject(sessionID string) string {

@@ -335,11 +335,12 @@ type batchedPRResult struct {
 	AutoMergeRequest *struct {
 		EnabledAt string `json:"enabledAt"`
 	} `json:"autoMergeRequest"`
-	CreatedAt      time.Time               `json:"createdAt"`
-	UpdatedAt      time.Time               `json:"updatedAt"`
-	MergedAt       string                  `json:"mergedAt"`
-	ClosedAt       string                  `json:"closedAt"`
-	Reviews        reviewHistoryConnection `json:"reviews"`
+	CreatedAt      time.Time                 `json:"createdAt"`
+	UpdatedAt      time.Time                 `json:"updatedAt"`
+	MergedAt       string                    `json:"mergedAt"`
+	ClosedAt       string                    `json:"closedAt"`
+	Reviews        reviewHistoryConnection   `json:"reviews"`
+	Comments       *batchedPRCountConnection `json:"comments"`
 	ReviewRequests struct {
 		TotalCount int `json:"totalCount"`
 	} `json:"reviewRequests"`
@@ -356,6 +357,10 @@ type batchedPRResult struct {
 	MergeQueueRemovalEvents struct {
 		Nodes []mergeQueueRemovalEventNode `json:"nodes"`
 	} `json:"mergeQueueRemovalEvents"`
+}
+
+type batchedPRCountConnection struct {
+	TotalCount *int `json:"totalCount"`
 }
 
 type batchedBranchPRNode struct {
@@ -608,6 +613,7 @@ func prFieldsBlock() string {
 		graphQLMergeQueueEntryFields +
 		`createdAt updatedAt mergedAt closedAt ` +
 		fmt.Sprintf(`reviews(last: %d) { totalCount nodes { state author { login } submittedAt } pageInfo { hasPreviousPage startCursor } } `, graphQLReviewHistoryPageSize) +
+		`comments(first: 0) { totalCount } ` +
 		`reviewRequests(first: 0) { totalCount } ` +
 		fmt.Sprintf(`reviewThreads(first: %d) { totalCount nodes { isResolved } pageInfo { hasNextPage endCursor } } `,
 			graphQLReviewThreadPageSize) +
@@ -705,6 +711,10 @@ func convertBatchedPRResult(raw *batchedPRResult, owner, repo string, number int
 			}
 		}
 	}
+	commentCount, commentCountPopulated := 0, false
+	if raw.Comments != nil && raw.Comments.TotalCount != nil {
+		commentCount, commentCountPopulated = *raw.Comments.TotalCount, true
+	}
 	closedByLogin, closureAttributionPopulated := closedEventActor(raw.TimelineItems.Nodes)
 	mergeQueueState, mergeQueuePosition, mergeQueueEstimate, mergeQueueEntryID, mergeQueueEntryHeadSHA := convertMergeQueueEntry(raw.MergeQueueEntry)
 	removalID, removalAt, removalReason, removalBeforeSHA := convertMergeQueueRemoval(raw.MergeQueueRemovalEvents.Nodes)
@@ -719,6 +729,8 @@ func convertBatchedPRResult(raw *batchedPRResult, owner, repo string, number int
 		ReviewCount:                           countApprovedReviewerNodes(raw.Reviews.Nodes),
 		PendingReviewCount:                    pendingReviewCount,
 		ReviewCountsPopulated:                 raw.reviewHistoryPopulated,
+		CommentCount:                          commentCount,
+		CommentCountPopulated:                 commentCountPopulated,
 		UnresolvedReviewThreads:               unresolved,
 		UnresolvedReviewThreadsPopulated:      raw.reviewThreadsPopulated,
 		OutcomeFieldsPopulated:                true,

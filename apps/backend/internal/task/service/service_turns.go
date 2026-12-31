@@ -429,10 +429,22 @@ func runtimeConfigSnapshotMetadata(session *models.TaskSession) map[string]inter
 		return nil
 	}
 	snapshot := buildTurnRuntimeConfigSnapshot(session)
-	if snapshot.Model == "" && snapshot.Mode == "" && len(snapshot.ConfigOptions) == 0 {
+	if snapshot.Model == "" && snapshot.Provider == "" && snapshot.Mode == "" && len(snapshot.ConfigOptions) == 0 {
 		return nil
 	}
 	return map[string]interface{}{models.TurnMetaKeyRuntimeConfigSnapshot: snapshot}
+}
+
+func turnProviderLabel(session *models.TaskSession) string {
+	if session == nil || session.AgentProfileSnapshot == nil {
+		return ""
+	}
+	for _, key := range []string{"provider_name", "provider", "agent_name"} {
+		if value := strings.TrimSpace(models.StringFromAny(session.AgentProfileSnapshot[key])); value != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 func buildTurnRuntimeConfigSnapshot(session *models.TaskSession) models.TurnRuntimeConfigSnapshot {
@@ -440,6 +452,7 @@ func buildTurnRuntimeConfigSnapshot(session *models.TaskSession) models.TurnRunt
 	baseline, _ := models.LoadSessionACPConfigBaseline(session.Metadata)
 	result := models.TurnRuntimeConfigSnapshot{
 		Model:          effective.Model,
+		Provider:       turnProviderLabel(session),
 		Mode:           effective.Mode,
 		ConfigBaseline: maps.Clone(baseline),
 	}

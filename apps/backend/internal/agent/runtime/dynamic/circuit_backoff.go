@@ -86,6 +86,9 @@ func (r *CircuitRegistry) OpenFailure(key string, failure FailureOpen) {
 		state: CircuitOpen, until: until.UTC(), code: failure.Code,
 		failures: failures, updatedAt: now.UTC(), observation: r.nextObservationLocked(),
 	}
+	if !sameIncident {
+		recordResourceCircuitOpened(r.logger, key, failure.Code)
+	}
 	_ = r.persistSnapshotLocked(key)
 }
 

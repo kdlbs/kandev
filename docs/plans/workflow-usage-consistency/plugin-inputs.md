@@ -36,3 +36,18 @@ and verified the darwin-arm64 package. Archive SHA-256:
 
 The installed desktop and phone scenarios used this package. It does not contain the
 agent-reported skip, delta publication or message times.
+
+## Job 2B working-tree snapshot
+
+Base revision `5a51e4c` (release 0.21.0) with uncommitted changes in
+`reader-rs/src/{history,main,scoped}.rs`,
+`server/{agent_reported,collector,live_usage_action,plugin,responsive,source_reader,usage_ownership}.go`,
+the corresponding tests, `ui/bundle.js`, `manifest.yaml` (`min_kandev_version`
+0.112.0) and `Makefile` (`kandev-sdk-check@v0.12.0`). `go.mod` targets
+`github.com/kdlbs/kandev/pluginsdk v0.12.0`; tests ran with a temporary local
+`replace` to `../kdlbs-kandev/pluginsdk` that was removed before reporting.
+The SDK release tag `v0.12.0` originates from host `0.112.0`; until that host
+release and SDK publication complete, `go.sum`, `make sdk-check` and
+`make verify-package-host` cannot be finalized and no candidate package digest
+exists. All changed plugin files were verified by plugin Go, 115 bundle tests
+and Rust reader 77 tests against the local SDK checkout.

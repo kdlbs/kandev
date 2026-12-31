@@ -4,6 +4,7 @@ import { TooltipProvider } from "@kandev/ui/tooltip";
 import { StateProvider } from "@/components/state-provider";
 import { WORKFLOW_MOVE_LONG_PRESS_MS } from "@/components/task/workflow-move-proceed-button";
 import { SHORTCUTS } from "@/lib/keyboard/constants";
+import { formatShortcut } from "@/lib/keyboard/utils";
 import { SubmitButton } from "./chat-input-toolbar-primitives";
 
 const touch = vi.hoisted(() => ({ enabled: false }));
@@ -26,11 +27,25 @@ afterEach(() => {
   touch.enabled = false;
 });
 
-function renderButton({ available = true, steering = false } = {}) {
+function renderButton({
+  available = true,
+  submitShortcut = SHORTCUTS.SUBMIT,
+  sendNowShortcut,
+}: {
+  available?: boolean;
+  submitShortcut?: typeof SHORTCUTS.SUBMIT;
+  sendNowShortcut?: typeof SHORTCUTS.SUBMIT;
+} = {}) {
   const onSubmit = vi.fn();
   const onSendNow = vi.fn();
   const view = (isAvailable: boolean) => (
-    <StateProvider>
+    <StateProvider
+      initialState={
+        sendNowShortcut
+          ? ({ userSettings: { keyboardShortcuts: { SEND_NOW: sendNowShortcut } } } as never)
+          : undefined
+      }
+    >
       <TooltipProvider>
         <SubmitButton
           isAgentBusy
@@ -42,8 +57,8 @@ function renderButton({ available = true, steering = false } = {}) {
           planModeEnabled={false}
           onCancel={() => {}}
           onSubmit={onSubmit}
-          sendNow={isAvailable ? { onSendNow, steering } : undefined}
-          submitShortcut={SHORTCUTS.SUBMIT}
+          sendNow={isAvailable ? { onSendNow } : undefined}
+          submitShortcut={submitShortcut}
         />
       </TooltipProvider>
     </StateProvider>
@@ -75,6 +90,17 @@ function hold(button: HTMLElement) {
 }
 
 describe("send options on a fine pointer", () => {
+  it("hides the Send now hint when it matches the ordinary submit key", () => {
+    const shortcut = SHORTCUTS.SUBMIT;
+    const { button } = renderButton({ submitShortcut: shortcut, sendNowShortcut: shortcut });
+
+    hover(button);
+
+    expect(screen.getByTestId("send-option-now").textContent).not.toContain(
+      formatShortcut(shortcut),
+    );
+  });
+
   // @covers AC-UI-COMPOSER-SEND-NOW-001.1
   it("offers both choices on hover without taking the focus and closes when the pointer leaves", () => {
     const { button, onSubmit, onSendNow } = renderButton();
@@ -184,18 +210,6 @@ describe("send options on a fine pointer", () => {
     expect(screen.getByTestId(MENU)).toBeTruthy();
     setAvailable(false);
     expect(screen.queryByTestId(MENU)).toBeNull();
-  });
-
-  // @covers AC-UI-COMPOSER-SEND-NOW-001.7
-  it("names the running turn as the ordinary target while steering is available", () => {
-    const { button } = renderButton({ steering: true });
-
-    hover(button);
-
-    const menu = screen.getByTestId(MENU);
-    expect(menu.textContent).toContain("Add to running turn");
-    expect(menu.textContent).not.toContain("Add to queue");
-    expect(menu.textContent).toContain("Stops the agent");
   });
 });
 

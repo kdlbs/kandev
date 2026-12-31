@@ -157,3 +157,23 @@ it("keeps Quick Terminal unbound for unsafe restored shortcuts", () => {
   expect(isUnboundShortcut(resolve("Tab"))).toBe(true);
   expect(isUnboundShortcut(resolve("Tab", { ctrlOrCmd: true }))).toBe(true);
 });
+
+it("keeps Send now unbound when a restored shortcut could fire while typing", () => {
+  expect(isUnboundShortcut(getShortcut("SEND_NOW", { SEND_NOW: { key: "s" } }))).toBe(true);
+  expect(
+    isUnboundShortcut(
+      getShortcut("SEND_NOW", { SEND_NOW: { key: "s", modifiers: { shift: true } } }),
+    ),
+  ).toBe(true);
+  expect(
+    isUnboundShortcut(
+      getShortcut("SEND_NOW", { SEND_NOW: { key: "s", modifiers: { alt: true } } }),
+    ),
+  ).toBe(true);
+  expect(getShortcut("SEND_NOW", { SEND_NOW: { key: "Enter", modifiers: { alt: true } } })).toEqual(
+    { key: "Enter", modifiers: { alt: true } },
+  );
+  expect(
+    getShortcut("SEND_NOW", { SEND_NOW: { key: "s", modifiers: { ctrlOrCmd: true } } }),
+  ).toEqual({ key: "s", modifiers: { ctrlOrCmd: true } });
+});

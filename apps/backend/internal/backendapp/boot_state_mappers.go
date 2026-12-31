@@ -53,6 +53,7 @@ func mapUserSettingsState(response userdto.UserSettingsResponse, workspaceID str
 		"unreadDivider":                   settings.UnreadDivider,
 		"unreadTaskDot":                   settings.UnreadTaskDot,
 		"unreadTaskDotHideDelaySeconds":   settings.UnreadTaskDotHideDelaySeconds,
+		"showMediumPriorityIcon":          settings.ShowMediumPriorityIcon,
 		"agentGeneratedTaskTitles":        settings.AgentGeneratedTaskTitles,
 		"promptSuggestions":               settings.PromptSuggestions,
 		"autoFocusNewTasks":               settings.AutoFocusNewTasks,

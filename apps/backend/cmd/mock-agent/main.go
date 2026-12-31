@@ -465,6 +465,9 @@ func (a *mockAgent) LoadSession(ctx context.Context, req acp.LoadSessionRequest)
 	if err := mockContinuationRestoreFailure(req.SessionId); err != nil {
 		return acp.LoadSessionResponse{}, err
 	}
+	if err := unsavedSessionLoadError(req.SessionId); err != nil {
+		return acp.LoadSessionResponse{}, err
+	}
 	if mockMCPStartupReportEnabled() {
 		if err := a.emitMCPStartupReport(ctx, req.SessionId); err != nil {
 			return acp.LoadSessionResponse{}, err
@@ -578,6 +581,7 @@ func (a *mockAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.Prom
 		"prompt":        prompt,
 		"prompt_blocks": string(promptBlocks),
 	})
+	recordPromptedSession(req.SessionId)
 	acceptanceMarker, cancelHoldPrompt := cancelHoldAcceptanceMarker(prompt)
 	var cancelHold chan struct{}
 	if cancelHoldPrompt {
@@ -636,6 +640,9 @@ func (a *mockAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.Prom
 			time.Sleep(mockCancelHoldDuration())
 		}
 		return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
+	}
+	if resp, err, handled := a.handleConfiguredOnceFailure(); handled {
+		return resp, err
 	}
 	if resp, err, handled := a.handleDynamicFallbackDelivery(
 		promptCtx, req.SessionId, prompt, a.sessionModel(req.SessionId),

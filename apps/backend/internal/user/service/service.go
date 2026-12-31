@@ -89,6 +89,7 @@ type UpdateUserSettingsRequest struct {
 	UnreadDivider                     *bool
 	UnreadTaskDot                     *bool
 	UnreadTaskDotHideDelaySeconds     *int
+	ShowMediumPriorityIcon            *bool
 	AgentGeneratedTaskTitles          *bool
 	PromptSuggestions                 *bool
 	AutoFocusNewTasks                 *bool
@@ -890,6 +891,9 @@ func applyTaskActionPreferences(settings *models.UserSettings, req *UpdateUserSe
 	if req.UnreadTaskDot != nil {
 		settings.UnreadTaskDot = *req.UnreadTaskDot
 	}
+	if req.ShowMediumPriorityIcon != nil {
+		settings.ShowMediumPriorityIcon = *req.ShowMediumPriorityIcon
+	}
 	if req.AgentGeneratedTaskTitles != nil {
 		settings.AgentGeneratedTaskTitles = *req.AgentGeneratedTaskTitles
 	}
@@ -1505,6 +1509,7 @@ func (s *Service) publishUserSettingsEvent(ctx context.Context, settings *models
 		"prevent_auto_start_agent_on_open":         settings.PreventAutoStartAgentOnOpen,
 		"unread_divider":                           settings.UnreadDivider,
 		"unread_task_dot":                          settings.UnreadTaskDot,
+		"show_medium_priority_icon":                settings.ShowMediumPriorityIcon,
 		"unread_task_dot_hide_delay_seconds":       settings.UnreadTaskDotHideDelaySeconds,
 		"agent_generated_task_titles":              settings.AgentGeneratedTaskTitles,
 		"prompt_suggestions":                       settings.PromptSuggestions,

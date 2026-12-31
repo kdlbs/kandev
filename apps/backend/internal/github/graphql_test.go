@@ -552,6 +552,27 @@ func TestConvertBatchedPRResult_SetsOutcomeFieldsPopulatedUnconditionally(t *tes
 	}
 }
 
+func TestBatchedPRQueryAndResultIncludeConversationCommentCount(t *testing.T) {
+	if !strings.Contains(prFieldsBlock(), "comments(first: 0) { totalCount }") {
+		t.Fatal("batched PR fields omit the conversation comment aggregate")
+	}
+	var raw batchedPRResult
+	if err := json.Unmarshal([]byte(`{"state":"OPEN","comments":{"totalCount":7}}`), &raw); err != nil {
+		t.Fatalf("decode batched PR: %v", err)
+	}
+	status := convertBatchedPRResult(&raw, "acme", "widget", 42)
+	if !status.CommentCountPopulated || status.CommentCount != 7 {
+		t.Fatalf("comment count = (%d, populated=%v), want (7, true)", status.CommentCount, status.CommentCountPopulated)
+	}
+	var missing batchedPRResult
+	if err := json.Unmarshal([]byte(`{"state":"OPEN"}`), &missing); err != nil {
+		t.Fatalf("decode missing comments: %v", err)
+	}
+	if status := convertBatchedPRResult(&missing, "acme", "widget", 42); status.CommentCountPopulated {
+		t.Fatal("missing comment aggregate was treated as an observed zero")
+	}
+}
+
 // TestConvertBatchedPRResult_MergedByAndChangedFiles covers AC-12's upstream
 // half: a merged PR with a non-null mergedBy and a real changedFiles count
 // converts onto PR, not just PRStatus.

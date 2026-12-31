@@ -89,8 +89,8 @@ every prompt to arrive whole, so that the agent answers what was actually sent.
   terminal input path owns.
 - Which prompt is delivered, its wrapping, its queue position, and its delivery
   mode, owned by the tasks system.
-- Delivery into an already generating turn, owned by the platform system's
-  mid-turn steering contract.
+- Delivery into an already generating turn, which queues in submission order
+  under the platform background-work-liveness contract.
 - How the receiving agent interprets or answers the prompt once it has it.
 - Message storage and rendering in Kandev surfaces, owned by the tasks and UI
   systems.

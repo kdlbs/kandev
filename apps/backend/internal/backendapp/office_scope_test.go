@@ -145,7 +145,8 @@ func officeScopeCases() []officeScopeCase {
 			"/api/v1/office/tasks/task-user-a/documents/spec", ""},
 		{"task-tree", http.MethodPost, "/api/v1/office/tasks/:id/tree/cancel",
 			"/api/v1/office/tasks/task-user-a/tree/cancel", ""},
-		{"run", http.MethodGet, "/api/v1/office/runs/:id/attempts", "/api/v1/office/runs/run-user-a/attempts", ""},
+		{"run", http.MethodGet, "/api/v1/office/agents/:id/runs/:runId",
+			"/api/v1/office/agents/agent-user-a/runs/run-user-a", ""},
 		{"routine", http.MethodGet, "/api/v1/office/routines/:id", "/api/v1/office/routines/routine-user-a", ""},
 		{"routine-trigger", http.MethodDelete, "/api/v1/office/routine-triggers/:triggerId",
 			"/api/v1/office/routine-triggers/trigger-user-a", ""},
@@ -164,8 +165,6 @@ func officeScopeCases() []officeScopeCase {
 		{"chat-status", http.MethodGet, "/api/v1/office/workspaces/:wsId/chat-status", "", ""},
 		{"workspace-pause", http.MethodPost, "/api/v1/office/workspaces/:wsId/pause", "", `{"reason":"incident"}`},
 		{"workspace-resume", http.MethodPost, "/api/v1/office/workspaces/:wsId/resume", "", `{}`},
-		{"workspace-author-exclusion", http.MethodPut, "/api/v1/office/workspaces/:wsId/routing/author-exclusion", "",
-			`{"changes":[{"step_id":"s","role":"reviewer","enabled":true}]}`},
 		{"inbox-dismiss", http.MethodPost, "/api/v1/office/inbox/dismiss", "/api/v1/office/inbox/dismiss",
 			`{"kind":"agent_run_failed","item_id":"run-user-a"}`},
 	}
@@ -333,11 +332,6 @@ func TestOfficeScopeRequiresWorkspaceManage(t *testing.T) {
 		{name: "chat-send", method: http.MethodPost, pattern: "/api/v1/office/workspaces/:wsId/agents/:id/chat", body: "{}"},
 		{name: "pause", method: http.MethodPost, pattern: "/api/v1/office/workspaces/:wsId/pause", body: `{"reason":"incident"}`},
 		{name: "resume", method: http.MethodPost, pattern: "/api/v1/office/workspaces/:wsId/resume", body: `{}`},
-		{
-			name: "review on a different provider", method: http.MethodPut,
-			pattern: "/api/v1/office/workspaces/:wsId/routing/author-exclusion",
-			body:    `{"changes":[{"step_id":"s","role":"reviewer","enabled":true}]}`,
-		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var reached string
@@ -942,7 +936,7 @@ func TestOfficeAgentChatScopeLookupFailure(t *testing.T) {
 	}
 	var reached string
 	engine := officeScopeEngine(h, officeScopeUserA, &reached)
-	response := officeScopeRequest(t, engine, officeScopeCase{method: http.MethodGet}, "/api/v1/office/runs/run-user-a/attempts")
+	response := officeScopeRequest(t, engine, officeScopeCase{method: http.MethodGet}, "/api/v1/office/agents/agent-user-a/runs/run-user-a")
 	if response.Code != http.StatusInternalServerError || reached != "" || strings.Contains(response.Body.String(), "no such table") {
 		t.Fatalf("scope lookup failure: status %d, reached %q, body %s", response.Code, reached, response.Body.String())
 	}

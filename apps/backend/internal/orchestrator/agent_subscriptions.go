@@ -12,12 +12,17 @@ import (
 )
 
 const (
-	agentSubscriptionOrigin          = "agent_subscription"
-	agentSubscriptionMaxActive       = 20
-	agentSubscriptionEventSettled    = "settled"
-	agentSubscriptionEventNeedsInput = "needs_input"
-	agentSubscriptionEventFailed     = "failed"
-	agentSubscriptionEventEnded      = "ended"
+	agentSubscriptionOrigin              = "agent_subscription"
+	agentSubscriptionMaxActive           = 20
+	agentSubscriptionEventSettled        = "settled"
+	agentSubscriptionEventNeedsInput     = "needs_input"
+	agentSubscriptionEventFailed         = "failed"
+	agentSubscriptionEventEnded          = "ended"
+	agentSubscriptionEventChecksFinished = "checks_finished"
+	agentSubscriptionEventChecksStalled  = "checks_stalled"
+	agentSubscriptionEventNewFeedback    = "new_feedback"
+	agentSubscriptionEventMerged         = "merged"
+	agentSubscriptionEventClosed         = "closed"
 )
 
 type agentSubscriptionStore interface {
@@ -25,6 +30,7 @@ type agentSubscriptionStore interface {
 	EndAgentSubscription(context.Context, string, models.AgentSubscriptionEndReason, string, string) (*models.AgentSubscription, bool, error)
 	RecordOccurrence(context.Context, string, string, string) (*models.AgentSubscription, bool, error)
 	RecordOccurrenceWithDetail(context.Context, string, string, string, string) (*models.AgentSubscription, bool, error)
+	ApplyAgentSubscriptionEvaluation(context.Context, string, time.Time, []models.AgentSubscriptionEvaluationEvent) (*models.AgentSubscription, []string, bool, error)
 	MarkOccurrenceQueued(context.Context, string, string, string, string, string, time.Time) (*models.AgentSubscription, bool, error)
 	GetAgentSubscription(context.Context, string) (*models.AgentSubscription, error)
 	ListActiveByTargetKey(context.Context, string, string) ([]*models.AgentSubscription, error)
@@ -81,7 +87,7 @@ func (s *Service) admitAgentSubscription(
 	state, detail := "", ""
 	if includeState {
 		state, detail, err = s.AgentSubscriptionCurrentState(
-			ctx, candidate.TargetKind, candidate.TargetTaskID, candidate.TargetSessionID,
+			ctx, candidate.TargetKind, candidate.TargetTaskID, candidate.TargetSessionID, candidate.TargetKey,
 		)
 		if err != nil {
 			return nil, false, "", "", err

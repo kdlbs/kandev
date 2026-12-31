@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -26,10 +28,12 @@ const (
 	subscriptionErrorUnsupportedEvent = "unsupported_event"
 	subscriptionErrorWouldNeverSettle = "would_never_settle"
 	subscriptionErrorLimitReached     = "limit_reached"
+	subscriptionErrorNotLinked        = "not_linked"
 	subscriptionErrorUnavailable      = "unavailable"
 )
 
 var subscriptionEvents = []string{"failed", "needs_input", "settled"}
+var changeRequestSubscriptionEvents = []string{"checks_finished", "new_feedback"}
 
 type AgentSubscriptionMCPService interface {
 	AdmitAgentSubscription(context.Context, *models.AgentSubscription) (*models.AgentSubscription, bool, error)
@@ -49,7 +53,17 @@ type AgentSubscriptionMCPService interface {
 		models.AgentSubscriptionTargetKind,
 		string,
 		string,
+		string,
 	) (string, string, error)
+}
+
+type agentSubscriptionChangeRequestResolver interface {
+	ResolveAgentSubscriptionChangeRequest(
+		context.Context,
+		string,
+		string,
+		string,
+	) (*models.AgentSubscription, error)
 }
 
 func (h *Handlers) handleSubscribeAgent(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -83,12 +97,12 @@ func parseSubscriptionRequest(msg *ws.Message) (*subscriptionRequest, *ws.Messag
 		response, responseErr := subscriptionToolError(msg, subscriptionErrorInvalidArgument, err.Error())
 		return nil, response, responseErr
 	}
-	events, err := parseSubscriptionEvents(fields["events"])
+	events, err := parseSubscriptionEvents(fields["events"], kind)
 	if err != nil {
 		code := subscriptionErrorInvalidArgument
 		if errors.Is(err, errUnsupportedSubscriptionEvent) {
 			code = subscriptionErrorUnsupportedEvent
-			response, responseErr := subscriptionToolError(msg, code, subscriptionEventsMessage())
+			response, responseErr := subscriptionToolError(msg, code, subscriptionEventsMessage(kind))
 			return nil, response, responseErr
 		}
 		response, responseErr := subscriptionToolError(msg, code, err.Error())
@@ -121,26 +135,34 @@ func (h *Handlers) admitSubscriptionRequest(
 	if request.kind == models.AgentSubscriptionTargetSession && request.target == principal.CallerSessionID {
 		return subscriptionToolError(msg, subscriptionErrorSelfTarget, "A session cannot subscribe to itself.")
 	}
-	targetTask, targetSession, response, err := h.resolveSubscriptionTarget(
-		ctx, msg, principal, request.kind, request.target,
-	)
-	if response != nil || err != nil {
-		return response, err
+	var candidate *models.AgentSubscription
+	if request.kind == models.AgentSubscriptionTargetChangeRequest {
+		candidate, response, err = h.resolveChangeRequestSubscriptionCandidate(ctx, msg, principal, request.target)
+		if response != nil || err != nil {
+			return response, err
+		}
+	} else {
+		targetTask, targetSession, response, resolveErr := h.resolveSubscriptionTarget(
+			ctx, msg, principal, request.kind, request.target,
+		)
+		if response != nil || resolveErr != nil {
+			return response, resolveErr
+		}
+		candidate = &models.AgentSubscription{
+			WorkspaceID: principal.WorkspaceID, TargetKind: request.kind,
+			TargetKey:    string(request.kind) + ":" + request.target,
+			TargetTaskID: targetTask.ID,
+			TargetLabel:  subscriptionTargetLabel(request.kind, targetTask, targetSession),
+		}
+		if targetSession != nil {
+			candidate.TargetSessionID = targetSession.ID
+		}
 	}
-	candidate := &models.AgentSubscription{
-		WorkspaceID:         principal.WorkspaceID,
-		SubscriberTaskID:    principal.CallerTaskID,
-		SubscriberSessionID: principal.CallerSessionID,
-		TargetKind:          request.kind,
-		TargetKey:           string(request.kind) + ":" + request.target,
-		TargetTaskID:        targetTask.ID,
-		Events:              request.events,
-		Mode:                request.mode,
-		TargetLabel:         subscriptionTargetLabel(request.kind, targetTask, targetSession),
-	}
-	if targetSession != nil {
-		candidate.TargetSessionID = targetSession.ID
-	}
+	candidate.WorkspaceID = principal.WorkspaceID
+	candidate.SubscriberTaskID = principal.CallerTaskID
+	candidate.SubscriberSessionID = principal.CallerSessionID
+	candidate.Events = request.events
+	candidate.Mode = request.mode
 	subscription, created, state, detail, err := h.agentSubscriptions.AdmitAgentSubscriptionWithState(
 		ctx, candidate,
 	)
@@ -162,6 +184,27 @@ func (h *Handlers) admitSubscriptionRequest(
 		payload["detail"] = detail
 	}
 	return boundedSubscriptionResponse(msg, payload, 400)
+}
+
+func (h *Handlers) resolveChangeRequestSubscriptionCandidate(
+	ctx context.Context,
+	msg *ws.Message,
+	principal scope.Principal,
+	identity string,
+) (*models.AgentSubscription, *ws.Message, error) {
+	resolver, ok := h.agentSubscriptions.(agentSubscriptionChangeRequestResolver)
+	if !ok {
+		response, err := subscriptionToolError(msg, subscriptionErrorUnavailable, subscriptionUnavailableMessage())
+		return nil, response, err
+	}
+	candidate, err := resolver.ResolveAgentSubscriptionChangeRequest(
+		ctx, principal.WorkspaceID, principal.CallerTaskID, identity,
+	)
+	if err != nil {
+		response, responseErr := subscriptionChangeRequestResolutionError(msg, err)
+		return nil, response, responseErr
+	}
+	return candidate, nil, nil
 }
 
 func (h *Handlers) handleUnsubscribeAgent(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -328,10 +371,68 @@ func parseSubscriptionTarget(target string) (models.AgentSubscriptionTargetKind,
 		}
 		return models.AgentSubscriptionTargetTask, value, nil
 	}
-	if strings.HasPrefix(target, "https://") {
-		return "", "", errors.New("change-request subscriptions are not available yet")
+	if strings.HasPrefix(strings.ToLower(target), "https://") {
+		if strings.Contains(strings.ToLower(target), "/-/merge_requests/") {
+			identity, err := parseGitLabSubscriptionTarget(target)
+			if err != nil {
+				return "", "", err
+			}
+			return models.AgentSubscriptionTargetChangeRequest, identity, nil
+		}
+		identity, err := parseGitHubSubscriptionTarget(target)
+		if err != nil {
+			return "", "", err
+		}
+		return models.AgentSubscriptionTargetChangeRequest, identity, nil
 	}
 	return "", "", errors.New("target must use session:<id> or task:<id>")
+}
+
+func parseGitHubSubscriptionTarget(target string) (string, error) {
+	parsed, err := url.Parse(target)
+	if err != nil || !strings.EqualFold(parsed.Scheme, "https") || parsed.Host == "" || parsed.User != nil {
+		return "", errors.New("target must be a GitHub pull request URL")
+	}
+	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	if len(parts) < 4 || parts[0] == "" || parts[1] == "" || parts[2] != "pull" {
+		return "", errors.New("target must be a GitHub pull request URL")
+	}
+	if strings.TrimSpace(parts[0]) != parts[0] || strings.TrimSpace(parts[1]) != parts[1] {
+		return "", errors.New("target must be a GitHub pull request URL")
+	}
+	number, err := strconv.Atoi(parts[3])
+	if err != nil || number < 1 {
+		return "", errors.New("pull request number is invalid")
+	}
+	return fmt.Sprintf("github:%s:%s/%s#%d", strings.ToLower(parsed.Host),
+		strings.ToLower(parts[0]), strings.ToLower(parts[1]), number), nil
+}
+
+func parseGitLabSubscriptionTarget(target string) (string, error) {
+	parsed, err := url.Parse(target)
+	if err != nil || !strings.EqualFold(parsed.Scheme, "https") || parsed.Host == "" || parsed.User != nil {
+		return "", errors.New("target must be a GitLab merge request URL")
+	}
+	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	mergeIndex := -1
+	for index := 1; index+1 < len(parts); index++ {
+		if parts[index] == "-" && parts[index+1] == "merge_requests" {
+			mergeIndex = index
+			break
+		}
+	}
+	if mergeIndex < 1 || mergeIndex+2 >= len(parts) {
+		return "", errors.New("target must be a GitLab merge request URL")
+	}
+	projectPath := strings.Join(parts[:mergeIndex], "/")
+	if projectPath == "" || strings.TrimSpace(projectPath) != projectPath {
+		return "", errors.New("target must be a GitLab merge request URL")
+	}
+	iid, err := strconv.Atoi(parts[mergeIndex+2])
+	if err != nil || iid < 1 {
+		return "", errors.New("merge request IID is invalid")
+	}
+	return fmt.Sprintf("gitlab:%s/%s#%d", strings.ToLower(parsed.Host), strings.ToLower(projectPath), iid), nil
 }
 
 func validSubscriptionTargetID(value string) bool {
@@ -348,7 +449,7 @@ func validSubscriptionTargetID(value string) bool {
 
 var errUnsupportedSubscriptionEvent = errors.New("unsupported subscription event")
 
-func parseSubscriptionEvents(raw json.RawMessage) ([]string, error) {
+func parseSubscriptionEvents(raw json.RawMessage, kind models.AgentSubscriptionTargetKind) ([]string, error) {
 	var events []string
 	if len(raw) == 0 || json.Unmarshal(raw, &events) != nil || len(events) == 0 {
 		return nil, errors.New("events must be a non-empty array of strings")
@@ -359,7 +460,7 @@ func parseSubscriptionEvents(raw json.RawMessage) ([]string, error) {
 		if event == "" || strings.TrimSpace(event) != event {
 			return nil, errors.New("events must contain non-empty event names")
 		}
-		if !containsString(subscriptionEvents, event) {
+		if !containsString(subscriptionEventsForKind(kind), event) {
 			return nil, errUnsupportedSubscriptionEvent
 		}
 		if _, exists := seen[event]; exists {
@@ -381,8 +482,18 @@ func containsString(values []string, target string) bool {
 	return false
 }
 
-func subscriptionEventsMessage() string {
-	return "Event is unsupported for this target. Valid events: failed, needs_input, settled."
+func subscriptionEventsForKind(kind models.AgentSubscriptionTargetKind) []string {
+	if kind == models.AgentSubscriptionTargetChangeRequest {
+		return changeRequestSubscriptionEvents
+	}
+	return subscriptionEvents
+}
+
+func subscriptionEventsMessage(kind models.AgentSubscriptionTargetKind) string {
+	if kind == models.AgentSubscriptionTargetChangeRequest {
+		return "Valid pull request events: checks_finished, new_feedback."
+	}
+	return "Valid events: failed, needs_input, settled."
 }
 
 func subscriptionPayload(msg *ws.Message, allowed ...string) (map[string]json.RawMessage, error) {
@@ -422,9 +533,23 @@ func subscriptionAdmissionError(msg *ws.Message, err error) (*ws.Message, error)
 		return subscriptionToolError(msg, subscriptionErrorLimitReached, "A session can have at most 20 active subscriptions.")
 	case errors.Is(err, repoerrors.ErrAgentSubscriptionWouldNeverSettle):
 		return subscriptionToolError(msg, subscriptionErrorWouldNeverSettle, "This wait would create a dependency cycle.")
+	case errors.Is(err, repoerrors.ErrAgentSubscriptionNotLinked):
+		return subscriptionToolError(msg, subscriptionErrorNotLinked, "Link this pull request to the current task before subscribing.")
 	default:
 		return subscriptionToolError(msg, subscriptionErrorUnavailable, subscriptionUnavailableMessage())
 	}
+}
+
+func subscriptionChangeRequestResolutionError(msg *ws.Message, err error) (*ws.Message, error) {
+	if errors.Is(err, repoerrors.ErrAgentSubscriptionNotLinked) {
+		return subscriptionToolError(msg, subscriptionErrorNotLinked,
+			"Link this pull request to the current task before subscribing.")
+	}
+	if errors.Is(err, repoerrors.ErrAgentSubscriptionTargetUnavailable) {
+		return subscriptionToolError(msg, subscriptionErrorTargetEnded,
+			"Pull request is merged, closed or locked.")
+	}
+	return subscriptionToolError(msg, subscriptionErrorUnavailable, subscriptionUnavailableMessage())
 }
 
 func subscriptionToolError(msg *ws.Message, code, message string) (*ws.Message, error) {

@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Agents can now wait for pull request and merge request CI: they are woken when checks finish, or once when checks stop progressing, instead of polling."}

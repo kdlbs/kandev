@@ -7,6 +7,7 @@ type TurnConfigOption = {
 
 type TurnConfigSnapshot = {
   model?: string;
+  provider?: string;
   config_options?: TurnConfigOption[];
   config_baseline?: Record<string, string>;
 };
@@ -53,6 +54,7 @@ function parseTurnConfigSnapshot(metadata: Record<string, unknown> | null | unde
   if (!raw) return null;
   return {
     model: stringValue(raw.model) ?? undefined,
+    provider: stringValue(raw.provider) ?? undefined,
     config_options: Array.isArray(raw.config_options)
       ? raw.config_options.map(parseConfigOption).filter((option) => option !== null)
       : [],
@@ -92,10 +94,12 @@ export function formatMessageSessionConfig(
     null;
   if (!model) return null;
   if (!snapshot) return model;
+  const provider = snapshot.provider;
   const details = changedConfigOptions(snapshot).map((option) => {
     const label = `${option.name ?? humanizeConfigKey(option.id)}: `;
     const value = option.value_name ?? option.value;
     return value.startsWith(label) ? value : `${label}${value}`;
   });
-  return details.length > 0 ? `${model} · ${details.join(" · ")}` : model;
+  const modelLabel = provider ? `${provider} · ${model}` : model;
+  return details.length > 0 ? `${modelLabel} · ${details.join(" · ")}` : modelLabel;
 }

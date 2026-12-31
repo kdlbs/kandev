@@ -85,6 +85,28 @@ function openCircuit(backend: BackendContext, sessionId: string): void {
   }
 }
 
+/** Seeds a waiting session carrying a confirmed account hold (no reset time). */
+export async function seedHeldProfileWait(apiClient: ApiClient, seedData: SeedData, label: string) {
+  const task = await apiClient.seedTask(seedData.workspaceId, `${label} held account`, {
+    workflow_id: seedData.workflowId,
+    workflow_step_id: seedData.startStepId,
+  });
+  const session = await apiClient.seedTaskSession(task.task_id, {
+    state: "WAITING_FOR_INPUT",
+    agentProfileId: seedData.agentProfileId,
+    metadata: {
+      fixed_profile_resource_wait: {
+        incarnation_id: "held-e2e-incarnation",
+        since: new Date().toISOString(),
+        scope: "account_block",
+        code: "account_blocked",
+        provider_name: "Claude",
+      },
+    },
+  });
+  return { taskId: task.task_id, sessionId: session.session_id };
+}
+
 export async function openSession(page: Page, taskId: string): Promise<SessionPage> {
   await page.goto(`/t/${taskId}`);
   const session = new SessionPage(page);

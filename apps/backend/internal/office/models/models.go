@@ -759,23 +759,24 @@ type RecentTask struct {
 
 // DashboardData represents aggregated dashboard information.
 type DashboardData struct {
-	AgentCount         int              `json:"agent_count"`
-	RunningCount       int              `json:"running_count"`
-	PausedCount        int              `json:"paused_count"`
-	ErrorCount         int              `json:"error_count"`
-	TasksInProgress    int              `json:"tasks_in_progress"`
-	OpenTasks          int              `json:"open_tasks"`
-	BlockedTasks       int              `json:"blocked_tasks"`
-	MonthSpendSubcents int64            `json:"month_spend_subcents"`
-	PendingApprovals   int              `json:"pending_approvals"`
-	RecentActivity     []*ActivityEntry `json:"recent_activity"`
-	RecentIssues       []interface{}    `json:"recent_issues,omitempty"`
-	TaskCount          int              `json:"task_count"`
-	SkillCount         int              `json:"skill_count"`
-	RoutineCount       int              `json:"routine_count"`
-	RunActivity        []RunActivityDay
-	TaskBreakdown      TaskBreakdown
-	RecentTasks        []RecentTask
+	AgentCount               int              `json:"agent_count"`
+	RunningCount             int              `json:"running_count"`
+	PausedCount              int              `json:"paused_count"`
+	ErrorCount               int              `json:"error_count"`
+	TasksInProgress          int              `json:"tasks_in_progress"`
+	OpenTasks                int              `json:"open_tasks"`
+	BlockedTasks             int              `json:"blocked_tasks"`
+	MonthSpendSubcents       int64            `json:"month_spend_subcents"`
+	PendingApprovals         int              `json:"pending_approvals"`
+	RecentActivity           []*ActivityEntry `json:"recent_activity"`
+	RecentIssues             []interface{}    `json:"recent_issues,omitempty"`
+	TaskCount                int              `json:"task_count"`
+	SkillCount               int              `json:"skill_count"`
+	RoutineCount             int              `json:"routine_count"`
+	RunActivity              []RunActivityDay
+	TaskBreakdown            TaskBreakdown
+	RecentTasks              []RecentTask
+	RoutingMigrationWarnings []RoutingMigrationWarning
 }
 
 // InstructionFile represents an instruction file for an agent instance.

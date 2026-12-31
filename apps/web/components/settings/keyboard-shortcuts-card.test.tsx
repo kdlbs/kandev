@@ -146,6 +146,32 @@ describe("ShortcutRecorder keyboard accessibility", () => {
     expect(button.dataset.shortcutRecording).toBe(RECORDER_STOPPED);
     expect(screen.getByRole("alert")).toBeTruthy();
   });
+
+  it.each([
+    { name: "plain", modifiers: {} },
+    { name: "shift-only", modifiers: { shiftKey: true } },
+    { name: "Alt+printable", modifiers: { altKey: true } },
+  ])("rejects a $name Send now key so typing cannot submit the draft", ({ modifiers }) => {
+    const onChange = vi.fn();
+    const label = "Send now";
+    const button = render(
+      <ShortcutRecorder
+        shortcutId="SEND_NOW"
+        label={label}
+        defaultShortcut={UNBOUND_SHORTCUT}
+        current={UNBOUND_SHORTCUT}
+        onChange={onChange}
+        onReset={vi.fn()}
+      />,
+    ).getByRole("button", { name: label });
+
+    fireEvent.click(button);
+    fireEvent.keyDown(window, { key: "s", ...modifiers });
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(button.dataset.shortcutRecording).toBe(RECORDER_STOPPED);
+    expect(screen.getByRole("alert")).toBeTruthy();
+  });
 });
 
 describe("KeyboardShortcutsCard", () => {

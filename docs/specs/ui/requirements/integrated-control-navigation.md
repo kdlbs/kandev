@@ -10,15 +10,15 @@ owners: [kandev]
 
 ### REQ-UI-INTEGRATED-CONTROL-001: Native navigation and original conversations
 
-- **AC-UI-INTEGRATED-CONTROL-001.1:** OFF preserves legacy navigation and performs no integrated reads; every shipped profile defaults OFF.
-- **AC-UI-INTEGRATED-CONTROL-001.2:** ON adds the picker destination, five separate menus, and the same workspace/coordinator/current-conversation tree on desktop and phone.
+- **AC-UI-INTEGRATED-CONTROL-001.1:** A running Coordinator level of Disabled hides Integrated Control, rejects integrated deep links and performs no integrated reads. Production and development keep Coordinator disabled by default.
+- **AC-UI-INTEGRATED-CONTROL-001.2:** Proposals or higher adds the picker destination, five separate menus, and the same workspace/coordinator/current-conversation tree on desktop and phone.
 - **AC-UI-INTEGRATED-CONTROL-001.3:** Selecting an existing conversation keeps integrated navigation, original IDs and drafts, with no prepare/open/resume/prompt or agent launch.
 - **AC-UI-INTEGRATED-CONTROL-001.4:** Existing native permissions apply; unavailable and failed reads are distinct from empty data; scope limitations are not reported as completed capabilities.
 
-The workspace picker offers an opt-in Integrated control destination. It owns
+The workspace picker offers Integrated Control when Coordinator is running at Proposals or higher. It owns
 a dedicated navigation context, rather than representing a synthetic workspace.
 Its sidebar keeps five destinations: Overview, Activity, Workspaces,
-Provider / model, and History. Available workspaces contain their coordinators
+Providers, and History. Available workspaces contain their coordinators
 and existing current conversations. Choosing a conversation renders the original
 task/session centrally while keeping this navigation on desktop and phone.
 
@@ -41,8 +41,6 @@ parts of the same feature, not capabilities claimed by this slice. A coordinator
 current task, an earlier archived task, and runtime sessions of one task are
 different objects. No new aggregate API, poller, ACL, or task ledger is introduced.
 
-`features.integratedControl` / `KANDEV_FEATURES_INTEGRATED_CONTROL` is off in
-every shipped profile. Disabling it restores the existing navigation without
-deleting data or changing active work. Coordinator data also requires the
-existing coordinator feature. AI cross-workspace control is a separate feature;
-its completion does not block this authorized browser read surface.
+The [running Coordinator level](../../coordinator/requirements/coordinators.md) is authoritative after restart. A pending setting never grants access. The old feature key and environment variable have no effect after [the fold](../../../plans/runtime-control-rollout/task-02-navigation.md). Users losing Integrated Control lose Providers and its current provider waits. Chat wait notices remain available. No conversation or draft is deleted.
+
+[Kanban overview](../../tasks/requirements/workspace-overview-counts.md) remains independent. At two readable Kanban workspaces its picker entry precedes Integrated Control when both appear. Below two, the direct overview link shows the minimum-workspaces state. Office workspaces do not count.

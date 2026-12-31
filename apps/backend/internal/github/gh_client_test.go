@@ -195,7 +195,7 @@ func TestPRBaseGHCLIQueriesAndRetainsBaseOID(t *testing.T) {
 	})
 	assertGHArgv(t, got, 1, []string{
 		"api", "repos/acme/widget/pulls/7", "--jq",
-		"{sha: .base.sha, ref: .base.ref, repo: {id: .base.repo.id, name: .base.repo.name, owner: .base.repo.owner}}",
+		"{sha: .base.sha, ref: .base.ref, locked: .locked, repo: {id: .base.repo.id, name: .base.repo.name, owner: .base.repo.owner}}",
 	})
 	for _, invocation := range got {
 		for index, arg := range invocation {

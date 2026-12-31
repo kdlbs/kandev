@@ -117,7 +117,9 @@ func TestLocalACPV2KeepsChosenNativeExecutable(t *testing.T) {
 func TestRetainedACPAdmission(t *testing.T) {
 	manager, execution, _, mock := initialDeliveryPersistenceFixture(t)
 	execution.agentctl.SetACPProtocolVersion(2)
-	_, err := manager.sendPrompt(t.Context(), execution, "new prompt", false, nil, true, sendPromptCallbacks{}, false)
+	_, err := manager.sendPrompt(
+		t.Context(), execution, "new prompt", false, nil, true, sendPromptCallbacks{},
+	)
 	require.NoError(t, err)
 	require.Contains(t, mock.getActionLog(), "agent.prompt")
 }

@@ -14,6 +14,7 @@ import {
   IconRotateClockwise,
 } from "@tabler/icons-react";
 import { useToast } from "@/components/toast-provider";
+import Link from "@/components/routing/app-link";
 import { useKandevRestart } from "@/hooks/domains/system/use-kandev-restart";
 import { isBrowserDemoDevRouteAvailable } from "@/lib/browser-demo/mode";
 import { isDebugUI } from "@/lib/config";
@@ -41,6 +42,13 @@ import { CoordinatorLevelSetting } from "./coordinator-level-setting";
 import { FeatureToggleCard } from "./feature-toggle-card";
 import { RestartProgressDialog } from "./restart-progress-dialog";
 import { useSettingsSaveContributor } from "../settings-save-provider";
+import {
+  INSTALLATION_CONTROLS_HREF,
+  ORGANIZATIONS_FLAG_KEY,
+  isFeatureToggleFlag,
+  mergePersistedHiddenFlags,
+  organizationDependencyMissing,
+} from "./runtime-flag-groups";
 
 type Props = {
   initialFlags: RuntimeFlagState[];
@@ -50,9 +58,9 @@ type Props = {
 
 let bootstrapRuntimeFlagsRequest: ReturnType<typeof fetchRuntimeFlags> | null = null;
 
-const AUTH_FLAG_KEY = "features.auth";
-const ORGANIZATIONS_FLAG_KEY = "features.multiTenancy";
+export { organizationDependencyMissing } from "./runtime-flag-groups";
 
+// eslint-disable-next-line max-lines-per-function -- owns the scoped runtime-flag draft, coordinator level, and restart flow together.
 export function FeatureTogglesSettings({
   initialFlags,
   restartCapability,
@@ -91,22 +99,30 @@ export function FeatureTogglesSettings({
     () => new Map(savedFlags.map((flag) => [flag.key, flag])),
     [savedFlags],
   );
-  const visibleFlags = useMemo(
-    () => flags.filter((flag) => !COORDINATOR_FLAG_KEYS.includes(flag.key as never)),
-    [flags],
-  );
+  const visibleFlags = useMemo(() => flags.filter(isFeatureToggleFlag), [flags]);
   const coordinatorPresent = useMemo(() => hasCoordinatorFlags(flags), [flags]);
   const savedRequestedLevel = savedCoordinatorLevel?.requested ?? "disabled";
   const coordinatorCardDirty =
     coordinatorPresent && (resetDraft || draftLevel !== savedRequestedLevel);
   const onRestartComplete = useCallback(() => void reload(), [reload]);
   const restart = useKandevRestart({ onComplete: onRestartComplete });
-  const dependencyNotice = dependencyInvalid
-    ? t("system:featureToggleOrganizationRequiresAuth")
-    : undefined;
+  const dependencyNotice = dependencyInvalid ? (
+    <span>
+      {t("system:featureToggleOrganizationRequiresAuth")}{" "}
+      <Link href={INSTALLATION_CONTROLS_HREF} className="underline">
+        {t("system:installationControlsLink")}
+      </Link>
+    </span>
+  ) : undefined;
 
   return (
     <div className="space-y-4" data-testid="feature-toggles-settings">
+      <p className="text-sm text-muted-foreground">
+        {t("system:featureTogglesInstallationPointer")}{" "}
+        <Link href={INSTALLATION_CONTROLS_HREF} className="underline">
+          {t("system:navInstallationControls")}
+        </Link>
+      </p>
       {pendingRestart && (
         <RestartRequiredAlert
           capability={restartCapability}
@@ -131,6 +147,7 @@ export function FeatureTogglesSettings({
         <FeatureToggleCard
           key={flag.key}
           flag={flag}
+          persistedFlag={savedFlagsByKey.get(flag.key)}
           isDirty={flag.override_value !== savedFlagsByKey.get(flag.key)?.override_value}
           saving={restart.isRestarting}
           onChange={(next) => setOverride(flag, next)}
@@ -208,7 +225,7 @@ function useRuntimeFlagsDraft(initialFlags: RuntimeFlagState[]) {
       } catch (err) {
         toast({
           title: t("system:featureTogglesLoadFailed"),
-          description: errorMessage(err),
+          description: runtimeFlagsErrorMessage(err),
           variant: "error",
         });
       } finally {
@@ -279,14 +296,14 @@ function useRuntimeFlagsDraft(initialFlags: RuntimeFlagState[]) {
       const submittedReset = resetDraft;
       const submittedCoordinatorRevision = latestCoordinatorRevisionRef.current;
       const changed = submitted.filter((flag) => {
-        if (COORDINATOR_FLAG_KEYS.includes(flag.key as never)) return false;
+        if (!isFeatureToggleFlag(flag)) return false;
         const saved = savedFlags.find((candidate) => candidate.key === flag.key);
         return saved?.override_value !== flag.override_value;
       });
       let persisted = savedFlags;
       let persistedLevel = savedCoordinatorLevel;
       try {
-        for (const flag of orderChangedFlags(changed, submitted)) {
+        for (const flag of changed) {
           const response = await updateRuntimeFlag(flag.key, flag.override_value);
           persisted = response.flags;
           if (response.coordinator_level) {
@@ -305,7 +322,11 @@ function useRuntimeFlagsDraft(initialFlags: RuntimeFlagState[]) {
               : persistedLevel);
         }
         setSavedFlags(persisted);
-        setFlags((current) => (current === submitted ? persisted : current));
+        setFlags((current) =>
+          current === submitted
+            ? persisted
+            : mergePersistedHiddenFlags(current, persisted, isFeatureToggleFlag),
+        );
         setSavedCoordinatorLevel(persistedLevel);
         setCoordinatorLevel(persistedLevel);
         if (latestCoordinatorRevisionRef.current === submittedCoordinatorRevision) {
@@ -333,7 +354,7 @@ function useRuntimeFlagsDraft(initialFlags: RuntimeFlagState[]) {
         }
         toast({
           title: t("system:featureTogglesSaveFailed"),
-          description: errorMessage(error),
+          description: runtimeFlagsErrorMessage(error),
           variant: "error",
         });
         throw error;
@@ -392,9 +413,13 @@ async function recoverSavedStateAfterFailure(state: SavedStateRecovery): Promise
     const res = await fetchRuntimeFlags();
     const level = res.coordinator_level ?? deriveCoordinatorLevelState(res.flags);
     setSavedFlags(res.flags);
-    // Keep edits made while the save was in flight. Only replace the draft
-    // when it still matches the submitted snapshot.
-    setFlags((current) => (current === submitted ? res.flags : current));
+    // Keep visible edits made while the save was in flight while refreshing
+    // hidden installation controls so dependency checks use current server data.
+    setFlags((current) =>
+      current === submitted
+        ? res.flags
+        : mergePersistedHiddenFlags(current, res.flags, isFeatureToggleFlag),
+    );
     setSavedCoordinatorLevel(level);
     setCoordinatorLevel(level);
     if (latestCoordinatorRevisionRef.current === submittedCoordinatorRevision) {
@@ -408,35 +433,7 @@ async function recoverSavedStateAfterFailure(state: SavedStateRecovery): Promise
 }
 
 function nonCoordinatorFlagFingerprint(flags: RuntimeFlagState[]) {
-  return flags
-    .filter(({ key }) => !COORDINATOR_FLAG_KEYS.includes(key as never))
-    .map(({ key, override_value }) => [key, override_value]);
-}
-
-export function organizationDependencyMissing(flags: RuntimeFlagState[]): boolean {
-  const auth = flags.find((flag) => flag.key === AUTH_FLAG_KEY);
-  const organizations = flags.find((flag) => flag.key === ORGANIZATIONS_FLAG_KEY);
-  return organizations?.effective_value === true && auth?.effective_value !== true;
-}
-
-/** Authentication is enabled before organizations and disabled after them. */
-export function orderChangedFlags(
-  changed: RuntimeFlagState[],
-  flags: RuntimeFlagState[],
-): RuntimeFlagState[] {
-  const auth = changed.find((flag) => flag.key === AUTH_FLAG_KEY);
-  const organizations = changed.find((flag) => flag.key === ORGANIZATIONS_FLAG_KEY);
-  if (!auth || !organizations) return changed;
-  const enabling = flags.find((flag) => flag.key === AUTH_FLAG_KEY)?.effective_value === true;
-  const priority = (flag: RuntimeFlagState) => {
-    if (flag.key === AUTH_FLAG_KEY) return enabling ? 0 : 1;
-    if (flag.key === ORGANIZATIONS_FLAG_KEY) return enabling ? 1 : 0;
-    return 2;
-  };
-  return changed
-    .map((flag, index) => ({ flag, index }))
-    .sort((left, right) => priority(left.flag) - priority(right.flag) || left.index - right.index)
-    .map(({ flag }) => flag);
+  return flags.filter(isFeatureToggleFlag).map(({ key, override_value }) => [key, override_value]);
 }
 
 function BrowserDemoAction() {
@@ -461,7 +458,7 @@ function fetchRuntimeFlagsForReload(bootstrap: boolean): ReturnType<typeof fetch
   return bootstrapRuntimeFlagsRequest;
 }
 
-function FeatureTogglesEmptyState({
+export function FeatureTogglesEmptyState({
   isLoading,
   onRetry,
 }: {
@@ -491,7 +488,7 @@ function FeatureTogglesEmptyState({
   );
 }
 
-function RestartRequiredAlert({
+export function RestartRequiredAlert({
   capability,
   restarting,
   onRestart,
@@ -566,7 +563,7 @@ function restartSupportMessage(
   return reason ?? t("system:restartUnsupportedHelp");
 }
 
-function errorMessage(err: unknown): string {
+export function runtimeFlagsErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 

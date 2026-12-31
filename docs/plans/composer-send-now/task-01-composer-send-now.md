@@ -26,33 +26,35 @@ system_design:
 
 ## Summary
 
-While an agent works, let a person choose at the send button between the queue and
-**Send now**, which stops the running turn and starts again with the message.
+While an agent works, normal sends enter the queue. A person can choose **Send now** at
+the send button to stop the active turn and start again with the message.
 
 ## In scope
 
-- The payload, queue admission and replacement of the running turn, with feedback.
+- The payload, queue admission and turn-fenced replacement of the active turn, with feedback.
+- The `expected_turn_id` request field and backend comparison under the cancellation guard.
 - The menu on the send button for mouse, touch and keyboard, and the shortcut with its settings row.
 - Texts in every supported locale, and paragraphs in `docs/public/sessions-and-review.md` and
   `docs/public/coordination.md`.
 
 ## Out of scope
 
-- Server and protocol changes, queue rules and the queue rows.
+- Queue storage rules and the queue rows.
 - Another default for the send button.
 
 ## Acceptance
 
 - A click, a tap and the submit key work as before, and an idle agent shows no difference.
 - **Send now** replaces the running turn with the whole message and leaves other queued messages in order.
-- A message is never lost between the two steps. If the second one fails, it is in the queue and a notice says so.
+- A message is never lost between the two steps. If replacement fails while the entry is
+  still queued, it stays queued and a notice says why. If ordinary delivery took the entry
+  after the old turn ended, the message counts as sent.
 
 ## ASCII UI preview
 
 See the [full preview](plan.md#ascii-ui-preview). UI-01 covers AC-UI-COMPOSER-SEND-NOW-001.1,
 AC-UI-COMPOSER-SEND-NOW-001.2 and AC-UI-COMPOSER-SEND-NOW-001.4. UI-02
-covers AC-UI-COMPOSER-SEND-NOW-001.1 and AC-UI-COMPOSER-SEND-NOW-001.8. UI-03 covers
-AC-UI-COMPOSER-SEND-NOW-001.7.
+covers AC-UI-COMPOSER-SEND-NOW-001.1 and AC-UI-COMPOSER-SEND-NOW-001.8.
 
 ```text
 UI-01, desktop
@@ -76,10 +78,6 @@ UI-02, phone
  |     again with this message.       |
  +------------------------------------+
 
-UI-03, a click goes into the running turn
- | (>) Add to running turn            |
- |     Delivered without stopping     |
- |     the agent.                     |
 ```
 
 ## Scenarios
@@ -174,7 +172,7 @@ UI-03, a click goes into the running turn
       "owner": "01-composer-send-now",
       "setup": "The send button on a fine pointer and on touch, with and without a turn to replace, and the editor with both submit keys.",
       "action": "Hover, click, hold, press the arrow keys and the shortcut, and record other shortcuts.",
-      "expected": "UI-01 and UI-03. The menu opens only for a moving pointer, a long press or an arrow key, stays off the button in a narrow mouse window, takes no focus on hover, and never swallows a normal click. The shortcut follows its setting and never takes the submit key.",
+      "expected": "UI-01. Normal sends stay queued while a turn runs. The menu opens only for a moving pointer, a long press or an arrow key, stays off the button in a narrow mouse window, takes no focus on hover, and never swallows a normal click. The shortcut follows its setting and never takes the submit key.",
       "check": "Run the web tests of the menu, the toolbar, the editor and the shortcut settings, with typecheck, lint and locale checks.",
       "surfaces": []
     },
@@ -191,10 +189,10 @@ UI-03, a click goes into the running turn
         "AC-UI-COMPOSER-SEND-NOW-001.8"
       ],
       "owner": "01-composer-send-now",
-      "setup": "A turn that works for 90 seconds, one queued message, an image attachment, the steering toggle on, and an emulated phone.",
+      "setup": "A turn that works for 90 seconds, one queued message, an image attachment, and an emulated phone.",
       "action": "Queue with a click, then send now from the menu, with the arrow keys and with the shortcut under both submit keys. Repeat in a mouse window narrower than 640px. Refuse the replacement once.",
       "expected": "UI-01 and UI-02 are shown. The new message starts the next turn long before the first one would have ended, and the queued message follows. After a refusal the message is in the queue and a notice says so.",
-      "check": "Run composer-send-now.spec.ts, mobile-composer-send-now.spec.ts, mid-turn-steering.spec.ts and keyboard-shortcuts.spec.ts, with the existing queue, focus and IME tests as controls. Inspect the captures against UI-01, UI-02 and the shared UI review.",
+      "check": "Run composer-send-now.spec.ts, mobile-composer-send-now.spec.ts, mid-turn-steering.spec.ts and keyboard-shortcuts.spec.ts, with the existing queue, focus and IME tests as controls. Inspect the captures against UI-01 and UI-02 and the shared UI review.",
       "surfaces": [
         "desktop/send-menu",
         "phone/send-menu"

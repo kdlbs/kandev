@@ -8,7 +8,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
-import { IconClock, IconCornerDownRight, IconSend } from "@tabler/icons-react";
+import { IconClock, IconSend } from "@tabler/icons-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,9 +26,16 @@ import { getShortcut, isUnboundShortcut } from "@/lib/keyboard/shortcut-override
 
 export type SendNowOption = {
   onSendNow: () => void;
-  /** A plain send goes into the running turn instead of the queue. */
-  steering: boolean;
 };
+
+function sameShortcut(left: KeyboardShortcut, right: KeyboardShortcut): boolean {
+  if (left.key.toLowerCase() !== right.key.toLowerCase()) return false;
+  return ["ctrl", "cmd", "ctrlOrCmd", "alt", "shift"].every(
+    (modifier) =>
+      Boolean(left.modifiers?.[modifier as keyof NonNullable<KeyboardShortcut["modifiers"]>]) ===
+      Boolean(right.modifiers?.[modifier as keyof NonNullable<KeyboardShortcut["modifiers"]>]),
+  );
+}
 
 /** Keeps the draft focused while the menu only hovers above it, and gives focus back
  *  when the menu took it. */
@@ -182,6 +189,7 @@ export function SendOptionsMenu({
 }) {
   const { t } = useTranslation();
   const keyboardShortcuts = useAppStore((s) => s.userSettings.keyboardShortcuts);
+  const sendNowShortcut = getShortcut("SEND_NOW", keyboardShortcuts);
   const { focus, isTouch } = menu;
   const choose = (send: () => void) => () => {
     // The editor remembers its focus only when it has it as the send starts.
@@ -210,15 +218,9 @@ export function SendOptionsMenu({
         onPointerLeave={() => menu.onContentLeave()}
       >
         <SendOption
-          icon={
-            sendNow.steering ? (
-              <IconCornerDownRight className="h-4 w-4" />
-            ) : (
-              <IconClock className="h-4 w-4" />
-            )
-          }
-          label={sendNow.steering ? t("chat:sendMenuSteer") : t("chat:sendMenuQueue")}
-          hint={sendNow.steering ? t("chat:sendMenuSteerHint") : t("chat:sendMenuQueueHint")}
+          icon={<IconClock className="h-4 w-4" />}
+          label={t("chat:sendMenuQueue")}
+          hint={t("chat:sendMenuQueueHint")}
           shortcut={isTouch ? undefined : submitShortcut}
           testId="send-option-default"
           onSelect={choose(onSubmit)}
@@ -227,7 +229,9 @@ export function SendOptionsMenu({
           icon={<IconSend className="h-4 w-4" />}
           label={t("chat:sendMenuSendNow")}
           hint={t("chat:sendMenuSendNowHint")}
-          shortcut={isTouch ? undefined : getShortcut("SEND_NOW", keyboardShortcuts)}
+          shortcut={
+            isTouch || sameShortcut(sendNowShortcut, submitShortcut) ? undefined : sendNowShortcut
+          }
           testId="send-option-now"
           onSelect={choose(sendNow.onSendNow)}
         />

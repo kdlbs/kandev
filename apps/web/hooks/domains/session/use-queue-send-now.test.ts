@@ -86,7 +86,7 @@ function queueHolds(held: QueuedMessage[]) {
   });
 }
 
-async function admit(sendNow?: boolean) {
+async function admit(sendNow?: boolean, expectedTurnId?: string) {
   const { result } = renderHook(() => useQueue(IDENTITY.session_id));
   await waitFor(() => expect(api.getQueueStatus).toHaveBeenCalled());
   let accepted: unknown;
@@ -96,6 +96,7 @@ async function admit(sendNow?: boolean) {
       content: "change course",
       clientQueueId: "client-1",
       sendNow,
+      expectedTurnId,
     });
   });
   return accepted;
@@ -103,18 +104,24 @@ async function admit(sendNow?: boolean) {
 
 // @covers AC-UI-COMPOSER-SEND-NOW-001.3, AC-UI-COMPOSER-SEND-NOW-001.5
 it("sends the entry that holds the message once the queue accepted it", async () => {
-  expect(await admit(true)).toBe(true);
+  expect(await admit(true, "turn-1")).toBe(true);
 
   expect(api.sendQueuedNow).toHaveBeenCalledExactlyOnceWith({
     ...IDENTITY,
     scope: "entry",
     entry_id: HELD.id,
+    expected_turn_id: "turn-1",
   });
   expect(api.queueMessage.mock.invocationCallOrder[0]).toBeLessThan(
     api.sendQueuedNow.mock.invocationCallOrder[0],
   );
   expect(api.queueMessage.mock.calls[0][0]).not.toHaveProperty("sendNow");
   expect(toastErrorMock).not.toHaveBeenCalled();
+});
+
+it("keeps the entry queued when the observed turn is unavailable", async () => {
+  expect(await admit(true)).toBe(true);
+  expect(api.sendQueuedNow).not.toHaveBeenCalled();
 });
 
 it("leaves an ordinary admission in the queue", async () => {
@@ -127,7 +134,7 @@ it("accepts the draft and says that the message is still queued when the turn ca
   api.sendQueuedNow.mockRejectedValue(new QueueSendNowError("send_now_conflict"));
   queueHolds([HELD]);
 
-  expect(await admit(true)).toBe(true);
+  expect(await admit(true, "turn-1")).toBe(true);
 
   await waitFor(() =>
     expect(toastErrorMock).toHaveBeenCalledExactlyOnceWith(
@@ -141,7 +148,7 @@ it("accepts the draft and says that the message is still queued when the turn ca
 it("stays quiet when ordinary delivery sent the message first", async () => {
   api.sendQueuedNow.mockRejectedValue(new QueueEntryNotFoundError());
 
-  expect(await admit(true)).toBe(true);
+  expect(await admit(true, "turn-1")).toBe(true);
 
   await waitFor(() => expect(api.getQueueStatus.mock.calls.length).toBeGreaterThan(2));
   expect(toastErrorMock).not.toHaveBeenCalled();
@@ -150,7 +157,7 @@ it("stays quiet when ordinary delivery sent the message first", async () => {
 it("does not touch the running turn when the queue refuses the message", async () => {
   api.queueMessage.mockRejectedValue(new QueueFullError(10, 10));
 
-  await expect(admit(true)).rejects.toBeInstanceOf(QueueFullError);
+  await expect(admit(true, "turn-1")).rejects.toBeInstanceOf(QueueFullError);
 
   expect(api.sendQueuedNow).not.toHaveBeenCalled();
 });

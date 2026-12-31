@@ -1066,5 +1066,10 @@
   "toRecipient": "发送给 {{name}}",
   "addInstructionFile": "添加指令文件",
   "advancedUnsupportedPayload": "计划和预览评论暂时无法从高级模式发送。已保留你的草稿。",
-  "taskActivityEmpty": "代理处理任务后会显示任务活动。"
+  "taskActivityEmpty": "代理处理任务后会显示任务活动。",
+  "routingMigrationWarningsTitle": "需要检查旧版 Office 路由",
+  "routingMigrationWarningsDescription": "部分旧版路由设置无法自动迁移。请查看以下警告，并在需要时明确选择执行配置文件。",
+  "routingMigrationWarningAgent": "代理：{{agent}}",
+  "routingMigrationWarningProvider": "提供商：{{provider}}",
+  "routingMigrationWarningTier": "层级：{{tier}}"
 }

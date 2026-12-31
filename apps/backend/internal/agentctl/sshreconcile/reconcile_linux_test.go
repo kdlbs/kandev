@@ -419,6 +419,17 @@ func TestReconcileReplacementBeforeSignalPreservesTargets(t *testing.T) {
 	}
 }
 
+// skipWhenPidfdUnavailable skips only when the host cannot provide the pidfd
+// capability this reconciliation test requires; any other result still fails.
+func skipWhenPidfdUnavailable(t *testing.T, result sshlaunch.ReconcileResult) {
+	t.Helper()
+	if result.Outcome == sshlaunch.OutcomeUnresolved &&
+		result.Reason == sshlaunch.ReasonUnsupportedIdentity &&
+		result.Detail == "pidfd is unavailable" {
+		t.Skip("pidfd is unavailable on this host")
+	}
+}
+
 // @covers AC-EXECUTORS-SSH-EXECUTOR-001.19
 // @covers AC-EXECUTORS-SSH-EXECUTOR-001.22
 func TestReconcileRetainsSurvivingChild(t *testing.T) {
@@ -433,6 +444,7 @@ func TestReconcileRetainsSurvivingChild(t *testing.T) {
 	result := Reconcile(context.Background(), sshlaunch.ReconcileRequest{
 		Version: sshlaunch.Version, Mode: sshlaunch.ReconcileModeTerminate, Receipt: receipt,
 	})
+	skipWhenPidfdUnavailable(t, result)
 	if result.Outcome != sshlaunch.OutcomeUnresolved || result.Reason != sshlaunch.ReasonTerminationUnconfirmed {
 		t.Fatalf("result = %#v, want unresolved termination_unconfirmed", result)
 	}
@@ -450,6 +462,7 @@ func TestReconcileRetainsSurvivingChild(t *testing.T) {
 	again := Reconcile(context.Background(), sshlaunch.ReconcileRequest{
 		Version: sshlaunch.Version, Mode: sshlaunch.ReconcileModeTerminate, Receipt: receipt,
 	})
+	skipWhenPidfdUnavailable(t, again)
 	if again.Outcome != sshlaunch.OutcomeUnresolved || again.Reason != sshlaunch.ReasonTerminationUnconfirmed {
 		t.Fatalf("retry result = %#v, want unresolved while a child survives", again)
 	}
@@ -462,6 +475,7 @@ func TestReconcileRetainsSurvivingChild(t *testing.T) {
 	settled := Reconcile(context.Background(), sshlaunch.ReconcileRequest{
 		Version: sshlaunch.Version, Mode: sshlaunch.ReconcileModeTerminate, Receipt: receipt,
 	})
+	skipWhenPidfdUnavailable(t, settled)
 	if settled.Outcome != sshlaunch.OutcomeAbsent {
 		t.Fatalf("settled result = %#v, want absent after child drainage", settled)
 	}

@@ -1,5 +1,5 @@
 ---
-id: selected-feature-graduation-01
+id: 01-office-session-identity
 title: Retire Office session identity flag
 status: done
 wave: 1

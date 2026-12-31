@@ -50,12 +50,18 @@ async function queueWithTerminalRefetch(
 async function sendAdmittedEntryNow(
   identity: QueueSessionIdentity,
   entryId: string,
+  expectedTurnId: string,
   refetch: QueueRefetch,
   isStillQueued: () => boolean,
 ): Promise<void> {
   let sendError: unknown;
   try {
-    await sendQueuedNow({ ...identity, scope: "entry", entry_id: entryId });
+    await sendQueuedNow({
+      ...identity,
+      scope: "entry",
+      entry_id: entryId,
+      expected_turn_id: expectedTurnId,
+    });
   } catch (error) {
     sendError = error;
   }
@@ -89,6 +95,7 @@ export function useQueueAdmissionAction(
       previewFeedbackRefs,
       requirePrimarySession,
       sendNow,
+      expectedTurnId,
       observedTurnErrorStamp,
     }: QueueMessageInput) => {
       if (!identity || identity.task_id !== taskId) return false;
@@ -121,8 +128,8 @@ export function useQueueAdmissionAction(
         );
         notifyTurnErrorAcknowledgementFailure(queueResult.acknowledgementFailed);
         const { entryId } = queueResult;
-        if (sendNow && entryId) {
-          void sendAdmittedEntryNow(identity, entryId, refetch, () =>
+        if (sendNow && entryId && expectedTurnId) {
+          void sendAdmittedEntryNow(identity, entryId, expectedTurnId, refetch, () =>
             Boolean(
               storeApi.getState().queue.bySessionId[sessionId]?.some(({ id }) => id === entryId),
             ),

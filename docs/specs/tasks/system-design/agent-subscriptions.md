@@ -136,6 +136,10 @@ receives the `no_session` error.
   holds the 50 newest ended rows where `subscriber_task_id = :id`.
   `pr_automation` lists this task's change requests with any per-PR switch
   enabled, read from the existing options stores.
+  Session and task rows add `target_task_title` and `target_session_name`, and
+  Watched by rows `subscriber_task_title` and `subscriber_session_name`,
+  read when the panel loads and limited to the same workspace. A failed or
+  missing lookup omits them and leaves `target_label`.
 - `DELETE /api/v1/agent-subscriptions/:id` ends a row with `removed_by_user`
   through [Ending and fencing](#ending-and-fencing). It requires workspace
   access to the row's workspace. Ending an already ended row returns success
@@ -150,9 +154,8 @@ target_task_id, status, revision}`. It is published after every committed
   It is backed by the GitHub and GitLab options stores, because
   `TaskHandlers` holds neither store. The web slice ignores a read whose revisions are older than ones it
   already applied, and refetches after a WebSocket reconnect.
-- The web slice keeps the open task's read. Session tabs and phone session
-  rows derive their bell count from `watching`, so session read models do not
-  change.
+- The web slice keeps the open task's read. Composer chips derive their session-scoped count from `watching`;
+  session read models do not change.
 
 ## Control flow
 
@@ -259,77 +262,9 @@ the last active session never produces `settled`.
 
 ### Change-request evaluation
 
-The evaluator subscribes to `github.task_pr.updated` and
-`gitlab.task_mr.updated`. It loads active `change_request` rows by
-`target_key`, updates `last_observed_at`, and compares against `occurrences`.
-
-**checks_finished** requires complete evidence for the current head:
-
-- **GitHub:** Evidence comes from `TaskPR.check_summary` (`CheckSummary`)
-  whose `HeadSHA` equals `TaskPR.HeadSHA`, with a `Display` observation
-  (`CheckDisplayObservation`). Stored rows carry no queued or running
-  counters, so the rule uses the fields that exist:
-
-- `Display.State == success`: complete success evidence; counts are `ChecksPassing` of `ChecksTotal`.
-- Selected `failure` with no active checks and `ObservedAt` set: complete failure evidence; counts include `FailureRecords`.
-- Failure with active checks, or from a rollup/legacy source: not evidence; wait for a selected observation that rules out active checks.
-- `pending` or absent `Display`: not evidence.
-- Explicit empty state with `Observed > 0` and `Skipped == Observed`: `skipped`, all checks were skipped.
-- Explicit empty state with `Observed == 0`: no event, the head has no checks.
-- `check_summary.HeadSHA` different from `TaskPR.HeadSHA`: not evidence.
-
-- **GitLab:** the head pipeline for the current `HeadSHA` has a terminal
-  status (`success`, `failed` or `canceled`). GitLab keeps a pipeline
-  `running` while any job is still active, so a terminal status is complete
-  evidence. Counts come from `PipelineJobsTotal` and `PipelineJobsPass`.
-- Key = head SHA. The key is recorded only together with complete evidence,
-  so a head reported early as failed still fires once when it completes.
-
-**new_feedback:**
-
-- Fingerprint = GitHub `(ReviewCount, CommentCount,
-UnresolvedReviewThreads, ReviewState)` or GitLab `(ApprovalCount,
-ApprovalState, UnresolvedDiscussions)`.
-- Fire when a count increases or a state changes. Key = fingerprint.
-- A decrease updates the baseline without a wake.
-- GitLab `UnresolvedDiscussions` is only fetched by
-  `GetMRAutomationSnapshot`. `handleTaskMRCIAutomation` calls it only when
-  auto-fix or auto-merge is on, and `GetMRStatus` leaves it at 0. For an MR
-  with an active `new_feedback` subscription and neither switch on, the
-  change-request evaluator calls `GetMRAutomationSnapshot` through the
-  existing `gitlabMRAutomation` dependency on each `gitlab.task_mr.updated`.
-  It persists the count with `Store.UpdateTaskMRUnresolvedDiscussions`
-  before computing the fingerprint. When a switch is on, it reuses the count
-  the automation pass already stored.
-
-**Terminal and detach:**
-
-- **Merged or closed:** End the row with `merged` or `closed` and deliver the
-  terminal notice.
-- **Unlinked:** The delete events published by
-  `github/service_task_pr_detach.go` (`TaskPRDeletedEvent`) and
-  `gitlab/service_task_mr_link.go` (`TaskMRDeletedEvent`) carry only
-  `{WorkspaceID, TaskID, AssociationID}`, and GitLab deletes its row first.
-  The evaluator therefore reconciles by task: it loads the task's active
-  `change_request` rows and compares them with the task's current
-  non-detached `github_task_prs` and `gitlab_task_mrs` rows. Rows with no
-  match end with `unlinked`, without a wake. The same per-task
-  reconciliation runs at startup (see [Failure and recovery](#failure-and-recovery)).
-
-**Provider candidate hooks:**
-
-- **GitLab:** `Poller.runMRLifecycleSync` iterates
-  `ListAutomationSubscribedTaskMRs`. The poller gains an injected
-  `SubscribedMRProvider` that returns MR identities with active
-  subscriptions, merged into the candidate list. The resulting
-  `gitlab.task_mr.updated` events drive the discussion fetch above.
-- **GitHub:** Watched PRs are already fully refreshed by `checkPRWatches`.
-  The lifecycle-only `syncUnwatchedTaskPRs` sweep leaves check and review
-  aggregates untouched, so it is not used. Instead, `syncInboxUnwatchedTargets`
-  gains an injected `SubscribedPRProvider`. Subscribed URL-only rows go to
-  `refreshInboxAssociations` ahead of the 20-row inbox cursor and within the
-  same per-tick budget. The full status path then updates the check summary
-  and review aggregates and publishes `github.task_pr.updated`.
+Pull and merge request events, CI settlement, feedback fingerprints and
+provider refresh hooks are in
+[change-request evaluation](agent-subscriptions-change-requests.md).
 
 ### Occurrences and delivery
 
@@ -342,8 +277,9 @@ because several of their keys can be true at once. A key that equals
 `last_key` or is in `seen_keys` never records again. Recording a new key
 appends it. The list keeps the 128 newest keys, so an evicted key that is
 still true can cause one repeated wake. `seen_keys` is internal and is not
-returned by the read API. `last_key` alone identifies the newest recorded
-occurrence, and the dispatch guard uses only that.
+returned by the read API. `last_key` is the newest observed state and can move
+without a wake. `wake_id` names the newest recorded wake, and the dispatch guard
+uses it with `pending`.
 
 Delivery records intent before queueing. Newer occurrences can supersede
 older ones; only retained notifications have durable delivery:
@@ -354,8 +290,10 @@ older ones; only retained notifications have durable delivery:
    occurrence of the same event replaces an older pending one. A lost race
    re-reads and re-evaluates.
 2. **Resolve recipient.** Use the subscriber session when it is not
-   `COMPLETED`, `CANCELLED` or deleted. Otherwise use
-   `resolveTaskPRAgentSession` for the subscriber task. If no session is
+   `COMPLETED`, `CANCELLED` or deleted. Otherwise use a promptable session
+   of the subscriber task, primary first, that the subscription does not
+   watch: a watched session that receives its own wake settles again and
+   loops. If no session is
    eligible, leave `pending.state = pending`. The panel shows the wake as
    pending, and delivery retries on the subscriber task's next
    `task_session.state_changed` and during reconciliation.
@@ -374,7 +312,10 @@ older ones; only retained notifications have durable delivery:
    `entry_id` and the recipient, and updates `last_event`, `last_wake_at`,
    `last_recipient_session_id` and `wake_count`. If the update loses to an
    end, the service removes the entry it just queued.
-5. **Drain.** Call `drainLifecyclePrompt` only after the mark commits. Then
+5. **Drain.** Dispatch keeps a queued wake on its recipient while that session
+   can receive prompts. The primary-session reselection used by PR and MR
+   prompts does not apply to `origin=agent_subscription`. If the recipient
+   ended, step 2 runs again. Call `drainLifecyclePrompt` only after the mark commits. Then
    publish `agent_subscription.changed`.
 
 `pending` states:
@@ -385,7 +326,7 @@ older ones; only retained notifications have durable delivery:
 
 Another drain trigger, such as a turn completing, can reach the entry before
 step 4 commits. The dispatch guard still admits it, because the occurrence ID
-already matches in step 1. A `queued` or cleared occurrence counts as
+already matches from step 1. A `queued` or cleared occurrence counts as
 recorded. The queue owns delivery from there, under ADR 0051's durable,
 at-least-once, no-interrupt contract.
 
@@ -416,8 +357,9 @@ exception: they deliver their own notice.
     `deliverQueuedPassthroughPrompt`, for passthrough sessions.
 
   It admits the entry only when:
-  - the row's `occurrences[event].pending.occurrence_id` equals the entry's
-    `occurrence_id`;
+  - the entry's `occurrence_id` equals the row's
+    `occurrences[event].pending.occurrence_id`, or its `wake_id` when nothing is
+    pending, which allows a replay after a lost dispatch;
   - the row is active, or the entry is terminal and the row ended with that
     terminal reason; and
   - the recipient session's task is still in the row's `workspace_id`.
@@ -504,8 +446,11 @@ No backfill is needed.
   session's ID yields "not found".
 - HTTP read enforces workspace reach through the task service. Remove requires
   `task.write`; users who cannot access the workspace receive not found.
-- Wake text contains titles, states and counts only. It never contains
-  provider tokens or comment bodies.
+- Wake text contains titles, states, counts, check names and the provider's
+  short status description. The description is untrusted: control characters
+  are stripped, it is capped at 100 characters and rendered inside quotes. Wake
+  text never contains provider tokens or comment bodies.
+- Kandev never adds a label or approves a run because CI stalled.
 
 ## Observability
 
@@ -525,23 +470,32 @@ No backfill is needed.
 
 ## Frontend
 
-- **Desktop:** A `subscriptions` dockview panel registered in
-  `dockview-panel-content.tsx` and offered in `dockview-add-panel-items.tsx`
-  next to Background Work. It has Watching, Watched by and History tabs.
-  - Each row has a remove icon button with a confirmation dialog.
-  - Rows show a pending-wake badge and, for change requests, "last checked".
-  - PR automation rows open the existing PR popover.
-- **Phone:** A `subscriptions` entry in `PluginPanelPicker`. When active,
-  `session-mobile-layout.tsx` renders a full-height `SubscriptionsMobileArea`
-  modelled on `EnvironmentMobileArea`, with the same tabs and stacked rows.
-- **Indicators:** A bell icon with the count in `session-tab.tsx` and in
-  `mobile-sessions-section.tsx` rows when the session has active rows in
-  `watching`. The slice loads when the task opens, so the bell is live before
-  the panel is opened.
-- **Copy:** New keys under `subscriptions.*` in `src/locales/*/task.json` for
-  every supported locale.
+- The `subscriptions` dockview/phone panel remains available from the add-panel
+  menu and `PluginPanelPicker`: Watching, Watched by, History, removal confirmation,
+  pending-wake and last-checked labels, and PR automation popovers.
+- `SubscriptionWatchChip` beside BackgroundWorkChip replaces both session badges.
+  `selectAgentSubscriptionWatching` selects active session rows. Hook consumers
+  share one task loader, including standalone hosts; store revisions fence reads.
+- Match background jobs' popover/touch drawer. View all selects Watching in the
+  existing panel or full-height drawer fallback. Preserve touch sizing and focus.
+- `SubscriptionCompactRow` renders two-line rows in the summary and, with
+  expandable details, in the panel. `subscription-display.ts` owns titles and
+  delivery problems. The summary's target link covers the text block. In the
+  panel active rows toggle details; the link is the title, or in the details on
+  touch. History rows are plain links. Pull requests and plugin targets open
+  `target_url` in a new tab. Task and session targets open the task, with the
+  session selected, through `linkToTask` in the same tab. Watched by rows link to
+  the subscriber they name. A target without a resolved task title is plain text. PR automation uses `PRStatusChip` and
+  `MRStatusChip`, which own the switches.
+- Hide known zero; initial failure exposes Retry. Cached refresh is sr-only;
+  cached errors retain the accessible count. Keep open empty summaries anchored.
+  Restore chip/composer focus and drafts. Localize Stop watching copy.
 
 ## Related decisions
 
 - [Session-owned agent subscriptions](../../../decisions/2026-12-24-session-owned-agent-subscriptions.md)
 - [PR agent notifications extend task PR automation](../../../decisions/0051-pr-agent-notifications-extend-task-pr-automation.md)
+
+## Implementation plans
+
+- [Composer watch chip](../../../plans/subscription-watch-chip/plan.md).

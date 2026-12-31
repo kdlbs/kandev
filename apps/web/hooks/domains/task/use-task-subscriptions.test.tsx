@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StoreApi } from "zustand";
@@ -112,7 +113,14 @@ describe("useTaskSubscriptions PR automation refresh", () => {
       api.getTaskAgentSubscriptions
         .mockResolvedValueOnce(snapshot([]))
         .mockResolvedValueOnce(refreshed);
-      const { result } = renderHook(() => useTaskSubscriptions(taskId), { wrapper });
+      const { result } = renderHook(
+        () => {
+          const work = useTaskSubscriptions(taskId);
+          useTaskSubscriptions(taskId);
+          return work;
+        },
+        { wrapper },
+      );
       await waitFor(() => expect(result.current.status).toBe("ready"));
 
       act(() => {
@@ -215,4 +223,121 @@ describe("useTaskSubscriptions", () => {
     });
     await waitFor(() => expect(api.getTaskAgentSubscriptions).toHaveBeenCalledTimes(3));
   });
+});
+
+describe("subscription chip recovery", () => {
+  it("keeps cached watches available when refresh and removal fail", async () => {
+    const { result } = renderHook(() => useTaskSubscriptions(taskId), { wrapper });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    api.getTaskAgentSubscriptions.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => {
+      await result.current.retry();
+    });
+    expect(result.current.error).toBe(true);
+    expect(result.current.data.watching).toHaveLength(1);
+    api.removeAgentSubscription.mockRejectedValueOnce(new Error("forbidden"));
+    await act(async () => {
+      await result.current.remove(subscriptionId);
+    });
+    expect(result.current.removeError).toBe(true);
+    expect(result.current.data.watching).toHaveLength(1);
+    expect(result.current.removingSubscriptionIds.size).toBe(0);
+  });
+
+  it("keeps a late old-task response out of the selected task", async () => {
+    const first = deferred<TaskAgentSubscriptions>();
+    api.getTaskAgentSubscriptions
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValue(snapshot([]));
+    const { result, rerender } = renderHook(({ selected }) => useTaskSubscriptions(selected), {
+      wrapper,
+      initialProps: { selected: taskId },
+    });
+    rerender({ selected: "task-2" });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await act(async () => {
+      first.resolve(snapshot([row()]));
+    });
+    expect(result.current.data.watching).toEqual([]);
+    expect(result.current.status).toBe("ready");
+  });
+});
+
+describe("shared subscription loading", () => {
+  it("shares reads across the task loader, chips and panels, including reconnects", async () => {
+    const pending = deferred<TaskAgentSubscriptions>();
+    api.getTaskAgentSubscriptions.mockReturnValueOnce(pending.promise);
+    const { result, rerender } = renderHook(
+      ({ panel }) => [
+        useTaskSubscriptions(taskId),
+        useTaskSubscriptions(taskId),
+        useTaskSubscriptions(panel ? taskId : null),
+      ],
+      { wrapper, initialProps: { panel: false } },
+    );
+    expect(api.getTaskAgentSubscriptions).toHaveBeenCalledTimes(1);
+    await act(async () => pending.resolve(snapshot([row()])));
+    await waitFor(() => expect(result.current[0].status).toBe("ready"));
+    rerender({ panel: true });
+    expect(api.getTaskAgentSubscriptions).toHaveBeenCalledTimes(1);
+    act(() =>
+      testStore().getState().markAgentSubscriptionChanged({
+        workspace_id: "workspace-1",
+        subscription_id: subscriptionId,
+        subscriber_task_id: taskId,
+        subscriber_session_id: "session-1",
+        target_task_id: taskId,
+        status: "active",
+        revision: 1,
+      }),
+    );
+    await waitFor(() => expect(result.current[0].status).toBe("ready"));
+    expect(api.getTaskAgentSubscriptions).toHaveBeenCalledTimes(2);
+    act(() => testStore().getState().setConnectionStatus("disconnected"));
+    act(() => testStore().getState().setConnectionStatus("connected"));
+    await waitFor(() => expect(result.current[0].status).toBe("ready"));
+    expect(api.getTaskAgentSubscriptions).toHaveBeenCalledTimes(3);
+  });
+});
+
+it("refreshes a standalone task after its last consumer left during an invalidated read", async () => {
+  const stale = deferred<TaskAgentSubscriptions>();
+  api.getTaskAgentSubscriptions.mockReturnValueOnce(stale.promise).mockResolvedValue(snapshot([]));
+  const { result, rerender } = renderHook(
+    ({ selected }: { selected: string | null }) => useTaskSubscriptions(selected),
+    { wrapper, initialProps: { selected: taskId as string | null } },
+  );
+  await act(async () => rerender({ selected: null }));
+  act(() =>
+    testStore().getState().markAgentSubscriptionChanged({
+      workspace_id: "workspace-1",
+      subscription_id: subscriptionId,
+      subscriber_task_id: taskId,
+      subscriber_session_id: "session-1",
+      target_task_id: taskId,
+      status: "ended",
+      revision: 2,
+    }),
+  );
+  rerender({ selected: taskId });
+  await waitFor(() => expect(api.getTaskAgentSubscriptions).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(result.current.status).toBe("ready"));
+  await act(async () => stale.resolve(snapshot([row()])));
+  expect(result.current.data.watching).toEqual([]);
+});
+
+it("shares the pending initial read across StrictMode effect remounts", async () => {
+  const pending = deferred<TaskAgentSubscriptions>();
+  api.getTaskAgentSubscriptions.mockReturnValueOnce(pending.promise);
+  const { result } = renderHook(() => useTaskSubscriptions(taskId), {
+    wrapper: ({ children }) => (
+      <StrictMode>
+        <StateProvider>{children}</StateProvider>
+      </StrictMode>
+    ),
+  });
+  expect(api.getTaskAgentSubscriptions).toHaveBeenCalledTimes(1);
+  await act(async () => pending.resolve(snapshot([row()])));
+  await waitFor(() => expect(result.current.status).toBe("ready"));
+  expect(api.getTaskAgentSubscriptions).toHaveBeenCalledTimes(1);
 });

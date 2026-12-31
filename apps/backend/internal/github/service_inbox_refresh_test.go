@@ -3,6 +3,8 @@ package github
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sort"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -14,6 +16,12 @@ type inboxRefreshClient struct {
 	*MockClient
 	calls int
 	fetch func(context.Context, string, string, int) (*PRStatus, error)
+}
+
+type subscribedPRTargetsFunc func(context.Context) ([]SubscribedPRTarget, error)
+
+func (f subscribedPRTargetsFunc) ListSubscribedPRTargets(ctx context.Context) ([]SubscribedPRTarget, error) {
+	return f(ctx)
 }
 
 func (c *inboxRefreshClient) GetPRStatus(ctx context.Context, owner, repo string, number int) (*PRStatus, error) {
@@ -55,6 +63,44 @@ func TestInboxAttentionMonitorWithoutWatchesPersistsCanonicalStatus(t *testing.T
 	require.NotNil(t, stored.LastSyncedAt)
 	s.syncInboxUnwatchedTargets(context.Background(), nil)
 	require.Equal(t, 1, client.calls, "terminal associations leave the monitor")
+}
+
+func TestUnwatchedSubscribedPRUsesFullStatus(t *testing.T) {
+	s, tasks := newInboxTestService(t)
+	var rows []*TaskPR
+	for index := 1; index <= 60; index++ {
+		rows = append(rows, seedInboxRefreshPR(t, s, tasks, fmt.Sprintf("subscribed-%02d", index), index))
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
+	target := rows[len(rows)-1]
+	s.inboxHealthMu.Lock()
+	s.inboxMonitorCursor = rows[19].ID
+	s.inboxHealthMu.Unlock()
+	s.SetSubscribedPRProvider(subscribedPRTargetsFunc(func(context.Context) ([]SubscribedPRTarget, error) {
+		return []SubscribedPRTarget{{
+			WorkspaceID: target.WorkspaceID, TaskID: target.TaskID, GitHubHost: target.GitHubHost,
+			Owner: target.Owner, Repo: target.Repo, PRNumber: target.PRNumber,
+		}}, nil
+	}))
+
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	client := installInboxRefreshClient(t, s, func(_ context.Context, owner, repo string, number int) (*PRStatus, error) {
+		pr := &PR{Number: number, State: prStateOpen, HeadSHA: fmt.Sprintf("head-%d", number),
+			RepoOwner: owner, RepoName: repo, ObservedAt: now}
+		return newPRStatusWithCheckState(pr, nil, []CheckRun{{
+			ID: int64(number), Name: "unit", Source: checkSourceCheckRun,
+			Status: checkStatusCompleted, Conclusion: checkConclusionSuccess,
+		}}, nil, nil, 0), nil
+	})
+
+	s.syncInboxUnwatchedTargets(context.Background(), nil)
+	require.Equal(t, inboxMonitorBatchLimit, client.calls)
+	stored, err := s.store.GetTaskPRByID(context.Background(), target.ID)
+	require.NoError(t, err)
+	require.NotNil(t, stored.CheckSummary)
+	require.NotNil(t, stored.CheckSummary.Settlement,
+		"subscribed URL-only PR should take the full selected status path")
+	require.Equal(t, fmt.Sprintf("head-%d", target.PRNumber), stored.HeadSHA)
 }
 
 func TestInboxAttentionMonitorDeduplicatesActiveWatchByScope(t *testing.T) {

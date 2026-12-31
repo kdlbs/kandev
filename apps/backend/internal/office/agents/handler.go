@@ -244,10 +244,12 @@ func (h *Handler) updateAgent(c *gin.Context) {
 		current := agent.Permissions
 		expectedPermissions = &current
 	}
-	if req.Routing != nil {
-		if err := h.applyRoutingOverride(c, agent, *req.Routing); err != nil {
-			return
-		}
+	if len(req.Routing) > 0 && string(req.Routing) != "null" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "routing overrides are no longer supported; configure an execution agent profile",
+			"field": "routing",
+		})
+		return
 	}
 	if req.AgentProfileID != nil {
 		if err := h.svc.ApplyProfileConfiguration(ctx, agent, *req.AgentProfileID); err != nil {
@@ -296,7 +298,7 @@ func decodeUpdateAgentRequest(c *gin.Context, officeAgent bool) (*UpdateAgentReq
 			respondRoutingValidation(c, &routing.ValidationError{
 				Field: "model",
 				Message: "model no longer selects a launched model for an Office agent; " +
-					"update the agent routing override or workspace tier profiles",
+					"update the agent's execution profile",
 			})
 			return nil, false
 		}
@@ -319,38 +321,6 @@ func requestBodyHasKey(body []byte, key string) (bool, error) {
 	}
 	_, ok := raw[key]
 	return ok, nil
-}
-
-// applyRoutingOverride validates the override blob and writes it onto
-// the agent's Settings JSON. Writes a structured 400 with per-field
-// details on validation failure (and returns the error so the caller
-// skips the persistence step).
-//
-// In addition to the catalogue-only checks (known/dup/tier shape), the
-// agent's chosen tier override is checked against the workspace routing
-// config: rejecting a tier that no provider has mapped at save time
-// prevents the silent "every launch immediately blocks" failure mode.
-func (h *Handler) applyRoutingOverride(
-	c *gin.Context, agent *models.AgentInstance, ov routing.AgentOverrides,
-) error {
-	known := h.svc.KnownProviders()
-	cfg, err := h.svc.GetWorkspaceRouting(c.Request.Context(), agent.WorkspaceID)
-	if err != nil {
-		h.logger.Warn("workspace routing lookup failed; skipping cross-check",
-			zap.String("workspace_id", agent.WorkspaceID), zap.Error(err))
-		cfg = nil
-	}
-	if vErr := routing.ValidateAgentOverridesAgainstWorkspace(ov, known, cfg); vErr != nil {
-		respondRoutingValidation(c, vErr)
-		return vErr
-	}
-	merged, err := routing.WriteAgentOverrides(agent.Settings, ov)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return err
-	}
-	agent.Settings = merged
-	return nil
 }
 
 // respondRoutingValidation translates a ValidationError into the same

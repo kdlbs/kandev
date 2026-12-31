@@ -97,9 +97,11 @@ type restartMockAgentctlServer struct {
 	replacementProbeResult            string
 	replacementProbeError             string
 	workflowEndpointConnected         bool
+	sessionNewHandshakes              int
 	preparationDirectives             []agentctltypes.ManagedRuntimePreparationDirective
 	loadedSessionIDs                  []string
 	sessionLoadRequests               []restartSessionLoadRequest
+	sessionNewInvocationIDs           []string
 	timeline                          []string
 	promptCalls                       int
 	onReset                           func()
@@ -393,6 +395,13 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool, a
 				}
 				resp, _ = ws.NewResponse(msg.ID, msg.Action, payload)
 			case "agent.session.new":
+				var newRequest struct {
+					WorkflowInvocationID string `json:"workflow_invocation_id"`
+				}
+				_ = json.Unmarshal(msg.Payload, &newRequest)
+				m.mu.Lock()
+				m.sessionNewInvocationIDs = append(m.sessionNewInvocationIDs, newRequest.WorkflowInvocationID)
+				m.mu.Unlock()
 				if m.onSessionNew != nil {
 					m.onSessionNew()
 				}
@@ -413,6 +422,14 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool, a
 					payload := map[string]interface{}{
 						"success":    true,
 						"session_id": "new-session-123",
+					}
+					var request restartSessionLoadRequest
+					_ = json.Unmarshal(msg.Payload, &request)
+					if request.RequireWorkflowEndpointConnected {
+						m.mu.Lock()
+						m.sessionNewHandshakes++
+						payload["workflow_endpoint_connected"] = m.workflowEndpointConnected
+						m.mu.Unlock()
 					}
 					if m.newModelState != nil {
 						payload["model_state"] = m.newModelState
@@ -704,6 +721,12 @@ func (m *restartMockAgentctlServer) getSessionLoadRequests() []restartSessionLoa
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]restartSessionLoadRequest(nil), m.sessionLoadRequests...)
+}
+
+func (m *restartMockAgentctlServer) getSessionNewInvocationIDs() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string(nil), m.sessionNewInvocationIDs...)
 }
 
 func (m *restartMockAgentctlServer) getTimeline() []string {

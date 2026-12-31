@@ -88,7 +88,6 @@ function props(overrides: Partial<ChatInputBodyProps> = {}): ChatInputBodyProps 
       handleSubmitWithReset: vi.fn(),
       handleSendNowWithReset: vi.fn(),
       canSendNow: false,
-      supportsSteering: false,
       inputPlaceholder: "Ask to make changes",
       isDisabled: false,
       submitDisabled: false,

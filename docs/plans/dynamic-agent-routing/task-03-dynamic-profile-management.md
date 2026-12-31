@@ -5,7 +5,19 @@ status: completed
 wave: 3
 depends_on: ["02-virtual-profile-foundation"]
 plan: "plan.md"
-spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
+requirements:
+  - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
+acceptance_criteria:
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.5
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.6
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.7
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.8
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.9
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.32
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.33
+system_design:
+  - ../../specs/agents/system-design/dynamic-agent-routing-01.md
+  - ../../specs/agents/system-design/dynamic-agent-routing-02.md
 ---
 
 # Task 03: Dynamic profile management

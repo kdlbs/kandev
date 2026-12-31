@@ -152,7 +152,7 @@ UI-05: Phone (375px), opened from the task views sheet. AC 005.8.
     "apps/web/components/task/subscriptions/subscriptions-panel.tsx",
     "apps/web/components/task/subscriptions/subscriptions-panel-primitives.tsx",
     "apps/web/components/task/subscriptions/subscription-lists.tsx",
-    "apps/web/components/task/subscriptions/subscription-row.tsx",
+    "apps/web/components/task/subscriptions/subscription-compact-row.tsx",
     "apps/web/components/task/subscriptions/subscription-bell-count.tsx",
     "apps/web/components/task/subscriptions/subscriptions-mobile-area.tsx",
     "apps/web/components/task/task-page-inner.tsx",

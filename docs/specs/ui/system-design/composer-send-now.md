@@ -12,16 +12,17 @@ owners:
 
 ## Boundary
 
-The change is in the web client. It joins two operations that exist: the identified
-queue admission (`message.queue.add`) and the replacement of the running turn with one
-queue entry (`message.queue.send_now`). Both keep their protocol, authorization, limits
-and [turn ownership rules](message-queue-send-now.md).
+The change spans the web client and backend. The client joins identified queue admission
+(`message.queue.add`) with replacement of one queue entry (`message.queue.send_now`). The
+second request carries the turn id that was active when the person submitted the message.
+The backend compares this id before replacement and checks it again under the existing
+cancellation guard. A delayed request cannot replace a successor turn.
 
 ## Availability
 
 `hasReplaceableTurn` in `hooks/domains/session/session-input-mode.ts` reads the session
-row: `RUNNING`, foreground work, no pending cancellation. It is separate from the input
-mode, because steering makes the input mode `direct` while the turn can still be replaced.
+row: `RUNNING`, foreground work, no pending cancellation. `ChatInputArea` also requires an
+active turn id from `turns.activeBySession`. This id fences the later replacement request.
 
 `ChatInputArea` combines it with `blocksQueueAutoDelivery`, the rule that also disables
 **Send Now** on the queue rows, and with `hostOwnsDelivery`. Office Advanced passes that
@@ -37,7 +38,8 @@ sequenceDiagram
   C->>Q: message.queue.add (client id)
   Q-->>C: entry that holds the message
   C->>C: clear the draft
-  C->>S: message.queue.send_now (that entry)
+  C->>S: message.queue.send_now (entry id, expected turn id)
+  S->>S: compare expected turn before and under cancellation guard
   alt replaced
     S-->>C: dispatched
   else refused
@@ -46,16 +48,19 @@ sequenceDiagram
   end
 ```
 
-The payload carries `sendNow` from the composer to `useMessageHandler`. The handler reads
-the session again at send time. With a replaceable turn it admits the message to the queue
-even when a plain send would go directly to the agent. Without one it ignores the flag.
-Attachments, comments, references, context files and plan mode travel with the admission,
-so they need no second path.
+The payload carries `sendNow` from the composer to `useMessageHandler`. The handler captures
+the active turn id before it starts asynchronous admission recovery. A normal send while a
+turn runs always enters the queue. For **Send now**, the handler admits the message only
+when a replaceable turn exists. Attachments, comments, references, context files and plan
+mode travel with the admission, so they need no second path.
 
 `useQueueAdmissionAction` replaces the turn after the admission succeeded:
 
 - It sends the entry id from the admission response, not the client id. Auto-merge can
   fold the message into an older entry, which then holds both.
+- It sends the captured turn id as `expected_turn_id`. The backend rejects a mismatch with
+  `turn_changed` and checks again under the cancellation guard. The entry stays queued if
+  the old turn ended and a successor started during admission.
 - It does not keep the composer or the queue operation token busy. The turn can take up to
   30 seconds to stop, and the message is already safe.
 - After an error it reads the queue again. If the entry is still there, a toast says that

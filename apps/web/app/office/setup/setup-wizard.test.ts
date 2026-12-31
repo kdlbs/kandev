@@ -29,11 +29,6 @@ const BASE_WIZARD_DATA = {
   taskPrefix: "MY",
   agentName: "CEO",
   agentProfileId: "profile-1",
-  tierProfileIds: {
-    frontier: "profile-frontier",
-    balanced: "profile-balanced",
-    economy: "profile-economy",
-  },
   executorPreference: "local_pc",
   taskTitle: "",
   taskDescription: "",
@@ -62,12 +57,8 @@ describe("submitOnboarding", () => {
     expect(data.taskDescription).toContain("Wait for the human to approve");
     expect(data.taskDescription).not.toContain("Assign agents to the right projects");
     expect(data.taskDescription).not.toContain("Create the first backlog");
-    expect(data.defaultTier).toBe("frontier");
-    expect(data.tierProfileIds).toEqual({
-      frontier: "profile-1",
-      balanced: "profile-1",
-      economy: "profile-1",
-    });
+    expect(data).not.toHaveProperty("defaultTier");
+    expect(data).not.toHaveProperty("tierProfileIds");
   });
 
   it("calls completeOnboarding with the wizard data", async () => {
@@ -77,13 +68,12 @@ describe("submitOnboarding", () => {
     expect(mockCompleteOnboarding).toHaveBeenCalledWith(
       expect.objectContaining({
         workspaceName: WORKSPACE_NAME,
-        tier_profiles: {
-          frontier: "profile-frontier",
-          balanced: "profile-balanced",
-          economy: "profile-economy",
-        },
+        agentProfileId: "profile-1",
       }),
     );
+    const payload = mockCompleteOnboarding.mock.calls[0]?.[0];
+    expect(payload).not.toHaveProperty("tier_profiles");
+    expect(payload).not.toHaveProperty("default_tier");
   });
 
   it("does NOT call updateUserSettings after completing onboarding", async () => {

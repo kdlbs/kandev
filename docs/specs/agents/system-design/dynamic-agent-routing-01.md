@@ -269,12 +269,8 @@ its work through complete existing agent profiles.
   mappings.
 - Office run, dashboard, and inbox surfaces can show route status and recovery
   actions, but they do not edit routing policy.
-- Before removing workspace provider routing, carry the
-  [Office author-provider exclusion](../../office/requirements/review-author-provider-exclusion.md)
-  into the shared resolver. Preserve its run events and route attempt records.
-  Move **Review on a different provider** to the replacement settings surface.
-  Retire the `agent_bound_profile` warning once the shared resolver enforces
-  the rule for profile-bound agents.
+- Reviewer author exclusion remains a workflow-step setting enforced by the
+  shared resolver and records its Office run event.
 
 ### Route selection
 
@@ -503,10 +499,13 @@ The credential-binding fingerprint is stable across backend restarts. A future
 key-version migration creates new rows and does not merge two bindings without
 authoritative identity evidence.
 
-Legacy `office_workspace_routing`, `office_run_route_attempts`, and
-`office_provider_health` tables and their rows remain untouched during this
-feature's migrations. They are not read for new route decisions and are not
-shown in Office settings.
+Upgrade migration reads legacy Office routing once per workspace, creates
+deterministic dynamic profiles, and binds unbound Office identities without
+overwriting existing bindings or edits. The `office_routing_migration` marker
+keeps restarts idempotent. Unrepresentable settings warn, log, and show in
+Office. Legacy
+`office_workspace_routing`, `office_run_route_attempts`, and
+`office_provider_health` rows remain unchanged, unread for routing, and hidden in Office settings.
 
 The existing `task_session_turns.metadata` configuration snapshot stores the
 concrete execution profile, safe provider/model labels, and route generation
@@ -541,8 +540,10 @@ and never derive historical attribution from current session state.
 - Route events use the contracts described above. All route-scoped user actions
   include the expected generation so a stale Retry now or Skip now action cannot
   affect a successor route.
-- Office-specific routing mutation endpoints are removed before Office ships.
-  Office read models consume shared route status by task-session or run ID.
+- Legacy Office routing endpoints and settings UI are removed. Office identities
+  select a concrete or dynamic `execution_agent_profile_id` and use the shared
+  route status, recovery controls, and author exclusion; the workflow step
+  setting `exclude_author_provider` remains enforced by the shared resolver.
 
 ## Delivery and rollout
 
@@ -562,16 +563,15 @@ retirement after the base implementation plan is complete.
   before side effects. A persisted dynamic session enters `action_required`
   with reason `dynamic_routing_disabled`. Re-enabling the flag lets restart
   reconciliation resume it from durable state.
-- With Office enabled and dynamic routing disabled, Office identities bound to
-  concrete profiles continue to launch. An identity bound to a dynamic profile
-  fails closed with the same action-required reason. Legacy Office routing rows
-  remain hidden and unread in every flag combination.
+- With Office enabled and dynamic routing disabled, concrete Office identities
+  and dynamic-bound identities continue to launch; dynamic-bound identities use
+  their first enabled candidate without fallback. Legacy rows remain unchanged
+  but unserved and uneditable; migrated profiles survive re-enable.
 - This feature ships the virtual family, transparent resolution, fixed order,
   classified-error fallback, shared circuits and probes, continuation, restart
   recovery, and Kanban, utility, and Office integration.
 - Session-cost and subscription-usage routing are a separate future feature.
   They are not part of this feature's implementation or release criteria. See
   Dynamic Agent Telemetry Routing is deferred and has no active specification.
-- Upgrade does not translate or delete existing Office routing rows. Office
-  stops displaying those settings and requires a concrete or dynamic execution
-  profile selection for new routing behavior.
+- Upgrade migrates legacy Office routing data into dynamic profiles and
+  preserves the legacy rows unchanged.

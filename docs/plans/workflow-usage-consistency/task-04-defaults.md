@@ -23,7 +23,13 @@ system_design:
 
 ## Summary
 
-After the reader and plugin changes pass, promote production history and the plugin absent-setting default. Preserve all explicit false values and existing restart precedence. Update public usage guides and prove the full installed-plugin flow on a disposable instance, including upgrades, duplicate refresh, recovery and opt-out.
+By explicit user decision on 2026-12-31, the runtime `features.usageHistory`
+default was flipped on in production, development, and E2E ahead of this
+order's installed-release gate. The gate remains open: the compatible plugin
+absent-setting default and the installed desktop/phone, upgrade, duplicate
+refresh, recovery, and opt-out proof are still pending. Preserve all explicit
+false values and existing restart precedence. Update public usage guides and
+prove the full installed-plugin flow on a disposable instance.
 
 ## In scope
 
@@ -210,7 +216,7 @@ Full combined preview: [plan](plan.md#ascii-ui-preview).
       "owner": "04-defaults",
       "setup": "Fresh prod/dev/E2E profiles and upgraded saved configs with absent/true/false/malformed plugin setting; explicit environment and database overrides",
       "action": "Boot, save unrelated setting, restart, disable history and collection independently",
-      "expected": "Prod and absent plugin choice enabled; explicit or ambiguous false preserved; dev off; no closed-session import; disabled gates hold",
+      "expected": "Prod, dev and E2E history plus absent plugin choice enabled; explicit or ambiguous false preserved; no closed-session import; disabled gates hold",
       "check": "Runtime/profile tests, TestUsageHistoryStartup and plugin TestHoverPersistence/default cases",
       "surfaces": [],
       "risk": "high",
@@ -366,6 +372,22 @@ recording proof. No subagents authorized.
 
 ## Results
 
-Pending. The installed Chromium test verified saved task usage with both
-settings explicitly enabled. Default activation still depends on bounded
-collection, exact step attribution and the complete installed journey.
+Pending the installed-release gate. On 2026-12-31 the user explicitly directed
+the runtime `features.usageHistory` / `KANDEV_FEATURES_USAGE_HISTORY` default
+on in production, development, and E2E ahead of that gate. `profiles.yaml`, the
+backend config test, and the frontend fallback now reflect that early flip;
+explicit configured, saved, and environment false remain effective. Focused
+SQLite and PostgreSQL startup tests prove that an explicit-false upgrade stays
+off and that the default-on first boot imports existing native usage in
+background batches with idempotent later boots. This is not installed-plugin
+flow proof and does not close the gate.
+
+The installed Chromium test verified saved task usage with both settings
+explicitly enabled. The plugin `collect_statistics` default and absent-key
+fallback remain false, and no plugin repository was changed. The required
+release order remains: merge core, cut host `0.112.0` so its release workflow
+publishes SDK `0.12.0`; update plugin `go.sum` (`go mod tidy`), verify/package
+against SDK `0.12.0`, and release the plugin; then run the installed
+desktop/phone plus SQLite/PostgreSQL upgrade, concurrent refresh, recovery, and
+opt-out scenarios. No plugin default promotion or installed receipt is claimed
+here.

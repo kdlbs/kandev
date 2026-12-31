@@ -94,6 +94,10 @@ function seedLegacyFence(
     const metadata = JSON.parse(row.metadata);
     delete metadata.agent_delivery_recovery;
     delete metadata.last_agent_error;
+    // Keep the identity-less fence on the explicit Resume path. Startup silent
+    // restore owns identity-less restart fences, so mark this seeded incident as
+    // an interrupted startup round that the automatic recovery path skips.
+    metadata.startup_recovery = { phase: "interrupted" };
     db.prepare(
       "UPDATE task_sessions SET metadata = ?, state = 'WAITING_FOR_INPUT', error_message = '' WHERE id = ?",
     ).run(JSON.stringify(metadata), sessionId);

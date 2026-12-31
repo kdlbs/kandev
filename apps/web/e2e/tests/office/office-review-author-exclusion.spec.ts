@@ -1,19 +1,45 @@
 import { test, expect } from "../../fixtures/office-fixture";
-import { balancedExecutionProfileRouting } from "../../helpers/office-routing";
+import type { ApiClient } from "../../helpers/api-client";
 
 type RunRow = { id: string; task_id?: string; agent_profile_id: string; status: string };
 type StepEvents = NonNullable<
   Parameters<import("../../helpers/api-client").ApiClient["updateWorkflowStep"]>[1]["events"]
 >;
 
+async function providerProfile(apiClient: ApiClient, providerId: string): Promise<string> {
+  let profileId = "";
+  await expect
+    .poll(
+      async () => {
+        const { agents } = await apiClient.listAgents();
+        const agent = agents.find((candidate) => candidate.name === providerId);
+        if (!agent) return "";
+        const existing = agent.profiles.find((profile) => profile.model !== "");
+        if (existing) {
+          profileId = existing.id;
+          return profileId;
+        }
+        try {
+          const created = await apiClient.createAgentProfile(
+            agent.id,
+            `E2E ${providerId} author exclusion`,
+            { model: "mock-fast" },
+          );
+          profileId = created.id;
+          return profileId;
+        } catch {
+          return "";
+        }
+      },
+      { timeout: 30_000, message: `${providerId} profile never became available` },
+    )
+    .not.toBe("");
+  return profileId;
+}
+
 /**
- * REQ-OFFICE-REVIEW-AUTHOR-EXCL-002/004: with exclude_author_provider on the
- * Review seat action, the reviewer's run never launches on the provider that
- * did the task's work, and its run detail records the exclusion.
- *
- * Workspace order is claude-acp then codex-acp. Whichever provider the Work
- * run launched on (normally claude-acp; a launch failure can fall back), the
- * reviewer run must launch on the other one.
+ * With the Review step declaring exclude_author_provider, the reviewer's run
+ * never launches on the work-stage author provider and records the exclusion.
  */
 test.describe("Office reviewer author-provider exclusion", () => {
   test.beforeEach(async ({ apiClient, officeSeed }) => {
@@ -30,16 +56,29 @@ test.describe("Office reviewer author-provider exclusion", () => {
     apiClient,
     officeApi,
     officeSeed,
+    seedData,
   }) => {
     test.setTimeout(240_000);
     await backend.restart({ KANDEV_MOCK_PROVIDERS: "claude-acp,codex-acp" });
-    const routing = await balancedExecutionProfileRouting(
-      apiClient,
-      officeApi,
-      officeSeed.workspaceId,
-      ["claude-acp", "codex-acp"],
+    const claudeProfile = await providerProfile(apiClient, "claude-acp");
+    const codexProfile = await providerProfile(apiClient, "codex-acp");
+    const dynamicProfile = await apiClient.createDynamicAgentProfile(
+      `Author exclusion ${Date.now().toString(36)}`,
+      [
+        {
+          executionProfileId: claudeProfile,
+          enabled: true,
+          unclassifiedEnabled: false,
+          consecutiveFailureThreshold: 0,
+        },
+        {
+          executionProfileId: codexProfile,
+          enabled: true,
+          unclassifiedEnabled: false,
+          consecutiveFailureThreshold: 0,
+        },
+      ],
     );
-    await officeApi.updateRouting(officeSeed.workspaceId, routing);
 
     const { steps } = await apiClient.listWorkflowSteps(officeSeed.workflowId);
     const reviewStep = steps.find((s) => s.stage_type === "review");
@@ -50,54 +89,60 @@ test.describe("Office reviewer author-provider exclusion", () => {
         ? { ...action, config: { ...action.config, exclude_author_provider: true } }
         : action,
     );
-    await apiClient.updateWorkflowStep(reviewStep!.id, {
-      events: { ...originalEvents, on_enter: guardedOnEnter },
-    });
 
     try {
+      await apiClient.updateWorkflowStep(reviewStep!.id, {
+        events: { ...originalEvents, on_enter: guardedOnEnter },
+      });
       const ceo = (await officeApi.getAgent(officeSeed.agentId)) as {
         executor_preference?: string;
       };
+      await officeApi.updateAgent(officeSeed.agentId, { agent_profile_id: dynamicProfile.id });
       const reviewer = (await officeApi.createAgent(officeSeed.workspaceId, {
         name: "Exclusion Reviewer",
         role: "specialist",
         executor_preference: ceo.executor_preference,
+        agent_profile_id: dynamicProfile.id,
       })) as { id: string };
+      expect((await officeApi.getAgent(reviewer.id)).execution_agent_profile_id).toBe(
+        dynamicProfile.id,
+      );
 
       const task = (await officeApi.createTask(officeSeed.workspaceId, "Author exclusion", {
         workflow_id: officeSeed.workflowId,
       })) as { id: string };
       await officeApi.assignTask(task.id, officeSeed.agentId);
 
-      const finishedRoute = async (agentId: string) => {
+      const finishedRunFor = async (agentId: string) => {
         const { runs = [] } = (await officeApi.listRuns(officeSeed.workspaceId)) as {
           runs?: RunRow[];
         };
-        const run = runs.find(
-          (r) => r.task_id === task.id && r.agent_profile_id === agentId && r.status === "finished",
+        return runs.find(
+          (run) =>
+            run.task_id === task.id &&
+            run.agent_profile_id === agentId &&
+            run.status === "finished",
         );
-        if (!run) return undefined;
-        const { attempts } = await officeApi.listRouteAttempts(run.id);
-        const launched = attempts.find((a) => a.outcome === "launched");
-        return launched && { runId: run.id, providerId: launched.provider_id };
+      };
+      const sessionProfileFor = async (agentId: string) => {
+        const { sessions } = await apiClient.listTaskSessions(task.id);
+        return sessions.find((session) => session.agent_profile_id === agentId);
       };
 
-      // An attempt is marked launched before the agent starts. Wait for the
-      // Work run to finish before moving the task out of Work.
-      let author: string | undefined;
+      let authorProvider = "";
       await expect
         .poll(
           async () => {
-            author = (await finishedRoute(officeSeed.agentId))?.providerId;
-            return author;
+            const workRun = await finishedRunFor(officeSeed.agentId);
+            const workSession = await sessionProfileFor(officeSeed.agentId);
+            if (!workRun || workSession?.execution_profile_id !== claudeProfile) return "";
+            authorProvider = "claude-acp";
+            return authorProvider;
           },
-          { timeout: 40_000, message: "work run never finished with a launched provider" },
+          { timeout: 40_000, message: "work run never finished on the first candidate" },
         )
-        .toBeDefined();
-      const other = author === "claude-acp" ? "codex-acp" : "claude-acp";
+        .toBe("claude-acp");
 
-      // Entering Review seats the reviewer and queues its run. The move is
-      // refused while the Work session is still active, so retry until it lands.
       await expect
         .poll(
           async () => {
@@ -113,24 +158,30 @@ test.describe("Office reviewer author-provider exclusion", () => {
         )
         .toBe("moved");
 
-      let reviewRunId: string | undefined;
+      let reviewRunId = "";
       await expect
         .poll(
           async () => {
-            const route = await finishedRoute(reviewer.id);
-            reviewRunId = route?.runId;
-            return route?.providerId;
+            const reviewRun = await finishedRunFor(reviewer.id);
+            const reviewSession = await sessionProfileFor(reviewer.id);
+            if (!reviewRun || reviewSession?.execution_profile_id !== codexProfile) return "";
+            reviewRunId = reviewRun.id;
+            return reviewSession.execution_profile_id;
           },
-          { timeout: 120_000, message: "reviewer run never finished on the other provider" },
+          { timeout: 120_000, message: "reviewer run never finished on the non-author provider" },
         )
-        .toBe(other);
+        .toBe(codexProfile);
 
       await testPage.goto(`/office/agents/${reviewer.id}/runs/${reviewRunId}`);
       const events = testPage.getByTestId("events-log");
       await expect(events).toContainText("routing.author_exclusion", { timeout: 15_000 });
-      await expect(events).toContainText(`"author_provider_id":"${author}"`);
+      await expect(events).toContainText(`"author_provider_id":"${authorProvider}"`);
     } finally {
       await apiClient.updateWorkflowStep(reviewStep!.id, { events: originalEvents });
+      await officeApi
+        .updateAgent(officeSeed.agentId, { agent_profile_id: seedData.agentProfileId })
+        .catch(() => undefined);
+      await apiClient.deleteAgentProfile(dynamicProfile.id, true).catch(() => undefined);
     }
   });
 });

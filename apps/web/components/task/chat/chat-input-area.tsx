@@ -494,8 +494,13 @@ function blocksQueueAutoDelivery(
 }
 
 /** Offers Send now under the rule of the queue rows: not while delivery is blocked. */
-function withSendNow(props: ChatInputAreaProps, derived: ReturnType<typeof useChatInputDerived>) {
+function withSendNow(
+  props: ChatInputAreaProps,
+  derived: ReturnType<typeof useChatInputDerived>,
+  activeTurnId: string | null,
+) {
   const canSendNow =
+    Boolean(activeTurnId) &&
     !props.hostOwnsDelivery &&
     !blocksQueueAutoDelivery(props.panelState, derived) &&
     hasReplaceableTurn(props.panelState.session);
@@ -609,7 +614,12 @@ export function ChatInputArea(props: ChatInputAreaProps) {
   const keyboardDockStyle = useMobileKeyboardDockStyle();
   const [inputAreaRef, inputAreaHeight] = useMeasuredHeight<HTMLDivElement>();
   const disclosure = useComposerDisclosureContext();
-  const derived = withSendNow(props, useChatInputDerived(props));
+  const activeTurnId = useAppStore((state) =>
+    props.panelState.session
+      ? (state.turns.activeBySession[props.panelState.session.id] ?? null)
+      : null,
+  );
+  const derived = withSendNow(props, useChatInputDerived(props), activeTurnId);
   const dockedLayout = resolveDockedChatInputLayout({
     dockStyle: keyboardDockStyle,
     taskId: panelState.taskId,

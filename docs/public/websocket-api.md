@@ -502,6 +502,8 @@ success.
 
 Every browser queue read or mutation requires the exact `task_id`, `session_id`, and `session_incarnation_id` triplet. This applies to `message.queue.get`, `message.queue.add`, `message.queue.append`, `message.queue.cancel`, `message.queue.drain`, `message.queue.update`, `message.queue.remove`, `message.queue.merge`, `message.queue.reorder`, `message.queue.send_now`, `message.queue.auto_run.set`, and `message.queue.auto_merge.set`. The gateway authorizes the task/session pair and the queue layer compares the supplied incarnation before acting. A deleted or replaced session returns the same non-enumerating not-found response as an inaccessible session; the request is not redirected to a new session with the same textual ID and clients must not retry it against a freshly looked-up identity.
 
+`message.queue.send_now` accepts optional `expected_turn_id` for an exact `entry` request. When supplied, it must match the active turn before replacement and again under the cancellation guard. A mismatch returns `turn_changed` and leaves the entry queued, so a delayed request does not stop a successor turn.
+
 Ordinary `message.queue.add` admissions capture Auto-merge from one global value/revision snapshot and resolve its session override. An untouched session inherits the current install-wide value, ON by default. `message.queue.auto_merge.set` accepts required `enabled` and creates a persistent explicit override; later global changes no longer affect that session. Auto-merge includes both adjacent folding and sorted same-sender agent folding. There is no separate sorting action or policy tuple.
 
 With effective Auto-merge ON, an agent row with a non-empty sender task first tries the latest pending row from that sender across ordinary intervening rows. An incompatible or leased latest target does not permit searching older targets; protected lifecycle, workflow, server, and move-task rows bound the search. Every eligible source retains immediate-predecessor folding as the fallback, and user messages never move. Both paths use unchanged strict-source compatibility checks for task, model, plan mode, metadata, attachments, context files, and entity references; the context-file union is capped at 200 descriptors. A direct fold can succeed at or above capacity because it adds no row. Staged attachments at capacity are rejected before folding or claiming. A fold returns the surviving target's `entry_id`; a separate admission returns the new row's ID. OFF disables both paths.
@@ -1141,12 +1143,8 @@ Current lifecycle code broadcasts `session.turn.started` and `session.turn.compl
 `session.activity_changed` carries `task_id`, `session_id`,
 `foreground_activity`, and `active_subagent_count`. The activity is
 `generating` while the session is `RUNNING` and otherwise clears with the
-coarse lifecycle by default; background-work accounting does not expose a
-separate activity tier. When
-`KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF=true`, a persisted Claude
-Code session may instead expose `background` while its foreground has yielded
-and adapter-attested async subagent, background shell, or Monitor work remains
-active. Other providers remain coarse. The count is always an integer and is
+coarse lifecycle; background-work accounting does not expose a separate
+activity tier or relax prompt admission. The count is always an integer and is
 zero when no adapter-attested subagent is live for that session. Task lifecycle
 notifications expose the same count aggregated across the task's sessions as
 `active_subagent_count`. Count-only changes may emit
@@ -1284,3 +1282,13 @@ leases are attached, Kandev rejects the new request.
 The browser shows **Reconnecting** for an uncertain transport loss and retries attachment. A browser-reported `1005` or `1006`, graceful backend restart close `1001`, or backend transport close `4009` does not confirm that the language-server process exited. Close `4006` means the task-host process exited; the editor clears that generation's providers and diagnostics and offers **Retry**. Close `4010` means the task runtime stopped, so the editor ends the lease without reconnecting it. A backend restart releases leases, so the next connection starts a fresh process and repeats project analysis.
 
 Related guides: [Configuration](configuration.md), [Executors](executors.md), [Git Operations](git-operations.md), [Operations](operations.md), [Workflow Import / Export](workflow-import-export.md), and [Workflow Sync](workflow-sync.md).
+
+
+## Session activity compatibility
+
+Session records and `session.activity_changed` payloads include the optional legacy
+`supports_steering` boolean. It remains `false` or omitted after withdrawal of the
+Claude concurrent-input experiments; omitted and false have the same queue-first
+meaning. No client should treat the field as true or expect a steer action.
+Running input queues in submission order and drains once on normal completion,
+including with detached background work.

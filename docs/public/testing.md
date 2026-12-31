@@ -112,12 +112,13 @@ Projects in `apps/web/e2e/playwright.config.ts` are:
 
 | Project | Scope |
 |---|---|
-| `routing` | Office routing cases that restart the backend with distinct provider configuration |
+| `dynamic-routing` | Desktop multi-provider dynamic-routing, rollout, workflow, utility, and Office execution-profile specs that restart the backend with distinct provider configuration |
+| `dynamic-routing-mobile` | Pixel 5 dynamic-routing and Office execution-profile specs |
 | `chromium` | Main desktop-browser journeys |
 | `mobile-chrome` | Pixel 5 responsive browser journeys, not a native mobile app |
 | `containers` | Real Docker executor and Docker-hosted SSH target; selectable directly and skipped without Docker |
 
-The root `make test-e2e` target runs the managed runner once per declared project (`routing`, `auth`, `chromium`, `mobile-chrome`, `containers`), so it covers the same projects Playwright would run unscoped. The managed `pnpm e2e:run` command defaults to `chromium`; select another project explicitly.
+The root `make test-e2e` target runs the managed runner once per declared project (`dynamic-routing`, `dynamic-routing-mobile`, `auth`, `chromium`, `mobile-chrome`, `containers`), so it covers the same projects Playwright would run unscoped. The managed `pnpm e2e:run` command defaults to `chromium`; select another project explicitly.
 
 Run container-backed cases explicitly:
 

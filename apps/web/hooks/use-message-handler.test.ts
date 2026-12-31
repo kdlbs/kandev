@@ -29,6 +29,7 @@ const CONTEXT_DIRECTORY_PATH = "src/components";
 const storeState = vi.hoisted(() => ({
   current: {
     taskSessions: { items: {} as Record<string, unknown> },
+    turns: { activeBySession: {} as Record<string, string | null> },
     queue: { metaBySessionId: {} as Record<string, { count: number }> },
     addMessage: addMessageMock,
   },
@@ -55,6 +56,7 @@ const IMPROVE_HARNESS_CONTENT = "Review this session for durable harness improve
 beforeEach(() => {
   queueMock.mockResolvedValue(true);
   listTaskSessionsMock.mockResolvedValue({ sessions: [{ id: SESSION_ID }], total: 1 });
+  storeState.current.turns.activeBySession = {};
 });
 
 function makeState(overrides: Partial<AppState> = {}): AppState {
@@ -540,7 +542,7 @@ describe("useMessageHandler input routing", () => {
     getWebSocketClientMock.mockReturnValue({ request: vi.fn().mockResolvedValue(undefined) });
   });
 
-  it("sends directly for RUNNING background work despite another generating session", async () => {
+  it("queues for RUNNING background work", async () => {
     selectedSession("RUNNING", "background");
     const { result } = renderMessageHandler();
 
@@ -548,18 +550,16 @@ describe("useMessageHandler input routing", () => {
       await result.current.handleSendMessage(submit("follow up"));
     });
 
-    expect(getWebSocketClientMock().request).toHaveBeenCalledWith(
-      MESSAGE_ADD_ACTION,
-      expect.objectContaining({ session_id: SESSION_ID, content: "follow up" }),
-      10000,
+    expect(queueMock).toHaveBeenCalledWith(
+      expect.objectContaining({ taskId: TASK_ID, content: "follow up" }),
     );
-    expect(queueMock).not.toHaveBeenCalled();
+    expect(getWebSocketClientMock().request).not.toHaveBeenCalled();
   });
 
   it("reads the selected session at action time instead of capturing an earlier mode", async () => {
     selectedSession("RUNNING", "generating");
     const { result } = renderMessageHandler();
-    selectedSession("RUNNING", "background");
+    selectedSession("WAITING_FOR_INPUT");
 
     await act(async () => {
       await result.current.handleSendMessage(submit("fresh state"));
@@ -669,6 +669,9 @@ describe("useMessageHandler Send now", () => {
 
   async function sendNow(session: Record<string, unknown>, hasPendingClarification = false) {
     storeState.current.taskSessions.items = { [SESSION_ID]: session };
+    if (session.state === "RUNNING") {
+      storeState.current.turns.activeBySession[SESSION_ID] = "turn-1";
+    }
     const { result } = renderHook(() =>
       useMessageHandler({
         resolvedSessionId: SESSION_ID,
@@ -703,22 +706,54 @@ describe("useMessageHandler Send now", () => {
         planMode: true,
         attachments: [expect.objectContaining({ attachment_id: "image-1" })],
         sendNow: true,
+        expectedTurnId: "turn-1",
       }),
     );
     expect(getWebSocketClientMock().request).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { name: "idle", session: { state: "IDLE" } },
-    {
-      name: "background work",
-      session: { state: "RUNNING", foreground_activity: "background" },
-    },
-  ])("is an ordinary send with $name", async ({ session }) => {
-    await sendNow(session);
+  it("keeps A as the target when A ends and B starts during admission recovery", async () => {
+    storeState.current.taskSessions.items = { [SESSION_ID]: { state: "RUNNING" } };
+    const appState = storeState.current as unknown as AppState;
+    appState.turns.activeBySession[SESSION_ID] = "turn-before-admission";
+    const { result } = renderHook(() =>
+      useMessageHandler({
+        resolvedSessionId: SESSION_ID,
+        taskId: TASK_ID,
+        sessionModel: null,
+        activeModel: null,
+        planModeEnabled: false,
+        hasPendingClarification: false,
+      }),
+    );
+
+    await act(async () => {
+      const request = result.current.handleSendMessage({ message: "change course", sendNow: true });
+      storeState.current.taskSessions.items[SESSION_ID] = { state: "IDLE" };
+      appState.turns.activeBySession[SESSION_ID] = null;
+      storeState.current.taskSessions.items[SESSION_ID] = { state: "RUNNING" };
+      appState.turns.activeBySession[SESSION_ID] = "successor-turn";
+      await request;
+    });
+
+    expect(queueMock).toHaveBeenCalledWith(
+      expect.objectContaining({ sendNow: true, expectedTurnId: "turn-before-admission" }),
+    );
+  });
+
+  it("is an ordinary direct send while idle", async () => {
+    await sendNow({ state: "IDLE" });
 
     expect(queueMock).not.toHaveBeenCalled();
     expect(getWebSocketClientMock().request).toHaveBeenCalled();
+  });
+
+  it("keeps background work behind the queue", async () => {
+    await sendNow({ state: "RUNNING", foreground_activity: "background" });
+
+    expect(queueMock).toHaveBeenCalledOnce();
+    expect(queueMock.mock.calls[0][0].sendNow).toBeUndefined();
+    expect(getWebSocketClientMock().request).not.toHaveBeenCalled();
   });
 
   it.each([

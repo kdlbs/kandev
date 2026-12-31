@@ -2,7 +2,6 @@
 
 import { useCallback, useRef, useState, useEffect, useImperativeHandle } from "react";
 import type React from "react";
-import { useTranslation } from "react-i18next";
 import { useResizableInput } from "@/hooks/use-resizable-input";
 import { useChatInputState } from "./use-chat-input-state";
 import type { TipTapInputHandle } from "./tiptap-input";
@@ -46,10 +45,6 @@ type UseChatInputContainerParams = {
   recoveryDraftEditable?: boolean;
   executorUnavailable: boolean;
   isAgentBusy: boolean;
-  // supportsSteering is true when a send would be delivered into the running
-  // turn (mid-turn steering) instead of queued. Drives the composer's
-  // delivery-now affordance.
-  supportsSteering: boolean;
   /** True while a turn is running that Send now can replace. */
   canSendNow: boolean;
   hasAgentCommands: boolean;
@@ -120,16 +115,8 @@ function getInputPlaceholder(
   isAgentBusy: boolean,
   hasAgentCommands: boolean,
   isStarting: boolean,
-  steerPlaceholder: string | undefined,
 ): string {
   if (isStarting) return t("task:preparingWorkspace");
-  // The steer label wins over a caller-supplied placeholder: when a send would be
-  // delivered into the running turn, that is the one thing the operator most needs
-  // to know, and it must not be masked by a generic "Continue working…" prompt the
-  // task composer passes. It promises delivery, never that the agent will fold it.
-  // steerPlaceholder is set only when the session is steer-eligible, so this
-  // branch is inert for every non-steering composer.
-  if (steerPlaceholder) return steerPlaceholder;
   if (placeholder) return placeholder;
   if (isAgentBusy) return t("task:queueMoreInstructions");
   if (hasAgentCommands) return t("task:askToMakeChangesWithCommands");
@@ -182,7 +169,6 @@ function computeDerivedState(params: {
   placeholder: string | undefined;
   isAgentBusy: boolean;
   hasAgentCommands: boolean;
-  steerPlaceholder: string | undefined;
   canQueueWhileStarting: boolean;
 }) {
   const hasClarification = !!(params.pendingClarification && params.onClarificationResolved);
@@ -227,7 +213,6 @@ function computeDerivedState(params: {
     params.isAgentBusy,
     params.hasAgentCommands,
     startupSubmitDisabled,
-    params.steerPlaceholder,
   );
   return {
     isDisabled,
@@ -280,7 +265,7 @@ function useAutoExpandChange(handleChange: (value: string) => void, autoExpand: 
   );
 }
 
-/** The composer's two sends. Without a turn to replace both are the ordinary one. */
+/** The composer's two sends. Without a turn to replace both are ordinary sends. */
 function useSubmitActions({
   submitDisabled,
   canSendNow,
@@ -305,11 +290,9 @@ function useSubmitActions({
 
 /** Coordinates retained drafts, editor sizing, and session-specific submission guards. */
 export function useChatInputContainer(params: UseChatInputContainerParams) {
-  const { t } = useTranslation("chat");
   const { ref, sessionId, isSending, isStarting, isPreparingEnvironment, isMoving } = params;
   const { isFailed, needsRecovery, executorUnavailable, isAgentBusy, hasAgentCommands } = params;
   const recoveryDraftEditable = params.recoveryDraftEditable ?? false;
-  const { supportsSteering } = params;
   const { placeholder, pendingClarification, onClarificationResolved } = params;
   const { pendingCommentsByFile, showRequestChangesTooltip } = params;
 
@@ -378,7 +361,6 @@ export function useChatInputContainer(params: UseChatInputContainerParams) {
     placeholder,
     isAgentBusy,
     hasAgentCommands,
-    steerPlaceholder: supportsSteering ? t("chat:composerSteerPlaceholder") : undefined,
     canQueueWhileStarting: params.canQueueWhileStarting,
   });
 

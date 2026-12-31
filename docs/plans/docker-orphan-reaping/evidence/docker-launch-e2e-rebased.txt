@@ -1,0 +1,6 @@
+Docker launch E2E verification after rebasing onto main 7bf0bb7c590f
+
+Command: pnpm e2e:run --project containers tests/docker/docker-launch.spec.ts
+Working directory: apps/web
+Result: exit 0; 13 passed and 1 skipped (existing fixme) in 5.1 minutes, with a full build.
+"reaps processes whose parent has exited" passed.

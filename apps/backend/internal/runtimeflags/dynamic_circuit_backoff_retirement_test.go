@@ -68,8 +68,8 @@ func TestDynamicCircuitBackoffFlagIsRetiredAndStaleValuesAreInert(t *testing.T) 
 			if err != nil {
 				t.Fatalf("profiles.FeatureFlagDefaults: %v", err)
 			}
-			if got := defaults["dynamic_agent_routing"]; got != "false" {
-				t.Fatalf("dynamic agent routing default = %q in %s, want false", got, profile.name)
+			if got := defaults["dynamic_agent_routing"]; got != "true" {
+				t.Fatalf("dynamic agent routing default = %q in %s, want true", got, profile.name)
 			}
 			if _, ok := defaults["dynamic_circuit_backoff_escalation"]; ok {
 				t.Fatalf("retired flag remains in %s profile defaults", profile.name)

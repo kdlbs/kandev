@@ -18,20 +18,56 @@ func (r *ProfileExecutionResolver) profileCredentialBindingDescriptor(
 	ctx context.Context,
 	profile *agentsettingsmodels.AgentProfile,
 ) dynamic.CredentialBindingDescriptor {
-	descriptor := baseCredentialBindingDescriptor(profile)
-	if r == nil || r.profiles == nil || profile == nil || profile.Model == "" || r.modelProvider == nil {
-		return descriptor
+	if r == nil || r.profiles == nil || profile == nil {
+		return baseCredentialBindingDescriptor(profile)
 	}
 	agentName, err := r.agentNameForProfile(ctx, profile)
 	if err != nil || agentName == "" {
-		return descriptor
+		return baseCredentialBindingDescriptor(profile)
 	}
-	descriptor.ModelProvider = r.modelProvider(agentName, profile.Model)
+	effective := *profile
+	// The canonical family name is stable across database rebuilds; the
+	// profile's agent row ID is installation-local.
+	effective.AgentID = agentName
+	if strings.TrimSpace(effective.BillingType) == "" && r.billingType != nil {
+		effective.BillingType = strings.TrimSpace(r.billingType(agentName))
+	}
+	descriptor := baseCredentialBindingDescriptor(&effective)
+	if descriptor.AgentFamilyID != "" && profile.Model != "" && r.modelProvider != nil {
+		descriptor.ModelProvider = r.modelProvider(agentName, profile.Model)
+	}
 	return descriptor
 }
 
-func baseCredentialBindingDescriptor(profile *agentsettingsmodels.AgentProfile) dynamic.CredentialBindingDescriptor {
+// credentialOverrideEnvKeys are literal environment values that can change
+// which credential a profile uses. They cannot enter an opaque fingerprint,
+// so a profile carrying one stays on the conservative profile-scoped fallback.
+var credentialOverrideEnvKeys = map[string]struct{}{
+	"HOME": {}, "USERPROFILE": {}, "CLAUDE_CONFIG_DIR": {}, "CODEX_HOME": {},
+	"OMP_PROFILE": {}, "PI_PROFILE": {}, "PI_CONFIG_DIR": {},
+	"ANTHROPIC_API_KEY": {}, "ANTHROPIC_AUTH_TOKEN": {}, "CLAUDE_CODE_OAUTH_TOKEN": {},
+	"OPENAI_API_KEY": {}, "CODEX_API_KEY": {}, "COPILOT_GITHUB_TOKEN": {}, "CURSOR_API_KEY": {},
+}
+
+func hasUnverifiableCredentialEnv(profile *agentsettingsmodels.AgentProfile) bool {
 	if profile == nil {
+		return false
+	}
+	for _, envVar := range profile.EnvVars {
+		if strings.TrimSpace(envVar.SecretID) != "" || strings.TrimSpace(envVar.Value) == "" {
+			continue
+		}
+		key := strings.ToUpper(strings.TrimSpace(envVar.Key))
+		if _, ok := credentialOverrideEnvKeys[key]; ok || strings.HasSuffix(key, "_API_KEY") ||
+			strings.HasSuffix(key, "_AUTH_TOKEN") || strings.HasSuffix(key, "_OAUTH_TOKEN") {
+			return true
+		}
+	}
+	return false
+}
+
+func baseCredentialBindingDescriptor(profile *agentsettingsmodels.AgentProfile) dynamic.CredentialBindingDescriptor {
+	if profile == nil || hasUnverifiableCredentialEnv(profile) {
 		return dynamic.CredentialBindingDescriptor{}
 	}
 	descriptor := dynamic.CredentialBindingDescriptor{
@@ -40,6 +76,21 @@ func baseCredentialBindingDescriptor(profile *agentsettingsmodels.AgentProfile) 
 		AuthenticationMethod: strings.TrimSpace(profile.BillingType),
 		ExecutorNamespace:    "local",
 		AuthorizationScope:   "agent_runtime",
+	}
+	if strings.TrimSpace(profile.ProviderKind) == "openai-compatible" {
+		locator := strings.TrimSpace(profile.ProviderAPIKeySecretID)
+		if locator == "" {
+			locator = strings.TrimSpace(profile.ProviderAPIKeyWorkspaceSlotID)
+		}
+		if locator == "" {
+			return dynamic.CredentialBindingDescriptor{}
+		}
+		descriptor.CredentialSourceKind = "provider_secret"
+		descriptor.CredentialLocator = locator
+		if descriptor.AuthenticationMethod == "" {
+			descriptor.AuthenticationMethod = "api_key"
+		}
+		return descriptor
 	}
 	secretIDs := make([]string, 0, len(profile.EnvVars))
 	for _, envVar := range profile.EnvVars {

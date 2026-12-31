@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "A long queued message can now be read to its end: the arrow opens it, the queue scrolls through it, and its actions stay in view. On phones the opened message uses the full width."}

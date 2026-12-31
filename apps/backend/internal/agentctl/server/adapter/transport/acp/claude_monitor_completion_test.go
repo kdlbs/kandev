@@ -541,12 +541,11 @@ func TestClaudeMonitorTaskStopRejectsFailedOrUnmatched(t *testing.T) {
 }
 
 // @covers AC-AGENTS-BACKGROUND-WORK-002.1, AC-AGENTS-BACKGROUND-WORK-010.7
-func TestClaudeMonitorTaskStopAfterPromptHandoffPreservesSibling(t *testing.T) {
+func TestClaudeMonitorTaskStopAfterPromptEndPreservesSibling(t *testing.T) {
 	const sessionID = "native-session-1"
 	a := newClaudeMonitorTaskStopTestAdapter(t, claudeAgentID, sessionID)
 	registerClaudeMonitorTaskStopTestMonitor(t, a, sessionID, "monitor-stopped", "toolu_monitor_stopped")
 	sibling := registerClaudeMonitorTaskStopTestMonitor(t, a, sessionID, "monitor-sibling", "toolu_monitor_sibling")
-	a.protectActiveBackgroundWorkForHandoff(sessionID)
 	a.cancelPromptEndToolCalls(sessionID)
 	drainEvents(a)
 
@@ -558,11 +557,11 @@ func TestClaudeMonitorTaskStopAfterPromptHandoffPreservesSibling(t *testing.T) {
 
 	require.True(t, sibling.IsActiveMonitor())
 	a.mu.RLock()
-	stoppedProtected := a.isPromptHandoffToolProtectedLocked("toolu_monitor_stopped")
-	siblingProtected := a.isPromptHandoffToolProtectedLocked("toolu_monitor_sibling")
+	stoppedTracked := a.isTrackedMonitor(sessionID, "toolu_monitor_stopped")
+	siblingTracked := a.isTrackedMonitor(sessionID, "toolu_monitor_sibling")
 	a.mu.RUnlock()
-	require.False(t, stoppedProtected)
-	require.True(t, siblingProtected)
+	require.False(t, stoppedTracked)
+	require.True(t, siblingTracked)
 }
 
 // @covers AC-AGENTS-BACKGROUND-WORK-002.2, AC-AGENTS-BACKGROUND-WORK-010.7

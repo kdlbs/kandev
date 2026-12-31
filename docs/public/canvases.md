@@ -10,10 +10,12 @@ This guide explains how users and task agents create and manage isolated web-app
 
 ## Availability
 
-> [!EXPERIMENTAL]
-> Canvases are experimental and enabled by default in every shipped profile.
-
-To disable canvases, turn them off in **Settings > System > Feature Toggles** or set `KANDEV_FEATURES_CANVASES=false`. Restart Kandev after you change the toggle. Kandev registers canvas tools at startup. An existing off override still applies after upgrade.
+The **Canvases** installation switch is stable and enabled by default in every
+shipped profile under **Settings > System > Installation controls**. The canvas
+application runtime remains experimental. To disable canvases, turn the switch
+off or set `KANDEV_FEATURES_CANVASES=false`. Restart Kandev after you change the
+control. Kandev registers canvas tools at startup. An existing off override
+still applies after upgrade.
 
 With the flag off, Kandev does not expose canvas tools, routes, events, background work, or navigation. Database migrations can still exist, but Kandev does not read or change canvas data.
 

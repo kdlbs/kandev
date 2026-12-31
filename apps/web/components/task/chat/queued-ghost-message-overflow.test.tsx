@@ -319,6 +319,44 @@ describe("queued message rendered overflow measurement semantics", () => {
   });
 });
 
+describe("opened queued message", () => {
+  // @covers AC-UI-MESSAGE-QUEUE-MANAGEMENT-001.11
+  it("keeps a message open that fits only in the wider opened layout", () => {
+    geometry = (element) => {
+      const row = element.closest<HTMLElement>('[data-testid="queue-entry"]');
+      const opened = (row?.dataset.expanded ?? element.dataset.expanded) === EXPANDED_ATTRIBUTE;
+      return opened
+        ? { scrollHeight: 21, clientHeight: 21 }
+        : { scrollHeight: 444, clientHeight: 44 };
+    };
+    renderMessage("Please fix the login test");
+    fireEvent.click(screen.getByTestId(EXPAND_TEST_ID));
+    emitWindowResize();
+
+    expect(screen.getByTestId(PREVIEW_TEST_ID).getAttribute(EXPANDED_DATA_ATTRIBUTE)).toBe(
+      EXPANDED_ATTRIBUTE,
+    );
+    expect(screen.getByTestId(EXPAND_TEST_ID)).toBeTruthy();
+    expect(screen.getByTestId("queue-entry").style.height).toBe("");
+  });
+
+  // @covers AC-UI-MESSAGE-QUEUE-MANAGEMENT-001.12
+  it("brings the row back into view when it closes, not when it opens", () => {
+    const scrollIntoView = vi
+      .spyOn(HTMLElement.prototype, "scrollIntoView")
+      .mockImplementation(() => undefined);
+    geometry = () => ({ scrollHeight: 80, clientHeight: 44 });
+    renderMessage("x".repeat(120));
+
+    fireEvent.click(screen.getByTestId(EXPAND_TEST_ID));
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId(EXPAND_TEST_ID));
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+    expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByTestId("queue-entry"));
+  });
+});
+
 describe("queued message rendered overflow signals and fallbacks", () => {
   // @covers AC-UI-MESSAGE-QUEUE-MANAGEMENT-001.9
   it("remeasures from additive observer, window, and visual viewport signals", () => {

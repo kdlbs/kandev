@@ -52,16 +52,18 @@ step, so that a correction does not wait behind work that is already wrong.
   show the current one. A shortcut recorded over the active submit key shall leave that
   key to the ordinary send.
 - **AC-UI-COMPOSER-SEND-NOW-001.5:** The queue shall hold the message before the running
-  turn is stopped. When the turn cannot be replaced, the message shall stay in the queue,
-  the turn shall not be affected by it, and the person shall see that it is still queued
-  and why. When the queue refuses the message, the turn shall continue and the draft shall
-  stay in the composer.
+  turn is stopped. If another turn becomes active before replacement starts, the message
+  shall stay in the queue, that turn shall not be affected, and the person shall see that
+  the message is still queued and why. If ordinary delivery takes the entry after the old
+  turn ends, the message shall count as sent. When the queue refuses the message, the turn
+  shall continue and the draft shall stay in the composer.
 - **AC-UI-COMPOSER-SEND-NOW-001.6:** Without a replaceable turn there shall be no menu, and
   the shortcut shall do what the submit key does. This includes an idle or starting
   session, background work, a pending question, and a composer whose host delivers
   messages itself.
-- **AC-UI-COMPOSER-SEND-NOW-001.7:** When a plain send goes into the running turn instead of
-  the queue, the first choice shall say so. **Send now** shall still replace the turn.
+- **AC-UI-COMPOSER-SEND-NOW-001.7:** A normal send while a replaceable turn is running
+  shall add the message to the queue. The menu shall describe this choice as queueing;
+  **Send now** shall replace the active turn.
 - **AC-UI-COMPOSER-SEND-NOW-001.8:** Opening the menu by hovering shall leave the focus in
   the draft. On a phone the choices shall be at least 44 CSS pixels high and stay inside
   the screen. Plugin decorations of the send button shall keep their place and props.
@@ -69,8 +71,8 @@ step, so that a correction does not wait behind work that is already wrong.
 ## Out of scope
 
 - What replacing a turn does to the workflow step, the queue and Auto-run.
-- Delivery into the running turn. See [mid-turn steering](../../platform/requirements/mid-turn-steering.md)
-  and [explicit same-turn steering](../../platform/requirements/explicit-turn-steering.md).
+- Delivery of a composer message into the running turn. Other steering controls are outside
+  this change.
 - Remembering **Send now** as the default of the button.
 
 ## Related

@@ -7,7 +7,7 @@ requirements:
   - REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-003
   - REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004
 created: 2026-08-24
-updated: 2026-12-03
+updated: 2026-12-31
 owners:
   - cfl12
 ---
@@ -24,7 +24,7 @@ renders task-owned projections.
 
 | Requirement | Design sections |
 | --- | --- |
-| REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-001 | PR gate, initial prompt admission, error projection, recovery actions |
+| REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-001 | PR gate, initial prompt admission, error projection, recovery actions, contribution source fetch |
 | REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-002 | Error scope, durable session history, shared task surface |
 | REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-003 | Quick Chat retention amendment, retained response contract, recovery and navigation |
 | REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004 | Abandoned materialization recovery amendment |
@@ -137,6 +137,36 @@ The [agent recovery design](../../agents/system-design/session-recovery-failures
 owns the single recovery card and request-state composition. This extends the
 existing launch-card ownership to asynchronous bootstrap failures; it does not
 turn post-start provider errors into launch errors.
+
+### Contribution source fetch
+
+For `AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-001.13`, classify failures at the
+exact contribution fetch in the shared clone script and agentctl's fresh and
+retained materialization paths. Capture Git diagnostics privately in the C
+locale. Project only fixed messages for recognized status or diagnostic forms,
+including HTTP 504, credentials required, access denied, transport failure,
+and the local Git missing-ref diagnostic for the exact requested ref. Use a
+neutral message for ambiguous evidence. HTTP 404, a stale local ref, and
+remote-supplied prose do not establish branch absence. Caller cancellation
+continues through the existing cancellation path. An internal fetch deadline
+can establish a timeout. Classification does not add a remote probe.
+
+The generated prepare fragment emits one allowlisted failure reason on stderr
+and exits unsuccessfully before checkout. Keep Git output out of script trace,
+prepare progress and command errors. Kubernetes recognizes the managed
+diagnostic on a failed prepare and supplies its fixed detail to launch failure
+handling. Agentctl replies with the fixed detail and an optional internal reason
+in the existing materialization error response. The client allowlists that
+reason. An older client can display the safe message and an older helper can
+continue returning the generic error. Preserve temporary clone cleanup and
+attach rollback.
+
+Carry the detail through the existing preparation and launch recovery surfaces.
+Git credential failures use workspace recovery and do not enter agent provider
+authentication recovery. Continue verifying the pinned source head after a
+successful fetch under the [contribution checkout contract](remote-contribution-tasks.md).
+The generated-branch [history warning](../../executors/system-design/repository-branch-resolution.md#best-effort-history-expansion)
+uses a separate success path. See the [fix package](../../../plans/contribution-fetch-diagnostics-6531/plan.md).
 
 ### Existing prompt contract
 

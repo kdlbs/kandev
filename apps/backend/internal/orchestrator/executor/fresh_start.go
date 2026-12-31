@@ -29,8 +29,6 @@ func (e *Executor) routeFreshStartFailure(
 		return false, safe
 	}
 	handled = e.onAgentStartFailed != nil && e.onAgentStartFailed(ctx, taskID, sessionID, id, err, true)
-	if e.onAgentProcessStartFailed != nil {
-		e.onAgentProcessStartFailed(ctx, taskID, sessionID, id, err)
-	}
+	e.notifyAgentProcessStartFailed(ctx, taskID, sessionID, id, err)
 	return handled, true
 }

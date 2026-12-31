@@ -18,8 +18,16 @@ type keywordObservation struct {
 	generation uint64
 }
 
+func (s *Service) keywordContextEnabled() bool {
+	return s.profileExecutionResolver != nil && s.profileExecutionResolver.Enabled()
+}
+
+func (s *Service) keywordContextEligible(data watcher.AgentEventData) bool {
+	return s.keywordContextEnabled() && dynamicPreResultSafe(data)
+}
+
 func (s *Service) previousKeywordHistory(sessionID string) []keywordObservation {
-	if !s.config.ProviderKeywordContext {
+	if !s.keywordContextEnabled() {
 		s.clearKeywordFailureHistory(sessionID)
 		return nil
 	}
@@ -46,7 +54,7 @@ func (s *Service) clearKeywordFailureHistory(sessionID string) {
 }
 
 func (s *Service) refineKeywordFailure(ctx context.Context, data watcher.AgentEventData, failure *routingerr.Error) *routingerr.Error {
-	if !s.config.ProviderKeywordContext || failure == nil || failure.Keyword == nil || !hasSemanticProviderDiagnostic(data) || !dynamicPreResultSafe(data) {
+	if !s.keywordContextEligible(data) || failure == nil || failure.Keyword == nil || !hasSemanticProviderDiagnostic(data) {
 		return failure
 	}
 	c := failure.Keyword.Context
@@ -143,7 +151,7 @@ func consecutiveKeywordCount(history []keywordObservation, current keywordObserv
 }
 
 func (s *Service) classifyKanbanFailure(data watcher.AgentEventData) *routingerr.Error {
-	if !s.config.ProviderKeywordContext {
+	if !s.keywordContextEligible(data) {
 		return classifyKanbanFailure(data)
 	}
 	context := routingerr.KeywordContext{Enabled: true}

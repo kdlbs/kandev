@@ -121,6 +121,7 @@ func (c *Controller) UpdateUserSettings(ctx context.Context, req dto.UpdateUserS
 		UnreadDivider:                     req.UnreadDivider,
 		UnreadTaskDot:                     req.UnreadTaskDot,
 		UnreadTaskDotHideDelaySeconds:     req.UnreadTaskDotHideDelaySeconds,
+		ShowMediumPriorityIcon:            req.ShowMediumPriorityIcon,
 		AgentGeneratedTaskTitles:          req.AgentGeneratedTaskTitles,
 		PromptSuggestions:                 req.PromptSuggestions,
 		AutoFocusNewTasks:                 req.AutoFocusNewTasks,

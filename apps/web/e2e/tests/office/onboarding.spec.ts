@@ -43,14 +43,6 @@ test.describe("Onboarding", () => {
       testPage.getByRole("heading", { name: "Set up your Office workspace" }),
     ).toBeVisible();
     await testPage.getByRole("button", { name: /next/i }).click();
-    await expect(
-      testPage.getByRole("heading", { name: "Setup tier agent profiles" }),
-    ).toBeVisible();
-    await expect(testPage.getByText("Agent tier profiles")).toBeVisible();
-    await expect(testPage.getByRole("button", { name: "Frontier tier usage" })).toBeVisible();
-    await expect(testPage.getByRole("button", { name: "Balanced tier usage" })).toBeVisible();
-    await expect(testPage.getByRole("button", { name: "Economy tier usage" })).toBeVisible();
-    await testPage.getByRole("button", { name: /next/i }).click();
 
     await expect(
       testPage.getByRole("heading", { name: "Create your coordinator agent" }),
@@ -130,7 +122,7 @@ test.describe("Onboarding", () => {
     await testPage.getByRole("button", { name: /next/i }).click();
 
     await expect(
-      testPage.getByRole("heading", { name: "Setup tier agent profiles" }),
+      testPage.getByRole("heading", { name: "Create your coordinator agent" }),
     ).toBeVisible();
     await testPage.getByRole("button", { name: /Create a new CLI profile/i }).click();
 
@@ -140,11 +132,6 @@ test.describe("Onboarding", () => {
     await testPage.getByLabel("Profile name").fill(profileName);
     await testPage.getByRole("button", { name: "Create profile" }).click();
     await expect(testPage.getByRole("button", { name: /Create a new CLI profile/i })).toBeVisible();
-    await testPage.getByRole("button", { name: /next/i }).click();
-
-    await expect(
-      testPage.getByRole("heading", { name: "Create your coordinator agent" }),
-    ).toBeVisible();
     await expect(testPage.getByTestId("agent-profile-selector")).toContainText(profileName);
     await testPage.getByRole("button", { name: /next/i }).click();
 
@@ -209,25 +196,19 @@ test.describe("Onboarding", () => {
     await testPage.getByLabel("Workspace name").fill("UI Second Workspace");
     await testPage.getByRole("button", { name: /next/i }).click();
 
-    // Step 2: tier profiles
-    await expect(
-      testPage.getByRole("heading", { name: "Setup tier agent profiles" }),
-    ).toBeVisible();
-    await testPage.getByRole("button", { name: /next/i }).click();
-
-    // Step 3: Agent
+    // Step 2: Agent
     await expect(
       testPage.getByRole("heading", { name: "Create your coordinator agent" }),
     ).toBeVisible();
     await testPage.getByRole("button", { name: /next/i }).click();
 
-    // Step 4: Task (skip)
+    // Step 3: Task (skip)
     await expect(
       testPage.getByRole("heading", { name: "Give your CEO something to do" }),
     ).toBeVisible();
     await testPage.getByRole("button", { name: /skip/i }).click();
 
-    // Step 5: Review
+    // Step 4: Review
     await expect(testPage.getByRole("heading", { name: "Review and launch" })).toBeVisible();
     await expect(testPage.getByText("UI Second Workspace")).toBeVisible();
 

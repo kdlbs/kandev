@@ -4,8 +4,6 @@ export type ComposerSendNowProps = {
   /** Like a submit, but replaces a running turn instead of waiting for it. */
   handleSendNowWithReset: () => void;
   canSendNow: boolean;
-  /** A plain send goes into the running turn instead of the queue. */
-  supportsSteering: boolean;
 };
 
 export type ComposerSubmitKeys = { onSubmit: () => void; onSendNow: () => void };
@@ -36,9 +34,7 @@ export function composerSubmitHandlers(
       onSubmit: canSubmit ? submitWithSuggestion : refused,
       onRefusedSubmit: refusal,
       sendNow:
-        p.canSendNow && canSubmit && hasContent
-          ? { onSendNow: handleSendNowWithReset, steering: p.supportsSteering }
-          : undefined,
+        p.canSendNow && canSubmit && hasContent ? { onSendNow: handleSendNowWithReset } : undefined,
     },
   };
 }

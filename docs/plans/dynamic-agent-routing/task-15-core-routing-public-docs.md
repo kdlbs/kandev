@@ -5,7 +5,14 @@ status: in_progress
 wave: 10
 depends_on: ["08-dynamic-profile-settings", "09-routed-chat-presentation", "10-office-routing-handoff"]
 plan: "plan.md"
-spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
+requirements:
+  - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
+acceptance_criteria:
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.24
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.26
+system_design:
+  - ../../specs/agents/system-design/dynamic-agent-routing-01.md
+  - ../../specs/agents/system-design/dynamic-agent-routing-02.md
 ---
 
 # Task 15: Core routing public docs

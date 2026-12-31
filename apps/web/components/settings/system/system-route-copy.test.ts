@@ -94,12 +94,25 @@ afterEach(() => {
  * An i18n migration must not change copy. This table is the check that says so
  * for all nine, not just the one route that happened to have an e2e assertion.
  */
-const ROUTE_COPY: Array<{ route: string; titleKey: string; title: string; description: string }> = [
+const ROUTE_COPY: Array<{
+  route: string;
+  titleKey: string;
+  title: string;
+  description: string;
+  descriptionKey?: string;
+}> = [
   {
     route: "status",
     titleKey: "common:status",
     title: "Status",
     description: "Health checks, disk usage, and version summary.",
+  },
+  {
+    route: "installation-controls",
+    titleKey: "system:navInstallationControls",
+    title: "Installation controls",
+    description: "Permanent installation policy for authentication, SSH, and canvases.",
+    descriptionKey: "system:installationControlsPageDescription",
   },
   {
     route: "feature-toggles",
@@ -149,14 +162,18 @@ const ROUTE_COPY: Array<{ route: string; titleKey: string; title: string; descri
 ];
 
 describe("System route headers keep their pre-migration English", () => {
-  it.each(ROUTE_COPY)("$route", ({ titleKey, title, description }) => {
-    expect(t(titleKey)).toBe(title);
-    const descriptionKey =
-      titleKey === "system:navLogs"
-        ? "settings:logsPageDescription"
-        : `system:${camelRoute(title)}PageDescription`;
-    expect(t(descriptionKey)).toBe(description);
-  });
+  it.each(ROUTE_COPY)(
+    "$route",
+    ({ titleKey, title, description, descriptionKey: exactDescriptionKey }) => {
+      expect(t(titleKey)).toBe(title);
+      const descriptionKey =
+        exactDescriptionKey ??
+        (titleKey === "system:navLogs"
+          ? "settings:logsPageDescription"
+          : `system:${camelRoute(title)}PageDescription`);
+      expect(t(descriptionKey)).toBe(description);
+    },
+  );
 
   /**
    * Backups is separate: its description interpolates the SQL statement and the

@@ -3,6 +3,9 @@ package controller
 import (
 	"context"
 	"errors"
+
+	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/settings/models"
 )
 
 // ErrAccountBlockReleaseUnavailable means the runtime that holds dynamic
@@ -16,9 +19,36 @@ type AccountBlockReleaser interface {
 	ReleaseAccountBlock(ctx context.Context, executionProfileID string) (bool, error)
 }
 
+// AccountBlockStateReader reports the live account-block hold for a concrete
+// execution profile. The second result is false when runtime state is
+// unavailable, which callers must distinguish from a clear profile.
+type AccountBlockStateReader interface {
+	AccountBlockHeld(executionProfileID string) (bool, bool)
+}
+
 // SetAccountBlockReleaser injects the runtime release seam.
 func (c *Controller) SetAccountBlockReleaser(releaser AccountBlockReleaser) {
 	c.accountBlockReleaser = releaser
+	if reader, ok := releaser.(AccountBlockStateReader); ok {
+		c.accountBlockStateReader = reader
+	}
+}
+
+// SetAccountBlockStateReader injects the read-only hold projection seam.
+func (c *Controller) SetAccountBlockStateReader(reader AccountBlockStateReader) {
+	c.accountBlockStateReader = reader
+}
+
+func (c *Controller) accountBlockHeld(profile *models.AgentProfile) *bool {
+	if c == nil || c.accountBlockStateReader == nil || profile == nil ||
+		profile.WorkspaceID != "" || profile.AgentID == agents.DynamicAgentID {
+		return nil
+	}
+	held, known := c.accountBlockStateReader.AccountBlockHeld(profile.ID)
+	if !known {
+		return nil
+	}
+	return &held
 }
 
 // ReleaseAccountBlock is the owner's release of an account-blocked execution

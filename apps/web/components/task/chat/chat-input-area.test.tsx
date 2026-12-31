@@ -14,8 +14,10 @@ let mockProceedStepName: string | null = null;
 let mockQueuePopulated = false;
 
 const mockState = {
+  auth: { mode: "disabled", authenticated: true },
   system: { metrics: null },
   connection: { status: "connected" },
+  turns: { activeBySession: { "session-1": "turn-1" } },
   environmentFreshnessBySession: {},
   environmentApplyPending: {},
   taskSessions: { items: {} as Record<string, unknown> },
@@ -213,14 +215,13 @@ function composerPanelState(overrides = {}) {
   return {
     ...panelState(),
     hasPendingClarification: true,
-    session: { state: "WAITING_FOR_INPUT", pending_action: "clarification" },
+    session: { id: "session-1", state: "WAITING_FOR_INPUT", pending_action: "clarification" },
     task: { id: "task-1", title: "Task" },
     taskDescription: "Task description",
     needsRecovery: false,
     planModeAvailable: true,
     mcpServers: [],
     mcpAttachmentHistory: [],
-    supportsSteering: false,
     isStarting: false,
     isQueueReady: true,
     inputMode: "direct",
@@ -307,13 +308,18 @@ it.each([
 
 // @covers AC-UI-COMPOSER-SEND-NOW-001.6
 it.each([
-  { name: "a running turn", expected: true },
+  { name: "a running turn", session: { id: "session-1", state: "RUNNING" }, expected: true },
   { name: "an idle session", session: { state: "WAITING_FOR_INPUT" }, expected: false },
   { name: "a pending question", pending: true, expected: false },
   { name: "a host with its own delivery", hostOwnsDelivery: true, expected: false },
 ])(
   "offers Send now for $name: $expected",
-  ({ session = { state: "RUNNING" }, pending = false, hostOwnsDelivery = false, expected }) => {
+  ({
+    session = { id: "session-1", state: "RUNNING" },
+    pending = false,
+    hostOwnsDelivery = false,
+    expected,
+  }) => {
     render(composerElement({ session, hasPendingClarification: pending }, hostOwnsDelivery));
 
     expect(screen.getByRole("textbox", { name: "Draft" }).dataset.sendNow).toBe(String(expected));

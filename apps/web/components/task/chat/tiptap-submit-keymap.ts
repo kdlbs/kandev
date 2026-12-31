@@ -1,8 +1,12 @@
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { KeyboardShortcut } from "@/lib/keyboard/constants";
+import {
+  getShortcut,
+  validSendNowShortcut,
+  type StoredShortcutOverrides,
+} from "@/lib/keyboard/shortcut-overrides";
 import { matchesShortcut } from "@/lib/keyboard/utils";
-import { getShortcut, type StoredShortcutOverrides } from "@/lib/keyboard/shortcut-overrides";
 import { submitWithPromptSuggestion } from "./tiptap-prompt-suggestion";
 
 export type SubmitShortcutDecision = "consume-noop" | "submit" | "defer";
@@ -54,6 +58,7 @@ export function isSendNowKey(
   shortcut: KeyboardShortcut,
   submitKey: "enter" | "cmd_enter",
 ): boolean {
+  if (!validSendNowShortcut(shortcut)) return false;
   const { code, metaKey, ctrlKey, altKey, shiftKey } = event;
   // An IME reports `key` as "Process" while composing, as isSubmitModEnter explains.
   const key = isEnterKey(event) ? "Enter" : event.key;

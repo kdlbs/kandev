@@ -5,6 +5,19 @@ const upgradeRun = ["upgrade-desktop", "upgrade-mobile"].includes(
   process.env.KANDEV_UPGRADE_PROJECT ?? "",
 );
 
+const dynamicRoutingDesktopSpecs = [
+  /task\/dynamic-agent-routing\.spec\.ts/,
+  /task\/dynamic-agent-routing-rollout\.spec\.ts/,
+  /workflow\/dynamic-agent-profile\.spec\.ts/,
+  /settings\/dynamic-utility-profile\.spec\.ts/,
+  /office\/dynamic-agent-execution-profile\.spec\.ts/,
+];
+const dynamicRoutingMobileSpecs = [
+  /task\/mobile-dynamic-agent-routing\.spec\.ts/,
+  /office\/mobile-dynamic-agent-execution-profile\.spec\.ts/,
+];
+const dynamicRoutingAllSpecs = [...dynamicRoutingDesktopSpecs, ...dynamicRoutingMobileSpecs];
+
 export default defineConfig({
   testDir: "./tests",
   // `fullyParallel: true` keeps direct local `--shard=N/M` runs at test level.
@@ -17,13 +30,9 @@ export default defineConfig({
   // backend). `fullyParallel: true` alone does not introduce intra-shard
   // parallelism unless workers > 1.
   //
-  // Isolation strategy: office-routing-* specs are gathered into their own
-  // Playwright project (see below) so the worker-scoped backend env
-  // (KANDEV_MOCK_PROVIDERS, KANDEV_PROVIDER_FAILURES) that those specs
-  // restart with cannot leak into specs that count agents or read the
-  // topbar agent name. Each routing spec restarts the backend back to
-  // baseline in `afterAll` (see backend.restart() — no args = revert to
-  // the fixture's baseline env snapshot).
+  // Isolation strategy: multi-provider dynamic-routing specs run in dedicated
+  // projects so the worker-scoped backend env overrides they restart with
+  // cannot leak into specs that count agents or read the active-agent label.
   fullyParallel: true,
   forbidOnly: CI,
   failOnFlakyTests: !CI || process.env.E2E_FAIL_ON_FLAKY === "1",
@@ -60,16 +69,14 @@ export default defineConfig({
         ]
       : []),
     {
-      // The office-routing-* specs call `backend.restart()` with
-      // KANDEV_MOCK_PROVIDERS, which permanently mutates the backend's
-      // env for the lifetime of the worker (and registers extra
-      // canonical providers). Run them in their own project so that
-      // pollution can never leak into specs that count agents or read
-      // the topbar agent name — see CLAUDE.md's note on
-      // KANDEV_MOCK_PROVIDERS for the underlying invariant.
-      name: "routing",
-      testMatch: /office-routing-.*\.spec\.ts/,
+      name: "dynamic-routing",
+      testMatch: dynamicRoutingDesktopSpecs,
       use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "dynamic-routing-mobile",
+      testMatch: dynamicRoutingMobileSpecs,
+      use: { ...devices["Pixel 5"] },
     },
     {
       // Opt-in authentication specs restart the worker's backend with
@@ -131,7 +138,7 @@ export default defineConfig({
         /kubernetes\/.*\.spec\.ts/,
         /kubernetes-compat\/.*\.spec\.ts/,
         /git\/turn-changed-files-executors\.spec\.ts/,
-        /office-routing-.*\.spec\.ts/,
+        ...dynamicRoutingAllSpecs,
         // Auth specs run in the dedicated `auth` project (see above).
         /auth\/.*\.spec\.ts/,
         /settings\/first-profile-capability-discovery\.spec\.ts/,
@@ -153,6 +160,7 @@ export default defineConfig({
         /settings\/mobile-first-profile-capability-discovery\.spec\.ts/,
         /settings\/mobile-agent-setup-readiness\.spec\.ts/,
         /task\/mobile-create-task-agent-setup\.spec\.ts/,
+        ...dynamicRoutingAllSpecs,
       ],
       use: { ...devices["Pixel 5"] },
     },

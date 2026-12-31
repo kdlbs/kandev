@@ -17,7 +17,7 @@ func (r *ProfileExecutionResolver) SetKeywordCredentialBindingResolver(resolve f
 }
 
 func (r *ProfileExecutionResolver) keywordCredentialBinding(ctx context.Context, sessionID string, profile *agentsettingsmodels.AgentProfile) dynamic.CredentialBindingDescriptor {
-	if profile == nil || sessionID == "" || !r.keywordContextEnabled.Load() || r.keywordBindingResolver == nil {
+	if profile == nil || sessionID == "" || !r.enabled.Load() || r.keywordBindingResolver == nil {
 		return dynamic.CredentialBindingDescriptor{}
 	}
 	name, err := r.agentNameForProfile(ctx, profile)
@@ -25,7 +25,8 @@ func (r *ProfileExecutionResolver) keywordCredentialBinding(ctx context.Context,
 		return dynamic.CredentialBindingDescriptor{}
 	}
 	binding := r.keywordBindingResolver(ctx, sessionID, profile, name)
-	if binding.AgentFamilyID != profile.AgentID || strings.TrimSpace(binding.CredentialLocator) == "" ||
+	if (binding.AgentFamilyID != name && binding.AgentFamilyID != profile.AgentID) ||
+		strings.TrimSpace(binding.CredentialLocator) == "" ||
 		strings.TrimSpace(binding.ExecutorNamespace) == "" ||
 		(binding.AuthenticationMethod != "subscription" && binding.AuthenticationMethod != "api_key") {
 		return dynamic.CredentialBindingDescriptor{}
@@ -47,7 +48,7 @@ func (r *ProfileExecutionResolver) populateKeywordCandidate(ctx context.Context,
 // Missing billing or credential evidence cannot establish account scope.
 func (r *ProfileExecutionResolver) ProviderKeywordContext(ctx context.Context, profileID string, sessionIDs ...string) routingerr.KeywordContext {
 	var result routingerr.KeywordContext
-	if r == nil || r.profiles == nil || !r.keywordContextEnabled.Load() {
+	if r == nil || r.profiles == nil || !r.enabled.Load() {
 		return result
 	}
 	profile, err := r.profiles.GetAgentProfile(ctx, profileID)

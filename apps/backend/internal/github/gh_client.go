@@ -345,9 +345,10 @@ type ghIssue struct {
 }
 
 type ghPRBase struct {
-	SHA  string `json:"sha"`
-	Ref  string `json:"ref"`
-	Repo struct {
+	SHA    string `json:"sha"`
+	Ref    string `json:"ref"`
+	Locked bool   `json:"locked"`
+	Repo   struct {
 		ID    int64  `json:"id"`
 		Name  string `json:"name"`
 		Owner struct {
@@ -386,7 +387,7 @@ func (c *GHClient) GetPR(ctx context.Context, owner, repo string, number int) (*
 	pr.ObservedAt = observedAt
 	pr.baseEvidenceUnavailable = true
 	baseJSON, err := c.run(ctx, "api", fmt.Sprintf("repos/%s/%s/pulls/%d", owner, repo, number), "--jq",
-		"{sha: .base.sha, ref: .base.ref, repo: {id: .base.repo.id, name: .base.repo.name, owner: .base.repo.owner}}")
+		"{sha: .base.sha, ref: .base.ref, locked: .locked, repo: {id: .base.repo.id, name: .base.repo.name, owner: .base.repo.owner}}")
 	if err != nil {
 		if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, fmt.Errorf("get PR #%d base SHA: %w", number, err)
@@ -401,6 +402,7 @@ func (c *GHClient) GetPR(ctx context.Context, owner, repo string, number int) (*
 	}
 	pr.BaseSHA = strings.TrimSpace(base.SHA)
 	pr.BaseBranch = strings.TrimSpace(base.Ref)
+	pr.Locked = base.Locked
 	pr.BaseRepoID = base.Repo.ID
 	pr.BaseRepoOwner = strings.TrimSpace(base.Repo.Owner.Login)
 	pr.BaseRepoName = strings.TrimSpace(base.Repo.Name)

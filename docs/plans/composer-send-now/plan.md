@@ -23,32 +23,36 @@ in a menu on the send button and with a shortcut, in one vertical change of the 
 
 - The menu on the send button of every composer, for mouse, touch and keyboard.
 - The shortcut **Send Message Now**, its settings row and its display in the menu.
-- Queue admission followed by the replacement of the running turn, with feedback when the
-  second step fails.
+- Queue admission followed by turn-fenced replacement, with feedback when the second step
+  fails or the active turn changes.
 - Texts in every supported locale and paragraphs in the public docs.
 
 ### Out of scope
 
-- Server, protocol and queue rules. Both operations exist.
-- What a click does. It keeps queueing, or goes into the running turn with mid-turn steering.
+- Queue storage and replacement rules. The existing queue operation owns these rules.
+- Delivery of composer messages into the running turn.
 - The queue rows and their **Send Now**.
 
 ## Technical approach
 
 **Delivery.** The composer payload gets `sendNow`. `useMessageHandler` admits such a message
 to the queue while a turn can be replaced. `useQueueAdmissionAction` then sends the entry that
-the server named, through the existing `message.queue.send_now`. The draft is settled by the
-admission, so a failed second step leaves an ordinary queued message and a notice.
+the server named, through `message.queue.send_now`, with the turn id captured at submit time.
+The backend checks this id before replacement and again under the cancellation guard. The
+draft is settled by admission, so a failed second step leaves a queued entry and a notice if
+the entry is still pending; normal queue delivery can win if the old turn ends first.
 
-**Availability.** `hasReplaceableTurn` reads the session. `ChatInputArea` adds the rule that
-already disables **Send Now** on the queue rows, and leaves out hosts with their own delivery.
+**Availability.** `hasReplaceableTurn` reads the session. `ChatInputArea` also requires the
+active turn id and applies the rule that already disables **Send Now** on queue rows. It
+leaves out hosts with their own delivery.
 
 **Menu.** `send-options-menu.tsx` combines the shared dropdown menu with the hover and
 long-press helpers of the button that moves a task to the next step. The button keeps its
 click, and its plugin decoration keeps its place.
 
 **Shortcut.** `SEND_NOW` joins the configurable shortcuts. The editor plugin that catches
-Ctrl/Cmd+Enter handles it, so it also works during IME composition.
+Ctrl/Cmd+Enter handles it, so it also works during IME composition. The recorder, stored
+override reader and keymap reject printable shortcuts that could submit while the person types.
 
 ## ASCII UI preview
 
@@ -81,15 +85,6 @@ AC-UI-COMPOSER-SEND-NOW-001.1 and AC-UI-COMPOSER-SEND-NOW-001.8.
  +------------------------------------+
 ```
 
-UI-03. The first choice while a click goes into the running turn. Covers
-AC-UI-COMPOSER-SEND-NOW-001.7.
-
-```text
- | (>) Add to running turn            |
- |     Delivered without stopping     |
- |     the agent.                     |
-```
-
 Required: the menu stands above the button and never covers it, each choice has one line
 that says what happens to the running turn, and rows on a phone are at least 44px high.
 
@@ -97,7 +92,7 @@ that says what happens to the running turn, and rows on a phone are at least 44p
 
 | Criterion | Evidence |
 | --- | --- |
-| 001.1, 001.2, 001.7 | `send-options-menu.test.tsx` |
+| 001.1, 001.2, 001.7 | `send-options-menu.test.tsx`, `use-message-handler.test.ts` |
 | 001.3 | `use-message-handler.test.ts`, `use-queue-send-now.test.ts` |
 | 001.4 | `use-tiptap-editor.test.ts`, `shortcut-overrides.test.ts` |
 | 001.5 | `use-queue-send-now.test.ts` |
@@ -111,15 +106,18 @@ that says what happens to the running turn, and rows on a phone are at least 44p
 | 001.1 to 001.6 | `composer-send-now.spec.ts` (`chromium`) |
 | 001.1, 001.2, 001.8 | `mobile-composer-send-now.spec.ts` (`mobile-chrome`) |
 | 001.4 | `keyboard-shortcuts.spec.ts` (`chromium`) for the settings row |
-| 001.7 | `mid-turn-steering.spec.ts` (`chromium`) |
+| 001.7 | `mid-turn-steering.spec.ts` (`chromium`) for queue-first delivery |
 
-The existing queue, steering, focus and IME tests stay as controls.
+The existing queue, focus and IME tests stay as controls.
 
 ## Work orders
 
 - [x] [Task 01: Add Send now to the composer](task-01-composer-send-now.md)
 
 ## Verification results
+
+The results below describe the initial implementation before the latest `main` merge.
+Current fixup checks are recorded in the task work order and the Kandev task plan.
 
 - 6,713 web tests passed, with typecheck, lint and locale checks.
 - Seven new browser tests passed, six on desktop and one on the emulated phone. The hover

@@ -27,10 +27,11 @@ If the refresh fails, select **Retry** in the conversation pane.
 
 ## Find pull requests that need attention
 
-> [!EXPERIMENTAL]
-> The production profile disables Inbox by default. To enable it, see [runtime feature toggles](configuration.md#runtime-feature-toggles).
+Inbox is enabled by default in production, development and E2E. An explicit
+saved or environment opt-out hides Inbox and its routes after restart while
+history stays intact; see [runtime feature toggles](configuration.md#runtime-feature-toggles).
 
-If `features.needsYouInbox` is enabled, open **Inbox > Needs you** to see **Questions** and **Pull requests** for the active workspace.
+Open **Inbox > Needs you** to see **Questions** and **Pull requests** for the active workspace.
 Kandev groups pull requests by task. Select a PR reference to open GitHub, or **Open task** to return to its conversation.
 
 An open, non-draft linked PR can appear when no agent session on its task is starting or running. Reasons include requested or required review, requested changes, unresolved threads, failed checks, merge conflicts, workflow approval, merge-queue recovery, and awaiting manual merge. A PR that is only waiting for CI, a merge queue, or automatic merge does not add attention. Reading its task does not clear outstanding work. Closing, merging, or unlinking the PR clears its contribution; other actionable PRs on the task remain.
@@ -523,7 +524,7 @@ While the agent works, the send button and the submit key put your message in th
 
 Kandev saves the message in the queue before it stops the running turn. If the turn cannot be stopped, the message stays in the queue and a notice tells you why. Messages that were already waiting run afterwards. With **Auto-merge** on, a compatible message that waits directly before yours is combined with it, so both are sent.
 
-There is no menu while the agent is idle, starting, or waiting for your answer to a question. The shortcut then sends your message like the submit key. If your agent accepts messages during a turn, the first choice in the menu is **Add to running turn** instead of **Add to queue**.
+There is no menu while the agent is idle, starting, or waiting for your answer to a question. The shortcut then sends your message like the submit key. A normal send always queues the message while the agent works. **Send now** replaces the turn that was active when you submitted; if a different turn becomes active first, the message stays queued and a notice explains why.
 
 ### Send while a session resumes
 
@@ -1004,7 +1005,7 @@ You can still close Review while waiting. Reopen the current diff before sending
 
 ## Generate a walkthrough
 
-Select **Walkthrough** from Changes or Review. Kandev sends the built-in `changes-walkthrough` prompt to the active session. If the agent is actively generating, the request queues; if it is idle, it starts a new turn immediately. A running Claude Code session that is only waiting on recognized background work also starts immediately when the high-risk **Claude background prompt handoff** experiment is enabled; the default behavior queues it. The agent must have task MCP and must call `show_walkthrough_kandev` with an ordered list of file and line anchors.
+Select **Walkthrough** from Changes or Review. Kandev sends the built-in `changes-walkthrough` prompt to the active session. If the agent is actively generating, the request queues in submission order; if it is settled, it starts a new turn immediately even when detached background jobs remain. The agent must have task MCP and must call `show_walkthrough_kandev` with an ordered list of file and line anchors.
 
 <DocsVideo
   webm="./media/feature-guides/code-walkthrough.webm"

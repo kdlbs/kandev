@@ -106,9 +106,6 @@ type ChatInputContainerProps = {
   isWorking: boolean;
   /** False for surfaces whose cancel callback only dismisses the composer. */
   showCancelAgent?: boolean;
-  /** True when a send would be delivered into the running turn (mid-turn
-   * steering) rather than queued. Defaults to false. */
-  supportsSteering?: boolean;
   /** True while a turn is running that Send now can replace. Defaults to false. */
   canSendNow?: boolean;
   isStarting: boolean;
@@ -236,7 +233,6 @@ function buildEditorAreaProps(
     handleSubmitWithReset: s.handleSubmitWithReset,
     handleSendNowWithReset: s.handleSendNowWithReset,
     canSendNow: p.canSendNow ?? false,
-    supportsSteering: p.supportsSteering ?? false,
     inputPlaceholder: s.inputPlaceholder,
     isDisabled: s.isDisabled,
     submitDisabled: s.submitDisabled || p.submitDisabled === true,
@@ -436,7 +432,6 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       recoveryDraftEditable: recoveryEditing,
       executorUnavailable: executorUnavailable && !startupRecovery,
       isAgentBusy,
-      supportsSteering: props.supportsSteering ?? false,
       canSendNow: props.canSendNow ?? false,
       hasAgentCommands: p.hasAgentCommands,
       placeholder: startupRecovery ? t("task:startupRecoveryDraftPlaceholder") : props.placeholder,

@@ -10,7 +10,7 @@ import (
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 
-func (r *Repository) publishUsageOwnershipAggregatesTx(ctx context.Context, tx *sqlx.Tx, generation usageOwnershipGenerationRow, publishedGeneration int64, groups map[string]*ownershipUsageAggregate) error {
+func (r *Repository) publishUsageOwnershipAggregatesTx(ctx context.Context, tx *sqlx.Tx, generation usageOwnershipGenerationRow, publishedGeneration int64, groups map[string]*ownershipUsageAggregate, delta bool) error {
 	keys := make([]string, 0, len(groups))
 	for key := range groups {
 		keys = append(keys, key)
@@ -45,7 +45,35 @@ func (r *Repository) publishUsageOwnershipAggregatesTx(ctx context.Context, tx *
 	if err := r.flushUsageOwnershipAggregateBatchTx(ctx, tx, generation, &batch); err != nil {
 		return err
 	}
+	if delta {
+		return r.retireAffectedUsageOwnershipOutputsTx(ctx, tx, generation, publishedGeneration, activeKeys)
+	}
 	return r.retireUnownedUsageOwnershipOutputsTx(ctx, tx, generation, publishedGeneration, activeKeys)
+}
+
+func (r *Repository) retireAffectedUsageOwnershipOutputsTx(ctx context.Context, tx *sqlx.Tx, generation usageOwnershipGenerationRow, publishedGeneration int64, activeKeys map[string]struct{}) error {
+	query := `SELECT o.identity_key,o.source_handle,o.binding_id,o.source_ordinal,o.source_revision,o.item_id,o.payload_digest,o.generation_id
+		FROM usage_ownership_outputs o
+		JOIN usage_ownership_publish_affected_keys k ON k.identity_key = o.identity_key
+		WHERE o.scope_id = ? AND o.collector = ?
+		ORDER BY o.identity_key`
+	var outputs []ownershipPublishOutput
+	if err := tx.SelectContext(ctx, &outputs, r.db.Rebind(query), generation.ScopeID, generation.Collector); err != nil {
+		return err
+	}
+	for _, output := range outputs {
+		if _, present := activeKeys[output.IdentityKey]; present {
+			continue
+		}
+		if err := r.retireUsageOwnershipOutputTx(ctx, tx, generation.Collector, generation.ScopeID, output, publishedGeneration); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, r.db.Rebind(`DELETE FROM usage_ownership_outputs
+			WHERE scope_id = ? AND collector = ? AND identity_key = ?`), generation.ScopeID, generation.Collector, output.IdentityKey); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type ownershipUsageAggregateBatch struct {
@@ -82,6 +110,9 @@ func (r *Repository) prepareUsageOwnershipAggregateOutputTx(
 		return ownershipPublishOutput{}, pluginsdk.UsageObservationV1{}, false, err
 	}
 	if found && existing.PayloadDigest == digest {
+		if err := r.replaceUsageOwnershipAggregateSplitsTx(ctx, tx, generation, group, observation.ItemID, observation.Revision); err != nil {
+			return ownershipPublishOutput{}, pluginsdk.UsageObservationV1{}, false, err
+		}
 		return ownershipPublishOutput{}, observation, false, nil
 	}
 	if found {
@@ -95,6 +126,9 @@ func (r *Repository) prepareUsageOwnershipAggregateOutputTx(
 		}
 	}
 	observation.PayloadDigest = digest
+	if err := r.replaceUsageOwnershipAggregateSplitsTx(ctx, tx, generation, group, observation.ItemID, observation.Revision); err != nil {
+		return ownershipPublishOutput{}, pluginsdk.UsageObservationV1{}, false, err
+	}
 	handle, err := parseOwnershipHandle(group.SourceHandle)
 	if err != nil {
 		return ownershipPublishOutput{}, pluginsdk.UsageObservationV1{}, false, errors.New("usage ownership aggregate source is unavailable")

@@ -10,8 +10,7 @@ import (
 	runsmodels "github.com/kandev/kandev/internal/runs/models"
 )
 
-// fakeRunDetailRepo satisfies just the RunDetailRepo methods exercised
-// by buildRunRouting. The other methods are unused by these tests.
+// fakeRunDetailRepo satisfies just the RunDetailRepo methods exercised here.
 type fakeRunDetailRepo struct {
 	attempts []models.RouteAttempt
 	err      error
@@ -35,35 +34,22 @@ func (f *fakeRunDetailRepo) ListSharedRunsForAgentPaged(_ context.Context, _ str
 func (f *fakeRunDetailRepo) GetAgentInstance(_ context.Context, _ string) (*models.AgentInstance, error) {
 	return nil, nil
 }
-func (f *fakeRunDetailRepo) ListRouteAttempts(_ context.Context, _ string) ([]models.RouteAttempt, error) {
-	return f.attempts, f.err
-}
 
-func TestBuildRunRouting_NilWhenNoAttemptsAndNoSnapshot(t *testing.T) {
-	repo := &fakeRunDetailRepo{}
-	out, err := buildRunRouting(context.Background(), repo, &runsmodels.Run{ID: "r"})
-	if err != nil {
-		t.Fatalf("err = %v", err)
-	}
-	if out != nil {
+func TestBuildRunRouting_NilWhenNoSnapshot(t *testing.T) {
+	if out := buildRunRouting(&runsmodels.Run{ID: "r"}); out != nil {
 		t.Fatalf("expected nil, got %+v", out)
 	}
 }
 
 func TestBuildRunRouting_IncludesExecutionProfileOnlySnapshot(t *testing.T) {
 	profileID := "claude-opus"
-	out, err := buildRunRouting(context.Background(), &fakeRunDetailRepo{}, &runsmodels.Run{
-		ID: "r", ResolvedExecutionProfileID: &profileID,
-	})
-	if err != nil {
-		t.Fatalf("err = %v", err)
-	}
+	out := buildRunRouting(&runsmodels.Run{ID: "r", ResolvedExecutionProfileID: &profileID})
 	if out == nil || out.ResolvedExecutionProfileID != profileID {
 		t.Fatalf("execution-profile-only snapshot missing: %+v", out)
 	}
 }
 
-func TestBuildRunRouting_PopulatesAttemptsAndSnapshot(t *testing.T) {
+func TestBuildRunRouting_PopulatesSnapshotWithoutLegacyAttempts(t *testing.T) {
 	order := `["claude-acp","codex-acp"]`
 	tier := "frontier"
 	prov := "claude-acp"
@@ -79,34 +65,18 @@ func TestBuildRunRouting_PopulatesAttemptsAndSnapshot(t *testing.T) {
 		RoutingBlockedStatus: &blocked,
 		EarliestRetryAt:      &retry,
 	}
-	repo := &fakeRunDetailRepo{
-		attempts: []models.RouteAttempt{
-			{RunID: "r1", Seq: 1, ProviderID: "claude-acp", Tier: "frontier",
-				Outcome: "failed_provider_unavailable", ErrorCode: "quota_limited",
-				StartedAt: time.Now().UTC()},
-		},
-	}
-	out, err := buildRunRouting(context.Background(), repo, run)
-	if err != nil {
-		t.Fatalf("err = %v", err)
-	}
-	if out == nil {
-		t.Fatalf("expected non-nil routing block")
-	}
-	if out.RequestedTier != "frontier" || out.ResolvedProviderID != "claude-acp" {
-		t.Errorf("snapshot mismatch: %+v", out)
+	out := buildRunRouting(run)
+	if out == nil || out.RequestedTier != "frontier" || out.ResolvedProviderID != "claude-acp" {
+		t.Fatalf("snapshot mismatch: %+v", out)
 	}
 	if len(out.LogicalProviderOrder) != 2 || out.LogicalProviderOrder[0] != "claude-acp" {
 		t.Errorf("order = %v", out.LogicalProviderOrder)
 	}
-	if out.BlockedStatus != string(blocked) {
-		t.Errorf("blocked = %q", out.BlockedStatus)
+	if out.BlockedStatus != string(blocked) || out.EarliestRetryAt == nil {
+		t.Errorf("blocked=%q retry=%v", out.BlockedStatus, out.EarliestRetryAt)
 	}
-	if out.EarliestRetryAt == nil {
-		t.Errorf("earliest retry should be set")
-	}
-	if len(out.Attempts) != 1 || out.Attempts[0].ProviderID != "claude-acp" {
-		t.Errorf("attempts = %+v", out.Attempts)
+	if len(out.Attempts) != 0 {
+		t.Errorf("attempts = %+v, want none read from legacy table", out.Attempts)
 	}
 }
 
@@ -114,15 +84,12 @@ func TestBuildRunRouting_IncludesSessionRecoveryReference(t *testing.T) {
 	blockID := "block-1"
 	reason := "native_state_missing"
 	blocked := runsmodels.RoutingBlockedSessionRecoveryRequired
-	out, err := buildRunRouting(context.Background(), &fakeRunDetailRepo{}, &runsmodels.Run{
+	out := buildRunRouting(&runsmodels.Run{
 		ID:                     "recovery-run",
 		RoutingBlockedStatus:   &blocked,
 		SessionRecoveryBlockID: &blockID,
 		SessionRecoveryReason:  &reason,
 	})
-	if err != nil {
-		t.Fatalf("err = %v", err)
-	}
 	if out == nil || out.SessionRecoveryBlockID != blockID || out.SessionRecoveryReason != reason {
 		t.Fatalf("session recovery projection = %+v", out)
 	}

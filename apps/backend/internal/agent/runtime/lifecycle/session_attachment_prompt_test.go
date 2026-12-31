@@ -66,7 +66,7 @@ func TestSessionPromptMaterializesClaimedAttachments(t *testing.T) {
 
 	if _, err := sm.sendPrompt(
 		context.Background(), execution, "deliver creation files", false, attachments, true,
-		sendPromptCallbacks{}, false,
+		sendPromptCallbacks{},
 	); err != nil {
 		t.Fatalf("send prompt with attachments: %v", err)
 	}
@@ -97,7 +97,7 @@ func TestSessionPromptMaterializesClaimedAttachments(t *testing.T) {
 	if _, err := sm.sendPrompt(
 		context.Background(), execution, "must not dispatch", false,
 		[]v1.MessageAttachment{{AttachmentID: "missing-attachment", Type: "resource", Name: "missing.bin"}},
-		true, sendPromptCallbacks{}, false,
+		true, sendPromptCallbacks{},
 	); err == nil {
 		t.Fatal("missing attachment bytes did not fail the prompt")
 	}

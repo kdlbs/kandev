@@ -2,6 +2,8 @@ package gitlab
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,10 +22,11 @@ const (
 
 // Poller runs background loops for MR monitoring + review/issue queue checking.
 type Poller struct {
-	service  *Service
-	eventBus bus.EventBus
-	logger   *logger.Logger
-	auth     *healthpoll.Poller
+	service       *Service
+	eventBus      bus.EventBus
+	logger        *logger.Logger
+	auth          *healthpoll.Poller
+	subscribedMRs SubscribedMRProvider
 
 	mu      sync.Mutex
 	cancel  context.CancelFunc
@@ -40,6 +43,15 @@ func NewPoller(svc *Service, eventBus bus.EventBus, log *logger.Logger) *Poller 
 		service: svc, eventBus: eventBus, logger: log,
 		auth: healthpoll.New("gitlab", gitLabHealthProber{service: svc}, log),
 	}
+}
+
+func (p *Poller) SetSubscribedMRProvider(provider SubscribedMRProvider) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	p.subscribedMRs = provider
+	p.mu.Unlock()
 }
 
 // Start kicks off the polling loops. Repeated Start calls are no-ops.
@@ -153,14 +165,53 @@ func (p *Poller) runMRLifecycleSync(ctx context.Context) {
 	rows, err := p.service.ListAutomationSubscribedTaskMRs(ctx)
 	if err != nil {
 		p.logger.Warn("gitlab poller: list automation-subscribed task MRs", zap.Error(err))
-		return
+		rows = nil
 	}
-	for _, row := range rows {
+	p.mu.Lock()
+	provider := p.subscribedMRs
+	p.mu.Unlock()
+	var targets []SubscribedMRTarget
+	if provider != nil {
+		targets, err = provider.ListSubscribedMRTargets(ctx)
+		if err != nil {
+			p.logger.Warn("gitlab poller: list subscription-subscribed task MRs", zap.Error(err))
+			targets = nil
+		}
+	}
+	for _, row := range mergeMRLifecycleCandidates(rows, targets) {
 		if ctx.Err() != nil {
 			return
 		}
 		p.syncOneLifecycleMR(ctx, row)
 	}
+}
+
+func mergeMRLifecycleCandidates(rows []*TaskMR, targets []SubscribedMRTarget) []*TaskMR {
+	result := make([]*TaskMR, 0, len(rows)+len(targets))
+	seen := make(map[string]struct{}, len(rows)+len(targets))
+	add := func(row *TaskMR) {
+		if row == nil || row.TaskID == "" || row.ProjectPath == "" || row.MRIID < 1 {
+			return
+		}
+		key := strings.ToLower(strings.Join([]string{
+			row.TaskID, row.RepositoryID, row.Host, row.ProjectPath, fmt.Sprint(row.MRIID),
+		}, "\x00"))
+		if _, ok := seen[key]; ok {
+			return
+		}
+		seen[key] = struct{}{}
+		result = append(result, row)
+	}
+	for _, row := range rows {
+		add(row)
+	}
+	for _, target := range targets {
+		add(&TaskMR{
+			TaskID: target.TaskID, RepositoryID: target.RepositoryID, Host: target.GitLabHost,
+			ProjectPath: target.ProjectPath, MRIID: target.MRIID,
+		})
+	}
+	return result
 }
 
 func (p *Poller) syncOneLifecycleMR(ctx context.Context, row *TaskMR) {

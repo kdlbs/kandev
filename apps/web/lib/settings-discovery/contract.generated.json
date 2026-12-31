@@ -4350,6 +4350,21 @@
           }
         },
         {
+          "key": "user_settings.show_medium_priority_icon",
+          "field_path": "show_medium_priority_icon",
+          "label": "medium priority icon",
+          "description": "Portable preference owned by the current user.",
+          "json_type": "boolean",
+          "support": "supported",
+          "classification": "writable",
+          "owner": "user-settings",
+          "writable": true,
+          "validator": "user-settings",
+          "authority": "user.self",
+          "change_timing": "immediate",
+          "settings_href": "/settings/preferences/task-behavior?tab=conversation#setting-medium-priority-icon"
+        },
+        {
           "key": "user_settings.agent_generated_task_titles",
           "field_path": "agent_generated_task_titles",
           "label": "generated titles",
@@ -6267,6 +6282,7 @@
       "review_auto_mark_on_scroll",
       "saved_layouts",
       "show_anchored_prompt_bar",
+      "show_medium_priority_icon",
       "show_release_notification",
       "show_scroll_to_last_prompt",
       "show_scroll_to_start",

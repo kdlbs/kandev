@@ -99,7 +99,7 @@ func (c *Client) sendStreamRequest(ctx context.Context, action string, payload i
 	}
 	// Honor a caller deadline for the write itself, not just the response wait:
 	// a stalled conn.WriteMessage (full send buffer to a half-open peer) would
-	// otherwise block uninterruptibly and, for a steer, pin the lifecycle lock the
+	// otherwise block uninterruptibly and pin the lifecycle lock the
 	// caller holds across this RPC. streamWriteMu serializes writers, so setting
 	// and clearing the shared deadline here cannot race a concurrent write.
 	if deadline, ok := ctx.Deadline(); ok {

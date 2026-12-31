@@ -22,7 +22,7 @@ This lifecycle extends [retained history](usage-history.md) and
 
 #### Acceptance criteria
 
-- **AC-COSTS-USAGE-STARTUP-001.1:** After restart, explicit environment settings shall lock and outrank saved Settings, which shall outrank configured defaults. Until restart a Settings change shall leave running behavior unchanged. E2E defaults on; production and development default off. Explicit saved or environment opt-outs remain effective. The production default on is a future requirement, drafted in [workflow usage consistency](workflow-usage-consistency.md).
+- **AC-COSTS-USAGE-STARTUP-001.1:** After restart, explicit environment settings shall lock and outrank saved Settings, which shall outrank configured defaults. Until restart a Settings change shall leave running behavior unchanged. Production, development, and E2E default on. Explicit configured, saved, or environment opt-outs remain effective, including after upgrade.
 - **AC-COSTS-USAGE-STARTUP-001.2:** With history off, retained admission, collection, import, projection, Stats token usage and retained plugin access shall stop even on a previously enabled installation. Native conversation accounting and authorized live estimates shall remain available. Existing retention, deletion completion and explicit scope erasure rules shall still apply.
 - **AC-COSTS-USAGE-STARTUP-001.3:** If settings cannot be resolved or activation fails, startup shall fail safely. Shutdown, restore and cancellation shall stop background writes before closing storage.
 

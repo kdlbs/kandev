@@ -46,18 +46,8 @@ type OrchestratorService interface {
 	ProcessOnTurnStart(ctx context.Context, taskID, sessionID string) (orchestrator.ProcessOnTurnStartResult, error)
 	QueueUserPrompt(ctx context.Context, taskID, sessionID, prompt, model string, planMode bool, attachments []v1.MessageAttachment, metadata map[string]interface{}, userMessageRecorded bool) error
 	StepRequiresCompletionSignal(ctx context.Context, taskID string) bool
-	// ForegroundActivity is already filtered by the orchestrator's runtime flag
-	// and persisted provider identity. Background therefore means this exact
-	// session is eligible for the experimental direct-admission path.
+	// ForegroundActivity reports the coarse busy signal for a live session.
 	ForegroundActivity(sessionID string) v1.ForegroundActivity
-	// SteerEligible reports whether a send to this generating RUNNING session
-	// would be delivered as a mid-turn steer rather than blocked/queued. Already
-	// gated by the mid-turn-steering runtime flag and the agent's negotiated
-	// capability, so a false is the conservative default.
-	SteerEligible(sessionID string, state models.TaskSessionState) bool
-	// SteerTask delivers a prompt into a still-generating turn. It returns a typed
-	// steer sentinel when the message must be queued/blocked instead.
-	SteerTask(ctx context.Context, taskID, sessionID, prompt, model string, planMode bool, attachments []v1.MessageAttachment) (*orchestrator.PromptResult, error)
 }
 
 type taskTitleSessionClaimer interface {
@@ -114,10 +104,6 @@ type messageTurnCapacityReserver interface {
 // only by the session ceiling, so the shared capacity sweep can retry it.
 type messageCapacityWaitRegistrar interface {
 	RegisterMessageCapacityWait(ctx context.Context, taskID, sessionID, entryID string)
-}
-
-type recordedMessageSteerer interface {
-	SteerRecordedMessage(ctx context.Context, taskID, sessionID, prompt, model string, planMode bool, attachments []v1.MessageAttachment) (*orchestrator.PromptResult, error)
 }
 
 type taskCanvasGuidanceResolver interface {
@@ -991,16 +977,8 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 		}
 		req.TaskSessionID = sessionResp.Session.ID
 	}
-	// A generating RUNNING session is normally blocked here. When mid-turn
-	// steering is enabled and this session's agent advertised the capability,
-	// deliver the message into the running turn instead of blocking. Flag-off or
-	// an unadvertised agent leaves this false, so behavior is unchanged.
-	steer := h.orchestrator != nil &&
-		h.orchestrator.SteerEligible(sessionResp.Session.ID, sessionResp.Session.State)
-	if !steer {
-		if wsErr := h.errorForBlockedMessageSession(msg, sessionResp.Session.ID, sessionResp.Session.State); wsErr != nil {
-			return wsErr, nil
-		}
+	if wsErr := h.errorForBlockedMessageSession(msg, sessionResp.Session.ID, sessionResp.Session.State); wsErr != nil {
+		return wsErr, nil
 	}
 	isCreatedSession := sessionResp.Session.State == models.TaskSessionStateCreated
 	startCreatedSession := isCreatedSession || wasCreatedSession
@@ -1123,11 +1101,10 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 	)
 	// Reserve the new turn before the request is acknowledged. A refusal turns
 	// this ordinary message into durable pending input instead of starting a
-	// warm runtime beyond the enabled ceiling. Steers deliver into an existing
-	// admitted turn and are not new turns.
+	// warm runtime beyond the enabled ceiling.
 	capacityQueue := false
 	var capacityReservation *orchestrator.MessageTurnReservation
-	if h.orchestrator != nil && !atomicQueuedTaskFeedback && !turnStartResult.Queued && !steer {
+	if h.orchestrator != nil && !atomicQueuedTaskFeedback && !turnStartResult.Queued {
 		if reserver, ok := h.orchestrator.(messageTurnCapacityReserver); ok {
 			var admitted bool
 			capacityReservation, admitted = reserver.ReserveMessageTurn(
@@ -1413,7 +1390,7 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 			reservationTransferred = true
 		}
 		h.dispatchPromptAsync(
-			dispatchCtx, req, sessionResp.Session.AgentProfileID, startCreatedSession, steer, trustedPromptContext,
+			dispatchCtx, req, sessionResp.Session.AgentProfileID, startCreatedSession, trustedPromptContext,
 			capacityReservation,
 		)
 		// The async delivery now owns completion of the selected first dispatch.
@@ -1618,10 +1595,6 @@ func (h *MessageHandlers) enrichWorkspaceRecovery(
 func (h *MessageHandlers) errorForBlockedMessageSession(msg *ws.Message, sessionID string, state models.TaskSessionState) *ws.Message {
 	switch state {
 	case models.TaskSessionStateRunning:
-		if h.orchestrator != nil &&
-			h.orchestrator.ForegroundActivity(sessionID) == v1.ForegroundActivityBackground {
-			return nil
-		}
 		wsErr, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "Agent is currently processing. Please wait for the current operation to complete.", nil)
 		return wsErr
 	case models.TaskSessionStateFailed, models.TaskSessionStateCancelled, models.TaskSessionStateCompleted:
@@ -1785,18 +1758,6 @@ func (h *MessageHandlers) checkSessionStateForMessage(ctx context.Context, msg *
 	dto.EnrichParkedProjection(&sessionDTO, h.parkedProjection)
 	h.enrichWorkspaceRecovery(ctx, session, &sessionDTO)
 	resp := &dto.GetTaskSessionResponse{Session: sessionDTO}
-	// A steer-eligible generating RUNNING session must pass this first guard:
-	// otherwise the busy error is returned here, before the steer branch in
-	// wsAddMessage is ever reached, and the message is rejected instead of
-	// delivered into the running turn. The steer branch there re-checks
-	// eligibility (after on_turn_start) and remains the authoritative decision;
-	// this only widens the first gate for the sessions steering targets. Every
-	// other blocked state is unchanged.
-	if h.orchestrator != nil &&
-		sessionDTO.State == models.TaskSessionStateRunning &&
-		h.orchestrator.SteerEligible(sessionID, sessionDTO.State) {
-		return resp, nil
-	}
 	if wsErr := h.errorForBlockedMessageSession(msg, sessionID, sessionDTO.State); wsErr != nil {
 		if sessionDTO.State == models.TaskSessionStateRunning {
 			h.logBlockedRunningSession(sessionID, sessionDTO.State)
@@ -1939,7 +1900,7 @@ func (h *MessageHandlers) dispatchPromptAsync(
 	ctx context.Context,
 	req wsAddMessageRequest,
 	agentProfileID string,
-	isCreatedSession, steer bool,
+	isCreatedSession bool,
 	trustedPromptContext string,
 	capacityReservation *orchestrator.MessageTurnReservation,
 ) {
@@ -1960,12 +1921,6 @@ func (h *MessageHandlers) dispatchPromptAsync(
 			if coordinator, ok := h.orchestrator.(initialTaskBriefDispatchCoordinator); ok {
 				defer coordinator.CompleteInitialTaskBriefDispatch(promptCtx, taskID, sessionID)
 			}
-		}
-		if steer {
-			h.forwardMessageAsSteer(
-				promptCtx, taskID, sessionID, content, model, planMode, attachments, req.deliverySubmissionID, req.queueResume,
-			)
-			return
 		}
 		h.forwardMessageAsPrompt(
 			promptCtx, taskID, sessionID, agentProfileID,
@@ -1993,61 +1948,6 @@ func eligibleForInitialTaskBrief(
 			sessionResp.Session.State == models.TaskSessionStateWaitingForInput) && hasMessageContent &&
 		!task.IsEphemeral && !task.IsFromOffice && !configMode &&
 		strings.TrimSpace(task.Description) != ""
-}
-
-// forwardMessageAsSteer delivers a message into a still-generating turn.
-// SteerTask returns nil whether it dispatched the steer or enqueued it behind
-// pending work (both are success — order is preserved either way).
-//
-// ErrSteerNotEligible is returned by SteerTask's eligibility check *before* any
-// dispatch, so nothing was sent: the session's turn ended between the handler's
-// check and here, and the ordinary prompt path is correct (the session is now
-// promptable). Falling back there cannot double-deliver.
-//
-// Any other error is a genuine dispatch failure, and it is NOT safe to re-send:
-// the agentctl request can be written to the agent and then have its
-// acknowledgement fail (a stream disconnect or context cancellation after the
-// write, see agentctl client sendStreamRequest), so the steer may already be in
-// flight. Re-running it as an ordinary prompt would deliver the operator's
-// message twice. Surface the error instead — exactly as the ordinary prompt path
-// does for its own dispatch failures — unless the agent itself reported it.
-func (h *MessageHandlers) forwardMessageAsSteer(
-	ctx context.Context,
-	taskID, sessionID, content, model string,
-	planMode bool,
-	attachments []v1.MessageAttachment,
-	deliverySubmissionID string,
-	queueResume orchestrator.UserQueueResume,
-) {
-	var err error
-	steerCtx := messagequeue.WithResumeStopID(ctx, queueResume.StopID)
-	if steerer, ok := h.orchestrator.(recordedMessageSteerer); ok {
-		_, err = steerer.SteerRecordedMessage(steerCtx, taskID, sessionID, content, model, planMode, attachments)
-	} else {
-		_, err = h.orchestrator.SteerTask(steerCtx, taskID, sessionID, content, model, planMode, attachments)
-	}
-	if err == nil || isPromptStoppedError(err) {
-		return
-	}
-	if errors.Is(err, orchestrator.ErrSteerNotEligible) {
-		h.logger.Debug("steer no longer eligible; using ordinary prompt path",
-			zap.String("task_id", taskID),
-			zap.String("session_id", sessionID),
-			zap.Error(err))
-		// agentProfileID/references/startCreated are irrelevant: a steer only
-		// targets a RUNNING session, never a CREATED one, so this takes the
-		// ordinary prompt branch (PromptTask + resume + error handling).
-		h.forwardMessageAsPrompt(ctx, taskID, sessionID, "", content, model, planMode, attachments, nil, false, "",
-			canvasGuidanceProjection{deliverySubmissionID: deliverySubmissionID, queueResume: queueResume})
-		return
-	}
-	if errors.Is(err, orchestrator.ErrSessionRecoveryRequired) {
-		h.markDeliveryMessageBlocked(ctx, sessionID, deliverySubmissionID)
-		return
-	}
-	if !isAgentReportedError(err) {
-		h.createPromptErrorMessage(ctx, taskID, sessionID, err)
-	}
 }
 
 // forwardMessageAsPrompt sends a user message to the agent as a prompt.
@@ -2291,9 +2191,9 @@ func (h *MessageHandlers) queuePromptIfRuntimeUnavailable(
 }
 
 // queuePromptIfAdmissionDeferred turns an accepted direct message into durable
-// pending input when its fallback dispatch (for example a steer that is no
-// longer eligible) loses the capacity race. The transcript already exists, so
-// the queue receipt carries its identity and records no second row.
+// pending input when its fallback dispatch loses the capacity race. The
+// transcript already exists, so the queue receipt carries its identity and
+// records no second row.
 func (h *MessageHandlers) queuePromptIfAdmissionDeferred(
 	ctx context.Context,
 	taskID, sessionID, content, model string,

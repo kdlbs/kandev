@@ -13,7 +13,6 @@ import (
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/office/routing"
 	"github.com/kandev/kandev/internal/office/shared"
 	runssqlite "github.com/kandev/kandev/internal/runs/repository/sqlite"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
@@ -382,43 +381,6 @@ type ApprovalReactivityQueuer interface {
 	QueueApprovalRuns(ctx context.Context, runs []ApprovalRun) error
 }
 
-// RoutingProvider exposes provider-routing operations to the dashboard
-// HTTP layer. Implemented by routing.Provider (in the routing package)
-// so the dashboard package stays repo-agnostic and the resolver lives
-// next to the rest of the routing code.
-type RoutingProvider interface {
-	GetConfig(ctx context.Context, workspaceID string) (*routing.WorkspaceConfig, []routing.ProviderID, error)
-	ListExecutionProfiles(ctx context.Context, workspaceID string) ([]routing.ExecutionProfileSummary, error)
-	UpdateConfig(ctx context.Context, workspaceID string, cfg routing.WorkspaceConfig) error
-	Retry(ctx context.Context, workspaceID, providerID string) (string, *time.Time, error)
-	Health(ctx context.Context, workspaceID string) ([]models.ProviderHealth, error)
-	Preview(ctx context.Context, workspaceID string) ([]routing.PreviewItem, error)
-	PreviewAgent(ctx context.Context, agentID string) (*routing.PreviewItem, error)
-	// AgentOverrides returns the raw routing override blob persisted on
-	// the agent's settings JSON. The agent routing UI hydrates from
-	// this so toggles + tier override + provider-order override reflect
-	// the persisted state on first paint instead of always defaulting
-	// to "inherit". Returns the zero blob when the agent has no
-	// overrides recorded; an error only on lookup / parse failures.
-	AgentOverrides(ctx context.Context, agentID string) (routing.AgentOverrides, error)
-	// StoredExclusionSetup predicts problems with the workspace's
-	// exclude_author_provider steps under the current routing setup.
-	StoredExclusionSetup(ctx context.Context, workspaceID string) ([]routing.SetupWarning, error)
-	// SeatSteps lists the workspace's ensure_participant_seat actions with
-	// their exclude_author_provider setting.
-	SeatSteps(ctx context.Context, workspaceID string) ([]routing.SeatStep, error)
-	// ReleaseAuthorExclusionParkedRuns re-queues runs at stepIDs that parked
-	// after skipping the author's provider.
-	ReleaseAuthorExclusionParkedRuns(ctx context.Context, workspaceID string, stepIDs []string) error
-}
-
-// RouteAttemptLister is the narrow read-side seam used by the run-detail
-// + standalone attempts endpoints to fetch the route_attempts list for a
-// run. Implemented by *sqlite.Repository.
-type RouteAttemptLister interface {
-	ListRouteAttempts(ctx context.Context, runID string) ([]models.RouteAttempt, error)
-}
-
 // SettingsProvider reads and writes workspace settings for the dashboard.
 // Implemented by a thin adapter around the configloader.ConfigLoader.
 type SettingsProvider interface {
@@ -474,9 +436,6 @@ type DashboardService struct {
 	failureInbox          FailureInboxSource              // optional; nil disables the new agent_run_failed / agent_paused_after_failures inbox sources
 	markFixed             MarkFixedHandler                // optional; nil disables the dismiss endpoint
 	decisions             DecisionStore                   // workflow-domain decisions store (ADR 0005 Wave E); nil disables decision endpoints
-	routingProvider       RoutingProvider                 // optional; nil disables /routing endpoints (503)
-	seatExclusionWriter   SeatAuthorExclusionWriter       // optional; nil answers 503 on the seat exclusion write
-	attemptLister         RouteAttemptLister              // optional; nil disables attempt embedding on run-detail responses
 	runResolver           RunResolver                     // optional; nil means status-change activity rows have no run_id
 	runEvents             RunEventAppender                // optional; nil means a refused agent comment read is not recorded on its run
 	assigneeWriter        HumanAssigneeWriter             // optional; nil rejects human-assignee writes rather than skipping authorization
@@ -486,32 +445,6 @@ type DashboardService struct {
 	taskStateChangeEvents TaskStateChangePublisher
 	humanDoneCompleter    TaskHumanDoneCompleter
 	finalStepMover        TaskFinalStepMover // optional; nil keeps the in_review redirect for human Done on a non-final step
-}
-
-// SetRoutingProvider wires the provider-routing seam used by the
-// /workspaces/:wsId/routing/* endpoints. Optional; when nil, the
-// HTTP handlers respond with 503.
-func (s *DashboardService) SetRoutingProvider(p RoutingProvider) {
-	s.routingProvider = p
-}
-
-// SetRouteAttemptLister wires the read-side seam used to embed
-// route_attempts on the run-detail response and back the standalone
-// GET /runs/:id/attempts endpoint. Optional; nil means the run-detail
-// payload omits the RouteAttempts field and /attempts responds 503.
-func (s *DashboardService) SetRouteAttemptLister(l RouteAttemptLister) {
-	s.attemptLister = l
-}
-
-// RoutingProvider returns the wired routing provider, or nil when no
-// provider has been set. Exposed so the HTTP handler can short-circuit.
-func (s *DashboardService) RoutingProviderImpl() RoutingProvider {
-	return s.routingProvider
-}
-
-// RouteAttemptListerImpl returns the wired attempts lister, or nil.
-func (s *DashboardService) RouteAttemptListerImpl() RouteAttemptLister {
-	return s.attemptLister
 }
 
 // EventBus returns the wired event bus (may be nil). Exposed so the

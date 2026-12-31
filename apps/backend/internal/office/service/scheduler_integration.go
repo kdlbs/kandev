@@ -14,7 +14,6 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/pause"
-	"github.com/kandev/kandev/internal/office/routing"
 	officeruntime "github.com/kandev/kandev/internal/office/runtime"
 	"github.com/kandev/kandev/internal/office/shared"
 	"github.com/kandev/kandev/internal/office/wakeup"
@@ -46,6 +45,10 @@ const DefaultTickInterval = 5 * time.Second
 // staleClaimedRunAge is the age after which a claimed run is recovered
 // if no agent lifecycle event returned it to a terminal queue state.
 const staleClaimedRunAge = 30 * time.Minute
+
+// runStatusBlockedActionRequired keeps deferred taskless launches parked under
+// the existing durable status value until the ceiling replay admits them.
+const runStatusBlockedActionRequired = "blocked_provider_action_required"
 
 // TickIntervalFromConfig converts the resolved typed millisecond setting into
 // the office scheduler duration. Invalid values retain the safe default.
@@ -160,7 +163,7 @@ func (si *SchedulerIntegration) Tick(ctx context.Context) { si.tick(ctx) }
 // tick drains up to maxRunsPerTick runs from the queue.
 func (si *SchedulerIntegration) tick(ctx context.Context) {
 	si.liftResolvedSessionRecoveryRuns(ctx)
-	si.liftParkedRoutingRuns(ctx)
+	si.liftDueProviderCapacityRuns(ctx)
 	for i := 0; i < maxRunsPerTick; i++ {
 		run, err := si.svc.ClaimNextRun(ctx)
 		if err != nil {
@@ -229,27 +232,32 @@ func (si *SchedulerIntegration) liftResolvedSessionRecoveryRuns(ctx context.Cont
 	}
 }
 
-// liftParkedRoutingRuns clears routing-block status on runs whose
-// earliest_retry_at has passed so subsequent claim passes can re-dispatch
-// them through the routing path. No-op when no dispatcher is wired.
-func (si *SchedulerIntegration) liftParkedRoutingRuns(ctx context.Context) {
-	type lifter interface {
-		LiftParkedRuns(ctx context.Context, now time.Time) (int, error)
-	}
-	rd, ok := si.svc.routingDispatcher.(lifter)
-	if !ok {
-		return
-	}
-	lifted, err := rd.LiftParkedRuns(ctx, time.Now().UTC())
+// liftDueProviderCapacityRuns releases runs parked for provider capacity at or
+// after their recorded retry time so the queue can claim them again. Runs whose
+// retry time has not arrived stay parked.
+func (si *SchedulerIntegration) liftDueProviderCapacityRuns(ctx context.Context) {
+	runs, err := si.svc.repo.ListPendingProviderCapacityRuns(ctx, time.Now().UTC())
 	if err != nil {
-		if ctx.Err() != nil {
-			return
+		if ctx.Err() == nil {
+			si.logger.Warn("list due provider-capacity runs failed", zap.Error(err))
 		}
-		si.logger.Warn("lift parked runs failed", zap.Error(err))
 		return
+	}
+	lifted := 0
+	for _, run := range runs {
+		if err := si.svc.repo.ClearRoutingBlock(ctx, run.ID); err != nil {
+			si.logger.Warn("lift parked provider-capacity run failed",
+				zap.String("run_id", run.ID), zap.Error(err))
+			continue
+		}
+		if err := si.svc.repo.BumpRouteCycleBaseline(ctx, run.ID); err != nil {
+			si.logger.Warn("bump route cycle baseline failed",
+				zap.String("run_id", run.ID), zap.Error(err))
+		}
+		lifted++
 	}
 	if lifted > 0 {
-		si.logger.Info("lifted parked routing runs", zap.Int("count", lifted))
+		si.logger.Info("lifted due provider-capacity runs", zap.Int("count", lifted))
 	}
 }
 
@@ -682,6 +690,21 @@ func (si *SchedulerIntegration) prepareAndLaunch(
 		_ = si.svc.HandleRunFailure(ctx, run, err)
 		return
 	}
+	exclusion, exclusionErr := si.resolveAuthorExclusion(ctx, run, agent)
+	if exclusionErr != nil {
+		si.logger.Warn("author exclusion resolution failed; retrying run",
+			zap.String("run_id", run.ID), zap.String("task_id", taskID), zap.Error(exclusionErr))
+		si.releaseCheckoutIfNeeded(ctx, run)
+		_ = si.svc.HandleRunFailure(ctx, run, exclusionErr)
+		return
+	}
+	var excludedProviders []string
+	if exclusion.Applies {
+		si.recordAuthorExclusion(ctx, run.ID, exclusion)
+		if exclusion.AuthorProvider != "" {
+			excludedProviders = []string{exclusion.AuthorProvider}
+		}
+	}
 	launchCtx := LaunchContext{
 		ExecutorID:           execCfg.Type,
 		CausingRunID:         run.ID,
@@ -691,6 +714,7 @@ func (si *SchedulerIntegration) prepareAndLaunch(
 		ProfileID:            profileID,
 		AdditionalSkillSlugs: decisionSkillSlugs(runCtx.AvailableActions),
 		TargetSessionID:      targetSessionID,
+		ExcludedProviders:    excludedProviders,
 	}
 
 	// Final pause gate, immediately before the launch that actually
@@ -938,9 +962,6 @@ func (si *SchedulerIntegration) launchAgent(
 	runID := run.ID
 
 	if taskID == "" {
-		if handled, launched := si.tryRoutingDispatch(ctx, run, agent, taskID, launch); handled {
-			return launched
-		}
 		if si.svc.runSessionLauncher == nil {
 			si.logger.Error("cannot launch taskless run: no run-session launcher configured",
 				zap.String("run_id", runID), zap.String("agent", agent.Name))
@@ -952,8 +973,7 @@ func (si *SchedulerIntegration) launchAgent(
 			zap.String("run_id", runID), zap.String("agent", agent.Name),
 			zap.String("executor_type", executorType),
 			zap.Int("prompt_len", len(launch.Prompt)))
-		var route *RouteOverride
-		result, err := si.svc.runSessionLauncher.StartRunSession(ctx, run, agent, launch, route)
+		result, err := si.svc.runSessionLauncher.StartRunSession(ctx, run, agent, launch)
 		if err != nil {
 			si.logger.Error("taskless agent launch failed", zap.String("run_id", runID), zap.Error(err))
 			si.svc.AppendRunEvent(ctx, runID, "error", "error", map[string]interface{}{
@@ -965,6 +985,7 @@ func (si *SchedulerIntegration) launchAgent(
 		}
 		IncLoopLaunch(agent.WorkspaceID)
 		si.persistLaunchedSession(ctx, runID, agent.WorkspaceID, result.SessionID)
+		si.recordRunResolvedRoute(ctx, runID, result.ExecutionProfileID, result.Adapter, result.Model)
 		return true
 	}
 	if si.svc.taskStarter == nil {
@@ -997,9 +1018,6 @@ func (si *SchedulerIntegration) launchAgent(
 	})
 	launch.SessionPrepared = func(preparedCtx context.Context, sessionID string) error {
 		return si.bindPreparedSession(preparedCtx, run, agent.WorkspaceID, sessionID)
-	}
-	if handled, launched := si.tryRoutingDispatch(ctx, run, agent, taskID, launch); handled {
-		return launched
 	}
 	var err error
 	var sessionID string
@@ -1041,6 +1059,7 @@ func (si *SchedulerIntegration) launchAgent(
 	if sessionID == "" || run.SessionID != sessionID {
 		si.persistLaunchedSession(ctx, runID, agent.WorkspaceID, sessionID)
 	}
+	si.recordRunResolvedRouteFromSession(ctx, runID, sessionID)
 	return true
 }
 
@@ -1064,13 +1083,40 @@ func (si *SchedulerIntegration) handleLaunchDeferred(ctx context.Context, run *r
 		"reason": "session_ceiling",
 	})
 	if err := si.svc.repo.ParkRunForProviderCapacity(ctx,
-		run.ID, routing.StatusBlockedActionRequired, time.Time{}); err != nil {
+		run.ID, runStatusBlockedActionRequired, time.Time{}); err != nil {
 		si.logger.Error("failed to park run deferred by session ceiling",
 			zap.String("run_id", run.ID), zap.Error(err))
 		return
 	}
 	si.logger.Info("run parked: launch deferred by session ceiling",
 		zap.String("run_id", run.ID))
+}
+
+func (si *SchedulerIntegration) recordRunResolvedRoute(
+	ctx context.Context, runID, executionProfileID, providerID, model string,
+) {
+	if runID == "" || executionProfileID == "" {
+		return
+	}
+	if err := si.svc.repo.SetRunResolvedRoute(ctx, runID, executionProfileID, providerID, model); err != nil {
+		si.logger.Warn("persist resolved run route failed",
+			zap.String("run_id", runID), zap.Error(err))
+	}
+}
+
+func (si *SchedulerIntegration) recordRunResolvedRouteFromSession(
+	ctx context.Context, runID, sessionID string,
+) {
+	if runID == "" || sessionID == "" {
+		return
+	}
+	profileID, providerID, model, err := si.svc.repo.GetTaskSessionResolvedRoute(ctx, sessionID)
+	if err != nil {
+		si.logger.Warn("read launched session resolved route failed",
+			zap.String("run_id", runID), zap.String("session_id", sessionID), zap.Error(err))
+		return
+	}
+	si.recordRunResolvedRoute(ctx, runID, profileID, providerID, model)
 }
 
 // persistLaunchedSession stores the session id a successful direct
@@ -1139,7 +1185,7 @@ func (si *SchedulerIntegration) deferCircuitSuspension(ctx context.Context, run 
 	until := signal.CircuitSuspendedUntil()
 	var err error
 	if until.IsZero() {
-		err = si.svc.repo.ParkRunForProviderCapacity(ctx, run.ID, routing.StatusBlockedActionRequired, time.Time{})
+		err = si.svc.repo.ParkRunForProviderCapacity(ctx, run.ID, runStatusBlockedActionRequired, time.Time{})
 	} else {
 		err = si.svc.repo.ScheduleRetry(ctx, run.ID, until, run.RetryCount)
 	}
@@ -1326,51 +1372,6 @@ func (si *SchedulerIntegration) failUnlaunchableRun(
 	}
 	run.ErrorMessage = msg
 	si.svc.publishRunProcessedForWorkspace(ctx, run.ID, RunStatusFailed, run, agent.WorkspaceID)
-}
-
-// tryRoutingDispatch routes through the provider-routing dispatcher when
-// one is wired. handled is true when the dispatcher took over (launched OR
-// parked OR error-handled), telling the caller not to fall through to the
-// legacy launch path. launched is true only when the adapter was actually
-// invoked — parked and error-handled outcomes are "handled" but not
-// "launched", and callers must not treat them as if a process is running.
-func (si *SchedulerIntegration) tryRoutingDispatch(
-	ctx context.Context, run *runsmodels.Run, agent *models.AgentInstance,
-	taskID string, launch LaunchContext,
-) (handled bool, launched bool) {
-	if agent.ExecutionAgentProfileID != "" {
-		// A dynamic-bound Office agent owns provider order through its bound
-		// profile; the legacy workspace-routing dispatcher must not override it.
-		return false, false
-	}
-	rd := si.svc.routingDispatcher
-	if rd == nil {
-		return false, false
-	}
-	launched, parked, err := rd.DispatchWithRouting(ctx, run, agent, launch)
-	if err != nil {
-		if si.deferCircuitSuspension(ctx, run, err) || si.parkSessionRecoveryRun(ctx, run, err) {
-			si.releaseCheckoutIfNeeded(ctx, run)
-			return true, false
-		}
-		si.logger.Error("routing dispatch failed",
-			zap.String("run_id", run.ID), zap.Error(err))
-		si.svc.AppendRunEvent(ctx, run.ID, "error", "error", map[string]interface{}{
-			"phase":                   "routing.dispatch",
-			runEventFieldErrorMessage: err.Error(),
-		})
-		si.releaseCheckoutIfNeeded(ctx, run)
-		_ = si.svc.HandleRunFailure(ctx, run, err)
-		return true, false
-	}
-	if launched {
-		return true, true
-	}
-	if parked {
-		si.releaseCheckoutIfNeeded(ctx, run)
-		return true, false
-	}
-	return false, false
 }
 
 // checkoutContendedRetryDelay is the backoff before a run that lost the

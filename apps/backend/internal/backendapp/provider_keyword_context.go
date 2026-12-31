@@ -46,12 +46,12 @@ func keywordCredentialBindingResolver(manager keywordExecutionLookup, agents *re
 				return dynamic.CredentialBindingDescriptor{}
 			}
 		}
-		return keywordBindingFromLaunch(execution.ExecutorType, execution.RuntimeEnvironment(), profile, home,
+		return keywordBindingFromLaunch(agentName, execution.ExecutorType, execution.RuntimeEnvironment(), profile, home,
 			func() string { return string(agent.BillingType()) })
 	}
 }
 
-func keywordBindingFromLaunch(executorType string, env map[string]string, profile *settingsmodels.AgentProfile, home string, billingType func() string) dynamic.CredentialBindingDescriptor {
+func keywordBindingFromLaunch(agentFamily string, executorType string, env map[string]string, profile *settingsmodels.AgentProfile, home string, billingType func() string) dynamic.CredentialBindingDescriptor {
 	if !keywordLaunchUsesHostCredentials(executorType, env, home) || !keywordProfileUsesHostCredentials(profile, home) {
 		return dynamic.CredentialBindingDescriptor{}
 	}
@@ -62,7 +62,7 @@ func keywordBindingFromLaunch(executorType string, env map[string]string, profil
 		return dynamic.CredentialBindingDescriptor{}
 	}
 	return dynamic.CredentialBindingDescriptor{
-		Version: 1, AgentFamilyID: profile.AgentID, AuthenticationMethod: method,
+		Version: 1, AgentFamilyID: agentFamily, AuthenticationMethod: method,
 		CredentialSourceKind: "agent_credentials", CredentialLocator: filepath.Clean(home),
 		ExecutorNamespace: hostSourceLocal, AuthorizationScope: "agent_runtime",
 	}

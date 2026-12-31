@@ -619,7 +619,7 @@ test-scripts:
 .PHONY: test-e2e
 test-e2e: build-backend build-backend-linux-helpers build-web-e2e build-e2e-plugin-package build-e2e-delivery-fixture build-e2e-send-now-fixture build-e2e-sso-fixture
 	@printf "$(CYAN)Running E2E tests (headless, resource-bounded, managed runner)...$(RESET)\n"
-	@cd $(WEB_DIR) && status=0; for project in routing auth chromium mobile-chrome containers; do \
+	@cd $(WEB_DIR) && status=0; for project in dynamic-routing dynamic-routing-mobile auth chromium mobile-chrome containers; do \
 		printf "$(CYAN)-- project: $$project --$(RESET)\n"; \
 		e2e/scripts/run-e2e.sh --host --no-build --no-strict --shards 1 --project "$$project" -- --output="e2e/test-results-$$project" || status=1; \
 	done; exit $$status

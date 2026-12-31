@@ -95,7 +95,10 @@ func (s *Service) beginPromptAttempt(
 	}
 	state, release := s.acquireTransientRetryNoticeState(sessionID)
 	state.mu.Lock()
-	history := s.previousKeywordHistory(sessionID)
+	var history []keywordObservation
+	if dynamic {
+		history = s.previousKeywordHistory(sessionID)
+	}
 	evidence := &promptAttemptEvidence{
 		keywordHistory:       history,
 		executionID:          executionID,

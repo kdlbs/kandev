@@ -74,7 +74,6 @@ describe("OfficeNavigationSection", () => {
     expect(hrefFor("Skills")).toBe("/office/workspace/skills");
     expect(hrefFor("Costs")).toBe("/office/workspace/costs");
     expect(hrefFor("Activity")).toBe("/office/workspace/activity");
-    expect(hrefFor("Routing")).toBe("/office/workspace/routing");
     expect(hrefFor("Preferences")).toBe("/office/workspace/settings");
     expect(screen.queryByRole("link", { name: /Agent Topology/i })).toBeNull();
   });

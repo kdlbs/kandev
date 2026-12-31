@@ -252,6 +252,7 @@ async function deliverComposedMessage({
   contextFilesMeta,
   inputMode,
   sendNow,
+  expectedTurnId,
   queue,
   storeApi,
   clientAdmissionId,
@@ -268,6 +269,7 @@ async function deliverComposedMessage({
   contextFilesMeta: ReturnType<typeof buildContextFilesMetadata>;
   inputMode: SessionInputMode;
   sendNow?: boolean;
+  expectedTurnId?: string;
   queue: ReturnType<typeof useQueue>["queue"];
   storeApi: ReturnType<typeof useAppStoreApi>;
   clientAdmissionId: string;
@@ -294,6 +296,7 @@ async function deliverComposedMessage({
         ...(contextFilesMeta ? { contextFilesMeta } : {}),
         ...(observedTurnErrorStamp ? { observedTurnErrorStamp } : {}),
         sendNow,
+        expectedTurnId,
       });
       if (!accepted) {
         return false;
@@ -472,6 +475,7 @@ async function sendComposedMessage(payload: ChatSubmitPayload, context: Composed
     console.error(error.message);
     throw error;
   }
+  const expectedTurnId = storeApi.getState().turns.activeBySession[resolvedSessionId] ?? undefined;
   if (isSessionSubmissionBlocked(storeApi.getState().taskSessions.items[resolvedSessionId])) {
     return false;
   }
@@ -540,9 +544,10 @@ async function sendComposedMessage(payload: ChatSubmitPayload, context: Composed
     // Read live: a turn that ended meanwhile leaves nothing to replace. The queue
     // holds the message until the running turn has stopped.
     ...(payload.sendNow &&
+    expectedTurnId &&
     !hasPendingClarification &&
     hasReplaceableTurn(storeApi.getState().taskSessions.items[resolvedSessionId])
-      ? { inputMode: "queue" as const, sendNow: true }
+      ? { inputMode: "queue" as const, sendNow: true, expectedTurnId }
       : { inputMode }),
     queue: context.queue,
     storeApi,

@@ -44,6 +44,8 @@ export type AuthSliceState = {
     ssoProviders?: SsoProvider[];
     /** Auth-owned Single sign-on capability for the current caller. */
     sso?: SsoCapabilities;
+    /** Effective org-level scopes, including mapped org-admin elevation. */
+    orgScopes?: string[];
   };
   sessionHostnames: Record<string, SessionHostnameEntry>;
   sessionHostnamesEpoch: number;

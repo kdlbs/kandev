@@ -1,5 +1,6 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const LOCAL_GLYPH_FAMILY = "NerdFontLocalGlyphs";
@@ -170,5 +171,44 @@ describe("Nerd Font PUA glyph fallback", () => {
 
     expect(sans.indexOf("Figtree")).toBeLessThan(sans.indexOf(LOCAL_GLYPH_FAMILY));
     expect(sans.indexOf(LOCAL_GLYPH_FAMILY)).toBeLessThan(sans.indexOf(BUNDLED_GLYPH_FAMILY));
+  });
+});
+
+// @covers AC-UI-TERMINAL-FONT-DELIVERY-001.1 AC-UI-TERMINAL-FONT-DELIVERY-001.3
+// @covers AC-UI-TERMINAL-FONT-DELIVERY-001.5
+describe("Delivered terminal fonts", () => {
+  it.each(["FiraCodeBundled", "JetBrainsMonoBundled", "NerdFontTerminalGlyphs"])(
+    "serves %s from the app under its content hash, with its license",
+    (family) => {
+      const urls = [...fontFace(family).matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]);
+      expect(urls).toHaveLength(1);
+
+      const file = join(__dirname, "../public", urls[0]);
+      const hash = createHash("sha256").update(readFileSync(file)).digest("hex");
+      expect(urls[0]).toMatch(new RegExp(`^/fonts/.+-${hash.slice(0, 8)}\\.woff2$`));
+      expect(existsSync(join(dirname(file), "LICENSE"))).toBe(true);
+    },
+  );
+
+  it.each([
+    ["FiraCodeBundled", "aé─│●✓", "ℹ✔✖⏺✅"],
+    ["JetBrainsMonoBundled", "aé─│●✓❯", "ℹ✔✖⏺✅"],
+  ])("limits %s to characters the file has", (family, present, missing) => {
+    // A character the installed font lacks too would otherwise download the file for nothing.
+    const ranges = [...fontFace(family).matchAll(/U\+([0-9A-F]+)(?:-([0-9A-F]+))?/g)].map(
+      ([, first, last = first]) => [parseInt(first, 16), parseInt(last, 16)],
+    );
+    const covered = (character: string) =>
+      ranges.some(([first, last]) => {
+        const code = character.codePointAt(0) ?? 0;
+        return code >= first && code <= last;
+      });
+
+    expect([...present].filter((character) => !covered(character))).toEqual([]);
+    expect([...missing].filter(covered)).toEqual([]);
+  });
+
+  it("draws terminal icons at full size", () => {
+    expect(fontFace("NerdFontTerminalGlyphs")).not.toContain("size-adjust");
   });
 });

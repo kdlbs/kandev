@@ -71,6 +71,7 @@ export function createDefaultUserSettings(): UserSettingsState {
     unreadDivider: false,
     unreadTaskDot: false,
     unreadTaskDotHideDelaySeconds: 2,
+    showMediumPriorityIcon: false,
     agentGeneratedTaskTitles: true,
     promptSuggestions: false,
     autoFocusNewTasks: true,
@@ -392,6 +393,7 @@ function buildBehaviorFields(s: UserSettingsData, current: UserSettingsState) {
       s.prevent_auto_start_agent_on_open ?? current.preventAutoStartAgentOnOpen,
     unreadDivider: s.unread_divider ?? current.unreadDivider,
     unreadTaskDot: s.unread_task_dot ?? current.unreadTaskDot,
+    showMediumPriorityIcon: s.show_medium_priority_icon ?? current.showMediumPriorityIcon,
     unreadTaskDotHideDelaySeconds:
       s.unread_task_dot_hide_delay_seconds ?? current.unreadTaskDotHideDelaySeconds,
     agentGeneratedTaskTitles: s.agent_generated_task_titles ?? current.agentGeneratedTaskTitles,

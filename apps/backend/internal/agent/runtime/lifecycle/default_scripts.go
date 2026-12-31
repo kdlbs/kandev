@@ -107,6 +107,8 @@ const currentKubernetesRepositoryOriginComparison = `    expected_origin=$(norma
 // base) is benign and doesn't block agentctl from starting.
 const generatedSSHBranchCreationMarkerToken = "__KANDEV_GENERATED_SSH_BRANCH_CREATED_MARKER__"
 const generatedSSHBranchCreatedMarker = "KANDEV_SSH_GENERATED_BRANCH_CREATED"
+const incompleteHistoryWarning = "Repository history is incomplete because Git could not fetch the full history."
+const incompleteHistoryWarningLine = "kandev: warning: " + incompleteHistoryWarning
 
 func KandevBranchCheckoutPostlude() string {
 	return branchCheckoutPostlude(":")
@@ -149,7 +151,9 @@ repository_branch={{repository.branch}}
      && [ "$worktree_branch" != "$repository_branch" ]; then
     cd {{workspace.path}} || exit 0
     if [ "$(git rev-parse --is-shallow-repository 2>/dev/null || echo false)" = true ]; then
-      git fetch --unshallow --no-tags origin
+      if ! git fetch --unshallow --no-tags origin >/dev/null 2>&1; then
+        printf '%s\n' '` + incompleteHistoryWarningLine + `' >&2
+      fi
     fi
     if git rev-parse --verify "$worktree_branch" >/dev/null 2>&1; then
       git checkout "$worktree_branch"

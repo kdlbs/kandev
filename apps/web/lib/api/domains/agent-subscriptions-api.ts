@@ -6,12 +6,16 @@ export type AgentSubscription = {
   id: string;
   subscriber_task_id: string;
   subscriber_session_id: string;
+  subscriber_task_title?: string;
+  subscriber_session_name?: string;
   target_kind: AgentSubscriptionTargetKind;
   target_key: string;
   target_task_id: string;
   target_session_id?: string;
   target_url?: string;
   target_label?: string;
+  target_task_title?: string;
+  target_session_name?: string;
   target_ref?: Record<string, unknown>;
   mode?: "observe" | "wait";
   events: string[];

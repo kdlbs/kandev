@@ -21,8 +21,9 @@ const mockDefaultUsername = "kandev-tester"
 type MockClient struct {
 	host string
 
-	mu       sync.Mutex
-	username string
+	mu         sync.Mutex
+	username   string
+	observedAt time.Time
 	// seededProjects are ordered most recently active first. When empty, the
 	// mock serves the built-in kandev/sample project.
 	seededProjects []Project
@@ -206,6 +207,12 @@ func (c *MockClient) SeedPipelineJobs(pipelineID int64, jobs []PipelineJob) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.pipelineJobs[pipelineID] = jobs
+}
+
+func (c *MockClient) SetObservedAt(observedAt time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.observedAt = observedAt.UTC()
 }
 
 // SeedApprovals registers the approval state for (projectPath, iid):
@@ -450,16 +457,28 @@ func (c *MockClient) GetMRStatus(ctx context.Context, projectPath string, iid in
 			total, passing, _ := summarizePipelineJobs(jobs)
 			pipelines[0].JobsTotal = total
 			pipelines[0].JobsPassing = passing
+			pipelines[0].Jobs = jobs
 		}
+	}
+	latestPipeline := latestPipelineForHead(pipelines, mr.HeadSHA)
+	if latestPipeline != nil && len(pipelines) > 0 && latestPipeline.ID != pipelines[0].ID {
+		jobs, _ := c.ListPipelineJobs(ctx, projectPath, latestPipeline.ID)
+		latestPipeline.Jobs = jobs
 	}
 	approvals, _ := c.ListMRApprovals(ctx, projectPath, iid)
 	c.mu.Lock()
 	required := c.requiredApprovals[mockMRKey{Project: projectPath, IID: iid}]
+	observedAt := c.observedAt
 	c.mu.Unlock()
+	if observedAt.IsZero() {
+		observedAt = time.Now().UTC()
+	}
 	pipelineState, jobsTotal, jobsPassing := summarizePipelines(pipelines)
 	approvalState := summarizeApprovals(len(approvals), required)
 	return &MRStatus{
+		ObservedAt:          observedAt,
 		MR:                  mr,
+		LatestPipeline:      latestPipeline,
 		ApprovalState:       approvalState,
 		PipelineState:       pipelineState,
 		MergeStatus:         mr.MergeStatus,

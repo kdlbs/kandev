@@ -5,7 +5,16 @@ status: in_progress
 wave: 7
 depends_on: ["06-logical-session-integration", "08-dynamic-profile-settings"]
 plan: "plan.md"
-spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
+requirements:
+  - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
+acceptance_criteria:
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.10
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.18
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.34
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.35
+system_design:
+  - ../../specs/agents/system-design/dynamic-agent-routing-01.md
+  - ../../specs/agents/system-design/dynamic-agent-routing-02.md
 ---
 
 # Task 09: Routed chat presentation
@@ -31,18 +40,21 @@ spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
 
 ## Results
 
-In progress. Added generation-aware session state updates, route fields in
-session events, localized waiting/action-required recovery UI, and desktop and
-mobile recovery controls that keep the composer mounted. The rollout-blocker
-repair adds one-request route recovery, restores the Dynamic profile list and
-dedicated profile navigation, and filters disabled dynamic profiles from new
-selection surfaces.
+In progress. Session state applies route and capability events only at the
+current route generation and discards stale frames. Provider/model turn
+snapshots render as immutable concrete attribution; durable route rows use
+localized reason enums and profile labels and survive reload. Capability
+replacement updates model/mode/config stores for the matching generation, and
+desktop/phone recovery controls send expected-generation `session.route_action`
+requests while preserving drafts.
+
+The order returns to in_progress because its declared dependency order 06 is
+open again. A routed-session E2E journey proving live capability replacement
+without remounting the composer is also still missing (tracked under order 13);
+current evidence is unit/state-level plus fallback recovery E2E.
 
 Verification:
 
-- `pnpm --filter @kandev/web test -- --run lib/state/slices/session components/task/chat hooks/domains/session`
-- `pnpm --filter @kandev/web run typecheck`
-- `pnpm --filter @kandev/web run i18n:check`
-
-The focused frontend checks passed. Immutable per-turn provider badges,
-capability replacement, and routed-session Playwright coverage remain open.
+- `pnpm --dir apps/web test -- --run lib/ws/handlers/session-routes.test.ts components/task/chat/messages/message-session-config.test.ts components/task/chat/dynamic-route-recovery.test.tsx`
+- `pnpm --dir apps/web e2e:run --host --no-build --project dynamic-routing tests/task/dynamic-agent-routing.spec.ts` (2 passed)
+- `pnpm --dir apps/web e2e:run --host --no-build --project dynamic-routing-mobile tests/task/mobile-dynamic-agent-routing.spec.ts` (1 passed)

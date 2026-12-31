@@ -371,14 +371,23 @@ describe("submit keymap in a mounted editor", () => {
     },
   );
 
-  it("follows a changed shortcut and leaves the old one alone", () => {
+  it("ignores a stored Alt+printable shortcut", () => {
     const { editor, onSendNow } = mountSubmitEditor({
       keyboardShortcutsRef: { current: { SEND_NOW: { key: "s", modifiers: { alt: true } } } },
     });
 
+    dispatchKey(editor, { key: "s", code: "KeyS", altKey: true });
+    expect(onSendNow).not.toHaveBeenCalled();
+  });
+
+  it("follows a changed modified shortcut and leaves the old one alone", () => {
+    const { editor, onSendNow } = mountSubmitEditor({
+      keyboardShortcutsRef: { current: { SEND_NOW: { key: "s", modifiers: { ctrlOrCmd: true } } } },
+    });
+
     dispatchKey(editor, { ctrlKey: true, shiftKey: true });
     expect(onSendNow).not.toHaveBeenCalled();
-    dispatchKey(editor, { key: "s", code: "KeyS", altKey: true });
+    dispatchKey(editor, { key: "s", code: "KeyS", ctrlKey: true });
     expect(onSendNow).toHaveBeenCalledOnce();
   });
 

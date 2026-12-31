@@ -6,6 +6,11 @@ import {
   expect,
 } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
+import {
+  assertContributionFetchRecovery,
+  CONTRIBUTION_FETCH_FAILURE,
+  seedFreshRemoteFailureTask,
+} from "../../helpers/remote-failure-fixture";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForSessionDone } from "../../helpers/session";
 import { readTranscriptScrollState, setTranscriptScrollTop } from "../../helpers/transcript-scroll";
@@ -96,6 +101,27 @@ async function recoveryWorkflow(apiClient: ApiClient, workspaceId: string, name:
 }
 
 test.describe("task launch failure recovery", () => {
+  test("shows a safe contribution fetch failure after reload", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }, testInfo) => {
+    const fixture = await seedFreshRemoteFailureTask({
+      apiClient,
+      backend,
+      seedData,
+      title: "Contribution fetch failure",
+      prepareError: CONTRIBUTION_FETCH_FAILURE,
+    });
+    try {
+      await assertContributionFetchRecovery(testPage, fixture, false);
+      await testPage.screenshot({ path: testInfo.outputPath("contribution-fetch-desktop.png") });
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   test("gates a closed PR before session creation and persists Mark review done", async ({
     testPage,
     apiClient,

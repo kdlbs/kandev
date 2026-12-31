@@ -937,6 +937,11 @@ const SessionMetaKeySessionMode = "session_mode"
 // snapshot that seeded the session.
 const SessionMetaKeyRuntimeConfig = "runtime_config"
 
+// SessionMetaKeyDynamicExcludedProviders stores provider IDs excluded from
+// dynamic candidate selection for this session (for example an Office
+// review's author provider).
+const SessionMetaKeyDynamicExcludedProviders = "dynamic_excluded_providers"
+
 // SessionMetaKeyRuntimeConfigOverrides records explicit user selections
 // separately from provider snapshots so delayed events cannot clobber resume
 // intent. Overrides are applied after SessionMetaKeyRuntimeConfig.
@@ -1213,6 +1218,7 @@ func IsOriginalTaskSession(metadata map[string]interface{}) bool {
 // starts. It intentionally excludes the provider's complete option catalog.
 type TurnRuntimeConfigSnapshot struct {
 	Model          string                    `json:"model,omitempty"`
+	Provider       string                    `json:"provider,omitempty"`
 	Mode           string                    `json:"mode,omitempty"`
 	ConfigOptions  []TurnRuntimeConfigOption `json:"config_options,omitempty"`
 	ConfigBaseline map[string]string         `json:"config_baseline,omitempty"`
@@ -1233,7 +1239,7 @@ func LoadTurnRuntimeConfigSnapshot(metadata map[string]interface{}) (TurnRuntime
 	}
 	raw := metadata[TurnMetaKeyRuntimeConfigSnapshot]
 	if snapshot, ok := raw.(TurnRuntimeConfigSnapshot); ok {
-		return snapshot, snapshot.Model != "" || snapshot.Mode != "" || len(snapshot.ConfigOptions) > 0
+		return snapshot, snapshot.Model != "" || snapshot.Provider != "" || snapshot.Mode != "" || len(snapshot.ConfigOptions) > 0
 	}
 	data, err := json.Marshal(raw)
 	if err != nil {
@@ -1243,7 +1249,7 @@ func LoadTurnRuntimeConfigSnapshot(metadata map[string]interface{}) (TurnRuntime
 	if err := json.Unmarshal(data, &snapshot); err != nil {
 		return TurnRuntimeConfigSnapshot{}, false
 	}
-	return snapshot, snapshot.Model != "" || snapshot.Mode != "" || len(snapshot.ConfigOptions) > 0
+	return snapshot, snapshot.Model != "" || snapshot.Provider != "" || snapshot.Mode != "" || len(snapshot.ConfigOptions) > 0
 }
 
 // SessionMetaKeyPendingStepCompletion stores the agent's (or manual fallback's)

@@ -491,6 +491,7 @@ func buildLifecycleLaunchRequest(
 		InterruptedSubmissionID:       req.InterruptedSubmissionID,
 		InterruptedStreamID:           req.InterruptedStreamID,
 		InterruptedHarnessGeneration:  req.InterruptedHarnessGeneration,
+		RestartSynthesizedRestore:     req.RestartSynthesizedRestore,
 		CandidateExecutionID:          req.CandidateExecutionID,
 		OnExecutionAllocated:          req.OnExecutionAllocated,
 		WorkspaceID:                   req.WorkspaceID,
@@ -585,7 +586,6 @@ func buildLifecycleLaunchRequest(
 	}
 	launchReq.WorkspaceFolders = lifecycleWorkspaceFolders(req.WorkspaceFolders)
 	launchReq.ProjectWorkspace = lifecycleProjectWorkspace(req.ProjectWorkspace)
-	launchReq.RouteOverride = lifecycleRouteOverride(req.RouteOverride)
 	launchReq.Repositories = lifecycleRepoLaunchSpecs(req.Repositories)
 	return launchReq
 }
@@ -621,21 +621,6 @@ func lifecycleWorkspaceFolders(folders []executor.WorkspaceFolderSpec) []lifecyc
 		})
 	}
 	return result
-}
-
-func lifecycleRouteOverride(override *executor.RouteOverride) *lifecycle.RouteOverride {
-	if override == nil {
-		return nil
-	}
-	return &lifecycle.RouteOverride{
-		ExecutionProfileID: override.ExecutionProfileID,
-		ProviderID:         override.ProviderID,
-		Model:              override.Model,
-		Tier:               override.Tier,
-		Mode:               override.Mode,
-		Flags:              override.Flags,
-		Env:                override.Env,
-	}
 }
 
 func lifecycleRepoLaunchSpecs(repos []executor.RepoSpec) []lifecycle.RepoLaunchSpec {
@@ -1053,16 +1038,6 @@ func (a *lifecycleAdapter) PromptAgentWithDispatchCallbackAndSubmissionID(
 	return &executor.PromptResult{StopReason: result.StopReason, AgentMessage: result.AgentMessage}, nil
 }
 
-// Compile-time guard for the steer capability. The executor selects the steer
-// path by asserting the agent manager to its unexported
-// steerAgentWithDispatchCallback interface (internal/orchestrator/executor); that
-// assertion fails silently at runtime if this method's signature drifts,
-// disabling every production steer. Pin the exact shape here so drift is a build
-// error, not a runtime regression.
-var _ interface {
-	SteerAgentWithDispatchCallback(context.Context, string, string, []v1.MessageAttachment, bool, func()) (*executor.PromptResult, error)
-} = (*lifecycleAdapter)(nil)
-
 var _ interface {
 	StopPromptBeforeDispatch(context.Context, string) (bool, error)
 } = (*lifecycleAdapter)(nil)
@@ -1073,22 +1048,6 @@ var _ interface {
 	RegisterInitialPromptCompletionCallback(string, func()) error
 	RegisterInitialPromptDispatchCallbacks(string, func(), func()) error
 } = (*lifecycleAdapter)(nil)
-
-// SteerAgentWithDispatchCallback forwards a mid-turn steer to the lifecycle
-// manager. Without it the executor's steer path type-assertion fails and every
-// eligible steer returns ErrPromptDispatchCallbackUnsupported, so the production
-// agent-manager client must satisfy the steerAgentWithDispatchCallback capability
-// exactly as it does the ordinary dispatch-callback prompt.
-func (a *lifecycleAdapter) SteerAgentWithDispatchCallback(ctx context.Context, agentInstanceID string, prompt string, attachments []v1.MessageAttachment, dispatchOnly bool, onDispatched func()) (*executor.PromptResult, error) {
-	result, err := a.mgr.SteerAgentWithDispatchCallback(ctx, agentInstanceID, prompt, attachments, dispatchOnly, onDispatched)
-	if err != nil {
-		return nil, err
-	}
-	return &executor.PromptResult{
-		StopReason:   result.StopReason,
-		AgentMessage: result.AgentMessage,
-	}, nil
-}
 
 // CancelAgent interrupts the current agent turn without terminating the process.
 func (a *lifecycleAdapter) CancelAgent(ctx context.Context, sessionID string) error {
@@ -1903,18 +1862,6 @@ func (w *orchestratorWrapper) WorktreeAdoptionGuidance(ctx context.Context, task
 // ForegroundActivity forwards to the orchestrator service (ADR-0049).
 func (w *orchestratorWrapper) ForegroundActivity(sessionID string) v1.ForegroundActivity {
 	return w.svc.ForegroundActivity(sessionID)
-}
-
-func (w *orchestratorWrapper) SteerEligible(sessionID string, state models.TaskSessionState) bool {
-	return w.svc.SteerEligible(sessionID, state)
-}
-
-func (w *orchestratorWrapper) SteerTask(ctx context.Context, taskID, sessionID, prompt, model string, planMode bool, attachments []v1.MessageAttachment) (*orchestrator.PromptResult, error) {
-	return w.svc.SteerTask(ctx, taskID, sessionID, prompt, model, planMode, attachments)
-}
-
-func (w *orchestratorWrapper) SteerRecordedMessage(ctx context.Context, taskID, sessionID, prompt, model string, planMode bool, attachments []v1.MessageAttachment) (*orchestrator.PromptResult, error) {
-	return w.svc.SteerRecordedMessage(ctx, taskID, sessionID, prompt, model, planMode, attachments)
 }
 
 // subagentContextAdapter adapts the task service to the
