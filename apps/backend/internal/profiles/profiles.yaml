@@ -117,6 +117,13 @@ features:
     dev:  "false"
     e2e:  "false"
 
+  # Holding launches under host memory pressure is opt-in. Thresholds come from
+  # KANDEV_SESSION_MEMORY_MIN_AVAILABLE_MB and KANDEV_SESSION_MEMORY_MAX_COMMIT_PERCENT.
+  KANDEV_FEATURES_SESSION_MEMORY_GUARD:
+    prod: "false"
+    dev:  "false"
+    e2e:  "false"
+
   # High-risk Claude-only background prompt handoff experiment. Off in every
   # profile so it is exercised only by contributors who deliberately opt in.
   KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF:
