@@ -97,6 +97,8 @@ type CardOutcome struct {
 	Kind      string `json:"kind"`
 	Status    string `json:"status"`
 	Reason    string `json:"reason,omitempty"`
+	ID        string `json:"id,omitempty"`
+	Title     string `json:"title,omitempty"`
 }
 
 type cardReceipt struct {
@@ -222,8 +224,12 @@ func parseCardJournal(owner draftOwner, data []byte) (*cardRecord, error) {
 }
 
 func entryFromRecord(r *cardRecord) cardEntry {
+	id := cardEntryID(r)
+	if leftoverStatus(r.Last) {
+		id = r.Last.ID
+	}
 	return cardEntry{
-		ID: cardEntryID(r), Current: r.Current, Previous: r.Previous, CanUndo: r.CanUndo,
+		ID: id, Current: r.Current, Previous: r.Previous, CanUndo: r.CanUndo,
 		Revision: r.Revision, Pending: r.Pending, Last: r.Last,
 		Session: r.session, Changed: r.changed,
 	}
@@ -316,7 +322,10 @@ func (s *CardStore) retireExpiredPending(record *cardRecord) bool {
 		return false
 	}
 	record.Pending = nil
-	record.Last = &CardOutcome{Operation: p.Operation, Kind: p.Kind, Status: CardStatusExpired}
+	record.Last = &CardOutcome{
+		Operation: p.Operation, Kind: p.Kind, Status: CardStatusExpired,
+		ID: p.Target.DraftID, Title: p.Target.Title,
+	}
 	return true
 }
 
@@ -365,6 +374,7 @@ func (s *CardStore) persist(record *cardRecord) error {
 func (s *CardStore) journalOf(record *cardRecord) *cardJournal {
 	record.ensureEntries()
 	record.flushSelected()
+	enforceLeftoverLimit(record)
 	journal := &cardJournal{
 		Version: cardJournalVersion, Owner: record.Owner, Sequence: record.sequence,
 		Cards: append([]cardEntry{}, record.entries...), Approvals: record.Approvals,

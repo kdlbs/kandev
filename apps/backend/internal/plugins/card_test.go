@@ -198,16 +198,16 @@ func TestPrivateTrialFailKeepsCurrentAndStaleSelection(t *testing.T) {
 	author := cardTestAuthor("user-a", "ws-1", false)
 	first, candidateA, _ := publishCard(t, store, drafts, author, "chat-a", "A", []byte("module-a"), 0)
 
-	candidateB := drafts.add(author, "chat-b", 1, "B", []byte("module-b"))
+	candidateB := drafts.add(author, candidateA.ID, 2, "B", []byte("module-b"))
 	_, err := store.Apply(context.Background(), author, CardApplyRequest{
-		RequestID: "stale", ID: candidateB.ID, Draft: 1, Digest: candidateB.Digest, BaseSelection: first.Revision + 1,
+		RequestID: "stale", ID: candidateB.ID, Draft: 2, Digest: candidateB.Digest, BaseSelection: first.Revision + 1,
 	})
 	require.ErrorIs(t, err, ErrDraftConflict)
 	var conflict *DraftConflictError
 	require.ErrorAs(t, err, &conflict)
 	require.Equal(t, int64(first.Revision), conflict.CurrentRevision)
 
-	applied := applyCard(t, store, author, "apply-b", candidateB.ID, 1, candidateB.Digest, first.Revision)
+	applied := applyCard(t, store, author, "apply-b", candidateB.ID, 2, candidateB.Digest, first.Revision)
 	claim, entry := claimAndEnter(t, store, author, "sess-1", applied.Pending.Operation)
 	require.Equal(t, candidateB.Module, entry)
 	failed, err := store.Fail(author, "sess-1", claim.Operation, claim.Handle, "render")
@@ -241,8 +241,8 @@ func TestPrivateTrialExpiryAndRestart(t *testing.T) {
 	now := time.Now()
 	store.now = func() time.Time { return now }
 
-	candidateB := drafts.add(author, "chat-b", 1, "B", []byte("module-b"))
-	applied := applyCard(t, store, author, "apply-b", candidateB.ID, 1, candidateB.Digest, first.Revision)
+	candidateB := drafts.add(author, candidateA.ID, 2, "B", []byte("module-b"))
+	applied := applyCard(t, store, author, "apply-b", candidateB.ID, 2, candidateB.Digest, first.Revision)
 	claim, err := store.Claim(context.Background(), author, "sess-1", applied.Pending.Operation)
 	require.NoError(t, err)
 	now = now.Add(cardPendingTTL)
@@ -256,7 +256,7 @@ func TestPrivateTrialExpiryAndRestart(t *testing.T) {
 	require.ErrorIs(t, err, ErrDraftConflict)
 
 	candidateC := drafts.add(author, "chat-c", 1, "C", []byte("module-c"))
-	appliedC := applyCard(t, store, author, "apply-c", candidateC.ID, 1, candidateC.Digest, state.Revision)
+	appliedC := applyCard(t, store, author, "apply-c", candidateC.ID, 1, candidateC.Digest, 0)
 	require.NotNil(t, appliedC.Pending)
 	restarted := NewCardStore(dir, drafts, soloResult(true, false), nil)
 	restarted.now = func() time.Time { return now }
@@ -328,8 +328,8 @@ func TestPrivateTrialSecondHumanRefusesAndStaysRefused(t *testing.T) {
 	store.solo = func(context.Context) (bool, bool, error) { return solo, joined, nil }
 	first, candidateA, _ := publishCard(t, store, drafts, author, "chat-a", "A", []byte("module-a"), 0)
 
-	candidateB := drafts.add(author, "chat-b", 1, "B", []byte("module-b"))
-	applied := applyCard(t, store, author, "apply-b", candidateB.ID, 1, candidateB.Digest, first.Revision)
+	candidateB := drafts.add(author, candidateA.ID, 2, "B", []byte("module-b"))
+	applied := applyCard(t, store, author, "apply-b", candidateB.ID, 2, candidateB.Digest, first.Revision)
 	claim, entry := claimAndEnter(t, store, author, "sess-1", applied.Pending.Operation)
 	require.Equal(t, candidateB.Module, entry)
 	solo, joined = false, true
@@ -349,7 +349,7 @@ func TestPrivateTrialSecondHumanRefusesAndStaysRefused(t *testing.T) {
 	candidateC := drafts.add(author, "chat-c", 1, "C", []byte("module-c"))
 	_, err = store.Apply(context.Background(), author, CardApplyRequest{
 		RequestID: "apply-c", ID: candidateC.ID, Draft: 1, Digest: candidateC.Digest,
-		BaseSelection: refused.Revision,
+		BaseSelection: 0,
 	})
 	require.ErrorIs(t, err, ErrAuthoringDenied, "marker keeps refusing even when solo returns")
 
@@ -358,8 +358,8 @@ func TestPrivateTrialSecondHumanRefusesAndStaysRefused(t *testing.T) {
 	first2, candidate2, _ := publishCard(t, store2, drafts, author, "chat-2a", "2A", []byte("module-2a"), 0)
 	store2.solo = func(context.Context) (bool, bool, error) { return solo, joined, nil }
 	solo, joined = true, false
-	candidate2B := drafts.add(author, "chat-2b", 1, "2B", []byte("module-2b"))
-	applied2 := applyCard(t, store2, author, "apply-2b", candidate2B.ID, 1, candidate2B.Digest, first2.Revision)
+	candidate2B := drafts.add(author, candidate2.ID, 2, "2B", []byte("module-2b"))
+	applied2 := applyCard(t, store2, author, "apply-2b", candidate2B.ID, 2, candidate2B.Digest, first2.Revision)
 	solo, joined = false, true
 	_, err = store2.Claim(context.Background(), author, "sess-1", applied2.Pending.Operation)
 	require.ErrorIs(t, err, ErrAuthoringDenied)
@@ -404,7 +404,12 @@ func TestPrivateTrialUndoRestoresOnceAndRemovesFirst(t *testing.T) {
 	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
 	author := cardTestAuthor("user-a", "ws-1", false)
 	first, candidateA, _ := publishCard(t, store, drafts, author, "chat-a", "A", []byte("module-a"), 0)
-	second, candidateB, _ := publishCard(t, store, drafts, author, "chat-b", "B", []byte("module-b"), first.Revision)
+	candidateB := drafts.add(author, candidateA.ID, 2, "B", []byte("module-b"))
+	appliedB := applyCard(t, store, author, "apply-b", candidateB.ID, 2, candidateB.Digest, first.Revision)
+	claimB, entryB := claimAndEnter(t, store, author, "sess-1", appliedB.Pending.Operation)
+	require.Equal(t, candidateB.Module, entryB)
+	second, err := store.Confirm(context.Background(), author, "sess-1", claimB.Operation, claimB.Handle)
+	require.NoError(t, err)
 	require.Equal(t, candidateB.Digest, second.Card.Digest)
 	require.True(t, second.CanUndo)
 
@@ -483,7 +488,12 @@ func TestPrivateTrialScopingModuleAndTamper(t *testing.T) {
 		})
 	}
 
-	second, candidateB, _ := publishCard(t, store, drafts, author, "chat-b", "B", []byte("module-b"), first.Revision)
+	candidateB := drafts.add(author, candidateA.ID, 2, "B", []byte("module-b"))
+	appliedB := applyCard(t, store, author, "apply-b", candidateB.ID, 2, candidateB.Digest, first.Revision)
+	claimB, entryB := claimAndEnter(t, store, author, "sess-1", appliedB.Pending.Operation)
+	require.Equal(t, candidateB.Module, entryB)
+	second, err := store.Confirm(context.Background(), author, "sess-1", claimB.Operation, claimB.Handle)
+	require.NoError(t, err)
 	require.Equal(t, candidateB.Digest, second.Card.Digest)
 	_, err = store.Module(author, candidateA.Digest)
 	require.ErrorIs(t, err, ErrDraftNotFound, "only the current digest is served")
@@ -493,8 +503,8 @@ func TestPrivateTrialScopingModuleAndTamper(t *testing.T) {
 	_, err = store.Module(author, candidateB.Digest)
 	require.ErrorIs(t, err, ErrDraftNotFound)
 
-	candidateC := drafts.add(author, "chat-c", 1, "C", []byte("module-c"))
-	appliedC := applyCard(t, store, author, "apply-c", candidateC.ID, 1, candidateC.Digest, second.Revision)
+	candidateC := drafts.add(author, candidateB.ID, 3, "C", []byte("module-c"))
+	appliedC := applyCard(t, store, author, "apply-c", candidateC.ID, 3, candidateC.Digest, second.Revision)
 	claim, entry := claimAndEnter(t, store, author, "sess-1", appliedC.Pending.Operation)
 	require.Equal(t, candidateC.Module, entry)
 	require.NoError(t, os.WriteFile(store.modulePath(cardOwnerOf(author), candidateC.Digest), []byte("bad"), 0o600))

@@ -50,7 +50,10 @@ func (s *CardStore) Claim(ctx context.Context, viewer Author, session, operation
 // What is already live stays.
 func (s *CardStore) refuse(record *cardRecord, cause error) error {
 	p := record.Pending
-	record.Last = &CardOutcome{Operation: p.Operation, Kind: p.Kind, Status: CardStatusFailed, Reason: "refused"}
+	record.Last = &CardOutcome{
+		Operation: p.Operation, Kind: p.Kind, Status: CardStatusFailed, Reason: "refused",
+		ID: p.Target.DraftID, Title: p.Target.Title,
+	}
 	record.Pending = nil
 	if err := s.save(record); err != nil {
 		return err
@@ -170,7 +173,10 @@ func (s *CardStore) Fail(viewer Author, session, operation, handle, reason strin
 	if !cardFailureReasons[reason] {
 		reason = "load"
 	}
-	record.Last = &CardOutcome{Operation: operation, Kind: record.Pending.Kind, Status: CardStatusFailed, Reason: reason}
+	record.Last = &CardOutcome{
+		Operation: operation, Kind: record.Pending.Kind, Status: CardStatusFailed,
+		Reason: reason, ID: record.Pending.Target.DraftID, Title: record.Pending.Target.Title,
+	}
 	record.Pending = nil
 	if err := s.save(record); err != nil {
 		return CardState{}, err

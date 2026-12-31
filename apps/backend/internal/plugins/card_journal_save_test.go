@@ -44,11 +44,11 @@ func TestCardJournalSaveOrder(t *testing.T) {
 	}, steps)
 
 	candidate := f.drafts.add(f.author, "chat-3333333333333333", 1, "Fixture pending card", []byte("new module"))
-	state, err := f.store.State(f.author)
+	_, err = f.store.State(f.author)
 	require.NoError(t, err)
 	steps = nil
 	applied, err := f.store.Apply(context.Background(), f.author, CardApplyRequest{
-		RequestID: "order-apply", ID: candidate.ID, Draft: 1, Digest: candidate.Digest, BaseSelection: state.Revision,
+		RequestID: "order-apply", ID: candidate.ID, Draft: 1, Digest: candidate.Digest, BaseSelection: 0,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, applied.Pending)
@@ -110,10 +110,10 @@ func TestCardJournalApplyCrashRecovery(t *testing.T) {
 			f := copyCardJournalFixture(t, build, scenario)
 			oldState, err := f.store.State(f.author)
 			require.NoError(t, err)
-			candidate := f.drafts.add(f.author, "chat-3333333333333333", 1, "Fixture pending card", []byte("new module"))
+			candidate := f.drafts.add(f.author, oldState.Card.DraftID, oldState.Card.DraftRevision+1, "Fixture pending card", []byte("new module"))
 			failAfterStep(f.store, plan, nil)
 			_, err = f.store.Apply(context.Background(), f.author, CardApplyRequest{
-				RequestID: "crash-apply", ID: candidate.ID, Draft: 1, Digest: candidate.Digest,
+				RequestID: "crash-apply", ID: candidate.ID, Draft: candidate.Revision, Digest: candidate.Digest,
 				BaseSelection: oldState.Revision,
 			})
 			require.ErrorIs(t, err, errCardStorage)
@@ -224,8 +224,8 @@ func TestCardJournalSequenceMovesOnlyWithChatApplyOrRollback(t *testing.T) {
 		requireCardChatState(t, store, first, 1, 1, "chat-1")
 
 		second := chatCardAuthor("chat-2")
-		candidateB := drafts.add(second, "chat-b", 1, "B", []byte("module-b"))
-		appliedB := applyCard(t, store, second, "apply-b", candidateB.ID, 1, candidateB.Digest, confirmedA.Revision)
+		candidateB := drafts.add(second, candidateA.ID, 2, "B", []byte("module-b"))
+		appliedB := applyCard(t, store, second, "apply-b", candidateB.ID, 2, candidateB.Digest, confirmedA.Revision)
 		requireCardChatState(t, store, second, 2, 2, "chat-2")
 		claim, _ = claimAndEnter(t, store, second, "sess-b", appliedB.Pending.Operation)
 		requireCardChatState(t, store, second, 2, 2, "chat-2")

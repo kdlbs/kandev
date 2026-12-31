@@ -172,8 +172,9 @@ func (h *Handlers) handleListPlugin(ctx context.Context, msg *ws.Message) (*ws.M
 	if cardErr != nil {
 		return h.pluginDraftResponse(msg, nil, cardErr)
 	}
+	listed := append(append([]plugins.CardView{}, card.Cards...), card.Leftovers...)
 	return ws.NewResponse(msg.ID, msg.Action, pluginListResult{
-		Drafts: pluginDraftsValue(result), Card: card, Cards: pluginCardSummaries(card.Cards, author.SessionID),
+		Drafts: pluginDraftsValue(result), Card: card, Cards: pluginCardSummaries(listed, author.SessionID),
 	})
 }
 
@@ -186,6 +187,7 @@ type pluginCardSummary struct {
 	Removed            bool                      `json:"removed,omitempty"`
 	TitleShared        bool                      `json:"titleShared,omitempty"`
 	LatestFromThisChat bool                      `json:"latestFromThisChat,omitempty"`
+	Last               *plugins.CardOutcome      `json:"last,omitempty"`
 }
 
 type pluginListResult struct {
@@ -214,6 +216,7 @@ func pluginCardSummaries(cards []plugins.CardView, chat string) []pluginCardSumm
 			Pending: card.Pending, Removed: card.Removed,
 			TitleShared:        card.Title != "" && counts[card.Title] > 1,
 			LatestFromThisChat: i == latest,
+			Last:               card.Last,
 		})
 	}
 	return summaries
