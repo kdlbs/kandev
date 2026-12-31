@@ -28,6 +28,7 @@ import { useTerminalSearch } from "./use-terminal-search";
 import { TerminalSearchBar } from "./terminal-search-bar";
 import { usePanelSearch } from "@/hooks/use-panel-search";
 import { useTerminalBusyTracking } from "./use-terminal-busy-tracking";
+import { useTerminalFontLoad } from "./use-terminal-font-load";
 import { useTerminalTheme } from "./use-terminal-theme";
 import { useTranslation } from "react-i18next";
 import { useClarificationEscapeGuard } from "@/hooks/use-clarification-escape-guard";
@@ -424,6 +425,7 @@ function usePassthroughEffects({
     keyboardShortcutsRef,
     onFindInPanelRef,
   });
+  useTerminalFontLoad(xtermRef, fitAndResize);
   useTerminalTheme({
     terminalRef: xtermRef,
     containerRef: terminalRef,

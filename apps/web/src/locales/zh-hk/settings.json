@@ -102,7 +102,7 @@
   "changesPanelLayout": "變更面板佈局",
   "changesTheLanguageOfTheKandev": "更改 Kandev 介面的語言。更改會立即生效，並記住在此設備上。任務標題、聊天以及你建立的其他內容不會翻譯。",
   "chatInput": "聊天輸入",
-  "chooseAMonospaceFontForThe": "為終端選擇等寬字體。Nerd Fonts 包含 CLI 工具所需的圖標。",
+  "chooseAMonospaceFontForThe": "為終端選擇等寬字體。Nerd Fonts 包含 CLI 工具所需的圖標。Fira Code 和 JetBrains Mono 可在所有設備上使用，其他字體僅在已安裝的設備上可用。",
   "chooseHowDeepTheSettingsMenuGoes": "選擇設定菜單僅列出頁面，還是將工作區、代理程式和執行器展開為其中的具體內容。",
   "chooseTheLanguageUsedAcrossThe": "選擇 Kandev 介面使用的語言",
   "chooseWhatOpensWhenKandevStarts": "選擇啓動時開啟的頁面。選擇對話流後，主頁也將開啟對話流。",

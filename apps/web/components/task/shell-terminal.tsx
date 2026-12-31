@@ -15,6 +15,7 @@ import { getTerminalTheme, TERMINAL_MINIMUM_CONTRAST_RATIO } from "@/lib/theme/t
 import { useTerminalLinkHandler } from "@/hooks/use-terminal-link-handler";
 import { buildTerminalFontFamily } from "@/lib/terminal/terminal-font";
 import { clearBufferReader, exposeBufferReader } from "./terminal-buffer-reader";
+import { useTerminalFontLoad } from "./use-terminal-font-load";
 import { useTerminalTheme } from "./use-terminal-theme";
 import { SHORTCUTS } from "@/lib/keyboard/constants";
 import { matchesShortcut } from "@/lib/keyboard/utils";
@@ -486,6 +487,8 @@ export function ShellTerminal({
     onReady: onTerminalReady,
     resolvedTheme,
   });
+  const fitTerminal = useCallback(() => fitAddonRef.current?.fit(), []);
+  useTerminalFontLoad(xtermRef, fitTerminal);
   useTerminalTheme({
     terminalRef: xtermRef,
     containerRef: terminalRef,
