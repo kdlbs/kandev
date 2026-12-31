@@ -48,6 +48,7 @@ type AgentState =
 interface AgentStatus {
   readonly agentLabel: string;
   readonly state: AgentState;
+  readonly stateLabel: string;
 }
 
 interface ViewProps {

@@ -87,8 +87,8 @@ describe("generated recipe module", () => {
 
     expect(screen.getByTestId("card")).not.toBeNull();
     expect(screen.getByText("Claude")).not.toBeNull();
-    expect(screen.getByText("WAITING_FOR_INPUT")).not.toBeNull();
-    expect(screen.getByRole("status").textContent).toBe("Claude is WAITING_FOR_INPUT");
+    expect(screen.getByText("Waiting for input")).not.toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("Claude is Waiting for input");
     fireEvent.click(screen.getByRole("button", { name: "Open chat" }));
     expect(openChat).toHaveBeenCalledTimes(1);
 

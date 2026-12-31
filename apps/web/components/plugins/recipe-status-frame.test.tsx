@@ -87,22 +87,22 @@ describe("RecipeStatusFrame", () => {
       <RecipeStatusFrame resource={resource} onStart={vi.fn()}>
         {(status) => (
           <span data-testid={STATUS_CHILD_ID}>
-            {status.agentLabel}:{status.state}
+            {status.agentLabel}:{status.stateLabel}
           </span>
         )}
       </RecipeStatusFrame>,
     );
 
-    expect(screen.getByTestId(STATUS_CHILD_ID).textContent).toBe("Claude:WAITING_FOR_INPUT");
+    expect(screen.getByTestId(STATUS_CHILD_ID).textContent).toBe("Claude:Waiting for input");
     const live = screen.getByRole("status");
     expect(live.getAttribute("aria-live")).toBe("polite");
-    expect(live.textContent).toBe("Claude is WAITING_FOR_INPUT");
+    expect(live.textContent).toBe("Claude is Waiting for input");
 
     act(() => {
       publish({ kind: "ready", value: { agentLabel: "Claude", state: "IDLE" } });
     });
-    expect(screen.getByTestId(STATUS_CHILD_ID).textContent).toBe("Claude:IDLE");
-    expect(screen.getByRole("status").textContent).toBe("Claude is IDLE");
+    expect(screen.getByTestId(STATUS_CHILD_ID).textContent).toBe("Claude:Idle");
+    expect(screen.getByRole("status").textContent).toBe("Claude is Idle");
   });
 
   it("is exposed as host.ui.StatusFrame", () => {

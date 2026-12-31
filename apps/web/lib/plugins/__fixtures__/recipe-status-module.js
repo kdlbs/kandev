@@ -10,7 +10,7 @@ window.registerKandevPlugin("kandev-plugin-demo", {
             React.createElement(CardHeader, null,
                 React.createElement(CardTitle, null, status.agentLabel)),
             React.createElement(CardContent, null,
-                React.createElement(Badge, { variant: "secondary" }, status.state),
+                React.createElement(Badge, { variant: "secondary" }, status.stateLabel),
                 React.createElement(Action, { label: "Open chat", onClick: openChat }))))));
     }
     registry.registerRoute("/plugins/kandev-plugin-demo", function PluginView() {

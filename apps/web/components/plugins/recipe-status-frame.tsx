@@ -10,10 +10,24 @@ import { cn } from "@kandev/ui/utils";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { PluginDataResource, PluginDataStatus } from "@kdlbs/plugin-sdk";
 
+export type RecipeAgentStatus = PluginDataStatus & { stateLabel: string };
+
 export type RecipeStatusFrameProps = {
   resource: PluginDataResource<PluginDataStatus | null>;
   onStart: () => void;
-  children: (status: PluginDataStatus) => ReactNode;
+  children: (status: RecipeAgentStatus) => ReactNode;
+};
+
+const STATE_LABEL_KEYS: Record<PluginDataStatus["state"], string> = {
+  CREATED: "statusFrameStateCreated",
+  STARTING: "statusFrameStateStarting",
+  RUNNING: "statusFrameStateRunning",
+  IDLE: "statusFrameStateIdle",
+  WAITING_FOR_INPUT: "statusFrameStateWaitingForInput",
+  COMPLETED: "statusFrameStateCompleted",
+  FAILED: "statusFrameStateFailed",
+  CANCELLED: "statusFrameStateCancelled",
+  UNKNOWN: "statusFrameStateUnknown",
 };
 
 function useTouchTargets() {
@@ -78,15 +92,17 @@ export function RecipeStatusFrame({ resource, onStart, children }: RecipeStatusF
   );
   const status = snapshot.kind === "ready" ? snapshot.value : null;
   const agent = status ? status.agentLabel.trim() || t("statusFrameDefaultAgent") : "";
+  const stateLabel = status ? t(STATE_LABEL_KEYS[status.state] ?? "statusFrameStateUnknown") : "";
+  const childStatus = status ? { ...status, stateLabel } : null;
   return (
     <section className="flex flex-col gap-3" aria-label={t("statusFrameLabel")}>
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-        {status ? t("statusFrameAnnouncement", { agent, state: status.state }) : ""}
+        {status ? t("statusFrameAnnouncement", { agent, state: stateLabel }) : ""}
       </span>
       {snapshot.kind === "loading" ? <StatusLoading /> : null}
       {snapshot.kind === "error" ? <StatusError resource={resource} /> : null}
       {snapshot.kind === "ready" && !snapshot.value ? <StatusEmpty onStart={onStart} /> : null}
-      {snapshot.kind === "ready" && snapshot.value ? children(snapshot.value) : null}
+      {childStatus ? children(childStatus) : null}
     </section>
   );
 }
