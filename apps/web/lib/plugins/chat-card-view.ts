@@ -21,10 +21,7 @@ export type ChatCardViewInput = {
   answering: boolean;
 };
 
-type SnapshotBase = Omit<
-  ChatCardSnapshot,
-  "phase" | "component" | "canUndo" | "failure" | "answering"
-> & {
+type SnapshotBase = Omit<ChatCardSnapshot, "phase" | "component" | "canUndo" | "failure"> & {
   component: ComponentType | null;
   canUndo: boolean;
   failure: ChatCardFailure | null;
