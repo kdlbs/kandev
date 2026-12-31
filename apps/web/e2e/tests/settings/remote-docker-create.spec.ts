@@ -12,8 +12,8 @@ test.describe("remote docker executor create flow", () => {
   test("offers the type from the executors hub", async ({ testPage }) => {
     await testPage.goto("/settings/executors");
 
-    const card = testPage.getByRole("button", { name: /remote docker/i });
-    await expect(card.first()).toBeVisible();
+    await testPage.getByTestId("new-profile-menu-trigger").click();
+    await expect(testPage.getByTestId("new-profile-type-remote_docker")).toBeVisible();
   });
 
   test("states the remote root authority before anything is saved", async ({ testPage }) => {

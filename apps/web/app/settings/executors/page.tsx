@@ -1,24 +1,18 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useId, useState, useMemo } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import Link from "@/components/routing/app-link";
 import { SSH_CONNECTIONS_SETTINGS_HREF } from "@/lib/settings/ssh-connection-settings-routes";
-import {
-  IconPlus,
-  IconTrash,
-  IconChevronRight,
-  IconKey,
-  IconShieldLock,
-} from "@tabler/icons-react";
+import { IconPlus, IconTrash, IconChevronRight, IconChevronDown } from "@tabler/icons-react";
 import { useExecutorAvailability } from "@/hooks/domains/system/use-executor-policy";
 import { EXECUTOR_POLICY_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/executors";
-import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
-import { Card, CardContent } from "@kandev/ui/card";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { Separator } from "@kandev/ui/separator";
 import {
   Dialog,
@@ -35,9 +29,28 @@ import type { Executor, ExecutorProfile } from "@/lib/types/http";
 import { KubernetesReadOnlyNotice } from "@/components/settings/kubernetes-read-only-notice";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { SettingsGroup } from "@/components/settings/settings-group";
+import { SettingsStatusDot } from "@/components/settings/settings-status-dot";
+import { executorProfileSummary } from "@/lib/settings/executor-profile-summary";
+import { cn } from "@/lib/utils";
 import { SettingsPageHeader } from "@/components/settings/settings-typography";
 import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
 import { ExecutorProfilesCard } from "@/components/settings/executor-profiles-card";
+import { useEnvironmentSetup } from "@/components/settings/environment-setup/use-environment-setup";
+import { executorProfileSetupStatus } from "@/components/settings/executor-profile-setup-status";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@kandev/ui/dropdown-menu";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from "@kandev/ui/drawer";
 
 type ProfileWithExecutor = ExecutorProfile & {
   executor_type: string;
@@ -119,7 +132,10 @@ function ExecutorIconBadge({ type }: { type: string }) {
   );
 }
 
-function ProfileCard({
+const ROW_LINK_CLASS =
+  "flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+function ProfileRow({
   profile,
   onDelete,
   canDelete,
@@ -128,80 +144,161 @@ function ProfileCard({
   onDelete: (id: string) => void;
   canDelete: boolean;
 }) {
-  // Subscribes so the `getExecutorLabel` badge below re-renders on a locale
-  // switch; the helper resolves at call time but does not itself notify React.
   const { t } = useTranslation();
-  const router = useRouter();
+  const summary = executorProfileSummary(
+    profile.executor_type,
+    profile,
+    getExecutorLabel(profile.executor_type),
+    t,
+  );
   return (
-    <Card
-      className="group cursor-pointer transition-colors hover:bg-muted/50"
+    <div
+      className="flex min-w-0 items-center gap-2"
       data-testid={`executor-profile-card-${profile.id}`}
-      onClick={() => router.push(executorProfileSettingsPath(profile.id))}
     >
-      <CardContent className="flex items-center gap-3 p-4">
-        <ExecutorIconBadge type={profile.executor_type} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">{profile.name}</p>
-        </div>
-        <Badge variant="outline" className="shrink-0 text-xs">
-          {getExecutorLabel(profile.executor_type)}
-        </Badge>
-        <Button
-          variant="ghost"
-          size="icon"
-          className={settingsActionClassName(
-            "shrink-0 cursor-pointer md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100",
-          )}
-          disabled={!canDelete}
-          aria-label={t("executors:deleteProfile")}
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete(profile.id);
-          }}
-        >
-          <IconTrash className="h-3.5 w-3.5 text-muted-foreground" />
-        </Button>
-      </CardContent>
-    </Card>
+      <Link href={executorProfileSettingsPath(profile.id)} className={cn("group", ROW_LINK_CLASS)}>
+        <span className="flex min-w-0 flex-1 flex-col gap-1 md:flex-row md:items-center md:gap-3">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium group-hover:underline">
+              {profile.name}
+            </span>
+            <span className="block truncate text-xs text-muted-foreground">{summary}</span>
+          </span>
+          <ProfileSetupStatus profile={profile} />
+        </span>
+        <IconChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      </Link>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className={controlSizingClassName("icon", "shrink-0 cursor-pointer text-muted-foreground")}
+        disabled={!canDelete}
+        aria-label={t("executors:deleteProfile")}
+        onClick={() => onDelete(profile.id)}
+      >
+        <IconTrash className="size-3.5" aria-hidden />
+      </Button>
+    </div>
   );
 }
 
-function CreateTypeCard({
-  execType,
-  onClick,
-  disabled = false,
-}: {
-  execType: ExecutorTypeCard;
-  onClick: () => void;
-  disabled?: boolean;
-}) {
+const REMOTE_TYPES = new Set([
+  "local_docker",
+  "remote_docker",
+  "sprites",
+  "ssh",
+  "k8s",
+  "mock_remote",
+]);
+
+const SETUP_STATUS = {
+  "needs-attention": { key: "executors:environmentSetupStatusNeedsAttention", tone: "attention" },
+  "setting-up": { key: "executors:environmentSetupStatusSettingUp", tone: "progress" },
+  "set-up": { key: "executors:profileStatusSetUp", tone: "success" },
+} as const;
+
+function ProfileSetupStatus({ profile }: { profile: ProfileWithExecutor }) {
+  const { t } = useTranslation();
+  const setup = useEnvironmentSetup(profile.id, REMOTE_TYPES.has(profile.executor_type));
+  const status = executorProfileSetupStatus(setup.loaded, setup.snapshot);
+  if (!status) return null;
+  const { key, tone } = SETUP_STATUS[status];
+  return (
+    <SettingsStatusDot tone={tone} className="shrink-0">
+      {t(key)}
+    </SettingsStatusDot>
+  );
+}
+
+function ProfileTypeOption({ execType }: { execType: ExecutorTypeCard }) {
   const { t } = useTranslation();
   return (
-    <Card
-      role="button"
-      aria-disabled={disabled}
-      tabIndex={disabled ? -1 : 0}
-      className={
-        disabled
-          ? "cursor-not-allowed opacity-60"
-          : "cursor-pointer ring-primary/40 transition-colors hover:bg-muted/50"
-      }
-      onClick={disabled ? undefined : onClick}
-      onKeyDown={(event) => {
-        if (disabled || (event.key !== "Enter" && event.key !== " ")) return;
-        event.preventDefault();
-        onClick();
-      }}
+    <span className="flex min-w-0 flex-col items-start gap-0.5">
+      <span className="font-medium">{execType.brandLabel ?? t(execType.labelKey as string)}</span>
+      <span className="text-xs font-normal text-muted-foreground">
+        {t(execType.descriptionKey)}
+      </span>
+    </span>
+  );
+}
+
+function NewProfileMenu({ canManageKubernetes }: { canManageKubernetes: boolean }) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const { isMobile } = useResponsiveBreakpoint();
+  const [open, setOpen] = useState(false);
+  const choose = (type: string) => {
+    setOpen(false);
+    router.push(`/settings/executors/new/${type}`);
+  };
+  const trigger = (
+    <Button
+      type="button"
+      variant="default"
+      className={settingsActionClassName("cursor-pointer max-md:w-fit")}
+      aria-haspopup={isMobile ? "dialog" : "menu"}
+      aria-expanded={open}
+      data-testid="new-profile-menu-trigger"
+      onClick={isMobile ? () => setOpen(true) : undefined}
     >
-      <CardContent className="flex items-center gap-3 p-4">
-        <ExecutorIconBadge type={execType.type} />
-        <div className="min-w-0 flex-1">
-          <p className="font-medium">{execType.brandLabel ?? t(execType.labelKey as string)}</p>
-          <p className="text-xs text-muted-foreground">{t(execType.descriptionKey)}</p>
-        </div>
-        <IconPlus className="h-4 w-4 shrink-0 text-muted-foreground" />
-      </CardContent>
-    </Card>
+      <IconPlus className="mr-1 size-4" aria-hidden />
+      {t("executors:newProfile")}
+      <IconChevronDown className="ml-1 size-4" aria-hidden />
+    </Button>
+  );
+  if (isMobile) {
+    return (
+      <>
+        {trigger}
+        <Drawer open={open} onOpenChange={setOpen}>
+          <DrawerContent className="max-h-[85vh] overflow-y-auto">
+            <DrawerHeader>
+              <DrawerTitle>{t("executors:newProfile")}</DrawerTitle>
+              <DrawerDescription>{t("executors:chooseAnExecutorTypeToRun")}</DrawerDescription>
+            </DrawerHeader>
+            <div className="space-y-1 px-4 pb-6">
+              {EXECUTOR_TYPES.map((execType) => {
+                const disabled = execType.type === "k8s" && !canManageKubernetes;
+                return (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    key={execType.type}
+                    disabled={disabled}
+                    className="h-auto min-h-11 w-full justify-start whitespace-normal py-2 text-left"
+                    onClick={() => choose(execType.type)}
+                    data-testid={`new-profile-type-${execType.type}`}
+                  >
+                    <ExecutorIconBadge type={execType.type} />
+                    <ProfileTypeOption execType={execType} />
+                  </Button>
+                );
+              })}
+            </div>
+          </DrawerContent>
+        </Drawer>
+      </>
+    );
+  }
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-80">
+        {EXECUTOR_TYPES.map((execType) => (
+          <DropdownMenuItem
+            key={execType.type}
+            disabled={execType.type === "k8s" && !canManageKubernetes}
+            className="min-h-11 cursor-pointer"
+            onSelect={() => choose(execType.type)}
+            data-testid={`new-profile-type-${execType.type}`}
+          >
+            <ExecutorIconBadge type={execType.type} />
+            <ProfileTypeOption execType={execType} />
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -250,30 +347,78 @@ function DeleteProfileDialog({
   );
 }
 
-function ExecutorsHeader() {
+function ExecutorsHeader({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
-  const canManagePolicy = useExecutorAvailability()?.can_manage;
   return (
     <SettingsPageHeader
       title={t("common:executors")}
-      description={t("executors:hubDescription")}
-      actions={
-        canManagePolicy && (
-          <Button asChild variant="outline" className={settingsActionClassName()}>
-            <Link href={EXECUTOR_POLICY_SETTINGS_HREF} data-testid="executor-policy-link">
-              <IconShieldLock aria-hidden="true" className="size-4" />
-              {t("system:executorPolicyTitle")}
-            </Link>
-          </Button>
-        )
-      }
+      description={t("executors:hubSummary")}
+      actions={children}
     />
+  );
+}
+
+function SharedSettingsGroup() {
+  const { t } = useTranslation();
+  const canManagePolicy = useExecutorAvailability()?.can_manage;
+  const sshConnections = useFeature("sshConnectionManager");
+  const admin = useIsAdmin();
+  const showConnections = sshConnections && admin;
+  if (!canManagePolicy && !showConnections) return null;
+  return (
+    <SettingsGroup title={t("executors:sharedSettings")} contentClassName="py-0">
+      {showConnections && (
+        <SharedSettingsLink
+          href={SSH_CONNECTIONS_SETTINGS_HREF}
+          title={t("settings:sshManager.title")}
+          description={t("executors:sharedSshDescription")}
+        />
+      )}
+      {canManagePolicy && (
+        <SharedSettingsLink
+          href={EXECUTOR_POLICY_SETTINGS_HREF}
+          title={t("system:executorPolicyTitle")}
+          description={t("executors:sharedPolicyDescription")}
+          testId="executor-policy-link"
+        />
+      )}
+    </SettingsGroup>
+  );
+}
+
+function SharedSettingsLink({
+  href,
+  title,
+  description,
+  testId,
+}: {
+  href: string;
+  title: string;
+  description: string;
+  testId?: string;
+}) {
+  const descriptionId = useId();
+  return (
+    <Link
+      href={href}
+      aria-label={title}
+      aria-describedby={descriptionId}
+      data-testid={testId}
+      className={cn("group", ROW_LINK_CLASS)}
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium group-hover:underline">{title}</span>
+        <span id={descriptionId} className="block text-xs text-muted-foreground">
+          {description}
+        </span>
+      </span>
+      <IconChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+    </Link>
   );
 }
 
 export default function ExecutorsHubPage() {
   const { t } = useTranslation();
-  const router = useRouter();
   const allProfiles = useAllProfiles();
   const executors = useAppStore((state) => state.executors.items);
   const setExecutors = useAppStore((state) => state.setExecutors);
@@ -311,22 +456,21 @@ export default function ExecutorsHubPage() {
 
   return (
     <div className="space-y-8">
-      <ExecutorsHeader />
+      <ExecutorsHeader>
+        <NewProfileMenu canManageKubernetes={canManageKubernetes} />
+      </ExecutorsHeader>
       <Separator />
-      <SSHConnectionsEntry />
       {!canManageKubernetes && <KubernetesReadOnlyNotice />}
       {builtInProfiles.length > 0 && (
-        <SettingsGroup title={t("executors:profiles")} contentClassName="space-y-4 divide-y-0">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-            {builtInProfiles.map((profile) => (
-              <ProfileCard
-                key={profile.id}
-                profile={profile}
-                onDelete={setDeleteProfileId}
-                canDelete={profile.executor_type !== "k8s" || canManageKubernetes}
-              />
-            ))}
-          </div>
+        <SettingsGroup title={t("executors:profiles")} contentClassName="py-0">
+          {builtInProfiles.map((profile) => (
+            <ProfileRow
+              key={profile.id}
+              profile={profile}
+              onDelete={setDeleteProfileId}
+              canDelete={profile.executor_type !== "k8s" || canManageKubernetes}
+            />
+          ))}
         </SettingsGroup>
       )}
       {pluginExecutors.length > 0 && (
@@ -345,21 +489,7 @@ export default function ExecutorsHubPage() {
           </div>
         </SettingsGroup>
       )}
-      <SettingsGroup
-        title={t("executors:createNewProfile")}
-        contentClassName="space-y-4 divide-y-0"
-      >
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {EXECUTOR_TYPES.map((execType) => (
-            <CreateTypeCard
-              key={execType.type}
-              execType={execType}
-              onClick={() => router.push(`/settings/executors/new/${execType.type}`)}
-              disabled={execType.type === "k8s" && !canManageKubernetes}
-            />
-          ))}
-        </div>
-      </SettingsGroup>
+      <SharedSettingsGroup />
       <DeleteProfileDialog
         profileName={profileToDelete?.name}
         open={Boolean(deleteProfileId)}
@@ -368,34 +498,5 @@ export default function ExecutorsHubPage() {
         deleting={deleting}
       />
     </div>
-  );
-}
-
-function SSHConnectionsEntry() {
-  const { t } = useTranslation();
-  const enabled = useFeature("sshConnectionManager");
-  const admin = useIsAdmin();
-  if (!enabled || !admin) return null;
-  return (
-    <Link
-      href={SSH_CONNECTIONS_SETTINGS_HREF}
-      aria-label={t("settings:sshManager.title")}
-      aria-describedby="ssh-connections-entry-description"
-      className="group flex w-full min-w-0 items-center gap-4 rounded-lg border border-border bg-card p-4 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer transition-colors duration-150 motion-reduce:transition-none"
-    >
-      <span className="shrink-0 rounded-md bg-muted p-2 text-muted-foreground">
-        <IconKey className="size-5" aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium">{t("settings:sshManager.title")}</span>
-        <span
-          id="ssh-connections-entry-description"
-          className="mt-1 block text-sm text-muted-foreground"
-        >
-          {t("settings:sshManager.description")}
-        </span>
-      </span>
-      <IconChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-    </Link>
   );
 }

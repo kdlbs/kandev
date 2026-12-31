@@ -17,7 +17,7 @@ export type GitIdentityState = {
   detected: boolean;
 };
 
-type GitIdentityFieldsProps = {
+export type GitIdentityFieldsProps = {
   mode: GitIdentityMode;
   baselineMode: GitIdentityMode;
   onModeChange: (mode: GitIdentityMode) => void;
@@ -34,19 +34,22 @@ const RADIO_LABEL =
   "flex w-full items-start gap-3 rounded-md border p-3 text-left cursor-pointer transition-colors";
 const RADIO_ITEM = "mt-0.5 border border-muted-foreground/80 data-[state=checked]:border-primary";
 
+export function gitIdentityDirty(props: GitIdentityFieldsProps): boolean {
+  if (props.mode !== props.baselineMode) return true;
+  return (
+    props.mode === "override" &&
+    (props.gitUserName !== props.baselineGitUserName ||
+      props.gitUserEmail !== props.baselineGitUserEmail)
+  );
+}
+
 export function GitIdentityAccordionItem(props: GitIdentityFieldsProps) {
   const { t } = useTranslation();
   const isLocal = props.mode === "local" && props.localGitIdentity.detected;
-  const modeDirty = props.mode !== props.baselineMode;
-  const nameDirty = props.mode === "override" && props.gitUserName !== props.baselineGitUserName;
-  const emailDirty = props.mode === "override" && props.gitUserEmail !== props.baselineGitUserEmail;
-  const description = props.localGitIdentity.detected
-    ? `${props.localGitIdentity.userName} <${props.localGitIdentity.userEmail}>`
-    : t("executors:localGitIdentityNotDetected");
   const badgeLabel = t(gitIdentityBadgeLabelKey(props.mode, isLocal));
 
   return (
-    <AccordionItem value="git_identity" data-settings-dirty={modeDirty || nameDirty || emailDirty}>
+    <AccordionItem value="git_identity" data-settings-dirty={gitIdentityDirty(props)}>
       <AccordionTrigger>
         <div className="flex flex-1 items-center gap-2">
           <span className="text-sm font-medium">{t("executors:gitIdentity")}</span>
@@ -63,36 +66,47 @@ export function GitIdentityAccordionItem(props: GitIdentityFieldsProps) {
         </div>
       </AccordionTrigger>
       <AccordionContent className="h-auto">
-        <div className="space-y-3 text-sm">
-          <SettingsFieldDescription>
-            {t("executors:usedByRemoteExecutorsForCommit")}
-          </SettingsFieldDescription>
-          <RadioGroup
-            value={props.mode}
-            onValueChange={(value) => props.onModeChange(value as GitIdentityMode)}
-            className="gap-2"
-            data-settings-dirty={modeDirty}
-          >
-            <IdentityModeOption
-              value="local"
-              selected={props.mode === "local"}
-              baselineSelected={props.baselineMode === "local"}
-              disabled={!props.localGitIdentity.detected}
-              title={t("executors:useLocalGitConfig")}
-              description={description}
-            />
-            <IdentityModeOption
-              value="override"
-              selected={props.mode === "override"}
-              baselineSelected={props.baselineMode === "override"}
-              title={t("executors:overrideIdentity")}
-              description={t("executors:setACustomNameAndEmail")}
-            />
-          </RadioGroup>
-          {props.mode === "override" && <OverrideIdentityFields {...props} />}
-        </div>
+        <GitIdentityForm {...props} />
       </AccordionContent>
     </AccordionItem>
+  );
+}
+
+export function GitIdentityForm(props: GitIdentityFieldsProps) {
+  const { t } = useTranslation();
+  const modeDirty = props.mode !== props.baselineMode;
+  const description = props.localGitIdentity.detected
+    ? `${props.localGitIdentity.userName} <${props.localGitIdentity.userEmail}>`
+    : t("executors:localGitIdentityNotDetected");
+  return (
+    <div className="space-y-3 text-sm">
+      <SettingsFieldDescription>
+        {t("executors:usedByRemoteExecutorsForCommit")}
+      </SettingsFieldDescription>
+      <RadioGroup
+        value={props.mode}
+        onValueChange={(value) => props.onModeChange(value as GitIdentityMode)}
+        className="gap-2"
+        data-settings-dirty={modeDirty}
+      >
+        <IdentityModeOption
+          value="local"
+          selected={props.mode === "local"}
+          baselineSelected={props.baselineMode === "local"}
+          disabled={!props.localGitIdentity.detected}
+          title={t("executors:useLocalGitConfig")}
+          description={description}
+        />
+        <IdentityModeOption
+          value="override"
+          selected={props.mode === "override"}
+          baselineSelected={props.baselineMode === "override"}
+          title={t("executors:overrideIdentity")}
+          description={t("executors:setACustomNameAndEmail")}
+        />
+      </RadioGroup>
+      {props.mode === "override" && <OverrideIdentityFields {...props} />}
+    </div>
   );
 }
 

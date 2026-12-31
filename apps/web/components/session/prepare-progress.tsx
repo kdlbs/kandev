@@ -13,8 +13,10 @@ import { isSetupScriptMessage } from "@/hooks/use-processed-messages";
 import { timelineMessages } from "@/lib/state/slices/session/timeline";
 import type { Message } from "@/lib/types/http";
 import { AgentMcpPrepareActions } from "@/components/task/agent-mcp-prepare-actions";
-import { StepIcon } from "./prepare-step-icon";
+import { StepRowSummary } from "./prepare-progress-step-row-summary";
 import { isAgentMcpAuthWarning } from "@/lib/prepare/agent-mcp-warning";
+import { isEnvironmentScriptStep } from "@/lib/prepare/environment-script-step";
+import { failureNoticeExplainsPreparation } from "@/components/task/chat/prepare-failure-notice";
 import { formatEnvironmentLabel } from "@/lib/environment-label";
 import { formatBytes } from "@/lib/utils/format-bytes";
 import { SessionInfo } from "./prepare-progress-session-info";
@@ -101,16 +103,20 @@ function resolveStepCommands(isAgentMcp: boolean, command?: string) {
 
 function StepRow({
   step,
+  setupContinued,
   sessionId,
   taskId,
 }: {
   step: PrepareStepInfo;
+  /** Setup went on after its failed scripts, so they are warnings. */
+  setupContinued: boolean;
   sessionId: string;
   taskId?: string;
 }) {
   const { t } = useTranslation();
   const isAgentMcp = step.kind?.startsWith("agent_mcp_") === true;
-  const isAuthWarning = isAgentMcpAuthWarning(step);
+  const isWarning =
+    isAgentMcpAuthWarning(step) || (setupContinued && isEnvironmentScriptStep(step));
   const displayName = isAgentMcp
     ? agentMcpStepLabel(t, step)
     : remoteHelperDownloadStepLabel(t, step);
@@ -128,33 +134,17 @@ function StepRow({
 
   return (
     <div className="text-xs">
-      {/* A row with a toggle is as tall as its tap area, so neighbours never overlap. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-2 max-md:has-[button]:min-h-11">
-        <div className="flex-shrink-0">
-          <StepIcon
-            status={step.status}
-            hasWarning={Boolean(step.warning)}
-            isWarning={isAuthWarning}
-          />
-        </div>
-        <span className={nameClass}>{displayName || t("task:preparingEllipsis")}</span>
-        {inlineCommand && (
-          <code className="text-muted-foreground/50 min-w-0 break-all font-mono text-[10px]">
-            {inlineCommand}
-          </code>
-        )}
-        {duration && <span className="text-muted-foreground/40 text-[10px]">{duration}</span>}
-        {hasExpandable && (
-          <button
-            type="button"
-            className="phone-hit-area text-muted-foreground/40 hover:text-muted-foreground/70 cursor-pointer text-[10px]"
-            onClick={() => setDetailsExpanded(!detailsExpanded)}
-            data-testid="prepare-step-details-toggle"
-          >
-            {detailsExpanded ? "[-]" : "[+]"}
-          </button>
-        )}
-      </div>
+      <StepRowSummary
+        step={step}
+        isWarning={isWarning}
+        nameClass={nameClass}
+        displayName={displayName || t("task:preparingEllipsis")}
+        inlineCommand={inlineCommand}
+        duration={duration}
+        hasExpandable={hasExpandable}
+        detailsExpanded={detailsExpanded}
+        onToggle={() => setDetailsExpanded(!detailsExpanded)}
+      />
       <div className="ml-[22px]">
         {detailsExpanded && !isAgentMcp && <StepDetails step={step} blockCommand={blockCommand} />}
         <CursorMcpDiscoveryDetails step={step} />
@@ -236,9 +226,14 @@ function usePrepareStatus(sessionId: string) {
     sessionState: session?.state,
     agentctlStatus,
     hasFailedStep: prepareState.steps.some(
-      (s) => s.status === "failed" && !isAgentMcpAuthWarning(s),
+      (s) => s.status === "failed" && !isAgentMcpAuthWarning(s) && !isEnvironmentScriptStep(s),
     ),
-    hasWarnings: prepareState.steps.some((s) => Boolean(s.warning) || isAgentMcpAuthWarning(s)),
+    hasWarnings: prepareState.steps.some(
+      (s) =>
+        Boolean(s.warning) ||
+        isAgentMcpAuthWarning(s) ||
+        (s.status === "failed" && isEnvironmentScriptStep(s)),
+    ),
     hasRunningStep: prepareState.steps.some((s) => s.status === "running"),
   });
   return { status, prepareState };
@@ -263,7 +258,8 @@ function useExpandedFlag(sessionId: string, autoExpand: boolean) {
   return [expanded, setExpanded] as const;
 }
 
-function HeaderIcon({ status }: { status: EffectiveStatus }) {
+function HeaderIcon({ status, quiet }: { status: EffectiveStatus; quiet: boolean }) {
+  if (quiet) return <IconTerminal2 className="h-4 w-4 text-muted-foreground" />;
   if (status === "preparing") {
     return (
       <IconLoader2
@@ -498,17 +494,9 @@ function PrepareProgressView({
   expanded,
   setExpanded,
 }: PrepareProgressViewProps) {
-  const { t } = useTranslation();
-  const baseHeaderLabel = getHeaderLabel(t, status, prepareState);
-  const transfer =
-    status === "preparing"
-      ? visibleSteps.findLast((step) => step.status === "running")?.transfer
-      : undefined;
-  const headerLabel = environmentLabel
-    ? `${baseHeaderLabel} · ${environmentLabel}`
-    : baseHeaderLabel;
-  const isErrorStatus = status === "failed" || status === "completed_with_error";
-  const hasFailureDetails = isErrorStatus && Boolean(prepareState.errorMessage);
+  const hasFailureDetails = isPrepareProgressError(status) && Boolean(prepareState.errorMessage);
+  const explainedByNotice =
+    status === "failed" && failureNoticeExplainsPreparation(prepareState.steps);
   const duplicateFailureSummary = failedStepErrorDuplicatesSummary(
     prepareState.errorMessage,
     visibleSteps,
@@ -526,42 +514,19 @@ function PrepareProgressView({
       className="min-w-0 max-w-full"
     >
       <ExpandableRow
-        icon={<HeaderIcon status={status} />}
+        icon={<HeaderIcon status={status} quiet={explainedByNotice} />}
         keepStatusIcon={status === "preparing"}
         header={
-          <div className="flex min-w-0 items-center justify-between gap-2">
-            <span
-              data-testid="prepare-progress-toggle"
-              className={cn(
-                "text-xs",
-                isErrorStatus ? "text-destructive" : "text-muted-foreground",
-                "min-w-0 break-words font-medium",
-              )}
-            >
-              <span role="status">{headerLabel}</span>
-              {transfer && (
-                <span className="block whitespace-nowrap tabular-nums md:ml-2 md:inline">
-                  {transfer.percent}% {transfer.bytes !== undefined && formatBytes(transfer.bytes)}
-                </span>
-              )}
-            </span>
-            {hasExpandableContent && (
-              <button
-                type="button"
-                aria-expanded={expanded}
-                aria-label={
-                  expanded ? t("task:hidePreparationDetails") : t("task:showPreparationDetails")
-                }
-                className="min-h-11 shrink-0 cursor-pointer whitespace-nowrap text-xs text-muted-foreground underline-offset-4 hover:underline md:min-h-0 pointer-coarse:min-h-11"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setExpanded(!expanded);
-                }}
-              >
-                {expanded ? t("task:hideDetails") : t("task:showDetails")}
-              </button>
-            )}
-          </div>
+          <PrepareProgressHeader
+            status={status}
+            explainedByNotice={explainedByNotice}
+            prepareState={prepareState}
+            visibleSteps={visibleSteps}
+            environmentLabel={environmentLabel}
+            hasExpandableContent={hasExpandableContent}
+            expanded={expanded}
+            setExpanded={setExpanded}
+          />
         }
         hasExpandableContent={hasExpandableContent}
         isExpanded={expanded}
@@ -574,11 +539,87 @@ function PrepareProgressView({
         )}
         <div className="space-y-1">
           {visibleSteps.map((step, index) => (
-            <StepRow key={index} step={step} sessionId={sessionId} taskId={taskId} />
+            <StepRow
+              key={index}
+              step={step}
+              setupContinued={status !== "failed"}
+              sessionId={sessionId}
+              taskId={taskId}
+            />
           ))}
         </div>
         <SessionInfo sessionId={sessionId} />
       </ExpandableRow>
+    </div>
+  );
+}
+
+function isPrepareProgressError(status: EffectiveStatus): boolean {
+  return status === "failed" || status === "completed_with_error";
+}
+
+function PrepareProgressHeader({
+  status,
+  explainedByNotice,
+  prepareState,
+  visibleSteps,
+  environmentLabel,
+  hasExpandableContent,
+  expanded,
+  setExpanded,
+}: Pick<
+  PrepareProgressViewProps,
+  "status" | "prepareState" | "visibleSteps" | "environmentLabel" | "expanded" | "setExpanded"
+> & {
+  explainedByNotice: boolean;
+  hasExpandableContent: boolean;
+}) {
+  const { t } = useTranslation();
+  const baseHeaderLabel = explainedByNotice
+    ? t("task:environmentPreparationSteps")
+    : getHeaderLabel(t, status, prepareState);
+  const transfer =
+    status === "preparing"
+      ? visibleSteps.findLast((step) => step.status === "running")?.transfer
+      : undefined;
+  const headerLabel = environmentLabel
+    ? `${baseHeaderLabel} · ${environmentLabel}`
+    : baseHeaderLabel;
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-2">
+      <span
+        data-testid="prepare-progress-toggle"
+        className={cn(
+          "text-xs",
+          isPrepareProgressError(status) && !explainedByNotice
+            ? "text-destructive"
+            : "text-muted-foreground",
+          "min-w-0 break-words font-medium",
+        )}
+      >
+        <span role="status">{headerLabel}</span>
+        {transfer && (
+          <span className="block whitespace-nowrap tabular-nums md:ml-2 md:inline">
+            {transfer.percent}% {transfer.bytes !== undefined && formatBytes(transfer.bytes)}
+          </span>
+        )}
+      </span>
+      {hasExpandableContent && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-label={
+            expanded ? t("task:hidePreparationDetails") : t("task:showPreparationDetails")
+          }
+          className="min-h-11 shrink-0 cursor-pointer whitespace-nowrap text-xs text-muted-foreground underline-offset-4 hover:underline md:min-h-0 pointer-coarse:min-h-11"
+          onClick={(event) => {
+            event.stopPropagation();
+            setExpanded(!expanded);
+          }}
+        >
+          {expanded ? t("task:hideDetails") : t("task:showDetails")}
+        </button>
+      )}
     </div>
   );
 }

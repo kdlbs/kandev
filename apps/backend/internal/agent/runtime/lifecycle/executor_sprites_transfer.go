@@ -293,6 +293,41 @@ func (r *SpritesExecutor) runSpriteCommandCombinedEnv(
 	return out, safeSpriteCommandError(err)
 }
 
+func (r *SpritesExecutor) runSpriteCommandCombinedEnvStreaming(
+	ctx context.Context,
+	token string,
+	sprite *sprites.Sprite,
+	backend spriteBackend,
+	req *ExecutorCreateRequest,
+	onOutput func(string),
+	name string,
+	env []string,
+	args ...string,
+) ([]byte, error) {
+	output := &spritePrepareOutputStream{req: req, onOutput: onOutput}
+	switch backend {
+	case spriteBackendV2:
+		cmd := r.newSpritesV2Client(token).Sprites.Exec.Command(sprite.Name(), name, args...)
+		cmd.Env = env
+		cmd.Stdout, cmd.Stderr = output, output
+		return outputAfterRun(output, cmd.RunStreaming(ctx))
+	case spriteBackendV1:
+		cmd := sprite.CommandContext(ctx, name, args...)
+		cmd.Env = env
+		cmd.Stdout, cmd.Stderr = output, output
+		return outputAfterRun(output, cmd.Run())
+	default:
+		return nil, fmt.Errorf("sprite backend identity is required for command transport")
+	}
+}
+
+func outputAfterRun(output *spritePrepareOutputStream, err error) ([]byte, error) {
+	if err != nil {
+		return output.Bytes(), safeSpriteCommandError(err)
+	}
+	return output.Bytes(), nil
+}
+
 func (r *SpritesExecutor) writeFileWithRetry(
 	ctx context.Context,
 	token string,

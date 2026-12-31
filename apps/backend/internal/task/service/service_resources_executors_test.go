@@ -438,6 +438,27 @@ func TestUpdateExecutorProfileAppliesSuppliedFields(t *testing.T) {
 	}
 }
 
+func TestUpdateExecutorProfilePreservesOmittedPrepareScript(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	executor := createTestExecutor(t, svc, "Runner", models.ExecutorTypeLocal)
+	profile, err := svc.CreateExecutorProfile(ctx, &CreateExecutorProfileRequest{
+		ExecutorID: executor.ID, Name: "default", PrepareScript: "approved prepare",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "renamed"
+	updated, err := svc.UpdateExecutorProfile(ctx, profile.ID, &UpdateExecutorProfileRequest{Name: &name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := repo.GetExecutorProfile(ctx, profile.ID)
+	if err != nil || updated.PrepareScript != "approved prepare" || stored.PrepareScript != "approved prepare" {
+		t.Fatalf("omitted prepare script update = %+v, %+v, %v", updated, stored, err)
+	}
+}
+
 func TestUpdateExecutorProfileKeepsSpritesTokenWhenOmitted(t *testing.T) {
 	svc, _, repo := createTestService(t)
 	ctx := context.Background()

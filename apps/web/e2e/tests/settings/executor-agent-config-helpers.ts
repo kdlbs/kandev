@@ -1,8 +1,33 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import type { AgentConfigBundle } from "@/lib/api/domains/agent-config-api";
 
 export const PORTABLE_CONFIG_BUNDLE_ID = "mock.settings";
 export const MOCK_CODEX_CONFIG_BUNDLE_ID = "codex-acp.settings";
 export const DEFAULT_CONFIG_AGENT_ID = "mock-agent";
+
+export async function exposeAvailableConfigBundle(
+  page: Page,
+  bundles: AgentConfigBundle[],
+  bundleId: string,
+): Promise<void> {
+  const selected = bundles.find((bundle) => bundle.id === bundleId);
+  if (!selected) throw new Error(`Missing config bundle ${bundleId}`);
+  await page.route("**/api/v1/agent-config-bundles", (route) =>
+    route.fulfill({
+      json: {
+        bundles: bundles.map((bundle) =>
+          bundle.id === bundleId
+            ? {
+                ...bundle,
+                available: true,
+                files: bundle.files.map((file) => ({ ...file, available: true })),
+              }
+            : bundle,
+        ),
+      },
+    }),
+  );
+}
 
 export function portableConfigSection(page: Page, agentId = DEFAULT_CONFIG_AGENT_ID): Locator {
   return page.getByTestId(`agent-config-options-${agentId}`);

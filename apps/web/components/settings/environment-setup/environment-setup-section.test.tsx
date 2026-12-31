@@ -82,8 +82,23 @@ vi.mock("./start-setup-dialog", () => ({
     open ? <div data-testid="start-dialog-open" /> : null,
 }));
 vi.mock("./setup-script-editor", () => ({
-  SetupScriptEditor: ({ open }: { open: boolean }) =>
-    open ? <div data-testid="editor-open" /> : null,
+  SetupScriptEditor: ({
+    open,
+    initialTarget,
+    missingRepositoryScript,
+  }: {
+    open: boolean;
+    initialTarget?: { kind: string; repositoryId?: string };
+    missingRepositoryScript?: boolean;
+  }) =>
+    open ? (
+      <div
+        data-testid="editor-open"
+        data-script-kind={initialTarget?.kind}
+        data-repository-id={initialTarget?.repositoryId}
+        data-missing-repository={missingRepositoryScript}
+      />
+    ) : null,
 }));
 vi.mock("./agent-results-table", () => ({
   AgentResultsTable: () => <div data-testid="agent-results-table" />,
@@ -177,6 +192,40 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("EnvironmentSetupSection", () => {
+  it("opens the linked saved repository script after the profile page loads", () => {
+    mocks.hook.snapshot = emptySnapshot({ active_revision: activeRevision() });
+    window.history.replaceState(null, "", "/settings/executors/profile-1?setup_script=repo-1");
+    render(
+      <EnvironmentSetupSection
+        profileId="profile-1"
+        profileName="Cloud dev"
+        executorType="mock_remote"
+      />,
+    );
+    expect(screen.getByTestId("editor-open").getAttribute("data-script-kind")).toBe("repository");
+    expect(screen.getByTestId("editor-open").getAttribute("data-repository-id")).toBe("repo-1");
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("opens the saved setup and explains when a linked repository was removed", () => {
+    mocks.hook.snapshot = emptySnapshot({
+      active_revision: activeRevision({
+        repositories: [{ repository_id: "repo-1", repository_name: "kandev", removed: true }],
+      }),
+    });
+    window.history.replaceState(null, "", "/settings/executors/profile-1?setup_script=repo-1");
+    render(
+      <EnvironmentSetupSection
+        profileId="profile-1"
+        profileName="Cloud dev"
+        executorType="mock_remote"
+      />,
+    );
+    expect(screen.getByTestId("editor-open").getAttribute("data-script-kind")).toBe("shared");
+    expect(screen.getByTestId("editor-open").getAttribute("data-missing-repository")).toBe("true");
+    window.history.replaceState(null, "", "/");
+  });
+
   it("shows the not-set-up path and opens the agent and manual editors", () => {
     render(
       <EnvironmentSetupSection

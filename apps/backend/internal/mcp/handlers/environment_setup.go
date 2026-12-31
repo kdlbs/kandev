@@ -13,6 +13,7 @@ import (
 
 type environmentSetupService interface {
 	SubmitProposal(ctx context.Context, taskID, sessionID string, input environmentsetup.ProposalInput) (*environmentsetup.RevisionView, error)
+	GetTaskEnvironmentSetup(ctx context.Context, taskID, sessionID string) (*environmentsetup.TaskEnvironmentSetupView, error)
 }
 
 // SetEnvironmentSetupService wires the environment setup proposal boundary.
@@ -29,6 +30,23 @@ func (h *Handlers) registerEnvironmentSetupHandlers(d mcpActionRegistrar) {
 		return
 	}
 	d.RegisterFunc(ws.ActionMCPProposeEnvironmentSetup, h.handleProposeEnvironmentSetup)
+	d.RegisterFunc(ws.ActionMCPGetEnvironmentSetup, h.handleGetEnvironmentSetup)
+}
+
+func (h *Handlers) handleGetEnvironmentSetup(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
+	principal, ok := mcpscope.PrincipalFromContext(ctx)
+	if !ok || principal.CallerTaskID == "" || principal.CallerSessionID == "" {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, "environment setup capability is unavailable for this session", nil)
+	}
+	view, err := h.environmentSetup.GetTaskEnvironmentSetup(ctx, principal.CallerTaskID, principal.CallerSessionID)
+	if err != nil {
+		code := ws.ErrorCodeValidation
+		if errors.Is(err, environmentsetup.ErrNotFound) {
+			code = ws.ErrorCodeUnknownAction
+		}
+		return ws.NewError(msg.ID, msg.Action, code, err.Error(), nil)
+	}
+	return ws.NewResponse(msg.ID, msg.Action, view)
 }
 
 func (h *Handlers) handleProposeEnvironmentSetup(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -41,6 +59,7 @@ func (h *Handlers) handleProposeEnvironmentSetup(ctx context.Context, msg *ws.Me
 		SessionID       string                                     `json:"session_id"`
 		Summary         string                                     `json:"summary"`
 		SharedScript    string                                     `json:"shared_script"`
+		PrepareScript   *string                                    `json:"prepare_script"`
 		Repositories    []environmentsetup.ProposalRepositoryInput `json:"repositories"`
 		RequiredSecrets []struct {
 			Key     string `json:"key"`
@@ -55,9 +74,10 @@ func (h *Handlers) handleProposeEnvironmentSetup(ctx context.Context, msg *ws.Me
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeUnknownAction, "environment setup tool is not available in this execution", nil)
 	}
 	input := environmentsetup.ProposalInput{
-		Summary:      req.Summary,
-		SharedScript: req.SharedScript,
-		Repositories: req.Repositories,
+		Summary:       req.Summary,
+		SharedScript:  req.SharedScript,
+		PrepareScript: req.PrepareScript,
+		Repositories:  req.Repositories,
 	}
 	for _, secret := range req.RequiredSecrets {
 		input.RequiredSecrets = append(input.RequiredSecrets, taskmodels.EnvironmentSetupRequiredSecret{
@@ -69,6 +89,15 @@ func (h *Handlers) handleProposeEnvironmentSetup(ctx context.Context, msg *ws.Me
 		code := ws.ErrorCodeValidation
 		if errors.Is(err, environmentsetup.ErrNotFound) {
 			code = ws.ErrorCodeUnknownAction
+		} else if errors.Is(err, taskmodels.ErrEnvironmentSetupRevisionChanged) ||
+			errors.Is(err, taskmodels.ErrEnvironmentSetupActiveRevisionChanged) {
+			code = "revision_changed"
+		} else if errors.Is(err, taskmodels.ErrEnvironmentSetupRunActive) {
+			code = "run_active"
+		} else if errors.Is(err, taskmodels.ErrEnvironmentSetupCheckRunning) {
+			code = "check_running"
+		} else if errors.Is(err, taskmodels.ErrEnvironmentSetupProposalOpen) {
+			code = "proposal_open"
 		}
 		return ws.NewError(msg.ID, msg.Action, code, err.Error(), nil)
 	}

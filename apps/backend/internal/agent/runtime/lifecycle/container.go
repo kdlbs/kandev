@@ -43,6 +43,7 @@ const (
 	e2eDockerScopeLabel             = "kandev.e2e.run"
 	gitHubCredentialHelperConfigKey = "credential.https://github.com.helper"
 	remoteAgentctlExecutablePath    = "/usr/local/bin/agentctl"
+	containerPrepareResultPath      = "/tmp/kandev-prepare-result"
 )
 
 // ContainerConfig holds configuration for launching a Docker container
@@ -110,6 +111,9 @@ type ContainerConfig struct {
 	McpProviders                   []string
 	McpProfile                     *mcpprofile.Context
 	PrepareScript                  string // Script to run inside container before agent starts (e.g., clone repo)
+	RequiredStepsScript            string // Kandev-owned workspace and agent setup rerun after a prepare failure.
+	PrepareResultPath              string // Private status file written by the entrypoint.
+	AgentctlExecutable             string // Empty uses the mounted agentctl path.
 	StatePrepareScript             string // Mandatory durable-state preparation, run as a separate checked stage.
 	StateRequireExisting           bool   // Replacement must reopen an existing pinned session directory.
 	ImageTagOverride               string // If set, replaces the agent runtime's default image (e.g. profile.config.image_tag)
@@ -339,10 +343,13 @@ func homeDir() string {
 
 // LaunchResult holds the result of a successful container launch.
 type LaunchResult struct {
-	ContainerID    string
-	Client         *agentctl.Client
-	AuthToken      string // auth token retrieved via handshake (for encrypted storage)
-	BootstrapNonce string // nonce injected into container env for future restart handshakes
+	ContainerID           string
+	Client                *agentctl.Client
+	AuthToken             string // auth token retrieved via handshake (for encrypted storage)
+	BootstrapNonce        string // nonce injected into container env for future restart handshakes
+	PrepareScriptExitCode *int
+	PrepareScriptTimedOut bool
+	PrepareScriptOutput   string
 }
 
 // LaunchContainer creates and starts a Docker container for an agent.
@@ -404,6 +411,12 @@ func (cm *ContainerManager) LaunchContainer(ctx context.Context, config Containe
 	if err != nil {
 		return nil, err
 	}
+	prepareExitCode, prepareTimedOut, prepareOutput, err := readContainerPrepareResult(handshakeCtx, client, config)
+	if err != nil {
+		cm.logger.Warn("container prepare result is unavailable",
+			zap.String("container_id", containerID), zap.Error(err))
+		reportDockerPrepareResultUnavailable(config.OnProgress)
+	}
 
 	cm.logger.Info("docker container launched with handshake auth",
 		zap.String("container_id", containerID),
@@ -411,11 +424,40 @@ func (cm *ContainerManager) LaunchContainer(ctx context.Context, config Containe
 		zap.String("instance_id", config.InstanceID))
 
 	return &LaunchResult{
-		ContainerID:    containerID,
-		Client:         client,
-		AuthToken:      authToken,
-		BootstrapNonce: nonce,
+		ContainerID:           containerID,
+		Client:                client,
+		AuthToken:             authToken,
+		BootstrapNonce:        nonce,
+		PrepareScriptExitCode: prepareExitCode,
+		PrepareScriptTimedOut: prepareTimedOut,
+		PrepareScriptOutput:   prepareOutput,
 	}, nil
+}
+
+func readContainerPrepareResult(ctx context.Context, client *agentctl.Client, config ContainerConfig) (*int, bool, string, error) {
+	if strings.TrimSpace(config.PrepareScript) == "" {
+		return nil, false, "", nil
+	}
+	path := strings.TrimSpace(config.PrepareResultPath)
+	if path == "" {
+		path = containerPrepareResultPath
+	}
+	output, err := runAgentctlCommand(ctx, agentctlCommandRequest{
+		Client: client, SessionID: config.SessionID, Command: "cat " + shellQuote(path), Timeout: 5 * time.Second,
+	})
+	if err != nil {
+		return nil, false, "", fmt.Errorf("read container prepare result")
+	}
+	status, rest, _ := strings.Cut(string(output), "\n")
+	code, err := strconv.Atoi(strings.TrimSpace(status))
+	if err != nil || code < 0 || code > 255 {
+		return nil, false, "", fmt.Errorf("container prepare result is invalid")
+	}
+	timedOutText, detail, found := strings.Cut(rest, "\n")
+	if !found || (timedOutText != "0" && timedOutText != "1") {
+		return nil, false, "", fmt.Errorf("container prepare result is invalid")
+	}
+	return &code, timedOutText == "1", strings.TrimRight(detail, "\n"), nil
 }
 
 // createAndStartContainer builds, creates, and starts a Docker container.
@@ -731,6 +773,9 @@ func (cm *ContainerManager) buildContainerConfigWithContext(ctx context.Context,
 	if config.PrepareScript != "" {
 		env = append(env, "KANDEV_PREPARE_SCRIPT="+config.PrepareScript)
 	}
+	if config.RequiredStepsScript != "" {
+		env = append(env, "KANDEV_REQUIRED_STEPS_SCRIPT="+config.RequiredStepsScript)
+	}
 	if config.StatePrepareScript != "" {
 		env = append(env, "KANDEV_DURABLE_STATE_SCRIPT="+config.StatePrepareScript)
 	}
@@ -806,50 +851,171 @@ func buildContainerLabels(imageName string, config ContainerConfig) map[string]s
 
 // buildContainerEntrypoint starts agentctl; its HTTP API starts the agent command.
 func buildContainerEntrypoint(config ContainerConfig) []string {
-	// Prepare runs in a subshell so its `set -e` (most prepare scripts opt in)
-	// can't kill the bootstrap before exec'ing agentctl. If prepare fails, we
-	// still bring agentctl up so the host can connect, surface the failure, and
-	// the user can debug from the Executor Settings popover.
-	prepareTimeout := formatCoreutilsTimeout(constants.SetupScriptTimeout)
-	//nolint:dupword // shell branches contain repeated `fi` tokens.
-	return []string{
-		"sh", "-c",
-		`if [ -n "${KANDEV_GITHUB_CREDENTIAL_BROKER_URL:-}" ] && [ -n "${KANDEV_GITHUB_CREDENTIAL_LEASE:-}" ]; then
+	return []string{"sh", "-c", containerEntrypointScript(config)}
+}
+
+func containerEntrypointScript(config ContainerConfig) string {
+	resultPath := strings.TrimSpace(config.PrepareResultPath)
+	if resultPath == "" {
+		resultPath = containerPrepareResultPath
+	}
+	agentctlPath := strings.TrimSpace(config.AgentctlExecutable)
+	if agentctlPath == "" {
+		agentctlPath = remoteAgentctlExecutablePath
+	}
+	return `entrypoint_umask=$(umask)
+` + containerBrokerBootstrapScript() + containerScriptRunnerBootstrap(resultPath) +
+		containerPrepareScriptStage() + containerDurableStateStageScript() +
+		containerSelectedCheckoutCredentialScript(config.Metadata) + containerAgentctlExecScript(agentctlPath)
+}
+
+func containerBrokerBootstrapScript() string {
+	return `case "${KANDEV_GITHUB_CREDENTIAL_BROKER_URL:-}" in
+  "")
+    ;;
+  *)
+    case "${KANDEV_GITHUB_CREDENTIAL_LEASE:-}" in
+      "")
+        ;;
+      *)
 ` + brokerReachabilityScript + `
   probe_rc=$?
-  if [ "$probe_rc" -ne 0 ]; then
-    exit "$probe_rc"
-  fi
-fi
-if [ "${KANDEV_DURABLE_STATE_REQUIRED:-}" = "1" ]; then
-  umask 077
-fi
-if [ -n "$KANDEV_PREPARE_SCRIPT" ]; then
-	  timeout -s TERM -k 1s ` + prepareTimeout + ` sh -c 'eval "$KANDEV_PREPARE_SCRIPT"'
-  prep_rc=$?
-  if [ "$prep_rc" -ne 0 ]; then
-    if [ "${KANDEV_DURABLE_STATE_REQUIRED:-}" = "1" ]; then
-      echo "[kandev-bootstrap] durable state materialization failed (exit $prep_rc); refusing to start the agent" >&2
-      exit "$prep_rc"
-    fi
-    echo "[kandev-bootstrap] prepare script failed (exit $prep_rc); starting agentctl anyway so the host can connect and the user can debug via Executor Settings" >&2
-	fi
-fi
-if [ -n "$KANDEV_DURABLE_STATE_SCRIPT" ]; then
-  timeout -s TERM -k 1s ` + prepareTimeout + ` sh -c 'eval "$KANDEV_DURABLE_STATE_SCRIPT"'
-  state_rc=$?
-  if [ "$state_rc" -ne 0 ]; then
-    echo "[kandev-bootstrap] durable state preparation failed (exit $state_rc); refusing to start the agent" >&2
-    exit "$state_rc"
-  fi
-fi
-if [ "${` + selectedCheckoutMarker + `:-}" = "1" ]; then
-  ` + selectedCheckoutCredentialScrubScript(config.Metadata) + `
-  rm -f /run/kandev/auth.env 2>/dev/null || true
-fi
-exec /usr/local/bin/agentctl`,
-	}
+  case "$probe_rc" in 0) ;; *) exit "$probe_rc" ;; esac
+        ;;
+    esac
+    ;;
+esac
+`
 }
+
+func containerPrepareScriptStage() string {
+	return `case "${KANDEV_PREPARE_SCRIPT:-}" in
+  "") ;;
+  *)
+    run_kandev_script prepare
+    prep_rc=$?
+    case "$prep_rc" in
+      0) ;;
+      *)
+        [ "$KANDEV_SCRIPT_STOP_CONFIRMED" = "1" ] || { echo "environment_script_not_stopped" >&2; exit 125; }
+        echo "[kandev-bootstrap] prepare script failed (exit $prep_rc); running required steps" >&2
+        [ -n "${KANDEV_REQUIRED_STEPS_SCRIPT:-}" ] || {
+          echo "[kandev-bootstrap] required steps are missing" >&2
+          exit 125
+        }
+        run_kandev_script required
+        required_rc=$?
+        case "$required_rc" in
+          0) ;;
+          *)
+            [ "$KANDEV_SCRIPT_STOP_CONFIRMED" = "1" ] || { echo "environment_script_not_stopped" >&2; exit 125; }
+            echo "[kandev-bootstrap] required steps failed (exit $required_rc)" >&2
+            exit "$required_rc"
+            ;;
+        esac
+        ;;
+    esac
+    ;;
+esac
+`
+}
+
+func containerDurableStateStageScript() string {
+	return `case "${KANDEV_DURABLE_STATE_REQUIRED:-}" in
+  1)
+    [ -n "${KANDEV_DURABLE_STATE_SCRIPT:-}" ] || {
+      echo "[kandev-bootstrap] durable state script is required" >&2
+      exit 125
+    }
+    ;;
+esac
+case "${KANDEV_DURABLE_STATE_SCRIPT:-}" in
+  "") ;;
+  *)
+    run_kandev_script durable
+    state_rc=$?
+    case "$state_rc" in
+      0) ;;
+      *)
+        [ "$KANDEV_SCRIPT_STOP_CONFIRMED" = "1" ] || { echo "environment_script_not_stopped" >&2; exit 125; }
+        echo "[kandev-bootstrap] durable state preparation failed (exit $state_rc); refusing to start the agent" >&2
+        exit "$state_rc"
+        ;;
+    esac
+    ;;
+esac
+`
+}
+
+func containerSelectedCheckoutCredentialScript(metadata map[string]interface{}) string {
+	return `case "${` + selectedCheckoutMarker + `:-}" in
+  1)
+    ` + selectedCheckoutCredentialScrubScript(metadata) + `
+    rm -f /run/kandev/auth.env 2>/dev/null || true
+    ;;
+esac
+`
+}
+
+func containerAgentctlExecScript(agentctlPath string) string {
+	return `case "${KANDEV_DURABLE_STATE_REQUIRED:-}" in
+  1) umask 077 ;;
+  *) umask "$entrypoint_umask" ;;
+esac
+exec ` + shellQuote(agentctlPath)
+}
+
+func containerScriptRunnerBootstrap(resultPath string) string {
+	limit := strconv.Itoa(int(constants.SetupScriptTimeout / time.Second))
+	requiredLimit := strconv.Itoa(int(requiredScriptTimeout / time.Second))
+	return `run_kandev_script() {
+  script_kind=$1
+  KANDEV_SCRIPT_STOP_CONFIRMED=0
+  KANDEV_SCRIPT_TIMED_OUT=0
+  runner_dir=$(umask 077; mktemp -d /tmp/kandev-script.XXXXXX) || return 125
+  (umask 077
+    printf %s ` + shellQuote(scriptRunnerCommon) + ` >"$runner_dir/common.sh" || exit 1
+    printf %s ` + shellQuote(scriptRunnerProgram) + ` >"$runner_dir/runner.sh" || exit 1
+    printf %s ` + shellQuote(scriptRunnerConfirm) + ` >"$runner_dir/confirm.sh" || exit 1
+    chmod 700 "$runner_dir/runner.sh" "$runner_dir/confirm.sh"
+  ) || { rm -rf "$runner_dir"; return 125; }
+  case "$script_kind" in
+    prepare) (umask 077; : >"$runner_dir/output") || { rm -rf "$runner_dir"; return 125; } ;;
+  esac
+  case "$script_kind" in
+    prepare) (umask "$entrypoint_umask"; sh "$runner_dir/runner.sh" "$runner_dir/state" ` + limit + ` sh -c 'eval "$KANDEV_PREPARE_SCRIPT"') >"$runner_dir/output" 2>&1 ;;
+    required) (umask "$entrypoint_umask"; sh "$runner_dir/runner.sh" "$runner_dir/state" ` + requiredLimit + ` sh -c 'eval "$KANDEV_REQUIRED_STEPS_SCRIPT"') ;;
+    durable) (umask "$entrypoint_umask"; sh "$runner_dir/runner.sh" "$runner_dir/state" ` + limit + ` sh -c 'eval "$KANDEV_DURABLE_STATE_SCRIPT"') ;;
+    *) return 125 ;;
+  esac
+  script_rc=$?
+  case "$script_rc" in
+    0) ;;
+    *)
+      confirm_output=$(sh "$runner_dir/confirm.sh" "$runner_dir/state" 2>&1)
+      confirm_rc=$?
+      [ "$confirm_rc" -eq 0 ] || { echo "environment_script_not_stopped" >&2; return 125; }
+` + containerScriptTimeoutMarkerCheck + `
+      KANDEV_SCRIPT_STOP_CONFIRMED=1
+      ;;
+  esac
+  case "$script_kind" in
+    prepare)
+      (umask 077
+      mkdir -p "$(dirname ` + shellQuote(resultPath) + `)" || exit 1
+      { printf '%s\n%s\n' "$script_rc" "$KANDEV_SCRIPT_TIMED_OUT"; tail -c 32768 "$runner_dir/output" 2>/dev/null || true; } >` + shellQuote(resultPath) + ` || exit 1
+      chmod 600 ` + shellQuote(resultPath) + `
+      ) || echo "[kandev-bootstrap] prepare result unavailable" >&2
+      tail -c 32768 "$runner_dir/output" >&2 2>/dev/null || true
+      ;;
+  esac
+  rm -rf "$runner_dir"
+  return "$script_rc"
+}
+`
+}
+
+const containerScriptTimeoutMarkerCheck = `    printf '%s\n' "$confirm_output" | grep -Fx 'kandev-script-timeout' >/dev/null && KANDEV_SCRIPT_TIMED_OUT=1`
 
 // buildAgentctlMounts mounts the agentctl helper that runs in the image. It
 // returns no mount when the helper reaches the container another way.

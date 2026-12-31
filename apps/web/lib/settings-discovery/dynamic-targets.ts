@@ -8,10 +8,12 @@ export type AgentProfileDiscoveryTarget =
 
 export type ExecutorProfileDiscoveryTarget =
   | "profile-details"
+  | "sprites-api-key"
   | "environment-variables"
   | "prepare-script"
   | "mcp-policy"
-  | "remote-credentials";
+  | "remote-credentials"
+  | "docker";
 
 export function workspaceDiscoveryTarget(
   workspaceId: string,

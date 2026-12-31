@@ -33,7 +33,7 @@ test.describe("Environment setup profile section", () => {
     }
   });
 
-  test("stays above the running sprites list on a Sprites profile", async ({
+  test("keeps setup and running sprites on their owning tabs", async ({
     testPage,
     apiClient,
     prCapture,
@@ -58,14 +58,14 @@ test.describe("Environment setup profile section", () => {
       );
       await openEnvironmentSetupProfile(testPage, profile.id);
       const setup = testPage.getByTestId("environment-setup-section");
+      await testPage.getByRole("tab", { name: "Environment" }).click();
+      await expect(setup).toBeVisible();
+      await testPage.getByRole("tab", { name: "General" }).click();
       const sprite = testPage.getByText("kandev-e2e-sprite");
       await expect(sprite).toBeVisible();
-      const setupBox = await setup.boundingBox();
-      const spriteBox = await sprite.boundingBox();
-      expect(setupBox!.y + setupBox!.height).toBeLessThan(spriteBox!.y);
-      await setup.scrollIntoViewIfNeeded();
-      await prCapture.screenshot("setup-above-running-sprites", {
-        caption: "Environment setup above the running sprites list",
+      await sprite.scrollIntoViewIfNeeded();
+      await prCapture.screenshot("setup-sprites-on-general-tab", {
+        caption: "Running Sprites stay with the General profile settings",
       });
     } finally {
       await apiClient.deleteExecutorProfile(profile.id).catch(() => undefined);

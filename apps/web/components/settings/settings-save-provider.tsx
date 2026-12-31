@@ -43,6 +43,7 @@ export type SettingsSaveContributor = {
   autoSaved?: boolean;
   canSave?: boolean;
   invalidReason?: string;
+  onInvalid?: () => void;
   save: (revision: SettingsSaveRevision) => Promise<void> | void;
   discard: (revision?: SettingsSaveRevision) => Promise<void> | void;
 };
@@ -120,6 +121,9 @@ export function SettingsSaveProvider({
   const hasDirty = dirtyContributors.length > 0;
   const hasNavigationRisk = dirtyContributors.some(({ contributor }) => !contributor.autoSaved);
   const hasInvalid = dirtyContributors.some(({ contributor }) => contributor.canSave === false);
+  const canRevealInvalid = dirtyContributors.some(
+    ({ contributor }) => contributor.canSave === false && contributor.onInvalid,
+  );
   const invalidReason = dirtyContributors.find(({ contributor }) => contributor.canSave === false)
     ?.contributor.invalidReason;
   const displayStatus = status === "saved" && hasDirty ? "dirty" : status;
@@ -170,6 +174,7 @@ export function SettingsSaveProvider({
       }}
       placement={placement}
       hasInvalid={hasInvalid}
+      canRevealInvalid={canRevealInvalid}
       displayStatus={displayStatus}
       errorKind={errorKind}
       dirtyContributorIds={dirtyContributors.map(({ contributor }) => contributor.id).join(",")}
@@ -191,6 +196,7 @@ type SettingsSaveProviderBodyProps = {
   coordinator: SettingsSaveCoordinator;
   placement: SettingsSavePlacement;
   hasInvalid: boolean;
+  canRevealInvalid: boolean;
   displayStatus: SettingsSaveStatus;
   errorKind: SettingsSaveErrorKind | null;
   dirtyContributorIds: string;
@@ -214,6 +220,7 @@ function SettingsSaveProviderBody({
   coordinator,
   placement,
   hasInvalid,
+  canRevealInvalid,
   displayStatus,
   errorKind,
   dirtyContributorIds,
@@ -236,6 +243,7 @@ function SettingsSaveProviderBody({
             status={displayStatus}
             placement={placement}
             canSave={!hasInvalid && !coordinator.exclusiveBusy}
+            canRevealInvalid={canRevealInvalid && !coordinator.exclusiveBusy}
             errorKind={errorKind}
             dirtyContributorIds={dirtyContributorIds}
             invalidReason={invalidReason}
@@ -468,7 +476,9 @@ function useSaveCoordinator(
       return { canLeave: false, failedIds: new Set() };
     }
     const submitted = snapshotDirtyContributors(contributors);
-    if (submitted.some(({ contributor }) => contributor.canSave === false)) {
+    const invalid = submitted.filter(({ contributor }) => contributor.canSave === false);
+    if (invalid.length > 0) {
+      invalid.forEach(({ contributor }) => contributor.onInvalid?.());
       return { canLeave: false, failedIds: new Set() };
     }
 

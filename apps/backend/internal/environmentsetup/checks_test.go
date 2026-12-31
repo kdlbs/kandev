@@ -3,6 +3,7 @@ package environmentsetup
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -395,5 +396,37 @@ func TestRunCheckPublishesLivePreparationProgress(t *testing.T) {
 	}
 	if store.check.Status != taskmodels.EnvironmentSetupCheckPassed {
 		t.Fatalf("final check status = %q, want passed", store.check.Status)
+	}
+}
+
+func TestTranslatePreparationStepsKeepsPrepareFailureAsWarning(t *testing.T) {
+	steps := translatePreparationSteps([]lifecycle.PrepareStep{{
+		Name: "Running prepare script", Kind: lifecycle.PrepareStepKindPrepareScript,
+		Status: lifecycle.PrepareStepCompleted, Warning: "Prepare script failed; required steps completed",
+		WarningDetail: "npm install failed",
+	}})
+	if len(steps) != 1 || steps[0].Status != taskmodels.EnvironmentSetupStepPassed {
+		t.Fatalf("translated prepare steps = %+v, want a passing check with a prepare warning", steps)
+	}
+	if steps[0].Error == "" || steps[0].Output != "npm install failed" {
+		t.Fatalf("translated prepare warning = %+v", steps[0])
+	}
+}
+
+func TestPrepareScriptCheckFailureReturnsWarningOutputToSourceSession(t *testing.T) {
+	svc, _, taskID, sessionID := ordinaryTaskSetupReadFixture()
+	sender := &recordingPromptSender{}
+	svc.promptSender = sender
+	revision := &taskmodels.EnvironmentSetupRevision{
+		ID: "revision-1", ExecutorProfileID: "remote-profile",
+		SourceTaskID: taskID, SourceSessionID: sessionID,
+	}
+	svc.notifyCheckFailure(context.Background(), candidateCheck("check-1", revision.ID), revision,
+		"proposed prepare script failed during the clean check", []taskmodels.EnvironmentSetupCheckStep{{
+			Name: "Running prepare script", Status: taskmodels.EnvironmentSetupStepPassed,
+			Error: "Prepare script failed; required steps completed", Output: "npm install failed",
+		}})
+	if len(sender.messages) != 1 || !strings.Contains(sender.messages[0], "npm install failed") {
+		t.Fatalf("source session messages = %q; want prepare script output", sender.messages)
 	}
 }

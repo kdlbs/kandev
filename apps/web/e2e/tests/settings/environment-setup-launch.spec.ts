@@ -113,6 +113,7 @@ test.describe("Environment setup launch", () => {
       });
 
       await panel.getByTestId("environment-setup-open-profile").click();
+      await testPage.getByRole("tab", { name: "Environment" }).click();
       await testPage.getByTestId("environment-setup-run-retry").click();
       await start("main");
       await expect

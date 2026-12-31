@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { IconSelector } from "@tabler/icons-react";
+import { IconPlus } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import {
   Command,
@@ -23,6 +23,7 @@ export const SETUP_SELECT_TRIGGER_CLASS =
 export type SetupMultiSelectOption = {
   value: string;
   label: string;
+  group?: string;
   renderLabel?: () => React.ReactNode;
 };
 
@@ -33,24 +34,29 @@ export function SetupMultiSelect({
   options,
   selected,
   onToggle,
-  placeholder,
+  addLabel,
   searchPlaceholder,
   emptyMessage,
   disabled = false,
   testId,
   optionTestIdPrefix,
+  groups,
+  triggerClassName,
 }: {
   id?: string;
   ariaLabel: string;
   options: SetupMultiSelectOption[];
   selected: string[];
   onToggle: (value: string, checked: boolean) => void;
-  placeholder: string;
+  /** The trigger adds options; the caller shows the chosen ones beside it. */
+  addLabel: string;
+  triggerClassName?: string;
   searchPlaceholder: string;
   emptyMessage: string;
   disabled?: boolean;
   testId: string;
   optionTestIdPrefix: string;
+  groups?: string[];
 }) {
   const [open, setOpen] = useState(false);
   const names = options
@@ -69,20 +75,18 @@ export function SetupMultiSelect({
           disabled={disabled}
           className={cn(
             controlSizingClassName("standard"),
-            SETUP_SELECT_TRIGGER_CLASS,
-            "w-full min-w-0 cursor-pointer justify-between",
+            "min-w-0 cursor-pointer gap-1.5 text-xs font-normal text-muted-foreground hover:text-foreground",
+            triggerClassName,
           )}
           data-testid={testId}
         >
-          <span className={cn("truncate", names.length === 0 && "text-muted-foreground")}>
-            {names.length > 0 ? names.join(", ") : placeholder}
-          </span>
-          <IconSelector className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <IconPlus className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">{addLabel}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="pointer-events-auto max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] min-w-[min(300px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] p-0"
+        className="pointer-events-auto max-h-[var(--radix-popover-content-available-height)] w-[min(24rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] p-0"
         onWheel={(event) => event.stopPropagation()}
       >
         <Command>
@@ -92,27 +96,33 @@ export function SetupMultiSelect({
           />
           <CommandList aria-multiselectable="true">
             <CommandEmpty>{emptyMessage}</CommandEmpty>
-            <CommandGroup>
-              {options.map((option) => {
-                const checked = selected.includes(option.value);
-                return (
-                  <CommandItem
-                    key={option.value}
-                    value={option.value}
-                    keywords={[option.label]}
-                    data-checked={checked}
-                    aria-checked={checked}
-                    className={cn(selectorOptionClassName(false), "cursor-pointer pr-2")}
-                    onSelect={() => onToggle(option.value, !checked)}
-                    data-testid={`${optionTestIdPrefix}-${option.value}`}
-                  >
-                    <span className="min-w-0 flex-1">
-                      {option.renderLabel ? option.renderLabel() : option.label}
-                    </span>
-                  </CommandItem>
-                );
-              })}
-            </CommandGroup>
+            {(groups?.length ? groups : [""]).map((group) => {
+              const items = options.filter((option) => (option.group ?? "") === group);
+              if (items.length === 0) return null;
+              return (
+                <CommandGroup key={group || "ungrouped"} heading={group || undefined}>
+                  {items.map((option) => {
+                    const checked = selected.includes(option.value);
+                    return (
+                      <CommandItem
+                        key={option.value}
+                        value={option.value}
+                        keywords={[option.label]}
+                        data-checked={checked}
+                        aria-checked={checked}
+                        className={cn(selectorOptionClassName(false), "cursor-pointer pr-2")}
+                        onSelect={() => onToggle(option.value, !checked)}
+                        data-testid={`${optionTestIdPrefix}-${option.value}`}
+                      >
+                        <span className="min-w-0 flex-1">
+                          {option.renderLabel ? option.renderLabel() : option.label}
+                        </span>
+                      </CommandItem>
+                    );
+                  })}
+                </CommandGroup>
+              );
+            })}
           </CommandList>
         </Command>
       </PopoverContent>

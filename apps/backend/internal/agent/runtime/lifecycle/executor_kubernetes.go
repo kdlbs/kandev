@@ -33,6 +33,7 @@ const (
 	kubernetesAuthEnvPath         = "/run/kandev/auth.env"
 	kubernetesAuthHomePath        = "/run/kandev/home"
 	kubernetesPreparePath         = "/opt/kandev/prepare.sh"
+	kubernetesRequiredPreparePath = "/opt/kandev/required-prepare.sh"
 	kubernetesStartPath           = "/opt/kandev/start"
 	kubernetesControlHost         = "127.0.0.1"
 	kubernetesEnvInstanceID       = "KANDEV_INSTANCE_ID"

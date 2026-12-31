@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import { IconAlertTriangle, IconRefresh } from "@tabler/icons-react";
 import Link from "@/components/routing/app-link";
 import { formatRelative } from "@/lib/i18n/formats";
@@ -66,7 +67,12 @@ function AgentResultActions({
   return (
     <div className="flex flex-wrap gap-2 sm:justify-end">
       {result.signed_in === "failed" && (
-        <Button asChild size="sm" variant="outline" className="cursor-pointer max-md:min-h-11">
+        <Button
+          asChild
+          size="sm"
+          variant="outline"
+          className={settingsActionClassName("cursor-pointer")}
+        >
           <Link href={credentialsHref} data-testid="environment-setup-agent-add-credentials">
             {t("executors:environmentSetupAddCredentials")}
           </Link>
@@ -77,7 +83,7 @@ function AgentResultActions({
           type="button"
           size="sm"
           variant="outline"
-          className="cursor-pointer max-md:min-h-11"
+          className={settingsActionClassName("cursor-pointer")}
           onClick={() => void onTestAgain(result.agent_profile_id)}
           data-testid={`environment-setup-test-agent-${result.agent_profile_id}`}
         >
@@ -205,7 +211,7 @@ export function AgentResultsTable({
             type="button"
             size="sm"
             variant="outline"
-            className="cursor-pointer max-md:min-h-11"
+            className={settingsActionClassName("cursor-pointer")}
             disabled={running}
             onClick={() => void onTestAll()}
             data-testid="environment-setup-test-all-agents"

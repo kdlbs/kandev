@@ -3,6 +3,7 @@
 import { useTranslation } from "react-i18next";
 import { IconSettings } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import Link from "@/components/routing/app-link";
 import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
 import { useTaskEnvironmentSetup } from "./use-environment-setup-task";
@@ -30,7 +31,12 @@ export function SetupRecoveryAction({
   const profileId = useSetupRecoveryProfileId(taskId);
   if (!profileId) return children;
   return (
-    <Button asChild size="sm" variant="outline" className="mt-3 cursor-pointer max-md:min-h-11">
+    <Button
+      asChild
+      size="sm"
+      variant="outline"
+      className={settingsActionClassName("cursor-pointer mt-3")}
+    >
       <Link href={executorProfileSettingsPath(profileId)} data-testid="setup-recovery-open-profile">
         <IconSettings className="mr-1 size-3.5" />
         {t("task:environmentSetupOpenProfile")}

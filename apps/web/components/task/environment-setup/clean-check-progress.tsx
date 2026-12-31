@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import {
   IconAlertTriangle,
   IconCheck,
@@ -121,7 +122,7 @@ function CheckStepRow({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-8 shrink-0 cursor-pointer px-2 text-xs max-md:min-h-11"
+            className={settingsActionClassName("cursor-pointer shrink-0")}
             aria-expanded={open}
             onClick={() => setOpen((value) => !value)}
             data-testid="environment-setup-step-output-toggle"
@@ -206,7 +207,7 @@ function CheckProgressHeader({
           type="button"
           size="sm"
           variant="outline"
-          className="cursor-pointer max-md:min-h-11"
+          className={settingsActionClassName("cursor-pointer")}
           disabled={busy}
           onClick={() => void onCancel()}
           data-testid="environment-setup-stop-check"
@@ -257,7 +258,7 @@ function PassedStepsCollapsible({
         type="button"
         variant="ghost"
         size="sm"
-        className="h-8 cursor-pointer px-2 text-xs text-muted-foreground max-md:min-h-11"
+        className={settingsActionClassName("cursor-pointer text-muted-foreground")}
         aria-expanded={showPassed}
         onClick={() => setShowPassed((value) => !value)}
         data-testid="environment-setup-passed-steps-toggle"
@@ -331,7 +332,7 @@ function CleanupErrorNotice({
           type="button"
           size="sm"
           variant="outline"
-          className="h-8 cursor-pointer max-md:min-h-11"
+          className={settingsActionClassName("cursor-pointer")}
           disabled={busy}
           onClick={() => void onRetryCleanup(check.id)}
           data-testid="environment-setup-retry-cleanup"
@@ -369,7 +370,7 @@ function CheckActionsFooter({
         <Button
           type="button"
           size="sm"
-          className="cursor-pointer max-md:min-h-11"
+          className={settingsActionClassName("cursor-pointer")}
           disabled={busy}
           onClick={() => void onCheckAgain()}
           data-testid="environment-setup-check-again"

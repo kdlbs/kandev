@@ -182,7 +182,7 @@ func (r *SSHExecutor) resolveWindowsSSHScript(req *ExecutorCreateRequest, worksp
 		windowsWorkspaceProvider(cleanWorkspace),
 		windowsGitIdentityProvider(req.Metadata),
 		windowsGitHubAuthProvider(req.Env),
-		scriptengine.AgentInstallProvider(r.collectAgentInstallScripts(req)),
+		scriptengine.PowerShellAgentInstallProvider(r.collectAgentInstallScripts(req)),
 		windowsWorktreeProvider(
 			cleanWorkspace,
 			getMetadataString(req.Metadata, MetadataKeyWorktreeID),

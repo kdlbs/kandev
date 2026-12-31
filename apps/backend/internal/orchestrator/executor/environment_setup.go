@@ -4,6 +4,7 @@ import (
 	"context"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 // EnvironmentSetupLaunchRequest identifies the launch whose applicable setup
@@ -26,6 +27,10 @@ type EnvironmentSetupReader interface {
 	// EnvironmentSetupSessionAuthorized reports whether this exact persisted
 	// task+session pair is the active environment setup run and may propose.
 	EnvironmentSetupSessionAuthorized(ctx context.Context, taskID, sessionID string) (bool, error)
+}
+
+type environmentSetupLaunchAuthorizer interface {
+	EnvironmentSetupLaunchSessionAuthorized(context.Context, string, *models.TaskSession) (bool, error)
 }
 
 // SetEnvironmentSetupReader wires the environment setup reader. Nil keeps the

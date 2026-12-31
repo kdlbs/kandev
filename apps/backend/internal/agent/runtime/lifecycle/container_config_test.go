@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -143,15 +142,12 @@ func TestBuildContainerConfigBoundsPrepareScriptBeforeAgentctl(t *testing.T) {
 	}
 
 	script := got.Entrypoint[2]
-	want := fmt.Sprintf(
-		"timeout -s TERM -k 1s %s sh -c",
-		"600s",
-	)
-	if !strings.Contains(script, want) {
-		t.Fatalf("prepare timeout = %q, want bootstrap to contain %q", script, want)
+	want := "prepare) (umask \"$entrypoint_umask\"; sh \"$runner_dir/runner.sh\" \"$runner_dir/state\" 600 sh -c"
+	if !strings.Contains(script, want) || !strings.Contains(script, `sh "$runner_dir/confirm.sh"`) {
+		t.Fatal("prepare script runner and separate confirmation command are missing")
 	}
-	if strings.Index(script, want) >= strings.Index(script, "exec /usr/local/bin/agentctl") {
-		t.Fatalf("prepare timeout must run before agentctl: %s", script)
+	if strings.Index(script, want) >= strings.Index(script, "exec '/usr/local/bin/agentctl'") {
+		t.Fatal("prepare runner must run before agentctl")
 	}
 }
 

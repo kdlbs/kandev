@@ -29,6 +29,7 @@ type KubernetesProfilePageSaveOptions = {
   connectionLoaded: boolean;
   canManage: boolean;
   invalidReason?: string;
+  onInvalid?: () => void;
   saveConnection: (form: KubernetesExecutorForm) => Promise<void>;
   markConnectionSaved: (form: KubernetesExecutorForm) => void;
   saveProfile: (payload: ExecutorProfileSavePayload) => Promise<void>;
@@ -61,6 +62,7 @@ export function useKubernetesProfilePageSaveContributor({
   connectionLoaded,
   canManage,
   invalidReason,
+  onInvalid,
   saveConnection,
   markConnectionSaved,
   saveProfile,
@@ -127,6 +129,7 @@ export function useKubernetesProfilePageSaveContributor({
     isDirty: enabled && baselineReady && canManage && (connectionDirty || profileDirty),
     canSave: enabled && baselineReady && canManage && !invalidReason,
     invalidReason,
+    onInvalid,
     save: handleSave,
     discard,
   });

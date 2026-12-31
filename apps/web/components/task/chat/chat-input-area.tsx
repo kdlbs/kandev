@@ -513,21 +513,18 @@ function ChatInputAreaContents({
     showAgentStartHint = false,
   } = props;
   const { resolvedSessionId, taskId, isAgentBusy } = panelState;
+  const resolvedStatusTaskId = resolveStatusRowTaskId(taskId, statusTaskId);
   const disclosure = useComposerDisclosureContext();
   const { planActions, executor, composerProps } = derived;
   const { proceedStepName, proceed, isMoving } = planActions;
-  const disclosureRegionClassName = cn(
-    disclosure?.enabled && "px-2",
-    disclosure?.enabled && !keyboardDocked && "pb-2 pt-1",
+  const disclosureRegionClassName = getDisclosureRegionClassName(
+    Boolean(disclosure?.enabled),
+    keyboardDocked,
   );
   return (
     <>
       {disclosure?.enabled && (
-        <ComposerCIStatus
-          taskId={resolveStatusRowTaskId(taskId, statusTaskId)}
-          sessionId={resolvedSessionId}
-          standalone
-        />
+        <ComposerCIStatus taskId={resolvedStatusTaskId} sessionId={resolvedSessionId} standalone />
       )}
       <ComposerDisclosureRegion className={disclosureRegionClassName}>
         <ComposerStatusNotices
@@ -535,6 +532,7 @@ function ChatInputAreaContents({
           showAgentStartHint={showAgentStartHint}
           executorUnavailable={executor.unavailable}
           isRestarting={composerProps.isRestarting}
+          onSubmit={props.handleSubmit}
         />
         <QueueAffordance
           sessionId={resolvedSessionId}
@@ -544,7 +542,7 @@ function ChatInputAreaContents({
           renderStatusBar={(queueChip) => (
             <ChatStatusBar
               todoItems={panelState.todoItems}
-              taskId={resolveStatusRowTaskId(taskId, statusTaskId)}
+              taskId={resolvedStatusTaskId}
               sessionId={resolvedSessionId}
               detailActive={panelState.detailActive}
               sessionState={panelState.session?.state ?? null}
@@ -588,6 +586,10 @@ function ChatInputAreaContents({
       />
     </>
   );
+}
+
+function getDisclosureRegionClassName(enabled: boolean, keyboardDocked: boolean): string {
+  return cn(enabled && "px-2", enabled && !keyboardDocked && "pb-2 pt-1");
 }
 
 export function ChatInputArea(props: ChatInputAreaProps) {

@@ -532,6 +532,10 @@ func (s *proposalTestStore) CreateEnvironmentSetupRevision(_ context.Context, re
 	return nil
 }
 
+func (s *proposalTestStore) CreateEnvironmentSetupProposal(ctx context.Context, revision *taskmodels.EnvironmentSetupRevision, _ string) error {
+	return s.CreateEnvironmentSetupRevision(ctx, revision)
+}
+
 type proposalTestTasks struct {
 	*stubTasks
 }

@@ -21,14 +21,8 @@ type SpritesApiKeyCardProps = {
   secrets: SecretListItem[];
 };
 
-export function SpritesApiKeyCard({
-  secretId,
-  baselineSecretId,
-  onSecretIdChange,
-  secrets,
-}: SpritesApiKeyCardProps) {
+export function useSpritesConnectionTest(secretId: string | null) {
   const { t } = useTranslation();
-  const { status } = useSprites(secretId ?? undefined);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<SpritesTestResult | null>(null);
 
@@ -50,8 +44,20 @@ export function SpritesApiKeyCard({
     } finally {
       setTesting(false);
     }
-  }, [secretId]);
+  }, [secretId, t]);
 
+  return { testing, testResult, handleTest };
+}
+
+export function SpritesApiKeyCard({
+  secretId,
+  baselineSecretId,
+  onSecretIdChange,
+  secrets,
+}: SpritesApiKeyCardProps) {
+  const { t } = useTranslation();
+  const { status } = useSprites(secretId ?? undefined);
+  const { testing, testResult, handleTest } = useSpritesConnectionTest(secretId);
   const isDirty = baselineSecretId !== undefined && secretId !== baselineSecretId;
   return (
     <SettingsCard isDirty={isDirty}>
@@ -163,7 +169,7 @@ function ConnectionStatusText({ status }: { status: ReturnType<typeof useSprites
   return <p className="text-sm text-muted-foreground">{t("executors:verifyingConnection")}</p>;
 }
 
-function TestResultDisplay({ result }: { result: SpritesTestResult }) {
+export function TestResultDisplay({ result }: { result: SpritesTestResult }) {
   const { t } = useTranslation();
   return (
     <div className="rounded-md border p-3 space-y-2">

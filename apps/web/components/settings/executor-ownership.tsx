@@ -15,6 +15,8 @@ import {
 import type { Executor, ExecutorProfile } from "@/lib/types/http";
 import { SettingsCard } from "./settings-card";
 import { SettingsCardHeader } from "./settings-card-header";
+import { SettingsGroup, SettingsRow } from "./settings-group";
+import { getExecutorLabel } from "@/lib/executor-icons";
 import { ExecutorOwnerSelect } from "./executor-owner-select";
 import { useSettingsSaveContributor } from "./settings-save-provider";
 
@@ -25,6 +27,7 @@ export function ExecutorOwnerChoice({
   creating = false,
   baseline = value,
   label,
+  rowDescription,
 }: {
   value: string;
   onChange: (owner: string) => void;
@@ -32,6 +35,8 @@ export function ExecutorOwnerChoice({
   creating?: boolean;
   baseline?: string;
   label?: string;
+  /** Renders a settings row with this explanation instead of a card. */
+  rowDescription?: string;
 }) {
   const { t } = useTranslation();
   const manager = useIsAdmin();
@@ -52,17 +57,36 @@ export function ExecutorOwnerChoice({
   };
   const title = label ?? t("executors:ownershipProfile");
   const disabled = !user || (!manager && !creating && baseline !== user.id);
+  const select = (
+    <ExecutorOwnerSelect
+      value={value}
+      onChange={onChange}
+      title={title}
+      disabled={disabled}
+      options={choices.map((owner) => ({ value: owner, label: ownerLabel(owner) }))}
+    />
+  );
+  if (rowDescription) {
+    return (
+      <SettingsRow
+        label={title}
+        description={
+          <>
+            {rowDescription}
+            {parentOwner && <span className="block">{t("executors:ownershipInherited")}</span>}
+          </>
+        }
+        isDirty={value !== baseline}
+        controlWrapperClassName="md:w-44"
+        control={select}
+      />
+    );
+  }
   return (
     <SettingsCard isDirty={value !== baseline}>
       <SettingsCardHeader title={title} description={t("executors:ownershipDescription")} />
       <CardContent className="space-y-3">
-        <ExecutorOwnerSelect
-          value={value}
-          onChange={onChange}
-          title={title}
-          disabled={disabled}
-          options={choices.map((owner) => ({ value: owner, label: ownerLabel(owner) }))}
-        />
+        {select}
         {parentOwner && (
           <p className="text-sm text-muted-foreground">{t("executors:ownershipInherited")}</p>
         )}
@@ -74,9 +98,11 @@ export function ExecutorOwnerChoice({
 export function ExecutorOwnershipCard({
   executor,
   profile,
+  rowDescription,
 }: {
   executor: Executor;
   profile?: ExecutorProfile;
+  rowDescription?: string;
 }) {
   const { t } = useTranslation();
   const store = useAppStoreApi();
@@ -120,6 +146,35 @@ export function ExecutorOwnershipCard({
       baseline={saved}
       parentOwner={profile ? (executor.owner_user_id ?? "") : ""}
       label={t(profile ? "executors:ownershipProfile" : "executors:ownershipExecutor")}
+      rowDescription={rowDescription}
     />
+  );
+}
+
+/** Who can use this profile and, for shared executors, every profile beside it. */
+export function ExecutorAccessGroup({
+  executor,
+  profile,
+}: {
+  executor: Executor;
+  profile: ExecutorProfile;
+}) {
+  const { t } = useTranslation();
+  return (
+    <SettingsGroup title={t("executors:accessGroup")} data-testid="profile-access-group">
+      <ExecutorOwnershipCard
+        executor={executor}
+        profile={profile}
+        rowDescription={t("executors:accessProfileDescription")}
+      />
+      {!executor.is_system && (
+        <ExecutorOwnershipCard
+          executor={executor}
+          rowDescription={t("executors:accessExecutorDescription", {
+            type: getExecutorLabel(executor.type),
+          })}
+        />
+      )}
+    </SettingsGroup>
   );
 }

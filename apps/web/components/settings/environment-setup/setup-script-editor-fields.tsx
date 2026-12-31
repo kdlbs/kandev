@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { Input } from "@kandev/ui/input";
 import { Textarea } from "@kandev/ui/textarea";
@@ -11,6 +12,7 @@ import { IconPlus, IconTrash } from "@tabler/icons-react";
 import { SettingsField, SettingsFieldLabel } from "@/components/settings/settings-field";
 import { SetupScriptTabs } from "@/components/task/environment-setup/setup-script-tabs";
 import type { Repository } from "@/lib/types/http";
+import type { EnvironmentScriptTarget } from "@/lib/settings/environment-script-link";
 import type { EnvironmentSetupRepository } from "@/lib/api/domains/environment-setup-api";
 
 export type RepositoryRow = EnvironmentSetupRepository & { name?: string };
@@ -68,7 +70,7 @@ function RepositoryScriptPanel({
         <Button
           type="button"
           variant="outline"
-          className="cursor-pointer text-destructive max-md:min-h-11"
+          className={settingsActionClassName("cursor-pointer text-destructive")}
           onClick={onRemove}
           aria-label={t("executors:environmentSetupRemoveRepository", { name })}
         >
@@ -98,7 +100,7 @@ function RequiredSecretsEditor({
           type="button"
           size="sm"
           variant="ghost"
-          className="cursor-pointer max-md:min-h-11"
+          className={settingsActionClassName("cursor-pointer")}
           onClick={() => onChange([...rows, { key: "", purpose: "" }])}
         >
           <IconPlus className="mr-1 size-3.5" />
@@ -193,37 +195,25 @@ function AddRepositorySelect({
   );
 }
 
-export function ScriptEditorBody({
-  workspaces,
-  workspaceId,
-  onWorkspaceChange,
-  sharedScript,
-  onSharedScriptChange,
-  addable,
-  onAddRepository,
-  repositories,
-  onUpdateRepository,
-  onRemoveRepository,
-  requiredSecrets,
-  onSecretsChange,
-  error,
-}: {
-  workspaces: EditorWorkspaceOption[];
-  workspaceId: string;
-  onWorkspaceChange: (workspaceId: string) => void;
-  sharedScript: string;
-  onSharedScriptChange: (value: string) => void;
-  addable: Repository[];
-  onAddRepository: (repository: Repository) => void;
-  repositories: RepositoryRow[];
-  onUpdateRepository: (index: number, patch: Partial<RepositoryRow>) => void;
-  onRemoveRepository: (index: number) => void;
-  requiredSecrets: SecretRow[];
-  onSecretsChange: (rows: SecretRow[]) => void;
-  error: string | null;
-}) {
-  const { t } = useTranslation();
+function useScriptEditorTab(
+  initialTarget: EnvironmentScriptTarget | undefined,
+  repositories: RepositoryRow[],
+  addable: Repository[],
+  onAddRepository: (repository: Repository) => void,
+  t: (key: string) => string,
+) {
   const [tab, setTab] = useState(SHARED_TAB);
+  useEffect(() => {
+    if (initialTarget?.kind === "repository") {
+      setTab(
+        repositories.some((row) => row.repository_id === initialTarget.repositoryId)
+          ? initialTarget.repositoryId
+          : SHARED_TAB,
+      );
+      return;
+    }
+    setTab(SHARED_TAB);
+  }, [initialTarget, repositories]);
   const index = repositories.findIndex((row) => row.repository_id === tab);
   const repository = repositories[index];
   const tabs = [
@@ -239,23 +229,66 @@ export function ScriptEditorBody({
     onAddRepository(added);
     setTab(added.id);
   };
+  return { tab, setTab, index, repository, tabs, add };
+}
+
+export function ScriptEditorBody({
+  workspaces,
+  workspaceId,
+  onWorkspaceChange,
+  sharedScript,
+  onSharedScriptChange,
+  addable,
+  onAddRepository,
+  repositories,
+  onUpdateRepository,
+  onRemoveRepository,
+  requiredSecrets,
+  onSecretsChange,
+  error,
+  initialTarget,
+  missingRepositoryScript = false,
+}: {
+  workspaces: EditorWorkspaceOption[];
+  workspaceId: string;
+  onWorkspaceChange: (workspaceId: string) => void;
+  sharedScript: string;
+  onSharedScriptChange: (value: string) => void;
+  addable: Repository[];
+  onAddRepository: (repository: Repository) => void;
+  repositories: RepositoryRow[];
+  onUpdateRepository: (index: number, patch: Partial<RepositoryRow>) => void;
+  onRemoveRepository: (index: number) => void;
+  requiredSecrets: SecretRow[];
+  onSecretsChange: (rows: SecretRow[]) => void;
+  error: string | null;
+  initialTarget?: EnvironmentScriptTarget;
+  missingRepositoryScript?: boolean;
+}) {
+  const { t } = useTranslation();
+  const tabState = useScriptEditorTab(initialTarget, repositories, addable, onAddRepository, t);
+  const { tab, setTab, index, repository, tabs, add } = tabState;
   return (
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
-      <SetupScriptTabs
+      <EditorRepositoryTabs
         tabs={tabs}
         activeTab={repository ? tab : SHARED_TAB}
         onSelect={setTab}
-        label={t("executors:environmentSetupScriptTitle")}
-        testIdPrefix="environment-setup-editor-tab"
-      >
-        <AddRepositorySelect
-          workspaces={workspaces}
-          workspaceId={workspaceId}
-          onWorkspaceChange={onWorkspaceChange}
-          addable={addable}
-          onAdd={add}
-        />
-      </SetupScriptTabs>
+        workspaces={workspaces}
+        workspaceId={workspaceId}
+        onWorkspaceChange={onWorkspaceChange}
+        addable={addable}
+        onAdd={add}
+      />
+      {missingRepositoryScript && (
+        <p
+          className="rounded-md border border-warning/40 bg-warning/10 p-2 text-xs"
+          role="status"
+          data-testid="environment-setup-removed-repository-notice"
+        >
+          {t("executors:environmentSetupScriptNoLongerAvailable")}
+        </p>
+      )}
       {repository ? (
         <RepositoryScriptPanel
           key={repository.repository_id}
@@ -280,5 +313,44 @@ export function ScriptEditorBody({
         </div>
       )}
     </div>
+  );
+}
+
+function EditorRepositoryTabs({
+  tabs,
+  activeTab,
+  onSelect,
+  workspaces,
+  workspaceId,
+  onWorkspaceChange,
+  addable,
+  onAdd,
+}: {
+  tabs: Array<{ value: string; label: string }>;
+  activeTab: string;
+  onSelect: (tab: string) => void;
+  workspaces: EditorWorkspaceOption[];
+  workspaceId: string;
+  onWorkspaceChange: (workspaceId: string) => void;
+  addable: Repository[];
+  onAdd: (repositoryId: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <SetupScriptTabs
+      tabs={tabs}
+      activeTab={activeTab}
+      onSelect={onSelect}
+      label={t("executors:environmentSetupScriptTitle")}
+      testIdPrefix="environment-setup-editor-tab"
+    >
+      <AddRepositorySelect
+        workspaces={workspaces}
+        workspaceId={workspaceId}
+        onWorkspaceChange={onWorkspaceChange}
+        addable={addable}
+        onAdd={onAdd}
+      />
+    </SetupScriptTabs>
   );
 }

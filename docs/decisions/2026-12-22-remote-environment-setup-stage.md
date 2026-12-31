@@ -3,6 +3,7 @@
 **Status:** accepted
 **Date:** 2026-12-22
 **Area:** backend
+**Amended by:** [Start the agent when an environment script fails](2026-12-30-continue-after-environment-script-failure.md) (proposed)
 
 ## Context
 

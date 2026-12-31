@@ -30,12 +30,24 @@ test.describe("Executor settings docs screenshots", () => {
   test("captures the executors hub", async ({ testPage }) => {
     await testPage.goto("/settings/executors");
 
-    // Every creation card must be present before capturing; a screenshot
-    // taken mid-render is what produced the stale asset's missing types.
-    for (const label of [/worktree/i, /docker/i, /kubernetes/i, /sprites/i, /SSH/i]) {
-      await expect(testPage.getByRole("button", { name: label }).first()).toBeVisible();
+    const newProfile = testPage.getByTestId("new-profile-menu-trigger");
+    await expect(newProfile).toBeVisible();
+    await newProfile.click();
+    for (const type of [
+      "local",
+      "worktree",
+      "local_docker",
+      "remote_docker",
+      "ssh",
+      "k8s",
+      "sprites",
+    ]) {
+      await expect(testPage.getByTestId(`new-profile-type-${type}`)).toBeVisible();
     }
-    await expect(testPage.getByRole("button", { name: /remote docker/i }).first()).toBeVisible();
+    await testPage.keyboard.press("Escape");
+    await expect(newProfile).toHaveAttribute("aria-expanded", "false");
+    await testPage.getByTestId("new-profile-type-sprites").waitFor({ state: "detached" });
+    await testPage.getByRole("heading", { name: "Executors" }).click();
 
     // Let transient toasts clear so they do not sit in the capture.
     await testPage

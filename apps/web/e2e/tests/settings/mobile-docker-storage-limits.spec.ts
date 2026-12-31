@@ -1,4 +1,5 @@
 import { expect, test } from "../../fixtures/test-base";
+import { dwell } from "../../helpers/causal-waits";
 import {
   createDockerStorageProfile,
   deleteDockerStorageProfile,
@@ -21,6 +22,7 @@ test.describe("Docker profile storage limits on mobile", () => {
       });
       try {
         await testPage.goto(`/settings/executors/${profile.id}`);
+        await testPage.getByRole("tab", { name: "Advanced" }).tap();
         const memoryLimit = testPage.locator("#docker-memory-limit");
         const tmpSize = testPage.locator("#docker-tmp-size");
         const logMaxSize = testPage.locator("#docker-log-max-size");
@@ -39,7 +41,20 @@ test.describe("Docker profile storage limits on mobile", () => {
 
         await memoryLimit.fill("lots");
         await expect(memoryLimit).toHaveAttribute("aria-invalid", "true");
-        await expect(floatingSave.getByRole("button", { name: /save/i })).toBeDisabled();
+        const invalidSave = floatingSave.getByRole("button", { name: /save/i });
+        const patchRequests: string[] = [];
+        testPage.on("request", (request) => {
+          if (request.method() === "PATCH" && request.url().includes(`/profiles/${profile.id}`)) {
+            patchRequests.push(request.url());
+          }
+        });
+        await expect(invalidSave).toBeEnabled();
+        await invalidSave.tap();
+        await dwell(testPage, 150, "negative-assertion", "invalid storage values must not save");
+        expect(patchRequests).toEqual([]);
+        await expect(
+          testPage.getByTestId("settings-floating-save").getByRole("status"),
+        ).toContainText("Fix the container limits to save.");
         await expectNoHorizontalOverflow(testPage);
         await memoryLimit.fill("12g");
         await logMaxSize.fill("150m");
