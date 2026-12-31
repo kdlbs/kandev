@@ -110,3 +110,4 @@ final entrypoint run and package-by-package report after independent fixes settl
 - [Agent verification](agent-verification.md)
 - [Verification efficiency](verification-efficiency.md)
 - [Capacity-aware verification](../../../decisions/2026-10-08-capacity-aware-ci-verification.md)
+- [Work package](../../../plans/macos-test-portability/plan.md)
