@@ -266,7 +266,8 @@ None.
     ],
     "sha256": {
       "docs/plans/docker-orphan-reaping/evidence/review-docs-recheck.txt": "e93f69c67418bcf8b430d54f609f8220e76bd5ec48e4eefac580b3c8c46e4f0c"
-    }
+    },
+    "resolution": "Ran the test again without a rebuild after the review corrections to the public documentation."
   },
   {
     "id": "orphans-reaped",
@@ -282,6 +283,54 @@ None.
     ],
     "sha256": {
       "docs/plans/docker-orphan-reaping/evidence/review-docs-recheck.txt": "e93f69c67418bcf8b430d54f609f8220e76bd5ec48e4eefac580b3c8c46e4f0c"
+    }
+  },
+  {
+    "id": "host-config-init",
+    "attempt": 6,
+    "revision": "e1875f6d5b05 rebased onto main 7b18c55be1e4",
+    "digest": "f2ebb59e4dfdaae51051206ec94b6eb83e86c73830b7a14d9420fb5e4fddf8e8",
+    "command": "go test -trimpath ./internal/agent/docker -count=1",
+    "observed": "The complete Docker package test passed.",
+    "resolution": "Repeated after the rebase onto main.",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/docker-orphan-reaping/evidence/rebase-recheck.txt"
+    ],
+    "sha256": {
+      "docs/plans/docker-orphan-reaping/evidence/rebase-recheck.txt": "96ffbdfc4a67f8b496daa2238c490f180897bb0b84646cb07fe508d3605ff5e7"
+    }
+  },
+  {
+    "id": "orphans-reaped",
+    "attempt": 6,
+    "revision": "e1875f6d5b05 rebased onto main 7b18c55be1e4",
+    "digest": "f2ebb59e4dfdaae51051206ec94b6eb83e86c73830b7a14d9420fb5e4fddf8e8",
+    "command": "pnpm e2e:run --project containers tests/docker/docker-launch.spec.ts --max-failures=2",
+    "observed": "9 passed, 2 failed and 3 did not run. Both failures were host port clashes with another Kandev instance.",
+    "resolution": "Repeated after the rebase onto main.",
+    "verdict": "fail",
+    "evidence": [
+      "docs/plans/docker-orphan-reaping/evidence/rebase-recheck.txt"
+    ],
+    "sha256": {
+      "docs/plans/docker-orphan-reaping/evidence/rebase-recheck.txt": "96ffbdfc4a67f8b496daa2238c490f180897bb0b84646cb07fe508d3605ff5e7"
+    }
+  },
+  {
+    "id": "orphans-reaped",
+    "attempt": 7,
+    "revision": "e1875f6d5b05 rebased onto main 7b18c55be1e4",
+    "digest": "f2ebb59e4dfdaae51051206ec94b6eb83e86c73830b7a14d9420fb5e4fddf8e8",
+    "command": "E2E_PORT_OFFSET=5 pnpm e2e:run --no-build --project containers tests/docker/docker-launch.spec.ts --max-failures=2",
+    "observed": "13 passed and 1 skipped (existing fixme).",
+    "resolution": "Used a port range that was free.",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/docker-orphan-reaping/evidence/rebase-recheck.txt"
+    ],
+    "sha256": {
+      "docs/plans/docker-orphan-reaping/evidence/rebase-recheck.txt": "96ffbdfc4a67f8b496daa2238c490f180897bb0b84646cb07fe508d3605ff5e7"
     }
   }
 ]
