@@ -62,11 +62,16 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	assert.Contains(t, recipeProperty["description"], "status or tasks")
 	assert.NotContains(t, check.Tool.Description, "Nothing goes live")
 	apply := with.mcpServer.ListTools()["apply_home_card_kandev"]
-	for _, want := range []string{"pending", "open Kandev window", "list_home_cards_kandev", "rename", "check", "apply", "Allow", "declined", "discards the removed card"} {
+	for _, want := range []string{
+		"pending", "open Kandev window", "list_home_cards_kandev", "rename", "check", "apply", "Allow", "declined",
+		"discards the removed card", "needsApproval true", "without another Allow",
+	} {
 		assert.Contains(t, apply.Tool.Description, want)
 	}
 	rollback := with.mcpServer.ListTools()["undo_home_card_kandev"]
-	for _, want := range []string{"once", "previous", "removes the first card", "list_home_cards_kandev", "restore a removed"} {
+	for _, want := range []string{
+		"once", "previous", "removes the first card", "list_home_cards_kandev", "restore a removed", "without asking for Allow",
+	} {
 		assert.Contains(t, rollback.Tool.Description, want)
 	}
 	remove := with.mcpServer.ListTools()["remove_home_card_kandev"]

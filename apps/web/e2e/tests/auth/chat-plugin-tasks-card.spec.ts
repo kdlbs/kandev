@@ -100,8 +100,8 @@ test.describe.serial("tasks chat card solo desktop", () => {
       await expect(panel.getByRole("button", { name: "Open larger" })).toBeVisible();
       await panel.getByRole("button", { name: "Undo" }).waitFor();
       const panelHeadings = panel.getByRole("heading", { level: 3 });
-      expect(await panelHeadings.count()).toBe(4);
-      await expect(panel.getByText("No tasks", { exact: true })).toBeVisible();
+      expect(await panelHeadings.count()).toBe(3);
+      await expect(panel.getByText("No tasks", { exact: true })).toHaveCount(0);
       const narrowFirst = await panelHeadings.nth(0).boundingBox();
       const narrowSecond = await panelHeadings.nth(1).boundingBox();
       expect(Math.abs(narrowSecond!.x - narrowFirst!.x)).toBeLessThan(4);
@@ -112,7 +112,7 @@ test.describe.serial("tasks chat card solo desktop", () => {
       await expect(dialog).toBeVisible();
       await expect(dialog.getByRole("heading", { name: "Task board" })).toBeVisible();
       const wideHeadings = dialog.getByRole("heading", { level: 3 });
-      await expect(wideHeadings).toHaveCount(4);
+      await expect(wideHeadings).toHaveCount(3);
       const wideFirst = await wideHeadings.nth(0).boundingBox();
       const wideSecond = await wideHeadings.nth(1).boundingBox();
       expect(Math.abs(wideSecond!.y - wideFirst!.y)).toBeLessThan(4);

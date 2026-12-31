@@ -427,6 +427,26 @@ func TestOpenTasksStepsMissingGetterIsEmpty(t *testing.T) {
 	require.JSONEq(t, `{"value":{"items":[{"id":"task-1","title":"Task task-1","workflowId":"wf-1","stepId":"step-1","version":"2026-12-01T12:00:00Z","state":"IN_PROGRESS","stepName":"","stepOrder":0,"activity":""}],"total":1,"steps":[]}}`, resp.Body.String())
 }
 
+func TestOpenTasksKeepsTaskInCompletingStep(t *testing.T) {
+	svc, source := newDataTestService(t)
+	addDataPlugin(svc, StatusActive, dataResourceTasks, dataResourceSessions)
+	openTestWorkspace(source, "ws-1", "wf-1")
+	source.steps["step-done"] = fakeWorkflowStep{name: "Done", order: 1}
+	source.workflowStepsByID["wf-1"] = []taskservice.WorkflowStepSummary{{Name: "Backlog", Order: 0}}
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	source.addTask(openTask("task-open", "ws-1", "wf-1", "step-done", now))
+	router := dataRouterAs(t, svc, dataUser("user-a"))
+
+	value, resp := dataFetchOpenTasks(t, router, "")
+	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+	require.Equal(t, 1, value.Total)
+	require.Len(t, value.Items, 1)
+	require.Equal(t, "task-open", value.Items[0].ID)
+	require.Equal(t, "Done", value.Items[0].StepName)
+	require.Equal(t, 1, value.Items[0].StepOrder)
+	require.Equal(t, []dataOpenStep{{Name: "Backlog", Order: 0}}, value.Steps)
+}
+
 func TestOpenTasksEmptyListIsNotNull(t *testing.T) {
 	svc, source := newDataTestService(t)
 	addDataPlugin(svc, StatusActive, dataResourceTasks, dataResourceSessions)

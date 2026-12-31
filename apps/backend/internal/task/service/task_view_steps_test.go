@@ -125,6 +125,40 @@ func TestListWorkflowStepSummaries(t *testing.T) {
 	require.ErrorContains(t, err, "workflow store down")
 }
 
+func TestListWorkflowStepSummariesOmitsCompletingFinalStep(t *testing.T) {
+	svc := &Service{}
+	getter := &stubViewStepGetter{workflowSteps: map[string][]*wfmodels.WorkflowStep{
+		"wf-completing": {
+			{Name: "Backlog", Position: 0},
+			{Name: "Done", Position: 1, CompleteTaskOnEnter: true},
+		},
+		"wf-non-completing": {
+			{Name: "Backlog", Position: 0},
+			{Name: "Done", Position: 1, CompleteTaskOnEnter: false},
+		},
+		"wf-not-final-completing": {
+			{Name: "Backlog", Position: 0, CompleteTaskOnEnter: true},
+			{Name: "Done", Position: 1, CompleteTaskOnEnter: true},
+		},
+	}}
+	svc.SetWorkflowStepGetter(getter)
+
+	steps, err := svc.ListWorkflowStepSummaries(context.Background(), "wf-completing")
+	require.NoError(t, err)
+	require.Equal(t, []WorkflowStepSummary{{Name: "Backlog", Order: 0}}, steps)
+
+	steps, err = svc.ListWorkflowStepSummaries(context.Background(), "wf-non-completing")
+	require.NoError(t, err)
+	require.Equal(t, []WorkflowStepSummary{
+		{Name: "Backlog", Order: 0},
+		{Name: "Done", Order: 1},
+	}, steps)
+
+	steps, err = svc.ListWorkflowStepSummaries(context.Background(), "wf-not-final-completing")
+	require.NoError(t, err)
+	require.Equal(t, []WorkflowStepSummary{{Name: "Backlog", Order: 0}}, steps)
+}
+
 func TestTaskForegroundActivityForSessionsExposesAggregate(t *testing.T) {
 	provider := &fakeActivityProvider{byID: map[string]v1.ForegroundActivity{
 		"s1": v1.ForegroundActivityBackground,

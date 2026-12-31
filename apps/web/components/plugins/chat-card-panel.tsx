@@ -338,7 +338,7 @@ function PhoneFullPanel({
       data-variant="phone-full"
       role="region"
       aria-label={t("chatCardLabel")}
-      className="flex w-full min-w-0 flex-col gap-3 px-4"
+      className="flex w-full min-w-0 flex-col gap-3 px-4 [&_[data-testid='tasks-frame-scroll']]:max-h-none [&_[data-testid='tasks-frame-scroll']]:overflow-visible"
     >
       <div className="flex min-h-8 items-center gap-2">
         {onBack ? (

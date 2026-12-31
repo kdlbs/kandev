@@ -105,23 +105,25 @@ describe("task list and column surfaces", () => {
       </TaskList>,
     );
     const listClasses = classTokens(list.container.firstElementChild!);
-    expect(listClasses).toEqual(
-      expect.arrayContaining([
-        "-mx-2",
-        "divide-y",
-        "divide-border",
-        "@min-[30rem]/tasks:gap-1.5",
-        "@min-[30rem]/tasks:divide-y-0",
-      ]),
-    );
+    expect(listClasses).toEqual(expect.arrayContaining(["-mx-2", "@min-[30rem]/tasks:gap-1.5"]));
+    expect(listClasses).not.toContain("divide-y");
+    expect(listClasses).not.toContain("divide-border");
     const rowClasses = classTokens(screen.getByText(TASK_ONE_TITLE).closest("div")!);
     expect(rowClasses).not.toContain("border");
     expect(rowClasses).not.toContain("bg-card");
     expect(rowClasses).not.toContain("px-2.5");
     expect(rowClasses).toEqual(
       expect.arrayContaining([
+        "relative",
         "px-2",
         "rounded-md",
+        "before:absolute",
+        "before:inset-x-2",
+        "before:top-0",
+        "before:h-px",
+        "before:bg-border",
+        "first:before:hidden",
+        "@min-[30rem]/tasks:before:hidden",
         "@min-[30rem]/tasks:border",
         "@min-[30rem]/tasks:bg-card",
       ]),
