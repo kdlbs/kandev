@@ -244,6 +244,77 @@ func TestReadOnlyGitHandlersUseLiveCanonicalSiblingForFailedSession(t *testing.T
 	}
 }
 
+func TestSharedGitReadsDoNotRequireExecAdmission(t *testing.T) {
+	fixture := newWorkspaceReuseFixture(t, true)
+	execDenied := errors.New("session exec denied")
+	fixture.mgr.SetSessionExecAccessChecker(func(context.Context, string) error { return execDenied })
+	gitHandlers := NewGitHandlers(fixture.mgr, &mockSessionReader{
+		baseCommits: map[string]string{"session-failed": "base-sha"},
+	}, newTestLogger())
+
+	for _, tc := range []struct {
+		name   string
+		action string
+		body   any
+	}{
+		{name: "commits", action: ws.ActionSessionGitCommits, body: GitCommitsRequest{SessionID: "session-failed", Limit: 5}},
+		{name: "cumulative diff", action: ws.ActionSessionCumulativeDiff, body: CumulativeDiffRequest{SessionID: "session-failed"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			msg, _ := ws.NewRequest("id", tc.action, tc.body)
+			var response *ws.Message
+			var err error
+			if tc.action == ws.ActionSessionGitCommits {
+				response, err = gitHandlers.wsGitCommits(context.Background(), msg)
+			} else {
+				response, err = gitHandlers.wsCumulativeDiff(context.Background(), msg)
+			}
+			if err != nil || response == nil || response.Type == ws.MessageTypeError {
+				t.Fatalf("shared history response = (%#v, %v)", response, err)
+			}
+		})
+	}
+	if fixture.liveHits.Load() == 0 {
+		t.Fatal("shared history reads did not use the running workspace")
+	}
+
+	fileHandlers := NewWorkspaceFileHandlers(fixture.mgr, newTestLogger())
+	msg, _ := ws.NewRequest("id", ws.ActionWorkspaceFileTreeGet, map[string]any{"session_id": "session-failed"})
+	beforeFileRead := fixture.liveHits.Load()
+	response, err := fileHandlers.wsGetFileTree(context.Background(), msg)
+	if err == nil && (response == nil || response.Type != ws.MessageTypeError) {
+		t.Fatalf("file read response = (%#v, %v), want exec denial", response, err)
+	}
+	if fixture.liveHits.Load() != beforeFileRead {
+		t.Fatal("workspace file read reached the live agentctl after exec denial")
+	}
+
+	stopped := newWorkspaceReuseFixture(t, false)
+	stopped.mgr.SetSessionExecAccessChecker(func(context.Context, string) error { return execDenied })
+	stoppedHandlers := NewGitHandlers(stopped.mgr, &mockSessionReader{
+		baseCommits: map[string]string{"session-live": "base-sha"},
+	}, newTestLogger())
+	msg, _ = ws.NewRequest("id", ws.ActionSessionGitCommits, GitCommitsRequest{SessionID: "session-live", Limit: 5})
+	response, err = stoppedHandlers.wsGitCommits(context.Background(), msg)
+	if !errors.Is(err, execDenied) {
+		t.Fatalf("stopped workspace recovery error = %v, want exec denial (response %#v)", err, response)
+	}
+	msg, _ = ws.NewRequest("id", ws.ActionSessionCumulativeDiff, CumulativeDiffRequest{SessionID: "session-live"})
+	response, err = stoppedHandlers.wsCumulativeDiff(context.Background(), msg)
+	if !errors.Is(err, execDenied) {
+		t.Fatalf("stopped workspace diff recovery error = %v, want exec denial (response %#v)", err, response)
+	}
+	stoppedFileHandlers := NewWorkspaceFileHandlers(stopped.mgr, newTestLogger())
+	msg, _ = ws.NewRequest("id", ws.ActionWorkspaceFileTreeGet, map[string]any{"session_id": "session-live"})
+	response, err = stoppedFileHandlers.wsGetFileTree(context.Background(), msg)
+	if err == nil && (response == nil || response.Type != ws.MessageTypeError) {
+		t.Fatalf("stopped workspace file read response = (%#v, %v), want exec denial", response, err)
+	}
+	if stopped.liveHits.Load() != 0 {
+		t.Fatal("exec-denied recovery started a workspace operation")
+	}
+}
+
 func TestReadOnlyWorkspaceFileHandlersUseLiveCanonicalSiblingForFailedSession(t *testing.T) {
 	fixture := newWorkspaceReuseFixture(t, true)
 	handlers := NewWorkspaceFileHandlers(fixture.mgr, newTestLogger())

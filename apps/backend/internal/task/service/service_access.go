@@ -267,12 +267,25 @@ func (s *Service) authorizeTaskScopeActionWorkspace(ctx context.Context, taskID 
 }
 
 func (s *Service) authorizeTaskScopeActionWorkspaceWithCredentialAdmission(ctx context.Context, taskID string, scope authz.Scope, action models.WorkspaceCollaborationAction, credentialAdmission bool) (string, error) {
+	return s.authorizeTaskScopeActionWorkspaceWithCredentialAdmissionForSessionActor(
+		ctx, taskID, scope, action, credentialAdmission, "",
+	)
+}
+
+func (s *Service) authorizeTaskScopeActionWorkspaceWithCredentialAdmissionForSessionActor(
+	ctx context.Context,
+	taskID string,
+	scope authz.Scope,
+	action models.WorkspaceCollaborationAction,
+	credentialAdmission bool,
+	sessionActorID string,
+) (string, error) {
 	credentialScope := scope
 	if action == models.CollaborationPrompt {
 		credentialScope = authz.ScopeSessionPrompt
 	}
 	if !s.needsWorkspaceAuthorization(ctx) {
-		return "", s.authorizeTaskScopeWithoutWorkspace(ctx, taskID, credentialScope, credentialAdmission)
+		return "", s.authorizeTaskScopeWithoutWorkspace(ctx, taskID, credentialScope, credentialAdmission, sessionActorID)
 	}
 	task, err := s.tasks.GetTask(ctx, taskID)
 	if err != nil {
@@ -295,21 +308,37 @@ func (s *Service) authorizeTaskScopeActionWorkspaceWithCredentialAdmission(ctx c
 		}
 		return "", nil
 	}
-	return s.authorizeWorkspaceTaskAction(ctx, task, taskID, scope, action, credentialScope, credentialAdmission)
+	return s.authorizeWorkspaceTaskAction(ctx, task, taskID, scope, action, credentialScope, credentialAdmission, sessionActorID)
 }
 
-func (s *Service) authorizeTaskScopeWithoutWorkspace(ctx context.Context, taskID string, scope authz.Scope, credentialAdmission bool) error {
+func (s *Service) authorizeTaskScopeActionForSessionActor(
+	ctx context.Context,
+	taskID string,
+	scope authz.Scope,
+	action models.WorkspaceCollaborationAction,
+	sessionActorID string,
+) error {
+	_, err := s.authorizeTaskScopeActionWorkspaceWithCredentialAdmissionForSessionActor(
+		ctx, taskID, scope, action, true, sessionActorID,
+	)
+	return err
+}
+
+func (s *Service) authorizeTaskScopeWithoutWorkspace(ctx context.Context, taskID string, scope authz.Scope, credentialAdmission bool, sessionActorID string) error {
 	if !credentialAdmission || (scope != authz.ScopeSessionPrompt && scope != authz.ScopeSessionExec) {
 		return nil
 	}
-	identity, _ := authn.IdentityFromContext(ctx)
-	return s.authorizeOrgSecretUse(ctx, taskID, identity.UserID)
+	identity, ok := authn.IdentityFromContext(ctx)
+	if ok {
+		return s.authorizeOrgSecretUse(ctx, taskID, identity.UserID)
+	}
+	return s.authorizeRecordedActorOrgSecretUse(ctx, taskID, sessionActorID)
 }
 
-func (s *Service) authorizeWorkspaceTaskAction(ctx context.Context, task *models.Task, taskID string, scope authz.Scope, action models.WorkspaceCollaborationAction, credentialScope authz.Scope, credentialAdmission bool) (string, error) {
+func (s *Service) authorizeWorkspaceTaskAction(ctx context.Context, task *models.Task, taskID string, scope authz.Scope, action models.WorkspaceCollaborationAction, credentialScope authz.Scope, credentialAdmission bool, sessionActorID string) (string, error) {
 	workspace, err := s.workspaces.GetWorkspace(ctx, task.WorkspaceID)
 	if errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
-		return s.authorizeTaskWithDeletedWorkspace(ctx, task, taskID, credentialScope, credentialAdmission)
+		return s.authorizeTaskWithDeletedWorkspace(ctx, task, taskID, credentialScope, credentialAdmission, sessionActorID)
 	}
 	if err != nil {
 		return "", err
@@ -327,29 +356,29 @@ func (s *Service) authorizeWorkspaceTaskAction(ctx context.Context, task *models
 	if err := s.authorizeWorkspaceCollaboration(ctx, task.WorkspaceID, action); err != nil {
 		return "", err
 	}
-	if err := s.authorizeTaskCredentialAdmission(ctx, taskID, credentialScope, task.WorkspaceID, credentialAdmission); err != nil {
+	if err := s.authorizeTaskCredentialAdmission(ctx, taskID, credentialScope, task.WorkspaceID, credentialAdmission, sessionActorID); err != nil {
 		return "", err
 	}
 	return task.WorkspaceID, nil
 }
 
-func (s *Service) authorizeTaskWithDeletedWorkspace(ctx context.Context, task *models.Task, taskID string, credentialScope authz.Scope, credentialAdmission bool) (string, error) {
+func (s *Service) authorizeTaskWithDeletedWorkspace(ctx context.Context, task *models.Task, taskID string, credentialScope authz.Scope, credentialAdmission bool, sessionActorID string) (string, error) {
 	// A task can outlive its workspace row during durable cleanup. Its own row
 	// remains readable because there is no workspace owner left to authorize against.
 	if s.collaborationApplies(ctx) {
 		return "", repoerrors.ErrTaskNotFound
 	}
-	if err := s.authorizeTaskCredentialAdmission(ctx, taskID, credentialScope, task.WorkspaceID, credentialAdmission); err != nil {
+	if err := s.authorizeTaskCredentialAdmission(ctx, taskID, credentialScope, task.WorkspaceID, credentialAdmission, sessionActorID); err != nil {
 		return "", err
 	}
 	return task.WorkspaceID, nil
 }
 
-func (s *Service) authorizeTaskCredentialAdmission(ctx context.Context, taskID string, scope authz.Scope, workspaceID string, credentialAdmission bool) error {
+func (s *Service) authorizeTaskCredentialAdmission(ctx context.Context, taskID string, scope authz.Scope, workspaceID string, credentialAdmission bool, sessionActorID string) error {
 	if !credentialAdmission {
 		return nil
 	}
-	return s.authorizeAutomationCredentialScopeAt(ctx, taskID, scope, workspaceID, true)
+	return s.authorizeAutomationCredentialScopeAtForSessionActor(ctx, taskID, scope, workspaceID, true, sessionActorID)
 }
 
 func (s *Service) authorizeAutomationCredentialScope(ctx context.Context, taskID string, scope authz.Scope) error {
@@ -357,6 +386,10 @@ func (s *Service) authorizeAutomationCredentialScope(ctx context.Context, taskID
 }
 
 func (s *Service) authorizeAutomationCredentialScopeAt(ctx context.Context, taskID string, scope authz.Scope, workspaceID string, hasAuthorizedWorkspace bool) error {
+	return s.authorizeAutomationCredentialScopeAtForSessionActor(ctx, taskID, scope, workspaceID, hasAuthorizedWorkspace, "")
+}
+
+func (s *Service) authorizeAutomationCredentialScopeAtForSessionActor(ctx context.Context, taskID string, scope authz.Scope, workspaceID string, hasAuthorizedWorkspace bool, sessionActorID string) error {
 	if err := s.authorizeAutomationCredentialRun(ctx, taskID); err != nil {
 		return err
 	}
@@ -366,7 +399,7 @@ func (s *Service) authorizeAutomationCredentialScopeAt(ctx context.Context, task
 	if err := s.authorizeAutomationCredentialRunUse(ctx, taskID); err != nil {
 		return err
 	}
-	return s.authorizeSharedSecretUseAt(ctx, taskID, workspaceID, hasAuthorizedWorkspace)
+	return s.authorizeSharedSecretUseAtForSessionActor(ctx, taskID, workspaceID, hasAuthorizedWorkspace, sessionActorID)
 }
 
 // authorizeTaskIDWorkspace checks task reach and returns the workspace ID
@@ -589,7 +622,9 @@ func (s *Service) AuthorizeSessionScope(ctx context.Context, sessionID string, s
 			return err
 		}
 	}
-	return s.authorizeTaskScope(ctx, session.TaskID, scope)
+	return s.authorizeTaskScopeActionForSessionActor(
+		ctx, session.TaskID, scope, collaborationAction(scope), session.ExecutorActorUserID,
+	)
 }
 
 // AuthorizeTaskSessionAccess checks that both identifiers are visible to the
@@ -605,6 +640,24 @@ func (s *Service) AuthorizeTaskSessionPromptAccess(ctx context.Context, taskID, 
 	scope, err := s.coordinatorPromptScope(ctx, taskID)
 	if err != nil {
 		return err
+	}
+	if _, ok := authn.IdentityFromContext(ctx); !ok {
+		session, err := s.sessions.GetTaskSession(ctx, sessionID)
+		if err != nil {
+			return err
+		}
+		if session == nil || session.TaskID != taskID {
+			return repoerrors.ErrTaskNotFound
+		}
+		if err := s.authorizeTaskScopeActionForSessionActor(
+			ctx, taskID, scope, models.CollaborationPrompt, session.ExecutorActorUserID,
+		); err != nil {
+			return err
+		}
+		if executorUseScope(scope) || scope == authz.ScopeWorkspaceManage {
+			return s.authorizeSessionExecutor(ctx, session)
+		}
+		return nil
 	}
 	if err := s.authorizeTaskScopeAction(ctx, taskID, scope, models.CollaborationPrompt); err != nil {
 		return err
@@ -640,6 +693,21 @@ func (s *Service) authorizeTaskSessionScope(
 	taskID, sessionID string,
 	scope authz.Scope,
 ) error {
+	if _, ok := authn.IdentityFromContext(ctx); !ok && executorUseScope(scope) {
+		session, err := s.sessions.GetTaskSession(ctx, sessionID)
+		if err != nil {
+			return err
+		}
+		if session == nil || session.TaskID != taskID {
+			return repoerrors.ErrTaskNotFound
+		}
+		if err := s.authorizeTaskScopeActionForSessionActor(
+			ctx, taskID, scope, collaborationAction(scope), session.ExecutorActorUserID,
+		); err != nil {
+			return err
+		}
+		return s.authorizeSessionExecutor(ctx, session)
+	}
 	if err := s.authorizeTaskScope(ctx, taskID, scope); err != nil {
 		return err
 	}

@@ -1,0 +1,222 @@
+---
+id: "01-background-admission"
+specification_version: 1
+title: "Restore background work on exposed tasks"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-WORKSPACES-ORG-SECRETS-003
+acceptance_criteria:
+  - AC-WORKSPACES-ORG-SECRETS-003.3
+  - AC-WORKSPACES-ORG-SECRETS-003.6
+  - AC-WORKSPACES-ORG-SECRETS-003.7
+system_design:
+  - ../../specs/workspaces/system-design/org-owned-secrets.md
+---
+
+# Task 01: Restore background work on exposed tasks
+
+## Summary
+
+Check identity-less work against the recorded actor so automatic prompts appear
+in the chat again. Let shared commit and diff reads use a live workspace.
+
+## In scope
+
+- The recorded-actor helper and its identity-less callers.
+- The history-read marker and its two callers.
+- Regression tests for both.
+
+## Out of scope
+
+- Everything listed as out of scope in the [plan](plan.md#out-of-scope).
+
+## Acceptance
+
+1. An eligible recorded actor permits identity-less admission and transcript
+   writes. Ineligible, inactive and unknown actors are denied.
+2. Commits and cumulative diff load from a live workspace when exec admission is
+   denied. File reads and stopped-workspace recovery stay denied.
+3. Requests with an identity, including a synthetic one, behave as before.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/task/service/service_access.go",
+    "apps/backend/internal/task/service/shared_secret_access.go",
+    "apps/backend/internal/task/service/org_secret_transfer_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/read_only_workspace_execution.go",
+    "apps/backend/internal/agent/handlers/git_handlers.go",
+    "apps/backend/internal/agent/handlers/read_only_workspace_reuse_test.go",
+    "apps/backend/internal/backendapp/org_secret_background_test.go",
+    "apps/backend/internal/backendapp/org_secret_integration_test.go",
+    "docs/public/team-access.md"
+  ],
+  "scenarios": [
+    {
+      "id": "background-actor",
+      "owner": "01-background-admission",
+      "ac": ["AC-WORKSPACES-ORG-SECRETS-003.6"],
+      "risk": "high",
+      "cadence": "early",
+      "setup": "Release an org secret into a task under admins_only and org. Vary the session actor and the task creator.",
+      "action": "Without an identity, check session, task and environment admission and record a prompt through messageCreatorAdapter.",
+      "expected": "Eligible recorded actors pass and the message is stored. Ineligible, inactive and unknown actors are denied and nothing is stored. The session actor wins over the creator.",
+      "check": "TestOrgSecretBackgroundAdmissionUsesRecordedActor, with independent message readback",
+      "surfaces": []
+    },
+    {
+      "id": "history-read",
+      "owner": "01-background-admission",
+      "ac": ["AC-WORKSPACES-ORG-SECRETS-003.7"],
+      "risk": "high",
+      "cadence": "early",
+      "setup": "Install an exec checker that always denies. Use one live and one stopped workspace.",
+      "action": "Request commits, cumulative diff and a file from each.",
+      "expected": "Live commits and diff load. The file read and every stopped-workspace request are denied.",
+      "check": "TestSharedGitReadsDoNotRequireExecAdmission",
+      "surfaces": []
+    },
+    {
+      "id": "identity-unchanged",
+      "owner": "01-background-admission",
+      "ac": ["AC-WORKSPACES-ORG-SECRETS-003.3"],
+      "setup": "Use the existing revocation, deletion, transfer and synthetic identity fixtures.",
+      "action": "Run the existing tests unchanged.",
+      "expected": "All existing denials and permissions hold.",
+      "check": "TestOrgSecretMCPDeliveryRevocationAndDeletionAdmission and TestOrgSecretTransferUsesCurrentWorkspaceWithoutRewritingExposure",
+      "surfaces": []
+    }
+  ]
+}
+```
+
+## Verification
+
+Add both regressions first and confirm they fail with
+`shared_secret_not_permitted` and the denied exec check. The likeliest serious
+failure is widening access, so keep the denied cases in each test.
+
+```bash
+(cd apps/backend && go test -trimpath -p 3 -count=1 -run '^(TestOrgSecret|TestSharedGitReads|TestReadOnly|TestWsGitCommits|TestWsCumulativeDiff)' ./internal/backendapp ./internal/task/service ./internal/agent/handlers)
+(cd apps/backend && go test -trimpath -p 3 -count=1 -run 'Secret|Access|Scope|Prompt|Ownership|Admission|ReadOnly' ./internal/task/service ./internal/agent/runtime/lifecycle)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
+```
+
+CI owns the full backend suite and lint.
+
+## Files likely touched
+
+- `apps/backend/internal/task/service/service_access.go`
+- `apps/backend/internal/task/service/shared_secret_access.go`
+- `apps/backend/internal/agent/runtime/lifecycle/read_only_workspace_execution.go`
+- `apps/backend/internal/agent/handlers/git_handlers.go`
+- `apps/backend/internal/agent/handlers/read_only_workspace_reuse_test.go`
+- `apps/backend/internal/backendapp/org_secret_background_test.go`
+
+## Dependencies
+
+None.
+
+## Risks
+
+- Restoring the identity too early would apply workspace checks to internal
+  callers. Limit it to the org check.
+
+## Parallelism
+
+`sequential`
+
+## Inputs
+
+- [Work without a request identity](../../specs/workspaces/system-design/org-owned-secrets.md#work-without-a-request-identity)
+- `service_access.go`: `authorizeTaskScopeWithoutWorkspace`, `AuthorizeSessionScope`,
+  `authorizeTaskSessionScope`, `AuthorizeTaskSessionPromptAccess`, `AuthorizeEnvironmentScope`.
+- `shared_secret_access.go`: `authorizeSharedSecretUseAt`, `authorizeOrgSecretUse`.
+- `executor_admission.go`: `ExecutorActorContext`, which restores an active account.
+- `apps/backend/internal/orchestrator/executor/executor_ownership.go`:
+  `prepareAutonomousExecutorActor`, the pattern for reading `GetTaskExecutorActor`.
+- `apps/backend/internal/backendapp/adapters.go`: `messageCreatorAdapter.CreateUserMessage`.
+- `org_secret_integration_test.go` and `newSharedMCPFixture` for the secret fixture.
+- `newWorkspaceReuseFixture` for live and stopped workspaces.
+
+## Results
+
+```json
+[
+  {
+    "id": "background-actor",
+    "attempt": 1,
+    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty (regression tests before implementation)",
+    "digest": "8dc8c9fb1829903684cbb1c7a8d170e17abff12f04a889eb31ae976a8ff16bfb",
+    "observed": "The test-first backendapp regression failed because creator fallback admission returned shared_secret_not_permitted.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/tdd-red-attempts.md"],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/tdd-red-attempts.md": "2305ca5719f9c8efb7d7ed907ec6f13c5ecaa537a3f030b4a36dcecbe5aa5350"
+    },
+    "verdict": "fail"
+  },
+  {
+    "id": "background-actor",
+    "attempt": 2,
+    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty",
+    "digest": "f6f10da4c11ebb9642d644196941c7cb6b966a8905a17da118d5c945fa6e557a",
+    "observed": "The first work-order Go command passed. The real-service integration regression covered session-actor precedence, creator fallback, inactive and unknown denial, prompt storage, and independent message readback.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/workorder-1.log"],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/workorder-1.log": "a9dbbc8bc18cff9b50e8d1f8f5483e47332588e0387c71409f1f4406cbc8ce81"
+    },
+    "verdict": "pass",
+    "resolution": "Restored recorded-actor admission only for identity-less org-secret checks and kept the denial cases in the regression."
+  },
+  {
+    "id": "history-read",
+    "attempt": 1,
+    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty (regression tests before implementation)",
+    "digest": "8dc8c9fb1829903684cbb1c7a8d170e17abff12f04a889eb31ae976a8ff16bfb",
+    "observed": "Both shared history subtests failed with session exec denied and the live workspace fixture recorded no hit.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/tdd-red-attempts.md"],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/tdd-red-attempts.md": "2305ca5719f9c8efb7d7ed907ec6f13c5ecaa537a3f030b4a36dcecbe5aa5350"
+    },
+    "verdict": "fail"
+  },
+  {
+    "id": "history-read",
+    "attempt": 2,
+    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty",
+    "digest": "f6f10da4c11ebb9642d644196941c7cb6b966a8905a17da118d5c945fa6e557a",
+    "observed": "Live commits and cumulative diff returned successfully from the shared running workspace. File reads and stopped-workspace commits, diff, and file recovery remained denied without starting an operation.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/workorder-1.log"],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/workorder-1.log": "a9dbbc8bc18cff9b50e8d1f8f5483e47332588e0387c71409f1f4406cbc8ce81"
+    },
+    "verdict": "pass",
+    "resolution": "Added a narrow lifecycle marker to the shared Git computations after per-caller workspace.read admission; the resolver and file reads retain exec admission."
+  },
+  {
+    "id": "identity-unchanged",
+    "attempt": 1,
+    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty",
+    "digest": "f6f10da4c11ebb9642d644196941c7cb6b966a8905a17da118d5c945fa6e557a",
+    "observed": "Both focused work-order Go commands passed, including the existing org-secret revocation, deletion, transfer, admission, and synthetic identity cases.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/workorder-1.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/workorder-2.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/workorder-1.log": "a9dbbc8bc18cff9b50e8d1f8f5483e47332588e0387c71409f1f4406cbc8ce81",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-implementation/workorder-2.log": "fa34aed458d80e2e1a560edd2e31b4570ae96e8c9bb22d76384672e7cbc4f8b0"
+    },
+    "verdict": "pass"
+  }
+]
+```

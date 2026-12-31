@@ -928,6 +928,7 @@ const sessionTerminalReason = "session_terminal"
 // the same `{commits:[], ready:false}` envelope as before, just packaged
 // as a value so all waiters can share it.
 func (h *GitHandlers) computeGitCommits(ctx context.Context, req *GitCommitsRequest) (interface{}, error) {
+	ctx = lifecycle.WithAuthorizedWorkspaceHistoryRead(ctx)
 	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycleMgr, req.SessionID)
 	if err != nil {
 		// Terminal sessions will never recover an execution — return a
@@ -1015,6 +1016,7 @@ func (h *GitHandlers) wsCumulativeDiff(ctx context.Context, msg *ws.Message) (*w
 // Returns a JSON-ready payload — not-ready / no-base-commit cases keep
 // the same response envelope shape as before.
 func (h *GitHandlers) computeCumulativeDiff(ctx context.Context, req *CumulativeDiffRequest) (interface{}, error) {
+	ctx = lifecycle.WithAuthorizedWorkspaceHistoryRead(ctx)
 	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycleMgr, req.SessionID)
 	if err != nil {
 		// Distinct terminal reason: clients must not treat this as an

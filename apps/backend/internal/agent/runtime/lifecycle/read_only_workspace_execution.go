@@ -17,6 +17,19 @@ type readOnlyWorkspaceExecutionResolver interface {
 	) (*AgentExecution, bool, error)
 }
 
+type authorizedWorkspaceHistoryReadKey struct{}
+
+// WithAuthorizedWorkspaceHistoryRead marks a shared Git history read that has
+// already passed per-caller workspace.read admission.
+func WithAuthorizedWorkspaceHistoryRead(ctx context.Context) context.Context {
+	return context.WithValue(ctx, authorizedWorkspaceHistoryReadKey{}, true)
+}
+
+func isAuthorizedWorkspaceHistoryRead(ctx context.Context) bool {
+	authorized, _ := ctx.Value(authorizedWorkspaceHistoryReadKey{}).(bool)
+	return authorized
+}
+
 // WorkspaceExecutionLookup returns a session's execution, recovering it on demand.
 type WorkspaceExecutionLookup interface {
 	GetOrEnsureExecution(ctx context.Context, sessionID string) (*AgentExecution, error)
@@ -72,7 +85,7 @@ func (m *Manager) ResolveReadOnlyWorkspaceExecution(
 	if m == nil || sessionID == "" {
 		return nil, false, nil
 	}
-	if check := m.execAccessCheck(); check != nil {
+	if check := m.execAccessCheck(); check != nil && !isAuthorizedWorkspaceHistoryRead(ctx) {
 		if err := check(ctx, sessionID); err != nil {
 			return nil, true, err
 		}
