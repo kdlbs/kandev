@@ -3,8 +3,13 @@ import { createPortal } from "react-dom";
 import { useAppStoreApi } from "@/components/state-provider";
 import { QuickChatSetup } from "./quick-chat-setup";
 import { useQuickChatCreation } from "./use-quick-chat-creation";
+import { pendingCreationMatchesDraft } from "./quick-chat-creation";
+import type { InlineDelivery } from "./use-quick-chat-agent-selection";
 import {
+  abandonHomeCreation,
+  attendHomeCreation,
   finishHomeUploads,
+  isHomeCreationAbandoned,
   ownsHomeCreation,
   receiveHomeUploads,
   useQuickChatSetupDraft,
@@ -37,13 +42,75 @@ function useHomeDelivery(
     document.addEventListener("keydown", dismiss);
     return () => document.removeEventListener("keydown", dismiss);
   }, [pendingId, ownsInlineSetup, resetForm]);
-  return useCallback(
-    (creationId: string) => {
+  const deliver = useCallback(
+    (creationId: string): InlineDelivery => {
       if ((store.getState().auth.user?.id ?? "local") !== userId) return "ignore";
-      if (ownsInlineSetup()) return dismissed.current === creationId ? "retain" : "activate";
+      if (ownsInlineSetup()) {
+        if (
+          dismissed.current === creationId ||
+          isHomeCreationAbandoned(workspaceId, userId, creationId)
+        ) {
+          dismissed.current = creationId;
+          return "retain";
+        }
+        return "activate";
+      }
       return ownsHomeCreation(workspaceId, userId, creationId) ? "retain" : "ignore";
     },
     [ownsInlineSetup, store, userId, workspaceId],
+  );
+  const attend = useCallback(() => {
+    dismissed.current = null;
+    attendHomeCreation(workspaceId, userId);
+  }, [userId, workspaceId]);
+  return { deliver, attend };
+}
+
+function useHomeCreationHandlers(
+  scope: string,
+  attend: () => void,
+  retry: () => Promise<boolean>,
+  check: () => Promise<void>,
+) {
+  const retryCreation = useCallback(() => {
+    attend();
+    return trackSubmission(scope, retry);
+  }, [attend, retry, scope]);
+  const checkCreation = useCallback(async () => {
+    attend();
+    await trackSubmission(scope, async () => {
+      await check();
+      return false;
+    });
+  }, [attend, check, scope]);
+  return { retryCreation, checkCreation };
+}
+
+type HomeStartCreation = ReturnType<typeof useQuickChatCreation>["start"];
+
+function useHomeStartCreation(
+  scope: string,
+  creation: ReturnType<typeof useQuickChatCreation>,
+  retryCreation: () => Promise<boolean>,
+) {
+  const { pending, start } = creation;
+  return useCallback(
+    (...args: Parameters<HomeStartCreation>) => {
+      const [agentProfileId, repositories, payload, capturedDraft] = args;
+      const matchesPending =
+        pending?.state === "unknown" &&
+        pendingCreationMatchesDraft(pending, {
+          agentProfileId,
+          repositories,
+          workspaceSources: capturedDraft.workspaceSources,
+          destination: capturedDraft.destination,
+          message: payload.message,
+          attachments: capturedDraft.attachments,
+        });
+      if (matchesPending) return retryCreation();
+      return trackSubmission(scope, () => start(...args));
+    },
+    [pending, retryCreation, scope, start],
   );
 }
 
@@ -71,7 +138,14 @@ async function trackSubmission(scope: string, submit: () => Promise<boolean>) {
 
 export function QuickChatHomeSetup(props: HomeSetupProps) {
   const scope = JSON.stringify([props.workspaceId, props.userId]);
+  const { workspaceId, userId } = props;
   const [previous, setPrevious] = useState(() => homeSubmissions.get(scope));
+  useLayoutEffect(
+    () => () => {
+      if (homeSubmissions.has(scope)) abandonHomeCreation(workspaceId, userId);
+    },
+    [scope, userId, workspaceId],
+  );
   useLayoutEffect(() => {
     if (!previous) return;
     const settled = () => setPrevious(undefined);
@@ -83,15 +157,12 @@ export function QuickChatHomeSetup(props: HomeSetupProps) {
   );
 }
 
-function HomeForm({
-  workspaceId,
-  userId,
-  target,
-  quickChat,
-  scope,
-  waiting,
-}: HomeSetupProps & { scope: string; waiting: boolean }) {
-  const store = useAppStoreApi();
+function useHomeInlineSetup(
+  store: ReturnType<typeof useAppStoreApi>,
+  target: HTMLElement,
+  workspaceId: string,
+  userId: string,
+) {
   const mounted = useRef(false);
   const ownsInlineSetup = useCallback(() => {
     const state = store.getState();
@@ -103,9 +174,28 @@ function HomeForm({
       (state.auth.user?.id ?? "local") === userId
     );
   }, [store, target, userId, workspaceId]);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  return ownsInlineSetup;
+}
+
+function HomeForm({
+  workspaceId,
+  userId,
+  target,
+  quickChat,
+  scope,
+  waiting,
+}: HomeSetupProps & { scope: string; waiting: boolean }) {
+  const store = useAppStoreApi();
+  const ownsInlineSetup = useHomeInlineSetup(store, target, workspaceId, userId);
   const draft = useQuickChatSetupDraft(workspaceId, userId, "home");
   const [formRevision, setFormRevision] = useState(0);
-  const inlineDelivery = useHomeDelivery(
+  const delivery = useHomeDelivery(
     workspaceId,
     userId,
     draft.pendingCreation?.creationId,
@@ -118,8 +208,15 @@ function HomeForm({
     setupDraft: waiting ? { ...draft, pendingCreation: null } : draft,
     quickChat,
     ownsInlineSetup,
-    inlineDelivery,
+    inlineDelivery: delivery.deliver,
   });
+  const { retryCreation, checkCreation } = useHomeCreationHandlers(
+    scope,
+    delivery.attend,
+    creation.retry,
+    creation.check,
+  );
+  const startCreation = useHomeStartCreation(scope, creation, retryCreation);
   const uploads = useRef(draft.draft.attachments);
   useLayoutEffect(
     () =>
@@ -144,13 +241,7 @@ function HomeForm({
     [draft.update, ownsInlineSetup, store, userId, workspaceId],
   );
   const { resetAgentSelection } = quickChat;
-  useLayoutEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      resetAgentSelection();
-    };
-  }, [resetAgentSelection]);
+  useLayoutEffect(() => resetAgentSelection, [resetAgentSelection]);
   return createPortal(
     <QuickChatSetup
       key={formRevision}
@@ -168,12 +259,12 @@ function HomeForm({
           : creation.pending
       }
       checkingCreation={creation.checking}
-      onCheckCreation={creation.check}
-      onRetryCreation={() => trackSubmission(scope, creation.retry)}
+      onCheckCreation={checkCreation}
+      onRetryCreation={retryCreation}
       onDeleteCreation={creation.remove}
       draft={draft.draft}
       onDraftChange={updateDraft}
-      onStartQuickChat={(...args) => trackSubmission(scope, () => creation.start(...args))}
+      onStartQuickChat={startCreation}
       onStartConfigChat={noConfigurationChat}
       onKindChange={noop}
       onDiscardDraft={noop}

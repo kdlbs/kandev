@@ -219,7 +219,10 @@ Submit the prompt and attachments with the Quick Chat start request.
 The server owns delivery even after the tab closes. Neither the response
 nor a status lookup may send the message again. Open the accepted session
 only while the same Home is active and the start has not been dismissed.
-On ambiguous failure reconcile the creation ID before retry. Switch draft
+A submission left before confirmation lands in Recent without opening. Bound
+the Home reply wait; after a timeout keep the draft and reuse the same
+creation identity on Retry. On ambiguous failure reconcile the creation ID
+before retry. Switch draft
 keys on workspace change and prevent late opens in another workspace.
 After successful profile enumeration with no selectable profile link to
 /settings/agents/browse if permitted. Refetch on return. Distinguish loading,

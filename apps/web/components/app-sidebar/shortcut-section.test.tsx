@@ -2,12 +2,36 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IconBrandGithub, IconList } from "@tabler/icons-react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
-import type { ProjectedSidebarNode } from "@/lib/sidebar/layout-projection";
+import type { ProjectedSidebarNode, ProjectedShortcut } from "@/lib/sidebar/layout-projection";
 import type { ShortcutActivity } from "@/hooks/domains/sidebar/use-shortcut-activity";
+
+const QUICK_CHAT = "Quick Chat";
+const QUICK_CHAT_RUNNING = "Quick Chat, agent working";
+const QUICK_CHAT_NEW_RESPONSE = "Quick Chat, new response";
+
+const sidebarState = vi.hoisted(() => ({
+  workspaceId: "ws-1",
+  kanbanOff: true,
+  quickChat: { activity: null as "running" | "finished" | null, label: "Quick Chat" },
+}));
+
+vi.mock("@/components/state-provider", () => ({
+  useAppStore: (selector: (state: { workspaces: { activeId: string } }) => unknown) =>
+    selector({ workspaces: { activeId: sidebarState.workspaceId } }),
+}));
+vi.mock("@/hooks/use-workspace-apps", () => ({ useKanbanOff: () => sidebarState.kanbanOff }));
+vi.mock("@/components/quick-chat/use-quick-chat-activity", () => ({
+  useQuickChatActivity: () => sidebarState.quickChat,
+}));
+
 import { ShortcutSection } from "./shortcut-section";
 import { ShortcutAction } from "./shortcut-section-actions";
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  sidebarState.kanbanOff = true;
+  sidebarState.quickChat = { activity: null, label: "Quick Chat" };
+});
 
 const node: ProjectedSidebarNode = {
   id: "group-1",
@@ -135,6 +159,58 @@ describe("ShortcutSection", () => {
     const descriptionId = trigger.getAttribute("aria-describedby");
     expect(descriptionId).toBeTruthy();
     expect(document.getElementById(descriptionId ?? "")?.textContent).toContain("Running");
+  });
+});
+
+describe("ShortcutAction pinned Quick Chat activity", () => {
+  const quickChatShortcut = (overrides: Partial<ProjectedShortcut> = {}): ProjectedShortcut => ({
+    id: "chat",
+    target: { kind: "host_action", id: "quick_chat" },
+    label: QUICK_CHAT,
+    icon: IconList,
+    source: "host_action",
+    available: true,
+    ...overrides,
+  });
+  const renderAction = (shortcut: ProjectedShortcut, mobile = false) =>
+    render(
+      <TooltipProvider>
+        <ShortcutAction shortcut={shortcut} mobile={mobile} />
+      </TooltipProvider>,
+    );
+
+  beforeEach(() => {
+    sidebarState.kanbanOff = true;
+    sidebarState.quickChat = { activity: "running", label: QUICK_CHAT_RUNNING };
+  });
+
+  it.each([false, true])(
+    "announces agent activity on the Quick Chat button (mobile %s)",
+    (mobile) => {
+      renderAction(quickChatShortcut(), mobile);
+      expect(screen.getByRole("button", { name: QUICK_CHAT_RUNNING })).toBeTruthy();
+    },
+  );
+
+  it("announces agent activity on a Quick Chat link", () => {
+    renderAction(quickChatShortcut({ href: "/?quick-chat=1" }));
+    expect(screen.getByRole("link", { name: QUICK_CHAT_RUNNING })).toBeTruthy();
+  });
+
+  it("announces new response activity on an unavailable Quick Chat shortcut", () => {
+    sidebarState.quickChat = { activity: "finished", label: QUICK_CHAT_NEW_RESPONSE };
+    renderAction(quickChatShortcut({ available: false }));
+    expect(screen.getByLabelText(QUICK_CHAT_NEW_RESPONSE)).toBeTruthy();
+  });
+
+  it.each([
+    { label: "Kanban is on", kanbanOff: false, activity: "running" as const },
+    { label: "there is no activity", kanbanOff: true, activity: null },
+  ])("keeps the shortcut label when $label", ({ kanbanOff, activity }) => {
+    sidebarState.kanbanOff = kanbanOff;
+    sidebarState.quickChat = { activity, label: QUICK_CHAT_RUNNING };
+    renderAction(quickChatShortcut());
+    expect(screen.getByRole("button", { name: QUICK_CHAT })).toBeTruthy();
   });
 });
 

@@ -239,13 +239,35 @@ export function workspaceAppsSettingsJourneys(mobile: boolean) {
   test("a failed Apps catalogue keeps the settings frame and retries the read", async ({
     testPage,
   }) => {
-    await testPage.route(SETTINGS_CATALOGUE, (route) => route.fulfill({ status: 503 }));
+    let catalogueRequests = 0;
+    await testPage.route(SETTINGS_CATALOGUE, (route) => {
+      catalogueRequests += 1;
+      return route.fulfill({ status: 503 });
+    });
     await testPage.goto(APP_PATH);
-    await expect(testPage.getByRole("alert")).toHaveText("This page couldn't load");
+    const alert = testPage.getByRole("alert");
+    const tryAgain = testPage.getByRole("button", { name: "Try again", exact: true });
+    await expect(alert).toHaveText("This page couldn't load");
+    await expect(testPage.getByRole("heading", { name: "Kanban", exact: true })).toBeVisible();
+    await expect(testPage.getByRole("heading", { name: "Workspaces", exact: true })).toHaveCount(0);
     await expect(testPage.getByRole("link", { name: "Manage apps", exact: true })).toHaveCount(0);
+    await expect(tryAgain).toBeVisible();
+    const firstRequests = catalogueRequests;
+    expect(firstRequests).toBeGreaterThan(0);
+
+    await tryAgain.click();
+    await expect.poll(() => catalogueRequests).toBeGreaterThan(firstRequests);
+    await expect(alert).toHaveText("This page couldn't load");
+    await expect(tryAgain).toBeVisible();
+
     await testPage.unroute(SETTINGS_CATALOGUE);
-    await testPage.getByRole("button", { name: "Try again", exact: true }).click();
+    const retryRead = testPage.waitForRequest(
+      (request) => request.method() === "GET" && SETTINGS_CATALOGUE(new URL(request.url())),
+    );
+    await tryAgain.click();
+    await retryRead;
     await expect(testPage.getByRole("heading", { name: "Workspaces", exact: true })).toBeVisible();
+    await expect(alert).toHaveCount(0);
   });
 }
 

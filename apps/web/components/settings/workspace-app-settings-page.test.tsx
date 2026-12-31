@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import i18n from "i18next";
 import { WORKSPACE_APPS } from "@/lib/navigation/workspace-apps";
 import type { AppState } from "@/lib/state/store";
 import type { WorkspaceItem } from "@/lib/state/slices/workspace/selectors";
@@ -42,12 +43,25 @@ function appPage(status: SettingsWorkspaceCatalogueStatus, retry = vi.fn()) {
   );
 }
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   state.workspaces.items = [];
+  await i18n.changeLanguage("en");
 });
 
 describe("workspace app settings", () => {
+  it.each(["zh-cn", "zh-tw", "zh-hk"])(
+    "keeps accessible names in %s consistent with their visible labels",
+    async (locale) => {
+      await i18n.changeLanguage(locale);
+      const values = { workspace: TEAM };
+      expect(i18n.t("settings:appManageAppsIn", values)).toContain(
+        i18n.t("settings:appManageApps"),
+      );
+      expect(i18n.t("settings:appWorkflowsIn", values)).toContain(i18n.t("workflows:workflows"));
+    },
+  );
+
   it("shows links for a read-only workspace and removes them when access is revoked", () => {
     state.workspaces.items = [WORKSPACE];
     const { rerender } = render(appPage("ready"));
