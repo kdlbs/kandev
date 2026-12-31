@@ -590,6 +590,7 @@
     "app/settings/agents/custom-tui-mcp-mount.test.tsx",
     "app/settings/agents/hide-disabled-agent-profiles-setting.test.tsx",
     "app/settings/agents/page.agent-list-snapshot.test.tsx",
+    "app/settings/agents/page.test.tsx",
     "app/settings/executor/[id]/executor-delete-catalogue-publication.test.tsx",
     "app/settings/executor/[id]/executor-policy-catalogue-publication.test.tsx",
     "app/settings/executors/k8s/[executorId]/page.test.tsx",
