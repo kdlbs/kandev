@@ -640,3 +640,19 @@ export function expectLocatedTypeDiagnostic(diagnostics: unknown[] | undefined):
   expect(first?.line ?? 0).toBeGreaterThan(0);
   expect(first?.column ?? 0).toBeGreaterThan(0);
 }
+
+/** Picks an item from the card header menu. */
+export async function chooseCardAction(page: Page, panel: Locator, name: "Undo" | "Remove") {
+  await panel.getByRole("button", { name: "Card actions" }).click();
+  await page.getByRole("menuitem", { name }).click();
+}
+
+/** Opens the card menu, checks whether it offers Undo, and closes it. */
+export async function expectCardMenu(page: Page, panel: Locator, undo: boolean) {
+  await panel.getByRole("button", { name: "Card actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Remove" })).toBeVisible();
+  if (undo) await expect(page.getByRole("menuitem", { name: "Undo" })).toBeVisible();
+  else await expect(page.getByRole("menuitem", { name: "Undo" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}

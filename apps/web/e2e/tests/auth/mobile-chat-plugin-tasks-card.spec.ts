@@ -6,8 +6,10 @@ import {
   applyDraft,
   applyDraftForApproval,
   assertSeededFakeCompilerOnly,
+  chooseCardAction,
   createSoloChat,
   createSoloWorkspace,
+  expectCardMenu,
   getCardState,
   openSoloHome,
   seedSoloTasks,
@@ -77,7 +79,7 @@ test.describe.serial("tasks chat card solo phone", () => {
       await expect(notNow).toBeVisible();
       expect((await allow.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       expect((await notNow.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await expect(panel.getByRole("button", { name: "Undo" })).toHaveCount(0);
+      await expectCardMenu(page, panel, false);
       await expect(panel.getByRole("button", { name: "Open larger" })).toHaveCount(0);
       await expect(page.getByTestId("chat-card-full-view")).toHaveCount(0);
       await expect(row).toHaveCount(0);
@@ -121,9 +123,9 @@ test.describe.serial("tasks chat card solo phone", () => {
       await row.tap();
       await expect(panel.getByText("Phone task board updated", { exact: true })).toBeVisible();
       await expect(panel.getByText(RENAMED_TASK, { exact: true })).toBeVisible();
-      await expect(panel.getByRole("button", { name: "Undo" })).toBeVisible();
+      await expectCardMenu(page, panel, true);
 
-      await panel.getByRole("button", { name: "Undo" }).tap();
+      await chooseCardAction(page, panel, "Undo");
       await waitForCard(
         context,
         backend,
