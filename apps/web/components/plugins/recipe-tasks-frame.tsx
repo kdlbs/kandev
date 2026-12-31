@@ -14,7 +14,6 @@ import type {
   PluginDataOpenTasksResource,
   PluginDataResult,
 } from "@kdlbs/plugin-sdk";
-import { Column, Columns, TaskList, TaskRow } from "./recipe-tasks-layout";
 import type { TaskRowData, TaskStep } from "./recipe-tasks-layout";
 import { useTouchTargets } from "./use-touch-targets";
 
@@ -262,5 +261,3 @@ export function TasksFrame({ resource, onOpenTask, onStart, children }: TasksFra
     </section>
   );
 }
-
-export const TASKS_RECIPE_UI = { TasksFrame, TaskList, TaskRow, Columns, Column };
