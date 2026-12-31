@@ -49,7 +49,7 @@ func TestOpenCodePluginConfigLongPollReturnsOnClaimChange(t *testing.T) {
 	helloHost(t, host, bootstrap)
 	done := make(chan int, 1)
 	go func() {
-		request, err := http.NewRequest(http.MethodGet, bootstrap.Endpoint+"/v1/config?lease="+bootstrap.LeaseID+"&revision=0", nil)
+		request, err := http.NewRequest(http.MethodGet, bootstrap.Endpoint+"/v1/config?lease="+bootstrap.LeaseID+"&revision=0&instanceId="+testInstanceID, nil)
 		if err != nil {
 			done <- 0
 			return

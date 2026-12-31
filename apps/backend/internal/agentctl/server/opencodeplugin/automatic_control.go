@@ -11,7 +11,10 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
-const BehaviorAutomaticControl = "automatic-control"
+const (
+	BehaviorAutomaticControl = "automatic-control"
+	controlSupersededResult  = "instance_superseded"
+)
 
 type AutomaticControlBinding struct {
 	NativeSessionID  string `json:"nativeSessionId"`
@@ -109,6 +112,10 @@ func (h *Host) Control(ctx context.Context, b AutomaticControlBinding) (string, 
 	}
 	result := make(chan string, 1)
 	h.fence.Lock()
+	if !h.controlAvailableLocked() {
+		h.fence.Unlock()
+		return "", errors.New("automatic control unavailable")
+	}
 	h.controlWaiter = result
 	h.controlRevision = b.Revision
 	h.fence.Unlock()
@@ -122,6 +129,9 @@ func (h *Host) Control(ctx context.Context, b AutomaticControlBinding) (string, 
 	}
 	select {
 	case value := <-result:
+		if value == controlSupersededResult {
+			return "", errors.New("automatic control request was superseded")
+		}
 		if value == "failed" {
 			return "", errors.New("automatic interrupt failed")
 		}
@@ -133,4 +143,36 @@ func (h *Host) Control(ctx context.Context, b AutomaticControlBinding) (string, 
 
 func (h *Host) SupportsControl() bool {
 	return h != nil && h.Ready() && h.behaviorNegotiated(BehaviorAutomaticControl, 1)
+}
+
+func (h *Host) controlAvailableLocked() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.ready && h.negotiated[BehaviorAutomaticControl] == 1
+}
+
+func (h *Host) failControlWaiterLocked() {
+	if h.controlWaiter == nil {
+		return
+	}
+	select {
+	case h.controlWaiter <- controlSupersededResult:
+	default:
+	}
+	h.controlWaiter = nil
+}
+
+func (h *Host) dropStoredControlRequestLocked() {
+	config, ok := h.behaviorConfigs[BehaviorAutomaticControl]
+	if !ok {
+		return
+	}
+	binding, ok := config.state.(AutomaticControlBinding)
+	if !ok {
+		return
+	}
+	switch binding.Mode {
+	case "interrupt", streams.WakeupInspect:
+		delete(h.behaviorConfigs, BehaviorAutomaticControl)
+	}
 }

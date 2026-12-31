@@ -103,16 +103,23 @@ func (s *Service) createTurn(
 		metadata[models.TurnMetaKeyDeliveryStreamIDAtStart] = origin.StreamID
 		metadata[models.TurnMetaKeyDeliverySequenceAtStart] = strconv.FormatUint(origin.Sequence, 10)
 	}
+	now := time.Now().UTC()
+	startedAt := origin.EventTime
+	if startedAt.IsZero() || startedAt.After(now) {
+		startedAt = now
+	} else {
+		startedAt = startedAt.UTC()
+	}
 	turn := &models.Turn{
 		ID:                 uuid.New().String(),
 		TaskSessionID:      sessionID,
 		TaskID:             session.TaskID,
 		ExecutionProfileID: session.ExecutionProfileID,
 		RouteGeneration:    session.RouteGeneration,
-		StartedAt:          time.Now().UTC(),
+		StartedAt:          startedAt,
 		Metadata:           metadata,
-		CreatedAt:          time.Now().UTC(),
-		UpdatedAt:          time.Now().UTC(),
+		CreatedAt:          startedAt,
+		UpdatedAt:          now,
 	}
 	if identity, reserved := models.ReservedLaunchIdentityFromContext(ctx); reserved {
 		if identity.TaskID != session.TaskID || identity.SessionID != sessionID {

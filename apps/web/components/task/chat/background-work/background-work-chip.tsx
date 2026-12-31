@@ -27,6 +27,7 @@ import { COMPOSER_STATUS_ACTION_CLASS } from "../composer-status-item";
 import { BackgroundWorkMobileSurface } from "./background-work-mobile-surface";
 import { WakeupHoldControl } from "./wakeup-hold";
 import { RunningWorkSummary } from "./background-work-summary";
+import { UnknownJobsLabel } from "./unknown-jobs-label";
 
 import type { CommandWait } from "@/lib/types/http";
 import { summarizeBackgroundWork } from "./command-wait-summary";
@@ -88,8 +89,14 @@ function trackFocus(ref: { current: boolean }) {
 }
 
 function SessionBackgroundWork(props: BackgroundWorkChipProps) {
-  const { sessionId, detailActive = true, onRequestComposerFocus } = props;
-  const work = useBackgroundWork(sessionId, { detailActive });
+  const {
+    sessionId,
+    detailActive = true,
+    commandWait,
+    processDetected,
+    onRequestComposerFocus,
+  } = props;
+  const work = useBackgroundWork(sessionId, { detailActive, commandWait, processDetected });
   return (
     <>
       <BackgroundWorkSummary {...props} work={work} />
@@ -120,37 +127,13 @@ function openBackgroundPanel(
   });
 }
 
-function BackgroundWorkSummary({
-  commandWait,
-  processDetected,
-  sessionId,
-  onRequestComposerFocus,
-  work,
-}: BackgroundWorkChipProps & { work: ReturnType<typeof useBackgroundWork> }) {
-  const { isMobile, isFinePointer } = useResponsiveBreakpoint();
-  const usesDrawer = isMobile || !isFinePointer;
-  const { t } = useTranslation();
-  const { count, label, workloads } = summarizeBackgroundWork(
-    work.runningWorkloads,
-    work.workloads,
-    commandWait,
-    t,
-  );
-  const visible = count > 0 || !!commandWait;
+function useSummarySurfaceState(sessionId: string | null, usesDrawer: boolean) {
   const [open, setOpen] = useState(false);
   const [returnWorkId, setReturnWorkId] = useState<string | undefined>(undefined);
   const [inspection, setInspection] = useState<{ workId?: string; history?: boolean } | null>(null);
   const ownsFocus = useRef(false);
   const restore = useRef<HTMLElement | null>(null);
   const reopeningSummary = useRef(false);
-
-  useLayoutEffect(() => {
-    if (visible) return;
-    setOpen(false);
-    setReturnWorkId(undefined);
-    if (ownsFocus.current && !inspection) onRequestComposerFocus?.();
-    ownsFocus.current = false;
-  }, [visible, inspection, onRequestComposerFocus]);
 
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen);
@@ -168,7 +151,61 @@ function BackgroundWorkSummary({
     openBackgroundPanel(sessionId, workId, title, history);
   };
 
-  const focusHandlers = trackFocus(ownsFocus);
+  return {
+    open,
+    returnWorkId,
+    setReturnWorkId,
+    setOpen,
+    inspection,
+    setInspection,
+    ownsFocus,
+    restore,
+    reopeningSummary,
+    handleOpenChange,
+    inspect,
+    focusHandlers: trackFocus(ownsFocus),
+  };
+}
+
+function BackgroundWorkSummary({
+  commandWait,
+  processDetected,
+  sessionId,
+  onRequestComposerFocus,
+  work,
+}: BackgroundWorkChipProps & { work: ReturnType<typeof useBackgroundWork> }) {
+  const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const usesDrawer = isMobile || !isFinePointer;
+  const { t } = useTranslation();
+  const { count, label, workloads } = summarizeBackgroundWork(
+    work.runningWorkloads,
+    work.workloads,
+    commandWait,
+    t,
+  );
+  const visible = count > 0 || !!commandWait;
+  const {
+    open,
+    returnWorkId,
+    setReturnWorkId,
+    setOpen,
+    inspection,
+    setInspection,
+    ownsFocus,
+    restore,
+    reopeningSummary,
+    handleOpenChange,
+    inspect,
+    focusHandlers,
+  } = useSummarySurfaceState(sessionId, usesDrawer);
+
+  useLayoutEffect(() => {
+    if (visible) return;
+    setOpen(false);
+    setReturnWorkId(undefined);
+    if (ownsFocus.current && !inspection) onRequestComposerFocus?.();
+    ownsFocus.current = false;
+  }, [visible, inspection, onRequestComposerFocus, ownsFocus, setOpen, setReturnWorkId]);
 
   return (
     <>
@@ -177,6 +214,12 @@ function BackgroundWorkSummary({
         usesDrawer={usesDrawer}
         onRequestComposerFocus={onRequestComposerFocus}
       />
+      {!visible && !processDetected && work.unknownJobCount > 0 && (
+        <UnknownJobsLabel
+          count={work.unknownJobCount}
+          onOpen={() => inspect(undefined, undefined, true)}
+        />
+      )}
       {visible && (
         <SummarySurface
           usesDrawer={usesDrawer}

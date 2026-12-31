@@ -65,6 +65,11 @@ type AgentExecution struct {
 	successorGenerationOwner     atomic.Pointer[successorGenerationOwner]
 	streamProgress               atomic.Pointer[streamProjectionProgress]
 	streamProjection             atomic.Pointer[streamProjectionTracker]
+	streamRecoveryMu             sync.Mutex
+	streamRecovery               streamRecoveryFailureState
+	streamReattachMu             sync.Mutex
+	streamReattachActive         bool
+	streamReattachPending        *streamReattachRequest
 
 	ID string
 	// CausingRunID is the trusted Office run that initiated this task-owned

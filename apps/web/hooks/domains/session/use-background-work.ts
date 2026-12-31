@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
+import type { CommandWait, Message } from "@/lib/types/http";
 import { useWebSocketClient } from "@/lib/ws/connection";
 import {
   listBackgroundWorkloads,
@@ -13,6 +14,7 @@ import type {
 } from "@/lib/types/background-work";
 import { projectTurnProcessGroups } from "@/lib/background-work/turn-process-groups";
 import {
+  countRecentUnknownWorkloads,
   selectActiveWorkloads,
   selectHistoryWorkloads,
   selectRunningWorkloads,
@@ -20,6 +22,7 @@ import {
 import { readWakeupHold } from "@/lib/background-work/wakeup-hold";
 
 const EMPTY_WORKLOADS: WorkloadRunObservation[] = [];
+const EMPTY_MESSAGES: readonly Message[] = [];
 const UNKNOWN_PROCESS_GROUPS: TurnProcessGroupListResponse = { status: "unknown" };
 const NOT_APPLICABLE_PROCESS_GROUPS: TurnProcessGroupListResponse = {
   status: "not_applicable",
@@ -93,6 +96,8 @@ export interface UseBackgroundWorkReturn {
   totalCount: number;
   /** Every observed job, including completed and failed history. */
   totalJobCount: number;
+  /** Recent unknown jobs the idle OpenCode composer label reports. */
+  unknownJobCount: number;
   hasActiveWork: boolean;
   hasHistory: boolean;
   isLoading: boolean;
@@ -355,9 +360,73 @@ function useBackgroundWorkActions({
   return { executeAction, setActiveWorkload };
 }
 
+function useSessionAgentName(sessionId: string | null): string | null {
+  return useAppStore((state) => {
+    const session = sessionId ? state.taskSessions?.items?.[sessionId] : undefined;
+    if (!session) return null;
+    const snapshotName = session.agent_profile_snapshot?.agent_name;
+    if (typeof snapshotName === "string" && snapshotName) return snapshotName;
+    if (!session.agent_profile_id) return null;
+    return (
+      state.agentProfiles?.items?.find((profile) => profile.id === session.agent_profile_id)
+        ?.agent_name ?? null
+    );
+  });
+}
+
+function useSessionIdle(sessionId: string | null): boolean {
+  return useAppStore((state) => {
+    const session = sessionId ? state.taskSessions?.items?.[sessionId] : undefined;
+    return session?.state === "WAITING_FOR_INPUT" || session?.state === "IDLE";
+  });
+}
+
+function useUnknownJobCount({
+  sessionId,
+  agentName,
+  idle,
+  workloads,
+  commandWait,
+  processDetected,
+}: {
+  sessionId: string | null;
+  agentName: string | null;
+  idle: boolean;
+  workloads: WorkloadRunObservation[];
+  commandWait: CommandWait | null;
+  processDetected: boolean;
+}): number {
+  const messages = useAppStore((state) =>
+    sessionId ? (state.messages?.bySession?.[sessionId] ?? EMPTY_MESSAGES) : EMPTY_MESSAGES,
+  );
+  return useMemo(
+    () =>
+      idle
+        ? countRecentUnknownWorkloads({
+            agentName,
+            workloads,
+            messages,
+            commandWait,
+            processDetected,
+          })
+        : 0,
+    [idle, agentName, workloads, messages, commandWait, processDetected],
+  );
+}
+
+type UseBackgroundWorkOptions = {
+  detailActive?: boolean;
+  commandWait?: CommandWait | null;
+  processDetected?: boolean;
+};
+
 export function useBackgroundWork(
   sessionId: string | null,
-  { detailActive = true }: { detailActive?: boolean } = {},
+  {
+    detailActive = true,
+    commandWait = null,
+    processDetected = false,
+  }: UseBackgroundWorkOptions = {},
 ): UseBackgroundWorkReturn {
   const store = useAppStoreApi();
   const {
@@ -406,6 +475,14 @@ export function useBackgroundWork(
     activeWorkloads,
     historyWorkloads,
   } = useWorkloadViews(workloads);
+  const unknownJobCount = useUnknownJobCount({
+    sessionId,
+    agentName: useSessionAgentName(sessionId),
+    idle: useSessionIdle(sessionId),
+    workloads,
+    commandWait,
+    processDetected,
+  });
   const { executeAction, setActiveWorkload } = useBackgroundWorkActions({
     store,
     sessionId,
@@ -434,6 +511,7 @@ export function useBackgroundWork(
     unknownCount,
     totalCount,
     totalJobCount,
+    unknownJobCount,
     hasActiveWork,
     hasHistory,
     isLoading,

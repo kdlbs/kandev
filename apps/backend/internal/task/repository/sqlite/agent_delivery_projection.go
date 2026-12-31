@@ -186,6 +186,7 @@ func (r *Repository) projectCanonicalDeliveryBatchTx(
 		if !matches {
 			return repoerrors.ErrAgentDeliveryEventConflict
 		}
+		stored.EventTime = event.EventTime
 		if projectedAt.Valid {
 			if err := flushGroup(); err != nil {
 				return err
@@ -767,13 +768,14 @@ func (r *Repository) insertCanonicalAgentMessageTx(
 	if err != nil {
 		return fmt.Errorf("encode canonical agent message metadata: %w", err)
 	}
+	createdAt := canonicalEventTime(event, now)
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO task_session_messages
 		(id, task_session_id, task_id, turn_id, author_type, author_id, content,
 		 requests_input, type, metadata, created_at, updated_at, prompt_seq)
 		VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0)`),
 		messageID, event.SessionID, taskID, turnID, string(models.MessageAuthorAgent),
-		event.SubmissionID, content, messageType, string(metadata), now, now); err != nil {
+		event.SubmissionID, content, messageType, string(metadata), createdAt, now); err != nil {
 		return fmt.Errorf("insert canonical agent message: %w", err)
 	}
 	return nil
@@ -868,12 +870,13 @@ func (r *Repository) canonicalDeliveryTurnWithCreationTx(
 		return "", false, err
 	}
 	now := r.nowUTC()
+	startedAt := canonicalEventTime(event, now)
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO task_session_turns
 		(id, task_session_id, task_id, started_at, completed_at, execution_profile_id,
 		route_generation, metadata, created_at, updated_at)
 		VALUES (?, ?, ?, ?, NULL, '', 0, ?, ?, ?)
-		ON CONFLICT (id) DO NOTHING`), turnID, sessionID, taskID, now, metadata, now, now)
+		ON CONFLICT (id) DO NOTHING`), turnID, sessionID, taskID, startedAt, metadata, startedAt, now)
 	if err != nil {
 		return "", false, fmt.Errorf("create canonical delivery turn: %w", err)
 	}

@@ -1194,6 +1194,10 @@ func (a *lifecycleAdapter) RecoverAgentPromptStream(ctx context.Context, session
 	return a.mgr.RecoverAgentPromptStream(ctx, sessionID)
 }
 
+func (a *lifecycleAdapter) CatchUpAgentPromptStream(ctx context.Context, sessionID string) error {
+	return a.mgr.CatchUpAgentPromptStream(ctx, sessionID)
+}
+
 func (a *lifecycleAdapter) RecoverSilentRestoreCandidateStream(ctx context.Context, sessionID, executionID, nativeID string) error {
 	return a.mgr.RecoverSilentRestoreCandidateStream(ctx, sessionID, executionID, nativeID)
 }
@@ -1558,6 +1562,12 @@ type orchestratorWrapper struct {
 var _ taskhandlers.AtomicQueuedPromptCoordinator = (*orchestratorWrapper)(nil)
 var _ orchestrator.DeliverySubmissionPromptStarter = (*orchestratorWrapper)(nil)
 var _ orchestrator.DirectPromptStarterWithDeliverySubmission = (*orchestratorWrapper)(nil)
+
+// CatchUpSessionStream gives delayed durable output a bounded chance to finish
+// before a message handler opens a new turn.
+func (w *orchestratorWrapper) CatchUpSessionStream(ctx context.Context, sessionID string) error {
+	return w.svc.CatchUpSessionStream(ctx, sessionID)
+}
 
 // PromptTask forwards directly to the orchestrator service.
 // Attachments (images) are passed through to the agent.

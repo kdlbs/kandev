@@ -1845,6 +1845,24 @@ func (m *Manager) handleStreamDisconnect(
 	m.handleStreamDisconnectWithAttempt(execution, err, promptGeneration, "", nil)
 }
 
+func (m *Manager) streamDisconnectIdleExecution(execution *AgentExecution, promptGeneration uint64) bool {
+	if execution == nil || currentDeliverySubmissionID(execution) != "" {
+		return false
+	}
+	idle := false
+	err := m.executionStore.WithPromptLifecycleLock(execution.ID, func(current *AgentExecution) {
+		if current != execution || current.Status != v1.AgentStatusReady {
+			return
+		}
+		if promptGeneration != 0 &&
+			(current.promptCompletionGeneration != promptGeneration || current.promptSettlementGeneration != 0) {
+			return
+		}
+		idle = true
+	})
+	return err == nil && idle
+}
+
 func (m *Manager) handleStreamDisconnectWithAttempt(
 	execution *AgentExecution,
 	err error,
@@ -1891,6 +1909,11 @@ func (m *Manager) handleStreamDisconnectWithAttempt(
 	} else {
 		m.logger.Warn("agent updates stream disconnected", disconnectFields...)
 	}
+	if errors.Is(err, errStreamTransportRetriesExhausted) &&
+		m.streamDisconnectIdleExecution(execution, promptGeneration) {
+		m.logger.Debug("keeping idle execution available after stream reattach exhaustion", disconnectFields...)
+		return
+	}
 	if promptGeneration == 0 && currentDeliverySubmissionID(execution) != "" {
 		m.recordUncertainPromptFailure(execution, promptGeneration, currentDeliverySubmissionID(execution))
 		m.publishStreamDisconnectErrorWithAttempt(execution, errors.Join(ErrUncertainPromptDelivery, err), attemptID)
@@ -1919,7 +1942,8 @@ func (m *Manager) handleStreamDisconnectWithAttempt(
 			// Unsettled durable submissions still require reconciliation.
 			if current.Status == v1.AgentStatusReady &&
 				current.promptCompletionGeneration == promptGeneration &&
-				current.promptSettlementGeneration == 0 && uncertainSubmissionID == "" {
+				current.promptSettlementGeneration == 0 && uncertainSubmissionID == "" &&
+				!errors.Is(err, errStreamRecoveryBlocked) {
 				return
 			}
 			if current.cancelEscalatedPromptGeneration.Load() == promptGeneration {

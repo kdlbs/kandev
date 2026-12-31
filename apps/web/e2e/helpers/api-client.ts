@@ -1912,9 +1912,23 @@ export class ApiClient {
     return this.request("POST", "/api/v1/e2e/agent-runtime/kill-child", {});
   }
 
-  async disconnectSessionAgentUpdatesStream(sessionId: string): Promise<{ disconnected: boolean }> {
+  async disconnectSessionAgentUpdatesStream(
+    sessionId: string,
+    opts?: { hold?: boolean },
+  ): Promise<{ disconnected: boolean; held?: boolean }> {
     return this.request("POST", "/api/v1/e2e/agent-runtime/disconnect-session-stream", {
       session_id: sessionId,
+      ...(opts?.hold ? { hold: true } : {}),
+    });
+  }
+
+  async releaseSessionAgentUpdatesStream(
+    sessionId: string,
+    opts?: { waitForCatchUp?: boolean },
+  ): Promise<{ released: boolean }> {
+    return this.request("POST", "/api/v1/e2e/agent-runtime/release-session-stream", {
+      session_id: sessionId,
+      ...(opts?.waitForCatchUp ? { wait_for_catch_up: true } : {}),
     });
   }
 

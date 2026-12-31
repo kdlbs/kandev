@@ -22,6 +22,9 @@ import { SessionPage } from "../../pages/session-page";
 
 const OPENCODE_FIXTURE_SCRIPT = "/opencode-background-fixture auto";
 const SHELL_IDS = ["ses_e2e_shell_ci", "ses_e2e_shell_await", "ses_e2e_shell_tests"];
+const UNSENT_DRAFT = "Report the job status when you have it.";
+const UNKNOWN_LABEL_TEST_ID = "background-work-unknown-label";
+const UNKNOWN_LABEL_TEXT = "3 jobs, status unknown";
 let releaseOpenCodeProvider: (() => Promise<void>) | undefined;
 
 async function expectPersistedNestedOutcomes(
@@ -122,8 +125,9 @@ test.describe("OpenCode background inspection", () => {
     apiClient,
     seedData,
     testPage,
+    prCapture,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const agentProfileId = await createOpenCodeProfile(apiClient);
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
@@ -175,25 +179,56 @@ test.describe("OpenCode background inspection", () => {
       )
       .toBe("WAITING_FOR_INPUT");
 
-    // Reload replays the same durable projection: the launches stay Unknown
-    // and the composer never claims a running count.
+    const unknownLabel = testPage.getByTestId(UNKNOWN_LABEL_TEST_ID);
+    await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+    await expect(unknownLabel).toBeVisible();
+    await expect(unknownLabel).toHaveAccessibleName(UNKNOWN_LABEL_TEXT);
+
+    // Reload replays the same durable projection: the launches stay Unknown,
+    // no running count is claimed, and the recent unknown label persists.
     await testPage.reload();
     await session.waitForLoad();
     await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+    await expect(unknownLabel).toBeVisible();
+    await expect(unknownLabel).toHaveAccessibleName(UNKNOWN_LABEL_TEXT);
     await expect
       .poll(async () => {
         const { workloads } = await apiClient.listBackgroundWorkloads(settledSessionId);
         return workloads.filter((workload) => workload.state === "running").length;
       })
       .toBe(0);
+    await prCapture.screenshot("unknown-label-desktop", {
+      caption: "Desktop: recent unknown jobs label above the composer opens job History",
+    });
+
+    // AC-008.1 / AC-008.2: the label opens History without disturbing a draft.
+    const editor = await session.fillMessage(UNSENT_DRAFT);
+    await unknownLabel.click();
+    const overview = testPage.getByTestId("background-work-overview");
+    await expect(overview).toBeVisible();
+    await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
+      "data-state",
+      "active",
+    );
+    for (const shellID of SHELL_IDS) {
+      await expect(testPage.getByTestId(`background-workload-card-${shellID}`)).toBeVisible();
+      await expect(testPage.getByTestId(`background-work-state-${shellID}`)).toHaveText("Unknown");
+    }
+    await prCapture.screenshot("unknown-label-history-desktop", {
+      caption: "Desktop: History lists the unknown jobs",
+    });
+    const backgroundTab = testPage.locator(".dv-tab").filter({ hasText: "Background Work" }).last();
+    await backgroundTab.locator(".dv-default-tab-action").click();
+    await expect(testPage.getByTestId("background-work-overview")).toHaveCount(0);
+    await expect(editor).toHaveText(UNSENT_DRAFT);
+    await editor.fill("");
 
     // AC-007.1: each confirmed launch keeps one shared workload identity, even
     // after the launch tool finished and the foreground prompt settled. Legacy
-    // delivery cannot establish liveness, so no composer chip is claimed; the
+    // delivery cannot establish liveness, so no running chip is claimed; the
     // independent entry keeps all three unknown records inspectable.
     await testPage.getByTestId("dockview-add-panel-btn").first().click();
     await testPage.getByTestId("add-panel-background-work").click();
-    const overview = testPage.getByTestId("background-work-overview");
     await expect(overview).toBeVisible();
     await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
       "data-state",
@@ -239,6 +274,7 @@ test.describe("OpenCode background inspection", () => {
     await expect(testPage.getByTestId("background-work-chip")).toHaveAccessibleName(
       "1 Background Job",
     );
+    await expect(unknownLabel).toHaveCount(0);
     await apiClient.recordBackgroundWorkload(settledSessionId, {
       work_id: "ses_e2e_shell_live",
       run_id: "ses_e2e_shell_live",
@@ -249,10 +285,12 @@ test.describe("OpenCode background inspection", () => {
       revision: 2,
     });
     await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+    await expect(unknownLabel).toBeVisible();
 
-    await session.sendMessage("Report the job status when you have it.");
-    await expect(session.activeChat()).toContainText("Report the job status when you have it.");
+    await session.sendMessage(UNSENT_DRAFT);
+    await expect(session.activeChat()).toContainText(UNSENT_DRAFT);
     await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+    await expect(unknownLabel).toHaveCount(0);
   });
 
   test("history remains reachable after a terminal job and no active count", async ({

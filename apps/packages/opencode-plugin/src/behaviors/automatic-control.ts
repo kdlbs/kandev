@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import type { BehaviorConfig } from "../protocol.js";
 import type { Behavior, BehaviorContext } from "./types.js";
 
@@ -128,6 +130,7 @@ export class AutomaticControl implements Behavior {
   private sequence = 0;
   private activePause: string | undefined;
   private pending = Promise.resolve();
+  private readonly instanceIdentity = randomUUID();
   constructor(private readonly runtime: ControlRuntime) {}
 
   async prepare(log: BehaviorContext["log"]) {
@@ -236,7 +239,7 @@ export class AutomaticControl implements Behavior {
   }
 
   observationKey(payload: unknown, id: string, generation: number) {
-    return `${id}:${generation}:${(payload as { ordinal: number }).ordinal}`;
+    return `${this.instanceIdentity}:${id}:${generation}:${(payload as { ordinal: number }).ordinal}`;
   }
   dispose() {
     this.context = undefined;

@@ -49,9 +49,12 @@ func TestAutomaticControlWaitsForCurrentLease(t *testing.T) {
 		}
 		done <- result
 	}()
-	cfg, ok := h.waitForConfig(t.Context(), 0)
-	if !ok {
-		t.Fatal("missing configuration")
+	h.mu.Lock()
+	epoch := h.instanceEpoch
+	h.mu.Unlock()
+	cfg, code, ok := h.waitForConfig(t.Context(), 0, testInstanceID, epoch)
+	if !ok || code != "" {
+		t.Fatalf("missing configuration: ok=%t code=%s", ok, code)
 	}
 	var binding AutomaticControlBinding
 	if err := json.Unmarshal(cfg.Behaviors[BehaviorAutomaticControl].Data, &binding); err != nil {

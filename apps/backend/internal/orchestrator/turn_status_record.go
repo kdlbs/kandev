@@ -18,6 +18,10 @@ const (
 	turnStatusKindPaused   = "paused_offline_budget"
 
 	cancelCauseOfflineBudget = "offline_budget"
+
+	// turnStatusRowOffset sorts a notice after every row written from the same
+	// terminal event.
+	turnStatusRowOffset = time.Millisecond
 )
 
 // recordTurnStatusNotice writes at most one status message for a stamped
@@ -48,8 +52,12 @@ func (s *Service) recordTurnStatusNotice(ctx context.Context, data watcher.Agent
 		return
 	}
 	occurred := time.Now().UTC()
+	rowCtx := ctx
 	if at != nil && !at.IsZero() {
 		occurred = at.UTC()
+		if !data.EventTime.IsZero() {
+			rowCtx = models.WithDeliveryEventTime(ctx, data.EventTime.Add(turnStatusRowOffset))
+		}
 	}
 	episode := fmt.Sprintf("%s:%d", data.DeliveryStreamID, data.DeliverySequence)
 	metadata := map[string]interface{}{
@@ -59,7 +67,7 @@ func (s *Service) recordTurnStatusNotice(ctx context.Context, data watcher.Agent
 	}
 	messageID := uuid.NewSHA1(uuid.NameSpaceOID, []byte("turn_status_record:"+episode)).String()
 	if err := s.messageCreator.CreateSessionMessageIdempotent(
-		ctx, messageID, data.TaskID, content, data.SessionID,
+		rowCtx, messageID, data.TaskID, content, data.SessionID,
 		string(v1.MessageTypeStatus), data.TurnID, metadata, false,
 	); err != nil {
 		s.logger.Warn("failed to record turn status notice",

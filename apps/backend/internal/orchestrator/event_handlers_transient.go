@@ -337,7 +337,7 @@ func (s *Service) handleTransientFailure(ctx context.Context, data watcher.Agent
 		s.lastTurnPrompt.Delete(data.SessionID)
 	} else {
 		s.reconcileCIAutoFixTurnBeforeCompletion(ctx, data.TaskID, data.SessionID, "")
-		s.completeTurnForSession(ctx, data.SessionID)
+		s.completeTurnForSession(withCompletionEventTime(ctx, data.EventTime), data.SessionID)
 	}
 
 	// Park the session in WAITING_FOR_INPUT (a calm, banner-less state that

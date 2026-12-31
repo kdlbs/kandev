@@ -50,6 +50,19 @@ func (p *EventPublisher) publishAgentEventWithTurnID(
 	p.publishAgentEventWithTurnIDAndEvidence(ctx, eventType, execution, turnID, nil)
 }
 
+func (p *EventPublisher) publishAgentEventWithTurnIDAndTime(
+	ctx context.Context, eventType string, execution *AgentExecution, turnID string, eventTime time.Time,
+) {
+	payload := newAgentEventPayloadWithTurnIDAndEvidence(execution, turnID, nil)
+	if !eventTime.IsZero() {
+		payload.EventTime = eventTime
+	}
+	if attemptID := ResumeAttemptIDFromContext(ctx); attemptID != "" {
+		payload.AttemptID = attemptID
+	}
+	_ = p.publishAgentEventPayload(ctx, eventType, payload)
+}
+
 func (p *EventPublisher) publishAgentEventWithTurnIDAndEvidence(
 	ctx context.Context,
 	eventType string,
@@ -97,6 +110,7 @@ func copyDeliveryTerminalIdentity(
 	payload.DeliveryHarnessGeneration = terminal.DeliveryHarnessGeneration
 	payload.DeliverySequence = terminal.DeliverySequence
 	payload.DeliverySubmissionID = terminal.DeliverySubmissionID
+	payload.EventTime = terminal.EventTime
 	payload.DetachedAtCommit = terminal.DetachedAtCommit
 	payload.CommittedAt = terminal.CommittedAt
 	payload.CancelCause = terminal.CancelCause
@@ -489,6 +503,7 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 	return &AgentStreamEventData{
 		Type:                             event.Type,
 		ACPSessionID:                     event.SessionID,
+		EventTime:                        event.EventTime,
 		OperationID:                      event.OperationID,
 		ProtocolMessageID:                event.ProtocolMessageID,
 		Text:                             event.Text,

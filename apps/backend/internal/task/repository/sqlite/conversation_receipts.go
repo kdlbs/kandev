@@ -543,10 +543,11 @@ func (r *Repository) CompleteTurnWithConversationReceipt(ctx context.Context, tu
 	if _, err := r.completePendingToolCallsForTurnTx(ctx, tx, turnID); err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
+	now := r.nowUTC()
+	completedAt := turnCompletionTime(ctx, turn.StartedAt, now)
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
 		UPDATE task_session_turns SET completed_at = ?, updated_at = ? WHERE id = ?
-	`), now, now, turnID); err != nil {
+	`), completedAt, now, turnID); err != nil {
 		return nil, err
 	}
 	turn, err = r.readConversationTurnTx(ctx, tx, turnID)

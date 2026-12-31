@@ -142,6 +142,21 @@ func (r *Repository) stampTurnWorkflowOwnerEpochTx(
 	return nil
 }
 
+func turnCompletionTime(ctx context.Context, startedAt, now time.Time) time.Time {
+	eventTime := models.DeliveryEventTimeFromContext(ctx)
+	if eventTime.IsZero() {
+		return now
+	}
+	eventTime = eventTime.UTC()
+	if eventTime.After(now) {
+		eventTime = now
+	}
+	if !startedAt.IsZero() && eventTime.Before(startedAt) {
+		eventTime = startedAt
+	}
+	return eventTime
+}
+
 // stampTurnDefaults fills in the ID/timestamp defaults CreateTurn and
 // CreateTurnWithStepStamp both need before inserting.
 func stampTurnDefaults(turn *models.Turn) {

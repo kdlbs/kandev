@@ -90,6 +90,7 @@ var scenarioRegistry = map[string]func(e *emitter){
 	"turn-title-rename-edit":               scenarioTurnTitleRenameEdit,
 	"turn-title-rename-switch":             scenarioTurnTitleRenameSwitch,
 	"async-followup":                       scenarioAsyncFollowup,
+	"stream-gap":                           scenarioStreamGap,
 	"wakeup-hold":                          scenarioWakeupHold,
 	"wakeup-hold-commands":                 scenarioWakeupHoldCommands,
 	"compaction":                           scenarioContextCompaction,

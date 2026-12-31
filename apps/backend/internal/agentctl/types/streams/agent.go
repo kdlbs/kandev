@@ -371,6 +371,14 @@ type AgentEvent struct {
 	// Consumers use it as a reconnect cursor, never as a product message ID.
 	DeliverySequence uint64 `json:"delivery_sequence,omitempty"`
 
+	// DeliveryAgeMS is the replay age stamped by agentctl from the journal
+	// commit time. It is transport data and never part of the durable payload.
+	DeliveryAgeMS int64 `json:"delivery_age_ms,omitempty"`
+
+	// EventTime is the backend receipt-derived production time. It is backend
+	// context and never serialized back onto the wire.
+	EventTime time.Time `json:"-"`
+
 	// DeliverySubmissionID links an event to the immutable prompt submission
 	// when agentctl can establish that association.
 	DeliverySubmissionID string `json:"delivery_submission_id,omitempty"`

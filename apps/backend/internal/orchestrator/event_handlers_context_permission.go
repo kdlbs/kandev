@@ -399,7 +399,7 @@ func (s *Service) permissionRequestTurnID(ctx context.Context, data watcher.Perm
 			return turnID, err
 		}
 	}
-	return s.getActiveTurnIDForOrigin(ctx, data.TaskSessionID, data.DeliveryStreamID, data.DeliverySequence)
+	return s.getActiveTurnIDForOrigin(ctx, data.TaskSessionID, data.DeliveryStreamID, data.DeliverySequence, time.Time{})
 }
 
 func (s *Service) currentConversationTurnID(ctx context.Context, sessionID string) (string, error) {
