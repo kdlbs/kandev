@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"strings"
 	"testing"
 
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
@@ -25,7 +26,7 @@ func newPluginAuthoringTestServer(t *testing.T, backend BackendClient) *Server {
 func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	names := []string{
 		"create_home_card_kandev", "check_home_card_kandev", "list_home_cards_kandev",
-		"apply_home_card_kandev", "undo_home_card_kandev",
+		"apply_home_card_kandev", "undo_home_card_kandev", "remove_home_card_kandev",
 	}
 	without := NewWithProfile(
 		&testBackend{}, "session-1", "task-1", 10005, newTestLogger(t), "", false,
@@ -63,13 +64,19 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	apply := with.mcpServer.ListTools()["apply_home_card_kandev"]
 	for _, want := range []string{
 		"pending", "open Kandev window", "list_home_cards_kandev", "rename", "check", "apply", "Allow", "declined",
-		"needsApproval true", "without another Allow",
+		"discards the removed card", "needsApproval true", "without another Allow",
 	} {
 		assert.Contains(t, apply.Tool.Description, want)
 	}
 	rollback := with.mcpServer.ListTools()["undo_home_card_kandev"]
-	for _, want := range []string{"once", "previous", "removes the first card", "list_home_cards_kandev", "without asking for Allow"} {
+	for _, want := range []string{
+		"once", "previous", "removes the first card", "list_home_cards_kandev", "restore a removed", "without asking for Allow",
+	} {
 		assert.Contains(t, rollback.Tool.Description, want)
+	}
+	remove := with.mcpServer.ListTools()["remove_home_card_kandev"]
+	for _, want := range []string{"Remove a Home card", "at once", "Undo", "second person", "list_home_cards_kandev", "baseSelection"} {
+		assert.Contains(t, remove.Tool.Description, want)
 	}
 	list := with.mcpServer.ListTools()["list_home_cards_kandev"]
 	for name, want := range map[string][]string{
@@ -78,6 +85,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 		"list_home_cards_kandev":  {"card on Home", "Undo", "rename", "undo"},
 		"apply_home_card_kandev":  {"Home card", "baseSelection", "rename"},
 		"undo_home_card_kandev":   {"undo", "revert", "remove", "Home card"},
+		"remove_home_card_kandev": {"remove", "remove", "Home card", "Undo"},
 	} {
 		tool := with.mcpServer.ListTools()[name]
 		assert.Contains(t, tool.Tool.Description, "Home card", name)
@@ -148,6 +156,24 @@ func TestAuthorToolsForwardOnlyAuthoringArguments(t *testing.T) {
 	assert.Equal(t, map[string]interface{}{
 		"requestId": "req-4", "id": "chat-0123456789abcdef", "baseSelection": uint64(2),
 	}, backend.lastPayload)
+
+	removed := callTool(t, s, "remove_home_card_kandev", map[string]interface{}{
+		"requestId": "req-5", "id": "chat-0123456789abcdef", "baseSelection": float64(3),
+	})
+	require.False(t, removed.IsError)
+	assert.Equal(t, ws.ActionMCPRemovePlugin, backend.lastAction)
+	assert.Equal(t, map[string]interface{}{
+		"requestId": "req-5", "id": "chat-0123456789abcdef", "baseSelection": uint64(3),
+	}, backend.lastPayload)
+}
+
+func TestAuthorToolsNeverApproveOrAllow(t *testing.T) {
+	s := newPluginAuthoringTestServer(t, &testBackend{})
+	for name := range s.mcpServer.ListTools() {
+		lower := strings.ToLower(name)
+		assert.NotContains(t, lower, "approve", name)
+		assert.NotContains(t, lower, "allow", name)
+	}
 }
 
 func TestAuthorToolsRejectInvalidArgumentsBeforeForwarding(t *testing.T) {
@@ -185,6 +211,15 @@ func TestAuthorToolsRejectInvalidArgumentsBeforeForwarding(t *testing.T) {
 		{"rollback fractional baseSelection", "undo_home_card_kandev", map[string]interface{}{
 			"requestId": "r4", "id": "chat-0123456789abcdef", "baseSelection": 1.5,
 		}},
+		{"remove missing id", "remove_home_card_kandev", map[string]interface{}{
+			"requestId": "r5", "baseSelection": float64(1),
+		}},
+		{"remove missing baseSelection", "remove_home_card_kandev", map[string]interface{}{
+			"requestId": "r5", "id": "chat-0123456789abcdef",
+		}},
+		{"remove negative baseSelection", "remove_home_card_kandev", map[string]interface{}{
+			"requestId": "r5", "id": "chat-0123456789abcdef", "baseSelection": float64(-1),
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			result := callTool(t, s, tc.tool, tc.args)
@@ -215,10 +250,12 @@ func TestAuthorToolsBuiltinActionsRelayDraftTools(t *testing.T) {
 	assert.Contains(t, actions, ws.ActionMCPListPlugins)
 	assert.Contains(t, actions, ws.ActionMCPApplyPlugin)
 	assert.Contains(t, actions, ws.ActionMCPRollbackPlugin)
+	assert.Contains(t, actions, ws.ActionMCPRemovePlugin)
 
 	without := packageTestProfile(mcpprofile.PackageCore)
 	actions, err = ResolveBuiltinActions(without, newTestLogger(t))
 	require.NoError(t, err)
 	assert.NotContains(t, actions, ws.ActionMCPCreatePlugin)
 	assert.NotContains(t, actions, ws.ActionMCPApplyPlugin)
+	assert.NotContains(t, actions, ws.ActionMCPRemovePlugin)
 }

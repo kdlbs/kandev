@@ -18,6 +18,7 @@ export type ChatCardViewInput = {
   attemptedTitle: string | null;
   removedOperation: string | null;
   undoing: boolean;
+  removing: boolean;
   answering: boolean;
 };
 
@@ -46,6 +47,7 @@ function snapshotBase(input: ChatCardViewInput): SnapshotBase {
     canUndo: false,
     failure: null,
     undoing: input.undoing,
+    removing: input.removing,
     answering: input.answering,
   };
 }
@@ -74,8 +76,8 @@ function lastFailure(last: ChatCardLast): ChatCardFailure {
 
 function lastSnapshot(input: ChatCardViewInput, base: SnapshotBase): ChatCardSnapshot {
   const last = input.state?.last;
-  if (last?.status === "removed" && input.removedOperation !== last.operation) {
-    return { ...base, phase: "removed" };
+  if (last?.status === "removed" && input.removedOperation === last.operation) {
+    return { ...base, phase: "removed", canUndo: Boolean(input.state?.canUndo) };
   }
   if (last?.status === "failed" || last?.status === "expired") {
     return { ...base, phase: "failed", failure: lastFailure(last) };
@@ -90,6 +92,7 @@ export function buildChatCardSnapshot(input: ChatCardViewInput): ChatCardSnapsho
       ...EMPTY_CHAT_CARD_SNAPSHOT,
       workspaceId: input.workspaceId,
       undoing: input.undoing,
+      removing: input.removing,
       answering: input.answering,
     };
   }

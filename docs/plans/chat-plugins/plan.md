@@ -6,8 +6,11 @@ requirements:
   - REQ-PLUGINS-CHAT-002
   - REQ-PLUGINS-CHAT-003
   - REQ-PLUGINS-CHAT-004
+  - REQ-PLUGINS-HOMECARD-001
+  - REQ-PLUGINS-HOMECARD-002
 system_design:
   - ../../specs/plugins/system-design/chat-plugins.md
+  - ../../specs/plugins/system-design/chat-home-cards.md
 legacy_specs: []
 ---
 
@@ -85,6 +88,8 @@ Under apps/web/e2e/tests/auth use chat-plugin-solo.spec.ts (003.2) and chat-plug
 - [x] [Task 05 · Private trial and recovery](task-05-selection.md)
 - [x] [Task 06 · Apply and undo the first card](task-06-solo.md)
 - [ ] [Task 07 · Approve one workspace version](task-07-share.md)
+- [ ] [Task 08 · Upgrade the journal and remove a card](task-08-remove.md)
+- [ ] [Task 09 · Several cards on Home](task-09-several.md)
 
 ## Verification results
 

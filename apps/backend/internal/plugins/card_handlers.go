@@ -17,6 +17,7 @@ const cardChangedEvent = "plugin.chat_card_changed"
 
 type cardRequest struct {
 	WorkspaceID string `json:"workspaceId"`
+	ID          string `json:"id"`
 	Operation   string `json:"operation"`
 	Handle      string `json:"handle"`
 	Reason      string `json:"reason"`
@@ -44,6 +45,7 @@ func registerChatCardRoutes(api *gin.RouterGroup, ctrl *Controller) {
 	group.POST("/confirm", ctrl.cardConfirm)
 	group.POST("/fail", ctrl.cardFail)
 	group.POST("/undo", ctrl.cardUndo)
+	group.POST("/remove", ctrl.cardRemove)
 }
 
 // cardViewer writes the refusal itself and returns false.
@@ -205,6 +207,17 @@ func (c *Controller) cardUndo(ctx *gin.Context) {
 	}
 	state, err := c.svc.cards.Rollback(viewer, CardRollbackRequest{
 		RequestID: request.RequestID, BaseSelection: request.Revision,
+	})
+	cardReply(ctx, state, err)
+}
+
+func (c *Controller) cardRemove(ctx *gin.Context) {
+	request, viewer, _, ok := c.cardMutation(ctx)
+	if !ok {
+		return
+	}
+	state, err := c.svc.cards.Remove(viewer, CardRemoveRequest{
+		RequestID: request.RequestID, ID: request.ID, BaseSelection: request.Revision,
 	})
 	cardReply(ctx, state, err)
 }

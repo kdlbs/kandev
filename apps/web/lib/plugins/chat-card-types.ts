@@ -17,7 +17,7 @@ export type ChatCardPending = {
 };
 export type ChatCardLast = {
   operation: string;
-  kind: "apply" | "rollback";
+  kind: "apply" | "rollback" | "remove";
   status: "pending" | "applied" | "restored" | "removed" | "failed" | "expired" | "declined";
   reason?: string;
 };
@@ -48,6 +48,7 @@ export type ChatCardSnapshot = {
   canUndo: boolean;
   failure: ChatCardFailure | null;
   undoing: boolean;
+  removing: boolean;
   answering: boolean;
 };
 
@@ -61,5 +62,6 @@ export const EMPTY_CHAT_CARD_SNAPSHOT: ChatCardSnapshot = {
   canUndo: false,
   failure: null,
   undoing: false,
+  removing: false,
   answering: false,
 };

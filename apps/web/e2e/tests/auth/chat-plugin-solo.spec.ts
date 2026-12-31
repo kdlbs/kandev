@@ -1,5 +1,5 @@
 import path from "node:path";
-import { expect } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { backendFixture as test } from "../../fixtures/backend";
 import { login } from "../../helpers/auth";
 import {
@@ -27,6 +27,20 @@ const ADMIN = {
 };
 const FAILED_TEXT = "This card couldn't load. Undo the change, or ask the agent to fix it.";
 const RENAMED = "Renamed agent with a longer name";
+
+async function chooseCardAction(page: Page, panel: Locator, name: "Undo" | "Remove") {
+  await panel.getByRole("button", { name: "Card actions" }).click();
+  await page.getByRole("menuitem", { name }).click();
+}
+
+async function expectCardMenu(page: Page, panel: Locator, undo: boolean) {
+  await panel.getByRole("button", { name: "Card actions" }).click();
+  if (undo) await expect(page.getByRole("menuitem", { name: "Undo" })).toBeVisible();
+  else await expect(page.getByRole("menuitem", { name: "Undo" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Remove" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}
 
 test.describe.serial("private chat card solo desktop", () => {
   test.beforeAll(async ({ backend }) => {
@@ -70,7 +84,7 @@ test.describe.serial("private chat card solo desktop", () => {
       await expect(panel.getByText("mock-fast", { exact: true })).toBeVisible();
       await expect(panel.getByText(/Waiting for input|Idle|Completed/).first()).toBeVisible();
       await expect(panel.getByRole("button", { name: "Open chat" })).toBeVisible();
-      await expect(panel.getByRole("button", { name: "Undo" })).toBeVisible();
+      await expectCardMenu(page, panel, true);
       const initial = await getCardState(context, backend, workspace.workspaceId);
       expect(initial.card?.title).toBe("My agent");
       expect(initial.last?.status).toBe("applied");
@@ -112,7 +126,7 @@ test.describe.serial("private chat card solo desktop", () => {
       await expect(panel).toBeVisible({ timeout: 30_000 });
       await expect(panel.getByText(RENAMED, { exact: true })).toBeVisible();
       await expect(panel.getByText(FAILED_TEXT, { exact: true })).toBeVisible();
-      await expect(panel.getByRole("button", { name: "Undo" })).toBeVisible();
+      await expectCardMenu(page, panel, true);
       await page.unroute(/\/api\/plugins\/chat-card\/v1\/module\//);
       await page.reload();
       await expect(page.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
@@ -153,13 +167,17 @@ test.describe.serial("private chat card solo desktop", () => {
         timeout: 30_000,
       });
       await expect(panel.getByText(FAILED_TEXT, { exact: true })).toBeVisible();
-      await expect(panel.getByRole("button", { name: "Undo" })).toBeVisible();
+      await expect(panel.getByRole("button", { name: "Card actions" })).toBeVisible();
       await expect(panel.getByText("Open chat", { exact: true })).toHaveCount(0);
       await expect(page.getByTestId("workspace-home-composer")).toBeVisible();
 
       const undoTarget = await getCardState(context, backend, workspace.workspaceId);
-      const undo = panel.getByRole("button", { name: "Undo" });
-      await undo.focus();
+      const menuButton = panel.getByRole("button", { name: "Card actions" });
+      await menuButton.focus();
+      await page.keyboard.press("Enter");
+      const undoItem = page.getByRole("menuitem", { name: "Undo" });
+      await expect(undoItem).toBeVisible();
+      await expect(undoItem).toBeFocused();
       await page.keyboard.press("Enter");
       const restored = await waitForCard(
         context,
@@ -210,11 +228,11 @@ test.describe.serial("private chat card solo desktop", () => {
     }
   });
 
-  test("removes the only card back to Home and focuses the composer", async ({
+  test("removes the card from its menu, undoes it once, hides the row on reload and lets chat undo", async ({
     browser,
     backend,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const context = await browser.newContext({
       baseURL: backend.frontendUrl,
       viewport: { width: 1440, height: 900 },
@@ -237,35 +255,69 @@ test.describe.serial("private chat card solo desktop", () => {
       await expect(panel.getByText("Only card", { exact: true })).toBeVisible({ timeout: 30_000 });
       await expect(panel.getByRole("button", { name: "Open chat" })).toBeVisible();
 
-      await panel.getByRole("button", { name: "Undo" }).click();
+      await chooseCardAction(page, panel, "Remove");
       const removed = await waitForCard(
         context,
         backend,
         workspace.workspaceId,
-        (state) => !state.pending && !state.card && state.last?.status === "removed",
-        "undo must remove the only card",
+        (state) =>
+          !state.pending &&
+          !state.card &&
+          state.last?.kind === "remove" &&
+          state.last?.status === "removed",
+        "the card menu Remove must take the only card off Home",
       );
-      expect(removed.canUndo).toBe(false);
-      await expect(panel).toHaveCount(0, { timeout: 30_000 });
-      await expect(page.getByTestId("workspace-home-composer")).toBeVisible();
-      await expect(page.locator("[data-home-column]")).toHaveClass(/max-w-2xl/);
-      await expect
-        .poll(() =>
-          page.evaluate(() =>
-            Boolean(document.activeElement?.closest('[data-testid="workspace-home-composer"]')),
-          ),
-        )
-        .toBe(true);
+      expect(removed.canUndo).toBe(true);
+      const removedPanel = page.getByTestId("chat-card-panel");
+      await expect(removedPanel.getByText("Card removed", { exact: true })).toBeVisible();
+      await expect(page.locator('[data-testid="chat-card-panel"][data-slot="card"]')).toBeVisible();
+      await expect(removedPanel.getByRole("button", { name: "Undo" })).toBeVisible();
+      await expect(removedPanel.getByRole("button", { name: "Card actions" })).toHaveCount(0);
 
-      const otherPage = await context.newPage();
-      await otherPage.goto(`${backend.frontendUrl}/?workspaceId=${workspace.workspaceId}`);
-      await expect(otherPage.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
-      const otherPanel = otherPage.getByTestId("chat-card-panel");
-      await expect(otherPanel.getByText("Card removed", { exact: true })).toBeVisible({
-        timeout: 30_000,
-      });
-      await expect(otherPanel.getByRole("button", { name: "Back to chat" })).toBeVisible();
-      await otherPage.close();
+      await removedPanel.getByRole("button", { name: "Undo" }).click();
+      const restored = await waitForCard(
+        context,
+        backend,
+        workspace.workspaceId,
+        (state) =>
+          !state.pending && state.card?.title === "Only card" && state.last?.status === "restored",
+        "Undo on the removed row must restore the card through its browser trial",
+      );
+      expect(restored.canUndo).toBe(false);
+      await expect(panel.getByText("Only card", { exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(panel.getByRole("button", { name: "Card actions" })).toBeVisible();
+
+      await chooseCardAction(page, panel, "Remove");
+      const removedAgain = await waitForCard(
+        context,
+        backend,
+        workspace.workspaceId,
+        (state) => !state.pending && !state.card && state.last?.status === "removed",
+        "Remove works again after the card returned",
+      );
+      expect(removedAgain.canUndo).toBe(true);
+      await expect(page.getByText("Card removed", { exact: true })).toBeVisible();
+      await page.reload();
+      await expect(page.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId("chat-card-panel")).toHaveCount(0, { timeout: 30_000 });
+      await expect(page.locator("[data-home-column]")).toHaveClass(/max-w-2xl/);
+
+      const chatUndo = (await sendAgentCommand(page, backend, chat, "undo_home_card_kandev", {
+        requestId: `e2e-chat-undo-${Date.now()}`,
+        id: chat.draftId,
+        baseSelection: removedAgain.revision,
+      })) as { pending?: unknown };
+      expect(chatUndo.pending).toBeTruthy();
+      const restoredByChat = await waitForCard(
+        context,
+        backend,
+        workspace.workspaceId,
+        (state) =>
+          !state.pending && state.card?.title === "Only card" && state.last?.status === "restored",
+        "chat undo must restore the removed card through the open browser",
+      );
+      expect(restoredByChat.canUndo).toBe(false);
+      await expect(panel.getByText("Only card", { exact: true })).toBeVisible({ timeout: 30_000 });
       assertSeededFakeCompilerOnly(backend);
     } finally {
       await context.close();

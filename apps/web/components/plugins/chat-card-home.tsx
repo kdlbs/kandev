@@ -16,6 +16,7 @@ import {
   allowChatCard,
   declineChatCard,
   dismissRemovedCard,
+  removeChatCard,
   retryChatCard,
   undoChatCard,
   useChatCard,
@@ -77,6 +78,7 @@ function PhoneCardRow({ snapshot, onOpen }: { snapshot: ChatCardSnapshot; onOpen
 
 type CardActions = {
   onUndo: () => void;
+  onRemove: () => void;
   onRetry: () => void;
   onAllow: () => void;
   onDecline: () => void;
@@ -117,6 +119,7 @@ function CompactContent({
             variant="phone-full"
             onBack={() => setOpenCardId(null)}
             onUndo={actions.onUndo}
+            onRemove={actions.onRemove}
             onRetry={actions.onRetry}
             onAllow={actions.onAllow}
             onDecline={actions.onDecline}
@@ -137,6 +140,7 @@ function CompactContent({
             snapshot={snapshot}
             variant={isMobile ? "phone" : "desktop"}
             onUndo={actions.onUndo}
+            onRemove={actions.onRemove}
             onRetry={actions.onRetry}
             onAllow={actions.onAllow}
             onDecline={actions.onDecline}
@@ -173,6 +177,7 @@ function WideContent({
           snapshot={snapshot}
           variant="desktop"
           onUndo={actions.onUndo}
+          onRemove={actions.onRemove}
           onRetry={actions.onRetry}
           onAllow={actions.onAllow}
           onDecline={actions.onDecline}
@@ -209,6 +214,7 @@ export function ChatCardHomeColumn({
   }, [active]);
   const actions: CardActions = {
     onUndo: () => void undoChatCard(),
+    onRemove: () => void removeChatCard(),
     onRetry: () => retryChatCard(),
     onAllow: () => void allowChatCard(),
     onDecline: () => void declineChatCard(),

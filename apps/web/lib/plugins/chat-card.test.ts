@@ -423,19 +423,6 @@ describe("controller state", () => {
       composer.remove();
     }
   });
-
-  it("shows the removed state when another tab or the agent removed the card", async () => {
-    const backend = makeBackend({
-      revision: 2,
-      canUndo: false,
-      last: { operation: "remote-undo", kind: "rollback", status: "removed" },
-    });
-    installBackend(backend);
-    mockLoader({});
-    start();
-    await waitFor(() => expect(snapshot().phase).toBe("removed"));
-    expect(snapshot().canUndo).toBe(false);
-  });
 });
 
 const OLD_CARD = { id: CARD_ID, draft: 1, title: "Old card", digest: "old-digest" };

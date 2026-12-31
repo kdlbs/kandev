@@ -26,6 +26,7 @@ var builtinToolPackages = map[string]PackageID{
 	"check_home_card_kandev":                        PackageCore,
 	"apply_home_card_kandev":                        PackageCore,
 	"undo_home_card_kandev":                         PackageCore,
+	"remove_home_card_kandev":                       PackageCore,
 	"create_canvas_kandev":                          PackageCore,
 	"create_home_card_kandev":                       PackageCore,
 	"create_task_kandev":                            PackageCore,

@@ -4,12 +4,15 @@ import type { ChatCardSnapshot } from "@/lib/plugins/chat-card";
 import { ChatCardHomeColumn } from "./chat-card-home";
 
 const CARD_ROW_TEST_ID = "chat-card-row";
+const CARD_ACTIONS = "Card actions";
+const CARD_PANEL_TEST_ID = "chat-card-panel";
 
 const state = vi.hoisted(() => ({ snapshot: null as ChatCardSnapshot | null, mobile: false }));
 
 vi.mock("@/lib/plugins/chat-card", () => ({
   useChatCard: () => state.snapshot,
   undoChatCard: vi.fn(),
+  removeChatCard: vi.fn(),
   retryChatCard: vi.fn(),
   allowChatCard: vi.fn(),
   declineChatCard: vi.fn(),
@@ -30,6 +33,7 @@ function liveSnapshot(): ChatCardSnapshot {
     canUndo: true,
     failure: null,
     undoing: false,
+    removing: false,
     answering: false,
   };
 }
@@ -67,6 +71,7 @@ describe("ChatCardHomeColumn", () => {
       canUndo: false,
       failure: null,
       undoing: false,
+      removing: false,
       answering: false,
     };
     state.mobile = false;
@@ -74,7 +79,7 @@ describe("ChatCardHomeColumn", () => {
     renderColumn();
     expect(screen.getByTestId("chat-body")).not.toBeNull();
     expect(screen.getByTestId("recent")).not.toBeNull();
-    expect(screen.queryByTestId("chat-card-panel")).toBeNull();
+    expect(screen.queryByTestId(CARD_PANEL_TEST_ID)).toBeNull();
     expect(document.querySelector("[data-home-column]")?.className).toContain("max-w-2xl");
   });
 
@@ -85,7 +90,7 @@ describe("ChatCardHomeColumn", () => {
     renderColumn();
     expect(screen.getByTestId("chat-body")).not.toBeNull();
     expect(screen.getByTestId("card-body")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Undo" })).not.toBeNull();
+    expect(screen.getByRole("button", { name: CARD_ACTIONS })).not.toBeNull();
     expect(screen.getByTestId("chat-card-side").className).toContain("w-80");
     expect(screen.queryByTestId(CARD_ROW_TEST_ID)).toBeNull();
     expect(document.querySelector("[data-home-column]")?.className).toContain("@container");
@@ -130,7 +135,7 @@ describe("ChatCardHomeColumn", () => {
     );
     expect(screen.queryByTestId("chat-card-full-view")).toBeNull();
     expect(screen.queryByTestId(CARD_ROW_TEST_ID)).toBeNull();
-    const panel = screen.getByTestId("chat-card-panel");
+    const panel = screen.getByTestId(CARD_PANEL_TEST_ID);
     expect(panel.getAttribute("data-variant")).toBe("phone");
     expect(within(panel).getByText("Task board")).not.toBeNull();
     expect(within(panel).getByText("Allow")).not.toBeNull();
@@ -138,7 +143,7 @@ describe("ChatCardHomeColumn", () => {
     expect(within(panel).queryByText("Undo")).toBeNull();
   });
 
-  it("opens the phone title row as a full view with Back and Undo", () => {
+  it("opens the phone title row as a full view with Back and the card menu", async () => {
     state.snapshot = liveSnapshot();
     state.mobile = true;
     setContainerWidth(358);
@@ -148,7 +153,10 @@ describe("ChatCardHomeColumn", () => {
     fireEvent.click(screen.getByTestId(CARD_ROW_TEST_ID));
     expect(screen.getByTestId("card-body")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Back" })).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Undo" })).not.toBeNull();
+    const trigger = screen.getByRole("button", { name: CARD_ACTIONS });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    expect(await screen.findByRole("menuitem", { name: "Undo" })).not.toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Remove" })).not.toBeNull();
     expect(screen.getByTestId("chat-card-full-view")).not.toBeNull();
   });
 });
@@ -190,6 +198,7 @@ describe("ChatCardHomeColumn removal", () => {
       canUndo: false,
       failure: null,
       undoing: false,
+      removing: false,
       answering: false,
     };
     rerender(
@@ -201,8 +210,68 @@ describe("ChatCardHomeColumn removal", () => {
         recent={recent}
       />,
     );
-    expect(screen.queryByTestId("chat-card-panel")).toBeNull();
+    expect(screen.queryByTestId(CARD_PANEL_TEST_ID)).toBeNull();
     expect(document.querySelector("[data-home-column]")?.className).toContain("max-w-2xl");
     expect(document.activeElement).toBe(screen.getByTestId("composer-input"));
+  });
+});
+
+describe("ChatCardHomeColumn removed row", () => {
+  it("shows a removed row with Undo until dismissed", () => {
+    state.snapshot = liveSnapshot();
+    state.mobile = false;
+    setContainerWidth(1088);
+    const { rerender } = renderColumn();
+    expect(screen.getByTestId("card-body")).not.toBeNull();
+    state.snapshot = {
+      phase: "removed",
+      workspaceId: "ws-1",
+      state: {
+        revision: 2,
+        canUndo: true,
+        last: { operation: "remove-1", kind: "remove", status: "removed" },
+      },
+      card: null,
+      title: null,
+      component: null,
+      canUndo: true,
+      failure: null,
+      undoing: false,
+      removing: false,
+      answering: false,
+    };
+    rerender(
+      <ChatCardHomeColumn
+        columnRef={{ current: null }}
+        workspaceId="ws-1"
+        keyboardOpen={false}
+        body={<div data-testid="chat-body">Chat body</div>}
+        recent={<div data-testid="recent">Recent</div>}
+      />,
+    );
+    expect(screen.getByText("Card removed")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Undo" })).not.toBeNull();
+    expect(screen.queryByTestId("card-body")).toBeNull();
+    expect(screen.queryByRole("button", { name: CARD_ACTIONS })).toBeNull();
+    state.snapshot = {
+      ...state.snapshot,
+      phase: "empty",
+      state: {
+        revision: 2,
+        canUndo: true,
+        last: { operation: "remove-1", kind: "remove", status: "removed" },
+      },
+      canUndo: false,
+    };
+    rerender(
+      <ChatCardHomeColumn
+        columnRef={{ current: null }}
+        workspaceId="ws-1"
+        keyboardOpen={false}
+        body={<div data-testid="chat-body">Chat body</div>}
+        recent={<div data-testid="recent">Recent</div>}
+      />,
+    );
+    expect(screen.queryByTestId(CARD_PANEL_TEST_ID)).toBeNull();
   });
 });
