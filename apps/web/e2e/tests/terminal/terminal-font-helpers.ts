@@ -27,18 +27,19 @@ export async function watchTerminalFonts(page: Page) {
   });
   return {
     requested,
-    /** Lets the text font through and waits until the page has it. */
+    /** Lets the text font through and waits until open terminals had their turn to measure it. */
     deliver: async () => {
+      // This listener is added after the ones of open terminals, so it runs after them.
+      const arrival = await page.evaluateHandle(() => ({
+        done: new Promise<void>((resolve) =>
+          document.fonts.addEventListener("loadingdone", (event) => {
+            const { fontfaces } = event as FontFaceSetLoadEvent;
+            if (fontfaces.some((face) => face.family.includes("JetBrainsMonoBundled"))) resolve();
+          }),
+        ),
+      }));
       release();
-      await expect
-        .poll(() =>
-          page.evaluate(() =>
-            [...document.fonts].some(
-              (face) => face.family.includes("JetBrainsMonoBundled") && face.status === "loaded",
-            ),
-          ),
-        )
-        .toBe(true);
+      await arrival.evaluate(({ done }) => done);
     },
   };
 }

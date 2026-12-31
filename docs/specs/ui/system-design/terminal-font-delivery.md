@@ -67,7 +67,8 @@ that font. All other stacks stay as they are. The result exists only in the brow
 never saved, so the settings page still recognizes the choice.
 
 The browser downloads a face only when no family before it has the character. That is what
-keeps devices with the font, and people with another font, free of a download.
+keeps devices with the font, and people with another font, free of a text font download. With
+an installed font that has no icons, the icon file still loads when an icon is shown.
 
 ## Late fonts
 

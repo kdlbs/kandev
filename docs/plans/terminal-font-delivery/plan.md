@@ -44,29 +44,23 @@ xterm. It now puts the delivered faces behind the installed names.
 **Late fonts.** `useTerminalFontLoad` makes xterm measure again, clears the shared glyphs
 and fits the terminal.
 
-## ASCII UI preview
+## UI mocks
 
-UI-01. A task terminal on a device without the chosen font, desktop and phone. Covers
-AC-UI-TERMINAL-FONT-DELIVERY-001.1 and AC-UI-TERMINAL-FONT-DELIVERY-001.2.
+[Mock source](mocks.html). Rendered images are in
+`apps/web/.pr-assets/mocks/terminal-font-delivery/`. The before views follow the current
+components and a screenshot of a phone without the chosen font. The sample prompt is
+illustrative.
 
-```text
-Before (another font)        After (JetBrains Mono)
-  [] src  [] main  [] cargo    <folder> src  <branch> main  <rust> cargo
-```
+| View | Shows | Criteria |
+| --- | --- | --- |
+| UI-01 | A task terminal without the chosen font, desktop and phone, before and after | AC-UI-TERMINAL-FONT-DELIVERY-001.1, AC-UI-TERMINAL-FONT-DELIVERY-001.2 |
+| UI-02 | The help below the terminal font choice, before and after | AC-UI-TERMINAL-FONT-DELIVERY-001.6 |
 
-UI-02. The help below the choice in Settings > Preferences > Terminal & Editors, desktop
-and phone. Covers AC-UI-TERMINAL-FONT-DELIVERY-001.6.
+Required structure:
 
-```text
-  Font Family
-  [ JetBrains Mono Nerd Font                          v ]
-  Choose a monospace font for the terminal. Nerd Fonts include icons for CLI
-  tools. Fira Code and JetBrains Mono work on every device, other fonts only
-  where they are installed.
-```
-
-Required: the text and the icons share one line height, and the last terminal row stays
-inside the panel after the font arrives.
+- Text and icons share one line height. An icon is complete, also on a colored background.
+- The last terminal row stays inside the panel after the font arrives.
+- The help stays one paragraph below the choice. No new control is added.
 
 ## Tests
 
@@ -84,6 +78,7 @@ inside the panel after the font arrives.
 | 001.1, 001.2, 001.4, 001.6 | `mobile-terminal-font-delivery.spec.ts` (`mobile-chrome`, plain renderer) |
 
 The existing terminal and terminal settings tests run with other fonts and stay as controls.
+So do the Changes tests, which send a font event of their own.
 
 ## Work orders
 
@@ -94,12 +89,16 @@ The existing terminal and terminal settings tests run with other fonts and stay 
 - 355 terminal and font tests passed, with typecheck, lint and locale checks. The full
   suites are left to CI.
 - Two new browser tests passed, one on desktop and one on the emulated phone. The existing
-  terminal and terminal settings tests passed as controls: 22 on desktop and 29 on the
-  emulated phone.
+  terminal, terminal settings and Changes tests passed as controls: 31 on desktop and 36 on
+  the emulated phone. The Changes tests send a font event without fonts.
 - By hand in a running copy, with and without the installed font: a colored prompt, light
   and dark, desktop and phone, other fonts, and a blocked download. The hand test found icons
   that were cut off on a colored background on the phone, which is fixed. A real phone,
   Windows and macOS were not tested.
+- `python3 scripts/lint-spec-files.py --all`, `python3 scripts/list-docs.py validate`,
+  `python3 -B scripts/plan.py validate docs/plans/terminal-font-delivery` and
+  `pre-commit run --from-ref upstream/main --to-ref HEAD` passed. `git diff --check` reports
+  only one space at a line end in the unchanged license text of Fira Code.
 
 ## Risks
 

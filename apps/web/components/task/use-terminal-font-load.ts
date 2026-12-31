@@ -12,7 +12,7 @@ export function useTerminalFontLoad(
       const terminal = terminalRef.current;
       const fontFamily = terminal?.options.fontFamily;
       if (!terminal || !fontFamily) return;
-      const isOwnFont = event.fontfaces.some((face) =>
+      const isOwnFont = event.fontfaces?.some((face) =>
         fontFamily.includes(`"${face.family.replace(/["']/g, "")}"`),
       );
       if (!isOwnFont) return;

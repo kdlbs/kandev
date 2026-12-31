@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Terminal font delivery: mocks</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: max-content; background: #e9e9ec; color: #18181b; font: 14px/1.45 Geist, Inter, "Helvetica Neue", Arial, sans-serif; }
+  section { padding: 28px; width: max-content; }
+  h1 { font-size: 19px; font-weight: 600; margin-bottom: 18px; }
+  .cols { display: flex; gap: 28px; align-items: flex-start; margin-bottom: 24px; }
+  .tag { display: inline-block; font-size: 13px; font-weight: 600; padding: 3px 11px; border-radius: 99px; margin-bottom: 10px; background: #f6dcdc; color: #8f2727; }
+  .tag.a { background: #d8efdf; color: #1c6237; }
+  .frame { background: #fff; border: 1px solid #d4d4d8; border-radius: 10px; overflow: hidden; }
+  .desktop { width: 460px; height: 150px; }
+  .phone { width: 340px; height: 210px; }
+  .bar { padding: 9px 14px; border-bottom: 1px solid #e4e4e7; font-weight: 500; }
+  .term { padding: 10px 14px; font: 15px/20px "Courier New", Courier, monospace; white-space: pre; }
+  .term.a { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; }
+  .seg { background: #0451a5; color: #fff; display: inline-block; height: 20px; }
+  .box { display: inline-block; width: 8px; height: 13px; border: 1px solid currentColor; vertical-align: -2px; margin-right: 1px; }
+  .term svg { width: 15px; height: 15px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 2; margin-right: -6px; }
+  .term svg.solid { fill: currentColor; }
+  .card { width: 380px; padding: 18px; }
+  .card b { display: block; font-weight: 500; margin: 12px 0 8px; }
+  .card h2 { font-size: 16px; font-weight: 500; }
+  .select { display: inline-block; border: 1px solid #d4d4d8; border-radius: 7px; padding: 6px 12px; }
+  .help { font-size: 12px; color: #71717a; margin-top: 12px; }
+  mark { background: #d8efdf; color: inherit; }
+</style>
+<body></body>
+<script>
+  const box = '<i class="box"></i>';
+  const icons = {
+    folder: '<svg class="solid" viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v10H3z"/></svg>',
+    branch: '<svg viewBox="0 0 24 24"><circle cx="7" cy="5" r="2.5"/><circle cx="7" cy="19" r="2.5"/><circle cx="17" cy="7" r="2.5"/><path d="M7 8v8M17 10c0 4-10 2-10 6"/></svg>',
+    rust: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-dasharray="3 1.5"/><path d="M9 16V8h4a2 2 0 010 4H9m4 0l3 4"/></svg>',
+  };
+  const terminal = (after, kind) => {
+    const icon = (name) => (after ? icons[name] : box);
+    return `<div class="frame ${kind}"><div class="bar">${kind === "phone" ? "Terminal 1" : "Terminal"}</div><div class="term ${after ? "a" : ""}"><span class="seg"> ${icon("folder")} src </span> ${icon("branch")} main  ${icon("rust")} cargo\n$ </div></div>`;
+  };
+  const setting = (after) => `<div class="frame card"><h2>Terminal Font</h2><b>Font Family</b><span class="select">JetBrains Mono Nerd Font</span><p class="help">Choose a monospace font for the terminal. Nerd Fonts include icons for CLI tools.${after ? " <mark>Fira Code and JetBrains Mono work on every device, other fonts only where they are installed.</mark>" : ""}</p></div>`;
+  const pair = (before, after, where) =>
+    `<div class="cols"><div><span class="tag">Before, ${where}</span>${before}</div><div><span class="tag a">After, ${where}</span>${after}</div></div>`;
+  const views = {
+    "ui-01": [
+      "UI-01: Task terminal on a device without the chosen font JetBrains Mono Nerd Font",
+      pair(terminal(false, "desktop"), terminal(true, "desktop"), "desktop") + pair(terminal(false, "phone"), terminal(true, "phone"), "phone"),
+    ],
+    "ui-02": [
+      "UI-02: Settings > Preferences > Terminal & Editors, terminal font, desktop and phone",
+      pair(setting(false), setting(true), "both widths"),
+    ],
+  };
+  const view = new URLSearchParams(location.search).get("view");
+  for (const [id, [title, body]] of Object.entries(views)) {
+    if (view && view !== id) continue;
+    document.body.insertAdjacentHTML("beforeend", `<section id="${id}"><h1>${title}</h1>${body}</section>`);
+  }
+</script>

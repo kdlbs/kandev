@@ -58,12 +58,13 @@ describe("useTerminalFontLoad", () => {
     },
   );
 
-  it("ignores fonts of the rest of the page", () => {
+  it("ignores fonts of the rest of the page and events without fonts", () => {
     const { families, terminalRef } = createTerminal();
     const onMeasured = vi.fn();
     renderHook(() => useTerminalFontLoad(terminalRef, onMeasured));
 
     finishLoading("Geist", "JetBrainsMonoBundled");
+    fonts.dispatchEvent(new Event("loadingdone"));
 
     expect(families).toEqual([]);
     expect(onMeasured).not.toHaveBeenCalled();
