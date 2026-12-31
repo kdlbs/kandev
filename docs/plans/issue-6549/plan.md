@@ -43,7 +43,9 @@ and `org`, while the same calls as an admin passed.
 - Recorded-actor admission for identity-less work on exposed tasks.
 - Session-actor precedence when a launch or workflow auto-start names a session.
 - Refusing a workflow auto-start prompt when the recorded actor is ineligible.
-- Commits and cumulative diff from a live workspace.
+- Commits and cumulative diff from a live or retained workspace execution.
+- A test-only CI fix that keeps the subscription-check fixture session running
+  while the queued wake is asserted.
 - One public documentation sentence, included in this package.
 
 ### Out of scope
@@ -65,12 +67,14 @@ and `org`, while the same calls as an admin passed.
 2. In `internal/agent/runtime/lifecycle/read_only_workspace_execution.go`, add a
    context marker for an authorized history read. `ResolveReadOnlyWorkspaceExecution`
    skips its exec check only when the marker is present. Set it in the shared
-   bodies of `wsGitCommits` and `wsCumulativeDiff`. Those bodies use a live
-   execution only and return `ready: false` when none exists. Before joining,
-   each handler looks for a live execution. If none exists, it calls
-   `GetOrEnsureExecution` with the caller's own context, which checks
-   `session.exec`. Map only a permission refusal to `ready: false`; keep other
-   errors.
+   bodies of `wsGitCommits` and `wsCumulativeDiff`. The resolver selects a live
+   execution from the shared task environment, then an execution already
+   registered for the requested session, including one whose agent has
+   finished. Retained selection uses serialized cached-workspace admission and
+   never starts compute. Before joining, each handler looks for a registered
+   execution. If none exists, it calls `GetOrEnsureExecution` with the caller's
+   own context, which checks `session.exec`. Map only a permission refusal to
+   `ready: false`; keep other errors.
 3. In `internal/orchestrator`, pass the known session to the task prompt checker
    and wire it to `AuthorizeTaskSessionPromptStart`. Run the checker before a
    workflow auto-start claims a queued handoff or writes to a passthrough
@@ -94,7 +98,7 @@ This needs no schema, configuration or new service. Rejected alternatives:
 | --- | --- |
 | 003.6 | `internal/backendapp/org_secret_background_test.go`: `TestOrgSecretBackgroundAdmissionUsesRecordedActor` and `TestOrgSecretBackgroundLaunchUsesSessionActor` |
 | 003.6 | `internal/orchestrator/workflow_auto_start_permission_test.go`: `TestAutoStartDeniedPromptIsNotSentOrClaimed` |
-| 003.7 | `internal/agent/handlers/read_only_workspace_reuse_test.go`: `TestSharedGitReadsDoNotRequireExecAdmission`, `TestSharedGitHistoryRecoveryUsesCallerSessionExec`, `TestSharedGitHistoryDoesNotBorrowConcurrentRecoveryAdmission`, and `TestSharedGitHistorySurfacesRecoveryInfrastructureErrors` |
+| 003.7 | `internal/agent/handlers/read_only_workspace_reuse_test.go` and `internal/agent/handlers/read_only_workspace_retained_history_test.go`: live and retained history admission, caller-owned recovery, no borrowed admission, and surfaced infrastructure errors |
 | 003.3 | Existing `TestOrgSecretMCPDeliveryRevocationAndDeletionAdmission` and `TestOrgSecretTransferUsesCurrentWorkspaceWithoutRewritingExposure` |
 
 No rendered UI changes. The integration tests cover the failed boundary with the
@@ -128,6 +132,13 @@ subscription checks test now holds its fixture session in `RUNNING` so the
 queued wake remains observable; its focused Go test and all four work-order Go
 groups passed. This CI repair changes test setup only and does not change the
 product contract.
+
+Retained-history tests now cover a completed registered execution and a
+registered execution for a session without an environment, for both history
+actions and viewer and exec-capable callers. A viewer with no registered
+execution receives `ready: false` without starting recovery. The focused
+history/lifecycle tests, all work-order Go groups, changed-file Go lint, and
+documentation validators passed on the updated implementation.
 
 ## Risks
 

@@ -98,13 +98,42 @@ func (m *Manager) ResolveReadOnlyWorkspaceExecution(
 	ctx context.Context,
 	sessionID string,
 ) (*AgentExecution, bool, error) {
+	execution, handled, err := m.resolveLiveReadOnlyWorkspaceExecution(ctx, sessionID)
+	if handled || err != nil || m == nil || sessionID == "" || !isAuthorizedWorkspaceHistoryRead(ctx) {
+		return execution, handled, err
+	}
+	return m.retainedWorkspaceExecutionForHistory(ctx, sessionID)
+}
+
+// retainedWorkspaceExecutionForHistory returns an execution already registered
+// for the session, including one whose agent has finished. It never starts compute.
+func (m *Manager) retainedWorkspaceExecutionForHistory(
+	ctx context.Context,
+	sessionID string,
+) (*AgentExecution, bool, error) {
+	if _, exists := m.executionStore.GetBySessionID(sessionID); !exists {
+		return nil, false, nil
+	}
+	ctx = agentruntime.WithPassiveSandboxAccess(ctx)
+	value, err := m.doSerializedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
+		return m.cachedWorkspaceExecution(sharedCtx, sessionID, "")
+	})
+	if err != nil {
+		return nil, true, err
+	}
+	execution, _ := value.(*AgentExecution)
+	return execution, execution != nil, nil
+}
+
+func (m *Manager) resolveLiveReadOnlyWorkspaceExecution(
+	ctx context.Context,
+	sessionID string,
+) (*AgentExecution, bool, error) {
 	if m == nil || sessionID == "" {
 		return nil, false, nil
 	}
-	if check := m.execAccessCheck(); check != nil && !isAuthorizedWorkspaceHistoryRead(ctx) {
-		if err := check(ctx, sessionID); err != nil {
-			return nil, true, err
-		}
+	if err := m.checkReadOnlyWorkspaceAccess(ctx, sessionID); err != nil {
+		return nil, true, err
 	}
 	if m.executorProfileReader == nil {
 		return nil, false, nil
@@ -113,6 +142,23 @@ func (m *Manager) ResolveReadOnlyWorkspaceExecution(
 	if handled || err != nil || requested == nil {
 		return nil, handled, err
 	}
+	return m.resolveLiveWorkspaceForSession(ctx, requested)
+}
+
+func (m *Manager) checkReadOnlyWorkspaceAccess(ctx context.Context, sessionID string) error {
+	if isAuthorizedWorkspaceHistoryRead(ctx) {
+		return nil
+	}
+	if check := m.execAccessCheck(); check != nil {
+		return check(ctx, sessionID)
+	}
+	return nil
+}
+
+func (m *Manager) resolveLiveWorkspaceForSession(
+	ctx context.Context,
+	requested *models.TaskSession,
+) (*AgentExecution, bool, error) {
 	if requested.TaskEnvironmentID == "" {
 		return failedSessionWorkspaceResult(requested)
 	}

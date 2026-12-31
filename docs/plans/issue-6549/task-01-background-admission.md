@@ -22,14 +22,18 @@ system_design:
 ## Summary
 
 Check identity-less work against the recorded actor so automatic prompts appear
-in the chat again. Let shared commit and diff reads use a live workspace.
+in the chat again. Let shared commit and diff reads use live or retained
+workspace executions.
 
 ## In scope
 
 - The recorded-actor helper and its identity-less callers.
 - Session-aware launch admission and refusal of denied workflow auto-starts.
-- The history-read marker and its two callers.
+- The history-read marker, live and retained execution selection, and its two
+  callers.
 - Regression tests for each.
+- The subscription-check fixture change required to keep its queued wake
+  observable during the assertion (test-only CI fix).
 
 ## Out of scope
 
@@ -40,9 +44,11 @@ in the chat again. Let shared commit and diff reads use a live workspace.
 1. An eligible recorded actor permits identity-less admission and transcript
    writes. Ineligible, inactive and unknown actors are denied. A denied workflow
    prompt is not sent and leaves queued input unclaimed.
-2. Commits and cumulative diff load from a live workspace when exec admission is
-   denied. File reads stay denied. Without a live workspace, a history read
-   recovers one only for a caller with `session.exec`; others get `ready: false`.
+2. Commits and cumulative diff load from a live or retained workspace execution
+   when exec admission is denied. Retained history includes an execution whose
+   agent has finished, and selecting it never starts compute. File reads stay
+   denied. Without a registered execution, a history read recovers one only for
+   a caller with `session.exec`; others get `ready: false`.
 3. Requests with an identity, including a synthetic one, behave as before.
 
 ## Scenarios
@@ -58,6 +64,7 @@ in the chat again. Let shared commit and diff reads use a live workspace.
     "apps/backend/internal/agent/handlers/git_handlers.go",
     "apps/backend/internal/agent/handlers/git_handlers_test.go",
     "apps/backend/internal/agent/handlers/read_only_workspace_reuse_test.go",
+    "apps/backend/internal/agent/handlers/read_only_workspace_retained_history_test.go",
     "apps/backend/internal/backendapp/org_secret_background_test.go",
     "apps/backend/internal/backendapp/org_secret_integration_test.go",
     "apps/backend/internal/backendapp/orchestrator.go",
@@ -94,10 +101,10 @@ in the chat again. Let shared commit and diff reads use a live workspace.
       "ac": ["AC-WORKSPACES-ORG-SECRETS-003.7"],
       "risk": "high",
       "cadence": "early",
-      "setup": "Use one live and one stopped workspace. Install an exec checker that denies a viewer, permits an exec-capable caller, and permits an absent identity, as an eligible recorded actor does.",
-      "action": "Request commits, cumulative diff and a file from each, including concurrent viewer and exec-capable requests on the stopped workspace.",
-      "expected": "Live commits and diff load for a viewer. The viewer file read is denied. On a stopped workspace a viewer gets ready false without starting anything, while an exec-capable caller recovers it. A concurrent viewer cannot borrow the exec caller's recovery. Permission denial returns ready false, while infrastructure errors surface.",
-      "check": "TestSharedGitReadsDoNotRequireExecAdmission, TestSharedGitHistoryRecoveryUsesCallerSessionExec, TestSharedGitHistoryDoesNotBorrowConcurrentRecoveryAdmission, and TestSharedGitHistorySurfacesRecoveryInfrastructureErrors",
+      "setup": "Use a live shared workspace, a completed registered execution, a registered execution for a session without an environment, and a session with no registered execution. Install an exec checker that denies a viewer, permits an exec-capable caller, and permits an absent identity, as an eligible recorded actor does.",
+      "action": "Request commits, cumulative diff and a file from the live workspace, request history from each retained execution as both callers, and request history without a registered execution as a viewer. Include concurrent viewer and exec-capable requests on an unrecovered workspace.",
+      "expected": "Live and retained commits and diff load for a viewer. Retained selection never starts compute. The viewer file read is denied. Without a registered execution, a viewer gets ready false without starting anything, while an exec-capable caller recovers the workspace. A concurrent viewer cannot borrow the exec caller's recovery. Permission denial returns ready false, while infrastructure errors surface.",
+      "check": "TestSharedGitReadsDoNotRequireExecAdmission, TestSharedGitHistoryReadsRetainedExecutions, TestSharedGitHistoryDoesNotRecoverForViewerWithoutRetainedExecution, TestSharedGitHistoryRecoveryUsesCallerSessionExec, TestSharedGitHistoryDoesNotBorrowConcurrentRecoveryAdmission, and TestSharedGitHistorySurfacesRecoveryInfrastructureErrors",
       "surfaces": []
     },
     {
@@ -122,10 +129,10 @@ failure is widening access, so keep the denied cases in each test.
 
 ```bash
 (cd apps/backend && go test -trimpath -p 3 -count=1 -run '^(TestOrgSecret|TestSharedGitReads|TestReadOnly|TestWsGitCommits|TestWsCumulativeDiff)' ./internal/backendapp ./internal/task/service ./internal/agent/handlers)
-(cd apps/backend && go test -trimpath -p 3 -count=1 -run 'Secret|Access|Scope|Prompt|Ownership|Admission|ReadOnly' ./internal/task/service ./internal/agent/runtime/lifecycle)
+(cd apps/backend && go test -trimpath -p 3 -count=1 -run 'Secret|Access|Scope|Prompt|Ownership|Admission|ReadOnly|WorkspaceExecution|GetOrEnsure|Serialized' ./internal/task/service ./internal/agent/runtime/lifecycle)
 (cd apps/backend && go test -trimpath -p 3 -count=1 -run '^(TestAutoStart|TestPassthrough|TestLaunchSession|TestPeerMessage|TestTaskPromptChecker)' ./internal/orchestrator ./internal/backendapp)
 (cd apps/backend && go test -trimpath -p 3 -count=1 -run '^TestAgentSubscriptionGitHubChecksFinished$' ./internal/orchestrator)
-(cd apps/backend && go test -trimpath -p 3 -count=1 -run '^(TestSharedGitReadsDoNotRequireExecAdmission|TestSharedGitHistoryRecoveryUsesCallerSessionExec|TestSharedGitHistoryDoesNotBorrowConcurrentRecoveryAdmission|TestSharedGitHistorySurfacesRecoveryInfrastructureErrors|TestWsGitCommits_SingleflightDedupesConcurrentRequests|TestWsCumulativeDiff_SingleflightDedupesConcurrentRequests)$' ./internal/agent/handlers)
+(cd apps/backend && go test -trimpath -p 3 -count=1 -run '^(TestSharedGitReadsDoNotRequireExecAdmission|TestSharedGitHistoryReadsRetainedExecutions|TestSharedGitHistoryDoesNotRecoverForViewerWithoutRetainedExecution|TestSharedGitHistoryRecoveryUsesCallerSessionExec|TestSharedGitHistoryDoesNotBorrowConcurrentRecoveryAdmission|TestSharedGitHistorySurfacesRecoveryInfrastructureErrors|TestWsGitCommits_SingleflightDedupesConcurrentRequests|TestWsCumulativeDiff_SingleflightDedupesConcurrentRequests)$' ./internal/agent/handlers)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -140,6 +147,7 @@ CI owns the full backend suite and lint.
 - `apps/backend/internal/agent/runtime/lifecycle/read_only_workspace_execution.go`
 - `apps/backend/internal/agent/handlers/git_handlers.go`
 - `apps/backend/internal/agent/handlers/read_only_workspace_reuse_test.go`
+- `apps/backend/internal/agent/handlers/read_only_workspace_retained_history_test.go`
 - `apps/backend/internal/backendapp/org_secret_background_test.go`
 - `apps/backend/internal/backendapp/orchestrator.go`
 - `apps/backend/internal/backendapp/orchestrator_wiring_test.go`
@@ -183,6 +191,8 @@ None.
 - `apps/backend/internal/backendapp/adapters.go`: `messageCreatorAdapter.CreateUserMessage`.
 - `org_secret_integration_test.go` and `newSharedMCPFixture` for the secret fixture.
 - `newWorkspaceReuseFixture` for live and stopped workspaces.
+- `cachedWorkspaceExecution` and `doSerializedExecution` for retained runtime
+  admission and serialized ownership checks.
 
 ## Results
 
@@ -435,6 +445,76 @@ None.
     },
     "verdict": "pass",
     "resolution": "Refreshed the implementation proof after merging current main and adding the delivery CI fixture test to the input manifest."
+  },
+  {
+    "id": "background-actor",
+    "attempt": 7,
+    "revision": "590c0b1ac81a877c9790cfba1848bad19a9dc9ce+current retained-history fix",
+    "digest": "713578dc0dae0d1516673e61ef160838d04b8dbfee3a95879e902789230daae2",
+    "observed": "The real-service recorded-actor and session-actor tests passed, and the denied workflow auto-start prompt remained unsent and unclaimed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/workorder-background-history-final.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/workorder-orchestrator-final.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/workorder-background-history-final.log": "8a79d51f7ff7741181f7cc8df50188b259ffcf2826ef251f289b189ec7046b2b",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/workorder-orchestrator-final.log": "90d552b3fde4f262087ee0522c55adc8c0f73f955e3362adf76c8c21b610712b"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the background actor and workflow prompt checks with the retained-history fix in the package inputs."
+  },
+  {
+    "id": "history-read",
+    "attempt": 7,
+    "revision": "590c0b1ac81a877c9790cfba1848bad19a9dc9ce+retained-history test overlay",
+    "digest": "ceea48aebaef1cbea4bf301c9acac771ad6fb350769137b9bb30c3230a11bd9d",
+    "observed": "The new real-Manager regression failed on the 590c0b1 lifecycle resolver for both history actions and both caller types: completed registered executions and sessions without an environment returned ready false.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/590c-red.log"],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/590c-red.log": "68815772700543af231465c1fe3198a5e8d2fd454b65342f18f0fd456881c899"
+    },
+    "verdict": "fail",
+    "resolution": "Added retained registered-execution lookup through serialized cached-workspace admission; the shared bodies still do not recover compute."
+  },
+  {
+    "id": "history-read",
+    "attempt": 8,
+    "revision": "590c0b1ac81a877c9790cfba1848bad19a9dc9ce+retained-history fix",
+    "digest": "713578dc0dae0d1516673e61ef160838d04b8dbfee3a95879e902789230daae2",
+    "observed": "Completed and no-environment registered executions served both history actions to viewers and exec-capable callers. A viewer with no registered execution received ready false and registered nothing. The focused history and lifecycle groups and changed-file lint passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/workorder-background-history-final.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/workorder-task-lifecycle-final.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/handlers-history-final.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/changed-go-lint.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/workorder-background-history-final.log": "8a79d51f7ff7741181f7cc8df50188b259ffcf2826ef251f289b189ec7046b2b",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/workorder-task-lifecycle-final.log": "75d3b9875bafed8f0126ef1419f26b2e9ab70bb91823f0aa1a0c0d98b2e92279",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/handlers-history-final.log": "f3df1af278a5f5e3a98b39dd545c39e8cca22dc417dc0a42ee666cdf3fd23307",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/changed-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Retained-history and no-recovery denial regressions passed on the updated manager path."
+  },
+  {
+    "id": "identity-unchanged",
+    "attempt": 6,
+    "revision": "590c0b1ac81a877c9790cfba1848bad19a9dc9ce+retained-history fix",
+    "digest": "713578dc0dae0d1516673e61ef160838d04b8dbfee3a95879e902789230daae2",
+    "observed": "Org-secret revocation, deletion, transfer and synthetic identity cases passed with the subscription-check fixture test held in RUNNING.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/workorder-background-history-final.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/workorder-task-lifecycle-final.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/subscription-fixture-final.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/workorder-background-history-final.log": "8a79d51f7ff7741181f7cc8df50188b259ffcf2826ef251f289b189ec7046b2b",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/workorder-task-lifecycle-final.log": "75d3b9875bafed8f0126ef1419f26b2e9ab70bb91823f0aa1a0c0d98b2e92279",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-retained-history/subscription-fixture-final.log": "4da70fb6b05942cd0d98f1c91b5ec06448b6644434526301ba71eeb994fbc4c6"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the existing access cases and test-only subscription fixture stabilization on the retained-history candidate."
   }
 ]
 ```
