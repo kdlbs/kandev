@@ -114,9 +114,7 @@ test.describe("Send now from the composer", () => {
       const { chat, editor } = composer;
 
       await composer.writeDraft("stop and read this first");
-      await sendAndAwait(composer.ws, "message.queue.send_now", () =>
-        editor.press(SEND_NOW_KEYS),
-      );
+      await sendAndAwait(composer.ws, "message.queue.send_now", () => editor.press(SEND_NOW_KEYS));
       await expectSentNow(chat, "stop and read this first");
       await expect(composer.chip).toBeHidden();
       await expect(editor).toBeFocused();
