@@ -2,7 +2,7 @@
 id: "06-solo"
 specification_version: 1
 title: "Apply and undo the first card"
-status: pending
+status: done
 wave: 4
 depends_on: ["01-status", "03-compiler", "04-drafts", "05-selection"]
 finishes_after: []
@@ -90,4 +90,4 @@ sequential
 
 ## Results
 
-Pending.
+Done, except the browser e2e suite is still pending. Home shows one framed live card beside chat on desktop and behind a phone title row that opens a full view with Back and Undo; applying, failed, offline and removed states offer one action, a core error boundary catches preview and live render crashes, and failed loads keep the old title with Undo. Apply and rollback agent tools bind to the journal and `list_plugins_kandev` returns card state. Verified by focused backend tests, web unit tests, typecheck, i18n check, isolated real mock-agent apply with 10 screenshots under `/root/.cache/kdev-control/runs/workbench/chat-card/`, and a sign-in-on one-account apply with AccountCount 1. `chat-plugin-solo.spec.ts` and `mobile-chat-plugin-solo.spec.ts` remain pending.

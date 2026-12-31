@@ -1,0 +1,218 @@
+package plugins
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kandev/kandev/internal/auth/authn"
+)
+
+func newCardHandlerEnv(
+	t *testing.T, localAllowed bool, identity *authn.Identity,
+) (*gin.Engine, *fakeDataViewSource, *CardStore, *fakeCardDrafts) {
+	t.Helper()
+	svc, _, _ := newTestService(t)
+	source := newFakeDataViewSource()
+	svc.SetDataViewSource(source)
+	drafts := newFakeCardDrafts()
+	cards := NewCardStore(t.TempDir(), drafts, soloResult(true, false), nil)
+	svc.SetChatCards(cards, localAllowed)
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	if identity != nil {
+		router.Use(func(ctx *gin.Context) {
+			authn.SetOnGin(ctx, *identity)
+			ctx.Next()
+		})
+	}
+	RegisterRoutes(router, svc, nil, testLogger(t))
+	return router, source, cards, drafts
+}
+
+func cardHandlerRequest(
+	t *testing.T, router http.Handler, method, path string, body any,
+) *httptest.ResponseRecorder {
+	t.Helper()
+	var reader *strings.Reader
+	if body == nil {
+		reader = strings.NewReader("")
+	} else {
+		data, err := json.Marshal(body)
+		require.NoError(t, err)
+		reader = strings.NewReader(string(data))
+	}
+	req := httptest.NewRequest(method, "/api/plugins/chat-card/v1/"+path, reader)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
+
+func decodeCardValue[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
+	t.Helper()
+	var wrapper struct {
+		Value T `json:"value"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &wrapper), rec.Body.String())
+	return wrapper.Value
+}
+
+func TestCardHandlersRequireIdentity(t *testing.T) {
+	router, _, _, _ := newCardHandlerEnv(t, true, nil)
+	paths := []struct{ method, path string }{
+		{http.MethodGet, "state?workspace_id=ws-1"},
+		{http.MethodGet, "module/digest?workspace_id=ws-1"},
+		{http.MethodPost, "claim"},
+		{http.MethodPost, "entry"},
+		{http.MethodPost, "confirm"},
+		{http.MethodPost, "fail"},
+		{http.MethodPost, "undo"},
+	}
+	for _, tc := range paths {
+		var body any
+		if tc.method == http.MethodPost {
+			body = map[string]any{}
+		}
+		rec := cardHandlerRequest(t, router, tc.method, tc.path, body)
+		require.Equal(t, http.StatusUnauthorized, rec.Code, "%s %s", tc.method, tc.path)
+	}
+
+	noSession := authn.Identity{UserID: "admin-1", Role: authn.RoleAdmin}
+	router, _, _, _ = newCardHandlerEnv(t, true, &noSession)
+	rec := cardHandlerRequest(t, router, http.MethodGet, "state?workspace_id=ws-1", nil)
+	require.Equal(t, http.StatusUnauthorized, rec.Code)
+}
+
+func TestCardHandlersDenyForbiddenCases(t *testing.T) {
+	member := authn.Identity{UserID: "member-1", Role: authn.RoleMember, SessionID: "sess-member"}
+	router, source, _, _ := newCardHandlerEnv(t, true, &member)
+	source.workspaceErrors["ws-1"] = errors.New("not a member")
+
+	rec := cardHandlerRequest(t, router, http.MethodGet, "state?workspace_id=ws-1", nil)
+	requireDataCode(t, rec, http.StatusForbidden, dataCodeDenied)
+	require.Equal(t, "private, no-store", rec.Header().Get("Cache-Control"))
+
+	rec = cardHandlerRequest(t, router, http.MethodGet, "state", nil)
+	requireDataCode(t, rec, http.StatusForbidden, dataCodeDenied)
+
+	delete(source.workspaceErrors, "ws-1")
+	rec = cardHandlerRequest(t, router, http.MethodGet, "state?workspace_id=ws-1", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	rec = cardHandlerRequest(t, router, http.MethodPost, "claim", map[string]any{
+		"workspaceId": "ws-1", "operation": "op-1",
+	})
+	requireDataCode(t, rec, http.StatusForbidden, dataCodeDenied)
+	rec = cardHandlerRequest(t, router, http.MethodPost, "undo", map[string]any{
+		"workspaceId": "ws-1", "revision": 1, "requestId": "r1",
+	})
+	requireDataCode(t, rec, http.StatusForbidden, dataCodeDenied)
+
+	synthetic := dataSyntheticUser()
+	router, _, _, _ = newCardHandlerEnv(t, false, &synthetic)
+	rec = cardHandlerRequest(t, router, http.MethodGet, "state?workspace_id=ws-1", nil)
+	requireDataCode(t, rec, http.StatusForbidden, dataCodeDenied)
+	rec = cardHandlerRequest(t, router, http.MethodPost, "claim", map[string]any{
+		"workspaceId": "ws-1", "operation": "op-1",
+	})
+	requireDataCode(t, rec, http.StatusForbidden, dataCodeDenied)
+
+	router, _, _, _ = newCardHandlerEnv(t, true, &synthetic)
+	rec = cardHandlerRequest(t, router, http.MethodGet, "state?workspace_id=ws-1", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	state := decodeCardValue[CardState](t, rec)
+	require.Nil(t, state.Card)
+}
+
+func TestCardHandlersTrialRoundTrip(t *testing.T) {
+	synthetic := dataSyntheticUser()
+	router, _, cards, drafts := newCardHandlerEnv(t, true, &synthetic)
+	author := Author{UserID: synthetic.UserID, Synthetic: true, WorkspaceID: "ws-1"}
+	module := []byte("window.registerKandevPlugin(\"chat-cards-1\", {});")
+	candidate := drafts.add(author, "chat-cards-1", 1, "My agent", module)
+	applied, err := cards.Apply(context.Background(), author, CardApplyRequest{
+		RequestID: "apply-1", ID: candidate.ID, Draft: 1, Digest: candidate.Digest, BaseSelection: 0,
+	})
+	require.NoError(t, err)
+	operation := applied.Pending.Operation
+
+	rec := cardHandlerRequest(t, router, http.MethodPost, "claim", map[string]any{
+		"workspaceId": "ws-1", "operation": operation,
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Header().Get("Cache-Control"), "private, no-store")
+	claim := decodeCardValue[CardClaim](t, rec)
+	require.NotEmpty(t, claim.Handle)
+	require.Equal(t, candidate.Digest, claim.Target.Digest)
+
+	rec = cardHandlerRequest(t, router, http.MethodGet, "module/"+candidate.Digest+"?workspace_id=ws-1", nil)
+	requireDataCode(t, rec, http.StatusNotFound, "notFound")
+
+	entryBody := map[string]any{
+		"workspaceId": "ws-1", "operation": operation, "handle": claim.Handle,
+	}
+	rec = cardHandlerRequest(t, router, http.MethodPost, "entry", entryBody)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.True(t, strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript"))
+	require.Equal(t, module, rec.Body.Bytes())
+	rec = cardHandlerRequest(t, router, http.MethodPost, "entry", entryBody)
+	requireDataCode(t, rec, http.StatusConflict, "conflict")
+
+	rec = cardHandlerRequest(t, router, http.MethodPost, "confirm", map[string]any{
+		"workspaceId": "ws-1", "operation": operation, "handle": claim.Handle,
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	confirmed := decodeCardValue[CardState](t, rec)
+	require.NotNil(t, confirmed.Card)
+	require.Equal(t, candidate.Digest, confirmed.Card.Digest)
+	require.True(t, confirmed.CanUndo)
+
+	rec = cardHandlerRequest(t, router, http.MethodGet, "state?workspace_id=ws-1", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	state := decodeCardValue[CardState](t, rec)
+	require.NotNil(t, state.Card)
+	require.Equal(t, candidate.Digest, state.Card.Digest)
+
+	rec = cardHandlerRequest(t, router, http.MethodGet, "module/"+candidate.Digest+"?workspace_id=ws-1", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.True(t, strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript"))
+	require.Equal(t, module, rec.Body.Bytes())
+
+	rec = cardHandlerRequest(t, router, http.MethodPost, "undo", map[string]any{
+		"workspaceId": "ws-1", "revision": state.Revision, "requestId": "undo-1",
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	removed := decodeCardValue[CardState](t, rec)
+	require.Nil(t, removed.Card)
+	require.False(t, removed.CanUndo)
+	require.NotNil(t, removed.Last)
+	require.Equal(t, CardStatusRemoved, removed.Last.Status)
+
+	rec = cardHandlerRequest(t, router, http.MethodGet, "module/"+candidate.Digest+"?workspace_id=ws-1", nil)
+	requireDataCode(t, rec, http.StatusNotFound, "notFound")
+}
+
+func TestCardHandlersValidateMutationBody(t *testing.T) {
+	synthetic := dataSyntheticUser()
+	router, _, _, _ := newCardHandlerEnv(t, true, &synthetic)
+	req := httptest.NewRequest(http.MethodPost, "/api/plugins/chat-card/v1/claim", strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "text/plain")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusUnsupportedMediaType, rec.Code)
+
+	req = httptest.NewRequest(http.MethodPost, "/api/plugins/chat-card/v1/claim", strings.NewReader(`{`))
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+}

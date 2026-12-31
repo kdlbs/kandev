@@ -2,7 +2,7 @@
 id: "05-selection"
 specification_version: 1
 title: "Private trial and recovery"
-status: pending
+status: done
 wave: 3
 depends_on: ["03-compiler"]
 finishes_after: []
@@ -78,4 +78,4 @@ sequential
 
 ## Results
 
-Pending.
+Done. `CardStore` journals apply, rollback, claim, confirm, fail and undo with one pending change, a sticky second-human marker, restart and expiry handling, scoped viewer/workspace/synthetic lookup and digest-checked module bytes. Refused claims and confirmations drop the pending change with `last.status = "failed"`, reason `"refused"`, and keep Current. Covered by `TestPrivateTrial*` (claim race, single entry, confirm before entry, wrong session/handle, failure/expiry/restart, stale selection and replay, second-human refusal, undo, scoping, tamper and real DraftStore digests), `TestCardHandlers*`, `TestCardDataViews*`, and web tests `lib/plugins/chat-card.test.ts` and `lib/plugins/host-reviewed-preview.test.ts`. The browser e2e suite for task 06 is still pending.
