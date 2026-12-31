@@ -14,7 +14,7 @@ async function diagnose(statement) {
   const root = await mkdtemp(join(tmpdir(), "sdk-ui-props-"));
   try {
     const file = join(root, "plugin.ts");
-    const header = `import type { PluginUIApi, PluginToastApi } from ${JSON.stringify(sdk.replace(/\.ts$/, ""))};\ndeclare const ui: PluginUIApi;\ndeclare const toast: PluginToastApi;\n`;
+    const header = `import type { PluginHostApi, PluginUIApi, PluginToastApi, PluginUIMouseEvent } from ${JSON.stringify(sdk.replace(/\.ts$/, ""))};\ndeclare const host: PluginHostApi;\ndeclare const ui: PluginUIApi;\ndeclare const toast: PluginToastApi;\n`;
     await writeFile(file, header + statement);
     const program = ts.createProgram([file], {
       strict: true,
@@ -40,10 +40,28 @@ test("correct host.ui props compile", async () => {
   );
 });
 
+test("host.ui accepts React aria values and custom input types", async () => {
+  assert.deepEqual(
+    await diagnose(
+      `ui.Button({ role: "checkbox", "aria-checked": "true", "aria-current": "false", "aria-invalid": "grammar", "aria-haspopup": "false", "aria-valuenow": 1 });\nui.Input({ type: "custom-type" });`,
+    ),
+    [],
+  );
+});
+
+test("host.ui event handlers expose React event fields", async () => {
+  assert.deepEqual(
+    await diagnose(
+      `ui.Button({ onClick: event => { event.nativeEvent.preventDefault(); event.pageX; event.buttons; event.currentTarget.disabled; event.currentTarget.value; event.getModifierState("Shift"); }, onKeyDown: event => { event.nativeEvent.preventDefault(); event.keyCode; event.getModifierState("Meta"); }, onFocus: event => { event.nativeEvent.preventDefault(); event.relatedTarget; } });\nui.Input({ onChange: event => { event.nativeEvent.preventDefault(); event.currentTarget.value; }, onInput: event => { event.nativeEvent.preventDefault(); event.currentTarget.value; } });`,
+    ),
+    [],
+  );
+});
+
 test("correct host.toast options compile and keep extra keys", async () => {
   assert.deepEqual(
     await diagnose(
-      `toast("Saved", { description: "Done", duration: 2000, id: "save", action: { label: "Undo", onClick: () => {} }, extra: true });\ntoast.error("Failed", { description: "Retry later" });`,
+      `toast("Saved", { description: "Done", duration: 2000, id: "save", action: { label: "Undo", onClick: (event: PluginUIMouseEvent) => { event.nativeEvent.preventDefault(); event.getModifierState("Shift"); } }, extra: true });\ntoast.error("Failed", { description: "Retry later" });`,
     ),
     [],
   );
@@ -53,6 +71,15 @@ test("host.toast accepts options held in variables", async () => {
   assert.deepEqual(
     await diagnose(
       `const options = { position: "bottom-right" };\ntoast("Saved", options);\nconst record: Record<string, unknown> = { duration: 1000 };\ntoast("Saved", record);`,
+    ),
+    [],
+  );
+});
+
+test("host.toast accepts a rendered element as its action", async () => {
+  assert.deepEqual(
+    await diagnose(
+      `const element = host.React.createElement("button", null, "Undo");\ntoast("Saved", { action: element, cancel: element });`,
     ),
     [],
   );

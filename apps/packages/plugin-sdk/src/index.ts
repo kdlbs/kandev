@@ -1226,6 +1226,13 @@ export type PluginUIRef =
 
 /** Optional methods keep React events typed on a plain `Element` compatible. */
 export interface PluginUIElement extends EventTarget {
+  id: string;
+  tagName: string;
+  value?: string | number;
+  type?: string;
+  disabled?: boolean;
+  checked?: boolean;
+  files?: FileList | null;
   focus?(options?: FocusOptions): void;
   blur?(): void;
 }
@@ -1233,29 +1240,55 @@ export interface PluginUIElement extends EventTarget {
 export interface PluginUIEvent {
   currentTarget: EventTarget & PluginUIElement;
   target: EventTarget;
+  nativeEvent: Event;
+  bubbles: boolean;
+  cancelable: boolean;
   defaultPrevented: boolean;
+  eventPhase: number;
+  isTrusted: boolean;
+  timeStamp: number;
+  type: string;
   preventDefault(): void;
+  isDefaultPrevented(): boolean;
   stopPropagation(): void;
+  isPropagationStopped(): boolean;
+  persist(): void;
 }
 
 export interface PluginUIMouseEvent extends PluginUIEvent {
   button: number;
+  buttons: number;
   clientX: number;
   clientY: number;
+  detail: number;
   altKey: boolean;
   ctrlKey: boolean;
   metaKey: boolean;
   shiftKey: boolean;
+  movementX: number;
+  movementY: number;
+  pageX: number;
+  pageY: number;
+  relatedTarget: EventTarget | null;
+  screenX: number;
+  screenY: number;
+  view: { document: Document };
+  getModifierState(key: string): boolean;
 }
 
 export interface PluginUIKeyboardEvent extends PluginUIEvent {
   key: string;
   code: string;
+  charCode: number;
+  keyCode: number;
+  location: number;
   repeat: boolean;
+  which: number;
   altKey: boolean;
   ctrlKey: boolean;
   metaKey: boolean;
   shiftKey: boolean;
+  getModifierState(key: string): boolean;
 }
 
 export interface PluginUIFocusEvent extends PluginUIEvent {
@@ -1264,8 +1297,14 @@ export interface PluginUIFocusEvent extends PluginUIEvent {
 
 /** Change event from a form field; currentTarget carries its string value. */
 export interface PluginUIChangeEvent extends PluginUIEvent {
-  target: EventTarget & { value: string; checked?: boolean; files?: FileList | null };
-  currentTarget: EventTarget & { value: string; checked?: boolean; files?: FileList | null };
+  target: EventTarget &
+    PluginUIElement & { value: string; checked?: boolean; files?: FileList | null };
+  currentTarget: EventTarget &
+    PluginUIElement & {
+      value: string;
+      checked?: boolean;
+      files?: FileList | null;
+    };
 }
 
 /** Input event from a form field. React types its native target as a plain EventTarget. */
@@ -1275,10 +1314,12 @@ export interface PluginUIInputEvent extends PluginUIEvent {
 }
 
 /** Cancelable event from an overlay: call preventDefault to keep the default from running. */
-export interface PluginUIDismissEvent {
-  defaultPrevented: boolean;
-  preventDefault(): void;
-}
+export type PluginUIDismissEvent = Event;
+
+/** Radix outside-interaction events carry the native event in detail. */
+export type PluginUIOutsideEvent = CustomEvent<{
+  originalEvent: PointerEvent | FocusEvent;
+}>;
 
 export type PluginUIEventHandler<Event> = {
   bivarianceHack(event: Event): void;
@@ -1290,58 +1331,35 @@ export type PluginUIDataAttributes = Record<
   string | number | boolean | undefined
 >;
 
+/** React forwards every ARIA attribute value to the host element. */
+export type PluginUIAriaAttributes = Record<
+  `aria-${string}`,
+  string | number | boolean | undefined
+>;
+
 /** Props every DOM-backed host component accepts. */
-export type PluginUIBaseProps = PluginUIDataAttributes & {
-  key?: string | number | null;
-  ref?: PluginUIRef;
-  children?: PluginUINode;
-  className?: string;
-  style?: object;
-  id?: string;
-  title?: string;
-  role?:
-    | "alert"
-    | "button"
-    | "dialog"
-    | "group"
-    | "list"
-    | "listitem"
-    | "menu"
-    | "menuitem"
-    | "none"
-    | "presentation"
-    | "region"
-    | "status"
-    | "tab"
-    | "tablist"
-    | "tabpanel";
-  tabIndex?: number;
-  "aria-label"?: string;
-  "aria-labelledby"?: string;
-  "aria-describedby"?: string;
-  "aria-controls"?: string;
-  "aria-hidden"?: boolean;
-  "aria-expanded"?: boolean;
-  "aria-pressed"?: boolean;
-  "aria-selected"?: boolean;
-  "aria-checked"?: boolean | "mixed";
-  "aria-disabled"?: boolean;
-  "aria-invalid"?: boolean;
-  "aria-busy"?: boolean;
-  "aria-current"?: boolean | "page" | "step" | "location" | "date" | "time";
-  "aria-haspopup"?: boolean | "menu" | "listbox" | "tree" | "grid" | "dialog";
-  "aria-live"?: "off" | "polite" | "assertive";
-  onClick?: PluginUIEventHandler<PluginUIMouseEvent>;
-  onDoubleClick?: PluginUIEventHandler<PluginUIMouseEvent>;
-  onMouseEnter?: PluginUIEventHandler<PluginUIMouseEvent>;
-  onMouseLeave?: PluginUIEventHandler<PluginUIMouseEvent>;
-  onPointerDown?: PluginUIEventHandler<PluginUIMouseEvent>;
-  onPointerUp?: PluginUIEventHandler<PluginUIMouseEvent>;
-  onKeyDown?: PluginUIEventHandler<PluginUIKeyboardEvent>;
-  onKeyUp?: PluginUIEventHandler<PluginUIKeyboardEvent>;
-  onFocus?: PluginUIEventHandler<PluginUIFocusEvent>;
-  onBlur?: PluginUIEventHandler<PluginUIFocusEvent>;
-};
+export type PluginUIBaseProps = PluginUIDataAttributes &
+  PluginUIAriaAttributes & {
+    key?: string | number | null;
+    ref?: PluginUIRef;
+    children?: PluginUINode;
+    className?: string;
+    style?: object;
+    id?: string;
+    title?: string;
+    role?: string;
+    tabIndex?: number;
+    onClick?: PluginUIEventHandler<PluginUIMouseEvent>;
+    onDoubleClick?: PluginUIEventHandler<PluginUIMouseEvent>;
+    onMouseEnter?: PluginUIEventHandler<PluginUIMouseEvent>;
+    onMouseLeave?: PluginUIEventHandler<PluginUIMouseEvent>;
+    onPointerDown?: PluginUIEventHandler<PluginUIMouseEvent>;
+    onPointerUp?: PluginUIEventHandler<PluginUIMouseEvent>;
+    onKeyDown?: PluginUIEventHandler<PluginUIKeyboardEvent>;
+    onKeyUp?: PluginUIEventHandler<PluginUIKeyboardEvent>;
+    onFocus?: PluginUIEventHandler<PluginUIFocusEvent>;
+    onBlur?: PluginUIEventHandler<PluginUIFocusEvent>;
+  };
 
 /** Parts that can render their single child instead of their own element. */
 export type PluginUIAsChildProps = PluginUIBaseProps & { asChild?: boolean };
@@ -1370,11 +1388,11 @@ export type PluginUIPlacementProps = {
 
 /** Dismiss and focus events shared by overlays. Not every overlay supports every event. */
 export type PluginUIDismissableProps = {
-  onEscapeKeyDown?: PluginUIEventHandler<PluginUIDismissEvent>;
-  onPointerDownOutside?: PluginUIEventHandler<PluginUIDismissEvent>;
-  onInteractOutside?: PluginUIEventHandler<PluginUIDismissEvent>;
-  onCloseAutoFocus?: PluginUIEventHandler<PluginUIDismissEvent>;
-  onOpenAutoFocus?: PluginUIEventHandler<PluginUIDismissEvent>;
+  onEscapeKeyDown?: PluginUIEventHandler<KeyboardEvent>;
+  onPointerDownOutside?: PluginUIEventHandler<PluginUIOutsideEvent>;
+  onInteractOutside?: PluginUIEventHandler<PluginUIOutsideEvent>;
+  onCloseAutoFocus?: PluginUIEventHandler<Event>;
+  onOpenAutoFocus?: PluginUIEventHandler<Event>;
 };
 
 // Button
@@ -1607,7 +1625,8 @@ export type PluginInputProps = PluginUIBaseProps & {
     | "text"
     | "time"
     | "url"
-    | "week";
+    | "week"
+    | (string & {});
   /** Default: "standard". */
   controlSize?: "standard" | "compact" | "none";
   value?: string | number;
@@ -1857,8 +1876,8 @@ export type PluginToastOptions = {
   id?: string | number;
   description?: PluginUINode;
   duration?: number;
-  action?: { label: PluginUINode; onClick: PluginUIEventHandler<PluginUIMouseEvent> };
-  cancel?: { label: PluginUINode; onClick: PluginUIEventHandler<PluginUIMouseEvent> };
+  action?: PluginToastAction | PluginUINode;
+  cancel?: PluginToastAction | PluginUINode;
   icon?: PluginUINode;
   closeButton?: boolean;
   dismissible?: boolean;
@@ -1875,6 +1894,18 @@ export type PluginToastOptions = {
   onDismiss?: (toast: PluginUINode) => void;
   onAutoClose?: (toast: PluginUINode) => void;
 };
+
+/** Sonner's structured action form. Its other form is a rendered ReactNode. */
+export type PluginToastAction = {
+  label: PluginUINode;
+  onClick: PluginUIEventHandler<PluginUIMouseEvent>;
+  actionButtonStyle?: object;
+};
+
+export type PluginToastMethod = (
+  message: string,
+  options?: PluginToastOptions & Record<string, unknown>,
+) => string | number;
 
 // host.ui prop types (end)
 
@@ -2051,12 +2082,11 @@ export type PluginUIApi = {
   readonly ActionMenu?: Component<PluginActionMenuProps>;
 };
 
-export interface PluginToastApi {
-  (message: string, options?: PluginToastOptions & Record<string, unknown>): string | number;
-  success(message: string, options?: PluginToastOptions & Record<string, unknown>): string | number;
-  error(message: string, options?: PluginToastOptions & Record<string, unknown>): string | number;
-  warning(message: string, options?: PluginToastOptions & Record<string, unknown>): string | number;
-  info(message: string, options?: PluginToastOptions & Record<string, unknown>): string | number;
+export interface PluginToastApi extends PluginToastMethod {
+  success: PluginToastMethod;
+  error: PluginToastMethod;
+  warning: PluginToastMethod;
+  info: PluginToastMethod;
   dismiss(id?: string | number): unknown;
 }
 
