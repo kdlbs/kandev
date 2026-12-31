@@ -112,3 +112,56 @@ describe("ChatCardHomeColumn", () => {
     expect(screen.getByTestId("chat-card-full-view")).not.toBeNull();
   });
 });
+
+describe("ChatCardHomeColumn removal", () => {
+  it("returns to normal centred Home and focuses the composer when the card is removed", () => {
+    state.snapshot = liveSnapshot();
+    state.mobile = false;
+    setContainerWidth(1088);
+    const body = (
+      <div>
+        <div data-testid="workspace-home-composer">
+          <textarea data-testid="composer-input" />
+        </div>
+      </div>
+    );
+    const recent = <div data-testid="recent">Recent</div>;
+    const { rerender } = render(
+      <ChatCardHomeColumn
+        columnRef={{ current: null }}
+        workspaceId="ws-1"
+        keyboardOpen={false}
+        body={body}
+        recent={recent}
+      />,
+    );
+    expect(screen.getByTestId("card-body")).not.toBeNull();
+    state.snapshot = {
+      phase: "empty",
+      workspaceId: "ws-1",
+      state: {
+        revision: 2,
+        canUndo: false,
+        last: { operation: "undo", kind: "rollback", status: "removed" },
+      },
+      card: null,
+      title: null,
+      component: null,
+      canUndo: false,
+      failure: null,
+      undoing: false,
+    };
+    rerender(
+      <ChatCardHomeColumn
+        columnRef={{ current: null }}
+        workspaceId="ws-1"
+        keyboardOpen={false}
+        body={body}
+        recent={recent}
+      />,
+    );
+    expect(screen.queryByTestId("chat-card-panel")).toBeNull();
+    expect(document.querySelector("[data-home-column]")?.className).toContain("max-w-2xl");
+    expect(document.activeElement).toBe(screen.getByTestId("composer-input"));
+  });
+});

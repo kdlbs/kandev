@@ -19,6 +19,7 @@ import {
   useChatCard,
   type ChatCardSnapshot,
 } from "@/lib/plugins/chat-card";
+import { focusHomeComposer } from "@/lib/plugins/chat-card-focus";
 import { ChatCardPanel } from "./chat-card-panel";
 
 const WIDE_MIN_WIDTH = 1016;
@@ -35,14 +36,6 @@ type ChatCardHomeColumnProps = {
   body: ReactNode;
   recent: ReactNode;
 };
-
-function focusHomeComposer(): void {
-  const composer = document.querySelector<HTMLElement>('[data-testid="workspace-home-composer"]');
-  const target = composer?.querySelector<HTMLElement>(
-    "textarea, input, [contenteditable='true'], button",
-  );
-  (target ?? composer)?.focus();
-}
 
 function useWideContainer(ref: RefObject<HTMLDivElement | null>): boolean {
   const [wide, setWide] = useState(false);

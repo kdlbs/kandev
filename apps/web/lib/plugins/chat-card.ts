@@ -16,6 +16,7 @@ import { renderOffscreenOnce } from "./chat-card-preview";
 import { fetchCardEntry, fetchCardModule, fetchCardState, postCardValue } from "./chat-card-api";
 import { TrialConfirmError, confirmTrialChange } from "./chat-card-confirm";
 import { requestUndo } from "./chat-card-undo";
+import { focusHomeComposer } from "./chat-card-focus";
 import {
   EMPTY_CHAT_CARD_SNAPSHOT,
   type ChatCardFailure,
@@ -561,6 +562,16 @@ function maybeStartTrial(session: Session, state: ChatCardState): void {
   void runTrial(session, token, pending);
 }
 
+function applyUndoResult(session: Session, next: ChatCardState): boolean {
+  applyServerState(session, next);
+  const removed = !next.card && next.last?.status === "removed";
+  if (removed && next.last) session.removedOperation = next.last.operation;
+  publishSession(session);
+  if (!removed) return false;
+  focusHomeComposer();
+  return true;
+}
+
 export async function undoChatCard(): Promise<void> {
   const session = current;
   if (
@@ -588,8 +599,7 @@ export async function undoChatCard(): Promise<void> {
   const next = result.state;
   session.undoing = false;
   if (next) {
-    applyServerState(session, next);
-    publishSession(session);
+    if (applyUndoResult(session, next)) return;
     maybeStartTrial(session, next);
     if (!next.pending) void refreshChatCard();
     return;

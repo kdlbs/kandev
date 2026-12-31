@@ -98,7 +98,8 @@ describe("ChatCardPanel", () => {
     const { container } = render(<ChatCardPanel {...props(snap())} variant="phone-full" />);
     expect(screen.getByRole("button", { name: "Back" })).not.toBeNull();
     expect(screen.getByText("My agent")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Undo" })).not.toBeNull();
+    const undo = screen.getByRole("button", { name: "Undo" });
+    expect(undo.className).toContain("control-face");
     expect(container.querySelector('[data-slot="card"]')).toBeNull();
     expect(screen.getByTestId("chat-card-panel").className).toContain("px-4");
   });

@@ -378,15 +378,40 @@ describe("controller state", () => {
     expect(snapshot().failure).toBe("load");
   });
 
-  it("unloads the module and shows removed after undo of the first card", async () => {
+  it("unloads the module and returns to normal Home with composer focus after undo of the first card", async () => {
     const backend = makeBackend({ revision: 1, card: TARGET, canUndo: true });
     installBackend(backend);
     mockLoader({});
+    const composer = document.createElement("div");
+    composer.dataset.testid = "workspace-home-composer";
+    const input = document.createElement("textarea");
+    composer.appendChild(input);
+    document.body.appendChild(composer);
+    try {
+      start();
+      await waitFor(() => expect(snapshot().phase).toBe("live"));
+      await undoChatCard();
+      await waitFor(() => expect(snapshot().phase).toBe("empty"));
+      expect(snapshot().card).toBeNull();
+      expect(snapshot().state?.last?.status).toBe("removed");
+      expect(snapshot().canUndo).toBe(false);
+      expect(document.activeElement).toBe(input);
+      expect(vi.mocked(unloadPlugin)).toHaveBeenCalled();
+    } finally {
+      composer.remove();
+    }
+  });
+
+  it("shows the removed state when another tab or the agent removed the card", async () => {
+    const backend = makeBackend({
+      revision: 2,
+      canUndo: false,
+      last: { operation: "remote-undo", kind: "rollback", status: "removed" },
+    });
+    installBackend(backend);
+    mockLoader({});
     start();
-    await waitFor(() => expect(snapshot().phase).toBe("live"));
-    await undoChatCard();
     await waitFor(() => expect(snapshot().phase).toBe("removed"));
-    expect(vi.mocked(unloadPlugin)).toHaveBeenCalled();
     expect(snapshot().canUndo).toBe(false);
   });
 });
