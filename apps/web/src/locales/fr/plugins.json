@@ -404,7 +404,7 @@
   "chatCardApplying": "Application de la carte",
   "chatCardBack": "Retour",
   "chatCardBackToChat": "Retour à la discussion",
-  "chatCardFailed": "Échec de la carte",
+  "chatCardFailed": "Cette carte n'a pas pu se charger. Annulez la modification ou demandez à l'agent de la corriger.",
   "chatCardLabel": "Carte de discussion",
   "chatCardLoading": "Chargement de la carte",
   "chatCardOffline": "Hors ligne",

@@ -396,7 +396,7 @@
   "chatCardApplying": "正在套用卡片",
   "chatCardBack": "返回",
   "chatCardBackToChat": "返回對話",
-  "chatCardFailed": "卡片載入失敗",
+  "chatCardFailed": "無法載入此卡片。請復原變更，或請智慧代理修正。",
   "chatCardLabel": "對話卡片",
   "chatCardLoading": "正在載入卡片",
   "chatCardOffline": "離線",

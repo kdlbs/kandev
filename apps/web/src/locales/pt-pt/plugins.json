@@ -396,7 +396,7 @@
   "chatCardApplying": "A aplicar cartão",
   "chatCardBack": "Voltar",
   "chatCardBackToChat": "Voltar à conversa",
-  "chatCardFailed": "O cartão falhou",
+  "chatCardFailed": "Não foi possível carregar este cartão. Anule a alteração ou peça ao agente para a corrigir.",
   "chatCardLabel": "Cartão de conversa",
   "chatCardLoading": "A carregar cartão",
   "chatCardOffline": "Sem ligação",

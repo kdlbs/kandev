@@ -396,7 +396,7 @@
   "chatCardApplying": "Applying card",
   "chatCardBack": "Back",
   "chatCardBackToChat": "Back to chat",
-  "chatCardFailed": "Card failed",
+  "chatCardFailed": "This card couldn't load. Undo the change, or ask the agent to fix it.",
   "chatCardLabel": "Chat card",
   "chatCardLoading": "Loading card",
   "chatCardOffline": "Offline",

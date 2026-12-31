@@ -396,7 +396,7 @@
   "chatCardApplying": "カードを適用中",
   "chatCardBack": "戻る",
   "chatCardBackToChat": "チャットに戻る",
-  "chatCardFailed": "カードを表示できません",
+  "chatCardFailed": "このカードを読み込めませんでした。変更を元に戻すか、エージェントに修正を依頼してください。",
   "chatCardLabel": "チャットカード",
   "chatCardLoading": "カードを読み込み中",
   "chatCardOffline": "オフライン",
