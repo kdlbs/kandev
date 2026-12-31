@@ -1,0 +1,132 @@
+---
+id: "02-running-rows"
+specification_version: 1
+title: "Quiet running rows"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-UI-MOBILE-TASK-CHROME-002
+acceptance_criteria:
+  - AC-UI-MOBILE-TASK-CHROME-002.6
+system_design:
+  - ../../specs/ui/system-design/mobile-task-chrome.md
+---
+
+# Task 02: Quiet running rows
+
+## Summary
+
+Stop rendering the running icon and text under phone task titles. The green leading spinner remains the running indicator.
+
+## In scope
+
+- `TaskItemMobileContext` rendering for the `running` tone.
+
+## Out of scope
+
+- Other status labels, desktop rows and state resolution.
+
+## Acceptance
+
+- A running row shows only its workflow step, with a green leading spinner that has an accessible running name.
+- Question, Approval, background, wait and terminal labels still show.
+
+## UI mocks
+
+Reviewed the approved local UI-03 panel: a running row keeps the workflow step and green leading spinner without repeating the running status below the title. The mock artifacts remain in the workspace and are excluded from this PR.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/components/task/task-item-content.tsx",
+    "apps/web/components/task/task-item.tsx",
+    "apps/web/components/task/task-item-mobile-context.test.tsx",
+    "apps/web/e2e/tests/task/mobile-task-status-summary.spec.ts"
+  ],
+  "scenarios": [
+    {
+      "id": "running-row",
+      "ac": ["AC-UI-MOBILE-TASK-CHROME-002.6"],
+      "owner": "02-running-rows",
+      "setup": "phone task item, generating and RUNNING with no foreground activity, plus a pending question",
+      "action": "render",
+      "expected": "no running text or separator; leading spinner green and named; no fallback to Idle; Question still shown",
+      "check": "vitest task-item-mobile-context.test.tsx and mobile-chrome phone List fixture and visual check against ui-03",
+      "surfaces": ["phone/list"]
+    }
+  ]
+}
+```
+
+## Verification
+
+Each scenario above names its setup, action, observable effect and check.
+
+```bash
+pnpm --dir apps install --frozen-lockfile
+(cd apps/web && pnpm exec vitest run components/task/task-item-mobile-context.test.tsx)
+(cd apps/web && pnpm run lint && pnpm run typecheck)
+```
+
+## Files likely touched
+
+- `apps/web/components/task/task-item-content.tsx`
+- `apps/web/components/task/task-item.tsx`
+- `apps/web/components/task/task-item-mobile-context.test.tsx`
+- `apps/web/e2e/tests/task/mobile-task-status-summary.spec.ts`
+
+## Dependencies
+
+None.
+
+## Risks
+
+- Returning no status from the resolver would fall through to Idle or To Do; hide at render time.
+
+## Parallelism
+
+`parallel-safe`
+
+## Inputs
+
+- [Chrome design](../../specs/ui/system-design/mobile-task-chrome.md#phone-row-running-state-6).
+- `apps/web/components/task/task-item-content.tsx`: `resolveMobileActivityStatus`, `TaskItemMobileContext`.
+- `apps/web/components/task/task-item-mobile-context.test.tsx`: update the generating-activity case.
+
+## Results
+
+```json
+[
+  {
+    "id": "running-row",
+    "attempt": 1,
+    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d plus dirty worktree inputs",
+    "digest": "c2db093e51a5c3f6f584fe88c41e959bbdeb365137c69258f5ba765a0d0b6165",
+    "observed": "The focused render test shows only the workflow step under a running title, keeps the green leading spinner accessible as Running, and preserves question, background, wait and terminal labels. The four-file unit suite passed all 117 tests.",
+    "evidence": [
+      "docs/plans/mobile-new-task-writing/evidence/implement-results.json",
+      "apps/web/.pr-assets/mobile-task-status-summary-keeps-running-task-rows-quiet-in-the-phone-list--mobile-list-running-task-row.png"
+    ],
+    "sha256": {
+      "docs/plans/mobile-new-task-writing/evidence/implement-results.json": "7e7ffc4708f24b58272b3edb4600caa4e3b1b4a2fef2c820043633176930aaf3",
+      "apps/web/.pr-assets/mobile-task-status-summary-keeps-running-task-rows-quiet-in-the-phone-list--mobile-list-running-task-row.png": "8fd1f8ea7692dd8f51c5bf0b7cb72ebe8f33ffffc486be4fb71bbccc0e452b1c"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone/list": {
+        "capture": "apps/web/.pr-assets/mobile-task-status-summary-keeps-running-task-rows-quiet-in-the-phone-list--mobile-list-running-task-row.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A running task keeps its workflow step in the row, while the leading spinner carries the running state.",
+        "visual_verdict": "pass",
+        "visual": "Compared with UI-03, the green leading spinner and single workflow-context line retain the compact row hierarchy without a duplicate running label. This E2E workflow names its start step In Progress, so that visible text is the workflow step."
+      }
+    }
+  }
+]
+```

@@ -286,7 +286,10 @@ function DialogFormBody({
   return (
     <div
       ref={formBodyRef}
-      className="-m-0.5 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-0.5 pr-1"
+      className={cn(
+        "-m-0.5 min-h-0 flex-1 overflow-y-auto overscroll-contain p-0.5 pr-1",
+        props.mobileWritingSpace ? "flex flex-col gap-4" : "space-y-4",
+      )}
       data-testid="task-create-form-body"
     >
       {showShortViewportContent && shortViewportContent ? (
@@ -577,6 +580,7 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
                 pendingAttachmentReason={pendingAttachmentReason}
                 compactPhone={compactPhone}
                 isMobileViewport={isMobile}
+                keyboardOpen={viewport.keyboardOpen}
                 hostSetupActionProps={hostSetupActionProps}
               />
             </form>

@@ -145,8 +145,8 @@ function WorkflowSelectorTrigger({
       <Button
         ref={triggerRef}
         type="button"
-        variant="ghost"
-        className={`${controlSizingClassName("standard")} min-w-0 max-w-full justify-between cursor-pointer ${compact ? "w-full rounded-md border border-input bg-background px-2.5" : "w-auto"}`}
+        variant={compact ? "outline" : "ghost"}
+        className={`${controlSizingClassName("standard")} min-w-0 max-w-full justify-between cursor-pointer ${compact ? "phone-action h-11 min-h-11 w-full rounded-md border border-input bg-muted/50 px-2.5" : "w-auto"}`}
         data-testid="workflow-selector-trigger"
       >
         <IconLogicBuffer className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
