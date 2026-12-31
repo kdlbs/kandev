@@ -510,6 +510,17 @@ test("phone writing space keeps the attachment action visible through keyboard r
     expect(repositoryBox?.height).toBe(workflowBox?.height);
     expect(repositoryBox?.width).toBe(workflowBox?.width);
     expect(repositoryStyle).toEqual(workflowStyle);
+    // The outline button variant carries its own dark-theme fill.
+    const fill = (trigger: typeof workflow) =>
+      trigger.evaluate((element) => {
+        const dark = document.documentElement.classList.contains("dark");
+        document.documentElement.classList.add("dark");
+        element.style.transition = "none";
+        const color = getComputedStyle(element).backgroundColor;
+        document.documentElement.classList.toggle("dark", dark);
+        return color;
+      });
+    expect(await fill(workflow)).toBe(await fill(repository));
     const labelInset = (trigger: typeof workflow) =>
       trigger.evaluate((element) => {
         const label = element.querySelector("span");

@@ -8,7 +8,7 @@ import { PopoverTrigger } from "@kandev/ui/popover";
 // The compact frame matches the phone repository control beside it.
 const COMPACT = {
   button:
-    "phone-action h-11 min-h-11 w-full justify-start gap-2 rounded-md border border-input bg-muted/50 px-2.5 text-sm font-medium",
+    "phone-action h-11 min-h-11 w-full justify-start gap-2 rounded-md border border-input bg-muted/50 px-2.5 text-sm font-medium hover:bg-muted dark:bg-muted/50 dark:hover:bg-muted",
   icon: "size-4 shrink-0 text-muted-foreground",
   chevron: "ml-auto size-4 shrink-0 text-muted-foreground",
 };
