@@ -52,10 +52,10 @@ func (s *CardStore) Allow(ctx context.Context, viewer Author, operation string) 
 	if err != nil {
 		return CardState{}, err
 	}
-	p := record.Pending
-	if p == nil || p.Operation != operation {
+	if record.findPendingByOperation(operation) < 0 {
 		return CardState{}, cardBusy(record, "this change is not available")
 	}
+	p := record.Pending
 	if !record.awaitsApproval() {
 		return record.state(), nil
 	}
@@ -79,11 +79,13 @@ func (s *CardStore) Decline(viewer Author, operation string) (CardState, error) 
 	if err != nil {
 		return CardState{}, err
 	}
-	if last := record.Last; record.Pending == nil && last != nil && last.Operation == operation &&
-		last.Status == CardStatusDeclined {
-		return record.state(), nil
+	for _, entry := range record.entries {
+		if entry.Pending == nil && entry.Last != nil && entry.Last.Operation == operation &&
+			entry.Last.Status == CardStatusDeclined {
+			return record.state(), nil
+		}
 	}
-	if !record.awaitsApproval() || record.Pending.Operation != operation {
+	if record.findPendingByOperation(operation) < 0 || !record.awaitsApproval() {
 		return CardState{}, cardBusy(record, "this change is not available")
 	}
 	record.Last = &CardOutcome{Operation: operation, Kind: record.Pending.Kind, Status: CardStatusDeclined}
@@ -95,8 +97,8 @@ func (s *CardStore) Decline(viewer Author, operation string) (CardState, error) 
 	return record.state(), nil
 }
 
-// Reads reports whether id is the viewer's live card, or the one their browser
-// is trying, its checked recipe declares data and the viewer allowed it.
+// Reads reports whether id is one of the viewer's live cards, or the one their
+// browser is trying, its checked recipe declares data and the viewer allowed it.
 func (s *CardStore) Reads(viewer Author, id, data string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -107,8 +109,13 @@ func (s *CardStore) Reads(viewer Author, id, data string) bool {
 	may := func(version CardVersion) bool {
 		return version.DraftID == id && version.Data == data && record.allows(version)
 	}
-	if record.Current != nil && may(*record.Current) {
-		return true
+	for _, entry := range record.entries {
+		if entry.Current != nil && may(*entry.Current) {
+			return true
+		}
+		if entry.Pending != nil && entry.Pending.Handle != "" && may(entry.Pending.Target) {
+			return true
+		}
 	}
-	return record.Pending != nil && record.Pending.Handle != "" && may(record.Pending.Target)
+	return false
 }

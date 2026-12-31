@@ -200,7 +200,7 @@ func TestPrivateTrialFailKeepsCurrentAndStaleSelection(t *testing.T) {
 
 	candidateB := drafts.add(author, "chat-b", 1, "B", []byte("module-b"))
 	_, err := store.Apply(context.Background(), author, CardApplyRequest{
-		RequestID: "stale", ID: candidateB.ID, Draft: 1, Digest: candidateB.Digest, BaseSelection: 0,
+		RequestID: "stale", ID: candidateB.ID, Draft: 1, Digest: candidateB.Digest, BaseSelection: first.Revision + 1,
 	})
 	require.ErrorIs(t, err, ErrDraftConflict)
 	var conflict *DraftConflictError
