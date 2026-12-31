@@ -101,9 +101,8 @@ func packWithPolicy(dir string, w io.Writer, opts PackOptions, policy pkgtar.UIO
 }
 
 type packageSource struct {
-	name   string
-	info   os.FileInfo
-	linked bool
+	name string
+	info os.FileInfo
 }
 
 // resolvePackageSource follows name through any symbolic links and requires
@@ -119,11 +118,6 @@ func resolvePackageSource(root *os.Root, name string) (packageSource, error) {
 		return packageSource{}, err
 	}
 	requested := filepath.Join(rootPath, filepath.FromSlash(name))
-	entry, err := os.Lstat(requested)
-	if err != nil {
-		return packageSource{}, err
-	}
-	linked := entry.Mode()&os.ModeSymlink != 0
 	resolved, err := filepath.EvalSymlinks(requested)
 	if err != nil {
 		return packageSource{}, fmt.Errorf("plugin-pack: %s: resolving link: %w", name, err)
@@ -136,7 +130,7 @@ func resolvePackageSource(root *os.Root, name string) (packageSource, error) {
 	if err != nil {
 		return packageSource{}, err
 	}
-	return packageSource{name: relative, info: target, linked: linked}, nil
+	return packageSource{name: relative, info: target}, nil
 }
 
 func readSource(root *os.Root, name string, limit int64) ([]byte, bool, error) {
@@ -225,76 +219,112 @@ func packUIOnly(root *os.Root, w io.Writer, data []byte, m *manifest.Manifest, p
 // package-relative-path -> contents map, optionally filtering out
 // non-host-platform server/ executables (see hostExecutable).
 func collectPackageFiles(root *os.Root, dir string, opts PackOptions, m *manifest.Manifest, raw []byte) (map[string][]byte, error) {
-	var hostPlatformKey string
-	var hostExecPath string
+	collector := &packageCollector{
+		root:  root,
+		dir:   dir,
+		opts:  opts,
+		raw:   raw,
+		m:     m,
+		files: make(map[string][]byte),
+	}
 	if opts.PlatformOnly {
 		platformKey, execPath, err := hostExecutable(m, opts)
 		if err != nil {
 			return nil, err
 		}
-		hostPlatformKey = platformKey
-		hostExecPath = execPath
+		collector.hostPlatformKey = platformKey
+		collector.hostExecPath = execPath
 	}
 	manifestSource, err := resolvePackageSource(root, manifestFileName)
 	if err != nil {
 		return nil, err
 	}
+	collector.manifestSource = manifestSource
+	if err := filepath.WalkDir(dir, collector.visit); err != nil {
+		return nil, err
+	}
+	return collector.files, nil
+}
 
-	files := make(map[string][]byte)
-	walkErr := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+type packageCollector struct {
+	root            *os.Root
+	dir             string
+	opts            PackOptions
+	raw             []byte
+	m               *manifest.Manifest
+	files           map[string][]byte
+	manifestSource  packageSource
+	hostPlatformKey string
+	hostExecPath    string
+}
+
+func (c *packageCollector) visit(path string, d fs.DirEntry, err error) error {
+	if err != nil {
+		return err
+	}
+	if d.IsDir() {
+		return nil
+	}
+	rel, err := filepath.Rel(c.dir, path)
+	if err != nil {
+		return fmt.Errorf("plugin-pack: relative path for %s: %w", path, err)
+	}
+	rel = filepath.ToSlash(rel)
+	if rel == c.opts.output {
+		return nil
+	}
+	if rel == checksumsFileName {
+		return fmt.Errorf("plugin-pack: %s must not be pre-supplied in %s; it is generated", rel, c.dir)
+	}
+	if c.opts.PlatformOnly && isServerExecutable(rel) && rel != c.hostExecPath {
+		return nil
+	}
+	if rel == manifestFileName {
+		return c.addManifest(rel)
+	}
+	return c.addFile(rel)
+}
+
+func (c *packageCollector) addManifest(rel string) error {
+	data := c.raw
+	if c.opts.PlatformOnly {
+		filtered, err := filterManifestExecutables(c.m, c.hostPlatformKey, c.hostExecPath)
 		if err != nil {
 			return err
 		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return fmt.Errorf("plugin-pack: relative path for %s: %w", path, err)
-		}
-		rel = filepath.ToSlash(rel)
-		if rel == opts.output {
-			return nil
-		}
-		if rel == checksumsFileName {
-			return fmt.Errorf("plugin-pack: %s must not be pre-supplied in %s; it is generated", rel, dir)
-		}
-		if opts.PlatformOnly && isServerExecutable(rel) && rel != hostExecPath {
-			return nil
-		}
-		if rel == manifestFileName {
-			data := raw
-			if opts.PlatformOnly {
-				data, err = filterManifestExecutables(m, hostPlatformKey, hostExecPath)
-				if err != nil {
-					return err
-				}
-			}
-			files[rel] = data
-			return nil
-		}
-		if d.Type()&os.ModeSymlink != 0 {
-			if info, statErr := os.Stat(path); statErr == nil && info.IsDir() {
-				source, sourceErr := resolvePackageSource(root, rel)
-				if sourceErr != nil {
-					return sourceErr
-				}
-				if strings.HasPrefix(manifestSource.name, source.name+string(filepath.Separator)) {
-					return nil
-				}
-			}
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return fmt.Errorf("plugin-pack: reading %s: %w", rel, err)
-		}
-		files[rel] = data
-		return nil
-	})
-	if walkErr != nil {
-		return nil, walkErr
+		data = filtered
 	}
-	return files, nil
+	c.files[rel] = data
+	return nil
+}
+
+func (c *packageCollector) addFile(rel string) error {
+	source, err := resolvePackageSource(c.root, rel)
+	if err != nil {
+		return err
+	}
+	if source.info.IsDir() {
+		if isManifestParent(source.name, c.manifestSource.name) {
+			return nil
+		}
+		return fmt.Errorf("plugin-pack: %s: link target is not a regular file", rel)
+	}
+	if !source.info.Mode().IsRegular() {
+		return fmt.Errorf("plugin-pack: %s: link target is not a regular file", rel)
+	}
+	data, err := c.root.ReadFile(source.name)
+	if err != nil {
+		return fmt.Errorf("plugin-pack: reading %s: %w", rel, err)
+	}
+	c.files[rel] = data
+	return nil
+}
+
+func isManifestParent(dir, manifest string) bool {
+	if dir == "." {
+		return manifest != "."
+	}
+	return strings.HasPrefix(manifest, dir+string(filepath.Separator))
 }
 
 // filterManifestExecutables keeps the manifest consistent with the binaries
