@@ -151,23 +151,11 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 	target := CardVersion{
 		DraftID: candidate.ID, DraftRevision: candidate.Revision, Title: candidate.Title, Digest: candidate.Digest,
 	}
-	switch {
-	case record.Current != nil && *record.Current == target:
-		return CardState{}, cardBusy(record, "this version is already live")
-	case record.Pending != nil && (record.Pending.Kind != CardKindApply || record.Pending.Target != target):
-		return CardState{}, cardBusy(record, "another change is waiting; wait for it to finish")
-	case record.Pending == nil:
-		record.Pending = s.newPending(CardKindApply, target, record.Revision)
-		record.Last = &CardOutcome{Operation: record.Pending.Operation, Kind: CardKindApply, Status: CardStatusPending}
+	if err := s.queueApply(record, target); err != nil {
+		return CardState{}, err
 	}
-	if err := ensureDraftDir(s.dir); err != nil {
-		return CardState{}, errCardStorage
-	}
-	if err := ensureDraftDir(s.cardDir(record.Owner)); err != nil {
-		return CardState{}, errCardStorage
-	}
-	if err := writeDraftFile(s.modulePath(record.Owner, target.Digest), candidate.Module); err != nil {
-		return CardState{}, errCardStorage
+	if err := s.pinModule(record.Owner, target.Digest, candidate.Module); err != nil {
+		return CardState{}, err
 	}
 	record.remember(req.RequestID, hash)
 	if err := s.save(record); err != nil {
@@ -175,6 +163,32 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 	}
 	s.notify()
 	return record.state(), nil
+}
+
+// queueApply makes target the pending change. Repeating the change already
+// waiting keeps its operation.
+func (s *CardStore) queueApply(record *cardRecord, target CardVersion) error {
+	switch {
+	case record.Current != nil && *record.Current == target:
+		return cardBusy(record, "this version is already live")
+	case record.Pending != nil && (record.Pending.Kind != CardKindApply || record.Pending.Target != target):
+		return cardBusy(record, "another change is waiting; wait for it to finish")
+	case record.Pending == nil:
+		record.Pending = s.newPending(CardKindApply, target, record.Revision)
+		record.Last = &CardOutcome{Operation: record.Pending.Operation, Kind: CardKindApply, Status: CardStatusPending}
+	}
+	return nil
+}
+
+// pinModule keeps the checked bytes beside the card, independent of the draft.
+func (s *CardStore) pinModule(owner draftOwner, digest string, module []byte) error {
+	if ensureDraftDir(s.dir) != nil || ensureDraftDir(s.cardDir(owner)) != nil {
+		return errCardStorage
+	}
+	if writeDraftFile(s.modulePath(owner, digest), module) != nil {
+		return errCardStorage
+	}
+	return nil
 }
 
 func (s *CardStore) newPending(kind string, target CardVersion, base uint64) *cardPending {
