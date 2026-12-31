@@ -46,6 +46,7 @@ Capture the session's model from the newest state that agentctl reported, and re
     "apps/backend/internal/agent/runtime/agentctl/client.go",
     "apps/backend/internal/agent/runtime/agentctl/agent_session_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/cursor_mcp_recovery.go",
+    "apps/backend/internal/agent/runtime/lifecycle/cursor_mcp_recovery_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_interaction_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_interaction_runtime_config_reset_test.go",
@@ -79,7 +80,7 @@ Capture the session's model from the newest state that agentctl reported, and re
       "setup": "Create a re-adopted execution without a model state. The reply advertises default and opus, with default current. Use session/resume in place, session/load on a fresh process, and an MCP update of an idle session.",
       "action": "Bind a turn in the first two cases. Apply the pending MCP selection in the third.",
       "expected": "Each case sets opus and publishes no model selection warning.",
-      "check": "TestSetWorkflowInvocationIDAfterReadoptionUsesReattachedModelCatalog and TestApplyPendingSessionMCPUsesReattachedModelCatalog",
+      "check": "TestSetWorkflowInvocationIDAfterReadoptionUsesReattachedModelCatalog, TestApplyPendingSessionMCPUsesReattachedModelCatalog and TestRetryCursorMCPConnectionLoadsSameACPSessionWithoutPromptReplay",
       "surfaces": []
     },
     {
@@ -236,6 +237,91 @@ None.
       "/home/worker/.cache/kdev-control/runs/reattachment-model-preservation-6d66eff6/web-e2e-and-quality.md": "770c64636f4c9dc4be02077db63c8bdd674ef51c04095b2e51f6fd193946d0ff"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "queued-model-event",
+    "attempt": 2,
+    "revision": "ee7d072cc7c60f0519d686904c5ef071218e3a4d",
+    "digest": "5b9466f898a4ff87fafd667d17f4fc7263d10de097d60f69c41746f2eafdb7d3",
+    "observed": "The model selected before its event survived the bind. It also survived a second bind after the old event replaced the newer cached state. The test failed when the set_model reply was not remembered.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/review-6553/head.log",
+      "/home/worker/.cache/kdev-control/runs/review-6553/mutations.log",
+      "/home/worker/.cache/kdev-control/runs/review-6553/agentctl.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/review-6553/head.log": "18cbb0990b94d9f095b48698716bca9833c4bbcf94976f44deec0a8bd83e05e2",
+      "/home/worker/.cache/kdev-control/runs/review-6553/mutations.log": "0a8cc0335b8d88d4195c198cf76be8c126da000a1c05e52c4f5ac0c90bddbced",
+      "/home/worker/.cache/kdev-control/runs/review-6553/agentctl.log": "ee29726afbcae824b75c498e2f928664b5c9ec4337b1f3a37d25955df44f61ff"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after the review corrections to the tests."
+  },
+  {
+    "id": "readopted-catalog",
+    "attempt": 2,
+    "revision": "ee7d072cc7c60f0519d686904c5ef071218e3a4d",
+    "digest": "5b9466f898a4ff87fafd667d17f4fc7263d10de097d60f69c41746f2eafdb7d3",
+    "observed": "Resume, fresh load, MCP update and Cursor recovery set opus and published no model selection warning. All failed without the reply caching.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/review-6553/head.log",
+      "/home/worker/.cache/kdev-control/runs/review-6553/mutations.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/review-6553/head.log": "18cbb0990b94d9f095b48698716bca9833c4bbcf94976f44deec0a8bd83e05e2",
+      "/home/worker/.cache/kdev-control/runs/review-6553/mutations.log": "0a8cc0335b8d88d4195c198cf76be8c126da000a1c05e52c4f5ac0c90bddbced"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after the review corrections to the tests."
+  },
+  {
+    "id": "state-selection",
+    "attempt": 2,
+    "revision": "ee7d072cc7c60f0519d686904c5ef071218e3a4d",
+    "digest": "5b9466f898a4ff87fafd667d17f4fc7263d10de097d60f69c41746f2eafdb7d3",
+    "observed": "Only a higher generation of the same conversation replaced the cached state.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/review-6553/head.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/review-6553/head.log": "18cbb0990b94d9f095b48698716bca9833c4bbcf94976f44deec0a8bd83e05e2"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after the review corrections to the tests."
+  },
+  {
+    "id": "waiting-replacement",
+    "attempt": 2,
+    "revision": "ee7d072cc7c60f0519d686904c5ef071218e3a4d",
+    "digest": "5b9466f898a4ff87fafd667d17f4fc7263d10de097d60f69c41746f2eafdb7d3",
+    "observed": "The bind finished while a client replacement waited. It blocked when the capture took its own lease.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/review-6553/head.log",
+      "/home/worker/.cache/kdev-control/runs/review-6553/mutations.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/review-6553/head.log": "18cbb0990b94d9f095b48698716bca9833c4bbcf94976f44deec0a8bd83e05e2",
+      "/home/worker/.cache/kdev-control/runs/review-6553/mutations.log": "0a8cc0335b8d88d4195c198cf76be8c126da000a1c05e52c4f5ac0c90bddbced"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after the review corrections to the tests."
+  },
+  {
+    "id": "restart-journey",
+    "attempt": 2,
+    "revision": "ee7d072cc7c60f0519d686904c5ef071218e3a4d",
+    "digest": "5b9466f898a4ff87fafd667d17f4fc7263d10de097d60f69c41746f2eafdb7d3",
+    "observed": "The restart journey passed with no warning. Without the reply caching it failed with catalog_empty.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/review-6553/e2e-head.log",
+      "/home/worker/.cache/kdev-control/runs/review-6553/e2e-mutated.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/review-6553/e2e-head.log": "1705a39edfed8bf784265b5284d68f5f0bf28a7a6757aa7a609a2795944b1e07",
+      "/home/worker/.cache/kdev-control/runs/review-6553/e2e-mutated.log": "d68f8a2035120282ae3f615e6901ec1abe23a7e3feac1ae7cdf082616028b6a9"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after the review corrections to the tests."
   }
 ]
 ```

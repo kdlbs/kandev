@@ -82,6 +82,7 @@ AC-TASKS-WORKFLOW-SESSION-SETTINGS-001.4 is covered by:
 | State selection | `TestNewestSessionModelState` in the same file |
 | No second client lease | `TestSetWorkflowInvocationIDWithWaitingClientReplacement` in the same file |
 | MCP update | `TestApplyPendingSessionMCPUsesReattachedModelCatalog` in `lifecycle/manager_mcp_reconfiguration_test.go` |
+| Cursor MCP recovery | `TestRetryCursorMCPConnectionLoadsSameACPSessionWithoutPromptReplay` in `lifecycle/cursor_mcp_recovery_test.go` |
 | Confirmed reply is remembered | `TestSetModelWithResultRemembersConfirmedState` in `agentctl/agent_session_test.go` |
 
 ## E2E tests
@@ -98,6 +99,8 @@ AC-TASKS-WORKFLOW-SESSION-SETTINGS-001.4 is covered by:
 - `go test -trimpath -tags fts5 -count=1 ./internal/agent/runtime/agentctl` passed.
 - `go test -trimpath -tags fts5 -race -count=1 -run 'WorkflowInvocation|SessionMCP|NewestSessionModelState|RuntimeConfig|ResetAgentContext|CursorMCP' ./internal/agent/runtime/lifecycle` passed.
 - `pnpm e2e:run --host --shards 1 --project chromium tests/workflow/workflow-readopted-completion.spec.ts` passed (1 test).
+- Review follow-up: the regressions now also assert that no warning is published, and cover Cursor recovery and an old event that arrives after a newer state. Removing the reply caching, the remembered `set_model` reply or the single lease each makes a regression fail.
+- Review follow-up: a temporary `chromium` probe ran the ACP v2 restart helper with a surviving local agent. It passed with the fix and failed with `catalog_empty` without the reply caching.
 - Changed-file Go lint, web lint/format, and `git diff --check` passed.
 - The Remote ACP v2 `containers` journey was not run locally because Docker is unavailable; its assertion remains unproven pending CI.
 
@@ -105,4 +108,4 @@ AC-TASKS-WORKFLOW-SESSION-SETTINGS-001.4 is covered by:
 
 - The capture is shared with context reset and process restart. They now also see a confirmed model change before its event. The existing reset tests cover their other behavior.
 - The `containers` journey cannot run on this host. Its assertion must be confirmed in CI, or on a host with Docker, before merge.
-- The `chromium` journey was not run without the fix, so it may not reproduce the defect there. The lifecycle tests are the proof that fails first.
+- The `chromium` journey fails with the reported `catalog_empty` warning when the reply caching is removed, so it covers the false warning. Only the lifecycle tests cover the wrong model, because it depends on event timing.
