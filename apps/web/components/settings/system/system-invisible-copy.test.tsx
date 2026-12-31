@@ -15,6 +15,7 @@ afterEach(cleanup);
 const jobs = vi.hoisted(() => ({ current: [] as unknown[] }));
 vi.mock("@/hooks/domains/system/use-system-jobs", () => ({
   useSystemJob: () => null,
+  useTrackedSystemJob: () => null,
   useSystemJobs: () => jobs.current,
 }));
 

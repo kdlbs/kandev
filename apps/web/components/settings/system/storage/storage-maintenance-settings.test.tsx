@@ -42,6 +42,7 @@ vi.mock("@/hooks/domains/system/use-storage-maintenance", async (importOriginal)
 
 vi.mock("@/hooks/domains/system/use-system-jobs", () => ({
   useSystemJob: mocks.useSystemJob,
+  useTrackedSystemJob: mocks.useSystemJob,
   useSystemJobs: () => [],
 }));
 
