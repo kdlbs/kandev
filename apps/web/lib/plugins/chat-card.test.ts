@@ -1,5 +1,5 @@
 import * as React from "react";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentType } from "react";
 import type { StoreApi } from "zustand";
@@ -454,5 +454,50 @@ describe("refused trial 403", () => {
     expect(snapshot().phase).toBe("live");
     expect(snapshot().title).toBe("Old card");
     expect(vi.mocked(unloadPlugin)).not.toHaveBeenCalled();
+  });
+});
+
+describe("pending polling", () => {
+  it("re-reads state every 30s only while a change is pending", async () => {
+    vi.useFakeTimers();
+    try {
+      const backend = makeBackend({
+        revision: 0,
+        canUndo: false,
+        pending: { operation: "op-1", kind: "apply", target: TARGET, claimed: true },
+      });
+      installBackend(backend);
+      mockLoader({});
+      await act(async () => {
+        start();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(snapshot().phase).toBe("applying");
+      expect(backend.stateReads).toBe(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(29_999);
+      });
+      expect(backend.stateReads).toBe(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(backend.stateReads).toBe(2);
+      backend.state = {
+        revision: 0,
+        canUndo: false,
+        last: { operation: "op-1", kind: "apply", status: "expired" },
+      };
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(backend.stateReads).toBe(3);
+      expect(snapshot().state?.pending).toBeUndefined();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(120_000);
+      });
+      expect(backend.stateReads).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

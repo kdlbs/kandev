@@ -15,6 +15,7 @@ import {
 import { renderOffscreenOnce } from "./chat-card-preview";
 import { fetchCardEntry, fetchCardModule, fetchCardState, postCardValue } from "./chat-card-api";
 import { TrialConfirmError, confirmTrialChange } from "./chat-card-confirm";
+import { requestUndo } from "./chat-card-undo";
 import {
   EMPTY_CHAT_CARD_SNAPSHOT,
   type ChatCardFailure,
@@ -71,12 +72,13 @@ type Session = {
   trial: TrialRun | null;
   removedOperation: string | null;
   undoing: boolean;
+  pollTimer: ReturnType<typeof setTimeout> | null;
   unsubscribeHint: (() => void) | null;
 };
 type BridgeClient = { on(event: string, handler: () => void): () => void } | null;
-type Settled = { state?: ChatCardState; error?: unknown };
 
 const CARD_EVENT = "plugin.chat_card_changed";
+const PENDING_POLL_MS = 30_000;
 const listeners = new Set<() => void>();
 let snapshot: ChatCardSnapshot = EMPTY_CHAT_CARD_SNAPSHOT;
 let current: Session | null = null;
@@ -122,8 +124,32 @@ function isAbort(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
 }
 
+function clearPendingPoll(session: Session): void {
+  if (session.pollTimer !== null) {
+    clearTimeout(session.pollTimer);
+    session.pollTimer = null;
+  }
+}
+
+function syncPendingPoll(session: Session): void {
+  const shouldPoll = isLive(session) && session.connected && Boolean(session.state?.pending);
+  if (!shouldPoll) {
+    clearPendingPoll(session);
+    return;
+  }
+  if (session.pollTimer !== null) return;
+  session.pollTimer = setTimeout(() => {
+    session.pollTimer = null;
+    if (!isLive(session) || !session.connected || !session.state?.pending) return;
+    syncPendingPoll(session);
+    void refreshChatCard();
+  }, PENDING_POLL_MS);
+}
+
 function publishSession(session: Session): void {
-  if (isLive(session)) publish(buildChatCardSnapshot(session));
+  if (!isLive(session)) return;
+  publish(buildChatCardSnapshot(session));
+  syncPendingPoll(session);
 }
 
 function retireLoaded(session: Session): void {
@@ -145,6 +171,7 @@ function abortSessionWork(session: Session): void {
 function loseAccess(session: Session): void {
   if (!isLive(session)) return;
   abortSessionWork(session);
+  clearPendingPoll(session);
   retireLoaded(session);
   session.unsubscribeHint?.();
   session.unsubscribeHint = null;
@@ -157,6 +184,7 @@ export function stopChatCard(): void {
     const session = current;
     current = null;
     abortSessionWork(session);
+    clearPendingPoll(session);
     retireLoaded(session);
     session.unsubscribeHint?.();
     session.unsubscribeHint = null;
@@ -189,6 +217,7 @@ export function startChatCard(options: {
     trial: null,
     removedOperation: null,
     undoing: false,
+    pollTimer: null,
     unsubscribeHint: null,
   };
   current = session;
@@ -532,43 +561,6 @@ function maybeStartTrial(session: Session, state: ChatCardState): void {
   void runTrial(session, token, pending);
 }
 
-async function readStateAfterLostReply(session: Session): Promise<ChatCardState | null> {
-  try {
-    return await fetchCardState(session.workspaceId);
-  } catch {
-    return null;
-  }
-}
-
-function shouldRetryUndo(state: ChatCardState | null, revision: number): boolean {
-  return !state || state.revision === revision || !state.card;
-}
-
-async function postUndoOnce(
-  session: Session,
-  body: { workspaceId: string; revision: number; requestId: string },
-): Promise<Settled> {
-  try {
-    return { state: await postCardValue<ChatCardState>("undo", body) };
-  } catch (error) {
-    if (isForbidden(error)) throw error;
-    return { error };
-  }
-}
-
-async function requestUndo(
-  session: Session,
-  body: { workspaceId: string; revision: number; requestId: string },
-): Promise<ChatCardState | null> {
-  const first = await postUndoOnce(session, body);
-  if (first.state) return first.state;
-  const after = await readStateAfterLostReply(session);
-  if (after && !shouldRetryUndo(after, body.revision)) return after;
-  const second = await postUndoOnce(session, body);
-  if (second.state) return second.state;
-  return readStateAfterLostReply(session);
-}
-
 export async function undoChatCard(): Promise<void> {
   const session = current;
   if (
@@ -587,17 +579,13 @@ export async function undoChatCard(): Promise<void> {
     revision: session.state.revision,
     requestId: generateUUID(),
   };
-  let next: ChatCardState | null = null;
-  try {
-    next = await requestUndo(session, body);
-  } catch (_error) {
-    if (!isCurrentToken(session, token)) return;
-    if (isForbidden(_error)) {
-      loseAccess(session);
-      return;
-    }
-  }
+  const result = await requestUndo(session.workspaceId, body);
   if (!isCurrentToken(session, token)) return;
+  if (result.forbidden) {
+    loseAccess(session);
+    return;
+  }
+  const next = result.state;
   session.undoing = false;
   if (next) {
     applyServerState(session, next);
