@@ -1,17 +1,26 @@
 "use client";
 
-import { useSyncExternalStore, type ComponentType } from "react";
+import { useSyncExternalStore } from "react";
 import type { StoreApi } from "zustand";
 import { ApiError } from "@/lib/api/client";
 import { generateUUID } from "@/lib/utils";
 import type { AppState } from "@/lib/state/store";
 import { buildHostApi } from "./host-api";
-import { ReviewedPluginLoadError, unloadPlugin, type PluginHostFactory } from "./host";
+import { ReviewedPluginLoadError, unloadPlugin } from "./host";
 import { renderOffscreenOnce } from "./chat-card-preview";
 import { startReviewedModule } from "./chat-card-module";
 import { fetchCardEntry, fetchCardModule, fetchCardState, postCardValue } from "./chat-card-api";
 import { TrialConfirmError, confirmTrialChange } from "./chat-card-confirm";
 import { requestUndo } from "./chat-card-undo";
+import { requestRemove, type RemoveResult } from "./chat-card-remove";
+import type {
+  BridgeClient,
+  Claim,
+  ModuleLoad,
+  Session,
+  TrialRun,
+  TrialStep,
+} from "./chat-card-session";
 import { requestCardApproval } from "./chat-card-approval";
 import { focusHomeComposer } from "./chat-card-focus";
 import {
@@ -33,48 +42,6 @@ export type {
   ChatCardState,
   ChatCardVersion,
 } from "./chat-card-types";
-
-type Claim = { operation: string; handle: string; target: ChatCardVersion };
-type ModuleLoad = { id: string; digest: string; token: number; abort: AbortController };
-type TrialRun = {
-  operation: string;
-  kind: "apply" | "rollback";
-  target: ChatCardVersion;
-  handle?: string;
-  stage: "claiming" | "starting" | "confirming";
-  abort: AbortController;
-};
-type LoadedModule = { id: string; digest: string; component: ComponentType };
-type TrialStep = {
-  token: number;
-  trial: TrialRun;
-  claim: Claim;
-  entry: Response;
-  target: ChatCardVersion;
-};
-type Session = {
-  token: number;
-  workspaceId: string;
-  hostFactory: PluginHostFactory;
-  connected: boolean;
-  fetchFailed: boolean;
-  state: ChatCardState | null;
-  stateRequest: number;
-  refreshing: boolean;
-  refreshQueued: boolean;
-  component: ComponentType | null;
-  loaded: LoadedModule | null;
-  moduleLoad: ModuleLoad | null;
-  moduleFailure: ChatCardFailure | null;
-  attemptedTitle: string | null;
-  trial: TrialRun | null;
-  removedOperation: string | null;
-  undoing: boolean;
-  answering: boolean;
-  pollTimer: ReturnType<typeof setTimeout> | null;
-  unsubscribeHint: (() => void) | null;
-};
-type BridgeClient = { on(event: string, handler: () => void): () => void } | null;
 
 const CARD_EVENT = "plugin.chat_card_changed";
 const PENDING_POLL_MS = 30_000;
@@ -216,6 +183,7 @@ export function startChatCard(options: {
     trial: null,
     removedOperation: null,
     undoing: false,
+    removing: false,
     answering: false,
     pollTimer: null,
     unsubscribeHint: null,
@@ -325,8 +293,27 @@ function syncCardModule(
   if (changed || session.moduleFailure || !session.component) ensureLiveModule(session, card);
 }
 
+function syncRemoved(session: Session, previous: ChatCardState | null, next: ChatCardState): void {
+  if (next.card || next.pending || next.last?.status !== "removed") {
+    session.removedOperation = null;
+    return;
+  }
+  if (!previous) {
+    session.removedOperation = null;
+    return;
+  }
+  const sameRemoved =
+    !previous.card &&
+    !previous.pending &&
+    previous.last?.status === "removed" &&
+    previous.last.operation === next.last?.operation;
+  if (sameRemoved) return;
+  session.removedOperation = next.last?.operation ?? null;
+}
+
 function applyServerState(session: Session, next: ChatCardState): void {
   const previous = session.state;
+  syncRemoved(session, previous, next);
   session.state = next;
   syncPending(session, next);
   syncCardModule(session, previous, next);
@@ -527,8 +514,8 @@ function maybeStartTrial(session: Session, state: ChatCardState): void {
 
 function applyUndoResult(session: Session, next: ChatCardState): boolean {
   applyServerState(session, next);
-  const removed = !next.card && next.last?.status === "removed";
-  if (removed && next.last) session.removedOperation = next.last.operation;
+  const removed = !next.card && !next.pending && next.last?.status === "removed";
+  if (removed) session.removedOperation = null;
   publishSession(session);
   if (!removed) return false;
   focusHomeComposer();
@@ -540,9 +527,9 @@ export async function undoChatCard(): Promise<void> {
   if (
     !session ||
     !session.connected ||
-    !session.state?.card ||
-    !session.state.canUndo ||
-    session.undoing
+    !session.state?.canUndo ||
+    session.undoing ||
+    session.removing
   )
     return;
   session.undoing = true;
@@ -569,6 +556,47 @@ export async function undoChatCard(): Promise<void> {
   }
   publishSession(session);
   void refreshChatCard();
+}
+
+function removeSelection(session: Session): { id: string; revision: number } | null {
+  const state = session.state;
+  const id = state?.card?.id ?? state?.pending?.target.id;
+  if (!state || !id) return null;
+  return { id, revision: state.revision };
+}
+
+function finishRemove(session: Session, result: RemoveResult): void {
+  session.removing = false;
+  if (result.forbidden) {
+    loseAccess(session);
+    return;
+  }
+  const next = result.state;
+  if (!next) {
+    publishSession(session);
+    void refreshChatCard();
+    return;
+  }
+  applyServerState(session, next);
+  publishSession(session);
+  maybeStartTrial(session, next);
+  if (!next.pending) void refreshChatCard();
+}
+
+export async function removeChatCard(): Promise<void> {
+  const session = current;
+  const selection = session ? removeSelection(session) : null;
+  if (!session || !session.connected || !selection || session.removing || session.undoing) return;
+  session.removing = true;
+  publishSession(session);
+  const token = session.token;
+  const result = await requestRemove(session.workspaceId, {
+    workspaceId: session.workspaceId,
+    ...selection,
+    requestId: generateUUID(),
+  });
+  if (!isCurrentToken(session, token)) return;
+  finishRemove(session, result);
 }
 
 async function answerChatCard(decision: "allow" | "decline"): Promise<void> {
@@ -601,9 +629,8 @@ export const declineChatCard = (): Promise<void> => answerChatCard("decline");
 
 export function dismissRemovedCard(): void {
   const session = current;
-  const last = session?.state?.last;
-  if (!session || !last) return;
-  session.removedOperation = last.operation;
+  if (!session) return;
+  session.removedOperation = null;
   publishSession(session);
 }
 

@@ -2,9 +2,15 @@
 
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { IconArrowLeft } from "@tabler/icons-react";
+import { IconArrowLeft, IconDots } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@kandev/ui/dropdown-menu";
 import { cn } from "@kandev/ui/utils";
 import type { ChatCardSnapshot } from "@/lib/plugins/chat-card";
 import { PluginActionSurfaceProvider } from "./plugin-action-surface";
@@ -16,6 +22,7 @@ export type ChatCardPanelVariant = "desktop" | "phone" | "phone-full";
 export type ChatCardPanelProps = {
   snapshot: ChatCardSnapshot;
   onUndo: () => void;
+  onRemove: () => void;
   onRetry: () => void;
   onAllow: () => void;
   onDecline: () => void;
@@ -26,19 +33,57 @@ export type ChatCardPanelProps = {
 
 const TEXT = "text-sm text-muted-foreground";
 
-function UndoButton({ snapshot, onUndo }: { snapshot: ChatCardSnapshot; onUndo: () => void }) {
+function canShowMenu(snapshot: ChatCardSnapshot): boolean {
+  return Boolean(snapshot.card || snapshot.state?.pending);
+}
+
+function CardActionsMenu({
+  snapshot,
+  touch,
+  onUndo,
+  onRemove,
+}: {
+  snapshot: ChatCardSnapshot;
+  touch: boolean;
+  onUndo: () => void;
+  onRemove: () => void;
+}) {
   const { t } = useTranslation("plugins");
-  if (!snapshot.canUndo) return null;
+  if (!canShowMenu(snapshot)) return null;
+  const itemClass = touch ? "min-h-11" : "min-h-8";
   return (
-    <Button
-      type="button"
-      variant="outline"
-      disabled={snapshot.undoing}
-      onClick={onUndo}
-      className="shrink-0"
-    >
-      {t("chatCardUndo")}
-    </Button>
+    <DropdownMenu modal={touch ? undefined : false}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t("chatCardMenu")}
+          className="size-8 shrink-0 text-muted-foreground"
+        >
+          <IconDots className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-40">
+        {snapshot.canUndo ? (
+          <DropdownMenuItem
+            className={itemClass}
+            disabled={snapshot.undoing || snapshot.removing}
+            onSelect={() => onUndo()}
+          >
+            {t("chatCardUndo")}
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuItem
+          variant="destructive"
+          className={itemClass}
+          disabled={snapshot.phase === "offline" || snapshot.removing || snapshot.undoing}
+          onSelect={() => onRemove()}
+        >
+          {t("chatCardRemove")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -129,14 +174,12 @@ function PanelBody({
   onRetry,
   onAllow,
   onDecline,
-  onBackToChat,
   touch,
 }: {
   snapshot: ChatCardSnapshot;
   onRetry: () => void;
   onAllow: () => void;
   onDecline: () => void;
-  onBackToChat?: () => void;
   touch: boolean;
 }): ReactNode {
   const { t } = useTranslation("plugins");
@@ -189,14 +232,6 @@ function PanelBody({
           action={{ label: t("chatCardRetry"), onClick: onRetry }}
         />
       );
-    case "removed":
-      return (
-        <ShortState
-          text={t("chatCardRemoved")}
-          role="status"
-          action={{ label: t("chatCardBackToChat"), onClick: onBackToChat ?? onRetry }}
-        />
-      );
     case "failed":
       return <FailedText canUndo={snapshot.canUndo} onRetry={onRetry} />;
     default:
@@ -208,29 +243,134 @@ function panelTitle(snapshot: ChatCardSnapshot): string | null {
   return snapshot.title;
 }
 
-function canShowUndo(snapshot: ChatCardSnapshot): boolean {
-  return (
-    snapshot.phase !== "approval" &&
-    snapshot.canUndo &&
-    (snapshot.phase === "live" || snapshot.phase === "failed")
-  );
-}
-
 function PanelHeaderActions({
   snapshot,
   variant,
   onUndo,
+  onRemove,
   onRetry,
 }: {
   snapshot: ChatCardSnapshot;
   variant: ChatCardPanelVariant;
   onUndo: () => void;
+  onRemove: () => void;
   onRetry: () => void;
 }) {
   return (
     <div className="flex shrink-0 items-center gap-1">
       {variant === "desktop" ? <ChatCardExpand snapshot={snapshot} onRetry={onRetry} /> : null}
-      {canShowUndo(snapshot) ? <UndoButton snapshot={snapshot} onUndo={onUndo} /> : null}
+      <CardActionsMenu
+        snapshot={snapshot}
+        touch={variant !== "desktop"}
+        onUndo={onUndo}
+        onRemove={onRemove}
+      />
+    </div>
+  );
+}
+
+function RemovedRow({
+  snapshot,
+  touch,
+  onUndo,
+  onBackToChat,
+  onRetry,
+}: {
+  snapshot: ChatCardSnapshot;
+  touch: boolean;
+  onUndo: () => void;
+  onBackToChat?: () => void;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation("plugins");
+  const buttonClass = cn(touch && "min-h-11");
+  return (
+    <Card
+      data-testid="chat-card-panel"
+      data-variant="removed"
+      role="region"
+      aria-label={t("chatCardLabel")}
+      className="w-full min-w-0"
+    >
+      <CardContent className="flex min-h-8 flex-row items-center justify-between gap-3">
+        <p role="status" className={TEXT}>
+          {t("chatCardRemoved")}
+        </p>
+        {snapshot.canUndo ? (
+          <Button
+            type="button"
+            variant="outline"
+            className={buttonClass}
+            disabled={snapshot.undoing}
+            onClick={onUndo}
+          >
+            {t("chatCardUndo")}
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            className={buttonClass}
+            onClick={onBackToChat ?? onRetry}
+          >
+            {t("chatCardBackToChat")}
+          </Button>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function PhoneFullPanel({
+  snapshot,
+  title,
+  onUndo,
+  onRemove,
+  onRetry,
+  onAllow,
+  onDecline,
+  onBack,
+}: Omit<ChatCardPanelProps, "variant" | "onBackToChat"> & { title: string | null }) {
+  const { t } = useTranslation("plugins");
+  return (
+    <div
+      data-testid="chat-card-panel"
+      data-variant="phone-full"
+      role="region"
+      aria-label={t("chatCardLabel")}
+      className="flex w-full min-w-0 flex-col gap-3 px-4"
+    >
+      <div className="flex min-h-8 items-center gap-2">
+        {onBack ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t("chatCardBack")}
+            onClick={onBack}
+            className="shrink-0"
+          >
+            <IconArrowLeft className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        ) : null}
+        {title ? (
+          <CardTitle className="min-w-0 flex-1 truncate text-sm font-medium">{title}</CardTitle>
+        ) : (
+          <span className="flex-1" />
+        )}
+        <CardActionsMenu snapshot={snapshot} touch onUndo={onUndo} onRemove={onRemove} />
+      </div>
+      <div className="flex min-w-0 flex-col gap-3">
+        <PluginActionSurfaceProvider value={{ surface: "composer", presentation: "mobile" }}>
+          <PanelBody
+            snapshot={snapshot}
+            onRetry={onRetry}
+            onAllow={onAllow}
+            onDecline={onDecline}
+            touch
+          />
+        </PluginActionSurfaceProvider>
+      </div>
     </div>
   );
 }
@@ -238,6 +378,7 @@ function PanelHeaderActions({
 export function ChatCardPanel({
   snapshot,
   onUndo,
+  onRemove,
   onRetry,
   onAllow,
   onDecline,
@@ -248,52 +389,33 @@ export function ChatCardPanel({
   const { t } = useTranslation("plugins");
   const touch = variant !== "desktop";
   const title = panelTitle(snapshot);
-  const showUndo = canShowUndo(snapshot);
-  if (variant === "phone-full") {
+  if (snapshot.phase === "removed") {
     return (
-      <div
-        data-testid="chat-card-panel"
-        data-variant="phone-full"
-        role="region"
-        aria-label={t("chatCardLabel")}
-        className="flex w-full min-w-0 flex-col gap-3 px-4"
-      >
-        <div className="flex min-h-8 items-center gap-2">
-          {onBack ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={t("chatCardBack")}
-              onClick={onBack}
-              className="shrink-0"
-            >
-              <IconArrowLeft className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          ) : null}
-          {title ? (
-            <CardTitle className="min-w-0 flex-1 truncate text-sm font-medium">{title}</CardTitle>
-          ) : (
-            <span className="flex-1" />
-          )}
-          {showUndo ? <UndoButton snapshot={snapshot} onUndo={onUndo} /> : null}
-        </div>
-        <div className="flex min-w-0 flex-col gap-3">
-          <PluginActionSurfaceProvider value={{ surface: "composer", presentation: "mobile" }}>
-            <PanelBody
-              snapshot={snapshot}
-              onRetry={onRetry}
-              onAllow={onAllow}
-              onDecline={onDecline}
-              onBackToChat={onBackToChat}
-              touch={touch}
-            />
-          </PluginActionSurfaceProvider>
-        </div>
-      </div>
+      <RemovedRow
+        snapshot={snapshot}
+        touch={touch}
+        onUndo={onUndo}
+        onBackToChat={onBackToChat}
+        onRetry={onRetry}
+      />
     );
   }
-  const header = title;
+  if (variant === "phone-full") {
+    return (
+      <PhoneFullPanel
+        snapshot={snapshot}
+        title={title}
+        onUndo={onUndo}
+        onRemove={onRemove}
+        onRetry={onRetry}
+        onAllow={onAllow}
+        onDecline={onDecline}
+        onBack={onBack}
+      />
+    );
+  }
+  const showMenu = canShowMenu(snapshot);
+  const showHeader = Boolean(title) || showMenu;
   return (
     <Card
       data-testid="chat-card-panel"
@@ -302,7 +424,7 @@ export function ChatCardPanel({
       aria-label={t("chatCardLabel")}
       className="w-full min-w-0"
     >
-      {header ? (
+      {showHeader ? (
         <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             {title ? (
@@ -313,11 +435,12 @@ export function ChatCardPanel({
             snapshot={snapshot}
             variant={variant}
             onUndo={onUndo}
+            onRemove={onRemove}
             onRetry={onRetry}
           />
         </CardHeader>
       ) : null}
-      <CardContent className={cn("flex min-w-0 flex-col gap-3", !header && "pt-0")}>
+      <CardContent className={cn("flex min-w-0 flex-col gap-3", !showHeader && "pt-0")}>
         <PluginActionSurfaceProvider
           value={{ surface: "composer", presentation: touch ? "mobile" : "desktop" }}
         >
@@ -326,7 +449,6 @@ export function ChatCardPanel({
             onRetry={onRetry}
             onAllow={onAllow}
             onDecline={onDecline}
-            onBackToChat={onBackToChat}
             touch={touch}
           />
         </PluginActionSurfaceProvider>
