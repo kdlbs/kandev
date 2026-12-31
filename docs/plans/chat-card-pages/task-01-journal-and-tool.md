@@ -96,3 +96,5 @@ Verified:
 Follow-up fix: `POST /api/plugins/chat-card/v1/page` now requires the `page` boolean; a missing or null field returns 400 and changes nothing (`TestCardHandlersPageRouteRequiresPageField`, with `cardRequest.Page` as `*bool` checked in `cardPage`). The other routes are unchanged. Verified with `go test -trimpath -tags fts5 ./internal/plugins -run 'TestCard' -count=1` -> ok (10.976s).
 
 No web code, approval, data gate, recipe or checker changes. No known unfinished items in this work order.
+
+**Open (31 December 2026, 07:42 UTC).** Several cards (task 09) is getting journal changes that had not landed: keep a declined, failed or expired new card visible to the agent and bound those leftovers; stop an unknown draft id from replacing the only live card; refuse an empty id when several cards match. Merge them when they land and rerun the focused tests. Then check that setting a page on a never-live entry that was only declined is refused, and that Undo of a page works with several cards. Today such an entry loses its page flag on save, and no test covers asking for a page on it.
