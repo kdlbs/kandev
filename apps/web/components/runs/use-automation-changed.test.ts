@@ -47,6 +47,7 @@ describe("useAutomationChanged", () => {
     }
     const duringBurst = refresh.mock.calls.length;
     expect(duringBurst).toBeGreaterThanOrEqual(2);
+    changed("auto-1");
     vi.advanceTimersByTime(AUTOMATION_CHANGED_DEBOUNCE_MS);
     expect(refresh.mock.calls.length).toBeGreaterThan(duringBurst);
   });

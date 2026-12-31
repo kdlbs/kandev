@@ -49,21 +49,25 @@ export function invalidateMaintenanceProgressQueries(queryClient: QueryClient): 
     refetching: false,
     promise: Promise.resolve(),
   };
-  state.promise = (async () => {
-    do {
-      state.repeated = false;
-      await queryClient.cancelQueries({ queryKey: MAINTENANCE_PROGRESS_QUERY_KEY_PREFIX });
-      state.refetching = true;
-      await queryClient.invalidateQueries({
-        queryKey: MAINTENANCE_PROGRESS_QUERY_KEY_PREFIX,
-        refetchType: "active",
-      });
-      state.refetching = false;
-    } while (state.repeated);
-  })().finally(() => {
-    if (pendingInvalidations.get(queryClient) === state) pendingInvalidations.delete(queryClient);
-  });
+  // Registered before the pass starts, so the pass always finds its own entry to clear.
   pendingInvalidations.set(queryClient, state);
+  state.promise = (async () => {
+    try {
+      do {
+        state.repeated = false;
+        await queryClient.cancelQueries({ queryKey: MAINTENANCE_PROGRESS_QUERY_KEY_PREFIX });
+        state.refetching = true;
+        await queryClient.invalidateQueries({
+          queryKey: MAINTENANCE_PROGRESS_QUERY_KEY_PREFIX,
+          refetchType: "active",
+        });
+        state.refetching = false;
+      } while (state.repeated);
+    } finally {
+      // Removed in the same synchronous step that ends the last pass.
+      if (pendingInvalidations.get(queryClient) === state) pendingInvalidations.delete(queryClient);
+    }
+  })();
   return state.promise;
 }
 
