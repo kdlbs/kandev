@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { IconArrowLeft } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { cn } from "@kandev/ui/utils";
@@ -213,7 +214,44 @@ export function ChatCardPanel({
   const touch = variant !== "desktop";
   const title = panelTitle(snapshot);
   const showUndo = snapshot.canUndo && (snapshot.phase === "live" || snapshot.phase === "failed");
-  const header = title || (variant === "phone-full" && onBack);
+  if (variant === "phone-full") {
+    return (
+      <div
+        data-testid="chat-card-panel"
+        data-variant="phone-full"
+        role="region"
+        aria-label={t("chatCardLabel")}
+        className="flex w-full min-w-0 flex-col gap-3 px-4"
+      >
+        <div className="flex min-h-8 items-center gap-2">
+          {onBack ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t("chatCardBack")}
+              onClick={onBack}
+              className="shrink-0"
+            >
+              <IconArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          ) : null}
+          {title ? (
+            <CardTitle className="min-w-0 flex-1 truncate text-sm font-medium">{title}</CardTitle>
+          ) : (
+            <span className="flex-1" />
+          )}
+          {showUndo ? <UndoButton snapshot={snapshot} onUndo={onUndo} touch /> : null}
+        </div>
+        <div className="flex min-w-0 flex-col gap-3">
+          <PluginActionSurfaceProvider value={{ surface: "composer", presentation: "mobile" }}>
+            <PanelBody snapshot={snapshot} onRetry={onRetry} onBackToChat={onBackToChat} touch />
+          </PluginActionSurfaceProvider>
+        </div>
+      </div>
+    );
+  }
+  const header = title;
   return (
     <Card
       data-testid="chat-card-panel"
@@ -225,26 +263,8 @@ export function ChatCardPanel({
       {header ? (
         <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            {variant === "phone-full" && onBack ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={onBack}
-                className={cn("shrink-0 px-2", TOUCH_BUTTON)}
-              >
-                {t("chatCardBack")}
-              </Button>
-            ) : null}
             {title ? (
-              <CardTitle
-                className={cn(
-                  "min-w-0 truncate font-medium",
-                  variant === "phone-full" ? "text-base" : "text-sm",
-                )}
-              >
-                {title}
-              </CardTitle>
+              <CardTitle className="min-w-0 truncate text-sm font-medium">{title}</CardTitle>
             ) : null}
           </div>
           {showUndo ? <UndoButton snapshot={snapshot} onUndo={onUndo} touch={touch} /> : null}

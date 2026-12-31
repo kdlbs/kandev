@@ -114,7 +114,7 @@ function CompactColumn({
         {body}
         <div
           data-testid="chat-card-full-view"
-          className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-background px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
+          className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-background pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
         >
           <ChatCardPanel
             snapshot={snapshot}
