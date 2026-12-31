@@ -82,6 +82,7 @@ describe("ChatCardHomeColumn", () => {
     expect(screen.getByRole("button", { name: "Undo" })).not.toBeNull();
     expect(screen.getByTestId("chat-card-side").className).toContain("w-80");
     expect(screen.queryByTestId("chat-card-row")).toBeNull();
+    expect(document.querySelector("[data-home-column]")?.className).toContain("@container");
     const wrapper = document.querySelector("[data-home-column] .max-w-\\[63\\.5rem\\]");
     expect(wrapper?.className).toContain("gap-6");
     expect(wrapper?.querySelector(".max-w-2xl")).not.toBeNull();
@@ -95,7 +96,7 @@ describe("ChatCardHomeColumn", () => {
     expect(screen.getByTestId("chat-body")).not.toBeNull();
     expect(screen.queryByTestId("card-body")).toBeNull();
     expect(screen.getByTestId("chat-card-row")).not.toBeNull();
-    expect(document.querySelector("[data-home-column]")?.className).toContain("max-w-2xl");
+    expect(document.querySelector("[data-home-column] .max-w-2xl")).not.toBeNull();
   });
 
   it("opens the phone title row as a full view with Back and Undo", () => {

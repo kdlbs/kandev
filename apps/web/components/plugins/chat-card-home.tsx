@@ -37,13 +37,14 @@ type ChatCardHomeColumnProps = {
   recent: ReactNode;
 };
 
-function useWideContainer(ref: RefObject<HTMLDivElement | null>): boolean {
+function useWideContainer(ref: RefObject<HTMLDivElement | null>, active: boolean): boolean {
   const [wide, setWide] = useState(false);
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const update = () => setWide(element.clientWidth >= WIDE_MIN_WIDTH);
+    const update = () => setWide(active && element.clientWidth >= WIDE_MIN_WIDTH);
     update();
+    if (!active) return;
     if (typeof ResizeObserver === "undefined") {
       window.addEventListener("resize", update);
       return () => window.removeEventListener("resize", update);
@@ -51,7 +52,7 @@ function useWideContainer(ref: RefObject<HTMLDivElement | null>): boolean {
     const observer = new ResizeObserver(update);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [ref]);
+  }, [ref, active]);
   return wide;
 }
 
@@ -78,8 +79,7 @@ type CardActions = {
   onBackToChat: () => void;
 };
 
-function CompactColumn({
-  columnRef,
+function CompactContent({
   snapshot,
   liveId,
   isMobile,
@@ -90,7 +90,6 @@ function CompactColumn({
   recent,
   actions,
 }: {
-  columnRef: RefObject<HTMLDivElement | null>;
   snapshot: ChatCardSnapshot;
   liveId: string | null;
   isMobile: boolean;
@@ -103,7 +102,7 @@ function CompactColumn({
 }) {
   if (liveId !== null && openCardId === liveId) {
     return (
-      <div ref={columnRef} data-home-column="" className={HOME_COLUMN}>
+      <div className="relative mx-auto w-full max-w-2xl">
         {body}
         <div
           data-testid="chat-card-full-view"
@@ -122,7 +121,7 @@ function CompactColumn({
     );
   }
   return (
-    <div ref={columnRef} data-home-column="" className={HOME_COLUMN}>
+    <div className="relative mx-auto w-full max-w-2xl">
       {body}
       <div className="mt-6">
         {liveId !== null ? (
@@ -142,15 +141,13 @@ function CompactColumn({
   );
 }
 
-function WideColumn({
-  columnRef,
+function WideContent({
   snapshot,
   keyboardOpen,
   body,
   recent,
   actions,
 }: {
-  columnRef: RefObject<HTMLDivElement | null>;
   snapshot: ChatCardSnapshot;
   keyboardOpen: boolean;
   body: ReactNode;
@@ -158,21 +155,19 @@ function WideColumn({
   actions: CardActions;
 }) {
   return (
-    <div ref={columnRef} data-home-column="" className={cn(HOME_COLUMN_ROOT, "@container")}>
-      <div className="mx-auto flex w-full max-w-[63.5rem] items-start justify-center gap-6">
-        <div className="relative w-full max-w-2xl min-w-0 shrink-0">
-          {body}
-          {!keyboardOpen && <div className={RECENT_POSITION}>{recent}</div>}
-        </div>
-        <div className="w-80 shrink-0" data-testid="chat-card-side">
-          <ChatCardPanel
-            snapshot={snapshot}
-            variant="desktop"
-            onUndo={actions.onUndo}
-            onRetry={actions.onRetry}
-            onBackToChat={actions.onBackToChat}
-          />
-        </div>
+    <div className="mx-auto flex w-full max-w-[63.5rem] items-start justify-center gap-6">
+      <div className="relative w-full max-w-2xl min-w-0 shrink-0">
+        {body}
+        {!keyboardOpen && <div className={RECENT_POSITION}>{recent}</div>}
+      </div>
+      <div className="w-80 shrink-0" data-testid="chat-card-side">
+        <ChatCardPanel
+          snapshot={snapshot}
+          variant="desktop"
+          onUndo={actions.onUndo}
+          onRetry={actions.onRetry}
+          onBackToChat={actions.onBackToChat}
+        />
       </div>
     </div>
   );
@@ -188,12 +183,12 @@ export function ChatCardHomeColumn({
 }: ChatCardHomeColumnProps) {
   const snapshot = useChatCard();
   const { isMobile } = useResponsiveBreakpoint();
-  const wide = useWideContainer(columnRef);
+  const owned = snapshot.workspaceId === null || snapshot.workspaceId === workspaceId;
+  const active = owned && snapshot.phase !== "empty";
+  const wide = useWideContainer(columnRef, active);
   const compact = isMobile || !wide;
   const [openCardId, setOpenCardId] = useState<string | null>(null);
   const wasActive = useRef(false);
-  const owned = snapshot.workspaceId === null || snapshot.workspaceId === workspaceId;
-  const active = owned && snapshot.phase !== "empty";
   const liveId = snapshot.phase === "live" ? (snapshot.card?.id ?? null) : null;
   useEffect(() => {
     if (!compact || snapshot.phase !== "live") setOpenCardId(null);
@@ -202,14 +197,6 @@ export function ChatCardHomeColumn({
     if (wasActive.current && !active) focusHomeComposer();
     wasActive.current = active;
   }, [active]);
-  if (!active) {
-    return (
-      <div ref={columnRef} data-home-column="" className={HOME_COLUMN}>
-        {body}
-        {!keyboardOpen && <div className={RECENT_POSITION}>{recent}</div>}
-      </div>
-    );
-  }
   const actions: CardActions = {
     onUndo: () => void undoChatCard(),
     onRetry: () => retryChatCard(),
@@ -218,10 +205,17 @@ export function ChatCardHomeColumn({
       focusHomeComposer();
     },
   };
-  if (compact) {
-    return (
-      <CompactColumn
-        columnRef={columnRef}
+  let content: ReactNode;
+  if (!active) {
+    content = (
+      <>
+        {body}
+        {!keyboardOpen && <div className={RECENT_POSITION}>{recent}</div>}
+      </>
+    );
+  } else if (compact) {
+    content = (
+      <CompactContent
         snapshot={snapshot}
         liveId={liveId}
         isMobile={isMobile}
@@ -233,15 +227,24 @@ export function ChatCardHomeColumn({
         actions={actions}
       />
     );
+  } else {
+    content = (
+      <WideContent
+        snapshot={snapshot}
+        keyboardOpen={keyboardOpen}
+        body={body}
+        recent={recent}
+        actions={actions}
+      />
+    );
   }
   return (
-    <WideColumn
-      columnRef={columnRef}
-      snapshot={snapshot}
-      keyboardOpen={keyboardOpen}
-      body={body}
-      recent={recent}
-      actions={actions}
-    />
+    <div
+      ref={columnRef}
+      data-home-column=""
+      className={active ? cn(HOME_COLUMN_ROOT, "@container") : HOME_COLUMN}
+    >
+      {content}
+    </div>
   );
 }
