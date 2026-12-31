@@ -74,7 +74,9 @@ A recorder in internal/system/metrics receives host, execution and session readi
 
 The cache is an in-process LRU with no database table and no file. Entries older than 15 minutes are dropped on read and when a source is added. Deleting a session evicts its entries. A restart starts empty.
 
-The reply that adds interest (`system.metrics.subscribe` for the host, `system.resources.replace` for newly authorized sessions) carries the source's history once. Session history passes the same authorization as live frames. The browser seeds its typed arrays before live samples, drops duplicates by time and keeps gaps. Its limits stay: one host plus ten LRU sources, 900 points each, 120 detail points.
+The reply that adds interest (`system.metrics.subscribe` for the host, `system.resources.replace` for newly authorized sessions) carries the source's history once. Its interval is the widest expected spacing: the slowest sampling interval in the window, and at least one 5 s slot, so a faster rate while inspecting does not turn earlier samples into gaps. When merging, the browser keeps the gaps already decided between stored readings. Session history passes the same authorization as live frames. The browser seeds its typed arrays before live samples, drops duplicates by time and keeps gaps. Each source keeps 900 points, plus 120 detail points in total.
+
+The browser keeps session history for exactly the sessions in its current resource demand, with no separate count limit. When a session leaves the demand, the browser drops its history; the reply that adds it again restores the retained window. Releasing and taking the same session within one demand update drops nothing. A disconnect alone drops nothing. The first live reading of a new execution drops that session's earlier executions. Machine readings of executions keep their own ten-source LRU, so they never displace session history.
 
 A sample time that is zero or missing falls back to the snapshot time. Host sources carry a real observation time.
 

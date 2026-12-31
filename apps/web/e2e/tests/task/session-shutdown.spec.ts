@@ -362,7 +362,7 @@ test("reconciles a lost delete reply once and selects the surviving session", as
   expect(wire.requestCount("session.delete")).toBe(1);
   await testPage.screenshot({ path: test.info().outputPath("desktop-lost-delete-reconciled.png") });
 
-  await testPage.goto(`/t/${fixture.task.id}`);
+  await testPage.goto(`/t/${fixture.task.id}?sessionId=${promoted!.id}`);
   await session.waitForLoad();
   await expect(session.sessionTabBySessionId(fixture.deletableId)).toHaveCount(0);
   await expect(session.activeChat()).toHaveAttribute("data-session-id", promoted!.id);

@@ -20,6 +20,7 @@ import {
   waitForTaskUnreadSummary,
 } from "../../helpers/unread-divider";
 import { expectTabletConversationRoute } from "../../helpers/session-route-admission";
+import { rememberSessionForEntry } from "../../helpers/session-entry";
 import {
   expectTabletDraftDuringRestore,
   expectTabletWorkflowFocus,
@@ -151,6 +152,7 @@ test.describe("Task unread dot", () => {
       agent_tab_close_behavior: "hide_panel",
     });
     const seeded = await seedFailedSiblingTask(apiClient, seedData, "Failed sibling");
+    await rememberSessionForEntry(testPage, seeded.taskId, seeded.primarySessionId);
     const unreadIds = () => taskUnreadSessionIds(apiClient, seedData.workspaceId, seeded.taskId);
     const failedState = () => sessionReadState(apiClient, seeded.failedSessionId);
     await expect
@@ -267,6 +269,7 @@ test.describe("Task unread dot", () => {
       backend.tmpDir,
       "Failed resume",
     );
+    await rememberSessionForEntry(testPage, seeded.taskId, seeded.failingSessionId);
     try {
       const unreadIds = () => taskUnreadSessionIds(apiClient, seedData.workspaceId, seeded.taskId);
       const failingState = () => sessionReadState(apiClient, seeded.failingSessionId);

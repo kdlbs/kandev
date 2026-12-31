@@ -4,6 +4,7 @@ import type { Page, TestInfo } from "@playwright/test";
 import { expect, type SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import { rememberSessionForEntry } from "../../helpers/session-entry";
 import { SessionPage } from "../../pages/session-page";
 import {
   createWorkflowPromptGateWrapper,
@@ -273,6 +274,7 @@ export async function runWorkflowSessionSwitchScenario(options: {
     scenario.sourceSessionId,
     scenario.secondarySessionId,
   ]);
+  await rememberSessionForEntry(page, scenario.task.id, scenario.sourceSessionId);
   await page.goto(`/t/${scenario.task.id}`);
   const session = new SessionPage(page);
   await session.waitForLoad();
@@ -392,6 +394,7 @@ export async function runWorkflowSessionPreSubmissionFailureScenario(options: {
   });
   await apiClient.deleteSecret(secret.id, undefined, { force: true });
   await installWorkflowFocusRowObserver(page);
+  await rememberSessionForEntry(page, scenario.task.id, scenario.sourceSessionId);
   await page.goto(`/t/${scenario.task.id}`);
   const session = new SessionPage(page);
   await session.waitForLoad();
@@ -483,6 +486,7 @@ export async function runWorkflowSessionFailureScenario(options: {
     scenario.sourceSessionId,
     scenario.secondarySessionId,
   ]);
+  await rememberSessionForEntry(page, scenario.task.id, scenario.sourceSessionId);
   await page.goto(`/t/${scenario.task.id}`);
   const session = new SessionPage(page);
   await session.waitForLoad();
