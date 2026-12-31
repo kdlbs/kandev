@@ -50,6 +50,12 @@ status row to the transcript. Select **Details** to read Copilot's warning.
 If the call was the pending Kandev question, skip it and send a prompt. For
 another or uncertain call, check its effects before retrying.
 
+A custom answer uses the same submit key as the chat: **Message Submit Key** in
+**Settings > Preferences > Keyboard Shortcuts**. The key saves the answer and opens
+the next question. With Cmd/Ctrl+Enter, Enter adds a line, and the key sends the form
+once every question has an answer. With Enter, press Cmd/Ctrl+Enter or select
+**Submit** to send several answers. Shift+Enter always adds a line.
+
 Questions support links, bold, italic, strikethrough, inline code, paragraphs, and simple lists.
 Select an HTTP or HTTPS reference in question text to open it in another tab.
 Links inside answer choices select the choice.
