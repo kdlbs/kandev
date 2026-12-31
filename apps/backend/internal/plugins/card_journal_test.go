@@ -258,7 +258,7 @@ func TestCardJournalFreshStateCreatesNoJournal(t *testing.T) {
 	author := Author{UserID: "fresh-user", WorkspaceID: "fresh-ws"}
 	state, err := store.State(author)
 	require.NoError(t, err)
-	require.Equal(t, CardState{}, state)
+	require.Equal(t, CardState{Cards: []CardView{}}, state)
 	_, err = os.Stat(store.journalPath(cardOwnerOf(author)))
 	require.ErrorIs(t, err, os.ErrNotExist)
 	_, err = os.Stat(store.legacyRecordPath(cardOwnerOf(author)))

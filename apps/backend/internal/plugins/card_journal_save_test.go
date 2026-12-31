@@ -278,7 +278,9 @@ func TestCardJournalSequenceMovesOnlyWithChatApplyOrRollback(t *testing.T) {
 		requireCardChatState(t, store, author, 1, 1, "chat-fail")
 		failed, err := store.Fail(author, "sess-fail", claim.Operation, claim.Handle, "load")
 		require.NoError(t, err)
-		require.Equal(t, CardStatusFailed, failed.Last.Status)
+		require.Nil(t, failed.Last)
+		require.Len(t, failed.Leftovers, 1)
+		require.Equal(t, CardStatusFailed, failed.Leftovers[0].Last.Status)
 		requireCardChatState(t, store, author, 1, 1, "chat-fail")
 	})
 
@@ -307,7 +309,9 @@ func TestCardJournalSequenceMovesOnlyWithChatApplyOrRollback(t *testing.T) {
 		requireCardChatState(t, declineStore, declineAuthor, 1, 1, "chat-decline")
 		declined, err := declineStore.Decline(declineAuthor, declineApplied.Pending.Operation)
 		require.NoError(t, err)
-		require.Equal(t, CardStatusDeclined, declined.Last.Status)
+		require.Nil(t, declined.Last)
+		require.Len(t, declined.Leftovers, 1)
+		require.Equal(t, CardStatusDeclined, declined.Leftovers[0].Last.Status)
 		requireCardChatState(t, declineStore, declineAuthor, 1, 1, "chat-decline")
 	})
 
@@ -325,7 +329,9 @@ func TestCardJournalSequenceMovesOnlyWithChatApplyOrRollback(t *testing.T) {
 		expired, err := store.State(author)
 		require.NoError(t, err)
 		require.Nil(t, expired.Pending)
-		require.Equal(t, CardStatusExpired, expired.Last.Status)
+		require.Nil(t, expired.Last)
+		require.Len(t, expired.Leftovers, 1)
+		require.Equal(t, CardStatusExpired, expired.Leftovers[0].Last.Status)
 		requireCardChatState(t, store, author, 1, 1, "chat-expiry")
 	})
 }

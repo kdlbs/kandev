@@ -231,7 +231,7 @@ func (r *cardRecord) state() CardState {
 	r.ensureEntries()
 	r.flushSelected()
 	enforceLeftoverLimit(r)
-	var state CardState
+	state := CardState{Cards: []CardView{}}
 	for _, entry := range r.entries {
 		if entryListable(entry) {
 			state.Cards = append(state.Cards, r.entryView(entry))
@@ -251,8 +251,14 @@ func (r *cardRecord) state() CardState {
 			}
 		}
 	}
-	if top < 0 && len(r.entries) > 0 {
-		top = 0
+	if top < 0 {
+		for i, entry := range r.entries {
+			if entryLeftover(entry) || entry.Last == nil || entry.Last.Status != CardStatusRemoved {
+				continue
+			}
+			top = i
+			break
+		}
 	}
 	if top >= 0 {
 		view := r.entryView(r.entries[top])
@@ -359,9 +365,40 @@ func dropEntryApprovals(r *cardRecord, entry cardEntry) {
 	if entry.ID != "" {
 		ids[entry.ID] = true
 	}
+	if entry.Last != nil && entry.Last.ID != "" {
+		ids[entry.Last.ID] = true
+	}
 	for id := range ids {
 		r.Approvals = dropCardApprovals(r.Approvals, id)
 	}
+}
+
+func pruneCardApprovals(r *cardRecord) {
+	ids := map[string]bool{}
+	for _, entry := range r.entries {
+		if entry.Current != nil {
+			ids[entry.Current.DraftID] = true
+		}
+		if entry.Previous != nil {
+			ids[entry.Previous.DraftID] = true
+		}
+		if entry.Pending != nil {
+			ids[entry.Pending.Target.DraftID] = true
+		}
+		if entryEmpty(entry) && entry.ID != "" {
+			ids[entry.ID] = true
+		}
+	}
+	if len(r.Approvals) == 0 {
+		return
+	}
+	kept := r.Approvals[:0]
+	for _, approval := range r.Approvals {
+		if ids[approval.DraftID] {
+			kept = append(kept, approval)
+		}
+	}
+	r.Approvals = kept
 }
 
 func enforceRemovedLimit(r *cardRecord) {

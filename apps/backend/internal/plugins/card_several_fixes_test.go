@@ -260,6 +260,133 @@ func TestCardJournalKeepsStoredIDsForOlderOutcomes(t *testing.T) {
 	require.Equal(t, "removed-id", journal.Cards[1].ID)
 }
 
+func TestCardStateHidesLeftoversFromHomeAndKeepsAgentRetryRevision(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-a", "ws-1", false)
+	candidate := drafts.add(author, "chat-board", 1, "Board", []byte("module-board"))
+	applied := applyCard(t, store, author, "apply-board", candidate.ID, 1, candidate.Digest, 0)
+	claim, _ := claimAndEnter(t, store, author, "sess-1", applied.Pending.Operation)
+	failed, err := store.Fail(author, "sess-1", claim.Operation, claim.Handle, "load")
+	require.NoError(t, err)
+	require.Len(t, failed.Leftovers, 1)
+
+	// Give the never-live entry a nonzero selection revision to prove it is not
+	// copied into the Home compatibility view.
+	store.mu.Lock()
+	record, err := store.load(author)
+	require.NoError(t, err)
+	record.selectEntry(0)
+	record.Revision = 7
+	require.NoError(t, store.save(record))
+	store.mu.Unlock()
+
+	state, err := store.State(author)
+	require.NoError(t, err)
+	require.NotNil(t, state.Cards)
+	require.Empty(t, state.Cards)
+	require.Len(t, state.Leftovers, 1)
+	leftover := state.Leftovers[0]
+	require.Equal(t, candidate.ID, leftover.ID)
+	require.Equal(t, candidate.Title, leftover.Title)
+	require.Equal(t, uint64(7), leftover.Revision)
+	require.Equal(t, CardStatusFailed, leftover.Last.Status)
+	require.Zero(t, state.Revision)
+	require.Nil(t, state.Card)
+	require.Nil(t, state.Last)
+	require.Nil(t, state.Pending)
+	require.False(t, state.CanUndo)
+
+	raw, err := json.Marshal(state)
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"cards":[]`)
+	require.NotContains(t, string(raw), `"cards":null`)
+	require.NotContains(t, string(raw), `"last"`)
+	require.NotContains(t, string(raw), `"pending"`)
+
+	// The agent retries with the leftover row's revision, not top-level Home state.
+	retried := applyCard(t, store, author, "apply-board-again", candidate.ID, 1, candidate.Digest, leftover.Revision)
+	require.NotNil(t, retried.Pending)
+}
+
+func TestCardApprovalDoesNotOutliveItsCard(t *testing.T) {
+	t.Run("a different draft takes over the only empty entry", func(t *testing.T) {
+		drafts := newFakeCardDrafts()
+		store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+		author := cardTestAuthor("user-a", "ws-1", false)
+		old := drafts.addTasks(author, "chat-old", 1, []byte("module-old"))
+		first := applyCard(t, store, author, "apply-old", old.ID, 1, old.Digest, 0)
+		_, err := store.Allow(context.Background(), author, first.Pending.Operation)
+		require.NoError(t, err)
+		claim, _ := claimAndEnter(t, store, author, "sess-1", first.Pending.Operation)
+		failed, err := store.Fail(author, "sess-1", claim.Operation, claim.Handle, "load")
+		require.NoError(t, err)
+		require.Len(t, failed.Leftovers, 1)
+		require.Equal(t, old.ID, failed.Leftovers[0].ID)
+		store.mu.Lock()
+		record, err := store.load(author)
+		require.NoError(t, err)
+		record.selectEntry(0)
+		record.Revision = 7
+		require.NoError(t, store.save(record))
+		store.mu.Unlock()
+		failed, err = store.State(author)
+		require.NoError(t, err)
+
+		newDraft := drafts.addTasks(author, "chat-new", 1, []byte("module-new"))
+		taken := applyCard(t, store, author, "apply-new", newDraft.ID, 1, newDraft.Digest, failed.Leftovers[0].Revision)
+		require.True(t, taken.Pending.NeedsApproval)
+		store.mu.Lock()
+		record, err = store.load(author)
+		require.NoError(t, err)
+		for _, approval := range record.Approvals {
+			require.NotEqual(t, old.ID, approval.DraftID)
+		}
+		store.mu.Unlock()
+
+		declined, err := store.Decline(author, taken.Pending.Operation)
+		require.NoError(t, err)
+		require.Len(t, declined.Leftovers, 1)
+		retriedOld := applyCard(t, store, author, "apply-old-again", old.ID, 1, old.Digest, declined.Leftovers[0].Revision)
+		require.True(t, retriedOld.Pending.NeedsApproval)
+	})
+
+	t.Run("a finally removed first card drops consent", func(t *testing.T) {
+		drafts := newFakeCardDrafts()
+		store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+		author := cardTestAuthor("user-a", "ws-1", false)
+		candidate := drafts.addTasks(author, "chat-board", 1, []byte("module-board"))
+		applied := applyCard(t, store, author, "apply-board", candidate.ID, 1, candidate.Digest, 0)
+		live := allowAndPublish(t, store, author, applied.Pending.Operation)
+		removed, err := store.Rollback(author, CardRollbackRequest{
+			RequestID: "undo-first", ID: candidate.ID, BaseSelection: live.Revision,
+		})
+		require.NoError(t, err)
+		require.Nil(t, removed.Card)
+		store.mu.Lock()
+		record, err := store.load(author)
+		require.NoError(t, err)
+		require.Empty(t, record.Approvals)
+		store.mu.Unlock()
+	})
+
+	t.Run("a removed card retains consent for Undo", func(t *testing.T) {
+		drafts := newFakeCardDrafts()
+		store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+		author := cardTestAuthor("user-a", "ws-1", false)
+		candidate := drafts.addTasks(author, "chat-board", 1, []byte("module-board"))
+		applied := applyCard(t, store, author, "apply-board", candidate.ID, 1, candidate.Digest, 0)
+		live := allowAndPublish(t, store, author, applied.Pending.Operation)
+		removed := removeCard(t, store, author, "remove-board", candidate.ID, live.Revision)
+		restored, err := store.Rollback(author, CardRollbackRequest{
+			RequestID: "undo-remove", ID: candidate.ID, BaseSelection: removed.Revision,
+		})
+		require.NoError(t, err)
+		require.NotNil(t, restored.Pending)
+		require.False(t, restored.Pending.NeedsApproval)
+	})
+}
+
 func TestCardApplySingleEntryFallbackOnlyEmpty(t *testing.T) {
 	t.Run("live entry", func(t *testing.T) {
 		drafts := newFakeCardDrafts()
