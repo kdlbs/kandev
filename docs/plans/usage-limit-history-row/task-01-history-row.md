@@ -501,6 +501,52 @@ before the row assertion; the final full phone run used `E2E_PORT_OFFSET=28`.
     },
     "verdict": "pass",
     "resolution": "Removed a redundant latest-boot condition and reran the focused suite on the QA candidate."
+  },
+  {
+    "id": "continue-after-limit",
+    "attempt": 7,
+    "revision": "a61d1938303030b555adff08c0202001252bfbaf",
+    "digest": "00cd0b8b5fde273c417e6413911a6468183d762db86d21ad78ca4c079ac0c3d6",
+    "commands": [
+      "cd apps/web; E2E_PORT_OFFSET=2 pnpm e2e:run --host --no-build tests/session/provider-quota-recovery.spec.ts",
+      "cd apps/web; E2E_PORT_OFFSET=9 pnpm e2e:run --host --no-build --project mobile-chrome tests/session/mobile-provider-quota-recovery.spec.ts"
+    ],
+    "environment": "Web bundle rebuilt with build:e2e before the runs; CAPTURE_PR_ASSETS=true; inherited KANDEV_* variables unset; fixed free ports.",
+    "observed": "All 4 desktop and 4 phone cases passed. On the phone the sentence fits one line, and Show details and Continue share the next line, aligned with the text. The details stay in the chat bounds, one continue message is sent, the draft stays and Continue is absent afterwards.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-qa-20261231/e2e-desktop-head.log",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-qa-20261231/e2e-phone-head.log",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-qa-20261231/captures/usage-limit-desktop.png",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-qa-20261231/captures/usage-limit-phone-details.png",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-qa-20261231/captures/usage-limit-phone.png",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-qa-20261231/captures/usage-limit-phone-after-continue.png"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-qa-20261231/e2e-desktop-head.log": "e743194d8d24e59b82cebb0af2592f1a435d69b43eeb28c9bca1365042713c0e",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-qa-20261231/e2e-phone-head.log": "36b04bfac1f333fa87f5399ce602e988383eabcbfcd68cb647f020bcc8167aa7",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-qa-20261231/captures/usage-limit-desktop.png": "c5a21e77746ce08f9b96b6a6a2d050ff35f3eac707e2eecf9b73932a944dcba1",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-qa-20261231/captures/usage-limit-phone-details.png": "e13b7fb0ac15caf54469ff4758eb6af89be7100a7b59d0a8d88e6896bfb3a99c",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-qa-20261231/captures/usage-limit-phone.png": "5c136eb693eaf4525b8e87b92f683d9cbfce686b01ae9a4d1955d65f3aba152a",
+      "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-qa-20261231/captures/usage-limit-phone-after-continue.png": "7b74afc26176a5de79d49da74530d735e5addf42a073e04091086bb9b97fed7c"
+    },
+    "verdict": "pass",
+    "resolution": "The captures of the previous attempt were removed from the ignored capture folder before publication. Reran both projects on the committed code and stored the captures in the run folder.",
+    "review": {
+      "desktop": {
+        "capture": "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-qa-20261231/captures/usage-limit-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One sentence, one disclosure and one action on a single line; the open details have no extra control.",
+        "visual_verdict": "pass",
+        "visual": "Matches ui-01: neutral row, right-aligned controls and quoted details inside the chat."
+      },
+      "phone": {
+        "capture": "/home/worker/.kandev/tasks/task-idfc38facc-efc5_7gcew3k6/.kandev-artifacts/runs/usage-limit-qa-20261231/captures/usage-limit-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The sentence reads first, then Show details and Continue on one line below it.",
+        "visual_verdict": "pass",
+        "visual": "Matches ui-02: controls align with the text, targets are at least 44 px and details wrap in the chat."
+      }
+    }
   }
 ]
 ```
