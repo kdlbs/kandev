@@ -47,8 +47,8 @@ for the separate credential boundaries.
 In **Settings > Agents**, find the installed agent on the Kandev server.
 For Claude Code, choose **Sign in** and finish the terminal steps. The login
 dialog stays open. Choose its **Check sign-in** button to run the check, which
-also closes the dialog. To check an existing login again later, choose
-**Check sign-in** from the agent's actions menu.
+also closes the dialog. To check an existing login again later, select
+the **Check sign-in** button on the agent row.
 
 Open-source Kandev includes ChatGPT sign-in by default. For Codex ACP or
 the enabled Codex app server, choose **Sign in**. The dialog starts the
@@ -454,8 +454,8 @@ portable credentials. No provider or account fallback is injected on failure.
 
 ### Claude Code and Codex CLI version and model discovery
 
-Open an agent's actions menu in **Settings > Agents** and select **Runtime
-details**. Under **For new sessions**, you can see which runtime
+In **Settings > Agents**, select the **Runtime details** button on an agent
+row. Under **For new sessions**, you can see which runtime
 Kandev selects. Managed runtimes show the npm package and effective version.
 The Codex ACP entry names the bridge and its package. Unavailable runtime or
 version information appears as unknown.
@@ -659,8 +659,8 @@ Kandev uses the capabilities reported by Pi. Incorrect model metadata in a provi
 
 ### Update Oh My Pi on the Kandev host
 
-On an installed `omp` card, open its actions menu under **Settings > Agents**
-and select **Update omp**.
+On an installed `omp` card under **Settings > Agents**, select the **Update omp**
+button.
 Review the installed version, the result of OMP's own update check, and the
 `omp update` command, then choose **Update runtime** or **Repair runtime**.
 Kandev runs OMP's own updater as the Kandev service user on the host, streams
@@ -719,9 +719,9 @@ row also names Kandev as its owner. Up-to-date, unknown, externally
 managed, and unavailable registrations stay available in separate groups. For
 every other runtime, its details hold the source and ownership information.
 
-**Update {agent name}** (for example **Update omp**) in the agent actions menu, **Manage versions**, and the manager
+The update button on an agent row (for example **Update omp**), **Manage versions**, and the manager
 row all open that agent's details in the same desktop dialog or phone drawer.
-Closing the surface returns focus to the menu button that opened it. Opening a notification fragment does not
+Closing the surface returns focus to the button that opened it. Opening a notification fragment does not
 scroll to another card or open a second overlay.
 
 The update control is available on managed Claude, Codex, OpenCode, Copilot,
@@ -758,7 +758,7 @@ authoritative preview before any update starts. If the check is unavailable,
 the control has no dot but remains usable.
 
 1. Select **Agent runtime updates** from the page actions menu, or select
-   **Update {agent name}** from an agent's actions menu.
+   the update button on an agent row.
 2. Review the current and selected versions.
 3. To choose another stable version or restore the default, select **Change version**.
 4. Select **Update to** for the selected version, or use the action for rollback, repair, or the default.
@@ -783,7 +783,7 @@ Use this action only after you review the shared-data boundary. OpenCode v1 and
 v2 use the same configuration and session data paths.
 
 1. Stop standalone OpenCode v1 processes that use the same session data.
-2. Open the OpenCode update control from its agent actions menu in **Settings > Agents**.
+2. Select the update button on the OpenCode row in **Settings > Agents**.
 3. Select **Upgrade to managed OpenCode v2** and review the package, version, and scope.
 4. Select **Upgrade to managed OpenCode v2** again to start the upgrade.
 5. Keep Kandev open while it installs the package and checks ACP startup.
@@ -2041,7 +2041,7 @@ Only custom TUI agents can be deleted from the agent list. Built-in definitions 
 ## Troubleshooting
 
 - **Agent unavailable after install:** confirm the executable as Kandev's service user, select **Rescan** from the page actions menu, and compare the service `PATH` with your shell.
-- **Login required:** for Claude Code or Codex on the Kandev host, select **Sign in** on the agent row and select **Check sign-in** from its actions menu if Kandev cannot verify the result. For other agents, use the offered login terminal or authenticate as the operating-system user that runs the selected executor. A host login does not authenticate a remote executor.
+- **Login required:** for Claude Code or Codex on the Kandev host, select **Sign in** on the agent row and select the **Check sign-in** button on the row if Kandev cannot verify the result. For other agents, use the offered login terminal or authenticate as the operating-system user that runs the selected executor. A host login does not authenticate a remote executor.
 - **Model, mode, or command probe fails:** authenticate first, refresh discovery, and choose a value advertised by the installed version.
 - **Launch fails after editing flags:** inspect the command preview, remove stale arguments, and correct unmatched quotes or trailing escapes. If a queued automatic launch has an invalid built agent or continue command, Kandev drops that launch instead of retrying it. Correct the profile before starting the task again. Temporary provider or environment failures are not command-validation failures.
 - **Managed npm runtime cannot start:** Retry covers strict `ETARGET` for the exact package or a verified exact dependency, recognized temporary npm errors, an ordinary pre-initialization exit with complete generation-matched evidence of empty stderr, and independently verified missing npm execution manifests. Other permanent or unclassified errors and incomplete evidence do not retry. Kandev confirms cleanup and keeps the selected package and npm trees. A successful repair is reused by later compatible cold launches on the same execution-host storage; a changed user, version, platform, npm configuration, or installer environment falls back to a normal start. If startup still fails, review the card's technical details and verify the service user's npm configuration and registry. Use **Settings > Agents** to prepare another trusted stable version when needed. Do not start with `npm cache clean --force`.

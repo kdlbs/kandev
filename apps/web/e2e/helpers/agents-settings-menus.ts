@@ -66,10 +66,6 @@ export function agentsPageMenuTrigger(page: Page): Locator {
   return page.getByTestId("agents-page-menu-trigger");
 }
 
-export function agentMenuTrigger(page: Page, agentName: string): Locator {
-  return page.getByTestId(`agent-menu-trigger-${agentName}`);
-}
-
 export async function openAgentsPageMenu(page: Page, options?: MenuOpenOptions): Promise<Locator> {
   return openFromTrigger(agentsPageMenuTrigger(page), options);
 }
@@ -83,44 +79,24 @@ export async function selectAgentsPageMenuItem(
   await activateItem(menu, menu.getByTestId(itemTestId), options);
 }
 
-export async function openAgentMenu(
-  page: Page,
-  agentName: string,
-  options?: MenuOpenOptions,
-): Promise<Locator> {
-  return openFromTrigger(agentMenuTrigger(page, agentName), options);
-}
-
-export async function selectAgentMenuItem(
-  page: Page,
-  agentName: string,
-  itemTestId: string,
-  options?: MenuOpenOptions,
-): Promise<void> {
-  const menu = await openAgentMenu(page, agentName, options);
-  await activateItem(menu, menu.getByTestId(itemTestId), options);
-}
-
-export async function openProfileMenu(
-  row: Locator,
-  profileId: string,
-  options?: MenuOpenOptions,
-): Promise<Locator> {
-  return openFromTrigger(row.getByTestId(`profile-actions-menu-${profileId}`), options);
-}
-
-export async function selectProfileMenuItem(
-  row: Locator,
-  profileId: string,
-  itemTestId: string,
-  options?: MenuOpenOptions,
-): Promise<void> {
-  const menu = await openProfileMenu(row, profileId, options);
-  await activateItem(menu, menu.getByTestId(itemTestId), options);
-}
-
 export async function openRuntimeUpdates(page: Page, options?: MenuOpenOptions): Promise<void> {
   await selectAgentsPageMenuItem(page, "runtime-updates-button", options);
+}
+
+export function agentRuntimeInfoButton(page: Page, agentName: string): Locator {
+  return page.getByTestId(`agent-runtime-info-${agentName}`);
+}
+
+async function activateButton(button: Locator, options?: MenuOpenOptions): Promise<void> {
+  await expect(button).toBeVisible();
+  if (options?.keyboard) {
+    await button.focus();
+    await button.press("Enter");
+  } else if (options?.touch) {
+    await button.tap();
+  } else {
+    await button.click();
+  }
 }
 
 export async function openAgentRuntimeDetails(
@@ -128,7 +104,7 @@ export async function openAgentRuntimeDetails(
   agentName: string,
   options?: MenuOpenOptions,
 ): Promise<void> {
-  await selectAgentMenuItem(page, agentName, `agent-runtime-info-${agentName}`, options);
+  await activateButton(agentRuntimeInfoButton(page, agentName), options);
 }
 
 export async function openAgentRuntimeUpdate(
@@ -136,5 +112,5 @@ export async function openAgentRuntimeUpdate(
   agentName: string,
   options?: MenuOpenOptions,
 ): Promise<void> {
-  await selectAgentMenuItem(page, agentName, `agent-update-trigger-${agentName}`, options);
+  await activateButton(page.getByTestId(`agent-update-trigger-${agentName}`), options);
 }

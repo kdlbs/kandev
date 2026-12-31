@@ -202,9 +202,21 @@ function advertisedModelIDs(availableAgents: AvailableAgent[], agentName: string
   return agent?.model_config?.available_models?.map((m) => m.id) ?? [];
 }
 
+/** Drops the lock from the closed selector when the dialog already states the sign-in. */
+function warningForTrigger(
+  profile: AgentProfileOption,
+  warning: ReturnType<typeof getCapabilityWarning>,
+  coveredProfileId: string | undefined,
+) {
+  const covered = profile.id === coveredProfileId && profile.capability_status === "auth_required";
+  return covered ? null : warning;
+}
+
 export function useAgentProfileOptions(
   agentProfiles: AgentProfileOption[],
   context?: AgentProfileRecentUseContext,
+  /** A profile whose missing sign-in is already stated next to the trigger. */
+  signInCoveredProfileId?: string,
 ): OptionItem[] {
   const { t } = useTranslation();
   const { items: availableAgents } = useAvailableAgents();
@@ -246,14 +258,21 @@ export function useAgentProfileOptions(
           model: profile.model,
         });
       }
-      const renderProfileLabel = (modelProbeWarning: React.ReactNode) => (
+      const triggerWarning = warningForTrigger(profile, warning, signInCoveredProfileId);
+      const renderProfileLabel = (
+        modelProbeWarning: React.ReactNode,
+        shownWarning: typeof warning = warning,
+      ) => (
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex shrink-0 items-center justify-between gap-2">
             <span className="flex shrink-0 items-center gap-1.5">
               <AgentLogo agentName={profile.agent_name} className="shrink-0" />
               <span>{agentLabel}</span>
-              {warning && (
-                <warning.Icon className={`size-3.5 ${warning.color}`} title={warning.title} />
+              {shownWarning && (
+                <shownWarning.Icon
+                  className={`size-3.5 ${shownWarning.color}`}
+                  title={shownWarning.title}
+                />
               )}
               {modelProbeWarning}
             </span>
@@ -283,10 +302,19 @@ export function useAgentProfileOptions(
         renderTriggerLabel: () =>
           renderProfileLabel(
             modelProbeNote ? <ModelProbeWarningIndicator note={modelProbeNote} /> : null,
+            triggerWarning,
           ),
       };
     });
-  }, [agentProfiles, availableAgents, context, dynamicRoutingEnabled, recentProfileIds, t]);
+  }, [
+    agentProfiles,
+    availableAgents,
+    context,
+    dynamicRoutingEnabled,
+    recentProfileIds,
+    signInCoveredProfileId,
+    t,
+  ]);
 }
 
 export function useExecutorOptions(executors: Executor[]): OptionItem[] {

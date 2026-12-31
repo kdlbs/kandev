@@ -92,10 +92,8 @@ describe("agent settings write controls follow org.config.manage", () => {
         <ProfileRow agent={AGENT} profile={AGENT.profiles[0]} />
       </TooltipProvider>,
     );
-    expect(screen.queryByTestId("profile-actions-menu-p-1")).not.toBeNull();
-    expect(screen.queryByTestId("duplicate-profile-p-1")).not.toBeNull();
-    expect(screen.queryByTestId("delete-profile-p-1")).not.toBeNull();
-    expect(screen.queryByTestId("profile-actions-inline-p-1")).toBeNull();
+    expect(screen.queryByTestId("duplicate-profile-inline-p-1")).not.toBeNull();
+    expect(screen.queryByTestId("delete-profile-inline-p-1")).not.toBeNull();
   });
 
   // The row itself stays: seeing which profiles exist is a read, and the task
@@ -108,9 +106,8 @@ describe("agent settings write controls follow org.config.manage", () => {
       </TooltipProvider>,
     );
     expect(screen.getByText("Alpha")).toBeTruthy();
-    expect(screen.queryByTestId("profile-actions-menu-p-1")).toBeNull();
-    expect(screen.queryByTestId("duplicate-profile-p-1")).toBeNull();
-    expect(screen.queryByTestId("delete-profile-p-1")).toBeNull();
+    expect(screen.queryByTestId("duplicate-profile-inline-p-1")).toBeNull();
+    expect(screen.queryByTestId("delete-profile-inline-p-1")).toBeNull();
   });
 
   it("renders the install button only when the caller may install", () => {

@@ -20,9 +20,8 @@ function profile(id: string, name: string): AgentProfile {
 const ALPHA_PROFILE_NAME = "Alpha";
 const PROFILE_ROW_TEST_ID = "agent-profile-row";
 const PROFILE_ROW_SELECTOR = `[data-testid="${PROFILE_ROW_TEST_ID}"]`;
-const PROFILE_ACTIONS_MENU_SELECTOR = '[data-testid="profile-actions-menu-p-1"]';
-const DELETE_ACTION_SELECTOR = '[data-testid="delete-profile-p-1"]';
-const DUP_ACTION_SELECTOR = '[data-testid="duplicate-profile-p-1"]';
+const DELETE_ACTION_SELECTOR = '[data-testid="delete-profile-inline-p-1"]';
+const DUP_ACTION_SELECTOR = '[data-testid="duplicate-profile-inline-p-1"]';
 
 const AGENT = {
   id: "agent-1",
@@ -252,7 +251,7 @@ async function confirmDeleteFor(name: string) {
   if (!row) throw new Error(`no row for ${name}`);
   const profileId = AGENT.profiles.find((p) => p.name === name)?.id;
   if (!profileId) throw new Error(`no profile id for ${name}`);
-  fireEvent.click(row.querySelector(`[data-testid="delete-profile-${profileId}"]`)!);
+  fireEvent.click(row.querySelector(`[data-testid="delete-profile-inline-${profileId}"]`)!);
   fireEvent.click(await screen.findByTestId("agent-profile-delete-confirm"));
 }
 
@@ -341,7 +340,7 @@ describe("ProfileRow deletion", () => {
       row.querySelector('[data-testid="agent-profile-delete-inline-confirmation"]'),
     ).toBeNull();
     await waitFor(() =>
-      expect(document.activeElement).toBe(row.querySelector(PROFILE_ACTIONS_MENU_SELECTOR)),
+      expect(document.activeElement).toBe(row.querySelector(DELETE_ACTION_SELECTOR)),
     );
   });
 
@@ -351,7 +350,7 @@ describe("ProfileRow deletion", () => {
 
     const row = screen.getByLabelText(ALPHA_PROFILE_NAME).closest(PROFILE_ROW_SELECTOR);
     if (!row) throw new Error(`no row for ${ALPHA_PROFILE_NAME}`);
-    if (!row.querySelector(PROFILE_ACTIONS_MENU_SELECTOR)) {
+    if (!row.querySelector(DELETE_ACTION_SELECTOR)) {
       throw new Error("no profile actions trigger");
     }
     fireEvent.click(row.querySelector(DELETE_ACTION_SELECTOR)!);
@@ -359,7 +358,7 @@ describe("ProfileRow deletion", () => {
 
     await waitFor(() => expect(mocks.deleteAgentProfileAction).toHaveBeenCalledWith("p-1"));
     await waitFor(() =>
-      expect(document.activeElement).toBe(row.querySelector(PROFILE_ACTIONS_MENU_SELECTOR)),
+      expect(document.activeElement).toBe(row.querySelector(DELETE_ACTION_SELECTOR)),
     );
   });
 });
@@ -394,8 +393,12 @@ describe("ProfileRow duplicate", () => {
     storeState.features = { codexAppServer: false };
     renderWithTooltipProvider(<ProfileRow agent={nativeAgent} profile={nativeAgent.profiles[0]} />);
 
-    expect((screen.getByTestId("duplicate-profile-p-1") as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByTestId("delete-profile-p-1") as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByTestId("duplicate-profile-inline-p-1") as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect((screen.getByTestId("delete-profile-inline-p-1") as HTMLButtonElement).disabled).toBe(
+      false,
+    );
   });
 });
 
@@ -413,15 +416,13 @@ describe("ProfileRow responsive actions", () => {
   afterEach(() => cleanup());
 
   it.each([true, false])(
-    "keeps duplicate and delete in the profile actions menu when isFullDesktop=%s",
+    "shows inline duplicate and delete when isFullDesktop=%s",
     (isFullDesktop) => {
       mocks.responsive.isFullDesktop = isFullDesktop;
       renderWithTooltipProvider(<ProfileRow agent={AGENT} profile={AGENT.profiles[0]} />);
 
       const row = screen.getByLabelText(ALPHA_PROFILE_NAME).closest(PROFILE_ROW_SELECTOR);
       if (!row) throw new Error(`no row for ${ALPHA_PROFILE_NAME}`);
-      expect(row.querySelector(PROFILE_ACTIONS_MENU_SELECTOR)).not.toBeNull();
-      expect(row.querySelector('[data-testid="profile-actions-inline-p-1"]')).toBeNull();
       expect(row.querySelector(DUP_ACTION_SELECTOR)).not.toBeNull();
       expect(row.querySelector(DELETE_ACTION_SELECTOR)).not.toBeNull();
     },

@@ -19,6 +19,12 @@ const catalog = vi.hoisted(() => ({
   available: { items: [] as unknown[], loaded: true },
 }));
 
+vi.mock("@kandev/ui/tooltip", () => ({
+  Tooltip: ({ children }: { children?: import("react").ReactNode }) => <>{children}</>,
+  TooltipTrigger: ({ children }: { children?: import("react").ReactNode }) => <>{children}</>,
+  TooltipContent: () => null,
+}));
+
 vi.mock("@/lib/api", () => ({
   createCustomTUIAgent: vi.fn().mockResolvedValue({ name: "custom" }),
   listAgents: vi.fn(),

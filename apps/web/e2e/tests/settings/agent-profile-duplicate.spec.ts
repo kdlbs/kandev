@@ -1,5 +1,4 @@
 import { test, expect } from "../../fixtures/test-base";
-import { selectProfileMenuItem } from "../../helpers/agents-settings-menus";
 import { seededAgentProfile } from "../../helpers/seeded-agent-profile";
 
 /**
@@ -29,12 +28,9 @@ test.describe("Agent profile duplicate", () => {
     try {
       await testPage.goto("/settings/agents");
 
-      // Every width uses the row actions menu; there are no inline action buttons.
       const row = testPage.getByTestId("agent-profile-row").filter({ hasText: profile.name });
       await expect(row).toBeVisible({ timeout: 15_000 });
-      await expect(row.getByTestId(`profile-actions-inline-${profile.id}`)).toHaveCount(0);
-      await expect(row.getByTestId(`profile-actions-menu-${profile.id}`)).toBeVisible();
-      await selectProfileMenuItem(row, profile.id, `duplicate-profile-${profile.id}`);
+      await row.getByTestId(`duplicate-profile-inline-${profile.id}`).click();
 
       // Backend state: the copy is a new row with the source's model. The
       // duplicate POST is synchronous, so listAgents reflects it immediately.
@@ -79,7 +75,7 @@ test.describe("Agent profile duplicate", () => {
     }
   });
 
-  test("keeps profile actions in the overflow menu at tablet width", async ({
+  test("shows inline profile actions at tablet width", async ({
     tabletTestPage,
     apiClient,
     seedData,
@@ -98,83 +94,8 @@ test.describe("Agent profile duplicate", () => {
 
     const row = tabletTestPage.getByTestId("agent-profile-row").filter({ hasText: profile.name });
     await expect(row).toBeVisible({ timeout: 15_000 });
-    const trigger = row.getByTestId(`profile-actions-menu-${profile.id}`);
-    await expect(trigger).toBeVisible();
-    await trigger.tap();
-    await expect(tabletTestPage.getByTestId(`duplicate-profile-${profile.id}`)).toBeVisible();
-    await expect(tabletTestPage.getByTestId(`delete-profile-${profile.id}`)).toBeVisible();
-  });
-
-  test("keeps the profile menu open when agent discovery completes", async ({
-    tabletTestPage,
-    apiClient,
-    seedData,
-  }) => {
-    const { agent, profile } = await seededAgentProfile(apiClient, seedData.agentProfileId);
-    await tabletTestPage.goto("/settings/agents");
-    await tabletTestPage.waitForFunction((agentName) => {
-      const discovery = Reflect.get(window, "__KANDEV_E2E_STORE__")?.getState().agentDiscovery;
-      return (
-        discovery?.loaded &&
-        discovery.items.some((item: { name: string }) => item.name === agentName)
-      );
-    }, agent.name);
-    await tabletTestPage.evaluate(() => {
-      const store = Reflect.get(window, "__KANDEV_E2E_STORE__");
-      Reflect.set(window, "__profileDiscoverySnapshot", store.getState().agentDiscovery.items);
-      store.getState().setAgentDiscovery([]);
-    });
-    const expand = tabletTestPage.getByTestId(`collapse-agent-${agent.name}`);
-    if ((await expand.getAttribute("aria-expanded")) === "false") await expand.tap();
-    const trigger = tabletTestPage.getByTestId(`profile-actions-menu-${profile.id}`);
-    await trigger.tap();
-    await expect(trigger).toHaveAttribute("aria-expanded", "true");
-    await tabletTestPage.evaluate(() => {
-      const store = Reflect.get(window, "__KANDEV_E2E_STORE__");
-      store.getState().setAgentDiscovery(Reflect.get(window, "__profileDiscoverySnapshot"));
-      Reflect.deleteProperty(window, "__profileDiscoverySnapshot");
-    });
-    await expect(trigger).toHaveAttribute("aria-expanded", "true");
-    await expect(tabletTestPage.getByTestId(`duplicate-profile-${profile.id}`)).toBeVisible();
-  });
-
-  test("keeps the profile menu open when another profile is added or removed", async ({
-    tabletTestPage,
-    apiClient,
-    seedData,
-  }) => {
-    const { agent, profile } = await seededAgentProfile(apiClient, seedData.agentProfileId);
-    const extraName = "Temporary profile for menu refresh";
-    let extraId: string | undefined;
-    try {
-      await tabletTestPage.goto("/settings/agents");
-      await tabletTestPage.waitForFunction(
-        () =>
-          Reflect.get(window, "__KANDEV_E2E_STORE__")?.getState().connection.status === "connected",
-      );
-      const row = tabletTestPage.getByTestId("agent-profile-row").filter({ hasText: profile.name });
-      const trigger = row.getByTestId(`profile-actions-menu-${profile.id}`);
-      await trigger.tap();
-      await expect(trigger).toHaveAttribute("aria-expanded", "true");
-      await expect(tabletTestPage.getByTestId(`duplicate-profile-${profile.id}`)).toBeVisible();
-
-      const extra = await apiClient.createAgentProfile(agent.id, extraName, {
-        model: profile.model || "mock-fast",
-      });
-      extraId = extra.id;
-      const extraRow = tabletTestPage
-        .getByTestId("agent-profile-row")
-        .filter({ hasText: extraName });
-      await expect(extraRow).toHaveCount(1);
-      await expect(trigger).toHaveAttribute("aria-expanded", "true");
-      await apiClient.deleteAgentProfile(extraId, true);
-      extraId = undefined;
-      await expect(extraRow).toHaveCount(0);
-      await expect(trigger).toHaveAttribute("aria-expanded", "true");
-      await expect(tabletTestPage.getByTestId(`delete-profile-${profile.id}`)).toBeVisible();
-    } finally {
-      if (extraId) await apiClient.deleteAgentProfile(extraId, true);
-    }
+    await expect(row.getByTestId(`duplicate-profile-inline-${profile.id}`)).toBeVisible();
+    await expect(row.getByTestId(`delete-profile-inline-${profile.id}`)).toBeVisible();
   });
 
   test("duplicates from the profile page header and navigates to the copy", async ({

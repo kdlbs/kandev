@@ -77,7 +77,7 @@ test.describe("Agent host CLI model discovery on mobile", () => {
     await testPage.goto("/settings/agents");
 
     const card = testPage.getByTestId("agent-group-codex-acp");
-    await expect(card.getByTestId("agent-menu-trigger-codex-acp")).toBeVisible();
+    await expect(card.getByTestId("agent-runtime-info-codex-acp")).toBeVisible();
     await expect(card.getByTestId("session-runtime-codex-acp")).toHaveCount(0);
     await prCapture.screenshot("mobile-codex-compact-card", {
       caption: "Compact Codex card with runtime details closed on phone",

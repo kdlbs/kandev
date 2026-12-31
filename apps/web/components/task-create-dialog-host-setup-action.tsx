@@ -1,3 +1,4 @@
+import { TaskCreateDialogAgentSignIn } from "@/components/task-create-dialog-agent-sign-in";
 import { TaskCreateDialogAgentHostSetup } from "@/components/task-create-dialog-agent-host-setup";
 import { TaskCreateDialogSupportingNotice } from "@/components/task-create-dialog-supporting-notice";
 import type { AgentProfileOption } from "@/lib/state/slices";
@@ -30,26 +31,38 @@ export function TaskHostSetupAction({
   executorSourceNotice,
   className,
 }: TaskHostSetupActionProps) {
-  const hostProfile = profile && isHostSetupAgent(profile.agent_name) ? profile : undefined;
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", className)}>
-      {hostProfile ? (
-        <TaskCreateDialogAgentHostSetup
-          triggerId={triggerId}
-          key={`${effectiveAgentProfileId || agentProfileId}:${executorProfileId}`}
-          agentProfileId={effectiveAgentProfileId || agentProfileId}
-          executorProfileId={executorProfileId}
-          selectedRepositories={selectedRepositories}
-          repositories={repositories}
-          executorHint={executorHint}
-          executorSourceNotice={executorSourceNotice}
-        />
-      ) : (
-        <TaskCreateDialogSupportingNotice
-          executorHint={executorHint}
-          executorSourceNotice={executorSourceNotice}
-        />
-      )}
+      <SignInNotice
+        triggerId={triggerId}
+        profile={profile}
+        agentProfileId={effectiveAgentProfileId || agentProfileId}
+        executorProfileId={executorProfileId}
+        selectedRepositories={selectedRepositories}
+        repositories={repositories}
+        executorHint={executorHint}
+        executorSourceNotice={executorSourceNotice}
+      />
     </div>
   );
+}
+
+/** Claude and Codex sign in from their host check; other agents from the capability probe. */
+function SignInNotice({
+  profile,
+  ...props
+}: Omit<TaskHostSetupActionProps, "effectiveAgentProfileId" | "className">) {
+  if (!profile) {
+    return (
+      <TaskCreateDialogSupportingNotice
+        executorHint={props.executorHint}
+        executorSourceNotice={props.executorSourceNotice}
+      />
+    );
+  }
+  const key = `${props.agentProfileId}:${props.executorProfileId}`;
+  if (isHostSetupAgent(profile.agent_name)) {
+    return <TaskCreateDialogAgentHostSetup key={key} {...props} />;
+  }
+  return <TaskCreateDialogAgentSignIn key={key} agentName={profile.agent_name} {...props} />;
 }

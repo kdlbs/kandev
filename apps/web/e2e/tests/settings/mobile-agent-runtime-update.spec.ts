@@ -36,7 +36,7 @@ test.describe("managed agent runtime updates on mobile", () => {
     const runtime = await installRuntimeUpdateFixture(testPage);
 
     await testPage.goto("/settings/agents");
-    const menuTrigger = testPage.getByTestId(`agent-menu-trigger-${runtime.agentName}`);
+    const menuTrigger = testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
     await expect(
       testPage.getByTestId(`agent-update-available-dot-${runtime.agentName}`),
     ).toBeVisible();

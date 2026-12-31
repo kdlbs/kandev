@@ -15,7 +15,7 @@ import { OnboardingInstallSection } from "@/components/onboarding/onboarding-ins
 import { installCandidates } from "@/components/settings/install-agent-card";
 import type { AgentSetting, OnboardingAgentDraft } from "@/components/onboarding/agent-settings";
 import { useAgentReadinessGroups } from "@/hooks/domains/settings/use-agent-readiness-groups";
-import { useAgentSetup } from "@/hooks/domains/settings/use-agent-setup";
+import { hasPostInstallReadiness, useAgentSetup } from "@/hooks/domains/settings/use-agent-setup";
 import { isHostSetupAgent } from "@/lib/host-setup-agent";
 import { agentReadiness } from "@/lib/agent-readiness";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
@@ -26,10 +26,16 @@ export type { AgentSetting, OnboardingAgentDraft };
 
 type SetupState = ReturnType<typeof useAgentSetup>;
 
-function initiatedInstallMatches(agent: AvailableAgent, setup: SetupState) {
+/** An install started here stays in the install section until its first sign-in check lands. */
+function initiatedInstallPending(agent: AvailableAgent, setup: SetupState) {
   if (!isHostSetupAgent(agent.name)) return false;
   const initiatedJobId = setup.initiatedInstallJobIds[agent.name];
-  return initiatedJobId !== undefined && setup.installJobs[agent.name]?.job_id === initiatedJobId;
+  const job = setup.installJobs[agent.name];
+  return (
+    initiatedJobId !== undefined &&
+    job?.job_id === initiatedJobId &&
+    !hasPostInstallReadiness(job, agent.host_setup)
+  );
 }
 
 function partitionAgents(
@@ -39,14 +45,14 @@ function partitionAgents(
 ) {
   const actuallyInstalledAgents = availableAgents.filter((agent) => agent.available);
   const initiatedInstallActive = actuallyInstalledAgents.some((agent) =>
-    initiatedInstallMatches(agent, setup),
+    initiatedInstallPending(agent, setup),
   );
   const installedAgents = actuallyInstalledAgents.filter(
-    (agent) => !initiatedInstallMatches(agent, setup),
+    (agent) => !initiatedInstallPending(agent, setup),
   );
   const notInstalledAgents = [
     ...installCandidates(availableAgents),
-    ...actuallyInstalledAgents.filter((agent) => initiatedInstallMatches(agent, setup)),
+    ...actuallyInstalledAgents.filter((agent) => initiatedInstallPending(agent, setup)),
   ];
   const notInstalledTools = tools.filter((tool) => !tool.available);
   return { installedAgents, notInstalledAgents, notInstalledTools, initiatedInstallActive };

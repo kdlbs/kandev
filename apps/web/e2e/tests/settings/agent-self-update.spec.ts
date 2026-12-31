@@ -30,7 +30,7 @@ test.describe("OMP harness-owned updates", () => {
     await testPage.keyboard.press("Escape");
     await expect(overview).toBeHidden();
 
-    await expect(testPage.getByTestId(`agent-menu-trigger-${runtime.agentName}`)).toBeVisible();
+    await expect(testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`)).toBeVisible();
     await expect(
       testPage.getByTestId(`agent-update-available-dot-${runtime.agentName}`),
     ).toBeVisible();
@@ -148,7 +148,7 @@ test.describe("OMP harness-owned updates", () => {
   }) => {
     const runtime = await installRuntimeUpdateFixture(testPage, { mode: "self_update" });
     await testPage.goto("/settings/agents");
-    await expect(testPage.getByTestId(`agent-menu-trigger-${runtime.agentName}`)).toBeVisible();
+    await expect(testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`)).toBeVisible();
     await expect(
       testPage.getByTestId(`agent-update-available-dot-${runtime.agentName}`),
     ).toBeVisible();

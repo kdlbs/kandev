@@ -251,6 +251,7 @@ export function AgentSignInAction(props: AgentSignInActionProps) {
             type="button"
             variant="outline"
             onClick={() => void props.onCheckSignIn?.()}
+            disabled={checking}
             data-testid={`host-setup-check-${agentName}`}
             aria-label={t("agents:checkAgainForAgent", { name: displayName })}
           >

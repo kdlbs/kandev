@@ -92,21 +92,20 @@ its existing fallback to the agent selector.
 `orderAgentsForDisplay` inside each group. `DynamicAgentsCard` stays above the
 groups because it is virtual and has no sign-in state.
 
-`InstalledAgentCard` owns the row and its menu. `AgentRuntimeInfo` accepts
-controlled open state and an anchor so the menu can open its existing popover or
-drawer after the menu closes. The update item calls the existing
-`onOpenRuntime` with the menu button as opener. Do not mount another manager.
-The [runtime manager](runtime-update-manager.md) uses the page menu button as its
-focus fallback.
+`InstalledAgentCard` owns the row. `AgentRowActions` renders its buttons and
+anchors the `AgentRuntimeInfo` popover or drawer to the Runtime details button.
+The update button calls the existing `onOpenRuntime` with itself as opener. Do
+not mount another manager. The [runtime manager](runtime-update-manager.md) uses
+the page menu button as its focus fallback.
 
 `useCollapsedAgentBlocks.collapsed` accepts a default. Only an absent entry uses
 that default. Stored `true` and `false`, storage errors and session overrides
 keep their behavior. The storage key and format do not change.
 
 `AgentProfilesSubList` uses divided rows without inner cards. The summary line
-uses the existing fallback classifier and labels. `ProfileRowActions` becomes
-the only actions control. Remove `ProfileRowInlineActions`. `ProfileRow` is also
-used by the agent page, which receives the same row treatment.
+uses the existing fallback classifier and labels. `ProfileRowActions` shows
+Duplicate and Delete as buttons at every width. `ProfileRow` is also used by the
+agent page, which receives the same row treatment.
 
 An `AgentsPageMenu` component replaces `InstalledAgentsHeader` and
 `RuntimeUpdatesButton`. It uses the update count from
@@ -114,12 +113,10 @@ An `AgentsPageMenu` component replaces `InstalledAgentsHeader` and
 state. Opening a dialog, drawer or shell waits for the menu to close, so the two
 focus scopes do not compete.
 
-On phones, the row wraps no controls. The profile count hides first through a
-container query. Name truncates before the action, menu and
-expand control. The menu uses the shared dropdown with 44px items. The nearest
-exemplar is the current profile row menu, covered by
-`mobile-agent-profile-layout.spec.ts`. The settings page remains the only scroll
-owner.
+On a narrow row, sign-in and the row buttons move to a second line when there is
+more than the Runtime details button. The profile count hides through a container
+query while a check runs. Buttons use 44px touch targets. The settings page
+remains the only scroll owner.
 
 ## First run
 
@@ -151,6 +148,12 @@ notices stay in `TaskCreateDialogShortViewportContent` in the form.
 
 Pass the agent trigger ID from the form to the action as its focus fallback.
 The footer never reads the setup result to compute `startBlockedReason`.
+
+Claude and Codex read their host check. Other agents read the `auth_required`
+capability status and probe again after their sign-in surface closes. For them,
+any credential-shaped environment variable on the profile or executor makes the
+context ineligible. `useTaskSignInCoverage` also removes the lock from the
+closed selector for a covered profile.
 
 ## Failure behavior
 

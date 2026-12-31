@@ -68,24 +68,25 @@ continues to own the evidence, checks and sign-in flow.
 #### Acceptance criteria
 
 - **AC-AGENTS-READINESS-OVERVIEW-002.1:** Each agent row shall show its logo,
-  name, profile count, applicable action, an actions menu and an expand
+  name, profile count, applicable action, its row actions and an expand
   control. On narrow phones the profile count shall give way before the name
   truncates. MCP support shall appear in Runtime details. The Configured badge
   shall be removed.
 - **AC-AGENTS-READINESS-OVERVIEW-002.2:** Without a stored preference, Ready
   agents shall start expanded and all other agents collapsed. A stored choice
   shall win in every group and shall remain per agent and per browser.
-- **AC-AGENTS-READINESS-OVERVIEW-002.3:** The agent actions menu shall contain
+- **AC-AGENTS-READINESS-OVERVIEW-002.3:** The agent row shall show a button for
   every applicable action among Runtime details, Update agent and Check
-  sign-in. The menu button shall indicate an available update visually and in
-  its accessible name. Reinstall and Antigravity setup guidance shall stay visible.
+  sign-in. The update button shall indicate an available update visually and in
+  its accessible name. A narrow row with more than Runtime details shall show
+  the buttons on a second line. Reinstall and Antigravity setup guidance shall stay visible.
 - **AC-AGENTS-READINESS-OVERVIEW-002.4:** An expanded agent shall list its
   profiles followed by **New profile**. An agent without profiles shall offer
   **Setup profile** in the row, or in the expanded area while sign-in is needed.
   Existing disabled reasons shall remain visible.
 - **AC-AGENTS-READINESS-OVERVIEW-002.5:** Each profile row shall show its name
   and one quiet summary line with the saved model, fallback policy and mode.
-  Duplicate and Delete shall be in the profile actions menu at every width.
+  Duplicate and Delete shall be visible buttons on the row at every width.
   Reordering, links, Disabled state and delete confirmation shall keep their
   behavior.
 - **AC-AGENTS-READINESS-OVERVIEW-002.6:** The page header shall show **Install
@@ -116,7 +117,8 @@ continues to own the evidence, checks and sign-in flow.
   installed shall sit in a collapsed **Install more agents** section. The
   section shall start open, titled **Install an agent**, when no agent is
   installed. An installation started
-  there shall keep its row visible through its first sign-in check.
+  there shall keep its row visible through its first sign-in check. The agent shall then move to its readiness
+  group.
 
 ### REQ-AGENTS-READINESS-OVERVIEW-004: Sign-in beside Start task
 
@@ -126,8 +128,9 @@ continues to own the evidence, checks and sign-in flow.
 
 - **AC-AGENTS-READINESS-OVERVIEW-004.1:** When the selected profile and
   executor qualify for host sign-in, the dialog footer shall say that the named
-  agent is not signed in and show one **Sign in** button. The agent selector
-  shall show no separate sign-in warning.
+  agent is not signed in and show one **Sign in** button. This applies to every
+  agent whose missing sign-in Kandev reports. The closed agent selector shall
+  show no separate sign-in warning.
 - **AC-AGENTS-READINESS-OVERVIEW-004.2:** The message shall take the place of
   the supporting workspace hint until sign-in is confirmed. A notice about the
   selected executor's source shall remain visible. On compact phone viewports the
@@ -150,9 +153,8 @@ of these criteria. Their other behavior remains.
 | AC-AGENTS-SETUP-READINESS-001.1 | Server location in each row |
 | AC-AGENTS-CODEX-LOGIN-001.1 | "Sign in with ChatGPT" as the row label. The sign-in surface keeps it. |
 | AC-AGENTS-COLLAPSIBLE-AGENT-BLOCKS-001.2, .3 and .7 | Default expansion for agents that are not Ready, and hiding the count when expanded |
-| AC-AGENTS-RUNTIME-IDENTITY-001.7 | Separate info button and directly visible update and profile actions |
 | AC-AGENTS-RUNTIME-MANAGER-001.1 | Separate Runtime updates button |
-| AC-AGENTS-SETTINGS-PROFILE-LAYOUT-001.1, .2, .4, .6 and .7 | New profile and toolbar placement, inline Duplicate and Delete |
+| AC-AGENTS-SETTINGS-PROFILE-LAYOUT-001.1, .2, .4, .6 and .7 | New profile and toolbar placement |
 | AC-AGENTS-CONFIGURED-FALLBACK-SUMMARY-001.1 | Pill styling |
 | AC-AGENTS-PAGE-OPTIONS-001.1 and AC-AGENTS-HIDE-DISABLED-PROFILES-NAV-001.1 | Toolbar placement of Options |
 | AC-AGENTS-AUTH-HINT-001.1 and .2 | Badge tooltip and expanded explanation. The Sign in button carries the detail on hover and focus. |

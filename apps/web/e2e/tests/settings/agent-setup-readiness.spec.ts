@@ -117,7 +117,7 @@ test.describe("agent setup readiness on desktop", () => {
     }
   });
 
-  test("keeps the first-run install row through the readiness broadcast", async ({
+  test("moves a first-run install to its sign-in row after the readiness broadcast", async ({
     testPage,
     prCapture,
     backend,
@@ -145,12 +145,11 @@ test.describe("agent setup readiness on desktop", () => {
       await prCapture.screenshot("desktop-first-run-install");
       await completeAgentSetupInstallTransition(testPage, ws, transition, () => install.click());
 
-      await expect(card).toHaveCount(1);
-      await expect(card.getByTestId("host-setup-status-claude-acp")).toContainText(
-        "Sign-in needed on Kandev server",
-      );
-      await expect(card.getByTestId("host-setup-sign-in-claude-acp")).toBeVisible();
-      await expect(card.getByTestId("install-button-claude-acp")).toHaveCount(0);
+      // Once the first check lands, the agent leaves the install section for its sign-in row.
+      await expect(card).toHaveCount(0);
+      const row = dialog.getByTestId("onboarding-agent-group-claude-acp");
+      await expect(row).toHaveAttribute("data-readiness-group", "sign-in");
+      await expect(row.getByTestId("host-setup-sign-in-claude-acp")).toBeVisible();
     } finally {
       await backend.restart();
     }

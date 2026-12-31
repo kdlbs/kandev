@@ -20,6 +20,12 @@ Object.defineProperty(window, "localStorage", { value: localStorageMock, configu
 
 // Chrome around the collapse behavior: dialogs, runtime-update control, and
 // identity chrome are all irrelevant to the body visibility + header count.
+vi.mock("@kandev/ui/tooltip", () => ({
+  Tooltip: ({ children }: { children?: import("react").ReactNode }) => <>{children}</>,
+  TooltipTrigger: ({ children }: { children?: import("react").ReactNode }) => <>{children}</>,
+  TooltipContent: () => null,
+}));
+
 vi.mock("@/components/agent-logo", () => ({
   AgentLogo: () => <span data-testid="agent-logo" />,
 }));
@@ -250,7 +256,7 @@ describe("InstalledAgentCard runtime details", () => {
     cleanup();
   });
 
-  it("reveals the detected version from the agent menu while profiles are collapsed", () => {
+  it("reveals the detected version from the agent row while profiles are collapsed", () => {
     render(
       <InstalledAgentCard
         agent={{ ...makeDiscovery("claude"), cli_version: "2.1.220" }}
@@ -263,9 +269,6 @@ describe("InstalledAgentCard runtime details", () => {
 
     fireEvent.click(toggle());
     expect(screen.queryByTestId("cli-version-claude")).toBeNull();
-    const menuTrigger = screen.getByRole("button", { name: "Actions for Claude Code" });
-    expect(menuTrigger).toBeTruthy();
-
     fireEvent.click(screen.getByTestId("agent-runtime-info-claude"));
 
     expect(screen.getByRole("dialog", { name: "Claude Code runtime details" })).toBeTruthy();
@@ -455,6 +458,31 @@ describe("InstalledAgentCard host setup actions", () => {
     expect(screen.queryByTestId("host-setup-sign-in-claude-acp")).toBeNull();
     expect(screen.getByTestId("agent-readiness-reason").textContent).toBe(
       "Unable to verify sign-in",
+    );
+  });
+
+  it.each([
+    ["failed", null],
+    ["checking", true],
+  ] as const)("offers no second retry while a check is %s", (status, disabled) => {
+    render(
+      <InstalledAgentCard
+        agent={makeDiscovery("claude-acp")}
+        savedAgent={undefined}
+        displayName="Claude Code"
+        hostSetup={{ state: "sign_in_required" } as HostSetup}
+        setupCheck={{ status }}
+        canManage
+        onCheckHostSetup={vi.fn(async () => {})}
+      >
+        <div />
+      </InstalledAgentCard>,
+    );
+
+    const inline = screen.queryByTestId("agent-check-sign-in-claude-acp");
+    expect(inline && (inline as HTMLButtonElement).disabled).toBe(disabled);
+    expect(screen.queryAllByTestId("host-setup-check-claude-acp")).toHaveLength(
+      status === "failed" ? 1 : 0,
     );
   });
 });

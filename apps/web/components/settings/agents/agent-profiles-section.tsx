@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState, type RefObject, type ReactNode } from "react";
+import { useRef, type RefObject, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { IconCopy, IconDots, IconGripVertical, IconTrash } from "@tabler/icons-react";
+import { IconCopy, IconGripVertical, IconTrash } from "@tabler/icons-react";
 import {
   DndContext,
   KeyboardSensor,
@@ -24,12 +24,7 @@ import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { profileDragAccessibility } from "@/lib/settings/profile-drag-accessibility";
 import { reorderIds } from "@/lib/settings/agent-profile-order";
 import { Button } from "@kandev/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@kandev/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import Link from "@/components/routing/app-link";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useToast } from "@/components/toast-provider";
@@ -198,12 +193,7 @@ function SortableProfileRow({
   );
 }
 
-/**
- * The per-profile actions dropdown (duplicate, delete). The trigger exposes a
- * touch-sized hitbox (>= 44px) so the row actions are reachable on mobile.
- * Duplication uses the shared useProfileDuplicate hook (per-profile in-flight
- * guard, revision-aware store merge).
- */
+/** The per-profile actions (duplicate, delete), inline with touch-sized hitboxes. */
 function ProfileRowActions({
   profile,
   deleteAnchorRef,
@@ -218,64 +208,47 @@ function ProfileRowActions({
   duplicateDisabled: boolean;
 }) {
   const { t } = useTranslation();
-  const pendingDelete = useRef(false);
-  const [open, setOpen] = useState(false);
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger
-        asChild
-        onPointerDown={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-        }}
-        onClick={(event) => {
-          event.stopPropagation();
-          setOpen((current) => !current);
-        }}
-      >
-        <Button
-          ref={deleteAnchorRef}
-          variant="ghost"
-          size="icon"
-          className={settingsActionClassName("cursor-pointer")}
-          aria-label={t("agents:profileActions")}
-          data-testid={`profile-actions-menu-${profile.id}`}
-        >
-          <IconDots className="h-4 w-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        onCloseAutoFocus={(event) => {
-          if (!pendingDelete.current) return;
-          pendingDelete.current = false;
-          event.preventDefault();
-          onConfirmDelete();
-        }}
-      >
-        {profile.kind !== "dynamic" && (
-          <DropdownMenuItem
-            className="cursor-pointer"
-            data-testid={`duplicate-profile-${profile.id}`}
-            disabled={duplicateDisabled}
-            onSelect={onDuplicate}
+    <div className="flex items-center gap-1" data-testid={`profile-actions-inline-${profile.id}`}>
+      {profile.kind !== "dynamic" && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className={settingsActionClassName("cursor-pointer")}
+              data-testid={`duplicate-profile-inline-${profile.id}`}
+              disabled={duplicateDisabled}
+              onClick={onDuplicate}
+              aria-label={t("agents:duplicate")}
+            >
+              <IconCopy className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top">{t("agents:duplicate")}</TooltipContent>
+        </Tooltip>
+      )}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            ref={deleteAnchorRef}
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={settingsActionClassName(
+              "cursor-pointer text-destructive hover:text-destructive",
+            )}
+            data-testid={`delete-profile-inline-${profile.id}`}
+            onClick={onConfirmDelete}
+            aria-label={t("agents:delete")}
           >
-            <IconCopy className="h-4 w-4 mr-2" />
-            {t("agents:duplicate")}
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem
-          className="cursor-pointer text-destructive focus:text-destructive"
-          data-testid={`delete-profile-${profile.id}`}
-          onSelect={() => {
-            pendingDelete.current = true;
-          }}
-        >
-          <IconTrash className="h-4 w-4 mr-2" />
-          {t("agents:delete")}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+            <IconTrash className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="top">{t("agents:delete")}</TooltipContent>
+      </Tooltip>
+    </div>
   );
 }
 

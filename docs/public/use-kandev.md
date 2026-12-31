@@ -303,7 +303,7 @@ Claude Code and Codex show sign-in readiness on the Kandev host. Select
 **Sign in** on the agent row. Claude Code opens its login terminal; Codex
 opens the native ChatGPT authorization flow and offers browser or device-code
 options. Kandev checks the result after authorization. If the status remains
-unverified, open the agent's actions menu and select **Check sign-in**. The
+unverified, select the **Check sign-in** button on the agent row. The
 native ChatGPT flow is available by default in open-source Kandev; see
 [Agents and profiles](agents-and-profiles.md#check-sign-in-on-the-kandev-host)
 for the hosted and commercial service eligibility limit.

@@ -43,12 +43,12 @@ test.describe("managed agent runtime updates", () => {
 
     await testPage.goto("/settings/agents");
     const navigationsAfterLoad = documentNavigations;
-    const menuTrigger = testPage.getByTestId(`agent-menu-trigger-${runtime.agentName}`);
+    const menuTrigger = testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
     await expect(menuTrigger).toBeVisible();
     await expect(
       testPage.getByTestId(`agent-update-available-dot-${runtime.agentName}`),
     ).toBeVisible();
-    await expect(menuTrigger).toHaveAccessibleName("Actions for Claude, update available");
+    await expect(menuTrigger).toHaveAccessibleName("Update Claude, update available");
     await expect(testPage.getByTestId(`agent-update-control-${runtime.agentName}`)).toHaveCount(0);
     const menuTriggerBox = await menuTrigger.boundingBox();
     expect(menuTriggerBox).not.toBeNull();
@@ -182,12 +182,12 @@ test.describe("managed agent runtime updates", () => {
     });
 
     await testPage.goto("/settings/agents");
-    const menuTrigger = testPage.getByTestId(`agent-menu-trigger-${runtime.agentName}`);
+    const menuTrigger = testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
     await expect(menuTrigger).toBeVisible();
     await expect(
       testPage.getByTestId(`agent-update-available-dot-${runtime.agentName}`),
     ).toHaveCount(0);
-    await expect(menuTrigger).toHaveAccessibleName("Actions for Claude");
+    await expect(menuTrigger).toHaveAccessibleName("Update Claude");
     await openAgentRuntimeUpdate(testPage, runtime.agentName);
     await expect(testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`)).toBeVisible();
     expect(runtime.postCount()).toBe(0);

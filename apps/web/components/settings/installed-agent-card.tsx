@@ -30,7 +30,7 @@ import type {
   HostSetup,
   RuntimeUpdate,
 } from "@/lib/types/http";
-import { AgentRowMenu } from "./agent-row-menu";
+import { AgentRowActions } from "./agent-row-actions";
 import {
   AgentCollapseControl,
   OpenCodeReinstallAction,
@@ -198,7 +198,7 @@ function InstalledAgentSignIn({ card, readiness }: { card: Props; readiness: Age
   );
 }
 
-/** The row's action cluster: sign-in when needed, reinstall, the "..." menu and the collapse chevron. */
+/** The row's action cluster: sign-in when needed, reinstall, inline actions and the collapse chevron. */
 function InstalledAgentActions({
   card,
   readiness,
@@ -211,24 +211,26 @@ function InstalledAgentActions({
   onToggle: () => void;
 }) {
   const { agent, displayName, runtimeUpdate, runtimeUpdateStatus, runtimeVariant } = card;
-  // Text beside the controls would squeeze out the name in a narrow row, so it gets its own line.
-  const ownLine =
-    readiness.checkFailed || (readiness.group === "sign-in" && !(card.canManage ?? false));
+  // The details button alone fits beside the name; anything more does not.
+  const crowded =
+    readiness.group === "sign-in" ||
+    isHostSetupAgent(agent.name) ||
+    Boolean(card.canManage && runtimeUpdate?.supported) ||
+    Boolean(card.reinstallHref);
   return (
     <>
+      {/* A narrow row has no room for several actions beside the name, so they get their own line. */}
       <div
         className={cn(
-          "flex shrink-0",
-          ownLine && "@max-md:order-last @max-md:basis-full @max-md:pl-6",
+          "flex shrink-0 flex-wrap items-center gap-1",
+          crowded && "@max-md:order-last @max-md:basis-full @max-md:pl-6",
         )}
       >
         <InstalledAgentSignIn card={card} readiness={readiness} />
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
         {card.reinstallHref && (
           <OpenCodeReinstallAction agentName={agent.name} href={card.reinstallHref} />
         )}
-        <AgentRowMenu
+        <AgentRowActions
           agent={agent}
           displayName={displayName}
           canManage={card.canManage ?? false}
@@ -236,8 +238,16 @@ function InstalledAgentActions({
           runtimeUpdateStatus={runtimeUpdateStatus}
           runtimeVariant={runtimeVariant}
           onOpenRuntime={card.onOpenRuntime}
-          onCheckSignIn={isHostSetupAgent(agent.name) ? card.onCheckHostSetup : undefined}
+          // A failed check already offers Check again beside its message.
+          onCheckSignIn={
+            isHostSetupAgent(agent.name) && !readiness.checkFailed
+              ? card.onCheckHostSetup
+              : undefined
+          }
+          checkingSignIn={readiness.checking}
         />
+      </div>
+      <div className="flex shrink-0 items-center">
         <AgentCollapseControl
           agentName={agent.name}
           displayName={displayName}

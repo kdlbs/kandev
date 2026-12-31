@@ -89,8 +89,7 @@ test.describe("agent setup readiness on mobile", () => {
 
       const agent = testPage.getByTestId("agent-group-claude-acp");
       await expect(agent).toHaveAttribute("data-readiness-group", "sign-in");
-      await agent.getByTestId("agent-menu-trigger-claude-acp").tap();
-      await testPage.getByTestId("agent-check-sign-in-claude-acp").tap();
+      await agent.getByTestId("agent-check-sign-in-claude-acp").tap();
 
       const checkAgain = agent.getByTestId("host-setup-check-claude-acp");
       await expect(checkAgain).toBeInViewport({ ratio: 1 });

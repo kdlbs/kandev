@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TaskHostSetupAction } from "./task-create-dialog-host-setup-action";
 
 const CLAUDE_ACP = "claude-acp";
+const SCRATCH_HINT = "A scratch workspace will be created.";
 
 const mocks = vi.hoisted(() => ({
   checks: {} as Record<string, unknown>,
@@ -132,7 +133,7 @@ describe("TaskHostSetupAction", () => {
         agentProfileId="profile-1"
         executorProfileId="exec-profile-1"
         repositories={[]}
-        executorHint="A scratch workspace will be created."
+        executorHint={SCRATCH_HINT}
         executorSourceNotice="Clone source notice"
         className="md:self-center"
       />,
@@ -143,7 +144,7 @@ describe("TaskHostSetupAction", () => {
       "Claude is not signed in.",
     );
     expect(screen.getAllByRole("button", { name: "Sign in: Claude" })).toHaveLength(1);
-    expect(screen.queryByText("A scratch workspace will be created.")).toBeNull();
+    expect(screen.queryByText(SCRATCH_HINT)).toBeNull();
     expect(screen.getByText("Clone source notice")).toBeTruthy();
   });
 
@@ -163,13 +164,13 @@ describe("TaskHostSetupAction", () => {
         agentProfileId="profile-1"
         executorProfileId="exec-profile-1"
         repositories={[]}
-        executorHint="A scratch workspace will be created."
+        executorHint={SCRATCH_HINT}
         executorSourceNotice="Clone source notice"
       />,
     );
 
     expect(screen.queryByTestId("task-agent-host-setup")).toBeNull();
-    expect(screen.getByText("A scratch workspace will be created.")).toBeTruthy();
+    expect(screen.getByText(SCRATCH_HINT)).toBeTruthy();
     expect(screen.getByText("Clone source notice")).toBeTruthy();
   });
 
@@ -189,13 +190,79 @@ describe("TaskHostSetupAction", () => {
         agentProfileId="profile-1"
         executorProfileId="exec-profile-1"
         repositories={[]}
-        executorHint="A scratch workspace will be created."
+        executorHint={SCRATCH_HINT}
         executorSourceNotice="Clone source notice"
       />,
     );
 
     expect(screen.queryByTestId("task-agent-host-setup")).toBeNull();
-    expect(screen.getByText("A scratch workspace will be created.")).toBeTruthy();
+    expect(screen.getByText(SCRATCH_HINT)).toBeTruthy();
     expect(screen.getByText("Clone source notice")).toBeTruthy();
+  });
+});
+
+describe("TaskHostSetupAction for agents without a host check", () => {
+  const AGENT = "antigravity-acp";
+
+  function renderSignedOut({ executorType = "local", envKey = "" } = {}) {
+    const state = hostState({ profileAgent: AGENT, configuredAgent: AGENT });
+    state.availableAgents.items[0].model_config = {
+      runtime_variant: "cli",
+      status: "auth_required",
+    } as { runtime_variant: string };
+    state.executors.items[0].type = executorType;
+    state.settingsAgents.items[0].profiles[0].envVars = (
+      envKey ? [{ key: envKey }] : []
+    ) as never[];
+    mocks.state = state;
+    render(
+      <TaskHostSetupAction
+        triggerId="agent-trigger"
+        profile={state.agentProfiles.items[0] as never}
+        agentProfileId="profile-1"
+        executorProfileId="exec-profile-1"
+        repositories={[]}
+        executorHint={SCRATCH_HINT}
+      />,
+    );
+  }
+
+  it("offers Sign in when the capability probe reports a missing login", () => {
+    renderSignedOut();
+
+    expect(screen.getByTestId(`host-setup-sign-in-${AGENT}`)).toBeTruthy();
+    expect(screen.queryByText(SCRATCH_HINT)).toBeNull();
+  });
+
+  it.each([
+    ["a remote executor", { executorType: "ssh" }],
+    ["a profile with its own API key", { envKey: "GEMINI_API_KEY" }],
+  ])("offers nothing for %s", (_, options) => {
+    renderSignedOut(options);
+
+    expect(screen.queryByTestId(`host-setup-sign-in-${AGENT}`)).toBeNull();
+    expect(screen.getByText(SCRATCH_HINT)).toBeTruthy();
+  });
+});
+
+describe("TaskHostSetupAction while retrying an unverified check", () => {
+  it.each(["checking", "failed"])("does not claim a missing sign-in when %s", (status) => {
+    mocks.checks = {
+      [CLAUDE_ACP]: { status, setup: { state: "unverified", reason_code: "probe_failed" } },
+    };
+    render(
+      <TaskHostSetupAction
+        triggerId="agent-trigger"
+        profile={hostState().agentProfiles.items[0] as never}
+        agentProfileId="profile-1"
+        executorProfileId="exec-profile-1"
+        repositories={[]}
+      />,
+    );
+
+    expect(screen.getByTestId("task-agent-host-setup-message").textContent).toBe(
+      "Unable to verify sign-in",
+    );
+    expect(screen.queryByTestId(`host-setup-sign-in-${CLAUDE_ACP}`)).toBeNull();
   });
 });

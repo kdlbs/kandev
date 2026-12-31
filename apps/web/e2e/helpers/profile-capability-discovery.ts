@@ -378,7 +378,7 @@ export async function approveRuntimeUpdateInOtherTab(
     });
 
     await updatePage.goto("/settings/agents");
-    const menuTrigger = updatePage.getByTestId(`agent-menu-trigger-${runtime.agentName}`);
+    const menuTrigger = updatePage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
     await expect(menuTrigger).toBeVisible();
     const touch = (updatePage.viewportSize()?.width ?? 768) < 768;
     await openAgentRuntimeUpdate(updatePage, runtime.agentName, { touch });

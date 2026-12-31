@@ -21,7 +21,7 @@ test.describe("OMP harness-owned updates on phones", () => {
       },
     });
     await testPage.goto("/settings/agents");
-    const menuTrigger = testPage.getByTestId(`agent-menu-trigger-${runtime.agentName}`);
+    const menuTrigger = testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
     await menuTrigger.scrollIntoViewIfNeeded();
     await expect(menuTrigger).toBeVisible();
     await openAgentRuntimeUpdate(testPage, runtime.agentName, { touch: true });

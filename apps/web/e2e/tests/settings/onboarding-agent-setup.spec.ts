@@ -78,6 +78,23 @@ async function readOnboardingMotion(dialog: Locator) {
   });
 }
 
+function unavailable(agents: object[]) {
+  return agents.map((agent) => ({ ...agent, available: false }));
+}
+
+/** Rewrites availability broadcasts in a newline-batched gateway message. */
+function withNothingInstalled(message: string): string {
+  return message
+    .split("\n")
+    .map((frame) => {
+      if (!frame.includes('"agent.available.updated"')) return frame;
+      const event = JSON.parse(frame) as { payload: { agents: object[] } };
+      event.payload.agents = unavailable(event.payload.agents);
+      return JSON.stringify(event);
+    })
+    .join("\n");
+}
+
 test.describe("Onboarding agent setup", () => {
   for (const reducedMotion of ["no-preference", "reduce"] as const) {
     // @covers AC-UI-FIRST-RUN-DIALOG-002.1, AC-UI-FIRST-RUN-DIALOG-002.2
@@ -150,12 +167,18 @@ test.describe("Onboarding agent setup", () => {
           contentType: "application/json",
           json: {
             ...payload,
-            agents: payload.agents.map((agent: object) => ({ ...agent, available: false })),
+            agents: unavailable(payload.agents),
           },
         });
       } catch {
         await route.abort().catch(() => {});
       }
+    });
+    // A probe broadcast carries the real catalog, so it must report nothing installed too.
+    await testPage.routeWebSocket(/\/ws$/, (socket) => {
+      socket.connectToServer().onMessage((message) => {
+        socket.send(typeof message === "string" ? withNothingInstalled(message) : message);
+      });
     });
     await testPage.addInitScript(() => localStorage.removeItem("kandev.onboarding.completed"));
     await testPage.goto("/");
