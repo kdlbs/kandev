@@ -25,6 +25,9 @@ STATUS_CONTEXT = "Full CI Gate"
 DEFAULT_BRANCH = "main"
 GITHUB_ACTIONS_APP = "github-actions"
 PAGE_SIZE = 100
+JOB_PAGE_SIZE = 50
+JOB_LIST_RETRY_STATUSES = frozenset({502, 503, 504})
+JOB_LIST_MAX_RETRIES = 2
 MAX_PAGES = 20
 MAX_QUICK_REUSE_QUERIES = 256
 CANONICAL_REPOSITORY = "kdlbs/kandev"
@@ -1960,6 +1963,9 @@ class GitHubApi:
                 self.repository_path(f"/actions/runs/{run_id}/attempts/{attempt}/jobs"),
                 {},
                 array_key="jobs", strict=self.strict_history,
+                page_size=JOB_PAGE_SIZE,
+                retry_statuses=JOB_LIST_RETRY_STATUSES,
+                max_retries=JOB_LIST_MAX_RETRIES,
             )
             attempt_by_name: dict[str, list[dict[str, Any]]] = {}
             for job in jobs:
@@ -1980,12 +1986,30 @@ class GitHubApi:
         )
 
     def list_pages(
-        self, path: str, params: dict[str, Any], array_key: str | None = None, *, strict: bool = False
+        self,
+        path: str,
+        params: dict[str, Any],
+        array_key: str | None = None,
+        *,
+        strict: bool = False,
+        page_size: int | None = None,
+        retry_statuses: frozenset[int] = frozenset(),
+        max_retries: int = 0,
     ) -> list[dict[str, Any]]:
+        if page_size is None:
+            page_size = PAGE_SIZE
         values: list[dict[str, Any]] = []
         expected_count: int | None = None
         for page in range(1, MAX_PAGES + 1):
-            response = self.request("GET", path, {**params, "per_page": PAGE_SIZE, "page": page})
+            request_params = {**params, "per_page": page_size, "page": page}
+            for retry in range(max_retries + 1):
+                try:
+                    response = self.request("GET", path, request_params)
+                    break
+                except GitHubHttpError as error:
+                    if error.status_code not in retry_statuses or retry >= max_retries:
+                        raise
+                    time.sleep(2**retry)
             if array_key is None:
                 items = response
                 count = None
@@ -1999,7 +2023,7 @@ class GitHubApi:
             if strict and (
                 type(count) is not int or count >= 1000
                 or (expected_count is not None and count != expected_count)
-                or len(items) != min(PAGE_SIZE, count - len(values))
+                or len(items) != min(page_size, count - len(values))
                 or not all(isinstance(item, dict) for item in items)
             ):
                 raise GateError("Incomplete or changing workflow pages")
@@ -2013,7 +2037,7 @@ class GitHubApi:
                 if not all(positive_id(i) for i in ids) or len(set(ids)) != len(ids):
                     raise GateError("Invalid or repeated workflow history entry")
             values.extend(items)
-            if expected_count is None and len(items) < PAGE_SIZE:
+            if expected_count is None and len(items) < page_size:
                 return values
             if expected_count is not None and len(values) >= expected_count:
                 return values

@@ -248,7 +248,7 @@ export function useAgentProfileOptions(
       }
       const renderProfileLabel = (modelProbeWarning: React.ReactNode) => (
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="flex shrink-0 items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center justify-between gap-2">
             <span className="flex shrink-0 items-center gap-1.5">
               <AgentLogo agentName={profile.agent_name} className="shrink-0" />
               <span>{agentLabel}</span>
@@ -257,7 +257,7 @@ export function useAgentProfileOptions(
               )}
               {modelProbeWarning}
             </span>
-            <span className="flex shrink-0 items-center gap-1.5">
+            <span className="flex min-w-0 items-center justify-end gap-1.5">
               {isPassthrough && (
                 <IconTerminal2
                   className="size-3.5 text-muted-foreground"
@@ -265,7 +265,7 @@ export function useAgentProfileOptions(
                 />
               )}
               {profileLabel ? (
-                <ScrollOnOverflow className="rounded-full border border-border px-2 py-0.5 text-xs">
+                <ScrollOnOverflow className="max-w-full rounded-full border border-border px-2 py-0.5 text-xs [&>span]:block [&>span]:max-w-full [&>span]:truncate hover:[&>span]:overflow-visible">
                   {profileLabel}
                 </ScrollOnOverflow>
               ) : null}
