@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,12 +12,14 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	remoteexec "k8s.io/client-go/util/exec"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/githubauth"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 func TestKubernetesWriteFileDoesNotOpenStdinForEmptySentinel(t *testing.T) {
@@ -104,6 +107,35 @@ func TestKubernetesBootstrapReturnsSanitizedPrepareFailure(t *testing.T) {
 			strings.Contains(command, kubernetesStartPath) && recorded.request.Stdin == nil,
 			"failed preparation must not signal the managed entrypoint",
 		)
+	}
+}
+
+// @covers AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-001.13
+func TestKubernetesBootstrapReportsContributionFetchFailure(t *testing.T) {
+	execs := &recordingKubernetesExec{execFunc: func(_ context.Context, request kubeexecutor.ExecRequest) error {
+		if !strings.Contains(strings.Join(request.Command, " "), "sh "+kubernetesPreparePath) {
+			return nil
+		}
+		_, _ = io.WriteString(request.Stdout, strings.Repeat("x", kubernetesPrepareCaptureBytes+1))
+		_, _ = io.WriteString(request.Stderr, "token=do-not-expose\nkandev: contribution source fetch")
+		_, _ = io.WriteString(request.Stderr, " failed (HTTP 504)\n")
+		return remoteexec.CodeExitError{Code: 1, Err: errors.New("remote command exited with status 1")}
+	}}
+	req := validKubernetesCreateRequest()
+	req.RemoteContributions = map[string]models.RemoteContribution{"": contributionPreflightTestBinding()}
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "kandev-agents", Name: "agent-pod"}}
+	executor := NewKubernetesExecutor(nil, newTestLogger())
+	err := executor.bootstrapPod(
+		context.Background(),
+		&kubernetesRuntimeClient{streams: kubeexecutor.NewStreamOperations(execs, nil)},
+		req, pod, kubeexecutor.ProfileConfig{MainContainer: "kandev-agent"}, "nonce", []byte("agentctl"),
+	)
+	var failure *BootstrapFailure
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, "contribution source fetch failed (HTTP 504)", failure.SafeDetail())
+	require.NotContains(t, err.Error(), "do-not-expose")
+	for _, entry := range execs.requests {
+		require.NotContains(t, strings.Join(entry.request.Command, " "), kubernetesStartPath)
 	}
 }
 

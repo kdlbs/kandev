@@ -13,6 +13,8 @@ import { mobileTaskHeader, switchMobileTaskView } from "../../helpers/mobile-tas
 import { waitForSessionDone, waitForWorkspacePath } from "../../helpers/session";
 import { readTranscriptScrollState, setTranscriptScrollTop } from "../../helpers/transcript-scroll";
 import {
+  assertContributionFetchRecovery,
+  CONTRIBUTION_FETCH_FAILURE,
   FRESH_REMOTE_FAILURE_ERROR,
   FRESH_REMOTE_FAILURE_PREPARE_OUTPUT,
   seedFailedSiblingSession,
@@ -49,6 +51,27 @@ async function waitForLaunchError(apiClient: ApiClient, workspaceId: string, tas
 }
 
 test.describe("mobile task launch failure recovery", () => {
+  test("shows a safe contribution fetch failure after reload", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }, testInfo) => {
+    const fixture = await seedFreshRemoteFailureTask({
+      apiClient,
+      backend,
+      seedData,
+      title: "Mobile contribution fetch failure",
+      prepareError: CONTRIBUTION_FETCH_FAILURE,
+    });
+    try {
+      await assertContributionFetchRecovery(testPage, fixture, true);
+      await testPage.screenshot({ path: testInfo.outputPath("contribution-fetch-phone.png") });
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   test("uses the phone branch sheet and keeps recovery controls reachable", async ({
     testPage,
     apiClient,
