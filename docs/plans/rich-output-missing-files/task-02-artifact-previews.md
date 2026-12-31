@@ -54,6 +54,7 @@ are with several repositories. Teach agents the prefix and where paths start.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6565.json",
     "apps/backend/internal/system/storage/workspaces/marker.go",
     "apps/backend/cmd/mock-agent/scenarios.go",
     "apps/backend/cmd/mock-agent/scenarios_codex_rich_output.go",
@@ -201,7 +202,7 @@ Task 01, which introduces the error that this order extends.
     "id": "save-stays-out-of-checkout",
     "attempt": 1,
     "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d (dirty)",
-    "digest": "5c5a829c9f43823251d1f0501317e4c16fbbbb9dc69b1fcc36d7578cb456002d",
+    "digest": "d570498dbf29d29b22f65a75ded8fa757e6b79cd660e41d5f15c555787c5b16b",
     "observed": "Focused Go TaskArtifact tests pass for matching and stale hashes; both saves fail as read-only, artifact bytes remain unchanged, and no artifacts folder is written under the checkout.",
     "evidence": [
       "apps/backend/internal/agentctl/server/process/workspace_task_artifacts_test.go"
@@ -215,7 +216,7 @@ Task 01, which introduces the error that this order extends.
     "id": "artifact-readers",
     "attempt": 1,
     "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d (dirty)",
-    "digest": "5c5a829c9f43823251d1f0501317e4c16fbbbb9dc69b1fcc36d7578cb456002d",
+    "digest": "d570498dbf29d29b22f65a75ded8fa757e6b79cd660e41d5f15c555787c5b16b",
     "observed": "Focused Go process/lifecycle tests pass. Marked task artifacts are readable for content and download; existing checkout paths win; escaping symlinks are refused; plugin preview and RichOutputFileStatus read artifact images.",
     "evidence": [
       "apps/backend/internal/agentctl/server/process/workspace_task_artifacts_test.go",
@@ -233,7 +234,7 @@ Task 01, which introduces the error that this order extends.
     "id": "path-guidance",
     "attempt": 1,
     "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d (dirty)",
-    "digest": "5c5a829c9f43823251d1f0501317e4c16fbbbb9dc69b1fcc36d7578cb456002d",
+    "digest": "d570498dbf29d29b22f65a75ded8fa757e6b79cd660e41d5f15c555787c5b16b",
     "observed": "Generated catalog check, focused guidance/catalog Vitest, Go RichOutput/Builtin tests, public-doc validation, and spec validation pass. Guidance remains within the 650-character limit.",
     "evidence": [
       "apps/web/lib/rich-output/guidance.test.ts",
@@ -251,7 +252,7 @@ Task 01, which introduces the error that this order extends.
     "id": "reject-then-show-artifact",
     "attempt": 1,
     "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d (dirty)",
-    "digest": "5c5a829c9f43823251d1f0501317e4c16fbbbb9dc69b1fcc36d7578cb456002d",
+    "digest": "d570498dbf29d29b22f65a75ded8fa757e6b79cd660e41d5f15c555787c5b16b",
     "observed": "Managed Playwright chromium and mobile-chrome artifact journeys pass: the missing-file call publishes no card, an artifact-backed image preview appears, Open File displays it, and reload restores one card.",
     "evidence": [
       "apps/web/e2e/tests/chat/rich-output.spec.ts",
