@@ -150,15 +150,19 @@ describe("ChatCardPanel", () => {
 });
 
 describe("ChatCardPanel touch targets", () => {
-  it("uses a touch-sized Try again button for a failed phone card", () => {
+  it("offers Try again for a failed live card and keeps the phone target touch-sized", () => {
     const p = props(
-      snap({ phase: "failed", component: null, card: null, canUndo: false, title: "Phone card" }),
+      snap({
+        phase: "failed",
+        component: null,
+        failure: "load",
+        canUndo: true,
+        title: "Phone card",
+      }),
     );
     render(<ChatCardPanel {...p} variant="phone" />);
 
-    expect(screen.getByRole("button", { name: "Try again" }).className).toContain(
-      "max-md:min-h-[44px]",
-    );
+    expect(screen.getByRole("button", { name: "Try again" }).className).toContain("min-h-11");
   });
 });
 
@@ -243,11 +247,72 @@ describe("ChatCardPanel phase changes", () => {
       }),
     );
     const { rerender } = render(<ChatCardPanel {...p} />);
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    const undo = screen.getByRole("button", { name: "Undo" });
+    undo.focus();
+    fireEvent.click(undo);
 
     rerender(<ChatCardPanel {...p} snapshot={snap()} />);
 
-    expect(document.activeElement).toBe(screen.getByTestId("chat-card-panel"));
+    const panel = screen.getByTestId("chat-card-panel");
+    expect(document.activeElement).toBe(panel);
+    expect(panel.className).toContain("focus-visible:ring-2");
+  });
+
+  it("keeps chat input focus when Undo restores a removed row elsewhere", () => {
+    const p = props(
+      snap({
+        phase: "removed",
+        card: null,
+        component: null,
+        title: null,
+        canUndo: true,
+        state: { revision: 2, canUndo: true },
+      }),
+    );
+    const { rerender } = render(
+      <div>
+        <textarea data-testid="chat-input" />
+        <ChatCardPanel {...p} />
+      </div>,
+    );
+    const chatInput = screen.getByTestId("chat-input");
+    chatInput.focus();
+
+    rerender(
+      <div>
+        <textarea data-testid="chat-input" />
+        <ChatCardPanel {...p} snapshot={snap()} />
+      </div>,
+    );
+
+    expect(document.activeElement).toBe(chatInput);
+  });
+
+  it("keeps external focus when an open menu changes card phase", async () => {
+    const p = props(snap());
+    const { rerender } = render(
+      <div>
+        <input data-testid="outside-input" />
+        <ChatCardPanel {...p} />
+      </div>,
+    );
+    const trigger = screen.getByRole("button", { name: CARD_ACTIONS });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    expect(await screen.findByRole("menuitem", { name: "Undo" })).not.toBeNull();
+    const outsideInput = screen.getByTestId("outside-input");
+    outsideInput.focus();
+
+    rerender(
+      <div>
+        <input data-testid="outside-input" />
+        <ChatCardPanel
+          {...p}
+          snapshot={snap({ phase: "approval", component: null, title: "Updated agent" })}
+        />
+      </div>,
+    );
+
+    expect(document.activeElement).toBe(outsideInput);
   });
 });
 

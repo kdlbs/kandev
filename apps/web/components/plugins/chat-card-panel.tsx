@@ -50,13 +50,25 @@ function CardActionsMenu({
 }) {
   const { t } = useTranslation("plugins");
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const focusIsInsideRef = useRef(false);
   const previousPhase = useRef(snapshot.phase);
   const wasOpen = useRef(false);
   const [menu, setMenu] = useState({ phase: snapshot.phase, open: false });
   if (menu.phase !== snapshot.phase) setMenu({ phase: snapshot.phase, open: false });
   const open = menu.phase === snapshot.phase && menu.open;
+
+  const updateFocusOwnership = (target: EventTarget | null) => {
+    const node = target instanceof Node ? target : null;
+    focusIsInsideRef.current = Boolean(
+      node && (triggerRef.current?.contains(node) || contentRef.current?.contains(node)),
+    );
+  };
+
   useLayoutEffect(() => {
-    if (previousPhase.current !== snapshot.phase && wasOpen.current) triggerRef.current?.focus();
+    if (previousPhase.current !== snapshot.phase && wasOpen.current && focusIsInsideRef.current) {
+      triggerRef.current?.focus({ preventScroll: true });
+    }
     previousPhase.current = snapshot.phase;
     wasOpen.current = open;
   }, [open, snapshot.phase]);
@@ -76,11 +88,23 @@ function CardActionsMenu({
           size="icon"
           aria-label={t("chatCardMenu")}
           className="size-8 shrink-0 text-muted-foreground"
+          onFocus={() => {
+            focusIsInsideRef.current = true;
+          }}
+          onBlur={(event) => updateFocusOwnership(event.relatedTarget)}
         >
           <IconDots className="h-4 w-4" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-40">
+      <DropdownMenuContent
+        ref={contentRef}
+        align="end"
+        className="w-40"
+        onFocusCapture={() => {
+          focusIsInsideRef.current = true;
+        }}
+        onBlurCapture={(event) => updateFocusOwnership(event.relatedTarget)}
+      >
         {snapshot.canUndo ? (
           <DropdownMenuItem
             className={itemClass}
@@ -108,18 +132,16 @@ function CardActionsMenu({
   );
 }
 
-function FailedText({ canUndo, onRetry }: { canUndo: boolean; onRetry: () => void }) {
+function FailedText({ touch, onRetry }: { touch: boolean; onRetry: () => void }) {
   const { t } = useTranslation("plugins");
   return (
     <div className="flex flex-col items-start gap-3">
       <p role="alert" className={TEXT}>
         {t("chatCardFailed")}
       </p>
-      {!canUndo ? (
-        <Button type="button" variant="outline" onClick={onRetry}>
-          {t("chatCardTryAgain")}
-        </Button>
-      ) : null}
+      <Button type="button" variant="outline" className={cn(touch && "min-h-11")} onClick={onRetry}>
+        {t("chatCardTryAgain")}
+      </Button>
     </div>
   );
 }
@@ -218,7 +240,7 @@ function PanelBody({
             resetKey={snapshot.card?.digest ?? "card"}
             fallback={(reset) => (
               <FailedText
-                canUndo={snapshot.canUndo}
+                touch={touch}
                 onRetry={() => {
                   reset();
                   onRetry();
@@ -254,7 +276,7 @@ function PanelBody({
         />
       );
     case "failed":
-      return <FailedText canUndo={snapshot.canUndo} onRetry={onRetry} />;
+      return <FailedText touch={touch} onRetry={onRetry} />;
     default:
       return null;
   }
@@ -296,12 +318,14 @@ function RemovedRow({
   onUndo,
   onBackToChat,
   onRetry,
+  onFocusChange,
 }: {
   snapshot: ChatCardSnapshot;
   touch: boolean;
   onUndo: () => void;
   onBackToChat?: () => void;
   onRetry: () => void;
+  onFocusChange: (focused: boolean) => void;
 }) {
   const { t } = useTranslation("plugins");
   const buttonClass = cn(touch && "min-h-11");
@@ -323,6 +347,13 @@ function RemovedRow({
             variant="outline"
             className={buttonClass}
             disabled={snapshot.undoing || snapshot.removing || snapshot.answering}
+            onFocus={() => onFocusChange(true)}
+            onBlur={(event) => {
+              const target = event.relatedTarget;
+              if (target instanceof Node && !event.currentTarget.contains(target)) {
+                onFocusChange(false);
+              }
+            }}
             onClick={onUndo}
           >
             {t("chatCardUndo")}
@@ -409,10 +440,12 @@ export function ChatCardPanel({
 }: ChatCardPanelProps) {
   const { t } = useTranslation("plugins");
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const removedRowHadFocus = useRef(false);
   const previousPhase = useRef(snapshot.phase);
   useLayoutEffect(() => {
     if (previousPhase.current === "removed" && snapshot.phase !== "removed") {
-      panelRef.current?.focus();
+      if (removedRowHadFocus.current) panelRef.current?.focus({ preventScroll: true });
+      removedRowHadFocus.current = false;
     }
     previousPhase.current = snapshot.phase;
   }, [snapshot.phase]);
@@ -426,6 +459,9 @@ export function ChatCardPanel({
         onUndo={onUndo}
         onBackToChat={onBackToChat}
         onRetry={onRetry}
+        onFocusChange={(focused) => {
+          removedRowHadFocus.current = focused;
+        }}
       />
     );
   }
@@ -453,7 +489,7 @@ export function ChatCardPanel({
       role="region"
       aria-label={t("chatCardLabel")}
       tabIndex={-1}
-      className="w-full min-w-0"
+      className="w-full min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {showHeader ? (
         <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">

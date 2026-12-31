@@ -165,6 +165,29 @@ describe("ChatCardHomeColumn", () => {
 });
 
 describe("ChatCardHomeColumn card identity", () => {
+  it("keeps Home empty when an empty cards list has a top-level result", () => {
+    state.snapshot = {
+      ...liveSnapshot(),
+      phase: "empty",
+      state: {
+        revision: 3,
+        canUndo: false,
+        last: { operation: "finished", kind: "apply", status: "failed" },
+      },
+      card: null,
+      title: null,
+      component: null,
+      cards: [],
+    };
+    state.mobile = false;
+    setContainerWidth(1088);
+    renderColumn();
+
+    expect(screen.getByTestId("chat-body")).not.toBeNull();
+    expect(screen.getByTestId("recent")).not.toBeNull();
+    expect(screen.queryByTestId(CARD_PANEL_TEST_ID)).toBeNull();
+  });
+
   it("ignores a last-only journal result while showing other cards", () => {
     state.snapshot = {
       ...liveSnapshot(),
