@@ -291,6 +291,61 @@ None.
         "visual": "Badges are neutral and nothing is clipped."
       }
     }
+  },
+  {
+    "id": "neutral-exit-history",
+    "attempt": 5,
+    "revision": "7a42c3ad8353a2c9136f65de44a8faffa423886d",
+    "digest": "ac6a77e6a0aed26d1134a5e5d308fce1d3758e479b6231014e27acb2676a4dea",
+    "observed": "Focused background-work unit suites and web typecheck pass; 9 desktop and 6 phone journeys pass, including neutral Exit 2 rows and retained failed details.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.unit.WJNXJmhf.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.typecheck.PEtxgcct.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.x7cAzqWu.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.AF3gmN8C.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.unit.WJNXJmhf.log": "36970106d675519a045ecebc10448456289a78b41148e945e575c28cb092d7d0",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.typecheck.PEtxgcct.log": "80db1fdba0b55395edbe5243b5af699ccd53c75f270fe05b4881fd37d17667c2",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.x7cAzqWu.log": "9536590c3d0c691cd416ce5d4a496769c2d5ecf2f17260534eb748f08c8b2f0a",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.AF3gmN8C.log": "50306887cd6e1b9f1228d62efaaccf4ce72921b6e7f7cd413c3dd20b8f4e6964",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/omp-background-work-eval-failed-and-task-jobs-keep-their-own-title-and-outcome--omp-failed-job-history.png": "681b11fec3b921c4832dffbb3edb993cfc61f3abbf7aeb34d0afc8c26b53653a",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/omp-background-work-eval-failed-and-task-jobs-keep-their-own-title-and-outcome--omp-failed-job-detail.png": "67efb1c3d216c1945c1be6da35e07cae5af9dc3a45f4739536c6be0281d5c9a6",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/phone-captures/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--failed-job-history-phone.png": "615c691dcc15ab9bd5492584f28c49e0ee7723dfb0a3ba5eec5e997a9af42ca0",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/phone-captures/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--failed-job-detail-phone.png": "86f0ad34486069444ac1c840f86bacc70a6bad1fdd4cf6364b7aa670e4f62a05"
+    },
+    "verdict": "pass",
+    "resolution": "Attempts 1-4 are preserved. Attempt 4 proof was deleted by an unrelated disk cleanup; reran these checks on the current head.",
+    "review": {
+      "desktop/history": {
+        "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/omp-background-work-eval-failed-and-task-jobs-keep-their-own-title-and-outcome--omp-failed-job-history.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Each history row has one outcome label.",
+        "visual_verdict": "pass",
+        "visual": "Exit 2 uses the neutral badge style."
+      },
+      "desktop/detail": {
+        "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/omp-background-work-eval-failed-and-task-jobs-keep-their-own-title-and-outcome--omp-failed-job-detail.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "State, code and output are visible together.",
+        "visual_verdict": "pass",
+        "visual": "Failed and Exit 2 badges remain neutral above the retained output."
+      },
+      "phone/history": {
+        "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/phone-captures/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--failed-job-history-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Each history row has one outcome label.",
+        "visual_verdict": "pass",
+        "visual": "Exit 2 fits beside the job title in a neutral badge."
+      },
+      "phone/detail": {
+        "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/phone-captures/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--failed-job-detail-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "State, code, command and output are visible together.",
+        "visual_verdict": "pass",
+        "visual": "Failed and Exit 2 remain neutral and the output is readable."
+      }
+    }
   }
 ]
 ```

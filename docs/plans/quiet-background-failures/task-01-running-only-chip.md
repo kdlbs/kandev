@@ -384,6 +384,84 @@ None.
         "visual": "The layout is stable and nothing is clipped. It matches UI-01."
       }
     }
+  },
+  {
+    "id": "failed-work-leaves-chip",
+    "attempt": 5,
+    "revision": "7a42c3ad8353a2c9136f65de44a8faffa423886d",
+    "digest": "a39b970ac85afde42c35318dfe3c17ea9d4c8d931738b9e09b2c315bb7170145",
+    "observed": "Focused background-work unit suites and web typecheck pass; 9 desktop and 6 phone journeys pass, including the failed-shell no-chip state.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.unit.WJNXJmhf.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.typecheck.PEtxgcct.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.x7cAzqWu.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.AF3gmN8C.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.unit.WJNXJmhf.log": "36970106d675519a045ecebc10448456289a78b41148e945e575c28cb092d7d0",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.typecheck.PEtxgcct.log": "80db1fdba0b55395edbe5243b5af699ccd53c75f270fe05b4881fd37d17667c2",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.x7cAzqWu.log": "9536590c3d0c691cd416ce5d4a496769c2d5ecf2f17260534eb748f08c8b2f0a",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.AF3gmN8C.log": "50306887cd6e1b9f1228d62efaaccf4ce72921b6e7f7cd413c3dd20b8f4e6964",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/copilot-background-shell-a-background-shell-explains-the-open-copilot-turn--desktop-failed-job-no-chip.png": "bd268db262d084ef09fd5e2e256856b6a225ddce0f3689ed4dd7b24e6d4f57f1",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/phone-captures/copilot-background-shell-a-background-shell-explains-the-open-copilot-turn--phone-failed-job-no-chip.png": "a194e8fecc423f46dc8f6b84b82562a688507c31da0448ad0d624373169021ee"
+    },
+    "verdict": "pass",
+    "resolution": "Attempts 1-4 are preserved. Attempt 4 proof was deleted by an unrelated disk cleanup; reran these checks on the current head.",
+    "review": {
+      "desktop/chip": {
+        "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/copilot-background-shell-a-background-shell-explains-the-open-copilot-turn--desktop-failed-job-no-chip.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The running count is gone after the only job fails.",
+        "visual_verdict": "pass",
+        "visual": "The card retains Exit code 3 and the composer has no chip."
+      },
+      "phone/chip": {
+        "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/phone-captures/copilot-background-shell-a-background-shell-explains-the-open-copilot-turn--phone-failed-job-no-chip.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The running count is gone after the only job fails.",
+        "visual_verdict": "pass",
+        "visual": "The card retains Exit code 3 and the composer has no chip."
+      }
+    }
+  },
+  {
+    "id": "wait-result-stays",
+    "attempt": 5,
+    "revision": "7a42c3ad8353a2c9136f65de44a8faffa423886d",
+    "digest": "a39b970ac85afde42c35318dfe3c17ea9d4c8d931738b9e09b2c315bb7170145",
+    "observed": "Focused background-work unit suites and web typecheck pass; 9 desktop and 6 phone journeys pass, including the retained failed command-wait result.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.unit.WJNXJmhf.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.typecheck.PEtxgcct.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.x7cAzqWu.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.AF3gmN8C.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.unit.WJNXJmhf.log": "36970106d675519a045ecebc10448456289a78b41148e945e575c28cb092d7d0",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.typecheck.PEtxgcct.log": "80db1fdba0b55395edbe5243b5af699ccd53c75f270fe05b4881fd37d17667c2",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.x7cAzqWu.log": "9536590c3d0c691cd416ce5d4a496769c2d5ecf2f17260534eb748f08c8b2f0a",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.AF3gmN8C.log": "50306887cd6e1b9f1228d62efaaccf4ce72921b6e7f7cd413c3dd20b8f4e6964",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/opencode-background-work-command-wait-and-recovery--command-wait-failed-result.png": "e94a0fce7e568f465132d3fb307ff73f84edfc14867b24ceb8a4483432a95de0",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/phone-captures/mobile-opencode-background-work-command-wait-and-recovery--command-wait-failed-result.png": "ee85e5377bdbf13c3420084421247458a8844f5c8a1c54ff8cd2e465a3fc76c6"
+    },
+    "verdict": "pass",
+    "resolution": "Attempts 1-4 are preserved. Attempt 4 proof was deleted by an unrelated disk cleanup; reran these checks on the current head.",
+    "review": {
+      "desktop/wait-result": {
+        "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/opencode-background-work-command-wait-and-recovery--command-wait-failed-result.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The command wait result remains available with the popover open.",
+        "visual_verdict": "pass",
+        "visual": "The chip reads 1 failed with the activity icon, and the failed job remains listed."
+      },
+      "phone/wait-result": {
+        "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/phone-captures/mobile-opencode-background-work-command-wait-and-recovery--command-wait-failed-result.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The command wait result remains available with the phone drawer open.",
+        "visual_verdict": "pass",
+        "visual": "The drawer lists failed and completed jobs while the chip reads 1 failed."
+      }
+    }
   }
 ]
 ```
