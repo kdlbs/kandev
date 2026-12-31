@@ -6,8 +6,10 @@ import {
   applyDraft,
   applyDraftForApproval,
   assertSeededFakeCompilerOnly,
+  chooseCardAction,
   createSoloChat,
   createSoloWorkspace,
+  expectCardMenu,
   getCardState,
   openSoloHome,
   seedSoloTasks,
@@ -71,7 +73,7 @@ test.describe.serial("tasks chat card solo desktop", () => {
       ).toBeVisible();
       await expect(panel.getByRole("button", { name: "Allow" })).toBeVisible();
       await expect(panel.getByRole("button", { name: "Not now" })).toBeVisible();
-      await expect(panel.getByRole("button", { name: "Undo" })).toHaveCount(0);
+      await expectCardMenu(page, panel, false);
       await expect(panel.getByRole("button", { name: "Open larger" })).toHaveCount(0);
       const waiting = await getCardState(context, backend, workspace.workspaceId);
       expect(waiting.pending?.needsApproval).toBe(true);
@@ -98,7 +100,7 @@ test.describe.serial("tasks chat card solo desktop", () => {
         await expect(panel.getByText(title, { exact: true })).toBeVisible({ timeout: 30_000 });
       }
       await expect(panel.getByRole("button", { name: "Open larger" })).toBeVisible();
-      await panel.getByRole("button", { name: "Undo" }).waitFor();
+      await expectCardMenu(page, panel, true);
       const panelHeadings = panel.getByRole("heading", { level: 3 });
       expect(await panelHeadings.count()).toBe(3);
       await expect(panel.getByText("No tasks", { exact: true })).toHaveCount(0);
@@ -140,7 +142,7 @@ test.describe.serial("tasks chat card solo desktop", () => {
       await expect(panel.getByText("Allow", { exact: true })).toHaveCount(0);
       await expect(panel.getByText(RENAMED_TASK, { exact: true })).toBeVisible();
 
-      await panel.getByRole("button", { name: "Undo" }).click();
+      await chooseCardAction(page, panel, "Undo");
       await waitForCard(
         context,
         backend,
@@ -153,7 +155,7 @@ test.describe.serial("tasks chat card solo desktop", () => {
         timeout: 30_000,
       });
       await expect(panel.getByText(RENAMED_TASK, { exact: true })).toBeVisible();
-      await expect(panel.getByRole("button", { name: "Undo" })).toHaveCount(0);
+      await expectCardMenu(page, panel, false);
       assertSeededFakeCompilerOnly(backend);
     } finally {
       await context.close();

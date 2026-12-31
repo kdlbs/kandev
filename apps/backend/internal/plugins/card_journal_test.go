@@ -274,7 +274,6 @@ func TestCardJournalRejectsBadJournalWithoutFallback(t *testing.T) {
 		"old version": []byte(`{"version":1,"owner":{"userId":"fixture-user","synthetic":false,"workspaceId":"ws-fixture"},"sequence":0,"cards":[],"approvals":[],"receipts":[]}`),
 		"new version": []byte(`{"version":3,"owner":{"userId":"fixture-user","synthetic":false,"workspaceId":"ws-fixture"},"sequence":0,"cards":[],"approvals":[],"receipts":[]}`),
 		"wrong owner": []byte(`{"version":2,"owner":{"userId":"other-user","synthetic":false,"workspaceId":"ws-fixture"},"sequence":0,"cards":[],"approvals":[],"receipts":[]}`),
-		"two cards":   []byte(`{"version":2,"owner":{"userId":"fixture-user","synthetic":false,"workspaceId":"ws-fixture"},"sequence":0,"cards":[{},{}],"approvals":[],"receipts":[]}`),
 	}
 	for name, data := range cases {
 		t.Run(name, func(t *testing.T) {

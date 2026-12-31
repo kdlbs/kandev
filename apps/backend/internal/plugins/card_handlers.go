@@ -206,7 +206,7 @@ func (c *Controller) cardUndo(ctx *gin.Context) {
 		return
 	}
 	state, err := c.svc.cards.Rollback(viewer, CardRollbackRequest{
-		RequestID: request.RequestID, BaseSelection: request.Revision,
+		RequestID: request.RequestID, ID: request.ID, BaseSelection: request.Revision,
 	})
 	cardReply(ctx, state, err)
 }

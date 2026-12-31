@@ -64,7 +64,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	apply := with.mcpServer.ListTools()["apply_home_card_kandev"]
 	for _, want := range []string{
 		"pending", "open Kandev window", "list_home_cards_kandev", "rename", "check", "apply", "Allow", "declined",
-		"discards the removed card", "needsApproval true", "without another Allow",
+		"needsApproval true", "without another Allow", "up to six cards", "same draft id", "use 0 for a new card",
 	} {
 		assert.Contains(t, apply.Tool.Description, want)
 	}
@@ -82,7 +82,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	for name, want := range map[string][]string{
 		"create_home_card_kandev": {"small card on the user's Home", "widget", "badge", "check_home_card_kandev"},
 		"check_home_card_kandev":  {"rename", "badge", "revision and digest"},
-		"list_home_cards_kandev":  {"card on Home", "Undo", "rename", "undo"},
+		"list_home_cards_kandev":  {"card on Home", "Undo", "rename", "undo", "latestFromThisChat", "titleShared", "ask which one"},
 		"apply_home_card_kandev":  {"Home card", "baseSelection", "rename"},
 		"undo_home_card_kandev":   {"undo", "revert", "remove", "Home card"},
 		"remove_home_card_kandev": {"remove", "remove", "Home card", "Undo"},
