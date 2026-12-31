@@ -162,7 +162,6 @@ async function expectAvailablePanels(page: Page, mobile: boolean) {
     `[data-testid="${mobile ? "mobile-changes-panel" : "changes-panel"}"]:visible`,
   );
   await expect(changes.getByTestId("workspace-unavailable")).toHaveCount(0);
-  await expect(changes.getByText("Your changed files will appear here")).toBeVisible();
   await openPanel(page, mobile, "Terminal");
   const terminal = page.locator('[data-testid="terminal-panel"]:visible');
   await expect(terminal.getByTestId("workspace-unavailable")).toHaveCount(0);

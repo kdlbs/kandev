@@ -151,3 +151,29 @@ func TestCopilotSkillBudgetSignalGatesIdlePairs(t *testing.T) {
 		t.Fatal("timed out waiting for the fixture signal")
 	}
 }
+
+func TestCopilotSkillBudgetSetupSignalGatesSetupReply(t *testing.T) {
+	signalPath := filepath.Join(t.TempDir(), "skill-budget-setup.signal")
+	t.Setenv(copilotSkillBudgetSetupSignalEnv, signalPath)
+	agent := &mockAgent{}
+	released := make(chan bool, 1)
+	go func() {
+		released <- agent.waitForCopilotSkillBudgetSetupSignal(context.Background())
+	}()
+	select {
+	case <-released:
+		t.Fatal("setup reply was released before the fixture signal")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := os.WriteFile(signalPath, []byte("ready"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case ok := <-released:
+		if !ok {
+			t.Fatal("fixture signal did not release setup reply")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for the fixture signal")
+	}
+}

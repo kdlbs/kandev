@@ -180,6 +180,18 @@ test("preserves a replacement session directory and its controller", async ({
     ]);
     await backend.restart();
     await backend.ensureReady();
+    await expect
+      .poll(
+        async () => {
+          try {
+            return (await apiClient.getTask(target.taskId)).archived_at ?? null;
+          } catch {
+            return "not-ready";
+          }
+        },
+        { timeout: 30_000, message: "Wait for the target task to be available after restart" },
+      )
+      .toBeNull();
 
     await apiClient.archiveTask(target.taskId);
 
