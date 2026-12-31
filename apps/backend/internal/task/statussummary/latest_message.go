@@ -192,6 +192,8 @@ var (
 	latestUnderscorePattern = regexp.MustCompile(`(^|[\s(\["'])_([^\s_](?:[^_\n]*[^\s_])?)_($|[\s.,;:!?)\]"'])`)
 )
 
+var latestMarkRemover = strings.NewReplacer("**", "", "__", "", "~~", "")
+
 // latestMessagePreview turns message text into one bounded line of plain text.
 func latestMessagePreview(content string) string {
 	if len(content) > LatestMessageSourceBytes {
@@ -200,17 +202,40 @@ func latestMessagePreview(content string) string {
 	source := sysprompt.StripSystemContent(strings.ToValidUTF8(content, ""))
 	// An opening tag that survives has lost its end to the source limit.
 	source, _, _ = strings.Cut(source, sysprompt.TagStart)
-	source = truncateString(securityutil.SanitizeCredentialsUnbounded(source), latestMessagePreviewSourceBytes)
+	source = truncateString(maskLatestMessageCredentials(source), latestMessagePreviewSourceBytes)
 	source = latestCommentPattern.ReplaceAllString(source, " ")
 	return boundLatestMessage(joinLatestMessageLines(strings.Split(source, "\n")))
 }
 
-// joinLatestMessageLines reads the prose lines. Code blocks are left out unless
-// the message has nothing else to show.
+// maskLatestMessageCredentials masks values that look like credentials, also
+// when Markdown marks or invisible characters stand inside them or their name.
+// Text without such a value keeps its characters, because joiners belong to
+// emoji and to some scripts. Backticks stay for the fence detection, so a line
+// is masked again once its inline marks are gone.
+func maskLatestMessageCredentials(text string) string {
+	plain := strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, latestMarkRemover.Replace(text))
+	masked := securityutil.SanitizeCredentialsUnbounded(plain)
+	if masked != plain || plain == text {
+		return masked
+	}
+	return securityutil.SanitizeCredentialsUnbounded(text)
+}
+
+// joinLatestMessageLines reads the prose lines, up to what a preview can show.
+// Code blocks are left out unless the message has nothing else to show.
 func joinLatestMessageLines(lines []string) string {
 	var prose, code []string
 	inFence := false
+	length := 0
 	for _, line := range lines {
+		if length > MaxLatestMessagePreviewRunes {
+			break
+		}
 		line = strings.TrimSpace(line)
 		if latestFencePattern.MatchString(line) {
 			inFence = !inFence
@@ -223,8 +248,9 @@ func joinLatestMessageLines(lines []string) string {
 			code = append(code, line)
 			continue
 		}
-		if text := latestMessageLine(line); text != "" {
+		if text := collapseLatestMessageSpace(latestMessageLine(line)); text != "" {
 			prose = append(prose, text)
+			length += utf8.RuneCountInString(text)
 		}
 	}
 	if len(prose) == 0 {
@@ -262,8 +288,9 @@ func latestMessageLine(line string) string {
 	return cleanLatestMessageInline(line)
 }
 
-// cleanLatestMessageInline removes inline marks. Text inside backticks is kept
-// as written, because names and paths often contain mark characters.
+// cleanLatestMessageInline removes inline marks and masks the credentials they
+// kept apart. Text inside backticks is kept as written, because names and paths
+// often contain mark characters.
 func cleanLatestMessageInline(line string) string {
 	parts := strings.Split(line, "`")
 	for index, part := range parts {
@@ -278,7 +305,7 @@ func cleanLatestMessageInline(line string) string {
 		part = latestStarPattern.ReplaceAllString(part, "$1$2")
 		parts[index] = latestUnderscorePattern.ReplaceAllString(part, "$1$2$3")
 	}
-	return strings.Join(parts, "")
+	return maskLatestMessageCredentials(strings.Join(parts, ""))
 }
 
 // collapseLatestMessageSpace joins whitespace and drops characters that could

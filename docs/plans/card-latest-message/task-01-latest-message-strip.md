@@ -539,6 +539,124 @@ None.
       }
     },
     "resolution": "An open question is no longer hidden by a sentence that is stored after it, and a malformed time shows no age. The checks of the changed parts ran again on the final code."
+  },
+  {
+    "id": "toggle",
+    "attempt": 3,
+    "revision": "b3d0e1fc0c + working tree",
+    "digest": "ae1efff9e9cb0a1ce9fb8720707aaece02fa349e87ee472298c8f5f7408396ae",
+    "command": "cd apps/backend && go test -trimpath ./internal/task/statussummary ./internal/common/securityutil && go test -trimpath -run 'LatestMessage|StatusSummary' ./internal/task/repository/sqlite ./internal/task/service ./internal/backendapp && golangci-lint run ./internal/task/statussummary/...",
+    "observed": "Same result as attempt 2. Only the text of the preview changed, so the other Go tests did not run again.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/card-latest-message/a3/go-tests.log",
+      "~/.cache/kdev-control/runs/card-latest-message/a3/go-lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/card-latest-message/a3/go-tests.log": "1f54ccb5a6e8bed8f4dddb8157ee1d9d91b289028eba3ec71e0953b9d8a574d0",
+      "~/.cache/kdev-control/runs/card-latest-message/a3/go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "Marks and invisible characters no longer carry a credential past the mask. The checks of the changed part ran again on the final code."
+  },
+  {
+    "id": "choose-and-mask",
+    "attempt": 3,
+    "revision": "b3d0e1fc0c + working tree",
+    "digest": "ae1efff9e9cb0a1ce9fb8720707aaece02fa349e87ee472298c8f5f7408396ae",
+    "command": "cd apps/backend && go test -trimpath ./internal/task/statussummary ./internal/common/securityutil && go test -trimpath -run 'LatestMessage|StatusSummary' ./internal/task/repository/sqlite ./internal/task/service ./internal/backendapp && golangci-lint run ./internal/task/statussummary/...",
+    "observed": "A review found that a bold name such as **password**: value was not masked. Eighteen cases with bold, struck, linked, tagged, quoted or split names and values are masked now. Emoji and scripts that use invisible joiners keep them.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/card-latest-message/a3/go-tests.log",
+      "~/.cache/kdev-control/runs/card-latest-message/a3/go-lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/card-latest-message/a3/go-tests.log": "1f54ccb5a6e8bed8f4dddb8157ee1d9d91b289028eba3ec71e0953b9d8a574d0",
+      "~/.cache/kdev-control/runs/card-latest-message/a3/go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "Marks and invisible characters no longer carry a credential past the mask. The checks of the changed part ran again on the final code."
+  },
+  {
+    "id": "follow-the-chat",
+    "attempt": 3,
+    "revision": "b3d0e1fc0c + working tree",
+    "digest": "ae1efff9e9cb0a1ce9fb8720707aaece02fa349e87ee472298c8f5f7408396ae",
+    "command": "cd apps/backend && go test -trimpath ./internal/task/statussummary ./internal/common/securityutil && go test -trimpath -run 'LatestMessage|StatusSummary' ./internal/task/repository/sqlite ./internal/task/service ./internal/backendapp && golangci-lint run ./internal/task/statussummary/...",
+    "observed": "Same result as attempt 2.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/card-latest-message/a3/go-tests.log",
+      "~/.cache/kdev-control/runs/card-latest-message/a3/go-lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/card-latest-message/a3/go-tests.log": "1f54ccb5a6e8bed8f4dddb8157ee1d9d91b289028eba3ec71e0953b9d8a574d0",
+      "~/.cache/kdev-control/runs/card-latest-message/a3/go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "Marks and invisible characters no longer carry a credential past the mask. The checks of the changed part ran again on the final code."
+  },
+  {
+    "id": "say-who-has-to-act",
+    "attempt": 3,
+    "revision": "b3d0e1fc0c + working tree",
+    "digest": "ae1efff9e9cb0a1ce9fb8720707aaece02fa349e87ee472298c8f5f7408396ae",
+    "command": "cd apps/web && TZ=UTC pnpm exec vitest run --maxWorkers=3 components/kanban-card",
+    "observed": "The web app did not change since attempt 2. The 170 tests of the card passed again.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/card-latest-message/a3/web-cards.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/card-latest-message/a3/web-cards.log": "9cb0c3c6e7d69fc5d60f8215a66c9d9f86009c99168ce85caa000aea770f5769"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "Marks and invisible characters no longer carry a credential past the mask. The checks of the changed part ran again on the final code."
+  },
+  {
+    "id": "read-the-board",
+    "attempt": 3,
+    "revision": "b3d0e1fc0c + working tree",
+    "digest": "ae1efff9e9cb0a1ce9fb8720707aaece02fa349e87ee472298c8f5f7408396ae",
+    "command": "cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project chromium e2e/tests/kanban/card-latest-message.spec.ts -- --retries=0\ncd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/kanban/mobile-card-latest-message.spec.ts -- --retries=0",
+    "observed": "The three browser tests passed as in attempt 2 on the rebuilt server.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/card-latest-message/a3/e2e-desktop.log",
+      "~/.cache/kdev-control/runs/card-latest-message/a3/e2e-phone.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/card-latest-message/a3/e2e-desktop.log": "87071ee7a5f3b88251171acf454ebd3b9577b6a8c40d1ce3e736d9a9167341cd",
+      "~/.cache/kdev-control/runs/card-latest-message/a3/e2e-phone.log": "7fae0bcc13c99b7938b300c1d2be620077d694cc28deabba9ffc9d267b354dfc",
+      "~/.cache/kdev-control/runs/card-latest-message/a3/desktop-light.png": "fb4140d88146266544adcc607e997e1d44e930c572f1c1fa7b61a04ea1ae9b52",
+      "~/.cache/kdev-control/runs/card-latest-message/a3/desktop-dark.png": "e249401136f0d729f84b5c12d7f78ea243f882a89f400d237061d39f5005437b",
+      "~/.cache/kdev-control/runs/card-latest-message/a3/phone-board.png": "60e4ae1eabdc2692f7bb7628774a8020e2862e223db7ee8b60575b1d2fb7c5a7"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/board-light": {
+        "capture": "~/.cache/kdev-control/runs/card-latest-message/a3/desktop-light.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One strip with a status, an age and two lines. No new control, and nothing on the task without an agent.",
+        "visual_verdict": "pass",
+        "visual": "The strip fills the card's width and ends with it. Blue and amber are easy to tell apart, and the message is easy to read."
+      },
+      "desktop/board-dark": {
+        "capture": "~/.cache/kdev-control/runs/card-latest-message/a3/desktop-dark.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Same content as in the light theme.",
+        "visual_verdict": "pass",
+        "visual": "The tints stay quiet on the dark card, and the status word keeps enough contrast."
+      },
+      "phone/board": {
+        "capture": "~/.cache/kdev-control/runs/card-latest-message/a3/phone-board.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same strip. The whole card opens the task.",
+        "visual_verdict": "pass",
+        "visual": "The question wraps to a second line and stays inside the card."
+      }
+    },
+    "resolution": "Marks and invisible characters no longer carry a credential past the mask. The checks of the changed part ran again on the final code."
   }
 ]
 ```

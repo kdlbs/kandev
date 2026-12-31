@@ -131,6 +131,55 @@ func TestLatestMessageFromSourceKeepsOnlyWhatTheAgentTellsTheUser(t *testing.T) 
 	}
 }
 
+// Marks and invisible characters must not carry a credential past the mask.
+// @covers AC-TASKS-CARD-LATEST-MESSAGE-001.6
+func TestLatestMessagePreviewMasksFormattedCredentials(t *testing.T) {
+	const secret = "hunter2secret"
+	token := "ghp_" + strings.Repeat("a1B2", 9)
+	for name, content := range map[string]string{
+		"bold name":              "**password**: " + secret,
+		"bold name and colon":    "**Password:** " + secret,
+		"bold with underscores":  "__password__: " + secret,
+		"star emphasis":          "*password*: " + secret,
+		"underscore emphasis":    "_password_: " + secret,
+		"struck through":         "~~password~~: " + secret,
+		"code name":              "`TOKEN`: " + secret,
+		"code value":             "Set the password: `" + secret + "`",
+		"code name and value":    "- `password` = `" + secret + "`",
+		"link":                   "[password](https://example.com): " + secret,
+		"tag":                    "<b>password</b>: " + secret,
+		"heading":                "## **password**: " + secret,
+		"token split by bold":    "Use " + token[:12] + "**" + token[12:] + "**",
+		"token split by a space": "Use " + token[:12] + "\u200b" + token[12:],
+		"token split by a turn":  "Use " + token[:12] + "\u202e" + token[12:],
+		"name split":             "pass\u200bword: " + secret,
+		"after a code block":     "Done.\n```\nls\n```\n**password**: " + secret,
+		"only a code block":      "```\npassword=" + secret + "\n```",
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := latestMessagePreview(content)
+			visible := strings.NewReplacer("\u200b", "", "\u202e", "", "*", "").Replace(got)
+			if got == "" || strings.Contains(visible, secret) || strings.Contains(visible, token[12:]) {
+				t.Fatalf("preview of %q = %q", content, got)
+			}
+		})
+	}
+}
+
+// Looking for credentials must not change text that has none.
+func TestLatestMessagePreviewKeepsJoinersAndNames(t *testing.T) {
+	for content, want := range map[string]string{
+		"Family \U0001F468\u200d\U0001F469\u200d\U0001F467 done": "Family \U0001F468\u200d\U0001F469\u200d\U0001F467 done",
+		"\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645":       "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",
+		"Moved it to `__init__.py`":                              "Moved it to __init__.py",
+		"## Password\nThe reset works now":                       "Password: The reset works now",
+	} {
+		if got := latestMessagePreview(content); got != want {
+			t.Errorf("preview of %q = %q, want %q", content, got, want)
+		}
+	}
+}
+
 // @covers AC-TASKS-CARD-LATEST-MESSAGE-001.3
 func TestSelectLatestMessagePrefersTheSessionThatWaits(t *testing.T) {
 	message := func(session, id string, age time.Duration) LatestMessageSummary {

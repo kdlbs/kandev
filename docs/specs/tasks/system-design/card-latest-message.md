@@ -98,7 +98,9 @@ No migration. The field is part of the stored summary JSON.
 The preview goes to the audience of the task status summary, who can already open the
 task. It is not part of the fields that canvases and plugins receive. Credential masking
 uses `securityutil.SanitizeCredentialsUnbounded` and runs before the text is cut, so half
-a credential cannot slip through.
+a credential cannot slip through. It also looks at the text without Markdown marks and
+invisible characters, and again at each line once its inline marks are gone, so formatting
+cannot carry a credential past it.
 
 ## Phone composition
 
