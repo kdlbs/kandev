@@ -9,6 +9,7 @@ import { cn } from "@kandev/ui/utils";
 import type { ChatCardSnapshot } from "@/lib/plugins/chat-card";
 import { PluginActionSurfaceProvider } from "./plugin-action-surface";
 import { ChatCardErrorBoundary } from "./chat-card-error-boundary";
+import { ChatCardExpand } from "./chat-card-expand";
 
 export type ChatCardPanelVariant = "desktop" | "phone" | "phone-full";
 
@@ -207,6 +208,33 @@ function panelTitle(snapshot: ChatCardSnapshot): string | null {
   return snapshot.title;
 }
 
+function canShowUndo(snapshot: ChatCardSnapshot): boolean {
+  return (
+    snapshot.phase !== "approval" &&
+    snapshot.canUndo &&
+    (snapshot.phase === "live" || snapshot.phase === "failed")
+  );
+}
+
+function PanelHeaderActions({
+  snapshot,
+  variant,
+  onUndo,
+  onRetry,
+}: {
+  snapshot: ChatCardSnapshot;
+  variant: ChatCardPanelVariant;
+  onUndo: () => void;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      {variant === "desktop" ? <ChatCardExpand snapshot={snapshot} onRetry={onRetry} /> : null}
+      {canShowUndo(snapshot) ? <UndoButton snapshot={snapshot} onUndo={onUndo} /> : null}
+    </div>
+  );
+}
+
 export function ChatCardPanel({
   snapshot,
   onUndo,
@@ -220,10 +248,7 @@ export function ChatCardPanel({
   const { t } = useTranslation("plugins");
   const touch = variant !== "desktop";
   const title = panelTitle(snapshot);
-  const showUndo =
-    snapshot.phase !== "approval" &&
-    snapshot.canUndo &&
-    (snapshot.phase === "live" || snapshot.phase === "failed");
+  const showUndo = canShowUndo(snapshot);
   if (variant === "phone-full") {
     return (
       <div
@@ -284,7 +309,12 @@ export function ChatCardPanel({
               <CardTitle className="min-w-0 truncate text-sm font-medium">{title}</CardTitle>
             ) : null}
           </div>
-          {showUndo ? <UndoButton snapshot={snapshot} onUndo={onUndo} /> : null}
+          <PanelHeaderActions
+            snapshot={snapshot}
+            variant={variant}
+            onUndo={onUndo}
+            onRetry={onRetry}
+          />
         </CardHeader>
       ) : null}
       <CardContent className={cn("flex min-w-0 flex-col gap-3", !header && "pt-0")}>
