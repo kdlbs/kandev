@@ -48,6 +48,8 @@ export type Session = {
   removing: boolean;
   answering: boolean;
   pollTimer: ReturnType<typeof setTimeout> | null;
+  fetchRetryTimer: ReturnType<typeof setTimeout> | null;
+  fetchRetryAttempt: number;
   unsubscribeHint: (() => void) | null;
 };
 export type BridgeClient = { on(event: string, handler: () => void): () => void } | null;

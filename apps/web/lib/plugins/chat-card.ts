@@ -36,6 +36,7 @@ import {
 import type { BridgeClient, Claim, Session, TrialRun, TrialStep } from "./chat-card-session";
 import { buildChatCardSnapshot } from "./chat-card-view";
 import { syncRemovedState } from "./chat-card-removed";
+import { clearFetchRetry, scheduleFetchRetry } from "./chat-card-fetch-retry";
 
 export type {
   ChatCardEntry,
@@ -126,6 +127,7 @@ function loseAccess(session: Session): void {
   if (!isLive(session)) return;
   abortSessionWork(session);
   clearPendingPoll(session);
+  clearFetchRetry(session);
   retireLoadedRuntimes(session);
   session.unsubscribeHint?.();
   session.unsubscribeHint = null;
@@ -144,6 +146,7 @@ export function stopChatCard(): void {
     current = null;
     abortSessionWork(session);
     clearPendingPoll(session);
+    clearFetchRetry(session);
     retireLoadedRuntimes(session);
     session.unsubscribeHint?.();
     session.unsubscribeHint = null;
@@ -179,6 +182,8 @@ export function startChatCard(options: {
     removing: false,
     answering: false,
     pollTimer: null,
+    fetchRetryTimer: null,
+    fetchRetryAttempt: 0,
     unsubscribeHint: null,
   };
   current = session;
@@ -201,6 +206,7 @@ export function setChatCardConnected(connected: boolean): void {
   const session = current;
   if (!session || session.connected === connected) return;
   session.connected = connected;
+  if (!connected) clearFetchRetry(session);
   publishSession(session);
   if (connected) void refreshChatCard();
 }
@@ -295,9 +301,15 @@ async function refreshChatCard(): Promise<void> {
         if (isAbort(error)) return;
         session.fetchFailed = true;
         publishSession(session);
+        scheduleFetchRetry(
+          session,
+          () => isLive(session),
+          () => void refreshChatCard(),
+        );
         return;
       }
       if (!isCurrentToken(session, token) || request !== session.stateRequest) continue;
+      clearFetchRetry(session);
       session.fetchFailed = false;
       applyServerState(session, next);
       publishSession(session);
