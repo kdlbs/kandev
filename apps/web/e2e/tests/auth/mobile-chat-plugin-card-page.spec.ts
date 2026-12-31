@@ -8,6 +8,8 @@ import {
   createSoloChat,
   createSoloWorkspace,
   openSoloHome,
+  readActiveWorkspaceCookie,
+  selectSoloWorkspace,
   seedSoloTasks,
   setupSoloAdmin,
   waitForCard,
@@ -48,6 +50,7 @@ test.describe.serial("chat card page phone", () => {
     try {
       await setupSoloAdmin(context, backend, ADMIN);
       const workspace = await createSoloWorkspace(context, backend, "Card page phone");
+      const otherWorkspace = await createSoloWorkspace(context, backend, "Other phone workspace");
       await seedSoloTasks(context, backend, workspace.workspaceId, TASK_TITLES);
       const boardChat = await createSoloChat(
         context,
@@ -58,6 +61,8 @@ test.describe.serial("chat card page phone", () => {
       );
       const home = await openSoloHome(context, backend, workspace.workspaceId);
       home.setDefaultTimeout(15_000);
+      await selectSoloWorkspace(home, backend, otherWorkspace.workspaceId, true);
+      await selectSoloWorkspace(home, backend, workspace.workspaceId, true);
       await applyDraftForApproval(home, backend, boardChat, "Phone task board", TASKS_BOARD_SOURCE);
       await home.getByTestId("chat-card-panel").getByRole("button", { name: "Allow" }).tap();
       await waitForCard(
@@ -80,6 +85,11 @@ test.describe.serial("chat card page phone", () => {
         timeout: 30_000,
       });
       await home.reload();
+      expect(await readActiveWorkspaceCookie(home, backend)).toBe(workspace.workspaceId);
+      await home.getByTestId("app-nav-trigger").tap();
+      const menu = home.getByRole("dialog", { name: "Menu" });
+      await expect(menu.getByTestId("mobile-workspace-trigger")).toContainText("Card page phone");
+      await home.keyboard.press("Escape");
       await expect(home.getByText(TASK_TITLES[1]!, { exact: true })).toBeVisible({
         timeout: 30_000,
       });
@@ -96,9 +106,7 @@ test.describe.serial("chat card page phone", () => {
         viewports: [{ width: 390, height: 844, label: "390x844" }],
       });
 
-      const otherWorkspace = await createSoloWorkspace(context, backend, "Other phone workspace");
-      await home.goto(`${backend.frontendUrl}/?workspaceId=${otherWorkspace.workspaceId}`);
-      await expect(home.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
+      await selectSoloWorkspace(home, backend, otherWorkspace.workspaceId, true);
       await home.getByTestId("app-nav-trigger").tap();
       const sidebarEntry = home
         .getByTestId("app-nav-sheet")

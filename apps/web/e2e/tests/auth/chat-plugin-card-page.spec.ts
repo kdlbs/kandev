@@ -12,6 +12,8 @@ import {
   createSoloWorkspace,
   getCardState,
   openSoloHome,
+  readActiveWorkspaceCookie,
+  selectSoloWorkspace,
   seedSoloTasks,
   setupSoloAdmin,
   waitForCard,
@@ -89,6 +91,11 @@ test.describe.serial("chat card page desktop", () => {
     try {
       await setupSoloAdmin(context, backend, ADMIN);
       const workspace = await createSoloWorkspace(context, backend, "Card page desktop");
+      const otherWorkspace = await createSoloWorkspace(
+        context,
+        backend,
+        "Card page other workspace",
+      );
       debugWorkspaceId = workspace.workspaceId;
       const seeded = await seedSoloTasks(context, backend, workspace.workspaceId, TASK_TITLES);
       const boardChat = await createSoloChat(
@@ -108,6 +115,8 @@ test.describe.serial("chat card page desktop", () => {
       const page = await openSoloHome(context, backend, workspace.workspaceId);
       page.setDefaultTimeout(15_000);
       debugPage = page;
+      await selectSoloWorkspace(page, backend, otherWorkspace.workspaceId);
+      await selectSoloWorkspace(page, backend, workspace.workspaceId);
       page.on("response", (response) => {
         if (response.url().includes("/api/plugins/chat-card/v1/state")) {
           stateReads.push({ status: response.status(), url: response.url() });
@@ -141,6 +150,10 @@ test.describe.serial("chat card page desktop", () => {
       let firstRead = stateReads.length;
       await page.reload();
       await expect(page.getByTestId("workspace-home")).toBeVisible();
+      expect(await readActiveWorkspaceCookie(page, backend)).toBe(workspace.workspaceId);
+      await expect(page.getByTestId("sidebar-workspace-trigger")).toContainText(
+        "Card page desktop",
+      );
       await expect
         .poll(() => stateReads.slice(firstRead).some((entry) => entry.status === 200))
         .toBe(true);
@@ -155,6 +168,10 @@ test.describe.serial("chat card page desktop", () => {
       await expect(page).toHaveURL(new RegExp(`/pages/${boardChat.draftId}$`));
       firstRead = stateReads.length;
       await page.reload();
+      expect(await readActiveWorkspaceCookie(page, backend)).toBe(workspace.workspaceId);
+      await expect(page.getByTestId("sidebar-workspace-trigger")).toContainText(
+        "Card page desktop",
+      );
       await expect(page.getByText(TASK_TITLES[0]!, { exact: true })).toBeVisible({
         timeout: 30_000,
       });
@@ -210,13 +227,7 @@ test.describe.serial("chat card page desktop", () => {
         ],
       });
 
-      const otherWorkspace = await createSoloWorkspace(
-        context,
-        backend,
-        "Card page other workspace",
-      );
-      await page.goto(`${backend.frontendUrl}/?workspaceId=${otherWorkspace.workspaceId}`);
-      await expect(page.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
+      await selectSoloWorkspace(page, backend, otherWorkspace.workspaceId);
       await expect(page.getByTestId(`plugin-nav-item-${boardChat.draftId}`)).toHaveCount(0);
       expect(seeded.tasks).toHaveLength(3);
     } catch (error) {

@@ -423,6 +423,41 @@ export async function openSoloHome(
   return page;
 }
 
+export async function selectSoloWorkspace(
+  page: Page,
+  backend: BackendContext,
+  workspaceId: string,
+  phone = false,
+): Promise<void> {
+  if (phone) {
+    await page.getByTestId("app-nav-trigger").click();
+    const menu = page.getByRole("dialog", { name: "Menu" });
+    await menu.getByTestId("mobile-workspace-trigger").click();
+    await page.getByTestId(`mobile-workspace-item-${workspaceId}`).click();
+  } else {
+    await page.getByTestId("sidebar-workspace-trigger").click();
+    await page.getByTestId(`sidebar-workspace-item-${workspaceId}`).click();
+  }
+  await expect(page.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
+  await expect
+    .poll(() => readActiveWorkspaceCookie(page, backend), { timeout: 15_000 })
+    .toBe(workspaceId);
+}
+
+export async function readActiveWorkspaceCookie(
+  page: Page,
+  backend: BackendContext,
+): Promise<string | null> {
+  return page.evaluate((port) => {
+    const name = port ? `kandev-active-workspace_${port}` : "kandev-active-workspace";
+    const cookie = document.cookie
+      .split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith(`${name}=`));
+    return cookie ? decodeURIComponent(cookie.slice(name.length + 1)) : null;
+  }, String(backend.port));
+}
+
 export async function checkSource(
   page: Page,
   backend: BackendContext,
