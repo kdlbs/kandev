@@ -14,6 +14,13 @@ import (
 func TestAgentSubscriptionFeedbackWakeReachesAgent(t *testing.T) {
 	fixture := newLifecycleDeliveryFixture(t, false)
 	ctx := context.Background()
+	dispatched := make(chan struct{}, 1)
+	fixture.atTransport = func() {
+		select {
+		case dispatched <- struct{}{}:
+		default:
+		}
+	}
 	initial := &github.TaskPR{
 		TaskID: "t1", WorkspaceID: "ws1", GitHubHost: "github.com", Owner: "acme", Repo: "app",
 		PRNumber: 482, PRURL: "https://github.com/acme/app/pull/482", State: "open", HeadSHA: "head-a",
@@ -37,6 +44,11 @@ func TestAgentSubscriptionFeedbackWakeReachesAgent(t *testing.T) {
 		return readErr == nil && stored.Occurrences[agentSubscriptionEventNewFeedback].Pending == nil &&
 			fixture.service.messageQueue.GetStatus(ctx, "s1").Count == 0
 	}, 5*time.Second, 10*time.Millisecond)
+	select {
+	case <-dispatched:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the feedback wake did not reach the agent")
+	}
 	require.Equal(t, 1, fixture.calls, "the feedback wake must reach the agent")
 
 	// A replay after a lost dispatch must survive a later non-firing observation.

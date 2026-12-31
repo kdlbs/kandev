@@ -129,7 +129,11 @@ func TestSessionDeleteAnyStateCancelsResume(t *testing.T) {
 					close(stopped)
 				default:
 				}
-				return repo.DeleteExecutorRunningBySessionID(ctx, deleteAnySessionID)
+				if err := repo.DeleteExecutorRunningBySessionID(ctx, deleteAnySessionID); err != nil &&
+					!errors.Is(err, models.ErrExecutorRunningNotFound) {
+					return err
+				}
+				return nil
 			}
 			session, err := repo.GetTaskSession(context.Background(), deleteAnySessionID)
 			require.NoError(t, err)
