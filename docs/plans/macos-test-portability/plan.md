@@ -1,6 +1,13 @@
 ---
 status: done
 created: 2026-12-31
+requirements:
+  - REQ-PLATFORM-BACKEND-TESTS-001
+  - REQ-PLATFORM-BACKEND-TESTS-002
+  - REQ-TASKS-WORKTREE-METADATA-RECOVERY-004
+system_design:
+  - ../../specs/platform/system-design/backend-test-portability.md
+  - ../../specs/tasks/system-design/worktree-metadata-recovery.md
 ---
 
 # macOS backend test portability and checkout recovery
@@ -10,10 +17,13 @@ created: 2026-12-31
 Backend tests did not run cleanly on macOS, and missing-checkout recovery failed
 there because `/bin/sh` cannot change into a `/dev/fd` directory.
 
-- Requirements: [backend test portability](../../specs/platform/requirements/backend-test-portability.md),
+- `REQ-PLATFORM-BACKEND-TESTS-001` and `REQ-PLATFORM-BACKEND-TESTS-002`:
+  [backend test portability](../../specs/platform/requirements/backend-test-portability.md)
+- `REQ-TASKS-WORKTREE-METADATA-RECOVERY-004`:
   [worktree metadata recovery](../../specs/tasks/requirements/worktree-metadata-recovery.md)
-- System designs: [backend test portability](../../specs/platform/system-design/backend-test-portability.md),
-  [worktree metadata recovery](../../specs/tasks/system-design/worktree-metadata-recovery.md)
+- System designs:
+  [docs/specs/platform/system-design/backend-test-portability.md](../../specs/platform/system-design/backend-test-portability.md),
+  [docs/specs/tasks/system-design/worktree-metadata-recovery.md](../../specs/tasks/system-design/worktree-metadata-recovery.md)
 
 ## Work orders
 
