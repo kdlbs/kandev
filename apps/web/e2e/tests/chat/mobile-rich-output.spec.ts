@@ -39,6 +39,14 @@ test("reopens the rich-output preview with current workspace contents", async ({
     repositoryPath: seedData.repositoryPath,
     watcher,
     touch: true,
+    onMissingFile: async () => {
+      if (!prCapture.capturing) return;
+      await card.scrollIntoViewIfNeeded();
+      await expect(card).toBeInViewport();
+      await prCapture.screenshot("phone-missing-file", {
+        caption: "Phone rich-output card when the referenced file is missing",
+      });
+    },
   });
   await expect(card).toContainText(RICH_OUTPUT_FILE_UPDATED_CONTENT.trim());
   if (prCapture.capturing) {

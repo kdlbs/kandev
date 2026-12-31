@@ -63,11 +63,11 @@ Do not start a broad cleanup as part of ordinary TDD.
 
 ## Determine test scope
 
-When implementing a UI work order, read its ASCII UI preview and linked plan
-before changing the surface. Use the structural requirements to guide the
-existing rendered checks; do not test ASCII whitespace or treat it as exact
-pixel geometry. Keep any design revisions synchronized through
-`docs/specs/guide/plans-and-work-orders.md#ascii-ui-previews`.
+When implementing a UI work order, read its UI mocks section and look at the
+images before changing the surface. Use the structural requirements to guide the
+existing rendered checks; do not treat a mock as exact pixel geometry. Render
+missing images from `mocks.html`. Older packages can have ASCII previews instead.
+Keep design revisions synchronized through `docs/specs/guide/ui-mocks.md`.
 
 - **Go unit** (`apps/backend/`): test file next to source as `*_test.go`. Run:
   ```bash

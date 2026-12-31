@@ -300,7 +300,8 @@
                               "repo": {
                                 "type": "string",
                                 "minLength": 0,
-                                "maxLength": 255
+                                "maxLength": 255,
+                                "description": "Repository name. Required when the workspace has several repositories; path is then relative to that repository."
                               },
                               "x_column": {
                                 "type": "string",
@@ -483,7 +484,8 @@
                               "repo": {
                                 "type": "string",
                                 "minLength": 0,
-                                "maxLength": 255
+                                "maxLength": 255,
+                                "description": "Repository name. Required when the workspace has several repositories; path is then relative to that repository."
                               }
                             },
                             "required": [
@@ -751,7 +753,8 @@
                       "repo": {
                         "type": "string",
                         "minLength": 0,
-                        "maxLength": 255
+                        "maxLength": 255,
+                        "description": "Repository name. Required when the workspace has several repositories; path is then relative to that repository."
                       },
                       "title": {
                         "type": "string",

@@ -11,17 +11,20 @@ export const RICH_OUTPUT_FILE_CONTENT = "RICH_OUTPUT_FILE_PREVIEW\nchecks=38\nfa
 export const RICH_OUTPUT_FILE_UPDATED_CONTENT =
   "RICH_OUTPUT_FILE_PREVIEW_UPDATED\nchecks=99\nfailures=0\n";
 export const RICH_OUTPUT_IMAGE = "rich-output-image.PNG";
+export const RICH_OUTPUT_MISSING_MESSAGE = "File not found in the workspace.";
 
 export async function reopenRichOutputPreviewWithCurrentContents({
   card,
   repositoryPath,
   watcher,
   touch,
+  onMissingFile,
 }: {
   card: Locator;
   repositoryPath: string;
   watcher: WsWatcher;
   touch: boolean;
+  onMissingFile?: () => Promise<void>;
 }): Promise<void> {
   const filePath = path.join(repositoryPath, RICH_OUTPUT_FILE);
   const originalContent = fs.readFileSync(filePath, "utf8");
@@ -29,7 +32,25 @@ export async function reopenRichOutputPreviewWithCurrentContents({
   const activate = () => (touch ? toggle.tap() : toggle.click());
 
   try {
+    fs.rmSync(filePath, { force: true });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const missingReply = watcher
+      .waitForResponse("workspace.file.get", {
+        requestWhere: (payload) => payload.path === RICH_OUTPUT_FILE,
+      })
+      .then(
+        () => Promise.reject(new Error("missing-file read unexpectedly succeeded")),
+        () => undefined,
+      );
+    await activate();
+    await missingReply;
+    await expect(card).toContainText(RICH_OUTPUT_MISSING_MESSAGE);
+    await expect(card).not.toContainText(RICH_OUTPUT_FILE_CONTENT.trim());
+    await onMissingFile?.();
+
+    await activate();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fs.writeFileSync(filePath, originalContent);
     await Promise.all([
       watcher.waitForResponse("workspace.file.get", {
         requestWhere: (payload) => payload.path === RICH_OUTPUT_FILE,

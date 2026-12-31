@@ -554,7 +554,8 @@ func TestRichOutputEvidenceDiscoveryGuidance(t *testing.T) {
 	assert.Contains(t, tool.Tool.Description, "For structured comparisons, recorded checks")
 	assert.Contains(t, tool.Tool.Description, "Each element: {type,props,children}")
 	assert.Contains(t, tool.Tool.Description, "Table columns:{key,label}[]; rows:string[][]")
-	assert.Contains(t, tool.Tool.Description, "FilePreview image: workspace-relative path")
+	assert.Contains(t, tool.Tool.Description, "FilePreview workspace-relative")
+	assert.Contains(t, tool.Tool.Description, "multi-repo: set repo")
 	for _, component := range []string{"Table", "StatusList", "Callout"} {
 		assert.Contains(t, tool.Tool.Description, component)
 	}

@@ -139,16 +139,16 @@ behavior, verification evidence, and unsupported-shape fallback. Shared
 implementation does not imply that every provider is supported; state
 conditional coverage explicitly.
 
-## ASCII UI preview
+## UI mocks
 
-Required when rendered UI changes. Follow the preview contract in
-`docs/specs/guide/plans-and-work-orders.md`: show labelled views, relevant
-states, desktop/phone composition, and structural requirements. Omit for
-packages without UI changes.
+Required when rendered UI changes. Follow `docs/specs/guide/ui-mocks.md`: link
+`mocks.html`, list the labelled image views with their AC references, and state
+the structural requirements in prose. Changes to existing UI show before and
+after. Omit for packages without UI changes.
 
 When approved mocks exist, list each workspace-relative path with the view,
 viewport and state it shows, for example `mocks/delete-dialog-phone.png`. Name
-any intended difference from the mock. Keep mocks uncommitted in the workspace.
+any intended difference from the mock. Keep rendered mock images uncommitted.
 
 ## Tests
 
@@ -219,12 +219,11 @@ State the implementation outcome in two or three sentences.
 
 - Give one to three concrete implementation conditions.
 
-## ASCII UI preview
+## UI mocks
 
-For a UI work order, include its relevant view or excerpt from the plan with
-the same view label, a link to the full preview, and applicable AC references.
-List the approved mock paths this order must match.
-Omit for work orders without rendered UI changes.
+For a UI work order, name its view labels, link `mocks.html`, and restate the
+applicable structural requirements and AC references. List the approved mock
+paths this order must match. Omit for work orders without rendered UI changes.
 
 ## Scenarios
 
@@ -382,10 +381,9 @@ in the workspace. Do not stage or commit these files unless the user explicitly
 asks. Check `git status --short` and include the changed paths in the handoff.
 
 Report the requirement IDs, system designs, plan, work orders, dependency
-order, exact checks, and open risks. For UI changes, also render a compact
-ASCII preview inline in the final conversation summary; links alone are not
-enough. Follow the shared preview contract, including phone composition when
-it differs. Then end the turn.
+order, exact checks, and open risks. For UI changes, also show the rendered
+mock images in the conversation; links alone are not enough. Follow the
+[UI mocks handoff](../../../docs/specs/guide/ui-mocks.md#handoff). Then end the turn.
 
 Do not ask for plan approval or a model switch. The user reviews the artifacts
 and sends a later explicit implementation request.

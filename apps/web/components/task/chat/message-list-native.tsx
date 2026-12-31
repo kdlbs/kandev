@@ -43,6 +43,8 @@ import { MessageListFooter } from "./message-list-footer";
 import { MessageActionDisclosureProvider } from "./messages/message-action-disclosure";
 import { ActivityDisplayContext } from "./messages/agent-status-mode";
 import { useLiveStatusOwner } from "./live-status-owner";
+import { wrapImageStrips } from "./image-strips";
+import { AgentImageGalleryProvider } from "./agent-image-gallery";
 import {
   captureVisibleReadingAnchor,
   findMessageRow,
@@ -1062,6 +1064,68 @@ function useCompletedTurnDisclosureState() {
   return { openByKey, onOpenChange };
 }
 
+function imageStripExcludedItemKeys({
+  items,
+  dividerBeforeItemKey,
+  fallbackByItem,
+  sessionId,
+  showTurnChangedFiles,
+  turnChangeSummaries,
+}: {
+  items: RenderItem[];
+  dividerBeforeItemKey?: string | null;
+  fallbackByItem: Map<number, NonNullable<MessageListProps["turnChangeSummaries"]>>;
+  sessionId: string | null;
+  showTurnChangedFiles: boolean;
+  turnChangeSummaries: NonNullable<MessageListProps["turnChangeSummaries"]>;
+}) {
+  const excluded = new Set<string>();
+  if (dividerBeforeItemKey) excluded.add(dividerBeforeItemKey);
+  fallbackByItem.forEach((summaries, index) => {
+    const item = items[index];
+    if (summaries.length > 0 && item) excluded.add(getItemKey(item));
+  });
+  for (const item of items) {
+    if (item.type !== "message") continue;
+    if (
+      turnChangedFilesForMessage(item.message, sessionId, showTurnChangedFiles, turnChangeSummaries)
+        .length > 0
+    ) {
+      excluded.add(getItemKey(item));
+    }
+  }
+  return excluded;
+}
+
+function buildTurnChangeFallbacks(
+  items: RenderItem[],
+  summaries: NonNullable<MessageListProps["turnChangeSummaries"]>,
+  sessionId: string | null,
+  messageHistoryHasMore: boolean,
+  showTurnChangedFiles: boolean,
+) {
+  const fallbackByItem = new Map<number, NonNullable<MessageListProps["turnChangeSummaries"]>>();
+  if (!sessionId) return fallbackByItem;
+  summaries.forEach((summary) => {
+    if (!isTurnChangeCardVisible(summary)) return;
+    if (
+      !shouldRenderTurnChangeFallback(
+        summary.final_assistant_message_id,
+        items,
+        messageHistoryHasMore,
+        showTurnChangedFiles,
+      )
+    )
+      return;
+    const index = turnChangeFallbackIndex(items, summary.turn_id, summary.terminal_at);
+    if (index < 0) return;
+    const bucket = fallbackByItem.get(index) ?? [];
+    bucket.push(summary);
+    fallbackByItem.set(index, bucket);
+  });
+  return fallbackByItem;
+}
+
 function TranscriptMessageItems({
   spans,
   canHoldReadingPosition,
@@ -1084,26 +1148,13 @@ function TranscriptMessageItems({
   dividerBeforeItemKey,
 }: TranscriptMessageItemsProps) {
   const completedTurnDisclosure = useCompletedTurnDisclosureState();
-  const fallbackByItem = new Map<number, NonNullable<MessageListProps["turnChangeSummaries"]>>();
-  if (sessionId) {
-    turnChangeSummaries.forEach((summary) => {
-      if (!isTurnChangeCardVisible(summary)) return;
-      if (
-        !shouldRenderTurnChangeFallback(
-          summary.final_assistant_message_id,
-          items,
-          messageHistoryHasMore,
-          showTurnChangedFiles,
-        )
-      )
-        return;
-      const index = turnChangeFallbackIndex(items, summary.turn_id, summary.terminal_at);
-      if (index < 0) return;
-      const bucket = fallbackByItem.get(index) ?? [];
-      bucket.push(summary);
-      fallbackByItem.set(index, bucket);
-    });
-  }
+  const fallbackByItem = buildTurnChangeFallbacks(
+    items,
+    turnChangeSummaries,
+    sessionId,
+    messageHistoryHasMore,
+    showTurnChangedFiles,
+  );
   const inspected = useInspectedActivity();
   const rows = items.map((item, itemIndex) => (
     <div key={getItemKey(item)}>
@@ -1147,7 +1198,7 @@ function TranscriptMessageItems({
       ))}
     </div>
   ));
-  return wrapCompletedRows(rows, items, spans, {
+  const completedRows = wrapCompletedRows(rows, items, spans, {
     sessionId,
     dividerBeforeItemKey,
     inspected,
@@ -1155,6 +1206,15 @@ function TranscriptMessageItems({
     openByKey: completedTurnDisclosure.openByKey,
     onOpenChange: completedTurnDisclosure.onOpenChange,
   });
+  const excludedItemKeys = imageStripExcludedItemKeys({
+    items,
+    dividerBeforeItemKey,
+    fallbackByItem,
+    sessionId,
+    showTurnChangedFiles,
+    turnChangeSummaries,
+  });
+  return wrapImageStrips(completedRows, items, { excludedItemKeys });
 }
 
 export function wrapCompletedRows(
@@ -1303,6 +1363,19 @@ type TurnChangedFilesTranscriptProps = {
 
 const NOOP_HISTORICAL_DIFF = () => {};
 
+function turnChangedFilesForMessage(
+  message: Message,
+  sessionId: string | null,
+  enabled: boolean,
+  summaries: NonNullable<MessageListProps["turnChangeSummaries"]>,
+) {
+  if (!enabled || !sessionId || message.author_type !== "agent") return [];
+  return summaries.filter(
+    (summary) =>
+      summary.final_assistant_message_id === message.id && isTurnChangeCardVisible(summary),
+  );
+}
+
 function TurnChangedFilesAfterMessage({
   item,
   sessionId,
@@ -1310,22 +1383,15 @@ function TurnChangedFilesAfterMessage({
   enabled,
   onOpenDiff,
 }: TurnChangedFilesTranscriptProps & { item: RenderItem }) {
-  if (!enabled || !sessionId || item.type !== "message" || item.message.author_type !== "agent") {
-    return null;
-  }
-  return summaries
-    .filter(
-      (summary) =>
-        summary.final_assistant_message_id === item.message.id && isTurnChangeCardVisible(summary),
-    )
-    .map((summary) => (
-      <TurnChangedFilesCard
-        key={summary.id}
-        sessionId={sessionId}
-        summary={summary}
-        onOpenDiff={onOpenDiff ?? NOOP_HISTORICAL_DIFF}
-      />
-    ));
+  if (item.type !== "message") return null;
+  return turnChangedFilesForMessage(item.message, sessionId, enabled, summaries).map((summary) => (
+    <TurnChangedFilesCard
+      key={summary.id}
+      sessionId={sessionId!}
+      summary={summary}
+      onOpenDiff={onOpenDiff ?? NOOP_HISTORICAL_DIFF}
+    />
+  ));
 }
 
 function getTranscriptHistoryPresentation(
@@ -1599,74 +1665,76 @@ export const NativeMessageList = memo(
         })}
       >
         {stickyPromptBar}
-        <ChatMotionProvider
-          pauseForInspection={pauseForInspection}
-          sessionId={sessionId}
-          messages={visibleMessages}
-          live={isVisible && !messagesLoading && !historyRefreshPending && !isLoadingMore}
-        >
-          <TimelineInspection.Provider value={inspection}>
-            <ActivityDisclosures
-              sessionId={sessionId}
-              messages={visibleMessages}
-              nested={childrenByParentToolCallId}
-            >
-              <MessageActionDisclosureProvider sessionId={sessionId}>
-                <TranscriptReadingAnchorBoundary
-                  scrollRef={scrollRef}
-                  sessionId={sessionId}
-                  items={visibleItems}
-                  enabled={autoScrollEnabled}
-                  isVisible={isVisible}
-                  initialPlacementPending={initialPlacementPending}
-                  isLoadingMore={isLoadingMore}
-                  canHoldReadingPosition={canHoldReadingPosition}
-                  onBeforeCorrection={noteInternalTranscriptScroll}
-                >
-                  <NativeMessageListBody
-                    canHoldReadingPosition={canHoldReadingPosition}
-                    items={visibleItems}
-                    messages={visibleMessages}
-                    pendingOpeningMessage={pendingOpeningMessage}
-                    footerActionMessages={visibleFooterActionMessages}
-                    permissionsByToolCallId={permissionsByToolCallId}
-                    childrenByParentToolCallId={childrenByParentToolCallId}
-                    taskId={taskId}
+        <AgentImageGalleryProvider messages={visibleMessages}>
+          <ChatMotionProvider
+            pauseForInspection={pauseForInspection}
+            sessionId={sessionId}
+            messages={visibleMessages}
+            live={isVisible && !messagesLoading && !historyRefreshPending && !isLoadingMore}
+          >
+            <TimelineInspection.Provider value={inspection}>
+              <ActivityDisclosures
+                sessionId={sessionId}
+                messages={visibleMessages}
+                nested={childrenByParentToolCallId}
+              >
+                <MessageActionDisclosureProvider sessionId={sessionId}>
+                  <TranscriptReadingAnchorBoundary
+                    scrollRef={scrollRef}
                     sessionId={sessionId}
-                    isWorking={isWorking}
-                    messagesLoading={messagesLoading}
-                    sessionState={sessionState}
-                    worktreePath={worktreePath}
-                    onOpenFile={onOpenFile}
-                    onOpenHistoricalDiff={onOpenHistoricalDiff}
-                    turnChangeSummaries={turnChanges.summaries}
-                    messageHistoryHasMore={hasMore}
-                    showTurnChangedFiles={showTurnChangedFiles}
-                    hasMore={hasMore}
+                    items={visibleItems}
+                    enabled={autoScrollEnabled}
+                    isVisible={isVisible}
+                    initialPlacementPending={initialPlacementPending}
                     isLoadingMore={isLoadingMore}
-                    isInitialLoading={isInitialLoading}
-                    showLoadingState={showLoadingState}
-                    historyStatus={historyPresentation.historyStatus}
-                    historyError={historyError}
-                    onRetryHistory={onRetryHistory}
-                    retryLoadMore={retryLoadMore}
-                    showRecovery={showRecovery}
-                    sentinelRef={sentinelRef}
-                    lastTurnGroupId={lastTurnGroupId}
-                    activeTurnId={effectiveActiveTurnId}
-                    streamingMessageId={streamingMessageId}
-                    onScrollToMessage={handleScrollToMessage}
-                    autoScrollEnabled={autoScrollEnabled}
-                    dividerBeforeItemKey={dividerBeforeItemKey}
-                    launchErrorOwned={launchErrorOwned}
-                    launchErrorStamp={launchErrorStamp}
-                    launchErrorOccurredAt={launchErrorOccurredAt}
-                  />
-                </TranscriptReadingAnchorBoundary>
-              </MessageActionDisclosureProvider>
-            </ActivityDisclosures>
-          </TimelineInspection.Provider>
-        </ChatMotionProvider>
+                    canHoldReadingPosition={canHoldReadingPosition}
+                    onBeforeCorrection={noteInternalTranscriptScroll}
+                  >
+                    <NativeMessageListBody
+                      canHoldReadingPosition={canHoldReadingPosition}
+                      items={visibleItems}
+                      messages={visibleMessages}
+                      pendingOpeningMessage={pendingOpeningMessage}
+                      footerActionMessages={visibleFooterActionMessages}
+                      permissionsByToolCallId={permissionsByToolCallId}
+                      childrenByParentToolCallId={childrenByParentToolCallId}
+                      taskId={taskId}
+                      sessionId={sessionId}
+                      isWorking={isWorking}
+                      messagesLoading={messagesLoading}
+                      sessionState={sessionState}
+                      worktreePath={worktreePath}
+                      onOpenFile={onOpenFile}
+                      onOpenHistoricalDiff={onOpenHistoricalDiff}
+                      turnChangeSummaries={turnChanges.summaries}
+                      messageHistoryHasMore={hasMore}
+                      showTurnChangedFiles={showTurnChangedFiles}
+                      hasMore={hasMore}
+                      isLoadingMore={isLoadingMore}
+                      isInitialLoading={isInitialLoading}
+                      showLoadingState={showLoadingState}
+                      historyStatus={historyPresentation.historyStatus}
+                      historyError={historyError}
+                      onRetryHistory={onRetryHistory}
+                      retryLoadMore={retryLoadMore}
+                      showRecovery={showRecovery}
+                      sentinelRef={sentinelRef}
+                      lastTurnGroupId={lastTurnGroupId}
+                      activeTurnId={effectiveActiveTurnId}
+                      streamingMessageId={streamingMessageId}
+                      onScrollToMessage={handleScrollToMessage}
+                      autoScrollEnabled={autoScrollEnabled}
+                      dividerBeforeItemKey={dividerBeforeItemKey}
+                      launchErrorOwned={launchErrorOwned}
+                      launchErrorStamp={launchErrorStamp}
+                      launchErrorOccurredAt={launchErrorOccurredAt}
+                    />
+                  </TranscriptReadingAnchorBoundary>
+                </MessageActionDisclosureProvider>
+              </ActivityDisclosures>
+            </TimelineInspection.Provider>
+          </ChatMotionProvider>
+        </AgentImageGalleryProvider>
       </SessionPanelContent>
     );
   }),
