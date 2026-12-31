@@ -1145,6 +1145,31 @@
       ]
     },
     {
+      "id": "chat-home-cards",
+      "audiences": ["user", "operator"],
+      "stability": "experimental",
+      "docs": ["plugins"],
+      "sources": [
+        "apps/backend/internal/mcp/server/plugin_tools.go",
+        "apps/backend/internal/plugins/card_store.go",
+        "apps/backend/internal/plugins/tscompiler/manager.go",
+        "apps/web/components/plugins/chat-card-home.tsx"
+      ],
+      "tests": [
+        "apps/backend/internal/plugins/card_test.go",
+        "apps/web/e2e/tests/auth/chat-plugin-solo.spec.ts",
+        "apps/web/e2e/tests/auth/mobile-chat-plugin-solo.spec.ts"
+      ],
+      "mcpTools": [
+        "create_home_card_kandev",
+        "check_home_card_kandev",
+        "list_home_cards_kandev",
+        "apply_home_card_kandev",
+        "undo_home_card_kandev",
+        "remove_home_card_kandev"
+      ]
+    },
+    {
       "id": "agent-authored-canvases",
       "audiences": ["user", "operator", "contributor"],
       "stability": "experimental",
