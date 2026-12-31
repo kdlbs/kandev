@@ -337,7 +337,7 @@ function ProfileRowCard({
         <span className="block truncate text-sm font-medium">{profile.name}</span>
         {summary && (
           <span
-            className="block break-all text-xs text-muted-foreground"
+            className="block break-words text-xs text-muted-foreground"
             data-testid="agent-profile-summary"
           >
             {summary}
