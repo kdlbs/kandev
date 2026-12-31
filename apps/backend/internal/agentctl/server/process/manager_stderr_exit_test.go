@@ -4,8 +4,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -258,6 +261,107 @@ func TestWaitForExitWaitsForStderrReaderBeforePublishingError(t *testing.T) {
 		t.Fatalf("recent_stderr = %#v", event.Data["recent_stderr"])
 	}
 	require.Equal(t, []string{"npm error code ETARGET"}, recent)
+}
+
+func TestManagerExitCodeHelper(t *testing.T) {
+	raw := os.Getenv("KANDEV_MANAGER_EXIT_CODE_HELPER")
+	if raw == "" {
+		return
+	}
+	code, err := strconv.Atoi(raw)
+	if err != nil {
+		os.Exit(2)
+	}
+	os.Exit(code)
+}
+
+// @covers AC-EXECUTORS-TASK-MEMORY-002.2
+func TestWaitForExitReportsOutOfMemory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("task memory pool is unavailable on Windows")
+	}
+	tests := []struct {
+		name       string
+		stopping   bool
+		exitCode   int
+		increase   bool
+		wantReport bool
+	}{
+		{name: "SIGKILL with kill count increase", increase: true, wantReport: true},
+		{name: "SIGKILL without kill count increase", increase: false, wantReport: false},
+		{name: "exit 137 with kill count increase", exitCode: 137, increase: true, wantReport: true},
+		{name: "exit 137 without kill count increase", exitCode: 137, increase: false, wantReport: false},
+		{name: "requested stop with kill count increase", stopping: true, increase: true, wantReport: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var killCount atomic.Uint64
+			killCount.Store(7)
+			cmd := fixtureCmd("sleep 30")
+			if tc.exitCode != 0 {
+				cmd = exec.Command(os.Args[0], "-test.run=^TestManagerExitCodeHelper$")
+				cmd.Env = append(os.Environ(), "KANDEV_MANAGER_EXIT_CODE_HELPER="+strconv.Itoa(tc.exitCode))
+			}
+			m := &Manager{
+				cmd:          cmd,
+				logger:       newTestLogger(t),
+				doneCh:       make(chan struct{}),
+				updatesCh:    make(chan adapter.AgentEvent, 1),
+				groupAliveFn: func(int) bool { return false },
+				taskMemory: taskMemoryRuntime{
+					enabled:      true,
+					oomKillCount: func() (uint64, error) { return killCount.Load(), nil },
+				},
+			}
+			setProcGroup(m.cmd)
+			if tc.stopping {
+				m.status.Store(StatusStopping)
+			} else {
+				m.status.Store(StatusRunning)
+			}
+			m.recordTaskMemoryStart()
+			require.NoError(t, m.cmd.Start())
+			pid := m.cmd.Process.Pid
+			t.Cleanup(func() { _ = killProcessGroup(pid) })
+			if tc.increase {
+				killCount.Add(1)
+			}
+
+			stderrDone := make(chan stderrReadResult, 1)
+			close(stderrDone)
+			m.wg.Add(1)
+			go m.waitForExit(stderrDone)
+			if tc.exitCode == 0 {
+				require.NoError(t, killProcessGroup(pid))
+			}
+			select {
+			case <-m.doneCh:
+			case <-time.After(5 * time.Second):
+				t.Fatal("timed out waiting for process exit")
+			}
+
+			if tc.stopping {
+				select {
+				case event := <-m.updatesCh:
+					t.Fatalf("requested stop published event %+v", event)
+				default:
+				}
+				require.Nil(t, m.ExitError())
+				return
+			}
+			event := <-m.updatesCh
+			if tc.wantReport {
+				require.Equal(t, "out_of_memory", event.Data["reason"])
+				require.Contains(t, event.Error, "tasks ran out of memory")
+				require.Contains(t, m.ExitError().Error(), "tasks ran out of memory")
+				return
+			}
+			_, hasReason := event.Data["reason"]
+			require.False(t, hasReason, "event data carried reason without memory pressure")
+			require.NotContains(t, event.Error, "tasks ran out of memory")
+			require.NotContains(t, m.ExitError().Error(), "tasks ran out of memory")
+		})
+	}
 }
 
 func TestReadStderrClosesOnlyItsGenerationChannel(t *testing.T) {

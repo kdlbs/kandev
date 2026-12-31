@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/ptyexec"
+	"github.com/kandev/kandev/internal/common/taskmemory"
 	"go.uber.org/zap"
 	"slices"
 )
@@ -59,6 +60,14 @@ type interactiveProcess struct {
 	// User shell flag - when true, process is excluded from session-level lookups
 	// (ResizeBySession, GetPtyWriterBySession) to prevent conflicts with passthrough processes
 	isUserShell bool
+
+	// Set by Stop before a requested exit, so the exit is not reported as out of memory.
+	stopRequested bool
+	// Kill counter snapshot taken at start. Guarded by mu, and read only after the start.
+	killsAtStart  uint64
+	killsRecorded bool
+	// Reason reported with the exit status. Guarded by mu.
+	exitReason string
 
 	// Deferred start - process created lazily on first resize
 	// This ensures PTY is created at exact frontend dimensions
@@ -283,6 +292,30 @@ func (r *InteractiveRunner) startProcess(proc *interactiveProcess, cols, rows in
 		}
 		return fmt.Errorf("failed to start pty: %w", err)
 	}
+	// Publish the child before the start hook, which can take seconds, so a Stop in that window can still end it.
+	proc.mu.Lock()
+	proc.ptmx = ptmx
+	proc.cmd = cmd
+	proc.mu.Unlock()
+	if cmd.Process != nil {
+		taskmemory.PreferOOMKill(cmd.Process.Pid)
+		if kills, err := taskmemory.OOMKillCount(); err == nil {
+			proc.killsAtStart = kills
+			proc.killsRecorded = true
+		}
+		r.mu.RLock()
+		startHook := r.processStartHook
+		r.mu.RUnlock()
+		if startHook != nil {
+			if err := startHook(cmd.Process.Pid); err != nil {
+				r.logger.Warn("interactive process start hook failed",
+					zap.String("process_id", proc.info.ID),
+					zap.String("session_id", proc.info.SessionID),
+					zap.Int("pid", cmd.Process.Pid),
+					zap.Error(err))
+			}
+		}
+	}
 
 	// Create status tracker if a detector is configured
 	var statusTracker *StatusTracker
@@ -310,8 +343,6 @@ func (r *InteractiveRunner) startProcess(proc *interactiveProcess, cols, rows in
 	}
 
 	proc.mu.Lock()
-	proc.ptmx = ptmx
-	proc.cmd = cmd
 	proc.statusTracker = statusTracker
 	proc.started = true
 	proc.mu.Unlock()
@@ -418,6 +449,9 @@ func (r *InteractiveRunner) Stop(ctx context.Context, processID string) error {
 	}
 
 	pid := proc.osPID()
+	proc.mu.Lock()
+	proc.stopRequested = true
+	proc.mu.Unlock()
 	r.logger.Info("stopping interactive process",
 		zap.String("process_id", processID),
 		zap.String("session_id", proc.info.SessionID),
@@ -457,11 +491,14 @@ func (r *InteractiveRunner) Stop(ctx context.Context, processID string) error {
 	proc.mu.Unlock()
 
 	// Terminate the process directly (PTY handles its own session management)
-	if proc.cmd != nil && proc.cmd.Process != nil {
+	proc.mu.Lock()
+	cmd := proc.cmd
+	proc.mu.Unlock()
+	if cmd != nil && cmd.Process != nil {
 		r.logger.Debug("interactive process terminate requested",
 			zap.String("process_id", processID),
 			zap.Int("pid", pid))
-		_ = terminateProcess(proc.cmd.Process)
+		_ = terminateProcess(cmd.Process)
 
 		// Wait for the wait() goroutine to finish (it calls cmd.Wait).
 		// If it doesn't exit in time, force-kill the process.
@@ -475,7 +512,7 @@ func (r *InteractiveRunner) Stop(ctx context.Context, processID string) error {
 				zap.String("process_id", processID),
 				zap.Int("pid", pid),
 				zap.String("reason", "context_canceled"))
-			_ = proc.cmd.Process.Kill()
+			_ = cmd.Process.Kill()
 		case <-time.After(2 * time.Second):
 			r.logger.Warn("interactive process stop timed out; killing process",
 				zap.String("process_id", processID),
@@ -484,7 +521,7 @@ func (r *InteractiveRunner) Stop(ctx context.Context, processID string) error {
 				zap.String("process_id", processID),
 				zap.Int("pid", pid),
 				zap.String("reason", "grace_expired"))
-			_ = proc.cmd.Process.Kill()
+			_ = cmd.Process.Kill()
 		case <-proc.waitDone:
 			// Process exited cleanly
 		}
@@ -666,6 +703,10 @@ func (r *InteractiveRunner) wait(proc *interactiveProcess) {
 	if err != nil {
 		status = types.ProcessStatusFailed
 	}
+	killsNow, killsErr := taskmemory.OOMKillCount()
+	proc.mu.Lock()
+	proc.exitReason = taskMemoryExitReason(proc.stopRequested, err, proc.killsAtStart, proc.killsRecorded, killsNow, killsErr)
+	proc.mu.Unlock()
 
 	r.logger.Info("interactive process exited",
 		zap.String("process_id", proc.info.ID),
@@ -767,6 +808,7 @@ func (r *InteractiveRunner) logInteractiveExitOutput(status types.ProcessStatus,
 func (r *InteractiveRunner) publishStatus(proc *interactiveProcess) {
 	proc.mu.Lock()
 	info := proc.info
+	reason := proc.exitReason
 	proc.mu.Unlock()
 
 	// Convert []string command to single string for status update
@@ -783,6 +825,7 @@ func (r *InteractiveRunner) publishStatus(proc *interactiveProcess) {
 		WorkingDir: info.WorkingDir,
 		Status:     info.Status,
 		ExitCode:   info.ExitCode,
+		Reason:     reason,
 		Timestamp:  time.Now().UTC(),
 	}
 
@@ -816,4 +859,16 @@ func (p *interactiveProcess) osPIDLocked() int {
 		return 0
 	}
 	return p.cmd.Process.Pid
+}
+
+// taskMemoryExitReason reports out-of-memory when the kernel killed a process
+// that was not stopped on request, and the pool's kill counter rose while it ran.
+func taskMemoryExitReason(stopRequested bool, exitErr error, killsAtStart uint64, recorded bool, killsNow uint64, countErr error) string {
+	if stopRequested || !recorded || countErr != nil || !processExitedByKillSignal(exitErr) {
+		return ""
+	}
+	if killsNow > killsAtStart {
+		return types.ProcessStatusReasonOutOfMemory
+	}
+	return ""
 }

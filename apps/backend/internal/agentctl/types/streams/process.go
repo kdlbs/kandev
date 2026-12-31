@@ -44,5 +44,10 @@ type ProcessStatusUpdate struct {
 	WorkingDir string        `json:"working_dir"`
 	Status     ProcessStatus `json:"status"`
 	ExitCode   *int          `json:"exit_code,omitempty"`
-	Timestamp  time.Time     `json:"timestamp"`
+	// Reason explains an exit the process did not choose. Empty when none applies.
+	Reason    string    `json:"reason,omitempty"`
+	Timestamp time.Time `json:"timestamp"`
 }
+
+// ProcessStatusReasonOutOfMemory marks a process the kernel stopped because its tasks ran out of memory.
+const ProcessStatusReasonOutOfMemory = "out_of_memory"

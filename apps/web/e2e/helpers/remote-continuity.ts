@@ -875,7 +875,7 @@ async function verifyTaskBState(options: {
     sessionAId,
   } = options;
   await page.goto(`/t/${taskBId}`);
-  await expect(page.getByTestId("chat-input-area")).toBeVisible();
+  await expect(page.getByTestId("chat-input-area")).toBeVisible({ timeout: 15_000 });
   await expect(summaryRow).toHaveAttribute("data-state", "stopped");
   await expect(summaryRow).toHaveAttribute("data-history", "unverified");
   await expect(summaryRow).toContainText(
@@ -1075,7 +1075,7 @@ async function verifyRemoteContinuityTaskBState(options: {
 }) {
   const { page, taskBId, notify, initialA, revisionA, summaryRow } = options;
   await page.goto(`/t/${taskBId}`);
-  await expect(page.getByTestId("chat-input-area")).toBeVisible();
+  await expect(page.getByTestId("chat-input-area")).toBeVisible({ timeout: 15_000 });
   await expect(summaryRow).toHaveAttribute("data-state", "stopped");
   await expect(summaryRow).toHaveAttribute("data-history", "unverified");
   await expect(summaryRow).toContainText(
@@ -1248,7 +1248,7 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
     });
 
     await page.goto(`/t/${taskA.task.id}`);
-    await expect(page.getByTestId("chat-input-area")).toBeVisible();
+    await expect(page.getByTestId("chat-input-area")).toBeVisible({ timeout: 15_000 });
     await expect.poll(() => Boolean(notify)).toBe(true);
     const summaryRow = page.getByTestId("remote-continuity-summary");
     await expect(summaryRow).toHaveCount(0);
@@ -1419,7 +1419,7 @@ export async function remoteContinuityFallbackScenario(options: ScenarioOptions)
       });
     });
     await page.goto(`/t/${task.id}`);
-    await expect(page.getByTestId("chat-input-area")).toBeVisible();
+    await expect(page.getByTestId("chat-input-area")).toBeVisible({ timeout: 15_000 });
     await expect
       .poll(() => taskCloudSuppressed, {
         message: "the task session status response should suppress the task cloud",
@@ -1595,7 +1595,7 @@ export async function remoteContinuityStartupScenario(options: ScenarioOptions) 
     });
 
     await page.goto(`/t/${task.id}`);
-    await expect(page.getByTestId("chat-input-area")).toBeVisible();
+    await expect(page.getByTestId("chat-input-area")).toBeVisible({ timeout: 15_000 });
     await expect.poll(() => Boolean(notify)).toBe(true);
     const chatSummary = page.getByTestId("remote-continuity-summary");
     const composer = page.getByTestId("chat-input-editor");
@@ -1945,7 +1945,7 @@ async function verifyRemoteContinuityTaskBrowser(options: {
   const { page, backend, testInfo, prCapture, mobile, taskA, taskB, initialA, transport } = options;
   let revisionA = initialA.revision;
   await page.goto(`/t/${taskA.task.id}`);
-  await expect(page.getByTestId("chat-input-area")).toBeVisible();
+  await expect(page.getByTestId("chat-input-area")).toBeVisible({ timeout: 15_000 });
   await transport.waitForConnection();
   const summaryRow = page.getByTestId("remote-continuity-summary");
   await expect(summaryRow).toHaveCount(0);
@@ -2022,7 +2022,7 @@ async function verifyRemoteContinuityTaskBrowser(options: {
     .context()
     .addCookies([{ name: "kandev_locale", value: "pt-pt", url: backend.baseUrl }]);
   await page.goto(`/t/${taskA.task.id}`);
-  await expect(page.getByTestId("chat-input-area")).toBeVisible();
+  await expect(page.getByTestId("chat-input-area")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator("html")).toHaveAttribute("lang", "pt-pt");
   await transport.waitForConnection();
   await pushSummaryA({

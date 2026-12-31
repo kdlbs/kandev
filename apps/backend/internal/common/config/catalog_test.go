@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kandev/kandev/internal/common/taskmemory"
 )
 
 func TestConfigurationCatalogIsComplete(t *testing.T) {
@@ -289,6 +291,7 @@ func TestAgentctlStartupConfigRoundTripsAndRejectsInvalidValues(t *testing.T) {
 		DetachedEventLimit:        100,
 		AgentSurvivalEnabled:      true,
 		PromptCancelJoinTimeout:   12 * time.Second,
+		TaskMemory:                taskmemory.Config{Mode: taskmemory.ModeCustom, LimitBytes: 4 * taskmemory.GiB},
 	}
 	raw, err := EncodeAgentctlStartupConfig(want)
 	if err != nil {
@@ -321,8 +324,36 @@ func TestAgentctlStartupConfigRoundTripsAndRejectsInvalidValues(t *testing.T) {
 	unset.UnownedPeriod = 0
 	unset.DetachedEventLimit = 0
 	unset.PromptCancelJoinTimeout = 0
+	unset.TaskMemory = taskmemory.Config{}
 	if _, err := EncodeAgentctlStartupConfig(unset); err != nil {
 		t.Fatalf("EncodeAgentctlStartupConfig rejected zero-valued optional values: %v", err)
+	}
+
+	omittedTaskMemory, err := DecodeAgentctlStartupConfig(
+		`{"configured":true,"idleTimeout":3600000000000,"idleReaperInterval":60000000000,"notificationQueueCapacity":4096}`)
+	if err != nil {
+		t.Fatalf("DecodeAgentctlStartupConfig without task memory: %v", err)
+	}
+	if omittedTaskMemory.TaskMemory.Enabled() {
+		t.Fatal("absent task memory field enabled the pool")
+	}
+
+	invalidTaskMemoryMode := want
+	invalidTaskMemoryMode.TaskMemory = taskmemory.Config{Mode: "sometimes"}
+	if _, err := EncodeAgentctlStartupConfig(invalidTaskMemoryMode); err == nil {
+		t.Fatal("EncodeAgentctlStartupConfig accepted an unknown task memory mode")
+	}
+
+	invalidTaskMemoryCustom := want
+	invalidTaskMemoryCustom.TaskMemory = taskmemory.Config{Mode: taskmemory.ModeCustom}
+	if _, err := EncodeAgentctlStartupConfig(invalidTaskMemoryCustom); err == nil {
+		t.Fatal("EncodeAgentctlStartupConfig accepted a custom task memory limit of zero")
+	}
+
+	invalidTaskMemoryAutomatic := want
+	invalidTaskMemoryAutomatic.TaskMemory = taskmemory.Config{Mode: taskmemory.ModeAutomatic, LimitBytes: 1}
+	if _, err := EncodeAgentctlStartupConfig(invalidTaskMemoryAutomatic); err == nil {
+		t.Fatal("EncodeAgentctlStartupConfig accepted a byte limit in automatic task memory mode")
 	}
 
 	invalidCancelJoinTimeout := want

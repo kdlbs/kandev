@@ -137,4 +137,9 @@ and [design](system-design/proxy-control-credential-containment.md).
 - [Requirements](requirements/docker-storage-bounds.md)
 - [System design](system-design/docker-storage-bounds.md)
 
+## Task memory pool
+
+- [Requirements](requirements/task-memory-pool.md)
+- [System design](system-design/task-memory-pool.md)
+
 Control-plane execution admission has [requirements](requirements/control-plane-execution.md) and a [system design](system-design/control-plane-execution.md).

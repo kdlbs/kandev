@@ -105,11 +105,12 @@ const (
 	ShellMsgTypeExit   = streams.ShellMsgTypeExit
 
 	// Process statuses
-	ProcessStatusStarting = streams.ProcessStatusStarting
-	ProcessStatusRunning  = streams.ProcessStatusRunning
-	ProcessStatusExited   = streams.ProcessStatusExited
-	ProcessStatusFailed   = streams.ProcessStatusFailed
-	ProcessStatusStopped  = streams.ProcessStatusStopped
+	ProcessStatusStarting          = streams.ProcessStatusStarting
+	ProcessStatusRunning           = streams.ProcessStatusRunning
+	ProcessStatusExited            = streams.ProcessStatusExited
+	ProcessStatusReasonOutOfMemory = streams.ProcessStatusReasonOutOfMemory
+	ProcessStatusFailed            = streams.ProcessStatusFailed
+	ProcessStatusStopped           = streams.ProcessStatusStopped
 
 	// Process kinds
 	ProcessKindAgentPassthrough = streams.ProcessKindAgentPassthrough
