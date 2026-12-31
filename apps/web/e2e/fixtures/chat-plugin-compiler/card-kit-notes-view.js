@@ -9,6 +9,12 @@ export default function MyNotes() {
       onValueChange: setNotes,
       placeholder: "Write a note",
     }),
-    saved.error ? React.createElement("p", null, saved.error) : null,
+    saved.error
+      ? React.createElement(
+          "p",
+          { role: "alert", className: "text-xs text-destructive" },
+          saved.error,
+        )
+      : null,
   );
 }

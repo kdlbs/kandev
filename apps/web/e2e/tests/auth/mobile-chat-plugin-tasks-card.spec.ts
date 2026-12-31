@@ -71,7 +71,7 @@ test.describe.serial("tasks chat card solo phone", () => {
       expect(await panel.getAttribute("data-variant")).toBe("phone");
       await expect(panel.getByText("Phone task board", { exact: true })).toBeVisible();
       await expect(
-        panel.getByText("This card can read the tasks you can see in this workspace."),
+        panel.getByText("Read your tasks and workflows in this workspace."),
       ).toBeVisible();
       const allow = panel.getByRole("button", { name: "Allow" });
       const notNow = panel.getByRole("button", { name: "Not now" });

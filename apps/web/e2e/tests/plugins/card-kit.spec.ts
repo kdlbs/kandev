@@ -265,12 +265,23 @@ async function capturePanel(
       fullPage: true,
       scale: "css",
     });
+    await target.screenshot({
+      path: path.join(directory, `${device}-${width}-${theme}-${name}-card.png`),
+      animations: "disabled",
+      scale: "css",
+    });
   }
   if (device === "phone") {
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true);
   }
+}
+
+async function expectTouchHeight(control: Locator): Promise<void> {
+  await expect
+    .poll(() => control.evaluate((element) => element.getBoundingClientRect().height))
+    .toBeGreaterThanOrEqual(44);
 }
 
 async function activate(page: Page, device: DeviceName, control: Locator): Promise<void> {
@@ -388,11 +399,13 @@ test.describe.serial("home card kit browser journeys", () => {
     ).toBeVisible();
     await expect(
       desktopPanel.getByText(
-        "Create and move tasks. Moving a task can start its agent, as the step is set up.",
+        "Create and move tasks. Moving a task can start its agent if that step is set up to do so.",
         { exact: true },
       ),
     ).toBeVisible();
     await expect(phonePanel.getByRole("button", { name: "Allow", exact: true })).toBeVisible();
+    await expectTouchHeight(phonePanel.getByRole("button", { name: "Allow", exact: true }));
+    await expectTouchHeight(phonePanel.getByRole("button", { name: "Not now", exact: true }));
     await capturePanel(state.desktopPage, desktopPanel, "desktop", "allow");
     await capturePanel(state.phonePage, phonePanel, "phone", "allow", { title: "Task board" });
 
@@ -447,6 +460,13 @@ test.describe.serial("home card kit browser journeys", () => {
     await expectSavedValue(state, todo, "todo.items", savedTodo);
     const phoneTodo = await livePhoneCardPanel(state.phonePage, "Daily to-dos");
     await expect(phoneTodo.getByRole("checkbox", { name: "Buy milk" })).toBeVisible();
+    await expectTouchHeight(phoneTodo.getByRole("textbox", { name: "To-do" }));
+    await expectTouchHeight(phoneTodo.getByRole("button", { name: "Add", exact: true }));
+    await expectTouchHeight(
+      phoneTodo.getByRole("checkbox", { name: "Buy milk" }).locator("xpath=.."),
+    );
+    await expectTouchHeight(phoneTodo.getByText("Buy milk", { exact: true }));
+    await expectTouchHeight(phoneTodo.getByRole("button", { name: "Remove" }).first());
     await activate(state.phonePage, "phone", phoneTodo.getByRole("checkbox", { name: "Buy milk" }));
     await expect(desktopPanel.getByText("1 of 2 done", { exact: true })).toBeVisible();
     await capturePanel(state.desktopPage, desktopPanel, "desktop", "todo-filled");
@@ -463,6 +483,12 @@ test.describe.serial("home card kit browser journeys", () => {
     await secondTab.close();
 
     await reopenPhonePage(state);
+    const reloadedPhoneTodo = await livePhoneCardPanel(state.phonePage, "Daily to-dos");
+    await expect(reloadedPhoneTodo.getByRole("checkbox", { name: "Buy milk" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(reloadedPhoneTodo.getByRole("checkbox", { name: "Call Sam" })).toBeVisible();
     const removeItem = desktopPanel.getByRole("button", { name: "Remove" }).nth(1);
     await activate(state.desktopPage, "desktop", removeItem);
     await expect(desktopPanel.getByRole("checkbox", { name: "Call Sam" })).toHaveCount(0);
@@ -510,6 +536,11 @@ test.describe.serial("home card kit browser journeys", () => {
       title: "Task board",
       live: true,
     });
+    await expectTouchHeight(phonePanel.getByRole("textbox", { name: "New task" }));
+    await expectTouchHeight(phonePanel.getByRole("button", { name: "Add task", exact: true }));
+    await expectTouchHeight(
+      phonePanel.getByRole("button", { name: "Next step", exact: true }).first(),
+    );
 
     await failBoardMove(state.desktopPage, desktopPanel, "desktop");
     await expect
@@ -519,6 +550,15 @@ test.describe.serial("home card kit browser journeys", () => {
     await expect
       .poll(async () => (await workspaceTask(state, "Fix login"))?.workflow_step_id)
       .toBe(taskBeforeMove?.workflow_step_id);
+    const fixLoginRow = desktopPanel.getByText("Fix login", { exact: true }).locator("xpath=../..");
+    await activate(
+      state.desktopPage,
+      "desktop",
+      fixLoginRow.getByRole("button", { name: "Next step", exact: true }),
+    );
+    await expect
+      .poll(async () => (await workspaceTask(state, "Fix login"))?.workflow_step_id)
+      .not.toBe(taskBeforeMove?.workflow_step_id);
   });
 
   test("preserves the latest note through a slow save and renders the summary", async () => {
@@ -656,8 +696,9 @@ async function failTodoSave(
   const expectedChecked = (await checkbox.getAttribute("aria-checked")) !== "true";
   await activate(page, device, checkbox);
   await expect(
-    panel.getByText("Could not save this value. It is still on the card.", { exact: true }),
+    panel.getByText("Could not save. Your change is still on this card.", { exact: true }),
   ).toBeVisible();
+  await expect(panel.getByRole("alert")).toHaveClass(/text-xs text-destructive/);
   await expect(checkbox).toHaveAttribute("aria-checked", String(expectedChecked));
   await capturePanel(page, panel, device, "todo-save-error", {
     title: "Daily to-dos",
@@ -671,8 +712,9 @@ async function failBoardMove(page: Page, panel: Locator, device: DeviceName): Pr
     await expect(panel.getByRole("button", { name: "Moving…", exact: true })).toBeDisabled();
   });
   await expect(
-    panel.getByText(/The task could not be moved\. Try again\..*Open the task to move it\./),
+    panel.getByText("Could not move the task. Open it to change its step.", { exact: true }),
   ).toBeVisible();
+  await expect(panel.getByRole("alert")).toHaveClass(/text-xs text-destructive/);
   await expect(panel.getByRole("button", { name: "Next step", exact: true }).first()).toBeVisible();
   await capturePanel(page, panel, device, "board-move-error", {
     title: "Task board",

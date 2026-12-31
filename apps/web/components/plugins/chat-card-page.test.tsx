@@ -171,7 +171,7 @@ describe("ChatCardPage approval state", () => {
     });
     renderPageInWorkspace("ws-1");
     expect(
-      screen.getByText("This card can read the tasks you can see in this workspace."),
+      screen.getByText("Review what this card can do before applying the update."),
     ).not.toBeNull();
     expect(document.querySelector(".max-w-none")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Allow" }));

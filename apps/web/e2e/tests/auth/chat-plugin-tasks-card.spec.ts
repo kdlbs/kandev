@@ -69,7 +69,7 @@ test.describe.serial("tasks chat card solo desktop", () => {
       await expect(panel).toBeVisible({ timeout: 30_000 });
       await expect(panel.getByText("Task board", { exact: true })).toBeVisible();
       await expect(
-        panel.getByText("This card can read the tasks you can see in this workspace."),
+        panel.getByText("Read your tasks and workflows in this workspace."),
       ).toBeVisible();
       await expect(panel.getByRole("button", { name: "Allow" })).toBeVisible();
       await expect(panel.getByRole("button", { name: "Not now" })).toBeVisible();

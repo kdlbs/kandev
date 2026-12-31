@@ -552,7 +552,7 @@ func TestRecipeTodoIDsStayUniqueAfterRemoval(t *testing.T) {
 		"setText(\"\")",
 		"...todo, items: todo.items.filter((item) => item.id !== id)",
 		"${done} of ${todo.items.length} done",
-		"{saved.error && <p>{saved.error}</p>}",
+		"saved.error",
 	} {
 		if !strings.Contains(source, want) {
 			t.Errorf("todo starter missing %q", want)
@@ -582,16 +582,16 @@ func TestRecipeStartersMatchCardKitBehaviors(t *testing.T) {
 		},
 		{
 			name: "board", src: string(recipeRegistry[draftRecipeBoard].starter),
-			want: []string{"useCreateTask()", "useMoveTask()", `if (ok) setTitle("");`, "movingId === task.id", "{add.error &&", "{move.error &&", "{nextStep !== undefined &&"},
+			want: []string{"useCreateTask()", "useMoveTask()", `if (ok) setTitle("");`, "movingId === task.id", "add.error", "move.error", "failedMoveId === task.id", "nextStep !== undefined"},
 		},
 		{
 			name: "summary", src: string(recipeRegistry[draftRecipeSummary].starter),
-			want: []string{"<TasksFrame>", "tasks.length", "<ListItem", "<Badge>{step.tasks.length}</Badge>"},
+			want: []string{"<TasksFrame>", "tasks.length", "<ListItem", "step.tasks.length"},
 			omit: []string{"useWorkflows", "useSaved", "<Progress", "<Select"},
 		},
 		{
 			name: "notes", src: string(recipeRegistry[draftRecipeNotes].starter),
-			want: []string{"useSaved(", "{saved.error && <p>{saved.error}</p>}"},
+			want: []string{"useSaved(", "saved.error"},
 			omit: []string{"saved.saving", "Saving…"},
 		},
 	}
@@ -624,7 +624,7 @@ func TestRecipeCheckRealCompiler(t *testing.T) {
 		"to-do starter": "", "notes starter": "", "summary starter": "tasks",
 		"combined frames": "tasks", "all building blocks": "tasks tasks.write",
 	}
-	for _, tc := range realRecipeCases() {
+	for _, tc := range realRecipeCases(t) {
 		start := time.Now()
 		result, err := checker.Check(context.Background(), "kandev-plugin-demo", tc.recipe, []byte(tc.source))
 		elapsed := time.Since(start)
@@ -653,15 +653,16 @@ func TestRecipeCheckRealCompiler(t *testing.T) {
 	}
 }
 
-func realRecipeCases() []realRecipeCase {
+func realRecipeCases(t *testing.T) []realRecipeCase {
+	t.Helper()
 	starter := string(statusRecipeStarter)
 	tasksStarter := string(tasksRecipeStarter)
 	board := string(recipeRegistry[draftRecipeBoard].starter)
-	boardWithClassName := strings.Replace(
+	boardWithClassName := replaceSourceOnce(
+		t,
 		board,
-		"<TaskRow key={task.id} task={task}>",
-		`<TaskRow className="x" key={task.id} task={task}>`,
-		1,
+		"<TaskRow",
+		`<TaskRow className="x"`,
 	)
 	combinedFrames := `export default function Combined() {
   return (
@@ -719,11 +720,11 @@ func realRecipeCases() []realRecipeCase {
 `
 	return []realRecipeCase{
 		{"valid", "status", starter, true, "", "", false},
-		{"wrong prop", "status", strings.Replace(starter, `<Badge variant="secondary">`, `<Badge variant="loud">`, 1), false, "type", "TS", false},
+		{"wrong prop", "status", replaceSourceOnce(t, starter, `<Badge variant="secondary">`, `<Badge variant="loud">`), false, "type", "TS", false},
 		{"no required frame", "status", "export default function PlainCard() { return <Card>Hello</Card>; }", true, "", "", false},
-		{"broken syntax", "status", strings.Replace(starter, "{status.agentLabel}", "{status.agentLabel", 1), false, "syntax", "TS1", false},
-		{"style rejected", "status", strings.Replace(starter, "<Row>", `<Row style={{ color: "red" }}>`, 1), false, "type", "TS", false},
-		{"className rejected", "status", strings.Replace(starter, "<Row>", `<Row className="x">`, 1), false, "type", "TS", false},
+		{"broken syntax", "status", replaceSourceOnce(t, starter, "{status.agentLabel}", "{status.agentLabel"), false, "syntax", "TS1", false},
+		{"style rejected", "status", replaceSourceOnce(t, starter, "<Row>", `<Row style={{ color: "red" }}>`), false, "type", "TS", false},
+		{"className rejected", "status", replaceSourceOnce(t, starter, "<Row>", `<Row className="x">`), false, "type", "TS", false},
 		{"import rejected", "status", "import x from \"fs\";\n" + starter, false, "", "TS", false},
 		{"tasks starter", "tasks", tasksStarter, true, "", "", false},
 		{"board starter", "board", board, true, "", "", false},
@@ -734,6 +735,15 @@ func realRecipeCases() []realRecipeCase {
 		{"tasks row className", "board", boardWithClassName, false, "type", "TS", true},
 		{"combined frames", "tasks", combinedFrames, true, "", "", false},
 	}
+}
+
+func replaceSourceOnce(t *testing.T, source, needle, replacement string) string {
+	t.Helper()
+	updated := strings.Replace(source, needle, replacement, 1)
+	if updated == source {
+		t.Fatalf("source replacement for %q changed nothing", needle)
+	}
+	return updated
 }
 
 type realRecipeCase struct {
