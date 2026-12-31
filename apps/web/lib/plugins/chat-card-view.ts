@@ -24,7 +24,7 @@ export type ChatCardViewInput = {
   state: ChatCardState | null;
   runtimes: Record<string, RuntimeView>;
   removedOperations: Record<string, string | undefined>;
-  removedPages: Record<string, boolean>;
+  removedPages: Record<string, number>;
   undoing: boolean;
   removing: boolean;
   answering: boolean;
@@ -73,7 +73,7 @@ function entryBase(
     answering: input.answering,
     removed: entry.removed,
     page: entry.page,
-    pageRemoved: input.removedPages[entry.id] === true,
+    pageRemoved: input.removedPages[entry.id] !== undefined,
     loadFailed: input.fetchFailed && input.state === null,
     accessRefused: false,
   };

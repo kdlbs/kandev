@@ -183,7 +183,73 @@ describe("ChatCardPage unavailable states", () => {
     expect(actions.undo).toHaveBeenCalledWith(CARD_ID);
     expect(screen.getByRole("link", { name: "Back to Home" })).not.toBeNull();
   });
+});
 
+describe("ChatCardPage removed-page state", () => {
+  it("hides Undo when the server entry cannot be undone", () => {
+    state.snapshot = pageSnapshot({
+      state: {
+        revision: 1,
+        canUndo: false,
+        cards: [
+          {
+            id: CARD_ID,
+            revision: 1,
+            canUndo: false,
+            page: false,
+            pending: {
+              operation: "pending-a",
+              kind: "apply",
+              target: {
+                id: CARD_ID,
+                draft: 1,
+                title: TITLE,
+                digest: "digest-a",
+              },
+              claimed: false,
+              needsApproval: true,
+            },
+          },
+        ],
+      },
+      cards: [
+        {
+          ...EMPTY_CHAT_CARD_SNAPSHOT,
+          id: CARD_ID,
+          title: TITLE,
+          canUndo: true,
+          pageRemoved: true,
+        },
+      ],
+    });
+    renderPageInWorkspace("ws-1");
+    expect(screen.getByText("Page removed. The card is still on Home.")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("disables Undo when offline", () => {
+    state.snapshot = pageSnapshot({
+      cards: [
+        {
+          ...EMPTY_CHAT_CARD_SNAPSHOT,
+          id: CARD_ID,
+          title: TITLE,
+          phase: "offline",
+          pageRemoved: true,
+        },
+      ],
+      state: {
+        revision: 2,
+        canUndo: true,
+        cards: [{ id: CARD_ID, revision: 2, canUndo: true, page: false }],
+      },
+    });
+    renderPageInWorkspace("ws-1");
+    expect(screen.getByRole("button", { name: "Undo" }).hasAttribute("disabled")).toBe(true);
+  });
+});
+
+describe("ChatCardPage unavailable states", () => {
   it("shows the unavailable and failed first-read states", () => {
     state.snapshot = pageSnapshot({ cards: [] });
     const view = renderPageInWorkspace("ws-1");

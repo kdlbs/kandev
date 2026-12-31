@@ -90,7 +90,15 @@ function PageBody({
     return <PageUnavailable />;
   }
   if (!snapshot.state) return <InitialPageState id={id} failed={snapshot.loadFailed} />;
-  if (entry?.pageRemoved) return <PageRemoved id={id} />;
+  if (entry?.pageRemoved) {
+    return (
+      <PageRemoved
+        id={id}
+        canUndo={serverEntry?.canUndo === true}
+        disabled={entry.phase === "offline" || entry.removing || entry.undoing}
+      />
+    );
+  }
   if (!entry || !hasVisiblePage(entry, serverEntry)) return <PageUnavailable />;
   return <CardBody entry={entry} id={id} isMobile={isMobile} />;
 }
@@ -126,7 +134,6 @@ function CardBody({
 }) {
   const { t } = useTranslation("plugins");
   const retry = () => retryChatCard(id);
-  if (entry.pageRemoved) return <PageRemoved id={id} />;
   if (entry.phase === "live" && entry.component) {
     const Component = entry.component;
     return (
@@ -225,39 +232,46 @@ function PageFailed({ canUndo, onRetry }: { canUndo: boolean; onRetry: () => voi
 
 function PageUnavailable() {
   const { t } = useTranslation("plugins");
-  const { t: sidebarT } = useTranslation("sidebar");
   return (
     <div className="flex flex-col items-start gap-3">
       <p role="status" className={TEXT}>
         {t("chatCardPageUnavailable")}
       </p>
       <Button asChild variant="outline">
-        <Link href="/">{t("chatCardBackHome", { defaultValue: sidebarT("home") })}</Link>
+        <Link href="/">{t("chatCardBackHome")}</Link>
       </Button>
     </div>
   );
 }
 
-function PageRemoved({ id }: { id: string }) {
+function PageRemoved({
+  id,
+  canUndo,
+  disabled,
+}: {
+  id: string;
+  canUndo: boolean;
+  disabled: boolean;
+}) {
   const { t } = useTranslation("plugins");
-  const { t: sidebarT } = useTranslation("sidebar");
-  const entry = useChatCard().cards?.find((card) => card.id === id);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <p role="status" className={`${TEXT} mr-2`}>
         {t("chatCardPageRemoved")}
       </p>
-      <Button
-        type="button"
-        variant="outline"
-        className="min-h-11 md:min-h-9"
-        disabled={entry?.undoing || entry?.removing}
-        onClick={() => void undoChatCard(id)}
-      >
-        {t("chatCardUndo")}
-      </Button>
+      {canUndo ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 md:min-h-9"
+          disabled={disabled}
+          onClick={() => void undoChatCard(id)}
+        >
+          {t("chatCardUndo")}
+        </Button>
+      ) : null}
       <Button asChild variant="outline">
-        <Link href="/">{t("chatCardBackHome", { defaultValue: sidebarT("home") })}</Link>
+        <Link href="/">{t("chatCardBackHome")}</Link>
       </Button>
     </div>
   );

@@ -42,7 +42,7 @@ export type Session = {
   runtimes: Record<string, CardRuntime>;
   trial: TrialRun | null;
   removedOperations: Record<string, string | undefined>;
-  removedPages: Record<string, boolean>;
+  removedPages: Record<string, number>;
   undoing: boolean;
   removing: boolean;
   answering: boolean;

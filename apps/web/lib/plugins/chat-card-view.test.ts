@@ -38,7 +38,7 @@ describe("buildChatCardSnapshot page state", () => {
     const snapshot = buildChatCardSnapshot({
       ...base,
       state,
-      removedPages: { "chat-a": true },
+      removedPages: { "chat-a": 1 },
     });
     expect(snapshot.cards?.map((card) => card.pageRemoved)).toEqual([true, false]);
   });
