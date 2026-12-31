@@ -298,6 +298,15 @@ export interface SessionCapacitySettingsResponse {
   effective: SessionCapacityEffectiveSettings;
 }
 
+export type {
+  TaskMemoryMode,
+  TaskMemoryReason,
+  TaskMemorySettingsPatch,
+  TaskMemorySettingsResponse,
+  TaskMemorySettingsValue,
+  TaskMemoryState,
+} from "./system-task-memory";
+
 export type SleepInhibitionPlatform = "darwin" | "windows" | "linux" | "other";
 export type SleepInhibitionIssue =
   | "unsupported_platform"

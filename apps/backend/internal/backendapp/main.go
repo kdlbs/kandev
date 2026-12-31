@@ -155,6 +155,7 @@ import (
 	"github.com/kandev/kandev/internal/system/sessioncapacity"
 	storagepkg "github.com/kandev/kandev/internal/system/storage"
 	"github.com/kandev/kandev/internal/system/storage/tempartifacts"
+	systemtaskmemory "github.com/kandev/kandev/internal/system/taskmemory"
 
 	// Database
 	"github.com/kandev/kandev/internal/db"
@@ -576,6 +577,21 @@ func startServices( //nolint:cyclop
 	}
 	log.Info("ACP messages will be stored as comments")
 
+	taskMemoryEnvironment := systemtaskmemory.ReadEnvironment()
+	taskMemoryPool := systemtaskmemory.NewPlatformPool()
+	if taskMemoryEnvironment.BrowserTest {
+		taskMemoryPool = systemtaskmemory.NewUnavailablePool()
+	}
+	if repos.SystemSettings == nil {
+		log.Error("Failed to initialize task memory settings: system settings store is unavailable")
+		return false
+	}
+	taskMemorySvc := systemtaskmemory.NewService(
+		systemtaskmemory.NewStore(repos.SystemSettings), taskMemoryPool, taskMemoryEnvironment, log,
+	)
+	loadTaskMemoryStartup(ctx, taskMemorySvc, log)
+	services.TaskMemory = taskMemorySvc
+
 	// ============================================
 	// STARTUP RECOVERY GUARD (AC-EXECUTORS-SURVIVAL-002.8)
 	// ============================================
@@ -609,6 +625,7 @@ func startServices( //nolint:cyclop
 					// attemptCtx is cancelled as soon as this attempt returns;
 					// the replacement's renewal loop must outlive it.
 					lifetimeCtx: ctx,
+					taskMemory:  taskMemorySvc,
 				})
 			if err != nil {
 				return err
@@ -631,7 +648,7 @@ func startServices( //nolint:cyclop
 		}
 	}
 	agentctlResult, err := provideAgentctlLauncher(ctx, cfg, log, agentRuntimeAvailability, repos.Task, repos.Secrets,
-		agentctlProvisionOptions{onRuntimeLoss: onRuntimeLoss})
+		agentctlProvisionOptions{onRuntimeLoss: onRuntimeLoss, taskMemory: taskMemorySvc})
 	if err != nil {
 		log.Error("Failed to start agentctl subprocess", zap.Error(err))
 		return false
@@ -662,6 +679,12 @@ func startServices( //nolint:cyclop
 	return startAgentInfrastructure(ctx, cfg, log, addCleanup, eventBus, agentRuntimeAvailability, agentRuntimeRecovery,
 		dbPool, repos, services, agentSettingsController, agentRegistry, agentctlBinaryPath, recoveryDeadlineStart, inheritedRecordScope, peerCapabilities,
 		startupRecoveryGuard, runCleanups, cancelWorkers)
+}
+
+func loadTaskMemoryStartup(ctx context.Context, svc *systemtaskmemory.Service, log *logger.Logger) {
+	if err := svc.LoadStartup(ctx); err != nil {
+		log.Warn("Failed to load task memory settings; continuing with task memory off", zap.Error(err))
+	}
 }
 
 // startAgentInfrastructure initializes the agent lifecycle manager, worktree, orchestrator,
@@ -752,10 +775,16 @@ func startAgentInfrastructure(
 		startupRecoveryGuard,
 		managedSSHRuntime(services),
 		services.Auth,
+		services.TaskMemory,
 	)
 	if err != nil {
 		log.Error("Failed to initialize agent manager", zap.Error(err))
 		return false
+	}
+	if services.TaskMemory != nil {
+		services.TaskMemory.SetOnChange(func() {
+			lifecycleMgr.SetTaskMemoryRemote(services.TaskMemory.StartupRemoteEnabled())
+		})
 	}
 	lifecycleMgr.SetExecutionPolicy(services.ExecutionPolicy)
 	lifecycleMgr.SetAgentDeliveryRepository(repos.Task)
@@ -1454,6 +1483,7 @@ func startGatewayAndServe(
 		MessageQueueConfig:         queueConfiguration(cfg),
 		SessionCapacity:            orchestratorSvc,
 		SessionCapacityEnvironment: sessionCapacityEnvironment,
+		TaskMemory:                 services.TaskMemory,
 		TaskSessions:               repos.Task,
 		HistoryCompaction:          historyCompactorAdapter{service: services.TurnHistory},
 		CleanupHistory: func(ctx context.Context) error {

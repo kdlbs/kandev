@@ -390,6 +390,7 @@ type Manager struct {
 	// agentctlStartupConfig is the resolved child contract applied to every
 	// managed agentctl launch path.
 	agentctlStartupConfig commonconfig.AgentctlStartupConfig
+	taskMemoryRemote      atomic.Bool
 
 	// managedGoCache provides the opt-in GOCACHE for host-local executions.
 	// System storage wiring installs it after settings persistence is ready.

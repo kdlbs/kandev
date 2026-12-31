@@ -16,6 +16,7 @@ import (
 	"github.com/kandev/kandev/internal/common/ownershipperiod"
 	"github.com/kandev/kandev/internal/common/processidentity"
 	"github.com/kandev/kandev/internal/secrets"
+	systemtaskmemory "github.com/kandev/kandev/internal/system/taskmemory"
 	"go.uber.org/zap"
 )
 
@@ -81,6 +82,7 @@ type agentctlProvisionOptions struct {
 	// unowned reaper then shuts it down one unowned period later, which
 	// triggers the next replacement with the same defect. Nil means ctx.
 	lifetimeCtx context.Context
+	taskMemory  *systemtaskmemory.Service
 }
 
 // provideAgentctlLauncher starts or adopts the agentctl control server for
@@ -146,6 +148,9 @@ func provideAgentctlLauncher(
 		}
 		if adoptedMonitor != nil {
 			adoptedMonitor.Start(lifetimeCtx)
+		}
+		if options.taskMemory != nil && result.processIdentity.PID > 0 {
+			options.taskMemory.RecordHelperStarted(ctx, result.processIdentity.PID, false, true)
 		}
 		return result, nil
 	}
@@ -366,10 +371,14 @@ func spawnFreshAgentctl(
 			current.Stop()
 		}
 	}
+	startupConfig := cfg.ManagedAgentctlStartupConfig()
+	if options.taskMemory != nil {
+		startupConfig.TaskMemory = options.taskMemory.StartupLocalConfig()
+	}
 	l, cleanup, err := startManagedAgentctl(ctx, launcher.Config{
 		Host:          cfg.Agent.StandaloneHost,
 		Port:          cfg.Agent.StandalonePort,
-		StartupConfig: cfg.ManagedAgentctlStartupConfig(),
+		StartupConfig: startupConfig,
 		OnRuntimeExit: func(report launcher.ExitReport) {
 			stopRenewal()
 			reason := agentctlclient.AvailabilityReasonOwnershipUnverified
@@ -396,6 +405,9 @@ func spawnFreshAgentctl(
 	// Store the agentctl control-server PID so local/standalone executor rows can
 	// carry a real host-local liveness handle (executors_running.local_pid).
 	cfg.Agent.StandalonePID = l.Pid()
+	if options.taskMemory != nil {
+		options.taskMemory.RecordHelperStarted(ctx, l.Pid(), startupConfig.TaskMemory.Enabled(), false)
+	}
 
 	if cfg.Features.AgentSurvival {
 		endpoint := net.JoinHostPort(cfg.Agent.StandaloneHost, strconv.Itoa(cfg.Agent.StandalonePort))

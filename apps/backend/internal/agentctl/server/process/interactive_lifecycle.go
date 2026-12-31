@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/ptyexec"
+	"github.com/kandev/kandev/internal/common/taskmemory"
 	"go.uber.org/zap"
 	"slices"
 )
@@ -282,6 +283,21 @@ func (r *InteractiveRunner) startProcess(proc *interactiveProcess, cols, rows in
 			return launchwrapper.ErrContext
 		}
 		return fmt.Errorf("failed to start pty: %w", err)
+	}
+	if cmd.Process != nil {
+		taskmemory.PreferOOMKill(cmd.Process.Pid)
+		r.mu.RLock()
+		startHook := r.processStartHook
+		r.mu.RUnlock()
+		if startHook != nil {
+			if err := startHook(cmd.Process.Pid); err != nil {
+				r.logger.Warn("interactive process start hook failed",
+					zap.String("process_id", proc.info.ID),
+					zap.String("session_id", proc.info.SessionID),
+					zap.Int("pid", cmd.Process.Pid),
+					zap.Error(err))
+			}
+		}
 	}
 
 	// Create status tracker if a detector is configured

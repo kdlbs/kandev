@@ -105,6 +105,7 @@ export {
   fetchSessionCapacitySettings,
   updateSessionCapacitySettings,
 } from "./session-capacity-api";
+export { fetchTaskMemorySettings, updateTaskMemorySettings } from "./task-memory-api";
 
 export {
   listExecutors,

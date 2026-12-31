@@ -79,6 +79,52 @@ func TestInteractiveStopSignalErrorRequiresGroupExit(t *testing.T) {
 }
 
 // @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.4
+// @covers AC-EXECUTORS-TASK-MEMORY-001.6
+func TestInteractiveStartCallsProcessStartHook(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		hookErr error
+	}{
+		{name: "hook receives pid"},
+		{name: "failing hook leaves process running", hookErr: errors.New("attach failed")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			runner := NewInteractiveRunner(nil, newTestLogger(t), 1024)
+			var hookPID int
+			hookCalls := 0
+			runner.SetProcessStartHook(func(pid int) error {
+				hookCalls++
+				hookPID = pid
+				return tt.hookErr
+			})
+			cmd, env := fixtureExec("sleep 30")
+			info, err := runner.Start(context.Background(), InteractiveStartRequest{
+				SessionID:      "session-hook",
+				Command:        cmd,
+				Env:            env,
+				ImmediateStart: true,
+			})
+			if err != nil {
+				t.Fatalf("Start() error = %v", err)
+			}
+			t.Cleanup(func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				_ = runner.Stop(ctx, info.ID)
+			})
+			if hookCalls != 1 || hookPID <= 0 {
+				t.Fatalf("hook calls=%d pid=%d, want one positive pid", hookCalls, hookPID)
+			}
+			if got, ok := runner.GetOSPID(info.ID); !ok || got != hookPID {
+				t.Fatalf("process pid = %d (ok=%t), want hook pid %d", got, ok, hookPID)
+			}
+			if !runner.IsProcessRunning(info.ID) {
+				t.Fatal("process is not running after start hook")
+			}
+		})
+	}
+}
+
 func TestInteractiveStopSignalErrorWithoutGroupProbeIsPreserved(t *testing.T) {
 	runner := NewInteractiveRunner(nil, newTestLogger(t), 1024)
 	runner.killGroupFn = func(int) error { return syscall.EPERM }

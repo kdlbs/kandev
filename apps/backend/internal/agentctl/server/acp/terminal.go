@@ -11,6 +11,7 @@ import (
 
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kandev/kandev/internal/common/taskmemory"
 	"go.uber.org/zap"
 )
 
@@ -96,6 +97,7 @@ func (m *TerminalManager) Create(command string, args []string, cwd string, env 
 	if err := cmd.Start(); err != nil {
 		return "", fmt.Errorf("start command %q: %w", command, err)
 	}
+	taskmemory.PreferOOMKill(cmd.Process.Pid)
 
 	t := &terminal{
 		cmd:    cmd,

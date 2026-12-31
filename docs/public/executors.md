@@ -116,6 +116,48 @@ If a task mount targets `/tmp`, including `/tmp/`, Kandev does not add the confi
 
 These options do not limit the writable layer, workspace, other bind mounts, or evidence archives. Those need separate retention and cleanup.
 
+## Task memory limit
+
+A large build or test suite can use all the memory on a machine and slow every
+task. Set a shared limit in **Settings > Preferences > Task Behavior > Runtime**.
+Both switches are off by default, and only administrators can change them.
+
+| Setting | What it does |
+| --- | --- |
+| **Limit memory for tasks on this computer** | All local tasks share one limit. Automatic keeps 25% of memory free, from 4 GB to 8 GB and never more than half. Move the slider to choose another size. |
+| **Limit memory for remote tasks** | Each Linux SSH host gets an automatic limit based on its own memory. The local size and **Pause limit** do not apply. |
+
+There is no limit for a single task. One task can use the whole amount when the
+others need little. At the limit, Linux stops a task process, usually the
+largest. It can belong to a different task than the one that filled the memory.
+Kandev keeps running. If the agent itself is stopped, its session reports that
+tasks ran out of memory. Tasks can also use some swap, up to half of the limit.
+
+Select **Pause limit** before a benchmark or another large job. The limit returns
+when you resume it or restart Kandev.
+
+A change to the remote setting applies to new sessions. Running sessions keep
+their current limit.
+
+### Requirements for a memory limit
+
+The limit needs Linux with systemd and cgroup v2. On macOS and Windows the local
+switch is disabled. The remote switch still works for Linux SSH hosts.
+
+Linux must also keep your user services running after you log out. If it does
+not, Kandev shows the command to run once on that machine:
+
+```bash
+sudo loginctl enable-linger <user>
+```
+
+Restart Kandev if the setting then says that a restart is needed. For SSH, run
+the command on each host as an administrator. A host that cannot apply the limit
+still runs tasks, and its agentctl log records the reason.
+
+Docker, Kubernetes, Sprites and plugin environments keep their own limits. A
+container that a local task starts is not part of the shared limit.
+
 ## Plugin-managed remote executors
 
 Plugin remote providers appear in **Settings > Executors** when an installed, active plugin declares a compatible `executor_providers` contract. No separate feature flag or restart is required. Disabled, incompatible, or unavailable providers remain ineligible for new launches, and built-in executors continue to work when no provider plugin is installed.
