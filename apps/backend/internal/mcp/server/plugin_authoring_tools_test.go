@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kandev/kandev/internal/plugins"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,15 +38,23 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	}
 	create := with.mcpServer.ListTools()["create_plugin_kandev"]
 	for _, want := range []string{
-		"status recipe", "located errors", "Nothing goes live", "StatusFrame", "Card", "CardHeader",
+		"status recipe", "tasks recipe", "read-only", "open tasks", "located errors", "Nothing goes live",
+		"StatusFrame", "TasksFrame", "TaskList", "TaskRow", "Columns", "Column", "Card", "CardHeader",
 		"CardTitle", "CardContent", "Badge", "Action", "imports", "style", "className",
 	} {
 		assert.Contains(t, create.Tool.Description, want)
 	}
 	check := with.mcpServer.ListTools()["check_plugin_kandev"]
-	for _, want := range []string{"status recipe", "located errors", "Nothing goes live", "style", "className"} {
+	for _, want := range []string{
+		"status recipe", "tasks recipe", "read-only", "open tasks", "located errors", "Nothing goes live",
+		"StatusFrame", "TasksFrame", "TaskList", "TaskRow", "Columns", "Column", "style", "className",
+		plugins.TasksBoardExampleSource,
+	} {
 		assert.Contains(t, check.Tool.Description, want)
 	}
+	recipeProperty, ok := toolInputProperties(t, with, "create_plugin_kandev")["recipe"].(map[string]interface{})
+	require.True(t, ok)
+	assert.Contains(t, recipeProperty["description"], "status or tasks")
 	for _, tool := range []string{"create_plugin_kandev", "check_plugin_kandev", "list_plugins_kandev"} {
 		properties := toolInputProperties(t, with, tool)
 		for _, identity := range []string{"task_id", "session_id", "workspace_id", "user_id", "owner_id", "execution_id"} {

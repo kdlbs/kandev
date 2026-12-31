@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/kandev/kandev/internal/plugins"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -20,9 +21,9 @@ const (
 	pluginBaseDraftArg = "baseDraft"
 	pluginSourceArg    = "source"
 
-	pluginAuthoringComponents = "StatusFrame, Card, CardHeader, CardTitle, CardContent, Badge, Action"
-	pluginCreateDescription   = "Create a private plugin draft from the starter status recipe. Only the status recipe exists. Check returns located errors to fix. Nothing goes live. Components: " + pluginAuthoringComponents + ". No imports, no style or className. The returned starter is the example."
-	pluginCheckDescription    = "Save and check plugin draft source against the previous revision. Only the status recipe exists. Check returns located errors to fix, a saved revision, or a conflict when the draft changed. Components: " + pluginAuthoringComponents + ". No imports, no style or className. Nothing goes live."
+	pluginAuthoringComponents = "status recipe: StatusFrame, Card, CardHeader, CardTitle, CardContent, Badge, Action. tasks recipe: TasksFrame, TaskList, TaskRow, Columns, Column, Card, CardHeader, CardTitle, CardContent, Badge, Action"
+	pluginCreateDescription   = "Create a private plugin draft from a starter recipe. Recipes: status (chat agent status) and tasks (read-only; reads the workspace's open tasks). Check returns located errors to fix. Nothing goes live. Components: " + pluginAuthoringComponents + ". No imports, no style or className. The returned starter is the example."
+	pluginCheckDescription    = "Save and check plugin draft source against the previous revision. Recipes: status (chat agent status) and tasks (read-only; reads the workspace's open tasks). Check returns located errors to fix, a saved revision, or a conflict when the draft changed. Components: " + pluginAuthoringComponents + ". No imports, no style or className. Nothing goes live. Example board for the tasks recipe:\n" + plugins.TasksBoardExampleSource
 	pluginListDescription     = "List your private plugin drafts. Give id to read one draft with its source and diagnostics."
 )
 
@@ -39,7 +40,7 @@ func (s *Server) registerPluginAuthoringTools() {
 			mcp.WithOpenWorldHintAnnotation(false),
 			mcp.WithString(pluginRequestIDArg, mcp.Required(), mcp.Description("Unique request id for safe retries.")),
 			mcp.WithString(pluginTitleArg, mcp.Required(), mcp.Description("Short draft title.")),
-			mcp.WithString(pluginRecipeArg, mcp.Required(), mcp.Description("Recipe name. Use status.")),
+			mcp.WithString(pluginRecipeArg, mcp.Required(), mcp.Description("Recipe name. Use status or tasks.")),
 		),
 		s.wrapSensitiveHandler("create_plugin_kandev", s.createPluginHandler()),
 	)
