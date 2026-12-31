@@ -81,6 +81,7 @@ Review
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6509.json",
     "apps/web/components/settings/system/cleanup-model.ts",
     "apps/web/components/settings/system/cleanup-review.test.tsx",
     "apps/web/components/settings/system/cleanup-run-panel.tsx",
@@ -169,6 +170,7 @@ The most likely failure is a dismissal that also hides the next run, or one that
 
 ## Files likely touched
 
+- `.changelog/pr-6509.json`
 - `apps/web/components/settings/system/cleanup-model.ts`
 - `apps/web/components/settings/system/cleanup-review.test.tsx`
 - `apps/web/components/settings/system/cleanup-run-panel.tsx`
@@ -313,6 +315,101 @@ shares the first row with its message on phones.
         "visual": "No stale message appears beside the check action"
       }
     }
+  },
+  {
+    "id": "dismiss",
+    "attempt": 2,
+    "revision": "bf9ccc73a45a",
+    "digest": "8ec734935cef2c7cd4b585a223ecc737952c271483e5861eed3cd03ed00c8ee2",
+    "observed": "The result hid after dismissal and a reload, and a new run appeared. Both browser specs passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/badge/smaller-db-e2e-desktop.log",
+      "/root/.cache/kdev-control/runs/smaller-database/badge/smaller-db-e2e-mobile.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/badge/smaller-db-e2e-desktop.log": "f7e246786fdc749741ac74fb3e69e1512e5a2b615cb9aab3402aef9ef10de5f0",
+      "/root/.cache/kdev-control/runs/smaller-database/badge/smaller-db-e2e-mobile.log": "e4b3c53bb8433afb0d37243599762b2bbb424dd3b1131dee79d2d51ae8d39541",
+      "/root/.cache/kdev-control/runs/smaller-database/badge/chromium-ok-paused-light.png": "fed0081ddeaa018de9618865906af4a1755f11ee0b21ca0f18900ab00930afb6",
+      "/root/.cache/kdev-control/runs/smaller-database/badge/mobile-chrome-ok-paused-light.png": "107b821160f0fe88d766a14db4a0db7ad98c4f5d9bab8dcd8332ef930b608f43"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/result": {
+        "capture": "/root/.cache/kdev-control/runs/smaller-database/badge/chromium-ok-paused-light.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One control hides the finished result without a dialog",
+        "visual_verdict": "pass",
+        "visual": "The control aligns with the result message and the card has even dividers"
+      },
+      "phone/result": {
+        "capture": "/root/.cache/kdev-control/runs/smaller-database/badge/mobile-chrome-ok-paused-light.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same control hides the result with one tap",
+        "visual_verdict": "pass",
+        "visual": "The 44 px control stays on the first row beside the message"
+      }
+    },
+    "resolution": "Reran after the badge began to count active preserved rules."
+  },
+  {
+    "id": "old-schedules",
+    "attempt": 2,
+    "revision": "bf9ccc73a45a",
+    "digest": "8ec734935cef2c7cd4b585a223ecc737952c271483e5861eed3cd03ed00c8ee2",
+    "observed": "Paused rules took one line, active rules listed categories and next check, the badge showed On while one was active, and Review opened the editor. Both browser specs passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/badge/smaller-db-e2e-desktop.log",
+      "/root/.cache/kdev-control/runs/smaller-database/badge/smaller-db-e2e-mobile.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/badge/smaller-db-e2e-desktop.log": "f7e246786fdc749741ac74fb3e69e1512e5a2b615cb9aab3402aef9ef10de5f0",
+      "/root/.cache/kdev-control/runs/smaller-database/badge/smaller-db-e2e-mobile.log": "e4b3c53bb8433afb0d37243599762b2bbb424dd3b1131dee79d2d51ae8d39541",
+      "/root/.cache/kdev-control/runs/smaller-database/badge/chromium-failed-active-light-sched.png": "6c5d1d59ad2ef2b4c1b28c44908d607fba278dad9a4a95894586cfd7f3a3f13e",
+      "/root/.cache/kdev-control/runs/smaller-database/badge/mobile-chrome-ok-paused-light-sched.png": "4ff2ee5b716d1213fc1a2a7153040a55a26de0eb1cae5ee6b6ccd8cf06669223"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/schedule": {
+        "capture": "/root/.cache/kdev-control/runs/smaller-database/badge/chromium-failed-active-light-sched.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One line replaces the box of paused rules and keeps one Review action",
+        "visual_verdict": "pass",
+        "visual": "Text sizes match and the next check aligns with the edit action"
+      },
+      "phone/schedule": {
+        "capture": "/root/.cache/kdev-control/runs/smaller-database/badge/mobile-chrome-ok-paused-light-sched.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The paused count and Review fit on one line",
+        "visual_verdict": "pass",
+        "visual": "The badge, action and link do not wrap or clip"
+      }
+    },
+    "resolution": "Reran after the badge began to count active preserved rules."
+  },
+  {
+    "id": "changed-options",
+    "attempt": 2,
+    "revision": "bf9ccc73a45a",
+    "digest": "8ec734935cef2c7cd4b585a223ecc737952c271483e5861eed3cd03ed00c8ee2",
+    "observed": "The message stayed absent on load and appeared after an edit. The component test and browser spec passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/badge/smaller-db-e2e-desktop.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/badge/smaller-db-e2e-desktop.log": "f7e246786fdc749741ac74fb3e69e1512e5a2b615cb9aab3402aef9ef10de5f0",
+      "/root/.cache/kdev-control/runs/smaller-database/badge/chromium-ok-paused-light.png": "fed0081ddeaa018de9618865906af4a1755f11ee0b21ca0f18900ab00930afb6"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/analysis": {
+        "capture": "/root/.cache/kdev-control/runs/smaller-database/badge/chromium-ok-paused-light.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The period and check action stay the only primary choices",
+        "visual_verdict": "pass",
+        "visual": "No stale message appears beside the check action"
+      }
+    },
+    "resolution": "Reran after the badge began to count active preserved rules."
   }
 ]
 ```

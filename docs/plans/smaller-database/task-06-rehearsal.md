@@ -364,6 +364,36 @@ did not change between the rehearsal and this record.
       "/root/.cache/kdev-control/runs/smaller-database/rehearsal.json": "d8a323046f09911216908fa0102633fba7471978df1fdfe33d7e455a7913042c"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "real-copy",
+    "attempt": 2,
+    "revision": "bf9ccc73a45a",
+    "digest": "2c91e592326289b97d6b0297b0ed41bfc04a4dcaf20f0907437717f171ae4a39",
+    "observed": "All 3,450,691 digests matched, no concurrent write failed and the rebuilt file was 10.5 GiB. Reused: only the badge wording in the design changed since attempt 1, and the backend source is identical.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/rehearsal.json"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/rehearsal.json": "d8a323046f09911216908fa0102633fba7471978df1fdfe33d7e455a7913042c"
+    },
+    "verdict": "pass",
+    "resolution": "Renewed because the shared design file changed. The code and behavior under test did not change."
+  },
+  {
+    "id": "downgrade",
+    "attempt": 2,
+    "revision": "bf9ccc73a45a",
+    "digest": "2c91e592326289b97d6b0297b0ed41bfc04a4dcaf20f0907437717f171ae4a39",
+    "observed": "The previous revision read all command output, and diffs returned in full after the second upgrade. Reused: only the badge wording in the design changed since attempt 1, and the backend source is identical.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/rehearsal.json"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/rehearsal.json": "d8a323046f09911216908fa0102633fba7471978df1fdfe33d7e455a7913042c"
+    },
+    "verdict": "pass",
+    "resolution": "Renewed because the shared design file changed. The code and behavior under test did not change."
   }
 ]
 ```

@@ -203,6 +203,36 @@ envelopes, also blocks removal. The selection digest covers the rule-set version
       "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "github-reads",
+    "attempt": 2,
+    "revision": "bf9ccc73a45a",
+    "digest": "b0cc44c2d5e1927566397f2616ffc46540f7c3b04e819c573d0bb2107c2346bb",
+    "observed": "The named reduction and cleanup tests passed for reads, writes and usage evidence. Reused: only the badge wording in the design changed since attempt 1, and the backend source is identical.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
+    },
+    "verdict": "pass",
+    "resolution": "Renewed because the shared design file changed. The code and behavior under test did not change."
+  },
+  {
+    "id": "schedule-consent",
+    "attempt": 2,
+    "revision": "bf9ccc73a45a",
+    "digest": "b0cc44c2d5e1927566397f2616ffc46540f7c3b04e819c573d0bb2107c2346bb",
+    "observed": "Earlier approvals kept rule set 1 and new approvals used rule set 2. Reused: only the badge wording in the design changed since attempt 1, and the backend source is identical.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
+    },
+    "verdict": "pass",
+    "resolution": "Renewed because the shared design file changed. The code and behavior under test did not change."
   }
 ]
 ```
