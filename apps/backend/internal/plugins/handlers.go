@@ -99,6 +99,7 @@ func RegisterRoutes(
 
 	api := router.Group("/api/plugins")
 	ctrl.registerUIOnlyRoutes(api)
+	registerChatCardRoutes(api, ctrl)
 	// Instance admin, not an org scope: plugins load into the shared host
 	// runtime, so an install is not confined to the installer's org. Every
 	// other mutating route here (uninstall, enable, disable, config) is
@@ -278,7 +279,8 @@ func (c *Controller) writeInstallError(ctx *gin.Context, err error) {
 		errors.Is(err, pkgtar.ErrUnlistedFile),
 		errors.Is(err, pkgtar.ErrChecksumMismatch),
 		errors.Is(err, pkgtar.ErrPathTraversal),
-		errors.Is(err, pkgtar.ErrPlatformNotSupported):
+		errors.Is(err, pkgtar.ErrPlatformNotSupported),
+		errors.Is(err, manifest.ErrIncompatibleHostVersion):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		c.log.Warn("plugin install error", zap.Error(err))

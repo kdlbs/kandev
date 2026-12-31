@@ -2,7 +2,7 @@
 id: "06-solo"
 specification_version: 1
 title: "Apply and undo the first card"
-status: pending
+status: done
 wave: 4
 depends_on: ["01-status", "03-compiler", "04-drafts", "05-selection"]
 finishes_after: []
@@ -90,4 +90,4 @@ sequential
 
 ## Results
 
-Pending.
+Done. Home keeps chat at its normal width with a fixed 20rem card column beside it on wide containers and a phone title row below on narrow ones; the phone full view is unframed with a labelled back icon, title and Undo, and phone actions use the shared control face. Applying, failed, offline and removed states offer one action, a core error boundary catches live render crashes while keeping chat usable, failed loads keep the old title with Undo, and undoing the only card returns Home to normal and focuses the message box. Apply and rollback agent tools bind to the journal and `list_plugins_kandev` returns card state. Covered by focused backend and web tests, `apps/web/e2e/tests/auth/chat-plugin-solo.spec.ts` (2 passed) and `mobile-chat-plugin-solo.spec.ts` (2 passed), and 18 screenshots under `/root/.cache/kdev-control/runs/workbench/chat-card/` covering live, phone row, offline, failed and removed in desktop/phone light/dark.

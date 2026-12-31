@@ -15,6 +15,7 @@
  * open registration stage, preventing late or foreign bundles from poisoning
  * the cache.
  */
+import type { ComponentType } from "react";
 import { getBackendConfig } from "@/lib/config";
 import { pluginModalManager } from "./modal-manager";
 import { trackFileViewerLoad } from "./file-viewer-selection";
@@ -93,7 +94,24 @@ let registrationStage: RegistrationStage | undefined;
 let registrationQueue = Promise.resolve();
 const reviewedRegistrations = new Map<string, RegistrationStage>();
 
-type ReviewedLoad = { confirm: () => Promise<void>; signal?: AbortSignal };
+export type ReviewedRoute = { path: string; Component: ComponentType };
+type ReviewedLoad = {
+  confirm: () => Promise<void>;
+  signal?: AbortSignal;
+  /** Runs after initialize and before confirm with the staged routes. */
+  preview?: (routes: readonly ReviewedRoute[]) => Promise<void> | void;
+};
+
+/** Classifies where a reviewed plugin load failed. */
+export class ReviewedPluginLoadError extends Error {
+  constructor(
+    readonly phase: "load" | "start" | "render",
+    cause: unknown,
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "ReviewedPluginLoadError";
+  }
+}
 
 function guardedWait<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return promise;
@@ -141,19 +159,29 @@ function isCurrentLoad(id: string, generation: number): boolean {
   return loadGenerations.get(id) === generation;
 }
 
+type StagedRegistry = {
+  registry: PluginRegistry;
+  commit: () => void;
+  hasContributions: () => boolean;
+  routes: () => ReviewedRoute[];
+};
+
 function stagedGenerationRegistry(
   registry: PluginRegistry,
   isCurrent: () => boolean,
-): { registry: PluginRegistry; commit: () => void; hasContributions: () => boolean } {
+): StagedRegistry {
   const pending: Array<() => void> = [];
+  const routes: ReviewedRoute[] = [];
   const staged: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(registry)) {
     staged[key] =
       typeof value === "function"
         ? (...args: unknown[]) => {
-            if (isCurrent()) {
-              pending.push(() => (value as (...callArgs: unknown[]) => unknown)(...args));
+            if (!isCurrent()) return;
+            if (key === "registerRoute" && typeof args[0] === "string" && args[1]) {
+              routes.push({ path: args[0], Component: args[1] as ComponentType });
             }
+            pending.push(() => (value as (...callArgs: unknown[]) => unknown)(...args));
           }
         : value;
   }
@@ -161,6 +189,7 @@ function stagedGenerationRegistry(
     registry: staged as unknown as PluginRegistry,
     hasContributions: () => pending.length > 0,
     commit: () => pending.forEach((registration) => registration()),
+    routes: () => [...routes],
   };
 }
 
@@ -290,9 +319,11 @@ async function loadPlugin(
     generationOpen && !review?.signal?.aborted && isCurrentLoad(plugin.id, generation);
   try {
     injectStyles(plugin.id, plugin.styleUrls, apiBaseUrl, generation);
-    registeredPlugin = review
-      ? await resolveReviewedRegistration(plugin, importer, initTimeoutMs, review.signal)
-      : await resolveRegistration(plugin, importer, apiBaseUrl, previousRuntime?.plugin);
+    registeredPlugin = await resolvePluginForLoad(plugin, importer, apiBaseUrl, {
+      initTimeoutMs,
+      review,
+      previousRuntimePlugin: previousRuntime?.plugin,
+    });
     if (!registeredPlugin) {
       console.error(`[plugins] "${plugin.id}" bundle did not call registerKandevPlugin`);
       generationOpen = false;
@@ -316,18 +347,11 @@ async function loadPlugin(
       pluginRegistry.runAtomicMutation(() => setPluginDeclarations(plugin));
     }
     const staged = stagedGenerationRegistry(scopedRegistry, isActiveGeneration);
-    const result = await guardedWait(
-      raceTimeout(
-        Promise.resolve(registeredPlugin.initialize(staged.registry, host)),
-        initTimeoutMs,
-        () => {
-          console.warn(
-            `[plugins] "${plugin.id}" initialize() timed out after ${initTimeoutMs}ms; continuing without it`,
-          );
-        },
-      ),
-      review?.signal,
-    );
+    const result = await initializePluginLoad(registeredPlugin, staged, host, {
+      pluginId: plugin.id,
+      initTimeoutMs,
+      review,
+    });
     generationOpen = false;
     if (review) {
       await confirmTrial(plugin.id, generation, result.timedOut, staged, review);
@@ -356,17 +380,76 @@ async function loadPlugin(
   }
 }
 
+async function resolvePluginForLoad(
+  plugin: ActivePlugin,
+  importer: BundleImporter,
+  apiBaseUrl: string,
+  options: {
+    initTimeoutMs: number;
+    review?: ReviewedLoad;
+    previousRuntimePlugin?: KandevPlugin;
+  },
+): Promise<KandevPlugin | undefined> {
+  try {
+    if (options.review) {
+      return await resolveReviewedRegistration(
+        plugin,
+        importer,
+        options.initTimeoutMs,
+        options.review.signal,
+      );
+    }
+    return await resolveRegistration(plugin, importer, apiBaseUrl, options.previousRuntimePlugin);
+  } catch (error) {
+    throw options.review ? new ReviewedPluginLoadError("load", error) : error;
+  }
+}
+
+async function initializePluginLoad(
+  registeredPlugin: KandevPlugin,
+  staged: StagedRegistry,
+  host: PluginHostApi,
+  options: { pluginId: string; initTimeoutMs: number; review?: ReviewedLoad },
+): Promise<{ timedOut: boolean }> {
+  try {
+    return await guardedWait(
+      raceTimeout(
+        Promise.resolve(registeredPlugin.initialize(staged.registry, host)),
+        options.initTimeoutMs,
+        () => {
+          console.warn(
+            `[plugins] "${options.pluginId}" initialize() timed out after ${options.initTimeoutMs}ms; continuing without it`,
+          );
+        },
+      ),
+      options.review?.signal,
+    );
+  } catch (error) {
+    throw options.review ? new ReviewedPluginLoadError("start", error) : error;
+  }
+}
+
 async function confirmTrial(
   id: string,
   generation: number,
   timedOut: boolean,
-  staged: { hasContributions: () => boolean; commit: () => void },
+  staged: StagedRegistry,
   review: ReviewedLoad,
 ) {
-  if (timedOut || !staged.hasContributions() || !isCurrentLoad(id, generation))
-    throw new Error("Incomplete plugin trial");
+  if (timedOut)
+    throw new ReviewedPluginLoadError("start", new Error("Plugin initialize timed out"));
+  if (!staged.hasContributions() || !isCurrentLoad(id, generation))
+    throw new ReviewedPluginLoadError("start", new Error("Incomplete plugin trial"));
   validateContributions(id, staged.commit);
   review.signal?.throwIfAborted();
+  if (review.preview) {
+    try {
+      await review.preview(staged.routes());
+      review.signal?.throwIfAborted();
+    } catch (error) {
+      throw new ReviewedPluginLoadError("render", error);
+    }
+  }
   const result = await guardedWait(
     raceTimeout(review.confirm(), DEFAULT_INITIALIZE_TIMEOUT_MS, () => {}),
     review.signal,

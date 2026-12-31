@@ -79,15 +79,193 @@ func authorHandlerAuthorizer() *fakePluginAuthorizer {
 	}}
 }
 
+type fakePluginCards struct {
+	applyReqs     []plugins.CardApplyRequest
+	rollbackReqs  []plugins.CardRollbackRequest
+	authors       []plugins.Author
+	state         plugins.CardState
+	applyValue    plugins.CardState
+	rollbackValue plugins.CardState
+	applyErr      error
+	rollbackErr   error
+	stateErr      error
+}
+
+func (f *fakePluginCards) Apply(_ context.Context, author plugins.Author, req plugins.CardApplyRequest) (plugins.CardState, error) {
+	f.authors = append(f.authors, author)
+	f.applyReqs = append(f.applyReqs, req)
+	return f.applyValue, f.applyErr
+}
+
+func (f *fakePluginCards) Rollback(author plugins.Author, req plugins.CardRollbackRequest) (plugins.CardState, error) {
+	f.authors = append(f.authors, author)
+	f.rollbackReqs = append(f.rollbackReqs, req)
+	return f.rollbackValue, f.rollbackErr
+}
+
+func (f *fakePluginCards) State(viewer plugins.Author) (plugins.CardState, error) {
+	f.authors = append(f.authors, viewer)
+	return f.state, f.stateErr
+}
+
+func newPluginAuthoringHandlersWithCardsForTest(
+	t *testing.T, authorizer pluginAuthorizer, drafts plugins.DraftService, cards pluginCards,
+) (*Handlers, *ws.Dispatcher) {
+	t.Helper()
+	h, d := newPluginAuthoringHandlersForTest(t, authorizer, drafts)
+	if cards != nil {
+		h.SetPluginCards(cards)
+		h2 := ws.NewDispatcher()
+		h.RegisterHandlers(h2)
+		return h, h2
+	}
+	return h, d
+}
+
 func TestAuthorToolsHandlersAbsentWithoutWiring(t *testing.T) {
 	_, dispatcher := newPluginAuthoringHandlersForTest(t, nil, nil)
-	for _, action := range []string{ws.ActionMCPCreatePlugin, ws.ActionMCPCheckPlugin, ws.ActionMCPListPlugins} {
+	for _, action := range []string{
+		ws.ActionMCPCreatePlugin, ws.ActionMCPCheckPlugin, ws.ActionMCPListPlugins,
+		ws.ActionMCPApplyPlugin, ws.ActionMCPRollbackPlugin,
+	} {
 		require.False(t, dispatcher.HasHandler(action))
 	}
 	_, authorizerOnly := newPluginAuthoringHandlersForTest(t, authorHandlerAuthorizer(), nil)
 	require.False(t, authorizerOnly.HasHandler(ws.ActionMCPCreatePlugin))
 	_, draftsOnly := newPluginAuthoringHandlersForTest(t, nil, &fakeDraftService{})
 	require.False(t, draftsOnly.HasHandler(ws.ActionMCPCreatePlugin))
+	_, withoutCards := newPluginAuthoringHandlersWithCardsForTest(
+		t, authorHandlerAuthorizer(), &fakeDraftService{}, nil,
+	)
+	require.True(t, withoutCards.HasHandler(ws.ActionMCPListPlugins))
+	require.False(t, withoutCards.HasHandler(ws.ActionMCPApplyPlugin))
+	require.False(t, withoutCards.HasHandler(ws.ActionMCPRollbackPlugin))
+	_, withCards := newPluginAuthoringHandlersWithCardsForTest(
+		t, authorHandlerAuthorizer(), &fakeDraftService{}, &fakePluginCards{},
+	)
+	require.True(t, withCards.HasHandler(ws.ActionMCPApplyPlugin))
+	require.True(t, withCards.HasHandler(ws.ActionMCPRollbackPlugin))
+}
+
+func TestAuthorToolsHandlersListIncludesCardState(t *testing.T) {
+	drafts := &fakeDraftService{
+		listValue: plugins.DraftListResult{Drafts: []plugins.DraftSummary{{
+			ID: "chat-0123456789abcdef", Title: "My agent", Revision: 2, Checked: true, Digest: "digest",
+		}}},
+	}
+	cards := &fakePluginCards{state: plugins.CardState{
+		Revision: 4,
+		Card:     &plugins.CardVersion{DraftID: "chat-0123456789abcdef", DraftRevision: 2, Title: "My agent", Digest: "digest"},
+		CanUndo:  true,
+		Last:     &plugins.CardOutcome{Operation: "op-1", Kind: plugins.CardKindApply, Status: plugins.CardStatusApplied},
+	}}
+	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(t, authorHandlerAuthorizer(), drafts, cards)
+
+	response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPListPlugins, map[string]any{}))
+	require.NoError(t, err)
+	require.Equal(t, ws.MessageTypeResponse, response.Type)
+	var payload struct {
+		Drafts []plugins.DraftSummary `json:"drafts"`
+		Card   plugins.CardState      `json:"card"`
+	}
+	require.NoError(t, json.Unmarshal(response.Payload, &payload))
+	require.Len(t, payload.Drafts, 1)
+	require.Equal(t, "chat-0123456789abcdef", payload.Drafts[0].ID)
+	require.Equal(t, uint64(4), payload.Card.Revision)
+	require.True(t, payload.Card.CanUndo)
+	require.NotNil(t, payload.Card.Card)
+	require.Equal(t, "My agent", payload.Card.Card.Title)
+	require.Equal(t, plugins.CardStatusApplied, payload.Card.Last.Status)
+}
+
+func TestAuthorToolsHandlersApplyAndRollback(t *testing.T) {
+	cards := &fakePluginCards{
+		applyValue: plugins.CardState{
+			Revision: 4,
+			Pending: &plugins.CardPendingState{
+				Operation: "op-apply", Kind: plugins.CardKindApply,
+				Target: plugins.CardVersion{DraftID: "chat-0123456789abcdef", DraftRevision: 2, Title: "My agent", Digest: "digest"},
+			},
+		},
+		rollbackValue: plugins.CardState{Revision: 5, CanUndo: false},
+	}
+	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(
+		t, authorHandlerAuthorizer(), &fakeDraftService{}, cards,
+	)
+
+	applied, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPApplyPlugin, map[string]any{
+		"requestId": "r3", "id": "chat-0123456789abcdef", "draft": 2, "digest": "digest", "baseSelection": 3,
+	}))
+	require.NoError(t, err)
+	require.Equal(t, ws.MessageTypeResponse, applied.Type)
+	require.Equal(t, []plugins.CardApplyRequest{{
+		RequestID: "r3", ID: "chat-0123456789abcdef", Draft: 2, Digest: "digest", BaseSelection: 3,
+	}}, cards.applyReqs)
+
+	rolledBack, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPRollbackPlugin, map[string]any{
+		"requestId": "r4", "id": "chat-0123456789abcdef", "baseSelection": 4,
+	}))
+	require.NoError(t, err)
+	require.Equal(t, ws.MessageTypeResponse, rolledBack.Type)
+	require.Equal(t, []plugins.CardRollbackRequest{{
+		RequestID: "r4", ID: "chat-0123456789abcdef", BaseSelection: 4,
+	}}, cards.rollbackReqs)
+	require.Len(t, cards.authors, 2)
+	require.Equal(t, "user-1", cards.authors[0].UserID)
+	require.Equal(t, "ws-1", cards.authors[0].WorkspaceID)
+	require.Equal(t, "session-1", cards.authors[1].SessionID)
+}
+
+func TestAuthorToolsHandlersApplyRollbackParseStrictly(t *testing.T) {
+	cards := &fakePluginCards{}
+	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(
+		t, authorHandlerAuthorizer(), &fakeDraftService{}, cards,
+	)
+	cases := []struct {
+		action  string
+		payload map[string]any
+	}{
+		{ws.ActionMCPApplyPlugin, map[string]any{"id": "chat-0123456789abcdef", "draft": 2, "digest": "digest", "baseSelection": 0}},
+		{ws.ActionMCPApplyPlugin, map[string]any{"requestId": "r3", "id": "chat-0123456789abcdef", "draft": 2, "digest": "digest", "baseSelection": 0, "extra": true}},
+		{ws.ActionMCPApplyPlugin, map[string]any{"requestId": "r3", "id": "chat-0123456789abcdef", "draft": 2, "digest": "digest"}},
+		{ws.ActionMCPApplyPlugin, map[string]any{"requestId": "r3", "id": "chat-0123456789abcdef", "draft": "2", "digest": "digest", "baseSelection": 0}},
+		{ws.ActionMCPApplyPlugin, map[string]any{"requestId": "r3", "id": "chat-0123456789abcdef", "draft": 0, "digest": "digest", "baseSelection": 0}},
+		{ws.ActionMCPApplyPlugin, map[string]any{"requestId": "r3", "id": "chat-0123456789abcdef", "draft": 1.5, "digest": "digest", "baseSelection": 0}},
+		{ws.ActionMCPApplyPlugin, map[string]any{"requestId": "r3", "id": "chat-0123456789abcdef", "draft": 2, "digest": "digest", "baseSelection": -1}},
+		{ws.ActionMCPApplyPlugin, map[string]any{"requestId": "r3", "id": "chat-0123456789abcdef", "draft": 2, "digest": nil, "baseSelection": 0}},
+		{ws.ActionMCPRollbackPlugin, map[string]any{"requestId": "r4", "draft": 2, "baseSelection": 1}},
+		{ws.ActionMCPRollbackPlugin, map[string]any{"requestId": "r4", "id": "chat-0123456789abcdef"}},
+		{ws.ActionMCPRollbackPlugin, map[string]any{"requestId": "r4", "id": "chat-0123456789abcdef", "baseSelection": "1"}},
+		{ws.ActionMCPRollbackPlugin, map[string]any{"requestId": "r4", "id": "chat-0123456789abcdef", "baseSelection": 1.5}},
+		{ws.ActionMCPRollbackPlugin, map[string]any{"requestId": "r4", "id": "chat-0123456789abcdef", "baseSelection": 1, "other": true}},
+	}
+	for _, tc := range cases {
+		response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, tc.action, tc.payload))
+		require.NoError(t, err)
+		var payload ws.ErrorPayload
+		require.NoError(t, json.Unmarshal(response.Payload, &payload))
+		require.Equal(t, ws.ErrorCodeBadRequest, payload.Code, "%s %v", tc.action, tc.payload)
+	}
+	require.Empty(t, cards.applyReqs)
+	require.Empty(t, cards.rollbackReqs)
+}
+
+func TestAuthorToolsHandlersApplyConflictReportsCardRevision(t *testing.T) {
+	cards := &fakePluginCards{
+		applyErr: &plugins.DraftConflictError{Reason: "the card has changed; list and retry", CurrentRevision: 7},
+	}
+	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(
+		t, authorHandlerAuthorizer(), &fakeDraftService{}, cards,
+	)
+	response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPApplyPlugin, map[string]any{
+		"requestId": "r3", "id": "chat-0123456789abcdef", "draft": 2, "digest": "digest", "baseSelection": 6,
+	}))
+	require.NoError(t, err)
+	var payload ws.ErrorPayload
+	require.NoError(t, json.Unmarshal(response.Payload, &payload))
+	require.Equal(t, ws.ErrorCodeConflict, payload.Code)
+	require.Equal(t, "the card has changed; list and retry", payload.Message)
+	require.Equal(t, float64(7), payload.Details["revision"])
 }
 
 func TestAuthorToolsHandlersRequireBoundExecutionContext(t *testing.T) {

@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/plugins/manifest"
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepo "github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskservice "github.com/kandev/kandev/internal/task/service"
@@ -29,6 +31,8 @@ const (
 	dataCodeInvalidCursor = "invalidCursor"
 
 	dataResultOK = "ok"
+
+	dataSelectedAgentPath = "/selected-agent"
 )
 
 // DataViewSource is the part of the task service the browser data endpoints
@@ -56,7 +60,7 @@ type dataStatus struct {
 
 func registerDataViewRoutes(api *gin.RouterGroup, ctrl *Controller) {
 	group := api.Group("/:id/data/v1")
-	group.GET("/selected-agent", ctrl.dataSelectedAgent)
+	group.GET(dataSelectedAgentPath, ctrl.dataSelectedAgent)
 	group.GET("/tasks", ctrl.dataTasks)
 	group.GET("/sessions", ctrl.dataSessions)
 	group.GET("/open-target", ctrl.dataOpenTarget)
@@ -88,17 +92,6 @@ func (c *Controller) authorizeData(ctx *gin.Context, resources ...string) (dataR
 		dataFail(ctx, http.StatusServiceUnavailable, dataCodeUnavailable)
 		return dataRequest{}, false
 	}
-	record, err := c.svc.Get(ctx.Param("id"))
-	if err != nil || record.Status != StatusActive {
-		dataFail(ctx, http.StatusForbidden, dataCodeDenied)
-		return dataRequest{}, false
-	}
-	for _, resource := range resources {
-		if !record.Capabilities.CanRead(resource) {
-			dataFail(ctx, http.StatusForbidden, dataCodeDenied)
-			return dataRequest{}, false
-		}
-	}
 	workspaceID := ctx.Query("workspace_id")
 	if workspaceID == "" {
 		dataFail(ctx, http.StatusForbidden, dataCodeDenied)
@@ -112,10 +105,42 @@ func (c *Controller) authorizeData(ctx *gin.Context, resources ...string) (dataR
 		}
 		return dataRequest{}, false
 	}
-	return dataRequest{
+	request := dataRequest{
 		source: source, userID: identity.UserID, synthetic: identity.Synthetic,
-		pluginID: record.ID, generation: conversationGeneration(record.InstalledAt), workspaceID: workspaceID,
-	}, true
+		pluginID: ctx.Param("id"), workspaceID: workspaceID,
+	}
+	record, err := c.svc.Get(request.pluginID)
+	switch {
+	case err == nil && record.Status == StatusActive && canReadAll(record.Capabilities, resources):
+		request.generation = conversationGeneration(record.InstalledAt)
+	case c.cardMayRead(ctx, request, resources):
+	default:
+		dataFail(ctx, http.StatusForbidden, dataCodeDenied)
+		return dataRequest{}, false
+	}
+	return request, true
+}
+
+func canReadAll(capabilities manifest.Capabilities, resources []string) bool {
+	for _, resource := range resources {
+		if !capabilities.CanRead(resource) {
+			return false
+		}
+	}
+	return true
+}
+
+// cardMayRead is the whole baseline of a chat card: the viewer's selected chat
+// status, and nothing that lists or opens tasks or sessions.
+func (c *Controller) cardMayRead(ctx *gin.Context, request dataRequest, resources []string) bool {
+	if c.svc.cards == nil || !strings.HasSuffix(ctx.FullPath(), dataSelectedAgentPath) ||
+		len(resources) != 1 || resources[0] != dataResourceSessions ||
+		request.synthetic && !c.svc.cardsLocalAllowed {
+		return false
+	}
+	return c.svc.cards.Serves(Author{
+		UserID: request.userID, Synthetic: request.synthetic, WorkspaceID: request.workspaceID,
+	}, request.pluginID)
 }
 
 func dataFail(ctx *gin.Context, status int, code string) {

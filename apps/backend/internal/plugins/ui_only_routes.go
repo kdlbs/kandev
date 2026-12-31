@@ -19,8 +19,9 @@ func (c *Controller) registerUIOnlyRoutes(api *gin.RouterGroup) {
 	}
 }
 
-func (s *Service) notifyUIChange() {
-	const action = "plugin.ui_only_changed"
+func (s *Service) notifyUIChange() { s.publishUIHint("plugin.ui_only_changed") }
+
+func (s *Service) publishUIHint(action string) {
 	if s.eventBus != nil {
 		_ = s.eventBus.Publish(context.Background(), action, bus.NewEvent(action, "plugins", struct{}{}))
 	}

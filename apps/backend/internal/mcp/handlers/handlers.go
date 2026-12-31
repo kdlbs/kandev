@@ -377,6 +377,7 @@ type Handlers struct {
 	canvasAuthoringSvc CanvasAuthoringService
 	pluginAuthorizer   pluginAuthorizer
 	pluginDrafts       plugins.DraftService
+	pluginCards        pluginCards
 	// pluginToolAuthEnabled reports whether endpoint authentication is
 	// enforced; external workspace scope fails closed when it cannot resolve a
 	// real caller identity.
