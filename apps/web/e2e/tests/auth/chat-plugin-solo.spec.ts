@@ -562,6 +562,13 @@ test.describe.serial("private chat card solo desktop", () => {
       expect(lastWidePanelBox!.y + lastWidePanelBox!.height).toBeLessThanOrEqual(900);
       expect(await homeScroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
 
+      await page.setViewportSize({ width: 1440, height: 720 });
+      const lastWideActions = lastWidePanel.getByRole("button", { name: "Card actions" });
+      await lastWideActions.scrollIntoViewIfNeeded();
+      await expect(lastWideActions).toBeInViewport();
+      const lastWideActionsBox = await lastWideActions.boundingBox();
+      expect(lastWideActionsBox!.x + lastWideActionsBox!.width).toBeLessThanOrEqual(1440);
+
       await page.setViewportSize({ width: 1280, height: 720 });
       const scrollMetrics = await page.evaluate(() => ({
         documentHeight: document.documentElement.scrollHeight,
