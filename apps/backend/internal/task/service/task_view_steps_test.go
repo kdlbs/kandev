@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -56,6 +57,12 @@ func TestGetWorkflowStepSummary(t *testing.T) {
 	require.Equal(t, "", name)
 	require.Equal(t, 0, order)
 	require.Equal(t, 2, getter.calls, "empty step id skips the lookup")
+
+	getter.err = fmt.Errorf("lookup step %s: %w", "step-1", wfmodels.ErrWorkflowStepNotFound)
+	name, order, err = svc.GetWorkflowStepSummary(context.Background(), "step-1")
+	require.NoError(t, err)
+	require.Equal(t, "", name)
+	require.Equal(t, 0, order)
 
 	getter.err = errors.New("workflow store down")
 	_, _, err = svc.GetWorkflowStepSummary(context.Background(), "step-1")

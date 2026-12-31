@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"errors"
 
 	"github.com/kandev/kandev/internal/task/models"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
@@ -14,8 +16,14 @@ func (s *Service) GetWorkflowStepSummary(ctx context.Context, stepID string) (st
 		return "", 0, nil
 	}
 	step, err := s.workflowStepGetter.GetStep(ctx, stepID)
-	if err != nil || step == nil {
+	if err != nil {
+		if errors.Is(err, wfmodels.ErrWorkflowStepNotFound) {
+			return "", 0, nil
+		}
 		return "", 0, err
+	}
+	if step == nil {
+		return "", 0, nil
 	}
 	return step.Name, step.Position, nil
 }
