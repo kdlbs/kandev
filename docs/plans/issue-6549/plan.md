@@ -41,14 +41,16 @@ and `org`, while the same calls as an admin passed.
 ### In scope
 
 - Recorded-actor admission for identity-less work on exposed tasks.
+- Session-actor precedence when a launch or workflow auto-start names a session.
+- Refusing a workflow auto-start prompt when the recorded actor is ineligible.
 - Commits and cumulative diff from a live workspace.
 - One public documentation sentence, included in this package.
 
 ### Out of scope
 
-- Refusing dispatch when the recorded actor is ineligible. Today the prompt is
-  still sent and only its chat record is denied. `AC-WORKSPACES-ORG-SECRETS-003.3`
-  suggests it should be refused, which needs its own workflow failure design.
+- Refusing CI auto-fix and already queued prompts before dispatch when the
+  recorded actor is ineligible. By code trace, these senders log a denied chat
+  record and continue. They own separate claim and checkpoint recovery.
 - Identity-less admission on private executors.
 - Secret resolution, schema, UI and gateway changes.
 - Publication is deferred to the assigned PR step.
@@ -64,6 +66,10 @@ and `org`, while the same calls as an admin passed.
    context marker for an authorized history read. `ResolveReadOnlyWorkspaceExecution`
    skips its exec check only when the marker is present. Set it in the shared
    bodies of `wsGitCommits` and `wsCumulativeDiff`. Keep the fallback check.
+3. In `internal/orchestrator`, pass the known session to the task prompt checker
+   and wire it to `AuthorizeTaskSessionPromptStart`. Run the checker before a
+   workflow auto-start claims a queued handoff or writes to a passthrough
+   terminal. Callers already return a failed auto-start to `WAITING_FOR_INPUT`.
 
 This needs no schema, configuration or new service. Rejected alternatives:
 
@@ -77,7 +83,8 @@ This needs no schema, configuration or new service. Rejected alternatives:
 
 | Criterion | Evidence |
 | --- | --- |
-| 003.6 | `internal/backendapp/org_secret_background_test.go`: `TestOrgSecretBackgroundAdmissionUsesRecordedActor` |
+| 003.6 | `internal/backendapp/org_secret_background_test.go`: `TestOrgSecretBackgroundAdmissionUsesRecordedActor` and `TestOrgSecretBackgroundLaunchUsesSessionActor` |
+| 003.6 | `internal/orchestrator/workflow_auto_start_permission_test.go`: `TestAutoStartDeniedPromptIsNotSentOrClaimed` |
 | 003.7 | `internal/agent/handlers/read_only_workspace_reuse_test.go`: `TestSharedGitReadsDoNotRequireExecAdmission` |
 | 003.3 | Existing `TestOrgSecretMCPDeliveryRevocationAndDeletionAdmission` and `TestOrgSecretTransferUsesCurrentWorkspaceWithoutRewritingExposure` |
 
@@ -97,11 +104,21 @@ formatting, and the changed-file pre-commit hooks passed. The work order records
 the initial red attempts and final evidence. Full backend CI remains responsible
 for broad backend coverage.
 
+Review found two gaps in 003.6 and fixed both. Launch admission checked the task
+creator even when it knew the session. A denied workflow prompt still ran
+without a chat record. An isolated instance with real accounts then confirmed
+that eligible automatic prompts are recorded, denied prompts do not run, and an
+explicit prompt works after access is restored. Commits and diffs loaded for the
+owner, a collaborator and a viewer, including after revocation. A removed member
+was denied.
+
 ## Risks
 
 - Tasks with no recorded actor stay denied for background work until an eligible
   account runs the session.
 - A shared task follows its last session actor. If that account loses access,
   background work stops even when another member is eligible.
+- A refused automatic prompt leaves the task waiting in its new step. The reason
+  is only in the backend log, as for other failed auto-starts.
 - PostgreSQL and Kubernetes were not exercised. The change adds one existing
   single-row read and no SQL.

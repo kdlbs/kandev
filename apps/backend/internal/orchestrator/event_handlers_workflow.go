@@ -6854,6 +6854,9 @@ func (s *Service) autoStartPassthroughPrompt(
 	session *models.TaskSession,
 	stepName, prompt string,
 ) error {
+	if err := s.authorizeTaskPrompt(ctx, taskID, session.ID); err != nil {
+		return err
+	}
 	// Direct PTY delivery bypasses PromptTask. Stamp the turn before stdin can
 	// trigger readiness so a fast completion belongs to this workflow entry.
 	turnID, created, _, err := s.startTurnForSessionWithOwnershipChecked(ctx, session.ID, false, nil)
@@ -7084,6 +7087,10 @@ func (s *Service) autoStartStepPromptWithPromptContext(
 	handoffOnce *stepHandoffOnce,
 	promptReferenceContext string,
 ) error {
+	// A denied prompt must leave the queued handoff and step handoff unclaimed.
+	if err := s.authorizeTaskPrompt(ctx, taskID, session.ID); err != nil {
+		return err
+	}
 	state, actionable, err := s.prepareAutoStartStepPrompt(
 		ctx, taskID, session, step, prompt, planMode, shouldQueueIfBusy, handoffOnce, promptReferenceContext,
 	)

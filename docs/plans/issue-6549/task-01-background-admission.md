@@ -27,8 +27,9 @@ in the chat again. Let shared commit and diff reads use a live workspace.
 ## In scope
 
 - The recorded-actor helper and its identity-less callers.
+- Session-aware launch admission and refusal of denied workflow auto-starts.
 - The history-read marker and its two callers.
-- Regression tests for both.
+- Regression tests for each.
 
 ## Out of scope
 
@@ -37,7 +38,8 @@ in the chat again. Let shared commit and diff reads use a live workspace.
 ## Acceptance
 
 1. An eligible recorded actor permits identity-less admission and transcript
-   writes. Ineligible, inactive and unknown actors are denied.
+   writes. Ineligible, inactive and unknown actors are denied. A denied workflow
+   prompt is not sent and leaves queued input unclaimed.
 2. Commits and cumulative diff load from a live workspace when exec admission is
    denied. File reads and stopped-workspace recovery stay denied.
 3. Requests with an identity, including a synthetic one, behave as before.
@@ -56,6 +58,17 @@ in the chat again. Let shared commit and diff reads use a live workspace.
     "apps/backend/internal/agent/handlers/read_only_workspace_reuse_test.go",
     "apps/backend/internal/backendapp/org_secret_background_test.go",
     "apps/backend/internal/backendapp/org_secret_integration_test.go",
+    "apps/backend/internal/backendapp/orchestrator.go",
+    "apps/backend/internal/backendapp/orchestrator_wiring_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow.go",
+    "apps/backend/internal/orchestrator/service.go",
+    "apps/backend/internal/orchestrator/service_scopes.go",
+    "apps/backend/internal/orchestrator/session_launch.go",
+    "apps/backend/internal/orchestrator/session_launch_test.go",
+    "apps/backend/internal/orchestrator/peer_message_initial_launch_test.go",
+    "apps/backend/internal/orchestrator/workflow_auto_start_admission.go",
+    "apps/backend/internal/orchestrator/workflow_auto_start_permission_test.go",
+    "apps/backend/internal/orchestrator/workflow_callbacks_busy_consumer_test.go",
     "docs/public/team-access.md",
     ".changelog/pr-6564.json"
   ],
@@ -69,7 +82,7 @@ in the chat again. Let shared commit and diff reads use a live workspace.
       "setup": "Release an org secret into a task under admins_only and org. Vary the session actor and the task creator.",
       "action": "Without an identity, check session, task and environment admission and record a prompt through messageCreatorAdapter.",
       "expected": "Eligible recorded actors pass and the message is stored. Ineligible, inactive and unknown actors are denied and nothing is stored. The session actor wins over the creator.",
-      "check": "TestOrgSecretBackgroundAdmissionUsesRecordedActor, with independent message readback",
+      "check": "TestOrgSecretBackgroundAdmissionUsesRecordedActor and TestOrgSecretBackgroundLaunchUsesSessionActor, with independent message readback, and TestAutoStartDeniedPromptIsNotSentOrClaimed",
       "surfaces": []
     },
     {
@@ -107,6 +120,7 @@ failure is widening access, so keep the denied cases in each test.
 ```bash
 (cd apps/backend && go test -trimpath -p 3 -count=1 -run '^(TestOrgSecret|TestSharedGitReads|TestReadOnly|TestWsGitCommits|TestWsCumulativeDiff)' ./internal/backendapp ./internal/task/service ./internal/agent/handlers)
 (cd apps/backend && go test -trimpath -p 3 -count=1 -run 'Secret|Access|Scope|Prompt|Ownership|Admission|ReadOnly' ./internal/task/service ./internal/agent/runtime/lifecycle)
+(cd apps/backend && go test -trimpath -p 3 -count=1 -run '^(TestAutoStart|TestPassthrough|TestLaunchSession|TestPeerMessage|TestTaskPromptChecker)' ./internal/orchestrator ./internal/backendapp)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -122,6 +136,17 @@ CI owns the full backend suite and lint.
 - `apps/backend/internal/agent/handlers/git_handlers.go`
 - `apps/backend/internal/agent/handlers/read_only_workspace_reuse_test.go`
 - `apps/backend/internal/backendapp/org_secret_background_test.go`
+- `apps/backend/internal/backendapp/orchestrator.go`
+- `apps/backend/internal/backendapp/orchestrator_wiring_test.go`
+- `apps/backend/internal/orchestrator/event_handlers_workflow.go`
+- `apps/backend/internal/orchestrator/service.go`
+- `apps/backend/internal/orchestrator/service_scopes.go`
+- `apps/backend/internal/orchestrator/session_launch.go`
+- `apps/backend/internal/orchestrator/session_launch_test.go`
+- `apps/backend/internal/orchestrator/peer_message_initial_launch_test.go`
+- `apps/backend/internal/orchestrator/workflow_auto_start_admission.go`
+- `apps/backend/internal/orchestrator/workflow_auto_start_permission_test.go`
+- `apps/backend/internal/orchestrator/workflow_callbacks_busy_consumer_test.go`
 
 ## Dependencies
 
@@ -261,6 +286,59 @@ None.
     },
     "verdict": "pass",
     "resolution": "Reran both focused Go commands after completing the package input manifest."
+  },
+  {
+    "id": "background-actor",
+    "attempt": 4,
+    "revision": "dbc05cc348424ad845ecde89dab218ec8b086f9a+dirty (review fixes)",
+    "digest": "5a2c049ac31657e9ba7210022aa478052cf84479e735888d1f0e8350a3c4328a",
+    "observed": "All work-order Go commands passed. On an isolated instance, an eligible automatic workflow prompt was recorded in chat. After revocation during a running turn, the next automatic prompt was not sent and the session waited. An explicit prompt worked after access was restored.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-review/work-order-go.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-review/live-denial-before-fix.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-review/live-denial-after-fix.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-review/work-order-go.log": "ec5a2ccea5ea537dda85752a6790da465adaee0e1e553382a265b2ca0df2705e",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-review/live-denial-before-fix.log": "14e5b74a22190d5deada279045dd9a743b82b4a1a24ad5e028679aa5ed2c5508",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-review/live-denial-after-fix.log": "7d85c3bb1c0373501aab7374c6dccd4e7e9a62cf1cbda214906f21b1cea3f5a2"
+    },
+    "verdict": "pass",
+    "resolution": "Launch admission now uses the known session actor, and a denied workflow auto-start stops before claiming or sending input."
+  },
+  {
+    "id": "history-read",
+    "attempt": 4,
+    "revision": "dbc05cc348424ad845ecde89dab218ec8b086f9a+dirty (review fixes)",
+    "digest": "5a2c049ac31657e9ba7210022aa478052cf84479e735888d1f0e8350a3c4328a",
+    "observed": "The first work-order Go command passed. On an isolated instance, the owner, a collaborator and a viewer loaded a real commit and its diff. The owner and collaborator still loaded them after revocation, and a removed member received not found.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-review/work-order-go.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-review/live-history-reads.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-review/work-order-go.log": "ec5a2ccea5ea537dda85752a6790da465adaee0e1e553382a265b2ca0df2705e",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-review/live-history-reads.log": "0157450ae9a2cbce4634c09cc3a1d000efbd8647c132a33bf3d28cefb8df2d50"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after the review fixes changed the package inputs."
+  },
+  {
+    "id": "identity-unchanged",
+    "attempt": 3,
+    "revision": "dbc05cc348424ad845ecde89dab218ec8b086f9a+dirty (review fixes)",
+    "digest": "5a2c049ac31657e9ba7210022aa478052cf84479e735888d1f0e8350a3c4328a",
+    "observed": "All work-order Go commands passed, including revocation, deletion, transfer and synthetic identity cases. The existing desktop org-secret browser test passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-review/work-order-go.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-review/org-secrets-spec.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-review/work-order-go.log": "ec5a2ccea5ea537dda85752a6790da465adaee0e1e553382a265b2ca0df2705e",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-review/org-secrets-spec.log": "63ae3c15c52ef441bb0921059fc23d67b4c273b15b6e9ff7bb285db11220012b"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after the review fixes changed the package inputs."
   }
 ]
 ```

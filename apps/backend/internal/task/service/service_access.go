@@ -218,6 +218,29 @@ func (s *Service) AuthorizeTaskPromptScope(ctx context.Context, taskID string) e
 	return s.authorizeTaskScopeAction(ctx, taskID, scope, models.CollaborationPrompt)
 }
 
+// AuthorizeTaskSessionPromptStart applies AuthorizeTaskPromptScope to a launch
+// that may name an existing session. Without a request identity, that session's
+// recorded actor takes precedence over the task creator. Executor admission
+// restores and checks the executor actor separately.
+func (s *Service) AuthorizeTaskSessionPromptStart(ctx context.Context, taskID, sessionID string) error {
+	if _, ok := authn.IdentityFromContext(ctx); ok || sessionID == "" {
+		return s.AuthorizeTaskPromptScope(ctx, taskID)
+	}
+	scope, err := s.coordinatorPromptScope(ctx, taskID)
+	if err != nil {
+		return err
+	}
+	session, err := s.sessions.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	sessionActorID := ""
+	if session != nil && session.TaskID == taskID {
+		sessionActorID = session.ExecutorActorUserID
+	}
+	return s.authorizeTaskScopeActionForSessionActor(ctx, taskID, scope, models.CollaborationPrompt, sessionActorID)
+}
+
 // coordinatorPromptScope resolves the scope required to start a turn on
 // taskID: session.prompt for an ordinary task, workspace.manage for a
 // coordinator conversation task. An unscoped (internal) caller is left alone

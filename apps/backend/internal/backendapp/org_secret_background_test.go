@@ -148,3 +148,34 @@ func (f *orgSecretBackgroundFixture) testUnavailableActorsDenied(t *testing.T) {
 		})
 	}
 }
+
+// @covers AC-WORKSPACES-ORG-SECRETS-003.6
+func TestOrgSecretBackgroundLaunchUsesSessionActor(t *testing.T) {
+	f := newOrgSecretBackgroundFixture(t)
+	background := context.Background()
+	taskSvc := f.shared.h.taskSvc
+
+	admitted := f.createTask(t, "background-admin-session", "collaborator", "owner")
+	f.recordExposure(t, f.adminSecretID, admitted)
+	require.NoError(t, taskSvc.AuthorizeTaskSessionPromptStart(background, admitted.id, admitted.sessionID),
+		"the eligible session actor permits a launch the task creator could not")
+	require.NoError(t, f.messageCreator.CreateUserMessage(background, admitted.id, "admin automatic prompt", admitted.sessionID, "", nil))
+	messages, err := taskSvc.ListMessages(background, admitted.sessionID)
+	require.NoError(t, err)
+	require.Len(t, messages, 1)
+	require.ErrorIs(t, taskSvc.AuthorizeTaskSessionPromptStart(background, admitted.id, ""), taskservice.ErrSharedSecretNotPermitted,
+		"a launch without a session uses the ineligible task creator")
+
+	member := authn.WithIdentity(t.Context(), f.identities["collaborator"])
+	require.ErrorIs(t, taskSvc.AuthorizeTaskSessionPromptStart(member, admitted.id, admitted.sessionID), taskservice.ErrSharedSecretNotPermitted,
+		"an identified caller must not borrow the session actor's eligibility")
+	synthetic := authn.WithIdentity(t.Context(), authn.Identity{UserID: "local", Synthetic: true, Role: authn.RoleAdmin})
+	require.ErrorIs(t, taskSvc.AuthorizeTaskSessionPromptStart(synthetic, admitted.id, admitted.sessionID), taskservice.ErrSharedSecretNotPermitted)
+
+	denied := f.createTask(t, "background-member-session", "owner", "collaborator")
+	f.recordExposure(t, f.adminSecretID, denied)
+	require.ErrorIs(t, taskSvc.AuthorizeTaskSessionPromptStart(background, denied.id, denied.sessionID), taskservice.ErrSharedSecretNotPermitted,
+		"an eligible task creator must not cover for an ineligible session actor")
+	require.NoError(t, taskSvc.AuthorizeTaskSessionPromptStart(background, denied.id, admitted.sessionID),
+		"another task's session must not supply the actor")
+}
