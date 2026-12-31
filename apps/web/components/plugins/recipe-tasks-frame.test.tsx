@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   PluginDataOpenTask,
@@ -7,8 +7,16 @@ import type {
   PluginDataSnapshot,
 } from "@kdlbs/plugin-sdk";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { listWorkflows } from "@/lib/api/domains/kanban-api";
 import { TasksFrame } from "./recipe-tasks-frame";
 import { Column, Columns, TaskList, TaskRow, type TaskRowData } from "./recipe-tasks-layout";
+
+vi.mock("@/components/state-provider", () => ({
+  useOptionalAppStore: (selector: (state: { workspaces: { activeId: string } }) => unknown) =>
+    selector({ workspaces: { activeId: "workspace-1" } }),
+}));
+
+vi.mock("@/lib/api/domains/kanban-api", () => ({ listWorkflows: vi.fn() }));
 
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: vi.fn(),
@@ -81,6 +89,7 @@ function row(overrides: Partial<TaskRowData> & { id: string }): TaskRowData {
   return {
     title: `Task ${overrides.id}`,
     stateLabel: STEP_NAME,
+    workflowName: "",
     stepName: STEP_NAME,
     stepOrder: 1,
     activityLabel: "",
@@ -91,6 +100,7 @@ function row(overrides: Partial<TaskRowData> & { id: string }): TaskRowData {
 
 beforeEach(() => {
   setViewport();
+  vi.mocked(listWorkflows).mockResolvedValue({ workflows: [], total: 0 } as never);
 });
 
 afterEach(() => {
@@ -177,6 +187,33 @@ describe("TasksFrame states", () => {
     expect(alert.textContent).not.toContain("This view cannot read your tasks.");
     fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("TasksFrame workflow labels", () => {
+  it("fills each row's workflow name from the active workspace", async () => {
+    vi.mocked(listWorkflows).mockResolvedValue({
+      workflows: [{ id: "wf-1", name: "Team workflow" }],
+      total: 1,
+    } as never);
+    const { resource } = makeResource({
+      kind: "ready",
+      value: { items: [openTask({ id: "task-1" })], total: 1 },
+    });
+    render(
+      <TasksFrame resource={resource} onOpenTask={vi.fn()} onStart={vi.fn()}>
+        {({ tasks, openTask }) => (
+          <TaskList>
+            {tasks.map((task) => (
+              <TaskRow key={task.id} task={task} onOpen={openTask} />
+            ))}
+          </TaskList>
+        )}
+      </TasksFrame>,
+    );
+
+    expect(await screen.findByText("Team workflow")).not.toBeNull();
+    await waitFor(() => expect(listWorkflows).toHaveBeenCalledWith("workspace-1"));
   });
 });
 

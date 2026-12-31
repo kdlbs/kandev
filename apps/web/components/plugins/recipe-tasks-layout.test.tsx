@@ -75,6 +75,7 @@ function row(overrides: Partial<TaskRowData> & { id: string }): TaskRowData {
   return {
     title: `Task ${overrides.id}`,
     stateLabel: STEP_NAME,
+    workflowName: "",
     stepName: STEP_NAME,
     stepOrder: 1,
     activityLabel: "",
@@ -183,6 +184,23 @@ describe("task layout touch and props", () => {
     fireEvent.click(screen.getByRole("button", { name: /Task task-1/ }));
     expect(onOpen).toHaveBeenCalledWith("task-1");
     clickable.unmount();
+  });
+
+  it("shows workflow metadata and trailing controls beside the task open action", () => {
+    const onOpen = vi.fn();
+    render(
+      <TaskRow task={row({ id: "task-1", workflowName: "Support" })} onOpen={onOpen}>
+        <button type="button">Move</button>
+      </TaskRow>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Task task-1/ }));
+
+    expect(screen.getByText("Support")).toBeTruthy();
+    expect(onOpen).toHaveBeenCalledWith("task-1");
+    expect(screen.getByRole("button", { name: "Move" }).closest("button")).toBe(
+      screen.getByRole("button", { name: "Move" }),
+    );
   });
 
   it("applies min-h-11 only on touch layouts", () => {
