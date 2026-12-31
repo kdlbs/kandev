@@ -30,6 +30,16 @@ export function syncRemovedOperations(
   }
   if (!previous) return;
   for (const entry of entries) {
+    if (!entry.id) {
+      if (entries.length === 1 && isRemovedEntry(entry)) {
+        if (!sameRemoved(previousEntries.get(entry.id), entry)) {
+          session.removedOperations[entry.id] = entry.last?.operation;
+        }
+      } else {
+        delete session.removedOperations[entry.id];
+      }
+      continue;
+    }
     if (!isRemovedEntry(entry)) {
       delete session.removedOperations[entry.id];
       continue;

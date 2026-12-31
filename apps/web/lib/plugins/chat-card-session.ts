@@ -40,6 +40,7 @@ export type Session = {
   refreshQueued: boolean;
   runtimes: Record<string, CardRuntime>;
   trial: TrialRun | null;
+  refusedOperations: Record<string, true>;
   removedOperations: Record<string, string | undefined>;
   undoing: boolean;
   removing: boolean;

@@ -104,7 +104,7 @@ function cardIdentity(card: ChatCardSnapshot): string | undefined {
 
 function cardKey(card: ChatCardSnapshot, index: number): string {
   const id = cardIdentity(card);
-  return id ?? `card-${index}`;
+  return id || `card-${index}`;
 }
 
 function CardPanel({
