@@ -199,6 +199,28 @@ export KANDEV_OMP_MCP_CONFORMANCE_BIN
     "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/native-omp-after-linux-runtime-constant.txt"],
     "sha256": {"/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/native-omp-after-linux-runtime-constant.txt": "0f308afa733a6267dae85d69fc60747d72f9932959f9606db22c3ca254dabb6d"},
     "verdict": "pass"
+  },
+  {
+    "id": "helper-shapes",
+    "attempt": 5,
+    "revision": "3caee91843+dirty",
+    "digest": "e973bd2b3772f970e071dae8f3106d96cbf6b0f4ad9251c770f423d78f81e968",
+    "observed": "The Windows failure at the previous head came from filepath.IsAbs rejecting OMP's POSIX-absolute runner path. With path.IsAbs, the full probe package passed under race, the Windows/amd64 test binary compiled, and changed-file lint reported zero issues. Windows tests were not run natively here.",
+    "resolution": "Use POSIX path semantics for OMP runner arguments on every build platform.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-02-windows-path-fix.txt"],
+    "sha256": {"/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-02-windows-path-fix.txt": "5be42ab4af36e059f628aad7e469e2a0bff799790136952324f68de56a92d08a"},
+    "verdict": "pass"
+  },
+  {
+    "id": "native-omp",
+    "attempt": 5,
+    "revision": "3caee91843+dirty",
+    "digest": "e973bd2b3772f970e071dae8f3106d96cbf6b0f4ad9251c770f423d78f81e968",
+    "observed": "The native OMP 19.8.14 provider replacement conformance test passed with the updated process matcher.",
+    "resolution": "Reran native OMP conformance after correcting POSIX runner path recognition.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-02-windows-path-fix.txt"],
+    "sha256": {"/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-02-windows-path-fix.txt": "5be42ab4af36e059f628aad7e469e2a0bff799790136952324f68de56a92d08a"},
+    "verdict": "pass"
   }
 ]
 ```

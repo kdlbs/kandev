@@ -1,6 +1,7 @@
 package probe
 
 import (
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -127,7 +128,7 @@ func ompWorkerCommand(args, command []string, worker string) bool {
 }
 
 func ompPythonRunner(args []string) bool {
-	if len(args) != 3 || args[1] != "-u" || !ompPythonInterpreter(args[0]) || !filepath.IsAbs(args[2]) {
+	if len(args) != 3 || args[1] != "-u" || !ompPythonInterpreter(args[0]) || !path.IsAbs(args[2]) {
 		return false
 	}
 	directory := filepath.Base(filepath.Dir(args[2]))
