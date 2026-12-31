@@ -950,6 +950,14 @@ func (c *Client) HasAgentStream() bool {
 	return c.agentStreamConn != nil
 }
 
+// HasPendingUpdatesStreamDial reports whether an updates-stream dial is in
+// progress, including one waiting for the WebSocket upgrade response.
+func (c *Client) HasPendingUpdatesStreamDial() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.updatesDial != nil
+}
+
 // readUpdatesStream is the read loop for the agent updates WebSocket stream.
 //
 // Agent events (message_chunk, tool_call, complete, ...) are NOT run inline on
@@ -1055,8 +1063,10 @@ func (c *Client) readUpdatesStream(
 			if c.consumeUpdateStreamMetadata(stage, wsMsg) {
 				continue
 			}
-			// Check if this is a response/error to a pending request
-			if (wsMsg.Type == ws.MessageTypeResponse || wsMsg.Type == ws.MessageTypeError) && c.resolvePendingRequest(&wsMsg) {
+			// Reply frames never become agent events, including late replies
+			// for requests that already ended. Agent error events have no
+			// request ID and still fall through to event decoding.
+			if c.handleStreamReplyFrame(&wsMsg) {
 				continue
 			}
 

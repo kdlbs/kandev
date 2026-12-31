@@ -339,7 +339,7 @@ describe("OnboardingDialog profile save actions", () => {
         }),
       );
     });
-    expect(screen.getByText("AI Agents")).toBeTruthy();
+    expect(screen.getByText("Your agents")).toBeTruthy();
   });
 });
 
@@ -389,7 +389,7 @@ describe("OnboardingDialog backend restart recovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
     await waitFor(() => expect(actionMocks.updateAgentProfileAction).toHaveBeenCalledOnce());
-    expect(screen.getByText("AI Agents")).toBeTruthy();
+    expect(screen.getByText("Your agents")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Next" })).toBeTruthy();
     expect(onComplete).not.toHaveBeenCalled();
   });

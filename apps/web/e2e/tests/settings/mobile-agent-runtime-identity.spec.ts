@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { openAgentRuntimeDetails } from "../../helpers/agents-settings-menus";
 import {
   installIdentityFixture,
   expectCompactCard,
@@ -20,7 +21,7 @@ for (const native of [false, true]) {
     await prCapture.screenshot(`mobile-runtime-${native ? "native" : "managed"}`, {
       caption: "Compact phone card with its runtime details closed",
     });
-    await trigger.tap();
+    await openAgentRuntimeDetails(testPage, "copilot-acp", { touch: true });
     const surface = await expectRuntimeDetails(testPage, native);
     await expect(surface).toHaveAttribute("data-slot", "drawer-content");
     await prCapture.screenshot(`mobile-diagnostics-${native ? "native" : "managed"}`, {

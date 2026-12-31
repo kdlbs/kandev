@@ -63,7 +63,9 @@ func TestArchivedMessageMetadataRequiresMeasuredSize(t *testing.T) {
 	d := cleanupJobScanFixture(t)
 	_, err := d.Exec(`CREATE TABLE task_session_messages(id TEXT PRIMARY KEY,task_session_id TEXT,metadata TEXT,
 	 task_id TEXT DEFAULT 'task',author_type TEXT DEFAULT 'agent',type TEXT DEFAULT 'tool_execute',
+	 payload_digest TEXT NOT NULL DEFAULT '', payload_size INTEGER NOT NULL DEFAULT 0,
 	 created_at TIMESTAMP NOT NULL DEFAULT '2020-01-01T00:00:00Z');
+	 CREATE TABLE task_message_payloads(digest TEXT PRIMARY KEY, compressed_content BLOB, uncompressed_size INTEGER, compressed_size INTEGER, created_at TIMESTAMP);
 	 INSERT INTO task_session_messages(id,task_session_id,metadata) VALUES('m','s','{"a":1}')`)
 	require.NoError(t, err)
 	snapshotAt := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -78,8 +80,8 @@ func TestArchivedMessageMetadataRequiresMeasuredSize(t *testing.T) {
 
 	tx, err := d.Beginx()
 	require.NoError(t, err)
-	require.Error(t, WriteReducedMessageMetadata(ctx, tx, "m", `{"a":2}`, `{}`))
-	require.NoError(t, WriteReducedMessageMetadata(ctx, tx, "m", `{"a":1}`, `{"a":12345}`))
+	require.Error(t, WriteReducedMessageMetadata(ctx, tx, "m", `{"a":2}`, `{}`, ""))
+	require.NoError(t, WriteReducedMessageMetadata(ctx, tx, "m", `{"a":1}`, `{"a":12345}`, ""))
 	require.NoError(t, tx.Commit())
 	_, err = ArchivedMessageMetadata(ctx, d, rows[0].RowID, "m", rows[0].Bytes)
 	require.ErrorIs(t, err, sql.ErrNoRows)
@@ -96,7 +98,9 @@ func TestHistoryMessageBoundaryExcludesRowsAppendedAfterCapture(t *testing.T) {
 	ctx := context.Background()
 	d := cleanupJobScanFixture(t)
 	_, err := d.Exec(`CREATE TABLE task_session_messages(id TEXT PRIMARY KEY,task_session_id TEXT,task_id TEXT,author_type TEXT,type TEXT NOT NULL DEFAULT 'tool_execute',metadata TEXT,
+	 payload_digest TEXT NOT NULL DEFAULT '', payload_size INTEGER NOT NULL DEFAULT 0,
 	 created_at TIMESTAMP NOT NULL DEFAULT '2020-01-01T00:00:00Z');
+	 CREATE TABLE task_message_payloads(digest TEXT PRIMARY KEY, compressed_content BLOB, uncompressed_size INTEGER, compressed_size INTEGER, created_at TIMESTAMP);
 	 INSERT INTO task_session_messages(id,task_session_id,metadata) VALUES('before','s','{}')`)
 	require.NoError(t, err)
 
@@ -118,7 +122,9 @@ func TestHistoryMessageBoundaryDetectsDeletedAndReusedHighestRowID(t *testing.T)
 	ctx := context.Background()
 	d := cleanupJobScanFixture(t)
 	_, err := d.Exec(`CREATE TABLE task_session_messages(id TEXT PRIMARY KEY,task_session_id TEXT,task_id TEXT,author_type TEXT,type TEXT NOT NULL DEFAULT 'tool_execute',metadata TEXT,
+	 payload_digest TEXT NOT NULL DEFAULT '', payload_size INTEGER NOT NULL DEFAULT 0,
 	 created_at TIMESTAMP NOT NULL DEFAULT '2020-01-01T00:00:00Z');
+	 CREATE TABLE task_message_payloads(digest TEXT PRIMARY KEY, compressed_content BLOB, uncompressed_size INTEGER, compressed_size INTEGER, created_at TIMESTAMP);
 	 INSERT INTO task_session_messages(id,task_session_id,metadata) VALUES('before','s','{}')`)
 	require.NoError(t, err)
 
@@ -144,7 +150,9 @@ func TestNextArchivedMessageRowsExcludesReusedHighestRowID(t *testing.T) {
 	ctx := context.Background()
 	d := cleanupJobScanFixture(t)
 	_, err := d.Exec(`CREATE TABLE task_session_messages(id TEXT PRIMARY KEY,task_session_id TEXT,metadata TEXT,
-	 task_id TEXT DEFAULT 'task',author_type TEXT DEFAULT 'agent',type TEXT DEFAULT 'tool_execute',created_at TIMESTAMP NOT NULL);
+	 task_id TEXT DEFAULT 'task',author_type TEXT DEFAULT 'agent',type TEXT DEFAULT 'tool_execute',
+	 payload_digest TEXT NOT NULL DEFAULT '', payload_size INTEGER NOT NULL DEFAULT 0,created_at TIMESTAMP NOT NULL);
+	 CREATE TABLE task_message_payloads(digest TEXT PRIMARY KEY, compressed_content BLOB, uncompressed_size INTEGER, compressed_size INTEGER, created_at TIMESTAMP);
 	 INSERT INTO task_session_messages(id,task_session_id,metadata,created_at) VALUES
 	 ('m-first','s','{}','2020-01-01T00:00:00Z'),('m-upper','s','{}','2020-01-01T00:00:00Z')`)
 	require.NoError(t, err)

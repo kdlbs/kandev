@@ -801,6 +801,14 @@ async function waitForResumedSession(apiClient: ApiClient, taskId: string, sessi
   ).toEqual([]);
 }
 
+async function expectFailedSessionRecovery(page: Page, session: SessionPage) {
+  const card = page.getByTestId("session-recovery-card");
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("heading", { name: "The agent stopped" })).toBeVisible();
+  await expect(card).toContainText("Agent process exited");
+  await expect(session.recoveryResumeButton()).toBeVisible();
+}
+
 async function killFixtureBackend(backend: BackendContext): Promise<number> {
   const pid = backend.pid();
   expect(pid, "the test-owned backend PID is unavailable").toBeTruthy();
@@ -926,16 +934,10 @@ test.describe("remote docker executor — recoverable resume", () => {
       await testPage.goto(`/t/${task.id}?sessionId=${sessionId}`);
       const session = new SessionPage(testPage);
       await session.waitForLoad();
-      const recoveryFailure = testPage.getByRole("heading", { name: "Session recovery failed" });
-      await expect(recoveryFailure).toBeVisible();
-      await expect(testPage.getByRole("button", { name: /Agent failed/ })).toBeVisible();
-      await expect(session.recoveryResumeButton()).toBeVisible();
+      await expectFailedSessionRecovery(testPage, session);
       await testPage.reload();
       await session.waitForLoad();
-      await expect(
-        testPage.getByRole("heading", { name: "Session recovery failed" }),
-      ).toBeVisible();
-      await expect(testPage.getByRole("button", { name: /Agent failed/ })).toBeVisible();
+      await expectFailedSessionRecovery(testPage, session);
       await session.recoveryResumeButton().click();
       await waitForResumedSession(apiClient, task.id, sessionId);
       await testPage.reload();
@@ -1015,16 +1017,10 @@ test.describe("remote docker executor — recoverable resume", () => {
       await testPage.goto(`/t/${task.id}?sessionId=${sessionId}`);
       const session = new SessionPage(testPage);
       await session.waitForLoad();
-      await expect(
-        testPage.getByRole("heading", { name: "Session recovery failed" }),
-      ).toBeVisible();
-      await expect(testPage.getByRole("button", { name: /Agent failed/ })).toBeVisible();
+      await expectFailedSessionRecovery(testPage, session);
       await testPage.reload();
       await session.waitForLoad();
-      await expect(
-        testPage.getByRole("heading", { name: "Session recovery failed" }),
-      ).toBeVisible();
-      await expect(testPage.getByRole("button", { name: /Agent failed/ })).toBeVisible();
+      await expectFailedSessionRecovery(testPage, session);
     } finally {
       if (backendStopped) await backend.restart();
     }

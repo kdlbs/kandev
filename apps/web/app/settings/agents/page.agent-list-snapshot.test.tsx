@@ -1,6 +1,6 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StateProvider, useAppStoreApi } from "@/components/state-provider";
 import type { AppState } from "@/lib/state/store";
 import type { StoreApi } from "zustand";
@@ -12,6 +12,19 @@ import type { BackendMessageMap } from "@/lib/types/backend";
 
 const MEMBERSHIP_EVENT_TIME = "2026-02-01T00:00:00Z";
 
+// Read by the catalog mocks so a test can change what the hooks return and rerender.
+const catalog = vi.hoisted(() => ({
+  discovery: [] as unknown[],
+  discoveryLoaded: true,
+  available: { items: [] as unknown[], loaded: true },
+}));
+
+vi.mock("@kandev/ui/tooltip", () => ({
+  Tooltip: ({ children }: { children?: import("react").ReactNode }) => <>{children}</>,
+  TooltipTrigger: ({ children }: { children?: import("react").ReactNode }) => <>{children}</>,
+  TooltipContent: () => null,
+}));
+
 vi.mock("@/lib/api", () => ({
   createCustomTUIAgent: vi.fn().mockResolvedValue({ name: "custom" }),
   listAgents: vi.fn(),
@@ -21,10 +34,14 @@ vi.mock("@/lib/api", () => ({
 }));
 vi.mock("@/hooks/domains/auth/use-is-admin", () => ({ useIsAdmin: () => true }));
 vi.mock("@/hooks/domains/settings/use-agent-discovery", () => ({
-  useAgentDiscovery: () => ({ items: [], loading: false }),
+  useAgentDiscovery: () => ({
+    items: catalog.discovery,
+    loading: !catalog.discoveryLoaded,
+    loaded: catalog.discoveryLoaded,
+  }),
 }));
 vi.mock("@/hooks/domains/settings/use-available-agents", () => ({
-  useAvailableAgents: () => ({ items: [] }),
+  useAvailableAgents: () => catalog.available,
 }));
 vi.mock("@/hooks/domains/settings/use-agent-runtime-updates", () => ({
   useAgentRuntimeUpdates: () => ({ updateJobs: {}, previewUpdate: vi.fn(), startUpdate: vi.fn() }),
@@ -142,6 +159,96 @@ describe("agent page list snapshot membership fence", () => {
       PROFILE_IDS.created,
       PROFILE_IDS.live,
     ]);
+  });
+});
+
+describe("agent page waits for the agent inventory", () => {
+  afterEach(() => {
+    catalog.discovery = [];
+    catalog.discoveryLoaded = true;
+    catalog.available = { items: [], loaded: true };
+  });
+
+  it("does not show a saved agent as not installed before discovery answers", () => {
+    catalog.discoveryLoaded = false;
+    let store!: StoreApi<AppState>;
+    const page = () => (
+      <StateProvider>
+        <Capture
+          onStore={(value) => {
+            store = value;
+          }}
+        />
+        <AgentsSettingsPage />
+      </StateProvider>
+    );
+    const view = render(page());
+    const scoped = within(view.container);
+    act(() =>
+      store
+        .getState()
+        .setSettingsAgents([{ id: AGENT_ID, name: AGENT_NAME, profiles: [] } as never]),
+    );
+    expect(scoped.queryByTestId(`agent-group-${AGENT_NAME}`)).toBeNull();
+
+    catalog.discoveryLoaded = true;
+    catalog.discovery = [
+      { name: AGENT_NAME, available: true, installation_paths: [], supports_mcp: true },
+    ];
+    view.rerender(page());
+    expect(
+      scoped.getByTestId(`agent-group-${AGENT_NAME}`).getAttribute("data-readiness-group"),
+    ).toBe("ready");
+  });
+
+  it("renders no agent rows before the catalog answers, then groups them from it", () => {
+    catalog.discovery = [
+      {
+        name: "claude-acp",
+        available: true,
+        installation_paths: [],
+        matched_path: "claude",
+        supports_mcp: true,
+        mcp_config_path: null,
+      },
+    ];
+    catalog.available = { items: [], loaded: false };
+    const view = render(
+      <StateProvider>
+        <AgentsSettingsPage />
+      </StateProvider>,
+    );
+    // Before the catalog answers, Claude has no host setup. It must not appear as Other.
+    const scoped = within(view.container);
+    expect(scoped.queryByTestId("agent-group-claude-acp")).toBeNull();
+    expect(scoped.queryByRole("heading", { name: "Other agents" })).toBeNull();
+
+    catalog.available = {
+      loaded: true,
+      items: [
+        {
+          name: "claude-acp",
+          display_name: "Claude",
+          available: true,
+          host_setup: {
+            state: "sign_in_required",
+            reason_code: "not_signed_in",
+            scope: "kandev_server",
+            runtime_revision: "rev-1",
+            checked_at: MEMBERSHIP_EVENT_TIME,
+          },
+          model_config: { status: "ok", supports_dynamic_models: false },
+        },
+      ],
+    };
+    view.rerender(
+      <StateProvider>
+        <AgentsSettingsPage />
+      </StateProvider>,
+    );
+    expect(scoped.getByTestId("agent-group-claude-acp").getAttribute("data-readiness-group")).toBe(
+      "sign-in",
+    );
   });
 });
 

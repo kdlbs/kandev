@@ -30,10 +30,12 @@ vi.mock("@/hooks/domains/settings/use-agent-discovery", () => ({
       },
     ],
     loading: false,
+    loaded: true,
   }),
 }));
 vi.mock("@/hooks/domains/settings/use-available-agents", () => ({
   useAvailableAgents: () => ({
+    loaded: true,
     items: [
       {
         name: "omp-acp",

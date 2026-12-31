@@ -114,6 +114,22 @@ Use a single settings surface with section dividers, aligned tabular amounts, re
 
 Use CleanupDialogShell across review, custom ages, details and schedule editing. Lead review with impact, then scope, permanent losses and protected data; place backup destination, capacity and restore consequences with the backup choice, and shrink capacity and write impact with the shrink choice. Keep risks visible, one scrolling body, stable heading and reachable safe-area actions. Return focus to the trigger or to progress after submission. Prevent duplicate announcements by routing errors to the open dialog or active panel once. Show one terminal headline and the next step, with technical measurements in expandable details. Only claim zero removals from confirmed untouched state. Require a verified successful backup to mention its contribution and never infer causation from a positive delta. Use safe localized messages for unknown failures. Preserve member redaction.
 
+### Result dismissal and schedule row
+
+For AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.5, store the dismissed run ID in localStorage per signed-in user and database identity, using the key scheme of the size warning. Keep one ID, because the page shows one run. Hide the run region when the finished run has that ID. Offer the control for every finished run except one whose single action is Retry shrink. Move focus to the period control. If storage is unavailable, hide the result for the current visit.
+
+For AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.6, the workspace records whether changeDraft ran. A mismatch between the default draft and the last operation is a changed selection only after an edit. Otherwise it is the plain first-check state. A mismatched estimate still cannot be reviewed.
+
+For AC-SYSTEM-PAGE-DATABASE-CLEANUP-004.2, the schedule heading carries an On or Off badge and replaces the repeated state sentence. The badge shows On while the unified schedule or any preserved rule is enabled. When no preserved rule is enabled, show one count line and Review. Otherwise show one row per enabled rule with its name, removed categories with ages and next check, then the count of paused rules. Review opens the existing schedule editor with its replacement warning. No API change.
+
+### Structured GitHub results
+
+For AC-SYSTEM-PAGE-DATABASE-CLEANUP-001.3, ReduceToolPayload takes a rule set. The extended set also accepts a structured output when the generic tool name starts with `codex_apps/github.` and its action starts with `fetch`, `get_`, `list_` or `search_`. Match the action as a whole identifier, not anywhere in the name. The accounting guard ignores attribution-only keys such as `created_at` inside that output, because GitHub objects carry them. Usage, token, cost, model and provider keys inside it still block removal. The guard for the rest of the document is unchanged.
+
+For AC-SYSTEM-PAGE-DATABASE-CLEANUP-001.4, a reviewed one-time run uses the extended set. A saved schedule records the rule-set version that it approved. Preserved legacy rules, the legacy services and schedules without a version use the original set. The preview records its rule set, so an estimate made before the upgrade becomes stale.
+
+Removal also covers compressed command output. See [retained detail storage](../../tasks/system-design/retained-detail-storage.md#removal-of-compressed-detail).
+
 ## Owner interfaces and enforcement
 
 Extend system.Wiring with CleanupCandidates, a narrow live adapter with PreviewPage(ctx, selection, cursor, upper, limits) and ApplyPage(ctx, tx, approvedPage). Compose it in internal/backendapp/main.go alongside historyCompactorAdapter in turn_changes_runtime.go, using the existing task repository. cmd/kandev/main.go remains the launcher. Missing adapters disable affected categories. Never call maintenance.Run, offline execute, unrestricted CompactOnce or RunAgentDeliveryRetentionBatch to execute a reviewed selection.

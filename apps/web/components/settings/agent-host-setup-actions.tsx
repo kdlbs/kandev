@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   IconAlertTriangle,
@@ -10,8 +10,7 @@ import {
   IconRefresh,
 } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import { CodexLoginDialog } from "./codex-login-dialog";
-import { AgentLoginDialog } from "@/components/settings/agent-login-dialog";
+import { AgentSignInAction } from "@/components/settings/agent-sign-in-action";
 import type { AgentSetupCheck } from "@/hooks/domains/settings/use-agent-setup";
 import type { HostSetup, LoginCommand } from "@/lib/types/http";
 import { isHostSetupAgent } from "@/lib/host-setup-agent";
@@ -113,73 +112,7 @@ function HostSetupStatus({
   );
 }
 
-function HostSetupButtons({
-  agentName,
-  available,
-  checking,
-  showSignIn,
-  nativeLogin,
-  signInButtonRef,
-  checkButtonRef,
-  onOpenSignIn,
-  onCheckSignIn,
-}: Pick<Props, "agentName" | "available" | "onCheckSignIn"> & {
-  checking: boolean;
-  showSignIn: boolean;
-  nativeLogin: boolean;
-  signInButtonRef: RefObject<HTMLButtonElement | null>;
-  checkButtonRef: RefObject<HTMLButtonElement | null>;
-  onOpenSignIn: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex items-center gap-1">
-      {showSignIn && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onOpenSignIn}
-          ref={signInButtonRef}
-          data-testid={`host-setup-sign-in-${agentName}`}
-        >
-          {nativeLogin ? t("agents:codexSignIn") : t("agents:signIn")}
-        </Button>
-      )}
-      {available && (
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          aria-label={t("agents:checkSignIn")}
-          title={t("agents:checkSignIn")}
-          onClick={() => void onCheckSignIn()}
-          ref={checkButtonRef}
-          disabled={checking}
-          className="text-muted-foreground"
-          data-testid={`host-setup-check-${agentName}`}
-        >
-          <IconRefresh aria-hidden="true" className="size-3.5" />
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function restoreSetupFocus(
-  event: Event,
-  signInButtonRef: RefObject<HTMLButtonElement | null>,
-  checkButtonRef: RefObject<HTMLButtonElement | null>,
-  focusFallbackId?: string,
-) {
-  event.preventDefault();
-  const target = signInButtonRef.current?.isConnected
-    ? signInButtonRef.current
-    : checkButtonRef.current;
-  const fallback = focusFallbackId ? document.getElementById(focusFallbackId) : null;
-  (target ?? fallback)?.focus({ preventScroll: true });
-}
-
-function setupActions({ agentName, check, hostSetup, available, loginCommand, canManage }: Props) {
+function setupActions({ agentName, check, hostSetup, available }: Props) {
   const setup = check?.status === "checked" && check.setup ? check.setup : hostSetup;
   const state = setup?.state ?? "unverified";
   const checking = check?.status === "checking";
@@ -187,30 +120,15 @@ function setupActions({ agentName, check, hostSetup, available, loginCommand, ca
     agentName === "codex-acp" || agentName === "codex-app-server"
       ? setup?.runtime_revision
       : undefined;
-  const showSignIn =
-    available && !checking && state === "sign_in_required" && Boolean(loginCommand) && canManage;
+  const showSignIn = available && !checking && state === "sign_in_required";
 
   return { setup, state, checking, revision, showSignIn };
 }
 
-type LoginTarget = "terminal" | { agentName: string; revision: string };
-function useActiveRevision(
-  agentName: string,
-  login: LoginTarget | undefined,
-  revision: string | undefined,
-  canManage: boolean,
-  setLogin: (value: LoginTarget | undefined) => void,
-) {
-  const target = login === "terminal" ? undefined : login;
-  const invalid =
-    target &&
-    (!canManage || target.agentName !== agentName || (revision && revision !== target.revision));
-  useEffect(() => {
-    if (invalid) setLogin(undefined);
-  }, [invalid, setLogin]);
-  return invalid ? undefined : target?.revision;
-}
-
+/**
+ * Host setup status for the install catalog, the onboarding step and the Start
+ * Task dialog. The sign-in control and its dialogs come from AgentSignInAction.
+ */
 export function AgentHostSetupActions(props: Props) {
   const {
     agentName,
@@ -223,15 +141,10 @@ export function AgentHostSetupActions(props: Props) {
     className,
     focusFallbackId,
   } = props;
-  const [login, setLogin] = useState<LoginTarget>();
-  const signInButtonRef = useRef<HTMLButtonElement>(null);
+  const { t } = useTranslation();
   const checkButtonRef = useRef<HTMLButtonElement>(null);
-
   const { setup, state, checking, revision, showSignIn } = setupActions(props);
-  const activeRevision = useActiveRevision(agentName, login, revision, canManage, setLogin);
   if (!isHostSetupAgent(agentName)) return null;
-  const restore = (event: Event) =>
-    restoreSetupFocus(event, signInButtonRef, checkButtonRef, focusFallbackId);
   return (
     <div className={cn("flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1", className)}>
       <HostSetupStatus
@@ -242,49 +155,40 @@ export function AgentHostSetupActions(props: Props) {
         check={check}
         reasonCode={setup?.reason_code}
       />
-      <HostSetupButtons
-        agentName={agentName}
-        available={available}
-        checking={checking}
-        showSignIn={showSignIn}
-        nativeLogin={Boolean(revision)}
-        signInButtonRef={signInButtonRef}
-        checkButtonRef={checkButtonRef}
-        onOpenSignIn={() => setLogin(revision ? { agentName, revision } : "terminal")}
-        onCheckSignIn={onCheckSignIn}
-      />
-      {activeRevision && (
-        <CodexLoginDialog
-          agent={agentName}
-          revision={activeRevision}
-          onClose={() => setLogin(undefined)}
-          onTerminal={() => setLogin("terminal")}
-          onSuccess={async () => {
-            const result = (await onCheckSignIn()) as HostSetup | undefined;
-            if (
-              result?.state !== "ready" ||
-              (result.runtime_revision && result.runtime_revision !== activeRevision)
-            )
-              throw new Error();
-          }}
-          onCloseAutoFocus={restore}
-        />
-      )}
-      {loginCommand && canManage && (
-        <AgentLoginDialog
-          open={login === "terminal"}
-          onOpenChange={(open) => setLogin(open ? "terminal" : undefined)}
+      <div className="flex items-center gap-1">
+        <AgentSignInAction
           agentName={agentName}
           displayName={displayName}
-          command={loginCommand.cmd}
-          variants={loginCommand.variants}
-          hostSetupFlow
-          onLoginSuccess={async () => {
-            await onCheckSignIn();
-          }}
-          onCloseAutoFocus={restore}
+          canManage={canManage}
+          showSignIn={showSignIn}
+          checking={false}
+          checkFailed={false}
+          revision={revision}
+          loginCommand={loginCommand}
+          onCheckSignIn={onCheckSignIn}
+          onSignedIn={onCheckSignIn}
+          getFallbackFocus={() =>
+            checkButtonRef.current ??
+            (focusFallbackId ? document.getElementById(focusFallbackId) : null)
+          }
         />
-      )}
+        {available && (
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            aria-label={t("agents:checkSignIn")}
+            title={t("agents:checkSignIn")}
+            onClick={() => void onCheckSignIn()}
+            ref={checkButtonRef}
+            disabled={checking}
+            className="text-muted-foreground"
+            data-testid={`host-setup-check-${agentName}`}
+          >
+            <IconRefresh aria-hidden="true" className="size-3.5" />
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

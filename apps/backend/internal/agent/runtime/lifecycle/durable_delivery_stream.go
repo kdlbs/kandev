@@ -305,6 +305,11 @@ func (sm *StreamManager) processRecoveredDeliveryEvent(
 	event.DeliveryHarnessGeneration = committed.HarnessGeneration
 	event.DeliverySequence = committed.Sequence
 	event.DeliverySubmissionID = committed.SubmissionID
+	producedAt := committed.LocalCreatedAt
+	if producedAt.IsZero() {
+		producedAt = committed.CreatedAt
+	}
+	event.EventTime = recoveredDeliveryEventTime(producedAt, time.Now().UTC())
 	event.Recovered = true
 	event.RecoveredActivityAt = &committed.CreatedAt
 	peer := recoveredReplayClient{execution: execution, client: client}
@@ -713,6 +718,14 @@ func finalBootstrapAuthorityRead(
 	return current, nil
 }
 
+func recoveredDeliveryEventTime(createdAt, now time.Time) time.Time {
+	now = now.UTC()
+	if createdAt.IsZero() || createdAt.After(now) {
+		return now
+	}
+	return createdAt.UTC()
+}
+
 func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *models.AgentDeliveryEvent {
 	sessionID := ""
 	if execution != nil {
@@ -759,6 +772,8 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 	payloadEvent.DeliveryHarnessGeneration = 0
 	payloadEvent.DeliverySequence = 0
 	payloadEvent.DeliverySubmissionID = ""
+	payloadEvent.DeliveryAgeMS = 0
+	payloadEvent.EventTime = time.Time{}
 	payload, _ := json.Marshal(payloadEvent)
 	submissionID := event.DeliverySubmissionID
 	if sessionNotice {
@@ -777,6 +792,7 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 		SubmissionID:      submissionID,
 		EventType:         event.Type,
 		Payload:           payload,
+		EventTime:         event.EventTime,
 		Terminal:          event.Type == streams.EventTypeComplete || event.Type == streams.EventTypeError,
 	}
 }

@@ -18,7 +18,12 @@ import (
 	"go.uber.org/zap/zaptest/observer"
 )
 
-const testRuntimeVersion = "2.2.0"
+const (
+	testRuntimeVersion = "2.2.0"
+	testInstanceID     = "instance-1"
+	testProcessID      = 4242
+	testDirectory      = "/workspace/test"
+)
 
 type fakeCommitter struct {
 	mu         sync.Mutex
@@ -128,6 +133,9 @@ func helloBody(bootstrap Bootstrap, behaviors ...BehaviorRef) HelloRequest {
 		ProtocolVersion: ProtocolVersion,
 		LeaseID:         bootstrap.LeaseID,
 		ArtifactHash:    bootstrap.ArtifactHash,
+		InstanceID:      testInstanceID,
+		ProcessID:       testProcessID,
+		Directory:       testDirectory,
 		Runtime:         RuntimeInfo{Family: "opencode", Version: testRuntimeVersion},
 		Behaviors:       behaviors,
 	}
@@ -155,7 +163,8 @@ func helloHost(t *testing.T, host *Host, bootstrap Bootstrap, behaviors ...Behav
 
 func activateHost(t *testing.T, host *Host, bootstrap Bootstrap) {
 	t.Helper()
-	status, response := doJSON(t, host, bootstrap, http.MethodPost, "/v1/activate?lease="+bootstrap.LeaseID, nil, "")
+	status, response := doJSON(t, host, bootstrap, http.MethodPost,
+		"/v1/activate?lease="+bootstrap.LeaseID+"&instanceId="+testInstanceID, nil, "")
 	if status != http.StatusOK {
 		t.Fatalf("activate status = %d, want 200 (%#v)", status, response)
 	}
@@ -192,7 +201,13 @@ func testEvent(claim Claim, status string, exit *int) ObservationEnvelope {
 }
 
 func eventBody(bootstrap Bootstrap, events ...ObservationEnvelope) EventRequest {
-	return EventRequest{ProtocolVersion: ProtocolVersion, LeaseID: bootstrap.LeaseID, ProducerID: "producer-1", Events: events}
+	return EventRequest{
+		ProtocolVersion: ProtocolVersion,
+		LeaseID:         bootstrap.LeaseID,
+		InstanceID:      testInstanceID,
+		ProducerID:      "producer-1",
+		Events:          events,
+	}
 }
 
 func TestOpenCodePluginLease(t *testing.T) {
@@ -266,7 +281,7 @@ func TestOpenCodePluginBehaviorVersionMismatchActivatesNothing(t *testing.T) {
 	if !setShellClaims(host, []Claim{claim}) {
 		t.Fatal("shell claim was not stored")
 	}
-	status, config := doJSON(t, host, bootstrap, http.MethodGet, "/v1/config?lease="+bootstrap.LeaseID+"&revision=0", nil, "")
+	status, config := doJSON(t, host, bootstrap, http.MethodGet, "/v1/config?lease="+bootstrap.LeaseID+"&revision=0&instanceId="+testInstanceID, nil, "")
 	if status != http.StatusOK {
 		t.Fatalf("config status = %d", status)
 	}
@@ -308,7 +323,7 @@ func TestOpenCodePluginRejectsEmptyNegotiation(t *testing.T) {
 	if status != http.StatusConflict || host.Ready() {
 		t.Fatalf("empty negotiation status=%d ready=%t response=%#v", status, host.Ready(), response)
 	}
-	status, _ = doJSON(t, host, bootstrap, http.MethodGet, "/v1/config?lease="+bootstrap.LeaseID+"&revision=0", nil, "")
+	status, _ = doJSON(t, host, bootstrap, http.MethodGet, "/v1/config?lease="+bootstrap.LeaseID+"&revision=0&instanceId="+testInstanceID, nil, "")
 	if status != http.StatusConflict {
 		t.Fatalf("config before hello status = %d, want 409", status)
 	}
@@ -324,7 +339,7 @@ func TestOpenCodePluginClaims(t *testing.T) {
 	if !setShellClaims(host, []Claim{claim}) {
 		t.Fatal("SetBehaviorConfig() did not advance the revision")
 	}
-	status, config := doJSON(t, host, bootstrap, http.MethodGet, "/v1/config?lease="+bootstrap.LeaseID+"&revision=0", nil, "")
+	status, config := doJSON(t, host, bootstrap, http.MethodGet, "/v1/config?lease="+bootstrap.LeaseID+"&revision=0&instanceId="+testInstanceID, nil, "")
 	if status != http.StatusOK {
 		t.Fatalf("config status = %d", status)
 	}
@@ -528,7 +543,7 @@ func TestOpenCodePluginGenericBehaviorDeliversWithoutShellBranches(t *testing.T)
 	if !host.SetBehaviorConfig("test-behavior", json.RawMessage(`{"resource":"r1"}`)) {
 		t.Fatal("generic behavior config was rejected")
 	}
-	status, config := doJSON(t, host, bootstrap, http.MethodGet, "/v1/config?lease="+bootstrap.LeaseID+"&revision=0", nil, "")
+	status, config := doJSON(t, host, bootstrap, http.MethodGet, "/v1/config?lease="+bootstrap.LeaseID+"&revision=0&instanceId="+testInstanceID, nil, "")
 	if status != http.StatusOK {
 		t.Fatalf("config status = %d", status)
 	}
@@ -641,7 +656,7 @@ func TestOpenCodePluginLiveClaimCapacityIsBounded(t *testing.T) {
 		claims = append(claims, claim)
 	}
 	setShellClaims(host, claims)
-	status, config := doJSON(t, host, bootstrap, http.MethodGet, "/v1/config?lease="+bootstrap.LeaseID+"&revision=0", nil, "")
+	status, config := doJSON(t, host, bootstrap, http.MethodGet, "/v1/config?lease="+bootstrap.LeaseID+"&revision=0&instanceId="+testInstanceID, nil, "")
 	if status != http.StatusOK {
 		t.Fatalf("config status = %d", status)
 	}
@@ -754,7 +769,7 @@ func TestOpenCodePluginConfigUpdatesAreOrderedByCallSequence(t *testing.T) {
 		t.Fatal("re-sending the applied snapshot was not deduplicated")
 	}
 	helloHost(t, host, bootstrap, BehaviorRef{ID: "delayed-config", Version: 1})
-	status, config := doJSON(t, host, bootstrap, http.MethodGet, "/v1/config?lease="+bootstrap.LeaseID+"&revision=0", nil, "")
+	status, config := doJSON(t, host, bootstrap, http.MethodGet, "/v1/config?lease="+bootstrap.LeaseID+"&revision=0&instanceId="+testInstanceID, nil, "")
 	if status != http.StatusOK {
 		t.Fatalf("config status = %d", status)
 	}
@@ -788,7 +803,7 @@ func TestOpenCodePluginWaitConfigAppliedRequiresNextPluginRequest(t *testing.T) 
 	requestCtx, cancelRequest := context.WithCancel(context.Background())
 	defer cancelRequest()
 	request, err := http.NewRequestWithContext(requestCtx, http.MethodGet,
-		bootstrap.Endpoint+"/v1/config?lease="+bootstrap.LeaseID+"&revision="+strconv.FormatUint(revision, 10), nil)
+		bootstrap.Endpoint+"/v1/config?lease="+bootstrap.LeaseID+"&revision="+strconv.FormatUint(revision, 10)+"&instanceId="+testInstanceID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

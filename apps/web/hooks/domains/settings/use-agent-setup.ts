@@ -15,6 +15,7 @@ import { isHostSetupAgent } from "@/lib/host-setup-agent";
 
 export type AgentSetupCheck = {
   status: "checking" | "checked" | "failed";
+  /** The result of this check, or of the last settled one while checking or after a failure. */
   setup?: HostSetup;
   runtimeRevision?: string;
 };
@@ -116,6 +117,7 @@ export function useAgentSetup(onRefresh: () => Promise<unknown>) {
     refreshRef,
   );
   useInvalidateManualChecks(availableAgents, checkGenerations, setChecks);
+  const checkSignIn = useSignInCheck(store, checkGenerations, setChecks, refreshRef);
 
   const install = useCallback(
     async (name: string) => {
@@ -138,7 +140,17 @@ export function useAgentSetup(onRefresh: () => Promise<unknown>) {
     [store, upsertInstallJob],
   );
 
-  const checkSignIn = useCallback(
+  return { installJobs, initiatedInstallJobIds, install, checkSignIn, checks };
+}
+
+/** Probes one agent and records the result, unless a newer check or runtime replaced it. */
+function useSignInCheck(
+  store: AppStoreApi,
+  checkGenerations: MutableRefObject<Map<string, number>>,
+  setChecks: Dispatch<SetStateAction<Record<string, AgentSetupCheck>>>,
+  refreshRef: MutableRefObject<() => Promise<unknown>>,
+) {
+  return useCallback(
     async (name: string) => {
       const generation = (checkGenerations.current.get(name) ?? 0) + 1;
       checkGenerations.current.set(name, generation);
@@ -146,7 +158,11 @@ export function useAgentSetup(onRefresh: () => Promise<unknown>) {
       const requestRuntimeRevision = currentHostSetup(store, name)?.runtime_revision;
       setChecks((current) => ({
         ...current,
-        [name]: { status: "checking", runtimeRevision: requestRuntimeRevision },
+        [name]: {
+          status: "checking",
+          setup: current[name]?.setup,
+          runtimeRevision: requestRuntimeRevision,
+        },
       }));
 
       try {
@@ -187,16 +203,18 @@ export function useAgentSetup(onRefresh: () => Promise<unknown>) {
         }
         setChecks((current) => ({
           ...current,
-          [name]: { status: "failed", runtimeRevision: requestRuntimeRevision },
+          [name]: {
+            status: "failed",
+            setup: current[name]?.setup,
+            runtimeRevision: requestRuntimeRevision,
+          },
         }));
         await refreshRef.current().catch(() => {});
         return undefined;
       }
     },
-    [store],
+    [store, checkGenerations, setChecks, refreshRef],
   );
-
-  return { installJobs, initiatedInstallJobIds, install, checkSignIn, checks };
 }
 
 function currentHostSetup(store: AppStoreApi, agentName: string): HostSetup | undefined {

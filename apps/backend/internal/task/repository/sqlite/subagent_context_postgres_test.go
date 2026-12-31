@@ -217,7 +217,23 @@ func TestPostgresSubagentContextBackfillJSONHelpers(t *testing.T) {
 	seedPostgresForMsgTest(t, db, "task-pg-malformed", "session-pg-malformed", "turn-pg-malformed")
 	ts := time.Date(2026, 8, 5, 14, 0, 0, 0, time.UTC)
 
-	dropPostgresMetadataIndexes(t, db)
+	// idx_messages_metadata_tool_call_id_partial /
+	// idx_messages_metadata_pending_id_partial /
+	// idx_messages_metadata_pending_id_lookup_ordered are expression indexes
+	// over metadata::jsonb; Postgres evaluates them on every insert, so a
+	// literal empty-string metadata row (simulating historical corruption that
+	// predates the index) can only be seeded with the indexes dropped first —
+	// matching subagent_context_migration_test.go's SQLite technique.
+	for _, index := range []string{
+		"idx_messages_metadata_tool_call_id_partial",
+		"idx_messages_metadata_parent_tool_call_id_partial",
+		"idx_messages_metadata_pending_id_partial",
+		"idx_messages_metadata_pending_id_lookup_ordered",
+	} {
+		if _, err := db.Exec(`DROP INDEX IF EXISTS ` + index); err != nil {
+			t.Fatalf("drop %s: %v", index, err)
+		}
+	}
 	if _, err := db.Exec(db.Rebind(`
 		INSERT INTO task_session_messages
 			(id, task_session_id, task_id, turn_id, author_type, content, type, metadata, created_at, updated_at)

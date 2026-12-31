@@ -11,7 +11,7 @@ import {
 
 useRegularMode();
 
-const DETACHED = "Work stopped while Kandev was disconnected.";
+const DETACHED = "This turn ended while Kandev was disconnected.";
 const PAUSED = "Work paused because Kandev could not reconnect.";
 
 test.describe("Detached episode status records (mobile)", () => {

@@ -14,11 +14,12 @@ import (
 )
 
 type CleanupApplyRequest struct {
-	Category string
-	Scope    string
-	Cutoff   time.Time
-	Now      time.Time
-	Items    []CleanupCandidateItem
+	Category       string
+	Scope          string
+	Cutoff         time.Time
+	Now            time.Time
+	RuleSetVersion int
+	Items          []CleanupCandidateItem
 }
 
 type CleanupApplyResult struct {
@@ -133,11 +134,13 @@ func (r *Repository) dispatchCleanupApply(
 }
 
 type cleanupToolPayloadRow struct {
-	ID        string `db:"id"`
-	TaskID    string `db:"task_id"`
-	Type      string `db:"type"`
-	TaskState string `db:"task_state"`
-	Metadata  string `db:"metadata"`
+	ID            string `db:"id"`
+	TaskID        string `db:"task_id"`
+	Type          string `db:"type"`
+	TaskState     string `db:"task_state"`
+	Metadata      string `db:"metadata"`
+	PayloadDigest string `db:"payload_digest"`
+	StoredBytes   int64  `db:"stored_bytes"`
 }
 
 func (r *Repository) applyCleanupToolPayload(
@@ -175,7 +178,10 @@ func (r *Repository) applyCleanupToolPayload(
 		state.skip("protected_tasks")
 		return nil
 	}
-	reduced, err := models.ReduceToolPayload(row.Type, []byte(row.Metadata), req.Now)
+	reduced, err := models.ReduceToolPayloadWithStoredPayload(
+		row.Type, []byte(row.Metadata), req.Now, models.ToolPayloadRuleSet(req.RuleSetVersion),
+		models.StoredPayload(row.PayloadDigest, row.StoredBytes),
+	)
 	if err != nil {
 		state.skip("reduce_failed")
 		return nil
@@ -198,8 +204,12 @@ func loadCleanupToolPayloadRow(ctx context.Context, tx *sqlx.Tx, messageID strin
 	var row cleanupToolPayloadRow
 	err := tx.GetContext(ctx, &row, tx.Rebind(`
 		SELECT m.id, COALESCE(m.task_id,'') AS task_id, m.type, COALESCE(t.state,'') AS task_state,
-		       COALESCE(m.metadata,'') AS metadata
-		FROM task_session_messages m LEFT JOIN tasks t ON t.id = m.task_id
+		       COALESCE(m.metadata,'') AS metadata,
+		       COALESCE(m.payload_digest,'') AS payload_digest,
+		       COALESCE(p.compressed_size,0) AS stored_bytes
+		FROM task_session_messages m
+		LEFT JOIN tasks t ON t.id = m.task_id
+		LEFT JOIN task_message_payloads p ON p.digest = m.payload_digest
 		WHERE m.id = ?`), messageID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
@@ -221,7 +231,7 @@ func writeReducedToolPayload(
 	metadata string,
 	state *cleanupApplyState,
 ) (bool, error) {
-	if err := WriteReducedMessageMetadata(ctx, tx, row.ID, row.Metadata, metadata); err != nil {
+	if err := WriteReducedMessageMetadata(ctx, tx, row.ID, row.Metadata, metadata, row.PayloadDigest); err != nil {
 		if err.Error() == "message_conflict" {
 			state.skip(cleanupSkipChanged)
 			return false, nil

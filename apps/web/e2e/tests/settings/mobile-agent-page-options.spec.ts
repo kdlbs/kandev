@@ -1,5 +1,6 @@
 import type { AppState } from "@/lib/state/store";
 import { test, expect } from "../../fixtures/test-base";
+import { openAgentsPageMenu, selectAgentsPageMenuItem } from "../../helpers/agents-settings-menus";
 
 type StoreWindow = Window & {
   __KANDEV_E2E_STORE__?: { getState(): Pick<AppState, "setUpdateAvailableNotification"> };
@@ -25,22 +26,30 @@ test.describe("Mobile agent page options", () => {
     try {
       await apiClient.updateAgentProfile(profile.id, { enabled: false });
       await testPage.goto("/settings/agents");
-      const options = testPage.getByTestId("agent-options-trigger");
-      await expect(options).toBeVisible({ timeout: 15_000 });
+      const trigger = testPage.getByTestId("agents-page-menu-trigger");
+      await expect(trigger).toBeVisible({ timeout: 15_000 });
       await expect
         .poll(
           async () => {
-            const box = await options.boundingBox();
+            const box = await trigger.boundingBox();
             return box ? box.height : null;
           },
           { timeout: 10_000 },
         )
         .toBeGreaterThanOrEqual(44);
-      const optionsBox = await options.boundingBox();
+      const optionsBox = await trigger.boundingBox();
       expect(optionsBox).not.toBeNull();
       expect(optionsBox!.width).toBeGreaterThanOrEqual(44);
       expect(optionsBox!.height).toBeGreaterThanOrEqual(44);
 
+      const menu = await openAgentsPageMenu(testPage, { touch: true });
+      const options = menu.getByTestId("agent-options-trigger");
+      await expect
+        .poll(async () => {
+          const box = await options.boundingBox();
+          return box ? box.height : null;
+        })
+        .toBeGreaterThanOrEqual(44);
       await options.tap();
       const drawer = testPage.getByTestId("agent-options-drawer");
       const surface = testPage.getByTestId("agent-options-mobile-card");
@@ -149,19 +158,19 @@ test.describe("Mobile agent page options", () => {
       await done.tap();
       await testPage.clock.resume();
       await expect(drawer).toBeHidden();
-      await expect(options).toBeFocused();
+      await expect(trigger).toBeFocused();
       await toast.getByRole("button", { name: "Dismiss notification" }).tap();
       await expect(toast).toBeHidden();
 
-      await options.tap();
+      await selectAgentsPageMenuItem(testPage, "agent-options-trigger", { touch: true });
       await expect(drawer.getByRole("switch", { name: SWITCH_LABEL })).toHaveAttribute(
         "aria-checked",
         "true",
       );
       await drawer.getByRole("button", { name: "Done", exact: true }).tap();
       await testPage.reload();
-      await expect(options).toBeVisible();
-      await options.tap();
+      await expect(trigger).toBeVisible();
+      await selectAgentsPageMenuItem(testPage, "agent-options-trigger", { touch: true });
       await expect(drawer.getByRole("switch", { name: SWITCH_LABEL })).toHaveAttribute(
         "aria-checked",
         "true",

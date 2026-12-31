@@ -68,12 +68,17 @@ function openCodeReinstallHref({
 }
 
 export function useAgentPageState() {
-  const { items: discoveryAgents, loading: discoveryLoading } = useAgentDiscovery();
+  const {
+    items: discoveryAgents,
+    loading: discoveryLoading,
+    loaded: discoveryLoaded,
+  } = useAgentDiscovery();
   const savedAgents = useAppStore((state) => state.settingsAgents.items);
   const setAgentDiscovery = useAppStore((state) => state.setAgentDiscovery);
   const setAvailableAgents = useAppStore((state) => state.setAvailableAgents);
   const installJobs = useAppStore((state) => state.installJobs.byAgent);
-  const { items: availableAgents } = useAvailableAgents();
+  const availableAgentsState = useAvailableAgents();
+  const availableAgents = availableAgentsState.items;
   const [rescanning, setRescanning] = useState(false);
   const [tuiDialogOpen, setTuiDialogOpen] = useState(false);
   // Agent settings writes require org.config.manage, which only an administrator holds.
@@ -133,6 +138,7 @@ export function useAgentPageState() {
 
   return {
     canManage,
+    inventoryLoaded: availableAgentsState.loaded && discoveryLoaded,
     savedAgents,
     installedAgents,
     discoveryAgents,

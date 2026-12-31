@@ -54,7 +54,14 @@ test.describe("Agent profile ordering", () => {
         .poll(() => visibleProfileNames(otherGroup))
         .toEqual(expected.map((profile) => profile.name));
       const tree = testPage.getByTestId("app-sidebar-settings-mode");
-      await tree.getByRole("button", { name: "Expand Mock", exact: true }).click();
+      // The drag sensor swallows clicks for a moment after a drop, so expand until it takes.
+      await expect(async () => {
+        const expand = tree.getByRole("button", { name: "Expand Mock", exact: true });
+        if (await expand.isVisible()) await expand.click();
+        await expect(tree.getByRole("button", { name: "Collapse Mock", exact: true })).toBeVisible({
+          timeout: 500,
+        });
+      }).toPass();
       await expect
         .poll(() =>
           tree.locator(`a[href^="/settings/agents/${original.name}/profiles/"]`).allTextContents(),
@@ -138,9 +145,14 @@ test.describe("Agent profile ordering", () => {
         ) ?? "";
       await expect.poll(announcedTarget).toContain(MOVED_OVER);
       const initialAnnouncement = await announcedTarget();
-      await handle.press("ArrowDown");
+      // An arrow pressed while the drag sensor is still picking the row up is lost.
+      const moveDown = () =>
+        expect(async () => {
+          if ((await announcedTarget()) === initialAnnouncement) await handle.press("ArrowDown");
+          await expect.poll(announcedTarget, { timeout: 1_000 }).not.toBe(initialAnnouncement);
+        }).toPass();
+      await moveDown();
       await expect.poll(announcedTarget).toContain(MOVED_OVER);
-      await expect.poll(announcedTarget).not.toBe(initialAnnouncement);
       await handle.press("Escape");
       await expect(row.locator("xpath=..")).not.toHaveClass(/opacity-70/);
       await expect
@@ -150,8 +162,7 @@ test.describe("Agent profile ordering", () => {
       await handle.press("Space");
       await expect(row.locator("xpath=..")).toHaveClass(/opacity-70/);
       await expect.poll(announcedTarget).toBe(initialAnnouncement);
-      await handle.press("ArrowDown");
-      await expect.poll(announcedTarget).not.toBe(initialAnnouncement);
+      await moveDown();
       await handle.press("Space");
       await expect
         .poll(async () =>

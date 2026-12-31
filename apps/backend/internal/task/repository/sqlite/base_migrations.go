@@ -689,7 +689,13 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	// identifiable via ListDuplicateGitSnapshotCandidates for a later,
 	// explicit maintenance pass to prune.
 	r.migrateMessagePayloadStorage()
+	if err := r.migrateGitSnapshotPackedColumn(); err != nil {
+		return err
+	}
 	if err := r.migrateGitSnapshotContentDigest(); err != nil {
+		return err
+	}
+	if err := r.migrateDetailPackingSchema(); err != nil {
 		return err
 	}
 
@@ -2200,6 +2206,29 @@ func (r *Repository) healSessionTaskEnvironmentIDs() error {
 		       )
 	`); err != nil {
 		return fmt.Errorf("heal session env id: update: %w", err)
+	}
+	return nil
+}
+
+// legacyMessageIndexNames are the message indexes replaced by the partial
+// definitions in ensureMessageMetadataIndexes and ensurePromptOrderIndex.
+// Dropping runs after every replacement is created, so an interrupted upgrade
+// leaves the replacements available and retires these names on the next start.
+var legacyMessageIndexNames = []string{
+	"idx_messages_turn",
+	"idx_messages_metadata_tool_call_id",
+	"idx_messages_metadata_parent_tool_call_id",
+	"idx_messages_metadata_pending_id",
+	"idx_messages_metadata_pending_id_lookup",
+	"idx_messages_prompt_user_order",
+}
+
+func (r *Repository) dropLegacyMessageIndexes() error {
+	for _, index := range legacyMessageIndexNames {
+		statement := "DROP INDEX IF EXISTS " + index
+		if err := r.migrate.Apply("message_index_footprint.drop_"+index, statement); err != nil {
+			return fmt.Errorf("drop legacy message index %s: %w", index, err)
+		}
 	}
 	return nil
 }

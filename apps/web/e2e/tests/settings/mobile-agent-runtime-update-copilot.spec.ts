@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { openAgentRuntimeUpdate } from "../../helpers/agents-settings-menus";
 import { settledBoundingBox } from "../../helpers/settled-box";
 import { installRuntimeUpdateFixture } from "./agent-runtime-update-helpers";
 
@@ -44,8 +45,7 @@ test.describe("Copilot runtime plugin compatibility on mobile", () => {
   }) => {
     const runtime = await installCopilotRuntimeFixture(testPage);
     await testPage.goto("/settings/agents");
-    const trigger = testPage.getByTestId(`agent-update-trigger-${AGENT_NAME}`);
-    await trigger.tap();
+    await openAgentRuntimeUpdate(testPage, AGENT_NAME, { touch: true });
 
     const drawer = testPage.getByTestId(`agent-update-drawer-${AGENT_NAME}`);
     await expect(drawer).toBeVisible();

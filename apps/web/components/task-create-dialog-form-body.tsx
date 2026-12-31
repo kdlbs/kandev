@@ -20,7 +20,6 @@ import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-ro
 import { useTranslation } from "react-i18next";
 import type { ComboboxOption } from "@/components/combobox";
 import { ExecutorRecoveryEstimateInfo } from "@/components/executor-recovery-estimate";
-import { TaskHostSetupAction } from "@/components/task-create-dialog-host-setup-action";
 
 type SelectorOption = {
   value: string;
@@ -61,6 +60,7 @@ type CreateEditSelectorsProps = {
     popoverPortal?: boolean;
   }>;
   workflowAgentLocked: boolean;
+  agentTriggerId?: string;
   agentCompatState: AgentCompatState;
   selectedAgentProfileName: string | null;
   effectiveWorkflowName: string | null;
@@ -79,18 +79,16 @@ type AgentColumnProps = Pick<
   | "agentProfilesLoading"
   | "agentProfileOptions"
   | "agentProfileId"
-  | "effectiveAgentProfileId"
   | "onAgentProfileChange"
   | "isCreatingSession"
   | "AgentSelectorComponent"
   | "workflowAgentLocked"
+  | "agentTriggerId"
   | "agentCompatState"
   | "selectedAgentProfileName"
   | "effectiveWorkflowName"
   | "executorProfileName"
   | "executorProfileId"
-  | "selectedRepositories"
-  | "repositories"
 >;
 
 function credentialsHref(executorProfileId: string): string {
@@ -239,11 +237,9 @@ function agentColumnNotice(
 
 function AgentColumn(props: AgentColumnProps) {
   const {
-    agentProfiles,
     agentProfilesLoading,
     agentProfileOptions,
     agentProfileId,
-    effectiveAgentProfileId,
     onAgentProfileChange,
     isCreatingSession,
     AgentSelectorComponent,
@@ -254,14 +250,12 @@ function AgentColumn(props: AgentColumnProps) {
     executorProfileId,
   } = props;
   const { t } = useTranslation();
-  const triggerId = useId();
+  const fallbackTriggerId = useId();
+  const triggerId = props.agentTriggerId ?? fallbackTriggerId;
   const notice = agentColumnNotice(props, t);
   if (notice) return notice;
 
   const settled = !agentProfilesLoading;
-  const setupProfile = agentProfiles.find(
-    (profile) => profile.id === (effectiveAgentProfileId || agentProfileId),
-  );
   const selectedIncompatible = settled && agentCompatState === "selected-incompatible";
   const selectedUnavailable = settled && agentCompatState === "selected-unavailable";
   const placeholder = agentProfilesLoading ? t("task:loadingAgents") : t("task:selectAgent");
@@ -275,15 +269,6 @@ function AgentColumn(props: AgentColumnProps) {
         placeholder={placeholder}
         disabled={agentProfilesLoading || isCreatingSession || workflowAgentLocked}
         popoverPortal
-      />
-      <TaskHostSetupAction
-        triggerId={triggerId}
-        profile={setupProfile}
-        agentProfileId={agentProfileId}
-        effectiveAgentProfileId={effectiveAgentProfileId}
-        executorProfileId={executorProfileId}
-        selectedRepositories={props.selectedRepositories}
-        repositories={props.repositories}
       />
       {selectedIncompatible && (
         <IncompatibleAgentNote

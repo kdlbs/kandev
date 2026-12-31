@@ -4,6 +4,7 @@ system: tasks
 requirements:
   - REQ-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-001
   - REQ-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002
+  - REQ-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-003
   - REQ-TASKS-CLARIFICATION-LIFECYCLE-001
 ---
 
@@ -27,6 +28,7 @@ clarification hook owns the client deadline and desktop/phone recovery state.
 | --- | --- |
 | `REQ-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-001` | [Pending-ID access path](#pending-id-access-path), [Bounded response flow](#bounded-response-flow), [Client recovery](#client-recovery), and [Failure and recovery](#failure-and-recovery) |
 | `REQ-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002` | [Unsubmitted drafts across navigation](#unsubmitted-drafts-across-navigation) |
+| `REQ-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-003` | [Answer keys](#answer-keys) |
 
 ## Components and responsibilities
 
@@ -50,9 +52,9 @@ clarification hook owns the client deadline and desktop/phone recovery state.
 
 ### Index shape
 
-Add `idx_messages_metadata_pending_id_lookup_ordered` without removing
-`idx_messages_metadata_pending_id` or the existing bare pending-ID lookup
-index `idx_messages_metadata_pending_id_lookup`.
+`idx_messages_metadata_pending_id_lookup_ordered` serves lookups by pending ID
+alone. Lookups within one session use the partial index in
+[retained detail storage](retained-detail-storage.md).
 
 The new B-tree index has these keys, in order:
 
@@ -62,11 +64,8 @@ The new B-tree index has these keys, in order:
 
 The index includes only rows whose extracted pending ID is non-null. Equality
 on the leading expression isolates one small interaction bundle. The remaining
-keys serve deterministic bundle ordering. The existing session-ID-leading
-index remains available for session-scoped access paths. The existing bare
-pending-ID lookup index remains available for compatibility with installations
-that already created it; the ordered partial index uses a distinct name so
-startup can add it without attempting to alter an existing index definition.
+keys serve deterministic bundle ordering. The partial
+index with the session ID first serves session-scoped access paths.
 
 SQLite uses `json_extract(metadata, '$.pending_id')`. PostgreSQL uses
 `metadata::jsonb->>'pending_id'`. The lookup, claim, malformed-bundle guard,
@@ -232,6 +231,27 @@ Component tests cover identity, lifecycle, store replacement, offscreen auth
 changes, settlement, and responsive remounts. Chromium and Pixel 5 tests use
 real client task navigation, then submit the restored bundle exactly once.
 A full page navigation cannot substitute for client navigation in these tests.
+
+### Answer keys
+
+`ClarificationCustomInput` reads `userSettings.chatSubmitKey` from the
+application store, the value the composer uses. Task chat, Quick Chat, the Inbox
+and late answers share this input, so they need no wiring of their own.
+
+| Key in a custom answer | `enter` | `cmd_enter` |
+| --- | --- | --- |
+| Enter | Save the answer and show the next question. A single question is sent. | New line |
+| Cmd/Ctrl+Enter | Send a complete form | Save the answer and show the next question, or send a complete form |
+| Shift+Enter | New line | New line |
+
+The final action's existing disabled state decides between saving and sending in
+`cmd_enter`. Drafts are recorded while typing, so the last answer already counts.
+Saving the last question while an earlier one is open shows the first open one.
+Coarse-pointer devices keep Enter as a new line and their Send button.
+
+`formatShortcut` names the key for the platform in the answer row, in the update
+placeholder and inside the single-question Send button. The header Submit tooltip
+already names Cmd/Ctrl+Enter, which sends a complete form under both settings.
 
 ### Inactive-response reconciliation and late answers
 

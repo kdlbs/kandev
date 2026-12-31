@@ -3,6 +3,7 @@ import type { BackendContext } from "../../fixtures/backend";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { expectImageDialogContained } from "./rich-output-image-helpers";
+import { RICH_OUTPUT_MISSING_MESSAGE } from "./rich-output-helpers";
 import { watchWs } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
 
@@ -77,7 +78,7 @@ export async function checkCodexRichOutput({
       const image = report.locator("img");
       await expect(
         report.getByTestId("rich-output-file").filter({ hasText: "Unavailable mockup" }),
-      ).toContainText("Preview unavailable");
+      ).toContainText(RICH_OUTPUT_MISSING_MESSAGE);
       await expect(image).toBeVisible();
       await expect
         .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))

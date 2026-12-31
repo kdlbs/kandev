@@ -13,6 +13,7 @@ import (
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
+	"go.uber.org/zap"
 )
 
 // ErrAgentStreamNotConnected identifies requests that cannot be delivered
@@ -126,6 +127,28 @@ func (c *Client) sendStreamRequest(ctx context.Context, action string, payload i
 		tracing.TraceWSResponse(span, "", ctx.Err())
 		return nil, ctx.Err()
 	}
+}
+
+// handleStreamReplyFrame classifies reply frames before agent-event decoding.
+// A response, or an error carrying a request ID, is a reply even when its
+// pending request already ended; it resolves the request or is discarded as a
+// late reply. An agent error event has no top-level request ID and is left for
+// event decoding.
+func (c *Client) handleStreamReplyFrame(msg *ws.Message) bool {
+	isReply := msg.Type == ws.MessageTypeResponse ||
+		(msg.Type == ws.MessageTypeError && msg.ID != "")
+	if !isReply {
+		return false
+	}
+	if c.resolvePendingRequest(msg) {
+		return true
+	}
+	c.logger.Debug("discarding late agent stream reply",
+		zap.String("type", string(msg.Type)),
+		zap.String("id", msg.ID),
+		zap.String("action", msg.Action),
+	)
+	return true
 }
 
 // resolvePendingRequest matches a response message to a pending request by ID.

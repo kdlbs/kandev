@@ -3,6 +3,7 @@ import {
   expectRuntimeVersions,
 } from "./agent-runtime-settings-helpers";
 import { test, expect } from "../../fixtures/test-base";
+import { openAgentRuntimeUpdate, openRuntimeUpdates } from "../../helpers/agents-settings-menus";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { expectControlHeight } from "../../helpers/control-sizing";
 import { settledBoundingBox } from "../../helpers/settled-box";
@@ -22,7 +23,7 @@ test.describe("managed agent runtime updates", () => {
     const statusLoaded = waitForHttp(testPage, "GET", /\/api\/v1\/agent-update\/status$/);
     await testPage.goto("/settings/agents");
     await statusLoaded;
-    await testPage.getByTestId("runtime-updates-button").click();
+    await openRuntimeUpdates(testPage);
     await expect(
       testPage
         .getByTestId("runtime-manager-row-codex-app-server")
@@ -42,27 +43,18 @@ test.describe("managed agent runtime updates", () => {
 
     await testPage.goto("/settings/agents");
     const navigationsAfterLoad = documentNavigations;
-    const trigger = testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
-    await expect(trigger).toBeVisible();
+    const menuTrigger = testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
+    await expect(menuTrigger).toBeVisible();
     await expect(
       testPage.getByTestId(`agent-update-available-dot-${runtime.agentName}`),
     ).toBeVisible();
-    await expect(trigger).toHaveAttribute("aria-label", /0\.62\.0.*0\.64\.0/);
+    await expect(menuTrigger).toHaveAccessibleName("Update Claude, update available");
     await expect(testPage.getByTestId(`agent-update-control-${runtime.agentName}`)).toHaveCount(0);
-    const profileAction = testPage.getByRole("link", { name: "Setup Profile" });
-    const [profileActionBox, triggerBox] = await Promise.all([
-      profileAction.boundingBox(),
-      trigger.boundingBox(),
-    ]);
-    expect(profileActionBox).not.toBeNull();
-    expect(triggerBox).not.toBeNull();
-    expect(Math.abs(profileActionBox!.y - triggerBox!.y)).toBeLessThanOrEqual(8);
-    // The update trigger leads the row; "Setup Profile" follows it.
-    expect(triggerBox!.x).toBeLessThan(profileActionBox!.x);
-    expect(profileActionBox!.height).toBe(28);
-    expect(triggerBox!.height).toBe(profileActionBox!.height);
+    const menuTriggerBox = await menuTrigger.boundingBox();
+    expect(menuTriggerBox).not.toBeNull();
+    expect(menuTriggerBox!.height).toBe(28);
 
-    await trigger.click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     await expect(dialog).toBeVisible();
     const dialogBox = await settledBoundingBox(dialog);
@@ -141,10 +133,10 @@ test.describe("managed agent runtime updates", () => {
     );
     expect(documentNavigations).toBe(navigationsAfterLoad);
     await testPage.reload();
-    await expect(trigger).toBeVisible();
+    await expect(menuTrigger).toBeVisible();
     await expect(testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`)).toHaveCount(0);
     await expect(testPage.getByTestId(`agent-update-result-${runtime.agentName}`)).toHaveCount(0);
-    await trigger.click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const refreshedDialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     await expectRuntimeVersions(refreshedDialog, "0.63.0", "0.63.0");
     await expect(refreshedDialog.getByText("Up to date", { exact: true })).toBeVisible();
@@ -164,8 +156,7 @@ test.describe("managed agent runtime updates", () => {
     });
 
     await testPage.goto("/settings/agents");
-    const trigger = testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
-    await trigger.click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
 
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     await expectRuntimeVersions(dialog, "Unknown", "0.63.0");
@@ -191,13 +182,13 @@ test.describe("managed agent runtime updates", () => {
     });
 
     await testPage.goto("/settings/agents");
-    const trigger = testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
-    await expect(trigger).toBeVisible();
+    const menuTrigger = testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
+    await expect(menuTrigger).toBeVisible();
     await expect(
       testPage.getByTestId(`agent-update-available-dot-${runtime.agentName}`),
     ).toHaveCount(0);
-    await expect(trigger).toHaveAttribute("aria-label", /latest version.*unavailable/i);
-    await trigger.click();
+    await expect(menuTrigger).toHaveAccessibleName("Update Claude");
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     await expect(testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`)).toBeVisible();
     expect(runtime.postCount()).toBe(0);
   });
@@ -206,7 +197,7 @@ test.describe("managed agent runtime updates", () => {
     const runtime = await installRuntimeUpdateFixture(testPage);
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     await chooseKandevRuntimeDefault(testPage, runtime.agentName);
 
@@ -238,7 +229,7 @@ test.describe("managed agent runtime updates", () => {
     });
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
 
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     await expect(
@@ -270,7 +261,7 @@ test.describe("managed agent runtime updates", () => {
     });
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
 
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     const summary = dialog.getByTestId(`agent-update-version-summary-${runtime.agentName}`);
@@ -298,7 +289,7 @@ test.describe("managed agent runtime updates", () => {
     const runtime = await installRuntimeUpdateFixture(testPage);
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     await testPage.getByTestId(`agent-update-version-${runtime.agentName}`).click();
     await testPage
@@ -319,7 +310,7 @@ test.describe("managed agent runtime updates", () => {
     const runtime = await installRuntimeUpdateFixture(testPage, { previewDelayMs: 500 });
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     const body = dialog.getByTestId(`agent-update-dialog-body-${runtime.agentName}`);
 
@@ -358,7 +349,7 @@ test.describe("managed agent runtime updates", () => {
     });
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     const selector = testPage.getByTestId(`agent-update-version-${runtime.agentName}`);
     await expect(
@@ -415,7 +406,7 @@ test.describe("managed agent runtime updates", () => {
     });
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     await testPage.getByTestId(`agent-update-version-${runtime.agentName}`).click();
     await testPage
@@ -443,7 +434,7 @@ test.describe("managed agent runtime updates", () => {
     });
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     const retryUpdate = testPage.getByTestId(`agent-update-confirm-${runtime.agentName}`);
     await retryUpdate.click();
@@ -463,7 +454,7 @@ test.describe("managed agent runtime updates", () => {
     const runtime = await installRuntimeUpdateFixture(testPage);
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const retryUpdate = testPage.getByTestId(`agent-update-confirm-${runtime.agentName}`);
     await retryUpdate.click();
     expect(runtime.postCount()).toBe(1);
@@ -486,7 +477,7 @@ test.describe("managed agent runtime updates", () => {
     const runtime = await installRuntimeUpdateFixture(testPage);
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     await testPage.getByTestId(`agent-update-confirm-${runtime.agentName}`).click();
     await runtime.emitUpdate(
@@ -504,7 +495,7 @@ test.describe("managed agent runtime updates", () => {
     );
     runtime.setPersistedRuntimeVersion("0.63.0");
     await dialog.getByRole("button", { name: "Done", exact: true }).click();
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     await dialog.getByTestId(`agent-update-version-${runtime.agentName}`).click();
     const successOptionText = await testPage
       .getByTestId(`agent-update-version-browser-${runtime.agentName}`)
@@ -529,7 +520,7 @@ test.describe("managed agent runtime updates", () => {
     });
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     await chooseKandevRuntimeDefault(testPage, runtime.agentName);
     await testPage.getByTestId(`agent-update-confirm-${runtime.agentName}`).click();
@@ -549,7 +540,7 @@ test.describe("managed agent runtime updates", () => {
     const runtime = await installRuntimeUpdateFixture(testPage);
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     await testPage.getByTestId(`agent-update-confirm-${runtime.agentName}`).click();
     await runtime.emitUpdate(
@@ -624,7 +615,7 @@ test.describe("managed agent runtime updates", () => {
     });
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     await expect(
       dialog.getByTestId(`agent-update-current-family-${runtime.agentName}`),
@@ -724,8 +715,7 @@ test.describe("managed agent runtime updates", () => {
     });
 
     await testPage.goto("/settings/agents");
-    const trigger = testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
-    await trigger.click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     await dialog.getByTestId(`agent-update-migrate-family-${runtime.agentName}`).click();
     await testPage.getByTestId(`agent-update-confirm-${runtime.agentName}`).click();
@@ -753,7 +743,7 @@ test.describe("managed agent runtime updates", () => {
     ]);
 
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
-    await trigger.click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     await expect(
       dialog.getByTestId(`agent-update-current-family-${runtime.agentName}`),
     ).toHaveAttribute("aria-pressed", "true");

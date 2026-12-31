@@ -28,10 +28,7 @@ func (r *Repository) ListSubagentChildMessages(
 	}
 	drv := r.ro.DriverName()
 	createdKey := dialect.NormalizedMicrosecond(drv, "created_at")
-	parentExpr := dialect.JSONExtract(drv, "metadata", "parent_tool_call_id")
-	query := `SELECT ` + subagentMessageColumns + `
-		FROM task_session_messages
-		WHERE task_session_id = ? AND ` + parentExpr + ` = ?`
+	query := subagentChildMessagesQuery(drv)
 	args := []interface{}{sessionID, parentToolCallID}
 	if before != "" {
 		cursorKey, err := r.subagentChildCursorKey(ctx, sessionID, parentToolCallID, before)
@@ -58,6 +55,14 @@ func (r *Repository) ListSubagentChildMessages(
 	return scanSubagentMessageRows(rows, limit)
 }
 
+// Naming the index predicate lets both engines prove the partial index applies.
+func subagentChildMessagesQuery(drv string) string {
+	parentExpr := dialect.JSONExtract(drv, "metadata", "parent_tool_call_id")
+	return `SELECT ` + subagentMessageColumns + `
+		FROM task_session_messages
+		WHERE task_session_id = ? AND ` + parentExpr + ` = ? AND ` + parentExpr + ` IS NOT NULL`
+}
+
 // ListSubagentParentCallIDs returns the distinct launch call IDs that own at
 // least one child message inside sessionID.
 func (r *Repository) ListSubagentParentCallIDs(ctx context.Context, sessionID string) ([]string, error) {
@@ -70,7 +75,7 @@ func (r *Repository) ListSubagentParentCallIDs(ctx context.Context, sessionID st
 func subagentParentCallIDsQuery(drv string) string {
 	parentExpr := dialect.JSONExtract(drv, "metadata", "parent_tool_call_id")
 	return `SELECT DISTINCT ` + parentExpr + ` FROM task_session_messages
-		WHERE task_session_id = ? AND ` + parentExpr + ` > ''`
+		WHERE task_session_id = ? AND ` + parentExpr + ` > '' AND ` + parentExpr + ` IS NOT NULL`
 }
 
 // ListSubagentWaitingCallIDs returns the distinct call IDs that hold a request

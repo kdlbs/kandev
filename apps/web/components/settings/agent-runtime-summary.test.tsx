@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { AgentUpdateStatus } from "@/lib/api";
@@ -44,8 +44,19 @@ function openRuntimeDetails(
   status: AgentUpdateStatus,
   displayName = "Codex",
 ) {
-  render(<AgentRuntimeInfo agent={agent} displayName={displayName} status={status} />);
-  fireEvent.click(screen.getByRole("button", { name: `${displayName} runtime details` }));
+  const anchor = document.createElement("button");
+  document.body.appendChild(anchor);
+  render(
+    <AgentRuntimeInfo
+      agent={agent}
+      displayName={displayName}
+      status={status}
+      open
+      onOpenChange={() => undefined}
+      anchorRef={{ current: anchor }}
+      onCloseAutoFocus={() => undefined}
+    />,
+  );
 }
 
 // @covers AC-AGENTS-CODEX-SETTINGS-001.1
