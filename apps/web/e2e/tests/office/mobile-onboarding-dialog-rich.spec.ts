@@ -125,7 +125,8 @@ test.describe("First-run onboarding with realistic agent data — mobile", () =>
     await expect(testPage.getByText("Claude Code (Anthropic CLI)", { exact: true })).toBeVisible();
     const install = dialog.getByRole("link", { name: "Install agents" });
     await expect(install).toBeInViewport();
-    expect((await install.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    // Polled: the dialog is still scaling up when the link first appears.
+    await expect.poll(async () => (await install.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await prCapture.screenshot("tablet-empty-agent-step");
 
     await assertNoDescendantOverflowsRight(dialog, "larger viewport AI Agents");
