@@ -1,3 +1,4 @@
+/* eslint-disable no-unused-vars */
 window.registerKandevPlugin("kandev-plugin-demo", {
   initialize(registry, host) {
     const React = host.React;

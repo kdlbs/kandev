@@ -55,8 +55,6 @@ export default {
     "dist-browser-demo/**",
     "**/test-results/**",
     "**/playwright-report/**",
-    // Generated recipe bundles kept as fixtures for module mount tests.
-    "lib/plugins/__fixtures__/**",
   ],
   rules: {
     // Explicitly disabled in the ESLint configuration. Oxlint's default

@@ -39,6 +39,8 @@ const (
 	draftRequestsName  = ".requests"
 	draftRecordName    = "record.json"
 	draftCandidateName = "candidate.js"
+	draftRecipeStatus  = "status"
+	draftRecipeTasks   = "tasks"
 	draftMaxPerAuthor  = 50
 	draftMaxRevisions  = 20
 	draftMaxTitleRunes = 80
@@ -219,10 +221,10 @@ func (s *DraftStore) CreateDraft(_ context.Context, author Author, req DraftCrea
 	if err != nil {
 		return nil, err
 	}
-	spec, ok := recipeRegistry[req.Recipe]
-	if !ok {
+	if req.Recipe != draftRecipeStatus && req.Recipe != draftRecipeTasks {
 		return nil, draftValidation("recipe must be status or tasks")
 	}
+	spec := recipeRegistry[req.Recipe]
 	payloadHash := draftPayloadHash("create", title, req.Recipe)
 	s.mu.Lock()
 	defer s.mu.Unlock()

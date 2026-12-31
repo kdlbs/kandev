@@ -48,8 +48,8 @@ type recipeSpec struct {
 }
 
 var recipeRegistry = map[string]recipeSpec{
-	"status": {
-		name:                "status",
+	draftRecipeStatus: {
+		name:                draftRecipeStatus,
 		dts:                 statusRecipeDTS,
 		starter:             statusRecipeStarter,
 		version:             statusRecipeVersion,
@@ -58,8 +58,8 @@ var recipeRegistry = map[string]recipeSpec{
 		missingFrameMessage: "The view must render StatusFrame",
 		moduleTemplate:      recipeModuleTemplate,
 	},
-	"tasks": {
-		name:                "tasks",
+	draftRecipeTasks: {
+		name:                draftRecipeTasks,
 		dts:                 tasksRecipeDTS,
 		starter:             tasksRecipeStarter,
 		version:             tasksRecipeVersion,
@@ -86,7 +86,8 @@ func mustTasksRecipeFile(name string) []byte {
 	return data
 }
 
-const recipeTasksModuleTemplate = `window.registerKandevPlugin(%s, {
+const recipeTasksModuleTemplate = `/* eslint-disable no-unused-vars */
+window.registerKandevPlugin(%s, {
   initialize(registry, host) {
     const React = host.React;
     const { Card, CardHeader, CardTitle, CardContent, Badge, Action, TaskList, TaskRow, Columns, Column } = host.ui;

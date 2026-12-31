@@ -638,6 +638,9 @@ func TestRecipeTasksModuleFixtureMatchesTemplate(t *testing.T) {
 		t.Fatalf("read tasks module fixture: %v", err)
 	}
 	module := string(data)
+	if !strings.HasPrefix(module, "/* eslint-disable no-unused-vars */\n") {
+		t.Errorf("tasks module fixture must start with the lint pragma")
+	}
 	for _, want := range []string{
 		`window.registerKandevPlugin("kandev-plugin-demo", {`,
 		"const React = host.React;",
