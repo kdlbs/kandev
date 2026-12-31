@@ -81,6 +81,10 @@ the previous token and generation stay authoritative. Explicit context continuat
 fresh still create a new generation.
 Delivery: [Context reset native rebind](../../../plans/context-reset-native-rebind/plan.md).
 
+The same rebind applies when a workflow endpoint bind must replace a conversation that
+[never received a prompt](../../tasks/system-design/workflow-endpoint-reattachment.md#conversations-that-never-received-a-prompt).
+This is not a context continuation, because the replaced conversation has no content.
+
 For AC-AGENTS-HARNESS-SESSION-CONTINUITY-001.3, the generation and the executor
 can have different prior identifiers after resume. Under the session lifecycle
 lock and cancellation guard, capture the committed generation and its native ID

@@ -182,18 +182,21 @@ type NewSessionResponse struct {
 	ModelState          *streams.SessionModelState `json:"model_state,omitempty"`
 	AttachmentAttemptID string                     `json:"attachment_attempt_id,omitempty"`
 	Error               string                     `json:"error,omitempty"`
+	// WorkflowEndpointConnected is set only when the request required proof.
+	WorkflowEndpointConnected bool `json:"workflow_endpoint_connected,omitempty"`
 }
 
 // createSessionRequest sends a session creation request and parses the response.
 // Used by both NewSession and ResetSession which share the same payload/response format.
 func (c *Client) createSessionRequest(ctx context.Context, action, cwd string, mcpServers []types.McpServer, additionalDirectories []string) (NewSessionResponse, error) {
 	payload := struct {
-		Cwd                   string                       `json:"cwd"`
-		McpServers            []types.McpServer            `json:"mcp_servers,omitempty"`
-		WorkflowInvocationID  string                       `json:"workflow_invocation_id,omitempty"`
-		AdditionalDirectories []string                     `json:"additional_directories,omitempty"`
-		MCPResolution         []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
-	}{Cwd: cwd, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), AdditionalDirectories: additionalDirectories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
+		Cwd                              string                       `json:"cwd"`
+		McpServers                       []types.McpServer            `json:"mcp_servers,omitempty"`
+		WorkflowInvocationID             string                       `json:"workflow_invocation_id,omitempty"`
+		RequireWorkflowEndpointConnected bool                         `json:"require_workflow_endpoint_connected,omitempty"`
+		AdditionalDirectories            []string                     `json:"additional_directories,omitempty"`
+		MCPResolution                    []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
+	}{Cwd: cwd, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), RequireWorkflowEndpointConnected: streams.WorkflowEndpointHandshakeRequiredFromContext(ctx), AdditionalDirectories: additionalDirectories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
 
 	c.setLastSessionModelState(nil)
 	resp, err := c.sendStreamRequest(ctx, action, payload)

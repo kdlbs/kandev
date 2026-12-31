@@ -191,6 +191,8 @@ type InitializeResult struct {
 	// WorkflowEndpointUnverified reports that the conversation loaded, but the
 	// agent did not connect to the required workflow endpoint.
 	WorkflowEndpointUnverified bool
+	// Created reports that SessionID is a new conversation, not a restored one.
+	Created bool
 }
 
 // InitializeSession initializes an ACP session with the agent.
@@ -376,6 +378,7 @@ func (sm *SessionManager) initializeSessionWithSettingsPolicy(
 
 	result.SessionID = sessionID.SessionID
 	result.WorkflowEndpointUnverified = sessionID.WorkflowEndpointUnverified
+	result.Created = sessionID.Created
 	result.AttachmentAttemptID = sessionID.AttachmentAttemptID
 	return result, nil
 }
@@ -428,6 +431,7 @@ type sessionMCPResult struct {
 	SessionID                  string
 	AttachmentAttemptID        string
 	WorkflowEndpointUnverified bool
+	Created                    bool
 }
 
 // createOrLoadSession creates a new session or loads an existing one based on agent config.
@@ -645,7 +649,11 @@ func (sm *SessionManager) createNewSession(
 		zap.String("agent_type", agentConfig.ID()),
 		zap.String("session_id", response.SessionID))
 
-	return sessionMCPResult{SessionID: response.SessionID, AttachmentAttemptID: response.AttachmentAttemptID}, nil
+	return sessionMCPResult{
+		SessionID: response.SessionID, AttachmentAttemptID: response.AttachmentAttemptID, Created: true,
+		WorkflowEndpointUnverified: streams.WorkflowEndpointHandshakeRequiredFromContext(ctx) &&
+			!response.WorkflowEndpointConnected,
+	}, nil
 }
 
 // InitializeAndPrompt performs full ACP session initialization and sends the initial prompt.
@@ -768,7 +776,11 @@ func (sm *SessionManager) initializeAndPromptWithLayers(
 	execution.acceptStartupModelNoticeOrigin(noticeToken, result.AttachmentAttemptID)
 	startModelPolicy = strictAuggieTaskStartModelPolicy(startModelPolicy, execution, agentConfig)
 
-	execution.setACPSessionID(result.SessionID)
+	if result.Created {
+		execution.setCreatedACPSessionID(result.SessionID)
+	} else {
+		execution.setACPSessionID(result.SessionID)
+	}
 	for _, accepted := range setupAccepted {
 		accepted(result.AttachmentAttemptID)
 	}
@@ -3019,6 +3031,8 @@ func (sm *SessionManager) callAgentctlPrompt(
 	if client == nil {
 		return &agentctl.RequestNotSentError{Err: fmt.Errorf("execution %q has no agentctl client", execution.ID)}
 	}
+	// An unknown outcome may still have reached the provider.
+	execution.markACPSessionPrompted()
 	if steer {
 		if submissionID != "" {
 			err = client.PromptSteerWithSubmissionID(ctx, prompt, attachments, promptGeneration, submissionID)

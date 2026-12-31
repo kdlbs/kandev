@@ -9222,7 +9222,7 @@ func (s *Service) bindPromptTurnID(ctx context.Context, session *models.TaskSess
 	if err != nil {
 		return fmt.Errorf("load prompt turn before dispatch: %w", err)
 	}
-	if err := executor.BindWorkflowInvocationForTurn(ctx, s.agentManager, session.AgentExecutionID, turn); err != nil {
+	if err := s.bindWorkflowInvocationCommittingIdentity(ctx, session, turn); err != nil {
 		return fmt.Errorf("bind workflow invocation endpoint: %w", err)
 	}
 	return nil

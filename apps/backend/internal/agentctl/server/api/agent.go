@@ -77,11 +77,12 @@ type DurableDeliveryInfo struct {
 
 // NewSessionRequest is a request to create a new ACP session
 type NewSessionRequest struct {
-	MCPResolution         []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
-	Cwd                   string                       `json:"cwd"` // Working directory for the session
-	McpServers            []types.McpServer            `json:"mcp_servers,omitempty"`
-	WorkflowInvocationID  string                       `json:"workflow_invocation_id,omitempty"`
-	AdditionalDirectories []string                     `json:"additional_directories,omitempty"`
+	MCPResolution                    []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
+	Cwd                              string                       `json:"cwd"` // Working directory for the session
+	McpServers                       []types.McpServer            `json:"mcp_servers,omitempty"`
+	WorkflowInvocationID             string                       `json:"workflow_invocation_id,omitempty"`
+	RequireWorkflowEndpointConnected bool                         `json:"require_workflow_endpoint_connected,omitempty"`
+	AdditionalDirectories            []string                     `json:"additional_directories,omitempty"`
 }
 
 // NewSessionResponse is the response to a new session call
@@ -91,6 +92,8 @@ type NewSessionResponse struct {
 	ModelState          *streams.SessionModelState `json:"model_state,omitempty"`
 	AttachmentAttemptID string                     `json:"attachment_attempt_id,omitempty"`
 	Error               string                     `json:"error,omitempty"`
+	// WorkflowEndpointConnected is set only when the request required proof.
+	WorkflowEndpointConnected bool `json:"workflow_endpoint_connected,omitempty"`
 }
 
 // LoadSessionRequest is a request to load an existing ACP session
@@ -1223,10 +1226,26 @@ func mcpAttachmentEvidence(
 	}
 }
 
+// awaitWorkflowEndpoint reports, within a bounded wait, whether the provider
+// connected to the turn's completion endpoint.
+func (s *Server) awaitWorkflowEndpoint(ctx context.Context, turnID string) bool {
+	if s.mcpServer == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, workflowEndpointHandshakeTimeout)
+	defer cancel()
+	return s.mcpServer.WaitForWorkflowInvocationConnected(ctx, turnID)
+}
+
 func (s *Server) handleWSNewSession(ctx context.Context, msg *ws.Message) *ws.Message {
 	var req NewSessionRequest
 	if err := msg.ParsePayload(&req); err != nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "invalid request: "+err.Error(), nil)
+		return resp
+	}
+
+	if req.RequireWorkflowEndpointConnected && req.WorkflowInvocationID == "" {
+		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "workflow_invocation_id is required for endpoint verification", nil)
 		return resp
 	}
 
@@ -1279,12 +1298,17 @@ func (s *Server) handleWSNewSession(ctx context.Context, msg *ws.Message) *ws.Me
 		return resp
 	}
 
+	workflowEndpointConnected := req.RequireWorkflowEndpointConnected &&
+		s.awaitWorkflowEndpoint(ctx, req.WorkflowInvocationID)
+
 	s.procMgr.SyncOpenCodePluginSession(agentAdapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, NewSessionResponse{
 		Success:             true,
 		SessionID:           sessionID,
 		ModelState:          sessionModelState(agentAdapter),
 		AttachmentAttemptID: attachmentContext.Attempt.AttemptID,
+
+		WorkflowEndpointConnected: workflowEndpointConnected,
 	})
 	return resp
 }
@@ -1379,12 +1403,8 @@ func (s *Server) handleWSLoadSession(ctx context.Context, msg *ws.Message) *ws.M
 		return resp
 	}
 	s.finishMCPAttachmentAttempt(ctx, agentAdapter, attachmentContext.Attempt.AttemptID, mcpServers, nil)
-	workflowEndpointConnected := false
-	if req.RequireWorkflowEndpointConnected && s.mcpServer != nil {
-		handshakeCtx, handshakeCancel := context.WithTimeout(ctx, workflowEndpointHandshakeTimeout)
-		workflowEndpointConnected = s.mcpServer.WaitForWorkflowInvocationConnected(handshakeCtx, req.WorkflowInvocationID)
-		handshakeCancel()
-	}
+	workflowEndpointConnected := req.RequireWorkflowEndpointConnected &&
+		s.awaitWorkflowEndpoint(ctx, req.WorkflowInvocationID)
 
 	s.procMgr.SyncOpenCodePluginSession(agentAdapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, LoadSessionResponse{

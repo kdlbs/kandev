@@ -235,6 +235,12 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 	if err != nil {
 		return err
 	}
+	// A new process may be unable to load a conversation that was never prompted,
+	// so it is replaced instead. Its identity changes, which the caller must allow.
+	replace := freshTransport && execution.isACPSessionUnprompted() && requiredNativeConversationID(ctx) == ""
+	if replace && !UnpromptedConversationReplacementAllowed(ctx) {
+		return errors.New("unprompted conversation replacement requires a committable native identity")
+	}
 	// Reattaching applies saved settings strictly. A conversation recovered
 	// without those settings must keep its provider's choices until relaunch.
 	if execution.sessionSettingsProjectionPolicy() == SessionSettingsPolicyProviderRestored {
@@ -260,7 +266,7 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 	}
 	if freshTransport {
 		return m.rebindWorkflowInvocationOnFreshTransport(
-			ctx, client, execution, acpSessionID, agentConfig, operation, runtimeConfig, turnID,
+			ctx, client, execution, acpSessionID, agentConfig, operation, runtimeConfig, turnID, replace,
 		)
 	}
 	attachCtx := streams.WithWorkflowInvocationID(operation.context(ctx), turnID)
@@ -343,6 +349,7 @@ func (m *Manager) rebindWorkflowInvocationOnFreshTransport(
 	operation *preparedMCPOperation,
 	runtimeConfig models.SessionRuntimeConfig,
 	turnID string,
+	replace bool,
 ) error {
 	if m.sessionManager == nil {
 		return errors.New("workflow invocation reattachment requires session management")
@@ -384,12 +391,17 @@ func (m *Manager) rebindWorkflowInvocationOnFreshTransport(
 		m.setFreshTransportFailureStatus(ctx, execution.ID)
 		return fmt.Errorf("fresh agent transport not ready: %w", err)
 	}
+	loadID := acpSessionID
+	if replace {
+		loadID = ""
+		_ = m.executionStore.WithLock(execution.ID, func(exec *AgentExecution) { exec.SetModelState(nil) })
+	}
 	attachCtx := streams.WithWorkflowInvocationID(operation.context(ctx), turnID)
 	if !client.SupportsSessionResume() {
 		attachCtx = streams.WithWorkflowEndpointHandshakeRequired(attachCtx)
 	}
 	result, err := m.sessionManager.InitializeSessionWithSettingsPolicyAndDirectories(
-		attachCtx, execution, client, preparation.agentConfig, acpSessionID,
+		attachCtx, execution, client, preparation.agentConfig, loadID,
 		execution.WorkspacePath, operation.servers, SessionSettingsPolicyStrict,
 		execution.ProjectWritableRoots,
 	)
@@ -398,7 +410,13 @@ func (m *Manager) rebindWorkflowInvocationOnFreshTransport(
 		m.setFreshTransportFailureStatus(ctx, execution.ID)
 		return fmt.Errorf("reattach workflow completion endpoint on fresh transport: %w", err)
 	}
-	if result.SessionID != acpSessionID {
+	if replace {
+		if err := m.adoptReplacementConversation(ctx, execution, result.SessionID, runtimeConfig); err != nil {
+			m.setFreshTransportFailureStatus(ctx, execution.ID)
+			return err
+		}
+		acpSessionID = result.SessionID
+	} else if result.SessionID != acpSessionID {
 		m.updateExecutionError(execution.ID, "fresh transport resume changed the native conversation identity")
 		m.setFreshTransportFailureStatus(ctx, execution.ID)
 		return fmt.Errorf("fresh transport resume replaced native conversation %q with %q", acpSessionID, result.SessionID)
@@ -412,6 +430,27 @@ func (m *Manager) rebindWorkflowInvocationOnFreshTransport(
 		return &WorkflowEndpointUnattachedError{Reason: models.WorkflowEndpointReasonUnverified}
 	}
 	execution.markWorkflowInvocationAttached(turnID)
+	return nil
+}
+
+// adoptReplacementConversation publishes the conversation that replaced an
+// unprompted one and waits for its model catalog, which the runtime
+// configuration restore consults.
+func (m *Manager) adoptReplacementConversation(
+	ctx context.Context,
+	execution *AgentExecution,
+	sessionID string,
+	runtimeConfig models.SessionRuntimeConfig,
+) error {
+	if sessionID == "" {
+		m.updateExecutionError(execution.ID, "replacement conversation returned an empty session ID")
+		return errors.New("replacement conversation returned an empty session ID")
+	}
+	execution.setCreatedACPSessionID(sessionID)
+	if !cacheFreshSessionModelState(execution) &&
+		(runtimeConfig.Model != "" || len(runtimeConfig.ConfigOptions) > 0) {
+		waitForFreshSessionModelState(ctx, m.logger, execution)
+	}
 	return nil
 }
 
