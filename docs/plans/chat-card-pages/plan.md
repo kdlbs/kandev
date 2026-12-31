@@ -30,7 +30,7 @@ A second place to show an existing card. No new recipe, data access, approval, p
 
 ## Work orders
 
-- [ ] [Task 01 · Page state and agent tool](task-01-journal-and-tool.md)
+- [x] [Task 01 · Page state and agent tool](task-01-journal-and-tool.md)
 - [ ] [Task 02 · Page, sidebar entry and menus](task-02-page-and-entry.md)
 
 ## Verification results
