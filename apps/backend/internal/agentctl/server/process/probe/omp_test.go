@@ -33,7 +33,7 @@ func ompWorkloadCases(turnStart time.Time) []ompWorkloadCase {
 	pythonArgs := []string{"python3", "-u", "/tmp/omp-python-runner-a1b2/runner-c3d4.py"}
 	evalArgs := []string{"/opt/omp", "__omp_worker_js_eval_process"}
 	daemonArgs := []string{"/opt/omp", "__omp_worker_daemon"}
-	python := ompProcess(200, testAgentPID, 20, "python3", turnStart.Add(time.Second))
+	python := ompProcess(200, testAgentPID, 200, "python3", turnStart.Add(time.Second))
 	eval := ompProcess(201, testAgentPID, 201, "omp", turnStart.Add(time.Second))
 	daemon := ompProcess(202, 1, 202, "omp daemon", turnStart.Add(time.Second))
 	return []ompWorkloadCase{
@@ -45,6 +45,7 @@ func ompWorkloadCases(turnStart time.Time) []ompWorkloadCase {
 		{name: "lookalike eval command", processes: []processInfo{ompProcess(211, testAgentPID, 211, "omp", turnStart)}, commandLine: map[int][]string{211: []string{"/opt/other-omp", "__omp_worker_js_eval_process"}}, want: ResultLive},
 		{name: "eval below another child", processes: []processInfo{ompProcess(205, testAgentPID, 30, "launcher", turnStart.Add(-time.Minute)), ompProcess(206, 205, 206, "omp", turnStart)}, commandLine: map[int][]string{206: evalArgs}, want: ResultLive},
 		{name: "child of helper", processes: []processInfo{python, ompProcess(207, python.PID, 207, "sleep", turnStart)}, commandLine: map[int][]string{200: pythonArgs, 207: []string{"sleep", "90"}}, want: ResultLive},
+		{name: "reparented Python process-group member", processes: []processInfo{python, ompProcess(212, 1, python.PGID, "sleep", turnStart.Add(time.Second))}, commandLine: map[int][]string{200: pythonArgs}, want: ResultLive},
 		{name: "reparented eval process-group member", processes: []processInfo{eval, ompProcess(208, 1, eval.PGID, "sleep", turnStart.Add(-time.Minute))}, commandLine: map[int][]string{201: evalArgs}, want: ResultLive},
 		{name: "marked daemon service", processes: []processInfo{daemon, ompProcess(209, daemon.PID, 209, "bash", turnStart)}, commandLine: map[int][]string{202: daemonArgs, 209: []string{"bash", "-lc", "sleep 90"}}, owners: map[int]string{209: ompTestOwner}, datums: map[int]int64{209: 209}, want: ResultLive},
 		{name: "unreadable helper arguments", processes: []processInfo{ompProcess(210, testAgentPID, 210, "omp", turnStart)}, commandErr: map[int]error{210: errors.New("arguments unreadable")}, want: ResultLive},

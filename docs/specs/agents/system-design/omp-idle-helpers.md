@@ -36,8 +36,8 @@ The rule applies only to sessions of the OMP agent, on Linux and macOS.
 ## Work that still counts
 
 - Descendants of a helper count, as do all other processes in the activity window.
-- Each eval process leads its own process group. Every other live member of that group counts, even after it
-  leaves the process tree. OMP removes the workload marker from the Python environment, so the marker scan
+- The Python runner and the JavaScript eval process each lead their own process group. Every other live member
+  of that group counts, even after it leaves the process tree. OMP removes the workload marker from the Python environment, so the marker scan
   cannot find such a process.
 - The daemon starts a service with the environment of the session that requested it. The marker scan
   attributes the service to that session and not to the session that started the daemon.

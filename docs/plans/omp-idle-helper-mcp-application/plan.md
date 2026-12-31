@@ -94,7 +94,13 @@ receipts. The native test proves the provider path that those fixtures replace.
 
 Implementation is complete. Focused process and probe tests, the native OMP 19.8.14 conformance test, changed-file
 Go lint, Darwin and Windows probe vet, and a Darwin process-package test build passed. Native OMP execution used
-Linux amd64 and Python 3.13. Broad backend suites remain with CI. The table below records the temporary prototype
+Linux amd64 and Python 3.13. Broad backend suites remain with CI.
+
+Review found that a command which a Python cell sent to the background, and which left the process tree, did not
+defer the change. The probe now checks the process group of the Python runner as it does for the JavaScript eval
+process. `TestOMPWorkloads` and the native test cover it, and the change applies after that command ends.
+
+The table below records the temporary prototype
 measurements that guided implementation.
 
 Through agentctl with the real binary:

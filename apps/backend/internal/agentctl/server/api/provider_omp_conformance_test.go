@@ -54,6 +54,7 @@ func TestProviderReplacementOMP(t *testing.T) {
 		{marker: "OMP_CONFORMANCE_PY", tool: "eval", arguments: map[string]any{"language": "py", "code": "from pathlib import Path\nPath('omp-conformance-python').write_text('ok')", "title": "python conformance"}},
 		{marker: "OMP_CONFORMANCE_JS", tool: "eval", arguments: map[string]any{"language": "js", "code": "await Bun.write('omp-conformance-javascript', 'ok')", "title": "javascript conformance"}},
 		{marker: "OMP_CONFORMANCE_BASH", tool: "bash", arguments: map[string]any{"command": "printf 'ok' > omp-conformance-bash"}},
+		{marker: "OMP_CONFORMANCE_DETACHED", tool: "eval", arguments: map[string]any{"language": "py", "code": "import os\nos.system('sleep 90 & echo $! > omp-conformance-detached')", "title": "background command"}},
 		{marker: "OMP_CONFORMANCE_SERVICE", tool: "bash", arguments: map[string]any{"command": "sleep 90", "name": "kandev-mcp-conformance-service"}},
 	}
 	model.setActions(actions)
@@ -106,20 +107,37 @@ func TestProviderReplacementOMP(t *testing.T) {
 		applyOMPConformancePackages(t, s, nativeID, "after-"+strings.ToLower(strings.TrimPrefix(action.marker, "OMP_CONFORMANCE_")), action.marker, p.PackageDiagnostics, p.PackageConfiguration, model)
 	}
 
-	service := actions[3]
-	require.NoError(t, s.procMgr.GetAdapter().Prompt(t.Context(), service.marker+": start the named service and answer.", nil, 4))
+	detached := actions[3]
+	require.NoError(t, s.procMgr.GetAdapter().Prompt(t.Context(), detached.marker+": start the background command and answer.", nil, 4))
+	after = awaitConformanceTurn(t, s, after)
+	pidText, err := os.ReadFile(filepath.Join(s.cfg.WorkDir, "omp-conformance-detached"))
+	require.NoError(t, err)
+	pid, err := strconv.Atoi(strings.TrimSpace(string(pidText)))
+	require.NoError(t, err)
+	command, err := os.FindProcess(pid)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = command.Kill() })
+	requireOMPReplacementBlocked(t, s, nativeID, "omp-detached-command")
+	require.NoError(t, command.Kill(), "the background command must outlive the check")
+	applyOMPConformancePackages(t, s, nativeID, "after-detached", detached.marker, p.PackageConfiguration, p.PackageDiagnostics, model)
+
+	service := actions[4]
+	require.NoError(t, s.procMgr.GetAdapter().Prompt(t.Context(), service.marker+": start the named service and answer.", nil, 5))
 	_ = awaitConformanceTurn(t, s, after)
+	requireOMPReplacementBlocked(t, s, nativeID, "omp-named-service")
+}
+
+// requireOMPReplacementBlocked first waits out the interval in which a finished
+// turn has not settled yet, so that only live work can reject the replacement.
+func requireOMPReplacementBlocked(t *testing.T, s *Server, nativeID, operation string) {
+	t.Helper()
+	time.Sleep(2 * time.Second)
 	source, err := s.procMgr.ProviderReplacementSource()
 	require.NoError(t, err)
 	require.Equal(t, nativeID, source.NativeSessionID)
-	var settlementErr error
-	require.Eventually(t, func() bool {
-		settlementErr = s.verifyProviderReplacementSource(t.Context(), source)
-		return settlementErr != nil
-	}, 8*time.Second, 100*time.Millisecond, "the named service must keep the provider unsettled")
-	require.ErrorContains(t, settlementErr, "provider background work has not settled")
+	require.ErrorContains(t, s.verifyProviderReplacementSource(t.Context(), source), "provider background work has not settled")
 	generation := s.procMgr.ProcessGeneration()
-	replacementControlRequest(t, s, types.ProviderReplacementRequest{Action: "prepare", OperationID: "omp-named-service", Source: source}, http.StatusConflict)
+	replacementControlRequest(t, s, types.ProviderReplacementRequest{Action: "prepare", OperationID: operation, Source: source}, http.StatusConflict)
 	require.Equal(t, generation, s.procMgr.ProcessGeneration())
 	require.Equal(t, nativeID, s.procMgr.GetSessionID())
 }

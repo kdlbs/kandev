@@ -48,7 +48,7 @@ turns. Commands and services started through them still defer an MCP package cha
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/agentctl/server/process/probe/omp.go","apps/backend/internal/agentctl/server/process/probe/omp_test.go","apps/backend/internal/agentctl/server/process/probe/provider.go","apps/backend/internal/agentctl/server/process/probe/provider_test.go","apps/backend/internal/agentctl/server/process/probe/probe.go","apps/backend/internal/agentctl/server/process/provider_workloads.go","apps/backend/internal/agentctl/server/process/provider_workloads_linux.go","apps/backend/internal/agentctl/server/process/provider_workloads_common.go","apps/backend/internal/agentctl/server/process/provider_environment.go","apps/backend/internal/agentctl/server/api/provider_omp_conformance_test.go","apps/backend/internal/agentctl/server/api/provider_conformance_test.go","apps/backend/internal/agentctl/server/api/provider_native_peer_test.go","docs/public/agents-and-profiles.md"],"scenarios":[{"id":"helper-shapes","ac":["AC-AGENTS-MCP-APPLY-001.6","AC-AGENTS-MCP-APPLY-001.9"],"owner":"02-idle-helpers","setup":"Build process tables with each helper, lookalikes, children, a reparented group member, a daemon service and unreadable arguments","action":"Probe with the recorded settlement start","expected":"Only exact idle helpers settle and every other in-window process is live","check":"TestOMPWorkloads table cases","surfaces":[],"risk":"high","cadence":"early"},{"id":"native-omp","ac":["AC-AGENTS-MCP-APPLY-001.2","AC-AGENTS-MCP-APPLY-001.3","AC-AGENTS-MCP-APPLY-001.7","AC-AGENTS-MCP-APPLY-001.9"],"owner":"02-idle-helpers","setup":"Start real OMP in an isolated home with v2 preferred, tool approvals off and a scripted local model, then complete one Python, JavaScript or bash call","action":"Replace the MCP packages, and repeat after a cell and a named service that leave a command running","expected":"Idle sessions resume the same conversation with no extra session prompt and running commands keep blocking","check":"TestProviderReplacementOMP with KANDEV_OMP_MCP_CONFORMANCE_BIN set, a skipped run is not proof","prerequisites":["OMP 19.8.14 native binary","Python 3.8 or later"],"surfaces":[]}]}
+{"version":1,"inputs":["apps/backend/internal/agentctl/server/process/probe/omp.go","apps/backend/internal/agentctl/server/process/probe/omp_test.go","apps/backend/internal/agentctl/server/process/probe/provider.go","apps/backend/internal/agentctl/server/process/probe/provider_test.go","apps/backend/internal/agentctl/server/process/probe/probe.go","apps/backend/internal/agentctl/server/process/provider_workloads.go","apps/backend/internal/agentctl/server/process/provider_workloads_linux.go","apps/backend/internal/agentctl/server/process/provider_workloads_common.go","apps/backend/internal/agentctl/server/process/provider_environment.go","apps/backend/internal/agentctl/server/api/provider_omp_conformance_test.go","apps/backend/internal/agentctl/server/api/provider_conformance_test.go","apps/backend/internal/agentctl/server/api/provider_native_peer_test.go","docs/public/agents-and-profiles.md",".changelog/pr-6566.json"],"scenarios":[{"id":"helper-shapes","ac":["AC-AGENTS-MCP-APPLY-001.6","AC-AGENTS-MCP-APPLY-001.9"],"owner":"02-idle-helpers","setup":"Build process tables with each helper, lookalikes, children, a reparented group member, a daemon service and unreadable arguments","action":"Probe with the recorded settlement start","expected":"Only exact idle helpers settle and every other in-window process is live","check":"TestOMPWorkloads table cases","surfaces":[],"risk":"high","cadence":"early"},{"id":"native-omp","ac":["AC-AGENTS-MCP-APPLY-001.2","AC-AGENTS-MCP-APPLY-001.3","AC-AGENTS-MCP-APPLY-001.7","AC-AGENTS-MCP-APPLY-001.9"],"owner":"02-idle-helpers","setup":"Start real OMP in an isolated home with v2 preferred, tool approvals off and a scripted local model, then complete one Python, JavaScript or bash call","action":"Replace the MCP packages, and repeat after a cell and a named service that leave a command running","expected":"Idle sessions resume the same conversation with no extra session prompt and running commands keep blocking","check":"TestProviderReplacementOMP with KANDEV_OMP_MCP_CONFORMANCE_BIN set, a skipped run is not proof","prerequisites":["OMP 19.8.14 native binary","Python 3.8 or later"],"surfaces":[]}]}
 ```
 
 ## Verification
@@ -123,6 +123,36 @@ blocking native cases expose it. Set `KANDEV_OMP_MCP_CONFORMANCE_BIN` to a verif
     "observed": "With verified OMP 19.8.14 and Python 3.13, the native test selected ACP v1 after v2 preference, applied package changes after Python, JavaScript and Bash calls, retained the same session and prompt history, and rejected replacement while a named service was live. The API provider replacement suite passed.",
     "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/native-omp-focused.txt", "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/native-omp.txt"],
     "sha256": {"/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/native-omp-focused.txt": "88ac28fc2522d7dbe8e780a95d5488eb1abaf29e84b1de7c543b9773219cc7d2", "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/native-omp.txt": "2f92e29c03dee2cf0f5d87bfd7604d1ffe39cc1eb6029a72b5555b225fc89005"},
+    "verdict": "pass"
+  },
+  {
+    "id": "helper-shapes",
+    "attempt": 2,
+    "revision": "f121e7c8b0+dirty",
+    "digest": "6b8ec54b5c2586864c183648a751867b89940028e1f1d2dada22cf6a364aec69",
+    "observed": "All table cases passed. The new reparented Python process-group case returned settled before the correction and live after it.",
+    "resolution": "The probe also treats live members of the Python runner process group as provider work.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/review/helper-shapes-2.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/review/helper-shapes-2.txt": "7c2e8a2ab8a8e4c0bc76262d4db3aa14a31f07894e47897fd662ce76246eb074"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "native-omp",
+    "attempt": 2,
+    "revision": "f121e7c8b0+dirty",
+    "digest": "6b8ec54b5c2586864c183648a751867b89940028e1f1d2dada22cf6a364aec69",
+    "observed": "Three consecutive runs with verified OMP 19.8.14 passed. A background command from a Python cell and a named service each rejected replacement, and the change applied after the background command ended.",
+    "resolution": "The probe also treats live members of the Python runner process group as provider work.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/review/native-omp-2.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/review/native-omp-2.txt": "038c8912d911527e8a025b654eb919e1048c7e62d5ea6b8cde0eb9092aaf4343"
+    },
     "verdict": "pass"
   }
 ]

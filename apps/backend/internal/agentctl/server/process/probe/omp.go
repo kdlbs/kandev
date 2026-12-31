@@ -84,9 +84,7 @@ func ompHelperProcesses(table []processInfo, root processInfo, command []string,
 			continue
 		}
 		switch {
-		case process.PPID == root.PID && ompPythonRunner(args):
-			helpers[process.PID] = true
-		case process.PPID == root.PID && ompWorkerCommand(args, command, ompJSEvalWorker):
+		case process.PPID == root.PID && (ompPythonRunner(args) || ompWorkerCommand(args, command, ompJSEvalWorker)):
 			helpers[process.PID] = true
 			if process.PGID > 0 && process.PGID != root.PGID {
 				evalGroups[process.PGID] = true
