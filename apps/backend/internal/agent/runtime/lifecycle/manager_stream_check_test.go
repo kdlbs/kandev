@@ -184,7 +184,9 @@ func TestStreamCheckSkipsIneligibleExecutions(t *testing.T) {
 	attached.TaskID = "stream-check-task-attached"
 	attached.SessionID = "stream-check-session-attached"
 	require.NoError(t, manager.executionStore.Add(attached))
-	require.Equal(t, 1, attachedPeer.connectionCount())
+	require.Eventually(t, func() bool {
+		return attachedPeer.connectionCount() == 1
+	}, time.Second, time.Millisecond, "the attached stream must be accepted before the check")
 
 	pendingClient, pendingStatusCalls := newPendingUpdatesDialPeer(t)
 	pending := newRecoveryTestExecution(peer)
