@@ -94,6 +94,7 @@ func TestRecipeCheckBuildsModuleAndVersions(t *testing.T) {
 		"function MyAgent({ openChat }) {",
 		`registry.registerRoute("/plugins/kandev-plugin-demo", function PluginView() {`,
 		"React.createElement(MyAgent, { openChat })",
+		"}, import.meta.url);",
 	} {
 		if !strings.Contains(module, want) {
 			t.Errorf("module missing %q:\n%s", want, module)

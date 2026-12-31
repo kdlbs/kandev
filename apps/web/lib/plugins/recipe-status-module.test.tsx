@@ -15,16 +15,29 @@ const READY_STATUS: PluginDataStatus = { agentLabel: "Claude", state: "WAITING_F
 
 type RegisteredPlugin = { initialize(registry: unknown, host: unknown): void };
 type StatusSnapshot = PluginDataSnapshot<PluginDataStatus | null>;
+type RegisterWindow = Window & {
+  registerKandevPlugin?: (id: string, plugin: RegisteredPlugin, moduleUrl?: string) => void;
+};
+let moduleInstance = 0;
 
-function loadRegisteredPlugin(): RegisteredPlugin {
+async function loadRegisteredPlugin(): Promise<RegisteredPlugin> {
   let registered: RegisteredPlugin | undefined;
-  const win = {
-    registerKandevPlugin: (id: string, plugin: RegisteredPlugin) => {
-      expect(id).toBe(PLUGIN_ID);
-      registered = plugin;
-    },
+  let registeredUrl = "";
+  const target = window as RegisterWindow;
+  const previous = target.registerKandevPlugin;
+  const source = `${MODULE_SOURCE}\n// evaluation ${++moduleInstance}`;
+  const url = `data:text/javascript;base64,${Buffer.from(source, "utf8").toString("base64")}`;
+  target.registerKandevPlugin = (id, plugin, moduleUrl) => {
+    expect(id).toBe(PLUGIN_ID);
+    registeredUrl = moduleUrl ?? "";
+    registered = plugin;
   };
-  new Function("window", MODULE_SOURCE)(win);
+  try {
+    await import(/* @vite-ignore */ url);
+  } finally {
+    target.registerKandevPlugin = previous;
+  }
+  expect(registeredUrl).toBe(url);
   if (!registered) throw new Error("module did not register a plugin");
   return registered;
 }
@@ -60,8 +73,8 @@ function stubHost(snapshot: StatusSnapshot) {
   return { host, openChat, selectedAgent };
 }
 
-function mountGeneratedRoute(snapshot: StatusSnapshot) {
-  const plugin = loadRegisteredPlugin();
+async function mountGeneratedRoute(snapshot: StatusSnapshot) {
+  const plugin = await loadRegisteredPlugin();
   const { host, openChat, selectedAgent } = stubHost(snapshot);
   const registerRoute = vi.fn();
   plugin.initialize({ registerRoute }, host);
@@ -78,8 +91,8 @@ afterEach(() => {
 });
 
 describe("generated recipe module", () => {
-  it("renders the status card and opens chat from the Action", () => {
-    const { Component, openChat, selectedAgent } = mountGeneratedRoute({
+  it("renders the status card and opens chat from the Action", async () => {
+    const { Component, openChat, selectedAgent } = await mountGeneratedRoute({
       kind: "ready",
       value: READY_STATUS,
     });
@@ -96,8 +109,8 @@ describe("generated recipe module", () => {
     expect(selectedAgent).toHaveBeenCalledTimes(1);
   });
 
-  it("starts a chat from the empty state through the generated frame", () => {
-    const { Component, openChat } = mountGeneratedRoute({ kind: "ready", value: null });
+  it("starts a chat from the empty state through the generated frame", async () => {
+    const { Component, openChat } = await mountGeneratedRoute({ kind: "ready", value: null });
     render(<Component />);
 
     expect(screen.getByText("No chat selected")).not.toBeNull();

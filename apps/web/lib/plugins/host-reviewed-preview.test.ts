@@ -91,7 +91,7 @@ afterEach(() => {
 });
 
 describe("reviewed loader preview", () => {
-  it("accepts a reviewed module that registers without a module URL", async () => {
+  it("rejects a reviewed registration that omits its module URL", async () => {
     const id = "card-no-url";
     const load = loadReviewedPlugin(
       activePlugin({ id, bundleUrl: "blob:card-no-url" }),
@@ -105,12 +105,8 @@ describe("reviewed loader preview", () => {
         });
       },
     );
-    try {
-      await load;
-      expect(pluginRegistry.getRoutes().some((route) => route.pluginId === id)).toBe(true);
-    } finally {
-      unloadPlugin(id, { evictCache: true });
-    }
+    await expect(load).rejects.toBeInstanceOf(ReviewedPluginLoadError);
+    unloadPlugin(id, { evictCache: true });
   });
 
   it("runs a reviewed preview after initialize registration and before confirm", async () => {
