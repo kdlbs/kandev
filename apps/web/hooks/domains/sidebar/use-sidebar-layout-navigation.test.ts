@@ -38,6 +38,7 @@ const mocks = vi.hoisted(() => {
     },
     flags: { coordinator: false, needsYouInbox: false, canvases: false } as Record<string, boolean>,
     officeMode: "kanban" as "office" | "kanban",
+    chatCardPagesLoading: false,
   };
 });
 
@@ -60,6 +61,7 @@ const refreshes = vi.hoisted(() => ({
 vi.mock("@/hooks/domains/sidebar/use-sidebar-shortcut-catalog", () => ({
   useSidebarShortcutCatalog: () => ({
     catalog: [],
+    chatCardPagesLoading: mocks.chatCardPagesLoading,
     automations: [],
     definitionsLoading: false,
     definitionsError: null,
@@ -102,6 +104,7 @@ describe("useSidebarLayoutNavigation", () => {
   beforeEach(() => {
     mocks.flags = { coordinator: false, needsYouInbox: false, canvases: false };
     mocks.officeMode = "kanban";
+    mocks.chatCardPagesLoading = false;
   });
   afterEach(() => {
     cleanup();
@@ -186,5 +189,27 @@ describe("useSidebarLayoutNavigation", () => {
     expect(refreshes.activity).toHaveBeenCalledOnce();
     expect(refreshes.catalogAutomations).not.toHaveBeenCalled();
     expect(refreshes.catalog).not.toHaveBeenCalled();
+  });
+});
+
+describe("saved card page loading", () => {
+  it("keeps a saved row visible until the current snapshot settles", () => {
+    const pageId = "plugin:kandev-card-page:card-a";
+    const nodes = mocks.state.userSettings.sidebarLayoutsByWorkspace["workspace-1"].nodes;
+    nodes.push({ id: pageId, kind: "plugin", visible: true, destination_id: pageId });
+    mocks.chatCardPagesLoading = true;
+    try {
+      const { result, rerender } = renderHook(() => useSidebarLayoutNavigation());
+      expect(result.current.projection.nodes.find((node) => node.id === pageId)).toMatchObject({
+        label: "common:loading",
+        available: true,
+      });
+      mocks.chatCardPagesLoading = false;
+      rerender();
+      expect(result.current.projection.nodes.some((node) => node.id === pageId)).toBe(false);
+    } finally {
+      mocks.chatCardPagesLoading = false;
+      nodes.pop();
+    }
   });
 });

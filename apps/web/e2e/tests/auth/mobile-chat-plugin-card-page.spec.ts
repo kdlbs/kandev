@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import { devices, expect } from "@playwright/test";
+import { devices, expect, type Locator } from "@playwright/test";
 import { backendFixture as test } from "../../fixtures/backend";
 import {
   TASKS_BOARD_SOURCE,
@@ -15,6 +15,7 @@ import {
   waitForCard,
 } from "../../helpers/chat-plugin-solo";
 import {
+  captureLoadingSidebarEntryScreenshot,
   captureCardPageScreenshots,
   expectPageSidebarEntry,
   setPageFromChat,
@@ -26,6 +27,54 @@ const ADMIN = {
   displayName: "Card Page Mobile",
 };
 const TASK_TITLES = ["Write launch notes", "Fix login redirect", "Review billing copy"];
+
+async function expectActivePhonePluginTint(row: Locator) {
+  const backgrounds = await row.evaluate((element) => {
+    const root = document.documentElement;
+    const initialDark = root.classList.contains("dark");
+    const initialTransition = element.style.getPropertyValue("transition");
+    const initialTransitionPriority = element.style.getPropertyPriority("transition");
+    element.style.setProperty("transition", "none", "important");
+    const readColors = () => {
+      element.setAttribute("aria-current", "page");
+      const active = getComputedStyle(element);
+      const activeBackground = active.backgroundColor;
+      const activeBorder = active.borderColor;
+      element.removeAttribute("aria-current");
+      const inactive = getComputedStyle(element);
+      const inactiveBackground = inactive.backgroundColor;
+      const inactiveBorder = inactive.borderColor;
+      element.setAttribute("aria-current", "page");
+      return { activeBackground, activeBorder, inactiveBackground, inactiveBorder };
+    };
+    try {
+      root.classList.remove("dark");
+      const light = readColors();
+      root.classList.add("dark");
+      const dark = readColors();
+      return { light, dark };
+    } finally {
+      root.classList.toggle("dark", initialDark);
+      element.setAttribute("aria-current", "page");
+      if (initialTransition) {
+        element.style.setProperty("transition", initialTransition, initialTransitionPriority);
+      } else {
+        element.style.removeProperty("transition");
+      }
+    }
+  });
+
+  for (const theme of ["light", "dark"] as const) {
+    expect(
+      backgrounds[theme].activeBackground,
+      `${theme} active row should tint over the outline background`,
+    ).not.toBe(backgrounds[theme].inactiveBackground);
+    expect(
+      backgrounds[theme].activeBorder,
+      `${theme} active row should retain the neutral outline`,
+    ).toBe(backgrounds[theme].inactiveBorder);
+  }
+}
 
 test.describe.serial("chat card page phone", () => {
   test.beforeAll(async ({ backend }) => {
@@ -66,6 +115,8 @@ test.describe.serial("chat card page phone", () => {
       const home = await openSoloHome(context, backend, workspace.workspaceId);
       home.setDefaultTimeout(15_000);
       await selectSoloWorkspace(home, backend, otherWorkspace.workspaceId, true);
+      await home.reload();
+      await expect(home.getByTestId("workspace-home")).toBeVisible();
       await selectSoloWorkspace(home, backend, workspace.workspaceId, true);
       await applyDraftForApproval(home, backend, boardChat, "Phone task board", TASKS_BOARD_SOURCE);
       await home.getByTestId("chat-card-panel").getByRole("button", { name: "Allow" }).tap();
@@ -88,11 +139,24 @@ test.describe.serial("chat card page phone", () => {
       await expect(home.getByText(TASK_TITLES[0]!, { exact: true })).toBeVisible({
         timeout: 30_000,
       });
-      await home.reload();
+      await captureLoadingSidebarEntryScreenshot({
+        page: home,
+        backend,
+        chat: boardChat,
+        testInfo: test.info(),
+        phone: true,
+        viewport: { width: 390, height: 844, label: "390x844" },
+      });
       expect(await readActiveWorkspaceCookie(home, backend)).toBe(workspace.workspaceId);
+      await expect(home.getByText(TASK_TITLES[0]!, { exact: true })).toBeVisible({
+        timeout: 30_000,
+      });
       await home.getByTestId("app-nav-trigger").tap();
       const menu = home.getByRole("dialog", { name: "Menu" });
       await expect(menu.getByTestId("mobile-workspace-trigger")).toContainText("Card page phone");
+      const currentPage = menu.getByTestId(`mobile-plugin-nav-item-${boardChat.draftId}`);
+      await expect(currentPage).toHaveAttribute("aria-current", "page");
+      await expectActivePhonePluginTint(currentPage);
       await home.keyboard.press("Escape");
       await expect(home.getByText(TASK_TITLES[1]!, { exact: true })).toBeVisible({
         timeout: 30_000,
@@ -118,6 +182,8 @@ test.describe.serial("chat card page phone", () => {
       await expectPageSidebarEntry(home, boardChat.draftId, true, true);
       await selectSoloWorkspace(home, backend, otherWorkspace.workspaceId, true);
       await expectPageSidebarEntry(home, boardChat.draftId, true, false);
+      await home.reload();
+      await expect(home.getByTestId("workspace-home")).toBeVisible();
       await selectSoloWorkspace(home, backend, workspace.workspaceId, true);
       await expectPageSidebarEntry(home, boardChat.draftId, true, true);
     } finally {

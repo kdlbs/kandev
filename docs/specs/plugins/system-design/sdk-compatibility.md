@@ -74,6 +74,19 @@ surface and symbol, severity, policy errors and a separate review list.
   Report only the bounded surfaces as classified. Require explicit review
   of listed paths before accepting the upgrade.
 
+## Required merge check
+
+The required Plugin SDK compatibility job invokes the comparator with
+`--required-gate`. A complete comparison passes when release policy has no
+errors, including a correctly versioned release record with
+`change_kind: breaking` when the report finds breaks. The job summary lists
+every breaking finding and policy error. Undeclared breaks, an invalid SDK
+version or change kind, and other release policy errors fail the check. Tool
+failures and incomplete comparisons remain inconclusive and fail with the
+comparator's tool-error status. Without `--required-gate`, keep the release
+review statuses below: any break returns 1 even when declared, policy errors
+return 1, and inconclusive comparisons return 2.
+
 ## Release review
 
 Run `syncRecord` in check mode and `planSDKRelease` with the complete changed

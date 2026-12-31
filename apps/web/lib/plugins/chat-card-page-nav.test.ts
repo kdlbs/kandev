@@ -3,6 +3,7 @@ import { pluginRegistry } from "./registry";
 import {
   CHAT_CARD_PAGE_OWNER,
   clearChatCardPageNav,
+  isChatCardPageNavLoading,
   updateChatCardPageNav,
   type ChatCardPageNavState,
 } from "./chat-card-page-nav";
@@ -87,6 +88,20 @@ describe("chat card page navigation", () => {
 });
 
 describe("chat card page navigation context", () => {
+  it("keeps missing card-page entries pending until the current snapshot settles", () => {
+    const context = { account: "user-a", workspaceId: "ws-1" };
+
+    expect(isChatCardPageNavLoading(EMPTY_CHAT_CARD_SNAPSHOT, context)).toBe(true);
+    expect(isChatCardPageNavLoading(snapshot({ state: null, loadFailed: true }), context)).toBe(
+      true,
+    );
+    expect(isChatCardPageNavLoading(snapshot(), context)).toBe(false);
+    expect(isChatCardPageNavLoading(snapshot({ accessRefused: true, state: null }), context)).toBe(
+      false,
+    );
+    expect(isChatCardPageNavLoading(snapshot({ workspaceId: "ws-old" }), context)).toBe(true);
+  });
+
   it("clears entries on account or workspace changes and refused access", () => {
     const navState: ChatCardPageNavState = { context: null, pages: [] };
     const context = { account: "user-a", workspaceId: "ws-1" };

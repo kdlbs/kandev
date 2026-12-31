@@ -18,6 +18,7 @@ import {
   waitForCard,
 } from "../../helpers/chat-plugin-solo";
 import {
+  captureLoadingSidebarEntryScreenshot,
   captureCardPageScreenshots,
   expectPageSidebarEntry,
   homeCard,
@@ -112,6 +113,8 @@ test.describe.serial("chat card page desktop", () => {
       const page = await openSoloHome(context, backend, workspace.workspaceId);
       page.setDefaultTimeout(15_000);
       await selectSoloWorkspace(page, backend, otherWorkspace.workspaceId);
+      await page.reload();
+      await expect(page.getByTestId("workspace-home")).toBeVisible();
       await selectSoloWorkspace(page, backend, workspace.workspaceId);
       page.on("response", (response) => {
         if (response.url().includes("/api/plugins/chat-card/v1/state")) {
@@ -168,7 +171,14 @@ test.describe.serial("chat card page desktop", () => {
       await sidebarEntry.click();
       await expect(page).toHaveURL(new RegExp(`/pages/${boardChat.draftId}$`));
       firstRead = stateReads.length;
-      await page.reload();
+      await captureLoadingSidebarEntryScreenshot({
+        page,
+        backend,
+        chat: boardChat,
+        testInfo: test.info(),
+        phone: false,
+        viewport: { width: 1440, height: 900, label: "1440x900" },
+      });
       expect(await readActiveWorkspaceCookie(page, backend)).toBe(workspace.workspaceId);
       await expect(page.getByTestId("sidebar-workspace-trigger")).toContainText(
         "Card page desktop",
@@ -238,6 +248,8 @@ test.describe.serial("chat card page desktop", () => {
       await expectPageSidebarEntry(page, boardChat.draftId, false, true);
       await selectSoloWorkspace(page, backend, otherWorkspace.workspaceId);
       await expectPageSidebarEntry(page, boardChat.draftId, false, false);
+      await page.reload();
+      await expect(page.getByTestId("workspace-home")).toBeVisible();
       await selectSoloWorkspace(page, backend, workspace.workspaceId);
       await expectPageSidebarEntry(page, boardChat.draftId, false, true);
       expect(seeded.tasks).toHaveLength(3);

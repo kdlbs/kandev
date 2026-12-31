@@ -2,7 +2,7 @@
 id: "02-page-and-entry"
 specification_version: 1
 title: "Card page, sidebar entry and menus"
-status: in_progress
+status: done
 wave: 2
 depends_on: ["01-journal-and-tool"]
 finishes_after: []
@@ -95,4 +95,6 @@ sequential
 
 ## Results
 
-Pending.
+The saved-layout loading gap is closed. A saved page entry stays in its layout position with a loading label until the current workspace and account snapshot settles; after that, a page that is really gone still projects as unavailable and remains filtered from normal navigation. Desktop, phone and the sidebar customizer use the same projection. Phone plugin rows now mark the current page with `aria-current="page"` and the standard subtle active treatment.
+
+Focused checks passed: 24 tests across `chat-card-page-nav`, `layout-projection` and `use-sidebar-layout-navigation`, plus the `MobilePluginRow` regression. The desktop card-page browser spec and mobile card-page browser spec each passed (one case each). The desktop spec also checks the active sidebar page after reload; the mobile spec checks the active phone row after reload. Light and dark screenshots for desktop 1280×900 and 1440×900 and phone 390×844, including page menus, card menu, sidebar entry, removed and unavailable states, are in `/root/.cache/kdev-control/runs/workbench/followups/`.

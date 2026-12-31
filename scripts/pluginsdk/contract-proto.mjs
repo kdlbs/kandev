@@ -51,19 +51,32 @@ function additions(before, after, breaking) {
         return false;
       }
       if (!message.field) return true;
+      const addedOptionalOneofs = new Set();
       message.field = message.field.filter((field) => {
         if (
-          field.oneofIndex !== undefined ||
           field.label === "LABEL_REQUIRED" ||
-          old.field?.some(
-            (f) => f.number === field.number || f.name === field.name,
-          )
-        )
-          return true;
+          old.field?.some((f) => f.number === field.number || f.name === field.name)
+        ) return true;
+        if (field.proto3Optional === true && field.oneofIndex !== undefined) {
+          const synthetic = message.oneofDecl?.[field.oneofIndex];
+          if (synthetic?.name === "_" + field.name) addedOptionalOneofs.add(field.oneofIndex);
+          added.push(message.name + "." + field.name);
+          return false;
+        }
+        if (field.oneofIndex !== undefined) return true;
         added.push(message.name + "." + field.name);
         return false;
       });
       if (!message.field.length) delete message.field;
+      if (addedOptionalOneofs.size && message.oneofDecl) {
+        message.oneofDecl = message.oneofDecl.filter((_, index) => !addedOptionalOneofs.has(index));
+        if (!message.oneofDecl.length) delete message.oneofDecl;
+        for (const field of message.field ?? []) {
+          if (field.oneofIndex === undefined) continue;
+          const oneofIndex = field.oneofIndex;
+          field.oneofIndex -= [...addedOptionalOneofs].filter((index) => index < oneofIndex).length;
+        }
+      }
       return true;
     });
     if (!file.messageType.length) delete file.messageType;

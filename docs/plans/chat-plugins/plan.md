@@ -88,12 +88,14 @@ Under apps/web/e2e/tests/auth use chat-plugin-solo.spec.ts (003.2) and chat-plug
 - [x] [Task 05 · Private trial and recovery](task-05-selection.md)
 - [x] [Task 06 · Apply and undo the first card](task-06-solo.md)
 - [ ] [Task 07 · Approve one workspace version](task-07-share.md)
-- [ ] [Task 08 · Upgrade the journal and remove a card](task-08-remove.md)
-- [ ] [Task 09 · Several cards on Home](task-09-several.md)
+- [x] [Task 08 · Upgrade the journal and remove a card](task-08-remove.md)
+- [x] [Task 09 · Several cards on Home](task-09-several.md)
 
 ## Verification results
 
-Pending implementation. The experiment establishes feasibility only.
+Tasks 08 and 09 are complete; their journal, removal, multiple-card, browser,
+and visual evidence is recorded in [Task 08](task-08-remove.md#results) and
+[Task 09](task-09-several.md#results). Task 07 remains pending.
 
 ## Risks
 

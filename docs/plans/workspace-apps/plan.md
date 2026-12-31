@@ -1,6 +1,6 @@
 ---
 created: 2026-12-29
-status: draft
+status: implemented
 requirements:
   - REQ-UI-WORKSPACE-APPS-001
   - REQ-UI-WORKSPACE-APPS-002
@@ -155,7 +155,7 @@ focus recovery, translations, narrow overflow and independent state readback.
 - [x] [Task 01 · One Home resolver](task-01-resolver.md)
 - [x] [Task 02 · Kanban switch](task-02-kanban.md)
 - [x] [Task 03 · Quick Chat on empty Home](task-03-home.md)
-- [ ] [Task 04 · Apps settings and discovery](task-04-settings.md)
+- [x] [Task 04 · Apps settings and discovery](task-04-settings.md)
 - [x] [Task 05 · Office registration](task-05-office.md)
 
 ## Verification results
@@ -169,7 +169,9 @@ disabled navigation, all settings save states and the direct-link return.
 Task 03 passed the Quick Chat, retry, draft isolation, access and startup
 checks. See [its results](task-03-home.md#results). Task 05 passed Office
 switch, boot, Settings > Apps and route checks. See
-[its results](task-05-office.md#results). Task 04 remains in progress.
+[its results](task-05-office.md#results). Task 04 completed its Settings
+discovery and recovery matrix; [its results](task-04-settings.md#results)
+record the browser checks, screenshots and reload-then-retry regression.
 
 ## Risks
 
