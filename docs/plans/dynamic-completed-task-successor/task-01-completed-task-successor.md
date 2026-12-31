@@ -114,10 +114,10 @@ git diff --check
   successor launch does not occur and the persisted task remains cancelled.
 - The ordinary-start test checks the entry-path boundary: only a dynamic
   continuation may keep a completed task; ordinary scheduling stays refused.
-- Duplicate delivery, stale generations, and the ceiling-deferred replay use
-  the existing cases in the same focused race-test selection. A replay on a
-  completed task is not a separate test because it calls the same dynamic
-  created-session launcher; this remains a code-path inspection gap.
+- The deferred-replay test replays a ceiling-deferred successor on a completed
+  task and checks the persisted task state.
+- Duplicate delivery and stale generations use the existing cases in the same
+  focused race-test selection.
 - There is no stored continuation permission to recover after restart. Each
   automatic relaunch supplies the permission at its shared launch boundary.
 
@@ -216,6 +216,57 @@ None.
       "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/verification-summary.md": "21974fbeee6ac9812a94f19818d34e3f727a3d0d0024d814ce1955185853e56c"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "completed-task-successor",
+    "attempt": 3,
+    "revision": "23cd127724+dirty",
+    "digest": "da7ab2b79d117ede41a917e664add18e7111153f45736810ebd9e75d4be3e82d",
+    "observed": "Focused race selection passed including the new ceiling-deferred replay case, which failed without the continuation permission. Direct and replayed successors launched once and the task stayed COMPLETED.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/focused-race-tests.txt",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/deferred-red.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/focused-race-tests.txt": "11f9cf1c2d37c3937979565427ef1518fbf2a4884ebe0d561701b8ced76f467e",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/deferred-red.txt": "e6d7568b30879c4f380a3d7b0bbe5fd28bc7ca7bf7d0fd74120aa2964a6c798a"
+    },
+    "verdict": "pass",
+    "resolution": "The continuation permission added for the original failure covers the deferred replay; review added its regression test and refreshed the proof."
+  },
+  {
+    "id": "completed-task-new-start-refused",
+    "attempt": 2,
+    "revision": "23cd127724+dirty",
+    "digest": "da7ab2b79d117ede41a917e664add18e7111153f45736810ebd9e75d4be3e82d",
+    "observed": "Focused race selection passed; ordinary scheduling on a completed task was refused.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/focused-race-tests.txt",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/deferred-red.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/focused-race-tests.txt": "11f9cf1c2d37c3937979565427ef1518fbf2a4884ebe0d561701b8ced76f467e",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/deferred-red.txt": "e6d7568b30879c4f380a3d7b0bbe5fd28bc7ca7bf7d0fd74120aa2964a6c798a"
+    },
+    "verdict": "pass",
+    "resolution": "Review added the ceiling-deferred replay regression test and refreshed the proof on the changed inputs."
+  },
+  {
+    "id": "cancelled-task-refused",
+    "attempt": 2,
+    "revision": "23cd127724+dirty",
+    "digest": "da7ab2b79d117ede41a917e664add18e7111153f45736810ebd9e75d4be3e82d",
+    "observed": "Focused race selection passed; a cancelled task launched no successor.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/focused-race-tests.txt",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/deferred-red.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/focused-race-tests.txt": "11f9cf1c2d37c3937979565427ef1518fbf2a4884ebe0d561701b8ced76f467e",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/deferred-red.txt": "e6d7568b30879c4f380a3d7b0bbe5fd28bc7ca7bf7d0fd74120aa2964a6c798a"
+    },
+    "verdict": "pass",
+    "resolution": "Review added the ceiling-deferred replay regression test and refreshed the proof on the changed inputs."
   }
 ]
 ```

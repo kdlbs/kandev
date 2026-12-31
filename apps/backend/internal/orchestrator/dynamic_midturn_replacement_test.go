@@ -162,6 +162,28 @@ func TestMidTurnFailover_ContinuesConversationOfCompletedTask(t *testing.T) {
 }
 
 // @covers AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.8
+func TestMidTurnFailover_DeferredLaunchContinuesCompletedTask(t *testing.T) {
+	f := newMidTurnFixture(t, "midturn-deferred-completed", true)
+	launches := f.recordSuccessorLaunches()
+	f.launch = false
+	f.fail(rateLimited())
+	require.Equal(t, 1, f.requestCount())
+	f.setPersistedTaskState(v1.TaskStateCompleted)
+	task, err := f.repo.GetTask(f.ctx, f.taskID)
+	require.NoError(t, err)
+
+	result := f.svc.replayCeilingLaunchDynamicRelaunch(f.ctx, task, seam5DynamicRelaunchPayload(
+		watcher.AgentEventData{TaskID: f.taskID, SessionID: f.session, AgentExecutionID: f.execution}, "candidate-2",
+	))
+
+	require.Equal(t, ceilingReplaySucceededResult(), result)
+	requireContinuationLaunch(t, *launches)
+	task, err = f.repo.GetTask(f.ctx, f.taskID)
+	require.NoError(t, err)
+	require.Equal(t, v1.TaskStateCompleted, task.State)
+}
+
+// @covers AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.8
 func TestMidTurnFailover_DoesNotContinueCancelledTask(t *testing.T) {
 	f := newMidTurnFixture(t, "midturn-cancelled-task", true)
 	launches := f.recordSuccessorLaunches()

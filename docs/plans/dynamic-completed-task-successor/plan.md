@@ -80,6 +80,7 @@ it replaces.
 | --- | --- |
 | 001.8 launch and task state | `TestMidTurnFailover_ContinuesConversationOfCompletedTask` |
 | 001.8 cancelled task | `TestMidTurnFailover_DoesNotContinueCancelledTask` |
+| 001.8 ceiling-deferred replay | `TestMidTurnFailover_DeferredLaunchContinuesCompletedTask` |
 
 Refusal of new work on a completed task stays covered by the existing
 `scheduleTaskForSession` tests; add a case only if none exists.
@@ -107,14 +108,23 @@ runtime reconciliation and the turn-end review write.
   `python3 scripts/lint-spec-files.py --all` passed.
 - `git diff --check` passed.
 
-No live provider usage limit was exercised. A ceiling-deferred replay on a
-completed task was verified by code-path inspection through the shared
-launcher; it does not have a separate regression test.
+A ceiling-deferred replay on a completed task has its own regression test,
+which fails without the continuation permission.
+
+Review QA also ran an isolated instance with a simulated provider. The task was
+moved to Done while the first candidate was working. The automatic switch, the
+failed-route retry and a later follow-up left it completed. A successor that
+also reached its limit or exited at startup left it completed too. A cancelled
+task started no successor. Without the permission the same run failed with the
+error in the issue. The mock provider has no quota classification, so the run
+used a temporary classifier rule and mock command that were not committed.
+
+No live provider usage limit was exercised.
 
 ## Risks
 
 - A wider permission would let new work start on completed tasks. Only the
   dynamic relaunch sets it.
-- The ceiling-deferred replay and the failed-route retry share the changed
-  function. This was checked by reading the code, not by a separate test.
+- The failed-route retry shares the changed function. It was exercised in the
+  isolated run and has no completed-task regression test.
 - No real provider limit was exercised.
