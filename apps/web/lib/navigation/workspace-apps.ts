@@ -32,6 +32,7 @@ const KANBAN_APP = {
   workspaceSettings: [
     {
       tab: "workflows",
+      href: (workspaceId: string) => workspaceSettingsHref(workspaceId, "workflows"),
       labelKey: "workflows:workflows",
       accessibleLabelKey: "settings:appWorkflowsIn",
     },
@@ -50,9 +51,14 @@ const KANBAN_APP = {
   defaultEnabled: true,
 } as const;
 
+function officeWorkspacePageHref(path: string, workspaceId: string): string {
+  return `${path}?${new URLSearchParams({ workspaceId }).toString()}`;
+}
+
 const OFFICE_APP = {
   id: "office",
   labelKey: "sidebar:office",
+  descriptionKey: "settings:workspaceAppOfficeDescription",
   icon: IconBuilding,
   start: {
     kind: "office",
@@ -60,13 +66,28 @@ const OFFICE_APP = {
     href: (workspaceId?: string) => linkToOfficeHome({ workspaceId }),
   },
   settingsHref: "/settings/apps/office",
+  settings: [],
+  workspaceSettings: [
+    {
+      href: (workspaceId: string) =>
+        officeWorkspacePageHref("/office/workspace/settings", workspaceId),
+      labelKey: "sidebar:preferences",
+      accessibleLabelKey: "settings:appOfficeSettingsIn",
+    },
+    {
+      href: (workspaceId: string) =>
+        officeWorkspacePageHref("/office/workspace/routing", workspaceId),
+      labelKey: "sidebar:routing",
+      accessibleLabelKey: "settings:appOfficeRoutingIn",
+    },
+  ],
   isEligible: ({ inOffice }: { inOffice: boolean }) => inOffice,
   defaultEnabled: true,
 } as const;
 
 export const WORKSPACE_APPS = [KANBAN_APP, OFFICE_APP] as const;
-// Publish settings only for apps with a workspace switch.
-export const WORKSPACE_SETTINGS_APPS = [KANBAN_APP] as const;
+export type WorkspaceAppId = (typeof WORKSPACE_APPS)[number]["id"];
+export const WORKSPACE_SETTINGS_APPS = [KANBAN_APP, OFFICE_APP] as const;
 export type WorkspaceSettingsApp = (typeof WORKSPACE_SETTINGS_APPS)[number];
 export const WORKSPACE_APPS_SETTINGS_TARGET = "workspace-apps";
 

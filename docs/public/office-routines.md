@@ -97,3 +97,7 @@ Open the routine, edit its fields, and select **Save**. Check the resulting sche
 Changing an existing cron schedule to an unsupported trigger kind, or clearing its expression, is rejected instead of reported as saved. The routine keeps its previous schedule and shows the active expression with a **Pause routine** action. A routine with no schedule can still save unrelated fields. Paused routines show no next firing time until you resume them.
 
 Set the routine status to **Paused** when you want to suspend that routine. Use **Archived** when it should leave active use. To stop all Office work in a workspace, including event-driven wakes and manual routine launches, use the [workspace pause](office-operations.md#pause-and-resume-a-workspace).
+
+## Turn Office off for a workspace
+
+Switch Office off in **Settings > Workspaces > _workspace_ > Overview** under **Apps**, then select **Save changes**. The confirmation names how many active routines will stop starting. While Office is off, routines do not start, missed schedule slots are skipped and never caught up, and manual and webhook routine fires are refused. Work already running finishes, and nothing is deleted or rewritten. Saved routines and their schedules stay in place for when Office is on again.

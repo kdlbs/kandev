@@ -71,12 +71,12 @@ it("offers the startup setting only while a readable workspace has Kanban enable
 });
 
 it.each([
-  [null, true, true, "/?home=overview&workspaceId=workspace"],
-  [OFFICE_BINDING, true, false, "/office?workspaceId=workspace"],
-  [OFFICE_BINDING, false, true, "/office?workspaceId=workspace"],
+  [null, true, true, false, "/?home=overview&workspaceId=workspace"],
+  [OFFICE_BINDING, true, false, true, "/office?workspaceId=workspace"],
+  [OFFICE_BINDING, false, true, false, "/office?workspaceId=workspace"],
 ] as const)(
   "preserves current Home, workspace Apps and discovery for binding %s and runtime %s",
-  (binding, officeEnabled, kanbanSettings, home) => {
+  (binding, officeEnabled, kanbanSettings, officeSettings, home) => {
     const workspace = { id: "workspace", name: "Workspace", office_workflow_id: binding };
     const entries = resolveSettingsDiscovery({
       t: (key) => key,
@@ -90,8 +90,8 @@ it.each([
     });
     expect(workspaceHomeHref(workspace, "task_overview", undefined, officeEnabled)).toBe(home);
     expect(entries.some(({ id }) => id === "app:kanban")).toBe(kanbanSettings);
-    expect(entries.some(({ id }) => id === "workspace:workspace:apps")).toBe(kanbanSettings);
-    expect(entries.some(({ id }) => id === "app:office")).toBe(false);
+    expect(entries.some(({ id }) => id === "workspace:workspace:apps")).toBe(true);
+    expect(entries.some(({ id }) => id === "app:office")).toBe(officeSettings);
   },
 );
 
@@ -225,14 +225,20 @@ describe("Office declaration", () => {
     expect(office).toMatchObject({
       id: "office",
       labelKey: "sidebar:office",
+      descriptionKey: "settings:workspaceAppOfficeDescription",
       icon: IconBuilding,
       defaultEnabled: true,
       eligible,
       enabled: eligible,
       settingsHref: "/settings/apps/office",
+      settings: [],
       start: { kind: "office", path: "/office" },
     });
     expect(office?.start.href()).toBe("/office");
     expect(office?.start.href("office/1&x")).toBe("/office?workspaceId=office%2F1%26x");
+    expect(office?.workspaceSettings.map((entry) => entry.href("office/1&x"))).toEqual([
+      "/office/workspace/settings?workspaceId=office%2F1%26x",
+      "/office/workspace/routing?workspaceId=office%2F1%26x",
+    ]);
   });
 });

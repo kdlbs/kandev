@@ -242,6 +242,14 @@ full list. This labelled link sits inside the group on desktop and phones, like
 
 The workspace picker sits in the sidebar header, next to the Kandev brand. It lists every
 workspace with a **Kanban** or **Office** badge and ends with the workspace-creation actions.
+Selecting an Office workspace with Office switched off opens its core Home.
+
+Each workspace has one app switch in **Settings > Workspaces > _workspace_ > Overview**:
+**Kanban** for ordinary workspaces or **Office** for an Office workspace. **Settings > Apps**
+lists each app that is on in at least one readable workspace and links to the existing
+workspace pages and **Manage apps**. When all apps are off in a workspace, Home shows the core
+Quick Chat composer. For Office, switching it off stops routines from starting, skips missed
+runs, refuses manual and webhook routine fires, lets running work finish, and deletes nothing.
 
 Office is experimental and disabled by default. To evaluate a persistent agent team,
 follow [Get started with Office](office-getting-started.md); the [Office guide](office.md)

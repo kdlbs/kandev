@@ -2,7 +2,7 @@
 id: "05-office"
 specification_version: 1
 title: "Office registration"
-status: pending
+status: done
 wave: 5
 depends_on: ["04-settings"]
 finishes_after: []
@@ -208,4 +208,11 @@ sequential
 
 ## Results
 
-Pending.
+Office registers as a workspace app with a per-workspace switch. When off, the
+workspace uses core Home, Office routes redirect before mount (UUID and
+identifier task links reach core detail through the authorized lookup), and
+cold boot skips Office reads. Workspace Overview shows the Office switch with a
+confirmation notice counting active routines; Settings > Apps > Office links to
+existing workspace pages. Unit, Go, typecheck, i18n and focused Playwright
+checks passed on desktop and phone; captures are in the workbench `office`
+folder. The backend gate from Task 05's earlier commit remains unchanged.

@@ -20,6 +20,7 @@ import { TaskBehaviorSettings } from "@/components/settings/task-behavior-settin
 import { LegacyExecutorSettingsRoute } from "@/components/settings/legacy-executor-settings-route";
 import { DataLogsSettings } from "@/components/settings/system/data-logs-settings";
 import { WorkspaceSettingsShell } from "@/components/settings/workspaces/workspace-settings-shell";
+import { WorkspaceAppSettingsPage } from "@/components/settings/workspace-app-settings-page";
 import { SETTINGS_DISCOVERY_ROUTE_EXCLUSIONS } from "@/lib/settings-discovery/catalog";
 import { workspaceId, workflowId } from "@/lib/types/ids";
 import type { ListWorkspacesResponse, UserSettingsResponse } from "@/lib/types/http";
@@ -519,6 +520,7 @@ describe("restorable settings paths", () => {
     // records — those are matched dynamically, so membership is the guard.
     expect(SETTINGS_ROUTE_PATHS.has(DEFAULT_SETTINGS_PATH)).toBe(true);
     expect(SETTINGS_ROUTE_PATHS.has("/settings/apps/kanban")).toBe(true);
+    expect(SETTINGS_ROUTE_PATHS.has("/settings/apps/office")).toBe(true);
     expect(DEFAULT_SETTINGS_PATH).toBe("/settings/preferences/appearance");
 
     for (const path of SETTINGS_ROUTE_PATHS) {
@@ -569,16 +571,23 @@ describe("settings breadcrumb coverage", () => {
     pluginName: () => null,
   };
 
-  it("keeps the Office app index outside the published Settings routes", () => {
+  it("publishes the Office app index and hides it when the Office feature is off", () => {
     const officePath = "/settings/apps/office";
     const officeRoute = renderSettingsRoute(officePath);
+    if (!isValidElement<{ app: { id: string } }>(officeRoute)) {
+      throw new Error("Missing Office app settings page");
+    }
+    expect(officeRoute.type).toBe(WorkspaceAppSettingsPage);
+    expect(officeRoute.props.app.id).toBe("office");
+    const disabledRoute = renderSettingsRoute(officePath, false);
     const unknownRoute = renderSettingsRoute("/settings/unknown");
-    if (!isValidElement(officeRoute) || !isValidElement(unknownRoute)) {
+    if (!isValidElement(disabledRoute) || !isValidElement(unknownRoute)) {
       throw new Error("Missing Settings fallback");
     }
-    expect(officeRoute.type).toBe(unknownRoute.type);
+    expect(disabledRoute.type).toBe(unknownRoute.type);
     const title = resolveSettingsBreadcrumbs(officePath, echoKey, noRecords);
-    expect(title.titleFromUrlSegment).toBe(true);
+    expect(title.title).toBe("sidebar:office");
+    expect(title.titleFromUrlSegment).toBe(false);
   });
 
   /**
