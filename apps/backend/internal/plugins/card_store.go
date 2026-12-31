@@ -379,6 +379,7 @@ func (s *CardStore) journalOf(record *cardRecord) *cardJournal {
 	record.ensureEntries()
 	record.flushSelected()
 	enforceLeftoverLimit(record)
+	pruneCardApprovals(record)
 	journal := &cardJournal{
 		Version: cardJournalVersion, Owner: record.Owner, Sequence: record.sequence,
 		Cards: append([]cardEntry{}, record.entries...), Approvals: record.Approvals,
