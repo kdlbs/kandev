@@ -1658,6 +1658,14 @@ export type PluginDrawerContentProps = PluginUIAsChildProps & {
   toastOutlet?: boolean;
 };
 
+// Pagination
+
+export type PluginPaginationLinkProps = PluginUIBaseProps & {
+  isActive?: boolean;
+  href?: string;
+  size?: "default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg";
+};
+
 // host.ui prop types (end)
 
 /** Named host components. Values are runtime-owned and rendered through host.jsx. */
@@ -1735,13 +1743,13 @@ interface PluginUIShape {
   KbdGroup: Component<PluginUIBaseProps>;
   Label: Component<PluginLabelProps>;
   PageTopbar: unknown;
-  Pagination: unknown;
-  PaginationContent: unknown;
-  PaginationEllipsis: unknown;
-  PaginationItem: unknown;
-  PaginationLink: unknown;
-  PaginationNext: unknown;
-  PaginationPrevious: unknown;
+  Pagination: Component<PluginUIBaseProps>;
+  PaginationContent: Component<PluginUIBaseProps>;
+  PaginationEllipsis: Component<PluginUIBaseProps>;
+  PaginationItem: Component<PluginUIBaseProps>;
+  PaginationLink: Component<PluginPaginationLinkProps>;
+  PaginationNext: Component<PluginPaginationLinkProps>;
+  PaginationPrevious: Component<PluginPaginationLinkProps>;
   Popover: Component<PluginPopoverProps>;
   PopoverAnchor: Component<PluginUIAsChildProps>;
   PopoverContent: Component<PluginPopoverContentProps>;
@@ -1771,12 +1779,12 @@ interface PluginUIShape {
   Skeleton: Component<PluginUIBaseProps>;
   Spinner: Component<PluginSpinnerProps>;
   Switch: Component<PluginSwitchProps>;
-  Table: unknown;
-  TableBody: unknown;
-  TableCell: unknown;
-  TableHead: unknown;
-  TableHeader: unknown;
-  TableRow: unknown;
+  Table: Component<PluginUIBaseProps>;
+  TableBody: Component<PluginUIBaseProps>;
+  TableCell: Component<PluginUIBaseProps>;
+  TableHead: Component<PluginUIBaseProps>;
+  TableHeader: Component<PluginUIBaseProps>;
+  TableRow: Component<PluginUIBaseProps>;
   Tabs: Component<PluginTabsProps>;
   TabsContent: Component<PluginTabsContentProps>;
   TabsList: Component<PluginTabsListProps>;

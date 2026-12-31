@@ -66,6 +66,15 @@ import { Input } from "@kandev/ui/input";
 import { Kbd, KbdGroup } from "@kandev/ui/kbd";
 import { Label } from "@kandev/ui/label";
 import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@kandev/ui/pagination";
+import {
   Popover,
   PopoverAnchor,
   PopoverContent,
@@ -91,6 +100,7 @@ import {
 import { Skeleton } from "@kandev/ui/skeleton";
 import { Spinner } from "@kandev/ui/spinner";
 import { Switch } from "@kandev/ui/switch";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@kandev/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 import { Textarea } from "@kandev/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kandev/ui/tooltip";
@@ -156,6 +166,13 @@ const HOST_COMPONENTS = {
   Kbd,
   KbdGroup,
   Label,
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
   Popover,
   PopoverAnchor,
   PopoverContent,
@@ -182,6 +199,12 @@ const HOST_COMPONENTS = {
   Skeleton,
   Spinner,
   Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   Tabs,
   TabsContent,
   TabsList,
@@ -254,6 +277,7 @@ export function typeAssertions(ui: PluginUIApi) {
     ...formAssertions(ui),
     ...overlayAssertions(ui),
     ...sheetAndDrawerAssertions(ui),
+    ...tableAndPaginationAssertions(ui),
   ];
 }
 
@@ -413,6 +437,38 @@ function sheetAndDrawerAssertions(ui: PluginUIApi) {
       <PluginDrawerTrigger key="drawer-trigger">Open</PluginDrawerTrigger>
       <PluginDrawerContent key="drawer-content">A</PluginDrawerContent>
     </PluginDrawer>,
+  ];
+}
+
+function tableAndPaginationAssertions(ui: PluginUIApi) {
+  const {
+    Pagination: PluginPagination,
+    PaginationLink: PluginPaginationLink,
+    Table: PluginTable,
+    TableBody: PluginTableBody,
+    TableCell: PluginTableCell,
+    TableHead: PluginTableHead,
+    TableHeader: PluginTableHeader,
+    TableRow: PluginTableRow,
+  } = ui;
+  return [
+    <PluginTable key="table">
+      <PluginTableHeader key="table-header">
+        <PluginTableRow key="table-head-row">
+          <PluginTableHead key="table-head">Name</PluginTableHead>
+        </PluginTableRow>
+      </PluginTableHeader>
+      <PluginTableBody key="table-body">
+        <PluginTableRow key="table-body-row">
+          <PluginTableCell key="table-cell">A</PluginTableCell>
+        </PluginTableRow>
+      </PluginTableBody>
+    </PluginTable>,
+    <PluginPagination key="pagination">
+      <PluginPaginationLink key="pagination-link" href="/tasks?page=2" isActive>
+        2
+      </PluginPaginationLink>
+    </PluginPagination>,
   ];
 }
 
