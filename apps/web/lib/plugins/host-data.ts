@@ -221,7 +221,7 @@ class DataResource<T> implements PluginDataResource<T> {
   };
 
   readonly refetch = (): Promise<void> => {
-    if (this.disposed) return Promise.resolve();
+    if (this.disposed || this.listeners.size === 0) return Promise.resolve();
     if (this.inFlight) {
       this.dirty = true;
       return this.inFlight.promise;

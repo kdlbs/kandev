@@ -300,6 +300,17 @@ describe("selection subscribers", () => {
     stopSecond();
   });
 
+  it("ignores refetch while there are no subscribers", async () => {
+    const { fetchMock, resource } = selectedAgentResource({
+      remembered: { [WORKSPACE_A]: SESSION_A },
+    });
+
+    await resource.refetch();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(resource.getSnapshot()).toEqual({ kind: "loading" });
+  });
+
   it("aborts the in-flight read when the last subscriber leaves", async () => {
     const { calls, resource } = selectedAgentResource({
       remembered: { [WORKSPACE_A]: SESSION_A },
