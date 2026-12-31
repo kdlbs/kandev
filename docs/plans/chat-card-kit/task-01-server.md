@@ -109,6 +109,7 @@ Implementation commits:
 - `bd64fcc8b8c7` — union-based ability approvals and `Reads` containment.
 - `e4cd3f96235c` — per-card saved data, lifecycle persistence, and dedicated data route limit.
 - `aa8a556f2b5e` — shorter authoring tool descriptions with shared types guidance.
+- `25a35a31cb42` — refined the todo, board, summary, and notes starters and clarified starter choice and approval-upgrade guidance.
 
 Validation passed:
 
@@ -118,3 +119,5 @@ Validation passed:
 - `git diff --name-only --diff-filter=ACMRT HEAD~4 | grep '\.go$' | xargs -r gofmt -l` and `git diff --check HEAD~4`
 
 The focused checks cover the six starters and all declared building blocks with the real compiler, ability approval upgrades, saved data through edit/remove/undo/reload, per-card isolation, key/value limits, and the independent route body limit. Full CI was not run per the work order. The unfiltered gofmt pipeline includes the intentionally deleted legacy Go test, so the recorded formatting check excludes deleted paths.
+
+After the follow-up commit, the focused plugin tests, real compiler test, and MCP authoring checks were rerun and passed. The todo list stays private, stores each `{id, text, done}` item with a persistent increasing ID, and has no task ability; the board adds Kandev tasks and reports per-row move state; the summary counts tasks per step and in total; notes shows only save errors.
