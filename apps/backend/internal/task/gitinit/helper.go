@@ -1,4 +1,5 @@
-// Package gitinit runs Git commands inside an inherited directory descriptor.
+// Package gitinit runs Git commands inside an inherited directory descriptor,
+// for repository initialization and worktree recovery.
 package gitinit
 
 import (

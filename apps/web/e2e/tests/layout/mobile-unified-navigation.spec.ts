@@ -22,6 +22,39 @@ test("same menu from listings and page shells", async ({ testPage }) => {
   }
 });
 
+test("keeps the workspace name wide and customization compact at 320px", async ({
+  testPage,
+  prCapture,
+}) => {
+  await testPage.setViewportSize({ width: 320, height: 800 });
+  await testPage.goto("/stats");
+  await testPage.getByTestId("app-nav-trigger").tap();
+  const menu = testPage.getByTestId("app-nav-sheet");
+  const workspace = menu.getByTestId("mobile-workspace-trigger");
+  const customization = menu.locator(
+    '[data-testid="mobile-sidebar-customize"], [data-testid="mobile-customize-sidebar-button"]',
+  );
+  const close = menu.getByRole("button", { name: "Close" });
+  await expect(workspace).toBeVisible();
+  await expect(customization).toBeVisible();
+  await expect(customization).toHaveAttribute("aria-label", "Customize sidebar");
+
+  const workspaceBox = (await workspace.boundingBox())!;
+  const customizationBox = (await customization.boundingBox())!;
+  const closeBox = (await close.boundingBox())!;
+  expect(workspaceBox.width).toBeGreaterThan(100);
+  expect(workspaceBox.x + workspaceBox.width).toBeLessThanOrEqual(customizationBox.x);
+  expect(customizationBox.x + customizationBox.width).toBeLessThanOrEqual(closeBox.x);
+  for (const box of [workspaceBox, customizationBox, closeBox]) {
+    expect(box.x).toBeGreaterThanOrEqual(8);
+    expect(box.x + box.width).toBeLessThanOrEqual(312);
+  }
+  await assertNoDocumentHorizontalOverflow(testPage);
+  await prCapture.screenshot("mobile-navigation-header-320", {
+    caption: "Workspace name has the available header width at 320px.",
+  });
+});
+
 // @covers AC-UI-MOBILE-MENU-001.4, AC-UI-MOBILE-MENU-001.6
 test("separate listing controls preserve search behavior", async ({ testPage }) => {
   await testPage.goto("/tasks");

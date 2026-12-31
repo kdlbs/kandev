@@ -1548,7 +1548,7 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 			PreviousExecutionID:              info.AgentExecutionID,
 			AuthToken:                        workspace.AuthToken,
 			BootstrapNonce:                   workspace.BootstrapNonce,
-			AgentctlStartupConfig:            agentctlStartupConfigForExecutor(m.agentctlStartupConfig, info.ExecutorType),
+			AgentctlStartupConfig:            agentctlStartupConfigForExecutor(m.agentctlStartupConfig, info.ExecutorType, m.taskMemoryRemote.Load()),
 			RemoteContributions:              workspace.RemoteContributions,
 			ContributionDestinations:         workspace.ContributionDestinations,
 			ManagedRuntimeVersion:            managedRuntimeOptions.ManagedRuntimeVersion,

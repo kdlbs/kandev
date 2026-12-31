@@ -9,7 +9,11 @@ import { SurfaceAction } from "@/components/actions/surface-action";
 import { surfaceActionGroupClassName } from "@/components/actions/surface-action-styles";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useTranslation } from "react-i18next";
-import { usePluginActionSurface, type PluginActionSurfaceValue } from "./plugin-action-surface";
+import {
+  usePluginActionRows,
+  usePluginActionSurface,
+  type PluginActionSurfaceValue,
+} from "./plugin-action-surface";
 
 function visibleActionText(
   label: string,
@@ -42,6 +46,8 @@ type PluginActionDisplay = {
   label: string;
   icon: React.ReactNode;
   text: string | undefined;
+  /** Visible value alone, without the label a passive status folds into `text`. */
+  value: string | undefined;
   badge: string | undefined;
   tooltip: string | undefined;
   showTooltip: boolean;
@@ -72,6 +78,7 @@ function resolvePluginActionDisplay(
     label,
     icon,
     text,
+    value: visibleText,
     badge,
     tooltip,
     showTooltip: isFinePointer && !isMobile,
@@ -81,9 +88,17 @@ function resolvePluginActionDisplay(
   };
 }
 
+/** A row shows the name, then the value; plugins often repeat it in the label. */
+function rowContent(rows: boolean, { label, text, value }: PluginActionDisplay) {
+  if (!rows || !label) return { text };
+  if (!value || value === label) return { text: label };
+  return { text: label.replace(` · ${value}`, ""), value };
+}
+
 export function PluginAction(props: PluginActionProps) {
   const surface = usePluginActionSurface();
   const { isFinePointer } = useResponsiveBreakpoint();
+  const rows = usePluginActionRows();
   const detailsId = React.useId();
   const [detailsOpen, setDetailsOpen] = React.useState(false);
   if (!surface) {
@@ -92,13 +107,16 @@ export function PluginAction(props: PluginActionProps) {
   }
 
   const display = resolvePluginActionDisplay(props, surface.presentation, isFinePointer);
+  const content = rowContent(rows, display);
   const action = (
     <SurfaceAction
       surface={surface.surface}
       presentation={surface.presentation}
       label={display.label}
       icon={display.icon}
-      text={display.text}
+      row={rows}
+      text={content.text}
+      value={content.value}
       badge={display.badge}
       tone={props.tone}
       pressed={props.pressed}
@@ -160,6 +178,7 @@ export function PluginAction(props: PluginActionProps) {
       detailsId={detailsId}
       detailsOpen={detailsOpen}
       onDetailsOpenChange={setDetailsOpen}
+      rows={rows}
     />
   );
 }
@@ -171,6 +190,7 @@ function PluginActionResult({
   detailsId,
   detailsOpen,
   onDetailsOpenChange,
+  rows,
 }: {
   action: React.ReactElement;
   props: PluginActionProps;
@@ -178,6 +198,7 @@ function PluginActionResult({
   detailsId: string;
   detailsOpen: boolean;
   onDetailsOpenChange: React.Dispatch<React.SetStateAction<boolean>>;
+  rows: boolean;
 }) {
   if (display.showMobileDetails) {
     return (
@@ -190,6 +211,7 @@ function PluginActionResult({
         open={detailsOpen}
         onOpenChange={onDetailsOpenChange}
         passive={display.passiveMobileStatus}
+        rows={rows}
       />
     );
   }
@@ -204,6 +226,13 @@ function PluginActionResult({
   return action;
 }
 
+function disclosureClassName(passive: boolean, rows: boolean): string {
+  if (passive) return "flex w-full max-w-full flex-wrap items-center";
+  // The details button keeps its place at the end of the row.
+  if (rows) return "flex w-full flex-wrap items-center gap-1 [&>[data-slot=surface-action]]:flex-1";
+  return "inline-flex max-w-full flex-wrap items-center gap-1";
+}
+
 function MobilePluginActionDetails({
   action,
   label,
@@ -213,6 +242,7 @@ function MobilePluginActionDetails({
   open,
   onOpenChange,
   passive,
+  rows,
 }: {
   action: React.ReactElement;
   label: string;
@@ -222,17 +252,11 @@ function MobilePluginActionDetails({
   open: boolean;
   onOpenChange: React.Dispatch<React.SetStateAction<boolean>>;
   passive: boolean;
+  rows: boolean;
 }) {
   const { t } = useTranslation();
   return (
-    <div
-      className={
-        passive
-          ? "flex w-full max-w-full flex-wrap items-center"
-          : "inline-flex max-w-full flex-wrap items-center gap-1"
-      }
-      data-slot="plugin-action-disclosure"
-    >
+    <div className={disclosureClassName(passive, rows)} data-slot="plugin-action-disclosure">
       {action}
       {!passive && (
         <Button
@@ -269,6 +293,7 @@ function MobilePluginActionDetails({
 
 export function PluginActionGroup(props: PluginActionGroupProps) {
   const surface = usePluginActionSurface();
+  const rows = usePluginActionRows();
   const children = React.Children.toArray(props.children as React.ReactNode);
   if (children.length === 0) return null;
 
@@ -279,7 +304,11 @@ export function PluginActionGroup(props: PluginActionGroupProps) {
 
   return (
     <div
-      className={surfaceActionGroupClassName(surface.surface, surface.presentation)}
+      className={
+        rows
+          ? "flex w-full flex-col gap-1"
+          : surfaceActionGroupClassName(surface.surface, surface.presentation)
+      }
       role={props.label ? "group" : undefined}
       aria-label={props.label}
       data-slot="surface-action-group"

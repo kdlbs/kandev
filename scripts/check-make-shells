@@ -35,7 +35,7 @@ windows_mkdir_recipe=
 
 # expect <label> <OS> <MSYSTEM> <target> <expected recipe tail>
 expect() {
-	local label=$1 os=$2 msys=$3 target=$4 want=$5 marker=${6:-__backend} title_prefix=${7:-} got
+	local label=$1 os=$2 msys=$3 target=$4 want=$5 marker=${6:-__backend} title_prefix=${7:-} host=${8:-Linux} got
 	# The OS=/MSYSTEM= overrides only steer which branch the Makefile picks;
 	# $(shell ...) still runs under this harness's POSIX shell, and it expands
 	# even under `make -n`. So neutralise the build-stamp probes rather than let
@@ -45,12 +45,12 @@ expect() {
 	# a /dev/null argument to `nul` on its way to native make. None of this
 	# affects the run/dev/start-debug recipes under assertion.
 	if [ -n "$title_prefix" ]; then
-		got=$(KANDEV_WEB_TITLE_PREFIX="$title_prefix" make -C "$backend_dir" OS="$os" MSYSTEM="$msys" NULL_REDIR= BUILD_TIME=simulated -n "$target" 2>/dev/null \
+		got=$(KANDEV_WEB_TITLE_PREFIX="$title_prefix" make -C "$backend_dir" OS="$os" MSYSTEM="$msys" HOST_UNAME_S="$host" NULL_REDIR= BUILD_TIME=simulated -n "$target" 2>/dev/null \
 			| grep -F "$marker" \
 			| sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/[[:space:]]\{1,\}/ /g' \
 			|| true)
 	else
-		got=$(env -u KANDEV_WEB_TITLE_PREFIX make -C "$backend_dir" OS="$os" MSYSTEM="$msys" NULL_REDIR= BUILD_TIME=simulated -n "$target" 2>/dev/null \
+		got=$(env -u KANDEV_WEB_TITLE_PREFIX make -C "$backend_dir" OS="$os" MSYSTEM="$msys" HOST_UNAME_S="$host" NULL_REDIR= BUILD_TIME=simulated -n "$target" 2>/dev/null \
 			| grep -F "$marker" \
 			| sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/[[:space:]]\{1,\}/ /g' \
 			|| true)
@@ -517,6 +517,24 @@ elif [ -n "$cgo_unprefixed" ]; then
 else
 	printf 'ok    %-16s %s\n' "static-cgo" 'native cgo host builds carry $(CGO_LOCALE)'
 fi
+
+# Darwin-only test wrapper, simulated independently of the harness host.
+expect darwin '' '' test \
+	'CGO_ENABLED=1 bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 ./...' 'go test -trimpath' '' Darwin
+expect darwin '' '' test-coverage \
+	'CGO_ENABLED=1 bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -v -coverprofile=coverage.out ./...' 'go test -trimpath' '' Darwin
+expect darwin '' '' test-lifecycle-goleak \
+	'CGO_ENABLED=1 bash ../../scripts/test-go-darwin.sh go test -trimpath -tags fts5 -race -count=20 -timeout 600s ./internal/agent/runtime/lifecycle/ ./internal/agent/runtime/agentctl/' 'go test -trimpath' '' Darwin
+expect darwin '' '' test-e2e \
+	'bash ../../scripts/test-go-darwin.sh go test -trimpath -tags e2e -v -timeout 10m ./internal/agentctl/server/adapter/e2e/' 'go test -trimpath' '' Darwin
+expect darwin '' '' test-sprites-e2e \
+	"bash ../../scripts/test-go-darwin.sh env KANDEV_AGENTCTL_LINUX_BINARY=$backend_dir/bin/agentctl-linux-amd64 go test -trimpath -v -count=1 -tags sprites_e2e,fts5 -run TestSpritesE2E -timeout 30m ./internal/agent/runtime/lifecycle/" 'go test -trimpath' '' Darwin
+expect win-darwin Windows_NT '' test \
+	'set CGO_ENABLED=1& go test -trimpath -tags fts5 ./...' 'go test -trimpath' '' Darwin
+expect git-darwin Windows_NT MINGW64 test \
+	'LC_ALL=C CGO_ENABLED=1 go test -trimpath -tags fts5 ./...' 'go test -trimpath' '' Darwin
+expect darwin '' '' build-e2e-delivery-fixture \
+	'go test -c -trimpath -tags fts5 -o bin/e2e-delivery-fixture ./internal/agent/runtime/lifecycle' 'go test -c' '' Darwin
 
 if [ "$status" -eq 0 ]; then
 	echo "All Makefile shell and version checks passed (3-shell recipes, release-tag selection and fallbacks, root web environments, and static guards)."

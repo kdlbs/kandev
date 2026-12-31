@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "You can now cap the memory that all tasks share on a Linux machine in Settings > Task Behavior > Runtime. At the limit, Linux stops the largest task process and Kandev keeps running."}

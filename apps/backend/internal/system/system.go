@@ -48,6 +48,7 @@ import (
 	systemsettings "github.com/kandev/kandev/internal/system/settings"
 	"github.com/kandev/kandev/internal/system/sleepinhibition"
 	"github.com/kandev/kandev/internal/system/storage"
+	"github.com/kandev/kandev/internal/system/taskmemory"
 	"github.com/kandev/kandev/internal/system/toolretention"
 	"github.com/kandev/kandev/internal/system/updates"
 	"github.com/kandev/kandev/internal/task/detailpacking"
@@ -89,6 +90,7 @@ type Wiring struct {
 	MessageQueueConfig         queuesettings.Configuration
 	SessionCapacity            sessioncapacity.Target
 	SessionCapacityEnvironment sessioncapacity.Environment
+	TaskMemory                 *taskmemory.Service
 	TaskSessions               sleepinhibition.SessionReader
 	ToolPayloadChanged         func(context.Context, []string)
 	CleanupHistory             func(context.Context) error
@@ -121,6 +123,7 @@ type Service struct {
 	Metrics              *metrics.Service
 	MessageQueue         *queuesettings.Service
 	SessionCapacity      *sessioncapacity.Service
+	TaskMemory           *taskmemory.Service
 	SleepInhibition      *sleepinhibition.Service
 	Updates              *updates.Service
 	Restart              restart.Manager
@@ -335,6 +338,7 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 		Metrics:              metricsSvc,
 		MessageQueue:         queueSettingsSvc,
 		SessionCapacity:      sessionCapacitySvc,
+		TaskMemory:           wiring.TaskMemory,
 		SleepInhibition:      sleepInhibitionSvc,
 		Updates:              updatesSvc,
 		Restart:              restart.NewManagerFromEnv(),
@@ -417,6 +421,9 @@ func (s *Service) RegisterRoutes(router *gin.Engine, log *logger.Logger) {
 	}
 	if s.SessionCapacity != nil {
 		sessioncapacity.RegisterRoutes(g, admin, s.SessionCapacity)
+	}
+	if s.TaskMemory != nil {
+		taskmemory.RegisterRoutes(g, admin, s.TaskMemory)
 	}
 	if s.SleepInhibition != nil {
 		sleepinhibition.RegisterRoutes(g, admin, s.SleepInhibition)

@@ -15,6 +15,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/common/taskmemory"
 	"go.uber.org/zap"
 )
 
@@ -416,6 +417,7 @@ func runPrivateProbeCommand(logger *zap.Logger) managedruntime.ManagedRuntimeCom
 		if err := cmd.Start(); err != nil {
 			return err
 		}
+		taskmemory.PreferOOMKill(cmd.Process.Pid)
 		waited := make(chan struct{})
 		command.RetainWhile(func() bool {
 			select {

@@ -109,15 +109,28 @@ they left them.
   take focus from a non-Agent panel, such as Plan, that was selected when the
   user left the desktop task. Hidden Agent tabs shall stay hidden.
 - **AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.5:** The last focused session shall
-  have the same lifetime as the saved task layout: it survives reload in the
-  same browser tab, is independent between browser tabs, and is removed when the
-  task is deleted.
+  be remembered for the browser on that device. It shall survive reload, a new
+  browser tab and a browser or app relaunch, and shall be removed when the task
+  is deleted. A page that is already open shall keep its own selection when
+  another tab selects a different session. The saved desktop tab layout keeps
+  its per-tab lifetime.
+- **AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.6:** When a user opens a task for
+  which this device has no usable remembered session, Kandev shall activate the
+  most recently active session on desktop and phone, including on a direct page
+  load. A session whose agent is working now ranks first. Otherwise the latest
+  turn or user message decides. Renames and other bookkeeping changes shall not
+  count. When no session has activity, the primary session shall open. The
+  precedence in criterion 003.3 and the default-replacement rule are unchanged.
+  The opened session then counts as the last focused one.
 
 ## Out of scope
 
-- Changing session creation, lifecycle, list ordering, or backend APIs.
+- Changing session creation, lifecycle, or list ordering.
+- Backend API changes other than the read-only per-session activity time that
+  criterion 003.6 needs.
 - Changing the initial tab order of a task that has no saved layout.
-- Sharing the last focused session or tab order between browser tabs or devices.
+- Sharing the last focused session between devices, or tab order between
+  browser tabs or devices.
 - Changing saved desktop layout geometry or the active-panel rules for valid
   non-Agent panels.
 - Changing server session-name authority or rename delivery ordering.

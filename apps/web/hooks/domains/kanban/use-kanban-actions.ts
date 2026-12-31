@@ -8,6 +8,7 @@ import type { Task as BackendTask } from "@/lib/types/http";
 import type { KanbanState, WorkspaceState, WorkflowsState } from "@/lib/state/slices";
 import { linkToTaskOverview } from "@/lib/links";
 import { toKanbanTask } from "@/lib/kanban/map-task";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 
 type UseKanbanActionsOptions = {
   workspaceState: WorkspaceState;
@@ -88,6 +89,7 @@ export function hydrateEditedTask(
 export function useKanbanActions({ workspaceState, workflowsState }: UseKanbanActionsOptions) {
   const router = useRouter();
   const store = useAppStoreApi();
+  const { isMobile } = useResponsiveBreakpoint();
 
   // CRUD operations from existing hook
   const {
@@ -108,15 +110,24 @@ export function useKanbanActions({ workspaceState, workflowsState }: UseKanbanAc
   // Read current kanban state at call time (not from closure) to avoid
   // overwriting WebSocket-driven updates that arrived while the dialog was open.
   const handleDialogSuccess = useCallback(
-    (task: BackendTask, mode: "create" | "edit") => {
+    (task: BackendTask, mode: "create" | "edit", meta?: { autoFocus?: boolean }) => {
       const currentKanban = store.getState().kanban;
       if (mode === "create") {
         hydrateCreatedTask(store, task, currentKanban);
+        if (isMobile && meta?.autoFocus && task.workflow_id && task.workflow_step_id) {
+          const { setMobileKanbanActiveStep, setMobileKanbanFollowedTask } = store.getState();
+          setMobileKanbanActiveStep(task.workflow_id, task.workflow_step_id);
+          setMobileKanbanFollowedTask({
+            taskId: task.id,
+            workflowId: task.workflow_id,
+            stepId: task.workflow_step_id,
+          });
+        }
         return;
       }
       hydrateEditedTask(store, task, currentKanban);
     },
-    [store],
+    [isMobile, store],
   );
 
   // Handle workspace change with navigation

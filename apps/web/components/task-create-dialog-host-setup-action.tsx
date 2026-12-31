@@ -32,7 +32,12 @@ export function TaskHostSetupAction({
   className,
 }: TaskHostSetupActionProps) {
   return (
-    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
+    <div
+      className={cn(
+        "flex min-w-0 flex-col gap-1 md:flex-row md:flex-wrap md:items-center",
+        className,
+      )}
+    >
       <SignInNotice
         triggerId={triggerId}
         profile={profile}

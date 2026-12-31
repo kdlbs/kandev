@@ -9,6 +9,7 @@ import {
   markCopilotSkillBudgetSessionRead,
   seedCopilotSkillBudgetTask,
   signalCopilotSkillBudgetIdle,
+  signalCopilotSkillBudgetSetupReply,
   waitForCopilotSkillBudgetDelivery,
   waitForCopilotSkillBudgetStartup,
 } from "./copilot-skill-budget-warning-helpers";
@@ -30,8 +31,9 @@ test.describe("Copilot skill budget warning", () => {
       await testPage.goto(`/t/${fixture.taskId}`);
       const session = new SessionPage(testPage);
       await session.waitForLoad();
-      await session.waitForChatIdle({ timeout: 45_000 });
       await waitForCopilotSkillBudgetStartup(apiClient, fixture.tracePath, fixture);
+      signalCopilotSkillBudgetSetupReply(fixture);
+      await session.waitForChatIdle({ timeout: 45_000 });
       const warning = testPage.getByTestId("copilot-skill-budget-warning");
       await expect(warning).toBeVisible();
       await expect(warning).toContainText("100-character");
@@ -77,6 +79,9 @@ test.describe("Copilot skill budget warning", () => {
       try {
         await testPage.goto(`/t/${second.taskId}`);
         await session.waitForLoad();
+        await waitForCopilotSkillBudgetStartup(apiClient, second.tracePath, second);
+        signalCopilotSkillBudgetSetupReply(second);
+        await session.waitForChatIdle({ timeout: 45_000 });
         await expectCopilotSkillBudgetWarningBeforeSetupReply(session.activeChat());
       } finally {
         await second.dispose();

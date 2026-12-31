@@ -1890,7 +1890,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		McpProfile:                       reqWithWorktree.McpProfile,
 		AuthToken:                        launchSecrets.authToken,
 		BootstrapNonce:                   launchSecrets.bootstrapNonce,
-		AgentctlStartupConfig:            agentctlStartupConfigForExecutor(m.agentctlStartupConfig, reqWithWorktree.ExecutorType),
+		AgentctlStartupConfig:            agentctlStartupConfigForExecutor(m.agentctlStartupConfig, reqWithWorktree.ExecutorType, m.taskMemoryRemote.Load()),
 		OpenCodePluginRuntime:            openCodePluginRuntime,
 		ManagedRuntimeVersion:            pluginRuntimeOptions.ManagedRuntimeVersion,
 		ManagedRuntimeFamily:             pluginRuntimeOptions.ManagedRuntimeFamily,

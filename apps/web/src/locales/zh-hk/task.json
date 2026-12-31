@@ -1996,6 +1996,7 @@
   "sessionStatusFailed": "失敗",
   "sessionStatusPermissionRequested": "請求權限",
   "sessionStatusRunning": "執行中",
+  "sessionStatusReady": "就緒",
   "sessionStatusWaitingForInput": "等待輸入",
   "sessions": "工作階段",
   "setAsDefaultLayout": "設為預設佈局",

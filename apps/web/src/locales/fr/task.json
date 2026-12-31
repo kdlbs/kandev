@@ -2151,6 +2151,7 @@
   "sessionStatusFailed": "Échec",
   "sessionStatusPermissionRequested": "Autorisation demandée",
   "sessionStatusRunning": "En cours",
+  "sessionStatusReady": "Prête",
   "sessionStatusWaitingForInput": "En attente de saisie",
   "sessions": "Sessions",
   "setAsDefaultLayout": "Définir comme disposition par défaut",

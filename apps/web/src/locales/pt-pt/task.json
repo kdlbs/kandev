@@ -1999,6 +1999,7 @@
   "sessionStatusFailed": "Falhou",
   "sessionStatusPermissionRequested": "Permissão pedida",
   "sessionStatusRunning": "Em execução",
+  "sessionStatusReady": "Pronta",
   "sessionStatusWaitingForInput": "À espera de entrada",
   "sessions": "Sessões",
   "setAsDefaultLayout": "Definir como esquema pré-definido",

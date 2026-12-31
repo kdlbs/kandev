@@ -1998,6 +1998,7 @@
   "sessionStatusFailed": "失败",
   "sessionStatusPermissionRequested": "请求权限",
   "sessionStatusRunning": "运行中",
+  "sessionStatusReady": "就绪",
   "sessionStatusWaitingForInput": "等待输入",
   "sessions": "会话",
   "setAsDefaultLayout": "设为默认布局",

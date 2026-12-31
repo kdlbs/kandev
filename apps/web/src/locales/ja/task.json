@@ -2095,6 +2095,7 @@
   "sessionStatusFailed": "失敗",
   "sessionStatusPermissionRequested": "権限要求済み",
   "sessionStatusRunning": "実行中",
+  "sessionStatusReady": "準備完了",
   "sessionStatusWaitingForInput": "入力待ち",
   "sessions": "セッション",
   "setAsDefaultLayout": "デフォルトレイアウトに設定",

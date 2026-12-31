@@ -39,6 +39,7 @@ type TaskSessionSummaryObservation struct {
 	ErrorMessage                string
 	Metadata                    map[string]interface{}
 	StartedAt                   time.Time
+	LastActivityAt              *time.Time
 	CompletedAt                 *time.Time
 	UpdatedAt                   time.Time
 	IsPrimary                   bool
@@ -71,7 +72,8 @@ func (o *TaskSessionSummaryObservation) ToTaskSession() *TaskSession {
 		BaseBranch: o.BaseBranch, BaseCommitSHA: o.BaseCommitSHA, WorkspacePath: o.WorkspacePath,
 		AgentWorkspacePath: o.AgentWorkspacePath,
 		State:              o.State, ErrorMessage: o.ErrorMessage, Metadata: o.Metadata,
-		StartedAt: o.StartedAt, CompletedAt: o.CompletedAt, UpdatedAt: o.UpdatedAt,
+		StartedAt: o.StartedAt, LastActivityAt: o.LastActivityAt,
+		CompletedAt: o.CompletedAt, UpdatedAt: o.UpdatedAt,
 		IsPrimary: o.IsPrimary, IsPassthrough: o.IsPassthrough, ReviewStatus: o.ReviewStatus,
 		TaskEnvironmentID: o.TaskEnvironmentID, LastReadMessageID: o.LastReadMessageID,
 		Worktrees: o.Worktrees,

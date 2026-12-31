@@ -2041,6 +2041,7 @@
   "sessionStatusFailed": "실패",
   "sessionStatusPermissionRequested": "권한 요청됨",
   "sessionStatusRunning": "실행 중",
+  "sessionStatusReady": "준비됨",
   "sessionStatusWaitingForInput": "입력 대기 중",
   "sessions": "세션",
   "setAsDefaultLayout": "기본 레이아웃으로 설정",

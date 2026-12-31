@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UI-01: Desktop task-create footer</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+        color: #20252d;
+        background: #f5f6f8;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 48px;
+      }
+
+      main {
+        max-width: 1360px;
+        margin: 0 auto;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-size: 24px;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+      }
+
+      .context {
+        margin: 0 0 28px;
+        color: #5f6875;
+        font-size: 14px;
+      }
+
+      .views {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+      }
+
+      .view {
+        min-width: 0;
+        overflow: hidden;
+        border: 1px solid #dfe3e8;
+        border-radius: 12px;
+        background: #fff;
+      }
+
+      .view-heading {
+        padding: 18px 20px;
+        border-bottom: 1px solid #e8ebef;
+      }
+
+      .label {
+        display: block;
+        margin-bottom: 5px;
+        color: #4c5c72;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      h2 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+      }
+
+      .footer-shell {
+        padding: 48px 24px;
+        background: #fafbfc;
+      }
+
+      .footer {
+        display: flex;
+        min-height: 48px;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border: 1px solid #e1e5ea;
+        border-radius: 8px;
+        background: #fff;
+      }
+
+      .notice-wrap {
+        display: flex;
+        min-width: 0;
+        margin-right: auto;
+        color: #626c78;
+      }
+
+      .notice-wrap.before {
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .zero-height-status {
+        height: 0;
+        flex: 0 0 0;
+      }
+
+      .notice {
+        max-width: 270px;
+        font-size: 12px;
+        line-height: 16px;
+      }
+
+      .actions {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 8px;
+      }
+
+      button {
+        height: 36px;
+        padding: 0 14px;
+        border: 1px solid #d2d8e0;
+        border-radius: 6px;
+        background: #fff;
+        color: #27303b;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 550;
+      }
+
+      button.primary {
+        border-color: #3158d5;
+        background: #3158d5;
+        color: #fff;
+      }
+
+      .geometry {
+        display: flex;
+        justify-content: space-between;
+        gap: 14px;
+        margin-top: 16px;
+        color: #5f6875;
+        font-size: 12px;
+      }
+
+      .geometry strong {
+        color: #243247;
+        font-weight: 600;
+      }
+
+      .note {
+        margin: 22px 4px 0;
+        color: #526071;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      @media (max-width: 900px) {
+        body {
+          padding: 24px;
+        }
+
+        .views {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>UI-01: Desktop task-create footer</h1>
+      <p class="context">
+        Task creation · 1440 × 900 desktop viewport · workspace hint wraps to
+        two lines
+      </p>
+      <section class="views" aria-label="Before and after footer layout">
+        <article class="view">
+          <header class="view-heading">
+            <span class="label">Before</span>
+            <h2>Desktop task creation</h2>
+          </header>
+          <div class="footer-shell">
+            <div class="footer">
+              <div class="notice-wrap before">
+                <span class="zero-height-status" aria-hidden="true"></span>
+                <span class="notice">
+                  The workspace may need a moment to finish starting before the
+                  task is ready.
+                </span>
+              </div>
+              <div class="actions">
+                <button type="button">Cancel</button>
+                <button type="button" class="primary">Start task</button>
+              </div>
+            </div>
+            <div class="geometry">
+              <span>Supporting notice</span>
+              <strong>Center offset: +2 px</strong>
+            </div>
+          </div>
+        </article>
+        <article class="view">
+          <header class="view-heading">
+            <span class="label">After</span>
+            <h2>Desktop task creation</h2>
+          </header>
+          <div class="footer-shell">
+            <div class="footer">
+              <div class="notice-wrap">
+                <span class="notice">
+                  The workspace may need a moment to finish starting before the
+                  task is ready.
+                </span>
+              </div>
+              <div class="actions">
+                <button type="button">Cancel</button>
+                <button type="button" class="primary">Start task</button>
+              </div>
+            </div>
+            <div class="geometry">
+              <span>Supporting notice</span>
+              <strong>Center aligned within 1 px</strong>
+            </div>
+          </div>
+        </article>
+      </section>
+      <p class="note">
+        Required structure: keep the notice and both actions on one desktop row;
+        center the notice vertically with the actions while preserving its
+        wrapping. The compact phone and stacked short-viewport arrangements
+        remain unchanged.
+      </p>
+    </main>
+  </body>
+</html>

@@ -373,7 +373,7 @@ function TurnChangesCardHeader({
             type="button"
             size="sm"
             variant="ghost"
-            className="h-7 min-h-7 cursor-pointer px-2 text-xs max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+            className="control-face phone-action h-7 min-h-7 cursor-pointer px-2 text-xs md:pointer-coarse:min-h-11"
             onClick={onToggleAll}
             disabled={!hasRows}
           >
@@ -384,7 +384,7 @@ function TurnChangesCardHeader({
           type="button"
           size="sm"
           variant="secondary"
-          className="h-7 min-h-7 cursor-pointer px-2 text-xs max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+          className="control-face phone-action h-7 min-h-7 cursor-pointer px-2 text-xs md:pointer-coarse:min-h-11"
           onClick={onOpenDiff}
           disabled={isExpired || isPending || isUnavailable || summary.file_count === 0}
           data-turn-change-open-diff

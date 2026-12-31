@@ -51,13 +51,18 @@ export function MobileSidebarCustomization({
     <DrawerNested open={open} onOpenChange={setOpen}>
       <DrawerTrigger asChild>
         <Button
-          variant="outline"
-          className={cn("min-h-11 w-full", headerTarget && "gap-2 px-2.5")}
+          variant={headerTarget ? "ghost" : "outline"}
+          size={headerTarget ? "icon" : "default"}
+          className={cn("phone-action", headerTarget ? "shrink-0" : "w-full")}
           disabled={!enabled}
+          aria-label={t("settings:sidebarCustomize")}
           data-testid="mobile-sidebar-customize"
         >
-          {headerTarget && <IconLayoutList className="size-4" aria-hidden />}
-          {t("settings:sidebarCustomize")}
+          {headerTarget ? (
+            <IconLayoutList className="size-4" aria-hidden />
+          ) : (
+            t("settings:sidebarCustomize")
+          )}
         </Button>
       </DrawerTrigger>
       <DrawerContent
@@ -68,7 +73,12 @@ export function MobileSidebarCustomization({
         <DrawerHeader className="flex-row items-center justify-between border-b text-left">
           <DrawerTitle>{t("settings:sidebarCustomize")}</DrawerTitle>
           <DrawerClose asChild>
-            <Button variant="ghost" size="icon" className="size-11" aria-label={t("common:close")}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="phone-action"
+              aria-label={t("common:close")}
+            >
               <IconX className="size-4" />
             </Button>
           </DrawerClose>

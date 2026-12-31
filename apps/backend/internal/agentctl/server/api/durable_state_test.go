@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/kandev/kandev/internal/agentctl/server/config"
@@ -96,14 +98,9 @@ func TestDurableStateReconcileRemovesOnlyFencedOrphans(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Removed) != 1 || result.Removed[0] != orphan || result.Kept != 1 {
-		t.Fatalf("result = %+v", result)
-	}
+	assertDurableOrphanOutcome(t, filepath.Join(root, orphan), orphan, result.Removed, result.Kept, result.Errors)
 	if _, err := os.Stat(filepath.Join(root, keep)); err != nil {
 		t.Fatalf("kept directory missing: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(root, orphan)); !os.IsNotExist(err) {
-		t.Fatalf("orphan still present: %v", err)
 	}
 	for _, name := range []string{"unrelated", "not-a-hash"} {
 		if _, err := os.Stat(filepath.Join(root, name)); err != nil {
@@ -113,6 +110,28 @@ func TestDurableStateReconcileRemovesOnlyFencedOrphans(t *testing.T) {
 	gotJournal, err := os.ReadFile(journal)
 	if err != nil || !bytes.Equal(gotJournal, journalBytes) {
 		t.Fatalf("journal bytes changed: %v (%q)", err, gotJournal)
+	}
+}
+
+// Removal needs Linux mount inspection. Other hosts refuse and keep the directory.
+func assertDurableOrphanOutcome(t *testing.T, dir, orphan string, removed []string, kept int, errs []string) {
+	t.Helper()
+	_, statErr := os.Stat(dir)
+	if runtime.GOOS == "linux" {
+		if len(removed) != 1 || removed[0] != orphan || kept != 1 || len(errs) != 0 {
+			t.Fatalf("removed = %v, kept = %d, errors = %v", removed, kept, errs)
+		}
+		if !os.IsNotExist(statErr) {
+			t.Fatalf("orphan still present: %v", statErr)
+		}
+		return
+	}
+	if len(removed) != 0 || kept != 1 || len(errs) != 1 ||
+		!strings.Contains(errs[0], orphan+": session state contains a nested mount") {
+		t.Fatalf("reconciliation did not refuse unverifiable mount traversal: %v %d %v", removed, kept, errs)
+	}
+	if statErr != nil {
+		t.Fatalf("refused orphan directory was changed: %v", statErr)
 	}
 }
 

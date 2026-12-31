@@ -30,3 +30,5 @@ func waitPtyProcess(cmd *exec.Cmd) (exitCode int, signalName string, err error) 
 	}
 	return 0, "", nil
 }
+
+func processExitedByKillSignal(error) bool { return false }

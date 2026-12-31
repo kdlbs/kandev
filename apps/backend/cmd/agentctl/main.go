@@ -33,6 +33,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/processidentity"
 	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kandev/kandev/internal/common/taskmemory"
 	"github.com/kandev/kandev/internal/common/tcpstdio"
 	"github.com/kandev/kandev/internal/githubauth"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
@@ -161,6 +162,27 @@ func runMain() int {
 	log.Info("agentctl bootstrap nonce mode",
 		zap.Bool("configured", cfg.BootstrapNonceConfigured()),
 		zap.String("nonce_fingerprint", cfg.BootstrapNonceFingerprint()))
+
+	taskmemory.SetKillPreference(startup.TaskMemory.Enabled())
+	if startup.TaskMemory.Enabled() {
+		outcome := taskmemory.Join(context.Background(), &startup.TaskMemory)
+		fields := []zap.Field{
+			zap.String("mode", string(outcome.Mode)),
+			zap.Uint64("limit_bytes", outcome.LimitBytes),
+			zap.String("reason", string(outcome.Reason)),
+		}
+		switch {
+		case outcome.Reason != "":
+			if outcome.Err != nil {
+				fields = append(fields, zap.Error(outcome.Err))
+			}
+			log.Warn("task memory pool unavailable", fields...)
+		case outcome.Inherited:
+			log.Info("task memory pool inherited", fields...)
+		case outcome.Joined:
+			log.Info("task memory pool joined", fields...)
+		}
+	}
 
 	run(cfg, log)
 	return 0
