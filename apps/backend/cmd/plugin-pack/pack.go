@@ -158,15 +158,8 @@ func readSource(root *os.Root, name string, limit int64) ([]byte, bool, error) {
 	if int64(len(data)) > limit {
 		return nil, false, fmt.Errorf("plugin-pack: oversized %s", name)
 	}
-	return data, opened.Mode()&0111 == 0 && singleLink(f, opened), nil
-}
-
-func manifestTarget(root *os.Root, name string) (string, error) {
-	source, err := resolvePackageSource(root, name)
-	if err != nil {
-		return "", err
-	}
-	return filepath.ToSlash(source.name), nil
+	linked := source.name != filepath.Clean(filepath.FromSlash(name))
+	return data, !linked && opened.Mode()&0111 == 0 && singleLink(f, opened), nil
 }
 
 func packUIOnly(root *os.Root, w io.Writer, data []byte, m *manifest.Manifest, policy pkgtar.UIOnlyPolicy, output string) error {
@@ -475,8 +468,8 @@ func sourceMember(root *os.Root, m *manifest.Manifest, output string) bool {
 		}
 		if dest != nil {
 			if name == manifestFileName {
-				if target, err := manifestTarget(root, name); err == nil {
-					name = target
+				if source, err := resolvePackageSource(root, name); err == nil {
+					name = filepath.ToSlash(source.name)
 				}
 			}
 			if info, err := root.Stat(name); err == nil && os.SameFile(info, dest) {
