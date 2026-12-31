@@ -6,6 +6,7 @@ import { Button } from "@kandev/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { cn } from "@kandev/ui/utils";
 import type { ChatCardSnapshot } from "@/lib/plugins/chat-card";
+import { PluginActionSurfaceProvider } from "./plugin-action-surface";
 import { ChatCardErrorBoundary } from "./chat-card-error-boundary";
 
 export type ChatCardPanelVariant = "desktop" | "phone" | "phone-full";
@@ -234,19 +235,30 @@ export function ChatCardPanel({
               </Button>
             ) : null}
             {title ? (
-              <CardTitle className="min-w-0 truncate text-sm font-medium">{title}</CardTitle>
+              <CardTitle
+                className={cn(
+                  "min-w-0 truncate font-medium",
+                  variant === "phone-full" ? "text-base" : "text-sm",
+                )}
+              >
+                {title}
+              </CardTitle>
             ) : null}
           </div>
           {showUndo ? <UndoButton snapshot={snapshot} onUndo={onUndo} touch={touch} /> : null}
         </CardHeader>
       ) : null}
       <CardContent className={cn("flex min-w-0 flex-col gap-3", !header && "pt-0")}>
-        <PanelBody
-          snapshot={snapshot}
-          onRetry={onRetry}
-          onBackToChat={onBackToChat}
-          touch={touch}
-        />
+        <PluginActionSurfaceProvider
+          value={{ surface: "composer", presentation: touch ? "mobile" : "desktop" }}
+        >
+          <PanelBody
+            snapshot={snapshot}
+            onRetry={onRetry}
+            onBackToChat={onBackToChat}
+            touch={touch}
+          />
+        </PluginActionSurfaceProvider>
       </CardContent>
     </Card>
   );

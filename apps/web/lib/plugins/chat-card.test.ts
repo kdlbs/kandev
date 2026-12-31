@@ -215,6 +215,11 @@ describe("private trial", () => {
     await waitFor(() => expect(snapshot().phase).toBe("live"));
     expect(order).toEqual(["call:claim", "registration", "render", "confirmed", "call:confirm"]);
     expect(backend.entries).toBe(1);
+    expect(backend.calls.find((call) => call.path === "confirm")?.body).toMatchObject({
+      workspaceId: "ws-1",
+      operation: "op-1",
+      handle: "handle-1",
+    });
     expect(document.querySelector("[data-chat-card-preview]")).toBeNull();
     expect(snapshot().card?.title).toBe("My agent");
     expect(snapshot().component).not.toBeNull();

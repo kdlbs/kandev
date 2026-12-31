@@ -118,10 +118,6 @@ function isForbidden(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403;
 }
 
-function isMissingCard(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 404 || error.status === 409);
-}
-
 function isAbort(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
 }
@@ -272,39 +268,39 @@ function ensureLiveModule(session: Session, card: ChatCardVersion): void {
     abort: new AbortController(),
   };
   session.moduleLoad = load;
-  void (async () => {
-    try {
-      const response = await fetchCardModule(session.workspaceId, card.digest, load.abort.signal);
-      const component = await startReviewedModule(session, card, response, {
-        signal: load.abort.signal,
-      });
-      if (!isCurrentToken(session, token) || session.moduleLoad !== load) return;
-      if (session.state?.card?.digest !== card.digest) return;
-      session.loaded = { id: card.id, digest: card.digest, component };
-      session.component = component;
-      session.moduleFailure = null;
-    } catch (error) {
-      if (
-        load.abort.signal.aborted ||
-        !isCurrentToken(session, token) ||
-        session.moduleLoad !== load
-      )
-        return;
-      if (isForbidden(error)) {
-        loseAccess(session);
-        return;
-      }
-      if (isMissingCard(error)) {
-        session.moduleLoad = null;
-        void refreshChatCard();
-        return;
-      }
-      session.moduleFailure = failureFrom(error, "load");
-    } finally {
-      if (session.moduleLoad === load) session.moduleLoad = null;
-      if (isCurrentToken(session, token)) publishSession(session);
+  void runLiveModuleLoad(session, card, load);
+}
+
+function isStaleModuleLoad(session: Session, load: ModuleLoad): boolean {
+  return (
+    load.abort.signal.aborted || !isCurrentToken(session, load.token) || session.moduleLoad !== load
+  );
+}
+
+async function runLiveModuleLoad(session: Session, card: ChatCardVersion, load: ModuleLoad) {
+  try {
+    const response = await fetchCardModule(session.workspaceId, card.digest, load.abort.signal);
+    const component = await startReviewedModule(session, card, response, {
+      signal: load.abort.signal,
+    });
+    if (isStaleModuleLoad(session, load)) return;
+    if (session.state?.card?.digest !== card.digest) return;
+    session.loaded = { id: card.id, digest: card.digest, component };
+    session.component = component;
+    session.moduleFailure = null;
+  } catch (error) {
+    if (isStaleModuleLoad(session, load)) return;
+    if (isForbidden(error)) {
+      loseAccess(session);
+      return;
     }
-  })();
+    if (session.state?.card?.digest === card.digest) {
+      session.moduleFailure = failureFrom(error, "load");
+    }
+  } finally {
+    if (session.moduleLoad === load) session.moduleLoad = null;
+    if (isCurrentToken(session, load.token)) publishSession(session);
+  }
 }
 
 function syncPending(session: Session, next: ChatCardState): void {
@@ -478,7 +474,7 @@ async function runTrialModule(session: Session, step: TrialStep): Promise<void> 
         confirm: async () => {
           trial.stage = "confirming";
           confirmed = await confirmTrialChange(
-            session,
+            session.workspaceId,
             claim.operation,
             claim.handle,
             trial.abort.signal,

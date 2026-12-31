@@ -16,7 +16,7 @@ async function readState(workspaceId: string): Promise<ChatCardState | null> {
   }
 }
 
-function isCommittedState(state: ChatCardState | null, operation: string): state is ChatCardState {
+function isCommittedState(state: ChatCardState, operation: string): boolean {
   if (!state || state.pending || state.last?.operation !== operation) return false;
   return state.last.status === "applied" || state.last.status === "restored";
 }
@@ -54,12 +54,12 @@ export async function confirmTrialChange(
   const first = await postConfirmOnce(body, signal);
   if (first.state) return first.state;
   const state = await readState(workspaceId);
-  if (isCommittedState(state, operation)) return state;
+  if (state && isCommittedState(state, operation)) return state;
   if (state && state.pending?.operation !== operation)
     throw new TrialConfirmError(first.error, state);
   const second = await postConfirmOnce(body, signal);
   if (second.state) return second.state;
   const after = await readState(workspaceId);
-  if (isCommittedState(after, operation)) return after;
+  if (after && isCommittedState(after, operation)) return after;
   throw new TrialConfirmError(second.error, after ?? state);
 }

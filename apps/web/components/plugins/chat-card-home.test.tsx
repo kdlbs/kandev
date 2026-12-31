@@ -84,6 +84,6 @@ describe("ChatCardHomeColumn", () => {
     expect(screen.getByTestId("card-body")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Back" })).not.toBeNull();
     expect(screen.getByRole("button", { name: "Undo" })).not.toBeNull();
-    expect(screen.queryByTestId("chat-body")).toBeNull();
+    expect(screen.getByTestId("chat-card-full-view")).not.toBeNull();
   });
 });

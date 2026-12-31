@@ -87,14 +87,20 @@ export function ChatCardHomeColumn({
   if (fullViewOpen) {
     return (
       <div ref={columnRef} data-home-column="" className={HOME_COLUMN}>
-        <ChatCardPanel
-          snapshot={snapshot}
-          variant="phone-full"
-          onBack={() => setOpenCardId(null)}
-          onUndo={onUndo}
-          onRetry={onRetry}
-          onBackToChat={onBackToChat}
-        />
+        {body}
+        <div
+          data-testid="chat-card-full-view"
+          className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-background px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
+        >
+          <ChatCardPanel
+            snapshot={snapshot}
+            variant="phone-full"
+            onBack={() => setOpenCardId(null)}
+            onUndo={onUndo}
+            onRetry={onRetry}
+            onBackToChat={onBackToChat}
+          />
+        </div>
       </div>
     );
   }

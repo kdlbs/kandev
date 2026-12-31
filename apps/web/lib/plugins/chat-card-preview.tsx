@@ -3,6 +3,7 @@
 import { Component, type ComponentType, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { PluginActionSurfaceProvider } from "@/components/plugins/plugin-action-surface";
 
 type BoundaryProps = { children?: ReactNode; onError: (error: Error) => void };
 type BoundaryState = { failed: boolean };
@@ -47,7 +48,9 @@ export async function renderOffscreenOnce(Candidate: ComponentType): Promise<voi
             failure = error;
           }}
         >
-          <Candidate />
+          <PluginActionSurfaceProvider value={{ surface: "composer", presentation: "desktop" }}>
+            <Candidate />
+          </PluginActionSurfaceProvider>
         </PreviewBoundary>,
       );
     });

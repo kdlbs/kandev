@@ -91,6 +91,28 @@ afterEach(() => {
 });
 
 describe("reviewed loader preview", () => {
+  it("accepts a reviewed module that registers without a module URL", async () => {
+    const id = "card-no-url";
+    const load = loadReviewedPlugin(
+      activePlugin({ id, bundleUrl: "blob:card-no-url" }),
+      makeHostFactory,
+      { confirm: async () => {} },
+      async () => {
+        registerFake(id, {
+          initialize(registry: PluginRegistry) {
+            registry.registerRoute(`/plugins/${id}`, () => null);
+          },
+        });
+      },
+    );
+    try {
+      await load;
+      expect(pluginRegistry.getRoutes().some((route) => route.pluginId === id)).toBe(true);
+    } finally {
+      unloadPlugin(id, { evictCache: true });
+    }
+  });
+
   it("runs a reviewed preview after initialize registration and before confirm", async () => {
     const id = "card-preview";
     const events: string[] = [];
@@ -129,7 +151,9 @@ describe("reviewed loader preview", () => {
       unloadPlugin(id, { evictCache: true });
     }
   });
+});
 
+describe("reviewed loader failures", () => {
   it("classifies reviewed load, start and preview failures", async () => {
     const cases: Array<{
       id: string;

@@ -224,16 +224,26 @@ function setPluginDeclarations(plugin: ActivePlugin): void {
   }
 }
 
+function registrationStageFor(id: string, moduleUrl: string | undefined, win: Window) {
+  if (moduleUrl === undefined) {
+    if (registrationStage?.open && registrationStage.pluginId === id && !registrationStage.plugin) {
+      return registrationStage;
+    }
+    for (const stage of reviewedRegistrations.values()) {
+      if (stage.open && stage.pluginId === id && !stage.plugin) return stage;
+    }
+    return undefined;
+  }
+  const managed = registrationStage;
+  const managedUrl = managed && new URL(managed.bundleUrl, win.document.baseURI).href;
+  if (managed && moduleUrl === managedUrl) return managed;
+  return reviewedRegistrations.get(moduleUrl);
+}
+
 /** Defines `window.registerKandevPlugin` before any bundle loads. Idempotent. */
 export function installPluginGlobal(win: Window = window): void {
   (win as PluginGlobalWindow).registerKandevPlugin = (id, plugin, moduleUrl) => {
-    const managed = registrationStage;
-    const managedUrl =
-      moduleUrl && managed && new URL(managed.bundleUrl, win.document.baseURI).href;
-    const stage =
-      moduleUrl === undefined || moduleUrl === managedUrl
-        ? managed
-        : reviewedRegistrations.get(moduleUrl);
+    const stage = registrationStageFor(id, moduleUrl, win);
     if (!stage || !stage.open || stage.pluginId !== id || stage.plugin) return;
     stage.plugin = plugin;
   };
