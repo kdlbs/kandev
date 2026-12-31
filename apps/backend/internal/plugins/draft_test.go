@@ -113,7 +113,7 @@ func TestDraftReplayCreateAfterReopen(t *testing.T) {
 	require.ErrorAs(t, err, &conflict)
 	require.Len(t, mustDraftList(t, reopened, author, "").Drafts, 1)
 
-	draftsDir := filepath.Join(dir, "drafts")
+	draftsDir := filepath.Join(dir, draftDirName)
 	requireDraftMode(t, draftsDir, 0o700)
 	requireDraftMode(t, filepath.Join(draftsDir, created.ID), 0o700)
 	requireDraftMode(t, filepath.Join(draftsDir, created.ID, "record.json"), 0o600)
@@ -142,7 +142,7 @@ func TestDraftReplayCheckAfterReopen(t *testing.T) {
 	require.Equal(t, testDigest([]byte("module:"+source)), checked.Digest)
 	require.Empty(t, checked.Diagnostics)
 
-	draftDir := filepath.Join(dir, "drafts", created.ID)
+	draftDir := filepath.Join(dir, draftDirName, created.ID)
 	revisionBytes, err := os.ReadFile(filepath.Join(draftDir, "revisions", "2.tsx"))
 	require.NoError(t, err)
 	require.Equal(t, source, string(revisionBytes))
@@ -205,7 +205,7 @@ func TestDraftReplayStaleEditAndFailedCheck(t *testing.T) {
 	require.Empty(t, failed.Digest)
 	require.Len(t, failed.Diagnostics, 1)
 	require.Equal(t, "missing_status_frame", failed.Diagnostics[0].Code)
-	_, err = os.Stat(filepath.Join(dir, "drafts", created.ID, "candidate.js"))
+	_, err = os.Stat(filepath.Join(dir, draftDirName, created.ID, "candidate.js"))
 	require.True(t, os.IsNotExist(err), "failed check must clear the candidate")
 
 	detail := mustDraftList(t, store, author, created.ID)
@@ -218,7 +218,7 @@ func TestDraftReplayStaleEditAndFailedCheck(t *testing.T) {
 	fixed := mustDraftCheck(t, store, author, "check-fixed", created.ID, 3, "v4", "fixed-source")
 	require.True(t, fixed.OK)
 	require.Equal(t, int64(4), fixed.Revision)
-	candidate, err := os.ReadFile(filepath.Join(dir, "drafts", created.ID, "candidate.js"))
+	candidate, err := os.ReadFile(filepath.Join(dir, draftDirName, created.ID, "candidate.js"))
 	require.NoError(t, err)
 	require.Equal(t, "module:fixed-source", string(candidate))
 }
@@ -265,7 +265,7 @@ func TestDraftReplayConcurrentCheckRace(t *testing.T) {
 	require.Equal(t, "fast-source", detail.Drafts[0].Source)
 	require.Equal(t, "fast", detail.Drafts[0].Title)
 	require.Equal(t, fast.Digest, detail.Drafts[0].Digest)
-	candidate, err := os.ReadFile(filepath.Join(dir, "drafts", created.ID, "candidate.js"))
+	candidate, err := os.ReadFile(filepath.Join(dir, draftDirName, created.ID, "candidate.js"))
 	require.NoError(t, err)
 	require.Equal(t, "module:fast-source", string(candidate), "late check must not replace the candidate")
 }
@@ -371,16 +371,16 @@ func TestDraftReplayCapsDraftsAndRevisions(t *testing.T) {
 		base = checked.Revision
 	}
 	require.Equal(t, int64(1+draftMaxRevisions+2), base)
-	entries, err := os.ReadDir(filepath.Join(dir, "drafts", first.ID, "revisions"))
+	entries, err := os.ReadDir(filepath.Join(dir, draftDirName, first.ID, "revisions"))
 	require.NoError(t, err)
 	require.Len(t, entries, draftMaxRevisions)
-	_, err = os.Stat(filepath.Join(dir, "drafts", first.ID, "revisions", "1.tsx"))
+	_, err = os.Stat(filepath.Join(dir, draftDirName, first.ID, "revisions", "1.tsx"))
 	require.True(t, os.IsNotExist(err))
-	_, err = os.Stat(filepath.Join(dir, "drafts", first.ID, "revisions", "2.tsx"))
+	_, err = os.Stat(filepath.Join(dir, draftDirName, first.ID, "revisions", "2.tsx"))
 	require.True(t, os.IsNotExist(err))
-	_, err = os.Stat(filepath.Join(dir, "drafts", first.ID, "revisions", "3.tsx"))
+	_, err = os.Stat(filepath.Join(dir, draftDirName, first.ID, "revisions", "3.tsx"))
 	require.True(t, os.IsNotExist(err))
-	_, err = os.Stat(filepath.Join(dir, "drafts", first.ID, "revisions", "4.tsx"))
+	_, err = os.Stat(filepath.Join(dir, draftDirName, first.ID, "revisions", "4.tsx"))
 	require.NoError(t, err)
 }
 
