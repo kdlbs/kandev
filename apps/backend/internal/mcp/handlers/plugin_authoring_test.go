@@ -472,6 +472,36 @@ func TestAuthorToolsHandlersParseArgumentsStrictly(t *testing.T) {
 	require.Empty(t, drafts.listReqs)
 }
 
+func TestAuthorToolsHandlersListIncludesLeftoverLast(t *testing.T) {
+	cards := &fakePluginCards{state: plugins.CardState{
+		Leftovers: []plugins.CardView{{
+			ID: "chat-dead", Title: "Declined card", Revision: 0,
+			Last: &plugins.CardOutcome{Operation: "op-1", Kind: plugins.CardKindApply, Status: plugins.CardStatusDeclined},
+		}},
+	}}
+	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(
+		t, authorHandlerAuthorizer(), &fakeDraftService{}, cards,
+	)
+	response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPListPlugins, map[string]any{}))
+	require.NoError(t, err)
+	require.Equal(t, ws.MessageTypeResponse, response.Type)
+	var payload struct {
+		Cards []struct {
+			ID    string               `json:"id"`
+			Title string               `json:"title"`
+			Last  *plugins.CardOutcome `json:"last"`
+		} `json:"cards"`
+		Card plugins.CardState `json:"card"`
+	}
+	require.NoError(t, json.Unmarshal(response.Payload, &payload))
+	require.Len(t, payload.Cards, 1)
+	require.Equal(t, "chat-dead", payload.Cards[0].ID)
+	require.Equal(t, "Declined card", payload.Cards[0].Title)
+	require.NotNil(t, payload.Cards[0].Last)
+	require.Equal(t, plugins.CardStatusDeclined, payload.Cards[0].Last.Status)
+	require.Empty(t, payload.Card.Cards)
+}
+
 func TestAuthorToolsHandlersMapDraftErrors(t *testing.T) {
 	cases := []struct {
 		name     string

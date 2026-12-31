@@ -107,6 +107,8 @@ func cardFail(ctx *gin.Context, err error) {
 		dataFail(ctx, http.StatusConflict, "conflict")
 	case errors.Is(err, ErrDraftNotFound):
 		dataFail(ctx, http.StatusNotFound, "notFound")
+	case errors.Is(err, ErrDraftValidation):
+		dataFail(ctx, http.StatusBadRequest, "invalidRequest")
 	case errors.Is(err, ErrAuthoringDenied):
 		dataFail(ctx, http.StatusForbidden, dataCodeDenied)
 	default:

@@ -88,7 +88,10 @@ func (s *CardStore) Decline(viewer Author, operation string) (CardState, error) 
 	if record.findPendingByOperation(operation) < 0 || !record.awaitsApproval() {
 		return CardState{}, cardBusy(record, "this change is not available")
 	}
-	record.Last = &CardOutcome{Operation: operation, Kind: record.Pending.Kind, Status: CardStatusDeclined}
+	record.Last = &CardOutcome{
+		Operation: operation, Kind: record.Pending.Kind, Status: CardStatusDeclined,
+		ID: record.Pending.Target.DraftID, Title: record.Pending.Target.Title,
+	}
 	record.Pending = nil
 	if err := s.save(record); err != nil {
 		return CardState{}, err
