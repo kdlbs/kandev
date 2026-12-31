@@ -664,6 +664,8 @@
   "unreadTaskDotHideDelay": "Délai de masquage du point de non-lu (secondes)",
   "unreadTaskDotHideDelayHelp": "Modifie uniquement la durée pendant laquelle le point d'une tâche ouverte reste visible. Les messages sont marqués comme lus dès que vous les affichez. Réglez une valeur de 0 à 60 secondes ; 0 le masque immédiatement.",
   "unreadTaskDotHideDelayError": "Saisissez un nombre entier de 0 à 60.",
+  "showMediumPriorityIcon": "Afficher l'icône de la priorité moyenne",
+  "showMediumPriorityIconDescription": "La priorité moyenne est la valeur par défaut. Elle n'a donc pas d'icône, sauf si vous activez cette option. Les autres priorités affichent toujours la leur.",
   "showScrollToLastPrompt": "Afficher le défilement vers le dernier prompt",
   "showScrollToStart": "Afficher le défilement vers le début",
   "showStatusBar": "Afficher la barre d'état",

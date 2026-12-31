@@ -905,6 +905,7 @@ func marshalUserSettingsPayload(settings *models.UserSettings) ([]byte, error) {
 		"prevent_auto_start_agent_on_open":         settings.PreventAutoStartAgentOnOpen,
 		"unread_divider":                           settings.UnreadDivider,
 		"unread_task_dot":                          settings.UnreadTaskDot,
+		"show_medium_priority_icon":                settings.ShowMediumPriorityIcon,
 		"unread_task_dot_hide_delay_seconds":       settings.UnreadTaskDotHideDelaySeconds,
 		"agent_generated_task_titles":              settings.AgentGeneratedTaskTitles,
 		"prompt_suggestions":                       settings.PromptSuggestions,
@@ -1118,6 +1119,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 		PreventAutoStartAgentOnOpen       *bool                                   `json:"prevent_auto_start_agent_on_open"`
 		UnreadDivider                     *bool                                   `json:"unread_divider"`
 		UnreadTaskDot                     *bool                                   `json:"unread_task_dot"`
+		ShowMediumPriorityIcon            bool                                    `json:"show_medium_priority_icon"`
 		UnreadTaskDotHideDelaySeconds     json.RawMessage                         `json:"unread_task_dot_hide_delay_seconds"`
 		AgentGeneratedTaskTitles          *bool                                   `json:"agent_generated_task_titles"`
 		PromptSuggestions                 *bool                                   `json:"prompt_suggestions"`
@@ -1234,6 +1236,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 	if payload.UnreadTaskDot != nil {
 		settings.UnreadTaskDot = *payload.UnreadTaskDot
 	}
+	settings.ShowMediumPriorityIcon = payload.ShowMediumPriorityIcon
 	var dotHideDelay *int
 	if json.Unmarshal(payload.UnreadTaskDotHideDelaySeconds, &dotHideDelay) == nil && dotHideDelay != nil &&
 		models.ValidUnreadTaskDotHideDelaySeconds(*dotHideDelay) {

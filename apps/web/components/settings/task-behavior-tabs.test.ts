@@ -30,6 +30,10 @@ describe("Task behavior tab ownership", () => {
     expect(taskBehaviorTab("general-unread-task-dot")).toBe("conversation");
     expect(taskBehaviorTab("general-unread-task-dot-hide-delay")).toBe("conversation");
   });
+
+  it("routes medium priority icon save attention to the conversation tab", () => {
+    expect(taskBehaviorTab("general-medium-priority-icon")).toBe("conversation");
+  });
 });
 
 it("preserves all discovery fragments", () => {
@@ -43,6 +47,7 @@ it("preserves all discovery fragments", () => {
     "setting-unread-messages": "conversation",
     "setting-unread-task-dot": "conversation",
     "setting-unread-task-dot-hide-delay": "conversation",
+    "setting-medium-priority-icon": "conversation",
     "setting-agent-tab-close-behavior": "conversation",
     "setting-transcript-navigation": "conversation",
     "setting-session-capacity": "runtime",

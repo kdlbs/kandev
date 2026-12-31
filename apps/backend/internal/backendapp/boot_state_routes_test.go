@@ -71,6 +71,14 @@ func TestMapUserSettingsStateIncludesTurnChangedFilesPreference(t *testing.T) {
 	}
 }
 
+func TestMapUserSettingsStateIncludesMediumPriorityIconPreference(t *testing.T) {
+	settings := userdto.FromUserSettings(&usermodels.UserSettings{ShowMediumPriorityIcon: true})
+	state := mapUserSettingsState(userdto.UserSettingsResponse{Settings: settings}, "workspace-1")
+	if state["showMediumPriorityIcon"] != true {
+		t.Fatalf("showMediumPriorityIcon = %#v, want true", state["showMediumPriorityIcon"])
+	}
+}
+
 func TestMapKanbanStepStateIncludesProfileSessionPolicies(t *testing.T) {
 	step := mapKanbanStepState(taskdto.WorkflowStepDTO{
 		ID:                        "step-policy",

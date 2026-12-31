@@ -29,6 +29,8 @@ interaction surfaces for that record.
 - **Default priority:** `medium`. Applied by the backend when a create request
   omits priority.
 - **Priority indicator:** the card element that conveys a task's priority.
+- **Medium indicator preference:** an optional setting, off by default, owned by
+  [Medium priority icon](medium-priority-icon.md).
 - **Card menu:** the task card's action menu. It has two triggers that render
   from one shared entry list: a desktop-only right-click context menu, and a
   dots-button dropdown available at every breakpoint.
@@ -65,9 +67,9 @@ each card in turn.
   `critical`, `high` or `low`, the system shall render a priority indicator on
   that task's card.
 - **AC-TASKS-PRIORITY-VISIBILITY-001.2:** When a task's priority token is
-  `medium`, the system shall render no priority indicator on that task's card.
-  `medium` is the default and the majority case, so its indicator would carry no
-  information.
+  `medium`, the system shall render no priority indicator on that task's card,
+  unless the medium indicator preference is on. `medium` is the default and the
+  majority case, so by default its indicator would carry no information.
 - **AC-TASKS-PRIORITY-VISIBILITY-001.3:** When a task's priority is absent, empty
   or is not one of the four priority tokens, the system shall render no priority
   indicator and shall not render the raw value as text. An unrecognized value
@@ -101,7 +103,8 @@ each card in turn.
   changed.
 - **AC-TASKS-PRIORITY-VISIBILITY-001.10:** The indicator shall be rendered at
   every breakpoint at which the card is rendered. There shall be no breakpoint at
-  which a `critical`, `high` or `low` task appears identical to a `medium` one.
+  which a `critical`, `high` or `low` task appears identical to a `medium` one,
+  whether the medium indicator preference is on or off.
 - **AC-TASKS-PRIORITY-VISIBILITY-001.11:** The Critical priority indicator shall
   differ in shape from the failed-session status indicator at every breakpoint,
   so a person can distinguish the two at a glance by shape alone.
@@ -240,9 +243,10 @@ leaving my current task.
   system shall show the same priority indicator immediately after the task title
   in its inline badge area. Task titles shall start at the same horizontal
   position whether or not an indicator is present.
-- **AC-TASKS-PRIORITY-VISIBILITY-005.2:** When the task priority is `medium`,
-  absent, empty or not one of the four priority tokens, the task switcher shall
-  show no priority indicator and shall not show the raw value.
+- **AC-TASKS-PRIORITY-VISIBILITY-005.2:** When the task priority is absent, empty
+  or not one of the four priority tokens, or is `medium` while the medium
+  indicator preference is off, the task switcher shall show no priority indicator
+  and shall not show the raw value.
 - **AC-TASKS-PRIORITY-VISIBILITY-005.3:** The task-switcher indicator shall use
   the same shape, color and localized accessible name as the corresponding card
   indicator. Priority shall remain distinguishable by more than color alone.
@@ -284,9 +288,10 @@ work without switching to the board.
   indicator on the row's title line, after the task title. This shall hold in
   both the compact and the detailed row display, for archived rows, and for
   nested subtask rows.
-- **AC-TASKS-PRIORITY-VISIBILITY-006.2:** When the task priority is `medium`,
-  absent, empty or not one of the four priority tokens, the task list row shall
-  show no priority indicator and shall not show the raw value.
+- **AC-TASKS-PRIORITY-VISIBILITY-006.2:** When the task priority is absent, empty
+  or not one of the four priority tokens, or is `medium` while the medium
+  indicator preference is off, the task list row shall show no priority indicator
+  and shall not show the raw value.
 - **AC-TASKS-PRIORITY-VISIBILITY-006.3:** The task list indicator shall use the
   same shape, color and localized accessible name as the card and task-switcher
   indicators. Priority shall remain distinguishable by more than color alone.

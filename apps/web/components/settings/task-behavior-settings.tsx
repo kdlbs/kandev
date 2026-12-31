@@ -18,6 +18,7 @@ import { SleepInhibitionSettings } from "@/components/settings/sleep-inhibition-
 import { TodoListPanelSettings } from "@/components/settings/todo-list-panel-settings";
 import { TurnChangedFilesSettings } from "@/components/settings/turn-changed-files-settings";
 import { UnreadDividerSettings } from "@/components/settings/unread-divider-settings";
+import { MediumPriorityIconSettings } from "@/components/settings/medium-priority-icon-settings";
 import { UnreadTaskDotSettings } from "@/components/settings/unread-task-dot-settings";
 import { MessageQueueSettingsContent } from "@/components/settings/system/message-queue-settings";
 import { useMessageQueueSettingsDraft } from "@/components/settings/system/use-message-queue-settings-draft";
@@ -127,6 +128,7 @@ export function TaskBehaviorSettings() {
             <AgentTabCloseBehaviorSettings />
             <UnreadDividerSettings presentation="row" />
             <UnreadTaskDotSettings />
+            <MediumPriorityIconSettings />
             <TurnChangedFilesSettings />
             <AnchoredPromptBarSettings presentation="row" />
             <TodoListPanelSettings presentation="row" />

@@ -658,6 +658,8 @@
   "unreadTaskDotHideDelay": "未読ドットを消すまでの時間（秒）",
   "unreadTaskDotHideDelayHelp": "開いたタスクのドットを表示し続ける時間だけを変更します。メッセージは表示した時点で既読になります。0〜60 秒で設定します。0 にするとすぐに消えます。",
   "unreadTaskDotHideDelayError": "0〜60 の整数を入力してください。",
+  "showMediumPriorityIcon": "優先度「中」のアイコンを表示",
+  "showMediumPriorityIconDescription": "「中」は既定の優先度のため、この設定をオンにしない限りアイコンは表示されません。ほかの優先度のアイコンは常に表示されます。",
   "showScrollToLastPrompt": "最後のプロンプトへスクロールを表示",
   "showScrollToStart": "先頭へスクロールを表示",
   "showStatusBar": "ステータスバーを表示",

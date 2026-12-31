@@ -609,6 +609,7 @@ func userSettingsDomain() DomainDescriptor {
 		"chat_submit_key", "chat submit key", "string", "escape_cancels_agent", "Escape pauses the agent", "boolean", "review_auto_mark_on_scroll", "review auto mark", "boolean", "changes_panel_show_ignored", "show git-ignored files in Changes", "boolean", "files_panel_show_ignored", "show git-ignored files in Files", "boolean", "confirm_task_archive", "confirm task archive", "boolean",
 		"prevent_auto_start_agent_on_open", "prevent auto start", "boolean", "unread_divider", "unread divider", "boolean", "unread_task_dot", "unread task dot", "boolean",
 		"unread_task_dot_hide_delay_seconds", "unread task dot hide delay", "integer",
+		"show_medium_priority_icon", "medium priority icon", "boolean",
 		"agent_generated_task_titles", "generated titles", "boolean", "prompt_suggestions", "prompt suggestions", "boolean", "auto_focus_new_tasks", "auto focus new tasks", "boolean",
 		"mcp_task_agent_profile_default", "MCP task profile", "string", "show_anchored_prompt_bar", "anchored prompt bar", "boolean", "show_scroll_to_last_prompt", "scroll to last prompt", "boolean",
 		"show_scroll_to_start", "scroll to start", "boolean", "show_transcript_auto_scroll_control", "transcript scroll control", "boolean", "show_todo_list_panel", "todo list panel", "boolean",
