@@ -255,3 +255,29 @@ it("merges older seeded history when a live sample arrived first", () => {
   expect(points.filter((point) => point.value === null)).toHaveLength(0);
   expect(points.map((point) => point.value)).toEqual([1, 2, 3]);
 });
+
+// @covers AC-PLATFORM-RESOURCES-002.2
+it("keeps joined readings joined and real gaps open when a reconnect reseeds history", () => {
+  const history = new MetricsHistory();
+  const key = sessionHistoryKey("s", "exec");
+  const slots = (count: number) => ({
+    interval_seconds: 5,
+    samples: Array.from({ length: count }, (_, index) => ({ time: (index + 1) * 5_000, cpu: 1 })),
+  });
+  const gaps = (now: number) =>
+    history.series(key, "cpu", now, 300_000, 1_000).filter((point) => point.value === null);
+
+  history.seedSession("s", "exec", slots(20));
+  for (let time = 102_000; time <= 120_000; time += 2_000) {
+    history.appendSession("s", "exec", { time, interval: 2_000, cpu: 1 });
+  }
+  expect(gaps(120_000)).toHaveLength(0);
+
+  history.disconnect();
+  history.seedSession("s", "exec", slots(26));
+  expect(gaps(130_000)).toHaveLength(0);
+
+  history.appendSession("s", "exec", { time: 200_000, interval: 2_000, cpu: 1 });
+  history.seedSession("s", "exec", slots(27));
+  expect(gaps(200_000)).toHaveLength(1);
+});

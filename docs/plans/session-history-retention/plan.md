@@ -34,11 +34,12 @@ Seeding retained history first gave the same result. The code violates AC-PLATFO
 ### In scope
 
 - Browser retention of session history and its release.
+- Restored history drawn as one line: the spacing the backend reports and the gaps the browser keeps when merging.
 - Regression tests and the system design correction.
 
 ### Out of scope
 
-- The backend cache and its limit of 100 sources, sampling rates and the wire protocol.
+- The backend cache's limit of 100 sources, sampling rates and the wire format.
 - Layout, copy or settings changes.
 - Publication is deferred to the assigned PR step.
 
@@ -61,7 +62,14 @@ Seeding retained history first gave the same result. The code violates AC-PLATFO
 
 - `recordSessionResources` calls `appendSession`. The new handler calls `forgetSession` for each released ID.
 
-The backend needs no change: `applyResourceDemand` already returns retained history for each session newly added to a connection's demand.
+`applyResourceDemand` already returns retained history for each session newly added to a connection's demand.
+
+**Restored history, found in review**
+
+Release makes the graphs depend on restored history, which was drawn as gaps while the Task Manager was open. The backend kept samples 5 s apart but reported the current 2 s sampling interval, and the browser treats a distance above twice the interval as a gap.
+
+- `apps/backend/internal/system/metrics/history_recorder.go` reports the slowest sampling interval in the window, and at least one 5 s slot.
+- `mergeHistory` in `apps/web/lib/system-metric-history.ts` keeps the gaps already decided between stored readings and otherwise compares with the wider interval of the two neighbors.
 
 Raising the limit to 100 was rejected because the same failure returns above it. Memory is about 22 KB per watched session, so 17 sessions use under 400 KB.
 
@@ -76,6 +84,7 @@ None. No markup, layout, copy or style changes; the existing graph receives the 
 | AC-PLATFORM-RESOURCES-002.3 | `apps/web/lib/system-metric-history.test.ts`: `keeps a full trend for every watched session above ten`, live only and seeded. Fails before the fix |
 | AC-PLATFORM-RESOURCES-002.1 | Same file: `drops earlier executions when a new one reports` and the existing machine source eviction test |
 | AC-PLATFORM-RESOURCES-002.1 | `apps/web/lib/ws/resource-demand.test.ts`: `reports released sessions once per flush, also offline`; extend the same-tick reacquire test to expect no report |
+| AC-PLATFORM-RESOURCES-002.2 | `apps/backend/internal/system/metrics/history_recorder_test.go`: `TestHistoryRecorderReportsSpacingOfRetainedSamples`; `apps/web/lib/system-metric-history.test.ts`: `keeps joined readings joined and real gaps open when a reconnect reseeds history`. Both fail before the correction |
 | AC-PLATFORM-RESOURCES-002.2 | `apps/web/lib/ws/handlers/system-events.test.ts`: `forgets released session history and restores it from a new reply` |
 
 ## E2E tests
@@ -88,10 +97,11 @@ None. No markup, layout, copy or style changes; the existing graph receives the 
 
 ## Verification results
 
-All three Implement scenarios passed. The focused unit suites, frontend typecheck, changed-file lint and formatter checks, documentation validation, specification lint, and desktop Task Manager browser proof passed.
+All four Implement scenarios passed. Review found and corrected the restored history defect, then repeated every scenario. A temporary probe with twelve real mock-agent sessions kept 40 s or more of drawn trend across expanding, searching, tab changes, reopening, reconnecting and reloading. The focused unit suites, frontend typecheck, changed-file lint and formatter checks, documentation validation, specification lint, and desktop Task Manager browser proof passed.
 
 ## Risks
 
 - Requests on one connection are handled concurrently. If a session is released and retaken before the server handles the release, the server can skip the older request and send no history. The graph then fills from live readings. This needs a toggle within one server round trip and is accepted.
 - The backend retains 100 sessions. Above that, some graphs start from live readings after opening, but no longer stay empty.
+- After a slower background rate, restored history can join a gap shorter than twice that rate for up to 15 minutes.
 - Restored history has 5 s resolution, which is sufficient for the 5 minute graph.

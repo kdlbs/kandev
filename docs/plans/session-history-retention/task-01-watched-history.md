@@ -27,11 +27,12 @@ Keep browser history for each session in the current resource demand and drop it
 
 - Separate session storage without a count limit, one live execution per session.
 - A release signal from the demand registry to the history.
+- Correct spacing for restored history, so it is not drawn as gaps.
 - Unit and browser regressions.
 
 ## Out of scope
 
-- Backend, wire protocol, sampling, layout and copy.
+- Backend cache size, wire format, sampling rates, layout and copy.
 
 ## Acceptance
 
@@ -45,6 +46,9 @@ Keep browser history for each session in the current resource demand and drop it
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/system/metrics/history_recorder.go",
+    "apps/backend/internal/system/metrics/history_recorder_test.go",
+    "apps/backend/internal/system/metrics/service_test.go",
     "apps/web/lib/system-metric-history.ts",
     "apps/web/lib/system-metric-history.test.ts",
     "apps/web/lib/ws/resource-demand.ts",
@@ -78,6 +82,16 @@ Keep browser history for each session in the current resource demand and drop it
       "surfaces": []
     },
     {
+      "id": "restore",
+      "ac": ["AC-PLATFORM-RESOURCES-002.2"],
+      "owner": "01-watched-history",
+      "setup": "A session sampled slowly, then every 2 s while inspected",
+      "action": "Read its retained history and merge it again after a disconnect",
+      "expected": "The restored line is continuous and only real gaps stay open",
+      "check": "Go TestHistoryRecorder and Vitest system-metric-history.test.ts",
+      "surfaces": []
+    },
+    {
       "id": "many-sessions",
       "ac": ["AC-PLATFORM-RESOURCES-002.3"],
       "owner": "01-watched-history",
@@ -99,6 +113,7 @@ Desktop is the only browser surface: phone task cards have no row graph, and the
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
+(cd apps/backend && go test -trimpath -count=1 ./internal/system/metrics)
 (cd apps/web && CHOKIDAR_USEPOLLING=true pnpm exec vitest run lib/system-metric-history.test.ts lib/ws/resource-demand.test.ts lib/ws/client-history.test.ts lib/ws/handlers/system-events.test.ts)
 (cd apps/web && pnpm run typecheck)
 (cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run tests/task/session-resources.spec.ts --grep "draws a trend for each of twelve running sessions")
@@ -109,6 +124,9 @@ git diff --check
 
 ## Files likely touched
 
+- `apps/backend/internal/system/metrics/history_recorder.go`
+- `apps/backend/internal/system/metrics/history_recorder_test.go`
+- `apps/backend/internal/system/metrics/service_test.go`
 - `apps/web/lib/system-metric-history.ts`
 - `apps/web/lib/system-metric-history.test.ts`
 - `apps/web/lib/ws/resource-demand.ts`
@@ -201,6 +219,80 @@ None.
         "visual": "The green CPU trend is clear and aligned in the Last 5 min column beside each session's metrics."
       }
     }
+  },
+  {
+    "id": "retention",
+    "attempt": 2,
+    "revision": "62977217c16bc641acce0ad4a411d7c70abdf0a9 (dirty review corrections)",
+    "digest": "725357ab39ae296411a763ffb62b18a6a6523bf6402126031096914ecf50d584",
+    "observed": "All retention and execution cases passed on the corrected inputs.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/why-on-this-machine_nahkhqsc/.kandev-artifacts/runs/qa-review/final-unit.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/why-on-this-machine_nahkhqsc/.kandev-artifacts/runs/qa-review/final-unit.txt": "6d9dd2a4fb217bcaf1d7d4de70f1b34e1c83c5bb21750d56888825b0b64c4108"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated because the restored history correction changed the inputs."
+  },
+  {
+    "id": "release",
+    "attempt": 2,
+    "revision": "62977217c16bc641acce0ad4a411d7c70abdf0a9 (dirty review corrections)",
+    "digest": "725357ab39ae296411a763ffb62b18a6a6523bf6402126031096914ecf50d584",
+    "observed": "All registry, client and handler release cases passed on the corrected inputs.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/why-on-this-machine_nahkhqsc/.kandev-artifacts/runs/qa-review/final-unit.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/why-on-this-machine_nahkhqsc/.kandev-artifacts/runs/qa-review/final-unit.txt": "6d9dd2a4fb217bcaf1d7d4de70f1b34e1c83c5bb21750d56888825b0b64c4108"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated because the restored history correction changed the inputs."
+  },
+  {
+    "id": "restore",
+    "attempt": 1,
+    "revision": "62977217c16bc641acce0ad4a411d7c70abdf0a9 (dirty review corrections)",
+    "digest": "725357ab39ae296411a763ffb62b18a6a6523bf6402126031096914ecf50d584",
+    "observed": "History reports at least 5 s spacing and the slowest rate in the window. Merging after a disconnect adds no gaps and keeps a real one.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/why-on-this-machine_nahkhqsc/.kandev-artifacts/runs/qa-review/restore-red.txt",
+      "/home/worker/.kandev/tasks/why-on-this-machine_nahkhqsc/.kandev-artifacts/runs/qa-review/final-go.txt",
+      "/home/worker/.kandev/tasks/why-on-this-machine_nahkhqsc/.kandev-artifacts/runs/qa-review/final-unit.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/why-on-this-machine_nahkhqsc/.kandev-artifacts/runs/qa-review/restore-red.txt": "7b095c964513e89b6489113723da0227161b6ee503919756f3f870ea76d8e673",
+      "/home/worker/.kandev/tasks/why-on-this-machine_nahkhqsc/.kandev-artifacts/runs/qa-review/final-go.txt": "2fbffb78f641cb631e072cda15dbb0ac7c49236a6eb5f18379b549b4cb6e6105",
+      "/home/worker/.kandev/tasks/why-on-this-machine_nahkhqsc/.kandev-artifacts/runs/qa-review/final-unit.txt": "6d9dd2a4fb217bcaf1d7d4de70f1b34e1c83c5bb21750d56888825b0b64c4108"
+    },
+    "verdict": "pass",
+    "resolution": "Both new tests failed before the correction. The backend reported a 2 s interval for samples 5 s apart, and merging split joined readings."
+  },
+  {
+    "id": "many-sessions",
+    "attempt": 2,
+    "revision": "62977217c16bc641acce0ad4a411d7c70abdf0a9 (dirty review corrections)",
+    "digest": "725357ab39ae296411a763ffb62b18a6a6523bf6402126031096914ecf50d584",
+    "observed": "All seven desktop Task Manager specs passed, including the twelve session trend.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/why-on-this-machine_nahkhqsc/.kandev-artifacts/runs/qa-review/final/log.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/why-on-this-machine_nahkhqsc/.kandev-artifacts/runs/qa-review/final/log.txt": "97d85f7e6bc994d2458784675273b67e706c5b53c9017a9d22bea881643e909a",
+      "/home/worker/.kandev/tasks/why-on-this-machine_nahkhqsc/.kandev-artifacts/runs/qa-review/final/trends.png": "e53fc0ce69eb8044e6950f931d08ae028683add77be8d6eb50e2107c2cf969d9"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/worker/.kandev/tasks/why-on-this-machine_nahkhqsc/.kandev-artifacts/runs/qa-review/final/trends.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The graph is in each Tasks row without another view.",
+        "visual_verdict": "pass",
+        "visual": "The trend is legible and aligned in the Last 5 min column; the layout is unchanged."
+      }
+    },
+    "resolution": "Repeated because the restored history correction changed the inputs."
   }
 ]
 ```

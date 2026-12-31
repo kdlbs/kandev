@@ -39,6 +39,12 @@ function readHistory(history: ResourceHistory) {
   };
 }
 
+/** Neighbors that were already stored keep the gap decided when they arrived. */
+function isGap(previous: StoredPoint, point: StoredPoint) {
+  if (previous.existing && point.existing) return point.gap;
+  return point.time - previous.time > Math.max(previous.interval, point.interval) * 2;
+}
+
 class Samples {
   readonly times: Float64Array;
   readonly values: Float32Array;
@@ -75,9 +81,12 @@ class Samples {
     this.reset();
     let previous: StoredPoint | undefined;
     for (const point of kept) {
-      const far = previous !== undefined && point.time - previous.time > previous.interval * 2;
-      const keepsGap = point.existing && previous?.existing === true && point.gap;
-      this.write(point.time, point.interval, point, previous !== undefined && (far || keepsGap));
+      this.write(
+        point.time,
+        point.interval,
+        point,
+        previous !== undefined && isGap(previous, point),
+      );
       previous = point;
     }
   }

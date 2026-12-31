@@ -84,7 +84,7 @@ func TestServiceBackgroundHostHistorySurvivesWithoutSubscribers(t *testing.T) {
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		if history := svc.HostHistory(); len(history.Samples) > 0 {
-			if history.IntervalSeconds != 1 || history.Samples[0].CPU == nil {
+			if history.IntervalSeconds != HistorySlotSeconds || history.Samples[0].CPU == nil {
 				t.Fatalf("host history = %#v, want numeric CPU", history)
 			}
 			return
