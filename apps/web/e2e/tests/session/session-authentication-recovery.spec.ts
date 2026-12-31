@@ -5,6 +5,7 @@ import {
   SESSION_AUTHENTICATION_PRIVACY_SENTINEL,
 } from "../../helpers/session-authentication-recovery";
 import { SessionPage } from "../../pages/session-page";
+import { openRecoveryTechnicalDetails, recoveryNoticeAction } from "../../helpers/recovery-notice";
 
 test("retains ACP authentication evidence and retries after fixture login", async ({
   testPage,
@@ -46,12 +47,10 @@ test("retains ACP authentication evidence and retries after fixture login", asyn
       });
     }
 
-    const details = session
-      .activeChat()
-      .getByTestId("session-recovery-card")
-      .locator("details")
-      .first();
-    await details.locator("summary").click();
+    const recoveryCard = session.activeChat().getByTestId("session-recovery-card");
+    await expect(recoveryCard.locator("details")).toHaveCount(0);
+    await openRecoveryTechnicalDetails(testPage, recoveryCard);
+    const details = recoveryCard.locator("details").first();
     await expect(details).toContainText("Cause: authentication_required");
     await expect(session.activeChat().getByTestId("session-recovery-card")).not.toContainText(
       SESSION_AUTHENTICATION_PRIVACY_SENTINEL,
@@ -70,7 +69,7 @@ test("retains ACP authentication evidence and retries after fixture login", asyn
 
     fixture.completeLogin();
     const retry = session.activeChat().getByTestId("session-recovery-card");
-    await retry.getByTestId("recovery-fresh-button").click();
+    await (await recoveryNoticeAction(testPage, retry, "recovery-fresh-button")).click();
     await expect.poll(() => fixture.loginObservations(), { timeout: 30_000 }).toContain(true);
     await expect.poll(() => fixture.promptRequestCount(), { timeout: 30_000 }).toBeGreaterThan(0);
     await expect
@@ -129,14 +128,21 @@ async function recordedExecutorName(
 
 async function expectAuthenticationCard(session: SessionPage, executionHostName: string) {
   const card = session.activeChat().getByTestId("session-recovery-card");
+  await expect(card.getByRole("heading", { name: "Sign in to Cursor" })).toBeVisible();
   await expect(card).toContainText(
-    `Cursor authentication is required. Sign in on ${executionHostName} before retrying.`,
+    `Run this command on ${executionHostName}, then restart the session.`,
   );
-  await expect(card).toContainText("Cursor CLI login");
-  await expect(card).toContainText("cursor_login");
-  await expect(card.getByTestId("recovery-fresh-button")).toContainText("Restart session");
+  await expect(card).not.toContainText("Cursor authentication is required.");
+  await expect(card).not.toContainText("Cursor CLI login");
+  await expect(card).not.toContainText("cursor_login");
+  await expect(card).not.toContainText("cursor_cli_login");
+  await session.checkRecoveryAction("recovery-fresh-button", (action) =>
+    expect(action).toContainText("Restart session"),
+  );
   await expect(card.getByTestId("recovery-resume-button")).toHaveCount(0);
-  await expect(card.getByTestId("recovery-restore-workspace-button")).toBeVisible();
+  await session.checkRecoveryAction("recovery-restore-workspace-button", (action) =>
+    expect(action).toBeVisible(),
+  );
   await expect(card.getByRole("button", { name: "Open terminal" })).toHaveCount(0);
   await expect(card).toContainText("cursor-agent login");
   await expect(card.getByRole("button", { name: "Copy command" })).toBeVisible();

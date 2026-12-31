@@ -38,6 +38,10 @@ func (a *Adapter) handleExtensionNotification(method string, params json.RawMess
 	}
 	if method == openCodeChildUpdateMethod && a.agentID == openCodeAgentID {
 		a.enqueueOpenCodeChildNotification(params)
+		return
+	}
+	if method == grokSessionNotificationMethod && a.agentID == grokAgentID {
+		a.enqueueGrokSessionNotification(params)
 	}
 }
 

@@ -12,6 +12,10 @@ function text(minLength: number, maxLength: number) {
     .meta({ minLength, maxLength });
 }
 
+// i18n-exempt: Agent-facing workspace repository metadata.
+const repoDescription =
+  "Repository name. Required when the workspace has several repositories; path is then relative to that repository.";
+
 const series = z.strictObject({
   label: text(1, 120),
   values: z.array(z.number().finite().nullable()).min(1).max(100),
@@ -29,7 +33,7 @@ export const inlineChartProps = z.strictObject({
 export const csvSource = z.strictObject({
   // i18n-exempt: Agent-facing CSV source metadata.
   path: text(1, 1024).describe("One workspace-relative CSV path ending in .csv."),
-  repo: text(0, 255).optional(),
+  repo: text(0, 255).describe(repoDescription).optional(),
   // i18n-exempt: Agent-facing CSV column metadata.
   x_column: text(1, 120).describe("Exact CSV header for x-axis labels."),
   series: z
@@ -51,7 +55,10 @@ export const inlineTableProps = z.strictObject({
   columns: tableColumns,
   rows: z.array(z.array(text(0, 500)).min(1).max(8)).max(100),
 });
-const tableCSVSource = z.strictObject({ path: text(1, 1024), repo: text(0, 255).optional() });
+const tableCSVSource = z.strictObject({
+  path: text(1, 1024),
+  repo: text(0, 255).describe(repoDescription).optional(),
+});
 export const componentProps = {
   Stack: z.strictObject({ direction: z.enum(["vertical", "horizontal"]) }),
   Group: z.strictObject({ title: text(0, 120).optional() }),
@@ -92,7 +99,7 @@ export const componentProps = {
   }),
   FilePreview: z.strictObject({
     path: text(1, 1024),
-    repo: text(0, 255).optional(),
+    repo: text(0, 255).describe(repoDescription).optional(),
     title: text(0, 120).optional(),
     caption: text(0, 500).optional(),
     // i18n-exempt: Agent-facing exact export alias metadata.

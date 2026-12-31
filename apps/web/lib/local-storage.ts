@@ -1,3 +1,4 @@
+import { clearAgentsPanelStorage } from "@/lib/agents-panel-storage";
 import { setWalkthroughLastSeen } from "@/lib/walkthrough-notification-storage";
 import { attachmentContentUrl } from "@/lib/api/domains/attachment-api";
 import type { LayoutProfileIdentity } from "@/lib/layout/layout-profiles";
@@ -833,6 +834,8 @@ export function cleanupTaskStorage(
     removeEnvLayoutProfile(envId);
     clearManualRightWidth(envId);
   }
+
+  clearAgentsPanelStorage(sessionIds);
 
   // Session-keyed storage — drafts, files panel state, scroll, etc.
   for (const sessionId of sessionIds) {

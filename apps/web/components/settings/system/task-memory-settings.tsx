@@ -20,7 +20,7 @@ import type {
   TaskMemoryReason,
   TaskMemorySettingsResponse,
   TaskMemoryState as ServerTaskMemoryState,
-} from "@/lib/types/system";
+} from "@/lib/types/system-task-memory";
 import { taskMemoryGigabytesLabel, useTaskMemorySettings } from "./use-task-memory-settings";
 
 type TaskMemorySettingsState = ReturnType<typeof useTaskMemorySettings>;

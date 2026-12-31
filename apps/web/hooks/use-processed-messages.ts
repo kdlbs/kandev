@@ -548,8 +548,8 @@ export function useProcessedMessages(
     messageListMapsEqual,
   );
   const subagentChildIds = useMemo(
-    () => buildSubagentChildIds(childrenByParentToolCallId),
-    [childrenByParentToolCallId],
+    () => buildSubagentChildIds(childrenByParentToolCallId, toolCallIds),
+    [childrenByParentToolCallId, toolCallIds],
   );
   const { scope, pendingClarification, pendingClarificationGroup } = usePendingClarificationState(
     projectedMessages,

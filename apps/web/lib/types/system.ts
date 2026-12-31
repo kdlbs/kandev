@@ -298,15 +298,6 @@ export interface SessionCapacitySettingsResponse {
   effective: SessionCapacityEffectiveSettings;
 }
 
-export type {
-  TaskMemoryMode,
-  TaskMemoryReason,
-  TaskMemorySettingsPatch,
-  TaskMemorySettingsResponse,
-  TaskMemorySettingsValue,
-  TaskMemoryState,
-} from "./system-task-memory";
-
 export type SleepInhibitionPlatform = "darwin" | "windows" | "linux" | "other";
 export type SleepInhibitionIssue =
   | "unsupported_platform"
@@ -702,3 +693,9 @@ export interface LicenseEntry {
   stale?: boolean;
   ecosystem?: LicenseEcosystem;
 }
+
+/** Short texts beside the compact meters. An empty one shows only the ring. */
+export type SystemMetricLabels = { cpu: string; memory: string; disk: string };
+
+export type SystemMetricIndicator = "labels" | "icons" | "none";
+export type SessionDetailsTrigger = "click" | "hover";

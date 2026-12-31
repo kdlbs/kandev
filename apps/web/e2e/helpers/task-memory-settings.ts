@@ -4,7 +4,7 @@ import type {
   TaskMemorySettingsResponse,
   TaskMemorySettingsValue,
   TaskMemoryState,
-} from "../../lib/types/system";
+} from "../../lib/types/system-task-memory";
 
 export const TASK_MEMORY_SETTINGS_PATH = "/api/v1/system/task-memory/settings";
 export const TASK_MEMORY_GIB = 1024 ** 3;

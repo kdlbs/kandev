@@ -503,6 +503,12 @@ describe("user settings websocket handler", () => {
     expect(store.getState().userSettings.systemMetricsDisplay).toEqual({
       showInTopbar: true,
       simplified: true,
+      sessionVisibility: "active",
+      indicator: "icons",
+      rings: false,
+      values: true,
+      sessionDetailsTrigger: "click",
+      collectAllSessions: true,
     });
   });
 

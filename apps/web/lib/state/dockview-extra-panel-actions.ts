@@ -1,3 +1,8 @@
+import { t } from "@/lib/i18n";
+import {
+  clearAgentsPanelAutoSession,
+  clearAgentsPanelClosedByUser,
+} from "@/lib/agents-panel-storage";
 import { focusOrAddPanel } from "./dockview-layout-builders";
 import {
   addSessionPanel,
@@ -8,6 +13,7 @@ import {
   type StoreSet,
 } from "./dockview-panel-actions";
 import { buildTerminalPanelActions } from "./dockview-terminal-panel-actions";
+import { RIGHT_TOP_GROUP } from "./layout-manager";
 import { panelTitle } from "./layout-manager/panel-title";
 import {
   parsePluginPanelId,
@@ -188,6 +194,94 @@ function buildSidePanelActions(get: StoreGet) {
     addTaskGraphPanel: (opts?: SidePanelOpts) => addCenteredPanel("task-graph", opts),
     addWorkflowUsagePanel: (opts?: SidePanelOpts) => addCenteredPanel("workflow-usage", opts),
     addBackgroundWorkPanel: buildBackgroundWorkPanelAction(get),
+    addSubagentPanel: buildSubagentPanelAction(get),
+    addAgentsPanel: buildAgentsPanelAction(get),
+  };
+}
+
+function buildAgentsPanelAction(get: StoreGet) {
+  return (
+    opts?: SidePanelOpts & {
+      sessionId?: string;
+    },
+  ) => {
+    const { api, centerGroupId } = get();
+    if (!api || !opts?.sessionId) return;
+    const id = "subagents";
+    const title = panelTitle(id);
+    const params = { sessionId: opts.sessionId };
+    // An explicit open takes ownership of the panel: clear automatic presence
+    // and any earlier closure so the panel stays until the user closes it.
+    clearAgentsPanelAutoSession();
+    clearAgentsPanelClosedByUser(opts.sessionId);
+    const existing = api.getPanel(id);
+    if (existing) {
+      existing.setTitle(title);
+      existing.api.updateParameters(params);
+      if (!opts.quiet) existing.api.setActive();
+      return;
+    }
+    const hasRightTopGroup = api.groups.some((group) => group.id === RIGHT_TOP_GROUP);
+    if (hasRightTopGroup) {
+      focusOrAddPanel(
+        api,
+        {
+          id,
+          component: id,
+          title,
+          params,
+          position: { referenceGroup: RIGHT_TOP_GROUP },
+        },
+        opts.quiet ?? false,
+      );
+      return;
+    }
+    addSidePanel(
+      api,
+      centerGroupId,
+      { id, component: id, title, params },
+      { quiet: opts.quiet, inCenter: opts.inCenter, groupId: opts.groupId },
+    );
+  };
+}
+
+function buildSubagentPanelAction(get: StoreGet) {
+  return (
+    opts?: SidePanelOpts & {
+      sessionId?: string;
+      callId?: string;
+      title?: string;
+    },
+  ) => {
+    const { api, centerGroupId } = get();
+    if (!api || !opts?.sessionId || !opts?.callId) return;
+    const id = `subagent:${opts.sessionId}:${opts.callId}`;
+    const title = opts.title || t("task:subagent");
+    const params = {
+      sessionId: opts.sessionId,
+      callId: opts.callId,
+      title,
+    };
+    const existing = api.getPanel(id);
+    if (existing) {
+      existing.setTitle(title);
+      existing.api.updateParameters(params);
+      if (!opts.quiet) existing.api.setActive();
+      return;
+    }
+    addSidePanel(
+      api,
+      centerGroupId,
+      {
+        id,
+        component: "subagent",
+        title,
+        params,
+      },
+      opts.groupId
+        ? { groupId: opts.groupId, quiet: opts.quiet }
+        : { inCenter: true, quiet: opts.quiet },
+    );
   };
 }
 

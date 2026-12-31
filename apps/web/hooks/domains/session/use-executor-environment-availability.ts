@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useOptionalAppStoreApi } from "@/components/state-provider";
+import { useOptionalAppStore, useOptionalAppStoreApi } from "@/components/state-provider";
 import type { ContainerLiveStatus, TaskEnvironment } from "@/lib/api/domains/task-environment-api";
+import { getWebSocketClient } from "@/lib/ws/connection";
 import { environmentLiveResource } from "./environment-live-resource";
 import {
   resolveExecutorEnvironmentStatus,
@@ -23,6 +24,7 @@ export function useExecutorEnvironmentAvailability(
   sessionId?: string | null,
 ) {
   const storeOwner = useOptionalAppStoreApi();
+  const connectionStatus = useOptionalAppStore((state) => state.connection.status, null);
   const consumerId = useRef(Symbol("executor-environment-consumer"));
   const [loadedState, setLoadedState] = useState<{
     taskId: string | null;
@@ -54,9 +56,15 @@ export function useExecutorEnvironmentAvailability(
   }, [sessionId, taskId]);
 
   useEffect(() => {
-    if (!enabled || !taskId) return;
-    environmentLiveResource.setActive(storeOwner, taskId, consumerId.current, true, sessionId);
-  }, [enabled, sessionId, storeOwner, taskId]);
+    if (!enabled || !taskId || !sessionId) return;
+    const client = getWebSocketClient();
+    if (!client || typeof client.on !== "function") return;
+    return client.on("session.agentctl_error", (message) => {
+      if (message.payload.session_id !== sessionId) return;
+      void environmentLiveResource.refresh(storeOwner, taskId, sessionId).catch(() => undefined);
+    });
+    // Reattach when the connection status changes after the client is created.
+  }, [connectionStatus, enabled, sessionId, storeOwner, taskId]);
 
   useEffect(() => {
     if (!enabled || !taskId || !snapshot) return;
@@ -82,6 +90,18 @@ export function useExecutorEnvironmentAvailability(
     [env, container],
   );
   const unavailable = isExecutorEnvironmentUnavailable(status);
+  const activePolling = status?.label === "starting" || unavailable;
+
+  useEffect(() => {
+    if (!enabled || !taskId) return;
+    environmentLiveResource.setActive(
+      storeOwner,
+      taskId,
+      consumerId.current,
+      activePolling,
+      sessionId,
+    );
+  }, [activePolling, enabled, sessionId, storeOwner, taskId]);
 
   return { status, unavailable };
 }

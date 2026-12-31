@@ -421,20 +421,13 @@ session recovery without being absorbed into it.
 
 ### Cause and action policy
 
-All recovery cards separate a subtly amber-tinted warning header with an amber
-icon from an opaque neutral action/details body.
-The warning header, border and icon remain amber during recovery. A spinner and
-localized status text communicate progress without recoloring the warning. Initial
-status checks retain amber and ordinary action labels while keeping recovery
-actions disabled until the check completes. All actions use the shared Button outline variant, matching nearby workspace
-Retry controls without custom colors, borders or disabled opacity. The recommended
-action appears first. Each button
-has a decorative operation icon and a stable accessible label. A mounted live status
+[Recovery notices](recovery-notices.md) owns the surface, copy, action placement
+and dependent-panel presentation. Initial status checks keep recovery
+actions disabled until the check completes. Each button has a stable accessible label. A mounted live status
 region expands only while checking or recovering; idle status occupies no space. Render choices from the
 current failure data immediately while history loads, disabling them until
 loading completes; preserve specialized action policies as metadata arrives. Diagnostics
-use an opaque neutral surface. Red is reserved for destructive actions and the
-short summary of a failed recovery attempt. The same treatment applies on desktop
+use an opaque neutral surface. The same treatment applies on desktop
 and phone, with light/dark theme contrast. Display a localized title and
 one brief cause, optional structured provider/model/reset context, then actions,
 then initially collapsed technical details. Never expose raw diagnostics in copy,
@@ -457,9 +450,7 @@ Current quota metadata exposes archive/delete, not model switching. Do not add
 Change model or a deadline-driven auto-retry in this package. Keep archive/delete
 reachable in existing task menus on desktop and phone, with confirmations. Move
 only their recovery-card presentation. Task launch branch controls remain in their
-existing scoped owner. Render every eligible recovery operation as an individual
-button, with at most one primary and quieter secondary buttons. Do not use a
-More options menu or sheet. Omit ineligible operations rather than exposing
+existing scoped owner. Omit ineligible operations rather than exposing
 bypasses; busy labels describe the actual operation.
 
 Use existing profile and confirmation handlers. A successful request admission is
@@ -472,16 +463,14 @@ separate resume and restore diagnostic sections and original chronology.
 
 Extend existing `TaskLaunchErrorProvider` / session owner linkage rather than
 introducing global registration. `WorkspaceUnavailable` uses explicit attempt or
-bootstrap-failure identity to show a short unavailable state and View recovery.
-The link selects Chat, reveals a collapsed recovery region if necessary and
-focuses its heading using existing task navigation, including phone tabs. Do not
+bootstrap-failure identity to show the quiet dependent state. Do not
 reconstruct ownership from a common session ID or equal error text. Independent
 workspace failures retain their own explanation and valid workspace retry.
 
 One new-failure announcement per stamp comes from the existing announcement
 owner. Specialized cards must not mount their own duplicate `role=alert`.
 Historical pagination and reload remain silent. Pending/results use polite
-status. Clicking View recovery permits focus movement; background errors do not.
+status. Background errors do not move focus.
 After explicit recovery succeeds, return focus to the draft editor only if the
 removed recovery control held focus. Otherwise preserve the user's reading or
 navigation focus. Confirmation dismissal restores its initiating button or the surviving card
@@ -496,11 +485,8 @@ unusable details. Backend sanitization remains authoritative; the client protect
 legacy/request-local data. Historical details remain readable inline in Chat.
 
 Use `SessionStoppedBanner`'s current composer location as the spatial exemplar,
-`RecoveryActions` for 28px fine-pointer / >=44px touch controls. Refactor its
-existing menu/sheet presentation into directly visible buttons. The recovery region is
-inline at the composer location, not an overlay covering Chat. Phone stacks the
-primary and secondary buttons at full width, in the same order as desktop.
-Desktop places all eligible actions in a wrapping row.
+28px fine-pointer / >=44px touch controls. The recovery region is
+inline at the composer location, not an overlay covering Chat.
 
 The compact card fits intrinsically. Expanded details can make the recovery
 region scroll with `min-h-0`, `overflow-y-auto` and a maximum block size of 50dvh;
@@ -508,8 +494,7 @@ the transcript remains its own sibling scroll region. Do not nest a `pre`
 scroller within that region. On short viewports/200% zoom all card controls must
 remain reachable by scrolling; no fixed footer overlapping transcript content.
 Use the existing safe-area wrapper and dynamic viewport behavior. Card content
-uses `min-w-0`, explicit flexible width and word/token wrapping. No recovery
-operation requires opening an overflow control. Preserve existing confirmation
+uses `min-w-0`, explicit flexible width and word/token wrapping. Preserve existing confirmation
 dialogs/sheets after selecting actions that require confirmation.
 Keep business logic and draft state shared across breakpoints; do not mount a
 hidden desktop card on phone.

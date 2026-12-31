@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Automation, AutomationSummary, WorkspaceAutomationRun } from "@/lib/types/automation";
 
@@ -8,6 +8,7 @@ const NIGHTLY = "Nightly drift";
 const DRIFT_SUMMARY = "Found 3 drifted specs.";
 
 const mocks = vi.hoisted(() => ({
+  connection: { status: "connected" },
   listAutomations: vi.fn(),
   listAutomationSummaries: vi.fn(),
   listWorkspaceAutomationRuns: vi.fn(),
@@ -16,8 +17,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/components/state-provider", () => ({
-  useAppStore: (selector: (state: { workspaces: { activeId: string | undefined } }) => unknown) =>
-    selector({ workspaces: { activeId: mocks.activeWorkspaceId.current } }),
+  useAppStore: (selector: (state: unknown) => unknown) =>
+    selector({
+      workspaces: { activeId: mocks.activeWorkspaceId.current },
+      connection: { status: mocks.connection.status },
+    }),
 }));
 
 vi.mock("@/lib/api/domains/automation-api", () => ({
@@ -31,7 +35,9 @@ vi.mock("@/lib/routing/client-router", () => ({
   usePathname: () => "/automations",
 }));
 
+import { emitAutomationChanged } from "@/lib/automation-changed";
 import { emitAutomationRunRecorded } from "@/lib/automation-run-recorded";
+import { AUTOMATION_CHANGED_DEBOUNCE_MS } from "./use-automation-changed";
 import { STATE_DOT_CLASS } from "./automation-rows";
 import { RunsListPage } from "./runs-list-page";
 
@@ -292,6 +298,91 @@ describe("RunsListPage live refresh", () => {
 
     expect(mocks.listAutomationSummaries).toHaveBeenCalledTimes(1);
   });
+
+  it("refreshes definitions, summaries, and runs on an automation change event", async () => {
+    vi.useFakeTimers();
+    render(<RunsListPage workspaceId={WORKSPACE_ID} />);
+    await vi.waitFor(() => expect(mocks.listAutomationSummaries).toHaveBeenCalledTimes(1));
+
+    mocks.listAutomations.mockResolvedValue([mkAutomation({ name: "Renamed" })]);
+    await act(async () => {
+      emitAutomationChanged({ workspace_id: WORKSPACE_ID, automation_id: AUTOMATION_ID });
+      await vi.advanceTimersByTimeAsync(AUTOMATION_CHANGED_DEBOUNCE_MS);
+    });
+
+    await vi.waitFor(() => expect(mocks.listAutomations).toHaveBeenCalledTimes(2));
+    expect(mocks.listAutomationSummaries).toHaveBeenCalledTimes(2);
+    expect(mocks.listWorkspaceAutomationRuns).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() =>
+      expect(screen.getByTestId(`agenda-row-${AUTOMATION_ID}`).textContent).toContain("Renamed"),
+    );
+  });
+
+  // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-003.2
+  it("keeps polling while a retry is pending and stops when it finishes", async () => {
+    vi.useFakeTimers();
+    mocks.listAutomationSummaries.mockResolvedValueOnce([
+      summary({ pending_retries: { count: 1, items: [], limit: 32 } }),
+    ]);
+    render(<RunsListPage workspaceId={WORKSPACE_ID} />);
+    await vi.waitFor(() => expect(mocks.listAutomationSummaries).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    mocks.listAutomationSummaries.mockResolvedValue([summary()]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    await vi.waitFor(() => expect(mocks.listAutomationSummaries).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(mocks.listAutomationSummaries).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips timer ticks while the combined refresh is still pending", async () => {
+    vi.useFakeTimers();
+    mocks.listAutomationSummaries.mockResolvedValue([summary({ open_runs: 1 })]);
+    try {
+      render(<RunsListPage workspaceId={WORKSPACE_ID} />);
+      await vi.waitFor(() => expect(mocks.listAutomationSummaries).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+
+      let resolveRuns!: (value: WorkspaceAutomationRun[]) => void;
+      mocks.listWorkspaceAutomationRuns.mockImplementationOnce(
+        () =>
+          new Promise<WorkspaceAutomationRun[]>((resolve) => {
+            resolveRuns = resolve;
+          }),
+      );
+      const before = mocks.listWorkspaceAutomationRuns.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      await vi.waitFor(() =>
+        expect(mocks.listWorkspaceAutomationRuns).toHaveBeenCalledTimes(before + 1),
+      );
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(mocks.listWorkspaceAutomationRuns).toHaveBeenCalledTimes(before + 1);
+
+      await act(async () => resolveRuns([]));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      await vi.waitFor(() =>
+        expect(mocks.listWorkspaceAutomationRuns.mock.calls.length).toBeGreaterThan(before + 1),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 // @covers AC-OFFICE-AUTOMATION-RUNS-001.19 AC-OFFICE-AUTOMATION-RUNS-001.21
@@ -307,4 +398,27 @@ it("agenda outcome does not replace next-firing reason", async () => {
   expect(row.textContent).toContain("Paused");
   expect(row.querySelector(".bg-red-500")).toBeNull();
   expect(row.textContent).not.toContain("ago");
+});
+
+// @covers AC-PLATFORM-IDLE-LIVE-UPDATES-001.3
+it("reads once after a reconnect and once after a return to the foreground", async () => {
+  mocks.listAutomations.mockResolvedValue([mkAutomation()]);
+  mocks.listAutomationSummaries.mockResolvedValue([]);
+  mocks.listWorkspaceAutomationRuns.mockResolvedValue([]);
+  const view = render(<RunsListPage workspaceId={WORKSPACE_ID} />);
+  await screen.findByTestId(`agenda-row-${AUTOMATION_ID}`);
+  expect(mocks.listAutomations).toHaveBeenCalledTimes(1);
+
+  mocks.connection.status = "disconnected";
+  view.rerender(<RunsListPage workspaceId={WORKSPACE_ID} />);
+  mocks.connection.status = "connected";
+  view.rerender(<RunsListPage workspaceId={WORKSPACE_ID} />);
+  await waitFor(() => expect(mocks.listAutomations).toHaveBeenCalledTimes(2));
+  await act(async () => undefined);
+
+  await act(async () => {
+    window.dispatchEvent(new Event("focus"));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  expect(mocks.listAutomations).toHaveBeenCalledTimes(3);
 });

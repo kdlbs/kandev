@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- recovery action variants share one rendering harness. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StateProvider, useAppStore, useAppStoreApi } from "@/components/state-provider";
 import type { StoreApi } from "zustand";
 import { ActionMessage } from "./action-message";
@@ -657,9 +657,11 @@ describe("ActionMessage recovery ownership", () => {
 
     renderAction(error, "COMPLETED");
 
-    expect(screen.getByTestId("session-recovery-action-message").textContent).toContain(
-      "Selected model is at capacity.",
-    );
+    const row = screen.getByTestId("session-recovery-action-message");
+    expect(row.textContent).toContain("The agent couldn't finish this turn.");
+    expect(row.textContent).not.toContain("Selected model is at capacity.");
+    fireEvent.click(within(row).getByRole("button", { name: "Show details" }));
+    expect(row.textContent).toContain("Selected model is at capacity.");
     expect(screen.queryByTestId(RESUME_TEST_ID)).toBeNull();
     expect(screen.queryByTestId("session-recovery-card")).toBeNull();
   });

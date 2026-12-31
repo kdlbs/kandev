@@ -182,3 +182,27 @@ describe("DynamicRouteRecovery actions", () => {
     });
   });
 });
+
+describe("DynamicRouteRecovery as one notice", () => {
+  it("renders nothing when a recovery card owns the route", () => {
+    render(<DynamicRouteRecovery session={session} ownedByCard />);
+    expect(screen.queryByTestId("dynamic-route-recovery")).toBeNull();
+    expect(screen.queryByTestId(RETRY_TEST_ID)).toBeNull();
+  });
+
+  it("shows a waiting route with its deadline and moves Cancel wait into the menu", () => {
+    mocks.liveSession = {
+      ...session,
+      route_state: "waiting_for_reset",
+      route_deadline: "2026-08-15T13:00:00Z",
+    };
+    render(<DynamicRouteRecovery session={mocks.liveSession} />);
+    const notice = screen.getByTestId("dynamic-route-recovery");
+    expect(notice.textContent).toContain("Waiting for an available agent");
+    expect(screen.getAllByTestId("dynamic-route-try-next")).toHaveLength(1);
+    expect(screen.queryByTestId("dynamic-route-cancel-wait")).toBeNull();
+    fireEvent.pointerDown(screen.getByTestId("dynamic-route-more-actions"), { button: 0 });
+    expect(screen.getByTestId("dynamic-route-cancel-wait")).toBeTruthy();
+    expect(screen.getByTestId("dynamic-route-stop")).toBeTruthy();
+  });
+});

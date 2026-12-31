@@ -190,4 +190,8 @@ export const SHORTCUTS = {
     key: KEYS.E,
     modifiers: { ctrlOrCmd: true },
   },
+  TASK_MANAGER: {
+    key: KEYS.ESCAPE,
+    modifiers: { ctrlOrCmd: true, shift: true },
+  },
 } as const;

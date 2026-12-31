@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { IconPlayerPause, IconPlayerStop, IconX } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
@@ -88,7 +88,11 @@ export function BackgroundWorkMobileSurface({
     tab: "active" | "history";
     token: number;
   } | null>(history ? { tab: "history", token: 0 } : null);
-  const inspected = workloads.find((w) => w.work_id === selected);
+  const jobs = useMemo(
+    () => workloads.filter((workload) => workload.kind !== "subagent"),
+    [workloads],
+  );
+  const inspected = jobs.find((w) => w.work_id === selected);
   // A later snapshot can restore a missing job, but only a new selection reopens it.
   if (selected && !inspected && !isLoading && !loadError) {
     setSelected(undefined);
@@ -121,7 +125,7 @@ export function BackgroundWorkMobileSurface({
         aria-hidden={!!inspected}
       >
         <BackgroundWorkOverview
-          workloads={workloads}
+          workloads={jobs}
           isLoading={isLoading}
           loadError={loadError}
           processGroupsStatus={turnProcessGroupStatus}

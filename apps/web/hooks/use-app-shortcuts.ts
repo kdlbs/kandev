@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useAppStoreApi } from "@/components/state-provider";
 import { isEditableKeydownTarget, matchesShortcut } from "@/lib/keyboard/utils";
 import { getShortcut } from "@/lib/keyboard/shortcut-overrides";
+import { openTaskManager } from "@/lib/state/task-manager-dialog";
 import { useCommandPanelOpen } from "@/lib/commands/command-registry";
 import { isTaskWorkspaceSearchAvailable } from "@/lib/commands/task-workspace-search";
 import { usePathname } from "@/lib/routing/client-router";
@@ -49,6 +50,13 @@ export function useAppShortcuts() {
       if (e.defaultPrevented) return;
 
       const overrides = appStore.getState().userSettings.keyboardShortcuts;
+      if (matchesShortcut(e, getShortcut("TASK_MANAGER", overrides))) {
+        if (e.repeat) return;
+        e.preventDefault();
+        e.stopPropagation();
+        openTaskManager({ tab: "tasks" });
+        return;
+      }
       if (matchesShortcut(e, getShortcut("CONTENT_SEARCH", overrides))) {
         if (!isTaskWorkspaceSearchAvailable(appStore.getState(), pathname)) return;
         e.preventDefault();

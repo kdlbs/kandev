@@ -118,6 +118,31 @@ describe("CompositorPulse visibility", () => {
   });
 });
 
+describe("CompositorPulse stepped fade", () => {
+  it("holds at each extreme and fades in discrete steps when stepped", () => {
+    installComputedAnimationStyles({
+      animationDuration: "3s",
+      animationTimingFunction: "linear",
+    });
+    const { animate } = installAnimate();
+
+    render(
+      <CompositorPulse className="chat-input-glow-running" minimumOpacity={0.35} fadeSteps={8} />,
+    );
+
+    expect(animate).toHaveBeenCalledWith(
+      [
+        { opacity: 1, offset: 0 },
+        { opacity: 1, offset: 0.3, easing: "steps(8)" },
+        { opacity: 0.35, offset: 0.5 },
+        { opacity: 0.35, offset: 0.8, easing: "steps(8)" },
+        { opacity: 1, offset: 1 },
+      ],
+      { delay: 0, duration: 3_000, easing: "linear", iterations: Infinity },
+    );
+  });
+});
+
 describe("CompositorPulse", () => {
   it("replaces a CSS pulse with an infinite compositor opacity effect", () => {
     installComputedAnimationStyles();
@@ -136,24 +161,6 @@ describe("CompositorPulse", () => {
       iterations: Infinity,
     });
     expect(pulse.style.animation).toBe("none");
-  });
-
-  it("preserves a glow whose minimum opacity is at both endpoints", () => {
-    installComputedAnimationStyles({ animationDuration: "3s" });
-    const { animate } = installAnimate();
-
-    render(
-      <CompositorPulse
-        className="chat-input-glow-running"
-        minimumOpacity={0.4}
-        minimumAtEndpoints
-      />,
-    );
-
-    expect(animate).toHaveBeenCalledWith(
-      [{ opacity: 0.4 }, { opacity: 1 }, { opacity: 0.4 }],
-      expect.objectContaining({ duration: 3_000 }),
-    );
   });
 
   it("keeps the animated CSS fallback when Web Animations is unavailable", () => {

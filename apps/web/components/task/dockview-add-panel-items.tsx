@@ -13,6 +13,7 @@ import {
   IconLayoutGrid,
   IconListCheck,
   IconNetwork,
+  IconRobot,
   IconTerminal2,
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -328,6 +329,23 @@ function BackgroundWorkMenuItems({
   );
 }
 
+function AgentsPanelMenuItem({ isPassthrough }: { isPassthrough: boolean }) {
+  const { t } = useTranslation();
+  const sessionId = useAppStore((store) => store.tasks.activeSessionId);
+  const addAgentsPanel = useDockviewStore((s) => s.addAgentsPanel);
+  if (isPassthrough || !sessionId) return null;
+  return (
+    <DropdownMenuItem
+      onClick={() => addAgentsPanel({ sessionId })}
+      className={MENU_ITEM_CLASS}
+      data-testid="add-panel-agents"
+    >
+      <IconRobot className={MENU_ICON_CLASS} aria-hidden="true" />
+      {t("common:agents")}
+    </DropdownMenuItem>
+  );
+}
+
 function TaskReportMenuItems({
   groupId,
   state: { isPassthrough, taskId },
@@ -439,6 +457,7 @@ export function AddPanelMenuItems({
       <PluginTaskPanelMenuItems groupId={groupId} state={state} />
       <TaskCanvasMenuItems groupId={groupId} taskId={state.taskId} />
       <BackgroundWorkMenuItems groupId={groupId} state={state} />
+      <AgentsPanelMenuItem isPassthrough={state.isPassthrough} />
       {!state.isPassthrough && (
         <DropdownMenuItem onClick={() => addTodosPanel({ groupId })} className={MENU_ITEM_CLASS}>
           <IconListCheck className={MENU_ICON_CLASS} />

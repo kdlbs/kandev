@@ -497,9 +497,10 @@ type Manager struct {
 	waitGroupExitFn  func(context.Context, int) bool
 	managerWaitFn    func(context.Context, <-chan struct{}, time.Duration) bool
 
-	// agentProcessIdentity is the running agent child's process-group identity,
+	// agentProcessIdentity is the running agent child's birth identity,
 	// reported in the delivery descriptor for per-session termination proof.
 	agentProcessIdentity atomic.Pointer[processidentity.Identity]
+	resourceProofs       resourceProofs
 }
 
 // ErrManagerStopping indicates that process admission is closed for teardown.

@@ -121,6 +121,7 @@ export const defaultState = {
   embeddedVscodeSupport: defaultSessionRuntimeState.embeddedVscodeSupport,
   workspaceRestoration: defaultSessionRuntimeState.workspaceRestoration,
   backgroundWork: defaultSessionRuntimeState.backgroundWork,
+  subagents: defaultSessionRuntimeState.subagents,
   githubStatus: defaultGitHubState.githubStatus,
   githubAppRegistrations: defaultGitHubState.githubAppRegistrations,
   taskPRs: defaultGitHubState.taskPRs,

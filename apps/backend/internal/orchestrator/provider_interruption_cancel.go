@@ -5,17 +5,23 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
-func (s *Service) retireContinuationForHumanDispatch(sessionID string) {
+func (s *Service) retireContinuationForHumanDispatch(sessionID string, preservePrompt bool) {
 	state, release := s.acquireTransientRetryNoticeState(sessionID)
 	state.mu.Lock()
 	defer state.mu.Unlock()
 	defer release()
 	if value, ok := s.transientRetries.Load(sessionID); ok {
-		if entry, ok := value.(*transientRetryEntry); ok && entry.mode == recoveryModeContinue {
-			s.resetTransientRetryWithContextLocked(state, context.Background(), sessionID, true)
+		if entry, ok := value.(*transientRetryEntry); ok &&
+			(entry.mode == recoveryModeContinue || entry.failureCode == routingerr.CodeAgentStorageUnavailable) {
+			if preservePrompt {
+				s.resetTransientRetryPreservingPromptLocked(state, context.Background(), sessionID)
+			} else {
+				s.resetTransientRetryWithContextLocked(state, context.Background(), sessionID, true)
+			}
 		}
 	}
 }

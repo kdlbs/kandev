@@ -132,6 +132,7 @@
   "noWorkflow": "워크플로 없음",
   "nothingHasRunYet": "아직 실행된 것이 없습니다.",
   "openAutomations": "자동화 열기",
+  "automationNoLongerExists": "이 자동화는 더 이상 존재하지 않습니다",
   "orUseWebhookInstead": "또는 대신 웹훅 사용",
   "outcome": "결과",
   "pickAWorkflowFirst": "먼저 워크플로를 선택하세요",

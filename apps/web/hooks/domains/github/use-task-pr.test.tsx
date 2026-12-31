@@ -105,27 +105,21 @@ describe("useTaskPR — permanent flag", () => {
     expect(requestMock).toHaveBeenCalledTimes(1);
   });
 
-  // Without permanent, the existing retry cadence must still kick in so
-  // tasks waiting on a freshly-pushed branch still get their PR detected.
-  it("retries every 5s when permanent is absent and no PR is in the store", async () => {
+  it("stops the 5s retry interval after a successful empty response", async () => {
     requestMock.mockResolvedValue({ prs: [] });
 
-    renderHook(() => useTaskPR("task-1"), { wrapper });
+    const { result } = renderHook(() => useTaskPR("task-1"), { wrapper });
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(requestMock).toHaveBeenCalledTimes(1);
+    expect(result.current.loaded).toBe(true);
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(10_000);
     });
-    expect(requestMock).toHaveBeenCalledTimes(2);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
-    });
-    expect(requestMock).toHaveBeenCalledTimes(3);
+    expect(requestMock).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -155,7 +149,7 @@ describe("useTaskPR — loading state", () => {
 
 describe("useTaskPR — shared synchronization", () => {
   // @covers AC-INTEGRATIONS-GITHUB-TASK-PR-SYNC-COORDINATION-001.1
-  it("shares initial and retry requests across consumers in one store", async () => {
+  it("shares initial requests across consumers and stops after a successful empty response", async () => {
     requestMock.mockResolvedValue({ prs: [] });
 
     const { result } = renderHook(() => useTwoTaskPRs("task-1"), {
@@ -172,7 +166,7 @@ describe("useTaskPR — shared synchronization", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5_000);
     });
-    expect(requestMock).toHaveBeenCalledTimes(2);
+    expect(requestMock).toHaveBeenCalledTimes(1);
     expect(result.current.first.loaded).toBe(true);
     expect(result.current.second.loaded).toBe(true);
   });
@@ -256,7 +250,7 @@ describe("useTaskPR — reconnect resync", () => {
   it("resyncs when the connection transitions to connected after retries are exhausted", async () => {
     // No PR ever comes back while "disconnected", so the retry loop runs to
     // exhaustion (initial call + 6 retries).
-    requestMock.mockResolvedValue({ prs: [] });
+    requestMock.mockRejectedValue(new Error("sync unavailable"));
 
     const { result } = renderHook(() => useTaskPRWithStore("task-1"), { wrapper });
 
@@ -278,12 +272,7 @@ describe("useTaskPR — reconnect resync", () => {
     expect(requestMock.mock.calls.length).toBeGreaterThan(callsAfterExhaustion);
   });
 
-  // Resetting the retry refs on reconnect is not enough on its own: once the
-  // retry budget is exhausted the 5s interval clears itself, and simply zeroing
-  // retryRef doesn't recreate it. If the single reconnect sync returns empty,
-  // the store stays empty and the tab never appears. The polling interval must
-  // restart on reconnect so a fresh 30s window of 5s retries runs.
-  it("restarts the 5s retry polling after reconnect when the resync returns empty", async () => {
+  it("reconnects once when the resync returns empty and does not restart retry polling", async () => {
     requestMock.mockResolvedValue({ prs: [] });
 
     const { result } = renderHook(() => useTaskPRWithStore("task-1"), { wrapper });
@@ -291,28 +280,30 @@ describe("useTaskPR — reconnect resync", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    // Advance past the clearing tick (7 * 5s = 35s): the 6 retries fire and the
-    // 7th tick hits the budget guard and clears the interval, so no interval is
-    // live when the socket reconnects.
+    expect(requestMock).toHaveBeenCalledTimes(1);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5_000 * 7);
     });
-    const callsAfterExhaustion = requestMock.mock.calls.length;
+    expect(requestMock).toHaveBeenCalledTimes(1);
 
-    // Reconnect: the resync fires once immediately (still empty).
+    await act(async () => {
+      result.current.store.getState().setConnectionStatus("disconnected", null);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(requestMock).toHaveBeenCalledTimes(1);
+
     await act(async () => {
       result.current.store.getState().setConnectionStatus("connected", null);
       await vi.advanceTimersByTimeAsync(0);
     });
-    const callsAfterReconnect = requestMock.mock.calls.length;
-    expect(callsAfterReconnect).toBeGreaterThan(callsAfterExhaustion);
+    expect(requestMock).toHaveBeenCalledTimes(2);
 
-    // A fresh polling window must now run: advancing another 5s tick fires
-    // another retry. Without restarting the interval this stays flat.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5_000);
     });
-    expect(requestMock.mock.calls.length).toBeGreaterThan(callsAfterReconnect);
+    expect(requestMock).toHaveBeenCalledTimes(2);
   });
 
   // A no-op status write (already-connected re-render) must not refire, or

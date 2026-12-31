@@ -5,7 +5,7 @@ import type {
   TaskMemorySettingsResponse,
   TaskMemorySettingsValue,
   TaskMemoryState,
-} from "@/lib/types/system";
+} from "@/lib/types/system-task-memory";
 
 const GIB = 1024 ** 3;
 const LOCAL_LABEL = "Limit memory for tasks on this computer";

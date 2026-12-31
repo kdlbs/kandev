@@ -13,13 +13,24 @@ import { cn } from "@/lib/utils";
 type MobileAutomationRowProps = {
   shortcut: Pick<ProjectedShortcut, "id" | "label" | "href" | "available">;
   activity?: ShortcutActivity;
+  /** An alert beside the row states the failure, so the row shows a short status. */
+  failureExplained?: boolean;
   onNavigate: () => void;
 };
 
-function rowPresentation(activity: ShortcutActivity | undefined, t: (key: string) => string) {
+function rowPresentation(
+  activity: ShortcutActivity | undefined,
+  failureExplained: boolean,
+  t: (key: string) => string,
+) {
   if (!activity || activity.loading || activity.error || activity.state === "unknown") {
     const label = activity ? shortcutActivityLabel(activity, t) : "";
-    return { dotClass: "bg-muted-foreground/40", labels: label ? [label] : [], description: label };
+    const visible = label && failureExplained ? t("common:unknown") : label;
+    return {
+      dotClass: "bg-muted-foreground/40",
+      labels: visible ? [visible] : [],
+      description: label,
+    };
   }
   const presentation = automationRunPresentation(activity.state, activity.lastRun);
   const labels: string[] = [];
@@ -35,10 +46,15 @@ function rowPresentation(activity: ShortcutActivity | undefined, t: (key: string
   };
 }
 
-export function MobileAutomationRow({ shortcut, activity, onNavigate }: MobileAutomationRowProps) {
+export function MobileAutomationRow({
+  shortcut,
+  activity,
+  failureExplained = false,
+  onNavigate,
+}: MobileAutomationRowProps) {
   const { t } = useTranslation();
   const descriptionId = useId();
-  const { dotClass, labels, description } = rowPresentation(activity, t);
+  const { dotClass, labels, description } = rowPresentation(activity, failureExplained, t);
   const content = (
     <>
       <span aria-hidden="true" className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dotClass)} />

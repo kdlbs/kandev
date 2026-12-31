@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- session runtime state and actions share one slice contract. */
 import type {
   BuiltinMCPPackage,
   BuiltinMCPManifest,
@@ -21,6 +22,7 @@ import type {
   WorkspaceRootFilesResponse,
 } from "@/lib/types/workspace-files";
 import type * as ConfigurationFeedback from "./session-configuration-feedback";
+import type { SubagentRun } from "@/lib/types/subagent-run";
 
 export type TerminalState = {
   terminals: Array<{ id: string; output: string[] }>;
@@ -625,6 +627,10 @@ export type BackgroundOutputWindow = {
   evicted: number;
 };
 
+export type SubagentsState = {
+  runsBySessionId: Record<string, SubagentRun[]>;
+};
+
 export type SessionRuntimeSliceState = ConfigurationFeedback.ConfigurationFeedbackState & {
   terminal: TerminalState;
   shell: ShellState;
@@ -656,6 +662,7 @@ export type SessionRuntimeSliceState = ConfigurationFeedback.ConfigurationFeedba
   workspaceIgnoredFiles: WorkspaceIgnoredFilesState;
   workspaceRestoration: WorkspaceRestorationState;
   backgroundWork: BackgroundWorkState;
+  subagents: SubagentsState;
 };
 
 export type SessionRuntimeSliceActions = ConfigurationFeedback.ConfigurationFeedbackActions & {
@@ -804,6 +811,9 @@ export type SessionRuntimeSliceActions = ConfigurationFeedback.ConfigurationFeed
   setActiveBackgroundWorkload: (sessionId: string, workId: string) => void;
   clearBackgroundWork: (sessionId: string) => void;
   setBackgroundWorkLoading: (sessionId: string, loading: boolean) => void;
+  setSubagentRuns: (sessionId: string, runs: SubagentRun[]) => void;
+  upsertSubagentRun: (sessionId: string, run: SubagentRun) => void;
+  clearSubagentRuns: (sessionId: string) => void;
 };
 
 export type SessionRuntimeSlice = SessionRuntimeSliceState & SessionRuntimeSliceActions;

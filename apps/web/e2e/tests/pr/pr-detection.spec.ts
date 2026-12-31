@@ -1,8 +1,9 @@
 import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
-import { watchWs } from "../../helpers/causal-waits";
+import { dwell, watchWs } from "../../helpers/causal-waits";
 import { createEmptyRemoteRepository } from "../../helpers/empty-remote-repository";
 import { GitHelper } from "../../helpers/git-helper";
+import { attachGatewayTrafficCapture } from "../../helpers/ws-traffic";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
 
@@ -492,5 +493,74 @@ test.describe("PR external detection", () => {
 
     await expect(session.commitsSection()).toBeVisible();
     await expect(session.commitsSection().getByText("implement feature X")).toBeVisible();
+  });
+
+  // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-006.3
+  test("shows a pushed PR link without another sync request", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(120_000);
+    await apiClient.mockGitHubReset();
+    await apiClient.mockGitHubSetUser("test-user");
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Pushed PR Task",
+      seedData.agentProfileId,
+      {
+        description: 'e2e:message("done")\ne2e:delay(30000)',
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+      },
+    );
+    expect(task.session_id).toBeTruthy();
+    const ws = watchWs(testPage);
+    const traffic = attachGatewayTrafficCapture(testPage);
+    const initialSync = ws.waitForResponse("github.task_pr.sync", {
+      requestWhere: (payload) => payload.task_id === task.id && !payload.explicit_refresh,
+      timeout: 30_000,
+    });
+    await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    await initialSync;
+    await expect(session.prTopbarButton()).not.toBeVisible({ timeout: 5_000 });
+    const syncCount = () =>
+      traffic.frames.filter(
+        (frame) => frame.direction === "sent" && frame.action === "github.task_pr.sync",
+      ).length;
+    const syncsBeforeLink = syncCount();
+    expect(syncsBeforeLink).toBeGreaterThan(0);
+
+    const prUpdated = ws.waitForEvent("github.task_pr.updated", {
+      timeout: 30_000,
+      where: (payload) => payload.task_id === task.id && payload.pr_number === 43,
+    });
+    await apiClient.mockGitHubAssociateTaskPR({
+      task_id: task.id,
+      workspace_id: seedData.workspaceId,
+      owner: "testorg",
+      repo: "testrepo",
+      pr_number: 43,
+      pr_url: "https://github.com/testorg/testrepo/pull/43",
+      pr_title: "Pushed PR link",
+      head_branch: "feature/pushed-link",
+      base_branch: "main",
+      author_login: "test-user",
+      state: "open",
+    });
+    await prUpdated;
+    await expect(session.prTopbarButton()).toBeVisible({ timeout: 2_000 });
+    await expect(session.prTopbarButton()).toContainText("#43");
+
+    await dwell(
+      testPage,
+      5_500,
+      "negative-assertion",
+      "cover the retired five-second PR sync retry window before proving no extra request was sent",
+    );
+    expect(syncCount()).toBe(syncsBeforeLink);
   });
 });

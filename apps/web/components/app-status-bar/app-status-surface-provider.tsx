@@ -22,6 +22,7 @@ import { AppStatusDrawer } from "./app-status-drawer";
 import { connectionIssueDetails } from "./connection-status-item";
 import type { ConnectionIssueSeverity } from "@/lib/types/connection";
 import { AppNoticeRegion } from "./app-notice-region";
+import { TaskManagerHost } from "@/components/system-metrics/task-manager";
 import { useBackendGenerationGuard } from "@/hooks/domains/system/use-backend-generation-guard";
 
 type AppStatusDrawerContextValue = {
@@ -165,6 +166,7 @@ export function AppStatusSurfaceProvider({ children }: { children: ReactNode }) 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <AppNoticeRegion />
         {children}
+        <TaskManagerHost />
         {(useDrawerSurface ? drawerEnabled : inlineStatusBarVisible) &&
           (useDrawerSurface ? (
             <AppStatusDrawer

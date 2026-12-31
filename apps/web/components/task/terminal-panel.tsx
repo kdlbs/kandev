@@ -4,6 +4,7 @@ import { memo } from "react";
 import { PanelRoot, PanelBody } from "./panel-primitives";
 import { PassthroughTerminal } from "./passthrough-terminal";
 import { ShellTerminal } from "./shell-terminal";
+import { OwnedPanelFallback } from "./workspace-unavailable";
 import { PanelLoadingState } from "@/components/panel-loading-state";
 import { useAppStore } from "@/components/state-provider";
 import { useIsTaskArchived, ArchivedPanelPlaceholder } from "./task-archived-context";
@@ -120,6 +121,11 @@ export const TerminalPanel = memo(function TerminalPanel({ params }: TerminalPan
   // a stale one would pin the panel to a process that no longer exists, showing
   // neither the restarted server's output nor its stopping state.
   const activeSessionId = useAppStore((state) => state.tasks.activeSessionId);
+  const failedSessionId = useAppStore((state) =>
+    activeSessionId && state.taskSessions.items[activeSessionId]?.state === "FAILED"
+      ? activeSessionId
+      : null,
+  );
   const storeDevProcessId = useAppStore((state) =>
     activeSessionId ? state.processes.devProcessBySessionId[activeSessionId] : undefined,
   );
@@ -143,7 +149,9 @@ export const TerminalPanel = memo(function TerminalPanel({ params }: TerminalPan
     // reconciliation removes the panel rather than reconnecting it.
     return (
       <PanelRoot data-testid="terminal-panel">
-        <PanelLoadingState label={t("task:connectingTerminal")} />
+        <OwnedPanelFallback failedSessionId={failedSessionId} contentKind="terminal">
+          <PanelLoadingState label={t("task:connectingTerminal")} />
+        </OwnedPanelFallback>
       </PanelRoot>
     );
   }

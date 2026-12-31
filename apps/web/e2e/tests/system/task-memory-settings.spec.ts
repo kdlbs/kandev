@@ -2,7 +2,7 @@ import { expect, test } from "../../fixtures/test-base";
 import type {
   TaskMemorySettingsResponse,
   TaskMemorySettingsValue,
-} from "../../../lib/types/system";
+} from "../../../lib/types/system-task-memory";
 import {
   formatTaskMemorySize,
   requestTaskMemorySettings,

@@ -19,6 +19,7 @@ const (
 type acpDialect struct {
 	goalBridge                  string
 	nativeRetry                 func(AgentEvent, time.Time) nativeRetryObservation
+	promptErrorKind             func(error) string
 	continuationSupport         streams.ContinuationSupport
 	continuationSupportForError func(error) streams.ContinuationSupport
 	capacityContinuationSupport streams.CapacityContinuationSupport
@@ -39,6 +40,7 @@ type acpDialect struct {
 	contextWindow        func(map[string]any, []modelInfo, []streams.ConfigOption) (contextWindowSample, bool)
 	normalizePromptUsage func(*streams.PromptUsage, map[string]any) *streams.PromptUsage
 	subagentFrame        func(map[string]any, string, any) (subagentFrame, bool)
+	subagentNamedFrame   func(string, map[string]any, string, any) (subagentFrame, bool)
 	mcpWrapperName       string
 	mcpToolCall          func(map[string]any, any) (mcpToolCallFrame, bool)
 	cursorShellWatch     func(acp.SessionUpdate) (cursorShellWatchFrame, bool)
@@ -84,6 +86,7 @@ func newACPDialect(agentID string) acpDialect {
 	case acpcompat.AntigravityAgentID:
 		return acpDialect{
 			configurationCommand: modelConfigurationCommand,
+			subagentNamedFrame:   parseAntigravitySubagentFrame,
 			mcpWrapperName:       "call_mcp_tool",
 			mcpToolCall:          parseAntigravityMCPToolCall,
 			normalizePromptUsage: normalizeAntigravityPromptUsage,
@@ -111,6 +114,18 @@ func (d acpDialect) parseSubagentFrame(meta map[string]any, title string, rawInp
 		return subagentFrame{}, false
 	}
 	return d.subagentFrame(meta, title, rawInput)
+}
+
+func (d acpDialect) parseSubagentFrameWithName(
+	toolName string,
+	meta map[string]any,
+	title string,
+	rawInput any,
+) (subagentFrame, bool) {
+	if d.subagentNamedFrame != nil {
+		return d.subagentNamedFrame(toolName, meta, title, rawInput)
+	}
+	return d.parseSubagentFrame(meta, title, rawInput)
 }
 
 func (d acpDialect) parseMCPToolCall(name *string, meta map[string]any, rawInput any) (mcpToolCallFrame, bool) {

@@ -310,8 +310,10 @@ func TestWireUnlistedExitCreatesNoJob(t *testing.T) {
 	t.Run("unbound terminal", func(t *testing.T) {
 		fixture := claudeBackgroundFixture(t, claudeShellAgentID)
 		fixture.update(fixtureSession, map[string]any{"sessionUpdate": "terminal_update", "terminalId": "loose"})
+		fixture.update(fixtureSession, map[string]any{
+			"sessionUpdate": "terminal_update", "terminalId": "loose", "exitStatus": map[string]any{},
+		})
 		fixture.event(streams.EventTypeToolCall)
-		exitTerminal(fixture, "loose")
 		require.Empty(t, backgroundEventsBeforeMarker(fixture, "unbound-marker"))
 	})
 	t.Run("another provider", func(t *testing.T) {
@@ -333,7 +335,6 @@ func claudeBackgroundFixture(t *testing.T, agentID string) *wireFixture {
 func addShellLaunch(fixture *wireFixture, callID string, background bool) string {
 	fixture.t.Helper()
 	fixture.update(fixtureSession, map[string]any{"sessionUpdate": "terminal_update", "terminalId": callID})
-	fixture.event(streams.EventTypeToolCall)
 	fixture.update(fixtureSession, map[string]any{
 		"sessionUpdate": "tool_call_update", "toolCallId": callID, "name": "Bash", "title": "Terminal",
 		"kind": "execute", "status": "pending", "rawInput": map[string]any{},

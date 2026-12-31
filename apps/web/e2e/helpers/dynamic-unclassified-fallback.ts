@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import type { SeedData } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
 import { openTaskSession } from "./session";
+import { expectRecoveryNoticeActionAbsent } from "./recovery-notice";
 
 export const DYNAMIC_FALLBACK_SUCCESS = "Dynamic fallback successor response.";
 export const DYNAMIC_FALLBACK_DRAFT = "Keep this composer draft during route recovery.";
@@ -187,7 +188,7 @@ export async function waitForDynamicRouteRecoveryControls(page: Page, sessionId:
 export async function expectRouteOwnsRecoveryActions(page: Page) {
   await expect(page.getByTestId("session-recovery-card")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("recovery-resume-button")).toHaveCount(0);
-  await expect(page.getByTestId("recovery-fresh-button")).toHaveCount(0);
+  await expectRecoveryNoticeActionAbsent(page, page, "recovery-fresh-button");
 }
 
 export async function retryCurrentDynamicCandidate(options: {

@@ -1,6 +1,7 @@
 package acpv2
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"slices"
@@ -500,6 +501,7 @@ func (a *Adapter) setToolEvent(
 		recognized := projected.normalizer.NormalizeShellToolUpdate(
 			projected.payload, wireToolMetaMap(patch.Meta), event.ToolCallContents, projected.output,
 		)
+		state.applyClaimedTerminal(shell, content, id, session)
 		a.endFailedShellLaunch(projected.payload, status)
 		recordToolPayload(state, id, projected.payload)
 		if recognized && (statusMissing || status == "") {
@@ -1100,11 +1102,13 @@ func (p *projection) projectSubagent(parent wire.SessionID, update *wire.Subagen
 	if p.subagents == nil {
 		p.subagents = make(map[wire.SessionID]subagentProjection)
 	}
-	snapshot := p.subagents[update.SessionID].update
+	stored := p.subagents[update.SessionID]
+	snapshot := stored.update
 	applyPatch(&snapshot.Title, update.Title)
 	applyPatch(&snapshot.Description, update.Description)
 	applyPatch(&snapshot.State, update.State)
-	p.subagents[update.SessionID] = subagentProjection{update: snapshot}
+	stored.update = snapshot
+	p.subagents[update.SessionID] = stored
 	if !live {
 		return false
 	}
@@ -1112,7 +1116,10 @@ func (p *projection) projectSubagent(parent wire.SessionID, update *wire.Subagen
 	description, _ := snapshot.Description.Get()
 	status, _ := snapshot.State.Get()
 	event.Type, event.ToolCallID, event.ToolName, event.ToolTitle = toolEventType(known), id, "Task", title
-	event.NormalizedPayload = streams.NewSubagentTask(title, description, "")
+	payload := streams.NewSubagentTask(title, cmp.Or(stored.prompt, description), "")
+	payload.SubagentTask().ChildSessionID = string(update.SessionID)
+	payload.SubagentTask().ResultText = stored.result
+	event.NormalizedPayload = payload
 	switch status.State {
 	case wire.StateIdle:
 		event.ToolStatus = toolStatusCompleted
@@ -1129,9 +1136,11 @@ type terminalState struct {
 	exit                               acp.Optional[wire.TerminalExitStatus]
 	truncated                          bool
 	observed                           bool
-	cancelCapable                      bool
-	origin                             promptIdentity
-	originFrozen                       bool
+	// standalone marks a terminal that was published as its own entry.
+	standalone    bool
+	cancelCapable bool
+	origin        promptIdentity
+	originFrozen  bool
 }
 
 func decodeTerminalOutput(encoded string) string {

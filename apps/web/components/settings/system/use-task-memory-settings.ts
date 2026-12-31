@@ -16,7 +16,7 @@ import type {
   TaskMemoryMode,
   TaskMemorySettingsPatch,
   TaskMemorySettingsResponse,
-} from "@/lib/types/system";
+} from "@/lib/types/system-task-memory";
 import { useSettingsSaveContributor } from "../settings-save-provider";
 
 export const TASK_MEMORY_GIB = 1024 ** 3;

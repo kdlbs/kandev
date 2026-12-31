@@ -99,6 +99,11 @@ The native Codex app-server protocol has its own factory branch.
 - Pass supported MCP transports under the v2 session capabilities. Reuse the
   per-session server configuration and attachment evidence. V2 delegates
   agent-side execution to the agent and carries terminal output for display.
+- Show one entry per command. A terminal that an `execute` tool call claims
+  before it has anything to show puts its command, output and exit code on that
+  call. A terminal that no call claims gets its own entry once it has content.
+  Claude names a command before its call claims the terminal, so for Claude a
+  command alone does not yet count as content.
 - Read setup config options by `configId` and use the typed discriminator
   when applying a model or mode change. Handle auth methods by `methodId`.
   Auth errors use the existing sign-in route for the configured provider.

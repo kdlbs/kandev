@@ -19,6 +19,10 @@ import {
   seedFreshRemoteFailureTask,
 } from "../../helpers/remote-failure-fixture";
 import { SessionPage } from "../../pages/session-page";
+import {
+  checkRecoveryNoticeAction,
+  openRecoveryTechnicalDetails,
+} from "../../helpers/recovery-notice";
 
 test.use({ trace: "retain-on-failure" });
 
@@ -367,13 +371,12 @@ test.describe("mobile task launch failure recovery", () => {
     const recoveryCard = session.activeChat().getByTestId("session-recovery-card");
     await expect(recoveryCard).toBeVisible({ timeout: 30_000 });
     await expect(recoveryCard).toContainText("Required contribution access was denied.");
-    const details = recoveryCard.getByText("Technical details", { exact: true });
-    await details.tap();
+    await openRecoveryTechnicalDetails(testPage, recoveryCard);
     const detailsPanel = recoveryCard.locator("details");
     await expect(detailsPanel).toHaveAttribute("open", "");
     await expect(detailsPanel).toContainText("Attempt: resume-1");
     await expect(detailsPanel).toContainText("Phase: bootstrap");
-    await details.tap();
+    await openRecoveryTechnicalDetails(testPage, recoveryCard);
     await expect(testPage.getByTestId("task-shared-error")).toHaveCount(0);
     const transcript = session.activeChat().locator(".chat-message-list").first();
     await expect
@@ -384,19 +387,20 @@ test.describe("mobile task launch failure recovery", () => {
     expect(initialScroll.scrollTop).toBeGreaterThan(0);
 
     for (const testId of ["recovery-resume-button", "recovery-fresh-button"]) {
-      const button = testPage.getByTestId(testId);
-      await expect(button).toBeVisible();
-      await expect(button).toBeInViewport();
-      const box = await button.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.height).toBeGreaterThanOrEqual(44);
+      await checkRecoveryNoticeAction(testPage, testPage, testId, async (button) => {
+        await expect(button).toBeVisible();
+        await expect(button).toBeInViewport();
+        const box = await button.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+      });
     }
 
     await prCapture.screenshot("active-recovery-mobile", {
       caption: "Mobile chat shows the failure summary alongside the recovery actions.",
       fullPage: true,
     });
-    await details.tap();
+    await openRecoveryTechnicalDetails(testPage, recoveryCard);
     await expect(detailsPanel).toHaveAttribute("open", "");
     await expect(detailsPanel).toContainText("Attempt: resume-1");
     await expect(detailsPanel).toContainText("Phase: bootstrap");
@@ -597,12 +601,21 @@ test.describe("mobile task launch failure recovery", () => {
       await expect(testPage.getByText(/Saved messages haven't been checked/i)).toHaveCount(0);
       await expect(testPage.getByTestId("remote-continuity-warning")).toHaveCount(0);
 
-      const freshButton = recoveryCard.getByTestId("recovery-fresh-button");
-      await expect(freshButton).toContainText("Retry setup");
-      const details = recoveryCard.getByText("Technical details", { exact: true });
+      await checkRecoveryNoticeAction(
+        testPage,
+        recoveryCard,
+        "recovery-fresh-button",
+        async (freshButton) => {
+          await expect(freshButton).toContainText("Retry setup");
+          const box = await freshButton.boundingBox();
+          expect(box).not.toBeNull();
+          expect(box!.height).toBeGreaterThanOrEqual(44);
+        },
+      );
+      const details = recoveryCard.getByRole("button", { name: "More actions" });
       const cloudButton = testPage.getByTestId("executor-settings-button");
       await expect(cloudButton).toBeVisible();
-      for (const target of [freshButton, details, cloudButton]) {
+      for (const target of [details, cloudButton]) {
         const box = await target.boundingBox();
         expect(box).not.toBeNull();
         expect(box!.height).toBeGreaterThanOrEqual(44);

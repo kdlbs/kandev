@@ -195,8 +195,7 @@ the live reservation fence in place.
 
 ## Desktop and phone
 
-The closest shipped exemplar is the inline `SessionRecoveryCard` with `RecoveryActions`.
-Desktop keeps a wrapping row of eligible controls; phone keeps full-width stacked controls in the Chat composer region.
+The inline `SessionRecoveryCard` arranges its controls as a [recovery notice](recovery-notices.md) on desktop and phone.
 Authentication guidance stays in that card, before technical details, without a new overlay or route.
 The card retains its bounded `50dvh` scroll owner, safe-area wrapper, and separate transcript scroll region.
 Use shared control sizing: 28 pixels for ordinary desktop controls and at least 44 pixels for phone/coarse-pointer controls.

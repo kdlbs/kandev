@@ -23,6 +23,7 @@ import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { canRunWorkloadAction, hasReadableOutput } from "@/lib/background-work/capabilities";
 import { turnProcessGroupStopData } from "@/lib/background-work/turn-process-groups";
 import { useOutputFollowing } from "./use-output-following";
+import { SubagentDetailPanel } from "../subagents/agent-detail-panel";
 import { BackgroundWorkOverview } from "./background-work-overview";
 import { WorkloadOutputViewer, type WorkloadOutputView } from "./workload-output-viewer";
 import { runWorkloadAction } from "./workload-action";
@@ -34,17 +35,50 @@ export type BackgroundWorkPanelProps = {
   params?: Record<string, unknown>;
 };
 
-export function BackgroundWorkPanel({ panelId, params }: BackgroundWorkPanelProps) {
-  const { t } = useTranslation();
-  const activeSessionId = useAppStore((state) => state.tasks.activeSessionId);
+function readPanelTarget(
+  params: Record<string, unknown> | undefined,
+  activeSessionId: string | null,
+) {
   const sessionId =
     typeof params?.sessionId === "string" && params.sessionId ? params.sessionId : activeSessionId;
   const workId = typeof params?.workId === "string" ? params.workId : undefined;
   const historyRequest = typeof params?.historyRequest === "number" ? params.historyRequest : 0;
-  const requestedTab = useMemo(
+  return { sessionId, workId, historyRequest };
+}
+
+function useRequestedTab(historyRequest: number) {
+  return useMemo(
     () => (historyRequest ? { tab: "history" as const, token: historyRequest } : null),
     [historyRequest],
   );
+}
+
+function useSelectedWorkload(workloads: WorkloadRunObservation[], workId: string | undefined) {
+  return useMemo(() => {
+    if (!workId) return null;
+    return workloads.find((w) => w.work_id === workId) ?? null;
+  }, [workloads, workId]);
+}
+
+function useWorkloadPanelTitle(
+  panelId: string,
+  workload: WorkloadRunObservation | null,
+  t: ReturnType<typeof useTranslation>["t"],
+) {
+  useEffect(() => {
+    if (!workload || workload.kind === "subagent") return;
+    const label = workloadDisplayLabel(workload.title, workload.kind);
+    const title = label.kind === "text" ? label.text : t(label.key, label.values ?? {});
+    const panel = useDockviewStore.getState().api?.getPanel(panelId);
+    if (panel && panel.title !== title) panel.api.setTitle(title);
+  }, [panelId, workload, t]);
+}
+
+export function BackgroundWorkPanel({ panelId, params }: BackgroundWorkPanelProps) {
+  const { t } = useTranslation();
+  const activeSessionId = useAppStore((state) => state.tasks.activeSessionId);
+  const { sessionId, workId, historyRequest } = readPanelTarget(params, activeSessionId);
+  const requestedTab = useRequestedTab(historyRequest);
   const {
     workloads,
     isLoading,
@@ -57,19 +91,21 @@ export function BackgroundWorkPanel({ panelId, params }: BackgroundWorkPanelProp
     turnProcessGroupStatus,
     turnProcessGroupHoldRevision,
   } = useBackgroundWork(sessionId);
+  const selectedWorkload = useSelectedWorkload(workloads, workId);
+  useWorkloadPanelTitle(panelId, selectedWorkload, t);
 
-  const selectedWorkload = useMemo(() => {
-    if (!workId) return null;
-    return workloads.find((w) => w.work_id === workId) ?? null;
-  }, [workloads, workId]);
-
-  useEffect(() => {
-    if (!selectedWorkload) return;
-    const label = workloadDisplayLabel(selectedWorkload.title, selectedWorkload.kind);
-    const title = label.kind === "text" ? label.text : t(label.key, label.values ?? {});
-    const panel = useDockviewStore.getState().api?.getPanel(panelId);
-    if (panel && panel.title !== title) panel.api.setTitle(title);
-  }, [panelId, selectedWorkload, t]);
+  if (selectedWorkload?.kind === "subagent") {
+    return (
+      <SubagentDetailPanel
+        panelId={panelId}
+        params={{
+          sessionId: sessionId ?? selectedWorkload.session_id ?? "",
+          callId: selectedWorkload.source_call_id || selectedWorkload.work_id,
+          title: selectedWorkload.title,
+        }}
+      />
+    );
+  }
 
   if (selectedWorkload) {
     return (

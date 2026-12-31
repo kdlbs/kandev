@@ -1,5 +1,8 @@
 import { fetchJson, fetchJsonWithRetry, type ApiRequestOptions } from "../client";
-import type { TaskMemorySettingsPatch, TaskMemorySettingsResponse } from "@/lib/types/system";
+import type {
+  TaskMemorySettingsPatch,
+  TaskMemorySettingsResponse,
+} from "@/lib/types/system-task-memory";
 
 const TASK_MEMORY_SETTINGS_PATH = "/api/v1/system/task-memory/settings";
 

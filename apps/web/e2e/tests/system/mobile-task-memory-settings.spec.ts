@@ -1,7 +1,7 @@
 import { expect, test } from "../../fixtures/test-base";
 import { expectElementsNotToIntersect } from "../../helpers/layout-assertions";
 import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
-import type { TaskMemorySettingsValue } from "../../../lib/types/system";
+import type { TaskMemorySettingsValue } from "../../../lib/types/system-task-memory";
 import {
   formatTaskMemorySize,
   requestTaskMemorySettings,

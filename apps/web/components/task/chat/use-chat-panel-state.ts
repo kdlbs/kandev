@@ -454,7 +454,7 @@ function useSessionData(
     retryHistory,
     ...processed,
     todoItems: useReaderTodos(timeline, processed.todoItems),
-    groupedItems: useProjectedChatRows(processed.groupedItems, timeline),
+    groupedItems: useProjectedChatRows(resolvedSessionId, processed.groupedItems, timeline),
     ...model,
     chatSubmitKey,
     agentCommands,

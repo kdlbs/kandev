@@ -35,6 +35,10 @@ import { SidebarLayoutNavigation } from "./sidebar-layout-navigation";
 import { useHasSavedSidebarLayout } from "@/hooks/domains/sidebar/use-sidebar-layout-navigation";
 import { useIntegratedControl } from "@/components/integrated-control/integrated-control-provider";
 import { IntegratedControlNavigation } from "@/components/integrated-control/integrated-control-navigation";
+import type { Automation, AutomationSummary } from "@/lib/types/automation";
+
+const NO_AUTOMATIONS: Automation[] = [];
+const NO_SUMMARIES: AutomationSummary[] = [];
 
 const SECTION_ROUTE_MAP: Array<{ id: string; matches: (path: string) => boolean }> = [
   {
@@ -120,7 +124,13 @@ function AppSidebarModeNav({ collapsed, inOffice }: { collapsed: boolean; inOffi
                 same weight as a project, and the list IS the nav — picking one
                 opens its history rather than a settings form. */}
           <CoordinatorsSection collapsed={collapsed} />
-          {!inOffice && <AutomationsSection collapsed={collapsed} />}
+          {!inOffice && (
+            <AutomationsSection
+              collapsed={collapsed}
+              automations={NO_AUTOMATIONS}
+              summaries={NO_SUMMARIES}
+            />
+          )}
           {!inOffice && <CanvasesSection collapsed={collapsed} />}
           <PluginNavItems collapsed={collapsed} />
         </>

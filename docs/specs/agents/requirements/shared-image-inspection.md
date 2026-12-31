@@ -36,6 +36,9 @@ Pinch or drag zoom, arbitrary scaling, downloads, galleries, editor redesign,
 new image formats or preferences, and changes to network, authorization, or
 attachment lifecycles are outside this capability.
 
+Navigation between agent images in a conversation follows
+[agent image thumbnails](../../tasks/requirements/agent-image-thumbnails.md).
+
 ## Implementation plan
 
 - [Shared image inspection](../../../plans/shared-image-inspection/plan.md)

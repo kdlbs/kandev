@@ -9,6 +9,7 @@ import {
   seedUsageLimitSession,
 } from "../../helpers/usage-limit";
 import { SessionPage } from "../../pages/session-page";
+import { openRecoveryTechnicalDetails } from "../../helpers/recovery-notice";
 
 async function seedProviderQuotaRecovery(apiClient: ApiClient, seedData: SeedData) {
   const task = await apiClient.createTask(seedData.workspaceId, "OpenCode quota recovery", {
@@ -71,8 +72,7 @@ test("renders a localized OpenCode quota recovery card", async ({
 
   const technicalOutput = recovery.locator("pre");
   await expect(technicalOutput).toHaveCount(0);
-  await recovery.getByRole("button", { name: "More actions" }).click();
-  await testPage.getByRole("menuitem", { name: "Technical details" }).click();
+  await openRecoveryTechnicalDetails(testPage, recovery);
   await expect(technicalOutput).toBeVisible();
   await expect(recovery).toContainText("kimi-k3");
   await expect(technicalOutput).toContainText("5-hour usage limit reached");
@@ -169,8 +169,7 @@ test("puts Resume first after the reset and explains a failed resume", async ({
   await expect(chat.getByTestId("quota-use-another-agent")).toBeEnabled();
   await testPage.screenshot({ path: testInfo.outputPath("quota-failed-desktop.png") });
 
-  await bar.getByRole("button", { name: "More actions" }).click();
-  await testPage.getByRole("menuitem", { name: "Technical details" }).click();
+  await openRecoveryTechnicalDetails(testPage, bar);
   await expect(bar).toContainText("Claude usage limit reached");
   await expect(bar).toContainText(PROVIDER_MESSAGE);
   await resume.click();

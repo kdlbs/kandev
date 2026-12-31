@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "OpenCode sessions now recover automatically from temporary local storage failures during a turn instead of stopping, and show a quiet amber reconnecting row until the agent is back."}
