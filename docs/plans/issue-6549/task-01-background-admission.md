@@ -71,6 +71,7 @@ in the chat again. Let shared commit and diff reads use a live workspace.
     "apps/backend/internal/orchestrator/workflow_auto_start_admission.go",
     "apps/backend/internal/orchestrator/workflow_auto_start_permission_test.go",
     "apps/backend/internal/orchestrator/workflow_callbacks_busy_consumer_test.go",
+    "apps/backend/internal/orchestrator/agent_subscriptions_change_request_test.go",
     "docs/public/team-access.md",
     ".changelog/pr-6564.json"
   ],
@@ -123,6 +124,7 @@ failure is widening access, so keep the denied cases in each test.
 (cd apps/backend && go test -trimpath -p 3 -count=1 -run '^(TestOrgSecret|TestSharedGitReads|TestReadOnly|TestWsGitCommits|TestWsCumulativeDiff)' ./internal/backendapp ./internal/task/service ./internal/agent/handlers)
 (cd apps/backend && go test -trimpath -p 3 -count=1 -run 'Secret|Access|Scope|Prompt|Ownership|Admission|ReadOnly' ./internal/task/service ./internal/agent/runtime/lifecycle)
 (cd apps/backend && go test -trimpath -p 3 -count=1 -run '^(TestAutoStart|TestPassthrough|TestLaunchSession|TestPeerMessage|TestTaskPromptChecker)' ./internal/orchestrator ./internal/backendapp)
+(cd apps/backend && go test -trimpath -p 3 -count=1 -run '^TestAgentSubscriptionGitHubChecksFinished$' ./internal/orchestrator)
 (cd apps/backend && go test -trimpath -p 3 -count=1 -run '^(TestSharedGitReadsDoNotRequireExecAdmission|TestSharedGitHistoryRecoveryUsesCallerSessionExec|TestSharedGitHistoryDoesNotBorrowConcurrentRecoveryAdmission|TestSharedGitHistorySurfacesRecoveryInfrastructureErrors|TestWsGitCommits_SingleflightDedupesConcurrentRequests|TestWsCumulativeDiff_SingleflightDedupesConcurrentRequests)$' ./internal/agent/handlers)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
@@ -150,6 +152,7 @@ CI owns the full backend suite and lint.
 - `apps/backend/internal/orchestrator/workflow_auto_start_admission.go`
 - `apps/backend/internal/orchestrator/workflow_auto_start_permission_test.go`
 - `apps/backend/internal/orchestrator/workflow_callbacks_busy_consumer_test.go`
+- `apps/backend/internal/orchestrator/agent_subscriptions_change_request_test.go` (delivery CI fixture fixup)
 
 ## Dependencies
 
@@ -393,6 +396,45 @@ None.
     },
     "verdict": "pass",
     "resolution": "Retested the existing revocation, deletion, and transfer denials against the delivery worktree."
+  },
+  {
+    "id": "background-actor",
+    "attempt": 6,
+    "revision": "d2645b40591af29c29b001a077b83a89411555b7+dirty (delivery CI fixup)",
+    "digest": "84e737300482082956145e836802de5cc05a4ae6b0432f2f3e50c7cd63eb79e1",
+    "observed": "All work-order Go groups passed after merging current main. Session-aware launch admission and the denied workflow auto-start regression stayed green.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-post-merge/work-order-tests.log"],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-post-merge/work-order-tests.log": "740f247380273b95b5401657163b196ae554db3a4e05cee0b1345e77ab17b94c"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the implementation proof after merging current main and adding the delivery CI fixture test to the input manifest."
+  },
+  {
+    "id": "history-read",
+    "attempt": 6,
+    "revision": "d2645b40591af29c29b001a077b83a89411555b7+dirty (delivery CI fixup)",
+    "digest": "84e737300482082956145e836802de5cc05a4ae6b0432f2f3e50c7cd63eb79e1",
+    "observed": "All work-order Go groups passed after merging current main. Live history, caller-scoped recovery, concurrent admission isolation and infrastructure errors remained green.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-post-merge/work-order-tests.log"],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-post-merge/work-order-tests.log": "740f247380273b95b5401657163b196ae554db3a4e05cee0b1345e77ab17b94c"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the implementation proof after merging current main and adding the delivery CI fixture test to the input manifest."
+  },
+  {
+    "id": "identity-unchanged",
+    "attempt": 5,
+    "revision": "d2645b40591af29c29b001a077b83a89411555b7+dirty (delivery CI fixup)",
+    "digest": "84e737300482082956145e836802de5cc05a4ae6b0432f2f3e50c7cd63eb79e1",
+    "observed": "The org-secret revocation/deletion and transfer cases passed. The delivery-only subscription checks fixture regression also passed with its session held in RUNNING.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-post-merge/work-order-tests.log"],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-post-merge/work-order-tests.log": "740f247380273b95b5401657163b196ae554db3a4e05cee0b1345e77ab17b94c"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the implementation proof after merging current main and adding the delivery CI fixture test to the input manifest."
   }
 ]
 ```

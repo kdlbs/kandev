@@ -121,6 +121,14 @@ explicit prompt works after access is restored. Commits and diffs loaded for the
 owner, a collaborator and a viewer, including after revocation. A removed member
 was denied.
 
+Delivery fixup merged the current main tip `dfd513564072af83630cb2f52ac0b41eb83f7faf`.
+The focused tests for workflow session selection, damaged-journal resume and
+mobile composer keyboard viewports passed locally with retries disabled. The
+subscription checks test now holds its fixture session in `RUNNING` so the
+queued wake remains observable; its focused Go test and all four work-order Go
+groups passed. This CI repair changes test setup only and does not change the
+product contract.
+
 ## Risks
 
 - Tasks with no recorded actor stay denied for background work until an eligible
