@@ -43,6 +43,8 @@ The address is `/pages/<card id>`, resolved against the active workspace and the
 | Card state | Page shows |
 | --- | --- |
 | cards not loaded yet | the card loading state |
+| first read failed | the offline state with Retry |
+| access refused | "This page is not available" with Back to Home |
 | live, loading, failed, offline, waiting for Allow | the same body as the card |
 | page removed in this tab | "Page removed" with Undo and Back to Home |
 | unknown id, no page, card removed, another workspace or person | "This page is not available" with Back to Home |
