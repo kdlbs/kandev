@@ -249,15 +249,19 @@ None.
   {
     "id": "safe-delivery",
     "attempt": 1,
-    "revision": "0091f89de",
-    "digest": "d32b07838a0918bfb18583584e8a068e936567202c9220f5c44b1a1cadefdab6",
+    "revision": "0091f89de, then line breaks in globals.css",
+    "digest": "aa41483562f1dd194570b38773299e183747738ac0eb31d050b66e43504d0442",
     "command": "cd apps/web && TZ=UTC pnpm exec vitest run --maxWorkers=3 components/task/chat components/task/task-chat-panel components/task/workflow-move components/quick-chat components/runs components/settings/keyboard components/keyboard hooks/domains/session hooks/domains/comments hooks/domains/kanban hooks/use-message-handler lib/keyboard lib/plugins lib/api/domains/queue app/office/tasks",
-    "observed": "6,713 web tests passed, among them the cases for every session state, the order of the two requests, a refused replacement, a refused admission and ordinary delivery winning the race.",
+    "observed": "6,713 web tests passed, among them the cases for every session state, the order of the two requests, a refused replacement, a refused admission and ordinary delivery winning the race. The last change only re-wraps two selectors: the built stylesheets are byte-identical.",
     "evidence": [
-      "~/.cache/kdev-control/runs/composer-send-now/a4/unit.log"
+      "~/.cache/kdev-control/runs/composer-send-now/a4/unit.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/css-before.sha256",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/css-after.sha256"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/composer-send-now/a4/unit.log": "26eeffbf86076036b62a66a630ceda74758f1516780f0a9e1995cedc74951f98"
+      "~/.cache/kdev-control/runs/composer-send-now/a4/unit.log": "26eeffbf86076036b62a66a630ceda74758f1516780f0a9e1995cedc74951f98",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/css-before.sha256": "ff200b6fbaad663ee57df6b180fec87d54bf1e7a51477e7b4a218fc2a01a5f05",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/css-after.sha256": "ff200b6fbaad663ee57df6b180fec87d54bf1e7a51477e7b4a218fc2a01a5f05"
     },
     "verdict": "pass",
     "review": {}
@@ -265,21 +269,25 @@ None.
   {
     "id": "menu-and-key",
     "attempt": 1,
-    "revision": "0091f89de",
-    "digest": "d32b07838a0918bfb18583584e8a068e936567202c9220f5c44b1a1cadefdab6",
+    "revision": "0091f89de, then line breaks in globals.css",
+    "digest": "aa41483562f1dd194570b38773299e183747738ac0eb31d050b66e43504d0442",
     "command": "cd apps/web && TZ=UTC pnpm exec vitest run --maxWorkers=3 components/task/chat components/task/task-chat-panel components/task/workflow-move components/quick-chat components/runs components/settings/keyboard components/keyboard hooks/domains/session hooks/domains/comments hooks/domains/kanban hooks/use-message-handler lib/keyboard lib/plugins lib/api/domains/queue app/office/tasks\ncd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check",
-    "observed": "6,713 web tests passed, among them the menu on mouse and touch, the arrow keys and the shortcut under both submit keys. Typecheck, lint and locale checks passed.",
+    "observed": "6,713 web tests passed, among them the menu on mouse and touch, the arrow keys and the shortcut under both submit keys. Typecheck, lint and locale checks passed. The last change only re-wraps two selectors: the built stylesheets are byte-identical.",
     "evidence": [
       "~/.cache/kdev-control/runs/composer-send-now/a4/unit.log",
       "~/.cache/kdev-control/runs/composer-send-now/a4/typecheck.log",
       "~/.cache/kdev-control/runs/composer-send-now/a4/lint.log",
-      "~/.cache/kdev-control/runs/composer-send-now/a4/i18n.log"
+      "~/.cache/kdev-control/runs/composer-send-now/a4/i18n.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/css-before.sha256",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/css-after.sha256"
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/composer-send-now/a4/unit.log": "26eeffbf86076036b62a66a630ceda74758f1516780f0a9e1995cedc74951f98",
       "~/.cache/kdev-control/runs/composer-send-now/a4/typecheck.log": "ffa5638df22a182d992e9c08f078e694de6938618165e5163c14beac2825b85c",
       "~/.cache/kdev-control/runs/composer-send-now/a4/lint.log": "19c7b46ce30f2dd6ffee33a6cf04f0707aa50e503a58e051a614ffe55b023a04",
-      "~/.cache/kdev-control/runs/composer-send-now/a4/i18n.log": "33080d58d2276f1680d460790a96f0d577a567d077123a8432bc525fd261d189"
+      "~/.cache/kdev-control/runs/composer-send-now/a4/i18n.log": "33080d58d2276f1680d460790a96f0d577a567d077123a8432bc525fd261d189",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/css-before.sha256": "ff200b6fbaad663ee57df6b180fec87d54bf1e7a51477e7b4a218fc2a01a5f05",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/css-after.sha256": "ff200b6fbaad663ee57df6b180fec87d54bf1e7a51477e7b4a218fc2a01a5f05"
     },
     "verdict": "pass",
     "review": {}
@@ -307,10 +315,10 @@ None.
   {
     "id": "correct-a-running-agent",
     "attempt": 2,
-    "revision": "0091f89de",
-    "digest": "d32b07838a0918bfb18583584e8a068e936567202c9220f5c44b1a1cadefdab6",
+    "revision": "0091f89de, then line breaks in globals.css",
+    "digest": "aa41483562f1dd194570b38773299e183747738ac0eb31d050b66e43504d0442",
     "command": "cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project chromium e2e/tests/chat/composer-send-now.spec.ts -- --retries=0\ncd apps/web && pnpm e2e:run --host --reuse-build --project chromium e2e/tests/chat/composer-send-now.spec.ts -- --retries=0 --repeat-each=5 --grep hovering\ncd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/chat/mobile-composer-send-now.spec.ts -- --retries=0\ncd apps/web && pnpm e2e:run --host --reuse-build --shards 2 --project chromium e2e/tests/chat/message-queue.spec.ts e2e/tests/chat/mid-turn-steering.spec.ts e2e/tests/settings/keyboard-shortcuts.spec.ts e2e/tests/chat/composer-focus-after-send.spec.ts e2e/tests/chat/composer-ime-submit.spec.ts -- --retries=0\ncd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/chat/mobile-message-queue-management.spec.ts e2e/tests/chat/mobile-composer-focus-after-send.spec.ts e2e/tests/kanban/mobile-card-archive-confirmation.spec.ts e2e/tests/git/mobile-local-base-operations.spec.ts -- --retries=0",
-    "observed": "Seven new browser tests passed, six on desktop and one on the emulated phone, the hover test five more times, and the controls: 43 on desktop and 15 on the phone. By hand on desktop, tablet and phone, light and dark, with the keyboard alone, in Quick Chat, in plan mode, with a file, with comments on a reply and on the plan, with a changed shortcut, with a pending question, in four other languages, from two tabs and with mid-turn steering on, the choices did what they say. A second message sent in the moment between the stopped turn and the new one stayed in the composer with a notice, or its letters were lost while the composer was locked, as with any send.",
+    "observed": "Seven new browser tests passed, six on desktop and one on the emulated phone, the hover test five more times, and the controls: 43 on desktop and 15 on the phone. By hand on desktop, tablet and phone, light and dark, with the keyboard alone, in Quick Chat, in plan mode, with a file, with comments on a reply and on the plan, with a changed shortcut, with a pending question, in four other languages, from two tabs and with mid-turn steering on, the choices did what they say. A second message sent in the moment between the stopped turn and the new one stayed in the composer with a notice, or its letters were lost while the composer was locked, as with any send. The last change only re-wraps two selectors: the built stylesheets are byte-identical.",
     "evidence": [
       "~/.cache/kdev-control/runs/composer-send-now/a4/e2e-desktop.log",
       "~/.cache/kdev-control/runs/composer-send-now/a4/e2e-repeat.log",
@@ -319,7 +327,11 @@ None.
       "~/.cache/kdev-control/runs/composer-send-now/a4/control-phone.log",
       "~/.cache/kdev-control/runs/composer-send-now/a4/hand/final.log",
       "~/.cache/kdev-control/runs/composer-send-now/a4/hand/steer.log",
-      "~/.cache/kdev-control/runs/composer-send-now/a4/hand/rest.log"
+      "~/.cache/kdev-control/runs/composer-send-now/a4/hand/rest.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/css-before.sha256",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/css-after.sha256",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/final-desktop.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/final-phone.log"
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/composer-send-now/a4/e2e-desktop.log": "668bcf811deffab6646c0e802d0ba2e4333990a4adccad5cf14d899b85ea5d73",
@@ -331,7 +343,11 @@ None.
       "~/.cache/kdev-control/runs/composer-send-now/a4/hand/steer.log": "341950220d8b939ebfdba0e54bd7bb04a25b03399e48145f347163e46e5d06ba",
       "~/.cache/kdev-control/runs/composer-send-now/a4/hand/rest.log": "3456781e89dd44c4be4abebd66f85dc107b44d4d51f3fcbe5b5bf4eb6a1f70c2",
       "~/.cache/kdev-control/runs/composer-send-now/a4/desktop.png": "460a51d44f2d96b6f39d0e900d69d6ef42ba761cfb9a978058eaff4d1baa953e",
-      "~/.cache/kdev-control/runs/composer-send-now/a4/phone.png": "3d419313c5a71add3cfba710e5cfbd2c8181c6aca6ac3e1b3497fdf5dbb60cde"
+      "~/.cache/kdev-control/runs/composer-send-now/a4/phone.png": "3d419313c5a71add3cfba710e5cfbd2c8181c6aca6ac3e1b3497fdf5dbb60cde",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/css-before.sha256": "ff200b6fbaad663ee57df6b180fec87d54bf1e7a51477e7b4a218fc2a01a5f05",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/css-after.sha256": "ff200b6fbaad663ee57df6b180fec87d54bf1e7a51477e7b4a218fc2a01a5f05",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/final-desktop.log": "21ed9e06c072a378b6661dc945087028e7b863e66e6d358b3b1003e7ced6c284",
+      "~/.cache/kdev-control/runs/composer-send-now/a4/final-phone.log": "e952ba2e93b481f32115eb05d01e98a2b4a0d33d53bfb9b0a7cb1671b87795c6"
     },
     "verdict": "pass",
     "review": {
