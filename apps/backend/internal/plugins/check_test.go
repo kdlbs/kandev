@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -627,6 +628,43 @@ type realRecipeCase struct {
 	located    bool
 }
 
+func tasksModuleFixturePath() string {
+	return filepath.Join("..", "..", "..", "web", "lib", "plugins", "__fixtures__", "recipe-tasks-module.js")
+}
+
+func TestRecipeTasksModuleFixtureMatchesTemplate(t *testing.T) {
+	data, err := os.ReadFile(tasksModuleFixturePath())
+	if err != nil {
+		t.Fatalf("read tasks module fixture: %v", err)
+	}
+	module := string(data)
+	for _, want := range []string{
+		`window.registerKandevPlugin("kandev-plugin-demo", {`,
+		"const React = host.React;",
+		"const { Card, CardHeader, CardTitle, CardContent, Badge, Action, TaskList, TaskRow, Columns, Column } = host.ui;",
+		"const tasksResource = host.dataV1.openTasks();",
+		"const openTask = (id) => host.dataV1.openTask(id);",
+		"const openChat = () => host.dataV1.openChat();",
+		"resource: tasksResource, onOpenTask: openTask, onStart: openChat",
+		"function Board() {",
+		"React.createElement(TasksFrame, null, ({ steps, openTask }) =>",
+		"React.createElement(Columns, null, steps.map((step) =>",
+		"React.createElement(Column, { key: step.name, title: step.name, count: step.tasks.length }",
+		"React.createElement(TaskRow, { key: task.id, task: task, onOpen: openTask })",
+		`registry.registerRoute("/plugins/kandev-plugin-demo", function PluginView() {`,
+		"React.createElement(Board, { openChat })",
+	} {
+		if !strings.Contains(module, want) {
+			t.Errorf("tasks module fixture missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{"StatusFrame", "selectedAgent"} {
+		if strings.Contains(module, unwanted) {
+			t.Errorf("tasks module fixture must not contain %q", unwanted)
+		}
+	}
+}
+
 func assertRealSuccess(t *testing.T, name string, result CheckResult) {
 	t.Helper()
 	if len(result.Module) == 0 || result.Digest == "" {
@@ -638,11 +676,22 @@ func assertRealSuccess(t *testing.T, name string, result CheckResult) {
 			t.Fatalf("write fixture: %v", err)
 		}
 	}
+	if name != "tasks board" {
+		return
+	}
 	tasksFixture := os.Getenv("KANDEV_TSC_TASKS_FIXTURE_OUT")
-	if tasksFixture != "" && name == "tasks board" {
+	if tasksFixture != "" {
 		if err := os.WriteFile(tasksFixture, result.Module, 0o644); err != nil {
 			t.Fatalf("write tasks fixture: %v", err)
 		}
+		return
+	}
+	expected, err := os.ReadFile(tasksModuleFixturePath())
+	if err != nil {
+		t.Fatalf("read tasks module fixture: %v", err)
+	}
+	if !bytes.Equal(expected, result.Module) {
+		t.Fatalf("tasks module fixture is out of date; set KANDEV_TSC_REAL=1 KANDEV_TSC_TASKS_FIXTURE_OUT=%s to regenerate", tasksModuleFixturePath())
 	}
 }
 
