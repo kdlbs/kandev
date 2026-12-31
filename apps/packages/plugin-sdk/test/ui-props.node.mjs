@@ -49,6 +49,12 @@ test("host.ui accepts React aria values and custom input types", async () => {
   );
 });
 
+test("host.ui rejects an invalid ARIA value", async () => {
+  const messages = await diagnose(`ui.Button({ "aria-hidden": 1 });`);
+  assert.equal(messages.length, 1, messages.join("\n"));
+  assert.match(messages[0], /number.*not assignable/);
+});
+
 test("host.ui event handlers expose React event fields", async () => {
   assert.deepEqual(
     await diagnose(

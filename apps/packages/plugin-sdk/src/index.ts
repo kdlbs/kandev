@@ -1331,11 +1331,73 @@ export type PluginUIDataAttributes = Record<
   string | number | boolean | undefined
 >;
 
-/** React forwards every ARIA attribute value to the host element. */
-export type PluginUIAriaAttributes = Record<
-  `aria-${string}`,
-  string | number | boolean | undefined
->;
+/** Values match React's AriaAttributes without importing React types. */
+export type PluginUIAriaBooleanish = boolean | "true" | "false";
+export type PluginUIAriaAttributes = {
+  "aria-activedescendant"?: string;
+  "aria-atomic"?: PluginUIAriaBooleanish;
+  "aria-autocomplete"?: "none" | "inline" | "list" | "both";
+  "aria-braillelabel"?: string;
+  "aria-brailleroledescription"?: string;
+  "aria-busy"?: PluginUIAriaBooleanish;
+  "aria-checked"?: boolean | "false" | "mixed" | "true";
+  "aria-colcount"?: number;
+  "aria-colindex"?: number;
+  "aria-colindextext"?: string;
+  "aria-colspan"?: number;
+  "aria-controls"?: string;
+  "aria-current"?: boolean | "false" | "true" | "page" | "step" | "location" | "date" | "time";
+  "aria-describedby"?: string;
+  "aria-description"?: string;
+  "aria-details"?: string;
+  "aria-disabled"?: PluginUIAriaBooleanish;
+  "aria-dropeffect"?: "none" | "copy" | "execute" | "link" | "move" | "popup";
+  "aria-errormessage"?: string;
+  "aria-expanded"?: PluginUIAriaBooleanish;
+  "aria-flowto"?: string;
+  "aria-grabbed"?: PluginUIAriaBooleanish;
+  "aria-haspopup"?: boolean | "false" | "true" | "menu" | "listbox" | "tree" | "grid" | "dialog";
+  "aria-hidden"?: PluginUIAriaBooleanish;
+  "aria-invalid"?: boolean | "false" | "true" | "grammar" | "spelling";
+  "aria-keyshortcuts"?: string;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-level"?: number;
+  "aria-live"?: "off" | "assertive" | "polite";
+  "aria-modal"?: PluginUIAriaBooleanish;
+  "aria-multiline"?: PluginUIAriaBooleanish;
+  "aria-multiselectable"?: PluginUIAriaBooleanish;
+  "aria-orientation"?: "horizontal" | "vertical";
+  "aria-owns"?: string;
+  "aria-placeholder"?: string;
+  "aria-posinset"?: number;
+  "aria-pressed"?: boolean | "false" | "mixed" | "true";
+  "aria-readonly"?: PluginUIAriaBooleanish;
+  "aria-relevant"?:
+    | "additions"
+    | "additions removals"
+    | "additions text"
+    | "all"
+    | "removals"
+    | "removals additions"
+    | "removals text"
+    | "text"
+    | "text additions"
+    | "text removals";
+  "aria-required"?: PluginUIAriaBooleanish;
+  "aria-roledescription"?: string;
+  "aria-rowcount"?: number;
+  "aria-rowindex"?: number;
+  "aria-rowindextext"?: string;
+  "aria-rowspan"?: number;
+  "aria-selected"?: PluginUIAriaBooleanish;
+  "aria-setsize"?: number;
+  "aria-sort"?: "none" | "ascending" | "descending" | "other";
+  "aria-valuemax"?: number;
+  "aria-valuemin"?: number;
+  "aria-valuenow"?: number;
+  "aria-valuetext"?: string;
+};
 
 /** Props every DOM-backed host component accepts. */
 export type PluginUIBaseProps = PluginUIDataAttributes &
