@@ -7,8 +7,8 @@ import { Button } from "@kandev/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@kandev/ui/empty";
 import { Skeleton } from "@kandev/ui/skeleton";
 import { cn } from "@kandev/ui/utils";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { PluginDataResource, PluginDataStatus } from "@kdlbs/plugin-sdk";
+import { useTouchTargets } from "./use-touch-targets";
 
 export type RecipeAgentStatus = PluginDataStatus & { stateLabel: string };
 
@@ -29,11 +29,6 @@ const STATE_LABEL_KEYS: Record<PluginDataStatus["state"], string> = {
   CANCELLED: "statusFrameStateCancelled",
   UNKNOWN: "statusFrameStateUnknown",
 };
-
-function useTouchTargets() {
-  const { isMobile, isFinePointer } = useResponsiveBreakpoint();
-  return isMobile || !isFinePointer;
-}
 
 function StatusLoading() {
   return (
@@ -106,3 +101,5 @@ export function RecipeStatusFrame({ resource, onStart, children }: RecipeStatusF
     </section>
   );
 }
+
+export { TASKS_RECIPE_UI } from "./recipe-tasks-frame";
