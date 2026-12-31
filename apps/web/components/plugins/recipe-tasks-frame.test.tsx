@@ -141,6 +141,7 @@ describe("TasksFrame states", () => {
     );
 
     const alert = screen.getByRole("alert");
+    expect(alert.className).not.toContain("text-destructive");
     expect(alert.textContent).toContain("You are offline");
     expect(alert.textContent).not.toContain("Tasks unavailable");
     expect(screen.queryByTestId(TASKS_CHILD_ID)).toBeNull();
@@ -157,6 +158,7 @@ describe("TasksFrame states", () => {
     );
 
     const alert = screen.getByRole("alert");
+    expect(alert.className).not.toContain("text-destructive");
     expect(alert.textContent).toContain("This view cannot read your tasks.");
     expect(alert.textContent).toContain("Tasks unavailable");
     fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
@@ -172,6 +174,7 @@ describe("TasksFrame states", () => {
     );
 
     const alert = screen.getByRole("alert");
+    expect(alert.className).not.toContain("text-destructive");
     expect(alert.textContent).toContain("Tasks unavailable");
     expect(alert.textContent).toContain("Open tasks could not be loaded.");
     expect(alert.textContent).not.toContain("This view cannot read your tasks.");

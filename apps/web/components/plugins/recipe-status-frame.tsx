@@ -2,12 +2,12 @@
 
 import { useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, AlertDescription, AlertTitle } from "@kandev/ui/alert";
 import { Button } from "@kandev/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@kandev/ui/empty";
 import { Skeleton } from "@kandev/ui/skeleton";
 import { cn } from "@kandev/ui/utils";
 import type { PluginDataResource, PluginDataStatus } from "@kdlbs/plugin-sdk";
+import { RecipeErrorAlert } from "./recipe-error-alert";
 import { useTouchTargets } from "./use-touch-targets";
 
 export type RecipeAgentStatus = PluginDataStatus & { stateLabel: string };
@@ -59,22 +59,13 @@ function StatusEmpty({ onStart }: { onStart: () => void }) {
 
 function StatusError({ resource }: { resource: PluginDataResource<PluginDataStatus | null> }) {
   const { t } = useTranslation("plugins");
-  const touchTargets = useTouchTargets();
   return (
-    <Alert variant="destructive">
-      <AlertTitle>{t("statusFrameErrorTitle")}</AlertTitle>
-      <AlertDescription className="flex flex-col items-start gap-2">
-        <span>{t("statusFrameErrorDescription")}</span>
-        <Button
-          variant="outline"
-          size="sm"
-          className={cn(touchTargets && "min-h-11")}
-          onClick={() => void resource.refetch()}
-        >
-          {t("statusFrameRetry")}
-        </Button>
-      </AlertDescription>
-    </Alert>
+    <RecipeErrorAlert
+      title={t("statusFrameErrorTitle")}
+      description={t("statusFrameErrorDescription")}
+      retryLabel={t("statusFrameRetry")}
+      onRetry={() => void resource.refetch()}
+    />
   );
 }
 

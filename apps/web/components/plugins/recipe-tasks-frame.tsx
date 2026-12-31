@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, AlertDescription, AlertTitle } from "@kandev/ui/alert";
+import { Alert, AlertDescription } from "@kandev/ui/alert";
 import { Button } from "@kandev/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@kandev/ui/empty";
 import { Skeleton } from "@kandev/ui/skeleton";
@@ -15,6 +15,7 @@ import type {
   PluginDataResult,
 } from "@kdlbs/plugin-sdk";
 import type { TaskRowData, TaskStep } from "./recipe-tasks-layout";
+import { RecipeErrorAlert } from "./recipe-error-alert";
 import { useTouchTargets } from "./use-touch-targets";
 
 export type { TaskRowData, TaskStep } from "./recipe-tasks-layout";
@@ -120,22 +121,13 @@ function TasksError({
   resource: PluginDataOpenTasksResource;
 }) {
   const { t } = useTranslation("plugins");
-  const touchTargets = useTouchTargets();
   return (
-    <Alert variant="destructive">
-      <AlertTitle>{title}</AlertTitle>
-      <AlertDescription className="flex flex-col items-start gap-2">
-        <span>{description}</span>
-        <Button
-          variant="outline"
-          size="sm"
-          className={cn(touchTargets && "min-h-11")}
-          onClick={() => void resource.refetch()}
-        >
-          {t("tasksFrameRetry")}
-        </Button>
-      </AlertDescription>
-    </Alert>
+    <RecipeErrorAlert
+      title={title}
+      description={description}
+      retryLabel={t("tasksFrameRetry")}
+      onRetry={() => void resource.refetch()}
+    />
   );
 }
 
