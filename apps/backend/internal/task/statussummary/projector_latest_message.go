@@ -51,36 +51,57 @@ func (p *Projector) refreshLatestMessagesBeforeEventLocked(
 	if p.loadLatestMessages == nil || !isLatestMessageEvent(eventType) {
 		return
 	}
-	if eventType == events.MessageAdded || eventType == events.MessageUpdated {
-		sessionID := stringField(data, "session_id")
-		if _, exists := state.sessions[sessionID]; !exists && p.loadSessionObservations != nil {
-			if err := p.restoreSessionObservations(ctx, taskID, state); err != nil {
-				p.logger.Warn("failed to check session membership for latest message",
-					zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(err))
-				return
-			}
-			if state.sessionsObserved {
-				if _, exists := state.sessions[sessionID]; !exists {
-					return
-				}
-			}
-		}
+	if !p.refreshLatestMessageSession(ctx, taskID, state, eventType, data) {
+		return
 	}
 	baselineWithdrawn := latestMessageBaselineWithdrawn(state, eventType, data)
 	if baselineWithdrawn {
 		state.latestBaseline = nil
 	}
 	if state.latestObserved {
-		if eventType == events.SessionRemoved {
+		switch eventType {
+		case events.SessionRemoved:
 			delete(state.latestMessages, firstString(data, "session_id", "id"))
-		} else if latestMessageWithdrawn(state, eventType, data) {
-			delete(state.latestMessages, stringField(data, "session_id"))
-		} else if !baselineWithdrawn {
-			return
+		case events.MessageDeleted, events.MessageUpdated:
+			if latestMessageWithdrawn(state, eventType, data) {
+				delete(state.latestMessages, stringField(data, "session_id"))
+			} else if !baselineWithdrawn {
+				return
+			}
+		default:
+			if !baselineWithdrawn {
+				return
+			}
 		}
 	}
 	state.latestBaseline = deriveLatestMessage(state)
 	p.restoreLatestMessages(ctx, taskID, state)
+}
+
+func (p *Projector) refreshLatestMessageSession(
+	ctx context.Context,
+	taskID string,
+	state *projectionState,
+	eventType string,
+	data map[string]interface{},
+) bool {
+	if eventType != events.MessageAdded && eventType != events.MessageUpdated || p.loadSessionObservations == nil {
+		return true
+	}
+	sessionID := stringField(data, "session_id")
+	if _, exists := state.sessions[sessionID]; exists {
+		return true
+	}
+	if err := p.restoreSessionObservations(ctx, taskID, state); err != nil {
+		p.logger.Warn("failed to check session membership for latest message",
+			zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(err))
+		return false
+	}
+	if !state.sessionsObserved {
+		return true
+	}
+	_, exists := state.sessions[sessionID]
+	return exists
 }
 
 func isLatestMessageEvent(eventType string) bool {

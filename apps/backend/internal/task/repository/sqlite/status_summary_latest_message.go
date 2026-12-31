@@ -97,7 +97,7 @@ func (r *Repository) loadPendingLatestQuestions(
 				continue
 			}
 			preview := statussummary.LatestMessageFromSourceWithUpdatedAt(
-				question.TaskSessionID, question.ID, question.AuthorType, string(question.Type),
+				question.TaskSessionID, question.ID, string(question.AuthorType), string(question.Type),
 				question.Content, question.Metadata, question.CreatedAt, question.UpdatedAt)
 			if preview == nil {
 				continue
@@ -204,7 +204,7 @@ func (r *Repository) loadLatestMessageChunk(
 }
 
 // latestMessageQuery gives each session its own LIMIT-bounded subquery, so the
-// database seeks its newest agent rows in the prompt-user-order index instead
+// database seeks its newest agent rows in the prompt-order index instead
 // of scanning the session. Only the prefix a preview can use is read.
 func (r *Repository) latestMessageQuery(
 	sessionIDs []string,

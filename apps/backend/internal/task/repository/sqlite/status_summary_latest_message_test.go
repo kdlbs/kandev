@@ -136,7 +136,7 @@ func TestLatestMessageReadMatchesTheLiveEvent(t *testing.T) {
 	}
 }
 
-func TestLatestMessageUsesTheAuthorOrderIndex(t *testing.T) {
+func TestLatestMessageUsesTheSessionOrderIndex(t *testing.T) {
 	repo := newRepoForEntityTests(t)
 	query, args := repo.latestMessageQuery([]string{"s-1", "s-2"}, map[string]unreadPosition{}, latestMessageTailLimit)
 	rows, err := repo.ro.Query("EXPLAIN QUERY PLAN "+query, args...)
@@ -151,7 +151,7 @@ func TestLatestMessageUsesTheAuthorOrderIndex(t *testing.T) {
 		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(detail, "idx_messages_prompt_user_order (task_session_id=? AND author_type=?)") {
+		if strings.Contains(detail, messagePromptOrderIndexName+" (task_session_id=?)") {
 			seeks++
 		}
 	}

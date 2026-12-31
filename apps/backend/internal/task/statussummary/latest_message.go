@@ -198,17 +198,19 @@ func cloneLatestMessage(message *LatestMessageSummary) *LatestMessageSummary {
 }
 
 var (
-	latestCommentPattern    = regexp.MustCompile(`(?s)<!--.*?(?:-->|$)`)
-	latestFencePattern      = regexp.MustCompile("^(?:```+|~~~+)")
-	latestRulePattern       = regexp.MustCompile(`^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,}|=+)$`)
-	latestTableRulePattern  = regexp.MustCompile(`^\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?$`)
-	latestHeadingPattern    = regexp.MustCompile(`^#{1,6}[ \t]+(.*?)[ \t]*#*$`)
-	latestBulletPattern     = regexp.MustCompile(`^[-*+][ \t]+(?:\[[ xX]\][ \t]+)?`)
-	latestImagePattern      = regexp.MustCompile(`!\[([^\]\n]*)\]\([^)\n]*\)`)
-	latestLinkPattern       = regexp.MustCompile(`\[([^\]\n]+)\]\([^)\n]*\)`)
-	latestHTMLTagPattern    = regexp.MustCompile(`</?[a-zA-Z][a-zA-Z0-9-]*(?:[ \t][^<>\n]*)?/?>`)
-	latestStarPattern       = regexp.MustCompile(`(^|[\s(\["'])\*([^\s*](?:[^*\n]*[^\s*])?)\*`)
-	latestUnderscorePattern = regexp.MustCompile(`(^|[\s(\["'])_([^\s_](?:[^_\n]*[^\s_])?)_($|[\s.,;:!?)\]"'])`)
+	latestCommentPattern        = regexp.MustCompile(`(?s)<!--.*?(?:-->|$)`)
+	latestFencePattern          = regexp.MustCompile("^(?:```+|~~~+)")
+	latestRulePattern           = regexp.MustCompile(`^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,}|=+)$`)
+	latestTableRulePattern      = regexp.MustCompile(`^\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?$`)
+	latestHeadingPattern        = regexp.MustCompile(`^#{1,6}[ \t]+(.*?)[ \t]*#*$`)
+	latestBulletPattern         = regexp.MustCompile(`^[-*+][ \t]+(?:\[[ xX]\][ \t]+)?`)
+	latestImagePattern          = regexp.MustCompile(`!\[([^\]\n]*)\]\([^)\n]*\)`)
+	latestLinkPattern           = regexp.MustCompile(`\[([^\]\n]+)\]\([^)\n]*\)`)
+	latestHTMLTagPattern        = regexp.MustCompile(`</?[a-zA-Z][a-zA-Z0-9-]*(?:[ \t][^<>\n]*)?/?>`)
+	latestStarPattern           = regexp.MustCompile(`(^|[\s(\["'])\*([^\s*](?:[^*\n]*[^\s*])?)\*`)
+	latestUnderscorePattern     = regexp.MustCompile(`(^|[\s(\["'])_([^\s_](?:[^_\n]*[^\s_])?)_($|[\s.,;:!?)\]"'])`)
+	latestRedactedTokenPattern  = regexp.MustCompile(`(?:sk-|ghp_|github_pat_|kandev_pat_|kandev_agent_)\*{3}`)
+	latestTruncatedTokenPattern = regexp.MustCompile(`(?i)(?:sk-|ghp_|github_pat_|kandev_pat_|kandev_agent_)[a-z0-9_-]*$`)
 )
 
 var latestMarkRemover = strings.NewReplacer("**", "", "__", "")
@@ -225,8 +227,9 @@ func latestMessagePreview(content string) string {
 }
 
 // latestMessageSourcePrefix drops the last token when the source limit cuts
-// through it. Hidden system content can expose that partial token after it is
-// removed, so sanitizing only the clipped prefix is not enough.
+// through it. It keeps other unbroken text and drops an unbroken credential
+// prefix. Hidden system content can expose a partial token after removal, so
+// sanitizing only the clipped prefix is not enough.
 func latestMessageSourcePrefix(content string) string {
 	if len(content) <= LatestMessageSourceBytes {
 		return content
@@ -238,7 +241,10 @@ func latestMessageSourcePrefix(content string) string {
 	}
 	boundary := strings.LastIndexFunc(content, unicode.IsSpace)
 	if boundary < 0 {
-		return ""
+		if latestTruncatedTokenPattern.MatchString(content) {
+			return ""
+		}
+		return content
 	}
 	return content[:boundary]
 }
@@ -256,10 +262,12 @@ func maskLatestMessageCredentials(text string) string {
 		return r
 	}, latestMarkRemover.Replace(text))
 	masked := securityutil.SanitizeCredentialsUnbounded(plain)
+	masked = latestRedactedTokenPattern.ReplaceAllString(masked, "***")
 	if masked != plain || plain == text {
 		return masked
 	}
-	return securityutil.SanitizeCredentialsUnbounded(text)
+	masked = securityutil.SanitizeCredentialsUnbounded(text)
+	return latestRedactedTokenPattern.ReplaceAllString(masked, "***")
 }
 
 // joinLatestMessageLines reads the prose lines, up to what a preview can show.
