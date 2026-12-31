@@ -17,32 +17,117 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepo "github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskservice "github.com/kandev/kandev/internal/task/service"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
+
+type fakeWorkflowStep struct {
+	name  string
+	order int
+}
 
 const dataTestPluginID = "kandev-plugin-chat"
 
 const dataTestChatUUID = "c30965fd-95ee-4322-8fbb-780eb3151bc1"
 
 type fakeDataViewSource struct {
-	tasks             map[string]*models.Task
-	sessions          map[string]*models.TaskSession
-	tasksByWorkspace  map[string][]*models.Task
-	sessionsByTask    map[string][]*models.TaskSession
-	workspaceErrors   map[string]error
-	getTaskErr        error
-	listTasksErr      error
-	listSessionsErr   error
-	listSessionsCalls int
+	tasks                map[string]*models.Task
+	sessions             map[string]*models.TaskSession
+	tasksByWorkspace     map[string][]*models.Task
+	sessionsByTask       map[string][]*models.TaskSession
+	workflowsByWorkspace map[string][]*models.Workflow
+	steps                map[string]fakeWorkflowStep
+	activityBySession    map[string]v1.ForegroundActivity
+	workspaceErrors      map[string]error
+	getTaskErr           error
+	listTasksErr         error
+	listSessionsErr      error
+	listWorkflowsErr     error
+	batchSessionsErr     error
+	stepErr              error
+	listSessionsCalls    int
+	batchSessionsCalls   int
+	stepLookups          []string
+	includeHiddenAsked   []bool
 }
 
 func newFakeDataViewSource() *fakeDataViewSource {
 	return &fakeDataViewSource{
-		tasks:            map[string]*models.Task{},
-		sessions:         map[string]*models.TaskSession{},
-		tasksByWorkspace: map[string][]*models.Task{},
-		sessionsByTask:   map[string][]*models.TaskSession{},
-		workspaceErrors:  map[string]error{},
+		tasks:                map[string]*models.Task{},
+		sessions:             map[string]*models.TaskSession{},
+		tasksByWorkspace:     map[string][]*models.Task{},
+		sessionsByTask:       map[string][]*models.TaskSession{},
+		workflowsByWorkspace: map[string][]*models.Workflow{},
+		steps:                map[string]fakeWorkflowStep{},
+		activityBySession:    map[string]v1.ForegroundActivity{},
+		workspaceErrors:      map[string]error{},
 	}
+}
+
+func (f *fakeDataViewSource) addWorkflow(workflow *models.Workflow) {
+	f.workflowsByWorkspace[workflow.WorkspaceID] = append(
+		f.workflowsByWorkspace[workflow.WorkspaceID], workflow,
+	)
+}
+
+func (f *fakeDataViewSource) ListWorkflows(
+	_ context.Context, workspaceID string, includeHidden bool,
+) ([]*models.Workflow, error) {
+	f.includeHiddenAsked = append(f.includeHiddenAsked, includeHidden)
+	if f.listWorkflowsErr != nil {
+		return nil, f.listWorkflowsErr
+	}
+	var visible []*models.Workflow
+	for _, workflow := range f.workflowsByWorkspace[workspaceID] {
+		if workflow.Hidden && !includeHidden {
+			continue
+		}
+		visible = append(visible, workflow)
+	}
+	return visible, nil
+}
+
+func (f *fakeDataViewSource) BatchGetSessionsForTasks(
+	_ context.Context, taskIDs []string,
+) (map[string][]*models.TaskSession, error) {
+	f.batchSessionsCalls++
+	if f.batchSessionsErr != nil {
+		return nil, f.batchSessionsErr
+	}
+	result := make(map[string][]*models.TaskSession, len(taskIDs))
+	for _, taskID := range taskIDs {
+		result[taskID] = f.sessionsByTask[taskID]
+	}
+	return result, nil
+}
+
+func (f *fakeDataViewSource) GetWorkflowStepSummary(
+	_ context.Context, stepID string,
+) (string, int, error) {
+	f.stepLookups = append(f.stepLookups, stepID)
+	if f.stepErr != nil {
+		return "", 0, f.stepErr
+	}
+	step, ok := f.steps[stepID]
+	if !ok {
+		return "", 0, nil
+	}
+	return step.name, step.order, nil
+}
+
+func (f *fakeDataViewSource) TaskForegroundActivityForSessions(
+	sessions []*models.TaskSession,
+) v1.ForegroundActivity {
+	activities := make([]v1.ForegroundActivity, 0, len(sessions))
+	for _, session := range sessions {
+		if session == nil {
+			continue
+		}
+		activity := f.activityBySession[session.ID]
+		if session.State == models.TaskSessionStateRunning || activity == v1.ForegroundActivityBackground {
+			activities = append(activities, activity)
+		}
+	}
+	return v1.AggregateForegroundActivity(activities)
 }
 
 func (f *fakeDataViewSource) addTask(task *models.Task) {

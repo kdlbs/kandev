@@ -11,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepo "github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskservice "github.com/kandev/kandev/internal/task/service"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
 // Browser data endpoints behind host.dataV1. Every request is authorized on its
@@ -38,6 +39,10 @@ type DataViewSource interface {
 	GetTaskSession(ctx context.Context, sessionID string) (*models.TaskSession, error)
 	ListTaskSessions(ctx context.Context, taskID string) ([]*models.TaskSession, error)
 	ListTasksByWorkspace(ctx context.Context, workspaceID, workflowID, repositoryID, query string, page, pageSize int, sort string, includeArchived, includeEphemeral, onlyEphemeral, excludeConfig bool) ([]*models.Task, int, error)
+	ListWorkflows(ctx context.Context, workspaceID string, includeHidden bool) ([]*models.Workflow, error)
+	BatchGetSessionsForTasks(ctx context.Context, taskIDs []string) (map[string][]*models.TaskSession, error)
+	GetWorkflowStepSummary(ctx context.Context, stepID string) (string, int, error)
+	TaskForegroundActivityForSessions(sessions []*models.TaskSession) v1.ForegroundActivity
 }
 
 // SetDataViewSource wires the browser data endpoints. Without it they answer
