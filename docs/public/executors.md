@@ -116,6 +116,10 @@ If a task mount targets `/tmp`, including `/tmp/`, Kandev does not add the confi
 
 These options do not limit the writable layer, workspace, other bind mounts, or evidence archives. Those need separate retention and cleanup.
 
+### Finished processes
+
+Kandev creates Docker containers with an init process, like `docker run --init`. It cleans up finished processes whose parent is gone, so they do not fill the container's process limit. Docker Engine normally includes the `docker-init` program for this. Podman needs `catatonit` on its host. Existing containers keep the init setting they were created with. If a container was created without an init, reset its task environment to get one.
+
 ## Task memory limit
 
 A large build or test suite can use all the memory on a machine and slow every

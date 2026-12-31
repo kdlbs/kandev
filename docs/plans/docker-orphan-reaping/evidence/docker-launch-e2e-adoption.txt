@@ -1,0 +1,8 @@
+Docker launch E2E verification after strengthening the orphan test
+
+Command: pnpm e2e:run --no-build --project containers tests/docker/docker-launch.spec.ts
+Working directory: apps/web
+Result: exit 0; 13 passed and 1 skipped (existing fixme) in 6.6 minutes.
+
+Control: the test's script in plain kandev-agent:e2e containers.
+Without init: 5 adopted, 5 left. With --init: 5 adopted, 0 left.
