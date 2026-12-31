@@ -21,8 +21,9 @@ import (
 // Covers AC-TASKS-COMMENT-FILES-001.3.
 func TestCommentFilesRejectUnresolvedMarkerBeforeDispatch(t *testing.T) {
 	sm := &SessionManager{}
-	err := sm.callAgentctlPrompt(context.Background(), &AgentExecution{},
-		"Feedback\n\n<!-- kandev-comment-files:missing -->\n", []v1.MessageAttachment{{AttachmentID: "id", CommentID: "missing", DeliveryMode: "path"}}, 1, false, "")
+	err := sm.callAgentctlPrompt(
+		context.Background(), &AgentExecution{}, "Feedback\n\n<!-- kandev-comment-files:missing -->\n", []v1.MessageAttachment{{AttachmentID: "id", CommentID: "missing", DeliveryMode: "path"}}, 1, "",
+	)
 	if err == nil || !strings.Contains(err.Error(), "unresolved comment files") {
 		t.Fatalf("expected a comment file resolution error, got %v", err)
 	}

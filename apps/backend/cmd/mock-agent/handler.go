@@ -447,8 +447,13 @@ func waitForDelay(ctx context.Context, ms int) {
 // (frontend plan/document context), so we strip all occurrences.
 func stripKandevSystem(prompt string) string {
 	result := kandevSystemRegex.ReplaceAllString(prompt, "")
+	if index := strings.Index(result, kandevContinuationPackageMarker); index >= 0 {
+		result = result[:index]
+	}
 	return strings.TrimSpace(result)
 }
+
+const kandevContinuationPackageMarker = "\n\n[Kandev continuation package:"
 
 var kandevSystemRegex = regexp.MustCompile(`<kandev-system>[\s\S]*?</kandev-system>`)
 

@@ -58,7 +58,7 @@ func TestUndeliveredPromptDispatchLostReplyDoesNotRetry(t *testing.T) {
 	cleanupStreamManager(t, stop, streams)
 	sm.SetDependencies(nil, streams, nil, nil)
 	execution := &AgentExecution{ID: "execution", SessionID: "session", agentctl: client}
-	err := sm.dispatchPrompt(ctx, execution, "original", nil, 1, false, "submission")
+	err := sm.dispatchPrompt(ctx, execution, "original", nil, 1, "submission")
 	require.Error(t, err)
 	var notSent *agentctl.RequestNotSentError
 	require.False(t, errors.As(err, &notSent))
@@ -79,7 +79,7 @@ func TestUndeliveredPromptDispatchReconnectFailureRetainsProof(t *testing.T) {
 	cleanupStreamManager(t, stop, streams)
 	sm.SetDependencies(nil, streams, nil, nil)
 	execution := &AgentExecution{ID: "execution", SessionID: "session", agentctl: client}
-	err := sm.dispatchPrompt(ctx, execution, "unsent", nil, 1, false, "submission")
+	err := sm.dispatchPrompt(ctx, execution, "unsent", nil, 1, "submission")
 	var notSent *agentctl.RequestNotSentError
 	require.ErrorAs(t, err, &notSent)
 }

@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "category": "breaking", "summary": "Dynamic agent routing and usage history are on by default. Office routing settings become dynamic profiles; check the Office dashboard. Claude mid-turn steering is gone, so messages now queue."}

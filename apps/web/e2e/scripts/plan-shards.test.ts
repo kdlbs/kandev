@@ -70,6 +70,8 @@ describe("duration-aware shard planning", () => {
         '    { name: "mobile-first-profile-capability", testMatch: /mobile-first-profile-capability/ },',
         '    { name: "agent-setup-readiness", testMatch: /settings\\/agent-setup-readiness\\.spec\\.ts$/ },',
         '    { name: "mobile-agent-setup-readiness", testMatch: /settings\\/mobile-agent-setup-readiness\\.spec\\.ts$/ },',
+        '    { name: "dynamic-routing", testIgnore: /.*/ },',
+        '    { name: "dynamic-routing-mobile", testIgnore: /.*/ },',
         '    { name: "containers", testMatch: /tests\\/(docker|ssh)\\/.*\\.spec\\.ts$/ },',
         "  ],",
         "});",

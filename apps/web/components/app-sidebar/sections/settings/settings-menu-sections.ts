@@ -231,6 +231,11 @@ export const SETTINGS_MENU_SECTIONS: SettingsMenuSection[] = [
         icon: IconDatabase,
       },
       {
+        href: "/settings/system/installation-controls",
+        labelKey: "system:navInstallationControls",
+        icon: IconShieldLock,
+      },
+      {
         href: "/settings/system/feature-toggles",
         labelKey: "system:navFeatureToggles",
         icon: IconFlask,

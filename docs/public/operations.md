@@ -1238,11 +1238,11 @@ When Kandev restarts under an open browser tab, a page you have not used since i
 
 ## Feature toggles
 
-**Settings > System > Feature Toggles** currently exposes:
+**Settings > System > Installation controls** exposes stable installation policy once each: **Authentication & users** (off by default, confirmation required before enabling or disabling), **SSH Connection Manager** (on by default; disabling blocks remote SSH launch and recovery while local conversion remains available) and **Canvases** (on by default; its off switch is permanent, though canvas applications stay experimental). These controls retain environment locks, saved overrides, running/requested values and restart guidance.
+
+**Settings > System > Feature Toggles** currently exposes experimental product controls, **Debug mode**, and the **Coordinator level**. Dynamic agent routing and Inbox are on by default and can be disabled with restart; a saved false or environment false for routing survives upgrade. The retired Integrated Control, provider keyword context and both Claude concurrent-input experiments no longer appear; remove their environment variables from deployments, and stale saved overrides remain inert. Failed saves keep the draft for retry.
 
 - **Office mode**: experimental, medium risk, and off in the production profile by default.
-- **App status bar**: stable, low risk, and off in the production profile by default. Enabling it adds the desktop/tablet bar and phone Status entry after restart; disabling it again does not stop connections, metrics collection requested by other clients, or plugins. Urgent WebSocket connectivity warnings still remain visible while the feature is off.
-- **Claude background prompt handoff**: experimental, high risk, and off in every profile by default. Enabling it lets Claude Code accept another prompt after its foreground yields while recognized async subagent, `run_in_background` shell, or Monitor work remains active. ACP lifecycle gaps can misclassify activity or overlap prompts; use it only for controlled testing.
 - **Unread divider and unread dot**: two per-user settings at **Settings > Preferences > Task Behavior > Conversation**. Both default off and take effect immediately. **Show New divider in transcripts** controls the Slack-style **New** divider; **Show unread dot on tasks** controls the dot on task rows, and, while it is on, **Unread dot hide delay** (default 2 seconds, 0 to 60) sets how long an opened task keeps its dot without delaying read recording. Read-cursor updates run while either is on and that user's transcript view is visible. The backend always projects the unread sessions in the task status summary; the setting only hides the dot. A newly unread session's summary write is held for 1.5 seconds so a prompt read of the displayed session coalesces with it; other summary changes write immediately. A task list load repairs dots that a missed event left stale. In dev mode, the `task_status_summary_unread_flips_total` and `task_status_summary_unread_load_failures_total` counters under `/debug/vars` measure dot changes and failed unread reads.
 - **Debug mode**: high risk; enables diagnostic endpoints and agent-message logging that can contain sensitive content.
 
@@ -1254,7 +1254,7 @@ are retained and resolved by selection. Two Kandev processes must not write
 the same SQLite file. Its runtime toggle and environment variable are retired,
 so old false values do not disable participant sessions.
 
-Each feature toggle requires restart. A value supplied explicitly by its environment variable locks the UI control; the debug toggle is also locked by explicit legacy/debug-message environment variables. Otherwise the UI stores an override in the database. The page can request restart only when the native local supervisor is available. A normal Unix `kandev` terminal launch is supervised; Desktop, a service, a container, a directly started backend, a deploy preview, or Windows requires a manual application restart.
+Each toggle or installation control requires restart. A value supplied explicitly by its environment variable locks the UI control and reset; the debug toggle is also locked by explicit legacy/debug-message environment variables. Otherwise the UI stores an override in the database. The page can request restart only when the native local supervisor is available. A normal Unix `kandev` terminal launch is supervised; Desktop, a service, a container, a directly started backend, a deploy preview, or Windows requires a manual application restart.
 
 Status-bar layout is a separate per-user preference. Hold Cmd on macOS or Ctrl
 elsewhere while mouse-dragging an item to move it across the desktop/tablet bar.

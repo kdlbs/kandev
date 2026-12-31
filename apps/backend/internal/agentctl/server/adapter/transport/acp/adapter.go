@@ -371,12 +371,9 @@ type Adapter struct {
 	ompCalls         map[string]*ompCall
 	ompGraceTimer    *time.Timer
 	ompGraceDeadline time.Time
-	// toolCallParents preserves nested tool lineage while a handed-off
-	// predecessor continues streaming beside its human successor.
+	// toolCallParents preserves nested tool lineage while background work
+	// continues streaming beyond its foreground prompt.
 	toolCallParents map[string]string
-	// handoffProtectedToolCalls identifies predecessor background work that a
-	// successor's prompt-end sweep must not terminate.
-	handoffProtectedToolCalls map[string]struct{}
 	// codexSubagentCorrelations deduplicates the collaboration and activity
 	// tool_call frames codex-acp emits for one logical child, keyed by session,
 	// wire tool-call ID, and child session ID. Incomplete entries are retained
@@ -531,13 +528,10 @@ type Adapter struct {
 	suggestionOrigin promptSuggestionOrigin
 
 	// promptGate is a 1-slot ownership token for session/prompt calls. Calls are
-	// serialized by default so ScheduleWakeup cannot race a user prompt and
-	// misalign the bridge's prompt responses. A provider-attested human
-	// foreground handoff may transfer the existing token directly to one waiting
-	// human successor while the old RPC returns; synthetic wakeups never observe
-	// that handoff and continue waiting for the owning RPC to finish.
-	// An admitted scheduled turn also holds this token so foreground prompt
-	// admission cannot overlap or inherit the automatic turn's terminal.
+	// serialized so ScheduleWakeup cannot race a user prompt and misalign the
+	// bridge's prompt responses. An admitted scheduled turn also holds this token
+	// so foreground prompt admission cannot overlap or inherit the automatic
+	// turn's terminal.
 	promptGate chan struct{}
 	// scheduledTurn is guarded by promptTurnMu and owns promptGate while an
 	// admitted OpenCode scheduled root run is active.
@@ -580,7 +574,6 @@ type promptTurnState struct {
 	endTurn                      context.CancelCauseFunc
 	rpcDone                      chan struct{}
 	abortCh                      chan struct{}
-	handoffCh                    chan struct{}
 	providerErrorCh              chan openCodeStderrDiagnostic
 	promptGeneration             uint64
 	evidenceMu                   sync.Mutex
@@ -603,9 +596,6 @@ type promptTurnState struct {
 	capacityUnknown              bool
 	capacityBackground           bool
 	capacityPermissions          int
-	allowHandoff                 bool
-	handedOff                    bool
-	transferred                  bool
 	gateOwned                    bool
 	finishing                    bool
 	// outputCleanupQueued is owned by the prompt goroutine. It means that the
@@ -765,7 +755,6 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		cursorShellWatches:                make(map[string]cursorShellWatch),
 		ompCalls:                          make(map[string]*ompCall),
 		toolCallParents:                   make(map[string]string),
-		handoffProtectedToolCalls:         make(map[string]struct{}),
 		activeMonitors:                    make(map[string]map[string]string),
 		claudeMonitorReaders:              make(map[string]*claudeMonitorReaderState),
 		pendingClaudeMonitorCompletions:   make(map[string]map[claudeMonitorCompletionKey]claudeMonitorCompletion),
@@ -1314,7 +1303,7 @@ func (a *Adapter) Close() error {
 	a.clearClaudeSubagentsLocked("")
 	a.clearCursorTaskMetaLocked("")
 	clear(a.cursorTodosBySession)
-	a.clearPromptHandoffToolTrackingLocked()
+	a.clearToolCallLineageLocked()
 	clear(a.usageBySession)
 	clear(a.restoredUsage)
 	a.mu.Unlock()

@@ -181,7 +181,7 @@ func seedDynamicPolicyRecoveryState(
 	if err := repo.SaveRouteState(ctx, dynamicruntime.RouteState{
 		SessionID: sessionID, LogicalProfileID: dynamicProfileID,
 		ExecutionProfileID: concreteProfileID, Generation: 4, ProfileVersion: 1,
-		Status:          "retry_wait",
+		Status:          routeStatusRetryWait,
 		PolicyStateJSON: `{"deadline":"` + elapsedDeadline.Format(time.RFC3339Nano) + `"}`,
 		UpdatedAt:       time.Now().UTC(),
 	}); err != nil {
@@ -379,7 +379,7 @@ func TestDynamicPolicyRecoveryWaitsForExplicitRouteOperation(t *testing.T) {
 	waitForRouteOperationLockRefs(t, svc, sessionID, 2)
 	state, err := repo.LoadRouteState(ctx, sessionID)
 	require.NoError(t, err)
-	require.Equal(t, "retry_wait", state.Status, "the timer must not claim or reset the route while explicit recovery owns the session")
+	require.Equal(t, routeStatusRetryWait, state.Status, "the timer must not claim or reset the route while explicit recovery owns the session")
 	releaseExplicit()
 	<-policyDone
 

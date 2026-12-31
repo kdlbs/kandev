@@ -61,6 +61,66 @@ func (staticProfileStore) GetAgent(_ context.Context, id string) (*settingsmodel
 	return &settingsmodels.Agent{ID: id, Name: "claude-acp"}, nil
 }
 
+type officeBoundProfileStore struct {
+	store.Repository
+	office   *settingsmodels.AgentProfile
+	concrete *settingsmodels.AgentProfile
+}
+
+func (s officeBoundProfileStore) GetAgentProfile(_ context.Context, id string) (*settingsmodels.AgentProfile, error) {
+	switch id {
+	case s.office.ID:
+		return s.office, nil
+	case s.concrete.ID:
+		return s.concrete, nil
+	default:
+		return nil, errors.New("profile not found")
+	}
+}
+
+func (s officeBoundProfileStore) GetAgent(_ context.Context, id string) (*settingsmodels.Agent, error) {
+	return &settingsmodels.Agent{ID: id, Name: "claude-acp"}, nil
+}
+
+func TestResolveDynamicLaunchExecutionPersistsConcreteOfficeBinding(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task-office-concrete", "session-office-concrete", models.TaskSessionStateCreated)
+	session, err := repo.GetTaskSession(ctx, "session-office-concrete")
+	require.NoError(t, err)
+	session.AgentProfileID = "agent-ceo"
+	session.ExecutionProfileID = "agent-ceo"
+	require.NoError(t, repo.UpdateTaskSession(ctx, session))
+
+	store := officeBoundProfileStore{
+		office: &settingsmodels.AgentProfile{
+			ID: "agent-ceo", AgentID: "agent-claude", Enabled: true,
+			ExecutionAgentProfileID: "profile-concrete",
+		},
+		concrete: &settingsmodels.AgentProfile{
+			ID: "profile-concrete", AgentID: "agent-claude", Name: "Concrete", Enabled: true,
+		},
+	}
+	svc := &Service{
+		repo:                     repo,
+		logger:                   testLogger(),
+		profileExecutionResolver: agentruntime.NewProfileExecutionResolver(store, nil, true),
+	}
+
+	resolved, err := svc.resolveDynamicLaunchExecution(ctx, session, session.AgentProfileID, false)
+	require.NoError(t, err)
+	assert.Equal(t, "profile-concrete", resolved)
+	stored, err := repo.GetTaskSession(ctx, session.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "agent-ceo", stored.AgentProfileID)
+	assert.Equal(t, "profile-concrete", stored.ExecutionProfileID)
+	if snapshot, ok := stored.AgentProfileSnapshot["id"].(string); !ok || snapshot != "profile-concrete" {
+		t.Fatalf("agent profile snapshot id = %#v, want profile-concrete", stored.AgentProfileSnapshot["id"])
+	}
+	assert.Zero(t, stored.RouteGeneration)
+	assert.Empty(t, stored.RouteState)
+}
+
 // launchedProfile waits for the prepare's background workspace launch, whose
 // request profile is what the session's runtime row records.
 func launchedProfile(t *testing.T, launched <-chan string) string {

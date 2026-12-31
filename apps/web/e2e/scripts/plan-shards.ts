@@ -93,6 +93,8 @@ export function catalogUnitsFromCases(
           "mobile-first-profile-capability",
           "agent-setup-readiness",
           "mobile-agent-setup-readiness",
+          "dynamic-routing",
+          "dynamic-routing-mobile",
         ],
   );
   const counts = new Map<string, { project: string; file: string; testCount: number }>();

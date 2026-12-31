@@ -32,7 +32,6 @@
   "collapseClarification": "折叠澄清",
   "collapseMessage": "折叠消息",
   "collapseQueuedMessages": "折叠排队中的消息",
-  "composerSteerPlaceholder": "立即发送；将送入正在进行的回合",
   "configChatPlaceholder": "询问任何关于你配置的问题…",
   "configurationChat": "配置聊天",
   "configurationChatDescription": "让智能体更新 Kandev 设置、工作流、智能体配置和 MCP 配置。",

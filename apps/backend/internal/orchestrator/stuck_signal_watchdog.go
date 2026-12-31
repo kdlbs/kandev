@@ -658,7 +658,7 @@ type stuckSignalActivitySnapshot struct {
 //     not silently inherit fail-open behavior.
 //   - An execution is tracked and the read succeeded: a zero lastActivityAt
 //     means the tracked execution's activity was never written at all (every
-//     writer — armPromptActivity, markAgentActivity, recordSteerActivity,
+//     writer — armPromptActivity and markAgentActivity,
 //     recordActivity — sits on the ACP path only; a passthrough execution
 //     never reaches one). That is "unknown", not "over ten minutes ago", so
 //     it does not count as inactive even though the zero value trivially

@@ -2880,6 +2880,10 @@
   "dynamicRouteReasonNoEligibleCandidate": "没有合格的候选项",
   "dynamicRouteReasonProviderUnavailable": "提供商不可用",
   "dynamicRouteReasonQuotaLimited": "提供商使用量限制",
+  "dynamicRouteReasonRetryDue": "已到提供商重试时间",
+  "dynamicRouteReasonLaunchFailed": "代理启动失败",
+  "dynamicRouteReasonUnclassifiedManualRecovery": "需要手动恢复",
+  "dynamicRouteReasonManualRouteAction": "手动路由操作",
   "dynamicRouteErrorClass": "错误类别：{{class}}",
   "dynamicRouteErrorCode": "错误代码：{{code}}",
   "dynamicRouteRetryOrdinal_one": "重试 {{count}} 次",
@@ -4271,5 +4275,9 @@
   "panelEnvironmentSetup": "环境配置",
   "environmentSetupOpenProfile": "打开配置设置",
   "fileBrowserWorkspaceEnded": "此工作区已结束，文件不可用。",
-  "backgroundResources": "资源"
+  "backgroundResources": "资源",
+  "providerWaitViewHeldProfiles": "查看暂停的配置档案",
+  "providerWaitHoldOtherViewer": "请联系具有设置配置权限的人员解除此暂停。",
+  "dynamicRouteChanged": "路由已更改",
+  "dynamicRouteChangedTo": "已路由至 {{profile}}"
 }

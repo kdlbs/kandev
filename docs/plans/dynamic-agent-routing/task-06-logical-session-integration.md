@@ -5,7 +5,20 @@ status: in_progress
 wave: 6
 depends_on: ["05-acp-conductor"]
 plan: "plan.md"
-spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
+requirements:
+  - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
+acceptance_criteria:
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.11
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.12
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.14
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.15
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.16
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.18
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.23
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.30
+system_design:
+  - ../../specs/agents/system-design/dynamic-agent-routing-01.md
+  - ../../specs/agents/system-design/dynamic-agent-routing-02.md
 ---
 
 # Task 06: Logical session integration
@@ -30,21 +43,25 @@ spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
 
 ## Results
 
-In progress. Added logical and concrete session fields, route generation and
-turn attribution persistence, generation-fenced `session.route_action`, stale
-conflict snapshots, recovery-state handling, and resolver-backed task launch
-and resume paths. Route actions now also require a settled turn. The
-retry-same path preserves the failed candidate and stale route claims fail
-closed after restart. The rollout-blocker repair makes the route action own
-selection, predecessor shutdown, successor launch, and durable recovery state
-as one backend operation, and fails closed when continuation evidence is
-ambiguous.
+In progress. The logical-session integration itself is implemented:
+task/workflow launches route through the resolver, turns carry concrete
+execution and route generation, named `session.route_changing`,
+`route_changed`, `capabilities_replaced`, `route_waiting`, and `route_pending`
+events are generation-fenced and broadcast by the gateway, durable route rows
+are exposed at `GET /api/v1/task-sessions/:id/route-events`, and the
+`session.route_action` WebSocket request returns authoritative conflict state
+on stale expected generations.
+
+Completion is blocked by its declared dependency on order 05, which remains
+open for conductor-owned stop/resume/subscription/restart lifecycle. Order 04
+is also still open. This order returns to in_progress until those upstream
+contracts close; no own acceptance gap is claimed closed while the dependency
+is unresolved.
 
 Verification:
 
-- `go test -tags fts5 ./internal/orchestrator/... ./internal/task/... ./internal/backendapp/... -count=1`
-
-The focused backend suite passed, including active-turn rejection and
-settled-turn route-action coverage. Full structured route/capability event
-coverage, conductor event subscriptions, and dedicated E2E coverage remain
-open.
+- `go test -tags fts5 ./internal/orchestrator ./internal/task/handlers ./internal/events ./internal/gateway/websocket -count=1`
+- `go test -tags fts5 ./internal/orchestrator -run 'TestPublishSessionRouteEvent|TestPublishCapabilitiesReplaced' -count=1`
+- `pnpm --dir apps/web test -- --run lib/ws/handlers/session-routes.test.ts` (4 passed)
+- `pnpm --dir apps/web e2e:run --host --no-build --project dynamic-routing tests/task/dynamic-agent-routing.spec.ts` (2 passed)
+- `pnpm --dir apps/web e2e:run --host --no-build --project dynamic-routing-mobile tests/task/mobile-dynamic-agent-routing.spec.ts` (1 passed)

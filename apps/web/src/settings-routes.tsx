@@ -57,6 +57,7 @@ import { DataLogsSettings } from "@/components/settings/system/data-logs-setting
 import { DiskUsageCard } from "@/components/settings/system/disk-usage-card";
 import { ExecutorPolicySettings } from "@/components/settings/executor-policy-settings";
 import { FeatureTogglesRoute } from "@/components/settings/system/feature-toggles-route";
+import { InstallationControlsRoute } from "@/components/settings/system/installation-controls-route";
 import { OrganizationsPage } from "@/components/settings/system/organizations/organizations-page";
 import { UnitsPage } from "@/components/settings/units/units-page";
 import { SsoSettings } from "@/components/settings/sso/sso-settings";
@@ -220,6 +221,14 @@ const SETTINGS_ROUTES: Record<string, RouteRenderer> = {
       descriptionKey="system:featureTogglesPageDescription"
     >
       <FeatureTogglesRoute />
+    </SystemRouteShell>
+  ),
+  "/settings/system/installation-controls": () => (
+    <SystemRouteShell
+      titleKey="system:navInstallationControls"
+      descriptionKey="system:installationControlsPageDescription"
+    >
+      <InstallationControlsRoute />
     </SystemRouteShell>
   ),
   "/settings/system/licenses": () => <SettingsRedirect to={SYSTEM_ABOUT_SETTINGS_HREF} />,

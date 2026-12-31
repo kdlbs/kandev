@@ -12,7 +12,6 @@ import (
 
 	sdk "github.com/coder/acp-go-sdk"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
@@ -60,27 +59,21 @@ func attachmentDeliveryAdapter(t *testing.T) (*Adapter, *attachmentCaptureAgent,
 func TestAttachmentDelivery_RejectsMissingDescriptorBeforeDispatch(t *testing.T) {
 	for _, kind := range []string{"image", "audio", "resource"} {
 		for _, mode := range []string{"prompt", "path"} {
-			for _, steer := range []bool{false, true} {
-				t.Run(kind+"/"+mode+"/steer="+strconv.FormatBool(steer), func(t *testing.T) {
-					a, fake, ctx := attachmentDeliveryAdapter(t)
-					a.capabilities.PromptCapabilities.EmbeddedContext = true
-					att := v1.MessageAttachment{Type: kind, AttachmentID: "missing", Name: "missing.bin", MimeType: "application/octet-stream", DeliveryMode: mode, SizeBytes: 3}
-					valid := v1.MessageAttachment{Type: "image", Data: base64.StdEncoding.EncodeToString([]byte("valid sibling")), MimeType: "image/png"}
-					send := a.Prompt
-					if steer {
-						send = a.PromptSteer
-					}
-					require.Error(t, send(ctx, "with missing file", []v1.MessageAttachment{valid, att}, 1))
-					select {
-					case <-fake.requests:
-						t.Fatal("provider received a submission with a missing file")
-					default:
-					}
-					require.NoError(t, send(ctx, "valid retry", []v1.MessageAttachment{valid}, 2))
-					req := <-fake.requests
-					require.Equal(t, valid.Data, req.Prompt[1].Image.Data)
-				})
-			}
+			t.Run(kind+"/"+mode, func(t *testing.T) {
+				a, fake, ctx := attachmentDeliveryAdapter(t)
+				a.capabilities.PromptCapabilities.EmbeddedContext = true
+				att := v1.MessageAttachment{Type: kind, AttachmentID: "missing", Name: "missing.bin", MimeType: "application/octet-stream", DeliveryMode: mode, SizeBytes: 3}
+				valid := v1.MessageAttachment{Type: "image", Data: base64.StdEncoding.EncodeToString([]byte("valid sibling")), MimeType: "image/png"}
+				require.Error(t, a.Prompt(ctx, "with missing file", []v1.MessageAttachment{valid, att}, 1))
+				select {
+				case <-fake.requests:
+					t.Fatal("provider received a submission with a missing file")
+				default:
+				}
+				require.NoError(t, a.Prompt(ctx, "valid retry", []v1.MessageAttachment{valid}, 2))
+				req := <-fake.requests
+				require.Equal(t, valid.Data, req.Prompt[1].Image.Data)
+			})
 		}
 	}
 }
@@ -134,23 +127,4 @@ func TestAttachmentDelivery_UnavailableContentPreservesPendingContext(t *testing
 			require.Equal(t, "retained context", (<-fake.requests).Prompt[0].Text.Text)
 		})
 	}
-}
-
-func TestAttachmentDelivery_FailedSteerPreservesGeneratingTurn(t *testing.T) {
-	a, fake, _ := setupHandoffFakeAgent(t)
-	a.attachMgr = shared.NewAttachmentManager(t.TempDir(), a.logger.Zap())
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	t.Cleanup(cancel)
-	require.NoError(t, a.Initialize(ctx))
-	_, err := a.NewSession(ctx, nil)
-	require.NoError(t, err)
-	firstDone := make(chan error, 1)
-	go func() { firstDone <- a.Prompt(ctx, "generating", nil, 71) }()
-	<-fake.entered
-	missing := v1.MessageAttachment{Type: "image", AttachmentID: "missing", Name: "missing.png"}
-	require.Error(t, a.PromptSteer(ctx, "invalid steer", []v1.MessageAttachment{missing}, 72))
-	fake.releasePrompts()
-	require.NoError(t, <-firstDone)
-	require.Equal(t, uint64(71), waitForEventType(t, a, streams.EventTypeComplete).PromptGeneration)
-	require.Equal(t, int32(1), fake.promptCount.Load())
 }

@@ -12,7 +12,7 @@ owners:
 
 Allow a user to send additional instructions to the main conversation's active
 turn without cancelling it or waiting in Kandev's next-turn queue. Platform owns
-this runtime delivery contract alongside [existing opportunistic steering](mid-turn-steering.md).
+this runtime delivery contract alongside [withdrawn automatic steering](mid-turn-steering.md).
 Codex app-server is the first same-turn adapter. Agent background-work inspection
 consumes these capabilities but does not own prompt admission or delivery.
 

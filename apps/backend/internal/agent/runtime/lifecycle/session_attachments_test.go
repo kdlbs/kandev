@@ -272,11 +272,15 @@ func TestOfficeWakeRetainedExecutionDelivery(t *testing.T) {
 				Type: "complete", SessionID: e.SessionID, PromptGeneration: e.promptGenerationSnapshot(), DeliverySubmissionID: id,
 			}))
 		}}
-		_, err := sm.sendPrompt(ctx, e, wake, false, nil, false, callbacks, false)
+		_, err := sm.sendPrompt(
+			ctx, e, wake, false, nil, false, callbacks,
+		)
 		require.NoError(t, err)
 		require.NoError(t, fixture.manager.BindOfficeWake(ctx, e.ID, wake, "turn-"+wake, wake))
 		require.Equal(t, id, initialPromptDeliverySubmissionID(e))
-		_, err = sm.sendPrompt(ctx, e, wake, false, nil, false, callbacks, false)
+		_, err = sm.sendPrompt(
+			ctx, e, wake, false, nil, false, callbacks,
+		)
 		require.ErrorContains(t, err, "admission identity changed")
 	}
 	require.NotEqual(t, ids[0], ids[1])
@@ -288,9 +292,11 @@ func TestOfficeWakeRetainedExecutionDelivery(t *testing.T) {
 	require.ErrorContains(t, fixture.manager.BindOfficeWake(ctx, e.ID, "third", "turn-third", "conflict"), "dispatch is in progress")
 	releaseDispatch()
 	require.NoError(t, fixture.manager.BindOfficeWake(ctx, e.ID, "third", "turn-third", "conflict"))
-	_, staleErr := sm.sendPrompt(ctx, e, "second", false, nil, true, sendPromptCallbacks{
-		deliverySubmissionID: ids[1], initialPromptReservation: oldReservation,
-	}, false)
+	_, staleErr := sm.sendPrompt(
+		ctx, e, "second", false, nil, true, sendPromptCallbacks{
+			deliverySubmissionID: ids[1], initialPromptReservation: oldReservation,
+		},
+	)
 	require.ErrorContains(t, staleErr, "initial prompt was superseded")
 	e.releaseInitialPrompt(oldReservation)
 	conflictID := initialPromptDeliverySubmissionID(e)
@@ -298,9 +304,11 @@ func TestOfficeWakeRetainedExecutionDelivery(t *testing.T) {
 	require.NoError(t, err)
 	reservation := e.reserveInitialPrompt()
 	defer e.releaseInitialPrompt(reservation)
-	_, err = sm.sendPrompt(ctx, e, "conflict", false, nil, false, sendPromptCallbacks{
-		deliverySubmissionID: conflictID, initialPromptReservation: reservation, onFailure: fixture.manager.handleInitialPromptFailure,
-	}, false)
+	_, err = sm.sendPrompt(
+		ctx, e, "conflict", false, nil, false, sendPromptCallbacks{
+			deliverySubmissionID: conflictID, initialPromptReservation: reservation, onFailure: fixture.manager.handleInitialPromptFailure,
+		},
+	)
 	require.ErrorContains(t, err, "persist initial durable submission: agent delivery submission conflict")
 	require.Equal(t, 2, strings.Count(strings.Join(fixture.mock.getActionLog(), ","), "agent.prompt"))
 	for i, wake := range []string{"first", "second"} {

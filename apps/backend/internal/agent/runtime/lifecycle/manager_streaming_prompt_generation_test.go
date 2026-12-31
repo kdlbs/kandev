@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
 // TestStreamingEventsCarryActivePromptGeneration pins that the identity the
@@ -133,39 +132,6 @@ func TestFlushMessageBufferOnStreamDisconnectUsesClaimedGeneration(t *testing.T)
 	mgr.handleStreamDisconnect(execution, errors.New("stream closed"), generation)
 
 	got, ok := findFlushedMessage(eventBus, "disconnected mid-turn")
-	if !ok {
-		t.Fatalf("no flushed message_streaming event for the buffered text; saw %v", eventBus.getStreamEvents())
-	}
-	if got != generation {
-		t.Errorf("flushed PromptGeneration = %d, want %d (the claimed generation)", got, generation)
-	}
-}
-
-// TestFlushMessageBufferOnPromptHandoffUsesClaimedGeneration pins
-// handlePromptHandoffEvent's flush call site, which also holds
-// execution.promptLifecycleMu across the flush once it owns the generation.
-func TestFlushMessageBufferOnPromptHandoffUsesClaimedGeneration(t *testing.T) {
-	mgr, eventBus := createTestManagerWithTracking()
-	execution := createTestExecution("exec-1", "task-1", "session-1")
-	if err := mgr.executionStore.Add(execution); err != nil {
-		t.Fatalf("add execution: %v", err)
-	}
-	generation, err := mgr.executionStore.BeginPrompt(execution.ID)
-	if err != nil {
-		t.Fatalf("begin prompt: %v", err)
-	}
-	if generation == 0 {
-		t.Fatal("test setup: expected a nonzero generation")
-	}
-
-	bufferUnflushedChunk(mgr, execution, "handed off mid-turn")
-	mgr.handleAgentEvent(execution, agentctl.AgentEvent{
-		Type:             streams.EventTypeForegroundIdle,
-		PromptGeneration: generation,
-		Data:             map[string]any{streams.AgentEventDataPromptHandoff: true},
-	})
-
-	got, ok := findFlushedMessage(eventBus, "handed off mid-turn")
 	if !ok {
 		t.Fatalf("no flushed message_streaming event for the buffered text; saw %v", eventBus.getStreamEvents())
 	}

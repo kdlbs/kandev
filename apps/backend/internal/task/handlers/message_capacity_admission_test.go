@@ -168,12 +168,6 @@ type steerCapacityOrchestrator struct {
 	registeredEntryID   string
 }
 
-func (o *steerCapacityOrchestrator) SteerTask(
-	context.Context, string, string, string, string, bool, []v1.MessageAttachment,
-) (*orchestrator.PromptResult, error) {
-	return nil, orchestrator.ErrSteerNotEligible
-}
-
 func (o *steerCapacityOrchestrator) PromptTask(
 	context.Context, string, string, string, string, bool, []v1.MessageAttachment, bool,
 ) (*orchestrator.PromptResult, error) {
@@ -205,7 +199,7 @@ func (o *steerCapacityOrchestrator) RegisterMessageCapacityWait(
 	o.registeredEntryID = entryID
 }
 
-func TestMessageCapacityAdmission_SteerFallbackQueuesInsteadOfFailing(t *testing.T) {
+func TestMessageCapacityAdmission_PromptRefusalQueuesInsteadOfFailing(t *testing.T) {
 	testDeferredPromptRetainsTranscript(t, orchestrator.ErrMessageTurnCapacityExceeded)
 }
 
@@ -243,7 +237,8 @@ func testDeferredPromptRetainsTranscript(t *testing.T, promptError error) {
 	}
 	h := NewMessageHandlers(svc, orch, log)
 
-	h.forwardMessageAsSteer(context.Background(), "t1", "s1", "steer fallback", "", false, nil, "message-1", orchestrator.UserQueueResume{})
+	h.forwardMessageAsPrompt(context.Background(), "t1", "s1", "profile-1", "queued fallback", "", false, nil, nil, false, "",
+		canvasGuidanceProjection{deliverySubmissionID: "message-1", queueResume: orchestrator.UserQueueResume{}})
 
 	orch.mu.Lock()
 	defer orch.mu.Unlock()

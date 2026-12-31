@@ -444,6 +444,11 @@ func initDynamicRuntimeResolver(
 		cfg.Features.DynamicAgentRouting,
 	)
 	dynamicResolver.SetCredentialBindingResolver(dynamicBindingResolver)
+	if repos.Task != nil {
+		dynamicResolver.SetSessionExcludedProviders(func(ctx context.Context, sessionID string) ([]string, error) {
+			return taskSessionExcludedProviders(ctx, repos.Task.GetTaskSession, sessionID)
+		})
+	}
 	return dynamicResolver, dynamicBindingResolver, nil
 }
 
@@ -1924,12 +1929,13 @@ func recordPluginStores(ctx context.Context, tracker *requiredstores.Tracker, in
 }
 
 type pluginsHostUtilityAdapter struct {
-	mgr pluginHostUtilityManager
+	mgr      pluginHostUtilityManager
+	resolver pluginUtilityRouteResolver
 }
 
 func (a pluginsHostUtilityAdapter) ExecuteProfilePrompt(ctx context.Context, profileID, prompt string) (string, error) {
-	res, err := a.mgr.ExecuteProfilePrompt(ctx, profileID, prompt)
-	if errors.Is(err, profilebinding.ErrProfileNotFound) {
+	response, err := executePluginUtilityPrompt(ctx, a.resolver, a.mgr, profileID, prompt)
+	if errors.Is(err, profilebinding.ErrProfileNotFound) || errors.Is(err, sql.ErrNoRows) {
 		return "", plugins.ErrAgentProfileNotFound
 	}
 	if errors.Is(err, profilebinding.ErrProfileIneligible) {
@@ -1938,7 +1944,7 @@ func (a pluginsHostUtilityAdapter) ExecuteProfilePrompt(ctx context.Context, pro
 	if err != nil {
 		return "", err
 	}
-	return res.Response, nil
+	return response, nil
 }
 
 type pluginsDefaultUtilityProfileSource interface {

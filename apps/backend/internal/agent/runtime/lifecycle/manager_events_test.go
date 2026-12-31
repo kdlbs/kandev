@@ -2044,7 +2044,6 @@ func TestHandleAgentEvent_StalePromptHandoffCannotReleaseReplacement(t *testing.
 	mgr.handleAgentEvent(execution, agentctl.AgentEvent{
 		Type:             streams.EventTypeForegroundIdle,
 		PromptGeneration: 1,
-		Data:             map[string]any{streams.AgentEventDataPromptHandoff: true},
 	})
 
 	select {

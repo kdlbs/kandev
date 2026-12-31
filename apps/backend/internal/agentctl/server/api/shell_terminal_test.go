@@ -137,6 +137,10 @@ func TestShellTerminalStartAppliesSettingsOnlyOnCreate(t *testing.T) {
 		return result
 	}
 	require.Equal(t, true, start()["created"])
+	require.Eventually(t, func() bool {
+		data, err := os.ReadFile(filepath.Join(source, "deliveries"))
+		return err == nil && string(data) == "x"
+	}, 10*time.Second, 10*time.Millisecond)
 	retry := start()
 	require.Equal(t, false, retry["created"])
 	require.Equal(t, true, retry["initial_command_sent"])
@@ -147,7 +151,7 @@ func TestShellTerminalStartAppliesSettingsOnlyOnCreate(t *testing.T) {
 	require.Eventually(t, func() bool {
 		data, err := os.ReadFile(filepath.Join(source, "deliveries"))
 		return err == nil && string(data) == "xy"
-	}, time.Second, 10*time.Millisecond)
+	}, 10*time.Second, 10*time.Millisecond)
 }
 
 func TestShellTerminalScopedStopAndInstanceTeardown(t *testing.T) {

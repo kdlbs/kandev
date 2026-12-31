@@ -425,6 +425,22 @@ export type DashboardData = {
    * type at the consumer.
    */
   agent_summaries: AgentSummary[];
+  /**
+   * Legacy Office routing settings that could not be migrated losslessly.
+   * Always present from the backend; optional for older boot payloads.
+   */
+  routing_migration_warnings?: RoutingMigrationWarning[];
+};
+
+export type RoutingMigrationWarning = {
+  code: string;
+  workspace_id: string;
+  agent_id?: string;
+  agent_name?: string;
+  provider_id?: string;
+  tier?: string;
+  reason?: string;
+  message: string;
 };
 
 /**

@@ -423,6 +423,7 @@ const UI_SETTINGS_COVERAGE_INVENTORY: SettingsCoverageEvidence[] = [
     "override",
     source(
       "apps/web/components/settings/system/feature-toggles-route.tsx",
+      "apps/web/components/settings/system/installation-controls-route.tsx",
       "apps/backend/internal/runtimeflags/registry.go",
     ),
     "task-17-runtime-settings",

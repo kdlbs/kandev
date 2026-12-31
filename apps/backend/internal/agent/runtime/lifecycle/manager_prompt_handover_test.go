@@ -34,7 +34,9 @@ func TestPromptHandoverBeforeDetach(t *testing.T) {
 			defer cancel()
 			sent := make(chan error, 1)
 			go func() {
-				_, err := sm.sendPrompt(ctx, execution, "keep me", false, nil, false, sendPromptCallbacks{}, false)
+				_, err := sm.sendPrompt(
+					ctx, execution, "keep me", false, nil, false, sendPromptCallbacks{},
+				)
 				sent <- err
 			}()
 			select {
@@ -141,12 +143,16 @@ func TestPromptHandoverCancellationAndReplacement(t *testing.T) {
 func TestPromptHandoverRejectedAdmission(t *testing.T) {
 	sm, execution, _, _ := initialDeliveryPersistenceFixture(t)
 	reject := func(context.Context, string, []v1.MessageAttachment) error { return context.Canceled }
-	_, err := sm.sendPrompt(t.Context(), execution, "reject", false, nil, true, sendPromptCallbacks{beforeAdmission: reject}, false)
+	_, err := sm.sendPrompt(
+		t.Context(), execution, "reject", false, nil, true, sendPromptCallbacks{beforeAdmission: reject},
+	)
 	require.ErrorIs(t, err, context.Canceled)
 	done, _, release := execution.promptHandover.startDetach()
 	defer release()
 	require.Nil(t, done)
-	_, err = sm.sendPrompt(t.Context(), execution, "late", false, nil, true, sendPromptCallbacks{}, false)
+	_, err = sm.sendPrompt(
+		t.Context(), execution, "late", false, nil, true, sendPromptCallbacks{},
+	)
 	require.ErrorIs(t, err, ErrPromptNotDispatched)
 }
 
@@ -168,7 +174,9 @@ func TestPromptHandoverCancelsUnacknowledgedDispatch(t *testing.T) {
 	defer cancel()
 	sent := make(chan error, 1)
 	go func() {
-		_, err := sm.sendPrompt(ctx, execution, "hold acknowledgement", false, nil, true, sendPromptCallbacks{}, false)
+		_, err := sm.sendPrompt(
+			ctx, execution, "hold acknowledgement", false, nil, true, sendPromptCallbacks{},
+		)
 		sent <- err
 	}()
 	select {

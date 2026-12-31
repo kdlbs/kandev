@@ -7,6 +7,8 @@ import (
 	"time"
 )
 
+const stopReasonEndTurn = "end_turn"
+
 const (
 	acpSessionUpdateToolCall       = "tool_call"
 	acpSessionUpdateToolCallUpdate = "tool_call_update"

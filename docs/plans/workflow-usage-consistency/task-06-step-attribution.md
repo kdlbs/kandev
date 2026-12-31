@@ -227,3 +227,10 @@ PostgreSQL 18.
 
 A day that spans steps stays Unattributed. Dividing it needs message times in the
 ownership claim, which is a Host contract change. No scenario of this order is complete.
+
+Job 2B source update: negotiated claim occurrence times feed an additive split
+table keyed by scope, collector and item revision. `TestUsageStepSplit` plus
+`TestOwnershipSplitCostAllocationUsesLargestRemainderStableOrder` cover step and
+visit attribution, fixed earlier step values, undated/out-of-turn/merged ranges,
+native-winner exclusion, largest-remainder cost allocation and erasure cleanup.
+SQLite passes; PostgreSQL repeats require a DSN.

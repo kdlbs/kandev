@@ -33,6 +33,7 @@ type usageOwnershipGenerationRow struct {
 	State                     string        `db:"state"`
 	ReconstructLegacy         int64         `db:"reconstruct_legacy_observations"`
 	LegacyReconstruction      int64         `db:"legacy_reconstruction_required"`
+	DeltaGeneration           int64         `db:"delta_generation"`
 	BaseScopeGeneration       int64         `db:"base_scope_generation"`
 	TargetSnapshotID          string        `db:"target_snapshot_id"`
 	SnapshotUpperBound        int64         `db:"snapshot_upper_bound"`
@@ -111,7 +112,7 @@ func (r *Repository) beginNewUsageOwnershipGenerationTx(ctx context.Context, tx 
 	if err != nil {
 		return pluginsdk.UsageOwnershipGenerationV1{}, err
 	}
-	if legacyRequired && !request.ReconstructLegacyObservations {
+	if legacyRequired && (!request.ReconstructLegacyObservations || request.DeltaGeneration) {
 		result := pluginsdk.UsageOwnershipGenerationV1{
 			Status:                       pluginsdk.UsageOwnershipStatusLegacyReconstructionRequiredV1,
 			SupportedSchemaVersion:       pluginsdk.UsageOwnershipSchemaVersionV1,
@@ -186,7 +187,8 @@ func (r *Repository) usageOwnershipExistingBeginTx(ctx context.Context, tx *sqlx
 func usageOwnershipBeginRequestMatches(generation usageOwnershipGenerationRow, request pluginsdk.UsageOwnershipGenerationBeginRequestV1) bool {
 	return generation.WorkspaceID == request.WorkspaceID && generation.TargetSnapshotID == request.TargetSnapshotID &&
 		generation.SnapshotUpperBound == request.TargetSnapshotUpperBound && generation.SchemaVersion == int64(pluginsdk.UsageOwnershipSchemaVersionV1) &&
-		generation.ReconstructLegacy == int64(boolInt(request.ReconstructLegacyObservations))
+		generation.ReconstructLegacy == int64(boolInt(request.ReconstructLegacyObservations)) &&
+		generation.DeltaGeneration == int64(boolInt(request.DeltaGeneration))
 }
 
 func (r *Repository) validateExistingUsageOwnershipBeginTx(ctx context.Context, tx *sqlx.Tx, generation usageOwnershipGenerationRow, request pluginsdk.UsageOwnershipGenerationBeginRequestV1, source string, result *pluginsdk.UsageOwnershipGenerationV1) error {
@@ -220,12 +222,12 @@ func (r *Repository) insertUsageOwnershipGenerationTx(ctx context.Context, tx *s
 	generationID := uuid.NewString()
 	now := time.Now().UTC()
 	_, err = tx.ExecContext(ctx, r.db.Rebind(`INSERT INTO usage_ownership_generations
-		(generation_id,scope_id,workspace_id,collector,request_id,schema_version,state,reconstruct_legacy_observations,legacy_reconstruction_required,base_scope_generation,target_snapshot_id,snapshot_upper_bound,
+		(generation_id,scope_id,workspace_id,collector,request_id,schema_version,state,reconstruct_legacy_observations,legacy_reconstruction_required,delta_generation,base_scope_generation,target_snapshot_id,snapshot_upper_bound,
 		 inventory_digest,expected_source_count,expected_manifest_page_count,sealed_manifest_digest,receipt_id,source_count,chunk_count,claim_count,byte_count,
 		 created_at,updated_at,expires_at)
-		VALUES (?,?,?,?,?,?,'staging',?,?,?,?,?,'',0,0,'','',0,0,0,0,?,?,?)`),
+		VALUES (?,?,?,?,?,?,'staging',?,?,?,?,?,?,'',0,0,'','',0,0,0,0,?,?,?)`),
 		generationID, scope, request.WorkspaceID, source, requestUUID.String(), pluginsdk.UsageOwnershipSchemaVersionV1,
-		boolInt(request.ReconstructLegacyObservations), boolInt(legacyRequired), baseGeneration, request.TargetSnapshotID, request.TargetSnapshotUpperBound, now, now, now.Add(usageOwnershipGenerationTTL))
+		boolInt(request.ReconstructLegacyObservations), boolInt(legacyRequired), boolInt(request.DeltaGeneration), baseGeneration, request.TargetSnapshotID, request.TargetSnapshotUpperBound, now, now, now.Add(usageOwnershipGenerationTTL))
 	if err != nil {
 		return usageOwnershipGenerationRow{}, nil, err
 	}
@@ -233,7 +235,7 @@ func (r *Repository) insertUsageOwnershipGenerationTx(ctx context.Context, tx *s
 		GenerationID: generationID, ScopeID: scope, WorkspaceID: request.WorkspaceID, Collector: source,
 		RequestID: requestUUID.String(), SchemaVersion: int64(pluginsdk.UsageOwnershipSchemaVersionV1), State: usageOwnershipGenerationStaging,
 		ReconstructLegacy: int64(boolInt(request.ReconstructLegacyObservations)), LegacyReconstruction: int64(boolInt(legacyRequired)),
-		BaseScopeGeneration: baseGeneration, TargetSnapshotID: request.TargetSnapshotID, SnapshotUpperBound: request.TargetSnapshotUpperBound,
+		DeltaGeneration: int64(boolInt(request.DeltaGeneration)), BaseScopeGeneration: baseGeneration, TargetSnapshotID: request.TargetSnapshotID, SnapshotUpperBound: request.TargetSnapshotUpperBound,
 		CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(usageOwnershipGenerationTTL),
 	}
 	return generation, key, nil

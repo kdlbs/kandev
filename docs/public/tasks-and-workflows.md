@@ -512,12 +512,16 @@ Policies are not offered in **Quick Chat**, **Add Sources**, or **Add Branch** f
 
 Kandev remembers draft or recently used repository, branch, executor, and profile choices. Review the restored values before submitting, especially after changing workspace.
 
-When the selected profile is dynamic, the task keeps one logical profile and one
-session tab while Kandev chooses a concrete candidate in the configured order.
-Provider errors before a result may move execution to the next configured
-candidate. Kandev does not switch candidates after an ambiguous started turn.
-If the route has no eligible candidate, wait for the current turn to settle and
-use the session's **Retry current agent** or **Try next agent** recovery action.
+When the selected profile is dynamic, the task, workflow step, utility call, or
+Office identity keeps one logical profile and one visible session tab while
+Kandev chooses a concrete candidate in the configured order. Provider errors
+before a result may move execution to the next configured candidate. Kandev
+does not switch candidates after an ambiguous started turn. If the route has no
+eligible candidate, wait for the current turn to settle and use the session's
+**Retry current agent** or **Try next agent** recovery action. When dynamic
+routing is enabled, fixed profiles also observe the shared resource wait even
+without a dynamic profile; on a fixed profile use **Try now** after a timed wait,
+or release an account hold from **Settings > Agents**.
 
 Every editable local repository row in **New Task** offers **Refresh repositories** and **Create new repository**, including populated lists and empty search results. Refresh updates the available repositories without changing your selections. It stays visible but disabled during the request.
 
@@ -815,14 +819,12 @@ Kandev keeps the file counts and names after history compaction expires the diff
 
 Saved files stay available while the remaining content is preserved. A selected file whose content is still pending shows the usual loading state. If preservation stops, the missing files report an explicit unavailable reason.
 
-By default, a running session keeps the coarse **Generating** state and queues
-another message even if Kandev detects background work. Operators can opt into
-the high-risk **Claude background prompt handoff** feature toggle for controlled
-testing. With that experiment enabled, a Claude Code session shows **Working in
-background** after its foreground yields while a recognized async subagent,
-`run_in_background` shell, or Monitor remains active. A follow-up is then sent
-immediately and the child may continue streaming. Other providers and
-foreground-generating Claude turns retain the coarse queueing behavior.
+A running session keeps the coarse **Generating** state and queues another
+message in submission order, including after a foreground yield or when an
+agent advertises `promptQueueing`. Detached background work remains available
+under **Background** for inspection without opening a second concurrent send.
+After the running turn settles, queued input drains once and the session accepts
+ordinary input normally.
 
 ### Inspect background work
 
@@ -866,7 +868,8 @@ completion. Unknown work can return to Active when new evidence arrives.
 
 Background Work is available in all managed sessions. Each provider determines
 which jobs and controls are available. Observation-only jobs have no controls.
-The Claude background prompt handoff experiment remains independent.
+Background work informs accounting and inspection only; it never relaxes prompt
+admission while a session is running.
 
 The chip never changes how a prompt is admitted. A foreground that is still
 generating keeps its normal **Queue** behavior. An idle foreground accepts an

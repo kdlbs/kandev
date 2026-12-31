@@ -9,6 +9,11 @@ owners:
 
 # Provider Error Signature Classification Requirements
 
+## Current boundary
+
+AC-AGENTS-PROVIDER-ERROR-SIGNATURES-002.1 follows dynamic routing only for eligible dynamic attempts. Without dynamic ownership the classifier-off path is preserved, including fixed retries. No old child setting can override the parent; `features.providerKeywordContext` and its environment variable are retired and inert.
+
+
 ## Overview
 
 Provider routing suspends a candidate and selects another one when a provider

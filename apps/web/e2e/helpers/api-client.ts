@@ -923,49 +923,13 @@ export class ApiClient {
     }
   }
 
-  /**
-   * Remove a test-created profile while preserving the production guard that
-   * rejects deleting profiles selected by workspace routing. A preceding
-   * routing E2E spec can leave a test profile selected in another workspace;
-   * clear that test state, then retry the ordinary guarded delete.
-   */
   private async deleteTestProfile(profileId: string): Promise<void> {
     const res = await this.rawRequest("DELETE", `/api/v1/agent-profiles/${profileId}?force=true`);
     if (res.ok || res.status === 404) return;
-
     const body = await res.text();
-    const routingWorkspaces = routingWorkspaceIDs(body);
-    if (res.status !== 409 || routingWorkspaces.length === 0) {
-      throw new Error(
-        `API DELETE /api/v1/agent-profiles/${profileId}?force=true failed (${res.status}): ${body}`,
-      );
-    }
-
-    const clearedRouting = await this.clearRoutingReferences(profileId, routingWorkspaces);
-    if (!clearedRouting) {
-      throw new Error(
-        `API DELETE /api/v1/agent-profiles/${profileId}?force=true failed (${res.status}): ${body}`,
-      );
-    }
-    await this.deleteAgentProfile(profileId, true);
-  }
-
-  private async clearRoutingReferences(
-    profileId: string,
-    workspaceIds: string[],
-  ): Promise<boolean> {
-    let clearedRouting = false;
-    for (const workspaceId of workspaceIds) {
-      const routing = await this.request<WorkspaceRoutingResponse>(
-        "GET",
-        `/api/v1/office/workspaces/${workspaceId}/routing`,
-      );
-      const updatedConfig = removeRoutingProfileReferences(routing.config, profileId);
-      if (!updatedConfig) continue;
-      await this.request("PUT", `/api/v1/office/workspaces/${workspaceId}/routing`, updatedConfig);
-      clearedRouting = true;
-    }
-    return clearedRouting;
+    throw new Error(
+      `API DELETE /api/v1/agent-profiles/${profileId}?force=true failed (${res.status}): ${body}`,
+    );
   }
 
   async createAgentProfile(
@@ -1072,6 +1036,7 @@ export class ApiClient {
       require_exact_model?: boolean;
       mode?: string;
       config_options?: Record<string, string>;
+      auto_approve?: boolean;
       cli_passthrough?: boolean;
       enabled?: boolean;
       cli_flags?: Array<{ description: string; flag: string; enabled: boolean }>;
@@ -3167,6 +3132,8 @@ export class ApiClient {
   async listSessionTurns(sessionId: string): Promise<{
     turns: Array<{
       id: string;
+      execution_profile_id?: string;
+      route_generation?: number;
       started_at?: string;
       completed_at?: string | null;
       metadata?: Record<string, unknown>;
@@ -3471,6 +3438,62 @@ export class ApiClient {
       ws.addEventListener("error", (event) => {
         clearTimeout(timer);
         reject(new Error(`wsRequest("${action}") socket error: ${String(event)}`));
+      });
+    });
+  }
+
+  /** Send a WS request and retain an error reply instead of rejecting it. */
+  async wsRequestResult<T = unknown>(
+    action: string,
+    payload: unknown,
+    timeoutMs = 30_000,
+  ): Promise<
+    | { ok: true; payload: T }
+    | {
+        ok: false;
+        code?: string;
+        message: string;
+        details?: Record<string, unknown>;
+      }
+  > {
+    const wsUrl = this.baseUrl.replace(/^http/, "ws") + "/ws";
+    const id = `e2e-result-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const ws = new WebSocket(wsUrl);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        ws.close();
+        reject(new Error(`wsRequestResult("${action}") timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+      ws.addEventListener("open", () => {
+        ws.send(
+          JSON.stringify({
+            id,
+            type: "request",
+            action,
+            payload,
+            timestamp: new Date().toISOString(),
+          }),
+        );
+      });
+      ws.addEventListener("message", (event) => {
+        const msg = JSON.parse(String(event.data));
+        if (msg.id !== id) return;
+        clearTimeout(timer);
+        ws.close();
+        if (msg.type === "error") {
+          resolve({
+            ok: false,
+            code: msg.payload?.code,
+            message: msg.payload?.message ?? msg.action,
+            details: msg.payload?.details,
+          });
+          return;
+        }
+        resolve({ ok: true, payload: msg.payload as T });
+      });
+      ws.addEventListener("error", (event) => {
+        clearTimeout(timer);
+        reject(new Error(`wsRequestResult("${action}") socket error: ${String(event)}`));
       });
     });
   }
@@ -4600,115 +4623,6 @@ export class ApiClient {
       is_passthrough: options?.isPassthrough,
     });
   }
-}
-
-type WorkspaceRoutingResponse = {
-  config: WorkspaceRoutingConfig;
-};
-
-type WorkspaceRoutingConfig = {
-  enabled: boolean;
-  provider_order: string[];
-  default_tier: string;
-  provider_profiles: Record<string, RoutingProviderProfile>;
-  role_tiers?: Record<string, string>;
-  [key: string]: unknown;
-};
-
-type RoutingProviderProfile = {
-  tier_map?: Record<string, string | undefined>;
-  execution_profile_ids?: Record<string, string | undefined>;
-  [key: string]: unknown;
-};
-
-function routingWorkspaceIDs(body: string): string[] {
-  try {
-    const parsed = JSON.parse(body) as { routing_tiers?: Array<{ workspace_id?: unknown }> };
-    return [
-      ...new Set(
-        (parsed.routing_tiers ?? [])
-          .map((tier) => tier.workspace_id)
-          .filter((workspaceId): workspaceId is string => typeof workspaceId === "string"),
-      ),
-    ];
-  } catch {
-    return [];
-  }
-}
-
-export function removeRoutingProfileReferences(
-  config: WorkspaceRoutingConfig,
-  profileId: string,
-): WorkspaceRoutingConfig | undefined {
-  let removed = false;
-  const providerProfiles = Object.fromEntries(
-    Object.entries(config.provider_profiles).map(([providerID, providerProfile]) => {
-      const removedTiers = new Set(
-        Object.entries(providerProfile.execution_profile_ids ?? {})
-          .filter(([, executionProfileID]) => executionProfileID === profileId)
-          .map(([tier]) => tier),
-      );
-      if (removedTiers.size === 0) return [providerID, providerProfile];
-
-      removed = true;
-      return [
-        providerID,
-        {
-          ...providerProfile,
-          tier_map: removeRoutingTiers(providerProfile.tier_map, removedTiers),
-          execution_profile_ids: removeRoutingTiers(
-            providerProfile.execution_profile_ids,
-            removedTiers,
-          ),
-        },
-      ];
-    }),
-  );
-  if (!removed) return undefined;
-
-  const updatedConfig = { ...config, provider_profiles: providerProfiles };
-  const roleTiers = config.role_tiers
-    ? Object.fromEntries(
-        Object.entries(config.role_tiers).filter(
-          ([, tier]) =>
-            tier === "" ||
-            tierMappedOnAnyProvider(tier, updatedConfig.provider_order, providerProfiles),
-        ),
-      )
-    : undefined;
-  return {
-    ...updatedConfig,
-    ...(roleTiers ? { role_tiers: roleTiers } : {}),
-    enabled: config.enabled && routingConfigCanStayEnabled(updatedConfig),
-  };
-}
-
-function removeRoutingTiers(
-  mappings: Record<string, string | undefined> | undefined,
-  removedTiers: Set<string>,
-): Record<string, string | undefined> {
-  return Object.fromEntries(
-    Object.entries(mappings ?? {}).filter(([tier]) => !removedTiers.has(tier)),
-  );
-}
-
-function routingConfigCanStayEnabled(config: WorkspaceRoutingConfig): boolean {
-  return config.provider_order.every(
-    (providerID) =>
-      config.provider_profiles[providerID]?.execution_profile_ids?.[config.default_tier] !==
-      undefined,
-  );
-}
-
-function tierMappedOnAnyProvider(
-  tier: string,
-  providerOrder: string[],
-  providerProfiles: Record<string, RoutingProviderProfile>,
-): boolean {
-  return providerOrder.some((providerID) => {
-    const executionProfileID = providerProfiles[providerID]?.execution_profile_ids?.[tier];
-    return typeof executionProfileID === "string" && executionProfileID !== "";
-  });
 }
 
 // --- Jira / Linear mock payload types ---

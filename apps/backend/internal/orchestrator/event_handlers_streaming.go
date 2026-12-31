@@ -3226,10 +3226,6 @@ func (s *Service) publishTaskSessionStateChanged(
 	var foregroundActivity interface{}
 	if nextState == models.TaskSessionStateRunning {
 		foregroundActivity = string(s.ForegroundActivity(sessionID))
-	} else if activity := s.ForegroundActivity(sessionID); activity == v1.ForegroundActivityBackground {
-		// Only the enabled Claude experiment can return background here.
-		// Preserve detached-work visibility as the coarse foreground settles.
-		foregroundActivity = string(activity)
 	}
 	eventData := map[string]interface{}{
 		metaKeyTaskID:               taskID,
@@ -3257,7 +3253,6 @@ func (s *Service) publishTaskSessionStateChanged(
 		// previously-live busy signal during settlement or teardown.
 		"foreground_activity":   foregroundActivity,
 		"active_subagent_count": s.ActiveSubagentCount(sessionID),
-		"supports_steering":     s.SteerEligible(sessionID, nextState),
 	}
 	if stateUpdatedAt != nil && !stateUpdatedAt.IsZero() {
 		eventData[metaKeyUpdatedAt] = stateUpdatedAt.Format(time.RFC3339Nano)
@@ -5735,7 +5730,7 @@ func (s *Service) handleAgentCapabilitiesEvent(ctx context.Context, payload *lif
 		return
 	}
 	// Record the negotiated prompt-queueing advertisement before the event-bus
-	// guard. It gates prompt handoff and mid-turn steering, so it must land as
+	// guard. It records negotiated capability evidence, so it must land as
 	// soon as the agent advertises it — recording is admission state, whereas the
 	// bus below is only broadcast. Skipping it when no bus is configured would
 	// silently make a capable agent ineligible.

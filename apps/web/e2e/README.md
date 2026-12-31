@@ -46,7 +46,7 @@ provider API keys. The mobile project uses Chromium with Pixel-5 emulation,
 so the same browser installation serves both commands.
 
 Select the project before the spec path. The default `chromium` project excludes
-mobile specs, auth and routing suites, container tests, and the isolated
+mobile specs, dynamic-routing and auth suites, container tests, and the isolated
 first-profile tests. If a file reports
 `No tests found`, check its owning project before changing the file or filters.
 Pass runner options such as `--project` before any `--` separator; options after
@@ -113,19 +113,6 @@ to the shipped 256 MiB limit and checks pruning after Retry.
 The suite uses separate projects for browser targets and tests that need an
 isolated backend worker. Pick one with `--project=<name>`.
 
-### `routing`
-
-Runs `office-routing-*.spec.ts` in an isolated desktop worker. Those specs restart
-their backend with provider overrides that apply only to the restart/spec that
-supplies them; the next restart rebuilds the environment from its clean baseline.
-Keeping these specs separate also keeps their routing-specific provider and agent
-fixtures away from tests that count agents or assert the active-agent label. Run
-it directly with:
-
-```sh
-pnpm e2e:raw --project=routing
-```
-
 ### `auth`
 
 Runs `tests/auth/**` in an isolated desktop worker. These specs restart their
@@ -169,17 +156,18 @@ Read only the guide that matches the task.
 
 `e2e:raw`, `e2e:run`, and `e2e:ui` are defined only in `apps/web/package.json`. Run them from `apps/web` (or `pnpm --filter @kandev/web e2e:run` from elsewhere). From the repo root you get `ERR_PNPM_NO_IMPORTER_MANIFEST_FOUND`.
 
-| Command                                    | What it does                                     |
-| ------------------------------------------ | ------------------------------------------------ |
-| `pnpm e2e:raw`                             | Run the default (chromium) project headless.     |
-| `pnpm e2e:ui`                              | Open Playwright's UI mode for interactive runs.  |
-| `pnpm e2e:headed`                          | Run headless project but with a visible browser. |
-| `pnpm e2e:raw --project=containers`        | Run container-backed tests (needs Docker).       |
-| `pnpm e2e:raw --project=kubernetes-compat` | Run the API-only Kubernetes compatibility smoke. |
-| `pnpm e2e:raw --project=mobile-chrome`     | Run mobile responsive tests.                     |
-| `pnpm e2e:raw --project=routing`           | Run provider-mutating Office routing tests.      |
-| `pnpm e2e:raw --project=auth`              | Run auth-isolated tests.                         |
-| `E2E_DEBUG=1 pnpm e2e:raw`                 | Surface Docker build output + extra logging.     |
+| Command                                         | What it does                                      |
+| ----------------------------------------------- | ------------------------------------------------- |
+| `pnpm e2e:raw`                                  | Run the default (chromium) project headless.      |
+| `pnpm e2e:ui`                                   | Open Playwright's UI mode for interactive runs.   |
+| `pnpm e2e:headed`                               | Run headless project but with a visible browser.  |
+| `pnpm e2e:raw --project=containers`             | Run container-backed tests (needs Docker).        |
+| `pnpm e2e:raw --project=kubernetes-compat`      | Run the API-only Kubernetes compatibility smoke.  |
+| `pnpm e2e:raw --project=mobile-chrome`          | Run mobile responsive tests.                      |
+| `pnpm e2e:raw --project=dynamic-routing`        | Run desktop multi-provider dynamic routing tests. |
+| `pnpm e2e:raw --project=dynamic-routing-mobile` | Run phone dynamic routing tests.                  |
+| `pnpm e2e:raw --project=auth`                   | Run auth-isolated tests.                          |
+| `E2E_DEBUG=1 pnpm e2e:raw`                      | Surface Docker build output + extra logging.      |
 
 Common flags: `--shard=1/4`, `-g "fragment of test name"`, `--repeat-each=3` (flake hunting).
 
@@ -266,7 +254,7 @@ The SSH and Kubernetes executors have no mock controller. SSH tests use a real D
 ## Adding a new spec
 
 1. Pick a directory under `tests/` (or create one for a new feature).
-2. Decide which project it belongs to. Anything that needs Docker → `tests/docker/`, `tests/ssh/`, or `tests/kubernetes/` (lands in `containers`). Auth-isolated specs belong in `tests/auth/` and need `--project=auth`; provider-mutating Office routing specs use `routing`. Anything mobile-specific → name it `mobile-*.spec.ts`. Otherwise it joins `chromium` automatically.
+2. Decide which project it belongs to. Anything that needs Docker → `tests/docker/`, `tests/ssh/`, or `tests/kubernetes/` (lands in `containers`). Auth-isolated specs belong in `tests/auth/` and need `--project=auth`; multi-provider dynamic-routing specs use `dynamic-routing` or `dynamic-routing-mobile`. Anything mobile-specific → name it `mobile-*.spec.ts`. Otherwise it joins `chromium` automatically.
 3. Import the right test base:
    - `import { test, expect } from "../../fixtures/test-base";` for normal tests.
    - `import { test, expect } from "../../fixtures/docker-test-base";` for Docker executor tests.

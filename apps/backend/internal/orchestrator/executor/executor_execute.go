@@ -456,9 +456,7 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 					zap.String("session_id", sessionID),
 					zap.String("agent_execution_id", agentExecutionID),
 					zap.Error(err))
-				if e.onAgentProcessStartFailed != nil {
-					e.onAgentProcessStartFailed(cleanupCtx, taskID, sessionID, agentExecutionID, err)
-				}
+				e.notifyAgentProcessStartFailed(cleanupCtx, taskID, sessionID, agentExecutionID, err)
 				return
 			}
 			if isNativeRestoreStartupContext(ctx) {
@@ -475,8 +473,8 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 				attemptOwned := e.stopFailedStartExecutionIfCurrentAttempt(
 					cleanupCtx, taskID, sessionID, agentExecutionID, startAttemptID, lifecycle.StopReasonCancelledResume,
 				)
-				if attemptOwned && e.onAgentProcessStartFailed != nil {
-					e.onAgentProcessStartFailed(cleanupCtx, taskID, sessionID, agentExecutionID, err)
+				if attemptOwned {
+					e.notifyAgentProcessStartFailed(cleanupCtx, taskID, sessionID, agentExecutionID, err)
 				}
 				return
 			}
@@ -488,8 +486,8 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 				updateCtx, taskID, sessionID, agentExecutionID, err,
 				escalateTaskOnFailure, fromResume, startAttemptID,
 			)
-			if attemptOwned && e.onAgentProcessStartFailed != nil {
-				e.onAgentProcessStartFailed(updateCtx, taskID, sessionID, agentExecutionID, err)
+			if attemptOwned {
+				e.notifyAgentProcessStartFailed(updateCtx, taskID, sessionID, agentExecutionID, err)
 			}
 			return
 		}
@@ -506,9 +504,7 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 		if isCancellableResumeContext(ctx) && ctx.Err() != nil {
 			startupErr = ctx.Err()
 			if e.isReattachedExistingStartup(agentExecutionID) {
-				if e.onAgentProcessStartFailed != nil {
-					e.onAgentProcessStartFailed(context.WithoutCancel(ctx), taskID, sessionID, agentExecutionID, context.Canceled)
-				}
+				e.notifyAgentProcessStartFailed(context.WithoutCancel(ctx), taskID, sessionID, agentExecutionID, context.Canceled)
 				return
 			}
 			if isNativeRestoreStartupContext(ctx) {
@@ -520,16 +516,14 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 			attemptOwned := e.stopFailedStartExecutionIfCurrentAttempt(
 				context.WithoutCancel(ctx), taskID, sessionID, agentExecutionID, startAttemptID, lifecycle.StopReasonCancelledResume,
 			)
-			if attemptOwned && e.onAgentProcessStartFailed != nil {
-				e.onAgentProcessStartFailed(context.WithoutCancel(ctx), taskID, sessionID, agentExecutionID, context.Canceled)
+			if attemptOwned {
+				e.notifyAgentProcessStartFailed(context.WithoutCancel(ctx), taskID, sessionID, agentExecutionID, context.Canceled)
 			}
 			return
 		}
 
 		onSuccess(updateCtx)
-		if e.onAgentProcessStarted != nil {
-			e.onAgentProcessStarted(updateCtx, taskID, sessionID, agentExecutionID)
-		}
+		e.notifyAgentProcessStarted(updateCtx, taskID, sessionID, agentExecutionID)
 	}()
 	return result
 }
@@ -2539,12 +2533,6 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		req.StartAgent = startAgent
 		mergeEnv(req, opts.Env)
 		req.AdditionalSkillSlugs = append([]string(nil), opts.AdditionalSkillSlugs...)
-		if opts.RouteOverride != nil {
-			req.RouteOverride = opts.RouteOverride
-			if opts.RouteOverride.ExecutionProfileID == "" {
-				mergeEnv(req, opts.RouteOverride.Env)
-			}
-		}
 		profileEnvVars, profileResolved := e.resolveHostGitHubBridgeProfileEnv(ctx, agentProfileID, execCfg.ProfileEnvVars)
 		if err := e.configureGitCredentialBrokerForRepositoriesWithProfileEnvAndBridge(
 			ctx, req, allRepos, profileEnvVars, profileResolved,

@@ -5,15 +5,17 @@ import { login, setupAdmin } from "../../helpers/auth";
 import { waitForHttp } from "../../helpers/causal-waits";
 
 /**
- * Organizations require Authentication & users. The dependency is enforced in
- * three places this spec exercises: Feature Toggles refuses the draft, the
- * runtime-flag API rejects the direct write, and startup applies persisted
- * overrides before it validates the pair.
+ * Organizations require Authentication & users. Authentication is a stable
+ * installation control, while Organizations stays an experimental Feature
+ * Toggle. The dependency is enforced in the runtime-flag API and the two
+ * settings pages link to each other when an edit would break it.
  */
 const ADMIN = { email: "flags@e2e.dev", password: "flagspass123", displayName: "Flag Admin" };
 const DATABASE = "kandev-auth-organization-flags.db";
 const AUTH_KEY = "features.auth";
 const ORGANIZATIONS_KEY = "features.multiTenancy";
+const INSTALLATION_CONTROLS = "/settings/system/installation-controls";
+const FEATURE_TOGGLES = "/settings/system/feature-toggles";
 
 let admin: BrowserContext;
 
@@ -53,23 +55,25 @@ test.describe.serial("organization flag dependency", () => {
     await backend.restart();
   });
 
-  test("blocks an invalid draft and explains the prerequisite", async () => {
+  test("blocks an invalid Auth draft and links to Feature Toggles", async () => {
     const page = await admin.newPage();
-    await openFeatureToggles(page);
+    await openInstallationControls(page);
     const authSwitch = page.getByRole("switch", { name: "Toggle Authentication & users" });
-    const organizationsSwitch = page.getByRole("switch", { name: "Toggle Organizations" });
     await expect(authSwitch).toBeChecked();
-    await expect(organizationsSwitch).toBeChecked();
 
     await authSwitch.click();
-
-    const notice = page.getByTestId("feature-toggle-dependency-notice");
-    await expect(notice).toContainText("Enable Authentication & users first.");
-    await expect(page.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    const blocked = page.getByTestId("installation-control-auth-blocked");
+    await expect(blocked).toContainText("Turn off Organizations in Feature Toggles");
+    await expect(blocked.getByRole("link", { name: "Feature Toggles" })).toHaveAttribute(
+      "href",
+      FEATURE_TOGGLES,
+    );
+    await expect(saveButton(page)).toBeDisabled();
 
     await authSwitch.click();
-    await expect(notice).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
+    await expect(blocked).toHaveCount(0);
+    await expect(page.getByTestId("settings-floating-save")).toHaveCount(0);
+    await page.close();
   });
 
   test("rejects a direct invalid write and keeps sign-in available", async ({ backend }) => {
@@ -91,46 +95,173 @@ test.describe.serial("organization flag dependency", () => {
     expect(flags[ORGANIZATIONS_KEY]).toMatchObject({ effective_value: true, override_value: true });
   });
 
-  test("saves both features off in safe order and survives restart", async ({ backend }) => {
+  test("disables Organizations then Auth on separate pages and survives restart", async ({
+    backend,
+  }) => {
     const page = await admin.newPage();
+    const patches = trackRuntimeFlagPatches(page);
+
+    // Organizations off first from Feature Toggles.
     await openFeatureToggles(page);
-    const writes: string[] = [];
-    page.on("request", (request) => {
-      if (request.method() === "PATCH" && request.url().includes("/api/v1/runtime-flags/")) {
-        writes.push(new URL(request.url()).pathname);
-      }
-    });
+    const organizationsSwitch = page.getByRole("switch", { name: "Toggle Organizations" });
+    await expect(organizationsSwitch).toBeChecked();
+    await organizationsSwitch.click();
+    await expect(organizationsSwitch).not.toBeChecked();
+    const savedOrganizations = waitForHttp(
+      page,
+      "PATCH",
+      new RegExp(`/api/v1/runtime-flags/${ORGANIZATIONS_KEY}$`),
+    );
+    await saveButton(page).click();
+    await savedOrganizations;
+    await expect(
+      page.getByTestId("toast-message").getByText("Feature toggles saved"),
+    ).toBeVisible();
+    expect(patches.paths).toEqual([`/api/v1/runtime-flags/${ORGANIZATIONS_KEY}`]);
 
-    await page.getByRole("switch", { name: "Toggle Authentication & users" }).click();
-    await page.getByRole("switch", { name: "Toggle Organizations" }).click();
-    const saved = waitForHttp(page, "PATCH", /\/api\/v1\/runtime-flags\/features\.auth$/);
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await saved;
-    await expect(page.getByText("Feature toggles saved")).toBeVisible();
-
-    expect(writes).toEqual([
-      `/api/v1/runtime-flags/${ORGANIZATIONS_KEY}`,
-      `/api/v1/runtime-flags/${AUTH_KEY}`,
-    ]);
+    // Auth off second from Installation controls, behind confirmation.
+    patches.clear();
+    await openInstallationControls(page);
+    const authSwitch = page.getByRole("switch", { name: "Toggle Authentication & users" });
+    await expect(authSwitch).toBeChecked();
+    await authSwitch.click();
+    await expect(authSwitch).not.toBeChecked();
+    const savedAuth = waitForHttp(page, "PATCH", new RegExp(`/api/v1/runtime-flags/${AUTH_KEY}$`));
+    await saveButton(page).click();
+    const dialog = page.getByTestId("auth-change-confirmation");
+    await expect(dialog).toBeVisible();
+    expect(patches.paths).toEqual([]);
+    await dialog.getByRole("button", { name: "Disable", exact: true }).click();
+    await savedAuth;
+    await expect(dialog).toBeHidden();
+    await expect(
+      page.getByTestId("toast-message").getByText("Installation controls saved"),
+    ).toBeVisible();
+    expect(patches.paths).toEqual([`/api/v1/runtime-flags/${AUTH_KEY}`]);
+    patches.stop();
 
     await backend.restart({ KANDEV_DATABASE_PATH: path.join(backend.tmpDir, DATABASE) });
     const flags = await readFlags(admin, backend.baseUrl);
     expect(flags[AUTH_KEY]?.effective_value).toBe(false);
     expect(flags[ORGANIZATIONS_KEY]?.effective_value).toBe(false);
 
-    const reloaded = waitForHttp(page, "GET", /^\/api\/v1\/runtime-flags$/);
-    await page.reload();
-    await reloaded;
+    await openInstallationControls(page);
     await expect(
       page.getByRole("switch", { name: "Toggle Authentication & users" }),
     ).not.toBeChecked();
+    await openFeatureToggles(page);
     await expect(page.getByRole("switch", { name: "Toggle Organizations" })).not.toBeChecked();
+    await page.close();
+  });
+
+  test("links the reverse prerequisite and enables Auth then Organizations", async ({
+    backend,
+  }) => {
+    const page = await admin.newPage();
+    const patches = trackRuntimeFlagPatches(page);
+
+    // With Auth off, staging Organizations on explains and links back to
+    // Installation controls without allowing the invalid save.
+    await openFeatureToggles(page);
+    const organizationsSwitch = page.getByRole("switch", { name: "Toggle Organizations" });
+    await expect(organizationsSwitch).not.toBeChecked();
+    await organizationsSwitch.click();
+    const notice = page.getByTestId("feature-toggle-dependency-notice");
+    await expect(notice).toContainText("Enable Authentication & users first.");
+    await expect(notice.getByRole("link", { name: "Open Installation controls" })).toHaveAttribute(
+      "href",
+      INSTALLATION_CONTROLS,
+    );
+    await expect(saveButton(page)).toBeDisabled();
+    await organizationsSwitch.click();
+    await expect(notice).toHaveCount(0);
+    await expect(page.getByTestId("settings-floating-save")).toHaveCount(0);
+
+    // Auth on first from Installation controls, behind confirmation.
+    await openInstallationControls(page);
+    const authSwitch = page.getByRole("switch", { name: "Toggle Authentication & users" });
+    await expect(authSwitch).not.toBeChecked();
+    await authSwitch.click();
+    await expect(authSwitch).toBeChecked();
+    const savedAuth = waitForHttp(page, "PATCH", new RegExp(`/api/v1/runtime-flags/${AUTH_KEY}$`));
+    await saveButton(page).click();
+    const dialog = page.getByTestId("auth-change-confirmation");
+    await expect(dialog).toBeVisible();
+    expect(patches.paths).toEqual([]);
+    await dialog.getByRole("button", { name: "Enable", exact: true }).click();
+    await savedAuth;
+    await expect(dialog).toBeHidden();
+    await expect(
+      page.getByTestId("toast-message").getByText("Installation controls saved"),
+    ).toBeVisible();
+    expect(patches.paths).toEqual([`/api/v1/runtime-flags/${AUTH_KEY}`]);
+
+    // Organizations on second from Feature Toggles.
+    patches.clear();
+    await openFeatureToggles(page);
+    await expect(organizationsSwitch).not.toBeChecked();
+    await organizationsSwitch.click();
+    await expect(organizationsSwitch).toBeChecked();
+    const savedOrganizations = waitForHttp(
+      page,
+      "PATCH",
+      new RegExp(`/api/v1/runtime-flags/${ORGANIZATIONS_KEY}$`),
+    );
+    await saveButton(page).click();
+    await savedOrganizations;
+    await expect(
+      page.getByTestId("toast-message").getByText("Feature toggles saved"),
+    ).toBeVisible();
+    expect(patches.paths).toEqual([`/api/v1/runtime-flags/${ORGANIZATIONS_KEY}`]);
+    patches.stop();
+
+    await backend.restart({ KANDEV_DATABASE_PATH: path.join(backend.tmpDir, DATABASE) });
+    await login(admin, backend.baseUrl, ADMIN);
+    const flags = await readFlags(admin, backend.baseUrl);
+    expect(flags[AUTH_KEY]?.effective_value).toBe(true);
+    expect(flags[ORGANIZATIONS_KEY]?.effective_value).toBe(true);
+
+    await openInstallationControls(page);
+    await expect(page.getByRole("switch", { name: "Toggle Authentication & users" })).toBeChecked();
+    await openFeatureToggles(page);
+    await expect(page.getByRole("switch", { name: "Toggle Organizations" })).toBeChecked();
+    await page.close();
   });
 });
 
+function saveButton(page: Page) {
+  return page
+    .getByTestId("settings-floating-save")
+    .getByRole("button", { name: "Save changes", exact: true });
+}
+
+function trackRuntimeFlagPatches(page: Page) {
+  const paths: string[] = [];
+  const listener = (request: import("@playwright/test").Request) => {
+    if (request.method() !== "PATCH") return;
+    const pathname = new URL(request.url()).pathname;
+    if (pathname.startsWith("/api/v1/runtime-flags/")) paths.push(pathname);
+  };
+  page.on("request", listener);
+  return {
+    paths,
+    clear: () => {
+      paths.length = 0;
+    },
+    stop: () => page.off("request", listener),
+  };
+}
+
 async function openFeatureToggles(page: Page) {
-  await page.goto("/settings/system/feature-toggles");
+  await page.goto(FEATURE_TOGGLES);
   await expect(page.getByTestId("feature-toggles-settings")).toBeVisible({ timeout: 15_000 });
+}
+
+async function openInstallationControls(page: Page) {
+  await page.goto(INSTALLATION_CONTROLS);
+  await expect(page.getByTestId("installation-controls-settings")).toBeVisible({
+    timeout: 15_000,
+  });
 }
 
 async function readFlags(

@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { IconAlertTriangle, IconClock, IconLoader2 } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
+import Link from "@/components/routing/app-link";
+import { useCanManageOrgConfig } from "@/hooks/domains/auth/use-org-config-manage";
 import { t } from "@/lib/i18n";
 import { formatDateTime } from "@/lib/i18n/formats";
 import { readProviderWait, type ProviderWait, type ProviderWaitKind } from "@/lib/provider-wait";
@@ -108,6 +110,7 @@ function useVisibleWait(session: TaskSession | null | undefined): ProviderWait |
 export function ProviderWaitNotice({ session }: { session: TaskSession | null | undefined }) {
   const wait = useVisibleWait(session);
   const resetPassed = useHasPassed(wait?.resetAt?.getTime());
+  const canConfigureSettings = useCanManageOrgConfig();
   if (!wait) return null;
 
   const provider = wait.providerName ?? t("chat:providerQuotaProviderFallback");
@@ -128,7 +131,27 @@ export function ProviderWaitNotice({ session }: { session: TaskSession | null | 
       <Icon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
       <div className="flex min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
         {wait.kind === "hold" ? (
-          <div className="min-w-0">{text}</div>
+          <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              {text}
+              {!canConfigureSettings && (
+                <p className="text-muted-foreground">{t("task:providerWaitHoldOtherViewer")}</p>
+              )}
+            </div>
+            {canConfigureSettings && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                asChild
+                className="h-7 w-full shrink-0 cursor-pointer max-md:min-h-11 pointer-coarse:min-h-11 sm:w-auto"
+              >
+                <Link href="/settings/agents" data-testid="provider-wait-view-held-profiles">
+                  {t("task:providerWaitViewHeldProfiles")}
+                </Link>
+              </Button>
+            )}
+          </div>
         ) : (
           <TimedWaitBody key={session?.id} sessionId={session?.id ?? ""}>
             {text}

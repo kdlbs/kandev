@@ -22,7 +22,7 @@ func TestClaudeSubagentFIFOReportDoesNotBlockSettlement(t *testing.T) {
 	started := time.Now()
 	done := make(chan struct{})
 	go func() {
-		adapter.settleClaudeSubagents("session-1", 7, "end_turn", false)
+		adapter.settleClaudeSubagents("session-1", 7, "end_turn")
 		close(done)
 	}()
 	select {

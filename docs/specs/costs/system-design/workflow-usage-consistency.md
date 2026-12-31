@@ -39,18 +39,24 @@ existing drawer and the full-height breakdown instead of introducing phone docks
 
 ## Defaults
 
-Promote only `profiles.yaml` production `KANDEV_FEATURES_USAGE_HISTORY` to true.
-Keep dev false and E2E true, backend flag registry and restart-required kill
-switch. Environment overrides outrank saved overrides, which outrank defaults;
-do not rewrite runtime_flag_overrides or synthesize saved defaults.
+`profiles.yaml` sets `KANDEV_FEATURES_USAGE_HISTORY` to true in production,
+development, and E2E. This runtime flip was made by explicit user decision on
+2026-12-31 ahead of the installed-plugin release gate; the gate remains open
+and no installed receipt is claimed. Keep the backend flag registry and the
+restart-required kill switch. Explicit configured, saved, or environment false
+remains effective. Environment overrides outrank saved overrides, which outrank
+configured and profile defaults; do not rewrite runtime_flag_overrides or
+synthesize saved defaults.
 
-In the plugin change manifest `collect_statistics` default and the absent-key
-fallback in `collectionSetting` together. Only absent settings default true;
-explicit false remains false, malformed settings fail closed with feedback,
-and a failed Host config read is unknown. A stored false without provenance is
-preserved. Existing profile defaults need no data migration. Validate fresh and
-upgraded configurations, including Settings saves of unrelated fields.
-No automatic import or widening of retained coverage is permitted.
+The compatible plugin change manifest `collect_statistics` default and the
+absent-key fallback in `collectionSetting` remain pending and must change
+together. Only absent settings default true; explicit false remains false,
+malformed settings fail closed with feedback, and a failed Host config read is
+unknown. A stored false without provenance is preserved. Existing profile
+defaults need no data migration. Validate fresh and upgraded configurations,
+including Settings saves of unrelated fields. No automatic historical import of
+closed sessions or widening of retained coverage is permitted; enabled native
+startup adoption remains bounded and asynchronous.
 
 ## Collection
 

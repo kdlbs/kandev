@@ -1162,9 +1162,10 @@ can retry it.
 ### Use a dynamic profile
 
 > [!EXPERIMENTAL]
-> Dynamic agent routing is disabled in production by default. Enable
-> `features.dynamicAgentRouting` under **Settings > System > Feature Toggles**
-> and restart Kandev before creating or using a dynamic profile.
+> Dynamic agent routing is enabled by default in production, development, and
+> E2E. To turn it off, disable `features.dynamicAgentRouting` under
+> **Settings > System > Feature Toggles** and restart Kandev. Saved profiles and
+> circuit history are retained while it is off.
 
 Choose the **Dynamic** agent family when you create a profile. Add concrete
 profiles in the order that Kandev must try them. The logical dynamic profile
@@ -1178,13 +1179,25 @@ selected for new work, when dynamic routing is disabled. A new profile starts
 with its name and candidates; enable or disable it later from the profile
 editor.
 
+Office identities select a concrete or dynamic execution profile on their
+Configuration page. On upgrade, legacy Office workspace routing, agent
+overrides, fallback order, role tiers, and provider tier mappings are migrated
+once per workspace into deterministic dynamic profiles, and unbound Office
+identities are bound to them. Existing bindings and user-edited profiles are
+not overwritten; legacy rows remain unchanged but are no longer editable or
+served. Unrepresentable configuration such as wake-reason tier policy is
+reported as a migration warning on the Office dashboard. With dynamic routing
+disabled, concrete Office bindings continue to launch and dynamic Office
+bindings launch their first enabled candidate without fallback.
+
 **Candidate tiers.**
 
-Enable **Dynamic profile tiers** in **Settings > System > Feature Toggles** and
-restart Kandev, with dynamic routing enabled. The independent toggle is off by
-default. In the dynamic profile editor, select **=** between adjacent candidates
-to join or split their tier. Move and remove controls retain candidate identity
-and saved selection metadata.
+Candidate tiers are part of the single **Dynamic agent routing** setting; there
+is no separate tiers toggle. With dynamic routing enabled, select **=** between
+adjacent candidates in the dynamic profile editor to join or split their tier.
+Move and remove controls retain candidate identity and saved selection metadata.
+Turning dynamic routing off hides dynamic profiles and preserves their saved
+tier metadata.
 
 Each tier head offers saved order, round-robin or pace, plus same-tier-next or
 next-tier failure direction. Tier order always takes precedence. Existing
@@ -1288,11 +1301,14 @@ provider reset time can extend the wait; inferred reset times are capped at
 24 hours. Kandev runs an exclusive health probe before a dynamic candidate
 becomes eligible again.
 
-When `features.dynamicAgentRouting` is enabled, fixed profiles use the same
-shared circuits. A fixed profile waits for its resource circuit to expire and
-does not switch to another provider. This flag remains off by default. This
-shared error classification is used by task/Kanban and Office routing, while
-per-candidate policies are configured on dynamic profiles.
+Because `features.dynamicAgentRouting` is enabled by default, fixed profiles use
+the same shared circuits even when no dynamic profile exists. A fixed profile waits for
+its resource circuit to expire and does not switch to another provider. The
+flag ships off in production, development, and E2E profiles and requires a
+restart. Setting it to `false` stops new fixed-profile circuit charging and
+resets and preserves saved dynamic profiles and circuit history. This shared
+error classification is used by task/Kanban, utility and Office execution,
+while per-candidate policies are configured on dynamic profiles.
 
 #### Send messages while a fixed profile waits
 
@@ -1385,58 +1401,40 @@ cannot bypass it. A hold never replays a prompt or starts another agent by
 itself; the existing output and tool-effect safeguards still decide whether
 fallback is safe.
 
-Find the affected `execution_profile_id` in the backend's
-`routing.metric.account_block_hold` log event. A failed save also emits a
-persistence warning: the hold remains active in memory and its save is retried
-on later circuit changes, but a restart before a successful save can lose it.
+Resolve the account restriction with your provider first. In the chat notice,
+choose **View held profiles**, or open **Settings > Agents**. Find the affected
+profile and choose **Release hold**, then **Confirm release**. This clears the
+hold for that profile only; other profiles sharing the same credentials remain
+eligible. Return to your session to continue. Kandev does not resend a message
+automatically.
 
-Resolve the restriction with the provider first. Release is currently API-only;
-there is no release button. From a signed-in Kandev browser tab with settings
-configuration access, open the developer console and replace the profile ID
-in this request:
+If you cannot configure settings, ask someone with settings configuration access
+to release the hold. If the hold is already clear, refresh the session. If
+release fails, check the profile status and retry if it is still held. **Try now**
+is available only for timed waits.
 
-```js
-const profileId = "replace-with-execution-profile-id";
-const boot = await (
-  await fetch("/api/v1/app-state", { credentials: "same-origin" })
-).json();
-const response = await fetch(
-  `/api/v1/agent-profiles/${encodeURIComponent(profileId)}/account-block/release`,
-  {
-    method: "POST",
-    credentials: "same-origin",
-    headers: {
-      "X-Kandev-Interim-Settings-Interlock": boot.interimSettingsInterlockToken,
-    },
-  },
-);
-console.log(response.status, await response.json());
-```
-
-HTTP 200 with `{"released":true}` means the hold was durably closed;
-`{"released":false}` means there was no hold. Release changes no credentials,
-profile settings, other holds, or candidate order, and does not resume a task
-automatically. Use the session recovery action when ready.
-
-HTTP 404 means the profile is missing or workspace-scoped. HTTP 503 means the
-routing release runtime is unavailable. HTTP 500 means release failed and the
-hold remains. A 401 or 403 requires checking authentication, settings access,
-and the current per-boot interlock. Bearer credentials are rejected on this
-settings route. The interlock is an accidental-mutation guard, not an
-authentication credential; see [Scope agent profiles and MCP definitions](security.md#scope-agent-profiles-and-mcp-definitions).
+Release changes no credentials, profile settings, other holds, or candidate
+order. The authenticated release request is still available if the UI is rolled
+back: `POST /api/v1/agent-profiles/:id/account-block/release` with settings
+configuration access and the interim settings interlock; HTTP 200 returns
+`{"released":true}` for a closed hold or `{"released":false}` when already
+clear. HTTP 404 means missing or workspace-scoped, 503 means runtime unavailable,
+and 500 means the hold remains. A 401 or 403 indicates authentication,
+permissions, or interlock rejection. Bearer credentials are rejected on this
+settings route; see
+[Scope agent profiles and MCP definitions](security.md#scope-agent-profiles-and-mcp-definitions).
 
 #### Provider keyword and context classification
 
-> [!EXPERIMENTAL]
-> Provider keyword and context classification is disabled in all shipped profiles.
-> Enable `features.providerKeywordContext` under **Settings > System > Feature
-> Toggles** and restart Kandev to use it with dynamic routing.
-
-This classifier recognizes unmatched provider diagnostics using structural
-signals and keyword combinations. Existing typed errors,
-known signatures, candidate policies and output/tool safety checks still take
-precedence. New assistant text remains output unless the existing diagnostic
-correlation accepts it; this toggle does not authorize replay after effects.
+Contextual classification is governed by `features.dynamicAgentRouting` for
+eligible dynamic attempts; the standalone keyword-context setting is retired
+and its old saved or environment overrides are inert. This classifier recognizes
+unmatched provider diagnostics using structural signals and keyword
+combinations. Existing typed errors, known signatures, candidate policies and
+output/tool safety checks still take precedence, and fixed or non-route attempts
+use the classifier-off baseline. New assistant text remains output unless the
+existing diagnostic correlation accepts it; routing never authorizes replay
+after effects.
 Explicit reset hints control suspension expiry. Model-scoped failures do not
 suspend unrelated models. Account-wide limits require a proven current launch
 credential binding; unknown bindings retain narrower scope.
@@ -2018,7 +2016,6 @@ Deleting a profile is irreversible. Kandev checks references before deletion:
 
 - active sessions and watcher references are soft conflicts; force bypasses the active-session check and soft-deletes the profile, while disabling affected watchers is best effort rather than guaranteed cleanup;
 - enabled automations bound to the profile are disabled **before** it is deleted, and a failure to disable them aborts the deletion. Unlike watchers, an automation has no preflight that would notice a profile had vanished, so it would otherwise keep firing at a profile that no longer exists;
-- feature-flagged Office routing-tier references are hard conflicts and cannot be forced;
 - Kandev attempts to clean every ephemeral task with a session using the profile, including matching Quick Chat and Configuration Chat. A cleanup failure is logged and does not prevent profile deletion, so audit leftover resources afterward.
 
 When tasks still use a profile, the conflict dialog lists them with their

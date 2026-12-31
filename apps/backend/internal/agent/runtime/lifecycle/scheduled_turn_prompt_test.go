@@ -46,7 +46,7 @@ func TestSessionPromptRetriesWhileScheduledTurnOwnsAgentCtl(t *testing.T) {
 	execution.SetACPSessionIDForTesting("test-session-123")
 	if _, err := sm.sendPrompt(
 		context.Background(), execution, "queued foreground prompt", false, nil, true,
-		sendPromptCallbacks{}, false,
+		sendPromptCallbacks{},
 	); err != nil {
 		t.Fatalf("sendPrompt after scheduled refusal: %v", err)
 	}
@@ -99,7 +99,9 @@ func TestSessionPromptScheduledWaitFailurePreservesRefusal(t *testing.T) {
 	execution.promptLifecycleMu.Lock()
 	beginScheduledTurnLocked(execution, recoveredScheduledOperationID)
 	execution.promptLifecycleMu.Unlock()
-	_, err := sm.sendPrompt(context.Background(), execution, "queued foreground prompt", false, nil, true, sendPromptCallbacks{}, false)
+	_, err := sm.sendPrompt(
+		context.Background(), execution, "queued foreground prompt", false, nil, true, sendPromptCallbacks{},
+	)
 	if err == nil {
 		t.Fatal("sendPrompt succeeded after cancelled scheduled wait")
 	}

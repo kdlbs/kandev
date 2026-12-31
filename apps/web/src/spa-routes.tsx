@@ -180,7 +180,6 @@ type SpaRouteOptions = {
   canvasesEnabled?: boolean;
   needsYouInboxEnabled?: boolean;
   coordinatorEnabled?: boolean;
-  integratedControlEnabled?: boolean;
 };
 
 export function resolveSpaRoute(
@@ -191,7 +190,7 @@ export function resolveSpaRoute(
   const normalized = normalizePath(pathname);
   return (
     (isWorkspaceOverviewPath(normalized) ||
-    (options.integratedControlEnabled && isIntegratedControlPath(normalized))
+    (options.coordinatorEnabled === true && isIntegratedControlPath(normalized))
       ? { kind: "integratedControl" as const }
       : null) ??
     resolveTaskDetailRoute(normalized, searchParams) ??
@@ -347,12 +346,10 @@ export function useResolvedSpaRoute(): SpaRoute {
   const canvasesEnabled = useFeature("canvases");
   const needsYouInboxEnabled = useFeature("needsYouInbox");
   const coordinatorEnabled = useFeature("coordinator");
-  const integratedControlEnabled = useFeature("integratedControl");
   return resolveSpaRoute(pathname, searchParams, {
     canvasesEnabled,
     needsYouInboxEnabled,
     coordinatorEnabled,
-    integratedControlEnabled,
   });
 }
 

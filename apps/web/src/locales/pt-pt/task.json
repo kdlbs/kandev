@@ -2880,6 +2880,10 @@
   "dynamicRouteReasonNoEligibleCandidate": "Nenhum candidato elegível",
   "dynamicRouteReasonProviderUnavailable": "Fornecedor indisponível",
   "dynamicRouteReasonQuotaLimited": "Limite de utilização do fornecedor",
+  "dynamicRouteReasonRetryDue": "Hora de nova tentativa do fornecedor atingida",
+  "dynamicRouteReasonLaunchFailed": "Falha ao iniciar o agente",
+  "dynamicRouteReasonUnclassifiedManualRecovery": "É necessária recuperação manual",
+  "dynamicRouteReasonManualRouteAction": "Ação manual de rota",
   "dynamicRouteErrorClass": "Classe de erro: {{class}}",
   "dynamicRouteErrorCode": "Código de erro: {{code}}",
   "dynamicRouteRetryOrdinal_one": "Repetição {{count}}",
@@ -4271,5 +4275,9 @@
   "panelEnvironmentSetup": "Configuração do ambiente",
   "environmentSetupOpenProfile": "Abrir definições do perfil",
   "fileBrowserWorkspaceEnded": "Esta área de trabalho terminou; os ficheiros não estão disponíveis.",
-  "backgroundResources": "Recursos"
+  "backgroundResources": "Recursos",
+  "providerWaitViewHeldProfiles": "Ver perfis retidos",
+  "providerWaitHoldOtherViewer": "Peça a alguém com acesso de configuração para libertar esta retenção.",
+  "dynamicRouteChanged": "Rota alterada",
+  "dynamicRouteChangedTo": "Encaminhado para {{profile}}"
 }

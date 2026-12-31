@@ -10,21 +10,25 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { IconAlertTriangle, IconFlask, IconLock, IconRefresh } from "@tabler/icons-react";
 import type { TFunction } from "i18next";
 import type { RuntimeFlagState } from "@/lib/types/runtime-flags";
+import { runtimeFlagRunningValue } from "./runtime-flag-groups";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 
 type FeatureToggleCardProps = {
   flag: RuntimeFlagState;
+  /** Last persisted server state used to derive the running value while editing. */
+  persistedFlag?: RuntimeFlagState;
   isDirty?: boolean;
   saving: boolean;
   onChange: (next: boolean) => void;
   onReset: () => void;
   action?: ReactNode;
-  notice?: string;
+  notice?: ReactNode;
 };
 
 export function FeatureToggleCard({
   flag: definition,
+  persistedFlag,
   isDirty = false,
   saving,
   onChange,
@@ -67,6 +71,7 @@ export function FeatureToggleCard({
           <p className="text-sm leading-6 text-muted-foreground">{flag.risk_description}</p>
         )}
         {unavailable && <UnavailableNotice flag={flag} />}
+        <FlagValues flag={flag} persistedFlag={persistedFlag} />
         <FlagMetadata flag={flag} />
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <Button
@@ -168,6 +173,32 @@ function unavailableReasonMessage(reasonCode: string | undefined, t: TFunction):
     return t("system:featureToggleUnavailablePlatform");
   }
   return t("system:featureToggleUnavailableGeneric");
+}
+
+function FlagValues({
+  flag,
+  persistedFlag,
+}: {
+  flag: RuntimeFlagState;
+  persistedFlag?: RuntimeFlagState;
+}) {
+  const { t } = useTranslation();
+  const valueLabel = (enabled: boolean) =>
+    t(enabled ? "system:featureToggleValueOn" : "system:featureToggleValueOff");
+  return (
+    <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
+      <span data-testid="feature-toggle-running">
+        {t("system:featureToggleRunning", {
+          value: valueLabel(runtimeFlagRunningValue(flag, persistedFlag)),
+        })}
+      </span>
+      <span data-testid="feature-toggle-requested">
+        {t("system:featureToggleRequested", {
+          value: valueLabel(flag.effective_value),
+        })}
+      </span>
+    </p>
+  );
 }
 
 function FlagMetadata({ flag }: { flag: RuntimeFlagState }) {

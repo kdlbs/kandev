@@ -27,7 +27,7 @@ type tasklessTestLauncher struct {
 
 func (l *tasklessTestLauncher) StartRunSession(
 	ctx context.Context, run *runsmodels.Run, agent *models.AgentInstance,
-	launch service.LaunchContext, _ *service.RouteOverride,
+	launch service.LaunchContext,
 ) (service.RunSessionLaunch, error) {
 	l.calls = append(l.calls, launch)
 	if l.err != nil {
@@ -360,5 +360,72 @@ func TestTasklessRoutineReadyCompletesRun(t *testing.T) {
 	}
 	if len(stopper.executionIDs) != 1 || stopper.executionIDs[0] != "execution-run-session-1" {
 		t.Fatalf("stopped executions = %v", stopper.executionIDs)
+	}
+}
+
+func TestSchedulerTickLiftsDueProviderCapacityRunAndKeepsFutureParked(t *testing.T) {
+	svc, _ := newTestServiceWithBus(t)
+	ctx := context.Background()
+	launcher := &tasklessTestLauncher{svc: svc}
+	svc.SetRunSessionLauncher(launcher)
+	createAgent := func(id string, role models.AgentRole) *models.AgentInstance {
+		agent := &models.AgentInstance{
+			ID: id, WorkspaceID: "ws-1", Name: id,
+			Role: role, Status: models.AgentStatusIdle,
+			ExecutorPreference: `{"type":"local_pc"}`,
+		}
+		if err := svc.CreateAgentInstance(ctx, agent); err != nil {
+			t.Fatalf("create agent %s: %v", id, err)
+		}
+		return agent
+	}
+	dueAgent := createAgent("taskless-parked-due", models.AgentRoleCEO)
+	futureAgent := createAgent("taskless-parked-future", models.AgentRoleAssistant)
+	if _, err := svc.QueueRun(ctx, dueAgent.ID, service.RunReasonRoutineTrigger, `{}`, "due"); err != nil {
+		t.Fatalf("queue due run: %v", err)
+	}
+	if _, err := svc.QueueRun(ctx, futureAgent.ID, service.RunReasonRoutineTrigger, `{}`, "future"); err != nil {
+		t.Fatalf("queue future run: %v", err)
+	}
+	dueRuns, err := svc.ListRuns(ctx, dueAgent.WorkspaceID)
+	if err != nil {
+		t.Fatalf("list runs: %v", err)
+	}
+	var dueRun, futureRun *runsmodels.Run
+	for _, candidate := range dueRuns {
+		switch candidate.AgentProfileID {
+		case dueAgent.ID:
+			dueRun = candidate
+		case futureAgent.ID:
+			futureRun = candidate
+		}
+	}
+	if dueRun == nil || futureRun == nil {
+		t.Fatalf("missing queued runs: %#v", dueRuns)
+	}
+	if err := svc.RepoForTest().ParkRunForProviderCapacity(ctx, dueRun.ID,
+		"waiting_for_provider_capacity", time.Now().UTC().Add(-time.Second)); err != nil {
+		t.Fatalf("park due run: %v", err)
+	}
+	if err := svc.RepoForTest().ParkRunForProviderCapacity(ctx, futureRun.ID,
+		"waiting_for_provider_capacity", time.Now().UTC().Add(time.Hour)); err != nil {
+		t.Fatalf("park future run: %v", err)
+	}
+
+	service.RunSchedulerTick(svc, ctx)
+
+	if len(launcher.calls) != 1 {
+		t.Fatalf("launcher calls = %d, want only the due parked run launched", len(launcher.calls))
+	}
+	dueAfter, err := svc.GetRun(ctx, dueRun.ID)
+	if err != nil || dueAfter == nil || dueAfter.RoutingBlockedStatus != nil ||
+		dueAfter.Status != service.RunStatusClaimed {
+		t.Fatalf("due run after tick = %#v err=%v, want claimed with routing block cleared", dueAfter, err)
+	}
+	futureAfter, err := svc.GetRun(ctx, futureRun.ID)
+	if err != nil || futureAfter == nil || futureAfter.Status != service.RunStatusQueued ||
+		futureAfter.RoutingBlockedStatus == nil ||
+		string(*futureAfter.RoutingBlockedStatus) != "waiting_for_provider_capacity" {
+		t.Fatalf("future run after tick = %#v err=%v, want still queued and parked", futureAfter, err)
 	}
 }

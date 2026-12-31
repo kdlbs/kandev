@@ -17,7 +17,6 @@ import { SetupWizard } from "@/app/office/setup/setup-wizard";
 import { isTaskIdentifierParam } from "@/app/office/tasks/[id]/task-identifier-redirect";
 import { loadSetupRouteData } from "@/app/office/setup/setup-route-data";
 import type { SetupWizardRouteProps } from "@/app/office/setup/setup-route-data";
-import ProviderRoutingPage from "@/app/office/workspace/routing/page";
 import { RoutinesPageClient } from "@/app/office/routines/routines-page-client";
 import SettingsPage from "@/app/office/workspace/settings/page";
 import ExportPage from "@/app/office/workspace/settings/export/page";
@@ -65,11 +64,6 @@ const OFFICE_ROUTES: Record<string, RouteRenderer> = {
   "/office/workspace/activity": () => <ActivityPageClient initialActivity={[]} />,
   "/office/workspace/costs": () => <CostsPageClient initialCostSummary={null} />,
   "/office/workspace/skills": () => <SkillsPageClient initialSkills={[]} />,
-  "/office/workspace/routing": () => (
-    <SettingsSaveProvider placement="content">
-      <ProviderRoutingPage />
-    </SettingsSaveProvider>
-  ),
   "/office/workspace/settings": () => (
     <SettingsSaveProvider placement="content">
       <SettingsPage />

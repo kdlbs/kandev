@@ -28,14 +28,13 @@ func (sm *SessionManager) dispatchAdmittedPrompt(
 	prompt string,
 	attachments []v1.MessageAttachment,
 	promptGeneration uint64,
-	steer bool,
 	submissionID string,
 ) error {
 	for {
 		if !execution.promptHandover.claimDispatch() {
 			return ErrPromptCancelledBeforeDispatch
 		}
-		err := sm.triggerPrompt(ctx, execution, prompt, attachments, promptGeneration, steer, submissionID)
+		err := sm.triggerPrompt(ctx, execution, prompt, attachments, promptGeneration, submissionID)
 		if !errors.Is(err, agentctl.ErrScheduledTurnActive) {
 			// A refusal after Stop won means agentctl never received the prompt.
 			var notSent *agentctl.RequestNotSentError

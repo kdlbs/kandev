@@ -25,6 +25,8 @@ for the installation and encoded in the four compatibility flags; phases below
 take effect only when their cumulative prefix is present. Mixed legacy bits use
 their consecutive-true prefix.
 
+At Proposals or higher, [Integrated Control](../../ui/requirements/integrated-control-navigation.md) follows the running level after restart, even before a coordinator exists. It grants no permissions. Kanban overview and chat waits remain independent.
+
 ## Terminology
 
 - **Manager:** a person holding `workspace.manage` on the workspace. With

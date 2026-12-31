@@ -641,6 +641,9 @@ func (a *mockAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.Prom
 		}
 		return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
 	}
+	if resp, err, handled := a.handleConfiguredOnceFailure(); handled {
+		return resp, err
+	}
 	if resp, err, handled := a.handleDynamicFallbackDelivery(
 		promptCtx, req.SessionId, prompt, a.sessionModel(req.SessionId),
 	); handled {

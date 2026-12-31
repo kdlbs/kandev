@@ -2655,6 +2655,10 @@
   "dynamicRouteReasonNoEligibleCandidate": "Ńō ēĺĩĝĩƀĺē ćàńďĩďàţē",
   "dynamicRouteReasonProviderUnavailable": "Ƥŕōvĩďēŕ ũńàvàĩĺàƀĺē",
   "dynamicRouteReasonQuotaLimited": "Ƥŕōvĩďēŕ ũśàĝē ĺĩḿĩţ",
+  "dynamicRouteReasonRetryDue": "Ƥŕōvĩďēŕ ŕēţŕŷ ţĩḿē ŕēàćĥēď",
+  "dynamicRouteReasonLaunchFailed": "Àĝēńţ ĺàũńćĥ ƒàĩĺēď",
+  "dynamicRouteReasonUnclassifiedManualRecovery": "Ḿàńũàĺ ŕēćōvēŕŷ ŕēqũĩŕēď",
+  "dynamicRouteReasonManualRouteAction": "Ḿàńũàĺ ŕōũţē àćţĩōń",
   "dynamicRouteErrorClass": "Ēŕŕōŕ ćĺàśś: {{class}}",
   "dynamicRouteErrorCode": "Ēŕŕōŕ ćōďē: {{code}}",
   "dynamicRouteRetryOrdinal_one": "Ŕēţŕŷ {{count}}",
@@ -4271,5 +4275,9 @@
   "panelEnvironmentSetup": "Ēńvĩŕōńḿēńţ śēţũƥ",
   "environmentSetupOpenProfile": "Ōƥēń ƥŕōƒĩĺē śēţţĩńĝś",
   "fileBrowserWorkspaceEnded": "Ţĥĩś ŵōŕķśƥàćē ĥàś ēńďēď; ƒĩĺēś àŕē ũńàvàĩĺàƀĺē.",
-  "backgroundResources": "Ŕēśōũŕćēś"
+  "backgroundResources": "Ŕēśōũŕćēś",
+  "providerWaitViewHeldProfiles": "Vĩēŵ ĥēĺď ƥŕōƒĩĺēś",
+  "providerWaitHoldOtherViewer": "Àśķ śōḿēōńē ŵĩţĥ śēţţĩńĝś ćōńƒĩĝũŕàţĩōń àććēśś ţō ŕēĺēàśē ţĥĩś ĥōĺď.",
+  "dynamicRouteChanged": "Ŕōũţē ćĥàńĝēď",
+  "dynamicRouteChangedTo": "Ŕōũţēď ţō {{profile}}"
 }

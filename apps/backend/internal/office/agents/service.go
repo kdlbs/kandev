@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/kandev/kandev/internal/agent/agents"
 	agentusage "github.com/kandev/kandev/internal/agent/usage"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
@@ -16,7 +15,6 @@ import (
 	"github.com/kandev/kandev/internal/office/configloader"
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/office/routing"
 	"github.com/kandev/kandev/internal/office/shared"
 	officeskills "github.com/kandev/kandev/internal/office/skills"
 
@@ -115,7 +113,6 @@ type AgentService struct {
 	governanceApproval GovernanceApprovalCreator
 	sessionTerm        SessionTerminator
 	routineInstaller   CoordinatorRoutineInstaller
-	knownProvidersFn   func() []routing.ProviderID
 	profileStore       ProfileStore
 	eventBus           bus.EventBus
 }
@@ -148,34 +145,6 @@ func (s *AgentService) publishAgentIdentityChange(ctx context.Context, eventType
 // agent copies a CLI profile's complete runtime configuration.
 func (s *AgentService) SetProfileStore(store ProfileStore) {
 	s.profileStore = store
-}
-
-// SetKnownProvidersFn wires the source of routing-eligible provider IDs
-// used by PATCH /agents/:id when validating an AgentOverrides blob.
-// Optional; when unset, the handler falls back to routing.KnownProviders(nil)
-// which returns the static v1 allow-list.
-func (s *AgentService) SetKnownProvidersFn(fn func() []routing.ProviderID) {
-	s.knownProvidersFn = fn
-}
-
-// KnownProviders returns the routing-eligible provider IDs the agents
-// service uses for override validation.
-func (s *AgentService) KnownProviders() []routing.ProviderID {
-	if s.knownProvidersFn != nil {
-		return s.knownProvidersFn()
-	}
-	return routing.KnownProviders(nil)
-}
-
-// GetWorkspaceRouting returns the workspace's routing config so the
-// handler can cross-check an agent's overrides against the workspace
-// tier map at save time. Delegates to the office repo's defaults-aware
-// reader, so callers never need to special-case the "never configured"
-// workspace.
-func (s *AgentService) GetWorkspaceRouting(
-	ctx context.Context, workspaceID string,
-) (*routing.WorkspaceConfig, error) {
-	return s.repo.GetWorkspaceRouting(ctx, workspaceID)
 }
 
 // SetCoordinatorRoutineInstaller wires the routines-service hook used
@@ -619,13 +588,10 @@ func (s *AgentService) ApplyProfileConfiguration(
 		return errors.New("source agent profile belongs to a different workspace")
 	}
 	target.AgentID = source.AgentID
-	target.ExecutionAgentProfileID = ""
-	if source.AgentID == agents.DynamicAgentID {
-		// A dynamic execution profile is a routing owner, not a concrete CLI
-		// family. Bind the Office identity to it so the shared resolver can
-		// select a concrete candidate without replacing the Office ID.
-		target.ExecutionAgentProfileID = source.ID
-	}
+	// Bind the Office identity to the complete concrete or dynamic execution
+	// profile. The Office ID remains the logical session identity while the
+	// shared resolver launches the selected profile.
+	target.ExecutionAgentProfileID = source.ID
 	return nil
 }
 

@@ -35,7 +35,9 @@ func TestNativeRetryBudgetDoesNotRestartAndHonorsProviderWindow(t *testing.T) {
 
 func TestNativeRetryProgressPausesWaitWithoutResettingEpisodeBudget(t *testing.T) {
 	a := newTestAdapterForAgent(openCodeAgentID)
-	_, turn := newPromptTurnState(context.Background(), 41, false)
+	_, turn := newPromptTurnState(
+		context.Background(), 41,
+	)
 	turn.nativeRetryWait = 20 * time.Minute
 	a.promptTurn = turn
 
@@ -266,7 +268,9 @@ func TestNativeRetryRecognizesConvertedAssistantProgress(t *testing.T) {
 func TestNativeRetryPrefersUserCancellationWhenRPCHasSettled(t *testing.T) {
 	testCtx, stop := context.WithCancel(context.Background())
 	defer stop()
-	_, turn := newPromptTurnState(testCtx, 41, false)
+	_, turn := newPromptTurnState(
+		testCtx, 41,
+	)
 	close(turn.abortCh)
 	close(turn.rpcDone)
 	a := newTestAdapterForAgent(openCodeAgentID)
@@ -326,7 +330,9 @@ func TestSettleNativeRetryBoundsBlockedCancelDispatch(t *testing.T) {
 		writer := &blockingNativeRetryWriter{entered: make(chan struct{}), release: make(chan struct{})}
 		stdoutReader, stdoutWriter := io.Pipe()
 		conn := sdk.NewClientSideConnection(&burstClient{}, writer, stdoutReader)
-		turnCtx, turn := newPromptTurnState(context.Background(), 43, false)
+		turnCtx, turn := newPromptTurnState(
+			context.Background(), 43,
+		)
 		sessionID := "blocked-cancel-session"
 		a.promptTurnMu.Lock()
 		a.promptTurn = turn
@@ -371,7 +377,9 @@ func TestSettleNativeRetryDrainsQueuedProgressBeforeCancel(t *testing.T) {
 		a := newTestAdapterForAgent(openCodeAgentID)
 		a.cancelJoinTimeout = time.Second
 		sessionID := "queued-progress-session"
-		turnCtx, turn := newPromptTurnState(context.Background(), 44, false)
+		turnCtx, turn := newPromptTurnState(
+			context.Background(), 44,
+		)
 		turn.nativeRetryWait = 0
 		a.promptTurnMu.Lock()
 		a.promptTurn = turn
@@ -445,7 +453,9 @@ func TestSettleNativeRetryPrefersUserCancelWhenRPCAndAbortSettleTogether(t *test
 	a := newTestAdapterForAgent(openCodeAgentID)
 	a.cancelJoinTimeout = time.Second
 	sessionID := "cancel-race-session"
-	_, turn := newPromptTurnState(context.Background(), 45, false)
+	_, turn := newPromptTurnState(
+		context.Background(), 45,
+	)
 	a.promptTurnMu.Lock()
 	a.promptTurn = turn
 	a.promptTurnMu.Unlock()

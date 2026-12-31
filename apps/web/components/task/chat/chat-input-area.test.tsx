@@ -14,6 +14,7 @@ let mockProceedStepName: string | null = null;
 let mockQueuePopulated = false;
 
 const mockState = {
+  auth: { mode: "disabled", authenticated: true },
   system: { metrics: null },
   connection: { status: "connected" },
   environmentFreshnessBySession: {},
@@ -218,7 +219,6 @@ function composerPanelState(overrides = {}) {
     planModeAvailable: true,
     mcpServers: [],
     mcpAttachmentHistory: [],
-    supportsSteering: false,
     isStarting: false,
     isQueueReady: true,
     inputMode: "direct",

@@ -38,16 +38,6 @@ const (
 	pendingDispatchedPromptWaitTimeout = 10 * time.Second
 )
 
-// ErrSteerNotDispatched reports that a steer found no active prompt generation
-// to reuse. The orchestrator must run the ordinary prompt admission path when
-// it receives this result because a new turn may have become promptable.
-var ErrSteerNotDispatched = errors.New("steer was not dispatched")
-
-// ErrSteerAttachmentMaterialization wraps an attachment delivery failure that
-// happened before agentctl accepted the steer. The orchestrator uses this
-// identity to release the steer slot and retry a queued successor drain.
-var ErrSteerAttachmentMaterialization = errors.New("steer attachment materialization failed")
-
 // PendingDispatchedPromptTimeoutError reports that a successor prompt could
 // not observe completion of an earlier dispatch-only prompt within the
 // bounded admission interval. The pending gate remains set so cancellation
@@ -110,15 +100,8 @@ type SessionManager struct {
 	turnChangeAdmitted       func(context.Context, *AgentExecution, uint64) error
 	turnChangeFailed         func(context.Context, *AgentExecution, uint64, error)
 	promptHandoffEnded       func(execution *AgentExecution, generation uint64, unsent bool)
-	// beforeSteerDispatchHook, when set (tests only), runs inside tryDispatchSteer
-	// after the active generation is selected but before the steer RPC, while
-	// promptLifecycleMu is held — used to drive the completion-vs-dispatch race
-	// deterministically.
-	beforeSteerDispatchHook func()
-	// beforePromptDispatchHook, when set (tests only), runs inside sendPrompt after
-	// the generation is begun but before it is dispatched — used to pin a
-	// predecessor in the admitted-but-undispatched window so a racing steer's
-	// ordering can be observed deterministically.
+	// beforePromptDispatchHook, when set (tests only), runs after the prompt
+	// generation is begun and before dispatch.
 	beforePromptDispatchHook func()
 }
 
@@ -1189,7 +1172,7 @@ func (sm *SessionManager) initializeACPConnection(
 			err = retireInterruptedDeliverySubmission(ctx, sm.deliveryJournalReleaser(), client, execution)
 		}
 	}
-	if err == nil && execution.replacesPredecessorGeneration() {
+	if err == nil && (execution.replacesPredecessorGeneration() || execution.RestartSynthesizedRestore) {
 		if retireErr := retireUnresolvedDeliverySubmissions(ctx, sm.deliveryJournalReleaser(), client, execution); retireErr != nil {
 			err = retireErr
 		}
@@ -1866,7 +1849,6 @@ func (sm *SessionManager) dispatchInitialTaskPrompt(
 				deliverySubmissionID:     initialSubmissionID,
 				initialPromptReservation: reservation,
 			},
-			false,
 		)
 		if err != nil {
 			// During graceful shutdown the agent subprocess is terminated,
@@ -2162,7 +2144,7 @@ func (sm *SessionManager) SendPrompt(
 	attachments []v1.MessageAttachment,
 	dispatchOnly bool,
 ) (*PromptResult, error) {
-	return sm.sendPrompt(ctx, execution, prompt, validateStatus, attachments, dispatchOnly, sendPromptCallbacks{}, false)
+	return sm.sendPrompt(ctx, execution, prompt, validateStatus, attachments, dispatchOnly, sendPromptCallbacks{})
 }
 
 // SendPromptWithDispatchCallback reports the point at which agentctl accepted
@@ -2204,7 +2186,6 @@ func (sm *SessionManager) SendPromptWithDispatchCallbackAndSubmissionID(
 			onDispatched:         onDispatched,
 			deliverySubmissionID: submissionID,
 		},
-		false,
 	)
 }
 
@@ -2251,14 +2232,13 @@ func (sm *SessionManager) SendPromptWithAdmissionCallbackAndSubmissionID(
 			onDispatched:         onDispatched,
 			deliverySubmissionID: submissionID,
 		},
-		false,
 	)
 }
 
-// activePromptGeneration returns the dispatched, in-flight prompt generation a
-// steer must reuse, or 0 when there is none to steer into. The execution store
-// is the authoritative, lock-guarded source; tests that build a SessionManager
-// without one apply the same predicate directly.
+// activePromptGeneration returns the dispatched, in-flight prompt generation,
+// or 0 when no prompt is live. The execution store is the authoritative,
+// lock-guarded source; tests that build a SessionManager without one apply the
+// same predicate directly.
 func (sm *SessionManager) activePromptGeneration(execution *AgentExecution) uint64 {
 	if sm.executionStore != nil {
 		return sm.executionStore.ActivePromptGeneration(execution.ID)
@@ -2271,8 +2251,7 @@ func (sm *SessionManager) activePromptGeneration(execution *AgentExecution) uint
 }
 
 // markPromptDispatched records that an ordinary prompt's generation reached
-// agentctl, making it eligible for a steer to reuse. Mirrors the store predicate
-// for the no-store test path.
+// agentctl. Mirrors the store predicate for the no-store test path.
 func (sm *SessionManager) markPromptDispatched(execution *AgentExecution, generation uint64) {
 	if sm.executionStore != nil {
 		sm.executionStore.MarkPromptDispatched(execution.ID, generation)
@@ -2287,192 +2266,6 @@ func (sm *SessionManager) markPromptDispatched(execution *AgentExecution, genera
 	}
 }
 
-// SendPromptSteerWithDispatchCallback delivers a steer into a still-generating
-// turn. It deliberately bypasses the serialized path in sendPrompt: taking
-// execution.promptMu or waiting on the pending-dispatch barrier would hold the
-// steer until the very turn it is meant to interrupt has ended, defeating the
-// feature. Instead it issues the ACP PromptSteer against the *active* prompt
-// generation, so agentctl folds the message into the running turn (or hands the
-// turn off) while the predecessor's completion waiter and streaming buffers stay
-// authoritative.
-//
-// Reusing the active generation is load-bearing: the single real completion the
-// ACP adapter emits (the predecessor's early end_turn is suppressed there) then
-// carries that generation and wakes the predecessor's waitForPromptDone. A fresh
-// generation would be discarded as a mismatch and the predecessor would hang.
-// This path therefore never begins a new generation, resets buffers, drains
-// promptDoneCh, or opens a completion barrier — the ACP adapter's
-// beginSteerHandoff owns the gate transfer and generation-keyed suppression.
-//
-// Delivery is opportunistic: with no live turn to fold into (idle, a turn that
-// was admitted but not yet dispatched, one that already completed, or a
-// disconnected stream) there is nothing to steer. The orchestrator receives
-// ErrSteerNotDispatched and re-enters ordinary prompt admission in submission
-// order rather than sending around the queue.
-func (sm *SessionManager) SendPromptSteerWithDispatchCallback(
-	ctx context.Context,
-	execution *AgentExecution,
-	prompt string,
-	validateStatus bool,
-	attachments []v1.MessageAttachment,
-	dispatchOnly bool,
-	onDispatched func(),
-) (*PromptResult, error) {
-	if err := execution.validateBuiltinIntent(ctx); err != nil {
-		return nil, err
-	}
-	client, releaseClient := execution.AcquireAgentCtlClient()
-	releaseClient()
-	if client == nil {
-		return nil, fmt.Errorf("execution %q has no agentctl client", execution.ID)
-	}
-	if validateStatus && execution.Status != v1.AgentStatusRunning && execution.Status != v1.AgentStatusReady {
-		return nil, fmt.Errorf("execution %q is not ready for prompts (status: %s)", execution.ID, execution.Status)
-	}
-
-	// Avoid an upload when there is no generation to steer into. This is only an
-	// optimization; the lock-guarded dispatch below remains authoritative for
-	// the race where the active generation completes during materialization.
-	if sm.activePromptGeneration(execution) == 0 {
-		return nil, ErrSteerNotDispatched
-	}
-
-	// Resolve claimed descriptors before the steer takes promptLifecycleMu.
-	// Materialization streams file bytes to agentctl and dispatchSteerLocked holds
-	// that lock under a bounded timeout, so uploading inside it would let a large
-	// attachment block the lifecycle lock for the length of a network write.
-	//
-	// A failure here returns instead of falling back: the ordinary prompt route
-	// would carry the same unresolved descriptor, and the agent would receive a
-	// reference to bytes that are absent from the session.
-	materialized, err := sm.materializeAttachments(ctx, execution, attachments)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrSteerAttachmentMaterialization, err)
-	}
-
-	steered, err := sm.tryDispatchSteer(ctx, execution, prompt, materialized)
-	if err != nil {
-		return nil, err
-	}
-	if !steered {
-		return nil, ErrSteerNotDispatched
-	}
-	if onDispatched != nil {
-		onDispatched()
-	}
-	// A steer never owns turn completion — the predecessor's waiter does — so it
-	// always returns dispatched-and-continue regardless of the caller's
-	// dispatchOnly hint.
-	return &PromptResult{StopReason: PromptStopReasonDispatched}, nil
-}
-
-// steerDispatchTimeout bounds how long tryDispatchSteer holds promptLifecycleMu
-// waiting for agentctl to acknowledge the steer. The healthy path is a single WS
-// round-trip (agentctl acks before it runs the prompt), but sendStreamRequest has
-// no deadline of its own, so a half-open connection could otherwise pin the lock
-// — wedging this execution's completion claims and new prompts — until the stream
-// tears down. A timeout lands on the error path without retrying the steer.
-// Exposed as a var so tests can shorten it.
-var steerDispatchTimeout = 5 * time.Second
-
-// tryDispatchSteer selects the active dispatched generation and issues the steer
-// against it while holding promptLifecycleMu, so neither a completion
-// (claimPromptCompletion) nor a new turn (beginExecutionPrompt) — both of which
-// take the same lock — can invalidate the chosen generation between the read and
-// the send. Without this the read-then-send gap is a TOCTOU: the turn could
-// complete in the window and the steer would fire on a dead generation whose
-// completion the manager then discards as already-claimed.
-//
-// Holding the lock across the RPC is deadlock-free: the ACP client resolves the
-// prompt-ack on its read loop, while the event worker that takes this lock is a
-// separate goroutine (see agent.go readUpdatesStream) — a completion event
-// arriving first is enqueued, never inline, so it cannot backpressure the ack.
-// The RPC is bounded by steerDispatchTimeout so the lock is never held on a
-// stalled connection, and the history append is done after the lock is released.
-//
-// Returns (false, nil) when there is nothing to steer into — no live generation,
-// or the stream is not connected — so the orchestrator can admit an ordinary
-// prompt.
-// It deliberately uses the single fast RPC, not dispatchPrompt's reconnect path:
-// a disconnected stream means there is no live turn to fold into, and reconnect
-// can block for seconds, which must not run under the lifecycle lock.
-func (sm *SessionManager) tryDispatchSteer(
-	ctx context.Context,
-	execution *AgentExecution,
-	prompt string,
-	attachments []v1.MessageAttachment,
-) (bool, error) {
-	if sessionSpan := trace.SpanFromContext(execution.SessionTraceContext()); sessionSpan.SpanContext().IsValid() {
-		ctx = trace.ContextWithSpan(ctx, sessionSpan)
-	}
-	execution.promptLifecycleMu.Lock()
-	generation := sm.activePromptGeneration(execution)
-	execution.promptLifecycleMu.Unlock()
-	if generation == 0 {
-		return false, nil
-	}
-	turn := execution.workflowInvocationIDValue()
-	outbound := sm.withCompletionGuidance(ctx, execution, prompt)
-	dispatched, err := sm.dispatchSteerLocked(ctx, execution, outbound, attachments, generation, turn)
-	if err != nil {
-		if isAgentStreamNotConnectedErr(err) {
-			return false, nil
-		}
-		return false, err
-	}
-	if !dispatched {
-		return false, nil
-	}
-	// History I/O is done outside promptLifecycleMu so a slow history store never
-	// extends the lifecycle lock's hold.
-	sm.recordSteerActivity(execution, prompt)
-	return true, nil
-}
-
-// dispatchSteerLocked performs the lock-guarded critical section of a steer: read
-// the live generation and issue the bounded RPC under promptLifecycleMu. Returns
-// (false, nil) when there is no live generation to steer into.
-func (sm *SessionManager) dispatchSteerLocked(
-	ctx context.Context,
-	execution *AgentExecution,
-	prompt string,
-	attachments []v1.MessageAttachment, expected uint64, turn string,
-) (bool, error) {
-	execution.promptLifecycleMu.Lock()
-	defer execution.promptLifecycleMu.Unlock()
-
-	generation := sm.activePromptGeneration(execution)
-	if generation == 0 || generation != expected || execution.workflowInvocationIDValue() != turn {
-		return false, nil
-	}
-	if sm.beforeSteerDispatchHook != nil {
-		sm.beforeSteerDispatchHook()
-	}
-	effectivePrompt := sm.buildEffectivePrompt(execution, prompt)
-	dispatchCtx, cancel := context.WithTimeout(ctx, steerDispatchTimeout)
-	defer cancel()
-	if err := sm.callAgentctlPrompt(dispatchCtx, execution, effectivePrompt, attachments, generation, true, ""); err != nil {
-		return false, err
-	}
-	return true, nil
-}
-
-// recordSteerActivity mirrors the ordinary prompt path's history append and
-// activity-timestamp bump for a steer that actually dispatched. A no-dispatch
-// result never reaches this method, so ordinary fallback is not recorded twice.
-//
-// Deliberately does not touch agentEventSincePrompt: a steer is user input
-// injected into an already-running turn, not agent output, so it must not
-// mask a stalled agent as having produced something.
-func (sm *SessionManager) recordSteerActivity(execution *AgentExecution, prompt string) {
-	if sm.historyManager != nil && execution.historyEnabled && execution.SessionID != "" {
-		if err := sm.historyManager.AppendUserMessage(execution.SessionID, prompt); err != nil {
-			sm.logger.Warn("failed to store steer user message to history", zap.Error(err))
-		}
-	}
-	execution.markLifecycleActivity()
-}
-
 func (sm *SessionManager) sendPrompt(
 	ctx context.Context,
 	execution *AgentExecution,
@@ -2481,7 +2274,6 @@ func (sm *SessionManager) sendPrompt(
 	attachments []v1.MessageAttachment,
 	dispatchOnly bool,
 	callbacks sendPromptCallbacks,
-	steer bool,
 ) (_ *PromptResult, err error) {
 	transportStarted := false
 	defer func() {
@@ -2638,7 +2430,7 @@ func (sm *SessionManager) sendPrompt(
 	}
 	err = sm.dispatchAdmittedPrompt(
 		dispatchCtx, execution, effectivePrompt, materializedAttachments,
-		promptGeneration, steer, callbacks.deliverySubmissionID,
+		promptGeneration, callbacks.deliverySubmissionID,
 	)
 	if errors.Is(err, ErrPromptCancelledBeforeDispatch) {
 		return nil, sm.abandonStoppedPrompt(
@@ -2662,8 +2454,6 @@ func (sm *SessionManager) sendPrompt(
 			sm.logger.Warn("failed to store user message to history", zap.Error(err))
 		}
 	}
-	// The generation is now accepted by agentctl and in flight, so a concurrent
-	// steer may reuse it. (The steer path never marks — it reuses, not owns.)
 	sm.markPromptDispatched(execution, promptGeneration)
 	finishHandover()
 	releaseInitialDispatch()
@@ -2891,10 +2681,9 @@ func (sm *SessionManager) triggerPrompt(
 	prompt string,
 	attachments []v1.MessageAttachment,
 	promptGeneration uint64,
-	steer bool,
 	submissionID string,
 ) error {
-	err := sm.dispatchPrompt(ctx, execution, prompt, attachments, promptGeneration, steer, submissionID)
+	err := sm.dispatchPrompt(ctx, execution, prompt, attachments, promptGeneration, submissionID)
 	if err == nil {
 		return nil
 	}
@@ -3003,28 +2792,24 @@ func (sm *SessionManager) finishAcceptedPrompt(
 	return sm.waitForPromptDone(ctx, execution, promptGeneration)
 }
 
-// callAgentctlPrompt selects the steer or ordinary prompt RPC. Kept in one place
-// so the initial dispatch and the post-reconnect retry cannot diverge on which
-// one they send.
+// callAgentctlPrompt sends the prompt RPC through the single ordinary path so
+// the initial dispatch and the post-reconnect retry cannot diverge.
 func (sm *SessionManager) callAgentctlPrompt(
 	ctx context.Context,
 	execution *AgentExecution,
 	prompt string,
 	attachments []v1.MessageAttachment,
 	promptGeneration uint64,
-	steer bool,
 	submissionID string,
 ) error {
 	prompt, attachments, err := v1.RenderCommentFiles(prompt, attachments)
 	if err != nil {
 		return &agentctl.RequestNotSentError{Err: err}
 	}
-	if !steer {
-		outbound := sm.withCompletionGuidance(ctx, execution, prompt)
-		if outbound != prompt {
-			ctx = agentctl.WithWorkflowPrefix(ctx, strings.TrimSuffix(outbound, prompt))
-			prompt = outbound
-		}
+	outbound := sm.withCompletionGuidance(ctx, execution, prompt)
+	if outbound != prompt {
+		ctx = agentctl.WithWorkflowPrefix(ctx, strings.TrimSuffix(outbound, prompt))
+		prompt = outbound
 	}
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()
@@ -3033,18 +2818,10 @@ func (sm *SessionManager) callAgentctlPrompt(
 	}
 	// An unknown outcome may still have reached the provider.
 	execution.markACPSessionPrompted()
-	if steer {
-		if submissionID != "" {
-			err = client.PromptSteerWithSubmissionID(ctx, prompt, attachments, promptGeneration, submissionID)
-		} else {
-			err = client.PromptSteer(ctx, prompt, attachments, promptGeneration)
-		}
+	if submissionID != "" {
+		err = client.PromptWithSubmissionID(ctx, prompt, attachments, promptGeneration, submissionID)
 	} else {
-		if submissionID != "" {
-			err = client.PromptWithSubmissionID(ctx, prompt, attachments, promptGeneration, submissionID)
-		} else {
-			err = client.Prompt(ctx, prompt, attachments, promptGeneration)
-		}
+		err = client.Prompt(ctx, prompt, attachments, promptGeneration)
 	}
 	if err == nil {
 		acknowledgedID := client.LastDeliverySubmissionID()
@@ -3060,10 +2837,9 @@ func (sm *SessionManager) dispatchPrompt(
 	prompt string,
 	attachments []v1.MessageAttachment,
 	promptGeneration uint64,
-	steer bool,
 	submissionID string,
 ) error {
-	err := sm.callAgentctlPrompt(ctx, execution, prompt, attachments, promptGeneration, steer, submissionID)
+	err := sm.callAgentctlPrompt(ctx, execution, prompt, attachments, promptGeneration, submissionID)
 	var notSent *agentctl.RequestNotSentError
 	if err == nil || !errors.As(err, &notSent) || !isAgentStreamNotConnectedErr(err) || sm.streamManager == nil {
 		return err
@@ -3074,7 +2850,7 @@ func (sm *SessionManager) dispatchPrompt(
 	execution.promptHandover.reopenDispatch(false)
 	sm.logger.Warn("agent stream not connected, reconnecting and retrying prompt once",
 		zap.String("execution_id", execution.ID))
-	retryErr := sm.retryPromptAfterReconnect(ctx, execution, prompt, attachments, promptGeneration, steer, submissionID)
+	retryErr := sm.retryPromptAfterReconnect(ctx, execution, prompt, attachments, promptGeneration, submissionID)
 	if retryErr == nil {
 		return nil
 	}
@@ -3101,7 +2877,6 @@ func (sm *SessionManager) retryPromptAfterReconnect(
 	prompt string,
 	attachments []v1.MessageAttachment,
 	promptGeneration uint64,
-	steer bool,
 	submissionID string,
 ) error {
 	reconnectCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -3140,7 +2915,7 @@ func (sm *SessionManager) retryPromptAfterReconnect(
 				return &agentctl.RequestNotSentError{Err: ErrPromptCancelledBeforeDispatch}
 			}
 			if err := sm.callAgentctlPrompt(
-				reconnectCtx, execution, prompt, attachments, promptGeneration, steer, submissionID,
+				reconnectCtx, execution, prompt, attachments, promptGeneration, submissionID,
 			); err == nil {
 				return nil
 			} else if !errors.As(err, new(*agentctl.RequestNotSentError)) || !isAgentStreamNotConnectedErr(err) {

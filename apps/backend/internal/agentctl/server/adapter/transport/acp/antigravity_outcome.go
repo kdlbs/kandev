@@ -129,7 +129,7 @@ func (a *Adapter) checkAntigravityOutcome(
 		return nil, ""
 	}
 	if !a.usesStandaloneAntigravityRuntime() {
-		if stopReason != "end_turn" {
+		if stopReason != stopReasonEndTurn {
 			return nil, ""
 		}
 		failure, _ := a.checkAntigravityJournalOutcome(boundary, true)

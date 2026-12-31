@@ -32,7 +32,6 @@
   "collapseClarification": "Collapse clarification",
   "collapseMessage": "Collapse message",
   "collapseQueuedMessages": "Collapse queued messages",
-  "composerSteerPlaceholder": "Send now; delivered to the running turn",
   "configChatPlaceholder": "Ask anything about your configuration...",
   "configurationChat": "Configuration chat",
   "configurationChatDescription": "Let the agent update Kandev settings, workflows, agent profiles, and MCP configuration.",

@@ -416,7 +416,9 @@ func compareSSOOrder04Snapshots(
 		if err := checkOrder04AddedColumnValues(name, actual, additions); err != nil {
 			return err
 		}
-		compareIndexes := compareSSOCandidateIndexSet
+		compareIndexes := func(table string, expected, actual []ssoIndexSchema) error {
+			return compareSSOCandidateIndexSet(table, expected, actual, current.Engine)
+		}
 		if name == "auth_sso_audit_events" {
 			compareIndexes = compareOrder04IndexSet
 		}

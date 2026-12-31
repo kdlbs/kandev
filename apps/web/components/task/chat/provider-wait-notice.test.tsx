@@ -9,12 +9,16 @@ const IDLE_RECOVERY = { model: null, bootstrapSetupError: null };
 const recovery = vi.hoisted(() => ({ current: null as object | null }));
 const activity = vi.hoisted(() => vi.fn());
 const request = vi.hoisted(() => vi.fn());
+const isAdmin = vi.hoisted(() => ({ value: true }));
 
 vi.mock("./session-recovery-context", () => ({
   useSessionComposerRecovery: () => recovery.current,
 }));
 vi.mock("./composer-disclosure", () => ({ useComposerActivity: activity }));
 const connection = vi.hoisted(() => ({ status: "connected" }));
+vi.mock("@/hooks/domains/auth/use-org-config-manage", () => ({
+  useCanManageOrgConfig: () => isAdmin.value,
+}));
 vi.mock("@/lib/ws/connection", () => ({
   getWebSocketClient: () => ({ request, getStatus: () => connection.status }),
 }));
@@ -38,6 +42,7 @@ function notice() {
 afterEach(() => {
   cleanup();
   recovery.current = IDLE_RECOVERY;
+  isAdmin.value = true;
   activity.mockClear();
   request.mockReset();
 });
@@ -58,9 +63,27 @@ describe("ProviderWaitNotice", () => {
 
     expect(notice()?.textContent).toContain(title);
     expect(notice()?.textContent).toContain(detail);
-    // Only the owner can release a hold, so it offers no attempt.
-    expect(screen.queryByRole("button") === null).toBe(reset_at === undefined);
+    if (reset_at === undefined) {
+      const link = screen.getByRole("link", { name: "View held profiles" });
+      expect(link.getAttribute("href")).toBe("/settings/agents");
+      expect(screen.queryByRole("button", { name: "Try now" })).toBeNull();
+    } else {
+      expect(screen.getByRole("button", { name: "Try now" })).toBeTruthy();
+    }
     expect(activity).toHaveBeenLastCalledWith({ required: true });
+  });
+
+  it("gives other viewers contact guidance without a release action for holds", () => {
+    isAdmin.value = false;
+    render(
+      <ProviderWaitNotice
+        session={session({ code: "account_blocked", reset_at: undefined, provider_name: "Claude" })}
+      />,
+    );
+    expect(notice()?.textContent).toContain("settings configuration access");
+    expect(screen.queryByRole("link", { name: "View held profiles" })).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    isAdmin.value = true;
   });
 
   it("uses general wording without a provider name", () => {

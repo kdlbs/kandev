@@ -66,7 +66,10 @@ func TestLiveUsageActionContext(t *testing.T) {
 	_, err := service.Install(t.Context(), liveUsageActionPackage(t))
 	require.NoError(t, err)
 
-	source := models.LiveUsageSource{ScopeID: "scope", TaskIncarnationID: "task-version", SessionIncarnationID: "session-version", TranscriptID: "local"}
+	source := models.LiveUsageSource{
+		ScopeID: "scope", TaskIncarnationID: "task-version", SessionIncarnationID: "session-version", TranscriptID: "local",
+		AgentReportedUsage: &models.AgentReportedUsage{Reported: true, InputTokens: 40, OutputTokens: 2, TotalTokens: 42, CostSubcents: 7, Currency: "USD"},
+	}
 	reads := 0
 	service.SetLiveUsageSource(readLiveUsageSourceFunc(func(ctx context.Context, workspace, task, session string) (models.LiveUsageSource, error) {
 		reads++
@@ -89,7 +92,15 @@ func TestLiveUsageActionContext(t *testing.T) {
 
 	allowed := doAuthenticatedActionRequest(router, root+"cost", envelope)
 	require.Equal(t, http.StatusOK, allowed.Code)
-	require.Equal(t, &pluginsdk.LiveUsageSource{Status: pluginsdk.LiveUsageSourceEligible, TranscriptID: "local"}, invoker.request.Context.LiveUsageSource)
+	require.Equal(t, pluginsdk.LiveUsageSourceEligible, invoker.request.Context.LiveUsageSource.Status)
+	require.Equal(t, "local", invoker.request.Context.LiveUsageSource.TranscriptID)
+	reported := invoker.request.Context.LiveUsageSource.AgentReportedUsage
+	require.NotNil(t, reported)
+	require.True(t, reported.Reported)
+	require.NotNil(t, reported.Tokens)
+	require.EqualValues(t, 42, *reported.Tokens.TotalTokens)
+	require.EqualValues(t, 7, reported.CostSubcents)
+	require.Equal(t, "USD", reported.Currency)
 	require.Equal(t, 2, reads)
 
 	invoker.invoke = func(context.Context, string, *pluginsdk.PluginActionRequest) (*pluginsdk.PluginActionResponse, error) {

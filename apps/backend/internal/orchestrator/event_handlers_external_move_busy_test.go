@@ -200,8 +200,20 @@ func TestExternalTriggerMove_EarlierTurnDoesNotCompleteDestinationStep(t *testin
 		},
 		"turn ends while the prompt is queued": func(t *testing.T, f *busyMoveFixture) {
 			f.svc.afterBusyAutoStartSessionRead = func() { f.endTurn(t) }
+			queuedDone := make(chan struct{}, 1)
+			f.svc.onQueuedMessageExecutionComplete = func() {
+				select {
+				case queuedDone <- struct{}{}:
+				default:
+				}
+			}
 			f.move(t, engine.TriggerOnChildrenCompleted)
 			f.waitEntered(t)
+			select {
+			case <-queuedDone:
+			case <-time.After(5 * time.Second):
+				t.Fatal("timed out waiting for queued prompt dispatch to settle")
+			}
 		},
 		"queue auto-run is off": func(t *testing.T, f *busyMoveFixture) {
 			require.NoError(t, f.svc.messageQueue.SetAutoRun(context.Background(), busyParentSessionID, false))

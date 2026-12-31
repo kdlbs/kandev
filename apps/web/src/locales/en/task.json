@@ -2655,6 +2655,10 @@
   "dynamicRouteReasonNoEligibleCandidate": "No eligible candidate",
   "dynamicRouteReasonProviderUnavailable": "Provider unavailable",
   "dynamicRouteReasonQuotaLimited": "Provider usage limit",
+  "dynamicRouteReasonRetryDue": "Provider retry time reached",
+  "dynamicRouteReasonLaunchFailed": "Agent launch failed",
+  "dynamicRouteReasonUnclassifiedManualRecovery": "Manual recovery required",
+  "dynamicRouteReasonManualRouteAction": "Manual route action",
   "dynamicRouteErrorClass": "Error class: {{class}}",
   "dynamicRouteErrorCode": "Error code: {{code}}",
   "dynamicRouteRetryOrdinal_one": "Retry {{count}}",
@@ -4271,5 +4275,9 @@
   "panelEnvironmentSetup": "Environment setup",
   "environmentSetupOpenProfile": "Open profile settings",
   "fileBrowserWorkspaceEnded": "This workspace has ended; files are unavailable.",
-  "backgroundResources": "Resources"
+  "backgroundResources": "Resources",
+  "providerWaitViewHeldProfiles": "View held profiles",
+  "providerWaitHoldOtherViewer": "Ask someone with settings configuration access to release this hold.",
+  "dynamicRouteChanged": "Route changed",
+  "dynamicRouteChangedTo": "Routed to {{profile}}"
 }

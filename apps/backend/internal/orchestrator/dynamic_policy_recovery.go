@@ -41,16 +41,46 @@ func (s *Service) startDynamicPolicyRecovery(ctx context.Context) {
 		s.dynamicRecoveryTimers = make(map[string]*dynamicRecoveryTimer)
 	}
 	s.dynamicRecoveryMu.Unlock()
-	s.restoreFailedRouteAutoRetries(ctx)
-
-	states, err := lister.ListPendingRouteStates(ctx)
+	recoveryLister, hasRecovery := s.repo.(dynamicRecoveryRouteLister)
+	var recoveryStates []dynamicruntime.RouteState
+	if hasRecovery {
+		var recoveryErr error
+		recoveryStates, recoveryErr = recoveryLister.ListRecoveryRouteStates(ctx)
+		if recoveryErr != nil {
+			s.logger.Warn("failed to restore automatic failed-route retries", zap.Error(recoveryErr))
+			recoveryStates = nil
+		}
+	}
+	pendingStates, err := lister.ListPendingRouteStates(ctx)
 	if err != nil {
 		s.logger.Warn("failed to restore dynamic policy recovery deadlines", zap.Error(err))
 		return
 	}
-	for _, state := range states {
-		s.scheduleDynamicPolicyRecovery(state.SessionID, state.Generation, state.PolicyStateJSON)
+	conductor := s.dynamicConductorRuntime()
+	if conductor == nil {
+		return
 	}
+	plan := conductor.PlanStartupRecovery(ctx, pendingStates, recoveryStates)
+	for _, state := range plan.PendingWaits {
+		s.scheduleDynamicPolicyRecovery(state.SessionID, state.Generation, state.PolicyStateJSON)
+		s.recordDynamicRestartReconciliation(state.SessionID, "pending_wait_restored", state.Generation)
+	}
+	for _, restore := range plan.FailedRetryRestores {
+		s.armFailedRouteAutoRetry(restore.SessionID, restore.Pending)
+		s.recordDynamicRestartReconciliation(restore.SessionID, "failed_route_retry_restored", restore.Pending.Generation)
+	}
+	for _, state := range plan.FailedRetryExpired {
+		s.publishFailedRouteRetryTurnFailure(ctx, state.SessionID)
+		s.recordDynamicRestartReconciliation(state.SessionID, "failed_route_retry_expired", state.Generation)
+	}
+}
+
+func (s *Service) recordDynamicRestartReconciliation(sessionID, outcome string, generation int64) {
+	var zapLogger *zap.Logger
+	if s != nil && s.logger != nil {
+		zapLogger = s.logger.Zap()
+	}
+	dynamicruntime.RecordRestartReconciliation(zapLogger, sessionID, outcome, generation)
 }
 
 // reconcileOrphanedDynamicStartingRoutes recovers routes left at "starting"
@@ -76,20 +106,46 @@ func (s *Service) reconcileOrphanedDynamicStartingRoutes(ctx context.Context) {
 		s.logger.Warn("failed to list starting dynamic route states", zap.Error(err))
 		return
 	}
+	snapshots := make(map[string]dynamicruntime.RestartSessionSnapshot, len(states))
 	for _, state := range states {
-		s.reconcileOrphanedDynamicStartingRoute(ctx, state)
+		session, err := s.repo.GetTaskSession(ctx, state.SessionID)
+		if err != nil || session == nil {
+			continue
+		}
+		snapshot := dynamicruntime.RestartSessionSnapshot{
+			SessionID: state.SessionID, State: string(session.State),
+			RouteGeneration:    session.RouteGeneration,
+			ExecutionProfileID: session.ExecutionProfileID,
+			AgentExecutionID:   session.AgentExecutionID,
+		}
+		if session.State == models.TaskSessionStateWaitingForInput {
+			_, runningErr := s.repo.GetExecutorRunningBySessionID(ctx, session.ID)
+			snapshot.HasExecutorRow = runningErr == nil
+			snapshot.ExecutorLookupFail = runningErr != nil && !errors.Is(runningErr, models.ErrExecutorRunningNotFound)
+		}
+		snapshots[state.SessionID] = snapshot
 	}
-}
-
-func (s *Service) reconcileOrphanedDynamicStartingRoute(ctx context.Context, state dynamicruntime.RouteState) {
-	session, err := s.repo.GetTaskSession(ctx, state.SessionID)
-	if err != nil || session == nil || session.RouteGeneration != state.Generation {
+	conductor := s.dynamicConductorRuntime()
+	if conductor == nil {
 		return
 	}
-	if !isOrphanableDynamicSessionState(session.State) && !s.dynamicStartingRouteIsStranded(ctx, session) {
-		return
+	orphans, err := conductor.ReconcileOrphanedStartingRoutes(ctx, states, snapshots)
+	if err != nil {
+		s.logger.Warn("failed to reconcile orphaned dynamic starting routes", zap.Error(err))
 	}
-	s.markDynamicRouteActionRequired(ctx, state.SessionID, state.Generation, dynamicRouteOrphanedStartingReason)
+	for _, orphan := range orphans {
+		session, changed := s.projectDynamicRouteActionRequired(
+			ctx, orphan.SessionID, orphan.Generation, dynamicruntime.ReasonOrphanedStartingRoute,
+		)
+		if session != nil && changed {
+			updatedAt := session.UpdatedAt
+			s.publishTaskSessionStateChanged(
+				ctx, session.TaskID, session.ID, session.State, session.State,
+				session.ErrorMessage, &updatedAt, session,
+			)
+		}
+		s.recordDynamicRestartReconciliation(orphan.SessionID, "orphaned_starting", orphan.Generation)
+	}
 }
 
 // dynamicStartingRouteIsStranded reports true only for a WAITING_FOR_INPUT

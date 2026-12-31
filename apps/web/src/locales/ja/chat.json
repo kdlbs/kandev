@@ -32,7 +32,6 @@
   "collapseClarification": "確認を折りたたむ",
   "collapseMessage": "メッセージを折りたたむ",
   "collapseQueuedMessages": "キュー内のメッセージを折りたたむ",
-  "composerSteerPlaceholder": "今すぐ送信：実行中のターンに配信されます",
   "configChatPlaceholder": "設定について何でも質問できます…",
   "configurationChat": "設定チャット",
   "configurationChatDescription": "エージェントに Kandev の設定、ワークフロー、エージェントプロファイル、MCP 設定を更新させます。",

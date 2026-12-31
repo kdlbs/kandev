@@ -132,10 +132,10 @@ export function AppSidebarWorkspacePicker({
   const { t } = useTranslation();
   const router = useRouter();
   const officeEnabled = useFeature("office");
-  const integratedEnabled = useFeature("integratedControl");
+  const coordinatorEnabled = useFeature("coordinator");
   const pathname = usePathname();
   const inControl =
-    isWorkspaceOverviewPath(pathname) || (integratedEnabled && isIntegratedControlPath(pathname));
+    isWorkspaceOverviewPath(pathname) || (coordinatorEnabled && isIntegratedControlPath(pathname));
   const workspaces = useAppStore((s) => s.workspaces);
   const startupPage = useAppStore((s) => s.userSettings.startupPage);
   const selectWorkspace = useSelectWorkspace();
@@ -230,11 +230,11 @@ function controlPickerTitle(pathname: string) {
 
 function WorkspacePickerNavigationEntries({ onSelected }: { onSelected: () => void }) {
   const { t } = useTranslation();
-  const integratedEnabled = useFeature("integratedControl");
+  const coordinatorEnabled = useFeature("coordinator");
   // Kanban overview compares boards, so it needs at least two readable Kanban workspaces.
   const overview = useAppStore((s) => countKanbanWorkspaces(s.workspaces.items) >= 2);
   const router = useRouter();
-  if (!overview && !integratedEnabled) return null;
+  if (!overview && !coordinatorEnabled) return null;
   const open = (href: string) =>
     requestNavigation(() => {
       router.push(href);
@@ -252,7 +252,7 @@ function WorkspacePickerNavigationEntries({ onSelected }: { onSelected: () => vo
           {t("sidebar:workspaceOverview.title")}
         </DropdownMenuItem>
       )}
-      {integratedEnabled && (
+      {coordinatorEnabled && (
         <DropdownMenuItem
           data-testid="workspace-picker-integrated-control"
           onSelect={() => open(INTEGRATED_CONTROL_HREF)}

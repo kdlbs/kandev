@@ -31,9 +31,16 @@ const COORDINATOR_KEYS = [
   "features.coordinatorPhase31",
 ] as const;
 
-async function openToggles(page: Page) {
+async function openFeatureToggles(page: Page) {
   await page.goto("/settings/system/feature-toggles");
   const settings = page.getByTestId("feature-toggles-settings");
+  await expect(settings).toBeVisible({ timeout: 15_000 });
+  return settings;
+}
+
+async function openInstallationControls(page: Page) {
+  await page.goto("/settings/system/installation-controls");
+  const settings = page.getByTestId("installation-controls-settings");
   await expect(settings).toBeVisible({ timeout: 15_000 });
   return settings;
 }
@@ -110,13 +117,18 @@ test("candidate flags disable and re-enable through API, UI and restart", async 
     for (const key of COORDINATOR_KEYS) {
       expect(flags.flags.some((flag) => flag.key === key)).toBe(true);
     }
-    const settings = await openToggles(testPage);
-    await settings.getByTestId("feature-toggle-features.canvases").scrollIntoViewIfNeeded();
-    await prCapture.screenshot("desktop-feature-toggles", {
-      caption: "Desktop settings omit the retired ACP v2 and OpenCode plugin controls",
-    });
+    const featureToggles = await openFeatureToggles(testPage);
     for (const key of [...RETIRED_KEYS, ...COORDINATOR_KEYS]) {
-      await expect(settings.getByTestId(`feature-toggle-${key}`)).toHaveCount(0);
+      await expect(featureToggles.getByTestId(`feature-toggle-${key}`)).toHaveCount(0);
+    }
+    await expect(featureToggles.getByTestId("feature-toggle-features.agentProjects")).toBeVisible();
+    const settings = await openInstallationControls(testPage);
+    await settings.getByTestId("feature-toggle-features.canvases").scrollIntoViewIfNeeded();
+    await prCapture.screenshot("desktop-installation-controls", {
+      caption: "Desktop installation controls hold the stable Canvases and SSH switches",
+    });
+    for (const candidate of CANDIDATES) {
+      await expect(settings.getByTestId(candidate.testId)).toBeVisible();
     }
     for (const key of ["features.acpV2", "features.opencodePlugin"]) {
       const staleWrite = await apiClient.rawRequest("PATCH", `/api/v1/runtime-flags/${key}`, {
@@ -130,34 +142,34 @@ test("candidate flags disable and re-enable through API, UI and restart", async 
       await patchOverride(apiClient, candidate.key, false);
       await backend.restart();
       expect(await featureValue(apiClient, candidate.name)).toBe(false);
-      let toggles = await openToggles(testPage);
+      let toggles = await openInstallationControls(testPage);
       await expect(await toggleFor(toggles, candidate)).not.toBeChecked();
 
       // UI re-enable -> restart -> read back through API and UI.
-      toggles = await openToggles(testPage);
+      toggles = await openInstallationControls(testPage);
       await (await toggleFor(toggles, candidate)).click();
       await expect(await toggleFor(toggles, candidate)).toBeChecked();
       await saveToggle(testPage, candidate.key);
       await backend.restart();
       expect(await featureValue(apiClient, candidate.name)).toBe(true);
-      toggles = await openToggles(testPage);
+      toggles = await openInstallationControls(testPage);
       await expect(await toggleFor(toggles, candidate)).toBeChecked();
 
       // UI disable -> restart -> read back through API and UI.
-      toggles = await openToggles(testPage);
+      toggles = await openInstallationControls(testPage);
       await (await toggleFor(toggles, candidate)).click();
       await expect(await toggleFor(toggles, candidate)).not.toBeChecked();
       await saveToggle(testPage, candidate.key);
       await backend.restart();
       expect(await featureValue(apiClient, candidate.name)).toBe(false);
-      toggles = await openToggles(testPage);
+      toggles = await openInstallationControls(testPage);
       await expect(await toggleFor(toggles, candidate)).not.toBeChecked();
 
       // Direct API re-enable (reset to parent default) -> restart -> read back.
       await patchOverride(apiClient, candidate.key, null);
       await backend.restart();
       expect(await featureValue(apiClient, candidate.name)).toBe(true);
-      toggles = await openToggles(testPage);
+      toggles = await openInstallationControls(testPage);
       await expect(await toggleFor(toggles, candidate)).toBeChecked();
       flags = await runtimeFlags(apiClient);
       expect(flags.flags.find((flag) => flag.key === candidate.key)?.override_value).toBeNull();

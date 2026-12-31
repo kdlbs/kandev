@@ -11,9 +11,8 @@ import (
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
-func enableClaudeBackgroundPromptHandoffForTest(t *testing.T, svc *Service) {
+func enableClaudeBackgroundPromptHandoffForTest(t *testing.T, _ *Service) {
 	t.Helper()
-	svc.config.ClaudeBackgroundPromptHandoff = true
 }
 
 // advertisePromptQueueingForTest records the negotiated prompt-queueing
@@ -88,7 +87,7 @@ func TestCheckSessionPromptable_BackgroundTaskRemainsBusy(t *testing.T) {
 	}
 }
 
-func TestCheckSessionPromptable_ClaudeExperimentAcceptsBackgroundIdle(t *testing.T) {
+func TestCheckSessionPromptable_BackgroundIdleStaysRejectedAfterWithdrawal(t *testing.T) {
 	repo := setupTestRepo(t)
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
 	enableClaudeBackgroundPromptHandoffForTest(t, svc)
@@ -102,15 +101,15 @@ func TestCheckSessionPromptable_ClaudeExperimentAcceptsBackgroundIdle(t *testing
 	svc.registerBackgroundTask(sessionID, "tool-subagent-1")
 	svc.markForegroundIdle(sessionID)
 
-	if got := svc.ForegroundActivity(sessionID); got != v1.ForegroundActivityBackground {
-		t.Fatalf("enabled Claude activity = %q, want background", got)
+	if got := svc.ForegroundActivity(sessionID); got != v1.ForegroundActivityGenerating {
+		t.Fatalf("withdrawn handoff activity = %q, want generating", got)
 	}
 	if err := svc.checkSessionPromptable(
 		taskID,
 		sessionID,
 		models.TaskSessionStateRunning,
-	); err != nil {
-		t.Fatalf("enabled Claude background-idle session rejected: %v", err)
+	); !errors.Is(err, ErrAgentPromptInProgress) {
+		t.Fatalf("background-idle RUNNING session must stay gated, got: %v", err)
 	}
 }
 
@@ -830,17 +829,17 @@ func TestClaudeHandoffGateIsNegotiatedNotNamed(t *testing.T) {
 		t.Fatalf("claude-named session without the advertisement must stay gated, got: %v", err)
 	}
 
-	// Same session, now advertising: eligible.
+	// Same session, now advertising: the withdrawn handoff still keeps it gated.
 	advertisePromptQueueingForTest(t, svc, sessionID)
-	if got := svc.ForegroundActivity(sessionID); got != v1.ForegroundActivityBackground {
-		t.Fatalf("advertised session activity = %q, want background", got)
+	if got := svc.ForegroundActivity(sessionID); got != v1.ForegroundActivityGenerating {
+		t.Fatalf("advertised session activity = %q, want generating", got)
 	}
 	if err := svc.checkSessionPromptable(
 		taskID,
 		sessionID,
 		models.TaskSessionStateRunning,
-	); err != nil {
-		t.Fatalf("advertised background-idle session rejected: %v", err)
+	); !errors.Is(err, ErrAgentPromptInProgress) {
+		t.Fatalf("advertised background-idle session must stay gated, got: %v", err)
 	}
 }
 

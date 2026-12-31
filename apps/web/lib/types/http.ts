@@ -22,6 +22,7 @@ import type { EntityReference } from "./entity-reference";
 import type { TaskStatusSummary } from "./task-status-summary";
 import type { SessionMetadataProjection } from "./background-work";
 import type { AgentGoalReconciliation } from "@/lib/agent-goal";
+import type { SessionRouteEventRow } from "./session-runtime-payloads";
 export type {
   AgentProject,
   AgentProjectContextEntry,
@@ -911,6 +912,8 @@ export type TaskSession = ActiveSubagentCountFields & {
   route_pending_outcome?: "skip" | "stop" | string;
   /** Downstream ACP session ID for the currently selected concrete candidate. */
   downstream_acp_session_id?: string;
+  /** Durable and live route-transition rows for this session. */
+  route_events?: SessionRouteEventRow[];
   container_id?: string;
   /**
    * Observed runtime recorded for the same execution as `container_id`.
@@ -1471,6 +1474,10 @@ export type Turn = {
 export type ListTurnsResponse = {
   turns: Turn[];
   total: number;
+};
+
+export type ListSessionRouteEventsResponse = {
+  events: SessionRouteEventRow[];
 };
 
 export * from "./http-agents";

@@ -141,8 +141,11 @@ func runFirstPrivateWorkspaceLifecycle(t *testing.T, harness bootStateTestHarnes
 	authhttpapi.RegisterRoutes(router, svc, nil, log)
 	taskhandlers.RegisterWorkspaceRoutes(router, ws.NewDispatcher(), harness.taskSvc, log)
 	server := httptest.NewTLSServer(router)
-	t.Cleanup(server.Close)
 	client := server.Client()
+	t.Cleanup(func() {
+		client.CloseIdleConnections()
+		server.Close()
+	})
 	requestHost := httptest.NewRequest(http.MethodPost, "https://kandev.example/api/v1/workspaces", nil)
 	browserCookieName := svc.SSOBrowserCookieNameForRequest(requestHost)
 	sessionCookieName := svc.SessionCookieNameForGeneration(requestHost, finished.SessionGeneration)

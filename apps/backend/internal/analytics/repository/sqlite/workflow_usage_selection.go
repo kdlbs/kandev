@@ -16,6 +16,10 @@ import (
 
 // selectedWorkflowEvents projects each selected metric with its own provenance.
 func selectedWorkflowEvents(input stepusage.Input, facts []models.UsageCanonicalFact) []stepusage.Event {
+	return selectedWorkflowEventsWithSplits(input, facts, nil)
+}
+
+func selectedWorkflowEventsWithSplits(input stepusage.Input, facts []models.UsageCanonicalFact, splits map[string][]usageAggregateSplit) []stepusage.Event {
 	evidence := selectedWorkflowEvidence{
 		native: make(map[string]stepusage.Event, len(input.Events)),
 		turns:  indexWorkflowTurns(input.Turns),
@@ -28,12 +32,8 @@ func selectedWorkflowEvents(input stepusage.Input, facts []models.UsageCanonical
 	events := make([]stepusage.Event, 0, len(facts))
 	for _, fact := range facts {
 		if !fact.TokenMetricAbsent && fact.TokenSource != nil {
-			tokens := evidence.event(fact, fact.TokenSource)
-			tokens.CostAbsent = true
-			tokens.TokensAbsent = !usageMeasurementHasCanonicalTokens(fact.Measurement)
-			tokens.Tokens = selectedWorkflowTokens(fact.Measurement)
-			tokens.TokensPartial = tokens.TokensAbsent || fact.Partial || fact.Measurement.Coverage != models.UsageCoverageComplete
-			events = append(events, tokens)
+			base := evidence.tokenEvent(fact, fact.TokenSource)
+			events = appendMetricEvents(events, base, fact, fact.TokenSource, splits, true)
 		}
 		source := fact.CostSource
 		if source == nil {
@@ -41,18 +41,67 @@ func selectedWorkflowEvents(input stepusage.Input, facts []models.UsageCanonical
 			source = fact.TokenSource
 		}
 		if !fact.CostMetricAbsent && source != nil {
-			cost := evidence.event(fact, source)
-			cost.TokensAbsent = true
-			cost.CostSource = stepusage.CostSourceUnpriced
-			if price := fact.Measurement.CostSubcents; price != nil && fact.Measurement.Currency == ownershipCostCurrencyUSD {
-				cost.Cost, cost.CostSource = *price, fact.Measurement.CostBasis
-				cost.Estimated = fact.Measurement.Estimated || cost.CostSource == models.UsageCostBasisEstimated
-				cost.CostPartial = fact.Partial || fact.Measurement.CostCoverage != models.UsageCoverageComplete
-			}
-			events = append(events, cost)
+			base := evidence.costEvent(fact, source)
+			events = appendMetricEvents(events, base, fact, source, splits, false)
 		}
 	}
 	return events
+}
+
+func appendMetricEvents(events []stepusage.Event, base stepusage.Event, fact models.UsageCanonicalFact, source *models.UsageMetricSource, splits map[string][]usageAggregateSplit, tokens bool) []stepusage.Event {
+	rows := splits[usageOwnershipFactSplitKey(source.ItemID, fact.Measurement.Revision)]
+	if source.Source == usageSourceNative || len(rows) == 0 {
+		return append(events, base)
+	}
+	added := 0
+	for _, row := range rows {
+		if tokens {
+			if !row.TokensPresent {
+				continue
+			}
+			event := base
+			event.Stamp = row.Stamp
+			event.Tokens = stepusage.Tokens{
+				In: splitTokenValue(row.InputTokens), CachedRead: splitTokenValue(row.CacheReadTokens),
+				CachedWrite: splitTokenValue(row.CacheWriteTokens), Out: splitTokenValue(row.OutputTokens),
+				Thought: splitTokenValue(row.ReasoningTokens), Total: splitTokenValue(row.TotalTokens),
+			}
+			events = append(events, event)
+			added++
+			continue
+		}
+		if !row.CostPresent {
+			continue
+		}
+		event := base
+		event.Stamp = row.Stamp
+		if row.CostAmountPresent && row.CostSubcents != nil {
+			event.Cost = *row.CostSubcents
+			basis := row.CostBasis
+			if basis == "" {
+				basis = fact.Measurement.CostBasis
+			}
+			event.CostSource = basis
+			event.Estimated = fact.Measurement.Estimated || basis == models.UsageCostBasisEstimated
+		} else {
+			event.Cost = 0
+			event.CostSource = stepusage.CostSourceUnpriced
+			event.Estimated = false
+		}
+		events = append(events, event)
+		added++
+	}
+	if added == 0 {
+		return append(events, base)
+	}
+	return events
+}
+
+func splitTokenValue(value *int64) int64 {
+	if value == nil {
+		return 0
+	}
+	return *value
 }
 
 type selectedWorkflowEvidence struct {
@@ -60,7 +109,7 @@ type selectedWorkflowEvidence struct {
 	turns  workflowTurnIndex
 }
 
-func (e selectedWorkflowEvidence) event(fact models.UsageCanonicalFact, source *models.UsageMetricSource) stepusage.Event {
+func (e selectedWorkflowEvidence) tokenEvent(fact models.UsageCanonicalFact, source *models.UsageMetricSource) stepusage.Event {
 	m := fact.Measurement
 	out := stepusage.Event{Model: m.Model, SessionID: m.SessionID}
 	if m.CoverageStart != nil {
@@ -68,6 +117,10 @@ func (e selectedWorkflowEvidence) event(fact models.UsageCanonicalFact, source *
 	}
 	if source.Source != usageSourceNative {
 		out.Stamp, out.ProfileID = e.turns.attribute(m)
+		out.Tokens = selectedWorkflowTokens(m)
+		out.TokensAbsent = !usageMeasurementHasCanonicalTokens(m)
+		out.TokensPartial = out.TokensAbsent || fact.Partial || m.Coverage != models.UsageCoverageComplete
+		out.CostAbsent = true
 		return out
 	}
 	if evidence, ok := e.native[source.ItemID]; ok &&
@@ -75,6 +128,33 @@ func (e selectedWorkflowEvidence) event(fact models.UsageCanonicalFact, source *
 		out.TurnID, out.Stamp = evidence.TurnID, evidence.Stamp
 		out.ProfileID, out.NativeScope = evidence.ProfileID, evidence.NativeScope
 	}
+	out.Tokens = selectedWorkflowTokens(m)
+	out.TokensAbsent = !usageMeasurementHasCanonicalTokens(m)
+	out.TokensPartial = out.TokensAbsent || fact.Partial || m.Coverage != models.UsageCoverageComplete
+	out.CostAbsent = true
+	return out
+}
+
+func (e selectedWorkflowEvidence) costEvent(fact models.UsageCanonicalFact, source *models.UsageMetricSource) stepusage.Event {
+	m := fact.Measurement
+	out := stepusage.Event{Model: m.Model, SessionID: m.SessionID}
+	if m.CoverageStart != nil {
+		out.OccurredAt = *m.CoverageStart
+	}
+	if source.Source != usageSourceNative {
+		out.Stamp, out.ProfileID = e.turns.attribute(m)
+	} else if evidence, ok := e.native[source.ItemID]; ok &&
+		evidence.SessionID == m.SessionID && out.OccurredAt.Equal(evidence.OccurredAt) {
+		out.TurnID, out.Stamp = evidence.TurnID, evidence.Stamp
+		out.ProfileID, out.NativeScope = evidence.ProfileID, evidence.NativeScope
+	}
+	out.TokensAbsent = true
+	out.CostSource = stepusage.CostSourceUnpriced
+	if price := m.CostSubcents; price != nil && m.Currency == ownershipCostCurrencyUSD {
+		out.Cost, out.CostSource = *price, m.CostBasis
+		out.Estimated = m.Estimated || out.CostSource == models.UsageCostBasisEstimated
+	}
+	out.CostPartial = fact.Partial || m.CostCoverage != models.UsageCoverageComplete
 	return out
 }
 
@@ -139,7 +219,11 @@ func (r *Repository) ReadSelectedTaskWorkflowUsage(ctx context.Context, workspac
 	if err != nil {
 		return nil, false, err
 	}
-	evidence.Selected = &stepusage.Selection{Lifetime: selectedWorkflowEvents(evidence.Input, facts)}
+	splits, err := loadUsageOwnershipSplitsTx(ctx, tx, scope, facts)
+	if err != nil {
+		return nil, false, err
+	}
+	evidence.Selected = &stepusage.Selection{Lifetime: selectedWorkflowEventsWithSplits(evidence.Input, facts, splits)}
 	report := stepusage.Build(evidence.UsageInput(stepusage.Window{}), stepusage.Options{})
 	report.UsageSource = "selected"
 	report.UsagePending = snapshot.Pending
@@ -232,8 +316,13 @@ func (p workflowUsagePublication) selectBatch(ctx context.Context, tx *sqlx.Tx, 
 	if err != nil {
 		return err
 	}
+	lifetimeSplits, err := loadUsageOwnershipSplitsTx(ctx, tx, p.scope, lifetime)
+	if err != nil {
+		return err
+	}
 	byTask := groupWorkflowFacts(lifetime)
 	timed := byTask
+	timedSplits := lifetimeSplits
 	if !window.From.IsZero() || !window.To.IsZero() {
 		filter.GroupBy = "day"
 		if !window.From.IsZero() {
@@ -246,12 +335,16 @@ func (p workflowUsagePublication) selectBatch(ctx context.Context, tx *sqlx.Tx, 
 		if err != nil {
 			return err
 		}
+		timedSplits, err = loadUsageOwnershipSplitsTx(ctx, tx, p.scope, facts)
+		if err != nil {
+			return err
+		}
 		timed = groupWorkflowFacts(facts)
 	}
 	for id, found := range evidence {
 		found.Selected = &stepusage.Selection{
-			Lifetime: selectedWorkflowEvents(found.Input, byTask[id]),
-			Dated:    clampSelectedEvents(selectedWorkflowEvents(found.Input, timed[id]), window.From),
+			Lifetime: selectedWorkflowEventsWithSplits(found.Input, byTask[id], lifetimeSplits),
+			Dated:    clampSelectedEvents(selectedWorkflowEventsWithSplits(found.Input, timed[id], timedSplits), window.From),
 		}
 	}
 	return nil
@@ -317,7 +410,11 @@ func (r *Repository) ReadSelectedSessionUsage(ctx context.Context, workspaceID, 
 	if err != nil {
 		return nil, false, err
 	}
-	report := stepusage.Build(stepusage.Input{Events: selectedWorkflowEvents(stepusage.Input{}, facts)}, stepusage.Options{})
+	splits, err := loadUsageOwnershipSplitsTx(ctx, tx, scope, facts)
+	if err != nil {
+		return nil, false, err
+	}
+	report := stepusage.Build(stepusage.Input{Events: selectedWorkflowEventsWithSplits(stepusage.Input{}, facts, splits)}, stepusage.Options{})
 	return selectedSessionTotals(report.Totals.Usage, snapshot.Pending), snapshot.Pending, nil
 }
 

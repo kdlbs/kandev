@@ -16,7 +16,6 @@ import (
 	"github.com/kandev/kandev/internal/office/configloader"
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/office/routing"
 	"github.com/kandev/kandev/internal/office/shared"
 	runsservice "github.com/kandev/kandev/internal/runs/service"
 	taskservice "github.com/kandev/kandev/internal/task/service"
@@ -30,14 +29,6 @@ type Repository interface {
 	MarkOnboardingComplete(ctx context.Context, workspaceID, ceoAgentID, firstTaskID string) error
 	UpsertAgentRuntime(ctx context.Context, agentID, status, pauseReason string) error
 	ListAgentInstances(ctx context.Context, workspaceID string) ([]*models.AgentInstance, error)
-	// UpsertWorkspaceRouting seeds the workspace routing config row
-	// during onboarding so enabling routing later requires zero edits
-	// to make the chosen CLI + model the default.
-	UpsertWorkspaceRouting(ctx context.Context, workspaceID string, cfg *routing.WorkspaceConfig) error
-	// UpdateAgentSettings persists the agent's settings JSON blob,
-	// used by onboarding to write explicit routing.inherit markers on
-	// the freshly created CEO agent.
-	UpdateAgentSettings(ctx context.Context, agentID, settings string) error
 	shared.AssignmentTaskLookup
 }
 
@@ -207,21 +198,9 @@ type CompleteRequest struct {
 	TaskPrefix         string
 	AgentName          string
 	AgentProfileID     string
-	TierProfiles       TierProfileIDs
 	ExecutorPreference string
 	TaskTitle          string
 	TaskDescription    string
-	// DefaultTier is the workspace routing default tier captured by the
-	// onboarding wizard. Empty / unknown values fall back to balanced.
-	DefaultTier string
-}
-
-// TierProfileIDs captures the source profile selected for each workspace
-// routing tier during onboarding.
-type TierProfileIDs struct {
-	Frontier string `json:"frontier,omitempty"`
-	Balanced string `json:"balanced,omitempty"`
-	Economy  string `json:"economy,omitempty"`
 }
 
 // CompleteResult holds the IDs of entities created during onboarding.
@@ -321,12 +300,6 @@ func (s *OnboardingService) CompleteOnboarding(ctx context.Context, req Complete
 	if rtErr := s.repo.UpsertAgentRuntime(ctx, agentID, string(models.AgentStatusIdle), ""); rtErr != nil {
 		s.logger.Warn("create agent runtime failed", zap.Error(rtErr))
 	}
-
-	// Seed workspace routing config + CEO inherit markers so enabling
-	// routing later requires zero edits to make the chosen CLI + model
-	// the workspace default. Failures are warn-logged and ignored —
-	// onboarding must succeed even if routing seed misbehaves.
-	s.seedWorkspaceRouting(ctx, wsID, agentID, req)
 
 	result.TaskID = s.maybeCreateOnboardingTask(ctx, wsID, agentID, req)
 
@@ -604,12 +577,7 @@ func (s *OnboardingService) createOnboardingAgent(ctx context.Context, wsID stri
 			return "", errors.New("source agent profile belongs to a different workspace")
 		}
 		agent.AgentID = src.AgentID
-		if src.AgentID == agents.DynamicAgentID {
-			// The chosen profile is a dynamic routing owner. Bind the Office
-			// identity to it so launches resolve a concrete candidate; the
-			// Office ID remains the session's logical profile.
-			agent.ExecutionAgentProfileID = src.ID
-		}
+		agent.ExecutionAgentProfileID = src.ID
 	}
 	if err := s.agentCreator.CreateAgentInstance(ctx, agent); err != nil {
 		return "", err
@@ -646,198 +614,6 @@ func validateDynamicOnboardingSource(source *models.AgentInstance) error {
 		return errors.New("onboarding requires a global dynamic agent profile")
 	}
 	return nil
-}
-
-// seedWorkspaceRouting writes authoritative execution-profile references plus
-// the CEO agent's inherit markers. Failures are warn-logged so onboarding can
-// complete and the routing editor can surface any missing mapping.
-func (s *OnboardingService) seedWorkspaceRouting(
-	ctx context.Context, workspaceID, agentID string, req CompleteRequest,
-) {
-	if s.repo == nil {
-		return
-	}
-	tier := normalizeDefaultTier(req.DefaultTier)
-	cfg := buildOnboardingRoutingConfig(tier)
-	if req.AgentProfileID != "" {
-		if err := s.applyOnboardingTierProfile(ctx, cfg, tier, req.AgentProfileID); err != nil {
-			s.logger.Warn("routing seed: coordinator profile lookup failed",
-				zap.String("workspace_id", workspaceID), zap.Error(err))
-		}
-	}
-	if err := s.applyOnboardingTierProfiles(ctx, cfg, req.TierProfiles); err != nil {
-		s.logger.Warn("routing seed: tier profile lookup failed",
-			zap.String("workspace_id", workspaceID), zap.Error(err))
-	}
-	if err := s.repo.UpsertWorkspaceRouting(ctx, workspaceID, cfg); err != nil {
-		s.logger.Warn("routing seed: upsert workspace routing failed",
-			zap.String("workspace_id", workspaceID), zap.Error(err))
-	}
-	if err := s.writeAgentInheritMarkers(ctx, agentID); err != nil {
-		s.logger.Warn("routing seed: write CEO inherit markers failed",
-			zap.String("agent_id", agentID), zap.Error(err))
-	}
-}
-
-// normalizeDefaultTier maps a free-text wizard value onto a valid
-// routing.Tier. Empty / unknown values silently fall back to balanced
-// so the wizard never fails because of a typo.
-func normalizeDefaultTier(raw string) routing.Tier {
-	switch routing.Tier(raw) {
-	case routing.TierFrontier, routing.TierBalanced, routing.TierEconomy:
-		return routing.Tier(raw)
-	}
-	return routing.TierBalanced
-}
-
-// buildOnboardingRoutingConfig produces the disabled-by-default routing seed.
-// Concrete mappings are added from the coordinator and tier profile choices.
-func buildOnboardingRoutingConfig(tier routing.Tier) *routing.WorkspaceConfig {
-	cfg := &routing.WorkspaceConfig{
-		Enabled:          false,
-		DefaultTier:      tier,
-		ProviderOrder:    []routing.ProviderID{},
-		ProviderProfiles: map[routing.ProviderID]routing.ProviderProfile{},
-		// Seed sensible defaults so heartbeats / scheduled routines /
-		// budget-alert wake-ups cheap out automatically the moment the
-		// user enables routing. Mirrors the legacy cheap_profile policy
-		// that the wake-reason tier policy replaces.
-		TierPerReason: routing.TierPerReason{
-			routing.WakeReasonHeartbeat:      routing.TierEconomy,
-			routing.WakeReasonRoutineTrigger: routing.TierEconomy,
-			routing.WakeReasonBudgetAlert:    routing.TierEconomy,
-		},
-	}
-	return cfg
-}
-
-func (s *OnboardingService) applyOnboardingTierProfiles(
-	ctx context.Context,
-	cfg *routing.WorkspaceConfig,
-	tierProfiles TierProfileIDs,
-) error {
-	if cfg == nil || s.sourceProfile == nil {
-		return nil
-	}
-	return errors.Join(
-		s.applyOnboardingTierProfile(ctx, cfg, routing.TierFrontier, tierProfiles.Frontier),
-		s.applyOnboardingTierProfile(ctx, cfg, routing.TierBalanced, tierProfiles.Balanced),
-		s.applyOnboardingTierProfile(ctx, cfg, routing.TierEconomy, tierProfiles.Economy),
-	)
-}
-
-func (s *OnboardingService) applyOnboardingTierProfile(
-	ctx context.Context,
-	cfg *routing.WorkspaceConfig,
-	tier routing.Tier,
-	profileID string,
-) error {
-	if strings.TrimSpace(profileID) == "" {
-		return nil
-	}
-	src, err := s.sourceProfile.GetAgentProfile(ctx, profileID)
-	if err != nil {
-		return fmt.Errorf("look up tier profile %s: %w", profileID, err)
-	}
-	if src.AgentID == agents.DynamicAgentID {
-		// The legacy workspace routing shape (provider_profiles) only carries
-		// concrete provider families. A dynamic profile is executed through the
-		// dynamic resolver, so there is nothing to seed here; skip instead of
-		// emitting an "unsupported provider" warning.
-		return nil
-	}
-	if src.AgentID == "" {
-		return nil
-	}
-	providerID, err := s.resolveProviderID(ctx, src.AgentID)
-	if err != nil {
-		return fmt.Errorf("resolve provider for tier profile %s: %w", profileID, err)
-	}
-	if cfg.ProviderProfiles == nil {
-		cfg.ProviderProfiles = map[routing.ProviderID]routing.ProviderProfile{}
-	}
-	profile := cfg.ProviderProfiles[providerID]
-	applyTierProfileSeed(&profile, tier, src.Model, profileID)
-	cfg.ProviderProfiles[providerID] = profile
-	if !providerInOrder(cfg.ProviderOrder, providerID) {
-		cfg.ProviderOrder = append(cfg.ProviderOrder, providerID)
-	}
-	return nil
-}
-
-func (s *OnboardingService) resolveProviderID(
-	ctx context.Context,
-	agentID string,
-) (routing.ProviderID, error) {
-	agentID = strings.TrimSpace(agentID)
-	if agentID == "" {
-		return "", nil
-	}
-	for _, known := range routing.KnownProviders(nil) {
-		if routing.ProviderID(agentID) == known {
-			return known, nil
-		}
-	}
-	reader, ok := s.sourceProfile.(sourceProviderReader)
-	if !ok {
-		return "", fmt.Errorf("source profile reader cannot resolve provider %s", agentID)
-	}
-	agent, err := reader.GetAgent(ctx, agentID)
-	if err != nil {
-		return "", fmt.Errorf("look up provider %s: %w", agentID, err)
-	}
-	if agent == nil || strings.TrimSpace(agent.Name) == "" {
-		return "", fmt.Errorf("provider %s has no logical name", agentID)
-	}
-	providerID := routing.ProviderID(strings.TrimSpace(agent.Name))
-	for _, known := range routing.KnownProviders(nil) {
-		if providerID == known {
-			return providerID, nil
-		}
-	}
-	return "", fmt.Errorf("provider %s resolves to unsupported provider %q", agentID, providerID)
-}
-
-func applyTierProfileSeed(profile *routing.ProviderProfile, tier routing.Tier, model, profileID string) {
-	switch tier {
-	case routing.TierFrontier:
-		profile.TierMap.Frontier = model
-		profile.ExecutionProfileIDs.Frontier = profileID
-	case routing.TierEconomy:
-		profile.TierMap.Economy = model
-		profile.ExecutionProfileIDs.Economy = profileID
-	default:
-		profile.TierMap.Balanced = model
-		profile.ExecutionProfileIDs.Balanced = profileID
-	}
-}
-
-func providerInOrder(order []routing.ProviderID, providerID routing.ProviderID) bool {
-	for _, existing := range order {
-		if existing == providerID {
-			return true
-		}
-	}
-	return false
-}
-
-// writeAgentInheritMarkers stamps explicit routing.tier_source = inherit
-// and provider_order_source = inherit onto the CEO agent's settings JSON.
-// The values are literal "inherit" strings (the resolver/validator treat
-// any non-"override" value as inherit) so the routing UI can show the
-// agent's inheritance state without inferring from a missing key.
-func (s *OnboardingService) writeAgentInheritMarkers(
-	ctx context.Context, agentID string,
-) error {
-	overrides := routing.AgentOverrides{
-		ProviderOrderSource: "inherit",
-		TierSource:          "inherit",
-	}
-	settings, err := routing.WriteAgentOverrides("", overrides)
-	if err != nil {
-		return fmt.Errorf("marshal overrides: %w", err)
-	}
-	return s.repo.UpdateAgentSettings(ctx, agentID, settings)
 }
 
 // installCoordinatorRoutine triggers the default coordinator-heartbeat

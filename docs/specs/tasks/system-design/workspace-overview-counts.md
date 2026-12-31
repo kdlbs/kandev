@@ -31,7 +31,7 @@ This read supplies waiting-input counts for the picker in #5682.
 ## Entry points
 
 Register `GET /api/v1/workspaces/overview/counts` alongside the ordinary workspace
-routes in `internal/task/handlers`. Register it and the existing per-workspace overview task read in both Integrated Control flag states, with the existing browser authorization middleware. Both values of `features.office` use the same handlers.
+routes in `internal/task/handlers`. Register it and the existing per-workspace overview task read at every Coordinator level, with the existing browser authorization middleware. Both values of `features.office` use the same handlers.
 The handler uses the normal workspace HTTP authentication. When authentication
 is enabled, it requires a browser session cookie. It refuses requests with an
 `Authorization` header in both modes. Auth-disabled local installs use the
@@ -104,7 +104,7 @@ before it feeds Workspace overview.
 
 ## Running task counts in navigation
 
-Expose a separate browser-only GET /api/v1/workspaces/running-task-counts through the ordinary route assembly. Reuse the overview browser authorization middleware, complete workspace access resolver, batched reads, deadline and no-store response. Keep waiting-count routes gated by Integrated Control. Return workspace_id, status and running_tasks for ready rows. Do not send task identities.
+Expose a separate browser-only GET /api/v1/workspaces/running-task-counts through the ordinary route assembly. Reuse the overview browser authorization middleware, complete workspace access resolver, batched reads, deadline and no-store response. Preserve existing native authorization for shared wait reads. Integrated dashboard navigation follows Coordinator. Return workspace_id, status and running_tasks for ready rows. Do not send task identities.
 
 Group tasks by accessible workspace ID with an EXISTS subquery on task_sessions.task_id and RUNNING state. Apply the ordinary navigation visibility scope for archived, ephemeral and automation-origin tasks. A second running session leaves the count unchanged. A missing group in a successful batch yields zero.
 

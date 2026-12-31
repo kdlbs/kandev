@@ -7,31 +7,38 @@ requirements:
 
 # Background Work Liveness System Design
 
+## Withdrawal boundary
+
+Order 06 of the runtime control rollout withdrew the Claude foreground-handoff
+experiment. The tracker remains for subagent counts, job inspection and
+generation accounting, while public activity and prompt admission always use
+the coarse RUNNING rule. A background event alone cannot release the queue.
+Complete snapshot omission, reconnect and stale-event handling remain.
+
 ## Purpose and boundaries
 
 The Platform system owns the public session-activity projection because it
 combines the durable session lifecycle with process-local activity accounting.
 This design covers backend serialization, complete session-list snapshots,
 partial WebSocket events, client reconciliation, and restart recovery. It does
-not change background-work detection, prompt admission, agent resumption, the
-Claude experiment, or status-component layout and copy.
+not change background-work detection, agent resumption, or status-component
+layout and copy.
 
 ## Requirement mapping
 
 | Requirement | Design sections |
 | --- | --- |
 | `AC-PLATFORM-BACKGROUND-WORK-LIVENESS-001.1` to `.3` | [Backend activity authority](#backend-activity-authority), [Client update classes](#client-update-classes) |
-| `AC-PLATFORM-BACKGROUND-WORK-LIVENESS-001.7` and `.8` | [Backend activity authority](#backend-activity-authority), [Concurrent refresh and event ordering](#concurrent-refresh-and-event-ordering) |
+| `AC-PLATFORM-BACKGROUND-WORK-LIVENESS-001.6` to `.8` | [Backend activity authority](#backend-activity-authority), [Concurrent refresh and event ordering](#concurrent-refresh-and-event-ordering) |
 | `AC-PLATFORM-BACKGROUND-WORK-LIVENESS-001.9` | [Restart recovery](#restart-recovery), [Concurrent refresh and event ordering](#concurrent-refresh-and-event-ordering) |
 
 ## Backend activity authority
 
-The orchestrator's process-local tracker remains the authority for the current
-public `foreground_activity` value. Session DTO enrichment combines that value
-with the durable coarse state and the Claude experiment policy. A `RUNNING`
-session exposes `generating` by default. An eligible Claude session can expose
-`background`. When no public activity applies, the session DTO omits
-`foreground_activity` through its existing `omitempty` contract.
+The orchestrator's process-local tracker remains internal accounting evidence;
+the public `foreground_activity` projection follows the durable coarse state.
+A `RUNNING` session exposes `generating`. When no public activity applies, the
+session DTO omits `foreground_activity` through its existing `omitempty`
+contract.
 
 The omission is meaningful in a complete session record. It means that the
 backend has no public activity for that session at the instant it built the
@@ -55,8 +62,8 @@ action normalizes an omitted activity field to the client clear value before
 it merges the complete record.
 
 The activity projection reconciled as one unit consists of
-`foreground_activity`, `active_subagent_count`, and `supports_steering` because
-one activity event publishes all three fields from the same runtime snapshot.
+`foreground_activity` and `active_subagent_count`. Legacy `supports_steering`
+stays false or omitted.
 
 ## Concurrent refresh and event ordering
 
@@ -84,18 +91,16 @@ unguarded asynchronous call shape; synchronous tests and utilities must also
 state their boundary explicitly. Removing a session also removes its client
 activity epoch.
 
-This ordering rule protects the opt-in Claude background tier while allowing a
+This ordering rule protects a newer activity event while allowing a
 post-restart snapshot to clear activity retained from the previous process.
 
 ## Restart recovery
 
 Background-work accounting is not persisted. After backend restart, a settled
-session record normally omits `foreground_activity`, even if the browser still
-holds `background` from the old process. The reconnect and foreground-refresh
-paths already fetch the complete task-session list. The authoritative merge
-uses the omission to clear the old projection. The coarse
-`WAITING_FOR_INPUT` state then renders as ready for input rather than as active
-background work.
+session record omits `foreground_activity`. The reconnect and
+foreground-refresh paths already fetch the complete task-session list. The
+authoritative merge uses the omission to clear any stale activity projection.
+The coarse `WAITING_FOR_INPUT` state then renders as ready for input.
 
 The resume command and the `Resumed agent` transcript row report process
 reconnection only. They do not establish a foreground model turn and do not
