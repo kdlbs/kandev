@@ -739,9 +739,15 @@ export interface PluginDataOpenTask extends PluginDataTask {
   activity: PluginDataActivity;
 }
 
+export interface PluginDataOpenStep {
+  name: string;
+  order: number;
+}
+
 export interface PluginDataOpenTasks {
   items: readonly PluginDataOpenTask[];
   total: number;
+  steps?: readonly PluginDataOpenStep[];
 }
 
 export interface PluginDataOpenTasksResource extends PluginDataResource<PluginDataOpenTasks> {

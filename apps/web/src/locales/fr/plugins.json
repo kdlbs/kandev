@@ -450,5 +450,6 @@
   "chatCardApprovalText": "Cette carte peut lire les tâches que vous voyez dans cet espace de travail.",
   "chatCardAllow": "Autoriser",
   "chatCardNotNow": "Pas maintenant",
-  "chatCardOpenLarger": "Ouvrir en grand"
+  "chatCardOpenLarger": "Ouvrir en grand",
+  "tasksFrameNoTasks": "Aucune tâche"
 }
