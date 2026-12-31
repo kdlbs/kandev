@@ -110,7 +110,7 @@ func (r dataRequest) workflowTasks(ctx context.Context, workflowID string) ([]*m
 }
 
 func (c *Controller) dataTasks(ctx *gin.Context) {
-	if ctx.Query("view") == "open" {
+	if ctx.Query("view") == dataViewOpen {
 		c.dataOpenTasks(ctx)
 		return
 	}

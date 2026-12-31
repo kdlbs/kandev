@@ -49,6 +49,8 @@ type CardVersion struct {
 	DraftRevision int64  `json:"draft"`
 	Title         string `json:"title"`
 	Digest        string `json:"digest"`
+	// Data is what the checked recipe reads beyond the baseline.
+	Data string `json:"data,omitempty"`
 }
 
 type cardPending struct {
@@ -85,6 +87,8 @@ type cardRecord struct {
 	Pending  *cardPending  `json:"pending,omitempty"`
 	Last     *CardOutcome  `json:"last,omitempty"`
 	Receipts []cardReceipt `json:"receipts,omitempty"`
+	// Approvals outlives Undo, so returning to a card does not ask again.
+	Approvals []cardApproval `json:"approvals,omitempty"`
 }
 
 func cardOwnerOf(author Author) draftOwner {

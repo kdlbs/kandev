@@ -33,6 +33,9 @@ const (
 	dataResultOK = "ok"
 
 	dataSelectedAgentPath = "/selected-agent"
+	dataTasksPath         = "/tasks"
+	dataOpenTargetPath    = "/open-target"
+	dataViewOpen          = "open"
 )
 
 // DataViewSource is the part of the task service the browser data endpoints
@@ -61,9 +64,9 @@ type dataStatus struct {
 func registerDataViewRoutes(api *gin.RouterGroup, ctrl *Controller) {
 	group := api.Group("/:id/data/v1")
 	group.GET(dataSelectedAgentPath, ctrl.dataSelectedAgent)
-	group.GET("/tasks", ctrl.dataTasks)
+	group.GET(dataTasksPath, ctrl.dataTasks)
 	group.GET("/sessions", ctrl.dataSessions)
-	group.GET("/open-target", ctrl.dataOpenTarget)
+	group.GET(dataOpenTargetPath, ctrl.dataOpenTarget)
 }
 
 // dataRequest is one authorized data read.
@@ -130,17 +133,24 @@ func canReadAll(capabilities manifest.Capabilities, resources []string) bool {
 	return true
 }
 
-// cardMayRead is the whole baseline of a chat card: the viewer's selected chat
-// status, and nothing that lists or opens tasks or sessions.
+// cardMayRead is everything a chat card can read: the viewer's selected chat
+// status, and, for a card the viewer allowed to read tasks, the open task list
+// and the check that gates opening one of those tasks. Nothing else.
 func (c *Controller) cardMayRead(ctx *gin.Context, request dataRequest, resources []string) bool {
-	if c.svc.cards == nil || !strings.HasSuffix(ctx.FullPath(), dataSelectedAgentPath) ||
-		len(resources) != 1 || resources[0] != dataResourceSessions ||
-		request.synthetic && !c.svc.cardsLocalAllowed {
+	if c.svc.cards == nil || request.synthetic && !c.svc.cardsLocalAllowed {
 		return false
 	}
-	return c.svc.cards.Serves(Author{
-		UserID: request.userID, Synthetic: request.synthetic, WorkspaceID: request.workspaceID,
-	}, request.pluginID)
+	viewer := Author{UserID: request.userID, Synthetic: request.synthetic, WorkspaceID: request.workspaceID}
+	path := ctx.FullPath()
+	switch {
+	case strings.HasSuffix(path, dataSelectedAgentPath):
+		return len(resources) == 1 && resources[0] == dataResourceSessions &&
+			c.svc.cards.Serves(viewer, request.pluginID)
+	case strings.HasSuffix(path, dataTasksPath) && ctx.Query("view") == dataViewOpen,
+		strings.HasSuffix(path, dataOpenTargetPath) && ctx.Query("session_id") == "":
+		return c.svc.cards.Reads(viewer, request.pluginID, cardDataTasks)
+	}
+	return false
 }
 
 func dataFail(ctx *gin.Context, status int, code string) {

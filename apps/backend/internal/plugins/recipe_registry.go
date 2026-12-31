@@ -45,6 +45,9 @@ type recipeSpec struct {
 	missingFrameCode    string
 	missingFrameMessage string
 	moduleTemplate      string
+	// data is what a view of this recipe reads beyond the selected chat
+	// status. A card needs the person's approval for it.
+	data string
 }
 
 var recipeRegistry = map[string]recipeSpec{
@@ -67,6 +70,7 @@ var recipeRegistry = map[string]recipeSpec{
 		missingFrameCode:    "missing_tasks_frame",
 		missingFrameMessage: "The view must render TasksFrame",
 		moduleTemplate:      recipeTasksModuleTemplate,
+		data:                cardDataTasks,
 	},
 }
 
