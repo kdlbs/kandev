@@ -163,6 +163,8 @@ merge revision, workflow ID/path, run, attempt and jobs. Check expected
 definition and required job inventory against trusted policy; changed
 workflow files need review unless a person opened the PR from a repository
 branch alone at that head. A change request from any commit blocks.
+Page attempt jobs 50 at a time; require all pages. Retry 502,
+503 and 504 at most twice with waits. Other errors and incomplete lists block.
 REST run and job `head_sha` identify the immutable PR source head; a successful
 workflow step records the actual tested `github.sha` and must match the live
 merge revision. Verify every declared reusable-workflow definition, including

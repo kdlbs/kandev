@@ -1691,13 +1691,98 @@ class FullCiGateTests(unittest.TestCase):
 
         def request(method, path, params):
             self.assertEqual(method, "GET")
-            self.assertEqual(params, {"per_page": 100, "page": 1})
+            self.assertEqual(params, {"per_page": 50, "page": 1})
             paths = {f"/repos/kdlbs/kandev/actions/runs/30/attempts/{n}/jobs": n for n in attempts}
             rows = attempts[paths[path]]
             return {"total_count": len(rows), "jobs": rows}
 
         api.request = request
         self.assertEqual(api.list_jobs({"id": 30, "run_attempt": 2}), [marker, latest])
+
+    def test_job_history_uses_50_item_pages_until_the_reported_count_is_complete(self):
+        api = MODULE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")
+        rows = [job(f"Job {index}") for index in range(65)]
+        requests = []
+
+        def request(method, path, params):
+            requests.append((method, path, params))
+            start = (params["page"] - 1) * params["per_page"]
+            return {"total_count": len(rows), "jobs": rows[start : start + params["per_page"]]}
+
+        api.request = request
+
+        result = api.list_jobs({"id": 30, "run_attempt": 1})
+
+        self.assertEqual(len(result), 65)
+        self.assertEqual(
+            [request[2] for request in requests],
+            [{"per_page": 50, "page": 1}, {"per_page": 50, "page": 2}],
+        )
+
+    def test_job_history_retries_only_transient_server_errors_with_bounded_waits(self):
+        for status_code in (502, 503, 504):
+            with self.subTest(status_code=status_code):
+                api = MODULE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")
+                response = {"total_count": 1, "jobs": [job("Backend")]}
+                requests = []
+
+                def request(method, path, params):
+                    requests.append(params)
+                    if len(requests) == 1:
+                        raise MODULE.GitHubHttpError(status_code, method, path, "temporary")
+                    return response
+
+                api.request = request
+                with patch.object(MODULE.time, "sleep") as sleep:
+                    self.assertEqual(api.list_jobs({"id": 30, "run_attempt": 1}), response["jobs"])
+
+                self.assertEqual(requests, [{"per_page": 50, "page": 1}] * 2)
+                sleep.assert_called_once_with(1)
+
+    def test_job_history_does_not_retry_other_http_errors(self):
+        api = MODULE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")
+        requests = []
+
+        def request(method, path, params):
+            requests.append(params)
+            raise MODULE.GitHubHttpError(500, method, path, "server error")
+
+        api.request = request
+        with patch.object(MODULE.time, "sleep") as sleep:
+            with self.assertRaises(MODULE.GitHubHttpError):
+                api.list_jobs({"id": 30, "run_attempt": 1})
+
+        self.assertEqual(requests, [{"per_page": 50, "page": 1}])
+        sleep.assert_not_called()
+
+    def test_job_history_stops_after_the_bounded_transient_error_retries(self):
+        api = MODULE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")
+        requests = []
+
+        def request(method, path, params):
+            requests.append(params)
+            raise MODULE.GitHubHttpError(503, method, path, "temporary")
+
+        api.request = request
+        with patch.object(MODULE.time, "sleep") as sleep:
+            with self.assertRaises(MODULE.GitHubHttpError):
+                api.list_jobs({"id": 30, "run_attempt": 1})
+
+        self.assertEqual(requests, [{"per_page": 50, "page": 1}] * 3)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1, 2])
+
+    def test_job_history_rejects_an_incomplete_page_sequence(self):
+        api = MODULE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")
+        rows = [job(f"Job {index}") for index in range(50)]
+
+        def request(_method, _path, params):
+            if params["page"] == 1:
+                return {"total_count": 51, "jobs": rows}
+            return {"total_count": 51, "jobs": []}
+
+        api.request = request
+        with self.assertRaisesRegex(MODULE.GateError, "incomplete pages"):
+            api.list_jobs({"id": 30, "run_attempt": 1})
 
     def test_pull_request_review_history_uses_the_expected_repository_endpoint(self):
         api = MODULE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")
