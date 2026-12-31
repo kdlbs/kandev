@@ -1,0 +1,171 @@
+type AgentState =
+  | "CREATED"
+  | "STARTING"
+  | "RUNNING"
+  | "IDLE"
+  | "WAITING_FOR_INPUT"
+  | "COMPLETED"
+  | "FAILED"
+  | "CANCELLED"
+  | "UNKNOWN";
+
+interface AgentStatus {
+  readonly agentLabel: string;
+  readonly state: AgentState;
+  readonly stateLabel: string;
+}
+
+interface ViewProps {
+  openChat: () => void;
+}
+
+interface CardProps {
+  children?: React.ReactNode;
+  size?: "default" | "sm";
+}
+
+interface BadgeProps {
+  children?: React.ReactNode;
+  variant?: "default" | "secondary" | "destructive" | "outline" | "ghost" | "link";
+}
+
+interface ActionProps {
+  label: string;
+  text?: string;
+  badge?: string;
+  tone?: "neutral" | "success" | "warning" | "danger";
+  disabled?: boolean;
+  busy?: boolean;
+  tooltip?: string;
+  onClick?: () => void;
+}
+
+interface ButtonProps {
+  children?: React.ReactNode;
+  variant?: "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
+  size?: "default" | "xs" | "sm" | "lg" | "icon";
+  type?: "button" | "submit" | "reset";
+  disabled?: boolean;
+  onClick?: () => void;
+}
+
+interface RowProps {
+  children?: React.ReactNode;
+}
+
+declare function Card(props: CardProps): React.ReactElement;
+declare function CardHeader(props: { children?: React.ReactNode }): React.ReactElement;
+declare function CardTitle(props: { children?: React.ReactNode }): React.ReactElement;
+declare function CardContent(props: { children?: React.ReactNode }): React.ReactElement;
+declare function Badge(props: BadgeProps): React.ReactElement;
+declare function Action(props: ActionProps): React.ReactElement;
+declare function Button(props: ButtonProps): React.ReactElement;
+declare function Row(props: RowProps): React.ReactElement;
+
+declare function StatusFrame(props: {
+  children: (status: AgentStatus) => React.ReactElement | null;
+}): React.ReactElement;
+
+type TaskRowData = {
+  readonly id: string;
+  readonly title: string;
+  readonly stateLabel: string;
+  readonly workflowName: string;
+  readonly stepName: string;
+  readonly stepOrder: number;
+  readonly activityLabel: string;
+  readonly updatedAt: string;
+};
+
+type TaskStep = {
+  readonly name: string;
+  readonly order: number;
+  readonly tasks: readonly TaskRowData[];
+};
+
+declare function TasksFrame(props: {
+  children: (view: {
+    readonly tasks: readonly TaskRowData[];
+    readonly steps: readonly TaskStep[];
+    openTask: (id: string) => void;
+  }) => React.ReactElement | null;
+}): React.ReactElement;
+
+declare function TaskList(props: { children?: React.ReactNode }): React.ReactElement;
+declare function TaskRow(props: {
+  task: TaskRowData;
+  onOpen?: (id: string) => void;
+  children?: React.ReactNode;
+}): React.ReactElement;
+declare function Columns(props: { children?: React.ReactNode }): React.ReactElement;
+declare function Column(props: {
+  title: string;
+  count?: number;
+  children?: React.ReactNode;
+}): React.ReactElement;
+
+declare function useState<T>(initial: T): [T, (next: T | ((previous: T) => T)) => void];
+
+type SaveState = {
+  readonly loading: boolean;
+  readonly saving: boolean;
+  readonly error: string;
+};
+
+declare function useSaved<T>(
+  key: string,
+  initial: T,
+): [T, (next: T | ((previous: T) => T)) => void, SaveState];
+
+type TaskAction<I> = {
+  run: (input: I) => Promise<boolean>;
+  readonly pending: boolean;
+  readonly error: string;
+  readonly done: boolean;
+};
+
+declare function useCreateTask(): TaskAction<{
+  title: string;
+  prompt?: string;
+  workflow?: string;
+  step?: string;
+}>;
+declare function useMoveTask(): TaskAction<{ taskId: string; step: string }>;
+declare function useWorkflows(): {
+  readonly loading: boolean;
+  readonly error: string;
+  readonly workflows: readonly {
+    readonly name: string;
+    readonly steps: readonly string[];
+  }[];
+};
+
+declare function Form(props: { onSubmit: () => void; children?: React.ReactNode }): React.ReactElement;
+declare function Input(props: {
+  label: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  type?: "text" | "number";
+  placeholder?: string;
+}): React.ReactElement;
+declare function Textarea(props: {
+  label: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  placeholder?: string;
+}): React.ReactElement;
+declare function Checkbox(props: {
+  label: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}): React.ReactElement;
+declare function Select(props: {
+  label: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  options: readonly { value: string; label: string }[];
+}): React.ReactElement;
+declare function Progress(props: { label: string; value: number; max: number }): React.ReactElement;
+declare function EmptyState(props: { title: string; description?: string }): React.ReactElement;
+declare function ListItem(props: { children?: React.ReactNode }): React.ReactElement;
+declare function Stack(props: { children?: React.ReactNode }): React.ReactElement;

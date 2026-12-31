@@ -41,6 +41,6 @@ func (s *DraftStore) Candidate(author Author, id string, revision int64, digest 
 	}
 	return DraftCandidate{
 		ID: record.ID, Revision: revision, Title: record.Title, Digest: digest, Module: module,
-		Data: spec.data,
+		Data: check.Data,
 	}, nil
 }
