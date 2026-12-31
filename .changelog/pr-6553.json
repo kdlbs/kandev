@@ -1,4 +1,4 @@
 {
   "schemaVersion": 2,
-  "summary": "Workflow reattachment now retains the session model selection after backend restarts, MCP updates, and Cursor MCP recovery."
+  "summary": "Your sessions keep the model you chose when Kandev reconnects a running agent, for example after a backend restart. Previously, a session could silently switch to the provider's default model."
 }

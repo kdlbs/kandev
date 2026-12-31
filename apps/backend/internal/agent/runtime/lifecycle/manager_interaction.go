@@ -1199,6 +1199,9 @@ func sessionModelStateFromClient(client *agentctlclient.Client) (*CachedModelSta
 	return cached, true
 }
 
+// newestSessionModelState prefers the client's state over the event-driven cache
+// only when it is a later generation of the same native conversation. The caller
+// must already hold the client lease.
 func newestSessionModelState(execution *AgentExecution, client *agentctlclient.Client) *CachedModelState {
 	if execution == nil {
 		return nil

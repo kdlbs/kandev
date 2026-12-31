@@ -341,8 +341,10 @@ func TestApplyPendingSessionMCPUsesReattachedModelCatalog(t *testing.T) {
 	execution.setSessionInitialized(true)
 	require.NoError(t, mgr.executionStore.Add(execution))
 
+	eventBus := trackSessionWarnings(mgr)
 	require.NoError(t, mgr.applyPendingSessionMCP(ctx, execution.SessionID))
 	require.Equal(t, []string{"opus"}, mock.getSetModelIDs())
+	requireNoModelSelectionWarning(t, eventBus)
 }
 
 func TestApplyPendingSessionMCPFailurePreservesAppliedRevision(t *testing.T) {

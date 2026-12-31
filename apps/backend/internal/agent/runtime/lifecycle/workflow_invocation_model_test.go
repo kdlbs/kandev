@@ -52,6 +52,17 @@ func TestSetWorkflowInvocationIDKeepsModelSelectedBeforeItsEvent(t *testing.T) {
 
 	require.NoError(t, mgr.SetWorkflowInvocationID(ctx, execution.ID, "turn-model"))
 	require.Equal(t, []string{"opus", "opus"}, mock.getSetModelIDs())
+
+	// The event queued before the first bind now replaces the newer cached state.
+	execution.SetModelState(cachedModelStateFromStream(initialState))
+	mock.mu.Lock()
+	mock.setModelResult.ModelState = workflowModelState("acp-session-1", "opus", 6)
+	mock.resumeModelState = workflowModelState("acp-session-1", "default", 5)
+	mock.mu.Unlock()
+	_, err = client.SetModelWithResult(ctx, "opus")
+	require.NoError(t, err)
+	require.NoError(t, mgr.SetWorkflowInvocationID(ctx, execution.ID, "turn-after-stale-event"))
+	require.Equal(t, []string{"opus", "opus", "opus", "opus"}, mock.getSetModelIDs())
 }
 
 // @covers AC-TASKS-WORKFLOW-SESSION-SETTINGS-001.4
@@ -78,8 +89,10 @@ func TestSetWorkflowInvocationIDAfterReadoptionUsesReattachedModelCatalog(t *tes
 			_, err := execution.currentAgentCtlClient().Initialize(ctx, "kandev", "1")
 			require.NoError(t, err)
 
+			eventBus := trackSessionWarnings(mgr)
 			require.NoError(t, mgr.SetWorkflowInvocationID(ctx, execution.ID, "turn-readopted-model"))
 			require.Equal(t, []string{"opus"}, mock.getSetModelIDs())
+			requireNoModelSelectionWarning(t, eventBus)
 			require.Equal(t, "turn-readopted-model", execution.workflowInvocationAttachedID())
 		})
 	}
@@ -194,6 +207,19 @@ func TestSetWorkflowInvocationIDWithWaitingClientReplacement(t *testing.T) {
 		t.Fatal("client replacement writer did not acquire the released lease")
 	}
 	require.Equal(t, "turn-lock-order", execution.workflowInvocationAttachedID())
+}
+
+func trackSessionWarnings(mgr *Manager) *MockEventBusWithTracking {
+	eventBus := &MockEventBusWithTracking{}
+	mgr.sessionManager.eventPublisher = NewEventPublisher(eventBus, mgr.logger)
+	return eventBus
+}
+
+func requireNoModelSelectionWarning(t *testing.T, eventBus *MockEventBusWithTracking) {
+	t.Helper()
+	for _, event := range eventBus.getStreamEvents() {
+		require.NotEqual(t, streams.EventTypeSessionModelSelectionWarning, event.Data.Type)
+	}
 }
 
 func workflowModelState(sessionID, modelID string, generation uint64) *streams.SessionModelState {
