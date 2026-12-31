@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kandev/kandev/internal/plugins"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -40,19 +41,27 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	}
 	create := with.mcpServer.ListTools()["create_home_card_kandev"]
 	for _, want := range []string{
-		"status recipe", "located errors", "apply_home_card_kandev", "open Kandev window", "StatusFrame",
-		"Card", "CardHeader", "CardTitle", "CardContent", "Badge", "Action", "Button", "Row", "imports", "style", "className",
+		"status recipe", "tasks recipe", "read-only", "open tasks", "located errors", "apply_home_card_kandev", "open Kandev window",
+		"StatusFrame", "TasksFrame", "TaskList", "TaskRow", "Columns", "Column", "Card", "CardHeader",
+		"CardTitle", "CardContent", "Badge", "Action", "Button", "Row", "imports", "style", "className",
 	} {
 		assert.Contains(t, create.Tool.Description, want)
 	}
 	assert.NotContains(t, create.Tool.Description, "Nothing goes live")
 	check := with.mcpServer.ListTools()["check_home_card_kandev"]
-	for _, want := range []string{"status recipe", "located errors", "apply_home_card_kandev", "open Kandev window", "style", "className"} {
+	for _, want := range []string{
+		"status recipe", "tasks recipe", "read-only", "open tasks", "located errors", "apply_home_card_kandev", "open Kandev window",
+		"StatusFrame", "TasksFrame", "TaskList", "TaskRow", "Columns", "Column", "style", "className",
+		plugins.TasksBoardExampleSource,
+	} {
 		assert.Contains(t, check.Tool.Description, want)
 	}
+	recipeProperty, ok := toolInputProperties(t, with, "create_home_card_kandev")["recipe"].(map[string]interface{})
+	require.True(t, ok)
+	assert.Contains(t, recipeProperty["description"], "status or tasks")
 	assert.NotContains(t, check.Tool.Description, "Nothing goes live")
 	apply := with.mcpServer.ListTools()["apply_home_card_kandev"]
-	for _, want := range []string{"pending", "open Kandev window", "list_home_cards_kandev", "rename", "check", "apply"} {
+	for _, want := range []string{"pending", "open Kandev window", "list_home_cards_kandev", "rename", "check", "apply", "Allow", "declined"} {
 		assert.Contains(t, apply.Tool.Description, want)
 	}
 	rollback := with.mcpServer.ListTools()["undo_home_card_kandev"]

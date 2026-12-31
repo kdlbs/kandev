@@ -5,6 +5,9 @@
  */
 import type { StoreApi } from "zustand";
 import type {
+  PluginDataOpenTask,
+  PluginDataOpenTasks,
+  PluginDataOpenTasksResource,
   PluginDataPage,
   PluginDataResource,
   PluginDataResult,
@@ -27,12 +30,16 @@ type ResourceConfig<T> = {
   key: (state: AppState) => string | null;
   hint: (state: AppState) => string;
   load: (signal: AbortSignal) => Promise<T>;
+  onKeyChange?: (key: string | null) => void;
 };
 
 type InFlight = { controller: AbortController; promise: Promise<void> };
 
 const LOADING: PluginDataSnapshot<never> = { kind: "loading" };
 const CONNECTED = "connected";
+const OPEN_TASKS_PAGE = 50;
+const OPEN_TASKS_MAX = 200;
+const EMPTY_OPEN_TASKS: PluginDataOpenTasks = { items: [], total: 0 };
 
 /**
  * The viewer's explicit ordinary chat in the active workspace: an active
@@ -136,6 +143,30 @@ async function fetchSessions(
   return body.value ?? { items: [] };
 }
 
+async function fetchOpenTasks(
+  pluginId: string,
+  workspaceId: string,
+  limit: number,
+  signal: AbortSignal,
+): Promise<PluginDataOpenTasks> {
+  const url = dataUrl(pluginId, "tasks", {
+    workspace_id: workspaceId,
+    view: "open",
+    limit: String(limit),
+  });
+  const body = await fetchJson<{ value: PluginDataOpenTasks | null }>(url, {
+    cache: "no-store",
+    init: { signal },
+  });
+  const value = body.value;
+  if (!value) return EMPTY_OPEN_TASKS;
+  return {
+    items: (value.items ?? []) as readonly PluginDataOpenTask[],
+    total: value.total ?? 0,
+    ...(Array.isArray(value.steps) ? { steps: value.steps } : {}),
+  };
+}
+
 type KanbanTask = AppState["kanban"]["tasks"][number];
 type StoredSession = AppState["taskSessions"]["items"][string];
 
@@ -187,6 +218,20 @@ function taskSessionsHint(state: AppState, taskId: string): string {
   );
   const listed = state.taskSessionsByTask.itemsByTaskId[taskId] ?? [];
   return `${sessionFingerprint(fromItems)}||${sessionFingerprint(listed)}`;
+}
+
+function openTaskSessionFingerprint(sessions: readonly StoredSession[]): string {
+  return sessions
+    .map((session) => [session.id, session.task_id, session.state].join(":"))
+    .sort()
+    .join("|");
+}
+
+function openTasksHint(state: AppState): string {
+  const workspaceId = state.workspaces.activeId;
+  if (!workspaceId) return "";
+  const revision = state.sidebarArchivedTasks?.revisionByWorkspaceId?.[workspaceId] ?? 0;
+  return `${revision}|${openTaskSessionFingerprint(Object.values(state.taskSessions?.items ?? {}))}`;
 }
 
 /**
@@ -295,6 +340,7 @@ class DataResource<T> implements PluginDataResource<T> {
 
   private handleKeyChange(key: string | null): void {
     this.invalidate();
+    this.config.onKeyChange?.(key);
     if (key === null) {
       this.setSnapshot({ kind: "ready", value: this.config.empty() });
       return;
@@ -377,8 +423,50 @@ class DataResource<T> implements PluginDataResource<T> {
 
 type Disposable = { dispose(): void };
 
+class OpenTasksHandle implements PluginDataOpenTasksResource, Disposable {
+  private limit = OPEN_TASKS_PAGE;
+  private disposed = false;
+  private readonly inner: DataResource<PluginDataOpenTasks>;
+
+  constructor(pluginId: string, storeApi: StoreApi<AppState>) {
+    this.inner = new DataResource(storeApi, {
+      empty: () => EMPTY_OPEN_TASKS,
+      key: (state) => state.workspaces.activeId,
+      hint: openTasksHint,
+      onKeyChange: () => {
+        this.limit = OPEN_TASKS_PAGE;
+      },
+      load: async (signal) => {
+        const workspaceId = storeApi.getState().workspaces.activeId;
+        if (!workspaceId) return EMPTY_OPEN_TASKS;
+        return fetchOpenTasks(pluginId, workspaceId, this.limit, signal);
+      },
+    });
+  }
+
+  readonly getSnapshot = (): PluginDataSnapshot<PluginDataOpenTasks> => this.inner.getSnapshot();
+
+  readonly subscribe = (onChange: () => void): (() => void) => this.inner.subscribe(onChange);
+
+  readonly refetch = (): Promise<void> => this.inner.refetch();
+
+  readonly loadMore = async (): Promise<void> => {
+    if (this.disposed) return;
+    const next = Math.min(this.limit + OPEN_TASKS_PAGE, OPEN_TASKS_MAX);
+    if (next === this.limit) return;
+    this.limit = next;
+    await this.inner.refetch();
+  };
+
+  dispose(): void {
+    this.disposed = true;
+    this.inner.dispose();
+  }
+}
+
 class PluginDataRuntime {
   private readonly selected: DataResource<PluginDataStatus | null>;
+  private openTasksResource: OpenTasksHandle | null = null;
   private readonly resources = new Set<Disposable>();
   private readonly taskResources = new Map<string, DataResource<PluginDataPage<PluginDataTask>>>();
   private readonly sessionResources = new Map<
@@ -412,6 +500,13 @@ class PluginDataRuntime {
   }
 
   readonly selectedAgent = (): PluginDataResource<PluginDataStatus | null> => this.selected;
+
+  readonly openTasks = (): PluginDataOpenTasksResource => {
+    if (!this.openTasksResource) {
+      this.openTasksResource = this.track(new OpenTasksHandle(this.pluginId, this.storeApi));
+    }
+    return this.openTasksResource;
+  };
 
   readonly tasks = (
     workflowId: string,
@@ -507,6 +602,7 @@ class PluginDataRuntime {
     this.disposed = true;
     for (const resource of this.resources) resource.dispose();
     this.resources.clear();
+    this.openTasksResource = null;
     this.taskResources.clear();
     this.sessionResources.clear();
   }
@@ -527,6 +623,7 @@ export function buildPluginDataApi(pluginId: string, storeApi: StoreApi<AppState
     selectedAgent: runtime.selectedAgent,
     tasks: runtime.tasks,
     sessions: runtime.sessions,
+    openTasks: runtime.openTasks,
     openTask: runtime.openTask,
     openChat: runtime.openChat,
   };

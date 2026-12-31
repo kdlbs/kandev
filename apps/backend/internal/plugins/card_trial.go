@@ -19,6 +19,9 @@ func (s *CardStore) Claim(ctx context.Context, viewer Author, session, operation
 	if p == nil || p.Operation != operation || p.Handle != "" || p.Base != record.Revision {
 		return CardClaim{}, cardBusy(record, "this change is not available")
 	}
+	if record.awaitsApproval() {
+		return CardClaim{}, cardNeedsApproval(record)
+	}
 	if p.Kind == CardKindApply {
 		if err := s.requireSolo(ctx); err != nil {
 			return CardClaim{}, s.refuse(record, err)
@@ -66,6 +69,9 @@ func (s *CardStore) Entry(viewer Author, session, operation, handle string) ([]b
 	if err != nil {
 		return nil, err
 	}
+	if record.awaitsApproval() {
+		return nil, cardNeedsApproval(record)
+	}
 	if record.Pending.Read {
 		return nil, cardBusy(record, "this change is not available")
 	}
@@ -98,6 +104,9 @@ func (s *CardStore) Confirm(ctx context.Context, viewer Author, session, operati
 		return CardState{}, err
 	}
 	p := record.Pending
+	if record.awaitsApproval() {
+		return CardState{}, cardNeedsApproval(record)
+	}
 	if !p.Read {
 		return CardState{}, cardBusy(record, "this change is not available")
 	}
@@ -153,7 +162,7 @@ func (s *CardStore) Module(viewer Author, digest string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if record.Current == nil || record.Current.Digest != digest {
+	if record.Current == nil || record.Current.Digest != digest || !record.allows(*record.Current) {
 		return nil, ErrDraftNotFound
 	}
 	return s.verifiedModule(record.Owner, digest)

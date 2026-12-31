@@ -72,7 +72,9 @@ describe("RecipeStatusFrame", () => {
       </RecipeStatusFrame>,
     );
 
-    expect(screen.getByRole("alert").textContent).toContain("Status unavailable");
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("Status unavailable");
+    expect(alert.className).not.toContain("text-destructive");
     expect(screen.queryByTestId(STATUS_CHILD_ID)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(refetch).toHaveBeenCalledTimes(1);

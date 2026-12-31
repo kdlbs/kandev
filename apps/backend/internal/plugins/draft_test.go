@@ -15,18 +15,20 @@ import (
 )
 
 type fakeDraftChecker struct {
-	mu     sync.Mutex
-	checks []string
-	fn     func(ctx context.Context, pluginID string, source []byte) (CheckResult, error)
+	mu      sync.Mutex
+	checks  []string
+	recipes []string
+	fn      func(ctx context.Context, pluginID, recipe string, source []byte) (CheckResult, error)
 }
 
-func (f *fakeDraftChecker) Check(ctx context.Context, pluginID string, source []byte) (CheckResult, error) {
+func (f *fakeDraftChecker) Check(ctx context.Context, pluginID, recipe string, source []byte) (CheckResult, error) {
 	f.mu.Lock()
 	f.checks = append(f.checks, string(source))
+	f.recipes = append(f.recipes, recipe)
 	fn := f.fn
 	f.mu.Unlock()
 	if fn != nil {
-		return fn(ctx, pluginID, source)
+		return fn(ctx, pluginID, recipe, source)
 	}
 	module := []byte("module:" + string(source))
 	return CheckResult{
@@ -120,6 +122,52 @@ func TestDraftReplayCreateAfterReopen(t *testing.T) {
 	requireDraftMode(t, filepath.Join(draftsDir, created.ID, "revisions", "1.tsx"), 0o600)
 }
 
+func TestDraftTasksRecipeStarterAndCheck(t *testing.T) {
+	dir := t.TempDir()
+	checker := &fakeDraftChecker{}
+	store := NewDraftStore(dir, checker)
+	author := testDraftAuthor("user-a", false, "ws-1")
+
+	raw, err := store.CreateDraft(context.Background(), author, DraftCreateRequest{
+		RequestID: "create-tasks", Title: "My board", Recipe: "tasks",
+	})
+	require.NoError(t, err)
+	created := raw.(DraftCreateResult)
+	require.Equal(t, "tasks", created.Recipe)
+	require.Equal(t, string(tasksRecipeStarter), created.Source)
+	require.Equal(t, testDigest(tasksRecipeDTS), created.RecipeVersion)
+	require.NotEqual(t, testDigest(statusRecipeDTS), created.RecipeVersion)
+
+	source := strings.Replace(string(tasksRecipeStarter), "MyTasks", "RenamedTasks", 1)
+	checked := mustDraftCheck(t, store, author, "check-tasks", created.ID, 1, "Renamed board", source)
+	require.True(t, checked.OK)
+	require.Equal(t, []string{"tasks"}, checker.recipes)
+	require.Equal(t, []string{source}, checker.checks)
+
+	reopened := NewDraftStore(dir, &fakeDraftChecker{})
+	replayed := mustDraftCreateRecipe(t, reopened, author, "create-tasks", "My board", "tasks")
+	require.Equal(t, created, replayed)
+
+	_, err = store.CreateDraft(context.Background(), author, DraftCreateRequest{
+		RequestID: "create-bad", Title: "Bad", Recipe: "board",
+	})
+	require.ErrorIs(t, err, ErrDraftValidation)
+	require.Contains(t, err.Error(), "recipe must be status or tasks")
+}
+
+func mustDraftCreateRecipe(
+	t *testing.T, store *DraftStore, author Author, requestID, title, recipe string,
+) DraftCreateResult {
+	t.Helper()
+	raw, err := store.CreateDraft(context.Background(), author, DraftCreateRequest{
+		RequestID: requestID, Title: title, Recipe: recipe,
+	})
+	require.NoError(t, err)
+	result, ok := raw.(DraftCreateResult)
+	require.True(t, ok)
+	return result
+}
+
 func requireDraftMode(t *testing.T, path string, want os.FileMode) {
 	t.Helper()
 	info, err := os.Stat(path)
@@ -190,7 +238,7 @@ func TestDraftReplayStaleEditAndFailedCheck(t *testing.T) {
 	require.ErrorAs(t, err, &conflict)
 	require.Equal(t, int64(2), conflict.CurrentRevision)
 
-	checker.fn = func(context.Context, string, []byte) (CheckResult, error) {
+	checker.fn = func(context.Context, string, string, []byte) (CheckResult, error) {
 		return CheckResult{
 			OK: false,
 			Diagnostics: []CheckDiagnostic{{
@@ -227,7 +275,7 @@ func TestDraftReplayConcurrentCheckRace(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
 	checker := &fakeDraftChecker{}
-	checker.fn = func(_ context.Context, _ string, source []byte) (CheckResult, error) {
+	checker.fn = func(_ context.Context, _ string, _ string, source []byte) (CheckResult, error) {
 		if string(source) == "slow-source" {
 			close(started)
 			<-release

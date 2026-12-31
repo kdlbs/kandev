@@ -55,6 +55,8 @@ export default {
     "dist-browser-demo/**",
     "**/test-results/**",
     "**/playwright-report/**",
+    // Byte-exact real compiler output keeps the starter's unused openChat parameter.
+    "e2e/fixtures/chat-plugin-compiler/tasks-starter-view.js",
   ],
   rules: {
     // Explicitly disabled in the ESLint configuration. Oxlint's default

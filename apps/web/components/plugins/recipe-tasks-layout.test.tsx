@@ -1,0 +1,230 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type {
+  PluginDataOpenTask,
+  PluginDataOpenTasks,
+  PluginDataOpenTasksResource,
+  PluginDataSnapshot,
+} from "@kdlbs/plugin-sdk";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { buildHostApi } from "@/lib/plugins/host-api";
+import { createAppStore } from "@/lib/state/store";
+import { TasksFrame } from "./recipe-tasks-frame";
+import { Column, Columns, TaskList, TaskRow, type TaskRowData } from "./recipe-tasks-layout";
+
+vi.mock("@/hooks/use-responsive-breakpoint", () => ({
+  useResponsiveBreakpoint: vi.fn(),
+}));
+
+const responsiveMock = vi.mocked(useResponsiveBreakpoint);
+
+function setViewport(options: { isMobile?: boolean; isFinePointer?: boolean } = {}) {
+  responsiveMock.mockReturnValue({
+    breakpoint: options.isMobile ? "mobile" : "desktop",
+    isMobile: options.isMobile ?? false,
+    isWidePhone: false,
+    isTablet: false,
+    isDesktop: !options.isMobile,
+    isCompactDesktop: false,
+    isFullDesktop: !options.isMobile,
+    isFinePointer: options.isFinePointer ?? true,
+    usesDesktopWorkbench: !options.isMobile,
+  });
+}
+
+const STEP_NAME = "In progress";
+const WAITING_ROOM = "Waiting room";
+const TASK_ONE_TITLE = "Task task-1";
+const UPDATED_AT = "2026-12-01T00:00:00Z";
+type Snapshot = PluginDataSnapshot<PluginDataOpenTasks>;
+
+function makeResource(initial: Snapshot) {
+  const snapshot = initial;
+  const listeners = new Set<() => void>();
+  const refetch = vi.fn(async () => {});
+  const loadMore = vi.fn(async () => {});
+  const resource: PluginDataOpenTasksResource = {
+    getSnapshot: () => snapshot,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    refetch,
+    loadMore,
+  };
+  return { resource, refetch, loadMore };
+}
+
+function openTask(overrides: Partial<PluginDataOpenTask> & { id: string }): PluginDataOpenTask {
+  return {
+    title: `Task ${overrides.id}`,
+    workflowId: "wf-1",
+    stepId: "step-1",
+    version: UPDATED_AT,
+    state: "IN_PROGRESS",
+    stepName: STEP_NAME,
+    stepOrder: 1,
+    activity: "",
+    ...overrides,
+  };
+}
+
+function row(overrides: Partial<TaskRowData> & { id: string }): TaskRowData {
+  return {
+    title: `Task ${overrides.id}`,
+    stateLabel: STEP_NAME,
+    stepName: STEP_NAME,
+    stepOrder: 1,
+    activityLabel: "",
+    updatedAt: UPDATED_AT,
+    ...overrides,
+  };
+}
+
+function classTokens(element: Element): string[] {
+  return element.className.split(/\s+/);
+}
+
+beforeEach(() => {
+  setViewport();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("task list and column surfaces", () => {
+  it("uses divided rows in a narrow TaskList and keeps borders inside board columns", () => {
+    const list = render(
+      <TaskList>
+        <TaskRow task={row({ id: "task-1" })} />
+        <TaskRow task={row({ id: "task-2" })} />
+      </TaskList>,
+    );
+    const listClasses = classTokens(list.container.firstElementChild!);
+    expect(listClasses).toEqual(
+      expect.arrayContaining([
+        "-mx-2",
+        "divide-y",
+        "divide-border",
+        "@min-[30rem]/tasks:gap-1.5",
+        "@min-[30rem]/tasks:divide-y-0",
+      ]),
+    );
+    const rowClasses = classTokens(screen.getByText(TASK_ONE_TITLE).closest("div")!);
+    expect(rowClasses).not.toContain("border");
+    expect(rowClasses).not.toContain("bg-card");
+    expect(rowClasses).not.toContain("px-2.5");
+    expect(rowClasses).toEqual(
+      expect.arrayContaining([
+        "px-2",
+        "rounded-md",
+        "@min-[30rem]/tasks:border",
+        "@min-[30rem]/tasks:bg-card",
+      ]),
+    );
+    cleanup();
+
+    const board = render(
+      <Columns>
+        <Column title="Todo">
+          <TaskRow task={row({ id: "task-1", stepName: "Todo" })} />
+        </Column>
+      </Columns>,
+    );
+    const boardRow = classTokens(board.getByText(TASK_ONE_TITLE).closest("div")!);
+    expect(boardRow).toEqual(
+      expect.arrayContaining(["border", "border-border", "bg-card", "px-2.5", "rounded-md"]),
+    );
+    expect(boardRow).not.toContain("-mx-2");
+    cleanup();
+
+    const nested = render(
+      <Columns>
+        <Column title="Todo">
+          <TaskList>
+            <TaskRow task={row({ id: "task-1", stepName: "Todo" })} />
+          </TaskList>
+        </Column>
+      </Columns>,
+    );
+    const nestedList = classTokens(nested.getByText(TASK_ONE_TITLE).closest("div")!.parentElement!);
+    expect(nestedList).not.toContain("divide-y");
+    expect(nestedList).toContain("gap-1.5");
+  });
+});
+
+describe("task layout touch and props", () => {
+  it("renders rows as buttons only with onOpen and hides step names inside a Column", () => {
+    const onOpen = vi.fn();
+    const standalone = render(<TaskRow task={row({ id: "task-1", stepName: WAITING_ROOM })} />);
+    expect(standalone.container.querySelector("button")).toBeNull();
+    expect(screen.getByText(WAITING_ROOM)).not.toBeNull();
+    cleanup();
+
+    const clickable = render(
+      <Columns>
+        <Column title="Todo">
+          <TaskRow
+            task={row({ id: "task-1", stepName: WAITING_ROOM, activityLabel: "Working" })}
+            onOpen={onOpen}
+          />
+        </Column>
+      </Columns>,
+    );
+    expect(screen.queryByText(WAITING_ROOM)).toBeNull();
+    expect(screen.getByText("Working")).not.toBeNull();
+    expect(screen.getByText(TASK_ONE_TITLE).closest("button")!.className).not.toContain("min-h-11");
+    fireEvent.click(screen.getByRole("button", { name: /Task task-1/ }));
+    expect(onOpen).toHaveBeenCalledWith("task-1");
+    clickable.unmount();
+  });
+
+  it("applies min-h-11 only on touch layouts", () => {
+    setViewport({ isMobile: false, isFinePointer: false });
+    const { container } = render(<TaskRow task={row({ id: "task-1" })} onOpen={vi.fn()} />);
+    expect(container.querySelector("button")!.className).toContain("min-h-11");
+
+    cleanup();
+    setViewport({ isMobile: true });
+    const phone = render(<TaskRow task={row({ id: "task-1" })} onOpen={vi.fn()} />);
+    expect(phone.container.querySelector("button")!.className).toContain("min-h-11");
+  });
+
+  it("does not forward className or style to host elements", () => {
+    const { resource } = makeResource({
+      kind: "ready",
+      value: { items: [openTask({ id: "task-1" })], total: 1 },
+    });
+    const extra = { className: "extra-class", style: { color: "red" } };
+    const { container } = render(
+      <TasksFrame resource={resource} onOpenTask={vi.fn()} onStart={vi.fn()} {...extra}>
+        {({ tasks, steps, openTask }) => (
+          <TaskList {...extra}>
+            <Columns {...extra}>
+              {steps.map((step) => (
+                <Column key={step.name} title={step.name} {...extra}>
+                  <TaskRow task={tasks[0]!} onOpen={openTask} {...extra} />
+                </Column>
+              ))}
+            </Columns>
+          </TaskList>
+        )}
+      </TasksFrame>,
+    );
+    expect(container.querySelector(".extra-class")).toBeNull();
+    expect(container.querySelector('[style*="color"]')).toBeNull();
+  });
+
+  it("is exposed as host.ui components", () => {
+    const host = buildHostApi("kandev-plugin-demo", createAppStore());
+    expect(host.ui.TasksFrame).toBe(TasksFrame);
+    expect(host.ui.TaskList).toBe(TaskList);
+    expect(host.ui.TaskRow).toBe(TaskRow);
+    expect(host.ui.Columns).toBe(Columns);
+    expect(host.ui.Column).toBe(Column);
+  });
+});

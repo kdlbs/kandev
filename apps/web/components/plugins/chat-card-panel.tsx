@@ -9,6 +9,7 @@ import { cn } from "@kandev/ui/utils";
 import type { ChatCardSnapshot } from "@/lib/plugins/chat-card";
 import { PluginActionSurfaceProvider } from "./plugin-action-surface";
 import { ChatCardErrorBoundary } from "./chat-card-error-boundary";
+import { ChatCardExpand } from "./chat-card-expand";
 
 export type ChatCardPanelVariant = "desktop" | "phone" | "phone-full";
 
@@ -16,6 +17,8 @@ export type ChatCardPanelProps = {
   snapshot: ChatCardSnapshot;
   onUndo: () => void;
   onRetry: () => void;
+  onAllow: () => void;
+  onDecline: () => void;
   onBackToChat?: () => void;
   onBack?: () => void;
   variant?: ChatCardPanelVariant;
@@ -82,17 +85,66 @@ function ShortState({
   );
 }
 
+function ApprovalState({
+  snapshot,
+  onAllow,
+  onDecline,
+  touch,
+}: {
+  snapshot: ChatCardSnapshot;
+  onAllow: () => void;
+  onDecline: () => void;
+  touch: boolean;
+}) {
+  const { t } = useTranslation("plugins");
+  const touchClass = cn(touch && "min-h-11");
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <p className={TEXT}>{t("chatCardApprovalText")}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          className={touchClass}
+          disabled={snapshot.answering}
+          onClick={onAllow}
+        >
+          {t("chatCardAllow")}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className={touchClass}
+          disabled={snapshot.answering}
+          onClick={onDecline}
+        >
+          {t("chatCardNotNow")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function PanelBody({
   snapshot,
   onRetry,
+  onAllow,
+  onDecline,
   onBackToChat,
+  touch,
 }: {
   snapshot: ChatCardSnapshot;
   onRetry: () => void;
+  onAllow: () => void;
+  onDecline: () => void;
   onBackToChat?: () => void;
+  touch: boolean;
 }): ReactNode {
   const { t } = useTranslation("plugins");
   switch (snapshot.phase) {
+    case "approval":
+      return (
+        <ApprovalState snapshot={snapshot} onAllow={onAllow} onDecline={onDecline} touch={touch} />
+      );
     case "live": {
       const Component = snapshot.component;
       if (!Component) return null;
@@ -156,10 +208,39 @@ function panelTitle(snapshot: ChatCardSnapshot): string | null {
   return snapshot.title;
 }
 
+function canShowUndo(snapshot: ChatCardSnapshot): boolean {
+  return (
+    snapshot.phase !== "approval" &&
+    snapshot.canUndo &&
+    (snapshot.phase === "live" || snapshot.phase === "failed")
+  );
+}
+
+function PanelHeaderActions({
+  snapshot,
+  variant,
+  onUndo,
+  onRetry,
+}: {
+  snapshot: ChatCardSnapshot;
+  variant: ChatCardPanelVariant;
+  onUndo: () => void;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      {variant === "desktop" ? <ChatCardExpand snapshot={snapshot} onRetry={onRetry} /> : null}
+      {canShowUndo(snapshot) ? <UndoButton snapshot={snapshot} onUndo={onUndo} /> : null}
+    </div>
+  );
+}
+
 export function ChatCardPanel({
   snapshot,
   onUndo,
   onRetry,
+  onAllow,
+  onDecline,
   onBackToChat,
   onBack,
   variant = "desktop",
@@ -167,7 +248,7 @@ export function ChatCardPanel({
   const { t } = useTranslation("plugins");
   const touch = variant !== "desktop";
   const title = panelTitle(snapshot);
-  const showUndo = snapshot.canUndo && (snapshot.phase === "live" || snapshot.phase === "failed");
+  const showUndo = canShowUndo(snapshot);
   if (variant === "phone-full") {
     return (
       <div
@@ -199,7 +280,14 @@ export function ChatCardPanel({
         </div>
         <div className="flex min-w-0 flex-col gap-3">
           <PluginActionSurfaceProvider value={{ surface: "composer", presentation: "mobile" }}>
-            <PanelBody snapshot={snapshot} onRetry={onRetry} onBackToChat={onBackToChat} />
+            <PanelBody
+              snapshot={snapshot}
+              onRetry={onRetry}
+              onAllow={onAllow}
+              onDecline={onDecline}
+              onBackToChat={onBackToChat}
+              touch={touch}
+            />
           </PluginActionSurfaceProvider>
         </div>
       </div>
@@ -221,14 +309,26 @@ export function ChatCardPanel({
               <CardTitle className="min-w-0 truncate text-sm font-medium">{title}</CardTitle>
             ) : null}
           </div>
-          {showUndo ? <UndoButton snapshot={snapshot} onUndo={onUndo} /> : null}
+          <PanelHeaderActions
+            snapshot={snapshot}
+            variant={variant}
+            onUndo={onUndo}
+            onRetry={onRetry}
+          />
         </CardHeader>
       ) : null}
       <CardContent className={cn("flex min-w-0 flex-col gap-3", !header && "pt-0")}>
         <PluginActionSurfaceProvider
           value={{ surface: "composer", presentation: touch ? "mobile" : "desktop" }}
         >
-          <PanelBody snapshot={snapshot} onRetry={onRetry} onBackToChat={onBackToChat} />
+          <PanelBody
+            snapshot={snapshot}
+            onRetry={onRetry}
+            onAllow={onAllow}
+            onDecline={onDecline}
+            onBackToChat={onBackToChat}
+            touch={touch}
+          />
         </PluginActionSurfaceProvider>
       </CardContent>
     </Card>

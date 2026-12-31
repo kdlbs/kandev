@@ -64,6 +64,9 @@ type CardPendingState struct {
 	Kind      string      `json:"kind"`
 	Target    CardVersion `json:"target"`
 	Claimed   bool        `json:"claimed"`
+	// NeedsApproval means only the person can move this change on.
+	NeedsApproval bool   `json:"needsApproval,omitempty"`
+	Note          string `json:"note,omitempty"`
 }
 
 // CardClaim is returned to the one browser that takes a pending change.
@@ -80,6 +83,9 @@ func (r *cardRecord) state() CardState {
 	if p := r.Pending; p != nil {
 		state.Pending = &CardPendingState{
 			Operation: p.Operation, Kind: p.Kind, Target: p.Target, Claimed: p.Handle != "",
+		}
+		if r.awaitsApproval() {
+			state.Pending.NeedsApproval, state.Pending.Note = true, cardApprovalNote
 		}
 	}
 	return state
@@ -150,6 +156,7 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 	}
 	target := CardVersion{
 		DraftID: candidate.ID, DraftRevision: candidate.Revision, Title: candidate.Title, Digest: candidate.Digest,
+		Data: candidate.Data,
 	}
 	if err := s.queueApply(record, target); err != nil {
 		return CardState{}, err
@@ -166,8 +173,12 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 }
 
 // queueApply makes target the pending change. Repeating the change already
-// waiting keeps its operation.
+// waiting keeps its operation. A change still waiting for approval gives way to
+// a newer one.
 func (s *CardStore) queueApply(record *cardRecord, target CardVersion) error {
+	if record.awaitsApproval() && record.Pending.Target != target {
+		record.Pending = nil
+	}
 	switch {
 	case record.Current != nil && *record.Current == target:
 		return cardBusy(record, "this version is already live")
@@ -175,6 +186,9 @@ func (s *CardStore) queueApply(record *cardRecord, target CardVersion) error {
 		return cardBusy(record, "another change is waiting; wait for it to finish")
 	case record.Pending == nil:
 		record.Pending = s.newPending(CardKindApply, target, record.Revision)
+		if record.awaitsApproval() {
+			record.Pending.Expires = s.now().Add(cardApprovalTTL)
+		}
 		record.Last = &CardOutcome{Operation: record.Pending.Operation, Kind: CardKindApply, Status: CardStatusPending}
 	}
 	return nil
