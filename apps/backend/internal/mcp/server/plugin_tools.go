@@ -23,7 +23,7 @@ const (
 	pluginBaseSelectionArg = "baseSelection"
 	pluginSourceArg        = "source"
 
-	pluginAuthoringComponents = "StatusFrame, Card, CardHeader, CardTitle, CardContent, Badge, Action"
+	pluginAuthoringComponents = "StatusFrame, Row, Card, CardHeader, CardTitle, CardContent, Badge, Action, Button"
 	pluginCreateDescription   = "Create a private plugin draft from the starter status recipe. Only the status recipe exists. Check returns located errors to fix. The draft stays private until apply_plugin_kandev and the person's open Kandev window make it live. Components: " + pluginAuthoringComponents + ". No imports, no style or className. The returned starter is the example."
 	pluginCheckDescription    = "Save and check plugin draft source against the previous revision. Only the status recipe exists. Check returns located errors to fix, a saved revision, or a conflict when the draft changed. The draft stays private until apply_plugin_kandev and the person's open Kandev window make it live. Components: " + pluginAuthoringComponents + ". No imports, no style or className."
 	pluginListDescription     = "List your private plugin drafts and chat card state. Give id to read one draft with its source and diagnostics."

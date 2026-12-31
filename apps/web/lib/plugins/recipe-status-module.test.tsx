@@ -66,6 +66,19 @@ function stubHost(snapshot: StatusSnapshot) {
       Action: ({ label, onClick }: { label: string; onClick?: () => void }) => (
         <button onClick={onClick}>{label}</button>
       ),
+      Button: ({
+        children,
+        variant,
+        onClick,
+      }: {
+        children?: React.ReactNode;
+        variant?: string;
+        onClick?: () => void;
+      }) => (
+        <button data-variant={variant} onClick={onClick}>
+          {children}
+        </button>
+      ),
       StatusFrame: RecipeStatusFrame,
     },
     dataV1: { selectedAgent, openChat },

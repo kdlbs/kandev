@@ -2,13 +2,15 @@ export default function MyAgent({ openChat }: ViewProps) {
   return (
     <StatusFrame>
       {(status) => (
-        <div>
-          <p>{status.agentLabel}</p>
-          <p>
+        <>
+          <Row>
+            <span>{status.agentLabel}</span>
             <Badge variant="secondary">{status.stateLabel}</Badge>
-          </p>
-          <Action label="Open chat" onClick={openChat} />
-        </div>
+          </Row>
+          <Row>
+            <Button variant="outline" onClick={openChat}>Open chat</Button>
+          </Row>
+        </>
       )}
     </StatusFrame>
   );

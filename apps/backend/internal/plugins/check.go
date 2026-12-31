@@ -665,7 +665,7 @@ func decodeUnicodeEscape(src string) (string, int) {
 var reservedViewNames = map[string]bool{
 	"host": true, "React": true, "registry": true, "openChat": true, "statusResource": true,
 	"StatusFrame": true, "Card": true, "CardHeader": true, "CardTitle": true, "CardContent": true,
-	"Badge": true, "Action": true,
+	"Badge": true, "Action": true, "Button": true, "Row": true,
 }
 
 func validViewFunctionName(name string) bool {
@@ -704,7 +704,8 @@ const recipeModuleTemplate = `/* eslint-disable no-unused-vars */
 window.registerKandevPlugin(%s, {
   initialize(registry, host) {
     const React = host.React;
-    const { Card, CardHeader, CardTitle, CardContent, Badge, Action } = host.ui;
+    const { Card, CardHeader, CardTitle, CardContent, Badge, Action, Button } = host.ui;
+    const Row = (props) => React.createElement("div", { className: "flex min-w-0 items-center justify-between gap-3" }, props.children);
     const openChat = () => host.dataV1.openChat();
     const statusResource = host.dataV1.selectedAgent();
     const StatusFrame = (props) => React.createElement(host.ui.StatusFrame, { ...props, resource: statusResource, onStart: openChat });

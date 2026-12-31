@@ -41,7 +41,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	create := with.mcpServer.ListTools()["create_plugin_kandev"]
 	for _, want := range []string{
 		"status recipe", "located errors", "apply_plugin_kandev", "open Kandev window", "StatusFrame",
-		"Card", "CardHeader", "CardTitle", "CardContent", "Badge", "Action", "imports", "style", "className",
+		"Card", "CardHeader", "CardTitle", "CardContent", "Badge", "Action", "Button", "Row", "imports", "style", "className",
 	} {
 		assert.Contains(t, create.Tool.Description, want)
 	}
