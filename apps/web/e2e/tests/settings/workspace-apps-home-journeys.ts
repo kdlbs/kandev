@@ -400,6 +400,11 @@ export function workspaceAppsHomeJourneys(mobile: boolean) {
       expect(pillBounds.x + pillBounds.width).toBeLessThanOrEqual(
         rowBounds.x + rowBounds.width + 0.5,
       );
+      if (!mobile) {
+        await pill.hover();
+        await expect(pill.locator(":scope > span")).toHaveCSS("overflow", "visible");
+        await expect(pill).toHaveText(longName);
+      }
     } finally {
       await apiClient.deleteAgentProfile(profile.id, true).catch(() => undefined);
     }
