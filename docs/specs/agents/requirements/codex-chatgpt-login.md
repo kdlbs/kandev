@@ -8,6 +8,8 @@ owners:
 
 # Native ChatGPT sign-in for Codex
 
+> [Agent readiness overview](agent-readiness-overview.md) proposes replacing the presentation part of AC-AGENTS-CODEX-LOGIN-001.1. The current text applies until that requirement is active.
+
 ## Overview
 
 An operator can connect the selected Codex runtime from Kandev without reading terminal output. Agents owns provider identity and [setup readiness](agent-setup-readiness.md). The login belongs to the operating-system account running Codex on the Kandev server. It can affect other users of that runtime.

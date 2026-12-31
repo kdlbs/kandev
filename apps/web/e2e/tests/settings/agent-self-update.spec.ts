@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { openAgentRuntimeUpdate, openRuntimeUpdates } from "../../helpers/agents-settings-menus";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { installRuntimeUpdateFixture, updateJob } from "./agent-runtime-update-helpers";
 
@@ -16,7 +17,7 @@ test.describe("OMP harness-owned updates", () => {
       native: { checkState: "update_available", latestVersion: CANARY_LATEST, channel: "canary" },
     });
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId("runtime-updates-button").click();
+    await openRuntimeUpdates(testPage);
     const overview = testPage.getByTestId("runtime-manager-dialog");
     const row = overview.getByTestId(`runtime-manager-row-${runtime.agentName}`);
     await expect(row).toContainText(`18.13.3 → ${CANARY_LATEST}`);
@@ -29,12 +30,11 @@ test.describe("OMP harness-owned updates", () => {
     await testPage.keyboard.press("Escape");
     await expect(overview).toBeHidden();
 
-    const trigger = testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
-    await expect(trigger).toBeVisible();
+    await expect(testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`)).toBeVisible();
     await expect(
       testPage.getByTestId(`agent-update-available-dot-${runtime.agentName}`),
     ).toBeVisible();
-    await trigger.click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     await expect(dialog).toContainText("Installed version: 18.13.3");
     await expect(
@@ -96,7 +96,7 @@ test.describe("OMP harness-owned updates", () => {
       native: { checkState: "unknown", reason: "check_failed" },
     });
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId("runtime-updates-button").click();
+    await openRuntimeUpdates(testPage);
     const overview = testPage.getByTestId("runtime-manager-dialog");
     const row = overview.getByTestId(`runtime-manager-row-${runtime.agentName}`);
     await expect(row).toContainText("The update check failed.");
@@ -104,7 +104,7 @@ test.describe("OMP harness-owned updates", () => {
     await testPage.keyboard.press("Escape");
     await expect(overview).toBeHidden();
 
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     await expect(dialog.getByTestId(`agent-update-native-check-${runtime.agentName}`)).toHaveText(
       "The update check failed.",
@@ -118,7 +118,7 @@ test.describe("OMP harness-owned updates", () => {
   test("shows updater failure without claiming a published version", async ({ testPage }) => {
     const runtime = await installRuntimeUpdateFixture(testPage, { mode: "self_update" });
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     await dialog.getByTestId(`agent-update-confirm-${runtime.agentName}`).click();
     await runtime.emitUpdate(
@@ -148,11 +148,11 @@ test.describe("OMP harness-owned updates", () => {
   }) => {
     const runtime = await installRuntimeUpdateFixture(testPage, { mode: "self_update" });
     await testPage.goto("/settings/agents");
-    const trigger = testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
+    await expect(testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`)).toBeVisible();
     await expect(
       testPage.getByTestId(`agent-update-available-dot-${runtime.agentName}`),
     ).toBeVisible();
-    await trigger.click();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName);
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     await expect(dialog.getByTestId(`agent-update-confirm-${runtime.agentName}`)).toBeEnabled();
     const baselineStatusReads = runtime.statusRequestCount();

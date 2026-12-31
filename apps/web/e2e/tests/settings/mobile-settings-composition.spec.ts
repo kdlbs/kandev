@@ -81,7 +81,7 @@ test.describe("Mobile settings composition", () => {
 
   test("agent executor groups remain reachable on a phone", async ({ testPage }) => {
     await testPage.goto("/settings/agents");
-    await expect(testPage.getByTestId("installed-agents-actions")).toBeVisible();
+    await expect(testPage.getByTestId("agents-page-menu-trigger")).toBeVisible();
     await expect(testPage.locator('[data-settings-group="true"]').first()).toBeVisible();
     await expectContained(testPage);
 

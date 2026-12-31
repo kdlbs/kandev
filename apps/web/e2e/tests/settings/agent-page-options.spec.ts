@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures/test-base";
 import { setStoreRole } from "../../helpers/session-store";
+import { openAgentsPageMenu, selectAgentsPageMenuItem } from "../../helpers/agents-settings-menus";
 
 const SWITCH_LABEL = "Hide disabled profiles from navigation";
 
@@ -8,14 +9,16 @@ test.describe("Agent page options", () => {
     // Covers AC-AGENTS-PAGE-OPTIONS-001.1 through .3 and .7.
     await testPage.goto("/settings/agents");
 
-    const actions = testPage.getByTestId("installed-agents-actions");
-    const options = actions.getByTestId("agent-options-trigger");
-    await expect(options).toBeVisible({ timeout: 15_000 });
-    await expect(actions.locator("button").nth(0)).toHaveText("Options");
-    await expect(actions.locator("button").nth(1)).toContainText("Terminal");
+    const trigger = testPage.getByTestId("agents-page-menu-trigger");
+    await expect(trigger).toBeVisible({ timeout: 15_000 });
     await expect(testPage.getByRole("switch", { name: SWITCH_LABEL })).toHaveCount(0);
 
-    await options.click();
+    const menu = await openAgentsPageMenu(testPage);
+    await expect(menu.getByTestId("runtime-updates-button")).toBeVisible();
+    await expect(menu.getByTestId("agent-options-trigger")).toHaveText("Options");
+    await expect(menu.getByTestId("open-host-shell")).toContainText("Terminal");
+    await menu.getByTestId("agent-options-trigger").click();
+
     const dialog = testPage.getByTestId("agent-options-dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveAttribute("role", "dialog");
@@ -37,16 +40,16 @@ test.describe("Agent page options", () => {
 
     await dialog.getByRole("button", { name: "Done", exact: true }).click();
     await expect(dialog).toBeHidden();
-    await expect(options).toBeFocused();
+    await expect(trigger).toBeFocused();
 
-    await options.click();
+    await selectAgentsPageMenuItem(testPage, "agent-options-trigger");
     await expect(dialog.getByRole("switch", { name: SWITCH_LABEL })).toHaveAttribute(
       "aria-checked",
       "true",
     );
     await dialog.getByRole("button", { name: "Done", exact: true }).click();
     await testPage.reload();
-    await options.click();
+    await selectAgentsPageMenuItem(testPage, "agent-options-trigger");
     await expect(dialog.getByRole("switch", { name: SWITCH_LABEL })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -63,26 +66,26 @@ test.describe("Agent page options", () => {
   test("supports close-button and Escape dismissal with focus return", async ({ testPage }) => {
     // Covers AC-AGENTS-PAGE-OPTIONS-001.5.
     await testPage.goto("/settings/agents");
-    const options = testPage.getByTestId("agent-options-trigger");
+    const trigger = testPage.getByTestId("agents-page-menu-trigger");
     const dialog = testPage.getByTestId("agent-options-dialog");
 
-    await options.click();
+    await selectAgentsPageMenuItem(testPage, "agent-options-trigger");
     await dialog.getByRole("button", { name: "Close" }).click();
     await expect(dialog).toBeHidden();
-    await expect(options).toBeFocused();
+    await expect(trigger).toBeFocused();
 
-    await options.click();
+    await selectAgentsPageMenuItem(testPage, "agent-options-trigger");
+    await expect(dialog).toBeVisible();
     await testPage.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
-    await expect(options).toBeFocused();
+    await expect(trigger).toBeFocused();
   });
 
   test("Enter toggles the focused preference without closing the dialog", async ({ testPage }) => {
     await testPage.goto("/settings/agents");
-    const options = testPage.getByTestId("agent-options-trigger");
     const dialog = testPage.getByTestId("agent-options-dialog");
 
-    await options.click();
+    await selectAgentsPageMenuItem(testPage, "agent-options-trigger");
     await expect(dialog).toBeVisible();
     const preference = dialog.getByRole("switch", { name: SWITCH_LABEL });
     for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -103,11 +106,11 @@ test.describe("Agent page options", () => {
     await testPage.goto("/settings/agents");
     await setStoreRole(testPage, "member");
 
-    const options = testPage.getByTestId("agent-options-trigger");
-    await expect(options).toBeVisible();
-    await expect(testPage.getByTestId("new-agent-button")).toHaveCount(0);
+    const menu = await openAgentsPageMenu(testPage);
+    await expect(menu.getByTestId("agent-options-trigger")).toBeVisible();
+    await expect(menu.getByTestId("new-agent-button")).toHaveCount(0);
 
-    await options.click();
+    await menu.getByTestId("agent-options-trigger").click();
     await expect(testPage.getByTestId("agent-options-dialog")).toBeVisible();
   });
 
@@ -121,7 +124,15 @@ test.describe("Agent page options", () => {
       .poll(() => tabletTestPage.evaluate(() => matchMedia("(pointer: coarse)").matches))
       .toBe(true);
 
-    const options = tabletTestPage.getByTestId("agent-options-trigger");
+    const trigger = tabletTestPage.getByTestId("agents-page-menu-trigger");
+    const menu = await openAgentsPageMenu(tabletTestPage);
+    const options = menu.getByTestId("agent-options-trigger");
+    await expect
+      .poll(async () => {
+        const box = await options.boundingBox();
+        return box ? box.height : null;
+      })
+      .toBeGreaterThanOrEqual(44);
     await options.click();
     const dialog = tabletTestPage.getByTestId("agent-options-dialog");
     await expect(dialog).toBeVisible();
@@ -134,7 +145,7 @@ test.describe("Agent page options", () => {
     const done = dialog.getByRole("button", { name: "Done", exact: true });
     const close = dialog.getByRole("button", { name: "Close", exact: true });
     const switchTarget = tabletTestPage.getByTestId("agent-options-switch-target");
-    for (const control of [options, done, close, switchTarget]) {
+    for (const control of [trigger, done, close, switchTarget]) {
       const box = await control.boundingBox();
       expect(box).not.toBeNull();
       expect(box!.height).toBeGreaterThanOrEqual(44);
@@ -148,9 +159,9 @@ test.describe("Agent page options", () => {
     // Covers AC-AGENTS-PAGE-OPTIONS-001.4 and .7 at the fine-pointer boundary.
     await testPage.setViewportSize({ width: 767, height: 850 });
     await testPage.goto("/settings/agents");
-    const options = testPage.getByTestId("agent-options-trigger");
+    const trigger = testPage.getByTestId("agents-page-menu-trigger");
+    await selectAgentsPageMenuItem(testPage, "agent-options-trigger");
     const drawer = testPage.getByTestId("agent-options-drawer");
-    await options.click();
     await expect(drawer).toBeVisible();
 
     const preference = drawer.getByRole("switch", { name: SWITCH_LABEL });
@@ -175,6 +186,6 @@ test.describe("Agent page options", () => {
 
     await drawer.getByRole("button", { name: "Done", exact: true }).click();
     await expect(drawer).toHaveCount(0);
-    await expect(options).toBeFocused();
+    await expect(trigger).toBeFocused();
   });
 });

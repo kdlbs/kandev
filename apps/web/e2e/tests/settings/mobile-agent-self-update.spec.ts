@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { openAgentRuntimeUpdate } from "../../helpers/agents-settings-menus";
 import { settledBoundingBox } from "../../helpers/settled-box";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { waitForFiniteAnimations } from "../../helpers/animations";
@@ -20,10 +21,10 @@ test.describe("OMP harness-owned updates on phones", () => {
       },
     });
     await testPage.goto("/settings/agents");
-    const trigger = testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
-    await trigger.scrollIntoViewIfNeeded();
-    await expect(trigger).toBeVisible();
-    await trigger.tap();
+    const menuTrigger = testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
+    await menuTrigger.scrollIntoViewIfNeeded();
+    await expect(menuTrigger).toBeVisible();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName, { touch: true });
     const drawer = testPage.getByTestId(`agent-update-drawer-${runtime.agentName}`);
     await expect(drawer).toContainText("Installed version: 18.13.3");
     await expect(
@@ -95,7 +96,7 @@ test.describe("OMP harness-owned updates on phones", () => {
   }) => {
     const runtime = await installRuntimeUpdateFixture(testPage, { mode: "self_update" });
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).tap();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName, { touch: true });
     const drawer = testPage.getByTestId(`agent-update-drawer-${runtime.agentName}`);
     const confirm = drawer.getByTestId(`agent-update-confirm-${runtime.agentName}`);
     await expect(confirm).toBeEnabled();

@@ -80,6 +80,9 @@ test.describe("Agents browse page on mobile", () => {
 
     await testPage.goBack();
     await expect(card).toBeVisible();
+    const expandedAgain = card.getByTestId("collapse-agent-opencode-acp");
+    if ((await expandedAgain.getAttribute("aria-expanded")) === "false")
+      await expandedAgain.click();
     await expect(card.getByText("Saved OpenCode profile", { exact: true })).toBeVisible();
     await expect(card.getByText("Not installed", { exact: true })).toHaveCount(0);
     await expect(card.getByTestId("reinstall-opencode-acp")).toHaveCount(0);
@@ -98,6 +101,10 @@ test.describe("Agents browse page on mobile", () => {
     ]);
     expect(fixture.profileMutationRequests()).toBe(0);
     await expect(card).toBeVisible();
+    const expandedAfterReload = card.getByTestId("collapse-agent-opencode-acp");
+    if ((await expandedAfterReload.getAttribute("aria-expanded")) === "false") {
+      await expandedAfterReload.click();
+    }
     await expect(card.getByText("Saved OpenCode profile", { exact: true })).toBeVisible();
     await expect(card.getByText("Not installed", { exact: true })).toHaveCount(0);
     await expect(card.getByTestId("reinstall-opencode-acp")).toHaveCount(0);
