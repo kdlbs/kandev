@@ -317,6 +317,25 @@ func TestRecipeCheckStructureRules(t *testing.T) {
 	}
 }
 
+func TestRecipeCheckRejectsReservedViewNames(t *testing.T) {
+	names := []string{
+		"host", "React", "registry", "openChat", "statusResource", "StatusFrame", "Card",
+		"CardHeader", "CardTitle", "CardContent", "Badge", "Action", "myAgent", "a",
+	}
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			view := "export default function " + name + "({ openChat }) {\nreturn React.createElement(StatusFrame, null, \"ok\");\n}\n"
+			result, err := NewRecipeChecker(viewCompiler(view)).Check(context.Background(), "kandev-plugin-x", statusRecipeStarter)
+			if err != nil {
+				t.Fatalf("Check: %v", err)
+			}
+			if result.OK || len(result.Module) != 0 || !hasDiagnosticCode(result.Diagnostics, "reserved_name") {
+				t.Fatalf("Check = %+v, want reserved_name diagnostic", result)
+			}
+		})
+	}
+}
+
 func TestRecipeCheckSerializesAndCancels(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})

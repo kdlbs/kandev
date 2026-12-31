@@ -664,6 +664,16 @@ func decodeUnicodeEscape(src string) (string, int) {
 	return "u", 2
 }
 
+var reservedViewNames = map[string]bool{
+	"host": true, "React": true, "registry": true, "openChat": true, "statusResource": true,
+	"StatusFrame": true, "Card": true, "CardHeader": true, "CardTitle": true, "CardContent": true,
+	"Badge": true, "Action": true,
+}
+
+func validViewFunctionName(name string) bool {
+	return name != "" && name[0] >= 'A' && name[0] <= 'Z' && !reservedViewNames[name]
+}
+
 var forbiddenViewNames = map[string]bool{
 	"import": true, "require": true, "eval": true, "Function": true,
 	"globalThis": true, "window": true, "document": true,
@@ -724,8 +734,13 @@ func viewStructureDiagnostics(tokens []jsToken) []CheckDiagnostic {
 	bodyStart, bodyEnd, name, shaped := topLevelFunction(tokens)
 	if !shaped || !jsIdentifierPattern.MatchString(name) {
 		diags = append(diags, recipeStructureDiag("top_level_code", "The view must be one export default function"))
-	} else if !identifierInRange(tokens, bodyStart, bodyEnd, "StatusFrame") {
-		diags = append(diags, recipeStructureDiag("missing_status_frame", "The view must render StatusFrame"))
+	} else {
+		if !validViewFunctionName(name) {
+			diags = append(diags, recipeStructureDiag("reserved_name", "Use a function name that starts with a capital letter and is not a host name"))
+		}
+		if !identifierInRange(tokens, bodyStart, bodyEnd, "StatusFrame") {
+			diags = append(diags, recipeStructureDiag("missing_status_frame", "The view must render StatusFrame"))
+		}
 	}
 	seen := map[string]bool{}
 	for _, tok := range tokens {
