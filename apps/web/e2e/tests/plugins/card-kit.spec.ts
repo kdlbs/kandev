@@ -670,7 +670,9 @@ async function failBoardMove(page: Page, panel: Locator, device: DeviceName): Pr
   await withPendingMove(page, panel, device, async () => {
     await expect(panel.getByRole("button", { name: "Moving…", exact: true })).toBeDisabled();
   });
-  await expect(panel.getByText("Open the task to move it.", { exact: true })).toBeVisible();
+  await expect(
+    panel.getByText(/The task could not be moved\. Try again\..*Open the task to move it\./),
+  ).toBeVisible();
   await expect(panel.getByRole("button", { name: "Next step", exact: true }).first()).toBeVisible();
   await capturePanel(page, panel, device, "board-move-error", {
     title: "Task board",
@@ -693,12 +695,16 @@ async function withPendingMove(
       await releaseRequest.promise;
     }
     try {
-      await route.continue();
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: '{"error":"offline"}',
+      });
     } finally {
       routeFinished.resolve();
     }
   };
-  await page.route("**/api/v1/tasks/*/move-preview", handler);
+  await page.route("**/api/v1/tasks/*/move", handler);
   try {
     await activate(
       page,
@@ -710,6 +716,6 @@ async function withPendingMove(
   } finally {
     releaseRequest.resolve();
     await expect.poll(routeFinished.isResolved, { timeout: 5_000 }).toBe(true);
-    await page.unroute("**/api/v1/tasks/*/move-preview", handler);
+    await page.unroute("**/api/v1/tasks/*/move", handler);
   }
 }
