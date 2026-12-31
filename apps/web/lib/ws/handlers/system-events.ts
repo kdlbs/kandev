@@ -5,11 +5,7 @@ import type { WsHandlers } from "@/lib/ws/handlers/types";
 import { handleBrowserLogCapture } from "@/lib/logger/capture";
 import { emitSystemDatabaseMaintenanceUpdated } from "@/lib/system-database-maintenance";
 
-import {
-  getMetricsHistory,
-  machineHistoryKey,
-  sessionHistoryKey,
-} from "@/lib/system-metric-history";
+import { getMetricsHistory, machineHistoryKey } from "@/lib/system-metric-history";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import type { SessionResourceFrame } from "@/lib/types/session-resources";
 import { strictTimestampMs } from "@/lib/utils/strict-timestamp";
@@ -21,7 +17,7 @@ function recordSessionResources(store: StoreApi<AppState>, frame: SessionResourc
   state.setSessionResourceFrame(frame, Date.now());
   const time = strictTimestampMs(frame.observed_at);
   if (!frame.available || !frame.execution_id || time === null) return;
-  getMetricsHistory(store).append(sessionHistoryKey(frame.session_id, frame.execution_id), {
+  getMetricsHistory(store).appendSession(frame.session_id, frame.execution_id, {
     time,
     interval: frame.interval_seconds * 1000,
     cpu: frame.totals.cpu_cores ?? undefined,
@@ -77,6 +73,11 @@ export function registerSystemEventsHandlers(store: StoreApi<AppState>): WsHandl
         if (!history.session_id || !history.execution_id) continue;
         if (!resources?.has(history.session_id)) continue;
         getMetricsHistory(store).seedSession(history.session_id, history.execution_id, history);
+      }
+    },
+    "system.resources.released": (message) => {
+      for (const sessionId of message.payload.session_ids) {
+        getMetricsHistory(store).forgetSession(sessionId);
       }
     },
     [SYSTEM_AGENT_RUNTIME_STATUS_CHANGED]: (message) => {
