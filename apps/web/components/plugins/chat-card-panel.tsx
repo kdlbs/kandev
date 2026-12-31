@@ -84,7 +84,7 @@ function CardActionsMenu({
         {snapshot.canUndo ? (
           <DropdownMenuItem
             className={itemClass}
-            disabled={snapshot.undoing || snapshot.removing}
+            disabled={snapshot.undoing || snapshot.removing || snapshot.answering}
             onSelect={() => onUndo()}
           >
             {t("chatCardUndo")}
@@ -93,7 +93,12 @@ function CardActionsMenu({
         <DropdownMenuItem
           variant="destructive"
           className={itemClass}
-          disabled={snapshot.phase === "offline" || snapshot.removing || snapshot.undoing}
+          disabled={
+            snapshot.phase === "offline" ||
+            snapshot.removing ||
+            snapshot.undoing ||
+            snapshot.answering
+          }
           onSelect={() => onRemove()}
         >
           {t("chatCardRemove")}
@@ -166,7 +171,7 @@ function ApprovalState({
         <Button
           type="button"
           className={touchClass}
-          disabled={snapshot.answering}
+          disabled={snapshot.answering || snapshot.undoing || snapshot.removing}
           onClick={onAllow}
         >
           {t("chatCardAllow")}
@@ -175,7 +180,7 @@ function ApprovalState({
           type="button"
           variant="outline"
           className={touchClass}
-          disabled={snapshot.answering}
+          disabled={snapshot.answering || snapshot.undoing || snapshot.removing}
           onClick={onDecline}
         >
           {t("chatCardNotNow")}
@@ -317,7 +322,7 @@ function RemovedRow({
             type="button"
             variant="outline"
             className={buttonClass}
-            disabled={snapshot.undoing}
+            disabled={snapshot.undoing || snapshot.removing || snapshot.answering}
             onClick={onUndo}
           >
             {t("chatCardUndo")}

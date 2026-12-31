@@ -162,6 +162,53 @@ describe("ChatCardPanel touch targets", () => {
   });
 });
 
+describe("ChatCardPanel shared mutations", () => {
+  it("disables other card actions while a global mutation is pending", async () => {
+    const p = props(snap({ answering: true }));
+    const { rerender } = render(<ChatCardPanel {...p} />);
+    fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
+    expect(
+      (await screen.findByRole("menuitem", { name: "Undo" })).getAttribute("aria-disabled"),
+    ).toBe("true");
+    expect(screen.getByRole("menuitem", { name: "Remove" }).getAttribute("aria-disabled")).toBe(
+      "true",
+    );
+
+    rerender(
+      <ChatCardPanel
+        {...p}
+        snapshot={snap({
+          phase: "approval",
+          component: null,
+          title: "Task board",
+          removing: true,
+        })}
+      />,
+    );
+    expect((screen.getByRole("button", { name: "Allow" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect((screen.getByRole("button", { name: "Not now" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    rerender(
+      <ChatCardPanel
+        {...p}
+        snapshot={snap({
+          phase: "removed",
+          card: null,
+          component: null,
+          title: null,
+          canUndo: true,
+          answering: true,
+        })}
+      />,
+    );
+    expect((screen.getByRole("button", { name: "Undo" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
 describe("ChatCardPanel phase changes", () => {
   it("closes the card menu and restores focus when a live card changes phase", async () => {
     const p = props(snap());
