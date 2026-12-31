@@ -207,12 +207,15 @@ UI-02, phone
 Run from the repository root.
 
 ```bash
+pnpm --dir apps install --frozen-lockfile
 (cd apps/web && TZ=UTC pnpm exec vitest run --maxWorkers=3 components/task/chat components/task/task-chat-panel components/task/workflow-move components/quick-chat components/runs components/settings/keyboard components/keyboard hooks/domains/session hooks/domains/comments hooks/domains/kanban hooks/use-message-handler lib/keyboard lib/plugins lib/api/domains/queue app/office/tasks)
 (cd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check)
 (cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project chromium e2e/tests/chat/composer-send-now.spec.ts -- --retries=0)
 (cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/chat/mobile-composer-send-now.spec.ts -- --retries=0)
 (cd apps/web && pnpm e2e:run --host --reuse-build --shards 2 --project chromium e2e/tests/chat/message-queue.spec.ts e2e/tests/chat/mid-turn-steering.spec.ts e2e/tests/settings/keyboard-shortcuts.spec.ts e2e/tests/chat/composer-focus-after-send.spec.ts e2e/tests/chat/composer-ime-submit.spec.ts -- --retries=0)
 (cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/chat/mobile-message-queue-management.spec.ts e2e/tests/chat/mobile-composer-focus-after-send.spec.ts e2e/tests/kanban/mobile-card-archive-confirmation.spec.ts e2e/tests/git/mobile-local-base-operations.spec.ts -- --retries=0)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
 git diff --check
 ```
 
@@ -365,6 +368,92 @@ None.
       }
     },
     "resolution": "The menu now stays at the button when a mouse opens it (0091f89de), with a browser test at 600px. Tried again at 600px and 420px: the menu stands above the button and a click queues. The phone keeps its sheet."
+  },
+  {
+    "id": "safe-delivery",
+    "attempt": 2,
+    "revision": "797a6260f",
+    "digest": "ed687775ac0fd1a90eb35b005016d42bc7c083070724b27a6a6f64acfc99fa39",
+    "command": "cd apps/web && TZ=UTC pnpm exec vitest run --maxWorkers=3 components/task/chat components/task/task-chat-panel components/task/workflow-move components/quick-chat components/runs components/settings/keyboard components/keyboard hooks/domains/session hooks/domains/comments hooks/domains/kanban hooks/use-message-handler lib/keyboard lib/plugins lib/api/domains/queue app/office/tasks",
+    "observed": "6,728 web tests passed, among them a send fenced to the turn seen at submit time, and a failed send that warns when the queue cannot be read and stays quiet when the server no longer holds the message. The server's Send Now tests passed, as did the document checks.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/composer-send-now/a5/unit.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/go.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/docs-gates.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/composer-send-now/a5/unit.log": "a33492e5692447eb93f4b19fb826a05bfcf8592bef3f8f63dce5e06293fde7c5",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/go.log": "d83512c765b249fb91c83b34c64efbc12f6b0d775efc3de3511e028f9b4d06f3",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/docs-gates.log": "d7bd17142e453a966770081310e9b57db620534248bca89fed69945faa4e7a44"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "Run again after the turn fence and shortcut rules (f0b15d98d) and the review fixes that followed."
+  },
+  {
+    "id": "menu-and-key",
+    "attempt": 2,
+    "revision": "797a6260f",
+    "digest": "ed687775ac0fd1a90eb35b005016d42bc7c083070724b27a6a6f64acfc99fa39",
+    "command": "cd apps/web && TZ=UTC pnpm exec vitest run --maxWorkers=3 components/task/chat components/task/task-chat-panel components/task/workflow-move components/quick-chat components/runs components/settings/keyboard components/keyboard hooks/domains/session hooks/domains/comments hooks/domains/kanban hooks/use-message-handler lib/keyboard lib/plugins lib/api/domains/queue app/office/tasks\ncd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check",
+    "observed": "6,728 web tests passed, among them the menu on mouse and touch, a hold that outlasts the turn, and the rules for which keys can be recorded. Typecheck, lint and locale checks passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/composer-send-now/a5/unit.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/static.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/composer-send-now/a5/unit.log": "a33492e5692447eb93f4b19fb826a05bfcf8592bef3f8f63dce5e06293fde7c5",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/static.log": "4a9992e0f3df6d10e988cbd5fa289af48ad7c15078a838257bebbfc36c347b6a"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "Run again after the turn fence and shortcut rules (f0b15d98d) and the review fixes that followed."
+  },
+  {
+    "id": "correct-a-running-agent",
+    "attempt": 3,
+    "revision": "797a6260f",
+    "digest": "ed687775ac0fd1a90eb35b005016d42bc7c083070724b27a6a6f64acfc99fa39",
+    "command": "cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project chromium e2e/tests/chat/composer-send-now.spec.ts -- --retries=0\ncd apps/web && pnpm e2e:run --host --reuse-build --project chromium e2e/tests/chat/composer-send-now.spec.ts -- --retries=0 --repeat-each=5 --grep hovering\ncd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/chat/mobile-composer-send-now.spec.ts -- --retries=0\ncd apps/web && pnpm e2e:run --host --reuse-build --shards 2 --project chromium e2e/tests/chat/message-queue.spec.ts e2e/tests/chat/mid-turn-steering.spec.ts e2e/tests/settings/keyboard-shortcuts.spec.ts e2e/tests/chat/composer-focus-after-send.spec.ts e2e/tests/chat/composer-ime-submit.spec.ts -- --retries=0\ncd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/chat/mobile-message-queue-management.spec.ts e2e/tests/chat/mobile-composer-focus-after-send.spec.ts e2e/tests/kanban/mobile-card-archive-confirmation.spec.ts e2e/tests/git/mobile-local-base-operations.spec.ts -- --retries=0",
+    "observed": "Seven browser tests of this change passed, six on desktop and one on the emulated phone, and the queue, shortcut, focus, IME and running-input tests as controls. One control, Send Now interrupts a running FIFO turn, failed once in the first run and then passed three times in a row. Delivery into the running turn no longer exists, so that case was dropped. No new test by hand.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/composer-send-now/a5/final-desktop.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/final-phone.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/control-desktop.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/e2e-running-input.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/e2e-phone.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/e2e-desktop.log",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/fifo.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/composer-send-now/a5/final-desktop.log": "e2c4f12746d7a0d17c01ca9a61932fa027713046848cb47cb1b63aea4ab02338",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/final-phone.log": "e047c7891527d3d7da010ee7788b111b5bb041344c0f0c79f71a5d62399f9ce0",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/control-desktop.log": "ae45550a645111885fa746968fd8487e83be7054bd3c6c469cc03fa93c5c5aee",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/e2e-running-input.log": "fe34d21ebcf44b107b856cab91f417d892a7e17bdd5b4caf0239105da29d4005",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/e2e-phone.log": "862164518da0e4949396af32711435128c8dfdd4686baf1ab0c5bd5760b4b771",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/e2e-desktop.log": "ad1a11971bb98ec94aeefecf0e5cd672e561e7c5036ed50232923b92213fdd8b",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/fifo.log": "4b403196ad74c60357866ebc2d6790ea064b7e2fcfedc2a0a7b3ead47c7b346d",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/desktop.png": "93ca01cf3b150ea77dd00e51fd05952a94872c2d34341c519ef60dc68bdda1d4",
+      "~/.cache/kdev-control/runs/composer-send-now/a5/phone.png": "abc1e69bd92bfdaa2ce64cbce324b3fe39a02a70651451ee30455cc2f6b3db60"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/send-menu": {
+        "capture": "~/.cache/kdev-control/runs/composer-send-now/a5/desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Two entries, each with one line that says what happens and its keys.",
+        "visual_verdict": "pass",
+        "visual": "The menu stands above the send button and leaves the draft readable."
+      },
+      "phone/send-menu": {
+        "capture": "~/.cache/kdev-control/runs/composer-send-now/a5/phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same two entries in the bottom sheet that other menus use.",
+        "visual_verdict": "pass",
+        "visual": "Full-width rows over a dimmed page. The row under the finger keeps a light highlight, which chooses nothing."
+      }
+    },
+    "resolution": "Run again after the turn fence and shortcut rules (f0b15d98d) and the review fixes that followed."
   }
 ]
 ```
