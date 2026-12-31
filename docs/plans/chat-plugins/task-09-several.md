@@ -20,11 +20,11 @@ system_design:
 
 ## Summary
 
-Turn the single card into a list of up to six, with a safe journal upgrade.
+Let the list from task 08 hold up to six cards.
 
 ## In scope
 
-`cards.json`, real old-file fixtures, per-card operations, list identity, the limit, per-card web loading and the column layout.
+Per-card operations, list identity, the limit, per-card web loading and the column layout.
 
 ## Out of scope
 
@@ -32,7 +32,7 @@ Drag and drop, resizing, sharing.
 
 ## Acceptance
 
-Old journals keep content, approvals and Undo. "That card" changes one card. The seventh is refused with the designed message. Chat does not move vertically and an empty Home is unchanged.
+"That card" changes one card. The seventh is refused with the designed message. Chat does not move vertically and an empty Home is unchanged.
 
 ## Verification
 
@@ -54,7 +54,7 @@ flock /tmp/epic-6215-heavy.lock pnpm --dir apps/web e2e:run --host --project mob
 
 ## Risks
 
-An upgrade error could lose the one card a person has.
+One card failing or waiting must not block the others.
 
 ## Parallelism
 

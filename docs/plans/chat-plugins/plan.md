@@ -88,7 +88,7 @@ Under apps/web/e2e/tests/auth use chat-plugin-solo.spec.ts (003.2) and chat-plug
 - [x] [Task 05 · Private trial and recovery](task-05-selection.md)
 - [x] [Task 06 · Apply and undo the first card](task-06-solo.md)
 - [ ] [Task 07 · Approve one workspace version](task-07-share.md)
-- [ ] [Task 08 · Remove a card](task-08-remove.md)
+- [ ] [Task 08 · Upgrade the journal and remove a card](task-08-remove.md)
 - [ ] [Task 09 · Several cards on Home](task-09-several.md)
 
 ## Verification results
