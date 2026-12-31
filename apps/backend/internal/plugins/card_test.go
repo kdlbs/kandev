@@ -524,7 +524,7 @@ func TestPrivateTrialRealDraftStoreChecks(t *testing.T) {
 		module := []byte("module:" + string(source))
 		return CheckResult{
 			OK: true, Module: module, Digest: testDigest(module),
-			CompilerVersion: tscompiler.Version, RecipeVersion: statusRecipeVersion,
+			CompilerVersion: tscompiler.Version, RecipeVersion: cardRecipeVersion,
 		}, nil
 	}}
 	drafts := NewDraftStore(pluginsDir, checker)

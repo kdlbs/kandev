@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -95,9 +96,10 @@ func TestDraftReplayCreateAfterReopen(t *testing.T) {
 	require.Equal(t, "My agent", created.Title)
 	require.Equal(t, "status", created.Recipe)
 	require.Equal(t, string(statusRecipeStarter), created.Source)
+	require.Equal(t, cardRecipeTypes, created.Types)
 	require.Equal(t, "0.13.0", created.SDKVersion)
 	require.Equal(t, "7.1.2", created.CompilerVersion)
-	require.Equal(t, testDigest(statusRecipeDTS), created.RecipeVersion)
+	require.Equal(t, cardRecipeVersion, created.RecipeVersion)
 
 	reopened := NewDraftStore(dir, &fakeDraftChecker{})
 	replayed := mustDraftCreate(t, reopened, author, "create-1", "My agent")
@@ -105,7 +107,10 @@ func TestDraftReplayCreateAfterReopen(t *testing.T) {
 	list := mustDraftList(t, reopened, author, "")
 	require.Len(t, list.Drafts, 1)
 	require.Equal(t, created.ID, list.Drafts[0].ID)
+	require.Empty(t, list.Drafts[0].Types)
 	require.False(t, list.Drafts[0].Checked)
+	detail := mustDraftList(t, reopened, author, created.ID)
+	require.Equal(t, cardRecipeTypes, detail.Drafts[0].Types)
 
 	_, err := reopened.CreateDraft(context.Background(), author, DraftCreateRequest{
 		RequestID: "create-1", Title: "Other title", Recipe: "status",
@@ -135,8 +140,8 @@ func TestDraftTasksRecipeStarterAndCheck(t *testing.T) {
 	created := raw.(DraftCreateResult)
 	require.Equal(t, "tasks", created.Recipe)
 	require.Equal(t, string(tasksRecipeStarter), created.Source)
-	require.Equal(t, testDigest(tasksRecipeDTS), created.RecipeVersion)
-	require.NotEqual(t, testDigest(statusRecipeDTS), created.RecipeVersion)
+	require.Equal(t, cardRecipeVersion, created.RecipeVersion)
+	require.Equal(t, created.RecipeVersion, cardRecipeVersion)
 
 	source := strings.Replace(string(tasksRecipeStarter), "MyTasks", "RenamedTasks", 1)
 	checked := mustDraftCheck(t, store, author, "check-tasks", created.ID, 1, "Renamed board", source)
@@ -149,10 +154,29 @@ func TestDraftTasksRecipeStarterAndCheck(t *testing.T) {
 	require.Equal(t, created, replayed)
 
 	_, err = store.CreateDraft(context.Background(), author, DraftCreateRequest{
-		RequestID: "create-bad", Title: "Bad", Recipe: "board",
+		RequestID: "create-bad", Title: "Bad", Recipe: "calendar",
 	})
 	require.ErrorIs(t, err, ErrDraftValidation)
-	require.Contains(t, err.Error(), "recipe must be status or tasks")
+	require.Contains(t, err.Error(), "recipe must be status, tasks, board, todo, notes or summary")
+}
+
+func TestDraftCreateSupportsCardStarters(t *testing.T) {
+	store := NewDraftStore(t.TempDir(), &fakeDraftChecker{})
+	author := testDraftAuthor("user-a", false, "ws-1")
+	for i, recipe := range []string{
+		draftRecipeStatus, draftRecipeTasks, draftRecipeBoard, draftRecipeTodo, draftRecipeNotes, draftRecipeSummary,
+	} {
+		created, err := store.CreateDraft(context.Background(), author, DraftCreateRequest{
+			RequestID: "create-starter-" + strconv.Itoa(i), Title: recipe, Recipe: recipe,
+		})
+		require.NoError(t, err, recipe)
+		result := created.(DraftCreateResult)
+		require.Equal(t, recipe, result.Recipe)
+		require.Equal(t, string(recipeRegistry[recipe].starter), result.Source)
+		require.Equal(t, cardRecipeTypes, result.Types)
+		detail := mustDraftList(t, store, author, result.ID)
+		require.Equal(t, cardRecipeTypes, detail.Drafts[0].Types)
+	}
 }
 
 func mustDraftCreateRecipe(
@@ -375,7 +399,7 @@ func TestDraftReplayRejectsPathIDsAndBadRequests(t *testing.T) {
 		{RequestID: "", Title: "ok", Recipe: "status"},
 		{RequestID: "r1", Title: "   ", Recipe: "status"},
 		{RequestID: "r2", Title: strings.Repeat("a", 81), Recipe: "status"},
-		{RequestID: "r3", Title: "ok", Recipe: "board"},
+		{RequestID: "r3", Title: "ok", Recipe: "calendar"},
 	}
 	for _, req := range cases {
 		_, err := store.CreateDraft(context.Background(), author, req)

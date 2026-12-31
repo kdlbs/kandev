@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -26,6 +27,13 @@ type cardRequest struct {
 	Page        *bool  `json:"page"`
 }
 
+type cardSavedRequest struct {
+	WorkspaceID string          `json:"workspaceId"`
+	ID          string          `json:"id"`
+	Key         string          `json:"key"`
+	Value       json.RawMessage `json:"value"`
+}
+
 // SetChatCards wires the card routes. localAllowed reports whether the
 // sign-in-off identity may see cards, which needs a loopback-only server.
 func (s *Service) SetChatCards(cards *CardStore, localAllowed bool) {
@@ -48,6 +56,7 @@ func registerChatCardRoutes(api *gin.RouterGroup, ctrl *Controller) {
 	group.POST("/undo", ctrl.cardUndo)
 	group.POST("/remove", ctrl.cardRemove)
 	group.POST("/page", ctrl.cardPage)
+	group.POST("/data", ctrl.cardData)
 }
 
 // cardViewer writes the refusal itself and returns false.
@@ -89,15 +98,20 @@ func (c *Controller) cardMutation(ctx *gin.Context) (cardRequest, Author, string
 		ctx.AbortWithStatus(http.StatusBadRequest)
 		return request, Author{}, "", false
 	}
-	viewer, session, ok := c.cardViewer(ctx, request.WorkspaceID)
+	viewer, session, ok := c.cardMutationViewer(ctx, request.WorkspaceID)
+	return request, viewer, session, ok
+}
+
+func (c *Controller) cardMutationViewer(ctx *gin.Context, workspaceID string) (Author, string, bool) {
+	viewer, session, ok := c.cardViewer(ctx, workspaceID)
 	if !ok {
-		return request, Author{}, "", false
+		return Author{}, "", false
 	}
 	if identity, _ := authn.FromGin(ctx); !identity.Synthetic && !identity.IsAdmin() {
 		dataFail(ctx, http.StatusForbidden, dataCodeDenied)
-		return request, Author{}, "", false
+		return Author{}, "", false
 	}
-	return request, viewer, session, true
+	return viewer, session, true
 }
 
 func cardFail(ctx *gin.Context, err error) {
@@ -238,5 +252,24 @@ func (c *Controller) cardPage(ctx *gin.Context) {
 	state, err := c.svc.cards.Page(viewer, CardPageRequest{
 		RequestID: request.RequestID, ID: request.ID, BaseSelection: request.Revision, Page: *request.Page,
 	})
+	cardReply(ctx, state, err)
+}
+
+func (c *Controller) cardData(ctx *gin.Context) {
+	var request cardSavedRequest
+	if ctx.ContentType() != uiJSONContentType {
+		ctx.AbortWithStatus(http.StatusUnsupportedMediaType)
+		return
+	}
+	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, cardSavedDataBodyLimit)
+	if ctx.ShouldBindJSON(&request) != nil {
+		ctx.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	viewer, _, ok := c.cardMutationViewer(ctx, request.WorkspaceID)
+	if !ok {
+		return
+	}
+	state, err := c.svc.cards.SaveData(viewer, CardDataRequest{ID: request.ID, Key: request.Key, Value: request.Value})
 	cardReply(ctx, state, err)
 }

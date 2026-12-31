@@ -3,7 +3,6 @@ package plugins
 import (
 	"context"
 	"crypto/sha256"
-	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -19,9 +18,6 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/plugins/tscompiler"
 )
-
-//go:embed recipes/status.d.ts recipes/status.tsx
-var recipeFiles embed.FS
 
 const (
 	maxRecipeSourceBytes = 64 << 10
@@ -44,10 +40,6 @@ const (
 )
 
 var (
-	statusRecipeDTS     = mustRecipeFile("recipes/status.d.ts")
-	statusRecipeStarter = mustRecipeFile("recipes/status.tsx")
-	statusRecipeVersion = sha256Hex(statusRecipeDTS)
-
 	// ErrInvalidPluginID means the caller passed an id the manifest rules reject.
 	ErrInvalidPluginID = errors.New("invalid plugin id")
 )
@@ -77,6 +69,7 @@ type CheckResult struct {
 	Digest          string            `json:"digest,omitempty"`
 	CompilerVersion string            `json:"compilerVersion"`
 	RecipeVersion   string            `json:"recipeVersion"`
+	Data            string            `json:"data,omitempty"`
 }
 
 // CheckDiagnostic is one problem found while checking a view.
@@ -132,8 +125,9 @@ func (c *RecipeChecker) checkLocked(ctx context.Context, pluginID string, spec r
 		return result, phaseRecipe, outcomeFailed, nil
 	}
 	compiled, err := c.compiler.Compile(ctx, map[string][]byte{
-		spec.name + ".d.ts": spec.dts,
-		viewFileName:        source,
+		"env.d.ts":   cardRecipeEnvDTS,
+		"card.d.ts":  cardRecipeDTS,
+		viewFileName: source,
 	})
 	if err != nil {
 		diag, ok := compilerErrorDiagnostic(err)
@@ -147,7 +141,7 @@ func (c *RecipeChecker) checkLocked(ctx context.Context, pluginID string, spec r
 		result.Diagnostics = compileDiagnostics(compiled.Log)
 		return result, result.Diagnostics[0].Phase, outcomeFailed, nil
 	}
-	module, diags := buildRecipeModule(pluginID, compiled.Output["view.js"], spec)
+	module, diags := buildRecipeModule(pluginID, compiled.Output["view.js"])
 	if len(diags) > 0 {
 		result.Diagnostics = diags
 		return result, phaseRecipe, outcomeFailed, nil
@@ -155,6 +149,7 @@ func (c *RecipeChecker) checkLocked(ctx context.Context, pluginID string, spec r
 	result.OK = true
 	result.Module = module
 	result.Digest = sha256Hex(module)
+	result.Data = cardAbilitiesFromJS(compiled.Output["view.js"])
 	return result, phaseOK, outcomeOK, nil
 }
 
@@ -252,14 +247,6 @@ var recipePluginIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 func sha256Hex(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
-}
-
-func mustRecipeFile(name string) []byte {
-	data, err := recipeFiles.ReadFile(name)
-	if err != nil {
-		panic(fmt.Sprintf("read embedded recipe %s: %v", name, err))
-	}
-	return data
 }
 
 func capDiagnostics(diags []CheckDiagnostic) []CheckDiagnostic {
@@ -672,6 +659,9 @@ var reservedViewNames = map[string]bool{
 	"StatusFrame": true, "Card": true, "CardHeader": true, "CardTitle": true, "CardContent": true,
 	"Badge": true, "Action": true, "Button": true, "Row": true, "TasksFrame": true, "TaskList": true,
 	"TaskRow": true, "Columns": true, "Column": true, "tasksResource": true, "openTask": true,
+	"Stack": true, "Form": true, "Input": true, "Textarea": true, "Checkbox": true, "Select": true,
+	"Progress": true, "EmptyState": true, "ListItem": true, "useState": true, "useSaved": true,
+	"useWorkflows": true, "useCreateTask": true, "useMoveTask": true, "SaveState": true, "TaskAction": true,
 }
 
 func validViewFunctionName(name string) bool {
@@ -688,33 +678,39 @@ var literalColourPattern = regexp.MustCompile(`(?i)^(#([0-9a-f]{3}|[0-9a-f]{4}|[
 
 var jsIdentifierPattern = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
 
-func buildRecipeModule(pluginID string, viewJS []byte, spec recipeSpec) ([]byte, []CheckDiagnostic) {
+func buildRecipeModule(pluginID string, viewJS []byte) ([]byte, []CheckDiagnostic) {
 	tokens, err := tokenizeJS(string(viewJS))
 	if err != nil {
 		return nil, []CheckDiagnostic{tokenErrorDiagnostic(err)}
 	}
-	if diags := viewStructureDiagnostics(tokens, spec); len(diags) > 0 {
+	if diags := viewStructureDiagnostics(tokens); len(diags) > 0 {
 		return nil, diags
 	}
 	function, name, ok := stripDefaultExport(string(viewJS))
 	if !ok {
 		return nil, []CheckDiagnostic{recipeStructureDiag("top_level_code", "The view must be one export default function")}
 	}
+	bindings := recipeTaskHookBindings(tokens)
 	idJSON, _ := json.Marshal(pluginID)
 	pathJSON, _ := json.Marshal("/plugins/" + pluginID)
-	module := fmt.Sprintf(spec.moduleTemplate, idJSON, indentBlock(function, "    "), pathJSON, name)
+	module := fmt.Sprintf(cardModuleTemplate, idJSON, bindings, indentBlock(function, "    "), pathJSON, name)
 	return []byte(module), nil
 }
 
-const recipeModuleTemplate = `/* eslint-disable no-unused-vars */
+const cardModuleTemplate = `/* eslint-disable no-unused-vars */
 window.registerKandevPlugin(%s, {
   initialize(registry, host) {
     const React = host.React;
-    const { Card, CardHeader, CardTitle, CardContent, Badge, Action, Button } = host.ui;
+    const { Card, CardHeader, CardTitle, CardContent, Badge, Action, Button, TaskList, TaskRow, Columns, Column, Form, Input, Textarea, Checkbox, Select, Progress, EmptyState, ListItem } = host.ui;
     const Row = (props) => React.createElement("div", { className: "flex min-w-0 items-center justify-between gap-3" }, props.children);
+    const Stack = (props) => React.createElement("div", { className: "flex min-w-0 flex-col gap-3" }, props.children);
+    const useState = React.useState;
+    const useSaved = host.cardV1.useSaved;
+    const useWorkflows = host.cardV1.useWorkflows;
     const openChat = () => host.dataV1.openChat();
     const statusResource = host.dataV1.selectedAgent();
     const StatusFrame = (props) => React.createElement(host.ui.StatusFrame, { ...props, resource: statusResource, onStart: openChat });
+%s
 %s
     registry.registerRoute(%s, function PluginView() {
       return React.createElement(%s, { openChat });
@@ -722,6 +718,32 @@ window.registerKandevPlugin(%s, {
   },
 }, import.meta.url);
 `
+
+func recipeTaskHookBindings(tokens []jsToken) string {
+	var bindings []string
+	if jsTokensContainIdentifier(tokens, "TasksFrame") {
+		bindings = append(bindings,
+			"    const tasksResource = host.dataV1.openTasks();",
+			"    const openTask = (id) => host.dataV1.openTask(id);",
+			"    const TasksFrame = (props) => React.createElement(host.ui.TasksFrame, { ...props, resource: tasksResource, onOpenTask: openTask, onStart: openChat });",
+		)
+	}
+	for _, hook := range []string{"useCreateTask", "useMoveTask"} {
+		if jsTokensContainIdentifier(tokens, hook) {
+			bindings = append(bindings, "    const "+hook+" = host.cardV1."+hook+";")
+		}
+	}
+	return strings.Join(bindings, "\n")
+}
+
+func jsTokensContainIdentifier(tokens []jsToken, name string) bool {
+	for _, token := range tokens {
+		if token.kind == jsIdentifier && token.text == name {
+			return true
+		}
+	}
+	return false
+}
 
 func tokenErrorDiagnostic(err error) CheckDiagnostic {
 	var tokenErr *jsTokenError
@@ -735,17 +757,14 @@ func recipeStructureDiag(code, message string) CheckDiagnostic {
 	return CheckDiagnostic{Phase: phaseRecipe, File: viewFileName, Code: code, Message: message}
 }
 
-func viewStructureDiagnostics(tokens []jsToken, spec recipeSpec) []CheckDiagnostic {
+func viewStructureDiagnostics(tokens []jsToken) []CheckDiagnostic {
 	var diags []CheckDiagnostic
-	bodyStart, bodyEnd, name, shaped := topLevelFunction(tokens)
+	_, _, name, shaped := topLevelFunction(tokens)
 	if !shaped || !jsIdentifierPattern.MatchString(name) {
 		diags = append(diags, recipeStructureDiag("top_level_code", "The view must be one export default function"))
 	} else {
 		if !validViewFunctionName(name) {
 			diags = append(diags, recipeStructureDiag("reserved_name", "Use a function name that starts with a capital letter and is not a host name"))
-		}
-		if !identifierInRange(tokens, bodyStart, bodyEnd, spec.frameName) {
-			diags = append(diags, recipeStructureDiag(spec.missingFrameCode, spec.missingFrameMessage))
 		}
 	}
 	seen := map[string]bool{}
