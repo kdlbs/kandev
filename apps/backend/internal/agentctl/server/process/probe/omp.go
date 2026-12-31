@@ -10,6 +10,8 @@ import (
 )
 
 const (
+	ompDarwinOS           = "darwin"
+	ompNodeRuntime        = "node"
 	ompPythonRunnerPrefix = "omp-python-runner-"
 	ompPythonRunnerFile   = "runner-"
 	ompJSEvalWorker       = "__omp_worker_js_eval_process"
@@ -19,7 +21,7 @@ const (
 // ProbeOMPWorkloads excludes only the idle OMP helpers that match their
 // launch shape. The provider marker still attributes detached session work.
 func ProbeOMPWorkloads(agentPID int, turnStart time.Time, owner string) (Result, error) {
-	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+	if runtime.GOOS != "linux" && runtime.GOOS != ompDarwinOS {
 		return ResultUnknown, nil
 	}
 	reader := platformProcessTableReader()
@@ -109,7 +111,7 @@ func ompCommandPrefix(args []string) []string {
 	}
 	length := 1
 	switch strings.TrimSuffix(filepath.Base(args[0]), ".exe") {
-	case "bun", "deno", "node":
+	case "bun", "deno", ompNodeRuntime:
 		if len(args) > 1 {
 			length = 2
 		}
@@ -129,12 +131,10 @@ func ompPythonRunner(args []string) bool {
 	}
 	directory := filepath.Base(filepath.Dir(args[2]))
 	runner := filepath.Base(args[2])
-	if !strings.HasSuffix(runner, ".py") {
-		return false
-	}
-	directorySuffix := strings.TrimPrefix(directory, ompPythonRunnerPrefix)
-	fileHash := strings.TrimSuffix(strings.TrimPrefix(runner, ompPythonRunnerFile), ".py")
-	return directorySuffix != directory && directorySuffix != "" && fileHash != runner && fileHash != ""
+	directorySuffix, hasDirectoryPrefix := strings.CutPrefix(directory, ompPythonRunnerPrefix)
+	runnerSuffix, hasRunnerPrefix := strings.CutPrefix(runner, ompPythonRunnerFile)
+	fileHash, hasRunnerSuffix := strings.CutSuffix(runnerSuffix, ".py")
+	return hasDirectoryPrefix && directorySuffix != "" && hasRunnerPrefix && hasRunnerSuffix && fileHash != ""
 }
 
 func ompPythonInterpreter(command string) bool {

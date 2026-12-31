@@ -58,9 +58,10 @@ blocking native cases expose it. Set `KANDEV_OMP_MCP_CONFORMANCE_BIN` to a verif
 
 ```bash
 : "${KANDEV_OMP_MCP_CONFORMANCE_BIN:?set the OMP binary path}"
-(cd apps/backend && go test ./internal/agentctl/server/process/probe -count=1)
-(cd apps/backend && go test ./internal/agentctl/server/process -run 'TestProviderReplacement' -count=1)
-(cd apps/backend && go test ./internal/agentctl/server/api -run 'TestProviderReplacementOMP' -count=1 -v)
+export KANDEV_OMP_MCP_CONFORMANCE_BIN
+(cd apps/backend && go test -trimpath ./internal/agentctl/server/process/probe -count=1)
+(cd apps/backend && go test -trimpath ./internal/agentctl/server/process -run 'TestProviderReplacement' -count=1)
+(cd apps/backend && go test -trimpath ./internal/agentctl/server/api -run 'TestProviderReplacementOMP' -count=1 -v)
 (cd apps/backend && GOOS=darwin GOARCH=arm64 go vet ./internal/agentctl/server/process/probe)
 (cd apps/backend && GOOS=windows GOARCH=amd64 go vet ./internal/agentctl/server/process/probe)
 ```

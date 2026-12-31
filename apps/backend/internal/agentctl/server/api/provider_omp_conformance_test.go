@@ -24,6 +24,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const (
+	ompConfigurationCommand = "mcp-kandev_configuration get_mcp_config_kandev --help"
+	ompDiagnosticsCommand   = "mcp__kandev_diagnostics_get_diagnostic_bundle_kandev --help"
+)
+
 // TestProviderReplacementOMP uses a pinned native OMP binary, an isolated
 // profile and a local model endpoint. It never uses live credentials or a
 // user's conversation.
@@ -53,8 +58,9 @@ func TestProviderReplacementOMP(t *testing.T) {
 	actions := []ompConformanceAction{
 		{marker: "OMP_CONFORMANCE_PY", tool: "eval", arguments: map[string]any{"language": "py", "code": "from pathlib import Path\nPath('omp-conformance-python').write_text('ok')", "title": "python conformance"}},
 		{marker: "OMP_CONFORMANCE_JS", tool: "eval", arguments: map[string]any{"language": "js", "code": "await Bun.write('omp-conformance-javascript', 'ok')", "title": "javascript conformance"}},
-		{marker: "OMP_CONFORMANCE_BASH", tool: "bash", arguments: map[string]any{"command": "printf 'ok' > omp-conformance-bash"}},
+		{marker: "OMP_CONFORMANCE_BASH", tool: "bash", arguments: map[string]any{"command": ompPackageProbeCommand("omp-conformance-bash")}},
 		{marker: "OMP_CONFORMANCE_DETACHED", tool: "eval", arguments: map[string]any{"language": "py", "code": "import os\nos.system('sleep 90 & echo $! > omp-conformance-detached')", "title": "background command"}},
+		{marker: "OMP_CONFORMANCE_PACKAGES_CONFIG", tool: "bash", arguments: map[string]any{"command": ompPackageProbeCommand("omp-conformance-package-configuration")}},
 		{marker: "OMP_CONFORMANCE_SERVICE", tool: "bash", arguments: map[string]any{"command": "sleep 90", "name": "kandev-mcp-conformance-service"}},
 	}
 	model.setActions(actions)
@@ -95,6 +101,10 @@ func TestProviderReplacementOMP(t *testing.T) {
 		prompt := action.marker + ": invoke the scripted tool call and then answer."
 		require.NoError(t, s.procMgr.GetAdapter().Prompt(t.Context(), prompt, nil, generation))
 		after = awaitConformanceTurn(t, s, after)
+		if action.marker == "OMP_CONFORMANCE_BASH" {
+			requireOMPCommandExit(t, s.cfg.WorkDir, "configuration", 127)
+			requireOMPCommandExit(t, s.cfg.WorkDir, "diagnostics", 0)
+		}
 		assertOMPArtifact(t, s.cfg.WorkDir, map[string]string{
 			"OMP_CONFORMANCE_JS":   "omp-conformance-javascript",
 			"OMP_CONFORMANCE_BASH": "omp-conformance-bash",
@@ -121,8 +131,16 @@ func TestProviderReplacementOMP(t *testing.T) {
 	require.NoError(t, command.Kill(), "the background command must outlive the check")
 	applyOMPConformancePackages(t, s, nativeID, "after-detached", detached.marker, p.PackageConfiguration, p.PackageDiagnostics, model)
 
-	service := actions[4]
-	require.NoError(t, s.procMgr.GetAdapter().Prompt(t.Context(), service.marker+": start the named service and answer.", nil, 5))
+	packageConfig := actions[4]
+	require.NoError(t, s.procMgr.GetAdapter().Prompt(t.Context(), packageConfig.marker+": check which Kandev package commands are available, then answer.", nil, 5))
+	after = awaitConformanceTurn(t, s, after)
+	requireOMPCommandExit(t, s.cfg.WorkDir, "configuration", 0)
+	requireOMPCommandExit(t, s.cfg.WorkDir, "diagnostics", 127)
+	assertOMPArtifact(t, s.cfg.WorkDir, "omp-conformance-package-configuration")
+	requireOMPConversationHistory(t, model, packageConfig.marker, "OMP_CONFORMANCE_PY", "OMP_CONFORMANCE_JS", "OMP_CONFORMANCE_BASH", "OMP_CONFORMANCE_DETACHED")
+
+	service := actions[5]
+	require.NoError(t, s.procMgr.GetAdapter().Prompt(t.Context(), service.marker+": start the named service and answer.", nil, 6))
 	_ = awaitConformanceTurn(t, s, after)
 	requireOMPReplacementBlocked(t, s, nativeID, "omp-named-service")
 }
@@ -140,6 +158,35 @@ func requireOMPReplacementBlocked(t *testing.T, s *Server, nativeID, operation s
 	replacementControlRequest(t, s, types.ProviderReplacementRequest{Action: "prepare", OperationID: operation, Source: source}, http.StatusConflict)
 	require.Equal(t, generation, s.procMgr.ProcessGeneration())
 	require.Equal(t, nativeID, s.procMgr.GetSessionID())
+}
+
+func ompPackageProbeCommand(artifact string) string {
+	return fmt.Sprintf(`printf 'ok' > %s
+if %s > omp-conformance-configuration-output 2>&1; then
+	echo 0 > omp-conformance-configuration-exit
+else
+	status=$?
+	echo "$status" > omp-conformance-configuration-exit
+fi
+if %s > omp-conformance-diagnostics-output 2>&1; then
+	echo 0 > omp-conformance-diagnostics-exit
+else
+	status=$?
+	echo "$status" > omp-conformance-diagnostics-exit
+fi`, artifact, ompConfigurationCommand, ompDiagnosticsCommand)
+}
+
+func requireOMPCommandExit(t *testing.T, workDir, command string, want int) {
+	t.Helper()
+	outputPath := filepath.Join(workDir, "omp-conformance-"+command+"-output")
+	output, err := os.ReadFile(outputPath)
+	require.NoError(t, err)
+	exitPath := filepath.Join(workDir, "omp-conformance-"+command+"-exit")
+	exitText, err := os.ReadFile(exitPath)
+	require.NoError(t, err)
+	exit, err := strconv.Atoi(strings.TrimSpace(string(exitText)))
+	require.NoError(t, err)
+	require.Equal(t, want, exit, "%s command output: %s", command, output)
 }
 
 func ompPythonAvailable(t *testing.T) bool {

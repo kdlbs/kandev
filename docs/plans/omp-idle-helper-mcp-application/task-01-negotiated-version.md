@@ -49,8 +49,8 @@ The most likely failure is a second process start during activation, which break
 log shows it. Without the correction the v1 case fails with `LegacyPeerError`.
 
 ```bash
-(cd apps/backend && go test ./internal/agentctl/server/process -run 'TestProviderReplacementKeepsNegotiatedACPVersion|TestLegacyRestart|TestMCPProviderReplacement|TestProviderReplacementActivation' -count=1)
-(cd apps/backend && go test ./internal/agentctl/server/api -run 'TestProviderReplacement' -count=1)
+(cd apps/backend && go test -trimpath ./internal/agentctl/server/process -run 'TestProviderReplacementKeepsNegotiatedACPVersion|TestLegacyRestart|TestMCPProviderReplacement|TestProviderReplacementActivation' -count=1)
+(cd apps/backend && go test -trimpath ./internal/agentctl/server/api -run 'TestProviderReplacement' -count=1)
 ```
 
 ## Files likely touched
