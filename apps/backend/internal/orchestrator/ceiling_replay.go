@@ -9,6 +9,7 @@ import (
 
 	"go.uber.org/zap"
 
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
@@ -1074,7 +1075,25 @@ func (s *Service) replayCeilingLaunchDynamicRelaunch(ctx context.Context, task *
 		AgentExecutionID: stringField(payload, "agent_execution_id"),
 		AgentProfileID:   stringField(payload, metaKeyAgentProfileID),
 	}
-	outcome, err := s.relaunchDynamicTaskAfterFailureOutcomeWithBinding(ctx, data, stringField(payload, "execution_profile_id"), ceilingAdmissionOrigin(origins...), ceilingEntryBindingFromContext(ctx))
+	routeReason, routeReasonPresent := payload[ceilingDynamicRouteReasonKey].(string)
+	if !routeReasonPresent || routeReason == "" {
+		session, err := s.repo.GetTaskSession(ctx, data.SessionID)
+		if err != nil {
+			return ceilingReplayFailedResult(err, "dynamic route reason could not be reloaded")
+		}
+		if session == nil {
+			return ceilingReplayFailedResult(nil, "dynamic relaunch session is unavailable")
+		}
+		routeReason = session.RouteReason
+		if task.State == v1.TaskStateCompleted && routeReason != agentruntime.RouteReasonAutoProviderFailover {
+			s.leaveCompletedDynamicRelaunchInManualRecovery(ctx, task.ID, data.SessionID)
+			return ceilingReplayPermanentlyFailedResult(nil, "completed task dynamic relaunch has no safe captured route reason")
+		}
+	}
+	outcome, err := s.relaunchDynamicTaskAfterFailureOutcomeWithBinding(
+		ctx, data, stringField(payload, "execution_profile_id"), ceilingAdmissionOrigin(origins...),
+		ceilingEntryBindingFromContext(ctx), routeReason,
+	)
 	switch outcome {
 	case dynamicRelaunchSucceeded:
 		return ceilingReplaySucceededResult()
@@ -1082,6 +1101,8 @@ func (s *Service) replayCeilingLaunchDynamicRelaunch(ctx context.Context, task *
 		return ceilingReplayDeferredResult()
 	case dynamicRelaunchSuperseded:
 		return ceilingReplaySupersededResult()
+	case dynamicRelaunchPermanentlyFailed:
+		return ceilingReplayPermanentlyFailedResult(err, "completed-task dynamic relaunch is refused")
 	default:
 		return ceilingReplayDispatchFailure(err, "dynamic relaunch failed")
 	}

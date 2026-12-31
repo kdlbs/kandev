@@ -84,6 +84,48 @@ func TestConcurrentDynamicPolicyRecoveryLaunchesExactlyOnce(t *testing.T) {
 	}
 }
 
+// @covers AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.8
+func TestDynamicPolicyRecoveryDoesNotContinueCompletedTask(t *testing.T) {
+	ctx := context.Background()
+	const (
+		taskID            = "task-policy-completed"
+		sessionID         = "session-policy-completed"
+		dynamicProfileID  = "profile-policy-completed"
+		concreteProfileID = "concrete-policy-completed"
+	)
+	repo := setupTestRepo(t)
+	resolver := newDynamicPolicyRaceResolver(t, repo, dynamicProfileID, concreteProfileID)
+	seedDynamicPolicyRecoveryState(t, repo, taskID, sessionID, "execution-policy-completed", dynamicProfileID, concreteProfileID)
+	warmDynamicPolicyRecoveryState(t, resolver, sessionID, "warm completed-task policy route")
+	require.NoError(t, repo.UpdateTaskState(ctx, taskID, v1.TaskStateCompleted))
+
+	var launches int32
+	agentManager := &mockAgentManager{
+		launchAgentFunc: func(_ context.Context, _ *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+			atomic.AddInt32(&launches, 1)
+			return &executor.LaunchAgentResponse{AgentExecutionID: "unexpected-policy-successor"}, nil
+		},
+	}
+	taskRepo := newMockTaskRepo()
+	seedMockTaskState(taskRepo, taskID, v1.TaskStateCompleted)
+	stepGetter := newMockStepGetter()
+	stepGetter.steps["step-race"] = &wfmodels.WorkflowStep{ID: "step-race", WorkflowID: "wf1", Name: "Work"}
+	svc := createTestServiceWithScheduler(repo, stepGetter, taskRepo, agentManager)
+	svc.SetProfileExecutionResolver(resolver.ProfileExecutionResolver)
+	svc.lastTurnPrompt.Store(sessionID, capturedPrompt{text: "retry the task"})
+
+	svc.runDynamicPolicyRecovery(ctx, sessionID, 4)
+
+	require.Zero(t, atomic.LoadInt32(&launches), "a due policy retry cannot continue a completed task")
+	session, err := repo.GetTaskSession(ctx, sessionID)
+	require.NoError(t, err)
+	require.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+	require.Equal(t, dynamicRouteStatusActionRequired, session.RouteState)
+	task, err := repo.GetTask(ctx, taskID)
+	require.NoError(t, err)
+	require.Equal(t, v1.TaskStateCompleted, task.State)
+}
+
 // dynamicPolicyRaceResolver exposes the underlying engine so the test can
 // warm its in-memory cache exactly as production restart-recovery does via
 // LoadState, before firing the two racing claims.

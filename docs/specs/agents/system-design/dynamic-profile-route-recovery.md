@@ -102,16 +102,22 @@ replays a prompt or a tool call.
   drain or cancel deferred `auto_provider_failover` ceiling launches so an older
   replay worker does not send the captured user prompt as the instruction.
 - Completing a task does not end the conversation of an agent at work. The
-  automatic successor therefore starts its created session with an internal
-  continuation permission that task scheduling accepts on a `COMPLETED` task
-  without writing its state. Only the dynamic relaunch sets the permission, and
-  not for an `auto_failed_route_retry` generation, because that retry still
-  sends the captured user prompt and could repeat finished work. Every other
-  start on a completed task is still refused, as is any start on a `CANCELLED`
-  task. A ceiling replay uses the same relaunch and route reason, so it needs no
-  stored field. The existing runtime-state guards keep the task completed while the
-  successor runs and when its turn ends. The successor's session ownership and
-  workflow evaluation match those of the agent it replaces. See
+  automatic `auto_provider_failover` successor therefore starts its created
+  session with an internal continuation permission that task scheduling accepts
+  on a `COMPLETED` task without writing its state. No other dynamic route reason,
+  including `auto_failed_route_retry` and `retry_due`, sets the permission. A
+  due policy wait/retry returns a completed task to manual recovery instead of
+  resuming it. A ceiling-deferred dynamic relaunch stores its route reason in
+  the payload and uses that captured reason when it replays, even if a failed
+  sweep later changes the session projection.
+  A non-provider-failover relaunch on a completed task is refused and its
+  deferred record is terminally dropped, so a later sweep cannot launch it.
+  The session remains `WAITING_FOR_INPUT` and the route keeps manual recovery.
+  Every other start on a completed task is still refused, as is any start on a
+  `CANCELLED` task.
+  The existing runtime-state guards keep the task completed while the successor
+  runs and when its turn ends. The successor's session ownership and workflow
+  evaluation match those of the agent it replaces. See
   [task completion](../../tasks/system-design/task-completion.md#follow-up-ownership).
 - The failed turn settles before the handoff, so its `last_agent_error` is
   already stored. The successor starts without a resume-attempt error stamp, so

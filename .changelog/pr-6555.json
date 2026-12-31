@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "When an agent hits a provider limit mid-turn after its task is completed, Kandev now lets the next provider continue the in-flight conversation without reopening the task. Failed-route and policy retries stay in manual recovery."
+}
