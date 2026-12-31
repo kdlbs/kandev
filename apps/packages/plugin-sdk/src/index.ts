@@ -1176,6 +1176,18 @@ export interface PluginUIFocusEvent extends PluginUIEvent {
   relatedTarget: EventTarget | null;
 }
 
+/** Change event from a form field; currentTarget carries its string value. */
+export interface PluginUIChangeEvent extends PluginUIEvent {
+  target: EventTarget & { value: string };
+  currentTarget: EventTarget & { value: string };
+}
+
+/** Input event from a form field. React types its native target as a plain EventTarget. */
+export interface PluginUIInputEvent extends PluginUIEvent {
+  target: EventTarget;
+  currentTarget: EventTarget & PluginUIElement & { value: string };
+}
+
 /** Cancelable event from an overlay: call preventDefault to keep the default from running. */
 export interface PluginUIDismissEvent {
   defaultPrevented: boolean;
@@ -1471,6 +1483,100 @@ export type PluginScrollAreaProps = PluginUIBaseProps & {
 /** SVG root does not accept an HTML `title` attribute. */
 export type PluginSpinnerProps = Omit<PluginUIBaseProps, "title">;
 
+// Input
+
+export type PluginInputProps = PluginUIBaseProps & {
+  /** Default: "text". */
+  type?:
+    | "button"
+    | "checkbox"
+    | "color"
+    | "date"
+    | "datetime-local"
+    | "email"
+    | "file"
+    | "hidden"
+    | "image"
+    | "month"
+    | "number"
+    | "password"
+    | "radio"
+    | "range"
+    | "reset"
+    | "search"
+    | "submit"
+    | "tel"
+    | "text"
+    | "time"
+    | "url"
+    | "week";
+  /** Default: "standard". */
+  controlSize?: "standard" | "compact" | "none";
+  value?: string | number;
+  defaultValue?: string | number;
+  onChange?: PluginUIEventHandler<PluginUIChangeEvent>;
+  onInput?: PluginUIEventHandler<PluginUIInputEvent>;
+  placeholder?: string;
+  name?: string;
+  required?: boolean;
+  readOnly?: boolean;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  maxLength?: number;
+  min?: string | number;
+  max?: string | number;
+  step?: string | number;
+  autoComplete?: string;
+  inputMode?: "none" | "text" | "tel" | "url" | "email" | "numeric" | "decimal" | "search";
+};
+
+// Textarea
+
+export type PluginTextareaProps = PluginUIBaseProps & {
+  value?: string | number;
+  defaultValue?: string | number;
+  onChange?: PluginUIEventHandler<PluginUIChangeEvent>;
+  onInput?: PluginUIEventHandler<PluginUIInputEvent>;
+  placeholder?: string;
+  name?: string;
+  required?: boolean;
+  readOnly?: boolean;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  maxLength?: number;
+  rows?: number;
+  cols?: number;
+  autoComplete?: string;
+  wrap?: "soft" | "hard" | "off";
+};
+
+// Checkbox
+
+export type PluginCheckboxProps = PluginUIBaseProps & {
+  checked?: boolean | "indeterminate";
+  defaultChecked?: boolean | "indeterminate";
+  onCheckedChange?: (checked: boolean | "indeterminate") => void;
+  disabled?: boolean;
+  required?: boolean;
+  name?: string;
+  form?: string;
+  value?: string;
+};
+
+// Switch
+
+export type PluginSwitchProps = PluginUIBaseProps & {
+  checked?: boolean;
+  defaultChecked?: boolean;
+  onCheckedChange?: (checked: boolean) => void;
+  disabled?: boolean;
+  required?: boolean;
+  name?: string;
+  value?: string;
+  /** Default: "default". */
+  size?: "sm" | "default";
+};
+
 // host.ui prop types (end)
 
 /** Named host components. Values are runtime-owned and rendered through host.jsx. */
@@ -1499,7 +1605,7 @@ interface PluginUIShape {
   ChartStyle: unknown;
   ChartTooltip: unknown;
   ChartTooltipContent: unknown;
-  Checkbox: unknown;
+  Checkbox: Component<PluginCheckboxProps>;
   Collapsible: Component<PluginCollapsibleProps>;
   CollapsibleContent: Component<PluginUIAsChildProps>;
   CollapsibleTrigger: Component<PluginUITriggerProps>;
@@ -1535,7 +1641,7 @@ interface PluginUIShape {
   EmptyHeader: Component<PluginUIBaseProps>;
   EmptyMedia: Component<PluginEmptyMediaProps>;
   EmptyTitle: Component<PluginUIBaseProps>;
-  Input: unknown;
+  Input: Component<PluginInputProps>;
   IntegrationCursorPagination: unknown;
   IntegrationChangeRequestStatus: unknown;
   IntegrationIcon: unknown;
@@ -1583,7 +1689,7 @@ interface PluginUIShape {
   SheetTrigger: unknown;
   Skeleton: Component<PluginUIBaseProps>;
   Spinner: Component<PluginSpinnerProps>;
-  Switch: unknown;
+  Switch: Component<PluginSwitchProps>;
   Table: unknown;
   TableBody: unknown;
   TableCell: unknown;
@@ -1596,7 +1702,7 @@ interface PluginUIShape {
   TabsTrigger: Component<PluginTabsTriggerProps>;
   TaskCreateDialog: unknown;
   TaskRowIndicator: unknown;
-  Textarea: unknown;
+  Textarea: Component<PluginTextareaProps>;
   Tooltip: unknown;
   TooltipContent: unknown;
   TooltipProvider: unknown;

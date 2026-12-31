@@ -23,6 +23,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@kandev/ui/card";
+import { Checkbox } from "@kandev/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kandev/ui/collapsible";
 import {
   Dialog,
@@ -42,6 +43,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@kandev/ui/empty";
+import { Input } from "@kandev/ui/input";
 import { Kbd, KbdGroup } from "@kandev/ui/kbd";
 import { Label } from "@kandev/ui/label";
 import { Progress } from "@kandev/ui/progress";
@@ -50,7 +52,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@kandev/ui/separator";
 import { Skeleton } from "@kandev/ui/skeleton";
 import { Spinner } from "@kandev/ui/spinner";
+import { Switch } from "@kandev/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kandev/ui/tabs";
+import { Textarea } from "@kandev/ui/textarea";
 
 /**
  * Compile-time contract between the SDK `host.ui` prop types and the real host
@@ -76,6 +80,7 @@ const HOST_COMPONENTS = {
   CardFooter,
   CardHeader,
   CardTitle,
+  Checkbox,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -93,6 +98,7 @@ const HOST_COMPONENTS = {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  Input,
   Kbd,
   KbdGroup,
   Label,
@@ -106,10 +112,12 @@ const HOST_COMPONENTS = {
   Separator,
   Skeleton,
   Spinner,
+  Switch,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
+  Textarea,
 };
 
 /** Typed in the SDK against a dedicated public props type, checked by their own tests. */
@@ -171,14 +179,18 @@ export function typeAssertions(ui: PluginUIApi) {
     AccordionItem: PluginAccordionItem,
     Badge: PluginBadge,
     Button: PluginButton,
+    Checkbox: PluginCheckbox,
     Collapsible: PluginCollapsible,
     CollapsibleTrigger: PluginCollapsibleTrigger,
+    Input: PluginInput,
     Progress: PluginProgress,
     SelectItem: PluginSelectItem,
+    Switch: PluginSwitch,
     Tabs: PluginTabs,
     TabsContent: PluginTabsContent,
     TabsList: PluginTabsList,
     TabsTrigger: PluginTabsTrigger,
+    Textarea: PluginTextarea,
   } = ui;
   return [
     <PluginButton key="ok" variant="outline" size="icon-sm" data-testid="ok" aria-label="ok" />,
@@ -224,6 +236,21 @@ export function typeAssertions(ui: PluginUIApi) {
     <PluginProgress key="progress" value={50} max={100} />,
     // @ts-expect-error Progress value must be a number or null
     <PluginProgress key="progress-bad" value="half" />,
+    <PluginInput
+      key="input"
+      type="search"
+      value="x"
+      onChange={(event) => event.currentTarget.value}
+    />,
+    // @ts-expect-error Input type must be a valid HTML input type
+    <PluginInput key="input-bad" type="fancy" />,
+    <PluginTextarea key="textarea" value="x" rows={3} onInput={() => {}} />,
+    <PluginCheckbox
+      key="checkbox"
+      checked="indeterminate"
+      onCheckedChange={(checked) => checked}
+    />,
+    <PluginSwitch key="switch" size="sm" checked onCheckedChange={(checked) => checked} />,
   ];
 }
 
