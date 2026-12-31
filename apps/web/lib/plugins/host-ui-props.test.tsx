@@ -36,6 +36,18 @@ import {
   DialogTrigger,
 } from "@kandev/ui/dialog";
 import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerOverlay,
+  DrawerPortal,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@kandev/ui/drawer";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -66,6 +78,16 @@ import { Progress } from "@kandev/ui/progress";
 import { ScrollArea } from "@kandev/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { Separator } from "@kandev/ui/separator";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@kandev/ui/sheet";
 import { Skeleton } from "@kandev/ui/skeleton";
 import { Spinner } from "@kandev/ui/spinner";
 import { Switch } from "@kandev/ui/switch";
@@ -109,6 +131,16 @@ const HOST_COMPONENTS = {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerOverlay,
+  DrawerPortal,
+  DrawerTitle,
+  DrawerTrigger,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -139,6 +171,14 @@ const HOST_COMPONENTS = {
   SelectTrigger,
   SelectValue,
   Separator,
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
   Skeleton,
   Spinner,
   Switch,
@@ -213,6 +253,7 @@ export function typeAssertions(ui: PluginUIApi) {
     ...badgeAndProgressAssertions(ui),
     ...formAssertions(ui),
     ...overlayAssertions(ui),
+    ...sheetAndDrawerAssertions(ui),
   ];
 }
 
@@ -349,6 +390,29 @@ function overlayAssertions(ui: PluginUIApi) {
         </PluginTooltipContent>
       </PluginTooltip>
     </PluginTooltipProvider>,
+  ];
+}
+
+function sheetAndDrawerAssertions(ui: PluginUIApi) {
+  const {
+    Drawer: PluginDrawer,
+    DrawerContent: PluginDrawerContent,
+    DrawerTrigger: PluginDrawerTrigger,
+    Sheet: PluginSheet,
+    SheetContent: PluginSheetContent,
+    SheetTrigger: PluginSheetTrigger,
+  } = ui;
+  return [
+    <PluginSheet key="sheet" open onOpenChange={() => {}}>
+      <PluginSheetTrigger key="sheet-trigger">Open</PluginSheetTrigger>
+      <PluginSheetContent key="sheet-content" side="left" showCloseButton={false}>
+        A
+      </PluginSheetContent>
+    </PluginSheet>,
+    <PluginDrawer key="drawer" direction="bottom" open onOpenChange={() => {}}>
+      <PluginDrawerTrigger key="drawer-trigger">Open</PluginDrawerTrigger>
+      <PluginDrawerContent key="drawer-content">A</PluginDrawerContent>
+    </PluginDrawer>,
   ];
 }
 

@@ -1623,6 +1623,41 @@ export type PluginTooltipProps = PluginUIOpenProps & {
 
 export type PluginTooltipContentProps = PluginUIAsChildProps & PluginUIPlacementProps;
 
+// Sheet
+
+export type PluginSheetProps = PluginUIOpenProps & {
+  modal?: boolean;
+};
+
+export type PluginSheetContentProps = PluginUIAsChildProps & {
+  /** Default: "right". */
+  side?: "top" | "right" | "bottom" | "left";
+  /** Default: true. */
+  showCloseButton?: boolean;
+  /** Default: true. */
+  toastOutlet?: boolean;
+};
+
+// Drawer
+
+export type PluginDrawerProps = PluginUIOpenProps & {
+  /** Default: "bottom". */
+  direction?: "top" | "bottom" | "left" | "right";
+  modal?: boolean;
+  dismissible?: boolean;
+  shouldScaleBackground?: boolean;
+  closeThreshold?: number;
+};
+
+export type PluginDrawerPortalProps = {
+  children?: PluginUINode;
+};
+
+export type PluginDrawerContentProps = PluginUIAsChildProps & {
+  /** Default: true. */
+  toastOutlet?: boolean;
+};
+
 // host.ui prop types (end)
 
 /** Named host components. Values are runtime-owned and rendered through host.jsx. */
@@ -1666,16 +1701,16 @@ interface PluginUIShape {
   DialogHeader: Component<PluginUIBaseProps>;
   DialogTitle: Component<PluginUIAsChildProps>;
   DialogTrigger: Component<PluginUITriggerProps>;
-  Drawer: unknown;
-  DrawerClose: unknown;
-  DrawerContent: unknown;
-  DrawerDescription: unknown;
-  DrawerFooter: unknown;
-  DrawerHeader: unknown;
-  DrawerOverlay: unknown;
-  DrawerPortal: unknown;
-  DrawerTitle: unknown;
-  DrawerTrigger: unknown;
+  Drawer: Component<PluginDrawerProps>;
+  DrawerClose: Component<PluginUITriggerProps>;
+  DrawerContent: Component<PluginDrawerContentProps>;
+  DrawerDescription: Component<PluginUIAsChildProps>;
+  DrawerFooter: Component<PluginUIBaseProps>;
+  DrawerHeader: Component<PluginUIBaseProps>;
+  DrawerOverlay: Component<PluginUIAsChildProps>;
+  DrawerPortal: Component<PluginDrawerPortalProps>;
+  DrawerTitle: Component<PluginUIAsChildProps>;
+  DrawerTrigger: Component<PluginUITriggerProps>;
   DropdownMenu: Component<PluginDropdownMenuProps>;
   DropdownMenuContent: Component<PluginDropdownMenuContentProps>;
   DropdownMenuItem: Component<PluginDropdownMenuItemProps>;
@@ -1725,14 +1760,14 @@ interface PluginUIShape {
   SelectTrigger: Component<PluginSelectTriggerProps>;
   SelectValue: Component<PluginSelectValueProps>;
   Separator: Component<PluginSeparatorProps>;
-  Sheet: unknown;
-  SheetClose: unknown;
-  SheetContent: unknown;
-  SheetDescription: unknown;
-  SheetFooter: unknown;
-  SheetHeader: unknown;
-  SheetTitle: unknown;
-  SheetTrigger: unknown;
+  Sheet: Component<PluginSheetProps>;
+  SheetClose: Component<PluginUITriggerProps>;
+  SheetContent: Component<PluginSheetContentProps>;
+  SheetDescription: Component<PluginUIAsChildProps>;
+  SheetFooter: Component<PluginUIBaseProps>;
+  SheetHeader: Component<PluginUIBaseProps>;
+  SheetTitle: Component<PluginUIAsChildProps>;
+  SheetTrigger: Component<PluginUITriggerProps>;
   Skeleton: Component<PluginUIBaseProps>;
   Spinner: Component<PluginSpinnerProps>;
   Switch: Component<PluginSwitchProps>;
