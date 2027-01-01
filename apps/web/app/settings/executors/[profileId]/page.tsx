@@ -452,7 +452,7 @@ function ExecutorSpecificSections({
 /** The header already says when none run, so the table appears only with sprites. */
 function RunningSprites({ secretId }: { secretId: string }) {
   const { instances } = useSprites(secretId);
-  return instances.length > 0 ? <SpritesInstancesCard secretId={secretId} /> : null;
+  return instances.length > 0 ? <SpritesInstancesCard key={secretId} secretId={secretId} /> : null;
 }
 
 function ProfileCredentials({ executor, profile, form, secrets }: ProfileEditSectionsProps) {

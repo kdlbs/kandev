@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -16,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -81,9 +83,9 @@ func TestSpritesLargeUploadUsesSupportedTransport(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	executor := &SpritesExecutor{spriteAPIBaseURL: server.URL}
-	if err := executor.writeFileWithRetry(ctx, "fixture-token", sprite, spriteBackendV2,
+	if err := executor.writeGzipFileWithRetry(ctx, "fixture-token", sprite, spriteBackendV2,
 		"/usr/local/bin", "/usr/local/bin/agentctl", data, 0o755); err != nil {
-		t.Fatalf("17 MiB Sprite file transfer failed: %v", err)
+		t.Fatalf("compressed Sprite controller transfer failed: %v", err)
 	}
 	gate := []byte(spriteTransferGate + "\n")
 	select {
@@ -103,11 +105,25 @@ func TestSpritesLargeUploadUsesSupportedTransport(t *testing.T) {
 			t.Fatalf("command input does not start with the private transfer gate")
 		}
 		payload := command.stdin[len(gate):]
-		if !bytes.Equal(payload, data) {
-			t.Fatalf("streamed %d payload bytes, want %d exact binary bytes", len(payload), len(data))
+		if len(payload) >= len(data) {
+			t.Fatalf("compressed payload has %d bytes, want fewer than the %d-byte controller", len(payload), len(data))
+		}
+		reader, err := gzip.NewReader(bytes.NewReader(payload))
+		if err != nil {
+			t.Fatalf("open gzip payload: %v", err)
+		}
+		decompressed, err := io.ReadAll(reader)
+		if err != nil {
+			t.Fatalf("decompress controller payload: %v", err)
+		}
+		if err := reader.Close(); err != nil {
+			t.Fatalf("close gzip payload: %v", err)
+		}
+		if !bytes.Equal(decompressed, data) {
+			t.Fatalf("decompressed %d controller bytes, want exact %d-byte input", len(decompressed), len(data))
 		}
 		joined := strings.Join(command.args, " ")
-		for _, required := range []string{"sha256sum", "mv -fT", "chmod", "/usr/local/bin/agentctl"} {
+		for _, required := range []string{"gzip -dc", "sha256sum", "mv -fT", "chmod", "/usr/local/bin/agentctl"} {
 			if !strings.Contains(joined, required) {
 				t.Fatalf("transfer command is missing %q", required)
 			}
@@ -483,6 +499,112 @@ func TestSpritesTransferScriptVerifiesAndPublishesAtomically(t *testing.T) {
 	}
 }
 
+func TestSpritesCompressedTransferVerifiesDecompressedBytesBeforePublish(t *testing.T) {
+	data := []byte("controller bytes that must match after gzip transfer")
+	compressed := gzipBytes(t, data)
+	digest := sha256.Sum256(data)
+	for _, test := range []struct {
+		name   string
+		script func() string
+		args   []string
+		input  []byte
+		want   string
+	}{
+		{
+			name:   "sprite 2 publishes verified output",
+			script: spriteUploadScript,
+			args:   []string{"gzip"},
+			input:  compressed,
+			want:   string(data),
+		},
+		{
+			name:   "sprite 1 promotes verified output",
+			script: spritePromoteScript,
+			args:   []string{"controller", "gzip"},
+			input:  compressed,
+			want:   string(data),
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			destination := filepath.Join(root, "bin", "agentctl")
+			tempPath := filepath.Join(root, "bin", ".kandev-upload-gzip")
+			if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(destination, []byte("previous controller"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{root, destination, tempPath, strconv.Itoa(len(data)), hex.EncodeToString(digest[:]), "755", strconv.Itoa(os.Getuid())}
+			args = append(args, test.args...)
+			input := test.input
+			if test.args[0] == "controller" {
+				if err := os.WriteFile(tempPath, compressed, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				input = nil
+			}
+			if err := runLocalTransferScript(t, test.script(), args, input); err != nil {
+				t.Fatalf("compressed transfer failed: %v", err)
+			}
+			got, err := os.ReadFile(destination)
+			if err != nil || string(got) != test.want {
+				t.Fatalf("published controller = %q, err=%v", got, err)
+			}
+			info, err := os.Stat(destination)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Mode().Perm() != 0o755 {
+				t.Fatalf("published controller mode = %04o, want 0755", info.Mode().Perm())
+			}
+			if stat, ok := info.Sys().(*syscall.Stat_t); !ok || int(stat.Uid) != os.Getuid() {
+				t.Fatalf("published controller owner does not match expected uid %d", os.Getuid())
+			}
+			for _, path := range []string{tempPath, tempPath + ".decoded", tempPath + ".stage"} {
+				if _, err := os.Lstat(path); !os.IsNotExist(err) {
+					t.Fatalf("temporary path %q remains after publication: %v", path, err)
+				}
+			}
+		})
+	}
+
+	for _, generation := range []struct {
+		name   string
+		script func() string
+		args   []string
+	}{
+		{name: "sprite 2", script: spriteUploadScript, args: []string{"gzip"}},
+		{name: "sprite 1", script: spritePromoteScript, args: []string{"controller", "gzip"}},
+	} {
+		for _, failure := range []string{"truncated gzip", "wrong digest"} {
+			t.Run(generation.name+" "+failure, func(t *testing.T) {
+				root := t.TempDir()
+				destination := filepath.Join(root, "bin", "agentctl")
+				tempPath := filepath.Join(root, "bin", ".kandev-upload-gzip")
+				require.NoError(t, os.MkdirAll(filepath.Dir(destination), 0o755))
+				require.NoError(t, os.WriteFile(destination, []byte("previous controller"), 0o755))
+				digestHex := hex.EncodeToString(digest[:])
+				input := compressed
+				if failure == "truncated gzip" {
+					input = compressed[:len(compressed)-3]
+				} else {
+					digestHex = strings.Repeat("0", 64)
+				}
+				args := []string{root, destination, tempPath, strconv.Itoa(len(data)), digestHex, "755", strconv.Itoa(os.Getuid())}
+				args = append(args, generation.args...)
+				require.Error(t, runLocalTransferScript(t, generation.script(), args, input))
+				got, err := os.ReadFile(destination)
+				require.NoError(t, err)
+				require.Equal(t, "previous controller", string(got))
+				require.NoFileExists(t, tempPath)
+				require.NoFileExists(t, tempPath+".decoded")
+				require.NoDirExists(t, tempPath+".stage")
+			})
+		}
+	}
+}
+
 func TestSpritesTransferScriptRejectsCorruptAndSymlinkedPaths(t *testing.T) {
 	t.Run("corrupt data does not replace the target", func(t *testing.T) {
 		root := t.TempDir()
@@ -578,7 +700,7 @@ func TestSpritesV1CommandErrorsHideProviderDetails(t *testing.T) {
 	sprite := executor.newSpritesClient("fixture").Sprite("fixture")
 	_, outputErr := executor.runSpriteCommandOutput(t.Context(), "fixture", sprite, spriteBackendV1, "true")
 	_, inputErr := executor.runSpriteCommandInput(t.Context(), "fixture", sprite, spriteBackendV1, "true", bytes.NewReader(nil))
-	_, combinedErr := executor.runSpriteCommandCombinedEnv(t.Context(), "fixture", sprite, spriteBackendV1, "true", nil)
+	_, combinedErr := executor.runSpriteCommandCombined(t.Context(), "fixture", sprite, spriteBackendV1, "true")
 	for name, err := range map[string]error{"output": outputErr, "input": inputErr, "combined": combinedErr} {
 		if err == nil || (err.Error() != "sprite command transport failed with HTTP 403" && err.Error() != "sprite command failed") {
 			t.Errorf("%s returned an unsanitized provider error: %v", name, err)
@@ -659,7 +781,7 @@ func TestSpritesTransferCleanupInterruptedController(t *testing.T) {
 	temp := filepath.Join(root, ".kandev-upload-test")
 	stage := temp + ".stage"
 	require.NoError(t, os.Mkdir(stage, 0o700))
-	for _, name := range []string{temp, filepath.Join(stage, "agentctl"), temp + "-other"} {
+	for _, name := range []string{temp, temp + ".decoded", filepath.Join(stage, "agentctl"), filepath.Join(stage, "agentctl.decoded"), temp + "-other"} {
 		require.NoError(t, os.WriteFile(name, []byte("data"), 0o600))
 	}
 	args := []string{root, temp, "controller"}

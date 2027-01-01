@@ -20,7 +20,7 @@
   "aboutAffectedKandevMcpTools": "關於受影響的 Kandev MCP 工具",
   "accessControl": "存取控制",
   "actionsFor": "{{target}} 的操作",
-  "activeKandevSpritesSpritesAreDestroyed": "活躍的 Kandev 雲沙盒。代理程式停止時會銷燬這些雲沙盒。",
+  "activeKandevSpritesSpritesAreDestroyed": "Kandev 沙箱。停止代理後沙箱會保留；歸檔或刪除任務會銷燬沙箱。",
   "activeSessions": "活動工作階段",
   "activeSprites_one": "{{count}} 個活躍雲沙盒。",
   "activeSprites_other": "{{count}} 個活躍雲沙盒。",
@@ -1848,5 +1848,17 @@
   "resourceBehaviour": "行為",
   "resourceShowSessionMeters": "顯示工作階段儀表",
   "resourceAdvanced": "進階",
-  "resourceSeconds": "秒"
+  "resourceSeconds": "秒",
+  "destroyAllSpritesTitle": "要銷燬所有選中的沙箱嗎？",
+  "destroySpriteTitle": "要銷燬此沙箱嗎？",
+  "destroySprite": "銷燬沙箱",
+  "destroySpriteNamed": "銷燬 {{name}}",
+  "spritesDestroyFailed": "無法銷燬沙箱：{{reason}}",
+  "spritesDestroyFailedFallback": "提供方請求失敗。請重試。",
+  "inUse": "使用中",
+  "notInUse": "未使用",
+  "spritesDestroyWarning_one": "選中的 {{count}} 個沙箱中有 {{inUse}} 個正被任務使用。未推送提交中的檔案會丟失。此操作無法撤銷。",
+  "spritesDestroyWarning_other": "選中的 {{count}} 個沙箱中有 {{inUse}} 個正被任務使用。未推送提交中的檔案會丟失。此操作無法撤銷。",
+  "destroySpritesCount_one": "銷燬 {{count}} 個沙箱",
+  "destroySpritesCount_other": "銷燬 {{count}} 個沙箱"
 }

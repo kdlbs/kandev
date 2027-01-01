@@ -119,6 +119,7 @@ export function SpritesTokenRow({
               onClick={() => void handleTest()}
               disabled={testing || !secretId}
               aria-label={t("executors:testConnection")}
+              data-testid="sprites-test-connection"
               className={settingsActionClassName("shrink-0 cursor-pointer")}
             >
               {testing && <IconLoader2 className="size-3.5 animate-spin" aria-hidden="true" />}

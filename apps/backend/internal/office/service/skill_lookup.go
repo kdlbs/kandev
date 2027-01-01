@@ -12,16 +12,9 @@ import (
 	"github.com/kandev/kandev/internal/common/instructionrefs"
 )
 
-// runtimeSubdir is the on-host runtime tree root where the
-// runtime-tier skill deployer materialises files. Mirrored here so
-// the office prompt builder can reference the path without importing
-// runtime/lifecycle/skill (which would risk an import loop in tests).
+// runtimeSubdir is the on-host runtime tree root where the runtime-tier
+// skill deployer materialises files.
 const runtimeSubdir = "runtime"
-
-// spritesRuntimeBase is the on-sprite runtime tree root, mirroring
-// internal/agent/runtime/lifecycle/skill.SpritesRuntimeBase. Same
-// rationale as runtimeSubdir.
-const spritesRuntimeBase = "/root/.kandev/runtime"
 
 // kubernetesRuntimeBase mirrors
 // internal/agent/runtime/lifecycle/skill.KubernetesRuntimeBase.
@@ -53,7 +46,7 @@ func (si *SchedulerIntegration) resolveInstructionsForPrompt(manifest *SkillMani
 // instructionsDirForExecutor returns the path the runtime deployer
 // will materialise instruction files at, given an executor type.
 //
-//   - sprites          → /root/.kandev/runtime/<ws>/instructions/<agent>
+//   - sprites          → /usr/local/libexec/kandev/runtime/<ws>/instructions/<agent>
 //   - k8s              → /opt/kandev/runtime/<ws>/instructions/<agent>
 //   - local_pc/docker  → <basePath>/runtime/<ws>/instructions/<agent>
 //
@@ -62,7 +55,7 @@ func (si *SchedulerIntegration) resolveInstructionsForPrompt(manifest *SkillMani
 func instructionsDirForExecutor(basePath, workspaceSlug, agentID, executorType string) string {
 	switch executorType {
 	case "sprites":
-		return fmt.Sprintf("%s/%s/instructions/%s", spritesRuntimeBase, workspaceSlug, agentID)
+		return fmt.Sprintf("%s/%s/instructions/%s", instructionrefs.SpritesRuntimeBase, workspaceSlug, agentID)
 	case "k8s":
 		return fmt.Sprintf("%s/%s/instructions/%s", kubernetesRuntimeBase, workspaceSlug, agentID)
 	case "", "local", "local_pc", "worktree", "local_docker", "remote_docker", "ssh", "mock_remote":

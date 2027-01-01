@@ -45,6 +45,22 @@ Executors owns the provider connection, helper installation and environment inhe
   including when a recorded secret was unavailable and the profile token was
   used. Other errors, including generic text containing `not found`, shall
   also preserve the environment record.
+- **AC-EXECUTORS-SPRITE-RUNTIME-001.8:** Kandev shall not pass the account token
+  of a Sprites profile to any process that it starts inside a sandbox. This
+  covers scripts, the controller, agents, terminals and resumed sessions.
+  Backend operations that need the token shall continue to work.
+- **AC-EXECUTORS-SPRITE-RUNTIME-001.9:** Requests to the provider shall not carry
+  environment values, script text or file content in a URL or a command
+  argument, on either Sprite generation.
+- **AC-EXECUTORS-SPRITE-RUNTIME-001.10:** When a first launch fails after the
+  provider created or possibly created the sandbox, Kandev shall delete it. When
+  deletion cannot be confirmed, the failed launch shall name the sandbox that
+  remains. A failed reconnect shall keep the existing sandbox.
+- **AC-EXECUTORS-SPRITE-RUNTIME-001.11:** When a credential setup script fails,
+  the agent shall start, and the credentials step shall show a warning that names
+  the provider and contains no credential value.
+- **AC-EXECUTORS-SPRITE-RUNTIME-001.12:** An agent in a Sprite shall be able to
+  read the instruction files that Kandev uploads for it.
 
 ### REQ-EXECUTORS-SPRITE-RUNTIME-002: Bound Go build resource use
 
@@ -54,6 +70,33 @@ Executors owns the provider connection, helper installation and environment inhe
 
 - **AC-EXECUTORS-SPRITE-RUNTIME-002.1:** A Sprite profile configured for Kandev Go builds shall pass the selected defaults to setup, initial agents, sibling sessions and resumed agents, including Go processes launched through package scripts and Make without login shells. Explicit overrides shall win. Unselected profiles and other executors shall keep their environments.
 
+### REQ-EXECUTORS-SPRITE-RUNTIME-003: Manage sandboxes safely
+
+**Intent:** A user can see and remove Kandev sandboxes without losing work by accident.
+
+#### Acceptance criteria
+
+- **AC-EXECUTORS-SPRITE-RUNTIME-003.1:** The profile shall list every Kandev
+  sandbox of the selected token, whatever their number. Each shall show whether a
+  task in this Kandev installation uses it, without showing which task.
+- **AC-EXECUTORS-SPRITE-RUNTIME-003.2:** Destroying one or all sandboxes shall ask
+  for confirmation first. The confirmation shall state how many are used by a
+  task and that files without a pushed commit are lost.
+- **AC-EXECUTORS-SPRITE-RUNTIME-003.3:** Destroy shall remove only the sandboxes
+  that the user confirmed. Kandev shall refuse a name that is not a Kandev
+  sandbox name.
+- **AC-EXECUTORS-SPRITE-RUNTIME-003.4:** When some sandboxes cannot be destroyed,
+  they shall stay in the list, each with a safe reason, and the user shall be able
+  to try again.
+- **AC-EXECUTORS-SPRITE-RUNTIME-003.5:** Testing a token shall check that it can
+  list, create, run a command in and delete a sandbox. The result shall show each
+  step. If the temporary sandbox cannot be deleted, the result shall name it.
+- **AC-EXECUTORS-SPRITE-RUNTIME-003.6:** The list shall state that stopping an
+  agent keeps its sandbox, and that archiving or deleting the task removes it.
+- **AC-EXECUTORS-SPRITE-RUNTIME-003.7:** Desktop and phone users shall have the
+  same information and actions, without page-level horizontal overflow and with
+  phone touch targets of at least 44 pixels.
+
 ## Out of scope
 
 Changing the organization's backend selection, moving disks, adding swap, requiring larger VMs or promising a hard process memory cap.
@@ -61,3 +104,4 @@ Changing the organization's backend selection, moving disks, adding swap, requir
 ## Implementation plans
 
 - [Remote environment setup review fixes](../../../plans/remote-environment-setup-review-fixes/plan.md)
+- [Sprites hardening](../../../plans/sprites-hardening/plan.md)

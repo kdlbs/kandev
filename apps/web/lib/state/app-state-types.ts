@@ -393,10 +393,14 @@ export type AppState = KanbanSlice & {
   addSecret: (item: import("@/lib/types/http-secrets").SecretListItem) => void;
   updateSecret: (item: import("@/lib/types/http-secrets").SecretListItem) => void;
   removeSecret: (id: string) => void;
-  setSpritesStatus: (status: import("@/lib/types/http-sprites").SpritesStatus) => void;
-  setSpritesInstances: (instances: import("@/lib/types/http-sprites").SpritesInstance[]) => void;
-  setSpritesLoading: (loading: boolean) => void;
-  removeSpritesInstance: (name: string) => void;
+  setSpritesStatus: SettingsSliceTypes.SettingsSliceActions["setSpritesStatus"];
+  setSpritesInstances: SettingsSliceTypes.SettingsSliceActions["setSpritesInstances"];
+  setSpritesLoading: SettingsSliceTypes.SettingsSliceActions["setSpritesLoading"];
+  setSpritesSecretId: SettingsSliceTypes.SettingsSliceActions["setSpritesSecretId"];
+  beginSpritesLoad: SettingsSliceTypes.SettingsSliceActions["beginSpritesLoad"];
+  setSpritesSnapshot: SettingsSliceTypes.SettingsSliceActions["setSpritesSnapshot"];
+  setSpritesLoadFailed: SettingsSliceTypes.SettingsSliceActions["setSpritesLoadFailed"];
+  removeSpritesInstance: SettingsSliceTypes.SettingsSliceActions["removeSpritesInstance"];
   setNotificationProviders: (state: NotificationProvidersUpdate) => void;
   setAppriseAvailable: (available: boolean) => void;
   setNotificationProvidersLoading: (loading: boolean) => void;

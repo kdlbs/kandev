@@ -28,6 +28,14 @@ const requiredScriptTimeout = 3 * time.Minute
 
 var errEnvironmentScriptNotStopped = errors.New("environment_script_not_stopped")
 
+type scriptNeverStartedError struct{ cause error }
+
+func (e *scriptNeverStartedError) Error() string {
+	return fmt.Sprintf("script never started: %v", e.cause)
+}
+
+func (e *scriptNeverStartedError) Unwrap() error { return e.cause }
+
 type scriptRunnerInvocation struct {
 	rootDir         string
 	windowsRootName string
@@ -99,11 +107,16 @@ func runScriptWithConfirmation(
 	if runErr == nil {
 		return scriptRunResult{output: output}, nil
 	}
+	var notStarted *scriptNeverStartedError
+	if errors.As(runErr, &notStarted) {
+		return scriptRunResult{output: output}, runErr
+	}
 	confirmCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), scriptRunnerConfirmTimeout)
 	confirmOutput, confirmErr := run(confirmCtx, invocation.confirmCommand)
 	cancel()
 	if confirmErr != nil {
-		return scriptRunResult{output: output}, fmt.Errorf("%w: confirm failed", errEnvironmentScriptNotStopped)
+		return scriptRunResult{output: output}, fmt.Errorf(
+			"%w: confirm failed after %w", errEnvironmentScriptNotStopped, safeSpriteCommandError(runErr))
 	}
 	timedOut := hasScriptTimeoutMarker(confirmOutput)
 	if ctx.Err() != nil {

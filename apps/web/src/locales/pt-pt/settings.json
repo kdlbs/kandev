@@ -19,7 +19,7 @@
   "aSecretNameIsRequired": "É obrigatório um nome para o segredo.",
   "aboutAffectedKandevMcpTools": "Sobre as ferramentas MCP do Kandev afetadas",
   "actionsFor": "Ações para {{target}}",
-  "activeKandevSpritesSpritesAreDestroyed": "Sprites ativos do Kandev. Os sprites são destruídos quando os agentes param.",
+  "activeKandevSpritesSpritesAreDestroyed": "Sandboxes Kandev ativos. Parar um agente mantém o sandbox; arquivar ou eliminar a tarefa destrói-o.",
   "activeSessions": "Sessões ativas",
   "activeSprites_one": "{{count}} sprite ativo.",
   "activeSprites_other": "{{count}} sprites ativos.",
@@ -1848,5 +1848,17 @@
   "resourceBehaviour": "Comportamento",
   "resourceShowSessionMeters": "Mostrar medidores de sessão",
   "resourceAdvanced": "Avançado",
-  "resourceSeconds": "segundos"
+  "resourceSeconds": "segundos",
+  "destroyAllSpritesTitle": "Destruir todos os sandboxes selecionados?",
+  "destroySpriteTitle": "Destruir este sandbox?",
+  "destroySprite": "Destruir sandbox",
+  "destroySpriteNamed": "Destruir {{name}}",
+  "spritesDestroyFailed": "Não foi possível destruir o sandbox: {{reason}}",
+  "spritesDestroyFailedFallback": "O pedido ao fornecedor falhou. Tente novamente.",
+  "inUse": "Em utilização",
+  "notInUse": "Não utilizado",
+  "spritesDestroyWarning_one": "{{inUse}} de {{count}} sandbox selecionado está a ser usado por uma tarefa. Os ficheiros sem um commit enviado serão perdidos. Esta ação é irreversível.",
+  "spritesDestroyWarning_other": "{{inUse}} de {{count}} sandboxes selecionados estão a ser usados por uma tarefa. Os ficheiros sem um commit enviado serão perdidos. Esta ação é irreversível.",
+  "destroySpritesCount_one": "Destruir {{count}} sandbox",
+  "destroySpritesCount_other": "Destruir {{count}} sandboxes"
 }

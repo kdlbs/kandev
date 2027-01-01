@@ -1,6 +1,11 @@
 package service
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/kandev/kandev/internal/common/instructionrefs"
+)
 
 func TestInjectKandevCLIKubernetesUsesRuntimeVolumeBinary(t *testing.T) {
 	integration := &SchedulerIntegration{}
@@ -18,6 +23,14 @@ func TestInstructionsDirForKubernetesUsesRuntimeVolume(t *testing.T) {
 	want := "/opt/kandev/runtime/workspace/instructions/agent"
 	if got != want {
 		t.Fatalf("instructions dir = %q, want %q", got, want)
+	}
+}
+
+func TestInstructionsDirForSpritesUsesSharedRuntimePath(t *testing.T) {
+	got := instructionsDirForExecutor("/host/kandev", "workspace", "agent", "sprites")
+	want := instructionrefs.SpritesRuntimeBase + "/workspace/instructions/agent"
+	if got != want || strings.HasPrefix(got, "/root/") {
+		t.Fatalf("instructions dir = %q, want readable shared path %q", got, want)
 	}
 }
 

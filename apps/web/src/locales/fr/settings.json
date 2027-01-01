@@ -20,7 +20,7 @@
   "aboutAffectedKandevMcpTools": "À propos des outils MCP Kandev concernés",
   "accessControl": "Contrôle d'accès",
   "actionsFor": "Actions pour {{target}}",
-  "activeKandevSpritesSpritesAreDestroyed": "Sprites Kandev actifs. Les sprites sont détruits lorsque les agents s'arrêtent.",
+  "activeKandevSpritesSpritesAreDestroyed": "Sandboxes Kandev actifs. Arrêter un agent conserve son sandbox ; archiver ou supprimer la tâche le détruit.",
   "activeSessions": "Sessions actives",
   "activeSprites_one": "{{count}} sprite actif.",
   "activeSprites_other": "{{count}} sprites actifs.",
@@ -1870,5 +1870,17 @@
   "resourceBehaviour": "Comportement",
   "resourceShowSessionMeters": "Afficher les compteurs de session",
   "resourceAdvanced": "Avancé",
-  "resourceSeconds": "secondes"
+  "resourceSeconds": "secondes",
+  "destroyAllSpritesTitle": "Détruire tous les sandboxes sélectionnés ?",
+  "destroySpriteTitle": "Détruire ce sandbox ?",
+  "destroySprite": "Détruire le sandbox",
+  "destroySpriteNamed": "Détruire {{name}}",
+  "spritesDestroyFailed": "Impossible de détruire le sandbox : {{reason}}",
+  "spritesDestroyFailedFallback": "La requête du fournisseur a échoué. Réessayez.",
+  "inUse": "Utilisé",
+  "notInUse": "Non utilisé",
+  "spritesDestroyWarning_one": "{{inUse}} sur {{count}} sandbox sélectionné est utilisé. Les fichiers sans commit poussé seront perdus. Cette action est irréversible.",
+  "spritesDestroyWarning_other": "{{inUse}} sur {{count}} sandboxes sélectionnés sont utilisés. Les fichiers sans commit poussé seront perdus. Cette action est irréversible.",
+  "destroySpritesCount_one": "Détruire {{count}} sandbox",
+  "destroySpritesCount_other": "Détruire {{count}} sandboxes"
 }

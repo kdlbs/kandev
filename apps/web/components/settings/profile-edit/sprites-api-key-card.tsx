@@ -1,7 +1,14 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { IconTestPipe, IconLoader2, IconCheck, IconX, IconSparkles } from "@tabler/icons-react";
+import {
+  IconTestPipe,
+  IconLoader2,
+  IconCheck,
+  IconX,
+  IconSparkles,
+  IconCircleDashed,
+} from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { CardContent } from "@kandev/ui/card";
@@ -169,21 +176,29 @@ function ConnectionStatusText({ status }: { status: ReturnType<typeof useSprites
   return <p className="text-sm text-muted-foreground">{t("executors:verifyingConnection")}</p>;
 }
 
-export function TestResultDisplay({ result }: { result: SpritesTestResult }) {
+export function TestResultDisplay({
+  result,
+  namespace = "executors",
+}: {
+  result: SpritesTestResult;
+  namespace?: "executors" | "settings";
+}) {
   const { t } = useTranslation();
   return (
-    <div className="rounded-md border p-3 space-y-2">
+    <div className="space-y-2 rounded-md border p-3" data-testid="sprites-test-result">
       <div className="flex items-center gap-2 text-sm font-medium">
         {result.success ? (
           <IconCheck className="h-4 w-4 text-green-600" />
         ) : (
           <IconX className="h-4 w-4 text-red-600" />
         )}
-        {result.success ? t("executors:connectionTestPassed") : t("executors:connectionTestFailed")}
+        {result.success
+          ? t(`${namespace}:connectionTestPassed`)
+          : t(`${namespace}:connectionTestFailed`)}
         <span className="text-muted-foreground font-normal">({result.total_duration_ms}ms)</span>
       </div>
       {result.steps.map((step: SpritesTestStep) => (
-        <StepRow key={step.name} step={step} />
+        <StepRow key={step.id} step={step} />
       ))}
       {result.error && !result.steps.some((s) => s.error) && (
         <p className="text-sm text-red-600">{result.error}</p>
@@ -193,16 +208,35 @@ export function TestResultDisplay({ result }: { result: SpritesTestResult }) {
 }
 
 function StepRow({ step }: { step: SpritesTestStep }) {
+  const { t } = useTranslation();
+  const stepKey: Record<string, string> = {
+    token: "spritesTestStepToken",
+    list: "spritesTestStepList",
+    create: "spritesTestStepCreate",
+    command: "spritesTestStepCommand",
+    delete: "spritesTestStepDelete",
+  };
   return (
-    <div className="flex items-center gap-2 text-sm pl-2">
-      {step.success ? (
-        <IconCheck className="h-3 w-3 text-green-600 shrink-0" />
-      ) : (
-        <IconX className="h-3 w-3 text-red-600 shrink-0" />
-      )}
-      <span>{step.name}</span>
-      <span className="text-muted-foreground">({step.duration_ms}ms)</span>
-      {step.error && <span className="text-red-600 truncate">{step.error}</span>}
+    <div className="flex min-w-0 items-start gap-2 pl-2 text-sm">
+      <TestStepIcon step={step} />
+      <span className="min-w-0 flex-1">
+        <span>{t(`executors:${stepKey[step.id] ?? "spritesTestStepUnknown"}`)}</span>
+        <span className="ml-1 text-muted-foreground">({step.duration_ms}ms)</span>
+        {step.error && (
+          <span className="mt-0.5 block [overflow-wrap:anywhere] text-red-600">{step.error}</span>
+        )}
+      </span>
     </div>
   );
+}
+
+function TestStepIcon({ step }: { step: SpritesTestStep }) {
+  if (step.state === "running") {
+    return <IconLoader2 className="mt-1 h-3 w-3 shrink-0 animate-spin text-muted-foreground" />;
+  }
+  if (step.state === "skipped") {
+    return <IconCircleDashed className="mt-1 h-3 w-3 shrink-0 text-muted-foreground" />;
+  }
+  if (step.success) return <IconCheck className="h-3 w-3 shrink-0 text-green-600" />;
+  return <IconX className="h-3 w-3 shrink-0 text-red-600" />;
 }

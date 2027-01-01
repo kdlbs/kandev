@@ -38,6 +38,28 @@ func safeSpriteProviderError(err error) error {
 	return err
 }
 
+type definiteSpriteCreateRefusalError struct{ cause error }
+
+func (e *definiteSpriteCreateRefusalError) Error() string { return e.cause.Error() }
+
+func (e *definiteSpriteCreateRefusalError) Unwrap() error { return e.cause }
+
+func isDefiniteSpriteCreateRefusal(err error) bool {
+	var refusal *definiteSpriteCreateRefusalError
+	if errors.As(err, &refusal) {
+		return true
+	}
+	var apiErr *sprites.APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.StatusCode >= http.StatusBadRequest && apiErr.StatusCode < http.StatusInternalServerError
+	}
+	var apiV2Err *spritesv2.Error
+	if errors.As(err, &apiV2Err) {
+		return apiV2Err.StatusCode >= http.StatusBadRequest && apiV2Err.StatusCode < http.StatusInternalServerError
+	}
+	return false
+}
+
 const (
 	defaultSpritesAPIBaseURL = "https://api.sprites.dev"
 	spritesAPIVersion        = "2026-12-01"

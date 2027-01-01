@@ -437,6 +437,7 @@ export type SecretsState = {
 };
 
 export type SpritesState = {
+  secretId: string | null;
   status: SpritesStatus | null;
   instances: SpritesInstance[];
   loaded: boolean;
@@ -680,7 +681,15 @@ export type SettingsSliceActions = {
   setSpritesStatus: (status: SpritesStatus) => void;
   setSpritesInstances: (instances: SpritesInstance[]) => void;
   setSpritesLoading: (loading: boolean) => void;
-  removeSpritesInstance: (name: string) => void;
+  setSpritesSecretId: (secretId: string | null) => void;
+  beginSpritesLoad: (secretId: string) => boolean;
+  setSpritesSnapshot: (
+    secretId: string,
+    status: SpritesStatus,
+    instances: SpritesInstance[],
+  ) => void;
+  setSpritesLoadFailed: (secretId: string) => void;
+  removeSpritesInstance: (name: string, secretId?: string) => void;
   setNotificationProviders: (state: NotificationProvidersUpdate) => void;
   setAppriseAvailable: (available: boolean) => void;
   setNotificationProvidersLoading: (loading: boolean) => void;

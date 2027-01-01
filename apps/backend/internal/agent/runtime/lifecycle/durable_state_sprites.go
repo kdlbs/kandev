@@ -2,7 +2,6 @@ package lifecycle
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -46,7 +45,7 @@ func (r *SpritesExecutor) prepareSpritesStateLayout(
 		"umask 077 && mkdir -p %s && chmod 700 %s %s && test -d %s",
 		shellQuote(dir), shellQuote(dir), shellQuote(dir), shellQuote(dir),
 	)
-	if out, err := r.runSpriteCommandCombinedEnv(ctx, token, sprite, backend, "sh", nil, "-c", command); err != nil {
+	if out, err := r.runSpriteCommandCombined(ctx, token, sprite, backend, "sh", "-c", command); err != nil {
 		return fmt.Errorf("sprites durable state: create %s: %w (%s)", dir, err, out)
 	}
 	if err := materializeSpriteStateConfig(ctx, r, token, sprite, backend, spec, dir); err != nil {
@@ -142,7 +141,7 @@ func spriteCurlConfig(token, method, url string, body []byte) string {
 }
 
 func requireSpriteStateDirectory(ctx context.Context, r *SpritesExecutor, token string, sprite *sprites.Sprite, backend spriteBackend, dir string) error {
-	out, err := r.runSpriteCommandCombinedEnv(ctx, token, sprite, backend, "sh", nil, "-c",
+	out, err := r.runSpriteCommandCombined(ctx, token, sprite, backend, "sh", "-c",
 		"test -d "+shellQuote(dir)+" && printf "+durableStateProbeYes)
 	if err != nil || string(out) != durableStateProbeYes {
 		return fmt.Errorf("sprites durable state: pinned directory %s is unavailable", dir)
@@ -163,7 +162,7 @@ func materializeSpriteStateConfig(
 		return nil
 	}
 	target := dir + "/" + spec.StateConfigRelPath
-	existing, err := r.runSpriteCommandCombinedEnv(ctx, token, sprite, backend, "sh", nil, "-c",
+	existing, err := r.runSpriteCommandCombined(ctx, token, sprite, backend, "sh", "-c",
 		"if [ -f "+shellQuote(target)+" ]; then cat "+shellQuote(target)+"; else printf "+durableStateMissingMarker+"; fi")
 	if err != nil {
 		return fmt.Errorf("sprites durable state: read %s: %w", target, err)
@@ -175,13 +174,8 @@ func materializeSpriteStateConfig(
 	if err != nil {
 		return fmt.Errorf("sprites durable state: merge %s: %w", target, err)
 	}
-	encoded := base64.StdEncoding.EncodeToString(merged)
-	write := fmt.Sprintf(
-		"umask 077 && printf %%s %s | base64 -d > %s && chmod 600 %s",
-		shellQuote(encoded), shellQuote(target), shellQuote(target),
-	)
-	if out, err := r.runSpriteCommandCombinedEnv(ctx, token, sprite, backend, "sh", nil, "-c", write); err != nil {
-		return fmt.Errorf("sprites durable state: write %s: %w (%s)", target, err, out)
+	if err := r.writeFileWithRetry(ctx, token, sprite, backend, dir, target, merged, 0o600); err != nil {
+		return fmt.Errorf("sprites durable state: write %s: %w", target, err)
 	}
 	return nil
 }
