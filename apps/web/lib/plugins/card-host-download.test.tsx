@@ -21,6 +21,8 @@ function makeContext(overrides: Partial<CardHostContext> = {}) {
     isLive: () => true,
     canReadTasks: () => false,
     canWriteTasks: () => false,
+    canSendToChat: () => false,
+    sendToChat: vi.fn().mockRejectedValue(new Error("unused")),
     getSavedSnapshot: () => token,
     subscribeSaved: (listener) => {
       listeners.add(listener);
