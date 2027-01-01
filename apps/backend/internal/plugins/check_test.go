@@ -303,7 +303,6 @@ func TestRecipeCheckStructureRules(t *testing.T) {
 		{"literal rgb color", body(`const c = "rgb(1, 2, 3)"; return React.createElement(StatusFrame, null, c);`), "literal_color"},
 		{"literal oklch color", body("const c = `oklch(0.5 0.1 20)`; return React.createElement(StatusFrame, null, c);"), "literal_color"},
 		{"regex", body(`const r = /abc/; return React.createElement(StatusFrame, null, r);`), "forbidden_slash"},
-		{"division", body(`const r = 4 / 2; return React.createElement(StatusFrame, null, r);`), "forbidden_slash"},
 		{"unterminated string", body(`const s = "abc; return React.createElement(StatusFrame);`), "invalid_view"},
 	}
 	for _, tc := range cases {
@@ -319,6 +318,127 @@ func TestRecipeCheckStructureRules(t *testing.T) {
 				t.Fatalf("Diagnostics = %+v, want code %s", result.Diagnostics, tc.code)
 			}
 		})
+	}
+}
+
+func TestRecipeCheckDivisionAllowed(t *testing.T) {
+	body := func(inner string) string {
+		return "export default function MyAgent({ openChat }) {\n" + inner + "\n}\n"
+	}
+	allowed := []struct {
+		name string
+		view string
+	}{
+		{"literal division", body(`const r = 4 / 2; return React.createElement(StatusFrame, null, r);`)},
+		{"identifier division", body(`const avg = total / count; return React.createElement(StatusFrame, null, avg);`)},
+		{"grouped division", body(`const avg = (a + b) / 2; return React.createElement(StatusFrame, null, avg);`)},
+		{"member index division", body(`const mins = items[0] / 60; return React.createElement(StatusFrame, null, mins);`)},
+		{"chained division", body(`const r = a / b / c; return React.createElement(StatusFrame, null, r);`)},
+		{"percent expression", body(`const p = Math.round((done / total) * 100); return React.createElement(StatusFrame, null, p);`)},
+		{"template expression", body("return React.createElement(StatusFrame, null, `${seconds / 60}m`);")},
+		{"compound division assignment", body(`let x = 10; x /= 2; return React.createElement(StatusFrame, null, x);`)},
+		{"nested paren inside if", body(`if ((a + b) / c > 1) { return React.createElement(StatusFrame); } return null;`)},
+		{"call result division", body(`const r = Math.round(x) / 100; return React.createElement(StatusFrame, null, r);`)},
+	}
+	for _, tc := range allowed {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := NewRecipeChecker(viewCompiler(tc.view)).Check(context.Background(), "kandev-plugin-x", "status", statusRecipeStarter)
+			if err != nil {
+				t.Fatalf("Check: %v", err)
+			}
+			if !result.OK || len(result.Diagnostics) != 0 {
+				t.Fatalf("Check = %+v, want OK", result)
+			}
+		})
+	}
+	t.Run("division does not hide forbidden identifier", func(t *testing.T) {
+		view := body(`const r = a / b; window.x = 1; return React.createElement(StatusFrame, null, r);`)
+		result, err := NewRecipeChecker(viewCompiler(view)).Check(context.Background(), "kandev-plugin-x", "status", statusRecipeStarter)
+		if err != nil {
+			t.Fatalf("Check: %v", err)
+		}
+		if result.OK || !hasDiagnosticCode(result.Diagnostics, "forbidden_identifier") {
+			t.Fatalf("Check = %+v, want forbidden_identifier", result)
+		}
+	})
+}
+
+func TestRecipeCheckSlashAttackCases(t *testing.T) {
+	body := func(inner string) string {
+		return "export default function MyAgent({ openChat }) {\n" + inner + "\n}\n"
+	}
+	cases := []struct {
+		name string
+		view string
+	}{
+		{"if condition", body(`if (a) /'/.test(x); window.x='y'; return null;`)},
+		{"while condition", body(`while (a) /'/.test(x); window.x='y'; return null;`)},
+		{"for header", body(`for (let i = 0; i < 1; i++) /'/.test(x); window.x='y'; return null;`)},
+		{"for await header", body(`for await (const i of list) /'/.test(x); window.x='y'; return null;`)},
+		{"with header", body(`with (a) /'/.test(x); window.x='y'; return null;`)},
+		{"nested if condition", body(`if (a) if (b) /'/.test(x); window.x='y'; return null;`)},
+		{"after closing brace", body(`if (a) {} /'/.test(x); window.x='y'; return null;`)},
+		{"standalone block brace", body(`{ const k = 1; } /'/.test(x); window.x='y'; return null;`)},
+		{"after return", body(`return /'/.test(x); window.x='y';`)},
+		{"after typeof", body(`const t = typeof /'/.test(x); window.x='y'; return t;`)},
+		{"after case", body(`switch (x) { case /'/: window.x='y'; } return null;`)},
+		{"after of", body(`of /'/.test(x); window.x='y'; return null;`)},
+		{"after await", body(`const t = await /'/.test(x); window.x='y'; return t;`)},
+		{"after yield", body(`const t = yield /'/.test(x); window.x='y'; return t;`)},
+		{"after void", body(`void /'/.test(x); window.x='y'; return null;`)},
+		{"after delete", body(`delete /'/.test(x); window.x='y'; return null;`)},
+		{"after throw", body(`throw /'/.test(x); window.x='y';`)},
+		{"after new", body(`new /'/.test(x); window.x='y'; return null;`)},
+		{"after else", body(`if (a) return null; else /'/.test(x); window.x='y'; return null;`)},
+		{"after do", body(`do /'/.test(x); while (false); window.x='y'; return null;`)},
+		{"after bang", body(`if (!/'/.test(x)) window.x='y'; return null;`)},
+		{"after greater than", body(`if (a > /'/.test(x)) window.x='y'; return null;`)},
+		{"after postfix plusplus", body(`x++ /'/.test(x); window.x='y'; return null;`)},
+		{"after postfix minusminus", body(`x-- /'/.test(x); window.x='y'; return null;`)},
+		{"after newline from number", body("const a = 1\n/'/.test(x); window.x='y'; return a;")},
+		{"after newline from identifier", body("const a = b\n/'/.test(x); window.x='y'; return a;")},
+		{"after unicode escaped keyword", body(`ret\u0075rn /'/.test(x); window.x='y';`)},
+		{"after semicolon", body(`const a = 1; /'/.test(x); window.x='y'; return a;`)},
+		{"after comma", body(`fn(a, /'/.test(x)); window.x='y'; return null;`)},
+		{"after equals", body(`const r = /'/.test(x); window.x='y'; return r;`)},
+		{"after open paren", body(`fn(/'/.test(x)); window.x='y'; return null;`)},
+		{"template start", body("const s = `${/'/.test(x)}`; window.x='y'; return s;")},
+		{"line comment", body("// hidden\nwindow.x='y'; return null;")},
+		{"block comment", body("/* hidden */ window.x='y'; return null;")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := NewRecipeChecker(viewCompiler(tc.view)).Check(context.Background(), "kandev-plugin-x", "status", statusRecipeStarter)
+			if err != nil {
+				t.Fatalf("Check: %v", err)
+			}
+			if result.OK || len(result.Module) != 0 || result.Digest != "" {
+				t.Fatalf("attack %q passed: %+v", tc.name, result)
+			}
+			if !hasDiagnosticCode(result.Diagnostics, "forbidden_slash") {
+				t.Fatalf("attack %q diagnostics = %+v, want forbidden_slash", tc.name, result.Diagnostics)
+			}
+		})
+	}
+}
+
+func TestRecipeCheckEnvDTSTags(t *testing.T) {
+	dts := string(cardRecipeEnvDTS)
+	for _, tag := range []string{
+		"strong:", "em:", "small:", "code:", "br:", "hr:",
+		"ul:", "ol:", "li:", "h3:", "h4:", "time:",
+	} {
+		if !strings.Contains(dts, tag) {
+			t.Errorf("env.d.ts missing tag %q", tag)
+		}
+	}
+	if !strings.Contains(dts, "dateTime?: string") {
+		t.Error("env.d.ts missing dateTime?: string for time")
+	}
+	for _, forbidden := range []string{"onClick", "onLoad", "onError", "href", "src", "dangerouslySetInnerHTML", "style"} {
+		if strings.Contains(dts, forbidden) {
+			t.Errorf("env.d.ts must not allow %q", forbidden)
+		}
 	}
 }
 
@@ -730,6 +850,23 @@ func realRecipeCases(t *testing.T) []realRecipeCase {
   );
 }
 `
+	htmlTagsView := `export default function RichTextCard() {
+  return (
+    <Stack>
+      <h3 className="title">Heading 3</h3>
+      <h4 className="subtitle">Heading 4</h4>
+      <p>
+        <strong>Bold</strong> <em>italic</em> <small>small</small> <code>code</code>
+        <br />
+        <time dateTime="2027-01-01T00:00:00Z">Today</time>
+      </p>
+      <hr />
+      <ul className="list"><li>One</li></ul>
+      <ol className="list"><li>First</li></ol>
+    </Stack>
+  );
+}
+`
 	return []realRecipeCase{
 		{"valid", "status", starter, true, "", "", false},
 		{"wrong prop", "status", replaceSourceOnce(t, starter, `<Badge variant="secondary">`, `<Badge variant="loud">`), false, "type", "TS", false},
@@ -747,6 +884,10 @@ func realRecipeCases(t *testing.T) []realRecipeCase {
 		{"all building blocks", "todo", allBuildingBlocks, true, "", "", false},
 		{"tasks row className", "board", boardWithClassName, false, "type", "TS", true},
 		{"combined frames", "tasks", combinedFrames, true, "", "", false},
+		{"rich html tags", "status", htmlTagsView, true, "", "", false},
+		{"strong forbidden onClick", "status", "export default function Bad() { return <strong onClick={() => {}}>x</strong>; }", false, "type", "TS", false},
+		{"time forbidden href", "status", `export default function Bad() { return <time href="https://example.com">x</time>; }`, false, "type", "TS", false},
+		{"p forbidden dangerouslySetInnerHTML", "status", `export default function Bad() { return <p dangerouslySetInnerHTML={{ __html: "" }} />; }`, false, "type", "TS", false},
 	}
 }
 

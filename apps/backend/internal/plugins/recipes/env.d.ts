@@ -27,6 +27,21 @@ declare namespace JSX {
     key?: string | number;
   }
 
+  interface TextElementProps {
+    key?: string | number;
+    children?: React.ReactNode;
+    className?: string;
+  }
+
+  interface VoidElementProps {
+    key?: string | number;
+    className?: string;
+  }
+
+  interface TimeElementProps extends TextElementProps {
+    dateTime?: string;
+  }
+
   interface IntrinsicElements {
     div: { key?: string | number; children?: React.ReactNode };
     span: { key?: string | number; children?: React.ReactNode };
@@ -36,5 +51,17 @@ declare namespace JSX {
       className?: string;
       role?: "alert" | "status";
     };
+    strong: TextElementProps;
+    em: TextElementProps;
+    small: TextElementProps;
+    code: TextElementProps;
+    br: VoidElementProps;
+    hr: VoidElementProps;
+    ul: TextElementProps;
+    ol: TextElementProps;
+    li: TextElementProps;
+    h3: TextElementProps;
+    h4: TextElementProps;
+    time: TimeElementProps;
   }
 }

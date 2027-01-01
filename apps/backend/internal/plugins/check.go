@@ -455,21 +455,106 @@ func tokenizeJS(src string) ([]jsToken, error) {
 	return t.tokens, nil
 }
 
+var controlFlowParenKeywords = map[string]bool{
+	"if": true, "while": true, "for": true, "with": true, "catch": true, "switch": true,
+}
+
+var slashUnsafeKeywords = map[string]bool{
+	// ECMAScript reserved words and future reserved words.
+	"await": true, "break": true, "case": true, "catch": true, "class": true, "const": true,
+	"continue": true, "debugger": true, "default": true, "delete": true, "do": true, "else": true,
+	"enum": true, "export": true, "extends": true, "finally": true, "for": true, "function": true,
+	"if": true, "import": true, "in": true, "instanceof": true, "new": true, "return": true,
+	"super": true, "switch": true, "throw": true, "try": true, "typeof": true, "var": true,
+	"void": true, "while": true, "with": true, "yield": true,
+	// ECMAScript and TypeScript contextual keywords.
+	"as": true, "assert": true, "async": true, "from": true, "get": true, "let": true,
+	"meta": true, "of": true, "out": true, "satisfies": true, "set": true, "static": true,
+	"target": true, "using": true, "accessor": true,
+	"abstract": true, "declare": true, "implements": true, "infer": true, "interface": true,
+	"is": true, "keyof": true, "module": true, "namespace": true, "override": true,
+	"package": true, "private": true, "protected": true, "public": true, "readonly": true,
+	"require": true, "type": true, "unique": true,
+}
+
+type jsScanState struct {
+	hasPrev           bool
+	prev              jsToken
+	hasPrevPrev       bool
+	prevPrev          jsToken
+	sawNewline        bool
+	prevClosesControl bool
+	parenStack        []bool
+}
+
+func (s *jsScanState) record(tok jsToken, closesControl bool) {
+	s.prevPrev = s.prev
+	s.hasPrevPrev = s.hasPrev
+	s.prev = tok
+	s.hasPrev = true
+	s.sawNewline = false
+	s.prevClosesControl = closesControl
+}
+
+func (s *jsScanState) isControlFlowParen() bool {
+	if !s.hasPrev || s.prev.kind != jsIdentifier {
+		return false
+	}
+	if controlFlowParenKeywords[s.prev.text] {
+		return true
+	}
+	return s.prev.text == "await" && s.hasPrevPrev && s.prevPrev.kind == jsIdentifier && s.prevPrev.text == "for"
+}
+
+func (s *jsScanState) allowsDivision(src string, pos int) bool {
+	if !s.hasPrev || s.sawNewline {
+		return false
+	}
+	if strings.HasPrefix(src[pos:], "//") || strings.HasPrefix(src[pos:], "/*") {
+		return false
+	}
+	switch s.prev.kind {
+	case jsNumber:
+		return true
+	case jsIdentifier:
+		return !slashUnsafeKeywords[s.prev.text]
+	case jsPunctuation:
+		if s.prev.text == "]" {
+			return true
+		}
+		if s.prev.text == ")" {
+			return !s.prevClosesControl
+		}
+		return false
+	default:
+		return false
+	}
+}
+
 func (t *jsTokenizer) scan(inTemplate bool, braceDepth int) error {
+	var state jsScanState
 	for t.pos < len(t.src) {
 		c := t.src[t.pos]
 		if isJSSpace(c) {
+			if c == '\n' || c == '\r' {
+				state.sawNewline = true
+			}
 			t.pos++
 			continue
 		}
 		if c == '/' {
+			if state.allowsDivision(t.src, t.pos) {
+				t.add(jsPunctuation, "/", 1)
+				state.record(t.tokens[len(t.tokens)-1], false)
+				continue
+			}
 			return &jsTokenError{code: "forbidden_slash", message: "The view cannot use / outside text", offset: t.pos}
 		}
 		if inTemplate && braceDepth == 0 && c == '}' {
 			t.pos++
 			return nil
 		}
-		if err := t.scanOne(c, &braceDepth); err != nil {
+		if err := t.scanOne(c, &braceDepth, &state); err != nil {
 			return err
 		}
 	}
@@ -479,24 +564,47 @@ func (t *jsTokenizer) scan(inTemplate bool, braceDepth int) error {
 	return nil
 }
 
-func (t *jsTokenizer) scanOne(c byte, braceDepth *int) error {
+func (t *jsTokenizer) scanOne(c byte, braceDepth *int, state *jsScanState) error {
 	switch {
 	case c == '{':
 		*braceDepth++
 		t.add(jsPunctuation, "{", 1)
+		state.record(t.tokens[len(t.tokens)-1], false)
 	case c == '}':
 		*braceDepth--
 		t.add(jsPunctuation, "}", 1)
+		state.record(t.tokens[len(t.tokens)-1], false)
+	case c == '(':
+		state.parenStack = append(state.parenStack, state.isControlFlowParen())
+		t.add(jsPunctuation, "(", 1)
+		state.record(t.tokens[len(t.tokens)-1], false)
+	case c == ')':
+		closesControl := true
+		if n := len(state.parenStack); n > 0 {
+			closesControl = state.parenStack[n-1]
+			state.parenStack = state.parenStack[:n-1]
+		}
+		t.add(jsPunctuation, ")", 1)
+		state.record(t.tokens[len(t.tokens)-1], closesControl)
 	case c == '`':
-		return t.scanTemplate()
+		if err := t.scanTemplate(); err != nil {
+			return err
+		}
+		state.record(jsToken{kind: jsTemplate}, false)
 	case c == '\'' || c == '"':
-		return t.scanString(c)
+		if err := t.scanString(c); err != nil {
+			return err
+		}
+		state.record(t.tokens[len(t.tokens)-1], false)
 	case isJSIdentStart(c) || (c == '\\' && strings.HasPrefix(t.src[t.pos:], `\u`)):
 		t.scanIdentifier()
+		state.record(t.tokens[len(t.tokens)-1], false)
 	case c >= '0' && c <= '9':
 		t.scanNumber()
+		state.record(t.tokens[len(t.tokens)-1], false)
 	default:
 		t.add(jsPunctuation, t.src[t.pos:t.pos+1], 1)
+		state.record(t.tokens[len(t.tokens)-1], false)
 	}
 	return nil
 }
