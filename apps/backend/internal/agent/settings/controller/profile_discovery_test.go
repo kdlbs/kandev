@@ -447,6 +447,33 @@ func TestFetchProfileDynamicModelsUsesSavedLaunchSettings(t *testing.T) {
 	}
 }
 
+func TestFetchProfileDynamicModelsMapsSavedLoginOverride(t *testing.T) {
+	ctrl, repo, ctx, agentID, _ := newProviderTestController(t)
+	profile := &models.AgentProfile{AgentID: agentID, Name: "Profile", Model: "model-a"}
+	if err := repo.CreateAgentProfile(ctx, profile); err != nil {
+		t.Fatalf("seed profile: %v", err)
+	}
+	ctrl.hostUtility = &recordingProfileDiscoveryUtility{capabilityResult: &hostutility.ProfileCapabilityResult{
+		ContextRevision:  "revision-saved-login",
+		OverriddenEnvKey: "OPENCODE_API_KEY",
+		Capabilities: hostutility.AgentCapabilities{
+			Status:         hostutility.StatusOK,
+			CurrentModelID: "model-a",
+			Models:         []hostutility.Model{{ID: "model-a", Name: "Model A"}},
+		},
+	}}
+
+	response, err := ctrl.FetchProfileDynamicModels(ctx, "codex-acp", dto.ProfileCapabilityRequest{
+		ProfileID: profile.ID, AuthorizationScope: "user-1",
+	})
+	if err != nil {
+		t.Fatalf("FetchProfileDynamicModels: %v", err)
+	}
+	if response.OverriddenEnvKey != "OPENCODE_API_KEY" {
+		t.Fatalf("overridden environment key = %q, want OPENCODE_API_KEY", response.OverriddenEnvKey)
+	}
+}
+
 func TestFetchProfileDynamicModelsUsesCompleteDraftSnapshot(t *testing.T) {
 	ctrl, _, ctx, _, _ := newProviderTestController(t)
 	utility := &recordingProfileDiscoveryUtility{}

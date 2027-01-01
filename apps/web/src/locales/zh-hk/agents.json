@@ -389,6 +389,8 @@
   "profileInUseIntro": "此設定目前正在使用。刪除後將影響以下內容：",
   "profileInUseTasksIntro_one": "{{count}} 個任務仍在使用此設定。刪除後，該任務將無法繼續使用此設定。",
   "profileInUseTasksIntro_other": "{{count}} 個任務仍在使用此設定。刪除後，這些任務將無法繼續使用此設定。",
+  "opencodeSavedLoginWarningDescription": "已儲存的 OpenCode 登入會優先於 <0>{{apiKey}}</0>。如需使用其他帳戶，請將 <1>{{dataHome}}</1> 設定為此設定檔的新資料夾。",
+  "opencodeSavedLoginWarningTitle": "OpenCode 可能會使用已儲存的登入，而不是此密鑰",
   "profileName": "設定名稱",
   "profileNameRequired": "設定名稱為必填項。",
   "profileNameRequiredDescription": "儲存前請輸入設定名稱。",

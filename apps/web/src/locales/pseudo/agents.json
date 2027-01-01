@@ -330,6 +330,8 @@
   "profileInUseIntro": "Ţĥĩś ƥŕōƒĩĺē ĩś ćũŕŕēńţĺŷ ĩń ũśē. Ďēĺēţĩńĝ ĩţ ŵĩĺĺ àƒƒēćţ ţĥē ƒōĺĺōŵĩńĝ:",
   "profileInUseTasksIntro_one": "{{count}} ţàśķ śţĩĺĺ ũśēś ţĥĩś ƥŕōƒĩĺē. Ĩƒ ŷōũ ďēĺēţē ĩţ, ţĥē ţàśķ ćàńńōţ ćōńţĩńũē ŵĩţĥ ĩţ.",
   "profileInUseTasksIntro_other": "{{count}} ţàśķś śţĩĺĺ ũśē ţĥĩś ƥŕōƒĩĺē. Ĩƒ ŷōũ ďēĺēţē ĩţ, ţĥēŷ ćàńńōţ ćōńţĩńũē ŵĩţĥ ĩţ.",
+  "opencodeSavedLoginWarningDescription": "À śàvēď ŌƥēńĆōďē ĺōĝĩń ţàķēś ƥŕĩōŕĩţŷ ōvēŕ <0>{{apiKey}}</0>. Ţō ũśē à ďĩƒƒēŕēńţ àććōũńţ, śēţ <1>{{dataHome}}</1> ţō à ńēŵ ƒōĺďēŕ ƒōŕ ţĥĩś ƥŕōƒĩĺē.",
+  "opencodeSavedLoginWarningTitle": "ŌƥēńĆōďē ćàń ũśē ŷōũŕ śàvēď ĺōĝĩń ĩńśţēàď ōƒ ţĥĩś ķēŷ",
   "profileName": "Ƥŕōƒĩĺē ńàḿē",
   "profileNameRequired": "Ƥŕōƒĩĺē ńàḿē ĩś ŕēqũĩŕēď.",
   "profileNameRequiredDescription": "Ƥĺēàśē ēńţēŕ à ƥŕōƒĩĺē ńàḿē ƀēƒōŕē śàvĩńĝ.",

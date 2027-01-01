@@ -330,6 +330,8 @@
   "profileInUseIntro": "This profile is currently in use. Deleting it will affect the following:",
   "profileInUseTasksIntro_one": "{{count}} task still uses this profile. If you delete it, the task cannot continue with it.",
   "profileInUseTasksIntro_other": "{{count}} tasks still use this profile. If you delete it, they cannot continue with it.",
+  "opencodeSavedLoginWarningDescription": "A saved OpenCode login takes priority over <0>{{apiKey}}</0>. To use a different account, set <1>{{dataHome}}</1> to a new folder for this profile.",
+  "opencodeSavedLoginWarningTitle": "OpenCode can use your saved login instead of this key",
   "profileName": "Profile name",
   "profileNameRequired": "Profile name is required.",
   "profileNameRequiredDescription": "Please enter a profile name before saving.",

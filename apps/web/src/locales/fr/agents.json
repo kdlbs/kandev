@@ -334,6 +334,8 @@
   "profileInUseIntro": "Ce profil est actuellement utilisé. Sa suppression affectera les éléments suivants :",
   "profileInUseTasksIntro_one": "{{count}} tâche utilise encore ce profil. Si vous le supprimez, elle ne pourra pas continuer à l'utiliser.",
   "profileInUseTasksIntro_other": "{{count}} tâches utilisent encore ce profil. Si vous le supprimez, elles ne pourront plus l'utiliser.",
+  "opencodeSavedLoginWarningDescription": "Une session OpenCode enregistrée est prioritaire sur <0>{{apiKey}}</0>. Pour utiliser un autre compte, définissez <1>{{dataHome}}</1> sur un nouveau dossier pour ce profil.",
+  "opencodeSavedLoginWarningTitle": "OpenCode peut utiliser votre session enregistrée à la place de cette clé",
   "profileName": "Nom du profil",
   "profileNameRequired": "Le nom du profil est obligatoire.",
   "profileNameRequiredDescription": "Saisissez un nom de profil avant d'enregistrer.",
