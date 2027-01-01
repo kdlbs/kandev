@@ -213,7 +213,32 @@ func TestCardRefreshDailyUsesServerTimezoneWhenNoUserDefaultExists(t *testing.T)
 		ID: id, DailyAt: "08:00", Instruction: "Update it",
 	})
 	require.NoError(t, err)
-	require.Equal(t, serverTimezoneName(), readCardRefreshFile(t, store, author).Cards[id].Timezone)
+	timezone := readCardRefreshFile(t, store, author).Cards[id].Timezone
+	require.Equal(t, serverTimezoneName(), timezone)
+	require.NotEqual(t, cardRefreshLocalTimezone, timezone,
+		"agents need a real timezone name or UTC offset, not Go's generic Local label")
+	require.NoError(t, validateRefreshTimezone(timezone, false))
+	_, offset := time.Now().In(time.Local).Zone()
+	if offset == 0 {
+		require.Equal(t, cardRefreshFallbackUTC, timezone,
+			"an unset UTC server timezone must be reported as UTC")
+	}
+}
+
+func TestCardRefreshServerTimezoneFallbackUsesANameOrOffset(t *testing.T) {
+	at := time.Date(2027, time.January, 1, 8, 0, 0, 0, time.UTC)
+	require.Equal(t, "UTC", serverTimezoneNameFor(time.FixedZone(cardRefreshLocalTimezone, 0), at))
+	require.Equal(t, "UTC+01:30", serverTimezoneNameFor(time.FixedZone(cardRefreshLocalTimezone, int(90*time.Minute/time.Second)), at))
+	require.Equal(t, "UTC-05:00", serverTimezoneNameFor(time.FixedZone(cardRefreshLocalTimezone, int(-5*time.Hour/time.Second)), at))
+
+	location, err := refreshLocation("UTC+01:30")
+	require.NoError(t, err)
+	_, offset := at.In(location).Zone()
+	require.Equal(t, 90*60, offset, "stored offsets must remain usable for daily scheduling")
+
+	named, err := time.LoadLocation("Europe/Lisbon")
+	require.NoError(t, err)
+	require.Equal(t, "Europe/Lisbon", serverTimezoneNameFor(named, at))
 }
 
 func TestCardRefreshFileReloadKeepsTheDefaultTimezone(t *testing.T) {

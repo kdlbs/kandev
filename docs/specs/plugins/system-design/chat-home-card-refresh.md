@@ -61,7 +61,8 @@ that is not live, whose compiled module does not name `useSaved`, or that would 
 schedule after schedules for removed cards are dropped. For a daily schedule, an explicit
 `timezone` wins over the saved default timezone and the server timezone is the last fallback. The
 result is the card list, as other card tools return it, and names the timezone used for a daily
-schedule.
+schedule. If the server's zone has no resolvable name, the schedule stores a UTC offset such as
+`UTC+01:00`; zero offset is stored as `UTC`, never the generic `Local` label.
 
 Tool description: "Update a Home card on a schedule (every N minutes, or daily). The card must show
 its content from useSaved. Task lists are already live and need no schedule. off:true stops it."
