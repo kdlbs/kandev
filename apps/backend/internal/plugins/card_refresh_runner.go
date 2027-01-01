@@ -17,6 +17,7 @@ const (
 	cardRefreshTickInterval  = time.Minute
 	cardRefreshNoUpdateGrace = 2 * time.Minute
 	cardRefreshNoUpdateLimit = 60 * time.Minute
+	cardRefreshSendStopWait  = 5 * time.Second
 )
 
 var (
@@ -431,6 +432,22 @@ func (r *CardRefreshRunner) waitSends() {
 	r.sends.Wait()
 }
 
+func (r *CardRefreshRunner) waitSendsFor(timeout time.Duration) bool {
+	done := make(chan struct{})
+	go func() {
+		r.sends.Wait()
+		close(done)
+	}()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return true
+	case <-timer.C:
+		return false
+	}
+}
+
 // StartCardRefresh starts the production 60-second ticker. Calling the
 // returned function cancels the ticker and joins it and every send it started.
 func (s *Service) StartCardRefresh(ctx context.Context, deps CardRefreshDeps) (stop func() error) {
@@ -464,7 +481,9 @@ func (s *Service) startCardRefresh(ctx context.Context, deps CardRefreshDeps, in
 	return func() error {
 		once.Do(cancel)
 		<-done
-		runner.waitSends()
+		if !runner.waitSendsFor(cardRefreshSendStopWait) {
+			slog.Warn("card refresh sends did not stop before shutdown timeout")
+		}
 		return nil
 	}
 }

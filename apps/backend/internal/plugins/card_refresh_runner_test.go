@@ -424,3 +424,52 @@ func TestCardRefreshSendDoesNotHoldStoreLockAndStopJoins(t *testing.T) {
 		t.Fatal("stop did not join the tick and send work")
 	}
 }
+
+func TestCardRefreshStopWaitsAtMostFiveSecondsForDetachedSend(t *testing.T) {
+	store, author, id, _ := setupDueCardRefresh(t)
+	entered, release, sendExited := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	closeRelease := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(closeRelease)
+	deps := newCardRefreshRunnerTestDeps(author)
+	deps.sendFn = func(context.Context, string, string, string) error {
+		close(entered)
+		<-release // simulates a messenger call that detached its context
+		close(sendExited)
+		return nil
+	}
+	updateCardRefreshForTest(t, store, author, id, func(schedule *cardRefreshSchedule) {
+		schedule.NextAt = time.Now().Add(-time.Minute)
+	})
+	svc := &Service{cards: store}
+	stop := svc.startCardRefresh(context.Background(), deps, time.Millisecond)
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("scheduled send did not start")
+	}
+
+	stopDone := make(chan error, 1)
+	started := time.Now()
+	go func() { stopDone <- stop() }()
+	select {
+	case err := <-stopDone:
+		require.NoError(t, err)
+		require.LessOrEqual(t, time.Since(started), 5*time.Second+250*time.Millisecond)
+	case <-time.After(5*time.Second + 250*time.Millisecond):
+		t.Fatal("shutdown waited too long for a detached send")
+	}
+
+	schedule := readCardRefreshFile(t, store, author).Cards[id]
+	require.NotNil(t, schedule.SentAt, "the durable marker remains while the detached send is unresolved")
+	NewCardRefreshRunner(store, deps).RunDue(context.Background(), schedule.SentAt.Add(time.Minute))
+	_, sends := deps.counts()
+	require.Equal(t, 1, sends, "the durable marker prevents a restart from sending the same update again")
+
+	closeRelease()
+	select {
+	case <-sendExited:
+	case <-time.After(time.Second):
+		t.Fatal("detached test send did not exit after release")
+	}
+}
