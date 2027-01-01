@@ -810,17 +810,18 @@ func buildRecipeModule(pluginID string, viewJS []byte) ([]byte, []CheckDiagnosti
 	if err != nil {
 		return nil, []CheckDiagnostic{tokenErrorDiagnostic(err)}
 	}
-	if diags := viewStructureDiagnostics(tokens); len(diags) > 0 {
+	diags, exportOffset, name := viewStructureDiagnostics(tokens)
+	if len(diags) > 0 {
 		return nil, diags
 	}
-	function, name, ok := stripDefaultExport(string(viewJS))
+	body, ok := stripDefaultExportAt(string(viewJS), exportOffset)
 	if !ok {
-		return nil, []CheckDiagnostic{recipeStructureDiag("top_level_code", "The view must be one export default function")}
+		return nil, []CheckDiagnostic{recipeStructureDiag("top_level_code", "The view must be one export default function with optional top-level types, pure consts, or helper functions")}
 	}
 	bindings := recipeTaskHookBindings(tokens)
 	idJSON, _ := json.Marshal(pluginID)
 	pathJSON, _ := json.Marshal("/plugins/" + pluginID)
-	module := fmt.Sprintf(cardModuleTemplate, idJSON, bindings, indentBlock(function, "    "), pathJSON, name)
+	module := fmt.Sprintf(cardModuleTemplate, idJSON, bindings, indentBlock(body, "    "), pathJSON, name)
 	return []byte(module), nil
 }
 
@@ -886,15 +887,20 @@ func recipeStructureDiag(code, message string) CheckDiagnostic {
 	return CheckDiagnostic{Phase: phaseRecipe, File: viewFileName, Code: code, Message: message}
 }
 
-func viewStructureDiagnostics(tokens []jsToken) []CheckDiagnostic {
+func viewStructureDiagnostics(tokens []jsToken) ([]CheckDiagnostic, int, string) {
 	var diags []CheckDiagnostic
-	_, _, name, shaped := topLevelFunction(tokens)
+	exportIdx, name, reservedHelpers, shaped := parseTopLevelView(tokens)
+	exportOffset := -1
 	if !shaped || !jsIdentifierPattern.MatchString(name) {
-		diags = append(diags, recipeStructureDiag("top_level_code", "The view must be one export default function"))
+		diags = append(diags, recipeStructureDiag("top_level_code", "The view must be one export default function with optional top-level types, pure consts, or helper functions"))
 	} else {
+		exportOffset = tokens[exportIdx].offset
 		if !validViewFunctionName(name) {
 			diags = append(diags, recipeStructureDiag("reserved_name", "Use a function name that starts with a capital letter and is not a host name"))
 		}
+	}
+	for _, helper := range reservedHelpers {
+		diags = append(diags, recipeStructureDiag("reserved_name", fmt.Sprintf("The helper name %q conflicts with a host name", helper)))
 	}
 	seen := map[string]bool{}
 	for _, tok := range tokens {
@@ -906,23 +912,243 @@ func viewStructureDiagnostics(tokens []jsToken) []CheckDiagnostic {
 			diags = append(diags, recipeStructureDiag("literal_color", "Use theme colours instead of fixed colours"))
 		}
 	}
-	return capDiagnostics(diags)
+	return capDiagnostics(diags), exportOffset, name
 }
 
-func topLevelFunction(tokens []jsToken) (bodyStart, bodyEnd int, name string, ok bool) {
-	if len(tokens) < 7 || !isName(tokens[0], "export") || !isName(tokens[1], "default") ||
-		!isName(tokens[2], "function") || tokens[3].kind != jsIdentifier || !tokens[4].isPunct("(") {
-		return 0, 0, "", false
+func isReservedHelperName(name string) bool {
+	return reservedViewNames[name] || name == "PluginView"
+}
+
+func parseTopLevelView(tokens []jsToken) (exportIdx int, viewName string, reservedHelpers []string, ok bool) {
+	foundDefault := false
+	for i := 0; i < len(tokens); {
+		switch {
+		case isName(tokens[i], "export"):
+			if foundDefault || i+6 >= len(tokens) || !isName(tokens[i+1], "default") ||
+				!isName(tokens[i+2], "function") || tokens[i+3].kind != jsIdentifier || !tokens[i+4].isPunct("(") {
+				return 0, "", nil, false
+			}
+			paramsEnd := matchDelimiter(tokens, i+4, "(", ")")
+			if paramsEnd < 0 || paramsEnd+1 >= len(tokens) || !tokens[paramsEnd+1].isPunct("{") {
+				return 0, "", nil, false
+			}
+			bodyClose := matchDelimiter(tokens, paramsEnd+1, "{", "}")
+			if bodyClose < 0 {
+				return 0, "", nil, false
+			}
+			exportIdx = i
+			viewName = tokens[i+3].text
+			foundDefault = true
+			i = bodyClose + 1
+		case isName(tokens[i], "function"):
+			if i+4 >= len(tokens) || tokens[i+1].kind != jsIdentifier || !tokens[i+2].isPunct("(") {
+				return 0, "", nil, false
+			}
+			if isReservedHelperName(tokens[i+1].text) {
+				reservedHelpers = append(reservedHelpers, tokens[i+1].text)
+			}
+			paramsEnd := matchDelimiter(tokens, i+2, "(", ")")
+			if paramsEnd < 0 || paramsEnd+1 >= len(tokens) || !tokens[paramsEnd+1].isPunct("{") {
+				return 0, "", nil, false
+			}
+			bodyClose := matchDelimiter(tokens, paramsEnd+1, "{", "}")
+			if bodyClose < 0 {
+				return 0, "", nil, false
+			}
+			i = bodyClose + 1
+		case isName(tokens[i], "const"):
+			if i+4 >= len(tokens) || tokens[i+1].kind != jsIdentifier || !tokens[i+2].isPunct("=") {
+				return 0, "", nil, false
+			}
+			if isReservedHelperName(tokens[i+1].text) {
+				reservedHelpers = append(reservedHelpers, tokens[i+1].text)
+			}
+			semi, pure := parsePureConstInitializer(tokens, i+3)
+			if !pure || semi >= len(tokens) || !tokens[semi].isPunct(";") {
+				return 0, "", nil, false
+			}
+			i = semi + 1
+		default:
+			return 0, "", nil, false
+		}
 	}
-	paramsEnd := matchDelimiter(tokens, 4, "(", ")")
-	if paramsEnd < 0 || paramsEnd+1 >= len(tokens) || !tokens[paramsEnd+1].isPunct("{") {
-		return 0, 0, "", false
+	if !foundDefault {
+		return 0, "", nil, false
 	}
-	bodyClose := matchDelimiter(tokens, paramsEnd+1, "{", "}")
-	if bodyClose != len(tokens)-1 {
-		return 0, 0, "", false
+	return exportIdx, viewName, reservedHelpers, true
+}
+
+func isArrowTokenPair(tokens []jsToken, idx int) bool {
+	return idx+1 < len(tokens) && tokens[idx].isPunct("=") && tokens[idx+1].isPunct(">")
+}
+
+func parseArrowBody(tokens []jsToken, start int) (int, bool) {
+	if start >= len(tokens) {
+		return -1, false
 	}
-	return paramsEnd + 1, bodyClose, tokens[3].text, true
+	if tokens[start].isPunct("{") {
+		bodyClose := matchDelimiter(tokens, start, "{", "}")
+		if bodyClose < 0 || bodyClose+1 >= len(tokens) || !tokens[bodyClose+1].isPunct(";") {
+			return -1, false
+		}
+		return bodyClose + 1, true
+	}
+	parenDepth, bracketDepth, braceDepth := 0, 0, 0
+	for i := start; i < len(tokens); i++ {
+		tok := tokens[i]
+		if parenDepth == 0 && bracketDepth == 0 && braceDepth == 0 {
+			if tok.isPunct(";") {
+				if i == start {
+					return -1, false
+				}
+				return i, true
+			}
+			if tok.isPunct(",") {
+				return -1, false
+			}
+		}
+		switch {
+		case tok.isPunct("("):
+			parenDepth++
+		case tok.isPunct(")"):
+			if parenDepth == 0 {
+				return -1, false
+			}
+			parenDepth--
+		case tok.isPunct("["):
+			bracketDepth++
+		case tok.isPunct("]"):
+			if bracketDepth == 0 {
+				return -1, false
+			}
+			bracketDepth--
+		case tok.isPunct("{"):
+			braceDepth++
+		case tok.isPunct("}"):
+			if braceDepth == 0 {
+				return -1, false
+			}
+			braceDepth--
+		}
+	}
+	return -1, false
+}
+
+func parsePureConstInitializer(tokens []jsToken, start int) (int, bool) {
+	if start >= len(tokens) {
+		return -1, false
+	}
+	// Non-invoked function expression: function [name](...) { ... };
+	if isName(tokens[start], "function") {
+		p := start + 1
+		if p < len(tokens) && tokens[p].kind == jsIdentifier {
+			p++
+		}
+		if p >= len(tokens) || !tokens[p].isPunct("(") {
+			return -1, false
+		}
+		paramsEnd := matchDelimiter(tokens, p, "(", ")")
+		if paramsEnd < 0 || paramsEnd+1 >= len(tokens) || !tokens[paramsEnd+1].isPunct("{") {
+			return -1, false
+		}
+		bodyClose := matchDelimiter(tokens, paramsEnd+1, "{", "}")
+		if bodyClose < 0 || bodyClose+1 >= len(tokens) || !tokens[bodyClose+1].isPunct(";") {
+			return -1, false
+		}
+		return bodyClose + 1, true
+	}
+	// Non-invoked arrow function: (...) => ...;
+	if tokens[start].isPunct("(") {
+		paramsEnd := matchDelimiter(tokens, start, "(", ")")
+		if paramsEnd >= 0 && isArrowTokenPair(tokens, paramsEnd+1) {
+			return parseArrowBody(tokens, paramsEnd+3)
+		}
+		return -1, false
+	}
+	// Non-invoked single-param arrow function: x => ...;
+	if tokens[start].kind == jsIdentifier && isArrowTokenPair(tokens, start+1) {
+		return parseArrowBody(tokens, start+3)
+	}
+	// Pure data literal (numbers, strings, booleans, null, undefined, arrays, plain objects).
+	next, ok := parsePureDataExpr(tokens, start)
+	if !ok || next >= len(tokens) || !tokens[next].isPunct(";") {
+		return -1, false
+	}
+	return next, true
+}
+
+func parsePureDataExpr(tokens []jsToken, start int) (int, bool) {
+	if start >= len(tokens) {
+		return -1, false
+	}
+	tok := tokens[start]
+	switch {
+	case tok.kind == jsNumber || tok.kind == jsString:
+		return start + 1, true
+	case tok.kind == jsIdentifier && (tok.text == "true" || tok.text == "false" || tok.text == "null" || tok.text == "undefined"):
+		return start + 1, true
+	case (tok.isPunct("-") || tok.isPunct("+")) && start+1 < len(tokens) && tokens[start+1].kind == jsNumber:
+		return start + 2, true
+	case tok.isPunct("["):
+		return parsePureArray(tokens, start)
+	case tok.isPunct("{"):
+		return parsePureObject(tokens, start)
+	default:
+		return -1, false
+	}
+}
+
+func parsePureArray(tokens []jsToken, start int) (int, bool) {
+	i := start + 1
+	for i < len(tokens) {
+		if tokens[i].isPunct("]") {
+			return i + 1, true
+		}
+		next, ok := parsePureDataExpr(tokens, i)
+		if !ok || next >= len(tokens) {
+			return -1, false
+		}
+		i = next
+		if tokens[i].isPunct(",") {
+			i++
+			continue
+		}
+		if tokens[i].isPunct("]") {
+			return i + 1, true
+		}
+		return -1, false
+	}
+	return -1, false
+}
+
+func parsePureObject(tokens []jsToken, start int) (int, bool) {
+	i := start + 1
+	for i < len(tokens) {
+		if tokens[i].isPunct("}") {
+			return i + 1, true
+		}
+		key := tokens[i]
+		if key.kind != jsIdentifier && key.kind != jsString && key.kind != jsNumber {
+			return -1, false
+		}
+		if i+1 >= len(tokens) || !tokens[i+1].isPunct(":") {
+			return -1, false
+		}
+		next, ok := parsePureDataExpr(tokens, i+2)
+		if !ok || next >= len(tokens) {
+			return -1, false
+		}
+		i = next
+		if tokens[i].isPunct(",") {
+			i++
+			continue
+		}
+		if tokens[i].isPunct("}") {
+			return i + 1, true
+		}
+		return -1, false
+	}
+	return -1, false
 }
 
 func isName(token jsToken, name string) bool {
@@ -957,22 +1183,25 @@ func isLiteralColour(value string) bool {
 	return literalColourPattern.MatchString(strings.TrimSpace(value))
 }
 
-func stripDefaultExport(viewJS string) (string, string, bool) {
-	trimmed := strings.TrimSpace(viewJS)
-	rest, ok := strings.CutPrefix(trimmed, "export default function ")
+func stripDefaultExportAt(viewJS string, exportOffset int) (string, bool) {
+	if exportOffset < 0 || exportOffset > len(viewJS) {
+		return "", false
+	}
+	prefix := viewJS[:exportOffset]
+	rest, ok := strings.CutPrefix(viewJS[exportOffset:], "export")
 	if !ok {
-		return "", "", false
+		return "", false
 	}
 	rest = strings.TrimLeft(rest, " \t\r\n")
-	nameEnd := strings.IndexAny(rest, "( \t\r\n")
-	if nameEnd <= 0 {
-		return "", "", false
+	rest, ok = strings.CutPrefix(rest, "default")
+	if !ok {
+		return "", false
 	}
-	name := rest[:nameEnd]
-	if !jsIdentifierPattern.MatchString(name) {
-		return "", "", false
+	rest = strings.TrimLeft(rest, " \t\r\n")
+	if !strings.HasPrefix(rest, "function") {
+		return "", false
 	}
-	return "function " + rest, name, true
+	return strings.TrimSpace(prefix + rest), true
 }
 
 func indentBlock(block, prefix string) string {
