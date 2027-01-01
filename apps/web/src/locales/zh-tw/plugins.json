@@ -489,5 +489,9 @@
   "chatCardRefreshStop": "停止更新",
   "chatCardRefreshEveryHours_one": "每 {{count}} 小時更新",
   "chatCardRefreshEveryHours_other": "每 {{count}} 小時更新",
-  "chatCardRefreshActionFailed": "無法更改更新計劃。請重試。"
+  "chatCardRefreshActionFailed": "無法更改更新計劃。請重試。",
+  "chatCardChartEmpty": "尚無資料",
+  "chatCardChartLabel": "圖表",
+  "chatCardChartColumnLabel": "標籤",
+  "chatCardChartValue": "數值"
 }

@@ -489,5 +489,9 @@
   "chatCardRefreshStop": "Stop updates",
   "chatCardRefreshEveryHours_one": "Updates every {{count}} h",
   "chatCardRefreshEveryHours_other": "Updates every {{count}} h",
-  "chatCardRefreshActionFailed": "Could not change the update schedule. Try again."
+  "chatCardRefreshActionFailed": "Could not change the update schedule. Try again.",
+  "chatCardChartEmpty": "No data to show",
+  "chatCardChartLabel": "Chart",
+  "chatCardChartColumnLabel": "Label",
+  "chatCardChartValue": "Value"
 }

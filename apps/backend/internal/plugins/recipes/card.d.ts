@@ -179,6 +179,15 @@ declare function Select(props: {
 }): React.ReactElement;
 /** value is the current amount and max is the total; fill is value / max. */
 declare function Progress(props: { label: string; value: number; max: number }): React.ReactElement;
+/** Renders a bar or line chart using the active theme colors. */
+declare function Chart(props: {
+  type: "bar" | "line";
+  data: readonly { label: string; value: number }[];
+  title?: string;
+  valueLabel?: string;
+  orientation?: "vertical" | "horizontal";
+  emptyText?: string;
+}): React.ReactElement;
 declare function EmptyState(props: { title: string; description?: string }): React.ReactElement;
 declare function ListItem(props: { children?: React.ReactNode }): React.ReactElement;
 declare function Stack(props: { children?: React.ReactNode }): React.ReactElement;

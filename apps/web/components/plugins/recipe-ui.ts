@@ -1,3 +1,4 @@
+import { Chart } from "./recipe-chart";
 import { RecipeStatusFrame } from "./recipe-status-frame";
 import { TasksFrame } from "./recipe-tasks-frame";
 import { Column, Columns, TaskList, TaskRow } from "./recipe-tasks-layout";
@@ -27,6 +28,7 @@ export const RECIPE_UI = {
 export const RECIPE_CONTROLS_UI = {
   Badge,
   Button,
+  Chart,
   Checkbox,
   EmptyState,
   Form,

@@ -489,5 +489,9 @@
   "chatCardRefreshStop": "更新を停止",
   "chatCardRefreshEveryHours_one": "{{count}}時間ごとに更新",
   "chatCardRefreshEveryHours_other": "{{count}}時間ごとに更新",
-  "chatCardRefreshActionFailed": "更新スケジュールを変更できませんでした。もう一度お試しください。"
+  "chatCardRefreshActionFailed": "更新スケジュールを変更できませんでした。もう一度お試しください。",
+  "chatCardChartEmpty": "表示するデータがありません",
+  "chatCardChartLabel": "グラフ",
+  "chatCardChartColumnLabel": "ラベル",
+  "chatCardChartValue": "値"
 }
