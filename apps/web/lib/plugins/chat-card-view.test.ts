@@ -26,6 +26,23 @@ describe("buildChatCardSnapshot page state", () => {
     expect(buildChatCardSnapshot({ ...base, fetchFailed: true }).loadFailed).toBe(true);
   });
 
+  it("copies refresh state to each card snapshot", () => {
+    const refresh = {
+      everyMinutes: 60,
+      nextAt: "2027-01-02T09:30:00Z",
+      running: false,
+      paused: false,
+    };
+    const state = {
+      revision: 1,
+      canUndo: false,
+      cards: [{ id: "chat-a", revision: 1, canUndo: false, refresh }],
+    };
+
+    const snapshot = buildChatCardSnapshot({ ...base, state });
+    expect(snapshot.cards?.[0]?.refresh).toEqual(refresh);
+  });
+
   it("marks only the page whose removal happened in this session", () => {
     const state = {
       revision: 2,

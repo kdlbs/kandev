@@ -21,6 +21,18 @@ export type ChatCardLast = {
   status: "pending" | "applied" | "restored" | "removed" | "failed" | "expired" | "declined";
   reason?: string;
 };
+export type ChatCardRefresh = {
+  everyMinutes?: number;
+  dailyAt?: string;
+  timezone?: string;
+  nextAt: string;
+  updatedAt?: string;
+  running: boolean;
+  paused: boolean;
+  pauseReason?: "user" | "failures" | "chat_gone";
+  error?: "send" | "no_update";
+};
+export type ChatCardRefreshAction = "pause" | "resume" | "stop";
 export type ChatCardEntry = {
   id: string;
   title?: string;
@@ -32,6 +44,7 @@ export type ChatCardEntry = {
   last?: ChatCardLast;
   saved?: Readonly<Record<string, unknown>>;
   savedRevisions?: Readonly<Record<string, number>>;
+  refresh?: ChatCardRefresh;
   removed?: boolean;
   page?: boolean;
 };
@@ -60,6 +73,7 @@ export type ChatCardSnapshot = {
   accountId?: string | null;
   state: ChatCardState | null;
   card: ChatCardVersion | null;
+  refresh?: ChatCardRefresh;
   pending?: ChatCardPending;
   title: string | null;
   component: ComponentType | null;

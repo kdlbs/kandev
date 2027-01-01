@@ -471,5 +471,19 @@
   "chatCardTaskNoWorkflow": "No visible workflow is available.",
   "chatCardTaskNoStep": "This workflow has no available steps.",
   "chatCardTaskTitleRequired": "Enter a task title.",
-  "chatCardMoveOpenTask": "Could not move the task. Open it to change its step."
+  "chatCardMoveOpenTask": "Could not move the task. Open it to change its step.",
+  "chatCardRefreshEvery_one": "Updates every {{count}} min",
+  "chatCardRefreshEvery_other": "Updates every {{count}} min",
+  "chatCardRefreshDaily": "Updates daily at {{time}}",
+  "chatCardRefreshLastUpdated": "Last updated {{time}}",
+  "chatCardRefreshNotUpdated": "Not updated yet",
+  "chatCardRefreshNext": "Next {{time}}",
+  "chatCardRefreshUpdating": "Updating",
+  "chatCardRefreshPaused": "Paused",
+  "chatCardRefreshFailed": "Last update failed",
+  "chatCardRefreshPausedAfterFailures": "Paused after 3 failed updates",
+  "chatCardRefreshChatGone": "The chat that updates this card is gone. Ask a chat to set it again.",
+  "chatCardRefreshPause": "Pause",
+  "chatCardRefreshResume": "Resume",
+  "chatCardRefreshStop": "Stop updates"
 }

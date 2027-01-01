@@ -471,5 +471,19 @@
   "chatCardTaskNoWorkflow": "表示できるワークフローがありません。",
   "chatCardTaskNoStep": "このワークフローには利用できるステップがありません。",
   "chatCardTaskTitleRequired": "タスクのタイトルを入力してください。",
-  "chatCardMoveOpenTask": "タスクを移動するには、タスクを開いてください。"
+  "chatCardMoveOpenTask": "タスクを移動するには、タスクを開いてください。",
+  "chatCardRefreshEvery_one": "{{count}}分ごとに更新",
+  "chatCardRefreshEvery_other": "{{count}}分ごとに更新",
+  "chatCardRefreshDaily": "毎日 {{time}} に更新",
+  "chatCardRefreshLastUpdated": "{{time}} に更新",
+  "chatCardRefreshNotUpdated": "未更新",
+  "chatCardRefreshNext": "次回 {{time}}",
+  "chatCardRefreshUpdating": "更新中",
+  "chatCardRefreshPaused": "一時停止中",
+  "chatCardRefreshFailed": "前回の更新に失敗",
+  "chatCardRefreshPausedAfterFailures": "更新に3回失敗したため一時停止中",
+  "chatCardRefreshChatGone": "このカードを更新するチャットはありません。チャットにもう一度設定を依頼してください。",
+  "chatCardRefreshPause": "一時停止",
+  "chatCardRefreshResume": "再開",
+  "chatCardRefreshStop": "更新を停止"
 }

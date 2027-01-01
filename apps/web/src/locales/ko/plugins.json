@@ -471,5 +471,19 @@
   "chatCardTaskNoWorkflow": "볼 수 있는 워크플로가 없습니다.",
   "chatCardTaskNoStep": "이 워크플로에 사용할 수 있는 단계가 없습니다.",
   "chatCardTaskTitleRequired": "작업 제목을 입력하세요.",
-  "chatCardMoveOpenTask": "작업을 이동하려면 작업을 여세요."
+  "chatCardMoveOpenTask": "작업을 이동하려면 작업을 여세요.",
+  "chatCardRefreshEvery_one": "{{count}}분마다 업데이트",
+  "chatCardRefreshEvery_other": "{{count}}분마다 업데이트",
+  "chatCardRefreshDaily": "매일 {{time}}에 업데이트",
+  "chatCardRefreshLastUpdated": "{{time}}에 마지막 업데이트",
+  "chatCardRefreshNotUpdated": "아직 업데이트되지 않음",
+  "chatCardRefreshNext": "다음 업데이트 {{time}}",
+  "chatCardRefreshUpdating": "업데이트 중",
+  "chatCardRefreshPaused": "일시 중지됨",
+  "chatCardRefreshFailed": "마지막 업데이트 실패",
+  "chatCardRefreshPausedAfterFailures": "업데이트 3회 실패 후 일시 중지됨",
+  "chatCardRefreshChatGone": "이 카드를 업데이트하는 채팅이 사라졌습니다. 채팅에 다시 설정해 달라고 요청하세요.",
+  "chatCardRefreshPause": "일시 중지",
+  "chatCardRefreshResume": "재개",
+  "chatCardRefreshStop": "업데이트 중지"
 }

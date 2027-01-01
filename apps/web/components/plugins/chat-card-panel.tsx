@@ -17,6 +17,7 @@ import Link from "@/components/routing/app-link";
 import { PluginActionSurfaceProvider } from "./plugin-action-surface";
 import { ChatCardErrorBoundary } from "./chat-card-error-boundary";
 import { ChatCardExpand } from "./chat-card-expand";
+import { ChatCardRefreshFooter } from "./chat-card-refresh-footer";
 import { useTouchTargets } from "./use-touch-targets";
 
 export type ChatCardPanelVariant = "desktop" | "phone" | "phone-full";
@@ -288,10 +289,7 @@ function ApprovalState({
 }
 
 export type ChatCardPanelBodyProps = {
-  snapshot: Pick<
-    ChatCardSnapshot,
-    "phase" | "component" | "card" | "answering" | "undoing" | "removing" | "pending"
-  >;
+  snapshot: ChatCardSnapshot;
   onRetry: () => void;
   onAllow: () => void;
   onDecline: () => void;
@@ -325,6 +323,7 @@ export function PanelBody({
           >
             <Component />
           </ChatCardErrorBoundary>
+          <ChatCardRefreshFooter id={snapshot.id} refresh={snapshot.refresh} />
         </div>
       );
     }

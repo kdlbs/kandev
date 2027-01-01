@@ -479,5 +479,19 @@
   "chatCardTaskNoWorkflow": "Aucun workflow visible n'est disponible.",
   "chatCardTaskNoStep": "Ce workflow ne contient aucune étape disponible.",
   "chatCardTaskTitleRequired": "Saisissez un titre de tâche.",
-  "chatCardMoveOpenTask": "Ouvrez la tâche pour la déplacer."
+  "chatCardMoveOpenTask": "Ouvrez la tâche pour la déplacer.",
+  "chatCardRefreshEvery_one": "Mise à jour toutes les {{count}} min",
+  "chatCardRefreshEvery_other": "Mise à jour toutes les {{count}} min",
+  "chatCardRefreshDaily": "Mise à jour chaque jour à {{time}}",
+  "chatCardRefreshLastUpdated": "Mis à jour à {{time}}",
+  "chatCardRefreshNotUpdated": "Pas encore mis à jour",
+  "chatCardRefreshNext": "Prochaine mise à jour à {{time}}",
+  "chatCardRefreshUpdating": "Mise à jour en cours",
+  "chatCardRefreshPaused": "En pause",
+  "chatCardRefreshFailed": "Échec de la dernière mise à jour",
+  "chatCardRefreshPausedAfterFailures": "En pause après 3 échecs de mise à jour",
+  "chatCardRefreshChatGone": "La conversation qui met à jour cette carte n’existe plus. Demandez à une conversation de la configurer à nouveau.",
+  "chatCardRefreshPause": "Mettre en pause",
+  "chatCardRefreshResume": "Reprendre",
+  "chatCardRefreshStop": "Arrêter les mises à jour"
 }

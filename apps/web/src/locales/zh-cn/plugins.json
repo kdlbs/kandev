@@ -471,5 +471,19 @@
   "chatCardTaskNoWorkflow": "没有可见的工作流。",
   "chatCardTaskNoStep": "此工作流没有可用步骤。",
   "chatCardTaskTitleRequired": "请输入任务标题。",
-  "chatCardMoveOpenTask": "请打开任务后再移动。"
+  "chatCardMoveOpenTask": "请打开任务后再移动。",
+  "chatCardRefreshEvery_one": "每 {{count}} 分钟更新",
+  "chatCardRefreshEvery_other": "每 {{count}} 分钟更新",
+  "chatCardRefreshDaily": "每天 {{time}} 更新",
+  "chatCardRefreshLastUpdated": "上次更新于 {{time}}",
+  "chatCardRefreshNotUpdated": "尚未更新",
+  "chatCardRefreshNext": "下次更新 {{time}}",
+  "chatCardRefreshUpdating": "正在更新",
+  "chatCardRefreshPaused": "已暂停",
+  "chatCardRefreshFailed": "上次更新失败",
+  "chatCardRefreshPausedAfterFailures": "更新连续失败 3 次，已暂停",
+  "chatCardRefreshChatGone": "用于更新此卡片的聊天已不存在。请让聊天重新设置。",
+  "chatCardRefreshPause": "暂停",
+  "chatCardRefreshResume": "恢复",
+  "chatCardRefreshStop": "停止更新"
 }
