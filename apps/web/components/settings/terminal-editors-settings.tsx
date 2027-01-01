@@ -15,7 +15,6 @@ export function TerminalEditorsSettings() {
         title={t("settings:terminalAndEditors")}
         description={t("settings:configureTheIncludedCodeEditorAnd")}
       />
-      <Separator />
       <TerminalSettings />
       <Separator />
       <EditorsSettings embedded />

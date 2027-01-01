@@ -56,6 +56,33 @@ test.describe("Mobile settings composition", () => {
     expect(nestedScrollOwners).toBe(0);
   });
 
+  test("Terminal and Editors fields stay inside the narrow page frame", async ({
+    testPage,
+    prCapture,
+  }) => {
+    await testPage.goto("/settings/preferences/terminal-editors");
+
+    await expect(
+      testPage.getByRole("heading", { level: 2, name: "Terminal & Editors", exact: true }),
+    ).toBeVisible();
+    const frameBox = await testPage.getByTestId("settings-page-frame").boundingBox();
+    const viewport = testPage.viewportSize();
+    const fontLabel = await testPage.locator('label[for="terminal-font"]').boundingBox();
+    const fontControl = await testPage.getByTestId("terminal-font-select").boundingBox();
+    expect(frameBox).not.toBeNull();
+    expect(viewport).not.toBeNull();
+    expect(fontLabel).not.toBeNull();
+    expect(fontControl).not.toBeNull();
+    expect(frameBox!.x).toBeCloseTo(16, 0);
+    expect(frameBox!.x + frameBox!.width).toBeCloseTo(viewport!.width - 16, 0);
+    expect(fontControl!.y).toBeGreaterThanOrEqual(fontLabel!.y + fontLabel!.height);
+    await expectContained(testPage);
+
+    await prCapture.screenshot("settings-frame-terminal-editors-phone", {
+      caption: "Terminal and Editors settings fields in the phone page frame",
+    });
+  });
+
   test("switch rows activate across their full coarse-pointer target", async ({ testPage }) => {
     await testPage.goto("/settings/preferences/task-behavior");
 

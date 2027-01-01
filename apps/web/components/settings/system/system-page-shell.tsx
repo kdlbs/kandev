@@ -1,5 +1,4 @@
 import { ReactNode } from "react";
-import { Separator } from "@kandev/ui/separator";
 import { SettingsPageHeader } from "@/components/settings/settings-typography";
 
 type SystemPageShellProps = {
@@ -26,8 +25,6 @@ export function SystemPageShell({
         actions={actions && <div className="flex flex-col gap-2 md:flex-row">{actions}</div>}
         titleTestId="system-page-title"
       />
-
-      <Separator />
 
       <div className="space-y-6">{children}</div>
     </div>
