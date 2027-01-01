@@ -683,6 +683,7 @@ test.describe("Transcript auto-scroll toggle", () => {
     apiClient,
     seedData,
   }) => {
+    test.setTimeout(180_000);
     const session = await seedOverflowingTask(
       testPage,
       apiClient,

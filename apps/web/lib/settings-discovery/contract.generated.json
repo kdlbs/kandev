@@ -6074,6 +6074,21 @@
           "settings_href": "/settings"
         },
         {
+          "key": "workflow_step.early_stop",
+          "field_path": "early_stop",
+          "label": "Early stop continuation",
+          "description": "How many continuation prompts to send after a signal-gated turn ends normally, or null to turn it off.",
+          "json_type": "object",
+          "nullable": true,
+          "support": "supported",
+          "classification": "writable",
+          "owner": "workflow",
+          "writable": true,
+          "validator": "workflow.workflow_step",
+          "authority": "workspace.configure",
+          "settings_href": "/settings"
+        },
+        {
           "key": "workflow_step.completion_conditions",
           "field_path": "completion_conditions",
           "label": "Completion conditions",

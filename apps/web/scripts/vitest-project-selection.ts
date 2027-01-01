@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import path from "node:path";
 import reviewedProjects from "./vitest-reviewed-projects.json";
 
-export const PROJECT_NAMES = ["node", "browser", "browser-locales"] as const;
+export const PROJECT_NAMES = ["node", "browser", "browser-english", "browser-locales"] as const;
 export type ProjectName = (typeof PROJECT_NAMES)[number];
 
 // Keep this aligned with Vitest's default test include. A single canonical
@@ -21,19 +21,19 @@ export const BASE_TEST_EXCLUDES = [
 const TEST_FILE_NAME = /\.(?:test|spec)\.(?:[cm]?[jt]sx?)$/;
 const SKIPPED_DIRECTORIES = new Set([".git", "dist", "node_modules"]);
 
-/**
- * These test files were reviewed as safe for the Node setup. New tests stay
- * on the full browser and locale setup until their imports are reviewed and
- * they are added here explicitly.
- */
+/** These test files were reviewed as safe for the Node setup. */
 export const REVIEWED_NODE_TEST_FILES: readonly string[] = reviewedProjects.node;
 
-/** These suites support English-only setup and the browser project's dependency loading. */
+/** These suites use the browser project's dependency loading. */
 export const REVIEWED_BROWSER_TEST_FILES: readonly string[] = reviewedProjects.browser;
+
+/** These suites call `i18n.changeLanguage` directly and need lazy catalogs preloaded. */
+export const REVIEWED_LOCALE_TEST_FILES: readonly string[] = reviewedProjects["browser-locales"];
 
 export interface ProjectFiles {
   node: string[];
   browser: string[];
+  "browser-english": string[];
   "browser-locales": string[];
 }
 
@@ -91,11 +91,20 @@ export function buildProjectFiles(root: string): ProjectFiles {
   const files = discoverTestFiles(root);
   const nodeSet = new Set(files.filter((file) => REVIEWED_NODE_TEST_FILES.includes(file)));
   const browserSet = new Set(files.filter((file) => REVIEWED_BROWSER_TEST_FILES.includes(file)));
+  const localeSet = new Set(
+    files.filter(
+      (file) =>
+        !nodeSet.has(file) && !browserSet.has(file) && REVIEWED_LOCALE_TEST_FILES.includes(file),
+    ),
+  );
 
   return {
     node: [...nodeSet].sort(),
     browser: [...browserSet].sort(),
-    "browser-locales": files.filter((file) => !nodeSet.has(file) && !browserSet.has(file)),
+    "browser-english": files.filter(
+      (file) => !nodeSet.has(file) && !browserSet.has(file) && !localeSet.has(file),
+    ),
+    "browser-locales": [...localeSet].sort(),
   };
 }
 
@@ -110,8 +119,17 @@ export function buildProjectSelection(root: string): ProjectSelection {
         exclude: [...BASE_TEST_EXCLUDES],
       },
       browser: {
+        include: projectFiles.browser,
+        exclude: [...BASE_TEST_EXCLUDES],
+      },
+      "browser-english": {
         include: [...TEST_FILE_GLOBS],
-        exclude: [...BASE_TEST_EXCLUDES, ...projectFiles.node, ...projectFiles["browser-locales"]],
+        exclude: [
+          ...BASE_TEST_EXCLUDES,
+          ...projectFiles.node,
+          ...projectFiles.browser,
+          ...projectFiles["browser-locales"],
+        ],
       },
       "browser-locales": {
         include: projectFiles["browser-locales"],

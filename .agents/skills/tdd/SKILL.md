@@ -53,7 +53,9 @@ the new assertion fits the same scenario. Add a separate case only when it
 covers a distinct behavior or failure mode the current suite would otherwise
 miss. Choose the least expensive layer that can expose the failure. Use
 additional layers for distinct transport, lifecycle, platform, or input-handler
-risks.
+risks. Put a new case in the owning module's existing test file unless a lint
+size limit or a different environment requires another file. Each test file
+adds its own startup cost in CI.
 
 For test-only seams, first look for proof through an existing production boundary.
 Keep necessary performance instrumentation only with a named invariant and no simpler proof.

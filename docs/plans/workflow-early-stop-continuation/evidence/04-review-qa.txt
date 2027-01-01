@@ -1,0 +1,23 @@
+Review and QA pass on e43b69216cdf plus the review fixes. Local simulated environment, mock agent.
+
+Found and fixed:
+- A message queued behind a busy sibling released the sender's stop on dispatch. Reproduced by
+  TestWorkflowEarlyStopHoldsWhileQueuedSiblingMessageIsDelivered, which failed before the fix.
+- The direct-user marker stopped consecutive queued messages from folding. Three auto-merge handler tests failed.
+- Settings and conversation copy differed from the approved mocks, and the step badge was missing.
+- workflow-step-equality.test.ts failed typecheck.
+
+Passed after the fixes, from apps/backend with KANDEV_* unset:
+- Full packages: internal/orchestrator (4,624 top-level tests), internal/orchestrator/messagequeue,
+  internal/orchestrator/handlers, internal/task/handlers, internal/task/repository/sqlite.
+- internal/workflow/..., internal/settingscatalog, internal/task/dto, internal/task/models,
+  internal/externalagent/..., config/...; internal/mcp/handlers -run 'Workflow|Step|Settings|Queue'.
+- go test -race ./internal/orchestrator -run 'EarlyStop|MissingSignal|AgentSubscription'.
+- PostgreSQL 17: internal/task/repository/sqlite -run 'EarlyStop|DirectUserMessage', none skipped.
+
+Passed from apps/web:
+- vitest run components/settings app/settings/workspace components/task/chat/messages lib/ws: 603 files, 5,194 tests.
+- typecheck, i18n:check and i18n:ratchet.
+- workflow-early-stop.spec.ts (chromium) and mobile-workflow-early-stop.spec.ts (mobile-chrome): 1 passed each.
+- Temporary desktop and phone probe: keyboard recipient change, export, step agent as initial agent falls back to the
+  user, and a user reply resets the count (second continuation, then a second limit message).

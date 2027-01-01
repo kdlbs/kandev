@@ -62,6 +62,28 @@ export function hasCompletionMove(step: WorkflowStep) {
   return step.events?.on_turn_complete?.some(isMoveAction) ?? false;
 }
 
+/** Mirrors WorkflowStep.AdvancesOnTurnComplete for early-stop policy validation. */
+export function advancesOnTurnComplete(step: WorkflowStep) {
+  for (const action of step.events?.on_turn_complete ?? []) {
+    if (!isMoveAction(action) || action.config?.requires_approval === true) continue;
+    if (action.type === "move_to_next" || action.type === "move_to_previous") return true;
+    if (action.type !== "move_to_step") continue;
+    const target = action.config?.step_id;
+    if (typeof target !== "string" || target.length === 0) continue;
+    if (target !== step.id) return true;
+    if (!guardedMove(action.config)) return false;
+  }
+  return false;
+}
+
+export function canEnableEarlyStop(step: WorkflowStep) {
+  return (
+    step.auto_advance_requires_signal === true &&
+    step.complete_task_on_enter !== true &&
+    advancesOnTurnComplete(step)
+  );
+}
+
 function guardedMove(config?: Record<string, unknown>) {
   const condition = config?.if as Record<string, unknown> | undefined;
   const topLevelGuard = asRecord(config?.wait_for_quorum);

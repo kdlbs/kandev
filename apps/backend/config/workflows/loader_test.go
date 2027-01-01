@@ -105,6 +105,11 @@ func TestLoadTemplates_AllValid(t *testing.T) {
 		if len(tmpl.Steps) == 0 {
 			t.Errorf("template %q has no steps", tmpl.ID)
 		}
+		for _, step := range tmpl.Steps {
+			if step.EarlyStop != nil {
+				t.Errorf("template %q step %q unexpectedly enables early stop", tmpl.ID, step.Name)
+			}
+		}
 	}
 }
 

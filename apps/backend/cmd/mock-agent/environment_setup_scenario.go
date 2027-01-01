@@ -11,7 +11,7 @@ import (
 const (
 	environmentSetupPromptPrefix   = "Set up a new remote environment for the executor profile"
 	environmentSetupFailureText    = "The clean environment check failed."
-	environmentPrepareRepairPrompt = "The prepare script failed. Please diagnose the output, fix the setup, and propose the prepare script change for my review."
+	environmentPrepareRepairPrompt = "A setup step failed. Please diagnose its output, fix the script for that exact step, and propose only that script change for my review."
 	environmentPrepareRepairScript = "printf 'repaired prepare script\\n'"
 )
 

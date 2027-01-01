@@ -2181,6 +2181,21 @@ const (
 	MessageAuthorAgent MessageAuthorType = "agent"
 )
 
+// MessageMetaKeyDirectUserInput marks a message accepted from the user's
+// composer. User-authored messages created by workflow and other automation do
+// not carry this marker.
+const MessageMetaKeyDirectUserInput = "direct_user_input"
+
+// IsDirectUserInputMessage positively identifies human input from the
+// composer. Missing or unknown metadata is treated as automated input.
+func IsDirectUserInputMessage(authorType MessageAuthorType, metadata map[string]interface{}) bool {
+	if authorType != MessageAuthorUser || metadata == nil {
+		return false
+	}
+	direct, _ := metadata[MessageMetaKeyDirectUserInput].(bool)
+	return direct
+}
+
 // MessageType represents the type of message content
 type MessageType string
 

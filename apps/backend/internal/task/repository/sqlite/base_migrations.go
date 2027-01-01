@@ -597,6 +597,9 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	if err := r.migrate.Apply("workflow_steps.completion_conditions", `ALTER TABLE workflow_steps ADD COLUMN completion_conditions TEXT`); err != nil {
 		return fmt.Errorf("migrate workflow_steps.completion_conditions: %w", err)
 	}
+	if err := r.migrate.Apply("workflow_steps.early_stop", `ALTER TABLE workflow_steps ADD COLUMN early_stop TEXT`); err != nil {
+		return fmt.Errorf("migrate workflow_steps.early_stop: %w", err)
+	}
 	r.migrate.Apply("workflow_steps.profile_session_start_policy", `ALTER TABLE workflow_steps ADD COLUMN profile_session_start_policy TEXT NOT NULL DEFAULT 'reuse'`)
 	_ = r.migrate.Apply("workflow_steps.profile_session_end_policy", `ALTER TABLE workflow_steps ADD COLUMN profile_session_end_policy TEXT NOT NULL DEFAULT 'park'`)
 	_ = r.migrate.Apply("workflow_steps.disable_unclassified_fallback", `ALTER TABLE workflow_steps ADD COLUMN disable_unclassified_fallback INTEGER NOT NULL DEFAULT 0`)

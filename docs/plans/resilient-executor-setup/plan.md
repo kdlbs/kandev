@@ -29,7 +29,9 @@ Tasks 01 to 06 deliver recovery first, because a better dialog would still lead 
 a failed launch. Tasks 07 to 09 rebuild the pages and can start independently.
 Task 10 proves the whole journey.
 Tasks 11 and 12 add the Kubernetes first-launch retry and close the remaining
-PR 6550 review regressions and public-doc MCP coverage gap.
+PR 6550 review regressions and public-doc MCP coverage gap. Task 12 also owns
+the post-merge CI failures recorded on main at `50830fa` in Backend Tests run
+`53077052934`.
 
 ## Evidence
 
@@ -191,7 +193,8 @@ execute the generated shell against temporary repositories and stub commands.
 - Web unit tests: the focused settings/environment/profile batch passed 352 tests; the additional stopped-output regression file passed 7 tests. Typecheck, lint and translation checks passed in the prior UI batch.
 - PostgreSQL 17 on Linux: 15 EnvironmentSetup tests passed with no skip; the concurrency test passed 30 of 30 runs.
 - Go: 4,287 passed, 39 skipped and 4 failed across the full lifecycle package in six shards. The four failures are exactly the macOS baseline cases named in the handoff; environmentsetup, MCP handlers, scriptengine, sqlite EnvironmentSetup, MCP/orchestrator scenario tests and sysprompt passed. On Linux, the script runner, entrypoint, setup stage and Sprites selections passed, including those four cases.
-- Windows: the runner compiles. `TestSSHWindowsScriptRunnerJobObject` needs Windows and has not run; the Windows SSH job in `backend-tests.yml` selects it. Task 01 stays open until it passes.
+- Windows: the full CI run on PR head `17ec54fa1ced4dbc3299348ebdabae9a3b169a07` reached `TestSSHWindowsScriptRunnerJobObject` and failed because the test harness passed its generated runner through an oversized `-EncodedCommand` process argument. The `6c8c38be6a` fixup moved generated commands to temporary PowerShell files; the background-child success case then passed, while the timeout case failed because `result.timedOut` was false. The test now includes runner and confirmation output on every failing assertion so the remaining timeout behavior can be diagnosed on the next Windows CI run.
+- Post-merge main verification on `50830fa64264e64b31428ba7b63132d6c9665a63` failed Backend Tests run `53077052934`: the result-write fallback test, three agentctl-provider cleanup tests, and Windows SSH Job Object confirmation. PR #6577 fixes the first three; the Windows confirmation failure is being corrected in the test harness.
 
 Not proven: a real Docker daemon, live Sprites, a real SSH host, a Kubernetes
 cluster and the Windows runner.

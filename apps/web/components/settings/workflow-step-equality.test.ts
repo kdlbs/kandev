@@ -45,4 +45,57 @@ describe("workflow step update payload", () => {
 
     expect(stepUpdatePayload(step)).toMatchObject({ completion_conditions: policy });
   });
+
+  it("includes early stop policy in the saved step payload", () => {
+    const policy = { max_continues: 3, then: "initial_agent" as const };
+    const step = Object.assign(
+      {
+        id: "step-1",
+        workflow_id: toWorkflowId("wf-1"),
+        name: "Review",
+        position: 1,
+        color: "blue",
+        auto_advance_requires_signal: true,
+        events: { on_turn_complete: [{ type: "move_to_next" as const }] },
+        created_at: "",
+        updated_at: "",
+      },
+      { early_stop: policy },
+    );
+
+    expect(stepUpdatePayload(step)).toMatchObject({ early_stop: policy });
+  });
+
+  it.each([
+    ["turn-end step", { auto_advance_requires_signal: false }],
+    ["complete-on-entry step", { complete_task_on_enter: true }],
+    [
+      "approval-only move",
+      {
+        events: {
+          on_turn_complete: [
+            { type: "move_to_next" as const, config: { requires_approval: true } },
+          ],
+        },
+      },
+    ],
+  ])("clears early stop from the saved payload for an ineligible %s", (_name, overrides) => {
+    const step = Object.assign(
+      {
+        id: "step-1",
+        workflow_id: toWorkflowId("wf-1"),
+        name: "Review",
+        position: 1,
+        color: "blue",
+        auto_advance_requires_signal: true,
+        events: { on_turn_complete: [{ type: "move_to_next" as const }] },
+        early_stop: { max_continues: 3, then: "user" as const },
+        created_at: "",
+        updated_at: "",
+      },
+      overrides,
+    );
+
+    expect(stepUpdatePayload(step)).toMatchObject({ early_stop: null });
+  });
 });

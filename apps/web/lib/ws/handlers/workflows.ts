@@ -38,6 +38,7 @@ function stepFromPayload(step: any) {
     stage_type: step.stage_type,
     complete_task_on_enter: step.complete_task_on_enter,
     completion_conditions: step.completion_conditions ?? null,
+    early_stop: step.early_stop ?? null,
     auto_advance_requires_signal: step.auto_advance_requires_signal,
     cancel_triggers_turn_complete: step.cancel_triggers_turn_complete,
   };

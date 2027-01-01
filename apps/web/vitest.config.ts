@@ -49,6 +49,26 @@ export default mergeConfig(
         {
           extends: true,
           test: {
+            name: "browser-english",
+            include: [...projectDefinitions["browser-english"].include],
+            exclude: [...projectDefinitions["browser-english"].exclude],
+            setupFiles: ["./vitest.setup.ts"],
+            environment: "happy-dom",
+            environmentOptions: {
+              happyDOM: {
+                settings: {
+                  navigation: {
+                    disableMainFrameNavigation: true,
+                    disableChildFrameNavigation: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        {
+          extends: true,
+          test: {
             name: "node",
             include: [...projectDefinitions.node.include],
             exclude: [...projectDefinitions.node.exclude],

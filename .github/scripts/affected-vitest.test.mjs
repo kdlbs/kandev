@@ -304,7 +304,7 @@ test("native-candidate unions both trees per project and verifies cumulative mer
     assert.equal(native1.status, "ok", native1.error ?? "");
     const catalog1 = native1.catalog;
     assert.equal(catalog1.count, 5);
-    assert.deepEqual(catalog1.byProject, { node: 3, browser: 1, "browser-locales": 1 });
+    assert.deepEqual(catalog1.byProject, { node: 3, browser: 1, "browser-english": 0, "browser-locales": 1 });
     assert.equal(native1.queries[0].status, "ok");
     assert.ok(native1.queries[0].related.every((value) => path.isAbsolute(value)));
     const changed = await runNativeQuery({ webRoot: fixture.webRoot, changed: fixture.base });
@@ -2268,7 +2268,7 @@ test("Git tree inventory compares project paths and rejects unrepresentable entr
   const catalog = [{ identity: "node:" + file, path: file }];
   const unknown = { baseCatalog: null, verifiedExclusions: [] };
   assert.deepEqual(compareProjectTrees(root, candidate, catalog), {
-    baseCatalog: [catalog[0], { identity: "browser-locales:src/old.test.ts", path: "src/old.test.ts" }],
+    baseCatalog: [catalog[0], { identity: "browser-english:src/old.test.ts", path: "src/old.test.ts" }],
     verifiedExclusions: [excluded],
   });
   assert.deepEqual(compareProjectTrees(root, candidate, [{ ...catalog[0], path: "src/wrong.test.ts" }]), unknown);

@@ -7,7 +7,7 @@ import { StateProvider } from "@/components/state-provider";
 import type { PRStatusRef } from "@/lib/api/domains/github-api";
 import type { GitHubPR, GitHubPRStatus } from "@/lib/types/github";
 import { PRList } from "./pr-list";
-import { usePRStatuses } from "./use-pr-statuses";
+import { prStatusKey, usePRStatuses } from "./use-pr-statuses";
 import type { TaskPreset } from "./quick-task-launcher";
 
 const transport = vi.hoisted(() => ({ batch: vi.fn() }));
@@ -107,6 +107,12 @@ beforeEach(() => {
         requests.push({ resolve, reject, settled: false }),
       ),
   );
+});
+
+describe("prStatusKey", () => {
+  it("encodes owner/repo#number", () => {
+    expect(prStatusKey("acme", "widget", 7)).toBe("acme/widget#7");
+  });
 });
 
 // @covers AC-INTEGRATIONS-GITHUB-BROWSE-STATUS-001.4
@@ -249,6 +255,12 @@ afterEach(async () => {
 
 // @covers AC-INTEGRATIONS-GITHUB-BROWSE-STATUS-001.1
 describe("usePRStatuses requested batch: immediate reads", () => {
+  it("does not fetch an initially empty list", () => {
+    const view = mountStatuses(WORKSPACE_A, []);
+    expect(view.result.current.size).toBe(0);
+    expect(transport.batch).not.toHaveBeenCalled();
+  });
+
   it("hides previous workspace while current request is pending", async () => {
     const pr = makePR();
     const status = makeStatus(pr);
