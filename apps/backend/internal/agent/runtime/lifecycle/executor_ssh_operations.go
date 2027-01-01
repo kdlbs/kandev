@@ -305,16 +305,8 @@ func openSSHSession(ctx context.Context, client *ssh.Client) (*ssh.Session, erro
 	}
 }
 
-// syncBuffer is a bytes.Buffer safe for concurrent use by one writer and one
-// reader. It exists for runSSHCommandStdin's cancellation path: that path
-// returns while session.Run is still executing, so golang.org/x/crypto/ssh's
-// stdout/stderr copier goroutines are still writing into these buffers when we
-// read them — a data race on a plain bytes.Buffer, and one that outlives the
-// call, since the copiers keep writing until the remote command actually ends.
-//
-// Deliberately not an io.ReaderFrom: bytes.Buffer implements ReadFrom, and
-// io.Copy prefers it, which would let the copier reach the underlying buffer
-// without taking the lock. Exposing only Write keeps every mutation guarded.
+// syncBuffer keeps output snapshots safe when cancellation returns before
+// the remote command's output writers finish.
 type syncBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -331,6 +323,13 @@ func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.String()
+}
+
+// Bytes returns a copy that remains valid while the remote writes more output.
+func (b *syncBuffer) Bytes() []byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return bytes.Clone(b.buf.Bytes())
 }
 
 // detectRemoteInfo runs a tiny probe to learn about the host. The support gate
