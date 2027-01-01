@@ -100,6 +100,7 @@ export type MockPR = {
   state: string;
   head_branch: string;
   head_sha?: string;
+  base_sha?: string;
   base_branch: string;
   author_login: string;
   repo_owner: string;

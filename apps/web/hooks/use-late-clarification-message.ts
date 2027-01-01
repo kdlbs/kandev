@@ -1,21 +1,19 @@
 "use client";
 
-import { useCallback, useRef, useSyncExternalStore } from "react";
+import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStoreApi } from "@/components/state-provider";
-import { MessageSendError } from "@/lib/chat/message-send-error";
 import { findPendingClarification } from "@/lib/utils/pending-clarification";
 import type { Message } from "@/lib/types/http";
-import { fetchTaskSession, listTaskSessionMessages } from "@/lib/api/domains/session-api";
-import { isStaleSessionStateEvent } from "@/lib/session-state";
-import { captureTaskSessionHydrationEpoch } from "@/lib/state/slices/session/hydration-epochs";
+import { closeAnsweredUnansweredClarification } from "@/lib/api/domains/inbox-api";
 import {
   formatLateClarificationMessage,
   orderedLateClarificationAnswers,
   type LateClarificationSnapshot,
 } from "@/lib/clarification/late-clarification-message";
-import { generateUUID } from "@/lib/utils";
-import { useMessageHandler, type MessageAdmissionOutcome } from "./use-message-handler";
+import { useMessageHandler } from "./use-message-handler";
+import { useSessionMessageAdmission } from "./use-session-message-admission";
+import type { SessionMessageAdmissionState } from "./use-session-message-admission";
 
 export type { LateClarificationSnapshot } from "@/lib/clarification/late-clarification-message";
 
@@ -26,18 +24,12 @@ export type LateClarificationState =
   | { status: "queued"; snapshot: LateClarificationSnapshot }
   | { status: "error"; error: unknown; snapshot: LateClarificationSnapshot };
 
-type LateAdmissionRecord = {
-  clientMessageId: string;
-  state: LateClarificationState;
-  inFlight: Promise<MessageAdmissionOutcome> | null;
+export type LateClarificationSendOptions = {
+  closeUnansweredPendingId?: string;
 };
 
-const IDLE_LATE_CLARIFICATION_STATE: LateClarificationState = {
-  status: "idle",
-  snapshot: null,
-};
-const lateAdmissionRecords = new Map<string, LateAdmissionRecord>();
-const lateAdmissionListeners = new Map<string, Set<() => void>>();
+const LATE_ANSWER_FAILED_KEY = "task:lateAnswerFailed";
+const LATE_ANSWER_ADMISSION_ERROR_CODE = "late-answer-admission-failed";
 
 function pendingIdFromMessage(message: Message | undefined): string | null {
   const metadata = message?.metadata as { pending_id?: string } | undefined;
@@ -71,106 +63,6 @@ function sourceAdmissionKey(message: Message | undefined): string | null {
   return lateAdmissionKey(taskId, sessionId, [message]);
 }
 
-function recordForKey(key: string): LateAdmissionRecord {
-  const existing = lateAdmissionRecords.get(key);
-  if (existing) return existing;
-  const created: LateAdmissionRecord = {
-    clientMessageId: generateUUID(),
-    state: IDLE_LATE_CLARIFICATION_STATE,
-    inFlight: null,
-  };
-  lateAdmissionRecords.set(key, created);
-  return created;
-}
-
-function stateForKey(key: string | null): LateClarificationState {
-  return key
-    ? (lateAdmissionRecords.get(key)?.state ?? IDLE_LATE_CLARIFICATION_STATE)
-    : IDLE_LATE_CLARIFICATION_STATE;
-}
-
-function notifyRecord(key: string) {
-  for (const listener of lateAdmissionListeners.get(key) ?? []) listener();
-}
-
-function updateRecordState(key: string, state: LateClarificationState) {
-  const record = recordForKey(key);
-  record.state = state;
-  notifyRecord(key);
-}
-
-function subscribeToRecord(key: string | null, listener: () => void) {
-  if (!key) return () => {};
-  const listeners = lateAdmissionListeners.get(key) ?? new Set<() => void>();
-  listeners.add(listener);
-  lateAdmissionListeners.set(key, listeners);
-  return () => {
-    listeners.delete(listener);
-    if (listeners.size === 0) lateAdmissionListeners.delete(key);
-  };
-}
-
-function resetRecord(key: string | null) {
-  if (!key) return;
-  const record = lateAdmissionRecords.get(key);
-  if (!record) return;
-  record.state = IDLE_LATE_CLARIFICATION_STATE;
-  notifyRecord(key);
-}
-
-type StoreApi = ReturnType<typeof useAppStoreApi>;
-
-async function hydrateSourceSession({
-  storeApi,
-  taskId,
-  sessionId,
-  unavailableMessage,
-}: {
-  storeApi: StoreApi;
-  taskId: string;
-  sessionId: string;
-  unavailableMessage: string;
-}) {
-  const state = storeApi.getState();
-  const cachedSession = state.taskSessions.items[sessionId];
-  if (cachedSession && cachedSession.task_id !== taskId) {
-    throw new MessageSendError("session-unavailable", unavailableMessage);
-  }
-
-  // Admission derives direct-vs-queue from the source session state, and a
-  // cached row can lag the backend, so the session is always read fresh. The
-  // transcript is only loaded when this client has none for the session.
-  const needsMessages =
-    !state.messages.timelineBySession?.[sessionId] &&
-    !Object.prototype.hasOwnProperty.call(state.messages.bySession, sessionId);
-  const hydrationEpochAtRequestStart = captureTaskSessionHydrationEpoch(state, sessionId);
-
-  const [sessionResponse, messagesResponse] = await Promise.all([
-    fetchTaskSession(sessionId, { cache: "no-store" }),
-    needsMessages
-      ? listTaskSessionMessages(sessionId, { limit: 100, sort: "asc" }, { cache: "no-store" })
-      : null,
-  ]);
-
-  if (sessionResponse?.session) {
-    if (sessionResponse.session.task_id !== taskId) {
-      throw new MessageSendError("session-unavailable", unavailableMessage);
-    }
-    const current = storeApi.getState().taskSessions.items[sessionId];
-    if (!isStaleSessionStateEvent(current, sessionResponse.session.updated_at)) {
-      storeApi.getState().setTaskSession(sessionResponse.session, hydrationEpochAtRequestStart);
-    }
-  }
-  if (messagesResponse) {
-    const messages = messagesResponse.messages ?? [];
-    storeApi.getState().mergeMessages(sessionId, messages, {
-      historyInitialized: true,
-      hasMore: messagesResponse.has_more ?? false,
-      oldestCursor: messages[0]?.id ?? null,
-    });
-  }
-}
-
 function snapshotAttachments(snapshot: LateClarificationSnapshot) {
   return orderedLateClarificationAnswers(snapshot.messages, snapshot.answers).flatMap((answer) =>
     (answer.attachments ?? []).map((attachment) => ({
@@ -184,19 +76,29 @@ function snapshotAttachments(snapshot: LateClarificationSnapshot) {
   );
 }
 
-export function useLateClarificationMessage(sourceMessage: Message | undefined) {
+function snapshotForAdmission(snapshot: LateClarificationSnapshot): LateClarificationSnapshot {
+  return { messages: snapshot.messages.slice(), answers: snapshot.answers.slice() };
+}
+
+function lateStateFromAdmission(
+  state: SessionMessageAdmissionState<LateClarificationSnapshot>,
+): LateClarificationState {
+  if (state.status === "idle") return { status: "idle", snapshot: null };
+  const snapshot = state.context as LateClarificationSnapshot;
+  if (state.status === "error") return { status: "error", error: state.error, snapshot };
+  return { status: state.status, snapshot };
+}
+
+export function useLateClarificationMessage(
+  sourceMessage: Message | undefined,
+  targetSessionId?: string,
+) {
   const { t } = useTranslation();
   const storeApi = useAppStoreApi();
-  const { taskId, sessionId } = sourceIds(sourceMessage);
+  const { taskId, sessionId: sourceSessionId } = sourceIds(sourceMessage);
+  const sessionId = targetSessionId ?? sourceSessionId;
   const sourceKey = sourceAdmissionKey(sourceMessage);
   const excludedPendingIdRef = useRef<string | null>(null);
-
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeToRecord(sourceKey, listener),
-    [sourceKey],
-  );
-  const getSnapshot = useCallback(() => stateForKey(sourceKey), [sourceKey]);
-  const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   const getHasPendingClarification = useCallback(() => {
     if (!sessionId) return false;
@@ -218,72 +120,57 @@ export function useLateClarificationMessage(sourceMessage: Message | undefined) 
     activeModel: null,
     getHasPendingClarification,
   });
+  const pendingId = pendingIdFromMessage(sourceMessage);
+  const admission = useSessionMessageAdmission<LateClarificationSnapshot>({
+    key: sourceKey,
+    taskId,
+    sessionId,
+    handler: handleSendMessageWithOutcome,
+    unavailableMessage: t("task:sessionNotAvailableForInput"),
+    failureMessage: t(LATE_ANSWER_FAILED_KEY),
+    failureCode: LATE_ANSWER_ADMISSION_ERROR_CODE,
+    messageIdPrefix: pendingId ? `late:${pendingId}:` : "",
+  });
 
   const send = useCallback(
-    async (snapshot: LateClarificationSnapshot): Promise<MessageAdmissionOutcome> => {
-      if (!taskId || !sessionId) {
-        throw new MessageSendError("no-active-session", t("task:lateAnswerFailed"));
-      }
-      const pendingId = pendingIdFromMessage(snapshot.messages[0]);
-      excludedPendingIdRef.current = pendingId;
+    async (snapshot: LateClarificationSnapshot, options?: LateClarificationSendOptions) => {
+      excludedPendingIdRef.current = pendingIdFromMessage(snapshot.messages[0]);
       const message = formatLateClarificationMessage(snapshot.messages, snapshot.answers, {
         questionLabel: t("task:lateAnswerQuestionLabel"),
         answerLabel: t("task:lateAnswerAnswerLabel"),
         contextLabel: t("task:lateAnswerContextLabel"),
       });
-      const admissionKey = lateAdmissionKey(taskId, sessionId, snapshot.messages);
-      const record = recordForKey(admissionKey);
-      if (record.inFlight) return record.inFlight;
-      if (record.state.status === "sent" || record.state.status === "queued") {
-        record.clientMessageId = generateUUID();
-      }
-      const admissionSnapshot: LateClarificationSnapshot = {
-        messages: snapshot.messages.slice(),
-        answers: snapshot.answers.slice(),
-      };
-      updateRecordState(admissionKey, { status: "sending", snapshot: admissionSnapshot });
-      const delivery = (async () => {
-        try {
-          await hydrateSourceSession({
-            storeApi,
-            taskId,
-            sessionId,
-            unavailableMessage: t("task:sessionNotAvailableForInput"),
-          });
-          const outcome = await handleSendMessageWithOutcome({
-            message,
-            clientMessageId: record.clientMessageId,
-            attachments: snapshotAttachments(snapshot),
-          });
-          if (outcome === false || outcome === undefined) {
-            throw new MessageSendError("late-answer-admission-failed", t("task:lateAnswerFailed"));
-          }
-          updateRecordState(admissionKey, { status: outcome, snapshot: admissionSnapshot });
-          return outcome;
-        } catch (error) {
-          updateRecordState(admissionKey, {
-            status: "error",
-            error,
-            snapshot: admissionSnapshot,
-          });
-          throw error;
-        }
-      })();
-      record.inFlight = delivery;
-      void delivery.then(
-        () => {
-          if (record.inFlight === delivery) record.inFlight = null;
-        },
-        () => {
-          if (record.inFlight === delivery) record.inFlight = null;
-        },
-      );
-      return delivery;
+      const closePendingId = options?.closeUnansweredPendingId;
+      const result = await admission.send({
+        message,
+        attachments: snapshotAttachments(snapshot),
+        context: snapshotForAdmission(snapshot),
+        restartAfterAccepted: admission.state.status !== "error",
+        ...(closePendingId
+          ? {
+              afterAcceptedId: closePendingId,
+              afterAccepted: async (accepted: { clientMessageId: string }) => {
+                await closeAnsweredUnansweredClarification(
+                  closePendingId,
+                  accepted.clientMessageId,
+                  sessionId ?? "",
+                );
+              },
+            }
+          : {}),
+      });
+      return result.outcome;
     },
-    [handleSendMessageWithOutcome, sessionId, storeApi, t, taskId],
+    [admission, sessionId, t],
   );
 
-  const reset = useCallback(() => resetRecord(sourceKey), [sourceKey]);
+  const reset = useCallback(() => admission.reset(), [admission]);
 
-  return { state, send, reset, taskId, sessionId };
+  return {
+    state: lateStateFromAdmission(admission.state),
+    send,
+    reset,
+    taskId,
+    sessionId,
+  };
 }

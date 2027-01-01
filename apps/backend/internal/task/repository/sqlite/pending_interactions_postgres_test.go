@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -103,6 +104,43 @@ func TestPostgresPendingInteractionsMatchSQLiteAuthority(t *testing.T) {
 			t.Fatalf("session %s: pending-action projection=%v, interaction list=%v (must agree)",
 				sessionID, projectionSaysPending, bySession[sessionID])
 		}
+	}
+}
+
+func TestPostgresPendingInteractionsWorkspaceScopeWithTenThousandSessions(t *testing.T) {
+	db := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+	repo, err := NewWithDB(db, db, nil)
+	if err != nil {
+		t.Fatalf("init postgres schema: %v", err)
+	}
+	seedWorkspaceScopePopulation(t, repo, 10_000)
+	filter := models.PendingInteractionFilter{WorkspaceID: "workspace-a", Kinds: []string{string(models.InteractionKindPermission)}}
+	got, err := repo.ListPendingInteractions(context.Background(), filter)
+	if err != nil {
+		t.Fatalf("ListPendingInteractions: %v", err)
+	}
+	if len(got) != 1 || got[0].TaskID != "scope-task-00000" {
+		t.Fatalf("workspace-scoped interactions = %+v, want only scope-task-00000", got)
+	}
+	query, args := buildPendingInteractionQuery(repo.ro.DriverName(), filter)
+	rows, err := repo.ro.QueryContext(context.Background(), "EXPLAIN "+repo.ro.Rebind(query), args...)
+	if err != nil {
+		t.Fatalf("explain workspace-scoped query: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var plan strings.Builder
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatalf("scan query plan: %v", err)
+		}
+		plan.WriteString(line)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read query plan: %v", err)
+	}
+	if !strings.Contains(plan.String(), "workspace_id") {
+		t.Fatalf("query plan does not show workspace filtering: %s", plan.String())
 	}
 }
 

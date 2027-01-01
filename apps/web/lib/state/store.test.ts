@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createAppStore, type AppState } from "./store";
+import { defaultInboxState } from "./slices";
 
 describe("createAppStore", () => {
   it("hydrates and replaces the full agent runtime availability snapshot", () => {
@@ -135,6 +136,16 @@ describe("createAppStore boot settings", () => {
     const store = createAppStore();
 
     expect((store.getState().connection as { issueSeverity?: string }).issueSeverity).toBe("none");
+  });
+
+  it("retains hydrated Inbox state after slice initialization", () => {
+    const inbox = {
+      ...defaultInboxState.inbox,
+      generationByWorkspaceId: { "workspace-1": 4 },
+    };
+    const store = createAppStore({ inbox });
+
+    expect(store.getState().inbox.generationByWorkspaceId).toEqual({ "workspace-1": 4 });
   });
 });
 

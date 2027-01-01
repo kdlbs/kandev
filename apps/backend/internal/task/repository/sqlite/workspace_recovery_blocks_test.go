@@ -142,6 +142,20 @@ func TestListOpenWorkspaceRecoveryBlocks_ListsOnlyCurrentOpenBlocks(t *testing.T
 	if hasMore || len(blocks) != len(wantIDs) {
 		t.Fatalf("blocks = %+v (hasMore=%v), want %v", blocks, hasMore, wantIDs)
 	}
+	visibleBlocks, visibleMore, err := repo.ListOpenWorkspaceRecoveryBlocks(ctx, models.ListWorkspaceRecoveryBlocksOptions{
+		WorkspaceID: "ws-R", Limit: 50, ExcludeArchivedTasks: true,
+	})
+	if err != nil {
+		t.Fatalf("ListOpenWorkspaceRecoveryBlocks excluding archived: %v", err)
+	}
+	if visibleMore || len(visibleBlocks) != len(wantIDs)-1 {
+		t.Fatalf("Inbox blocks = %+v (hasMore=%v), want archived block excluded", visibleBlocks, visibleMore)
+	}
+	for _, block := range visibleBlocks {
+		if block.BlockID == "blk-archived" {
+			t.Fatal("Inbox recovery read included archived task")
+		}
+	}
 	for i, block := range blocks {
 		if block.BlockID != wantIDs[i] {
 			t.Fatalf("block IDs = %+v, want %v", blocks, wantIDs)

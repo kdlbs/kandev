@@ -62,10 +62,8 @@ nobody answered, so a blocked or abandoned line of work stops being invisible.
 
 **The bucket and its boundary**
 
-- **AC-UI-INBOX-HISTORY-001.1:** The Inbox shall render a tab strip using the
-  shipped `variant="line"` tabs, `Needs you` first and `History` second.
-  `Needs you` shall remain the default selected tab, its row set, count and
-  behavior unchanged by the strip's presence.
+- **AC-UI-INBOX-HISTORY-001.1:** The Inbox shall show History as a tab in the
+  order AC-UI-INBOX-TRIAGE-001.5 defines, with Needs you selected by default.
 - **AC-UI-INBOX-HISTORY-001.2:** Eligibility shall be evaluated per BUNDLE. The
   History tab shall list a bundle, scoped to the active workspace, when all four
   hold: at least one of its rows carries a non-terminal status per the shipped

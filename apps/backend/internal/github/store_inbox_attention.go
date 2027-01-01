@@ -34,6 +34,16 @@ func encodeInboxCursor(workspace string, pr *TaskPR) string {
 
 // listInboxCandidates is an association-bounded local read; it never starts provider work.
 func (s *Store) listInboxCandidates(ctx context.Context, workspace string, cursor inboxAttentionCursor, limit int) ([]*TaskPR, error) {
+	return s.listInboxCandidatesFiltered(ctx, workspace, cursor, limit, nil, nil)
+}
+
+func (s *Store) listInboxCandidatesFiltered(
+	ctx context.Context,
+	workspace string,
+	cursor inboxAttentionCursor,
+	limit int,
+	includeTaskIDs, excludeTaskIDs []string,
+) ([]*TaskPR, error) {
 	fields := []string{"task_id", "github_host", "owner", "repo", "pr_number", "id"}
 	ordered := make([]string, len(fields))
 	for i, field := range fields {
@@ -44,12 +54,23 @@ func (s *Store) listInboxCandidates(ctx context.Context, workspace string, curso
 	}
 	query := `SELECT ` + taskPRColumns + ` FROM github_task_prs WHERE workspace_id = ? AND detached_at IS NULL AND state = 'open'`
 	args := []any{workspace}
+	if len(includeTaskIDs) > 0 {
+		query += ` AND task_id IN (` + inboxTaskIDPlaceholders(len(includeTaskIDs)) + `)`
+		args = append(args, stringArgs(includeTaskIDs)...)
+	}
+	if len(excludeTaskIDs) > 0 {
+		query += ` AND task_id NOT IN (` + inboxTaskIDPlaceholders(len(excludeTaskIDs)) + `)`
+		args = append(args, stringArgs(excludeTaskIDs)...)
+	}
 	if cursor.ID != "" {
 		query += ` AND (` + strings.Join(ordered, ",") + `) > (?, ?, ?, ?, ?, ?)`
 		args = append(args, cursor.TaskID, cursor.Host, cursor.Owner, cursor.Repo, cursor.Number, cursor.ID)
 	}
-	query += ` ORDER BY ` + strings.Join(ordered, ",") + ` LIMIT ?`
-	args = append(args, limit)
+	query += ` ORDER BY ` + strings.Join(ordered, ",")
+	if limit > 0 {
+		query += ` LIMIT ?`
+		args = append(args, limit)
+	}
 	var rows []*TaskPR
 	if err := s.ro.SelectContext(ctx, &rows, s.ro.Rebind(query), args...); err != nil {
 		return nil, err
@@ -60,4 +81,16 @@ func (s *Store) listInboxCandidates(ctx context.Context, workspace string, curso
 		}
 	}
 	return rows, nil
+}
+
+func inboxTaskIDPlaceholders(count int) string {
+	return strings.TrimSuffix(strings.Repeat("?,", count), ",")
+}
+
+func stringArgs(values []string) []any {
+	args := make([]any, len(values))
+	for i, value := range values {
+		args[i] = value
+	}
+	return args
 }

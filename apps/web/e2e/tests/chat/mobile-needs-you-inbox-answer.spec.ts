@@ -1,4 +1,4 @@
-// AC-UI-NEEDS-YOU-INBOX-001.30: the answer-in-place golden path must also work
+// AC-UI-INBOX-TRIAGE-002.8: a quick answer also works on a phone
 // on a phone-sized viewport, where rows and controls fall back to the 44px
 // touch target (control-sizing.tsx's coarse-pointer breakpoint) instead of the
 // desktop-density button. This mirrors needs-you-inbox-answer.spec.ts's
@@ -9,14 +9,15 @@ import { expectInboxToOpenQuickChat } from "./inbox-quick-chat-helpers";
 
 const MIN_TOUCH_TARGET_PX = 44;
 
-test.describe("Needs-you Inbox answer flow on mobile", () => {
-  test("answering a row removes it and resumes the task without navigation (AC .30)", async ({
+test.describe("Inbox answer flow on mobile", () => {
+  test("quick-answering a row removes it and resumes the task without navigation", async ({
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     test.setTimeout(90_000);
-    const title = "Mobile Needs-you Inbox Answer Flow";
+    const title = "Mobile Inbox Quick Answer Flow";
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
       title,
@@ -42,18 +43,25 @@ test.describe("Needs-you Inbox answer flow on mobile", () => {
 
     const row = testPage.getByTestId("needs-you-inbox-row").filter({ hasText: title });
     await expect(row).toBeVisible({ timeout: 30_000 });
+    const actions = row.getByTestId("inbox-row-actions");
+    await actions.tap();
+    const actionMenu = testPage.getByRole("menu");
+    await expect(actionMenu).toBeVisible();
+    await expect(actionMenu.getByRole("menuitem")).toHaveText([/^Open task/, /^Snooze/, "Dismiss"]);
+    await prCapture.screenshot("phone-question-menu", {
+      caption: "Phone question row menu orders Open task, Snooze, and Dismiss",
+    });
+    await testPage.keyboard.press("Escape");
+    await expect(actions).toBeFocused();
+    await prCapture.screenshot("phone-question-row", {
+      caption: "Phone Inbox quick-answer row",
+    });
 
-    const toggle = row.getByTestId("needs-you-inbox-row-toggle");
-    const toggleBox = await toggle.boundingBox();
-    expect(toggleBox, "row toggle should have a box").not.toBeNull();
-    expect(toggleBox!.height).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET_PX);
-
-    await toggle.click();
-    const overlay = row.getByTestId("clarification-overlay");
-    await expect(overlay).toBeVisible({ timeout: 15_000 });
-
-    await overlay.getByTestId("clarification-option").filter({ hasText: "PostgreSQL" }).click();
-    await overlay.getByTestId("clarification-custom-submit").click();
+    const answer = row.getByTestId("inbox-quick-answer").filter({ hasText: "PostgreSQL" });
+    const answerBox = await answer.boundingBox();
+    expect(answerBox, "quick answer should have a box").not.toBeNull();
+    expect(answerBox!.height).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET_PX);
+    await answer.click();
 
     await expect(row).toHaveCount(0, { timeout: 15_000 });
     await waitForAgentMessage(apiClient, task.session_id, "You answered:", 30_000);

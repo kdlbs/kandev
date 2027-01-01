@@ -76,7 +76,6 @@
   "linear:actions": "French uses the same word or technical term for this UI label.",
   "linear:description": "French uses the same word or technical term for this UI label.",
   "linear:page": "French uses the same word or technical term for this UI label.",
-  "needsYouInbox:pr.questions": "French uses the same word or technical term for this UI label.",
   "office:actions": "French uses the same word or technical term for this UI label.",
   "office:activityFilterBudget": "French uses the same word or technical term for this UI label.",
   "office:agent": "French uses the same word or technical term for this UI label.",
@@ -267,5 +266,9 @@
   "executors:environmentSetupAgentsTitle": "French uses the same word for this UI label.",
   "executors:environmentSetupColumnAgent": "French uses the same word for this UI label.",
   "executors:scriptsGroup": "\"Scripts\" is the ordinary French word; translating it would change nothing.",
-  "executors:variablesGroup": "\"Variables\" is the ordinary French word; translating it would change nothing."
+  "executors:variablesGroup": "\"Variables\" is the ordinary French word; translating it would change nothing.",
+  "needsYouInbox:kind.question": "French uses the same word or technical term for this UI label.",
+  "needsYouInbox:questionCount_one": "French uses the same word or technical term for this UI label.",
+  "needsYouInbox:questionCount_other": "French uses the same word or technical term for this UI label.",
+  "needsYouInbox:sources.questions": "French uses the same word or technical term for this UI label."
 }

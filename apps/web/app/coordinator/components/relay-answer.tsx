@@ -2,7 +2,7 @@
 
 import type { RefObject } from "react";
 import type { RelayItemState } from "@/hooks/domains/coordinator/use-relay-item";
-import { PermissionAnswer } from "./permission-answer";
+import { PermissionAnswer } from "@/components/permissions/permission-answer";
 import { QuestionAnswer } from "./question-answer";
 
 /** The expanded answer card of an item: a question or a permission, by the kind fixed at expansion. */

@@ -140,6 +140,30 @@ func TestInboxAttentionOversizedTaskContinuesWithoutLosingSiblings(t *testing.T)
 	require.Len(t, second.Tasks[0].PRs, 1)
 	require.Equal(t, inboxAttentionMaxLimit+1, second.Tasks[0].PRs[0].Number)
 	require.False(t, second.HasMore)
+	require.Empty(t, first.Tasks[0].Revision)
+	require.Empty(t, second.Tasks[0].Revision, "a fragment must not pass for the whole task")
+}
+
+func TestInboxAttentionSplitTaskKeepsWholeTaskRevision(t *testing.T) {
+	s, tasks := newInboxTestService(t)
+	for n := 1; n < inboxAttentionMaxLimit; n++ {
+		seedInboxTestPR(t, s, tasks, "a", n)
+	}
+	seedInboxTestPR(t, s, tasks, "b", inboxAttentionMaxLimit)
+	seedInboxTestPR(t, s, tasks, "b", inboxAttentionMaxLimit+1)
+	first, err := s.ListInboxAttention(t.Context(), "workspace", 50, "")
+	require.NoError(t, err)
+	require.Len(t, first.Tasks, 2)
+	require.True(t, first.Tasks[1].PRsIncomplete)
+	second, err := s.ListInboxAttention(t.Context(), "workspace", 50, first.NextCursor)
+	require.NoError(t, err)
+	require.Len(t, second.Tasks, 1)
+	require.Len(t, second.Tasks[0].PRs, 1)
+	whole, available, err := s.ResolveInboxAttentionItem(t.Context(), "workspace", "b")
+	require.NoError(t, err)
+	require.True(t, available)
+	require.Equal(t, whole, first.Tasks[1].Revision)
+	require.Equal(t, whole, second.Tasks[0].Revision)
 }
 
 func TestInboxAttentionDelayedHealthCannotReplaceNewerAttemptOrConnection(t *testing.T) {

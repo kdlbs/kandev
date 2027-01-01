@@ -33,8 +33,13 @@ export type PRAttentionPR = {
 export type PRAttentionTask = {
   task_id: string;
   task_title: string;
+  fix_session_id: string;
+  /** Changes when the session finishes another turn. */
+  fix_session_turn_id?: string;
   prs: PRAttentionPR[];
   prs_incomplete: boolean;
+  revision?: string;
+  hidden?: { state: "snoozed" | "dismissed"; snooze_until: string | null } | null;
 };
 export type PRAttentionPage = {
   tasks: PRAttentionTask[];
@@ -43,6 +48,8 @@ export type PRAttentionPage = {
   next_cursor?: string;
   complete: boolean;
   health: PRAttentionHealth;
+  hidden_total?: number;
+  next_wake_at?: string | null;
 };
 export type PRAttentionBootSeed = {
   workspaceId: string;

@@ -38,6 +38,14 @@ func (r *Repository) ListOpenWorkspaceRecoveryBlocks(
 		  )
 	`
 	args := []interface{}{options.WorkspaceID, models.RecoveryBlockOpen}
+	if options.ExcludeArchivedTasks {
+		query += " AND t.archived_at IS NULL"
+	}
+	if len(options.BlockIDs) > 0 {
+		placeholders, ids := buildInPlaceholders(options.BlockIDs)
+		query += " AND b.id IN (" + placeholders + ")"
+		args = append(args, ids...)
+	}
 	if options.CursorBlockID != "" {
 		query += `
 		  AND (b.created_at > ? OR (b.created_at = ? AND b.id > ?))`

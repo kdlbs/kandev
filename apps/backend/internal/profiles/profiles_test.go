@@ -50,8 +50,8 @@ func TestApplyProfile_DefaultsToProd(t *testing.T) {
 	if v := os.Getenv("KANDEV_FEATURES_AUTH"); v != "false" {
 		t.Errorf("KANDEV_FEATURES_AUTH = %q after prod ApplyProfile; want %q", v, "false")
 	}
-	if v := os.Getenv("KANDEV_FEATURES_NEEDS_YOU_INBOX"); v != "true" {
-		t.Errorf("KANDEV_FEATURES_NEEDS_YOU_INBOX = %q after prod ApplyProfile; want %q", v, "true")
+	if v := os.Getenv("KANDEV_FEATURES_NEEDS_YOU_INBOX"); v != "false" {
+		t.Errorf("KANDEV_FEATURES_NEEDS_YOU_INBOX = %q after prod ApplyProfile; want %q", v, "false")
 	}
 	if v := os.Getenv("KANDEV_FEATURES_DYNAMIC_AGENT_ROUTING"); v != "true" {
 		t.Errorf("KANDEV_FEATURES_DYNAMIC_AGENT_ROUTING = %q after prod ApplyProfile; want %q", v, "true")

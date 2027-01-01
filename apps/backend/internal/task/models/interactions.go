@@ -78,7 +78,13 @@ func InteractionStatusFromMetadata(metadata map[string]interface{}) InteractionS
 type PendingInteractionFilter struct {
 	SessionIDs []string
 	TaskIDs    []string
-	Kinds      []string
+	// ItemKeys narrows permission requests by the stable Inbox key
+	// session_id:request_id. It is ignored for clarification reads.
+	ItemKeys             []string
+	WorkspaceID          string
+	ExcludeArchivedTasks bool
+	Kinds                []string
+	Limit                int
 }
 
 // InteractionOption is one selectable response on a permission request or a

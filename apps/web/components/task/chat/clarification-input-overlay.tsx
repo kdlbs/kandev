@@ -30,6 +30,7 @@ import type {
   LateClarificationState,
 } from "@/hooks/use-late-clarification-message";
 import type { MessageAdmissionOutcome } from "@/hooks/use-message-handler";
+import type { ClarificationGroupApi } from "@/hooks/domains/session/use-clarification-group";
 import { useClarificationEscapeGuard } from "@/hooks/use-clarification-escape-guard";
 import {
   CLARIFICATION_CUSTOM_TEXT_MAX_RUNES,
@@ -98,6 +99,7 @@ type ClarificationInputOverlayProps = {
   initialAnswers?: readonly ClarificationAnswer[];
   /** Shares late-message admission state across transcript and active hosts. */
   lateAnswerState?: LateClarificationState;
+  clarificationGroup?: ClarificationGroupApi;
 };
 
 type SingleQuestionMeta = {
@@ -765,6 +767,7 @@ export function ClarificationInputOverlay({
   canExpandPanel,
   collapseContentId,
   lateAnswerState,
+  clarificationGroup,
 }: ClarificationInputOverlayProps) {
   const { t } = useTranslation();
   const [inspectingImage, setInspectingImage] = useState(false);
@@ -773,7 +776,8 @@ export function ClarificationInputOverlay({
     () => sortMessagesByQuestionIndex(resolveQuestionMessages(messages)),
     [messages],
   );
-  const group = useClarificationGroup(sortedMessages, onOutcome, onLateAnswer);
+  const localGroup = useClarificationGroup(sortedMessages, onOutcome, onLateAnswer);
+  const group = clarificationGroup ?? localGroup;
   const questionIds = useMemo(
     () =>
       sortedMessages

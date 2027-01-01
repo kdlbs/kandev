@@ -243,8 +243,8 @@ export function InboxHistoryRow({ bundle }: { bundle: InboxHistoryBundle }) {
         {/* Second line on a narrow viewport: the icon/text row above already
             uses the full width, so the reason, asked time and the two
             actions would clip if forced onto one row with it. */}
-        <div className="flex min-w-0 items-center justify-between gap-2 pl-[2.75rem] md:shrink-0 md:justify-end md:gap-3 md:pl-0">
-          <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-col items-start gap-1 pl-[2.75rem] md:shrink-0 md:flex-row md:items-center md:justify-end md:gap-3 md:pl-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Badge variant="secondary" data-testid="inbox-history-row-reason">
               {t(inboxHistoryReasonLabelKey(bundle.reason))}
             </Badge>
@@ -255,7 +255,7 @@ export function InboxHistoryRow({ bundle }: { bundle: InboxHistoryBundle }) {
               {relativeTime}
             </span>
           </div>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1 self-end md:self-auto">
             <InboxHistoryRowActions
               taskId={bundle.task_id}
               sessionId={bundle.session_id}
