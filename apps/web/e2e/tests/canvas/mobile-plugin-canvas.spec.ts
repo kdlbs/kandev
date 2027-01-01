@@ -207,7 +207,6 @@ test.describe("Plugin-backed canvases on mobile", () => {
       const options = await openPhoneTaskCreationOptions(testPage);
       await closePhoneTaskCreationOptions(options);
 
-      const formBody = dialog.getByTestId("task-create-form-body");
       const formGeometry = await testPage.evaluate(() => {
         const readRect = (testId: string) => {
           const rect = document.querySelector(`[data-testid="${testId}"]`)?.getBoundingClientRect();
@@ -247,17 +246,18 @@ test.describe("Plugin-backed canvases on mobile", () => {
       expect(formGeometry.body!.bottom).toBeLessThanOrEqual(formGeometry.footer!.top + 1);
       expect(formGeometry.footer!.bottom).toBeLessThanOrEqual(formGeometry.dialog!.bottom + 1);
 
-      const scrollMetrics = await formBody.evaluate((element) => ({
+      const descriptionInput = dialog.getByTestId("task-description-input");
+      const scrollMetrics = await descriptionInput.evaluate((element) => ({
         clientHeight: element.clientHeight,
         scrollHeight: element.scrollHeight,
         scrollTop: element.scrollTop,
       }));
       expect(scrollMetrics.scrollHeight).toBeGreaterThan(scrollMetrics.clientHeight);
-      await formBody.evaluate((element) => {
+      await descriptionInput.evaluate((element) => {
         element.scrollTop = element.scrollHeight;
       });
       await expect
-        .poll(() => formBody.evaluate((element) => element.scrollTop))
+        .poll(() => descriptionInput.evaluate((element) => element.scrollTop))
         .toBeGreaterThan(scrollMetrics.scrollTop);
 
       let failNextTaskCreate = true;
