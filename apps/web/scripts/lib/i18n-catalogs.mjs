@@ -102,6 +102,12 @@ function translatedValueIssues(translated, locale) {
 }
 
 const PLURAL_KEY = /^(.*)_(zero|one|two|few|many|other)$/;
+
+/**
+ * Locales whose catalogs must provide every cardinal form of each English
+ * plural pair. Their `_one` may also render larger counts such as 21.
+ */
+const COMPLETE_PLURAL_LOCALES = new Set(["ru"]);
 const pluralCategoriesByLocale = new Map();
 
 /**
@@ -148,7 +154,7 @@ function namespaceParityIssues(source, translated, locale) {
 // Project the English pair onto all required forms. Use the same reference
 // for structural checks, copied values and both verbatim registries.
 function requiredMessages(source, locale) {
-  if (locale !== "ru") return source;
+  if (!COMPLETE_PLURAL_LOCALES.has(locale)) return source;
   const required = new Map(source);
   for (const key of source.keys()) {
     if (!key.endsWith("_one")) continue;
@@ -174,7 +180,7 @@ function messageParityIssuesForNamespace(sourceMessages, translatedMessages, loc
     const translatedMessage = translatedMessages.get(key);
     if (typeof sourceMessage !== "string" || typeof translatedMessage !== "string") continue;
     const other =
-      locale === "ru" && key.endsWith("_one")
+      COMPLETE_PLURAL_LOCALES.has(locale) && key.endsWith("_one")
         ? sourceMessages.get(`${key.slice(0, -4)}_other`)
         : undefined;
     issues.push(
