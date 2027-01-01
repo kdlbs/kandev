@@ -29,7 +29,9 @@ import { cn } from "@kandev/ui/utils";
 import { RecipeButtonScope } from "./recipe-control-context";
 import { useTouchTargets } from "./use-touch-targets";
 
-const RecipeFormStackedContext = createContext(false);
+type RecipeFormLayout = "none" | "inline" | "stacked";
+
+const RecipeFormLayoutContext = createContext<RecipeFormLayout>("none");
 
 function shouldStackForm(children: ReactNode): boolean {
   let fields = 0;
@@ -81,9 +83,9 @@ export function Form({ onSubmit, children }: FormProps) {
           : "flex min-w-0 flex-row items-end gap-2"
       }
     >
-      <RecipeFormStackedContext.Provider value={stacked}>
+      <RecipeFormLayoutContext.Provider value={stacked ? "stacked" : "inline"}>
         {children}
-      </RecipeFormStackedContext.Provider>
+      </RecipeFormLayoutContext.Provider>
     </form>
   );
 }
@@ -107,11 +109,13 @@ export function Input({
 }: InputProps) {
   const id = useId();
   const touchTargets = useTouchTargets();
-  const stacked = useContext(RecipeFormStackedContext);
+  const layout = useContext(RecipeFormLayoutContext);
   return (
     <div
       className={
-        stacked ? "flex w-full min-w-0 flex-col gap-1.5" : "flex min-w-0 flex-1 flex-col gap-1.5"
+        layout === "stacked"
+          ? "flex w-full min-w-0 flex-col gap-1.5"
+          : "flex min-w-0 flex-1 flex-col gap-1.5"
       }
     >
       <Label htmlFor={id} className="text-xs font-medium">
@@ -140,9 +144,9 @@ export type TextareaProps = {
 
 export function Textarea({ label, value, onValueChange, placeholder, disabled }: TextareaProps) {
   const id = useId();
-  const stacked = useContext(RecipeFormStackedContext);
+  const layout = useContext(RecipeFormLayoutContext);
   return (
-    <div className={cn("flex min-w-0 flex-col gap-1.5", stacked && "w-full")}>
+    <div className={cn("flex min-w-0 flex-col gap-1.5", layout === "stacked" && "w-full")}>
       <Label htmlFor={id} className="text-xs font-medium">
         {label}
       </Label>
@@ -168,12 +172,13 @@ export type CheckboxProps = {
 export function Checkbox({ label, checked, onCheckedChange, disabled }: CheckboxProps) {
   const id = useId();
   const touchTargets = useTouchTargets();
-  const stacked = useContext(RecipeFormStackedContext);
+  const layout = useContext(RecipeFormLayoutContext);
   return (
     <div
       className={cn(
         "flex min-w-0 items-center gap-2",
-        stacked ? "w-full" : "flex-1 self-center",
+        layout === "stacked" && "w-full",
+        layout === "inline" && "flex-1 self-center",
         touchTargets && "min-h-11",
       )}
     >
@@ -208,9 +213,15 @@ export type SelectProps = {
 export function Select({ label, value, onValueChange, options }: SelectProps) {
   const id = useId();
   const touchTargets = useTouchTargets();
-  const stacked = useContext(RecipeFormStackedContext);
+  const layout = useContext(RecipeFormLayoutContext);
   return (
-    <div className={cn("flex min-w-0 flex-col gap-1.5", stacked ? "w-full" : "flex-1")}>
+    <div
+      className={cn(
+        "flex min-w-0 flex-col gap-1.5",
+        layout === "stacked" && "w-full",
+        layout === "inline" && "flex-1",
+      )}
+    >
       <Label id={`${id}-label`} htmlFor={id} className="text-xs font-medium">
         {label}
       </Label>

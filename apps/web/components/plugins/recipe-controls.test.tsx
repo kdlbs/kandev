@@ -216,6 +216,30 @@ describe("inline recipe form layout", () => {
     expect(wrapperClass).toContain("self-center");
     expect(wrapperClass).not.toContain("w-full");
   });
+
+  it("keeps standalone checkbox and select unstretched outside a form", () => {
+    render(
+      <Stack>
+        <Checkbox label="Habit done" checked={false} onCheckedChange={vi.fn()} />
+        <Select
+          label="Filter"
+          value="all"
+          onValueChange={vi.fn()}
+          options={[{ value: "all", label: "All" }]}
+        />
+      </Stack>,
+    );
+
+    const checkboxClass = screen.getByRole("checkbox", { name: "Habit done" }).parentElement
+      ?.className;
+    expect(checkboxClass).not.toContain("self-center");
+    expect(checkboxClass).not.toContain("flex-1");
+    expect(checkboxClass).not.toContain("w-full");
+
+    const selectClass = screen.getByRole("combobox", { name: "Filter" }).parentElement?.className;
+    expect(selectClass).not.toContain("flex-1");
+    expect(selectClass).not.toContain("w-full");
+  });
 });
 
 describe("recipe control defaults", () => {
