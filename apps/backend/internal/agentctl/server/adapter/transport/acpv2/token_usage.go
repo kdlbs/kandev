@@ -78,6 +78,11 @@ func (a *Adapter) recordTokenUsageLocked(session wire.SessionID, update *wire.To
 	if update == nil || !a.tokenUsageIntakeEnabled() {
 		return
 	}
+	model, _ := update.Model.Get()
+	model = strings.TrimSpace(model)
+	if session == a.session && model != "" {
+		a.state.rootModel = model
+	}
 	tokens, child := a.tokenOwnerLocked(session)
 	if tokens == nil {
 		return
@@ -87,8 +92,7 @@ func (a *Adapter) recordTokenUsageLocked(session wire.SessionID, update *wire.To
 		tokens.counts.incomplete = true
 		return
 	}
-	model, _ := update.Model.Get()
-	tokens.add(counts, strings.TrimSpace(model), child)
+	tokens.add(counts, model, child)
 }
 
 // tokenOwnerLocked returns the accumulator of the work that produced a report
@@ -208,6 +212,19 @@ func (t *turnTokens) pricingModel(agentID string) string {
 	return t.idleModel
 }
 
+// rememberStateModelLocked records the model named by state metadata when no
+// token report names one. Metadata alone never replaces a remembered model,
+// because its spelling can differ from the reported one. The caller must hold
+// a.mu.
+func (a *Adapter) rememberStateModelLocked(tokens turnTokens) {
+	if tokens.idleModel == "" || tokens.quotaConflict || len(tokens.models) > 0 {
+		return
+	}
+	if tokens.reported || a.state.rootModel == "" {
+		a.state.rootModel = tokens.idleModel
+	}
+}
+
 // takeTokenUsageLocked returns the counts to settle with the current
 // completion, and the model that prices them. turn is nil for an agent-started
 // completion. The caller must hold a.mu.
@@ -217,6 +234,9 @@ func (a *Adapter) takeTokenUsageLocked(turn *promptTurn) (*streams.PromptUsage, 
 		tokens, turn.tokens = turn.tokens, turnTokens{}
 	} else {
 		tokens, a.state.tokens = a.state.tokens, turnTokens{}
+	}
+	if turn == nil || turn.session == a.session {
+		a.rememberStateModelLocked(tokens)
 	}
 	if !tokens.reported {
 		return nil, ""

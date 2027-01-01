@@ -296,15 +296,24 @@ func (a *Adapter) terminalUsageLocked(session wire.SessionID) *streams.PromptUsa
 	return result
 }
 
+// costOnlyModelLocked labels cost that arrives without token reports, such as
+// a context compaction. The caller must hold a.mu.
+func (a *Adapter) costOnlyModelLocked(session wire.SessionID, usage *streams.PromptUsage) string {
+	if usage == nil || session != a.session {
+		return ""
+	}
+	return a.state.rootModel
+}
+
 // terminalObservationLocked combines the reported cost and the token counts
 // settled by one completion. turn is nil for an agent-started completion. The
-// returned model is set only when it prices every count. The caller must hold
-// a.mu.
+// returned model prices every count, or labels a cost that has none. The caller
+// must hold a.mu.
 func (a *Adapter) terminalObservationLocked(session wire.SessionID, turn *promptTurn) (*streams.PromptUsage, string) {
 	usage := a.terminalUsageLocked(session)
 	counts, model := a.takeTokenUsageLocked(turn)
 	if counts == nil {
-		return usage, ""
+		return usage, a.costOnlyModelLocked(session, usage)
 	}
 	if (usage == nil || !usage.ProviderReportedCostCumulativePresent) && a.reportsCostLocked(session) {
 		counts.PriceSuppressed = true

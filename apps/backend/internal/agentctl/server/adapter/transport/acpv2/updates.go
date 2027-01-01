@@ -37,6 +37,8 @@ type projection struct {
 	unsolicitedOtherActivity bool
 	usage                    map[wire.SessionID]*usageProjection
 	tokens                   turnTokens
+	// rootModel is the latest model the root conversation is known to have used.
+	rootModel string
 }
 
 type promptIdentity struct {
