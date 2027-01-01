@@ -489,5 +489,9 @@
   "chatCardRefreshStop": "Śţōƥ ũƥďàţēś",
   "chatCardRefreshEveryHours_one": "Ũƥďàţēś ēvēŕŷ {{count}} ĥ",
   "chatCardRefreshEveryHours_other": "Ũƥďàţēś ēvēŕŷ {{count}} ĥ",
-  "chatCardRefreshActionFailed": "Ćōũĺď ńōţ ćĥàńĝē ţĥē ũƥďàţē śćĥēďũĺē. Ţŕŷ àĝàĩń."
+  "chatCardRefreshActionFailed": "Ćōũĺď ńōţ ćĥàńĝē ţĥē ũƥďàţē śćĥēďũĺē. Ţŕŷ àĝàĩń.",
+  "chatCardChartEmpty": "Ňō ďàţà ţō śĥōŵ",
+  "chatCardChartLabel": "Čĥàŕţ",
+  "chatCardChartColumnLabel": "Łàɓēł",
+  "chatCardChartValue": "Vàłũē"
 }

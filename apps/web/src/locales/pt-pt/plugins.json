@@ -489,5 +489,9 @@
   "chatCardRefreshStop": "Parar atualizações",
   "chatCardRefreshEveryHours_one": "Atualiza a cada {{count}} h",
   "chatCardRefreshEveryHours_other": "Atualiza a cada {{count}} h",
-  "chatCardRefreshActionFailed": "Não foi possível alterar a atualização agendada. Tente novamente."
+  "chatCardRefreshActionFailed": "Não foi possível alterar a atualização agendada. Tente novamente.",
+  "chatCardChartEmpty": "Sem dados para mostrar",
+  "chatCardChartLabel": "Gráfico",
+  "chatCardChartColumnLabel": "Rótulo",
+  "chatCardChartValue": "Valor"
 }

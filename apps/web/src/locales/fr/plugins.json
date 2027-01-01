@@ -497,5 +497,9 @@
   "chatCardRefreshStop": "Arrêter les mises à jour",
   "chatCardRefreshEveryHours_one": "Mise à jour toutes les {{count}} h",
   "chatCardRefreshEveryHours_other": "Mise à jour toutes les {{count}} h",
-  "chatCardRefreshActionFailed": "Impossible de modifier la programmation des mises à jour. Réessayez."
+  "chatCardRefreshActionFailed": "Impossible de modifier la programmation des mises à jour. Réessayez.",
+  "chatCardChartEmpty": "Aucune donnée à afficher",
+  "chatCardChartLabel": "Graphique",
+  "chatCardChartColumnLabel": "Libellé",
+  "chatCardChartValue": "Valeur"
 }

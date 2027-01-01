@@ -478,7 +478,7 @@ func TestRecipeCheckRejectsReservedViewNames(t *testing.T) {
 		"host", "React", "registry", "openChat", "statusResource", "StatusFrame", "Card",
 		"CardHeader", "CardTitle", "CardContent", "Badge", "Action", "Button", "Row", "myAgent", "a",
 		"TasksFrame", "TaskList", "TaskRow", "Columns", "Column", "tasksResource", "openTask",
-		"Stack", "Form", "Input", "Textarea", "Checkbox", "Select", "Progress", "EmptyState", "ListItem",
+		"Stack", "Form", "Input", "Textarea", "Checkbox", "Select", "Progress", "EmptyState", "ListItem", "Chart",
 		"useState", "useSaved", "useWorkflows", "useCreateTask", "useMoveTask", "SaveState", "TaskAction",
 	}
 	for _, name := range names {
