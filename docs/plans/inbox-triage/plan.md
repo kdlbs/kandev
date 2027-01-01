@@ -107,7 +107,12 @@ they share the Inbox service and row components. Order 08 closes after order 01.
 
 ## Verification results
 
-The final implementation handoff is pending for the clean committed candidate.
+Implementation handoff passed with `action=complete` for base
+`50830fa64264e64b31428ba7b63132d6c9665a63` and identity
+`89ba8092522d8e5f4e549898d1056b5f647867de28948915f47a7f270f9ae5ac`.
+All eight work orders and 26 scenarios have current passing receipts. Focused
+backend and frontend tests, localization checks, desktop and phone E2E, and
+the PostgreSQL 17 permission-query case passed.
 
 ## Risks
 
