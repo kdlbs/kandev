@@ -77,4 +77,19 @@ describe("resource history replies", () => {
     release();
     client.disconnect();
   });
+
+  it("dispatches released session ids locally", async () => {
+    const { client, socket } = connectClient();
+    const seen: unknown[] = [];
+    client.on("system.resources.released", (message) => seen.push(message.payload));
+
+    const release = client.resources.acquire({ sessionId: "s1" });
+    await Promise.resolve();
+    release();
+    await Promise.resolve();
+
+    expect(seen).toEqual([{ session_ids: ["s1"] }]);
+    client.disconnect();
+    socket.close();
+  });
 });

@@ -75,6 +75,10 @@ export async function expectRemoteACPV2TurnAcrossRestart(
       "Wait for the restored remote ACP v2 turn",
       30_000,
     );
+    const { messages } = await apiClient.listSessionMessages(sessionId);
+    expect(
+      messages.filter((message) => message.metadata?.kind === "model_selection_warning"),
+    ).toHaveLength(0);
   } finally {
     if (taskId) await apiClient.deleteTask(taskId).catch(() => undefined);
     await apiClient.deleteAgentProfile(profile.id, true);

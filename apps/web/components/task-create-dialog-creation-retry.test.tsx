@@ -524,7 +524,7 @@ describe("native creation outcome evidence", () => {
     expect(mocks.onSuccess).toHaveBeenCalledWith(
       expect.objectContaining({ id: "task-1" }),
       "create",
-      expect.anything(),
+      expect.objectContaining({ startedAgent: true }),
     );
   });
 

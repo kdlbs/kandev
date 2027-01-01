@@ -15,19 +15,27 @@ import {
 } from "./sprite-resources";
 
 // Select items cannot hold an empty value, so the provider default needs a token.
-const DEFAULT_VALUE = "default";
-const SUSPEND = "suspend";
-const MAX_SUSPENDABLE_MEMORY_GB = 16;
+export const DEFAULT_VALUE = "default";
+export const SUSPEND = "suspend";
+export const MAX_SUSPENDABLE_MEMORY_GB = 16;
 
-const CPU_OPTIONS = ["1", "2", "4", "8", "16"];
-const MEMORY_OPTIONS = ["2", "4", "8", "16", "24", "32"];
-const DISK_OPTIONS = ["50", "100", "250", "500", "1024"];
-const IDLE_TIMEOUT_OPTIONS = ["10000", "30000", "60000", "300000", "900000", "3600000", "86400000"];
+export const CPU_OPTIONS = ["1", "2", "4", "8", "16"];
+export const MEMORY_OPTIONS = ["2", "4", "8", "16", "24", "32"];
+export const DISK_OPTIONS = ["50", "100", "250", "500", "1024"];
+export const IDLE_TIMEOUT_OPTIONS = [
+  "10000",
+  "30000",
+  "60000",
+  "300000",
+  "900000",
+  "3600000",
+  "86400000",
+];
 
 type RadioOption = { value: string; labelKey: string; descriptionKey: string };
 
-const SPRITES_1 = "1";
-const VERSIONS: RadioOption[] = [
+export const SPRITES_1 = "1";
+export const VERSIONS: RadioOption[] = [
   {
     value: SPRITES_1,
     labelKey: "executors:spriteVersion1",
@@ -40,7 +48,7 @@ const VERSIONS: RadioOption[] = [
   },
 ];
 
-const IDLE_MODES: RadioOption[] = [
+export const IDLE_MODES: RadioOption[] = [
   {
     value: DEFAULT_VALUE,
     labelKey: "executors:spriteDefault",
@@ -63,10 +71,10 @@ const IDLE_MODES: RadioOption[] = [
   },
 ];
 
-const gigabytes = (value: string) => `${value} GB`;
-const virtualCpus = (value: string) => `${value} vCPU`;
+export const gigabytes = (value: string) => `${value} GB`;
+export const virtualCpus = (value: string) => `${value} vCPU`;
 
-function formatDuration(milliseconds: string, language: string): string {
+export function formatDuration(milliseconds: string, language: string): string {
   const seconds = Number(milliseconds) / 1000;
   let unit = "second";
   let amount = seconds;

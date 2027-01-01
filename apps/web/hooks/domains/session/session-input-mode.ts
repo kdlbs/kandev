@@ -31,3 +31,17 @@ export function deriveSessionInputMode(
   void queuedCount;
   return "queue";
 }
+
+/** Whether the selected session has an active foreground turn that can be replaced. */
+export function hasReplaceableTurn(
+  session:
+    | Pick<TaskSession, "state" | "foreground_activity" | "cancellation_pending">
+    | null
+    | undefined,
+): boolean {
+  return (
+    session?.state === "RUNNING" &&
+    session.foreground_activity !== "background" &&
+    session.cancellation_pending !== true
+  );
+}

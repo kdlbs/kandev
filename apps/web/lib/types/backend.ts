@@ -18,7 +18,8 @@ import type {
 import type { CaptureRequest } from "@/lib/logger/capture";
 import type { AgentUpdateJob } from "@/lib/api/domains/agent-update-api";
 import type { WorkflowPayload } from "./workflow-payload";
-import type { WorkspaceAppPreferences, WorkflowCompletionConditions } from "./http";
+import type { WorkflowCompletionConditions, WorkflowEarlyStopPolicy } from "./http";
+import type { WorkspacePayload } from "./workspace-payload";
 
 export type { WorkflowPayload } from "./workflow-payload";
 
@@ -87,6 +88,7 @@ export type KanbanUpdatePayload = {
     };
     show_in_command_panel?: boolean;
     auto_advance_requires_signal?: boolean;
+    early_stop?: WorkflowEarlyStopPolicy | null;
     wip_limit?: number;
     pull_from_step_id?: string | null;
   }>;
@@ -277,28 +279,7 @@ export type RuntimeUpdateSummaryMember = {
   version: string;
 };
 
-export type WorkspacePayload = {
-  app_preferences?: WorkspaceAppPreferences | null;
-  id: string;
-  name: string;
-  description?: string;
-  owner_id?: string;
-  unit_id?: string;
-  default_executor_id?: string | null;
-  default_environment_id?: string | null;
-  default_agent_profile_id?: string | null;
-  default_config_agent_profile_id?: string | null;
-  /**
-   * Idle-suspension policy carried on workspace lifecycle events. Both keys
-   * are absent from payloads sent by older backends; each consumer checks
-   * key presence rather than reading the value, so it can keep its current
-   * state when an older backend omits them.
-   */
-  acp_idle_suspension_enabled?: boolean;
-  acp_idle_timeout_minutes?: number;
-  created_at?: string;
-  updated_at?: string;
-};
+export type { WorkspacePayload };
 
 export type StepPayload = {
   id: string;
@@ -323,6 +304,7 @@ export type StepPayload = {
   /** Phase 2 (ADR-0004) UX hint — frontend-only. */
   stage_type?: "work" | "review" | "approval" | "custom" | "hold";
   completion_conditions?: WorkflowCompletionConditions | null;
+  early_stop?: WorkflowEarlyStopPolicy | null;
   created_at?: string;
   updated_at?: string;
 };

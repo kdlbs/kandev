@@ -17,6 +17,7 @@ import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useSidebarCustomization } from "@/hooks/domains/sidebar/use-sidebar-customization";
 import { useRouter, useSearchParams } from "@/lib/routing/client-router";
 import { workspaceHomeFallbackHref } from "@/lib/navigation/workspace-home";
+import { cardReadsTasks } from "@/lib/plugins/chat-card-data-access";
 import {
   allowChatCard,
   declineChatCard,
@@ -323,7 +324,7 @@ function buildPageModel(
     unavailable,
     isPage: canOpenPage(entry, unavailable),
     title: pageTitle(entry, unavailable, fallbackTitle),
-    fullWidth: (entry?.card?.data ?? serverEntry?.pending?.target.data) === "tasks",
+    fullWidth: cardReadsTasks(entry?.card?.data ?? serverEntry?.pending?.target.data),
   };
 }
 

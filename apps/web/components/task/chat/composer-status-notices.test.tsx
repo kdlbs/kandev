@@ -6,6 +6,7 @@ import type { ChatPanelState } from "./use-chat-panel-state";
 import { ComposerStatusNotices } from "./composer-status-notices";
 
 const dockview = vi.hoisted(() => ({ addEnvironmentPanel: vi.fn() }));
+const recovery = vi.hoisted(() => ({ handleRecover: vi.fn(async () => true) }));
 
 vi.mock("@/lib/state/dockview-store", () => ({
   useDockviewStore: (selector: (state: { addEnvironmentPanel: () => void }) => unknown) =>
@@ -16,6 +17,12 @@ vi.mock("@/hooks/use-responsive-breakpoint", () => ({
 }));
 vi.mock("@/components/task/plan-comment-migration-notice", () => ({
   PlanCommentMigrationNotice: () => null,
+}));
+vi.mock("@/components/task/environment-setup/use-environment-setup-task", () => ({
+  useTaskEnvironmentSetup: () => ({ profileId: "profile-1", snapshot: { eligible: true } }),
+}));
+vi.mock("@/hooks/domains/session/use-session-recovery-actions", () => ({
+  useSessionRecoveryActions: () => ({ handleRecover: recovery.handleRecover, busyAction: null }),
 }));
 vi.mock("./composer-agent-start-hint", () => ({ ComposerAgentStartHint: () => null }));
 vi.mock("./dynamic-route-recovery", () => ({ DynamicRouteRecovery: () => null }));
@@ -41,6 +48,8 @@ function renderNotice(
   sessionOverride?: Record<string, unknown>,
   freshness: Record<string, unknown> = VERIFIED_PENDING,
   saveSignal?: { taskEnvironmentId: string },
+  prepareSteps: Array<Record<string, unknown>> = [],
+  onSubmit = vi.fn(),
 ) {
   const panelState = {
     resolvedSessionId: SESSION_ID,
@@ -62,6 +71,11 @@ function renderNotice(
               },
             },
           },
+          prepareProgress: {
+            bySessionId: {
+              [SESSION_ID]: { sessionId: SESSION_ID, status: "completed", steps: prepareSteps },
+            },
+          },
           environmentFreshnessBySession: { [SESSION_ID]: freshness },
           environmentApplyPending: saveSignal ? { [SESSION_ID]: saveSignal } : {},
         } as never
@@ -72,6 +86,7 @@ function renderNotice(
         showAgentStartHint={false}
         executorUnavailable={false}
         isRestarting={false}
+        onSubmit={onSubmit}
       />
     </StateProvider>,
   );
@@ -150,5 +165,50 @@ describe("ComposerStatusNotices provider wait", () => {
     });
 
     expect(screen.getByTestId("provider-wait-notice").getAttribute("data-kind")).toBe("quota");
+  });
+});
+
+describe("ComposerStatusNotices prepare script failure", () => {
+  it("shows the failure once and sends the fix request through the normal submit path", () => {
+    const onSubmit = vi.fn();
+    renderNotice(
+      { state: "RUNNING", task_environment_id: "environment-1" },
+      VERIFIED_PENDING,
+      undefined,
+      [
+        {
+          name: "Prepare script",
+          kind: "prepare_script",
+          status: "failed",
+          output: "tool missing",
+        },
+      ],
+      onSubmit,
+    );
+
+    expect(screen.getAllByTestId("prepare-script-failure-notice")).toHaveLength(1);
+    expect(screen.getByTestId("prepare-script-failure-notice").textContent).toContain(
+      "tool missing",
+    );
+    fireEvent.click(screen.getByTestId("prepare-failure-ask-agent"));
+    expect(onSubmit).toHaveBeenCalledWith({
+      message: expect.stringContaining("A setup step failed"),
+    });
+  });
+
+  it("hides the ask action when the task has no setup capability", () => {
+    renderNotice({ state: "RUNNING" }, VERIFIED_PENDING, undefined, [
+      { name: "Prepare script", kind: "prepare_script", status: "failed", output: "tool missing" },
+    ]);
+    expect(screen.queryByTestId("prepare-failure-ask-agent")).toBeNull();
+  });
+
+  it("retries a stopped environment setup through session recovery", () => {
+    recovery.handleRecover.mockClear();
+    renderNotice({ state: "FAILED" }, VERIFIED_PENDING, undefined, [
+      { name: "Required setup", kind: "prepare_script", status: "failed", output: "exit 1" },
+    ]);
+    fireEvent.click(screen.getByTestId("prepare-failure-retry"));
+    expect(recovery.handleRecover).toHaveBeenCalledWith("resume");
   });
 });

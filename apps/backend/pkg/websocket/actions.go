@@ -541,6 +541,7 @@ const (
 	ActionMCPDeleteWalkthrough                     = "mcp.delete_walkthrough"
 	ActionMCPPublishReviewFindings                 = "mcp.publish_review_findings"
 	ActionMCPProposeEnvironmentSetup               = "mcp.propose_environment_setup"
+	ActionMCPGetEnvironmentSetup                   = "mcp.get_environment_setup"
 	ActionMCPClarificationTimeout                  = "mcp.clarification_timeout"
 	ActionMCPCancelNativeClarification             = "mcp.cancel_native_clarification"
 	ActionMCPSetTaskTitle                          = "mcp.set_task_title"

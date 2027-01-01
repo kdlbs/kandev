@@ -20,6 +20,21 @@ type fakePluginAuthorizer struct {
 	sess   []string
 }
 
+func TestParsePluginCardDataUndoAllowsMissingScope(t *testing.T) {
+	request, err := parsePluginCardDataChange(map[string]json.RawMessage{
+		"id": json.RawMessage(`"chat-card"`), "undo": json.RawMessage(`true`),
+	})
+	require.NoError(t, err)
+	require.True(t, request.Undo)
+	require.False(t, request.ScopeProvided)
+
+	_, err = parsePluginCardDataChange(map[string]json.RawMessage{
+		"id": json.RawMessage(`"chat-card"`), "undo": json.RawMessage(`true`),
+		"selection": json.RawMessage(`3`),
+	})
+	require.Error(t, err, "scope arguments must be passed together when supplied")
+}
+
 func (f *fakePluginAuthorizer) Authorize(_ context.Context, taskID, sessionID string) (plugins.Author, error) {
 	f.tasks = append(f.tasks, taskID)
 	f.sess = append(f.sess, sessionID)

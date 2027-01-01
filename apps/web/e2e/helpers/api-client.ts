@@ -13,6 +13,7 @@ import type {
   WorkflowProfileSessionStartPolicy,
   WorkflowProfileSessionEndPolicy,
   WorkflowSessionTarget,
+  WorkflowEarlyStopPolicy,
   TaskPriority,
   SidebarTaskColorPatchApi,
   WorkflowAgentOverrides,
@@ -1705,6 +1706,7 @@ export class ApiClient {
       profile_session_end_policy?: WorkflowProfileSessionEndPolicy;
       session_target?: WorkflowSessionTarget | null;
       disable_unclassified_fallback?: boolean;
+      early_stop?: WorkflowEarlyStopPolicy | null;
     },
   ): Promise<void> {
     await this.request("PUT", `/api/v1/workflow/steps/${stepId}`, { id: stepId, ...updates });

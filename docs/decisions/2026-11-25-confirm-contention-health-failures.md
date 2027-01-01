@@ -1,6 +1,6 @@
 # ADR-2026-11-25-confirm-contention-health-failures: Confirm contention-only health failures before failing closed
 
-**Status:** accepted
+**Status:** superseded by [2026-12-31-persistence-contention-grace](2026-12-31-persistence-contention-grace.md)
 **Date:** 2026-11-25
 **Area:** backend
 

@@ -1,5 +1,10 @@
+import { mkdir } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import type { ApiClient } from "./api-client";
+import type { SeedData } from "../fixtures/test-base";
+import { waitForLatestSessionDone } from "./session";
+import { openMobileTaskViews } from "./mobile-task-views";
 
 export type EnvironmentSetupSnapshotFixture = {
   eligible: boolean;
@@ -19,6 +24,34 @@ export async function ensureMockRemoteExecutor(apiClient: ApiClient): Promise<st
   if (existing) return existing.id;
   const created = await apiClient.createExecutor("E2E Mock Remote", "mock_remote");
   return created.id;
+}
+
+export async function assignSetupWorkflowAgent(
+  apiClient: ApiClient,
+  workspaceId: string,
+  agentProfileId: string,
+): Promise<() => Promise<void>> {
+  const { agents } = await apiClient.listAgents();
+  const owner = agents.find((agent) =>
+    agent.profiles.some((profile) => profile.id === agentProfileId),
+  );
+  const sourceProfile = owner?.profiles.find((profile) => profile.id === agentProfileId);
+  if (!owner || !sourceProfile) {
+    throw new Error(`Setup workflow agent profile ${agentProfileId} was not found`);
+  }
+  const otherProfile = await apiClient.createAgentProfile(
+    owner.id,
+    `E2E Other Setup Agent ${Date.now()}`,
+    { model: sourceProfile.model },
+  );
+  const workflow = await apiClient.createWorkflow(workspaceId, `E2E Setup Group ${Date.now()}`);
+  await apiClient.createWorkflowStep(workflow.id, "Grouped setup agent", 0, {
+    is_start_step: true,
+    agent_profile_id: agentProfileId,
+  });
+  return async () => {
+    await apiClient.deleteAgentProfile(otherProfile.id).catch(() => undefined);
+  };
 }
 
 export async function createMockRemoteProfile(
@@ -41,6 +74,173 @@ export async function createMockRemoteProfile(
       await apiClient.deleteExecutorProfile(profile.id).catch(() => undefined);
     },
   };
+}
+
+const PREPARE_FAILURE_SCRIPT = "printf 'visible prepare failure\\n'; exit 1";
+const PREPARE_REPAIR_SCRIPT = "printf 'repaired prepare script\\n'";
+const PREPARE_REPAIR_PROMPT =
+  "A setup step failed. Please diagnose its output, fix the script for that exact step, and propose only that script change for my review.";
+
+export async function runEnvironmentRepairJourney(
+  page: Page,
+  apiClient: ApiClient,
+  seedData: SeedData,
+  surface: "desktop" | "phone",
+) {
+  const profile = await createMockRemoteProfile(
+    apiClient,
+    `E2E Repair Journey ${surface}`,
+    PREPARE_FAILURE_SCRIPT,
+  );
+  try {
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      `Prepare repair ${surface} ${Date.now()}`,
+      seedData.agentProfileId,
+      {
+        description: "/e2e:simple-message",
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+        executor_profile_id: profile.profileId,
+      },
+    );
+    await waitForLatestSessionDone(apiClient, task.id, 1, "waiting for the first task response");
+    await page.goto(`/t/${task.id}`);
+    const notice = page.getByTestId("prepare-script-failure-notice");
+    await expect(notice).toBeVisible({ timeout: 30_000 });
+    await expect(notice).toContainText("visible prepare failure");
+    await expect(page.getByTestId("chat-input-editor")).toBeVisible();
+    const ask = notice.getByTestId("prepare-failure-ask-agent");
+    if (surface === "phone") await ask.tap();
+    else await ask.click();
+    const sessionId = (await apiClient.listTaskSessions(task.id)).sessions[0].id;
+    const sessionMessages = async () => (await apiClient.listSessionMessages(sessionId)).messages;
+    await expect
+      .poll(
+        async () => {
+          const messages = await sessionMessages();
+          const requestIndex = messages.findIndex(
+            (message) =>
+              message.author_type === "user" && message.content === PREPARE_REPAIR_PROMPT,
+          );
+          if (requestIndex < 0) return undefined;
+          return messages
+            .slice(requestIndex + 1)
+            .find((message) => message.author_type === "agent" && message.type === "message")
+            ?.content;
+        },
+        { timeout: 90_000, message: "the agent should reply to the visible repair request" },
+      )
+      .toBeTruthy();
+    const proposed = await getSetupSnapshot(apiClient, profile.profileId);
+    const launchSession = (await apiClient.listTaskSessions(task.id)).sessions[0];
+    expect(
+      {
+        summary: proposed.open_revision?.summary,
+        executorProfileId: launchSession.executor_profile_id,
+        taskEnvironmentId: launchSession.task_environment_id,
+      },
+      `the ordinary task session should have its selected remote profile's setup tools: ${JSON.stringify(
+        {
+          launchSession,
+          eligible: proposed.eligible,
+          activeRun: proposed.active_run,
+          openRevision: proposed.open_revision,
+          repairMessages: await sessionMessages(),
+        },
+      )}`,
+    ).toMatchObject({ summary: "Prepare script repair", executorProfileId: profile.profileId });
+    expect(proposed.open_revision).toMatchObject({
+      source_task_id: task.id,
+      prepare_script: PREPARE_REPAIR_SCRIPT,
+      base_prepare_script: PREPARE_FAILURE_SCRIPT,
+    });
+    expect(
+      (await apiClient.getExecutorProfile(profile.executorId, profile.profileId)).prepare_script,
+    ).toBe(PREPARE_FAILURE_SCRIPT);
+
+    if (surface === "phone") {
+      const views = await openMobileTaskViews(page);
+      await views.getByTestId("mobile-environment-setup-open").tap();
+    } else {
+      const setupTab = page.getByTestId("environment-setup-tab");
+      await expect(setupTab).toBeVisible({ timeout: 30_000 });
+      await setupTab.click();
+    }
+    const panel = page.getByTestId("environment-setup-panel");
+    await expect(panel).toBeVisible({ timeout: 30_000 });
+    const review = panel.getByTestId("environment-setup-proposal-review");
+    await expect(review).toBeVisible();
+    await expect(review).toContainText("Prepare script repair");
+    await expect(review.getByTestId("environment-setup-proposal-tab-prepare")).toHaveCount(0);
+    await expect(review.getByTestId("environment-setup-proposal-tab-shared")).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const messages = await sessionMessages();
+        return messages.filter(
+          (message) => message.author_type === "user" && message.content === PREPARE_REPAIR_PROMPT,
+        ).length;
+      })
+      .toBe(1);
+
+    const approve = panel.getByTestId("environment-setup-approve");
+    await expect(approve).toBeEnabled({ timeout: 30_000 });
+    await approve.click();
+    await expect
+      .poll(
+        async () => {
+          const snapshot = await getSetupSnapshot(apiClient, profile.profileId);
+          return {
+            check: snapshot.latest_check?.status,
+            script: snapshot.active_revision?.prepare_script,
+            open: snapshot.open_revision?.id,
+          };
+        },
+        { timeout: 120_000, message: "the approved prepare script should pass its clean check" },
+      )
+      .toEqual({ check: "passed", script: PREPARE_REPAIR_SCRIPT, open: undefined });
+
+    await page.goto(
+      `/settings/executors/${encodeURIComponent(profile.profileId)}#setting-executor-profile-${encodeURIComponent(profile.profileId)}-prepare-script`,
+    );
+    const scriptRow = page.getByTestId("prepare-script-row");
+    await expect(scriptRow).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(".monaco-editor .view-lines")).toContainText(
+      "repaired prepare script",
+    );
+
+    const nextTask = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      `Prepare repair verified ${surface} ${Date.now()}`,
+      seedData.agentProfileId,
+      {
+        description: "/e2e:simple-message",
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+        executor_profile_id: profile.profileId,
+      },
+    );
+    await waitForLatestSessionDone(
+      apiClient,
+      nextTask.id,
+      1,
+      "waiting for the task using the repaired profile",
+    );
+    await page.goto(`/t/${nextTask.id}`);
+    await expect(page.getByTestId("prepare-script-failure-notice")).toHaveCount(0);
+    await expect(page.getByTestId("chat-input-editor")).toBeVisible({ timeout: 30_000 });
+    const screenshot = resolve(
+      process.cwd(),
+      "../../tmp/executor-ui",
+      `order-10-journey-${surface}.png`,
+    );
+    await mkdir(dirname(screenshot), { recursive: true });
+    await page.screenshot({ path: screenshot, animations: "disabled" });
+  } finally {
+    await profile.cleanup();
+  }
 }
 
 export function manualRevisionInput(overrides: Record<string, unknown> = {}) {
@@ -100,6 +300,7 @@ export async function getSetupSnapshot(
 
 export async function openEnvironmentSetupProfile(page: Page, profileId: string): Promise<void> {
   await page.goto(`/settings/executors/${encodeURIComponent(profileId)}`);
+  await page.getByRole("tab", { name: "Environment" }).click();
   await expect(page.getByTestId("environment-setup-section")).toBeVisible({ timeout: 20_000 });
 }
 
@@ -129,8 +330,11 @@ export async function submitAgentSetup(
   if (!workspace) throw new Error(`Setup repository workspace ${workspaceId} was not found`);
   await openEnvironmentSetupProfile(page, profileId);
   await page.getByTestId("environment-setup-start-with-agent").click();
-  const selector = page.getByTestId("environment-setup-workspace-select");
+  const dialog = page.getByTestId("environment-setup-start-dialog");
+  const selector = dialog.getByTestId("environment-setup-workspace-select");
   if (workspaces.length > 1) {
+    await dialog.getByTestId("environment-setup-more-options").click();
+    await expect(selector).toBeVisible();
     await selector.click();
     await page.getByRole("option", { name: workspace.name, exact: true }).click();
     await expect(selector).toContainText(workspace.name);

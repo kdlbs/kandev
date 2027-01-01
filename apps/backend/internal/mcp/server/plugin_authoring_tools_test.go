@@ -50,9 +50,12 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 		assert.Contains(t, changeData.Tool.Description, phrase)
 	}
 	changeProps := toolInputProperties(t, with, "change_home_card_data_kandev")
-	for _, required := range []string{"id", "selection", "changed", "digest"} {
+	for _, required := range []string{"id"} {
 		_, ok := changeProps[required].(map[string]interface{})
 		require.True(t, ok, required)
+	}
+	for _, optional := range []string{"selection", "changed", "digest"} {
+		assert.NotContains(t, changeData.Tool.InputSchema.Required, optional)
 	}
 	create := with.mcpServer.ListTools()["create_home_card_kandev"]
 	for _, want := range []string{
@@ -60,6 +63,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 		"types", "one call", "complete view source", "draftOnly true",
 		"private draft", "don't publish unless asked",
 		"todo/notes for private card data", "board/tasks for Kandev tasks",
+		pluginCardCapabilityLimitDescription,
 		"For lists, use functional setSaved(prev => ...) updates so concurrent chat edits replay",
 	} {
 		assert.Contains(t, create.Tool.Description, want)
@@ -128,7 +132,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	for name, want := range map[string][]string{
 		"create_home_card_kandev":   {"one call", "types", "complete view source"},
 		"check_home_card_kandev":    {"complete source", "located diagnostics", "state and next"},
-		"list_home_cards_kandev":    {"List Home cards", "state and optional next", "top-level next only explains", "Undo", "rename", "undo", "latestFromThisChat", "titleShared", "Ask which one"},
+		"list_home_cards_kandev":    {"List Home cards", "state and optional next", "top-level next only explains", "when Home is empty, the next step is create_home_card_kandev", "Undo", "rename", "undo", "latestFromThisChat", "titleShared", "Ask which one", pluginCardCapabilityLimitDescription},
 		"apply_home_card_kandev":    {"Home card", "baseSelection", "draftOnly true"},
 		"undo_home_card_kandev":     {"undo", "revert", "remove", "Home card"},
 		"remove_home_card_kandev":   {"remove", "remove", "Home card", "Undo"},
@@ -152,6 +156,16 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 		for _, identity := range []string{"task_id", "session_id", "workspace_id", "user_id", "owner_id", "execution_id"} {
 			assert.NotContains(t, properties, identity, tool)
 		}
+	}
+}
+
+func TestHomeCardToolDescriptionsShareOneCapabilityLimit(t *testing.T) {
+	server := newPluginAuthoringTestServer(t, &testBackend{})
+	assert.Equal(t, "For 'every morning' or 'every N minutes', call set_home_card_refresh_kandev. Cards can't send email; say so.", pluginCardCapabilityLimitDescription)
+	for _, name := range []string{"create_home_card_kandev", "list_home_cards_kandev"} {
+		description := server.mcpServer.ListTools()[name].Tool.Description
+		assert.Contains(t, description, pluginCardCapabilityLimitDescription)
+		assert.Equal(t, 1, strings.Count(description, pluginCardCapabilityLimitDescription), name)
 	}
 }
 
@@ -309,6 +323,17 @@ func TestAuthorToolsForwardCardDataArguments(t *testing.T) {
 	assert.Equal(t, map[string]interface{}{
 		"id": "chat-card", "undo": true, "selection": uint64(3), "changed": uint64(7), "digest": "live-digest",
 	}, backend.lastPayload)
+
+	undoneWithoutScope := callTool(t, s, "change_home_card_data_kandev", map[string]interface{}{
+		"id": "chat-card", "undo": true,
+	})
+	require.False(t, undoneWithoutScope.IsError)
+	assert.Equal(t, map[string]interface{}{"id": "chat-card", "undo": true}, backend.lastPayload)
+
+	partialUndo := callTool(t, s, "change_home_card_data_kandev", map[string]interface{}{
+		"id": "chat-card", "undo": true, "selection": float64(3),
+	})
+	require.True(t, partialUndo.IsError)
 }
 
 func TestAuthorToolsForwardOptionalOneCallArguments(t *testing.T) {

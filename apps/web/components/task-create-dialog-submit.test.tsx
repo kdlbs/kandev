@@ -1413,7 +1413,11 @@ describe("creation auto-focus policy", () => {
       expect(deps.onSuccess).toHaveBeenCalledWith(
         expect.objectContaining({ id: TASK_ID }),
         "create",
-        expect.objectContaining({ autoFocus: enabled, willNavigate: enabled }),
+        expect.objectContaining({
+          autoFocus: enabled,
+          willNavigate: enabled,
+          startedAgent: true,
+        }),
       );
       expect(deps.onOpenChange).toHaveBeenCalledWith(false);
       expect(deps.clearDraft).toHaveBeenCalled();
@@ -1433,9 +1437,27 @@ describe("creation auto-focus policy", () => {
     expect(deps.onSuccess).toHaveBeenCalledWith(
       expect.objectContaining({ id: TASK_ID }),
       "create",
-      expect.objectContaining({ autoFocus: false }),
+      expect.objectContaining({ autoFocus: false, startedAgent: false }),
     );
     expect(deps.onOpenChange).toHaveBeenCalledWith(false);
     expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it("marks an agent start even when it is queued without a session id", async () => {
+    const deps = makeDeps({
+      descriptionInputRef: makeRef("Start this task when capacity is available"),
+      createTask: vi.fn().mockResolvedValue({ id: TASK_ID }),
+    });
+    const { result } = renderHook(() => useTaskSubmitHandlers(deps));
+
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault() {} } as never);
+    });
+
+    expect(deps.onSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ id: TASK_ID }),
+      "create",
+      expect.objectContaining({ taskSessionId: null, startedAgent: true }),
+    );
   });
 });

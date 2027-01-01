@@ -3,6 +3,7 @@
 import { useTranslation } from "react-i18next";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { Button } from "@kandev/ui/button";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import { IconChevronDown } from "@tabler/icons-react";
 import type {
   EnvironmentSetupAgentResult,
@@ -69,7 +70,7 @@ export function OpenProposalArea({
           type="button"
           variant="ghost"
           size="sm"
-          className="max-md:min-h-11 cursor-pointer text-xs text-muted-foreground"
+          className={settingsActionClassName("cursor-pointer text-muted-foreground")}
           aria-expanded={proposalOpen}
           onClick={onToggleProposal}
           data-testid="environment-setup-proposal-toggle"

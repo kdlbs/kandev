@@ -29,7 +29,7 @@ REQ-AGENTS-CODEX-BG-003. Related contracts below remain authoritative.
 
 ### REQ-AGENTS-BACKGROUND-WORK-001: Shared capabilities and compatibility
 
-**Intent:** Make provider differences explicit without separate product surfaces.
+**Intent:** Show provider differences without separate surfaces.
 
 - **AC-AGENTS-BACKGROUND-WORK-001.1:** When supported workloads are reported by different adapters, the system shall show the same kinds, lifecycle meanings, and action semantics without requiring users to select a protocol-specific viewer.
 - **AC-AGENTS-BACKGROUND-WORK-001.2:** When a provider cannot supply an operation, output stream, hierarchy, reasoning summary, or usage attribution, the system shall indicate its unavailability and shall not fabricate data or attempt an alternative process-control mechanism, except for [verified commands after Stop](wakeup-hold.md).
@@ -39,7 +39,7 @@ REQ-AGENTS-CODEX-BG-003. Related contracts below remain authoritative.
 
 ### REQ-AGENTS-BACKGROUND-WORK-002: Identity and reliable lifecycle
 
-**Intent:** Observe independent work across turns and reconnects without confusing ownership.
+**Intent:** Observe work across turns and reconnects without confusing ownership.
 
 - **AC-AGENTS-BACKGROUND-WORK-002.1:** When a root turn finishes while a child or command continues, that workload shall remain visible under its original session and origin turn without producing another root completion or creating a Kandev task/session. Late child output and status updates shall neither open a root turn nor make a settled session busy, including after reload.
 - **AC-AGENTS-BACKGROUND-WORK-002.2:** Duplicate, delayed or reordered observations shall represent each workload and run once and never affect a successor or another session.
@@ -50,7 +50,7 @@ REQ-AGENTS-CODEX-BG-003. Related contracts below remain authoritative.
 
 ### REQ-AGENTS-BACKGROUND-WORK-003: Scoped workload controls
 
-**Intent:** Control a specific workload without disturbing unrelated work.
+**Intent:** Control one workload without disturbing others.
 
 - **AC-AGENTS-BACKGROUND-WORK-003.1:** When an authorized user stops a command or interrupts a child with an advertised capability, only the selected workload/run shall be targeted; the root conversation and sibling workloads shall remain unaffected.
 - **AC-AGENTS-BACKGROUND-WORK-003.2:** When a workload advertises input support, users shall be able to submit input and, separately when supported, close stdin. Unsupported input controls shall not be actionable.
@@ -59,7 +59,7 @@ REQ-AGENTS-CODEX-BG-003. Related contracts below remain authoritative.
 
 ### REQ-AGENTS-BACKGROUND-WORK-004: Output, history, and usage
 
-**Intent:** Inspect available evidence without confusing logs with an interactive terminal or costs with estimates.
+**Intent:** Inspect evidence without confusing logs with terminals or costs with estimates.
 
 - **AC-AGENTS-BACKGROUND-WORK-004.1:** When output is available, users shall see retained command output or child transcript content and any newly supported streamed output, with explicit unavailable, gap, and truncation states. Reconnect shall not duplicate already displayed content.
 - **AC-AGENTS-BACKGROUND-WORK-004.2:** When inspecting command output, users shall have ANSI-color-safe text rendering, search within retained output, pause/resume auto-scroll, and local clear. Clear shall not stop the process or delete durable conversation history.
@@ -70,7 +70,7 @@ REQ-AGENTS-CODEX-BG-003. Related contracts below remain authoritative.
 
 ### REQ-AGENTS-BACKGROUND-WORK-005: Desktop and phone experience
 
-**Intent:** Make background work easy to inspect while keeping chat available.
+**Intent:** Inspect work while keeping chat available.
 
 - **AC-AGENTS-BACKGROUND-WORK-005.1:** Above the input, count running jobs in the unanimated [combined chip](subagent-navigation.md). Keep the chip mounted to toggle a Background activity popover on desktop or inset bottom drawer on phone/coarse pointers, with View all, Close on touch drawers, and one row per running job (spinner, compact name, elapsed time, accessible kind/count, visible Monitor).
 - **AC-AGENTS-BACKGROUND-WORK-005.2:** Background updates shall preserve typing, drafts, and existing send, queue, steering, and root-cancel rules. Explicit same-turn input follows the [Platform steering contract](../../platform/requirements/explicit-turn-steering.md).
@@ -83,10 +83,11 @@ REQ-AGENTS-CODEX-BG-003. Related contracts below remain authoritative.
 - **AC-AGENTS-BACKGROUND-WORK-005.9:** In managed sessions, the desktop panel menu and phone Views menu shall open the overview independently of the chip. After loading, select Active if running or waiting work exists and History otherwise.
 - **AC-AGENTS-BACKGROUND-WORK-005.10:** The desktop overview shall use its dock tab for the title. The entire job row shall open detail by pointer, touch, or keyboard and disclose empty or unavailable output.
 - **AC-AGENTS-BACKGROUND-WORK-005.11:** Shell details shall offer verbatim command copy. Desktop shall start with a one-line command preview and let users expand it. Phone shall display the full wrapped command. A command shall remain associated with the invocation that established it; a replacement run without command evidence shall not inherit a prior run's command.
+- **AC-AGENTS-BACKGROUND-WORK-005.12:** Failed jobs shall use neutral styling. History rows shall show the nonzero exit code, or Failed without one. Details shall show both.
 
 ### REQ-AGENTS-BACKGROUND-WORK-006: Delivery and compatibility evidence
 
-**Intent:** Prevent a provider-specific success from being mistaken for portable support.
+**Intent:** Do not mistake provider-specific success for portable support.
 
 - **AC-AGENTS-BACKGROUND-WORK-006.1:** When enabling the feature for Codex, contract tests shall prove discovery, targeted termination, isolated child interruption, output fallback, and reconnection against the pinned schema, with real-provider evidence distinguished from deterministic fake-server coverage.
 - **AC-AGENTS-BACKGROUND-WORK-006.2:** When an ACP adapter supplies existing normalized observations, it shall use the shared viewer with unsupported controls absent. A provider-neutral conformance fixture shall exercise supported and unsupported capabilities without protocol-name branches in the UI.
@@ -94,7 +95,7 @@ REQ-AGENTS-CODEX-BG-003. Related contracts below remain authoritative.
 
 ### REQ-AGENTS-BACKGROUND-WORK-007: OpenCode background shell continuity
 
-**Intent:** Keep OpenCode jobs identifiable after their launch tool finishes.
+**Intent:** Keep OpenCode jobs identifiable after launch finishes.
 
 - **AC-AGENTS-BACKGROUND-WORK-007.1:** When OpenCode confirms a detached shell launch, the system shall retain one workload with its original conversation, command, and launch association.
 - **AC-AGENTS-BACKGROUND-WORK-007.2:** When the launch tool completes while its shell remains active, the system shall distinguish launch completion from workload completion.
@@ -122,7 +123,7 @@ REQ-AGENTS-CODEX-BG-003. Related contracts below remain authoritative.
 
 ### REQ-AGENTS-BACKGROUND-WORK-009: OpenCode background-work experience
 
-**Intent:** Keep background work visible while the main conversation remains usable.
+**Intent:** Keep jobs visible and chat usable.
 
 - **AC-AGENTS-BACKGROUND-WORK-009.1:** When OpenCode jobs have verified live activity, the session shall show working-in-background activity through the shared background-work experience.
 - **AC-AGENTS-BACKGROUND-WORK-009.2:** When the foreground turn is idle, a user shall be able to send another prompt while its background jobs continue.

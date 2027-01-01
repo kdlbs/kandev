@@ -16,11 +16,13 @@ export function TurnErrorActions({
   taskId,
   sessionId,
   stamp,
+  showDismiss = true,
   className = "mt-2 flex min-w-0 flex-wrap items-center gap-2",
 }: {
   taskId: string;
   sessionId: string;
   stamp: string;
+  showDismiss?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -31,7 +33,7 @@ export function TurnErrorActions({
   });
   const { dismiss, pendingStamp } = useTaskTurnError();
   const dismissing = pendingStamp === stamp;
-  const busy = pending || dismissing;
+  const busy = pending || (showDismiss && dismissing);
   return (
     <div data-testid="turn-error-actions" className={className}>
       {available && (
@@ -49,7 +51,9 @@ export function TurnErrorActions({
           {t("common:continue")}
         </Button>
       )}
-      <TaskTurnErrorDismissButton disabled={busy} onClick={() => void dismiss(taskId, stamp)} />
+      {showDismiss && (
+        <TaskTurnErrorDismissButton disabled={busy} onClick={() => void dismiss(taskId, stamp)} />
+      )}
       {outcome === "pending" && (
         <span role="status" aria-live="polite" className="basis-full text-xs text-muted-foreground">
           {t("task:continuingTurnError")}

@@ -5,7 +5,8 @@ import { waitForHttp } from "../../helpers/causal-waits";
 import {
   expectNoHorizontalOverflow,
   expectTouchTarget,
-  PORTABLE_CONFIG_BUNDLE_ID,
+  exposeAvailableConfigBundle,
+  MOCK_CODEX_CONFIG_BUNDLE_ID,
   portableConfigInfo,
   portableConfigSection,
   selectPortableConfigBundle,
@@ -21,9 +22,13 @@ test.describe("portable agent configuration settings on mobile", () => {
     backend,
     testPage,
   }) => {
+    await backend.restart({ KANDEV_MOCK_PROVIDERS: "codex-acp" });
     const configDir = path.join(backend.tmpDir, ".mock-agent");
     fs.mkdirSync(configDir, { recursive: true });
     fs.writeFileSync(path.join(configDir, "settings.json"), '{"source":"settings"}\n');
+    const catalog = await apiClient.listAgentConfigBundles();
+    expect(catalog.bundles.some((bundle) => bundle.id === MOCK_CODEX_CONFIG_BUNDLE_ID)).toBe(true);
+    await exposeAvailableConfigBundle(testPage, catalog.bundles, MOCK_CODEX_CONFIG_BUNDLE_ID);
     const executor = await apiClient.createExecutor("E2E mobile portable config", "local_docker");
     const profile = await apiClient.createExecutorProfile(executor.id, {
       name: "E2E mobile portable config profile",
@@ -35,14 +40,16 @@ test.describe("portable agent configuration settings on mobile", () => {
 
     try {
       await testPage.goto(`/settings/executors/${profile.id}`);
-      const agentTrigger = testPage.getByRole("button", { name: /Mock Not Configured/ });
+      await testPage.getByRole("tab", { name: "Credentials" }).tap();
+      await testPage.getByTestId("profile-add-agent").tap();
+      await testPage.getByRole("option", { name: /Mock Codex/ }).tap();
+      const agentTrigger = testPage.getByRole("button", { name: /Mock Codex/ });
       await expect(agentTrigger).toBeVisible();
-      await agentTrigger.tap();
 
-      const section = portableConfigSection(testPage);
+      const section = portableConfigSection(testPage, "codex-acp");
       await expect(section).toBeVisible();
 
-      const info = portableConfigInfo(testPage);
+      const info = portableConfigInfo(testPage, "codex-acp");
       await expectTouchTarget(info);
       await info.tap();
       const drawer = testPage.getByRole("dialog");
@@ -51,18 +58,19 @@ test.describe("portable agent configuration settings on mobile", () => {
       await testPage.keyboard.press("Escape");
       await expect(drawer).toBeHidden();
 
-      const row = section.getByTestId(`portable-config-bundle-${PORTABLE_CONFIG_BUNDLE_ID}`);
+      const row = section.getByTestId(`portable-config-bundle-${MOCK_CODEX_CONFIG_BUNDLE_ID}`);
       await expectTouchTarget(row);
-      await selectPortableConfigBundle(testPage);
+      await selectPortableConfigBundle(testPage, MOCK_CODEX_CONFIG_BUNDLE_ID, "codex-acp");
       await expectNoHorizontalOverflow(testPage);
     } finally {
       await apiClient.deleteExecutor(executor.id).catch(() => {});
+      await backend.restart();
     }
   });
 });
 
 test.describe("remote credentials authentication mode on mobile", () => {
-  test("stacks full-width mode cards and saves the executor choice by touch", async ({
+  test("selects and persists executor sign-in through the one-row segmented radios", async ({
     apiClient,
     backend,
     testPage,
@@ -80,42 +88,44 @@ test.describe("remote credentials authentication mode on mobile", () => {
         env_vars: [],
       });
       await testPage.goto(`/settings/executors/${profile.id}`);
-      await expect(testPage.getByRole("radiogroup", { name: "Authentication mode" })).toBeVisible();
-      const group = testPage.getByRole("radiogroup", { name: "Authentication mode" });
-      const managedLabel = testPage.locator("label").filter({ hasText: "Kandev managed" });
-      const executorLabel = testPage
-        .locator("label")
-        .filter({ hasText: "Use remote host credentials" });
-      await expectTouchTarget(managedLabel);
-      await expectTouchTarget(executorLabel);
+      await testPage.getByRole("tab", { name: "Credentials" }).tap();
+      await testPage.getByTestId("profile-add-agent").tap();
+      await testPage.getByRole("option", { name: /Mock Codex/ }).tap();
+      await expect(testPage.getByRole("radiogroup", { name: "Sign-in method" })).toBeVisible();
+      const group = testPage.getByRole("radiogroup", { name: "Sign-in method" });
+      const managed = group.getByRole("radio", { name: "Kandev managed" });
+      const executorChoice = group.getByRole("radio", { name: "Already on host" });
+      await expectTouchTarget(managed);
+      await expectTouchTarget(executorChoice);
       const groupBox = await group.boundingBox();
-      const managedBox = await managedLabel.boundingBox();
-      const executorBox = await executorLabel.boundingBox();
+      const managedBox = await managed.boundingBox();
+      const executorBox = await executorChoice.boundingBox();
       expect(groupBox).not.toBeNull();
       expect(managedBox).not.toBeNull();
       expect(executorBox).not.toBeNull();
-      expect(executorBox!.y).toBeGreaterThan(managedBox!.y);
+      expect(Math.abs(executorBox!.y - managedBox!.y)).toBeLessThanOrEqual(1);
+      expect(executorBox!.x).toBeGreaterThan(managedBox!.x);
       for (const box of [managedBox!, executorBox!]) {
         expect(box.x).toBeGreaterThanOrEqual(groupBox!.x - 1);
         expect(box.x + box.width).toBeLessThanOrEqual(groupBox!.x + groupBox!.width + 1);
-        expect(box.width).toBeGreaterThanOrEqual(groupBox!.width - 1);
       }
       await expectNoHorizontalOverflow(testPage);
 
       const agentTrigger = testPage.getByRole("button", { name: /Mock Codex/ });
-      await agentTrigger.tap();
+      await expect(agentTrigger).toBeVisible();
       const fileAuth = testPage.getByRole("checkbox", { name: "Copy auth files" }).first();
       const secretAuth = testPage.getByRole("checkbox", { name: "Provide secret" }).first();
       await expect(fileAuth).toBeVisible();
       await expect(secretAuth).toBeVisible();
 
-      await testPage.getByText("Use remote host credentials", { exact: true }).tap();
+      await executorChoice.tap();
+      await expect(executorChoice).toHaveAttribute("aria-checked", "true");
       await expect(
         testPage.getByRole("status").filter({ hasText: "Kandev reuses existing logins" }),
       ).toBeVisible();
       await expect(fileAuth).toHaveCount(0);
       await expect(secretAuth).toHaveCount(0);
-      await expect(testPage.getByText("Git Identity")).toBeVisible();
+      await expect(testPage.getByText("Commit identity")).toBeVisible();
 
       const floatingSave = testPage.getByTestId("settings-floating-save");
       await floatingSave.getByRole("button", { name: "Save changes" }).tap();
@@ -123,9 +133,11 @@ test.describe("remote credentials authentication mode on mobile", () => {
         .poll(async () => (await apiClient.getExecutorProfile(executor.id, profile.id)).config)
         .toMatchObject({ auth_mode: "executor" });
       await testPage.reload();
-      await expect(
-        testPage.getByRole("radio", { name: "Use remote host credentials" }),
-      ).toHaveAttribute("aria-checked", "true");
+      await testPage.getByRole("tab", { name: "Credentials" }).tap();
+      await expect(testPage.getByRole("radio", { name: "Already on host" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
     } finally {
       if (executorId) await apiClient.deleteExecutor(executorId).catch(() => {});
       await backend.restart();

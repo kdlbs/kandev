@@ -41,6 +41,14 @@ func DefaultPrepareScript(executorType string) string {
 	}
 }
 
+// DefaultPrepareScriptForShell selects the script syntax used by an SSH profile.
+func DefaultPrepareScriptForShell(executorType, shell string) string {
+	if executorType == executorTypeSSH && isPowerShellShell(shell) {
+		return defaultWindowsSSHPrepareScript
+	}
+	return DefaultPrepareScript(executorType)
+}
+
 func isLegacySpritesPrepareScript(script string) bool {
 	digest := sha256.Sum256([]byte(script))
 	return hex.EncodeToString(digest[:]) == legacySpritesPrepareScriptSHA256

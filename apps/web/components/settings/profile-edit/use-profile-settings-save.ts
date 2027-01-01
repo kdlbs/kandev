@@ -63,6 +63,7 @@ type ProfileSettingsSaveOptions = {
   gitIdentityLoaded: boolean;
   canManageKubernetes: boolean;
   invalidReason?: string;
+  onInvalid?: () => void;
   connection: ReturnType<typeof useKubernetesProfileConnection>;
   saveProfile: (payload: ExecutorProfileSavePayload) => Promise<void>;
   discardProfile: () => void;
@@ -79,6 +80,7 @@ export function useProfileSettingsSave({
   gitIdentityLoaded,
   canManageKubernetes,
   invalidReason,
+  onInvalid,
   connection,
   saveProfile,
   discardProfile,
@@ -95,6 +97,7 @@ export function useProfileSettingsSave({
     isKubernetes,
     canManageKubernetes,
     invalidReason,
+    onInvalid,
     save: saveProfile,
     discard: discardProfile,
   });
@@ -116,6 +119,7 @@ export function useProfileSettingsSave({
     connectionLoaded: connection.ready,
     canManage: canManageKubernetes,
     invalidReason,
+    onInvalid,
     saveConnection: connection.save,
     markConnectionSaved: connection.markSaved,
     saveProfile,

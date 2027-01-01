@@ -17,7 +17,8 @@ function canonicalProfilePath(profileId: string): string {
 
 async function expectDockerProfileEditor(testPage: Page, profileId: string) {
   await expect(testPage).toHaveURL(canonicalProfilePath(profileId));
-  await expect(testPage.locator("#image-tag")).toBeVisible();
+  await testPage.getByRole("tab", { name: "General" }).click();
+  await expect(testPage.getByRole("textbox", { name: "Image Tag" })).toBeVisible();
   await expect(testPage.getByText("Dockerfile", { exact: true })).toBeVisible();
   await expect(testPage.getByRole("button", { name: "Build Image" })).toBeVisible();
 }
@@ -110,7 +111,7 @@ test.describe("executor profile routing", () => {
       await buildResponse;
       await expect(testPage.getByText("Success", { exact: true })).toBeVisible();
 
-      await testPage.locator("#image-tag").fill(EDITED_IMAGE_TAG);
+      await testPage.getByRole("textbox", { name: "Image Tag" }).fill(EDITED_IMAGE_TAG);
       const floatingSave = testPage.getByTestId("settings-floating-save");
       const saveResponse = waitForHttp(
         testPage,
@@ -131,7 +132,10 @@ test.describe("executor profile routing", () => {
         .toBe(EDITED_IMAGE_TAG);
 
       await testPage.reload();
-      await expect(testPage.locator("#image-tag")).toHaveValue(EDITED_IMAGE_TAG);
+      await testPage.getByRole("tab", { name: "General" }).click();
+      await expect(testPage.getByRole("textbox", { name: "Image Tag" })).toHaveValue(
+        EDITED_IMAGE_TAG,
+      );
 
       await setSettingsMenuMode(testPage, "accordion");
       const settingsTree = testPage.getByTestId("app-sidebar-settings-mode");
@@ -158,22 +162,35 @@ test.describe("executor profile routing", () => {
       await profileCard.click();
       await expectDockerProfileEditor(testPage, profile.id);
 
+      const dockerTarget = `setting-executor-profile-${profile.id}-docker`;
       const legacyBookmark =
         `/settings/executor/${encodeURIComponent(executor.id)}/profile/${encodeURIComponent(profile.id)}` +
-        "?tab=advanced#docker";
+        `?tab=advanced#${dockerTarget}`;
       await testPage.goto(legacyBookmark);
-      await expect(testPage).toHaveURL(`${canonicalProfilePath(profile.id)}?tab=advanced#docker`);
-      await expect(testPage.locator("#image-tag")).toHaveValue(EDITED_IMAGE_TAG);
+      await expect(testPage).toHaveURL(
+        `${canonicalProfilePath(profile.id)}?tab=advanced#${dockerTarget}`,
+      );
+      await expect(testPage.getByRole("tab", { name: "General" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      await expect(testPage.getByRole("textbox", { name: "Image Tag" })).toHaveValue(
+        EDITED_IMAGE_TAG,
+      );
       await expect(testPage.getByRole("button", { name: "Build Image" })).toBeVisible();
 
-      await testPage.locator("#image-tag").fill(DRAFT_IMAGE_TAG);
+      await testPage.getByRole("textbox", { name: "Image Tag" }).fill(DRAFT_IMAGE_TAG);
       const executorsLink = settingsTree.locator('a[href="/settings/executors"]');
       await executorsLink.click();
       const leaveDialog = testPage.getByRole("alertdialog");
       await expect(leaveDialog).toBeVisible();
       await leaveDialog.getByRole("button", { name: "Continue editing" }).click();
-      await expect(testPage).toHaveURL(`${canonicalProfilePath(profile.id)}?tab=advanced#docker`);
-      await expect(testPage.locator("#image-tag")).toHaveValue(DRAFT_IMAGE_TAG);
+      await expect(testPage).toHaveURL(
+        `${canonicalProfilePath(profile.id)}?tab=advanced#${dockerTarget}`,
+      );
+      await expect(testPage.getByRole("textbox", { name: "Image Tag" })).toHaveValue(
+        DRAFT_IMAGE_TAG,
+      );
 
       await executorsLink.click();
       await expect(leaveDialog).toBeVisible();
@@ -181,7 +198,9 @@ test.describe("executor profile routing", () => {
       await expect(testPage).toHaveURL(/\/settings\/executors$/);
 
       await testPage.goto(canonicalProfilePath(profile.id));
-      await expect(testPage.locator("#image-tag")).toHaveValue(EDITED_IMAGE_TAG);
+      await expect(testPage.getByRole("textbox", { name: "Image Tag" })).toHaveValue(
+        EDITED_IMAGE_TAG,
+      );
     } finally {
       await apiClient.deleteExecutor(executor.id).catch(() => {});
     }

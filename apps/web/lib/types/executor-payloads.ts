@@ -43,6 +43,8 @@ export type PrepareProgressPayload = {
   mcp_server_id?: string;
   mcp_provider?: string;
   failure_code?: string;
+  environment_setup_kind?: string;
+  environment_setup_repository_id?: string;
   step_command?: string;
   step_index: number;
   total_steps: number;
@@ -76,6 +78,8 @@ export type PrepareCompletedPayload = {
     mcp_server_id?: string;
     mcp_provider?: string;
     failure_code?: string;
+    environment_setup_kind?: string;
+    environment_setup_repository_id?: string;
     command?: string;
     status: string;
     output?: string;

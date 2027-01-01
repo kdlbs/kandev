@@ -1,9 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { createElement, type ReactNode } from "react";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sessionId, taskId, type Message } from "@/lib/types/http";
 import { createAppStore } from "@/lib/state/store";
 import { timelineMessages, pendingReaderMessages } from "@/lib/state/slices/session/timeline";
-import { projectChatRows } from "@/components/task/chat/projected-chat";
-import { SessionTimeline, sharedMemberPage } from "./use-session-timeline";
+import { StateProvider, useAppStoreApi } from "@/components/state-provider";
+import { projectChatRows, useNativeHistory } from "@/components/task/chat/projected-chat";
+import { SessionTimeline, sharedMemberPage, useSessionTimeline } from "./use-session-timeline";
 import type { TimelineWindow } from "@/lib/api/domains/session-api";
 import { createMessagesHandlerRegistration } from "@/lib/ws/handlers/messages";
 import { groupActivityMessages, describeActivity } from "@/hooks/chat-activity";
@@ -16,6 +19,23 @@ import {
 import fixture from "../../../../backend/internal/task/service/testdata/timeline.json";
 import * as api from "@/lib/api/domains/session-api";
 
+const CREATED_AT = "2026-12-23T00:00:00Z";
+
+const request = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/ws/connection", () => ({
+  getWebSocketClient: () => ({
+    request,
+    subscribeSessionWithReady: () => ({ ready: Promise.resolve(), unsubscribe: vi.fn() }),
+    getSessionSubscriptionReadiness: () => Promise.resolve(),
+    registerCoreSessionRecovery: () => vi.fn(),
+    subscribeSession: () => vi.fn(),
+    subscribe: () => vi.fn(),
+  }),
+}));
+
+beforeEach(() => request.mockReset());
+
 const sid = sessionId("session");
 function message(id: string, content = id): Message {
   return {
@@ -26,7 +46,7 @@ function message(id: string, content = id): Message {
     author_type: "agent",
     type: "message",
     content,
-    created_at: "2026-12-23T00:00:00Z",
+    created_at: CREATED_AT,
   };
 }
 function snapshot(...messages: Message[]): TimelineWindow {
@@ -38,6 +58,14 @@ function snapshot(...messages: Message[]): TimelineWindow {
     turns: [],
     has_more: false,
   };
+}
+
+function connectedWrapper({ children }: { children: ReactNode }) {
+  return createElement(
+    StateProvider,
+    { initialState: { connection: { status: "connected", error: null } } } as never,
+    children,
+  );
 }
 
 describe("timeline entry", () => {
@@ -146,14 +174,14 @@ describe("timeline updates and inspection", () => {
     const pending = view.refresh(() => read.promise);
     registration.handlers["session.message.added"]?.({
       id: "new",
-      timestamp: "2026-12-23T00:00:00Z",
+      timestamp: CREATED_AT,
       payload: { ...message("c"), message_id: "c" },
       action: "session.message.added",
       type: "notification",
     });
     registration.handlers["session.message.deleted"]?.({
       id: "deleted",
-      timestamp: "2026-12-23T00:00:00Z",
+      timestamp: CREATED_AT,
       payload: { ...message("a"), message_id: "a" },
       action: "session.message.deleted",
       type: "notification",
@@ -326,5 +354,80 @@ describe("timeline reconciliation", () => {
       "message",
     ]);
     view.close();
+  });
+});
+
+describe("timeline client entry", () => {
+  it("keeps the raw history contract when the projection is not understood", async () => {
+    const id = sessionId("older-server");
+    request.mockResolvedValue({
+      messages: [
+        {
+          id: "raw",
+          session_id: id,
+          task_id: "task",
+          type: "message",
+          author_type: "agent",
+          content: "raw row",
+          created_at: CREATED_AT,
+        },
+      ],
+      has_more: false,
+    });
+
+    const { result } = renderHook(() => useNativeHistory(id, true, undefined), {
+      wrapper: connectedWrapper,
+    });
+
+    await waitFor(() => expect(result.current.messages.map((item) => item.id)).toEqual(["raw"]));
+    expect(result.current.timeline).toBeUndefined();
+    expect(result.current.historyInitialized).toBe(true);
+    const projections = request.mock.calls.map(([, payload]) => payload.projection);
+    expect(projections.filter(Boolean)).toEqual(["timeline_v1"]);
+  });
+
+  it("reads again when the previous read was lost with its connection", async () => {
+    const id = sessionId("reconnecting");
+    const window = (messageId: string) => ({
+      projection: "timeline_v1",
+      rows: [
+        {
+          id: messageId,
+          type: "message",
+          turn_id: "turn",
+          message: {
+            id: messageId,
+            session_id: id,
+            task_id: "task",
+            turn_id: "turn",
+            type: "message",
+            author_type: "agent",
+            content: messageId,
+            created_at: CREATED_AT,
+          },
+        },
+      ],
+      pending_actions: [],
+      context: {},
+      turns: [],
+      has_more: false,
+    });
+    request
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValue(window("sent-while-disconnected"));
+    const { result } = renderHook(
+      () => ({ store: useAppStoreApi(), timeline: useSessionTimeline(id, true) }),
+      { wrapper: connectedWrapper },
+    );
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+
+    act(() => result.current.store.getState().setConnectionStatus("disconnected"));
+    act(() => result.current.store.getState().setConnectionStatus("connected"));
+
+    await waitFor(() =>
+      expect(result.current.timeline.data?.rows.map((row) => row.id)).toEqual([
+        "sent-while-disconnected",
+      ]),
+    );
   });
 });

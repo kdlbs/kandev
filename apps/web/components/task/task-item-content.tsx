@@ -300,7 +300,8 @@ function TaskItemMobileContext({
   workflowStepTitle,
   mobileStatus,
 }: TaskItemMobileContextProps) {
-  if (!workflowStepTitle && !mobileStatus) return null;
+  const visibleStatus = mobileStatus?.tone === "running" ? null : mobileStatus;
+  if (!workflowStepTitle && !visibleStatus) return null;
   return (
     <div
       className="flex min-w-0 items-center gap-1 text-[11px] leading-4 text-muted-foreground"
@@ -311,18 +312,18 @@ function TaskItemMobileContext({
           {workflowStepTitle}
         </span>
       )}
-      {workflowStepTitle && mobileStatus && <span aria-hidden="true">·</span>}
-      {mobileStatus && (
+      {workflowStepTitle && visibleStatus && <span aria-hidden="true">·</span>}
+      {visibleStatus && (
         <span
           className={cn(
             "flex min-w-0 shrink-0 items-center gap-1",
-            mobileStatus.tone === "running" && "text-green-600 dark:text-green-500",
-            mobileStatus.tone === "request" && "text-foreground",
+            visibleStatus.tone === "running" && "text-green-600 dark:text-green-500",
+            visibleStatus.tone === "request" && "text-foreground",
           )}
           data-testid="mobile-task-activity"
         >
-          {mobileStatus.icon}
-          <span>{mobileStatus.label}</span>
+          {visibleStatus.icon}
+          <span>{visibleStatus.label}</span>
         </span>
       )}
     </div>

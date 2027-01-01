@@ -6,7 +6,11 @@ import { useMRActions } from "@/hooks/domains/gitlab/use-mr-actions";
 import { useMRFeedback } from "@/hooks/domains/gitlab/use-mr-feedback";
 import { createMRDiscussionNote, resolveMRDiscussion } from "@/lib/api/domains/gitlab-api";
 import type { GitLabMRDiscussion, GitLabMRFeedback, GitLabMRNote } from "@/lib/types/gitlab";
-import { MRDiscussionsSection } from "./mr-discussions-section";
+import {
+  MRDiscussionsSection,
+  buildAllDiscussionsContext,
+  buildDiscussionContext,
+} from "./mr-discussions-section";
 
 const identity = {
   workspaceId: "draft-workspace",
@@ -19,6 +23,57 @@ const submitted = "First reply about error handling";
 const continued = "Second unsent reply\n  with more findings  ";
 const successNotice = "Reply added";
 const timestamp = "2026-10-08T10:00:00Z";
+
+const contextDiscussion: GitLabMRDiscussion = {
+  id: "thread-1",
+  resolvable: true,
+  resolved: false,
+  path: "src/server.ts",
+  line: 42,
+  old_line: 0,
+  created_at: "2026-07-20T10:00:00Z",
+  updated_at: "2026-07-20T10:01:00Z",
+  notes: [
+    {
+      id: 1,
+      author: "alice",
+      body: "Handle the nil result.",
+      created_at: "2026-07-20T10:00:00Z",
+      updated_at: "2026-07-20T10:00:00Z",
+    },
+    {
+      id: 2,
+      author: "bob",
+      body: "I can reproduce this.",
+      created_at: "2026-07-20T10:01:00Z",
+      updated_at: "2026-07-20T10:01:00Z",
+    },
+  ],
+};
+
+describe("GitLab MR discussion context", () => {
+  it("preserves a threaded discussion, location, and MR terminology", () => {
+    const result = buildDiscussionContext(
+      contextDiscussion,
+      "https://gitlab.com/a/b/-/merge_requests/7",
+    );
+    expect(result).toContain("### Merge request discussion");
+    expect(result).toContain("`src/server.ts:42`");
+    expect(result).toContain("**alice**");
+    expect(result).toContain("**bob**");
+    expect(result).toContain("Merge request:");
+    expect(result).not.toContain("Pull request");
+  });
+
+  it("keeps each discussion separate when adding all feedback", () => {
+    const second = { ...contextDiscussion, id: "thread-2", path: undefined, line: undefined };
+    const result = buildAllDiscussionsContext(
+      [contextDiscussion, second],
+      "https://gitlab.com/a/b/-/merge_requests/7",
+    );
+    expect(result.match(/### Merge request discussion/g)).toHaveLength(2);
+  });
+});
 
 function discussion(id: string): GitLabMRDiscussion {
   return {

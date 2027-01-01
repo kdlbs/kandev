@@ -78,7 +78,7 @@ func TestAgentFamilyResolverIsWired(t *testing.T) {
 // that whole suite green while the shipped backend silently enforces no
 // task-prompt scope at all, letting session.launch start a turn on a
 // coordinator conversation task without the workspace.manage upgrade
-// AuthorizeTaskPromptScope requires — the defect this wiring exists to fix,
+// AuthorizeTaskSessionPromptStart requires — the defect this wiring exists to fix,
 // reintroduced with no failing test.
 func TestTaskPromptCheckerIsWired(t *testing.T) {
 	fset := token.NewFileSet()
@@ -122,12 +122,12 @@ func TestTaskPromptCheckerIsWired(t *testing.T) {
 	if calls == 0 {
 		t.Fatal("provideOrchestrator never calls SetTaskPromptChecker; session.launch would enforce " +
 			"no task-prompt scope at all, letting it start a turn on a coordinator conversation task " +
-			"without the workspace.manage upgrade AuthorizeTaskPromptScope requires")
+			"without the workspace.manage upgrade AuthorizeTaskSessionPromptStart requires")
 	}
 	if calls > 1 {
 		t.Errorf("SetTaskPromptChecker is called %d times in provideOrchestrator; expected exactly one wiring site", calls)
 	}
-	if checkerArg != "taskSvc.AuthorizeTaskPromptScope" {
-		t.Errorf("SetTaskPromptChecker is wired with %q, want taskSvc.AuthorizeTaskPromptScope", checkerArg)
+	if checkerArg != "taskSvc.AuthorizeTaskSessionPromptStart" {
+		t.Errorf("SetTaskPromptChecker is wired with %q, want taskSvc.AuthorizeTaskSessionPromptStart", checkerArg)
 	}
 }

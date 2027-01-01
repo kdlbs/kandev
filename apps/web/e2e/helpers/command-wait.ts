@@ -4,12 +4,14 @@ import type { ApiClient } from "./api-client";
 import { firstSessionId } from "./session";
 import { activeSessionId, seedClarificationSession } from "./clarification";
 import { SessionPage } from "../pages/session-page";
+import type { PrAssetCapture } from "./pr-asset-capture";
 
 export async function commandJourney(
   { page, api, seed }: Pick<Fixture, "page" | "api" | "seed">,
   profile: string,
   info: TestInfo,
   finishTurn?: () => void,
+  prCapture?: PrAssetCapture,
 ) {
   const phone = info.project.name === "mobile-chrome";
   await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1280, height: 800 });
@@ -48,7 +50,20 @@ export async function commandJourney(
       )
       .toEqual([phase, active]);
   };
-  const fixture = { page, api, seed, session, id, check, publish, capture, read, chip, phone };
+  const fixture = {
+    page,
+    api,
+    seed,
+    session,
+    id,
+    check,
+    publish,
+    capture,
+    read,
+    chip,
+    phone,
+    prCapture,
+  };
   if (finishTurn) await publishBeforeCompletion(fixture, task.id, finishTurn);
   await expect.poll(async () => (await read()).state, { timeout: 30000 }).toBe("WAITING_FOR_INPUT");
   if (finishTurn) return exerciseTakeover(fixture);
@@ -69,6 +84,7 @@ type Fixture = {
   read: () => Promise<import("../../lib/types/http").TaskSession>;
   chip: import("@playwright/test").Locator;
   phone: boolean;
+  prCapture?: PrAssetCapture;
 };
 
 async function publishBeforeCompletion(
@@ -170,7 +186,16 @@ async function exerciseTakeover({
   await capture("question");
 }
 
-async function exerciseRecovery({ page, session, check, publish, capture, chip, phone }: Fixture) {
+async function exerciseRecovery({
+  page,
+  session,
+  check,
+  publish,
+  capture,
+  chip,
+  phone,
+  prCapture,
+}: Fixture) {
   await publish("timeout", "live");
   await check("live", 1);
   await publish("explicit", "live");
@@ -194,7 +219,7 @@ async function exerciseRecovery({ page, session, check, publish, capture, chip, 
   await publish("timeout", "lost");
   await check("lost");
   await expect(details).toContainText("Connection lost. Checking again.");
-  await expect(chip).toHaveText("1 unconfirmed · 1 failed");
+  await expect(chip).toHaveText("1 unconfirmed");
   await expect(details).toContainText("Last seen");
   await capture("unknown");
   await publish("timeout", "confirmed");
@@ -207,6 +232,9 @@ async function exerciseRecovery({ page, session, check, publish, capture, chip, 
   await expect(details).toContainText("Send a message to carry on.");
   await expect(chip).toHaveText("1 failed");
   await capture("recovery");
+  await prCapture?.screenshot("command-wait-failed-result", {
+    caption: `${phone ? "Phone" : "Desktop"}: the command wait keeps its failed result and listed job`,
+  });
   await details.getByRole("button", { name: "View all" }).click();
   await expect(details).toHaveCount(0);
   await expect(page.getByTestId("background-work-state-explicit")).toHaveText("Failed");
@@ -217,7 +245,6 @@ async function exerciseRecovery({ page, session, check, publish, capture, chip, 
   await check(undefined);
   await page.reload();
   await session.waitForLoad();
-  // The failed count stays until the user sends a new message.
-  await expect(chip).toHaveText("1 failed");
+  await expect(chip).toHaveCount(0);
   await capture("cleared");
 }

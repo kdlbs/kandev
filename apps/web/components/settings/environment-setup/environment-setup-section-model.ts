@@ -4,12 +4,13 @@ import type {
   EnvironmentSetupRun,
   EnvironmentSetupSnapshot,
 } from "@/lib/api/domains/environment-setup-api";
+import type { SettingsStatusTone } from "@/components/settings/settings-status-dot";
 import type { SetupStage } from "@/components/task/environment-setup/setup-stage-progress";
 
 type Translate = (key: string) => string;
 export type SetupStatusBadge = {
   label: string;
-  variant: "default" | "secondary" | "outline" | "destructive";
+  tone: SettingsStatusTone;
 };
 
 export function isFailedCheckStatus(status: string | undefined): boolean {
@@ -45,28 +46,28 @@ export function getSetupStatusBadge(
   },
 ): SetupStatusBadge {
   if (state.failedRun || state.cleanupErrorRun) {
-    return { label: t("executors:environmentSetupStatusNeedsAttention"), variant: "destructive" };
+    return { label: t("executors:environmentSetupStatusNeedsAttention"), tone: "attention" };
   }
   if (state.active) {
     if (
       isVerifyFailure(state.active, state.latestCheck) ||
       isFailedOpenCheck(state.failedOpenCheck)
     ) {
-      return { label: t("executors:environmentSetupStatusNeedsAttention"), variant: "destructive" };
+      return { label: t("executors:environmentSetupStatusNeedsAttention"), tone: "attention" };
     }
-    return { label: t("executors:environmentSetupStatusVerified"), variant: "secondary" };
+    return { label: t("executors:environmentSetupStatusVerified"), tone: "success" };
   }
   if (isFailedOpenCheck(state.failedOpenCheck) || state.open?.status === "failed") {
-    return { label: t("executors:environmentSetupStatusNeedsAttention"), variant: "destructive" };
+    return { label: t("executors:environmentSetupStatusNeedsAttention"), tone: "attention" };
   }
   if (
     state.open ||
     state.activeRun?.status === "starting" ||
     state.activeRun?.status === "active"
   ) {
-    return { label: t("executors:environmentSetupStatusSettingUp"), variant: "outline" };
+    return { label: t("executors:environmentSetupStatusSettingUp"), tone: "progress" };
   }
-  return { label: t("executors:environmentSetupStatusNotSetUp"), variant: "outline" };
+  return { label: t("executors:environmentSetupStatusNotSetUp"), tone: "muted" };
 }
 
 function openRunningCheck(

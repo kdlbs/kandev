@@ -13,8 +13,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestAgentSubscriptionGitHubFeedbackFingerprintAndDecrease(t *testing.T) {
+// A running subscriber retains queued wakes for payload assertions.
+func newQueuedChangeRequestWakeFixture(t *testing.T) *lifecycleDeliveryFixture {
+	t.Helper()
 	fixture := newLifecycleDeliveryFixture(t, false)
+	require.NoError(t, fixture.repo.UpdateTaskSessionState(context.Background(), "s1", models.TaskSessionStateRunning, ""))
+	return fixture
+}
+
+func TestAgentSubscriptionGitHubFeedbackFingerprintAndDecrease(t *testing.T) {
+	fixture := newQueuedChangeRequestWakeFixture(t)
 	ctx := context.Background()
 	initial := &github.TaskPR{
 		TaskID: "t1", WorkspaceID: "ws1", GitHubHost: "github.com", Owner: "acme", Repo: "app",
@@ -44,9 +52,10 @@ func TestAgentSubscriptionGitHubFeedbackFingerprintAndDecrease(t *testing.T) {
 	stored, err := fixture.repo.GetAgentSubscription(ctx, subscription.ID)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, stored.WakeCount, "a review count increase must wake once")
-	require.Equal(t, 1, stored.Occurrences["new_feedback"].Pending.FeedbackWake.NewApprovals)
-	firstOccurrence := stored.Occurrences["new_feedback"].Pending
+	firstOccurrence := agentSubscriptionPending(stored, agentSubscriptionEventNewFeedback)
 	require.NotNil(t, firstOccurrence)
+	require.NotNil(t, firstOccurrence.FeedbackWake)
+	require.Equal(t, 1, firstOccurrence.FeedbackWake.NewApprovals)
 	cleared, err := fixture.repo.ClearAgentSubscriptionOccurrence(ctx, subscription.ID,
 		"new_feedback", firstOccurrence.OccurrenceID)
 	require.NoError(t, err)
@@ -76,8 +85,11 @@ func TestAgentSubscriptionGitHubFeedbackFingerprintAndDecrease(t *testing.T) {
 	publish(&stateChange)
 	stored, err = fixture.repo.GetAgentSubscription(ctx, subscription.ID)
 	require.NoError(t, err)
-	require.Equal(t, ciAutomationChangesRequested, stored.Occurrences["new_feedback"].Pending.FeedbackWake.ReviewState)
-	require.Equal(t, 2, stored.Occurrences["new_feedback"].Pending.FeedbackWake.UnresolvedThreads)
+	stateOccurrence := agentSubscriptionPending(stored, agentSubscriptionEventNewFeedback)
+	require.NotNil(t, stateOccurrence)
+	require.NotNil(t, stateOccurrence.FeedbackWake)
+	require.Equal(t, ciAutomationChangesRequested, stateOccurrence.FeedbackWake.ReviewState)
+	require.Equal(t, 2, stateOccurrence.FeedbackWake.UnresolvedThreads)
 	require.Empty(t, stored.Occurrences["new_feedback"].SeenKeys)
 }
 
@@ -150,7 +162,7 @@ func TestAgentSubscriptionNewHeadFeedbackResetAndRefillDoesNotWake(t *testing.T)
 }
 
 func TestAgentSubscriptionGitHubCommentIncreaseWakes(t *testing.T) {
-	fixture := newLifecycleDeliveryFixture(t, false)
+	fixture := newQueuedChangeRequestWakeFixture(t)
 	ctx := context.Background()
 	initial := &github.TaskPR{
 		TaskID: "t1", WorkspaceID: "ws1", GitHubHost: "github.com", Owner: "acme", Repo: "app",
@@ -172,11 +184,14 @@ func TestAgentSubscriptionGitHubCommentIncreaseWakes(t *testing.T) {
 	stored, err := fixture.repo.GetAgentSubscription(ctx, subscription.ID)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, stored.WakeCount)
-	require.Equal(t, 1, stored.Occurrences["new_feedback"].Pending.FeedbackWake.NewComments)
+	pending := agentSubscriptionPending(stored, agentSubscriptionEventNewFeedback)
+	require.NotNil(t, pending)
+	require.NotNil(t, pending.FeedbackWake)
+	require.Equal(t, 1, pending.FeedbackWake.NewComments)
 }
 
 func TestAgentSubscriptionGitHubChecksFinished(t *testing.T) {
-	fixture := newLifecycleDeliveryFixture(t, false)
+	fixture := newQueuedChangeRequestWakeFixture(t)
 	ctx := context.Background()
 	base := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	initial := taskPRWithSettlement("head-a", "running", base, base,
@@ -290,7 +305,7 @@ func TestAgentSubscriptionGitHubStaleFinishedHeadCannotReplaceNewerRunningHead(t
 }
 
 func TestAgentSubscriptionCIStalledAndCycle(t *testing.T) {
-	fixture := newLifecycleDeliveryFixture(t, false)
+	fixture := newQueuedChangeRequestWakeFixture(t)
 	ctx := context.Background()
 	base := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	initial := taskPRWithSettlement("head-a", "pending-gate", base, base,
@@ -412,7 +427,7 @@ func TestAgentSubscriptionChangeRequestTerminalAndUnlinkReconciliation(t *testin
 		{name: "unlinked", deleteLink: true, endReason: models.AgentSubscriptionEndUnlinked},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			fixture := newLifecycleDeliveryFixture(t, false)
+			fixture := newQueuedChangeRequestWakeFixture(t)
 			ctx := context.Background()
 			linked := &github.TaskPR{
 				TaskID: "t1", WorkspaceID: "ws1", GitHubHost: "github.com", Owner: "acme", Repo: "app",
@@ -451,7 +466,9 @@ func TestAgentSubscriptionChangeRequestTerminalAndUnlinkReconciliation(t *testin
 			require.Equal(t, test.endReason, stored.EndReason)
 			if test.terminal {
 				require.EqualValues(t, 1, stored.WakeCount)
-				require.True(t, stored.Occurrences[string(test.endReason)].Pending.Terminal)
+				pending := agentSubscriptionPending(stored, string(test.endReason))
+				require.NotNil(t, pending)
+				require.True(t, pending.Terminal)
 			} else {
 				require.Zero(t, stored.WakeCount)
 			}

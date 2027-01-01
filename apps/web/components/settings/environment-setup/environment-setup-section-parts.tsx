@@ -5,7 +5,8 @@ import Link from "@/components/routing/app-link";
 import { linkToTask } from "@/lib/links";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
-import { IconChevronDown, IconHistory, IconPlayerStop, IconRefresh } from "@tabler/icons-react";
+import { IconChevronDown, IconHistory, IconPlayerStop } from "@tabler/icons-react";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import { formatRelative } from "@/lib/i18n/formats";
 import type {
   EnvironmentSetupRevision,
@@ -13,6 +14,10 @@ import type {
 } from "@/lib/api/domains/environment-setup-api";
 import type { SetupStage } from "@/components/task/environment-setup/setup-stage-progress";
 import { SetupStageProgress } from "@/components/task/environment-setup/setup-stage-progress";
+
+const MUTED_TEXT_CLASS = "text-muted-foreground";
+const HELP_TEXT_CLASS = "text-xs text-muted-foreground";
+const SETUP_ACTION_CLASS = settingsActionClassName("cursor-pointer");
 
 export function OnboardingSteps() {
   const { t } = useTranslation();
@@ -34,7 +39,7 @@ export function OnboardingSteps() {
     },
   ];
   return (
-    <div className="flex min-w-0 flex-col gap-3 rounded-md border border-border/70 p-3 sm:flex-row sm:gap-6">
+    <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:gap-6">
       {steps.map((step) => (
         <div key={step.number} className="flex min-w-0 gap-2">
           <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-medium">
@@ -50,10 +55,10 @@ export function OnboardingSteps() {
   );
 }
 
-function OpenSetupTaskButton({ taskId }: { taskId: string }) {
+function OpenSetupTaskButton({ taskId, quiet = false }: { taskId: string; quiet?: boolean }) {
   const { t } = useTranslation();
   return (
-    <Button asChild size="sm" variant="outline" className="cursor-pointer max-md:min-h-11">
+    <Button asChild variant={quiet ? "ghost" : "outline"} className={SETUP_ACTION_CLASS}>
       <Link href={linkToTask(taskId)} data-testid="environment-setup-open-run-task">
         {t("executors:environmentSetupOpenSetupTask")}
       </Link>
@@ -92,9 +97,8 @@ export function ActiveRunNotice({
         <OpenSetupTaskButton taskId={run.task_id} />
         <Button
           type="button"
-          size="sm"
           variant="outline"
-          className="cursor-pointer max-md:min-h-11"
+          className={SETUP_ACTION_CLASS}
           disabled={cancelling}
           onClick={() => onCancel(run.id)}
         >
@@ -106,55 +110,82 @@ export function ActiveRunNotice({
   );
 }
 
-export function SetupRunIssueNotice({
-  run,
-  mode,
-  busy,
-  onRetry,
-}: {
+const RUN_NOTICE_CLASS = "space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4 text-xs";
+
+type SetupRunIssueProps = {
   run: EnvironmentSetupRun;
-  mode: "launch" | "cleanup";
   busy: boolean;
   onRetry: (runId: string) => void;
-}) {
+};
+
+export function SetupRunLaunchIssue({
+  run,
+  busy,
+  onRetry,
+  onManual,
+}: SetupRunIssueProps & { onManual?: () => void }) {
   const { t } = useTranslation();
-  const launchFailed = mode === "launch" && run.status === "failed";
-  const cleanupFailed = mode === "cleanup" && Boolean(run.cleanup_error);
-  if (!launchFailed && !cleanupFailed) return null;
+  if (run.status !== "failed") return null;
   return (
-    <div
-      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-2.5 text-xs"
-      role="alert"
-      data-testid={
-        launchFailed ? "environment-setup-run-launch-error" : "environment-setup-run-cleanup-error"
-      }
-    >
-      <p className="min-w-0 flex-1 basis-60 break-words text-destructive">
-        {launchFailed
-          ? t("executors:environmentSetupRunLaunchFailed", { message: run.error_message ?? "" })
-          : t("executors:environmentSetupRunCleanupFailed")}
-      </p>
+    <div className={RUN_NOTICE_CLASS} role="alert" data-testid="environment-setup-run-launch-error">
+      <div>
+        <p className="text-sm font-medium">{t("executors:environmentSetupLastRunFailed")}</p>
+        <p className={MUTED_TEXT_CLASS}>
+          {t("executors:environmentSetupLastRunFailedDescription")}
+        </p>
+      </div>
+      {run.error_message && (
+        <pre className="max-h-48 overflow-auto rounded-md border bg-background p-3 font-mono text-[11px] leading-5 whitespace-pre-wrap break-words">
+          {run.error_message}
+        </pre>
+      )}
       <div className="flex flex-wrap gap-2">
-        {launchFailed && run.task_id && <OpenSetupTaskButton taskId={run.task_id} />}
         <Button
           type="button"
-          size="sm"
-          variant="outline"
-          className="cursor-pointer max-md:min-h-11"
+          className={SETUP_ACTION_CLASS}
           disabled={busy}
           onClick={() => onRetry(run.id)}
-          data-testid={
-            launchFailed ? "environment-setup-run-retry" : "environment-setup-run-retry-cleanup"
-          }
+          data-testid="environment-setup-run-retry"
         >
-          <IconRefresh className="mr-1 size-3.5" />
-          {t(
-            launchFailed
-              ? "executors:environmentSetupRetryRun"
-              : "executors:environmentSetupRetryRunCleanup",
-          )}
+          {t("executors:environmentSetupSetUpWithAgent")}
         </Button>
+        {onManual && (
+          <Button
+            type="button"
+            variant="outline"
+            className={SETUP_ACTION_CLASS}
+            onClick={onManual}
+            data-testid="environment-setup-write-manually"
+          >
+            {t("executors:environmentSetupWriteManually")}
+          </Button>
+        )}
+        {run.task_id && <OpenSetupTaskButton taskId={run.task_id} quiet />}
       </div>
+    </div>
+  );
+}
+
+export function SetupRunCleanupIssue({ run, busy, onRetry }: SetupRunIssueProps) {
+  const { t } = useTranslation();
+  if (!run.cleanup_error) return null;
+  return (
+    <div
+      className={RUN_NOTICE_CLASS}
+      role="alert"
+      data-testid="environment-setup-run-cleanup-error"
+    >
+      <p className="text-sm font-medium">{t("executors:environmentSetupRunCleanupFailed")}</p>
+      <Button
+        type="button"
+        variant="outline"
+        className={SETUP_ACTION_CLASS}
+        disabled={busy}
+        onClick={() => onRetry(run.id)}
+        data-testid="environment-setup-run-retry-cleanup"
+      >
+        {t("executors:environmentSetupRetryRunCleanup")}
+      </Button>
     </div>
   );
 }
@@ -173,7 +204,7 @@ export function HistoryPanel({
   const { t } = useTranslation();
   if (revisions.length === 0) {
     return (
-      <p className="text-xs text-muted-foreground" data-testid="environment-setup-history-empty">
+      <p className={HELP_TEXT_CLASS} data-testid="environment-setup-history-empty">
         {t("executors:environmentSetupNoHistory")}
       </p>
     );
@@ -206,9 +237,8 @@ export function HistoryPanel({
           {revision.status !== "checking" && (
             <Button
               type="button"
-              size="sm"
               variant="outline"
-              className="cursor-pointer max-md:min-h-11"
+              className={SETUP_ACTION_CLASS}
               disabled={busy || startBlocked}
               onClick={() => onStartFrom(revision.id)}
               data-testid={`environment-setup-history-start-${revision.id}`}
@@ -248,9 +278,8 @@ export function SectionStageRow({
         {showStop && (
           <Button
             type="button"
-            size="sm"
             variant="outline"
-            className="cursor-pointer max-md:min-h-11"
+            className={SETUP_ACTION_CLASS}
             disabled={stopDisabled}
             onClick={onStop}
             data-testid="environment-setup-stop-run"
@@ -284,8 +313,7 @@ export function UntouchedHistory({
       <Button
         type="button"
         variant="ghost"
-        size="sm"
-        className="cursor-pointer max-md:min-h-11"
+        className={SETUP_ACTION_CLASS}
         onClick={onToggle}
         aria-expanded={historyOpen}
         data-testid="environment-setup-history-toggle"

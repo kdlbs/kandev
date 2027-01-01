@@ -71,12 +71,13 @@ func TestKubernetesBootstrapReportsShallowHistoryWarning(t *testing.T) {
 	require.NoError(t, err)
 	reportPortableConfigWarnings(req.OnProgress, []PortableConfigWarning{{SourcePath: "fixture", Reason: "updated warning"}})
 	steps := recorder.Steps()
-	require.Len(t, steps, 3)
+	require.Len(t, steps, 4)
 	require.Equal(t, "Validate Kubernetes executor configuration", steps[0].Name)
 	require.Equal(t, "fixture: updated warning", steps[1].Warning)
-	require.Equal(t, PrepareStepCompleted, steps[2].Status)
-	require.Equal(t, expectedHistoryWarning, steps[2].Warning)
-	require.Empty(t, steps[2].Output)
+	require.Equal(t, PrepareStepKindPrepareScript, steps[2].Kind)
+	require.Equal(t, PrepareStepCompleted, steps[3].Status)
+	require.Equal(t, expectedHistoryWarning, steps[3].Warning)
+	require.Empty(t, steps[3].Output)
 	last := execs.requests[len(execs.requests)-1].request
 	require.Contains(t, strings.Join(last.Command, " "), kubernetesStartPath)
 }

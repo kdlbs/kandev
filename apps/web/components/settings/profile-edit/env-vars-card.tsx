@@ -157,6 +157,7 @@ function EnvVarRowComponent({
   onUpdate,
   onRemove,
   baselineRow,
+  invalidName = false,
 }: {
   row: EnvVarRow;
   index: number;
@@ -164,6 +165,7 @@ function EnvVarRowComponent({
   onUpdate: (index: number, field: keyof EnvVarRow, val: string) => void;
   onRemove: (index: number) => void;
   baselineRow?: EnvVarRow;
+  invalidName?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -177,9 +179,11 @@ function EnvVarRowComponent({
         value={row.key}
         onChange={(e) => onUpdate(index, "key", e.target.value)}
         placeholder="KEY"
-        className="col-start-1 row-start-1 min-w-0 font-mono text-xs md:flex-[2]"
+        className={`col-start-1 row-start-1 min-w-0 font-mono text-xs md:flex-[2] ${invalidName ? "border-destructive" : ""}`}
         aria-label={t("executors:key")}
         data-settings-dirty={!baselineRow || row.key !== baselineRow.key}
+        aria-invalid={invalidName}
+        data-env-var-name-invalid={invalidName ? "true" : undefined}
       />
       <Select value={row.mode} onValueChange={(v) => onUpdate(index, "mode", v)}>
         <SelectTrigger
@@ -219,6 +223,10 @@ function EnvVarRowComponent({
       </Button>
     </li>
   );
+}
+
+function baselineRowFor(row: EnvVarRow, index: number, baselineRows?: EnvVarRow[]) {
+  return baselineRows?.find((baseline) => baseline.key === row.key.trim()) ?? baselineRows?.[index];
 }
 
 function DraftValueInput({
@@ -283,12 +291,16 @@ function DraftValueInput({
   );
 }
 
-function EnvVarAddForm({
+export function EnvVarAddForm({
   onAdd,
   secrets,
+  onCancel,
+  autoFocus = false,
 }: {
   onAdd: (row: EnvVarRow) => void;
   secrets: SecretListItem[];
+  onCancel?: () => void;
+  autoFocus?: boolean;
 }) {
   const { t } = useTranslation();
   const uid = useId();
@@ -328,6 +340,7 @@ function EnvVarAddForm({
           onChange={(e) => setDraft((d) => ({ ...d, key: e.target.value }))}
           placeholder="KEY"
           className="font-mono text-xs"
+          autoFocus={autoFocus}
           data-testid="env-var-new-key-input"
           onKeyDown={onEnter}
         />
@@ -364,23 +377,51 @@ function EnvVarAddForm({
           setDraft={setDraft}
         />
       </div>
+      <EnvVarAddActions disabled={isAddDisabled} onAdd={commit} onCancel={onCancel} />
+    </div>
+  );
+}
+
+function EnvVarAddActions({
+  disabled,
+  onAdd,
+  onCancel,
+}: {
+  disabled: boolean;
+  onAdd: () => void;
+  onCancel?: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
       <Button
         type="button"
         variant="outline"
         size="sm"
-        onClick={commit}
-        disabled={isAddDisabled}
+        onClick={onAdd}
+        disabled={disabled}
         className={settingsActionClassName("cursor-pointer")}
         data-testid="env-var-add-button"
       >
         <IconPlus className="h-3.5 w-3.5 mr-1" />
         {t("executors:add")}
       </Button>
-    </div>
+      {onCancel && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onCancel}
+          className={settingsActionClassName("cursor-pointer")}
+        >
+          {t("common:cancel")}
+        </Button>
+      )}
+    </>
   );
 }
 
-type EnvVarsFieldProps = {
+export type EnvVarsFieldProps = {
   rows: EnvVarRow[];
   baselineRows?: EnvVarRow[];
   secrets: SecretListItem[];
@@ -388,16 +429,42 @@ type EnvVarsFieldProps = {
   onUpdate: (index: number, field: keyof EnvVarRow, val: string) => void;
   onRemove: (index: number) => void;
   discoveryTargetId?: string;
+  invalidRowIndex?: number;
+  rowIndexes?: number[];
 };
 
-function EnvVarsFieldBody({
+export function EnvVarRowList({
   rows,
   baselineRows,
   secrets,
-  onAdd,
   onUpdate,
   onRemove,
-}: EnvVarsFieldProps) {
+  invalidRowIndex,
+  rowIndexes,
+}: Omit<EnvVarsFieldProps, "onAdd" | "discoveryTargetId">) {
+  return (
+    <ul className="space-y-2" data-testid="env-vars-list">
+      {rows.map((row, idx) => {
+        const sourceIndex = rowIndexes?.[idx] ?? idx;
+        return (
+          <EnvVarRowComponent
+            key={sourceIndex}
+            row={row}
+            baselineRow={baselineRowFor(row, idx, baselineRows)}
+            invalidName={invalidRowIndex === sourceIndex}
+            index={sourceIndex}
+            secrets={secrets}
+            onUpdate={onUpdate}
+            onRemove={onRemove}
+          />
+        );
+      })}
+    </ul>
+  );
+}
+
+function EnvVarsFieldBody(props: EnvVarsFieldProps) {
+  const { rows, secrets, onAdd } = props;
   const { t } = useTranslation();
   return (
     <div className="space-y-3" data-testid="env-vars-field">
@@ -406,19 +473,7 @@ function EnvVarsFieldBody({
           {t("executors:noEnvironmentVariablesConfiguredAddOne")}
         </p>
       ) : (
-        <ul className="space-y-2" data-testid="env-vars-list">
-          {rows.map((row, idx) => (
-            <EnvVarRowComponent
-              key={idx}
-              row={row}
-              baselineRow={baselineRows?.[idx]}
-              index={idx}
-              secrets={secrets}
-              onUpdate={onUpdate}
-              onRemove={onRemove}
-            />
-          ))}
-        </ul>
+        <EnvVarRowList {...props} />
       )}
       <EnvVarAddForm onAdd={onAdd} secrets={secrets} />
     </div>
@@ -452,7 +507,7 @@ export function EnvVarsCard(props: EnvVarsFieldProps) {
   const { t } = useTranslation();
   const isDirty =
     props.baselineRows !== undefined &&
-    JSON.stringify(rowsToEnvVars(props.rows)) !== JSON.stringify(rowsToEnvVars(props.baselineRows));
+    !sameEnvVars(rowsToEnvVars(props.rows), rowsToEnvVars(props.baselineRows));
   return (
     <SettingsCard
       isDirty={isDirty}
@@ -475,4 +530,9 @@ export function EnvVarsCard(props: EnvVarsFieldProps) {
       </CardContent>
     </SettingsCard>
   );
+}
+
+export function sameEnvVars(left: ProfileEnvVar[], right: ProfileEnvVar[]): boolean {
+  const normalize = (rows: ProfileEnvVar[]) => [...rows].sort((a, b) => a.key.localeCompare(b.key));
+  return JSON.stringify(normalize(left)) === JSON.stringify(normalize(right));
 }

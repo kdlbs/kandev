@@ -185,6 +185,18 @@ func (s *Service) handleAgentSubscriptionMessageAdded(ctx context.Context, event
 	if !decodeAgentSubscriptionEvent(event, &payload) {
 		return nil
 	}
+	taskID, _ := payload["task_id"].(string)
+	sessionID, _ := payload["session_id"].(string)
+	if authorType, _ := payload["author_type"].(string); authorType == string(models.MessageAuthorUser) {
+		metadata, _ := payload["metadata"].(map[string]interface{})
+		senderSessionID, _ := metadata["sender_session_id"].(string)
+		if senderSessionID == "" {
+			if models.IsDirectUserInputMessage(models.MessageAuthorType(authorType), metadata) {
+				s.resetWorkflowEarlyStop(ctx, sessionID)
+			}
+			s.onAgentSubscriptionSignal(ctx, taskID, sessionID)
+		}
+	}
 	taskID, sessionID, pendingID, ok := occurrence.ClarificationNotification(payload)
 	if !ok {
 		return nil
@@ -462,11 +474,19 @@ func (s *Service) handleAgentSubscriptionChanged(ctx context.Context, event *bus
 }
 
 func (s *Service) onAgentSubscriptionSignal(ctx context.Context, taskID, sessionID string) {
+	if taskID == "" && sessionID != "" {
+		if session, err := s.repo.GetTaskSession(ctx, sessionID); err == nil && session != nil {
+			taskID = session.TaskID
+		}
+	}
 	if taskID != "" && sessionID != "" {
 		if err := s.evaluateAgentSubscriptionSession(ctx, taskID, sessionID); err != nil {
 			s.logger.Warn("agent subscription session evaluation failed",
 				zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(err))
 		}
+	}
+	if taskID != "" {
+		s.evaluateWorkflowEarlyStopsForTask(ctx, taskID)
 	}
 	store, err := s.agentSubscriptionRepository()
 	if err != nil {
@@ -555,6 +575,11 @@ func (s *Service) recordAgentSubscriptionEventForTargets(
 		}
 		for _, subscription := range rows {
 			if !containsAgentSubscriptionEvent(subscription.Events, event) {
+				continue
+			}
+			if target.kind == models.AgentSubscriptionTargetTask &&
+				subscription.SubscriberTaskID == taskID &&
+				subscription.SubscriberSessionID == sessionID {
 				continue
 			}
 			if err := s.recordAndDeliverAgentSubscriptionOccurrence(

@@ -48,7 +48,7 @@ it("identifies FilePreview with a workspace-relative image path and repo guidanc
   const description = createRichOutputDescription(createRichOutputToolSchema());
 
   expect(description).toContain(
-    "FilePreview workspace-relative; multi-repo: set repo, path relative to it.",
+    "FilePreview: cwd or .kandev-artifacts/; multi-repo: set repo, except artifacts.",
   );
   expect(description).toContain("Callout{kind,title?,text}.");
   expect(Array.from(description).length).toBeLessThanOrEqual(650);

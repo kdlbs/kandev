@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  SEGMENTED_FRAME_CLASS,
+  SEGMENT_FACE_CLASS,
+  SEGMENT_SELECTED_CLASS,
+} from "@/components/settings/settings-segmented-control";
 import { cn } from "@/lib/utils";
 
 export type SetupScriptTab = { value: string; label: string };
@@ -22,26 +27,43 @@ export function SetupScriptTabs({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-wrap items-end gap-x-2 border-b border-border/70 sm:flex-nowrap">
-      <div role="tablist" className="flex min-w-0 flex-1 gap-1 overflow-x-auto" aria-label={label}>
-        {tabs.map((tab) => (
-          <button
-            key={tab.value}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab.value}
-            className={cn(
-              "min-h-8 max-w-48 shrink-0 cursor-pointer truncate rounded-t-md px-3 text-xs max-md:min-h-11",
-              activeTab === tab.value
-                ? "bg-muted font-medium text-foreground"
-                : "text-muted-foreground hover:bg-muted/50",
-            )}
-            onClick={() => onSelect(tab.value)}
-            data-testid={`${testIdPrefix}-${tab.value}`}
-          >
-            {tab.label}
-          </button>
-        ))}
+    <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
+      <div className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div
+          role="tablist"
+          className={cn(
+            SEGMENTED_FRAME_CLASS,
+            "flex h-8 w-max max-md:h-11 [@media(pointer:coarse)]:h-11",
+          )}
+          aria-label={label}
+        >
+          {tabs.map((tab) => (
+            <button
+              key={tab.value}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.value}
+              className={cn(
+                "flex shrink-0 cursor-pointer items-center rounded-md text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                activeTab === tab.value
+                  ? "font-medium text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+              onClick={() => onSelect(tab.value)}
+              data-testid={`${testIdPrefix}-${tab.value}`}
+            >
+              <span
+                className={cn(
+                  SEGMENT_FACE_CLASS,
+                  "h-[26px] max-w-48",
+                  activeTab === tab.value && SEGMENT_SELECTED_CLASS,
+                )}
+              >
+                <span className="truncate">{tab.label}</span>
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
       {children}
     </div>

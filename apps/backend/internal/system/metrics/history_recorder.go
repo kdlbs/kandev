@@ -27,6 +27,7 @@ type HistorySample struct {
 }
 
 // ResourceHistory is the retained window sent once when interest is added.
+// IntervalSeconds is the widest expected spacing between its samples.
 type ResourceHistory struct {
 	SessionID       string          `json:"session_id,omitempty"`
 	ExecutionID     string          `json:"execution_id,omitempty"`
@@ -50,7 +51,8 @@ type historyKey struct {
 type historySource struct {
 	sessionID       string
 	executionID     string
-	intervalSeconds float64
+	intervalSeconds float64 // slowest sampling interval in the window
+	intervalSlot    uint32  // slot that last used intervalSeconds
 	ring            [HistorySlotCount]historySlot
 	lastUsed        uint64
 }
@@ -87,7 +89,7 @@ func (r *HistoryRecorder) RecordHost(at time.Time, cpu, memory, read, write *flo
 	}
 	r.order++
 	r.host.lastUsed = r.order
-	recordHistoryInterval(r.host, intervalSeconds)
+	recordHistoryInterval(r.host, at, intervalSeconds)
 	recordHistorySlot(r.host, at, cpu, memory, read, write)
 	r.pruneLocked(r.sampleTime(time.Time{}))
 }
@@ -109,7 +111,7 @@ func (r *HistoryRecorder) RecordSession(sessionID, executionID string, at time.T
 	}
 	r.order++
 	source.lastUsed = r.order
-	recordHistoryInterval(source, intervalSeconds)
+	recordHistoryInterval(source, at, intervalSeconds)
 	r.latest[sessionID] = key
 	recordHistorySlot(source, at, totals.CPUCores, float64Pointer(totals.MemoryBytes), totals.ReadBytesPerSecond, totals.WriteBytesPerSecond)
 	r.pruneLocked(r.sampleTime(time.Time{}))
@@ -221,9 +223,17 @@ func (r *HistoryRecorder) sampleTime(at time.Time) time.Time {
 	return r.now()
 }
 
-func recordHistoryInterval(source *historySource, intervalSeconds float64) {
-	if intervalSeconds > 0 && !math.IsNaN(intervalSeconds) && !math.IsInf(intervalSeconds, 0) {
+// recordHistoryInterval keeps the slowest interval still covered by the window,
+// so readers do not mistake samples taken before a speed-up for gaps.
+func recordHistoryInterval(source *historySource, at time.Time, intervalSeconds float64) {
+	if intervalSeconds <= 0 || math.IsNaN(intervalSeconds) || math.IsInf(intervalSeconds, 0) {
+		return
+	}
+	slot := historySlotFor(at)
+	expired := slot >= source.intervalSlot+HistorySlotCount
+	if intervalSeconds >= source.intervalSeconds || expired {
 		source.intervalSeconds = intervalSeconds
+		source.intervalSlot = slot
 	}
 }
 
@@ -359,10 +369,8 @@ func historyFromSource(source *historySource, now time.Time) ResourceHistory {
 			Write:  historyFloatPointer(slot.Write),
 		})
 	}
-	interval := source.intervalSeconds
-	if interval <= 0 || math.IsNaN(interval) || math.IsInf(interval, 0) {
-		interval = HistoryIntervalSeconds
-	}
+	// Retained samples are never closer together than one slot.
+	interval := math.Max(source.intervalSeconds, HistorySlotSeconds)
 	return ResourceHistory{
 		SessionID:       source.sessionID,
 		ExecutionID:     source.executionID,

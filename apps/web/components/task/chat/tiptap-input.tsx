@@ -59,6 +59,7 @@ type TipTapInputProps = {
   onChange: (value: string) => void;
   onComposerMounted?: () => void;
   onSubmit?: () => void;
+  onSendNow?: () => void;
   onEscape?: (event: React.KeyboardEvent<HTMLElement>) => void;
   shouldHandleEscape?: (event: KeyboardEvent) => boolean;
   placeholder?: string;
@@ -462,6 +463,7 @@ export const TipTapInput = forwardRef<TipTapInputHandle, TipTapInputProps>(funct
     onChange,
     onComposerMounted,
     onSubmit,
+    onSendNow,
     onEscape,
     shouldHandleEscape,
     placeholder = "",
@@ -503,6 +505,7 @@ export const TipTapInput = forwardRef<TipTapInputHandle, TipTapInputProps>(funct
     value,
     onChange,
     onSubmit,
+    onSendNow,
     placeholder,
     disabled,
     className,

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import {
@@ -8,6 +9,7 @@ import {
 } from "../../helpers/llm-proxy-catalog";
 import {
   MOCK_CODEX_CONFIG_BUNDLE_ID,
+  exposeAvailableConfigBundle,
   portableConfigInfo,
   portableConfigSection,
   selectedBundleIds,
@@ -15,8 +17,19 @@ import {
 } from "./executor-agent-config-helpers";
 
 const MODE_GROUP = "Authentication mode";
+const EDIT_MODE_GROUP = "Sign-in method";
 const MANAGED_MODE = "Kandev managed";
 const EXECUTOR_MODE = "Use remote host credentials";
+const EDIT_EXECUTOR_MODE = "Already on host";
+
+async function openCredentialsTab(page: Page) {
+  await page.getByRole("tab", { name: "Credentials" }).click();
+}
+
+async function addMockCodexAgent(page: Page) {
+  await page.getByTestId("profile-add-agent").click();
+  await page.getByRole("option", { name: /Mock Codex/ }).click();
+}
 
 test.describe("portable agent configuration settings", () => {
   test("saves configuration independently from authentication and reloads it", async ({
@@ -37,6 +50,7 @@ test.describe("portable agent configuration settings", () => {
         (bundle) => bundle.id === MOCK_CODEX_CONFIG_BUNDLE_ID && bundle.agent_id === "codex-acp",
       ),
     ).toBe(true);
+    await exposeAvailableConfigBundle(testPage, catalog.bundles, MOCK_CODEX_CONFIG_BUNDLE_ID);
 
     const executor = await apiClient.createExecutor("E2E portable config executor", "local_docker");
     const profile = await apiClient.createExecutorProfile(executor.id, {
@@ -49,10 +63,11 @@ test.describe("portable agent configuration settings", () => {
 
     try {
       await testPage.goto(`/settings/executors/${profile.id}`);
+      await openCredentialsTab(testPage);
+      await addMockCodexAgent(testPage);
 
       const agentTrigger = testPage.getByRole("button", { name: /Mock Codex/ });
       await expect(agentTrigger).toBeVisible();
-      await agentTrigger.click();
 
       const section = portableConfigSection(testPage, "codex-acp");
       await expect(section).toBeVisible();
@@ -88,6 +103,7 @@ test.describe("portable agent configuration settings", () => {
       expect(JSON.parse(saved.config?.remote_credentials ?? "[]").length).toBeGreaterThan(0);
 
       await testPage.reload();
+      await openCredentialsTab(testPage);
       await testPage.getByRole("button", { name: /Mock Codex/ }).click();
       await expect(section).toBeVisible();
       await expect(
@@ -115,20 +131,21 @@ test.describe("remote credentials authentication mode", () => {
 
     try {
       await testPage.goto(`/settings/executors/${profile.id}`);
-      const group = testPage.getByRole("radiogroup", { name: MODE_GROUP });
+      await openCredentialsTab(testPage);
+      const group = testPage.getByRole("radiogroup", { name: EDIT_MODE_GROUP });
       await expect(group).toBeVisible();
       await expect(testPage.getByRole("radio", { name: MANAGED_MODE })).toHaveAttribute(
         "aria-checked",
         "false",
       );
-      await expect(testPage.getByRole("radio", { name: EXECUTOR_MODE })).toHaveAttribute(
+      await expect(testPage.getByRole("radio", { name: EDIT_EXECUTOR_MODE })).toHaveAttribute(
         "aria-checked",
         "false",
       );
 
-      await expect(testPage.getByRole("radio", { name: EXECUTOR_MODE })).toBeEnabled();
-      await testPage.getByRole("radio", { name: EXECUTOR_MODE }).press("Space");
-      await expect(testPage.getByRole("radio", { name: EXECUTOR_MODE })).toHaveAttribute(
+      await expect(testPage.getByRole("radio", { name: EDIT_EXECUTOR_MODE })).toBeEnabled();
+      await testPage.getByRole("radio", { name: EDIT_EXECUTOR_MODE }).press("Space");
+      await expect(testPage.getByRole("radio", { name: EDIT_EXECUTOR_MODE })).toHaveAttribute(
         "aria-checked",
         "true",
       );
@@ -138,7 +155,7 @@ test.describe("remote credentials authentication mode", () => {
 
       const floatingSave = testPage.getByTestId("settings-floating-save");
       await floatingSave.getByRole("button", { name: "Reset" }).click();
-      await expect(testPage.getByRole("radio", { name: EXECUTOR_MODE })).toHaveAttribute(
+      await expect(testPage.getByRole("radio", { name: EDIT_EXECUTOR_MODE })).toHaveAttribute(
         "aria-checked",
         "false",
       );
@@ -146,6 +163,7 @@ test.describe("remote credentials authentication mode", () => {
         testPage.getByRole("status").filter({ hasText: "Kandev managed is the default" }),
       ).toBeVisible();
 
+      await testPage.getByRole("tab", { name: "General" }).click();
       await testPage.locator("#profile-name").fill("E2E auth mode legacy renamed");
       const saveResponse = waitForHttp(
         testPage,
@@ -184,18 +202,19 @@ test.describe("remote credentials authentication mode", () => {
 
     try {
       await testPage.goto(`/settings/executors/${profile.id}`);
-      await expect(testPage.getByRole("radiogroup", { name: MODE_GROUP })).toBeVisible();
-      await testPage.getByRole("button", { name: /Mock Codex/ }).click();
+      await openCredentialsTab(testPage);
+      await addMockCodexAgent(testPage);
+      await expect(testPage.getByRole("radiogroup", { name: EDIT_MODE_GROUP })).toBeVisible();
       const fileAuth = testPage.getByRole("checkbox", { name: "Copy auth files" }).first();
       const secretAuth = testPage.getByRole("checkbox", { name: "Provide secret" }).first();
       await expect(fileAuth).toBeVisible();
       await expect(secretAuth).toBeVisible();
 
-      await testPage.getByRole("radio", { name: EXECUTOR_MODE }).check();
+      await testPage.getByRole("radio", { name: EDIT_EXECUTOR_MODE }).check();
       await expect(
         testPage.getByRole("status").filter({ hasText: "Kandev reuses existing logins" }),
       ).toBeVisible();
-      await expect(testPage.getByText("Git Identity")).toBeVisible();
+      await expect(testPage.getByText("Commit identity")).toBeVisible();
       await expect(fileAuth).toHaveCount(0);
       await expect(secretAuth).toHaveCount(0);
 
@@ -214,12 +233,12 @@ test.describe("remote credentials authentication mode", () => {
         .toMatchObject({ auth_mode: "executor" });
 
       await testPage.reload();
-      await expect(testPage.getByRole("radio", { name: EXECUTOR_MODE })).toHaveAttribute(
+      await openCredentialsTab(testPage);
+      await expect(testPage.getByRole("radio", { name: EDIT_EXECUTOR_MODE })).toHaveAttribute(
         "aria-checked",
         "true",
       );
-      await expect(testPage.getByText("Git Identity")).toBeVisible();
-      await testPage.getByRole("button", { name: /Mock Codex/ }).click();
+      await expect(testPage.getByText("Commit identity")).toBeVisible();
       await expect(testPage.getByRole("checkbox", { name: "Copy auth files" })).toHaveCount(0);
       await expect(testPage.getByRole("checkbox", { name: "Provide secret" })).toHaveCount(0);
     } finally {
@@ -443,8 +462,9 @@ test.describe("LLM proxy bindings", () => {
 
     try {
       await testPage.goto(`/settings/executors/${profile.id}`);
+      await openCredentialsTab(testPage);
+      await addMockCodexAgent(testPage);
       await testPage.getByRole("radio", { name: MANAGED_MODE }).check();
-      await testPage.getByRole("button", { name: /Mock Codex/ }).click();
       await testPage.getByRole("button", { name: "Configure LLM proxy" }).click();
 
       const editor = testPage.getByTestId("llm-proxy-binding-editor");
@@ -478,12 +498,13 @@ test.describe("LLM proxy bindings", () => {
       });
 
       await testPage.reload();
+      await openCredentialsTab(testPage);
       await testPage.getByRole("button", { name: /Mock Codex/ }).click();
       await expect(
         testPage.getByTestId("llm-proxy-row-codex-acp").getByText("Configured", { exact: true }),
       ).toBeVisible();
 
-      await testPage.getByRole("radio", { name: EXECUTOR_MODE }).click();
+      await testPage.getByRole("radio", { name: EDIT_EXECUTOR_MODE }).press("Space");
       await expect(testPage.getByTestId("llm-proxy-conflict-confirmation")).toBeVisible();
       await testPage.getByTestId("llm-proxy-conflict-confirm").click();
       const clearResponse = waitForHttp(
@@ -588,6 +609,7 @@ test.describe("LLM proxy bindings", () => {
     );
     try {
       await testPage.goto(`/settings/executors/${profile.id}`);
+      await openCredentialsTab(testPage);
       await testPage.getByRole("radio", { name: MANAGED_MODE }).check();
       const notice = testPage
         .getByRole("alert")
@@ -620,8 +642,9 @@ test.describe("LLM proxy bindings", () => {
 
     try {
       await testPage.goto(`/settings/executors/${profile.id}`);
+      await openCredentialsTab(testPage);
+      await addMockCodexAgent(testPage);
       await testPage.getByRole("radio", { name: MANAGED_MODE }).check();
-      await testPage.getByRole("button", { name: /Mock Codex/ }).click();
       const row = testPage.getByTestId("llm-proxy-row-codex-acp");
       await expect(row).toContainText("unavailable until this agent adapter is qualified");
       await expect(row.getByRole("button", { name: "Configure LLM proxy" })).toHaveCount(0);

@@ -9,6 +9,7 @@ import { useKeyboardShortcut } from "@/hooks/use-keyboard-shortcut";
 import { useMessageHandler, buildTaskMentionsContext } from "@/hooks/use-message-handler";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { readProviderWait } from "@/lib/provider-wait";
+import { hasReplaceableTurn } from "@/hooks/domains/session/session-input-mode";
 import { useSessionRestarting } from "@/hooks/domains/session/use-session-restart";
 import { isSessionRestartPending } from "@/lib/session/session-restart-state";
 import { getShortcut } from "@/lib/keyboard/shortcut-overrides";
@@ -363,6 +364,9 @@ type ChatInputAreaProps = {
   onClarificationResolved: () => void;
   handleSubmit: (payload: ChatSubmitPayload) => ChatSubmitResult;
   handleCancelTurn: () => Promise<void>;
+  /** `handleSubmit` hands messages to the host's own pipeline, which cannot
+   *  replace a running turn. */
+  hostOwnsDelivery?: boolean;
   showRequestChangesTooltip: boolean;
   onRequestChangesTooltipDismiss?: () => void;
   panelState: ChatPanelState;
@@ -489,13 +493,27 @@ function blocksQueueAutoDelivery(
   );
 }
 
+/** Offers Send now under the rule of the queue rows: not while delivery is blocked. */
+function withSendNow(
+  props: ChatInputAreaProps,
+  derived: ReturnType<typeof useChatInputDerived>,
+  activeTurnId: string | null,
+) {
+  const canSendNow =
+    Boolean(activeTurnId) &&
+    !props.hostOwnsDelivery &&
+    !blocksQueueAutoDelivery(props.panelState, derived) &&
+    hasReplaceableTurn(props.panelState.session);
+  return { ...derived, composerProps: { ...derived.composerProps, canSendNow } };
+}
+
 function ChatInputAreaContents({
   props,
   derived,
   keyboardDocked,
 }: {
   props: ChatInputAreaProps;
-  derived: ReturnType<typeof useChatInputDerived>;
+  derived: ReturnType<typeof withSendNow>;
   keyboardDocked: boolean;
 }) {
   const {
@@ -513,21 +531,18 @@ function ChatInputAreaContents({
     showAgentStartHint = false,
   } = props;
   const { resolvedSessionId, taskId, isAgentBusy } = panelState;
+  const resolvedStatusTaskId = resolveStatusRowTaskId(taskId, statusTaskId);
   const disclosure = useComposerDisclosureContext();
   const { planActions, executor, composerProps } = derived;
   const { proceedStepName, proceed, isMoving } = planActions;
-  const disclosureRegionClassName = cn(
-    disclosure?.enabled && "px-2",
-    disclosure?.enabled && !keyboardDocked && "pb-2 pt-1",
+  const disclosureRegionClassName = getDisclosureRegionClassName(
+    Boolean(disclosure?.enabled),
+    keyboardDocked,
   );
   return (
     <>
       {disclosure?.enabled && (
-        <ComposerCIStatus
-          taskId={resolveStatusRowTaskId(taskId, statusTaskId)}
-          sessionId={resolvedSessionId}
-          standalone
-        />
+        <ComposerCIStatus taskId={resolvedStatusTaskId} sessionId={resolvedSessionId} standalone />
       )}
       <ComposerDisclosureRegion className={disclosureRegionClassName}>
         <ComposerStatusNotices
@@ -535,6 +550,7 @@ function ChatInputAreaContents({
           showAgentStartHint={showAgentStartHint}
           executorUnavailable={executor.unavailable}
           isRestarting={composerProps.isRestarting}
+          onSubmit={props.handleSubmit}
         />
         <QueueAffordance
           sessionId={resolvedSessionId}
@@ -544,7 +560,7 @@ function ChatInputAreaContents({
           renderStatusBar={(queueChip) => (
             <ChatStatusBar
               todoItems={panelState.todoItems}
-              taskId={resolveStatusRowTaskId(taskId, statusTaskId)}
+              taskId={resolvedStatusTaskId}
               sessionId={resolvedSessionId}
               detailActive={panelState.detailActive}
               sessionState={panelState.session?.state ?? null}
@@ -590,13 +606,22 @@ function ChatInputAreaContents({
   );
 }
 
+function getDisclosureRegionClassName(enabled: boolean, keyboardDocked: boolean): string {
+  return cn(enabled && "px-2", enabled && !keyboardDocked && "pb-2 pt-1");
+}
+
 export function ChatInputArea(props: ChatInputAreaProps) {
   const { panelState, surfaceClassName, keyboardDockedMaxHeight, keyboardBottomReservation } =
     props;
   const keyboardDockStyle = useMobileKeyboardDockStyle();
   const [inputAreaRef, inputAreaHeight] = useMeasuredHeight<HTMLDivElement>();
   const disclosure = useComposerDisclosureContext();
-  const derived = useChatInputDerived(props);
+  const activeTurnId = useAppStore((state) =>
+    props.panelState.session
+      ? (state.turns.activeBySession[props.panelState.session.id] ?? null)
+      : null,
+  );
+  const derived = withSendNow(props, useChatInputDerived(props), activeTurnId);
   const dockedLayout = resolveDockedChatInputLayout({
     dockStyle: keyboardDockStyle,
     taskId: panelState.taskId,

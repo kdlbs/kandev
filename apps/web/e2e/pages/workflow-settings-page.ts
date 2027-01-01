@@ -9,6 +9,7 @@ export type StepOptionId =
   | "plan-mode"
   | "clean-context"
   | "agent-overrides"
+  | "continue-after-early-stop"
   | "continue-after-cancel"
   | "block-manual-moves"
   | "complete-task"

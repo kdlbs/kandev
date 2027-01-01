@@ -112,7 +112,7 @@ it("records accepted machine samples without retaining rejected frames", () => {
 
 afterEach(() => setWebSocketClient(null));
 
-it("seeds host and demanded session history only for an authorized viewer", () => {
+it("forgets released session history and restores it from a new reply", () => {
   const store = createAppStore();
   const handlers = registerSystemEventsHandlers(store);
   handlers["system.metrics.history"]?.({
@@ -128,8 +128,9 @@ it("seeds host and demanded session history only for an authorized viewer", () =
   });
   expect(getMetricsHistory(store).series(null, "cpu", 10_000, 60_000, 100)).toHaveLength(2);
 
+  const demanded = new Set(["s1"]);
   setWebSocketClient({
-    resources: { has: (sessionId: string) => sessionId === "s1" },
+    resources: { has: (sessionId: string) => demanded.has(sessionId) },
   } as never);
   handlers["system.resources.history"]?.({
     type: "notification",
@@ -157,6 +158,35 @@ it("seeds host and demanded session history only for an authorized viewer", () =
   expect(
     getMetricsHistory(store).series(sessionHistoryKey("s2", "exec-2"), "cpu", 5_000, 60_000, 30),
   ).toEqual([]);
+
+  demanded.delete("s1");
+  handlers["system.resources.released"]?.({
+    type: "notification",
+    action: "system.resources.released",
+    payload: { session_ids: ["s1"] },
+  });
+  expect(
+    getMetricsHistory(store).series(sessionHistoryKey("s1", "exec-1"), "cpu", 5_000, 60_000, 30),
+  ).toEqual([]);
+
+  demanded.add("s1");
+  handlers["system.resources.history"]?.({
+    type: "notification",
+    action: "system.resources.history",
+    payload: {
+      histories: [
+        {
+          session_id: "s1",
+          execution_id: "exec-1",
+          interval_seconds: 5,
+          samples: [{ time: 10_000, cpu: 1.5, memory: 1500 }],
+        },
+      ],
+    },
+  });
+  expect(
+    getMetricsHistory(store).series(sessionHistoryKey("s1", "exec-1"), "cpu", 10_000, 60_000, 30),
+  ).toEqual([{ time: 10_000, value: 1.5 }]);
 
   store.getState().clearAuthenticated();
   handlers["system.metrics.history"]?.({

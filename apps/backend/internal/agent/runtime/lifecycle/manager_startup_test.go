@@ -14,6 +14,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/runtime/activity"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -133,6 +134,40 @@ func TestStartAgentProcessFailureAbortsInitialPromptDispatchHold(t *testing.T) {
 	}
 	if !failureCalled {
 		t.Fatal("initial prompt failure callback was not called when agent startup failed")
+	}
+}
+
+func TestInitialPromptEnvironmentFailureContextIsScopedToFreshCapableSession(t *testing.T) {
+	code := 7
+	profile := mcpprofile.New(mcpprofile.SurfaceKanbanTask, []mcpprofile.Capability{mcpprofile.CapabilityEnvironmentSetup}, nil)
+	execution := &AgentExecution{
+		McpProfile: &profile,
+		PrepareResult: &EnvPrepareResult{Steps: []PrepareStep{{
+			Name:                         "Repository setup",
+			Kind:                         "environment_setup",
+			EnvironmentSetupKind:         EnvironmentSetupStepKindRepository,
+			EnvironmentSetupRepositoryID: "repo-1",
+			Warning:                      "Repository setup failed",
+			ExitCode:                     &code,
+			Output:                       "install failed",
+		}}},
+	}
+	prompt := initialPromptWithEnvironmentFailure(execution, "Do the task")
+	if !strings.Contains(prompt, "1 failed step") || !strings.Contains(prompt, "repo-1") || !strings.Contains(prompt, "exit status 7") {
+		t.Fatalf("initial prompt omitted prepare failure context: %s", prompt)
+	}
+
+	execution.isResumedSession = true
+	if got := initialPromptWithEnvironmentFailure(execution, "Do the task"); strings.Contains(got, "Environment script failures") {
+		t.Fatalf("resumed session received failure context: %s", got)
+	}
+
+	execution.isResumedSession = false
+	profileWithoutCapability := mcpprofile.New(mcpprofile.SurfaceKanbanTask, nil, nil)
+	execution.McpProfile = &profileWithoutCapability
+	withoutCapability := initialPromptWithEnvironmentFailure(execution, "Do the task")
+	if strings.Contains(withoutCapability, "get_environment_setup_kandev") || strings.Contains(withoutCapability, "propose_environment_setup_kandev") {
+		t.Fatalf("session without setup capability received tool names: %s", withoutCapability)
 	}
 }
 
