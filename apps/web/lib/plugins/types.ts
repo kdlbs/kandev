@@ -9,6 +9,7 @@ import type { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint"
 import type { AppState } from "@/lib/state/store";
 import type * as PluginSDK from "@kdlbs/plugin-sdk";
 import type { PluginUIApi } from "@kdlbs/plugin-sdk";
+import type { CardV1Api } from "./card-host";
 export type {
   PluginActionElement,
   PluginActionEvent,
@@ -493,6 +494,8 @@ export type PluginHostApi = PluginSDK.PluginHostApi & {
   store: Pick<StoreApi<AppState>, "getState" | "setState" | "subscribe">;
   /** Concrete Kandev components backing the SDK's curated structural UI map. */
   ui: PluginUIApi & Record<string, unknown>;
+  /** Card-only state and task helpers. Absent for installed plugins. */
+  cardV1?: CardV1Api;
   useResponsiveBreakpoint: typeof useResponsiveBreakpoint;
 };
 

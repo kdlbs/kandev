@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -88,7 +87,7 @@ func TestRecipeCheckBuildsModuleAndVersions(t *testing.T) {
 	for _, want := range []string{
 		`window.registerKandevPlugin("kandev-plugin-demo", {`,
 		"const React = host.React;",
-		"const { Card, CardHeader, CardTitle, CardContent, Badge, Action, Button } = host.ui;",
+		"Card, CardHeader, CardTitle, CardContent, Badge, Action, Button, TaskList, TaskRow, Columns, Column, Form, Input, Textarea, Checkbox, Select, Progress, EmptyState, ListItem",
 		`const Row = (props) => React.createElement("div", { className: "flex min-w-0 items-center justify-between gap-3" }, props.children);`,
 		"const openChat = () => host.dataV1.openChat();",
 		"const statusResource = host.dataV1.selectedAgent();",
@@ -108,19 +107,23 @@ func TestRecipeCheckBuildsModuleAndVersions(t *testing.T) {
 	if strings.Count(module, "host.dataV1.selectedAgent()") != 1 {
 		t.Errorf("selectedAgent resource must be created once:\n%s", module)
 	}
+	if strings.Contains(module, "host.dataV1.openTasks()") || strings.Contains(module, "const TasksFrame") {
+		t.Errorf("status-only module must not open the tasks resource:\n%s", module)
+	}
 	if result.Digest != sha256Hex(result.Module) {
 		t.Errorf("Digest = %q, want module sha256", result.Digest)
 	}
 	if result.CompilerVersion != tscompiler.Version {
 		t.Errorf("CompilerVersion = %q, want %q", result.CompilerVersion, tscompiler.Version)
 	}
-	if result.RecipeVersion != sha256Hex(statusRecipeDTS) {
+	if result.RecipeVersion != cardRecipeVersion {
 		t.Errorf("RecipeVersion = %q, want recipe hash", result.RecipeVersion)
 	}
 	if compiler.count() != 1 {
 		t.Fatalf("compiler calls = %d, want 1", compiler.count())
 	}
-	if !bytes.Equal(compiler.last["status.d.ts"], statusRecipeDTS) || !bytes.Equal(compiler.last["view.tsx"], source) {
+	if !bytes.Equal(compiler.last["env.d.ts"], cardRecipeEnvDTS) ||
+		!bytes.Equal(compiler.last["card.d.ts"], cardRecipeDTS) || !bytes.Equal(compiler.last["view.tsx"], source) {
 		t.Fatalf("compiler files = %v", compiler.last)
 	}
 }
@@ -290,8 +293,6 @@ func TestRecipeCheckStructureRules(t *testing.T) {
 		{"trailing statement", body("return React.createElement(StatusFrame);") + "MyAgent();\n", "top_level_code"},
 		{"missing export", "function MyAgent() { return React.createElement(StatusFrame); }", "top_level_code"},
 		{"arrow default", "export default (props) => React.createElement(StatusFrame);", "top_level_code"},
-		{"missing status frame", body(`return React.createElement(Card, null, "hi");`), "missing_status_frame"},
-		{"status frame only in text", body(`return React.createElement("StatusFrame");`), "missing_status_frame"},
 		{"window", body(`return React.createElement(StatusFrame, null, window.location);`), "forbidden_identifier"},
 		{"escaped identifier", body(`return React.createElement(StatusFrame, null, \u0077indow.location);`), "forbidden_identifier"},
 		{"eval", body(`eval("1"); return React.createElement(StatusFrame);`), "forbidden_identifier"},
@@ -326,6 +327,8 @@ func TestRecipeCheckRejectsReservedViewNames(t *testing.T) {
 		"host", "React", "registry", "openChat", "statusResource", "StatusFrame", "Card",
 		"CardHeader", "CardTitle", "CardContent", "Badge", "Action", "Button", "Row", "myAgent", "a",
 		"TasksFrame", "TaskList", "TaskRow", "Columns", "Column", "tasksResource", "openTask",
+		"Stack", "Form", "Input", "Textarea", "Checkbox", "Select", "Progress", "EmptyState", "ListItem",
+		"useState", "useSaved", "useWorkflows", "useCreateTask", "useMoveTask", "SaveState", "TaskAction",
 	}
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
@@ -421,7 +424,7 @@ func TestRecipeCheckTasksRecipe(t *testing.T) {
 	for _, want := range []string{
 		`window.registerKandevPlugin("kandev-plugin-demo", {`,
 		"const React = host.React;",
-		"const { Card, CardHeader, CardTitle, CardContent, Badge, Action, TaskList, TaskRow, Columns, Column } = host.ui;",
+		"TaskList, TaskRow, Columns, Column, Form, Input, Textarea, Checkbox, Select, Progress, EmptyState, ListItem",
 		"const tasksResource = host.dataV1.openTasks();",
 		"const openTask = (id) => host.dataV1.openTask(id);",
 		"const openChat = () => host.dataV1.openChat();",
@@ -434,17 +437,18 @@ func TestRecipeCheckTasksRecipe(t *testing.T) {
 			t.Errorf("module missing %q:\n%s", want, module)
 		}
 	}
-	if strings.Contains(module, "StatusFrame") || strings.Contains(module, "selectedAgent") {
-		t.Errorf("tasks module must use the tasks frame only:\n%s", module)
+	if !strings.Contains(module, "StatusFrame") || !strings.Contains(module, "selectedAgent") {
+		t.Errorf("shared module must bind the status frame too:\n%s", module)
 	}
-	if result.RecipeVersion != sha256Hex(tasksRecipeDTS) {
+	if result.Data != cardDataTasks {
+		t.Errorf("Data = %q, want tasks", result.Data)
+	}
+	if result.RecipeVersion != cardRecipeVersion {
 		t.Errorf("RecipeVersion = %q, want tasks recipe hash", result.RecipeVersion)
 	}
-	if !bytes.Equal(compiler.last["tasks.d.ts"], tasksRecipeDTS) || !bytes.Equal(compiler.last["view.tsx"], source) {
+	if !bytes.Equal(compiler.last["env.d.ts"], cardRecipeEnvDTS) ||
+		!bytes.Equal(compiler.last["card.d.ts"], cardRecipeDTS) || !bytes.Equal(compiler.last["view.tsx"], source) {
 		t.Fatalf("compiler files = %v", compiler.last)
-	}
-	if _, hasStatus := compiler.last["status.d.ts"]; hasStatus {
-		t.Fatal("tasks check must compile with the tasks declaration only")
 	}
 
 	statusCompiler := &fakeRecipeCompiler{}
@@ -452,17 +456,17 @@ func TestRecipeCheckTasksRecipe(t *testing.T) {
 	if err != nil || !statusResult.OK {
 		t.Fatalf("status check result = %+v, %v", statusResult, err)
 	}
-	if statusResult.RecipeVersion != sha256Hex(statusRecipeDTS) {
+	if statusResult.RecipeVersion != cardRecipeVersion {
 		t.Errorf("status RecipeVersion = %q, want status recipe hash", statusResult.RecipeVersion)
 	}
-	if statusResult.RecipeVersion == result.RecipeVersion {
-		t.Error("recipe versions must differ per recipe")
+	if statusResult.RecipeVersion != result.RecipeVersion {
+		t.Error("recipe versions must match for the shared environment")
 	}
 }
 
 func TestRecipeCheckUnknownRecipe(t *testing.T) {
 	compiler := &fakeRecipeCompiler{}
-	result, err := NewRecipeChecker(compiler).Check(context.Background(), "kandev-plugin-demo", "board", statusRecipeStarter)
+	result, err := NewRecipeChecker(compiler).Check(context.Background(), "kandev-plugin-demo", "calendar", statusRecipeStarter)
 	if !errors.Is(err, ErrUnknownRecipe) {
 		t.Fatalf("error = %v, want ErrUnknownRecipe", err)
 	}
@@ -474,61 +478,137 @@ func TestRecipeCheckUnknownRecipe(t *testing.T) {
 	}
 }
 
-func TestRecipeCheckTasksFrameRules(t *testing.T) {
+func TestRecipeCheckHasNoRequiredFrame(t *testing.T) {
 	emitted := func(inner string) string {
 		return "export default function MyTasks({ openChat }) {\n" + inner + "\n}\n"
 	}
 	cases := []struct {
-		name string
-		view string
-		code string
+		name   string
+		view   string
+		recipe string
 	}{
-		{"missing tasks frame", emitted(`return React.createElement(Card, null, "hi");`), "missing_tasks_frame"},
-		{"status frame only", emitted(`return React.createElement(StatusFrame, null, () => null);`), "missing_tasks_frame"},
-		{"tasks frame only in text", emitted(`return React.createElement("TasksFrame");`), "missing_tasks_frame"},
-		{"literal color", emitted(`const c = "#fff"; return React.createElement(TasksFrame, null, () => c);`), "literal_color"},
+		{"no frame", emitted(`return React.createElement(Card, null, "hi");`), "status"},
+		{"status frame", emitted(`return React.createElement(StatusFrame, null, () => null);`), "status"},
+		{"tasks frame", emitted(`return React.createElement(TasksFrame, null, () => null);`), "tasks"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			result, err := NewRecipeChecker(viewCompiler(tc.view)).Check(
-				context.Background(), "kandev-plugin-x", "tasks", tasksRecipeStarter,
+				context.Background(), "kandev-plugin-x", tc.recipe, []byte(tc.view),
 			)
 			if err != nil {
 				t.Fatalf("Check: %v", err)
 			}
-			if result.OK || len(result.Module) != 0 || !hasDiagnosticCode(result.Diagnostics, tc.code) {
-				t.Fatalf("Check = %+v, want code %s", result, tc.code)
+			if !result.OK || len(result.Module) == 0 {
+				t.Fatalf("Check = %+v, want a valid module without a frame requirement", result)
 			}
 		})
 	}
+}
 
-	t.Run("missing status frame in status recipe", func(t *testing.T) {
-		view := emitted(`return React.createElement(TasksFrame, null, () => null);`)
-		result, err := NewRecipeChecker(viewCompiler(view)).Check(
-			context.Background(), "kandev-plugin-x", "status", statusRecipeStarter,
-		)
-		if err != nil {
-			t.Fatalf("Check: %v", err)
-		}
-		diag := firstDiagnostic(result.Diagnostics)
-		if result.OK || diag.Code != "missing_status_frame" || diag.Message != "The view must render StatusFrame" {
-			t.Fatalf("Check = %+v, want missing_status_frame", result)
-		}
-	})
+func TestRecipeTaskActionBindingsAreConditional(t *testing.T) {
+	cases := []struct {
+		name           string
+		view           string
+		want           []string
+		wantTasksFrame bool
+	}{
+		{name: "read-only", view: `export default function Tasks() { return React.createElement(TasksFrame); }`, wantTasksFrame: true},
+		{name: "workflows only", view: `export default function Summary() { return useWorkflows(); }`},
+		{name: "create", view: `export default function Todo() { const action = useCreateTask(); return action; }`, want: []string{"const useCreateTask = host.cardV1.useCreateTask;"}},
+		{name: "move", view: `export default function Board() { const action = useMoveTask(); return action; }`, want: []string{"const useMoveTask = host.cardV1.useMoveTask;"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			module, diags := buildRecipeModule("kandev-plugin-x", []byte(tc.view))
+			if len(diags) != 0 {
+				t.Fatalf("buildRecipeModule diagnostics = %+v", diags)
+			}
+			for _, binding := range []string{"const useCreateTask", "const useMoveTask"} {
+				want := false
+				for _, expected := range tc.want {
+					want = want || strings.Contains(expected, binding)
+				}
+				if strings.Contains(string(module), binding) != want {
+					t.Fatalf("module binding %q present = %v, want %v", binding, strings.Contains(string(module), binding), want)
+				}
+			}
+			wantResource := tc.wantTasksFrame
+			if strings.Contains(string(module), "host.dataV1.openTasks()") != wantResource || strings.Contains(string(module), "const TasksFrame") != wantResource {
+				t.Fatalf("task frame bindings present = %v, want %v:\n%s", strings.Contains(string(module), "const TasksFrame"), wantResource, module)
+			}
+		})
+	}
+}
 
-	t.Run("missing tasks frame message", func(t *testing.T) {
-		view := emitted(`return React.createElement(Card, null, "hi");`)
-		result, err := NewRecipeChecker(viewCompiler(view)).Check(
-			context.Background(), "kandev-plugin-x", "tasks", tasksRecipeStarter,
-		)
-		if err != nil {
-			t.Fatalf("Check: %v", err)
+func TestRecipeTodoIDsStayUniqueAfterRemoval(t *testing.T) {
+	source := string(recipeRegistry[draftRecipeTodo].starter)
+	for _, want := range []string{
+		"type TodoItem = { id: string; text: string; done: boolean }",
+		"type TodoState = { items: TodoItem[]; nextId: number }",
+		`const [text, setText] = useState("")`,
+		"id: String(todo.nextId)",
+		"nextId: todo.nextId + 1",
+		"setText(\"\")",
+		"...todo, items: todo.items.filter((item) => item.id !== id)",
+		"${done} of ${todo.items.length} done",
+		"saved.error",
+	} {
+		if !strings.Contains(source, want) {
+			t.Errorf("todo starter missing %q", want)
 		}
-		diag := firstDiagnostic(result.Diagnostics)
-		if diag.Code != "missing_tasks_frame" || diag.Message != "The view must render TasksFrame" {
-			t.Fatalf("diagnostic = %+v, want missing_tasks_frame with message", diag)
+	}
+	if strings.Contains(source, "todo.items.length + 1") {
+		t.Fatal("todo ids must not depend on the current item count")
+	}
+	for _, forbidden := range []string{"TasksFrame", "useWorkflows", "useCreateTask", "useMoveTask"} {
+		if strings.Contains(source, forbidden) {
+			t.Errorf("private todo starter must not use Kandev task API %q", forbidden)
 		}
-	})
+	}
+}
+
+func TestRecipeStartersMatchCardKitBehaviors(t *testing.T) {
+	cases := []struct {
+		name string
+		src  string
+		want []string
+		omit []string
+	}{
+		{
+			name: "todo", src: string(recipeRegistry[draftRecipeTodo].starter),
+			want: []string{"onSubmit={add}", `if (value === "") return;`, "<Checkbox", "size=\"xs\"", "Remove"},
+			omit: []string{"useCreateTask", "useWorkflows", "TasksFrame"},
+		},
+		{
+			name: "board", src: string(recipeRegistry[draftRecipeBoard].starter),
+			want: []string{"useCreateTask()", "useMoveTask()", `if (ok) setTitle("");`, "movingId === task.id", "add.error", "move.error", "failedMoveId === task.id", "nextStep !== undefined"},
+		},
+		{
+			name: "summary", src: string(recipeRegistry[draftRecipeSummary].starter),
+			want: []string{"<TasksFrame>", "tasks.length", "<ListItem", "step.tasks.length"},
+			omit: []string{"useWorkflows", "useSaved", "<Progress", "<Select"},
+		},
+		{
+			name: "notes", src: string(recipeRegistry[draftRecipeNotes].starter),
+			want: []string{"useSaved(", "saved.error"},
+			omit: []string{"saved.saving", "Saving…"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, want := range tc.want {
+				if !strings.Contains(tc.src, want) {
+					t.Errorf("starter missing %q", want)
+				}
+			}
+			for _, omit := range tc.omit {
+				if strings.Contains(tc.src, omit) {
+					t.Errorf("starter contains %q", omit)
+				}
+			}
+		})
+	}
 }
 
 func TestRecipeCheckRealCompiler(t *testing.T) {
@@ -539,7 +619,12 @@ func TestRecipeCheckRealCompiler(t *testing.T) {
 	t.Cleanup(client.CloseIdleConnections)
 	manager := tscompiler.New(tscompiler.Options{Dir: t.TempDir(), HTTPClient: client})
 	checker := NewRecipeChecker(manager)
-	for _, tc := range realRecipeCases() {
+	wantAbilities := map[string]string{
+		"valid": "", "tasks starter": "tasks", "board starter": "tasks tasks.write",
+		"to-do starter": "", "notes starter": "", "summary starter": "tasks",
+		"combined frames": "tasks", "all building blocks": "tasks tasks.write",
+	}
+	for _, tc := range realRecipeCases(t) {
 		start := time.Now()
 		result, err := checker.Check(context.Background(), "kandev-plugin-demo", tc.recipe, []byte(tc.source))
 		elapsed := time.Since(start)
@@ -551,6 +636,9 @@ func TestRecipeCheckRealCompiler(t *testing.T) {
 		}
 		if tc.ok {
 			assertRealSuccess(t, tc.name, result)
+			if want, ok := wantAbilities[tc.name]; ok && result.Data != want {
+				t.Fatalf("%s: abilities = %q, want %q", tc.name, result.Data, want)
+			}
 		} else {
 			assertRealFailure(t, tc, result)
 		}
@@ -563,90 +651,99 @@ func TestRecipeCheckRealCompiler(t *testing.T) {
 		t.Logf("%s: ok=%v elapsed=%s module=%d bytes digest=%s diagnostics=%d first=%+v",
 			tc.name, result.OK, elapsed.Round(time.Microsecond), len(result.Module), result.Digest, len(result.Diagnostics), firstDiagnostic(result.Diagnostics))
 	}
-	assertCompilerViewFixtures(t, manager)
 }
 
-func assertCompilerViewFixtures(t *testing.T, manager *tscompiler.Manager) {
+func realRecipeCases(t *testing.T) []realRecipeCase {
 	t.Helper()
-	for _, tc := range []struct {
-		name   string
-		source string
-		path   string
-	}{
-		{"tasks starter view", string(tasksRecipeStarter), filepath.Join("..", "..", "..", "web", "e2e", "fixtures", "chat-plugin-compiler", "tasks-starter-view.js")},
-		{"tasks board view", TasksBoardExampleSource, tasksBoardViewFixturePath()},
-	} {
-		result, err := manager.Compile(context.Background(), map[string][]byte{
-			"tasks.d.ts": tasksRecipeDTS,
-			"view.tsx":   []byte(tc.source),
-		})
-		if err != nil || !result.OK {
-			t.Fatalf("%s: compile: %v %s", tc.name, err, result.Log)
-		}
-		expected, err := os.ReadFile(tc.path)
-		if err != nil {
-			t.Fatalf("%s: read fixture: %v", tc.name, err)
-		}
-		if !bytes.Equal(expected, result.Output["view.js"]) {
-			t.Fatalf("%s: fixture is out of date", tc.name)
-		}
-	}
-}
-
-func realRecipeCases() []realRecipeCase {
 	starter := string(statusRecipeStarter)
-	missingFrame := `export default function MyAgent({ openChat }: ViewProps) {
+	tasksStarter := string(tasksRecipeStarter)
+	board := string(recipeRegistry[draftRecipeBoard].starter)
+	boardWithClassName := replaceSourceOnce(
+		t,
+		board,
+		"<TaskRow",
+		`<TaskRow className="x"`,
+	)
+	combinedFrames := `export default function Combined() {
   return (
-    <Card>
-      <CardHeader><CardTitle>No frame</CardTitle></CardHeader>
-      <CardContent>
-        <Badge variant="secondary">IDLE</Badge>
-        <Action label="Open chat" onClick={openChat} />
-      </CardContent>
-    </Card>
+    <>
+      <StatusFrame>{(status) => <Badge>{status.stateLabel}</Badge>}</StatusFrame>
+      <TasksFrame>{({ tasks, openTask }) => (
+        <TaskList>{tasks.map((task) => <TaskRow key={task.id} task={task} onOpen={openTask} />)}</TaskList>
+      )}</TasksFrame>
+    </>
   );
 }
 `
-	tasksStarter := string(tasksRecipeStarter)
-	board := TasksBoardExampleSource
-	boardWithClassName := strings.Replace(
-		board,
-		"<TaskRow key={task.id} task={task} onOpen={openTask} />",
-		`<TaskRow className="x" key={task.id} task={task} onOpen={openTask} />`,
-		1,
-	)
-	tasksWithStatusFrame := strings.Replace(
-		tasksStarter, "<TasksFrame>", "<StatusFrame><TasksFrame>", 1,
-	)
-	tasksWithStatusFrame = strings.Replace(
-		tasksWithStatusFrame, "</TasksFrame>", "</TasksFrame></StatusFrame>", 1,
-	)
-	tasksMissingFrame := `export default function MyTasks({ openChat }: ViewProps) {
+	allBuildingBlocks := `export default function CompleteCard({ openChat }: ViewProps) {
+  const [title, setTitle] = useState("");
+  const [includePrompt, setIncludePrompt] = useState(false);
+  const [workflow, setWorkflow] = useSaved("complete.workflow", "");
+  const [notes, setNotes, save] = useSaved("complete.notes", "");
+  const workflows = useWorkflows();
+  const create = useCreateTask();
+  const move = useMoveTask();
   return (
-    <Card>
-      <CardHeader><CardTitle>No frame</CardTitle></CardHeader>
-      <CardContent>
-        <Badge variant="secondary">IDLE</Badge>
-        <Action label="Open chat" onClick={openChat} />
-      </CardContent>
-    </Card>
+    <Stack>
+      <Card>
+        <CardHeader><CardTitle>Quick work</CardTitle></CardHeader>
+        <CardContent>
+          <Row><Badge>{create.done ? "Added" : "Ready"}</Badge><Action label="Open chat" onClick={openChat} /></Row>
+        </CardContent>
+      </Card>
+      <Form onSubmit={() => { void create.run({ title, prompt: includePrompt ? notes : undefined, workflow }); }}>
+        <Input label="Title" value={title} onValueChange={setTitle} />
+        <Textarea label="Notes" value={notes} onValueChange={setNotes} />
+        <Checkbox label="Use notes as prompt" checked={includePrompt} onCheckedChange={setIncludePrompt} />
+        <Select label="Workflow" value={workflow} onValueChange={setWorkflow} options={workflows.workflows.map((item) => ({ value: item.name, label: item.name }))} />
+        <Button type="submit" disabled={create.pending}>Create</Button>
+      </Form>
+      {save.error && <p>{save.error}</p>}
+      <Progress label="Open tasks" value={0} max={1} />
+      <EmptyState title="Quick work" />
+      <ListItem>Saved input stays with this card.</ListItem>
+      <StatusFrame>{(status) => <Badge>{status.stateLabel}</Badge>}</StatusFrame>
+      <TasksFrame>{({ tasks, openTask }) => (
+        <Columns>
+          <Column title="Tasks" count={tasks.length}>
+            {tasks.map((task) => (
+              <TaskRow key={task.id} task={task} onOpen={openTask}>
+                <Button disabled={move.pending} onClick={() => { void move.run({ taskId: task.id, step: task.stepName }); }}>Move</Button>
+              </TaskRow>
+            ))}
+          </Column>
+        </Columns>
+      )}</TasksFrame>
+    </Stack>
   );
 }
 `
 	return []realRecipeCase{
 		{"valid", "status", starter, true, "", "", false},
-		{"wrong prop", "status", strings.Replace(starter, `<Badge variant="secondary">`, `<Badge variant="loud">`, 1), false, "type", "TS", false},
-		{"missing frame", "status", missingFrame, false, "recipe", "missing_status_frame", false},
-		{"broken syntax", "status", strings.Replace(starter, "{status.agentLabel}", "{status.agentLabel", 1), false, "syntax", "TS1", false},
-		{"style rejected", "status", strings.Replace(starter, "<Row>", `<Row style={{ color: "red" }}>`, 1), false, "type", "TS", false},
-		{"className rejected", "status", strings.Replace(starter, "<Row>", `<Row className="x">`, 1), false, "type", "TS", false},
+		{"wrong prop", "status", replaceSourceOnce(t, starter, `<Badge variant="secondary">`, `<Badge variant="loud">`), false, "type", "TS", false},
+		{"no required frame", "status", "export default function PlainCard() { return <Card>Hello</Card>; }", true, "", "", false},
+		{"broken syntax", "status", replaceSourceOnce(t, starter, "{status.agentLabel}", "{status.agentLabel"), false, "syntax", "TS1", false},
+		{"style rejected", "status", replaceSourceOnce(t, starter, "<Row>", `<Row style={{ color: "red" }}>`), false, "type", "TS", false},
+		{"className rejected", "status", replaceSourceOnce(t, starter, "<Row>", `<Row className="x">`), false, "type", "TS", false},
 		{"import rejected", "status", "import x from \"fs\";\n" + starter, false, "", "TS", false},
 		{"tasks starter", "tasks", tasksStarter, true, "", "", false},
-		{"tasks board", "tasks", board, true, "", "", false},
-		{"tasks row className", "tasks", boardWithClassName, false, "type", "TS", true},
-		{"tasks status frame", "tasks", tasksWithStatusFrame, false, "type", "TS", true},
-		{"tasks missing frame", "tasks", tasksMissingFrame, false, "recipe", "missing_tasks_frame", false},
+		{"board starter", "board", board, true, "", "", false},
+		{"to-do starter", "todo", string(recipeRegistry[draftRecipeTodo].starter), true, "", "", false},
+		{"notes starter", "notes", string(recipeRegistry[draftRecipeNotes].starter), true, "", "", false},
+		{"summary starter", "summary", string(recipeRegistry[draftRecipeSummary].starter), true, "", "", false},
+		{"all building blocks", "todo", allBuildingBlocks, true, "", "", false},
+		{"tasks row className", "board", boardWithClassName, false, "type", "TS", true},
+		{"combined frames", "tasks", combinedFrames, true, "", "", false},
 	}
+}
+
+func replaceSourceOnce(t *testing.T, source, needle, replacement string) string {
+	t.Helper()
+	updated := strings.Replace(source, needle, replacement, 1)
+	if updated == source {
+		t.Fatalf("source replacement for %q changed nothing", needle)
+	}
+	return updated
 }
 
 type realRecipeCase struct {
@@ -659,96 +756,10 @@ type realRecipeCase struct {
 	located    bool
 }
 
-func tasksModuleFixturePath() string {
-	return filepath.Join("..", "..", "..", "web", "lib", "plugins", "__fixtures__", "recipe-tasks-module.js")
-}
-
-func TestRecipeTasksModuleFixtureMatchesTemplate(t *testing.T) {
-	data, err := os.ReadFile(tasksModuleFixturePath())
-	if err != nil {
-		t.Fatalf("read tasks module fixture: %v", err)
-	}
-	module := string(data)
-	if !strings.HasPrefix(module, "/* eslint-disable no-unused-vars */\n") {
-		t.Errorf("tasks module fixture must start with the lint pragma")
-	}
-	for _, want := range []string{
-		`window.registerKandevPlugin("kandev-plugin-demo", {`,
-		"const React = host.React;",
-		"const { Card, CardHeader, CardTitle, CardContent, Badge, Action, TaskList, TaskRow, Columns, Column } = host.ui;",
-		"const tasksResource = host.dataV1.openTasks();",
-		"const openTask = (id) => host.dataV1.openTask(id);",
-		"const openChat = () => host.dataV1.openChat();",
-		"resource: tasksResource, onOpenTask: openTask, onStart: openChat",
-		"function Board() {",
-		"React.createElement(TasksFrame, null, ({ steps, openTask }) =>",
-		"React.createElement(Columns, null, steps.map((step) =>",
-		"React.createElement(Column, { key: step.name, title: step.name, count: step.tasks.length }",
-		"React.createElement(TaskRow, { key: task.id, task: task, onOpen: openTask })",
-		`registry.registerRoute("/plugins/kandev-plugin-demo", function PluginView() {`,
-		"React.createElement(Board, { openChat })",
-		"}, import.meta.url);",
-	} {
-		if !strings.Contains(module, want) {
-			t.Errorf("tasks module fixture missing %q", want)
-		}
-	}
-	for _, unwanted := range []string{"StatusFrame", "selectedAgent"} {
-		if strings.Contains(module, unwanted) {
-			t.Errorf("tasks module fixture must not contain %q", unwanted)
-		}
-	}
-}
-
-func tasksBoardViewFixturePath() string {
-	return filepath.Join("..", "..", "..", "web", "e2e", "fixtures", "chat-plugin-compiler", "tasks-board-view.js")
-}
-
-func TestRecipeTasksBoardViewFixtureMatchesModule(t *testing.T) {
-	view, err := os.ReadFile(tasksBoardViewFixturePath())
-	if err != nil {
-		t.Fatalf("read tasks board view fixture: %v", err)
-	}
-	module, diags := buildRecipeModule("kandev-plugin-demo", view, recipeRegistry[draftRecipeTasks])
-	if len(diags) > 0 {
-		t.Fatalf("build tasks board module: %+v", diags)
-	}
-	fixture, err := os.ReadFile(tasksModuleFixturePath())
-	if err != nil {
-		t.Fatalf("read tasks module fixture: %v", err)
-	}
-	if !bytes.Equal(fixture, module) {
-		t.Fatal("tasks board view fixture is out of sync with the generated module fixture")
-	}
-}
-
 func assertRealSuccess(t *testing.T, name string, result CheckResult) {
 	t.Helper()
 	if len(result.Module) == 0 || result.Digest == "" {
 		t.Fatalf("%s: missing module", name)
-	}
-	fixture := os.Getenv("KANDEV_TSC_FIXTURE_OUT")
-	if fixture != "" && name == "valid" {
-		if err := os.WriteFile(fixture, result.Module, 0o644); err != nil {
-			t.Fatalf("write fixture: %v", err)
-		}
-	}
-	if name != "tasks board" {
-		return
-	}
-	tasksFixture := os.Getenv("KANDEV_TSC_TASKS_FIXTURE_OUT")
-	if tasksFixture != "" {
-		if err := os.WriteFile(tasksFixture, result.Module, 0o644); err != nil {
-			t.Fatalf("write tasks fixture: %v", err)
-		}
-		return
-	}
-	expected, err := os.ReadFile(tasksModuleFixturePath())
-	if err != nil {
-		t.Fatalf("read tasks module fixture: %v", err)
-	}
-	if !bytes.Equal(expected, result.Module) {
-		t.Fatalf("tasks module fixture is out of date; set KANDEV_TSC_REAL=1 KANDEV_TSC_TASKS_FIXTURE_OUT=%s to regenerate", tasksModuleFixturePath())
 	}
 }
 

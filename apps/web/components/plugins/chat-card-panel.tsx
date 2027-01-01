@@ -17,6 +17,7 @@ import Link from "@/components/routing/app-link";
 import { PluginActionSurfaceProvider } from "./plugin-action-surface";
 import { ChatCardErrorBoundary } from "./chat-card-error-boundary";
 import { ChatCardExpand } from "./chat-card-expand";
+import { useTouchTargets } from "./use-touch-targets";
 
 export type ChatCardPanelVariant = "desktop" | "phone" | "phone-full";
 
@@ -192,14 +193,14 @@ function CardActionsMenu({
   );
 }
 
-function FailedText({ touch, onRetry }: { touch: boolean; onRetry: () => void }) {
+function FailedText({ onRetry }: { onRetry: () => void }) {
   const { t } = useTranslation("plugins");
   return (
     <div className="flex flex-col items-start gap-3">
       <p role="alert" className={TEXT}>
         {t("chatCardFailed")}
       </p>
-      <Button type="button" variant="outline" className={cn(touch && "min-h-11")} onClick={onRetry}>
+      <Button type="button" variant="outline" onClick={onRetry}>
         {t("chatCardTryAgain")}
       </Button>
     </div>
@@ -237,23 +238,37 @@ function ApprovalState({
   snapshot,
   onAllow,
   onDecline,
-  touch,
 }: {
-  snapshot: Pick<ChatCardSnapshot, "answering" | "undoing" | "removing">;
+  snapshot: Pick<ChatCardSnapshot, "answering" | "undoing" | "removing" | "pending">;
   onAllow: () => void;
   onDecline: () => void;
-  touch: boolean;
 }) {
   const { t } = useTranslation("plugins");
-  const touchClass = cn(touch && "min-h-11");
+  const touchTargets = useTouchTargets();
+  const abilities = new Set(snapshot.pending?.target.data?.split(/\s+/).filter(Boolean) ?? []);
+  const permissions = [
+    abilities.has("tasks") ? t("chatCardPermissionTasks") : null,
+    abilities.has("tasks.write") ? t("chatCardPermissionTasksWrite") : null,
+  ].filter((permission): permission is string => permission !== null);
   return (
     <div className="flex flex-col items-start gap-3">
-      <p className={TEXT}>{t("chatCardApprovalText")}</p>
+      {permissions.length > 0 ? (
+        <div className="flex flex-col gap-1">
+          <p className={TEXT}>{t("chatCardCanDoTitle")}</p>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+            {permissions.map((permission) => (
+              <li key={permission}>{permission}</li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className={TEXT}>{t("chatCardApprovalText")}</p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
-          className={touchClass}
           disabled={snapshot.answering || snapshot.undoing || snapshot.removing}
+          className={touchTargets ? "min-h-11" : undefined}
           onClick={onAllow}
         >
           {t("chatCardAllow")}
@@ -261,8 +276,8 @@ function ApprovalState({
         <Button
           type="button"
           variant="outline"
-          className={touchClass}
           disabled={snapshot.answering || snapshot.undoing || snapshot.removing}
+          className={touchTargets ? "min-h-11" : undefined}
           onClick={onDecline}
         >
           {t("chatCardNotNow")}
@@ -275,12 +290,11 @@ function ApprovalState({
 export type ChatCardPanelBodyProps = {
   snapshot: Pick<
     ChatCardSnapshot,
-    "phase" | "component" | "card" | "answering" | "undoing" | "removing"
+    "phase" | "component" | "card" | "answering" | "undoing" | "removing" | "pending"
   >;
   onRetry: () => void;
   onAllow: () => void;
   onDecline: () => void;
-  touch: boolean;
 };
 
 export function PanelBody({
@@ -288,14 +302,11 @@ export function PanelBody({
   onRetry,
   onAllow,
   onDecline,
-  touch,
 }: ChatCardPanelBodyProps): ReactNode {
   const { t } = useTranslation("plugins");
   switch (snapshot.phase) {
     case "approval":
-      return (
-        <ApprovalState snapshot={snapshot} onAllow={onAllow} onDecline={onDecline} touch={touch} />
-      );
+      return <ApprovalState snapshot={snapshot} onAllow={onAllow} onDecline={onDecline} />;
     case "live": {
       const Component = snapshot.component;
       if (!Component) return null;
@@ -305,7 +316,6 @@ export function PanelBody({
             resetKey={snapshot.card?.digest ?? "card"}
             fallback={(reset) => (
               <FailedText
-                touch={touch}
                 onRetry={() => {
                   reset();
                   onRetry();
@@ -341,7 +351,7 @@ export function PanelBody({
         />
       );
     case "failed":
-      return <FailedText touch={touch} onRetry={onRetry} />;
+      return <FailedText onRetry={onRetry} />;
     default:
       return null;
   }
@@ -382,21 +392,18 @@ function PanelHeaderActions({
 
 function RemovedRow({
   snapshot,
-  touch,
   onUndo,
   onBackToChat,
   onRetry,
   onFocusChange,
 }: {
   snapshot: ChatCardSnapshot;
-  touch: boolean;
   onUndo: () => void;
   onBackToChat?: () => void;
   onRetry: () => void;
   onFocusChange: (focused: boolean) => void;
 }) {
   const { t } = useTranslation("plugins");
-  const buttonClass = cn(touch && "min-h-11");
   return (
     <Card
       data-testid="chat-card-panel"
@@ -413,7 +420,6 @@ function RemovedRow({
           <Button
             type="button"
             variant="outline"
-            className={buttonClass}
             disabled={snapshot.undoing || snapshot.removing || snapshot.answering}
             onFocus={() => onFocusChange(true)}
             onBlur={(event) => {
@@ -427,12 +433,7 @@ function RemovedRow({
             {t("chatCardUndo")}
           </Button>
         ) : (
-          <Button
-            type="button"
-            variant="outline"
-            className={buttonClass}
-            onClick={onBackToChat ?? onRetry}
-          >
+          <Button type="button" variant="outline" onClick={onBackToChat ?? onRetry}>
             {t("chatCardBackToChat")}
           </Button>
         )}
@@ -494,7 +495,6 @@ function PhoneFullPanel({
             onRetry={onRetry}
             onAllow={onAllow}
             onDecline={onDecline}
-            touch
           />
         </PluginActionSurfaceProvider>
       </div>
@@ -549,7 +549,6 @@ export function ChatCardPanel({
     return (
       <RemovedRow
         snapshot={snapshot}
-        touch={touch}
         onUndo={onUndo}
         onBackToChat={onBackToChat}
         onRetry={onRetry}
@@ -610,7 +609,6 @@ export function ChatCardPanel({
             onRetry={onRetry}
             onAllow={onAllow}
             onDecline={onDecline}
-            touch={touch}
           />
         </PluginActionSurfaceProvider>
       </CardContent>

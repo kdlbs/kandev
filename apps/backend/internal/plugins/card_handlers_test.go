@@ -72,6 +72,7 @@ func TestCardHandlersRequireIdentity(t *testing.T) {
 	paths := []struct{ method, path string }{
 		{http.MethodGet, "state?workspace_id=ws-1"},
 		{http.MethodGet, "module/digest?workspace_id=ws-1"},
+		{http.MethodPost, "data"},
 		{http.MethodPost, "claim"},
 		{http.MethodPost, "entry"},
 		{http.MethodPost, "confirm"},
@@ -219,6 +220,28 @@ func TestCardHandlersValidateMutationBody(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+func TestCardDataHandlerUsesIndependentBodyLimit(t *testing.T) {
+	synthetic := dataSyntheticUser()
+	router, _, cards, drafts := newCardHandlerEnv(t, true, &synthetic)
+	author := Author{UserID: synthetic.UserID, Synthetic: true, WorkspaceID: "ws-1"}
+	_, candidate, _ := publishCard(t, cards, drafts, author, "chat-data-route", "Data", []byte("module"), 0)
+	largeEnoughForSavedData := strings.Repeat("x", 8<<10)
+	rec := cardHandlerRequest(t, router, http.MethodPost, "data", map[string]any{
+		"workspaceId": "ws-1", "id": candidate.ID, "key": "notes", "value": largeEnoughForSavedData,
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	state := decodeCardValue[CardState](t, rec)
+	view, ok := cardByID(state, candidate.ID)
+	require.True(t, ok)
+	require.Equal(t, largeEnoughForSavedData, string(view.Saved["notes"][1:len(view.Saved["notes"])-1]))
+
+	tooLargeForRequest := strings.Repeat("x", cardSavedDataBodyLimit)
+	rec = cardHandlerRequest(t, router, http.MethodPost, "data", map[string]any{
+		"workspaceId": "ws-1", "id": candidate.ID, "key": "large", "value": tooLargeForRequest,
+	})
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 }
 

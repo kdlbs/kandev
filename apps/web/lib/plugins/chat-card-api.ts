@@ -52,3 +52,20 @@ export async function postCardValue<T>(
   });
   return response.value;
 }
+
+export async function postCardData(
+  workspaceId: string,
+  id: string,
+  key: string,
+  value: unknown,
+  signal?: AbortSignal,
+): Promise<void> {
+  await fetchResponse(cardUrl("data"), {
+    init: {
+      method: "POST",
+      body: JSON.stringify({ workspaceId, id, key, value }),
+      keepalive: true,
+      ...(signal ? { signal } : {}),
+    },
+  });
+}

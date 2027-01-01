@@ -41,6 +41,10 @@ const (
 	draftCandidateName = "candidate.js"
 	draftRecipeStatus  = "status"
 	draftRecipeTasks   = "tasks"
+	draftRecipeBoard   = "board"
+	draftRecipeTodo    = "todo"
+	draftRecipeNotes   = "notes"
+	draftRecipeSummary = "summary"
 	draftMaxPerAuthor  = 50
 	draftMaxRevisions  = 20
 	draftMaxTitleRunes = 80
@@ -89,6 +93,7 @@ type DraftCreateResult struct {
 	SDKVersion      string `json:"sdkVersion"`
 	CompilerVersion string `json:"compilerVersion"`
 	RecipeVersion   string `json:"recipeVersion"`
+	Types           string `json:"types"`
 }
 
 // DraftCheckResult is returned by CheckDraft and never carries module bytes.
@@ -110,6 +115,7 @@ type DraftSummary struct {
 	Digest      string            `json:"digest,omitempty"`
 	Source      string            `json:"source,omitempty"`
 	Diagnostics []CheckDiagnostic `json:"diagnostics,omitempty"`
+	Types       string            `json:"types,omitempty"`
 }
 
 // DraftListResult is the ListDrafts response.
@@ -130,6 +136,7 @@ type draftCheckState struct {
 	Revision        int64             `json:"revision"`
 	CompilerVersion string            `json:"compilerVersion"`
 	RecipeVersion   string            `json:"recipeVersion"`
+	Data            string            `json:"data,omitempty"`
 }
 
 type draftRecord struct {
@@ -221,8 +228,8 @@ func (s *DraftStore) CreateDraft(_ context.Context, author Author, req DraftCrea
 	if err != nil {
 		return nil, err
 	}
-	if req.Recipe != draftRecipeStatus && req.Recipe != draftRecipeTasks {
-		return nil, draftValidation("recipe must be status or tasks")
+	if _, ok := recipeRegistry[req.Recipe]; !ok {
+		return nil, draftValidation("recipe must be status, tasks, board, todo, notes or summary")
 	}
 	spec := recipeRegistry[req.Recipe]
 	payloadHash := draftPayloadHash("create", title, req.Recipe)
@@ -256,7 +263,8 @@ func (s *DraftStore) CreateDraft(_ context.Context, author Author, req DraftCrea
 	}
 	result := DraftCreateResult{
 		ID: id, Revision: 1, Title: title, Recipe: req.Recipe, Source: string(spec.starter),
-		SDKVersion: draftPluginSDKVer, CompilerVersion: tscompiler.Version, RecipeVersion: spec.version,
+		SDKVersion: draftPluginSDKVer, CompilerVersion: tscompiler.Version,
+		RecipeVersion: spec.version, Types: cardRecipeTypes,
 	}
 	if err := s.storeReceipt(author, "create", req.RequestID, payloadHash, result); err != nil {
 		_ = os.RemoveAll(s.draftPath(id))
@@ -276,6 +284,9 @@ func (s *DraftStore) replayCreate(author Author, requestID, payloadHash string) 
 	var result DraftCreateResult
 	if err := json.Unmarshal(receipt.Result, &result); err != nil {
 		return nil, errDraftStorage
+	}
+	if result.Types == "" {
+		result.Types = cardRecipeTypes
 	}
 	return result, nil
 }
@@ -426,7 +437,7 @@ func (s *DraftStore) commitCheck(
 	}
 	state := draftCheckState{
 		OK: checkResult.OK, Diagnostics: checkResult.Diagnostics, Revision: revision,
-		CompilerVersion: checkResult.CompilerVersion, RecipeVersion: checkResult.RecipeVersion,
+		CompilerVersion: checkResult.CompilerVersion, RecipeVersion: checkResult.RecipeVersion, Data: checkResult.Data,
 	}
 	if checkResult.OK {
 		state.Digest = checkResult.Digest
@@ -489,6 +500,7 @@ func (s *DraftStore) draftDetail(record draftRecord) (DraftSummary, error) {
 		return DraftSummary{}, draftStorageError(err)
 	}
 	summary.Source = string(source)
+	summary.Types = cardRecipeTypes
 	if record.Check != nil && record.Check.Revision == record.Revision {
 		summary.Diagnostics = append([]CheckDiagnostic(nil), record.Check.Diagnostics...)
 	}

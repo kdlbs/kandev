@@ -1,11 +1,15 @@
 "use client";
 
+/* eslint-disable max-lines -- Card state, reviewed loading, and card actions share one session owner. */
+
 import { useSyncExternalStore } from "react";
 import type { StoreApi } from "zustand";
 import { ApiError } from "@/lib/api/client";
 import { generateUUID } from "@/lib/utils";
 import type { AppState } from "@/lib/state/store";
 import { buildHostApi } from "./host-api";
+import { buildChatCardHostContext, flushChatCardSavedWrites } from "./chat-card-host-context";
+import { applySavedCardValue } from "./chat-card-saved-state";
 import { ReviewedPluginLoadError } from "./host";
 import { renderOffscreenOnce } from "./chat-card-preview";
 import { startReviewedModule } from "./chat-card-module";
@@ -166,7 +170,16 @@ export function startChatCard(options: {
     token,
     workspaceId: options.workspaceId,
     accountId: options.accountId ?? null,
-    hostFactory: (id) => buildHostApi(id, options.store),
+    hostFactory: (id, hostOptions) => {
+      const cardContext = hostOptions?.card
+        ? buildChatCardHostContext(session, id, hostOptions.card, {
+            subscribeSaved: subscribe,
+            applySavedValue: (targetSession, cardId, key, value) =>
+              applySavedCardValue(targetSession, cardId, key, value, moduleHost),
+          })
+        : undefined;
+      return buildHostApi(id, options.store, cardContext);
+    },
     connected: false,
     fetchFailed: false,
     state: null,
@@ -594,6 +607,16 @@ export async function removeChatCard(id?: string): Promise<void> {
   session.removing = true;
   publishSession(session);
   const token = session.token;
+  try {
+    await flushChatCardSavedWrites(session, selection.id);
+  } catch {
+    if (isCurrentToken(session, token)) {
+      session.removing = false;
+      publishSession(session);
+    }
+    return;
+  }
+  if (!isCurrentToken(session, token)) return;
   const result = await requestRemove(session.workspaceId, {
     workspaceId: session.workspaceId,
     id: selection.removeId,

@@ -9,6 +9,7 @@ import type {
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { buildHostApi } from "@/lib/plugins/host-api";
 import { createAppStore } from "@/lib/state/store";
+import { Button as RecipeButton } from "./recipe-controls";
 import { TasksFrame } from "./recipe-tasks-frame";
 import { Column, Columns, TaskList, TaskRow, type TaskRowData } from "./recipe-tasks-layout";
 
@@ -75,6 +76,7 @@ function row(overrides: Partial<TaskRowData> & { id: string }): TaskRowData {
   return {
     title: `Task ${overrides.id}`,
     stateLabel: STEP_NAME,
+    workflowName: "",
     stepName: STEP_NAME,
     stepOrder: 1,
     activityLabel: "",
@@ -97,6 +99,20 @@ afterEach(() => {
 });
 
 describe("task list and column surfaces", () => {
+  it("points an empty frame with an add form to that form", () => {
+    const { resource } = makeResource({ kind: "ready", value: { items: [], total: 0 } });
+    render(
+      <TasksFrame resource={resource} onOpenTask={vi.fn()} onStart={vi.fn()} hasAddForm>
+        {() => <span>child</span>}
+      </TasksFrame>,
+    );
+
+    expect(screen.getByText("No open tasks")).not.toBeNull();
+    expect(screen.getByText("Add one above.")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Open chat" })).toBeNull();
+    expect(screen.queryByText("Open a chat to see your tasks here.")).toBeNull();
+  });
+
   it("uses divided rows in a narrow TaskList and keeps borders inside board columns", () => {
     const list = render(
       <TaskList>
@@ -185,6 +201,23 @@ describe("task layout touch and props", () => {
     clickable.unmount();
   });
 
+  it("shows workflow metadata and trailing controls beside the task open action", () => {
+    const onOpen = vi.fn();
+    render(
+      <TaskRow task={row({ id: "task-1", workflowName: "Support" })} onOpen={onOpen}>
+        <button type="button">Move</button>
+      </TaskRow>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Task task-1/ }));
+
+    expect(screen.getByText("Support")).toBeTruthy();
+    expect(onOpen).toHaveBeenCalledWith("task-1");
+    expect(screen.getByRole("button", { name: "Move" }).closest("button")).toBe(
+      screen.getByRole("button", { name: "Move" }),
+    );
+  });
+
   it("applies min-h-11 only on touch layouts", () => {
     setViewport({ isMobile: false, isFinePointer: false });
     const { container } = render(<TaskRow task={row({ id: "task-1" })} onOpen={vi.fn()} />);
@@ -194,6 +227,21 @@ describe("task layout touch and props", () => {
     setViewport({ isMobile: true });
     const phone = render(<TaskRow task={row({ id: "task-1" })} onOpen={vi.fn()} />);
     expect(phone.container.querySelector("button")!.className).toContain("min-h-11");
+  });
+
+  it("gives task row actions a quiet outline default and shows nearby errors", () => {
+    render(
+      <TaskRow task={row({ id: "task-1" })} error="Could not move the task.">
+        <RecipeButton>Next step</RecipeButton>
+      </TaskRow>,
+    );
+
+    const button = screen.getByRole("button", { name: "Next step" });
+    expect(button.getAttribute("data-variant")).toBe("outline");
+    expect(button.getAttribute("data-size")).toBe("sm");
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("Could not move the task.");
+    expect(alert.className).toContain("text-destructive");
   });
 
   it("does not forward className or style to host elements", () => {

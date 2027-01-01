@@ -230,7 +230,9 @@ describe("ChatCardPanel touch targets", () => {
     );
     render(<ChatCardPanel {...p} variant="phone" />);
 
-    expect(screen.getByRole("button", { name: "Try again" }).className).toContain("min-h-11");
+    expect(screen.getByRole("button", { name: "Try again" }).className).toContain(
+      "max-md:min-h-[44px]",
+    );
   });
 });
 
@@ -434,13 +436,24 @@ describe("ChatCardPanel approval", () => {
         canUndo: false,
         title: TASK_BOARD_TITLE,
         answering: false,
+        pending: {
+          operation: "pending-operation",
+          kind: "apply",
+          target: {
+            id: "chat-1",
+            draft: 2,
+            title: TASK_BOARD_TITLE,
+            digest: "digest-2",
+            data: "tasks",
+          },
+          claimed: false,
+        },
       }),
     );
     const { rerender } = render(<ChatCardPanel {...p} />);
     expect(screen.getByText(TASK_BOARD_TITLE)).not.toBeNull();
-    expect(
-      screen.getByText("This card can read the tasks you can see in this workspace."),
-    ).not.toBeNull();
+    expect(screen.getByText("This card can:")).not.toBeNull();
+    expect(screen.getByText("Read your tasks and workflows in this workspace.")).not.toBeNull();
     const allow = screen.getByRole("button", { name: "Allow" });
     const notNow = screen.getByRole("button", { name: "Not now" });
     expect(allow.getAttribute("data-variant")).toBe("default");
@@ -464,7 +477,44 @@ describe("ChatCardPanel approval", () => {
     fireEvent.click(screen.getByRole("button", { name: "Allow" }));
     expect(p.onAllow).toHaveBeenCalledTimes(1);
   });
+});
 
+describe("ChatCardPanel requested abilities", () => {
+  it("lists the create and move permission when requested", () => {
+    render(
+      <ChatCardPanel
+        {...props(
+          snap({
+            phase: "approval",
+            component: null,
+            title: TASK_BOARD_TITLE,
+            pending: {
+              operation: "pending-operation",
+              kind: "apply",
+              target: {
+                id: "chat-1",
+                draft: 2,
+                title: TASK_BOARD_TITLE,
+                digest: "digest-2",
+                data: "tasks tasks.write",
+              },
+              claimed: false,
+            },
+          }),
+        )}
+      />,
+    );
+
+    expect(screen.getByText("Read your tasks and workflows in this workspace.")).not.toBeNull();
+    expect(
+      screen.getByText(
+        "Create and move tasks. Moving a task can start its agent if that step is set up to do so.",
+      ),
+    ).not.toBeNull();
+  });
+});
+
+describe("ChatCardPanel approval touch targets", () => {
   it("uses touch-sized approval buttons in phone views", () => {
     render(
       <ChatCardPanel
@@ -481,8 +531,8 @@ describe("ChatCardPanel approval", () => {
     );
     const allow = screen.getByRole("button", { name: "Allow" });
     const notNow = screen.getByRole("button", { name: "Not now" });
-    expect(allow.className).toContain("min-h-11");
-    expect(notNow.className).toContain("min-h-11");
+    expect(allow.className).toContain("max-md:min-h-[44px]");
+    expect(notNow.className).toContain("max-md:min-h-[44px]");
     expect(screen.getByRole("button", { name: "Back" })).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });

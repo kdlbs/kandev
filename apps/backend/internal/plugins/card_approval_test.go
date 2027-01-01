@@ -3,6 +3,7 @@ package plugins
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -129,6 +130,36 @@ func TestCardApprovalIsPerCardAndWorkspace(t *testing.T) {
 	moved := drafts.addTasks(elsewhere, "chat-board", 1, []byte("module-v1"))
 	applied = applyCard(t, store, elsewhere, "a4", moved.ID, 1, moved.Digest, 0)
 	require.True(t, applied.Pending.NeedsApproval)
+}
+
+func TestCardApprovalWriteAbilityAddsOnlyMissingConsent(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-a", "ws-1", false)
+	read := drafts.addTasks(author, "chat-board", 1, []byte("module-read"))
+	first := applyCard(t, store, author, "apply-read", read.ID, 1, read.Digest, 0)
+	state := allowAndPublish(t, store, author, first.Pending.Operation)
+	require.True(t, store.Reads(author, read.ID, cardDataTasks))
+
+	write := drafts.add(author, read.ID, 2, "Board with actions", []byte("module-write"))
+	write.Data = cardDataTasks + " " + cardDataTasksWrite
+	drafts.mu.Lock()
+	drafts.items[cardDraftKey{author.UserID, author.Synthetic, author.WorkspaceID, write.ID, write.Revision, write.Digest}] = write
+	drafts.mu.Unlock()
+	pending := applyCard(t, store, author, "apply-write", write.ID, 2, write.Digest, state.Revision)
+	require.True(t, pending.Pending.NeedsApproval)
+	require.True(t, store.Reads(author, read.ID, cardDataTasks))
+	require.False(t, store.Reads(author, read.ID, cardDataTasksWrite))
+
+	allowed, err := store.Allow(context.Background(), author, pending.Pending.Operation)
+	require.NoError(t, err)
+	require.False(t, allowed.Pending.NeedsApproval)
+	claim, _ := claimAndEnter(t, store, author, "sess-1", allowed.Pending.Operation)
+	require.True(t, store.Reads(author, read.ID, cardDataTasksWrite))
+	state, err = store.Confirm(context.Background(), author, "sess-1", claim.Operation, claim.Handle)
+	require.NoError(t, err)
+	require.True(t, store.Reads(author, read.ID, cardDataTasks))
+	require.True(t, store.Reads(author, read.ID, cardDataTasksWrite))
 }
 
 func TestCardApprovalNewerChangeReplacesWaitingOne(t *testing.T) {
@@ -260,23 +291,34 @@ func TestCardApprovalDataComesFromCheckedRecipe(t *testing.T) {
 		return CheckResult{
 			OK: true, Module: module, Digest: testDigest(module),
 			CompilerVersion: tscompiler.Version, RecipeVersion: recipeRegistry[recipe].version,
+			Data: cardAbilitiesFromJS(source),
 		}, nil
 	}}
 	drafts := NewDraftStore(t.TempDir(), checker)
 	author := cardTestAuthor("user-a", "ws-1", false)
-	for recipe, data := range map[string]string{draftRecipeStatus: "", draftRecipeTasks: cardDataTasks} {
+	cases := []struct {
+		recipe string
+		source string
+		data   string
+	}{
+		{recipe: draftRecipeStatus, source: `function View() { return StatusFrame; }`},
+		{recipe: draftRecipeTasks, source: `function View() { return TasksFrame; }`, data: cardDataTasks},
+		{recipe: draftRecipeTasks, source: `function View() { return useCreateTask; }`, data: "tasks tasks.write"},
+	}
+	for i, tc := range cases {
+		recipe := tc.recipe
 		created, err := drafts.CreateDraft(context.Background(), author, DraftCreateRequest{
-			RequestID: "c-" + recipe, Title: recipe, Recipe: recipe,
+			RequestID: "c-" + fmt.Sprint(i), Title: recipe, Recipe: recipe,
 		})
 		require.NoError(t, err)
 		id := decodeDraftResult[DraftCreateResult](t, created).ID
 		checked, err := drafts.CheckDraft(context.Background(), author, DraftCheckRequest{
-			RequestID: "k-" + recipe, ID: id, BaseDraft: 1, Title: recipe, Source: "x",
+			RequestID: "k-" + fmt.Sprint(i), ID: id, BaseDraft: 1, Title: recipe, Source: tc.source,
 		})
 		require.NoError(t, err)
 		result := decodeDraftResult[DraftCheckResult](t, checked)
 		candidate, err := drafts.Candidate(author, id, result.Revision, result.Digest)
 		require.NoError(t, err)
-		require.Equal(t, data, candidate.Data, recipe)
+		require.Equal(t, tc.data, candidate.Data, recipe)
 	}
 }

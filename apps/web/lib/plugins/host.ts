@@ -25,7 +25,14 @@ import { clearPluginDataResources } from "./host-data";
 import type { ActivePlugin, KandevPlugin, PluginHostApi, PluginRegistry } from "./types";
 
 /** Builds the per-plugin `PluginHostApi` for a given pluginId. */
-export type PluginHostFactory = (pluginId: string) => PluginHostApi;
+export type PluginHostFactoryOptions = {
+  card?: { digest: string; data?: string; trial: boolean };
+};
+
+export type PluginHostFactory = (
+  pluginId: string,
+  options?: PluginHostFactoryOptions,
+) => PluginHostApi;
 
 /** Injectable bundle loader — defaults to a real dynamic import. Tests pass a fake. */
 export type BundleImporter = (url: string) => Promise<unknown>;

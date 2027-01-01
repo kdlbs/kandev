@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
 
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import type { CardV1Api } from "./card-host";
 import { generationFencedHost, PluginLoadResources } from "./host-runtime-resources";
 import type { PluginHostApi } from "./types";
 
@@ -126,6 +128,44 @@ describe("generationFencedHost integration state", () => {
     expect(listener).toHaveBeenCalledExactlyOnceWith([{ id: WORKSPACE_ID, label: "Research" }]);
     expect(unsubscribe).toHaveBeenCalledOnce();
     expect(fencedContext.getWorkspaceLabels?.()).toEqual([]);
+  });
+});
+
+describe("generationFencedHost card capabilities", () => {
+  it("keeps card hooks available and blocks stale saves and task actions", async () => {
+    let current = true;
+    const save = vi.fn();
+    const run = vi.fn(async () => true);
+    const cardV1: CardV1Api = {
+      useSaved: (_key, initial) => [initial, save, { loading: false, saving: false, error: "" }],
+      useWorkflows: () => ({ loading: false, error: "", workflows: [] }),
+      useCreateTask: () => ({ run, pending: false, error: "", done: false }),
+      useMoveTask: () => ({ run, pending: false, error: "", done: false }),
+    };
+    const host = makeHost(vi.fn() as PluginHostApi["setIntegrationEnabled"]);
+    host.cardV1 = cardV1;
+    const fenced = generationFencedHost(
+      host,
+      () => current,
+      new PluginLoadResources(host.pluginId),
+    );
+
+    expect(fenced.cardV1).toBeDefined();
+    const saved = renderHook(() => fenced.cardV1!.useSaved("notes.text", ""));
+    const taskAction = renderHook(() => fenced.cardV1!.useCreateTask());
+
+    act(() => saved.result.current[1]("draft"));
+    await act(async () => {
+      await taskAction.result.current.run({ title: "Create task" });
+    });
+    current = false;
+    act(() => saved.result.current[1]("stale draft"));
+    await act(async () => {
+      expect(await taskAction.result.current.run({ title: "Stale task" })).toBe(false);
+    });
+
+    expect(save).toHaveBeenCalledExactlyOnceWith("draft");
+    expect(run).toHaveBeenCalledExactlyOnceWith({ title: "Create task" });
   });
 });
 

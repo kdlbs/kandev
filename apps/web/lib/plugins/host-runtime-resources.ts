@@ -1,6 +1,8 @@
+import { useCallback } from "react";
 import { reviewItemId } from "@/components/task/review-selection";
 import { reviewPanelId } from "@/lib/state/dockview-panel-actions";
 import { useDockviewStore } from "@/lib/state/dockview-store";
+import type { CardAction, CardV1Api } from "./card-host";
 import { disposePluginDataApi } from "./host-data";
 import type {
   PluginConversationApi,
@@ -119,6 +121,7 @@ export function generationFencedHost(
   const dataV1 = host.dataV1
     ? generationFencedDataV1(host.dataV1, isCurrent, resources)
     : undefined;
+  const cardV1 = host.cardV1 ? generationFencedCardV1(host.cardV1, isCurrent) : undefined;
   if (host.dataV1) {
     const api = host.dataV1;
     resources.track(() => disposePluginDataApi(api));
@@ -130,6 +133,7 @@ export function generationFencedHost(
     jsx: host.jsx,
     conversation: generationFencedConversation(host.conversation, isCurrent),
     dataV1,
+    ...(cardV1 ? { cardV1 } : {}),
     store: { ...host.store, setState, subscribe },
     context: generationFencedContext(host, isCurrent, resources),
     api: {
@@ -171,6 +175,41 @@ export function generationFencedHost(
       if (isCurrent()) host.setIntegrationEnabled(integrationId, workspaceId, enabled);
     },
   };
+}
+
+function generationFencedCardV1(cardV1: CardV1Api, isCurrent: () => boolean): CardV1Api {
+  return {
+    useSaved(key, initial) {
+      const [value, setValue, state] = cardV1.useSaved(key, initial);
+      const setIfCurrent = useCallback(
+        (next: Parameters<typeof setValue>[0]) => {
+          if (isCurrent()) setValue(next);
+        },
+        [isCurrent, setValue],
+      );
+      return [value, setIfCurrent, state];
+    },
+    useWorkflows() {
+      return cardV1.useWorkflows();
+    },
+    useCreateTask() {
+      return generationFencedCardAction(cardV1.useCreateTask(), isCurrent);
+    },
+    useMoveTask() {
+      return generationFencedCardAction(cardV1.useMoveTask(), isCurrent);
+    },
+  };
+}
+
+function generationFencedCardAction<Input>(
+  action: CardAction<Input>,
+  isCurrent: () => boolean,
+): CardAction<Input> {
+  const run = useCallback(
+    (input: Input) => (isCurrent() ? action.run(input) : Promise.resolve(false)),
+    [action.run, isCurrent],
+  );
+  return { ...action, run };
 }
 
 function generationFencedDataV1(

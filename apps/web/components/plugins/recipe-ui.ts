@@ -1,8 +1,20 @@
 import { RecipeStatusFrame } from "./recipe-status-frame";
 import { TasksFrame } from "./recipe-tasks-frame";
 import { Column, Columns, TaskList, TaskRow } from "./recipe-tasks-layout";
+import {
+  Checkbox,
+  Badge,
+  Button,
+  EmptyState,
+  Form,
+  Input,
+  ListItem,
+  Progress,
+  Select,
+  Stack,
+  Textarea,
+} from "./recipe-controls";
 
-/** Host UI components owned by the recipe contract. */
 export const RECIPE_UI = {
   StatusFrame: RecipeStatusFrame,
   TasksFrame,
@@ -10,4 +22,18 @@ export const RECIPE_UI = {
   TaskRow,
   Columns,
   Column,
+};
+
+export const RECIPE_CONTROLS_UI = {
+  Badge,
+  Button,
+  Checkbox,
+  EmptyState,
+  Form,
+  Input,
+  ListItem,
+  Progress,
+  Select,
+  Stack,
+  Textarea,
 };

@@ -1,12 +1,13 @@
 "use client";
 
-import { useSyncExternalStore, useState, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, AlertDescription } from "@kandev/ui/alert";
 import { Button } from "@kandev/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@kandev/ui/empty";
 import { Skeleton } from "@kandev/ui/skeleton";
-import { cn } from "@kandev/ui/utils";
+import { useOptionalAppStore } from "@/components/state-provider";
+import { listWorkflows } from "@/lib/api/domains/kanban-api";
 import type {
   PluginDataActivity,
   PluginDataOpenStep,
@@ -17,7 +18,6 @@ import type {
 } from "@kdlbs/plugin-sdk";
 import type { TaskRowData, TaskStep } from "./recipe-tasks-layout";
 import { RecipeErrorAlert } from "./recipe-error-alert";
-import { useTouchTargets } from "./use-touch-targets";
 
 export type { TaskRowData, TaskStep } from "./recipe-tasks-layout";
 
@@ -31,6 +31,7 @@ export type TasksFrameProps = {
   resource: PluginDataOpenTasksResource;
   onOpenTask: (id: string) => Promise<PluginDataResult>;
   onStart: () => void;
+  hasAddForm?: boolean;
   children: (view: TasksView) => ReactNode;
 };
 
@@ -119,20 +120,21 @@ function TasksLoading() {
   );
 }
 
-function TasksEmpty({ onStart }: { onStart: () => void }) {
+function TasksEmpty({ onStart, hasAddForm }: { onStart: () => void; hasAddForm: boolean }) {
   const { t } = useTranslation("plugins");
-  const touchTargets = useTouchTargets();
   return (
     <Empty>
       <EmptyHeader>
         <EmptyTitle>{t("tasksFrameEmptyTitle")}</EmptyTitle>
-        <EmptyDescription>{t("tasksFrameEmptyDescription")}</EmptyDescription>
+        <EmptyDescription>
+          {hasAddForm ? t("tasksFrameEmptyAddDescription") : t("tasksFrameEmptyDescription")}
+        </EmptyDescription>
       </EmptyHeader>
-      <EmptyContent>
-        <Button onClick={onStart} className={cn(touchTargets && "min-h-11")}>
-          {t("tasksFrameOpenChat")}
-        </Button>
-      </EmptyContent>
+      {hasAddForm ? null : (
+        <EmptyContent>
+          <Button onClick={onStart}>{t("tasksFrameOpenChat")}</Button>
+        </EmptyContent>
+      )}
     </Empty>
   );
 }
@@ -157,12 +159,17 @@ function TasksError({
   );
 }
 
-function rowData(item: PluginDataOpenTask, t: (key: string) => string): TaskRowData {
+function rowData(
+  item: PluginDataOpenTask,
+  t: (key: string) => string,
+  workflowNames: ReadonlyMap<string, string>,
+): TaskRowData {
   const activityKey = ACTIVITY_LABEL_KEYS[item.activity] ?? "";
   return {
     id: item.id,
     title: item.title,
     stateLabel: t(STATE_LABEL_KEYS[item.state] ?? "tasksFrameStateUnknown"),
+    workflowName: workflowNames.get(item.workflowId) ?? "",
     stepName: item.stepName,
     stepOrder: item.stepOrder,
     activityLabel: activityKey ? t(activityKey) : "",
@@ -173,8 +180,11 @@ function rowData(item: PluginDataOpenTask, t: (key: string) => string): TaskRowD
 function buildTasksView(
   value: PluginDataOpenTasks | null,
   t: (key: string) => string,
+  workflowNames: ReadonlyMap<string, string>,
 ): { tasks: readonly TaskRowData[]; steps: readonly TaskStep[] } {
-  const tasks: readonly TaskRowData[] = value ? value.items.map((item) => rowData(item, t)) : [];
+  const tasks: readonly TaskRowData[] = value
+    ? value.items.map((item) => rowData(item, t, workflowNames))
+    : [];
   const stepSeeds: readonly PluginDataOpenStep[] = value?.steps ?? [];
   return { tasks, steps: groupSteps(tasks, stepSeeds, t("tasksFrameNoStep")) };
 }
@@ -208,17 +218,11 @@ function TasksFooter({
   resource: PluginDataOpenTasksResource;
 }) {
   const { t } = useTranslation("plugins");
-  const touchTargets = useTouchTargets();
   if (value.total <= shown) return null;
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">
       {shown < OPEN_TASKS_MAX ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className={cn(touchTargets && "min-h-11")}
-          onClick={() => void resource.loadMore()}
-        >
+        <Button variant="outline" size="sm" onClick={() => void resource.loadMore()}>
           {t("tasksFrameLoadMore")}
         </Button>
       ) : (
@@ -231,17 +235,60 @@ function TasksFooter({
   );
 }
 
-export function TasksFrame({ resource, onOpenTask, onStart, children }: TasksFrameProps) {
+function useWorkflowNames(workspaceId: string | null): ReadonlyMap<string, string> {
+  const [state, setState] = useState<{
+    workspaceId: string | null;
+    names: ReadonlyMap<string, string>;
+  }>({ workspaceId: null, names: new Map() });
+  const names = state.workspaceId === workspaceId ? state.names : new Map<string, string>();
+
+  useEffect(() => {
+    let active = true;
+    if (!workspaceId) {
+      setState({ workspaceId: null, names: new Map() });
+      return () => {
+        active = false;
+      };
+    }
+    setState({ workspaceId, names: new Map() });
+    void listWorkflows(workspaceId)
+      .then(({ workflows }) => {
+        if (!active) return;
+        setState({
+          workspaceId,
+          names: new Map(workflows.map((workflow) => [workflow.id, workflow.name])),
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setState({ workspaceId, names: new Map() });
+      });
+    return () => {
+      active = false;
+    };
+  }, [workspaceId]);
+
+  return names;
+}
+
+export function TasksFrame({
+  resource,
+  onOpenTask,
+  onStart,
+  hasAddForm = false,
+  children,
+}: TasksFrameProps) {
   const { t } = useTranslation("plugins");
-  const touchTargets = useTouchTargets();
+  const activeWorkspaceId = useOptionalAppStore((state) => state.workspaces.activeId ?? null, null);
   const [openFailed, setOpenFailed] = useState(false);
+  const workflowNames = useWorkflowNames(activeWorkspaceId);
   const snapshot = useSyncExternalStore(
     resource.subscribe,
     resource.getSnapshot,
     resource.getSnapshot,
   );
   const value = snapshot.kind === "ready" ? snapshot.value : null;
-  const { tasks, steps } = buildTasksView(value, t);
+  const { tasks, steps } = buildTasksView(value, t, workflowNames);
   const openTask = (id: string) => {
     let pending: Promise<PluginDataResult>;
     try {
@@ -277,12 +324,7 @@ export function TasksFrame({ resource, onOpenTask, onStart, children }: TasksFra
         <Alert>
           <AlertDescription className="flex items-center justify-between gap-2">
             <span>{t("tasksFrameOpenFailed")}</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn(touchTargets && "min-h-11")}
-              onClick={() => setOpenFailed(false)}
-            >
+            <Button variant="ghost" size="sm" onClick={() => setOpenFailed(false)}>
               {t("tasksFrameDismiss")}
             </Button>
           </AlertDescription>
@@ -292,7 +334,9 @@ export function TasksFrame({ resource, onOpenTask, onStart, children }: TasksFra
       {snapshot.kind === "error" ? (
         <TasksError title={errorTitle} description={errorDescription} resource={resource} />
       ) : null}
-      {isReady && tasks.length === 0 ? <TasksEmpty onStart={onStart} /> : null}
+      {isReady && tasks.length === 0 ? (
+        <TasksEmpty onStart={onStart} hasAddForm={hasAddForm} />
+      ) : null}
       {showList ? (
         <div
           data-testid="tasks-frame-scroll"

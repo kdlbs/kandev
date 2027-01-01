@@ -54,6 +54,22 @@ function fakeCompilerScript(): string {
   );
   const pageText = fs.readFileSync(path.join(COMPILER_FIXTURES, "page-text-view.js"), "utf8");
   const crash = fs.readFileSync(path.join(COMPILER_FIXTURES, "render-crash-view.js"), "utf8");
+  const cardKitBoard = fs.readFileSync(
+    path.join(COMPILER_FIXTURES, "card-kit-board-view.js"),
+    "utf8",
+  );
+  const cardKitTodo = fs.readFileSync(
+    path.join(COMPILER_FIXTURES, "card-kit-todo-view.js"),
+    "utf8",
+  );
+  const cardKitNotes = fs.readFileSync(
+    path.join(COMPILER_FIXTURES, "card-kit-notes-view.js"),
+    "utf8",
+  );
+  const cardKitSummary = fs.readFileSync(
+    path.join(COMPILER_FIXTURES, "card-kit-summary-view.js"),
+    "utf8",
+  );
   const write = (fixture: string) =>
     [
       "    /bin/mkdir -p out",
@@ -82,6 +98,22 @@ function fakeCompilerScript(): string {
     "    ;;",
     "  *E2E_PAGE_TEXT*)",
     write(pageText),
+    "    exit 0",
+    "    ;;",
+    "  *todo.items*)",
+    write(cardKitTodo),
+    "    exit 0",
+    "    ;;",
+    "  *notes.text*)",
+    write(cardKitNotes),
+    "    exit 0",
+    "    ;;",
+    "  *'New task'*)",
+    write(cardKitBoard),
+    "    exit 0",
+    "    ;;",
+    "  *'Total tasks'*)",
+    write(cardKitSummary),
     "    exit 0",
     "    ;;",
     "  *'<Columns>'*)",
@@ -250,7 +282,10 @@ export async function createSoloChat(
   backend: BackendContext,
   workspaceId: string,
   profileId: string,
-  options: { recipe?: "status" | "tasks"; title?: string } = {},
+  options: {
+    recipe?: "status" | "tasks" | "board" | "todo" | "notes" | "summary";
+    title?: string;
+  } = {},
 ): Promise<SoloChat> {
   installFakeCompiler(backend);
   const created = await context.request.post(

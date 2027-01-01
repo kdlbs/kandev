@@ -339,6 +339,7 @@ describe("run-e2e.sh", () => {
       [],
       ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture", "build-e2e-sso-fixture"],
     ],
+    ["host", "chromium", "build-e2e-dev", false, ["tests/plugins/card-kit.spec.ts"], []],
     [
       "host",
       "chromium",

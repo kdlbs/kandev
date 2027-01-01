@@ -101,10 +101,11 @@ Full-bleed routes that opt out of host topbar chrome own their Status trigger.
 
 ## Home cards from chat
 
-This feature is experimental. You can ask a Home chat for a small card, such as
-the status of your selected agent or a read-only list of open tasks. The agent
-writes the card, Kandev checks it and returns errors to the agent, and your open
-Kandev window makes it live.
+This feature is experimental. You can ask a Home chat for a private to-do list
+or notes saved in the card, without creating Kandev tasks; a board that reads,
+adds, and moves Kandev tasks; or a summary of task counts by workflow step and
+in total. The agent writes the card, Kandev checks it and returns errors to the
+agent, and your open Kandev window makes it live.
 
 - A trusted install administrator who manages the workspace authors cards.
   Cards can only go live while you are the only person on the install.
@@ -115,13 +116,25 @@ Kandev window makes it live.
   The page address is `/pages/<card id>`; its menu offers
   Undo and Remove page. A card with a page offers **Open page** and **Remove
   page** in its Home menu.
-- A card that reads workspace tasks waits until you click **Allow** on Home.
-- **A card is trusted native code.** It is not sandboxed and runs with your
-  access. Undo changes which code loads; it cannot reverse actions already taken.
-- The first check downloads a pinned TypeScript compiler from
-  `registry.npmjs.org`, verifies its checksum, and reuses it offline. The request
-  carries no user, workspace, or project data. If the download fails or the
-  platform is unsupported, the agent receives an error and nothing goes live.
+- Cards that read or change workspace tasks show an **Allow** screen before the
+  update goes live. Review the listed permissions. **Allow** grants those
+  permissions to that card. A later version asks again only if it needs a
+  permission that has not already been allowed for that card. A card that uses
+  only its own saved data does not need **Allow**.
+- Each card keeps its own saved data across reloads and edits. It can store up to
+  32 KiB across no more than 32 keys. **Undo** restores the previous card
+  version, or takes a first version off Home. **Remove** takes the card off
+  Home. Both keep data with that card, but neither reverses Kandev task changes
+  the card has already made.
+- Cards have no built-in scheduling, email, or direct action to start an agent.
+  A board can create and move tasks after you allow it. Moving a task can start
+  its agent when the destination workflow step is configured to do so.
+- A card runs as trusted code in your Kandev window. It is not sandboxed and
+  runs with your access. Undo changes which code loads; it cannot reverse
+  actions already taken.
+- The first card check needs an internet connection to download its checker.
+  The request carries no user, workspace, or project data. If the download
+  fails or your platform is unsupported, the card does not go live.
 
 ## Use plugins on a phone
 

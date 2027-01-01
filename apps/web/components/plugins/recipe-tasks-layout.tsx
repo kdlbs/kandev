@@ -5,12 +5,14 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "@kandev/ui/badge";
 import { cn } from "@kandev/ui/utils";
 import { formatRelativeTime } from "@/lib/i18n/formats";
+import { RecipeButtonScope } from "./recipe-control-context";
 import { useTouchTargets } from "./use-touch-targets";
 
 export type TaskRowData = {
   readonly id: string;
   readonly title: string;
   readonly stateLabel: string;
+  readonly workflowName: string;
   readonly stepName: string;
   readonly stepOrder: number;
   readonly activityLabel: string;
@@ -26,6 +28,8 @@ export type TaskStep = {
 export type TaskRowProps = {
   task: TaskRowData;
   onOpen?: (id: string) => void;
+  error?: string;
+  children?: ReactNode;
 };
 
 export type TaskListProps = {
@@ -95,7 +99,7 @@ export function Column({ title, count, children }: ColumnProps) {
   );
 }
 
-export function TaskRow({ task, onOpen }: TaskRowProps) {
+export function TaskRow({ task, onOpen, error, children }: TaskRowProps) {
   const touchTargets = useTouchTargets();
   const insideColumn = useContext(InsideColumn);
   const time = formatRelativeTime(task.updatedAt);
@@ -111,6 +115,9 @@ export function TaskRow({ task, onOpen }: TaskRowProps) {
         ) : null}
         {!insideColumn && task.stepName ? (
           <span className="text-xs text-muted-foreground">{task.stepName}</span>
+        ) : null}
+        {task.workflowName ? (
+          <span className="text-xs text-muted-foreground">{task.workflowName}</span>
         ) : null}
         {time ? (
           <time dateTime={task.updatedAt} className="text-xs text-muted-foreground">
@@ -128,6 +135,36 @@ export function TaskRow({ task, onOpen }: TaskRowProps) {
     surface,
     touchTargets && "min-h-11",
   );
+  if (Children.count(children) > 0) {
+    const body = onOpen ? (
+      <button
+        type="button"
+        onClick={() => onOpen(task.id)}
+        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {content}
+      </button>
+    ) : (
+      <div className="flex min-w-0 flex-1 flex-col gap-1">{content}</div>
+    );
+    return (
+      <div className={cn(classes, "flex flex-col gap-2")}>
+        <div className="flex min-w-0 items-center gap-2">
+          {body}
+          <RecipeButtonScope.Provider value="task-row">
+            <div className="flex max-w-[45%] shrink-0 flex-wrap items-center justify-end gap-1">
+              {children}
+            </div>
+          </RecipeButtonScope.Provider>
+        </div>
+        {error ? (
+          <p role="alert" className="break-words text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
   if (!onOpen) {
     return <div className={classes}>{content}</div>;
   }

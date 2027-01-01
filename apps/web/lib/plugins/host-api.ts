@@ -2,6 +2,7 @@
  * Builds the `PluginHostApi` (docs/plans/plugins/PLUGIN-API.md) passed
  * into a plugin's `initialize(registry, host)`.
  */
+/* eslint-disable max-lines -- Host API surface and capability wiring stay together. */
 import * as React from "react";
 import { useTranslation as useI18nextTranslation } from "react-i18next";
 import type { StoreApi } from "zustand";
@@ -128,7 +129,7 @@ import { TaskRowIndicator } from "@/components/integrations/task-row-indicator";
 import { IntegrationChangeRequestStatus } from "@/components/integrations/integration-change-request-status";
 import { PluginAction, PluginActionGroup } from "@/components/plugins/plugin-action";
 import { PluginActionMenu } from "@/components/plugins/plugin-action-menu";
-import { RECIPE_UI } from "@/components/plugins/recipe-ui";
+import { RECIPE_CONTROLS_UI, RECIPE_UI } from "@/components/plugins/recipe-ui";
 import { IntegrationIcon } from "@/components/integrations/integration-icon";
 import { TaskChangeRequestLinkForm } from "@/components/integrations/task-change-request-link-form";
 import { IntegrationAuthStatusBanner } from "@/components/integrations/auth-status-banner";
@@ -163,6 +164,7 @@ import { buildPluginContextApi } from "./plugin-context-api";
 import { pluginTranslationNamespace } from "./plugin-translations";
 import { pluginConversationApi } from "./conversation-host";
 import { buildPluginDataApi } from "./host-data";
+import { buildCardV1, type CardHostContext } from "./card-host";
 import { usePluginTaskStatus, usePluginTaskUsage } from "./host-queries";
 import { issueHumanInteractionResponseReceipt } from "./human-interaction-receipts";
 import type { PluginUIApi, SettingsSaveContributor } from "@kdlbs/plugin-sdk";
@@ -331,7 +333,6 @@ const PLUGIN_UI: PluginUIApi & Record<string, unknown> = {
   SheetTrigger,
   Skeleton,
   Spinner,
-  ...RECIPE_UI,
   Switch,
   Table,
   TableBody,
@@ -410,9 +411,16 @@ function createPluginSettingsSaveContributorHook(pluginId: string) {
   };
 }
 
-function createPluginUIApi(pluginId: string): PluginUIApi & Record<string, unknown> {
+function createPluginUIApi(
+  pluginId: string,
+  includeRecipeControls: boolean,
+): PluginUIApi & Record<string, unknown> {
+  const base = includeRecipeControls
+    ? ({ ...PLUGIN_UI, ...RECIPE_UI, ...RECIPE_CONTROLS_UI } as unknown as PluginUIApi &
+        Record<string, unknown>)
+    : ({ ...PLUGIN_UI, ...RECIPE_UI } as unknown as PluginUIApi & Record<string, unknown>);
   return {
-    ...PLUGIN_UI,
+    ...base,
     IntegrationEnabledControl: function PluginIntegrationEnabledControl(
       props: React.ComponentProps<typeof DraftedIntegrationEnabledControl>,
     ) {
@@ -421,7 +429,7 @@ function createPluginUIApi(pluginId: string): PluginUIApi & Record<string, unkno
         id: pluginSettingsContributorId(pluginId, props.id),
       });
     },
-    WorkspaceAgentChat: (props) =>
+    WorkspaceAgentChat: (props: React.ComponentProps<typeof NativeWorkspaceAgentChat>) =>
       React.createElement(NativeWorkspaceAgentChat, {
         ...props,
         pluginId,
@@ -429,7 +437,7 @@ function createPluginUIApi(pluginId: string): PluginUIApi & Record<string, unkno
       }),
     WorkspaceTaskStatus: NativeWorkspaceTaskStatus,
     WorkspaceTaskUsage: NativeWorkspaceTaskUsage,
-  };
+  } as unknown as PluginUIApi & Record<string, unknown>;
 }
 
 /**
@@ -522,7 +530,12 @@ function buildPluginI18nApi(pluginId: string): PluginI18nApi {
   };
 }
 
-export function buildHostApi(pluginId: string, storeApi: StoreApi<AppState>): PluginHostApi {
+export function buildHostApi(
+  pluginId: string,
+  storeApi: StoreApi<AppState>,
+  cardContext?: CardHostContext,
+): PluginHostApi {
+  const dataV1 = buildPluginDataApi(pluginId, storeApi);
   return {
     pluginId,
     React,
@@ -549,7 +562,14 @@ export function buildHostApi(pluginId: string, storeApi: StoreApi<AppState>): Pl
       },
     },
     conversation: pluginConversationApi,
-    dataV1: buildPluginDataApi(pluginId, storeApi),
+    dataV1,
+    ...(cardContext
+      ? {
+          cardV1: buildCardV1(cardContext, storeApi, async () => {
+            await dataV1.openTasks?.().refetch();
+          }),
+        }
+      : {}),
     queries: {
       useTaskStatus: usePluginTaskStatus,
       useTaskUsage: usePluginTaskUsage,
@@ -557,7 +577,7 @@ export function buildHostApi(pluginId: string, storeApi: StoreApi<AppState>): Pl
     interactions: {
       issueResponseReceipt: issueHumanInteractionResponseReceipt,
     },
-    ui: createPluginUIApi(pluginId),
+    ui: createPluginUIApi(pluginId, Boolean(cardContext)),
     useResponsiveBreakpoint,
     // Getter, not a value captured at boot: a plugin built once at page load
     // would otherwise read the boot-time theme forever, and one that paints
