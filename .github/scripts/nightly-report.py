@@ -51,6 +51,8 @@ def report(env):
         lines += ['', *jobs[:MAX_JOBS]]
         if len(jobs) > MAX_JOBS:
             lines.append(f'- and {len(jobs) - MAX_JOBS} more')
+    if mention := env.get('NIGHTLY_MENTION'):
+        lines += ['', f'cc @{mention}']
     body = '\n'.join(lines)
     if issue:
         gh('issue', 'comment', issue, '--repo', repo, '--body', body)

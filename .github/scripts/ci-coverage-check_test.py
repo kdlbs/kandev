@@ -17,6 +17,7 @@ class CoverageTest(unittest.TestCase):
         self.config('chromium', 'containers')
         self.write(module.PLANNER, 'const allowedProjects = new Set(\n  cohort === "containers"\n'
                                    '    ? ["containers"]\n    : ["chromium"],\n);\n')
+        self.discover('chromium', 'containers')
         self.write('.github/workflows/backend-tests.yml',
                    '  POSTGRES_PACKAGES=(\n    ./internal/listed\n  )\n')
         self.write('apps/backend/internal/listed/a_test.go', 'testutil.PostgresDSNFromEnv(t)')
@@ -29,6 +30,9 @@ class CoverageTest(unittest.TestCase):
     def config(self, *names):
         self.write(module.CONFIG, ''.join(f'      name: "{name}",\n' for name in names))
 
+    def discover(self, *names):
+        self.write(module.DISCOVERY, ''.join(f'"--project={name}",\n' for name in names))
+
     def check(self, projects=None, packages=None, named=None):
         return module.check(self.root, named or {}, projects or {}, packages or {})
 
@@ -39,6 +43,14 @@ class CoverageTest(unittest.TestCase):
         self.config('chromium', 'containers', 'tablet')
         self.assertIn('tablet', self.check()[0])
         self.assertEqual(self.check(projects={'tablet': 'reason'}), [])
+
+    def test_planned_project_must_also_be_discovered(self):
+        self.discover('containers')
+        self.assertIn('chromium', self.check()[0])
+
+    def test_exclusion_needs_a_reason(self):
+        self.config('chromium', 'containers', 'tablet')
+        self.assertIn('reason', self.check(projects={'tablet': ' '})[0])
 
     def test_named_project_needs_its_workflow_command(self):
         self.config('chromium', 'containers', 'smoke')

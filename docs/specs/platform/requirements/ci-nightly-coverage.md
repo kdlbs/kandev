@@ -23,7 +23,7 @@ a guard against code that silently drops out of CI.
 #### Acceptance criteria
 
 - **AC-PLATFORM-CI-NIGHTLY-COVERAGE-001.1:** The backend, frontend, E2E and SSO full suites shall run on `main` daily at 05:00 UTC and on request, and a merge shall not cancel them.
-- **AC-PLATFORM-CI-NIGHTLY-COVERAGE-001.2:** A failed run shall open an issue, or comment on the one already open, with the commit and failed jobs.
+- **AC-PLATFORM-CI-NIGHTLY-COVERAGE-001.2:** A failed run shall open an issue, or comment on the one already open, and mention the maintainer. It names the commit and failed suites, and links failed jobs when GitHub can list them. If the issue cannot be written, the reporting job shall fail.
 - **AC-PLATFORM-CI-NIGHTLY-COVERAGE-001.3:** A passing run shall comment on an open issue and shall leave it open.
 
 ### REQ-PLATFORM-CI-NIGHTLY-COVERAGE-002: Coverage gaps are explicit

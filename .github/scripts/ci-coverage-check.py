@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = '.github/workflows'
 CONFIG = 'apps/web/e2e/playwright.config.ts'
 PLANNER = 'apps/web/e2e/scripts/plan-shards.ts'
+DISCOVERY = 'apps/web/e2e/scripts/native-catalog.ts'
 BACKEND = 'apps/backend'
 
 # Projects that a workflow names itself instead of taking from the shard planner.
@@ -31,7 +32,7 @@ EXCLUDED_PACKAGES = {
 }
 
 POSTGRES_USE = re.compile(
-    r'KANDEV_TEST_POSTGRES_DSN|PostgresDSNFromEnv\(|OpenRepeatableReadPostgres\(')
+    r'KANDEV_TEST_POSTGRES_DSN|PostgresDSNFromEnv\(|Open(?:Isolated|RepeatableRead)?Postgres\(')
 
 
 def config_projects(root):
@@ -45,6 +46,10 @@ def planned_projects(root):
         raise ValueError(f'cannot find allowedProjects in {PLANNER}')
     # Skip the `cohort === "containers"` condition; only the two lists count.
     return set(re.findall(r'"([^"]+)"', block[1].split('?', 1)[-1]))
+
+
+def discovered_projects(root):
+    return set(re.findall(r'"--project=([^"]+)"', (root / DISCOVERY).read_text()))
 
 
 def postgres_packages(root):
@@ -71,7 +76,8 @@ def check(root=ROOT, named=NAMED_PROJECTS, excluded_projects=EXCLUDED_PROJECTS,
     projects = config_projects(root)
     if not projects:
         raise ValueError(f'cannot find any project in {CONFIG}')
-    planned = planned_projects(root)
+    # The planner only schedules cases that discovery collects.
+    planned = planned_projects(root) & discovered_projects(root)
     for project, (workflow, marker) in sorted(named.items()):
         if marker not in (root / WORKFLOWS / workflow).read_text():
             errors.append(f'{workflow} no longer contains "{marker}" for project {project}')
@@ -79,6 +85,10 @@ def check(root=ROOT, named=NAMED_PROJECTS, excluded_projects=EXCLUDED_PROJECTS,
         errors.append(f'Playwright project {project} is not run in CI and not excluded')
     for project in sorted(set(excluded_projects) - (projects - planned - set(named))):
         errors.append(f'Remove the stale Playwright exclusion for {project}')
+
+    for name, reason in sorted({**excluded_projects, **excluded_packages}.items()):
+        if not reason.strip():
+            errors.append(f'Give a reason for excluding {name}')
 
     used, listed = postgres_packages(root), listed_packages(root)
     for package in sorted(used - listed - set(excluded_packages)):

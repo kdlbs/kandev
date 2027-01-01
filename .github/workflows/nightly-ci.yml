@@ -62,4 +62,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NEEDS: ${{ toJSON(needs) }}
+          # Notified on every failure.
+          NIGHTLY_MENTION: carlosflorencio
         run: python3 .github/scripts/nightly-report.py

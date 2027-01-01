@@ -21,8 +21,12 @@ A nightly workflow, its failure issue and a coverage check.
 
 ## Technical approach
 
-Reuse the full-suite workflows. Check projects and packages against the lists CI
-already reads.
+`.github/workflows/nightly-ci.yml` calls `backend-tests.yml`,
+`frontend-tests.yml`, `e2e-tests.yml` and
+`sso-account-lifecycle-validation.yml`. The base selectors are the "Resolve base
+SHA", "Check formatting" and ratchet steps. `.github/scripts/nightly-report.py`
+reports. `.github/scripts/ci-coverage-check.py` reads `plan-shards.ts`
+(`allowedProjects`), `native-catalog.ts` and `POSTGRES_PACKAGES`.
 
 ## Tests
 
@@ -30,7 +34,7 @@ already reads.
 
 ## Verification results
 
-Recorded in Task 01.
+Local checks passed. Backend lint against the 48-hour base was not run.
 
 ## Risks
 
