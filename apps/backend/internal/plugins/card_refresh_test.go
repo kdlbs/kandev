@@ -148,6 +148,29 @@ func TestCardRefreshTimezoneDefaultAndWriteOnlyWhenChanged(t *testing.T) {
 	require.Equal(t, "Europe/Paris", readCardRefreshFile(t, store, author).DefaultTimezone)
 }
 
+func TestCardRefreshSavedDataChangeSucceedsWhenUpdateMarkerCannotBeSaved(t *testing.T) {
+	store, _, author, id, _ := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+	_, err := callCardRefresh(store, author, CardRefreshRequest{
+		ID: id, EveryMinutes: refreshInterval(30), Instruction: "Update the summary",
+	})
+	require.NoError(t, err)
+	store.hooks = &cardStoreHooks{after: func(step cardSaveStep) error {
+		if step == cardSaveRefresh {
+			return errors.New("refresh file is not writable")
+		}
+		return nil
+	}}
+
+	_, err = changeCardDataForTest(t, store, author, CardDataChangeRequest{
+		ID: id, Changes: []CardDataChange{{Key: "summary", Revision: 0, Value: json.RawMessage(`"updated"`)}},
+	})
+	require.NoError(t, err, "saved card data is already durable when the optional refresh marker fails")
+
+	data, err := readCardDataForTest(store, author, id)
+	require.NoError(t, err)
+	require.JSONEq(t, `"updated"`, string(data.Values["summary"].Value))
+}
+
 func TestCardRefreshDailyUsesServerTimezoneWhenNoUserDefaultExists(t *testing.T) {
 	store, _, author, id, _ := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
 	_, err := callCardRefresh(store, author, CardRefreshRequest{
