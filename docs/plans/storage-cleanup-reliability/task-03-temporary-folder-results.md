@@ -457,6 +457,86 @@ None.
     "verdict": "pass",
     "resolution": "Fresh focused test attempt against the amended inputs; earlier attempts remain as history.",
     "proof_environment": "Local Go race tests and web Vitest."
+  },
+  {
+    "id": "vanished-and-excluded",
+    "attempt": 7,
+    "revision": "c26ed0ebab6153b031a04ad49a316310da92956f",
+    "digest": "857c8b1b4a490ae61244ed9036486e641cdb4d50016ff011f769659ee10a4efc",
+    "observed": "Race tests pass for filescan and tempstore; the web storage component suite also passes.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/task03-backend-race.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-focused-vitest.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-typecheck.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-lint.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/task03-backend-race.log": "89578db3ee04f6371706b8b24d9e0aa2d571aee66f17fe5708ecd7874c5a446a",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-focused-vitest.log": "395b0cbeff9fceba1af31adb55d92f3caeb42365ec5b4dcab15f7f3ebce164c8",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-typecheck.log": "7e7aab1f6e13dab84950db1f05318708175155fec94b95f3ebf839299f6c42a1",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-lint.log": "a111d84fae2fe8788092f285df793d443547828c119928f2e508b008af0d02c2",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log": "445fc40c1fed894fb87e394e9fd8b9389a78afaf02dbfd9e30c84686c4254d31"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh final-source evidence recorded; prior attempts remain in history.",
+    "proof_environment": "Focused local Go and Vitest checks; web typecheck, lint and locale checks."
+  },
+  {
+    "id": "grouped-problems",
+    "attempt": 7,
+    "revision": "c26ed0ebab6153b031a04ad49a316310da92956f",
+    "digest": "857c8b1b4a490ae61244ed9036486e641cdb4d50016ff011f769659ee10a4efc",
+    "observed": "Storage component tests pass. Fresh desktop and phone journeys show the grouped permission sentence; the mocked response supplies the denied paths.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-focused-vitest.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/desktop-e2e.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-e2e-full-first.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-temporary-focused-e2e.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-typecheck.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-lint.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-focused-vitest.log": "395b0cbeff9fceba1af31adb55d92f3caeb42365ec5b4dcab15f7f3ebce164c8",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/desktop-e2e.log": "1c20bf86371ee55bab723d513b624b7d987aefd5b35d39e02e5ebbfeeadd3807",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-e2e-full-first.log": "c3d80ca2d8af4bb695d7ced6515c34679f7fc184e1cd38790a979cbca2d96b8c",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-temporary-focused-e2e.log": "5a569317ffbcefb2e443d30a04d8e9e8526a5c2506d69eff161bd81be8919150",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-typecheck.log": "7e7aab1f6e13dab84950db1f05318708175155fec94b95f3ebf839299f6c42a1",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-lint.log": "a111d84fae2fe8788092f285df793d443547828c119928f2e508b008af0d02c2",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log": "445fc40c1fed894fb87e394e9fd8b9389a78afaf02dbfd9e30c84686c4254d31"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh final-source evidence recorded; prior attempts remain in history.",
+    "proof_environment": "Focused local Go and Vitest checks; web typecheck, lint and locale checks."
+  },
+  {
+    "id": "readable-entry-sizes",
+    "attempt": 7,
+    "revision": "c26ed0ebab6153b031a04ad49a316310da92956f",
+    "digest": "857c8b1b4a490ae61244ed9036486e641cdb4d50016ff011f769659ee10a4efc",
+    "observed": "Storage component tests pass. Fresh desktop and phone captures show the measured 858.3 MB entry and readable ownership; the phone page does not scroll sideways.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-focused-vitest.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/desktop-e2e.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-e2e-full-first.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-temporary-focused-e2e.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-typecheck.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-lint.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-focused-vitest.log": "395b0cbeff9fceba1af31adb55d92f3caeb42365ec5b4dcab15f7f3ebce164c8",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/desktop-e2e.log": "1c20bf86371ee55bab723d513b624b7d987aefd5b35d39e02e5ebbfeeadd3807",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-e2e-full-first.log": "c3d80ca2d8af4bb695d7ced6515c34679f7fc184e1cd38790a979cbca2d96b8c",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-temporary-focused-e2e.log": "5a569317ffbcefb2e443d30a04d8e9e8526a5c2506d69eff161bd81be8919150",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-typecheck.log": "7e7aab1f6e13dab84950db1f05318708175155fec94b95f3ebf839299f6c42a1",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-lint.log": "a111d84fae2fe8788092f285df793d443547828c119928f2e508b008af0d02c2",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log": "445fc40c1fed894fb87e394e9fd8b9389a78afaf02dbfd9e30c84686c4254d31"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh final-source evidence recorded; prior attempts remain in history.",
+    "proof_environment": "Focused local Go and Vitest checks; web typecheck, lint and locale checks."
   }
 ]
 ```

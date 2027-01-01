@@ -364,6 +364,58 @@ Task 03 completes first because both orders edit the shared locale files.
     "verdict": "pass",
     "resolution": "Fresh focused storage test attempt after review changed the shared save provider and E2E assertions; earlier attempts remain as history.",
     "proof_environment": "Local Vitest storage hook, API and settings component tests."
+  },
+  {
+    "id": "retry-rejected-save",
+    "attempt": 8,
+    "revision": "c26ed0ebab6153b031a04ad49a316310da92956f",
+    "digest": "7fb6fccc268edde1513f34309fbc54ff34ffb6e224d2e4e4d79785b11f8dd73a",
+    "observed": "Hook and settings tests pass. Desktop and phone E2E show structured 503 retry, one successful real-server PATCH and readback; exhausted retries keep the draft and preserve the old server value.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-focused-vitest.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/desktop-e2e.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-e2e-full-first.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-typecheck.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-lint.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-focused-vitest.log": "395b0cbeff9fceba1af31adb55d92f3caeb42365ec5b4dcab15f7f3ebce164c8",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/desktop-e2e.log": "1c20bf86371ee55bab723d513b624b7d987aefd5b35d39e02e5ebbfeeadd3807",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-e2e-full-first.log": "c3d80ca2d8af4bb695d7ced6515c34679f7fc184e1cd38790a979cbca2d96b8c",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-typecheck.log": "7e7aab1f6e13dab84950db1f05318708175155fec94b95f3ebf839299f6c42a1",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-lint.log": "a111d84fae2fe8788092f285df793d443547828c119928f2e508b008af0d02c2",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log": "445fc40c1fed894fb87e394e9fd8b9389a78afaf02dbfd9e30c84686c4254d31"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh final-source evidence recorded; prior attempts remain in history.",
+    "proof_environment": "Focused local Go and Vitest checks; web typecheck, lint and locale checks."
+  },
+  {
+    "id": "stored-but-not-refreshed",
+    "attempt": 8,
+    "revision": "c26ed0ebab6153b031a04ad49a316310da92956f",
+    "digest": "7fb6fccc268edde1513f34309fbc54ff34ffb6e224d2e4e4d79785b11f8dd73a",
+    "observed": "Hook and settings tests pass. Desktop and phone E2E show a successful PATCH remains saved and clean when only the follow-up policy GET fails.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-focused-vitest.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/desktop-e2e.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-e2e-full-first.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-typecheck.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-lint.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-focused-vitest.log": "395b0cbeff9fceba1af31adb55d92f3caeb42365ec5b4dcab15f7f3ebce164c8",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/desktop-e2e.log": "1c20bf86371ee55bab723d513b624b7d987aefd5b35d39e02e5ebbfeeadd3807",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-e2e-full-first.log": "c3d80ca2d8af4bb695d7ced6515c34679f7fc184e1cd38790a979cbca2d96b8c",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-typecheck.log": "7e7aab1f6e13dab84950db1f05318708175155fec94b95f3ebf839299f6c42a1",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-lint.log": "a111d84fae2fe8788092f285df793d443547828c119928f2e508b008af0d02c2",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log": "445fc40c1fed894fb87e394e9fd8b9389a78afaf02dbfd9e30c84686c4254d31"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh final-source evidence recorded; prior attempts remain in history.",
+    "proof_environment": "Focused local Go and Vitest checks; web typecheck, lint and locale checks."
   }
 ]
 ```
