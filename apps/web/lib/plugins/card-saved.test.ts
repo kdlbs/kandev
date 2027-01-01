@@ -13,106 +13,171 @@ function deferred<T>() {
 }
 
 const saved = (value: unknown, revision: number) => ({ value, revision });
+const MILK = "milk";
+const TODO_KEY = "todo.items";
 const NOTES_KEY = "notes.text";
 const LATEST_NOTES = "latest typing wins";
 
-describe("saved card writes", () => {
-  it("coalesces quick writes for one key into the last value", async () => {
-    const write = vi.fn(async (_key: string, value: unknown, options: { baseRevision: number }) =>
-      saved(value, options.baseRevision + 1),
+it("coalesces quick writes for one key into the last value", async () => {
+  const write = vi.fn(async (_key: string, value: unknown, options: { baseRevision: number }) =>
+    saved(value, options.baseRevision + 1),
+  );
+  const save = createSavedWriteQueue(write);
+
+  const first = save("items", ["first"], { revision: 0 });
+  const second = save("items", ["first", "second"], { revision: 0 });
+  const latest = save("items", ["first", "second", "latest"], { revision: 0 });
+  await save.flush("items");
+  await Promise.all([first, second, latest]);
+
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(write).toHaveBeenCalledWith(
+    "items",
+    ["first", "second", "latest"],
+    expect.objectContaining({ baseRevision: 0, signal: expect.any(AbortSignal) }),
+  );
+});
+
+it("replays a functional update on the current value after a chat change", async () => {
+  const write = vi
+    .fn()
+    .mockRejectedValueOnce(
+      new CardDataWriteConflict(
+        [
+          { id: "bread", done: false },
+          { id: "eggs", done: false },
+          { id: MILK, done: false },
+        ],
+        1,
+      ),
+    )
+    .mockImplementationOnce(
+      async (_key: string, value: unknown, options: { baseRevision: number }) =>
+        saved(value, options.baseRevision + 1),
     );
-    const save = createSavedWriteQueue(write);
+  const save = createSavedWriteQueue(write);
+  const toggleEggs = (previous: unknown) => {
+    const items = previous as { id: string; done: boolean }[];
+    return items.map((item) => (item.id === "eggs" ? { ...item, done: !item.done } : item));
+  };
 
-    const first = save("items", ["first"], { revision: 0 });
-    const second = save("items", ["first", "second"], { revision: 0 });
-    const latest = save("items", ["first", "second", "latest"], { revision: 0 });
-    await save.flush("items");
-    await Promise.all([first, second, latest]);
-
-    expect(write).toHaveBeenCalledTimes(1);
-    expect(write).toHaveBeenCalledWith(
-      "items",
-      ["first", "second", "latest"],
-      expect.objectContaining({ baseRevision: 0, signal: expect.any(AbortSignal) }),
-    );
-  });
-
-  it("replays a functional update on the current value after a chat change", async () => {
-    const write = vi
-      .fn()
-      .mockRejectedValueOnce(
-        new CardDataWriteConflict(
-          [
-            { id: "bread", done: false },
-            { id: "eggs", done: false },
-            { id: "milk", done: false },
-          ],
-          1,
-        ),
-      )
-      .mockImplementationOnce(
-        async (_key: string, value: unknown, options: { baseRevision: number }) =>
-          saved(value, options.baseRevision + 1),
-      );
-    const save = createSavedWriteQueue(write);
-    const toggleEggs = (previous: unknown) => {
-      const items = previous as { id: string; done: boolean }[];
-      return items.map((item) => (item.id === "eggs" ? { ...item, done: !item.done } : item));
-    };
-
-    const edit = save(
-      "todo.items",
-      [
-        { id: "bread", done: false },
-        { id: "eggs", done: true },
-      ],
-      {
-        revision: 0,
-        update: toggleEggs,
-      },
-    );
-    await save.flush("todo.items");
-    const result = await edit;
-
-    expect(write).toHaveBeenCalledTimes(2);
-    expect(write).toHaveBeenNthCalledWith(
-      2,
-      "todo.items",
-      [
-        { id: "bread", done: false },
-        { id: "eggs", done: true },
-        { id: "milk", done: false },
-      ],
-      expect.objectContaining({ baseRevision: 1 }),
-    );
-    expect(result.value).toEqual([
+  const edit = save(
+    TODO_KEY,
+    [
       { id: "bread", done: false },
       { id: "eggs", done: true },
-      { id: "milk", done: false },
-    ]);
-    expect(result.revision).toBe(2);
-  });
+    ],
+    {
+      revision: 0,
+      update: toggleEggs,
+    },
+  );
+  await save.flush(TODO_KEY);
+  const result = await edit;
 
-  it("keeps the newest notes text when a stale write conflicts", async () => {
-    const write = vi
-      .fn()
-      .mockRejectedValueOnce(new CardDataWriteConflict("other tab", 3))
-      .mockImplementationOnce(
-        async (_key: string, value: unknown, options: { baseRevision: number }) =>
-          saved(value, options.baseRevision + 1),
-      );
-    const save = createSavedWriteQueue(write);
-    const edit = save(NOTES_KEY, "newest typing wins", { revision: 2 });
-    await save.flush(NOTES_KEY);
-    await edit;
+  expect(write).toHaveBeenCalledTimes(2);
+  expect(write).toHaveBeenNthCalledWith(
+    2,
+    TODO_KEY,
+    [
+      { id: "bread", done: false },
+      { id: "eggs", done: true },
+      { id: MILK, done: false },
+    ],
+    expect.objectContaining({ baseRevision: 1 }),
+  );
+  expect(result.value).toEqual([
+    { id: "bread", done: false },
+    { id: "eggs", done: true },
+    { id: MILK, done: false },
+  ]);
+  expect(result.revision).toBe(2);
+});
 
-    expect(write).toHaveBeenNthCalledWith(
-      2,
-      NOTES_KEY,
-      "newest typing wins",
-      expect.objectContaining({ baseRevision: 3 }),
+it("replays every queued functional add in order after a chat add", async () => {
+  const write = vi
+    .fn()
+    .mockRejectedValueOnce(
+      new CardDataWriteConflict({ items: [{ id: "2", text: "eggs" }], nextId: 3 }, 1),
+    )
+    .mockImplementationOnce(
+      async (_key: string, value: unknown, options: { baseRevision: number }) =>
+        saved(value, options.baseRevision + 1),
     );
-  });
+  const save = createSavedWriteQueue(write);
+  const add = (text: string) => (previous: unknown) => {
+    const todo = previous as { items: { id: string; text: string }[]; nextId: number };
+    return {
+      items: [...todo.items, { id: String(todo.nextId), text }],
+      nextId: todo.nextId + 1,
+    };
+  };
+  const first = save(
+    TODO_KEY,
+    { items: [{ id: "1", text: MILK }], nextId: 2 },
+    { revision: 0, update: add(MILK) },
+  );
+  const second = save(
+    TODO_KEY,
+    {
+      items: [
+        { id: "1", text: MILK },
+        { id: "2", text: "oats" },
+      ],
+      nextId: 3,
+    },
+    { revision: 0, update: add("oats") },
+  );
+  await save.flush(TODO_KEY);
+  const [firstResult, secondResult] = await Promise.all([first, second]);
+
+  const expected = {
+    items: [
+      { id: "2", text: "eggs" },
+      { id: "3", text: MILK },
+      { id: "4", text: "oats" },
+    ],
+    nextId: 5,
+  };
+  expect(firstResult.value).toEqual(expected);
+  expect(secondResult.value).toEqual(expected);
+  expect(write).toHaveBeenNthCalledWith(
+    2,
+    TODO_KEY,
+    expected,
+    expect.objectContaining({ baseRevision: 1 }),
+  );
+});
+
+it("keeps the newest notes text when a stale write conflicts", async () => {
+  const write = vi
+    .fn()
+    .mockRejectedValueOnce(new CardDataWriteConflict("other tab", 3))
+    .mockImplementationOnce(
+      async (_key: string, value: unknown, options: { baseRevision: number }) =>
+        saved(value, options.baseRevision + 1),
+    );
+  const save = createSavedWriteQueue(write);
+  const edit = save(NOTES_KEY, "newest typing wins", { revision: 2 });
+  await save.flush(NOTES_KEY);
+  await edit;
+
+  expect(write).toHaveBeenNthCalledWith(
+    2,
+    NOTES_KEY,
+    "newest typing wins",
+    expect.objectContaining({ baseRevision: 3 }),
+  );
+});
+
+it("refuses to replay a stale whole-list literal over a chat edit", async () => {
+  const write = vi.fn().mockRejectedValue(new CardDataWriteConflict([{ id: MILK }], 2));
+  const save = createSavedWriteQueue(write);
+  const list = save(TODO_KEY, [{ id: "eggs" }], { revision: 1 });
+
+  await expect(save.flush(TODO_KEY)).rejects.toBeInstanceOf(CardDataWriteConflict);
+  await expect(list).rejects.toBeInstanceOf(CardDataWriteConflict);
+  expect(write).toHaveBeenCalledTimes(1);
 });
 
 describe("queued note conflicts", () => {
@@ -148,68 +213,70 @@ describe("queued note conflicts", () => {
 });
 
 describe("urgent saved card writes", () => {
-  it("aborts an older in-flight write and sends the newest value immediately on urgent flush", async () => {
-    const first = deferred<{ value: unknown; revision: number }>();
-    const stored: { value?: string } = {};
+  it("aborts a slow old write and sends the newest value immediately on urgent flush", async () => {
+    const stored: { value?: string; revision: number } = { revision: 0 };
     const signals: AbortSignal[] = [];
     const write = vi.fn(
       (key: string, value: unknown, options: { signal: AbortSignal; baseRevision: number }) => {
         signals.push(options.signal);
         if (value === "old") {
-          return new Promise<{ value: unknown; revision: number }>((_resolve, reject) => {
-            options.signal.addEventListener("abort", () =>
-              reject(new DOMException("Aborted", "AbortError")),
-            );
-            if (options.signal.aborted) reject(new DOMException("Aborted", "AbortError"));
-            void first.promise;
-          });
+          stored.value = "old";
+          stored.revision += 1;
+          return new Promise<{ value: unknown; revision: number }>(() => undefined);
+        }
+        if (options.baseRevision !== stored.revision) {
+          return Promise.reject(new CardDataWriteConflict(stored.value, stored.revision));
         }
         stored.value = `${key}:${String(value)}`;
-        return Promise.resolve(saved(value, options.baseRevision + 1));
+        stored.revision += 1;
+        return Promise.resolve(saved(value, stored.revision));
       },
     );
     const save = createSavedWriteQueue(write, 60_000);
 
     const oldSave = save("notes", "old", { revision: 0 });
     const oldFlush = save.flush("notes");
-    void oldSave.catch(() => undefined);
-    void oldFlush.catch(() => undefined);
     await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
 
     const latestSave = save("notes", "newest", { revision: 0 });
     const urgentFlush = save.flush("notes", { interrupt: true });
-    await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(2));
-    expect(signals[0]?.aborted).toBe(true);
-
+    await expect(oldSave).rejects.toMatchObject({ name: "AbortError" });
     await Promise.all([latestSave, urgentFlush]);
+    await expect(oldFlush).rejects.toMatchObject({ name: "AbortError" });
+    expect(write).toHaveBeenCalledTimes(3);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(false);
+    expect(write).toHaveBeenNthCalledWith(
+      2,
+      "notes",
+      "newest",
+      expect.objectContaining({ baseRevision: 0 }),
+    );
+    expect(write).toHaveBeenNthCalledWith(
+      3,
+      "notes",
+      "newest",
+      expect.objectContaining({ baseRevision: 1 }),
+    );
     expect(stored.value).toBe("notes:newest");
   });
 
-  it("does not replay an aborted older value after the newest request succeeds", async () => {
-    let rejectOlder!: (error: unknown) => void;
-    const olderResponse = new Promise<{ value: unknown; revision: number }>((_resolve, reject) => {
-      rejectOlder = reject;
-    });
-    const stored: { value?: string } = {};
-    const write = vi.fn((key: string, value: unknown) => {
-      if (value === "old") return olderResponse;
-      stored.value = `${key}:${String(value)}`;
-      return Promise.resolve(saved(value, 2));
-    });
+  it("retries an uncertain transport outcome with the same request id and value", async () => {
+    const write = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("connection closed after request"))
+      .mockImplementationOnce(
+        async (_key: string, value: unknown, options: { baseRevision: number }) =>
+          saved(value, options.baseRevision + 1),
+      );
     const save = createSavedWriteQueue(write, 60_000);
 
-    const oldSave = save("notes", "old", { revision: 0 });
-    const oldFlush = save.flush("notes");
-    void oldSave.catch(() => undefined);
-    void oldFlush.catch(() => undefined);
-    await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
-    const newestSave = save("notes", "newest", { revision: 0 });
-    await save.flush("notes", { interrupt: true });
-    await newestSave;
+    const result = save(TODO_KEY, [{ id: MILK }], { revision: 0 });
+    await save.flush(TODO_KEY);
+    await result;
 
-    rejectOlder(new CardDataWriteConflict("newest", 2));
-    await vi.waitFor(() => expect(save.isIdle("notes")).toBe(true));
     expect(write).toHaveBeenCalledTimes(2);
-    expect(stored.value).toBe("notes:newest");
+    expect(write.mock.calls[0]?.[2].requestId).toBe(write.mock.calls[1]?.[2].requestId);
+    expect(write.mock.calls[0]?.[1]).toEqual(write.mock.calls[1]?.[1]);
   });
 });

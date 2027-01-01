@@ -227,24 +227,29 @@ func TestCardDataHandlerUsesIndependentBodyLimit(t *testing.T) {
 	synthetic := dataSyntheticUser()
 	router, _, cards, drafts := newCardHandlerEnv(t, true, &synthetic)
 	author := Author{UserID: synthetic.UserID, Synthetic: true, WorkspaceID: "ws-1"}
-	_, candidate, _ := publishCard(t, cards, drafts, author, "chat-data-route", "Data", []byte("module"), 0)
+	live, candidate, _ := publishCard(t, cards, drafts, author, "chat-data-route", "Data", []byte("module"), 0)
 	largeEnoughForSavedData := strings.Repeat("x", 8<<10)
 	rec := cardHandlerRequest(t, router, http.MethodPost, "data", map[string]any{
 		"workspaceId": "ws-1", "id": candidate.ID, "key": "notes", "value": largeEnoughForSavedData,
-		"baseRevision": 0, "digest": candidate.Digest,
+		"baseRevision": 0, "selection": live.Revision, "changed": 0, "digest": candidate.Digest, "requestId": "write-one",
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	result := decodeCardValue[struct {
-		Value    string `json:"value"`
-		Revision uint64 `json:"revision"`
+		Value     string `json:"value"`
+		Revision  uint64 `json:"revision"`
+		Selection uint64 `json:"selection"`
+		Changed   uint64 `json:"changed"`
+		Digest    string `json:"digest"`
 	}](t, rec)
 	require.Equal(t, largeEnoughForSavedData, result.Value)
 	require.Equal(t, uint64(1), result.Revision)
+	require.Equal(t, live.Revision, result.Selection)
+	require.Equal(t, candidate.Digest, result.Digest)
 
 	tooLargeForRequest := strings.Repeat("x", cardSavedDataBodyLimit)
 	rec = cardHandlerRequest(t, router, http.MethodPost, "data", map[string]any{
 		"workspaceId": "ws-1", "id": candidate.ID, "key": "large", "value": tooLargeForRequest,
-		"baseRevision": 0, "digest": candidate.Digest,
+		"baseRevision": 0, "selection": live.Revision, "changed": 0, "digest": candidate.Digest, "requestId": "write-too-large",
 	})
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 }

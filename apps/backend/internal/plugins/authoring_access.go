@@ -111,8 +111,7 @@ func (a *AuthorAccess) localAuthor(task *models.Task) (authn.Identity, error) {
 	if !a.LoopbackOnly || a.Local.UserID == "" {
 		return authn.Identity{}, authoringDenied("turn on sign-in, or run Kandev on this computer only")
 	}
-	_, mine := taskservice.QuickChatCreationIDForPrincipal(a.Local.UserID, task.ExternalID)
-	if !mine && taskservice.QuickChatCreationIDFromExternalID(task.ExternalID) != "" {
+	if _, mine := taskservice.QuickChatCreationIDForPrincipal(a.Local.UserID, task.ExternalID); !mine {
 		return authn.Identity{}, authoringDenied("start a new chat from Home to build a plugin")
 	}
 	local := a.Local

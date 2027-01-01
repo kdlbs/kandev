@@ -24,21 +24,151 @@ func TestCardDataReadIncludesLiveSourceAndPerKeyRevisions(t *testing.T) {
 	store.mu.Unlock()
 	require.NotNil(t, state.Card)
 
-	data, err := store.ReadData(author, candidate.ID)
+	data, err := readCardDataForTest(store, author, candidate.ID)
 	require.NoError(t, err)
 	require.Equal(t, candidate.ID, data.ID)
 	require.Equal(t, "Shopping", data.Title)
 	require.Equal(t, source, data.Source)
 	require.Empty(t, data.Values)
+	// An unpublished draft changes the author's latest source, but chat data
+	// must keep using the exact module currently rendering on Home.
+	drafts.add(author, candidate.ID, 2, "Shopping", []byte("new unpublished source"))
+	data, err = readCardDataForTest(store, author, candidate.ID)
+	require.NoError(t, err)
+	require.Equal(t, source, data.Source)
 
-	_, err = store.SaveData(author, CardDataRequest{
+	_, err = saveCardDataForTest(t, store, author, CardDataRequest{
 		ID: candidate.ID, Key: "todo.items", BaseRevision: 0, Value: json.RawMessage(`[]`),
 	})
 	require.NoError(t, err)
-	data, err = store.ReadData(author, candidate.ID)
+	_, err = changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
+		{Key: "todo.items", Revision: 1, Value: json.RawMessage(`{"wrong":"shape"}`)},
+	}})
+	require.ErrorIs(t, err, ErrDraftValidation, "array and object are different saved data shapes")
+	data, err = readCardDataForTest(store, author, candidate.ID)
 	require.NoError(t, err)
 	require.JSONEq(t, `[]`, string(data.Values["todo.items"].Value))
 	require.Equal(t, uint64(1), data.Values["todo.items"].Revision)
+}
+
+func TestCardDataReadRequiresABoundChat(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-data", "workspace-1", false)
+	_, candidate, _ := publishCard(t, store, drafts, author, "chat-data", "Shopping", []byte("module"), 0)
+	author.SessionID = ""
+
+	_, err := store.ReadData(author, candidate.ID)
+	require.ErrorIs(t, err, ErrAuthoringDenied)
+
+	author.SessionID = "quick-chat-session"
+	data, err := readCardDataForTest(store, author, candidate.ID)
+	require.NoError(t, err)
+	require.Equal(t, candidate.ID, data.ID)
+}
+
+func TestCardDataRefusesAcrossPendingAndChangedCardSelection(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-data", "workspace-1", false)
+	live, candidate, _ := publishCard(t, store, drafts, author, "chat-data", "Shopping", []byte("module-v1"), 0)
+	current, err := readCardDataForTest(store, author, candidate.ID)
+	require.NoError(t, err)
+	changedDraft := drafts.add(author, candidate.ID, 2, "Shopping", []byte("module-v2"))
+	pending := applyCard(t, store, author, "apply-v2", changedDraft.ID, 2, changedDraft.Digest, live.Revision)
+
+	_, err = store.SaveData(author, CardDataRequest{
+		ID: candidate.ID, Key: "notes.text", Value: json.RawMessage(`"old shape"`), RequestID: "old-browser-write",
+		BaseRevision: 0, Selection: current.Selection, Changed: current.Changed, Digest: current.Digest,
+	})
+	var conflict *CardDataConflictError
+	require.ErrorAs(t, err, &conflict, "a browser write cannot cross a pending card trial")
+
+	chatAuthor := author
+	chatAuthor.SessionID = "data-session"
+	_, err = store.ChangeData(chatAuthor, CardDataChangeRequest{
+		ID: candidate.ID, Selection: current.Selection, Changed: current.Changed, Digest: current.Digest,
+		Changes: []CardDataChange{{Key: "notes.text", Revision: 0, Value: json.RawMessage(`"old shape"`)}},
+	})
+	require.ErrorAs(t, err, &conflict, "chat writes pause while a card trial waits")
+
+	claim, _ := claimAndEnter(t, store, author, "browser", pending.Pending.Operation)
+	_, err = store.Confirm(context.Background(), author, "browser", claim.Operation, claim.Handle)
+	require.NoError(t, err)
+	_, err = store.ChangeData(chatAuthor, CardDataChangeRequest{
+		ID: candidate.ID, Selection: current.Selection, Changed: current.Changed, Digest: current.Digest,
+		Changes: []CardDataChange{{Key: "notes.text", Revision: 0, Value: json.RawMessage(`"old shape"`)}},
+	})
+	require.ErrorAs(t, err, &conflict, "the old selection cannot write after confirm")
+	latest, err := readCardDataForTest(store, author, candidate.ID)
+	require.NoError(t, err)
+	require.Equal(t, changedDraft.Digest, latest.Digest)
+	require.Empty(t, latest.Values)
+}
+
+func TestCardDataBrowserWriteRequestIDDoesNotApplyTwice(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-data", "workspace-1", false)
+	_, candidate, _ := publishCard(t, store, drafts, author, "chat-data", "Shopping", []byte("module"), 0)
+	current, err := readCardDataForTest(store, author, candidate.ID)
+	require.NoError(t, err)
+	request := CardDataRequest{
+		ID: candidate.ID, Key: "todo.items", Value: json.RawMessage(`[{"id":"milk"}]`), BaseRevision: 0,
+		Selection: current.Selection, Changed: current.Changed, Digest: current.Digest, RequestID: "retry-this-write",
+	}
+	first, err := store.SaveData(author, request)
+	require.NoError(t, err)
+	retried, err := store.SaveData(author, request)
+	require.NoError(t, err)
+	firstView, _ := cardByID(first, candidate.ID)
+	retryView, _ := cardByID(retried, candidate.ID)
+	require.Equal(t, uint64(1), firstView.SavedRevisions["todo.items"])
+	require.Equal(t, uint64(1), retryView.SavedRevisions["todo.items"])
+	require.JSONEq(t, `[{"id":"milk"}]`, string(retryView.Saved["todo.items"]))
+
+	request.Value = json.RawMessage(`[{"id":"eggs"}]`)
+	_, err = store.SaveData(author, request)
+	var conflict *CardDataConflictError
+	require.ErrorAs(t, err, &conflict, "a request id cannot be reused for a different value")
+
+	newDraft := drafts.add(author, candidate.ID, 2, "Shopping", []byte("module-v2"))
+	pending := applyCard(t, store, author, "apply-v2", newDraft.ID, 2, newDraft.Digest, first.Revision)
+	claim, _ := claimAndEnter(t, store, author, "browser", pending.Pending.Operation)
+	_, err = store.Confirm(context.Background(), author, "browser", claim.Operation, claim.Handle)
+	require.NoError(t, err)
+
+	_, err = store.SaveData(author, CardDataRequest{
+		ID: candidate.ID, Key: "todo.items", Value: json.RawMessage(`[{"id":"milk"}]`), BaseRevision: 0,
+		Selection: current.Selection, Changed: current.Changed, Digest: current.Digest, RequestID: "retry-this-write",
+	})
+	require.ErrorAs(t, err, &conflict, "a retry receipt cannot make an old card version look live")
+}
+
+func TestCardDataUndoIsBoundToTheChatThatMadeIt(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-data", "workspace-1", false)
+	_, candidate, _ := publishCard(t, store, drafts, author, "chat-data", "Shopping", []byte("module"), 0)
+	chatA, chatB := author, author
+	chatA.SessionID, chatB.SessionID = "chat-a-session", "chat-b-session"
+	_, err := changeCardDataForTest(t, store, chatA, CardDataChangeRequest{
+		ID: candidate.ID, Changes: []CardDataChange{{Key: "todo.items", Revision: 0, Value: json.RawMessage(`[]`)}},
+	})
+	require.NoError(t, err)
+	_, err = changeCardDataForTest(t, store, chatB, CardDataChangeRequest{
+		ID: candidate.ID, Changes: []CardDataChange{{Key: "notes.text", Revision: 0, Value: json.RawMessage(`"later"`)}},
+	})
+	require.NoError(t, err)
+	_, err = changeCardDataForTest(t, store, chatA, CardDataChangeRequest{ID: candidate.ID, Undo: true})
+	require.ErrorIs(t, err, ErrDraftConflict, "chat A cannot consume chat B's inverse")
+	undone, err := changeCardDataForTest(t, store, chatB, CardDataChangeRequest{ID: candidate.ID, Undo: true})
+	require.NoError(t, err)
+	require.Contains(t, undone.Values, "notes.text")
+	latest, err := readCardDataForTest(store, author, candidate.ID)
+	require.NoError(t, err)
+	require.JSONEq(t, `[]`, string(latest.Values["todo.items"].Value))
+	require.JSONEq(t, `null`, string(latest.Values["notes.text"].Value))
 }
 
 func TestCardDataChangesAreAtomicAndRejectStaleOrDifferentTypes(t *testing.T) {
@@ -47,17 +177,17 @@ func TestCardDataChangesAreAtomicAndRejectStaleOrDifferentTypes(t *testing.T) {
 	author := cardTestAuthor("user-data", "workspace-1", false)
 	_, candidate, _ := publishCard(t, store, drafts, author, "chat-data", "Shopping", []byte("module"), 0)
 
-	_, err := store.ChangeData(author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
+	_, err := changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
 		{Key: "todo.items", Revision: 0, Value: json.RawMessage(`[]`)},
 		{Key: "notes.text", Revision: 0, Value: json.RawMessage(`"bread"`)},
 	}})
 	require.NoError(t, err)
 
-	_, err = store.SaveData(author, CardDataRequest{
+	_, err = saveCardDataForTest(t, store, author, CardDataRequest{
 		ID: candidate.ID, Key: "notes.text", BaseRevision: 1, Value: json.RawMessage(`"changed in browser"`),
 	})
 	require.NoError(t, err)
-	_, err = store.ChangeData(author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
+	_, err = changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
 		{Key: "todo.items", Revision: 1, Value: json.RawMessage(`[{"id":1}]`)},
 		{Key: "notes.text", Revision: 1, Value: json.RawMessage(`"chat overwrite"`)},
 	}})
@@ -68,12 +198,19 @@ func TestCardDataChangesAreAtomicAndRejectStaleOrDifferentTypes(t *testing.T) {
 	require.JSONEq(t, `"changed in browser"`, string(conflict.Values["notes.text"].Value))
 	require.Equal(t, uint64(2), conflict.Values["notes.text"].Revision)
 
-	data, err := store.ReadData(author, candidate.ID)
+	data, err := readCardDataForTest(store, author, candidate.ID)
 	require.NoError(t, err)
 	require.JSONEq(t, `[]`, string(data.Values["todo.items"].Value), "the non-stale key must not be partially changed")
 	require.JSONEq(t, `"changed in browser"`, string(data.Values["notes.text"].Value))
 
-	_, err = store.ChangeData(author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
+	_, err = changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
+		{Key: "notes.text", Revision: 1, Value: json.RawMessage(`{"wrong":"type"}`)},
+	}})
+	require.ErrorAs(t, err, &conflict, "a stale revision returns fresh data even when the proposed type is also wrong")
+	require.Equal(t, uint64(2), conflict.Values["notes.text"].Revision)
+	require.JSONEq(t, `"changed in browser"`, string(conflict.Values["notes.text"].Value))
+
+	_, err = changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
 		{Key: "notes.text", Revision: 2, Value: json.RawMessage(`{"wrong":"type"}`)},
 	}})
 	require.ErrorIs(t, err, ErrDraftValidation)
@@ -88,30 +225,30 @@ func TestCardDataUndoRestoresOnlyChangedKeysAndConsumesOneInverse(t *testing.T) 
 	author := cardTestAuthor("user-data", "workspace-1", false)
 	_, candidate, _ := publishCard(t, store, drafts, author, "chat-data", "Shopping", []byte("module"), 0)
 
-	_, err := store.SaveData(author, CardDataRequest{
+	_, err := saveCardDataForTest(t, store, author, CardDataRequest{
 		ID: candidate.ID, Key: "todo.items", BaseRevision: 0, Value: json.RawMessage(`[{"id":1,"text":"bread","done":false}]`),
 	})
 	require.NoError(t, err)
-	changed, err := store.ChangeData(author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
+	changed, err := changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
 		{Key: "todo.items", Revision: 1, Value: json.RawMessage(`[{"id":1,"text":"bread","done":true},{"id":2,"text":"milk","done":false}]`)},
 	}})
 	require.NoError(t, err)
 	require.Equal(t, uint64(2), changed.Values["todo.items"].Revision)
 
-	_, err = store.SaveData(author, CardDataRequest{
+	_, err = saveCardDataForTest(t, store, author, CardDataRequest{
 		ID: candidate.ID, Key: "notes.text", BaseRevision: 0, Value: json.RawMessage(`"added later elsewhere"`),
 	})
 	require.NoError(t, err)
 
-	undone, err := store.ChangeData(author, CardDataChangeRequest{ID: candidate.ID, Undo: true})
+	undone, err := changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Undo: true})
 	require.NoError(t, err)
 	require.JSONEq(t, `[{"id":1,"text":"bread","done":false}]`, string(undone.Values["todo.items"].Value))
 	require.Equal(t, uint64(3), undone.Values["todo.items"].Revision)
-	current, err := store.ReadData(author, candidate.ID)
+	current, err := readCardDataForTest(store, author, candidate.ID)
 	require.NoError(t, err)
 	require.JSONEq(t, `"added later elsewhere"`, string(current.Values["notes.text"].Value))
 
-	_, err = store.ChangeData(author, CardDataChangeRequest{ID: candidate.ID, Undo: true})
+	_, err = changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Undo: true})
 	require.ErrorIs(t, err, ErrDraftConflict)
 }
 
@@ -121,21 +258,21 @@ func TestCardDataUndoRefusesWholeBatchWhenOneKeyChangedLater(t *testing.T) {
 	author := cardTestAuthor("user-data", "workspace-1", false)
 	_, candidate, _ := publishCard(t, store, drafts, author, "chat-data", "Shopping", []byte("module"), 0)
 
-	_, err := store.ChangeData(author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
+	_, err := changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
 		{Key: "todo.items", Revision: 0, Value: json.RawMessage(`[]`)},
 		{Key: "notes.text", Revision: 0, Value: json.RawMessage(`"before"`)},
 	}})
 	require.NoError(t, err)
-	_, err = store.SaveData(author, CardDataRequest{
+	_, err = saveCardDataForTest(t, store, author, CardDataRequest{
 		ID: candidate.ID, Key: "notes.text", BaseRevision: 1, Value: json.RawMessage(`"newer"`),
 	})
 	require.NoError(t, err)
 
-	_, err = store.ChangeData(author, CardDataChangeRequest{ID: candidate.ID, Undo: true})
+	_, err = changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Undo: true})
 	var conflict *CardDataConflictError
 	require.ErrorAs(t, err, &conflict)
 	require.Contains(t, conflict.Message, "notes.text")
-	data, err := store.ReadData(author, candidate.ID)
+	data, err := readCardDataForTest(store, author, candidate.ID)
 	require.NoError(t, err)
 	require.JSONEq(t, `[]`, string(data.Values["todo.items"].Value), "undo must not partially restore another key")
 	require.JSONEq(t, `"newer"`, string(data.Values["notes.text"].Value))
@@ -147,23 +284,52 @@ func TestCardDataReadIncludesRevisionForAnUndoneAbsentKey(t *testing.T) {
 	author := cardTestAuthor("user-data", "workspace-1", false)
 	_, candidate, _ := publishCard(t, store, drafts, author, "chat-data", "Shopping", []byte("module"), 0)
 
-	_, err := store.ChangeData(author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
+	_, err := changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
 		{Key: "todo.items", Revision: 0, Value: json.RawMessage(`[]`)},
 	}})
 	require.NoError(t, err)
-	_, err = store.ChangeData(author, CardDataChangeRequest{ID: candidate.ID, Undo: true})
+	_, err = changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Undo: true})
 	require.NoError(t, err)
 
-	read, err := store.ReadData(author, candidate.ID)
+	read, err := readCardDataForTest(store, author, candidate.ID)
 	require.NoError(t, err)
 	require.JSONEq(t, `null`, string(read.Values["todo.items"].Value))
 	require.Equal(t, uint64(2), read.Values["todo.items"].Revision)
 
-	changed, err := store.ChangeData(author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
+	changed, err := changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
 		{Key: "todo.items", Revision: 2, Value: json.RawMessage(`[]`)},
 	}})
 	require.NoError(t, err)
 	require.Equal(t, uint64(3), changed.Values["todo.items"].Revision)
+}
+
+func TestCardDataRevisionSurvivesBrowserDeletion(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-data", "workspace-1", false)
+	_, candidate, _ := publishCard(t, store, drafts, author, "chat-data", "Shopping", []byte("module"), 0)
+
+	_, err := saveCardDataForTest(t, store, author, CardDataRequest{
+		ID: candidate.ID, Key: "todo.items", BaseRevision: 0, Value: json.RawMessage(`[]`),
+	})
+	require.NoError(t, err)
+	deleted, err := saveCardDataForTest(t, store, author, CardDataRequest{
+		ID: candidate.ID, Key: "todo.items", BaseRevision: 1, Value: json.RawMessage(`null`),
+	})
+	require.NoError(t, err)
+	view, ok := cardByID(deleted, candidate.ID)
+	require.True(t, ok)
+	require.NotContains(t, view.Saved, "todo.items")
+	require.Equal(t, uint64(2), view.SavedRevisions["todo.items"])
+
+	_, err = changeCardDataForTest(t, store, author, CardDataChangeRequest{
+		ID:      candidate.ID,
+		Changes: []CardDataChange{{Key: "todo.items", Revision: 0, Value: json.RawMessage(`[{"id":"stale"}]`)}},
+	})
+	var conflict *CardDataConflictError
+	require.ErrorAs(t, err, &conflict)
+	require.JSONEq(t, `null`, string(conflict.Values["todo.items"].Value))
+	require.Equal(t, uint64(2), conflict.Values["todo.items"].Revision)
 }
 
 func TestCardDataUndoIsUsedForLatestChatDataChangeAndRemovedWithCard(t *testing.T) {
@@ -171,7 +337,7 @@ func TestCardDataUndoIsUsedForLatestChatDataChangeAndRemovedWithCard(t *testing.
 	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
 	author := cardTestAuthor("user-data", "workspace-1", false)
 	state, candidate, _ := publishCard(t, store, drafts, author, "chat-data", "Shopping", []byte("module"), 0)
-	_, err := store.ChangeData(author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
+	_, err := changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Changes: []CardDataChange{
 		{Key: "todo.items", Revision: 0, Value: json.RawMessage(`[]`)},
 	}})
 	require.NoError(t, err)
@@ -182,7 +348,7 @@ func TestCardDataUndoIsUsedForLatestChatDataChangeAndRemovedWithCard(t *testing.
 	var preferred *CardDataUndoPreferredError
 	require.ErrorAs(t, err, &preferred)
 	require.Equal(t, candidate.ID, preferred.ID)
-	_, err = store.ChangeData(author, CardDataChangeRequest{ID: candidate.ID, Undo: true})
+	_, err = changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Undo: true})
 	require.NoError(t, err)
 	_, err = store.Rollback(author, CardRollbackRequest{
 		RequestID: "repeat-undo", ID: candidate.ID, BaseSelection: state.Revision,
@@ -199,6 +365,6 @@ func TestCardDataUndoIsUsedForLatestChatDataChangeAndRemovedWithCard(t *testing.
 	claim, _ := claimAndEnter(t, store, user, "browser", restore.Pending.Operation)
 	_, err = store.Confirm(context.Background(), user, "browser", claim.Operation, claim.Handle)
 	require.NoError(t, err)
-	_, err = store.ChangeData(author, CardDataChangeRequest{ID: candidate.ID, Undo: true})
+	_, err = changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Undo: true})
 	require.ErrorIs(t, err, ErrDraftConflict)
 }

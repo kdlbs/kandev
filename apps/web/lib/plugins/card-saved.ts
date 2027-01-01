@@ -3,12 +3,13 @@ import { CardDataWriteConflict, type CardDataWriteResult } from "./chat-card-api
 export type SavedWrite = (
   key: string,
   value: unknown,
-  options: { signal: AbortSignal; baseRevision: number },
+  options: { signal: AbortSignal; baseRevision: number; requestId: string },
 ) => Promise<CardDataWriteResult>;
 
 export type SavedWriteOptions = {
   revision?: number;
   update?: (previous: unknown) => unknown;
+  scope?: { selection: number; changed: number; digest: string };
 };
 
 export type SavedWriteFlushOptions = { interrupt?: boolean };
@@ -21,7 +22,7 @@ export type SavedWriteQueue = ((
   flush: (key?: string, options?: SavedWriteFlushOptions) => Promise<void>;
 };
 
-type SavedOperation = { apply: (previous: unknown) => unknown };
+type SavedOperation = { apply: (previous: unknown) => unknown; replayable: boolean };
 type Waiter = { resolve: (result: CardDataWriteResult) => void; reject: (error: unknown) => void };
 type PendingWrite = {
   value: unknown;
@@ -29,6 +30,7 @@ type PendingWrite = {
   waiters: Waiter[];
   timer: ReturnType<typeof setTimeout> | null;
   baseRevision: number;
+  requestId: string;
 };
 type InFlightWrite = {
   batch: PendingWrite;
@@ -42,10 +44,46 @@ type SendAttempt = {
   batch: PendingWrite;
   signal: AbortSignal;
   attempts: number;
+  uncertainRetries: number;
 };
 
 const SAVE_DELAY_MS = 150;
 const MAX_CONFLICT_ATTEMPTS = 3;
+const MAX_UNCERTAIN_RETRIES = 2;
+let requestSequence = 0;
+
+function nextRequestId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  requestSequence += 1;
+  return `saved-${Date.now()}-${requestSequence}`;
+}
+
+function abortError(): DOMException {
+  return new DOMException("Saved card write was interrupted", "AbortError");
+}
+
+function withAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(abortError());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      signal.removeEventListener("abort", onAbort);
+      reject(abortError());
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
 
 /** Coalesces writes per key and replays functional updates after a CAS conflict. */
 export function createSavedWriteQueue(write: SavedWrite, delayMs = SAVE_DELAY_MS): SavedWriteQueue {
@@ -88,10 +126,14 @@ class SavedWriteCoordinator {
   private async send(attempt: SendAttempt): Promise<CardDataWriteResult> {
     const { key, queue, batch, signal } = attempt;
     try {
-      const result = await this.write(key, batch.value, {
+      const result = await withAbort(
+        this.write(key, batch.value, {
+          signal,
+          baseRevision: queue.revision ?? batch.baseRevision,
+          requestId: batch.requestId,
+        }),
         signal,
-        baseRevision: queue.revision ?? batch.baseRevision,
-      });
+      );
       queue.revision = result.revision;
       batch.waiters.forEach((waiter) => waiter.resolve(result));
       batch.waiters = [];
@@ -101,11 +143,14 @@ class SavedWriteCoordinator {
         this.rejectBatch(batch, error);
         throw error;
       }
-      if (!(error instanceof CardDataWriteConflict)) {
-        this.rejectBatch(batch, error);
-        throw error;
+      if (error instanceof CardDataWriteConflict) {
+        return this.retryConflict(attempt, error);
       }
-      return this.retryConflict(attempt, error);
+      if (attempt.uncertainRetries < MAX_UNCERTAIN_RETRIES) {
+        return this.send({ ...attempt, uncertainRetries: attempt.uncertainRetries + 1 });
+      }
+      this.rejectBatch(batch, error);
+      throw error;
     }
   }
 
@@ -114,6 +159,16 @@ class SavedWriteCoordinator {
     conflict: CardDataWriteConflict,
   ): Promise<CardDataWriteResult> {
     const { queue, batch, attempts } = attempt;
+    if (!conflict.canReplay) {
+      const pending = queue.pending;
+      if (pending?.timer !== null && pending?.timer !== undefined) clearTimeout(pending.timer);
+      if (pending) {
+        batch.waiters.push(...pending.waiters);
+        queue.pending = undefined;
+      }
+      this.rejectBatch(batch, conflict);
+      return Promise.reject(conflict);
+    }
     const pending = queue.pending;
     if (pending?.timer !== null && pending?.timer !== undefined) clearTimeout(pending.timer);
     if (pending) {
@@ -126,6 +181,10 @@ class SavedWriteCoordinator {
       this.rejectBatch(batch, conflict);
       return Promise.reject(conflict);
     }
+    if (batch.operations.some((operation) => !operation.replayable)) {
+      this.rejectBatch(batch, conflict);
+      return Promise.reject(conflict);
+    }
     batch.value = this.applyOperations(conflict.currentValue, batch.operations);
     queue.revision = conflict.revision;
     return this.send({ ...attempt, attempts: attempts + 1 });
@@ -135,7 +194,12 @@ class SavedWriteCoordinator {
     const queue = this.queues.get(key);
     if (!queue) return Promise.resolve(undefined);
     const previous = queue.inFlight;
-    if (previous && !interrupt) {
+    if (previous) {
+      if (interrupt && queue.pending) {
+        previous.controller.abort();
+        queue.inFlight = undefined;
+        return this.dispatch(key);
+      }
       if (!queue.pending) return previous.promise;
       if (queue.pending.timer !== null) clearTimeout(queue.pending.timer);
       queue.pending.timer = null;
@@ -146,49 +210,29 @@ class SavedWriteCoordinator {
           return queue.pending ? this.dispatch(key) : undefined;
         });
     }
-    if (!queue.pending && (!interrupt || !previous))
-      return previous?.promise ?? Promise.resolve(undefined);
-    const batch = this.takePendingBatch(queue, previous, interrupt);
-    if (!batch) return previous?.promise ?? Promise.resolve(undefined);
+    if (!queue.pending) return Promise.resolve(undefined);
+    const batch = this.takePendingBatch(queue);
+    if (!batch) return Promise.resolve(undefined);
 
     const controller = new AbortController();
-    const request = this.send({ key, queue, batch, signal: controller.signal, attempts: 1 });
+    const request = this.send({
+      key,
+      queue,
+      batch,
+      signal: controller.signal,
+      attempts: 1,
+      uncertainRetries: 0,
+    });
     const inFlight: InFlightWrite = { batch, promise: request, controller };
     queue.inFlight = inFlight;
     void request.finally(() => this.finishDispatch(key, queue, inFlight)).catch(() => undefined);
     return request;
   }
 
-  private takePendingBatch(
-    queue: KeyQueue,
-    previous: InFlightWrite | undefined,
-    interrupt: boolean,
-  ) {
-    let batch = queue.pending;
+  private takePendingBatch(queue: KeyQueue) {
+    const batch = queue.pending;
     if (batch?.timer !== null && batch?.timer !== undefined) clearTimeout(batch.timer);
-    if (interrupt && previous) {
-      batch = this.interruptBatch(batch, previous);
-      queue.inFlight = undefined;
-    }
     queue.pending = undefined;
-    return batch;
-  }
-
-  private interruptBatch(batch: PendingWrite | undefined, previous: InFlightWrite): PendingWrite {
-    previous.controller.abort();
-    if (!batch) {
-      batch = {
-        ...previous.batch,
-        operations: [...previous.batch.operations],
-        waiters: [...previous.batch.waiters],
-        timer: null,
-      };
-      previous.batch.waiters = [];
-      return batch;
-    }
-    batch.operations = [...previous.batch.operations, ...batch.operations];
-    batch.waiters = [...previous.batch.waiters, ...batch.waiters];
-    previous.batch.waiters = [];
     return batch;
   }
 
@@ -204,7 +248,9 @@ class SavedWriteCoordinator {
   ): Promise<CardDataWriteResult> {
     const queue = this.queueKey(key);
     const update = options?.update;
-    const operation: SavedOperation = update ? { apply: update } : { apply: () => value };
+    const operation: SavedOperation = update
+      ? { apply: update, replayable: true }
+      : { apply: () => value, replayable: typeof value === "string" };
     let pending = queue.pending;
     if (!pending) {
       pending = {
@@ -213,6 +259,7 @@ class SavedWriteCoordinator {
         waiters: [],
         timer: null,
         baseRevision: options?.revision ?? queue.revision ?? 0,
+        requestId: nextRequestId(),
       };
       queue.pending = pending;
     } else {

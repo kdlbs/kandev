@@ -53,7 +53,13 @@ export async function postCardValue<T>(
   return response.value;
 }
 
-export type CardDataWriteResult = { value: unknown; revision: number };
+export type CardDataWriteResult = {
+  value: unknown;
+  revision: number;
+  selection?: number;
+  changed?: number;
+  digest?: string;
+};
 export type CardDataWriteRequest = {
   workspaceId: string;
   id: string;
@@ -61,45 +67,102 @@ export type CardDataWriteRequest = {
   digest: string;
   value: unknown;
   baseRevision: number;
+  selection: number;
+  changed: number;
+  requestId: string;
   signal?: AbortSignal;
 };
 
 export class CardDataWriteConflict extends Error {
+  readonly currentValue: unknown;
+  readonly revision: number;
+  readonly canReplay: boolean;
+  readonly selection?: number;
+  readonly changed?: number;
+  readonly digest?: string;
+
   constructor(
-    readonly currentValue: unknown,
-    readonly revision: number,
+    currentValue: unknown,
+    revision: number,
+    scope: { canReplay?: boolean; selection?: number; changed?: number; digest?: string } = {},
   ) {
     super("Saved card data changed in another place");
+    this.currentValue = currentValue;
+    this.revision = revision;
+    this.canReplay = scope.canReplay ?? true;
+    this.selection = scope.selection;
+    this.changed = scope.changed;
+    this.digest = scope.digest;
   }
 }
 
+function parseCardDataConflict(
+  error: unknown,
+  key: string,
+  expected: { selection: number; changed: number; digest: string },
+): CardDataWriteConflict | null {
+  if (
+    !(error instanceof ApiError) ||
+    error.status !== 409 ||
+    !error.body ||
+    typeof error.body !== "object"
+  )
+    return null;
+  const body = error.body as {
+    values?: Record<string, { value?: unknown; revision?: unknown }>;
+    selection?: unknown;
+    changed?: unknown;
+    digest?: unknown;
+  };
+  const current = body.values?.[key];
+  if (!current || typeof current.revision !== "number") return null;
+  return new CardDataWriteConflict(current.value ?? null, current.revision, {
+    canReplay:
+      body.selection === expected.selection &&
+      body.changed === expected.changed &&
+      body.digest === expected.digest,
+    selection: typeof body.selection === "number" ? body.selection : undefined,
+    changed: typeof body.changed === "number" ? body.changed : undefined,
+    digest: typeof body.digest === "string" ? body.digest : undefined,
+  });
+}
+
 export async function postCardData(request: CardDataWriteRequest): Promise<CardDataWriteResult> {
-  const { workspaceId, id, key, digest, value, baseRevision, signal } = request;
+  const {
+    workspaceId,
+    id,
+    key,
+    digest,
+    value,
+    baseRevision,
+    selection,
+    changed,
+    requestId,
+    signal,
+  } = request;
   try {
     const response = await fetchJson<{ value: CardDataWriteResult }>(cardUrl("data"), {
       init: {
         method: "POST",
-        body: JSON.stringify({ workspaceId, id, key, digest, value, baseRevision }),
+        body: JSON.stringify({
+          workspaceId,
+          id,
+          key,
+          digest,
+          value,
+          baseRevision,
+          selection,
+          changed,
+          requestId,
+        }),
         keepalive: true,
         ...(signal ? { signal } : {}),
       },
     });
     return response.value;
   } catch (error) {
-    if (
-      error instanceof ApiError &&
-      error.status === 409 &&
-      error.body &&
-      typeof error.body === "object"
-    ) {
-      const body = error.body as {
-        values?: Record<string, { value?: unknown; revision?: unknown }>;
-      };
-      const current = body.values?.[key];
-      if (current && typeof current.revision === "number") {
-        throw new CardDataWriteConflict(current.value ?? null, current.revision);
-      }
-    }
+    const conflict = parseCardDataConflict(error, key, { selection, changed, digest });
+    if (conflict) throw conflict;
     throw error;
   }
 }

@@ -33,7 +33,10 @@ type cardSavedRequest struct {
 	Key          string          `json:"key"`
 	Value        json.RawMessage `json:"value"`
 	BaseRevision *uint64         `json:"baseRevision"`
+	Selection    *uint64         `json:"selection"`
+	Changed      *uint64         `json:"changed"`
 	Digest       string          `json:"digest"`
+	RequestID    string          `json:"requestId"`
 }
 
 // SetChatCards wires the card routes. localAllowed reports whether the
@@ -121,7 +124,10 @@ func cardFail(ctx *gin.Context, err error) {
 	var dataConflict *CardDataConflictError
 	switch {
 	case errors.As(err, &dataConflict):
-		ctx.AbortWithStatusJSON(http.StatusConflict, gin.H{"code": "conflict", "message": dataConflict.Message, "values": dataConflict.Values})
+		ctx.AbortWithStatusJSON(http.StatusConflict, gin.H{
+			"code": "conflict", "message": dataConflict.Message, "values": dataConflict.Values,
+			"selection": dataConflict.Selection, "changed": dataConflict.Changed, "digest": dataConflict.Digest,
+		})
 	case errors.As(err, &conflict):
 		dataFail(ctx, http.StatusConflict, "conflict")
 	case errors.Is(err, ErrDraftNotFound):
@@ -275,13 +281,14 @@ func (c *Controller) cardData(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	if request.BaseRevision == nil || request.Digest == "" {
+	if request.BaseRevision == nil || request.Selection == nil || request.Changed == nil || request.Digest == "" || request.RequestID == "" {
 		ctx.AbortWithStatus(http.StatusBadRequest)
 		return
 	}
 	state, err := c.svc.cards.SaveData(viewer, CardDataRequest{
 		ID: request.ID, Key: request.Key, Value: request.Value,
-		BaseRevision: *request.BaseRevision, Digest: request.Digest,
+		BaseRevision: *request.BaseRevision, Selection: *request.Selection, Changed: *request.Changed,
+		Digest: request.Digest, RequestID: request.RequestID,
 	})
 	if err != nil {
 		cardFail(ctx, err)
@@ -303,5 +310,15 @@ func (c *Controller) cardData(ctx *gin.Context) {
 	if len(value) == 0 {
 		value = json.RawMessage("null")
 	}
-	dataValue(ctx, gin.H{"value": value, "revision": view.SavedRevisions[request.Key]})
+	dataValue(ctx, gin.H{
+		"value": value, "revision": view.SavedRevisions[request.Key],
+		"selection": view.Revision, "changed": view.Changed, "digest": cardVersionDigest(view.Card),
+	})
+}
+
+func cardVersionDigest(version *CardVersion) string {
+	if version == nil {
+		return ""
+	}
+	return version.Digest
 }

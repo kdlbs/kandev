@@ -16,11 +16,11 @@ func TestCardDataDoesNotExpandAcrossReload(t *testing.T) {
 
 	text := strings.Repeat("&", 8000)
 	value := json.RawMessage(`"` + text + `"`)
-	_, err := store.SaveData(author, CardDataRequest{ID: candidate.ID, Key: "notes.text", Value: value})
+	_, err := saveCardDataForTest(t, store, author, CardDataRequest{ID: candidate.ID, Key: "notes.text", Value: value})
 	require.NoError(t, err)
 
 	reopened := NewCardStore(dir, drafts, soloResult(true, false), nil)
-	state, err := reopened.SaveData(author, CardDataRequest{
+	state, err := saveCardDataForTest(t, reopened, author, CardDataRequest{
 		ID: candidate.ID, Key: "another", Value: json.RawMessage(`true`),
 	})
 	require.NoError(t, err)

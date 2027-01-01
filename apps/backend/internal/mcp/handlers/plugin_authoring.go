@@ -116,7 +116,7 @@ func (h *Handlers) handleChangePluginCardData(ctx context.Context, msg *ws.Messa
 	if response != nil || err != nil {
 		return response, err
 	}
-	if err := pluginAllowFields(fields, "id", "changes", "undo"); err != nil {
+	if err := pluginAllowFields(fields, "id", "changes", "undo", "selection", "changed", "digest"); err != nil {
 		return canvasBadRequest(msg, err.Error())
 	}
 	request, err := parsePluginCardDataChange(fields)
@@ -141,7 +141,19 @@ func parsePluginCardDataChange(fields map[string]json.RawMessage) (plugins.CardD
 	if hasChanges && hasUndo || !hasChanges && !undo {
 		return plugins.CardDataChangeRequest{}, errors.New("provide either changes or undo:true")
 	}
-	request := plugins.CardDataChangeRequest{ID: id, Undo: undo}
+	selection, err := pluginRevisionField(fields, "selection")
+	if err != nil {
+		return plugins.CardDataChangeRequest{}, err
+	}
+	changed, err := pluginRevisionField(fields, "changed")
+	if err != nil {
+		return plugins.CardDataChangeRequest{}, err
+	}
+	digest, err := pluginStringField(fields, "digest", true)
+	if err != nil {
+		return plugins.CardDataChangeRequest{}, err
+	}
+	request := plugins.CardDataChangeRequest{ID: id, Undo: undo, Selection: selection, Changed: changed, Digest: digest}
 	if hasChanges {
 		changes, err := parsePluginCardDataChanges(fields["changes"])
 		if err != nil {
@@ -192,7 +204,10 @@ func (h *Handlers) pluginDataResponse(msg *ws.Message, result plugins.CardDataRe
 	}
 	var conflict *plugins.CardDataConflictError
 	if errors.As(callErr, &conflict) {
-		return ws.NewResponse(msg.ID, msg.Action, map[string]any{"conflict": true, "values": conflict.Values, "message": conflict.Message})
+		return ws.NewResponse(msg.ID, msg.Action, map[string]any{
+			"conflict": true, "values": conflict.Values, "selection": conflict.Selection,
+			"changed": conflict.Changed, "digest": conflict.Digest, "message": conflict.Message,
+		})
 	}
 	return h.pluginDraftResponse(msg, nil, callErr)
 }

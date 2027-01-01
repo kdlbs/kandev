@@ -13,24 +13,26 @@ owners:
 
 ## Boundary
 
-The private card journal owns saved values and data undo. The existing authoring MCP execution binding supplies the user, workspace and chat identity. The browser card host owns optimistic state, revision-aware writes and live rendering.
+`CardStore` owns saved values and the one-level data inverse. Existing MCP execution identity, card ownership, workspace scope and principal-bound Quick Chat creation IDs authorize data tools. Task access also keeps principal-bound Quick Chat history private after a workspace is shared. Browser card state owns optimistic edits and the already-open card components.
 
 ## Journal and operations
 
-`CardStore` keeps `savedRevisions` beside each entry's existing `saved` map and one optional `dataUndo`. These additive fields have no journal-version bump; absent fields load as empty and revisions start at zero. A data inverse records each touched key's prior presence/value and the revision produced. Removal, ID reuse and a confirmed code-digest change clear it. Ordinary card Undo remains separate.
+Per-key `savedRevisions`, inverse and write-receipt fields are optional additions to the existing journal; there is no format-version bump. Missing revisions are zero and remain tracked after deletion. Read requires `Current` and returns source from that exact applied `CardVersion`, plus selection revision, Changed identity, digest and saved values/revisions. Values from a removed entry are not exposed.
 
-Read and change operations select an exact live card under the store lock. Read returns `{id,title,values:{key:{value,revision}},source}`. Removed keys with a retained revision appear with `value:null`, so a later write can use that revision. The live source is retained with the applied version; legacy cards can use their retained checked revision when available. Change validates one to eight distinct keys, expected revisions, non-null JSON types and the existing 32-key/32-KiB limits before persisting any value. Each successful key write increments its revision. Stale batches return current values and a read-again message without writing. Data undo verifies all recorded revisions first, then restores or deletes every prior key and increments those revisions; it consumes the inverse only after a successful journal save.
+Under the journal lock, browser and chat writes validate the current selection, Changed identity, digest, and absence of a pending replacement. Chat changes validate all keys before writing, enforce stable top-level JSON types, advance each touched key revision, and persist one inverse bound to the originating chat. Undo checks all produced revisions and that chat identity before restoring any key. Reusing an entry for another card clears its saved values, revisions, inverse and receipts.
 
-The MCP tools `read_home_card_data_kandev` and `change_home_card_data_kandev` use the same private execution authorization as card authoring. They add no permission or approval. `change` accepts either a changes array or `undo:true`. The authoring rollback handler checks whether the same chat's latest card change is data and, if so, refuses with the data-undo tool and arguments.
+The data read tool returns the scope values needed by the change tool. The change tool requires those values for both edits and undo, along with per-key revisions for edits. Browser writes carry the same card scope and a stable request ID; a bounded receipt makes an exact retry idempotent after a lost response or journal error. A card replacement pending trial blocks both write paths.
 
 ## Browser and live state
 
-The card data HTTP write includes `baseRevision` and the live digest. On mismatch, the server returns the current value and revision. The host write queue keeps ordered functional updates and the latest literal value per key, rebases them on that response, and retries up to three times. This lets list operations compose while the latest Notes text wins. The card session publishes committed saved values and revisions through its existing state subscription, so open cards and pages update across tabs without remounting editors. A digest check and live-card check fence writes from removed or superseded modules.
+The saved-value hook keeps local state per key. A definite key-revision conflict can replay ordered functional updates, up to three attempts; plain strings retry as the newest typed value. A stale literal array or object is kept on screen with the normal error instead of replacing newer list data. Uncertain transport retries reuse the exact request ID and payload, never rerunning an update callback. Writes for a key stay serialized across flushes.
+
+Successful writes publish the committed value through the existing card session. The hook chooses a newer current revision over a delayed response, applies deletion as absence, and ignores acknowledgements from a different card scope. The todo starter derives IDs from `previous.nextId` within functional updates and blocks actions on the optimistic row while its add is pending.
 
 ## Mapping
 
 | Requirement | Design |
 | --- | --- |
-| REQ-PLUGINS-CARDDATA-001 | Journal and operations |
+| REQ-PLUGINS-CARDDATA-001 | Boundary; Journal and operations |
 | REQ-PLUGINS-CARDDATA-002 | Browser and live state |
 | REQ-PLUGINS-CARDDATA-003 | Journal and operations |

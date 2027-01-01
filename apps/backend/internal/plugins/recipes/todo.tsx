@@ -3,12 +3,16 @@ export default function MyTodo() {
   type TodoState = { items: TodoItem[]; nextId: number };
   const [todo, setTodo, saved] = useSaved<TodoState>("todo.items", { items: [], nextId: 1 });
   const [text, setText] = useState("");
+  const [addingTexts, setAddingTexts] = useState<string[]>([]);
+  if (!saved.saving && !saved.error && addingTexts.length > 0) setAddingTexts([]);
+  const pendingAddTexts = saved.saving ? addingTexts : [];
   const done = todo.items.filter((item) => item.done).length;
 
   const add = () => {
     if (saved.loading) return;
     const value = text.trim();
     if (value === "") return;
+    setAddingTexts((previous) => [...previous, value]);
     // Functional updates replay against fresh data so concurrent chat edits survive.
     setTodo((previous) => ({
       items: [...previous.items, { id: String(previous.nextId), text: value, done: false }],
@@ -55,7 +59,7 @@ export default function MyTodo() {
             <Row key={item.id}>
               <Checkbox
                 label={item.text}
-                disabled={saved.loading}
+                disabled={saved.loading || pendingAddTexts.includes(item.text)}
                 checked={item.done}
                 onCheckedChange={(checked) => toggle(item.id, checked)}
               />
@@ -63,7 +67,7 @@ export default function MyTodo() {
                 type="button"
                 size="xs"
                 variant="ghost"
-                disabled={saved.loading}
+                disabled={saved.loading || pendingAddTexts.includes(item.text)}
                 onClick={() => remove(item.id)}
               >
                 Remove

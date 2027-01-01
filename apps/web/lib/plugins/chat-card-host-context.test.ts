@@ -105,8 +105,19 @@ describe("chat card host context", () => {
       digest: "digest-1",
       value: finalNote,
       baseRevision: 0,
+      selection: 1,
+      changed: 0,
+      requestId: expect.any(String),
       signal: expect.any(AbortSignal),
     });
-    expect(applySavedValue).toHaveBeenCalledWith(session, "card-1", savedKey, finalNote, 1);
+    expect(applySavedValue).toHaveBeenCalledWith(session, {
+      cardId: "card-1",
+      key: savedKey,
+      value: finalNote,
+      revision: 1,
+      selection: 1,
+      changed: 0,
+      digest: "digest-1",
+    });
   });
 });

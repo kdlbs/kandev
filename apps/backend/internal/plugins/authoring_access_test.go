@@ -122,14 +122,14 @@ func TestAuthorToolsAccessLocalMode(t *testing.T) {
 			loopback: true, allowed: true,
 		},
 		{
-			name: "loopback chat without creator hash allowed",
+			name: "loopback chat without creator hash denied",
 			task: func() *models.Task {
 				task := authorTestTask("ws-1", localAdmin)
 				task.ExternalID = ""
 				return task
 			},
 			session:  func() *models.TaskSession { return authorTestSession("task-1") },
-			loopback: true, allowed: true,
+			loopback: true, allowed: false,
 		},
 		{
 			name:     "non loopback denied",

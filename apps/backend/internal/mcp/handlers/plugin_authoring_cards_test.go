@@ -197,6 +197,7 @@ func TestAuthorToolsResponsesDoNotExposeSavedCardData(t *testing.T) {
 func TestAuthorToolsReadChangeAndUndoCardData(t *testing.T) {
 	cards := &fakePluginCards{dataResult: plugins.CardDataResult{
 		ID: "chat-card", Title: "List", Source: "source code",
+		Selection: 4, Changed: 9, Digest: "live-digest",
 		Values: map[string]plugins.CardDataValue{"todo.items": {Value: json.RawMessage(`[]`), Revision: 3}},
 	}}
 	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(
@@ -206,24 +207,34 @@ func TestAuthorToolsReadChangeAndUndoCardData(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, ws.MessageTypeResponse, read.Type)
 	require.Contains(t, string(read.Payload), "source code")
+	require.Contains(t, string(read.Payload), `"selection":4`)
+	require.Contains(t, string(read.Payload), `"changed":9`)
+	require.Contains(t, string(read.Payload), `"digest":"live-digest"`)
 	require.Equal(t, "chat-card", cards.dataReadReqID)
 
 	changed, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPChangePluginCardData, map[string]any{
-		"id": "chat-card", "changes": []map[string]any{{"key": "todo.items", "revision": 3, "value": []any{"milk"}}},
+		"id": "chat-card", "selection": 4, "changed": 9, "digest": "live-digest",
+		"changes": []map[string]any{{"key": "todo.items", "revision": 3, "value": []any{"milk"}}},
 	}))
 	require.NoError(t, err)
 	require.Equal(t, ws.MessageTypeResponse, changed.Type)
 	require.Len(t, cards.dataChanges, 1)
 	require.Equal(t, uint64(3), cards.dataChanges[0].Changes[0].Revision)
+	require.Equal(t, uint64(4), cards.dataChanges[0].Selection)
+	require.Equal(t, uint64(9), cards.dataChanges[0].Changed)
+	require.Equal(t, "live-digest", cards.dataChanges[0].Digest)
 	require.Equal(t, "session-1", cards.authors[len(cards.authors)-1].SessionID)
 
-	undone, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPChangePluginCardData, map[string]any{"id": "chat-card", "undo": true}))
+	undone, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPChangePluginCardData, map[string]any{
+		"id": "chat-card", "selection": 4, "changed": 9, "digest": "live-digest", "undo": true,
+	}))
 	require.NoError(t, err)
 	require.Equal(t, ws.MessageTypeResponse, undone.Type)
 	require.True(t, cards.dataChanges[len(cards.dataChanges)-1].Undo)
 
 	bad, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPChangePluginCardData, map[string]any{
-		"id": "chat-card", "changes": []map[string]any{{"key": "todo.items", "revision": -1, "value": []any{}}},
+		"id": "chat-card", "selection": 4, "changed": 9, "digest": "live-digest",
+		"changes": []map[string]any{{"key": "todo.items", "revision": -1, "value": []any{}}},
 	}))
 	require.NoError(t, err)
 	require.Equal(t, ws.MessageTypeError, bad.Type)

@@ -150,6 +150,7 @@ type cardEntry struct {
 	SavedRevisions map[string]uint64          `json:"savedRevisions,omitempty"`
 	DataUndo       *cardDataUndo              `json:"dataUndo,omitempty"`
 	LastChatChange string                     `json:"lastChatChange,omitempty"`
+	DataReceipts   map[string]cardDataReceipt `json:"dataReceipts,omitempty"`
 }
 
 // cardRecord is the working view of the author's single card. The JSON tags
@@ -168,6 +169,7 @@ type cardRecord struct {
 	SavedRevisions map[string]uint64          `json:"savedRevisions,omitempty"`
 	DataUndo       *cardDataUndo              `json:"dataUndo,omitempty"`
 	LastChatChange string                     `json:"lastChatChange,omitempty"`
+	DataReceipts   map[string]cardDataReceipt `json:"dataReceipts,omitempty"`
 	Receipts       []cardReceipt              `json:"receipts,omitempty"`
 	// Approvals outlives Undo, so returning to a card does not ask again.
 	Approvals []cardApproval `json:"approvals,omitempty"`
@@ -265,6 +267,7 @@ func entryFromRecord(r *cardRecord) cardEntry {
 		Session: r.session, Changed: r.changed,
 		Page: r.Page, PageUndo: copyPageUndo(r.PageUndo), Saved: cloneCardSaved(r.Saved),
 		SavedRevisions: cloneSavedRevisions(r.SavedRevisions), DataUndo: cloneCardDataUndo(r.DataUndo), LastChatChange: r.LastChatChange,
+		DataReceipts: cloneCardDataReceipts(r.DataReceipts),
 	}
 }
 
@@ -295,6 +298,7 @@ func (r *cardRecord) selectEntry(i int) {
 	r.SavedRevisions = cloneSavedRevisions(entry.SavedRevisions)
 	r.DataUndo = cloneCardDataUndo(entry.DataUndo)
 	r.LastChatChange = entry.LastChatChange
+	r.DataReceipts = cloneCardDataReceipts(entry.DataReceipts)
 	r.session, r.changed, r.hasEntry = entry.Session, entry.Changed, true
 }
 
