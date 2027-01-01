@@ -63,7 +63,7 @@ CGO_ENABLED=1 go test -tags fts5 ./internal/agent/runtime/lifecycle -run TestNam
 
 Use temporary databases and directories, `httptest`, fake clocks/providers, and existing fixtures. Test validation and state transitions at the service layer, malformed transport input at handlers, and retry/cancellation/status at background boundaries.
 
-A persistence change needs fresh-schema, replay, and representative old-row coverage. PostgreSQL tests read `KANDEV_TEST_POSTGRES_DSN`; CI starts PostgreSQL 16 and gives tests isolated schemas. Run that path when SQL, rebinding, migrations, or backend startup changes.
+A persistence change needs fresh-schema, replay, and representative old-row coverage. PostgreSQL tests read `KANDEV_TEST_POSTGRES_DSN`; CI starts PostgreSQL 16 and gives tests isolated schemas. Run that path when SQL, rebinding, migrations, or backend startup changes. The PostgreSQL 16 jobs run only tests whose source can reach that variable or whose name contains `Postgres`; in the listed packages, read it directly or through `internal/testutil` rather than building the name at run time.
 
 ## Web and CLI tests
 

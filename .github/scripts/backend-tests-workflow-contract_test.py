@@ -487,7 +487,14 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
         )
         self.assertIn("./internal/utility/store", persistence_gate)
         self.assertIn('ordinary_packages+=("${package}")', persistence_gate)
-        self.assertIn('go test -v -race -p 2 -timeout 90m "${ordinary_packages[@]}"', persistence_gate)
+        self.assertIn('go run ./cmd/pgtestselect "${POSTGRES_PACKAGES[@]}" ./internal/testutil/...',
+                      persistence_gate)
+        self.assertIn('go test -v -race -p 2 -timeout 90m -run "^(${names})\\$" "${ordinary_packages[@]}"',
+                      persistence_gate)
+        backstop = job_block(self.workflow, "postgres-selection", "sidebar-resources")
+        self.assertIn("needs: [changes, test_shards, repository_tests, postgres-boot]", backstop)
+        self.assertIn("postgres-selection-check.py", backstop)
+        self.assertIn("POSTGRES_SELECTION_RESULT: ${{ needs['postgres-selection'].result }}", self.workflow)
         self.assertIn("./internal/coordinator", persistence_gate)
         self.assertIn("./internal/coordinator/ledger", persistence_gate)
         self.assertIn("./internal/persistence/storeconformance ./internal/backendapp", self.workflow)

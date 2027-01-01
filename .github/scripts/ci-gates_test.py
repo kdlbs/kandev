@@ -101,7 +101,7 @@ class GateTests(unittest.TestCase):
                 "quick": {"changes", "static_checks", "test"},
                 "full": {
                     "sdk_builder", "sdk_package", "test_shards", "repository_tests",
-                    "test_ambient_env", "postgres-boot", "sidebar-resources", "postgres-18",
+                    "test_ambient_env", "postgres-boot", "sidebar-resources", "postgres-18", "postgres-selection",
                     "test-windows",
                 },
             },
