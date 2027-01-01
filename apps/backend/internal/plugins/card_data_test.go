@@ -7,8 +7,38 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
+
+func saveCardDataForTest(t *testing.T, store *CardStore, author Author, request CardDataRequest) (CardState, error) {
+	t.Helper()
+	if request.RequestID == "" {
+		request.RequestID = uuid.NewString()
+	}
+	if current, err := readCardDataForTest(store, author, request.ID); err == nil {
+		request.Selection, request.Changed, request.Digest = current.Selection, current.Changed, current.Digest
+	}
+	return store.SaveData(author, request)
+}
+
+func readCardDataForTest(store *CardStore, author Author, id string) (CardDataResult, error) {
+	if author.SessionID == "" {
+		author.SessionID = "data-test-chat"
+	}
+	return store.ReadData(author, id)
+}
+
+func changeCardDataForTest(t *testing.T, store *CardStore, author Author, request CardDataChangeRequest) (CardDataResult, error) {
+	t.Helper()
+	if author.SessionID == "" {
+		author.SessionID = "data-test-chat"
+	}
+	if current, err := readCardDataForTest(store, author, request.ID); err == nil {
+		request.Selection, request.Changed, request.Digest = current.Selection, current.Changed, current.Digest
+	}
+	return store.ChangeData(author, request)
+}
 
 func TestCardDataSurvivesEditsRemoveUndoAndReload(t *testing.T) {
 	drafts := newFakeCardDrafts()
@@ -17,7 +47,7 @@ func TestCardDataSurvivesEditsRemoveUndoAndReload(t *testing.T) {
 	live, candidate, _ := publishCard(t, store, drafts, author, "chat-saved", "Saved", []byte("module-v1"), 0)
 	value := json.RawMessage(`{"text":"hello"}`)
 
-	state, err := store.SaveData(author, CardDataRequest{ID: candidate.ID, Key: "notes.v1", Value: value})
+	state, err := saveCardDataForTest(t, store, author, CardDataRequest{ID: candidate.ID, Key: "notes.v1", Value: value})
 	require.NoError(t, err)
 	view, ok := cardByID(state, candidate.ID)
 	require.True(t, ok)
@@ -28,12 +58,13 @@ func TestCardDataSurvivesEditsRemoveUndoAndReload(t *testing.T) {
 	edit := drafts.add(author, candidate.ID, 2, "Saved edited", []byte("module-v2"))
 	pending := applyCard(t, store, author, "edit-saved", edit.ID, 2, edit.Digest, live.Revision)
 	updatedValue := json.RawMessage(`{"text":"latest"}`)
-	state, err = store.SaveData(author, CardDataRequest{ID: candidate.ID, Key: "notes.v1", BaseRevision: 1, Value: updatedValue})
-	require.NoError(t, err)
-	require.Equal(t, pending.Revision, state.Revision)
-	require.Equal(t, pending.Pending.Operation, state.Pending.Operation)
+	_, err = saveCardDataForTest(t, store, author, CardDataRequest{ID: candidate.ID, Key: "notes.v1", BaseRevision: 1, Value: updatedValue})
+	var dataConflict *CardDataConflictError
+	require.ErrorAs(t, err, &dataConflict, "saved data writes pause while new code is pending")
 	claim, _ := claimAndEnter(t, store, author, "browser", pending.Pending.Operation)
 	state, err = store.Confirm(context.Background(), author, "browser", claim.Operation, claim.Handle)
+	require.NoError(t, err)
+	state, err = saveCardDataForTest(t, store, author, CardDataRequest{ID: candidate.ID, Key: "notes.v1", BaseRevision: 1, Value: updatedValue})
 	require.NoError(t, err)
 	view, _ = cardByID(state, candidate.ID)
 	require.JSONEq(t, string(updatedValue), string(view.Saved["notes.v1"]))
@@ -65,7 +96,7 @@ func TestCardDataIsScopedToItsCard(t *testing.T) {
 	author := cardTestAuthor("user-a", "ws-1", false)
 	cards := publishAtLimit(t, store, drafts, author, 2)
 
-	_, err := store.SaveData(author, CardDataRequest{
+	_, err := saveCardDataForTest(t, store, author, CardDataRequest{
 		ID: cards[0].ID, Key: "note", Value: json.RawMessage(`"first"`),
 	})
 	require.NoError(t, err)
@@ -88,13 +119,13 @@ func TestCardDataLimitsKeysAndBytes(t *testing.T) {
 	var state CardState
 	for i := 0; i < cardSavedMaxKeys; i++ {
 		var err error
-		state, err = store.SaveData(author, CardDataRequest{
+		state, err = saveCardDataForTest(t, store, author, CardDataRequest{
 			ID: candidate.ID, Key: fmt.Sprintf("key-%02d", i), Value: json.RawMessage(`true`),
 		})
 		require.NoError(t, err)
 	}
 	revision := state.Revision
-	_, err := store.SaveData(author, CardDataRequest{
+	_, err := saveCardDataForTest(t, store, author, CardDataRequest{
 		ID: candidate.ID, Key: "key-33", Value: json.RawMessage(`true`),
 	})
 	require.ErrorIs(t, err, ErrDraftValidation)
@@ -106,10 +137,10 @@ func TestCardDataLimitsKeysAndBytes(t *testing.T) {
 
 	tooLarge, err := json.Marshal(strings.Repeat("x", cardSavedMaxBytes+1))
 	require.NoError(t, err)
-	_, err = store.SaveData(author, CardDataRequest{ID: candidate.ID, Key: "large", Value: tooLarge})
+	_, err = saveCardDataForTest(t, store, author, CardDataRequest{ID: candidate.ID, Key: "large", Value: tooLarge})
 	require.ErrorIs(t, err, ErrDraftValidation)
 
-	_, err = store.SaveData(author, CardDataRequest{
+	_, err = saveCardDataForTest(t, store, author, CardDataRequest{
 		ID: candidate.ID, Key: "key-00", BaseRevision: 1, Value: json.RawMessage(`null`),
 	})
 	require.NoError(t, err)
@@ -127,9 +158,9 @@ func TestCardDataLimitsKeysAndBytes(t *testing.T) {
 	require.NoError(t, err)
 	halfValue, err := json.Marshal(strings.Repeat("x", cardSavedMaxBytes/2))
 	require.NoError(t, err)
-	_, err = totalStore.SaveData(author, CardDataRequest{ID: totalCandidate.ID, Key: "first", Value: halfValue})
+	_, err = saveCardDataForTest(t, totalStore, author, CardDataRequest{ID: totalCandidate.ID, Key: "first", Value: halfValue})
 	require.NoError(t, err)
-	_, err = totalStore.SaveData(author, CardDataRequest{ID: totalCandidate.ID, Key: "second", Value: halfValue})
+	_, err = saveCardDataForTest(t, totalStore, author, CardDataRequest{ID: totalCandidate.ID, Key: "second", Value: halfValue})
 	require.ErrorIs(t, err, ErrDraftValidation)
 }
 
@@ -137,14 +168,16 @@ func TestCardDataRejectsBadKeysAndCardsWithoutLiveVersion(t *testing.T) {
 	drafts := newFakeCardDrafts()
 	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
 	author := cardTestAuthor("user-a", "ws-1", false)
-	_, err := store.SaveData(author, CardDataRequest{ID: "chat-never", Key: "note", Value: json.RawMessage(`1`)})
+	_, err := saveCardDataForTest(t, store, author, CardDataRequest{ID: "chat-never", Key: "note", Value: json.RawMessage(`1`)})
 	require.ErrorIs(t, err, ErrDraftNotFound)
 
 	_, candidate, _ := publishCard(t, store, drafts, author, "chat-removed", "Removed", []byte("module"), 0)
 	removed := removeCard(t, store, author, "remove-data", candidate.ID, 1)
-	_, err = store.SaveData(author, CardDataRequest{ID: candidate.ID, Key: "note", Value: json.RawMessage(`1`)})
+	_, err = readCardDataForTest(store, author, candidate.ID)
+	require.ErrorIs(t, err, ErrDraftNotFound, "a removed card's saved values are not readable through chat data")
+	_, err = saveCardDataForTest(t, store, author, CardDataRequest{ID: candidate.ID, Key: "note", Value: json.RawMessage(`1`)})
 	require.ErrorIs(t, err, ErrDraftNotFound)
-	_, err = store.SaveData(author, CardDataRequest{ID: candidate.ID, Key: "bad/key", Value: json.RawMessage(`1`)})
+	_, err = saveCardDataForTest(t, store, author, CardDataRequest{ID: candidate.ID, Key: "bad/key", Value: json.RawMessage(`1`)})
 	require.ErrorIs(t, err, ErrDraftValidation)
 	require.Equal(t, uint64(2), removed.Revision)
 }

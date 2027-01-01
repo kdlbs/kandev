@@ -175,8 +175,8 @@ export function startChatCard(options: {
       const cardContext = hostOptions?.card
         ? buildChatCardHostContext(session, id, hostOptions.card, {
             subscribeSaved: subscribe,
-            applySavedValue: (targetSession, cardId, key, value, revision) =>
-              applySavedCardValue(targetSession, { cardId, key, value, revision }, moduleHost),
+            applySavedValue: (targetSession, change) =>
+              applySavedCardValue(targetSession, change, moduleHost),
           })
         : undefined;
       return buildHostApi(id, options.store, cardContext);

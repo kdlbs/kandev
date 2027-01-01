@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -12,6 +13,7 @@ const (
 	cardSavedMaxBytes         = 32 << 10
 	cardSavedDataBodyLimit    = cardSavedMaxBytes + (4 << 10)
 	cardSavedKeyPatternString = "^[A-Za-z0-9._-]{1,64}$"
+	cardSavedReceiptLimit     = 32
 )
 
 var cardSavedKeyPattern = regexp.MustCompile(cardSavedKeyPatternString)
@@ -22,7 +24,10 @@ type CardDataRequest struct {
 	Key          string
 	Value        json.RawMessage
 	BaseRevision uint64
+	Selection    uint64
+	Changed      uint64
 	Digest       string
+	RequestID    string
 }
 
 // CardDataValue pairs a saved JSON value with its per-key revision.
@@ -33,10 +38,13 @@ type CardDataValue struct {
 
 // CardDataResult is the live card source and saved values visible to its author.
 type CardDataResult struct {
-	ID     string                   `json:"id"`
-	Title  string                   `json:"title"`
-	Values map[string]CardDataValue `json:"values"`
-	Source string                   `json:"source"`
+	ID        string                   `json:"id"`
+	Title     string                   `json:"title"`
+	Values    map[string]CardDataValue `json:"values"`
+	Source    string                   `json:"source"`
+	Selection uint64                   `json:"selection"`
+	Changed   uint64                   `json:"changed"`
+	Digest    string                   `json:"digest"`
 }
 
 // CardDataChange carries one value and the revision on which it is based.
@@ -48,9 +56,12 @@ type CardDataChange struct {
 
 // CardDataChangeRequest applies a chat batch or its one-level inverse.
 type CardDataChangeRequest struct {
-	ID      string
-	Changes []CardDataChange
-	Undo    bool
+	ID        string
+	Changes   []CardDataChange
+	Undo      bool
+	Selection uint64
+	Changed   uint64
+	Digest    string
 }
 
 type cardDataPrevious struct {
@@ -62,16 +73,27 @@ type cardDataUndo struct {
 	Previous map[string]cardDataPrevious `json:"previous"`
 	Produced map[string]uint64           `json:"produced"`
 	Digest   string                      `json:"digest"`
+	Session  string                      `json:"session,omitempty"`
 }
 
-func (r *cardRecord) prefersDataUndo(sessionID string) bool {
-	return sessionID != "" && r.session == sessionID && r.LastChatChange == cardChatChangeData
+type cardDataReceipt struct {
+	Hash     string `json:"hash"`
+	Key      string `json:"key"`
+	Revision uint64 `json:"revision"`
+	Sequence uint64 `json:"sequence"`
+}
+
+func (r *cardRecord) prefersDataUndo(_ string) bool {
+	return r.LastChatChange == cardChatChangeData
 }
 
 // CardDataConflictError reports current values when an all-or-nothing write is stale.
 type CardDataConflictError struct {
-	Values  map[string]CardDataValue `json:"values"`
-	Message string                   `json:"message"`
+	Values    map[string]CardDataValue `json:"values"`
+	Selection uint64                   `json:"selection"`
+	Changed   uint64                   `json:"changed"`
+	Digest    string                   `json:"digest"`
+	Message   string                   `json:"message"`
 }
 
 func (e *CardDataConflictError) Error() string { return e.Message }
@@ -103,11 +125,22 @@ func cloneSavedRevisions(revisions map[string]uint64) map[string]uint64 {
 	return copy
 }
 
+func cloneCardDataReceipts(receipts map[string]cardDataReceipt) map[string]cardDataReceipt {
+	if len(receipts) == 0 {
+		return nil
+	}
+	copy := make(map[string]cardDataReceipt, len(receipts))
+	for requestID, receipt := range receipts {
+		copy[requestID] = receipt
+	}
+	return copy
+}
+
 func cloneCardDataUndo(undo *cardDataUndo) *cardDataUndo {
 	if undo == nil {
 		return nil
 	}
-	copy := &cardDataUndo{Digest: undo.Digest, Previous: make(map[string]cardDataPrevious, len(undo.Previous)), Produced: cloneSavedRevisions(undo.Produced)}
+	copy := &cardDataUndo{Digest: undo.Digest, Session: undo.Session, Previous: make(map[string]cardDataPrevious, len(undo.Previous)), Produced: cloneSavedRevisions(undo.Produced)}
 	for key, previous := range undo.Previous {
 		previous.Value = append(json.RawMessage(nil), previous.Value...)
 		copy.Previous[key] = previous
@@ -144,10 +177,33 @@ func cardDataValues(record *cardRecord, keys []string) map[string]CardDataValue 
 	return values
 }
 
+func cardDataValuesForEntry(entry cardEntry, keys []string) map[string]CardDataValue {
+	values := make(map[string]CardDataValue, len(keys))
+	for _, key := range keys {
+		value := append(json.RawMessage(nil), entry.Saved[key]...)
+		if len(value) == 0 {
+			value = json.RawMessage("null")
+		}
+		values[key] = CardDataValue{Value: value, Revision: entry.SavedRevisions[key]}
+	}
+	return values
+}
+
+func changedCardDataKeys(req CardDataChangeRequest) []string {
+	keys := make([]string, 0, len(req.Changes))
+	for _, change := range req.Changes {
+		keys = append(keys, change.Key)
+	}
+	return keys
+}
+
 // ReadData returns the live version's source and values for one card.
 func (s *CardStore) ReadData(viewer Author, id string) (CardDataResult, error) {
 	if err := validateDraftAuthor(viewer); err != nil {
 		return CardDataResult{}, err
+	}
+	if viewer.SessionID == "" {
+		return CardDataResult{}, authoringDenied("saved data reads require a bound chat")
 	}
 	if id == "" {
 		return CardDataResult{}, draftValidation("card id is required")
@@ -186,13 +242,16 @@ func (s *CardStore) ReadData(viewer Author, id string) (CardDataResult, error) {
 			}
 		}
 	}
-	return CardDataResult{ID: id, Title: entry.Current.Title, Values: values, Source: source}, nil
+	return cardDataResult(id, entry, values, source), nil
 }
 
 // ChangeData applies an atomic chat edit or its one-level inverse.
 func (s *CardStore) ChangeData(author Author, req CardDataChangeRequest) (CardDataResult, error) {
 	if err := validateDraftAuthor(author); err != nil {
 		return CardDataResult{}, err
+	}
+	if author.SessionID == "" {
+		return CardDataResult{}, authoringDenied("saved data changes require a bound chat")
 	}
 	if req.ID == "" {
 		return CardDataResult{}, draftValidation("card id is required")
@@ -211,6 +270,10 @@ func (s *CardStore) ChangeData(author Author, req CardDataChangeRequest) (CardDa
 	if entry.Current == nil || entry.Current.DraftID != req.ID {
 		return CardDataResult{}, ErrDraftNotFound
 	}
+	if conflict := cardDataScopeConflict(entry, req.Selection, req.Changed, req.Digest); conflict != nil {
+		conflict.Values = cardDataValuesForEntry(entry, changedCardDataKeys(req))
+		return CardDataResult{}, conflict
+	}
 	record.selectEntry(idx)
 	if record.Saved == nil {
 		record.Saved = make(map[string]json.RawMessage)
@@ -218,34 +281,68 @@ func (s *CardStore) ChangeData(author Author, req CardDataChangeRequest) (CardDa
 	if record.SavedRevisions == nil {
 		record.SavedRevisions = make(map[string]uint64)
 	}
-	changedKeys, err := updateCardData(record, req)
+	changedKeys, err := updateCardData(record, req, author.SessionID)
 	if err != nil {
 		return CardDataResult{}, err
 	}
 	if author.SessionID != "" {
-		record.sequence++
-		record.changed = record.sequence
 		record.session = author.SessionID
 		record.LastChatChange = cardChatChangeData
+		if !req.Undo && record.DataUndo != nil {
+			record.DataUndo.Session = author.SessionID
+		}
 	}
 	if err := s.save(record); err != nil {
 		return CardDataResult{}, err
 	}
 	s.notify()
-	return CardDataResult{ID: req.ID, Title: record.Current.Title, Values: cardDataValues(record, changedKeys), Source: record.Current.Source}, nil
+	return cardDataResult(req.ID, *selectedCardEntry(record), cardDataValues(record, changedKeys), record.Current.Source), nil
 }
 
-func updateCardData(record *cardRecord, req CardDataChangeRequest) ([]string, error) {
+func cardDataResult(id string, entry cardEntry, values map[string]CardDataValue, source string) CardDataResult {
+	result := CardDataResult{ID: id, Values: values, Source: source, Selection: entry.Revision, Changed: entry.Changed}
+	if entry.Current != nil {
+		result.Title = entry.Current.Title
+		result.Digest = entry.Current.Digest
+	}
+	return result
+}
+
+func cardDataScopeConflict(entry cardEntry, selection, changed uint64, digest string) *CardDataConflictError {
+	if entry.Current == nil || entry.Pending != nil || entry.Revision != selection || entry.Changed != changed || digest == "" || entry.Current.Digest != digest {
+		message := "the live card changed; read again and redo the change"
+		if entry.Pending != nil {
+			message = "a card change is waiting; read again after it finishes"
+		}
+		return &CardDataConflictError{
+			Values: map[string]CardDataValue{}, Selection: entry.Revision, Changed: entry.Changed,
+			Digest: currentCardDigest(entry), Message: message,
+		}
+	}
+	return nil
+}
+
+func currentCardDigest(entry cardEntry) string {
+	if entry.Current == nil {
+		return ""
+	}
+	return entry.Current.Digest
+}
+
+func updateCardData(record *cardRecord, req CardDataChangeRequest, sessionID string) ([]string, error) {
 	if req.Undo {
-		return undoCardData(record)
+		return undoCardData(record, sessionID)
 	}
 	return applyCardDataChanges(record, req.Changes)
 }
 
-func undoCardData(record *cardRecord) ([]string, error) {
+func undoCardData(record *cardRecord, sessionID string) ([]string, error) {
 	undo := record.DataUndo
 	if undo == nil || record.Current == nil || undo.Digest != record.Current.Digest {
 		return nil, &DraftConflictError{Reason: "there is no current Home card data change to undo", CurrentRevision: int64(record.Revision)}
+	}
+	if undo.Session == "" || undo.Session != sessionID {
+		return nil, &DraftConflictError{Reason: "the latest saved data change belongs to another chat; read the card data again", CurrentRevision: int64(record.Revision)}
 	}
 	keys := make([]string, 0, len(undo.Produced))
 	conflicts := make([]string, 0)
@@ -256,7 +353,7 @@ func undoCardData(record *cardRecord) ([]string, error) {
 		}
 	}
 	if len(conflicts) > 0 {
-		return nil, &CardDataConflictError{Values: cardDataValues(record, conflicts), Message: "saved data changed for " + joinCardDataKeys(conflicts) + "; read again and redo the undo"}
+		return nil, cardDataConflict(record, conflicts, "saved data changed for "+joinCardDataKeys(conflicts)+"; read again and redo the undo")
 	}
 	for _, key := range keys {
 		previous := undo.Previous[key]
@@ -271,7 +368,6 @@ func undoCardData(record *cardRecord) ([]string, error) {
 		return nil, err
 	}
 	record.DataUndo = nil
-	record.LastChatChange = ""
 	return keys, nil
 }
 
@@ -282,7 +378,12 @@ func applyCardDataChanges(record *cardRecord, changes []CardDataChange) ([]strin
 	}
 	for _, change := range changes {
 		if record.SavedRevisions[change.Key] != change.Revision {
-			return nil, &CardDataConflictError{Values: cardDataValues(record, keys), Message: "saved data changed; read again and redo the change"}
+			return nil, cardDataConflict(record, keys, "saved data changed; read again and redo the change")
+		}
+	}
+	for _, change := range changes {
+		if existing, ok := record.Saved[change.Key]; ok && valueJSONType(existing) != valueJSONType(change.Value) {
+			return nil, draftValidation("saved data type for %q cannot change", change.Key)
 		}
 	}
 	previous := make(map[string]cardDataPrevious, len(changes))
@@ -298,7 +399,7 @@ func applyCardDataChanges(record *cardRecord, changes []CardDataChange) ([]strin
 	if err := validateCardSaved(record.Saved); err != nil {
 		return nil, err
 	}
-	record.DataUndo = &cardDataUndo{Previous: previous, Produced: produced, Digest: record.Current.Digest}
+	record.DataUndo = &cardDataUndo{Previous: previous, Produced: produced, Digest: record.Current.Digest, Session: record.session}
 	return keys, nil
 }
 
@@ -321,15 +422,30 @@ func validateCardDataChanges(record *cardRecord, changes []CardDataChange) ([]st
 		if remove {
 			return nil, draftValidation("saved data values must be arrays, objects, strings, numbers, or booleans")
 		}
-		if existing, ok := record.Saved[change.Key]; ok && valueJSONType(existing) != valueJSONType(change.Value) {
-			return nil, draftValidation("saved data type for %q cannot change", change.Key)
-		}
 	}
 	return keys, nil
 }
 
 func joinCardDataKeys(keys []string) string {
 	return strings.Join(keys, ", ")
+}
+
+func cardDataConflict(record *cardRecord, keys []string, message string) *CardDataConflictError {
+	entry := selectedCardEntry(record)
+	if entry == nil {
+		return &CardDataConflictError{Values: map[string]CardDataValue{}, Message: message}
+	}
+	return &CardDataConflictError{
+		Values: cardDataValuesForEntry(*entry, keys), Selection: entry.Revision, Changed: entry.Changed,
+		Digest: currentCardDigest(*entry), Message: message,
+	}
+}
+
+func selectedCardEntry(record *cardRecord) *cardEntry {
+	if record.selected < 0 || record.selected >= len(record.entries) {
+		return nil
+	}
+	return &record.entries[record.selected]
 }
 
 func compactCardValue(value json.RawMessage) (json.RawMessage, bool, error) {
@@ -351,7 +467,7 @@ func (s *CardStore) SaveData(viewer Author, req CardDataRequest) (CardState, err
 	if err := validateDraftAuthor(viewer); err != nil {
 		return CardState{}, err
 	}
-	if req.ID == "" || !cardSavedKeyPattern.MatchString(req.Key) {
+	if req.ID == "" || !cardSavedKeyPattern.MatchString(req.Key) || req.RequestID == "" {
 		return CardState{}, draftValidation("card id and a valid data key are required")
 	}
 	value, remove, err := compactCardValue(req.Value)
@@ -365,14 +481,71 @@ func (s *CardStore) SaveData(viewer Author, req CardDataRequest) (CardState, err
 	if err != nil {
 		return CardState{}, err
 	}
+	idx := record.findEntryByID(req.ID)
+	if idx < 0 {
+		return CardState{}, ErrDraftNotFound
+	}
+	record.selectEntry(idx)
+	entry := selectedCardEntry(record)
+	if entry == nil || entry.Current == nil || entry.Current.DraftID != req.ID {
+		return CardState{}, ErrDraftNotFound
+	}
+	if conflict := cardDataScopeConflict(*entry, req.Selection, req.Changed, req.Digest); conflict != nil {
+		conflict.Values = cardDataValuesForEntry(*entry, []string{req.Key})
+		return CardState{}, conflict
+	}
+	requestHash := cardDataWriteHash(req, value, remove)
+	if receipt, ok := record.DataReceipts[req.RequestID]; ok {
+		if receipt.Hash != requestHash {
+			return CardState{}, cardDataConflict(record, []string{req.Key}, "saved data request id was reused; read again and redo the change")
+		}
+		return record.state(), nil
+	}
 	if err := storeCardData(record, req, value, remove); err != nil {
 		return CardState{}, err
+	}
+	if record.DataReceipts == nil {
+		record.DataReceipts = make(map[string]cardDataReceipt)
+	}
+	var receiptSequence uint64
+	for _, receipt := range record.DataReceipts {
+		if receipt.Sequence > receiptSequence {
+			receiptSequence = receipt.Sequence
+		}
+	}
+	receiptSequence++
+	record.DataReceipts[req.RequestID] = cardDataReceipt{
+		Hash: requestHash, Key: req.Key, Revision: record.SavedRevisions[req.Key], Sequence: receiptSequence,
+	}
+	for len(record.DataReceipts) > cardSavedReceiptLimit {
+		oldest := ""
+		var oldestSequence uint64
+		for requestID := range record.DataReceipts {
+			receipt := record.DataReceipts[requestID]
+			if oldest == "" || receipt.Sequence < oldestSequence {
+				oldest = requestID
+				oldestSequence = receipt.Sequence
+			}
+		}
+		delete(record.DataReceipts, oldest)
 	}
 	if err := s.save(record); err != nil {
 		return CardState{}, err
 	}
 	s.notify()
 	return record.state(), nil
+}
+
+func cardDataWriteHash(req CardDataRequest, value json.RawMessage, remove bool) string {
+	removeString := "keep"
+	if remove {
+		removeString = "remove"
+	}
+	return draftPayloadHash(
+		"saved-data", req.ID, req.Key, string(value), removeString,
+		strconv.FormatUint(req.BaseRevision, 10), strconv.FormatUint(req.Selection, 10),
+		strconv.FormatUint(req.Changed, 10), req.Digest,
+	)
 }
 
 func storeCardData(record *cardRecord, req CardDataRequest, value json.RawMessage, remove bool) error {
@@ -384,11 +557,13 @@ func storeCardData(record *cardRecord, req CardDataRequest, value json.RawMessag
 	if record.Current == nil || record.Current.DraftID != req.ID {
 		return ErrDraftNotFound
 	}
-	if req.Digest != "" && record.Current.Digest != req.Digest {
-		return &CardDataConflictError{Values: cardDataValues(record, []string{req.Key}), Message: "the live card changed; read again and redo the change"}
+	entry := *selectedCardEntry(record)
+	if conflict := cardDataScopeConflict(entry, req.Selection, req.Changed, req.Digest); conflict != nil {
+		conflict.Values = cardDataValuesForEntry(entry, []string{req.Key})
+		return conflict
 	}
 	if record.SavedRevisions[req.Key] != req.BaseRevision {
-		return &CardDataConflictError{Values: cardDataValues(record, []string{req.Key}), Message: "saved data changed; read again and redo the change"}
+		return cardDataConflict(record, []string{req.Key}, "saved data changed; read again and redo the change")
 	}
 	saved := cloneCardSaved(record.Saved)
 	if saved == nil {

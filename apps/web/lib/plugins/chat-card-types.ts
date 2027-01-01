@@ -25,6 +25,7 @@ export type ChatCardEntry = {
   id: string;
   title?: string;
   revision: number;
+  changed?: number;
   card?: ChatCardVersion;
   canUndo: boolean;
   pending?: ChatCardPending;

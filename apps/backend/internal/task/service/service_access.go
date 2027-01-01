@@ -281,6 +281,9 @@ func (s *Service) authorizeTaskScopeActionWorkspaceWithCredentialAdmission(ctx c
 	if task == nil {
 		return "", repoerrors.ErrTaskNotFound
 	}
+	if err := authorizeQuickChatPrincipal(ctx, task); err != nil {
+		return "", err
+	}
 	if task.Origin == models.TaskOriginOfficeAgentChat {
 		if task.WorkspaceID == "" {
 			return "", repoerrors.ErrTaskNotFound
@@ -296,6 +299,20 @@ func (s *Service) authorizeTaskScopeActionWorkspaceWithCredentialAdmission(ctx c
 		return "", nil
 	}
 	return s.authorizeWorkspaceTaskAction(ctx, task, taskID, scope, action, credentialScope, credentialAdmission)
+}
+
+// authorizeQuickChatPrincipal keeps private quick-chat history with its
+// principal even when the containing workspace is later shared. Internal and
+// synthetic callers retain their established unscoped behavior.
+func authorizeQuickChatPrincipal(ctx context.Context, task *models.Task) error {
+	identity, ok := authn.IdentityFromContext(ctx)
+	if !ok || identity.Synthetic || QuickChatCreationIDFromExternalID(task.ExternalID) == "" {
+		return nil
+	}
+	if _, owns := QuickChatCreationIDForPrincipal(identity.UserID, task.ExternalID); !owns {
+		return repoerrors.ErrTaskNotFound
+	}
+	return nil
 }
 
 func (s *Service) authorizeTaskScopeWithoutWorkspace(ctx context.Context, taskID string, scope authz.Scope, credentialAdmission bool) error {

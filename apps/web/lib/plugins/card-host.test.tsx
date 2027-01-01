@@ -7,6 +7,7 @@ const WORKSPACE_ID = "workspace-1";
 const WORKFLOW_ID = "workflow-a";
 const TASK_ID = "task-1";
 const SAVED_KEY = "notes";
+const STORED_VALUE = "stored value";
 const INITIAL_VALUE = "initial";
 const NEW_TYPED_VALUE = "new typed value";
 
@@ -78,8 +79,25 @@ function makeContext(overrides: Partial<CardHostContext> = {}) {
       else token = next;
       for (const listener of listeners) listener();
     },
-    publishSaved(value: unknown, key?: string, revision = 1) {
-      const next = JSON.stringify([true, true, value, revision]);
+    publishSaved(
+      value: unknown,
+      key?: string,
+      revision = 1,
+      scope: { selection: number; changed: number; digest: string } = {
+        selection: 0,
+        changed: 0,
+        digest: "",
+      },
+    ) {
+      const next = JSON.stringify([
+        true,
+        true,
+        value,
+        revision,
+        scope.selection,
+        scope.changed,
+        scope.digest,
+      ]);
       if (key) keyedTokens.set(key, next);
       else token = next;
       for (const listener of listeners) listener();
@@ -118,7 +136,7 @@ describe("card saved state", () => {
   it("keeps newer typed values when a delayed refresh publishes old data", async () => {
     const pendingWrite = deferred<{ value: unknown; revision: number }>();
     const saved = makeContext({ writeSaved: vi.fn(() => pendingWrite.promise) });
-    saved.publishSaved("stored value");
+    saved.publishSaved(STORED_VALUE);
     const card = buildCardV1(saved.context, createAppStore(), vi.fn());
     const { result } = renderHook(() => card.useSaved(SAVED_KEY, INITIAL_VALUE));
 
@@ -132,6 +150,58 @@ describe("card saved state", () => {
     await waitFor(() => expect(result.current[2].saving).toBe(false));
     expect(result.current[0]).toBe(NEW_TYPED_VALUE);
     expect(result.current[2].error).toBe("");
+  });
+
+  it("keeps a newer chat value when an older browser success arrives late", async () => {
+    const pendingWrite = deferred<{ value: unknown; revision: number }>();
+    const saved = makeContext({ writeSaved: vi.fn(() => pendingWrite.promise) });
+    saved.publishSaved(STORED_VALUE, undefined, 1);
+    const card = buildCardV1(saved.context, createAppStore(), vi.fn());
+    const { result } = renderHook(() => card.useSaved(SAVED_KEY, INITIAL_VALUE));
+
+    act(() => result.current[1]("browser value"));
+    saved.publishSaved("newer chat value", undefined, 3);
+    pendingWrite.resolve({ value: "older browser value", revision: 2 });
+
+    await waitFor(() => expect(result.current[2].saving).toBe(false));
+    expect(result.current[0]).toBe("newer chat value");
+    expect(result.current[2].error).toBe("");
+  });
+
+  it("drops a pending local value when the same key belongs to a new card version", async () => {
+    const pendingWrite = deferred<{ value: unknown; revision: number }>();
+    const writeSaved = vi.fn(() => pendingWrite.promise);
+    const saved = makeContext({ writeSaved });
+    saved.publishSaved("old live value", undefined, 1, {
+      selection: 3,
+      changed: 8,
+      digest: "old-version",
+    });
+    const card = buildCardV1(saved.context, createAppStore(), vi.fn());
+    const { result } = renderHook(() => card.useSaved(SAVED_KEY, INITIAL_VALUE));
+
+    act(() => result.current[1]("typed for the old version"));
+    act(() =>
+      saved.publishSaved("new live value", undefined, 2, {
+        selection: 4,
+        changed: 9,
+        digest: "new-version",
+      }),
+    );
+    expect(result.current[0]).toBe("new live value");
+    expect(result.current[2].saving).toBe(false);
+
+    pendingWrite.resolve({ value: "late old save", revision: 2 });
+    await act(async () => Promise.resolve());
+    expect(result.current[0]).toBe("new live value");
+    expect(result.current[2].error).toBe("");
+    expect(writeSaved).toHaveBeenCalledWith(
+      SAVED_KEY,
+      "typed for the old version",
+      expect.objectContaining({
+        scope: { selection: 3, changed: 8, digest: "old-version" },
+      }),
+    );
   });
 
   it("flushes pending saves on page hide and card unmount", () => {
@@ -207,8 +277,8 @@ describe("card saved initial values", () => {
     expect(result.current[0]).toBe(INITIAL_VALUE);
     expect(saved.writeSaved).not.toHaveBeenCalled();
 
-    saved.publishSaved("stored value");
-    await waitFor(() => expect(result.current[0]).toBe("stored value"));
+    saved.publishSaved(STORED_VALUE);
+    await waitFor(() => expect(result.current[0]).toBe(STORED_VALUE));
   });
 });
 

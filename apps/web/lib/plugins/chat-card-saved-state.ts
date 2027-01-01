@@ -7,6 +7,9 @@ export type SavedCardValueChange = {
   key: string;
   value: unknown;
   revision: number;
+  selection: number;
+  changed: number;
+  digest: string;
 };
 
 export function applySavedCardValue(
@@ -14,12 +17,19 @@ export function applySavedCardValue(
   change: SavedCardValueChange,
   host: SavedStateHost,
 ): void {
-  const { cardId, key, value, revision } = change;
+  const { cardId, key, value, revision, selection, changed, digest } = change;
   const state = session.state;
   if (!state) return;
   const entries = normalizeCardEntries(state);
   const current = entries.find((entry) => entry.id === cardId);
-  if (!current?.card || current.pending) return;
+  if (
+    !current?.card ||
+    current.pending ||
+    current.revision !== selection ||
+    (current.changed ?? 0) !== changed ||
+    current.card.digest !== digest
+  )
+    return;
   if ((current.savedRevisions?.[key] ?? 0) > revision) return;
   const saved = { ...current.saved };
   if (value === null) delete saved[key];

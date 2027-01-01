@@ -11,11 +11,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const homeCardGuidanceSentence = "In this chat, when the user asks to make, build, get, or show something to use"
-
 func assertHomeCardPrompt(t *testing.T, prompt string) {
 	t.Helper()
-	assert.Contains(t, prompt, homeCardGuidanceSentence)
+	assert.Contains(t, prompt, "HOME CARDS:")
+	assert.Contains(t, prompt, "list_home_cards_kandev")
+	assert.Contains(t, prompt, "create_home_card_kandev")
+	assert.Contains(t, prompt, "apply_home_card_kandev")
 }
 
 func TestWrapCreatedSessionPrompt_HomeCardGuidanceFollowsCapability(t *testing.T) {

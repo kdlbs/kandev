@@ -1,12 +1,37 @@
 export default function MyTodo() {
   const [todo, setTodo, saved] = useSaved("todo.items", { items: [], nextId: 1 });
   const [text, setText] = React.useState("");
+  const [addingTexts, setAddingTexts] = React.useState([]);
+  if (!saved.saving && !saved.error && addingTexts.length > 0) setAddingTexts([]);
+  const pendingAddTexts = saved.saving ? addingTexts : [];
   const done = todo.items.filter((item) => item.done).length;
+  const renderTodoItem = (item, isPending, toggle, remove) =>
+    React.createElement(
+      Row,
+      { key: item.id },
+      React.createElement(Checkbox, {
+        label: item.text,
+        disabled: isPending,
+        checked: item.done,
+        onCheckedChange: (checked) => toggle(item.id, checked),
+      }),
+      React.createElement(
+        Button,
+        {
+          type: "button",
+          size: "xs",
+          variant: "ghost",
+          disabled: isPending,
+          onClick: () => remove(item.id),
+        },
+        "Remove",
+      ),
+    );
 
   const add = () => {
-    if (saved.loading) return;
     const value = text.trim();
-    if (value === "") return;
+    if (saved.loading || value === "") return;
+    setAddingTexts((previous) => [...previous, value]);
     setTodo((previous) => ({
       ...previous,
       items: [...previous.items, { id: String(previous.nextId), text: value, done: false }],
@@ -50,30 +75,13 @@ export default function MyTodo() {
         max: todo.items.length,
       }),
       todo.items.map((item) =>
-        React.createElement(
-          Row,
-          { key: item.id },
-          React.createElement(Checkbox, {
-            label: item.text,
-            checked: item.done,
-            onCheckedChange: (checked) => toggle(item.id, checked),
-          }),
-          React.createElement(
-            Button,
-            {
-              type: "button",
-              size: "xs",
-              variant: "ghost",
-              disabled: saved.loading,
-              onClick: () => remove(item.id),
-            },
-            "Remove",
-          ),
-        ),
+        renderTodoItem(item, saved.loading || pendingAddTexts.includes(item.text), toggle, remove),
       ),
     );
   }
 
+  const errorProps = { role: "alert", className: "text-xs text-destructive" };
+  const error = saved.error && React.createElement("p", errorProps, saved.error);
   return React.createElement(
     Stack,
     null,
@@ -89,12 +97,6 @@ export default function MyTodo() {
       React.createElement(Button, { type: "submit", disabled: text.trim() === "" }, "Add"),
     ),
     content,
-    saved.error
-      ? React.createElement(
-          "p",
-          { role: "alert", className: "text-xs text-destructive" },
-          saved.error,
-        )
-      : null,
+    error,
   );
 }

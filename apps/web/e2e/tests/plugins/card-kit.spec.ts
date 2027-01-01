@@ -574,18 +574,22 @@ test.describe.serial("home card kit browser journeys", () => {
       live: true,
     });
     await setPageFromChat(state.desktopPage, state.backend, todo!, true);
-    const secondTab = await openSoloHome(state.desktopContext, state.backend, state.workspaceId);
+    const secondTab = await state.desktopContext.newPage();
     secondTab.setDefaultTimeout(5_000);
-    const secondTabTodo = await cardPanel(secondTab, "Daily to-dos", "desktop");
+    await secondTab.goto(`${state.backend.frontendUrl}/pages/${todo!.draftId}`);
+    await expect(secondTab).toHaveURL(new RegExp(`/pages/${todo!.draftId}$`));
+    const secondTabTodo = secondTab.getByTestId("chat-card-page-frame");
     const pagePhoneTab = await state.phoneContext.newPage();
     pagePhoneTab.setDefaultTimeout(5_000);
     pagePhoneTab.setDefaultNavigationTimeout(15_000);
-    await pagePhoneTab.goto(`${state.backend.frontendUrl}/?workspaceId=${state.workspaceId}`);
-    await expect(pagePhoneTab.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
-    const phonePageHomeCard = await livePhoneCardPanel(pagePhoneTab, "Daily to-dos");
-    await phonePageHomeCard.getByRole("button", { name: "Card actions" }).tap();
-    await pagePhoneTab.getByRole("menuitem", { name: "Open page" }).tap();
+    await pagePhoneTab.goto(`${state.backend.frontendUrl}/pages/${todo!.draftId}`);
     await expect(pagePhoneTab).toHaveURL(new RegExp(`/pages/${todo!.draftId}$`));
+    const desktopPageTodo = secondTabTodo;
+    const phonePageTodo = pagePhoneTab.getByTestId("chat-card-page-frame");
+    await expect(desktopPageTodo).toBeVisible();
+    await expect(phonePageTodo).toBeVisible();
+    await capturePanel(secondTab, desktopPageTodo, "desktop", "data-before-page");
+    await capturePanel(pagePhoneTab, phonePageTodo, "phone", "data-before-page");
 
     const requestSeen = deferred();
     const releaseRequest = deferred();
@@ -607,6 +611,9 @@ test.describe.serial("home card kit browser journeys", () => {
       );
       await expect.poll(requestSeen.isResolved, { timeout: 5_000 }).toBe(true);
       await requestSeen.promise;
+      await expect(desktopTodo.getByRole("checkbox", { name: "Oats" })).toBeDisabled();
+      await expect(desktopTodo.getByRole("button", { name: "Remove" }).last()).toBeDisabled();
+      await expect(desktopTodo.getByRole("checkbox", { name: "Eggs" })).toBeEnabled();
       await activate(
         state.desktopPage,
         "desktop",
@@ -631,10 +638,6 @@ test.describe.serial("home card kit browser journeys", () => {
         nextId: 4,
       };
       await expectSavedValue(state, todo!, "todo.items", withTabEdit);
-      await secondTabTodo.getByRole("button", { name: "Card actions" }).click();
-      await secondTab.getByRole("menuitem", { name: "Open page" }).click();
-      await expect(secondTab).toHaveURL(new RegExp(`/pages/${todo!.draftId}$`));
-
       const read = (await sendAgentCommand(
         state.desktopPage,
         state.backend,
@@ -643,7 +646,13 @@ test.describe.serial("home card kit browser journeys", () => {
         {
           id: todo!.draftId,
         },
-      )) as { source: string; values: Record<string, { value: unknown; revision: number }> };
+      )) as {
+        source: string;
+        selection: number;
+        changed: number;
+        digest: string;
+        values: Record<string, { value: unknown; revision: number }>;
+      };
       expect(read.source).toContain("setTodo((previous)");
       const current = read.values["todo.items"];
       expect(current.revision).toBeGreaterThan(0);
@@ -662,6 +671,9 @@ test.describe.serial("home card kit browser journeys", () => {
         "change_home_card_data_kandev",
         {
           id: todo!.draftId,
+          selection: read.selection,
+          changed: read.changed,
+          digest: read.digest,
           changes: [{ key: "todo.items", revision: current.revision, value: chatList }],
         },
       );
@@ -684,6 +696,7 @@ test.describe.serial("home card kit browser journeys", () => {
         nextId: 6,
       };
       await expectSavedValue(state, todo!, "todo.items", merged);
+      await expect(desktopTodo.getByRole("checkbox", { name: "Oats" })).toBeEnabled();
       await expect(desktopTodo.getByRole("checkbox", { name: "Eggs" })).toHaveAttribute(
         "aria-checked",
         "true",
@@ -701,6 +714,8 @@ test.describe.serial("home card kit browser journeys", () => {
         title: "Daily to-dos",
         live: true,
       });
+      await capturePanel(secondTab, desktopPageTodo, "desktop", "data-after-page");
+      await capturePanel(pagePhoneTab, phonePageTodo, "phone", "data-after-page");
 
       const currentState = await getCardState(
         state.desktopContext,
@@ -730,6 +745,9 @@ test.describe.serial("home card kit browser journeys", () => {
         "change_home_card_data_kandev",
         {
           id: todo!.draftId,
+          selection: read.selection,
+          changed: read.changed,
+          digest: read.digest,
           undo: true,
         },
       )) as {
@@ -839,7 +857,12 @@ test.describe.serial("home card kit browser journeys", () => {
         notes,
         "read_home_card_data_kandev",
         { id: notes.draftId },
-      )) as { values?: Record<string, { revision: number }> };
+      )) as {
+        selection: number;
+        changed: number;
+        digest: string;
+        values?: Record<string, { revision: number }>;
+      };
       await sendAgentCommand(
         state.desktopPage,
         state.backend,
@@ -847,6 +870,9 @@ test.describe.serial("home card kit browser journeys", () => {
         "change_home_card_data_kandev",
         {
           id: notes.draftId,
+          selection: readNotes.selection,
+          changed: readNotes.changed,
+          digest: readNotes.digest,
           changes: [
             {
               key: "notes.text",

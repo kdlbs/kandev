@@ -485,6 +485,7 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 		record.entries[idx].Saved = nil
 		record.entries[idx].SavedRevisions = nil
 		record.entries[idx].DataUndo = nil
+		record.entries[idx].DataReceipts = nil
 		record.entries[idx].LastChatChange = ""
 	}
 	record.selectEntry(idx)

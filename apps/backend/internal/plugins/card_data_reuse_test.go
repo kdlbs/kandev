@@ -12,7 +12,7 @@ func TestCardDataIsClearedWhenEmptyEntryIsReused(t *testing.T) {
 	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
 	author := cardTestAuthor("user-a", "ws-1", false)
 	live, candidateA, _ := publishCard(t, store, drafts, author, "chat-a", "A", []byte("module-a"), 0)
-	_, err := store.SaveData(author, CardDataRequest{
+	_, err := saveCardDataForTest(t, store, author, CardDataRequest{
 		ID: candidateA.ID, Key: "notes.text", Value: json.RawMessage(`"private note"`),
 	})
 	require.NoError(t, err)

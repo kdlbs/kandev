@@ -113,6 +113,28 @@ func TestWorkspaceScopingListAndGet(t *testing.T) {
 	}
 }
 
+func TestQuickChatAccessStaysWithItsCreatorAfterWorkspaceSharing(t *testing.T) {
+	ctx := context.Background()
+	svc, _, repo := createTestService(t)
+	seedScopedWorkspaces(t, repo)
+	externalID, err := NewQuickChatCreationExternalID("user-b", "c30965fd-95ee-4322-8fbb-780eb3151bc1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreateTask(ctx, &models.Task{
+		ID: "private-quick-chat", WorkspaceID: "ws-legacy", IsEphemeral: true,
+		ExternalID: externalID, Title: "Private notes chat", State: v1.TaskStateCreated,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.AuthorizeTaskAccess(ctxAs("user-b"), "private-quick-chat"); err != nil {
+		t.Fatalf("creator could not read their own quick chat: %v", err)
+	}
+	if err := svc.AuthorizeTaskAccess(ctxAs("user-a"), "private-quick-chat"); !errors.Is(err, repoerrors.ErrTaskNotFound) {
+		t.Fatalf("another workspace reader got quick chat access: %v", err)
+	}
+}
+
 type failingWorkspaceMembershipRepo struct {
 	repository.WorkspaceRepository
 	err error

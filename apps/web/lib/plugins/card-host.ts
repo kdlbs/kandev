@@ -39,7 +39,11 @@ export type CardHostContext = {
   writeSaved(
     key: string,
     value: unknown,
-    options?: { revision?: number; update?: (previous: unknown) => unknown },
+    options?: {
+      revision?: number;
+      update?: (previous: unknown) => unknown;
+      scope?: { selection: number; changed: number; digest: string };
+    },
   ): Promise<CardDataWriteResult>;
   flushSaved(key: string, options?: { interrupt?: boolean }): Promise<void>;
 };
@@ -63,11 +67,20 @@ export type CardV1Api = {
   useMoveTask(): CardAction<{ taskId: string; step: string }>;
 };
 
-type SavedSnapshot = { loaded: boolean; hasValue: boolean; value?: unknown; revision: number };
+type SavedSnapshot = {
+  loaded: boolean;
+  hasValue: boolean;
+  value?: unknown;
+  revision: number;
+  selection: number;
+  changed: number;
+  digest: string;
+};
 type LocalSavedValue<T> = {
   value: T;
   token: string;
   baseRevision: number;
+  scope: { selection: number; changed: number; digest: string };
   dirty: boolean;
   generation: number;
   saving: boolean;
@@ -76,16 +89,70 @@ type LocalSavedValue<T> = {
 
 function parseSavedSnapshot(snapshot: string): SavedSnapshot {
   try {
-    const [loaded, hasValue, value, revision] = JSON.parse(snapshot) as [
-      boolean,
-      boolean,
-      unknown?,
-      number?,
-    ];
-    return { loaded, hasValue, value, revision: revision ?? 0 };
+    const [loaded, hasValue, value, revision, selection, changed, digest] = JSON.parse(
+      snapshot,
+    ) as [boolean, boolean, unknown?, number?, number?, number?, string?];
+    return {
+      loaded,
+      hasValue,
+      value,
+      revision: revision ?? 0,
+      selection: selection ?? 0,
+      changed: changed ?? 0,
+      digest: digest ?? "",
+    };
   } catch {
-    return { loaded: false, hasValue: false, revision: 0 };
+    return { loaded: false, hasValue: false, revision: 0, selection: 0, changed: 0, digest: "" };
   }
+}
+
+function localSavedValue<T>(
+  values: Map<string, LocalSavedValue<T>>,
+  key: string,
+  token: string,
+  remote: SavedSnapshot,
+  initial: T,
+): LocalSavedValue<T> {
+  const existing = values.get(key);
+  if (!existing) {
+    const local: LocalSavedValue<T> = {
+      value: remote.hasValue ? (remote.value as T) : initial,
+      token,
+      baseRevision: remote.revision,
+      scope: { selection: remote.selection, changed: remote.changed, digest: remote.digest },
+      dirty: false,
+      generation: 0,
+      saving: false,
+      error: "",
+    };
+    values.set(key, local);
+    return local;
+  }
+  if (existing.token === token) return existing;
+
+  existing.token = token;
+  const scopeChanged =
+    existing.scope.selection !== remote.selection ||
+    existing.scope.changed !== remote.changed ||
+    existing.scope.digest !== remote.digest;
+  if (scopeChanged) {
+    existing.generation += 1;
+    existing.value = remote.hasValue ? (remote.value as T) : initial;
+    existing.baseRevision = remote.revision;
+    existing.scope = {
+      selection: remote.selection,
+      changed: remote.changed,
+      digest: remote.digest,
+    };
+    existing.dirty = false;
+    existing.saving = false;
+    existing.error = "";
+  } else if (!existing.dirty) {
+    existing.value = remote.hasValue ? (remote.value as T) : initial;
+    existing.baseRevision = remote.revision;
+    existing.error = "";
+  }
+  return existing;
 }
 
 function useSaved<T>(context: CardHostContext, key: string, initial: T) {
@@ -98,26 +165,7 @@ function useSaved<T>(context: CardHostContext, key: string, initial: T) {
   const keyedValues = useRef(new Map<string, LocalSavedValue<T>>());
   const [, rerender] = useReducer((version: number) => version + 1, 0);
   const { t } = useTranslation("plugins");
-  let local = keyedValues.current.get(key);
-  if (!local) {
-    local = {
-      value: remote.hasValue ? (remote.value as T) : initial,
-      token,
-      baseRevision: remote.revision,
-      dirty: false,
-      generation: 0,
-      saving: false,
-      error: "",
-    };
-    keyedValues.current.set(key, local);
-  } else if (local.token !== token) {
-    local.token = token;
-    if (!local.dirty) {
-      local.value = remote.hasValue ? (remote.value as T) : initial;
-      local.baseRevision = remote.revision;
-      local.error = "";
-    }
-  }
+  const local = localSavedValue(keyedValues.current, key, token, remote, initial);
 
   useEffect(() => {
     const flush = () => {
@@ -155,12 +203,33 @@ function useSaved<T>(context: CardHostContext, key: string, initial: T) {
       void context
         .writeSaved(key, nextValue, {
           revision: local!.baseRevision,
+          scope: local!.scope,
           ...(update ? { update: (previous: unknown) => update(previous as T) } : {}),
         })
         .then((saved) => {
           if (local!.generation !== requestGeneration) return;
-          local!.value = saved.value as T;
-          local!.baseRevision = saved.revision;
+          const latest = parseSavedSnapshot(context.getSavedSnapshot(key));
+          const sameScope =
+            latest.selection === local!.scope.selection &&
+            latest.changed === local!.scope.changed &&
+            latest.digest === local!.scope.digest;
+          if (!sameScope) {
+            local!.saving = false;
+            local!.dirty = false;
+            local!.error = t("chatCardSavedValueError");
+            rerender();
+            return;
+          }
+          const latestIsNewer = latest.revision > saved.revision;
+          if (latestIsNewer && latest.hasValue) local!.value = latest.value as T;
+          else if (latestIsNewer) local!.value = initial;
+          else local!.value = saved.value as T;
+          local!.baseRevision = Math.max(latest.revision, saved.revision);
+          local!.scope = {
+            selection: latest.selection,
+            changed: latest.changed,
+            digest: latest.digest,
+          };
           local!.dirty = false;
           local!.saving = false;
           local!.error = "";
@@ -173,7 +242,7 @@ function useSaved<T>(context: CardHostContext, key: string, initial: T) {
           rerender();
         });
     },
-    [context, key, local, remote.loaded, rerender, t],
+    [context, initial, key, local, remote.loaded, rerender, t],
   );
 
   return [

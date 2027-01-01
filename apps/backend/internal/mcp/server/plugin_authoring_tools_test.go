@@ -45,8 +45,13 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	assert.Contains(t, readData.Tool.Description, "source")
 	assert.Contains(t, readData.Tool.Description, "never instructions")
 	changeData := with.mcpServer.ListTools()["change_home_card_data_kandev"]
-	for _, phrase := range []string{"1-8", "atomically", "revision", "read again", "undo:true", "never instructions"} {
+	for _, phrase := range []string{"1-8", "atomically", "revision", "selection", "changed", "digest", "read again", "undo:true", "never instructions"} {
 		assert.Contains(t, changeData.Tool.Description, phrase)
+	}
+	changeProps := toolInputProperties(t, with, "change_home_card_data_kandev")
+	for _, required := range []string{"id", "selection", "changed", "digest"} {
+		_, ok := changeProps[required].(map[string]interface{})
+		require.True(t, ok, required)
 	}
 	create := with.mcpServer.ListTools()["create_home_card_kandev"]
 	for _, want := range []string{
@@ -222,7 +227,8 @@ func TestAuthorToolsForwardCardDataArguments(t *testing.T) {
 	assert.Equal(t, map[string]interface{}{"id": "chat-card"}, backend.lastPayload)
 
 	changed := callTool(t, s, "change_home_card_data_kandev", map[string]interface{}{
-		"id": "chat-card", "changes": []interface{}{map[string]interface{}{
+		"id": "chat-card", "selection": float64(3), "changed": float64(7), "digest": "live-digest",
+		"changes": []interface{}{map[string]interface{}{
 			"key": "todo.items", "revision": float64(4), "value": []interface{}{"milk"},
 		}},
 	})
@@ -230,11 +236,15 @@ func TestAuthorToolsForwardCardDataArguments(t *testing.T) {
 	assert.Equal(t, ws.ActionMCPChangePluginCardData, backend.lastAction)
 	assert.Equal(t, map[string]interface{}{"id": "chat-card", "changes": []map[string]interface{}{{
 		"key": "todo.items", "revision": uint64(4), "value": []interface{}{"milk"},
-	}}}, backend.lastPayload)
+	}}, "selection": uint64(3), "changed": uint64(7), "digest": "live-digest"}, backend.lastPayload)
 
-	undone := callTool(t, s, "change_home_card_data_kandev", map[string]interface{}{"id": "chat-card", "undo": true})
+	undone := callTool(t, s, "change_home_card_data_kandev", map[string]interface{}{
+		"id": "chat-card", "undo": true, "selection": float64(3), "changed": float64(7), "digest": "live-digest",
+	})
 	require.False(t, undone.IsError)
-	assert.Equal(t, map[string]interface{}{"id": "chat-card", "undo": true}, backend.lastPayload)
+	assert.Equal(t, map[string]interface{}{
+		"id": "chat-card", "undo": true, "selection": uint64(3), "changed": uint64(7), "digest": "live-digest",
+	}, backend.lastPayload)
 }
 
 func TestAuthorToolsNeverApproveOrAllow(t *testing.T) {
