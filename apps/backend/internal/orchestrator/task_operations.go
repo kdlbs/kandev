@@ -750,7 +750,8 @@ func (s *Service) StartCreatedSession(
 ) (*executor.TaskExecution, error) {
 	return s.startCreatedSession(
 		ctx, taskID, sessionID, agentProfileID, prompt,
-		skipMessageRecord, planMode, autoStart, attachments, references, "", startCreatedSessionOptions{},
+		skipMessageRecord, planMode, autoStart, attachments, references, "",
+		startCreatedSessionOptions{directUserInput: !autoStart},
 	)
 }
 
@@ -770,7 +771,10 @@ func (s *Service) StartCreatedSessionWithPromptContext(
 	return s.startCreatedSession(
 		ctx, taskID, sessionID, agentProfileID, prompt,
 		skipMessageRecord, planMode, autoStart, attachments, references, promptReferenceContext,
-		startCreatedSessionOptions{promptReferencesPrepared: promptReferencesPrepared},
+		startCreatedSessionOptions{
+			promptReferencesPrepared: promptReferencesPrepared,
+			directUserInput:          !autoStart,
+		},
 	)
 }
 
@@ -795,6 +799,7 @@ func (s *Service) StartCreatedSessionWithPromptContextAndCanvasGuidance(
 			canvasGuidanceResolved:   canvasGuidanceResolved,
 			includeCanvasGuidance:    includeCanvasGuidance,
 			promptReferencesPrepared: promptReferencesPrepared,
+			directUserInput:          !autoStart,
 		},
 	)
 }
@@ -820,6 +825,7 @@ func (s *Service) StartCreatedSessionWithPromptContextAndCanvasGuidancePreservin
 			includeCanvasGuidance:    includeCanvasGuidance,
 			promptReferencesPrepared: promptReferencesPrepared,
 			preserveDirectPrompt:     true,
+			directUserInput:          !autoStart,
 		},
 	)
 }
@@ -840,6 +846,7 @@ func (s *Service) StartCreatedSessionWithDeliverySubmission(
 			includeCanvasGuidance:    start.IncludeCanvasGuidance,
 			promptReferencesPrepared: start.PromptReferencesPrepared,
 			preserveDirectPrompt:     start.PreserveDirectPrompt,
+			directUserInput:          !start.AutoStart,
 			deliverySubmissionID:     start.DeliverySubmissionID,
 			deliveryMessageID:        start.DeliverySubmissionID,
 		},
@@ -891,8 +898,11 @@ func (s *Service) startCreatedSessionWithComposedPromptAndLifecycleOwnership(
 }
 
 type startCreatedSessionOptions struct {
-	adHoc                          bool
+	adHoc bool
+	// continuesConversation preserves COMPLETED for a successor replacing its active agent.
+	continuesConversation          bool
 	lifecycleLockHeld              bool
+	directUserInput                bool
 	onQuickChatStartAttemptClaimed func(string)
 	refuseIfAgentRunning           bool
 	requiredSessionState           *models.TaskSessionState
@@ -1097,8 +1107,8 @@ func (s *Service) startCreatedSession(
 		return nil, err
 	}
 
-	// Transition task state: CREATED → SCHEDULING → (IN_PROGRESS via executor).
-	if err := s.scheduleTaskForSession(ctx, taskID, sessionID); err != nil {
+	// Schedule new work while preserving the task state for permitted continuations.
+	if err := s.scheduleTaskForSessionStart(ctx, taskID, sessionID, options.continuesConversation); err != nil {
 		s.logger.Warn("failed to update task state to SCHEDULING",
 			zap.String("task_id", taskID),
 			zap.Error(err))
@@ -1330,7 +1340,8 @@ func (s *Service) startCreatedSession(
 	// Record the initial user message and set plan mode metadata after launch.
 	// Note: we do NOT set session state here — the executor sets it to STARTING,
 	// and event handlers (handleAgentReady) transition it to WAITING_FOR_INPUT.
-	s.postLaunchCreated(ctx, taskID, sessionID, effectivePrompt, skipMessageRecord, planModeActive, autoStart, attachments)
+	s.postLaunchCreated(ctx, taskID, sessionID, effectivePrompt, skipMessageRecord, planModeActive, autoStart,
+		options.directUserInput && origin == launchOriginManual && !autoStart, attachments)
 
 	// The agent is running, so the reservation becomes a consumption.
 	launchClaim.consume(ctx)
@@ -1638,22 +1649,41 @@ func (s *Service) reconcileTaskStateForEarlyLaunchFailure(
 }
 
 func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID string) error {
+	return s.scheduleTaskForSessionStart(ctx, taskID, sessionID, false)
+}
+
+func (s *Service) scheduleTaskForSessionStart(
+	ctx context.Context,
+	taskID, sessionID string,
+	continuesConversation bool,
+) error {
 	s.taskRuntimeStateMu.Lock()
 	defer s.taskRuntimeStateMu.Unlock()
 
-	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	session, otherPrimary, err := s.sessionForTaskScheduling(ctx, taskID, sessionID)
 	if err != nil {
 		return err
 	}
+	return s.scheduleTaskStateForSession(ctx, taskID, sessionID, session, otherPrimary, continuesConversation)
+}
+
+func (s *Service) sessionForTaskScheduling(
+	ctx context.Context,
+	taskID, sessionID string,
+) (*models.TaskSession, bool, error) {
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return nil, false, err
+	}
 	if session == nil {
-		return fmt.Errorf("%w: agent session not found: %s", models.ErrTaskSessionNotFound, sessionID)
+		return nil, false, fmt.Errorf("%w: agent session not found: %s", models.ErrTaskSessionNotFound, sessionID)
 	}
 	if session.State != models.TaskSessionStateCreated &&
 		session.State != models.TaskSessionStateWaitingForInput {
 		if isTerminalSessionState(session.State) {
-			return &executor.SessionStateSupersededError{SessionID: session.ID, State: session.State}
+			return nil, false, &executor.SessionStateSupersededError{SessionID: session.ID, State: session.State}
 		}
-		return fmt.Errorf("session %s is %s; cannot schedule task", session.ID, session.State)
+		return nil, false, fmt.Errorf("session %s is %s; cannot schedule task", session.ID, session.State)
 	}
 	// While another session owns the primary role, a secondary start must not
 	// move the task card to SCHEDULING, because a refusal on that attempt has
@@ -1663,7 +1693,7 @@ func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID 
 	if !session.IsPrimary {
 		sessions, listErr := s.repo.ListTaskSessions(ctx, taskID)
 		if listErr != nil {
-			return fmt.Errorf("list task sessions before scheduling: %w", listErr)
+			return nil, false, fmt.Errorf("list task sessions before scheduling: %w", listErr)
 		}
 		for _, candidate := range sessions {
 			if candidate != nil && candidate.IsPrimary && candidate.ID != session.ID {
@@ -1672,24 +1702,23 @@ func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID 
 			}
 		}
 	}
-	task, err := s.taskRepo.GetTask(ctx, taskID)
+	return session, otherPrimary, nil
+}
+
+func (s *Service) scheduleTaskStateForSession(
+	ctx context.Context,
+	taskID, sessionID string,
+	session *models.TaskSession,
+	otherPrimary, continuesConversation bool,
+) error {
+	task, err := s.getTaskForSessionScheduling(ctx, taskID)
 	if err != nil {
 		return err
 	}
-	if task == nil {
-		return fmt.Errorf("task not found: %s", taskID)
-	}
-	if task.State == v1.TaskStateScheduling {
+	if taskStateAllowsSessionStartWithoutScheduling(task.State, continuesConversation) {
 		return nil
 	}
-	if task.State == v1.TaskStateInProgress {
-		return nil
-	}
-	switch task.State {
-	// A failed attempt does not cancel a newly admitted CREATED/WFI session.
-	// Session terminal checks above and the task-state CAS still fence a stop.
-	case "", v1.TaskStateTODO, v1.TaskStateCreated, v1.TaskStateReview, v1.TaskStateFailed:
-	default:
+	if !taskStateCanEnterScheduling(task.State) {
 		return fmt.Errorf("task %s is %s; cannot schedule session %s", taskID, task.State, sessionID)
 	}
 	if otherPrimary {
@@ -1708,17 +1737,46 @@ func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID 
 	if err != nil || updated {
 		return err
 	}
-	task, err = s.taskRepo.GetTask(ctx, taskID)
+	task, err = s.getTaskForSessionScheduling(ctx, taskID)
 	if err != nil {
 		return err
 	}
-	if task == nil {
-		return fmt.Errorf("task not found: %s", taskID)
-	}
-	if task.State == v1.TaskStateScheduling || task.State == v1.TaskStateInProgress {
+	if taskStateAllowsSessionStartWithoutScheduling(task.State, continuesConversation) {
 		return nil
 	}
 	return fmt.Errorf("task %s is %s; cannot schedule session %s", taskID, task.State, sessionID)
+}
+
+func (s *Service) getTaskForSessionScheduling(ctx context.Context, taskID string) (*v1.Task, error) {
+	task, err := s.taskRepo.GetTask(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	if task == nil {
+		return nil, fmt.Errorf("task not found: %s", taskID)
+	}
+	return task, nil
+}
+
+func taskStateCanEnterScheduling(state v1.TaskState) bool {
+	// Failed attempts may restart; terminal completed and cancelled tasks remain fenced.
+	switch state {
+	case "", v1.TaskStateTODO, v1.TaskStateCreated, v1.TaskStateReview, v1.TaskStateFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+func taskStateAllowsSessionStartWithoutScheduling(state v1.TaskState, continuesConversation bool) bool {
+	switch state {
+	case v1.TaskStateScheduling, v1.TaskStateInProgress:
+		return true
+	case v1.TaskStateCompleted:
+		return continuesConversation
+	default:
+		return false
+	}
 }
 
 func (s *Service) promoteSessionIfTaskHasNoPrimary(ctx context.Context, taskID string, session *models.TaskSession) {
@@ -1756,9 +1814,14 @@ func (s *Service) promoteSessionIfTaskHasNoPrimary(ctx context.Context, taskID s
 // (preserved through to recordInitialMessage's auto_start metadata tag); the
 // flag is only consumed when skipMessage is false (callers that store their
 // own message control its metadata directly).
-func (s *Service) postLaunchCreated(ctx context.Context, taskID, sessionID, prompt string, skipMessage, planModeActive, autoStart bool, attachments []v1.MessageAttachment) {
+func (s *Service) postLaunchCreated(
+	ctx context.Context,
+	taskID, sessionID, prompt string,
+	skipMessage, planModeActive, autoStart, directUserInput bool,
+	attachments []v1.MessageAttachment,
+) {
 	if !skipMessage {
-		s.recordInitialMessage(ctx, taskID, sessionID, prompt, planModeActive, autoStart, attachments)
+		s.recordInitialMessage(ctx, taskID, sessionID, prompt, planModeActive, autoStart, directUserInput, attachments)
 	}
 
 	if planModeActive {
@@ -2624,7 +2687,8 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	}
 
 	s.markWorkspaceGroupMaterialized(ctx, taskID)
-	s.postLaunchStart(ctx, taskID, execution, effectivePrompt, planModeActive || configMode, planModeActive, autoStart, attachments)
+	s.postLaunchStart(ctx, taskID, execution, effectivePrompt, planModeActive || configMode, planModeActive,
+		autoStart, origin == launchOriginManual && !autoStart && !opts.AgentRequested && opts.SpawnOrigin == nil, attachments)
 	execution.TurnID = initialTurnID
 	s.clearTaskLaunchErrorIfStamp(ctx, taskID, launchErrorStamp)
 
@@ -3401,9 +3465,16 @@ func (s *Service) resolveEffectiveAgentProfile(ctx context.Context, taskID, work
 }
 
 // postLaunchStart records the initial message and sets plan mode after a successful launch.
-func (s *Service) postLaunchStart(ctx context.Context, taskID string, execution *executor.TaskExecution, prompt string, recordPlanMode, setPlanMode, autoStart bool, attachments []v1.MessageAttachment) {
+func (s *Service) postLaunchStart(
+	ctx context.Context,
+	taskID string,
+	execution *executor.TaskExecution,
+	prompt string,
+	recordPlanMode, setPlanMode, autoStart, directUserInput bool,
+	attachments []v1.MessageAttachment,
+) {
 	if execution.SessionID != "" {
-		s.recordInitialMessage(ctx, taskID, execution.SessionID, prompt, recordPlanMode, autoStart, attachments)
+		s.recordInitialMessage(ctx, taskID, execution.SessionID, prompt, recordPlanMode, autoStart, directUserInput, attachments)
 
 		if setPlanMode {
 			session, err := s.repo.GetTaskSession(ctx, execution.SessionID)
@@ -3614,7 +3685,7 @@ func (s *Service) backfillInitialUserMessageIfMissing(ctx context.Context, taskI
 	if len(msgs) > 0 {
 		return
 	}
-	s.recordInitialMessage(ctx, taskID, sessionID, prompt, false, false, nil)
+	s.recordInitialMessage(ctx, taskID, sessionID, prompt, false, false, false, nil)
 }
 
 // initialSubmissionUserMessageID keeps the first conversation row idempotent
@@ -3630,20 +3701,27 @@ func initialSubmissionUserMessageID(taskID, sessionID string) string {
 // autoStart marks the message as having been created by an automated trigger
 // (workflow auto-start, PR/issue watch, Jira/Linear integration) so cleanup
 // logic can distinguish "agent ran on its own" from "user actually engaged".
-func (s *Service) recordInitialMessage(ctx context.Context, taskID, sessionID, prompt string, planModeActive, autoStart bool, attachments []v1.MessageAttachment) {
+func (s *Service) recordInitialMessage(
+	ctx context.Context,
+	taskID, sessionID, prompt string,
+	planModeActive, autoStart, directUserInput bool,
+	attachments []v1.MessageAttachment,
+) {
 	s.recordInitialMessageForTurn(
-		ctx, taskID, sessionID, s.getActiveTurnID(sessionID), prompt, planModeActive, autoStart, attachments,
+		ctx, taskID, sessionID, s.getActiveTurnID(sessionID), prompt,
+		planModeActive, autoStart, directUserInput, attachments,
 	)
 }
 
 func (s *Service) recordInitialMessageForTurn(
 	ctx context.Context,
 	taskID, sessionID, turnID, prompt string,
-	planModeActive, autoStart bool,
+	planModeActive, autoStart, directUserInput bool,
 	attachments []v1.MessageAttachment,
 ) {
 	if s.messageCreator != nil && (prompt != "" || len(attachments) > 0) {
-		meta := NewUserMessageMeta().WithPlanMode(planModeActive).WithAutoStart(autoStart).WithAttachments(attachments)
+		meta := NewUserMessageMeta().WithPlanMode(planModeActive).WithAutoStart(autoStart).
+			WithDirectUserInput(directUserInput).WithAttachments(attachments)
 		if err := s.messageCreator.CreateUserMessageIdempotent(
 			ctx, initialSubmissionUserMessageID(taskID, sessionID), taskID, prompt,
 			sessionID, turnID, meta.ToMap(),
@@ -7950,6 +8028,9 @@ type promptTaskOptions struct {
 	// allowRouteActionPrompt permits the prompt owned by a route action while
 	// ordinary prompts remain blocked until that action releases its lock.
 	allowRouteActionPrompt bool
+	// continuesConversation is granted only to an explicit manual route action
+	// and survives a missing-execution fallback to a fresh session start.
+	continuesConversation bool
 	// onAccepted runs at the agentctl acceptance boundary, before PromptTask
 	// waits for the turn to finish. Automation callers use it to bind durable
 	// attempt identity to the exact turn.
@@ -9238,7 +9319,7 @@ func (s *Service) finishPromptDispatchFailure(
 		attachments, rollback, options.lifecyclePrompt || options.internalContinuation, dispatchAccepted, promptErr,
 		options.promptAlreadyComposed, options.fallbackLaunchPrompt, options.fallbackRetryPrompt,
 		options.promptReferenceContext, options.promptReferencesPrepared, options.entityReferences,
-		options.resumeAttempt != nil,
+		options.resumeAttempt != nil, options.continuesConversation,
 	)
 	return failureResult, wrapAcceptedPromptDispatchFailure(
 		dispatchAccepted,
@@ -10472,6 +10553,7 @@ func (s *Service) handlePromptDispatchFailure(
 	promptReferencesPrepared bool,
 	references []v1.EntityReference,
 	lifecycleLockHeld bool,
+	continuesConversation bool,
 ) (*PromptResult, error) {
 	if errors.Is(promptErr, errPromptAdmissionRejected) ||
 		(!dispatchAccepted && errors.Is(promptErr, agentruntime.ErrProviderMCPApplicationPending) && !isSessionRecoveryRequiredError(promptErr)) {
@@ -10497,7 +10579,8 @@ func (s *Service) handlePromptDispatchFailure(
 		}
 		if freshErr := s.fallbackFreshLaunchOnMissingExecutionWithLifecycleOwnership(
 			ctx, taskID, sessionID, fallbackPrompt, promptAlreadyComposed, fallbackRetryPrompt, planMode,
-			promptReferenceContext, false, nil, attachments, references, promptReferencesPrepared, lifecycleLockHeld,
+			promptReferenceContext, false, nil, attachments, references, promptReferencesPrepared,
+			lifecycleLockHeld, continuesConversation,
 		); freshErr == nil {
 			return &PromptResult{}, nil
 		} else {

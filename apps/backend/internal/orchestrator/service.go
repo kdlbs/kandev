@@ -924,7 +924,7 @@ type Service struct {
 	sessionAccessCheck  func(ctx context.Context, sessionID string) error
 	sessionControlCheck func(ctx context.Context, sessionID string) error
 	sessionPromptCheck  func(ctx context.Context, sessionID string) error
-	taskPromptCheck     func(ctx context.Context, taskID string) error
+	taskPromptCheck     func(ctx context.Context, taskID, sessionID string) error
 
 	// coordinatorStandingInstructions builds the Standing Instructions
 	// system-prompt content for a coordinator conversation's first turn
@@ -1779,6 +1779,16 @@ type Service struct {
 	sendNowStopped bool
 	sendNowWorkers *sync.WaitGroup
 	sendNowDrain   chan struct{}
+
+	// workflowEarlyStopDrainWorkers owns detached lifecycle queue drains. Turn
+	// completion can publish a synchronous state event while it holds the same
+	// session guard these drains need, so they must run outside that call stack.
+	workflowEarlyStopDrainMu      sync.Mutex
+	workflowEarlyStopDrainCtx     context.Context
+	workflowEarlyStopDrainCancel  context.CancelFunc
+	workflowEarlyStopDrainStopped bool
+	workflowEarlyStopDrainWorkers *sync.WaitGroup
+	workflowEarlyStopDrainDone    chan struct{}
 
 	// ciAutomationWorkers owns the asynchronous per-PR automation loops. The
 	// service-owned context lets Stop cancel in-flight evaluations and prevents
@@ -3807,6 +3817,9 @@ func (s *Service) reconcileStartupState(ctx context.Context) error {
 	if err := s.resetSendNowWorkers(); err != nil {
 		return err
 	}
+	if err := s.resetWorkflowEarlyStopDrainWorkers(); err != nil {
+		return err
+	}
 	s.resetCIAutomationWorkers()
 	s.resetDynamicSuccessorWorkers()
 	if err := s.housekeepingStep(ctx, startup.StepQueueReconciliation, func() error {
@@ -3941,6 +3954,7 @@ func (s *Service) subscribeStartupEvents() {
 
 func (s *Service) startBackgroundRecovery(ctx context.Context) {
 	s.recoverPendingNativeUsageObservations(ctx)
+	s.recoverWorkflowEarlyStops(ctx)
 	if err := s.reconcileAgentSubscriptions(ctx); err != nil {
 		s.logger.Warn("agent subscription startup reconciliation failed", zap.Error(err))
 	}
@@ -4073,6 +4087,7 @@ func (s *Service) Stop() error {
 	s.cancelAllClarificationWatchdogs()
 	s.cancelAllTransientRetries()
 	s.stopSendNowWorkers()
+	s.stopWorkflowEarlyStopDrainWorkers()
 	s.stopCIAutomationWorkers()
 	s.stopParkedSamplingLoops()
 

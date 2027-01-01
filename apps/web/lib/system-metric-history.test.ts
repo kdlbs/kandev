@@ -82,14 +82,97 @@ describe("MetricsHistory", () => {
 
   it("keeps the line when a quiet session speeds up, and breaks it on a late sample", () => {
     const history = new MetricsHistory();
-    history.append("s", { time: 1_000, interval: 10_000, cpu: 1 });
-    history.append("s", { time: 11_000, interval: 2_000, cpu: 2 });
+    history.appendSession("s", "exec", { time: 1_000, interval: 10_000, cpu: 1 });
+    history.appendSession("s", "exec", { time: 11_000, interval: 2_000, cpu: 2 });
     const gaps = () =>
-      history.series("s", "cpu", 30_000, 60_000, 100).filter((point) => point.value === null);
+      history
+        .series(sessionHistoryKey("s", "exec"), "cpu", 30_000, 60_000, 100)
+        .filter((point) => point.value === null);
     expect(gaps()).toHaveLength(0);
-    history.append("s", { time: 21_000, interval: 2_000, cpu: 3 });
+    history.appendSession("s", "exec", { time: 21_000, interval: 2_000, cpu: 3 });
     expect(gaps()).toHaveLength(1);
   });
+});
+
+// @covers AC-PLATFORM-RESOURCES-002.3
+it("keeps a full trend for every watched session above ten", () => {
+  const history = new MetricsHistory();
+  const sessionIds = Array.from({ length: 17 }, (_, index) => `live-${index}`);
+  for (let point = 1; point <= 61; point++) {
+    for (const sessionId of sessionIds) {
+      history.appendSession(sessionId, "exec-1", {
+        time: point * 5_000,
+        interval: 5_000,
+        cpu: point,
+      });
+    }
+  }
+  for (let source = 1; source <= 11; source++) {
+    history.append(`machine-${source}`, {
+      time: 305_000,
+      interval: 5_000,
+      cpu: source,
+    });
+  }
+
+  for (const sessionId of sessionIds) {
+    expect(
+      history
+        .series(sessionHistoryKey(sessionId, "exec-1"), "cpu", 305_000, 300_000, 1_000)
+        .filter((point) => point.value !== null),
+    ).toHaveLength(61);
+  }
+  expect(history.series("machine-1", "cpu", 305_000, 300_000, 100)).toEqual([]);
+  expect(history.series("machine-11", "cpu", 305_000, 300_000, 100)).toEqual([
+    { time: 305_000, value: 11 },
+  ]);
+  expect(history.allocatedBytes).toBe(27 * 900 * 24);
+});
+
+// @covers AC-PLATFORM-RESOURCES-002.3
+it("keeps seeded trends for every watched session above ten", () => {
+  const history = new MetricsHistory();
+  const sessionIds = Array.from({ length: 17 }, (_, index) => `seeded-${index}`);
+  const samples = Array.from({ length: 61 }, (_, index) => ({
+    time: (index + 1) * 5_000,
+    cpu: index + 1,
+  }));
+
+  for (const sessionId of sessionIds) {
+    history.seedSession(sessionId, "exec-1", {
+      session_id: sessionId,
+      execution_id: "exec-1",
+      interval_seconds: 5,
+      samples,
+    });
+  }
+
+  for (const sessionId of sessionIds) {
+    expect(
+      history
+        .series(sessionHistoryKey(sessionId, "exec-1"), "cpu", 305_000, 300_000, 1_000)
+        .filter((point) => point.value !== null),
+    ).toHaveLength(61);
+  }
+});
+
+// @covers AC-PLATFORM-RESOURCES-002.1
+it("drops earlier executions when a session reports a new execution", () => {
+  const history = new MetricsHistory();
+  const earlier = sessionHistoryKey("s1", "exec-1");
+  const current = sessionHistoryKey("s1", "exec-2");
+  history.appendSession("s1", "exec-1", { time: 5_000, interval: 5_000, cpu: 1 });
+  history.appendSession("s1", "exec-1", { time: 10_000, interval: 5_000, cpu: 2 });
+  history.appendSession("s1", "exec-2", { time: 15_000, interval: 5_000, cpu: 3 });
+
+  expect(history.series(earlier, "cpu", 15_000, 60_000, 100)).toEqual([]);
+  expect(history.series(current, "cpu", 15_000, 60_000, 100)).toEqual([{ time: 15_000, value: 3 }]);
+
+  history.seedSession("s1", "exec-1", {
+    interval_seconds: 5,
+    samples: [{ time: 10_000, cpu: 99 }],
+  });
+  expect(history.series(current, "cpu", 15_000, 60_000, 100)).toEqual([{ time: 15_000, value: 3 }]);
 });
 
 it("seeds retained host and session readings, dropping duplicates and keeping gaps", () => {
@@ -157,7 +240,7 @@ it("draws 30-second history samples without gaps but keeps a real gap", () => {
 it("merges older seeded history when a live sample arrived first", () => {
   const history = new MetricsHistory();
   const key = sessionHistoryKey("s", "exec");
-  history.append(key, { time: 70_000, interval: 30_000, cpu: 3 });
+  history.appendSession("s", "exec", { time: 70_000, interval: 30_000, cpu: 3 });
   history.seedSession("s", "exec", {
     session_id: "s",
     execution_id: "exec",
@@ -171,4 +254,30 @@ it("merges older seeded history when a live sample arrived first", () => {
   const points = history.series(key, "cpu", 70_000, 90_000, 100);
   expect(points.filter((point) => point.value === null)).toHaveLength(0);
   expect(points.map((point) => point.value)).toEqual([1, 2, 3]);
+});
+
+// @covers AC-PLATFORM-RESOURCES-002.2
+it("keeps joined readings joined and real gaps open when a reconnect reseeds history", () => {
+  const history = new MetricsHistory();
+  const key = sessionHistoryKey("s", "exec");
+  const slots = (count: number) => ({
+    interval_seconds: 5,
+    samples: Array.from({ length: count }, (_, index) => ({ time: (index + 1) * 5_000, cpu: 1 })),
+  });
+  const gaps = (now: number) =>
+    history.series(key, "cpu", now, 300_000, 1_000).filter((point) => point.value === null);
+
+  history.seedSession("s", "exec", slots(20));
+  for (let time = 102_000; time <= 120_000; time += 2_000) {
+    history.appendSession("s", "exec", { time, interval: 2_000, cpu: 1 });
+  }
+  expect(gaps(120_000)).toHaveLength(0);
+
+  history.disconnect();
+  history.seedSession("s", "exec", slots(26));
+  expect(gaps(130_000)).toHaveLength(0);
+
+  history.appendSession("s", "exec", { time: 200_000, interval: 2_000, cpu: 1 });
+  history.seedSession("s", "exec", slots(27));
+  expect(gaps(200_000)).toHaveLength(1);
 });

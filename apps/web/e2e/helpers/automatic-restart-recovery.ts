@@ -464,7 +464,10 @@ async function expectRestartWarning(
   const warning = row.getByTestId("task-state-interrupted");
   if (visible) {
     await expect(warning).toBeVisible();
-    await expect(row.getByLabel("Interrupted by restart", { exact: true })).toBeVisible();
+    await expect(warning.locator("xpath=..")).toHaveAttribute(
+      "aria-label",
+      "Interrupted by restart",
+    );
   } else {
     await expect(row).toBeVisible();
     await expect(row.getByTestId("task-state-running")).toHaveCount(0);

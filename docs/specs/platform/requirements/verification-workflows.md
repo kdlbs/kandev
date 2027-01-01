@@ -35,6 +35,7 @@ A work order describes one outcome in a repository plan. A journey exercises a u
 
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-002.1:** The plan reader shall explain readiness and closure for local and cross-package dependencies, including pauses, cancelled prerequisites and finish-only waits.
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-002.2:** Malformed or ambiguous inputs, missing required evidence on completed prerequisites, cycles and out-of-scope paths shall prevent affected execution. A status query shall never change files.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-002.3:** The plan reader shall accept an initiative's folder name or its repository-relative path. When neither identifies one initiative, the error shall state the expected path form.
 
 ### REQ-PLATFORM-VERIFICATION-WORKFLOWS-003: Operate disposable verification instances
 
@@ -107,6 +108,8 @@ A work order describes one outcome in a repository plan. A journey exercises a u
 
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-010.1:** After implementation authorization the agent shall select a ready in-scope order, verify its criteria, record results and recompute readiness before continuing. On resume it shall reconcile the checkpoint and skip work with valid proof.
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-010.2:** The agent shall respect review and permission boundaries, report stale proof or exhausted retries, and stop with a reason and next action when no authorized progress remains. It shall never launch another session or delegate based on readiness.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-010.3:** A workflow step prompt that states the user approved the task's existing design package shall count as implementation authorization, and draft or pending status shall not be read as missing approval. A generic phase label or implementation prompt, or a missing package, shall still not authorize implementation.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-010.4:** Guidance shall tell the agent to continue through every authorized order in the same turn and to end it only after completion, while waiting for a reply or event, or on a named blocker.
 
 ### REQ-PLATFORM-VERIFICATION-WORKFLOWS-011: Check repository handoffs
 

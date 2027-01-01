@@ -27,6 +27,7 @@ export function TaskCreateDialogFooterSlot({
   pendingAttachmentReason,
   compactPhone,
   isMobileViewport,
+  keyboardOpen,
   hostSetupActionProps,
 }: {
   setup: ReturnType<typeof useTaskCreateDialogSetup>;
@@ -35,10 +36,12 @@ export function TaskCreateDialogFooterSlot({
   pendingAttachmentReason: string | null;
   compactPhone: boolean;
   isMobileViewport: boolean;
+  keyboardOpen: boolean;
   hostSetupActionProps: HostSetupActionInput;
 }) {
   const footerProps = buildDialogFooterProps(setup, props, pendingAttachmentReason);
   const showSupport = !footerProps.isSessionMode && !footerProps.isTaskStarted;
+  const safeAreaPadding = keyboardOpen ? "" : "pb-[env(safe-area-inset-bottom,0px)]";
   return (
     <>
       {recoveryActive ? <TaskCreateDialogRecoveryPanel recovery={setup.recovery} /> : null}
@@ -46,8 +49,8 @@ export function TaskCreateDialogFooterSlot({
       <DialogFooter
         className={
           compactPhone
-            ? "min-w-0 shrink-0 flex-row flex-wrap items-center gap-2 border-t border-border pt-2 pb-[env(safe-area-inset-bottom,0px)]"
-            : "min-w-0 shrink-0 border-t border-border pt-3 pb-[env(safe-area-inset-bottom,0px)] flex-col gap-3 sm:flex-col md:flex-row md:gap-2"
+            ? `min-w-0 shrink-0 flex-row flex-wrap items-center gap-2 border-t border-border pt-2 ${safeAreaPadding}`
+            : `min-w-0 shrink-0 border-t border-border pt-3 ${safeAreaPadding} flex-col gap-3 sm:flex-col md:flex-row md:gap-2`
         }
         data-testid="task-create-dialog-footer"
       >

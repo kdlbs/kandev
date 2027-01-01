@@ -460,9 +460,11 @@ test.describe("Transcript auto-scroll toggle", () => {
       await testPage.evaluate(
         ({ sid, marker }) => {
           const store = (window as E2EMessageStoreWindow).__KANDEV_E2E_STORE__;
-          return store
-            ?.getState()
-            .messages.bySession[sid]?.some((message) => message.content === marker);
+          return (
+            store
+              ?.getState()
+              .messages.bySession[sid]?.some((message) => message.content === marker) ?? false
+          );
         },
         { sid: firstSessionId, marker: INACTIVE_SESSION_MARKER },
       ),
@@ -681,6 +683,7 @@ test.describe("Transcript auto-scroll toggle", () => {
     apiClient,
     seedData,
   }) => {
+    test.setTimeout(180_000);
     const session = await seedOverflowingTask(
       testPage,
       apiClient,

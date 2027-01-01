@@ -838,3 +838,13 @@ func TestSanitize_MultipleSecretsInOneString(t *testing.T) {
 		t.Fatalf("home path not redacted: %q", got)
 	}
 }
+
+func TestRedactSecretValuesReplacesLongerContainedValueFirst(t *testing.T) {
+	got := RedactSecretValues("credential=supersecret-token", map[string]string{
+		"short": "supersecret",
+		"long":  "supersecret-token",
+	})
+	if got != "credential=[REDACTED]" {
+		t.Fatalf("RedactSecretValues() = %q, want complete value redacted", got)
+	}
+}

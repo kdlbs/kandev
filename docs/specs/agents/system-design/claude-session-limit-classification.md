@@ -1,7 +1,7 @@
 ---
-status: draft
+status: current
 system: agents
-updated: 2026-12-30
+updated: 2026-12-31
 requirements:
   - REQ-AGENTS-CLAUDE-SESSION-LIMIT-001
 ---
@@ -19,7 +19,7 @@ result into the existing localized quota recovery surface.
 
 | Requirement | Design sections |
 | --- | --- |
-| `REQ-AGENTS-CLAUDE-SESSION-LIMIT-001` | [Classification](#classification), [Reset clock](#reset-clock), [Consumer integration](#consumer-integration), [Quota recovery surface](#quota-recovery-surface), [Usage-limit bar](#usage-limit-bar), [Compatibility](#compatibility) |
+| `REQ-AGENTS-CLAUDE-SESSION-LIMIT-001` | [Classification](#classification), [Reset clock](#reset-clock), [Consumer integration](#consumer-integration), [Quota recovery surface](#quota-recovery-surface), [Usage-limit bar](#usage-limit-bar), [Usage-limit history row](#usage-limit-history-row), [Compatibility](#compatibility) |
 
 ## Components and responsibilities
 
@@ -184,6 +184,26 @@ It adds no backend action.
 `reset_at` and the current time. The bar refreshes that time every 30 seconds.
 It never resumes the session.
 
+### Usage-limit history row
+
+`RecoveryHistory` selects `UsageLimitHistoryRow` when the message has
+`failure_kind: provider_quota_limited`. The title comes from `provider_name` and
+the details from `error_output`, `model_id` and the existing structured fields.
+The stable generic transcript content is never the visible reason. Other
+failures keep the existing history view.
+
+**Continue** reuses `useContinueTurnError` with the message's `error_stamp`. The
+hook already owns admission, one stable message ID per error, plan mode and
+failure feedback. The task turn-error acknowledgement compares its own stamp, so
+a session failure stamp leaves unrelated task attention unchanged.
+
+A pure helper decides whether the row still ends the conversation. It needs a
+`resolved` history status and a later successful `agent_boot` row with
+`is_resuming: true`. A later user message, agent output or recovery failure
+removes the action. A fresh start has no resuming boot, so it cannot offer to
+continue a conversation that the agent no longer has. No backend change or new
+persisted state is needed.
+
 ## Compatibility
 
 | Input boundary | Behavior | Unsupported-shape fallback |
@@ -216,4 +236,5 @@ tests cover the usage-limit bar, the handoff dialog and a failed resume.
 - [Platform recovery requirements](../../platform/requirements/provider-error-recovery.md).
 - [Codex reset parser design](codex-usage-limit-classification.md).
 - [Fix package](../../../plans/claude-session-limit-classification/plan.md).
+- [Usage-limit history row package](../../../plans/usage-limit-history-row/plan.md).
 - [Office mid-run quota package](../../../plans/office-midrun-quota-classification/plan.md).

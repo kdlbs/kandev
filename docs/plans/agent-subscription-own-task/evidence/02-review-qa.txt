@@ -1,0 +1,4 @@
+Review and QA pass on 9acfe0cd3129. No code changed in review.
+- go test -trimpath -race -count=1 ./internal/orchestrator -run 'AgentSubscription': passed, including a running
+  watcher that does not make its own task appear running at admission.
+- Merges cleanly with origin/main and with the early-stop continuation branch.

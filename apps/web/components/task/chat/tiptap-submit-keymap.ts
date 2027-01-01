@@ -1,7 +1,12 @@
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
+import type { KeyboardShortcut } from "@/lib/keyboard/constants";
+import {
+  getShortcut,
+  validSendNowShortcut,
+  type StoredShortcutOverrides,
+} from "@/lib/keyboard/shortcut-overrides";
 import { matchesShortcut } from "@/lib/keyboard/utils";
-import { getShortcut, type StoredShortcutOverrides } from "@/lib/keyboard/shortcut-overrides";
 import { submitWithPromptSuggestion } from "./tiptap-prompt-suggestion";
 
 export type SubmitShortcutDecision = "consume-noop" | "submit" | "defer";
@@ -46,10 +51,28 @@ export function isSubmitModEnter(
   return event.metaKey || event.ctrlKey;
 }
 
+/** Tests whether a keydown is the Send now shortcut. A shortcut recorded over the
+ *  active submit key leaves that key to the ordinary submit, which never stops a turn. */
+export function isSendNowKey(
+  event: Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
+  shortcut: KeyboardShortcut,
+  submitKey: "enter" | "cmd_enter",
+): boolean {
+  if (!validSendNowShortcut(shortcut)) return false;
+  const { code, metaKey, ctrlKey, altKey, shiftKey } = event;
+  // An IME reports `key` as "Process" while composing, as isSubmitModEnter explains.
+  const key = isEnterKey(event) ? "Enter" : event.key;
+  const pressed = { key, code, metaKey, ctrlKey, altKey, shiftKey } as KeyboardEvent;
+  if (!matchesShortcut(pressed, shortcut)) return false;
+  if (submitKey === "cmd_enter") return !isSubmitModEnter(event);
+  return key !== "Enter" || metaKey || ctrlKey || altKey || shiftKey;
+}
+
 export type SubmitKeymapRefs = {
   disabledRef: React.RefObject<boolean | undefined>;
   submitKeyRef: React.RefObject<"enter" | "cmd_enter">;
   onSubmitRef: React.RefObject<(() => void) | undefined>;
+  onSendNowRef: React.RefObject<(() => void) | undefined>;
   planModeEnabledRef: React.RefObject<boolean>;
   onPlanModeChangeRef: React.RefObject<((enabled: boolean) => void) | undefined>;
   isSuggestionMenuOpenRef: React.RefObject<boolean>;
@@ -62,6 +85,7 @@ export function createSubmitKeymapExtension(refs: SubmitKeymapRefs) {
     disabledRef,
     submitKeyRef,
     onSubmitRef,
+    onSendNowRef,
     planModeEnabledRef,
     onPlanModeChangeRef,
     isSuggestionMenuOpenRef,
@@ -108,11 +132,17 @@ export function createSubmitKeymapExtension(refs: SubmitKeymapRefs) {
                   event.preventDefault();
                   return true;
                 }
-                if (!isSubmitModEnter(event)) return false;
+                const submitKey = submitKeyRef.current ?? "cmd_enter";
+                const sendNow = isSendNowKey(
+                  event,
+                  getShortcut("SEND_NOW", keyboardShortcutsRef.current),
+                  submitKey,
+                );
+                if (!sendNow && !isSubmitModEnter(event)) return false;
                 const decision = decideSubmitShortcut({
                   pressed: "mod-enter",
                   disabled: !!disabledRef.current,
-                  submitKey: submitKeyRef.current ?? "cmd_enter",
+                  submitKey: sendNow ? "cmd_enter" : submitKey,
                   isSuggestionMenuOpen: isSuggestionMenuOpenRef.current,
                 });
                 if (decision === "defer") return false;
@@ -123,7 +153,8 @@ export function createSubmitKeymapExtension(refs: SubmitKeymapRefs) {
                   // flushes pending DOM changes. Flush so the submitted draft
                   // includes composition text that has not reached state yet.
                   flushPendingEditorChanges(editor.view);
-                  submitWithPromptSuggestion(editor, () => onSubmitRef.current?.());
+                  const send = sendNow ? onSendNowRef : onSubmitRef;
+                  submitWithPromptSuggestion(editor, () => send.current?.());
                 }
                 return true;
               },

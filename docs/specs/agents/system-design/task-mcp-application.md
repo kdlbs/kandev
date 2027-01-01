@@ -14,7 +14,6 @@ owners:
 
 ## Decision
 
-The original report showed revision 3 saved with Configuration enabled while the live session retained revision 0.
 A retained execution keeps its accepted tool set across messages. Human task saves trigger provider replacement at a safe boundary.
 The [provider lifetime decision](../../../decisions/2026-11-15-provider-refresh-workspace-lifetime.md) preserves independent workspace resources.
 The [initial plan](../../../plans/task-mcp-application/plan.md) records the first delivery. The [provider plan](../../../plans/task-mcp-providers/plan.md) extends coverage.
@@ -140,6 +139,7 @@ The marker grants no authority. Linux checks /proc and macOS checks KERN_PROCARG
 Verify the root marker and check start times for PID reuse. Windows scans the provider job assigned before launch.
 If Linux denies access to Cursor’s environment, require the marked launch, live direct child and owned group.
 Ignore only its bundled worker and exact TypeScript stdio service chain. Check every other child.
+See [OMP helpers](omp-idle-helpers.md).
 Defer on missing root evidence, incomplete jobs or unsupported platforms.
 Limit the initial exit wait during replacement to five seconds. Verify termination before recording retirement.
 Owned Codex Code Mode hosts block replacement across turns. Their cells can outlive a turn.
@@ -155,6 +155,7 @@ An uncommitted reservation can expire or release without cancelling work. A reti
 
 After confirmed termination, reread the latest saved selection and permission limits.
 `activate` installs a new immutable MCP scope and provider configuration and starts one native-resumed generation without a prompt.
+The successor requests the ACP version that its predecessor negotiated.
 Its request is bound to the current saved target, operation receipt, and unchanged conversation delivery owner.
 Preparation for a different target requires a new target digest within the same retired operation before any start.
 After start, a newer save becomes a separate pending target. It cannot rewrite the running generation's manifest.

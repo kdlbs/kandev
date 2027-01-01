@@ -67,6 +67,7 @@ const (
 const PrepareStepKindRemoteHelperDownload = "remote_helper_download"
 
 const (
+	PrepareStepKindPrepareScript        = "prepare_script"
 	PrepareStepKindAgentMCPDiscovery    = "agent_mcp_discovery"
 	PrepareStepKindAgentMCPSelection    = "agent_mcp_selection"
 	PrepareStepKindAgentMCPCredentials  = "agent_mcp_credentials"
@@ -259,6 +260,7 @@ type PrepareStep struct {
 	FailureCode    string                         `json:"failure_code,omitempty"`
 	Command        string                         `json:"command,omitempty"`
 	Status         PrepareStepStatus              `json:"status"`
+	ExitCode       *int                           `json:"exit_code,omitempty"`
 	Output         string                         `json:"output,omitempty"`
 	Error          string                         `json:"error,omitempty"`
 	Warning        string                         `json:"warning,omitempty"`
@@ -352,7 +354,7 @@ type EnvironmentPreparer interface {
 
 // MaxStepOutputBytes is the maximum size of a single step's Output field
 // when persisting to session metadata.
-const MaxStepOutputBytes = 10 * 1024
+const MaxStepOutputBytes = 32 * 1024
 
 // SerializePrepareResult converts a prepare result into a map suitable for
 // storage in session metadata. Used by both the synchronous persistence path
@@ -364,14 +366,14 @@ func SerializePrepareResult(result *EnvPrepareResult) map[string]interface{} {
 	}
 	steps := make([]map[string]interface{}, 0, len(result.Steps))
 	for _, step := range result.Steps {
+		step = sanitizePrepareStep(step, nil)
 		output := step.Output
-		if len(output) > MaxStepOutputBytes {
-			// Truncate at a valid UTF-8 boundary to avoid splitting multi-byte runes.
-			output = strings.ToValidUTF8(output[:MaxStepOutputBytes], "") + "\n... (truncated)"
-		}
 		entry := map[string]interface{}{
 			"name": step.Name, "status": string(step.Status),
 			"output": output, "command": step.Command,
+		}
+		if step.ExitCode != nil {
+			entry["exit_code"] = *step.ExitCode
 		}
 		if step.Kind != "" {
 			entry["kind"] = step.Kind
@@ -387,6 +389,12 @@ func SerializePrepareResult(result *EnvPrepareResult) map[string]interface{} {
 		}
 		if step.FailureCode != "" {
 			entry["failure_code"] = step.FailureCode
+		}
+		if step.EnvironmentSetupKind != "" {
+			entry["environment_setup_kind"] = step.EnvironmentSetupKind
+		}
+		if step.EnvironmentSetupRepositoryID != "" {
+			entry["environment_setup_repository_id"] = step.EnvironmentSetupRepositoryID
 		}
 		if step.Diagnostic != nil {
 			if diagnostic := mcpconfig.NormalizeNativeMCPDiagnostic(step.Diagnostic, step.Diagnostic.Operation); diagnostic != nil {
@@ -412,7 +420,7 @@ func SerializePrepareResult(result *EnvPrepareResult) map[string]interface{} {
 	}
 	serialized := map[string]interface{}{
 		"status": status, "steps": steps,
-		"error_message": result.ErrorMessage,
+		"error_message": sanitizePrepareText(result.ErrorMessage, nil),
 		"duration_ms":   result.Duration.Milliseconds(),
 	}
 	if result.PreparationID != "" {

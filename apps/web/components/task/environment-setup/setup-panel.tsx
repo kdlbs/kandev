@@ -6,6 +6,7 @@ import { useSecrets } from "@/hooks/domains/settings/use-secrets";
 import { useToast } from "@/components/toast-provider";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import Link from "@/components/routing/app-link";
 import { PanelBody, PanelRoot, PanelToolbar } from "@/components/task/panel-primitives";
 import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
@@ -120,7 +121,12 @@ function SetupPanelHeader({
     <div className="flex flex-wrap items-center justify-between gap-2">
       <SetupStageProgress stage={stage} failed={failed} />
       <div className="flex flex-wrap gap-2">
-        <Button asChild size="sm" variant="outline" className="cursor-pointer max-md:min-h-11">
+        <Button
+          asChild
+          size="sm"
+          variant="outline"
+          className={settingsActionClassName("cursor-pointer")}
+        >
           <Link
             href={executorProfileSettingsPath(profileId)}
             data-testid="environment-setup-open-profile"
@@ -134,7 +140,7 @@ function SetupPanelHeader({
             type="button"
             size="sm"
             variant="outline"
-            className="cursor-pointer max-md:min-h-11"
+            className={settingsActionClassName("cursor-pointer")}
             onClick={() => onStop(run.id)}
             data-testid="environment-setup-panel-stop-run"
           >
@@ -210,7 +216,7 @@ function FailedProposalSection({
           type="button"
           variant="ghost"
           size="sm"
-          className="cursor-pointer text-xs text-muted-foreground max-md:min-h-11"
+          className={settingsActionClassName("cursor-pointer text-muted-foreground")}
           aria-expanded={proposalOpen}
           onClick={() => setProposalOpen((value) => !value)}
           data-testid="environment-setup-proposal-toggle"

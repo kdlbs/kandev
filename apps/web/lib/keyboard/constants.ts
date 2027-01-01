@@ -100,6 +100,11 @@ export const SHORTCUTS = {
   SUBMIT_ENTER: {
     key: KEYS.ENTER,
   },
+  // Enter with Shift stays free under both Message Submit Key settings.
+  SEND_NOW: {
+    key: KEYS.ENTER,
+    modifiers: { ctrlOrCmd: true, shift: true },
+  },
   SAVE: {
     key: KEYS.S,
     modifiers: { ctrlOrCmd: true },

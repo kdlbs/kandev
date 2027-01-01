@@ -104,3 +104,26 @@ func TestEnvironmentSetupStartRunHandlerReturnsCreatedBeforeSlowLaunch(t *testin
 	}
 	t.Fatalf("run after launch = %+v, want active session", store.snapshot())
 }
+
+func TestEnvironmentSetupHandlerReturnsPrepareScriptConflictCode(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, test := range []struct {
+		err  error
+		code string
+	}{
+		{err: taskmodels.ErrEnvironmentSetupRevisionChanged, code: "revision_changed"},
+		{err: taskmodels.ErrEnvironmentSetupPrepareScriptChanged, code: "prepare_script_changed"},
+		{err: taskmodels.ErrEnvironmentSetupProposalOpen, code: "proposal_open"},
+	} {
+		recorder := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(recorder)
+		NewHandlers(nil, nil).writeError(ctx, test.err)
+		var response map[string]string
+		if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		if recorder.Code != http.StatusConflict || response["code"] != test.code {
+			t.Fatalf("response = %d %+v, want %s", recorder.Code, response, test.code)
+		}
+	}
+}

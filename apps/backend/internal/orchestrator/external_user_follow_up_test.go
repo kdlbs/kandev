@@ -375,6 +375,96 @@ func TestExternalUserTurnControl_QueueEditBeforeClaimDefersCancellation(t *testi
 	require.Equal(t, "observed-turn", active.ID)
 }
 
+func TestSendQueuedNowAtTurnLeavesEntryQueuedWhenSuccessorOwnsSession(t *testing.T) {
+	f := newExternalFollowUpFixture(t)
+	ctx := context.Background()
+	session, err := f.repo.GetTaskSession(ctx, f.identity.SessionID)
+	require.NoError(t, err)
+	session.State = models.TaskSessionStateRunning
+	require.NoError(t, f.repo.UpdateTaskSession(ctx, session))
+	startedAt := time.Now().UTC()
+	for _, turnID := range []string{"observed-turn", "successor-turn"} {
+		require.NoError(t, f.repo.CreateTurn(ctx, &models.Turn{
+			ID: turnID, TaskID: f.identity.TaskID, TaskSessionID: f.identity.SessionID,
+			StartedAt: startedAt,
+		}))
+		startedAt = startedAt.Add(time.Millisecond)
+	}
+	entry := f.queueExternalEntry(t, f.request("keep this correction queued"))
+
+	_, err = f.service.SendQueuedNowForSessionAtTurn(
+		ctx, f.identity, QueueSendNowScopeEntry, entry.ID, "observed-turn",
+	)
+
+	require.ErrorIs(t, err, ErrSendNowTurnChanged)
+	require.Zero(t, f.agentMgr.cancelAgentCalls.Load())
+	active, err := f.repo.GetActiveTurnBySessionID(ctx, f.identity.SessionID)
+	require.NoError(t, err)
+	require.Equal(t, "successor-turn", active.ID)
+	entries, _, err := f.service.messageQueue.SnapshotSessionForIdentity(ctx, f.identity)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Equal(t, entry.ID, entries[0].ID)
+}
+
+func TestSendQueuedNowAtTurnRechecksTurnAfterWaitingForCancellationGuard(t *testing.T) {
+	f := newExternalFollowUpFixture(t)
+	ctx := context.Background()
+	session, err := f.repo.GetTaskSession(ctx, f.identity.SessionID)
+	require.NoError(t, err)
+	session.State = models.TaskSessionStateRunning
+	require.NoError(t, f.repo.UpdateTaskSession(ctx, session))
+	startedAt := time.Now().UTC()
+	require.NoError(t, f.repo.CreateTurn(ctx, &models.Turn{
+		ID: "observed-turn", TaskID: f.identity.TaskID, TaskSessionID: f.identity.SessionID,
+		StartedAt: startedAt,
+	}))
+	entry := f.queueExternalEntry(t, f.request("keep this correction queued"))
+	guard, releaseGuard := f.service.acquireCancelInFlightGuard(f.identity.SessionID)
+	guard.Lock()
+	guardLocked := true
+	defer func() {
+		if guardLocked {
+			guard.Unlock()
+		}
+		releaseGuard()
+	}()
+
+	type result struct {
+		err error
+	}
+	resultCh := make(chan result, 1)
+	go func() {
+		_, sendErr := f.service.SendQueuedNowForSessionAtTurn(
+			ctx, f.identity, QueueSendNowScopeEntry, entry.ID, "observed-turn",
+		)
+		resultCh <- result{err: sendErr}
+	}()
+	waitForCancelInFlightMutexWaiters(t, guard, 1)
+
+	require.NoError(t, f.repo.CreateTurn(ctx, &models.Turn{
+		ID: "successor-turn", TaskID: f.identity.TaskID, TaskSessionID: f.identity.SessionID,
+		StartedAt: startedAt.Add(time.Millisecond),
+	}))
+	guard.Unlock()
+	guardLocked = false
+
+	select {
+	case outcome := <-resultCh:
+		require.ErrorIs(t, outcome.err, ErrSendNowTurnChanged)
+	case <-time.After(5 * time.Second):
+		t.Fatal("turn-fenced Send Now did not finish after the cancellation guard was released")
+	}
+	require.Zero(t, f.agentMgr.cancelAgentCalls.Load())
+	active, err := f.repo.GetActiveTurnBySessionID(ctx, f.identity.SessionID)
+	require.NoError(t, err)
+	require.Equal(t, "successor-turn", active.ID)
+	entries, _, err := f.service.messageQueue.SnapshotSessionForIdentity(ctx, f.identity)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Equal(t, entry.ID, entries[0].ID)
+}
+
 func TestExternalUserTurnControl_EditLeaseDefersCancellation(t *testing.T) {
 	f := newExternalFollowUpFixture(t)
 	ctx := context.Background()

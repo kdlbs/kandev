@@ -126,6 +126,9 @@ Before reviewing implementation details:
 - Read changed tests and nearby existing tests.
 - For scheduling, background delivery, or task/session lifecycle changes, use the [lifecycle evidence checklist](../tdd/references/lifecycle-evidence.md). Require each applicable scenario to name its acceptance criterion, observable invariant, regression test, exact command, and result.
 - Check whether tests assert behavior, not implementation details.
+- Flag added tests that fail the [test-value gate](../tdd/SKILL.md#test-value-gate):
+  repeated coverage, a mobile E2E copy of a desktop scenario with no phone
+  difference, or a new file where the owning suite could hold the case.
 - Check whether the selected test level is appropriate: unit for pure logic, integration for boundaries, E2E for critical browser flows.
 - Identify missing coverage for happy path, key error paths, edge cases, auth/workspace boundaries, and concurrency/order-sensitive behavior.
 - When a contract spans dispatchers, explicit service/API launches, approval/UI flows, or background handlers, enumerate every user-reachable entry point, trace each to the operation, and require path-specific regression coverage before declaring review clean.

@@ -62,6 +62,10 @@ const MetadataObservedTurnErrorStamp = "observed_turn_error_stamp"
 // transcript for bounded client reconciliation after dispatch.
 const MetadataQueueAdmissionIDs = "queue_admission_ids"
 
+// MetadataDirectUserInput positively identifies queue content submitted by a
+// person. Automated and peer-created queue entries must leave it unset.
+const MetadataDirectUserInput = "direct_user_input"
+
 // MetadataStepHandoff carries a completion-handoff carry token's claimed text
 // for a queued workflow auto-start prompt, so a dispatch path that defers
 // delivery through the queue (rather than sending it directly) still appends

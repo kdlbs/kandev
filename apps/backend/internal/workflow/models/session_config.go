@@ -92,6 +92,14 @@ func ValidateWorkflowStep(step *WorkflowStep) error {
 	if err := validateWorkflowStepCompletionConditions(step); err != nil {
 		return err
 	}
+	if step.EarlyStop != nil {
+		if err := step.EarlyStop.Validate(); err != nil {
+			return err
+		}
+		if !step.AutoAdvanceRequiresSignal || !step.AdvancesOnTurnComplete() || step.CompleteTaskOnEnter {
+			return fmt.Errorf("early_stop requires a signal-gated step that advances on turn completion and does not complete on entry")
+		}
+	}
 	return ValidateStepEventsWithRouting(step.Events, step.AgentProfileID != "", step.SessionTarget != nil)
 }
 

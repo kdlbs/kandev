@@ -6684,6 +6684,16 @@ func (s *Service) dispatchTakenQueuedMessageForSessionWithRequiredExecution(
 	if !ok || queuedMsg == nil {
 		return false
 	}
+	earlyStopStale, earlyStopErr := s.workflowEarlyStopPromptIsStale(ctx, identity, queuedMsg)
+	if earlyStopErr != nil {
+		s.logger.Warn("failed to verify queued workflow early-stop prompt", zap.Error(earlyStopErr))
+		s.requeueMessageForReservation(context.WithoutCancel(ctx), &queuedDispatchReservation{identity: identity}, queuedMsg, queuedMsg.QueuedBy)
+		return false
+	}
+	if earlyStopStale {
+		s.acknowledgeLifecycleQueueEntryForSession(ctx, identity, queuedMsg)
+		return false
+	}
 	stale, err := s.queuedWorkflowWaitWakeIsStale(ctx, identity, queuedMsg)
 	if err != nil {
 		s.logger.Warn("failed to verify queued workflow notice", zap.Error(err))
@@ -6701,7 +6711,6 @@ func (s *Service) dispatchTakenQueuedMessageForSessionWithRequiredExecution(
 			return false
 		}
 	}
-	s.publishQueueStatusEventForIdentity(ctx, identity)
 	hasInput, inputErr := s.queuedMessageHasDispatchInput(ctx, queuedMsg)
 	if inputErr != nil {
 		s.logger.Warn("failed to inspect queued message input; retaining reservation",
@@ -6721,6 +6730,8 @@ func (s *Service) dispatchTakenQueuedMessageForSessionWithRequiredExecution(
 			zap.String("queue_id", queuedMsg.ID))
 		if queuedMsg.IsDurableLifecycle() {
 			s.acknowledgeLifecycleQueueEntry(ctx, identity.SessionID, queuedMsg)
+		} else {
+			s.publishQueueStatusEventForIdentity(ctx, identity)
 		}
 		return false
 	}
@@ -6736,6 +6747,9 @@ func (s *Service) dispatchTakenQueuedMessageForSessionWithRequiredExecution(
 	if reservation != nil {
 		reservation.requiredExecutionID = requiredExecutionID
 	}
+	// Publish after the reservation so a synchronous subscriber never sees an
+	// empty queue on a session that is about to start this prompt.
+	s.publishQueueStatusEventForIdentity(ctx, identity)
 	if s.agentManager != nil && s.agentManager.IsPassthroughSession(ctx, identity.SessionID) {
 		go s.executeQueuedPassthroughMessageWithReservation(identity, queuedMsg, reservation)
 		return true
@@ -6854,6 +6868,9 @@ func (s *Service) autoStartPassthroughPrompt(
 	session *models.TaskSession,
 	stepName, prompt string,
 ) error {
+	if err := s.authorizeTaskPrompt(ctx, taskID, session.ID); err != nil {
+		return err
+	}
 	// Direct PTY delivery bypasses PromptTask. Stamp the turn before stdin can
 	// trigger readiness so a fast completion belongs to this workflow entry.
 	turnID, created, _, err := s.startTurnForSessionWithOwnershipChecked(ctx, session.ID, false, nil)
@@ -7084,6 +7101,10 @@ func (s *Service) autoStartStepPromptWithPromptContext(
 	handoffOnce *stepHandoffOnce,
 	promptReferenceContext string,
 ) error {
+	// A denied prompt must leave the queued handoff and step handoff unclaimed.
+	if err := s.authorizeTaskPrompt(ctx, taskID, session.ID); err != nil {
+		return err
+	}
 	state, actionable, err := s.prepareAutoStartStepPrompt(
 		ctx, taskID, session, step, prompt, planMode, shouldQueueIfBusy, handoffOnce, promptReferenceContext,
 	)
@@ -7593,7 +7614,7 @@ func (s *Service) fallbackFreshLaunchOnMissingExecution(
 	return s.fallbackFreshLaunchOnMissingExecutionWithLifecycleOwnership(
 		ctx, taskID, sessionID, prompt, promptAlreadyComposed, retryPrompt, planMode,
 		promptReferenceContext, initialCreatePromptPassthrough, takenMsg, attachments,
-		references, promptReferencesPrepared, false,
+		references, promptReferencesPrepared, false, false,
 	)
 }
 
@@ -7610,6 +7631,7 @@ func (s *Service) fallbackFreshLaunchOnMissingExecutionWithLifecycleOwnership(
 	references []v1.EntityReference,
 	promptReferencesPrepared bool,
 	lifecycleLockHeld bool,
+	continuesConversation bool,
 ) error {
 	requeue := func() {
 		if restoreAutoStartStepPromptHandoff(ctx) {
@@ -7628,17 +7650,19 @@ func (s *Service) fallbackFreshLaunchOnMissingExecutionWithLifecycleOwnership(
 
 	var launchErr error
 	launchCtx := withWorkflowRequiredSessionState(ctx, models.TaskSessionStateCreated)
+	launchOptions := s.handoffLaunchOptions(ctx, takenMsg, lifecycleLockHeld)
+	launchOptions.continuesConversation = continuesConversation
 	if promptAlreadyComposed {
 		_, launchErr = s.startCreatedSessionWithComposedPromptAndLifecycleOwnership(
 			launchCtx, taskID, sessionID, fresh.AgentProfileID,
 			prompt, retryPrompt, promptReferenceContext,
 			true, planMode, true, initialCreatePromptPassthrough, attachments, references,
-			promptReferencesPrepared, s.handoffLaunchOptions(ctx, takenMsg, lifecycleLockHeld),
+			promptReferencesPrepared, launchOptions,
 		)
 	} else {
 		_, launchErr = s.startCreatedSession(
 			launchCtx, taskID, sessionID, fresh.AgentProfileID,
-			prompt, true, planMode, true, attachments, references, promptReferenceContext, s.handoffLaunchOptions(ctx, takenMsg, lifecycleLockHeld),
+			prompt, true, planMode, true, attachments, references, promptReferenceContext, launchOptions,
 		)
 	}
 	if launchErr != nil {

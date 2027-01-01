@@ -9,7 +9,11 @@ import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { Input } from "@kandev/ui/input";
 import { Textarea } from "@kandev/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
-import { IconCheck, IconFolder, IconLock, IconTrash, IconX } from "@tabler/icons-react";
+import { IconCheck, IconLock, IconTrash, IconX } from "@tabler/icons-react";
+import {
+  settingsActionClassName,
+  settingsControlClassName,
+} from "@/components/settings/settings-control";
 import { SettingsField } from "@/components/settings/settings-field";
 import { useAgentProfileOptions } from "@/components/task-create-dialog-options";
 import { AgentSelector } from "@/components/task-create-dialog-selectors";
@@ -46,45 +50,47 @@ export function RepositoriesField({
       label={t("executors:environmentSetupRepositories")}
       labelProps={{ htmlFor: "environment-setup-repositories" }}
     >
-      <SetupMultiSelect
-        id="environment-setup-repositories"
-        ariaLabel={t("executors:environmentSetupRepositories")}
-        options={repositories.map(({ id, name }) => ({ value: id, label: name }))}
-        selected={Object.keys(selected)}
-        onToggle={(id, checked) => {
-          const repository = repositories.find((item) => item.id === id);
-          if (repository) onToggle(repository, checked);
-        }}
-        placeholder={t(
-          repositories.length > 0 ? "executors:environmentSetupSelectRepositories" : emptyKey,
-        )}
-        searchPlaceholder={t("task:searchRepositories")}
-        emptyMessage={t("task:noRepositoriesFound")}
-        disabled={repositories.length === 0}
-        testId="environment-setup-repository-select"
-        optionTestIdPrefix="environment-setup-repository"
-      />
-      {chosen.map((repository) => (
-        <div
-          key={repository.id}
-          className="flex min-w-0 items-center gap-2 text-xs"
-          data-testid="environment-setup-selected-repository"
-        >
-          <IconFolder className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate font-medium">{repository.name}</span>
-          <Input
-            value={selected[repository.id]}
-            onChange={(event) => onBranchChange(repository.id, event.target.value)}
-            aria-label={t("executors:environmentSetupBranchFor", { name: repository.name })}
-            className="w-36 font-mono sm:w-48"
-            data-testid={`environment-setup-branch-${repository.id}`}
-          />
-          <RemoveButton
-            label={t("executors:environmentSetupRemoveRepository", { name: repository.name })}
-            onRemove={() => onToggle(repository, false)}
-          />
-        </div>
-      ))}
+      <div className="divide-y divide-border/70 rounded-md border border-input">
+        {chosen.map((repository) => (
+          <div
+            key={repository.id}
+            className="flex min-w-0 items-center gap-2 py-1 pl-3 pr-1"
+            data-testid="environment-setup-selected-repository"
+          >
+            <span className="min-w-0 flex-1 truncate text-sm md:text-xs">{repository.name}</span>
+            <Input
+              value={selected[repository.id]}
+              onChange={(event) => onBranchChange(repository.id, event.target.value)}
+              aria-label={t("executors:environmentSetupBranchFor", { name: repository.name })}
+              className={settingsControlClassName("w-32 font-mono sm:w-44")}
+              data-testid={`environment-setup-branch-${repository.id}`}
+            />
+            <RemoveButton
+              label={t("executors:environmentSetupRemoveRepository", { name: repository.name })}
+              onRemove={() => onToggle(repository, false)}
+            />
+          </div>
+        ))}
+        <SetupMultiSelect
+          id="environment-setup-repositories"
+          ariaLabel={t("executors:environmentSetupRepositories")}
+          options={repositories.map(({ id, name }) => ({ value: id, label: name }))}
+          selected={Object.keys(selected)}
+          onToggle={(id, checked) => {
+            const repository = repositories.find((item) => item.id === id);
+            if (repository) onToggle(repository, checked);
+          }}
+          addLabel={t(
+            repositories.length > 0 ? "executors:environmentSetupAddRepository" : emptyKey,
+          )}
+          searchPlaceholder={t("task:searchRepositories")}
+          emptyMessage={t("task:noRepositoriesFound")}
+          disabled={repositories.length === 0}
+          triggerClassName="w-full justify-start px-3"
+          testId="environment-setup-repository-select"
+          optionTestIdPrefix="environment-setup-repository"
+        />
+      </div>
     </SettingsField>
   );
 }
@@ -147,17 +153,12 @@ export function useSetupAgentOptions(options: AgentOptions): SelectorOption[] {
   const selectorOptions = useAgentProfileOptions(options);
   return selectorOptions.map((option) => {
     const workflows = options.find(({ id }) => id === option.value)?.workflowNames ?? [];
-    if (workflows.length === 0) return option;
     return {
       ...option,
-      renderLabel: () => (
-        <span className="flex min-w-0 flex-1 flex-col">
-          {option.renderLabel()}
-          <span className="truncate text-[11px] text-muted-foreground">
-            {t("executors:environmentSetupFromWorkflow", { workflows: workflows.join(", ") })}
-          </span>
-        </span>
-      ),
+      group:
+        workflows.length > 0
+          ? t("executors:environmentSetupUsedInWorkflows")
+          : t("executors:environmentSetupOtherAgents"),
     };
   });
 }
@@ -235,19 +236,44 @@ export function AgentsToTestField({
       labelProps={{ htmlFor: "environment-setup-test-agents" }}
       helper={t("executors:environmentSetupAgentQuotaNotice")}
     >
-      <SetupMultiSelect
-        id="environment-setup-test-agents"
-        ariaLabel={t("executors:environmentSetupAgentsToTest")}
-        options={options}
-        selected={selected}
-        onToggle={onToggle}
-        placeholder={t("executors:environmentSetupSelectAgentsToTest")}
-        searchPlaceholder={t("task:searchAgents")}
-        emptyMessage={t("task:noAgentFound")}
-        disabled={options.length === 0}
-        testId="environment-setup-agents-to-test"
-        optionTestIdPrefix="environment-setup-test-agent"
-      />
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+        {options
+          .filter(({ value }) => selected.includes(value))
+          .map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className={controlSizingClassName(
+                "standard",
+                "inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md border border-input bg-muted/40 px-2 text-xs hover:bg-muted",
+              )}
+              aria-label={t("executors:environmentSetupRemoveRepository", { name: option.label })}
+              onClick={() => onToggle(option.value, false)}
+              data-testid={`environment-setup-chosen-agent-${option.value}`}
+            >
+              <span className="truncate">{option.label}</span>
+              <IconX className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </button>
+          ))}
+        <SetupMultiSelect
+          id="environment-setup-test-agents"
+          ariaLabel={t("executors:environmentSetupAgentsToTest")}
+          options={options}
+          groups={[
+            t("executors:environmentSetupUsedInWorkflows"),
+            t("executors:environmentSetupOtherAgents"),
+          ]}
+          selected={selected}
+          onToggle={onToggle}
+          addLabel={t("executors:addAgent")}
+          searchPlaceholder={t("task:searchAgents")}
+          emptyMessage={t("task:noAgentFound")}
+          disabled={options.length === 0}
+          triggerClassName="px-2"
+          testId="environment-setup-agents-to-test"
+          optionTestIdPrefix="environment-setup-test-agent"
+        />
+      </div>
       {problems.map((option) => (
         <AgentCredentialLine
           key={option.value}
@@ -349,16 +375,15 @@ export function ActiveSetupRunNotice({
       </p>
       <p className="text-muted-foreground">{t("executors:environmentSetupActiveRunHint")}</p>
       <div className="flex flex-wrap gap-2">
-        <Button asChild size="sm" variant="outline" className="cursor-pointer max-md:min-h-11">
+        <Button asChild variant="outline" className={settingsActionClassName("cursor-pointer")}>
           <Link href={linkToTask(activeRun.task_id)}>
             {t("executors:environmentSetupOpenActiveTask")}
           </Link>
         </Button>
         <Button
           type="button"
-          size="sm"
           variant="outline"
-          className="cursor-pointer max-md:min-h-11"
+          className={settingsActionClassName("cursor-pointer")}
           disabled={submitting}
           onClick={onCancelRun}
         >
@@ -368,9 +393,8 @@ export function ActiveSetupRunNotice({
         {!confirmReplace && (
           <Button
             type="button"
-            size="sm"
             variant="outline"
-            className="cursor-pointer max-md:min-h-11"
+            className={settingsActionClassName("cursor-pointer")}
             onClick={onConfirmReplace}
           >
             {t("executors:environmentSetupReplaceActiveRun")}
@@ -425,11 +449,11 @@ export function StartSetupDialogFooter({
 }) {
   const { t } = useTranslation();
   return (
-    <DialogFooter className="border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <DialogFooter className="border-t px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <Button
         type="button"
         variant="outline"
-        className="cursor-pointer max-md:min-h-11"
+        className={settingsActionClassName("cursor-pointer max-md:hidden")}
         onClick={onCancel}
         disabled={submitting}
       >
@@ -437,7 +461,7 @@ export function StartSetupDialogFooter({
       </Button>
       <Button
         type="button"
-        className="cursor-pointer max-md:min-h-11"
+        className={settingsActionClassName("cursor-pointer max-md:h-12 max-md:w-full")}
         onClick={onStart}
         disabled={!canSubmit}
         data-testid="environment-setup-start-submit"

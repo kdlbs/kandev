@@ -9,6 +9,8 @@ export type PrepareStepInfo = {
   mcpServerId?: string;
   mcpProvider?: string;
   failureCode?: string;
+  environmentSetupKind?: string;
+  environmentSetupRepositoryId?: string;
   command?: string;
   status: string;
   output?: string;

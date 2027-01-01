@@ -505,7 +505,7 @@ func (s *Service) prepareLaunchRequest(
 		return nil, "", err
 	}
 	if intent != IntentRestoreWorkspace {
-		if err := s.authorizeTaskPrompt(ctx, req.TaskID); err != nil {
+		if err := s.authorizeTaskPrompt(ctx, req.TaskID, req.SessionID); err != nil {
 			return nil, "", err
 		}
 	}

@@ -29,19 +29,23 @@ export async function saveSpriteResources(
     await page.goto(`/settings/executors/${encodeURIComponent(profile.id)}`);
     const card = page.getByTestId("sprite-resources-card");
     await expect(card.getByRole("combobox", { name: "CPU" })).toHaveText("4 vCPU");
-    await expect(card.getByRole("combobox", { name: "Memory" })).toHaveText("Sprites default");
+    await expect(card.getByRole("combobox", { name: "Memory" })).toHaveText("Default memory");
 
     await card.getByRole("combobox", { name: "Memory" }).click();
     await page.getByRole("option", { name: "32 GB" }).click();
-    await card.getByRole("radio", { name: /^Suspend/ }).click();
-    await expect(card.getByRole("status")).toContainText("stop instead of suspending");
+    await card.getByRole("combobox", { name: "When idle" }).click();
+    await page.getByRole("option", { name: "Suspend" }).click();
+    const suspendWarning = card
+      .getByRole("status")
+      .filter({ hasText: "stop instead of suspending" });
+    await expect(suspendWarning).toContainText("stop instead of suspending");
     await card.getByRole("combobox", { name: "Memory" }).click();
     await page.getByRole("option", { name: "16 GB" }).click();
-    await expect(card.getByRole("status")).toHaveCount(0);
+    await expect(suspendWarning).toHaveCount(0);
     await card.getByRole("combobox", { name: "Idle after" }).click();
     await page.getByRole("option", { name: "5 minutes", exact: true }).click();
     await card.getByRole("combobox", { name: "CPU" }).click();
-    await page.getByRole("option", { name: "Sprites default" }).click();
+    await page.getByRole("option", { name: "Default CPU" }).click();
 
     await card.scrollIntoViewIfNeeded();
     await assertNoDocumentHorizontalOverflow(page, `sprite-resources-${suffix}`);
@@ -71,8 +75,10 @@ export async function saveSpriteResources(
 
     await page.reload();
     await expect(card.getByRole("combobox", { name: "Memory" })).toHaveText("16 GB");
-    await expect(card.getByRole("radio", { name: /^Suspend/ })).toBeChecked();
-    await card.getByRole("radio", { name: /^Keep running/ }).click();
+    await expect(card.getByRole("combobox", { name: "When idle" })).toHaveText("Suspend");
+    await card.getByRole("combobox", { name: "When idle" }).click();
+    await page.getByRole("option", { name: "Keep running" }).click();
+    await expect(card.getByRole("combobox", { name: "When idle" })).toHaveText("Keep running");
     await expect(card.getByRole("combobox", { name: "Idle after" })).toHaveCount(0);
 
     await card.getByRole("radio", { name: /^Sprites 1/ }).click();

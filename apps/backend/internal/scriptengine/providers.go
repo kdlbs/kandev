@@ -234,8 +234,21 @@ func agentctlProvider(agentctlPort int, workspacePath, binaryPath, startCommand 
 		startScript := ""
 		if startCommand != "" {
 			startScript = fmt.Sprintf(
-				"nohup %s --port %s --workdir %s > /tmp/agentctl.log 2>&1 &\nsleep 1",
-				shellQuote(startCommand), portStr, shellQuote(workspacePath),
+				"health_url='http://127.0.0.1:%s/health'\n"+
+					"if ! (command -v curl >/dev/null 2>&1 && curl -fsS --connect-timeout 1 --max-time 1 \"$health_url\" >/dev/null 2>&1); then\n"+
+					"  nohup %s --port %s --workdir %s > /tmp/agentctl.log 2>&1 &\n"+
+					"  agentctl_pid=$!\n"+
+					"  if command -v curl >/dev/null 2>&1; then\n"+
+					"    attempt=0\n"+
+					"    while [ \"$attempt\" -lt 50 ]; do\n"+
+					"      if curl -fsS --connect-timeout 1 --max-time 1 \"$health_url\" >/dev/null 2>&1; then break; fi\n"+
+					"      if ! kill -0 \"$agentctl_pid\" 2>/dev/null; then cat /tmp/agentctl.log >&2; exit 1; fi\n"+
+					"      attempt=$((attempt + 1))\nsleep 0.1\n"+
+					"    done\n"+
+					"  fi\n"+
+					"  if ! kill -0 \"$agentctl_pid\" 2>/dev/null; then cat /tmp/agentctl.log >&2; exit 1; fi\n"+
+					"fi",
+				portStr, shellQuote(startCommand), portStr, shellQuote(workspacePath),
 			)
 		}
 		return map[string]string{
@@ -339,19 +352,36 @@ func repoNameFromPath(repoPath string) string {
 // AgentInstallProvider returns a placeholder with combined install scripts for multiple agents.
 func AgentInstallProvider(installScripts []string) PlaceholderProvider {
 	return func() map[string]string {
-		seen := map[string]bool{}
-		var lines []string
-		for _, s := range installScripts {
-			s = strings.TrimSpace(s)
-			if s != "" && !seen[s] {
-				seen[s] = true
-				lines = append(lines, s)
-			}
+		script := strings.Join(uniqueInstallScripts(installScripts), "\n")
+		if script != "" {
+			script = "(\ncd \"$HOME\" || exit\n" + script + "\n)"
 		}
-		return map[string]string{
-			"kandev.agents.install": strings.Join(lines, "\n"),
+		return map[string]string{"kandev.agents.install": script}
+	}
+}
+
+func PowerShellAgentInstallProvider(installScripts []string) PlaceholderProvider {
+	return func() map[string]string {
+		script := strings.Join(uniqueInstallScripts(installScripts), "\n")
+		if script != "" {
+			script = "$__kInstallLocation = Get-Location\ntry {\n  Set-Location -LiteralPath $HOME\n" + script +
+				"\n} finally {\n  Set-Location -LiteralPath $__kInstallLocation\n}"
+		}
+		return map[string]string{"kandev.agents.install": script}
+	}
+}
+
+func uniqueInstallScripts(installScripts []string) []string {
+	seen := map[string]bool{}
+	var lines []string
+	for _, script := range installScripts {
+		script = strings.TrimSpace(script)
+		if script != "" && !seen[script] {
+			seen[script] = true
+			lines = append(lines, script)
 		}
 	}
+	return lines
 }
 
 // shellSingleQuote escapes embedded single quotes for use INSIDE an existing

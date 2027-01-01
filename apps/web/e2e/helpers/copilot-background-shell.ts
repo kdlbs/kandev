@@ -90,7 +90,18 @@ export function registerCopilotBackgroundShellTest() {
       else await testPage.keyboard.press("Escape");
       await expect(testPage.getByTestId("background-work-summary-list")).toHaveCount(0);
 
+      // Leave the desktop popover open so the job fails while it holds focus.
+      if (!isMobile) {
+        await chip.click();
+        await expect(testPage.getByTestId("background-work-summary-list")).toBeVisible();
+      }
       fs.writeFileSync(releasePath, "release");
+      if (!isMobile) {
+        await expect(testPage.getByTestId("background-work-summary-list")).toHaveCount(0, {
+          timeout: 30_000,
+        });
+        await expect(chat.locator(".tiptap.ProseMirror")).toBeFocused();
+      }
       await expect(
         chat.getByText("The remote check failed with exit code 3.", { exact: true }),
       ).toBeVisible();
@@ -111,9 +122,12 @@ export function registerCopilotBackgroundShellTest() {
       });
       await session.waitForChatIdle({ timeout: 30_000 });
       await expect(notice).toHaveCount(0);
-      await expect(chip).toHaveCount(1);
-      await expect(chip).toHaveAccessibleName("1 failed");
+      await expect(chip).toHaveCount(0);
       await expect(testPage.getByTestId("background-work-summary-list")).toHaveCount(0);
+      await prCapture.screenshot(`${isMobile ? "phone" : "desktop"}-failed-job-no-chip`, {
+        caption:
+          "After the job fails, the chat card keeps the result and the composer has no chip.",
+      });
       expect((await apiClient.listSessionTurns(sessionId)).turns).toHaveLength(1);
     } finally {
       fs.writeFileSync(releasePath, "release");

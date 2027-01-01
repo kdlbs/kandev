@@ -25,11 +25,9 @@ export function workloadStateLabelKey(state: RunState): string {
 
 /**
  * Badge styling for a run state. Only verified-live states use the primary
- * treatment; unknown activity stays visually distinct from running, and a
- * failure is destructive.
+ * treatment; historical outcomes stay neutral.
  */
-export function workloadStateBadgeVariant(state: RunState): "default" | "destructive" | "outline" {
-  if (state === "failed") return "destructive";
+export function workloadStateBadgeVariant(state: RunState): "default" | "outline" {
   if (state === "running" || state === "waiting") return "default";
   return "outline";
 }
@@ -116,4 +114,19 @@ export function workloadOutputUnavailableKey(workload: WorkloadRunObservation): 
 export function workloadExitStatusKey(workload: WorkloadRunObservation): string | null {
   if (workload.exit_code === undefined || workload.exit_code === null) return null;
   return "task:backgroundExitStatus";
+}
+
+/** Use a failed job's nonzero exit code as its history-row label. */
+export function workloadRowStatusLabelKey(
+  workload: Pick<WorkloadRunObservation, "state" | "exit_code">,
+): string {
+  if (
+    workload.state === "failed" &&
+    workload.exit_code !== undefined &&
+    workload.exit_code !== null &&
+    workload.exit_code !== 0
+  ) {
+    return "task:backgroundExitStatus";
+  }
+  return workloadStateLabelKey(workload.state);
 }

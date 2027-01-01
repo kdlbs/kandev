@@ -135,7 +135,7 @@ describe("TaskItem phone context", () => {
     expect(screen.queryByTestId(RUNNING_ICON_TEST_ID)).toBeNull();
   });
 
-  it("shows generating activity ahead of parked background work", () => {
+  it("keeps running in the leading accessible spinner and omits the duplicate context label", () => {
     usePhoneViewport();
     renderTaskItem({
       taskId: PHONE_TASK_ID,
@@ -146,9 +146,16 @@ describe("TaskItem phone context", () => {
       workflowStepTitle: PHONE_WORKFLOW_STEP_TITLE,
     });
 
-    const status = screen.getByTestId(MOBILE_TASK_ACTIVITY_TEST_ID);
-    expect(status.textContent).toMatch(/in progress/i);
-    expect(status.querySelector(".animate-spin")).not.toBeNull();
+    expect(screen.getByTestId(`mobile-task-context-${PHONE_TASK_ID}`).textContent).toBe(
+      PHONE_WORKFLOW_STEP_TITLE,
+    );
+    expect(screen.queryByTestId(MOBILE_TASK_ACTIVITY_TEST_ID)).toBeNull();
+    expect(screen.queryByText(/in progress/i)).toBeNull();
+    expect(screen.queryByText("Idle")).toBeNull();
+    const spinner = screen.getByTestId(RUNNING_ICON_TEST_ID);
+    expect(spinner.className).toContain("text-green-500");
+    expect(spinner.parentElement?.getAttribute("role")).toBe("img");
+    expect(spinner.parentElement?.getAttribute("aria-label")).toMatch(/in progress/i);
   });
 });
 

@@ -3,6 +3,7 @@ import {
   normalizeWorkflowProfileSessionStartPolicy,
   type WorkflowStep,
 } from "@/lib/types/http";
+import { canEnableEarlyStop } from "./workflow-step-rules";
 
 function baseStepUpdatePayload(step: WorkflowStep): Partial<WorkflowStep> {
   return {
@@ -42,6 +43,7 @@ function behaviorStepUpdatePayload(step: WorkflowStep): Partial<WorkflowStep> {
     session_target: step.session_target ?? null,
     complete_task_on_enter: step.complete_task_on_enter ?? false,
     completion_conditions: step.completion_conditions ?? null,
+    early_stop: canEnableEarlyStop(step) ? (step.early_stop ?? null) : null,
     auto_advance_requires_signal: step.auto_advance_requires_signal ?? false,
     cancel_triggers_turn_complete: step.cancel_triggers_turn_complete ?? false,
     wip_limit: step.wip_limit ?? 0,

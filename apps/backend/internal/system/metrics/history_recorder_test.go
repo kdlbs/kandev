@@ -108,6 +108,34 @@ func TestHistoryRecorderSendsActualSamplingInterval(t *testing.T) {
 	}
 }
 
+func TestHistoryRecorderReportsSpacingOfRetainedSamples(t *testing.T) {
+	start := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	cpu := 0.5
+	recorder := historyTestRecorder(start)
+	record := func(at time.Time, interval float64) {
+		recorder.now = func() time.Time { return at }
+		recorder.RecordSession("session-1", "exec-1", at, ResourceTotals{CPUCores: &cpu}, interval)
+	}
+	expect := func(want float64) {
+		t.Helper()
+		history, ok := recorder.SessionHistory("session-1")
+		if !ok || history.IntervalSeconds != want {
+			t.Fatalf("interval = %v, %v; want %v", history.IntervalSeconds, ok, want)
+		}
+	}
+
+	record(start, 2)
+	expect(HistorySlotSeconds)
+
+	slow := start.Add(30 * time.Second)
+	record(slow, 30)
+	record(slow.Add(2*time.Second), 2)
+	expect(30)
+
+	record(slow.Add(HistoryRetention), 2)
+	expect(HistorySlotSeconds)
+}
+
 func BenchmarkRecorder(b *testing.B) {
 	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	recorder := historyTestRecorder(now)

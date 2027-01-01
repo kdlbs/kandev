@@ -569,6 +569,48 @@ func TestApplySyncedWorkflows_ClearsRemovedCompletionConditions(t *testing.T) {
 	assert.Empty(t, repeat.Warnings)
 }
 
+func TestApplySyncedWorkflows_ClearsRemovedEarlyStopPolicy(t *testing.T) {
+	svc, _, _ := setupSyncService(t)
+	ctx := context.Background()
+	definition := func(withPolicy bool) *models.WorkflowExport {
+		step := models.StepPortable{
+			Name: "Implement", Position: 0, Color: "#aabbcc", IsStartStep: true,
+			AutoAdvanceRequiresSignal: true,
+			Events:                    models.StepEvents{OnTurnComplete: []models.OnTurnCompleteAction{{Type: models.OnTurnCompleteMoveToNext}}},
+		}
+		if withPolicy {
+			step.EarlyStop = &models.EarlyStopPolicy{MaxContinues: 4, Then: models.EarlyStopThenInitialAgent}
+		}
+		return &models.WorkflowExport{
+			Version: models.EarlyStopExportVersion, Type: models.ExportType,
+			Workflows: []models.WorkflowPortable{{Name: "Autonomous Flow", Steps: []models.StepPortable{
+				step, {Name: "Done", Position: 1, Color: "#00ff00"},
+			}}},
+		}
+	}
+	files := func(withPolicy bool) []SyncFileExport {
+		return []SyncFileExport{{Path: "flows/autonomous.yml", Export: definition(withPolicy)}}
+	}
+
+	created, err := svc.ApplySyncedWorkflows(ctx, "ws-1", files(true))
+	require.NoError(t, err)
+	require.Equal(t, []string{"Autonomous Flow"}, created.Created)
+	steps, err := svc.ListStepsByWorkflow(ctx, "imported-Autonomous Flow")
+	require.NoError(t, err)
+	require.Equal(t, &models.EarlyStopPolicy{MaxContinues: 4, Then: models.EarlyStopThenInitialAgent}, steps[0].EarlyStop)
+
+	removed, err := svc.ApplySyncedWorkflows(ctx, "ws-1", files(false))
+	require.NoError(t, err)
+	require.Equal(t, []string{"Autonomous Flow"}, removed.Updated)
+	steps, err = svc.ListStepsByWorkflow(ctx, "imported-Autonomous Flow")
+	require.NoError(t, err)
+	require.Nil(t, steps[0].EarlyStop)
+
+	repeat, err := svc.ApplySyncedWorkflows(ctx, "ws-1", files(false))
+	require.NoError(t, err)
+	require.Empty(t, repeat.Updated)
+}
+
 func TestEnsureWorkflowMutable(t *testing.T) {
 	svc, provider, _ := setupSyncService(t)
 	ctx := context.Background()

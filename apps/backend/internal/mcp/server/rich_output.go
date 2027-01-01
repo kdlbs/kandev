@@ -84,6 +84,9 @@ func (s *Server) showRichOutputHandler() server.ToolHandlerFunc {
 				return mcplib.NewToolResultError(err.Error()), nil
 			}
 		}
+		if missing := s.richOutputMissingFileError(req.GetArguments()); missing != "" {
+			return mcplib.NewToolResultError(missing), nil
+		}
 		snapshot, err := s.resolveRichOutputCSV(ctx, req.GetArguments())
 		if err != nil {
 			return mcplib.NewToolResultError(err.Error()), nil
@@ -106,8 +109,7 @@ func (s *Server) showRichOutputHandler() server.ToolHandlerFunc {
 				return mcplib.NewToolResultError("Publication unconfirmed. Check chat history before retrying."), nil
 			}
 		}
-		warning := s.richOutputMissingFileWarning(req.GetArguments(), !enabled && snapshot != nil)
-		return appendRichOutputWarning(result, warning), nil
+		return result, nil
 	}
 }
 

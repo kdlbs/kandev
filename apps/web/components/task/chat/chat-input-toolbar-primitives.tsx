@@ -24,6 +24,7 @@ import type { PluginPresentation } from "@/lib/plugins/types";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
 import { useComposerActivity } from "./composer-disclosure";
+import { SendOptionsMenu, useSendOptionsMenu, type SendNowOption } from "./send-options-menu";
 
 type SubmitButtonProps = {
   standardPhone?: boolean;
@@ -42,6 +43,8 @@ type SubmitButtonProps = {
   planModeEnabled: boolean;
   onCancel: () => void | Promise<void>;
   onSubmit: () => void;
+  /** Adds the menu that can also replace the running turn. */
+  sendNow?: SendNowOption;
   submitShortcut: (typeof SHORTCUTS)[keyof typeof SHORTCUTS];
   presentation?: PluginPresentation;
 };
@@ -57,6 +60,7 @@ type SendSubmitButtonProps = Pick<
   | "isSending"
   | "planModeEnabled"
   | "onSubmit"
+  | "sendNow"
   | "onRefusedSubmit"
   | "submitShortcut"
 > & {
@@ -101,6 +105,15 @@ function submitControlProps(
   return { disabled: isDisabled, "aria-label": name, onClick: onSubmit };
 }
 
+function SubmitIcon({
+  isSending,
+  planModeEnabled,
+}: Pick<SubmitButtonProps, "isSending" | "planModeEnabled">) {
+  if (isSending) return <GridSpinner className="text-primary-foreground" />;
+  if (planModeEnabled) return <IconFileTextSpark className="h-4 w-4" />;
+  return <IconArrowUp className="h-4 w-4" />;
+}
+
 function SendSubmitButton({
   isAgentBusy,
   sessionId,
@@ -110,6 +123,7 @@ function SendSubmitButton({
   isSending,
   planModeEnabled,
   onSubmit,
+  sendNow,
   onRefusedSubmit,
   submitShortcut,
   presentation = "desktop",
@@ -117,12 +131,14 @@ function SendSubmitButton({
 }: SendSubmitButtonProps) {
   const { t } = useTranslation();
   const name = mobileSubmitName(presentation, isAgentBusy, planModeEnabled);
-  const control = submitControlProps(isDisabled, name, onSubmit, onRefusedSubmit);
+  const menu = useSendOptionsMenu(Boolean(sendNow) && !isDisabled);
+  const { onClick, ...control } = submitControlProps(isDisabled, name, onSubmit, onRefusedSubmit);
   return (
     <KeyboardShortcutTooltip
       shortcut={submitShortcut}
       description={tooltipDescription}
       enabled={presentation !== "mobile" && (!isDisabled || !!tooltipDescription)}
+      suppressed={menu.replacesTooltip}
     >
       <span
         className="relative inline-flex"
@@ -141,12 +157,14 @@ function SendSubmitButton({
             "aria-disabled:cursor-not-allowed aria-disabled:opacity-45",
           )}
           {...control}
+          {...menu.triggerProps}
+          onClick={() => {
+            if (!menu.consumePendingClick()) onClick();
+          }}
           onMouseDown={(e) => e.preventDefault()}
           data-testid="submit-message-button"
         >
-          {isSending && <GridSpinner className="text-primary-foreground" />}
-          {!isSending && planModeEnabled && <IconFileTextSpark className="h-4 w-4" />}
-          {!isSending && !planModeEnabled && <IconArrowUp className="h-4 w-4" />}
+          <SubmitIcon isSending={isSending} planModeEnabled={planModeEnabled} />
         </Button>
         <ChatSubmitPluginDecoration
           sessionId={sessionId}
@@ -158,6 +176,14 @@ function SendSubmitButton({
           isDisabled={isDisabled}
           planModeEnabled={planModeEnabled}
         />
+        {sendNow && (
+          <SendOptionsMenu
+            menu={menu}
+            sendNow={sendNow}
+            submitShortcut={submitShortcut}
+            onSubmit={onSubmit}
+          />
+        )}
       </span>
     </KeyboardShortcutTooltip>
   );
@@ -177,6 +203,7 @@ export function SubmitButton({
   planModeEnabled,
   onCancel,
   onSubmit,
+  sendNow,
   onRefusedSubmit,
   submitShortcut,
   presentation = "desktop",
@@ -251,6 +278,7 @@ export function SubmitButton({
           isSending={isSending}
           planModeEnabled={planModeEnabled}
           onSubmit={onSubmit}
+          sendNow={sendNow}
           onRefusedSubmit={onRefusedSubmit}
           submitShortcut={submitShortcut}
           presentation={presentation}

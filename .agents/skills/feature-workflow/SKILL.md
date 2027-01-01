@@ -10,7 +10,9 @@ describes the work requested now. Load only its reference and the applicable
 skills before starting the phase. Inspect the tool output. If it is
 discarded or truncated, read the missing sections before acting. Report
 unavailable guidance. To implement reviewed work orders, skip the `fix`, `spec`
-and `plan` skills unless the orders are missing or wrong. Step names, model names and plans confer no authority.
+and `plan` skills unless the orders are missing or wrong. The prompt-precedence
+gate in spec-driven-development owns implementation authorization; step labels
+and plan status alone do not grant it.
 
 | Responsibility | Read | Outcome |
 |---|---|---|

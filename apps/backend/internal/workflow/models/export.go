@@ -18,6 +18,7 @@ const (
 	ExportVersion                     = 2
 	ProfileOptionsExportVersion       = 3
 	CompletionConditionsExportVersion = 4
+	EarlyStopExportVersion            = 6
 	ExportType                        = "kandev_workflow"
 )
 
@@ -155,6 +156,7 @@ type StepPortable struct {
 	CancelTriggersTurnComplete   bool                                         `json:"cancel_triggers_turn_complete" yaml:"cancel_triggers_turn_complete"`
 	CompleteTaskOnEnter          bool                                         `json:"complete_task_on_enter" yaml:"complete_task_on_enter"`
 	CompletionConditions         *CompletionConditions                        `json:"completion_conditions,omitempty" yaml:"completion_conditions,omitempty"`
+	EarlyStop                    *EarlyStopPolicy                             `json:"early_stop,omitempty" yaml:"early_stop,omitempty"`
 	WIPLimit                     int                                          `json:"wip_limit,omitempty" yaml:"wip_limit,omitempty"`
 	PullFromStepPosition         *int                                         `json:"pull_from_step_position,omitempty" yaml:"pull_from_step_position,omitempty"`
 	StageType                    StageType                                    `json:"stage_type,omitempty" yaml:"stage_type,omitempty"`
@@ -162,6 +164,8 @@ type StepPortable struct {
 	completionTaskOnEnterPresent bool                                         `json:"-" yaml:"-"`
 	completionConditionsDecoded  bool                                         `json:"-" yaml:"-"`
 	completionConditionsPresent  bool                                         `json:"-" yaml:"-"`
+	earlyStopDecoded             bool                                         `json:"-" yaml:"-"`
+	earlyStopPresent             bool                                         `json:"-" yaml:"-"`
 	SessionTarget                *WorkflowSessionTargetPortable               `json:"session_target,omitempty" yaml:"session_target,omitempty"`
 }
 
@@ -189,11 +193,14 @@ func (s *StepPortable) UnmarshalJSON(data []byte) error {
 	for field := range fields {
 		if strings.EqualFold(field, "completion_conditions") {
 			s.completionConditionsPresent = true
-			break
+		}
+		if strings.EqualFold(field, "early_stop") {
+			s.earlyStopPresent = true
 		}
 	}
 	s.completionTaskOnEnterDecoded = true
 	s.completionConditionsDecoded = true
+	s.earlyStopDecoded = true
 	return nil
 }
 
@@ -232,10 +239,13 @@ func (s *StepPortable) UnmarshalYAML(node *yaml.Node) error {
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		if node.Content[i].Value == "completion_conditions" {
 			s.completionConditionsPresent = true
-			break
+		}
+		if node.Content[i].Value == "early_stop" {
+			s.earlyStopPresent = true
 		}
 	}
 	s.completionConditionsDecoded = true
+	s.earlyStopDecoded = true
 	return nil
 }
 
@@ -244,6 +254,13 @@ func (s StepPortable) CompletionConditionsIsExplicit() bool {
 		return s.CompletionConditions != nil
 	}
 	return s.completionConditionsPresent
+}
+
+func (s StepPortable) EarlyStopIsExplicit() bool {
+	if !s.earlyStopDecoded {
+		return s.EarlyStop != nil
+	}
+	return s.earlyStopPresent
 }
 
 func (s StepPortable) completionTaskOnEnterIsExplicit() bool {
@@ -284,6 +301,9 @@ func BuildWorkflowExportWithError(workflows []*taskmodels.Workflow, stepsByWorkf
 			}
 			if step != nil && step.CompletionConditions != nil {
 				version = max(version, CompletionConditionsExportVersion)
+			}
+			if step != nil && step.EarlyStop != nil {
+				version = max(version, EarlyStopExportVersion)
 			}
 			if step != nil && step.HasOnEnterAction(OnEnterSelectAgentProfile) {
 				version = AgentRulesExportVersion
@@ -362,6 +382,7 @@ func buildWorkflowPortable(wf *taskmodels.Workflow, steps []*WorkflowStep, resol
 			CancelTriggersTurnComplete:  s.CancelTriggersTurnComplete,
 			CompleteTaskOnEnter:         s.CompleteTaskOnEnter,
 			CompletionConditions:        CloneCompletionConditions(s.CompletionConditions),
+			EarlyStop:                   CloneEarlyStopPolicy(s.EarlyStop),
 			WIPLimit:                    s.WIPLimit,
 			StageType:                   s.StageType,
 		}
@@ -409,8 +430,8 @@ func buildPortableSessionTarget(target *WorkflowSessionTarget, idToPos map[strin
 
 // Validate checks that the export data is well-formed.
 func (e *WorkflowExport) Validate() error {
-	if e.Version < LegacyExportVersion || e.Version > AgentRulesExportVersion {
-		return fmt.Errorf("unsupported export version: %d (expected 1, 2, 3, 4 or 5)", e.Version)
+	if e.Version < LegacyExportVersion || e.Version > EarlyStopExportVersion {
+		return fmt.Errorf("unsupported export version: %d (expected 1, 2, 3, 4, 5 or 6)", e.Version)
 	}
 	if e.Type != ExportType {
 		return fmt.Errorf("unsupported export type: %q (expected %q)", e.Type, ExportType)
@@ -430,6 +451,9 @@ func (e *WorkflowExport) Validate() error {
 		}
 		stepIDsByPosition := make(map[int]string, len(wf.Steps))
 		for j, step := range wf.Steps {
+			if e.Version < EarlyStopExportVersion && (step.EarlyStop != nil || step.EarlyStopIsExplicit()) {
+				return fmt.Errorf("workflow %d step %d: early_stop requires export version %d", i, j, EarlyStopExportVersion)
+			}
 			if e.Version < CompletionConditionsExportVersion && (step.CompletionConditions != nil || step.CompletionConditionsIsExplicit()) {
 				return fmt.Errorf("workflow %d step %d: completion_conditions requires export version %d", i, j, CompletionConditionsExportVersion)
 			}
@@ -481,6 +505,19 @@ func (e *WorkflowExport) Validate() error {
 			return fmt.Errorf("workflow %d: %w", i, err)
 		}
 		for j, step := range wf.Steps {
+			if step.EarlyStop != nil {
+				if err := step.EarlyStop.Validate(); err != nil {
+					return fmt.Errorf("workflow %d step %d: invalid early_stop: %w", i, j, err)
+				}
+				stepModel := &WorkflowStep{
+					Events:                    ConvertPositionToStepID(step.Events, stepIDsByPosition),
+					AutoAdvanceRequiresSignal: step.AutoAdvanceRequiresSignal,
+					CompleteTaskOnEnter:       step.CompleteTaskOnEnter,
+				}
+				if !stepModel.AutoAdvanceRequiresSignal || !stepModel.AdvancesOnTurnComplete() || stepModel.CompleteTaskOnEnter {
+					return fmt.Errorf("workflow %d step %d: early_stop requires a signal-gated step that advances on turn completion and does not complete on entry", i, j)
+				}
+			}
 			if err := validatePortableStepCompletionConditions(step, stepIDsByPosition); err != nil {
 				return fmt.Errorf("workflow %d step %d: invalid completion_conditions: %w", i, j, err)
 			}

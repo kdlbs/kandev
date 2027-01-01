@@ -13,14 +13,26 @@ const dockerCloneLine = "git clone --depth=1 --branch {{repository.branch}} {{re
 const globalCredentialUseHTTPPathKey = "credential.useHttpPath"
 
 func checkoutOptionsPrepareScript(script string, options *models.RepositoryCheckoutOptions) (string, error) {
+	return checkoutOptionsPrepareScriptWithReuse(script, options, false)
+}
+
+func checkoutOptionsPrepareScriptWithReuse(
+	script string,
+	options *models.RepositoryCheckoutOptions,
+	reuseCheckout bool,
+) (string, error) {
 	options, err := models.NormalizeRepositoryCheckoutOptions(options)
 	if err != nil {
 		return "", err
 	}
 	if options == nil || (options.DownloadMode == models.DownloadStandard && len(options.SparseDirectories) == 0) {
+		if reuseCheckout {
+			return strings.Replace(script, dockerCloneLine, dockerReuseCheckoutClone(dockerCloneLine), 1), nil
+		}
 		return script, nil
 	}
-	if script != DefaultPrepareScript("local_docker") {
+	defaultScript := DefaultPrepareScript("local_docker")
+	if script != defaultScript && script != strings.ReplaceAll(defaultScript, "{{repository.setup_script}}", "") {
 		return "", fmt.Errorf("checkout options require the built-in preparation script")
 	}
 	clone := "git clone --no-checkout --branch {{repository.branch}}"
@@ -28,13 +40,25 @@ func checkoutOptionsPrepareScript(script string, options *models.RepositoryCheck
 		clone += " --filter=blob:none"
 	}
 	clone += " -- {{repository.clone_url}} {{workspace.path}}"
-	lines := []string{
+	cloneLines := []string{
 		`checkout_log=$(mktemp)`,
 		`trap 'rm -f "$checkout_log"' EXIT`,
 		"if ! " + clone + ` 2>"$checkout_log"; then echo 'Repository clone failed. Check remote access and retry.' >&2; exit 1; fi`,
 		`if grep -qi 'filtering not recognized' "$checkout_log"; then echo 'Server does not support on-demand downloads' >&2; exit 1; fi`,
-		"cd {{workspace.path}}",
 	}
+	lines := cloneLines
+	if reuseCheckout {
+		lines = append([]string{
+			"if git -C {{workspace.path}} rev-parse --verify HEAD >/dev/null 2>&1; then",
+			"  :",
+			"elif [ -e {{workspace.path}}/.git ]; then",
+			"  echo 'Existing repository checkout is incomplete.' >&2",
+			"  exit 1",
+			"else",
+		}, lines...)
+		lines = append(lines, "fi")
+	}
+	lines = append(lines, "cd {{workspace.path}}")
 	if len(options.SparseDirectories) > 0 {
 		quoted := make([]string, 0, len(options.SparseDirectories))
 		for _, directory := range options.SparseDirectories {
@@ -44,6 +68,17 @@ func checkoutOptionsPrepareScript(script string, options *models.RepositoryCheck
 	}
 	lines = append(lines, "git read-tree -mu HEAD")
 	return strings.Replace(script, dockerCloneLine, strings.Join(lines, "\n"), 1), nil
+}
+
+func dockerReuseCheckoutClone(clone string) string {
+	return "if git -C {{workspace.path}} rev-parse --verify HEAD >/dev/null 2>&1; then\n" +
+		"  :\n" +
+		"elif [ -e {{workspace.path}}/.git ]; then\n" +
+		"  echo 'Existing repository checkout is incomplete.' >&2\n" +
+		"  exit 1\n" +
+		"else\n" +
+		"  " + clone + "\n" +
+		"fi"
 }
 
 func primaryCheckoutOptions(metadata map[string]interface{}) (*models.RepositoryCheckoutOptions, error) {

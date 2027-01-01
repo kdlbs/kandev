@@ -124,7 +124,7 @@ func (h *ExecutorProfileHandlers) httpGetDefaultScript(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"prepare_script": lifecycle.DefaultPrepareScript(executorType),
+		"prepare_script": lifecycle.DefaultPrepareScriptForShell(executorType, c.Query("shell")),
 		"cleanup_script": "",
 	})
 }

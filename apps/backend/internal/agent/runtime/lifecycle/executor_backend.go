@@ -937,6 +937,9 @@ type ExecutorCreateRequest struct {
 	// ReleaseRuntimeInventory removes this launch's provisional row after every
 	// created resource was rolled back. Implementations must use execution CAS.
 	ReleaseRuntimeInventory func(context.Context) error
+	// ReleaseKubernetesEnvironmentInventory removes only provisional task metadata
+	// after every resource created by a failed first launch was confirmed gone.
+	ReleaseKubernetesEnvironmentInventory func(context.Context) error
 	// PluginExecutor contains a host-authorized provider/profile snapshot. Secret
 	// values are transient and must never be copied to runtime metadata.
 	PluginExecutor *PluginExecutorLaunch

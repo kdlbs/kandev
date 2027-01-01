@@ -238,6 +238,7 @@ func (s *Service) syncedStepWithBindings(workflowID string, sp models.StepPortab
 	step := s.stepFromPortableWithMatcherOptions(workflowID, sp, positions, nil, "", false, true)
 	bindings.applyStep(step, sp)
 	step.CompletionConditionsSet = true
+	step.EarlyStopSet = true
 	return step
 }
 
@@ -278,6 +279,7 @@ func (s *Service) stepFromPortableForSync(workflowID string, sp models.StepPorta
 	}
 	step := s.stepFromPortableWithMatcher(workflowID, sp, posToID, matchProfile, existingProfileID)
 	step.CompletionConditionsSet = true
+	step.EarlyStopSet = true
 	return step
 }
 
@@ -403,7 +405,15 @@ func stepMatchesDefinition(existing, desired *models.WorkflowStep) bool {
 		existing.CancelTriggersTurnComplete == desired.CancelTriggersTurnComplete &&
 		existing.CompleteTaskOnEnter == desired.CompleteTaskOnEnter &&
 		completionConditionsEqual(existing.CompletionConditions, desired.CompletionConditions) &&
+		earlyStopEqual(existing.EarlyStop, desired.EarlyStop) &&
 		eventsEqual(existing.Events, desired.Events)
+}
+
+func earlyStopEqual(a, b *models.EarlyStopPolicy) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 func completionConditionsEqual(a, b *models.CompletionConditions) bool {

@@ -6,6 +6,7 @@ import type {
   EnvironmentSetupRun,
   StartEnvironmentSetupRunRequest,
 } from "@/lib/api/domains/environment-setup-api";
+import type { EnvironmentScriptTarget } from "@/lib/settings/environment-script-link";
 import { StartSetupDialog } from "./start-setup-dialog";
 import { SetupScriptEditor } from "./setup-script-editor";
 
@@ -15,6 +16,8 @@ export function SetupSectionDialogs({
   editorOpen,
   onEditorOpenChange,
   editorInitial,
+  editorTarget,
+  missingRepositoryScript,
   profileId,
   profileName,
   isSSH,
@@ -28,6 +31,8 @@ export function SetupSectionDialogs({
   editorOpen: boolean;
   onEditorOpenChange: (open: boolean) => void;
   editorInitial: EnvironmentSetupRevision | null;
+  editorTarget?: EnvironmentScriptTarget;
+  missingRepositoryScript?: boolean;
   profileId: string;
   profileName: string;
   isSSH: boolean;
@@ -52,6 +57,8 @@ export function SetupSectionDialogs({
         open={editorOpen}
         onOpenChange={onEditorOpenChange}
         initial={editorInitial}
+        initialTarget={editorTarget}
+        missingRepositoryScript={missingRepositoryScript}
         onSave={onSave}
       />
     </>

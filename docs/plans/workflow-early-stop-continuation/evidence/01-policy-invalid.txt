@@ -1,0 +1,12 @@
+Scenario: policy-invalid
+Candidate: a26fdb844b8083e903c01b0070a37b7a1aa6788d (worktree dirty)
+Verdict: pass
+
+Commands and results:
+- (cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/workflow/... ./internal/task/dto ./internal/settingscatalog ./config/workflows) — PASS.
+- (cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/mcp/handlers ./internal/mcp/server -run 'WorkflowStep|ConfigWorkflow') — PASS.
+- (cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/task/repository/sqlite -run 'Workflow|Transfer|Migration') — PASS.
+
+Observed: limits below 1 or above 20, unsupported recipients and unknown policy
+fields are rejected with field-specific errors. Invalid controller updates leave the
+stored policy unchanged; the MCP parity cases reject invalid policy data as well.

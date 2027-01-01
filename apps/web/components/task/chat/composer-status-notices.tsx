@@ -1,6 +1,7 @@
 "use client";
 
 import { t } from "@/lib/i18n";
+import { useSessionRecoveryActions } from "@/hooks/domains/session/use-session-recovery-actions";
 import { Button } from "@kandev/ui/button";
 import { useAppStore } from "@/components/state-provider";
 import { useDockviewStore } from "@/lib/state/dockview-store";
@@ -11,6 +12,8 @@ import {
 } from "@/components/task/environment/environment-pending";
 import { isTerminalSessionState } from "@/lib/ws/handlers/session-selection";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useTaskEnvironmentSetup } from "@/components/task/environment-setup/use-environment-setup-task";
+import { failedEnvironmentScripts, PrepareFailureNotice } from "./prepare-failure-notice";
 import { PlanCommentMigrationNotice } from "@/components/task/plan-comment-migration-notice";
 import { ComposerAgentStartHint } from "./composer-agent-start-hint";
 import { DynamicRouteRecovery } from "./dynamic-route-recovery";
@@ -98,23 +101,61 @@ function TaskEnvironmentChatNotice({ sessionId }: { sessionId: string | null }) 
   );
 }
 
+function TaskPrepareFailureNotice({
+  panelState,
+  onSubmit,
+}: {
+  panelState: ChatPanelState;
+  onSubmit?: (payload: { message: string }) => unknown;
+}) {
+  const sessionId = panelState.resolvedSessionId;
+  const session = panelState.session;
+  const prepareState = useAppStore((state) =>
+    sessionId ? state.prepareProgress.bySessionId[sessionId] : undefined,
+  );
+  const setup = useTaskEnvironmentSetup(panelState.taskId ?? null);
+  const recovery = useSessionRecoveryActions({
+    taskId: panelState.taskId ?? "",
+    sessionId: sessionId ?? "",
+  });
+  const scripts = failedEnvironmentScripts(prepareState?.steps ?? []);
+  const stopped = session?.state === "FAILED" || session?.state === "CANCELLED";
+  const canAskAgent = Boolean(
+    setup.snapshot?.eligible && session?.task_environment_id && !session.is_passthrough,
+  );
+  if (scripts.length === 0) return null;
+  return (
+    <PrepareFailureNotice
+      scripts={scripts}
+      profileId={setup.profileId ?? undefined}
+      stopped={stopped}
+      canAskAgent={canAskAgent}
+      onSubmit={onSubmit}
+      onRetry={() => recovery.handleRecover("resume")}
+      onStartFresh={() => recovery.handleRecover("fresh_start")}
+      retryBusy={Boolean(recovery.busyAction)}
+    />
+  );
+}
+
 /** Announces restart progress without showing the competing agent-start hint. */
 export function ComposerStatusNotices({
   panelState,
   showAgentStartHint,
   executorUnavailable,
   isRestarting,
+  onSubmit,
 }: {
   panelState: ChatPanelState;
   showAgentStartHint: boolean;
   executorUnavailable: boolean;
   isRestarting: boolean;
+  onSubmit?: (payload: { message: string }) => unknown;
 }) {
   const session = panelState.session;
   const composerRecovery = useSessionComposerRecovery(session?.id);
-  const recoverySummary = session ? summaryForSession(session) : null;
-  const recoveryView = session ? summarizeRecoveryView(session, recoverySummary, true) : null;
-  const needsRecovery = panelState.needsRecovery || Boolean(recoveryView?.sendBlocked);
+  const needsRecovery = composerNeedsRecovery(panelState);
+  const hasPrepareFailure = useHasPrepareFailure(panelState.resolvedSessionId ?? undefined);
   return (
     <>
       {isRestarting && (
@@ -134,12 +175,15 @@ export function ComposerStatusNotices({
       />
       <TaskEnvironmentChatNotice sessionId={panelState.resolvedSessionId} />
       <RouteEventHistory sessionId={panelState.session?.id} />
+      {hasPrepareFailure && (
+        <TaskPrepareFailureNotice panelState={panelState} onSubmit={onSubmit} />
+      )}
       <DynamicRouteRecovery
         session={panelState.session}
         ownedByCard={Boolean(composerRecovery?.model)}
       />
       <ComposerAgentStartHint
-        show={showAgentStartHint && !isRestarting}
+        show={showAgentStartHint && !isRestarting && !hasPrepareFailure}
         needsRecovery={needsRecovery}
         executorUnavailable={executorUnavailable}
         hasPendingClarification={panelState.hasPendingClarification}
@@ -148,4 +192,16 @@ export function ComposerStatusNotices({
       <ProviderWaitNotice session={panelState.session} />
     </>
   );
+}
+
+function composerNeedsRecovery(panelState: ChatPanelState): boolean {
+  const session = panelState.session;
+  if (!session) return panelState.needsRecovery;
+  const recoveryView = summarizeRecoveryView(session, summaryForSession(session), true);
+  return panelState.needsRecovery || Boolean(recoveryView?.sendBlocked);
+}
+
+function useHasPrepareFailure(sessionId?: string): boolean {
+  const prepareState = useAppStore((state) => state.prepareProgress.bySessionId[sessionId ?? ""]);
+  return failedEnvironmentScripts(prepareState?.steps ?? []).length > 0;
 }

@@ -1,4 +1,6 @@
 import { TaskCreateDialog } from "@/components/task-create-dialog";
+import { useRouter } from "@/lib/routing/client-router";
+import { linkToTask } from "@/lib/links";
 
 export type MobileTaskStep = {
   id: string;
@@ -24,6 +26,7 @@ export function MobileTasksCreateDialog({
   steps: MobileTaskStep[];
   onCreated: () => Promise<void>;
 }) {
+  const router = useRouter();
   return (
     <TaskCreateDialog
       open={open}
@@ -33,9 +36,12 @@ export function MobileTasksCreateDialog({
       workflowId={workflowId}
       defaultStepId={steps[0]?.id ?? null}
       steps={steps}
-      onSuccess={() => {
+      onSuccess={(task, _mode, meta) => {
         onOpenChange(false);
         void onCreated();
+        if (meta?.startedAgent && meta.autoFocus !== false && !meta.willNavigate) {
+          router.push(linkToTask(task.id));
+        }
       }}
     />
   );

@@ -1,0 +1,27 @@
+{
+  "revision": "c38835660a4ecd3f036b9b73a4137ab6b87cfef9",
+  "proof_environment": "local_simulated",
+  "simulated_provider": true,
+  "scenario_observations": {
+    "keyboard-toolbar|phone/keyboard-open": "Editor 95px; Attach bottom 278 inside body bottom 285; footer bottom 368 of 385; body scrollTop 0; panned by 60px Attach top 294 and footer bottom 428",
+    "keyboard-toolbar|phone/keyboard-closed": "Editor grew 95px to 320px and the footer inset returned",
+    "matched-choices|phone/choices": "Both 313x44px with identical fill, border, radius and font size; label insets 35px and 35px",
+    "executor-label|phone/choices": "Equal label omitted (trigger \"Worktree\"); for a long profile name the Worktree badge is whole and the name truncates",
+    "executor-label|desktop/dialog": "Equal label omitted (trigger \"Worktree\"); for a long profile name the Worktree badge is whole and the name truncates",
+    "running-row|phone/list": "Running row reads \"Review contributor PR impl | In Progress | just now\" with no activity line; spinner named \"In progress on <span role=img>\"",
+    "start-opens|phone/list": "plan mode: opened /t/9554dff9, Back to /tasks, one task, no dialog; agent start: opened /t/0da7aa79, Back to /tasks, one task, no dialog",
+    "stays|phone/list": "auto-focus off start: stayed on /tasks, task listed; create without agent: stayed on /tasks, task listed",
+    "start-opens|desktop/board": "plan mode: opened /t/7b98aa4f, Back to /, one task, no dialog; agent start: opened /t/40fd4382, Back to /, one task, no dialog",
+    "stays|desktop/board": "auto-focus off start: stayed on /, task listed; create without agent: stayed on /, task listed"
+  },
+  "vitest_metadata": "Test Files 4 passed (4) Tests 117 passed (117)",
+  "browser_specs": [
+    "mobile-chrome composition, escape and step-preview specs: 13 passed",
+    "mobile-chrome opens-task, status-summary, kanban and agent-compatibility with the above: 37 passed",
+    "mobile-chrome remaining mobile-fab specs: 54 passed",
+    "chromium opens-task and create-task: 18 passed; composer-actions, file-tree-create and opens-task: 14 passed",
+    "phone creation sweep: 92 passed, 6 failed, 2 skipped; 3 updated for the redirect, 3 passed alone (load flakes)",
+    "remote-repo short portrait Add sheet failed once after the sweep and passed on two reruns"
+  ],
+  "known_gap": "The simulated visual viewport does not reproduce the iOS Safari keyboard or accessory bar. Real iOS remains untested."
+}

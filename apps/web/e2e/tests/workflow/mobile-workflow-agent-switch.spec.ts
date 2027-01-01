@@ -120,7 +120,7 @@ test.describe("Workflow agent profile switching on mobile", () => {
       await expect(row).toContainText(
         taskSession.agent_profile_id === profileA.id ? "Mock Fast" : "Mock Slow",
       );
-      await expect(row.getByTestId(`mobile-session-state-${taskSession.id}`)).toHaveCount(0);
+      await expect(row.getByTestId(`mobile-session-state-${taskSession.id}`)).toHaveText("Ready");
       const rowBox = await row.boundingBox();
       expect(rowBox).not.toBeNull();
       expect(rowBox!.height).toBeGreaterThanOrEqual(44);

@@ -2,7 +2,7 @@
 status: active
 system: agents
 created: 2026-12-02
-updated: 2026-12-30
+updated: 2026-12-31
 owners:
   - cfl
 ---
@@ -33,9 +33,11 @@ profile that drives the route enables it.
 - **AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.5:** AC 001.1 shall also apply to a turn that the agent started after its dispatched prompt settled, for example when a background job finished, whether or not that turn produced output. The failure must come from the live execution's own terminal while no newer prompt owns the session. A failed turn that contained only provider maintenance, a recovered or replayed terminal, and a failure that a newer prompt owns shall not advance. The completed earlier prompt shall not be sent again.
 - **AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.6:** When the launch of an automatic mid-turn Try next or failed-route Retry succeeds, Kandev shall retire the session error that preceded it. Its recovery card and task error icon shall go away and the message composer shall return, also after a reload. A handoff that is declined, deferred or fails to launch shall not retire the error. A newer failure shall keep its own recovery actions.
 - **AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.7:** After that launch, the transcript shall show one quiet row in place of the error message. It shall name the agent profile that failed, the reason, and the profile that continued, or say that Kandev retried when the profile is the same. The original provider message shall be available through Show details. Each handoff shall keep its own row after later handoffs, reloads, and profile renames or deletion. If the row's data is missing, the existing error history shall appear. Desktop and phone shall show the same content without horizontal overflow.
+- **AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.8:** When the task was completed while its agent was still working, the automatic successor of AC 001.1 and 001.5 shall still launch and continue the conversation, and the task shall stay `COMPLETED` through the successor's launch, run and turn end. A person's explicit Retry or Try next route action may continue a completed task through the route prompt or its missing-execution fresh-start fallback; the task shall stay `COMPLETED` through launch, run and turn end. This permission belongs to the manual route action and shall not be inferred from mutable session route reason. Automatic failed-route Retry of AC 001.3 and a due policy wait/retry shall not resume a completed task. The failed-route Retry session shall remain `WAITING_FOR_INPUT`, keep its manual recovery, and drop a ceiling-deferred retry instead of retrying it on later sweeps. A due policy wait/retry shall return to manual recovery. A cancelled task and ordinary new work on a completed task shall stay refused.
 
 The [mid-turn launch package](../../../plans/dynamic-midturn-successor-launch/plan.md) plans the 001.5 behavior and the repair of the 001.1 successor launch.
 The [error retirement package](../../../plans/dynamic-handoff-error-retirement/plan.md) plans the 001.6 and 001.7 behavior.
+The [completed-task successor package](../../../plans/dynamic-completed-task-successor/plan.md) plans the 001.8 behavior.
 
 ### REQ-AGENTS-DYNAMIC-PROFILE-RECOVERY-002: Route-owned recovery actions
 

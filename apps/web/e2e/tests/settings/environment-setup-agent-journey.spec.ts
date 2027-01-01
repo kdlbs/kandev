@@ -182,6 +182,7 @@ test.describe("Environment setup agent journey", () => {
       await expect(testPage).toHaveURL(
         new RegExp(`/settings/executors/${encodeURIComponent(profile.profileId)}$`),
       );
+      await testPage.getByRole("tab", { name: /Environment/ }).click();
       await expect(testPage.getByTestId("environment-setup-status")).toContainText("Verified");
       const savedSetup = testPage.getByTestId("environment-setup-active");
       await expect(savedSetup).toContainText("Corrected setup proposal");

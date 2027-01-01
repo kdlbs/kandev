@@ -123,7 +123,11 @@ func TestAutoStartAgentCallback_BusyPreservesLaunchEligibility(t *testing.T) {
 				session.AgentProfileID = "profile-a"
 				svc.workflowStepGetter.(*mockStepGetter).steps["step_coordinate"].AgentProfileID = "profile-b"
 			case "prompt permission":
-				svc.SetTaskPromptChecker(func(context.Context, string) error { return errors.New("prompt permission denied") })
+				svc.SetTaskPromptChecker(func(_ context.Context, taskID, sessionID string) error {
+					require.Equal(t, busyParentID, taskID)
+					require.Equal(t, busyParentSessionID, sessionID)
+					return errors.New("prompt permission denied")
+				})
 			default:
 				session.ReviewStatus = models.ReviewStatusPending
 			}

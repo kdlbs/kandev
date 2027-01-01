@@ -1,9 +1,9 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
-import { SettingsCard } from "@/components/settings/settings-card";
-import { SettingsCardHeader } from "@/components/settings/settings-card-header";
-import { Badge } from "@kandev/ui/badge";
+import { settingsActionClassName } from "@/components/settings/settings-control";
+import { SettingsGroup } from "@/components/settings/settings-group";
+import { SettingsStatusDot } from "@/components/settings/settings-status-dot";
 import { Button } from "@kandev/ui/button";
 import { IconSparkles } from "@tabler/icons-react";
 import type {
@@ -14,7 +14,8 @@ import type { SecretListItem } from "@/lib/types/http-secrets";
 import {
   ActiveRunNotice,
   OnboardingSteps,
-  SetupRunIssueNotice,
+  SetupRunCleanupIssue,
+  SetupRunLaunchIssue,
   SectionStageRow,
   UntouchedHistory,
 } from "./environment-setup-section-parts";
@@ -30,18 +31,18 @@ import type { deriveSectionSetup } from "./environment-setup-section-model";
 
 type SectionActions = ReturnType<typeof useSectionActions>;
 type DerivedSetup = ReturnType<typeof deriveSectionSetup>;
+const SETUP_STACK_CLASS = "space-y-4";
+const SETUP_BUTTON_CLASS = settingsActionClassName("cursor-pointer");
 
 export function SetupLoadingCard() {
   const { t } = useTranslation();
   return (
-    <div className="space-y-4" data-testid="environment-setup-section">
-      <SettingsCard>
-        <SettingsCardHeader title={t("executors:environmentSetupTitle")} />
-        <div className="px-4 pb-4 text-xs text-muted-foreground">
-          {t("executors:environmentSetupLoading")}
-        </div>
-      </SettingsCard>
-    </div>
+    <SettingsGroup
+      title={t("executors:environmentSetupTitle")}
+      data-testid="environment-setup-section"
+    >
+      <p className="py-3 text-xs text-muted-foreground">{t("executors:environmentSetupLoading")}</p>
+    </SettingsGroup>
   );
 }
 
@@ -50,9 +51,8 @@ function WriteManuallyButton({ onManual }: { onManual: () => void }) {
   return (
     <Button
       type="button"
-      size="sm"
       variant="outline"
-      className="cursor-pointer max-md:min-h-11"
+      className={SETUP_BUTTON_CLASS}
       onClick={onManual}
       data-testid="environment-setup-write-manually"
     >
@@ -64,13 +64,12 @@ function WriteManuallyButton({ onManual }: { onManual: () => void }) {
 function NotSetUpPanel({ onStart, onManual }: { onStart: () => void; onManual: () => void }) {
   const { t } = useTranslation();
   return (
-    <div className="space-y-4" data-testid="environment-setup-not-set-up">
+    <div className={SETUP_STACK_CLASS} data-testid="environment-setup-not-set-up">
       <OnboardingSteps />
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
-          size="sm"
-          className="cursor-pointer max-md:min-h-11"
+          className={SETUP_BUTTON_CLASS}
           onClick={onStart}
           data-testid="environment-setup-start-with-agent"
         >
@@ -106,9 +105,8 @@ function SectionHeaderActions({
     return (
       <Button
         type="button"
-        size="sm"
         variant="outline"
-        className="cursor-pointer max-md:min-h-11"
+        className={SETUP_BUTTON_CLASS}
         onClick={onStart}
         data-testid="environment-setup-start-with-agent"
       >
@@ -121,8 +119,7 @@ function SectionHeaderActions({
     <div className="flex flex-wrap gap-2">
       <Button
         type="button"
-        size="sm"
-        className="cursor-pointer max-md:min-h-11"
+        className={SETUP_BUTTON_CLASS}
         onClick={onStart}
         data-testid="environment-setup-start-with-agent"
       >
@@ -150,41 +147,6 @@ function ActiveRunSection({
   return <ActiveRunNotice run={activeRun} onCancel={onCancel} cancelling={busy} />;
 }
 
-function SetupOverviewHeader({
-  badge,
-  setup,
-  onStart,
-}: {
-  badge: SetupStatusBadge;
-  setup: DerivedSetup;
-  onStart: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <SettingsCardHeader
-      title={
-        <span className="flex flex-wrap items-center gap-2">
-          {t("executors:environmentSetupTitle")}
-          <Badge variant={badge.variant} data-testid="environment-setup-status">
-            {badge.label}
-          </Badge>
-        </span>
-      }
-      description={t("executors:environmentSetupDescription")}
-      actions={
-        <SectionHeaderActions
-          untouched={setup.untouched}
-          open={setup.open}
-          activeRun={setup.activeRun}
-          failedRun={setup.failedRun}
-          active={setup.active}
-          onStart={onStart}
-        />
-      }
-    />
-  );
-}
-
 function SetupRunIssues({
   setup,
   busy,
@@ -201,22 +163,21 @@ function SetupRunIssues({
   return (
     <>
       {setup.failedRun && (
-        <SetupRunIssueNotice
+        <SetupRunLaunchIssue
           run={setup.failedRun}
-          mode="launch"
           busy={busy !== null}
           onRetry={onStart}
+          onManual={onManual}
         />
       )}
       {setup.cleanupErrorRun && (
-        <SetupRunIssueNotice
+        <SetupRunCleanupIssue
           run={setup.cleanupErrorRun}
-          mode="cleanup"
           busy={busy === "retry-run-cleanup"}
           onRetry={onRetryCleanup}
         />
       )}
-      {!setup.untouched && !setup.active && !setup.open && !setup.activeRun && (
+      {!setup.untouched && !setup.failedRun && !setup.active && !setup.open && !setup.activeRun && (
         <WriteManuallyButton onManual={onManual} />
       )}
     </>
@@ -341,27 +302,50 @@ function OverviewStatusBody({
 }
 
 export function SetupOverviewCard({ badge, error, ...body }: SetupOverviewCardProps) {
+  const { t } = useTranslation();
   const { setup, historyCount, historyOpen, historyContent, onStart, onManual, onToggleHistory } =
     body;
   return (
-    <SettingsCard>
-      <SetupOverviewHeader badge={badge} setup={setup} onStart={onStart} />
-      <div className="space-y-4 px-4 pb-4">
-        {error && (
-          <div role="alert" className="rounded-md bg-destructive/10 p-2 text-xs text-destructive">
-            {error}
-          </div>
-        )}
-        {setup.untouched && <NotSetUpPanel onStart={onStart} onManual={onManual} />}
-        <OverviewStatusBody {...body} />
-        <UntouchedHistory
+    <SettingsGroup
+      title={t("executors:environmentSetupTitle")}
+      titleAccessory={
+        <SettingsStatusDot tone={badge.tone} testId="environment-setup-status">
+          {badge.label}
+        </SettingsStatusDot>
+      }
+      description={t("executors:environmentSetupDescription")}
+      action={
+        <SectionHeaderActions
           untouched={setup.untouched}
-          historyCount={historyCount}
-          historyOpen={historyOpen}
-          onToggle={onToggleHistory}
-          historyContent={historyContent}
+          open={setup.open}
+          activeRun={setup.activeRun}
+          failedRun={setup.failedRun}
+          active={setup.active}
+          onStart={onStart}
         />
-      </div>
-    </SettingsCard>
+      }
+      // A failed setup is its own amber card, so it must not sit inside another frame.
+      frame={setup.failedRun && !setup.active && !setup.open ? "none" : "card"}
+      contentClassName={
+        setup.failedRun && !setup.active && !setup.open
+          ? SETUP_STACK_CLASS
+          : `${SETUP_STACK_CLASS} divide-y-0 py-4`
+      }
+    >
+      {error && (
+        <div role="alert" className="rounded-md bg-destructive/10 p-2 text-xs text-destructive">
+          {error}
+        </div>
+      )}
+      {setup.untouched && <NotSetUpPanel onStart={onStart} onManual={onManual} />}
+      <OverviewStatusBody {...body} />
+      <UntouchedHistory
+        untouched={setup.untouched}
+        historyCount={historyCount}
+        historyOpen={historyOpen}
+        onToggle={onToggleHistory}
+        historyContent={historyContent}
+      />
+    </SettingsGroup>
   );
 }

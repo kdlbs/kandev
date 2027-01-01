@@ -163,7 +163,6 @@ test.describe("Create task Remote repo picker on mobile", () => {
       }
 
       const taskTitle = `Phone fork PR ${fixture.repositoryName}`;
-      const mobile = new MobileKanbanPage(testPage);
       await openRemotePicker(testPage);
       const dialog = testPage.getByTestId("create-task-dialog");
       await expect(dialog).toBeVisible();
@@ -208,8 +207,6 @@ test.describe("Create task Remote repo picker on mobile", () => {
       expect(repositorySource).not.toHaveProperty("comparison_target");
 
       await expect(dialog).not.toBeVisible();
-      await expect(mobile.taskCard(taskId)).toBeVisible({ timeout: 15_000 });
-      await mobile.taskCard(taskId).tap();
       await expect(testPage).toHaveURL(new RegExp(`/t/${taskId}$`));
       const session = new SessionPage(testPage);
       await session.waitForLoad();

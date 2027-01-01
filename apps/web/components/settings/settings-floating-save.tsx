@@ -39,6 +39,7 @@ type SettingsFloatingSaveProps = {
   placement?: SettingsSavePlacement;
   saveTestId?: string;
   canSave?: boolean;
+  canRevealInvalid?: boolean;
   errorKind?: SettingsSaveErrorKind | null;
   dirtyContributorIds?: string;
   invalidReason?: string;
@@ -55,7 +56,8 @@ type SaveActionButtonsProps = {
   saveTestId?: string;
   isBusy: boolean;
   isSaved: boolean;
-  isInvalid: boolean;
+  canSave: boolean;
+  canRevealInvalid: boolean;
   accessibleLabel: string;
   labelKey: string;
   status: SettingsSaveStatus;
@@ -67,7 +69,8 @@ function SaveActionButtons({
   saveTestId,
   isBusy,
   isSaved,
-  isInvalid,
+  canSave,
+  canRevealInvalid,
   accessibleLabel,
   labelKey,
   status,
@@ -94,7 +97,7 @@ function SaveActionButtons({
         className={settingsActionClassName(
           "phone-action shrink-0 cursor-pointer bg-success px-3 text-sm max-sm:px-2 text-success-foreground hover:bg-success/85 focus-visible:border-success focus-visible:ring-success/35",
         )}
-        disabled={isBusy || isSaved || isInvalid}
+        disabled={isBusy || isSaved || (!canSave && !canRevealInvalid)}
         aria-label={accessibleLabel}
         onClick={() => void primaryAction()}
       >
@@ -119,6 +122,7 @@ export function SettingsFloatingSave({
   placement = "viewport",
   saveTestId,
   canSave = true,
+  canRevealInvalid = false,
   errorKind,
   dirtyContributorIds,
   invalidReason,
@@ -166,7 +170,8 @@ export function SettingsFloatingSave({
           saveTestId={saveTestId}
           isBusy={isBusy}
           isSaved={isSaved}
-          isInvalid={isInvalid}
+          canSave={canSave}
+          canRevealInvalid={canRevealInvalid}
           accessibleLabel={accessibleLabel}
           labelKey={labelKey}
           status={status}

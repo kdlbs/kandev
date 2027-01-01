@@ -49,6 +49,21 @@ func TestValidateSettingsPatchRejectsFractionalIntegers(t *testing.T) {
 	}
 }
 
+func TestValidateSettingsPatchAllowsClearingWorkflowEarlyStop(t *testing.T) {
+	registry, err := settingscatalog.DefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := settingscatalog.ResourceTarget{
+		ResourceType: "workflow_step", ResourceID: stringPtr("step-1"), WorkspaceID: stringPtr("workspace-1"),
+	}
+	if err := validateSettingsPatch(registry, target, map[string]json.RawMessage{
+		"early_stop": json.RawMessage(`null`),
+	}); err != nil {
+		t.Fatalf("explicit null should clear early_stop: %v", err)
+	}
+}
+
 func TestDescribeSettingReturnsClosedNestedSchemas(t *testing.T) {
 	registry, err := settingscatalog.DefaultRegistry()
 	if err != nil {

@@ -114,7 +114,7 @@ func (sm *StreamManager) prepareAgentEventWithReceipt(
 	if err != nil {
 		return preparedAgentEvent{}, fmt.Errorf("durable agent event ownership check for %q: %w", event.Type, err)
 	}
-	if event.DeliverySubmissionID != "" && !event.SettledToolUpdate && !staleSubmission && !isCodexMCPStartupToolCall(execution, event) {
+	if !staleSubmission && ownsDeliverySubmission(execution, event) {
 		execution.setDeliverySubmissionID(event.DeliverySubmissionID)
 	}
 	if !process {
@@ -137,8 +137,19 @@ func focusedEventType(eventType string) bool {
 	return eventType == streams.EventTypeToolUpdate || eventType == streams.EventTypeShellOutputUpdate
 }
 
+// ownsDeliverySubmission reports whether the event's submission is the prompt to
+// recover after a connection loss. A background report names the prompt that
+// launched the work, which can have settled long before the current one.
+func ownsDeliverySubmission(execution *AgentExecution, event agentctl.AgentEvent) bool {
+	switch event.Type {
+	case streams.EventTypeBackgroundWorkUpdated, streams.EventTypeBackgroundWorkOutput:
+		return false
+	}
+	return event.DeliverySubmissionID != "" && !event.SettledToolUpdate && !isCodexMCPStartupToolCall(execution, event)
+}
+
 func preparedLegacyAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) preparedAgentEvent {
-	if event.DeliverySubmissionID != "" && !event.SettledToolUpdate && !isCodexMCPStartupToolCall(execution, event) {
+	if ownsDeliverySubmission(execution, event) {
 		execution.setDeliverySubmissionID(event.DeliverySubmissionID)
 	}
 	return preparedAgentEvent{event: event}

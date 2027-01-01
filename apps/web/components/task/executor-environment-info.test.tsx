@@ -1,7 +1,11 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { TaskEnvironment } from "@/lib/api/domains/task-environment-api";
+import type {
+  ContainerLiveStatus,
+  SSHLiveStatus,
+  TaskEnvironment,
+} from "@/lib/api/domains/task-environment-api";
 import type { KubernetesSession } from "@/lib/types/http-kubernetes";
 import { EnvironmentInfo } from "./executor-environment-info";
 
@@ -78,4 +82,114 @@ it("omits the empty resource message for a Sprite without an assigned sandbox ID
   );
   expect(screen.getByText("Sprites sandbox")).toBeTruthy();
   expect(screen.queryByText("No resource details available.")).toBeNull();
+});
+
+const CONTAINER_ID = "326694a5666a0a9b896749ef19b85396";
+const SHORT_ID = CONTAINER_ID.slice(0, 12);
+
+function environment(executorType: string): TaskEnvironment {
+  return {
+    id: "environment-1",
+    task_id: "task-1",
+    repository_id: "repository-1",
+    executor_type: executorType,
+    executor_id: "executor-1",
+    executor_profile_id: "profile-1",
+    agent_execution_id: "execution-1",
+    control_port: 8765,
+    status: "ready",
+    container_id: CONTAINER_ID,
+    created_at: "2026-09-17T09:30:00Z",
+  };
+}
+
+const RUNNING: ContainerLiveStatus = {
+  container_id: CONTAINER_ID,
+  state: "running",
+  status: "Up 21 minutes",
+};
+
+const REMOTE_SSH: SSHLiveStatus = { host: "10.8.4.206", user: "root", port: 22 };
+
+type RemoteDockerInfoProps = {
+  env: TaskEnvironment;
+  container: ContainerLiveStatus | null;
+  ssh: SSHLiveStatus | null;
+  kubernetes: null;
+};
+const RemoteDockerInfo = EnvironmentInfo as unknown as React.ComponentType<RemoteDockerInfoProps>;
+
+function shellValue(): string {
+  const match = screen
+    .getAllByText(/docker exec/)
+    .map((node) => node.textContent ?? "")
+    .find((text) => text.includes(SHORT_ID));
+  return match ?? "";
+}
+
+describe("EnvironmentInfo shell hint", () => {
+  it("routes the command through SSH for a remote Docker environment", () => {
+    render(
+      <RemoteDockerInfo
+        env={environment("remote_docker")}
+        container={RUNNING}
+        ssh={REMOTE_SSH}
+        kubernetes={null}
+      />,
+    );
+
+    expect(shellValue()).toBe(`ssh -t root@10.8.4.206 docker exec -it ${SHORT_ID} sh`);
+  });
+
+  it("omits the user when the connection did not report one", () => {
+    render(
+      <RemoteDockerInfo
+        env={environment("remote_docker")}
+        container={RUNNING}
+        ssh={{ host: "10.8.4.206" }}
+        kubernetes={null}
+      />,
+    );
+
+    expect(shellValue()).toBe(`ssh -t 10.8.4.206 docker exec -it ${SHORT_ID} sh`);
+  });
+
+  it("includes a non-default port so the command reaches the right host", () => {
+    render(
+      <RemoteDockerInfo
+        env={environment("remote_docker")}
+        container={RUNNING}
+        ssh={{ host: "10.8.4.206", user: "root", port: 2222 }}
+        kubernetes={null}
+      />,
+    );
+
+    expect(shellValue()).toBe(`ssh -t -p 2222 root@10.8.4.206 docker exec -it ${SHORT_ID} sh`);
+  });
+
+  it("falls back to the plain command when no host is known", () => {
+    render(
+      <RemoteDockerInfo
+        env={environment("remote_docker")}
+        container={RUNNING}
+        ssh={null}
+        kubernetes={null}
+      />,
+    );
+
+    expect(shellValue()).toBe(`docker exec -it ${SHORT_ID} sh`);
+  });
+
+  it("leaves a local Docker environment unchanged", () => {
+    render(
+      <RemoteDockerInfo
+        env={environment("local_docker")}
+        container={RUNNING}
+        ssh={null}
+        kubernetes={null}
+      />,
+    );
+
+    expect(shellValue()).toBe(`docker exec -it ${SHORT_ID} sh`);
+  });
 });

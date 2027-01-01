@@ -28,6 +28,7 @@ import { EnvironmentInfo } from "./executor-environment-info";
 import { RemoteContinuityFacts } from "./remote-continuity-facts";
 import type { RecoverySummary } from "@/lib/types/http";
 import { RemoteResourceMetrics } from "./remote-resource-metrics";
+import { shouldShowResetEnvironmentAction } from "@/lib/task/executor-environment-reset";
 
 const EXECUTOR_SETTINGS_REFRESH_TEST_ID = "executor-settings-refresh";
 const EXECUTOR_SETTINGS_LINK_TEST_ID = "executor-settings-link";
@@ -122,7 +123,7 @@ export function ExecutorEnvironmentDisclosure({
           onRefresh={onRefresh}
         />
       ) : null}
-      {env?.executor_type !== "k8s" ? (
+      {shouldShowResetEnvironmentAction(env) ? (
         <ResetEnvironmentAction
           env={env}
           isResetting={isResetting}

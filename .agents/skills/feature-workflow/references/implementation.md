@@ -7,7 +7,7 @@ code, apply the test-value gate. Group expensive failing cases by shared
 inputs and preserve the first failure. Use the [batch checkpoint](../../../../docs/specs/guide/plans-and-work-orders.md#batch-checkpoint)
 to continue independent coding before the grouped green run.
 
-Use `python3 scripts/plan.py context <package> --json` for navigation.
+Use `python3 scripts/plan.py context docs/plans/<initiative> --json` for navigation.
 Read the selected order, applicable criteria and missing guidance. Reuse
 unchanged sections already in context. Start searches with scoped paths,
 file names or counts. Open only relevant line ranges. Keep verbose command
@@ -66,11 +66,16 @@ Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long check
    guess. Ask the plan's owner if you are authorized to, otherwise the user.
    Include the evidence and your recommendation.
    On a blocker, record observed proof and a Resume checkpoint, recompute
-   `plan.py next <package> --json` across the authorized scope, and continue
+   `plan.py next docs/plans/<initiative> --json` across the authorized scope, and continue
    every safe independent ready order without prompting. Do not reselect
    blocked work or rewrite dependencies. Ask the original planner through an
    authorized existing channel when diagnostics identify an unnecessary
    start dependency. Finish independent checks even if one remains blocked.
+   Continue every ready authorized order in this turn. A status update, a
+   finished order, or an expected test failure is not a reason to end it. Fix
+   command errors and rerun the affected check. End the turn only after the
+   phase handoff check passes, while waiting for a reply or registered event,
+   or on a named blocker.
 4. Include new helpers and fixtures in the inputs. Update Results and the
    manifest. Mark only verified orders `done` and check their manifest items.
    For incomplete work, leave its item unchecked, record the blocker and next

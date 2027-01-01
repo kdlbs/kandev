@@ -452,6 +452,10 @@ test.describe("inactive task PR summary hydration", () => {
     await waitForFiniteAnimations(picker);
     await narrowIcon.hover();
     await expectVisibleTooltipInsideViewport(testPage);
+    await testPage.locator('[data-slot="drawer-overlay"]:visible').click({
+      position: { x: 12, y: 12 },
+    });
+    await expect(picker).toBeHidden();
     await testPage.setViewportSize({ width: 768, height: 600 });
     await testPage.reload();
     await session.waitForLoad();

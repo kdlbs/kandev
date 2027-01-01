@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -191,6 +192,18 @@ func TestWrapLoginShell(t *testing.T) {
 		// Newlines inside single-quoted args are valid POSIX shell input.
 		if !strings.Contains(got, "set -e\nmkdir -p /tmp/x") {
 			t.Errorf("WrapLoginShell mangled multiline script: %q", got)
+		}
+	})
+
+	t.Run("fish receives commands with fish quoting", func(t *testing.T) {
+		fish, err := exec.LookPath("fish")
+		if err != nil {
+			t.Skip("fish is unavailable")
+		}
+		command := WrapLoginShell(fish, `printf %s "it's"`)
+		output, err := exec.Command(fish, "-c", command).CombinedOutput()
+		if err != nil || string(output) != "it's" {
+			t.Fatalf("fish command output = %q, err=%v", output, err)
 		}
 	})
 }

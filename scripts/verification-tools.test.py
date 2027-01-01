@@ -135,7 +135,7 @@ fi""")
         jobs = workflow["jobs"]
         detect = next(s for s in jobs["changes"]["steps"] if s.get("id") == "detect")
         self.assertIn("apps/backend/**", detect["env"]["PATTERNS"].splitlines())
-        self.assertTrue(any("golangci-lint run ./... --new-from-rev=" in s.get("run", "")
+        self.assertTrue(any('golangci-lint run "${packages[@]}" --new-from-rev=' in s.get("run", "")
                             for s in jobs["static_checks"]["steps"]))
         self.assertIn("static_checks", jobs["test"]["needs"])
 

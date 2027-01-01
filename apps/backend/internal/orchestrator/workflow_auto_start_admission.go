@@ -72,7 +72,7 @@ func (s *Service) validateWorkflowAutoStartAdmission(ctx context.Context, sessio
 		session.QueueIncarnationID != admission.identity.SessionIncarnationID {
 		return messagequeue.ErrSessionIdentityMismatch
 	}
-	if err := s.authorizeTaskPrompt(ctx, session.TaskID); err != nil {
+	if err := s.authorizeTaskPrompt(ctx, session.TaskID, session.ID); err != nil {
 		return err
 	}
 	if err := s.authorizeTaskSessionPair(ctx, session.TaskID, session.ID); err != nil {

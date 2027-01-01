@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "When an agent hits a provider limit mid-turn after its task is completed, the next provider can continue without reopening the task. People can also use Retry or Try next on a completed task; automatic failed-route and policy retries stay in manual recovery."
+}

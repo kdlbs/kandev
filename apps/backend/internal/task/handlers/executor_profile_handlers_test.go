@@ -132,6 +132,22 @@ func TestHTTPGetDefaultScriptRequiresTypeAndReturnsTheScript(t *testing.T) {
 	require.Empty(t, body.CleanupScript)
 }
 
+func TestHTTPGetDefaultScriptReturnsPowerShellForWindowsSSH(t *testing.T) {
+	h := newProfileHandlers(t, executorFixture(), nil)
+	c, rec := newWorkflowRequest(t, http.MethodGet,
+		"/api/v1/executor-profiles/default-script?type=ssh&shell=powershell", "")
+
+	h.httpGetDefaultScript(c)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var body struct {
+		PrepareScript string `json:"prepare_script"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	require.Contains(t, body.PrepareScript, "$ErrorActionPreference = 'Stop'")
+	require.NotContains(t, body.PrepareScript, "set -euo pipefail")
+}
+
 func TestHTTPListRemoteCredentialsUsesTheWiredAgentLister(t *testing.T) {
 	lister := &recordingAgentLister{}
 	h := newProfileHandlers(t, executorFixture(), lister)

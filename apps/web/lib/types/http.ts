@@ -135,6 +135,11 @@ export type WorkflowTemplate = {
   updated_at: string;
 };
 
+export type WorkflowEarlyStopPolicy = {
+  max_continues: number;
+  then: "user" | "initial_agent";
+};
+
 // Step Definition - template step configuration
 export type StepDefinition = {
   id?: string;
@@ -157,6 +162,7 @@ export type StepDefinition = {
   downstream_acp_session_id?: string;
   complete_task_on_enter?: boolean;
   completion_conditions?: WorkflowCompletionConditions | null;
+  early_stop?: WorkflowEarlyStopPolicy | null;
   auto_advance_requires_signal?: boolean;
   cancel_triggers_turn_complete?: boolean;
   wip_limit?: number;
@@ -183,6 +189,7 @@ export type WorkflowStep = {
   session_target?: WorkflowSessionTarget | null;
   complete_task_on_enter?: boolean;
   completion_conditions?: WorkflowCompletionConditions | null;
+  early_stop?: WorkflowEarlyStopPolicy | null;
   wip_limit?: number;
   pull_from_step_id?: string | null;
   /**
@@ -656,6 +663,7 @@ export type WorkflowStepDTO = {
   pull_from_step_id?: string | null;
   complete_task_on_enter: boolean;
   completion_conditions?: WorkflowCompletionConditions | null;
+  early_stop?: WorkflowEarlyStopPolicy | null;
   auto_advance_requires_signal: boolean;
   cancel_triggers_turn_complete: boolean;
   /**
@@ -1522,6 +1530,7 @@ export type StepPortable = {
   session_target?: { kind: "initial" } | { kind: "step"; step_position: number } | null;
   complete_task_on_enter: boolean;
   completion_conditions?: WorkflowCompletionConditions | null;
+  early_stop?: WorkflowEarlyStopPolicy | null;
   auto_advance_requires_signal: boolean;
   cancel_triggers_turn_complete: boolean;
   wip_limit?: number;

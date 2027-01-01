@@ -842,7 +842,7 @@ func sshReclaimBranchCmd(dir string) string {
 }
 
 func sshReclaimRemoveCmd(taskDir string) string {
-	return "rm -rf -- " + shellQuote(taskDir)
+	return "rm -rf -- " + shellQuote(taskDir) + " && rm -f -- " + shellQuote(taskDir+sshUnconfirmedTaskMarkerSuffix)
 }
 
 func sshReclaimExistsCmd(taskDir string) string {
