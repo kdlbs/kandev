@@ -21,6 +21,7 @@ import (
 // @covers AC-UI-WORKSPACE-APPS-001.2
 func TestWorkspaceAppsBootOmitsDisabledListings(t *testing.T) {
 	f := newJourneyReadFixture(t, 1)
+	f.params.features.Workbench = true
 	ctx := t.Context()
 	f.assertHomeSnapshot(t, f.homeSnapshot(ctx))
 	assertWorkspaceAppsEnabledColdBoot(t, f)
@@ -135,6 +136,7 @@ func TestWorkspaceAppsHTTPConditionalAdmission(t *testing.T) {
 
 func TestWorkspaceAppsBootRejectsUnknownListingScope(t *testing.T) {
 	f := newJourneyReadFixture(t, 1)
+	f.params.features.Workbench = true
 	for _, path := range []string{"/", "/tasks", "/threads"} {
 		t.Run(path, func(t *testing.T) {
 			route := webapp.ClassifyRoute(path)
@@ -146,4 +148,68 @@ func TestWorkspaceAppsBootRejectsUnknownListingScope(t *testing.T) {
 			require.Nil(t, bootRouteData(t.Context(), req, f.params, route))
 		})
 	}
+}
+
+func TestWorkbenchOffBootKeepsMainWorkspaceSelection(t *testing.T) {
+	f := newJourneyReadFixture(t, 1)
+	ctx := t.Context()
+	const otherWorkspaceID = "workspace-query-target"
+	require.NoError(t, f.taskRepo.CreateWorkspace(ctx, &models.Workspace{
+		ID: otherWorkspaceID, Name: "Query target",
+	}))
+	workspace, err := f.taskRepo.GetWorkspace(ctx, f.workspaceID)
+	require.NoError(t, err)
+	_, err = f.taskRepo.UpdateWorkspaceFields(ctx, workspace.ID, models.WorkspaceFieldUpdate{
+		AppPreferences: &models.WorkspaceAppPreferences{Enabled: map[string]bool{models.KanbanAppID: false}},
+	}, &workspace.UpdatedAt)
+	require.NoError(t, err)
+
+	cases := []struct {
+		name, path, wantWorkspace string
+		wantKanban                bool
+	}{
+		{"no query on Home", "/", f.workspaceID, true},
+		{"workspace alias ignored on Home", "/?workspace=" + otherWorkspaceID, f.workspaceID, true},
+		{"workspaceId selects on Home", "/?workspaceId=" + otherWorkspaceID, otherWorkspaceID, false},
+		{"invalid Home workspace falls back", "/?workspaceId=missing-workspace", f.workspaceID, true},
+		{"no query on Threads", "/threads", f.workspaceID, true},
+		{"workspace alias ignored on Threads", "/threads?workspace=" + otherWorkspaceID, f.workspaceID, true},
+		{"workspaceId selects on Threads", "/threads?workspaceId=" + otherWorkspaceID, otherWorkspaceID, false},
+		{"invalid Threads workspace falls back", "/threads?workspaceId=missing-workspace", f.workspaceID, true},
+		{"no query on Tasks", "/tasks", f.workspaceID, false},
+		{"workspace selects on Tasks", "/tasks?workspace=" + otherWorkspaceID, otherWorkspaceID, false},
+		{"workspaceId selects on Tasks", "/tasks?workspaceId=" + otherWorkspaceID, otherWorkspaceID, false},
+		{"tasks keeps main query order", "/tasks?workspaceId=missing-workspace&workspace=" + otherWorkspaceID, otherWorkspaceID, false},
+		{"invalid tasks workspace falls back", "/tasks?workspaceId=missing-workspace", f.workspaceID, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			req.AddCookie(&http.Cookie{Name: activeWorkspaceCookie, Value: f.workspaceID})
+			route := webapp.ClassifyRoute(tc.path)
+			state := bootInitialState(ctx, req, f.params, route)
+			workspaces := state["workspaces"].(map[string]any)
+			require.Equal(t, tc.wantWorkspace, workspaces["activeId"])
+			items := workspaces["items"].([]map[string]any)
+			require.NotContains(t, items[0], "app_preferences")
+			if tc.wantKanban {
+				require.Contains(t, state, "kanban")
+				workflows := state["workflows"].(map[string]any)
+				require.Contains(t, workflows, "taskWorkflowCoverage")
+				require.NotContains(t, workflows, "creationSteps")
+			} else {
+				require.NotContains(t, state, "kanban")
+			}
+			if strings.HasPrefix(tc.path, "/tasks") {
+				require.NotNil(t, bootRouteData(ctx, req, f.params, route))
+			}
+		})
+	}
+
+	unknown := httptest.NewRequest(http.MethodGet, "/unknown", nil)
+	unknown.AddCookie(&http.Cookie{Name: activeWorkspaceCookie, Value: f.workspaceID})
+	state := bootInitialState(ctx, unknown, f.params, webapp.ClassifyRoute("/unknown"))
+	workflows := state["workflows"].(map[string]any)
+	require.Contains(t, workflows, "taskWorkflowCoverage")
+	require.NotContains(t, workflows, "creationSteps")
 }

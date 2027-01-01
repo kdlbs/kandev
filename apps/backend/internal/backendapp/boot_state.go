@@ -328,7 +328,10 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	if hasSettings {
 		settingsWorkspaceID = settings.Settings.WorkspaceID
 	}
-	explicitWorkspaceID := listingWorkspaceQuery(req, route == webapp.RouteThreads)
+	explicitWorkspaceID := queryValue(req, "workspaceId")
+	if b.p.features.Workbench && route == webapp.RouteThreads && explicitWorkspaceID == "" {
+		explicitWorkspaceID = queryValue(req, "workspace")
+	}
 	activeWorkspaceID := firstValidID(
 		workspaceIDs,
 		explicitWorkspaceID,
@@ -343,8 +346,8 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	if hasSettings {
 		state["userSettings"] = mapUserSettingsState(settings, activeWorkspaceID)
 	}
-	if activeWorkspaceID == "" ||
-		(route != webapp.RouteUnknown && explicitWorkspaceID != "" && activeWorkspaceID != explicitWorkspaceID) {
+	if activeWorkspaceID == "" || (b.p.features.Workbench && route != webapp.RouteUnknown &&
+		explicitWorkspaceID != "" && activeWorkspaceID != explicitWorkspaceID) {
 		return
 	}
 
@@ -355,6 +358,9 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	}
 	workflowItems := make([]map[string]any, 0, len(workflows))
 	for _, workflow := range workflows {
+		if workflow == nil {
+			continue
+		}
 		workflowItems = append(workflowItems, mapWorkflowItemState(taskdto.FromWorkflow(workflow)))
 	}
 	activeWorkflowID := resolveHomeWorkflowID(
@@ -374,8 +380,8 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	b.addRepositoriesState(ctx, state, activeWorkspaceID)
 	b.addRepositorySetsState(ctx, state, activeWorkspaceID)
 	b.addRepositoryBranchPoliciesState(ctx, state, activeWorkspaceID)
-	kanbanOff := workspaceKanbanOff(workspaces, activeWorkspaceID, b.p.features.Office)
-	if kanbanOff || route == webapp.RouteUnknown {
+	kanbanOff := b.p.features.Workbench && workspaceKanbanOff(workspaces, activeWorkspaceID, b.p.features.Office)
+	if kanbanOff || (b.p.features.Workbench && route == webapp.RouteUnknown) {
 		b.addTaskCreationSteps(ctx, workflowState, activeWorkspaceID, workflows)
 	}
 	if kanbanOff {

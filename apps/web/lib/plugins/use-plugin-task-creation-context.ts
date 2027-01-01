@@ -12,6 +12,7 @@ import { isCurrentWorkspaceContext } from "@/lib/state/workspace-context";
 import { selectActiveWorkspace } from "@/lib/state/slices/workspace/selectors";
 
 function workspaceNeedingCreationSteps(state: AppState): string | null {
+  if (!state.features.workbench) return null;
   const workspace = selectActiveWorkspace(state);
   if (!workspace || !isKanbanOff(workspace, state.features.office)) return null;
   const { creationSteps, creationRevision = 0 } = state.workflows;

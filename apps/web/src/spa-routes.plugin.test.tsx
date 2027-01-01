@@ -90,7 +90,7 @@ describe("SpaRoutes — plugin route rendering", () => {
     window.history.pushState({}, "", "/t/task-1");
     loading.mockReturnValue(true);
     render(
-      <StateProvider>
+      <StateProvider initialState={{ features: { workbench: true } }}>
         <SpaRoutes />
       </StateProvider>,
     );
@@ -104,7 +104,7 @@ describe("SpaRoutes — plugin route rendering", () => {
       .registerRoute(PLUGIN_PATH, () => <input aria-label="Draft" />);
     window.history.pushState({}, "", PLUGIN_PATH);
     const page = () => (
-      <StateProvider>
+      <StateProvider initialState={{ features: { workbench: true } }}>
         <SpaRoutes />
       </StateProvider>
     );
@@ -129,7 +129,7 @@ describe("SpaRoutes — plugin route rendering", () => {
     window.history.pushState({}, "", PLUGIN_PATH);
 
     render(
-      <StateProvider>
+      <StateProvider initialState={{ features: { workbench: true } }}>
         <SpaRoutes />
       </StateProvider>,
     );
@@ -145,7 +145,7 @@ describe("SpaRoutes — plugin route rendering", () => {
     window.history.pushState({}, "", PLUGIN_PATH);
 
     render(
-      <StateProvider>
+      <StateProvider initialState={{ features: { workbench: true } }}>
         <SpaRoutes />
       </StateProvider>,
     );
@@ -165,7 +165,7 @@ describe("SpaRoutes — plugin route rendering", () => {
     window.history.pushState({}, "", PLUGIN_PATH);
 
     render(
-      <StateProvider>
+      <StateProvider initialState={{ features: { workbench: true } }}>
         <SpaRoutes />
       </StateProvider>,
     );
@@ -183,12 +183,37 @@ describe("SpaRoutes — plugin route rendering", () => {
     window.history.pushState({}, "", PLUGIN_PATH);
 
     render(
-      <StateProvider>
+      <StateProvider initialState={{ features: { workbench: true } }}>
         <SpaRoutes />
       </StateProvider>,
     );
 
     expect(screen.getByText(/this plugin page failed to load/i)).not.toBeNull();
     errorSpy.mockRestore();
+  });
+});
+
+describe("SpaRoutes — Workbench-off plugin route", () => {
+  afterEach(() => {
+    cleanup();
+    loading.mockReset();
+    cleanupPlugins(PLUGIN_ID);
+    window.history.pushState({}, "", "/");
+  });
+
+  it("does not wait for workbench creation metadata", () => {
+    pluginRegistry
+      .forPlugin(PLUGIN_ID)
+      .registerRoute(PLUGIN_PATH, () => <input aria-label="Draft" />);
+    window.history.pushState({}, "", PLUGIN_PATH);
+    loading.mockReturnValue(true);
+
+    render(
+      <StateProvider initialState={{ features: { workbench: false } }}>
+        <SpaRoutes />
+      </StateProvider>,
+    );
+
+    expect(screen.getByLabelText("Draft")).toBeTruthy();
   });
 });
