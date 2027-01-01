@@ -7,6 +7,7 @@ import {
   selectedShardCount,
   storageSelection,
   discoverTestCatalog,
+  platformCases,
   validateShardManifest,
   type CatalogUnit,
 } from "./plan-shards";
@@ -457,4 +458,27 @@ it("retains storage consumers across projects", () => {
     storageSelection([...cases, { project: "chromium", file: "tests/unrelated.spec.ts" }], smoke),
   ).toEqual(cases);
   expect(() => storageSelection(cases.slice(2), smoke)).toThrow();
+});
+
+describe("platformCases", () => {
+  const cases = [
+    "chromium",
+    "mobile-chrome",
+    "dynamic-routing-mobile",
+    "mobile-agent-setup-readiness",
+    "containers",
+  ].map((project) => ({ project }));
+
+  it("keeps every project unless mobile is explicitly skipped", () => {
+    for (const value of [undefined, "", "run", "false"]) {
+      expect(platformCases(cases, value)).toEqual(cases);
+    }
+  });
+
+  it("drops every mobile project when skipped", () => {
+    expect(platformCases(cases, "skip").map((entry) => entry.project)).toEqual([
+      "chromium",
+      "containers",
+    ]);
+  });
 });
