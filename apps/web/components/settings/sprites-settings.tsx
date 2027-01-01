@@ -128,8 +128,13 @@ function TokenBadge({ configured, connected }: { configured: boolean; connected:
   return <Badge variant="destructive">{t("settings:disconnected")}</Badge>;
 }
 
+/** Remounts per token, so a confirmation or failure never outlives the token it belongs to. */
 export function SpritesInstancesCard({ secretId }: { secretId?: string }) {
-  const { instances, loading } = useSprites(secretId);
+  return <TokenInstancesCard key={secretId ?? ""} secretId={secretId} />;
+}
+
+function TokenInstancesCard({ secretId }: { secretId?: string }) {
+  const { instances, loading, loadFailed, retry } = useSprites(secretId);
   const actions = useSpritesDestroyActions(secretId);
 
   return (
@@ -147,6 +152,8 @@ export function SpritesInstancesCard({ secretId }: { secretId?: string }) {
       <CardContent>
         <InstancesContent
           loading={loading}
+          loadFailed={loadFailed}
+          onRetry={retry}
           instances={instances}
           destroying={actions.destroying}
           failures={actions.failures}
@@ -286,20 +293,46 @@ function useSpritesDestroyActions(secretId?: string) {
   };
 }
 
+function ListLoadError({ retrying, onRetry }: { retrying: boolean; onRetry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 py-2">
+      <p role="status" data-testid="sprites-list-error" className="text-sm text-destructive">
+        {t("settings:spritesListFailed")}
+      </p>
+      <Button
+        variant="outline"
+        onClick={onRetry}
+        disabled={retrying}
+        data-testid="sprites-list-retry"
+        className={settingsActionClassName("cursor-pointer")}
+      >
+        {retrying && <IconLoader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+        {t("settings:spritesListRetry")}
+      </Button>
+    </div>
+  );
+}
+
 function InstancesContent({
   loading,
+  loadFailed,
+  onRetry,
   instances,
   destroying,
   failures,
   onDestroy,
 }: {
   loading: boolean;
+  loadFailed: boolean;
+  onRetry: () => void;
   instances: SpritesInstance[];
   destroying: boolean;
   failures: Record<string, string>;
   onDestroy: (instance: SpritesInstance, anchor: HTMLElement) => void;
 }) {
   const { t } = useTranslation();
+  if (loadFailed) return <ListLoadError retrying={loading} onRetry={onRetry} />;
   if (loading) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground py-4">

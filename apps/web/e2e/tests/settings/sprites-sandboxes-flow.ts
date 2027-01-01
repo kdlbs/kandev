@@ -66,6 +66,7 @@ export async function runSpritesSandboxJourney(
   ];
   const requests: string[][] = [];
   let failRetryNameOnce = true;
+  let failList = true;
 
   try {
     await page.route("**/api/v1/sprites/status?*", (route) =>
@@ -74,7 +75,9 @@ export async function runSpritesSandboxJourney(
       }),
     );
     await page.route("**/api/v1/sprites/instances?*", (route) =>
-      route.fulfill({ json: instances }),
+      failList
+        ? route.fulfill({ status: 502, json: { error: "provider unavailable" } })
+        : route.fulfill({ json: instances }),
     );
     await page.route("**/api/v1/sprites/instances/destroy", async (route) => {
       const payload = route.request().postDataJSON() as { names: string[] };
@@ -130,6 +133,11 @@ export async function runSpritesSandboxJourney(
     const card = page.getByTestId("sprites-instances-card");
     await expect(card).toBeVisible();
     await expect(card).toContainText("Stopping an agent keeps its sandbox");
+    await expect(card.getByTestId("sprites-list-error")).toBeVisible();
+    const retryList = card.getByTestId("sprites-list-retry");
+    expect((await retryList.boundingBox())?.height).toBeGreaterThanOrEqual(phone ? 44 : 28);
+    failList = false;
+    await activate(retryList, phone);
 
     const usedRow = rowFor(page, "kandev-e2e-used");
     await expect(usedRow).toContainText("In use");

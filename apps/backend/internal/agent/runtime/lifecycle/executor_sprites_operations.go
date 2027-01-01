@@ -117,6 +117,39 @@ func (e *spriteControllerProbeError) Error() string { return "agent controller v
 
 func (e *spriteControllerProbeError) Unwrap() error { return e.cause }
 
+type spriteSkillManifest struct {
+	Skills []struct {
+		Slug    string `json:"Slug"`
+		Content string `json:"Content"`
+		Files   []struct {
+			Path    string `json:"Path"`
+			Content string `json:"Content"`
+		} `json:"Files"`
+	} `json:"Skills"`
+	Instructions []struct {
+		Filename string `json:"Filename"`
+		Content  string `json:"Content"`
+	} `json:"Instructions"`
+	WorkspaceSlug   string `json:"WorkspaceSlug"`
+	AgentID         string `json:"AgentID"`
+	AgentTypeID     string `json:"AgentTypeID"`
+	ProjectSkillDir string `json:"ProjectSkillDir"`
+}
+
+// parseSpriteSkillManifest returns nil when the launch has no manifest, as for
+// normal kanban tasks.
+func parseSpriteSkillManifest(req *ExecutorCreateRequest) (*spriteSkillManifest, error) {
+	raw := getMetadataString(req.Metadata, MetadataKeySkillManifestJSON)
+	if raw == "" {
+		return nil, nil
+	}
+	var manifest spriteSkillManifest
+	if err := json.Unmarshal([]byte(raw), &manifest); err != nil {
+		return nil, fmt.Errorf("unmarshal skill manifest: %w", err)
+	}
+	return &manifest, nil
+}
+
 // uploadSkillFiles uploads office skill and instruction files to a sprite.
 // This is a no-op when the request metadata does not contain a skill manifest
 // (i.e., for normal kanban tasks). Only office sessions set the manifest.
@@ -133,31 +166,9 @@ func (r *SpritesExecutor) uploadSkillFiles(
 	backend spriteBackend,
 	token string,
 ) error {
-	manifestJSON := getMetadataString(req.Metadata, MetadataKeySkillManifestJSON)
-	if manifestJSON == "" {
-		return nil // No-op for normal kanban tasks.
-	}
-
-	var manifest struct {
-		Skills []struct {
-			Slug    string `json:"Slug"`
-			Content string `json:"Content"`
-			Files   []struct {
-				Path    string `json:"Path"`
-				Content string `json:"Content"`
-			} `json:"Files"`
-		} `json:"Skills"`
-		Instructions []struct {
-			Filename string `json:"Filename"`
-			Content  string `json:"Content"`
-		} `json:"Instructions"`
-		WorkspaceSlug   string `json:"WorkspaceSlug"`
-		AgentID         string `json:"AgentID"`
-		AgentTypeID     string `json:"AgentTypeID"`
-		ProjectSkillDir string `json:"ProjectSkillDir"`
-	}
-	if err := json.Unmarshal([]byte(manifestJSON), &manifest); err != nil {
-		return fmt.Errorf("unmarshal skill manifest: %w", err)
+	manifest, err := parseSpriteSkillManifest(req)
+	if err != nil || manifest == nil {
+		return err
 	}
 
 	stepCtx, cancel := context.WithTimeout(ctx, spriteUploadTimeout)
@@ -211,19 +222,50 @@ func (r *SpritesExecutor) uploadSkillFiles(
 
 	r.ensureSpriteGitExclude(stepCtx, token, sprite, backend, projectSkillDir)
 
-	// Upload instruction files into the runtime tree (unchanged layout).
-	for _, instr := range manifest.Instructions {
-		path := fmt.Sprintf("%s/%s/instructions/%s/%s",
-			instructionrefs.SpritesRuntimeBase, manifest.WorkspaceSlug, manifest.AgentID, instr.Filename)
-		if err := r.writeFileWithRetry(stepCtx, token, sprite, backend, "/usr/local/libexec", path, []byte(instr.Content), 0o644); err != nil {
-			return fmt.Errorf("upload instruction file %q: %w", path, err)
-		}
+	if err := r.uploadManifestInstructions(stepCtx, sprite, manifest, backend, token); err != nil {
+		return err
 	}
 
 	r.logger.Debug("uploaded skill files to sprite",
 		zap.Int("skills", len(manifest.Skills)),
 		zap.Int("instructions", len(manifest.Instructions)),
 		zap.String("project_skill_dir", projectSkillDir))
+	return nil
+}
+
+// uploadInstructionFiles delivers the launch manifest's instruction files and
+// nothing else. A retained sandbox can predate the path that prompts reference,
+// so a reconnect refreshes the files without touching the workspace.
+func (r *SpritesExecutor) uploadInstructionFiles(
+	ctx context.Context,
+	sprite *sprites.Sprite,
+	req *ExecutorCreateRequest,
+	backend spriteBackend,
+	token string,
+) error {
+	manifest, err := parseSpriteSkillManifest(req)
+	if err != nil || manifest == nil {
+		return err
+	}
+	stepCtx, cancel := context.WithTimeout(ctx, spriteUploadTimeout)
+	defer cancel()
+	return r.uploadManifestInstructions(stepCtx, sprite, manifest, backend, token)
+}
+
+func (r *SpritesExecutor) uploadManifestInstructions(
+	ctx context.Context,
+	sprite *sprites.Sprite,
+	manifest *spriteSkillManifest,
+	backend spriteBackend,
+	token string,
+) error {
+	for _, instr := range manifest.Instructions {
+		path := fmt.Sprintf("%s/%s/instructions/%s/%s",
+			instructionrefs.SpritesRuntimeBase, manifest.WorkspaceSlug, manifest.AgentID, instr.Filename)
+		if err := r.writeFileWithRetry(ctx, token, sprite, backend, "/usr/local/libexec", path, []byte(instr.Content), 0o644); err != nil {
+			return fmt.Errorf("upload instruction file %q: %w", path, err)
+		}
+	}
 	return nil
 }
 

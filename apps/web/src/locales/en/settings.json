@@ -1855,6 +1855,8 @@
   "destroySpriteNamed": "Destroy {{name}}",
   "spritesDestroyFailed": "Could not destroy sandbox: {{reason}}",
   "spritesDestroyFailedFallback": "The provider request failed. Try again.",
+  "spritesListFailed": "Could not load the sandboxes.",
+  "spritesListRetry": "Retry",
   "inUse": "In use",
   "notInUse": "Not in use",
   "spritesDestroyWarning_one": "{{inUse}} of {{count}} selected sandbox is in use. Files without a pushed commit are lost. This cannot be undone.",

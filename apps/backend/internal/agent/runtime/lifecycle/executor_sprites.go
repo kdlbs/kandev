@@ -618,7 +618,7 @@ func (r *SpritesExecutor) stepCreateSprite(
 }
 
 // stepSetupEnvironment handles steps 1-3: upload agentctl, credentials, and prepare script.
-// All steps are skipped when reconnecting to an existing sprite.
+// Reconnecting to an existing sprite skips all steps and only refreshes agent instructions.
 func (r *SpritesExecutor) stepSetupEnvironment(
 	ctx context.Context,
 	sprite *sprites.Sprite,
@@ -634,6 +634,9 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 		return err
 	}
 	if reconnect {
+		if err := r.uploadInstructionFiles(ctx, sprite, req, backend, token); err != nil {
+			return fmt.Errorf("failed to refresh agent instructions in the retained Sprite: %w", err)
+		}
 		return nil
 	}
 

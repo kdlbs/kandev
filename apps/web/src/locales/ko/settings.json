@@ -1855,6 +1855,8 @@
   "destroySpriteNamed": "{{name}} 삭제",
   "spritesDestroyFailed": "샌드박스를 삭제하지 못했습니다: {{reason}}",
   "spritesDestroyFailedFallback": "공급자 요청이 실패했습니다. 다시 시도하세요.",
+  "spritesListFailed": "샌드박스를 불러올 수 없습니다.",
+  "spritesListRetry": "다시 시도",
   "inUse": "사용 중",
   "notInUse": "사용 안 함",
   "spritesDestroyWarning_one": "선택한 샌드박스 {{count}}개 중 {{inUse}}개가 작업에서 사용 중입니다. 푸시하지 않은 커밋의 파일은 손실됩니다. 이 작업은 되돌릴 수 없습니다.",

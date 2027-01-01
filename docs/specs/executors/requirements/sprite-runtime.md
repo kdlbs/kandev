@@ -60,7 +60,8 @@ Executors owns the provider connection, helper installation and environment inhe
   the agent shall start, and the credentials step shall show a warning that names
   the provider and contains no credential value.
 - **AC-EXECUTORS-SPRITE-RUNTIME-001.12:** An agent in a Sprite shall be able to
-  read the instruction files that Kandev uploads for it.
+  read the instruction files that Kandev uploads for it. This includes a sandbox
+  that an earlier Kandev version created.
 
 ### REQ-EXECUTORS-SPRITE-RUNTIME-002: Bound Go build resource use
 
@@ -96,6 +97,9 @@ Executors owns the provider connection, helper installation and environment inhe
 - **AC-EXECUTORS-SPRITE-RUNTIME-003.7:** Desktop and phone users shall have the
   same information and actions, without page-level horizontal overflow and with
   phone touch targets of at least 44 pixels.
+- **AC-EXECUTORS-SPRITE-RUNTIME-003.8:** When the list cannot be loaded, the
+  profile shall say so, keep the token state it knows, and let the user try again
+  without reloading the app.
 
 ## Out of scope
 

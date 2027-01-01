@@ -449,10 +449,10 @@ function ExecutorSpecificSections({
   );
 }
 
-/** The header already says when none run, so the table appears only with sprites. */
+/** The header already says when none run, so the table appears only with sprites or a load error. */
 function RunningSprites({ secretId }: { secretId: string }) {
-  const { instances } = useSprites(secretId);
-  return instances.length > 0 ? <SpritesInstancesCard key={secretId} secretId={secretId} /> : null;
+  const { instances, loadFailed } = useSprites(secretId);
+  return instances.length > 0 || loadFailed ? <SpritesInstancesCard secretId={secretId} /> : null;
 }
 
 function ProfileCredentials({ executor, profile, form, secrets }: ProfileEditSectionsProps) {

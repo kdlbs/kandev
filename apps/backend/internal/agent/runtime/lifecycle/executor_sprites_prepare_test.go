@@ -141,39 +141,63 @@ func TestSpritesPrepareUploadFailureNeverConfirmsOrRunsRequiredSteps(t *testing.
 	}
 }
 
+// @covers AC-EXECUTORS-SPRITE-RUNTIME-001.12
 func TestSpritesInstructionUploadUsesLibexecRoot(t *testing.T) {
-	api := newSpritesAPIServer(t)
-	api.fileStatus = http.StatusCreated
-	var uploads [][]byte
-	api.execHandler = spriteLauncherExecHandler(t, &uploads, false, false)
-	executor := newTestSpritesExecutor(nil)
-	executor.spriteAPIBaseURL = api.server.URL
-	client := sprites.New("fixture-token", sprites.WithBaseURL(api.server.URL), sprites.WithDisableControl())
-	req := &ExecutorCreateRequest{Metadata: map[string]interface{}{
-		MetadataKeySkillManifestJSON: `{"WorkspaceSlug":"workspace","AgentID":"agent","Instructions":[{"Filename":"AGENTS.md","Content":"office rules"}]}`,
-	}}
-
-	require.NoError(t, executor.uploadSkillFiles(t.Context(), client.Sprite("fixture"), req, spriteBackendV1, "fixture-token"))
-
-	api.mu.Lock()
-	commands := append([][]string(nil), api.execCommands...)
-	fileWrites := append([]spritesFileWrite(nil), api.fileWrites...)
-	api.mu.Unlock()
-	require.Len(t, fileWrites, 1)
-	wantPath := "/usr/local/libexec/kandev/runtime/workspace/instructions/agent/AGENTS.md"
-	require.True(t, strings.HasPrefix(fileWrites[0].path,
-		"/usr/local/libexec/kandev/runtime/workspace/instructions/agent/.kandev-upload-"))
-	for _, command := range commands {
-		for index, arg := range command {
-			if arg != spritePromoteScript() || index+2 >= len(command) {
-				continue
-			}
-			require.Equal(t, "/usr/local/libexec", command[index+1])
-			require.Equal(t, wantPath, command[index+2])
-			return
+	for _, reconnect := range []bool{false, true} {
+		name := "first launch"
+		if reconnect {
+			name = "reconnect refreshes instructions only"
 		}
+		t.Run(name, func(t *testing.T) {
+			api := newSpritesAPIServer(t)
+			api.fileStatus = http.StatusCreated
+			var uploads [][]byte
+			api.execHandler = spriteLauncherExecHandler(t, &uploads, false, false)
+			executor := newTestSpritesExecutor(nil)
+			executor.spriteAPIBaseURL = api.server.URL
+			client := sprites.New("fixture-token", sprites.WithBaseURL(api.server.URL), sprites.WithDisableControl())
+			manifest := `{"WorkspaceSlug":"workspace","AgentID":"agent","Instructions":[{"Filename":"AGENTS.md","Content":"office rules"}]}`
+			if reconnect {
+				manifest = `{"Skills":[{"Slug":"review","Content":"skill"}],` + manifest[1:]
+			}
+			req := &ExecutorCreateRequest{Metadata: map[string]interface{}{
+				MetadataKeySkillManifestJSON: manifest,
+				MetadataKeySetupScript:       "echo prepare",
+			}}
+
+			if reconnect {
+				require.NoError(t, executor.stepSetupEnvironment(t.Context(), client.Sprite("fixture"), req, true,
+					spriteBackendV1, "fixture-token", "/home/sprite", func(spritesStepKey, PrepareStep) {}))
+			} else {
+				require.NoError(t, executor.uploadSkillFiles(t.Context(), client.Sprite("fixture"), req, spriteBackendV1, "fixture-token"))
+			}
+
+			api.mu.Lock()
+			commands := append([][]string(nil), api.execCommands...)
+			fileWrites := append([]spritesFileWrite(nil), api.fileWrites...)
+			api.mu.Unlock()
+			require.Len(t, fileWrites, 1)
+			require.Equal(t, "office rules", string(fileWrites[0].content))
+			wantPath := "/usr/local/libexec/kandev/runtime/workspace/instructions/agent/AGENTS.md"
+			require.True(t, strings.HasPrefix(fileWrites[0].path,
+				"/usr/local/libexec/kandev/runtime/workspace/instructions/agent/.kandev-upload-"))
+			promoted := false
+			for _, command := range commands {
+				if len(command) == 2 {
+					require.False(t, strings.HasPrefix(command[1], "/tmp/kandev-launcher-"), "prepare must not run")
+				}
+				for index, arg := range command {
+					if arg != spritePromoteScript() || index+2 >= len(command) {
+						continue
+					}
+					require.Equal(t, "/usr/local/libexec", command[index+1])
+					require.Equal(t, wantPath, command[index+2])
+					promoted = true
+				}
+			}
+			require.True(t, promoted, "instruction upload did not send a verified transfer command")
+		})
 	}
-	t.Fatal("instruction upload did not send a verified transfer command")
 }
 
 type spriteLauncherExecFailure struct {

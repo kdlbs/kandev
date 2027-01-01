@@ -44,7 +44,14 @@ export const defaultSettingsState: SettingsSliceState = {
   editors: { items: [], loaded: false, loading: false },
   prompts: { items: [], loaded: false, loading: false },
   secrets: { items: [], loaded: false, loading: false },
-  sprites: { secretId: null, status: null, instances: [], loaded: false, loading: false },
+  sprites: {
+    secretId: null,
+    status: null,
+    instances: [],
+    loaded: false,
+    loading: false,
+    loadFailed: false,
+  },
   notificationProviders: {
     items: [],
     events: [],

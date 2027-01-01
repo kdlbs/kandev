@@ -66,7 +66,9 @@ Instruction files for Office agents go to
 `/usr/local/libexec/kandev/runtime/<workspace>/instructions/<agent>`. The agent
 user cannot enter `/root`. The uploader and the prompt builder share one constant
 for this location in `internal/common/instructionrefs`. The Office service must not
-import lifecycle packages.
+import lifecycle packages. A reconnect uploads the instruction files again and
+skips every other setup step, because a retained sandbox can have them only at an
+older path. It does not change the workspace.
 
 ### Failed first launch
 
@@ -120,6 +122,11 @@ use, with a destroy action at the end. On desktop, one sandbox uses the anchored
 confirmation popover and destroy-all uses a dialog. On phones both use the shared
 confirmation drawer. The request contains the names that the confirmation
 covered. Rows leave the list only when the response reports them as destroyed.
+Changing the token closes an open confirmation and clears earlier failures.
+
+A failed load is a separate state from the token status. The status stays when its
+own request succeeded. The list shows an error with a retry action, and nothing
+reloads until the user retries or selects another token.
 
 ## Data and contracts
 

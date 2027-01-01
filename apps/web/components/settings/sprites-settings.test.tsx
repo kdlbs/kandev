@@ -15,6 +15,9 @@ import { useSprites } from "@/hooks/domains/settings/use-sprites";
 import { TestResultDisplay } from "./profile-edit/sprites-api-key-card";
 import { SpritesConnectionCard, SpritesInstancesCard } from "./sprites-settings";
 
+const DESTROY_ALL = "sprites-destroy-all";
+const DESTROY_CONFIRM = "sprites-destroy-confirm";
+
 type StoreApi = ReturnType<typeof useAppStoreApi>;
 
 function instance(overrides: Partial<SpritesInstance> = {}): SpritesInstance {
@@ -127,7 +130,7 @@ describe("Sprites sandbox management", () => {
       ],
     });
 
-    fireEvent.click(screen.getByTestId("sprites-destroy-all"));
+    fireEvent.click(screen.getByTestId(DESTROY_ALL));
     expect(screen.getByTestId("sprites-destroy-all-confirmation").textContent).toContain(
       "1 of 3 selected sandboxes are in use",
     );
@@ -135,7 +138,7 @@ describe("Sprites sandbox management", () => {
     fireEvent.click(screen.getByTestId("sprites-destroy-cancel"));
     expect(destroy).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByTestId("sprites-destroy-all"));
+    fireEvent.click(screen.getByTestId(DESTROY_ALL));
     act(() => {
       store
         .getState()
@@ -146,7 +149,7 @@ describe("Sprites sandbox management", () => {
           instance({ name: "sprite-4" }),
         ]);
     });
-    fireEvent.click(screen.getByTestId("sprites-destroy-confirm"));
+    fireEvent.click(screen.getByTestId(DESTROY_CONFIRM));
     await waitFor(() => expect(destroy).toHaveBeenCalledTimes(1));
 
     expect(destroy).toHaveBeenCalledWith(["sprite-1", "sprite-2", "sprite-3"], undefined);
@@ -158,7 +161,7 @@ describe("Sprites sandbox management", () => {
 
     destroy.mockResolvedValueOnce({ results: [{ name: "sprite-2", destroyed: true }] });
     fireEvent.click(screen.getByRole("button", { name: "Destroy sprite-2" }));
-    fireEvent.click(screen.getByTestId("sprites-destroy-confirm"));
+    fireEvent.click(screen.getByTestId(DESTROY_CONFIRM));
     await waitFor(() =>
       expect(screen.getByTestId("sprites-instance-row").getAttribute("data-sprite-name")).toBe(
         "sprite-4",
@@ -198,6 +201,61 @@ describe("Sprites sandbox management", () => {
 });
 
 describe("useSprites profile token changes", () => {
+  it("keeps the token state when the list fails once and reloads it on retry", async () => {
+    vi.spyOn(spritesApi, "getSpritesStatus").mockResolvedValue({
+      connected: true,
+      token_configured: true,
+      instance_count: 1,
+    });
+    const listInstances = vi
+      .spyOn(spritesApi, "listSpritesInstances")
+      .mockRejectedValueOnce(new Error("temporary"))
+      .mockResolvedValue([instance()]);
+    render(
+      <StateProvider>
+        <SpritesConnectionCard secretId="secret-a" />
+        <SpritesInstancesCard secretId="secret-a" />
+      </StateProvider>,
+    );
+
+    const retry = await screen.findByTestId("sprites-list-retry");
+    expect(screen.getByText("Connected")).toBeTruthy();
+    expect(screen.queryByText("No active sprites.")).toBeNull();
+    expect(listInstances).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(retry);
+    expect(await screen.findByTestId("sprites-instance-row")).toBeTruthy();
+    expect(screen.queryByTestId("sprites-list-error")).toBeNull();
+    expect(listInstances).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops an open destroy confirmation when the selected token changes", async () => {
+    vi.spyOn(spritesApi, "getSpritesStatus").mockResolvedValue({
+      connected: true,
+      token_configured: true,
+      instance_count: 1,
+    });
+    vi.spyOn(spritesApi, "listSpritesInstances").mockImplementation(async (secretId) => [
+      instance({ name: `sprite-of-${secretId}` }),
+    ]);
+    const destroy = vi.spyOn(spritesApi, "destroySprites").mockResolvedValue({ results: [] });
+    const card = (secretId: string) => (
+      <StateProvider>
+        <SpritesInstancesCard secretId={secretId} />
+      </StateProvider>
+    );
+
+    const { rerender } = render(card("secret-a"));
+    await screen.findByText("sprite-of-secret-a");
+    fireEvent.click(screen.getByTestId(DESTROY_ALL));
+    expect(screen.getByTestId(DESTROY_CONFIRM)).toBeTruthy();
+
+    rerender(card("secret-b"));
+    await screen.findByText("sprite-of-secret-b");
+    expect(screen.queryByTestId(DESTROY_CONFIRM)).toBeNull();
+    expect(destroy).not.toHaveBeenCalled();
+  });
+
   it("loads a new list when the selected profile secret changes", async () => {
     const getStatus = vi.spyOn(spritesApi, "getSpritesStatus").mockResolvedValue({
       connected: true,

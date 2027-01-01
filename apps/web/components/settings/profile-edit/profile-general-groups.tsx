@@ -140,7 +140,7 @@ export function SpritesTokenRow({
 /** Whether the saved token reaches Sprites.dev, shown under the profile name. */
 export function SpritesConnectionStatus({ secretId }: { secretId: string | null }) {
   const { t } = useTranslation();
-  const { status } = useSprites(secretId ?? undefined);
+  const { status, loadFailed } = useSprites(secretId ?? undefined);
   if (!secretId) {
     return (
       <SettingsStatusDot tone="attention">
@@ -155,7 +155,7 @@ export function SpritesConnectionStatus({ secretId }: { secretId: string | null 
       </SettingsStatusDot>
     );
   }
-  if (status?.token_configured) {
+  if (status?.token_configured || loadFailed) {
     return (
       <SettingsStatusDot tone="attention">
         {t("executors:tokenConfiguredButUnableToConnect")}

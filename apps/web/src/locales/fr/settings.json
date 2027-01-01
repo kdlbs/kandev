@@ -1877,6 +1877,8 @@
   "destroySpriteNamed": "Détruire {{name}}",
   "spritesDestroyFailed": "Impossible de détruire le sandbox : {{reason}}",
   "spritesDestroyFailedFallback": "La requête du fournisseur a échoué. Réessayez.",
+  "spritesListFailed": "Impossible de charger les sandboxes.",
+  "spritesListRetry": "Réessayer",
   "inUse": "Utilisé",
   "notInUse": "Non utilisé",
   "spritesDestroyWarning_one": "{{inUse}} sur {{count}} sandbox sélectionné est utilisé. Les fichiers sans commit poussé seront perdus. Cette action est irréversible.",

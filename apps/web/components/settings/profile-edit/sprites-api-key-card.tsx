@@ -63,7 +63,7 @@ export function SpritesApiKeyCard({
   secrets,
 }: SpritesApiKeyCardProps) {
   const { t } = useTranslation();
-  const { status } = useSprites(secretId ?? undefined);
+  const { status, loadFailed } = useSprites(secretId ?? undefined);
   const { testing, testResult, handleTest } = useSpritesConnectionTest(secretId);
   const isDirty = baselineSecretId !== undefined && secretId !== baselineSecretId;
   return (
@@ -76,7 +76,7 @@ export function SpritesApiKeyCard({
           </span>
         }
         description={t("executors:selectTheSecretContainingYourSprites")}
-        actions={<ConnectionBadge secretId={secretId} status={status} />}
+        actions={<ConnectionBadge secretId={secretId} status={status} loadFailed={loadFailed} />}
       />
       <CardContent className="space-y-4">
         <InlineSecretSelect
@@ -89,6 +89,7 @@ export function SpritesApiKeyCard({
         {secretId && (
           <ConnectionDetails
             status={status}
+            loadFailed={loadFailed}
             testing={testing}
             testResult={testResult}
             onTest={handleTest}
@@ -102,8 +103,10 @@ export function SpritesApiKeyCard({
 function ConnectionBadge({
   secretId,
   status,
+  loadFailed,
 }: {
   secretId: string | null;
+  loadFailed: boolean;
   status: ReturnType<typeof useSprites>["status"];
 }) {
   const { t } = useTranslation();
@@ -117,7 +120,7 @@ function ConnectionBadge({
       </Badge>
     );
   }
-  if (status?.token_configured) {
+  if (status?.token_configured || loadFailed) {
     return <Badge variant="destructive">{t("executors:disconnected")}</Badge>;
   }
   return <Badge variant="secondary">{t("executors:checking")}</Badge>;
@@ -125,11 +128,13 @@ function ConnectionBadge({
 
 function ConnectionDetails({
   status,
+  loadFailed,
   testing,
   testResult,
   onTest,
 }: {
   status: ReturnType<typeof useSprites>["status"];
+  loadFailed: boolean;
   testing: boolean;
   testResult: SpritesTestResult | null;
   onTest: () => void;
@@ -137,7 +142,7 @@ function ConnectionDetails({
   const { t } = useTranslation();
   return (
     <>
-      <ConnectionStatusText status={status} />
+      <ConnectionStatusText status={status} loadFailed={loadFailed} />
       <Button
         variant="outline"
         size="sm"
@@ -157,7 +162,13 @@ function ConnectionDetails({
   );
 }
 
-function ConnectionStatusText({ status }: { status: ReturnType<typeof useSprites>["status"] }) {
+function ConnectionStatusText({
+  status,
+  loadFailed,
+}: {
+  status: ReturnType<typeof useSprites>["status"];
+  loadFailed: boolean;
+}) {
   const { t } = useTranslation();
   if (status?.connected) {
     return (
@@ -166,7 +177,7 @@ function ConnectionStatusText({ status }: { status: ReturnType<typeof useSprites
       </p>
     );
   }
-  if (status?.token_configured) {
+  if (status?.token_configured || loadFailed) {
     return (
       <p className="text-sm text-muted-foreground">
         {t("executors:tokenConfiguredButUnableToConnect")}

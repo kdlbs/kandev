@@ -442,6 +442,8 @@ export type SpritesState = {
   instances: SpritesInstance[];
   loaded: boolean;
   loading: boolean;
+  /** Stays set during a retry, until a load succeeds or the token changes. */
+  loadFailed: boolean;
 };
 
 export type NotificationProvidersState = {
@@ -682,13 +684,15 @@ export type SettingsSliceActions = {
   setSpritesInstances: (instances: SpritesInstance[]) => void;
   setSpritesLoading: (loading: boolean) => void;
   setSpritesSecretId: (secretId: string | null) => void;
-  beginSpritesLoad: (secretId: string) => boolean;
+  /** Starts at most one load. After a failure only a retry starts another. */
+  beginSpritesLoad: (secretId: string, retry?: boolean) => boolean;
   setSpritesSnapshot: (
     secretId: string,
     status: SpritesStatus,
     instances: SpritesInstance[],
   ) => void;
-  setSpritesLoadFailed: (secretId: string) => void;
+  /** Keeps `status` when it is known, so a failed list does not hide the token state. */
+  setSpritesLoadFailed: (secretId: string, status: SpritesStatus | null) => void;
   removeSpritesInstance: (name: string, secretId?: string) => void;
   setNotificationProviders: (state: NotificationProvidersUpdate) => void;
   setAppriseAvailable: (available: boolean) => void;

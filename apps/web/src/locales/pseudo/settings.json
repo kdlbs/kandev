@@ -1855,6 +1855,8 @@
   "destroySpriteNamed": "Ďēśţŕōŷ {{name}}",
   "spritesDestroyFailed": "Ćōũĺď ńōţ ďēśţŕōŷ śàńďƀōx: {{reason}}",
   "spritesDestroyFailedFallback": "Ţĥē ƥŕōvĩďēŕ ŕēqũēśţ ƒàĩĺēď. Ţŕŷ àĝàĩń.",
+  "spritesListFailed": "Ćōũĺď ńōţ ĺōàď ţĥē śàńďƀōxēś.",
+  "spritesListRetry": "Ŕēţŕŷ",
   "inUse": "Ĩń ũśē",
   "notInUse": "Ńōţ ĩń ũśē",
   "spritesDestroyWarning_one": "{{inUse}} ōƒ {{count}} śēĺēćţēď śàńďƀōx ĩś ĩń ũśē. Ƒĩĺēś ŵĩţĥōũţ à ƥũśĥēď ćōḿḿĩţ àŕē ĺōśţ. Ţĥĩś ćàńńōţ ƀē ũńďōńē.",

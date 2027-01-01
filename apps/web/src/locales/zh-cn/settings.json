@@ -1855,6 +1855,8 @@
   "destroySpriteNamed": "销毁 {{name}}",
   "spritesDestroyFailed": "无法销毁沙箱：{{reason}}",
   "spritesDestroyFailedFallback": "提供方请求失败。请重试。",
+  "spritesListFailed": "无法加载沙盒。",
+  "spritesListRetry": "重试",
   "inUse": "使用中",
   "notInUse": "未使用",
   "spritesDestroyWarning_one": "选中的 {{count}} 个沙箱中有 {{inUse}} 个正被任务使用。未推送提交中的文件会丢失。此操作无法撤销。",

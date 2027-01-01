@@ -39,13 +39,14 @@ export function createSpritesActions(
         draft.sprites.instances = [];
         draft.sprites.loaded = false;
         draft.sprites.loading = false;
+        draft.sprites.loadFailed = false;
       }),
-    beginSpritesLoad: (secretId) => {
+    beginSpritesLoad: (secretId, retry = false) => {
       let started = false;
       set((draft) => {
-        if (draft.sprites.secretId !== secretId || draft.sprites.loaded || draft.sprites.loading) {
-          return;
-        }
+        const { loaded, loading, loadFailed } = draft.sprites;
+        if (draft.sprites.secretId !== secretId || loaded || loading) return;
+        if (loadFailed && !retry) return;
         draft.sprites.loading = true;
         started = true;
       });
@@ -58,14 +59,14 @@ export function createSpritesActions(
         draft.sprites.instances = instances;
         draft.sprites.loaded = true;
         draft.sprites.loading = false;
+        draft.sprites.loadFailed = false;
       }),
-    setSpritesLoadFailed: (secretId) =>
+    setSpritesLoadFailed: (secretId, status) =>
       set((draft) => {
         if (draft.sprites.secretId !== secretId) return;
-        draft.sprites.status = { connected: false, token_configured: false, instance_count: 0 };
-        draft.sprites.instances = [];
-        draft.sprites.loaded = true;
+        if (status) draft.sprites.status = status;
         draft.sprites.loading = false;
+        draft.sprites.loadFailed = true;
       }),
     removeSpritesInstance: (name, secretId) =>
       set((draft) => {
