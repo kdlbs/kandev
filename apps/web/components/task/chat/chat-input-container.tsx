@@ -88,6 +88,8 @@ export type ChatSubmitPayload = {
   entityReferences?: EntityReference[];
   planCommentRefs?: TaskPlanCommentRef[];
   previewFeedbackRefs?: TaskPreviewFeedbackRef[];
+  /** Replace the running turn with this message. Without one it is an ordinary send. */
+  sendNow?: boolean;
 };
 
 type ChatInputContainerProps = {
@@ -110,6 +112,8 @@ type ChatInputContainerProps = {
   isWorking: boolean;
   /** False for surfaces whose cancel callback only dismisses the composer. */
   showCancelAgent?: boolean;
+  /** True while a turn is running that Send now can replace. Defaults to false. */
+  canSendNow?: boolean;
   isStarting: boolean;
   isRestarting?: boolean;
   /** True when startup submission can be persisted to this session's queue. */
@@ -233,6 +237,8 @@ function buildEditorAreaProps(
     value: s.value,
     handleChange: s.handleChange,
     handleSubmitWithReset: s.handleSubmitWithReset,
+    handleSendNowWithReset: s.handleSendNowWithReset,
+    canSendNow: p.canSendNow ?? false,
     inputPlaceholder: s.inputPlaceholder,
     isDisabled: s.isDisabled,
     submitDisabled: s.submitDisabled || p.submitDisabled === true,
@@ -441,6 +447,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       recoveryDraftEditable: recoveryEditing,
       executorUnavailable: executorUnavailable && !startupRecovery,
       isAgentBusy,
+      canSendNow: props.canSendNow ?? false,
       hasAgentCommands: p.hasAgentCommands,
       placeholder: startupRecovery ? t("task:startupRecoveryDraftPlaceholder") : props.placeholder,
       contextItems: p.contextItems,

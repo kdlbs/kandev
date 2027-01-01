@@ -210,10 +210,12 @@ describe("isSubmitModEnter", () => {
 
 function makeSubmitEditor(overrides: Partial<SubmitKeymapRefs> = {}) {
   const onSubmit = vi.fn();
+  const onSendNow = vi.fn();
   const refs: SubmitKeymapRefs = {
     disabledRef: { current: false },
     submitKeyRef: { current: "cmd_enter" },
     onSubmitRef: { current: onSubmit },
+    onSendNowRef: { current: onSendNow },
     planModeEnabledRef: { current: false },
     onPlanModeChangeRef: { current: vi.fn() },
     isSuggestionMenuOpenRef: { current: false },
@@ -227,11 +229,12 @@ function makeSubmitEditor(overrides: Partial<SubmitKeymapRefs> = {}) {
     extensions: [Document, Paragraph, Text, HardBreak, createSubmitKeymapExtension(refs)],
     content: "<p>안녕</p>",
   });
-  return { editor, element, onSubmit, refs };
+  return { editor, element, onSubmit, onSendNow, refs };
 }
 
 type SubmitKeyEventInit = KeyboardEventInit & { keyCode?: number };
 
+// eslint-disable-next-line max-lines-per-function -- submit key cases share one mounted editor.
 describe("submit keymap in a mounted editor", () => {
   let mountedEditors: Editor[] = [];
 
@@ -348,6 +351,72 @@ describe("submit keymap in a mounted editor", () => {
     expect(onSubmit).not.toHaveBeenCalled();
     expect(editor.getHTML()).toContain("<br>");
   });
+
+  // @covers AC-UI-COMPOSER-SEND-NOW-001.4
+  it.each(["enter", "cmd_enter"] as const)(
+    "sends now on Ctrl/Cmd+Shift+Enter when the submit key is %s",
+    (submitKey) => {
+      const { editor, onSubmit, onSendNow } = mountSubmitEditor({
+        submitKeyRef: { current: submitKey },
+      });
+
+      const event = dispatchKey(editor, { ctrlKey: true, shiftKey: true });
+      dispatchKeyUp(editor);
+      dispatchKey(editor, { metaKey: true, shiftKey: true, key: "Process", keyCode: 229 });
+
+      expect(onSendNow).toHaveBeenCalledTimes(2);
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(true);
+      expect(editor.getHTML()).toBe("<p>안녕</p>");
+    },
+  );
+
+  it("ignores a stored Alt+printable shortcut", () => {
+    const { editor, onSendNow } = mountSubmitEditor({
+      keyboardShortcutsRef: { current: { SEND_NOW: { key: "s", modifiers: { alt: true } } } },
+    });
+
+    dispatchKey(editor, { key: "s", code: "KeyS", altKey: true });
+    expect(onSendNow).not.toHaveBeenCalled();
+  });
+
+  it("follows a changed modified shortcut and leaves the old one alone", () => {
+    const { editor, onSendNow } = mountSubmitEditor({
+      keyboardShortcutsRef: { current: { SEND_NOW: { key: "s", modifiers: { ctrlOrCmd: true } } } },
+    });
+
+    dispatchKey(editor, { ctrlKey: true, shiftKey: true });
+    expect(onSendNow).not.toHaveBeenCalled();
+    dispatchKey(editor, { key: "s", code: "KeyS", ctrlKey: true });
+    expect(onSendNow).toHaveBeenCalledOnce();
+  });
+
+  it("does not send now while the composer is disabled", () => {
+    const { editor, onSendNow } = mountSubmitEditor({ disabledRef: { current: true } });
+
+    const event = dispatchKey(editor, { ctrlKey: true, shiftKey: true });
+
+    expect(onSendNow).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it.each([
+    { submitKey: "cmd_enter" as const, modifiers: { ctrlOrCmd: true }, press: { ctrlKey: true } },
+    { submitKey: "enter" as const, modifiers: undefined, press: {} },
+  ])(
+    "keeps the ordinary submit when the shortcut is recorded over the $submitKey key",
+    ({ submitKey, modifiers, press }) => {
+      const { editor, onSubmit, onSendNow } = mountSubmitEditor({
+        submitKeyRef: { current: submitKey },
+        keyboardShortcutsRef: { current: { SEND_NOW: { key: "Enter", modifiers } } },
+      });
+
+      dispatchKey(editor, press);
+
+      expect(onSubmit).toHaveBeenCalledOnce();
+      expect(onSendNow).not.toHaveBeenCalled();
+    },
+  );
 });
 
 // Regression: after a send, ProseMirror flips `contenteditable` false then

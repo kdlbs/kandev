@@ -14,6 +14,7 @@ const getTaskPreviewFeedbackMock = vi.hoisted(() => vi.fn());
 const storeState = vi.hoisted(() => ({
   current: {
     taskSessions: { items: {} as Record<string, unknown> },
+    turns: { activeBySession: {} as Record<string, string | null> },
     queue: { metaBySessionId: {} as Record<string, { count: number }> },
     addMessage: addMessageMock,
     setTaskPlanComments: setTaskPlanCommentsMock,
