@@ -141,6 +141,19 @@ describe("ChatCardPage", () => {
     expect(actions.setPage).toHaveBeenCalledWith(CARD_ID, false);
   });
 
+  it("uses the full width for cards that read and write tasks", () => {
+    const snapshot = pageSnapshot();
+    const writableCard = { ...snapshot.card!, data: "tasks tasks.write" };
+    state.snapshot = {
+      ...snapshot,
+      card: writableCard,
+      cards: snapshot.cards?.map((entry) => ({ ...entry, card: writableCard })),
+    };
+    renderPageInWorkspace("ws-1");
+
+    expect(document.querySelector(".max-w-none")).not.toBeNull();
+  });
+
   it("disables page actions while a card answer is in flight", async () => {
     const snapshot = pageSnapshot();
     state.snapshot = {

@@ -7,6 +7,7 @@ import { Button } from "@kandev/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@kandev/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kandev/ui/tooltip";
 import type { ChatCardSnapshot } from "@/lib/plugins/chat-card";
+import { cardReadsTasks } from "@/lib/plugins/chat-card-data-access";
 import { ChatCardErrorBoundary } from "./chat-card-error-boundary";
 import { PluginActionSurfaceProvider } from "./plugin-action-surface";
 
@@ -21,7 +22,7 @@ export function ChatCardExpand({ snapshot, onRetry }: ChatCardExpandProps) {
   const [open, setOpen] = useState(false);
   const Component = snapshot.component;
   const card = snapshot.card;
-  if (snapshot.phase !== "live" || card?.data !== "tasks" || !Component) return null;
+  if (snapshot.phase !== "live" || !card || !cardReadsTasks(card.data) || !Component) return null;
   const label = t("chatCardOpenLarger");
   return (
     <>
@@ -50,7 +51,7 @@ export function ChatCardExpand({ snapshot, onRetry }: ChatCardExpandProps) {
           <DialogHeader>
             <DialogTitle>{snapshot.title ?? card.title}</DialogTitle>
           </DialogHeader>
-          <div className="min-w-0">
+          <div className="min-w-0 [&_[data-testid='tasks-frame-scroll']]:max-h-none [&_[data-testid='tasks-frame-scroll']]:overflow-visible">
             <ChatCardErrorBoundary
               resetKey={card.digest}
               fallback={(reset) => (
