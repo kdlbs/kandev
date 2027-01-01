@@ -3,9 +3,12 @@ package plugins
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/kandev/kandev/internal/plugins/tscompiler"
 )
 
 func TestCardDataReadIncludesLiveSourceAndPerKeyRevisions(t *testing.T) {
@@ -143,6 +146,87 @@ func TestCardDataBrowserWriteRequestIDDoesNotApplyTwice(t *testing.T) {
 		Selection: current.Selection, Changed: current.Changed, Digest: current.Digest, RequestID: "retry-this-write",
 	})
 	require.ErrorAs(t, err, &conflict, "a retry receipt cannot make an old card version look live")
+}
+
+func TestCardDataLostReplyRetrySurvivesThirtyTwoLaterWrites(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-data", "workspace-1", false)
+	_, candidate, _ := publishCard(t, store, drafts, author, "chat-data", "Shopping", []byte("module"), 0)
+	current, err := readCardDataForTest(store, author, candidate.ID)
+	require.NoError(t, err)
+	lostReply := CardDataRequest{
+		ID: candidate.ID, Key: "notes.text", BaseRevision: 0, Value: json.RawMessage(`"first write"`),
+		Selection: current.Selection, Changed: current.Changed, Digest: current.Digest, RequestID: "lost-reply-write",
+	}
+	_, err = store.SaveData(author, lostReply)
+	require.NoError(t, err)
+
+	for i := 0; i < 32; i++ {
+		current, err = readCardDataForTest(store, author, candidate.ID)
+		require.NoError(t, err)
+		_, err = saveCardDataForTest(t, store, author, CardDataRequest{
+			ID: candidate.ID, Key: "notes.text", BaseRevision: current.Values["notes.text"].Revision,
+			Value: json.RawMessage(fmt.Sprintf(`"later write %d"`, i)), RequestID: fmt.Sprintf("later-write-%d", i),
+		})
+		require.NoError(t, err)
+	}
+
+	beforeRetry, err := readCardDataForTest(store, author, candidate.ID)
+	require.NoError(t, err)
+	state, err := store.SaveData(author, lostReply)
+	require.NoError(t, err, "the request id still identifies the already-stored write after other saves")
+	view, ok := cardByID(state, candidate.ID)
+	require.True(t, ok)
+	require.Equal(t, beforeRetry.Values["notes.text"].Revision, view.SavedRevisions["notes.text"])
+	require.JSONEq(t, string(beforeRetry.Values["notes.text"].Value), string(view.Saved["notes.text"]))
+}
+
+func TestCardDataReadUsesPinnedLiveModuleAfterOldDraftSourceIsPruned(t *testing.T) {
+	checker := &fakeDraftChecker{fn: func(_ context.Context, _, _ string, source []byte) (CheckResult, error) {
+		module := append([]byte("module:"), source...)
+		return CheckResult{
+			OK: true, Module: module, Digest: testDigest(module),
+			CompilerVersion: tscompiler.Version, RecipeVersion: recipeRegistry[draftRecipeStatus].version,
+		}, nil
+	}}
+	drafts := NewDraftStore(t.TempDir(), checker)
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-data", "workspace-1", false)
+	created := mustDraftCreate(t, drafts, author, "create-live-card", "Shopping")
+	liveSource := "export default function Shopping() { const [items] = useSaved(\"todo.items\", []); return items; }"
+	checked := mustDraftCheck(t, drafts, author, "check-live-card", created.ID, created.Revision, "Shopping", liveSource)
+	candidate, err := drafts.Candidate(author, created.ID, checked.Revision, checked.Digest)
+	require.NoError(t, err)
+	applied, err := store.Apply(context.Background(), author, CardApplyRequest{
+		RequestID: "apply-live-card", ID: candidate.ID, Draft: checked.Revision,
+		Digest: candidate.Digest, BaseSelection: 0, AutoApply: true,
+	})
+	require.NoError(t, err)
+	claim, _ := claimAndEnter(t, store, author, "browser", applied.Pending.Operation)
+	_, err = store.Confirm(context.Background(), author, "browser", claim.Operation, claim.Handle)
+	require.NoError(t, err)
+
+	store.mu.Lock()
+	record, err := store.load(author)
+	require.NoError(t, err)
+	idx := record.findEntryByID(candidate.ID)
+	record.selectEntry(idx)
+	record.Current.Source = ""
+	require.NoError(t, store.save(record))
+	store.mu.Unlock()
+
+	base := checked.Revision
+	for i := 0; i < draftMaxRevisions; i++ {
+		checked = mustDraftCheck(t, drafts, author, fmt.Sprintf("follow-up-%d", i), candidate.ID, base, "Shopping", fmt.Sprintf("follow-up source %d", i))
+		base = checked.Revision
+	}
+	_, err = drafts.Source(author, candidate.ID, candidate.Revision)
+	require.ErrorIs(t, err, ErrDraftNotFound, "the live draft's source revision has been pruned")
+
+	data, err := readCardDataForTest(store, author, candidate.ID)
+	require.NoError(t, err)
+	require.Equal(t, string(candidate.Module), data.Source, "fall back to the checked module pinned with the live card")
 }
 
 func TestCardDataUndoIsBoundToTheChatThatMadeIt(t *testing.T) {

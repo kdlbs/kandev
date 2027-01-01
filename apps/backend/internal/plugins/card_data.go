@@ -3,6 +3,7 @@ package plugins
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -13,7 +14,8 @@ const (
 	cardSavedMaxBytes         = 32 << 10
 	cardSavedDataBodyLimit    = cardSavedMaxBytes + (4 << 10)
 	cardSavedKeyPatternString = "^[A-Za-z0-9._-]{1,64}$"
-	cardSavedReceiptLimit     = 32
+	// Retain a lost-reply receipt through a full run of 32 later saved writes.
+	cardSavedReceiptLimit = 64
 )
 
 var cardSavedKeyPattern = regexp.MustCompile(cardSavedKeyPatternString)
@@ -248,13 +250,24 @@ func (s *CardStore) ReadData(viewer Author, id string) (CardDataResult, error) {
 	}
 	source := entry.Current.Source
 	if source == "" {
+		var sourceErr error
 		if drafts, ok := s.drafts.(interface {
 			Source(Author, string, int64) (string, error)
 		}); ok {
-			source, err = drafts.Source(viewer, id, entry.Current.DraftRevision)
-			if err != nil {
-				return CardDataResult{}, err
+			source, sourceErr = drafts.Source(viewer, id, entry.Current.DraftRevision)
+			if sourceErr != nil && !errors.Is(sourceErr, ErrDraftNotFound) {
+				return CardDataResult{}, sourceErr
 			}
+		}
+		if source == "" {
+			module, moduleErr := s.verifiedModule(cardOwnerOf(viewer), entry.Current.Digest)
+			if moduleErr != nil {
+				if sourceErr != nil {
+					return CardDataResult{}, sourceErr
+				}
+				return CardDataResult{}, moduleErr
+			}
+			source = string(module)
 		}
 	}
 	return cardDataResult(id, entry, values, source), nil
