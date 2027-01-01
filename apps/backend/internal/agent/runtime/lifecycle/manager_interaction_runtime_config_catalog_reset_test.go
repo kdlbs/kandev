@@ -151,7 +151,7 @@ func TestCaptureResetRuntimeConfigPreservesPartialCatalogOmissions(t *testing.T)
 		ConfigOptions:  []streams.ConfigOption{{ID: "effort", CurrentValue: "max"}},
 	})
 
-	config := mgr.captureSessionRuntimeConfigForReset(context.Background(), exec)
+	config := mgr.captureSessionRuntimeConfigForReset(context.Background(), exec, nil)
 
 	require.Equal(t, map[string]string{"effort": "low", "legacy": "enabled"}, config.ConfigOptions)
 }

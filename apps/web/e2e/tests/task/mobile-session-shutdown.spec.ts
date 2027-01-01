@@ -360,6 +360,14 @@ test("reconciles a lost mobile delete reply once and selects the survivor", asyn
 }) => {
   test.setTimeout(180_000);
   const fixture = await seedSessionShutdownTask(apiClient, seedData);
+  const sessionsBeforeDelete = (await apiClient.listTaskSessionDetails(fixture.task.id)).sessions;
+  expect(sessionsBeforeDelete.filter((row) => row.state === "RUNNING")).toHaveLength(0);
+  const latestActivitySession = [...sessionsBeforeDelete]
+    .filter((row) => row.last_activity_at)
+    .sort(
+      (left, right) => Date.parse(right.last_activity_at!) - Date.parse(left.last_activity_at!),
+    )[0];
+  expect(latestActivitySession?.id).toBe(fixture.survivorId);
   await apiClient.setPrimarySession(fixture.deletableId);
   const wire = await routeSessionShutdownWire(testPage);
   const session = await openTaskSession(testPage, fixture.task.id, fixture.deletableId);
@@ -394,12 +402,7 @@ test("reconciles a lost mobile delete reply once and selects the survivor", asyn
 
   await testPage.goto(`/t/${fixture.task.id}`);
   await session.waitForLoad();
-  const activeAfterReload = await session.activeChat().getAttribute("data-session-id");
-  expect(
-    (await apiClient.listTaskSessions(fixture.task.id)).sessions.some(
-      (row) => row.id === activeAfterReload,
-    ),
-  ).toBe(true);
+  await expect(session.activeChat()).toHaveAttribute("data-session-id", fixture.survivorId);
   await openPicker(testPage);
   await expect(testPage.getByTestId(`mobile-session-row-${fixture.deletableId}`)).toHaveCount(0);
   await expect(testPage.getByTestId(`mobile-session-row-${fixture.survivorId}`)).toBeVisible();

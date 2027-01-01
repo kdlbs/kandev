@@ -1,17 +1,18 @@
 ---
-status: draft
+status: current
 system: tasks
 created: 2026-12-28
 requirements:
   - REQ-TASKS-STEP-AUTHORITY-001
   - REQ-TASKS-WORKFLOW-STEP-AGENT-START-OWNERSHIP-002
+  - REQ-TASKS-WORKFLOW-SESSION-SETTINGS-001
 owners:
   - kandev
 ---
 
 # Completion endpoint reattachment
 
-This extends the [adapter boundary](workflow-completion.md#real-adapter-boundary-and-rollout) for AC-TASKS-STEP-AUTHORITY-001.2. It defines how a reused conversation gets the endpoint for its next routed prompt, and what happens when it cannot. See the [requirements](../requirements/workflow-completion.md), [plan](../../../plans/load-only-completion-endpoint/plan.md) [re-adoption fix plan](../../../plans/readopted-session-capabilities/plan.md) and [unprompted conversation fix plan](../../../plans/unprompted-conversation-rebind/plan.md).
+This extends the [adapter boundary](workflow-completion.md#real-adapter-boundary-and-rollout) for AC-TASKS-STEP-AUTHORITY-001.2. It defines how a reused conversation gets the endpoint for its next routed prompt, and what happens when it cannot. See the [requirements](../requirements/workflow-completion.md), [plan](../../../plans/load-only-completion-endpoint/plan.md) [re-adoption fix plan](../../../plans/readopted-session-capabilities/plan.md) [unprompted conversation fix plan](../../../plans/unprompted-conversation-rebind/plan.md) and [model preservation fix plan](../../../plans/reattachment-model-preservation/plan.md).
 
 ## Choosing the path
 
@@ -49,6 +50,18 @@ A provider can save a conversation only after its first prompt. Codex does. Path
 - Path 2 keeps the process and is unchanged.
 
 The record is held in memory. After a backend restart between a reset and the first prompt, the restore is attempted and can fail with the existing recovery actions.
+
+### Model settings during reattachment
+
+REQ-TASKS-WORKFLOW-SESSION-SETTINGS-001
+
+Reattachment can reset the model, mode and options in the agent. Kandev captures them before it and applies them again after it. This also applies to an MCP update of an idle session and to Cursor MCP recovery.
+
+- Capture from the newest state reported for the current native conversation. The execution cache follows queued `session_models` events, so after a confirmed model change it can still name the provider default. The agentctl client remembers the state in a confirmed `set_model` reply. Use that state when its settings generation is higher than the cached one. Otherwise keep the cache.
+- A saved session model still takes precedence over the captured live model.
+- After reattachment, cache the model state from the reply before the restore evaluates the model policy. A backend that re-adopts a surviving agent has no catalog until then. If the reply has no model state, keep the cached catalog. Do not wait for an event, because reattachment holds the prompt lock.
+- Report a missing model catalog only after evaluating the reply.
+- Capture with the agentctl client that the caller has leased. Never acquire the client lease again while holding it. A waiting stop or replacement would block the second acquisition and never proceed itself.
 
 ## Restart safety on path 3
 

@@ -142,7 +142,7 @@ func (m *Manager) reconfigureIdleSessionMCP(ctx context.Context, execution *Agen
 	// Capture the effective Kandev runtime configuration before reconnecting so
 	// MCP selection changes do not silently replace a user's model, mode, or
 	// config options with provider defaults.
-	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, execution)
+	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, execution, client)
 	agentConfig, err := m.getAgentConfigForExecution(execution)
 	if err != nil {
 		return m.saveFailedSessionMCP(ctx, sessionID, state.DesiredRevision, err)
@@ -170,6 +170,7 @@ func (m *Manager) reconfigureIdleSessionMCP(ctx context.Context, execution *Agen
 	if mcpErr != nil {
 		return m.saveFailedSessionMCP(ctx, sessionID, revision, mcpErr)
 	}
+	cacheSessionModelStateFromClient(execution, client)
 	if err := m.restoreSessionRuntimeConfigWithClient(ctx, execution, client, acpSessionID, runtimeConfig); err != nil {
 		return m.saveFailedSessionMCP(ctx, sessionID, state.DesiredRevision, err)
 	}
@@ -247,7 +248,7 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 	if err := probeBackgroundWorkForBind(ctx, client, execution, freshTransport, liveLoad); err != nil {
 		return err
 	}
-	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, execution)
+	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, execution, client)
 	operation, err := m.prepareExecutionMCP(ctx, execution, agentConfig)
 	if err != nil {
 		return err
@@ -262,6 +263,7 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 	if err != nil {
 		return fmt.Errorf("reattach workflow completion endpoint: %w", err)
 	}
+	cacheSessionModelStateFromClient(execution, client)
 	if err := m.restoreSessionRuntimeConfigWithClient(ctx, execution, client, acpSessionID, runtimeConfig); err != nil {
 		return err
 	}
@@ -379,6 +381,7 @@ func (m *Manager) rebindWorkflowInvocationOnFreshTransport(
 		m.setFreshTransportFailureStatus(ctx, execution.ID)
 		return fmt.Errorf("fresh transport resume replaced native conversation %q with %q", acpSessionID, result.SessionID)
 	}
+	cacheSessionModelStateFromClient(execution, client)
 	if err := m.restoreSessionRuntimeConfigWithClient(ctx, execution, client, acpSessionID, runtimeConfig); err != nil {
 		m.setFreshTransportFailureStatus(ctx, execution.ID)
 		return err
