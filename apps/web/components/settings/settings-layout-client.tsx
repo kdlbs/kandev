@@ -15,6 +15,7 @@ import { useSettingsBreadcrumbs } from "@/components/settings/use-settings-bread
 import { useConfigChatHeaderAction } from "@/components/config-chat/config-chat-header-action";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { SettingsCloseButton } from "./settings-close-button";
+import { settingsPageWidthClass } from "@/lib/settings/settings-page-width";
 
 export function SettingsLayoutClient({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -160,7 +161,12 @@ function SettingsShell({
               contentTestId="settings-scroll-container"
               contentClassName={`flex flex-col gap-4 overscroll-contain p-4 ${contentBottomPadding}`}
             >
-              {children}
+              <div
+                data-testid="settings-page-frame"
+                className={`mx-auto min-w-0 w-full ${settingsPageWidthClass(pathname)}`}
+              >
+                {children}
+              </div>
             </PageShell>
           </SettingsTargetProvider>
         </SettingsSaveProvider>

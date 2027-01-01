@@ -8,13 +8,19 @@ async function expectContained(page: Page) {
 }
 
 test.describe("Mobile settings composition", () => {
-  test("task behavior keeps grouped rows inside one phone scroll region", async ({ testPage }) => {
+  test("task behavior keeps grouped rows inside one phone scroll region", async ({
+    testPage,
+    prCapture,
+  }) => {
     await testPage.goto("/settings/preferences/task-behavior");
 
     const page = testPage.getByTestId("task-behavior-settings");
     const runtime = testPage.getByTestId("task-behavior-runtime");
     await expect(page).toBeVisible();
     await expect(testPage.getByTestId("task-behavior-group")).toHaveCount(2);
+    await prCapture.screenshot("settings-frame-phone", {
+      caption: "Task Behavior settings in the standard phone page frame",
+    });
 
     await testPage.getByRole("tab", { name: "Runtime", exact: true }).tap();
     await expect(runtime.locator("details")).toHaveCount(0);
@@ -58,11 +64,18 @@ test.describe("Mobile settings composition", () => {
       .first()
       .locator('[data-settings-touch-target="true"]')
       .first();
+    const settingRow = row.locator("xpath=ancestor::*[@data-settings-row='true']");
     const toggle = row.getByRole("switch");
     const rowBox = await row.boundingBox();
+    const labelBox = await settingRow.locator(":scope > div").first().boundingBox();
     expect(rowBox).not.toBeNull();
+    expect(labelBox).not.toBeNull();
     expect(rowBox!.height).toBeGreaterThanOrEqual(44);
     expect(rowBox!.width).toBeGreaterThanOrEqual(44);
+    expect(labelBox!.width).toBeGreaterThan(rowBox!.width / 2);
+    expect(
+      Math.abs(rowBox!.y + rowBox!.height / 2 - (labelBox!.y + labelBox!.height / 2)),
+    ).toBeLessThanOrEqual(2);
 
     const initial = await toggle.getAttribute("data-state");
     await row.tap({ position: { x: 4, y: rowBox!.height / 2 } });

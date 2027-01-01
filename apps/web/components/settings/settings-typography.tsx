@@ -10,9 +10,10 @@ import { cn } from "@/lib/utils";
 export const SETTINGS_TYPOGRAPHY = {
   pageTitle: "text-2xl font-bold leading-tight",
   pageDescription: "mt-1 text-sm text-muted-foreground",
-  sectionTitle: "flex items-center gap-2 text-lg font-semibold leading-tight",
+  sectionTitle: "text-sm font-semibold leading-5",
   sectionDescription: "mt-1 text-sm text-muted-foreground",
-  cardTitle: "text-base font-semibold leading-5",
+  cardTitle: "text-sm font-semibold leading-5",
+  rowLabel: "text-sm font-medium text-foreground",
   cardDescription: "text-sm/relaxed text-muted-foreground",
   fieldLabel: "text-xs/relaxed font-medium text-foreground",
   fieldDescription: "text-xs/relaxed text-muted-foreground",

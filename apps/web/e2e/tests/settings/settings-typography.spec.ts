@@ -26,7 +26,7 @@ test.describe("Settings typography contract on desktop", () => {
       parseFloat(getComputedStyle(element).fontSize),
     );
     expect(pageSize).toBeCloseTo(24, 1);
-    expect(sectionSize).toBeCloseTo(18, 1);
+    expect(sectionSize).toBeCloseTo(14, 1);
     await expect(testPage.getByTestId("theme-settings-card").locator("button")).toHaveCount(1);
     const controlBox = await testPage
       .getByTestId("theme-settings-card")

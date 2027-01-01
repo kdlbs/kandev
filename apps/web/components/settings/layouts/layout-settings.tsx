@@ -6,7 +6,6 @@ import { Alert, AlertDescription, AlertTitle } from "@kandev/ui/alert";
 import { Button } from "@kandev/ui/button";
 import { Badge } from "@kandev/ui/badge";
 import { Input } from "@kandev/ui/input";
-import { Separator } from "@kandev/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { SettingsPageHeader } from "@/components/settings/settings-typography";
@@ -56,7 +55,6 @@ function LayoutSettingsHeader({ tabs }: { tabs: ReactNode }) {
         description={t("settings:configureTheInitialDesktopTaskWorkbench")}
         tabs={tabs}
       />
-      <Separator />
     </>
   );
 }
