@@ -110,7 +110,7 @@ Task 10 owns the one matrix over all routes. Broad suites stay in CI.
 ## Work orders
 
 - [x] [Task 01: Shared page width, headings, and rows](task-01-page-frame.md)
-- [ ] [Task 02: Duplicate with changed values in one operation](task-02-duplicate-api.md)
+- [x] [Task 02: Duplicate with changed values in one operation](task-02-duplicate-api.md)
 - [ ] [Task 03: One agent profile picker and matching model fields](task-03-pickers.md)
 - [ ] [Task 04: Dialog shell, error placement, and save bar link](task-04-dialog-and-errors.md)
 - [ ] [Task 05: One-page agent profile settings](task-05-profile-page.md)
