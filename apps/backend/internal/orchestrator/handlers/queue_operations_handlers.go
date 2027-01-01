@@ -295,7 +295,8 @@ func (h *QueueHandlers) wsSendNow(ctx context.Context, msg *ws.Message) (*ws.Mes
 	}
 	var sentCount int
 	var err error
-	if req.ExpectedTurnID != "" {
+	switch {
+	case req.ExpectedTurnID != "":
 		dispatcher, ok := h.queueDispatcher.(QueueIdentitySendNowAtTurnDispatcher)
 		if !h.requiresQueueIdentity() || !ok {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Turn-fenced queue send-now is unavailable", nil)
@@ -303,9 +304,9 @@ func (h *QueueHandlers) wsSendNow(ctx context.Context, msg *ws.Message) (*ws.Mes
 		sentCount, err = dispatcher.SendQueuedNowForSessionAtTurn(
 			ctx, identity, req.Scope, req.EntryID, req.ExpectedTurnID,
 		)
-	} else if h.requiresQueueIdentity() {
+	case h.requiresQueueIdentity():
 		sentCount, err = h.queueDispatcher.(QueueIdentitySendNowDispatcher).SendQueuedNowForSession(ctx, identity, req.Scope, req.EntryID)
-	} else {
+	default:
 		sentCount, err = h.queueDispatcher.SendQueuedNow(ctx, req.SessionID, req.Scope, req.EntryID)
 	}
 	if err != nil {
