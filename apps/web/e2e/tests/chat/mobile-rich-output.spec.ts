@@ -215,31 +215,6 @@ test("mobile rich output stays contained and opens the native file viewer", asyn
   await expect(viewer.getByTestId("mobile-file-viewer-content")).toContainText("checks=38");
 });
 
-// @covers AC-AGENTS-AGENT-RICH-OUTPUT-002.4, AC-AGENTS-AGENT-RICH-OUTPUT-002.6
-test("replays a historical CSV report without its source file", async ({
-  testPage,
-  apiClient,
-  seedData,
-}) => {
-  const session = await seedRichOutputTask({
-    page: testPage,
-    apiClient,
-    seedData,
-    title: "Historical rich output",
-    historical: true,
-  });
-  const report = session.activeChat().getByTestId("rich-output");
-  await expect(report).toHaveCount(1);
-  await expect(report).toContainText("Historical health", { timeout: 30_000 });
-  await expect(report.getByTestId("rich-output-chart-bar")).toContainText("Stored CSV sample");
-  await expect(report.getByTestId("rich-output-metrics")).toContainText("38");
-  await report.getByTestId("rich-output-file-preview-toggle").click();
-  await expect(report).toContainText(RICH_OUTPUT_FILE_CONTENT.trim());
-  await testPage.reload();
-  await session.waitForLoad();
-  await expect(session.activeChat().getByTestId("rich-output")).toContainText("Historical health");
-});
-
 // @covers AC-AGENTS-IMAGE-PREVIEW-EXPANSION-001.5
 for (const size of [
   { width: 1, height: 1 },

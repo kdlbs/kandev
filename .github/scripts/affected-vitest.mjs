@@ -39,7 +39,7 @@ export const WORKER_SCHEMA = "kandev.affected-vitest-worker/v1";
 export const HTTP_TIMEOUT_MS = 240_000;
 export const DEFAULT_MAX_OLD_SPACE_MB = 12_288;
 
-const PROJECTS = new Set(["node", "browser", "browser-locales"]);
+const PROJECTS = new Set(["node", "browser", "browser-english", "browser-locales"]);
 const SHA1_OR_SHA256 = /^[a-f0-9]{40,64}$/i;
 const SHA256 = /^[a-f0-9]{64}$/;
 const RUN_ID = /^[1-9][0-9]*$/;
@@ -4885,6 +4885,7 @@ export function compareProjectTrees(repoRoot, candidate, catalog) {
       const reviewed = JSON.parse(read(rev, "scripts/vitest-reviewed-projects.json"));
       const node = new Set(reviewed.node);
       const browser = new Set(reviewed.browser);
+      const locales = new Set(reviewed["browser-locales"]);
       const raw = runGit(repoRoot, ["ls-tree", "-r", "-z", "--name-only", rev, "--", "apps/web"], { encoding: "buffer" });
       const decoded = raw.toString("utf8");
       if (!raw.equals(Buffer.from(decoded, "utf8"))) return unknown;
@@ -4896,7 +4897,8 @@ export function compareProjectTrees(repoRoot, candidate, catalog) {
         if (!file || !TEST_FILE.test(file) || /^e2e\/(?:.*\.spec\.ts$|fixtures\/|pages\/)/.test(file) ||
             file === "scripts/debug-start-production.test.mjs") continue;
         if (!safeRelativePath(file) || node.has(file) && browser.has(file)) return unknown;
-        const project = node.has(file) ? "node" : browser.has(file) ? "browser" : "browser-locales";
+        const project = node.has(file) ? "node" : browser.has(file) ? "browser"
+          : locales.has(file) ? "browser-locales" : "browser-english";
         entries.push({ identity: project + ":" + file, path: file });
       }
       inventories.push(entries);

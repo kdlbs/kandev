@@ -1,6 +1,5 @@
 import { expect, test } from "../../fixtures/test-base";
 import {
-  expectUntouchedPageReloadsOnce,
   isMarkedDocument,
   markDocument,
   openSettledPage,
@@ -9,11 +8,6 @@ import {
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 
 test.describe("Mobile backend restart page recovery", () => {
-  test("reloads an untouched page once without showing a notice", async ({ testPage, backend }) => {
-    test.setTimeout(120_000);
-    await expectUntouchedPageReloadsOnce(testPage, backend);
-  });
-
   // @covers AC-UI-APPLICATION-RECOVERY-NOTICES-001.5
   test("keeps the touch action beside the text without horizontal overflow", async ({
     testPage,

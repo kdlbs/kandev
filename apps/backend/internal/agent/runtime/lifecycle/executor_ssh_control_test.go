@@ -332,6 +332,34 @@ func TestSSHRemoteAgentEnvForwardsOnlyScopedCredentials(t *testing.T) {
 		}
 	})
 
+	t.Run("Pi remote auth methods are forwarded", func(t *testing.T) {
+		env := map[string]string{}
+		for _, method := range agents.NewPiACP().RemoteAuth().Methods {
+			if method.Type == "env" {
+				env[method.EnvVar] = "secret-for-" + method.EnvVar
+			}
+		}
+		if len(env) == 0 {
+			t.Fatal("Pi declares no environment-variable methods")
+		}
+		got := sshRemoteAgentEnv(&ExecutorCreateRequest{Env: env})
+		if !equalStringMaps(got, env) {
+			t.Fatalf("env = %+v, want Pi remote auth values %+v", got, env)
+		}
+	})
+
+	t.Run("Copilot and OMP credential keys are forwarded", func(t *testing.T) {
+		env := map[string]string{
+			envKeyCopilotGitHubToken: "copilot-secret",
+			envKeyGroqAPIKey:         "groq-secret",
+			envKeyMetaAPIKey:         "meta-secret",
+		}
+		got := sshRemoteAgentEnv(&ExecutorCreateRequest{Env: env})
+		if !equalStringMaps(got, env) {
+			t.Fatalf("env = %+v, want Copilot and OMP credential values %+v", got, env)
+		}
+	})
+
 	t.Run("runtime timeout overrides are forwarded", func(t *testing.T) {
 		env := sshRemoteAgentEnv(&ExecutorCreateRequest{Env: map[string]string{
 			"MCP_TIMEOUT":      "45000",

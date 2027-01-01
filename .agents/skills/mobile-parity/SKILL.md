@@ -48,7 +48,7 @@ When a task changes composition, navigation, overlays, touch behavior, scrolling
 - surface rationale: why task frequency and content depth make that choice preferable to the alternatives
 - single scroll owner, dynamic viewport behavior, safe-area handling, and touch targets
 - shared state, view-model, filtering/selection, and business logic versus mobile-specific presentation
-- mobile Playwright scenario proving the same user value
+- mobile Playwright scenario for the phone behavior that differs from desktop
 
 For a feature or fix design package, record the desktop and phone composition
 as image mocks in the plan and relevant UI work orders. Follow
@@ -112,13 +112,14 @@ assigned mock's structure and annotations.
 
 ## Mobile E2E Expectations
 
-Every UI feature should end with one of these:
+Add mobile Playwright coverage only when phone behavior can fail while the
+desktop and unit tests pass: layout, touch, scrolling, navigation, overlays,
+viewport-dependent interaction or a phone-only entry point. Extend an existing
+mobile case before adding a file.
 
-- mobile Playwright test added or updated
-- existing mobile Playwright test explicitly identified as covering the changed behavior
-- written justification for no mobile test, limited to impossible-to-test infrastructure gaps
-
-For frontend changes that are purely state/data normalization inside an existing component and do not alter rendered layout, touch behavior, scrolling, navigation, or viewport-dependent interaction, targeted unit/component tests plus an explicit note can satisfy mobile parity. New mobile Playwright coverage is not required for that narrow case.
+Otherwise, name the existing mobile case or the desktop and unit tests that
+prove the behavior, and state that the phone composition is unchanged. Do not
+repeat a desktop scenario on mobile only to show parity.
 
 Good mobile tests assert real user outcomes, not only visibility. Prefer:
 

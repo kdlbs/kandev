@@ -416,6 +416,17 @@ it("remeasures rows when width, locale, font, or pointer mode changes and preser
   );
   const fontEvents = new EventTarget();
   Object.defineProperty(document, "fonts", { configurable: true, value: fontEvents });
+  // happy-dom holds MutationObserver callbacks weakly; garbage collection would drop the
+  // language observer, which browsers keep alive.
+  vi.stubGlobal(
+    "WeakRef",
+    class {
+      constructor(private readonly target: object) {}
+      deref() {
+        return this.target;
+      }
+    },
+  );
   const measure = virtualizerTestHooks.measure;
   const rows = Array.from({ length: 200 }, (_, index) => ({ key: `row-${index}`, index }));
   render(<TestViewport rows={rows} />);

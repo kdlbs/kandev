@@ -7,6 +7,7 @@ const responsiveMock = vi.hoisted(() => ({
   isMobile: false,
   isFinePointer: true,
 }));
+const mediaListeners = new Set<() => void>();
 const GOAL_CHIP_TEST_ID = "agent-goal-chip";
 const GOAL_POPOVER_TEST_ID = "agent-goal-popover";
 const GOAL_OBJECTIVE = "Coordinate contributor PR reviews";
@@ -16,18 +17,54 @@ vi.mock("@/hooks/use-compact-task-chrome", () => ({
   useTouchDrawer: () => !responsiveMock.isFinePointer,
 }));
 
-vi.mock("@/hooks/use-responsive-breakpoint", () => ({
-  useResponsiveBreakpoint: () => ({
-    breakpoint: responsiveMock.isMobile ? "mobile" : "desktop",
-    isMobile: responsiveMock.isMobile,
-    isTablet: false,
-    isDesktop: !responsiveMock.isMobile,
-    isCompactDesktop: false,
-    isFullDesktop: !responsiveMock.isMobile,
-    isFinePointer: responsiveMock.isFinePointer,
-    usesDesktopWorkbench: !responsiveMock.isMobile,
-  }),
-}));
+function installViewport() {
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    writable: true,
+    value: responsiveMock.isMobile ? 390 : 1024,
+  });
+  Object.defineProperty(window, "innerHeight", {
+    configurable: true,
+    writable: true,
+    value: 900,
+  });
+  window.matchMedia = vi.fn((query: string) => {
+    let matches = false;
+    if (query === "(pointer: fine)" || query === "(hover: hover)") {
+      matches = responsiveMock.isFinePointer;
+    } else if (query.includes("max-width: 767px")) {
+      matches = window.innerWidth < 768;
+    } else if (query.includes("min-width: 768px") && query.includes("max-width: 1023px")) {
+      matches = window.innerWidth >= 768 && window.innerWidth < 1024;
+    } else if (query.includes("min-width: 1024px")) {
+      matches = window.innerWidth >= 1024;
+    } else if (query.includes("max-height: 767px")) {
+      matches = window.innerHeight < 768;
+    }
+    return {
+      media: query,
+      matches,
+      onchange: null,
+      addEventListener: vi.fn((_event: string, listener: () => void) =>
+        mediaListeners.add(listener),
+      ),
+      removeEventListener: vi.fn((_event: string, listener: () => void) =>
+        mediaListeners.delete(listener),
+      ),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    } as unknown as MediaQueryList;
+  });
+}
+
+function setResponsiveMode(patch: Partial<typeof responsiveMock>) {
+  Object.assign(responsiveMock, patch);
+  installViewport();
+  act(() => {
+    for (const listener of mediaListeners) listener();
+  });
+}
 
 function activeGoal(overrides: Partial<AgentGoal> = {}): AgentGoal {
   return {
@@ -42,10 +79,13 @@ function activeGoal(overrides: Partial<AgentGoal> = {}): AgentGoal {
 beforeEach(() => {
   responsiveMock.isMobile = false;
   responsiveMock.isFinePointer = true;
+  mediaListeners.clear();
+  installViewport();
 });
 
 afterEach(() => {
   cleanup();
+  mediaListeners.clear();
 });
 
 describe("AgentGoalChip click activation", () => {
@@ -81,8 +121,7 @@ describe("AgentGoalChip", () => {
   });
 
   it("uses a phone drawer with a large touch target", async () => {
-    responsiveMock.isMobile = true;
-    responsiveMock.isFinePointer = true;
+    setResponsiveMode({ isMobile: true, isFinePointer: true });
     render(<AgentGoalChip goal={activeGoal()} />);
 
     const trigger = screen.getByTestId(GOAL_CHIP_TEST_ID);
@@ -101,7 +140,7 @@ describe("AgentGoalChip", () => {
   it("does not close the touch drawer when the trigger loses hover state", () => {
     vi.useFakeTimers();
     try {
-      responsiveMock.isFinePointer = false;
+      setResponsiveMode({ isFinePointer: false });
       render(<AgentGoalChip goal={activeGoal()} />);
 
       const trigger = screen.getByTestId(GOAL_CHIP_TEST_ID);
@@ -140,12 +179,26 @@ describe("AgentGoalChip", () => {
   });
 
   it("uses the drawer for coarse pointers and hides non-active goals", () => {
-    responsiveMock.isFinePointer = false;
+    setResponsiveMode({ isFinePointer: false });
     const { rerender } = render(<AgentGoalChip goal={activeGoal()} />);
 
     expect(screen.getByTestId(GOAL_CHIP_TEST_ID).className).toContain("min-h-11");
 
     rerender(<AgentGoalChip goal={activeGoal({ status: "paused" })} />);
     expect(screen.queryByTestId(GOAL_CHIP_TEST_ID)).toBeNull();
+  });
+});
+
+describe("AgentGoalChip responsive subscription", () => {
+  it("changes disclosure surface when pointer mode changes while mounted", () => {
+    render(<AgentGoalChip goal={activeGoal()} />);
+
+    expect(screen.getByTestId(GOAL_CHIP_TEST_ID).className).toContain("h-6");
+
+    setResponsiveMode({ isFinePointer: false });
+    expect(screen.getByTestId(GOAL_CHIP_TEST_ID).className).toContain("min-h-11");
+
+    setResponsiveMode({ isFinePointer: true });
+    expect(screen.getByTestId(GOAL_CHIP_TEST_ID).className).toContain("h-6");
   });
 });
