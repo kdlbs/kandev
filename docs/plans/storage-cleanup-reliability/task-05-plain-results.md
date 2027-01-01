@@ -466,7 +466,7 @@ Task 02, which follows task 01. Task 01 defines the result fields. Task 02 share
   {
     "id": "outcome-evidence",
     "attempt": 7,
-    "revision": "c26ed0ebab6153b031a04ad49a316310da92956f",
+    "revision": "56448144f800da9319eaa3412888792a527b36c0",
     "digest": "a6d6801fd4b2b3c0ce0cc8507235e44ffc09753733fa50727f0b0d7c406b682c",
     "observed": "All 270 focused storage and maintenance web tests pass, including succeeded, incomplete, failed, persisted-run and legacy outcome rendering.",
     "evidence": [
@@ -476,10 +476,10 @@ Task 02, which follows task 01. Task 01 defines the result fields. Task 02 share
       "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log"
     ],
     "sha256": {
-      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-focused-vitest.log": "395b0cbeff9fceba1af31adb55d92f3caeb42365ec5b4dcab15f7f3ebce164c8",
-      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-typecheck.log": "7e7aab1f6e13dab84950db1f05318708175155fec94b95f3ebf839299f6c42a1",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-focused-vitest.log": "15c0e6664036b29da247a198590091a456ddd5bd152dc9a0b8c68ccd797390cd",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log": "ba76f998f3c48a259a0b24d3bf66b348a82bc2018867f26ee3238684a235cff0",
       "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-lint.log": "a111d84fae2fe8788092f285df793d443547828c119928f2e508b008af0d02c2",
-      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log": "445fc40c1fed894fb87e394e9fd8b9389a78afaf02dbfd9e30c84686c4254d31"
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-typecheck.log": "7e7aab1f6e13dab84950db1f05318708175155fec94b95f3ebf839299f6c42a1"
     },
     "verdict": "pass",
     "resolution": "Fresh final-source evidence recorded; prior attempts remain in history.",
@@ -488,26 +488,28 @@ Task 02, which follows task 01. Task 01 defines the result fields. Task 02 share
   {
     "id": "review-transition",
     "attempt": 7,
-    "revision": "c26ed0ebab6153b031a04ad49a316310da92956f",
+    "revision": "56448144f800da9319eaa3412888792a527b36c0",
     "digest": "a6d6801fd4b2b3c0ce0cc8507235e44ffc09753733fa50727f0b0d7c406b682c",
     "observed": "All 270 focused storage and maintenance web tests pass. The desktop and phone journeys show the incomplete post-cleanup result and its intended action order.",
     "evidence": [
       "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-focused-vitest.log",
       "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/desktop-e2e.log",
-      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-e2e-full-first.log",
-      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-temporary-focused-e2e.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-e2e-final.log",
       "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-typecheck.log",
       "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-lint.log",
-      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log"
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/cap/desktop-incomplete.png",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/cap/phone-incomplete.png"
     ],
     "sha256": {
-      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-focused-vitest.log": "395b0cbeff9fceba1af31adb55d92f3caeb42365ec5b4dcab15f7f3ebce164c8",
-      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/desktop-e2e.log": "1c20bf86371ee55bab723d513b624b7d987aefd5b35d39e02e5ebbfeeadd3807",
-      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-e2e-full-first.log": "c3d80ca2d8af4bb695d7ced6515c34679f7fc184e1cd38790a979cbca2d96b8c",
-      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-temporary-focused-e2e.log": "5a569317ffbcefb2e443d30a04d8e9e8526a5c2506d69eff161bd81be8919150",
-      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-typecheck.log": "7e7aab1f6e13dab84950db1f05318708175155fec94b95f3ebf839299f6c42a1",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/cap/desktop-incomplete.png": "b1db7384e4958dbb708d82498ad31a89236930fa7351700a7d22bdbabc740fbc",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/cap/phone-incomplete.png": "18216f3169969580c0232d5d807eb057ea011b78179a2c38fc0821458fffceb8",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/desktop-e2e.log": "51ca37f43382bcd7303fb8ab1e0a6ad026244e7d2c2bf1032facb68f7f1a5430",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/phone-e2e-final.log": "5015fca25eef8e931ce9da7cd674b92bc20d3fbc9c465239ed47a2d323402c2f",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-focused-vitest.log": "15c0e6664036b29da247a198590091a456ddd5bd152dc9a0b8c68ccd797390cd",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log": "ba76f998f3c48a259a0b24d3bf66b348a82bc2018867f26ee3238684a235cff0",
       "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-lint.log": "a111d84fae2fe8788092f285df793d443547828c119928f2e508b008af0d02c2",
-      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log": "445fc40c1fed894fb87e394e9fd8b9389a78afaf02dbfd9e30c84686c4254d31"
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-typecheck.log": "7e7aab1f6e13dab84950db1f05318708175155fec94b95f3ebf839299f6c42a1"
     },
     "verdict": "pass",
     "resolution": "Fresh final-source evidence recorded; prior attempts remain in history.",
@@ -516,7 +518,7 @@ Task 02, which follows task 01. Task 01 defines the result fields. Task 02 share
   {
     "id": "typed-estimates",
     "attempt": 7,
-    "revision": "c26ed0ebab6153b031a04ad49a316310da92956f",
+    "revision": "56448144f800da9319eaa3412888792a527b36c0",
     "digest": "a6d6801fd4b2b3c0ce0cc8507235e44ffc09753733fa50727f0b0d7c406b682c",
     "observed": "All 270 focused storage and maintenance web tests pass, including the 5 GB sum from deleting providers and exclusion of quarantined workspace bytes from Freed.",
     "evidence": [
@@ -526,10 +528,10 @@ Task 02, which follows task 01. Task 01 defines the result fields. Task 02 share
       "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log"
     ],
     "sha256": {
-      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-focused-vitest.log": "395b0cbeff9fceba1af31adb55d92f3caeb42365ec5b4dcab15f7f3ebce164c8",
-      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-typecheck.log": "7e7aab1f6e13dab84950db1f05318708175155fec94b95f3ebf839299f6c42a1",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-focused-vitest.log": "15c0e6664036b29da247a198590091a456ddd5bd152dc9a0b8c68ccd797390cd",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log": "ba76f998f3c48a259a0b24d3bf66b348a82bc2018867f26ee3238684a235cff0",
       "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-lint.log": "a111d84fae2fe8788092f285df793d443547828c119928f2e508b008af0d02c2",
-      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-i18n-check-parity.log": "445fc40c1fed894fb87e394e9fd8b9389a78afaf02dbfd9e30c84686c4254d31"
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/delivery-fix-20270101/web-typecheck.log": "7e7aab1f6e13dab84950db1f05318708175155fec94b95f3ebf839299f6c42a1"
     },
     "verdict": "pass",
     "resolution": "Fresh final-source evidence recorded; prior attempts remain in history.",
