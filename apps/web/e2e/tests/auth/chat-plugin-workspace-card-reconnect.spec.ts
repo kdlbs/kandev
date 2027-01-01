@@ -68,6 +68,10 @@ test.describe.serial("chat card workspace reconnect", () => {
       await page.getByTestId("sidebar-workspace-trigger").click();
       await page.getByTestId(`sidebar-workspace-item-${otherWorkspace.workspaceId}`).click();
       await expect(page).toHaveURL(new RegExp(`workspaceId=${otherWorkspace.workspaceId}`));
+      // The URL changes before the dropdown's exit animation finishes. Wait for
+      // the popup to leave before reopening the trigger so its click is not
+      // interpreted as closing the still-mounted menu.
+      await expect(page.getByRole("menu")).toBeHidden();
       await page.getByTestId("sidebar-workspace-trigger").click();
       await page.getByTestId(`sidebar-workspace-item-${workspace.workspaceId}`).click();
       await expect(page).toHaveURL(new RegExp(`workspaceId=${workspace.workspaceId}`));
