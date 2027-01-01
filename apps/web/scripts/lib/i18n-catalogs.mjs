@@ -65,11 +65,20 @@ function translatedValueIssue(value, context) {
   return null;
 }
 
-function messageParityIssues(sourceMessage, translatedMessage, context) {
+// Russian _one also renders 21. When English spells out one, its plural
+// supplies the count argument. Unit labels have no count in either form.
+function expectedPlaceholders(message, other) {
+  const names = interpolationPlaceholders(message);
+  if (typeof other !== "string" || names.includes("count")) return names;
+  const withCount = [...names, "count"].sort();
+  return sameItems(withCount, interpolationPlaceholders(other)) ? withCount : names;
+}
+
+function messageParityIssues(sourceMessage, translatedMessage, context, other) {
   const issues = [];
   if (
     !sameItems(
-      interpolationPlaceholders(sourceMessage),
+      expectedPlaceholders(sourceMessage, other),
       interpolationPlaceholders(translatedMessage),
     )
   ) {
@@ -114,6 +123,12 @@ function pluralCategories(locale) {
   return categories;
 }
 
+export function additionalPluralSource(source, key, locale) {
+  const match = PLURAL_KEY.exec(key);
+  if (!match || !pluralCategories(locale).has(match[2])) return undefined;
+  return source.get(`${match[1]}_other`) ?? source.get(`${match[1]}_one`);
+}
+
 function namespaceParityIssues(source, translated, locale) {
   const issues = [];
   for (const namespace of source.keys()) {
@@ -130,37 +145,51 @@ function namespaceParityIssues(source, translated, locale) {
   return issues;
 }
 
+// Project the English pair onto all required forms. Use the same reference
+// for structural checks, copied values and locale-specific verbatim reasons.
+function requiredMessages(source, locale) {
+  if (locale !== "ru") return source;
+  const required = new Map(source);
+  for (const key of source.keys()) {
+    if (!key.endsWith("_one")) continue;
+    const base = key.slice(0, -4);
+    const other = source.get(`${base}_other`);
+    if (other === undefined) continue;
+    for (const category of pluralCategories(locale)) {
+      const variant = `${base}_${category}`;
+      if (!source.has(variant)) required.set(variant, other);
+    }
+  }
+  return required;
+}
+
 function messageParityIssuesForNamespace(sourceMessages, translatedMessages, locale, namespace) {
   const issues = [];
-  for (const key of sourceMessages.keys()) {
+  const required = requiredMessages(sourceMessages, locale);
+  for (const [key, sourceMessage] of required) {
     if (!translatedMessages.has(key)) {
       issues.push({ locale, namespace, type: "missing key", key });
       continue;
     }
-    const sourceMessage = sourceMessages.get(key);
     const translatedMessage = translatedMessages.get(key);
     if (typeof sourceMessage !== "string" || typeof translatedMessage !== "string") continue;
+    const other =
+      locale === "ru" && key.endsWith("_one")
+        ? sourceMessages.get(`${key.slice(0, -4)}_other`)
+        : undefined;
     issues.push(
-      ...messageParityIssues(sourceMessage, translatedMessage, { locale, namespace, key }),
+      ...messageParityIssues(sourceMessage, translatedMessage, { locale, namespace, key }, other),
     );
   }
   for (const key of translatedMessages.keys()) {
-    if (sourceMessages.has(key)) continue;
-    const plural = PLURAL_KEY.exec(key);
-    if (plural) {
-      const [, base, category] = plural;
-      const sourcePlural = sourceMessages.get(`${base}_other`) ?? sourceMessages.get(`${base}_one`);
-      const translatedValue = translatedMessages.get(key);
-      if (sourcePlural !== undefined && pluralCategories(locale).has(category)) {
-        if (typeof sourcePlural === "string" && typeof translatedValue === "string") {
-          issues.push(
-            ...messageParityIssues(sourcePlural, translatedValue, { locale, namespace, key }),
-          );
-        }
-        continue;
-      }
+    if (required.has(key)) continue;
+    const plural = additionalPluralSource(sourceMessages, key, locale);
+    const value = translatedMessages.get(key);
+    if (plural === undefined) {
+      issues.push({ locale, namespace, type: "extra key", key });
+    } else if (typeof plural === "string" && typeof value === "string") {
+      issues.push(...messageParityIssues(plural, value, { locale, namespace, key }));
     }
-    issues.push({ locale, namespace, type: "extra key", key });
   }
   return issues;
 }
@@ -244,7 +273,7 @@ function flatten(namespaces) {
  * @param {{shared: Map<string, string>, own: Map<string, string>}} verbatim
  */
 export function untranslatedValueIssues(source, translated, locale, isCopy, verbatim) {
-  const en = flatten(source);
+  const en = requiredMessages(flatten(source), locale);
   const them = flatten(translated);
   const issues = [];
   for (const [id, value] of them) {
@@ -278,13 +307,14 @@ export function untranslatedValueIssues(source, translated, locale, isCopy, verb
  */
 export function staleVerbatimEntries(registry, en, locales, owner = null) {
   const stale = [];
+  const source = requiredMessages(en, owner);
   for (const id of registry.keys()) {
-    if (!en.has(id)) {
+    if (!source.has(id)) {
       stale.push({ id, owner, type: "no such key in en" });
       continue;
     }
     const scope = owner ? locales.filter((l) => l.locale === owner) : locales;
-    const kept = scope.some(({ flat }) => flat.get(id) === en.get(id));
+    const kept = scope.some(({ flat }) => flat.get(id) === source.get(id));
     if (!kept) stale.push({ id, owner, type: "every locale translates this" });
   }
   return stale;
