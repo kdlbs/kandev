@@ -40,7 +40,7 @@ export function PluginBootBridge({ plugins, sidebarGroupings }: PluginBootBridge
   const authenticated = useAppStore((s) => s.auth.mode === "disabled" || s.auth.authenticated);
   const account = useAppStore((s) => s.auth.user?.id);
   useLayoutEffect(() => {
-    if (!authenticated || connectionStatus !== "connected") return;
+    if (!workbenchEnabled || !authenticated || connectionStatus !== "connected") return;
     startUI((id) => buildHostApi(id, store), admin);
     const event = "plugin.ui_only_changed";
     const refresh = () => void refreshUI();
@@ -53,7 +53,7 @@ export function PluginBootBridge({ plugins, sidebarGroupings }: PluginBootBridge
       window.removeEventListener("focus", refresh);
       stopUI();
     };
-  }, [store, admin, client, authenticated, account, connectionStatus]);
+  }, [store, admin, client, authenticated, account, connectionStatus, workbenchEnabled]);
 
   useEffect(() => {
     bootPlugins({ plugins, sidebarGroupings }, store);

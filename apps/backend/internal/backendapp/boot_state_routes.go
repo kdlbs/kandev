@@ -78,14 +78,27 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 	tasksListSort := tasksListSortForRoute(queryValue(req, "sort"), settingsTasksListSort)
 	tasksListGroup := tasksListGroupForRoute(queryValue(req, "group"), settingsTasksListGroup)
 	workspaceIDs := workspaceIDSet(workspaces)
-	requestedWorkspaceID := listingWorkspaceQuery(req, true)
-	activeWorkspaceID := firstValidID(
-		workspaceIDs,
-		requestedWorkspaceID,
-		readActiveWorkspaceCookie(req),
-		settingsWorkspaceID,
-		firstWorkspaceID(workspaces),
-	)
+	requestedWorkspaceID := ""
+	var activeWorkspaceID string
+	if b.p.features.Workbench {
+		requestedWorkspaceID = listingWorkspaceQuery(req, true)
+		activeWorkspaceID = firstValidID(
+			workspaceIDs,
+			requestedWorkspaceID,
+			readActiveWorkspaceCookie(req),
+			settingsWorkspaceID,
+			firstWorkspaceID(workspaces),
+		)
+	} else {
+		activeWorkspaceID = firstValidID(
+			workspaceIDs,
+			queryValue(req, "workspaceId"),
+			queryValue(req, "workspace"),
+			readActiveWorkspaceCookie(req),
+			settingsWorkspaceID,
+			firstWorkspaceID(workspaces),
+		)
+	}
 	state := map[string]any{
 		"workspaces": map[string]any{
 			"items":    b.workspaceItemStates(ctx, workspaces),
@@ -95,7 +108,7 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 	if hasSettings {
 		state["userSettings"] = mapUserSettingsState(settings, activeWorkspaceID)
 	}
-	if requestedWorkspaceID != "" && activeWorkspaceID != requestedWorkspaceID {
+	if b.p.features.Workbench && requestedWorkspaceID != "" && activeWorkspaceID != requestedWorkspaceID {
 		return state, nil
 	}
 	if activeWorkspaceID == "" {
@@ -125,7 +138,7 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 	}
 	repositorySets := b.repositorySetsForState(ctx, activeWorkspaceID, state)
 	repositoryBranchPolicies := b.repositoryBranchPoliciesForState(ctx, activeWorkspaceID, state)
-	if workspaceKanbanOff(workspaces, activeWorkspaceID, b.p.features.Office) {
+	if b.p.features.Workbench && workspaceKanbanOff(workspaces, activeWorkspaceID, b.p.features.Office) {
 		return state, nil
 	}
 	steps := b.workflowStepsForWorkspace(ctx, activeWorkspaceID)
@@ -241,9 +254,10 @@ func (b bootStateBuilder) workspaceItemStates(ctx context.Context, workspaces []
 	items := make([]map[string]any, 0, len(workspaces))
 	for _, workspace := range workspaces {
 		if workspace != nil {
-			items = append(items, mapWorkspaceItemState(taskdto.FromWorkspaceWithAccess(
-				workspace, access.Decision(workspace.ID), access.MemberCounts[workspace.ID],
-			)))
+			items = append(items, mapWorkspaceItemState(
+				taskdto.FromWorkspaceWithAccess(workspace, access.Decision(workspace.ID), access.MemberCounts[workspace.ID]),
+				b.p.features.Workbench,
+			))
 		}
 	}
 	return items

@@ -25,6 +25,7 @@ func (zeroUpload) Read(buf []byte) (int, error) {
 
 func TestUIOnlyPackageReadErrors(t *testing.T) {
 	s, _, _ := newTestService(t)
+	s.workbenchEnabled = true
 	s.uiOnly.floor = "9.0.0"
 	ctrl := &Controller{svc: s, log: s.log}
 	readerErr := errors.New("upload disconnected")
@@ -47,6 +48,7 @@ func TestUIOnlyPackageReadErrors(t *testing.T) {
 
 func TestUIOnlyInstallHTTPConflicts(t *testing.T) {
 	s, _, _ := newTestService(t)
+	s.workbenchEnabled = true
 	s.uiOnly.floor = "9.0.0"
 	s.SetKandevVersion("9.0.0")
 	ctrl := &Controller{svc: s, log: s.log}
@@ -100,6 +102,7 @@ func TestUIOnlyAdmission(t *testing.T) {
 	require.Error(t, err)
 	require.Equal(t, 404, uiRequest(uiRouter(s, &actor), "GET", "ui-only/v1/active", nil).Code)
 	s.uiOnly.floor = "9.0.0"
+	s.workbenchEnabled = true
 	r := uiRouter(s, &actor)
 	require.Equal(t, 200, uiRequest(r, "GET", "ui-only/v1/active", nil).Code)
 	for _, host := range []string{"dev", "8.9.9", ""} {

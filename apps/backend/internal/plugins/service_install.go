@@ -46,7 +46,7 @@ const downloadTimeout = 60 * time.Second
 // survive) and restarts the previous version's process, so a failed upgrade
 // attempt never destroys a previously working install.
 func (s *Service) Install(ctx context.Context, r io.Reader) (*store.Record, error) {
-	if s.uiOnly.floor != "" {
+	if s.workbenchEnabled && s.uiOnly.floor != "" {
 		return s.routePackage(ctx, r, "upload")
 	}
 	return s.install(ctx, r, nil)
@@ -89,7 +89,7 @@ func (s *Service) install(ctx context.Context, r io.Reader, review *preparedThem
 	captureLock.Lock()
 	defer captureLock.Unlock()
 	oldRec, hadOldRec := s.registry.Get(result.Manifest.ID)
-	if s.uiReserved(result.Manifest.ID) {
+	if s.workbenchEnabled && s.uiReserved(result.Manifest.ID) {
 		_ = os.RemoveAll(result.InstallPath)
 		return nil, errUIConflict
 	}
@@ -410,7 +410,7 @@ func (s *Service) installURL(ctx context.Context, url string, allowUI bool) (*st
 		return nil, fmt.Errorf("plugins: package exceeds max download size of %d bytes", maxDownloadSize)
 	}
 
-	if allowUI && s.uiOnly.floor != "" {
+	if allowUI && s.workbenchEnabled && s.uiOnly.floor != "" {
 		return s.routePackage(ctx, bytes.NewReader(data), req.URL.Hostname())
 	}
 	return s.install(ctx, bytes.NewReader(data), nil)
@@ -463,7 +463,7 @@ func (s *Service) Uninstall(ctx context.Context, id string) error {
 	captureLock := s.formatterLifecycleLock(id)
 	captureLock.Lock()
 	defer captureLock.Unlock()
-	if s.uiReserved(id) {
+	if s.workbenchEnabled && s.uiReserved(id) {
 		return errUIConflict
 	}
 	rec, err := s.Get(id)

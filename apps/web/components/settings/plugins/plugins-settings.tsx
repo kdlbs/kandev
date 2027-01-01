@@ -293,9 +293,10 @@ function PluginList({
   const { t } = useTranslation();
   const { items, loaded, loading, error } = list;
   const needsSetup = usePluginSetupStatus(items);
+  const workbenchEnabled = useFeature("workbench");
   const ui = useUIInventory();
-  const uiItems = canManage ? ui.items : [];
-  const paused = canManage && ui.blocked;
+  const uiItems = canManage && workbenchEnabled ? ui.items : [];
+  const paused = canManage && workbenchEnabled && ui.blocked;
 
   if (error) {
     return (

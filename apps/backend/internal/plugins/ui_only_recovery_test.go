@@ -14,7 +14,7 @@ import (
 )
 
 func TestUIOnlyPromotionPrunesPreviousWithMissingOwner(t *testing.T) {
-	s, dir, _, _ := newTestServiceWithDir(t)
+	s, dir, _, _ := newUIOnlyTestServiceWithDir(t)
 	s.uiOnly.floor = "9.0.0"
 	s.SetKandevVersion("9.0.0")
 	ctx := authn.WithIdentity(t.Context(), operatorUI)
@@ -64,7 +64,7 @@ func checkUIFailedPromotionKeepsRollback(t *testing.T, s *Service, before *uiRec
 }
 
 func TestUIOnlyStartupReapsOwnedStaging(t *testing.T) {
-	s, dir, fs, _ := newTestServiceWithDir(t)
+	s, dir, fs, _ := newUIOnlyTestServiceWithDir(t)
 	s.uiOnly.floor = "9.0.0"
 	s.SetKandevVersion("9.0.0")
 	ctx := authn.WithIdentity(t.Context(), operatorUI)
@@ -112,6 +112,7 @@ func TestUIOnlyStartupReapsOwnedStaging(t *testing.T) {
 	require.NoError(t, os.Symlink(untouched, outerLink))
 
 	again := NewService(fs, NewRegistry(), nil, testLogger(t))
+	again.workbenchEnabled = true
 	t.Cleanup(func() { _ = again.Close() })
 	again.uiOnly.floor = "9.0.0"
 	require.NoError(t, again.SetPluginsDir(dir))
@@ -131,7 +132,7 @@ func TestUIOnlyStartupReapsOwnedStaging(t *testing.T) {
 }
 
 func TestUIOnlyOwnerRestorationAcceptsUppercaseDigests(t *testing.T) {
-	s, dir, _, _ := newTestServiceWithDir(t)
+	s, dir, _, _ := newUIOnlyTestServiceWithDir(t)
 	s.uiOnly.floor = "9.0.0"
 	s.SetKandevVersion("9.0.0")
 	ctx := authn.WithIdentity(t.Context(), operatorUI)

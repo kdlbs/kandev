@@ -856,10 +856,6 @@ func (h *Handlers) handleListByField(
 		if errors.Is(err, errCoordinatorProjectsRead) {
 			clientErrMsg = clientErrMsg + ": " + err.Error()
 		}
-		if errors.Is(err, taskrepository.ErrWorkspaceNotFound) {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound,
-				"Workspace not found. Use a workspace id from list_workspaces_kandev.", nil)
-		}
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, clientErrMsg, nil)
 	}
 	return ws.NewResponse(msg.ID, msg.Action, resp)
@@ -951,8 +947,10 @@ func (h *Handlers) handleListTasks(ctx context.Context, msg *ws.Message) (*ws.Me
 			for _, t := range tasks {
 				dtos = append(dtos, dto.FromTask(t))
 			}
-			if err := h.enrichTasksWithWorkflowStepNames(ctx, workflowID, dtos); err != nil {
-				return nil, err
+			if h.taskSvc.WorkspaceAppsEnabled() {
+				if err := h.enrichTasksWithWorkflowStepNames(ctx, workflowID, dtos); err != nil {
+					return nil, err
+				}
 			}
 			h.enrichTasksWithPendingActions(ctx, tasks, dtos)
 			h.enrichTasksWithPRs(ctx, dtos)

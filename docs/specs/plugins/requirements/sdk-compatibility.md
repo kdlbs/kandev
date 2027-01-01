@@ -47,7 +47,3 @@ the proposed successor, including changes accumulated before its release.
 
 Runtime behavior, exhaustive Go source compatibility, release automation,
 distribution changes, new provider APIs and rendered UI.
-
-## Implementation plan
-
-[SDK compatibility](../../../plans/plugin-sdk-compatibility/plan.md)

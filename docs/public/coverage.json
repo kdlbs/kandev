@@ -1178,6 +1178,8 @@
       "mcpTools": [
         "create_home_card_kandev",
         "check_home_card_kandev",
+        "read_home_card_data_kandev",
+        "change_home_card_data_kandev",
         "list_home_cards_kandev",
         "apply_home_card_kandev",
         "undo_home_card_kandev",
