@@ -542,6 +542,9 @@ func (s *Service) handleResponseAttemptReset(
 }
 
 func (s *Service) backgroundCompletionActivityValue(ctx context.Context, sessionID string) interface{} {
+	if s.repo == nil {
+		return string(v1.ForegroundActivityGenerating)
+	}
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err == nil && session != nil && session.State != models.TaskSessionStateRunning {
 		// A settled foreground has no generating substate to fall back to after
