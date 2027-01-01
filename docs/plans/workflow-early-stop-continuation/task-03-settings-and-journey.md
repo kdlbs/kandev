@@ -476,6 +476,70 @@ git diff --check
         "capture": "apps/web/.pr-assets/mobile-workflow-early-stop-saves-the-policy-by-touch-and-continues-once-before-asking-the-user--phone-conversation.png"
       }
     }
+  },
+  {
+    "id": "option-controls",
+    "attempt": 4,
+    "revision": "f2565e2d31c8d6e8a652c9b1dd71ef0cf827d182 (dirty worktree)",
+    "digest": "6feb56b5ef83e296703cc2ae5c4f60f15d579804d8caea59fab3752600252254",
+    "observed": "Settings/workspace Vitest passed: 412 files and 3,169 tests. Desktop and phone journey checks passed.",
+    "resolution": "Reran option controls and journeys after the generated settings contract snapshot and API omission test changed scenario inputs.",
+    "evidence": [
+      "docs/plans/workflow-early-stop-continuation/evidence/05-implementation-task-03.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "docs/plans/workflow-early-stop-continuation/evidence/05-implementation-task-03.txt": "b603ce6e6b2026f19ded9d9c0d30361de9a91a643c913ec0a01a8afee495502e"
+    }
+  },
+  {
+    "id": "early-stop-journey",
+    "attempt": 5,
+    "revision": "f2565e2d31c8d6e8a652c9b1dd71ef0cf827d182 (dirty worktree)",
+    "digest": "6feb56b5ef83e296703cc2ae5c4f60f15d579804d8caea59fab3752600252254",
+    "observed": "Desktop and phone journeys passed, showing one numbered continuation then the limit message and remaining on the working step after reload.",
+    "resolution": "Reran the desktop and phone journeys after the generated settings contract snapshot and API omission test changed scenario inputs.",
+    "evidence": [
+      "docs/plans/workflow-early-stop-continuation/evidence/05-implementation-task-03.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "docs/plans/workflow-early-stop-continuation/evidence/05-implementation-task-03.txt": "b603ce6e6b2026f19ded9d9c0d30361de9a91a643c913ec0a01a8afee495502e",
+      "apps/web/.pr-assets/workflow-early-stop-configures-one-continuation-and-asks-the-user-after-the-limit--desktop-settings.png": "429a0190d2787babdde8de69fa526639fff76ac5fe059f6ea1e27d139284d4ae",
+      "apps/web/.pr-assets/mobile-workflow-early-stop-saves-the-policy-by-touch-and-continues-once-before-asking-the-user--phone-settings.png": "5ed795a146511cbbc66fdb5135e2bb60e49a214755da5ddd80b334fa353bbc67",
+      "apps/web/.pr-assets/workflow-early-stop-configures-one-continuation-and-asks-the-user-after-the-limit--desktop-conversation.png": "2837165b4d61955c459dafd64124c565ec975194ee7a22b532d149b258f67de7",
+      "apps/web/.pr-assets/mobile-workflow-early-stop-saves-the-policy-by-touch-and-continues-once-before-asking-the-user--phone-conversation.png": "8df9c4d03c9295c63d8a875af55a637d2800b00a6e2a9139e3d049d73dc38d9a"
+    },
+    "review": {
+      "desktop/settings": {
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One row shows the setting, count, recipient and remove action.",
+        "visual": "The row is legible in the desktop workflow step panel.",
+        "capture": "apps/web/.pr-assets/workflow-early-stop-configures-one-continuation-and-asks-the-user-after-the-limit--desktop-settings.png"
+      },
+      "phone/settings": {
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The setting description, count, recipient and remove action remain one control group.",
+        "visual": "The count and recipient wrap below the description with phone-sized controls and no clipping.",
+        "capture": "apps/web/.pr-assets/mobile-workflow-early-stop-saves-the-policy-by-touch-and-continues-once-before-asking-the-user--phone-settings.png"
+      },
+      "desktop/conversation": {
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The continuation and limit message appear in the existing conversation flow.",
+        "visual": "The step badge, continuation, agent reply and limit message are readable in the desktop chat view.",
+        "capture": "apps/web/.pr-assets/workflow-early-stop-configures-one-continuation-and-asks-the-user-after-the-limit--desktop-conversation.png"
+      },
+      "phone/conversation": {
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The continuation and limit message appear in the existing conversation flow.",
+        "visual": "The badge, continuation, agent reply and limit message fit at phone width without horizontal overflow.",
+        "capture": "apps/web/.pr-assets/mobile-workflow-early-stop-saves-the-policy-by-touch-and-continues-once-before-asking-the-user--phone-conversation.png"
+      }
+    }
   }
 ]
 ```

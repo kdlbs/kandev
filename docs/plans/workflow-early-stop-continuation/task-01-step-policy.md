@@ -252,6 +252,36 @@ None.
       "docs/plans/workflow-early-stop-continuation/evidence/04-review-qa.txt": "ed74106746f7c5d9046c1407bec6f3e6ed0f9ee7664e93936c5cfdfe0ec6ccc2"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "policy-round-trip",
+    "attempt": 4,
+    "revision": "f2565e2d31c8d6e8a652c9b1dd71ef0cf827d182 (dirty worktree)",
+    "digest": "75ae40c5c68e72302aaf9ef27f362423df7799bf85a6c73a936bdbc050ef4859",
+    "observed": "Workflow policy, model, repository, DTO, settings catalog, template, MCP, SQLite, and generated settings snapshot checks passed.",
+    "resolution": "Reran both policy scenarios after the generated contract snapshot and external client omission test changed their recorded inputs.",
+    "evidence": [
+      "docs/plans/workflow-early-stop-continuation/evidence/05-implementation-task-01.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "docs/plans/workflow-early-stop-continuation/evidence/05-implementation-task-01.txt": "f581d9f41f771fc7397ea5ba39b735d1e7c202cf7537e4162ee0c1cb9b7e6b08"
+    }
+  },
+  {
+    "id": "policy-invalid",
+    "attempt": 4,
+    "revision": "f2565e2d31c8d6e8a652c9b1dd71ef0cf827d182 (dirty worktree)",
+    "digest": "75ae40c5c68e72302aaf9ef27f362423df7799bf85a6c73a936bdbc050ef4859",
+    "observed": "Invalid policy validation, handler, MCP parity, SQLite, and generated settings snapshot checks passed.",
+    "resolution": "Reran both policy scenarios after the generated contract snapshot and external client omission test changed their recorded inputs.",
+    "evidence": [
+      "docs/plans/workflow-early-stop-continuation/evidence/05-implementation-task-01.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "docs/plans/workflow-early-stop-continuation/evidence/05-implementation-task-01.txt": "f581d9f41f771fc7397ea5ba39b735d1e7c202cf7537e4162ee0c1cb9b7e6b08"
+    }
   }
 ]
 ```

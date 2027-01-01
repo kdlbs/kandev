@@ -331,6 +331,51 @@ git diff --check
       "docs/plans/workflow-early-stop-continuation/evidence/04-review-qa.txt": "ed74106746f7c5d9046c1407bec6f3e6ed0f9ee7664e93936c5cfdfe0ec6ccc2"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "one-continuation",
+    "attempt": 4,
+    "revision": "f2565e2d31c8d6e8a652c9b1dd71ef0cf827d182 (dirty worktree)",
+    "digest": "cbb0b36e903ec73601d9e3d893f0b93588ffddd77f79d91e4af7564210a7304d",
+    "observed": "The orchestrator early-stop, missing-signal, and subscription race regression tests passed.",
+    "resolution": "Reran all runtime early-stop scenario groups after the nullable schema and generated API test changed shared inputs.",
+    "evidence": [
+      "docs/plans/workflow-early-stop-continuation/evidence/05-implementation-task-02.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "docs/plans/workflow-early-stop-continuation/evidence/05-implementation-task-02.txt": "d8548489355841b8c944015546a6a08af2f99c825fa6e11cc5e0636de2f9b2aa"
+    }
+  },
+  {
+    "id": "holds",
+    "attempt": 4,
+    "revision": "f2565e2d31c8d6e8a652c9b1dd71ef0cf827d182 (dirty worktree)",
+    "digest": "cbb0b36e903ec73601d9e3d893f0b93588ffddd77f79d91e4af7564210a7304d",
+    "observed": "The orchestrator hold-condition race tests and SQLite early-stop repository race tests passed.",
+    "resolution": "Reran all runtime early-stop scenario groups after the nullable schema and generated API test changed shared inputs.",
+    "evidence": [
+      "docs/plans/workflow-early-stop-continuation/evidence/05-implementation-task-02.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "docs/plans/workflow-early-stop-continuation/evidence/05-implementation-task-02.txt": "d8548489355841b8c944015546a6a08af2f99c825fa6e11cc5e0636de2f9b2aa"
+    }
+  },
+  {
+    "id": "limit-and-help",
+    "attempt": 4,
+    "revision": "f2565e2d31c8d6e8a652c9b1dd71ef0cf827d182 (dirty worktree)",
+    "digest": "cbb0b36e903ec73601d9e3d893f0b93588ffddd77f79d91e4af7564210a7304d",
+    "observed": "The orchestrator early-stop limit and help-routing regression tests passed.",
+    "resolution": "Reran all runtime early-stop scenario groups after the nullable schema and generated API test changed shared inputs.",
+    "evidence": [
+      "docs/plans/workflow-early-stop-continuation/evidence/05-implementation-task-02.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "docs/plans/workflow-early-stop-continuation/evidence/05-implementation-task-02.txt": "d8548489355841b8c944015546a6a08af2f99c825fa6e11cc5e0636de2f9b2aa"
+    }
   }
 ]
 ```
