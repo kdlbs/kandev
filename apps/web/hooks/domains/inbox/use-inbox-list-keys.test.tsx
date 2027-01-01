@@ -1,10 +1,25 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@kandev/ui/dropdown-menu";
 import { useInboxListKeys } from "./use-inbox-list-keys";
 
 afterEach(cleanup);
 
-function KeyList({ rows }: { rows: string[] }) {
+function KeyList({
+  rows,
+  disabledSnoozeKey,
+  onSnooze,
+}: {
+  rows: string[];
+  disabledSnoozeKey?: string;
+  onSnooze?: (rowKey: string) => void;
+}) {
   const keys = useInboxListKeys(rows);
   return (
     <div
@@ -32,9 +47,21 @@ function KeyList({ rows }: { rows: string[] }) {
           <button data-inbox-open-task="" aria-label={`Open ${rowKey}`}>
             Open
           </button>
-          <button data-inbox-snooze-trigger="" aria-label={`Snooze ${rowKey}`}>
-            Snooze
-          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                disabled={disabledSnoozeKey === rowKey}
+                data-inbox-snooze-trigger=""
+                aria-label={`Snooze ${rowKey}`}
+              >
+                Snooze
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem onSelect={() => onSnooze?.(rowKey)}>1 hour</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <input aria-label={`Text ${rowKey}`} />
         </div>
       ))}
@@ -43,10 +70,9 @@ function KeyList({ rows }: { rows: string[] }) {
 }
 
 describe("useInboxListKeys", () => {
-  it("moves between rows and activates main, open, and snooze actions", () => {
+  it("moves between rows, activates main and open actions, and opens the snooze menu", async () => {
     const main = vi.fn();
     const opened = vi.fn();
-    const snoozed = vi.fn();
     render(
       <div>
         <KeyList rows={["one", "two"]} />
@@ -54,9 +80,6 @@ describe("useInboxListKeys", () => {
     );
     screen.getByRole("button", { name: "Main two" }).onclick = main;
     screen.getByRole("button", { name: "Open two" }).onclick = opened;
-    screen.getByRole("button", { name: "Snooze two" }).onkeydown = (event) => {
-      if (event.key === "Enter") snoozed();
-    };
     const second = screen.getByRole("group", { name: "Row two" });
     screen.getByLabelText("Row one").focus();
     fireEvent.keyDown(screen.getByLabelText("Row one"), { key: "j" });
@@ -73,7 +96,42 @@ describe("useInboxListKeys", () => {
     fireEvent.keyDown(second, { key: "o" });
     fireEvent.keyDown(second, { key: "s" });
     expect(opened).toHaveBeenCalledTimes(1);
-    expect(snoozed).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("menu")).not.toBeNull();
+  });
+
+  // @covers AC-UI-INBOX-TRIAGE-004.5
+  it("returns focus to the next row after a snoozed row leaves", async () => {
+    let finishSnooze: (() => void) | null = null;
+    function StatefulKeyList() {
+      const [rows, setRows] = useState(["one", "two"]);
+      const [disabledSnoozeKey, setDisabledSnoozeKey] = useState<string>();
+      return (
+        <KeyList
+          rows={rows}
+          disabledSnoozeKey={disabledSnoozeKey}
+          onSnooze={(rowKey) => {
+            setDisabledSnoozeKey(rowKey);
+            finishSnooze = () => setRows((current) => current.filter((key) => key !== rowKey));
+          }}
+        />
+      );
+    }
+
+    render(<StatefulKeyList />);
+    const removedRow = screen.getByLabelText("Row two");
+    removedRow.focus();
+    fireEvent.keyDown(removedRow, { key: "s" });
+    expect(await screen.findByRole("menu")).not.toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "1 hour" }));
+    const trigger = screen.getByRole("button", { name: "Snooze two" }) as HTMLButtonElement;
+    await waitFor(() => expect(trigger.disabled).toBe(true));
+    removedRow.focus();
+    fireEvent.keyDown(removedRow, { key: "s" });
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    await act(async () => finishSnooze?.());
+    await waitFor(() => expect(screen.queryByLabelText("Row two")).toBeNull());
+    expect(document.activeElement).toBe(screen.getByLabelText("Row one"));
   });
 
   it("leaves typing and open overlays alone", async () => {

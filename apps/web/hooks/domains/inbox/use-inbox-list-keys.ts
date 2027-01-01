@@ -62,16 +62,18 @@ function rowActionForKey(row: HTMLElement, key: string): HTMLElement | null {
 function activateRowAction(event: KeyboardEvent<HTMLDivElement>, row: HTMLElement) {
   const action = rowActionForKey(row, event.key);
   if (!action) return;
+  if (event.key.toLowerCase() === "s") {
+    if (!(action instanceof HTMLButtonElement) || action.disabled) return;
+    event.preventDefault();
+    action.focus();
+    action.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    return;
+  }
   event.preventDefault();
   if (event.key === "Enter" && action.hasAttribute("data-inbox-enter-focus")) {
     action.focus();
-    return;
-  }
-  if (event.key.toLowerCase() === "s") {
-    action.focus();
-    action.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
-    );
     return;
   }
   action.click();
@@ -104,6 +106,7 @@ export function useInboxListKeys(rowKeys: readonly string[]) {
 
   const onBlurCapture = useCallback((event: FocusEvent<HTMLDivElement>) => {
     const nextTarget = event.relatedTarget;
+    if (nextTarget instanceof Element && nextTarget.closest('[role="menu"]')) return;
     if (nextTarget instanceof Node && !listRef.current?.contains(nextTarget)) {
       listHasFocusRef.current = false;
     }

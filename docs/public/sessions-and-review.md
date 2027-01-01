@@ -35,7 +35,7 @@ Open **Inbox > Needs you** for one workspace list of active questions, permissio
 
 Answer a question or unanswered prompt, review a permission, and select **Ask agent to fix** when that action appears on a pull request row. Select **Open task** to continue in the task conversation. Use a row menu to snooze an item; snoozed items return when their timer ends. Questions and failed tasks can also be dismissed.
 
-**Updates** lists finished unread tasks. Open a row to read it, or use **Mark read** and **Mark all read**. Updates have their own badge and do not change the Needs you count. **Snoozed** lets you restore hidden items. **History** keeps closed questions available to read.
+**Updates** lists finished unread tasks. Open a row to read it, or use **Mark read** and **Mark all read**. Updates have their own badge and do not change the Needs you count. **Snoozed** lets you restore hidden items. **History** lists requests that were left without a direct answer, including questions you later closed or answered late. Questions you answer while the agent is waiting stay in the task chat.
 
 An open, non-draft linked PR can appear when no agent session on its task is starting or running. Reasons include requested or required review, requested changes, unresolved threads, failed checks, merge conflicts, workflow approval, merge-queue recovery, and awaiting manual merge. A PR that is only waiting for CI, a merge queue, or automatic merge does not add attention. Reading its task does not clear outstanding work. Closing, merging, or unlinking the PR clears its contribution; other actionable PRs on the task remain.
 

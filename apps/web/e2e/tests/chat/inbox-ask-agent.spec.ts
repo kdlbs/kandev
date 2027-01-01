@@ -234,7 +234,6 @@ test("uses row navigation keys without stealing typing or menu input", async ({
       }),
     )
     .toBe(rowKinds[focusedIndex]);
-  const questionIndex = rowKinds.indexOf("question");
   await testPage.keyboard.press("s");
   await expect(testPage.getByRole("menu")).toBeVisible();
   await testPage.keyboard.press("j");
@@ -243,8 +242,40 @@ test("uses row navigation keys without stealing typing or menu input", async ({
   await expect(testPage.getByRole("menu")).toHaveCount(0);
 
   focusedIndex = await focusInboxRow();
-  const step = focusedIndex < questionIndex ? "j" : "k";
-  for (let index = focusedIndex; index !== questionIndex; index += step === "j" ? 1 : -1) {
+  const failedIndex = rowKinds.indexOf("failed");
+  const failedStep = focusedIndex < failedIndex ? "j" : "k";
+  for (let index = focusedIndex; index !== failedIndex; index += failedStep === "j" ? 1 : -1) {
+    await testPage.keyboard.press(failedStep);
+  }
+  const failedRow = list.locator('[data-kind="failed"]');
+  await expect(failedRow).toBeFocused();
+  await testPage.keyboard.press("s");
+  const snoozeMenu = testPage.getByRole("menu");
+  await expect(snoozeMenu).toBeVisible();
+  await testPage.keyboard.press("ArrowRight");
+  await expect(testPage.getByRole("menuitem", { name: "1 hour", exact: true })).toBeFocused();
+  await testPage.keyboard.press("Enter");
+  await expect(failedRow).toHaveCount(0, { timeout: 30_000 });
+  const kindsAfterSnooze = rowKinds.filter((kind) => kind !== "failed");
+  const expectedFocusAfterSnooze =
+    kindsAfterSnooze[Math.min(failedIndex, kindsAfterSnooze.length - 1)];
+  await expect
+    .poll(() =>
+      testPage.evaluate(() => {
+        const row = document.activeElement?.closest<HTMLElement>("[data-inbox-row]");
+        return row && document.activeElement === row ? row.dataset.kind : null;
+      }),
+    )
+    .toBe(expectedFocusAfterSnooze);
+  focusedIndex = kindsAfterSnooze.indexOf(expectedFocusAfterSnooze ?? "");
+  const questionIndexAfterSnooze = kindsAfterSnooze.indexOf("question");
+
+  const step = focusedIndex < questionIndexAfterSnooze ? "j" : "k";
+  for (
+    let index = focusedIndex;
+    index !== questionIndexAfterSnooze;
+    index += step === "j" ? 1 : -1
+  ) {
     await testPage.keyboard.press(step);
   }
   await testPage.keyboard.press("Enter");
@@ -256,7 +287,8 @@ test("uses row navigation keys without stealing typing or menu input", async ({
   const remainingKinds = await list
     .locator("[data-inbox-row]")
     .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-kind") ?? ""));
-  const expectedFocusKind = remainingKinds[Math.min(questionIndex, remainingKinds.length - 1)];
+  const expectedFocusKind =
+    remainingKinds[Math.min(questionIndexAfterSnooze, remainingKinds.length - 1)];
   await expect
     .poll(() =>
       testPage.evaluate(() => {

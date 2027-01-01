@@ -45,7 +45,7 @@ List finished, unread tasks in their own tab and clear them when the task is ope
 
 ## UI mocks
 
-UI-04 (Updates) in the [mock source](mocks.html), described in
+UI-04 (Updates) as described in
 [the plan](plan.md#ui-mocks). AC-UI-INBOX-TRIAGE-005.1 to 005.4 and 001.5.
 
 - Mark all read appears only on this tab.
@@ -90,8 +90,7 @@ UI-04 (Updates) in the [mock source](mocks.html), described in
     "apps/web/src/locales/pt-pt/needsYouInbox.json",
     "apps/web/src/locales/zh-cn/needsYouInbox.json",
     "apps/web/src/locales/zh-hk/needsYouInbox.json",
-    "apps/web/src/locales/zh-tw/needsYouInbox.json",
-    "docs/plans/inbox-triage/mocks.html"
+    "apps/web/src/locales/zh-tw/needsYouInbox.json"
   ],
   "scenarios": [
     {
@@ -187,176 +186,14 @@ After [06-ask-agent-and-keyboard](task-06-ask-agent-and-keyboard.md).
 Order 07 is complete. Update eligibility and bounded query tests pass on SQLite and PostgreSQL, including 10,000 sessions. Open marks read, Mark all read preserves a later result, and failure stays local to Updates. The final tabs are Needs you, Updates, Snoozed, History. Focused panel tests pass for loading, error, empty, mark-read, and pending states.
 ```json
 [
-  {
-    "id": "eligibility",
-    "attempt": 1,
-    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty",
-    "digest": "7a89082cc0b756ac8e4aae938fa1c0ccc10b7a5cec0a1b4d22495327c801105d",
-    "observed": "SQLite and PostgreSQL update queries return only finished unread tasks within 14 days, exclude Needs you items and other ineligible sessions, and keep the 10,000-session plan bounded.",
-    "evidence": [
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-service.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-sqlite.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-postgres.log"
-    ],
-    "sha256": {
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-service.log": "db07de14dcbd7961ac0a3574bfec8e372c9a52a51ede1c02d6e3aca23378ac1a",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-sqlite.log": "3abf7eae42ecedd229aa1d9b0f544f3f2289e64dfb232d2dd80e3a6d8d4dd67b",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-postgres.log": "f12d045f2064f64645dde709c24a52a5e1e00de4f8a4607922ed0f98a8eb90c1"
-    },
-    "verdict": "pass"
-  },
-  {
-    "id": "open-marks-read",
-    "attempt": 1,
-    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty",
-    "digest": "7a89082cc0b756ac8e4aae938fa1c0ccc10b7a5cec0a1b4d22495327c801105d",
-    "observed": "Opening the task removes its update after reload without changing Needs you count; the final four-tab order is Needs you, Updates, Snoozed, History, and read tracking is enabled only with Inbox.",
-    "evidence": [
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/desktop-all-inbox-e2e.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/phone-all-inbox-e2e.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/updates-panel-vitest.log"
-    ],
-    "sha256": {
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/desktop-all-inbox-e2e.log": "d28e9a77b66abae300fe0e2926580f61b1aa4b3434ca9c8f9105d451fd333cf0",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/phone-all-inbox-e2e.log": "2a28d875a0198931ec2e2066891dab388091b49545c3c7eb09eaa017b94a4311",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log": "d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/updates-panel-vitest.log": "e25baf2da38ecc2d9f50330d371b4c8c918ed7e76dee74c086e0ededc37288df",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-desktop-updates.png": "ead5491d901b806d118057e1302ebc69e5768c4603ceb65f173a7924a1faf6b6",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-phone-updates.png": "6e38ac337f4f0871f9a9e5b20340b1e158625533032dc675716f329bf5eefb0d"
-    },
-    "verdict": "pass",
-    "review": {
-      "desktop/updates": {
-        "capture": "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-desktop-updates.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Updates are separated from Needs you and retain a direct Open task action.",
-        "visual_verdict": "pass",
-        "visual": "Titles and finished times align with their row actions at desktop width."
-      },
-      "phone/updates": {
-        "capture": "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-phone-updates.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The Updates tab keeps Open task visible on each item.",
-        "visual_verdict": "pass",
-        "visual": "Rows and actions fit a single column; the tab strip remains horizontally scrollable on the phone."
-      }
-    }
-  },
-  {
-    "id": "mark-all",
-    "attempt": 1,
-    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty",
-    "digest": "7a89082cc0b756ac8e4aae938fa1c0ccc10b7a5cec0a1b4d22495327c801105d",
-    "observed": "Mark all read leaves a result that arrives after the read, isolates a failed request to Updates, and leaves Needs you unchanged; the panel now has focused loading, empty, retry, and row-action unit coverage.",
-    "evidence": [
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/desktop-all-inbox-e2e.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/updates-panel-vitest.log"
-    ],
-    "sha256": {
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/desktop-all-inbox-e2e.log": "d28e9a77b66abae300fe0e2926580f61b1aa4b3434ca9c8f9105d451fd333cf0",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log": "d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/updates-panel-vitest.log": "e25baf2da38ecc2d9f50330d371b4c8c918ed7e76dee74c086e0ededc37288df",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-desktop-updates-error.png": "d69470d82c7f832e1ed85b704eabd9dff3625c924d0e80ecfc50ad43ef6caf6a"
-    },
-    "verdict": "pass",
-    "review": {
-      "desktop/error": {
-        "capture": "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-desktop-updates-error.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "A read failure gives a local retry affordance on Updates.",
-        "visual_verdict": "pass",
-        "visual": "The alert and retry action are visible without displacing other Inbox navigation."
-      }
-    }
-  },
-  {
-    "id": "eligibility",
-    "attempt": 2,
-    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty",
-    "digest": "5b5a36b1e447b52530b1fc712d6ea525b0bd263cea62e1725884e80b0566a8ab",
-    "observed": "SQLite and PostgreSQL update queries return only finished unread tasks within 14 days, exclude Needs you items and other ineligible sessions, and keep the 10,000-session plan bounded.",
-    "evidence": [
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-service.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-sqlite.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-postgres.log"
-    ],
-    "sha256": {
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-service.log": "db07de14dcbd7961ac0a3574bfec8e372c9a52a51ede1c02d6e3aca23378ac1a",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-sqlite.log": "3abf7eae42ecedd229aa1d9b0f544f3f2289e64dfb232d2dd80e3a6d8d4dd67b",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-postgres.log": "f12d045f2064f64645dde709c24a52a5e1e00de4f8a4607922ed0f98a8eb90c1"
-    },
-    "verdict": "pass",
-    "resolution": "Rebound the passing evidence to the completed work-order input list; no implementation behavior changed in this receipt refresh."
-  },
-  {
-    "id": "open-marks-read",
-    "attempt": 2,
-    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty",
-    "digest": "5b5a36b1e447b52530b1fc712d6ea525b0bd263cea62e1725884e80b0566a8ab",
-    "observed": "Opening the task removes its update after reload without changing Needs you count; the final four-tab order is Needs you, Updates, Snoozed, History, and read tracking is enabled only with Inbox.",
-    "evidence": [
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/desktop-all-inbox-e2e.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/phone-all-inbox-e2e.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/updates-panel-vitest.log"
-    ],
-    "sha256": {
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/desktop-all-inbox-e2e.log": "d28e9a77b66abae300fe0e2926580f61b1aa4b3434ca9c8f9105d451fd333cf0",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/phone-all-inbox-e2e.log": "2a28d875a0198931ec2e2066891dab388091b49545c3c7eb09eaa017b94a4311",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log": "d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/updates-panel-vitest.log": "e25baf2da38ecc2d9f50330d371b4c8c918ed7e76dee74c086e0ededc37288df",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-desktop-updates.png": "ead5491d901b806d118057e1302ebc69e5768c4603ceb65f173a7924a1faf6b6",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-phone-updates.png": "6e38ac337f4f0871f9a9e5b20340b1e158625533032dc675716f329bf5eefb0d"
-    },
-    "verdict": "pass",
-    "review": {
-      "desktop/updates": {
-        "capture": "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-desktop-updates.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Updates are separated from Needs you and retain a direct Open task action.",
-        "visual_verdict": "pass",
-        "visual": "Titles and finished times align with their row actions at desktop width."
-      },
-      "phone/updates": {
-        "capture": "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-phone-updates.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The Updates tab keeps Open task visible on each item.",
-        "visual_verdict": "pass",
-        "visual": "Rows and actions fit a single column; the tab strip remains horizontally scrollable on the phone."
-      }
-    },
-    "resolution": "Rebound the passing evidence to the completed work-order input list; no implementation behavior changed in this receipt refresh."
-  },
-  {
-    "id": "mark-all",
-    "attempt": 2,
-    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty",
-    "digest": "5b5a36b1e447b52530b1fc712d6ea525b0bd263cea62e1725884e80b0566a8ab",
-    "observed": "Mark all read leaves a result that arrives after the read, isolates a failed request to Updates, and leaves Needs you unchanged; the panel now has focused loading, empty, retry, and row-action unit coverage.",
-    "evidence": [
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/desktop-all-inbox-e2e.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/updates-panel-vitest.log"
-    ],
-    "sha256": {
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/desktop-all-inbox-e2e.log": "d28e9a77b66abae300fe0e2926580f61b1aa4b3434ca9c8f9105d451fd333cf0",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log": "d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/updates-panel-vitest.log": "e25baf2da38ecc2d9f50330d371b4c8c918ed7e76dee74c086e0ededc37288df",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-desktop-updates-error.png": "d69470d82c7f832e1ed85b704eabd9dff3625c924d0e80ecfc50ad43ef6caf6a"
-    },
-    "verdict": "pass",
-    "review": {
-      "desktop/error": {
-        "capture": "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-desktop-updates-error.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "A read failure gives a local retry affordance on Updates.",
-        "visual_verdict": "pass",
-        "visual": "The alert and retry action are visible without displacing other Inbox navigation."
-      }
-    },
-    "resolution": "Rebound the passing evidence to the completed work-order input list; no implementation behavior changed in this receipt refresh."
-  }
+{"id":"eligibility","attempt":1,"revision":"a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty","digest":"7a89082cc0b756ac8e4aae938fa1c0ccc10b7a5cec0a1b4d22495327c801105d","observed":"SQLite and PostgreSQL update queries return only finished unread tasks within 14 days, exclude Needs you items and other ineligible sessions, and keep the 10,000-session plan bounded.","evidence":["/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-service.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-sqlite.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-postgres.log"],"sha256":{"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-service.log":"db07de14dcbd7961ac0a3574bfec8e372c9a52a51ede1c02d6e3aca23378ac1a","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-sqlite.log":"3abf7eae42ecedd229aa1d9b0f544f3f2289e64dfb232d2dd80e3a6d8d4dd67b","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-postgres.log":"f12d045f2064f64645dde709c24a52a5e1e00de4f8a4607922ed0f98a8eb90c1"},"verdict":"pass"},
+{"id":"open-marks-read","attempt":1,"revision":"a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty","digest":"7a89082cc0b756ac8e4aae938fa1c0ccc10b7a5cec0a1b4d22495327c801105d","observed":"Opening the task removes its update after reload without changing Needs you count; the final four-tab order is Needs you, Updates, Snoozed, History, and read tracking is enabled only with Inbox.","evidence":["/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/desktop-all-inbox-e2e.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/phone-all-inbox-e2e.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/updates-panel-vitest.log"],"sha256":{"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/desktop-all-inbox-e2e.log":"d28e9a77b66abae300fe0e2926580f61b1aa4b3434ca9c8f9105d451fd333cf0","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/phone-all-inbox-e2e.log":"2a28d875a0198931ec2e2066891dab388091b49545c3c7eb09eaa017b94a4311","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log":"d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/updates-panel-vitest.log":"e25baf2da38ecc2d9f50330d371b4c8c918ed7e76dee74c086e0ededc37288df","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-desktop-updates.png":"ead5491d901b806d118057e1302ebc69e5768c4603ceb65f173a7924a1faf6b6","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-phone-updates.png":"6e38ac337f4f0871f9a9e5b20340b1e158625533032dc675716f329bf5eefb0d"},"verdict":"pass","review":{"desktop/updates":{"capture":"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-desktop-updates.png","simplicity_verdict":"pass","simplicity":"Updates are separated from Needs you and retain a direct Open task action.","visual_verdict":"pass","visual":"Titles and finished times align with their row actions at desktop width."},"phone/updates":{"capture":"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-phone-updates.png","simplicity_verdict":"pass","simplicity":"The Updates tab keeps Open task visible on each item.","visual_verdict":"pass","visual":"Rows and actions fit a single column; the tab strip remains horizontally scrollable on the phone."}}},
+{"id":"mark-all","attempt":1,"revision":"a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty","digest":"7a89082cc0b756ac8e4aae938fa1c0ccc10b7a5cec0a1b4d22495327c801105d","observed":"Mark all read leaves a result that arrives after the read, isolates a failed request to Updates, and leaves Needs you unchanged; the panel now has focused loading, empty, retry, and row-action unit coverage.","evidence":["/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/desktop-all-inbox-e2e.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/updates-panel-vitest.log"],"sha256":{"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/desktop-all-inbox-e2e.log":"d28e9a77b66abae300fe0e2926580f61b1aa4b3434ca9c8f9105d451fd333cf0","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log":"d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/updates-panel-vitest.log":"e25baf2da38ecc2d9f50330d371b4c8c918ed7e76dee74c086e0ededc37288df","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-desktop-updates-error.png":"d69470d82c7f832e1ed85b704eabd9dff3625c924d0e80ecfc50ad43ef6caf6a"},"verdict":"pass","review":{"desktop/error":{"capture":"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-desktop-updates-error.png","simplicity_verdict":"pass","simplicity":"A read failure gives a local retry affordance on Updates.","visual_verdict":"pass","visual":"The alert and retry action are visible without displacing other Inbox navigation."}}},
+{"id":"eligibility","attempt":2,"revision":"a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty","digest":"5b5a36b1e447b52530b1fc712d6ea525b0bd263cea62e1725884e80b0566a8ab","observed":"SQLite and PostgreSQL update queries return only finished unread tasks within 14 days, exclude Needs you items and other ineligible sessions, and keep the 10,000-session plan bounded.","evidence":["/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-service.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-sqlite.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-postgres.log"],"sha256":{"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-service.log":"db07de14dcbd7961ac0a3574bfec8e372c9a52a51ede1c02d6e3aca23378ac1a","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-sqlite.log":"3abf7eae42ecedd229aa1d9b0f544f3f2289e64dfb232d2dd80e3a6d8d4dd67b","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/07-updates-postgres.log":"f12d045f2064f64645dde709c24a52a5e1e00de4f8a4607922ed0f98a8eb90c1"},"verdict":"pass","resolution":"Rebound the passing evidence to the completed work-order input list; no implementation behavior changed in this receipt refresh."},
+{"id":"open-marks-read","attempt":2,"revision":"a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty","digest":"5b5a36b1e447b52530b1fc712d6ea525b0bd263cea62e1725884e80b0566a8ab","observed":"Opening the task removes its update after reload without changing Needs you count; the final four-tab order is Needs you, Updates, Snoozed, History, and read tracking is enabled only with Inbox.","evidence":["/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/desktop-all-inbox-e2e.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/phone-all-inbox-e2e.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/updates-panel-vitest.log"],"sha256":{"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/desktop-all-inbox-e2e.log":"d28e9a77b66abae300fe0e2926580f61b1aa4b3434ca9c8f9105d451fd333cf0","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/phone-all-inbox-e2e.log":"2a28d875a0198931ec2e2066891dab388091b49545c3c7eb09eaa017b94a4311","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log":"d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/updates-panel-vitest.log":"e25baf2da38ecc2d9f50330d371b4c8c918ed7e76dee74c086e0ededc37288df","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-desktop-updates.png":"ead5491d901b806d118057e1302ebc69e5768c4603ceb65f173a7924a1faf6b6","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-phone-updates.png":"6e38ac337f4f0871f9a9e5b20340b1e158625533032dc675716f329bf5eefb0d"},"verdict":"pass","review":{"desktop/updates":{"capture":"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-desktop-updates.png","simplicity_verdict":"pass","simplicity":"Updates are separated from Needs you and retain a direct Open task action.","visual_verdict":"pass","visual":"Titles and finished times align with their row actions at desktop width."},"phone/updates":{"capture":"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-phone-updates.png","simplicity_verdict":"pass","simplicity":"The Updates tab keeps Open task visible on each item.","visual_verdict":"pass","visual":"Rows and actions fit a single column; the tab strip remains horizontally scrollable on the phone."}},"resolution":"Rebound the passing evidence to the completed work-order input list; no implementation behavior changed in this receipt refresh."},
+{"id":"mark-all","attempt":2,"revision":"a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty","digest":"5b5a36b1e447b52530b1fc712d6ea525b0bd263cea62e1725884e80b0566a8ab","observed":"Mark all read leaves a result that arrives after the read, isolates a failed request to Updates, and leaves Needs you unchanged; the panel now has focused loading, empty, retry, and row-action unit coverage.","evidence":["/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/desktop-all-inbox-e2e.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/updates-panel-vitest.log"],"sha256":{"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/desktop-all-inbox-e2e.log":"d28e9a77b66abae300fe0e2926580f61b1aa4b3434ca9c8f9105d451fd333cf0","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log":"d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/updates-panel-vitest.log":"e25baf2da38ecc2d9f50330d371b4c8c918ed7e76dee74c086e0ededc37288df","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-desktop-updates-error.png":"d69470d82c7f832e1ed85b704eabd9dff3625c924d0e80ecfc50ad43ef6caf6a"},"verdict":"pass","review":{"desktop/error":{"capture":"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order07-desktop-updates-error.png","simplicity_verdict":"pass","simplicity":"A read failure gives a local retry affordance on Updates.","visual_verdict":"pass","visual":"The alert and retry action are visible without displacing other Inbox navigation."}},"resolution":"Rebound the passing evidence to the completed work-order input list; no implementation behavior changed in this receipt refresh."},
+{"id":"eligibility","attempt":3,"revision":"bdd06821e69e782dbc85859c9d1dffca1c693592+dirty","digest":"0e6bd0cbe56d2e18d9380fde02e5efa17e69863a0e7e253ae66f7964c73ee38b","observed":"Query/service and repository cases pass for finished updates, unread cursor filtering, ordering, workspace access, and bounded reads.","evidence":["/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/order07-inbox.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/order07-repositories.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/frontend-vitest-summary.log"],"sha256":{"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/order07-inbox.log":"db07de14dcbd7961ac0a3574bfec8e372c9a52a51ede1c02d6e3aca23378ac1a","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/order07-repositories.log":"3cb5c5ccc7c72c9d31468042070fab3d34f18d79c74ce35c37122c45721631eb","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/frontend-vitest-summary.log":"848b216dc52ed80ccc38ee7ce3cfef81525c3898b57f58ec5ba79ca51dff730b"},"verdict":"pass","resolution":"Reran this scenario against the current work-order inputs; all listed checks passed."},
+{"id":"open-marks-read","attempt":3,"revision":"bdd06821e69e782dbc85859c9d1dffca1c693592+dirty","digest":"0e6bd0cbe56d2e18d9380fde02e5efa17e69863a0e7e253ae66f7964c73ee38b","observed":"Desktop and phone open/mark-read cases pass with unread settings disabled; the list keeps Open visible and preserves results arriving during Mark all read.","evidence":["/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/kandev-run.e2e.mxkwBtSZ.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/kandev-run.e2e.otghuqZO.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/order07-inbox.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/order07-repositories.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/frontend-vitest-summary.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/pr-assets-desktop-batch/inbox-updates-opens-a-finished-update-and-keeps-a-result-that-arrives-during-mark-all-read--desktop-inbox-updates.png","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/pr-assets-mobile-final/mobile-inbox-updates-keeps-open-visible-and-marks-individual-updates-read-with-both-unread-settings-off--mobile-inbox-updates.png"],"sha256":{"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/kandev-run.e2e.mxkwBtSZ.log":"a0932d4991f9200e477493232cf35be03803f787f97c4ec44d800e0fc992b904","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/kandev-run.e2e.otghuqZO.log":"23db8a7f28a47d03ce43035162f4e4f1b083c56000d24a8fd383f781549aaf47","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/order07-inbox.log":"db07de14dcbd7961ac0a3574bfec8e372c9a52a51ede1c02d6e3aca23378ac1a","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/order07-repositories.log":"3cb5c5ccc7c72c9d31468042070fab3d34f18d79c74ce35c37122c45721631eb","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/frontend-vitest-summary.log":"848b216dc52ed80ccc38ee7ce3cfef81525c3898b57f58ec5ba79ca51dff730b","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/pr-assets-desktop-batch/inbox-updates-opens-a-finished-update-and-keeps-a-result-that-arrives-during-mark-all-read--desktop-inbox-updates.png":"ead5491d901b806d118057e1302ebc69e5768c4603ceb65f173a7924a1faf6b6","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/pr-assets-mobile-final/mobile-inbox-updates-keeps-open-visible-and-marks-individual-updates-read-with-both-unread-settings-off--mobile-inbox-updates.png":"6e38ac337f4f0871f9a9e5b20340b1e158625533032dc675716f329bf5eefb0d"},"verdict":"pass","review":{"desktop/updates":{"capture":"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/pr-assets-desktop-batch/inbox-updates-opens-a-finished-update-and-keeps-a-result-that-arrives-during-mark-all-read--desktop-inbox-updates.png","simplicity_verdict":"pass","simplicity":"Each finished update has a visible Open task action.","visual_verdict":"pass","visual":"The newest-first list and Mark all read action are clear."},"phone/updates":{"capture":"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/pr-assets-mobile-final/mobile-inbox-updates-keeps-open-visible-and-marks-individual-updates-read-with-both-unread-settings-off--mobile-inbox-updates.png","simplicity_verdict":"pass","simplicity":"Each phone update retains Open task and its row menu.","visual_verdict":"pass","visual":"The update rows fit the phone width and preserve the primary action."}},"resolution":"Reran this scenario against the current work-order inputs; all listed checks passed."},
+{"id":"mark-all","attempt":3,"revision":"bdd06821e69e782dbc85859c9d1dffca1c693592+dirty","digest":"0e6bd0cbe56d2e18d9380fde02e5efa17e69863a0e7e253ae66f7964c73ee38b","observed":"Mark all read and Updates-only read failure/retry cases pass on desktop and phone; backend and read-tracking tests pass.","evidence":["/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/kandev-run.e2e.mxkwBtSZ.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/kandev-run.e2e.otghuqZO.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/order07-inbox.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/order07-repositories.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/frontend-vitest-summary.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/pr-assets-desktop-batch/inbox-updates-shows-an-updates-only-retry-when-its-list-read-fails--desktop-inbox-updates-error.png"],"sha256":{"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/kandev-run.e2e.mxkwBtSZ.log":"a0932d4991f9200e477493232cf35be03803f787f97c4ec44d800e0fc992b904","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/kandev-run.e2e.otghuqZO.log":"23db8a7f28a47d03ce43035162f4e4f1b083c56000d24a8fd383f781549aaf47","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/order07-inbox.log":"db07de14dcbd7961ac0a3574bfec8e372c9a52a51ede1c02d6e3aca23378ac1a","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/order07-repositories.log":"3cb5c5ccc7c72c9d31468042070fab3d34f18d79c74ce35c37122c45721631eb","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/frontend-vitest-summary.log":"848b216dc52ed80ccc38ee7ce3cfef81525c3898b57f58ec5ba79ca51dff730b","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/pr-assets-desktop-batch/inbox-updates-shows-an-updates-only-retry-when-its-list-read-fails--desktop-inbox-updates-error.png":"d69470d82c7f832e1ed85b704eabd9dff3625c924d0e80ecfc50ad43ef6caf6a"},"verdict":"pass","review":{"desktop/error":{"capture":"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/recheck/pr-assets-desktop-batch/inbox-updates-shows-an-updates-only-retry-when-its-list-read-fails--desktop-inbox-updates-error.png","simplicity_verdict":"pass","simplicity":"The Updates-only failure gives a direct retry action.","visual_verdict":"pass","visual":"The error and retry remain compact in the panel."}},"resolution":"Reran this scenario against the current work-order inputs; all listed checks passed."}
 ]
 ```

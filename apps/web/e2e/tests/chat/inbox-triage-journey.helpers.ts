@@ -383,6 +383,9 @@ export async function runInboxTriageJourney(options: {
     await expect(lateAnsweredHistory).toBeVisible({
       timeout: 30_000,
     });
+    await expect(lateAnsweredHistory.getByTestId("inbox-history-row-reason")).toContainText(
+      /superseded/i,
+    );
     const askedTimeBounds = await lateAnsweredHistory
       .getByTestId("inbox-history-row-asked-time")
       .boundingBox();

@@ -44,7 +44,7 @@ Send one repair request to the task session from a pull request row, and let the
 
 ## UI mocks
 
-UI-01 (pull request rows) and UI-03 (Ask agent to fix, row menu) in the [mock source](mocks.html), described in
+UI-01 (pull request rows) and UI-03 (Ask agent to fix, row menu) as described in
 [the plan](plan.md#ui-mocks). AC-UI-INBOX-TRIAGE-004.1 to 004.5.
 
 - Asking, asked, and failed states keep the row height stable, except for the error line.
@@ -92,7 +92,6 @@ UI-01 (pull request rows) and UI-03 (Ask agent to fix, row menu) in the [mock so
     "apps/web/src/locales/zh-cn/needsYouInbox.json",
     "apps/web/src/locales/zh-hk/needsYouInbox.json",
     "apps/web/src/locales/zh-tw/needsYouInbox.json",
-    "docs/plans/inbox-triage/mocks.html",
     "docs/specs/integrations/requirements/inbox-pr-attention.md"
   ],
   "scenarios": [
@@ -187,180 +186,14 @@ After [05-inline-answers](task-05-inline-answers.md).
 Order 06 is complete. Desktop and phone ask-agent browser checks pass; the desktop run also covers keyboard navigation and a rejected-request retry. PR #21 has a current merge conflict and PR #22 current failed checks; retry stores one message naming both reasons. Thread reasons remain covered by projection and message tests.
 ```json
 [
-  {
-    "id": "eligibility",
-    "attempt": 1,
-    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty",
-    "digest": "24361ca5cd875d9ead2599f24a90ae518d9ad2209a128f2980a83201da7aa8d4",
-    "observed": "Projection and row tests cover current conflict, failed-check, thread, and review reasons; stale reasons, missing sessions, and ended sessions do not offer Ask agent to fix.",
-    "evidence": [
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/06-pr-inbox-projection.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log"
-    ],
-    "sha256": {
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/06-pr-inbox-projection.log": "3a9014e92655c0f0e784cda56545e64165eaac0325d805af36dfb0a366ff8031",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log": "d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24"
-    },
-    "verdict": "pass"
-  },
-  {
-    "id": "ask-once",
-    "attempt": 1,
-    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty",
-    "digest": "24361ca5cd875d9ead2599f24a90ae518d9ad2209a128f2980a83201da7aa8d4",
-    "observed": "PR #21 is a current merge conflict and PR #22 has current failed checks. A dropped first acknowledgement and a rejected first request both retry to one stored user message naming both PRs and reasons.",
-    "evidence": [
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-desktop-e2e.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-phone-e2e.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log"
-    ],
-    "sha256": {
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-desktop-e2e.log": "2b94fa951926de1e1679fb27ce7af82930633a0b65160a873bc62e1b029f0aef",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-phone-e2e.log": "14aaef53252b7f0df07b559debe2173c7ec5b9292323e758cf2215324b5be27f",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log": "d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-asked.png": "27856d9e90e29f208676450a0c21e1d628c4f931e8e7e26fa7b5a77663b39fb9",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-failed.png": "d7047d827a42765ee57b8d9de27dfe7a938fd2129a5d054951af2f86dd23f63f",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-phone-asked.png": "c1351fe898807f13dcb3799601b0cb491a008d571f7942a49fb34643e2a5a985"
-    },
-    "verdict": "pass",
-    "review": {
-      "desktop/asked": {
-        "capture": "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-asked.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The row confirms the repair request was sent and retains its task and PR context.",
-        "visual_verdict": "pass",
-        "visual": "The status, retry affordance, task link, and reason labels stay aligned."
-      },
-      "desktop/failed": {
-        "capture": "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-failed.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "A failed request keeps the row and offers Try again with a short explanation.",
-        "visual_verdict": "pass",
-        "visual": "The error is readable without obscuring the task or PR reasons."
-      },
-      "phone/asked": {
-        "capture": "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-phone-asked.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone row confirms the repair request and keeps Open task available.",
-        "visual_verdict": "pass",
-        "visual": "The row wraps long repository names while preserving reachable controls and the page has no horizontal overflow."
-      }
-    }
-  },
-  {
-    "id": "keyboard",
-    "attempt": 1,
-    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty",
-    "digest": "24361ca5cd875d9ead2599f24a90ae518d9ad2209a128f2980a83201da7aa8d4",
-    "observed": "Browser keyboard tests move between rows, leave typed j/k/s/o untouched, use Enter to open the focused action without submitting an answer, and restore focus to the next row after removal.",
-    "evidence": [
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-desktop-e2e.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log"
-    ],
-    "sha256": {
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-desktop-e2e.log": "2b94fa951926de1e1679fb27ce7af82930633a0b65160a873bc62e1b029f0aef",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log": "d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-keyboard-focus.png": "7380f3f932a6bfc03859a3a9e7bc3038ee0b6774dd2f03a20ed5333d290e6d03"
-    },
-    "verdict": "pass",
-    "review": {
-      "desktop/focus": {
-        "capture": "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-keyboard-focus.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Keyboard focus lands on the row itself before row actions are chosen.",
-        "visual_verdict": "pass",
-        "visual": "The focus outline is visible across the full row and is distinct from the pointer state."
-      }
-    }
-  },
-  {
-    "id": "eligibility",
-    "attempt": 2,
-    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty",
-    "digest": "4f867a89da26253170bc1a5f5499af8c2ab4cad6991a0abbdd76a26eca303d9c",
-    "observed": "Projection and row tests cover current conflict, failed-check, thread, and review reasons; stale reasons, missing sessions, and ended sessions do not offer Ask agent to fix.",
-    "evidence": [
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/06-pr-inbox-projection.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log"
-    ],
-    "sha256": {
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/06-pr-inbox-projection.log": "3a9014e92655c0f0e784cda56545e64165eaac0325d805af36dfb0a366ff8031",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log": "d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24"
-    },
-    "verdict": "pass",
-    "resolution": "Rebound the passing evidence to the completed work-order input list; no implementation behavior changed in this receipt refresh."
-  },
-  {
-    "id": "ask-once",
-    "attempt": 2,
-    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty",
-    "digest": "4f867a89da26253170bc1a5f5499af8c2ab4cad6991a0abbdd76a26eca303d9c",
-    "observed": "PR #21 is a current merge conflict and PR #22 has current failed checks. A dropped first acknowledgement and a rejected first request both retry to one stored user message naming both PRs and reasons.",
-    "evidence": [
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-desktop-e2e.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-phone-e2e.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log"
-    ],
-    "sha256": {
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-desktop-e2e.log": "2b94fa951926de1e1679fb27ce7af82930633a0b65160a873bc62e1b029f0aef",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-phone-e2e.log": "14aaef53252b7f0df07b559debe2173c7ec5b9292323e758cf2215324b5be27f",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log": "d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-asked.png": "27856d9e90e29f208676450a0c21e1d628c4f931e8e7e26fa7b5a77663b39fb9",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-failed.png": "d7047d827a42765ee57b8d9de27dfe7a938fd2129a5d054951af2f86dd23f63f",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-phone-asked.png": "c1351fe898807f13dcb3799601b0cb491a008d571f7942a49fb34643e2a5a985"
-    },
-    "verdict": "pass",
-    "review": {
-      "desktop/asked": {
-        "capture": "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-asked.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The row confirms the repair request was sent and retains its task and PR context.",
-        "visual_verdict": "pass",
-        "visual": "The status, retry affordance, task link, and reason labels stay aligned."
-      },
-      "desktop/failed": {
-        "capture": "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-failed.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "A failed request keeps the row and offers Try again with a short explanation.",
-        "visual_verdict": "pass",
-        "visual": "The error is readable without obscuring the task or PR reasons."
-      },
-      "phone/asked": {
-        "capture": "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-phone-asked.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone row confirms the repair request and keeps Open task available.",
-        "visual_verdict": "pass",
-        "visual": "The row wraps long repository names while preserving reachable controls and the page has no horizontal overflow."
-      }
-    },
-    "resolution": "Rebound the passing evidence to the completed work-order input list; no implementation behavior changed in this receipt refresh."
-  },
-  {
-    "id": "keyboard",
-    "attempt": 2,
-    "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty",
-    "digest": "4f867a89da26253170bc1a5f5499af8c2ab4cad6991a0abbdd76a26eca303d9c",
-    "observed": "Browser keyboard tests move between rows, leave typed j/k/s/o untouched, use Enter to open the focused action without submitting an answer, and restore focus to the next row after removal.",
-    "evidence": [
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-desktop-e2e.log",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log"
-    ],
-    "sha256": {
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-desktop-e2e.log": "2b94fa951926de1e1679fb27ce7af82930633a0b65160a873bc62e1b029f0aef",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log": "d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24",
-      "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-keyboard-focus.png": "7380f3f932a6bfc03859a3a9e7bc3038ee0b6774dd2f03a20ed5333d290e6d03"
-    },
-    "verdict": "pass",
-    "review": {
-      "desktop/focus": {
-        "capture": "/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-keyboard-focus.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Keyboard focus lands on the row itself before row actions are chosen.",
-        "visual_verdict": "pass",
-        "visual": "The focus outline is visible across the full row and is distinct from the pointer state."
-      }
-    },
-    "resolution": "Rebound the passing evidence to the completed work-order input list; no implementation behavior changed in this receipt refresh."
-  }
+{"id":"eligibility","attempt":1,"revision":"a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty","digest":"24361ca5cd875d9ead2599f24a90ae518d9ad2209a128f2980a83201da7aa8d4","observed":"Projection and row tests cover current conflict, failed-check, thread, and review reasons; stale reasons, missing sessions, and ended sessions do not offer Ask agent to fix.","evidence":["/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/06-pr-inbox-projection.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log"],"sha256":{"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/06-pr-inbox-projection.log":"3a9014e92655c0f0e784cda56545e64165eaac0325d805af36dfb0a366ff8031","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log":"d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24"},"verdict":"pass"},
+{"id":"ask-once","attempt":1,"revision":"a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty","digest":"24361ca5cd875d9ead2599f24a90ae518d9ad2209a128f2980a83201da7aa8d4","observed":"PR #21 is a current merge conflict and PR #22 has current failed checks. A dropped first acknowledgement and a rejected first request both retry to one stored user message naming both PRs and reasons.","evidence":["/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-desktop-e2e.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-phone-e2e.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log"],"sha256":{"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-desktop-e2e.log":"2b94fa951926de1e1679fb27ce7af82930633a0b65160a873bc62e1b029f0aef","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-phone-e2e.log":"14aaef53252b7f0df07b559debe2173c7ec5b9292323e758cf2215324b5be27f","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log":"d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-asked.png":"27856d9e90e29f208676450a0c21e1d628c4f931e8e7e26fa7b5a77663b39fb9","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-failed.png":"d7047d827a42765ee57b8d9de27dfe7a938fd2129a5d054951af2f86dd23f63f","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-phone-asked.png":"c1351fe898807f13dcb3799601b0cb491a008d571f7942a49fb34643e2a5a985"},"verdict":"pass","review":{"desktop/asked":{"capture":"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-asked.png","simplicity_verdict":"pass","simplicity":"The row confirms the repair request was sent and retains its task and PR context.","visual_verdict":"pass","visual":"The status, retry affordance, task link, and reason labels stay aligned."},"desktop/failed":{"capture":"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-failed.png","simplicity_verdict":"pass","simplicity":"A failed request keeps the row and offers Try again with a short explanation.","visual_verdict":"pass","visual":"The error is readable without obscuring the task or PR reasons."},"phone/asked":{"capture":"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-phone-asked.png","simplicity_verdict":"pass","simplicity":"The phone row confirms the repair request and keeps Open task available.","visual_verdict":"pass","visual":"The row wraps long repository names while preserving reachable controls and the page has no horizontal overflow."}}},
+{"id":"keyboard","attempt":1,"revision":"a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty","digest":"24361ca5cd875d9ead2599f24a90ae518d9ad2209a128f2980a83201da7aa8d4","observed":"Browser keyboard tests move between rows, leave typed j/k/s/o untouched, use Enter to open the focused action without submitting an answer, and restore focus to the next row after removal.","evidence":["/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-desktop-e2e.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log"],"sha256":{"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-desktop-e2e.log":"2b94fa951926de1e1679fb27ce7af82930633a0b65160a873bc62e1b029f0aef","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log":"d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-keyboard-focus.png":"7380f3f932a6bfc03859a3a9e7bc3038ee0b6774dd2f03a20ed5333d290e6d03"},"verdict":"pass","review":{"desktop/focus":{"capture":"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-keyboard-focus.png","simplicity_verdict":"pass","simplicity":"Keyboard focus lands on the row itself before row actions are chosen.","visual_verdict":"pass","visual":"The focus outline is visible across the full row and is distinct from the pointer state."}}},
+{"id":"eligibility","attempt":2,"revision":"a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty","digest":"4f867a89da26253170bc1a5f5499af8c2ab4cad6991a0abbdd76a26eca303d9c","observed":"Projection and row tests cover current conflict, failed-check, thread, and review reasons; stale reasons, missing sessions, and ended sessions do not offer Ask agent to fix.","evidence":["/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/06-pr-inbox-projection.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log"],"sha256":{"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/06-pr-inbox-projection.log":"3a9014e92655c0f0e784cda56545e64165eaac0325d805af36dfb0a366ff8031","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log":"d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24"},"verdict":"pass","resolution":"Rebound the passing evidence to the completed work-order input list; no implementation behavior changed in this receipt refresh."},
+{"id":"ask-once","attempt":2,"revision":"a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty","digest":"4f867a89da26253170bc1a5f5499af8c2ab4cad6991a0abbdd76a26eca303d9c","observed":"PR #21 is a current merge conflict and PR #22 has current failed checks. A dropped first acknowledgement and a rejected first request both retry to one stored user message naming both PRs and reasons.","evidence":["/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-desktop-e2e.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-phone-e2e.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log"],"sha256":{"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-desktop-e2e.log":"2b94fa951926de1e1679fb27ce7af82930633a0b65160a873bc62e1b029f0aef","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-phone-e2e.log":"14aaef53252b7f0df07b559debe2173c7ec5b9292323e758cf2215324b5be27f","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log":"d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-asked.png":"27856d9e90e29f208676450a0c21e1d628c4f931e8e7e26fa7b5a77663b39fb9","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-failed.png":"d7047d827a42765ee57b8d9de27dfe7a938fd2129a5d054951af2f86dd23f63f","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-phone-asked.png":"c1351fe898807f13dcb3799601b0cb491a008d571f7942a49fb34643e2a5a985"},"verdict":"pass","review":{"desktop/asked":{"capture":"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-asked.png","simplicity_verdict":"pass","simplicity":"The row confirms the repair request was sent and retains its task and PR context.","visual_verdict":"pass","visual":"The status, retry affordance, task link, and reason labels stay aligned."},"desktop/failed":{"capture":"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-failed.png","simplicity_verdict":"pass","simplicity":"A failed request keeps the row and offers Try again with a short explanation.","visual_verdict":"pass","visual":"The error is readable without obscuring the task or PR reasons."},"phone/asked":{"capture":"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-phone-asked.png","simplicity_verdict":"pass","simplicity":"The phone row confirms the repair request and keeps Open task available.","visual_verdict":"pass","visual":"The row wraps long repository names while preserving reachable controls and the page has no horizontal overflow."}},"resolution":"Rebound the passing evidence to the completed work-order input list; no implementation behavior changed in this receipt refresh."},
+{"id":"keyboard","attempt":2,"revision":"a26fdb844b8083e903c01b0070a37b7a1aa6788d+dirty","digest":"4f867a89da26253170bc1a5f5499af8c2ab4cad6991a0abbdd76a26eca303d9c","observed":"Browser keyboard tests move between rows, leave typed j/k/s/o untouched, use Enter to open the focused action without submitting an answer, and restore focus to the next row after removal.","evidence":["/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-desktop-e2e.log","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log"],"sha256":{"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/order06-desktop-e2e.log":"2b94fa951926de1e1679fb27ce7af82930633a0b65160a873bc62e1b029f0aef","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/web-inbox-vitest.log":"d518b219e7ec9cda37add40083873ed03f066aa3fa761f27d52e948a13a1de24","/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-keyboard-focus.png":"7380f3f932a6bfc03859a3a9e7bc3038ee0b6774dd2f03a20ed5333d290e6d03"},"verdict":"pass","review":{"desktop/focus":{"capture":"/home/worker/.kandev/tasks/check-how-the-inbox_d4bscxj6/.kandev-artifacts/runs/inbox-triage/final-20270101/captures/order06-desktop-keyboard-focus.png","simplicity_verdict":"pass","simplicity":"Keyboard focus lands on the row itself before row actions are chosen.","visual_verdict":"pass","visual":"The focus outline is visible across the full row and is distinct from the pointer state."}},"resolution":"Rebound the passing evidence to the completed work-order input list; no implementation behavior changed in this receipt refresh."},
+{"id":"eligibility","attempt":3,"revision":"bdd06821e69e782dbc85859c9d1dffca1c693592+dirty","digest":"4793dc0a92c395c23af81304294809c220f5711e3d391d792f2ca0b77fd452f4","observed":"Projection and row tests cover merge conflict, failed checks, unresolved threads, stale reasons, and the current fixable-reason gate.","evidence":["~/.cache/kdev-control/runs/inbox-triage-recheck.log"],"sha256":{"~/.cache/kdev-control/runs/inbox-triage-recheck.log":"a21a231ba59f59af6f93084f971b029458c1b10a2788ba1a1e500d4a9da31b20"},"verdict":"pass","resolution":"Reran this scenario against the current work-order inputs; all listed checks passed."},
+{"id":"ask-once","attempt":3,"revision":"bdd06821e69e782dbc85859c9d1dffca1c693592+dirty","digest":"4793dc0a92c395c23af81304294809c220f5711e3d391d792f2ca0b77fd452f4","observed":"Desktop and phone dropped-response scenarios pass; retry keeps one stored agent message and shows the asked/retry states.","evidence":["~/.cache/kdev-control/runs/inbox-triage-recheck.log","~/.cache/kdev-control/runs/i31.png","~/.cache/kdev-control/runs/i32.png","~/.cache/kdev-control/runs/i33.png","~/.cache/kdev-control/runs/i34.png","~/.cache/kdev-control/runs/i35.png"],"sha256":{"~/.cache/kdev-control/runs/inbox-triage-recheck.log":"a21a231ba59f59af6f93084f971b029458c1b10a2788ba1a1e500d4a9da31b20","~/.cache/kdev-control/runs/i28.png":"630f4a73c5d61819bfd1d0359427a895944f32e2cfd981d1c0e506e995a51c84","~/.cache/kdev-control/runs/i29.png":"9b35bab20a8b58482ec3b3eefdf3283eb9d0cb83d96883a89603c6c6def143fb","~/.cache/kdev-control/runs/i30.png":"ae9a1c98bc9e5ca4c3b23759d871513835f82f25349a0e42442c43058825a050","~/.cache/kdev-control/runs/i31.png":"c259985e63a68700f258c50b2734cd694d939e902e3f234c4513afd35380aff4","~/.cache/kdev-control/runs/i32.png":"630f4a73c5d61819bfd1d0359427a895944f32e2cfd981d1c0e506e995a51c84","~/.cache/kdev-control/runs/i33.png":"9b35bab20a8b58482ec3b3eefdf3283eb9d0cb83d96883a89603c6c6def143fb","~/.cache/kdev-control/runs/i34.png":"dbb6e3848b45b8e207fcbe2dd288969db58f1cf47f2604319c812fdde4059186","~/.cache/kdev-control/runs/i35.png":"ae9a1c98bc9e5ca4c3b23759d871513835f82f25349a0e42442c43058825a050"},"verdict":"pass","review":{"desktop/asked":{"capture":"~/.cache/kdev-control/runs/i28.png","simplicity_verdict":"pass","simplicity":"The sent state is inline and offers a retry action.","visual_verdict":"pass","visual":"The PR reasons and asked status remain visible together."},"desktop/failed":{"capture":"~/.cache/kdev-control/runs/i29.png","simplicity_verdict":"pass","simplicity":"Failure text and Try again are exposed next to the PR row.","visual_verdict":"pass","visual":"The error is readable without displacing PR context."},"phone/asked":{"capture":"~/.cache/kdev-control/runs/i30.png","simplicity_verdict":"pass","simplicity":"The sent state remains visible with Open task on phone.","visual_verdict":"pass","visual":"PR links and reasons wrap inside the phone row."}},"resolution":"Reran this scenario against the current work-order inputs; all listed checks passed."},
+{"id":"keyboard","attempt":3,"revision":"bdd06821e69e782dbc85859c9d1dffca1c693592+dirty","digest":"4793dc0a92c395c23af81304294809c220f5711e3d391d792f2ca0b77fd452f4","observed":"The full desktop batch exposed a stale original-row index in the new E2E assertion after snoozing removed a row. The test now derives indexes from live rows; the focused desktop spec passes 3/3, and the real dropdown/menu and focus-restoration unit tests pass.","evidence":["~/.cache/kdev-control/runs/inbox-triage-recheck.log","~/.cache/kdev-control/runs/i37.png"],"sha256":{"~/.cache/kdev-control/runs/inbox-triage-recheck.log":"a21a231ba59f59af6f93084f971b029458c1b10a2788ba1a1e500d4a9da31b20","~/.cache/kdev-control/runs/i36.png":"d6720b5d468aa1c0ce26adf8546685ec0252c618cf06eb97eac6051d46089f36","~/.cache/kdev-control/runs/i37.png":"d6720b5d468aa1c0ce26adf8546685ec0252c618cf06eb97eac6051d46089f36"},"verdict":"pass","resolution":"The first batch had 30 passes and one failure caused by the test using pre-removal indexes. Recomputed the live index, then reran inbox-ask-agent.spec.ts: 3/3 passed.","review":{"desktop/focus":{"capture":"~/.cache/kdev-control/runs/i36.png","simplicity_verdict":"pass","simplicity":"A visible focus ring identifies the active row before keyboard actions.","visual_verdict":"pass","visual":"The list remains scannable with the focus outline distinct from row borders."}}}
 ]
 ```

@@ -174,7 +174,7 @@ export async function verifyInboxPRConnectionRecovery(
     (route) =>
       route.fulfill({
         status: 429,
-        headers: { "Retry-After": "60" },
+        headers: { "Retry-After": "30" },
         contentType: "application/json",
         body: JSON.stringify({ error: "rate limited" }),
       }),
@@ -187,7 +187,7 @@ export async function verifyInboxPRConnectionRecovery(
   await notice.getByRole("button", { name: "Retry", exact: true }).click();
   await rateLimited;
   await expect(notice.getByRole("button", { name: "Retry", exact: true })).toBeDisabled();
-  await page.clock.fastForward(60_001);
+  await page.clock.fastForward(30_001);
   await expect(notice).toContainText("GitHub authorization needs attention");
   await expect(notice.getByRole("button", { name: "Retry", exact: true })).toBeEnabled();
   await api.mockGitHubSetUser("reviewer");

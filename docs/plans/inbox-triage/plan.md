@@ -66,9 +66,8 @@ of the [unanswered clarification inbox](../clarification-unanswered-inbox/plan.m
 
 ## UI mocks
 
-[Mock source](mocks.html). Rendered images are in
-`apps/web/.pr-assets/mocks/inbox-triage/`. Before views follow the reported
-screenshot and the current row components. Content is sample data.
+The user reviewed mocks of these views. By the user's choice, the mock source
+and images are not committed. The table and the structure below are the contract.
 
 | View | Shows | Criteria |
 | --- | --- | --- |
@@ -108,7 +107,7 @@ they share the Inbox service and row components. Order 08 closes after order 01.
 
 ## Verification results
 
-Pending.
+The final implementation handoff is pending for the clean committed candidate.
 
 ## Risks
 
