@@ -19,6 +19,7 @@ import (
 var ssoCandidateFeatureTables = map[string]bool{
 	"agent_subscriptions":                 true,
 	"inbox_item_sidecar":                  true,
+	"office_routing_migration":            true,
 	"plugin_cost_estimates":               true,
 	"ssh_workspace_removals":              true,
 	"task_closure_events":                 true,
@@ -53,6 +54,7 @@ var ssoCandidateFeatureColumns = map[string]map[string]ssoColumnExpectation{
 	},
 	"workflow_steps": {
 		"completion_conditions": {Type: "text", Nullable: true},
+		"early_stop":            {Type: "text", Nullable: true},
 	},
 	"task_message_send_operations": {
 		"requested_workflow_message": {Type: "text", Nullable: false, Default: "''", HasDefault: true},
