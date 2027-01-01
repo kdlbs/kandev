@@ -38,6 +38,14 @@ turns. Commands and services started through them still defer an MCP package cha
 - Windows, other agents and the turn-level background probe.
 - OMP job tracking in the ACP adapter.
 
+## Additional PR fixup
+
+This PR also includes a test-only CI fix unrelated to OMP in
+`apps/backend/internal/orchestrator/agent_subscriptions_eval_change_request_test.go`. The fixture now matches
+the GitHub review baseline used by the evaluator and asserts that an unchanged observation does not create a
+wake. The test intermittently failed on `main`; this correction keeps that existing CI flake from blocking the
+OMP PR and does not change product behavior.
+
 ## Acceptance
 
 - Each helper alone gives `settled`. A lookalike command or an eval process below another child
@@ -48,7 +56,7 @@ turns. Commands and services started through them still defer an MCP package cha
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/agentctl/server/process/probe/omp.go","apps/backend/internal/agentctl/server/process/probe/omp_test.go","apps/backend/internal/agentctl/server/process/probe/provider.go","apps/backend/internal/agentctl/server/process/probe/provider_test.go","apps/backend/internal/agentctl/server/process/probe/probe.go","apps/backend/internal/agentctl/server/process/provider_workloads.go","apps/backend/internal/agentctl/server/process/provider_workloads_linux.go","apps/backend/internal/agentctl/server/process/provider_workloads_common.go","apps/backend/internal/agentctl/server/process/provider_environment.go","apps/backend/internal/agentctl/server/api/provider_omp_conformance_test.go","apps/backend/internal/agentctl/server/api/provider_conformance_test.go","apps/backend/internal/agentctl/server/api/provider_native_peer_test.go","docs/public/agents-and-profiles.md",".changelog/pr-6566.json"],"scenarios":[{"id":"helper-shapes","ac":["AC-AGENTS-MCP-APPLY-001.6","AC-AGENTS-MCP-APPLY-001.9"],"owner":"02-idle-helpers","setup":"Build process tables with each helper, lookalikes, children, a reparented group member, a daemon service and unreadable arguments","action":"Probe with the recorded settlement start","expected":"Only exact idle helpers settle and every other in-window process is live","check":"TestOMPWorkloads table cases","surfaces":[],"risk":"high","cadence":"early"},{"id":"native-omp","ac":["AC-AGENTS-MCP-APPLY-001.2","AC-AGENTS-MCP-APPLY-001.3","AC-AGENTS-MCP-APPLY-001.7","AC-AGENTS-MCP-APPLY-001.9"],"owner":"02-idle-helpers","setup":"Start real OMP in an isolated home with v2 preferred, tool approvals off and a scripted local model, then complete one Python, JavaScript or bash call","action":"Replace the MCP packages, and repeat after a cell and a named service that leave a command running","expected":"Idle sessions resume the same conversation with no extra session prompt and running commands keep blocking","check":"TestProviderReplacementOMP with KANDEV_OMP_MCP_CONFORMANCE_BIN set, a skipped run is not proof","prerequisites":["OMP 19.8.14 native binary","Python 3.8 or later"],"surfaces":[]}]}
+{"version":1,"inputs":["apps/backend/internal/agentctl/server/process/probe/omp.go","apps/backend/internal/agentctl/server/process/probe/omp_test.go","apps/backend/internal/agentctl/server/process/probe/provider.go","apps/backend/internal/agentctl/server/process/probe/provider_test.go","apps/backend/internal/agentctl/server/process/probe/probe.go","apps/backend/internal/agentctl/server/process/provider_workloads.go","apps/backend/internal/agentctl/server/process/provider_workloads_linux.go","apps/backend/internal/agentctl/server/process/provider_workloads_common.go","apps/backend/internal/agentctl/server/process/provider_environment.go","apps/backend/internal/agentctl/server/api/provider_omp_conformance_test.go","apps/backend/internal/agentctl/server/api/provider_conformance_test.go","apps/backend/internal/agentctl/server/api/provider_native_peer_test.go","apps/backend/internal/orchestrator/agent_subscriptions_eval_change_request_test.go","docs/public/agents-and-profiles.md",".changelog/pr-6566.json"],"scenarios":[{"id":"helper-shapes","ac":["AC-AGENTS-MCP-APPLY-001.6","AC-AGENTS-MCP-APPLY-001.9"],"owner":"02-idle-helpers","setup":"Build process tables with each helper, lookalikes, children, a reparented group member, a daemon service and unreadable arguments","action":"Probe with the recorded settlement start","expected":"Only exact idle helpers settle and every other in-window process is live","check":"TestOMPWorkloads table cases","surfaces":[],"risk":"high","cadence":"early"},{"id":"native-omp","ac":["AC-AGENTS-MCP-APPLY-001.2","AC-AGENTS-MCP-APPLY-001.3","AC-AGENTS-MCP-APPLY-001.7","AC-AGENTS-MCP-APPLY-001.9"],"owner":"02-idle-helpers","setup":"Start real OMP in an isolated home with v2 preferred, tool approvals off and a scripted local model, then complete one Python, JavaScript or bash call","action":"Replace the MCP packages, and repeat after a cell and a named service that leave a command running","expected":"Idle sessions resume the same conversation with no extra session prompt and running commands keep blocking","check":"TestProviderReplacementOMP with KANDEV_OMP_MCP_CONFORMANCE_BIN set, a skipped run is not proof","prerequisites":["OMP 19.8.14 native binary","Python 3.8 or later"],"surfaces":[]}]}
 ```
 
 ## Verification
@@ -74,6 +82,7 @@ export KANDEV_OMP_MCP_CONFORMANCE_BIN
 - `apps/backend/internal/agentctl/server/process/provider_workloads_linux.go`
 - `apps/backend/internal/agentctl/server/api/provider_omp_conformance_test.go`
 - `docs/public/agents-and-profiles.md`
+- `apps/backend/internal/orchestrator/agent_subscriptions_eval_change_request_test.go` (test-only CI fix unrelated to OMP)
 
 ## Dependencies
 
@@ -221,6 +230,30 @@ export KANDEV_OMP_MCP_CONFORMANCE_BIN
     "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-02-windows-path-fix.txt"],
     "sha256": {"/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2026-12-31/task-02-windows-path-fix.txt": "5be42ab4af36e059f628aad7e469e2a0bff799790136952324f68de56a92d08a"},
     "verdict": "pass"
+  },
+  {
+    "id": "helper-shapes",
+    "attempt": 6,
+    "revision": "37492e09d396a6d93660fa562d4f06ff6b88edc3+dirty",
+    "digest": "cba99af8893bf16d399f38ea162b6c7b5bc1f61f91f0f405e31b7844bbadb169",
+    "observed": "The complete probe package passed against the current OMP matcher after the unrelated orchestrator test input was declared.",
+    "resolution": "Reran the probe table cases against the refreshed work-order digest.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2027-01-01-plan/omp-probe.txt"],
+    "sha256": {"/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2027-01-01-plan/omp-probe.txt": "a3cabcf4f7643203ea2fef0362595db677603703619c3c108ad331803d1980da"},
+    "verdict": "pass"
+  },
+  {
+    "id": "native-omp",
+    "attempt": 6,
+    "revision": "37492e09d396a6d93660fa562d4f06ff6b88edc3+dirty",
+    "digest": "cba99af8893bf16d399f38ea162b6c7b5bc1f61f91f0f405e31b7844bbadb169",
+    "observed": "Native OMP 19.8.14 conformance passed on Linux amd64 with the current helper matcher and both package replacement directions.",
+    "resolution": "Reran native OMP conformance against the refreshed work-order digest.",
+    "evidence": ["/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2027-01-01-plan/native-omp.txt"],
+    "sha256": {"/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2027-01-01-plan/native-omp.txt": "cccc7d82a8fe4e8e1ee4eb9e14217f41e686cdf29f915240a1765b5093a4a24f"},
+    "verdict": "pass"
   }
 ]
 ```
+
+Separate, unrelated CI-fix validation: `GOMAXPROCS=4 go test -race -tags fts5 ./internal/orchestrator -run '^TestAgentSubscriptionRepeatedObservationDoesNotBumpRevision$' -count=100` passed. This test-only fix removes the spurious wake from an unchanged review baseline and does not change OMP behavior. Evidence: `/home/worker/.kandev/tasks/https-github-com-kdl_f50dexvy/.kandev-artifacts/runs/omp-idle-helper-mcp-application/delivery-fixup-2027-01-01-plan/orchestrator-observation-race.txt` (SHA-256 `b8b1654e6b2533efc3fda20f3da594c8052ccda333abeb46856a3612b313585f`).

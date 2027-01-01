@@ -100,6 +100,12 @@ Review found that a command which a Python cell sent to the background, and whic
 defer the change. The probe now checks the process group of the Python runner as it does for the JavaScript eval
 process. `TestOMPWorkloads` and the native test cover it, and the change applies after that command ends.
 
+The PR also includes a test-only CI fix unrelated to OMP: it aligns the mock review baseline in
+`apps/backend/internal/orchestrator/agent_subscriptions_eval_change_request_test.go` with the evaluator snapshot
+and verifies that an unchanged observation does not create a wake. This intermittent `main` test failure was
+reproduced before the fixture correction; the focused race test now passes 100 repetitions. It changes no product
+behavior.
+
 The table below records the temporary prototype
 measurements that guided implementation.
 
