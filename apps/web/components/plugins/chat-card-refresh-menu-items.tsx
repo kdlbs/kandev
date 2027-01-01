@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { IconPlayerPause, IconPlayerPlay, IconPlayerStop } from "@tabler/icons-react";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@kandev/ui/dropdown-menu";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -48,21 +47,14 @@ export function ChatCardRefreshMenuItems({
           disabled={itemDisabled}
           onSelect={() => void runAction(action)}
         >
-          {paused ? (
-            <IconPlayerPlay className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <IconPlayerPause className="h-4 w-4" aria-hidden="true" />
-          )}
           {t(paused ? "chatCardRefreshResume" : "chatCardRefreshPause")}
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuItem
-        variant="destructive"
         className={itemClass}
         disabled={itemDisabled}
         onSelect={() => void runAction("stop")}
       >
-        <IconPlayerStop className="h-4 w-4" aria-hidden="true" />
         {t("chatCardRefreshStop")}
       </DropdownMenuItem>
       <DropdownMenuSeparator />

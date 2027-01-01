@@ -49,13 +49,18 @@ describe("ChatCardRefreshMenuItems", () => {
   it("shows Pause updates and Stop updates for a scheduled card", () => {
     renderMenu(scheduled());
 
-    expect(screen.getByRole("menuitem", { name: "Pause updates" })).not.toBeNull();
-    expect(screen.getByRole("menuitem", { name: "Stop updates" })).not.toBeNull();
+    for (const action of ["Pause updates", "Stop updates"]) {
+      const item = screen.getByRole("menuitem", { name: action });
+      expect(item.getAttribute("data-variant")).toBe("default");
+      expect(item.querySelector("svg")).toBeNull();
+    }
   });
 
   it("shows Resume updates for paused schedules and no Resume for chat gone", () => {
     const paused = renderMenu(scheduled({ paused: true, pauseReason: "failures" }));
-    expect(screen.getByRole("menuitem", { name: "Resume updates" })).not.toBeNull();
+    const resume = screen.getByRole("menuitem", { name: "Resume updates" });
+    expect(resume.getAttribute("data-variant")).toBe("default");
+    expect(resume.querySelector("svg")).toBeNull();
     paused.unmount();
 
     renderMenu(scheduled({ paused: true, pauseReason: "chat_gone" }));
