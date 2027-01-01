@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: agents
 requirements:
   - REQ-AGENTS-SUBAGENT-NAVIGATION-001
@@ -157,8 +157,18 @@ it as a detached launch. No later frame reports the agent's messages or outcome.
 `BackgroundWorkChip` and its `SummarySurface` remain the owner. They receive
 the derived agents and the workloads that are not subagents.
 `summarizeBackgroundWork` keeps command-wait text for the background segment.
-The failed count includes recent failed agents and background jobs. Recent is
-measured from the newest user message.
+
+The chip has two segments: running agents and background work. A failure adds
+neither a segment nor visibility, so the chip leaves when nothing runs and no
+command wait exists. No failure is discarded: stored launches keep an agent's
+state and workload history keeps a job's state, exit code and output.
+
+A command wait is different, because its result explains why the session is
+paused. `summarizeBackgroundWork` supplies that result as the background
+segment. When a wait covers only subagents and no agent runs, the segment uses
+the result of the whole wait instead of a zero count. The segment uses the
+standard activity icon. `selectSummaryAgents` still uses the newest user message
+to choose recent agents for the open summary.
 
 The background work overview also stops listing subagents, because the Agents
 list owns them. A saved background tab for a subagent renders agent details.

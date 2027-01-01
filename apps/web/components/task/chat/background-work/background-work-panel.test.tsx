@@ -5,6 +5,7 @@ import type { Message } from "@/lib/types/http";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import type { AgentView } from "@/lib/subagents/subagent-views";
 import { BackgroundWorkPanel } from "./background-work-panel";
+import { WorkloadCard } from "./background-work-overview";
 
 const COPY_COMMAND_LABEL = "Copy command";
 const SHOW_COMMAND_LABEL = "Show command";
@@ -367,10 +368,34 @@ describe("BackgroundWorkPanel capabilities and status", () => {
     ];
     render(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
 
-    expect(screen.getByTestId("background-work-state-work-1").textContent).toBe("Failed");
+    const state = screen.getByTestId("background-work-state-work-1");
+    expect(state.textContent).toBe("Failed");
+    expect(state.getAttribute("data-variant")).toBe("outline");
     expect(screen.getByText("Exit 2")).toBeTruthy();
     expect(screen.getByText("checks failed")).toBeTruthy();
     expect(screen.queryByTestId(STOP_BUTTON_TEST_ID)).toBeNull();
+  });
+
+  it("shows nonzero failure exit codes in history rows and keeps Failed accessible", () => {
+    const workloads = [
+      workload({ work_id: "exit-2", state: "failed", exit_code: 2 }),
+      workload({ work_id: "no-exit", state: "failed", exit_code: undefined }),
+      workload({ work_id: "exit-0", state: "failed", exit_code: 0 }),
+    ];
+    render(
+      <ul>
+        {workloads.map((work) => (
+          <WorkloadCard key={work.work_id} workload={work} onOpenWorkload={vi.fn()} />
+        ))}
+      </ul>,
+    );
+
+    const exit2 = screen.getByTestId("background-work-state-exit-2");
+    expect(exit2.textContent).toBe("Exit 2");
+    expect(exit2.getAttribute("data-variant")).toBe("outline");
+    expect(screen.getByTestId("background-work-state-no-exit").textContent).toBe("Failed");
+    expect(screen.getByTestId("background-work-state-exit-0").textContent).toBe("Failed");
+    expect(screen.getAllByRole("button", { name: /Failed/ })).toHaveLength(3);
   });
 });
 

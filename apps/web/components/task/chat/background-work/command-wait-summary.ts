@@ -80,7 +80,7 @@ export function summarizeBackgroundWork(
   return { count, label, workloads: [...safeRows, ...otherRunning] };
 }
 
-function outcomeLabel(wait: CommandWait, t: TFunction) {
+export function outcomeLabel(wait: CommandWait, t: TFunction) {
   const count = wait.unconfirmed_work_ids?.length ?? 0;
   if (count) return t("task:commandWaitUnconfirmedCount", { count });
   if (wait.failed) return t("task:commandWaitFailedCount", { count: wait.failed });

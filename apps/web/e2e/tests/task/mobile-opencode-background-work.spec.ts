@@ -107,12 +107,14 @@ test.describe("OpenCode background inspection on a phone", () => {
     }
   });
 
-  test("command wait and recovery", async ({ testPage, apiClient, seedData }, info) => {
+  test("command wait and recovery", async ({ testPage, apiClient, seedData, prCapture }, info) => {
     test.setTimeout(180000);
     await commandJourney(
       { page: testPage, api: apiClient, seed: seedData },
       await createOpenCodeProfile(apiClient),
       info,
+      undefined,
+      prCapture,
     );
   });
 
@@ -276,9 +278,15 @@ test.describe("OpenCode background inspection on a phone", () => {
       output: "checks failed: 2 tests",
       revision: 99,
     });
-    await expect(testPage.getByTestId(`background-work-state-${SHELL_IDS[2]}`)).toHaveText(
-      "Failed",
+    const failedRow = testPage.getByTestId(`background-workload-card-${SHELL_IDS[2]}`);
+    await expect(failedRow.getByTestId(`background-work-state-${SHELL_IDS[2]}`)).toHaveText(
+      "Exit 2",
     );
+    await expect(failedRow.getByRole("button")).toHaveAccessibleName(/Failed/);
+    await prCapture.screenshot("failed-job-history-phone", {
+      caption: "Phone: the failed job keeps its neutral Exit 2 history label",
+      locator: testPage.getByTestId("background-work-mobile-panel"),
+    });
 
     // A job opens a focused full-height surface with one scroll owner.
     await testPage.getByTestId(`open-workload-${SHELL_IDS[2]}`).tap();
@@ -304,7 +312,12 @@ test.describe("OpenCode background inspection on a phone", () => {
 
     // Retained outcome travels to the phone: exit status and output.
     await expect(testPage.getByTestId("background-work-drawer-exit")).toHaveText("Exit 2");
+    await expect(detail).toContainText("Failed");
     await expect(detail).toContainText("checks failed: 2 tests");
+    await prCapture.screenshot("failed-job-detail-phone", {
+      caption: "Phone: failed job details retain Failed, Exit 2 and output",
+      locator: detail,
+    });
 
     // Unsupported controls stay absent after the terminal transition.
     await expect(testPage.getByTestId("stop-workload-button")).toHaveCount(0);

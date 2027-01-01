@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: agents
 created: 2026-12-30
 owners:
@@ -34,10 +34,14 @@ running, so that I do not have to search the chat.
 #### Acceptance criteria
 
 - **AC-AGENTS-SUBAGENT-NAVIGATION-001.1:** While agents or background jobs run, one chip above the composer shall show the running agent count and the running background job count as separate segments, for example "2 agents · 2 background". A segment with a zero count shall be absent. Foreground and background agents both count, and so does an agent that waits for the user.
-- **AC-AGENTS-SUBAGENT-NAVIGATION-001.2:** When a recent agent or background job failed, the chip shall add a failed count that is identifiable without color. The chip shall be absent when nothing runs and nothing recent failed. A new user message shall clear the failed count.
 - **AC-AGENTS-SUBAGENT-NAVIGATION-001.3:** Activating the chip shall open one summary with an Agents section and a Background jobs section. Agents shall list running agents first, then recent ones, each with its state, title, latest known step or result, and elapsed time. A section without entries shall be absent.
 - **AC-AGENTS-SUBAGENT-NAVIGATION-001.4:** Choosing an agent shall open its details. Each section shall offer an action that opens its full list. Background job rows, controls and command-wait text shall keep their existing behavior.
 - **AC-AGENTS-SUBAGENT-NAVIGATION-001.5:** On a phone or coarse pointer the summary shall be a bottom drawer with a visible Close control, one vertical scroll owner, safe-area clearance and targets at least 44 CSS pixels high. Dismissal shall return focus to the chip, or to the composer when the chip is gone.
+- **AC-AGENTS-SUBAGENT-NAVIGATION-001.6:** The chip shall not count or announce a failed agent or background job, because the main agent normally handles it. The chip shall be absent when nothing runs and no command wait is present. The failure shall remain visible in the agent's chat row, the Agents list or background job history. Indicators for a failed session, a pending permission or a pending question shall not change.
+- **AC-AGENTS-SUBAGENT-NAVIGATION-001.7:** While the session holds a command wait with no live work, the chip shall state the wait's result, for example "1 failed", and the summary shall list the finished work that Kandev holds. Unconfirmed work shall take precedence over a failed result. The result shall clear with the wait.
+
+Retired ID: `AC-AGENTS-SUBAGENT-NAVIGATION-001.2` (failed count), replaced by
+`AC-AGENTS-SUBAGENT-NAVIGATION-001.6`.
 
 ### REQ-AGENTS-SUBAGENT-NAVIGATION-002: One-line chat row
 
