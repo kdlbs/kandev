@@ -63,7 +63,11 @@ func TestSpritesE2ELongPrepareScript(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			req := &ExecutorCreateRequest{
 				Metadata: map[string]interface{}{MetadataKeySetupScript: longSpritesE2EScript(test.fail)},
-				Env:      map[string]string{"SPRITE_MARKER": marker, spriteAccountTokenEnv: token},
+				Env: map[string]string{
+					"SPRITE_MARKER":        "1",
+					"SPRITE_QUOTED_MARKER": marker,
+					spriteAccountTokenEnv:  token,
+				},
 			}
 			result, err := executor.runPrepareScriptWithResult(ctx, sprite, req, backend, token, nil)
 			require.NoError(t, err)
@@ -72,7 +76,21 @@ func TestSpritesE2ELongPrepareScript(t *testing.T) {
 			if test.failed {
 				require.NotNil(t, result.exitCode)
 				require.Equal(t, 7, *result.exitCode)
+				return
 			}
+
+			controllerReq := &ExecutorCreateRequest{
+				Metadata: map[string]interface{}{
+					MetadataKeySetupScript: DefaultPrepareScript("sprites"),
+					MetadataKeySpriteName:  name,
+				},
+				Env: req.Env,
+			}
+			require.NoError(t, executor.recoverSpriteController(ctx, token, sprite, backend, controllerReq))
+			processEnvOutput, err := executor.runSpriteCommandCombined(ctx, token, sprite, backend, "sh", "-c", spritesE2EProcessEnvironmentScan)
+			require.NoError(t, err, "controller environment scan output: %s", processEnvOutput)
+			require.Regexp(t, `marker-process-count=[1-9][0-9]*`, string(processEnvOutput))
+			require.Contains(t, string(processEnvOutput), "account-token-process-count=0")
 		})
 	}
 
@@ -135,31 +153,30 @@ func TestSpritesE2EManagedUploads(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(controllerHelp), "-port")
 
-	require.NoError(t, executor.recoverSpriteController(ctx, token, sprite, backend, req))
-	processEnvScan := `import glob, sys
-for path in glob.glob("/proc/[0-9]*/environ"):
-    try:
-        with open(path, "rb") as process_file:
-            environment = process_file.read()
-    except FileNotFoundError:
-        continue
-    except PermissionError:
-        print("Sprite process environment scan was incomplete")
-        sys.exit(2)
-    if b"SPRITES_API_TOKEN=" in environment:
-        print("Sprite process environment contains the provider token name")
-        sys.exit(1)
-print("no Sprite process has SPRITES_API_TOKEN")
-`
-	processOutput, err := executor.runSpriteCommandOutput(ctx, token, sprite, backend, "sh", "-c",
-		`if [ "$(id -u)" -eq 0 ]; then exec python3 -c "$1"; else exec sudo -n python3 -c "$1"; fi`,
-		"sh", processEnvScan)
-	require.NoError(t, err)
-	require.Contains(t, string(processOutput), "no Sprite process has SPRITES_API_TOKEN")
 }
 
+const spritesE2EProcessEnvironmentScan = `account_token_count=0
+marker_count=0
+for process_path in /proc/[0-9]*/environ; do
+	process_env=$(sudo -n cat "$process_path" 2>/dev/null | tr '\0' '\n') || continue
+	if printf '%s\n' "$process_env" | grep -q '^SPRITES_API_TOKEN='; then
+		account_token_count=$((account_token_count + 1))
+	fi
+	if printf '%s\n' "$process_env" | grep -q '^SPRITE_MARKER=1$'; then
+		process_name=$(sudo -n cat "${process_path%/environ}/comm" 2>/dev/null) || continue
+		if [ "$process_name" = 'agentctl' ]; then
+			marker_count=$((marker_count + 1))
+		fi
+	fi
+done
+printf 'account-token-process-count=%s\n' "$account_token_count"
+printf 'marker-process-count=%s\n' "$marker_count"
+[ "$marker_count" -gt 0 ] || exit 2
+[ "$account_token_count" -eq 0 ] || exit 1
+`
+
 func longSpritesE2EScript(fail bool) string {
-	script := "printf '%s' \"$SPRITE_MARKER\"\n" + strings.Repeat("#", 20*1024) + "\n"
+	script := "printf '%s' \"$SPRITE_QUOTED_MARKER\"\n" + strings.Repeat("#", 20*1024) + "\n"
 	if fail {
 		script += "exit 7\n"
 	}
