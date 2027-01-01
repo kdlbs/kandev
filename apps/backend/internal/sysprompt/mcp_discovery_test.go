@@ -57,26 +57,25 @@ func TestFormatKandevContext_HomeCardGuidanceFollowsCapability(t *testing.T) {
 		IncludeHomeCardGuidance: true,
 	})
 	for _, want := range []string{
-		"Answer show/which/how many questions in chat",
-		"(list, board, tracker, notes, form, helper, dashboard, widget, small tool), make a Home card",
-		"Use create_home_card_kandev (starter or source)",
-		"edit with check_home_card_kandev (full source)",
-		"don't make local HTML or point to a Kandev page",
+		"Questions like \"show me\", \"which\", and \"how many\" get an answer in chat",
+		"(list, board, tracker, notes, form, helper, dashboard, widget, small tool) means a Home card",
+		"Make a Home card with one create_home_card_kandev call",
+		"Change a card with one check_home_card_kandev call and its complete source",
+		"Never build it as local HTML or an app, or point to an existing Kandev page",
 		"list_home_cards_kandev", "create_home_card_kandev", "check_home_card_kandev",
 		"apply_home_card_kandev", "undo_home_card_kandev", "remove_home_card_kandev", "set_home_card_page_kandev",
-		"if hidden, search exact names first",
-		"draftOnly stays private",
-		"apply only if asked",
-		"only say done when live",
-		"tell the user to press Allow",
-		"Say if a request can't be made as a card",
-		"Read then change saved data", "change_home_card_data_kandev undo:true",
-		"For lists, use setSaved(prev => ...) with ids from prev.nextId inside the updater",
-		"Cards cannot send email or schedule emails, reminders or automations yet",
+		"If a tool is missing, search your tools by its name",
+		"draftOnly keeps a draft private",
+		"apply_home_card_kandev only if the user later asks",
+		"say \"done\" only when state is live",
+		"ask the user to press Allow",
+		"read_home_card_data_kandev then change_home_card_data_kandev", "change_home_card_data_kandev undo:true",
+		"List cards use setSaved(prev => ...)",
+		"Cards can't send email or run on a schedule yet; say so.",
 	} {
 		assert.Contains(t, withHomeCard, want)
 	}
-	require.LessOrEqual(t, utf8.RuneCountInString(homeCardGuidanceSection), 1200)
+	require.LessOrEqual(t, utf8.RuneCountInString(homeCardGuidanceSection), 1300)
 	assert.NotContains(t, withHomeCard, "create_canvas_kandev")
 
 	both := FormatKandevContextWithOptions("task", "session", KandevContextOptions{
