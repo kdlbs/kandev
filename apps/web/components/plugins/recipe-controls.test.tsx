@@ -111,7 +111,8 @@ describe("recipe form layout", () => {
     const form = container.querySelector("form")!;
     expect(form.getAttribute(LAYOUT_ATTR)).toBe("stacked");
     expect(form.className).toContain("flex-col");
-    expect(form.className).toContain("items-start");
+    expect(form.className).not.toContain("items-start");
+    expect(form.className).toContain("[&>button]:self-start");
     expect(screen.getByLabelText("What").parentElement?.className).toContain("w-full");
     expect(screen.getByLabelText("What").parentElement?.className).not.toContain("flex-1");
     expect(screen.getByLabelText("Amount").parentElement?.className).toContain("w-full");
@@ -167,7 +168,77 @@ describe("recipe form layout", () => {
     const form = container.querySelector("form")!;
     expect(form.getAttribute(LAYOUT_ATTR)).toBe("stacked");
     expect(form.className).toContain("flex-col");
+    expect(form.className).not.toContain("items-start");
     expect(screen.getByLabelText("Notes").parentElement?.className).toContain("w-full");
+  });
+});
+
+describe("inline recipe form layout", () => {
+  it("expands a single inline select to fill available width", () => {
+    const { container } = render(
+      <Form onSubmit={vi.fn()}>
+        <Select
+          label="Priority"
+          value="normal"
+          onValueChange={vi.fn()}
+          options={[
+            { value: "normal", label: "Normal" },
+            { value: "urgent", label: "Urgent" },
+          ]}
+        />
+        <Button type="submit">Save</Button>
+      </Form>,
+    );
+
+    const form = container.querySelector("form")!;
+    expect(form.getAttribute(LAYOUT_ATTR)).toBe("inline");
+    expect(form.className).toContain("flex-row");
+    const wrapperClass = screen.getByRole("combobox", { name: "Priority" }).parentElement
+      ?.className;
+    expect(wrapperClass).toContain("flex-1");
+    expect(wrapperClass).not.toContain("w-full");
+  });
+
+  it("expands and vertically centers a single inline checkbox", () => {
+    const { container } = render(
+      <Form onSubmit={vi.fn()}>
+        <Checkbox label="Enable notifications" checked={false} onCheckedChange={vi.fn()} />
+        <Button type="submit">Save</Button>
+      </Form>,
+    );
+
+    const form = container.querySelector("form")!;
+    expect(form.getAttribute(LAYOUT_ATTR)).toBe("inline");
+    expect(form.className).toContain("flex-row");
+    const wrapperClass = screen.getByRole("checkbox", { name: "Enable notifications" })
+      .parentElement?.className;
+    expect(wrapperClass).toContain("flex-1");
+    expect(wrapperClass).toContain("self-center");
+    expect(wrapperClass).not.toContain("w-full");
+  });
+
+  it("keeps standalone checkbox and select unstretched outside a form", () => {
+    render(
+      <Stack>
+        <Checkbox label="Habit done" checked={false} onCheckedChange={vi.fn()} />
+        <Select
+          label="Filter"
+          value="all"
+          onValueChange={vi.fn()}
+          options={[{ value: "all", label: "All" }]}
+        />
+      </Stack>,
+    );
+
+    const checkboxClass = screen.getByRole("checkbox", { name: "Habit done" }).parentElement
+      ?.className;
+    expect(checkboxClass).not.toContain("self-center");
+    expect(checkboxClass).not.toContain("flex-1");
+    expect(checkboxClass).not.toContain("w-full");
+
+    const selectClass = screen.getByRole("combobox", { name: "Filter" }).parentElement?.className;
+    expect(selectClass).not.toContain("flex-1");
+    expect(selectClass).not.toContain("w-full");
   });
 });
 
