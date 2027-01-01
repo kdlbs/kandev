@@ -376,7 +376,7 @@ func (r *CardRefreshRunner) failRefreshLocked(
 	}
 	current.Failures++
 	current.Error = failure
-	if current.Failures >= 3 {
+	if current.Failures >= 3 && current.PauseReason != cardRefreshPauseUser && current.PauseReason != cardRefreshPauseChatGone {
 		current.Paused = true
 		current.PauseReason = cardRefreshPauseFailures
 	}

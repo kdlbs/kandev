@@ -113,8 +113,14 @@ describe("ChatCardRefreshFooter", () => {
   it.each([
     [scheduled({ running: true }), "Updating now", false],
     [scheduled({ paused: true, pauseReason: "user" }), "Updates paused", true],
+    [scheduled({ paused: true, pauseReason: "user", running: true }), "Updates paused", true],
     [scheduled({ error: "send" }), `Last update failed · Next try ${NEXT_TIME}`, false],
     [scheduled({ paused: true, pauseReason: "failures" }), "Paused after 3 failed updates", true],
+    [
+      scheduled({ paused: true, pauseReason: "failures", running: true }),
+      "Paused after 3 failed updates",
+      true,
+    ],
     [
       scheduled({ paused: true, pauseReason: "chat_gone" }),
       "The chat that updated this card is gone. Ask a chat to set it up again.",

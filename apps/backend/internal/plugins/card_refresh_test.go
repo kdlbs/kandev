@@ -343,6 +343,54 @@ func TestCardRefreshRejectsInvalidAndStaticScheduleRequests(t *testing.T) {
 	})
 	require.ErrorIs(t, err, ErrDraftValidation)
 	require.Contains(t, err.Error(), "task lists are already live")
+
+	tasksModule, diags := buildRecipeModule("chat-tasks-card", []byte(`
+export default function TasksCard() {
+  return React.createElement(TasksFrame, {});
+}
+`))
+	require.Empty(t, diags)
+	tasksStore, _, tasksAuthor, tasksID, _ := cardRefreshFixture(t, tasksModule)
+	_, err = callCardRefresh(tasksStore, tasksAuthor, CardRefreshRequest{
+		ID: tasksID, EveryMinutes: refreshInterval(60), Instruction: "Update it",
+	})
+	require.ErrorIs(t, err, ErrDraftValidation)
+	require.Contains(t, err.Error(), "task lists are already live")
+
+	savedModule, diags := buildRecipeModule("chat-saved-card", []byte(`
+export default function SavedCard() {
+  const note = useSaved("summary");
+  return React.createElement(Card, null, note.value);
+}
+`))
+	require.Empty(t, diags)
+	savedStore, _, savedAuthor, savedID, _ := cardRefreshFixture(t, savedModule)
+	_, err = callCardRefresh(savedStore, savedAuthor, CardRefreshRequest{
+		ID: savedID, EveryMinutes: refreshInterval(60), Instruction: "Update it",
+	})
+	require.NoError(t, err)
+}
+
+func TestCardRefreshUserPauseClearsInFlightSentAt(t *testing.T) {
+	store, _, author, id, now := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+	_, err := callCardRefresh(store, author, CardRefreshRequest{
+		ID: id, EveryMinutes: refreshInterval(30), Instruction: "Update it",
+	})
+	require.NoError(t, err)
+	sentAt := now.Add(30 * time.Minute)
+	updateCardRefreshForTest(t, store, author, id, func(schedule *cardRefreshSchedule) {
+		schedule.SentAt = &sentAt
+	})
+
+	state, err := store.ControlRefresh(author, id, cardRefreshActionPause)
+	require.NoError(t, err)
+	saved := readCardRefreshFile(t, store, author).Cards[id]
+	require.True(t, saved.Paused)
+	require.Equal(t, cardRefreshPauseUser, saved.PauseReason)
+	require.Nil(t, saved.SentAt, "pausing while running must clear the in-flight marker")
+	require.NotNil(t, state.Cards[0].Refresh)
+	require.False(t, state.Cards[0].Refresh.Running)
+	require.True(t, state.Cards[0].Refresh.Paused)
 }
 
 func TestCardRefreshDailyTimeFollowsDST(t *testing.T) {

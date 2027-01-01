@@ -253,6 +253,27 @@ func TestCardRefreshRunDueExpiresSentMarkerAfterClockRollback(t *testing.T) {
 		"clock rollback must not schedule another attempt before the marker's time")
 }
 
+func TestCardRefreshFailDoesNotOverwriteUserPauseReason(t *testing.T) {
+	store, author, id, start := setupDueCardRefresh(t)
+	updateCardRefreshForTest(t, store, author, id, func(schedule *cardRefreshSchedule) {
+		schedule.Paused = true
+		schedule.PauseReason = cardRefreshPauseUser
+		schedule.Failures = 2
+	})
+	runner := NewCardRefreshRunner(store, newCardRefreshRunnerTestDeps(author))
+
+	store.mu.Lock()
+	record, err := store.load(author)
+	require.NoError(t, err)
+	runner.failRefreshLocked(record, id, record.refreshes[id], cardRefreshErrorNoUpdate, start.Add(31*time.Minute))
+	store.mu.Unlock()
+
+	schedule := readCardRefreshFile(t, store, author).Cards[id]
+	require.True(t, schedule.Paused)
+	require.Equal(t, cardRefreshPauseUser, schedule.PauseReason,
+		"user pause reason must not be overwritten by failure pause")
+}
+
 func TestCardRefreshRunDueDistinguishesTransientAndGoneChecks(t *testing.T) {
 	store, author, id, start := setupDueCardRefresh(t)
 	deps := newCardRefreshRunnerTestDeps(author)
