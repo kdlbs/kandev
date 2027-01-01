@@ -309,7 +309,6 @@ func TestAgentSubscriptionCIStalledAndCycle(t *testing.T) {
 		TargetURL: initial.PRURL, TargetLabel: "acme/app#482", Events: []string{"checks_finished"},
 	})
 	require.NoError(t, err)
-	require.NoError(t, fixture.repo.UpdateTaskSessionState(ctx, "s1", models.TaskSessionStateRunning, ""))
 
 	publish := func(pr *github.TaskPR) *models.AgentSubscription {
 		t.Helper()
@@ -432,7 +431,6 @@ func TestAgentSubscriptionChangeRequestTerminalAndUnlinkReconciliation(t *testin
 			})
 			require.NoError(t, err)
 			require.NotNil(t, subscription)
-			require.NoError(t, fixture.repo.UpdateTaskSessionState(ctx, "s1", models.TaskSessionStateRunning, ""))
 
 			if test.deleteLink {
 				ghService.taskPRs = nil
