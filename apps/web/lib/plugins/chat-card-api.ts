@@ -1,5 +1,5 @@
 import { ApiError, fetchJson, fetchResponse } from "@/lib/api/client";
-import type { ChatCardState } from "./chat-card-types";
+import type { ChatCardRefreshAction, ChatCardState } from "./chat-card-types";
 
 const CARD_BASE = "/api/plugins/chat-card/v1";
 
@@ -10,10 +10,21 @@ function cardUrl(path: string, workspaceId?: string, digest?: string): string {
 }
 
 export async function fetchCardState(workspaceId: string): Promise<ChatCardState> {
-  const response = await fetchJson<{ value: ChatCardState }>(cardUrl("state", workspaceId), {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const stateUrl = cardUrl("state", workspaceId);
+  const url = timeZone ? `${stateUrl}&timezone=${encodeURIComponent(timeZone)}` : stateUrl;
+  const response = await fetchJson<{ value: ChatCardState }>(url, {
     cache: "no-store",
   });
   return response.value;
+}
+
+export async function postCardRefresh(
+  workspaceId: string,
+  id: string,
+  action: ChatCardRefreshAction,
+): Promise<ChatCardState> {
+  return postCardValue<ChatCardState>("refresh", { workspaceId, id, action });
 }
 
 export async function fetchCardModule(

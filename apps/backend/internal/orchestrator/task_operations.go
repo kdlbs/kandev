@@ -11617,6 +11617,13 @@ func (s *Service) DrainQueuedMessage(ctx context.Context, sessionID string) (boo
 	return s.drainQueuedMessageForPromptableSessionLockedAsExplicitRequest(ctx, sessionID), nil
 }
 
+// SessionHasPendingUserInput reports whether an open user question or a live
+// foreground permission currently blocks ordinary queued prompt delivery.
+// It is read-only and shares the same barriers used before queue drains.
+func (s *Service) SessionHasPendingUserInput(ctx context.Context, sessionID string) bool {
+	return s.sessionHasPendingClarification(ctx, sessionID) || s.sessionHasLivePendingPermission(ctx, sessionID)
+}
+
 // DrainQueuedMessageIfAutoRun dispatches one queued message only when the
 // persisted Auto-run policy is already enabled. Unlike DrainQueuedMessage, it
 // never changes the policy as a side effect.

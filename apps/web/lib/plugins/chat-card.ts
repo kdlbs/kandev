@@ -16,6 +16,7 @@ import { fetchCardEntry, fetchCardState, postCardValue } from "./chat-card-api";
 import { TrialConfirmError, confirmTrialChange } from "./chat-card-confirm";
 import { requestUndo } from "./chat-card-undo";
 import { requestRemove, type RemoveResult } from "./chat-card-remove";
+import { changeChatCardRefresh } from "./chat-card-refresh";
 import { changeChatCardPage, type PageMutationHost } from "./chat-card-page-controller";
 import { answerChatCard, type ApprovalMutationHost } from "./chat-card-approval-controller";
 import { focusHomeComposer } from "./chat-card-focus";
@@ -25,6 +26,7 @@ import {
   type ChatCardEntry,
   type ChatCardFailure,
   type ChatCardPending,
+  type ChatCardRefreshAction,
   type ChatCardState,
 } from "./chat-card-types";
 import {
@@ -51,6 +53,8 @@ export type {
   ChatCardFailure,
   ChatCardLast,
   ChatCardPending,
+  ChatCardRefresh,
+  ChatCardRefreshAction,
   ChatCardPhase,
   ChatCardSnapshot,
   ChatCardState,
@@ -106,7 +110,7 @@ function syncPendingPoll(session: Session): void {
     if (!isLive(session) || !session.connected || !hasPending(session.state)) return;
     session.refusedOperations = {};
     syncPendingPoll(session);
-    void refreshChatCard();
+    void reloadChatCardState();
   }, PENDING_POLL_MS);
 }
 
@@ -186,7 +190,7 @@ export function startChatCard(options: {
   session.unsubscribeHint =
     options.client?.on(CARD_EVENT, () => {
       session.refusedOperations = {};
-      void refreshChatCard();
+      void reloadChatCardState();
     }) ?? null;
   publish({
     ...EMPTY_CHAT_CARD_SNAPSHOT,
@@ -204,7 +208,7 @@ export function setChatCardConnected(connected: boolean): void {
   session.connected = connected;
   if (!connected) clearFetchRetry(session);
   publishSession(session);
-  if (connected) void refreshChatCard();
+  if (connected) void reloadChatCardState();
 }
 
 function publishSession(session: Session): void {
@@ -254,7 +258,7 @@ const moduleHost: ModuleRuntimeHost & PageMutationHost & ApprovalMutationHost = 
   loseAccess,
   applyMutationReply,
   maybeStartTrial,
-  refresh: () => void refreshChatCard(),
+  refresh: () => void reloadChatCardState(),
 };
 
 function applyServerState(session: Session, next: ChatCardState): void {
@@ -269,10 +273,10 @@ function applyMutationReply(session: Session, next: ChatCardState): void {
   session.stateRequest += 1;
   if (session.refreshing) session.refreshQueued = true;
   applyServerState(session, next);
-  void refreshChatCard();
+  void reloadChatCardState();
 }
 
-async function refreshChatCard(): Promise<void> {
+async function reloadChatCardState(): Promise<void> {
   const session = current;
   if (!session || !session.connected) return;
   if (session.refreshing) {
@@ -300,7 +304,7 @@ async function refreshChatCard(): Promise<void> {
         scheduleFetchRetry(
           session,
           () => isLive(session),
-          () => void refreshChatCard(),
+          () => void reloadChatCardState(),
         );
         return;
       }
@@ -362,7 +366,7 @@ async function recoverRefusedTrial(
   session.refusedOperations[trial.operation] = true;
   session.trial = null;
   publishSession(session);
-  void refreshChatCard();
+  void reloadChatCardState();
 }
 
 async function runTrial(session: Session, token: number, pending: ChatCardPending): Promise<void> {
@@ -391,7 +395,7 @@ async function runTrial(session: Session, token: number, pending: ChatCardPendin
     return;
   if (!entry) {
     await failTrial(session, claim.operation, claim.handle, "load");
-    void refreshChatCard();
+    void reloadChatCardState();
     return;
   }
   await runTrialModule(session, { token, trial, claim, entry, target: pending.target });
@@ -432,7 +436,7 @@ async function runTrialModule(session: Session, step: TrialStep): Promise<void> 
       return;
     }
     publishSession(session);
-    void refreshChatCard();
+    void reloadChatCardState();
   } catch (error) {
     if (!isCurrentToken(session, token) || session.trial !== trial || trial.abort.signal.aborted)
       return;
@@ -447,11 +451,11 @@ async function runTrialModule(session: Session, step: TrialStep): Promise<void> 
         publishSession(session);
         maybeStartTrial(session, error.state);
       }
-      void refreshChatCard();
+      void reloadChatCardState();
       return;
     }
     await failTrial(session, claim.operation, claim.handle, failureFrom(error, "start"));
-    void refreshChatCard();
+    void reloadChatCardState();
   }
 }
 
@@ -547,7 +551,7 @@ export async function undoChatCard(id?: string): Promise<void> {
     return;
   }
   publishSession(session);
-  void refreshChatCard();
+  void reloadChatCardState();
 }
 
 function removeSelection(
@@ -575,7 +579,7 @@ function finishRemove(session: Session, result: RemoveResult): void {
   const next = result.state;
   if (!next) {
     publishSession(session);
-    void refreshChatCard();
+    void reloadChatCardState();
     return;
   }
   applyMutationReply(session, next);
@@ -640,5 +644,9 @@ export function retryChatCard(id?: string): void {
     publishSession(session);
     return;
   }
-  void refreshChatCard();
+  void reloadChatCardState();
+}
+
+export async function refreshChatCard(id: string, action: ChatCardRefreshAction): Promise<boolean> {
+  return changeChatCardRefresh(current, id, action, moduleHost);
 }

@@ -61,6 +61,7 @@ const (
 	cardSaveJournalTemp   cardSaveStep = "journal-temp"
 	cardSaveJournalRename cardSaveStep = "journal-rename"
 	cardSaveJournalDir    cardSaveStep = "journal-dir"
+	cardSaveRefresh       cardSaveStep = "refresh"
 	cardSavePrune         cardSaveStep = "prune"
 )
 
@@ -174,6 +175,9 @@ type cardRecord struct {
 	// Approvals outlives Undo, so returning to a card does not ask again.
 	Approvals []cardApproval `json:"approvals,omitempty"`
 
+	refreshes       map[string]cardRefreshSchedule
+	defaultTimezone string
+
 	hasEntry bool
 	sequence uint64
 	changed  uint64
@@ -221,20 +225,26 @@ func (s *CardStore) after(step cardSaveStep) error {
 func (s *CardStore) load(author Author) (*cardRecord, error) {
 	owner := cardOwnerOf(author)
 	data, err := os.ReadFile(s.journalPath(owner))
+	var record *cardRecord
 	switch {
 	case err == nil:
-		record, err := parseCardJournal(owner, data)
+		record, err = parseCardJournal(owner, data)
 		if err != nil {
 			return nil, err
 		}
 		if err := s.expirePending(record); err != nil {
 			return nil, err
 		}
-		return record, nil
 	case !os.IsNotExist(err):
 		return nil, errCardStorage
+	default:
+		record, err = s.loadLegacy(owner)
+		if err != nil {
+			return nil, err
+		}
 	}
-	return s.loadLegacy(owner)
+	s.loadRefreshIntoRecord(record, owner)
+	return record, nil
 }
 
 func parseCardJournal(owner draftOwner, data []byte) (*cardRecord, error) {

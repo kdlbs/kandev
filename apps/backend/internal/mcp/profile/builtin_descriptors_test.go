@@ -62,6 +62,10 @@ func TestSubscriptionsPackageEligibilityAndDescriptor(t *testing.T) {
 	}, descriptorToolNames(*descriptor))
 }
 
+func TestHomeCardRefreshToolBelongsToCorePackage(t *testing.T) {
+	require.Equal(t, PackageCore, BuiltinToolPackage("set_home_card_refresh_kandev"))
+}
+
 func TestEnvironmentSetupToolsBelongToCorePackage(t *testing.T) {
 	require.Equal(t, PackageCore, BuiltinToolPackage("get_environment_setup_kandev"))
 	require.Equal(t, PackageCore, BuiltinToolPackage("propose_environment_setup_kandev"))

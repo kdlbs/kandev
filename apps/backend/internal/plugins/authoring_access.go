@@ -8,6 +8,7 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/task/models"
+	taskrepo "github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 	usermodels "github.com/kandev/kandev/internal/user/models"
 )
@@ -22,8 +23,16 @@ import (
 // act on and never names another account or object.
 var ErrAuthoringDenied = errors.New("plugin authoring is not available in this chat")
 
+// ErrAuthoringCheckUnavailable marks a transient failure while checking an
+// author. Callers may retry without treating the chat as permanently refused.
+var ErrAuthoringCheckUnavailable = errors.New("plugin authoring check is unavailable")
+
 func authoringDenied(reason string) error {
 	return fmt.Errorf("%w: %s", ErrAuthoringDenied, reason)
+}
+
+func authoringCheckUnavailable(reason string) error {
+	return fmt.Errorf("%w: %s: %w", ErrAuthoringDenied, reason, ErrAuthoringCheckUnavailable)
 }
 
 // Author is the verified principal of one authoring call. Drafts belong to the
@@ -93,11 +102,23 @@ func (a *AuthorAccess) homeChat(ctx context.Context, taskID, sessionID string) (
 	// Internal lookup: the person is established from the chat row below.
 	internal := authn.WithIdentity(ctx, authn.Identity{Synthetic: true, Role: authn.RoleAdmin})
 	session, err := a.Tasks.GetTaskSession(internal, sessionID)
-	if err != nil || session == nil || session.TaskID != taskID {
+	if err != nil {
+		if errors.Is(err, models.ErrTaskSessionNotFound) || errors.Is(err, taskrepo.ErrTaskNotFound) {
+			return nil, authoringDenied("the chat could not be verified")
+		}
+		return nil, authoringCheckUnavailable("the chat could not be verified")
+	}
+	if session == nil || session.TaskID != taskID {
 		return nil, authoringDenied("the chat could not be verified")
 	}
 	task, err := a.Tasks.GetTask(internal, taskID)
-	if err != nil || task == nil || task.WorkspaceID == "" {
+	if err != nil {
+		if errors.Is(err, taskrepo.ErrTaskNotFound) {
+			return nil, authoringDenied("the chat could not be verified")
+		}
+		return nil, authoringCheckUnavailable("the chat could not be verified")
+	}
+	if task == nil || task.WorkspaceID == "" {
 		return nil, authoringDenied("the chat could not be verified")
 	}
 	configMode, _ := task.Metadata["config_mode"].(bool)
@@ -125,7 +146,7 @@ func (a *AuthorAccess) localAuthor(task *models.Task) (authn.Identity, error) {
 func (a *AuthorAccess) signedInAuthor(ctx context.Context, task *models.Task) (authn.Identity, error) {
 	users, err := a.Accounts.ListUsers(ctx)
 	if err != nil {
-		return authn.Identity{}, authoringDenied("accounts could not be checked")
+		return authn.Identity{}, authoringCheckUnavailable("accounts could not be checked")
 	}
 	var author authn.Identity
 	others := make([]authn.Identity, 0, len(users))
@@ -147,12 +168,18 @@ func (a *AuthorAccess) signedInAuthor(ctx context.Context, task *models.Task) (a
 		return authn.Identity{}, authoringDenied("only an administrator can build plugins, in a chat they started")
 	}
 	decision, err := a.Tasks.WorkspaceDecisionByID(authn.WithIdentity(ctx, author), task.WorkspaceID)
-	if err != nil || !decision.CanRead() || !decision.Has(authz.ScopeWorkspaceManage) {
+	if err != nil {
+		return authn.Identity{}, authoringCheckUnavailable("workspace access could not be checked")
+	}
+	if !decision.CanRead() || !decision.Has(authz.ScopeWorkspaceManage) {
 		return authn.Identity{}, authoringDenied("you need to manage this workspace")
 	}
 	for _, other := range others {
 		decision, err := a.Tasks.WorkspaceDecisionByID(authn.WithIdentity(ctx, other), task.WorkspaceID)
-		if err != nil || decision.CanRead() {
+		if err != nil {
+			return authn.Identity{}, authoringCheckUnavailable("workspace access could not be checked")
+		}
+		if decision.CanRead() {
 			return authn.Identity{}, authoringDenied("other accounts can read this workspace's chats")
 		}
 	}

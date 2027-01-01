@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"regexp"
 	"strconv"
 	"strings"
@@ -324,6 +325,9 @@ func (s *CardStore) ChangeData(author Author, req CardDataChangeRequest) (CardDa
 	}
 	if err := s.save(record); err != nil {
 		return CardDataResult{}, err
+	}
+	if err := s.markRefreshUpdated(record, req.ID, s.now()); err != nil {
+		slog.Error("card data saved but refresh update marker could not be saved", "card_id", req.ID, "error", err)
 	}
 	s.notify()
 	return cardDataResult(req.ID, *selectedCardEntry(record), cardDataValues(record, changedKeys), record.Current.Source), nil

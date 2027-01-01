@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -26,7 +27,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	names := []string{
 		"create_home_card_kandev", "check_home_card_kandev", "list_home_cards_kandev",
 		"apply_home_card_kandev", "undo_home_card_kandev", "remove_home_card_kandev", "set_home_card_page_kandev",
-		"read_home_card_data_kandev", "change_home_card_data_kandev",
+		"read_home_card_data_kandev", "change_home_card_data_kandev", "set_home_card_refresh_kandev",
 		"read_home_card_data_kandev", "change_home_card_data_kandev",
 	}
 	without := NewWithProfile(
@@ -121,6 +122,13 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	pageProp, ok := pageProps["page"].(map[string]interface{})
 	require.True(t, ok)
 	assert.Equal(t, "boolean", pageProp["type"])
+	refresh := with.mcpServer.ListTools()["set_home_card_refresh_kandev"]
+	assert.Equal(t, "Update a Home card on a schedule (every N minutes, or daily). The card must show its content from useSaved. Task lists are already live. off:true stops it.", refresh.Tool.Description)
+	refreshProps := toolInputProperties(t, with, "set_home_card_refresh_kandev")
+	for _, key := range []string{"id", "everyMinutes", "dailyAt", "timezone", "instruction", "off"} {
+		_, ok := refreshProps[key].(map[string]interface{})
+		require.True(t, ok, key)
+	}
 	remove := with.mcpServer.ListTools()["remove_home_card_kandev"]
 	for _, want := range []string{"Remove a Home card", "at once", "Undo", "second person", "list_home_cards_kandev", "baseSelection"} {
 		assert.Contains(t, remove.Tool.Description, want)
@@ -158,7 +166,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 
 func TestHomeCardToolDescriptionsShareOneCapabilityLimit(t *testing.T) {
 	server := newPluginAuthoringTestServer(t, &testBackend{})
-	assert.Equal(t, "Cards cannot send email or run on a schedule yet; say so instead of promising.", pluginCardCapabilityLimitDescription)
+	assert.Equal(t, "For 'every morning' or 'every N minutes', call set_home_card_refresh_kandev. Cards can't send email; say so.", pluginCardCapabilityLimitDescription)
 	for _, name := range []string{"create_home_card_kandev", "list_home_cards_kandev"} {
 		description := server.mcpServer.ListTools()[name].Tool.Description
 		assert.Contains(t, description, pluginCardCapabilityLimitDescription)
@@ -237,6 +245,60 @@ func TestAuthorToolsForwardOnlyAuthoringArguments(t *testing.T) {
 	assert.Equal(t, map[string]interface{}{
 		"requestId": "req-6", "id": "chat-0123456789abcdef", "baseSelection": uint64(4), "page": true,
 	}, backend.lastPayload)
+
+	refreshed := callTool(t, s, "set_home_card_refresh_kandev", map[string]interface{}{
+		"id": "chat-0123456789abcdef", "everyMinutes": float64(30), "instruction": "Refresh open work",
+	})
+	require.False(t, refreshed.IsError)
+	assert.Equal(t, ws.ActionMCPSetPluginRefresh, backend.lastAction)
+	assert.Equal(t, map[string]interface{}{
+		"id": "chat-0123456789abcdef", "everyMinutes": int64(30), "instruction": "Refresh open work",
+	}, backend.lastPayload)
+}
+
+func TestSetHomeCardRefreshForwardsDailyAndOff(t *testing.T) {
+	backend := &testBackend{response: map[string]interface{}{"cards": []interface{}{}}}
+	s := newPluginAuthoringTestServer(t, backend)
+
+	daily := callTool(t, s, "set_home_card_refresh_kandev", map[string]interface{}{
+		"id": "chat-card", "dailyAt": "08:15", "timezone": "Europe/Lisbon", "instruction": "Refresh open work",
+	})
+	require.False(t, daily.IsError)
+	assert.Equal(t, ws.ActionMCPSetPluginRefresh, backend.lastAction)
+	assert.Equal(t, map[string]interface{}{
+		"id": "chat-card", "dailyAt": "08:15", "timezone": "Europe/Lisbon", "instruction": "Refresh open work",
+	}, backend.lastPayload)
+
+	off := callTool(t, s, "set_home_card_refresh_kandev", map[string]interface{}{"id": "chat-card", "off": true})
+	require.False(t, off.IsError)
+	assert.Equal(t, ws.ActionMCPSetPluginRefresh, backend.lastAction)
+	assert.Equal(t, map[string]interface{}{"id": "chat-card", "off": true}, backend.lastPayload)
+}
+
+func TestSetHomeCardRefreshRejectsInvalidArguments(t *testing.T) {
+	backend := &testBackend{}
+	s := newPluginAuthoringTestServer(t, backend)
+	tooShort := callTool(t, s, "set_home_card_refresh_kandev", map[string]interface{}{
+		"id": "chat-card", "everyMinutes": float64(29), "instruction": "Refresh",
+	})
+	require.True(t, tooShort.IsError)
+	errorContent, err := json.Marshal(tooShort.Content)
+	require.NoError(t, err)
+	assert.Contains(t, string(errorContent), "30 minutes is the shortest interval")
+
+	for _, args := range []map[string]interface{}{
+		{"everyMinutes": float64(30), "instruction": "Refresh"},
+		{"id": "chat-card", "everyMinutes": float64(30.5), "instruction": "Refresh"},
+		{"id": "chat-card", "dailyAt": "08:15", "instruction": "Refresh", "everyMinutes": float64(60)},
+		{"id": "chat-card", "timezone": "Europe/Lisbon", "instruction": "Refresh", "everyMinutes": float64(60)},
+		{"id": "chat-card", "dailyAt": "08:15", "timezone": "Europe/Lisbon"},
+		{"id": "chat-card", "off": true, "dailyAt": "08:15", "instruction": "Refresh"},
+		{"id": "chat-card", "off": "true"},
+	} {
+		result := callTool(t, s, "set_home_card_refresh_kandev", args)
+		require.True(t, result.IsError, "%v", args)
+	}
+	assert.Empty(t, backend.lastAction, "invalid arguments must not reach the backend")
 }
 
 func TestAuthorToolsForwardCardDataArguments(t *testing.T) {
@@ -371,6 +433,30 @@ func TestAuthorToolsRejectInvalidArgumentsBeforeForwarding(t *testing.T) {
 		{"page missing id", "set_home_card_page_kandev", map[string]interface{}{
 			"requestId": "r6", "baseSelection": float64(1), "page": true,
 		}},
+		{"refresh missing id", "set_home_card_refresh_kandev", map[string]interface{}{
+			"everyMinutes": float64(30), "instruction": "Refresh",
+		}},
+		{"refresh interval too short", "set_home_card_refresh_kandev", map[string]interface{}{
+			"id": "chat-card", "everyMinutes": float64(29), "instruction": "Refresh",
+		}},
+		{"refresh fractional interval", "set_home_card_refresh_kandev", map[string]interface{}{
+			"id": "chat-card", "everyMinutes": 30.5, "instruction": "Refresh",
+		}},
+		{"refresh mutually exclusive modes", "set_home_card_refresh_kandev", map[string]interface{}{
+			"id": "chat-card", "everyMinutes": float64(30), "dailyAt": "08:15", "instruction": "Refresh",
+		}},
+		{"refresh timezone requires daily mode", "set_home_card_refresh_kandev", map[string]interface{}{
+			"id": "chat-card", "everyMinutes": float64(30), "timezone": "Europe/Lisbon", "instruction": "Refresh",
+		}},
+		{"refresh missing instruction", "set_home_card_refresh_kandev", map[string]interface{}{
+			"id": "chat-card", "everyMinutes": float64(30),
+		}},
+		{"refresh off with schedule", "set_home_card_refresh_kandev", map[string]interface{}{
+			"id": "chat-card", "off": true, "dailyAt": "08:15", "instruction": "Refresh",
+		}},
+		{"refresh unknown field", "set_home_card_refresh_kandev", map[string]interface{}{
+			"id": "chat-card", "off": true, "owner": "user-2",
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			result := callTool(t, s, tc.tool, tc.args)
@@ -405,6 +491,7 @@ func TestAuthorToolsBuiltinActionsRelayDraftTools(t *testing.T) {
 	assert.Contains(t, actions, ws.ActionMCPSetPluginPage)
 	assert.Contains(t, actions, ws.ActionMCPReadPluginCardData)
 	assert.Contains(t, actions, ws.ActionMCPChangePluginCardData)
+	assert.Contains(t, actions, ws.ActionMCPSetPluginRefresh)
 
 	without := packageTestProfile(mcpprofile.PackageCore)
 	actions, err = ResolveBuiltinActions(without, newTestLogger(t))
@@ -415,4 +502,5 @@ func TestAuthorToolsBuiltinActionsRelayDraftTools(t *testing.T) {
 	assert.NotContains(t, actions, ws.ActionMCPSetPluginPage)
 	assert.NotContains(t, actions, ws.ActionMCPReadPluginCardData)
 	assert.NotContains(t, actions, ws.ActionMCPChangePluginCardData)
+	assert.NotContains(t, actions, ws.ActionMCPSetPluginRefresh)
 }

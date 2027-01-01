@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { postCardData } from "./chat-card-api";
+import * as cardApi from "./chat-card-api";
+import { fetchCardState, postCardData } from "./chat-card-api";
 
 const fetchSpy = vi.fn<typeof fetch>();
 const WORKSPACE_ID = "workspace-1";
@@ -134,5 +135,45 @@ it("marks a conflict from another card version as non-replayable", async () => {
     selection: 3,
     changed: 5,
     digest: "digest-2",
+  });
+});
+
+it("includes the browser timezone on the card state read", async () => {
+  fetchSpy.mockResolvedValueOnce(
+    new Response(JSON.stringify({ value: { revision: 1, canUndo: false } }), { status: 200 }),
+  );
+
+  await fetchCardState(WORKSPACE_ID);
+
+  const [url] = fetchSpy.mock.calls[0]!;
+  expect(new URL(String(url), "http://localhost").searchParams.get("timezone")).toBe(
+    Intl.DateTimeFormat().resolvedOptions().timeZone,
+  );
+});
+
+it("posts card refresh actions to the shared refresh route", async () => {
+  fetchSpy.mockResolvedValueOnce(
+    new Response(JSON.stringify({ value: { revision: 2, canUndo: false } }), { status: 200 }),
+  );
+  const postRefresh = (
+    cardApi as unknown as {
+      postCardRefresh?: (
+        workspaceId: string,
+        id: string,
+        action: "pause" | "resume" | "stop",
+      ) => Promise<unknown>;
+    }
+  ).postCardRefresh;
+
+  expect(postRefresh).toBeTypeOf("function");
+  await postRefresh!(WORKSPACE_ID, CARD_ID, "pause");
+
+  const [url, init] = fetchSpy.mock.calls[0]!;
+  expect(String(url)).toContain("/api/plugins/chat-card/v1/refresh");
+  expect(init?.method).toBe("POST");
+  expect(JSON.parse(String(init?.body))).toEqual({
+    workspaceId: WORKSPACE_ID,
+    id: CARD_ID,
+    action: "pause",
   });
 });

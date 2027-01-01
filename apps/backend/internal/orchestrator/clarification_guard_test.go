@@ -42,6 +42,32 @@ func TestSessionHasPendingClarification(t *testing.T) {
 	}
 }
 
+func TestSessionHasPendingUserInputIncludesPendingQuestion(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "task-pending-question", "session-pending-question", "step1")
+	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+
+	if svc.SessionHasPendingUserInput(ctx, "session-pending-question") {
+		t.Fatal("session without an open question must not be blocked")
+	}
+	now := time.Now().UTC()
+	requireNoError(t, repo.CreateTurn(ctx, &models.Turn{
+		ID: "turn-pending-question", TaskSessionID: "session-pending-question",
+		TaskID: "task-pending-question", StartedAt: now,
+	}))
+	requireNoError(t, repo.CreateMessage(ctx, &models.Message{
+		ID: "message-pending-question", TaskSessionID: "session-pending-question",
+		TaskID: "task-pending-question", TurnID: "turn-pending-question",
+		AuthorType: models.MessageAuthorAgent, Type: models.MessageTypeClarificationRequest,
+		Content: "Which summary?", CreatedAt: now,
+		Metadata: map[string]any{"pending_id": "pending-question", "status": "pending"},
+	}))
+	if !svc.SessionHasPendingUserInput(ctx, "session-pending-question") {
+		t.Fatal("open question must keep scheduled prompts out of the session")
+	}
+}
+
 func TestSessionHasPendingClarificationIgnoresOlderDurableTurn(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)
