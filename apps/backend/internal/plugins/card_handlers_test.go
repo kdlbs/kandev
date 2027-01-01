@@ -79,6 +79,7 @@ func TestCardHandlersRequireIdentity(t *testing.T) {
 		{http.MethodPost, "fail"},
 		{http.MethodPost, "undo"},
 		{http.MethodPost, "remove"},
+		{http.MethodPost, "refresh"},
 	}
 	for _, tc := range paths {
 		var body any
@@ -120,6 +121,10 @@ func TestCardHandlersDenyForbiddenCases(t *testing.T) {
 	requireDataCode(t, rec, http.StatusForbidden, dataCodeDenied)
 	rec = cardHandlerRequest(t, router, http.MethodPost, "remove", map[string]any{
 		"workspaceId": "ws-1", "id": "chat-1", "revision": 1, "requestId": "r1",
+	})
+	requireDataCode(t, rec, http.StatusForbidden, dataCodeDenied)
+	rec = cardHandlerRequest(t, router, http.MethodPost, "refresh", map[string]any{
+		"workspaceId": "ws-1", "id": "chat-1", "action": cardRefreshActionPause,
 	})
 	requireDataCode(t, rec, http.StatusForbidden, dataCodeDenied)
 
@@ -252,6 +257,70 @@ func TestCardDataHandlerUsesIndependentBodyLimit(t *testing.T) {
 		"baseRevision": 0, "selection": live.Revision, "changed": 0, "digest": candidate.Digest, "requestId": "write-too-large",
 	})
 	require.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+func TestCardRefreshHandlerTimezoneAndActions(t *testing.T) {
+	synthetic := dataSyntheticUser()
+	router, _, cards, drafts := newCardHandlerEnv(t, true, &synthetic)
+	author := Author{UserID: synthetic.UserID, Synthetic: true, WorkspaceID: "ws-1", TaskID: "task-1", SessionID: "session-1"}
+	_, candidate, _ := publishCard(t, cards, drafts, author, "refresh-route", "Summary", []byte("const note = useSaved('summary');"), 0)
+	_, err := cards.SetRefresh(author, CardRefreshRequest{
+		ID: candidate.ID, DailyAt: "08:00", Timezone: "Europe/Lisbon", Instruction: "Update the summary",
+	})
+	require.NoError(t, err)
+
+	writes := 0
+	cards.hooks = &cardStoreHooks{after: func(step cardSaveStep) error {
+		if step == cardSaveRefresh {
+			writes++
+		}
+		return nil
+	}}
+	rec := cardHandlerRequest(t, router, http.MethodGet,
+		"state?workspace_id=ws-1&timezone=Europe%2FParis", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Equal(t, "Europe/Paris", readCardRefreshFile(t, cards, author).DefaultTimezone)
+	require.Equal(t, 1, writes)
+	rec = cardHandlerRequest(t, router, http.MethodGet,
+		"state?workspace_id=ws-1&timezone=Europe%2FParis", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Equal(t, 1, writes, "the latest identical timezone must not rewrite refresh.json")
+	rec = cardHandlerRequest(t, router, http.MethodGet,
+		"state?workspace_id=ws-1&timezone=Mars%2FOlympus", nil)
+	requireDataCode(t, rec, http.StatusBadRequest, "invalidRequest")
+	require.Equal(t, 1, writes)
+
+	rec = cardHandlerRequest(t, router, http.MethodPost, "refresh", map[string]any{
+		"workspaceId": "ws-1", "id": candidate.ID, "action": cardRefreshActionPause,
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	state := decodeCardValue[CardState](t, rec)
+	view, ok := cardByID(state, candidate.ID)
+	require.True(t, ok)
+	require.True(t, view.Refresh.Paused)
+	require.Equal(t, cardRefreshPauseUser, view.Refresh.PauseReason)
+
+	rec = cardHandlerRequest(t, router, http.MethodPost, "refresh", map[string]any{
+		"workspaceId": "ws-1", "id": candidate.ID, "action": cardRefreshActionResume,
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	state = decodeCardValue[CardState](t, rec)
+	view, _ = cardByID(state, candidate.ID)
+	require.False(t, view.Refresh.Paused)
+	require.Empty(t, view.Refresh.PauseReason)
+
+	rec = cardHandlerRequest(t, router, http.MethodPost, "refresh", map[string]any{
+		"workspaceId": "ws-1", "id": candidate.ID, "action": cardRefreshActionStop,
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	state = decodeCardValue[CardState](t, rec)
+	view, _ = cardByID(state, candidate.ID)
+	require.Nil(t, view.Refresh)
+
+	rec = cardHandlerRequest(t, router, http.MethodPost, "refresh", map[string]any{
+		"workspaceId": "ws-1", "id": candidate.ID, "action": "invalid",
+	})
+	requireDataCode(t, rec, http.StatusBadRequest, "invalidRequest")
 }
 
 func TestCardHandlersRemoveRoute(t *testing.T) {

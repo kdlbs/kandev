@@ -27,6 +27,9 @@ const (
 	cardRefreshPauseChatGone  = "chat_gone"
 	cardRefreshErrorSend      = "send"
 	cardRefreshErrorNoUpdate  = "no_update"
+	cardRefreshActionPause    = "pause"
+	cardRefreshActionResume   = "resume"
+	cardRefreshActionStop     = "stop"
 )
 
 // CardRefreshRequest replaces or removes one saved-data card schedule.
@@ -117,6 +120,87 @@ func (s *CardStore) stopRefresh(record *cardRecord, file cardRefreshFile, id str
 	applyRefreshFile(record, file)
 	s.notify()
 	return record.state(), nil
+}
+
+// ControlRefresh pauses, resumes or removes one saved-data card schedule.
+func (s *CardStore) ControlRefresh(author Author, id, action string) (CardState, error) {
+	if err := validateDraftAuthor(author); err != nil {
+		return CardState{}, err
+	}
+	if err := validateCardRefreshAction(id, action); err != nil {
+		return CardState{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	owner := cardOwnerOf(author)
+	record, err := s.load(author)
+	if err != nil {
+		return CardState{}, err
+	}
+	file, err := s.loadRefresh(owner)
+	if err != nil {
+		return CardState{}, err
+	}
+	changed, err := updateCardRefreshAction(&file, id, action)
+	if err != nil {
+		return CardState{}, err
+	}
+	if !changed {
+		return record.state(), nil
+	}
+	changed, err = s.saveRefresh(file)
+	if err != nil {
+		return CardState{}, err
+	}
+	applyRefreshFile(record, file)
+	if changed {
+		s.notify()
+	}
+	return record.state(), nil
+}
+
+func validateCardRefreshAction(id, action string) error {
+	if id == "" || id != strings.TrimSpace(id) {
+		return draftValidation("card id is required")
+	}
+	if action != cardRefreshActionPause && action != cardRefreshActionResume && action != cardRefreshActionStop {
+		return draftValidation("action must be pause, resume or stop")
+	}
+	return nil
+}
+
+func updateCardRefreshAction(file *cardRefreshFile, id, action string) (bool, error) {
+	schedule, exists := file.Cards[id]
+	switch action {
+	case cardRefreshActionStop:
+		if !exists {
+			return false, nil
+		}
+		delete(file.Cards, id)
+		return true, nil
+	case cardRefreshActionPause:
+		if !exists {
+			return false, ErrDraftNotFound
+		}
+		if schedule.Paused && schedule.PauseReason == cardRefreshPauseUser {
+			return false, nil
+		}
+		schedule.Paused = true
+		schedule.PauseReason = cardRefreshPauseUser
+	case cardRefreshActionResume:
+		if !exists {
+			return false, ErrDraftNotFound
+		}
+		if !schedule.Paused && schedule.Failures == 0 && schedule.Error == "" {
+			return false, nil
+		}
+		schedule.Paused = false
+		schedule.PauseReason = ""
+		schedule.Failures = 0
+		schedule.Error = ""
+	}
+	file.Cards[id] = schedule
+	return true, nil
 }
 
 func (s *CardStore) requireSavedCard(record *cardRecord, id string) error {
