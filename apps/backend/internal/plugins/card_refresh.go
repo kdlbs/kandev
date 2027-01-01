@@ -207,6 +207,7 @@ func (s *CardStore) updateCardRefreshAction(file *cardRefreshFile, id, action st
 		if schedule.Paused && schedule.PauseReason == cardRefreshPauseUser {
 			return false, nil
 		}
+		schedule.SentAt = nil
 		schedule.Paused = true
 		schedule.PauseReason = cardRefreshPauseUser
 	case cardRefreshActionResume:
@@ -253,12 +254,37 @@ func (s *CardStore) requireSavedCard(record *cardRecord, id string) error {
 	if err != nil {
 		return draftValidation("the live card module is invalid")
 	}
-	for _, token := range tokens {
-		if token.kind == jsIdentifier && token.text == "useSaved" {
-			return nil
-		}
+	if jsTokensUseSaved(tokens) {
+		return nil
 	}
 	return draftValidation("the card must show content from useSaved; task lists are already live")
+}
+
+// jsTokensUseSaved reports whether tokens reference useSaved outside the
+// cardModuleTemplate binding `const useSaved = host.cardV1.useSaved;`.
+func jsTokensUseSaved(tokens []jsToken) bool {
+	isTemplateBinding := func(i int) bool {
+		return i+9 <= len(tokens) &&
+			isName(tokens[i], "const") &&
+			isName(tokens[i+1], "useSaved") &&
+			tokens[i+2].isPunct("=") &&
+			isName(tokens[i+3], "host") &&
+			tokens[i+4].isPunct(".") &&
+			isName(tokens[i+5], "cardV1") &&
+			tokens[i+6].isPunct(".") &&
+			isName(tokens[i+7], "useSaved") &&
+			tokens[i+8].isPunct(";")
+	}
+	for i := 0; i < len(tokens); i++ {
+		if isTemplateBinding(i) {
+			i += 8
+			continue
+		}
+		if isName(tokens[i], "useSaved") {
+			return true
+		}
+	}
+	return false
 }
 
 func newCardRefreshSchedule(

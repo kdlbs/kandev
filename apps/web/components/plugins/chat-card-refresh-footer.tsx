@@ -39,11 +39,11 @@ function getRefreshStatus(
   if (refresh.pauseReason === "chat_gone") {
     return { parts: [t("chatCardRefreshChatGone")], canResume: false };
   }
-  if (refresh.running) return { parts: [t("chatCardRefreshUpdating")], canResume: false };
   if (refresh.paused && refresh.pauseReason === "failures") {
     return { parts: [t("chatCardRefreshPausedAfterFailures")], canResume: true };
   }
   if (refresh.paused) return { parts: [t("chatCardRefreshPaused")], canResume: true };
+  if (refresh.running) return { parts: [t("chatCardRefreshUpdating")], canResume: false };
   if (refresh.error) {
     return {
       parts: [
