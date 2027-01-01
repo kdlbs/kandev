@@ -216,7 +216,8 @@ describe("ChatCardPanel touch menu", () => {
     const p = props(removedSnapshot());
     render(<ChatCardPanel {...p} variant="phone" />);
     const undo = screen.getByRole("button", { name: "Undo" });
-    expect(undo.className).toContain("min-h-11");
+    expect(undo.className).toContain("max-md:min-h-[44px]");
+    expect(undo.className).toContain("control-face");
     fireEvent.click(undo);
     expect(p.onUndo).toHaveBeenCalledTimes(1);
   });

@@ -29,11 +29,16 @@ vi.mock("./host", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./host")>();
   return { ...actual, loadReviewedPlugin: vi.fn(), unloadPlugin: vi.fn() };
 });
+vi.mock("./chat-card-host-context", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./chat-card-host-context")>();
+  return { ...actual, flushChatCardSavedWrites: flushSavedWritesMock };
+});
 vi.mock("./host-api", () => ({ buildHostApi: vi.fn(() => ({})) }));
 
 const MODULE_SOURCE = "export {}";
 const MODULE_HEADERS = { "content-type": "text/javascript" };
 const CHAT_CARD_API_PREFIX = "/api/plugins/chat-card/v1/";
+const { flushSavedWritesMock } = vi.hoisted(() => ({ flushSavedWritesMock: vi.fn() }));
 const cardA: ChatCardVersion = { id: "chat-a", draft: 1, title: "Card A", digest: "digest-a" };
 const cardB: ChatCardVersion = { id: "chat-b", draft: 1, title: "Card B", digest: "digest-b" };
 const liveEntry = (id: string, card: ChatCardVersion, revision = 1): ChatCardEntry => ({
@@ -76,6 +81,7 @@ beforeEach(() => {
   stopChatCard();
   hook = renderHook(() => useChatCard());
   vi.clearAllMocks();
+  flushSavedWritesMock.mockReset().mockReturnValue(undefined);
   vi.stubGlobal(
     "URL",
     Object.assign(URL.bind(null), {
@@ -95,6 +101,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   hook.unmount();
   stopChatCard();
   vi.unstubAllGlobals();
@@ -178,6 +185,61 @@ describe("overlapping Home card mutations", () => {
     expect(snapshot().state?.cards?.find((entry) => entry.id === "chat-b")?.last?.status).toBe(
       "applied",
     );
+  });
+});
+
+describe("Home card removal while saved writes are pending", () => {
+  function configureRemoveReplies() {
+    const initial = state([liveEntry("chat-a", cardA)]);
+    const removed = state(
+      [
+        {
+          id: "chat-a",
+          title: cardA.title,
+          revision: 2,
+          canUndo: true,
+          removed: true,
+          last: { operation: "remove-a", kind: "remove", status: "removed" },
+        },
+      ],
+      2,
+    );
+    let server = initial;
+    vi.mocked(fetchJson).mockImplementation(async (url) => {
+      const path = String(url).replace(CHAT_CARD_API_PREFIX, "").split("?")[0];
+      if (path === "state") return { value: structuredClone(server) };
+      if (path === "remove") {
+        server = removed;
+        return { value: structuredClone(removed) };
+      }
+      throw new Error(`unexpected route ${path}`);
+    });
+    installModuleResponse();
+  }
+
+  it("removes the card even when flushing saved data rejects", async () => {
+    configureRemoveReplies();
+    flushSavedWritesMock.mockRejectedValueOnce(new Error("offline"));
+    start();
+    await waitFor(() => expect(cardSnapshot("chat-a")?.phase).toBe("live"));
+
+    await removeChatCard("chat-a");
+
+    expect(cardSnapshot("chat-a")?.phase).toBe("removed");
+  });
+
+  it("removes the card when flushing saved data never settles", async () => {
+    configureRemoveReplies();
+    flushSavedWritesMock.mockReturnValueOnce(new Promise<void>(() => {}));
+    start();
+    await waitFor(() => expect(cardSnapshot("chat-a")?.phase).toBe("live"));
+    vi.useFakeTimers();
+
+    const removing = removeChatCard("chat-a");
+    await vi.advanceTimersByTimeAsync(2_000);
+    await removing;
+
+    expect(cardSnapshot("chat-a")?.phase).toBe("removed");
   });
 });
 

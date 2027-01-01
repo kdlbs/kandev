@@ -55,6 +55,7 @@ export type {
 
 const CARD_EVENT = "plugin.chat_card_changed";
 const PENDING_POLL_MS = 30_000;
+const SAVED_WRITE_REMOVE_TIMEOUT_MS = 2_000;
 const listeners = new Set<() => void>();
 let snapshot: ChatCardSnapshot = EMPTY_CHAT_CARD_SNAPSHOT;
 let current: Session | null = null;
@@ -607,15 +608,8 @@ export async function removeChatCard(id?: string): Promise<void> {
   session.removing = true;
   publishSession(session);
   const token = session.token;
-  try {
-    await flushChatCardSavedWrites(session, selection.id);
-  } catch {
-    if (isCurrentToken(session, token)) {
-      session.removing = false;
-      publishSession(session);
-    }
-    return;
-  }
+  const flush = flushChatCardSavedWrites(session, selection.id);
+  if (flush) await waitForSavedWritesOrTimeout(flush);
   if (!isCurrentToken(session, token)) return;
   const result = await requestRemove(session.workspaceId, {
     workspaceId: session.workspaceId,
@@ -625,6 +619,15 @@ export async function removeChatCard(id?: string): Promise<void> {
   });
   if (!isCurrentToken(session, token)) return;
   finishRemove(session, result);
+}
+
+async function waitForSavedWritesOrTimeout(flush: Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, SAVED_WRITE_REMOVE_TIMEOUT_MS);
+  });
+  await Promise.race([flush.catch(() => undefined), timeout]);
+  if (timer !== null) clearTimeout(timer);
 }
 
 export async function setChatCardPage(id: string, page: boolean): Promise<boolean> {
