@@ -36,7 +36,8 @@ end; here a late start also runs once, but failures stop after three.
 
 1. In a Home chat: "Make a card with a summary of open work and update it every morning."
 2. The agent makes the card, then sets the schedule. No extra Allow.
-3. The card footer reads "Updates daily at 08:00", "Not updated yet", "Next 08:00".
+3. The card footer reads "Updates daily at 08:00", "Not updated yet", "Next 08:00" in the browser's
+   timezone, with both time labels based on the same next occurrence.
 4. At 08:00 the chat gets a "Scheduled update" message, the agent writes, the card changes.
 5. Pause, Resume and Stop updates are in the footer. To change the time, ask in chat.
 
@@ -47,16 +48,19 @@ end; here a late start also runs once, but failures stop after three.
 | Argument | Type | Rule |
 | --- | --- | --- |
 | `id` | string, required | live Home card id from `list_home_cards_kandev` |
-| `everyMinutes` | integer | 10 to 1440 |
+| `everyMinutes` | integer | 30 to 1440 |
 | `dailyAt` | string | `HH:MM`, 24 hour |
-| `timezone` | string | IANA name, only with `dailyAt`; default is the server's zone |
+| `timezone` | string | IANA name, only with `dailyAt`; default is the latest valid user timezone read from the card state, then the server's zone |
 | `instruction` | string | 1 to 500 characters: what to update |
 | `off` | boolean | true removes the schedule |
 
 Without `off`, exactly one of `everyMinutes` and `dailyAt`, plus `instruction`, are required. The
-call replaces any schedule and clears pause and failures. It is refused for a card that is not live,
-whose compiled module does not name `useSaved`, or that would be the fourth schedule. The result is
-the card list, as other card tools return it.
+call replaces any schedule and clears pause and failures. An interval below 30 minutes returns a
+clear error that 30 minutes is the shortest interval. It is refused for a card that is not live,
+whose compiled module does not name `useSaved`, or that would be the fourth schedule. For a daily
+schedule, an explicit `timezone` wins over the saved default timezone and the server timezone is the
+last fallback. The result is the card list, as other card tools return it, and names the timezone
+used for a daily schedule.
 
 Tool description: "Update a Home card on a schedule (every N minutes, or daily). The card must show
 its content from useSaved. Task lists are already live and need no schedule. off:true stops it."
@@ -64,13 +68,16 @@ its content from useSaved. Task lists are already live and need no schedule. off
 ### Stored data
 
 `refresh.json` beside `cards.json` in the card owner's directory, written the same atomic way and
-guarded by `CardStore.mu`. It is separate so the card journal does not change.
+guarded by `CardStore.mu`. It is separate so the card journal does not change. The latest validated
+user timezone from a card state read is stored as `defaultTimezone`; the file is written only when
+that value changes. Kandev has no general user timezone setting today, so the web client includes
+`timezone=<IANA name>` on the existing card state read.
 
 ```json
-{"version":1,"owner":{},"cards":{"<cardId>":{
+{"version":1,"owner":{},"defaultTimezone":"Europe/Lisbon","cards":{"<cardId>":{
   "everyMinutes":0,"dailyAt":"08:00","timezone":"Europe/Lisbon","instruction":"...",
   "taskId":"...","sessionId":"...","nextAt":"RFC3339","sentAt":null,"updatedAt":null,
-  "paused":false,"pauseReason":"","failures":0,"error":"","day":"2027-01-01","runs":0}}}
+  "paused":false,"pauseReason":"","failures":0,"error":""}}}
 ```
 
 `owner` is the same value as in `cards.json`. `pauseReason` is `user`, `failures` or `chat_gone`.
@@ -80,29 +87,37 @@ once and that owner's schedules do not run; cards still load.
 ### Card state
 
 Each card in the state gains an optional `refresh`:
-`{everyMinutes?, dailyAt?, timezone?, nextAt, updatedAt?, running, paused, pauseReason?, error?,
-limitReached?}`. Instruction and chat ids are not sent to the browser.
+`{everyMinutes?, dailyAt?, timezone?, nextAt, updatedAt?, running, paused, pauseReason?, error?}`.
+Instruction and chat ids are not sent to the browser.
 
 ### Browser route
 
-`POST /api/plugins/chat-card/v1/refresh` with `{workspaceId, id, action}`, action `pause`,
-`resume` or `stop`. Same viewer check as the other card mutations. Reply is the card state.
+The existing `GET /api/plugins/chat-card/v1/state` accepts `timezone=<IANA name>`. It validates the
+value and stores it as the owner's latest default timezone only when it changes. `POST
+/api/plugins/chat-card/v1/refresh` takes `{workspaceId, id, action}`, action `pause`, `resume` or
+`stop`. Same viewer check as the other card mutations. Reply is the card state.
 
 ### The ticker
 
 For each schedule, under the lock:
 
 1. Card id gone from the journal: delete the schedule. Card removed or with a pending change: skip.
-2. `sentAt` set: after 15 minutes count a failure `no_update` and clear it. Otherwise skip.
-3. Paused or before `nextAt`: skip.
-4. 48 runs already today (in the schedule's zone): skip until tomorrow.
-5. Authorize the stored task and session and require the same owner, and `requireSolo`. A refusal
-   pauses with `chat_gone`.
-6. Chat `RUNNING` or `STARTING`: skip, try next tick. Never queue behind the person.
-7. Set `sentAt`, set `nextAt` from now, add one run, save.
+2. If `sentAt` is set, never send again for that marker. Check the stored chat and session. A
+   definite missing chat or access refusal pauses with `chat_gone`. Any other check error is logged
+   and retried on the next tick without changing the schedule. After 60 minutes, count `no_update`
+   and clear `sentAt` even if the chat is still busy. Before then, count `no_update` only when the
+   chat is idle and at least 2 minutes have passed since sending; while `RUNNING` or `STARTING`, keep
+   waiting.
+3. With no `sentAt`, paused or before `nextAt`: skip.
+4. Authorize the stored task and session and require the same owner and `requireSolo`. A definite
+   missing chat or access refusal pauses with `chat_gone`; any other check error is logged and
+   retried on the next tick without changing the schedule.
+5. Chat `RUNNING` or `STARTING`: skip, try next tick. Never queue behind the person.
+6. Set and persist `sentAt`, set `nextAt` from now, then send. Persisting the marker before sending
+   prevents a restart from sending the same scheduled message twice.
 
-Then send outside the lock, in its own goroutine, because a prompt can block while the agent writes
-through the same store. A send error counts a failure `send` and clears `sentAt`.
+Then send outside the lock in an owned, cancellable goroutine, because a prompt can block while the
+agent writes through the same store. A send error counts a failure `send` and clears `sentAt`.
 
 Any successful `change_home_card_data_kandev` on a scheduled card sets `updatedAt`, clears `sentAt`,
 `failures` and `error`. Browser edits do not. Three failures set `paused` with `failures`.
@@ -128,12 +143,16 @@ Home row is unchanged.
 Text: "Updates every {{count}} min", "Updates daily at {{time}}", "Last updated {{time}}",
 "Not updated yet", "Next {{time}}", "Updating", "Paused", "Last update failed",
 "Paused after 3 failed updates", "The chat that updates this card is gone. Ask a chat to set it
-again.", "Daily limit reached", "Pause", "Resume", "Stop updates". Times use the browser's zone.
+again.", "Pause", "Resume", "Stop updates". Daily and next times use the same `nextAt` formatted in
+the browser's zone.
 
 ## Edge cases
 
 - Server was off: one update on the next tick.
-- Agent waits on a permission or a question: no write, so `no_update` after 15 minutes.
+- Agent waits on a permission or a question: no write, so `no_update` once the chat is idle after
+  the 2-minute grace period, or after 60 minutes at the latest.
+- A transient error while checking the chat is logged and retried on the next tick without changing
+  the schedule. Only a definitely missing chat or refused access pauses it with `chat_gone`.
 - Person asks in the same chat to update the card: counts as an update.
 - "Undo that" after a scheduled update reverses that update (the existing one-step data undo).
 - Card edited so it no longer uses `useSaved`: updates run but nothing shows. Accepted; Stop works.
@@ -142,7 +161,9 @@ again.", "Daily limit reached", "Pause", "Resume", "Stop updates". Times use the
 ## Tests
 
 Go, with a fake clock, fake sender and fake authorizer: every rule of the tool and ticker, the DST
-day for `dailyAt`, restart from file, three failures, chat gone, busy chat, 48 cap, removed then
-undone card, and that a write during a blocking send does not deadlock. Web: footer states,
-actions, phone targets. Browser: schedule from chat, see footer, pause, reload, resume, stop.
-No test waits for a real tick; one manual 10 minute run in a throwaway instance covers that.
+day for `dailyAt`, timezone precedence and validation, restart from file without a duplicate send,
+three failures, chat gone versus transient check error, busy chat, slow updates, removed then undone
+card, clean shutdown, and that a write during a blocking send does not deadlock. Run the new Go
+package tests with `-race` as well. Web: footer states, actions, phone targets. Browser: schedule from
+chat, see footer, pause, reload, resume, stop. No test waits for a real tick; one manual 30 minute
+run in a throwaway instance covers that.
