@@ -1,5 +1,6 @@
 import { pluginRegistry } from "./registry";
 import { normalizeCardEntries, type ChatCardSnapshot } from "./chat-card-types";
+import { cardReadsTasks } from "./chat-card-data-access";
 
 export const CHAT_CARD_PAGE_OWNER = "kandev-card-page";
 export type ChatCardPageContext = { account: string; workspaceId: string | null };
@@ -39,7 +40,7 @@ function pagesFromSnapshot(snapshot: ChatCardSnapshot): RegisteredPage[] {
     .map((card) => ({
       id: card.id!,
       title: card.title ?? card.card!.title,
-      ...(card.card?.data === "tasks" ? { icon: "checklist" as const } : {}),
+      ...(cardReadsTasks(card.card?.data) ? { icon: "checklist" as const } : {}),
     }));
 }
 

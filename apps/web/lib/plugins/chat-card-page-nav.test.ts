@@ -67,6 +67,19 @@ describe("chat card page navigation", () => {
               data: "tasks",
             },
           },
+          {
+            ...EMPTY_CHAT_CARD_SNAPSHOT,
+            id: "chat/tasks-write",
+            title: "Writable task board",
+            page: true,
+            card: {
+              id: "chat/tasks-write",
+              draft: 1,
+              title: "Writable task board",
+              digest: "write-digest",
+              data: "tasks tasks.write",
+            },
+          },
           { ...EMPTY_CHAT_CARD_SNAPSHOT, id: "chat-b", page: false },
         ],
       }),
@@ -79,12 +92,19 @@ describe("chat card page navigation", () => {
       path: "/pages/chat%2Ftasks",
       icon: "checklist",
     });
+    expect(pluginRegistry.getNavRegistrations()).toContainEqual({
+      pluginId: CHAT_CARD_PAGE_OWNER,
+      id: "chat/tasks-write",
+      label: "Writable task board",
+      path: "/pages/chat%2Ftasks-write",
+      icon: "checklist",
+    });
 
     updateChatCardPageNav(snapshot({ workspaceId: "ws-1", state: null }), {
       account: "user-a",
       workspaceId: "ws-1",
     });
-    expect(pluginRegistry.getNavItems()).toHaveLength(1);
+    expect(pluginRegistry.getNavItems()).toHaveLength(2);
   });
 });
 
