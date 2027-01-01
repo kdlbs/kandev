@@ -42,6 +42,7 @@ test.describe("Chat message timestamp tooltip (mobile)", () => {
       .locator("[data-agent-message-body][data-message-id]")
       .filter({ hasText: SEEDED_MESSAGE })
       .locator("xpath=..");
+    await messageRow.locator("[data-agent-message-body][data-message-id]").tap();
     const timestamp = messageRow.locator("time[datetime]");
     await expect(timestamp).toBeVisible();
     const dateTimeAttr = await timestamp.getAttribute("datetime");

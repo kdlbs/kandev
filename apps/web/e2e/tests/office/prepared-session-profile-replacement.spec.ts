@@ -2,37 +2,31 @@ import type { Page } from "@playwright/test";
 import { test, expect, moveTaskToTerminalStep } from "../../fixtures/office-fixture";
 import type { ApiClient } from "../../helpers/api-client";
 import type { OfficeApiClient } from "../../helpers/office-api-client";
-import { balancedExecutionProfileRouting } from "../../helpers/office-routing";
-
-type RunRow = {
-  id: string;
-  task_id?: string;
-  reason?: string;
-  routing_blocked_status?: string;
-};
 
 type Clients = {
   testPage: Page;
   apiClient: ApiClient;
   officeApi: OfficeApiClient;
   officeSeed: { workspaceId: string; agentId: string; workflowId: string };
+  seedProfileId: string;
 };
 
-// Office launches with a routed execution profile only when a routable
-// provider is registered; the default seed's mock agent is not routable.
-async function enableRouting({ apiClient, officeApi, officeSeed }: Clients) {
-  await officeApi.updateRouting(
-    officeSeed.workspaceId,
-    await balancedExecutionProfileRouting(apiClient, officeApi, officeSeed.workspaceId, [
-      "claude-acp",
-    ]),
-  );
-  const route = await officeApi.getAgentRoute(officeSeed.agentId);
-  expect(route.preview.primary_execution_profile_id).toBeTruthy();
+async function createDynamicProfile(
+  apiClient: ApiClient,
+  name: string,
+  candidateProfileId: string,
+) {
+  const response = await apiClient.createDynamicAgentProfile(name, [
+    {
+      executionProfileId: candidateProfileId,
+      enabled: true,
+      unclassifiedEnabled: false,
+      consecutiveFailureThreshold: 0,
+    },
+  ]);
+  return response.id;
 }
 
-// Creates an assigned task held by a blocker and opens its workbench, which
-// prepares the task's session while the assignment wake is held.
 async function prepareBlockedTask({ testPage, apiClient, officeApi, officeSeed }: Clients) {
   const blocker = (await officeApi.createTask(officeSeed.workspaceId, "Replacement blocker", {
     workflow_id: officeSeed.workflowId,
@@ -54,100 +48,154 @@ async function prepareBlockedTask({ testPage, apiClient, officeApi, officeSeed }
   return { blocker, task, prepared };
 }
 
-// Completes the blocker and returns the launched run's route attempts once the
-// prepared session is live.
+type LaunchExpectation = {
+  blockerId: string;
+  taskId: string;
+  sessionId: string;
+  expectedProfileId: string;
+  replacementExpected: boolean;
+  preparedExecutionId: string;
+};
+
 async function resolveBlockerAndLaunch(
-  { apiClient, officeApi, officeSeed }: Clients,
-  blockerId: string,
-  taskId: string,
-  sessionId: string,
+  { apiClient, officeSeed }: Clients,
+  expectation: LaunchExpectation,
 ) {
+  const {
+    blockerId,
+    taskId,
+    sessionId,
+    expectedProfileId,
+    replacementExpected,
+    preparedExecutionId,
+  } = expectation;
   await moveTaskToTerminalStep(apiClient, officeSeed.workflowId, blockerId);
-  const findRun = async () => {
-    const { runs } = (await officeApi.listRuns(officeSeed.workspaceId)) as { runs?: RunRow[] };
-    return (runs ?? []).find((r) => r.task_id === taskId && r.reason === "task_blockers_resolved");
-  };
-  let attempts: Array<{ outcome: string; execution_profile_id: string }> = [];
+  const liveSession = async () =>
+    (await apiClient.listTaskSessions(taskId)).sessions.find((s) => s.id === sessionId);
+  let launched: Awaited<ReturnType<typeof liveSession>>;
   await expect
     .poll(
       async () => {
-        const run = await findRun();
-        if (!run) return 0;
-        attempts = (await officeApi.listRouteAttempts(run.id)).attempts;
-        return attempts.length;
+        launched = await liveSession();
+        if (!launched) return false;
+        const live = /^(STARTING|RUNNING|WAITING_FOR_INPUT|IDLE|COMPLETED)$/.test(launched.state);
+        const profileMatches = launched.execution_profile_id === expectedProfileId;
+        const executionChanged = replacementExpected
+          ? launched.agent_execution_id !== preparedExecutionId
+          : launched.agent_execution_id === preparedExecutionId;
+        return live && profileMatches && executionChanged;
       },
-      { timeout: 40_000, message: "the blocker-resolved run never recorded a route attempt" },
+      { timeout: 40_000, message: "the prepared session did not launch with its routed profile" },
     )
-    .toBeGreaterThan(0);
-  expect(attempts.map((a) => a.outcome)).toEqual(["launched"]);
-  expect((await findRun())?.routing_blocked_status ?? "").toBe("");
-
-  const liveSession = async () =>
-    (await apiClient.listTaskSessions(taskId)).sessions.find((s) => s.id === sessionId);
-  await expect
-    .poll(async () => (await liveSession())?.state, {
-      timeout: 20_000,
-      message: "the prepared session did not reach a live state",
-    })
-    .toMatch(/^(STARTING|RUNNING|WAITING_FOR_INPUT|IDLE|COMPLETED)$/);
-  return { attempts, launched: await liveSession() };
+    .toBe(true);
+  return { launched: await liveSession() };
 }
 
-/**
- * Issue #4611: a blocked Office task opened in the UI gets a prepared session.
- * When the blocker completes, the Office run launches into that session with
- * its routed execution profile and must start the agent instead of being
- * parked as a provider failure.
- */
 test.describe("Office prepared session profile replacement", () => {
   test.afterAll(async ({ backend }) => {
     await backend.restart();
   });
 
-  test("prepared session binds to the routed profile the run launches with", async ({
+  test("prepared session binds to the dynamic profile candidate the run launches with", async ({
     backend,
     testPage,
     apiClient,
     officeApi,
     officeSeed,
+    seedData,
   }) => {
-    const clients = { testPage, apiClient, officeApi, officeSeed };
+    test.setTimeout(120_000);
+    const clients: Clients = {
+      testPage,
+      apiClient,
+      officeApi,
+      officeSeed,
+      seedProfileId: seedData.agentProfileId,
+    };
     await backend.restart({ KANDEV_MOCK_PROVIDERS: "claude-acp" });
-    await enableRouting(clients);
-    const { blocker, task, prepared } = await prepareBlockedTask(clients);
-
-    const { attempts, launched } = await resolveBlockerAndLaunch(
-      clients,
-      blocker.id,
-      task.id,
-      prepared.id,
+    const dynamicId = await createDynamicProfile(
+      apiClient,
+      "Prepared session route",
+      seedData.agentProfileId,
     );
-
-    expect(attempts[0].execution_profile_id).toBe(prepared.execution_profile_id);
-    // The prepared runtime is reused rather than replaced.
-    expect(launched?.agent_execution_id).toBe(prepared.agent_execution_id);
+    try {
+      await officeApi.updateAgent(officeSeed.agentId, { agent_profile_id: dynamicId });
+      const { blocker, task, prepared } = await prepareBlockedTask(clients);
+      expect(prepared.execution_profile_id).toBe(seedData.agentProfileId);
+      const { launched } = await resolveBlockerAndLaunch(clients, {
+        blockerId: blocker.id,
+        taskId: task.id,
+        sessionId: prepared.id,
+        expectedProfileId: seedData.agentProfileId,
+        replacementExpected: false,
+        preparedExecutionId: prepared.agent_execution_id ?? "",
+      });
+      expect(launched?.agent_execution_id).toBe(prepared.agent_execution_id);
+    } finally {
+      await officeApi
+        .updateAgent(officeSeed.agentId, { agent_profile_id: seedData.agentProfileId })
+        .catch(() => undefined);
+      await apiClient.deleteAgentProfile(dynamicId, true).catch(() => undefined);
+    }
   });
 
-  test("routing that changes after preparation replaces the prepared runtime", async ({
+  test("changing the Office execution binding replaces the prepared runtime", async ({
     backend,
     testPage,
     apiClient,
     officeApi,
     officeSeed,
+    seedData,
   }) => {
-    const clients = { testPage, apiClient, officeApi, officeSeed };
+    test.setTimeout(120_000);
+    const clients: Clients = {
+      testPage,
+      apiClient,
+      officeApi,
+      officeSeed,
+      seedProfileId: seedData.agentProfileId,
+    };
     await backend.restart({ KANDEV_MOCK_PROVIDERS: "claude-acp" });
-    const { blocker, task, prepared } = await prepareBlockedTask(clients);
-    await enableRouting(clients);
-
-    const { attempts, launched } = await resolveBlockerAndLaunch(
-      clients,
-      blocker.id,
-      task.id,
-      prepared.id,
+    const seed = await apiClient.getAgentProfile(seedData.agentProfileId);
+    const replacement = await apiClient.createAgentProfile(
+      seed.agentId,
+      "Prepared session replacement candidate",
+      { model: "mock-smart" },
     );
+    const firstDynamicId = await createDynamicProfile(
+      apiClient,
+      "Prepared session route A",
+      seedData.agentProfileId,
+    );
+    let secondDynamicId = "";
+    try {
+      await officeApi.updateAgent(officeSeed.agentId, { agent_profile_id: firstDynamicId });
+      const { blocker, task, prepared } = await prepareBlockedTask(clients);
+      expect(prepared.execution_profile_id).toBe(seedData.agentProfileId);
 
-    expect(attempts[0].execution_profile_id).not.toBe(prepared.execution_profile_id);
-    expect(launched?.agent_execution_id).not.toBe(prepared.agent_execution_id);
+      secondDynamicId = await createDynamicProfile(
+        apiClient,
+        "Prepared session route B",
+        replacement.id,
+      );
+      await officeApi.updateAgent(officeSeed.agentId, { agent_profile_id: secondDynamicId });
+
+      const { launched } = await resolveBlockerAndLaunch(clients, {
+        blockerId: blocker.id,
+        taskId: task.id,
+        sessionId: prepared.id,
+        expectedProfileId: replacement.id,
+        replacementExpected: true,
+        preparedExecutionId: prepared.agent_execution_id ?? "",
+      });
+      expect(launched?.execution_profile_id).toBe(replacement.id);
+    } finally {
+      await officeApi
+        .updateAgent(officeSeed.agentId, { agent_profile_id: seedData.agentProfileId })
+        .catch(() => undefined);
+      await apiClient.deleteAgentProfile(secondDynamicId, true).catch(() => undefined);
+      await apiClient.deleteAgentProfile(firstDynamicId, true).catch(() => undefined);
+      await apiClient.deleteAgentProfile(replacement.id, true).catch(() => undefined);
+    }
   });
 });

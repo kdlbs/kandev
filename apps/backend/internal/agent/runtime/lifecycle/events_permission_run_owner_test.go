@@ -38,6 +38,7 @@ func TestPublishPermissionRequest_RunOwnedReachesWildcardSubscriber(t *testing.T
 	}
 	if err := publisher.PublishPermissionRequest(execution, agentctl.AgentEvent{
 		Type: "permission_request", RequestID: "req-1", PendingID: "pending-1", PermissionTitle: "Run ls",
+		PermissionParentToolCallID: "agent-1",
 	}); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
@@ -52,6 +53,9 @@ func TestPublishPermissionRequest_RunOwnedReachesWildcardSubscriber(t *testing.T
 	payload, ok := event.Data.(PermissionRequestEventPayload)
 	if !ok {
 		t.Fatalf("payload type = %T, want PermissionRequestEventPayload", event.Data)
+	}
+	if payload.ParentToolCallID != "agent-1" {
+		t.Fatalf("ParentToolCallID = %q, want agent-1", payload.ParentToolCallID)
 	}
 	type owner struct {
 		kind                                      ExecutionOwnerKind
@@ -87,12 +91,16 @@ func TestPublishPermissionRequest_CarriesHumanInputClassification(t *testing.T) 
 		if err := publisher.PublishPermissionRequest(execution, agentctl.AgentEvent{
 			Type: "permission_request", RequestID: "req-1", PendingID: "pending-1",
 			PermissionHumanInput: humanInput,
+			PermissionBackground: humanInput,
 		}); err != nil {
 			t.Fatalf("publish: %v", err)
 		}
 		select {
 		case event := <-received:
 			payload := event.Data.(PermissionRequestEventPayload)
+			if payload.Background != humanInput {
+				t.Fatalf("background = %v, want %v", payload.Background, humanInput)
+			}
 			if payload.HumanInput != humanInput {
 				t.Fatalf("human_input = %v, want %v", payload.HumanInput, humanInput)
 			}

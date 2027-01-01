@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { selectAgentsPageMenuItem } from "../../helpers/agents-settings-menus";
 
 const AGENT_NAME = "Mobile ACP Agent";
 const AGENT_SLUG = "mobile-acp-agent";
@@ -10,7 +11,7 @@ test.describe("Custom ACP agent on mobile", () => {
 
   test("selects ACP and keeps the protocol controls usable", async ({ testPage, apiClient }) => {
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId("new-agent-button").tap();
+    await selectAgentsPageMenuItem(testPage, "new-agent-button", { touch: true });
 
     const dialog = testPage.getByRole("dialog", { name: "Add custom agent" });
     await expect(dialog).toBeVisible();

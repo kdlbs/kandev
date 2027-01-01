@@ -1,5 +1,5 @@
 ---
-status: active
+status: deprecated
 system: platform
 created: 2026-08-04
 owners:
@@ -7,14 +7,18 @@ owners:
 ---
 # Mid-Turn Steering Requirements
 
-## Scope of this existing contract
+## Deprecated contract
 
-This requirement family describes legacy automatic/provider-managed steering.
-The draft [explicit same-turn steering contract](explicit-turn-steering.md) adds
-native exact-turn delivery and an intentional queue bypass only when the user
-chooses Send now. Its separate capability and gate do not change the queue-first,
-opportunistic ACP behavior documented here. The later package has its own
-requirements, design and evidence; historical results below do not prove native support.
+This contract is deprecated and withdrawn as of order 06 of the runtime control
+rollout. Running input queues even with old opt-ins or negotiated support; the
+runtime flag and environment variable are retired. The text below records the
+historical contract only and no longer governs behavior.
+
+## Scope of this historical contract
+
+This requirement family describes withdrawn automatic/provider-managed steering.
+The separate [explicit same-turn steering contract](explicit-turn-steering.md)
+requires an explicit Send now intent and its own capability gate.
 
 ## Overview
 

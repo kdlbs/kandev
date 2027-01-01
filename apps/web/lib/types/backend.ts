@@ -18,6 +18,7 @@ import type {
 import type { CaptureRequest } from "@/lib/logger/capture";
 import type { AgentUpdateJob } from "@/lib/api/domains/agent-update-api";
 import type { WorkflowPayload } from "./workflow-payload";
+import type { WorkflowCompletionConditions, WorkflowEarlyStopPolicy } from "./http";
 
 export type { WorkflowPayload } from "./workflow-payload";
 
@@ -34,6 +35,7 @@ export type { OfficeEventType, OfficeEventPayload } from "./office-events";
 import type { RunEventAppendedPayload } from "./run-events";
 export type { RunEventAppendedPayload } from "./run-events";
 import type { CoordinatorUpdatedPayload } from "@/lib/api/domains/coordinator-api";
+import type { AgentSubscriptionChangedPayload } from "./agent-subscription-events";
 
 import type {
   Agent,
@@ -85,6 +87,7 @@ export type KanbanUpdatePayload = {
     };
     show_in_command_panel?: boolean;
     auto_advance_requires_signal?: boolean;
+    early_stop?: WorkflowEarlyStopPolicy | null;
     wip_limit?: number;
     pull_from_step_id?: string | null;
   }>;
@@ -319,6 +322,8 @@ export type StepPayload = {
   pull_from_step_id?: string | null;
   /** Phase 2 (ADR-0004) UX hint — frontend-only. */
   stage_type?: "work" | "review" | "approval" | "custom" | "hold";
+  completion_conditions?: WorkflowCompletionConditions | null;
+  early_stop?: WorkflowEarlyStopPolicy | null;
   created_at?: string;
   updated_at?: string;
 };
@@ -459,18 +464,25 @@ export type BackendMessageMap = SessionBackendMessageMap &
   import("@/lib/types/http").WalkthroughBackendMessageMap &
   import("@/lib/types/review").ReviewBackendMessageMap &
   import("./plugins").PluginBackendMessageMap &
+  import("./session-resource-events").SessionResourceBackendMessageMap &
   import("./task-environment-events").TaskEnvironmentBackendMessageMap &
+  import("./system-database-events").SystemDatabaseBackendMessageMap &
   import("./user-events").UserBackendMessageMap & {
     "prompts.changed": BackendMessage<"prompts.changed", Record<string, never>>;
     "kanban.update": BackendMessage<"kanban.update", KanbanUpdatePayload>;
     "task.reordered": BackendMessage<"task.reordered", TaskReorderedPayload>;
     "task.created": BackendMessage<"task.created", TaskEventPayload>;
     "task.updated": BackendMessage<"task.updated", TaskEventPayload>;
+    "task.usage_updated": BackendMessage<"task.usage_updated", { task_id: string }>;
     "task.deleted": BackendMessage<"task.deleted", TaskEventPayload>;
     "task.state_changed": BackendMessage<"task.state_changed", TaskEventPayload>;
     "task.status_summary.updated": BackendMessage<
       "task.status_summary.updated",
       TaskStatusSummaryUpdatedPayload
+    >;
+    "agent_subscription.changed": BackendMessage<
+      "agent_subscription.changed",
+      AgentSubscriptionChangedPayload
     >;
     "agent_project.changed": BackendMessage<"agent_project.changed", AgentProjectChangedPayload>;
     "task.plan.created": BackendMessage<"task.plan.created", TaskPlanEventPayload>;
@@ -575,6 +587,10 @@ export type BackendMessageMap = SessionBackendMessageMap &
     "executor.profile.created": BackendMessage<"executor.profile.created", ExecutorProfilePayload>;
     "executor.profile.updated": BackendMessage<"executor.profile.updated", ExecutorProfilePayload>;
     "executor.profile.deleted": BackendMessage<"executor.profile.deleted", { id: string }>;
+    "executor.environment_setup.updated": BackendMessage<
+      "executor.environment_setup.updated",
+      { executor_profile_id: string; profile_id?: string; executor_id?: string }
+    >;
     "executor.prepare.progress": BackendMessage<
       "executor.prepare.progress",
       PrepareProgressPayload

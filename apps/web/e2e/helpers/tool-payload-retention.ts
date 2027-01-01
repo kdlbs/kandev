@@ -131,10 +131,46 @@ export function readRetentionMessage(tmpDir: string, messageId: string) {
   }
 }
 
+export function resetCleanupFixtureState(tmpDir: string) {
+  const db = new DatabaseSync(fixtureDatabase(tmpDir));
+  try {
+    db.exec("PRAGMA busy_timeout=5000");
+    db.prepare("DELETE FROM settings WHERE key=? OR key LIKE ?").run(
+      "database_cleanup",
+      "database_cleanup_preview_%",
+    );
+  } finally {
+    db.close();
+  }
+}
+
 export async function cleanupStatus(page: Page): Promise<DatabaseCleanupStatus> {
   const response = await page.request.get(CLEANUP_API);
   expect(response.ok(), await response.text()).toBe(true);
   return response.json();
+}
+
+export async function analyzeAction(page: Page): Promise<Locator> {
+  const analyze = page.getByTestId("database-cleanup-analyze");
+  await expect(analyze).toBeVisible({ timeout: 15_000 });
+  return analyze;
+}
+
+/** Task scope, categories and custom ages sit behind the Options control. */
+export async function openCleanupOptions(page: Page, touch = false) {
+  const toggle = page.getByTestId("database-cleanup-options-toggle");
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await press(toggle, touch);
+  await expect(page.getByTestId("database-cleanup-options")).toBeVisible();
+}
+
+/** Receipt measurements sit under the outcome line's Details disclosure. */
+export async function openRunDetails(page: Page, touch = false) {
+  const details = page.getByTestId("cleanup-run-details");
+  await expect(details).toBeVisible({ timeout: 15_000 });
+  if ((await details.getAttribute("open")) === null) {
+    await press(page.getByTestId("cleanup-run-details-summary"), touch);
+  }
+  await expect(page.getByTestId("cleanup-run-receipt")).toBeVisible();
 }
 
 export async function resetRetention(page: Page) {
@@ -229,7 +265,7 @@ export async function expectTouchTarget(locator: Locator) {
 }
 
 export async function analyzeRetention(page: Page, touch = false) {
-  const analyze = page.getByTestId("database-cleanup-analyze");
+  const analyze = await analyzeAction(page);
   await expect(analyze).toBeEnabled({ timeout: 15_000 });
   const accepted = page.waitForResponse(
     (response) =>
@@ -292,7 +328,7 @@ export async function activateRetention(page: Page, choice: "backup" | "skip", t
       { timeout: 60_000, message: "Waiting for one-time cleanup run" },
     )
     .toMatch(/succeeded|partial|failed/);
-  await expect(page.getByTestId("cleanup-run-receipt")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("cleanup-run-details")).toBeVisible({ timeout: 15_000 });
   const status = await cleanupStatus(page);
   expect(status.run?.id).toBe(runId);
   return status.run!;

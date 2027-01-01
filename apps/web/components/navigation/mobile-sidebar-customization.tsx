@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { IconArrowUp, IconArrowDown, IconX } from "@tabler/icons-react";
+import { IconArrowUp, IconArrowDown, IconLayoutList, IconX } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Checkbox } from "@kandev/ui/checkbox";
 import { Switch } from "@kandev/ui/switch";
@@ -31,10 +32,12 @@ export function MobileSidebarCustomization({
   nodes,
   catalog,
   onNavigate,
+  headerTarget,
 }: {
   nodes: ProjectedSidebarNode[];
   catalog: ShortcutCatalogEntry[];
   onNavigate: () => void;
+  headerTarget?: HTMLDivElement | null;
 }) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -42,17 +45,24 @@ export function MobileSidebarCustomization({
   const { mutate, preferences, enabled, status } = useSidebarCustomization(catalog);
   const fast = useAppStore((s) => s.userSettings.sidebarFastActionsEnabled);
   const style = useAppStore((s) => s.userSettings.sidebarNewTaskStyle);
+  if (headerTarget === null) return null;
   const busy = status === "saving";
-  return (
+  const drawer = (
     <DrawerNested open={open} onOpenChange={setOpen}>
       <DrawerTrigger asChild>
         <Button
-          variant="outline"
-          className="min-h-11 w-full"
+          variant={headerTarget ? "ghost" : "outline"}
+          size={headerTarget ? "icon" : "default"}
+          className={cn("phone-action", headerTarget ? "shrink-0" : "w-full")}
           disabled={!enabled}
+          aria-label={t("settings:sidebarCustomize")}
           data-testid="mobile-sidebar-customize"
         >
-          {t("settings:sidebarCustomize")}
+          {headerTarget ? (
+            <IconLayoutList className="size-4" aria-hidden />
+          ) : (
+            t("settings:sidebarCustomize")
+          )}
         </Button>
       </DrawerTrigger>
       <DrawerContent
@@ -63,7 +73,12 @@ export function MobileSidebarCustomization({
         <DrawerHeader className="flex-row items-center justify-between border-b text-left">
           <DrawerTitle>{t("settings:sidebarCustomize")}</DrawerTitle>
           <DrawerClose asChild>
-            <Button variant="ghost" size="icon" className="size-11" aria-label={t("common:close")}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="phone-action"
+              aria-label={t("common:close")}
+            >
               <IconX className="size-4" />
             </Button>
           </DrawerClose>
@@ -103,6 +118,7 @@ export function MobileSidebarCustomization({
       </DrawerContent>
     </DrawerNested>
   );
+  return headerTarget ? createPortal(drawer, headerTarget) : drawer;
 }
 
 function CustomizationRows({

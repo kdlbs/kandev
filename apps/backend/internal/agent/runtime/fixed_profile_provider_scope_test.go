@@ -166,3 +166,43 @@ func TestProviderResolverLeavesOtherHarnessesUnchanged(t *testing.T) {
 		t.Fatalf("non-provider harness key changed: %q != %q", got, want)
 	}
 }
+
+// @covers AC-AGENTS-DYNAMIC-CIRCUIT-HEALTH-001.2
+func TestStoredProfileUsesAdapterBillingBinding(t *testing.T) {
+	profiles := &providerScopeProfiles{
+		agents: map[string]*agentsettingsmodels.Agent{
+			"claude-acp": {ID: "claude-acp", Name: "claude-acp"},
+			"codex-acp":  {ID: "codex-acp", Name: "codex-acp"},
+			"unknown":    {ID: "unknown", Name: "unknown"},
+		},
+	}
+	profiles.profiles = map[string]*agentsettingsmodels.AgentProfile{
+		"claude-a": {ID: "claude-a", AgentID: "claude-acp", Model: "sonnet", Enabled: true},
+		"claude-b": {ID: "claude-b", AgentID: "claude-acp", Model: "opus", Enabled: true},
+		"codex":    {ID: "codex", AgentID: "codex-acp", Model: "gpt-5", Enabled: true},
+		"unknown":  {ID: "unknown", AgentID: "unknown", Model: "m", Enabled: true},
+	}
+	methods := map[string]string{"claude-acp": "subscription", "codex-acp": "api_key", "unknown": ""}
+	withAdapter := NewProfileExecutionResolver(profiles, dynamic.NewEngine(), true)
+	withAdapter.SetCredentialBindingResolver(dynamic.NewCredentialBindingResolver([]byte("test-installation")))
+	withAdapter.SetBillingTypeResolver(func(agentName string) string { return methods[agentName] })
+
+	claudeA := withAdapter.ResourceCircuitKeyForProfile(profiles.profiles["claude-a"])
+	claudeB := withAdapter.ResourceCircuitKeyForProfile(profiles.profiles["claude-b"])
+	if claudeA != claudeB {
+		t.Fatalf("stored profiles with the same adapter billing binding did not share a key: %q != %q", claudeA, claudeB)
+	}
+	if got := withAdapter.ResourceCircuitKeyForProfile(profiles.profiles["codex"]); got == claudeA {
+		t.Fatal("different adapters shared a credential circuit")
+	}
+	if got, want := withAdapter.ResourceCircuitKeyForProfile(profiles.profiles["unknown"]),
+		dynamic.ResourceKey(dynamic.ScopeCredential, "profile:unknown"); got != want {
+		t.Fatalf("unknown adapter key = %q, want profile-scoped %q", got, want)
+	}
+
+	withoutAdapter := NewProfileExecutionResolver(profiles, dynamic.NewEngine(), true)
+	withoutAdapter.SetCredentialBindingResolver(dynamic.NewCredentialBindingResolver([]byte("test-installation")))
+	if got := withoutAdapter.ResourceCircuitKeyForProfile(profiles.profiles["claude-a"]); got == claudeA {
+		t.Fatal("missing adapter billing evidence must stay profile-scoped")
+	}
+}

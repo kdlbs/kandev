@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/task/archivecascade"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository"
 	"go.uber.org/zap"
 )
 
@@ -88,7 +90,7 @@ func (s *Service) sweepTaskSessions(
 	now time.Time,
 	threshold, grace time.Duration,
 ) {
-	activeSessions, err := s.sessions.ListActiveTaskSessionsByTaskID(ctx, task.ID)
+	activeSessions, err := s.listActiveSessionMonitoring(ctx, task.ID)
 	if err != nil {
 		s.logger.Warn("active-session sweep: failed to list active sessions",
 			zap.String("task_id", task.ID),
@@ -101,14 +103,14 @@ func (s *Service) sweepTaskSessions(
 		return
 	}
 
-	pendingRemoteSessions, err := s.pendingRemoteRecoverySessions(ctx, activeSessions)
+	pendingRemoteSessions, err := s.pendingRemoteMonitoringSessions(ctx, activeSessions)
 	if err != nil {
 		s.logger.Warn("active-session sweep: failed to inspect pending remote owners; skipping task",
 			zap.String("task_id", task.ID), zap.Error(err))
 		return
 	}
 	liveSessions := s.liveSessionSet(task.ID)
-	orphaned := make([]*models.TaskSession, 0, len(activeSessions))
+	orphaned := make([]*models.ActiveSessionMonitoring, 0, len(activeSessions))
 	for _, session := range activeSessions {
 		if session == nil {
 			continue
@@ -121,6 +123,9 @@ func (s *Service) sweepTaskSessions(
 		}
 	}
 	if len(orphaned) == 0 {
+		if _, notified := s.stallNotifiedSessions[task.ID]; notified && !s.validateSweepSessionsForEffects(ctx, task.ID) {
+			return
+		}
 		s.clearStallNotifications(task.ID)
 		return
 	}
@@ -133,6 +138,9 @@ func (s *Service) sweepTaskSessions(
 		return
 	}
 	if len(orphaned) == 0 {
+		if _, notified := s.stallNotifiedSessions[task.ID]; notified && !s.validateSweepSessionsForEffects(ctx, task.ID) {
+			return
+		}
 		s.clearStallNotifications(task.ID)
 		return
 	}
@@ -148,8 +156,81 @@ func (s *Service) sweepTaskSessions(
 		// sweep.
 		return
 	}
+	_, notified := s.stallNotifiedSessions[task.ID]
+	if (len(stalled) > 0 || len(healable) > 0 || notified) && !s.validateSweepSessionsForEffects(ctx, task.ID) {
+		return
+	}
 	s.notifyStalledSessions(ctx, task, stalled, lastEventBySession, now, threshold)
 	s.healOrphanedSessions(ctx, task, activeSessions, orphaned, healable, lastEventBySession)
+}
+
+func (s *Service) validateSweepSessionsForEffects(ctx context.Context, taskID string) bool {
+	if _, projected := s.sessions.(repository.ActiveSessionMonitoringReader); !projected {
+		return true
+	}
+	if _, err := s.sessions.ListActiveTaskSessionsByTaskID(ctx, taskID); err != nil {
+		s.logger.Warn("active-session sweep: failed to validate sessions before effects",
+			zap.String("task_id", taskID), zap.Error(err))
+		return false
+	}
+	return true
+}
+
+func (s *Service) listActiveSessionMonitoring(ctx context.Context, taskID string) ([]*models.ActiveSessionMonitoring, error) {
+	if reader, ok := s.sessions.(interface {
+		ListActiveSessionMonitoring(context.Context, string) ([]*models.ActiveSessionMonitoring, error)
+	}); ok {
+		return reader.ListActiveSessionMonitoring(ctx, taskID)
+	}
+	sessions, err := s.sessions.ListActiveTaskSessionsByTaskID(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]*models.ActiveSessionMonitoring, 0, len(sessions))
+	for _, session := range sessions {
+		if session == nil {
+			result = append(result, nil)
+			continue
+		}
+		result = append(result, &models.ActiveSessionMonitoring{ID: session.ID, TaskID: session.TaskID,
+			State: session.State, UpdatedAt: session.UpdatedAt, Metadata: session.Metadata})
+	}
+	return result, nil
+}
+
+func monitoringSessionIDs(sessions []*models.ActiveSessionMonitoring) []string {
+	ids := make([]string, 0, len(sessions))
+	for _, session := range sessions {
+		if session != nil && session.ID != "" {
+			ids = append(ids, session.ID)
+		}
+	}
+	return ids
+}
+
+func (s *Service) pendingRemoteMonitoringSessions(ctx context.Context, sessions []*models.ActiveSessionMonitoring) (map[string]struct{}, error) {
+	pending := make(map[string]struct{})
+	for _, session := range sessions {
+		if session == nil || session.ID == "" {
+			continue
+		}
+		isPending, err := s.pendingRemoteRecoveryForSession(ctx, session.ID)
+		if err != nil {
+			return nil, fmt.Errorf("session %s: %w", session.ID, err)
+		}
+		if isPending {
+			pending[session.ID] = struct{}{}
+		}
+	}
+	return pending, nil
+}
+
+func monitoringLastEventAt(session *models.ActiveSessionMonitoring, lastEventBySession map[string]time.Time) time.Time {
+	lastEvent := session.UpdatedAt
+	if lastMessage, ok := lastEventBySession[session.ID]; ok && lastMessage.After(lastEvent) {
+		return lastMessage
+	}
+	return lastEvent
 }
 
 // excludeIdleWaitingSessions removes ordinary waiting conversations from the
@@ -158,9 +239,41 @@ func (s *Service) sweepTaskSessions(
 // task-wide healing. A turn read error fails closed for the whole task.
 func (s *Service) excludeIdleWaitingSessions(
 	ctx context.Context,
-	candidates []*models.TaskSession,
-) ([]*models.TaskSession, error) {
-	filtered := make([]*models.TaskSession, 0, len(candidates))
+	candidates []*models.ActiveSessionMonitoring,
+) ([]*models.ActiveSessionMonitoring, error) {
+	if len(candidates) <= 2 {
+		return s.excludeIdleWaitingSessionsIndividually(ctx, candidates)
+	}
+	waitingCount := 0
+	for _, session := range candidates {
+		if session == nil || session.State != models.TaskSessionStateWaitingForInput {
+			continue
+		}
+		if _, pending := models.LoadInterruptedRecoverySettlement(session.Metadata); !pending {
+			waitingCount++
+		}
+		if waitingCount > 2 {
+			break
+		}
+	}
+	if waitingCount <= 2 {
+		return s.excludeIdleWaitingSessionsIndividually(ctx, candidates)
+	}
+	var waitingIDs []string
+	for _, session := range candidates {
+		if session == nil || session.State != models.TaskSessionStateWaitingForInput {
+			continue
+		}
+		if _, pending := models.LoadInterruptedRecoverySettlement(session.Metadata); !pending {
+			waitingIDs = append(waitingIDs, session.ID)
+		}
+	}
+	activeTurns, err := s.waitingSessionsWithActiveTurns(ctx, waitingIDs)
+	if err != nil {
+		s.logger.Warn("active-session sweep: failed to inspect waiting session turns; skipping task", zap.Error(err))
+		return nil, err
+	}
+	filtered := make([]*models.ActiveSessionMonitoring, 0, len(candidates))
 	for _, session := range candidates {
 		if session == nil || session.State != models.TaskSessionStateWaitingForInput {
 			filtered = append(filtered, session)
@@ -172,11 +285,27 @@ func (s *Service) excludeIdleWaitingSessions(
 			// stall episode while the settlement marker remains.
 			continue
 		}
+		if activeTurns[session.ID] {
+			filtered = append(filtered, session)
+		}
+	}
+	return filtered, nil
+}
+
+func (s *Service) excludeIdleWaitingSessionsIndividually(ctx context.Context, candidates []*models.ActiveSessionMonitoring) ([]*models.ActiveSessionMonitoring, error) {
+	filtered := make([]*models.ActiveSessionMonitoring, 0, len(candidates))
+	for _, session := range candidates {
+		if session == nil || session.State != models.TaskSessionStateWaitingForInput {
+			filtered = append(filtered, session)
+			continue
+		}
+		if _, pending := models.LoadInterruptedRecoverySettlement(session.Metadata); pending {
+			continue
+		}
 		turn, err := s.GetActiveTurn(ctx, session.ID)
 		if err != nil {
 			s.logger.Warn("active-session sweep: failed to inspect waiting session turn; skipping task",
-				zap.String("session_id", session.ID),
-				zap.Error(err))
+				zap.String("session_id", session.ID), zap.Error(err))
 			return nil, err
 		}
 		if turn != nil {
@@ -184,6 +313,23 @@ func (s *Service) excludeIdleWaitingSessions(
 		}
 	}
 	return filtered, nil
+}
+
+func (s *Service) waitingSessionsWithActiveTurns(ctx context.Context, ids []string) (map[string]bool, error) {
+	if reader, ok := s.turns.(interface {
+		ActiveTurnSessionIDs(context.Context, []string) (map[string]bool, error)
+	}); ok && len(ids) > 2 {
+		return reader.ActiveTurnSessionIDs(ctx, ids)
+	}
+	active := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		turn, err := s.GetActiveTurn(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		active[id] = turn != nil
+	}
+	return active, nil
 }
 
 // classifyOrphanedSessions splits execution-less sessions into stalled
@@ -194,11 +340,11 @@ func (s *Service) excludeIdleWaitingSessions(
 // so callers must skip the task rather than fall back to a stale timestamp.
 func (s *Service) classifyOrphanedSessions(
 	ctx context.Context,
-	orphaned []*models.TaskSession,
+	orphaned []*models.ActiveSessionMonitoring,
 	now time.Time,
 	threshold, grace time.Duration,
-) (stalled, healable []*models.TaskSession, lastEventBySession map[string]time.Time, err error) {
-	times, readErr := s.messages.GetLastMessageTimeBySessionIDs(ctx, sessionIDs(orphaned))
+) (stalled, healable []*models.ActiveSessionMonitoring, lastEventBySession map[string]time.Time, err error) {
+	times, readErr := s.messages.GetLastMessageTimeBySessionIDs(ctx, monitoringSessionIDs(orphaned))
 	if readErr != nil {
 		s.logger.Warn("active-session sweep: failed to load last message times; skipping task this tick",
 			zap.Error(readErr))
@@ -206,7 +352,7 @@ func (s *Service) classifyOrphanedSessions(
 	}
 	lastEventBySession = make(map[string]time.Time, len(orphaned))
 	for _, session := range orphaned {
-		lastEvent := lastSessionEventAt(session, times)
+		lastEvent := monitoringLastEventAt(session, times)
 		lastEventBySession[session.ID] = lastEvent
 		silence := now.Sub(lastEvent)
 		if silence < threshold {
@@ -272,7 +418,7 @@ const (
 func (s *Service) notifyStalledSessions(
 	ctx context.Context,
 	task *models.Task,
-	stalled []*models.TaskSession,
+	stalled []*models.ActiveSessionMonitoring,
 	lastEventBySession map[string]time.Time,
 	now time.Time,
 	threshold time.Duration,
@@ -348,7 +494,7 @@ func (s *Service) notifyStalledSessions(
 func (s *Service) healOrphanedSessions(
 	ctx context.Context,
 	task *models.Task,
-	activeSessions, orphaned, healable []*models.TaskSession,
+	activeSessions, orphaned, healable []*models.ActiveSessionMonitoring,
 	lastEventBySession map[string]time.Time,
 ) {
 	if len(healable) == 0 || len(orphaned) != len(activeSessions) || len(healable) != len(orphaned) {
@@ -409,7 +555,7 @@ func (s *Service) healOrphanedSessions(
 		if !time.Now().Before(deadline) {
 			return
 		}
-		pendingRemoteSessions, err := s.pendingRemoteRecoverySessions(ctx, activeSessions)
+		pendingRemoteSessions, err := s.pendingRemoteMonitoringSessions(ctx, activeSessions)
 		if err != nil {
 			s.logger.Warn("active-session sweep: failed to recheck pending remote owners; aborting task heal",
 				zap.String("task_id", task.ID), zap.Error(err))
@@ -447,12 +593,13 @@ func (s *Service) healOrphanedSessions(
 func (s *Service) retryPendingRecoverySettlements(
 	ctx context.Context,
 	task *models.Task,
-	activeSessions []*models.TaskSession,
+	activeSessions []*models.ActiveSessionMonitoring,
 	liveSessions map[string]struct{},
 ) {
 	if task == nil {
 		return
 	}
+	validated := false
 	for _, session := range activeSessions {
 		if session == nil || session.ID == "" {
 			continue
@@ -462,6 +609,21 @@ func (s *Service) retryPendingRecoverySettlements(
 		}
 		settlement, ok := models.LoadInterruptedRecoverySettlement(session.Metadata)
 		if !ok {
+			continue
+		}
+		if !validated {
+			if !s.validateSweepSessionsForEffects(ctx, task.ID) {
+				return
+			}
+			validated = true
+		}
+		current, err := s.sessions.GetTaskSession(ctx, session.ID)
+		if err != nil || current == nil || current.TaskID != task.ID || current.State != session.State ||
+			!current.UpdatedAt.Equal(session.UpdatedAt) {
+			continue
+		}
+		currentSettlement, ok := models.LoadInterruptedRecoverySettlement(current.Metadata)
+		if !ok || !sameRecoverySettlement(settlement, currentSettlement) {
 			continue
 		}
 		pending, err := s.pendingRemoteRecoveryForSession(ctx, session.ID)
@@ -487,9 +649,17 @@ func (s *Service) retryPendingRecoverySettlements(
 			ExpectedExecutorUpdatedAt:        settlement.ExpectedExecutorUpdatedAt,
 		}
 		completionCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), taskPublicationTimeout)
-		s.settleRecoveredSession(completionCtx, candidate, session)
+		s.settleRecoveredSession(completionCtx, candidate, current)
 		cancel()
 	}
+}
+
+func sameRecoverySettlement(a, b models.InterruptedRecoverySettlement) bool {
+	return a.Token == b.Token && a.ExpectedState == b.ExpectedState &&
+		a.RecoveredUpdatedAt.Equal(b.RecoveredUpdatedAt) && a.ExpectedTurnID == b.ExpectedTurnID &&
+		a.ExpectedExecutorID == b.ExpectedExecutorID &&
+		a.ExpectedExecutorAgentExecutionID == b.ExpectedExecutorAgentExecutionID &&
+		a.ExpectedExecutorUpdatedAt.Equal(b.ExpectedExecutorUpdatedAt)
 }
 
 func recoveryCandidateIDs(candidates []models.ActiveSessionRecoveryCandidate) []string {
@@ -524,7 +694,7 @@ func (s *Service) pruneStallNotificationsToCandidates(tasks []*models.Task) {
 // a later stall on that session reports a fresh episode even while a
 // sibling of the same task remains stalled), and the task's entry is
 // created when it does not exist yet. It returns the live set to consult.
-func (s *Service) pruneStallEpisode(taskID string, stalled []*models.TaskSession) map[string]struct{} {
+func (s *Service) pruneStallEpisode(taskID string, stalled []*models.ActiveSessionMonitoring) map[string]struct{} {
 	notified := s.stallNotifiedSessions[taskID]
 	if notified == nil {
 		notified = make(map[string]struct{}, len(stalled))
@@ -546,11 +716,11 @@ func (s *Service) pruneStallEpisode(taskID string, stalled []*models.TaskSession
 // open episode and reports the oldest event time across that selection, so
 // the payload's timing fields describe exactly the sessions it names.
 func selectNewlyStalled(
-	stalled []*models.TaskSession,
+	stalled []*models.ActiveSessionMonitoring,
 	notified map[string]struct{},
 	lastEventBySession map[string]time.Time,
-) (newlyStalled []*models.TaskSession, oldestNewEvent time.Time) {
-	newlyStalled = make([]*models.TaskSession, 0, len(stalled))
+) (newlyStalled []*models.ActiveSessionMonitoring, oldestNewEvent time.Time) {
+	newlyStalled = make([]*models.ActiveSessionMonitoring, 0, len(stalled))
 	for _, session := range stalled {
 		if _, seen := notified[session.ID]; seen {
 			continue

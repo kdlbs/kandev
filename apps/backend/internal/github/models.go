@@ -306,11 +306,13 @@ type PR struct {
 	URL                  string `json:"url"`
 	HTMLURL              string `json:"html_url"`
 	State                string `json:"state"` // open, closed, merged
+	Locked               bool   `json:"locked,omitempty"`
 	HeadBranch           string `json:"head_branch"`
 	HeadSHA              string `json:"head_sha"`
 	BaseBranch           string `json:"base_branch"`
 	BaseSHA              string `json:"base_sha,omitempty"`
 	AuthorLogin          string `json:"author_login"`
+	AuthorID             string `json:"-"`
 	RepoOwner            string `json:"repo_owner"`
 	RepoName             string `json:"repo_name"`
 	HeadRepoID           int64  `json:"head_repo_id,omitempty"`
@@ -389,12 +391,16 @@ type RequestedReviewer struct {
 
 // PRReview represents a review on a PR.
 type PRReview struct {
-	ID           int64     `json:"id"`
-	Author       string    `json:"author"`
-	AuthorAvatar string    `json:"author_avatar"`
-	State        string    `json:"state"` // APPROVED, CHANGES_REQUESTED, COMMENTED, PENDING, DISMISSED
-	Body         string    `json:"body"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID                int64     `json:"id"`
+	AuthorID          string    `json:"-"`
+	Author            string    `json:"author"`
+	AuthorAvatar      string    `json:"author_avatar"`
+	AuthorAssociation string    `json:"-"`
+	State             string    `json:"state"` // APPROVED, CHANGES_REQUESTED, COMMENTED, PENDING, DISMISSED
+	HeadSHA           string    `json:"head_sha,omitempty"`
+	AuthorIsBot       bool      `json:"author_is_bot,omitempty"`
+	Body              string    `json:"body"`
+	CreatedAt         time.Time `json:"created_at"`
 }
 
 // PRComment represents a review comment on specific code.
@@ -416,6 +422,8 @@ type PRComment struct {
 
 // CheckRun represents a CI check result.
 type CheckRun struct {
+	deploymentEnv string
+	creator       statusCreator
 	ID            int64      `json:"id,omitempty"`
 	AppID         int64      `json:"app_id,omitempty"`
 	AppSlug       string     `json:"app_slug,omitempty"`
@@ -428,6 +436,7 @@ type CheckRun struct {
 	HeadRepoOwner string     `json:"head_repo_owner,omitempty"`
 	HeadRepoName  string     `json:"head_repo_name,omitempty"`
 	HeadBranch    string     `json:"head_branch,omitempty"`
+	CommitRef     string     `json:"-"`
 	Name          string     `json:"name"`
 	Source        string     `json:"source"`     // check_run, status_context
 	Status        string     `json:"status"`     // queued, in_progress, completed
@@ -507,10 +516,12 @@ type WorkflowAttention struct {
 // WorkflowRun is the provider-neutral subset of a GitHub Actions run needed
 // to match a run to one pull-request head and classify action_required.
 type WorkflowRun struct {
+	nodeID        string
 	ID            int64                    `json:"id"`
 	CheckSuiteID  int64                    `json:"check_suite_id,omitempty"`
 	RunAttempt    int                      `json:"run_attempt"`
 	WorkflowID    int64                    `json:"workflow_id"`
+	Path          string                   `json:"path"`
 	Name          string                   `json:"name"`
 	Event         string                   `json:"event"`
 	Status        string                   `json:"status"`
@@ -530,6 +541,8 @@ type WorkflowRun struct {
 // WorkflowRunPullRequest is an association included in a workflow-run API
 // response. GitHub can return no associations for a fork pull_request run.
 type WorkflowRunPullRequest struct {
+	baseSHA       string
+	baseRepoID    int64
 	Number        int    `json:"number"`
 	HeadSHA       string `json:"head_sha"`
 	HeadBranch    string `json:"head_branch"`
@@ -543,6 +556,7 @@ type WorkflowRunPullRequest struct {
 // jobless fork approval gate from other action_required conclusions.
 type WorkflowJob struct {
 	ID         int64  `json:"id"`
+	CheckRunID int64  `json:"-"`
 	Name       string `json:"name"`
 	Status     string `json:"status"`
 	Conclusion string `json:"conclusion"`
@@ -588,6 +602,8 @@ type PRStatus struct {
 	MergeQueueLastRemovalReason           string     `json:"merge_queue_last_removal_reason,omitempty"`
 	MergeQueueLastRemovalBeforeSHA        string     `json:"merge_queue_last_removal_before_sha,omitempty"`
 	ReviewCount                           int        `json:"review_count"`
+	CommentCount                          int        `json:"comment_count"`
+	CommentCountPopulated                 bool       `json:"comment_count_populated,omitempty"`
 	PendingReviewCount                    int        `json:"pending_review_count"`
 	RequiredReviews                       *int       `json:"required_reviews,omitempty"` // nil when no branch protection rule found
 	ChecksTotal                           int        `json:"checks_total"`

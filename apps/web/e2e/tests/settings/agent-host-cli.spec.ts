@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { openAgentRuntimeDetails } from "../../helpers/agents-settings-menus";
 import { installCodexIdentityFixture } from "./agent-runtime-identity-helpers";
 
 /**
@@ -19,7 +20,7 @@ test.describe("Agent host CLI version and model discovery", () => {
     test.setTimeout(120_000);
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId("agent-runtime-info-mock-agent").click();
+    await openAgentRuntimeDetails(testPage, "mock-agent");
     const versionLine = testPage.getByTestId("cli-version-mock-agent");
     await expect(versionLine).toBeVisible({ timeout: 15_000 });
     await expect(versionLine).toContainText("9.9.9");
@@ -86,13 +87,12 @@ test.describe("Agent host CLI version and model discovery", () => {
     await testPage.goto("/settings/agents");
 
     const card = testPage.getByTestId("agent-group-codex-acp");
-    const info = card.getByRole("button", { name: "Codex runtime details" });
-    await expect(info).toBeVisible();
+    await expect(card.getByTestId("agent-runtime-info-codex-acp")).toBeVisible();
     await expect(card.getByTestId("session-runtime-codex-acp")).toHaveCount(0);
     await prCapture.screenshot("desktop-codex-compact-card", {
       caption: "Compact Codex card with runtime details closed",
     });
-    await info.click();
+    await openAgentRuntimeDetails(testPage, "codex-acp");
 
     const details = testPage.getByRole("dialog", { name: "Codex runtime details" });
     await expect(details).toContainText("ACP bridge · 2.14.0");

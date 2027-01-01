@@ -31,8 +31,10 @@ type TaskEnvironmentConflictRequest struct {
 	WorkspaceID       string
 	ExecutorProfileID string
 	AgentProfileID    string
-	ExecutorType      string
-	Draft             *RepositoryBindingDraft
+	// ExecutionProfileID is the profile a dynamic agent profile selected.
+	ExecutionProfileID string
+	ExecutorType       string
+	Draft              *RepositoryBindingDraft
 }
 
 // TaskEnvironmentConflictResult contains only redacted source identities and
@@ -72,44 +74,70 @@ func (m *Manager) TaskEnvironmentConflicts(ctx context.Context, req TaskEnvironm
 	}, nil
 }
 
-// TaskEnvironmentPending reports the keys whose current user-manageable
-// definitions differ from the session's launch record. recorded is false
-// when the session has no record. It never reveals a secret.
-func (m *Manager) TaskEnvironmentPending(ctx context.Context, sessionID string, req TaskEnvironmentConflictRequest) (changes []runtimeenv.KeyChange, recorded bool, err error) {
+// TaskEnvironmentPendingResult is the outcome of a pending check. Recorded is
+// true for a verified comparison. Untracked is true when the session has no
+// usable baseline for its current execution, so only a new launch can track
+// it; any other unrecorded result may change on retry.
+type TaskEnvironmentPendingResult struct {
+	Changes   []runtimeenv.KeyChange
+	Recorded  bool
+	Untracked bool
+}
+
+// TaskEnvironmentPendingStatus reports the keys whose current user-manageable
+// definitions differ from the session's launch record, or why there is no
+// comparison. It never reveals a secret.
+func (m *Manager) TaskEnvironmentPendingStatus(ctx context.Context, sessionID string, req TaskEnvironmentConflictRequest) (TaskEnvironmentPendingResult, error) {
 	if req.SessionID != sessionID || sessionID == "" {
-		return nil, false, nil
+		return TaskEnvironmentPendingResult{}, nil
 	}
 	admittedExecutorID, admittedProfileID := req.ExecutorID, req.ExecutorProfileID
+	var err error
 	if m.executorAdmission != nil {
 		ctx, err = m.executorAdmission(models.WithReadOnlyExecutorAdmission(ctx), req.SessionID, req.ExecutorID, req.ExecutorProfileID)
 		if err != nil {
-			return nil, false, err
+			return TaskEnvironmentPendingResult{}, err
 		}
 	}
 	trust, valid, err := m.loadPendingSlotTrust(ctx, sessionID, &req)
 	if err != nil || !valid {
-		return nil, false, err
+		return TaskEnvironmentPendingResult{}, err
 	}
 	if ctx, err = m.admitPendingSelection(ctx, sessionID, &req, admittedExecutorID, admittedProfileID); err != nil {
-		return nil, false, err
+		return TaskEnvironmentPendingResult{}, err
 	}
 	record, executionID, current, err := m.pendingLaunchExecution(ctx, sessionID, req)
-	if err != nil || !current {
-		return nil, false, err
-	}
-	trust = bindLaunchAuthority(trust, record)
-	changes, comparable, err := m.pendingTaskEnvironmentChanges(ctx, req, record, trust)
 	if err != nil {
-		return nil, false, err
+		return TaskEnvironmentPendingResult{}, err
 	}
-	if !comparable {
-		return nil, false, nil
+	if !current {
+		return TaskEnvironmentPendingResult{Untracked: true}, nil
+	}
+	return m.comparePendingLaunchRecord(ctx, sessionID, req, record, executionID, bindLaunchAuthority(trust, record))
+}
+
+// comparePendingLaunchRecord compares the current execution's record with
+// current settings. A differences-only record never verifies a match.
+func (m *Manager) comparePendingLaunchRecord(
+	ctx context.Context,
+	sessionID string,
+	req TaskEnvironmentConflictRequest,
+	record *runtimeenv.LaunchRecord,
+	executionID string,
+	trust pendingSlotTrust,
+) (TaskEnvironmentPendingResult, error) {
+	changes, comparable, err := m.pendingTaskEnvironmentChanges(ctx, req, record, trust)
+	if err != nil || !comparable {
+		return TaskEnvironmentPendingResult{}, err
 	}
 	stillCurrent, err := m.taskEnvironmentExecutionMatches(ctx, sessionID, req.TaskID, executionID)
 	if err != nil || !stillCurrent {
-		return nil, false, err
+		return TaskEnvironmentPendingResult{}, err
 	}
-	return changes, true, nil
+	if record.DifferencesOnly && len(changes) == 0 {
+		return TaskEnvironmentPendingResult{Untracked: true}, nil
+	}
+	return TaskEnvironmentPendingResult{Changes: changes, Recorded: true}, nil
 }
 
 // admitPendingSelection reauthorizes session-derived executor/profile IDs
@@ -275,7 +303,7 @@ func (m *Manager) taskEnvironmentInputs(ctx context.Context, req TaskEnvironment
 	}
 	var profileInfo *AgentProfileInfo
 	if m.profileResolver != nil && req.AgentProfileID != "" {
-		profileInfo, err = m.profileResolver.ResolveProfile(ctx, req.AgentProfileID)
+		profileInfo, err = m.resolveSessionProfile(ctx, req.AgentProfileID, req.ExecutionProfileID)
 		if err != nil {
 			return nil, fmt.Errorf("load agent profile: %w", err)
 		}

@@ -33,11 +33,12 @@ import (
 
 // MCP server constants for kandev injection.
 const (
-	kandevMcpServerName = "kandev"
-	mcpTransportSSE     = "sse"
-	mcpTransportHTTP    = "http"
-	mcpPathSSE          = "/sse"
-	mcpPathHTTP         = "/mcp"
+	kandevMcpServerName              = "kandev"
+	mcpTransportSSE                  = "sse"
+	mcpTransportHTTP                 = "http"
+	mcpPathSSE                       = "/sse"
+	mcpPathHTTP                      = "/mcp"
+	workflowEndpointHandshakeTimeout = 10 * time.Second
 )
 
 // InitializeRequest is a request to initialize the agent session.
@@ -76,10 +77,12 @@ type DurableDeliveryInfo struct {
 
 // NewSessionRequest is a request to create a new ACP session
 type NewSessionRequest struct {
-	MCPResolution         []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
-	Cwd                   string                       `json:"cwd"` // Working directory for the session
-	McpServers            []types.McpServer            `json:"mcp_servers,omitempty"`
-	AdditionalDirectories []string                     `json:"additional_directories,omitempty"`
+	MCPResolution                    []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
+	Cwd                              string                       `json:"cwd"` // Working directory for the session
+	McpServers                       []types.McpServer            `json:"mcp_servers,omitempty"`
+	WorkflowInvocationID             string                       `json:"workflow_invocation_id,omitempty"`
+	RequireWorkflowEndpointConnected bool                         `json:"require_workflow_endpoint_connected,omitempty"`
+	AdditionalDirectories            []string                     `json:"additional_directories,omitempty"`
 }
 
 // NewSessionResponse is the response to a new session call
@@ -89,33 +92,39 @@ type NewSessionResponse struct {
 	ModelState          *streams.SessionModelState `json:"model_state,omitempty"`
 	AttachmentAttemptID string                     `json:"attachment_attempt_id,omitempty"`
 	Error               string                     `json:"error,omitempty"`
+	// WorkflowEndpointConnected is set only when the request required proof.
+	WorkflowEndpointConnected bool `json:"workflow_endpoint_connected,omitempty"`
 }
 
 // LoadSessionRequest is a request to load an existing ACP session
 type LoadSessionRequest struct {
-	MCPResolution         []streams.MCPResolutionEntry  `json:"mcp_resolution,omitempty"`
-	SessionID             string                        `json:"session_id"`
-	McpServers            []types.McpServer             `json:"mcp_servers,omitempty"`
-	AdditionalDirectories []string                      `json:"additional_directories,omitempty"`
-	SessionSettingsPolicy streams.SessionSettingsPolicy `json:"session_settings_policy,omitempty"`
+	MCPResolution                    []streams.MCPResolutionEntry  `json:"mcp_resolution,omitempty"`
+	SessionID                        string                        `json:"session_id"`
+	McpServers                       []types.McpServer             `json:"mcp_servers,omitempty"`
+	WorkflowInvocationID             string                        `json:"workflow_invocation_id,omitempty"`
+	RequireWorkflowEndpointConnected bool                          `json:"require_workflow_endpoint_connected,omitempty"`
+	AdditionalDirectories            []string                      `json:"additional_directories,omitempty"`
+	SessionSettingsPolicy            streams.SessionSettingsPolicy `json:"session_settings_policy,omitempty"`
 }
 
 // LoadSessionResponse is the response to a load session call
 type LoadSessionResponse struct {
-	Success             bool                       `json:"success"`
-	SessionID           string                     `json:"session_id,omitempty"`
-	ModelState          *streams.SessionModelState `json:"model_state,omitempty"`
-	AttachmentAttemptID string                     `json:"attachment_attempt_id,omitempty"`
-	Error               string                     `json:"error,omitempty"`
+	Success                   bool                       `json:"success"`
+	SessionID                 string                     `json:"session_id,omitempty"`
+	ModelState                *streams.SessionModelState `json:"model_state,omitempty"`
+	AttachmentAttemptID       string                     `json:"attachment_attempt_id,omitempty"`
+	WorkflowEndpointConnected bool                       `json:"workflow_endpoint_connected,omitempty"`
+	Error                     string                     `json:"error,omitempty"`
 }
 
 // ResumeSessionRequest is a request to reconnect an existing ACP session
 // without replaying its transcript.
 type ResumeSessionRequest struct {
-	MCPResolution []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
-	SessionID     string                       `json:"session_id"`
-	Cwd           string                       `json:"cwd,omitempty"`
-	McpServers    []types.McpServer            `json:"mcp_servers,omitempty"`
+	MCPResolution        []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
+	SessionID            string                       `json:"session_id"`
+	Cwd                  string                       `json:"cwd,omitempty"`
+	McpServers           []types.McpServer            `json:"mcp_servers,omitempty"`
+	WorkflowInvocationID string                       `json:"workflow_invocation_id,omitempty"`
 }
 
 // ResumeSessionResponse is the response to a session resume call.
@@ -140,6 +149,7 @@ type ForkSessionResponse struct {
 
 // PromptRequest is a request to send a prompt to the agent
 type PromptRequest struct {
+	WorkflowPrefix   string                 `json:"workflow_prefix,omitempty"`
 	Text             string                 `json:"text"`                  // Simple text prompt
 	Attachments      []v1.MessageAttachment `json:"attachments,omitempty"` // Optional image attachments
 	PromptGeneration uint64                 `json:"prompt_generation,omitempty"`
@@ -147,11 +157,8 @@ type PromptRequest struct {
 	// immutable submission identity across the transport boundary. It is not
 	// part of the payload hash and is ignored by legacy peers.
 	DeliverySubmissionID string `json:"delivery_submission_id,omitempty"`
-	// Steer asks for delivery into a turn that is still generating rather than
-	// waiting for it to end. Honored only when the adapter implements
-	// SteerablePrompter and the connected agent advertised the capability;
-	// otherwise it degrades silently to an ordinary prompt, which is the
-	// specified behavior for an agent that cannot steer.
+	// Steer is accepted from legacy clients for wire compatibility and ignored;
+	// every prompt uses the ordinary serialized path.
 	Steer bool `json:"steer,omitempty"`
 }
 
@@ -197,9 +204,11 @@ type BackgroundProbeResponse struct {
 
 // CancelResponse is the response from a cancel request.
 type CancelResponse struct {
-	Success         bool   `json:"success"`
-	Error           string `json:"error,omitempty"`
-	NotAcknowledged bool   `json:"not_acknowledged,omitempty"`
+	Success                          bool   `json:"success"`
+	Error                            string `json:"error,omitempty"`
+	NotAcknowledged                  bool   `json:"not_acknowledged,omitempty"`
+	NativeInterruptionConfirmed      bool   `json:"native_interruption_confirmed,omitempty"`
+	ProviderTurnEndEvidenceSupported bool   `json:"provider_turn_end_evidence_supported,omitempty"`
 }
 
 // handleAgentStreamWS streams agent session notifications via WebSocket.
@@ -802,12 +811,18 @@ func (s *Server) handleAgentStreamRequest(ctx context.Context, msg *ws.Message) 
 		return s.handleWSStderr(ctx, msg)
 	case "agent.background.probe":
 		return s.handleWSBackgroundProbe(ctx, msg)
+	case agentActionReplacementProbe:
+		return s.handleWSReplacementProbe(ctx, msg)
+	case agentActionBackgroundBlock:
+		return s.handleWSBlockBackgroundRequests(msg)
 	case "agent.session.set_mode":
 		return s.handleWSSetMode(ctx, msg)
 	case "agent.session.set_model":
 		return s.handleWSSetModel(ctx, msg)
 	case "agent.session.set_config_option":
 		return s.handleWSSetConfigOption(ctx, msg)
+	case "agent.session.set_title":
+		return s.handleWSSetSessionTitle(ctx, msg)
 	case "agent.session.authenticate":
 		return s.handleWSAuthenticate(ctx, msg)
 	case "agent.auth.status":
@@ -1002,7 +1017,7 @@ func (s *Server) handleWSInitialize(ctx context.Context, msg *ws.Message) *ws.Me
 // when an agent advertises both transports the "first surviving entry wins" dedup keeps
 // the HTTP entry (modern streamable MCP); SSE remains as a fallback for SSE-only agents.
 // Any existing kandev server in the list is filtered out to avoid duplicates.
-func (s *Server) injectKandevMcpServers(mcpServers []types.McpServer) ([]types.McpServer, error) {
+func (s *Server) injectKandevMcpServers(mcpServers []types.McpServer, workflowInvocationToken string) ([]types.McpServer, error) {
 	sseURL, err := agentctlconfig.MCPServerURLForInstance(s.cfg.MCPHost, s.cfg.Port, s.cfg.InstanceID, s.cfg.ScopedMCPRoutes, mcpPathSSE)
 	if err != nil {
 		return nil, err
@@ -1010,6 +1025,10 @@ func (s *Server) injectKandevMcpServers(mcpServers []types.McpServer) ([]types.M
 	httpURL, err := agentctlconfig.MCPServerURLForInstance(s.cfg.MCPHost, s.cfg.Port, s.cfg.InstanceID, s.cfg.ScopedMCPRoutes, mcpPathHTTP)
 	if err != nil {
 		return nil, err
+	}
+	if workflowInvocationToken != "" {
+		sseURL = withWorkflowInvocationToken(sseURL, workflowInvocationToken)
+		httpURL = withWorkflowInvocationToken(httpURL, workflowInvocationToken)
 	}
 	kandevMcpSse := types.McpServer{
 		Name: kandevMcpServerName,
@@ -1028,28 +1047,35 @@ func (s *Server) injectKandevMcpServers(mcpServers []types.McpServer) ([]types.M
 			filtered = append(filtered, srv)
 		}
 	}
-	s.logger.Debug("injected local kandev MCP servers (http+sse)",
-		zap.String("http_url", kandevMcpHttp.URL),
-		zap.String("sse_url", kandevMcpSse.URL),
-		zap.Int("total_servers", len(filtered)))
+	s.logger.Debug("injected local kandev MCP servers (http+sse)", zap.Int("total_servers", len(filtered)))
 	return filtered, nil
 }
 
 // sessionMCPServers applies the same managed-conversation admission to every
 // session request family before any provider receives external configuration.
-func (s *Server) sessionMCPServers(requested []types.McpServer) ([]types.McpServer, error) {
+func (s *Server) sessionMCPServers(requested []types.McpServer, workflowInvocationID string) ([]types.McpServer, error) {
 	servers, err := s.procMgr.MCPServersForSession(requested)
 	if err != nil {
 		return nil, err
 	}
+	workflowInvocationToken := ""
+	if workflowInvocationID != "" {
+		if s.mcpServer == nil {
+			return nil, errors.New("workflow invocation MCP endpoint is unavailable")
+		}
+		workflowInvocationToken, err = s.mcpServer.RegisterWorkflowInvocation(workflowInvocationID)
+		if err != nil {
+			return nil, fmt.Errorf("register workflow invocation endpoint: %w", err)
+		}
+	}
 	if s.cfg.McpProfile != nil && s.cfg.McpProfile.BuiltinPackages != nil {
-		return s.builtinSessionMCPServers(servers)
+		return s.builtinSessionMCPServers(servers, workflowInvocationToken)
 	}
 	if s.mcpServer == nil && s.procMgr.RequiresManagedToolPolicy() {
 		return nil, errors.New("managed conversation MCP broker is unavailable")
 	}
 	if s.mcpServer != nil {
-		servers, err = s.injectKandevMcpServers(servers)
+		servers, err = s.injectKandevMcpServers(servers, workflowInvocationToken)
 		if err != nil {
 			return nil, err
 		}
@@ -1097,7 +1123,7 @@ func (s *Server) startMCPAttachmentAttempt(ctx context.Context, servers []types.
 	}
 	for index := range entries {
 		if entries[index].ReasonCode == "" && !delivered[entries[index].RuntimeName] {
-			entries[index].ReasonCode = "server_policy"
+			entries[index].ReasonCode = streams.MCPReasonProviderPolicy
 		}
 	}
 	for _, evidence := range streams.MCPResolutionEvidence(attempt.AttemptID, entries, attempt.StartedAt) {
@@ -1197,10 +1223,26 @@ func mcpAttachmentEvidence(
 	}
 }
 
+// awaitWorkflowEndpoint reports, within a bounded wait, whether the provider
+// connected to the turn's completion endpoint.
+func (s *Server) awaitWorkflowEndpoint(ctx context.Context, turnID string) bool {
+	if s.mcpServer == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, workflowEndpointHandshakeTimeout)
+	defer cancel()
+	return s.mcpServer.WaitForWorkflowInvocationConnected(ctx, turnID)
+}
+
 func (s *Server) handleWSNewSession(ctx context.Context, msg *ws.Message) *ws.Message {
 	var req NewSessionRequest
 	if err := msg.ParsePayload(&req); err != nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "invalid request: "+err.Error(), nil)
+		return resp
+	}
+
+	if req.RequireWorkflowEndpointConnected && req.WorkflowInvocationID == "" {
+		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "workflow_invocation_id is required for endpoint verification", nil)
 		return resp
 	}
 
@@ -1220,7 +1262,7 @@ func (s *Server) handleWSNewSession(ctx context.Context, msg *ws.Message) *ws.Me
 		s.logger.Debug("reset MCP backend client for new session")
 	}
 
-	mcpServers, err := s.sessionMCPServers(req.McpServers)
+	mcpServers, err := s.sessionMCPServers(req.McpServers, req.WorkflowInvocationID)
 	if err != nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 		return resp
@@ -1253,12 +1295,17 @@ func (s *Server) handleWSNewSession(ctx context.Context, msg *ws.Message) *ws.Me
 		return resp
 	}
 
+	workflowEndpointConnected := req.RequireWorkflowEndpointConnected &&
+		s.awaitWorkflowEndpoint(ctx, req.WorkflowInvocationID)
+
 	s.procMgr.SyncOpenCodePluginSession(agentAdapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, NewSessionResponse{
 		Success:             true,
 		SessionID:           sessionID,
 		ModelState:          sessionModelState(agentAdapter),
 		AttachmentAttemptID: attachmentContext.Attempt.AttemptID,
+
+		WorkflowEndpointConnected: workflowEndpointConnected,
 	})
 	return resp
 }
@@ -1271,6 +1318,10 @@ func (s *Server) handleWSLoadSession(ctx context.Context, msg *ws.Message) *ws.M
 	}
 	if req.SessionID == "" {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "session_id is required", nil)
+		return resp
+	}
+	if req.RequireWorkflowEndpointConnected && req.WorkflowInvocationID == "" {
+		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "workflow_invocation_id is required for endpoint verification", nil)
 		return resp
 	}
 	if req.SessionSettingsPolicy != "" && req.SessionSettingsPolicy != streams.SessionSettingsPolicyProviderRestored {
@@ -1294,7 +1345,7 @@ func (s *Server) handleWSLoadSession(ctx context.Context, msg *ws.Message) *ws.M
 		s.logger.Debug("reset MCP backend client for loaded session")
 	}
 
-	mcpServers, err := s.sessionMCPServers(req.McpServers)
+	mcpServers, err := s.sessionMCPServers(req.McpServers, req.WorkflowInvocationID)
 	if err != nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 		return resp
@@ -1349,13 +1400,16 @@ func (s *Server) handleWSLoadSession(ctx context.Context, msg *ws.Message) *ws.M
 		return resp
 	}
 	s.finishMCPAttachmentAttempt(ctx, agentAdapter, attachmentContext.Attempt.AttemptID, mcpServers, nil)
+	workflowEndpointConnected := req.RequireWorkflowEndpointConnected &&
+		s.awaitWorkflowEndpoint(ctx, req.WorkflowInvocationID)
 
 	s.procMgr.SyncOpenCodePluginSession(agentAdapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, LoadSessionResponse{
-		Success:             true,
-		SessionID:           req.SessionID,
-		ModelState:          sessionModelState(agentAdapter),
-		AttachmentAttemptID: attachmentContext.Attempt.AttemptID,
+		Success:                   true,
+		SessionID:                 req.SessionID,
+		ModelState:                sessionModelState(agentAdapter),
+		AttachmentAttemptID:       attachmentContext.Attempt.AttemptID,
+		WorkflowEndpointConnected: workflowEndpointConnected,
 	})
 	return resp
 }
@@ -1389,7 +1443,7 @@ func (s *Server) handleWSResumeSession(ctx context.Context, msg *ws.Message) *ws
 	if s.mcpBackendClient != nil {
 		s.mcpBackendClient.Reset()
 	}
-	mcpServers, err := s.sessionMCPServers(req.McpServers)
+	mcpServers, err := s.sessionMCPServers(req.McpServers, req.WorkflowInvocationID)
 	if err != nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 		return resp
@@ -1431,7 +1485,6 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "invalid request: "+err.Error(), nil)
 		return resp
 	}
-
 	adapter := s.procMgr.GetAdapter()
 	if adapter == nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "agent not running", nil)
@@ -1470,17 +1523,11 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 		})
 		return resp
 	}
-	// A steer is part of the already-admitted foreground generation. It is
-	// deliberately allowed to overlap that generation, so the predecessor's
-	// in-flight submission must not block the concurrent ACP prompt. The
-	// predecessor remains the durable owner of the shared turn and its terminal
-	// event settles the journal entry. Independent prompts still fail closed
-	// until unresolved delivery has been reconciled.
-	if resp := unresolvedDeliveryResponse(msg, deliveryCapability, req.Steer); resp != nil {
+	if resp := unresolvedDeliveryResponse(msg, deliveryCapability); resp != nil {
 		return resp
 	}
 
-	preparation := s.prepareWSPromptAdmission(ctx, msg, adapter, req, deliveryCapability.Durable, req.Steer && promptSteerSupported(adapter))
+	preparation := s.prepareWSPromptAdmission(ctx, msg, adapter, req, deliveryCapability.Durable)
 	if preparation.response != nil {
 		return preparation.response
 	}
@@ -1490,14 +1537,15 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 	// result of the new turn.
 	s.procMgr.ClearTurnOutcome(req.PromptGeneration)
 
-	// Cancel any pending permissions so the agent isn't blocked waiting for
-	// the user to approve a previous tool call while processing the new prompt.
+	// Cancel any pending foreground permissions so the agent isn't blocked
+	// waiting for the user to approve a previous tool call while processing the
+	// new prompt. Background subagents keep waiting for their own answer.
 	// This runs only after admission accepts the prompt so a deferred wake
 	// follow-up cannot withdraw an active interaction.
-	s.procMgr.CancelPendingPermissions()
+	s.procMgr.CancelForegroundPermissions()
 
 	submissionID := ""
-	if deliveryCapability.Durable && !req.Steer {
+	if deliveryCapability.Durable {
 		var resp *ws.Message
 		submissionID, resp = s.admitDurablePrompt(ctx, msg, req)
 		if resp != nil {
@@ -1507,11 +1555,7 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 			return resp
 		}
 	}
-	// A steer shares the foreground generation and its predecessor's durable
-	// submission. It must enter the ACP prompt path directly; attempting to
-	// dispatch an empty replacement submission would either trip the journal's
-	// ownership checks or silently skip the steer.
-	durableDelivery := deliveryCapability.Durable && !req.Steer
+	durableDelivery := deliveryCapability.Durable
 
 	// Start prompt processing asynchronously.
 	// Completion is signaled via the WebSocket complete event, not this response.
@@ -1521,13 +1565,23 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 	// The prompt completes naturally when the agent process exits (stdin/stdout close),
 	// the user cancels, or agentctl shuts down.
 	promptAdmissionTransferred = true
+	// An admitted run already owns its turn, and a steer joins a started one.
+	var start *promptStart
+	if preparation.run == nil && !req.Steer {
+		start = newPromptStart()
+		s.promptStart.Store(start)
+	}
 	go func() {
+		defer start.finish()
 		if releasePromptAdmission != nil {
 			defer releasePromptAdmission()
 		}
 		ranPrompt := false
 		prompt := func(promptCtx context.Context) error {
 			ranPrompt = true
+			if durableDelivery {
+				s.procMgr.TrackDeliverySubmission(submissionID, req.PromptGeneration)
+			}
 			if preparation.run != nil {
 				err := preparation.run(promptCtx)
 				if err == nil && preparation.canvasGuided {
@@ -1535,7 +1589,10 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 				}
 				return err
 			}
-			return s.promptWithCanvasGuidance(promptCtx, adapter, req, preparation.pendingCanvas)
+			defer start.finish()
+			return s.promptWithCanvasGuidance(
+				streams.WithPromptStarted(promptCtx, start.finish), adapter, req, preparation.pendingCanvas,
+			)
 		}
 		var err error
 		if durableDelivery {
@@ -1558,6 +1615,11 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 			}
 			providerID, modelID := providerErrorContext(adapter)
 			providerError := acptransport.ProviderErrorFromError(err, providerID, modelID)
+			var promptUsage *streams.PromptUsage
+			var usageCarrier interface{ PromptUsage() *streams.PromptUsage }
+			if errors.As(err, &usageCarrier) {
+				promptUsage = usageCarrier.PromptUsage()
+			}
 			// The raw error string is only safe for the correlated stderr
 			// diagnostic (its Error() is the sanitized message). A structured
 			// ACP RequestError serializes its Data — including action_url and
@@ -1569,10 +1631,11 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 				message = providerError.Message
 			}
 			s.logger.Error("async prompt failed", zap.String("error_message", message))
-			s.procMgr.SendErrorEventWithProviderError(
+			s.procMgr.SendErrorEventWithUsage(
 				message,
 				req.PromptGeneration,
 				providerError,
+				promptUsage,
 				streams.DeliveryStorageDiagnosticFromError(err),
 			)
 		}
@@ -1585,8 +1648,8 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 	return resp
 }
 
-func unresolvedDeliveryResponse(msg *ws.Message, capability journal.StorageCapability, steer bool) *ws.Message {
-	if steer || !capability.Durable || !capability.Unresolved {
+func unresolvedDeliveryResponse(msg *ws.Message, capability journal.StorageCapability) *ws.Message {
+	if !capability.Durable || !capability.Unresolved {
 		return nil
 	}
 	resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, "durable delivery requires reconciliation before a new prompt", map[string]interface{}{
@@ -1635,7 +1698,6 @@ func (s *Server) admitDurablePrompt(
 			"prompt submission could not be admitted", promptAdmissionErrorDetails(err))
 		return "", resp
 	}
-	s.procMgr.TrackDeliverySubmission(submission.ID, req.PromptGeneration)
 	if resp := durableSubmissionResponse(msg, submission); resp != nil {
 		return "", resp
 	}
@@ -1666,44 +1728,59 @@ func durableSubmissionResponse(msg *ws.Message, submission journal.Submission) *
 
 // promptSubmissionPayload excludes transport correlation fields from the
 // immutable submission hash. A reconnect can allocate a new prompt generation
-// while preserving the same prompt, attachments, and steering intent.
+// while preserving the same prompt and attachments.
 func promptSubmissionPayload(req PromptRequest) ([]byte, error) {
 	return json.Marshal(struct {
 		Text        string                 `json:"text"`
 		Attachments []v1.MessageAttachment `json:"attachments,omitempty"`
-		Steer       bool                   `json:"steer,omitempty"`
 	}{
-		Text: req.Text, Attachments: req.Attachments, Steer: req.Steer,
+		Text: strings.TrimPrefix(req.Text, req.WorkflowPrefix), Attachments: req.Attachments,
 	})
+}
+
+// handleWSBlockBackgroundRequests succeeds without effect for adapters that do
+// not track background subagents.
+func (s *Server) handleWSBlockBackgroundRequests(msg *ws.Message) *ws.Message {
+	if blocker, ok := s.procMgr.GetAdapter().(adapter.BackgroundRequestBlocker); ok {
+		blocker.BlockBackgroundRequests()
+	}
+	resp, _ := ws.NewResponse(msg.ID, msg.Action, CancelResponse{Success: true})
+	return resp
 }
 
 func (s *Server) handleWSCancel(ctx context.Context, msg *ws.Message) *ws.Message {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	adapter := s.procMgr.GetAdapter()
-	if adapter == nil {
+	agentAdapter := s.procMgr.GetAdapter()
+	if agentAdapter == nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "agent not running", nil)
 		return resp
 	}
 
-	if err := adapter.Cancel(ctx); err != nil {
-		notAck := errors.Is(err, acptransport.ErrTurnCancelNotAcknowledged)
+	response := CancelResponse{}
+	if reporter, ok := agentAdapter.(adapter.ProviderTurnEndEvidenceReporter); ok {
+		response.ProviderTurnEndEvidenceSupported = reporter.SupportsProviderTurnEndEvidence()
+	}
+	nativeConfirmed, cancelErr := s.cancelAcceptedTurn(ctx, agentAdapter)
+	response.NativeInterruptionConfirmed = nativeConfirmed
+	if cancelErr != nil {
+		notAck := errors.Is(cancelErr, acptransport.ErrTurnCancelNotAcknowledged)
 		if notAck {
-			s.logger.Warn("cancel not acknowledged by in-flight prompt", zap.Error(err))
+			s.logger.Warn("cancel not acknowledged by in-flight prompt", zap.Error(cancelErr))
 		} else {
-			s.logger.Error("cancel failed", zap.Error(err))
+			s.logger.Error("cancel failed", zap.Error(cancelErr))
 		}
-		resp, _ := ws.NewResponse(msg.ID, msg.Action, CancelResponse{
-			Success:         false,
-			Error:           err.Error(),
-			NotAcknowledged: notAck,
-		})
+		response.Success = false
+		response.Error = cancelErr.Error()
+		response.NotAcknowledged = notAck
+		resp, _ := ws.NewResponse(msg.ID, msg.Action, response)
 		return resp
 	}
 
 	s.logger.Info("cancel acknowledged")
-	resp, _ := ws.NewResponse(msg.ID, msg.Action, CancelResponse{Success: true})
+	response.Success = true
+	resp, _ := ws.NewResponse(msg.ID, msg.Action, response)
 	return resp
 }
 
@@ -1738,7 +1815,7 @@ func (s *Server) handleWSStderr(_ context.Context, msg *ws.Message) *ws.Message 
 // probeBackgroundWorkloads is a seam over probe.ProbeBackgroundWorkloads so
 // tests can assert handleWSBackgroundProbe forwards req.SessionID without
 // exercising a real process table.
-var probeBackgroundWorkloads = probe.ProbeBackgroundWorkloads
+var probeBackgroundWorkloads = probe.ProbeWithMatch
 
 // handleWSBackgroundProbe implements agent.background.probe (spec
 // docs/specs/disambiguate-waiting/spec.md, §"Probe transport"). It samples
@@ -1782,7 +1859,15 @@ func (s *Server) handleWSBackgroundProbe(_ context.Context, msg *ws.Message) *ws
 		return resp
 	}
 
-	result, err := probeBackgroundWorkloads(s.procMgr.AgentPID(), turnStart, req.SessionID)
+	var match probe.Match
+	result, err := probeBackgroundWorkloads(s.procMgr.AgentPID(), turnStart, req.SessionID, &match)
+	s.probeMu.Lock()
+	changed := s.lastProbeMatch != match
+	s.lastProbeMatch = match
+	s.probeMu.Unlock()
+	if changed && match.PID != 0 {
+		s.logger.Debug("background process detected", zap.String("session_id", req.SessionID), zap.Int("pid", match.PID), zap.String("executable", match.Executable), zap.Time("started_at", match.Started), zap.String("method", match.Method))
+	}
 	if err != nil {
 		s.logger.Warn("background probe failed", zap.String("session_id", req.SessionID), zap.Error(err))
 	}
@@ -1918,6 +2003,31 @@ func (s *Server) handleWSSetConfigOption(ctx context.Context, msg *ws.Message) *
 	return settled
 }
 
+func (s *Server) handleWSSetSessionTitle(ctx context.Context, msg *ws.Message) *ws.Message {
+	var req struct {
+		SessionID string `json:"session_id"`
+		Title     string `json:"title"`
+	}
+	var title string
+	resp := s.adapterAction(ctx, msg, &req, func(a adapter.AgentAdapter) error {
+		setter, ok := a.(adapter.SessionTitleSetter)
+		if !ok {
+			return fmt.Errorf("agent does not support session titles")
+		}
+		normalized, err := setter.SetSessionTitle(ctx, req.SessionID, req.Title)
+		if err != nil {
+			return err
+		}
+		title = normalized
+		return nil
+	})
+	if resp.Type == ws.MessageTypeError {
+		return resp
+	}
+	settled, _ := ws.NewResponse(msg.ID, msg.Action, map[string]any{"success": true, "title": title})
+	return settled
+}
+
 func (s *Server) handleWSAuthenticate(ctx context.Context, msg *ws.Message) *ws.Message {
 	var req struct {
 		MethodID string `json:"method_id"`
@@ -1977,7 +2087,7 @@ func (s *Server) handleWSResetSession(ctx context.Context, msg *ws.Message) *ws.
 		return resp
 	}
 
-	mcpServers, err := s.sessionMCPServers(req.McpServers)
+	mcpServers, err := s.sessionMCPServers(req.McpServers, req.WorkflowInvocationID)
 	if err != nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 		return resp
@@ -2096,11 +2206,6 @@ func providerErrorContext(agentAdapter adapter.AgentAdapter) (providerID, modelI
 	return provider.ProviderErrorContext()
 }
 
-// promptOrSteer routes a prompt to the steering path when the caller asked for it
-// and the adapter can actually do it. An adapter that does not implement
-// SteerablePrompter, or a connected agent that never advertised the capability,
-// falls back to the ordinary prompt — the message still reaches the agent, just
-// at the next turn boundary, which is exactly today's behavior.
 type promptAdmissionPreparation struct {
 	run           func(context.Context) error
 	abort         func()
@@ -2115,17 +2220,16 @@ func (s *Server) prepareWSPromptAdmission(
 	adpt adapter.AgentAdapter,
 	req PromptRequest,
 	durable bool,
-	steerSupported bool,
 ) promptAdmissionPreparation {
 	pendingCanvas := s.pendingCanvasGuidance.Load()
 	prepared, guided := preparePromptRequest(req, pendingCanvas)
 	preparation := promptAdmissionPreparation{pendingCanvas: pendingCanvas, canvasGuided: guided}
 	admitter, ok := promptAdmitterFor(adpt)
-	if !ok || steerSupported {
+	if !ok {
 		return preparation
 	}
 	admissionCtx := ctx
-	if durable && !req.Steer {
+	if durable {
 		admissionCtx = streams.WithPromptSubmissionID(admissionCtx, promptSubmissionID(req, msg.ID))
 	}
 	run, abort, err := admitter.AdmitPrompt(
@@ -2152,22 +2256,4 @@ func (s *Server) prepareWSPromptAdmission(
 func promptAdmitterFor(adpt adapter.AgentAdapter) (adapter.PromptAdmitter, bool) {
 	admitter, ok := adpt.(adapter.PromptAdmitter)
 	return admitter, ok
-}
-
-func promptSteerSupported(adpt adapter.AgentAdapter) bool {
-	steerable, ok := adpt.(adapter.SteerablePrompter)
-	return ok && steerable.SupportsSteering()
-}
-
-func promptOrSteer(
-	ctx context.Context,
-	adpt adapter.AgentAdapter,
-	req PromptRequest,
-) error {
-	if req.Steer && promptSteerSupported(adpt) {
-		return adpt.(adapter.SteerablePrompter).PromptSteer(
-			ctx, req.Text, req.Attachments, req.PromptGeneration,
-		)
-	}
-	return adpt.Prompt(ctx, req.Text, req.Attachments, req.PromptGeneration)
 }

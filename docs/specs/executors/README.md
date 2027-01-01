@@ -46,9 +46,11 @@ from actual execution, including retained workers and authorized Stop.
 - [Executor-Profile Environment Precedence](requirements/executor-profile-env-precedence.md)
 - [Port collision and backend ownership safety](requirements/port-collision-safety.md)
 - [SSH connection manager](requirements/ssh-connection-manager.md)
+- [SSH setup flow](requirements/ssh-setup-flow.md)
 - [SSH Executor](requirements/ssh-executor.md)
 - [SSH Executor Windows Remote Hosts](requirements/ssh-windows-remote.md)
 - [Remote SSH task-directory reclamation](requirements/remote-task-directory-reclamation.md)
+- [SSH workspace management](requirements/ssh-workspace-management.md)
 - [Kubernetes worker presets](requirements/kubernetes-worker-presets.md)
 - [Kubernetes startup timing](requirements/kubernetes-startup-timing.md)
 - [Kubernetes retained compute visibility](requirements/kubernetes-retained-compute.md)
@@ -74,9 +76,11 @@ from actual execution, including retained workers and authorized Stop.
 - [Executor-Profile Environment Precedence System Design Part 4](system-design/executor-profile-env-precedence-04.md)
 - [Executor-Profile Environment Precedence System Design Part 5](system-design/executor-profile-env-precedence-05.md)
 - [SSH connection manager](system-design/ssh-connection-manager.md)
+- [SSH setup flow](system-design/ssh-setup-flow.md)
 - [SSH Executor](system-design/ssh-executor.md)
 - [SSH Executor Windows Remote Hosts](system-design/ssh-windows-remote.md)
 - [Remote SSH task-directory reclamation](system-design/remote-task-directory-reclamation.md)
+- [SSH workspace management](system-design/ssh-workspace-management.md)
 - [Kubernetes worker presets](system-design/kubernetes-worker-presets.md)
 - [Kubernetes startup timing](system-design/kubernetes-startup-timing.md)
 - [Kubernetes retained compute visibility](system-design/kubernetes-retained-compute.md)
@@ -123,9 +127,19 @@ Executor proxies consume control credentials before forwarding to applications.
 The contract is in [requirements](requirements/proxy-control-credential-containment.md)
 and [design](system-design/proxy-control-credential-containment.md).
 
+## Sprite resources
+
+- [Requirements](requirements/sprite-resources.md)
+- [System design](system-design/sprite-resources.md)
+
 ## Docker storage bounds
 
 - [Requirements](requirements/docker-storage-bounds.md)
 - [System design](system-design/docker-storage-bounds.md)
+
+## Task memory pool
+
+- [Requirements](requirements/task-memory-pool.md)
+- [System design](system-design/task-memory-pool.md)
 
 Control-plane execution admission has [requirements](requirements/control-plane-execution.md) and a [system design](system-design/control-plane-execution.md).

@@ -18,6 +18,7 @@ export type AssignableWorkspaceRole = (typeof ASSIGNABLE_WORKSPACE_ROLES)[number
  * i18n-exempt: wire identifiers compared with ===, never displayed raw.
  */
 export const SCOPE = {
+  orgConfigManage: "org.config.manage",
   workspaceRead: "workspace.read",
   workspaceManage: "workspace.manage",
   workspaceConfigure: "workspace.configure",

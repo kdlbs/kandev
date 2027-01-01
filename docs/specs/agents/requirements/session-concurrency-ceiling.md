@@ -2,7 +2,7 @@
 status: active
 system: agents
 created: 2026-09-15
-updated: 2026-12-09
+updated: 2026-12-10
 owners:
   - kandev
 ---
@@ -68,7 +68,8 @@ bounded instance capacity, so that one installation does not overload its host.
   only after its launch reaches a counted state or cleanup is confirmed.
 - **AC-AGENTS-SESSION-CEILING-001.4:** A deferred launch shall retain its first
   payload when a different launch for the same task arrives, and the second
-  caller shall receive an explicit conflict so it retains ownership.
+  caller shall receive an explicit conflict so it retains ownership. The only
+  exception is a stale record under AC-AGENTS-SESSION-CEILING-001.16.
 - **AC-AGENTS-SESSION-CEILING-001.5:** A retry sweep shall replay deferred
   launches by their stored kind. It shall preserve a record when capacity is
   still full or replay fails for a non-ceiling reason, except for the
@@ -76,7 +77,12 @@ bounded instance capacity, so that one installation does not overload its host.
   AC-AGENTS-SESSION-CEILING-001.12. A `start_created` record with a required
   `CREATED` state shall stay queued after a state mismatch while its workflow
   ownership is current or uncertain. The log entry for a preserved non-ceiling
-  failure shall name its cause.
+  failure shall name its cause. A replayed `prompt_ensure` or
+  `workflow_step_ensure` shall return once the prompt is dispatched, regardless
+  of the stored `dispatch_only` value, so one agent turn cannot stall the sweep
+  for other tasks. A capacity re-refusal of a replayed `prompt_ensure` shall
+  reconcile with the stored record regardless of its stored `dispatch_only`
+  value.
 - **AC-AGENTS-SESSION-CEILING-001.6:** A callback from an older execution shall
   not release or confirm a reservation held by a successor execution for the
   same session.
@@ -145,6 +151,12 @@ bounded instance capacity, so that one installation does not overload its host.
   be refused. A known task-session membership or held reservation shall retain
   ownership for a same-session handoff or message turn, which shall not consume
   another slot.
+- **AC-AGENTS-SESSION-CEILING-001.16:** When the ceiling refuses a launch and
+  the task already holds a different deferred launch that the retry sweep would
+  drop, the system shall settle and drop the stored launch, then defer the new
+  one. If the stored launch can still run or cannot be read, another dispatcher
+  holds its claim, or its settlement fails, the stored record shall stay and the second caller shall receive the conflict in
+  AC-AGENTS-SESSION-CEILING-001.4.
 
 ### REQ-AGENTS-SESSION-CEILING-002: Configure automatic session capacity
 

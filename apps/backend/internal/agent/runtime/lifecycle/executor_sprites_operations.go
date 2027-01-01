@@ -53,12 +53,26 @@ func spriteProjectSkillDir(metadata map[string]interface{}) string {
 }
 
 // createSprite creates a new sprite via the API (explicit POST, not lazy).
-func (r *SpritesExecutor) createSprite(ctx context.Context, client *sprites.Client, name string) (*sprites.Sprite, error) {
+func (r *SpritesExecutor) createSprite(
+	ctx context.Context,
+	client *sprites.Client,
+	token, name string,
+	metadata map[string]interface{},
+) (*sprites.Sprite, error) {
+	config, configured, err := spriteResourceConfig(metadata)
+	if err != nil {
+		return nil, err
+	}
 	stepCtx, cancel := context.WithTimeout(ctx, spriteStepTimeout)
 	defer cancel()
 
 	r.logger.Debug("creating sprite via API", zap.String("sprite", name))
-	sprite, err := client.CreateSprite(stepCtx, name, nil)
+	var sprite *sprites.Sprite
+	if configured {
+		sprite, err = r.createSpriteWithResources(stepCtx, client, token, name, config)
+	} else {
+		sprite, err = client.CreateSprite(stepCtx, name, nil)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to create sprite: %w", safeSpriteProviderError(err))
 	}
@@ -266,91 +280,137 @@ func (r *SpritesExecutor) runPrepareScript(
 	token string,
 	onOutput func(string),
 ) error {
+	_, err := r.runPrepareScriptWithResult(ctx, sprite, req, backend, token, onOutput)
+	return err
+}
+
+func (r *SpritesExecutor) runPrepareScriptWithResult(
+	ctx context.Context,
+	sprite *sprites.Sprite,
+	req *ExecutorCreateRequest,
+	backend spriteBackend,
+	token string,
+	onOutput func(string),
+) (scriptRunResult, error) {
 	script, err := r.resolvePrepareScript(req)
 	if err != nil {
-		return err
+		return scriptRunResult{}, err
 	}
 	if script == "" {
 		r.logger.Debug("no prepare script configured, skipping")
-		return nil
+		return scriptRunResult{}, nil
 	}
-
-	stepCtx, cancel := context.WithTimeout(preparationContext(ctx), constants.SetupScriptTimeout)
-	defer cancel()
+	requiredScript, err := r.resolveRequiredPrepareScript(req)
+	if err != nil {
+		return scriptRunResult{}, err
+	}
 
 	r.logger.Debug("running prepare script")
-	cmd := sprite.CommandContext(stepCtx, "bash", "-c", script)
-	cmd.Env = r.buildSpriteEnv(req.Env, req.AgentctlStartupConfig)
+	env := r.buildSpriteEnv(req.Env, req.AgentctlStartupConfig)
 	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
-		cmd.Env = append(cmd.Env, "AGENTCTL_AUTH_TOKEN="+getMetadataString(req.Metadata, MetadataKeySpritesControlToken))
+		env = append(env, "AGENTCTL_AUTH_TOKEN="+getMetadataString(req.Metadata, MetadataKeySpritesControlToken))
 	}
-	env := cmd.Env
-	var outputBuf strings.Builder
-	var outputMu sync.Mutex
-	emitOutput := func(chunk []byte) {
-		outputMu.Lock()
-		outputBuf.Write(chunk)
-		if onOutput != nil {
-			onOutput(lastLines(stripPrepareANSI(outputBuf.String()), spriteOutputMaxLines))
-		}
-		outputMu.Unlock()
+	prepareInvocation, requiredInvocation, err := newScriptRunnerInvocations(
+		script, requiredScript, "bash", constants.SetupScriptTimeout,
+	)
+	if err != nil {
+		return scriptRunResult{}, err
 	}
-	if backend == spriteBackendV2 {
-		v2cmd := r.newSpritesV2Client(token).Sprites.Exec.Command(sprite.Name(), "bash", "-c", script)
-		v2cmd.Env = env
-		writer := spriteOutputWriter(emitOutput)
-		v2cmd.Stdout, v2cmd.Stderr = writer, writer
-		if err := v2cmd.RunStreaming(stepCtx); err != nil {
-			return prepareScriptFailureError(err)
+	progress := &spritePrepareProgressCollector{onOutput: onOutput}
+	run := func(runCtx context.Context, command string) (string, error) {
+		output, runErr := r.runSpriteCommandCombinedEnvStreaming(
+			runCtx, token, sprite, backend, req,
+			progress.callbackFor(command, prepareInvocation.confirmCommand, requiredInvocation.confirmCommand),
+			"bash", env, "-c", command,
+		)
+		return string(output), runErr
+	}
+	result, runErr := runScriptWithRequiredInvocations(
+		preparationContext(ctx), prepareInvocation, requiredInvocation, run,
+	)
+	if runErr != nil {
+		return result, prepareScriptFailureError(runErr)
+	}
+	return result, nil
+}
+
+type spritePrepareOutputStream struct {
+	mu       sync.Mutex
+	output   bytes.Buffer
+	req      *ExecutorCreateRequest
+	onOutput func(string)
+}
+
+type spritePrepareProgressCollector struct {
+	mu       sync.Mutex
+	runs     int
+	prepare  string
+	required string
+	onOutput func(string)
+}
+
+func (c *spritePrepareProgressCollector) callbackFor(command string, confirmCommands ...string) func(string) {
+	for _, confirmCommand := range confirmCommands {
+		if command == confirmCommand {
+			return nil
 		}
+	}
+	if c.onOutput == nil {
 		return nil
 	}
-	if backend != spriteBackendV1 {
-		return fmt.Errorf("sprite backend identity is required for command transport")
+	c.mu.Lock()
+	required := c.runs > 0
+	c.runs++
+	c.mu.Unlock()
+	return func(output string) {
+		c.mu.Lock()
+		if required {
+			c.required = output
+		} else {
+			c.prepare = output
+		}
+		combined := strings.TrimSpace(c.prepare + "\n" + c.required)
+		c.mu.Unlock()
+		if combined != "" {
+			c.onOutput(combined)
+		}
 	}
-	cmd = sprite.CommandContext(stepCtx, "bash", "-c", script)
-	cmd.Env = env
+}
 
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return fmt.Errorf("failed to get stdout pipe: %w", err)
+func (s *spritePrepareOutputStream) Write(data []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.output.Write(data); err != nil {
+		return 0, err
 	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		return fmt.Errorf("failed to get stderr pipe: %w", err)
+	if s.onOutput != nil {
+		if output := spritePrepareProgress(s.output.String(), s.req); output != "" {
+			s.onOutput(output)
+		}
 	}
+	return len(data), nil
+}
 
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("failed to start prepare script: %w", err)
-	}
+func (s *spritePrepareOutputStream) Bytes() []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]byte(nil), s.output.Bytes()...)
+}
 
-	// Stream stdout and stderr concurrently (io.MultiReader is sequential,
-	// which blocks stderr until stdout EOF — bad for git progress output).
-	var wg sync.WaitGroup
-	readStream := func(rd io.Reader) {
-		defer wg.Done()
-		buf := make([]byte, 4096)
-		for {
-			n, readErr := rd.Read(buf)
-			if n > 0 {
-				emitOutput(buf[:n])
-			}
-			if readErr != nil {
+func spritePrepareProgress(raw string, req *ExecutorCreateRequest) string {
+	output := stripPrepareANSI(raw)
+	if spriteHostLogin(req) && req.Env["GH_TOKEN"] != "" {
+		secret := req.Env["GH_TOKEN"]
+		output = strings.ReplaceAll(output, secret, "[REDACTED]")
+		// Hold a trailing fragment until the next chunk disambiguates it.
+		for length := min(len(secret)-1, len(output)); length > 0; length-- {
+			if strings.HasSuffix(output, secret[:length]) {
+				output = output[:len(output)-length]
 				break
 			}
 		}
 	}
-	wg.Add(2)
-	go readStream(stdout)
-	go readStream(stderr)
-
-	waitErr := cmd.Wait()
-	wg.Wait() // ensure all output is collected
-
-	if waitErr != nil {
-		return prepareScriptFailureError(waitErr)
-	}
-	return nil
+	return lastLines(output, spriteOutputMaxLines)
 }
 
 // resolvePrepareScript builds the resolved prepare script using scriptengine.
@@ -388,6 +448,11 @@ func (r *SpritesExecutor) resolvePrepareScript(req *ExecutorCreateRequest) (stri
 	}
 
 	installScripts := r.collectAgentInstallScripts(req)
+	injector := injectGitHubTokenIntoCloneURL
+	if spriteHostLogin(req) {
+		injector = spriteCloneURL
+		script = strings.ReplaceAll(script, "{{kandev.agentctl.start}}", "(\nunset GH_TOKEN GITHUB_TOKEN\n{{kandev.agentctl.start}}\n)")
+	}
 
 	resolver := scriptengine.NewResolver().
 		WithStatic(map[string]string{"repository.clone_url": "''"}).
@@ -411,7 +476,7 @@ func (r *SpritesExecutor) resolvePrepareScript(req *ExecutorCreateRequest) (stri
 			req.Metadata,
 			req.Env,
 			getGitRemoteURL,
-			injectGitHubTokenIntoCloneURL,
+			injector,
 		))
 
 	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) &&
@@ -495,6 +560,12 @@ func spritesAgentctlCreateRequest(req *ExecutorCreateRequest) (agentctl.CreateIn
 	if err != nil {
 		return agentctl.CreateInstanceRequest{}, err
 	}
+	if spriteHostLogin(req) && !selectedCheckoutIsPullRequest(req.Metadata) {
+		instanceReq.Env, err = spriteGitLoginEnv(instanceReq.Env)
+		if err != nil {
+			return agentctl.CreateInstanceRequest{}, fmt.Errorf("compose Sprite Git configuration: %w", err)
+		}
+	}
 	instanceReq.DurableJournalPath = journalPath
 	instanceReq.DurableJournalInitialize = cloneBoolPointer(req.DurableJournalInitialize)
 	return instanceReq, nil
@@ -511,11 +582,9 @@ func (r *SpritesExecutor) createAgentInstance(
 	if err != nil {
 		return nil, err
 	}
-	reqJSON, err := json.Marshal(instanceReq)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal instance request: %w", err)
+	if err := r.prepareSpritePush(ctx, token, sprite, backend, req); err != nil {
+		return nil, err
 	}
-
 	stepCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -523,6 +592,12 @@ func (r *SpritesExecutor) createAgentInstance(
 		return r.runSpriteCommandOutput(ctx, token, sprite, backend, "curl", "-sf", fmt.Sprintf("http://localhost:%d/identity", r.agentctlPort))
 	}); err != nil {
 		return nil, err
+	}
+
+	instanceReq.RichOutputPublication = req.RichOutputPublication
+	reqJSON, err := json.Marshal(instanceReq)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal instance request: %w", err)
 	}
 
 	out, err := r.runSpriteCommandInput(stepCtx, token, sprite, backend, "sh", bytes.NewReader(reqJSON), "-c",
@@ -578,6 +653,7 @@ func agentctlInstanceRequest(req *ExecutorCreateRequest, workspacePath string) a
 		ContributionDestinations:   req.ContributionDestinations,
 		ComparisonTargets:          req.ComparisonTargets,
 		DeliveryStreamID:           req.DeliveryStreamID,
+		DeliveryJournalSetAsideID:  req.DeliveryJournalSetAsideID,
 		DeliveryIncarnationID:      req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:  req.DeliveryHarnessGeneration,
 		Env:                        selectedCheckoutAgentEnv(req.Env, req.Metadata),

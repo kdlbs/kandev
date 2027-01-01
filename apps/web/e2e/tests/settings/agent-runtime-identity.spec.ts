@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { openAgentRuntimeDetails } from "../../helpers/agents-settings-menus";
 import {
   installIdentityFixture,
   expectCompactCard,
@@ -20,7 +21,7 @@ for (const native of [false, true]) {
     await prCapture.screenshot(`desktop-runtime-${native ? "native" : "managed"}`, {
       caption: "Compact agent card with its runtime details closed",
     });
-    await trigger.press("Enter");
+    await openAgentRuntimeDetails(testPage, "copilot-acp", { keyboard: true });
     const surface = await expectRuntimeDetails(testPage, native);
     await expect(surface).toHaveAttribute("data-slot", "popover-content");
     await prCapture.screenshot(`desktop-diagnostics-${native ? "native" : "managed"}`, {
@@ -44,7 +45,7 @@ test("uses a touch-sized runtime drawer at a narrow fine-pointer width", async (
   const bounds = await trigger.boundingBox();
   expect(bounds?.width).toBeGreaterThanOrEqual(44);
   expect(bounds?.height).toBeGreaterThanOrEqual(44);
-  await trigger.click();
+  await openAgentRuntimeDetails(testPage, "copilot-acp");
   const surface = await expectRuntimeDetails(testPage, false);
   await expect(surface).toHaveAttribute("data-slot", "drawer-content");
   await surface.getByRole("button", { name: "Close", exact: true }).click();

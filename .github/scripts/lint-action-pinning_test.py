@@ -135,6 +135,46 @@ class LintActionPinningTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, output)
         self.assertIn("uses: actions/checkout", output)
 
+    def test_rejects_invalid_self_repository_paths(self) -> None:
+        result = self.run_lint(
+            """
+            name: test
+            on: push
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - uses: $/.github/workflows/../outside.yml
+                  - uses: $/.github/actions/local.yml
+            """
+        )
+
+        output = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn("$/.github/workflows/../outside.yml", output)
+        self.assertIn("$/.github/actions/local.yml", output)
+
+    def test_rejects_nested_and_dynamic_self_repository_workflows(self) -> None:
+        result = self.run_lint(
+            """
+            name: test
+            on: push
+            jobs:
+              nested:
+                uses: $/.github/workflows/nested/test.yml
+              dynamic:
+                uses: $/.github/workflows/${{ inputs.name }}.yml
+              lookalike:
+                uses: $/Xgithub/workflows/backend-tests.yml
+            """
+        )
+
+        output = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn("$/.github/workflows/nested/test.yml", output)
+        self.assertIn("$/.github/workflows/${{ inputs.name }}.yml", output)
+        self.assertIn("$/Xgithub/workflows/backend-tests.yml", output)
+
     def test_rejects_quoted_unpinned_action(self) -> None:
         result = self.run_lint(
             """
@@ -164,8 +204,9 @@ class LintActionPinningTest(unittest.TestCase):
                 steps:
                   - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
                   - uses: ./.github/actions/setup-fixture
-                  - uses: ./.github/workflows/reusable.yml@main
                   - uses: docker://alpine@sha256:{digest}
+              reusable:
+                uses: $/.github/workflows/reusable.yml
             """
         )
 

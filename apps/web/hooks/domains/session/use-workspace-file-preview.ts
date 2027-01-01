@@ -3,13 +3,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FileContentResponse } from "@/lib/types/backend";
 import { getWebSocketClient } from "@/lib/ws/connection";
+import { WebSocketRequestError } from "@/lib/ws/request-error";
 import { requestFileContent } from "@/lib/ws/workspace-files";
+
+export type WorkspaceFilePreviewErrorReason = "file_not_found";
 
 export type WorkspaceFilePreviewState =
   | { kind: "idle" }
   | { kind: "loading" }
-  | { kind: "error" }
+  | { kind: "error"; reason?: WorkspaceFilePreviewErrorReason }
   | { kind: "loaded"; response: FileContentResponse & { is_binary: boolean } };
+
+function filePreviewError(error: unknown): WorkspaceFilePreviewState {
+  if (error instanceof WebSocketRequestError && error.details?.reason === "file_not_found") {
+    return { kind: "error", reason: "file_not_found" };
+  }
+  return { kind: "error" };
+}
 
 export function useWorkspaceFilePreview(
   sessionId: string | undefined,
@@ -38,8 +48,8 @@ export function useWorkspaceFilePreview(
     try {
       const response = await requestFileContent(client, sessionId, path, repo);
       if (requestGeneration.current === generation) setState({ kind: "loaded", response });
-    } catch {
-      if (requestGeneration.current === generation) setState({ kind: "error" });
+    } catch (error) {
+      if (requestGeneration.current === generation) setState(filePreviewError(error));
     }
   }, [path, repo, sessionId]);
 

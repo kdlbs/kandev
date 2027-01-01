@@ -11,7 +11,7 @@ import (
 func TestProtocolDeclaresAdditivePluginAndHostMethods(t *testing.T) {
 	services := pluginv1.File_kandev_plugin_v1_plugin_proto.Services()
 	assertServiceMethods(t, services.ByName("Plugin"), "HandleAction", "SearchEntityReferences", "AuthorizeEntityReference", "ResolveGitCredential", "GetGitCredentialBinding", "ValidateExecutorProfile", "ProvisionExecutorEnvironment", "RecoverExecutorOperation", "AttachExecutorEnvironment", "InspectExecutorEnvironment", "ResolveExecutorConnection", "DestroyExecutorEnvironment", "StartAuthV2", "FinishAuthV2")
-	assertServiceMethods(t, services.ByName("Host"), "ListExecutorProfiles", "PreviewPluginOwnedTaskTree", "DeletePluginOwnedTaskTree", "CheckpointExecutorResource", "ReportExecutorProgress", "ReadExecutorRuntimeArtifact")
+	assertServiceMethods(t, services.ByName("Host"), "ListExecutorProfiles", "ReplaceAgentProfileModel", "PreviewPluginOwnedTaskTree", "DeletePluginOwnedTaskTree", "CheckpointExecutorResource", "ReportExecutorProgress", "ReadExecutorRuntimeArtifact")
 	assertMessageFields(t, "PluginActionRequest", "action_key", "context", "body")
 	assertMessageFields(t, "PluginActionResponse", "body", "headers", "status")
 	assertMessageFields(t, "VerifiedActionContext", "actor_id", "workspace_id", "task_id", "repository_id", "session_id", "head_branch")

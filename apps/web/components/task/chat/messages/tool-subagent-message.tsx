@@ -1,35 +1,41 @@
 "use client";
 
-import { ActivityEntryId, CompactHistory, useActivityDisclosure } from "./activity-disclosure";
-import { useActivityLabel } from "./activity-label";
-import { memo } from "react";
-import {
-  IconCheck,
-  IconChevronDown,
-  IconChevronRight,
-  IconQuestionMark,
-  IconX,
-} from "@tabler/icons-react";
-import { GridSpinner } from "@/components/grid-spinner";
+import { memo, useMemo } from "react";
+import { IconChevronRight } from "@tabler/icons-react";
+import { useTranslation } from "react-i18next";
+import { useAppStore } from "@/components/state-provider";
 import { cn } from "@/lib/utils";
 import type { Message } from "@/lib/types/http";
+import type { SubagentRun } from "@/lib/types/subagent-run";
+import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import type { SubagentTaskPayload, ToolCallMetadata } from "@/components/task/chat/types";
-import { SubagentMetaRow } from "@/components/task/chat/messages/subagent-meta-row";
+import {
+  deriveAgentState,
+  matchSubagentWorkload,
+  type AgentState,
+  runFinishedAt,
+} from "@/lib/subagents/subagent-views";
 import { isTerminalToolCallStatus } from "@/lib/utils/tool-call-status";
 import { normalizeToolCallStatus } from "./tool-status";
-import { useTranslation } from "react-i18next";
+import {
+  AgentStateIcon,
+  agentStateLabelKey,
+  computeAgentDurationMs,
+  formatAgentDuration,
+  isAgentLive,
+  useAgentClock,
+} from "../subagents/agent-row-status";
+import { agentRowMiddleText, firstResultLine } from "../subagents/agent-row-text";
+import { firstNonEmpty, subagentRunFromMessage } from "@/lib/subagents/subagent-run-from-message";
+import { useAgentLatestStep } from "../subagents/use-agent-latest-step";
+import { useOpenAgent } from "../subagents/open-agent";
 
 type ToolSubagentMessageProps = {
   comment: Message;
   childMessages: Message[];
-  childrenByParentToolCallId?: Map<string, Message[]>;
   isContainingTurnActive?: boolean;
-  worktreePath?: string;
-  onOpenFile?: (path: string) => void;
-  renderChild: (message: Message) => React.ReactNode;
 };
 
-// Custom comparison function that ignores renderChild (it's always recreated but referentially stable in behavior)
 function arePropsEqual(
   prevProps: ToolSubagentMessageProps,
   nextProps: ToolSubagentMessageProps,
@@ -37,10 +43,7 @@ function arePropsEqual(
   return (
     prevProps.comment === nextProps.comment &&
     prevProps.childMessages === nextProps.childMessages &&
-    prevProps.childrenByParentToolCallId === nextProps.childrenByParentToolCallId &&
-    prevProps.isContainingTurnActive === nextProps.isContainingTurnActive &&
-    prevProps.worktreePath === nextProps.worktreePath &&
-    prevProps.onOpenFile === nextProps.onOpenFile
+    prevProps.isContainingTurnActive === nextProps.isContainingTurnActive
   );
 }
 
@@ -74,32 +77,6 @@ function isSubagentPayloadLive(status: string | undefined): boolean {
   return !isSubagentPayloadTerminal(status);
 }
 
-type SubagentTerminalStatus = "complete" | "error" | "cancelled";
-
-function normalizeSubagentTerminalStatus(
-  status: string | undefined,
-): SubagentTerminalStatus | undefined {
-  if (status === "errored" || status === "notFound") return "error";
-  if (status === "interrupted" || status === "shutdown") return "cancelled";
-
-  const normalized = normalizeToolCallStatus(status);
-  if (normalized === "complete" || normalized === "error" || normalized === "cancelled") {
-    return normalized;
-  }
-  return undefined;
-}
-
-function resolveSubagentTerminalStatus(
-  metadataStatus: ToolCallMetadata["status"] | undefined,
-  payloadStatus: string | undefined,
-): SubagentTerminalStatus {
-  const payloadTerminal = normalizeSubagentTerminalStatus(payloadStatus);
-  const metadataTerminal = normalizeSubagentTerminalStatus(metadataStatus);
-  if (payloadTerminal && payloadTerminal !== "complete") return payloadTerminal;
-  if (metadataTerminal && metadataTerminal !== "complete") return metadataTerminal;
-  return payloadTerminal ?? metadataTerminal ?? "complete";
-}
-
 export function isSubagentEffectivelyActive(
   metadata: ToolCallMetadata | undefined,
   isContainingTurnActive: boolean,
@@ -121,57 +98,7 @@ export function isSubagentEffectivelyActive(
   return false;
 }
 
-function deriveSubagentBody(
-  childCount: number,
-  subagentTask: SubagentTaskPayload | undefined,
-): {
-  resultText?: string;
-  prompt?: string;
-} {
-  const resultText = subagentTask?.result_text;
-  if (subagentTask?.provider === "copilot") {
-    return { resultText, prompt: subagentTask.prompt };
-  }
-  if (resultText) return { resultText };
-  if (childCount > 0) return {};
-  return { prompt: subagentTask?.prompt };
-}
-
-/** The collapsed card carries one line of the result — the first non-empty one,
- *  which is where agents put the verdict. Everything else waits for expand. */
-export function firstResultLine(resultText: string | undefined): string {
-  if (!resultText) return "";
-  for (const line of resultText.split("\n")) {
-    const trimmed = line.trim();
-    if (trimmed) return trimmed;
-  }
-  return "";
-}
-
-function deriveSubagentDisplay(
-  metadata: ToolCallMetadata | undefined,
-  childCount: number,
-  isContainingTurnActive: boolean,
-) {
-  const subagentTask = metadata?.normalized?.subagent_task;
-  const isActive = isSubagentEffectivelyActive(metadata, isContainingTurnActive);
-  const { resultText, prompt } = deriveSubagentBody(childCount, subagentTask);
-  return {
-    subagentTask,
-    isActive,
-    resultText,
-    prompt,
-    hasExpandableContent: childCount > 0 || Boolean(resultText) || Boolean(prompt),
-  };
-}
-
-/** The type chip already names the subagent, so a description that opens by
- *  restating it ("test-supervisor" + "Test-supervisor review of new invariant
- *  tests") spends the line it truncates in on a word already on screen. The
- *  match ignores case and the separators agents vary on, and only strips at a
- *  word boundary — "code-reviewer" must not eat the "code-review" in
- *  "code-review of the closure diff". Returns "" when the description is
- *  nothing but the type. */
+/** Removes a description that opens by restating the already-shown subagent type. */
 export function stripSubagentTypePrefix(description: string, subagentType: string): string {
   const normalize = (value: string) => value.toLowerCase().replace(/[\s\-_]+/g, "");
   const target = normalize(subagentType);
@@ -181,9 +108,6 @@ export function stripSubagentTypePrefix(description: string, subagentType: strin
     consumed += normalize(description[i]);
     if (consumed.length < target.length) continue;
     if (consumed !== target) return description;
-    // Only whitespace or a colon separates a type from its description. `.`
-    // and `,` are not boundaries: type "test" would otherwise eat the filename
-    // in "test.ts regression suite" and leave "ts regression suite".
     const rest = description.slice(i + 1);
     if (rest !== "" && !/^[\s:]/.test(rest)) return description;
     return rest.replace(/^[\s:]+/, "");
@@ -191,224 +115,182 @@ export function stripSubagentTypePrefix(description: string, subagentType: strin
   return description;
 }
 
-type SubagentHeaderProps = {
-  isExpanded: boolean;
-  subagentType: string;
-  name?: string;
-  description: string;
-  isActive: boolean;
-  status?: ToolCallMetadata["status"];
-  payloadStatus?: string;
-  childCount: number;
-  hasExpandableContent: boolean;
-  onToggle: (event: React.MouseEvent<HTMLButtonElement>) => void;
-};
+function subagentTaskFromMetadata(metadata: ToolCallMetadata | undefined) {
+  return metadata?.normalized?.subagent_task;
+}
 
-function SubagentStatusIcon({
-  isActive,
-  status,
-  payloadStatus,
+function resolveRowTitle(
+  storedRun: SubagentRun | null,
+  task: SubagentTaskPayload | undefined,
+  comment: Message,
+  fallback: string,
+): string {
+  const rawTitle = firstNonEmpty(storedRun?.title, task?.description, comment.content) ?? fallback;
+  const subagentType = firstNonEmpty(storedRun?.subagent_type, task?.subagent_type);
+  const stripped = stripSubagentTypePrefix(rawTitle, subagentType ?? "").trim();
+  return stripped || rawTitle;
+}
+
+function resolveRowResult(
+  storedRun: SubagentRun | null,
+  task: SubagentTaskPayload | undefined,
+  syntheticRun: SubagentRun,
+): string {
+  return (
+    firstNonEmpty(task?.result_text, storedRun?.result_preview, syntheticRun.result_preview) ?? ""
+  );
+}
+
+function resolveRowDuration({
+  effectiveRun,
+  storedRun,
+  workload,
+  state,
+  now,
 }: {
-  isActive: boolean;
-  status?: ToolCallMetadata["status"];
-  payloadStatus?: string;
+  effectiveRun: SubagentRun;
+  storedRun: SubagentRun | null;
+  workload: WorkloadRunObservation | null;
+  state: AgentState;
+  now: number;
+}): number | undefined {
+  const startedAt =
+    firstNonEmpty(storedRun?.observed_at, workload?.started_at) ?? effectiveRun.observed_at;
+  const finishedAt = runFinishedAt(effectiveRun, workload ?? undefined, state);
+  return computeAgentDurationMs({
+    durationMs: effectiveRun.duration_ms,
+    startedAt,
+    finishedAt,
+    now,
+    live: isAgentLive(state),
+  });
+}
+
+function useMatchedSubagentState({
+  comment,
+  metadata,
+  isContainingTurnActive,
+}: {
+  comment: Message;
+  metadata: ToolCallMetadata | undefined;
+  isContainingTurnActive: boolean;
 }) {
-  const { t } = useTranslation();
-  if (isActive) {
-    const workingLabel = t("task:statusWorking");
-    return (
-      <span className="inline-flex items-center gap-1.5 shrink-0" title={workingLabel}>
-        <span className="text-xs text-muted-foreground italic">{t("task:working")}</span>
-        <GridSpinner className="text-muted-foreground shrink-0" />
-      </span>
-    );
-  }
-  if (status === "unknown" || payloadStatus === "unknown") {
-    const unknownLabel = t("common:unknown");
-    return (
-      <span className="shrink-0" title={unknownLabel} aria-label={unknownLabel}>
-        <IconQuestionMark aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
-      </span>
-    );
-  }
-  const normalized = resolveSubagentTerminalStatus(status, payloadStatus);
-  if (normalized === "error" || normalized === "cancelled") {
-    const label = normalized === "cancelled" ? t("task:statusCancelled") : t("task:failed");
-    return (
-      <span className="shrink-0" title={label} aria-label={label}>
-        <IconX aria-hidden className="h-3.5 w-3.5 text-red-500" />
-      </span>
-    );
-  }
-  const completedLabel = t("task:statusCompleted");
-  return (
-    <span className="shrink-0" title={completedLabel} aria-label={completedLabel}>
-      <IconCheck aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
-    </span>
+  const task = subagentTaskFromMetadata(metadata);
+  const syntheticRun = useMemo(() => subagentRunFromMessage(comment, task), [comment, task]);
+  const sessionKey = comment.session_id;
+  const storedRun = useAppStore((state) =>
+    sessionKey
+      ? (state.subagents.runsBySessionId[sessionKey]?.find(
+          (run) => run.tool_call_id === syntheticRun.tool_call_id,
+        ) ?? null)
+      : null,
   );
+  const effectiveRun = storedRun ?? syntheticRun;
+  const workload = useAppStore<WorkloadRunObservation | null>((state) =>
+    sessionKey
+      ? (state.backgroundWork.workloadsBySessionId[sessionKey]?.find((candidate) =>
+          matchSubagentWorkload(effectiveRun, candidate),
+        ) ?? null)
+      : null,
+  );
+  const state = deriveAgentState({
+    run: effectiveRun,
+    workload,
+    turnActive: isContainingTurnActive,
+  });
+  return { task, syntheticRun, storedRun, effectiveRun, workload, state };
 }
 
-function SubagentHeader({
-  isExpanded,
-  subagentType,
-  name,
-  description,
-  isActive,
-  status,
-  payloadStatus,
-  childCount,
-  hasExpandableContent,
-  onToggle,
-}: SubagentHeaderProps) {
-  const { t } = useTranslation();
-  const shownDescription = stripSubagentTypePrefix(description, subagentType);
-  const showDescription = shownDescription !== "";
-  const content = (
-    <>
-      {hasExpandableContent &&
-        (isExpanded ? (
-          <IconChevronDown
-            data-testid="subagent-chevron"
-            className="h-3.5 w-3.5 text-muted-foreground/60 flex-shrink-0"
-          />
-        ) : (
-          <IconChevronRight
-            data-testid="subagent-chevron"
-            className="h-3.5 w-3.5 text-muted-foreground/60 flex-shrink-0"
-          />
-        ))}
-      <span
-        data-testid="subagent-type"
-        className="bg-muted text-muted-foreground text-[10px] px-1.5 rounded font-medium uppercase tracking-wide truncate max-w-[35%] shrink-0"
-      >
-        {subagentType}
-      </span>
-      {name && (
-        <span
-          data-testid="subagent-name"
-          title={name}
-          className="font-medium text-xs truncate text-foreground min-w-0"
-        >
-          {name}
-        </span>
-      )}
-      {showDescription && (
-        <span
-          data-testid="subagent-description"
-          title={description}
-          className="font-mono text-xs whitespace-normal break-words text-left text-muted-foreground min-w-0"
-        >
-          {shownDescription}
-        </span>
-      )}
-      <SubagentStatusIcon isActive={isActive} status={status} payloadStatus={payloadStatus} />
-      {childCount > 0 && (
-        <span
-          data-testid="subagent-child-count"
-          className="text-muted-foreground/60 text-xs px-1.5 rounded min-w-[20px] text-center font-mono whitespace-nowrap"
-        >
-          {t("task:toolCallCount", { count: childCount })}
-        </span>
-      )}
-    </>
-  );
-  if (!hasExpandableContent) {
-    return (
-      <div
-        data-testid="subagent-header"
-        className="flex flex-wrap items-center gap-2 w-full text-left px-2 py-1.5 -mx-2 rounded"
-      >
-        {content}
-      </div>
-    );
-  }
-  return (
-    <button
-      type="button"
-      aria-expanded={isExpanded}
-      onClick={onToggle}
-      className={cn(
-        "flex min-h-11 flex-wrap items-center gap-2 w-full text-left px-2 py-1.5 -mx-2 rounded md:min-h-7 [@media(pointer:coarse)]:min-h-11",
-        "hover:bg-muted/30 transition-colors cursor-pointer",
-      )}
-    >
-      {content}
-    </button>
-  );
-}
-
-const NESTED_BORDER = "ml-2 pl-4 border-l-2 border-border/30 mt-1";
-
-type SubagentContentProps = {
-  isExpanded: boolean;
-  childMessages: Message[];
-  prompt?: string;
-  resultText?: string;
-  renderChild: (message: Message) => React.ReactNode;
-};
-
-function SubagentContent({
-  isExpanded,
+function useSubagentRowState({
+  comment,
+  metadata,
   childMessages,
-  prompt,
-  resultText,
-  renderChild,
-}: SubagentContentProps) {
-  if (!isExpanded) return null;
-  return (
-    <div className={cn(NESTED_BORDER, "space-y-2")}>
-      {resultText && (
-        <p
-          data-testid="subagent-result-text"
-          className="text-xs text-foreground/80 whitespace-pre-wrap break-words"
-        >
-          {resultText}
-        </p>
-      )}
-      {childMessages.map((child) => (
-        <div key={child.id} data-activity-entry={child.id}>
-          <ActivityEntryId.Provider value={child.id}>{renderChild(child)}</ActivityEntryId.Provider>
-        </div>
-      ))}
-      {prompt && (
-        <p
-          data-testid="subagent-prompt"
-          className="text-xs text-muted-foreground whitespace-pre-wrap break-words"
-        >
-          {prompt}
-        </p>
-      )}
-    </div>
+  isContainingTurnActive,
+}: {
+  comment: Message;
+  metadata: ToolCallMetadata | undefined;
+  childMessages: Message[];
+  isContainingTurnActive: boolean;
+}) {
+  const { t } = useTranslation();
+  const matched = useMatchedSubagentState({ comment, metadata, isContainingTurnActive });
+  const clockNow = useAgentClock(isAgentLive(matched.state));
+  const now = isAgentLive(matched.state) ? clockNow : Date.now();
+  const resultText = resolveRowResult(matched.storedRun, matched.task, matched.syntheticRun);
+  const latestStep = useAgentLatestStep(
+    comment.session_id,
+    matched.effectiveRun.tool_call_id,
+    comment.id,
+    matched.state === "running",
   );
+  const title = resolveRowTitle(matched.storedRun, matched.task, comment, t("task:subagent"));
+  const middle = agentRowMiddleText(matched.state, latestStep, firstResultLine(resultText), t);
+  const durationMs = resolveRowDuration({
+    effectiveRun: matched.effectiveRun,
+    storedRun: matched.storedRun,
+    workload: matched.workload,
+    state: matched.state,
+    now,
+  });
+  return {
+    state: matched.state,
+    title,
+    middle,
+    durationText: formatAgentDuration(durationMs, t),
+    hasDetails: Boolean(
+      matched.task?.prompt ||
+      resultText ||
+      childMessages.length > 0 ||
+      matched.storedRun?.has_details ||
+      matched.syntheticRun.has_details,
+    ),
+  };
 }
 
-function SubagentCardFooter({
-  isActive,
-  isExpanded,
-  resultSummary,
-  subagentTask,
-  childCount,
+function RowContent({
+  state,
+  title,
+  middle,
+  durationText,
+  openable,
 }: {
-  isActive: boolean;
-  isExpanded: boolean;
-  resultSummary: string;
-  subagentTask: SubagentTaskPayload | undefined;
-  childCount: number;
+  state: AgentState;
+  title: string;
+  middle: string;
+  durationText: string | undefined;
+  openable: boolean;
 }) {
-  const showResultSummary = !isActive && !isExpanded && resultSummary.length > 0;
-  const showMetadata = !isActive || (subagentTask?.resume_count ?? 0) > 0;
   return (
     <>
-      {showResultSummary && (
-        <p
-          data-testid="subagent-result-summary"
-          title={resultSummary}
-          className="ml-2 pl-4 text-xs text-foreground/80 truncate"
+      <AgentStateIcon state={state} />
+      <span
+        data-testid="subagent-row-title"
+        className="min-w-0 max-w-[50%] shrink-0 truncate text-foreground"
+      >
+        {title}
+      </span>
+      <span
+        data-testid="subagent-row-step"
+        className="min-w-0 flex-1 truncate text-muted-foreground"
+      >
+        {middle}
+      </span>
+      {durationText && (
+        <span
+          data-testid="subagent-row-duration"
+          className="shrink-0 tabular-nums text-muted-foreground"
         >
-          {resultSummary}
-        </p>
+          {durationText}
+        </span>
       )}
-      {showMetadata && <SubagentMetaRow subagentTask={subagentTask} childCount={childCount} />}
+      {openable && (
+        <IconChevronRight
+          aria-hidden="true"
+          size={14}
+          data-testid="subagent-row-chevron"
+          className="shrink-0 text-muted-foreground"
+        />
+      )}
     </>
   );
 }
@@ -417,56 +299,63 @@ export const ToolSubagentMessage = memo(function ToolSubagentMessage({
   comment,
   childMessages,
   isContainingTurnActive = false,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  worktreePath,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  onOpenFile,
-  renderChild,
 }: ToolSubagentMessageProps) {
   const { t } = useTranslation();
   const metadata = comment.metadata as ToolCallMetadata | undefined;
-  const childCount = childMessages.length;
-  const { subagentTask, isActive, resultText, prompt, hasExpandableContent } =
-    deriveSubagentDisplay(metadata, childCount, isContainingTurnActive);
-  const isCopilotSubagent = subagentTask?.provider === "copilot";
-  const resultSummary = firstResultLine(resultText);
-  const description = subagentTask?.description || comment.content || t("task:subagent");
-  const subagentType = subagentTask?.subagent_type || t("common:task");
+  const row = useSubagentRowState({
+    comment,
+    metadata,
+    childMessages,
+    isContainingTurnActive,
+  });
+  const openAgent = useOpenAgent();
+  const stateLabel = t(agentStateLabelKey(row.state));
+  const titleAttr = row.middle ? `${row.title}: ${row.middle}` : row.title;
+  const rowClass = cn(
+    "-mx-2 flex h-7 w-[calc(100%+1rem)] min-w-0 items-center gap-2.5 overflow-hidden whitespace-nowrap rounded px-2 text-left text-xs max-md:min-h-11 [@media(pointer:coarse)]:min-h-11",
+    row.hasDetails &&
+      "cursor-pointer transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+  );
+  const content = (
+    <RowContent
+      state={row.state}
+      title={row.title}
+      middle={row.middle}
+      durationText={row.durationText}
+      openable={row.hasDetails}
+    />
+  );
 
-  const [open, handleToggle] = useActivityDisclosure("agent", comment.id);
-  const isExpanded = hasExpandableContent && open;
-  const child = childMessages.findLast((m) => m.type?.startsWith("tool_"));
-  const action = useActivityLabel(child);
+  if (!row.hasDetails) {
+    return (
+      <div data-testid="subagent-row" data-state={row.state} title={titleAttr} className={rowClass}>
+        {content}
+      </div>
+    );
+  }
+
+  const callId = metadata?.tool_call_id ?? comment.id;
+  const ariaLabel = `${t("task:agentOpen")}, ${row.title}, ${stateLabel}`;
   return (
-    <div className="w-full" data-testid="subagent-card">
-      <SubagentHeader
-        isExpanded={isExpanded}
-        subagentType={subagentType}
-        name={isCopilotSubagent ? subagentTask?.name : undefined}
-        description={isActive && child ? description + " · " + action : description}
-        isActive={isActive}
-        status={metadata?.status}
-        payloadStatus={subagentTask?.status}
-        childCount={childCount}
-        hasExpandableContent={hasExpandableContent}
-        onToggle={handleToggle}
-      />
-      <SubagentCardFooter
-        isActive={isActive}
-        isExpanded={isExpanded}
-        resultSummary={resultSummary}
-        subagentTask={subagentTask}
-        childCount={childCount}
-      />
-      <CompactHistory.Provider value={true}>
-        <SubagentContent
-          isExpanded={isExpanded}
-          childMessages={childMessages}
-          prompt={prompt}
-          resultText={resultText}
-          renderChild={renderChild}
-        />
-      </CompactHistory.Provider>
-    </div>
+    <button
+      type="button"
+      data-testid="subagent-row"
+      data-state={row.state}
+      title={titleAttr}
+      aria-label={ariaLabel}
+      className={rowClass}
+      onClick={(event) =>
+        openAgent(
+          {
+            sessionId: comment.session_id,
+            callId,
+            title: row.title,
+          },
+          event.currentTarget,
+        )
+      }
+    >
+      {content}
+    </button>
   );
 }, arePropsEqual);

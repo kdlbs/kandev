@@ -129,6 +129,8 @@ tracks the correction from issue #5329 separately.
   images, then choice images), with a counter and without wrapping. Closing shall
   return focus to the thumbnail of the image that was showing.
 
+- **AC-TASKS-QUESTION-IMAGES-003.7:** On phones, expanded question images shall group Fit, Actual size and Close in one control bar. Image description, gallery position and navigation shall remain available without a second toolbar. Closing shall return to the same unanswered question and draft.
+
 ### REQ-TASKS-QUESTION-IMAGES-004: Durable references and lifecycle compatibility
 
 **Intent:** Recover the question and its associations without changing ownership.

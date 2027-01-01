@@ -2,10 +2,17 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeLocalStorageMock } from "@/hooks/local-storage-mock.test-helpers";
-import type { Agent, AgentDiscovery } from "@/lib/types/http";
+import type { Agent, AgentDiscovery, HostSetup, LoginCommand } from "@/lib/types/http";
 import { InstalledAgentCard } from "./installed-agent-card";
+import { AgentProfileAddLine } from "./installed-agent-card-actions";
+
+const menuMock = vi.hoisted(() => ({
+  onCloseAutoFocus: undefined as ((event: Event) => void) | undefined,
+}));
 
 const STORAGE_KEY = "kandev:agents:collapsedBlocks:v1";
+const EXPAND_CLAUDE_LABEL = "Expand Claude Code profiles";
+const THREE_PROFILES = "3 profiles";
 
 const localStorageMock = makeLocalStorageMock();
 vi.stubGlobal("localStorage", localStorageMock);
@@ -13,6 +20,12 @@ Object.defineProperty(window, "localStorage", { value: localStorageMock, configu
 
 // Chrome around the collapse behavior: dialogs, runtime-update control, and
 // identity chrome are all irrelevant to the body visibility + header count.
+vi.mock("@kandev/ui/tooltip", () => ({
+  Tooltip: ({ children }: { children?: import("react").ReactNode }) => <>{children}</>,
+  TooltipTrigger: ({ children }: { children?: import("react").ReactNode }) => <>{children}</>,
+  TooltipContent: () => null,
+}));
+
 vi.mock("@/components/agent-logo", () => ({
   AgentLogo: () => <span data-testid="agent-logo" />,
 }));
@@ -30,6 +43,43 @@ vi.mock("@/components/settings/host-shell-dialog", () => ({
 }));
 vi.mock("@/components/routing/app-link", () => ({
   default: ({ children, ...props }: { children?: ReactNode }) => <a {...props}>{children}</a>,
+}));
+vi.mock("@kandev/ui/dropdown-menu", () => ({
+  DropdownMenu: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  DropdownMenuTrigger: ({ children }: { children?: ReactNode }) => <>{children}</>,
+  DropdownMenuContent: ({
+    children,
+    onCloseAutoFocus,
+  }: {
+    children?: ReactNode;
+    onCloseAutoFocus?: (event: Event) => void;
+  }) => {
+    menuMock.onCloseAutoFocus = onCloseAutoFocus;
+    return <div>{children}</div>;
+  },
+  DropdownMenuItem: ({
+    children,
+    onSelect,
+    disabled,
+    "data-testid": testId,
+  }: {
+    children?: ReactNode;
+    onSelect?: () => void;
+    disabled?: boolean;
+    "data-testid"?: string;
+  }) => (
+    <button
+      type="button"
+      disabled={disabled}
+      data-testid={testId}
+      onClick={() => {
+        onSelect?.();
+        menuMock.onCloseAutoFocus?.({ preventDefault: () => undefined } as Event);
+      }}
+    >
+      {children}
+    </button>
+  ),
 }));
 
 const DISPLAY_NAME = "Claude Code";
@@ -73,23 +123,11 @@ function renderCard(profileCount: number) {
   );
 }
 
-function renderSetupCard(savedAgent?: Agent) {
-  return render(
-    <InstalledAgentCard
-      agent={makeDiscovery("mock-agent")}
-      savedAgent={savedAgent}
-      displayName="Mock Agent"
-    >
-      <div data-testid="profiles-body">profiles</div>
-    </InstalledAgentCard>,
-  );
-}
-
 const toggle = () => screen.getByTestId("collapse-agent-claude");
 const toggleAriaLabel = () => toggle().getAttribute("aria-label");
 const toggleAriaExpanded = () => toggle().getAttribute("aria-expanded");
 const body = () => screen.queryByTestId("profiles-body");
-const headerCount = () => screen.queryByTestId("collapsed-count-claude");
+const headerCount = () => screen.queryByTestId("profile-count-claude");
 
 /** Radix Presence unmounts closed content after the exit animation; in a DOM
  *  test environment either the element is detached or it carries `hidden`.
@@ -121,10 +159,10 @@ describe("InstalledAgentCard collapse", () => {
     fireEvent.click(toggle());
 
     await waitFor(() => expectBodyNotVisible());
-    expect(headerCount()?.textContent).toContain("3 profiles");
+    expect(headerCount()?.textContent).toContain(THREE_PROFILES);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(JSON.stringify({ claude: true }));
     expect(toggleAriaExpanded()).toBe("false");
-    expect(toggleAriaLabel()).toBe("Expand Claude Code profiles");
+    expect(toggleAriaLabel()).toBe(EXPAND_CLAUDE_LABEL);
   });
 
   it("mounts collapsed when a collapsed entry is stored and shows the count", async () => {
@@ -132,11 +170,11 @@ describe("InstalledAgentCard collapse", () => {
     renderCard(3);
 
     await waitFor(() => expectBodyNotVisible());
-    expect(headerCount()?.textContent).toContain("3 profiles");
+    expect(headerCount()?.textContent).toContain(THREE_PROFILES);
     expect(toggleAriaExpanded()).toBe("false");
   });
 
-  it("expanding restores the body and removes the count from the header", async () => {
+  it("expanding restores the body and keeps the profile count visible", async () => {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ claude: true }));
     renderCard(3);
 
@@ -144,7 +182,7 @@ describe("InstalledAgentCard collapse", () => {
     fireEvent.click(toggle());
 
     await waitFor(() => expect(body()?.hidden).toBe(false));
-    expect(headerCount()).toBeNull();
+    expect(headerCount()?.textContent).toContain(THREE_PROFILES);
     expect(toggleAriaExpanded()).toBe("true");
   });
 
@@ -204,7 +242,7 @@ describe("InstalledAgentCard collapse", () => {
     try {
       expect(() => fireEvent.click(toggle())).not.toThrow();
       await waitFor(() => expect(body()?.hidden).toBe(false));
-      expect(headerCount()).toBeNull();
+      expect(headerCount()?.textContent).toContain(THREE_PROFILES);
       expect(toggleAriaExpanded()).toBe("true");
     } finally {
       localStorageMock.setItem = original;
@@ -218,7 +256,7 @@ describe("InstalledAgentCard runtime details", () => {
     cleanup();
   });
 
-  it("reveals the detected version from the header while profiles are collapsed", () => {
+  it("reveals the detected version from the agent row while profiles are collapsed", () => {
     render(
       <InstalledAgentCard
         agent={{ ...makeDiscovery("claude"), cli_version: "2.1.220" }}
@@ -231,10 +269,7 @@ describe("InstalledAgentCard runtime details", () => {
 
     fireEvent.click(toggle());
     expect(screen.queryByTestId("cli-version-claude")).toBeNull();
-    const info = screen.getByRole("button", { name: "Claude Code runtime details" });
-    expect(info.getAttribute("aria-expanded")).toBe("false");
-
-    fireEvent.click(info);
+    fireEvent.click(screen.getByTestId("agent-runtime-info-claude"));
 
     expect(screen.getByRole("dialog", { name: "Claude Code runtime details" })).toBeTruthy();
     expect(screen.getByTestId("cli-version-claude").textContent).toBe("2.1.220");
@@ -252,7 +287,7 @@ describe("InstalledAgentCard runtime details", () => {
       </InstalledAgentCard>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Claude Code runtime details" }));
+    fireEvent.click(screen.getByTestId("agent-runtime-info-claude"));
     expect(screen.getByTestId("cli-version-claude").textContent).toBe(
       "Unknown version (command timed out after 5s)",
     );
@@ -269,20 +304,28 @@ describe("InstalledAgentCard runtime details", () => {
       </InstalledAgentCard>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Gemini runtime details" }));
+    fireEvent.click(screen.getByTestId("agent-runtime-info-gemini"));
     expect(screen.getByTestId("session-runtime-gemini").textContent).toContain("Unknown runtime");
     expect(screen.queryByTestId("cli-version-gemini")).toBeNull();
     expect(screen.queryByTestId("agent-diagnostics-gemini")).toBeNull();
   });
 });
 
-describe("InstalledAgentCard setup links", () => {
+describe("AgentProfileAddLine setup links", () => {
   afterEach(() => {
     cleanup();
   });
 
   it("uses the base setup route when no agent record exists", () => {
-    renderSetupCard();
+    render(
+      <AgentProfileAddLine
+        agentName="mock-agent"
+        configured={false}
+        hasAgentRecord={false}
+        agentHref="/settings/agents/mock-agent"
+        disabled={false}
+      />,
+    );
 
     expect(screen.getByTestId("setup-profile-mock-agent").getAttribute("href")).toBe(
       "/settings/agents/mock-agent",
@@ -290,28 +333,156 @@ describe("InstalledAgentCard setup links", () => {
   });
 
   it("uses create mode when a saved agent has no profiles", () => {
-    renderSetupCard(makeSavedAgent("mock-agent", 0));
+    render(
+      <AgentProfileAddLine
+        agentName="mock-agent"
+        configured={false}
+        hasAgentRecord
+        agentHref="/settings/agents/mock-agent"
+        disabled={false}
+      />,
+    );
 
     expect(screen.getByTestId("setup-profile-mock-agent").getAttribute("href")).toBe(
       "/settings/agents/mock-agent?mode=create",
     );
   });
 
+  it("shows New profile in create mode once profiles exist", () => {
+    render(
+      <AgentProfileAddLine
+        agentName="mock-agent"
+        configured
+        hasAgentRecord
+        agentHref="/settings/agents/mock-agent"
+        disabled={false}
+      />,
+    );
+
+    expect(screen.getByTestId("new-profile-mock-agent").getAttribute("href")).toBe(
+      "/settings/agents/mock-agent?mode=create",
+    );
+  });
+
   it("shows a disabled setup action when native Codex is feature-gated off", () => {
     render(
-      <InstalledAgentCard
-        agent={makeDiscovery("codex-app-server")}
-        savedAgent={makeSavedAgent("codex-app-server", 0)}
-        displayName="Codex app server"
-        profileCreationDisabled
-      >
-        <div data-testid="profiles-body">profiles</div>
-      </InstalledAgentCard>,
+      <AgentProfileAddLine
+        agentName="codex-app-server"
+        configured={false}
+        hasAgentRecord
+        agentHref="/settings/agents/codex-app-server"
+        disabled
+      />,
     );
 
     expect(
       (screen.getByTestId("profile-unavailable-codex-app-server") as HTMLButtonElement).disabled,
     ).toBe(true);
     expect(screen.queryByTestId("setup-profile-codex-app-server")).toBeNull();
+  });
+});
+
+describe("InstalledAgentCard host setup actions", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("shows one Sign in button and no setup strip for an agent that needs sign-in", () => {
+    const hostSetup: HostSetup = {
+      state: "sign_in_required",
+      reason_code: "not_signed_in",
+      scope: "kandev_server",
+      runtime_revision: "runtime-1",
+    };
+    render(
+      <InstalledAgentCard
+        agent={makeDiscovery("claude-acp")}
+        savedAgent={undefined}
+        displayName="Claude Code"
+        hostSetup={hostSetup}
+        loginCommand={{ cmd: ["claude"] } as LoginCommand}
+        canManage
+        onCheckHostSetup={vi.fn(async () => {})}
+      >
+        <div />
+      </InstalledAgentCard>,
+    );
+
+    expect(screen.getByTestId("host-setup-sign-in-claude-acp").textContent).toBe("Sign in");
+    expect(screen.queryByTestId("host-setup-status-claude-acp")).toBeNull();
+    expect(screen.queryByTestId("auth-icon-claude-acp")).toBeNull();
+  });
+
+  it("drops the MCP and Configured badges from the header", () => {
+    render(
+      <InstalledAgentCard
+        agent={{ ...makeDiscovery("claude"), supports_mcp: true }}
+        savedAgent={makeSavedAgent("claude", 2)}
+        displayName={DISPLAY_NAME}
+      >
+        <div />
+      </InstalledAgentCard>,
+    );
+
+    const header = screen.getByTestId("agent-card-header-claude");
+    expect(header.textContent).not.toContain("MCP");
+    expect(header.textContent).not.toContain("Configured");
+    expect(screen.getByTestId("profile-count-claude").textContent).toBe("2 profiles");
+  });
+
+  it("names the unverified reason and offers no sign-in control for an unverified Claude", () => {
+    const hostSetup: HostSetup = {
+      state: "unverified",
+      reason_code: "probe_pending",
+      scope: "kandev_server",
+      runtime_revision: "runtime-1",
+      checked_at: "2026-11-01T00:00:00.000Z",
+    };
+    render(
+      <InstalledAgentCard
+        agent={makeDiscovery("claude-acp")}
+        savedAgent={undefined}
+        displayName="Claude Code"
+        capabilityStatus="auth_required"
+        hostSetup={hostSetup}
+        loginCommand={{ cmd: ["claude"] } as LoginCommand}
+        canManage={false}
+        onCheckHostSetup={vi.fn(async () => {})}
+      >
+        <div />
+      </InstalledAgentCard>,
+    );
+
+    expect(screen.queryByTestId("auth-icon-claude-acp")).toBeNull();
+    expect(screen.queryByTestId("host-setup-status-claude-acp")).toBeNull();
+    expect(screen.queryByTestId("host-setup-sign-in-claude-acp")).toBeNull();
+    expect(screen.getByTestId("agent-readiness-reason").textContent).toBe(
+      "Unable to verify sign-in",
+    );
+  });
+
+  it.each([
+    ["failed", null],
+    ["checking", true],
+  ] as const)("offers no second retry while a check is %s", (status, disabled) => {
+    render(
+      <InstalledAgentCard
+        agent={makeDiscovery("claude-acp")}
+        savedAgent={undefined}
+        displayName="Claude Code"
+        hostSetup={{ state: "sign_in_required" } as HostSetup}
+        setupCheck={{ status }}
+        canManage
+        onCheckHostSetup={vi.fn(async () => {})}
+      >
+        <div />
+      </InstalledAgentCard>,
+    );
+
+    const inline = screen.queryByTestId("agent-check-sign-in-claude-acp");
+    expect(inline && (inline as HTMLButtonElement).disabled).toBe(disabled);
+    expect(screen.queryAllByTestId("host-setup-check-claude-acp")).toHaveLength(
+      status === "failed" ? 1 : 0,
+    );
   });
 });

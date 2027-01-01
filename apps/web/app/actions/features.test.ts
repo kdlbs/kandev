@@ -43,16 +43,24 @@ describe("getFeatureFlagsAction", () => {
     await expect(getFeatureFlagsAction()).resolves.toEqual(flagsWith(true));
   });
 
-  it("fails closed for missing and non-boolean backend values", async () => {
+  it("keeps declared defaults for missing and non-boolean backend values except shipped-on flags", async () => {
     fetchSpy.mockResolvedValueOnce(jsonResponse({ office: "true", appStatusBar: true }));
 
-    await expect(getFeatureFlagsAction()).resolves.toEqual(flagsWith(false));
+    await expect(getFeatureFlagsAction()).resolves.toEqual({
+      ...flagsWith(false),
+      dynamicAgentRouting: true,
+      usageHistory: true,
+    });
   });
 
-  it("falls back to all-off defaults when the backend is unavailable", async () => {
+  it("falls back to shipped defaults when the backend is unavailable", async () => {
     fetchSpy.mockResolvedValueOnce(new Response("nope", { status: 503 }));
 
-    await expect(getFeatureFlagsAction()).resolves.toEqual(flagsWith(false));
+    await expect(getFeatureFlagsAction()).resolves.toEqual({
+      ...flagsWith(false),
+      dynamicAgentRouting: true,
+      usageHistory: true,
+    });
   });
 });
 

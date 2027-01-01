@@ -26,7 +26,7 @@ const workspaceOverviewTasksRoutePattern = "/api/v1/workspaces/:id/overview/task
 
 func workspaceOverviewRouteFixture(
 	t *testing.T,
-	integratedControl bool,
+	coordinatorEnabled bool,
 	authSvc *auth.Service,
 ) (*gin.Engine, *service.Service, *bootStateTestHarness) {
 	t.Helper()
@@ -46,7 +46,7 @@ func workspaceOverviewRouteFixture(
 		taskRepo: harness.taskRepo,
 		services: services,
 		authSvc:  authSvc,
-		features: config.FeaturesConfig{IntegratedControl: integratedControl},
+		features: config.FeaturesConfig{Coordinator: coordinatorEnabled},
 		log:      log,
 	}, nil, nil)
 	return router, harness.taskSvc, &harness
@@ -54,9 +54,9 @@ func workspaceOverviewRouteFixture(
 
 // @covers AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.1
 // @covers AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.6
-func TestWorkspaceOverviewRoutesIgnoreIntegratedControl(t *testing.T) {
-	for _, integratedControl := range []bool{false, true} {
-		router, taskSvc, _ := workspaceOverviewRouteFixture(t, integratedControl, nil)
+func TestWorkspaceOverviewRoutesIgnoreCoordinatorLevel(t *testing.T) {
+	for _, coordinatorEnabled := range []bool{false, true} {
+		router, taskSvc, _ := workspaceOverviewRouteFixture(t, coordinatorEnabled, nil)
 		require.True(t, hasRoute(router.Routes(), http.MethodGet, workspaceOverviewCountsRoute))
 		require.True(t, hasRoute(router.Routes(), http.MethodGet, workspaceOverviewTasksRoutePattern))
 		seedOwnedWorkspace(t, taskSvc, userstore.DefaultUserID)

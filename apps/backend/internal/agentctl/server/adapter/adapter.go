@@ -180,6 +180,12 @@ type SessionModelStateProvider interface {
 	GetSessionModelState() *streams.SessionModelState
 }
 
+// SessionTitleSetter is an optional interface implemented by adapters whose
+// agent advertises session/set_title support.
+type SessionTitleSetter interface {
+	SetSessionTitle(ctx context.Context, sessionID, title string) (string, error)
+}
+
 // AuthenticatableAdapter is an optional interface implemented by adapters that
 // support ACP authentication (session/authenticate).
 type AuthenticatableAdapter interface {
@@ -336,6 +342,24 @@ type AgentAdapter interface {
 	// stdin closes, so their config sets this true to force an immediate
 	// process-group kill instead of waiting on a graceful stdin close.
 	RequiresProcessKill() bool
+}
+
+// NativeInterruptConfirmer reports when Cancel directly confirmed an
+// interruption through a provider-native control surface.
+type NativeInterruptConfirmer interface {
+	CancelWithEvidence(ctx context.Context) (nativeInterruptionConfirmed bool, err error)
+}
+
+// BackgroundRequestBlocker refuses later requests from the background subagents
+// that are running now, until the next prompt.
+type BackgroundRequestBlocker interface {
+	BlockBackgroundRequests()
+}
+
+// ProviderTurnEndEvidenceReporter reports whether this adapter can emit
+// explicit, normalized terminal evidence for an agent-started turn.
+type ProviderTurnEndEvidenceReporter interface {
+	SupportsProviderTurnEndEvidence() bool
 }
 
 // MCPAttachmentEventPublisher routes best-effort attachment diagnostics through
@@ -523,28 +547,6 @@ func (c *Config) ToSharedConfig() *shared.Config {
 		CopilotNativeSessionEvents: c.CopilotNativeSessionEvents,
 		SessionNotices:             c.SessionNotices,
 	}
-}
-
-// SteerablePrompter is implemented by an adapter that can deliver a prompt into
-// a turn that is still generating, instead of holding it until the turn ends.
-//
-// It is an optional interface rather than a method on AgentAdapter so transports
-// that cannot steer need no change — the same shape the process manager uses for
-// RequiresProcessKill. Callers must type-assert and must also check
-// SupportsSteering(), which reflects the connected agent's negotiated
-// advertisement and is therefore only known after initialize.
-//
-// Delivery is opportunistic: whether the agent folds the prompt into the running
-// turn or runs it as the next turn is the agent's decision and is not advertised
-// over the protocol. See docs/specs/platform/requirements/mid-turn-steering.md.
-type SteerablePrompter interface {
-	SupportsSteering() bool
-	PromptSteer(
-		ctx context.Context,
-		message string,
-		attachments []v1.MessageAttachment,
-		promptGeneration uint64,
-	) error
 }
 
 // PromptAdmitter lets an adapter complete prompt admission before agentctl

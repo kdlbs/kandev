@@ -1,4 +1,5 @@
 import type { VisibleRow } from "@/hooks/use-tree";
+import type { ChangesIgnoredItem } from "./changes-ignored-model";
 import type { ChangedFile } from "./changes-panel-helpers";
 
 export type ChangesTreeFile = { path: string };
@@ -9,6 +10,8 @@ export type ChangesTreeNode<TFile extends ChangesTreeFile = ChangedFile> = {
   isDir: boolean;
   children?: ChangesTreeNode<TFile>[];
   file?: TFile;
+  /** Set on entries Git ignores. */
+  ignored?: ChangesIgnoredItem;
 };
 
 /**
@@ -105,8 +108,10 @@ export function flattenChangesTree<TFile extends ChangesTreeFile>(
     while (
       effective.isDir &&
       !isCollapsed(effective.path) &&
+      !effective.ignored &&
       effective.children?.length === 1 &&
-      effective.children[0].isDir
+      effective.children[0].isDir &&
+      !effective.children[0].ignored
     ) {
       effective = effective.children[0];
       displayName = `${displayName}/${effective.name}`;

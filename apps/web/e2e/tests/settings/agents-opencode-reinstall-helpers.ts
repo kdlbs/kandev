@@ -196,14 +196,15 @@ export async function installOpenCodeReinstallFixture(
     installRequests += 1;
     const failed = options.failFirstAttempt && installRequests === 1;
     installed = !failed;
+    const startedAt = new Date(Date.parse(FIXTURE_TIME) + installRequests * 1000).toISOString();
     const job = {
       job_id: `e2e-opencode-install-${installRequests}`,
       agent_name: OPENCODE_AGENT_NAME,
       status: failed ? "failed" : "succeeded",
       output: failed ? "npm ERR! EAI_AGAIN registry.npmjs.org" : "Installed @opencode/cli@2.3.2",
       ...(failed ? { error: "Temporary registry failure" } : {}),
-      started_at: FIXTURE_TIME,
-      finished_at: "2026-11-26T00:00:01Z",
+      started_at: startedAt,
+      finished_at: new Date(Date.parse(startedAt) + 1000).toISOString(),
     };
     await route.fulfill({
       status: 200,

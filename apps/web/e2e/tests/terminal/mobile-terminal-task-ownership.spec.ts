@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, type Page } from "@playwright/test";
 import { test } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
@@ -27,7 +28,7 @@ async function openMobileTerminal(page: Page, taskID: string): Promise<SessionPa
 
 /** Switches tasks through the phone task picker without reloading the SPA. */
 async function switchMobileTask(page: Page, taskID: string): Promise<SessionPage> {
-  await page.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(page);
   const picker = page.getByRole("dialog", { name: "Tasks", exact: true });
   await picker.locator(`[data-task-row-id="${taskID}"]`).tap();
   await expect(page).toHaveURL(new RegExp(`/t/${taskID}`));

@@ -68,6 +68,8 @@ export async function seedCopilotInterruptionTask(
       auto_fallback: false,
       env_vars: [
         { key: "E2E_MOCK_AGENT_ACP_TRACE_FILE", value: tracePath },
+        // The interrupted question is replayed by session/load before the next prompt.
+        { key: "E2E_MOCK_AGENT_LOAD_ONLY", value: "true" },
         { key: "E2E_MOCK_COPILOT_INTERRUPTION", value: "true" },
       ],
     },

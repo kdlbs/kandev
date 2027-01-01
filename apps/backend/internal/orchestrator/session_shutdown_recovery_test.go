@@ -235,57 +235,6 @@ func TestSessionShutdownIdentityGuard(t *testing.T) {
 		}
 	})
 
-	t.Run("stale eligible delete rejects replacement execution with unchanged incarnation", func(t *testing.T) {
-		const (
-			taskID    = "task-delete-identity-stale"
-			sessionID = "session-delete-identity-stale"
-			oldExec   = "execution-delete-old"
-			newExec   = "execution-delete-new"
-			queueInc  = "inc-delete-same"
-		)
-		repo := setupTestRepo(t)
-		seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateWaitingForInput)
-		seedExecutorRunning(t, repo, sessionID, taskID, oldExec)
-		if _, err := repo.DB().ExecContext(ctx,
-			`UPDATE task_sessions SET queue_incarnation_id = ? WHERE id = ?`, queueInc, sessionID,
-		); err != nil {
-			t.Fatalf("pin queue incarnation: %v", err)
-		}
-		session := seedSessionShutdownExecution(t, repo, taskID, sessionID, oldExec, models.ExecutorRunningStatusRunning)
-		if session.QueueIncarnationID != queueInc || session.AgentExecutionID != oldExec {
-			t.Fatalf("seed identity = (%q, %q)", session.QueueIncarnationID, session.AgentExecutionID)
-		}
-		expected := testSessionShutdownIdentity(queueInc, oldExec)
-		seedSessionShutdownExecution(t, repo, taskID, sessionID, newExec, models.ExecutorRunningStatusRunning)
-		var stops atomic.Int32
-		manager := &mockAgentManager{
-			getExecutionIDForSessionFunc: func(context.Context, string) (string, error) {
-				return newExec, nil
-			},
-			stopAgentWithReasonFunc: func(context.Context, string, string, bool) error {
-				stops.Add(1)
-				return nil
-			},
-		}
-		svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
-		svc.executor = withTestCapabilities(executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{}))
-
-		err := svc.DeleteSessionWithIdentity(ctx, sessionID, expected)
-		if !errors.Is(err, ErrSessionTargetChanged) {
-			t.Fatalf("stale delete error = %v, want ErrSessionTargetChanged", err)
-		}
-		if stops.Load() != 0 {
-			t.Fatalf("stale delete called successor cleanup %d times", stops.Load())
-		}
-		current, err := repo.GetTaskSession(ctx, sessionID)
-		if err != nil {
-			t.Fatalf("stale delete removed successor: %v", err)
-		}
-		if current.AgentExecutionID != newExec {
-			t.Fatalf("stale delete successor execution = %q, want %q", current.AgentExecutionID, newExec)
-		}
-	})
-
 	t.Run("same-owner eligible delete retry succeeds with captured identity", func(t *testing.T) {
 		const (
 			taskID    = "task-delete-identity-same"

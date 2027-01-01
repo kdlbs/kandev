@@ -110,5 +110,21 @@
   "selectedWorkspaceCount_other": "{{count}} selecionados",
   "unavailableWorkspaceCount_one": "Espaço de trabalho indisponível: {{count}}",
   "unavailableWorkspaceCount_other": "Espaços de trabalho indisponíveis: {{count}}",
-  "workspaceUnavailable": "Espaço indisponível"
+  "workspaceUnavailable": "Espaço indisponível",
+  "ssoTitle": "Início de sessão único",
+  "ssoEligible": "Associe esta conta ao fornecedor de identidade da sua equipa.",
+  "ssoConnected": "Associada",
+  "ssoConnectedHelp": "Inicie sessão novamente com SSO para atualizar o acesso gerido. O início de sessão por palavra-passe nunca prolonga o acesso gerido.",
+  "ssoRefreshAccess": "Iniciar sessão com SSO",
+  "ssoConnect": "Associar",
+  "ssoConfirmPassword": "Confirmar palavra-passe local",
+  "ssoContinue": "Continuar para o fornecedor",
+  "ssoConnectHelp": "Uma associação bem-sucedida mantém esta conta e sessão. É necessário um novo início de sessão SSO para receber acesso gerido.",
+  "ssoCancelHandoff": "Cancelar associação pendente",
+  "ssoCancelHandoffFailed": "Não foi possível cancelar a associação pendente. Tente novamente.",
+  "ssoOutcomeConnected": "Associada. Inicie sessão novamente com SSO para atualizar o acesso gerido.",
+  "ssoOutcomeCancelled": "Associação cancelada. Não foram feitas alterações à conta.",
+  "ssoOutcomeDenied": "A associação não foi aprovada. Verifique a palavra-passe e a conta do fornecedor.",
+  "ssoOutcomeUnavailable": "O fornecedor não está disponível. O seu início de sessão atual não foi alterado. Tente novamente ou use a sua palavra-passe local.",
+  "ssoOutcomeInvalid": "A tentativa de associação expirou ou já foi utilizada. Comece novamente."
 }

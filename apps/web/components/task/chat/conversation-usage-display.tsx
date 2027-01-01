@@ -2,19 +2,33 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { IconChartBar, IconX } from "@tabler/icons-react";
+import { IconChartBar, IconChevronDown, IconChevronUp } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
-import { DrawerClose } from "@kandev/ui/drawer";
 import { MobilePickerSheet } from "@/components/task/mobile/mobile-picker-sheet";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useConversationUsage } from "@/hooks/domains/session/use-conversation-usage";
-import type { UsageResponse, UsageTokenBreakdown, UsageTurn } from "@/lib/types/conversation-usage";
+import { useWorkflowUsage } from "@/hooks/domains/session/use-workflow-usage";
+import { UsageTabs } from "@/components/task/usage/usage-tabs";
 import {
+  ConversationTokenMix,
+  ConversationTurnChart,
+  ConversationUsageTiles,
+} from "@/components/task/usage/conversation-usage-charts";
+import {
+  UsageTurnDetails,
+  UsageUnavailable,
+  type ConversationUsage,
+} from "@/components/task/usage/conversation-usage-details";
+import { UsageColorDot } from "@/components/task/usage/workflow-usage-steps";
+import { USAGE_LINK_CLASS } from "@/components/task/usage/workflow-usage-summary";
+import type { UsageTurn } from "@/lib/types/conversation-usage";
+import {
+  formatUsageAmount,
   formatUsageCost,
-  formatUsageTokens,
+  sessionUsageCost,
   usageDetailForTurn,
 } from "@/lib/utils/conversation-usage";
 
@@ -26,89 +40,13 @@ type ConversationUsageDisplayProps = {
   subscriptionBilling?: boolean;
 };
 
-function UsageValue({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 text-sm">
-      <span className="min-w-0 truncate text-muted-foreground">{label}</span>
-      <span className="shrink-0 font-medium tabular-nums">{formatUsageTokens(value)}</span>
-    </div>
-  );
-}
-
-function UsageUnavailable() {
-  const { t } = useTranslation();
-  return (
-    <p className="text-sm text-muted-foreground">{t("task:conversationUsage.notAvailable")}</p>
-  );
-}
-
-function UsageResponseDetails({ response }: { response?: UsageResponse }) {
-  const { t } = useTranslation();
-  if (!response) {
-    return <UsageUnavailable />;
-  }
-  return (
-    <div className="space-y-1" data-testid="usage-last-response">
-      <UsageValue label={t("task:conversationUsage.input")} value={response.input_tokens} />
-      {response.cached_read_tokens !== undefined && (
-        <UsageValue
-          label={t("task:conversationUsage.cachedRead")}
-          value={response.cached_read_tokens}
-        />
-      )}
-      {response.reported_cache_write_tokens !== undefined && (
-        <UsageValue
-          label={t("task:conversationUsage.cachedWrite")}
-          value={response.reported_cache_write_tokens}
-        />
-      )}
-      {response.output_tokens !== undefined && (
-        <UsageValue label={t("task:conversationUsage.output")} value={response.output_tokens} />
-      )}
-      {response.reasoning_output_tokens !== undefined && (
-        <UsageValue
-          label={t("task:conversationUsage.reasoning")}
-          value={response.reasoning_output_tokens}
-        />
-      )}
-    </div>
-  );
-}
-
-function UsageBreakdown({ label, usage }: { label: string; usage: UsageTokenBreakdown }) {
-  const { t } = useTranslation();
-  return (
-    <section className="space-y-1">
-      <h3 className="text-xs font-semibold text-muted-foreground">{label}</h3>
-      <UsageValue label={t("task:conversationUsage.input")} value={usage.input_tokens} />
-      <UsageValue label={t("task:conversationUsage.cachedRead")} value={usage.cached_read_tokens} />
-      {usage.cached_write_tokens > 0 && (
-        <UsageValue
-          label={t("task:conversationUsage.cachedWrite")}
-          value={usage.cached_write_tokens}
-        />
-      )}
-      <UsageValue label={t("task:conversationUsage.output")} value={usage.output_tokens} />
-      {usage.thought_tokens > 0 && (
-        <UsageValue label={t("task:conversationUsage.reasoning")} value={usage.thought_tokens} />
-      )}
-      <UsageValue label={t("task:conversationUsage.totalTokens")} value={usage.total_tokens} />
-      {usage.overflow && (
-        <p className="text-xs text-muted-foreground">{t("task:conversationUsage.partial")}</p>
-      )}
-    </section>
-  );
-}
-
-type ConversationUsage = ReturnType<typeof useConversationUsage>;
-
-function useCostUnavailableLabel() {
-  const { t } = useTranslation();
-  return t("task:conversationUsage.costUnavailable");
-}
-
 function UsageLoadStatus({ usage }: { usage: ConversationUsage }) {
   const { t } = useTranslation();
+  const detailFailed = usage.detail?.error ?? false;
+  const retry = () => {
+    if (usage.error) void usage.refresh();
+    if (detailFailed && usage.latestTurn) void usage.loadTurnDetail(usage.latestTurn.turn_id);
+  };
   return (
     <>
       {usage.loading && !usage.totals && (
@@ -116,30 +54,10 @@ function UsageLoadStatus({ usage }: { usage: ConversationUsage }) {
           {t("task:conversationUsage.pending")}
         </p>
       )}
-      {usage.error && (
+      {(usage.error || detailFailed) && (
         <div role="alert" className="flex items-center justify-between gap-3">
           <p className="text-sm text-destructive">{t("task:conversationUsage.loadFailed")}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-11"
-            onClick={() => void usage.refresh()}
-          >
-            {t("task:conversationUsage.retry")}
-          </Button>
-        </div>
-      )}
-      {usage.detail?.error && (
-        <div role="alert" className="flex items-center justify-between gap-3">
-          <p className="text-sm text-destructive">{t("task:conversationUsage.loadFailed")}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-11"
-            onClick={() => usage.latestTurn && void usage.loadTurnDetail(usage.latestTurn.turn_id)}
-          >
+          <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={retry}>
             {t("task:conversationUsage.retry")}
           </Button>
         </div>
@@ -148,38 +66,33 @@ function UsageLoadStatus({ usage }: { usage: ConversationUsage }) {
   );
 }
 
+/** The last turn on one line. Nothing recorded reads as unavailable, never as zero. */
 function UsageTurnSummary({ turn }: { turn: UsageTurn | null }) {
   const { t } = useTranslation();
-  const costUnavailable = useCostUnavailableLabel();
-  if (!turn) {
-    return (
-      <section className="space-y-1" data-testid="usage-turn-summary">
-        <h3 className="text-xs font-semibold text-muted-foreground">
-          {t("task:conversationUsage.thisTurn")}
-        </h3>
-        <UsageUnavailable />
-      </section>
-    );
-  }
-  const turnCost = formatUsageCost(turn.total.cost_subcents);
-  const estimated = turn.cost_sources.includes("models_dev_list");
-  const costLabel = !turnCost
-    ? costUnavailable
-    : t(estimated ? "task:conversationUsage.estimatedCost" : "task:conversationUsage.recordedCost");
+  const recorded = turn !== null && turn.total.event_count !== 0;
+  const cost = formatUsageCost(turn?.total.cost_subcents);
   return (
-    <section className="space-y-1" data-testid="usage-turn-summary">
-      <h3 className="text-xs font-semibold text-muted-foreground">
-        {t("task:conversationUsage.thisTurn")}
-      </h3>
-      <UsageValue label={t("task:conversationUsage.totalTokens")} value={turn.total.total_tokens} />
-      <div className="flex items-baseline justify-between gap-3 text-sm">
-        <span className="text-muted-foreground">{costLabel}</span>
-        <span className="font-medium tabular-nums">
-          {turnCost ?? t("task:conversationUsage.notAvailable")}
-        </span>
+    <section data-testid="usage-turn-summary">
+      <div className="flex items-center gap-2 text-xs">
+        <UsageColorDot className="bg-primary" />
+        <h3 className="min-w-0 flex-1 truncate">{t("task:conversationUsage.lastTurn")}</h3>
+        {recorded ? (
+          <>
+            <span className="font-semibold tabular-nums">
+              {t("task:conversationUsage.tokenAmount", {
+                tokens: formatUsageAmount(turn.total.total_tokens),
+              })}
+            </span>
+            <span className={cost ? "font-semibold tabular-nums" : "text-muted-foreground"}>
+              {cost ?? t("task:conversationUsage.costUnavailable")}
+            </span>
+          </>
+        ) : (
+          <UsageUnavailable />
+        )}
       </div>
-      {turn.completeness !== "exact" && (
-        <p className="text-xs text-muted-foreground">
+      {turn && turn.completeness !== "exact" && (
+        <p className="pl-4.5 text-xs text-muted-foreground">
           {t(
             turn.completeness === "estimated"
               ? "task:conversationUsage.estimated"
@@ -191,145 +104,41 @@ function UsageTurnSummary({ turn }: { turn: UsageTurn | null }) {
   );
 }
 
-function UsageCostSources({ sources }: { sources: string[] }) {
+function UsageSessionTotals({ usage }: { usage: ConversationUsage }) {
   const { t } = useTranslation();
-  const costUnavailable = useCostUnavailableLabel();
-  const labelForSource = (source: string) => {
-    switch (source) {
-      case "models_dev_list":
-        return t("task:conversationUsage.estimatedCost");
-      case "provider_reported":
-        return t("task:conversationUsage.providerReportedCost");
-      default:
-        return costUnavailable;
-    }
-  };
-  return (
-    <section className="space-y-1">
-      <h3 className="text-xs font-semibold text-muted-foreground">
-        {t("task:conversationUsage.priceSource")}
-      </h3>
-      {sources.length > 0 ? (
-        <p className="text-sm">{sources.map(labelForSource).join(", ")}</p>
-      ) : (
-        <p className="text-sm text-muted-foreground">{costUnavailable}</p>
-      )}
-    </section>
-  );
-}
-
-function UsageTurnDetails({ usage, turn }: { usage: ConversationUsage; turn: UsageTurn }) {
-  const { t } = useTranslation();
-  const response = usage.detail?.turn?.last_response ?? turn.last_response;
-  const responses = usage.detail?.turn?.responses ?? [];
+  const { totals } = usage;
+  const incomplete = totals?.coverage_complete === false;
+  const recorded = totals && !(totals.event_count === 0 && (incomplete || totals.display));
   return (
     <>
-      <section className="space-y-1">
-        <h3 className="text-xs font-semibold text-muted-foreground">
-          {t("task:conversationUsage.lastResponse")}
-        </h3>
-        <UsageResponseDetails response={response} />
-      </section>
-      {responses.length > 1 && (
-        <section className="space-y-2 border-b pb-3">
-          <h3 className="text-xs font-semibold text-muted-foreground">
-            {t("task:conversationUsage.responseDetails")}
-          </h3>
-          {responses.map((item) => (
-            <div key={item.usage_event_id} className="rounded-md border p-2">
-              <UsageResponseDetails response={item} />
-            </div>
-          ))}
-        </section>
-      )}
-      <div className="grid grid-cols-1 gap-3 border-y py-3 sm:grid-cols-2">
-        <UsageBreakdown label={t("task:conversationUsage.direct")} usage={turn.direct} />
-        <UsageBreakdown label={t("task:conversationUsage.child")} usage={turn.child} />
-      </div>
-      <UsageCostSources sources={turn.cost_sources} />
-    </>
-  );
-}
-
-function UsageSessionSummary({ usage }: { usage: ConversationUsage }) {
-  const { t } = useTranslation();
-  const costUnavailable = useCostUnavailableLabel();
-  const sessionCost =
-    usage.totals && usage.totals.unpriced_event_count === 0
-      ? formatUsageCost(usage.totals.cost_subcents_decimal)
-      : null;
-  return (
-    <section className="space-y-1 border-t pt-3">
-      <h3 className="text-xs font-semibold text-muted-foreground">
-        {t("task:conversationUsage.sessionTotal")}
-      </h3>
-      {usage.totals ? (
+      {recorded ? (
         <>
-          <UsageValue
-            label={t("task:conversationUsage.totalTokens")}
-            value={usage.totals.tokens_total}
+          <ConversationUsageTiles
+            totals={totals}
+            estimated={
+              totals.display?.source === "selected"
+                ? totals.estimated_event_count > 0
+                : hasListPrice(usage)
+            }
           />
-          <div className="flex items-baseline justify-between gap-3 text-sm">
-            <span className="text-muted-foreground">
-              {t("task:conversationUsage.recordedCost")}
-            </span>
-            <span className="font-medium tabular-nums">{sessionCost ?? costUnavailable}</span>
-          </div>
-          {usage.totals.estimated_event_count > 0 && (
-            <p className="text-xs text-muted-foreground">
-              {t("task:conversationUsage.estimatedCount", {
-                count: usage.totals.estimated_event_count,
-              })}
-            </p>
-          )}
+          <ConversationTokenMix totals={totals} />
         </>
       ) : (
         <UsageUnavailable />
       )}
-    </section>
+      {incomplete && (
+        <p className="text-xs text-muted-foreground">
+          {t("task:conversationUsage.coverageIncomplete")}
+        </p>
+      )}
+    </>
   );
 }
 
-function UsageDisclosureActions({
-  usage,
-  turn,
-  close,
-}: {
-  usage: ConversationUsage;
-  turn: ConversationUsage["latestTurn"];
-  close: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <>
-      {turn?.turn_id && !usage.detail?.turn && (
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11 w-full"
-          disabled={usage.detail?.loading}
-          onClick={() => void usage.loadTurnDetail(turn.turn_id)}
-        >
-          {t("task:conversationUsage.viewResponses")}
-        </Button>
-      )}
-      {usage.detail?.loading && (
-        <p role="status" className="text-xs text-muted-foreground">
-          {t("task:conversationUsage.pending")}
-        </p>
-      )}
-      {usage.detail?.turn?.responses && usage.detail.turn.responses.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          {t("task:conversationUsage.responseCount", {
-            count: usage.detail.turn.responses.length,
-          })}
-        </p>
-      )}
-      <Button type="button" variant="ghost" className="min-h-11 w-full" onClick={close}>
-        {t("common:close")}
-      </Button>
-    </>
-  );
+function hasListPrice(usage: ConversationUsage) {
+  const turns = usage.turns ?? [];
+  const known = turns.length > 0 || !usage.latestTurn ? turns : [usage.latestTurn];
+  return known.some((turn) => turn.cost_sources.includes("models_dev_list"));
 }
 
 function SubscriptionCostDisclosure() {
@@ -346,30 +155,54 @@ function SubscriptionCostDisclosure() {
   );
 }
 
-function UsageDisclosure({
+/** Keeps the full record of the last turn one step away. */
+function LastTurnDisclosure({ usage, turn }: { usage: ConversationUsage; turn: UsageTurn }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const Chevron = open ? IconChevronUp : IconChevronDown;
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3 border-t pt-2 text-xs">
+        <span className="text-muted-foreground">
+          {hasListPrice(usage) && t("task:workflowUsage.listPriceNote")}
+        </span>
+        <button
+          type="button"
+          className={USAGE_LINK_CLASS}
+          aria-expanded={open}
+          onClick={() => setOpen((current) => !current)}
+        >
+          {t("task:conversationUsage.lastTurnDetails")}
+          <Chevron className="size-3.5" aria-hidden="true" />
+        </button>
+      </div>
+      {open && <UsageTurnDetails usage={usage} turn={turn} />}
+    </>
+  );
+}
+
+function ConversationDisclosure({
   usage,
-  close,
   subscriptionBilling,
 }: {
   usage: ConversationUsage;
-  close: () => void;
   subscriptionBilling: boolean;
 }) {
   const detail = usageDetailForTurn(usage.latestTurn, usage.detail);
   const currentUsage = detail ? usage : { ...usage, detail: null };
   const turn = detail?.turn ?? usage.latestTurn;
   return (
-    <div className="space-y-4" data-testid="conversation-usage-content">
+    <div className="space-y-3" data-testid="conversation-usage-content">
       <UsageLoadStatus usage={currentUsage} />
       {(turn || usage.totals || (!usage.loading && !usage.error)) && (
         <>
-          <UsageTurnSummary turn={turn} />
-          {turn && <UsageTurnDetails usage={currentUsage} turn={turn} />}
-          <UsageSessionSummary usage={currentUsage} />
+          <UsageSessionTotals usage={currentUsage} />
+          <ConversationTurnChart turns={usage.turns ?? []} />
+          <UsageTurnSummary turn={turn ?? null} />
         </>
       )}
+      {turn && <LastTurnDisclosure usage={currentUsage} turn={turn} />}
       {subscriptionBilling && <SubscriptionCostDisclosure />}
-      <UsageDisclosureActions usage={currentUsage} turn={turn} close={close} />
     </div>
   );
 }
@@ -378,9 +211,11 @@ function UsageDesktopPopover({
   open,
   onOpenChange,
   trigger,
+  taskId,
   usage,
   subscriptionBilling,
 }: {
+  taskId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   trigger: ReactNode;
@@ -388,34 +223,35 @@ function UsageDesktopPopover({
   subscriptionBilling: boolean;
 }) {
   const { t } = useTranslation();
-  const close = () => onOpenChange(false);
   return (
     <Tooltip open={open ? false : undefined}>
       <Popover open={open} onOpenChange={onOpenChange}>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>{trigger}</PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent side="top">{t("task:conversationUsage.open")}</TooltipContent>
+        <TooltipContent side="top">
+          <p>{t("task:conversationUsage.title")}</p>
+          {usage.totals && (
+            <p className="text-muted-foreground">
+              {t("task:conversationUsage.tokenAmount", {
+                tokens: formatUsageAmount(usage.totals.tokens_total),
+              })}
+              {usage.turns?.length
+                ? `, ${t("task:conversationUsage.recentTurns", { count: usage.turns.length })}`
+                : ""}
+            </p>
+          )}
+        </TooltipContent>
         <PopoverContent
           align="end"
           side="top"
-          className="max-h-[min(75dvh,34rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto p-4"
+          className="max-h-[min(75dvh,34rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto px-3 pt-0 pb-3"
+          aria-label={t("task:conversationUsage.title")}
           data-testid="conversation-usage-popover"
         >
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold">{t("task:conversationUsage.title")}</h2>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              aria-label={t("common:close")}
-              onClick={close}
-            >
-              <IconX className="h-4 w-4" />
-            </Button>
-          </div>
-          <UsageDisclosure usage={usage} close={close} subscriptionBilling={subscriptionBilling} />
+          <UsageTabs taskId={taskId} close={() => onOpenChange(false)}>
+            <ConversationDisclosure usage={usage} subscriptionBilling={subscriptionBilling} />
+          </UsageTabs>
         </PopoverContent>
       </Popover>
     </Tooltip>
@@ -423,16 +259,23 @@ function UsageDesktopPopover({
 }
 
 export function hasConversationUsage(usage: ConversationUsage) {
-  return (usage.totals?.event_count ?? 0) > 0 || usage.loading || usage.error;
+  return (
+    (usage.totals?.event_count ?? 0) > 0 ||
+    usage.totals?.coverage_complete === false ||
+    usage.loading ||
+    usage.error
+  );
 }
 
 export function ConversationUsageDrawer({
+  taskId,
   open,
   setOpen,
   usage,
   subscriptionBilling,
   closeFocus,
 }: {
+  taskId: string;
   open: boolean;
   setOpen: (open: boolean) => void;
   usage: ConversationUsage;
@@ -447,26 +290,25 @@ export function ConversationUsageDrawer({
       title={t("task:conversationUsage.title")}
       contentTestId="conversation-usage-drawer"
       onCloseAutoFocus={closeFocus}
-      headerAction={
-        <DrawerClose asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            className="h-11 min-w-11"
-            aria-label={t("common:close")}
-          >
-            <IconX className="h-4 w-4" />
-          </Button>
-        </DrawerClose>
-      }
+      titleHidden
     >
-      <UsageDisclosure
-        usage={usage}
-        close={() => setOpen(false)}
-        subscriptionBilling={subscriptionBilling}
-      />
+      <UsageTabs taskId={taskId} close={() => setOpen(false)} touch>
+        <ConversationDisclosure usage={usage} subscriptionBilling={subscriptionBilling} />
+      </UsageTabs>
     </MobilePickerSheet>
   );
+}
+
+/** Session usage, or else any recorded step visit of the task. */
+function useHasUsageToShow(
+  taskId: string | null | undefined,
+  usage: ConversationUsage,
+  detailActive: boolean,
+) {
+  const hasSessionUsage = hasConversationUsage(usage);
+  const needsVisits = detailActive && !hasSessionUsage;
+  const workflow = useWorkflowUsage(needsVisits ? (taskId ?? null) : null, false);
+  return hasSessionUsage || (workflow.data?.visit_count ?? 0) > 0;
 }
 
 export function ConversationUsageDisplay({
@@ -482,11 +324,13 @@ export function ConversationUsageDisplay({
   const touchDrawer = useTouchDrawer();
   const touch = isMobile || touchDrawer;
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const usage = useConversationUsage(taskId ?? null, sessionId, detailActive);
-  if (!taskId || !sessionId || !hasConversationUsage(usage)) return null;
+  const usage = useConversationUsage(taskId ?? null, sessionId, detailActive, open);
+  const showUsage = useHasUsageToShow(taskId, usage, detailActive);
+  if (!taskId || !sessionId || !showUsage) return null;
 
   const openDisclosure = () => {
     setOpen(true);
+    void usage.refresh();
     if (usage.latestTurn) void usage.loadTurnDetail(usage.latestTurn.turn_id);
   };
   const closeFocus = (event: Event) => {
@@ -501,13 +345,16 @@ export function ConversationUsageDisplay({
       className={
         touch
           ? "h-11 w-11 p-0 cursor-pointer text-muted-foreground hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
-          : "h-6 w-6 p-0 cursor-pointer text-muted-foreground hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+          : "h-6 gap-1 px-1.5 cursor-pointer text-xs text-muted-foreground hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
       }
       aria-label={label}
       data-testid="conversation-usage-trigger"
       onClick={openDisclosure}
     >
       <IconChartBar className="h-4 w-4" aria-hidden="true" />
+      {!touch && usage.totals && (
+        <span className="tabular-nums">{sessionUsageCost(usage.totals)}</span>
+      )}
     </Button>
   );
 
@@ -516,6 +363,7 @@ export function ConversationUsageDisplay({
       <>
         {trigger}
         <ConversationUsageDrawer
+          taskId={taskId}
           open={open}
           setOpen={setOpen}
           usage={usage}
@@ -528,6 +376,7 @@ export function ConversationUsageDisplay({
 
   return (
     <UsageDesktopPopover
+      taskId={taskId}
       open={open}
       onOpenChange={setOpen}
       trigger={trigger}

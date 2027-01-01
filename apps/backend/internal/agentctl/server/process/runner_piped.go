@@ -121,23 +121,34 @@ func newPipedCommandStreams(cmd *exec.Cmd) (*pipedCommandStreams, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to attach stdin: %w", err)
 	}
-	stdout, childStdout, err := os.Pipe()
+	stdout, stderr, childEnds, err := newCommandOutputPipes(cmd)
 	if err != nil {
 		closePipedFiles(childStdin, stdin)
-		return nil, fmt.Errorf("failed to attach stdout: %w", err)
+		return nil, err
+	}
+	cmd.Stdin = childStdin
+	return &pipedCommandStreams{
+		stdinWriter: stdin, stdoutReader: stdout, stderrReader: stderr,
+		childEnds: append(childEnds, childStdin),
+	}, nil
+}
+
+// newCommandOutputPipes attaches output pipes that stay readable after
+// cmd.Wait, which closes the ones from cmd.StdoutPipe and cmd.StderrPipe. The
+// caller closes the child ends once the command has started or failed to start.
+func newCommandOutputPipes(cmd *exec.Cmd) (stdout, stderr *os.File, childEnds []*os.File, err error) {
+	stdout, childStdout, err := os.Pipe()
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("failed to attach stdout: %w", err)
 	}
 	stderr, childStderr, err := os.Pipe()
 	if err != nil {
-		closePipedFiles(childStdin, stdin, stdout, childStdout)
-		return nil, fmt.Errorf("failed to attach stderr: %w", err)
+		closePipedFiles(stdout, childStdout)
+		return nil, nil, nil, fmt.Errorf("failed to attach stderr: %w", err)
 	}
-	cmd.Stdin = childStdin
 	cmd.Stdout = childStdout
 	cmd.Stderr = childStderr
-	return &pipedCommandStreams{
-		stdinWriter: stdin, stdoutReader: stdout, stderrReader: stderr,
-		childEnds: []*os.File{childStdin, childStdout, childStderr},
-	}, nil
+	return stdout, stderr, []*os.File{childStdout, childStderr}, nil
 }
 
 func (s *pipedCommandStreams) closeChildEnds() {

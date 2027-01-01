@@ -190,3 +190,25 @@ func TestProfilePromptPendingTimer(t *testing.T) {
 		})
 	}
 }
+
+func TestProfilePromptClassifiesWrappedUtilityACPError(t *testing.T) {
+	route := promptTestRoute()
+	resolver := &promptRouteResolver{failure: func(id string, generation int64, failure *routingerr.Error) (agentruntime.ProfileExecution, error) {
+		if failure.Code != routingerr.CodeRateLimited || !failure.FallbackAllowed {
+			t.Fatalf("failure = %+v, want classified rate-limit fallback", failure)
+		}
+		return promptTestSuccessor("b", 8), nil
+	}}
+	wrapped := `ACP prompt failed: {"code":-32603,"message":"rate limit exceeded"}`
+	var calls []string
+	response, err := ExecuteProfilePrompt(context.Background(), resolver, route, func(_ context.Context, id string) (*utility.PromptResponse, error) {
+		calls = append(calls, id)
+		if id == "a" {
+			return nil, errors.New(wrapped)
+		}
+		return &utility.PromptResponse{Success: true, Response: "answer"}, nil
+	})
+	if err != nil || response == nil || response.Response != "answer" || !reflect.DeepEqual(calls, []string{"a", "b"}) {
+		t.Fatalf("calls=%v response=%+v err=%v", calls, response, err)
+	}
+}

@@ -2,7 +2,6 @@ package lifecycle
 
 import (
 	"context"
-	"sync"
 	"testing"
 	"time"
 
@@ -466,23 +465,15 @@ func TestManager_CancelAgent_DispatchCompletionBeforePromptAcknowledgement(t *te
 	}
 }
 
-func TestManager_CancelAgent_AdmittedDispatchWaitsForCompletion(t *testing.T) {
-	previousWait := cancelWaitTimeout
-	cancelWaitTimeout = 500 * time.Millisecond
-	t.Cleanup(func() { cancelWaitTimeout = previousWait })
-
+// @covers AC-AGENTS-ACP-PROMPT-CANCELLATION-003.1
+func TestManager_CancelAgent_AdmittedDispatchIsNotSent(t *testing.T) {
 	fixture := newDispatchCancelFixture(t, dispatchCancelFixtureOptions{})
 	fixture.complete(t, fixture.generation)
-	fixture.setStaleClosedBarrier()
 
 	admitted := make(chan struct{})
 	releaseDispatch := make(chan struct{})
-	var admittedOnce sync.Once
-	var releaseOnce sync.Once
-	release := func() { releaseOnce.Do(func() { close(releaseDispatch) }) }
-	t.Cleanup(release)
 	fixture.manager.sessionManager.beforePromptDispatchHook = func() {
-		admittedOnce.Do(func() { close(admitted) })
+		close(admitted)
 		<-releaseDispatch
 	}
 	promptResult := make(chan error, 1)
@@ -490,122 +481,29 @@ func TestManager_CancelAgent_AdmittedDispatchWaitsForCompletion(t *testing.T) {
 		_, err := fixture.manager.PromptAgent(context.Background(), fixture.execution.ID, "admitted", nil, true)
 		promptResult <- err
 	}()
-	select {
-	case <-admitted:
-	case <-time.After(time.Second):
-		t.Fatal("prompt did not pause after admission and before dispatch")
-	}
-
+	receiveWithin(t, admitted, "prompt did not pause after admission and before dispatch")
 	prompt, exists := fixture.manager.executionStore.promptLifecycleSnapshot(fixture.execution.ID)
 	require.True(t, exists)
-	require.Greater(t, prompt.generation, fixture.generation)
-	require.NotEqual(t, prompt.generation, prompt.dispatchedGeneration)
-	require.NotEqual(t, prompt.generation, prompt.completedGeneration)
+
+	cancelResult := fixture.startCancel(context.Background())
+	require.Eventually(t, fixture.execution.promptHandover.stopped, handoverCancelWait, time.Millisecond)
+	close(releaseDispatch)
+	require.ErrorIs(t, receiveWithin(t, promptResult, "stopped sender did not return"), ErrPromptCancelledBeforeDispatch)
+	require.NoError(t, receiveWithin(t, cancelResult, "Stop did not return"))
+	require.Equal(t, v1.AgentStatusReady, fixture.execution.Status)
 	require.False(t, fixture.execution.dispatchedPromptPending.Load())
 
-	cancelCtx, cancel := context.WithTimeout(context.Background(), time.Second)
-	t.Cleanup(cancel)
-	cancelResult := fixture.startCancel(cancelCtx)
-	fixture.waitForCancelAcknowledgement(t)
-	select {
-	case err := <-cancelResult:
-		t.Fatalf("cancellation returned before the admitted prompt completed: %v", err)
-	case <-time.After(25 * time.Millisecond):
-	}
-
-	fixture.complete(t, prompt.generation)
-	release()
-	select {
-	case err := <-promptResult:
-		require.NoError(t, err)
-	case <-time.After(time.Second):
-		t.Fatal("admitted prompt did not finish after dispatch was released")
-	}
-	select {
-	case err := <-cancelResult:
-		require.NoError(t, err)
-	case <-time.After(time.Second):
-		t.Fatal("cancellation did not accept completion for the admitted generation")
-	}
-	require.False(t, fixture.execution.dispatchedPromptPending.Load(),
-		"completion of the admitted generation must release its dispatch gate")
-}
-
-func TestManager_CancelAgent_AdmittedDispatchTimeoutReleasesPredecessor(t *testing.T) {
-	previousWait := cancelWaitTimeout
-	previousEscalation := cancelEscalationTimeout
-	cancelWaitTimeout = 60 * time.Millisecond
-	cancelEscalationTimeout = 50 * time.Millisecond
-	t.Cleanup(func() {
-		cancelWaitTimeout = previousWait
-		cancelEscalationTimeout = previousEscalation
-	})
-
-	fixture := newDispatchCancelFixture(t, dispatchCancelFixtureOptions{})
-	fixture.complete(t, fixture.generation)
-
-	admitted := make(chan struct{})
-	releaseDispatch := make(chan struct{})
-	var admittedOnce sync.Once
-	var releaseOnce sync.Once
-	release := func() { releaseOnce.Do(func() { close(releaseDispatch) }) }
-	t.Cleanup(release)
-	fixture.manager.sessionManager.beforePromptDispatchHook = func() {
-		admittedOnce.Do(func() { close(admitted) })
-		<-releaseDispatch
-	}
-	promptResult := make(chan error, 1)
-	go func() {
-		_, err := fixture.manager.PromptAgent(context.Background(), fixture.execution.ID, "admitted", nil, true)
-		promptResult <- err
-	}()
-	select {
-	case <-admitted:
-	case <-time.After(time.Second):
-		t.Fatal("prompt did not pause after admission and before dispatch")
-	}
-	prompt, exists := fixture.manager.executionStore.promptLifecycleSnapshot(fixture.execution.ID)
-	require.True(t, exists)
-	require.NotEqual(t, prompt.generation, prompt.dispatchedGeneration)
-	require.False(t, fixture.execution.dispatchedPromptPending.Load())
-
-	cancelCtx, cancel := context.WithTimeout(context.Background(), time.Second)
-	t.Cleanup(cancel)
-	cancelResult := fixture.startCancel(cancelCtx)
-	fixture.waitForCancelAcknowledgement(t)
-	select {
-	case err := <-cancelResult:
-		require.ErrorIs(t, err, ErrCancelEscalated)
-	case <-time.After(time.Second):
-		t.Fatal("cancellation did not escalate the admitted generation within its budget")
-	}
-	require.Equal(t, v1.AgentStatusReady, fixture.execution.Status,
-		"local escalation must settle the captured generation")
-
-	release()
-	select {
-	case err := <-promptResult:
-		require.NoError(t, err)
-	case <-time.After(time.Second):
-		t.Fatal("admitted prompt did not finish after dispatch was released")
-	}
-	require.True(t, fixture.execution.dispatchedPromptPending.Load(),
-		"the accepted dispatch remains gated until its generation's signal is consumed")
-
+	fixture.manager.sessionManager.beforePromptDispatchHook = nil
 	_, err := fixture.manager.PromptAgent(context.Background(), fixture.execution.ID, "successor", nil, true)
-	require.NoError(t, err, "the generation-bound escalation must release the predecessor gate")
+	require.NoError(t, err)
 	successor, exists := fixture.manager.executionStore.promptLifecycleSnapshot(fixture.execution.ID)
 	require.True(t, exists)
 	require.Greater(t, successor.generation, prompt.generation)
-	require.Equal(t, v1.AgentStatusRunning, fixture.execution.Status,
-		"predecessor escalation must not overwrite the successor's status")
-	require.True(t, fixture.execution.dispatchedPromptPending.Load(),
-		"predecessor escalation must not clear the successor's gate")
 	require.False(t, fixture.manager.handleCompleteEvent(fixture.execution, &agentctl.AgentEvent{
 		Type:             "complete",
 		SessionID:        fixture.execution.SessionID,
 		PromptGeneration: prompt.generation,
-	}), "a late predecessor completion must be rejected after successor admission")
+	}), "a completion for the stopped prompt must not settle its successor")
 	require.Equal(t, v1.AgentStatusRunning, fixture.execution.Status)
 	require.True(t, fixture.execution.dispatchedPromptPending.Load())
 }

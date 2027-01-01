@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   IconPlayerStop,
   IconPlayerPause,
@@ -14,20 +14,20 @@ import { Input } from "@kandev/ui/input";
 import { useTranslation } from "react-i18next";
 import { PanelRoot } from "@/components/task/panel-primitives";
 import { useAppStore } from "@/components/state-provider";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useBackgroundWork } from "@/hooks/domains/session/use-background-work";
 import { useClearedOutput } from "@/hooks/domains/session/use-cleared-background-output";
+import { cn } from "@/lib/utils";
 import { useDockviewStore } from "@/lib/state/dockview-store";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { canRunWorkloadAction, hasReadableOutput } from "@/lib/background-work/capabilities";
+import { turnProcessGroupStopData } from "@/lib/background-work/turn-process-groups";
+import { useOutputFollowing } from "./use-output-following";
+import { SubagentDetailPanel } from "../subagents/agent-detail-panel";
 import { BackgroundWorkOverview } from "./background-work-overview";
-import { WorkloadCommandCopy } from "./workload-command-copy";
+import { WorkloadOutputViewer, type WorkloadOutputView } from "./workload-output-viewer";
 import { runWorkloadAction } from "./workload-action";
-import {
-  workloadDisplayLabel,
-  workloadExitStatusKey,
-  workloadKindLabelKey,
-  workloadOutputUnavailableKey,
-} from "./presentation";
+import { workloadDisplayLabel, workloadExitStatusKey, workloadKindLabelKey } from "./presentation";
 import { WorkloadStateBadge } from "./workload-state-badge";
 
 export type BackgroundWorkPanelProps = {
@@ -35,34 +35,88 @@ export type BackgroundWorkPanelProps = {
   params?: Record<string, unknown>;
 };
 
-export function BackgroundWorkPanel({ panelId, params }: BackgroundWorkPanelProps) {
-  const { t } = useTranslation();
-  const activeSessionId = useAppStore((state) => state.tasks.activeSessionId);
+function readPanelTarget(
+  params: Record<string, unknown> | undefined,
+  activeSessionId: string | null,
+) {
   const sessionId =
     typeof params?.sessionId === "string" && params.sessionId ? params.sessionId : activeSessionId;
   const workId = typeof params?.workId === "string" ? params.workId : undefined;
-  const { workloads, isLoading, isInitialLoading, loadError, executeAction, fetchWorkloads } =
-    useBackgroundWork(sessionId);
+  const historyRequest = typeof params?.historyRequest === "number" ? params.historyRequest : 0;
+  return { sessionId, workId, historyRequest };
+}
 
-  const selectedWorkload = useMemo(() => {
+function useRequestedTab(historyRequest: number) {
+  return useMemo(
+    () => (historyRequest ? { tab: "history" as const, token: historyRequest } : null),
+    [historyRequest],
+  );
+}
+
+function useSelectedWorkload(workloads: WorkloadRunObservation[], workId: string | undefined) {
+  return useMemo(() => {
     if (!workId) return null;
     return workloads.find((w) => w.work_id === workId) ?? null;
   }, [workloads, workId]);
+}
 
+function useWorkloadPanelTitle(
+  panelId: string,
+  workload: WorkloadRunObservation | null,
+  t: ReturnType<typeof useTranslation>["t"],
+) {
   useEffect(() => {
-    if (!selectedWorkload) return;
-    const label = workloadDisplayLabel(selectedWorkload.title, selectedWorkload.kind);
+    if (!workload || workload.kind === "subagent") return;
+    const label = workloadDisplayLabel(workload.title, workload.kind);
     const title = label.kind === "text" ? label.text : t(label.key, label.values ?? {});
     const panel = useDockviewStore.getState().api?.getPanel(panelId);
     if (panel && panel.title !== title) panel.api.setTitle(title);
-  }, [panelId, selectedWorkload, t]);
+  }, [panelId, workload, t]);
+}
+
+export function BackgroundWorkPanel({ panelId, params }: BackgroundWorkPanelProps) {
+  const { t } = useTranslation();
+  const activeSessionId = useAppStore((state) => state.tasks.activeSessionId);
+  const { sessionId, workId, historyRequest } = readPanelTarget(params, activeSessionId);
+  const requestedTab = useRequestedTab(historyRequest);
+  const {
+    workloads,
+    isLoading,
+    isInitialLoading,
+    loadError,
+    executeAction,
+    fetchWorkloads,
+    turnProcessGroupHandlesByWorkId,
+    unreportedTurnProcessGroupWorkIds,
+    turnProcessGroupStatus,
+    turnProcessGroupHoldRevision,
+  } = useBackgroundWork(sessionId);
+  const selectedWorkload = useSelectedWorkload(workloads, workId);
+  useWorkloadPanelTitle(panelId, selectedWorkload, t);
+
+  if (selectedWorkload?.kind === "subagent") {
+    return (
+      <SubagentDetailPanel
+        panelId={panelId}
+        params={{
+          sessionId: sessionId ?? selectedWorkload.session_id ?? "",
+          callId: selectedWorkload.source_call_id || selectedWorkload.work_id,
+          title: selectedWorkload.title,
+        }}
+      />
+    );
+  }
 
   if (selectedWorkload) {
     return (
       <WorkloadDetailView
         sessionId={sessionId ?? ""}
         workload={selectedWorkload}
+        processGroupHandle={turnProcessGroupHandlesByWorkId[selectedWorkload.work_id]}
+        processGroupHoldRevision={turnProcessGroupHoldRevision}
+        unreportedProcessGroup={unreportedTurnProcessGroupWorkIds.has(selectedWorkload.work_id)}
         onAction={executeAction}
+        onRefresh={fetchWorkloads}
       />
     );
   }
@@ -75,7 +129,9 @@ export function BackgroundWorkPanel({ panelId, params }: BackgroundWorkPanelProp
         loadError={loadError}
         onRetry={fetchWorkloads}
         resetKey={sessionId}
+        requestedTab={requestedTab}
         showHeader={false}
+        processGroupsStatus={turnProcessGroupStatus}
         onOpenWorkload={(workload) => {
           useDockviewStore.getState().addBackgroundWorkPanel?.({
             sessionId: sessionId ?? undefined,
@@ -93,6 +149,8 @@ function WorkloadDetailToolbar({
   workload,
   outputAvailable,
   writeInputAvailable,
+  stopLabel,
+  touchTargets,
   search,
   onSearchChange,
   autoScroll,
@@ -104,6 +162,8 @@ function WorkloadDetailToolbar({
   workload: WorkloadRunObservation;
   outputAvailable: boolean;
   writeInputAvailable: boolean;
+  stopLabel: string;
+  touchTargets: boolean;
   search: string;
   onSearchChange: (v: string) => void;
   autoScroll: boolean;
@@ -121,6 +181,8 @@ function WorkloadDetailToolbar({
         <WorkloadStatusActions
           workload={workload}
           writeInputAvailable={writeInputAvailable}
+          stopLabel={stopLabel}
+          touchTargets={touchTargets}
           onInterrupt={onInterrupt}
           onStop={onStop}
         />
@@ -141,11 +203,15 @@ function WorkloadDetailToolbar({
 function WorkloadStatusActions({
   workload,
   writeInputAvailable,
+  stopLabel,
+  touchTargets,
   onInterrupt,
   onStop,
 }: {
   workload: WorkloadRunObservation;
   writeInputAvailable: boolean;
+  stopLabel: string;
+  touchTargets: boolean;
   onInterrupt: () => void;
   onStop: () => void;
 }) {
@@ -187,11 +253,14 @@ function WorkloadStatusActions({
             variant="destructive"
             size="default"
             onClick={onStop}
-            className="h-7 cursor-pointer px-2 text-[11px]"
+            className={cn(
+              "cursor-pointer px-2 text-[11px]",
+              touchTargets ? "min-h-11 min-w-11" : "h-7",
+            )}
             data-testid="stop-workload-button"
           >
             <IconPlayerStop className="mr-1 h-3 w-3" />
-            {t("task:stopBackgroundWork")}
+            {stopLabel}
           </Button>
         )}
         {!canStop && !canInterrupt && !writeInputAvailable && (
@@ -268,52 +337,6 @@ function WorkloadOutputControls({
   );
 }
 
-function WorkloadOutputViewer({
-  workload,
-  displayOutput,
-  outputEndRef,
-}: {
-  workload: WorkloadRunObservation;
-  displayOutput: string;
-  outputEndRef: React.RefObject<HTMLDivElement | null>;
-}) {
-  const { t } = useTranslation();
-  const unavailableKey = workloadOutputUnavailableKey(workload);
-  return (
-    <div
-      className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
-      data-testid="background-work-detail-scroll"
-    >
-      {workload.kind === "shell" ? (
-        <WorkloadCommandCopy
-          command={workload.command}
-          title={workload.title}
-          runId={workload.run_id}
-          variant="desktop"
-        />
-      ) : (
-        <div className="border-b border-border bg-background p-3">
-          <p
-            className="whitespace-pre-wrap break-words font-mono text-[11px] text-foreground [overflow-wrap:anywhere]"
-            data-testid="background-work-detail-command"
-          >
-            {workload.title}
-          </p>
-        </div>
-      )}
-      <div className="bg-black/95 p-3 font-mono text-xs text-green-400">
-        {workload.output_truncated && (
-          <div className="mb-2 text-[10px] text-amber-400">
-            [{t("task:earlierOutputTruncated")}]
-          </div>
-        )}
-        <pre className="whitespace-pre-wrap break-all">{displayOutput || t(unavailableKey)}</pre>
-        <div ref={outputEndRef} />
-      </div>
-    </div>
-  );
-}
-
 function WorkloadInputForm({
   input,
   onInputChange,
@@ -351,108 +374,229 @@ function WorkloadInputForm({
 type WorkloadDetailAction = {
   action: "stop" | "interrupt" | "write_input";
   work_id?: string;
+  run_id?: string;
   data?: string;
 };
 
 function WorkloadDetailView({
   sessionId,
   workload,
+  processGroupHandle,
+  processGroupHoldRevision,
+  unreportedProcessGroup,
   onAction,
+  onRefresh,
 }: {
   sessionId: string;
   workload: WorkloadRunObservation;
+  processGroupHandle?: string;
+  processGroupHoldRevision?: string;
+  unreportedProcessGroup: boolean;
   onAction: (req: WorkloadDetailAction) => Promise<unknown>;
+  onRefresh: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const [input, setInput] = useState("");
+  const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const touchTargets = isMobile || !isFinePointer;
   const [autoScroll, setAutoScroll] = useState(true);
   const [search, setSearch] = useState("");
-  const { displayOutput, clear } = useClearedOutput(sessionId, workload, search);
-  const [isSending, setIsSending] = useState(false);
+  const { clear, ...outputView } = useClearedOutput(sessionId, workload, search, !autoScroll);
   const [actionError, setActionError] = useState<string | null>(null);
-  const outputEndRef = useRef<HTMLDivElement>(null);
-  const hasMountedRef = useRef(false);
+  const { outputEndRef, outputScrollerRef } = useOutputFollowing(
+    outputView.displayOutput,
+    autoScroll,
+  );
 
+  const runDetailAction = createWorkloadDetailActionRunner({
+    onAction,
+    setActionError,
+    errorMessage: t("task:actionFailed"),
+    uncertainMessage: t("task:backgroundWorkActionUncertain"),
+    onRefresh,
+  });
+  const { input, setInput, isSending, handleSubmit } = useWorkloadDetailInput(
+    workload.work_id,
+    runDetailAction,
+  );
   const outputAvailable = hasReadableOutput(workload.capabilities);
   const writeInputAvailable = canRunWorkloadAction(workload, "write_input");
-  useEffect(() => {
-    // Keep the complete command and status visible when the detail first opens;
-    // later output updates may follow the live tail.
-    if (!hasMountedRef.current) {
-      hasMountedRef.current = true;
-      return;
-    }
-    if (autoScroll && outputEndRef.current) {
-      outputEndRef.current.scrollIntoView({ behavior: "smooth" });
-    }
-  }, [displayOutput, autoScroll]);
-
-  const runDetailAction = async (req: WorkloadDetailAction) => {
-    setActionError(null);
-    const failure = await runWorkloadAction(onAction, req, t("task:actionFailed"));
-    if (!failure) return true;
-    if (req.action === "write_input") {
-      setActionError(failure.error);
-    } else if (failure.uncertain) {
-      setActionError(t("task:backgroundWorkActionUncertain"));
-    } else {
-      setActionError(t("task:actionFailed"));
-    }
-    return false;
-  };
-
-  const handleSendInput = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim() || isSending) return;
-    setIsSending(true);
-    const succeeded = await runDetailAction({
-      work_id: workload.work_id,
-      action: "write_input",
-      data: input,
-    });
-    if (succeeded) setInput("");
-    setIsSending(false);
-  };
-
   return (
     <PanelRoot data-testid={`background-work-detail-${workload.work_id}`}>
       <WorkloadDetailToolbar
         workload={workload}
         outputAvailable={outputAvailable}
         writeInputAvailable={writeInputAvailable}
+        stopLabel={processGroupHandle ? t("task:stopCommand") : t("task:stopBackgroundWork")}
+        touchTargets={touchTargets}
         search={search}
         onSearchChange={setSearch}
         autoScroll={autoScroll}
         onToggleAutoScroll={() => setAutoScroll(!autoScroll)}
         onClear={clear}
         onInterrupt={() => void runDetailAction({ work_id: workload.work_id, action: "interrupt" })}
-        onStop={() => void runDetailAction({ work_id: workload.work_id, action: "stop" })}
+        onStop={() =>
+          void runDetailAction(
+            {
+              work_id: workload.work_id,
+              action: "stop",
+              ...(processGroupHandle && processGroupHoldRevision
+                ? {
+                    run_id: processGroupHoldRevision,
+                    data: turnProcessGroupStopData(processGroupHandle),
+                  }
+                : {}),
+            },
+            Boolean(processGroupHandle && processGroupHoldRevision),
+          )
+        }
       />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
-        <WorkloadOutputViewer
-          workload={workload}
-          displayOutput={displayOutput}
-          outputEndRef={outputEndRef}
-        />
-
-        {actionError && (
-          <div
-            className="bg-destructive/10 px-3 py-1 text-[11px] text-destructive"
-            data-testid="background-work-detail-error"
-          >
-            {actionError}
-          </div>
-        )}
-
-        {writeInputAvailable && (
-          <WorkloadInputForm
-            input={input}
-            onInputChange={setInput}
-            onSubmit={handleSendInput}
-            isSending={isSending}
-          />
-        )}
-      </div>
+      <WorkloadDetailBody
+        sessionId={sessionId}
+        workload={workload}
+        outputView={outputView}
+        outputEndRef={outputEndRef}
+        outputScrollerRef={outputScrollerRef}
+        unreportedProcessGroup={unreportedProcessGroup}
+        actionError={actionError}
+        writeInputAvailable={writeInputAvailable}
+        touchTargets={touchTargets}
+        input={input}
+        onInputChange={setInput}
+        onSubmit={handleSubmit}
+        isSending={isSending}
+      />
     </PanelRoot>
+  );
+}
+
+function useWorkloadDetailInput(
+  workId: string,
+  runAction: (request: WorkloadDetailAction) => Promise<boolean>,
+) {
+  const [input, setInput] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!input.trim() || isSending) return;
+    setIsSending(true);
+    const succeeded = await runAction({ work_id: workId, action: "write_input", data: input });
+    if (succeeded) setInput("");
+    setIsSending(false);
+  };
+  return { input, setInput, isSending, handleSubmit };
+}
+
+function createWorkloadDetailActionRunner({
+  onAction,
+  setActionError,
+  errorMessage,
+  uncertainMessage,
+  onRefresh,
+}: {
+  onAction: (request: WorkloadDetailAction) => Promise<unknown>;
+  setActionError: React.Dispatch<React.SetStateAction<string | null>>;
+  errorMessage: string;
+  uncertainMessage: string;
+  onRefresh: () => Promise<void>;
+}) {
+  return (request: WorkloadDetailAction, refreshAfterSuccess = false) =>
+    runWorkloadDetailAction({
+      onAction,
+      request,
+      setActionError,
+      errorMessage,
+      uncertainMessage,
+      onRefresh,
+      refreshAfterSuccess,
+    });
+}
+
+async function runWorkloadDetailAction({
+  onAction,
+  request,
+  setActionError,
+  errorMessage,
+  uncertainMessage,
+  onRefresh,
+  refreshAfterSuccess = false,
+}: {
+  onAction: (request: WorkloadDetailAction) => Promise<unknown>;
+  request: WorkloadDetailAction;
+  setActionError: React.Dispatch<React.SetStateAction<string | null>>;
+  errorMessage: string;
+  uncertainMessage: string;
+  onRefresh: () => Promise<void>;
+  refreshAfterSuccess?: boolean;
+}) {
+  setActionError(null);
+  const failure = await runWorkloadAction(onAction, request, errorMessage);
+  if (!failure) {
+    if (refreshAfterSuccess) await onRefresh();
+    return true;
+  }
+  let message = errorMessage;
+  if (request.action === "write_input") message = failure.error;
+  else if (failure.uncertain) message = uncertainMessage;
+  setActionError(message);
+  return false;
+}
+
+function WorkloadDetailBody({
+  sessionId,
+  workload,
+  outputView,
+  outputEndRef,
+  outputScrollerRef,
+  unreportedProcessGroup,
+  actionError,
+  writeInputAvailable,
+  touchTargets,
+  input,
+  onInputChange,
+  onSubmit,
+  isSending,
+}: {
+  sessionId: string;
+  workload: WorkloadRunObservation;
+  outputView: WorkloadOutputView;
+  outputEndRef: React.RefObject<HTMLDivElement | null>;
+  outputScrollerRef: React.RefObject<HTMLDivElement | null>;
+  unreportedProcessGroup: boolean;
+  actionError: string | null;
+  writeInputAvailable: boolean;
+  touchTargets: boolean;
+  input: string;
+  onInputChange: (value: string) => void;
+  onSubmit: (event: React.FormEvent) => void;
+  isSending: boolean;
+}) {
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+      <WorkloadOutputViewer
+        sessionId={sessionId}
+        workload={workload}
+        outputView={outputView}
+        outputEndRef={outputEndRef}
+        outputScrollerRef={outputScrollerRef}
+        unreportedProcessGroup={unreportedProcessGroup}
+        touchTargets={touchTargets}
+      />
+      {actionError && (
+        <div
+          className="bg-destructive/10 px-3 py-1 text-[11px] text-destructive"
+          data-testid="background-work-detail-error"
+        >
+          {actionError}
+        </div>
+      )}
+      {writeInputAvailable && (
+        <WorkloadInputForm
+          input={input}
+          onInputChange={onInputChange}
+          onSubmit={onSubmit}
+          isSending={isSending}
+        />
+      )}
+    </div>
   );
 }

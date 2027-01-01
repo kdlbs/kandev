@@ -38,9 +38,27 @@ type runtimeReferenceGuard interface {
 	ReleaseRuntimeIn(context.Context, *sqlx.Tx, string) error
 }
 
+// releaseRuntimeReferenceIn releases the session's protected runtime reference.
+// It accompanies deletion of the retained executors_running row in the same
+// transaction; callers that delete only task/session rows use
+// releaseRuntimeReferenceUnlessRunningIn instead.
 func (r *Repository) releaseRuntimeReferenceIn(ctx context.Context, tx *sqlx.Tx, sessionID string) error {
 	if guard, ok := r.executorBindingGuard.(runtimeReferenceGuard); ok {
 		return guard.ReleaseRuntimeIn(ctx, tx, sessionID)
 	}
 	return nil
+}
+
+// releaseRuntimeReferenceUnlessRunningIn releases the session's protected
+// runtime reference only while no retained executors_running row still owns it.
+// Deletion of the retained row releases its reference in the same transaction.
+func (r *Repository) releaseRuntimeReferenceUnlessRunningIn(ctx context.Context, tx *sqlx.Tx, sessionID string) error {
+	running, err := r.executorRunningRowExistsTx(ctx, tx, sessionID)
+	if err != nil {
+		return err
+	}
+	if running {
+		return nil
+	}
+	return r.releaseRuntimeReferenceIn(ctx, tx, sessionID)
 }

@@ -4,7 +4,9 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { IconActivity } from "@tabler/icons-react";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@kandev/ui/drawer";
+import { Button } from "@kandev/ui/button";
 import { cn } from "@kandev/ui/lib/utils";
+import { openTaskManager } from "@/lib/state/task-manager-dialog";
 import { useAppStatusItems, type AppStatusItem } from "./app-status-items";
 import { useAppStatusBarOrder } from "./use-app-status-bar-order";
 
@@ -70,6 +72,19 @@ export function AppStatusDrawer({
                   {t("common:status")}
                 </DrawerTitle>
               </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="ml-auto min-h-11 cursor-pointer"
+                onClick={() => {
+                  onOpenChange(false);
+                  openTaskManager({ tab: "tasks", sessionId: activeSessionId });
+                }}
+                data-testid="status-drawer-task-manager"
+              >
+                {t("system:taskManager")}
+              </Button>
             </div>
           </DrawerHeader>
           <div

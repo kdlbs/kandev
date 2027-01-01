@@ -68,6 +68,9 @@ func resolveAgentLaunch(ia agents.InferenceAgent, base []string) ([]string, []st
 	}
 	command := selection.Command
 	env := acpcompat.MergeEnvMap(os.Environ(), selection.Env)
+	if ag, ok := ia.(agents.Agent); !ok || ag.ID() != agents.AntigravityACPAgentID {
+		return command.Args(), env, nil
+	}
 	if selection.Variant == acpcompat.AntigravityRuntimeCLI {
 		return command.Args(), acpcompat.StripAntigravityCredentialEnv(env), nil
 	}

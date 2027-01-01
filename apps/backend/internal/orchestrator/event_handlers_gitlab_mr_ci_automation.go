@@ -106,18 +106,18 @@ func mrMergeStatusReady(mr *gitlab.MR) bool {
 // are recorded on the MR's checkpoint rather than returned, matching the
 // existing lifecycle evaluator's fail-soft-per-MR contract — one broken MR
 // must not block the caller's loop.
-func (s *Service) handleTaskMRCIAutomation(ctx context.Context, mr *gitlab.TaskMR, options *gitlab.TaskMRAutomationResponse) {
+func (s *Service) handleTaskMRCIAutomation(ctx context.Context, mr *gitlab.TaskMR, options *gitlab.TaskMRAutomationResponse) *gitlab.MRAutomationSnapshot {
 	if !options.AutoFixEnabled && !options.AutoMergeEnabled {
-		return
+		return nil
 	}
 	if !mrAutoFixCanRun(mr.State) {
-		return
+		return nil
 	}
 	snapshot, err := s.gitlabMRAutomation.GetMRAutomationSnapshot(ctx, options.WorkspaceID, mr.Host, mr.ProjectPath, mr.MRIID)
 	if err != nil {
 		s.recordMRAutomationError(ctx, mr, fmt.Errorf("fetch MR automation snapshot: %w", err))
 		s.publishTaskMRAutomationState(ctx, mr.TaskID)
-		return
+		return nil
 	}
 	// Re-check against the snapshot's live GitLab state, not the possibly
 	// stale gitlab_task_mrs row above: the immediate options-updated trigger
@@ -125,7 +125,7 @@ func (s *Service) handleTaskMRCIAutomation(ctx context.Context, mr *gitlab.TaskM
 	// lightweight sync catches up, so mr.State can still read "open" for an
 	// MR GitLab already reports merged/closed/locked.
 	if snapshot.MR == nil || !mrAutoFixCanRun(snapshot.MR.State) {
-		return
+		return snapshot
 	}
 	autoFixBlockedMerge := false
 	if options.AutoFixEnabled {
@@ -134,6 +134,7 @@ func (s *Service) handleTaskMRCIAutomation(ctx context.Context, mr *gitlab.TaskM
 	if !autoFixBlockedMerge && options.AutoMergeEnabled && mrAutomationReadyToMerge(snapshot) {
 		s.handleTaskMRCIAutoMerge(ctx, mr, options.WorkspaceID, snapshot)
 	}
+	return snapshot
 }
 
 // handleTaskMRCIAutoFix computes the delta against the last-seen

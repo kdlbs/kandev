@@ -22,7 +22,8 @@ import (
 )
 
 func TestKeywordObservationHistoryBoundaries(t *testing.T) {
-	svc := &Service{config: ServiceConfig{ProviderKeywordContext: true}}
+	svc := &Service{}
+	enableDynamicKeywordContextForTest(svc)
 	data := watcher.AgentEventData{SessionID: "keyword-session", AgentExecutionID: "execution", PromptGeneration: 1,
 		ExecutionProfileID: "candidate", ProviderError: &streams.ProviderError{Message: "Error: capacity busy"}}
 	c := routingerr.KeywordContext{PathID: "path", ModelID: "model"}
@@ -69,14 +70,16 @@ func TestKeywordObservationHistoryBoundaries(t *testing.T) {
 	if got := svc.previousKeywordHistory(data.SessionID); got != nil {
 		t.Fatal("effectful attempt retained replay observation history")
 	}
-	attempt.effect, svc.config.ProviderKeywordContext = false, false
+	attempt.effect = false
+	svc.profileExecutionResolver.SetEnabled(false)
 	if got := svc.previousKeywordHistory(data.SessionID); got != nil {
 		t.Fatal("OFF retained keyword history")
 	}
 }
 
 func TestKeywordHistorySurvivesPromptEvidenceCleanup(t *testing.T) {
-	svc := &Service{config: ServiceConfig{ProviderKeywordContext: true}}
+	svc := &Service{}
+	enableDynamicKeywordContextForTest(svc)
 	data := watcher.AgentEventData{
 		SessionID: "keyword-cleanup-session", AgentExecutionID: "execution",
 		PromptGeneration: 1, ExecutionProfileID: "candidate",
@@ -112,7 +115,8 @@ func TestKeywordHistoryClearsAfterOutputOrEffect(t *testing.T) {
 		{name: "effect", effect: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			svc := &Service{config: ServiceConfig{ProviderKeywordContext: true}}
+			svc := &Service{}
+			enableDynamicKeywordContextForTest(svc)
 			data := watcher.AgentEventData{
 				SessionID: "keyword-output-session", AgentExecutionID: "execution",
 				PromptGeneration: 1, ExecutionProfileID: "candidate",
@@ -331,12 +335,16 @@ func TestPersistPendingDynamicRecoveryLeavesTurnForTerminalFailureCleanup(t *tes
 	if terminated, _ := settled.Metadata[models.TurnMetaKeyErrorTerminated].(bool); terminated {
 		t.Fatalf("turn metadata = %#v, want terminal failure cleanup to own error_terminated", settled.Metadata)
 	}
-	if len(eventBus.events) != 1 || eventBus.events[0].subject != events.TaskSessionStateChanged {
+	stateEvents := recordedEventsBySubject(eventBus.events, events.TaskSessionStateChanged)
+	if len(stateEvents) != 1 {
 		t.Fatalf("published events = %#v, want one session state event for manual recovery", eventBus.events)
 	}
-	eventData, ok := eventBus.events[0].event.Data.(map[string]interface{})
+	if len(recordedEventsBySubject(eventBus.events, events.SessionRouteWaiting)) != 1 {
+		t.Fatalf("published events = %#v, want one route waiting event", eventBus.events)
+	}
+	eventData, ok := stateEvents[0].event.Data.(map[string]interface{})
 	if !ok {
-		t.Fatalf("event data = %T, want map[string]interface{}", eventBus.events[0].event.Data)
+		t.Fatalf("event data = %T, want map[string]interface{}", stateEvents[0].event.Data)
 	}
 	if eventData["route_state"] != "action_required" {
 		t.Fatalf("event route_state = %#v, want action_required", eventData["route_state"])
@@ -447,7 +455,7 @@ func TestHandleAgentFailedManualDynamicRecoveryRunsTerminalCleanup(t *testing.T)
 			}
 			lock, release := svc.acquireCancelInFlightGuard(sessionID)
 			lock.Lock()
-			dispatch, _ := svc.handleAgentFailedLocked(ctx, data)
+			dispatch, _, _ := svc.handleAgentFailedLocked(ctx, data)
 			lock.Unlock()
 			release()
 			if dispatch != nil {

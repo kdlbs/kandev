@@ -713,5 +713,9 @@
   "prChangelogMediaURL": "스크린샷 또는 GIF URL(선택 사항)",
   "prChangelogMediaAlt": "이미지 설명",
   "prChangelogCategory": "항목 유형",
-  "prChangelogOrdinary": "일반 변경"
+  "prChangelogOrdinary": "일반 변경",
+  "review": "검토",
+  "openOnGithub": "GitHub에서 열기",
+  "prActions": "풀 리퀘스트 작업",
+  "showDetails": "세부 정보 표시"
 }

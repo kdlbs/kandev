@@ -1,0 +1,7 @@
+Task 01 checks refreshed on current base `dfd513564072af83630cb2f52ac0b41eb83f7faf`. All commands passed.
+
+- Workflow policy, models, repository, DTO, settings catalog and workflow template checks: `cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/workflow/... ./internal/task/dto ./internal/settingscatalog ./config/workflows`.
+- MCP config and workflow-step parity checks: `cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/mcp/handlers ./internal/mcp/server -run 'WorkflowStep|ConfigWorkflow'`.
+- SQLite workflow, transfer and migration checks: `cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/task/repository/sqlite -run 'Workflow|Transfer|Migration'`.
+
+Together these checks passed the policy round-trip and invalid-policy scenarios against the latest source.

@@ -1,0 +1,243 @@
+name: Review-first Full CI
+
+on:
+  pull_request:
+    branches: [main]
+    types: [labeled, synchronize, reopened]
+
+concurrency:
+  group: >-
+    ${{ ((github.event.action == 'labeled' && github.event.label.name == 'run-full-ci') || (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'run-full-ci')))
+    && format('full-ci-{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha)
+    || format('full-ci-noop-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+  packages: read
+  pull-requests: read
+
+jobs:
+  admission:
+    name: Admit Full CI Request
+    if: >-
+      ((github.event.action == 'labeled' && github.event.label.name == 'run-full-ci') || (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'run-full-ci')))
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      admit: ${{ steps.quick.outputs.admit }}
+      reason: ${{ steps.quick.outputs.admit == 'false' && 'quick-checks-required' || steps.admission.outputs.reason }}
+      run_sso: ${{ steps.admission.outputs.run_sso }}
+      reuse_backend: ${{ steps.quick.outputs.reuse_backend }}
+      reuse_frontend: ${{ steps.quick.outputs.reuse_frontend }}
+    steps:
+      # The first parent of the tested merge is the base-branch commit this
+      # workflow runs against. The PR's base.sha can be older than these scripts.
+      - name: Resolve the tested merge's base parent
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          parents="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq '[.parents[].sha] | join(" ")')"
+          base="${parents%% *}"
+          [[ "$base" =~ ^[0-9a-f]{40}$ && "$parents" == "$base $PR_HEAD" ]]
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the trusted admission scripts
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ steps.merge.outputs.sha }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Recheck label and candidate admission
+        id: admission
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            const { decideFullCiAdmission } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/full-ci-admission.cjs`);
+            const pull = context.payload.pull_request;
+            const result = await decideFullCiAdmission({
+              github,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pullNumber: pull.number,
+              eventAction: context.payload.action,
+              eventLabel: context.payload.label?.name,
+              eventHeadSha: pull.head.sha,
+              eventHeadRepositoryId: pull.head.repo?.id,
+              eventBaseSha: pull.base.sha,
+              currentRunId: Number(context.runId),
+            });
+            core.setOutput('admit', String(result.admit));
+            core.setOutput('reason', result.reason);
+            core.setOutput('run_sso', String(result.runSso));
+            const messages = {
+              admitted: 'Candidate is eligible for quick-check verification.',
+              'admitted-with-unknown-sso-impact': 'SSO impact is unknown. SSO verification will run if admitted.',
+              'duplicate-active': 'A full verification set for this exact candidate is already active.',
+              'duplicate-completed': 'Full verification already succeeded for this exact candidate.',
+              'targeted-recovery-required': 'This candidate has a failed full set. Diagnose it and use targeted recovery before requesting another set.',
+              'ambiguous-run-association': 'A prior run maps to multiple PR candidates. Ask a maintainer to reconcile its source and base identity before requesting another set.',
+              'replacement-after-cancellation': 'Replacement requires current quick checks.',
+              'unrelated-label': 'This label does not request full verification.',
+              'label-removed': 'The request label was removed before admission completed.',
+              'stale-head': 'The PR head moved before admission completed. The newer head gets its own request while run-full-ci stays on the PR.',
+              'stale-base': 'The PR base moved before admission completed. Update the PR branch to start again.',
+              'wrong-base': 'Full verification is only admitted for PRs targeting main.',
+              'closed-pr': 'The PR is closed; no full verification was admitted.',
+            };
+            const message = messages[result.reason] ?? `Full verification was not admitted: ${result.reason}.`;
+            if (result.admit) {
+              core.info(message);
+              return;
+            }
+            await core.summary.addHeading('Full CI admission').addRaw(`${message}\n\nReason: \`${result.reason}\``).write();
+            core.notice(message);
+
+      - name: Require six quick checks for this merge
+        id: quick
+        if: steps.admission.outputs.admit == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/full-ci-gate.py --quick-admission
+
+  admitted:
+    name: Full CI Request Admitted
+    needs: admission
+    if: needs.admission.outputs.admit == 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$GITHUB_SHA" = "$EXPECTED_TESTED_REVISION"
+
+      - name: Verify workflow definition revision ${{ github.workflow_sha }}
+        env:
+          EXPECTED_WORKFLOW_REVISION: ${{ github.sha }}
+        run: test "$GITHUB_WORKFLOW_SHA" = "$EXPECTED_WORKFLOW_REVISION"
+
+      - name: Record admitted candidate
+        run: echo "The exact current candidate was admitted for full verification."
+
+  backend:
+    name: Backend full suite
+    needs: admission
+    if: needs.admission.outputs.admit == 'true'
+    uses: ./.github/workflows/backend-tests.yml
+    with:
+      full_suite: true
+      reuse_locator: ${{ needs.admission.outputs.reuse_backend }}
+
+  frontend:
+    name: Frontend full suite
+    needs: admission
+    if: needs.admission.outputs.admit == 'true'
+    uses: ./.github/workflows/frontend-tests.yml
+    with:
+      full_suite: true
+      reuse_locator: ${{ needs.admission.outputs.reuse_frontend }}
+
+  e2e:
+    name: E2E full suite
+    needs: admission
+    if: needs.admission.outputs.admit == 'true'
+    uses: ./.github/workflows/e2e-tests.yml
+    with:
+      full_suite: true
+
+  sso:
+    name: SSO full suite
+    needs: admission
+    if: needs.admission.outputs.admit == 'true' && needs.admission.outputs.run_sso == 'true'
+    uses: ./.github/workflows/sso-account-lifecycle-validation.yml
+    with:
+      full_suite: true
+
+  backend-gate:
+    name: ${{ needs.admission.outputs.admit == 'true' && 'Run Backend Tests' || 'Not requested - Run Backend Tests' }}
+    needs: [admission, backend, sso]
+    if: ${{ !cancelled() && needs.admission.outputs.admit == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$GITHUB_SHA" = "$EXPECTED_TESTED_REVISION"
+
+      - name: Verify backend and applicable SSO verdicts
+        env:
+          BACKEND_RESULT: ${{ needs.backend.result }}
+          BACKEND_VERDICT: ${{ needs.backend.outputs.verdict }}
+          SSO_REQUIRED: ${{ needs.admission.outputs.run_sso }}
+          SSO_RESULT: ${{ needs.sso.result }}
+          SSO_VERDICT: ${{ needs.sso.outputs.verdict }}
+        run: |
+          set -euo pipefail
+          if [[ "${BACKEND_RESULT}" != "success" || "${BACKEND_VERDICT}" != "success" ]]; then
+            echo "Backend full suite did not publish a successful verdict: ${BACKEND_RESULT}/${BACKEND_VERDICT}" >&2
+            exit 1
+          fi
+          case "${SSO_REQUIRED}" in
+            true)
+              if [[ "${SSO_RESULT}" != "success" || "${SSO_VERDICT}" != "success" ]]; then
+                echo "Applicable SSO verification did not publish a successful verdict: ${SSO_RESULT}/${SSO_VERDICT}" >&2
+                exit 1
+              fi
+              ;;
+            false) ;;
+            *) echo "Missing SSO selection verdict." >&2; exit 1 ;;
+          esac
+
+  frontend-gate:
+    name: ${{ needs.admission.outputs.admit == 'true' && 'Frontend Tests Passed' || 'Not requested - Frontend Tests Passed' }}
+    needs: [admission, frontend]
+    if: ${{ !cancelled() && needs.admission.outputs.admit == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$GITHUB_SHA" = "$EXPECTED_TESTED_REVISION"
+
+      - name: Verify frontend verdict
+        env:
+          FRONTEND_RESULT: ${{ needs.frontend.result }}
+          FRONTEND_VERDICT: ${{ needs.frontend.outputs.verdict }}
+        run: |
+          set -euo pipefail
+          if [[ "${FRONTEND_RESULT}" != "success" || "${FRONTEND_VERDICT}" != "success" ]]; then
+            echo "Frontend full suite did not publish a successful verdict: ${FRONTEND_RESULT}/${FRONTEND_VERDICT}" >&2
+            exit 1
+          fi
+
+  e2e-gate:
+    name: ${{ needs.admission.outputs.admit == 'true' && 'E2E Tests Passed' || 'Not requested - E2E Tests Passed' }}
+    needs: [admission, e2e]
+    if: ${{ !cancelled() && needs.admission.outputs.admit == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$GITHUB_SHA" = "$EXPECTED_TESTED_REVISION"
+
+      - name: Verify E2E verdict
+        env:
+          E2E_RESULT: ${{ needs.e2e.result }}
+          E2E_VERDICT: ${{ needs.e2e.outputs.verdict }}
+        run: |
+          set -euo pipefail
+          if [[ "${E2E_RESULT}" != "success" || "${E2E_VERDICT}" != "success" ]]; then
+            echo "E2E full suite did not publish a successful verdict: ${E2E_RESULT}/${E2E_VERDICT}" >&2
+            exit 1
+          fi

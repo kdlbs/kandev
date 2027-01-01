@@ -1,7 +1,7 @@
 ---
-status: draft
+status: current
 system: agents
-updated: 2026-11-10
+updated: 2026-12-31
 requirements:
   - REQ-AGENTS-CLAUDE-SESSION-LIMIT-001
 ---
@@ -12,19 +12,25 @@ requirements:
 
 Agents owns this provider signature and the shared reset parser.
 Platform recovery and dynamic routing consume the existing classification contract.
-This design adds no recovery owner, event field, or orchestration branch.
+Provider classification remains unchanged; the orchestrator projects its typed
+result into the existing localized quota recovery surface.
 
 ## Requirement mapping
 
 | Requirement | Design sections |
 | --- | --- |
-| `REQ-AGENTS-CLAUDE-SESSION-LIMIT-001` | [Classification](#classification), [Reset clock](#reset-clock), [Consumer integration](#consumer-integration), [Compatibility](#compatibility) |
+| `REQ-AGENTS-CLAUDE-SESSION-LIMIT-001` | [Classification](#classification), [Reset clock](#reset-clock), [Consumer integration](#consumer-integration), [Quota recovery surface](#quota-recovery-surface), [Usage-limit bar](#usage-limit-bar), [Usage-limit history row](#usage-limit-history-row), [Compatibility](#compatibility) |
 
 ## Components and responsibilities
 
 - `internal/agent/runtime/routingerr` owns provider rules, `Classify`, reset parsing, and error invariants.
 - `internal/agentctl/server/adapter/transport/acp` projects terminal ACP errors through `ProviderErrorFromError`.
 - `internal/orchestrator.classifyKanbanFailure` passes the agent identity, projected message, structured reset hint, and provider diagnostic observation time to the classifier.
+- `internal/orchestrator` promotes a validated high-confidence Claude quota
+  diagnostic to existing recovery-message metadata without changing its
+  classification or transcript content.
+- `apps/web` renders the existing `ProviderQuotaRecovery` card for retained
+  failures and the usage-limit bar for settled ones from that typed metadata.
 - `internal/agent/runtime/dynamic.Engine` applies saved policies and shared credential circuits.
 
 ## Classification
@@ -104,8 +110,9 @@ At the deadline, the existing exclusive-probe path admits one candidate; the cir
 Invocation correlation and output/tool safety remain prerequisites for automatic recovery.
 
 `routingerr.Decide(ContextKanban, ...)` keeps fixed-profile quota failures in manual recovery.
-The specialized rendered quota metadata currently serves OpenCode diagnostics.
-This package does not expand that card or promise an automatic wake at Claude's reset time.
+The existing localized quota recovery surface consumes validated Claude ACP
+prompt diagnostics as described below. It promises no automatic wake at
+Claude's reset time.
 
 Legacy Office consumes the same result through `SchedulerService.HandlePostStartFailure` and `applyPostStartFallback`.
 These functions update provider health, finish the failed route attempt, and requeue the run before terminal agent-failure accounting.
@@ -114,6 +121,88 @@ These functions update provider health, finish the failed route attempt, and req
 Thus, configured quota fallback does not reach `IncrementAgentConsecutiveFailures` or automatic pause.
 Current dynamic profiles consume the same classification through their saved hard-error policies and credential circuits.
 Keep both consumers unchanged and prove their behavior with real classifier results.
+
+## Quota recovery surface
+
+The shared `applyProviderQuotaMetadata` promotion accepts only an approved
+agent/source pair and a validated `ProviderError` whose classification is
+`CodeQuotaLimited` with `ConfHigh`. Claude uses the `claude-acp` agent identity
+and `acp_prompt` diagnostic source. Unknown sources and lower-confidence
+classifications retain the generic retained-turn error card.
+
+Promotion writes `failure_kind: provider_quota_limited`, `provider_name:
+Claude`, and the sanitized model identifier when present. `reset_at` prefers
+the provider's structured reset hint and otherwise uses the classifier's
+`ResetHint`; therefore a valid zoned clock in the Claude notice can populate
+the reset time even when `ProviderError.ResetAt` is absent. The already
+sanitized diagnostic message is copied to `error_output` for the existing
+collapsed technical-details disclosure. No provider payload data, URLs, or
+identifiers cross this projection.
+
+`persistRetainedTurnFailureMessage` uses the classification it already
+computes before persisting the transcript row, so one classification feeds
+both `failure_code` and recovery metadata. `buildRecoveryStatusMessage` uses
+the same helper for recoverable failures. The stored transcript content stays
+the stable generic ACP foreground text in the retained path, preserving Codex
+policy-warning pairing and idempotent message identity. The task turn-error
+attention preview uses the sanitized provider explanation when available.
+
+The existing `ProviderQuotaRecovery` component renders the localized Claude
+usage-limit title, model and reset context, and collapsed technical details.
+Retained quota cards keep the existing current-turn Dismiss and
+Dismiss-and-continue controls inside the card, while historical cards remain
+read-only. The retained path does not promote backend actions or start
+another retry mechanism. Non-retained quota cards render their actions through
+the same settled action controls as generic recovery cards, preserving the
+session-aware recovery workflow, displayed-error stamp, and workspace
+restoration choices.
+
+### Usage-limit bar
+
+`SessionRecoveryCard` keeps ownership of the composer position, focus return and
+recovery state. For a `provider_quota_limited` model it renders
+`ProviderQuotaRecoveryBar` instead of the card header and body.
+`showsProviderQuotaBar` allows this while no authentication, storage, branch or
+workspace recovery applies and the choices are limited to resume, fresh start
+and read-only restore. Every other state renders the full card.
+
+`providerQuotaOutcome` turns the latest attempt into a title, a reason and
+whether resume can be repeated. Known guard reasons and typed causes have
+localized text. An error without either points to the technical details, because
+its message can contain raw backend text. A pending remote machine is not a
+failure, so it keeps the limit title. The shared guard text says that Kandev
+will retry its connection check. The bar uses its own text because that check
+does not resume the session.
+
+The bar uses the same `useRecoveryChoices` result as the card. Its Resume and
+Start fresh session actions therefore keep the displayed-error stamp and
+workspace choices. **Use another agent** lists profiles through the shared
+`HandoffProfileMenuItems` and opens `NewSessionDialog` with the handoff preset.
+It adds no backend action.
+
+`providerQuotaReset` derives the unknown, upcoming or passed state from
+`reset_at` and the current time. The bar refreshes that time every 30 seconds.
+It never resumes the session.
+
+### Usage-limit history row
+
+`RecoveryHistory` selects `UsageLimitHistoryRow` when the message has
+`failure_kind: provider_quota_limited`. The title comes from `provider_name` and
+the details from `error_output`, `model_id` and the existing structured fields.
+The stable generic transcript content is never the visible reason. Other
+failures keep the existing history view.
+
+**Continue** reuses `useContinueTurnError` with the message's `error_stamp`. The
+hook already owns admission, one stable message ID per error, plan mode and
+failure feedback. The task turn-error acknowledgement compares its own stamp, so
+a session failure stamp leaves unrelated task attention unchanged.
+
+A pure helper decides whether the row still ends the conversation. It needs a
+`resolved` history status and a later successful `agent_boot` row with
+`is_resuming: true`. A later user message, agent output or recovery failure
+removes the action. A fresh start has no resuming boot, so it cannot offer to
+continue a conversation that the agent no longer has. No backend change or new
+persisted state is needed.
 
 ## Compatibility
 
@@ -124,6 +213,7 @@ Keep both consumers unchanged and prove their behavior with real classifier resu
 | Raw clock with a nested IANA name | Shared parser loads the complete zone name | No hint for an unknown name |
 | Codex dated notice | Existing date and explicit-offset parser | Existing no-hint behavior for an unzoned date |
 | Structured HTTP status or reset hint | Existing precedence, including hard quota over HTTP 429 | Other statuses and supplied reset hints retain authority |
+| Claude accepted/unsolicited terminal quota with valid source | Localized quota card with sanitized diagnostic and reset hint | Invalid or unapproved diagnostics keep the generic card and no reset metadata |
 | Other provider, same session prose | Existing provider classification | Unknown post-start error unless another existing rule matches |
 
 The existing path sanitizer removes part of `America/Argentina/Buenos_Aires` in projected messages.
@@ -135,7 +225,9 @@ Retain redaction guarantees and fail closed when only the sanitized text remains
 Existing lifecycle logs expose the semantic code, confidence, rule ID, and recovery flags.
 The new rule ID distinguishes this notice without adding metric labels or logging raw diagnostics.
 Classifier, fixed-clock parser, ACP projection, orchestrator, and dynamic-engine regressions cover the contract.
-No browser test is required because no rendered component changes.
+An existing action-message component regression verifies the typed Claude
+metadata renders through the localized quota card. Desktop and phone browser
+tests cover the usage-limit bar, the handoff dialog and a failed resume.
 
 ## Related decisions and contracts
 
@@ -144,4 +236,5 @@ No browser test is required because no rendered component changes.
 - [Platform recovery requirements](../../platform/requirements/provider-error-recovery.md).
 - [Codex reset parser design](codex-usage-limit-classification.md).
 - [Fix package](../../../plans/claude-session-limit-classification/plan.md).
+- [Usage-limit history row package](../../../plans/usage-limit-history-row/plan.md).
 - [Office mid-run quota package](../../../plans/office-midrun-quota-classification/plan.md).

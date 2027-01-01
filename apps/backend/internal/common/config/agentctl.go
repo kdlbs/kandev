@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/common/sshlaunch"
+	"github.com/kandev/kandev/internal/common/taskmemory"
 )
 
 // InternalAgentctlStartupConfigEnv carries the resolved agentctl-owned startup
@@ -49,6 +50,9 @@ type AgentctlStartupConfig struct {
 	// for a backend that predates the field, which keeps legacy launches
 	// working without proof.
 	SSHLaunch *sshlaunch.Binding `json:"sshLaunch,omitempty"`
+	// TaskMemory is the optional task memory pool contract for this launch.
+	// The zero value leaves task memory disabled.
+	TaskMemory taskmemory.Config `json:"taskMemory,omitzero"`
 }
 
 // ManagedAgentctlStartupConfig returns the agentctl settings resolved by the
@@ -123,6 +127,9 @@ func (c AgentctlStartupConfig) Validate() error {
 		if err := c.SSHLaunch.Validate(); err != nil {
 			return fmt.Errorf("agentctl SSH launch binding: %w", err)
 		}
+	}
+	if err := c.TaskMemory.Validate(); err != nil {
+		return fmt.Errorf("agentctl task memory: %w", err)
 	}
 	return nil
 }

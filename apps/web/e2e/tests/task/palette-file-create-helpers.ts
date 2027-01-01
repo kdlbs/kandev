@@ -36,9 +36,15 @@ export async function preparePaletteFile(page: Page, api: ApiClient, seed: SeedD
 export async function openCreateFile(page: Page, mobile: boolean) {
   if (mobile) {
     await page.getByTestId("app-nav-trigger").tap();
-    await page.getByTestId("app-nav-sheet").getByRole("button", { name: "Search tasks" }).tap();
+    const searchTasks = page
+      .getByTestId("app-nav-sheet")
+      .getByRole("button", { name: "Search tasks" });
     const scope = page.getByRole("tab", { name: "Commands" });
-    await expect(scope).toBeVisible();
+    // Retry the tap while the menu stays open: an early tap can be lost during the sheet's entrance.
+    await expect(async () => {
+      if (await searchTasks.isVisible()) await searchTasks.tap();
+      await expect(scope).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
     await scope.tap();
   } else {
     await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");

@@ -71,6 +71,9 @@ type UsageOwnershipGenerationBeginRequestV1 struct {
 	TargetSnapshotID              string
 	TargetSnapshotUpperBound      int64
 	ReconstructLegacyObservations bool
+	// DeltaGeneration names only changed sources in the manifest. The Host
+	// keeps existing source ranks fixed and appends new sources after them.
+	DeltaGeneration bool
 }
 
 // UsageOwnershipGenerationLimitsV1 contains Host-negotiated staging bounds.
@@ -151,6 +154,17 @@ type UsageOwnershipClaimV1 struct {
 	Tokens         *UsageTokenAmountsV1
 	Cost           *UsageOwnershipCostV1
 	ServiceTier    *string
+	// FirstOccurrenceAt and LastOccurrenceAt are optional RFC3339Nano
+	// evidence bounds. They are never part of identity or aggregate dimensions
+	// and are sent only when the Host advertises support.
+	FirstOccurrenceAt *string
+	LastOccurrenceAt  *string
+}
+
+// UsageOwnershipCapabilitiesV1 reports optional negotiated ownership features.
+type UsageOwnershipCapabilitiesV1 struct {
+	DeltaGenerations     bool
+	ClaimOccurrenceTimes bool
 }
 
 // UsageOwnershipClaimChunkV1 contains a bounded retryable source claim chunk.
@@ -227,6 +241,13 @@ type UsageOwnershipAPI interface {
 	SealGeneration(ctx context.Context, request UsageOwnershipSealRequestV1) (UsageOwnershipSealResultV1, error)
 	GetGenerationReceipt(ctx context.Context, generationID string) (UsageOwnershipReceiptResultV1, error)
 	AbortGeneration(ctx context.Context, generationID string) (UsageOwnershipAbortResultV1, error)
+}
+
+// UsageOwnershipCapabilityAPI is the optional negotiated capability surface.
+// Hosts predating capability negotiation do not implement it and remain
+// limited to full generations without occurrence times.
+type UsageOwnershipCapabilityAPI interface {
+	Capabilities(ctx context.Context) (UsageOwnershipCapabilitiesV1, error)
 }
 
 // UsageOwnershipHost is an optional Host extension for atomic retained claims.

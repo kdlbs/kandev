@@ -83,6 +83,9 @@ type TaskStatusSummary struct {
 	// CompletionGate is a bounded task-owned progress projection. Detailed
 	// criterion descriptions and evidence remain available from the task API.
 	CompletionGate *CompletionGateSummary `json:"completion_gate,omitempty"`
+	// WorkflowCompletion is the bounded provider-proof state for the current
+	// automatic exit. It remains separate from task completion criteria.
+	WorkflowCompletion *WorkflowCompletionSummary `json:"workflow_completion,omitempty"`
 	// UnreadSessionIDs lists, sorted, the task's sessions that have an unread
 	// transcript-visible message. The task is unread when it is non-empty.
 	// Omitted when empty.
@@ -111,6 +114,21 @@ type CompletionGateSummary struct {
 	VerifiedCount int   `json:"verified_count"`
 	BlockerCount  int   `json:"blocker_count"`
 	Blocked       bool  `json:"blocked"`
+}
+
+// WorkflowCompletionSummary is the bounded task-list view of a provider-backed
+// workflow exit. It contains no provider payload or private candidate identity.
+type WorkflowCompletionSummary struct {
+	Kind     string     `json:"kind"`
+	State    string     `json:"state"`
+	Reason   string     `json:"reason,omitempty"`
+	Expected string     `json:"expected,omitempty"`
+	Observed string     `json:"observed,omitempty"`
+	Action   string     `json:"action,omitempty"`
+	Version  string     `json:"version"`
+	Deadline *time.Time `json:"deadline,omitempty"`
+	RetryAt  *time.Time `json:"retry_at,omitempty"`
+	URL      string     `json:"url,omitempty"`
 }
 
 type LaunchQueueSummary struct {
@@ -268,7 +286,10 @@ func (s TaskStatusSummary) Validate() error {
 	if err := validateQuotaWait(s.QuotaWait); err != nil {
 		return err
 	}
-	return validateCompletionGate(s.CompletionGate)
+	if err := validateCompletionGate(s.CompletionGate); err != nil {
+		return err
+	}
+	return validateWorkflowCompletion(s.WorkflowCompletion)
 }
 
 func validateTurnError(value *TurnErrorSummary) error {
@@ -520,29 +541,31 @@ func (s TaskStatusSummary) SemanticJSON() ([]byte, error) {
 		QueuedPromptCount:   s.QueuedPromptCount,
 		LaunchQueue:         s.LaunchQueue,
 		CompletionGate:      s.CompletionGate,
+		WorkflowCompletion:  s.WorkflowCompletion,
 		UnreadSessionIDs:    s.UnreadSessionIDs,
 		QuotaWait:           s.QuotaWait,
 	})
 }
 
 type semanticPayload struct {
-	LastActivityAt      *time.Time             `json:"last_activity_at,omitempty"`
-	PrimarySession      *PrimarySessionSummary `json:"primary_session,omitempty"`
-	HasRunningSession   *bool                  `json:"has_running_session,omitempty"`
-	ForegroundActivity  string                 `json:"foreground_activity,omitempty"`
-	ActiveSubagentCount int                    `json:"active_subagent_count,omitempty"`
-	PendingAction       string                 `json:"pending_action,omitempty"`
-	ActiveError         *ActiveErrorSummary    `json:"active_error,omitempty"`
-	TaskError           *ActiveErrorSummary    `json:"task_error,omitempty"`
-	TurnError           *TurnErrorSummary      `json:"turn_error,omitempty"`
-	Git                 *GitSummary            `json:"git,omitempty"`
-	PullRequest         *PullRequestSummary    `json:"pull_request,omitempty"`
-	PRProjectionVersion uint8                  `json:"pr_projection_version,omitempty"`
-	QueuedPromptCount   int                    `json:"queued_prompt_count,omitempty"`
-	LaunchQueue         *LaunchQueueSummary    `json:"launch_queue,omitempty"`
-	CompletionGate      *CompletionGateSummary `json:"completion_gate,omitempty"`
-	UnreadSessionIDs    []string               `json:"unread_session_ids,omitempty"`
-	QuotaWait           *QuotaWaitSummary      `json:"quota_wait,omitempty"`
+	LastActivityAt      *time.Time                 `json:"last_activity_at,omitempty"`
+	PrimarySession      *PrimarySessionSummary     `json:"primary_session,omitempty"`
+	HasRunningSession   *bool                      `json:"has_running_session,omitempty"`
+	ForegroundActivity  string                     `json:"foreground_activity,omitempty"`
+	ActiveSubagentCount int                        `json:"active_subagent_count,omitempty"`
+	PendingAction       string                     `json:"pending_action,omitempty"`
+	ActiveError         *ActiveErrorSummary        `json:"active_error,omitempty"`
+	TaskError           *ActiveErrorSummary        `json:"task_error,omitempty"`
+	TurnError           *TurnErrorSummary          `json:"turn_error,omitempty"`
+	Git                 *GitSummary                `json:"git,omitempty"`
+	PullRequest         *PullRequestSummary        `json:"pull_request,omitempty"`
+	PRProjectionVersion uint8                      `json:"pr_projection_version,omitempty"`
+	QueuedPromptCount   int                        `json:"queued_prompt_count,omitempty"`
+	LaunchQueue         *LaunchQueueSummary        `json:"launch_queue,omitempty"`
+	CompletionGate      *CompletionGateSummary     `json:"completion_gate,omitempty"`
+	WorkflowCompletion  *WorkflowCompletionSummary `json:"workflow_completion,omitempty"`
+	UnreadSessionIDs    []string                   `json:"unread_session_ids,omitempty"`
+	QuotaWait           *QuotaWaitSummary          `json:"quota_wait,omitempty"`
 }
 
 // TurnErrorSummaryFromMetadata projects the current task turn-error attention.

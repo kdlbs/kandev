@@ -38,6 +38,9 @@ export function useSessionContextWindow(
   const timestamp = useAppStore((state) =>
     sessionId ? state.contextWindow.bySessionId[sessionId]?.timestamp : undefined,
   );
+  const state = useAppStore((state) =>
+    sessionId ? state.contextWindow.bySessionId[sessionId]?.state : undefined,
+  );
 
   // Memoize the combined object
   const contextWindow = useMemo(() => {
@@ -47,12 +50,23 @@ export function useSessionContextWindow(
       used: used ?? 0,
       remaining: remaining ?? 0,
       efficiency: efficiency ?? 0,
+      state,
       compactionCount: compactionCount ?? 0,
       compactionReporting,
       source,
       timestamp,
     };
-  }, [size, used, remaining, efficiency, compactionCount, compactionReporting, source, timestamp]);
+  }, [
+    size,
+    used,
+    remaining,
+    efficiency,
+    state,
+    compactionCount,
+    compactionReporting,
+    source,
+    timestamp,
+  ]);
 
   const session = useAppStore((state) =>
     sessionId ? state.taskSessions.items[sessionId] : undefined,

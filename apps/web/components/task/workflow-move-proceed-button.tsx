@@ -131,7 +131,7 @@ type ProceedSurfaceCommon = {
   testId: string;
   triggerRef: RefObject<HTMLButtonElement | null>;
   onDirectClick: (event: ReactMouseEvent<HTMLButtonElement>) => void;
-  submit: (options?: WorkflowMoveEntryOptions) => Promise<boolean>;
+  submit: (options?: WorkflowMoveEntryOptions, stepAgentProfileId?: string) => Promise<boolean>;
 };
 
 /**
@@ -184,8 +184,8 @@ function CoarseProceedSurface({
         onOpenChange={onOptionsOpenChange}
         targetStepName={nextStepName}
         isMoving={isMoving}
-        onSubmit={async (options) => {
-          const ok = await submit(options);
+        onSubmit={async (options, stepAgentProfileId) => {
+          const ok = await submit(options, stepAgentProfileId);
           if (ok) onOptionsOpenChange(false);
           return ok;
         }}
@@ -214,6 +214,7 @@ function FineProceedSurface({
   onTriggerLeave,
   onContentEnter,
   onContentLeave,
+  onPickerOpenChange,
 }: ProceedSurfaceCommon & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -221,6 +222,7 @@ function FineProceedSurface({
   onTriggerLeave: () => void;
   onContentEnter: () => void;
   onContentLeave: () => void;
+  onPickerOpenChange?: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -276,8 +278,9 @@ function FineProceedSurface({
           isMoving={isMoving}
           isTouchSurface={false}
           instructionsRows={3}
-          onSubmit={async (options) => {
-            const ok = await submit(options);
+          onPickerOpenChange={onPickerOpenChange}
+          onSubmit={async (options, stepAgentProfileId) => {
+            const ok = await submit(options, stepAgentProfileId);
             if (ok) onOpenChange(false);
             return ok;
           }}
@@ -316,7 +319,10 @@ function useDrawerFocusReturn() {
 type WorkflowMoveProceedButtonProps = {
   previewTarget?: WorkflowMovePreviewTarget;
   nextStepName: string;
-  onProceed: (options?: WorkflowMoveEntryOptions) => boolean | void | Promise<boolean | void>;
+  onProceed: (
+    options?: WorkflowMoveEntryOptions,
+    stepAgentProfileId?: string,
+  ) => boolean | void | Promise<boolean | void>;
   isMoving: boolean;
   className?: string;
   testId: string;
@@ -360,11 +366,14 @@ export function WorkflowMoveProceedButton({
   );
 
   const tryProceed = useCallback(
-    async (options?: WorkflowMoveEntryOptions): Promise<boolean> => {
+    async (options?: WorkflowMoveEntryOptions, stepAgentProfileId?: string): Promise<boolean> => {
       if (isMoving || proceedInFlightRef.current) return false;
       proceedInFlightRef.current = true;
       try {
-        const result = await onProceed(options);
+        const result =
+          stepAgentProfileId !== undefined
+            ? await onProceed(options, stepAgentProfileId)
+            : await onProceed(options);
         return result !== false;
       } finally {
         proceedInFlightRef.current = false;
@@ -381,7 +390,8 @@ export function WorkflowMoveProceedButton({
       event.preventDefault();
       return;
     }
-    void tryProceed();
+    // The owner of onProceed already reported a refused direct move.
+    void tryProceed().catch(() => undefined);
   };
 
   const handleTouchSurfaceClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
@@ -428,6 +438,10 @@ export function WorkflowMoveProceedButton({
       onTriggerLeave={hover.onTriggerLeave}
       onContentEnter={hover.onContentEnter}
       onContentLeave={hover.onContentLeave}
+      onPickerOpenChange={(open) => {
+        if (open) hover.holdOpen();
+        else hover.releaseOpen();
+      }}
     />
   );
 }

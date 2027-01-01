@@ -24,16 +24,22 @@ except ModuleNotFoundError:  # Python < 3.11
         tomllib = None
 
 
+# Line limits do not measure reading cost. Lower this as large files are split.
+SKILL_FILE_BYTE_LIMIT = 32_000
+REFERENCE_FILE_BYTE_LIMIT = 64_000
+
 DEFAULT_RULES_BY_KIND = {
     "agent": {
         "agent-line-limit": {"limit": 300},
     },
     "skill": {
         "skill-line-limit": {"limit": 500},
+        "skill-byte-limit": {"limit": SKILL_FILE_BYTE_LIMIT},
         "description-char-limit": {"limit": 250},
     },
     "reference": {
         "reference-line-limit": {"limit": 400},
+        "reference-byte-limit": {"limit": REFERENCE_FILE_BYTE_LIMIT},
     },
     "role-agent": {
         "role-agent-line-limit": {"limit": 300},
@@ -345,6 +351,8 @@ def lint_path(
             continue
         if rule in LINE_LIMIT_RULES:
             violations.extend(check_line_limit(path, rule, lines, int(options.get("limit", 0))))
+        elif rule in {"skill-byte-limit", "reference-byte-limit"}:
+            violations.extend(check_byte_limit(path, rule, int(options.get("limit", 0))))
         elif rule in {"description-word-limit", "description-char-limit"}:
             violations.extend(check_description_limit(path, text, rule, int(options.get("limit", 0))))
         elif rule == "no-emoji":
@@ -356,6 +364,14 @@ def lint_path(
         elif rule == "description-when":
             violations.extend(check_description_when(path, text))
     return violations
+
+
+def check_byte_limit(path: Path, rule: str, limit: int) -> list[Violation]:
+    size = path.stat().st_size
+    if limit <= 0 or size <= limit:
+        return []
+    return [Violation(rule, path, 0,
+                      f"file is {size} bytes (limit {limit}); move situational guidance into linked references.")]
 
 
 def check_line_limit(path: Path, rule: str, lines: list[str], limit: int) -> list[Violation]:

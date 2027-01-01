@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/workspacepath"
@@ -80,6 +81,7 @@ func (h *WorkspaceFileHandlers) refreshRecoveryArtifactExclusions(
 func (h *WorkspaceFileHandlers) RegisterHandlers(d *ws.Dispatcher) {
 	d.RegisterFunc(ws.ActionWorkspaceFileTreeGet, h.wsGetFileTree)
 	d.RegisterFunc(ws.ActionWorkspaceRootFilesList, h.wsListWorkspaceRootFiles)
+	d.RegisterFunc(ws.ActionWorkspaceIgnoredList, h.wsListWorkspaceIgnored)
 	d.RegisterFunc(ws.ActionWorkspaceFileContentGet, h.wsGetFileContent)
 	d.RegisterFunc(ws.ActionWorkspaceFileContentGetRef, h.wsGetFileContentAtRef)
 	d.RegisterFunc(ws.ActionWorkspaceFileContentUpdate, h.wsUpdateFileContent)
@@ -91,6 +93,27 @@ func (h *WorkspaceFileHandlers) RegisterHandlers(d *ws.Dispatcher) {
 }
 
 func (h *WorkspaceFileHandlers) wsListWorkspaceRootFiles(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
+	return h.listWorkspace(ctx, msg, "workspace root files",
+		func(ctx context.Context, client *agentctl.Client) (any, error) {
+			return client.ListWorkspaceRootFiles(ctx)
+		})
+}
+
+// wsListWorkspaceIgnored handles workspace.ignored.list
+func (h *WorkspaceFileHandlers) wsListWorkspaceIgnored(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
+	return h.listWorkspace(ctx, msg, "ignored files",
+		func(ctx context.Context, client *agentctl.Client) (any, error) {
+			return client.ListWorkspaceIgnoredFiles(ctx)
+		})
+}
+
+// listWorkspace serves a read-only, session-scoped workspace listing.
+func (h *WorkspaceFileHandlers) listWorkspace(
+	ctx context.Context,
+	msg *ws.Message,
+	subject string,
+	list func(context.Context, *agentctl.Client) (any, error),
+) (*ws.Message, error) {
 	var req struct {
 		SessionID string `json:"session_id"`
 	}
@@ -112,10 +135,10 @@ func (h *WorkspaceFileHandlers) wsListWorkspaceRootFiles(ctx context.Context, ms
 	if err := h.refreshRecoveryArtifactExclusions(ctx, req.SessionID, client); err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Workspace artifact filter could not be refreshed", nil)
 	}
-	listing, err := client.ListWorkspaceRootFiles(ctx)
+	listing, err := list(ctx, client)
 	if err != nil {
-		h.logger.Error("failed to list workspace root files", zap.Error(err), zap.String("session_id", req.SessionID))
-		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, fmt.Sprintf("Failed to list workspace root files: %v", err), nil)
+		h.logger.Error("failed to list "+subject, zap.Error(err), zap.String("session_id", req.SessionID))
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, fmt.Sprintf("Failed to list %s: %v", subject, err), nil)
 	}
 	return ws.NewResponse(msg.ID, msg.Action, listing)
 }
@@ -123,9 +146,10 @@ func (h *WorkspaceFileHandlers) wsListWorkspaceRootFiles(ctx context.Context, ms
 // wsGetFileTree handles workspace.tree.get action
 func (h *WorkspaceFileHandlers) wsGetFileTree(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
 	var req struct {
-		SessionID string `json:"session_id"`
-		Path      string `json:"path"`
-		Depth     int    `json:"depth"`
+		SessionID      string `json:"session_id"`
+		IncludeIgnored bool   `json:"include_ignored"`
+		Path           string `json:"path"`
+		Depth          int    `json:"depth"`
 	}
 
 	if err := msg.ParsePayload(&req); err != nil {
@@ -155,7 +179,7 @@ func (h *WorkspaceFileHandlers) wsGetFileTree(ctx context.Context, msg *ws.Messa
 	}
 
 	// Request file tree from agentctl
-	response, err := client.RequestFileTree(ctx, req.Path, req.Depth)
+	response, err := client.RequestFileTree(ctx, req.Path, req.Depth, req.IncludeIgnored)
 	if err != nil {
 		h.logger.Error("failed to get file tree", zap.Error(err), zap.String("session_id", req.SessionID))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, fmt.Sprintf("Failed to get file tree: %v", err), nil)
@@ -203,7 +227,13 @@ func (h *WorkspaceFileHandlers) wsGetFileContent(ctx context.Context, msg *ws.Me
 			h.logger.Debug("file not found (expected for deleted or stale files)",
 				zap.String("session_id", req.SessionID),
 				zap.String("path", req.Path))
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, err.Error(), nil)
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, err.Error(),
+				map[string]any{"reason": "file_not_found"})
+		}
+		var tooLarge *agentctltypes.FileTooLargeError
+		if errors.As(err, &tooLarge) {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, err.Error(),
+				map[string]any{"reason": "file_too_large", "size": tooLarge.Size})
 		}
 		h.logger.Error("failed to get file content", zap.Error(err), zap.String("session_id", req.SessionID), zap.String("path", req.Path))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, fmt.Sprintf("Failed to get file content: %v", err), nil)
@@ -392,9 +422,10 @@ func (h *WorkspaceFileHandlers) wsDeleteFile(ctx context.Context, msg *ws.Messag
 // wsSearchFiles handles workspace.files.search action
 func (h *WorkspaceFileHandlers) wsSearchFiles(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
 	var req struct {
-		SessionID string `json:"session_id"`
-		Query     string `json:"query"`
-		Limit     int    `json:"limit"`
+		SessionID      string `json:"session_id"`
+		IncludeIgnored bool   `json:"include_ignored"`
+		Query          string `json:"query"`
+		Limit          int    `json:"limit"`
 	}
 
 	if err := msg.ParsePayload(&req); err != nil {
@@ -428,7 +459,7 @@ func (h *WorkspaceFileHandlers) wsSearchFiles(ctx context.Context, msg *ws.Messa
 	}
 
 	// Search files via agentctl
-	response, err := client.SearchFiles(ctx, req.Query, limit)
+	response, err := client.SearchFiles(ctx, req.Query, limit, req.IncludeIgnored)
 	if err != nil {
 		h.logger.Error("failed to search files", zap.Error(err), zap.String("session_id", req.SessionID))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, fmt.Sprintf("Failed to search files: %v", err), nil)

@@ -549,7 +549,13 @@ func (s *Service) relaunchRecoveredTask(ctx context.Context, req *TaskLaunchReco
 	if err := s.resetFailedTaskEnvironmentForRecovery(ctx, req.TaskID); err != nil {
 		return "", err
 	}
-	agentProfileID, _ := s.resolveTaskAgentProfile(ctx, source.task)
+	agentProfileID, step, err := s.resolveTaskAgentProfile(ctx, source.task)
+	if err != nil {
+		return "", err
+	}
+	if err := s.checkRuleProfile(ctx, source.task, step, false); err != nil {
+		return "", err
+	}
 	response, err := s.LaunchSession(ctx, &LaunchSessionRequest{
 		TaskID:         req.TaskID,
 		AgentProfileID: agentProfileID,

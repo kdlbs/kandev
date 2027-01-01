@@ -49,3 +49,16 @@ func TestVerifyPasswordMalformedHash(t *testing.T) {
 		}
 	}
 }
+
+func TestDummyHashMatchesCurrentParameters(t *testing.T) {
+	memory, cost, threads, salt, key, err := decodePHC(dummyPasswordHash)
+	if err != nil {
+		t.Fatalf("decode dummy hash: %v", err)
+	}
+	if memory != argonMemory || cost != argonTime || threads != argonThreads || len(salt) != argonSaltLen || len(key) != argonKeyLen {
+		t.Fatal("dummy hash parameters differ from current password policy")
+	}
+	if err := VerifyPassword("kandev-timing-equalizer", dummyPasswordHash); err != nil {
+		t.Fatalf("verify dummy hash: %v", err)
+	}
+}

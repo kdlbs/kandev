@@ -119,7 +119,8 @@ func TestDeliveryRetentionStorageTerminalPlan(t *testing.T) {
 		}
 		if strings.Contains(detail, "SEARCH terminal") {
 			checked = true
-			if !strings.Contains(detail, "idx_agent_delivery_inbox_terminal_sequence") || !strings.Contains(detail, "sequence<?") {
+			ranged := strings.Contains(detail, "idx_agent_delivery_inbox_terminal_sequence") && strings.Contains(detail, "sequence<?")
+			if !ranged && !strings.Contains(detail, "(stream_id=? AND sequence=?)") {
 				t.Fatalf("terminal proof lookup must stop at the candidate rather than scan its future: %s", detail)
 			}
 		}
@@ -190,6 +191,13 @@ func runRetentionStorageBatchWithCursor(t *testing.T, repo retentionStorageRepos
 			if cursor.RetiredSequence > retiredBefore {
 				return result, retries + 1
 			}
+		} else {
+			settleCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			settleErr := repo.awaitRetentionStorageSettlement(settleCtx)
+			cancel()
+			if settleErr != nil {
+				t.Fatal(settleErr)
+			}
 		}
 		// Failed worker passes use exponential backoff before retrying.
 		if retries < 2 {
@@ -254,30 +262,23 @@ func testRetentionStorageProtectedGap(t *testing.T, engine string, count, gap in
 		if result.Candidates > batchRows || result.PayloadBytesRead > 4<<20 {
 			t.Fatalf("batch exceeded work budget: %+v", result)
 		}
-		var compactedThrough int64
-		if err := repo.db.QueryRow(`SELECT last_compaction_sequence FROM agent_delivery_retention_state WHERE id=1`).Scan(&compactedThrough); err != nil {
-			t.Fatal(err)
-		}
-		if compactedThrough >= int64(count) {
-			break
-		}
 	}
 	if err := repo.awaitRetentionStorageSettlement(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	cursor, err := repo.GetAgentDeliveryCursor(context.Background(), events[0].StreamID)
-	if err != nil || cursor.RetiredSequence != int64(gap-1) {
+	if err != nil || cursor.RetiredSequence != int64(count) {
 		t.Fatalf("protected frontier: %+v %v", cursor, err)
 	}
-	assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id=?", events[0].StreamID, count-gap+1)
+	assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id=?", events[0].StreamID, 1)
 	if got := retentionCanonicalContent(t, repo, events[0].SessionID); got != before {
 		t.Fatal("protected-gap cleanup changed canonical output")
 	}
 	storage := measureRetentionStorage(t, repo)
-	if storage.RawPayloadBytes != int64(len(`{"type":"complete"}`)) || storage.CompactRows != int64(count-gap) {
-		t.Fatalf("protected terminal must retain its payload while later output becomes receipts: %+v", storage)
+	if storage.RawPayloadBytes != int64(len(`{"type":"complete"}`)) || storage.CompactRows != 0 {
+		t.Fatalf("protected terminal must retain its payload while later receipts expire: %+v", storage)
 	}
-	t.Logf("engine=%s seeded=%d protected_backlog=%d storage=%+v", engine, count, count-gap+1, storage)
+	t.Logf("engine=%s seeded=%d storage=%+v", engine, count, storage)
 }
 
 func TestDeliveryRetentionStorageSeekPlan(t *testing.T) {

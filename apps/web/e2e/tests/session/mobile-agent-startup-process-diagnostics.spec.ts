@@ -5,6 +5,7 @@ import {
   createAgentStartupProcessFixture,
 } from "../../helpers/agent-startup-process-diagnostics";
 import { SessionPage } from "../../pages/session-page";
+import { openRecoveryTechnicalDetails, recoveryNoticeAction } from "../../helpers/recovery-notice";
 
 test("keeps mise startup recovery touch-safe with distinct history on phone", async ({
   testPage,
@@ -36,15 +37,16 @@ test("keeps mise startup recovery touch-safe with distinct history on phone", as
       "Review the configuration on the execution host",
     );
 
-    const freshStart = recovery.getByTestId("recovery-fresh-button");
+    const freshStart = await recoveryNoticeAction(testPage, recovery, "recovery-fresh-button");
     await expect(freshStart).toBeVisible();
     await expect(freshStart).toBeInViewport();
     const freshBox = await freshStart.boundingBox();
     expect(freshBox).not.toBeNull();
     expect(freshBox!.height).toBeGreaterThanOrEqual(44);
 
+    await expect(recovery.locator("details")).toHaveCount(0);
+    await openRecoveryTechnicalDetails(testPage, recovery);
     const details = recovery.locator("details").first();
-    await details.locator("summary").tap();
     await expect(details).toContainText("Cause: process_exited");
     await expect(details).toContainText("Reason: mise_config_untrusted");
     await expect(details).toContainText("Exit code: 1");
@@ -59,7 +61,7 @@ test("keeps mise startup recovery touch-safe with distinct history on phone", as
     await expect(
       reloaded.getByRole("heading", { name: "Agent startup blocked by mise" }),
     ).toBeVisible();
-    const reloadedFresh = reloaded.getByTestId("recovery-fresh-button");
+    const reloadedFresh = await recoveryNoticeAction(testPage, reloaded, "recovery-fresh-button");
     const reloadedBox = await reloadedFresh.boundingBox();
     expect(reloadedBox).not.toBeNull();
     expect(reloadedBox!.height).toBeGreaterThanOrEqual(44);

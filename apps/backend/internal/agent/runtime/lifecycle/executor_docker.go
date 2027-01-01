@@ -529,6 +529,10 @@ func (r *DockerExecutor) reconnectToContainer(ctx context.Context, dockerClient 
 		return nil, err
 	}
 
+	if err := prepareLocalDockerReconnectJournal(ctx, dockerClient, req, info.ID); err != nil {
+		return nil, fmt.Errorf("%w: %w", errReconnectOwnerBlocked, err)
+	}
+
 	conn, err := r.bringupAgentctl(ctx, dockerClient, info.ID, containerIP, req)
 	if err != nil {
 		return nil, err
@@ -908,6 +912,7 @@ func buildReconnectCreateInstanceRequest(req *ExecutorCreateRequest, instanceID 
 		ContributionDestinations:   req.ContributionDestinations,
 		ComparisonTargets:          req.ComparisonTargets,
 		DeliveryStreamID:           req.DeliveryStreamID,
+		DeliveryJournalSetAsideID:  req.DeliveryJournalSetAsideID,
 		DeliveryIncarnationID:      req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:  req.DeliveryHarnessGeneration,
 		OpenCodePluginRuntime:      req.OpenCodePluginRuntime,

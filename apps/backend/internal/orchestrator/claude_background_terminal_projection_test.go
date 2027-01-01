@@ -174,6 +174,64 @@ func TestCancelledPendingShellProjectsEndedState(t *testing.T) {
 
 // @covers AC-AGENTS-BACKGROUND-WORK-002.2
 // @covers AC-AGENTS-BACKGROUND-WORK-010.6
+func TestClaudeExitBeforeLaunchCompletes(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	const taskID, sessionID = "task-early-exit", "session-early-exit"
+	seedSession(t, repo, taskID, sessionID, "step1")
+	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	taskService := taskservice.NewService(
+		taskservice.Repos{BackgroundWork: repo}, nil, testLogger(), taskservice.RepositoryDiscoveryConfig{},
+	)
+	svc.backgroundWorkObserver = taskService
+
+	const nativeSession = "native-early-exit"
+	callID := strconv.Quote(nativeSession) + ":call"
+	launch := streams.NewShellExec("(make test) & echo started", "", "", 0, true)
+	launch.SetBackgroundWorkIdentity(streams.BackgroundWorkKindShell, "", true, false)
+	launch.SetBackgroundWorkCapabilities(streams.InspectionOnlyWorkloadCapabilities())
+	send := func(data *lifecycle.AgentStreamEventData) {
+		data.ACPSessionID = nativeSession
+		svc.handleAgentStreamEvent(ctx, &lifecycle.AgentStreamEventPayload{
+			TaskID: taskID, SessionID: sessionID, AgentType: "claude-acp", Data: data,
+		})
+	}
+	tool := func(status string) *lifecycle.AgentStreamEventData {
+		return &lifecycle.AgentStreamEventData{
+			Type: streams.EventTypeToolUpdate, ToolCallID: callID, ToolName: "Bash",
+			ToolStatus: status, Normalized: launch,
+		}
+	}
+
+	send(tool("in_progress"))
+	running, err := repo.GetBackgroundWorkload(ctx, sessionID, callID)
+	require.NoError(t, err)
+	require.NotNil(t, running)
+	require.Equal(t, string(streams.RunStateRunning), running.State)
+
+	finishedAt := time.Now().UTC()
+	send(&lifecycle.AgentStreamEventData{
+		Type: streams.EventTypeBackgroundWorkUpdated,
+		BackgroundWork: &streams.WorkloadRunObservation{
+			SessionID: sessionID, WorkID: strconv.Quote(nativeSession) + ":shell:call",
+			Kind: streams.WorkloadKindShell, State: streams.RunStateEnded, SourceCallID: callID,
+			FinishedAt:   &finishedAt,
+			Capabilities: streams.WorkloadCapabilities{Discovery: "snapshot", Output: "snapshot", Transcript: true},
+		},
+	})
+	send(tool("completed"))
+
+	rows, err := taskService.ListBackgroundWorkloads(ctx, sessionID)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, callID, rows[0].ID)
+	require.Equal(t, string(streams.RunStateEnded), rows[0].State)
+	require.Equal(t, running.OriginTurnID, rows[0].OriginTurnID)
+	require.NotNil(t, rows[0].FinishedAt)
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-002.2
+// @covers AC-AGENTS-BACKGROUND-WORK-010.6
 func TestClaudeBackgroundTerminalProjectionACPV2Alias(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)
@@ -298,4 +356,41 @@ func TestClaudeBackgroundTerminalProjectionKeepsUnverifiedIdentity(t *testing.T)
 	require.NoError(t, err)
 	require.NotNil(t, providerRow)
 	require.Equal(t, string(streams.RunStateEnded), providerRow.State)
+}
+
+// @covers AC-AGENTS-CLAUDE-BACKGROUND-JOBS-001.4
+func TestFailedBackgroundLaunchProjection(t *testing.T) {
+	ctx := t.Context()
+	repo := setupTestRepo(t)
+	const taskID, sessionID = "task-launch", "session-launch"
+	seedSession(t, repo, taskID, sessionID, "step1")
+	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	svc.SetBackgroundWorkObserver(taskservice.NewService(taskservice.Repos{BackgroundWork: repo}, nil, testLogger(), taskservice.RepositoryDiscoveryConfig{}))
+	recorded := &recordingEventBus{}
+	svc.eventBus = recorded
+	send := func(id, status string, ended bool) {
+		payload := streams.NewShellExec("make test", "", "", 0, true)
+		payload.SetBackgroundWorkIdentity(streams.BackgroundWorkKindShell, "", true, ended)
+		svc.recordBackgroundWorkObservationFromToolPayload(ctx, &lifecycle.AgentStreamEventPayload{
+			TaskID: taskID, SessionID: sessionID,
+			Data: &lifecycle.AgentStreamEventData{ToolCallID: id, ToolStatus: status, Normalized: payload},
+		})
+	}
+	send("denied", "started", false)
+	send("accepted", "completed", false)
+	send("denied", "error", true)
+	updates := backgroundWorkUpdates(recorded)
+	require.Len(t, updates, 3)
+	require.Equal(t, streams.RunStateFailed, updates[2].State)
+	require.Equal(t, "denied", updates[2].SourceCallID)
+	send("denied", "error", true)
+	send("denied", "started", false)
+	failed, err := repo.GetBackgroundWorkload(ctx, sessionID, "denied")
+	require.NoError(t, err)
+	require.Equal(t, "failed", failed.State)
+	require.NotNil(t, failed.FinishedAt)
+	require.Nil(t, failed.ExitCode)
+	sibling, err := repo.GetBackgroundWorkload(ctx, sessionID, "accepted")
+	require.NoError(t, err)
+	require.Equal(t, "running", sibling.State)
 }

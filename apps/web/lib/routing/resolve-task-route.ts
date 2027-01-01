@@ -1,5 +1,6 @@
 import { fetchTask, listTaskSessions } from "@/lib/api";
-import { resolveDefaultSessionId } from "@/lib/session/default-session";
+import { getStoredLastSession } from "@/lib/local-storage";
+import { resolveEntrySessionId } from "@/lib/session/entry-session";
 
 export async function resolveTaskRoute(taskId: string, requestedSessionId?: string) {
   const [task, allSessionsResponse] = await Promise.all([
@@ -9,16 +10,12 @@ export async function resolveTaskRoute(taskId: string, requestedSessionId?: stri
   const sessions = allSessionsResponse.sessions ?? [];
 
   const ownedSessions = sessions.filter((session) => session.task_id === taskId);
-  const requestedSession = requestedSessionId
-    ? ownedSessions.find((session) => session.id === requestedSessionId)
-    : undefined;
-  const primarySession = task.primary_session_id
-    ? ownedSessions.find((session) => session.id === task.primary_session_id)
-    : undefined;
-  const sessionId =
-    requestedSession?.id ??
-    resolveDefaultSessionId(ownedSessions, primarySession?.id) ??
-    ownedSessions[0]?.id;
+  const sessionId = resolveEntrySessionId(ownedSessions, {
+    taskId,
+    explicitSessionId: requestedSessionId,
+    rememberedSessionId: getStoredLastSession(taskId),
+    primarySessionId: task.primary_session_id,
+  });
   return {
     task,
     sessionId,

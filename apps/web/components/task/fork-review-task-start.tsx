@@ -21,6 +21,7 @@ export function ForkReviewTaskStart({
     projection: task.projection,
     descriptionTruncated: task.description_truncated,
     state: task.state,
+    priority: task.priority,
     repositories: task.repositories,
   };
   return (

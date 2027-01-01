@@ -78,6 +78,14 @@ func (d *SubmissionDelivery) Dispatch(ctx context.Context, id string, call func(
 		return d.handleDispatchError(ctx, id, err)
 	}
 	completed, err := d.Journal.TransitionSubmission(ctx, id, journal.SubmissionCompleted, d.now())
+	if errors.Is(err, journal.ErrSubmissionState) {
+		// The harness can report a failure as a terminal event and return nil.
+		// That retained event already settled the submission.
+		settled, readErr := d.Journal.GetSubmission(ctx, id)
+		if readErr == nil && settled.TerminalEventRetained {
+			return settled, nil
+		}
+	}
 	if err != nil {
 		return journal.Submission{}, err
 	}

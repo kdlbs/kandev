@@ -223,8 +223,9 @@ func (s *Service) handleTaskPRUpdated(ctx context.Context, event *bus.Event) err
 	if github.IsObservationTaskPR(pr) {
 		return nil
 	}
+	s.handleWorkflowWaitPRUpdate(ctx, pr)
 	s.startTaskPRCIAutomation(ctx, pr)
-	s.handleTaskPRWorkflowEvent(ctx, pr)
+	s.handleTaskPRWorkflowEvent(ctx, githubTaskChange(pr))
 	return nil
 }
 
@@ -1357,18 +1358,31 @@ func (s *Service) resolveSessionWatchTargets(
 	// Single-branch tasks (including PR-review tasks with a synthetic
 	// worktree branch + an authoritative checkout_branch) fall through to
 	// the legacy task_repositories walk.
-	if targets := s.targetsFromMultiBranchWorktrees(ctx, store, sessionID); len(targets) > 0 {
+	worktrees, err := store.ListSessionWatchWorktrees(ctx, sessionID)
+	if err != nil {
+		worktrees = nil
+	}
+	lookup := make(map[string][2]string)
+	ownerName := func(id string) (string, string) {
+		if pair, ok := lookup[id]; ok {
+			return pair[0], pair[1]
+		}
+		owner, name := s.resolveRepoOwnerName(ctx, store, id)
+		lookup[id] = [2]string{owner, name}
+		return owner, name
+	}
+	if targets := targetsFromMultiBranchWorktrees(worktrees, ownerName); len(targets) > 0 {
 		return targets
 	}
 	taskRepos, err := store.ListTaskRepositories(ctx, taskID)
 	if err != nil || len(taskRepos) == 0 {
 		return nil
 	}
-	branchByRepo := s.branchByRepoForSession(ctx, sessionID)
+	branchByRepo := branchByRepoForWorktrees(worktrees)
 
 	var targets []sessionWatchTarget
 	for _, tr := range taskRepos {
-		owner, repoName := s.resolveRepoOwnerName(ctx, store, tr.RepositoryID)
+		owner, repoName := ownerName(tr.RepositoryID)
 		if owner == "" || repoName == "" {
 			continue
 		}
@@ -1403,13 +1417,12 @@ func (s *Service) resolveSessionWatchTargets(
 // Returns nil for single-branch sessions so callers keep the legacy
 // task_repositories walk (which honors PR-review tasks' authoritative
 // checkout_branch over their synthetic worktree branch).
-func (s *Service) targetsFromMultiBranchWorktrees(ctx context.Context, store repoStore, sessionID string) []sessionWatchTarget {
-	session, err := s.repo.GetTaskSession(ctx, sessionID)
-	if err != nil || session == nil || len(session.Worktrees) < 2 {
+func targetsFromMultiBranchWorktrees(worktrees []models.SessionWatchWorktree, ownerName func(string) (string, string)) []sessionWatchTarget {
+	if len(worktrees) < 2 {
 		return nil
 	}
-	repoCount := make(map[string]int, len(session.Worktrees))
-	for _, wt := range session.Worktrees {
+	repoCount := make(map[string]int, len(worktrees))
+	for _, wt := range worktrees {
 		if wt.RepositoryID == "" {
 			continue
 		}
@@ -1426,12 +1439,12 @@ func (s *Service) targetsFromMultiBranchWorktrees(ctx context.Context, store rep
 		return nil
 	}
 	var targets []sessionWatchTarget
-	for _, wt := range session.Worktrees {
+	for _, wt := range worktrees {
 		branch := strings.TrimSpace(wt.WorktreeBranch)
 		if branch == "" || wt.RepositoryID == "" {
 			continue
 		}
-		owner, repoName := s.resolveRepoOwnerName(ctx, store, wt.RepositoryID)
+		owner, repoName := ownerName(wt.RepositoryID)
 		if owner == "" || repoName == "" {
 			continue
 		}
@@ -1445,16 +1458,11 @@ func (s *Service) targetsFromMultiBranchWorktrees(ctx context.Context, store rep
 	return targets
 }
 
-// branchByRepoForSession returns repository_id → worktree_branch for every
-// worktree on the session. Empty map if the session can't be loaded — caller
-// falls back to the task_repository's configured branch.
-func (s *Service) branchByRepoForSession(ctx context.Context, sessionID string) map[string]string {
-	session, err := s.repo.GetTaskSession(ctx, sessionID)
-	if err != nil || session == nil {
-		return nil
-	}
-	out := make(map[string]string, len(session.Worktrees))
-	for _, wt := range session.Worktrees {
+// branchByRepoForWorktrees returns repository_id → worktree_branch for the
+// session worktrees. Later rows retain the existing precedence.
+func branchByRepoForWorktrees(worktrees []models.SessionWatchWorktree) map[string]string {
+	out := make(map[string]string, len(worktrees))
+	for _, wt := range worktrees {
 		if wt.WorktreeBranch == "" || wt.RepositoryID == "" {
 			continue
 		}

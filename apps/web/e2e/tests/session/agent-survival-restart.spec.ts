@@ -437,7 +437,7 @@ test.describe("Agent survival across backend restart", () => {
 
       // No manual-recovery banner: a re-tracked session is not an interrupted
       // one.
-      await expect(session.recoveryFreshButton()).toHaveCount(0);
+      await session.expectRecoveryActionAbsent("recovery-fresh-button");
       await expect(session.recoveryResumeButton()).toHaveCount(0);
 
       // The turn that was still running across the restart must complete on
@@ -571,7 +571,7 @@ test.describe("Agent survival across backend restart", () => {
       );
 
       await expect(session.chat.getByText(/Started agent|Resumed agent/i)).toHaveCount(1);
-      await expect(session.recoveryFreshButton()).toHaveCount(0);
+      await session.expectRecoveryActionAbsent("recovery-fresh-button");
       await expect(session.recoveryResumeButton()).toHaveCount(0);
       await turn.release();
       await expect(

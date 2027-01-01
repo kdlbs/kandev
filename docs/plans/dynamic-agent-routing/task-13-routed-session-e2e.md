@@ -1,11 +1,22 @@
 ---
 id: "13-routed-session-e2e"
 title: "Routed session E2E"
-status: pending
+status: completed
 wave: 10
 depends_on: ["09-routed-chat-presentation", "11-core-routing-observability"]
 plan: "plan.md"
-spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
+requirements:
+  - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
+acceptance_criteria:
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.10
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.18
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.29
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.30
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.34
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.35
+system_design:
+  - ../../specs/agents/system-design/dynamic-agent-routing-01.md
+  - ../../specs/agents/system-design/dynamic-agent-routing-02.md
 ---
 
 # Task 13: Routed session E2E
@@ -39,5 +50,23 @@ spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
 
 ## Results
 
-Not started in this implementation slice. The isolated routing Playwright
-projects and restart/recovery scenarios remain pending.
+Completed. Isolated `dynamic-routing` and `dynamic-routing-mobile` projects own
+the multi-provider specs and the default projects exclude them.
+
+- Desktop and phone journeys prove one logical session/tab while concrete
+  execution profile attribution stays per turn, route-owned recovery controls,
+  localized durable route rows, retained composer draft through recovery and
+  reload, stale-generation rejection, capability replacement without composer
+  remount, backend restart restoration of action_required, and accepted
+  automatic fallback with no second session.
+- Route recovery keeps the composer mounted and editable while blocking send
+  through the shared recovery presentation path.
+- Utility and workflow dynamic selection journeys also pass in the dedicated
+  desktop project.
+
+Verification:
+
+- `pnpm --dir apps/web e2e:run --host --no-build --project dynamic-routing` (11 passed: 3 task routing, 3 Office dynamic execution, 2 rollout, 2 utility, 1 workflow)
+- `pnpm --dir apps/web e2e:run --host --no-build --project dynamic-routing-mobile` (2 passed: phone route recovery and phone Office binding)
+- `pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome tests/chat/mobile-oversized-user-message.spec.ts -- --repeat-each=3` (3 passed; wait sequencing around queue clear/server persistence and gate message fixed)
+- `cd apps/web && pnpm exec vitest run e2e/scripts/source-index.test.ts` under six busy-loop CPU workers, 3 consecutive runs (10 passed each run; explicit per-test timeouts prevent aggregate load timeouts)

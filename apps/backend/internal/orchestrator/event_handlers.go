@@ -108,6 +108,8 @@ func (s *Service) persistInitialHarnessGeneration(ctx context.Context, data watc
 	if current, currentErr := store.GetCurrentHarnessSessionGeneration(ctx, session.ID, incarnationID); currentErr == nil && current != nil {
 		if isAdjacentReplacement(current, data) {
 			s.commitReplacementHarnessGeneration(ctx, session, current, data)
+		} else {
+			s.rebindRoutedNativeSession(ctx, session, current, data)
 		}
 		return
 	} else if currentErr != nil && !errors.Is(currentErr, models.ErrTaskSessionNotFound) {
@@ -196,6 +198,11 @@ func (s *Service) commitReplacementHarnessGeneration(
 		CreatedAt:             now,
 		CommittedAt:           now,
 	}, current.Generation)
+	if err == nil && committed {
+		// Failures are logged there and retried on the next Resume.
+		_ = s.finishDamagedJournalRecovery(ctx, session.ID)
+		return
+	}
 	if err != nil || !committed {
 		s.logger.Warn("failed to persist replacement harness generation",
 			zap.String("session_id", data.SessionID),

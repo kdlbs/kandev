@@ -58,6 +58,7 @@ vi.mock("@/components/state-provider", () => ({
       userSettings: {},
       shell: { outputs: {} },
       environmentIdBySessionId: {},
+      sessionAgentctl: { itemsBySessionId: {} },
     }),
   useAppStoreApi: () => ({ getState: () => ({}) }),
 }));
@@ -106,6 +107,7 @@ vi.mock("./use-passthrough-terminal", async () => {
       useEffect(() => {
         if (isTerminalReady) onConnected();
       }, [isTerminalReady]);
+      return () => {};
     },
     useSendResize: () => vi.fn(),
     useSendInput: () => sendInput,

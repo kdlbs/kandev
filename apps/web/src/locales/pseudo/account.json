@@ -110,5 +110,21 @@
   "selectedWorkspaceCount_other": "{{count}} śēĺēćţēď",
   "unavailableWorkspaceCount_one": "Ũńàvàĩĺàƀĺē ŵōŕķśƥàćē: {{count}}",
   "unavailableWorkspaceCount_other": "Ũńàvàĩĺàƀĺē ŵōŕķśƥàćēś: {{count}}",
-  "workspaceUnavailable": "Ŵōŕķśƥàćē ũńàvàĩĺàƀĺē"
+  "workspaceUnavailable": "Ŵōŕķśƥàćē ũńàvàĩĺàƀĺē",
+  "ssoTitle": "Śĩńĝĺē śĩĝń-ōń",
+  "ssoEligible": "Ćōńńēćţ ţĥĩś àććōũńţ ţō ŷōũŕ ţēàḿ ĩďēńţĩţŷ ƥŕōvĩďēŕ.",
+  "ssoConnected": "Ćōńńēćţēď",
+  "ssoConnectedHelp": "Śĩĝń ĩń ŵĩţĥ ŚŚŌ àĝàĩń ţō ŕēƒŕēśĥ ḿàńàĝēď àććēśś. Ƥàśśŵōŕď śĩĝń-ĩń ńēvēŕ ēxţēńďś ḿàńàĝēď àććēśś.",
+  "ssoRefreshAccess": "Śĩĝń ĩń ŵĩţĥ ŚŚŌ",
+  "ssoConnect": "Ćōńńēćţ",
+  "ssoConfirmPassword": "Ćōńƒĩŕḿ ĺōćàĺ ƥàśśŵōŕď",
+  "ssoContinue": "Ćōńţĩńũē ţō ƥŕōvĩďēŕ",
+  "ssoConnectHelp": "À śũććēśśƒũĺ ćōńńēćţĩōń ķēēƥś ţĥĩś àććōũńţ àńď śēśśĩōń. À ƒŕēśĥ ŚŚŌ śĩĝń-ĩń ĩś ŕēqũĩŕēď ţō ŕēćēĩvē ḿàńàĝēď àććēśś.",
+  "ssoCancelHandoff": "Ćàńćēĺ ƥēńďĩńĝ ćōńńēćţĩōń",
+  "ssoCancelHandoffFailed": "Ćōũĺď ńōţ ćàńćēĺ ţĥē ƥēńďĩńĝ ćōńńēćţĩōń. Ţŕŷ àĝàĩń.",
+  "ssoOutcomeConnected": "Ćōńńēćţēď. Śĩĝń ĩń ŵĩţĥ ŚŚŌ àĝàĩń ţō ŕēƒŕēśĥ ḿàńàĝēď àććēśś.",
+  "ssoOutcomeCancelled": "Ćōńńēćţĩōń ćàńćēĺĺēď. Ńō àććōũńţ ćĥàńĝēś ŵēŕē ḿàďē.",
+  "ssoOutcomeDenied": "Ćōńńēćţĩōń ŵàś ńōţ àƥƥŕōvēď. Ćĥēćķ ŷōũŕ ƥàśśŵōŕď àńď ţĥē ƥŕōvĩďēŕ àććōũńţ.",
+  "ssoOutcomeUnavailable": "Ƥŕōvĩďēŕ ĩś ũńàvàĩĺàƀĺē. Ŷōũŕ ćũŕŕēńţ śĩĝń-ĩń ĩś ũńćĥàńĝēď. Ţŕŷ àĝàĩń ōŕ ũśē ŷōũŕ ĺōćàĺ ƥàśśŵōŕď.",
+  "ssoOutcomeInvalid": "Ćōńńēćţĩōń àţţēḿƥţ ēxƥĩŕēď ōŕ ŵàś àĺŕēàďŷ ũśēď. Śţàŕţ àĝàĩń."
 }

@@ -59,10 +59,16 @@ func TestCeilingReplay_PreservesAdditionalSpawnBinding(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, f.current.ID, resolved.session.ID, "downstream target must resolve the original conversation, not the new primary/profile candidate")
 				require.Equal(t, f.current.AgentProfileID, resolved.profileID)
-				route := &models.WorkflowSessionRoute{OperationID: "downstream-reuse", DestinationStepID: target.ID, TargetKind: "step", TargetStepID: source.ID, AgentProfileID: resolved.profileID}
-				reused, created, err := f.svc.reuseResolvedWorkflowSession(ctx, "t1", f.current, resolved.session, route, models.WorkflowProfileSessionEndPolicyPark)
+				task.WorkflowStepID = target.ID
+				require.NoError(t, f.repo.UpdateTask(ctx, task))
+				entryID, err := f.repo.GetLatestTaskStepTransitionID(ctx, "t1")
 				require.NoError(t, err)
-				require.False(t, created)
+				require.Positive(t, entryID)
+				current, err := f.repo.GetTaskSession(ctx, launched.SessionID)
+				require.NoError(t, err)
+				reused, switched, err := f.svc.prepareExplicitWorkflowSession(ctx, task.ID, current, target, source, entryID)
+				require.NoError(t, err)
+				require.True(t, switched)
 				require.Equal(t, f.current.ID, reused.ID)
 			} else {
 				require.NotEqual(t, before.SessionID, after.SessionID, "ordinary selector still records its new workflow source")
@@ -80,4 +86,30 @@ func TestLaunchSession_PreserveWorkflowSourceBindingIsServerOnly(t *testing.T) {
 	require.NoError(t, err)
 	require.NotContains(t, string(encoded), "preserve_workflow_source_binding")
 	require.NotContains(t, string(encoded), "PreserveWorkflowSourceBinding")
+}
+
+func TestAdHocReplay(t *testing.T) {
+	f := newSpawnBindingFixture(t)
+	ctx := t.Context()
+	f.source.Prompt = "new template"
+	payload := seam1StartPayload("profile-a", "exec-local", "ep1", "", "direct text", "", false, false, nil, startTaskOptions{AdHoc: true, ProfileExplicit: true})
+	require.NoError(t, f.svc.deferCeilingRefusal(ctx, "t1", "", models.CeilingLaunchStart, payload, ceilingReasonRefused, 1, true, 1))
+	deferral, err := models.ReadCeilingDeferral(deferredLaunchOf(t, f.svc, "t1"))
+	require.NoError(t, err)
+	task, err := f.repo.GetTask(ctx, "t1")
+	require.NoError(t, err)
+	f.svc.replayCeilingDeferral(ctx, task, deferral)
+	sessions, err := f.repo.ListTaskSessions(ctx, "t1")
+	require.NoError(t, err)
+	require.Len(t, sessions, 2)
+	for _, session := range sessions {
+		if session.ID == f.current.ID {
+			continue
+		}
+		require.True(t, session.IsAdHoc())
+		receipt, found, loadErr := models.LoadInitialPromptSubmission(session.Metadata)
+		require.NoError(t, loadErr)
+		require.True(t, found)
+		require.Equal(t, "direct text", receipt.Content)
+	}
 }

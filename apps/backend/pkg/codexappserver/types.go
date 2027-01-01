@@ -49,6 +49,7 @@ type ToolRequestUserInputAnswer struct {
 const (
 	MethodInitialize                   = "initialize"
 	MethodInitialized                  = "initialized"
+	MethodAccountRead                  = "account/read"
 	MethodModelList                    = "model/list"
 	MethodExperimentalFeatureList      = "experimentalFeature/list"
 	MethodThreadStart                  = "thread/start"
@@ -78,6 +79,19 @@ const (
 	ServerRequestApplyPatchApproval       = "applyPatchApproval"
 	ServerRequestExecCommandApproval      = "execCommandApproval"
 )
+
+type AccountReadParams struct {
+	RefreshToken bool `json:"refreshToken"`
+}
+
+type AccountReadResponse struct {
+	Account            *Account `json:"account"`
+	RequiresOpenAIAuth *bool    `json:"requiresOpenaiAuth"`
+}
+
+type Account struct {
+	Type string `json:"type"`
+}
 
 // ServerRequestMethodsV0154 is the complete pinned server-to-client method
 // union. Codex CLI's generated v2 JSON schema omits this union; the source is

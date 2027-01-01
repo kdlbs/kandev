@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"context"
 	"maps"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
@@ -28,6 +29,15 @@ func (ae *AgentExecution) MarkSessionInitializedForTesting() {
 // lifecycle event path without requiring a live agentctl WebSocket.
 func (m *Manager) HandleAgentEventForTesting(execution *AgentExecution, event agentctl.AgentEvent) {
 	m.handleAgentEvent(execution, event)
+}
+
+// ReplayRecoveredDeliveryForTesting runs retained durable output through the
+// manager's real recovery replay, projection, and lifecycle callback path.
+func (m *Manager) ReplayRecoveredDeliveryForTesting(ctx context.Context, execution *AgentExecution) error {
+	if m == nil || m.streamManager == nil {
+		return nil
+	}
+	return m.streamManager.ReplayRecoveredDelivery(ctx, execution)
 }
 
 // SetACPSessionIDForTesting seeds the native conversation ID on a synthetic

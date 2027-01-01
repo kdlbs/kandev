@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect, type SeedData } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import type { ApiClient } from "../../helpers/api-client";
@@ -55,6 +56,12 @@ async function seedMobileCI(
     mergeable_state: conflicted ? "draft" : "clean",
     has_merge_conflicts: conflicted,
   });
+  await apiClient.mockGitHubSeedPRFeedback({
+    owner: OWNER,
+    repo: REPO,
+    pr_number: PR_NUMBER,
+    checks: [{ name: "CI", status: "completed", conclusion: "failure" }],
+  });
   await expect
     .poll(async () => {
       const response = await apiClient.listTasks(seedData.workspaceId);
@@ -95,7 +102,7 @@ test.describe("Mobile PR CI bubble", () => {
     });
     await testPage.goto(`/t/${navigationTaskId}`);
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const icon = testPage
       .getByRole("dialog", { name: "Tasks" })
       .getByTestId(`pr-task-icon-${targetTaskId}`);
@@ -131,7 +138,7 @@ test.describe("Mobile PR CI bubble", () => {
 
     await testPage.goto(`/t/${navigationTaskId}`);
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const icon = testPage
       .getByRole("dialog", { name: "Tasks" })
       .getByTestId(`pr-task-icon-${targetTaskId}`);
@@ -288,7 +295,7 @@ test.describe("Mobile PR CI bubble", () => {
 
     await testPage.goto(`/t/${navigationTask.task_id}`);
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     await waitForFiniteAnimations(sheet);
     const icon = sheet
@@ -304,7 +311,7 @@ test.describe("Mobile PR CI bubble", () => {
 
     await testPage.reload();
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const reloadedSheet = testPage.getByRole("dialog", { name: "Tasks" });
     await waitForFiniteAnimations(reloadedSheet);
     const reloadedIcon = reloadedSheet
@@ -341,7 +348,7 @@ test.describe("Mobile PR CI bubble", () => {
 
     await testPage.goto(`/t/${navigationTaskId}`);
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     await waitForFiniteAnimations(sheet);
     const row = sheet.locator(`[data-task-row-id="${targetTaskId}"]`);
@@ -532,7 +539,7 @@ test.describe("Mobile PR CI bubble", () => {
 
     await testPage.goto(`/t/${navigationTask.task_id}`);
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     await waitForFiniteAnimations(sheet);
     const row = sheet.locator(`[data-task-row-id="${targetTask.task_id}"]`);

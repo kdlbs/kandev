@@ -101,7 +101,10 @@ archive, transfer, and incarnation rules remain owned by the automation design.
 
 Folding uses the persisted row stream, including rows hidden from the panel.
 `sortedFoldSender` permits only an agent source with a non-empty sender task
-that is not a fold barrier. `isFoldBarrier` recognizes reserved/in-flight,
+that is not a fold barrier. Its key is the pair of `sender_task_id` and
+`sender_session_id`. Compatibility already requires equal session provenance, so
+a task-only key would select another session's entry, fail, and stop the search.
+Memory admission, SQL admission, and compaction use this one key function. `isFoldBarrier` recognizes reserved/in-flight,
 durable-delivery, workflow, server, and move-task rows.
 
 `sortedFoldTarget` walks upward from the source and stops at the first barrier
@@ -142,7 +145,7 @@ records, so their `queued_entry_id` may name an entry that compaction removed.
 
 `compactSessionQueueTx` and `compactSessionQueueLocked` run the same FIFO pass
 through `compactQueueRows`. A per-segment latest-by-sender index tracks the last
-kept row of each agent sender. A source first tries that row, then the immediately
+kept row of each agent sender session. A source first tries that row, then the immediately
 preceding kept row. Barriers reset the index and remain untouched. A leased row
 remains in the index but can neither move nor receive content; other senders may
 cross it without using it as a target.

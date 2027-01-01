@@ -24,12 +24,7 @@ fn main() {
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(
-            tauri_plugin_opener::Builder::new()
-                .open_js_links_on_click(false)
-                .build(),
-        );
+        .plugin(tauri_plugin_dialog::init());
     if !temporary_test {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             activate_main_window(app);
@@ -318,14 +313,14 @@ fn handle_menu_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
         MenuAction::Quit => {
             let _ = shutdown_and_exit(app);
         }
-        MenuAction::HelpDocs => open_help_url(app, "https://github.com/kdlbs/kandev#readme"),
-        MenuAction::HelpRepository => open_help_url(app, "https://github.com/kdlbs/kandev"),
-        MenuAction::HelpReleases => open_help_url(app, "https://github.com/kdlbs/kandev/releases"),
+        MenuAction::HelpDocs => open_help_url("https://github.com/kdlbs/kandev#readme"),
+        MenuAction::HelpRepository => open_help_url("https://github.com/kdlbs/kandev"),
+        MenuAction::HelpReleases => open_help_url("https://github.com/kdlbs/kandev/releases"),
     }
 }
 
-fn open_help_url(app: &tauri::AppHandle, url: &str) {
-    if let Err(error) = external_links::open_validated_external_url(app, url) {
+fn open_help_url(url: &str) {
+    if let Err(error) = external_links::open_validated_external_url(url) {
         eprintln!("Could not open desktop help URL: {error}");
     }
 }

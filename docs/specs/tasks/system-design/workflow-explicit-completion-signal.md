@@ -365,3 +365,101 @@ compares it with the compiled `on_turn_complete` actions.
 
 - [Fallback output-turn repair package](../../../plans/agent-delivery-turn-step-stamp/plan.md)
 - [Asynchronous workflow completion fix plan](../../../plans/async-workflow-step-completion/plan.md)
+
+## Effective completion guidance
+
+REQ-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001 .7 through .10 governs guidance.
+Keep .3 and resolveStepCompletionAdvances configuration-only for compatibility.
+AdvancesOnTurnComplete alone cannot prove reachability. Preserve explicit
+call validation, receipts, clarification and cancellation guards, independent
+completion effects and the existing step ownership checks.
+
+### Separate work from progression
+
+In `sysprompt.CompletionContext`, put the scope before the mode switch so
+the owner signal return and unavailable fallback both receive it. For example,
+"Follow the user's request regardless of the current step. This guidance
+replaces earlier generated workflow progression rules only." Keep step names
+as context. For manual Analysis, append "Manual progression. The user controls
+step changes. Do not call step_complete_kandev." Omit instructions to answer
+and wait. An implementation request can proceed in Analysis without moving
+the task. Doing that work alone does not satisfy a signal gate.
+
+### Resolve before rendering
+
+Use one model decision for prompt generation and signal-dependent waiting for
+a move. Evaluate the engine's ordered candidates against the same workflow
+revision. Skip approval-only moves for automatic selection, preserve guarded
+fallthrough and stop at an unguarded blocking self-target. Resolve next and
+previous by workflow order and explicit IDs within that workflow. Missing
+neighbors at either edge, deleted targets and self-moves cannot advance.
+Never scan past an action the engine would select and stop on. With several
+valid guarded alternatives, omit a unique destination unless proven. Distinguish
+an absent edge from a failed lookup. The latter withholds the directive and
+reports unavailable policy without guessing. No change to transition execution.
+
+- Reachable turn-completion move with the flag set means explicit signal.
+  Without it, report automatic evaluation. Describe configured PR state, CI,
+  thread and human approval requirements in either case. A signal requests
+  evaluation and never overrides a condition. With no reachable move, a
+  signal-gated `disable_plan_mode` action still waits for an explicit signal;
+  direct only the verified owner to signal and do not imply task advancement.
+  Conditions, approval-only moves and event-driven actions alone never request
+  a signal. Retain their independent validation and errors.
+- If only event-driven movement remains, identify the trigger (including PR,
+  approval or child completion) and say to withhold the signal. For mixed
+  policies mention those events separately from turn completion.
+- Otherwise use final for a confirmed IsFinalStep with no onward action,
+  including a dangling last-step next move. Use manual elsewhere, including
+  a first-step previous move with no alternative. Final position does not
+  declare task success. The user controls manual movement.
+- Before directing a signal, apply the same route, session, entry, owner epoch
+  and invocation checks as stepCompletionOwnerMessage through a shared read-only
+  helper. Preserve the existing unassigned-step rules. A known mismatch says
+  "Another session owns this step. Do not signal completion." During Review
+  the implementer may repair and reply, while only the reviewer receives
+  completion instructions. An unverified required route says ownership is
+  unavailable and withholds the signal. Never manufacture a route or change
+  owners. The handler rechecks authority at call time.
+
+### Dispatch boundary
+
+Move generated completion guidance out of the first-turn-only branches in
+message_handlers.go and injectAutoStartRuntimeContext. Keep the remaining
+full context for existing startup/reset cases and conditional tool discovery
+for stable Task and Office registration. Inject a short policy-only block into
+the outbound copy at lifecycle.SessionManager.callAgentctlPrompt after resume
+composition, on_turn_start transitions and admission. Direct, queued, peer,
+resumed and automatic prompts converge via dispatchPrompt. The separate
+dispatchSteerLocked path calls the same sender with the live generation.
+Leave passthrough stdin, config and external modes unchanged. Preserve slash
+commands verbatim on ordinary sends and steering. A command does not consume
+pending resume context. Include the generated prefix in the outbound text for
+older executors. Identify it separately on the authenticated agent.prompt
+request so current helpers omit exactly that prefix from submission identity.
+Keep user text, attachments and steer intent in the hash. Signal-gated
+`disable_plan_mode` cleanup still waits, even without a reachable move, so the
+verified owner needs a signal instruction that does not claim advancement.
+
+Supply an orchestrator-owned resolver through the lifecycle wiring. Capture
+the bound entry, generation, submission and session after admission. Prepare
+the immutable policy before taking the steer lifecycle lock, then verify the
+generation and entry at send. Re-resolve on dequeuing and reconnect retry.
+Withhold stale authority on races. Steering cannot create an owner turn.
+Do no blocking store reads inside the lifecycle lock. Keep the block out of
+visible messages, queued bodies and recorded user history. State explicitly
+that this block supersedes prior generated policy. canonicalizeKandevContext
+cannot rewrite model history. Preserve user text and custom instructions.
+Quote names as bounded single-line data, escaping controls and delimiters.
+Keep recovery guidance only for the eligible owner and check prompt budgets.
+
+### Settings
+
+Retain hasCompletionMove for structural editor checks. Add a separate draft
+eligibility selector matching the model with ordered sibling IDs and shared
+test cases. For no move and no policy keep the existing disabled trigger and
+label the saved signal inactive. Keep destination editable unless read-only.
+For approval-only, invalid or self moves disable just the signal option where
+the menu remains available. Preserve policy editing, manual navigation and
+the saved preference across removal, save and restoration. Localize with
+i18next in all locales and document the inactive state. No migration.

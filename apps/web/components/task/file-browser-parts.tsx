@@ -92,7 +92,15 @@ function TreeNodeExpandChevron({
   return <IconChevronRight className="h-3 w-3 text-muted-foreground/60" />;
 }
 
-/** Directory or file icon for a tree node. */
+/** Directory or file icon for a tree node, muted when Git ignores it. */
+function TreeNodeIcon(props: { node: FileTreeNode; isExpanded: boolean; isActive: boolean }) {
+  return (
+    <span className={cn("flex flex-shrink-0", props.node.is_ignored && "opacity-60")}>
+      <TreeNodeFileIcon {...props} />
+    </span>
+  );
+}
+
 function TreeNodeFileIcon({
   node,
   isExpanded,
@@ -264,7 +272,7 @@ export const TreeNodeItem = React.memo(function TreeNodeItem(props: TreeNodeRowP
           />
         </span>
       )}
-      <TreeNodeFileIcon node={node} isExpanded={isExpanded} isActive={isActive} />
+      <TreeNodeIcon node={node} isExpanded={isExpanded} isActive={isActive} />
       <TreeNodeName
         node={node}
         displayName={row.displayName}
@@ -406,6 +414,7 @@ export type FileBrowserContentAreaProps = {
   sessionId?: string;
   isSearchActive: boolean;
   searchResults: string[] | null;
+  ignoredSearchTruncated?: boolean;
   repositoryDisplayLabels?: Record<string, string>;
   isSessionFailed: boolean;
   sharedAgentctlReady?: boolean;
@@ -414,6 +423,7 @@ export type FileBrowserContentAreaProps = {
   isLoadingTree: boolean;
   tree: FileTreeNode | null;
   loadError: string | null;
+  environmentEnded?: boolean;
   creatingInPath: string | null;
   fileStatuses: Map<string, GitFileStatus>;
   visibleRows: FileBrowserRow[];

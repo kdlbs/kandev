@@ -392,6 +392,8 @@ test.describe("Task session queue", () => {
   }) => {
     test.setTimeout(120_000);
     const gateway = watchWs(testPage);
+    const markerB = "targeted B response";
+    const replacement = mockTurnGate(backend.tmpDir, markerB, { announceStart: false });
     const releaseEnv = await backend.useEnv({
       KANDEV_E2E_CANCEL_HOLD_DURATION: "8s",
       KANDEV_E2E_PROMPT_CANCEL_JOIN_TIMEOUT: "12s",
@@ -413,14 +415,13 @@ test.describe("Task session queue", () => {
       const workflowStepBefore = (await apiClient.getTask(taskID)).workflow_step_id;
 
       const markerA = "targeted A response";
-      const markerB = "targeted B response";
       const markerC = "targeted C response";
       const task = await apiClient.getTask(taskID);
       const sessionID = task.primary_session_id;
       if (!sessionID) throw new Error("task did not have a primary session");
       await queueMessages(apiClient, taskID, sessionID, [
         scriptedQueueMessage(markerA),
-        scriptedQueueMessage(markerB, 5_000),
+        replacement.prompt,
         scriptedQueueMessage(markerC),
       ]);
 
@@ -465,12 +466,17 @@ test.describe("Task session queue", () => {
       await expect(session.agentStatus()).toBeVisible({ timeout: 20_000 });
       expect((await apiClient.getTask(taskID)).workflow_step_id).toBe(workflowStepBefore);
 
+      await replacement.release();
       await expectSeparateTurnsInOrder(session.chat, [markerB, markerA, markerC]);
       await session.waitForChatIdle({ timeout: 45_000 });
       await expect(panel).not.toBeVisible({ timeout: 15_000 });
       await expect(session.chat).not.toContainText("Turn cancelled by user");
     } finally {
-      await releaseEnv();
+      try {
+        await replacement.release();
+      } finally {
+        await releaseEnv();
+      }
     }
   });
 

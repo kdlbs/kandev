@@ -2,7 +2,7 @@
 status: active
 system: ui
 created: 2026-08-23
-updated: 2026-10-28
+updated: 2026-12-30
 owners:
   - kandev
 ---
@@ -49,6 +49,10 @@ so that I can identify ongoing work without high idle CPU use.
 - **AC-UI-PERSISTENT-STATUS-MOTION-001.5:** The desktop and mobile surfaces
   shall use the same status state and motion primitive without horizontal
   overflow or a new interaction.
+- **AC-UI-PERSISTENT-STATUS-MOTION-001.6:** On phone, while a session's agent
+  is generating, the task header and that session's row in the session list
+  shall show a rotating indicator beside the running label. Desktop indicators
+  are unchanged. Pending approval and question indicators keep precedence.
 
 ### REQ-UI-PERSISTENT-STATUS-MOTION-002: Efficient grid activity motion
 
@@ -101,12 +105,19 @@ keep pulsing, so that active work remains obvious without high steady CPU use.
 - **AC-UI-PERSISTENT-STATUS-MOTION-003.4:** The optimized motion shall preserve
   the current opacity range, duration, easing, color, glow, geometry, status
   precedence, accessible meaning, and test selectors of each migrated surface.
+  The composer glow follows criterion 003.7 instead for opacity range, easing,
+  and glow.
 - **AC-UI-PERSISTENT-STATUS-MOTION-003.5:** Desktop and mobile shall use the
   same active-state source and opacity-motion primitive without adding a touch
   interaction, changing scroll ownership, or causing horizontal overflow.
 - **AC-UI-PERSISTENT-STATUS-MOTION-003.6:** When Web Animations API support is
   unavailable, each migrated surface shall retain its current animated CSS
   fallback and reduced-motion behavior.
+- **AC-UI-PERSISTENT-STATUS-MOTION-003.7:** While mounted, the composer glow
+  shall be a tight halo that holds at full and reduced opacity and changes
+  between them in a small number of discrete steps. It shall not require a new
+  frame on every display refresh. Startup shall keep a weaker, faster halo than
+  a running turn.
 
 ### REQ-UI-PERSISTENT-STATUS-MOTION-004: Hidden motion lifecycle
 

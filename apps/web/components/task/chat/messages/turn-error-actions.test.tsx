@@ -79,7 +79,7 @@ afterEach(() => {
 });
 
 describe("TurnErrorActions", () => {
-  it("renders Dismiss and continue first, then Dismiss turn error", () => {
+  it("renders Continue first, then Dismiss", () => {
     renderActions();
     const group = screen.getByTestId("turn-error-actions");
     const buttons = Array.from(group.querySelectorAll("button"));
@@ -87,8 +87,22 @@ describe("TurnErrorActions", () => {
       CONTINUE_TEST_ID,
       DISMISS_TEST_ID,
     ]);
-    expect(buttons[0]?.textContent).toContain("Dismiss and continue");
-    expect(buttons[1]?.textContent).toContain("Dismiss turn error");
+    expect(buttons[0]?.textContent).toContain("Continue");
+    expect(buttons[1]?.textContent).toBe("Dismiss");
+  });
+
+  it("can omit Dismiss for an already retired failure", () => {
+    const props = {
+      taskId: TASK_ID,
+      sessionId: SESSION_ID,
+      stamp: STAMP,
+      showDismiss: false,
+    } as unknown as Parameters<typeof TurnErrorActions>[0];
+
+    render(<TurnErrorActions {...props} />, { wrapper: wrapper() });
+
+    expect(screen.getByTestId(CONTINUE_TEST_ID)).toBeTruthy();
+    expect(screen.queryByTestId(DISMISS_TEST_ID)).toBeNull();
   });
 
   it("disables both competing controls and announces one Continuing status", async () => {

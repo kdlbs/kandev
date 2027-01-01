@@ -1,3 +1,4 @@
+import { phoneTaskCreationAction } from "../../helpers/create-task-dialog";
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -75,7 +76,7 @@ test.describe("Repository sets in the mobile task-create picker", () => {
     const title = `Mobile repository set task ${Date.now()}`;
     await dialog.getByTestId("task-title-input").fill(title);
     await dialog.getByTestId("task-description-input").fill("Created from a mobile repository set");
-    await dialog.getByRole("button", { name: "Create only" }).tap();
+    await (await phoneTaskCreationAction(dialog)).tap();
     await expect(dialog).not.toBeVisible();
 
     let created: { id: string; title: string } | undefined;

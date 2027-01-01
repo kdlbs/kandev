@@ -71,7 +71,7 @@ test.describe("Agent block collapse on mobile", () => {
 
       await toggle.tap();
       await expect(group.getByTestId(`agent-profiles-${agent.name}`)).toBeHidden();
-      await expect(group.getByTestId(`collapsed-count-${agent.name}`)).toHaveText(countLabel);
+      await expect(group.getByTestId(`profile-count-${agent.name}`)).toHaveText(countLabel);
       // The collapsed header (toggle + count, possibly + Setup Profile) must not
       // push the page horizontally on a phone width.
       expect(await horizontalOverflow()).toBeLessThanOrEqual(0);
@@ -83,7 +83,7 @@ test.describe("Agent block collapse on mobile", () => {
       const zeroToggle = zeroGroup.getByTestId(`collapse-agent-${ZERO_PROFILE_AGENT}`);
       await expect(zeroToggle).toBeVisible();
       await zeroToggle.tap();
-      await expect(zeroGroup.getByTestId(`collapsed-count-${ZERO_PROFILE_AGENT}`)).toContainText(
+      await expect(zeroGroup.getByTestId(`profile-count-${ZERO_PROFILE_AGENT}`)).toContainText(
         "No profiles yet",
       );
       expect(await horizontalOverflow()).toBeLessThanOrEqual(0);
@@ -92,7 +92,7 @@ test.describe("Agent block collapse on mobile", () => {
       await testPage.reload();
       await expect(group).toBeVisible({ timeout: 15_000 });
       await expect(group.getByTestId(`agent-profiles-${agent.name}`)).toBeHidden();
-      await expect(group.getByTestId(`collapsed-count-${agent.name}`)).toHaveText(countLabel);
+      await expect(group.getByTestId(`profile-count-${agent.name}`)).toHaveText(countLabel);
     } finally {
       await testPage.unrouteAll({ behavior: "wait" });
     }

@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export async function writeSidebarFlag(
   page: Page,
@@ -28,4 +28,11 @@ export async function failNextSidebarFlagWrite(page: Page, taskId: string): Prom
     await route.fulfill({ status: 500, json: { error: "Flag write failed" } });
     await page.unroute(path, failFlag);
   });
+}
+
+/** A tap that has not dispatched submits nothing, so the tap is re-issued until it does. */
+export async function tapSaveUntilDispatched(save: Locator): Promise<void> {
+  await expect(async () => {
+    await save.tap({ timeout: 5_000 });
+  }).toPass({ timeout: 15_000 });
 }

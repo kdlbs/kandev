@@ -35,8 +35,10 @@ func RegisterSystemNotifications(ctx context.Context, eventBus bus.EventBus, hub
 
 	b.subscribe(eventBus, events.SystemJobUpdate, ws.ActionSystemJobUpdate)
 	b.subscribe(eventBus, events.SystemStorageAnalysisUpdated, ws.ActionSystemStorageAnalysisUpdated)
+	b.subscribe(eventBus, events.SystemDatabaseMaintenanceUpdated, ws.ActionSystemDatabaseMaintenanceUpdated)
 	b.subscribeSidebarGrouping(eventBus)
 	b.subscribeAutomationRunCreated(eventBus)
+	b.subscribeAutomationChanged(eventBus)
 
 	go func() {
 		<-ctx.Done()

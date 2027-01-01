@@ -4,7 +4,7 @@ system: ui
 requirements:
   - REQ-UI-TRANSCRIPT-AUTO-SCROLL-001
 created: 2026-08-27
-updated: 2026-12-18
+updated: 2026-12-29
 owners:
   - kandev
 ---
@@ -67,11 +67,15 @@ make a still-rendered Chat panel ineligible for initial placement or read
 tracking.
 
 Geometry-based initialization and divider placement do not consume their
-one-time completion state while `isVisible` is false. When a transcript first
-becomes visible after an inactive mount, its placement runs after the generic
-`SessionPanelContent` absolute-offset restore. The coordinator uses two
-animation frames because that generic restore uses one frame after its
-`ResizeObserver` reports non-zero geometry.
+one-time completion state while `isVisible` is false. An inactive mount
+still uses initial placement on first show. Only a previously placed
+session can resume a saved reading position.
+
+Dockview 4.13.1 opens and lays out content in `doSetActivePanel` before
+emitting the active-panel change. Its visibility event reflects selection.
+Neither that event nor `usePanelActive` guarantees a measurable scroll root.
+In particular, `usePortalSlot` acquires the portal before appending its
+element in an effect, and overlay positioning can wait for a frame.
 
 The unread-divider settling deadline starts when the transcript is first
 visible and resets for each hidden-to-visible activation. Time spent in an
@@ -79,28 +83,79 @@ inactive persistent portal does not consume the four-second reassertion window.
 The deadline remains fixed during that visit, so later layout changes can
 reconcile the divider only while the activation is still settling.
 
-`SessionPanelContent` remains a generic panel component. Its queued restore
-captures the element's `scrollTop` when scheduled and applies the saved offset
-only if that value is unchanged when the frame runs. This cooperative stale-
-write guard lets a newer transcript or user scroll remain the active owner.
+Give the native coordinator sole ownership of vertical restoration for
+Dockview Chat. Pass the host distinction (`panelId !== null` in
+`TaskChatPanel`) through `NativeMessageList` to opt out of the generic
+`SessionPanelContent` offset observer for that root throughout its lifetime.
+Use a default-on restore prop. Cancel outstanding generic callbacks on
+opt-out or cleanup. Files, side panels, phone and non-Dockview hosts retain
+the default. A comparison with the offset at observer delivery cannot
+detect an earlier layout write. The observer could capture the new bottom
+and queue an old saved offset after both Chat frames. No generic restore
+may be queued for the opted-out root. On a claimed return use
+`releasePortalScrollRestoration` for that element to retire any competing
+portal snapshot retry. Do not disturb nested scrollers.
 
-The post-restore placement follows this ownership order:
+The coordinator applies this priority on each write:
 
 1. A pending Dockview layout restore or explicit message-navigation target
    retains ownership and suppresses automatic placement.
-2. A visit-scoped unread divider is placed at its target and marks the reader
-   away from the bottom.
+2. A visit-scoped unread divider takes ownership when it places its target.
+   Cancel pending corrections then. Until then, restore the saved position
+   or follow as usual. A reader claim can prevent the divider from moving
+   the transcript even when the target exists.
 3. A disabled auto-scroll preference or an enabled reader who previously moved
    away from the bottom keeps the saved absolute offset.
 4. An enabled reader with bottom-follow intent receives the shared write-only
    bottom placement.
 
-Hidden message and work-state updates do not write to a zero-geometry scroll
-container and do not recompute near-bottom state from hidden geometry. If the
-reader had bottom-follow intent before the panel became inactive, activation
-performs one guarded catch-up after the panel restore. If the reader had moved
-away from the bottom, activation leaves the generic absolute-offset restore in
-place.
+Retain the last valid visible follow decision and absolute offset for
+the same root and session. Reuse the native offset bookkeeping, including
+the disabled frozen offset. Never sample a detached or zero-height root.
+Clear stale gesture timing on hide or session change. Preserve a wheel
+gesture across listener changes until the corresponding scroll arrives.
+Freeze the last visible offset on hide. On reactivation
+of a placed session, enter a pending state before scroll reconciliation.
+In a layout effect, place a connected, positive-size viewport immediately.
+Otherwise observe the root until its first positive size and place directly
+in the resize callback before paint. Disconnect on success or cancellation.
+While this activation owns placement, reapply it in layout when a
+second commit mounts the timeline loading rows. Do not measure content
+on message commits. Check again via `scheduleAfterPanelRestore` once
+after placement for late layout changes. This is a bounded correction, independent of observer order.
+
+Restore the remembered offset even after a browser reset to zero for a
+paused or disabled reader. Clamp to available content, preserving the
+original target for the bounded correction. Remember each actual position
+after writing so a later pause without movement preserves the latest
+offset even if the browser emits no scroll event. Without a valid offset leave
+the reader in control. Exact row reconstruction across replaced or reflowed
+history is outside this offset contract. Defer automatic older pagination
+for both readers and followers until placement, then check current sentinel
+geometry. A reader genuinely restored near the top can still load history.
+
+While pending through the final correction, `useFollowIntent` must not let
+a bare scroll event replace the saved decision or offset. Use fresh outer
+wheel, touch movement, scroll keys and scrollbar input from the native input
+handlers to distinguish reader action. Ignore gestures consumed by nested
+controls. Cancel queued writes on a scrollbar track press or thumb grab
+before movement. Upward dragging pauses follow, and release without movement
+keeps the existing decision. Apply normal input rules immediately, including
+a deliberate 30px upward scroll. Cancel observer and frames on fresh input,
+inspection, competing navigation, preference change, hide, unmount or
+session replacement. Release protection on cancellation or completion.
+Scope callbacks to the same activation, session and root.
+
+Expanded disclosures survive timeline replacement. Keep reveal permission
+separate from `ActivityDisclosures` open state. Keep immediate click
+inspection for both groups and agents. Only explicit group expansion
+arms a delayed reveal keyed by view, activity kind and owner. Consume
+it once on the first successful page while its toggle remains expanded.
+A subagent can exceed the viewport. Keep its header anchored without
+revealing the bottom of its row when children arrive. Drop requests on collapse, owner removal,
+view loss, superseding reader action or target navigation. Passive remount,
+refresh and programmatic opens never arm a reveal. Preserve target-path
+acknowledgement through `view.revealed()` and unrelated disclosures.
 
 The visibility lifecycle uses component refs only. It does not add persisted
 scroll state or change the existing per-session disabled-position storage.
@@ -122,8 +177,8 @@ Detaching a confirmed placement synchronously flushes its current position,
 including an unscheduled final capture. Detaching an unfinished initial
 placement for the same session cancels its pending capture. Session replacement
 retains the outgoing session's existing final-capture rule. Message delivery,
-permissions, turn completion, reader intent, native following and the generic
-panel offset restore retain their current owners and timing.
+permissions, turn completion, reader intent, native following and generic
+restore for other panels retain their current owners and timing.
 
 ## Environment-change rebuild lifecycle
 
@@ -369,6 +424,7 @@ intersection. Message content and saved offsets are not logged.
 
 ## Implementation plans
 
+- [Chat panel return](../../../plans/chat-panel-return/plan.md)
 - [Quick Chat restart scroll](../../../plans/quick-chat-restart-scroll/plan.md)
 - [Initial history placement and latest navigation](../../../plans/transcript-initial-history-placement/plan.md)
 - [Earlier task-switch continuity](../../../plans/transcript-task-switch-continuity/plan.md)

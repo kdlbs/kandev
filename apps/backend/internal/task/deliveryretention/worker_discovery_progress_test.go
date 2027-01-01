@@ -24,8 +24,8 @@ func TestDeliveryRetentionWorkerProtectedDiscoveryProgress(t *testing.T) {
 		},
 	})
 	snapshot := worker.runPass(t.Context())
-	if snapshot.EventPayloadsPruned != 1 || repo.calls["retention"] != 5 {
-		t.Fatalf("protected discovery must reach eligible output then stop at exhaustion: calls=%v snapshot=%+v", repo.calls, snapshot)
+	if snapshot.EventPayloadsPruned != 1 || repo.calls["retention"] != 6 {
+		t.Fatalf("protected discovery must reach eligible output then stop after two empty sources: calls=%v snapshot=%+v", repo.calls, snapshot)
 	}
 	if repo.calls["orphans"] != 1 || repo.calls["retirements"] != 1 || snapshot.Duration > passBudget {
 		t.Fatalf("discovery must preserve phase fairness and pass budget: %+v %+v", repo.calls, snapshot)

@@ -11,6 +11,13 @@ requirements:
 
 # OpenCode background-work continuity
 
+The [qualified command wait extension](../../disambiguate-waiting/system-design/command-wait.md)
+supersedes the terminal-only, explicit background input and liveness limits
+below for negotiated ACP 1 shell claims. A foreground timeout can supply a
+candidate. Live status additionally requires the native snapshot. All other
+paths retain the baseline contract below.
+
+
 ## Purpose and boundaries
 
 Agents owns OpenCode workload identity and its protocol observations. This design
@@ -492,27 +499,18 @@ notification write or local escalation alone cannot prove termination. Preserve
 natural completion and successor ownership. Report uncertain cancellation and
 allow retry on timeout or lost binding.
 
-Only a confirmed manual user Stop sets the session offer for the stopped turn.
-Include foreground and automatic turns. Exclude queue interrupts, disconnects,
-natural idle and other sessions. Stop leaves wakeups enabled. Require a live
-control binding and at least one verified running job or positively identified
-pending wake. Reuse shell claims and terminal facts. For schedules require
-current root attribution and future delivery evidence. Unknown history,
-command text and registration alone are insufficient. Clear the offer on new
-input, superseding activity or verified exhaustion. Losing visibility cannot
-establish exhaustion or silently clear an applied pause.
+The [wakeup hold](wakeup-hold.md) decides when a session is held and when the
+hold ends. It does not depend on visible jobs, schedules or this plugin.
 
-### Opt-in control and recovery
+### Native control and recovery
 
-Expose session-scoped eligibility, confirmed mode and revision alongside the
-background snapshot. Use a typed authenticated session action with the same
-workspace authorization and live updates. Set a desired mode with expected
-revision and stop identity, never toggle blindly. Check eligibility on the
-server. Serialize with prompt admission. Persist pending and applied revisions
-in session metadata via conditional updates. Use the existing private host
-configuration and a static versioned behavior. Require explicit evidence from
-the bound plugin that hooks cover this root before confirming pause. Never
-infer application from polling. Ignore stale lease, session or revision.
+The hold sets this control after every confirmed manual Stop and owns the
+persisted state, revisions, authorization and queue rule. The control is an
+earlier block. If it is absent or unconfirmed, the hold's process guard applies.
+
+Use the existing private host configuration and a static versioned behavior.
+Require explicit evidence from the bound plugin that hooks cover this root before
+treating it as paused. Ignore stale lease, session or revision.
 
 Use session model.request and tool execute.before hooks in the Kandev plugin.
 Bind to the exact root before replay. While paused, hold outgoing user sends
@@ -522,21 +520,23 @@ native execution evidence in the ordered journal. Suppress only identified
 guard failures and their synthetic activity before turn creation, including
 scheduled projections. Preserve unrelated errors and history. Verify native
 failures do not trigger retries, workflow transitions or poison later context.
-Do not enable on unproven versions or transports.
 
-Restore the guard before replay and queue drain on reconnect or replacement.
-If confirmation is lost, expose uncertainty and retry. Never promise coverage
-on a disconnected uncontrolled runtime. Resume or a new explicit send advances
-the revision. On verified exhaustion remove the guard before hiding it.
-Deliver queued messages once in order, never replay suppressed wakes. Failed
-resume retains the draft and pause. Log owner, revision and outcome only.
+Negotiate control from capabilities, not a release list. Before the handshake,
+register all three hooks and check the storage and interrupt functions. Offer
+control only if every step succeeds. Otherwise dispose of any registered hook
+and omit control.
 
-### Composer
+| Handshake result | Interrupt and pause behavior |
+| --- | --- |
+| Complete, with control | Use native control. Confirm from its result. |
+| Complete, without control | Use ordinary cancel and the hold's process guard. |
+| Missing or incomplete on an eligible runtime | Report interruption as unconfirmed. |
 
-Place a sibling after BackgroundWorkChip in ChatStatusBar. Keep count and
-inspection independent. Render the action even for a verified pending wake
-with no live count. Use localized compact pills with pause or play icon, amber
-for confirmed pause. Use Tooltip on hover and keyboard focus, Escape to close,
-and an accessible description. On touch use the AgentGoalChip drawer pattern
-with the same explanation and a labeled action. Preserve drafts, focus and
-44px touch targets. Disable while pending and announce failures with retry.
+Run packaged conformance against the managed version on every pin change.
+
+Restore the native pause before replay on reconnect or replacement. Ending the
+hold resumes the plugin before the next model request. Deliver queued messages
+once in order and never replay suppressed wakes. A failed resume retains the draft
+and the hold. Log owner, revision and outcome only.
+
+The shared hold control replaces the OpenCode composer control.

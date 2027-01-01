@@ -26,10 +26,22 @@ import type {
   StartupPage,
   QuickChatLastUsedApi,
 } from "@/lib/types/http-user-settings";
+import type { SessionDetailsTrigger } from "@/lib/types/system";
 
 export type UserSettingsData = Omit<Partial<UserSettings>, "workspace_id"> & {
   workspace_id?: string;
 };
+
+function defaultEditorSettings() {
+  return {
+    lspAutoStartLanguages: [],
+    lspAutoInstallLanguages: [],
+    lspServerConfigs: {},
+    markdownPreviewByDefault: true,
+    markdownPreviewWidth: "compact" as const,
+    lspStatusLocation: "toolbar" as const,
+  };
+}
 
 /** Builds a fresh UserSettingsState with default values. */
 export function createDefaultUserSettings(): UserSettingsState {
@@ -37,6 +49,8 @@ export function createDefaultUserSettings(): UserSettingsState {
     revision: null,
     workspaceId: null,
     workflowId: null,
+    workflowFilterIds: [],
+    selectionWorkspaceId: null,
     kanbanViewMode: null,
     startupPage: "task_overview",
     repositoryIds: [],
@@ -50,11 +64,14 @@ export function createDefaultUserSettings(): UserSettingsState {
     escapeCancelsAgent: false,
     chatSubmitKey: "cmd_enter",
     reviewAutoMarkOnScroll: true,
+    changesPanelShowIgnored: false,
+    filesPanelShowIgnored: true,
     confirmTaskArchive: true,
     preventAutoStartAgentOnOpen: false,
     unreadDivider: false,
     unreadTaskDot: false,
     unreadTaskDotHideDelaySeconds: 2,
+    showMediumPriorityIcon: false,
     agentGeneratedTaskTitles: true,
     promptSuggestions: false,
     autoFocusNewTasks: true,
@@ -69,11 +86,7 @@ export function createDefaultUserSettings(): UserSettingsState {
     showTurnChangedFiles: true,
     showReleaseNotification: true,
     releaseNotesLastSeenVersion: null,
-    lspAutoStartLanguages: [],
-    lspAutoInstallLanguages: [],
-    lspServerConfigs: {},
-    markdownPreviewByDefault: true,
-    lspStatusLocation: "toolbar",
+    ...defaultEditorSettings(),
     savedLayouts: [],
     sidebarViews: [],
     sidebarViewsByWorkspace: {},
@@ -111,7 +124,7 @@ export function createDefaultUserSettings(): UserSettingsState {
     changesPanelLayout: "tree",
     lastSeenDisplay: "absolute",
     messageTimeDisplay: "relative",
-    systemMetricsDisplay: { showInTopbar: false, simplified: false },
+    systemMetricsDisplay: defaultSystemMetricsDisplay(),
     appStatusBarEnabled: false,
     sidebarFastActionsEnabled: false,
     sidebarNewTaskStyle: "simple",
@@ -167,16 +180,61 @@ export function parseStartupPage(value: string | undefined): StartupPage {
   return value === "last_task" || value === "threads" ? value : "task_overview";
 }
 
+function parseMarkdownPreviewWidth(value: string): UserSettingsState["markdownPreviewWidth"] {
+  return value === "wide" || value === "full" ? value : "compact";
+}
+
 /** Parses the LSP status location, defaulting to "toolbar". */
 export function parseLspStatusLocation(value: string | undefined): LspStatusLocation {
   return value === "status_bar" ? "status_bar" : "toolbar";
 }
 
-/** Parses the system metrics display fields with defaults. */
-export function parseSystemMetricsDisplay(value: UserSettingsData["system_metrics_display"]) {
+function defaultSystemMetricsDisplay(): UserSettingsState["systemMetricsDisplay"] {
   return {
-    showInTopbar: value?.show_in_topbar ?? false,
-    simplified: value?.simplified ?? false,
+    showInTopbar: false,
+    simplified: false,
+    sessionVisibility: "active",
+    indicator: "labels",
+    rings: true,
+    values: true,
+    sessionDetailsTrigger: "click",
+    collectAllSessions: true,
+  };
+}
+
+function resolvedIndicator(
+  value: UserSettingsData["system_metrics_display"],
+  simplified: boolean,
+): NonNullable<UserSettingsState["systemMetricsDisplay"]["indicator"]> {
+  if (value?.indicator) return value.indicator;
+  return simplified ? "icons" : "labels";
+}
+
+function flag(value: boolean | undefined, fallback: boolean): boolean {
+  return value ?? fallback;
+}
+
+function parseSessionDetailsTrigger(
+  value: SessionDetailsTrigger | undefined,
+): SessionDetailsTrigger {
+  return value === "hover" ? "hover" : "click";
+}
+
+/** Parses the system metrics display fields with defaults. */
+export function parseSystemMetricsDisplay(
+  value: UserSettingsData["system_metrics_display"],
+): UserSettingsState["systemMetricsDisplay"] {
+  const simplified = flag(value?.simplified, false);
+  return {
+    showInTopbar: flag(value?.show_in_topbar, false),
+    simplified,
+    sessionVisibility: value?.session_visibility ?? "active",
+    labels: value?.labels ?? undefined,
+    indicator: resolvedIndicator(value, simplified),
+    rings: flag(value?.rings, !simplified),
+    values: flag(value?.values, true),
+    sessionDetailsTrigger: parseSessionDetailsTrigger(value?.session_details_trigger),
+    collectAllSessions: flag(value?.collect_all_sessions, true),
   };
 }
 
@@ -293,6 +351,8 @@ function buildIdentityFields(s: UserSettingsData, current: UserSettingsState) {
   return {
     workspaceId: mapNullableString(s.workspace_id, current.workspaceId),
     workflowId: mapNullableString(s.workflow_filter_id, current.workflowId),
+    workflowFilterIds: s.workflow_filter_ids ?? current.workflowFilterIds,
+    selectionWorkspaceId: mapNullableString(s.workspace_id, current.selectionWorkspaceId),
     officeTaskFiltersByWorkspace:
       s.office_task_filters_by_workspace ?? current.officeTaskFiltersByWorkspace,
     kanbanViewMode: mapNullableString(s.kanban_view_mode, current.kanbanViewMode),
@@ -313,6 +373,13 @@ function buildIdentityFields(s: UserSettingsData, current: UserSettingsState) {
   };
 }
 
+function buildIgnoredFilesFields(s: UserSettingsData, current: UserSettingsState) {
+  return {
+    changesPanelShowIgnored: s.changes_panel_show_ignored ?? current.changesPanelShowIgnored,
+    filesPanelShowIgnored: s.files_panel_show_ignored ?? current.filesPanelShowIgnored,
+  };
+}
+
 /** Maps behavior-related API fields onto state, falling back to current values. */
 function buildBehaviorFields(s: UserSettingsData, current: UserSettingsState) {
   return {
@@ -320,11 +387,13 @@ function buildBehaviorFields(s: UserSettingsData, current: UserSettingsState) {
     escapeCancelsAgent: s.escape_cancels_agent ?? current.escapeCancelsAgent,
     chatSubmitKey: s.chat_submit_key ?? current.chatSubmitKey,
     reviewAutoMarkOnScroll: s.review_auto_mark_on_scroll ?? current.reviewAutoMarkOnScroll,
+    ...buildIgnoredFilesFields(s, current),
     confirmTaskArchive: s.confirm_task_archive ?? current.confirmTaskArchive,
     preventAutoStartAgentOnOpen:
       s.prevent_auto_start_agent_on_open ?? current.preventAutoStartAgentOnOpen,
     unreadDivider: s.unread_divider ?? current.unreadDivider,
     unreadTaskDot: s.unread_task_dot ?? current.unreadTaskDot,
+    showMediumPriorityIcon: s.show_medium_priority_icon ?? current.showMediumPriorityIcon,
     unreadTaskDotHideDelaySeconds:
       s.unread_task_dot_hide_delay_seconds ?? current.unreadTaskDotHideDelaySeconds,
     agentGeneratedTaskTitles: s.agent_generated_task_titles ?? current.agentGeneratedTaskTitles,
@@ -481,6 +550,11 @@ export function buildLspFields(
     lspAutoStartLanguages: s?.lsp_auto_start_languages ?? current.lspAutoStartLanguages,
     lspAutoInstallLanguages: s?.lsp_auto_install_languages ?? current.lspAutoInstallLanguages,
     lspServerConfigs: s?.lsp_server_configs ?? current.lspServerConfigs,
+    markdownPreviewWidth: mapDefined(
+      s?.markdown_preview_width,
+      current.markdownPreviewWidth ?? "compact",
+      parseMarkdownPreviewWidth,
+    ),
     markdownPreviewByDefault:
       s?.markdown_preview_by_default ?? current.markdownPreviewByDefault ?? true,
     lspStatusLocation:

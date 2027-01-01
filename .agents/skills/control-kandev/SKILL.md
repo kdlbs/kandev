@@ -110,3 +110,9 @@ gates. The runner retries recognized transient contention at most twice only
 before it writes a Playwright report. It preserves the first failure reason.
 Authentication, credential, assertion and non-idempotent write failures do
 not retry.
+
+## Temporary files
+
+Keep outputs in the [temporary files folder](../../../TOOLING-GUIDANCE.md#temporary-files).
+Run `node scripts/kdev-control.mjs stop` when you finish with an instance, even
+after a failure. A later `start` reclaims an interrupted instance except on Windows.

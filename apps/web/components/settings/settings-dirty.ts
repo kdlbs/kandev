@@ -19,6 +19,8 @@ export function isDraftEntryDirty(
 }
 
 type EditorsDirtyState = {
+  markdownPreviewWidth: string;
+  baselineMarkdownPreviewWidth: string;
   markdownPreviewByDefault: boolean;
   baselineMarkdownPreviewByDefault: boolean;
   defaultEditorId: string;
@@ -35,6 +37,7 @@ type EditorsDirtyState = {
 
 export function isEditorsSettingsDirty(state: EditorsDirtyState): boolean {
   return (
+    state.markdownPreviewWidth !== state.baselineMarkdownPreviewWidth ||
     state.markdownPreviewByDefault !== state.baselineMarkdownPreviewByDefault ||
     state.defaultEditorId !== state.baselineDefaultId ||
     isSetMembershipDirty(state.lspAutoStartLanguages, state.baselineLspAutoStart) ||

@@ -121,6 +121,9 @@ const taskCreatedPluginConsumerProps: PublicPluginComposerSlotProps = {
     insertText: () => ({ status: "inserted" }),
     focus: () => ({ status: "focused" }),
     submit: async () => ({ status: "submitted" }),
+    insertLineBreak: () => ({ status: "inserted" }),
+    undo: () => ({ status: "undone" }),
+    clear: () => ({ status: "cleared" }),
   },
   registerTaskCreatedHandler,
 };
@@ -372,6 +375,14 @@ describe("plugin settings SDK contract", () => {
 
     expect(rowPropsAreCanonical).toBe(true);
     expect(personalPropsAreCanonical).toBe(true);
+    const adminProps: PublicPluginPersonalSettingsSlotProps = {
+      ...personalConsumerProps,
+      isAdministrator: true,
+      installationForm: { ref: () => {}, dirty: false, savedRevision: 0 },
+      shortcutEditor: (bindingId) => (bindingId === "toggle" ? { ref: () => {} } : null),
+    };
+    expect(adminProps.shortcutEditor?.("other")).toBeNull();
+    expect(adminProps.installationForm?.dirty).toBe(false);
     expect(rowConsumerProps.controlId).toBe("setting-control");
     expect(personalConsumerProps.shortcutLink("toggle")?.href).toContain("toggle");
   });

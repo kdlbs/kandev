@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"go.uber.org/goleak"
@@ -36,4 +38,34 @@ func TestUsageHistoryProjectionWorkerStopsAndRestarts(t *testing.T) {
 	<-store.started
 	require.NoError(t, worker.Stop())
 	require.EqualValues(t, 2, store.calls.Load())
+}
+
+type idleProjectionStore struct {
+	wake  chan struct{}
+	calls atomic.Int64
+}
+
+func (s *idleProjectionStore) UsageProjectionWake() <-chan struct{} { return s.wake }
+func (s *idleProjectionStore) RunUsageHistoryProjectionBatch(context.Context, int) (bool, error) {
+	s.calls.Add(1)
+	return true, nil
+}
+
+func TestMaintenancePressure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &idleProjectionStore{wake: make(chan struct{}, 1)}
+		worker := NewUsageHistoryWorker(store, nil)
+		worker.Start(t.Context())
+		defer func() { _ = worker.Stop() }()
+		synctest.Wait()
+		time.Sleep(16 * time.Second)
+		synctest.Wait()
+		require.EqualValues(t, 5, store.calls.Load())
+		store.wake <- struct{}{}
+		synctest.Wait()
+		require.EqualValues(t, 6, store.calls.Load())
+		time.Sleep(time.Second)
+		synctest.Wait()
+		require.EqualValues(t, 7, store.calls.Load())
+	})
 }

@@ -397,8 +397,9 @@ test.describe("Mobile code walkthrough", () => {
     const changes = testPage.getByTestId("mobile-changes-panel");
     await expect(changes).toBeVisible({ timeout: 15_000 });
     const request = changes.getByTestId("changes-request-walkthrough");
+    await expect(request).toBeVisible();
     await expect(request).toBeEnabled({ timeout: 30_000 });
-    await expect(request.getByText("Walkthrough", { exact: true })).toBeVisible();
+    await expect(request).toHaveAccessibleName("Walk me through these changes");
     const [changesBox, requestBox] = await Promise.all([
       changes.boundingBox(),
       request.boundingBox(),

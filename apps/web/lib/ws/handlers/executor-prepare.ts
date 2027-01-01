@@ -21,6 +21,8 @@ function mapStep(step: NonNullable<PrepareCompletedPayload["steps"]>[number]): P
     mcpServerId: step.mcp_server_id,
     mcpProvider: step.mcp_provider,
     failureCode: step.failure_code,
+    environmentSetupKind: step.environment_setup_kind,
+    environmentSetupRepositoryId: step.environment_setup_repository_id,
     command: isMcp ? undefined : step.command,
     status: step.status,
     output: isMcp ? undefined : step.output,
@@ -77,12 +79,16 @@ function updateSteps(
   const isMcp = payload.step_kind?.startsWith(MCP_STEP_PREFIX) === true;
   const mcpDiagnostic = isMcp ? normalizeNativeMcpDiagnostic(payload.mcp_diagnostic) : undefined;
   steps[payload.step_index] = {
+    sequence: payload.sequence,
+    transfer: payload.transfer,
     name: isMcp ? "" : payload.step_name,
     kind: payload.step_kind,
     remotePlatform: payload.remote_platform,
     mcpServerId: payload.mcp_server_id,
     mcpProvider: payload.mcp_provider,
     failureCode: payload.failure_code,
+    environmentSetupKind: payload.environment_setup_kind,
+    environmentSetupRepositoryId: payload.environment_setup_repository_id,
     command: isMcp ? undefined : payload.step_command,
     status: payload.status,
     output: isMcp ? undefined : payload.output,
@@ -114,7 +120,26 @@ function resolveExistingSteps(
   isNewer: boolean,
 ): PrepareStepInfo[] {
   const steps = current?.steps ?? [];
-  return isNewer ? steps.filter((step) => !isMcpStep(step)) : steps;
+  return isNewer
+    ? steps.filter((step) => !isMcpStep(step)).map((step) => ({ ...step, sequence: undefined }))
+    : steps;
+}
+
+function nextProgressSteps(
+  current: SessionPrepareState | undefined,
+  payload: PrepareProgressPayload,
+  isNewer: boolean,
+): PrepareStepInfo[] | null {
+  const resetsCheckout =
+    isNewer &&
+    payload.step_index === 0 &&
+    (payload.step_kind?.startsWith("repository_") || payload.step_kind === "worktree_create");
+  const existingSteps = resetsCheckout ? [] : resolveExistingSteps(current, isNewer);
+  const previous = existingSteps[payload.step_index];
+  if (!isNewer && payload.sequence && previous?.sequence && previous.sequence >= payload.sequence) {
+    return null;
+  }
+  return updateSteps(existingSteps, payload);
 }
 
 function buildNextPrepareProgress(
@@ -129,15 +154,15 @@ function buildNextPrepareProgress(
   if (!attempt.accept || shouldDropStaleProgress(current, payload, attempt.isNewer)) {
     return null;
   }
-
-  const existingSteps = resolveExistingSteps(current, attempt.isNewer);
+  const steps = nextProgressSteps(current, payload, attempt.isNewer);
+  if (!steps) return null;
   return {
     ...current,
     sessionId: payload.session_id,
     status: "preparing",
     preparationId: payload.preparation_id ?? current?.preparationId,
     preparationStartedAt: payload.preparation_started_at ?? current?.preparationStartedAt,
-    steps: updateSteps(existingSteps, payload),
+    steps,
     errorMessage: attempt.isNewer ? undefined : current?.errorMessage,
     durationMs: attempt.isNewer ? undefined : current?.durationMs,
   };

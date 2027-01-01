@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
 import { SessionPage } from "../../pages/session-page";
@@ -82,7 +83,7 @@ test.describe("Mobile kanban - interrupted-task icon", () => {
       };
     };
     const openTaskActions = async () => {
-      await testPage.getByTestId("mobile-task-picker-trigger").tap();
+      await openPhoneTaskSwitcher(testPage);
       return openActionsInTaskSheet(testPage.getByRole("dialog", { name: "Tasks", exact: true }));
     };
     const { taskSheet, interruptedRow, actionSheet } = await openTaskActions();
@@ -214,7 +215,7 @@ test.describe("Mobile kanban - interrupted-task icon", () => {
     seedTaskInterruptedWarning(backend.tmpDir, interrupted.id, "2026-08-02T11:00:00Z");
     await testPage.reload();
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const freshRows = testPage.getByRole("dialog", { name: "Tasks", exact: true });
     const freshRowsState = await openActionsInTaskSheet(freshRows);
     const freshInterruptedRow = freshRowsState.interruptedRow;

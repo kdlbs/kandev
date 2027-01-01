@@ -60,8 +60,7 @@ export async function exerciseRestoreEditorRoundTrip({
     let card = await settings.findWorkflowCard(workflowName);
     await expect(card).toBeVisible();
 
-    await settings.selectStep(card, "Apply User", touch);
-    await activate(card.getByLabel("Override session options"));
+    await settings.addStepOption(card, "Apply User", "agent-overrides", touch);
     const userEditor = card.getByTestId(`${userStep.id}-session-config-editor`);
     await expect(userEditor).toBeVisible();
     await selectOperation(
@@ -81,8 +80,7 @@ export async function exerciseRestoreEditorRoundTrip({
       },
     ]);
 
-    await settings.selectStep(card, "Apply Original", touch);
-    await activate(card.getByLabel("Override session options"));
+    await settings.addStepOption(card, "Apply Original", "agent-overrides", touch);
     const originalEditor = card.getByTestId(`${originalStep.id}-session-config-editor`);
     await expect(originalEditor).toBeVisible();
     await selectOperation(
@@ -140,6 +138,7 @@ export async function exerciseRestoreEditorRoundTrip({
     card = await settings.findWorkflowCard(workflowName);
     await expect(card).toBeVisible();
     await settings.selectStep(card, "Apply User", touch);
+    await activate(card.getByTestId("session-override-edit"));
     await expect(card.getByTestId("session-config-operation-0")).toContainText(
       "Restore user settings",
     );
@@ -147,14 +146,15 @@ export async function exerciseRestoreEditorRoundTrip({
       "Use your latest chat choices.",
     );
     await settings.selectStep(card, "Apply Original", touch);
+    await activate(card.getByTestId("session-override-edit"));
     await expect(card.getByTestId("session-config-operation-0")).toContainText("Restore original");
     await expect(card.getByTestId("session-config-restore-help-0")).toContainText(
       "Reapply the active conversation's starting model and selectable options.",
     );
 
-    await settings.selectStep(card, "Targeted", touch);
-    const targetToggle = card.getByLabel("Override session options");
-    await expect(targetToggle).toBeDisabled();
+    await settings.openStepOptionMenu(card, "Targeted", touch);
+    await expect(settings.stepOptionChoice("plan-mode")).toBeVisible();
+    await expect(settings.stepOptionChoice("agent-overrides")).toHaveCount(0);
     await expect(card.getByTestId(`${targetedStep.id}-session-config-editor`)).toHaveCount(0);
     await prCapture?.screenshot(`${prefix}-disabled-target`, {
       caption:

@@ -412,8 +412,9 @@ export const backendFixture = base.extend<
       const { backendPort, standaloneAgentctlPort, agentctlPortBase, agentctlPortMax } =
         backendPorts(E2E_PORT_OFFSET, workerInfo);
       const frontendPort = backendPort;
+      // Use the canonical spelling for paths shared with the backend and Git.
       const tmpDir = fs.mkdtempSync(
-        path.join(os.tmpdir(), `kandev-e2e-${workerInfo.workerIndex}-`),
+        path.join(fs.realpathSync(os.tmpdir()), `kandev-e2e-${workerInfo.workerIndex}-`),
       );
       const processLogPath = path.join(tmpDir, "backend-process.log");
       const backendLogPath = path.join(tmpDir, ".kandev", "logs", "backend-logs.log");
@@ -504,9 +505,8 @@ export const backendFixture = base.extend<
           // KANDEV_FEATURES_OFFICE, AGENTCTL_AUTO_APPROVE_PERMISSIONS,
           // KANDEV_PLAN_COALESCE_WINDOW_MS, etc. We don't re-set those
           // here. KANDEV_MOCK_PROVIDERS stays opt-in per-spec because it
-          // changes agent counts; the five office-routing-* specs pass
-          // it to backend.restart() when needed (see
-          // registry.RoutableProviderIDs).
+          // changes agent counts; focused provider specs pass it to
+          // backend.restart() when needed (see registry.RoutableProviderIDs).
           KANDEV_E2E_MOCK: "true",
           KANDEV_DOCKER_ENABLED: dockerEnabled ? "true" : "false",
           // Container-backed projects run from a standard package with only a

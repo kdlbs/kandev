@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useRef,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
@@ -12,8 +13,11 @@ import { useTranslation } from "react-i18next";
 import { IconExternalLink } from "@tabler/icons-react";
 import { Switch } from "@kandev/ui/switch";
 import { Button } from "@kandev/ui/button";
+import { useAppStoreApi } from "@/components/state-provider";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
-import type { AgentUpdateStatus } from "@/lib/api";
+import { retryGrokUpdateCheck, type AgentUpdateStatus } from "@/lib/api";
+import { refreshRuntimeUpdateStatuses } from "@/lib/agents/runtime-update-statuses";
+import { GROK_AGENT_NAME } from "./grok-profile-migration";
 import { settingsActionClassName } from "./settings-control";
 import { useRuntimeAutoUpdatePolicy } from "./use-runtime-auto-update-policy";
 
@@ -298,6 +302,71 @@ function RuntimePolicyNotes({ status }: { status: AgentUpdateStatus }) {
   );
 }
 
+const GROK_UPDATE_COMMAND = "grok update"; // i18n-exempt: command typed on the host
+
+function GrokUpdateRetry() {
+  const { t } = useTranslation();
+  const store = useAppStoreApi();
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const retry = async () => {
+    setPending(true);
+    setFailed(false);
+    try {
+      await retryGrokUpdateCheck();
+      if (!(await refreshRuntimeUpdateStatuses(store, true))) setFailed(true);
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={pending}
+        className={settingsActionClassName("cursor-pointer")}
+        data-testid="grok-update-retry"
+        onClick={() => void retry()}
+      >
+        {t("agents:retry")}
+      </Button>
+      {failed && (
+        <p className="text-xs text-destructive" role="alert">
+          {t("agents:grokRetryFailed")}
+        </p>
+      )}
+    </>
+  );
+}
+
+function GrokUpdateGuidance({
+  status,
+  canManage,
+}: {
+  status: AgentUpdateStatus;
+  canManage: boolean;
+}) {
+  const { t } = useTranslation();
+  if (status.agent_name !== GROK_AGENT_NAME) return null;
+  return (
+    <div className="space-y-2 text-xs text-muted-foreground" data-testid="grok-update-guidance">
+      {!status.effective_version && status.current_version && (
+        <p>{t("agents:grokCheckedVersion", { version: status.current_version })}</p>
+      )}
+      {status.update_channel && (
+        <p>{t("agents:grokUpdateChannel", { channel: status.update_channel })}</p>
+      )}
+      {status.check_state === "update_available" && (
+        <p>{t("agents:grokUpdateManual", { command: GROK_UPDATE_COMMAND })}</p>
+      )}
+      {status.check_state === "unknown" && canManage && <GrokUpdateRetry />}
+    </div>
+  );
+}
+
 /**
  * The reusable runtime identity and automatic-update controls shown in the
  * manager's detail view. It reads the route-level policy controller so the
@@ -316,6 +385,7 @@ export function RuntimePolicyDetail({ status }: { status: AgentUpdateStatus }) {
       <RuntimePolicyIdentity status={status} />
       <RuntimeAutomaticPolicy status={status} canManage={canManage} />
       <RuntimePolicyNotes status={status} />
+      <GrokUpdateGuidance status={status} canManage={canManage} />
       <RuntimePolicyOutcome status={status} />
       <RuntimeGuidanceAction status={status} />
     </div>

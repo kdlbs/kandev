@@ -56,6 +56,7 @@ const PREVIEW_NOTICE_TRANSLATION_KEYS: Record<string, string> = {
   session_configuration_unavailable: "workflowMovePreviewNoticeConfigurationUnavailable",
   invalid_session_configuration: "workflowMovePreviewNoticeInvalidConfiguration",
   target_unavailable: "workflowMovePreviewNoticeTargetUnavailable",
+  initial_agent_unknown: "workflowMovePreviewNoticeUnknownInitialAgent",
   profile_unavailable: "workflowMovePreviewNoticeProfileUnavailable",
 };
 
@@ -63,6 +64,7 @@ export type WorkflowMovePreviewDisclosureProps = {
   state: WorkflowMovePreviewState;
   isTouchSurface: boolean;
   className?: string;
+  omitAgentName?: boolean;
 };
 
 export function workflowMovePreviewChangeCount(preview: WorkflowMovePreviewResponse): number {
@@ -77,52 +79,91 @@ export function workflowMovePreviewChangeCount(preview: WorkflowMovePreviewRespo
   return fieldChanges + (contextReset ? 1 : 0);
 }
 
-function outcomeLabel(t: Translation, preview: WorkflowMovePreviewResponse): string {
-  switch (preview.outcome) {
-    case "reuse_current":
-      return t("task:workflowMovePreviewReuseCurrent");
-    case "reuse_other":
-      return preview.recipient?.session_name
-        ? t("task:workflowMovePreviewReuseOtherNamed", {
-            session: preview.recipient.session_name,
-          })
-        : t("task:workflowMovePreviewReuseOther");
-    case "create_new":
-      return t("task:workflowMovePreviewNewSession");
-    case "no_session":
-      return t("task:workflowMovePreviewNoSession");
-    default:
-      return t("task:workflowMovePreviewUnknownSession");
-  }
+function sourceStepLabel(preview: WorkflowMovePreviewResponse): string {
+  const agent = preview.step_agent;
+  if (!agent) return preview.recipient?.session_name?.trim() || "";
+  return (
+    agent.source_step_name?.trim() ||
+    agent.source_step_id?.trim() ||
+    preview.recipient?.session_name?.trim() ||
+    ""
+  );
 }
 
-function modelSummaryParts(t: Translation, preview: WorkflowMovePreviewResponse) {
+function continuationOutcomeSentence(
+  t: Translation,
+  preview: WorkflowMovePreviewResponse,
+  sourceStepName: string,
+): string {
+  const stepAgentMode = preview.step_agent?.mode;
+  if (stepAgentMode === "follows_initial") {
+    return t("task:workflowMovePreviewContinuesInitialSession");
+  }
+  if (stepAgentMode === "follows_step") {
+    return sourceStepName
+      ? t("task:workflowMovePreviewContinuesStepSession", { step: sourceStepName })
+      : t("task:workflowMovePreviewContinuesNamedStepSession");
+  }
+  if (preview.outcome === "reuse_other" && preview.recipient?.session_name) {
+    return t("task:workflowMovePreviewContinuesOtherSession", {
+      session: preview.recipient.session_name,
+    });
+  }
+  return t("task:workflowMovePreviewContinuesCurrentSession");
+}
+
+function outcomeSentence(t: Translation, preview: WorkflowMovePreviewResponse): string {
+  if (preview.outcome === "no_session") {
+    return t("task:workflowMovePreviewNoSession");
+  }
+  if (preview.outcome === "unknown") {
+    return t("task:workflowMovePreviewUnknownSession");
+  }
+  if (preview.outcome === "create_new") {
+    return t("task:workflowMovePreviewStartsNewSession");
+  }
+  return continuationOutcomeSentence(t, preview, sourceStepLabel(preview));
+}
+
+function previewAgentName(preview: WorkflowMovePreviewResponse): string {
+  return (
+    preview.recipient?.profile_name?.trim() ||
+    preview.recipient?.profile_id?.trim() ||
+    preview.step_agent?.effective_profile_id?.trim() ||
+    ""
+  );
+}
+
+function previewWarningParts(t: Translation, preview: WorkflowMovePreviewResponse): string[] {
   const after = preview.model.after;
   const before = preview.model.before;
-  const modelUnknown = !after.known || !after.label;
-  const changeCount = workflowMovePreviewChangeCount(preview);
-  if (modelUnknown) {
-    return {
-      label: t("task:workflowMovePreviewModelUnknown"),
-      detail: undefined,
-      changeCount,
-    };
-  }
-
-  let label: string;
-  if (!before.known && preview.model.after_source === "profile") {
-    label = t("task:workflowMovePreviewModelPlanned", { model: after.label });
+  const warnings: string[] = [];
+  if (!after.known || !after.label) {
+    warnings.push(t("task:workflowMovePreviewModelUnknown"));
   } else if (before.known && before.label && before.label !== after.label) {
-    label = t("task:workflowMovePreviewModelChange", {
-      before: before.label,
-      after: after.label,
-    });
+    warnings.push(
+      t("task:workflowMovePreviewModelChange", { before: before.label, after: after.label }),
+    );
   } else if (preview.model.after_source === "override") {
-    label = t("task:workflowMovePreviewModelRetainedOverride", { model: after.label });
-  } else {
-    label = t("task:workflowMovePreviewModel", { model: after.label });
+    warnings.push(t("task:workflowMovePreviewModelRetainedOverride", { model: after.label }));
   }
-  return { label, changeCount };
+  const changeCount = workflowMovePreviewChangeCount(preview);
+  if (changeCount > 0) {
+    warnings.push(t("task:workflowMovePreviewAdditionalChanges", { count: changeCount }));
+  }
+  return warnings;
+}
+
+function outcomeSummaryLine(
+  t: Translation,
+  preview: WorkflowMovePreviewResponse,
+  omitAgentName: boolean,
+): string {
+  const parts = [outcomeSentence(t, preview)];
+  const agentName = previewAgentName(preview);
+  if (!omitAgentName && agentName) parts.push(agentName);
+  parts.push(...previewWarningParts(t, preview));
+  return parts.join(" · ");
 }
 
 function applicabilityLabel(t: Translation, applicability: WorkflowMovePreviewApplicability) {
@@ -288,8 +329,10 @@ export function CompactWorkflowMovePreview({
   state,
   isTouchSurface,
   expanded,
+  omitAgentName,
 }: CompactWorkflowMovePreviewProps) {
   const { t } = useTranslation();
+  const [detailsOpen, setDetailsOpen] = useState(false);
   if (state.status === "idle") return null;
   if (state.status === "loading") {
     return (
@@ -327,23 +370,38 @@ export function CompactWorkflowMovePreview({
       </div>
     );
   }
-  const model = modelSummaryParts(t, state.preview);
-  const summary = [
-    outcomeLabel(t, state.preview),
-    model.label,
-    ...(model.changeCount > 0
-      ? [t("task:workflowMovePreviewAdditionalChanges", { count: model.changeCount })]
-      : []),
-  ].join(" · ");
+  const preview = state.preview;
+  const shouldOmitAgent =
+    omitAgentName ?? Boolean(expanded && preview.step_agent?.mode === "choice");
+  const summary = outcomeSummaryLine(t, preview, shouldOmitAgent);
+  const detailsButtonClass = isTouchSurface ? "min-h-11 min-w-11 p-0" : "h-7 w-7 p-0";
   return (
     <div
       data-testid="workflow-move-preview"
       className="grid min-w-0 gap-2 pl-4 text-left text-[11px] text-muted-foreground"
     >
-      <div role="status" aria-live="polite" className="truncate" title={summary}>
-        {summary}
+      <div className="flex min-w-0 items-center gap-0">
+        <div role="status" aria-live="polite" className="min-w-0 truncate" title={summary}>
+          {summary}
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className={cn("shrink-0 gap-1 text-[11px]", detailsButtonClass)}
+          aria-expanded={detailsOpen}
+          aria-label={t(
+            detailsOpen
+              ? "task:workflowMovePreviewHideDetails"
+              : "task:workflowMovePreviewShowDetails",
+          )}
+          onClick={() => setDetailsOpen((open) => !open)}
+          data-testid="workflow-move-preview-details-toggle"
+        >
+          <IconInfoCircle className="h-3.5 w-3.5" aria-hidden="true" />
+        </Button>
       </div>
-      {expanded && <WorkflowMovePreviewDetails preview={state.preview} t={t} />}
+      {detailsOpen && <WorkflowMovePreviewDetails preview={preview} t={t} />}
     </div>
   );
 }
@@ -352,10 +410,15 @@ export function WorkflowMovePreviewDisclosure({
   state,
   isTouchSurface,
   className,
+  omitAgentName = false,
 }: WorkflowMovePreviewDisclosureProps) {
   const { t } = useTranslation();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const retryButtonClass = isTouchSurface ? "min-h-11" : "h-7";
+  const surfaceClass = cn(
+    "grid w-full min-w-0 gap-0.5 text-center text-muted-foreground",
+    isTouchSurface ? "text-sm" : "border-t border-border/60 pt-2 text-[11px]",
+  );
   const detailsButtonClass = isTouchSurface ? "min-h-11 min-w-11 p-0" : "h-7 w-7 p-0";
 
   if (state.status === "idle") return null;
@@ -365,10 +428,7 @@ export function WorkflowMovePreviewDisclosure({
         data-testid="workflow-move-preview-loading"
         role="status"
         aria-live="polite"
-        className={cn(
-          "grid w-full min-w-0 gap-0.5 border-t border-border/60 pt-2 text-center text-[11px] text-muted-foreground",
-          className,
-        )}
+        className={cn(surfaceClass, className)}
       >
         <span className="flex min-w-0 items-center justify-center gap-1 truncate">
           <IconLoader2 className="h-3 w-3 shrink-0 animate-spin" aria-hidden="true" />
@@ -384,10 +444,7 @@ export function WorkflowMovePreviewDisclosure({
         data-testid="workflow-move-preview-error"
         role="status"
         aria-live="polite"
-        className={cn(
-          "grid w-full min-w-0 gap-0.5 border-t border-border/60 pt-2 text-center text-[11px] text-muted-foreground",
-          className,
-        )}
+        className={cn(surfaceClass, className)}
       >
         <span className="truncate">{t("task:workflowMovePreviewUnavailable")}</span>
         <Button
@@ -406,28 +463,13 @@ export function WorkflowMovePreviewDisclosure({
   }
 
   const preview = state.preview;
-  const model = modelSummaryParts(t, preview);
-  const firstLine = outcomeLabel(t, preview);
+  const summary = outcomeSummaryLine(t, preview, omitAgentName);
   return (
-    <div
-      data-testid="workflow-move-preview"
-      className={cn(
-        "grid w-full min-w-0 gap-0.5 border-t border-border/60 pt-2 text-center text-[11px] text-muted-foreground",
-        className,
-      )}
-    >
-      <div role="status" aria-live="polite" className="min-w-0 truncate" title={firstLine}>
-        {firstLine}
-      </div>
+    <div data-testid="workflow-move-preview" className={cn(surfaceClass, className)}>
       <div className="flex min-w-0 items-center justify-center gap-0">
-        <span className="min-w-0 truncate" title={model.label}>
-          {model.label}
-          {model.changeCount > 0 && (
-            <span className="ml-1 text-muted-foreground">
-              {t("task:workflowMovePreviewAdditionalChanges", { count: model.changeCount })}
-            </span>
-          )}
-        </span>
+        <div role="status" aria-live="polite" className="min-w-0 truncate" title={summary}>
+          {summary}
+        </div>
         <Button
           type="button"
           variant="ghost"

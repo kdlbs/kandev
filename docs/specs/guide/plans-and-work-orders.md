@@ -34,6 +34,20 @@ Use a separate work order when work has an independent result or verification
 boundary. Do not split work only by backend and frontend layers when a vertical
 slice can remain functional.
 
+## Plan artifacts
+
+Keep `docs/plans/**` to UTF-8 text, at most 1 MiB (1,048,576 bytes) per
+file. Use Markdown summaries, Mermaid source, and [HTML mock source](ui-mocks.md), not images (including SVG),
+recordings, archives, binaries or embedded base64. Keep raw logs and traces
+in temporary storage or CI artifacts. Retain private proof under
+the [temporary files folder](../../../TOOLING-GUIDANCE.md#temporary-files). Stage sanitized captures for publication in
+ignored `apps/web/.pr-assets/` and use the [PR skill](../../../.agents/skills/pr/SKILL.md)
+to publish native GitHub attachments. Link evidence rather than copying it.
+
+Run `python3 scripts/lint-plan-artifacts.py --staged` to check the index.
+The required harness job checks the proposed merge. Untouched legacy files
+and deletions pass; move new evidence out of the package before retrying.
+
 ## Execution and evidence
 
 Use the exact sibling work-order ID or an explicit relative path to a
@@ -54,7 +68,7 @@ and continuation rules](../../../.agents/skills/planner-orchestration/SKILL.md#c
 Legacy orders remain readable with unknown evidence. A versioned order
 requires verified prerequisites. The latest passing attempt must provide a
 `sha256` map keyed by each evidence and capture path. Use nonempty files
-inside the repository or `~/.cache/kdev-control/runs/` without symlinks. Validate the selected package again
+inside the repository or that folder, without symlinks. Validate the selected package again
 after updating proof, scope or dependencies.
 
 Assign each required scenario once to the order that can observe the effect.
@@ -200,47 +214,11 @@ to inspection, handoff and review commands. Repeat in dependency order.
 The predecessor's inputs, reviewed attempts and report are revalidated
 against its own manifest. Checked boxes alone cannot prove delivery.
 
-## ASCII UI previews
+## UI mocks
 
-When a feature or fix package creates or changes rendered UI, include an
-**ASCII UI preview** section in `plan.md` and each work order that changes UI.
-Backend-only work orders do not need one. For a small copy or control change,
-show only the affected row or region; do not redraw an unrelated page.
-
-- Give each view a stable label, such as `UI-01: Recipient selector`, and name
-  its entry point and state. Use fenced `text` blocks with ASCII characters.
-- Show the proposed control order, grouping, hierarchy, primary action, and
-  navigation. Annotate fixed versus scrolling regions outside the drawing.
-- Show before/after views when a fix or rearrangement depends on the difference.
-  Only label a view as current behavior when source or rendered evidence supports it.
-- Include desktop and phone compositions when they differ. For shared
-  composition, one preview with explicit mobile behavior notes is sufficient.
-  Follow `/mobile-parity`; shrinking the desktop drawing is not a phone design.
-- Show changed empty, error, disabled, loading, or expanded states when they
-  materially affect the requested interaction. Do not add unrelated states.
-- State which structural choices are requirements and which details are
-  illustrative. ASCII spacing is not a pixel specification. Use existing UI
-  primitives and design tokens, and keep user-facing copy localized.
-- Map the preview to the applicable `AC-*` criteria and targeted rendered checks.
-  Drawings supplement behavior, accessibility, and responsive requirements;
-  they do not replace them or prove the implementation works.
-
-The plan owns the combined preview. Each UI work order includes its relevant
-view or excerpt with the same label and a link to the plan. This keeps the
-implementation packet usable without conversation history. If the design
-changes, update both copies and the affected criteria together. A preview must
-not silently contradict its requirement or system design.
-
-In the conversation's final design-package summary, render a compact version
-of the proposed UI inline, including a distinct phone view when needed. Link
-the complete preview and identify material assumptions. File links alone do
-not provide the requested visual review. A sketch does not add an approval
-checkpoint or authorize implementation or delegation.
-
-Implementers read the assigned preview before changing UI and compare the
-rendered result against its structural requirements during the work order's
-existing verification. Record any unresolved difference or update the package
-when the user's direction changes; do not silently drift from the reviewed UI.
+Rendered UI changes need image mocks, with before and after for changes to
+existing UI. Follow [UI mocks](ui-mocks.md) for content, source, rendering, and
+the handoff. Do not use ASCII layouts.
 
 ## Verification
 

@@ -16,7 +16,7 @@ func (m *Manager) dispatchedPromptStallLoop(ctx context.Context) {
 	interval, threshold := promptStallTiming()
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-	reported := make(map[string]uint64)
+	reported := make(map[string]stallReport)
 	for {
 		select {
 		case <-ctx.Done():
@@ -29,10 +29,10 @@ func (m *Manager) dispatchedPromptStallLoop(ctx context.Context) {
 	}
 }
 
-// checkDispatchedPromptStalls publishes at most one stall notice per
-// dispatch-only prompt generation. reported maps an execution ID to its last
-// reported generation and drops executions that no longer await a dispatch.
-func (m *Manager) checkDispatchedPromptStalls(ctx context.Context, threshold time.Duration, reported map[string]uint64) {
+// checkDispatchedPromptStalls publishes at most one stall notice per silence of
+// a dispatch-only prompt. reported maps an execution ID to its last reported
+// silence and drops executions that no longer await a dispatch.
+func (m *Manager) checkDispatchedPromptStalls(ctx context.Context, threshold time.Duration, reported map[string]stallReport) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -50,12 +50,10 @@ func (m *Manager) checkDispatchedPromptStalls(ctx context.Context, threshold tim
 		}
 		generation := execution.promptGeneration
 		execution.promptLifecycleMu.Unlock()
-		if generation == 0 || reported[execution.ID] == generation {
+		if generation == 0 {
 			continue
 		}
-		if _, stalled := m.sessionManager.reportPromptStall(ctx, execution, generation, threshold); stalled {
-			reported[execution.ID] = generation
-		}
+		reported[execution.ID] = m.sessionManager.reportPromptStall(ctx, execution, generation, threshold, reported[execution.ID])
 	}
 	for executionID := range reported {
 		if _, ok := pending[executionID]; !ok {

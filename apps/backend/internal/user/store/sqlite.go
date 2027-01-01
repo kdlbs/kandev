@@ -887,6 +887,7 @@ func marshalUserSettingsPayload(settings *models.UserSettings) ([]byte, error) {
 		"kanban_view_mode":                         settings.KanbanViewMode,
 		"startup_page":                             models.NormalizeStartupPage(settings.StartupPage),
 		"workflow_filter_id":                       settings.WorkflowFilterID,
+		"workflow_filter_ids":                      settings.WorkflowFilterIDs,
 		"repository_ids":                           settings.RepositoryIDs,
 		"tasks_list_sort":                          models.NormalizeTasksListSort(settings.TasksListSort),
 		"tasks_list_group":                         models.NormalizeTasksListGroup(settings.TasksListGroup),
@@ -898,10 +899,13 @@ func marshalUserSettingsPayload(settings *models.UserSettings) ([]byte, error) {
 		"escape_cancels_agent":                     settings.EscapeCancelsAgent,
 		"chat_submit_key":                          settings.ChatSubmitKey,
 		"review_auto_mark_on_scroll":               settings.ReviewAutoMarkOnScroll,
+		"changes_panel_show_ignored":               settings.ChangesPanelShowIgnored,
+		"files_panel_show_ignored":                 settings.FilesPanelShowIgnored,
 		"confirm_task_archive":                     settings.ConfirmTaskArchive,
 		"prevent_auto_start_agent_on_open":         settings.PreventAutoStartAgentOnOpen,
 		"unread_divider":                           settings.UnreadDivider,
 		"unread_task_dot":                          settings.UnreadTaskDot,
+		"show_medium_priority_icon":                settings.ShowMediumPriorityIcon,
 		"unread_task_dot_hide_delay_seconds":       settings.UnreadTaskDotHideDelaySeconds,
 		"agent_generated_task_titles":              settings.AgentGeneratedTaskTitles,
 		"prompt_suggestions":                       settings.PromptSuggestions,
@@ -920,6 +924,7 @@ func marshalUserSettingsPayload(settings *models.UserSettings) ([]byte, error) {
 		"lsp_auto_install_languages":               lspAutoInstall,
 		"lsp_server_configs":                       lspServerConfigs,
 		"markdown_preview_by_default":              settings.MarkdownPreviewByDefault,
+		"markdown_preview_width":                   models.NormalizeMarkdownPreviewWidth(settings.MarkdownPreviewWidth),
 		"lsp_status_location":                      models.NormalizeLspStatusLocation(settings.LspStatusLocation),
 		"saved_layouts":                            savedLayouts,
 		"sidebar_views":                            sidebarViews,
@@ -1010,6 +1015,7 @@ func defaultUserSettings(userID string) *models.UserSettings {
 		TasksListSort:                     models.TasksListSortDefault,
 		TasksListGroup:                    models.TasksListGroupDefault,
 		ReviewAutoMarkOnScroll:            true,
+		FilesPanelShowIgnored:             true,
 		ConfirmTaskArchive:                true,
 		UnreadDivider:                     false,
 		UnreadTaskDot:                     false,
@@ -1029,6 +1035,7 @@ func defaultUserSettings(userID string) *models.UserSettings {
 		LspAutoInstallLanguages:           []string{},
 		LspServerConfigs:                  map[string]map[string]interface{}{},
 		MarkdownPreviewByDefault:          true,
+		MarkdownPreviewWidth:              models.MarkdownPreviewWidthCompact,
 		LspStatusLocation:                 models.LspStatusLocationToolbar,
 		SavedLayouts:                      []models.SavedLayout{},
 		SidebarLayoutsByWorkspace:         map[string]models.SidebarLayout{},
@@ -1094,6 +1101,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 		KanbanViewMode                    string                                  `json:"kanban_view_mode"`
 		StartupPage                       string                                  `json:"startup_page"`
 		WorkflowFilterID                  string                                  `json:"workflow_filter_id"`
+		WorkflowFilterIDs                 []string                                `json:"workflow_filter_ids"`
 		RepositoryIDs                     []string                                `json:"repository_ids"`
 		TasksListSort                     string                                  `json:"tasks_list_sort"`
 		TasksListGroup                    string                                  `json:"tasks_list_group"`
@@ -1105,10 +1113,13 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 		EscapeCancelsAgent                bool                                    `json:"escape_cancels_agent"`
 		ChatSubmitKey                     string                                  `json:"chat_submit_key"`
 		ReviewAutoMarkOnScroll            *bool                                   `json:"review_auto_mark_on_scroll"`
+		ChangesPanelShowIgnored           bool                                    `json:"changes_panel_show_ignored"`
+		FilesPanelShowIgnored             *bool                                   `json:"files_panel_show_ignored"`
 		ConfirmTaskArchive                *bool                                   `json:"confirm_task_archive"`
 		PreventAutoStartAgentOnOpen       *bool                                   `json:"prevent_auto_start_agent_on_open"`
 		UnreadDivider                     *bool                                   `json:"unread_divider"`
 		UnreadTaskDot                     *bool                                   `json:"unread_task_dot"`
+		ShowMediumPriorityIcon            bool                                    `json:"show_medium_priority_icon"`
 		UnreadTaskDotHideDelaySeconds     json.RawMessage                         `json:"unread_task_dot_hide_delay_seconds"`
 		AgentGeneratedTaskTitles          *bool                                   `json:"agent_generated_task_titles"`
 		PromptSuggestions                 *bool                                   `json:"prompt_suggestions"`
@@ -1127,6 +1138,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 		LspAutoInstallLanguages           []string                                `json:"lsp_auto_install_languages"`
 		LspServerConfigs                  map[string]map[string]interface{}       `json:"lsp_server_configs"`
 		MarkdownPreviewByDefault          *bool                                   `json:"markdown_preview_by_default"`
+		MarkdownPreviewWidth              string                                  `json:"markdown_preview_width"`
 		LspStatusLocation                 string                                  `json:"lsp_status_location"`
 		SavedLayouts                      []models.SavedLayout                    `json:"saved_layouts"`
 		SidebarViewsByWorkspace           map[string]models.SidebarWorkspaceState `json:"sidebar_views_by_workspace"`
@@ -1183,6 +1195,13 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 	settings.KanbanViewMode = payload.KanbanViewMode
 	settings.StartupPage = models.NormalizeStartupPage(payload.StartupPage)
 	settings.WorkflowFilterID = payload.WorkflowFilterID
+	settings.WorkflowFilterIDs = payload.WorkflowFilterIDs
+	if len(settings.WorkflowFilterIDs) == 0 {
+		settings.WorkflowFilterIDs = []string{}
+		if payload.WorkflowFilterID != "" {
+			settings.WorkflowFilterIDs = []string{payload.WorkflowFilterID}
+		}
+	}
 	settings.RepositoryIDs = payload.RepositoryIDs
 	if settings.RepositoryIDs == nil {
 		settings.RepositoryIDs = []string{}
@@ -1201,6 +1220,10 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 	if payload.ReviewAutoMarkOnScroll != nil {
 		settings.ReviewAutoMarkOnScroll = *payload.ReviewAutoMarkOnScroll
 	}
+	settings.ChangesPanelShowIgnored = payload.ChangesPanelShowIgnored
+	if payload.FilesPanelShowIgnored != nil {
+		settings.FilesPanelShowIgnored = *payload.FilesPanelShowIgnored
+	}
 	if payload.ConfirmTaskArchive != nil {
 		settings.ConfirmTaskArchive = *payload.ConfirmTaskArchive
 	}
@@ -1213,6 +1236,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 	if payload.UnreadTaskDot != nil {
 		settings.UnreadTaskDot = *payload.UnreadTaskDot
 	}
+	settings.ShowMediumPriorityIcon = payload.ShowMediumPriorityIcon
 	var dotHideDelay *int
 	if json.Unmarshal(payload.UnreadTaskDotHideDelaySeconds, &dotHideDelay) == nil && dotHideDelay != nil &&
 		models.ValidUnreadTaskDotHideDelaySeconds(*dotHideDelay) {
@@ -1265,6 +1289,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 	if settings.LspServerConfigs == nil {
 		settings.LspServerConfigs = map[string]map[string]interface{}{}
 	}
+	settings.MarkdownPreviewWidth = models.NormalizeMarkdownPreviewWidth(payload.MarkdownPreviewWidth)
 	if payload.MarkdownPreviewByDefault != nil {
 		settings.MarkdownPreviewByDefault = *payload.MarkdownPreviewByDefault
 	}

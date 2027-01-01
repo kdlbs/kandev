@@ -7,10 +7,13 @@ export async function getSessionUsageTotals(
   options?: ApiRequestOptions,
 ): Promise<SessionUsageTotals> {
   return fetchJson<SessionUsageTotals>(
-    `/api/v1/tasks/${encodeURIComponent(taskId)}/sessions/${encodeURIComponent(sessionId)}/usage`,
+    `/api/v1/tasks/${encodeURIComponent(taskId)}/sessions/${encodeURIComponent(sessionId)}/usage?view=display`,
     options,
   );
 }
+
+/** Number of recent turns the usage chart shows. */
+export const USAGE_TURN_LIMIT = 12;
 
 export async function listSessionUsageTurns(
   taskId: string,
@@ -18,7 +21,7 @@ export async function listSessionUsageTurns(
   options?: ApiRequestOptions,
 ): Promise<UsageTurnsPage> {
   return fetchJson<UsageTurnsPage>(
-    `/api/v1/tasks/${encodeURIComponent(taskId)}/sessions/${encodeURIComponent(sessionId)}/usage/turns?limit=1`,
+    `/api/v1/tasks/${encodeURIComponent(taskId)}/sessions/${encodeURIComponent(sessionId)}/usage/turns?limit=${USAGE_TURN_LIMIT}`,
     options,
   );
 }

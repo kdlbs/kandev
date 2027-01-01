@@ -48,6 +48,10 @@ The executor system owns this representation at the script boundary. The task sy
   This applies to every primary or additional repository that uses remote workspace materialization.
 - **AC-EXECUTORS-REPOSITORY-BRANCH-002.7:** When the caller cancels materialization or its earlier deadline expires, preparation shall return the corresponding error before agent startup.
 - **AC-EXECUTORS-REPOSITORY-BRANCH-002.8:** When no earlier deadline applies, a remote materialization request shall stop after five minutes and return a timeout error.
+- **AC-EXECUTORS-REPOSITORY-BRANCH-002.9:** When the POSIX generated task
+  branch preparation cannot expand shallow history, emit a credential-free
+  warning that the history remains incomplete and continue branch preparation.
+  Kubernetes shall show the warning in its existing preparation progress.
 
 These timing criteria apply to remote workspace materialization requests.
 Script-based preparation retains its existing [setup and launch budgets](../../platform/requirements/setup-launch-timeout.md).
@@ -64,11 +68,21 @@ Script-based preparation retains its existing [setup and launch budgets](../../p
 - **AC-EXECUTORS-REPOSITORY-BRANCH-003.4:** Recovery failures shall return a stable reason and an actionable response. Detached, unavailable, unready, changed and unverified checkouts shall remain distinguishable to callers.
 - **AC-EXECUTORS-REPOSITORY-BRANCH-003.5:** Title-rename persistence shall not overwrite a branch or repository snapshot changed after it was read. A successful runtime rename shall still attempt to persist the environment snapshot when the runtime also reports a post-operation error.
 
+### REQ-EXECUTORS-REPOSITORY-BRANCH-004: Plain Git push in Sprites
+
+**Intent:** An agent can publish the current task branch with plain `git push` in a trusted Sprite checkout when the selected account has write access.
+
+#### Acceptance criteria
+
+- **AC-EXECUTORS-REPOSITORY-BRANCH-004.1:** For a new generated task branch with default Git settings, the first plain push shall publish the same branch name to origin and establish a usable upstream. Subsequent pushes and fetches shall use that branch. Preparation alone shall never publish.
+- **AC-EXECUTORS-REPOSITORY-BRANCH-004.2:** On a new agent launch in a retained Sprite, including a checkout created by a saved single-branch clone script, the same push shall work without recloning. Repeated preparation shall preserve commits, staged and unstaged files, the current branch, base tracking and explicit user choices. Detached, switched, review and contribution checkouts shall retain existing routing.
+- **AC-EXECUTORS-REPOSITORY-BRANCH-004.3:** For a trusted github.com HTTPS origin with an authorized [host login](sprites-github-cli.md), Git in a fresh or resumed agent shall authenticate noninteractively with the current credential. Disabling access shall leave no reusable host credential in the checkout. Push rejection shall remain visible without force, fallback credentials or redirection.
+
 ## Exclusions
 
 - Discovery or selection of remotes other than the existing clone source, `origin`.
 - Changes to branch pickers, task recovery controls, or stored branch selections.
-- Automatic retries, deployments, and changes to existing remote workspaces.
+- Automatic retries, deployments, and changes to existing remote workspaces beyond the Sprite Git configuration above.
 
 ## System design
 

@@ -12,6 +12,7 @@ import {
   waitForTurnChangeCount,
 } from "./turn-changed-files-helpers";
 import { waitForFiniteAnimations } from "../../helpers/pr-capture";
+import { expectCompactPhoneAction } from "../../helpers/mobile-action-geometry";
 
 test.use({ trace: "retain-on-failure" });
 
@@ -53,6 +54,25 @@ test.describe("mobile historical turn changed files", () => {
           caption: "Changed-files summary beneath its completed assistant turn on mobile",
         });
       }
+      const openDiff = firstCard.getByRole("button", { name: "Open diff" });
+      await expectCompactPhoneAction(openDiff);
+      await prCapture.screenshot("open-diff-action-393", {
+        caption: "Open diff uses a compact phone face and a full-size hit area.",
+        locator: firstCard,
+      });
+      await testPage.setViewportSize({ width: 320, height: 800 });
+      await expectCompactPhoneAction(openDiff);
+      await prCapture.screenshot("open-diff-action-320", {
+        caption: "Open diff stays compact at 320px.",
+        locator: firstCard,
+      });
+      await testPage.emulateMedia({ colorScheme: "dark" });
+      await prCapture.screenshot("open-diff-action-320-dark", {
+        caption: "Open diff face remains visible in dark mode.",
+        locator: firstCard,
+      });
+      await testPage.emulateMedia({ colorScheme: "light" });
+      await testPage.setViewportSize({ width: 393, height: 852 });
 
       await testPage.reload();
       await session.waitForLoad();

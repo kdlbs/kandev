@@ -90,6 +90,7 @@
   "toggleWordWrap": "Toggle word wrap",
   "underlineCmdU": "Underline (Cmd+U)",
   "failedToOpenEditor": "Failed to open editor",
+  "openFileInVscode": "Open {{file}} in VS Code",
   "downloadFile": "Download file",
   "symlink": "Symlink",
   "failedToOpenFolder": "Failed to open folder",

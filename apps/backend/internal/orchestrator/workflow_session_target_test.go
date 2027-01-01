@@ -84,10 +84,9 @@ func TestValidateWorkflowSessionTargetSource(t *testing.T) {
 			wantErr: "not earlier",
 		},
 		{
-			name:    "source without direct profile",
-			dest:    &wfmodels.WorkflowStep{ID: "review", WorkflowID: "workflow", Position: 2},
-			source:  &wfmodels.WorkflowStep{ID: "implement", WorkflowID: "workflow", Position: 1},
-			wantErr: "must use a direct agent profile",
+			name:   "earlier step with the default agent",
+			dest:   &wfmodels.WorkflowStep{ID: "review", WorkflowID: "workflow", Position: 2},
+			source: &wfmodels.WorkflowStep{ID: "implement", WorkflowID: "workflow", Position: 1},
 		},
 		{
 			name: "indirect source",
@@ -96,7 +95,7 @@ func TestValidateWorkflowSessionTargetSource(t *testing.T) {
 				ID: "implement", WorkflowID: "workflow", Position: 1, AgentProfileID: "profile-a",
 				SessionTarget: &wfmodels.WorkflowSessionTarget{Kind: wfmodels.WorkflowSessionTargetInitial},
 			},
-			wantErr: "must use a direct agent profile",
+			wantErr: "must not continue another conversation",
 		},
 	}
 
@@ -219,10 +218,10 @@ func TestWorkflowSessionTargetUsesTaskEffectiveSourceProfile(t *testing.T) {
 		{StepID: "step-a", SourceProfileID: "profile-a", ReplacementProfileID: "profile-b"},
 	})
 	require.NoError(t, err)
-	task, err := fixture.repo.GetTask(ctx, "t1")
+	encodedOverrides, err := models.EncodeWorkflowAgentOverrides(overrides)
 	require.NoError(t, err)
-	task.WorkflowAgentOverrides = overrides
-	require.NoError(t, fixture.repo.UpdateTask(ctx, task))
+	_, err = fixture.repo.DB().ExecContext(ctx, `UPDATE tasks SET workflow_agent_overrides = ? WHERE id = ?`, encodedOverrides, "t1")
+	require.NoError(t, err)
 
 	source := &wfmodels.WorkflowStep{ID: "step-a", WorkflowID: "wf1", Position: 0, AgentProfileID: "profile-a"}
 	target := &wfmodels.WorkflowStep{
@@ -429,7 +428,8 @@ func TestPrepareExplicitWorkflowSessionReplacesDeletedRouteDestinationOnce(t *te
 				SessionTarget: target, ProfileSessionStartPolicy: startPolicy,
 			}
 			source := &wfmodels.WorkflowStep{ID: "step-a", WorkflowID: "wf1", AgentProfileID: "profile-a"}
-			const entryID = int64(7)
+			entryID, err := fixture.repo.GetLatestTaskStepTransitionID(ctx, "t1")
+			require.NoError(t, err)
 			entry := fixture.svc.workflowEntryIdentity(ctx, "t1", entryID)
 			require.NoError(t, fixture.repo.SetTaskMetadataKey(ctx, "t1", models.MetaKeyWorkflowSessionRoute, models.WorkflowSessionRoute{
 				OperationID:       workflowSessionRouteID("t1", step.ID, entry, target, startPolicy),
@@ -549,9 +549,11 @@ func TestReusePreparedWorkflowRouteCommitsWhenDestinationIsAlreadyPrimary(t *tes
 	fixture := newProfileSwitchFixture(t, models.WorkflowProfileSessionStartPolicyReuse, models.WorkflowProfileSessionEndPolicyPark)
 	target := &wfmodels.WorkflowSessionTarget{Kind: wfmodels.WorkflowSessionTargetInitial}
 	step := &wfmodels.WorkflowStep{ID: "step-review", WorkflowID: "wf1", Position: 1, SessionTarget: target}
+	entryIdentity := fixture.svc.workflowEntryIdentity(ctx, "t1")
 	route := models.WorkflowSessionRoute{
-		OperationID:       workflowSessionRouteID("t1", step.ID, "entry:00000000000000000011", target, models.WorkflowProfileSessionStartPolicyReuse),
+		OperationID:       workflowSessionRouteID("t1", step.ID, entryIdentity, target, models.WorkflowProfileSessionStartPolicyReuse),
 		DestinationStepID: step.ID,
+		EntryIdentity:     entryIdentity,
 		TargetKind:        string(target.Kind),
 		AgentProfileID:    "profile-a",
 		DestinationID:     fixture.current.ID,
@@ -574,6 +576,8 @@ func TestReusePreparedWorkflowRouteCommitsWhenDestinationIsAlreadyPrimary(t *tes
 func TestReuseCommittedWorkflowRouteClearsDestinationParkingOnly(t *testing.T) {
 	ctx := context.Background()
 	fixture := newProfileSwitchFixture(t, models.WorkflowProfileSessionStartPolicyReuse, models.WorkflowProfileSessionEndPolicyPark)
+	target := &wfmodels.WorkflowSessionTarget{Kind: wfmodels.WorkflowSessionTargetInitial}
+	entryIdentity := fixture.svc.workflowEntryIdentity(ctx, "t1")
 	destination := &models.TaskSession{
 		ID:             "workflow-committed-destination",
 		TaskID:         "t1",
@@ -598,14 +602,15 @@ func TestReuseCommittedWorkflowRouteClearsDestinationParkingOnly(t *testing.T) {
 	))
 
 	route := &models.WorkflowSessionRoute{
-		OperationID:       "workflow-route-committed",
+		OperationID:       workflowSessionRouteID("t1", "step-review", entryIdentity, target, models.WorkflowProfileSessionStartPolicyReuse),
 		DestinationStepID: "step-review",
-		EntryIdentity:     "entry:00000000000000000031",
-		TargetKind:        string(wfmodels.WorkflowSessionTargetInitial),
+		EntryIdentity:     entryIdentity,
+		TargetKind:        string(target.Kind),
 		AgentProfileID:    "profile-a",
 		DestinationID:     destination.ID,
 		Phase:             workflowSessionRouteCommitted,
 	}
+	require.NoError(t, fixture.repo.SetTaskMetadataKey(ctx, "t1", models.MetaKeyWorkflowSessionRoute, *route))
 	reused, switched, err := fixture.svc.reuseRecordedWorkflowSession(
 		ctx, "t1", fixture.current, route, destination, models.WorkflowProfileSessionEndPolicyPark,
 	)
@@ -634,9 +639,11 @@ func TestWorkflowRouteRetryRecoversAfterLegacyCommitMetadataFailure(t *testing.T
 	}
 	require.NoError(t, fixture.repo.CreateTaskSession(ctx, destination))
 	target := &wfmodels.WorkflowSessionTarget{Kind: wfmodels.WorkflowSessionTargetInitial}
+	entryIdentity := fixture.svc.workflowEntryIdentity(ctx, "t1")
 	route := models.WorkflowSessionRoute{
-		OperationID:       workflowSessionRouteID("t1", "step-review", "entry:00000000000000000013", target, models.WorkflowProfileSessionStartPolicyReuse),
+		OperationID:       workflowSessionRouteID("t1", "step-review", entryIdentity, target, models.WorkflowProfileSessionStartPolicyReuse),
 		DestinationStepID: "step-review",
+		EntryIdentity:     entryIdentity,
 		TargetKind:        string(target.Kind),
 		AgentProfileID:    "profile-a",
 		DestinationID:     destination.ID,
@@ -746,11 +753,13 @@ func TestPromoteWorkflowSessionRouteClearsSelectedDestinationParkingOnly(t *test
 		ctx, fixture.current.ID, models.SessionMetaKeyWorkflowParking, sourceParking,
 	))
 
+	target := &wfmodels.WorkflowSessionTarget{Kind: wfmodels.WorkflowSessionTargetInitial}
+	entryIdentity := fixture.svc.workflowEntryIdentity(ctx, "t1")
 	route := models.WorkflowSessionRoute{
-		OperationID:       "workflow-route-selected",
+		OperationID:       workflowSessionRouteID("t1", "step-review", entryIdentity, target, models.WorkflowProfileSessionStartPolicyReuse),
 		DestinationStepID: "step-review",
-		EntryIdentity:     "entry:00000000000000000021",
-		TargetKind:        string(wfmodels.WorkflowSessionTargetInitial),
+		EntryIdentity:     entryIdentity,
+		TargetKind:        string(target.Kind),
 		AgentProfileID:    "profile-a",
 		DestinationID:     destination.ID,
 		Phase:             workflowSessionRoutePrepared,
@@ -777,11 +786,13 @@ func TestPromoteWorkflowSessionRouteClearsSelectedDestinationParkingOnly(t *test
 func TestReuseResolvedWorkflowSessionCommitsRouteForCurrentSession(t *testing.T) {
 	ctx := context.Background()
 	fixture := newProfileSwitchFixture(t, models.WorkflowProfileSessionStartPolicyReuse, models.WorkflowProfileSessionEndPolicyPark)
+	target := &wfmodels.WorkflowSessionTarget{Kind: wfmodels.WorkflowSessionTargetInitial}
+	entryIdentity := fixture.svc.workflowEntryIdentity(ctx, "t1")
 	route := &models.WorkflowSessionRoute{
-		OperationID:       "workflow-route-current-session",
+		OperationID:       workflowSessionRouteID("t1", "step-review", entryIdentity, target, models.WorkflowProfileSessionStartPolicyReuse),
 		DestinationStepID: "step-review",
-		EntryIdentity:     "entry:00000000000000000022",
-		TargetKind:        string(wfmodels.WorkflowSessionTargetInitial),
+		EntryIdentity:     entryIdentity,
+		TargetKind:        string(target.Kind),
 		AgentProfileID:    fixture.current.AgentProfileID,
 	}
 

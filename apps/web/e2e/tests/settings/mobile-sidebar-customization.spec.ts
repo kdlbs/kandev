@@ -323,7 +323,11 @@ for (const homeVisible of [true, false]) {
     await expect(integrations).toHaveAttribute("aria-expanded", "true");
     await expect(github).toHaveText("GitHub");
     await expect(menu.getByTestId("mobile-integration-settings")).toBeVisible();
-    await expect(menu.getByTestId("mobile-customize-sidebar-button")).toBeVisible();
+    await expect(
+      menu
+        .getByTestId("mobile-navigation-workspace-section")
+        .getByTestId("mobile-sidebar-customize"),
+    ).toBeVisible();
     await menu.getByText("Polish checkout summary", { exact: true }).tap();
     await expect(testPage).toHaveURL(new RegExp(`/t/${task.task_id}`));
   });

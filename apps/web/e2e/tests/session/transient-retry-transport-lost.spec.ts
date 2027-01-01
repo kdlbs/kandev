@@ -21,7 +21,9 @@ test.describe("genuine ACP process loss (crash)", () => {
     // so the session falls to the red Resume / Start-fresh recovery banner
     // rather than the retained-turn inline error or a retry card.
     await expect(session.recoveryResumeButton()).toBeVisible({ timeout: 30_000 });
-    await expect(session.recoveryFreshButton()).toBeVisible();
+    await session.checkRecoveryAction("recovery-fresh-button", (action) =>
+      expect(action).toBeVisible(),
+    );
     await expect(session.transientRetryCard()).toBeHidden();
     await expect(session.recoveryCancelRetryButton()).toBeHidden();
   });
@@ -51,7 +53,9 @@ test.describe("genuine ACP process loss (crash)", () => {
     await session.waitForLoad();
 
     await expect(session.recoveryResumeButton()).toBeVisible({ timeout: 30_000 });
-    await expect(session.recoveryFreshButton()).toBeVisible();
+    await session.checkRecoveryAction("recovery-fresh-button", (action) =>
+      expect(action).toBeVisible(),
+    );
     await expect(session.transientRetryCard()).toBeHidden();
   });
 });

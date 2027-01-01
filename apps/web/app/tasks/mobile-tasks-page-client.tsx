@@ -41,6 +41,7 @@ import { MobileTaskActionError } from "@/components/task/mobile/mobile-task-acti
 import type { MobileTaskStep } from "./mobile-tasks-create-dialog";
 import { useTaskListFacets } from "@/hooks/use-task-list-facets";
 import type { MobileListFacetSettings } from "@/lib/tasks/mobile-list-query";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 
 const EMPTY_STEPS: MobileTaskStep[] = [];
 const NOOP = () => {};
@@ -369,11 +370,18 @@ function MobileTasksPageLayout({
   interactions: MobileTaskPageInteractions;
 }) {
   const { display, workspaceId, data } = model;
+  const { isWidePhone } = useResponsiveBreakpoint();
   const { actions, moveOptions, createOpen, setCreateOpen, activeSteps, refreshAfterCreate } =
     interactions;
   return (
     <>
-      {active && <MobileListResultsSurface model={model} interactions={interactions} />}
+      {active && (
+        <MobileTasksPageSurface
+          isWidePhone={isWidePhone}
+          model={model}
+          interactions={interactions}
+        />
+      )}
       {workspaceId && (
         <MobileTasksActions
           key="mobile-task-actions"
@@ -400,6 +408,36 @@ function MobileTasksPageLayout({
         moveOptions={moveOptions}
       />
     </>
+  );
+}
+
+function MobileTasksPageSurface({
+  isWidePhone,
+  model,
+  interactions,
+}: {
+  isWidePhone: boolean;
+  model: MobileListPageModel;
+  interactions: MobileTaskPageInteractions;
+}) {
+  const { t } = useTranslation();
+  if (!isWidePhone) return <MobileListResultsSurface model={model} interactions={interactions} />;
+  return (
+    <div
+      className="grid h-full min-h-0 min-w-0 w-full grid-cols-[minmax(17rem,0.42fr)_minmax(0,1fr)]"
+      data-testid="phone-wide-tasks-page"
+    >
+      <div className="min-h-0 min-w-0 border-r border-border">
+        <MobileListResultsSurface model={model} interactions={interactions} />
+      </div>
+      <div
+        role="status"
+        className="flex min-h-0 min-w-0 items-center justify-center px-6 text-center text-sm text-muted-foreground"
+        data-testid="phone-wide-task-selection-prompt"
+      >
+        {t("task:noTaskSelected")}
+      </div>
+    </div>
   );
 }
 
@@ -463,7 +501,7 @@ function MobileListResultsSurface({
       <main className="flex min-h-0 flex-1 flex-col">
         <div
           ref={listScrollRef}
-          className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))]"
+          className="min-h-0 flex-1 overflow-y-auto pb-[calc(6rem+env(safe-area-inset-bottom,0px))]"
           data-testid="mobile-tasks-list-scroll"
         >
           <MobileTasksListSurface

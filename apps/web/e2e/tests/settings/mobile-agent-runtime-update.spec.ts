@@ -1,5 +1,6 @@
 import { expectRuntimeVersions } from "./agent-runtime-settings-helpers";
 import { test, expect } from "../../fixtures/test-base";
+import { openAgentRuntimeUpdate, openRuntimeUpdates } from "../../helpers/agents-settings-menus";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { settledBoundingBox } from "../../helpers/settled-box";
@@ -20,7 +21,7 @@ test.describe("managed agent runtime updates on mobile", () => {
     const statusLoaded = waitForHttp(testPage, "GET", /\/api\/v1\/agent-update\/status$/);
     await testPage.goto("/settings/agents");
     await statusLoaded;
-    await testPage.getByTestId("runtime-updates-button").tap();
+    await openRuntimeUpdates(testPage, { touch: true });
     await expect(
       testPage
         .getByTestId("runtime-manager-row-codex-app-server")
@@ -35,16 +36,16 @@ test.describe("managed agent runtime updates on mobile", () => {
     const runtime = await installRuntimeUpdateFixture(testPage);
 
     await testPage.goto("/settings/agents");
-    const trigger = testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
+    const menuTrigger = testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`);
     await expect(
       testPage.getByTestId(`agent-update-available-dot-${runtime.agentName}`),
     ).toBeVisible();
-    await trigger.scrollIntoViewIfNeeded();
-    const triggerBox = await trigger.boundingBox();
+    await menuTrigger.scrollIntoViewIfNeeded();
+    const triggerBox = await menuTrigger.boundingBox();
     expect(triggerBox).not.toBeNull();
     expect(triggerBox!.height).toBeGreaterThanOrEqual(44);
     expect(triggerBox!.width).toBeGreaterThanOrEqual(44);
-    await trigger.tap();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName, { touch: true });
 
     const drawer = testPage.getByTestId(`agent-update-drawer-${runtime.agentName}`);
     await expect(drawer).toBeVisible();
@@ -101,7 +102,7 @@ test.describe("managed agent runtime updates on mobile", () => {
     });
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).tap();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName, { touch: true });
 
     const drawer = testPage.getByTestId(`agent-update-drawer-${runtime.agentName}`);
     await expect(
@@ -123,7 +124,7 @@ test.describe("managed agent runtime updates on mobile", () => {
     await testPage.setViewportSize({ width: 700, height: 900 });
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).tap();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName, { touch: true });
     const drawer = testPage.getByTestId(`agent-update-drawer-${runtime.agentName}`);
     const selector = drawer.getByTestId(`agent-update-version-${runtime.agentName}`);
     const selectorBox = await settledBoundingBox(selector);
@@ -187,7 +188,7 @@ test.describe("managed agent runtime updates on mobile", () => {
     });
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).tap();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName, { touch: true });
     const drawer = testPage.getByTestId(`agent-update-drawer-${runtime.agentName}`);
     await drawer.getByTestId(`agent-update-version-${runtime.agentName}`).tap();
     const browser = testPage.getByTestId(`agent-update-version-browser-${runtime.agentName}`);
@@ -211,7 +212,7 @@ test.describe("managed agent runtime updates on mobile", () => {
     const runtime = await installRuntimeUpdateFixture(testPage);
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).tap();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName, { touch: true });
     const retryUpdate = testPage.getByTestId(`agent-update-confirm-${runtime.agentName}`);
     await retryUpdate.tap();
     expect(runtime.postCount()).toBe(1);
@@ -279,7 +280,7 @@ test.describe("managed agent runtime updates on mobile", () => {
     });
 
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId(`agent-update-trigger-${runtime.agentName}`).tap();
+    await openAgentRuntimeUpdate(testPage, runtime.agentName, { touch: true });
     const drawer = testPage.getByTestId(`agent-update-drawer-${runtime.agentName}`);
     await expect(drawer).toBeVisible();
     const migrationChoice = drawer.getByTestId(`agent-update-migrate-family-${runtime.agentName}`);
@@ -355,7 +356,7 @@ test("keeps policy detail and fixed actions reachable in a short phone viewport"
   await testPage.setViewportSize({ width: 390, height: 390 });
   const runtime = await installRuntimeUpdateFixture(testPage);
   await testPage.goto("/settings/agents");
-  await testPage.getByTestId("runtime-updates-button").tap();
+  await openRuntimeUpdates(testPage, { touch: true });
   await testPage.getByTestId("runtime-manage-versions-claude-acp").tap();
 
   const drawer = testPage.getByTestId("agent-update-drawer-claude-acp");

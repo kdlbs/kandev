@@ -83,6 +83,8 @@ func processGroupAlive(_ int) bool {
 	return false
 }
 
+func processGroupExitProbeSupported() bool { return false }
+
 func isProcessGroupMissing(err error) bool {
 	return errors.Is(err, syscall.ESRCH)
 }

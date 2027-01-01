@@ -647,6 +647,78 @@ func TestAdoptWorktree_RepairsMissingAttachmentRow(t *testing.T) {
 	}
 }
 
+// @covers AC-TASKS-AGENT-WORKTREE-ADOPTION-003.1
+func TestAdoptWorktree_ReportedKandevCreatedSiblingIsNeverReadopted(t *testing.T) {
+	cases := []struct {
+		name          string
+		siblingBase   string
+		requestedBase string
+		wantErr       bool
+	}{
+		{name: "repeated report returns the existing root", siblingBase: "origin/main"},
+		{name: "same base returns the existing root", siblingBase: "origin/main", requestedBase: "origin/main"},
+		{name: "different base is rejected", siblingBase: "origin/main", requestedBase: "release", wantErr: true},
+		{name: "unidentifiable attachment is rejected", siblingBase: "release", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateGitEnvForTest(t)
+			svc, _, repo := createTestService(t)
+			ctx := context.Background()
+			taskRoot, primary, _ := setupAdoptionRepository(t)
+			task := createAdoptionTask(t, ctx, svc, repo, primary)
+			createAdoptionEnvironment(t, ctx, repo, task.ID, primary)
+			sibling := filepath.Join(taskRoot, "primary-origin-main")
+			addLinkedWorktree(t, primary, sibling, "feature/generated")
+			if err := repo.CreateTaskRepository(ctx, &models.TaskRepository{
+				ID: "tr-sibling", TaskID: task.ID, RepositoryID: "repo-1", BaseBranch: tc.siblingBase, Position: 1,
+			}); err != nil {
+				t.Fatalf("CreateTaskRepository: %v", err)
+			}
+			if err := repo.CreateTaskEnvironmentRepo(ctx, &models.TaskEnvironmentRepo{
+				ID: "env-repo-sibling", TaskEnvironmentID: "env-1", RepositoryID: "repo-1", Position: 1,
+				WorktreeID: "wt-sibling", WorktreePath: sibling, WorktreeBranch: "feature/generated",
+				BranchSlug: "origin-main", WorktreeOrigin: models.WorktreeOriginKandev,
+				Status: models.TaskEnvironmentRepoStatusActive,
+			}); err != nil {
+				t.Fatalf("CreateTaskEnvironmentRepo: %v", err)
+			}
+
+			result, err := svc.AdoptWorktree(ctx, AdoptWorktreeRequest{
+				TaskID: task.ID, Path: sibling, CheckoutBranch: "feature/generated", BaseBranch: tc.requestedBase,
+			})
+			switch {
+			case tc.wantErr:
+				if !errors.Is(err, ErrWorktreeNotAdoptable) {
+					t.Errorf("AdoptWorktree error = %v, want ErrWorktreeNotAdoptable", err)
+				}
+			case err != nil:
+				t.Errorf("AdoptWorktree: %v", err)
+			case !result.AlreadyAttached || result.ID != "tr-sibling":
+				t.Errorf("AdoptWorktree = %+v, want existing attachment tr-sibling", result)
+			}
+
+			links, err := repo.ListTaskRepositories(ctx, task.ID)
+			if err != nil {
+				t.Fatalf("ListTaskRepositories: %v", err)
+			}
+			if len(links) != 2 || links[1].ID != "tr-sibling" || links[1].BaseBranch != tc.siblingBase {
+				t.Errorf("task repositories changed: %+v", links)
+			}
+			rows, err := repo.ListTaskEnvironmentRepos(ctx, "env-1")
+			if err != nil {
+				t.Fatalf("ListTaskEnvironmentRepos: %v", err)
+			}
+			for _, row := range rows {
+				if row.ID == "env-repo-sibling" && (row.WorktreeOrigin != models.WorktreeOriginKandev ||
+					row.WorkspaceRelativePath != "" || row.BranchSlug != "origin-main" || row.WorktreeBranchOwner != "") {
+					t.Errorf("Kandev-created inventory was rewritten: %+v", row)
+				}
+			}
+		})
+	}
+}
+
 func TestTaskWorkspaceRootLegacyFlatKeepsPrimaryContainment(t *testing.T) {
 	isolateGitEnvForTest(t)
 	_, primary, _ := setupAdoptionRepository(t)

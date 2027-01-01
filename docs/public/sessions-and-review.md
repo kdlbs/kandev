@@ -17,7 +17,8 @@ In Task Chat and Quick Chat, select an activity row to see the tools the agent u
 While a group is closed, you can follow the latest tool or command in its header.
 After a successful turn, select **Worked for** or **View activity** above the
 answer to review the steps behind it. Select a command to inspect its output. Background commands
-and subagents have separate rows that you can expand independently. Permission
+have separate rows that you can expand. Each subagent has one row that
+[opens its messages](tasks-and-workflows.md#follow-subagents). Permission
 requests stay visible even when the rows are closed.
 
 When you reopen a task, its previous conversation may appear while Kandev checks
@@ -26,10 +27,11 @@ If the refresh fails, select **Retry** in the conversation pane.
 
 ## Find pull requests that need attention
 
-> [!EXPERIMENTAL]
-> The production profile disables Inbox by default. To enable it, see [runtime feature toggles](configuration.md#runtime-feature-toggles).
+Inbox is enabled by default in production, development and E2E. An explicit
+saved or environment opt-out hides Inbox and its routes after restart while
+history stays intact; see [runtime feature toggles](configuration.md#runtime-feature-toggles).
 
-If `features.needsYouInbox` is enabled, open **Inbox > Needs you** to see **Questions** and **Pull requests** for the active workspace.
+Open **Inbox > Needs you** to see **Questions** and **Pull requests** for the active workspace.
 Kandev groups pull requests by task. Select a PR reference to open GitHub, or **Open task** to return to its conversation.
 
 An open, non-draft linked PR can appear when no agent session on its task is starting or running. Reasons include requested or required review, requested changes, unresolved threads, failed checks, merge conflicts, workflow approval, merge-queue recovery, and awaiting manual merge. A PR that is only waiting for CI, a merge queue, or automatic merge does not add attention. Reading its task does not clear outstanding work. Closing, merging, or unlinking the PR clears its contribution; other actionable PRs on the task remain.
@@ -48,6 +50,12 @@ After Copilot resumes a session with an interrupted tool call, Kandev adds a
 status row to the transcript. Select **Details** to read Copilot's warning.
 If the call was the pending Kandev question, skip it and send a prompt. For
 another or uncertain call, check its effects before retrying.
+
+A custom answer uses the same submit key as the chat: **Message Submit Key** in
+**Settings > Preferences > Keyboard Shortcuts**. The key saves the answer and opens
+the next question. With Cmd/Ctrl+Enter, Enter adds a line, and the key sends the form
+once every question has an answer. With Enter, press Cmd/Ctrl+Enter or select
+**Submit** to send several answers. Shift+Enter always adds a line.
 
 Questions support links, bold, italic, strikethrough, inline code, paragraphs, and simple lists.
 Select an HTTP or HTTPS reference in question text to open it in another tab.
@@ -109,7 +117,13 @@ On desktop:
 3. Select **Agents > New Agent**.
 4. Choose a compatible profile and enter the initial prompt.
 5. Choose its starting context.
-6. Select **Start Agent**. Kandev opens the new agent tab.
+6. Select **Start Agent**. Kandev opens the new agent tab and prepares the environment there.
+
+For profiles that start in the background, you can keep working while the agent
+prepares. CLI passthrough profiles use a synchronous launch, so the dialog stays
+open until that launch finishes. If Kandev rejects a request, the dialog stays
+open with your draft. If startup fails after acceptance, the new tab shows the
+error, your prompt, and recovery actions.
 
 The New Session dialog does not accept a session name. Rename the session from its tab menu after it is created.
 
@@ -162,6 +176,8 @@ Right-click an agent tab on desktop to manage it. On phones, open **Sessions**, 
 | **Handoff**         | Opens the launch dialog with Blank context. Select a summary when you want to include this conversation                                                                    |
 | **Close Others**    | Closes other visible agent panels without deleting their sessions                                                                                                          |
 
+Delete works in any session state. If the agent is running, starting, or resuming, Kandev first attempts a graceful stop. If that attempt fails, it can force the agent's runtime to stop. Then it removes the conversation, so deletion can take several seconds.
+
 Deleting a conversation preserves its accepted token and cost accounting.
 Workspace or organization deletion has separate [accounting erasure rules](usage-history.md#retained-accounting).
 
@@ -192,6 +208,12 @@ session remains blocked.
 Restart keeps the selected conversation open throughout the attempt. If you select another conversation
 while restart is pending, Kandev keeps your later selection.
 
+When an agent no longer offers a saved session setting for the active model,
+Kandev keeps the agent's current value, removes that unavailable choice from the
+session, and shows one muted note in chat. Starting, resuming, or resetting the
+context can trigger this check. Kandev keeps a saved choice when the agent's
+available options are not clear, and it does not change the agent profile.
+
 While a session restarts, you can edit its draft, but you cannot send it.
 **Restarting session...** appears above the composer until the restart requests
 finish. Other sessions remain usable. Sending becomes available under the normal
@@ -207,8 +229,11 @@ has settled.
 When a turn, startup, or resume fails:
 
 - When an ACP agent returns a prompt error in an interactive task session with a concrete agent profile, Kandev records a failed turn and keeps the same process, connection, and native conversation available when it can confirm that runtime is still usable. This covers generic internal, database, authentication, quota, and invalid-model errors, not only classified capacity, overload, or rate-limit failures. Kandev does not replay the failed prompt. Automatic retries still apply only to existing supported classifications. For model capacity, confirmed tool results do not stop automatic continuation, but a pending permission, a pending or uncertain tool outcome, or a non-command tool failure does. A confirmed nonzero terminal command exit on a supported Codex conversation stays failed in history and does not stop continuation by itself. Other failures require your next message. You can send another message or choose a supported model in the same session, and retry feedback reports only attempts that started. Office and automation tasks, dynamic routes, utility sessions, and passthrough sessions keep their existing failure handling.
+- If a supported interactive or workflow turn stops because disk space, a filesystem, or a disk quota is full, Kandev waits until that session's runtime reports healthy storage continuously for 60 seconds. It then adds one message to the same conversation asking you to check any command that was running and continue. Kandev does not resend the interrupted prompt or repeat a tool call, and the stop does not complete the workflow step. A new message, Stop, a pending question or permission, or a step change takes precedence. Kandev allows up to three automatic continuations in a row; after that, continue manually. Office, automation-owned, dynamic-route, passthrough, and older runtimes without storage cause evidence keep their existing failure handling.
 - When startup or resume fails, or Kandev detects an unusable runtime, it adds one recovery entry to the selected session's chat. Select **Resume** to restore the saved conversation, or expand **Technical details** to inspect the failure.
 - After a backend restart, Kandev restores eligible interrupted sessions in the background when it can verify the saved workspace owner, native conversation, and delivery journal. The transcript gets one informational message and the normal composer returns. The interrupted prompt keeps its unknown outcome and is never sent again. If identity or delivery proof is missing, or another recovery block remains open, use the recovery controls shown for that session.
+- When a resume fails for a temporary reason, such as a slow startup, Kandev retries it automatically for a few minutes. A bar in the message composer shows the retry and offers **Cancel**, so you can keep your draft while you wait. If the retries end without success, use **Resume** to try again.
+- If the delivery record of a session is damaged, the recovery card says so. **Resume** restores the same conversation and keeps the damaged file. One notice says that some agent output may be missing, an unconfirmed message shows **Interrupted. Delivery outcome unknown.**, and queued messages wait until you turn queue Auto-run on again.
 - A task with unresolved work interrupted by a backend restart shows a warning triangle in the task list and Kanban card. Select **Dismiss warning** from the task menu on desktop or from the phone task action sheet to acknowledge the current warning. This does not resume a session, send a prompt, or mark work complete. A later interruption shows a new warning.
 - When the agent process exits before initialization completes, the recovery card reports the observed exit status. If mise refused the workspace configuration, the card says **Agent startup blocked by mise** and asks you to review the configuration on the execution host. Kandev never trusts a repository or runs `mise trust` for you. If you trust the configuration, run `mise trust` on that host before retrying. Other ordinary exits show the status without guessing a toolchain cause.
 - If the first task launch fails before the provider accepts the submitted prompt, select **Start fresh session** to retry that prompt in the same task session. Kandev restores the original text and available file-backed attachments after the provider is ready, and records one user message. The retry also receives the task's current workflow and step instructions. It does not replay an accepted prompt or earlier conversation. If an original attachment is unavailable, Kandev leaves the failed session and warning in place; reattach the file in Chat before you continue.
@@ -217,7 +242,7 @@ When a turn, startup, or resume fails:
 - For failures that require manual startup or runtime recovery, the current unresolved failure replaces the blocked message composer with one recovery card. Automatic resume and workspace-restore failures appear in that card, with separate causes in Technical details, rather than a second session banner. Every error entry keeps its summary and expandable technical details in the chat history, even while the recovery card is visible. Recovery buttons appear only on the current card.
 - In Kanban preview, selecting Plan keeps the recovery card below the Plan content, in the composer area.
 - Repeated delivery of the same failure does not add another entry.
-- A failed interactive turn also adds a durable error badge to the task row. Focusing, reading, or opening the task does not clear it. For the current retained-turn error, when ordinary manual input is available, select **Dismiss and continue** in the error alert to send one visible `continue` message to that same conversation and acknowledge the observed failure after acceptance. The action keeps your composer draft and attachments and is unavailable while another turn or automatic recovery owns the session. Select **Dismiss turn error** to dismiss without sending, use the task menu dismissal, or send a new prompt after the error appears. A newer failure restores the badge. A runtime recovery error shown at the same time keeps its own separate control.
+- A failed interactive turn also adds a durable error badge to the task row. Chat shows one quiet row saying **The agent couldn't finish this turn.**, with the original failure behind **Show details** and no red text or warning surface. Focusing, reading, or opening the task does not clear the badge. For the current retained-turn error, when ordinary manual input is available, select **Continue** in that row to send one visible `continue` message to that same conversation and acknowledge the observed failure after acceptance. The action keeps your composer draft and attachments and is unavailable while another turn or automatic recovery owns the session. Select **Dismiss** to clear the error without sending, use the task menu **Dismiss turn error** action, or send a new prompt after the error appears. Older failed turns show only the sentence and **Show details**. A newer failure restores the badge. A runtime recovery error shown at the same time keeps its own separate control.
 - History loading and new messages keep the normal chat scroll behavior.
 
 For eligible failed Auggie ACP task sessions, the recovery card explains that
@@ -276,11 +301,11 @@ continuation or interrupting adopted live work.
 
 No exactly-once execution guarantee is implied.
 
-**Restore read-only workspace** makes the existing files available for inspection without claiming that the agent resumed. The session entry remains visible until the session resumes successfully. Kandev uses stacked touch-sized actions on phones. A failure in another session remains in that session's history.
+**Restore read-only workspace** makes the existing files available for inspection without claiming that the agent resumed. The session entry remains visible until the session resumes successfully. Kandev uses touch-sized actions on phones; **Restore read-only workspace** appears in the **More actions** menu. A failure in another session remains in that session's history.
 
-If automatic resume restores the workspace in read-only mode, select **Resume session** in the notice to continue the saved conversation. The action stays visible while **Recovery details** is collapsed. Resume does not resend an interrupted instruction; send your next instruction after recovery succeeds. If a recovery card is already shown in Chat, use its Resume action.
+If automatic resume restores the workspace in read-only mode, select **Resume** in the notice to continue the saved conversation. The action stays visible while **Technical details** is collapsed. Resume does not resend an interrupted instruction; send your next instruction after recovery succeeds. If a recovery card is already shown in Chat, use its Resume action.
 
-The recovery card places the recommended action first and shows every available alternative as an individual button, including **Restore read-only workspace** and **Start fresh session** when eligible. Buttons wrap on desktop and stack at touch size on phones. Runtime installation failures offer **Retry**; provider quota failures show reset guidance, while Archive and Delete remain in the task menu. Restoring the workspace does not restart the agent. Expand **Technical details** for wrapped, bounded diagnostics; **Copy details** copies the same redacted text you see. When a workspace pane can identify the same failure and its visible recovery entry, **View recovery** opens Chat and focuses the recovery card. Independent workspace failures retain their own retry.
+The recovery notice uses one neutral row: a state icon, a short title and reason, the main action, at most one second action, and a **More actions** menu. The menu holds every other eligible action and **Technical details**, and it is omitted when empty. Authentication failures are titled **Sign in to _provider_** and show each usable login command with **Copy**, then offer one **Restart session** or **Resume** action. Local storage failures such as a full disk offer **Open storage settings** with **Resume** second; a managed runtime failure offers **Retry runtime**; a clone relocation is titled **Move your files to resume** and offers **Move files and resume** with its confirmation. Other blocked states keep their title, explanation, and recommended action in the same notice. **Restore read-only workspace** and **Start fresh session** appear in the **More actions** menu when they are not the main action, with consequence text on the visible action or its menu item. Buttons wrap on desktop and stack at touch size on phones. Provider quota failures show reset guidance, while Archive and Delete remain in the task menu. Restoring the workspace does not restart the agent. Expand **Technical details** for wrapped, bounded diagnostics; **Copy details** copies the same redacted text you see. While the recovery card is visible and owns the same failure, Files, Changes and terminal panes show one muted sentence saying their content appears when the session resumes. Independent workspace failures retain their own cause, details and retry.
 
 Failures during task or workspace preparation appear as one task error strip below the task header and above the session and Plan tabs. The strip remains visible when you switch sessions or tabs and disappears only after task recovery succeeds. Select **Show details** to open the available guarded actions in a desktop dialog or phone drawer.
 
@@ -333,9 +358,9 @@ still works.
 
 When one session on a shared workspace is reconnecting, only its tab or phone session picker entry shows a recovery indicator. Other sessions on the same workspace remain usable. The task cloud reports workspace readiness separately from the selected session facts.
 
-While Kandev checks saved messages, wakes a cold Sprite, reattaches, or restores output, the affected chat shows one progress notice. You can read history and edit your draft, including retained attachments, but submit, shortcuts, queue dispatch, and continuation controls remain blocked until attachment is verified. A successful check removes the notice without sending your draft. Draft text and staged attachment references persist across tab switches and reload under the normal draft rules.
+While Kandev checks saved messages, wakes a cold Sprite, reattaches, or restores output, the task status control shows progress. Open it for session details. You can read history and edit your draft, including retained attachments, but submit, shortcuts, queue dispatch, and continuation controls remain blocked until attachment is verified. A successful check clears progress without sending your draft. Draft text and staged attachment references persist across tab switches and reload under the normal draft rules.
 
-After 15 seconds without progress, the notice explains the wait. By 60 seconds, or immediately for a definitive blocker such as changed ownership, missing credentials, a missing submission, or a replay gap, Kandev shows the cause and next step instead of indefinite progress. Select **Details** for read-only facts about connection, last confirmed save, history integrity, turn outcome, and the current step. **Check again** appears only when the server reports a repeatable check is safe. **Resume** appears only for an eligible stopped session. **Stop** remains available in the normal session controls. While a session is unavailable, automatic commit and comparison refresh pauses for that session only; saved changes stay visible and refresh once after recovery.
+After 15 seconds without progress, the status control explains the wait. By 60 seconds, or immediately for a definitive blocker such as changed ownership, missing credentials, a missing submission, or a replay gap, Kandev shows the cause and next step instead of indefinite progress. Select **Details** for read-only facts about connection, last confirmed save, history integrity, turn outcome, and the current step. **Check again** appears only when the server reports a repeatable check is safe. **Resume** appears only for an eligible stopped session. **Stop** remains available in the normal session controls. If you try to send while blocked or stalled recovery is the only thing preventing it, Kandev says the message was not sent, gives the same cause, and keeps your draft. While a session is unavailable, automatic commit and comparison refresh pauses for that session only; saved changes stay visible and refresh once after recovery.
 
 An unknown owner, storage failure, quota error, or incomplete history keeps its own cause and permitted action. Kandev never retries an uncertain prompt or claims files survived before verification.
 
@@ -423,7 +448,7 @@ prompt or resolve its external effects.
 
 If the session limit delays your message, chat shows a yellow warning above the queue count. The warning includes the current session limit when available. Your message is saved. With **Auto-run** on, it can run when capacity becomes available. With **Auto-run** off, open the queue and turn it on to resume automatic delivery.
 
-Stopping a turn does not itself run the next queued message. If pending rows remain, Kandev sets their session's **Auto-run** switch to OFF. Expand the queue and turn Auto-run ON when you want FIFO processing to continue.
+Stopping a turn does not itself run the next queued message. If pending rows remain, Kandev sets their session's **Auto-run** switch to OFF. When you send your next accepted message to that session, Kandev turns **Auto-run** back ON. A message sent directly runs before the parked rows; a queued message keeps FIFO order behind them. If you turned **Auto-run** OFF with the switch, it stays OFF until you turn it back ON. Messages from agents, workflows, and automations do not end a Stop pause.
 
 The expanded queue also lets you pause or discard stale work. Its compact header places **Auto-run** and **Auto-merge** pills beside the queue count. **Remove** is available for every visible pending row, including messages from users, peer agents, workflows, and server actions; **Clear all** removes all visible pending rows in that session. Only user-origin rows remain editable. A message already reserved for delivery is hidden from the queue and cannot be cancelled with these controls.
 
@@ -437,7 +462,7 @@ Use **Auto-run** for queue processing:
 - The setting belongs to the session and survives an empty queue, reload, and backend restart.
 - A pending clarification or another lifecycle guard can hold the queue while Auto-run is on.
 
-**Auto-merge** combines compatible adjacent messages and folds agent sub-task messages into their sender task's latest queued entry, even across other ordinary messages. User messages never move. It follows the install-wide setting, ON by default, until you change the session's pill; that change creates an override for the session's lifetime.
+**Auto-merge** combines compatible adjacent messages and folds agent sub-task messages into the latest queued entry from the same sender session, even across other ordinary messages. User messages never move. It follows the install-wide setting, ON by default, until you change the session's pill; that change creates an override for the session's lifetime.
 
 Turning a session's Auto-merge from OFF to ON immediately compacts pending rows using both rules. OFF disables automatic folds without splitting prior content. Auto-run is unchanged, and global changes affect later messages only, never compacting the backlog. See [queue grouping rules](coordination.md#coordinate-with-targeted-messages).
 
@@ -489,6 +514,17 @@ the session state unchanged until that work settles.
 
 These controls do not clean up storage automatically. Cleanup policy remains in
 **Settings > System > Storage**.
+
+### Add a message to the queue or send it now
+
+While the agent works, the send button and the submit key put your message in the queue. To stop the agent and start again with your message instead, use **Send now**:
+
+- With a mouse, move the pointer to the send button and choose **Send now** in the menu. On a phone or tablet, hold the send button. A normal click or tap still queues.
+- With the keyboard, press **Ctrl+Shift+Enter** (**Cmd+Shift+Enter** on macOS) in the composer. This works with both **Message Submit Key** settings. To change the shortcut, open **Settings > Preferences > Keyboard Shortcuts** and record a new one for **Send Message Now**. You can also move the focus to the send button and press the up or down arrow key to open the menu.
+
+Kandev saves the message in the queue before it stops the running turn. If the turn cannot be stopped, the message stays in the queue and a notice tells you why. Messages that were already waiting run afterwards. With **Auto-merge** on, a compatible message that waits directly before yours is combined with it, so both are sent.
+
+There is no menu while the agent is idle, starting, or waiting for your answer to a question. The shortcut then sends your message like the submit key. A normal send always queues the message while the agent works. **Send now** replaces the turn that was active when you submitted; if a different turn becomes active first, the message stays queued and a notice explains why.
 
 ### Send while a session resumes
 
@@ -634,7 +670,7 @@ Without an explicit session ID the message goes to the primary session, and fall
 
 The default pending-message limit is 10 per session. An admin can change it live under **Settings > Preferences > Task Behavior > Runtime**; `0` removes the cap. A valid `KANDEV_QUEUE_MAX_PER_SESSION` value takes precedence and makes only the capacity field read-only; changing the environment still requires a restart. Malformed environment values are logged and ignored, so the saved setting or default applies instead. Lowering the saved limit does not delete entries already waiting. An eligible direct automatic fold may still succeed at or above capacity because it does not add a row; other admissions are rejected, and staged attachments are rejected before any fold or claim.
 
-The same card enables **Automatically merge queued messages** by default. Untouched sessions inherit this value and later changes to it. Changing a session's **Auto-merge** pill creates an override for that session's lifetime. Compatible adjacent messages from the same strict source fold into the earlier pending entry; agent messages also try their sender task's latest queued entry across ordinary intervening rows. Incompatible messages remain separate when capacity permits. Turning session Auto-merge from OFF to ON immediately compacts pending rows, while global changes affect later messages only. The target's ID survives. Automatic folding remains independent from manual **Enable queued message merging**. Interrupt delivery is restricted to a direct parent task messaging its child. Other senders always queue, and only user-origin rows may be edited or manually merged.
+The same card enables **Automatically merge queued messages** by default. Untouched sessions inherit this value and later changes to it. Changing a session's **Auto-merge** pill creates an override for that session's lifetime. Compatible adjacent messages from the same strict source fold into the earlier pending entry; agent messages also try the latest queued entry from the same sender session across ordinary intervening rows. Incompatible messages remain separate when capacity permits. Turning session Auto-merge from OFF to ON immediately compacts pending rows, while global changes affect later messages only. The target's ID survives. Automatic folding remains independent from manual **Enable queued message merging**. Interrupt delivery is restricted to a direct parent task messaging its child. Other senders always queue, and only user-origin rows may be edited or manually merged.
 
 For urgent replacement work, the parent should use `message_task_kandev` with `delivery_mode: "interrupt"`; this cancels the current approach and immediately tries to dispatch the new prompt, with a safe queued fallback. Use `stop_task_kandev` only for halt-only intent. A successful stop marks every accepted live child session `CANCELLED` and schedules graceful teardown asynchronously. Kandev then attempts to move an eligible unarchived, non-Office task from `IN_PROGRESS` or `SCHEDULING` to `REVIEW`; other task states remain unchanged. A child with no live execution returns idempotent `not_running`, and its worktrees, environment, commits, task record, descendants, and queued messages are preserved. See [Coordination](coordination.md) for the complete authority and lifecycle contract.
 
@@ -784,7 +820,10 @@ impossible data when reported use exceeds the reported window.
 
 In phone task chat, open the menu in the task header and select **Usage**
 under **Task actions** to see recorded tokens and costs for the active session.
-The menu hides **Usage** when the session has no recorded usage.
+The menu keeps **Usage** available when the session has a recorded coverage gap,
+even if it has no recorded usage row.
+If an ended turn or a counter gap left usage unrecorded, the session total says
+some usage may be missing. The note remains after reload on desktop and phone.
 
 For workspace token and cost totals, open **Stats > Token Usage**.
 Its [retained accounting](usage-history.md) combines accepted native usage and external collector observations.
@@ -966,7 +1005,7 @@ You can still close Review while waiting. Reopen the current diff before sending
 
 ## Generate a walkthrough
 
-Select **Walkthrough** from Changes or Review. Kandev sends the built-in `changes-walkthrough` prompt to the active session. If the agent is actively generating, the request queues; if it is idle, it starts a new turn immediately. A running Claude Code session that is only waiting on recognized background work also starts immediately when the high-risk **Claude background prompt handoff** experiment is enabled; the default behavior queues it. The agent must have task MCP and must call `show_walkthrough_kandev` with an ordered list of file and line anchors.
+Select **Walkthrough** from Changes or Review. Kandev sends the built-in `changes-walkthrough` prompt to the active session. If the agent is actively generating, the request queues in submission order; if it is settled, it starts a new turn immediately even when detached background jobs remain. The agent must have task MCP and must call `show_walkthrough_kandev` with an ordered list of file and line anchors.
 
 <DocsVideo
   webm="./media/feature-guides/code-walkthrough.webm"

@@ -444,6 +444,8 @@ func (s *Service) CreateStepsFromTemplate(ctx context.Context, workflowID, templ
 			AutoAdvanceRequiresSignal:   stepDef.AutoAdvanceRequiresSignal,
 			CancelTriggersTurnComplete:  stepDef.CancelTriggersTurnComplete,
 			CompleteTaskOnEnter:         stepDef.CompleteTaskOnEnter,
+			CompletionConditions:        models.CloneCompletionConditions(stepDef.CompletionConditions),
+			EarlyStop:                   models.CloneEarlyStopPolicy(stepDef.EarlyStop),
 			WIPLimit:                    stepDef.WIPLimit,
 			PullFromStepID:              models.RemapStepID(stepDef.PullFromStepID, idMap),
 			StageType:                   stepDef.StageType,
@@ -541,6 +543,25 @@ func (s *Service) CreateStep(ctx context.Context, step *models.WorkflowStep) err
 // CreateStepWithStartStepUpdates creates a new workflow step and returns any
 // other workflow steps whose start-step flag was cleared.
 func (s *Service) CreateStepWithStartStepUpdates(ctx context.Context, step *models.WorkflowStep) ([]*models.WorkflowStep, error) {
+	return s.createStep(ctx, step, s.repo.CreateStepWithDemotedStartSteps)
+}
+
+// AppendStepWithStartStepUpdates creates a workflow step after the last step
+// of its workflow, ignoring step.Position, and returns any other steps whose
+// start-step flag was cleared.
+func (s *Service) AppendStepWithStartStepUpdates(ctx context.Context, step *models.WorkflowStep) ([]*models.WorkflowStep, error) {
+	return s.createStep(ctx, step, s.repo.AppendStepWithDemotedStartSteps)
+}
+
+// NextStepPosition returns the position after the last step of a workflow.
+func (s *Service) NextStepPosition(ctx context.Context, workflowID string) (int, error) {
+	return s.repo.NextStepPosition(ctx, workflowID)
+}
+
+func (s *Service) createStep(
+	ctx context.Context, step *models.WorkflowStep,
+	insert func(context.Context, *models.WorkflowStep) ([]*models.WorkflowStep, error),
+) ([]*models.WorkflowStep, error) {
 	if err := s.authorizeExecutorMutation(ctx, step.WorkflowID); err != nil {
 		return nil, err
 	}
@@ -551,7 +572,7 @@ func (s *Service) CreateStepWithStartStepUpdates(ctx context.Context, step *mode
 	if step.ID == "" {
 		step.ID = uuid.New().String()
 	}
-	demoted, err := s.repo.CreateStepWithDemotedStartSteps(ctx, step)
+	demoted, err := insert(ctx, step)
 	if err != nil {
 		s.logger.Error("failed to create step", zap.String("workflow_id", step.WorkflowID), zap.Error(err))
 		return nil, err
@@ -660,10 +681,18 @@ func (s *Service) DeleteStep(ctx context.Context, stepID string) error {
 	if err := s.authorizeExecutorMutation(ctx, step.WorkflowID); err != nil {
 		return err
 	}
-	return s.deleteStep(ctx, step.WorkflowID, stepID)
+	if err := s.repo.DeleteStepWithReferences(ctx, step.WorkflowID, stepID); err != nil {
+		s.logger.Error("failed to delete step", zap.String("step_id", stepID), zap.Error(err))
+		return err
+	}
+	s.logger.Info("deleted workflow step and cleared references",
+		zap.String("step_id", stepID),
+		zap.String("workflow_id", step.WorkflowID))
+	return nil
 }
 
-// deleteStep removes a step for an already-authorized internal operation.
+// deleteStep removes a step for an already-authorized internal operation that
+// has validated the complete resulting step set.
 // User-facing mutations must use DeleteStep so they pass executor and access checks.
 func (s *Service) deleteStep(ctx context.Context, workflowID, stepID string) error {
 	// Clear any move_to_step references to this step
@@ -911,7 +940,7 @@ func (s *Service) ImportWorkflows(ctx context.Context, workspaceID string, expor
 		}
 		result.Created = append(result.Created, pw.Name)
 	}
-	result.Warnings = s.exclusionWarnings(ctx, workspaceID, selectedWorkflows(export, selection.indexes))
+	result.Warnings = s.importWarnings(ctx, workspaceID, selectedWorkflows(export, selection.indexes))
 
 	s.logger.Info("imported workflows",
 		zap.String("workspace_id", workspaceID),
@@ -1047,8 +1076,8 @@ func validateWorkflowSessionTargets(steps []*models.WorkflowStep) error {
 		if source.Position >= step.Position {
 			return fmt.Errorf("step %q session target source %q must be earlier", step.Name, source.Name)
 		}
-		if source.AgentProfileID == "" || source.SessionTarget != nil {
-			return fmt.Errorf("step %q session target source %q must use a direct agent profile", step.Name, source.Name)
+		if source.SessionTarget != nil {
+			return fmt.Errorf("step %q session target source %q must not continue another conversation", step.Name, source.Name)
 		}
 	}
 	return nil
@@ -1085,6 +1114,10 @@ func (s *Service) stepFromPortableWithMatcherOptions(
 	suppressLookup bool,
 ) *models.WorkflowStep {
 	events := models.ConvertPositionToStepID(sp.Events, posToID)
+	if !suppressLookup {
+		rules, _ := s.bindRules(sp, nil, false)
+		applyAgentRules(&events, rules)
+	}
 	if s.lookupProfile != nil && !suppressLookup {
 		events = models.ConvertReviewProfileToIDWithLookup(events, func(profile *models.AgentProfilePortable) string { return s.matchPortableProfile(profile, "") })
 	} else {
@@ -1109,6 +1142,10 @@ func (s *Service) stepFromPortableWithMatcherOptions(
 		AutoAdvanceRequiresSignal:   sp.AutoAdvanceRequiresSignal,
 		CancelTriggersTurnComplete:  sp.CancelTriggersTurnComplete,
 		CompleteTaskOnEnter:         sp.CompleteTaskOnEnter,
+		CompletionConditions:        models.CloneCompletionConditions(sp.CompletionConditions),
+		CompletionConditionsSet:     sp.CompletionConditionsIsExplicit(),
+		EarlyStop:                   models.CloneEarlyStopPolicy(sp.EarlyStop),
+		EarlyStopSet:                sp.EarlyStopIsExplicit(),
 		WIPLimit:                    sp.WIPLimit,
 		PullFromStepID:              sp.PullFromStepID(posToID),
 		StageType:                   sp.StageType,

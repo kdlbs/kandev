@@ -70,35 +70,22 @@ test.describe("mobile: cancelled turn completion", () => {
     await settings.goto(seedData.workspaceId);
 
     const card = await settings.findWorkflowCard("Mobile Cancel Completion");
-    await settings.setCancelCompletionPolicy(card, "Working", true, true);
-    const tappableLabel = card.getByTestId(`${workflow.workingStepId}-cancel-completion-label`);
-    const labelBox = await tappableLabel.boundingBox();
-    expect(labelBox).not.toBeNull();
-    expect(labelBox!.height).toBeGreaterThanOrEqual(44);
-    const signalRow = card.getByTestId(`${workflow.workingStepId}-require-signal-row`);
-    const cancelRow = card.getByTestId(`${workflow.workingStepId}-cancel-completion-row`);
-    const helpTip = card.getByTestId(`${workflow.workingStepId}-cancel-completion-help`);
-    const [signalRowBox, cancelRowBox, helpBox] = await Promise.all([
-      signalRow.boundingBox(),
-      cancelRow.boundingBox(),
-      helpTip.boundingBox(),
-    ]);
-    expect(signalRowBox).not.toBeNull();
-    expect(cancelRowBox).not.toBeNull();
-    expect(helpBox).not.toBeNull();
-    expect(cancelRowBox!.height).toBeCloseTo(signalRowBox!.height, 1);
-    expect(helpBox!.x - (labelBox!.x + labelBox!.width)).toBeGreaterThanOrEqual(0);
-    expect(helpBox!.x - (labelBox!.x + labelBox!.width)).toBeLessThanOrEqual(12);
+    await settings.addStepOption(card, "Working", "continue-after-cancel", true);
+    const option = settings.stepOption(card, workflow.workingStepId, "continue-after-cancel");
+    await expect(option).toContainText("Move on after I cancel a turn");
+    const removeBox = await option
+      .getByRole("button", { name: "Remove Move on after I cancel a turn" })
+      .boundingBox();
+    expect(removeBox?.height).toBeGreaterThanOrEqual(44);
+    expect(removeBox?.width).toBeGreaterThanOrEqual(44);
     await settings.saveChanges(true);
 
     await settings.goto(seedData.workspaceId);
     const reloadedCard = await settings.findWorkflowCard("Mobile Cancel Completion");
-    const reloadedPanel = await settings.selectStep(reloadedCard, "Working", true);
+    await settings.selectStep(reloadedCard, "Working", true);
     await expect(
-      reloadedPanel.getByRole("checkbox", {
-        name: "Run completion actions when a turn is cancelled",
-      }),
-    ).toBeChecked();
+      settings.stepOption(reloadedCard, workflow.workingStepId, "continue-after-cancel"),
+    ).toBeVisible();
     expect(
       (await apiClient.listWorkflowSteps(workflow.workflowId)).steps.find(
         (step) => step.id === workflow.workingStepId,

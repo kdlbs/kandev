@@ -108,6 +108,7 @@ export function DesktopWorkspaceSourceMenu(
       {triggerContent}
       <PopoverContent
         align="start"
+        collisionBoundary={portalContainer ?? undefined}
         className="w-[506px] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto max-w-[calc(100vw-2rem)] p-0"
         data-testid="workspace-source-menu"
         portalContainer={portalContainer}

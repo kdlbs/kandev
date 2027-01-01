@@ -77,7 +77,7 @@ func TestManagerProfileProbeAndModelResolutionUseScopedLaunchContext(t *testing.
 	profileContext := ProfileProbeContext{
 		Scope:         "user-1:profile-1",
 		Env:           map[string]string{"CODEX_PATH": "/profile/codex", "TOKEN": "secret-value"},
-		CLIFlags:      []string{"--profile-flag", "ordered-value"},
+		CLIFlags:      []string{"--profile-flag", "--dangerously-skip-permissions", "ordered-value"},
 		CommandPrefix: []string{"npx", "--"},
 	}
 	first, err := manager.ProbeProfileCapabilities(context.Background(), "claude-acp", ProfileCapabilityRequest{
@@ -89,8 +89,12 @@ func TestManagerProfileProbeAndModelResolutionUseScopedLaunchContext(t *testing.
 	if first.Capabilities.Status != StatusOK || first.ContextRevision == "" {
 		t.Fatalf("profile probe = %#v", first)
 	}
-	if _, err := manager.ProbeProfileCapabilities(context.Background(), "claude-acp", ProfileCapabilityRequest{Context: profileContext}); err != nil {
+	cached, err := manager.ProbeProfileCapabilities(context.Background(), "claude-acp", ProfileCapabilityRequest{Context: profileContext})
+	if err != nil {
 		t.Fatalf("cached ProbeProfileCapabilities: %v", err)
+	}
+	if probed := first.Capabilities.LastCheckedAt; probed.IsZero() || !cached.Capabilities.LastCheckedAt.Equal(probed) {
+		t.Fatalf("cached check time = %v, want the probe's %v", cached.Capabilities.LastCheckedAt, probed)
 	}
 	resolution, err := manager.ResolveModelConfig(context.Background(), "claude-acp", ModelConfigResolutionRequest{
 		Model: "codex", ProfileContext: &profileContext,
@@ -126,7 +130,7 @@ func TestManagerProfileProbeAndModelResolutionUseScopedLaunchContext(t *testing.
 		}
 		if !request.ProfileContext || request.InferenceConfig.Env["CODEX_PATH"] != "/profile/codex" ||
 			request.InferenceConfig.Env["TOKEN"] != wantToken ||
-			!slices.Equal(request.InferenceConfig.CLIFlags, profileContext.CLIFlags) ||
+			!slices.Equal(request.InferenceConfig.CLIFlags, []string{"--profile-flag", "ordered-value"}) ||
 			!slices.Equal(request.InferenceConfig.LaunchWrapper.Argv, profileContext.CommandPrefix) || request.InferenceConfig.LaunchWrapper.Version != 1 || len(request.InferenceConfig.CommandPrefix) != 0 {
 			t.Fatalf("request %d omitted profile launch context: %#v", i, request)
 		}

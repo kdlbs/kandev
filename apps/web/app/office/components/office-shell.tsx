@@ -33,7 +33,6 @@ const PAGE_TITLE_KEYS: Record<string, string> = {
   "/office/workspace/skills": "office:skills",
   "/office/workspace/costs": "office:costs",
   "/office/workspace/activity": "office:activity",
-  "/office/workspace/routing": "office:providerRouting",
   "/office/workspace/settings": "office:preferences",
   "/office/setup": "office:setupTitle",
 };

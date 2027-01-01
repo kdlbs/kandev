@@ -218,6 +218,9 @@ func (w *deliveryEventWriter) commit(batch []deliveryWriteRequest) {
 	for i, request := range batch {
 		updates[i] = request.update
 	}
+	if hook := w.manager.deliveryCommitHook; hook != nil {
+		hook(updates)
+	}
 	committed, err := w.manager.persistDeliveryBatch(w.ctx, updates)
 	for i, request := range batch {
 		result := deliveryWriteResult{update: request.update, err: err}

@@ -9,6 +9,7 @@ import { SessionRecoveryCard } from "./session-recovery-card";
 import { i18n } from "@/lib/i18n";
 import ptTask from "@/src/locales/pt-pt/task.json";
 import { TooltipProvider } from "@kandev/ui/tooltip";
+import { openRecoveryNoticeMenu } from "./recovery-notice.test-helpers";
 
 vi.mock("@/components/toast-provider", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/components/settings/antigravity-login-dialog", () => ({
@@ -204,12 +205,12 @@ describe("authentication recovery eligibility", () => {
     });
 
     const card = screen.getByTestId(RECOVERY_CARD_TEST_ID);
-    expect(card.textContent).toContain(PROVIDER_AUTH_SUMMARY);
-    expect(card.textContent).toContain(
-      "Sign in to the provider on the execution host, then retry.",
-    );
+    expect(screen.getByRole("heading", { name: "Sign in to Cursor" })).toBeTruthy();
+    expect(card.textContent).toContain("Sign in on the execution host, then restart the session.");
+    expect(card.textContent).not.toContain(PROVIDER_AUTH_SUMMARY);
     expect(screen.queryByRole("button", { name: "Open terminal" })).toBeNull();
     expect(screen.queryByTestId(RESUME_BUTTON_TEST_ID)).toBeNull();
+    openRecoveryNoticeMenu();
     expect(screen.getByTestId(RESTORE_BUTTON_TEST_ID)).toBeTruthy();
     expect(screen.getByTestId(RESTART_BUTTON_TEST_ID).textContent).toContain("Restart session");
     expect(card.textContent).not.toContain("released-execution");
@@ -225,10 +226,8 @@ describe("authentication recovery eligibility", () => {
     });
 
     const card = screen.getByTestId(RECOVERY_CARD_TEST_ID);
-    expect(card.textContent).toContain(
-      "Cursor authentication is required. Sign in on K8s · Dev before retrying.",
-    );
-    expect(card.textContent).toContain("Sign in to the provider on K8s · Dev, then retry.");
+    expect(screen.getByRole("heading", { name: "Sign in to Cursor" })).toBeTruthy();
+    expect(card.textContent).toContain("Sign in on K8s · Dev, then restart the session.");
   });
 
   it.each([
@@ -334,8 +333,11 @@ describe("authentication recovery choices", () => {
       },
     );
 
+    openRecoveryNoticeMenu();
     fireEvent.click(screen.getByTestId(NEW_BRANCH_BUTTON_TEST_ID));
+    openRecoveryNoticeMenu();
     fireEvent.click(screen.getByTestId(HISTORY_CONTINUATION_BUTTON_TEST_ID));
+    openRecoveryNoticeMenu();
     fireEvent.click(screen.getByTestId(RESTORE_BUTTON_TEST_ID));
     expect(handleNewBranch).toHaveBeenCalledOnce();
     expect(handleContinueFromHistory).toHaveBeenCalledOnce();
@@ -362,8 +364,9 @@ describe("authentication recovery choices", () => {
     });
 
     const status = screen.getByTestId("session-recovery-error");
-    expect(status.textContent).toContain("Failed to resume session");
+    expect(status.textContent).toBe("Open Technical details to see why.");
     expect(status.textContent).not.toContain(PROVIDER_AUTH_SUMMARY);
+    expect(screen.getByRole("heading", { name: "Couldn't resume the session" })).toBeTruthy();
   });
 
   it("does not invent Resume while startup authentication has no native identity and inspection is busy", () => {
@@ -459,8 +462,65 @@ describe("saved Antigravity authentication recovery", () => {
   });
 });
 
+describe("authentication recovery executor identity", () => {
+  it("names the recorded executor and preserves the session retry", () => {
+    renderCardWithOptions(authenticationModel(), {
+      currentSession: {
+        ...session,
+        executor_snapshot: { executor_type: "ssh", executor_name: "build-ssh" },
+      },
+    });
+
+    const card = screen.getByTestId(RECOVERY_CARD_TEST_ID);
+    expect(card.textContent).toContain("Sign in on build-ssh, then restart the session.");
+    expect(screen.getByTestId(RESTART_BUTTON_TEST_ID)).toBeTruthy();
+  });
+
+  it("resolves the recorded executor ID when its snapshot is unavailable", () => {
+    render(
+      <StateProvider
+        initialState={
+          {
+            ...initialState,
+            executors: {
+              items: [
+                {
+                  id: "executor-ssh",
+                  name: "build-ssh",
+                  type: "ssh",
+                },
+              ],
+            },
+            taskSessions: {
+              items: {
+                [session.id]: { ...session, executor_id: "executor-ssh" },
+              },
+            },
+          } as unknown as Partial<AppState>
+        }
+      >
+        <TooltipProvider>
+          <SessionRecoveryCard
+            model={authenticationModel()}
+            actions={actions as unknown as SessionRecoveryActions}
+            onNewSession={vi.fn()}
+          />
+        </TooltipProvider>
+      </StateProvider>,
+    );
+
+    expect(screen.getByTestId(RECOVERY_CARD_TEST_ID).textContent).toContain(
+      "Sign in on build-ssh, then restart the session.",
+    );
+  });
+});
+
+function openRecoveryTechnicalDetailsForCard() {
+  openRecoveryNoticeMenu();
+  fireEvent.click(document.querySelector('[data-testid="recovery-technical-details"]')!);
+}
 describe("authentication method guidance", () => {
-  it("shows persisted protocol method identity but does not turn it into a command", () => {
+  it("does not show a protocol-only method id or turn it into a command", () => {
     renderCard({
       sessionId: session.id,
       stamp: "auth-with-method",
@@ -478,8 +538,9 @@ describe("authentication method guidance", () => {
     });
 
     const card = screen.getByTestId(RECOVERY_CARD_TEST_ID);
-    expect(card.textContent).toContain(CURSOR_METHOD_NAME);
-    expect(card.textContent).toContain(CURSOR_METHOD_ID);
+    expect(card.textContent).not.toContain(CURSOR_METHOD_NAME);
+    expect(card.textContent).not.toContain(CURSOR_METHOD_ID);
+    expect(card.textContent).toContain("Sign in on the execution host, then restart the session.");
     expect(screen.queryByRole("button", { name: "Open terminal" })).toBeNull();
     expect(card.textContent).not.toContain("cursor_login login");
   });
@@ -505,8 +566,9 @@ describe("authentication method guidance", () => {
     expect(screen.getByRole("button", { name: "Copy command" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Run in terminal" })).toBeNull();
     expect(
-      screen.getByText("Sign in to the provider on the execution host, then retry."),
+      screen.getByText("Run this command on the execution host, then restart the session."),
     ).toBeTruthy();
+    expect(screen.getByTestId(RECOVERY_CARD_TEST_ID).textContent).toContain("Copy");
   });
 
   it("preserves safe remediation metadata without exposing raw authentication output", () => {
@@ -531,6 +593,7 @@ describe("authentication method guidance", () => {
     expect((screen.getByTestId("remediation-link") as HTMLAnchorElement).href).toBe(
       "https://opencode.ai/workspace/account/go",
     );
+    openRecoveryTechnicalDetailsForCard();
     expect(card.textContent).toContain("cursor-provider");
     expect(card.textContent).toContain("authentication_required");
     expect(card.textContent).toContain("-32000");
@@ -554,7 +617,7 @@ describe("authentication method guidance", () => {
     try {
       await act(() => i18n.changeLanguage("pt-pt"));
       expect(screen.getByTestId(RECOVERY_CARD_TEST_ID).textContent).toContain(
-        "É necessária autenticação em Cursor. Inicie sessão no anfitrião de execução antes de tentar novamente.",
+        "Iniciar sessão em CursorInicie sessão em ambiente de execução e reinicie a sessão.",
       );
     } finally {
       cleanup();

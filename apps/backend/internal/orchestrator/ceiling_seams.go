@@ -198,7 +198,7 @@ func seam1StartPayload(
 		metaKeyPlanMode:          planMode,
 		metaKeyAttachments:       attachments,
 		"env":                    redactedCeilingLaunchEnv(opts.Env),
-		"route":                  opts.Route,
+		"ad_hoc":                 opts.AdHoc,
 		"profile_explicit":       opts.ProfileExplicit,
 		"auto_start":             autoStart,
 		"additional_skill_slugs": opts.AdditionalSkillSlugs,

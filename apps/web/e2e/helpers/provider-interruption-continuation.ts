@@ -187,7 +187,7 @@ export async function waitForNativeContinuationPrompt(tracePath: string) {
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line) as Trace)
-        .some((record) => record.event === "prompt" && record.prompt === "continue"),
+        .some((record) => record.event === "prompt" && promptContent(record.prompt) === "continue"),
     Boolean,
     30_000,
     "waiting for the native agent to receive the continuation prompt",
@@ -201,10 +201,12 @@ export function assertNativeContinuationTrace(tracePath: string, scenario: strin
     .split("\n")
     .map((line) => JSON.parse(line) as Trace);
   const originals = records.filter(
-    (record) => record.event === "prompt" && record.prompt?.includes(`/continuation-${scenario}`),
+    (record) =>
+      record.event === "prompt" &&
+      promptContent(record.prompt).includes(`/continuation-${scenario}`),
   );
   const continuations = records.filter(
-    (record) => record.event === "prompt" && record.prompt === "continue",
+    (record) => record.event === "prompt" && promptContent(record.prompt) === "continue",
   );
   expect(originals).toHaveLength(1);
   expect(continuations).toHaveLength(1);
@@ -228,4 +230,8 @@ export function assertNativeContinuationTrace(tracePath: string, scenario: strin
     records.filter((record) => record.event === "resume" && record.session_id === nativeId),
   ).toHaveLength(loads);
   expect(records.filter((record) => record.event === "session_new")).toHaveLength(1);
+}
+
+function promptContent(prompt: string | undefined) {
+  return (prompt ?? "").replace(/<kandev-system>[\s\S]*?<\/kandev-system>\s*/g, "").trim();
 }

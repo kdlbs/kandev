@@ -1,0 +1,7 @@
+Docker launch E2E verification
+
+Command: pnpm e2e:run --project containers tests/docker/docker-launch.spec.ts
+Working directory: apps/web
+Result: exit 0; 13 passed and 1 skipped in 5.3 minutes.
+
+The new "reaps processes whose parent has exited" case passed. The skipped case was "recovers from an externally removed container by launching a fresh one".

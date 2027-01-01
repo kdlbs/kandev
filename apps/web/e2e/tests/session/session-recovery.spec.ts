@@ -1,3 +1,4 @@
+import { verifyQueuedHandoffRecovery } from "../../helpers/queued-handoff-recovery";
 import { revealTurnRow } from "../../helpers/chat-activity";
 import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
@@ -381,13 +382,13 @@ test.describe("Session recovery", () => {
     await session.sendMessage("/crash");
 
     // Recovery buttons should appear
-    await expect(session.recoveryFreshButton()).toBeVisible({
+    await expect(await session.recoveryAction("recovery-fresh-button")).toBeVisible({
       timeout: CRASH_RECOVERY_TIMEOUT,
     });
     await expect(session.recoveryResumeButton()).toBeVisible();
 
     // Click "Start fresh session"
-    await session.recoveryFreshButton().click();
+    await (await session.recoveryAction("recovery-fresh-button")).click();
 
     // Native session resume can move directly from recovery into an editable
     // replacement session, so assert stable readiness instead of a transient
@@ -438,7 +439,7 @@ test.describe("Session recovery", () => {
     // before the fix it came back until the next message flipped the session to
     // RUNNING, without the user ever typing anything.
     await expect(session.recoveryResumeButton()).toHaveCount(0);
-    await expect(session.recoveryFreshButton()).toHaveCount(0);
+    await session.expectRecoveryActionAbsent("recovery-fresh-button");
 
     // Reload: the card is persisted, so a fix that only remembered the click in
     // component state would resurrect it here (this is also what the user hits
@@ -454,7 +455,7 @@ test.describe("Session recovery", () => {
     const chat = session.activeChat();
     await revealTurnRow(chat, chat.getByText(/Resumed agent|Started agent/i).first(), false);
     await expect(session.recoveryResumeButton()).toHaveCount(0);
-    await expect(session.recoveryFreshButton()).toHaveCount(0);
+    await session.expectRecoveryActionAbsent("recovery-fresh-button");
 
     // Verify the resumed agent works after recovery.
     await session.sendMessage("/e2e:simple-message");
@@ -507,4 +508,14 @@ test.describe("Session recovery", () => {
       await apiClient.deleteAgentProfile(profile.id, true).catch(() => undefined);
     }
   });
+});
+
+test("uncertain queued delivery requires explicit resume", async ({
+  testPage,
+  apiClient,
+  seedData,
+  backend,
+}) => {
+  test.setTimeout(150000);
+  await verifyQueuedHandoffRecovery(testPage, apiClient, seedData, backend, false);
 });

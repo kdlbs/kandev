@@ -56,7 +56,7 @@ func TestCancelActiveToolCalls_PreservesSubagentTask(t *testing.T) {
 	}
 }
 
-func TestPromptEndSweepsPreserveHandoffBackgroundLineage(t *testing.T) {
+func TestPromptEndSweepsPreserveBackgroundWork(t *testing.T) {
 	a := newTestAdapter()
 	parent := streams.NewSubagentTask("Investigate", "keep working", "general-purpose")
 	parent.SetBackgroundWorkIdentity(
@@ -70,46 +70,44 @@ func TestPromptEndSweepsPreserveHandoffBackgroundLineage(t *testing.T) {
 	a.activeToolCalls["monitor-1"] = streams.NewGeneric("Monitor", map[string]any{})
 	a.activeMonitors["session-1"] = map[string]string{"task-1": "monitor-1"}
 	a.trackToolCallLineage("child-bash-1", "subagent-1")
+	a.activeToolCalls["ordinary-bash-1"] = streams.NewShellExec("false", "", "ordinary work", 0, false)
 
-	a.protectActiveBackgroundWorkForHandoff("session-1")
-
-	// This tool belongs to the human successor and should still receive normal
-	// prompt-end cleanup.
-	a.activeToolCalls["successor-bash-1"] = streams.NewShellExec("false", "", "successor work", 0, false)
 	a.cancelPromptEndToolCalls("session-1")
 
 	a.mu.RLock()
 	_, parentTracked := a.activeToolCalls["subagent-1"]
-	_, childTracked := a.activeToolCalls["child-bash-1"]
 	_, monitorTracked := a.activeToolCalls["monitor-1"]
-	_, successorTracked := a.activeToolCalls["successor-bash-1"]
+	_, ordinaryTracked := a.activeToolCalls["ordinary-bash-1"]
 	monitorToolCallID, monitorActive := a.activeMonitors["session-1"]["task-1"]
 	a.mu.RUnlock()
-	if !parentTracked || !childTracked || !monitorTracked {
+	if !parentTracked || !monitorTracked {
 		t.Fatalf(
-			"handoff background tracking = parent:%t child:%t monitor:%t, want all true",
+			"background tracking = parent:%t monitor:%t, want both true",
 			parentTracked,
-			childTracked,
 			monitorTracked,
 		)
 	}
-	if successorTracked {
-		t.Fatal("successor-owned tool escaped prompt-end cleanup")
+	if ordinaryTracked {
+		t.Fatal("ordinary tool escaped prompt-end cleanup")
 	}
 	if !monitorActive || monitorToolCallID != "monitor-1" {
-		t.Fatalf("predecessor monitor tracking = (%q, %t), want (monitor-1, true)", monitorToolCallID, monitorActive)
+		t.Fatalf("monitor tracking = (%q, %t), want (monitor-1, true)", monitorToolCallID, monitorActive)
 	}
 
 	events := drainEvents(a)
-	if len(events) != 1 ||
-		events[0].ToolCallID != "successor-bash-1" ||
-		events[0].ToolStatus != toolStatusCancelled {
-		t.Fatalf("prompt-end events = %+v, want one cancelled successor tool", events)
+	if len(events) != 2 {
+		t.Fatalf("prompt-end events = %+v, want cancelled child and ordinary tools", events)
+	}
+	for _, event := range events {
+		if event.ToolStatus != toolStatusCancelled ||
+			(event.ToolCallID != "ordinary-bash-1" && event.ToolCallID != "child-bash-1") {
+			t.Fatalf("prompt-end event = %+v, want cancelled child or ordinary tool", event)
+		}
 	}
 
 	a.cancelActiveToolCalls("session-1")
-	if len(a.toolCallParents) != 0 || len(a.handoffProtectedToolCalls) != 0 {
-		t.Fatal("explicit session cancellation retained prompt handoff tool ownership")
+	if len(a.toolCallParents) != 0 {
+		t.Fatal("explicit session cancellation retained tool lineage")
 	}
 }
 

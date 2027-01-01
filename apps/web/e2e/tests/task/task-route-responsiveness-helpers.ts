@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, type Page } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import type { SeedData } from "../../fixtures/test-base";
@@ -65,7 +66,7 @@ export async function assertImmediateTaskReturn(
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
-      await page.getByTestId("mobile-task-picker-trigger").tap();
+      await openPhoneTaskSwitcher(page);
       await expect(page.getByRole("dialog", { name: "Tasks", exact: true })).toBeVisible();
       await page.keyboard.press("Escape");
     } else {

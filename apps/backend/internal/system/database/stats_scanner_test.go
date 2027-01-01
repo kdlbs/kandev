@@ -18,7 +18,7 @@ func TestScanLogicalStorageStatsReadsAllKeysetBatches(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scanLogicalStorageStats: %v", err)
 	}
-	want := logicalStorageStats{messageContent: 6, messageMetadata: 6, messagePayload: 5, gitSnapshot: 9}
+	want := logicalStorageStats{messageContent: 6, messageMetadata: 6, messagePayload: 5, gitSnapshot: 11}
 	if got != want {
 		t.Fatalf("logical stats = %#v, want %#v", got, want)
 	}
@@ -44,10 +44,10 @@ func TestLogicalStatsCachePreservesCompleteSnapshotWhenRequiredTableDisappears(t
 	for _, statement := range []string{
 		`CREATE TABLE task_session_messages (id TEXT PRIMARY KEY, content TEXT, metadata TEXT)`,
 		`CREATE TABLE task_message_payloads (digest TEXT PRIMARY KEY, compressed_content BLOB)`,
-		`CREATE TABLE task_session_git_snapshots (id TEXT PRIMARY KEY, files TEXT, metadata TEXT)`,
+		`CREATE TABLE task_session_git_snapshots (id TEXT PRIMARY KEY, files TEXT, metadata TEXT, files_packed BLOB)`,
 		`INSERT INTO task_session_messages VALUES ('m-a', 'x', '{}')`,
 		`INSERT INTO task_message_payloads VALUES ('p-a', x'0102')`,
-		`INSERT INTO task_session_git_snapshots VALUES ('g-a', 'a', '{}')`,
+		`INSERT INTO task_session_git_snapshots VALUES ('g-a', 'a', '{}', x'0102')`,
 	} {
 		if _, err := svc.pool.Writer().Exec(statement); err != nil {
 			t.Fatalf("seed scanner fixture with %q: %v", statement, err)
@@ -58,7 +58,7 @@ func TestLogicalStatsCachePreservesCompleteSnapshotWhenRequiredTableDisappears(t
 	cache.Read()
 	waitLogicalStatsCache(t, cache)
 	ready := cache.Read()
-	want := logicalStorageStats{messageContent: 1, messageMetadata: 2, messagePayload: 2, gitSnapshot: 3}
+	want := logicalStorageStats{messageContent: 1, messageMetadata: 2, messagePayload: 2, gitSnapshot: 5}
 	if ready.state != logicalStatsStateReady || ready.snapshot == nil || ready.snapshot.values != want {
 		t.Fatalf("initial read = %#v, want complete ready snapshot %#v", ready, want)
 	}
@@ -116,10 +116,10 @@ func seedLogicalStatsTables(t *testing.T, svc *Service) {
 	for _, statement := range []string{
 		`CREATE TABLE task_session_messages (id TEXT PRIMARY KEY, content TEXT, metadata TEXT)`,
 		`CREATE TABLE task_message_payloads (digest TEXT PRIMARY KEY, compressed_content BLOB)`,
-		`CREATE TABLE task_session_git_snapshots (id TEXT PRIMARY KEY, files TEXT, metadata TEXT)`,
+		`CREATE TABLE task_session_git_snapshots (id TEXT PRIMARY KEY, files TEXT, metadata TEXT, files_packed BLOB)`,
 		`INSERT INTO task_session_messages VALUES ('m-a', 'x', '{}'), ('m-b', 'yy', 'null'), ('m-c', 'zzz', '')`,
 		`INSERT INTO task_message_payloads VALUES ('p-a', x'0102'), ('p-b', x'030405')`,
-		`INSERT INTO task_session_git_snapshots VALUES ('g-a', 'a', '{}'), ('g-b', 'bb', 'null')`,
+		`INSERT INTO task_session_git_snapshots VALUES ('g-a', 'a', '{}', x'0102'), ('g-b', 'bb', 'null', NULL)`,
 	} {
 		if _, err := svc.pool.Writer().Exec(statement); err != nil {
 			t.Fatalf("seed scanner fixture with %q: %v", statement, err)

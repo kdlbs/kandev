@@ -16,6 +16,9 @@ steps:
     position: 0
     color: bg-neutral-400
     allow_manual_move: true
+    events:
+      on_turn_start:
+        - type: move_to_next
 
   - id: spec
     name: Spec
@@ -107,9 +110,15 @@ steps:
       - Run `git status` to see what changed.
       - Stage and commit every file YOU created or modified for this task, using explicit paths (see GIT SAFETY). Use descriptive messages.
       - Any uncommitted or untracked changes you did not make are intentional user work — leave them as-is. Do not aim for an absolutely clean tree; aim for none of YOUR task-related edits to be uncommitted.
+
+      Hand off for review once implementation and tests pass.
+      Only after success, call step_complete_kandev as your final action. If blocked or waiting for feedback, stop without signaling.
+    auto_advance_requires_signal: true
     events:
       on_enter:
         - type: auto_start_agent
+      on_turn_complete:
+        - type: move_to_next
 
   - id: review
     name: Review
@@ -198,10 +207,16 @@ steps:
       - Run `git status` to see what changed.
       - Stage only the files YOU edited, using explicit paths (see GIT SAFETY) — never `git add .`. Commit with a descriptive message (e.g. `review: remove dead code` or `review: early returns in X`).
       - Leave any other uncommitted or untracked files alone; they are the user's work and QA will exercise them from the working tree.
+
+      Approve only after reviewing the current changes and resolving all blockers. Report outstanding findings and wait for corrections before approval.
+      Only after success, call step_complete_kandev as your final action. If blocked or waiting for feedback, stop without signaling.
+    auto_advance_requires_signal: true
     events:
       on_enter:
         - type: reset_agent_context
         - type: auto_start_agent
+      on_turn_complete:
+        - type: move_to_next
 
   - id: qa
     name: QA
@@ -249,9 +264,15 @@ steps:
 
       STEP 6: REPORT
       Summarize: what was verified working, what issues were found (with file:line and how to reproduce), and what test coverage is missing.
+
+      Hand off only after verification passes. If defects remain, report them and wait for corrections.
+      Only after success, call step_complete_kandev as your final action. If blocked or waiting for feedback, stop without signaling.
+    auto_advance_requires_signal: true
     events:
       on_enter:
         - type: auto_start_agent
+      on_turn_complete:
+        - type: move_to_next
 
   - id: pr
     name: PR
@@ -261,6 +282,7 @@ steps:
     allow_manual_move: true
     prompt: |
       [PR PHASE]
+      Before pushing or creating a draft, confirm the user authorized publication. Otherwise ask and wait for approval.
       Create a draft pull request for the changes.
 
       {{task_prompt}}
@@ -295,9 +317,16 @@ steps:
 
       STEP 4: REPORT
       Return the PR URL.
+
+      Confirm the draft is linked to this task using get_task_change_requests_kandev. If needed, call manage_task_change_request_kandev with operation="link", association_mode="observation" and the draft URL.
+      Only after success, call step_complete_kandev as your final action. If blocked or waiting for feedback, stop without signaling.
+    auto_advance_requires_signal: true
+    completion_conditions: {version: 1, state: draft}
     events:
       on_enter:
         - type: auto_start_agent
+      on_turn_complete:
+        - type: move_to_next
 
   - id: ci-fixup
     name: CI Fixup
@@ -319,16 +348,14 @@ steps:
       STEP 0: CREATE A TASK LIST
       Before anything else, create a task list tracking the substeps below (use your todo/task tracking tool if available). Mark each task in_progress when you begin it and completed when you finish. Do not skip ahead — each step feeds the next.
 
-      STEP 1: FIND THE PR
-      Run gh pr list --head $(git branch --show-current) to find the PR number.
+      STEP 1: CONFIRM THE LINKED PR
+      Use get_task_change_requests_kandev to identify the draft for this task.
+      Ask before marking it ready or pushing fixes unless the user already authorized that action.
+      If approval is missing, wait. Once authorized, mark the draft ready for review. Never approve a fork workflow run.
 
       STEP 2: WAIT FOR CI
-      Poll CI checks until they all resolve:
-      ```bash
-      gh pr checks <number>
-      ```
-      - Poll every 30 seconds, cap at 10 minutes.
-      - Once done, note which checks passed and which failed.
+      Check required CI on the current head after promotion. Use wait_for_event_kandev with a discovered CI source when available and yield until resumed.
+      Otherwise use a bounded provider check and report pending checks on timeout.
 
       STEP 3: FIX FAILURES
       If any CI checks failed:
@@ -341,9 +368,16 @@ steps:
 
       STEP 4: REPORT
       When all checks pass, report the CI status and the PR URL.
+
+      Complete only when the linked PR is ready for review and required checks pass. Never merge or deploy.
+      Only after success, call step_complete_kandev as your final action. If blocked or waiting for feedback, stop without signaling.
+    auto_advance_requires_signal: true
+    completion_conditions: {version: 1, state: ready, required_ci: true}
     events:
       on_enter:
         - type: auto_start_agent
+      on_turn_complete:
+        - type: move_to_next
 
   - id: done
     name: Done

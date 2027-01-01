@@ -13,8 +13,9 @@ test.describe("Workflow step prompt autocomplete", () => {
     await expect(card).toBeVisible();
 
     // Click first step to open config panel
-    const stepNodes = card.locator(".group.relative");
+    const stepNodes = page.stepNodes(card);
     await stepNodes.first().click();
+    await page.openStepInstructions(card);
 
     // Wait for the ScriptEditor (Monaco) to mount inside the step config panel
     const monacoEditor = card.locator(".monaco-editor");
@@ -53,8 +54,9 @@ test.describe("Workflow step prompt autocomplete", () => {
     const card = await page.findWorkflowCard("E2E Workflow");
     await expect(card).toBeVisible();
 
-    const stepNodes = card.locator(".group.relative");
+    const stepNodes = page.stepNodes(card);
     await stepNodes.first().click();
+    await page.openStepInstructions(card);
 
     const monacoEditor = card.locator(".monaco-editor");
     await expect(monacoEditor).toBeVisible({ timeout: 10_000 });
@@ -92,8 +94,9 @@ test.describe("Workflow step prompt autocomplete", () => {
       await expect(card).toBeVisible();
 
       // Click first step to open config panel
-      const stepNodes = card.locator(".group.relative");
+      const stepNodes = page.stepNodes(card);
       await stepNodes.first().click();
+      await page.openStepInstructions(card);
 
       // Wait for the ScriptEditor (Monaco) to mount inside the step config panel
       const monacoEditor = card.locator(".monaco-editor");
@@ -144,8 +147,9 @@ test.describe("Workflow step prompt autocomplete", () => {
     await expect(card).toBeVisible();
 
     // Click first step to open config panel
-    const stepNodes = card.locator(".group.relative");
+    const stepNodes = page.stepNodes(card);
     await stepNodes.first().click();
+    await page.openStepInstructions(card);
 
     // Find the step agent profile select
     const agentSelect = card.getByTestId("step-agent-profile-select");
@@ -153,7 +157,7 @@ test.describe("Workflow step prompt autocomplete", () => {
 
     // Get current value
     const initialText = await agentSelect.textContent();
-    expect(initialText).toContain("No profile override");
+    expect(initialText).toContain("the default agent");
 
     // Click to open the dropdown
     await agentSelect.click();
@@ -163,8 +167,8 @@ test.describe("Workflow step prompt autocomplete", () => {
     // `count()` is a one-shot read, not an auto-retrying assertion, so gate on
     // the listbox being populated before counting instead of sleeping first.
     //
-    // Visibility of the *first* option is not that gate: "No profile override"
-    // is static markup and is already there while the settings bootstrap is
+    // Visibility of the *first* option is not that gate: the default
+    // agent is static markup and is already there while the settings bootstrap is
     // still loading profiles, so a count() taken on it reads 1 and skips the
     // test. Poll the count itself, which is the thing the branch below reads.
     const noProfileOption = testPage.getByTestId(`${stepId}-profile-option-none`);
@@ -188,11 +192,11 @@ test.describe("Workflow step prompt autocomplete", () => {
     const profileName = await profileOption.textContent();
     await profileOption.click();
 
-    // The select should now show the selected profile, not revert to "No
-    // profile override". Assert both halves with auto-retrying matchers rather
+    // The select should now show the selected profile, not revert to the
+    // default agent. Assert both halves with auto-retrying matchers rather
     // than sleeping and then taking a single non-retrying textContent sample.
     await expect(agentSelect).toContainText(profileName?.trim() ?? "", { timeout: 10_000 });
-    await expect(agentSelect).not.toContainText("No profile override");
+    await expect(agentSelect).not.toContainText("the default agent");
     await page.saveChanges();
 
     // Reload the page and verify it persisted
@@ -201,7 +205,7 @@ test.describe("Workflow step prompt autocomplete", () => {
     await expect(reloadedCard).toBeVisible();
 
     // Click the same step again
-    const reloadedSteps = reloadedCard.locator(".group.relative");
+    const reloadedSteps = page.stepNodes(reloadedCard);
     await reloadedSteps.first().click();
 
     const reloadedSelect = reloadedCard.getByTestId("step-agent-profile-select");

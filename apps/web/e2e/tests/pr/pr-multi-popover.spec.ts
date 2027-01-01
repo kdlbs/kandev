@@ -3,6 +3,7 @@ import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import { dwell } from "../../helpers/causal-waits";
 import { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import {
   expectConflictCornerGeometry,
@@ -198,35 +199,15 @@ async function associateStatusPR(
   });
 }
 
-async function expectLongRepositoryTab(
+async function expectNumberOnlyTab(
   tab: import("@playwright/test").Locator,
   repo: string,
   number: number,
 ) {
   await expect(tab).toHaveAttribute("title", `${OWNER}/${repo} #${number}`);
-  const repoLabel = tab.getByText(repo, { exact: true });
-  await expect(repoLabel).toBeVisible();
-  await expect(repoLabel).toHaveCSS("text-overflow", "ellipsis");
-  expect(await repoLabel.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(
-    true,
-  );
-
-  const numberLabel = tab.getByText(`#${number}`, { exact: true });
-  await expect(numberLabel).toBeVisible();
-  await numberLabel.scrollIntoViewIfNeeded();
-  const numberBox = await numberLabel.boundingBox();
-  expect(numberBox).not.toBeNull();
-  expect(numberBox!.width).toBeGreaterThan(0);
-  expect(
-    await numberLabel.evaluate((element) => {
-      const bounds = element.getBoundingClientRect();
-      const hit = document.elementFromPoint(
-        bounds.x + bounds.width / 2,
-        bounds.y + bounds.height / 2,
-      );
-      return hit?.closest('[role="tab"]') === element.closest('[role="tab"]');
-    }),
-  ).toBe(true);
+  await expect(tab.getByText(repo)).toHaveCount(0);
+  await expect(tab.getByText(`#${number}`, { exact: true })).toBeVisible();
+  await expect(tab.locator("svg").first()).toBeVisible();
 }
 
 async function openTaskAndWait(
@@ -441,6 +422,22 @@ test.describe("Multi-PR CI popover", () => {
       title,
     );
     await associateTwoPRs(apiClient, seedData.workspaceId, seed.taskId);
+    for (const [repo, number, failed] of [
+      ["web", 42, 2],
+      ["api", 77, 0],
+    ] as const) {
+      await apiClient.mockGitHubSeedPRFeedback({
+        owner: OWNER,
+        repo,
+        pr_number: number,
+        checks: Array.from({ length: 4 + failed }, (_, index) => ({
+          id: index + 1,
+          name: `CI ${index + 1}`,
+          status: "completed",
+          conclusion: index < failed ? "failure" : "success",
+        })),
+      });
+    }
     const session = await openTaskAndWait(testPage, apiClient, seed, title);
 
     await expect(session.prTopbarButton()).toHaveAttribute("data-pr-count", "2");
@@ -543,7 +540,7 @@ test.describe("Multi-PR CI popover", () => {
   });
 
   // @covers AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.4 and AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.1
-  test("long repository tabs wrap at two and four PRs with the number still visible", async ({
+  test("tabs show only the PR number at two and four PRs", async ({
     testPage,
     apiClient,
     seedData,
@@ -600,8 +597,7 @@ test.describe("Multi-PR CI popover", () => {
     await expect(tabs).toHaveJSProperty("scrollWidth", await tabs.evaluate((el) => el.clientWidth));
     for (const fixture of fixtures.slice(0, 2)) {
       const tab = session.prMultiPopoverTab(OWNER, fixture.repo, fixture.number);
-      await expectLongRepositoryTab(tab, fixture.repo, fixture.number);
-      await expect(tab.locator("svg").first()).toBeVisible();
+      await expectNumberOnlyTab(tab, fixture.repo, fixture.number);
     }
 
     for (const fixture of fixtures.slice(2)) {
@@ -613,8 +609,7 @@ test.describe("Multi-PR CI popover", () => {
       .toBe(true);
     for (const fixture of fixtures) {
       const tab = session.prMultiPopoverTab(OWNER, fixture.repo, fixture.number);
-      await expectLongRepositoryTab(tab, fixture.repo, fixture.number);
-      await expect(tab.locator("svg").first()).toBeVisible();
+      await expectNumberOnlyTab(tab, fixture.repo, fixture.number);
     }
     await expect(
       session
@@ -632,8 +627,7 @@ test.describe("Multi-PR CI popover", () => {
         .getByTestId("pr-merge-conflict-warning"),
     ).toBeVisible();
     await capture.screenshot("desktop-long-repository-tabs-four", {
-      caption:
-        "Four long repository names wrap into the bounded tab strip, with status glyphs and PR numbers visible",
+      caption: "Four PRs from long repository names as number-only pills with status glyphs",
     });
 
     await testPage.keyboard.press("Escape");
@@ -667,9 +661,9 @@ test.describe("Multi-PR CI popover", () => {
       expect(responsiveStyle.right).toBeLessThanOrEqual(width);
       expect(responsiveStyle.scrollWidth - responsiveStyle.clientWidth).toBe(0);
       await expect(multiPopover.getByTestId("pr-popover-pr-link")).toBeVisible();
-      await expect(multiPopover.locator('[data-testid^="pr-popover-remove-"]')).toBeVisible();
+      await expect(multiPopover.getByTestId("pr-popover-menu")).toBeVisible();
       await capture.screenshot(`desktop-multi-pr-tabs-${width}px`, {
-        caption: `${width}px fine-pointer multi-PR popover with bounded tabs, no horizontal overflow, and the selected PR unlink control visible`,
+        caption: `${width}px fine-pointer multi-PR popover with bounded tabs, no horizontal overflow, and the selected PR actions menu visible`,
       });
       await testPage.keyboard.press("Escape");
       await expect(responsiveTabs).toBeHidden();
@@ -708,7 +702,7 @@ test.describe("Multi-PR CI popover", () => {
     );
   });
 
-  test("unlinks the selected PR from the header, recovers from failure, and persists after reload", async ({
+  test("unlinks the selected PR from the actions menu, recovers from failure, and persists after reload", async ({
     testPage,
     apiClient,
     seedData,
@@ -733,10 +727,11 @@ test.describe("Multi-PR CI popover", () => {
     await expect(selectedTab).toHaveAttribute("aria-selected", "true");
     const removeAPI = session.prMultiPopoverRemove(OWNER, "api", 77);
     const openPR = session.prPopoverPRLink();
-    await expect(removeAPI).toBeVisible();
+    const actions = session.prPopoverActions();
+    await expect(actions).toBeVisible();
     await expect(openPR).toHaveAttribute("href", "https://github.com/acme/api/pull/77");
     await expect(tabs.locator('[data-testid^="pr-popover-remove-"]')).toHaveCount(0);
-    await expect(removeAPI.locator("..").getByTestId("pr-popover-pr-link")).toHaveCount(1);
+    await expect(removeAPI).toHaveCount(0);
 
     let releaseDelete!: () => void;
     let notifyDeleteStarted!: () => void;
@@ -763,7 +758,7 @@ test.describe("Multi-PR CI popover", () => {
     });
     await waitForFiniteAnimations(session.prTopbarPopoverAggregate());
     await capture.screenshot("desktop-pr-header-unlink", {
-      caption: "Desktop multi-PR popover with the selected PR unlink beside Open PR",
+      caption: "Desktop multi-PR popover with the selected PR actions menu beside Open PR",
     });
 
     const failedDeleteResponse = testPage.waitForResponse((response) => {
@@ -774,18 +769,18 @@ test.describe("Multi-PR CI popover", () => {
         response.status() === 503
       );
     });
+    await actions.click();
     await removeAPI.click();
     await failedDeleteResponse;
     await expect(testPage.getByTestId("toast-message")).toContainText(
       "Failed to unlink pull request",
     );
     await expect(selectedTab).toHaveAttribute("aria-selected", "true");
+    await actions.click();
     await expect(removeAPI).toBeEnabled();
-
     await removeAPI.click();
     await deleteStarted;
-    await expect(removeAPI).toBeDisabled();
-    await expect(removeAPI.locator("svg")).toHaveClass(/animate-spin/);
+    await expect(actions.locator("svg")).toHaveClass(/animate-spin/);
     const successfulDeleteResponse = testPage.waitForResponse((response) => {
       const request = response.request();
       return (
@@ -813,7 +808,7 @@ test.describe("Multi-PR CI popover", () => {
     capture.flush();
   });
 
-  test("keeps the selected PR unlink beside Open PR without adding tab actions", async ({
+  test("keeps the actions menu beside Open PR without adding tab actions", async ({
     testPage,
     apiClient,
     seedData,
@@ -833,23 +828,66 @@ test.describe("Multi-PR CI popover", () => {
 
     const activeTab = session.prMultiPopoverTab(OWNER, "web", 42);
     const tabs = session.prMultiPopoverTabs();
-    const remove = session.prMultiPopoverRemove(OWNER, "web", 42);
+    const actions = session.prPopoverActions();
     const openPR = session.prPopoverPRLink();
+    // Precondition only: this test measures geometry, not which tab opens by default.
+    await activeTab.click();
     await expect(activeTab).toHaveAttribute("aria-selected", "true");
-    await expect(tabs.locator('[data-testid^="pr-popover-remove-"]')).toHaveCount(0);
-    await expect(remove.locator("..").getByTestId("pr-popover-pr-link")).toHaveCount(1);
+    await expect(tabs.getByRole("button")).toHaveCount(0);
     await testPage.evaluate(() => document.fonts.ready);
     await waitForFiniteAnimations(session.prTopbarPopoverAggregate());
-    const [removeBox, openBox] = await Promise.all([remove.boundingBox(), openPR.boundingBox()]);
-    expect(removeBox).not.toBeNull();
+    const [actionsBox, openBox] = await Promise.all([actions.boundingBox(), openPR.boundingBox()]);
+    expect(actionsBox).not.toBeNull();
     expect(openBox).not.toBeNull();
-    await expect(remove).toHaveClass(/h-7 w-7/);
-    expect(removeBox!.width).toBeGreaterThan(24);
-    expect(removeBox!.width).toBeLessThan(29);
-    expect(removeBox!.height).toBeGreaterThan(24);
-    expect(removeBox!.height).toBeLessThan(29);
-    expect(removeBox!.x).toBeGreaterThanOrEqual(openBox!.x + openBox!.width - 1);
-    await expect(remove).toBeVisible();
+    expect(actionsBox!.width).toBeGreaterThan(24);
+    expect(actionsBox!.width).toBeLessThan(29);
+    expect(actionsBox!.height).toBeGreaterThan(24);
+    expect(actionsBox!.height).toBeLessThan(29);
+    expect(actionsBox!.x).toBeGreaterThanOrEqual(openBox!.x + openBox!.width - 1);
+  });
+
+  test("tab context menu keeps the popover open and unlinks down to a single PR", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(120_000);
+    const session = await openTwoPRSession(
+      testPage,
+      apiClient,
+      seedData,
+      "Multi Popover Context Menu",
+    );
+    await session.hoverPRTopbar();
+    const otherTab = session.prMultiPopoverTab(OWNER, "api", 77);
+    await otherTab.click({ button: "right" });
+    const unlinkOther = session.prMultiPopoverRemove(OWNER, "api", 77);
+    await expect(unlinkOther).toBeVisible();
+    await unlinkOther.hover();
+    await dwell(
+      testPage,
+      400,
+      "negative-assertion",
+      "the popover must outlive its pointer close delay while its menu is open",
+    );
+    await expect(session.prTopbarPopoverAggregate()).toBeVisible();
+    await unlinkOther.click();
+    await expect(session.prTopbarButton()).toHaveAttribute("data-pr-number", "42");
+
+    // One linked PR: no pill row, and the same menu still unlinks it.
+    await testPage.mouse.move(0, 0);
+    await session.hoverPRTopbar();
+    await expect(session.prMultiPopoverTabs()).toHaveCount(0);
+    await testPage.getByTestId("pr-popover-menu").click();
+    await dwell(
+      testPage,
+      400,
+      "negative-assertion",
+      "a resting pointer must not let the popover close under its open actions menu",
+    );
+    await expect(session.prMultiPopoverRemove(OWNER, "web", 42)).toBeVisible();
+    await session.prMultiPopoverRemove(OWNER, "web", 42).click();
+    await expect(session.prTopbarButton()).toHaveCount(0);
   });
 
   test("clicking the multi-PR button still opens the dropdown with per-PR rows", async ({
@@ -949,11 +987,23 @@ test.describe("Multi-PR CI popover", () => {
   });
 });
 
+async function expectTouchSizedActions(session: SessionPage) {
+  const actions = session.prPopoverActions();
+  await expect(actions).toHaveCSS("opacity", "1");
+  const header = session.prTopbarPopoverAggregate().getByTestId("pr-popover-header");
+  const [actionsBox, headerBox] = await Promise.all([actions.boundingBox(), header.boundingBox()]);
+  expect(actionsBox).not.toBeNull();
+  expect(headerBox).not.toBeNull();
+  expect(actionsBox!.width).toBeGreaterThanOrEqual(44);
+  expect(actionsBox!.height).toBeGreaterThanOrEqual(44);
+  expect(actionsBox!.x + actionsBox!.width).toBeLessThanOrEqual(headerBox!.x + headerBox!.width);
+}
+
 test.describe("responsive multi-PR unlink controls", () => {
   test.describe("fine pointer at phone width", () => {
     test.use({ viewport: { width: 767, height: 900 } });
 
-    test("keeps unlink visible and touch-sized below the desktop breakpoint", async ({
+    test("keeps the actions menu visible and touch-sized below the desktop breakpoint", async ({
       testPage,
       apiClient,
       seedData,
@@ -969,25 +1019,14 @@ test.describe("responsive multi-PR unlink controls", () => {
       await session.prStatusChip().hover();
       await expect(session.prTopbarPopoverAggregate()).toBeVisible();
 
-      const remove = session.prMultiPopoverRemove(OWNER, "web", 42);
-      await expect(remove).toHaveCSS("opacity", "1");
-      const [removeBox, tabBox] = await Promise.all([
-        remove.boundingBox(),
-        remove.locator("..").boundingBox(),
-      ]);
-      expect(removeBox).not.toBeNull();
-      expect(tabBox).not.toBeNull();
-      expect(removeBox!.width).toBeGreaterThanOrEqual(44);
-      expect(removeBox!.height).toBeGreaterThanOrEqual(44);
-      expect(removeBox!.x).toBeGreaterThanOrEqual(tabBox!.x);
-      expect(removeBox!.x + removeBox!.width).toBeLessThanOrEqual(tabBox!.x + tabBox!.width);
+      await expectTouchSizedActions(session);
     });
   });
 
   test.describe("coarse pointer at desktop width", () => {
     test.use({ hasTouch: true, viewport: { width: 1280, height: 900 } });
 
-    test("keeps unlink visible and touch-sized on a wide coarse-pointer surface", async ({
+    test("keeps the actions menu visible and touch-sized on a wide coarse-pointer surface", async ({
       testPage,
       apiClient,
       seedData,
@@ -1002,18 +1041,7 @@ test.describe("responsive multi-PR unlink controls", () => {
       );
       await session.tapPRStatusChip();
 
-      const remove = session.prMultiPopoverRemove(OWNER, "web", 42);
-      await expect(remove).toHaveCSS("opacity", "1");
-      const [removeBox, tabBox] = await Promise.all([
-        remove.boundingBox(),
-        remove.locator("..").boundingBox(),
-      ]);
-      expect(removeBox).not.toBeNull();
-      expect(tabBox).not.toBeNull();
-      expect(removeBox!.width).toBeGreaterThanOrEqual(44);
-      expect(removeBox!.height).toBeGreaterThanOrEqual(44);
-      expect(removeBox!.x).toBeGreaterThanOrEqual(tabBox!.x);
-      expect(removeBox!.x + removeBox!.width).toBeLessThanOrEqual(tabBox!.x + tabBox!.width);
+      await expectTouchSizedActions(session);
     });
   });
 });

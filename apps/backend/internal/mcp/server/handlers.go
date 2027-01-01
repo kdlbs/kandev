@@ -212,6 +212,44 @@ func (s *Server) listTasksHandler() server.ToolHandlerFunc {
 	}
 }
 
+func addCreateTaskRepositories(req mcp.CallToolRequest, payload map[string]any) error {
+	args := req.GetArguments()
+	if repositories, ok := args["repositories"]; ok {
+		for _, key := range []string{"repository_id", "local_path", "repository_url", "base_branch"} {
+			if _, present := args[key]; present {
+				return fmt.Errorf("repositories cannot be combined with %s", key)
+			}
+		}
+		payload["repositories"] = repositories
+		return nil
+	}
+
+	repositoryID := req.GetString("repository_id", "")
+	localPath := req.GetString("local_path", "")
+	repositoryURL := req.GetString("repository_url", "")
+	baseBranch := req.GetString("base_branch", "")
+	hasRepo := repositoryID != "" || localPath != "" || repositoryURL != ""
+	if hasRepo {
+		repo := map[string]string{}
+		if repositoryID != "" {
+			repo["repository_id"] = repositoryID
+		}
+		if localPath != "" {
+			repo["local_path"] = localPath
+		}
+		if repositoryURL != "" {
+			repo["github_url"] = repositoryURL
+		}
+		if baseBranch != "" {
+			repo["base_branch"] = baseBranch
+		}
+		payload["repositories"] = []map[string]string{repo}
+	} else if baseBranch != "" {
+		payload["base_branch"] = baseBranch
+	}
+	return nil
+}
+
 func (s *Server) createTaskHandler() server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		title, err := req.RequireString("title")
@@ -289,35 +327,8 @@ func (s *Server) createTaskHandler() server.ToolHandlerFunc {
 			}
 		}
 
-		// Add repository info. For subtasks an explicit repo overrides the
-		// parent's; if omitted the backend inherits from the parent.
-		repositoryID := req.GetString("repository_id", "")
-		localPath := req.GetString("local_path", "")
-		repositoryURL := req.GetString("repository_url", "")
-		baseBranch := req.GetString("base_branch", "")
-		hasRepo := repositoryID != "" || localPath != "" || repositoryURL != ""
-		if hasRepo {
-			repo := map[string]string{}
-			if repositoryID != "" {
-				repo["repository_id"] = repositoryID
-			}
-			if localPath != "" {
-				repo["local_path"] = localPath
-			}
-			if repositoryURL != "" {
-				repo["github_url"] = repositoryURL
-			}
-			if baseBranch != "" {
-				repo["base_branch"] = baseBranch
-			}
-			payload["repositories"] = []map[string]string{repo}
-		} else if baseBranch != "" {
-			// Forward base_branch at the top level only when the caller
-			// supplied no repo identifier — the backend uses it as a fallback
-			// applied to inherited subtask repos. When explicit repo entries
-			// are present, the per-repo base_branch above is authoritative
-			// and a top-level value here would be ignored.
-			payload["base_branch"] = baseBranch
+		if err := addCreateTaskRepositories(req, payload); err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		var result map[string]interface{}
@@ -545,6 +556,24 @@ func backendToolError(err error) *mcp.CallToolResult {
 	return result
 }
 
+func (s *Server) subscriptionToolHandler(action string) server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		var result map[string]interface{}
+		args := cloneArguments(req.GetArguments())
+		if args == nil {
+			args = map[string]interface{}{}
+		}
+		if err := s.backend.RequestPayload(ctx, action, args, &result); err != nil {
+			return backendToolError(err), nil
+		}
+		data, err := json.Marshal(result)
+		if err != nil {
+			return mcp.NewToolResultError("failed to encode subscription response"), nil
+		}
+		return mcp.NewToolResultText(string(data)), nil
+	}
+}
+
 func taskChangeRequestAutomationToolError(err error) *mcp.CallToolResult {
 	return backendToolError(err)
 }
@@ -715,6 +744,11 @@ func (s *Server) messageTaskHandler() server.ToolHandlerFunc {
 		copyOptionalStringArg(payload, req, "session_id")
 		copyOptionalStringArg(payload, req, "reply_to_question_id")
 		copyOptionalStringArg(payload, req, "operation_id")
+		if args := req.GetArguments(); args != nil {
+			if workflowMessage, ok := args["workflow_message"]; ok && workflowMessage != nil {
+				payload["workflow_message"] = workflowMessage
+			}
+		}
 		var result map[string]interface{}
 		if err := s.backend.RequestPayload(ctx, ws.ActionMCPMessageTask, payload, &result); err != nil {
 			return mcp.NewToolResultError(err.Error()), nil

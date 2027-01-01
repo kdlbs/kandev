@@ -42,9 +42,9 @@ func newScheduledRun(
 }
 
 func selectionFromNewSchedule(schedule *ScheduleState, now time.Time) (NormalizedSelection, error) {
-	return NormalizeSelection(Selection{
+	return normalizeSelection(Selection{
 		Scope: schedule.Scope, Age: schedule.Age, Categories: schedule.Categories,
-	}, now)
+	}, now, schedule.RuleSetVersion)
 }
 
 func selectionFromLegacyRule(rule *ScheduleRule, now time.Time) (NormalizedSelection, error) {
@@ -66,9 +66,9 @@ func selectionFromLegacyRule(rule *ScheduleRule, now time.Time) (NormalizedSelec
 	if baseAge.Value == 0 {
 		baseAge = Age{Value: 30, Unit: AgeUnitDays}
 	}
-	return NormalizeSelection(Selection{
+	return normalizeSelection(Selection{
 		Scope: rule.Scope, Age: baseAge, Categories: categories,
-	}, now)
+	}, now, rule.RuleSetVersion)
 }
 
 func scheduleRunValid(r *record, run *Run) bool {
@@ -394,9 +394,10 @@ func (s *Service) applyScheduledRunPreparation(
 	}
 	if run.BackupChoice == backupChoiceBackup {
 		if run.BackupTrusted {
+			size, unavailable := backupReceiptSummary(run.BackupReceipt)
 			run.Backup = BackupResult{
 				Choice: backupChoiceBackup, State: backupStateVerified, Verified: true,
-				SizeBytes: backupReceiptSize(run.BackupReceipt),
+				SizeBytes: size, UnavailableTurns: unavailable,
 			}
 			startScheduledRemoval(run)
 			return nil
@@ -444,10 +445,10 @@ func prepareScheduledBackup(run *Run) bool {
 	if strings.TrimSpace(run.BackupReceipt) == "" {
 		return false
 	}
-	if size := backupReceiptSize(run.BackupReceipt); size > 0 {
-		run.Backup = BackupResult{Choice: backupChoiceBackup, State: backupStateVerifying, SizeBytes: size}
-	} else {
-		run.Backup = BackupResult{Choice: backupChoiceBackup, State: backupStateVerifying}
+	size, unavailable := backupReceiptSummary(run.BackupReceipt)
+	run.Backup = BackupResult{
+		Choice: backupChoiceBackup, State: backupStateVerifying,
+		SizeBytes: size, UnavailableTurns: unavailable,
 	}
 	run.Phase = phaseVerifyingBackup
 	return true

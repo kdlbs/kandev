@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { WebSocketRequestError } from "@/lib/ws/request-error";
 import { useWorkspaceFilePreview } from "./use-workspace-file-preview";
 
 const mocks = vi.hoisted(() => ({
@@ -74,6 +75,36 @@ describe("useWorkspaceFilePreview", () => {
   it("reports request failures as an error", async () => {
     mocks.requestFileContent.mockRejectedValue(new Error("request failed"));
     const { result } = renderHook(() => useWorkspaceFilePreview("session-3", "reports/error.txt"));
+
+    await act(() => result.current.load());
+
+    expect(result.current.state).toEqual({ kind: "error" });
+  });
+
+  it("keeps the missing-file reason from the websocket error details", async () => {
+    mocks.requestFileContent.mockRejectedValue(
+      new WebSocketRequestError("file not found", "not_found", { reason: "file_not_found" }),
+    );
+    const { result } = renderHook(() =>
+      useWorkspaceFilePreview("session-3", "reports/missing.txt"),
+    );
+
+    await act(() => result.current.load());
+
+    expect(result.current.state).toEqual({ kind: "error", reason: "file_not_found" });
+  });
+
+  it.each([
+    ["without details", new WebSocketRequestError("no agent", "not_found")],
+    [
+      "with another reason",
+      new WebSocketRequestError("too large", "validation", { reason: "file_too_large" }),
+    ],
+  ])("keeps the general error state %s", async (_name, error) => {
+    mocks.requestFileContent.mockRejectedValue(error);
+    const { result } = renderHook(() =>
+      useWorkspaceFilePreview("session-3", "reports/missing.txt"),
+    );
 
     await act(() => result.current.load());
 

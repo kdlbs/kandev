@@ -560,6 +560,88 @@ func TestOrdinaryDurableEventNotifiesBeforeProjection(t *testing.T) {
 	}
 }
 
+func TestDurableFailedUsageIsPublishedBeforeTerminalProjection(t *testing.T) {
+	usage := &streams.PromptUsage{
+		ProviderReportedCostCumulativeSubcents: 5000,
+		ProviderReportedCostCumulativePresent:  true,
+		CostCurrency:                           "USD",
+		CounterMode:                            "cumulative",
+	}
+	event := agentctl.AgentEvent{
+		Type: streams.EventTypeError, SessionID: "session-1", TurnID: "turn-1",
+		PromptGeneration: 7, Usage: usage, DeliveryStreamID: "stream-1", DeliverySequence: 1,
+	}
+	execution := &AgentExecution{ID: "execution-1", SessionID: "session-1"}
+	durable := durableAgentEvent(execution, event)
+	order := make([]string, 0, 3)
+	var callbackUsage *streams.PromptUsage
+	handoffCount := 0
+	repository := &recordingAgentDeliveryRepository{
+		projectedHook: func() { order = append(order, "project") },
+	}
+	sm := NewStreamManager(newTestLogger(), StreamCallbacks{
+		OnDurableTerminalUsage: func(_ *AgentExecution, delivered agentctl.AgentEvent) error {
+			handoffCount++
+			order = append(order, "usage")
+			if delivered.Usage == nil || delivered.TurnID != "turn-1" {
+				t.Fatalf("durable usage handoff event = %+v", delivered)
+			}
+			return nil
+		},
+		OnAgentEvent: func(_ *AgentExecution, delivered agentctl.AgentEvent) {
+			order = append(order, "callback")
+			callbackUsage = delivered.Usage
+		},
+	}, nil, nil)
+
+	if err := sm.processPreparedAgentEvent(context.Background(), execution, nil, repository,
+		preparedAgentEvent{event: event, durableEvent: durable, skipAcknowledgement: true}, 0); err != nil {
+		t.Fatalf("process failed terminal: %v", err)
+	}
+	if got, want := fmt.Sprint(order), "[usage project callback]"; got != want {
+		t.Fatalf("operation order = %s, want %s", got, want)
+	}
+	if callbackUsage != nil {
+		t.Fatal("terminal callback retained usage after the durable handoff")
+	}
+	if err := sm.processPreparedAgentEvent(context.Background(), execution, nil, repository,
+		preparedAgentEvent{
+			event: event, durableEvent: durable, duplicate: true,
+			skipAcknowledgement: true, skipCallback: true,
+		}, 0); err != nil {
+		t.Fatalf("replay already-projected failed terminal: %v", err)
+	}
+	if handoffCount != 2 || len(repository.projected) != 1 {
+		t.Fatalf("replay handoffs/projections = %d/%d, want 2/1", handoffCount, len(repository.projected))
+	}
+}
+
+func TestDurableFailedUsagePublicationFailureLeavesTerminalUnprojected(t *testing.T) {
+	event := agentctl.AgentEvent{
+		Type: streams.EventTypeError, SessionID: "session-1", TurnID: "turn-1",
+		PromptGeneration: 7, Usage: &streams.PromptUsage{},
+		DeliveryStreamID: "stream-1", DeliverySequence: 1,
+	}
+	execution := &AgentExecution{ID: "execution-1", SessionID: "session-1"}
+	repository := &recordingAgentDeliveryRepository{}
+	callbackCount := 0
+	sm := NewStreamManager(newTestLogger(), StreamCallbacks{
+		OnDurableTerminalUsage: func(*AgentExecution, agentctl.AgentEvent) error {
+			return errors.New("event bus unavailable")
+		},
+		OnAgentEvent: func(*AgentExecution, agentctl.AgentEvent) { callbackCount++ },
+	}, nil, nil)
+
+	err := sm.processPreparedAgentEvent(context.Background(), execution, nil, repository,
+		preparedAgentEvent{event: event, durableEvent: durableAgentEvent(execution, event)}, 0)
+	if err == nil {
+		t.Fatal("failed usage publication should block terminal projection")
+	}
+	if len(repository.projected) != 0 || callbackCount != 0 {
+		t.Fatalf("projection/callback after failed handoff = %d/%d, want 0/0", len(repository.projected), callbackCount)
+	}
+}
+
 func TestDurableCopilotManagedPluginsWarningStaysSessionScoped(t *testing.T) {
 	execution := &AgentExecution{ID: "execution-1", SessionID: "session-1"}
 	execution.setPromptTurnID("turn-active")

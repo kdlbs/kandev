@@ -16,10 +16,14 @@ export function TurnErrorActions({
   taskId,
   sessionId,
   stamp,
+  showDismiss = true,
+  className = "mt-2 flex min-w-0 flex-wrap items-center gap-2",
 }: {
   taskId: string;
   sessionId: string;
   stamp: string;
+  showDismiss?: boolean;
+  className?: string;
 }) {
   const { t } = useTranslation();
   const { available, pending, outcome, continueTurn } = useContinueTurnError({
@@ -29,32 +33,34 @@ export function TurnErrorActions({
   });
   const { dismiss, pendingStamp } = useTaskTurnError();
   const dismissing = pendingStamp === stamp;
-  const busy = pending || dismissing;
+  const busy = pending || (showDismiss && dismissing);
   return (
-    <div
-      data-testid="turn-error-actions"
-      className="mt-2 flex w-full min-w-0 flex-col gap-2 md:flex-row md:flex-wrap md:items-center"
-    >
+    <div data-testid="turn-error-actions" className={className}>
       {available && (
         <Button
-          variant="default"
+          variant="outline"
           size="default"
-          className={`w-full whitespace-normal break-words md:w-auto ${controlSizingClassName("standard", "max-md:min-h-12 [@media(pointer:coarse)]:min-h-12")}`}
+          className={controlSizingClassName(
+            "standard",
+            "cursor-pointer whitespace-normal break-words text-xs",
+          )}
           disabled={busy}
           onClick={() => void continueTurn()}
           data-testid="turn-error-continue-button"
         >
-          {t("task:dismissAndContinue")}
+          {t("common:continue")}
         </Button>
       )}
-      <TaskTurnErrorDismissButton disabled={busy} onClick={() => void dismiss(taskId, stamp)} />
+      {showDismiss && (
+        <TaskTurnErrorDismissButton disabled={busy} onClick={() => void dismiss(taskId, stamp)} />
+      )}
       {outcome === "pending" && (
-        <span role="status" aria-live="polite" className="text-xs text-muted-foreground">
+        <span role="status" aria-live="polite" className="basis-full text-xs text-muted-foreground">
           {t("task:continuingTurnError")}
         </span>
       )}
       {outcome === "failed" && (
-        <span role="status" aria-live="polite" className="text-xs text-destructive">
+        <span role="status" aria-live="polite" className="basis-full text-xs text-muted-foreground">
           {t("task:failedToContinueTurnError")}
         </span>
       )}

@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect, type SeedData } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import type { ApiClient } from "../../helpers/api-client";
@@ -142,7 +143,7 @@ test.describe("Mobile sidebar PR automation indicators", () => {
       await route.fulfill({ response });
     });
     try {
-      await testPage.getByTestId("mobile-task-picker-trigger").tap();
+      await openPhoneTaskSwitcher(testPage);
       const picker = testPage.getByRole("dialog", { name: "Tasks" });
       const row = picker.locator(`[data-task-row-id="${targetTaskId}"]`);
       await row.getByTestId(`pr-task-icon-${targetTaskId}`).tap();
@@ -223,7 +224,7 @@ test.describe("Mobile sidebar PR automation indicators", () => {
     await testPage.goto(`/t/${navigationTask.task_id}`);
     await new SessionPage(testPage).waitForLoad();
     const navigationURL = testPage.url();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     await waitForFiniteAnimations(sheet);
     const targetRow = sheet.locator(`[data-task-row-id="${targetTask.task_id}"]`);
@@ -277,7 +278,7 @@ test.describe("Mobile sidebar PR automation indicators", () => {
 
     await testPage.goto(`/t/${navigationTaskId}`);
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     await waitForFiniteAnimations(sheet);
     const targetRow = sheet.locator(`[data-task-row-id="${targetTaskId}"]`);
@@ -386,7 +387,7 @@ test.describe("Mobile sidebar PR automation indicators", () => {
     await new SessionPage(testPage).waitForLoad();
     await testPage.reload();
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
 
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     await waitForFiniteAnimations(sheet);
@@ -612,7 +613,7 @@ test.describe("Mobile sidebar PR automation indicators", () => {
     await expect.poll(async () => (await apiClient.listTaskPRs(targetTaskId)).length).toBe(5);
     await testPage.goto(`/t/${navigationTaskId}`);
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
 
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     const targetRow = sheet.locator(`[data-task-row-id="${targetTaskId}"]`);

@@ -33,6 +33,11 @@ var transferWorkspaceProjections = []transferWorkspaceProjection{
 	{table: "office_deferred_assignments", taskColumn: "task_id"},
 	{table: "plugin_instances", taskColumn: "task_id"},
 	{table: "canvas_lifecycle_metadata", taskColumn: "task_id"},
+	{table: "task_workflow_completions", taskColumn: "task_id"},
+	{table: "task_workflow_completion_operations", taskColumn: "task_id"},
+	{table: "workflow_review_candidates", taskColumn: "task_id"},
+	{table: "workflow_waits", taskColumn: "task_id"},
+	{table: "workflow_wait_sources", taskColumn: "task_id"},
 }
 
 var transferPreservationTables = []transferWorkspaceProjection{
@@ -56,6 +61,9 @@ var transferPreservationTables = []transferWorkspaceProjection{
 	{table: "github_task_prs", taskColumn: "task_id", identityColumn: "id"},
 	{table: "task_delivery_ledger", taskColumn: "task_id", identityColumn: "id"},
 	{table: "task_usage_events", taskColumn: "task_id", identityColumn: "id"},
+	{table: "task_closure_events", taskColumn: "task_id", identityColumn: "id"},
+	{table: "task_turn_pauses", taskColumn: "task_id", identityColumn: "turn_id"},
+	{table: "task_deleted_session_intervals", taskColumn: "task_id", identityColumn: "source_id"},
 	{table: "office_cost_events", taskColumn: "task_id", identityColumn: "id"},
 	{table: "task_usage_counters", taskColumn: "task_id", identityColumn: "counter_key", workspaceOwnership: transferWorkspaceCaptured},
 	{table: "task_usage_receipts", taskColumn: "task_id", identityColumn: "receipt_id", workspaceOwnership: transferWorkspaceCaptured},
@@ -81,6 +89,13 @@ var transferPreservationTables = []transferWorkspaceProjection{
 	{table: "task_blockers", taskColumn: "blocker_task_id", identityColumn: "task_id", receiptKey: "task_blockers_as_blocker"},
 	{table: "plugin_instances", taskColumn: "task_id", identityColumn: "id"},
 	{table: "canvas_lifecycle_metadata", taskColumn: "task_id", identityColumn: "id"},
+	{table: "task_workflow_completions", taskColumn: "task_id", identityColumn: "task_id"},
+	{table: "task_workflow_completion_operations", taskColumn: "task_id", identityColumn: "operation_id"},
+	{table: "workflow_review_candidates", taskColumn: "task_id", identityColumn: "candidate_ref"},
+	{table: "workflow_review_findings", taskColumn: "task_id", identityColumn: "finding_id"},
+	{table: "workflow_review_input_generations", taskColumn: "task_id", identityColumn: "task_id"},
+	{table: "workflow_waits", taskColumn: "task_id", identityColumn: "wait_id"},
+	{table: "workflow_wait_sources", taskColumn: "task_id", identityColumn: "source_ref"},
 	// Captured accounting ownership survives live task placement changes.
 	{table: "session_usage_measurements", taskColumn: "task_id", identityColumn: "id", workspaceOwnership: transferWorkspaceCaptured},
 	{table: "session_usage_buckets", taskColumn: "task_id", identityColumn: "id", workspaceOwnership: transferWorkspaceCaptured},

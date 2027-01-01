@@ -17,12 +17,14 @@ export function SessionErrorDetails({
   testId,
   textTestId,
   structuredFields,
+  defaultOpen,
 }: {
   children: string;
   label?: string;
   testId?: string;
   textTestId?: string;
   structuredFields?: readonly SessionErrorDetailsField[];
+  defaultOpen?: boolean;
 }) {
   const { t } = useTranslation();
   const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
@@ -36,7 +38,11 @@ export function SessionErrorDetails({
     setCopyStatus((await copyToClipboard(text)) ? "copied" : "failed");
   };
   return (
-    <details className="mt-2 w-full min-w-0 text-xs text-muted-foreground" data-testid={testId}>
+    <details
+      className="mt-2 w-full min-w-0 text-xs text-muted-foreground"
+      data-testid={testId}
+      open={defaultOpen}
+    >
       <summary
         data-testid={testId ? `${testId}-summary` : undefined}
         className="flex min-h-7 cursor-pointer list-none items-center gap-1.5 rounded-sm focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"

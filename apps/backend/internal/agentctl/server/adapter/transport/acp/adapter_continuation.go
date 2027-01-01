@@ -11,9 +11,12 @@ const continuationToolLimit = 256
 
 func (a *Adapter) continuationSafetySnapshot(turn *promptTurnState) *streams.ContinuationSafetySnapshot {
 	a.mu.RLock()
-	supported := a.dialect.continuationSupport != "" &&
-		(a.capabilities.LoadSession || a.capabilities.SessionCapabilities.Resume != nil) && a.sessionID != ""
 	support := a.dialect.continuationSupport
+	sessionID := a.sessionID
+	supported := support != "" &&
+		(a.capabilities.LoadSession || a.capabilities.SessionCapabilities.Resume != nil) && sessionID != ""
+	unresolvedBackground := support == streams.ContinuationOpenCodeLiveSessionSettledTools &&
+		supported && a.sessionHasUnresolvedBackgroundWorkLocked(sessionID)
 	a.mu.RUnlock()
 	if !supported || turn == nil || turn.promptGeneration == 0 {
 		return nil
@@ -22,21 +25,27 @@ func (a *Adapter) continuationSafetySnapshot(turn *promptTurnState) *streams.Con
 	defer turn.evidenceMu.Unlock()
 	if turn.continuationSupportOverride != "" {
 		support = turn.continuationSupportOverride
+	} else if support == streams.ContinuationOpenCodeLiveSessionSettledTools {
+		// OpenCode continuation is eligible only for its recognized storage
+		// failure envelope; ordinary failures keep the evidence observation
+		// active without publishing a snapshot.
+		return nil
 	}
+	opencodeSettledTools := support == streams.ContinuationOpenCodeLiveSessionSettledTools
 	snapshot := &streams.ContinuationSafetySnapshot{
 		Support:          support,
 		PromptGeneration: turn.promptGeneration,
 		Known:            true,
-		Unsafe:           turn.continuationUnsafe,
+		Unsafe:           turn.continuationUnsafe || (opencodeSettledTools && unresolvedBackground),
 		Pending:          turn.continuationPermissions != 0,
 		PermissionsResolved: support == streams.ContinuationAgentManagedToolsV3 &&
 			turn.continuationPermissions == 0 && !turn.continuationPermissionUnsafe,
 	}
-	for _, completed := range turn.continuationTools {
-		if completed {
+	for _, settled := range turn.continuationTools {
+		if settled {
 			if support == streams.ContinuationNativeSavedHistoryV1 {
 				snapshot.CompletedReads++
-			} else {
+			} else if !opencodeSettledTools {
 				snapshot.CompletedTools++
 			}
 		} else {
@@ -80,11 +89,13 @@ func (t *promptTurnState) observeContinuationCall(call *acpsdk.SessionUpdateTool
 	}
 	id := string(call.ToolCallId)
 	_, duplicate := t.continuationTools[id]
-	if id == "" || duplicate || len(t.continuationTools) >= continuationToolLimit || !continuationStatusValid(call.Status) {
+	settled := continuationToolSettled(support, call.Status)
+	if id == "" || duplicate || !continuationStatusValidFor(support, call.Status) ||
+		continuationToolLimitExceeded(t.continuationTools, support, settled) {
 		t.continuationUnsafe = true
 		return
 	}
-	if continuationHasUnownedWork(call.Meta, call.Title, call.RawInput, call.RawOutput) {
+	if continuationHasUnownedWork(support, call.Meta, call.Name, call.Title, call.RawInput, call.RawOutput) {
 		t.continuationUnsafe = true
 		return
 	}
@@ -97,7 +108,7 @@ func (t *promptTurnState) observeContinuationCall(call *acpsdk.SessionUpdateTool
 	if t.continuationTools == nil {
 		t.continuationTools = make(map[string]bool)
 	}
-	t.continuationTools[id] = call.Status == acpsdk.ToolCallStatusCompleted
+	t.continuationTools[id] = settled
 }
 
 func (t *promptTurnState) observeContinuationUpdate(update *acpsdk.SessionToolCallUpdate, support streams.ContinuationSupport) {
@@ -105,7 +116,7 @@ func (t *promptTurnState) observeContinuationUpdate(update *acpsdk.SessionToolCa
 		return
 	}
 	id := string(update.ToolCallId)
-	completed, exists := t.continuationTools[id]
+	settled, exists := t.continuationTools[id]
 	if !exists {
 		t.continuationUnsafe = true
 		return
@@ -114,7 +125,7 @@ func (t *promptTurnState) observeContinuationUpdate(update *acpsdk.SessionToolCa
 	if update.Title != nil {
 		title = *update.Title
 	}
-	if continuationHasUnownedWork(update.Meta, title, update.RawInput, update.RawOutput) {
+	if continuationHasUnownedWork(support, update.Meta, update.Name, title, update.RawInput, update.RawOutput) {
 		t.continuationUnsafe = true
 		return
 	}
@@ -126,20 +137,60 @@ func (t *promptTurnState) observeContinuationUpdate(update *acpsdk.SessionToolCa
 		}
 	}
 	if update.Status != nil {
-		if !continuationStatusValid(*update.Status) || (completed && *update.Status != acpsdk.ToolCallStatusCompleted) {
+		nextSettled := continuationToolSettled(support, *update.Status)
+		if !continuationStatusValidFor(support, *update.Status) || (settled && !nextSettled) {
 			t.continuationUnsafe = true
 			return
 		}
-		t.continuationTools[id] = *update.Status == acpsdk.ToolCallStatusCompleted
+		t.continuationTools[id] = nextSettled
 	}
 }
 
-func continuationStatusValid(status acpsdk.ToolCallStatus) bool {
-	return status == acpsdk.ToolCallStatusPending || status == acpsdk.ToolCallStatusInProgress || status == acpsdk.ToolCallStatusCompleted
+func continuationStatusValidFor(support streams.ContinuationSupport, status acpsdk.ToolCallStatus) bool {
+	switch status {
+	case acpsdk.ToolCallStatusPending, acpsdk.ToolCallStatusInProgress, acpsdk.ToolCallStatusCompleted:
+		return true
+	case acpsdk.ToolCallStatusFailed:
+		return support == streams.ContinuationOpenCodeLiveSessionSettledTools
+	default:
+		return false
+	}
 }
 
-func continuationHasUnownedWork(meta map[string]any, title string, input, output any) bool {
-	if strings.EqualFold(strings.TrimSpace(title), "Task: Subagent task") || isSubagentOrBackgroundMeta(meta) || parentToolUseID(meta) != "" || isSubagentSignal(meta, title, input) {
+func continuationToolSettled(support streams.ContinuationSupport, status acpsdk.ToolCallStatus) bool {
+	if status == acpsdk.ToolCallStatusCompleted {
+		return true
+	}
+	return support == streams.ContinuationOpenCodeLiveSessionSettledTools && status == acpsdk.ToolCallStatusFailed
+}
+
+func continuationToolLimitExceeded(tools map[string]bool, support streams.ContinuationSupport, newSettled bool) bool {
+	if support != streams.ContinuationOpenCodeLiveSessionSettledTools {
+		return len(tools) >= continuationToolLimit
+	}
+	if newSettled {
+		return false
+	}
+	unsettled := 0
+	for _, settled := range tools {
+		if !settled {
+			unsettled++
+		}
+	}
+	return unsettled >= continuationToolLimit
+}
+
+func continuationHasUnownedWork(
+	support streams.ContinuationSupport,
+	meta map[string]any,
+	name *string,
+	title string,
+	input, output any,
+) bool {
+	if strings.EqualFold(strings.TrimSpace(title), "Task: Subagent task") || isSubagentOrBackgroundMeta(meta) ||
+		parentToolUseID(meta) != "" || isSubagentSignal(meta, title, input) ||
+		(support == streams.ContinuationOpenCodeLiveSessionSettledTools &&
+			isOpenCodeSubagentToolCall(name, title, input)) {
 		return true
 	}
 	if rawInput, ok := input.(map[string]any); ok && isBackgroundExecInput(rawInput) {
@@ -188,6 +239,21 @@ func continuationReadPayload(meta map[string]any, input any) bool {
 		}
 	}
 	return true
+}
+
+func (a *Adapter) storageContinuationForError(turn *promptTurnState, err error) *streams.ContinuationSafetySnapshot {
+	if a.dialect.promptErrorKind == nil || a.dialect.continuationSupportForError == nil ||
+		a.dialect.promptErrorKind(err) == "" {
+		return nil
+	}
+	support := a.dialect.continuationSupportForError(err)
+	if support == "" {
+		return nil
+	}
+	turn.evidenceMu.Lock()
+	turn.continuationSupportOverride = support
+	turn.evidenceMu.Unlock()
+	return a.continuationSafetySnapshot(turn)
 }
 
 func (a *Adapter) poisonContinuationSafety() {

@@ -8,6 +8,13 @@ owners:
 
 # Kandev integration plugin for OpenCode v2
 
+The [qualified command wait extension](../../disambiguate-waiting/system-design/command-wait.md)
+supersedes the terminal-only, explicit background input and liveness limits
+below for negotiated ACP 1 shell claims. A foreground timeout can supply a
+candidate. Live status additionally requires the native snapshot. All other
+paths retain the baseline contract below.
+
+
 ## Overview
 
 Kandev supplies one integration plugin when it launches an eligible OpenCode v2
@@ -102,6 +109,25 @@ through explicit modules with their own contracts.
 - **AC-AGENTS-OPENCODE-PLUGIN-006.4:** With missing or invalid evidence, unsupported events or plugin failure, chat and independent behaviors shall remain usable. Show no fabricated reading. A later valid report shall restore updates without requiring a new conversation.
 - **AC-AGENTS-OPENCODE-PLUGIN-006.5:** During a healthy running turn, combine bursty steps into the newest changed reading. Space successive plugin submissions at least 10 seconds apart per bound turn. Submit a pending change at the next deadline even if steps pause. Identical readings and idle periods shall generate no additional updates. Native ACP reports, Stop and completion shall never wait for the deadline.
 
+### REQ-AGENTS-OPENCODE-PLUGIN-007: Continuity after a plugin reload
+
+**Intent:** Job tracking survives when OpenCode unloads and reloads a workspace.
+
+- **AC-AGENTS-OPENCODE-PLUGIN-007.1:** When OpenCode reloads the workspace of a running session, for example after a long idle period, the reloaded integration shall resume all negotiated behaviors without a new session or user action. Jobs started after that shall show their running state and outcome.
+- **AC-AGENTS-OPENCODE-PLUGIN-007.2:** One integration instance shall report for a session at a time. An instance from another process or workspace shall not replace it, also when that instance has the launch configuration. A replaced instance shall have no further effects.
+- **AC-AGENTS-OPENCODE-PLUGIN-007.3:** A reload shall not delay or block the conversation. A job whose evidence was lost during the reload shall stay unknown. Earlier results shall not change or repeat.
+- **AC-AGENTS-OPENCODE-PLUGIN-007.4:** When a ready integration stops responding, diagnostics shall record the loss once, and record the recovery when it occurs.
+
+### REQ-AGENTS-OPENCODE-PLUGIN-008: Visible uncertainty
+
+**Intent:** A user can see that jobs were started when Kandev cannot confirm their state.
+
+This extends the running count in
+[AC-AGENTS-BACKGROUND-WORK-005.1](background-work.md).
+
+- **AC-AGENTS-OPENCODE-PLUGIN-008.1:** In an idle OpenCode session with no running job or command wait to show, the area above the input shall show the number of unknown jobs started since the latest user message. The label shall say that their status is unknown. It shall not say that they are running.
+- **AC-AGENTS-OPENCODE-PLUGIN-008.2:** The label shall open the job History on desktop and phone. It shall disappear when the user sends a message, or when no such job is unknown. Page reload shall keep it.
+
 ## Initial behavior and related requirements
 
 [Background-work requirements](background-work.md) own shell outcomes, history,
@@ -121,4 +147,5 @@ command service. Future behaviors require explicit requirements and evidence.
 - [Implementation package](../../../plans/opencode-kandev-plugin/plan.md)
 - [Version compatibility update](../../../plans/opencode-plugin-compatibility/plan.md)
 
+- [Reload design](../system-design/opencode-plugin-reload.md)
 - [Context and automatic negotiation](../../../plans/opencode-context-and-acp-defaults/plan.md)

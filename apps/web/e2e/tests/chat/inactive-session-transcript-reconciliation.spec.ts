@@ -13,17 +13,22 @@ const DONE_STATES = ["COMPLETED", "WAITING_FOR_INPUT"];
 type E2EMessageStoreWindow = Window & {
   __KANDEV_E2E_STORE__?: {
     getState: () => {
-      messages: { bySession: Record<string, Message[]> };
+      messages: {
+        bySession: Record<string, Message[]>;
+        timelineBySession?: Record<string, { messages: Message[] }>;
+      };
       setMessages: (sessionId: string, messages: Message[]) => void;
     };
   };
 };
 
+// Native chat holds its transcript in the timeline cache; other surfaces use the raw one.
 async function snapshotCachedMessages(page: Page, sessionId: string): Promise<Message[]> {
   return page.evaluate((sid) => {
     const store = (window as E2EMessageStoreWindow).__KANDEV_E2E_STORE__;
     if (!store) throw new Error("E2E store bridge is unavailable");
-    return store.getState().messages.bySession[sid] ?? [];
+    const { messages } = store.getState();
+    return messages.timelineBySession?.[sid]?.messages ?? messages.bySession[sid] ?? [];
   }, sessionId);
 }
 
@@ -36,7 +41,10 @@ async function restoreCachedMessages(
     ({ sid, cached }) => {
       const store = (window as E2EMessageStoreWindow).__KANDEV_E2E_STORE__;
       if (!store) throw new Error("E2E store bridge is unavailable");
-      store.getState().setMessages(sid, cached);
+      // A hidden timeline receives no updates, so it is already the stale cache.
+      if (!store.getState().messages.timelineBySession?.[sid]) {
+        store.getState().setMessages(sid, cached);
+      }
     },
     { sid: sessionId, cached: messages },
   );
@@ -165,9 +173,10 @@ test.describe("inactive session transcript reconciliation", () => {
     await testPage.waitForFunction(
       ({ sid, marker }) => {
         const store = (window as E2EMessageStoreWindow).__KANDEV_E2E_STORE__;
-        return store
-          ?.getState()
-          .messages.bySession[sid]?.some((message) => message.content === marker);
+        const messages = store?.getState().messages;
+        return (messages?.timelineBySession?.[sid]?.messages ?? messages?.bySession[sid])?.some(
+          (message) => message.content === marker,
+        );
       },
       { sid: receiverId, marker: RECENT_RECEIVER_MARKER },
       {

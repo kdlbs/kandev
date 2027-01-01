@@ -2,7 +2,7 @@
 status: active
 system: tasks
 created: 2026-08-04
-updated: 2026-11-08
+updated: 2026-12-23
 owners:
   - Kandev team
 ---
@@ -64,6 +64,17 @@ This document is the migrated task-system source for the capability. The source 
 - **AC-TASKS-PROMPT-ATTACHMENTS-001.15:** Desktop and phone users shall have reachable file selection, preview, retry, and removal controls. Unreadable image clipboard content shall show feedback without changing ordinary text paste. Read-only transcript views shall remain read-only.
 - **AC-TASKS-PROMPT-ATTACHMENTS-001.16:** A restored draft attachment without an upload descriptor shall not be sent as inline data. If its bytes can be recovered, the composer shall upload it before use. If they cannot be recovered, the attachment shall remain blocked until the user removes it.
 - **AC-TASKS-PROMPT-ATTACHMENTS-001.17:** While any composer attachment lacks a ready upload descriptor, the plan implementation controls shall be disabled and their handlers shall not dispatch an implementation message or advance the workflow. They shall become available when all attachments are ready or removed.
+
+- **AC-TASKS-PROMPT-ATTACHMENTS-001.18:** When a direct or queued message changes
+  the model, the selected agent shall receive that message once, including its
+  text and all attachments in order with their delivery modes. This applies to
+  in-place changes and restarts on every supported executor, including reuse of
+  a Kubernetes workload. Text alone and attachments alone remain valid.
+  A later ordinary resume shall not replay the message.
+- **AC-TASKS-PROMPT-ATTACHMENTS-001.19:** If a model change prevents delivery
+  or a required attachment cannot be prepared, the user shall see a delivery
+  error and be able to resubmit. The agent shall never receive a partial
+  message. A cancelled or superseded attempt shall not send to its successor.
 
 ### REQ-TASKS-PROMPT-ATTACHMENTS-002: Initial submission recovery
 

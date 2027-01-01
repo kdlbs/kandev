@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  STORAGE_FAILURE_CODE,
   continuationActivityConfirmed,
   continuationPhase,
   interruptionRecoveryKey,
@@ -33,6 +34,23 @@ describe("provider interruption feedback", () => {
         recovery_phase: "continuing",
       }),
     ).toBe(false);
+  });
+  it("hides a storage replay notice once the retry is running but keeps it while waiting", () => {
+    const replay = {
+      retrying: true,
+      failure_code: STORAGE_FAILURE_CODE,
+      recovery_mode: "replay",
+      recovery_phase: "waiting",
+    };
+    expect(retryNoticeVisible("WAITING_FOR_INPUT", replay)).toBe(true);
+    expect(retryNoticeVisible("RUNNING", replay)).toBe(false);
+    expect(retryNoticeVisible("STARTING", replay)).toBe(false);
+    const continuation = {
+      ...replay,
+      recovery_mode: "continue",
+      recovery_phase: "continuing",
+    };
+    expect(retryNoticeVisible("RUNNING", continuation)).toBe(true);
   });
   it("requires an attested mode and phase", () => {
     expect(

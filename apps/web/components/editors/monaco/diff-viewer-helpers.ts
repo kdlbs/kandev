@@ -1,31 +1,5 @@
+import { patchSides } from "@/lib/diff/patch-lines";
 import { EDITOR_FONT_FAMILY, EDITOR_FONT_SIZE } from "@/lib/theme/editor-theme";
-
-/** Parse original/modified sides from a unified diff patch. */
-export function parseDiffContent(diff: string): { original: string; modified: string } {
-  const originalLines: string[] = [];
-  const modifiedLines: string[] = [];
-  for (const line of diff.split("\n")) {
-    if (
-      line.startsWith("diff ") ||
-      line.startsWith("index ") ||
-      line.startsWith("--- ") ||
-      line.startsWith("+++ ") ||
-      line.startsWith("@@") ||
-      line.startsWith("\\")
-    )
-      continue;
-    if (line.startsWith("-")) {
-      originalLines.push(line.slice(1));
-    } else if (line.startsWith("+")) {
-      modifiedLines.push(line.slice(1));
-    } else {
-      const content = line.startsWith(" ") ? line.slice(1) : line;
-      originalLines.push(content);
-      modifiedLines.push(content);
-    }
-  }
-  return { original: originalLines.join("\n"), modified: modifiedLines.join("\n") };
-}
 
 /** Resolve original/modified content from diff fields. */
 export function resolveDiffContent(fields: {
@@ -36,7 +10,7 @@ export function resolveDiffContent(fields: {
   if (fields.oldContent || fields.newContent) {
     return { original: fields.oldContent ?? "", modified: fields.newContent ?? "" };
   }
-  if (fields.diff) return parseDiffContent(fields.diff);
+  if (fields.diff) return patchSides(fields.diff);
   return { original: "", modified: "" };
 }
 

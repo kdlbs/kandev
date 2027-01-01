@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
@@ -77,7 +78,7 @@ test.describe("mobile Bitbucket plugin contract", () => {
     await testPage.goto(`/t/${task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const taskDrawer = testPage.getByRole("dialog", { name: "Tasks" });
     const taskRow = taskDrawer
       .getByTestId("sidebar-task-item")

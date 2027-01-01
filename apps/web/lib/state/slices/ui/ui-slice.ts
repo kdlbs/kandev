@@ -83,6 +83,7 @@ export const KNOWN_SORT_KEYS = new Set<string>([
   "lastActivityAt",
   "createdAt",
   "title",
+  "priority",
   "running",
   "color",
   "custom",
@@ -278,9 +279,19 @@ function buildMobileActions(set: ImmerSet) {
       set((draft) => {
         draft.mobileKanban.isSearchOpen = open;
       }),
+    setMobileKanbanFollowedTask: (
+      followedTask: Parameters<UISlice["setMobileKanbanFollowedTask"]>[0],
+    ) =>
+      set((draft) => {
+        draft.mobileKanban.followedTask = followedTask;
+      }),
     setMobileKanbanFocusedWorkflow: (workflowId: string | null) =>
       set((draft) => {
         draft.mobileKanban.focusedWorkflowId = workflowId;
+        const followed = draft.mobileKanban.followedTask;
+        if (workflowId && followed && followed.workflowId !== workflowId) {
+          draft.mobileKanban.followedTask = null;
+        }
       }),
     setMobileSessionPanel: (
       sessionId: string,

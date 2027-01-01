@@ -155,8 +155,9 @@ func (a *CodexACP) Runtime() *RuntimeConfig {
 		ProjectSkillDir: ".agents/skills",
 		UserSkillDir:    ".codex/skills",
 		SessionConfig: SessionConfig{
-			NativeSessionResume: true,
-			CanRecover:          &canRecover,
+			NativeSessionResume:  true,
+			FreshTransportResume: true,
+			CanRecover:           &canRecover,
 			// Use the same SessionDirTemplate pattern every other ACP agent
 			// uses; the docker container manager wires this into a kandev-owned
 			// per-container session dir, isolated from the host's ~/.codex

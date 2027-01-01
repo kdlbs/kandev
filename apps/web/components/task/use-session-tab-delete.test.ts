@@ -2,65 +2,39 @@ import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useSessionTabDelete } from "./use-session-tab-delete";
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((nextResolve) => {
-    resolve = nextResolve;
-  });
-  return { promise, resolve };
+function renderDelete(hasDeleteButton: boolean) {
+  const setConfirmDelete = vi.fn();
+  const handleDelete = vi.fn().mockResolvedValue(false);
+  const { result } = renderHook(() =>
+    useSessionTabDelete(setConfirmDelete, handleDelete, hasDeleteButton),
+  );
+  return { result, setConfirmDelete, handleDelete };
 }
 
 describe("useSessionTabDelete", () => {
-  it("uses toast feedback and clears the spinner after a tab delete settles", async () => {
-    const setConfirmDelete = vi.fn();
-    const pending = deferred<boolean>();
-    const handleDelete = vi.fn(() => pending.promise);
-    const { result } = renderHook(() => useSessionTabDelete(setConfirmDelete, handleDelete));
-
-    act(() => result.current.handleCloseTab());
-    expect(setConfirmDelete).toHaveBeenCalledWith(true);
-
-    let deletePromise!: Promise<void>;
-    act(() => {
-      deletePromise = result.current.handleConfirmDelete();
-    });
-
-    expect(result.current.isDeletingFromTab).toBe(true);
-    expect(handleDelete).toHaveBeenCalledWith({ feedback: "toast" });
-
-    await act(async () => {
-      pending.resolve(true);
-      await deletePromise;
-    });
-
-    expect(result.current.isDeletingFromTab).toBe(false);
+  it.each([
+    [true, "tab"],
+    [false, "toast"],
+  ] as const)("routes delete button %s to %s feedback", async (hasButton, feedback) => {
+    const { result, handleDelete } = renderDelete(hasButton);
+    await act(() => result.current.handleConfirmDelete());
+    expect(handleDelete).toHaveBeenCalledWith({ feedback });
   });
 
-  it("clears the spinner when a tab delete fails", async () => {
-    const setConfirmDelete = vi.fn();
-    const handleDelete = vi.fn().mockResolvedValue(false);
-    const { result } = renderHook(() => useSessionTabDelete(setConfirmDelete, handleDelete));
+  it("anchors the confirmation to the control that requested it", () => {
+    const { result, setConfirmDelete } = renderDelete(true);
+    const menu = document.createElement("div");
+    menu.dataset.slot = "context-menu-content";
+    const item = menu.appendChild(document.createElement("div"));
+    item.addEventListener("select", (event) => result.current.handleMenuDelete(event));
+    item.dispatchEvent(new Event("select"));
+    expect(result.current.deleteAnchorRef.current).toBe(item);
+    expect(result.current.deleteFocusBoundaryRef.current).toBe(menu);
 
-    act(() => result.current.handleCloseTab());
-    await act(async () => {
-      await result.current.handleConfirmDelete();
-    });
-
-    expect(result.current.isDeletingFromTab).toBe(false);
-    expect(handleDelete).toHaveBeenCalledWith({ feedback: "toast" });
-  });
-
-  it("keeps context-menu deletion on toast feedback without the tab spinner", async () => {
-    const setConfirmDelete = vi.fn();
-    const handleDelete = vi.fn().mockResolvedValue(true);
-    const { result } = renderHook(() => useSessionTabDelete(setConfirmDelete, handleDelete));
-
-    act(() => result.current.handleMenuDelete());
-    await act(async () => {
-      await result.current.handleConfirmDelete();
-    });
-
-    expect(result.current.isDeletingFromTab).toBe(false);
-    expect(handleDelete).toHaveBeenCalledWith({ feedback: "toast" });
+    const close = document.createElement("button");
+    act(() => result.current.handleCloseTab(close));
+    expect(result.current.deleteAnchorRef.current).toBe(close);
+    expect(result.current.deleteFocusBoundaryRef.current).toBeNull();
+    expect(setConfirmDelete.mock.calls).toEqual([[true], [true]]);
   });
 });

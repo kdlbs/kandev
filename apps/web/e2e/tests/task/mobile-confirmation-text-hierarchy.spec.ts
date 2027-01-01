@@ -27,12 +27,7 @@ async function enablePseudoLocale(page: Page): Promise<void> {
 
 async function openDeleteDialog(page: Page, title: string) {
   const session = new SessionPage(page);
-  await session.mobileSessionMenu.tap();
-
-  const drawer = page
-    .getByTestId("mobile-task-switcher-list")
-    .locator("xpath=ancestor::*[@data-slot='drawer-content'][1]");
-  await expect(drawer).toBeVisible();
+  const drawer = await session.openPhoneTaskSwitcher();
   const drawerTitle = drawer.locator('[data-slot="drawer-title"]');
   await expect(drawerTitle).toBeVisible();
   await expect(drawerTitle).toHaveCSS("text-wrap", "balance");
@@ -245,12 +240,7 @@ test.describe("Mobile confirmation text hierarchy", () => {
     await testPage.goto(`/t/${task.task_id}`);
     await expect(testPage.getByTestId("mobile-task-layout")).toBeVisible();
     const session = new SessionPage(testPage);
-    await session.mobileSessionMenu.tap();
-
-    const drawer = testPage
-      .getByTestId("mobile-task-switcher-list")
-      .locator("xpath=ancestor::*[@data-slot='drawer-content'][1]");
-    await expect(drawer).toBeVisible();
+    const drawer = await session.openPhoneTaskSwitcher();
     const drawerTitle = drawer.locator('[data-slot="drawer-title"]');
     await expect(drawerTitle).toHaveCSS("text-wrap", "balance");
 
@@ -286,9 +276,9 @@ test.describe("Mobile confirmation text hierarchy", () => {
     expect((await apiClient.getTask(task.task_id)).id).toBe(task.task_id);
   });
 
-  // @covers AC-UI-SURFACE-TEXT-HIERARCHY-001.1, AC-UI-SURFACE-TEXT-HIERARCHY-001.3
+  // @covers AC-UI-SURFACE-TEXT-HIERARCHY-001.3
   // @covers AC-UI-SURFACE-TEXT-HIERARCHY-001.5
-  test("uses balanced Alert titles and pretty inline Alert prose on a phone", async ({
+  test("keeps the runtime notice contained and touch-safe on a phone", async ({
     testPage,
     apiClient,
     seedData,
@@ -309,17 +299,13 @@ test.describe("Mobile confirmation text hierarchy", () => {
     });
     const alert = testPage.getByTestId("agent-runtime-alert");
     await expect(alert).toBeVisible();
-    const title = alert.locator('[data-slot="alert-title"]');
-    const description = alert.locator('[data-slot="alert-description"]');
-    await expect(title).toHaveCSS("text-wrap", "balance");
-    await expect(description).toHaveCSS("text-wrap", "pretty");
-    await assertNoDescendantOverflowsRight(alert, "phone runtime Alert");
-    await assertNoDocumentHorizontalOverflow(testPage, "phone runtime Alert");
+    await assertNoDescendantOverflowsRight(alert, "phone runtime notice");
+    await assertNoDocumentHorizontalOverflow(testPage, "phone runtime notice");
 
     const action = alert.getByRole("button").first();
     await expect(action).toBeVisible({ timeout: 15_000 });
     const actionBox = await action.boundingBox();
-    if (!actionBox) throw new Error("phone runtime Alert action has no rendered hitbox");
+    if (!actionBox) throw new Error("phone runtime notice action has no rendered hitbox");
     expect(Math.round(actionBox.height)).toBeGreaterThanOrEqual(44);
     await expect(action).toBeInViewport();
 

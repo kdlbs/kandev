@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -79,6 +80,29 @@ func testBuiltinStoreRejectsForeignTaskAndCorruptPolicy(t *testing.T, repo *sqli
 	snapshot, err := store.GetBuiltinPolicySnapshot(ctx, "workspace", "task")
 	require.Error(t, err)
 	require.Nil(t, snapshot, "storage failure must not become permissive defaults")
+}
+
+func TestBuiltinStoreLoadsPolicySavedBeforeSubscriptionsPackage(t *testing.T) {
+	repo := newBuiltinStore(t)
+	ctx := context.Background()
+	policy := mcpconfig.DefaultBuiltinWorkspacePolicy("workspace")
+	delete(policy.Packages, p.PackageSubscriptions)
+	packages, err := json.Marshal(policy.Packages)
+	require.NoError(t, err)
+	_, err = repo.db.Exec(`INSERT INTO workspace_builtin_mcp_policies
+		(workspace_id, schema_version, revision, packages_json, updated_by, updated_at)
+		VALUES (?, 1, 1, ?, 'owner', ?)`, "workspace", string(packages), time.Now().UTC())
+	require.NoError(t, err)
+
+	snapshot, err := repo.GetBuiltinPolicySnapshot(ctx, "workspace", "task")
+	require.NoError(t, err)
+	require.Equal(t, mcpconfig.BuiltinPolicyDefault, snapshot.Policy.Packages[p.PackageSubscriptions])
+	require.NoError(t, snapshot.Policy.Validate())
+	manifest, err := mcpconfig.ResolveBuiltinPackages(
+		"workspace", "task", p.SurfaceKanbanTask, snapshot.Policy, snapshot.Preferences,
+	)
+	require.NoError(t, err)
+	require.Contains(t, manifest.Packages, p.PackageSubscriptions)
 }
 
 func newBuiltinStore(t *testing.T) *sqliteRepository {

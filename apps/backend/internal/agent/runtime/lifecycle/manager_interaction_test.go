@@ -53,6 +53,7 @@ type restartMockAgentctlServer struct {
 	updateStreamCount  int
 	updateStreams      []*websocket.Conn
 	wsActions          []string
+	resetCWD           string
 	setModelIDs        []string
 	setModeIDs         []string
 	setOptions         []restartConfigOption
@@ -66,15 +67,22 @@ type restartMockAgentctlServer struct {
 	configureError                    string
 	startError                        string
 	failSessionReset                  bool
+	sessionLoadError                  string
 	failCacheRepair                   bool
 	failMode                          bool
 	modeResult                        *agentctl.ModeResult
 	failModel                         bool
+	setModelResult                    *streams.ConfigurationResult
+	setModelCatalogLateEvent          *agentctl.AgentEvent
+	setModelCatalogLateEventSent      chan struct{}
+	setModelCatalogLateEventReady     <-chan struct{}
 	failConfigOptionID                string
 	stderrLines                       []string
 	stderrConfigured                  bool
 	modelState                        *streams.SessionModelState
 	newModelState                     *streams.SessionModelState
+	resumeModelState                  *streams.SessionModelState
+	loadModelState                    *streams.SessionModelState
 	suppressSessionResetResponse      bool
 	resetResponseDelay                time.Duration
 	updateStreamClosed                chan struct{}
@@ -86,9 +94,17 @@ type restartMockAgentctlServer struct {
 	newLateEventOnce                  sync.Once
 	processGeneration                 uint64
 	supportsManagedRuntimePreparation bool
+	supportsSessionResume             bool
 	supportsSessionLoad               bool
+	replacementProbeResult            string
+	replacementProbeError             string
+	workflowEndpointConnected         bool
+	sessionNewHandshakes              int
 	preparationDirectives             []agentctltypes.ManagedRuntimePreparationDirective
 	loadedSessionIDs                  []string
+	sessionLoadRequests               []restartSessionLoadRequest
+	sessionNewInvocationIDs           []string
+	timeline                          []string
 	promptCalls                       int
 	onReset                           func()
 	onSessionNew                      func()
@@ -193,7 +209,7 @@ func TestFreshSessionModelCatalogReadyAcceptsConfigOptionsWithoutModels(t *testi
 	}))
 }
 
-func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *restartMockAgentctlServer {
+func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool, association ...http.HandlerFunc) *restartMockAgentctlServer {
 	t.Helper()
 
 	m := &restartMockAgentctlServer{
@@ -207,6 +223,9 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 	}
 
 	mux := http.NewServeMux()
+	if len(association) > 0 {
+		mux.HandleFunc("/api/v1/agent/session", association[0])
+	}
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"ok":true}`))
@@ -220,6 +239,17 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 			capabilities = append(capabilities, agentctltypes.ManagedRuntimePrivatePreparationCapability)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"capabilities": capabilities})
+	})
+	mux.HandleFunc("/api/v1/agent/stop", func(w http.ResponseWriter, r *http.Request) {
+		m.recordHTTP("agent-stop")
+		if m.onStop != nil {
+			m.onStop(r.Context())
+		}
+		if m.failStop {
+			_, _ = w.Write([]byte(`{"success":false,"error":"stop failed"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"success":true}`))
 	})
 	mux.HandleFunc("/api/v1/stop", func(w http.ResponseWriter, r *http.Request) {
 		m.recordHTTP("stop")
@@ -284,6 +314,7 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 		}
 		m.mu.Lock()
 		m.httpActions = append(m.httpActions, "start")
+		m.timeline = append(m.timeline, "http:start")
 		m.processGeneration++
 		generation := m.processGeneration
 		startError := m.startError
@@ -334,6 +365,7 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 				m.mu.Lock()
 				initializeError := m.initializeError
 				initializeStartupEvidence := m.initializeStartupEvidence
+				supportsSessionResume := m.supportsSessionResume
 				supportsSessionLoad := m.supportsSessionLoad
 				m.mu.Unlock()
 				if initializeError != "" {
@@ -349,18 +381,29 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 					}
 					break
 				}
-				payload := map[string]interface{}{
-					"success": true,
-					"agent_info": map[string]string{
-						"name":    "test-agent",
-						"version": "1.0.0",
-					},
+				agentInfo := map[string]interface{}{
+					"name":    "test-agent",
+					"version": "1.0.0",
+				}
+				if supportsSessionResume {
+					agentInfo["supports_session_resume"] = true
 				}
 				if supportsSessionLoad {
-					payload["supports_session_load"] = true
+					agentInfo["supports_session_load"] = true
+				}
+				payload := map[string]interface{}{
+					"success":    true,
+					"agent_info": agentInfo,
 				}
 				resp, _ = ws.NewResponse(msg.ID, msg.Action, payload)
 			case "agent.session.new":
+				var newRequest struct {
+					WorkflowInvocationID string `json:"workflow_invocation_id"`
+				}
+				_ = json.Unmarshal(msg.Payload, &newRequest)
+				m.mu.Lock()
+				m.sessionNewInvocationIDs = append(m.sessionNewInvocationIDs, newRequest.WorkflowInvocationID)
+				m.mu.Unlock()
 				if m.onSessionNew != nil {
 					m.onSessionNew()
 				}
@@ -382,23 +425,71 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 						"success":    true,
 						"session_id": "new-session-123",
 					}
+					var request restartSessionLoadRequest
+					_ = json.Unmarshal(msg.Payload, &request)
+					if request.RequireWorkflowEndpointConnected {
+						m.mu.Lock()
+						m.sessionNewHandshakes++
+						payload["workflow_endpoint_connected"] = m.workflowEndpointConnected
+						m.mu.Unlock()
+					}
 					if m.newModelState != nil {
 						payload["model_state"] = m.newModelState
 					}
 					resp, _ = ws.NewResponse(msg.ID, msg.Action, payload)
 				}
-			case "agent.session.load":
-				var request struct {
-					SessionID string `json:"session_id"`
+			case "agent.session.resume":
+				payload := map[string]interface{}{
+					"success": true, "attachment_attempt_id": "attempt-resume",
 				}
+				m.mu.Lock()
+				modelState := m.resumeModelState
+				m.mu.Unlock()
+				if modelState != nil {
+					payload["model_state"] = modelState
+				}
+				resp, _ = ws.NewResponse(msg.ID, msg.Action, payload)
+			case "agent.session.load":
+				var request restartSessionLoadRequest
 				_ = json.Unmarshal(msg.Payload, &request)
 				m.mu.Lock()
 				m.loadedSessionIDs = append(m.loadedSessionIDs, request.SessionID)
+				m.sessionLoadRequests = append(m.sessionLoadRequests, request)
+				loadError := m.sessionLoadError
+				workflowEndpointConnected := m.workflowEndpointConnected
+				modelState := m.loadModelState
 				m.mu.Unlock()
-				resp, _ = ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
-					"success":    true,
-					"session_id": request.SessionID,
-				})
+				if loadError != "" {
+					resp, _ = ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
+						"success": false, "error": loadError,
+					})
+					break
+				}
+				payload := map[string]interface{}{
+					"success":               true,
+					"session_id":            request.SessionID,
+					"attachment_attempt_id": "attempt-load",
+				}
+				if request.RequireWorkflowEndpointConnected {
+					payload["workflow_endpoint_connected"] = workflowEndpointConnected
+				}
+				if modelState != nil {
+					payload["model_state"] = modelState
+				}
+				resp, _ = ws.NewResponse(msg.ID, msg.Action, payload)
+			case "agent.replacement.probe":
+				m.mu.Lock()
+				result := m.replacementProbeResult
+				probeError := m.replacementProbeError
+				m.mu.Unlock()
+				if probeError != "" {
+					resp, _ = ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, probeError, nil)
+				} else {
+					if result == "" {
+						result = "settled"
+					}
+					resp, _ = ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{"result": result})
+				}
 			case "agent.session.reset":
 				if m.onReset != nil {
 					m.onReset()
@@ -451,9 +542,16 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 				if m.failModel {
 					resp, _ = ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "model rejected", nil)
 				} else {
-					resp, _ = ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
-						"success": true,
-					})
+					m.mu.Lock()
+					result := m.setModelResult
+					m.mu.Unlock()
+					if result != nil {
+						resp, _ = ws.NewResponse(msg.ID, msg.Action, *result)
+					} else {
+						resp, _ = ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
+							"success": true,
+						})
+					}
 				}
 			case "agent.session.set_config_option":
 				var payload struct {
@@ -509,6 +607,11 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 					m.newLateEventOnce.Do(func() { close(m.newLateEventSent) })
 				}
 			}
+			if msg.Action == "agent.session.set_config_option" {
+				if err := m.sendSetModelCatalogLateEvent(r.Context(), conn); err != nil {
+					return
+				}
+			}
 		}
 	})
 	mux.HandleFunc("/api/v1/workspace/stream", func(w http.ResponseWriter, r *http.Request) {
@@ -534,17 +637,63 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 	return m
 }
 
+func (m *restartMockAgentctlServer) sendSetModelCatalogLateEvent(ctx context.Context, conn *websocket.Conn) error {
+	m.mu.Lock()
+	event := m.setModelCatalogLateEvent
+	m.setModelCatalogLateEvent = nil
+	sent := m.setModelCatalogLateEventSent
+	ready := m.setModelCatalogLateEventReady
+	m.mu.Unlock()
+	if event == nil {
+		return nil
+	}
+	if ready != nil {
+		select {
+		case <-ready:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	eventData, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+	if err := conn.WriteMessage(websocket.TextMessage, eventData); err != nil {
+		return err
+	}
+	if sent != nil {
+		close(sent)
+	}
+	return nil
+}
+
+type restartSessionLoadRequest struct {
+	SessionID                        string                    `json:"session_id"`
+	WorkflowInvocationID             string                    `json:"workflow_invocation_id"`
+	RequireWorkflowEndpointConnected bool                      `json:"require_workflow_endpoint_connected"`
+	MCPServers                       []agentctltypes.McpServer `json:"mcp_servers"`
+}
+
 func (m *restartMockAgentctlServer) recordHTTP(action string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.httpActions = append(m.httpActions, action)
+	m.timeline = append(m.timeline, "http:"+action)
 }
 
 func (m *restartMockAgentctlServer) recordWS(message ws.Message) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.wsActions = append(m.wsActions, message.Action)
+	m.timeline = append(m.timeline, "ws:"+message.Action)
 	switch message.Action {
+	case "agent.session.reset":
+		var payload struct {
+			CWD string `json:"cwd"`
+		}
+		if err := json.Unmarshal(message.Payload, &payload); err == nil {
+			m.resetCWD = payload.CWD
+		}
 	case "agent.session.set_model":
 		var payload struct {
 			ModelID string `json:"model_id"`
@@ -579,6 +728,24 @@ func (m *restartMockAgentctlServer) getConfiguredProcess() (string, []string, ma
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.configuredCommand, append([]string(nil), m.configuredArgs...), cloneStringMap(m.configuredEnv)
+}
+
+func (m *restartMockAgentctlServer) getSessionLoadRequests() []restartSessionLoadRequest {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]restartSessionLoadRequest(nil), m.sessionLoadRequests...)
+}
+
+func (m *restartMockAgentctlServer) getSessionNewInvocationIDs() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string(nil), m.sessionNewInvocationIDs...)
+}
+
+func (m *restartMockAgentctlServer) getTimeline() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string(nil), m.timeline...)
 }
 
 func (m *restartMockAgentctlServer) getUpdateStreamCount() int {

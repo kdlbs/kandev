@@ -19,6 +19,11 @@ func (s *Service) SetSidebarGroupingResolver(resolver sidebarGroupingResolver) {
 	s.sidebarGroupingResolver = resolver
 }
 
+// SetSidebarParkedTaskIDs connects the live projection used by Status ordering.
+func (s *Service) SetSidebarParkedTaskIDs(snapshot func() []string) {
+	s.sidebarParkedTaskIDs = snapshot
+}
+
 type sidebarTaskViewQueryRepository interface {
 	QuerySidebarTaskPage(
 		context.Context,
@@ -67,6 +72,15 @@ func (s *Service) QuerySidebarTaskPage(
 	repo, ok := s.tasks.(sidebarTaskViewQueryRepository)
 	if !ok {
 		return nil, ErrSidebarTaskViewUnavailable
+	}
+	prefs.ParkedTaskIDs = nil
+	if s.sidebarParkedTaskIDs != nil {
+		for _, rule := range query.Sort.Criteria() {
+			if rule.Key == "state" {
+				prefs.ParkedTaskIDs = s.sidebarParkedTaskIDs()
+				break
+			}
+		}
 	}
 	page, err := repo.QuerySidebarTaskPage(ctx, workspaceID, query, prefs)
 	if page != nil {

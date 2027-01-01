@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/task/service"
@@ -151,10 +152,13 @@ func (h *Handlers) handleImportWorkflow(ctx context.Context, msg *ws.Message) (*
 }
 
 func (h *Handlers) handleCreateWorkflowStep(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
+	if workflowCompletionConditionsRequested(msg.Payload) {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "completion_conditions must be edited with the workflow settings API", nil)
+	}
 	var req struct {
 		WorkflowID                 string                          `json:"workflow_id"`
 		Name                       string                          `json:"name"`
-		Position                   int                             `json:"position"`
+		Position                   *int                            `json:"position"`
 		Color                      string                          `json:"color"`
 		Prompt                     string                          `json:"prompt"`
 		AgentProfileID             *string                         `json:"agent_profile_id"`
@@ -166,6 +170,7 @@ func (h *Handlers) handleCreateWorkflowStep(ctx context.Context, msg *ws.Message
 		AutoAdvanceRequiresSignal  *bool                           `json:"auto_advance_requires_signal"`
 		CancelTriggersTurnComplete *bool                           `json:"cancel_triggers_turn_complete"`
 		CompleteTaskOnEnter        json.RawMessage                 `json:"complete_task_on_enter"`
+		EarlyStop                  json.RawMessage                 `json:"early_stop"`
 		WIPLimit                   *int                            `json:"wip_limit"`
 		PullFromStepID             *string                         `json:"pull_from_step_id"`
 		SessionTarget              workflowctrl.SessionTargetPatch `json:"session_target"`
@@ -175,6 +180,10 @@ func (h *Handlers) handleCreateWorkflowStep(ctx context.Context, msg *ws.Message
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid payload: "+err.Error(), nil)
 	}
 	completeTaskOnEnter, err := optionalCompleteTaskOnEnter(req.CompleteTaskOnEnter)
+	if err != nil {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid payload: "+err.Error(), nil)
+	}
+	earlyStop, err := optionalEarlyStop(req.EarlyStop)
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid payload: "+err.Error(), nil)
 	}
@@ -199,6 +208,7 @@ func (h *Handlers) handleCreateWorkflowStep(ctx context.Context, msg *ws.Message
 		AutoAdvanceRequiresSignal:  req.AutoAdvanceRequiresSignal,
 		CancelTriggersTurnComplete: req.CancelTriggersTurnComplete,
 		CompleteTaskOnEnter:        completeTaskOnEnter,
+		EarlyStop:                  earlyStop,
 		WIPLimit:                   req.WIPLimit,
 		PullFromStepID:             req.PullFromStepID,
 		SessionTarget:              req.SessionTarget,
@@ -232,7 +242,37 @@ func optionalCompleteTaskOnEnter(raw json.RawMessage) (*bool, error) {
 	return &value, nil
 }
 
+func optionalEarlyStop(raw json.RawMessage) (*wfmodels.EarlyStopPolicy, error) {
+	if len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return nil, nil
+	}
+	var policy wfmodels.EarlyStopPolicy
+	if err := json.Unmarshal(raw, &policy); err != nil {
+		return nil, err
+	}
+	if err := policy.Validate(); err != nil {
+		return nil, err
+	}
+	return &policy, nil
+}
+
+func workflowCompletionConditionsRequested(payload []byte) bool {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &fields); err != nil {
+		return false
+	}
+	for key := range fields {
+		if strings.EqualFold(key, "completion_conditions") {
+			return true
+		}
+	}
+	return false
+}
+
 func (h *Handlers) handleUpdateWorkflowStep(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
+	if workflowCompletionConditionsRequested(msg.Payload) {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "completion_conditions must be edited with the workflow settings API", nil)
+	}
 	var req struct {
 		StepID                     string                          `json:"step_id"`
 		Name                       *string                         `json:"name"`
@@ -248,6 +288,7 @@ func (h *Handlers) handleUpdateWorkflowStep(ctx context.Context, msg *ws.Message
 		AutoAdvanceRequiresSignal  *bool                           `json:"auto_advance_requires_signal"`
 		CancelTriggersTurnComplete *bool                           `json:"cancel_triggers_turn_complete"`
 		CompleteTaskOnEnter        json.RawMessage                 `json:"complete_task_on_enter"`
+		EarlyStop                  json.RawMessage                 `json:"early_stop"`
 		WIPLimit                   *int                            `json:"wip_limit"`
 		PullFromStepID             *string                         `json:"pull_from_step_id"`
 		SessionTarget              workflowctrl.SessionTargetPatch `json:"session_target"`
@@ -257,6 +298,10 @@ func (h *Handlers) handleUpdateWorkflowStep(ctx context.Context, msg *ws.Message
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid payload: "+err.Error(), nil)
 	}
 	completeTaskOnEnter, err := optionalCompleteTaskOnEnter(req.CompleteTaskOnEnter)
+	if err != nil {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid payload: "+err.Error(), nil)
+	}
+	earlyStop, err := optionalEarlyStop(req.EarlyStop)
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid payload: "+err.Error(), nil)
 	}
@@ -279,6 +324,8 @@ func (h *Handlers) handleUpdateWorkflowStep(ctx context.Context, msg *ws.Message
 		AutoAdvanceRequiresSignal:  req.AutoAdvanceRequiresSignal,
 		CancelTriggersTurnComplete: req.CancelTriggersTurnComplete,
 		CompleteTaskOnEnter:        completeTaskOnEnter,
+		EarlyStop:                  earlyStop,
+		EarlyStopSet:               len(req.EarlyStop) > 0,
 		WIPLimit:                   req.WIPLimit,
 		PullFromStepID:             req.PullFromStepID,
 		SessionTarget:              req.SessionTarget,

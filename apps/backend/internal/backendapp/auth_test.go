@@ -3,6 +3,7 @@ package backendapp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -101,7 +102,7 @@ func newEnabledSSOTestAuthService(t *testing.T, cfg *config.Config) *auth.Servic
 		t.Fatalf("user store: %v", err)
 	}
 	t.Cleanup(func() { _ = cleanup() })
-	st, err := authstore.New(conn, conn)
+	st, err := authstore.NewWithLatestSSOSchema(conn, conn)
 	if err != nil {
 		t.Fatalf("auth store: %v", err)
 	}
@@ -119,19 +120,66 @@ func newEnabledSSOTestAuthService(t *testing.T, cfg *config.Config) *auth.Servic
 }
 
 func TestProductionSSOModeAcceptsLegacyAndRefusesActive(t *testing.T) {
-	conn := openSSOTestDatabase(t)
-	store, err := authstore.New(conn, conn)
-	if err != nil {
-		t.Fatal(err)
+	for _, engine := range []string{"sqlite", "postgres"} {
+		for _, version := range []int{1, 2, 3} {
+			t.Run(fmt.Sprintf("%s/auth-v%d", engine, version), func(t *testing.T) {
+				t.Setenv("KANDEV_SSO_TEST_ENGINE", engine)
+				conn := openSSOTestDatabase(t)
+				store, err := authstore.New(conn, conn)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if version > 1 {
+					tx, err := conn.BeginTxx(context.Background(), nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := authstore.PrepareSSOSchemaInTransaction(context.Background(), tx, version); err != nil {
+						_ = tx.Rollback()
+						t.Fatalf("prepare auth v%d: %v", version, err)
+					}
+					if err := tx.Commit(); err != nil {
+						t.Fatal(err)
+					}
+					store, err = authstore.New(conn, conn)
+					if err != nil {
+						t.Fatalf("reopen auth v%d: %v", version, err)
+					}
+				}
+				if err := validateProductionSSOMode(context.Background(), store); err != nil {
+					t.Fatalf("legacy mode on auth v%d: %v", version, err)
+				}
+				if _, err := conn.Exec(`UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`); err != nil {
+					t.Fatal(err)
+				}
+				if err := validateProductionSSOMode(context.Background(), store); err == nil {
+					t.Fatalf("active mode on auth v%d must be refused by production startup", version)
+				}
+			})
+		}
 	}
-	if err := validateProductionSSOMode(context.Background(), store); err != nil {
-		t.Fatalf("legacy mode: %v", err)
-	}
-	if _, err := conn.Exec(`UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`); err != nil {
-		t.Fatal(err)
-	}
-	if err := validateProductionSSOMode(context.Background(), store); err == nil {
-		t.Fatal("active mode must be refused by production startup")
+}
+
+func TestValidateSSOStoragePair(t *testing.T) {
+	for _, profile := range []struct {
+		authVersion  int
+		grantVersion int
+		wantErr      bool
+	}{
+		{authVersion: 1, grantVersion: 1},
+		{authVersion: 2, grantVersion: 2},
+		{authVersion: 3, grantVersion: 2},
+		{authVersion: 1, grantVersion: 2, wantErr: true},
+		{authVersion: 2, grantVersion: 1, wantErr: true},
+		{authVersion: 3, grantVersion: 1, wantErr: true},
+		{authVersion: 3, grantVersion: 3, wantErr: true},
+		{authVersion: 0, grantVersion: 0, wantErr: true},
+		{authVersion: 99, grantVersion: 2, wantErr: true},
+	} {
+		err := validateSSOStoragePair(profile.authVersion, profile.grantVersion)
+		if (err != nil) != profile.wantErr {
+			t.Errorf("pair %d/%d error=%v, wantErr=%v", profile.authVersion, profile.grantVersion, err, profile.wantErr)
+		}
 	}
 }
 

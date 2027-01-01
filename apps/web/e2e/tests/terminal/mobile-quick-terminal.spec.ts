@@ -154,6 +154,7 @@ test.describe("mobile quick terminal tabs", () => {
       await bar.getByTestId("keybar-key-ctrl").tap();
       await dialog.getByTestId("quick-chat-close").tap();
       await expect(dialog).toBeHidden();
+      await prCapture.screenshot("phone-dismissed", { caption: "Workspace after touch dismissal" });
       await testPage.getByTestId("app-nav-trigger").tap();
       await testPage.getByTestId("mobile-quick-terminal-button").tap();
       await expect(bar.getByTestId("keybar-key-ctrl")).toHaveAttribute("aria-pressed", "false");

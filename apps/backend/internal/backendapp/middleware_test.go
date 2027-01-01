@@ -54,8 +54,8 @@ func TestCORSMiddlewareExposesAuthenticationChallengeHeader(t *testing.T) {
 	if got := rec.Header().Get("WWW-Authenticate"); got != "Bearer" {
 		t.Fatalf("WWW-Authenticate = %q, want Bearer", got)
 	}
-	if got := rec.Header().Get("Access-Control-Expose-Headers"); !strings.Contains(got, "WWW-Authenticate") {
-		t.Fatalf("Access-Control-Expose-Headers = %q, want WWW-Authenticate", got)
+	if got := rec.Header().Get("Access-Control-Expose-Headers"); !strings.Contains(got, "WWW-Authenticate") || !strings.Contains(got, "ETag") {
+		t.Fatalf("Access-Control-Expose-Headers = %q, want WWW-Authenticate and ETag", got)
 	}
 }
 

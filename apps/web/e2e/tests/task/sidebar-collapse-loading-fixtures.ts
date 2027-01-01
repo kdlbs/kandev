@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -85,7 +86,7 @@ export async function exerciseRepositoryCollapse(
     const session = new SessionPage(page);
     await session.waitForLoad();
     const mobile = surfaceKind !== "desktop";
-    if (surfaceKind === "picker") await page.getByTestId("mobile-task-picker-trigger").tap();
+    if (surfaceKind === "picker") await openPhoneTaskSwitcher(page);
     if (surfaceKind === "navigation") await page.getByTestId("app-nav-trigger").tap();
     let surface = session.sidebar;
     if (surfaceKind === "picker") surface = page.getByRole("dialog", { name: "Tasks" });

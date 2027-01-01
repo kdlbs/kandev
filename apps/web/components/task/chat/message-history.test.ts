@@ -89,6 +89,16 @@ describe("createMessageHistorySelector", () => {
 });
 
 describe("extractUserHistoryEntries", () => {
+  it("recalls voice prompts without duplicating request IDs", () => {
+    const suffix = "\n\n[voice request 30cb5579-0c28-49b4-8b90-f40d08561b05]\n";
+    const voice = msg({
+      content: "Review" + suffix,
+      metadata: { source: "plugin:kandev-plugin-voice" },
+    });
+    expect(extractUserHistory([msg({ content: "Review" }), voice])).toEqual(["Review"]);
+    expect(extractUserHistory([msg({ content: voice.content })])).toEqual([voice.content]);
+  });
+
   it("provides structured history entries for rich-editor recall", () => {
     expect(typeof (messageHistory as Record<string, unknown>).extractUserHistoryEntries).toBe(
       "function",

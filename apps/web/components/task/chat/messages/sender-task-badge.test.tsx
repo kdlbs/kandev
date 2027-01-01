@@ -86,7 +86,7 @@ function StoreCapture({
 
 describe("SenderTaskBadge", () => {
   it("uses the loaded sender session label instead of repeating the task title", () => {
-    renderBadge();
+    renderBadge({ modelName: "Astra" });
 
     const badge = screen.getByTestId(BADGE_TEST_ID);
     expect(badge.textContent?.trim()).toBe("Luna");

@@ -60,46 +60,40 @@ func TestClassifyKanbanFailure_OpenCodeGoEmptyBalance(t *testing.T) {
 	}
 }
 
-// OpenCode stderr diagnostics carry the model-provider ID ("opencode-go"),
-// not the agent ID the provider rules are keyed by. The Kanban classifier
-// must keep the agent ID so a usage-limit error is still quota_limited and
-// dynamic routing can advance past the exhausted candidate.
-func TestClassifyKanbanFailure_OpenCodeModelProviderIDKeepsAgentRules(t *testing.T) {
-	classified := classifyKanbanFailure(watcher.AgentEventData{
-		AgentID:      "opencode-acp",
-		ErrorMessage: "AI_APICallError: Weekly usage limit reached. Resets in 3 days.",
-		ProviderError: &streams.ProviderError{
-			Source:     streams.ProviderErrorSourceOpenCodeStderr,
-			ProviderID: "opencode-go",
-			ModelID:    "deepseek-v4-flash",
-			Message:    "AI_APICallError: Weekly usage limit reached. Resets in 3 days.",
-		},
-	})
-	if classified.Code != routingerr.CodeQuotaLimited || classified.Confidence != routingerr.ConfHigh {
-		t.Fatalf("classification = %+v, want high-confidence quota_limited", classified)
+// OpenCode stderr diagnostics may carry a model-provider ID with no rules or
+// an ID that belongs to another agent. The classifier must keep opencode-acp's
+// rules so usage-limit errors remain quota_limited and allow dynamic fallback.
+func TestClassifyKanbanFailure_OpenCodeProviderIdentityKeepsAgentRules(t *testing.T) {
+	const message = "AI_APICallError: Weekly usage limit reached. Resets in 3 days."
+	tests := []struct {
+		name       string
+		providerID string
+		modelID    string
+	}{
+		{name: "model provider ID has no rules", providerID: "opencode-go", modelID: "deepseek-v4-flash"},
+		{name: "provider ID belongs to another agent", providerID: "claude-acp"},
 	}
-	if !classified.FallbackAllowed {
-		t.Fatalf("quota_limited must allow dynamic fallback: %+v", classified)
-	}
-}
-
-func TestClassifyKanbanFailure_OpenCodeModelProviderCollisionKeepsAgentRules(t *testing.T) {
-	classified := classifyKanbanFailure(watcher.AgentEventData{
-		AgentID:      "opencode-acp",
-		ErrorMessage: "AI_APICallError: Weekly usage limit reached. Resets in 3 days.",
-		ProviderError: &streams.ProviderError{
-			Source:     streams.ProviderErrorSourceOpenCodeStderr,
-			ProviderID: "claude-acp",
-			Message:    "AI_APICallError: Weekly usage limit reached. Resets in 3 days.",
-		},
-	})
-	if classified == nil {
-		t.Fatal("classification = nil, want high-confidence quota_limited")
-	}
-	if classified.Code != routingerr.CodeQuotaLimited || classified.Confidence != routingerr.ConfHigh {
-		t.Fatalf("classification = %+v, want high-confidence quota_limited", classified)
-	}
-	if !classified.FallbackAllowed {
-		t.Fatalf("quota_limited must allow dynamic fallback: %+v", classified)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			classified := classifyKanbanFailure(watcher.AgentEventData{
+				AgentID:      "opencode-acp",
+				ErrorMessage: message,
+				ProviderError: &streams.ProviderError{
+					Source:     streams.ProviderErrorSourceOpenCodeStderr,
+					ProviderID: tt.providerID,
+					ModelID:    tt.modelID,
+					Message:    message,
+				},
+			})
+			if classified == nil {
+				t.Fatal("classification = nil, want high-confidence quota_limited")
+			}
+			if classified.Code != routingerr.CodeQuotaLimited || classified.Confidence != routingerr.ConfHigh {
+				t.Fatalf("classification = %+v, want high-confidence quota_limited", classified)
+			}
+			if !classified.FallbackAllowed {
+				t.Fatalf("quota_limited must allow dynamic fallback: %+v", classified)
+			}
+		})
 	}
 }

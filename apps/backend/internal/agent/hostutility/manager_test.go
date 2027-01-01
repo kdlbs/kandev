@@ -129,6 +129,15 @@ func (r profilePromptResolver) Resolve(context.Context, string) (*settingsmodels
 	return r.profile, nil
 }
 
+// terminalFlagAgent declares one CLI flag that only a terminal accepts.
+type terminalFlagAgent struct{ *installedInferenceAgent }
+
+func (terminalFlagAgent) PermissionSettings() map[string]agents.PermissionSetting {
+	return map[string]agents.PermissionSetting{
+		"terminal_approve": {Supported: true, CLIFlag: "--always-approve", PassthroughOnly: true},
+	}
+}
+
 func TestExecuteProfilePromptForwardsProviderGatewayAuth(t *testing.T) {
 	for _, empty := range []bool{false, true} {
 		t.Run(fmt.Sprint("empty_environment=", empty), func(t *testing.T) {
@@ -136,7 +145,7 @@ func TestExecuteProfilePromptForwardsProviderGatewayAuth(t *testing.T) {
 			reg := registry.NewRegistry(log)
 			const agentType = "codex-acp"
 			ia := &installedInferenceAgent{id: agentType}
-			require.NoError(t, reg.Register(ia))
+			require.NoError(t, reg.Register(terminalFlagAgent{ia}))
 
 			var received agentctlutil.PromptRequest
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -166,7 +175,8 @@ func TestExecuteProfilePromptForwardsProviderGatewayAuth(t *testing.T) {
 			mgr.SetProfileResolver(profilePromptResolver{profile: &settingsmodels.AgentProfile{
 				ID: "profile-1", AgentID: agentType, ProviderKind: settingsmodels.ProviderKindOpenAICompatible,
 				Model: "gateway-model", CommandPrefix: "independent-wrapper --",
-				EnvVars: []settingsmodels.ProfileEnvVar{{Key: "WRAPPER_SECRET", SecretID: "secret-id"}},
+				CLIFlags: []settingsmodels.CLIFlag{{Flag: "--kept", Enabled: true}, {Flag: "--always-approve", Enabled: true}},
+				EnvVars:  []settingsmodels.ProfileEnvVar{{Key: "WRAPPER_SECRET", SecretID: "secret-id"}},
 			}})
 			mgr.SetProfileEnvironmentResolver(func(_ context.Context, name string, values []settingsmodels.ProfileEnvVar) (map[string]string, error) {
 				require.Equal(t, agentType, name)
@@ -195,6 +205,7 @@ func TestExecuteProfilePromptForwardsProviderGatewayAuth(t *testing.T) {
 			}
 			require.Equal(t, []string{"independent-wrapper", "--"}, received.InferenceConfig.LaunchWrapper.Argv)
 			require.Empty(t, received.InferenceConfig.CommandPrefix)
+			require.Equal(t, []string{"--kept"}, received.InferenceConfig.CLIFlags)
 			require.Equal(t, "secret", received.InferenceConfig.Env["OPENAI_API_KEY"])
 			require.NotNil(t, received.InferenceConfig.ProviderGatewayAuth)
 			require.Equal(t, "gateway", received.InferenceConfig.ProviderGatewayAuth.MethodID)

@@ -550,7 +550,7 @@ func TestUpdateExecutorProfilePreservesOmittedAuthModeAcrossConcurrentSave(t *te
 
 	// A config-omitted update carries the previously read config in memory but
 	// must still not overwrite a concurrent explicit mode change.
-	stale.Config = map[string]string{"auth_mode": "managed", "cpus": "4"}
+	stale.Config = map[string]string{"auth_mode": "managed", "cpus": "4", "sprites_github_login": "old-user"}
 	stale.ConfigOmitted = true
 	stale.Name = "Renamed again"
 	if err := repo.UpdateExecutorProfileWithScriptIntent(ctx, &stale, models.ExecutorProfileScriptIntent{}); err != nil {
@@ -562,6 +562,9 @@ func TestUpdateExecutorProfilePreservesOmittedAuthModeAcrossConcurrentSave(t *te
 	}
 	if got.Config["auth_mode"] != "executor" {
 		t.Fatalf("omitted config update overwrote the concurrent auth_mode: %q", got.Config["auth_mode"])
+	}
+	if _, ok := got.Config["sprites_github_login"]; ok {
+		t.Fatal("omitted config restored disabled Sprite login")
 	}
 	if stale.Config["auth_mode"] != "executor" {
 		t.Fatalf("returned profile config = %q, want the committed executor choice", stale.Config["auth_mode"])

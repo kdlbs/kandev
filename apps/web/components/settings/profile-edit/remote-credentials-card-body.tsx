@@ -201,7 +201,7 @@ function RemoteCredentialsContent({
   );
 }
 
-function ProxyConflictNotice({ llmProxy }: { llmProxy?: LLMProxyCredentialsConfig }) {
+export function ProxyConflictNotice({ llmProxy }: { llmProxy?: LLMProxyCredentialsConfig }) {
   const { t } = useTranslation();
   if (!llmProxy?.conflict) return null;
   return (
@@ -234,7 +234,7 @@ function ProxyConflictNotice({ llmProxy }: { llmProxy?: LLMProxyCredentialsConfi
   );
 }
 
-function ProxyDiscoveryNotice({ llmProxy }: { llmProxy?: LLMProxyCredentialsConfig }) {
+export function ProxyDiscoveryNotice({ llmProxy }: { llmProxy?: LLMProxyCredentialsConfig }) {
   const { t } = useTranslation();
   const failed = llmProxy?.catalogState === "unavailable" || llmProxy?.catalogState === "failed";
   if (!failed) return null;
@@ -287,7 +287,7 @@ function AuthModeField({
   );
 }
 
-function ProxyInvalidNotice({ llmProxy }: { llmProxy?: LLMProxyCredentialsConfig }) {
+export function ProxyInvalidNotice({ llmProxy }: { llmProxy?: LLMProxyCredentialsConfig }) {
   const { t } = useTranslation();
   if (!llmProxy?.invalid) return null;
   return (
@@ -441,7 +441,7 @@ function AuthModeStatus({
   );
 }
 
-function authModeStatusMessage(
+export function authModeStatusMessage(
   value: AgentAuthMode | null,
   invalid: boolean,
   hintKey: string,
@@ -454,7 +454,7 @@ function authModeStatusMessage(
 }
 
 // Returns a catalog key: this runs at render, not module scope.
-function automaticHintKey(automaticMode: AgentAuthMode, managedIntent: boolean): string {
+export function automaticHintKey(automaticMode: AgentAuthMode, managedIntent: boolean): string {
   if (automaticMode === "executor") return "executors:authModeAutomaticExecutor";
   if (managedIntent) return "executors:authModeAutomaticManagedSelected";
   return "executors:authModeAutomaticManaged";
@@ -496,7 +496,7 @@ function NoTransferableCredentials() {
   );
 }
 
-function RemoteCredentialsLoading() {
+export function RemoteCredentialsLoading() {
   const { t } = useTranslation();
   return (
     <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -506,12 +506,12 @@ function RemoteCredentialsLoading() {
   );
 }
 
-type RemoteAgentSection = {
+export type RemoteAgentSection = {
   spec: RemoteAuthSpec;
   configBundles: AgentConfigBundle[];
 };
 
-function mergeAgentSections(
+export function mergeAgentSections(
   authSpecs: RemoteAuthSpec[],
   configBundles: AgentConfigBundle[],
   bindings: Record<string, unknown>,

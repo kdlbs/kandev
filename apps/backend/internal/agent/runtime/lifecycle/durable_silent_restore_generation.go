@@ -73,11 +73,18 @@ func awaitSilentRestoreGeneration(
 }
 
 func silentRestoreGenerationPending(execution *AgentExecution, current *models.HarnessSessionGeneration) bool {
-	return execution != nil && current != nil && execution.RequiredNativeConversationID != "" &&
-		execution.InterruptedSubmissionID != "" && execution.InterruptedStreamID != "" &&
-		execution.InterruptedHarnessGeneration > 0 && execution.InterruptedHarnessGeneration+1 == execution.DeliveryHarnessGeneration &&
-		current.SessionID == execution.SessionID && current.IncarnationID == execution.DeliveryIncarnationID &&
-		uint64(current.Generation) == execution.InterruptedHarnessGeneration && current.NativeSessionID == execution.RequiredNativeConversationID
+	if execution == nil || current == nil || execution.RequiredNativeConversationID == "" ||
+		execution.InterruptedHarnessGeneration == 0 ||
+		execution.InterruptedHarnessGeneration+1 != execution.DeliveryHarnessGeneration ||
+		current.SessionID != execution.SessionID || current.IncarnationID != execution.DeliveryIncarnationID ||
+		uint64(current.Generation) != execution.InterruptedHarnessGeneration ||
+		current.NativeSessionID != execution.RequiredNativeConversationID {
+		return false
+	}
+	if execution.RestartSynthesizedRestore {
+		return execution.InterruptedSubmissionID == "" && execution.InterruptedStreamID == ""
+	}
+	return execution.InterruptedSubmissionID != "" && execution.InterruptedStreamID != ""
 }
 
 func successorGenerationPending(execution *AgentExecution, current *models.HarnessSessionGeneration) bool {

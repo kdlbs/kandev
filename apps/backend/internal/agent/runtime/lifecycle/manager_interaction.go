@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/agent/agents"
@@ -17,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/activity"
 	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/agent/settings/cliflags"
 	"github.com/kandev/kandev/internal/agent/settings/profileconfig"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
@@ -32,6 +34,9 @@ const (
 	freshSessionModelStateWait      = 2 * time.Second
 	freshSessionModelStatePoll      = 10 * time.Millisecond
 	resetAgentContextRequestTimeout = 10 * time.Second
+	// sessionRemovedAgentStopTimeout leaves room for forced runtime teardown
+	// inside the interactive deletion budget.
+	sessionRemovedAgentStopTimeout = 5 * time.Second
 )
 
 var ErrSessionConfigurationModelChanged = errors.New("session model changed before configuration retry")
@@ -121,11 +126,106 @@ func (m *Manager) RegisterInitialPromptAdmissionCallbacks(
 	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
 	onDispatched, onFailure func(),
 ) error {
+	return m.registerInitialPromptAdmissionCallbacks(executionID, "", beforeAdmission, onDispatched, onFailure)
+}
+
+// RegisterInitialPromptAdmissionCallbacksForAttempt binds startup callbacks to the owning launch attempt.
+func (m *Manager) RegisterInitialPromptAdmissionCallbacksForAttempt(
+	executionID, attemptID string,
+	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
+	onDispatched, onFailure func(),
+) error {
+	if attemptID == "" {
+		return errors.New("initial prompt callback registration requires an attempt identity")
+	}
+	return m.registerInitialPromptAdmissionCallbacks(executionID, attemptID, beforeAdmission, onDispatched, onFailure)
+}
+
+func (m *Manager) registerInitialPromptAdmissionCallbacks(
+	executionID, attemptID string,
+	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
+	onDispatched, onFailure func(),
+) error {
 	execution, exists := m.executionStore.Get(executionID)
 	if !exists {
 		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
-	execution.setInitialPromptDispatchCallbacks(beforeAdmission, onDispatched, onFailure)
+	execution.initialPromptInputMu.Lock()
+	defer execution.initialPromptInputMu.Unlock()
+	input := execution.initialPromptInput.Load()
+	if attemptID != "" && (input == nil || input.attemptID != attemptID) {
+		return ErrInitialPromptInputSuperseded
+	}
+	if input != nil {
+		beforeAdmission = guardInitialPromptAdmission(execution, input, beforeAdmission)
+		onDispatched = retireInitialPromptInputOnDispatch(execution, input, onDispatched)
+		onFailure = notifyInitialPromptFailure(execution, input, onFailure)
+	}
+	execution.setInitialPromptDispatchCallbacksForInput(input, beforeAdmission, onDispatched, onFailure)
+	return nil
+}
+
+func guardInitialPromptAdmission(
+	execution *AgentExecution,
+	input *initialPromptInput,
+	admission func(context.Context, string, []v1.MessageAttachment) error,
+) func(context.Context, string, []v1.MessageAttachment) error {
+	return func(ctx context.Context, prompt string, attachments []v1.MessageAttachment) error {
+		if execution.initialPromptInput.Load() != input {
+			return ErrInitialPromptInputSuperseded
+		}
+		if admission == nil {
+			return nil
+		}
+		return admission(ctx, prompt, attachments)
+	}
+}
+
+func retireInitialPromptInputOnDispatch(execution *AgentExecution, input *initialPromptInput, dispatched func()) func() {
+	return func() {
+		if !execution.initialPromptInput.CompareAndSwap(input, nil) || dispatched == nil {
+			return
+		}
+		dispatched()
+	}
+}
+
+func notifyInitialPromptFailure(execution *AgentExecution, input *initialPromptInput, failed func()) func() {
+	return func() {
+		if execution.initialPromptInput.Load() != input || failed == nil {
+			return
+		}
+		failed()
+	}
+}
+
+// BindInitialPromptInput carries explicitly supplied attachments through a
+// retained runtime's startup without making them available to passive resume.
+func (m *Manager) BindInitialPromptInput(
+	ctx context.Context,
+	executionID, prompt string,
+	attachments []MessageAttachment,
+) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	execution, exists := m.executionStore.Get(executionID)
+	if !exists {
+		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
+	}
+	return execution.bindInitialPromptInput(uuid.NewString(), prompt, attachments)
+}
+
+// RegisterInitialPromptCompletionCallback installs a one-shot delivery
+// acceptance callback for the initial prompt sent during StartAgentProcess.
+// It fires on the first attributable work event, or after successful terminal
+// completion when the prompt produced no output or effects.
+func (m *Manager) RegisterInitialPromptCompletionCallback(executionID string, onCompleted func()) error {
+	execution, exists := m.executionStore.Get(executionID)
+	if !exists {
+		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
+	}
+	execution.setInitialPromptCompletionCallback(onCompleted)
 	return nil
 }
 
@@ -165,6 +265,9 @@ func (m *Manager) PromptAgentWithDispatchCallbackAndSubmissionID(
 	execution, exists := m.executionStore.Get(executionID)
 	if !exists {
 		return nil, fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
+	}
+	if err := m.ensureAgentStartedTurnResumed(ctx, execution); err != nil {
+		return nil, err
 	}
 	// A new prompt is an authenticated effect on the retained worker. Refuse it
 	// when the recorded runtime cannot satisfy the selection.
@@ -237,6 +340,9 @@ func (m *Manager) PromptAgentWithAdmissionCallbackAndSubmissionID(
 	if !exists {
 		return nil, fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
+	if err := m.ensureAgentStartedTurnResumed(ctx, execution); err != nil {
+		return nil, err
+	}
 	if err := m.requireExecutionSelectionCompatibility(ctx, execution); err != nil {
 		return nil, err
 	}
@@ -257,45 +363,6 @@ func (m *Manager) PromptAgentWithAdmissionCallbackAndSubmissionID(
 	result, err := m.sessionManager.SendPromptWithAdmissionCallbackAndSubmissionID(
 		ctx, execution, prompt, true, attachments, dispatchOnly, beforeAdmission, onDispatched, submissionID,
 	)
-	if err != nil || !dispatchOnly {
-		m.releaseActivity(key)
-		if err != nil {
-			m.setRuntimeInterest(execution.SessionID, false)
-		}
-	}
-	return result, err
-}
-
-// SteerAgentWithDispatchCallback delivers a steer: it hands the prompt into a
-// turn that is still generating rather than serializing behind it. It mirrors
-// PromptAgentWithDispatchCallback's activity accounting; only the underlying
-// session-manager call differs.
-func (m *Manager) SteerAgentWithDispatchCallback(ctx context.Context, executionID string, prompt string, attachments []v1.MessageAttachment, dispatchOnly bool, onDispatched func()) (*PromptResult, error) {
-	execution, exists := m.executionStore.Get(executionID)
-	if !exists {
-		return nil, fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
-	}
-	if err := m.requireExecutionSelectionCompatibility(ctx, execution); err != nil {
-		return nil, err
-	}
-	if err := m.runtimeReplacementRecoveryError(execution); err != nil {
-		return nil, err
-	}
-	lease, err := m.acquireActivity(ctx, activity.KindExecutionRunning)
-	if err != nil {
-		return nil, err
-	}
-	key := executionActivityKey(executionID)
-	m.trackActivity(key, lease)
-	m.setRuntimeInterest(execution.SessionID, true)
-	operationRelease, err := execution.acquireContextResetOperation(ctx)
-	if err != nil {
-		m.releaseActivity(key)
-		m.setRuntimeInterest(execution.SessionID, false)
-		return nil, err
-	}
-	defer operationRelease()
-	result, err := m.sessionManager.SendPromptSteerWithDispatchCallback(ctx, execution, prompt, true, attachments, dispatchOnly, onDispatched)
 	if err != nil || !dispatchOnly {
 		m.releaseActivity(key)
 		if err != nil {
@@ -329,7 +396,7 @@ func (m *Manager) CancelAgent(ctx context.Context, executionID string) error {
 	if !exists {
 		return fmt.Errorf("execution %q not found", executionID)
 	}
-	return m.cancelAgentExecution(ctx, execution)
+	return m.cancelAgentExecution(ctx, execution, 0)
 }
 
 // CancelAgentForPrompt cancels the execution that owns a previously captured
@@ -348,26 +415,36 @@ func (m *Manager) CancelAgentForPrompt(
 		}
 		return fmt.Errorf("session %q: %w", sessionID, err)
 	}
-	return m.cancelAgentExecution(ctx, execution)
+	return m.cancelAgentExecution(ctx, execution, generation)
 }
 
-func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExecution) error {
+// cancelAgentExecution interrupts the execution's current turn. A nonzero
+// promptGeneration limits a Stop before dispatch to that prompt.
+func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExecution, promptGeneration uint64) error {
 	executionID := execution.ID
 
-	// Hold this lease through escalation and durable submission settlement so a
-	// queued Stop cannot close the transport while cancellation still owns it.
+	if stopped, err := m.stopPromptHandover(ctx, execution, promptGeneration); stopped || err != nil {
+		return err
+	}
+
 	client, releaseClient := execution.AcquireAgentCtlClient()
-	defer releaseClient()
 	if client == nil {
 		return fmt.Errorf("execution %q has no agentctl client", executionID)
 	}
+	snapshot := m.captureCancelPromptSnapshot(execution)
+	if snapshot.agentStarted {
+		releaseClient()
+		return m.cancelAgentStartedExecution(ctx, execution, client, snapshot)
+	}
+	defer releaseClient()
 
+	// Hold this lease through escalation and durable submission settlement so a
+	// queued Stop cannot close the transport while cancellation still owns it.
 	m.logger.Info("cancelling agent turn",
 		zap.String("execution_id", executionID),
 		zap.String("task_id", execution.TaskID),
 		zap.String("session_id", execution.SessionID))
 
-	snapshot := m.captureCancelPromptSnapshot(execution)
 	cancelErr := client.Cancel(ctx)
 	streamDisconnected := errors.Is(cancelErr, agentctlclient.ErrAgentStreamNotConnected)
 	if cancelErr != nil &&
@@ -379,11 +456,25 @@ func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExec
 		return fmt.Errorf("failed to cancel agent: %w", cancelErr)
 	}
 
+	return m.settleCancelledPrompt(ctx, execution, client, snapshot, cancelErr)
+}
+
+// settleCancelledPrompt finishes a cancel that agentctl received, according to
+// the prompt that was in flight.
+func (m *Manager) settleCancelledPrompt(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctlclient.Client,
+	snapshot cancelPromptSnapshot,
+	cancelErr error,
+) error {
 	// Don't clear buffers or mark ready here.
 	// The agent will respond to the original prompt with StopReason=cancelled,
 	// which triggers handleCompleteEvent() to properly flush buffers and mark state.
 	// Clearing here would race with in-flight notifications and lose content.
 
+	streamDisconnected := errors.Is(cancelErr, agentctlclient.ErrAgentStreamNotConnected)
+	executionID := execution.ID
 	if snapshot.ownershipConflict {
 		return ErrPromptActivityNotOwned
 	}
@@ -400,18 +491,7 @@ func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExec
 		return nil
 	}
 	if snapshot.dispatchOnly {
-		immediate := streamDisconnected || errors.Is(cancelErr, agentctlclient.ErrTurnCancelNotAcknowledged)
-		if streamDisconnected {
-			m.logger.Warn("agent stream disconnected before cancel; escalating locally",
-				zap.String("execution_id", executionID),
-				zap.Error(cancelErr))
-		}
-		if errors.Is(cancelErr, agentctlclient.ErrTurnCancelNotAcknowledged) {
-			m.logger.Warn("agent cancel not acknowledged; escalating immediately",
-				zap.String("execution_id", executionID),
-				zap.Error(cancelErr))
-		}
-		return m.cancelDispatchOnlyPrompt(ctx, execution, snapshot, immediate, client)
+		return m.settleCancelledDispatch(ctx, execution, client, snapshot, cancelErr)
 	}
 
 	// Teardown may close the stream immediately before an explicit cancel (for
@@ -439,6 +519,60 @@ func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExec
 		zap.String("execution_id", executionID))
 
 	return m.waitForPromptFinishedAfterCancel(ctx, execution, snapshot, client)
+}
+
+func (m *Manager) settleCancelledDispatch(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctlclient.Client,
+	snapshot cancelPromptSnapshot,
+	cancelErr error,
+) error {
+	streamDisconnected := errors.Is(cancelErr, agentctlclient.ErrAgentStreamNotConnected)
+	executionID := execution.ID
+	immediate := streamDisconnected || errors.Is(cancelErr, agentctlclient.ErrTurnCancelNotAcknowledged)
+	if streamDisconnected {
+		m.logger.Warn("agent stream disconnected before cancel; escalating locally",
+			zap.String("execution_id", executionID),
+			zap.Error(cancelErr))
+	}
+	if errors.Is(cancelErr, agentctlclient.ErrTurnCancelNotAcknowledged) {
+		m.logger.Warn("agent cancel not acknowledged; escalating immediately",
+			zap.String("execution_id", executionID),
+			zap.Error(cancelErr))
+	}
+	return m.cancelDispatchOnlyPrompt(ctx, execution, snapshot, immediate, client)
+}
+
+func (m *Manager) cancelAgentStartedExecution(
+	ctx context.Context,
+	execution *AgentExecution,
+	originalClient *agentctlclient.Client,
+	snapshot cancelPromptSnapshot,
+) error {
+	if err := execution.remoteInstanceLifecycleMu.LockContext(ctx); err != nil {
+		return err
+	}
+	defer execution.remoteInstanceLifecycleMu.Unlock()
+	current := m.captureCancelPromptSnapshot(execution)
+	if snapshot.ownershipConflict || current.ownershipConflict ||
+		current.startupGeneration != snapshot.startupGeneration ||
+		current.startupAttemptID != snapshot.startupAttemptID ||
+		current.prompt.generation != snapshot.prompt.generation {
+		return ErrPromptActivityNotOwned
+	}
+	if m.agentStartedTurnEndConfirmed(execution, snapshot) {
+		return nil
+	}
+	currentClient, releaseCurrentClient := execution.AcquireAgentCtlClient()
+	if currentClient == nil {
+		return fmt.Errorf("execution %q has no agentctl client", execution.ID)
+	}
+	defer releaseCurrentClient()
+	if currentClient != originalClient {
+		return ErrPromptActivityNotOwned
+	}
+	return m.cancelAgentStartedTurn(ctx, execution, snapshot, currentClient)
 }
 
 // escalateStuckCancel unblocks a SendPrompt that is stuck waiting for a completion
@@ -625,6 +759,31 @@ func (m *Manager) SetSessionModeBySessionIDWithResult(
 		return SessionConfigurationResult{ConfigID: "mode", Requested: modeID}, fmt.Errorf("no agent running for session %q", sessionID)
 	}
 	return m.SetSessionModeWithResult(ctx, execution.ID, modeID)
+}
+
+// SetSessionTitleBySessionID forwards a local label to an existing capable
+// process. It never launches an agent.
+func (m *Manager) SetSessionTitleBySessionID(ctx context.Context, sessionID, title string) (string, error) {
+	execution, exists := m.executionStore.GetBySessionID(sessionID)
+	if !exists {
+		return "", fmt.Errorf("no agent running for session %q", sessionID)
+	}
+	if !execution.isSessionInitialized() {
+		return "", fmt.Errorf("execution %q session is not ready", execution.ID)
+	}
+	client, release, err := execution.acquireAgentCtlClientContext(ctx)
+	if err != nil {
+		return "", fmt.Errorf("execution %q is busy: %w", execution.ID, err)
+	}
+	defer release()
+	if client == nil {
+		return "", fmt.Errorf("execution %q has no agentctl client", execution.ID)
+	}
+	acpSessionID := execution.ACPSessionID()
+	if acpSessionID == "" {
+		return "", fmt.Errorf("execution %q session is not ready", execution.ID)
+	}
+	return client.SetSessionTitle(ctx, acpSessionID, title)
 }
 
 // ForkSessionBySessionID forks a completed provider turn in the live native
@@ -942,20 +1101,51 @@ func (m *Manager) reapplySessionModelAfterResetWithClientAndState(
 	modelState *CachedModelState,
 	newSessionID, modelID string,
 ) error {
+	_, err := m.reapplySessionModelAfterResetWithClientAndStateResult(
+		ctx, execution, client, modelState, newSessionID, modelID,
+	)
+	return err
+}
+
+func (m *Manager) reapplySessionModelAfterResetWithClientAndStateResult(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctlclient.Client,
+	modelState *CachedModelState,
+	newSessionID, modelID string,
+) (string, error) {
+	effectiveModel, _, err := m.reapplySessionModelAfterResetWithClientAndStateSelectionResult(
+		ctx, execution, client, modelState, newSessionID, modelID,
+	)
+	return effectiveModel, err
+}
+
+func (m *Manager) reapplySessionModelAfterResetWithClientAndStateSelectionResult(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctlclient.Client,
+	modelState *CachedModelState,
+	newSessionID, modelID string,
+) (string, startupModelSelection, error) {
+	selection := startupModelSelection{}
 	if client == nil || modelID == "" {
-		return nil
+		return "", selection, nil
 	}
 	policy := m.resolveStartModelPolicy(ctx, execution.AgentProfileID)
 	policy.Model = modelID
+	applier := &startupModelApplier{client: client}
+	selection.captureModelBeforeSelection(client, newSessionID)
 	decision, err := applyStartModelPolicy(
-		ctx, m.logger, client, modelState, policy,
+		ctx, m.logger, applier, modelState, policy,
 	)
+	selection.decision = decision
+	selection.configuration = applier.result
 	if err != nil {
 		m.logger.Warn("failed to re-apply session model after context reset",
 			zap.String("execution_id", execution.ID),
 			zap.String("model", modelID),
 			zap.Error(err))
-		return err
+		return "", selection, err
 	}
 	if decision.Warning && m.sessionManager != nil {
 		m.sessionManager.publishModelSelectionWarningEvent(execution, newSessionID, decision)
@@ -970,7 +1160,7 @@ func (m *Manager) reapplySessionModelAfterResetWithClientAndState(
 			zap.String("model", decision.EffectiveModel),
 			zap.Bool("using_fallback", decision.Outcome == ModelSelectionOutcomeExplicitFallback))
 	}
-	return nil
+	return decision.EffectiveModel, selection, nil
 }
 
 func cacheFreshSessionModelState(execution *AgentExecution) bool {
@@ -1007,6 +1197,28 @@ func sessionModelStateFromClient(client *agentctlclient.Client) (*CachedModelSta
 		return nil, false
 	}
 	return cached, true
+}
+
+// newestSessionModelState prefers the client's state over the event-driven cache
+// only when it is a later generation of the same native conversation. The caller
+// must already hold the client lease.
+func newestSessionModelState(execution *AgentExecution, client *agentctlclient.Client) *CachedModelState {
+	if execution == nil {
+		return nil
+	}
+	cached := execution.GetModelState()
+	if client == nil {
+		return cached
+	}
+	clientState := client.GetLastSessionModelState()
+	if clientState == nil || clientState.SessionID != execution.ACPSessionID() ||
+		clientState.SessionSettingsGeneration == 0 {
+		return cached
+	}
+	if cached != nil && clientState.SessionSettingsGeneration <= cached.SessionSettingsGeneration {
+		return cached
+	}
+	return cachedModelStateFromStream(clientState)
 }
 
 func waitForFreshSessionModelStateFromClient(
@@ -1088,9 +1300,10 @@ func freshSessionModelCatalogReady(state *CachedModelState) bool {
 func (m *Manager) captureSessionRuntimeConfigForReset(
 	ctx context.Context,
 	execution *AgentExecution,
+	client *agentctlclient.Client,
 ) models.SessionRuntimeConfig {
 	profileModel, profileMode, profileOptions := m.resolveProfileSessionConfig(ctx, execution.AgentProfileID)
-	modelState := execution.GetModelState()
+	modelState := newestSessionModelState(execution, client)
 	liveModel := profileModel
 	if modelState != nil && strings.TrimSpace(modelState.CurrentModelID) != "" {
 		liveModel = modelState.CurrentModelID
@@ -1118,7 +1331,7 @@ func (m *Manager) captureSessionRuntimeConfigForReset(
 	return models.SessionRuntimeConfig{
 		Model:         model,
 		Mode:          mode,
-		ConfigOptions: sanitizeRuntimeConfigOptionsWithCatalog(options, modelState),
+		ConfigOptions: sanitizeRuntimeConfigOptionsForReset(options, modelState),
 	}
 }
 
@@ -1152,10 +1365,25 @@ func sanitizeRuntimeConfigOptions(options map[string]string) map[string]string {
 }
 
 func sanitizeRuntimeConfigOptionsWithCatalog(options map[string]string, state *CachedModelState) map[string]string {
+	return sanitizeRuntimeConfigOptionsWithCatalogPolicy(options, state, false)
+}
+
+func sanitizeRuntimeConfigOptionsForReset(options map[string]string, state *CachedModelState) map[string]string {
+	return sanitizeRuntimeConfigOptionsWithCatalogPolicy(options, state, true)
+}
+
+func sanitizeRuntimeConfigOptionsWithCatalogPolicy(
+	options map[string]string,
+	state *CachedModelState,
+	preserveIncompleteOmissions bool,
+) map[string]string {
 	if options == nil {
 		return nil
 	}
 	catalog, catalogKnown := capturedRuntimeConfigOptionCatalog(state)
+	catalogComplete := state != nil && !state.ConfigOptionsDisplayOnly &&
+		(state.ConfigOptionsComplete || state.ConfigOptionsSettled &&
+			len(state.ConfigOptions) == 0 && len(state.VerifiedConfigOptionIDs) == 0)
 	cleaned := make(map[string]string, len(options))
 	for id, value := range options {
 		trimmedID := strings.TrimSpace(id)
@@ -1163,7 +1391,7 @@ func sanitizeRuntimeConfigOptionsWithCatalog(options map[string]string, state *C
 		if catalogKnown {
 			var ok bool
 			category, ok = catalog[trimmedID]
-			if !ok {
+			if !ok && (!preserveIncompleteOmissions || catalogComplete) {
 				continue
 			}
 		}
@@ -1223,7 +1451,10 @@ func (m *Manager) restoreSessionRuntimeConfigWithClient(ctx context.Context, exe
 	if client == nil {
 		return fmt.Errorf("cannot restore session runtime configuration without an agentctl client")
 	}
-	if err := m.reapplySessionModelAfterResetWithClient(ctx, execution, client, sessionID, config.Model); err != nil {
+	effectiveModel, selection, err := m.reapplySessionModelAfterResetWithClientAndStateSelectionResult(
+		ctx, execution, client, execution.GetModelState(), sessionID, config.Model,
+	)
+	if err != nil {
 		return fmt.Errorf("restore session runtime model: %w", err)
 	}
 	if execution.AgentID == acpcompat.PiAgentID {
@@ -1232,18 +1463,38 @@ func (m *Manager) restoreSessionRuntimeConfigWithClient(ctx context.Context, exe
 	if err := m.applySessionModeAfterResetWithClient(ctx, execution, client, sessionID, config.Mode); err != nil {
 		return fmt.Errorf("restore session runtime mode: %w", err)
 	}
-	options := sanitizeRuntimeConfigOptionsWithCatalog(config.ConfigOptions, execution.GetModelState())
+	catalog := restoreSessionRuntimeConfigCatalogAfterModelSelection(
+		ctx, execution, client, sessionID, effectiveModel, selection,
+	)
+	options := sanitizeRuntimeConfigOptionsForReset(config.ConfigOptions, catalog.filter)
+	reportableConfigOptions := unavailableLaunchSettingsCandidates(m.sessionWorkspaceInfo(ctx, execution))
+	var unavailableSettings []unavailableLaunchSetting
 	optionIDs := make([]string, 0, len(options))
 	for id := range options {
 		optionIDs = append(optionIDs, id)
 	}
 	sort.Strings(optionIDs)
 	for _, id := range optionIDs {
-		value := options[id]
+		value, _, unavailable, option := launchSettingAvailability(
+			execution.AgentID, catalog.typeEvidence, id, options[id],
+		)
+		if unavailable {
+			if savedValue, reportable := savedLaunchSettingValueForReport(reportableConfigOptions[id], options[id]); reportable {
+				unavailableSettings = append(unavailableSettings,
+					unavailableLaunchSettingFromOption(id, savedValue, option))
+			}
+			continue
+		}
 		err := client.SetConfigOption(ctx, id, value)
 		if err != nil {
 			return fmt.Errorf("restore session runtime option %q: %w", id, err)
 		}
+	}
+	if execution.sessionSettingsStartupPolicy() != SessionSettingsPolicyProviderRestored &&
+		unavailableLaunchSettingsAllowedForModel(selection.decision) {
+		m.sessionManager.publishUnavailableLaunchSettingsEvent(
+			execution, sessionID, mergeUnavailableLaunchSettings(unavailableSettings), catalog.typeEvidence,
+		)
 	}
 	return nil
 }
@@ -1292,7 +1543,7 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 	// Capture the complete effective session configuration before the reset. The
 	// fresh ACP session starts at provider defaults, so asynchronous events from
 	// it must not replace the task's pre-reset restoration intent.
-	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, execution)
+	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, execution, client)
 
 	// Resolve agent config and MCP servers for session reset
 	agentConfig, err := m.getAgentConfigForExecution(execution)
@@ -1373,7 +1624,7 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 
 	// Success — update execution state without restarting process
 	if err := m.executionStore.WithLock(executionID, func(exec *AgentExecution) {
-		exec.setACPSessionID(newSessionID)
+		exec.setCreatedACPSessionID(newSessionID)
 		exec.needsResumeContext = false
 		exec.resumeContextInjected = false
 
@@ -1483,6 +1734,21 @@ func (m *Manager) CancelAgentBySessionID(ctx context.Context, sessionID string) 
 	return m.CancelAgent(ctx, execution.ID)
 }
 
+// BlockBackgroundRequestsBySessionID applies a stop to the background subagents
+// of a session that has no foreground turn. It does not cancel the agent.
+func (m *Manager) BlockBackgroundRequestsBySessionID(ctx context.Context, sessionID string) error {
+	execution, exists := m.executionStore.GetBySessionID(sessionID)
+	if !exists || execution.PassthroughProcessID != "" {
+		return nil
+	}
+	client, release := execution.AcquireAgentCtlClient()
+	if client == nil {
+		return nil
+	}
+	defer release()
+	return client.BlockBackgroundRequests(ctx)
+}
+
 // StopAgent stops an agent execution
 func (m *Manager) StopAgent(ctx context.Context, executionID string, force bool) error {
 	return m.StopAgentWithReason(ctx, executionID, "", force)
@@ -1537,6 +1803,9 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		if handled, err := m.stopPersistedStandaloneExecution(ctx, executionID, reason, force, stopWatch); handled {
 			return err
 		}
+		if handled, err := m.stopPersistedDockerExecution(ctx, executionID, reason, force, stopWatch); handled {
+			return err
+		}
 		return m.missingExecutionStopError(ctx, executionID)
 	}
 	execution.cancelStartupRecovery()
@@ -1548,6 +1817,20 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		var cancelStop context.CancelFunc
 		stopCtx, cancelStop = kubernetesDurableContext(ctx)
 		defer cancelStop()
+	}
+	detach := reason == StopReasonBackendShutdown && (isRemoteRecoveryBackendShutdown(execution.RuntimeName) ||
+		m.agentSurvivalEnabled && execution.RuntimeName == executor.NameStandalone && !isPassthroughExecution(execution))
+	if detach {
+		stopWatch.advance(stopWaitPromptHandover)
+		done, cancelDispatch, release := execution.promptHandover.startDetach()
+		defer release()
+		if err := waitForPromptHandover(ctx, done); err != nil {
+			m.logger.Warn("prompt handover incomplete at backend shutdown", zap.String("execution_id", executionID), zap.Error(err))
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			cancelDispatch()
+		}
 	}
 	stopWatch.advance(stopWaitRemoteLock)
 	if err := execution.remoteInstanceLifecycleMu.LockContext(stopCtx); err != nil {
@@ -1583,7 +1866,7 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		return err
 	}
 	defer activityLease.Release()
-	if reason != StopReasonBackendShutdown && !preserveRuntime {
+	if shouldRevokeLLMProxyOnStop(reason, preserveRuntime) {
 		m.revokeLLMProxyBinding(stopCtx, execution)
 	}
 	// Keep the execution's running activity lease until backend teardown
@@ -1591,23 +1874,8 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 	// a potentially live runtime as idle. RemoveExecution releases the lease on
 	// the successful path.
 
-	// AC-EXECUTORS-SURVIVAL kill-path #4 (design 01 "Kill paths that must
-	// change together", design 02 "Shutdown"): a graceful backend shutdown
-	// must not terminate the instance when the capability is enabled. Every
-	// other stop reason, including force, keeps the terminating path below.
-	// The capability covers only the standalone (worktree/local) runtime --
-	// every other runtime's StopAllAgents call must still terminate normally
-	// even while the capability is globally enabled for the installation.
-	// A passthrough session is excluded too (AC-EXECUTORS-SURVIVAL-005.3,
-	// design 02 "Passthrough scope"): its agent runs on a terminal this
-	// backend process owns, so it dies with the backend regardless, and
-	// detaching would leave an executors_running row claiming a live agent
-	// with no agent.stopped published. See isPassthroughExecution.
-	if reason == StopReasonBackendShutdown && isRemoteRecoveryBackendShutdown(execution.RuntimeName) {
-		return m.detachAgentExecution(executionID, execution, stopWatch)
-	}
-	if m.agentSurvivalEnabled && reason == StopReasonBackendShutdown &&
-		execution.RuntimeName == executor.NameStandalone && !isPassthroughExecution(execution) {
+	if detach {
+		execution.promptHandover.seal()
 		return m.detachAgentExecution(executionID, execution, stopWatch)
 	}
 
@@ -1640,6 +1908,14 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		// available if the agentctl endpoint does not respond.
 		var cancelAgentctlStop context.CancelFunc
 		agentctlStopCtx, cancelAgentctlStop = context.WithTimeout(stopCtx, 5*time.Second)
+		defer cancelAgentctlStop()
+		stopAgentctlForce = false
+	}
+	if reason == StopReasonSessionRemoved {
+		// The agent gets a bounded chance to exit cleanly. The forced runtime
+		// teardown below still runs when agentctl does not respond.
+		var cancelAgentctlStop context.CancelFunc
+		agentctlStopCtx, cancelAgentctlStop = context.WithTimeout(stopCtx, sessionRemovedAgentStopTimeout)
 		defer cancelAgentctlStop()
 		stopAgentctlForce = false
 	}
@@ -1913,11 +2189,14 @@ func (m *Manager) restartAgentProcess(
 	ctx context.Context,
 	executionID string,
 	runtimeConfigOverride *models.SessionRuntimeConfig,
+	preserveNativeConversation ...bool,
 ) error {
 	execution, exists := m.executionStore.Get(executionID)
 	if !exists {
 		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
+	preserveNative := len(preserveNativeConversation) > 0 && preserveNativeConversation[0]
+	nativeSessionID := execution.ACPSessionID()
 
 	releaseAdmission, err := m.executionPolicy.Admit(executionPolicyType(execution))
 	if err != nil {
@@ -1939,6 +2218,11 @@ func (m *Manager) restartAgentProcess(
 	preparation, err := m.prepareAgentRestart(ctx, execution, runtimeConfigOverride)
 	if err != nil {
 		return err
+	}
+	preserveNative = preserveNative && preparation.profileInfo != nil &&
+		preparation.profileInfo.NativeSessionResume
+	if preserveNative && (nativeSessionID == "" || !execution.isSessionInitialized()) {
+		return fmt.Errorf("cannot resume interrupted conversation without native session identity")
 	}
 	if err := client.ValidateLaunchWrapper(ctx, preparation.commands.wrapper); err != nil {
 		return err
@@ -1977,11 +2261,18 @@ func (m *Manager) restartAgentProcess(
 	client.CloseWorkspaceStream()
 	releaseClient()
 
-	// 2. Stop the agent subprocess via agentctl (keeps agentctl server alive)
-	m.stopAgentProcessForRestart(ctx, execution)
+	// 2. Stop the agent subprocess for a fresh restart. Native-interrupt
+	// recovery already stopped it and only reopens the same provider process.
+	if !preserveNative {
+		m.stopAgentProcessForRestart(ctx, execution)
+	}
 
 	// 3. Reset execution state after the replacement command has been validated.
-	m.resetAgentRestartState(executionID, preparation)
+	if preserveNative {
+		m.resetAgentRestartStatePreservingNative(executionID, preparation)
+	} else {
+		m.resetAgentRestartState(executionID, preparation)
+	}
 
 	// 4. Wait for agentctl to be ready (it should still be running)
 	client, releaseClient = execution.AcquireAgentCtlClient()
@@ -2020,7 +2311,16 @@ func (m *Manager) restartAgentProcess(
 			zap.Error(err))
 	}
 
-	if err := m.initializeACPSessionForRestart(operation.context(ctx), execution, preparation.agentConfig, operation.servers); err != nil {
+	if preserveNative {
+		if err := m.resumeACPSessionAfterAgentStartedInterrupt(
+			operation.context(ctx), execution, preparation.agentConfig, operation.servers, nativeSessionID,
+		); err != nil {
+			m.updateExecutionError(executionID, "failed to resume interrupted agent conversation: "+err.Error())
+			return fmt.Errorf("failed to resume interrupted agent conversation: %w", err)
+		}
+	} else if err := m.initializeACPSessionForRestart(
+		operation.context(ctx), execution, preparation.agentConfig, operation.servers,
+	); err != nil {
 		m.updateExecutionError(executionID, "failed to initialize ACP session after restart: "+err.Error())
 		return fmt.Errorf("failed to initialize ACP session after restart: %w", err)
 	}
@@ -2037,15 +2337,35 @@ func (m *Manager) restartAgentProcess(
 		m.updateExecutionError(executionID, "failed to mark restarted agent ready: "+err.Error())
 		return fmt.Errorf("failed to mark restarted agent ready: %w", err)
 	}
-	m.eventPublisher.PublishAgentEvent(ctx, events.AgentBootReady, execution)
+	if !preserveNative {
+		m.eventPublisher.PublishAgentEvent(ctx, events.AgentBootReady, execution)
+	} else {
+		// Preserve-native replacement dispatches the prompt before the
+		// orchestrator can treat the new session as idle. Publish boot-ready
+		// asynchronously so an in-memory handler cannot re-acquire the
+		// session's cancellation guard while replacement dispatch owns it.
+		payload := newAgentEventPayload(execution)
+		if attemptID := ResumeAttemptIDFromContext(ctx); attemptID != "" {
+			payload.AttemptID = attemptID
+		}
+		go func() {
+			_ = m.eventPublisher.publishAgentEventPayload(context.Background(), events.AgentBootReady, payload)
+		}()
+	}
 	m.requestBackgroundSessionMCPReconfiguration(context.WithoutCancel(ctx), execution.SessionID)
 
-	m.logger.Info("agent process restarted with fresh context",
-		zap.String("execution_id", executionID),
-		zap.String("session_id", execution.SessionID),
-		zap.String("new_acp_session_id", execution.ACPSessionID()))
-
-	m.eventPublisher.PublishAgentEvent(ctx, events.AgentContextReset, execution)
+	if preserveNative {
+		m.logger.Info("agent process resumed interrupted native conversation",
+			zap.String("execution_id", executionID),
+			zap.String("session_id", execution.SessionID),
+			zap.String("native_session_id", execution.ACPSessionID()))
+	} else {
+		m.logger.Info("agent process restarted with fresh context",
+			zap.String("execution_id", executionID),
+			zap.String("session_id", execution.SessionID),
+			zap.String("new_acp_session_id", execution.ACPSessionID()))
+		m.eventPublisher.PublishAgentEvent(ctx, events.AgentContextReset, execution)
+	}
 	return nil
 }
 
@@ -2114,7 +2434,9 @@ func (m *Manager) prepareAgentRestart(
 	}
 	var runtimeConfig models.SessionRuntimeConfig
 	if runtimeConfigOverride == nil {
-		runtimeConfig = m.captureSessionRuntimeConfigForReset(ctx, execution)
+		client, releaseClient := execution.AcquireAgentCtlClient()
+		runtimeConfig = m.captureSessionRuntimeConfigForReset(ctx, execution, client)
+		releaseClient()
 	} else {
 		runtimeConfig = cloneSessionRuntimeConfig(*runtimeConfigOverride)
 	}
@@ -2172,6 +2494,35 @@ func (m *Manager) resetAgentRestartState(executionID string, preparation agentRe
 	})
 }
 
+func (m *Manager) resetAgentRestartStatePreservingNative(
+	executionID string,
+	preparation agentRestartPreparation,
+) {
+	commands := preparation.commands
+	_ = m.executionStore.WithLock(executionID, func(exec *AgentExecution) {
+		exec.Status = v1.AgentStatusStarting
+		exec.ErrorMessage = ""
+		exec.needsResumeContext = false
+		exec.resumeContextInjected = false
+		exec.SetModelState(nil)
+		exec.AgentCommand = commands.initial
+		exec.ContinueCommand = commands.continue_
+		exec.AgentArgs = commands.args
+		exec.ContinueArgs = commands.continueArgs
+		exec.LaunchWrapper = commands.wrapper
+		exec.OpenCodeRuntime = commands.openCodeRuntime
+		if preparation.copilotPluginArgsPrepared {
+			exec.setRuntimeEnvironment(preparation.runtimeEnvironment)
+		}
+		m.resetStreamingStateWithHistory(exec)
+		select {
+		case <-exec.promptDoneCh:
+		default:
+		}
+		exec.dispatchedPromptPending.Store(false)
+	})
+}
+
 // initializeACPSessionForRestart connects streams and creates a new ACP session without
 // sending an initial prompt. The caller (workflow processOnEnter) handles prompting separately.
 func (m *Manager) initializeACPSessionForRestart(
@@ -2184,14 +2535,8 @@ func (m *Manager) initializeACPSessionForRestart(
 	mcpStartupGeneration := execution.startupAttemptSnapshot()
 	// Connect WebSocket streams
 	if m.streamManager != nil {
-		updatesReady := make(chan struct{})
-		m.streamManager.ConnectAll(execution, updatesReady)
-
-		select {
-		case <-updatesReady:
-			m.logger.Debug("updates stream ready after restart")
-		case <-time.After(10 * time.Second):
-			return fmt.Errorf("timeout waiting for agent stream to connect after restart")
+		if err := m.streamManager.ConnectAllAndWait(ctx, execution); err != nil {
+			return err
 		}
 	}
 
@@ -2216,7 +2561,7 @@ func (m *Manager) initializeACPSessionForRestart(
 		return fmt.Errorf("ACP session initialization failed: %w", err)
 	}
 
-	execution.setACPSessionID(result.SessionID)
+	execution.setCreatedACPSessionID(result.SessionID)
 	if captured {
 		execution.withStartupAttempt(mcpStartupGeneration, func(string) {
 			m.recordAcceptedMCPSetupOperation(ctx, execution, setup, revision, result.AttachmentAttemptID)
@@ -3160,8 +3505,12 @@ func (m *Manager) markCompletedWithTurnIDAndAttempt(
 		}
 		return nil
 	}
-	m.eventPublisher.publishAgentEventWithTurnID(
-		WithResumeAttemptID(context.Background(), attemptID), eventType, execution, turnID,
+	var completedEventTime time.Time
+	if len(terminalEvents) > 0 && terminalEvents[0] != nil {
+		completedEventTime = terminalEvents[0].EventTime
+	}
+	m.eventPublisher.publishAgentEventWithTurnIDAndTime(
+		WithResumeAttemptID(context.Background(), attemptID), eventType, execution, turnID, completedEventTime,
 	)
 
 	return nil
@@ -3650,6 +3999,10 @@ func (m *Manager) stopAgentViaBackend(ctx context.Context, executionID string, e
 	if execution.RuntimeName == executor.NameStandalone {
 		client, release := execution.AcquireAgentCtlClient()
 		runtimeInstance.Client = client
+		if reason == stopReasonStaleExecutionCleanup && execution.AgentCommand == "" &&
+			ctx.Value(terminalResumeCleanupKey{}) == true {
+			runtimeInstance.resumeWorkspaceStop = &execution.resumeWorkspaceStop
+		}
 		release()
 	}
 	if execution.RuntimeName == executor.NameKubernetes {
@@ -3720,7 +4073,7 @@ func (m *Manager) buildFreshAgentCommand(ctx context.Context, execution *AgentEx
 		execution.ExecutionProfileID = profileInfo.ProfileID
 		execution.CopilotSelectedPlugins = append([]string{}, profileInfo.CopilotSelectedPlugins...)
 	}
-	return m.buildFreshAgentCommandWithProfile(ctx, execution, agentConfig, profileInfo)
+	return m.deriveAgentCommand(ctx, execution, agentConfig, profileInfo, replacementModel(execution, profileInfo))
 }
 
 func (m *Manager) buildFreshAgentCommandWithProfile(
@@ -3729,24 +4082,39 @@ func (m *Manager) buildFreshAgentCommandWithProfile(
 	agentConfig agents.Agent,
 	profileInfo *AgentProfileInfo,
 ) (agentCommands, error) {
-	model := ""
+	model := replacementModel(execution, profileInfo)
+	if agentConfig.ID() == agents.CopilotACPAgentID && profileInfo != nil {
+		if err := cliflags.ValidateFusion(profileInfo.CLIFlags, model, profileInfo.ConfigOptions, profileInfo.CLIPassthrough); err != nil {
+			return agentCommands{}, err
+		}
+	}
+	return m.deriveAgentCommand(ctx, execution, agentConfig, profileInfo, model)
+}
+
+func replacementModel(execution *AgentExecution, profile *AgentProfileInfo) string {
+	if override := execution.metadataString(MetadataKeyModelOverride); override != "" {
+		return override
+	}
+	if profile != nil {
+		return profile.Model
+	}
+	return ""
+}
+
+func (m *Manager) deriveAgentCommand(ctx context.Context, execution *AgentExecution, agentConfig agents.Agent, profileInfo *AgentProfileInfo, model string) (agentCommands, error) {
 	autoApprove := false
 	permissionValues := make(map[string]bool)
 	if profileInfo != nil {
-		model = profileInfo.Model
 		autoApprove = profileInfo.AutoApprove
 		permissionValues[agents.PermissionKeyAutoApprove] = profileInfo.AutoApprove
 		permissionValues["allow_indexing"] = profileInfo.AllowIndexing
 		permissionValues["dangerously_skip_permissions"] = profileInfo.DangerouslySkipPermissions
 	}
-	if override := execution.metadataString(MetadataKeyModelOverride); override != "" {
-		model = override
-	}
 
 	// Preserve the profile's cli_flags and command_prefix across restarts. A
 	// context reset that dropped the launcher prefix would relaunch a
 	// configured agent unwrapped.
-	cliFlagTokens, commandPrefixTokens, err := m.resolveProfileLaunchTokens(profileInfo, agentConfig.ID())
+	cliFlagTokens, commandPrefixTokens, err := m.profileCommandTokens(profileInfo, agentConfig.ID())
 	if err != nil {
 		return agentCommands{}, err
 	}

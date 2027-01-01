@@ -54,6 +54,15 @@ the finished case, replay or continuation can cost one extra model request.
 Kandev does not read Cursor's internal `turnEnded` log event. Other `details`
 values need their own verified capture before they gain recovery.
 
+### Dated exception
+
+**2026-12-25:** The user approved recognizing the derived, unconfirmed HTTP/2
+reset envelope without a captured ACP reply. Exact matching falls back to
+today's manual recovery if the shape is wrong; the prompt_error entry in the
+ACP debug log will confirm it on the next occurrence. This exception does not
+change the decision that other `details` values need a verified capture before
+gaining recovery.
+
 ## Alternatives Considered
 
 - Keep manual recovery: safe but leaves the reported interruption unrecovered.

@@ -11,6 +11,7 @@ import {
   expectPromptErrorRow,
   expectTurnErrorBadge,
   GENERIC_PROMPT_ERROR,
+  openPromptErrorDetails,
   originalPromptOccurrences,
   promptEventCount,
   waitForCodexPolicyWarningTurn,
@@ -65,10 +66,11 @@ test("generic prompt error keeps the runtime and accepts a follow-up prompt", as
     });
     const executionId = await waitForExecutionId(apiClient, fixture.taskId, fixture.sessionId);
 
-    await expectPromptErrorRow(session);
+    const row = await expectPromptErrorRow(session);
+    await openPromptErrorDetails(row);
     await expect(session.activeChat().getByTestId("chat-input-area")).toBeVisible();
     await expect(session.recoveryResumeButton()).toHaveCount(0);
-    await expect(session.recoveryFreshButton()).toHaveCount(0);
+    await session.expectRecoveryActionAbsent("recovery-fresh-button");
     await expect(session.activeChat().getByTestId("session-recovery-card")).toHaveCount(0);
     await expectTurnErrorBadge(session, fixture.taskTitle);
 
@@ -120,6 +122,8 @@ test("desktop: Dismiss and continue sends one manual continue and preserves the 
 
     await session.waitForDirectInput();
     const row = await expectPromptErrorRow(session, { continue: true });
+    await expect(row.getByTestId("turn-error-continue-button")).toHaveText("Continue");
+    await expect(row.getByTestId("turn-error-dismiss-button")).toHaveText("Dismiss");
     await expectTurnErrorBadge(session, fixture.taskTitle);
     const editor = await session.fillMessage("keep this unsent draft");
     await row.getByTestId("turn-error-continue-button").click();
@@ -140,7 +144,8 @@ test("desktop: Dismiss and continue sends one manual continue and preserves the 
 
     await testPage.reload();
     await session.waitForLoad();
-    await expectPromptErrorRow(session, { dismiss: false, continue: false });
+    const reloadedRow = await expectPromptErrorRow(session, { dismiss: false, continue: false });
+    await openPromptErrorDetails(reloadedRow);
     await expectNoTurnErrorBadge(session, fixture.taskTitle);
     const viewer = await testPage.context().newPage();
     try {
@@ -245,6 +250,7 @@ test("focus preserves the task badge and inline dismissal survives reload", asyn
     const reloaded = session.activeChat().getByTestId("session-recovery-action-message");
     await expect(reloaded).toBeVisible();
     await expect(reloaded.getByTestId("turn-error-dismiss-button")).toHaveCount(0);
+    await openPromptErrorDetails(reloaded);
     await expectNoTurnErrorBadge(session, fixture.taskTitle);
     const { messages } = await apiClient.listSessionMessages(fixture.sessionId);
     expect(messages.some((message) => message.content?.includes(GENERIC_PROMPT_ERROR))).toBe(true);
@@ -414,7 +420,7 @@ test("preview Chat continues the current error", async ({
 test.describe("narrow fine-pointer error controls", () => {
   test.use({ viewport: { width: 600, height: 900 } });
 
-  test("stacks Dismiss and continue with pseudo-localized labels and no overflow", async ({
+  test("keeps the quiet row controls touch-safe with pseudo-localized labels", async ({
     testPage,
     apiClient,
     backend,
@@ -431,19 +437,20 @@ test.describe("narrow fine-pointer error controls", () => {
       await waitForPromptError(apiClient, fixture.sessionId);
 
       const row = session.activeChat().getByTestId("session-recovery-action-message");
+      const toggle = row.getByTestId("turn-error-details-toggle");
       const continueButton = row.getByTestId("turn-error-continue-button");
       const dismissButton = row.getByTestId("turn-error-dismiss-button");
       await expect(continueButton).toBeVisible({ timeout: 30_000 });
       await expect(testPage.locator("html")).toHaveAttribute("lang", "pseudo");
-
-      const continueBox = await continueButton.boundingBox();
-      const dismissBox = await dismissButton.boundingBox();
-      expect(continueBox?.height ?? 0).toBeGreaterThanOrEqual(44);
-      expect(dismissBox?.height ?? 0).toBeGreaterThanOrEqual(44);
-      expect(continueBox?.y ?? 0).toBeLessThan(dismissBox?.y ?? 0);
-      expect(continueBox?.width ?? 0).toBeLessThanOrEqual(600);
+      for (const control of [toggle, continueButton, dismissButton]) {
+        const box = await control.boundingBox();
+        expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+        expect(box?.width ?? 0).toBeLessThanOrEqual(600);
+      }
       await assertNoDocumentHorizontalOverflow(testPage);
       expect((await continueButton.textContent())?.trim().length ?? 0).toBeGreaterThan(0);
+      await openPromptErrorDetails(row);
+      await assertNoDocumentHorizontalOverflow(testPage);
     } finally {
       await fixture.dispose();
     }

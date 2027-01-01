@@ -102,3 +102,28 @@ func waitForExclusiveDials(t *testing.T, dials *atomic.Int32, want int32) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+func TestUpdatesDialDeadlineIsIndependentOfReader(t *testing.T) {
+	client, dials := newExclusiveDialTestClient(t)
+	t.Cleanup(client.Close)
+	expired, finishExpired := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer finishExpired()
+	err := client.StreamUpdatesFromWithDialContext(
+		context.Background(), expired, func(AgentEvent) {}, nil, nil, 0, nil,
+	)
+	if !errors.Is(err, context.DeadlineExceeded) || client.HasAgentStream() {
+		t.Fatalf("expired dial returned %v, connected %t", err, client.HasAgentStream())
+	}
+	dial, finishDial := context.WithCancel(context.Background())
+	err = client.StreamUpdatesFromWithDialContext(
+		context.Background(), dial, func(AgentEvent) {}, nil, nil, 0, nil,
+	)
+	finishDial()
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForExclusiveDials(t, dials, 1)
+	if !client.HasAgentStream() {
+		t.Fatal("cancelling the finished dial disconnected the reader")
+	}
+}

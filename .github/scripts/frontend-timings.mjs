@@ -9,7 +9,7 @@ export const REPORT_SCHEMA = "kandev.frontend-timing-report/v1";
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 export const MAX_ENTRIES = 20_000;
 
-const PROJECTS = new Set(["node", "browser", "browser-locales"]);
+const PROJECTS = new Set(["node", "browser", "browser-english", "browser-locales"]);
 const SHA256 = /^[a-f0-9]{64}$/;
 const SOURCE_SHA = /^[a-f0-9]{40,64}$/i;
 const RUN_ID = /^[1-9][0-9]*$/;

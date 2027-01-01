@@ -41,6 +41,7 @@ describe("browser demo scenario", () => {
     });
     expect(demoPRFeedback.comments).toHaveLength(2);
     expect(demoPRFeedback.comments[1].in_reply_to).toBe(demoPRFeedback.comments[0].id);
+    expect(demoPRFeedback.comments[1].author_avatar).toBe("");
   });
 
   it("hydrates selectable task-creation profiles and runnable session environments", () => {

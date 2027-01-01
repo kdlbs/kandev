@@ -7,6 +7,7 @@ import {
   type KubernetesProfileConfigForm,
 } from "@/components/settings/kubernetes-config";
 import { getExecutorProfileRuntimeFlags } from "@/components/settings/profile-edit/serialize-executor-config";
+import { parseSpriteResources } from "@/components/settings/profile-edit/sprite-resources";
 import type { Executor, ExecutorProfile } from "@/lib/types/http";
 
 export function useProfileRuntimeFormState(executor: Executor, profile: ExecutorProfile) {
@@ -21,12 +22,17 @@ export function useProfileRuntimeFormState(executor: Executor, profile: Executor
     parseKubernetesProfileConfig(profile.config),
   );
 
+  const [spriteResources, setSpriteResources] = useState(() =>
+    parseSpriteResources(profile.config),
+  );
+
   const resetRuntime = useCallback(() => {
     setDockerfile(profile.config?.dockerfile ?? "");
     setImageTag(profile.config?.image_tag ?? "");
     setSshShell(profile.config?.ssh_shell ?? "");
     setSshReclaimTaskDir(isSSHReclaimEnabled(profile.config));
     setKubernetesProfile(parseKubernetesProfileConfig(profile.config));
+    setSpriteResources(parseSpriteResources(profile.config));
   }, [profile.config]);
 
   return {
@@ -40,6 +46,8 @@ export function useProfileRuntimeFormState(executor: Executor, profile: Executor
     setSshReclaimTaskDir,
     kubernetesProfile,
     setKubernetesProfile,
+    spriteResources,
+    setSpriteResources,
     isRemote: flags.isRemote,
     isDocker: flags.isDocker,
     isSprites: flags.isSprites,

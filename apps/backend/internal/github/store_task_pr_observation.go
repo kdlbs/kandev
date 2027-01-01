@@ -67,7 +67,7 @@ func prepareTaskPRObservation(observation *TaskPR) (*TaskPR, error) {
 	if tp.CreatedAt.IsZero() {
 		tp.CreatedAt = time.Now().UTC()
 	}
-	tp.UpdatedAt = time.Now().UTC()
+	tp.UpdatedAt = normalizeTaskPRUpdatedAt(time.Now())
 	tp.WorkflowAttentionJSON = marshalWorkflowAttention(tp.WorkflowAttention)
 	tp.CheckSummaryJSON = marshalCheckSummary(tp.CheckSummary)
 	return &tp, nil
@@ -124,7 +124,7 @@ func adoptTaskPRObservationForWatchTx(
 	if row == nil || row.DetachedAt != nil || row.Source != TaskPRSourceObservation {
 		return row, false, nil
 	}
-	now := time.Now().UTC()
+	now := normalizeTaskPRUpdatedAt(time.Now())
 	result, err := tx.ExecContext(ctx, tx.Rebind(`
 		UPDATE github_task_prs SET source = ?, updated_at = ?
 		WHERE id = ? AND source = ? AND detached_at IS NULL`),

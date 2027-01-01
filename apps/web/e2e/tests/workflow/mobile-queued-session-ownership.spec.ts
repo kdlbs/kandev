@@ -1,3 +1,4 @@
+import { openPhoneTaskContext, openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { SessionPage } from "../../pages/session-page";
@@ -48,7 +49,7 @@ test.describe("mobile: queued session ownership", () => {
         });
       }
 
-      await mobileLayout.getByTestId("mobile-task-picker-trigger").tap();
+      await openPhoneTaskSwitcher(testPage);
       const taskDrawer = testPage.getByRole("dialog", { name: "Tasks" });
       const taskRow = taskDrawer.getByTestId("sidebar-task-item").filter({
         hasText: scenario.taskTitle,
@@ -59,8 +60,8 @@ test.describe("mobile: queued session ownership", () => {
       await testPage.keyboard.press("Escape");
       await expect(taskDrawer).not.toBeVisible();
 
-      await mobileLayout.getByTestId("mobile-sessions-pill").tap();
-      const sessionPicker = testPage.getByRole("dialog", { name: "Sessions" });
+      await openPhoneTaskContext(testPage);
+      const sessionPicker = testPage.getByTestId("mobile-task-context-drawer");
       const sourceRow = sessionPicker.getByTestId(`mobile-session-row-${scenario.sourceSessionId}`);
       await expect(sourceRow).toBeVisible();
       await expect(

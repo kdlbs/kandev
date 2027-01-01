@@ -1,7 +1,9 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import { watchWs } from "../../helpers/causal-waits";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { SessionPage } from "../../pages/session-page";
+import { rememberSessionForEntry } from "../../helpers/session-entry";
 
 const SOURCE_NOTICE = "The next step couldn't start. Workspace attachment failed.";
 const BACKEND_FALLBACK = "Backend fallback: the replacement workspace was refused.";
@@ -45,6 +47,8 @@ test.describe("Workflow replacement attach failure", () => {
       },
     });
     await apiClient.setPrimarySession(source.session_id);
+    await rememberSessionForEntry(desktopTestPage, task.id, source.session_id);
+    await rememberSessionForEntry(testPage, task.id, source.session_id);
     await apiClient.seedSessionMessage(destination.session_id, {
       type: "status",
       content: REPLACEMENT_HISTORY,
@@ -120,7 +124,7 @@ test.describe("Workflow replacement attach failure", () => {
     await expect(desktopSession.activeChat().getByText(REPLACEMENT_HISTORY)).toBeVisible();
     await expect(desktopSession.activeChat().getByText(SOURCE_NOTICE)).toHaveCount(0);
 
-    await testPage.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(testPage);
     await testPage.getByTestId(`mobile-session-row-${destination.session_id}`).tap();
     await expect(session.activeChat()).toHaveAttribute("data-session-id", destination.session_id);
     await expect(session.activeChat().getByText(REPLACEMENT_HISTORY)).toBeVisible();

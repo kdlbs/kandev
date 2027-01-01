@@ -11,6 +11,10 @@ var ErrWIPLimitExceeded = errors.New("workflow step WIP limit exceeded")
 // ErrWorkflowStepNotFound reports that no workflow step row matched the supplied id.
 var ErrWorkflowStepNotFound = errors.New("workflow step not found")
 
+// ErrWorkflowStepIsSessionTarget reports that a step cannot be deleted while
+// another step in its workflow names it as the session target.
+var ErrWorkflowStepIsSessionTarget = errors.New("workflow step is a session target")
+
 // ErrWorkflowTemplateNotFound reports that no workflow template row matched the supplied id.
 var ErrWorkflowTemplateNotFound = errors.New("workflow template not found")
 

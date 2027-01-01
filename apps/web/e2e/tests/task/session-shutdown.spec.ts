@@ -53,6 +53,43 @@ async function openTabMenu(page: Page, sessionId: string, item: string): Promise
   await page.getByRole("menuitem", { name: item, exact: true }).click();
 }
 
+test("keeps the close button busy while deleting and retrying a tab", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const fixture = await seedSessionShutdownTask(apiClient, seedData);
+  const wire = await routeSessionShutdownWire(testPage);
+  const session = await openTaskSession(testPage, fixture.task.id, fixture.deletableId);
+  const close = session.sessionTabCloseButton(fixture.deletableId);
+  wire.failNext("session.delete", {
+    code: "SESSION_SHUTDOWN_UNCONFIRMED",
+    message: "Could not confirm session shutdown",
+    details: { kind: "shutdown_unconfirmed", session_id: fixture.deletableId },
+  });
+  await close.click();
+  await testPage.getByTestId("session-delete-confirm").click();
+  const toast = testPage.getByTestId("toast-message");
+  await expect(toast).toHaveCount(1);
+  await expect(close).toBeEnabled();
+  await expect(close).toHaveAttribute("aria-busy", "false");
+  await expect(testPage.getByTestId("session-delete-confirm-popover")).toHaveCount(0);
+  await expect(toast.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await waitForFiniteAnimations(toast);
+  await testPage.screenshot({ path: test.info().outputPath("desktop-delete-failed.png") });
+  wire.holdNext("session.delete");
+  const held = wire.waitForHeld();
+  await toast.getByRole("button", { name: "Retry", exact: true }).click();
+  await held;
+  await expect(close).toBeDisabled();
+  await expect(close.getByRole("status")).toBeVisible();
+  await expect(toast).toHaveCount(0);
+  wire.releaseHeld();
+  await expect(close).toHaveCount(0);
+  await expect(session.sessionTabBySessionId(fixture.deletableId)).toHaveCount(0);
+  expect(wire.requestCount("session.delete")).toBe(2);
+});
+
 test("completes a slow stop then delete once with reload readback", async ({
   testPage,
   apiClient,
@@ -100,6 +137,10 @@ test("completes a slow stop then delete once with reload readback", async ({
   await session.waitForLoad();
   await expect(session.activeChat()).toHaveAttribute("data-session-id", fixture.deletableId);
 
+  const close = session.sessionTabCloseButton(fixture.deletableId);
+  const target = session.sessionTabBySessionId(fixture.deletableId);
+  await expect(close).toHaveAccessibleName("Delete session");
+  const width = await target.evaluate((el) => el.clientWidth);
   wire.holdNext("session.delete");
   const deleteHeld = wire.waitForHeld();
   await openTabMenu(testPage, fixture.deletableId, "Delete");
@@ -110,7 +151,11 @@ test("completes a slow stop then delete once with reload readback", async ({
   const deleteToast = testPage
     .getByTestId("toast-message")
     .filter({ hasText: "Deleting session..." });
-  await expect(deleteToast).toBeVisible();
+  await expect(close).toBeDisabled();
+  await expect(close).toHaveAttribute("aria-busy", "true");
+  await expect(close.getByRole("status")).toBeVisible();
+  expect(await target.evaluate((el) => el.clientWidth)).toBe(width);
+  await expect(deleteToast).toHaveCount(0);
   await expect(
     testPage.getByTestId(`session-shutdown-feedback-${fixture.deletableId}`),
   ).toHaveCount(0);
@@ -119,6 +164,13 @@ test("completes a slow stop then delete once with reload readback", async ({
     path: test.info().outputPath("desktop-slow-delete-pending.png"),
   });
 
+  await session.sessionTabBySessionId(fixture.survivorId).click();
+  await expect(session.activeChat()).toHaveAttribute("data-session-id", fixture.survivorId);
+  await expect(close).toHaveCSS("opacity", "1");
+  await expect(close.getByRole("status")).toBeVisible();
+  await testPage.screenshot({ path: test.info().outputPath("desktop-background-delete.png") });
+  await target.click();
+  await expect(session.activeChat()).toHaveAttribute("data-session-id", fixture.deletableId);
   wire.releaseHeld();
   await expect(deleteToast).toHaveCount(0);
   await expect(testPage.getByTestId("toast-message")).toHaveCount(0);
@@ -310,7 +362,7 @@ test("reconciles a lost delete reply once and selects the surviving session", as
   expect(wire.requestCount("session.delete")).toBe(1);
   await testPage.screenshot({ path: test.info().outputPath("desktop-lost-delete-reconciled.png") });
 
-  await testPage.goto(`/t/${fixture.task.id}`);
+  await testPage.goto(`/t/${fixture.task.id}?sessionId=${promoted!.id}`);
   await session.waitForLoad();
   await expect(session.sessionTabBySessionId(fixture.deletableId)).toHaveCount(0);
   await expect(session.activeChat()).toHaveAttribute("data-session-id", promoted!.id);

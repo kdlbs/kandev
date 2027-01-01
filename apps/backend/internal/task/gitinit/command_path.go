@@ -4,6 +4,7 @@ package gitinit
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -24,6 +25,11 @@ func CommitCommandContext(ctx context.Context, targetPath string, _ *os.File, ar
 	command.Dir = targetPath
 	command.Env = withIsolatedCommitEnvironment(os.Environ())
 	return command, nil
+}
+
+// InDirectory is unavailable without inherited directory descriptors.
+func InDirectory(context.Context, *exec.Cmd, *os.File) (*exec.Cmd, error) {
+	return nil, errors.New("running Git in an inherited directory is unsupported on this platform")
 }
 
 func runInheritedDirectory(string, []string) int {

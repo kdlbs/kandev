@@ -18,6 +18,13 @@ func (s *Server) deliveryProtocolGuard() gin.HandlerFunc {
 			c.AbortWithStatusJSON(http.StatusConflict, gin.H{"code": "INCOMPATIBLE_DELIVERY_VERSION", "supported_version": journal.CurrentProtocolVersion})
 			return
 		}
+		if s.cfg.RichOutputPublication && c.GetHeader(journal.RichOutputProjectionHeader) != journal.RichOutputProjectionVersion {
+			c.AbortWithStatusJSON(http.StatusConflict, gin.H{
+				"code":              "INCOMPATIBLE_RICH_OUTPUT_PROJECTION",
+				"supported_version": journal.RichOutputProjectionVersion,
+			})
+			return
+		}
 		c.Next()
 	}
 }

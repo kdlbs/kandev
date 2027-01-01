@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { dwell, watchWs } from "../../helpers/causal-waits";
 import { waitForFiniteAnimations } from "../../helpers/animations";
@@ -172,7 +173,7 @@ test.describe("New session Advanced settings", () => {
   }) => {
     const { session } = await seedAdvancedSession(testPage, apiClient, seedData);
     await testPage.setViewportSize({ width: 767, height: 900 });
-    await testPage.getByTestId("mobile-sessions-pill").click();
+    await openPhoneTaskContext(testPage, "click");
     await testPage.getByTestId("mobile-launch-session").click();
     const controls = session.newSessionDialogPage;
     await controls.advancedTrigger().click();

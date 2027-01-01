@@ -192,6 +192,8 @@ func (e *Executor) resolveSessionMCPProfile(ctx context.Context, taskID string, 
 // written between tool calls.
 const claudeACPAgentID = "claude-acp"
 
+const agentProcessStartupTimeout = 5 * time.Minute
+
 // reconcilePostMessageCapability offers post_message_kandev exactly when the
 // session's current agent is Claude ACP and the profile can ask operator
 // questions. A profile prepared for a different agent is corrected here.
@@ -291,7 +293,19 @@ func (e *Executor) resolveTaskSessionMCPProfile(ctx context.Context, taskID stri
 	if allowTitleTool && surface == mcpprofile.SurfaceKanbanTask && models.IsAgentTitleOwner(task.Metadata, session.ID) {
 		capabilities = append(capabilities, mcpprofile.CapabilityTaskTitle)
 	}
-	return e.withTaskCapabilities(mcpprofile.New(surface, capabilities, nil)), nil
+	profile := mcpprofile.New(surface, capabilities, nil)
+	setupCapabilityTask := task.Origin == models.TaskOriginEnvironmentSetup ||
+		(surface == mcpprofile.SurfaceKanbanTask && !task.IsEphemeral && session != nil && !session.IsPassthrough)
+	if setupCapabilityTask && session != nil && !session.IsPassthrough && e.environmentSetupReader != nil {
+		authorized, authErr := e.environmentSetupReader.EnvironmentSetupSessionAuthorized(ctx, task.ID, session.ID)
+		if authErr != nil {
+			return mcpprofile.Context{}, authErr
+		}
+		if authorized {
+			profile = profile.WithCapability(mcpprofile.CapabilityEnvironmentSetup)
+		}
+	}
+	return e.withTaskCapabilities(profile), nil
 }
 
 // ResolveTaskSessionMCPProfile returns the backend-owned MCP profile that will
@@ -414,7 +428,7 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 			startParent = ctx
 			updateCtx = ctx
 		}
-		startCtx, cancel := context.WithTimeout(startParent, 5*time.Minute)
+		startCtx, cancel := context.WithTimeout(startParent, agentProcessStartupTimeout)
 		defer cancel()
 
 		if observationSite != "" {
@@ -444,9 +458,7 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 					zap.String("session_id", sessionID),
 					zap.String("agent_execution_id", agentExecutionID),
 					zap.Error(err))
-				if e.onAgentProcessStartFailed != nil {
-					e.onAgentProcessStartFailed(cleanupCtx, taskID, sessionID, agentExecutionID, err)
-				}
+				e.notifyAgentProcessStartFailed(cleanupCtx, taskID, sessionID, agentExecutionID, err)
 				return
 			}
 			if isNativeRestoreStartupContext(ctx) {
@@ -461,10 +473,10 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 				// release any launch-side claim without publishing FAILED.
 				cleanupCtx := context.WithoutCancel(ctx)
 				attemptOwned := e.stopFailedStartExecutionIfCurrentAttempt(
-					cleanupCtx, taskID, sessionID, agentExecutionID, startAttemptID, "cancelled resume startup",
+					cleanupCtx, taskID, sessionID, agentExecutionID, startAttemptID, lifecycle.StopReasonCancelledResume,
 				)
-				if attemptOwned && e.onAgentProcessStartFailed != nil {
-					e.onAgentProcessStartFailed(cleanupCtx, taskID, sessionID, agentExecutionID, err)
+				if attemptOwned {
+					e.notifyAgentProcessStartFailed(cleanupCtx, taskID, sessionID, agentExecutionID, err)
 				}
 				return
 			}
@@ -476,8 +488,8 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 				updateCtx, taskID, sessionID, agentExecutionID, err,
 				escalateTaskOnFailure, fromResume, startAttemptID,
 			)
-			if attemptOwned && e.onAgentProcessStartFailed != nil {
-				e.onAgentProcessStartFailed(updateCtx, taskID, sessionID, agentExecutionID, err)
+			if attemptOwned {
+				e.notifyAgentProcessStartFailed(updateCtx, taskID, sessionID, agentExecutionID, err)
 			}
 			return
 		}
@@ -494,9 +506,7 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 		if isCancellableResumeContext(ctx) && ctx.Err() != nil {
 			startupErr = ctx.Err()
 			if e.isReattachedExistingStartup(agentExecutionID) {
-				if e.onAgentProcessStartFailed != nil {
-					e.onAgentProcessStartFailed(context.WithoutCancel(ctx), taskID, sessionID, agentExecutionID, context.Canceled)
-				}
+				e.notifyAgentProcessStartFailed(context.WithoutCancel(ctx), taskID, sessionID, agentExecutionID, context.Canceled)
 				return
 			}
 			if isNativeRestoreStartupContext(ctx) {
@@ -506,18 +516,16 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 			// not run the resume success callback or restore task/session state.
 			// Teardown is exact-execution scoped so a retry cannot be stopped.
 			attemptOwned := e.stopFailedStartExecutionIfCurrentAttempt(
-				context.WithoutCancel(ctx), taskID, sessionID, agentExecutionID, startAttemptID, "cancelled resume startup",
+				context.WithoutCancel(ctx), taskID, sessionID, agentExecutionID, startAttemptID, lifecycle.StopReasonCancelledResume,
 			)
-			if attemptOwned && e.onAgentProcessStartFailed != nil {
-				e.onAgentProcessStartFailed(context.WithoutCancel(ctx), taskID, sessionID, agentExecutionID, context.Canceled)
+			if attemptOwned {
+				e.notifyAgentProcessStartFailed(context.WithoutCancel(ctx), taskID, sessionID, agentExecutionID, context.Canceled)
 			}
 			return
 		}
 
 		onSuccess(updateCtx)
-		if e.onAgentProcessStarted != nil {
-			e.onAgentProcessStarted(updateCtx, taskID, sessionID, agentExecutionID)
-		}
+		e.notifyAgentProcessStarted(updateCtx, taskID, sessionID, agentExecutionID)
 	}()
 	return result
 }
@@ -1780,14 +1788,33 @@ func (e *Executor) prepareSession(ctx context.Context, task *v1.Task, agentProfi
 	return "", models.ErrTaskRunnerChanged
 }
 
+// workspaceOnlySetupTask reports whether the task is a server-owned setup or
+// check task whose workspace can be prepared without an agent profile.
+func (e *Executor) workspaceOnlySetupTask(ctx context.Context, taskID string) (bool, error) {
+	stored, err := e.repo.GetTask(ctx, taskID)
+	if err != nil {
+		if errors.Is(err, repoerrors.ErrTaskNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	return stored != nil && models.IsEnvironmentSetupOrigin(stored.Origin), nil
+}
+
 //nolint:cyclop,funlen,gocognit // Session construction keeps its existing validation sequence in one transaction boundary.
 func (e *Executor) prepareSessionAttempt(ctx context.Context, task *v1.Task, agentProfileID string, executorID string, executorProfileID string, workflowStepID string, bindWorkspace bool, taskEnvironmentID string, workflowRoute *models.WorkflowSessionRoute, seed *models.PreparedSessionSeed) (string, error) {
 	if err := e.admitWorktreeRecovery(ctx, task.ID); err != nil {
 		return "", err
 	}
 	if agentProfileID == "" {
-		e.logger.Error("task has no agent_profile_id configured", zap.String("task_id", task.ID))
-		return "", ErrNoAgentProfileID
+		workspaceOnly, originErr := e.workspaceOnlySetupTask(ctx, task.ID)
+		if originErr != nil {
+			return "", originErr
+		}
+		if !workspaceOnly {
+			e.logger.Error("task has no agent_profile_id configured", zap.String("task_id", task.ID))
+			return "", ErrNoAgentProfileID
+		}
 	}
 	if err := seed.Validate(); err != nil {
 		return "", fmt.Errorf("validate prepared session seed: %w", err)
@@ -1795,6 +1822,7 @@ func (e *Executor) prepareSessionAttempt(ctx context.Context, task *v1.Task, age
 
 	metadata := cloneMetadata(task.Metadata)
 	delete(metadata, models.SessionMetaKeyWorkflowReplacement)
+	delete(metadata, models.SessionMetaKeyAdHoc)
 	metadata = seed.ApplyToMetadata(metadata)
 	if workflowStepID != "" {
 		if metadata == nil {
@@ -1840,7 +1868,7 @@ func (e *Executor) prepareSessionAttempt(ctx context.Context, task *v1.Task, age
 			zap.String("task_id", task.ID), zap.Error(err))
 		return "", fmt.Errorf("list task sessions: %w", err)
 	}
-	isTaskInitialSession := len(existingSessions) == 0
+	isTaskInitialSession := (seed == nil || !seed.AdHoc) && !models.HasWorkflowSession(existingSessions)
 	hasPrimary := false
 	for _, s := range existingSessions {
 		if s.IsPrimary {
@@ -2257,6 +2285,15 @@ func (e *Executor) LaunchPreparedSession(ctx context.Context, task *v1.Task, ses
 	return e.launchPreparedSession(ctx, task, sessionID, opts)
 }
 
+func (e *Executor) beginRepositoryPreparation(ctx context.Context, taskID, sessionID string) (context.Context, func(error)) {
+	if manager, ok := e.agentManager.(interface {
+		BeginRepositoryPreparation(context.Context, string, string) (context.Context, func(error))
+	}); ok {
+		return manager.BeginRepositoryPreparation(ctx, taskID, sessionID)
+	}
+	return ctx, func(error) {}
+}
+
 //nolint:cyclop,funlen,gocognit,maintidx // Session launch keeps its validation sequence in one function.
 func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, sessionID string, opts LaunchOptions) (*TaskExecution, error) {
 	agentProfileID := opts.AgentProfileID
@@ -2282,7 +2319,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 	defer sessionLock.Unlock()
 
 	sessionOwned := false
-	execution, err := func() (*TaskExecution, error) {
+	execution, err := func() (_ *TaskExecution, launchErr error) {
 		// Re-fetch the session under the lock so the fast-path check below sees
 		// any AgentExecutionID the previous holder just persisted. Without the
 		// re-fetch we'd hold a stale snapshot and run a second full launch.
@@ -2396,6 +2433,9 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		// Inject session handover context if there are previous sessions for this task.
 		prompt = e.injectHandoverIfNeeded(ctx, task.ID, sessionID, prompt)
 
+		var finishPreparation func(error)
+		ctx, finishPreparation = e.beginRepositoryPreparation(ctx, task.ID, sessionID)
+		defer func() { finishPreparation(launchErr) }()
 		allRepos, err := e.resolveAllRepoInfoForSession(ctx, task.ID, sessionID)
 		if err != nil {
 			return nil, err
@@ -2484,6 +2524,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		if execCfg.ExecutorID != "" {
 			session.ExecutorID = execCfg.ExecutorID
 		}
+		req.scratchCLIExecutorID = session.ExecutorID
 		req.OfficeAgentProfileID = opts.OfficeAgentProfileID
 		req.TurnID = opts.TurnID
 		req.InitialDeliverySubmissionID = opts.DeliverySubmissionID
@@ -2494,12 +2535,6 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		req.StartAgent = startAgent
 		mergeEnv(req, opts.Env)
 		req.AdditionalSkillSlugs = append([]string(nil), opts.AdditionalSkillSlugs...)
-		if opts.RouteOverride != nil {
-			req.RouteOverride = opts.RouteOverride
-			if opts.RouteOverride.ExecutionProfileID == "" {
-				mergeEnv(req, opts.RouteOverride.Env)
-			}
-		}
 		profileEnvVars, profileResolved := e.resolveHostGitHubBridgeProfileEnv(ctx, agentProfileID, execCfg.ProfileEnvVars)
 		if err := e.configureGitCredentialBrokerForRepositoriesWithProfileEnvAndBridge(
 			ctx, req, allRepos, profileEnvVars, profileResolved,
@@ -2577,6 +2612,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 
 		// Check for an existing task environment to reuse worktree, container, or sandbox.
 		e.reuseExistingEnvironment(launchCtx, req, existingEnv)
+		req.TaskEnvironmentProvisioned = existingEnv == nil
 
 		e.logger.Info("launching agent for prepared session",
 			zap.String("task_id", task.ID),
@@ -2600,7 +2636,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 			result, existingErr := e.startAgentOnExistingWorkspaceWithRequest(
 				launchCtx, task, session, prompt, startAgent, opts.McpMode, req,
 				opts.OnExecutionAdmitted, opts.OnStartAttemptClaimed, opts.BeforeInitialPromptDispatch,
-				opts.OnInitialPromptAccepted, opts.OnInitialPromptFailed,
+				opts.OnInitialPromptAccepted, opts.OnInitialPromptCompleted, opts.OnInitialPromptFailed,
 				opts.RefuseIfAgentRunning, expectedStartState, opts.TurnID,
 			)
 			switch {
@@ -2670,7 +2706,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		if startAgent && (prompt != "" || len(opts.Attachments) > 0) {
 			if err := e.registerInitialPromptCallbacks(
 				resp.AgentExecutionID, opts.BeforeInitialPromptDispatch,
-				opts.OnInitialPromptAccepted, opts.OnInitialPromptFailed,
+				opts.OnInitialPromptAccepted, opts.OnInitialPromptCompleted, opts.OnInitialPromptFailed,
 			); err != nil {
 				e.cleanupUnstartedExecutionAfterPersistError(launchCtx, sessionID, resp.AgentExecutionID, err)
 				return nil, fmt.Errorf("register initial prompt dispatch callbacks: %w", err)
@@ -2737,7 +2773,7 @@ func (e *Executor) refreshRetriedSessionOrder(
 	if err != nil {
 		return wasPrimary, fmt.Errorf("list task sessions before workspace retry: %w", err)
 	}
-	if len(sessions) > 0 {
+	if session.IsAdHoc() || models.HasWorkflowSession(sessions) {
 		delete(session.Metadata, models.SessionMetaKeyOrigin)
 		delete(session.Metadata, models.SessionMetaKeyStartingConfigSeed)
 		if appliedInitialRuntimeConfig {
@@ -2928,7 +2964,7 @@ func (e *Executor) handleLaunchFailure(
 		e.logger.Warn("failed to mark task as failed after launch error",
 			zap.String("task_id", taskID),
 			zap.Error(updateErr))
-	} else if startAgent && e.onLaunchFailureRecorded != nil {
+	} else if startAgent && e.onLaunchFailureRecorded != nil && !inStartupRecoveryRound(ctx) {
 		// A task that was already FAILED still passes its recorded failure to
 		// the retry scheduler, which applies the existing retry budget.
 		e.onLaunchFailureRecorded(failCtx, taskID, sessionID, safeErr, failureStamp)
@@ -3035,7 +3071,7 @@ func (e *Executor) transitionLaunchFailure(
 	// A retryable recovery-guard refusal defers the launch; it is not a
 	// terminal failure of the session or task. The guard releases on its own
 	// once reconciliation resolves, so leave all retained state intact.
-	if agentruntime.IsRetryableSessionRecoveryGuardError(launchErr) {
+	if agentruntime.IsRetryableSessionRecoveryGuardError(launchErr) || RetriesDamagedJournal(failCtx, launchErr) {
 		return false, "", routingerr.SanitizeError(launchErr)
 	}
 	if launchSession, ok := WorkflowLaunchFailureOwnershipFromContext(failCtx); ok && launchSession.ID == sessionID {
@@ -3385,6 +3421,18 @@ func (e *Executor) buildLaunchAgentRequest(ctx context.Context, task *v1.Task, s
 		req.ExecutorConfig = execConfig.ExecutorCfg
 		req.SetupScript = execConfig.SetupScript
 	}
+	if models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) && execConfig.ProfileID != "" {
+		environmentSetup, setupErr := e.resolveEnvironmentSetupForLaunch(
+			ctx, task.ID, "", execConfig.ProfileID, req.ExecutorType,
+		)
+		if setupErr != nil {
+			return nil, execConfig, setupErr
+		}
+		if bindErr := e.applyEnvironmentSetupSecretBindings(ctx, task.WorkspaceID, req, environmentSetup); bindErr != nil {
+			return nil, execConfig, bindErr
+		}
+		req.EnvironmentSetup = environmentSetup
+	}
 	prepareExecutorTransition(req, existingEnv)
 	// A task environment is reusable only by the executor type that owns it.
 	// If the caller selected a different profile, this launch must provision
@@ -3470,6 +3518,31 @@ func (e *Executor) buildLaunchAgentRequest(ctx context.Context, task *v1.Task, s
 		req.TaskDirName = existingEnv.TaskDirName
 	}
 	return req, execConfig, nil
+}
+
+func (e *Executor) applyEnvironmentSetupSecretBindings(
+	ctx context.Context,
+	workspaceID string,
+	req *LaunchAgentRequest,
+	environmentSetup *lifecycle.EnvironmentSetupLaunch,
+) error {
+	if environmentSetup == nil || len(environmentSetup.SecretBindings) == 0 {
+		return nil
+	}
+	if req.Env == nil {
+		req.Env = make(map[string]string)
+	}
+	for _, binding := range environmentSetup.SecretBindings {
+		if strings.TrimSpace(binding.Key) == "" || strings.TrimSpace(binding.SecretID) == "" {
+			continue
+		}
+		value, err := e.revealRemoteAuthSecret(ctx, binding.SecretID, workspaceID)
+		if err != nil {
+			return fmt.Errorf("resolve environment setup secret %q: %w", binding.Key, err)
+		}
+		req.Env[binding.Key] = value
+	}
+	return nil
 }
 
 func validateWorkspaceFoldersForExecutor(executorType string, folders []WorkspaceFolderSpec) error {
@@ -3759,7 +3832,7 @@ func (e *Executor) startAgentOnExistingWorkspace(ctx context.Context, task *v1.T
 		Env:         cloneStringMap(env),
 	}
 	return e.startAgentOnExistingWorkspaceWithRequest(
-		ctx, task, session, prompt, startAgent, mcpMode, request, nil, nil, nil, nil, nil, false, session.State, turnIDs...,
+		ctx, task, session, prompt, startAgent, mcpMode, request, nil, nil, nil, nil, nil, nil, false, session.State, turnIDs...,
 	)
 }
 
@@ -3775,6 +3848,7 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	onStartAttemptClaimed func(string),
 	beforeInitialPromptDispatch func(context.Context, string, string, []v1.MessageAttachment) error,
 	onInitialPromptAccepted func(string),
+	onInitialPromptCompleted func(string),
 	onInitialPromptFailed func(),
 	refuseIfAgentRunning bool,
 	expectedStartState models.TaskSessionState,
@@ -3821,6 +3895,7 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 			return nil, err
 		}
 	}
+
 	// Workspace-only helpers need full launch promotion before profile
 	// credentials are resolved or staged on the existing execution.
 	if !e.agentManager.IsAgentCommandConfigured(executionID) {
@@ -3833,6 +3908,17 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	if request.CausingRunID == "" {
 		if err := admitPreparedWorkspacePrompt(ctx, executionID, prompt, request); err != nil {
 			return nil, err
+		}
+	}
+	if request.CausingRunID == "" && len(request.Attachments) > 0 {
+		binder, ok := e.agentManager.(interface {
+			BindInitialPromptInput(context.Context, string, string, []v1.MessageAttachment) error
+		})
+		if !ok {
+			return nil, errors.New("agent manager cannot bind initial prompt attachments")
+		}
+		if err := binder.BindInitialPromptInput(ctx, executionID, prompt, request.Attachments); err != nil {
+			return nil, fmt.Errorf("bind initial prompt attachments: %w", err)
 		}
 	}
 	// Transition session to STARTING
@@ -3865,7 +3951,7 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	if prompt != "" || len(request.Attachments) > 0 {
 		if err := e.registerInitialPromptCallbacks(
 			executionID, beforeInitialPromptDispatch,
-			onInitialPromptAccepted, onInitialPromptFailed,
+			onInitialPromptAccepted, onInitialPromptCompleted, onInitialPromptFailed,
 		); err != nil {
 			return nil, fmt.Errorf("register initial prompt dispatch callbacks: %w", err)
 		}
@@ -3907,7 +3993,9 @@ func (e *Executor) prepareWorkspacePrompt(ctx context.Context, session *models.T
 		}
 	} else {
 		e.setWorkspacePromptDescription(ctx, session.ID, executionID, prompt)
-		e.bindPromptTurnID(ctx, session.ID, executionID, turnIDs)
+		if err := e.bindPromptTurnID(ctx, session.ID, executionID, turnIDs); err != nil {
+			return err
+		}
 	}
 	if request.InitialDeliverySubmissionID != "" {
 		setter, ok := e.agentManager.(InitialDeliverySubmissionIDSetter)
@@ -4061,22 +4149,50 @@ func mergeExistingWorkspaceProfileEnv(profileEnv, requestEnv map[string]string) 
 	return merged, nil
 }
 
-func (e *Executor) bindPromptTurnID(ctx context.Context, sessionID, executionID string, turnIDs []string) {
+func (e *Executor) bindPromptTurnID(ctx context.Context, sessionID, executionID string, turnIDs []string) error {
 	if len(turnIDs) == 0 || turnIDs[0] == "" {
-		return
+		return nil
 	}
 	setter, ok := e.agentManager.(PromptTurnIDSetter)
 	if !ok {
-		return
+		return nil
 	}
 	turnID := turnIDs[0]
 	if err := setter.SetPromptTurnID(ctx, executionID, turnID); err != nil {
-		e.logger.Warn("failed to bind prompt turn for existing workspace",
-			zap.String("session_id", sessionID),
-			zap.String("agent_execution_id", executionID),
-			zap.String("turn_id", turnID),
-			zap.Error(err))
+		return fmt.Errorf("bind prompt turn for existing workspace: %w", err)
 	}
+	turn, err := e.repo.GetTurn(ctx, turnID)
+	if err != nil {
+		return fmt.Errorf("load prompt turn for existing workspace: %w", err)
+	}
+	err = BindWorkflowInvocationForTurn(ctx, e.agentManager, executionID, turn)
+	var unattached *lifecycle.WorkflowEndpointUnattachedError
+	if errors.As(err, &unattached) {
+		return nil
+	}
+	return err
+}
+
+// BindWorkflowInvocationForTurn binds a workflow-stamped protected turn to a
+// dedicated MCP invocation endpoint. Legacy/unrouted turns (no committed owner
+// epoch) stay on the legacy attachment path.
+func BindWorkflowInvocationForTurn(
+	ctx context.Context,
+	agentManager any,
+	executionID string,
+	turn *models.Turn,
+) error {
+	if !models.WorkflowTurnRequiresInvocationBinding(turn) {
+		return nil
+	}
+	binder, ok := agentManager.(WorkflowInvocationSetter)
+	if !ok || binder == nil {
+		return errors.New("agent manager cannot bind workflow invocation endpoints")
+	}
+	if err := binder.SetWorkflowInvocationID(ctx, executionID, turn.ID); err != nil {
+		return fmt.Errorf("bind workflow invocation for existing workspace: %w", err)
+	}
+	return nil
 }
 
 // captureBaseCommit retrieves the merge-base commit from agentctl and stores it
@@ -4094,7 +4210,7 @@ func (e *Executor) captureBaseCommit(ctx context.Context, sessionID, executionID
 	}
 
 	clone := e.launchSSHClone(ctx, sessionID, executionID, envID)
-	status, err := getGitStatusWithDetails(ctx, e.agentManager, sessionID)
+	status, err := e.readBaseCommitStatus(ctx, sessionID)
 	if err != nil {
 		e.logger.Warn("failed to get git status for base commit capture",
 			zap.String("session_id", sessionID),
@@ -4344,6 +4460,7 @@ func (e *Executor) persistTaskEnvironment(
 			existingEnv.ContainerID = ""
 			existingEnv.ContainerBootstrapNonceSecretID = ""
 			existingEnv.ContainerControlAuthTokenSecretID = ""
+			existingEnv.SpritesTokenSecretID = ""
 			existingEnv.SandboxID = ""
 		} else if workspacePath != "" {
 			existingEnv.WorkspacePath = workspacePath
@@ -4358,6 +4475,13 @@ func (e *Executor) persistTaskEnvironment(
 			existingEnv.ContainerControlAuthTokenSecretID = controlSecretID
 		}
 		if sandboxID := extractSandboxID(resp.Metadata); sandboxID != "" {
+			if existingEnv.SandboxID != sandboxID || existingEnv.SpritesTokenSecretID == "" {
+				if req.ExecutorType == string(models.ExecutorTypeSprites) {
+					existingEnv.SpritesTokenSecretID = extractSpritesTokenSecretID(resp.Metadata)
+				} else {
+					existingEnv.SpritesTokenSecretID = ""
+				}
+			}
 			existingEnv.SandboxID = sandboxID
 		}
 		// Refresh TaskDirName when the request carries a new value — covers
@@ -4461,6 +4585,7 @@ func (e *Executor) persistTaskEnvironment(
 		ContainerID:                       resp.ContainerID,
 		ContainerBootstrapNonceSecretID:   extractContainerBootstrapNonceSecretID(resp.Metadata),
 		ContainerControlAuthTokenSecretID: extractContainerControlAuthTokenSecretID(resp.Metadata),
+		SpritesTokenSecretID:              extractSpritesTokenSecretID(resp.Metadata),
 		TaskDirName:                       req.TaskDirName,
 		WorkspaceLayout:                   req.WorkspaceLayout,
 		SandboxID:                         extractSandboxID(resp.Metadata),

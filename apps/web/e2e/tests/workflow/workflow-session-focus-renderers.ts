@@ -4,6 +4,7 @@ import type { Page, TestInfo } from "@playwright/test";
 import { expect, type SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import { rememberSessionForEntry } from "../../helpers/session-entry";
 import { SessionPage } from "../../pages/session-page";
 import {
   createWorkflowPromptGateWrapper,
@@ -30,6 +31,7 @@ export async function moveWorkflowTask(
     await session.moveToWorkflowStep(scenario.destination);
   } else {
     await page.getByTestId("mobile-task-picker-trigger").tap();
+    await page.getByTestId("mobile-context-switch-task").tap();
     const sheet = page.getByRole("dialog", { name: "Tasks" });
     const taskRow = sheet.locator(`[data-task-row-id="${scenario.task.id}"]`);
     await expect(taskRow).toBeVisible();
@@ -58,8 +60,10 @@ export async function selectWorkflowSession(
   if (!mobile) {
     await session.sessionTabBySessionId(sessionId).click();
   } else {
-    await page.getByTestId("mobile-sessions-pill").tap();
-    const row = page.getByTestId(`mobile-session-row-${sessionId}`);
+    await page.getByTestId("mobile-task-picker-trigger").tap();
+    const context = page.getByTestId("mobile-task-context-drawer");
+    await expect(context).toBeVisible();
+    const row = context.getByTestId(`mobile-session-row-${sessionId}`);
     await expect(row).toBeVisible();
     await row.tap();
   }
@@ -84,17 +88,26 @@ export async function waitForExhaustedEmptyHistory(
                     string,
                     { historyInitialized?: boolean; hasMore?: boolean } | undefined
                   >;
+                  timelineBySession?: Record<
+                    string,
+                    { has_more?: boolean; messages: Array<{ author_type?: string }> } | undefined
+                  >;
                 };
               };
             };
           };
-          const state = (window as StoreWindow).__KANDEV_E2E_STORE__?.getState();
-          const meta = state?.messages?.metaBySession?.[targetSessionId];
-          const messages = state?.messages?.bySession?.[targetSessionId] ?? [];
-          return Boolean(
-            meta?.historyInitialized === true &&
-            meta?.hasMore === false &&
-            !messages.some((entry) => entry.author_type === "user"),
+          const messages = (window as StoreWindow).__KANDEV_E2E_STORE__?.getState().messages;
+          // Native chat keeps a timeline; other surfaces keep the raw cache and its metadata.
+          const timeline = messages?.timelineBySession?.[targetSessionId];
+          const meta = messages?.metaBySession?.[targetSessionId];
+          const raw = {
+            has_more: meta?.historyInitialized ? meta.hasMore : undefined,
+            messages: messages?.bySession?.[targetSessionId] ?? [],
+          };
+          const history = timeline ?? raw;
+          return (
+            history.has_more === false &&
+            !history.messages.some((entry) => entry.author_type === "user")
           );
         }, sessionId),
       { timeout: 30_000, message },
@@ -261,6 +274,7 @@ export async function runWorkflowSessionSwitchScenario(options: {
     scenario.sourceSessionId,
     scenario.secondarySessionId,
   ]);
+  await rememberSessionForEntry(page, scenario.task.id, scenario.sourceSessionId);
   await page.goto(`/t/${scenario.task.id}`);
   const session = new SessionPage(page);
   await session.waitForLoad();
@@ -380,6 +394,7 @@ export async function runWorkflowSessionPreSubmissionFailureScenario(options: {
   });
   await apiClient.deleteSecret(secret.id, undefined, { force: true });
   await installWorkflowFocusRowObserver(page);
+  await rememberSessionForEntry(page, scenario.task.id, scenario.sourceSessionId);
   await page.goto(`/t/${scenario.task.id}`);
   const session = new SessionPage(page);
   await session.waitForLoad();
@@ -471,6 +486,7 @@ export async function runWorkflowSessionFailureScenario(options: {
     scenario.sourceSessionId,
     scenario.secondarySessionId,
   ]);
+  await rememberSessionForEntry(page, scenario.task.id, scenario.sourceSessionId);
   await page.goto(`/t/${scenario.task.id}`);
   const session = new SessionPage(page);
   await session.waitForLoad();

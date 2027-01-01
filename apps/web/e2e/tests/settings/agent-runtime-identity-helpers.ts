@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import type { AgentUpdateStatus } from "../../../lib/api/domains/agent-update-api";
+import { agentRuntimeInfoButton } from "../../helpers/agents-settings-menus";
 import { installRuntimeUpdateFixture } from "./agent-runtime-update-helpers";
 
 export const LOCAL_PATH = `/opt/homebrew/${"long-installation-directory/".repeat(10)}bin/copilot`;
@@ -100,9 +101,9 @@ export async function installIdentityFixture(page: Page, native = false) {
 
 export async function expectCompactCard(page: Page) {
   const card = page.getByTestId("agent-group-copilot-acp");
-  const trigger = card.getByRole("button", { name: "Copilot runtime details" });
+  const trigger = agentRuntimeInfoButton(page, "copilot-acp");
   await expect(trigger).toBeVisible();
-  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect(trigger).toHaveAccessibleName("Copilot runtime details");
   await expect(card.getByTestId("session-runtime-copilot-acp")).toHaveCount(0);
   await expect(card.getByTestId("agent-diagnostics-copilot-acp")).toHaveCount(0);
   return trigger;

@@ -133,7 +133,7 @@ func (m *Manager) resolveManagedWorkspaceRoot(
 	if req == nil {
 		return resolvedPath
 	}
-	if len(req.RepoSpecs()) == 0 {
+	if req.NativeWorkspacePath != "" || len(req.RepoSpecs()) == 0 {
 		return resolvedPath
 	}
 	if req.WorkspacePath != "" && resolvedPath != "" && !sameDirectory(resolvedPath, req.RepositoryPath) {

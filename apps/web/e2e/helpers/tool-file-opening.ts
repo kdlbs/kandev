@@ -6,7 +6,12 @@ import type { SeedData } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
 import { createEmptyRemoteRepository } from "./empty-remote-repository";
 import { GitHelper, createStandardProfile, publishSeedCommit } from "./git-helper";
-import { waitForWorkspaceFile, waitForWorkspacePath } from "./session";
+import {
+  waitForAgentMessage,
+  waitForSessionDone,
+  waitForWorkspaceFile,
+  waitForWorkspacePath,
+} from "./session";
 import { waitForActiveTaskSession } from "./session-store";
 import { SessionPage } from "../pages/session-page";
 import { expandLastActivity } from "./chat-activity";
@@ -148,12 +153,13 @@ export async function withFileToolsTask(
     publishSeedCommit(git, fixture.remoteURL);
     repositoryId = (await apiClient.createRepository(seedData.workspaceId, fixture.localPath)).id;
     profileId = (await createStandardProfile(apiClient, `tool-file-journey-${Date.now()}`)).id;
+    const startupReply = "File tools fixture initialized";
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
       "Tool file journey",
       profileId,
       {
-        description: 'e2e:message("ready")',
+        description: `e2e:message(${JSON.stringify(startupReply)})`,
         workflow_id: seedData.workflowId,
         workflow_step_id: seedData.startStepId,
         repository_ids: [repositoryId],
@@ -164,6 +170,14 @@ export async function withFileToolsTask(
     const workspace = await waitForWorkspacePath(apiClient, task.id, task.session_id);
     await waitForWorkspaceFile(apiClient, task.session_id, "src");
     await waitForWorkspaceFile(apiClient, task.session_id, "test");
+    await waitForAgentMessage(apiClient, task.session_id, startupReply);
+    await waitForSessionDone(
+      apiClient,
+      task.id,
+      task.session_id,
+      "initial file tools prompt",
+      60_000,
+    );
 
     const srcA = path.join(workspace, "src/a.ts");
     const testA = path.join(workspace, "test/a.ts");

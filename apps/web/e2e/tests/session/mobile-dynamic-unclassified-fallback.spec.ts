@@ -5,6 +5,8 @@ import {
   cleanupDynamicFallbackProfiles,
   createDynamicFallbackProfile,
   expectCurrentCandidate,
+  expectKeywordFallbackOnce,
+  expectRouteOwnsRecoveryActions,
   retryCurrentDynamicCandidate,
   startDynamicFallbackSession,
   waitForDynamicRouteRecoveryControls,
@@ -19,6 +21,7 @@ test.describe("mobile: dynamic unclassified fallback", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }) => {
     test.setTimeout(180_000);
     const releaseFeature = await backend.useEnv({
@@ -45,6 +48,12 @@ test.describe("mobile: dynamic unclassified fallback", () => {
         attempt.sessionId,
       );
       await waitForDynamicRouteRecoveryControls(testPage, attempt.sessionId);
+      // @covers AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-002.1, AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-002.3
+      await expectRouteOwnsRecoveryActions(testPage);
+      await prCapture.screenshot("route-recovery-mobile", {
+        caption: "Phone recovery with a pending route",
+      });
+      await assertNoDocumentHorizontalOverflow(testPage, "phone recovery with a pending route");
       await expectCurrentCandidate(
         apiClient,
         attempt.taskId,
@@ -111,6 +120,38 @@ test.describe("mobile: dynamic unclassified fallback", () => {
       );
       expect(afterReload?.route_generation).toBe(switched?.route_generation);
       await assertNoDocumentHorizontalOverflow(testPage);
+
+      const keywordProfile = await createDynamicFallbackProfile(apiClient, seedData, {
+        name: `Unclassified mobile keyword-only ${Date.now().toString(36)}`,
+        enabled: false,
+        transientOnExhausted: "skip",
+      });
+      createdDynamicProfileIds.push(keywordProfile.dynamicProfile.id);
+      createdCandidateProfileIds.push(keywordProfile.secondCandidate.id);
+      const keywordAttempt = await startDynamicFallbackSession(testPage, apiClient, seedData, {
+        title: "Unclassified mobile keyword-only",
+        prompt: "/e2e:dynamic-unclassified:keyword:1",
+        profileId: keywordProfile.dynamicProfile.id,
+      });
+      await waitForAgentMessage(
+        apiClient,
+        keywordAttempt.sessionId,
+        DYNAMIC_FALLBACK_SUCCESS,
+        120_000,
+      );
+      await waitForSessionDone(
+        apiClient,
+        keywordAttempt.taskId,
+        keywordAttempt.sessionId,
+        "mobile keyword-only successor response settled",
+      );
+      await expectKeywordFallbackOnce(
+        apiClient,
+        keywordAttempt.taskId,
+        keywordAttempt.sessionId,
+        keywordProfile.dynamicProfile.id,
+        keywordProfile.secondCandidate.id,
+      );
     } finally {
       try {
         try {

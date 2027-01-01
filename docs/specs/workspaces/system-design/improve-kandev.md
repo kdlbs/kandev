@@ -118,10 +118,14 @@ the user's own agent picks up immediately — turning every report into a contri
   checks for sensitive data and likely duplicates, then publishes the issue to
   `kdlbs/kandev` with the matching template and reports the issue URL. The agent
   must ask follow-up questions instead of inventing missing required details.
-- For executor-owned credentials, a pre-flight check surfaces `gh auth` status
-  from `/api/v1/system/health` and prevents submission with a clear error when
-  GitHub CLI auth is missing. Managed credentials use the workspace automation
-  capability and bound destination result instead of executor `gh` auth.
+- For executor-owned credentials, pre-flight reads the explicit GitHub setup
+  state from `/api/v1/system/health`. An unconfigured or unusable connection
+  opens GitHub setup guidance and blocks contribution submission, including
+  when the user saved the skip-intro preference. Managed credentials use the
+  workspace automation capability and bound destination result instead of
+  executor `gh` auth. This health aggregate is diagnostic; workspace-specific
+  operation authorization remains authoritative. See the
+  [GitHub connection health design](../../integrations/system-design/github-connection-health.md).
 - An account that cannot fork `kdlbs/kandev` is blocked from the implementation
   workflows but may still use the issue-only workflow.
 
@@ -180,9 +184,14 @@ the user's own agent picks up immediately — turning every report into a contri
 
 - If browser local storage is unavailable, the preference read/write fails
   open and the intro remains available; opening Improve Kandev still works.
-- If the saved preference skips the intro but GitHub authentication is missing,
-  the GitHub-auth recovery explanation takes precedence over the direct-open
-  preference.
+- If the saved preference skips the intro but a GitHub connection is
+  unconfigured or unusable, the setup recovery explanation takes precedence
+  over the direct-open preference. A healthy empty issue list does not prove
+  readiness, and bootstrap waits for the current lifetime's health check.
+- If the health service is unavailable, its diagnostic remains visible and is
+  not interpreted as confirmed empty configuration. Existing bootstrap and
+  operation-specific authorization checks still determine whether work can
+  proceed.
 - If the dedicated workspace cannot be created or resolved, bootstrap fails
   and the dialog surfaces the error with the task form blocked.
 - Concurrent bootstrap calls that race the workspace creation converge on a
@@ -299,12 +308,14 @@ the user's own agent picks up immediately — turning every report into a contri
   `improve-kandev` nor `report-kandev-issue` appears.
 
 - **GIVEN** the intro explanation is visible, **WHEN** the user selects "Do not
-  show this again" and later reopens **Improve Kandev**, **THEN** the
-  task-creation dialog opens directly and the intro explanation is skipped.
+  show this again" and later reopens **Improve Kandev**, **THEN** a current
+  available GitHub setup state opens the task-creation dialog directly, while
+  an unconfigured or unusable state shows setup recovery before submission.
 
 - **GIVEN** the user opens the mobile home menu, **WHEN** they tap **Improve
-  Kandev**, **THEN** the menu closes and the same intro or direct task-creation
-  flow opens without horizontal document overflow.
+  Kandev**, **THEN** the menu closes and the intro, direct task-creation, or
+  GitHub setup recovery state selected by the current health result opens
+  without horizontal document overflow.
 
 - **GIVEN** the user selects **Open issue**, **WHEN** they create the task,
   **THEN** the task starts in the issue-only workflow and the agent gathers all
@@ -326,11 +337,13 @@ the user's own agent picks up immediately — turning every report into a contri
   task uses the workspace's visible workflow rather than inheriting the hidden
   task-detail workflow.
 
-- **GIVEN** the task uses executor-owned credentials and the user has not
-  configured `gh auth`, **WHEN** they open the Improve Kandev dialog, **THEN**
-  the dialog shows a blocking error referencing the health-check result and
-  disables the submit button. Managed credentials use the workspace
-  automation capability instead.
+- **GIVEN** the current health result says GitHub is not configured or no
+  configured connection is usable, **WHEN** the user opens Improve Kandev,
+  **THEN** setup guidance is shown and contribution submission stays blocked,
+  including with the saved skip-intro preference. A provider-status read error
+  remains diagnostic and is not reported as confirmed empty configuration.
+  Managed credentials use the workspace automation capability, while the
+  health aggregate never grants workspace-specific operation access.
 
 - **GIVEN** the user opens the dedicated workspace's workflows settings page,
   **WHEN** the page loads, **THEN** it lists `improve-kandev` with steps

@@ -40,10 +40,6 @@ func TestPersistResumedLaunchEnvironmentRecordCarriesOnlyMatchingBaseline(t *tes
 	}
 	m := &Manager{launchEnvironmentStore: store}
 
-	replacement := resumedExecutionForTest("ws-1", "execution-new", "environment-1", false)
-	m.persistResumedLaunchEnvironmentRecord(context.Background(), replacement, "execution-old")
-	require.Equal(t, encoded, store.records["session-1"])
-
 	retained := resumedExecutionForTest("ws-1", "execution-new", "environment-1", true)
 	m.persistResumedLaunchEnvironmentRecord(context.Background(), retained, "execution-other")
 	require.Equal(t, encoded, store.records["session-1"])
@@ -57,6 +53,13 @@ func TestPersistResumedLaunchEnvironmentRecordCarriesOnlyMatchingBaseline(t *tes
 	require.NoError(t, json.Unmarshal(store.records["session-1"], &resumed))
 	want := record
 	want.ExecutionID = "execution-new"
+	require.Equal(t, want, resumed)
+
+	store.records["session-1"] = encoded
+	replacement := resumedExecutionForTest("ws-1", "execution-new", "environment-1", false)
+	m.persistResumedLaunchEnvironmentRecord(context.Background(), replacement, "execution-old")
+	require.NoError(t, json.Unmarshal(store.records["session-1"], &resumed))
+	want = want.AsDifferencesOnly()
 	require.Equal(t, want, resumed)
 }
 

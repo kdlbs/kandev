@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 /**
  * E2E tests for the composable sidebar filter / sort / group system + saved views.
  *
@@ -129,7 +130,7 @@ test("fine-pointer phone viewport keeps reorder controls touch-sized", async ({
   try {
     await testPage.goto(`/t/${navigation.task_id}`);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     await expect(sheet).toBeVisible();
     const filters = new SidebarFilterPopoverPage(testPage);

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
 func scheduledTestAdmission(kind string) opencodeplugin.Admission {
@@ -52,10 +53,14 @@ func TestOpenCodeScheduledTurnSerializesPromptBeforeRunningProjection(t *testing
 	require.False(t, reserved, "a foreground prompt admitted before RUNNING projection must be refused")
 	require.Nil(t, releaseReservation)
 
-	promptCtx, promptTurn := newPromptTurnState(context.Background(), 1, false)
+	promptCtx, promptTurn := newPromptTurnState(
+		context.Background(), 1,
+	)
 	acquired := make(chan error, 1)
 	go func() {
-		acquired <- adapter.acquirePromptTurn(promptCtx, promptTurn, true)
+		acquired <- adapter.acquirePromptTurn(
+			promptCtx, promptTurn,
+		)
 	}()
 	select {
 	case err := <-acquired:
@@ -106,8 +111,12 @@ func TestOpenCodeScheduledTurnRejectsStartWhileForegroundPromptOwnsAdmission(t *
 	require.ErrorIs(t, err, opencodeplugin.ErrAdmissionRevoked)
 	release()
 
-	promptCtx, promptTurn := newPromptTurnState(context.Background(), 2, false)
-	require.NoError(t, adapter.acquirePromptTurn(promptCtx, promptTurn, true))
+	promptCtx, promptTurn := newPromptTurnState(
+		context.Background(), 2,
+	)
+	require.NoError(t, adapter.acquirePromptTurn(
+		promptCtx, promptTurn,
+	))
 	_, _, _, err = adapter.BeginOpenCodePluginScheduledObservation(
 		scheduledTestAdmission("scheduled.turn.started"),
 	)
@@ -186,6 +195,43 @@ func TestOpenCodeStopInterruptsScheduledOwner(t *testing.T) {
 		require.Equal(t, "interrupt", mode)
 		return "interrupted", nil
 	})
-	require.NoError(t, a.Cancel(t.Context()))
+	confirmed, err := a.CancelWithEvidence(t.Context())
+	require.NoError(t, err)
+	require.True(t, confirmed)
 	require.Equal(t, 1, calls)
+}
+
+func TestOpenCodeWakeupHoldControlsAreSessionScoped(t *testing.T) {
+	a := newScheduledOwnershipAdapter(t)
+	state := streams.WakeupAvailable
+	var calls []string
+	a.SetAutomaticControl(func(_ context.Context, id string, generation uint64, mode string) (string, error) {
+		require.Equal(t, "ses-scheduled", id)
+		require.EqualValues(t, 1, generation)
+		calls = append(calls, mode)
+		if mode == streams.WakeupInspect {
+			return state, nil
+		}
+		state = mode
+		return mode, nil
+	})
+	binding, ok := a.OpenCodePluginScheduledBinding()
+	require.True(t, ok)
+
+	paused, err := a.ControlWakeups(t.Context(), binding, streams.BackgroundWorkActionRequest{
+		Action: streams.SessionActionWakeups, Data: streams.WakeupPaused,
+	})
+	require.NoError(t, err)
+	require.Equal(t, streams.WakeupPaused, paused)
+	require.Equal(t, streams.WakeupPaused, state)
+
+	enabled, err := a.ControlWakeups(t.Context(), binding, streams.BackgroundWorkActionRequest{
+		Action: streams.SessionActionWakeups, Data: streams.WakeupEnabled,
+	})
+	require.NoError(t, err)
+	require.Equal(t, streams.WakeupAvailable, enabled)
+	require.Equal(t, streams.WakeupEnabled, state)
+	require.Equal(t, []string{
+		streams.WakeupInspect, streams.WakeupPaused, streams.WakeupInspect, streams.WakeupEnabled,
+	}, calls)
 }

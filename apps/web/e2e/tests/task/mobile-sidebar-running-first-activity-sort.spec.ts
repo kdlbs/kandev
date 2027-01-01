@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { watchWs } from "../../helpers/causal-waits";
 import { waitForSessionState } from "../../helpers/session";
@@ -63,8 +64,7 @@ test("phone drawer edits and saves a touch-reachable sort chain and group inset"
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await expect(session.activeChat().getByText(conversationText).last()).toBeVisible();
-    const picker = testPage.getByTestId("mobile-task-picker-trigger");
-    await picker.tap();
+    await openPhoneTaskSwitcher(testPage);
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     await expectSidebarRootOrder(sheet, scenario.rootIds, [
       scenario.runningBlue.id,
@@ -118,7 +118,7 @@ test("phone drawer edits and saves a touch-reachable sort chain and group inset"
     await session.waitForLoad();
     await expect(testPage).toHaveURL(new RegExp(`/t/${navigation.id}(?:\\?sessionId=[^&]+)?$`));
     await expect(session.activeChat().getByText(conversationText).last()).toBeVisible();
-    await picker.tap();
+    await openPhoneTaskSwitcher(testPage);
     await expectSidebarRootOrder(sheet, scenario.rootIds, [
       scenario.parent.id,
       scenario.runningBlue.id,
@@ -323,7 +323,7 @@ test("phone drawer edits and saves a touch-reachable sort chain and group inset"
 
     await testPage.reload();
     await session.waitForLoad();
-    await picker.tap();
+    await openPhoneTaskSwitcher(testPage);
     const { filters: reloadedFilters, popover: reloadedPopover } = await openSidebarSortEditor(
       testPage,
       false,
@@ -470,7 +470,6 @@ test("phone task picker keeps task-wide running rank through secondary session c
     await testPage.goto(`/t/${navigation.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    const picker = testPage.getByTestId("mobile-task-picker-trigger");
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     const expectConversationStable = async () => {
       await expect(testPage).toHaveURL(new RegExp(`/t/${navigation.id}(?:\\?sessionId=[^&]+)?$`));
@@ -484,7 +483,7 @@ test("phone task picker keeps task-wide running rank through secondary session c
       scenario.secondaryTask.id,
     ];
     await expectConversationStable();
-    await picker.tap();
+    await openPhoneTaskSwitcher(testPage);
     await expect(sheet).toBeVisible();
     await expectSidebarRootOrder(sheet, scenario.rootIds, initialOrder);
     await expect
@@ -510,7 +509,7 @@ test("phone task picker keeps task-wide running rank through secondary session c
     await testPage.reload();
     await session.waitForLoad();
     await expectConversationStable();
-    await picker.tap();
+    await openPhoneTaskSwitcher(testPage);
     await expect(sheet).toBeVisible();
     await expectSidebarRootOrder(sheet, scenario.rootIds, initialOrder);
 

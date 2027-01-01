@@ -2,9 +2,12 @@ import { createRemoteExecutorStatusRefresh } from "./remote-executor-status-refr
 import { getKubernetesTaskSession } from "@/lib/api/domains/kubernetes-api";
 import { t } from "@/lib/i18n";
 import type { KubernetesSession } from "@/lib/types/http-kubernetes";
-import { getWebSocketClient } from "@/lib/ws/connection";
+import { getWebSocketClient, onNextWebSocketStatus } from "@/lib/ws/connection";
+import { isWebSocketRequestTimeoutError } from "@/lib/ws/request-error";
 
 export type RemoteExecutorStatusData = {
+  state?: string;
+  error?: string;
   shutdown_confirmed?: boolean;
   is_agent_running?: boolean;
   remote_name?: string;
@@ -28,6 +31,7 @@ export type RemoteExecutorStatusRequest = {
 export type RemoteExecutorStatusSnapshot = {
   status: RemoteExecutorStatusData | null;
   loading: boolean;
+  readFailed?: boolean;
 };
 
 type Requester = (request: RemoteExecutorStatusRequest) => Promise<RemoteExecutorStatusData> | null;
@@ -37,13 +41,16 @@ type Entry = {
   snapshot: RemoteExecutorStatusSnapshot;
   promise: Promise<RemoteExecutorStatusSnapshot> | null;
   listeners: Set<() => void>;
-  completedAt: number;
-  failed: boolean;
+  reuseUntil: number;
+  retries: number;
+  retriedTimeout: boolean;
   lastUsed: number;
 };
 
 const EMPTY_SNAPSHOT: RemoteExecutorStatusSnapshot = { status: null, loading: false };
 const SUCCESS_FRESHNESS_MS = 90_000;
+const SSH_RETRY_DELAY_MS = 1_500;
+const SSH_RETRY_LIMIT = 3;
 const MAX_ENTRIES = 128;
 
 function projectKubernetesStatus(session: KubernetesSession | null): RemoteExecutorStatusData {
@@ -113,14 +120,54 @@ function notify(entry: Entry): void {
   entry.listeners.forEach((listener) => listener());
 }
 
-function publishUnavailable(entry: Entry): void {
-  entry.snapshot = { status: statusError(), loading: false };
-  entry.failed = true;
-  entry.completedAt = 0;
-  notify(entry);
+function isPendingSSHLaunch(status: RemoteExecutorStatusData): boolean {
+  return (
+    !status.shutdown_confirmed &&
+    !status.remote_state &&
+    !status.remote_checked_at &&
+    !status.remote_status_error &&
+    ["CREATED", "STARTING", "RUNNING"].includes(status.state ?? "")
+  );
+}
+
+function retrySSH(entry: Entry, timeout: boolean): number | undefined {
+  if (entry.retries >= SSH_RETRY_LIMIT || (timeout && entry.retriedTimeout)) return;
+  entry.retries++;
+  if (timeout) entry.retriedTimeout = true;
+  entry.reuseUntil = Date.now() + SSH_RETRY_DELAY_MS;
+  return SSH_RETRY_DELAY_MS;
+}
+
+function applyResult(
+  entry: Entry,
+  request: RemoteExecutorStatusRequest,
+  status: RemoteExecutorStatusData | null,
+  error?: unknown,
+): number | undefined {
+  const ssh = request.executorType === "ssh";
+  entry.reuseUntil = 0;
+  if (!status || (ssh && status.error)) {
+    entry.snapshot = ssh
+      ? { status: null, loading: false, readFailed: true }
+      : { status: statusError(), loading: false };
+    if (ssh && isWebSocketRequestTimeoutError(error)) return retrySSH(entry, true);
+    return;
+  }
+  if (ssh && isPendingSSHLaunch(status)) {
+    const delay = retrySSH(entry, false);
+    entry.snapshot = { status, loading: delay !== undefined };
+    return delay;
+  }
+  entry.snapshot = { status: publicRemoteStatus(request, status), loading: false };
+  if (!status.remote_status_error) entry.reuseUntil = Date.now() + SUCCESS_FRESHNESS_MS;
+  if (ssh && (status.remote_state || status.remote_checked_at || status.remote_status_error)) {
+    entry.retries = 0;
+    entry.retriedTimeout = false;
+  }
 }
 
 function prune(entries: Map<string, Entry>, current: Entry): void {
+  if (entries.size <= MAX_ENTRIES) return;
   const candidates = [...entries.entries()]
     .filter(([, entry]) => entry !== current && !entry.promise && entry.listeners.size === 0)
     .sort((left, right) => left[1].lastUsed - right[1].lastUsed);
@@ -135,8 +182,9 @@ function createEntry(): Entry {
     snapshot: EMPTY_SNAPSHOT,
     promise: null,
     listeners: new Set(),
-    completedAt: 0,
-    failed: false,
+    reuseUntil: 0,
+    retries: 0,
+    retriedTimeout: false,
     lastUsed: 0,
   };
 }
@@ -170,15 +218,45 @@ function publishSprite(
     }),
     loading: false,
   };
-  entry.failed = Boolean(remote_status_error);
-  entry.completedAt = entry.failed ? 0 : Date.now();
+  entry.reuseUntil = remote_status_error ? 0 : Date.now() + SUCCESS_FRESHNESS_MS;
   notify(entry);
+}
+
+/** Remembers scopes whose read was skipped and releases them on the next connection status. */
+function createSkippedReads(release: (scope: string) => void) {
+  const scopes = new Set<string>();
+  let stopObserving: (() => void) | undefined;
+  return {
+    add(scope: string) {
+      if (scopes.size === 0) {
+        stopObserving = onNextWebSocketStatus(() => {
+          const skipped = [...scopes];
+          scopes.clear();
+          skipped.forEach(release);
+        });
+      }
+      scopes.add(scope);
+    },
+    delete(scope: string) {
+      if (scopes.delete(scope) && scopes.size === 0) stopObserving?.();
+    },
+  };
+}
+
+/** Nothing has failed while the socket is opening: the page can render before it does. */
+function publishConnecting(entry: Entry): boolean {
+  if (getWebSocketClient()?.getStatus() !== "connecting") return false;
+  entry.snapshot = { ...entry.snapshot, loading: true };
+  notify(entry);
+  return true;
 }
 
 export function createRemoteExecutorStatusResource(requester: Requester = requestRemoteStatus) {
   const entries = new Map<string, Entry>();
   let usageCounter = 0;
   const refresh = createRemoteExecutorStatusRefresh(SUCCESS_FRESHNESS_MS);
+  // The scheduler waits for a visible document before it reads a released scope.
+  const skippedReads = createSkippedReads((scope) => refresh.settled(scope, 0));
 
   function touch(entry: Entry): void {
     entry.lastUsed = ++usageCounter;
@@ -201,51 +279,49 @@ export function createRemoteExecutorStatusResource(requester: Requester = reques
     entry.request = request;
     if (entry.listeners.size) activate(scope, entry);
     if (entry.promise) return entry.promise;
-    const successIsFresh = Date.now() - entry.completedAt < SUCCESS_FRESHNESS_MS;
-    if (!force && entry.snapshot.status && !entry.failed && successIsFresh) {
+    // A new subscriber shares both fresh checks and the wait for a scheduled retry.
+    if (!force && Date.now() < entry.reuseUntil) {
       return Promise.resolve(entry.snapshot);
     }
+    function settle(status: RemoteExecutorStatusData | null, error?: unknown) {
+      const delay = applyResult(entry, request, status, error);
+      touch(entry);
+      refresh.settled(scope, delay);
+      notify(entry);
+      prune(entries, entry);
+      return entry.snapshot;
+    }
+
     const pending = requester(request);
     if (!pending) {
-      publishUnavailable(entry);
-      refresh.settled(scope);
+      if (entry.listeners.size) skippedReads.add(scope);
+      if (publishConnecting(entry)) refresh.settled(scope);
+      else settle(null);
+      prune(entries, entry);
       return null;
     }
-    entry.snapshot = { status: entry.snapshot.status, loading: true };
-    notify(entry);
-    const promise = pending
-      .then(
-        (status) => ({
-          snapshot: { status: publicRemoteStatus(request, status), loading: false },
-          failed: Boolean(status.remote_status_error),
-        }),
-        () => ({
-          snapshot: { status: statusError(), loading: false },
-          failed: true,
-        }),
-      )
-      .then(({ snapshot, failed }) => {
-        if (entry.promise !== promise) return entry.snapshot;
-        entry.snapshot = snapshot;
-        entry.failed = failed;
-        entry.completedAt = failed ? 0 : Date.now();
-        touch(entry);
-        notify(entry);
-        prune(entries, entry);
-        return snapshot;
-      })
-      .finally(() => {
-        if (entry.promise === promise) entry.promise = null;
-        refresh.settled(scope);
-      });
+    function finish(
+      status: RemoteExecutorStatusData | null,
+      error?: unknown,
+    ): RemoteExecutorStatusSnapshot {
+      if (entry.promise !== promise) return entry.snapshot;
+      entry.promise = null;
+      return settle(status, error);
+    }
+    const promise = pending.then(
+      (status) => finish(status),
+      (error: unknown) => finish(null, error),
+    );
     entry.promise = promise;
+    entry.snapshot = { ...entry.snapshot, loading: true };
+    notify(entry);
     return promise;
   }
 
   function activate(scope: string, entry: Entry) {
     if (!entry.request) return;
     const request = entry.request;
-    const due = (entry.completedAt || Date.now()) + SUCCESS_FRESHNESS_MS;
+    const due = entry.reuseUntil || Date.now() + SUCCESS_FRESHNESS_MS;
     refresh.activate(scope, () => void load(request, true), due);
   }
 
@@ -273,7 +349,10 @@ export function createRemoteExecutorStatusResource(requester: Requester = reques
       activate(scope, entry);
       return () => {
         entry.listeners.delete(listener);
-        if (entry.listeners.size === 0) refresh.deactivate(scope);
+        if (entry.listeners.size) return;
+        refresh.deactivate(scope);
+        skippedReads.delete(scope);
+        prune(entries, entry);
       };
     },
   };

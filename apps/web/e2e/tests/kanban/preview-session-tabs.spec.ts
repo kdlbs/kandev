@@ -1,3 +1,4 @@
+import { waitForActiveTaskSession } from "../../helpers/session-store";
 import { test, expect } from "../../fixtures/test-base";
 import { KanbanPage } from "../../pages/kanban-page";
 import { waitForSessionDone } from "../../helpers/session";
@@ -376,6 +377,7 @@ test.describe("Preview session tab context menu", () => {
     const { sessions } = await apiClient.listTaskSessions(task.id);
     const sessionId = sessions[0].id;
 
+    await apiClient.renameSession(sessionId, "Opus 5.6 · Review");
     await apiClient.saveUserSettings({ enable_preview_on_click: true });
     const kanban = new KanbanPage(testPage);
     const wsWatcher = watchWs(testPage);
@@ -410,13 +412,23 @@ test.describe("Preview session tab context menu", () => {
     const input = testPage.getByTestId("preview-session-tab-rename-input");
     await input.click();
     await expect(input).toBeFocused();
+    await expect(input).toHaveValue("Opus 5.6 · Review");
     await input.fill("Renamed Preview Session");
 
     const renamed = wsWatcher.waitForResponse("session.rename");
     await input.press("Enter");
     await renamed;
 
-    await expect(tab).toContainText("Renamed Preview Session");
+    await expect(tab).toContainText("Mock Fast · Renamed Preview Session");
+    await testPage.screenshot({ path: test.info().outputPath("preview.png") });
+    await testPage.goto(`/t/${task.id}`);
+    await waitForActiveTaskSession(testPage, task.id, sessionId);
+    await expect(testPage.getByTestId(`session-tab-${sessionId}`)).toContainText(
+      "Mock Fast · Renamed Preview Session",
+    );
+    expect((await apiClient.listTaskSessions(task.id)).sessions[0].name).toBe(
+      "Renamed Preview Session",
+    );
   });
 });
 

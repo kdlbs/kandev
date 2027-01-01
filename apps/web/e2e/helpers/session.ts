@@ -277,19 +277,22 @@ export async function seedIdleSession(
 
 export async function waitForSessionGitHydration(page: Page, sessionId: string) {
   // Initial commit discovery can activate Changes. Select Files after both Git reads settle.
+  // The first reads run several Git processes, which take over 10 seconds on a busy machine.
   await expect
-    .poll(() =>
-      page.evaluate((sessionId) => {
-        const state = (
-          window as Window & { __KANDEV_E2E_STORE__: StoreApi<AppState> }
-        ).__KANDEV_E2E_STORE__.getState();
-        const env = state.environmentIdBySessionId[sessionId] ?? sessionId;
-        return (
-          state.gitStatus.byEnvironmentRepo[env] !== undefined &&
-          state.sessionCommits.byEnvironmentId[env] !== undefined &&
-          state.sessionCommits.loading[env] !== true
-        );
-      }, sessionId),
+    .poll(
+      () =>
+        page.evaluate((sessionId) => {
+          const state = (
+            window as Window & { __KANDEV_E2E_STORE__: StoreApi<AppState> }
+          ).__KANDEV_E2E_STORE__.getState();
+          const env = state.environmentIdBySessionId[sessionId] ?? sessionId;
+          return (
+            state.gitStatus.byEnvironmentRepo[env] !== undefined &&
+            state.sessionCommits.byEnvironmentId[env] !== undefined &&
+            state.sessionCommits.loading[env] !== true
+          );
+        }, sessionId),
+      { timeout: 30_000 },
     )
     .toBe(true);
 }

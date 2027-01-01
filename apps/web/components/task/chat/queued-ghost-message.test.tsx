@@ -313,6 +313,28 @@ describe("QueuedGhostMessage lease lifecycle", () => {
   });
 });
 
+it("keeps the voice marker outside the editor and restores it on save", async () => {
+  const suffix = "\n\n[voice request 30cb5579-0c28-49b4-8b90-f40d08561b05]";
+  const onSave = vi.fn();
+  renderWithProviders(
+    <QueuedGhostMessage
+      entry={entry({
+        content: "Review" + suffix,
+        metadata: { source: "plugin:kandev-plugin-voice" },
+      })}
+      canEdit
+      onSave={onSave}
+      onRemove={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByTestId(EDIT_TESTID));
+  const field = await screen.findByTestId(QUEUE_EDIT_TEXTAREA_TESTID);
+  expect((field as HTMLTextAreaElement).value).toBe("Review");
+  fireEvent.change(field, { target: { value: "Review again" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(onSave.mock.calls[0]?.[0]).toBe("Review again" + suffix));
+});
+
 describe("QueuedGhostMessage Escape handling", () => {
   it("claims Escape at dialog capture time while editing", () => {
     const holder = withEscapeGuardRegistry(
@@ -326,6 +348,49 @@ describe("QueuedGhostMessage Escape handling", () => {
 });
 
 describe("QueuedGhostMessage workflow badge", () => {
+  it("identifies a workflow wait in the queue", () => {
+    render(
+      <QueuedGhostMessage
+        entry={entry({
+          id: "wfwait_wake_wait_123",
+          queued_by: "server",
+          metadata: {
+            workflow_wait_id: "wait_123",
+            workflow_wait_settlement_id: "settle_wait_123",
+            workflow_wait_kind: "ci",
+          },
+        })}
+        canEdit={false}
+        onSave={async () => {}}
+        onRemove={() => {}}
+      />,
+    );
+    expect(screen.getByTestId("workflow-message-badge").textContent).toBe("Workflow · CI");
+  });
+
+  it.each([
+    ["user", "wfwait_wake_wait_123"],
+    ["server", "other"],
+  ])("ignores unverified %s wait metadata", (queued_by, id) => {
+    render(
+      <QueuedGhostMessage
+        entry={entry({
+          id,
+          queued_by,
+          metadata: {
+            workflow_wait_id: "wait_123",
+            workflow_wait_settlement_id: "settle_wait_123",
+            workflow_wait_kind: "ci",
+          },
+        })}
+        canEdit={false}
+        onSave={async () => {}}
+        onRemove={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId("workflow-message-badge")).toBeNull();
+  });
+
   it("renders workflow metadata as a workflow step badge", () => {
     render(
       <QueuedGhostMessage

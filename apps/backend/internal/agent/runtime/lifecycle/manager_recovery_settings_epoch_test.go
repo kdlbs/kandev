@@ -335,6 +335,8 @@ func assertSavedSettingsUnchanged(
 	wantOverrides models.SessionRuntimeConfig,
 ) {
 	t.Helper()
+	wantRuntime.Version = 1
+	wantOverrides.Version = 1
 	session, err := repo.GetTaskSession(context.Background(), sessionID)
 	require.NoError(t, err)
 	require.Equal(t, "saved-mode", models.StringFromAny(session.Metadata[models.SessionMetaKeySessionMode]))

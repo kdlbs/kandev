@@ -1,10 +1,6 @@
 import type { WorkflowStep } from "@/lib/types/http";
 
-export type WorkflowSessionTargetIssueKind =
-  | "missing-source"
-  | "not-earlier"
-  | "missing-profile"
-  | "indirect-source";
+export type WorkflowSessionTargetIssueKind = "missing-source" | "not-earlier" | "indirect-source";
 
 export type WorkflowSessionTargetIssue = {
   kind: WorkflowSessionTargetIssueKind;
@@ -22,9 +18,6 @@ export function getWorkflowSessionTargetIssue(
   if (!source) return { kind: "missing-source", sourceStepId: target.step_id };
   if (source.position >= step.position) {
     return { kind: "not-earlier", sourceStepId: source.id };
-  }
-  if (!source.agent_profile_id) {
-    return { kind: "missing-profile", sourceStepId: source.id };
   }
   if (source.session_target) {
     return { kind: "indirect-source", sourceStepId: source.id };

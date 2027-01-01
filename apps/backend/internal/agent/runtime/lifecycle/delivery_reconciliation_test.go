@@ -190,6 +190,27 @@ func TestDeliveryReconcileBoundedWindow(t *testing.T) {
 	sm.Wait()
 }
 
+func TestDeliveryReconcileWaitsOnlyForRemainingWindow(t *testing.T) {
+	clock := newReconciliationTestClock()
+	sm := newDeliveryReconciliationTestManager(clock)
+	peer := newDeliveryReconciliationTestPeer()
+	peer.status = func(_ context.Context, call int) (*agentctl.StatusResponse, error) {
+		if call == 2 {
+			// A delayed response leaves less than the next two-second backoff.
+			clock.Advance(deliveryReconciliationWindow - 1500*time.Millisecond)
+		}
+		return nil, errors.New("peer unavailable")
+	}
+	sm.reconcileDeliveryWithPeer(t.Context(), newDeliveryReconciliationTestExecution(), peer)
+	sm.Wait()
+	if got, want := clock.Waits(), []time.Duration{time.Second, 500 * time.Millisecond}; !equalDurations(got, want) {
+		t.Fatalf("waits = %v, want %v", got, want)
+	}
+	if calls, _, _, _ := peer.Counts(); calls != 2 {
+		t.Fatalf("expected no probe after the deadline, got %d calls", calls)
+	}
+}
+
 func TestDeliveryReconcileRearmedAfterOutage(t *testing.T) {
 	clock := newReconciliationTestClock()
 	sm := newDeliveryReconciliationTestManager(clock)

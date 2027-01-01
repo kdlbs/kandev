@@ -8,14 +8,23 @@ import type { ContextFile } from "@/lib/state/context-files-store";
 import type { Message } from "@/lib/types/http";
 import type { ReviewComment } from "@/lib/state/slices/comments";
 import type { TaskMentionData } from "@/hooks/use-inline-mention";
-import type { MCPAttachmentHistory } from "@/lib/state/slices/session-runtime/types";
+import type {
+  MCPAttachmentHistory,
+  PrepareStepInfo,
+} from "@/lib/state/slices/session-runtime/types";
 import type { EntityReference } from "@/lib/types/entity-reference";
 import type { TaskPlanCommentRef, TaskPreviewFeedbackRef } from "@/lib/types/http";
 import { useChatInputContainer } from "./use-chat-input-container";
 import { SessionRecoveryCard } from "./session-recovery-card";
 import { useSessionComposerRecovery } from "./session-recovery-context";
 import { NewSessionDialog } from "@/components/task/new-session-dialog";
+import {
+  StartupRecoveryBar,
+  useStartupRecoveryBar,
+  useStopOutsideStartupRetry,
+} from "./startup-recovery-bar";
 import { SessionStoppedBanner } from "./session-stopped-banner";
+import { isStoppedPreparationFailure } from "./stopped-preparation-failure";
 import { McpProgressSlot } from "./mcp-explorer/mcp-progress-slot";
 import { DeliveryHistoryNotice } from "./delivery-history-notice";
 import { useSessionRecoveryActions } from "@/hooks/domains/session/use-session-recovery-actions";
@@ -36,6 +45,8 @@ import {
   shouldRenderStoppedSessionBanner,
   shouldShowCancelAgent,
 } from "./types";
+
+const EMPTY_PREPARE_STEPS: PrepareStepInfo[] = [];
 
 // Re-export ImageAttachment type for consumers
 export type { ImageAttachment } from "./image-attachment-preview";
@@ -77,6 +88,8 @@ export type ChatSubmitPayload = {
   entityReferences?: EntityReference[];
   planCommentRefs?: TaskPlanCommentRef[];
   previewFeedbackRefs?: TaskPreviewFeedbackRef[];
+  /** Replace the running turn with this message. Without one it is an ordinary send. */
+  sendNow?: boolean;
 };
 
 type ChatInputContainerProps = {
@@ -99,9 +112,8 @@ type ChatInputContainerProps = {
   isWorking: boolean;
   /** False for surfaces whose cancel callback only dismisses the composer. */
   showCancelAgent?: boolean;
-  /** True when a send would be delivered into the running turn (mid-turn
-   * steering) rather than queued. Defaults to false. */
-  supportsSteering?: boolean;
+  /** True while a turn is running that Send now can replace. Defaults to false. */
+  canSendNow?: boolean;
   isStarting: boolean;
   isRestarting?: boolean;
   /** True when startup submission can be persisted to this session's queue. */
@@ -116,6 +128,8 @@ type ChatInputContainerProps = {
   /** Additional surface-owned submission gate; the editor remains available. */
   submitDisabled?: boolean;
   submitDisabledReason?: string;
+  /** Explains a send refused by blocked recovery. */
+  onRefusedSubmit?: () => void;
   onCancel: () => void;
   placeholder?: string;
   pendingClarification?: Message | null;
@@ -223,6 +237,8 @@ function buildEditorAreaProps(
     value: s.value,
     handleChange: s.handleChange,
     handleSubmitWithReset: s.handleSubmitWithReset,
+    handleSendNowWithReset: s.handleSendNowWithReset,
+    canSendNow: p.canSendNow ?? false,
     inputPlaceholder: s.inputPlaceholder,
     isDisabled: s.isDisabled,
     submitDisabled: s.submitDisabled || p.submitDisabled === true,
@@ -360,6 +376,27 @@ function useChatInputRecoveryActions(
   });
 }
 
+/** Explains a refusal only when recovery is what disables sending; other
+ *  blockers keep their own disabled presentation. */
+function recoveryRefusalHandler(
+  props: ChatInputContainerProps,
+  blockers: {
+    startupRecovery: boolean;
+    executorUnavailable: boolean;
+    hasPendingUploads: boolean;
+  },
+) {
+  const otherBlocker =
+    blockers.startupRecovery ||
+    blockers.executorUnavailable ||
+    blockers.hasPendingUploads ||
+    props.isRestarting ||
+    props.isMoving ||
+    props.isSending ||
+    props.submitDisabled;
+  return otherBlocker ? undefined : props.onRefusedSubmit;
+}
+
 export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInputContainerProps>(
   /** Keeps the draft editor mounted during restart before normal recovery presentation resumes. */
   // eslint-disable-next-line complexity, max-lines-per-function -- top-level component chooses the stopped or editor surface after shared hook setup.
@@ -377,7 +414,18 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
     const executorUnavailable = props.executorUnavailable ?? false;
     const isBusyVisual = isStarting || isMoving;
     const useUncertainDeliveryControls = props.uncertainDelivery && !p.isCompleted;
-    const recoveryEditing = props.recoveryDraftEditable ?? false;
+    const prepareSteps = useAppStore((state) =>
+      sessionId
+        ? (state.prepareProgress.bySessionId[sessionId]?.steps ?? EMPTY_PREPARE_STEPS)
+        : EMPTY_PREPARE_STEPS,
+    );
+    const stoppedPreparationFailure = isStoppedPreparationFailure(
+      props.sessionErrorMessage,
+      prepareSteps,
+    );
+    const startupRecovery = useStartupRecoveryBar(sessionId) && !useUncertainDeliveryControls;
+    const showCancelAgent = useStopOutsideStartupRetry(sessionId, p.showCancelAgent);
+    const recoveryEditing = startupRecovery || (props.recoveryDraftEditable ?? false);
 
     const s = useChatInputContainer({
       ref,
@@ -394,14 +442,14 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
         p.isFailed &&
         !props.isRestarting &&
         !props.showComposerForStoppedSession &&
-        !props.recoveryDraftEditable,
-      needsRecovery: props.needsRecovery ?? false,
-      recoveryDraftEditable: props.recoveryDraftEditable ?? false,
-      executorUnavailable,
+        !recoveryEditing,
+      needsRecovery: startupRecovery || (props.needsRecovery ?? false),
+      recoveryDraftEditable: recoveryEditing,
+      executorUnavailable: executorUnavailable && !startupRecovery,
       isAgentBusy,
-      supportsSteering: props.supportsSteering ?? false,
+      canSendNow: props.canSendNow ?? false,
       hasAgentCommands: p.hasAgentCommands,
-      placeholder: props.placeholder,
+      placeholder: startupRecovery ? t("task:startupRecoveryDraftPlaceholder") : props.placeholder,
       contextItems: p.contextItems,
       pendingClarification: props.pendingClarification,
       onClarificationResolved: props.onClarificationResolved,
@@ -431,7 +479,9 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
     });
 
     if (
+      !startupRecovery &&
       !props.isRestarting &&
+      !stoppedPreparationFailure &&
       shouldHideChatInputForLaunchError({
         isFailed: p.isFailed,
         launchErrorOwned: p.launchErrorOwned,
@@ -442,7 +492,13 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
     }
 
     let stoppedRecoverySurface: ReactNode = null;
-    if (!props.isRestarting && composerRecovery?.model && taskId && !useUncertainDeliveryControls) {
+    if (
+      !stoppedPreparationFailure &&
+      !props.isRestarting &&
+      composerRecovery?.model &&
+      taskId &&
+      !useUncertainDeliveryControls
+    ) {
       stoppedRecoverySurface = (
         <>
           <SessionRecoveryCard
@@ -463,6 +519,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       );
     } else if (
       !props.isRestarting &&
+      !stoppedPreparationFailure &&
       !composerRecovery?.bootstrapSetupError &&
       shouldRenderStoppedSessionBanner({
         isFailed: p.isFailed,
@@ -489,15 +546,33 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       );
     }
 
-    if (stoppedRecoverySurface && !props.showComposerForStoppedSession && !recoveryEditing) {
+    if (
+      stoppedRecoverySurface &&
+      !stoppedPreparationFailure &&
+      !props.showComposerForStoppedSession &&
+      !recoveryEditing
+    ) {
       return stoppedRecoverySurface;
     }
 
     return (
       <McpProgressSlot>
-        {stoppedRecoverySurface}
+        {!startupRecovery && stoppedRecoverySurface}
         <DeliveryHistoryNotice sessionId={sessionId} />
         <ChatInputBody
+          startupRecovery={
+            startupRecovery && sessionId && taskId ? (
+              <StartupRecoveryBar
+                taskId={taskId}
+                sessionId={sessionId}
+                canResume={!recoveryActions.busyAction}
+                onResume={() => void recoveryActions.handleRecover("resume")}
+                onFresh={() => void recoveryActions.handleRecover("fresh_start")}
+                onRestore={() => void recoveryActions.handleRestore()}
+                focusEditor={() => s.inputRef.current?.focus()}
+              />
+            ) : null
+          }
           keyboardDocked={p.keyboardDocked ?? false}
           containerRef={s.containerRef}
           height={s.height}
@@ -510,8 +585,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
           planModeEnabled={props.planModeEnabled}
           showFocusHint={s.showFocusHint && !(p.promptSuggestion && !s.value.trim())}
           needsRecovery={
-            ((props.needsRecovery ?? false) || executorUnavailable) &&
-            !(props.recoveryDraftEditable ?? false)
+            ((props.needsRecovery ?? false) || executorUnavailable) && !recoveryEditing
           }
           addFiles={s.addFiles}
           contextAreaProps={buildContextAreaProps(s, p)}
@@ -525,13 +599,23 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
             ) : null
           }
           editorAreaProps={{
-            ...buildEditorAreaProps(s, p, {
-              mcpSelection,
-              onEnhancePrompt: promptEnhancement.handleEnhancePrompt,
-              isEnhancingPrompt: promptEnhancement.isEnhancingPrompt,
-              isUtilityConfigured: promptEnhancement.isUtilityConfigured,
-            }),
+            ...buildEditorAreaProps(
+              s,
+              { ...p, showCancelAgent },
+              {
+                mcpSelection,
+                onEnhancePrompt: promptEnhancement.handleEnhancePrompt,
+                isEnhancingPrompt: promptEnhancement.isEnhancingPrompt,
+                isUtilityConfigured: promptEnhancement.isUtilityConfigured,
+              },
+            ),
             escapeCancelsAgent,
+            onRefusedSubmit: recoveryRefusalHandler(props, {
+              startupRecovery,
+              executorUnavailable,
+              hasPendingUploads: s.hasPendingAttachmentUploads,
+            }),
+            submitDisabled: startupRecovery || s.submitDisabled || (p.submitDisabled ?? false),
           }}
         />
       </McpProgressSlot>

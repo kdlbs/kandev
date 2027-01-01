@@ -613,6 +613,9 @@ func TestNormalizeDevDatabaseTargetRejectsUnavailableWorkingDirectory(t *testing
 	if err := os.Remove(workingDir); err != nil {
 		t.Skipf("executor does not allow removing the current directory: %v", err)
 	}
+	if cwd, err := os.Getwd(); err == nil {
+		t.Skipf("host resolves the deleted working directory as %q; cannot establish an unavailable working directory", cwd)
+	}
 
 	tests := []struct {
 		name string

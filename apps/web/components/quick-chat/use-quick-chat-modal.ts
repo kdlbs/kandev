@@ -7,7 +7,7 @@ import { useAppStore } from "@/components/state-provider";
 import { useToast } from "@/components/toast-provider";
 import { isQuickChatSetupSessionId } from "@/lib/state/slices/ui/quick-chat-session";
 import { persistQuickChatRename } from "@/lib/quick-chat/rename";
-import { registerQuickChatCloseHandler } from "./quick-chat-focus";
+import { registerQuickChatLauncherHandlers } from "./quick-chat-focus";
 import type { QuickChatSessionKind } from "@/lib/state/slices/ui/types";
 import { useQuickChatCloseActions, resolveQuickChatTaskId } from "./use-quick-chat-close-actions";
 import { useQuickChatTabOrder } from "./use-quick-chat-tab-order";
@@ -263,7 +263,10 @@ export function useQuickChatModal(
     onDiscardSetupDraft();
     tabActions.handleOpenChange(false);
   }, [onDiscardSetupDraft, tabActions.handleOpenChange]);
-  useEffect(() => registerQuickChatCloseHandler(closeFromLauncher), [closeFromLauncher]);
+  useEffect(
+    () => registerQuickChatLauncherHandlers({ close: closeFromLauncher, resetPendingStarts }),
+    [closeFromLauncher, resetPendingStarts],
+  );
 
   return {
     isOpen: store.isOpen,

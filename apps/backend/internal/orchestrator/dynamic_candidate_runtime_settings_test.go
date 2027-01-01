@@ -188,6 +188,8 @@ func TestSessionModelsEventFromPreviousCandidateIsIgnoredAfterSwitch(t *testing.
 	}); err != nil {
 		t.Fatalf("persist candidate switch: %v", err)
 	}
+	// The switch itself publishes route_changing; the late models event must not publish.
+	eventBus.events = nil
 	svc.handleSessionModelsEvent(ctx, &lifecycle.AgentStreamEventPayload{
 		TaskID:             "task-candidate-late-models",
 		SessionID:          "session-candidate-late-models",

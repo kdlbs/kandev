@@ -12,7 +12,7 @@ test.describe("Workflow task completion on mobile", () => {
       seedData.workspaceId,
       `Mobile completion editor ${Date.now()}`,
     );
-    const first = await apiClient.createWorkflowStep(workflow.id, "Draft", 0, {
+    await apiClient.createWorkflowStep(workflow.id, "Draft", 0, {
       is_start_step: true,
     });
     const final = await apiClient.createWorkflowStep(workflow.id, "Done", 1, {
@@ -22,37 +22,26 @@ test.describe("Workflow task completion on mobile", () => {
     const settings = new WorkflowSettingsPage(testPage);
     await settings.goto(seedData.workspaceId);
     const card = await settings.findWorkflowCard(workflow.name, { waitForName: true });
-    await settings.selectStep(card, "Draft", true);
-    await expect(settings.completeTaskOnEnterCheckbox(card, first.id)).toHaveCount(0);
-    await expect(settings.completeTaskOnEnterHelp(card, first.id)).toHaveCount(0);
+    await settings.openStepOptionMenu(card, "Draft", true);
+    await expect(settings.stepOptionChoice("task-limit")).toBeVisible();
+    await expect(settings.stepOptionChoice("complete-task")).toHaveCount(0);
+    await testPage.keyboard.press("Escape");
 
     await settings.selectStep(card, "Done", true);
-    const checkbox = settings.completeTaskOnEnterCheckbox(card, final.id);
-    const help = settings.completeTaskOnEnterHelp(card, final.id);
-    await expect(checkbox).toBeChecked();
-    const helpBox = await help.boundingBox();
-    expect(helpBox).not.toBeNull();
-    expect(helpBox!.height).toBeGreaterThanOrEqual(44);
-    await help.evaluate((element) => (element as HTMLElement).blur());
-    await expect(testPage.getByRole("tooltip")).toHaveCount(0);
-    await help.tap();
-    await expect(testPage.getByRole("dialog")).toContainText(
-      "Marks the task complete when it enters this final step",
-    );
-    await expect(checkbox).toBeChecked();
-    await testPage.keyboard.press("Escape");
-    await expect(testPage.getByRole("dialog")).toHaveCount(0);
-
-    await checkbox.tap();
-    await expect(checkbox).not.toBeChecked();
+    const option = settings.stepOption(card, final.id, "complete-task");
+    await expect(option).toContainText("Marks the task complete when it enters this step.");
+    const remove = option.getByRole("button", { name: "Remove Complete the task" });
     const viewportWidth = await testPage.evaluate(() => window.innerWidth);
-    const saveButton = settings.floatingSave.getByRole("button", { name: "Save changes" });
-    for (const control of [checkbox, help, saveButton]) {
-      const box = await control.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(viewportWidth);
-    }
+    const box = await remove.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewportWidth);
+
+    await remove.tap();
+    await expect(option).toHaveCount(0);
+    await settings.addStepOption(card, "Done", "complete-task", true);
+    await expect(option).toBeVisible();
+    await remove.tap();
     await settings.saveChanges(true);
     const { steps } = await apiClient.listWorkflowSteps(workflow.id);
     expect(steps.find((step) => step.id === final.id)?.complete_task_on_enter).toBe(false);

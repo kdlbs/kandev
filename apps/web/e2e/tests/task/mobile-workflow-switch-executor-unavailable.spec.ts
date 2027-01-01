@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
@@ -21,7 +22,7 @@ test("shows the executor refusal when moving a task from the phone task drawer",
   try {
     await testPage.goto(`/t/${fixture.task.id}`);
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
 
     const drawer = testPage.getByRole("dialog", { name: "Tasks" });
     const taskRow = drawer.getByTestId("sidebar-task-item").filter({ hasText: fixture.task.title });

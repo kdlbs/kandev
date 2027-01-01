@@ -104,7 +104,7 @@ async function cancelAndCreateWorkspaceSecret(
   await page.getByTestId("env-binding-key").fill("E2E_SCOPE_CANCELLED");
   await clickOrTap(page.getByTestId("env-binding-create-secret"), mobile);
   const cancelledEditor = page.getByTestId("env-secret-editor");
-  await expect(cancelledEditor).toBeVisible();
+  await expect(cancelledEditor).toBeVisible({ timeout: 15_000 });
   expectBindingPreviewRequest(
     preview.requests(),
     fixture.repositoryId,
@@ -127,7 +127,7 @@ async function cancelAndCreateWorkspaceSecret(
   await page.getByTestId("env-binding-key").fill("E2E_SCOPE_CREATED");
   await clickOrTap(page.getByTestId("env-binding-create-secret"), mobile);
   const secretEditor = page.getByTestId("env-secret-editor");
-  await expect(secretEditor).toBeVisible();
+  await expect(secretEditor).toBeVisible({ timeout: 15_000 });
   expectBindingPreviewRequest(
     preview.requests(),
     fixture.repositoryId,

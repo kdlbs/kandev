@@ -35,9 +35,7 @@ function installButtonContent(
       return {
         icon: "download",
         label:
-          agentName === "antigravity-acp"
-            ? t("agents:antigravityInstallStandaloneACP")
-            : t("agents:install"),
+          agentName === "antigravity-acp" ? t("agents:antigravityInstallCLI") : t("agents:install"),
       };
   }
 }
@@ -56,16 +54,16 @@ function InstallButton({
   const btn = installButtonContent(t, status, agentName);
   return (
     <Button
-      size="sm"
+      variant="outline"
       onClick={() => onInstall(agentName)}
       disabled={isInFlight}
-      className="min-h-11 cursor-pointer sm:min-h-9 [@media(pointer:coarse)]:min-h-11"
+      className="ml-auto h-auto min-h-7 max-w-full whitespace-normal py-0.5 [@media(max-width:767px)]:min-h-11 [@media(pointer:coarse)]:min-h-11"
       data-testid={`install-button-${agentName}`}
     >
       {btn.icon === "spinner" ? (
-        <IconLoader2 className="h-4 w-4 mr-2 animate-spin" />
+        <IconLoader2 className="size-3.5 animate-spin" />
       ) : (
-        <IconDownload className="h-4 w-4 mr-2" />
+        <IconDownload className="size-3.5" />
       )}
       {btn.label}
     </Button>
@@ -74,7 +72,29 @@ function InstallButton({
 
 /** Reports whether an agent has an install script or a local-install action. */
 export function canInstallAgent(agent: AvailableAgent): boolean {
+  if (agent.name === "gemini" || agent.name === "cursor-acp") return false;
   return Boolean(agent.install_script || agent.supports_local_install);
+}
+
+const featuredAgents = [
+  "claude-acp",
+  "codex-acp",
+  "codex-app-server",
+  "opencode-acp",
+  "copilot-acp",
+  "antigravity-acp",
+  "grok-acp",
+];
+
+export function installCandidates(agents: AvailableAgent[], hint?: string) {
+  const rank = (name: string) => {
+    if (name === hint) return -1;
+    const index = featuredAgents.indexOf(name);
+    return index < 0 ? featuredAgents.length : index;
+  };
+  return agents
+    .filter((agent) => !agent.available && canInstallAgent(agent))
+    .sort((a, b) => rank(a.name) - rank(b.name));
 }
 
 /**
@@ -111,7 +131,7 @@ export function InstallAgentCard({
 }: {
   agent: AvailableAgent;
   job: InstallJob | undefined;
-  /** The copy-and-script row, rendered above the Install button by the parent. */
+  /** The copy-and-script row, rendered below the agent name by the parent. */
   scriptSlot?: React.ReactNode;
   /** Absent for a caller without org.config.manage. Installing an agent is a
    *  write; the card still renders so they can see what is available. */
@@ -125,20 +145,22 @@ export function InstallAgentCard({
   const showLog = Boolean(job?.output) && (status === "queued" || status === "running" || failed);
 
   return (
-    <Card className="border-dashed" data-testid={`install-card-${agent.name}`}>
-      <CardContent className="py-4 flex flex-col gap-2">
-        <div className="flex items-center gap-2">
-          <AgentLogo agentName={agent.name} size={20} className="shrink-0" />
-          <h4 className="font-medium">{agent.display_name}</h4>
+    <Card className="min-w-0 border-dashed" data-testid={`install-card-${agent.name}`}>
+      <CardContent className="py-4 flex flex-1 flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <AgentLogo agentName={agent.name} size={20} className="shrink-0" />
+            <h4 className="truncate font-medium">{agent.display_name}</h4>
+          </div>
+          <InstallAction agent={agent} status={status} onInstall={onInstall} />
         </div>
         {description && <p className="text-xs text-muted-foreground line-clamp-2">{description}</p>}
         {scriptSlot}
-        <InstallAction agent={agent} status={status} onInstall={onInstall} />
         {showLog && (
           <pre
             data-testid={`install-log-${agent.name}`}
             className={
-              "max-h-40 overflow-auto whitespace-pre-wrap rounded-md px-2 py-1.5 font-mono text-xs " +
+              "max-h-40 overflow-auto whitespace-pre-wrap wrap-anywhere rounded-md px-2 py-1.5 font-mono text-xs " +
               (failed ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground")
             }
           >
@@ -146,7 +168,11 @@ export function InstallAgentCard({
           </pre>
         )}
         {failed && job?.error && (
-          <p className="text-xs text-destructive" data-testid={`install-error-${agent.name}`}>
+          <p
+            role="alert"
+            className="text-xs text-destructive wrap-anywhere"
+            data-testid={`install-error-${agent.name}`}
+          >
             {job.error}
           </p>
         )}

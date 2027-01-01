@@ -48,7 +48,7 @@ function resetSessionActionMocks() {
   resetToastMocks();
   getSessionShutdownStore(mockStoreApi).setState({}, true);
   mockConnected = true;
-  mockRequest.mockResolvedValue(undefined);
+  mockRequest.mockReset().mockResolvedValue(undefined);
   mockListTaskSessions.mockReset();
   mockDeleteTask.mockResolvedValue(undefined);
   mockState = {
@@ -160,6 +160,29 @@ function changedRow(executionId = "exec-new") {
     total: 1,
   };
 }
+
+describe("session tab deletion feedback", () => {
+  beforeEach(resetSessionActionMocks);
+
+  it("only toasts a failed tab deletion and clears the error on retry", async () => {
+    setShutdownSession("WAITING_FOR_INPUT");
+    mockRequest.mockRejectedValueOnce(unconfirmedError()).mockResolvedValueOnce(undefined);
+    const { result } = renderShutdownActions();
+    await act(async () => {
+      expect(await result.current.remove({ feedback: "tab" })).toBe(false);
+    });
+    expect(mockToast).toHaveBeenCalledTimes(1);
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({ variant: "error", action: expect.any(Object) }),
+    );
+    await act(async () => {
+      expect(await result.current.retryShutdown()).toBe(true);
+    });
+    expect(mockDismissToast).toHaveBeenCalledWith("toast-1");
+    expect(mockToast).toHaveBeenCalledTimes(1);
+    expect(result.current.shutdownFeedback).toBeUndefined();
+  });
+});
 
 // @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.4, AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.5
 describe("useSessionActions finished shutdown failure recovery", () => {

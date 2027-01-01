@@ -41,6 +41,8 @@ type stepDefYAML struct {
 	AutoAdvanceRequiresSignal  bool                                         `yaml:"auto_advance_requires_signal,omitempty"`
 	CancelTriggersTurnComplete bool                                         `yaml:"cancel_triggers_turn_complete,omitempty"`
 	CompleteTaskOnEnter        bool                                         `yaml:"complete_task_on_enter,omitempty"`
+	CompletionConditions       *models.CompletionConditions                 `yaml:"completion_conditions,omitempty"`
+	EarlyStop                  *models.EarlyStopPolicy                      `yaml:"early_stop,omitempty"`
 	Events                     stepEventsYAML                               `yaml:"events,omitempty"`
 }
 
@@ -202,6 +204,8 @@ func convertStep(s stepDefYAML) (models.StepDefinition, error) {
 		AutoAdvanceRequiresSignal:  s.AutoAdvanceRequiresSignal,
 		CancelTriggersTurnComplete: s.CancelTriggersTurnComplete,
 		CompleteTaskOnEnter:        s.CompleteTaskOnEnter,
+		CompletionConditions:       models.CloneCompletionConditions(s.CompletionConditions),
+		EarlyStop:                  models.CloneEarlyStopPolicy(s.EarlyStop),
 		StageType:                  stage,
 	}, nil
 }
@@ -331,7 +335,8 @@ func convertGenericTriggers(e stepEventsYAML, events *models.StepEvents) error {
 	}
 	for _, m := range mappings {
 		for _, a := range m.in {
-			if !validGenericAction[a.Type] {
+			prMove := (m.name == "on_pr_merged" || m.name == "on_pr_closed") && a.Type == string(models.GenericActionMoveToNext)
+			if !validGenericAction[a.Type] && !prMove {
 				return fmt.Errorf("invalid %s action type %q", m.name, a.Type)
 			}
 			*m.out = append(*m.out, models.GenericAction{

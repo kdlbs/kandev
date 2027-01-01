@@ -19,6 +19,7 @@ export type SidebarTaskEditTarget = {
   workflowId: string;
   workflowStepId: string;
   state?: Task["state"];
+  priority?: Task["priority"];
   manualStartRequired?: boolean;
   repositoryId?: string;
   repositories?: TaskRepositorySnapshot[];
@@ -44,6 +45,7 @@ export function buildSidebarTaskEditTarget(
     workflowId: item.workflowId,
     workflowStepId,
     state: sourceTask.state,
+    priority: sourceTask.priority,
     ...(sourceTask.metadata?.fork_pr_requires_manual_start === true &&
       !sourceTask.primarySessionId &&
       !sourceTask.sessionCount && { manualStartRequired: true }),
@@ -108,6 +110,7 @@ export function SidebarTaskEditDialog({
               descriptionTruncated: target.descriptionTruncated,
               workflowStepId: target.workflowStepId,
               state: target.state,
+              priority: target.priority,
               manualStartRequired: target.manualStartRequired,
               repositoryId: target.repositoryId,
               repositories: target.repositories,
@@ -123,6 +126,7 @@ export function SidebarTaskEditDialog({
               title: target.title,
               description: target.description,
               state: target.state,
+              priority: target.priority,
               repositoryId: target.repositoryId,
               repositories: target.repositories,
             }

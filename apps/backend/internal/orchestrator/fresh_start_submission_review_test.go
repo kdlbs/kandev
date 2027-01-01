@@ -216,3 +216,33 @@ func TestBackfillInitialSubmissionIgnoresUnrelatedSessionMessages(t *testing.T) 
 	require.Equal(t, 1, len(creator.userMessages))
 	require.Equal(t, "original-file", creator.userMessages[0].metadata["attachments"].([]v1.MessageAttachment)[0].AttachmentID)
 }
+
+func TestAdHocReceipt(t *testing.T) {
+	f := newSpawnBindingFixture(t)
+	ctx := t.Context()
+	req := spawnLaunchRequest()
+	req.AdHoc = true
+	req.PreserveWorkflowSourceBinding = false
+	req.ReturnOnAccept = true
+	req.ExecutorProfileID = ""
+	defer f.svc.stopAcceptedLaunches()
+	res, err := f.svc.LaunchSession(ctx, req)
+	require.NoError(t, err)
+	row, err := f.repo.GetTaskSession(ctx, res.SessionID)
+	require.NoError(t, err)
+	require.True(t, row.IsAdHoc())
+	receipt, found, err := models.LoadInitialPromptSubmission(row.Metadata)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.True(t, receipt.DirectPrompt)
+	require.Equal(t, req.Prompt, receipt.Content)
+	delete(row.Metadata, models.SessionMetaKeyInitialPromptSubmission)
+	preview, _, err := f.svc.loadInitialSubmissionSource(ctx, row)
+	require.NoError(t, err)
+	require.Nil(t, preview)
+	f.source.Prompt = "new template"
+	plan, err := f.svc.prepareInitialRecoveryPrompt(ctx, "t1", row, receipt)
+	require.NoError(t, err)
+	require.Equal(t, req.Prompt, plan.receipt.content)
+	require.Nil(t, plan.binding)
+}

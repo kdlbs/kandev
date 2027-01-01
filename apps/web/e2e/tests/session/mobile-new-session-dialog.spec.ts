@@ -1,6 +1,10 @@
 import { test, expect } from "../../fixtures/test-base";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
+import {
+  expectAcceptedLaunchLifecycle,
+  expectIndependentSession,
+} from "./new-session-acceptance-helpers";
 import { createRecentUseProfiles, seedTaskSessionRecency } from "./new-session-recency-helpers";
 
 const DONE_STATES = ["COMPLETED", "WAITING_FOR_INPUT"];
@@ -215,5 +219,42 @@ test.describe("New session dialog on mobile", () => {
         timeout: 30_000,
       })
       .toBe(2);
+  });
+
+  // @covers AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.1
+  // @covers AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.2
+  // @covers AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.4
+  test("closes on acceptance and keeps the prompt through a startup failure", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await expectAcceptedLaunchLifecycle({
+      page: testPage,
+      apiClient,
+      seedData,
+      tmpDir: backend.tmpDir,
+      testInfo,
+      mobile: true,
+    });
+  });
+});
+
+test("New session keeps its own request during review", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}, testInfo) => {
+  test.setTimeout(120000);
+  await expectIndependentSession({
+    page: testPage,
+    apiClient,
+    seedData,
+    mobile: true,
+    testInfo,
+    prCapture,
   });
 });

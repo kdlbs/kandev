@@ -48,8 +48,9 @@ func (l Lease) Authorized(value string) bool {
 
 // BehaviorRef names one compiled behavior version.
 type BehaviorRef struct {
-	ID      string `json:"id"`
-	Version int    `json:"version"`
+	CommandWait bool   `json:"commandWait,omitempty"`
+	ID          string `json:"id"`
+	Version     int    `json:"version"`
 }
 
 // Bootstrap is the private launch file the plugin reads through its options.
@@ -65,6 +66,8 @@ type Bootstrap struct {
 // Claim is Kandev's immutable association between one confirmed background
 // launch and its native shell/session identity.
 type Claim struct {
+	WaitVersion      int    `json:"waitVersion,omitempty"`
+	Candidate        bool   `json:"candidate,omitempty"`
 	ShellID          string `json:"shellId"`
 	NativeSessionID  string `json:"nativeSessionId"`
 	NativeGeneration uint64 `json:"nativeGeneration"`
@@ -96,6 +99,9 @@ type HelloRequest struct {
 	ProtocolVersion int           `json:"protocolVersion"`
 	LeaseID         string        `json:"leaseId"`
 	ArtifactHash    string        `json:"artifactHash"`
+	InstanceID      string        `json:"instanceId"`
+	ProcessID       int           `json:"processId"`
+	Directory       string        `json:"directory"`
 	Runtime         RuntimeInfo   `json:"runtime"`
 	Behaviors       []BehaviorRef `json:"behaviors"`
 }
@@ -111,7 +117,13 @@ type HelloResponse struct {
 	ProtocolVersion int           `json:"protocolVersion"`
 	LeaseID         string        `json:"leaseId"`
 	Ready           bool          `json:"ready"`
+	LastSequence    uint64        `json:"lastSequence"`
 	Behaviors       []BehaviorRef `json:"behaviors"`
+}
+
+// ReleaseRequest tells the host that the named plugin instance is gone.
+type ReleaseRequest struct {
+	InstanceID string `json:"instanceId"`
 }
 
 // BehaviorConfig is the complete revisioned configuration for one behavior.
@@ -131,6 +143,8 @@ type ConfigResponse struct {
 
 // ShellTerminalPayload is the only payload accepted by the shell module.
 type ShellTerminalPayload struct {
+	ConfirmedAt int64  `json:"confirmedAt,omitempty"`
+	Wait        string `json:"wait,omitempty"`
 	Kind        string `json:"kind"`
 	ShellID     string `json:"shellId"`
 	Status      string `json:"status"`
@@ -154,6 +168,7 @@ type ObservationEnvelope struct {
 type EventRequest struct {
 	ProtocolVersion int                   `json:"protocolVersion"`
 	LeaseID         string                `json:"leaseId"`
+	InstanceID      string                `json:"instanceId"`
 	ProducerID      string                `json:"producerId"`
 	Events          []ObservationEnvelope `json:"events"`
 }

@@ -58,7 +58,11 @@ const PROFILE_OPTION = {
   cli_passthrough: false,
 };
 
-function renderConfigTab(agents: AgentProfile[], agent: AgentProfile) {
+function renderConfigTab(
+  agents: AgentProfile[],
+  agent: AgentProfile,
+  profileOptions = [PROFILE_OPTION],
+) {
   return render(
     <StateProvider
       initialState={{
@@ -67,7 +71,7 @@ function renderConfigTab(agents: AgentProfile[], agent: AgentProfile) {
           ...defaultOfficeState.office,
           agentProfilesByWorkspaceId: { [WORKSPACE_ID]: agents },
         },
-        agentProfiles: { items: [PROFILE_OPTION], version: 0, orderByAgent: {} },
+        agentProfiles: { items: profileOptions, version: 0, orderByAgent: {} },
       }}
     >
       <AgentConfigurationTab agent={agent} />
@@ -112,6 +116,33 @@ describe("AgentConfigurationTab capabilities", () => {
     expect(screen.getByTestId("agent-capability-preview").textContent).not.toContain(
       "Create agent",
     );
+  });
+});
+
+describe("AgentConfigurationTab execution profile selection", () => {
+  it("offers concrete and dynamic profiles but not Office identities", async () => {
+    const dynamicOption = {
+      ...PROFILE_OPTION,
+      id: "profile-dynamic-1",
+      label: "Dynamic • Frontier",
+      agent_id: "dynamic",
+      agent_name: "dynamic",
+      kind: "dynamic" as const,
+    };
+    const officeOption = {
+      ...PROFILE_OPTION,
+      id: baseAgent.id,
+      label: "Dynamic • Office CEO",
+      agent_name: "dynamic",
+      kind: "dynamic" as const,
+    };
+    renderConfigTab([baseAgent], baseAgent, [PROFILE_OPTION, dynamicOption, officeOption]);
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Execution profile" }));
+    const listbox = await screen.findByRole("listbox");
+    expect(within(listbox).getByText("Default")).toBeTruthy();
+    expect(within(listbox).getByText("Frontier")).toBeTruthy();
+    expect(within(listbox).queryByText("Office CEO")).toBeNull();
   });
 });
 

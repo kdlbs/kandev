@@ -87,6 +87,13 @@ describe("ScriptEditor completion ownership", () => {
     vi.clearAllMocks();
   });
 
+  it("reserves its height so content below does not move when it loads", () => {
+    const view = render(
+      <ScriptEditor value="" onChange={() => undefined} height={140} testId="editor" />,
+    );
+    expect(view.getByTestId("editor").style.height).toBe("140px");
+  });
+
   it("passes the accessible name to Monaco", () => {
     render(<ScriptEditor value="" onChange={() => undefined} ariaLabel="Prompt editor" />);
 

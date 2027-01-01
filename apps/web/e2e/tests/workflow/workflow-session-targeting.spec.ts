@@ -69,14 +69,14 @@ test.describe("Workflow session targeting", () => {
       `[data-testid="${review.id}-profile-session-lifecycle-select"]:visible`,
     );
     await expect(lifecycle).toBeVisible();
-    const search = testPage.getByPlaceholder("Search agent profiles...");
+    const search = testPage.getByPlaceholder("Search steps and agents");
     await search.fill("does-not-exist");
-    await expect(testPage.getByText("Profile not found.", { exact: true })).toBeVisible();
+    await expect(testPage.getByText("No steps or agents found", { exact: true })).toBeVisible();
     await expect(lifecycle).toBeVisible();
     await search.fill("");
 
     await testPage.getByTestId(`${review.id}-session-target-initial`).click();
-    await expect(selector).toContainText("Initial agent session");
+    await expect(selector).toContainText("the initial conversation");
     await selector.click();
     await lifecycle.click();
     await testPage.getByTestId(`${review.id}-profile-session-start-new`).click();
@@ -98,7 +98,7 @@ test.describe("Workflow session targeting", () => {
     const reloadedCard = await settings.findWorkflowCard("Desktop Session Targets");
     await settings.selectStep(reloadedCard, "Review");
     await expect(settings.stepAgentProfileSelect(reloadedCard)).toContainText(
-      "Initial agent session",
+      "the initial conversation",
     );
   });
 
@@ -173,6 +173,16 @@ test.describe("Workflow session targeting", () => {
       1,
     );
     expect(afterReuse.find((session) => session.id === initialSessionId)?.is_primary).toBe(true);
+    // A move issued while the reuse turn is still writing task state is rejected with 409.
+    await expect
+      .poll(
+        async () =>
+          (await apiClient.listTaskSessions(task.id)).sessions.find(
+            (session) => session.id === initialSessionId,
+          )?.state,
+        { timeout: 30_000, message: "reuse session did not return to input" },
+      )
+      .toBe("WAITING_FOR_INPUT");
 
     await apiClient.moveTask(task.id, workflow.id, reviewFresh.id);
     await expect
@@ -397,7 +407,7 @@ test.describe("Workflow session targeting", () => {
 
     const sourceNode = settings.stepNodeByName(card, "Implement");
     const reviewNode = settings.stepNodeByName(card, "Review");
-    const sourceHandle = sourceNode.locator("button").first();
+    const sourceHandle = sourceNode.getByTestId("workflow-step-card-grip");
     const sourceBox = await sourceHandle.boundingBox();
     const reviewBox = await reviewNode.boundingBox();
     expect(sourceBox).not.toBeNull();

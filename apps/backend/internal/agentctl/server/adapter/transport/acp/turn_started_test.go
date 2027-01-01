@@ -103,6 +103,52 @@ func TestBeginPromptTurn_RecordsTurnStart(t *testing.T) {
 	}
 }
 
+// @covers AC-TASKS-STEP-AUTHORITY-001.2
+func TestRecordedProviderSettlementStartCoversEarlierTurns(t *testing.T) {
+	a, _ := setupConcurrencyFakeAgent(t)
+	defer func() { _ = a.Close() }()
+	ctx := context.Background()
+	if err := a.Initialize(ctx); err != nil {
+		t.Fatalf("Initialize: %v", err)
+	}
+	if _, err := a.NewSession(ctx, nil); err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+	recorder, ok := any(a).(interface {
+		RecordedProviderSettlementStart(string) (time.Time, bool)
+	})
+	if !ok {
+		t.Fatal("ACP adapter does not expose a provider-generation baseline")
+	}
+	baseline, recorded := recorder.RecordedProviderSettlementStart("sess-concurrency-test")
+	if !recorded {
+		t.Fatal("session attachment did not record the provider-generation baseline")
+	}
+
+	a.beginPromptTurn("sess-concurrency-test")
+	_ = waitForEventType(t, a, streams.EventTypeTurnStarted)
+	turnA, recorded := a.RecordedTurnStart("sess-concurrency-test")
+	if !recorded || !turnA.After(baseline) {
+		t.Fatalf("turn A baseline = %v, provider baseline = %v, recorded = %v", turnA, baseline, recorded)
+	}
+	a.beginPromptTurn("sess-concurrency-test")
+	_ = waitForEventType(t, a, streams.EventTypeTurnStarted)
+	turnB, recorded := a.RecordedTurnStart("sess-concurrency-test")
+	if !recorded || !turnB.After(turnA) {
+		t.Fatalf("turn B baseline = %v, turn A = %v, recorded = %v", turnB, turnA, recorded)
+	}
+	got, recorded := recorder.RecordedProviderSettlementStart("sess-concurrency-test")
+	if !recorded || !got.Equal(baseline) {
+		t.Fatalf("provider baseline after later turns = %v, want the stable attachment baseline %v (recorded = %v)", got, baseline, recorded)
+	}
+
+	a.cancelAllAsyncTurnCompletes()
+	got, recorded = recorder.RecordedProviderSettlementStart("sess-concurrency-test")
+	if !recorded || !got.Equal(baseline) {
+		t.Fatalf("provider baseline after a same-process session reset = %v, want %v (recorded = %v)", got, baseline, recorded)
+	}
+}
+
 // D3 / §"agentctl clears [the recorded turn start] on session teardown".
 func TestNewSession_ClearsRecordedTurnStart(t *testing.T) {
 	a, _ := setupConcurrencyFakeAgent(t)

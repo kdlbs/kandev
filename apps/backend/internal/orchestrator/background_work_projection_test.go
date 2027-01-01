@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"testing"
 
@@ -9,13 +10,18 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/events"
 	eventbus "github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/task/models"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 )
 
 type mockBackgroundWorkObserver struct {
-	mu           sync.Mutex
-	observations []streams.WorkloadRunObservation
-	outputs      []streams.WorkloadOutputChunk
+	mu               sync.Mutex
+	observations     []streams.WorkloadRunObservation
+	outputs          []streams.WorkloadOutputChunk
+	appendOutputErr  error
+	truncatedWorkIDs []string
 }
 
 func (m *mockBackgroundWorkObserver) RecordBackgroundWorkloadObservation(
@@ -37,6 +43,16 @@ func (m *mockBackgroundWorkObserver) AppendBackgroundWorkloadOutput(
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.outputs = append(m.outputs, chunk)
+	return m.appendOutputErr
+}
+
+func (m *mockBackgroundWorkObserver) MarkBackgroundWorkloadOutputTruncated(
+	_ context.Context,
+	sessionID, workID string,
+) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.truncatedWorkIDs = append(m.truncatedWorkIDs, sessionID+":"+workID)
 	return nil
 }
 
@@ -198,4 +214,75 @@ func TestBackgroundWorkSnapshotRace(t *testing.T) {
 
 	obsList := observer.allObservations()
 	require.NotEmpty(t, obsList)
+}
+
+func TestFailedOutputRetentionMarksGapBeforePublishingLiveChunk(t *testing.T) {
+	observer := &mockBackgroundWorkObserver{appendOutputErr: context.DeadlineExceeded}
+	log := testLogger()
+	bus := eventbus.NewMemoryEventBus(log)
+	svc := &Service{logger: log, eventBus: bus, backgroundWorkObserver: observer}
+	const sessionID, workID = "session-gap", "work-gap"
+	var published *streams.WorkloadOutputChunk
+	_, err := bus.Subscribe(events.BuildBackgroundWorkOutputSubject(sessionID), func(_ context.Context, event *eventbus.Event) error {
+		published = event.Data.(*streams.WorkloadOutputChunk)
+		return nil
+	})
+	require.NoError(t, err)
+
+	svc.handleAgentStreamEvent(context.Background(), &lifecycle.AgentStreamEventPayload{
+		SessionID: sessionID,
+		Data: &lifecycle.AgentStreamEventData{
+			Type: streams.EventTypeBackgroundWorkOutput,
+			BackgroundWorkOutput: &streams.WorkloadOutputChunk{
+				WorkID: workID, Chunk: "visible live", Offset: 12,
+			},
+		},
+	})
+
+	require.NotNil(t, published)
+	require.Equal(t, "visible live", published.Chunk)
+	require.Equal(t, []string{sessionID + ":" + workID}, observer.truncatedWorkIDs)
+}
+
+func TestCodexReplayExitDelivery(t *testing.T) {
+	ctx := t.Context()
+	repo := setupTestRepo(t)
+	const taskID, sessionID = "task-replay", "session-replay"
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateWaitingForInput)
+	log := testLogger()
+	tasks := taskservice.NewService(taskservice.Repos{BackgroundWork: repo}, nil, log, taskservice.RepositoryDiscoveryConfig{})
+	bus := eventbus.NewMemoryEventBus(log)
+	svc := &Service{logger: log, eventBus: bus, backgroundWorkObserver: tasks}
+	const id = `"native":shell:exec-1`
+	require.NoError(t, tasks.RecordBackgroundWorkloadObservation(ctx, streams.WorkloadRunObservation{
+		WorkID: id, Kind: streams.WorkloadKindShell, State: streams.RunStateRunning, Output: "kept",
+	}, taskID, sessionID))
+	var updates []*streams.WorkloadRunObservation
+	_, err := bus.Subscribe(events.BuildBackgroundWorkUpdatedSubject(sessionID), func(_ context.Context, e *eventbus.Event) error {
+		updates = append(updates, e.Data.(*streams.WorkloadRunObservation))
+		return nil
+	})
+	require.NoError(t, err)
+	_, err = bus.Subscribe(events.BuildAgentStreamSubject(sessionID), func(ctx context.Context, e *eventbus.Event) error {
+		payload := e.Data.(lifecycle.AgentStreamEventPayload)
+		svc.handleAgentStreamEvent(ctx, &payload)
+		return nil
+	})
+	require.NoError(t, err)
+	publisher := lifecycle.NewEventPublisher(bus, log)
+	execution := &lifecycle.AgentExecution{TaskID: taskID, SessionID: sessionID, AgentID: codexACPAgentType}
+	encoded, err := json.Marshal(streams.AgentEvent{
+		Type: streams.EventTypeBackgroundWorkUpdated, SessionID: "native",
+		ReplayShellExits: map[string]streams.ReplayShellExit{id: {State: streams.RunStateFailed, ExitCode: exitCodePtr(-1)}},
+	})
+	require.NoError(t, err)
+	var delivered streams.AgentEvent
+	require.NoError(t, json.Unmarshal(encoded, &delivered))
+	for range 2 {
+		require.NoError(t, publisher.PublishAgentStreamEvent(execution, delivered))
+	}
+	require.Len(t, updates, 1)
+	require.Equal(t, streams.RunStateFailed, updates[0].State)
+	require.Equal(t, "kept", updates[0].Output)
+	require.Equal(t, exitCodePtr(-1), updates[0].ExitCode)
 }

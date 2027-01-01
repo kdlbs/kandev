@@ -1,7 +1,11 @@
 ---
-spec: docs/specs/agents/requirements/dynamic-agent-routing.md
 created: 2026-08-14
 status: in_progress
+requirements:
+  - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
+system_design:
+  - ../../specs/agents/system-design/dynamic-agent-routing-01.md
+  - ../../specs/agents/system-design/dynamic-agent-routing-02.md
 ---
 
 # Implementation Plan: Dynamic Agent Routing
@@ -20,6 +24,53 @@ skip/stop exhaustion. This package retains the compatibility action path until
 that migration lands.
 
 ---
+
+## Promotion readiness audit
+
+Source inspection on 2026-12-29. No test execution or completion credit. This table supersedes “not started” descriptions for planning purposes. Keep original results and checkboxes until the owning order records current evidence. Paths below are relative to apps/backend/internal or apps/web/e2e.
+
+| Order | Present in source | Remaining decision or proof |
+| --- | --- | --- |
+| 04 | agent/runtime/credential_binding_descriptor.go includes family, profile secrets and model provider. fixed_profile_circuit_test.go and dynamic/circuit_backoff_contract_test.go exercise admission and timing. | Verify real credential families and unknown or shared identities, probe release and automatic close events. The base descriptor assumes local execution. Check executor scope before claiming full coverage. |
+| 05 | Complete. Conductor owns launch, generation-fenced stop/resume with launch options, lifecycle subscriptions, and startup/restart reconciliation; production stop/cleanup/route-action paths delegate through it. | No open gate; full runtime/orchestrator tests and desktop/phone recovery E2E passed. |
+| 06 | dynamic_resolver_recovery_test.go covers enabled and disabled resume. dynamic_resolver_test.go includes stale manual actions and restart claims. | Demonstrate one logical tab, complete route and capability replacement, rejected late events and retained drafts across restart in 13. |
+| 07 | utility/service/service.go resolves session execution and classified failures. TestPreparePromptRequestUsesFreshUtilityRouteForTaskBoundCall covers a fresh route. | Trace the plugin host caller through the resolver and prove a single attributed result with fallback and no task tab. Host utility execution alone does not establish this. |
+| 09 | Chat recovery components and session/dynamic-fallback-delivery.spec.ts cover blocked and accepted retry delivery. | Demonstrate immutable historical provider badges, capability changes and preserved composer through recovery in both layouts. |
+| 10 | Complete. Legacy Office routing migrates at boot to dynamic profiles; legacy runtime chain/endpoints/UI/seeding/RouteOverride removed; legacy tables retained unchanged and unread. | No open gate; SQLite/PostgreSQL migration and retention tests plus desktop/mobile Office E2E passed. |
+| 11 | office/scheduler/routing_metrics.go and metrics_vars.go still own route counters and provider and parked events. | Migrate core circuit open/close, waiting and utility outcomes and preserve counter compatibility. Confirm operation without Office. This order itself depends on 10. |
+| 12 | Complete. Dedicated desktop and Pixel 5 dynamic profile journeys cover create/edit/add/reorder/reload, 44px controls, safe area, one scroll owner, and no overflow. | No open gate; desktop and phone E2E passed on final artifacts. |
+| 13 | Complete. Dedicated dynamic-routing and dynamic-routing-mobile projects cover one-tab fallback, immutable attribution, route rows, stale generation, capability replacement, restart recovery, and retained composer. | No open gate; desktop (11) and phone (2) routing E2E passed on final artifacts. |
+| 14 | workflow/dynamic-workflow-completion.spec.ts checks logical session reuse. | Workflow selector to concrete attribution and utility fallback with one result and unchanged tab count lack the planned dedicated journeys. |
+| 15 | Public agents, configuration and feature-status guides already describe experimental routing. | Correct the single parent setting, fixed-only impact, opt-outs and recovery. Finalize Office claims only after 10 and 16. |
+| 16 | Complete. Desktop and phone Office parallel flows, persisted dynamic restart, re-enable, concrete Office with dynamic off, prepared replacement, legacy-row preservation, and real-provider trial passed. | No open gate; dedicated routing projects and real-provider trial passed. |
+
+Implementation update (2026-12-31): orders 05 and 10 are complete, and the
+dedicated 12/13/16 desktop and phone evidence is complete. The conductor now
+owns stop, resume options, lifecycle subscriptions, and startup/restart
+reconciliation, with failure cleanup releasing stale predecessor ownership.
+Office routing has one shared resolver owner; legacy routing migrates at boot
+to dynamic profiles, all legacy runtime/endpoints/UI/seeding/RouteOverride are
+removed, and legacy rows remain retained unchanged and unread. Maintenance
+fixes also closed the source-index aggregate-load timeout and the phone
+oversized-message wait race. Real-provider trial in a disposable instance using
+host logged-in CLI homes passed cheap synthetic prompts for claude-acp (dynamic
+route), codex-acp, and opencode-acp without reading or copying credentials.
+The other work orders (04, 06, 07, 09, 11, 14, and 15) retain their existing
+in_progress status in this tree; dependencies remain recorded in their work
+orders. See each work order's Results section for exact commands and evidence.
+
+Orders 10 and 16 are complete with SQLite/PostgreSQL migration and retention proof plus desktop/phone Office rollout E2E and the real-provider trial recorded in their Results. [Graduation 04](../selected-feature-graduation/task-04-dynamic-routing-default-on.md) retains the remaining open base-plan gates and pilots.
+
+### Fixed-profile recovery gap
+
+Timed waits already permit one turn through Try now, Resume, Start fresh session or history continuation. A saved account_blocked hold survives restart without expiry, probe or Try now. The current [API-only procedure](../../public/agents-and-profiles.md#release-a-provider-account-hold) requires a profile ID from logs and a console request. [Account hold recovery](../runtime-control-rollout/task-07-account-holds.md) must ship before or with graduation 04 and replace the console instructions.
+
+### Blocker disposition
+
+- **Confirmed implementation gaps:** 11 still uses legacy Office counters and depends on open 06/10 follow-ups; remaining orders 06, 07, 09, 11, and 14 keep their recorded gaps. The account hold UI and opt-in keyword consolidation are also outstanding. Resolve these before considering the base package complete.
+- **Completed since the promotion audit:** 05, 10, 12, 13, and 16 are closed with recorded results and dedicated desktop/phone E2E. 12/13/16 cover the former partial-evidence gaps.
+- **Safety proof outstanding:** 04, 06, 07, 09, and 14 retain their recorded work-order gaps. Block final package completion on the negative cases listed above rather than assuming they cannot occur; exercise fixed-only waits and held-profile recovery where owned by those orders.
+- **Publication:** 15's public guides now describe the default-on behavior, opt-out, hold release, and Office migration; its own work order retains its final review/status. Record actual results in each base work order.
 
 ## Backend
 
@@ -288,8 +339,8 @@ Wave 4 (parallel candidates with user authorization):
 
 Wave 5 (parallel candidates with user authorization):
 
-- [ ] [Task 05: ACP conductor](task-05-acp-conductor.md)
-- [ ] [Task 12: Profile settings E2E](task-12-profile-settings-e2e.md)
+- [x] [Task 05: ACP conductor](task-05-acp-conductor.md)
+- [x] [Task 12: Profile settings E2E](task-12-profile-settings-e2e.md)
 
 Wave 6:
 
@@ -302,7 +353,7 @@ Wave 7 (parallel candidates with user authorization):
 
 Wave 8:
 
-- [ ] [Task 10: Office routing handoff](task-10-office-routing-handoff.md)
+- [x] [Task 10: Office routing handoff](task-10-office-routing-handoff.md)
 
 Wave 9:
 
@@ -310,13 +361,13 @@ Wave 9:
 
 Wave 10 (parallel candidates with user authorization):
 
-- [ ] [Task 13: Routed session E2E](task-13-routed-session-e2e.md)
+- [x] [Task 13: Routed session E2E](task-13-routed-session-e2e.md)
 - [ ] [Task 15: Core routing public docs](task-15-core-routing-public-docs.md)
 
 Wave 11:
 
 - [ ] [Task 14: Caller selection E2E](task-14-caller-selection-e2e.md)
-- [ ] [Task 16: Office rollout E2E](task-16-office-rollout-e2e.md)
+- [x] [Task 16: Office rollout E2E](task-16-office-rollout-e2e.md)
 
 Sequential execution remains the default. The wave labels expose only the two
 disjoint frontend/backend or docs/test pairs. Completion of Wave 11 completes

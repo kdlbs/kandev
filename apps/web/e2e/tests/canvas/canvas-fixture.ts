@@ -13,9 +13,8 @@ export async function expectCanvasSearchShortcut(
   shortcut: string,
 ) {
   const note = frame.getByRole("textbox", { name: "Note" });
-  await note.fill("draft");
-  await note.press("End");
-  await note.press("k");
+  await note.fill("");
+  await note.pressSequentially("draftk");
   await expect(note).toHaveValue("draftk");
   await note.press(shortcut);
   const search = page.getByRole("dialog").getByRole("combobox");

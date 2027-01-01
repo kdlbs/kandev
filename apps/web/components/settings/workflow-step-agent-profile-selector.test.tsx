@@ -82,7 +82,7 @@ describe("WorkflowStepAgentProfileSelector", () => {
     const { onUpdate, trigger } = renderSelector();
 
     fireEvent.click(trigger);
-    expect(screen.getByPlaceholderText("Search agent profiles...")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Search steps and agents")).toBeTruthy();
     expect(screen.getAllByText("Codex • Fast").length).toBeGreaterThan(1);
 
     fireEvent.click(screen.getByTestId("step-1-profile-option-profile-b"));
@@ -170,9 +170,7 @@ describe("read-only workflow selector", () => {
     );
     expect((trigger as HTMLButtonElement).disabled).toBe(false);
     expect(trigger.textContent).toContain("Codex • Fast");
-    expect(trigger.textContent).toContain("New on start");
-    expect(trigger.textContent).toContain("Park on end");
-    expect(screen.getByTestId("agent-logo-codex")).toBeTruthy();
+    expect(trigger.textContent).not.toContain("Park on end");
   });
 
   it("allows inspection while disabling selector mutations", () => {
@@ -201,7 +199,7 @@ describe("read-only workflow selector", () => {
       (screen.getByTestId("workflow-session-target-clear") as HTMLButtonElement).disabled,
     ).toBe(true);
     fireEvent.click(screen.getByTestId("workflow-session-target-choose-another"));
-    expect(screen.getByPlaceholderText("Search agent profiles...")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Search steps and agents")).toBeTruthy();
     expect(trigger).toBeTruthy();
   });
 });
@@ -219,7 +217,76 @@ describe("workflow session targets", () => {
     });
   });
 
-  it("offers earlier direct-profile steps as session targets", () => {
+  it("leaves out session targets and explains why while the step has agent rules", () => {
+    const ruled = {
+      ...step,
+      events: {
+        on_enter: [
+          {
+            type: "select_agent_profile",
+            config: { rules: [{ initial_agent_name: "codex", agent_profile_id: "b" }] },
+          },
+        ],
+      },
+    } as WorkflowStep;
+    const { trigger } = renderSelector(ruled);
+
+    fireEvent.click(trigger);
+    expect(screen.getByTestId("step-1-session-targets-off").textContent).toBe(
+      "To continue an earlier conversation, remove this step's agent rules.",
+    );
+    expect(screen.queryByTestId("step-1-session-target-initial")).toBeNull();
+  });
+
+  it("offers earlier conversations nearest first and says which agent they use", () => {
+    const named = (id: string, position: number, overrides: Partial<WorkflowStep> = {}) =>
+      ({
+        ...step,
+        id,
+        name: id,
+        position,
+        agent_profile_id: "",
+        events: { on_enter: [{ type: "auto_start_agent" }] },
+        ...overrides,
+      }) as WorkflowStep;
+    const destination = named("step-2", 4);
+    const { trigger } = renderSelector(destination, false, [
+      named("Backlog", 0, { events: {} }),
+      named("Plan", 1, { agent_profile_id: "profile-b" }),
+      named("Fix", 2, { session_target: { kind: "step", step_id: "Plan" } }),
+      named("Work", 3),
+      destination,
+      named("Later", 5),
+    ]);
+
+    fireEvent.click(trigger);
+    const sources = [...document.querySelectorAll('[data-testid*="session-target-"]')];
+    expect(sources.map((source) => source.textContent)).toEqual([
+      "WorkPrevious stepSame agent and conversation. The agent depends on the task.",
+      "PlanClaude • Review",
+      "First conversationThe conversation the task started with.",
+    ]);
+  });
+
+  it.each([
+    ["", "No workflow default is set, so the current conversation continues."],
+    ["profile-b", "The workflow default: Claude • Review"],
+  ])("explains what the default agent means with workflow default %j", (profileId, text) => {
+    render(
+      <WorkflowStepAgentProfileSelector
+        step={step}
+        defaultAgentProfileId={profileId}
+        onUpdate={vi.fn()}
+        readOnly={false}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("step-agent-profile-select"));
+    expect(screen.getByTestId("step-1-profile-option-none").textContent).toContain(text);
+  });
+});
+
+describe("workflow session target selection", () => {
+  it("continues an earlier step's conversation", () => {
     const destination = {
       ...step,
       id: "step-2",

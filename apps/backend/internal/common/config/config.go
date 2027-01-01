@@ -562,10 +562,6 @@ type OfficeConfig struct {
 //
 // See docs/decisions/0007-runtime-feature-flags.md for the pattern and rollout policy.
 type FeaturesConfig struct {
-	ProviderKeywordContext bool `mapstructure:"provider_keyword_context" json:"providerKeywordContext"`
-	// IntegratedControl gates the cross-workspace navigation and existing-conversation surface.
-	IntegratedControl bool `mapstructure:"integrated_control" json:"integratedControl"`
-
 	SSHConnectionManager bool `mapstructure:"ssh_connection_manager" json:"sshConnectionManager"`
 	// Office gates the autonomous-agent feature: backend service construction,
 	// HTTP/WS route registration, and frontend nav/route visibility.
@@ -600,24 +596,9 @@ type FeaturesConfig struct {
 	MultiTenancy bool `mapstructure:"multi_tenancy" json:"multiTenancy"`
 
 	// DynamicAgentRouting gates dynamic profile configuration, execution
-	// routing, and the shared route health service. It is disabled in every
-	// embedded profile until the complete feature is ready.
+	// routing, and the shared route health service. It is off in every embedded
+	// profile and requires a restart to change.
 	DynamicAgentRouting bool `mapstructure:"dynamic_agent_routing" json:"dynamicAgentRouting"`
-
-	// ClaudeBackgroundPromptHandoff gates the high-risk experiment that lets a
-	// claude-acp session accept a successor prompt after an adapter-attested
-	// foreground handoff while background work remains live. It is off in every
-	// embedded profile and must fail closed for every other provider.
-	ClaudeBackgroundPromptHandoff bool `mapstructure:"claude_background_prompt_handoff" json:"claudeBackgroundPromptHandoff"`
-
-	// ClaudeMidTurnSteering gates the high-risk experiment that delivers operator
-	// input into a turn that is still generating, for an agent that advertised
-	// prompt queueing. It is independent of ClaudeBackgroundPromptHandoff: that
-	// flag covers the foreground-idle handoff, this one covers a foreground that
-	// has not yielded. Off in every embedded profile, and it remains the
-	// kill-switch after rollout because the agent-side fold is undocumented and
-	// can regress without notice.
-	ClaudeMidTurnSteering bool `mapstructure:"claude_mid_turn_steering" json:"claudeMidTurnSteering"`
 
 	// NeedsYouInbox gates the workspace Inbox and unanswered clarifications.
 	NeedsYouInbox bool `mapstructure:"needs_you_inbox" json:"needsYouInbox"`
@@ -658,7 +639,8 @@ type FeaturesConfig struct {
 
 	// UsageHistory enables retained token and cost history: native admission,
 	// preservation, the migration worker, Host reads, and the Token Usage
-	// surface. Erasure and task/session completion remain active when it is off.
+	// surface. It ships enabled by default in every profile. Erasure and
+	// task/session completion remain active when it is off.
 	UsageHistory bool `mapstructure:"usage_history" json:"usageHistory"`
 }
 

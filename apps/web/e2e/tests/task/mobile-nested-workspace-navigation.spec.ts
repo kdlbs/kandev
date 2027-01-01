@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { anchorTask, surface } from "./sidebar-shared-task-state-fixtures";
 
@@ -59,7 +60,7 @@ test("nested workspace menu releases the Tasks drawer lock on both navigation di
       path: testInfo.outputPath(`destination-${destination.task.id}.png`),
     });
   }
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   await expect(testPage.getByRole("dialog", { name: "Tasks", exact: true })).toBeVisible();
   await testPage.keyboard.press("Escape");
   await expect(testPage.getByRole("dialog", { name: "Tasks", exact: true })).toBeHidden();

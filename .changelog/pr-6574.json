@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Brief SQLite writer contention no longer makes healthy persistence appear unavailable; sustained deadline-only failures are recorded after about 60 seconds.","category":"warning"}

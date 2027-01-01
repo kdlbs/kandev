@@ -43,7 +43,7 @@ test("phone keeps one visible session stream while switching sessions", async ({
   const capture = attachGatewayTrafficCapture(testPage);
   await testPage.goto(`/t/${task.id}?sessionId=${first.session_id}`);
   const layout = testPage.getByTestId("mobile-task-layout");
-  const picker = layout.getByTestId("mobile-sessions-pill");
+  const picker = layout.getByTestId("mobile-task-picker-trigger");
   await expect(layout).toBeVisible();
   await expect
     .poll(() => activeSessionIds(capture.frames), {
@@ -96,7 +96,7 @@ test("phone keeps one visible session stream while switching sessions", async ({
     body: JSON.stringify(generations, null, 2),
     contentType: "application/json",
   });
-  await expect(layout.getByTestId("mobile-sessions-pill")).toBeVisible();
+  await expect(layout.getByTestId("mobile-task-picker-trigger")).toBeVisible();
   await test.info().attach("visible-chat-metadata-resources.json", {
     body: JSON.stringify(metadata, null, 2),
     contentType: "application/json",

@@ -914,7 +914,12 @@ cat "${FAKE_DOCKER_MANIFEST}"
         for mode in ("full-main", "draft", "ready", "merge-group", "dispatch", "selected"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
                 working = dict(env)
-                working.update(RUN_REQUIRED="true", RUNNER_PLAN="{}", SKIP_REASON="irrelevant-paths")
+                working.update(
+                    RUN_REQUIRED="true",
+                    FULL_REQUIRED="true",
+                    RUNNER_PLAN="{}",
+                    SKIP_REASON="irrelevant-paths",
+                )
                 working["GITHUB_STEP_SUMMARY"] = str(Path(directory) / "summary")
                 if mode == "selected":
                     working["KANDEV_E2E_SELECTION"] = "storage"
@@ -923,26 +928,53 @@ cat "${FAKE_DOCKER_MANIFEST}"
                     target = Path(directory) / filename
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_text("{}")
-                self.assertEqual(
-                    subprocess.run(["bash", "-c", script], env={**os.environ, **working}, cwd=directory, capture_output=True, text=True).returncode,
-                    0,
-                    mode,
+                result = subprocess.run(
+                    ["bash", "-c", script], env={**os.environ, **working},
+                    cwd=directory, capture_output=True, text=True,
                 )
+                self.assertEqual(result.returncode, 0, f"{mode}: {result.stderr}")
                 for key in [item for item in working if item.endswith("_RESULT")]:
                     if mode == "selected" and key == "E2E_KUBERNETES_COMPATIBILITY_RESULT":
                         continue
                     for outcome in ("failure", "cancelled", "skipped", ""):
+                        result = subprocess.run(
+                            ["bash", "-c", script],
+                            env={**os.environ, **working, key: outcome},
+                            cwd=directory, capture_output=True, text=True,
+                        )
                         self.assertNotEqual(
-                            subprocess.run(["bash", "-c", script], env={**os.environ, **working, key: outcome}, cwd=directory, capture_output=True, text=True).returncode,
+                            result.returncode,
                             0,
-                            (mode, key, outcome),
+                            (mode, key, outcome, result.stderr),
                         )
                 observer = {**working, "PUBLISH_COVERAGE_OUTCOME": "failure"}
-                self.assertEqual(
-                    subprocess.run(["bash", "-c", script], env={**os.environ, **observer}, cwd=directory, capture_output=True, text=True).returncode,
-                    0,
-                    mode,
+                result = subprocess.run(
+                    ["bash", "-c", script], env={**os.environ, **observer},
+                    cwd=directory, capture_output=True, text=True,
                 )
+                self.assertEqual(
+                    result.returncode,
+                    0,
+                    f"{mode}: {result.stderr}",
+                )
+
+        with tempfile.TemporaryDirectory() as directory:
+            quick = dict(env)
+            quick.update(
+                RUN_REQUIRED="true",
+                FULL_REQUIRED="false",
+                RUNNER_PLAN="{}",
+                SKIP_REASON="irrelevant-paths",
+                GITHUB_STEP_SUMMARY=str(Path(directory) / "summary"),
+            )
+            for key in quick:
+                if key.endswith("_RESULT") and key not in ("CHANGES_RESULT", "REPORT_RESULT"):
+                    quick[key] = "skipped"
+            quick_result = subprocess.run(
+                ["bash", "-c", script], env={**os.environ, **quick},
+                cwd=directory, capture_output=True, text=True,
+            )
+            self.assertEqual(quick_result.returncode, 0, quick_result.stderr)
 
     def test_image_digest_resolver_fails_closed_after_bounded_retries(self) -> None:
         self.assertTrue(IMAGE_DIGEST_RESOLVER.exists())

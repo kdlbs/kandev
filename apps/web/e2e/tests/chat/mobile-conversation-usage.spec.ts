@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/pr-capture";
 import { SessionPage } from "../../pages/session-page";
@@ -28,6 +29,7 @@ test("shows usage in the mobile drawer with touch-sized controls", async ({
   await expect(testPage.getByTestId("conversation-usage-trigger")).toHaveCount(1);
   await expect(trigger).toHaveAccessibleName("Usage");
   await expect(trigger).toHaveText("Usage");
+  await waitForFiniteAnimations(menu);
   const triggerBox = await trigger.boundingBox();
   expect(triggerBox).not.toBeNull();
   expect(triggerBox!.width).toBeGreaterThanOrEqual(44);
@@ -44,9 +46,11 @@ test("shows usage in the mobile drawer with touch-sized controls", async ({
   const drawerScroll = testPage.getByTestId("conversation-usage-drawer");
   await expect(drawerScroll).toBeVisible();
   await expect(drawerScroll).toContainText("1,200");
+  const details = drawerScroll.getByRole("button", { name: "Last turn details" });
+  expect((await details.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await details.tap();
   await expect(drawerScroll).toContainText("Last response");
   await expect(drawerScroll).toContainText("Estimated cost");
-  await expect(drawerScroll).toContainText("Session recorded total");
   await expect(drawerScroll).toHaveCSS("overflow-y", "auto");
   await waitForFiniteAnimations(drawerScroll);
   await prCapture.screenshot("mobile-conversation-usage", {
@@ -65,6 +69,7 @@ test("shows usage in the mobile drawer with touch-sized controls", async ({
   await opener.tap();
   const share = menu.getByTestId("share-task-button");
   await expect(share).toHaveText("Share");
+  await waitForFiniteAnimations(menu);
   expect((await share.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await share.tap();
   await expect(menu).toBeHidden();
@@ -122,7 +127,8 @@ test("pending usage reports a failed read and recovers in the same drawer", asyn
     seedData,
     "Phone usage recovery",
   );
-  const url = `**/tasks/${taskId}/sessions/${sessionId}/usage`;
+  const path = `/api/v1/tasks/${taskId}/sessions/${sessionId}/usage`;
+  const url = (candidate: URL) => candidate.pathname === path;
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -197,7 +203,7 @@ test("switching sessions ignores late totals", async ({ testPage, apiClient, see
         }),
     );
 
-    await testPage.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(testPage);
     await testPage.getByTestId(`mobile-session-row-${second.session_id}`).tap();
     await expect(session.activeChat()).toHaveAttribute("data-session-id", second.session_id);
     const late = testPage.waitForResponse((r) => new URL(r.url()).pathname === first, {
@@ -215,7 +221,31 @@ test("switching sessions ignores late totals", async ({ testPage, apiClient, see
   }
 });
 
-test("an empty session hides Usage", async ({ testPage, apiClient, seedData, prCapture }) => {
+/** A task without agent work, in the shape the usage endpoint returns. */
+function emptyWorkflowUsage(taskId: string) {
+  const usage = {
+    tokens: { in: "0", cached_read: "0", cached_write: "0", out: "0", thought: "0", total: "0" },
+    events: 0,
+    unpriced_events: 0,
+    estimated_events: 0,
+  };
+  return {
+    task_id: taskId,
+    as_of: new Date().toISOString(),
+    session_count: 0,
+    totals: { usage, turns: 0, unpriced_turns: 0, covered_turns: 0 },
+    steps: [],
+    visit_count: 0,
+    hidden_visits: 0,
+  };
+}
+
+test("a task without usage or visits shows empty Usage", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
   const { taskId, sessionId, session } = await openConversationUsageTask(
     testPage,
     apiClient,
@@ -233,11 +263,16 @@ test("an empty session hides Usage", async ({ testPage, apiClient, seedData, prC
             : { turns: [] },
       }),
   );
+  await testPage.route(`**/api/v1/tasks/${taskId}/usage/workflow`, (route) =>
+    route.fulfill({ json: emptyWorkflowUsage(taskId) }),
+  );
   await testPage.reload();
   await session.waitForLoad();
   await testPage.getByTestId("app-nav-trigger").tap();
-  await expect(testPage.getByTestId("share-task-button")).toBeVisible();
-  await expect(testPage.getByTestId("conversation-usage-trigger")).toHaveCount(0);
-  await testPage.getByTestId("share-task-button").scrollIntoViewIfNeeded();
+  await testPage.getByTestId("conversation-usage-trigger").tap();
+  const drawer = testPage.getByTestId("conversation-usage-drawer");
+  await expect(drawer.getByTestId("conversation-usage-content")).toContainText("Not available");
+  await drawer.getByRole("tab", { name: "Workflow" }).tap();
+  await expect(drawer.getByTestId("workflow-usage-empty")).toBeVisible();
   await prCapture.screenshot("unavailable");
 });

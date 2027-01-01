@@ -41,9 +41,9 @@ func TestPostgresPermissionClaimIgnoresEmptyMetadataRows(t *testing.T) {
 	// Current indexes correctly reject malformed metadata before claim lookup,
 	// but the claim still needs to tolerate historical empty rows.
 	for _, index := range []string{
-		"idx_messages_metadata_tool_call_id",
-		"idx_messages_metadata_pending_id",
-		"idx_messages_metadata_pending_id_lookup",
+		"idx_messages_metadata_tool_call_id_partial",
+		"idx_messages_metadata_parent_tool_call_id_partial",
+		"idx_messages_metadata_pending_id_partial",
 		"idx_messages_metadata_pending_id_lookup_ordered",
 	} {
 		if _, err := repo.db.Exec("DROP INDEX " + index); err != nil {

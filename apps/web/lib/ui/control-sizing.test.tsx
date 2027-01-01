@@ -22,23 +22,36 @@ describe("shared control sizing", () => {
     const classes = buttonVariants({ size: "sm" });
 
     expect(classes).toContain("h-6");
+    expect(classes).not.toContain("control-face");
     expect(classes).not.toContain("max-md:h-11");
     expect(classes).not.toContain("[@media(pointer:coarse)]:h-11");
   });
 
   it("shares the responsive standard classes with non-button controls", () => {
     expect(controlSizingClassName("standard")).toBe(
-      "h-7 max-md:h-11 [@media(pointer:coarse)]:h-11 max-md:min-h-[44px] [@media(any-pointer:coarse)]:min-h-[44px]",
+      "control-face h-7 max-md:h-11 [@media(pointer:coarse)]:h-11 max-md:min-h-[44px] [@media(any-pointer:coarse)]:min-h-[44px]",
     );
   });
 
   it("keeps touch icon controls square at 44 CSS pixels", () => {
     const classes = controlSizingClassName("icon");
 
+    expect(classes).toContain("control-face control-face-icon");
     expect(classes).toContain("max-md:min-h-[44px]");
     expect(classes).toContain("max-md:min-w-[44px]");
     expect(classes).toContain("[@media(any-pointer:coarse)]:min-h-[44px]");
     expect(classes).toContain("[@media(any-pointer:coarse)]:min-w-[44px]");
+  });
+
+  it("keeps the painted face when a caller merges its own geometry and colors", () => {
+    const classes = buttonVariants({
+      variant: "outline",
+      className: "phone-action h-8 rounded-full border-destructive/40",
+    });
+
+    expect(classes.split(" ")).toEqual(
+      expect.arrayContaining(["control-face", "phone-action", "border", "border-destructive/40"]),
+    );
   });
 
   it("allows fixed embedded inputs to opt out of adaptive sizing", () => {
@@ -46,6 +59,7 @@ describe("shared control sizing", () => {
 
     const input = screen.getByTestId("embedded-input");
     expect(input.className).toContain("h-5");
+    expect(input.className).not.toContain("control-face");
     expect(input.className).not.toContain("max-md:h-11");
     expect(input.className).not.toContain("[@media(pointer:coarse)]:h-11");
   });

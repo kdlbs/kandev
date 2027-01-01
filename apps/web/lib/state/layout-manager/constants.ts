@@ -37,6 +37,7 @@ export const REUSABLE_PANEL_IDS = [
   "vscode",
   "todos",
   "environment",
+  "subscriptions",
 ] as const;
 export type ReusablePanelId = (typeof REUSABLE_PANEL_IDS)[number];
 
@@ -53,8 +54,13 @@ export const KNOWN_PANEL_IDS = new Set([
   "mr-detail",
   "todos",
   "environment",
+  "environment-setup",
   "background-work",
+  "subagent",
+  "subagents",
+  "subscriptions",
   "task-graph",
+  "workflow-usage",
   DEV_SERVER_PANEL_ID,
 ]);
 
@@ -71,6 +77,9 @@ export const STRUCTURAL_COMPONENTS = new Set([
   "pr-detail",
   "mr-detail",
   "background-work",
+  "subagent",
+  "subagents",
+  "subscriptions",
   // Every plugin-contributed task panel shares this one generic component
   // name (see lib/state/layout-manager/plugin-panels.ts) — structural
   // regardless of which plugin registered it.
@@ -151,12 +160,33 @@ export const PANEL_REGISTRY: Record<string, Omit<LayoutPanel, "id"> & { titleKey
     title: "Environment",
     titleKey: "task:environmentPanel",
   },
+  "environment-setup": {
+    component: "environment-setup",
+    title: "Environment setup",
+    titleKey: "task:panelEnvironmentSetup",
+    tabComponent: "environmentSetupTab",
+  },
   "background-work": {
     component: "background-work",
     title: "Background Work",
     titleKey: "task:panelBackgroundWork",
   },
+  subagents: {
+    component: "subagents",
+    title: "Agents",
+    titleKey: "common:agents",
+  },
+  subscriptions: {
+    component: "subscriptions",
+    title: "Subscriptions",
+    titleKey: "task:subscriptions.title",
+  },
   "task-graph": { component: "task-graph", title: "Task graph", titleKey: "task:panelTaskGraph" },
+  "workflow-usage": {
+    component: "workflow-usage",
+    title: "Workflow usage",
+    titleKey: "task:panelWorkflowUsage",
+  },
 };
 
 /**

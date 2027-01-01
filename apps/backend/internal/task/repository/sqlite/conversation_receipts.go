@@ -44,7 +44,7 @@ func (r *Repository) completePendingToolCallsForTurnTx(ctx context.Context, tx *
 		SET metadata = %s, updated_at = ?
 		WHERE turn_id = ?
 		  AND type != 'permission_request'
-		  AND %s NOT IN ('complete', 'error', 'unknown')
+		  AND %s NOT IN ('complete', 'error', 'cancelled', 'unknown')
 		  AND %s
 		  AND NOT %s
 		  AND NOT %s
@@ -317,7 +317,7 @@ func (r *Repository) CreateMessageWithConversationReceipt(ctx context.Context, m
 }
 
 func (r *Repository) UpdateMessageWithConversationReceipt(ctx context.Context, message *models.Message) (*models.ConversationMutationReceipt, error) {
-	metadataJSON, err := json.Marshal(message.Metadata)
+	metadataJSON, err := r.externalizeMessagePayload(ctx, message)
 	if err != nil {
 		return nil, fmt.Errorf("serialize message metadata: %w", err)
 	}
@@ -331,7 +331,7 @@ func (r *Repository) UpdateMessageWithConversationReceipt(ctx context.Context, m
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := r.updateMessageWithPayloadGuardTx(ctx, tx, message, metadataJSON, requestsInput, true); err != nil {
+	if err := r.updateMessageWithPayloadGuardTx(ctx, tx, message, []byte(metadataJSON), requestsInput, true); err != nil {
 		return nil, err
 	}
 	receipt := &models.ConversationMutationReceipt{}
@@ -543,10 +543,11 @@ func (r *Repository) CompleteTurnWithConversationReceipt(ctx context.Context, tu
 	if _, err := r.completePendingToolCallsForTurnTx(ctx, tx, turnID); err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
+	now := r.nowUTC()
+	completedAt := turnCompletionTime(ctx, turn.StartedAt, now)
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
 		UPDATE task_session_turns SET completed_at = ?, updated_at = ? WHERE id = ?
-	`), now, now, turnID); err != nil {
+	`), completedAt, now, turnID); err != nil {
 		return nil, err
 	}
 	turn, err = r.readConversationTurnTx(ctx, tx, turnID)

@@ -44,6 +44,7 @@ type ownershipUsageAggregate struct {
 	SourceHandle      string
 	CostAmountPresent bool
 	CostContributions []ownershipCostContribution
+	Contributions     []ownershipSplitContribution
 	Observation       pluginsdk.UsageObservationV1
 }
 
@@ -110,6 +111,15 @@ func addOwnershipWinnerToAggregate(groups map[string]*ownershipUsageAggregate, w
 			Rank: winner.Rank, Ordinal: winner.SourceOrdinal, Identity: winner.IdentityKey, ExactUSD: *claim.Cost.ExactUSD,
 		})
 	}
+	var exact *float64
+	if claim.Cost != nil && claim.Cost.ExactUSD != nil {
+		value := *claim.Cost.ExactUSD
+		exact = &value
+	}
+	aggregate.Contributions = append(aggregate.Contributions, ownershipSplitContribution{
+		Stamp: winner.SplitStamp, Tokens: claim.Tokens, ExactUSD: exact,
+		Rank: winner.Rank, Ordinal: winner.SourceOrdinal, Identity: winner.IdentityKey,
+	})
 	return nil
 }
 

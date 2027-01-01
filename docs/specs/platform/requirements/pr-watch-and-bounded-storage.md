@@ -164,6 +164,10 @@ retainably without enlarging every transcript row.
   Conversation text, reasoning, permissions, configuration, other tool kinds,
   background activity and unknown update shapes shall remain lossless. Already
   committed delivery records shall never be rewritten, dropped or resequenced.
+- **AC-PLATFORM-BOUNDED-SESSION-HISTORY-002.6:** When an ACP session is
+  stopped with a shell snapshot waiting on a full delivery queue, shutdown
+  shall finish even if the queue stays full. Committed output shall be
+  readable in history.
 
 The [stream storage design](../system-design/delivery-stream-storage.md) and
 [combined repair plan](../../../plans/delivery-stream-storage/plan.md) define

@@ -43,6 +43,13 @@ function collectAllPanels(state: LayoutState): LayoutPanel[] {
   return panels;
 }
 
+/** The session tab selected in the first group that shows one. */
+function selectedSessionPanelId(state: LayoutState): string | undefined {
+  return state.columns
+    .flatMap((column) => column.groups)
+    .find((group) => group.activePanel?.startsWith("session:"))?.activePanel;
+}
+
 /** Collect the set of panel IDs present in a LayoutState. */
 function collectPanelIds(state: LayoutState): Set<string> {
   return new Set(collectAllPanels(state).map((p) => p.id));
@@ -78,12 +85,13 @@ function appendToFirstGroup(
  * order and its selected state. Appending session tabs after the target
  * preset's other panels would put PR Details ahead of Agent after a
  * Plan → Default transition, making the background review tab visible while
- * the agent input is hidden.
+ * the agent input is hidden. The session tab that was selected stays selected.
  */
 function replaceChatWithSessionPanels(
   groups: LayoutState["columns"][number]["groups"],
   sessionPanels: LayoutPanel[],
   toAdd: LayoutPanel[],
+  selectedSessionId: string | undefined,
 ): LayoutState["columns"][number]["groups"] {
   return groups.map((group, idx) => {
     if (idx !== 0) return group;
@@ -98,7 +106,11 @@ function replaceChatWithSessionPanels(
 
     const existingIds = new Set(basePanels.map((panel) => panel.id));
     const additions = toAdd.filter((panel) => !existingIds.has(panel.id));
-    const activePanel = group.activePanel === "chat" ? sessionPanels[0]?.id : group.activePanel;
+    // An unset selection means the first tab.
+    const chatWasSelected = (group.activePanel ?? group.panels[0]?.id) === "chat";
+    const activePanel = chatWasSelected
+      ? (selectedSessionId ?? sessionPanels[0]?.id)
+      : group.activePanel;
 
     return { ...group, panels: [...basePanels, ...additions], activePanel };
   });
@@ -144,7 +156,12 @@ export function mergePanelsIntoPreset(
       if (hasSessionPanels) {
         return {
           ...col,
-          groups: replaceChatWithSessionPanels(col.groups, sessionExtras, additions),
+          groups: replaceChatWithSessionPanels(
+            col.groups,
+            sessionExtras,
+            additions,
+            selectedSessionPanelId(currentState),
+          ),
         };
       }
       if (additions.length === 0) return col;

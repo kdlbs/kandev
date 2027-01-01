@@ -6,6 +6,7 @@ import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import { makeGitEnv } from "../../helpers/git-helper";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 
 test.describe("mobile: multi-repository session picker", () => {
   test("shows repository context and switches to a session on another repository", async ({
@@ -54,10 +55,11 @@ test.describe("mobile: multi-repository session picker", () => {
     await websocketConnected;
 
     const layout = testPage.locator("[data-testid='mobile-task-layout']:visible");
-    const pill = layout.getByTestId("mobile-sessions-pill");
+    const contextTrigger = layout.getByTestId("mobile-task-picker-trigger");
+    const summary = contextTrigger.getByTestId("mobile-task-session-summary");
     await expect(layout).toHaveCount(1);
-    await expect(pill).toHaveAccessibleName(/^Active session: .+\. Tap to switch\.$/);
-    await expect(pill).not.toHaveAccessibleName(/Repository:/);
+    await expect(contextTrigger).toHaveAccessibleName(/task context/i);
+    await expect(summary).not.toContainText("Mobile primary");
 
     const secondarySession = await apiClient.seedTaskSession(task.id, {
       state: "WAITING_FOR_INPUT",
@@ -66,22 +68,19 @@ test.describe("mobile: multi-repository session picker", () => {
       startedAt: "2026-01-01T00:01:00Z",
     });
 
-    await expect(pill).toHaveAccessibleName(/Repository: Mobile primary/);
-    await expect(pill).toContainText("Mobile primary");
-
-    await pill.tap();
-    const primaryRow = testPage.getByTestId(`mobile-session-row-${task.session_id}`);
-    const secondaryRow = testPage.getByTestId(`mobile-session-row-${secondarySession.session_id}`);
+    const context = await openPhoneTaskContext(testPage);
+    const primaryRow = context.getByTestId(`mobile-session-row-${task.session_id}`);
+    const secondaryRow = context.getByTestId(`mobile-session-row-${secondarySession.session_id}`);
+    await expect(primaryRow).toHaveAttribute("aria-current", "true");
     await expect(primaryRow.getByText("Mobile primary", { exact: true })).toBeVisible();
     await expect(secondaryRow.getByText("Mobile secondary", { exact: true })).toBeVisible();
 
     await secondaryRow.tap();
-    await expect(pill).toHaveAccessibleName(
-      "Active session: Agent. Repository: Mobile secondary. Tap to switch.",
+    await expect(testPage.getByTestId("session-chat").filter({ visible: true })).toHaveAttribute(
+      "data-session-id",
+      secondarySession.session_id,
     );
-    await expect(pill).toContainText("Agent · Mobile secondary");
-
-    await pill.tap();
+    await openPhoneTaskContext(testPage);
     await expect(secondaryRow).toHaveAttribute("aria-current", "true");
     await assertNoDocumentHorizontalOverflow(testPage, "multi-repository session picker");
   });

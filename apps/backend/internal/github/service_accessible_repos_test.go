@@ -28,13 +28,22 @@ type accessibleReposStubClient struct {
 	lastCtxErr atomic.Value // error
 }
 
-func (s *accessibleReposStubClient) ListAccessibleRepos(ctx context.Context, query string, _ int) ([]GitHubRepo, error) {
+func (s *accessibleReposStubClient) ListAccessibleRepos(ctx context.Context, _ int) ([]GitHubRepo, error) {
 	s.calls.Add(1)
 	s.lastCtxErr.Store(errBox{ctx.Err()})
 	if s.reposErr != nil {
 		return nil, s.reposErr
 	}
-	return filterReposByQuery(s.repos, query), nil
+	return s.repos, nil
+}
+
+func (s *accessibleReposStubClient) ListAccessibleReposPage(ctx context.Context, page int) ([]GitHubRepo, error) {
+	s.calls.Add(1)
+	s.lastCtxErr.Store(errBox{ctx.Err()})
+	if s.reposErr != nil {
+		return nil, s.reposErr
+	}
+	return pageOfRepos(s.repos, page), nil
 }
 
 // errBox wraps an error so it can be stored in an atomic.Value even when nil.
@@ -365,10 +374,16 @@ type blockingAccessibleReposClient struct {
 	release chan struct{}
 }
 
-func (c *blockingAccessibleReposClient) ListAccessibleRepos(_ context.Context, query string, _ int) ([]GitHubRepo, error) {
+func (c *blockingAccessibleReposClient) ListAccessibleRepos(_ context.Context, _ int) ([]GitHubRepo, error) {
 	close(c.started)
 	<-c.release
-	return filterReposByQuery(c.repos, query), nil
+	return c.repos, nil
+}
+
+func (c *blockingAccessibleReposClient) ListAccessibleReposPage(_ context.Context, page int) ([]GitHubRepo, error) {
+	close(c.started)
+	<-c.release
+	return pageOfRepos(c.repos, page), nil
 }
 
 // TestListAccessibleRepos_ClearDuringFetchDropsStaleWrite is the service-level
@@ -413,12 +428,12 @@ func TestListAccessibleRepos_RefreshBypassesAndReplacesCache(t *testing.T) {
 	}
 	svc := newAccessibleReposTestService(sc)
 	ctx := context.Background()
-	if _, err := svc.listAccessibleReposWithClient(ctx, sc, "legacy", "", 50, false); err != nil {
+	if _, err := svc.listRecentAccessibleRepos(ctx, sc, "legacy", 50, false); err != nil {
 		t.Fatal(err)
 	}
 	sc.repos = append(sc.repos, GitHubRepo{FullName: "u/new", Owner: "u", Name: "new"})
 
-	refreshed, err := svc.listAccessibleReposWithClient(ctx, sc, "legacy", "", 50, true)
+	refreshed, err := svc.listRecentAccessibleRepos(ctx, sc, "legacy", 50, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -426,7 +441,7 @@ func TestListAccessibleRepos_RefreshBypassesAndReplacesCache(t *testing.T) {
 		t.Fatalf("refresh fetched %d times and returned %d repos, want 2 and 2", got, len(refreshed))
 	}
 
-	cached, err := svc.listAccessibleReposWithClient(ctx, sc, "legacy", "", 50, false)
+	cached, err := svc.listRecentAccessibleRepos(ctx, sc, "legacy", 50, false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -94,7 +94,13 @@ type Service struct {
 // belong to one retention backup. Implementations must keep a missing sidecar
 // valid only for a legacy database-only artifact.
 type RetentionSources interface {
-	PublishRetentionBackup(ctx context.Context, snapshotPath, databaseSHA256 string) error
+	// CheckRetentionSources fails fast when a source cannot be read.
+	CheckRetentionSources(ctx context.Context) error
+	// RetentionContentBytes measures what publication would copy.
+	RetentionContentBytes(ctx context.Context) (int64, error)
+	// PublishRetentionBackup returns how many retained turns had already lost
+	// their content.
+	PublishRetentionBackup(ctx context.Context, snapshotPath, databaseSHA256 string) (int, error)
 	VerifyRetentionBackup(ctx context.Context, snapshotPath, databaseSHA256 string) error
 	RestoreRetentionBackup(ctx context.Context, snapshotPath string) error
 	HasRetentionBackup(snapshotPath string) bool

@@ -1,7 +1,6 @@
 import { expect, test } from "../../fixtures/test-base";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { seedRunningGeneratingSession } from "../../helpers/generating-session";
-import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
 import { SessionPage } from "../../pages/session-page";
 import {
   expectStandardCreateReady,
@@ -48,16 +47,12 @@ test("phone creates while another task streams and keeps the other task's saved 
   expect(created.id).toBeTruthy();
 
   await expect(dialog).toBeHidden();
-  const kanban = new MobileKanbanPage(testPage);
-  const createdCard = kanban.taskCard(created.id);
-  await expect(createdCard).toBeVisible();
-  await createdCard.click();
   await expect(testPage).toHaveURL(new RegExp(`/t/${created.id}$`));
 
   const openDrawer = async () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await session.mobileSessionMenu.tap();
+    await session.openPhoneTaskSwitcher();
     const drawer = testPage.getByRole("dialog", { name: "Tasks" });
     await expect(drawer).toBeVisible();
     return drawer;

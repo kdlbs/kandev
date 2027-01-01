@@ -10,6 +10,7 @@ import (
 
 	"github.com/kandev/kandev/internal/analytics/models"
 	analyticssqlite "github.com/kandev/kandev/internal/analytics/repository/sqlite"
+	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/usagecorrection"
 	"github.com/kandev/kandev/internal/common/usagehistory"
 	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
@@ -245,5 +246,139 @@ func TestUsageHistoryStartupRestartWithoutPriming(t *testing.T) {
 			require.Equal(t, 1, readUsageStartupCursor(t, againPool.Writer(), "native").Complete)
 			closeAgain()
 		})
+	}
+}
+
+// @covers AC-COSTS-USAGE-STARTUP-002.1 AC-COSTS-USAGE-CONSISTENCY-001.2
+func TestUsageHistoryUpgradeDefaultOnImportsExistingUsageIdempotently(t *testing.T) {
+	ctx := context.Background()
+	for _, postgres := range []bool{false, true} {
+		engineName := "sqlite"
+		if postgres {
+			engineName = "postgres"
+		}
+		t.Run(engineName, func(t *testing.T) {
+			scrubUsageStartupEnvironment(t)
+			engine := newUsageStartupEngine(t, postgres)
+			at := time.Date(2026, 1, 4, 5, 6, 0, 0, time.UTC)
+
+			// Pre-upgrade installation: the shipped profile had usage history off.
+			offCfg := engine.freshConfig(startupBoolPtr(false))
+			offPool, offRepos, closeOff := bootUsageRepositories(t, ctx, offCfg)
+			workspaceID, taskID, sessionID := "ws-upgrade", "task-upgrade", "session-upgrade"
+			createStartupUsageSession(t, ctx, offRepos.Task, workspaceID, taskID, sessionID, at)
+			const existingEvents = 405
+			for i := range existingEvents {
+				event := startupNativeEvent(taskID, sessionID, fmt.Sprintf("upgrade-event-%03d", i), at.Add(time.Duration(i)*time.Second))
+				require.NoError(t, offRepos.Task.CreateTaskUsageEvent(ctx, event))
+			}
+			require.Zero(t, usageHistoryRowCount(t, offPool, "usage_collection_bindings", "workspace_id", workspaceID))
+			require.Zero(t, usageHistoryRowCount(t, offPool, "session_usage_buckets", "source_record_id", "upgrade-event-000"))
+			closeOff()
+
+			loadDefaultProductionConfig := func() *config.Config {
+				path := engine.configYAML(t, nil)
+				cfg, err := config.LoadWithPath(path)
+				require.NoError(t, err)
+				cfg.HomeDir = engine.home
+				cfg.Database = engine.db
+				require.True(t, cfg.Features.UsageHistory, "production profile must enable usage history by default")
+				return cfg
+			}
+
+			// First upgraded boot imports the pre-existing ledger without a
+			// toggle, data migration, or startup failure.
+			firstCfg := loadDefaultProductionConfig()
+			firstPool, firstRepos, closeFirst := bootUsageStartupRepositories(t, ctx, firstCfg)
+			require.NotNil(t, firstRepos.usageHistoryControl, "enabled default boot must start the projection worker")
+			firstRepo, ok := firstRepos.Analytics.(*analyticssqlite.Repository)
+			require.True(t, ok)
+			waitUsageStartupTotal(t, firstRepo, workspaceID, existingEvents*10, existingEvents*3)
+			require.Equal(t, existingEvents, usageStartupNativeBuckets(t, firstPool.Reader(), workspaceID))
+			require.Equal(t, 1, usageHistoryRowCount(t, firstPool, "session_usage_buckets", "source_record_id", "upgrade-event-000"))
+			cursor := readUsageStartupCursor(t, firstPool.Writer(), "native")
+			require.Equal(t, 1, cursor.Complete)
+			var maxEventID int64
+			require.NoError(t, firstPool.Reader().GetContext(ctx, &maxEventID, `SELECT COALESCE(MAX(id), 0) FROM task_usage_events`))
+			require.Equal(t, fmt.Sprintf("%d", maxEventID), cursor.HighWater)
+			closeFirst()
+
+			// The next default boot publishes the same accepted rows once.
+			secondCfg := loadDefaultProductionConfig()
+			secondPool, secondRepos, closeSecond := bootUsageStartupRepositories(t, ctx, secondCfg)
+			defer closeSecond()
+			require.NotNil(t, secondRepos.usageHistoryControl)
+			secondRepo, ok := secondRepos.Analytics.(*analyticssqlite.Repository)
+			require.True(t, ok)
+			waitUsageStartupTotal(t, secondRepo, workspaceID, existingEvents*10, existingEvents*3)
+			require.Equal(t, existingEvents, usageStartupNativeBuckets(t, secondPool.Reader(), workspaceID))
+			require.Equal(t, 1, usageHistoryRowCount(t, secondPool, "session_usage_buckets", "source_record_id", "upgrade-event-000"))
+			require.Equal(t, cursor, readUsageStartupCursor(t, secondPool.Writer(), "native"))
+			require.Equal(t, existingEvents, usageHistoryRowCount(t, secondPool, "task_usage_events", "task_id", taskID))
+		})
+	}
+}
+
+// @covers AC-COSTS-USAGE-STARTUP-001.1 AC-COSTS-USAGE-STARTUP-001.2
+func TestUsageHistoryUpgradeExplicitFalseStaysOff(t *testing.T) {
+	ctx := context.Background()
+	for _, postgres := range []bool{false, true} {
+		for _, mode := range []string{"saved-false", "configured-false", "env-false"} {
+			engineName := "sqlite"
+			if postgres {
+				engineName = "postgres"
+			}
+			t.Run(engineName+"/"+mode, func(t *testing.T) {
+				scrubUsageStartupEnvironment(t)
+				engine := newUsageStartupEngine(t, postgres)
+				at := time.Date(2026, 1, 5, 6, 7, 0, 0, time.UTC)
+
+				// Pre-upgrade installation: usage history off with existing
+				// native events that must survive the upgrade untouched.
+				offCfg := engine.freshConfig(startupBoolPtr(false))
+				offPool, offRepos, closeOff := bootUsageRepositories(t, ctx, offCfg)
+				workspaceID, taskID, sessionID := "ws-explicit-off", "task-explicit-off", "session-explicit-off"
+				createStartupUsageSession(t, ctx, offRepos.Task, workspaceID, taskID, sessionID, at)
+				const existingEvents = 43
+				for i := range existingEvents {
+					event := startupNativeEvent(taskID, sessionID, fmt.Sprintf("explicit-off-event-%03d", i), at.Add(time.Duration(i)*time.Second))
+					require.NoError(t, offRepos.Task.CreateTaskUsageEvent(ctx, event))
+				}
+				if mode == "saved-false" {
+					require.NoError(t, offRepos.RuntimeFlags.SetOverride(ctx, usageStartupFeatureKey, false))
+				}
+				require.Zero(t, usageHistoryRowCount(t, offPool, "usage_collection_bindings", "workspace_id", workspaceID))
+				closeOff()
+
+				var path string
+				switch mode {
+				case "saved-false":
+					path = engine.configYAML(t, nil)
+				case "configured-false":
+					path = engine.configYAML(t, startupBoolPtr(false))
+				case "env-false":
+					t.Setenv(usageStartupFeatureEnv, "false")
+					path = engine.configYAML(t, nil)
+				}
+				upgradedCfg, err := config.LoadWithPath(path)
+				require.NoError(t, err)
+				upgradedCfg.HomeDir = engine.home
+				upgradedCfg.Database = engine.db
+
+				upgradedPool, upgradedRepos, closeUpgraded := bootUsageStartupRepositories(t, ctx, upgradedCfg)
+				defer closeUpgraded()
+				require.False(t, upgradedCfg.Features.UsageHistory, "explicit false must remain effective after upgrade")
+				require.Nil(t, upgradedRepos.usageHistoryControl, "explicit false must not start the projection worker")
+				require.Zero(t, usageHistoryRowCount(t, upgradedPool, "usage_collection_bindings", "workspace_id", workspaceID))
+				require.Zero(t, usageHistoryRowCount(t, upgradedPool, "session_usage_buckets", "source_record_id", "explicit-off-event-000"))
+				require.Equal(t, existingEvents, usageHistoryRowCount(t, upgradedPool, "task_usage_events", "task_id", taskID))
+				var cursorComplete int
+				err = upgradedPool.Reader().GetContext(ctx, &cursorComplete,
+					upgradedPool.Reader().Rebind(`SELECT complete FROM usage_history_migration_state WHERE source_key = ?`), "native")
+				if err == nil {
+					require.Zero(t, cursorComplete, "explicit false must not complete native migration")
+				}
+			})
+		}
 	}
 }

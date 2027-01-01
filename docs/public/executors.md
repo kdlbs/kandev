@@ -77,7 +77,7 @@ retained environment automatically.
 
 ### Remote Docker
 
-Only administrators can create, edit, or test a Remote Docker executor, and only administrators can build its image. A saved profile grants effective root on the remote host, and a build runs Dockerfile instructions with that daemon's authority.
+Only administrators can create, edit, or test a Remote Docker executor, and only administrators can build its image. A saved profile grants effective root on the remote host, and a build runs Dockerfile instructions with that daemon's authority. Tasks with two or more repositories can use Remote Docker; every selected repository is cloned inside the task container.
 
 Remote Docker reaches its daemon over SSH, not over a daemon URL. The profile stores an SSH target, and Kandev rejects any value carrying a scheme, so `tcp://` is excluded by construction. An unsecured daemon port is remote root; `ssh://` needs no extra setup because Docker's SSH transport runs `docker system dial-stdio` over the connection you already have. The older stored fields `docker_host`, `docker_tls_verify`, and `docker_cert_path` are not used by this runtime.
 
@@ -91,17 +91,20 @@ The connection test's **Docker daemon** step reports which of three different pr
 
 Choose Remote Docker over a single-node Kubernetes cluster when you want a container per task on one machine and do not otherwise run Kubernetes. Kubernetes covers the same ground and adds resource limits, admission control, and scheduling, but it asks for a storage provisioner, a namespace, RBAC, and a worker image built and pushed to a registry by digest. Remote Docker keeps the Docker executor's Dockerfile-and-build loop, with no registry in the basic case.
 
-## Docker log and temporary storage limits
+<a id="docker-log-and-temporary-storage-limits"></a>
 
-Storage values apply when Kandev creates a Docker container. Existing containers keep their original storage settings when Kandev reconnects.
+## Docker container limits
 
-By default, Kandev does not set a logging driver or rotation options. Docker uses the driver and defaults configured for its daemon. Kandev does not add a `/tmp` mount, so the image keeps its own `/tmp` contents and settings.
+Container limit values apply when Kandev creates a Docker container. Existing containers keep their original limits when Kandev reconnects.
 
-To set limits, open a Local Docker or Remote Docker profile. Enter values in **Storage limits**, then save the profile. Leave a field blank to use Docker or image defaults.
+By default, Kandev uses the selected agent definition's memory limit and does not set a logging driver or rotation options. Docker uses the driver and defaults configured for its daemon. Kandev does not add a `/tmp` mount, so the image keeps its own `/tmp` contents and settings.
+
+To set limits, open a Local Docker or Remote Docker profile. Enter values in **Container limits**, then save the profile. Leave a field blank to use the agent, Docker, or image default. The editor does not save a size that is not positive (such as `0` or `lots`) or a file count below 1.
 
 | Profile field | Example | Effect |
 | --- | --- | --- |
-| Temporary storage (`/tmp`) | `2g` | Mounts an executable tmpfs at `/tmp` with mode `1777`, `nosuid`, and `nodev`. |
+| Memory limit | `10g` | Sets the container memory limit instead of the selected agent definition's limit. |
+| In-memory `/tmp` size | `2g` | Mounts an executable tmpfs at `/tmp` with mode `1777`, `nosuid`, and `nodev`. |
 | Maximum log file size | `100m` | Sends Docker the `max-size` log option. |
 | Maximum log files | `3` | Sends Docker the `max-file` log option. |
 
@@ -112,6 +115,54 @@ The `/tmp` tmpfs hides content supplied by the image. It uses host memory and sw
 If a task mount targets `/tmp`, including `/tmp/`, Kandev does not add the configured tmpfs. The task mount keeps its own storage policy. Tmpfs content disappears when Docker stops the container. A session stop that leaves the container running does not clear it. Store required outputs in persistent task storage.
 
 These options do not limit the writable layer, workspace, other bind mounts, or evidence archives. Those need separate retention and cleanup.
+
+### Finished processes
+
+Kandev creates Docker containers with an init process, like `docker run --init`. It cleans up finished processes whose parent is gone, so they do not fill the container's process limit. Docker Engine normally includes the `docker-init` program for this. Podman needs `catatonit` on its host. If the host has no init program, new task containers fail to start, and Kandev does not retry without one.
+
+Existing containers keep the init setting they were created with. If a container was created without an init, reset its task environment to get one. A reset can remove the container and its workspace, so commit and push your work first.
+
+## Task memory limit
+
+A large build or test suite can use all the memory on a machine and slow every
+task. Set a shared limit in **Settings > Preferences > Task Behavior > Runtime**.
+Both switches are off by default, and only administrators can change them.
+
+| Setting | What it does |
+| --- | --- |
+| **Limit memory for tasks on this computer** | All local tasks share one limit. Automatic keeps 25% of memory free, from 4 GB to 8 GB and never more than half. Move the slider to choose another size. |
+| **Limit memory for remote tasks** | Each Linux SSH host gets an automatic limit based on its own memory. The local size and **Pause limit** do not apply. |
+
+There is no limit for a single task. One task can use the whole amount when the
+others need little. At the limit, Linux stops a task process, usually the
+largest. It can belong to a different task than the one that filled the memory.
+Kandev keeps running. If the agent itself is stopped, its session reports that
+tasks ran out of memory. Tasks can also use some swap, up to half of the limit.
+
+Select **Pause limit** before a benchmark or another large job. The limit returns
+when you resume it or restart Kandev.
+
+A change to the remote setting applies to new sessions. Running sessions keep
+their current limit.
+
+### Requirements for a memory limit
+
+The limit needs Linux with systemd and cgroup v2. On macOS and Windows the local
+switch is disabled. The remote switch still works for Linux SSH hosts.
+
+Linux must also keep your user services running after you log out. If it does
+not, Kandev shows the command to run once on that machine:
+
+```bash
+sudo loginctl enable-linger <user>
+```
+
+Restart Kandev if the setting then says that a restart is needed. For SSH, run
+the command on each host as an administrator. A host that cannot apply the limit
+still runs tasks, and its agentctl log records the reason.
+
+Docker, Kubernetes, Sprites and plugin environments keep their own limits. A
+container that a local task starts is not part of the shared limit.
 
 ## Plugin-managed remote executors
 
@@ -163,6 +214,39 @@ A profile stores:
 Literal environment values are stored with the profile. Use secret references for credentials. Resolved values and copied credential files normally become accessible to the agent and commands in that environment, including repository setup scripts and the terminal panel's shells. A terminal that is already open keeps the environment it started with; open a new terminal after changing the profile. SSH is narrower: its remote agent process and terminals receive only the credential allowlist documented below, not arbitrary profile variables.
 
 Choose **Workspace-provided** on an environment entry to let each consuming workspace select a local Shared or eligible Org secret. Save the profile, then bind the input under **Settings > Workspaces > _workspace_ > Profile credentials**. This also works without a repository. Generic profile configuration and provisioning credentials such as `SPRITES_API_TOKEN` remain outside this mechanism. See [workspace-provided profile credentials](team-access.md#workspace-provided-profile-credentials) for eligibility and recovery limits.
+
+## Remote environment setup
+
+Remote executor profiles can prepare their tools and dependencies before an agent starts. Environment setup is available on eligible remote profiles without a feature toggle. The profile section, setup routes, proposal tool, and readiness checks follow the profile's existing eligibility and access rules.
+
+**Upgrade notice:** After upgrading, active setup scripts run in each new environment for eligible remote profiles. Before upgrading, authorized profile managers should review saved scripts and secret bindings; remove setup from any profile that must not run it in a new environment. The retired features.environmentSetup flag and KANDEV_FEATURES_ENVIRONMENT_SETUP variable no longer disable setup.
+
+Open an eligible remote profile under **Settings > Executors**. Local and Worktree profiles, Windows SSH profiles, and ineligible executors do not show the section. On desktop and phone, the **Environment setup** section shows whether setup is missing, waiting for review, checking, verified, or needs attention.
+
+- **Write a setup by hand:** enter a shared script, one script and optional check command for each repository, and any required secret names. Saving creates a proposal for review.
+- **Set up with an agent:** choose one or more repositories and branches, the setup agent, optional agents to test, and extra instructions. The setup task runs on the selected remote profile. While it is active, a link with its current stage appears above the task list in the sidebar, in the phone task list, and above the board. The profile section also links to it at every stage, and the setup task links back to the profile. It is not a board card and does not appear in quick-chat or history lists. Only that setup task's session can submit a proposal for its own profile.
+- **Review a proposal:** inspect the shared script, repository scripts and checks, changes from the saved setup, the summary, and required secret names. Agents submit secret names only. A proposal containing a resolved secret value is rejected. Approval applies only to the exact displayed content; changed content requires a reload. Required secret names without a value on the profile must be bound to a stored secret before approval.
+- **Request changes:** send comments to the active setup session. A new proposal replaces the earlier one and needs its own approval.
+
+Approval starts a **clean check** in a new environment that no agent has used. The check runs the shared script once, each repository script in its repository directory, and each repository check command. The shared script runs against the profile's prepared remote environment; `prepare_script`, `cleanup_script`, and local repository setup scripts keep their existing behavior and are not replaced or reordered by this feature. The shared script and repository scripts run before the agent starts, using the same login `PATH` as agent commands. Repeated tasks in a reused environment do not run the setup again. A repository without a script or check is skipped.
+
+Only a passing clean check activates the setup. Activation saves the scripts and chosen secret bindings together; the previous setup moves to history. A failed script or check leaves the saved setup unchanged, shows the failed step and output, and returns the proposal for review or sends the failure to the active setup agent. Stopping a check or restarting Kandev returns the proposal to review and leaves the saved setup unchanged. The check environment is removed after success, failure, or stop. If removal fails, the check names the remaining environment and offers a retry. **Verify again** proves the saved setup in another new environment without changing it; a failure marks it as needing attention.
+
+When a passing check saves the setup, the setup session stops and its sandbox is released. The setup task and its conversation stay available: its task page keeps the Saved panel with a link to the profile, including after reload. If a setup cannot start, its sandbox is released and the profile section shows the reason. Choose **Open setup task** there to read the conversation. Starting another setup deletes that failed task. Stop an active setup before editing scripts manually.
+
+### SSH profiles
+
+For an SSH profile, setup commands change the shared SSH host. The clean check uses a new directory on that same host. Host-wide tools and services can remain between environments; the UI states this before starting and before approval. SSH hosts running Windows are not eligible.
+
+### Agent checks
+
+A clean check can also test selected agent profiles in the same environment. Each tested agent reports **Installed**, **Signed in**, and **Test prompt** separately, using the credentials an ordinary task on that profile would receive. Testing an agent uses its own profile environment and selected executor authentication methods. Before a test prompt runs, the page notes that it uses a small amount of the agent's quota.
+
+Agent check results do not delay or affect saving the setup. A failed level marks that agent as **Needs attention** with the failed level and an action to fix it; other agents keep their own results. Use **Test again** to run agent checks without another approval. Agents that cannot run an unattended prompt, passthrough profiles, dynamic profiles, and agents bound to the LLM proxy report **Cannot be tested automatically** with a reason and are neither passed nor failed. Results are stored with the tested configuration fingerprint and time.
+
+### Task creation readiness
+
+When creating a task and starting an agent on a remote profile, Kandev evaluates the starting agent and every fixed workflow agent after replacements. Missing credentials block a start, including direct create-and-start requests; the message names the agent, affected steps, and profile, with actions to change the agent or add credentials. Saving a task without starting it remains available. Failed, changed, stale (older than 30 days), or untested agents on a profile with a saved setup show a warning with **Test now** and never block the start. Changing the workflow, profile, agent, or a replacement updates the result, and late responses for an earlier selection are ignored.
 
 ### Automation credential bindings
 
@@ -242,9 +326,9 @@ The panel shows source names only when the current account can read them. It mas
 
 The panel does not inspect or edit `.env` files or other workspace files. Use **Files** to browse the workspace. Managing secrets and changing profile values remain in Settings.
 
-After launch, Kandev compares the selected bindings and profile variables with the inputs recorded for that session. A verified comparison can identify added, removed, or changed keys, including a rotated secret; unrelated and overridden definitions are excluded. The launch record does not contain secret values. A warm resume keeps the original launch baseline, so saving settings, reopening chat, or resuming a warm session does not clear a verified difference.
+After launch, Kandev compares the selected bindings and profile variables with the inputs recorded for that session. A verified comparison can identify added, removed, or changed keys, including a rotated secret; unrelated and overridden definitions are excluded. The launch record does not contain secret values. A warm resume keeps the original launch baseline, so saving settings, reopening chat, or resuming a warm session does not clear a verified difference. If the resume restarted the agent, Kandev keeps reporting differences but no longer confirms that the session is up to date.
 
-While Kandev checks a session, the panel says **Checking environment status**. A verified match reports **Environment is up to date**; if no environment has been provisioned, the panel explains that the next launch will use current settings. A missing or unreadable launch record, or a failed check, reports that the status is unknown and offers **Retry**; it is never treated as current. When a change is pending, the panel shows affected key names and task chat shows a generic warning with **View environment**. The warning clears only after Kandev verifies a matching fresh launch. This status check does not change a running process or restart a session.
+While Kandev checks a session, the panel says **Checking environment status**. A verified match reports **Environment is up to date**; if no environment has been provisioned, the panel explains that the next launch will use current settings. If Kandev can't compare the session with current settings, for example because the session started before Kandev recorded launches, the panel says **Change tracking is off for this session**. Select **Why?** for the reason, or **New session** to start a tracked one. The same applies after a resume restarted the agent and no difference remains. To track changes, start a new session. Where **Executor settings** offers **Reset environment**, a reset also restarts tracking but may discard uncommitted work. A failed check reports **Environment status is unknown** and offers **Retry**. Neither state is treated as current. When a change is pending, the panel shows affected key names and task chat shows a generic warning with **View environment**. That warning clears after Kandev verifies a matching fresh launch, or when you undo the change after a resume restarted the agent and no difference remains. A failed check keeps the warning. If you save a binding and Kandev can't verify the result, chat instead says that settings changed after the agent started, and you can **Dismiss** that notice. This status check does not change a running process or restart a session.
 
 Keys that would conflict at launch are marked in the inventory. Review their source groups and remove or change conflicting definitions in the repository or profile settings before starting a fresh environment.
 
@@ -385,13 +469,22 @@ guarantee equal host and executor model catalogs.
 
 Do not treat the two script fields as universal hooks:
 
-| Runtime          | Prepare script                                                                                                                                                                                                                                                                                                                                                      | Profile cleanup script                                                                                                                                                                                                                                                  |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Local / Worktree | Runs on the host during preparation, with the common `KANDEV_TASK_PREPARATION_TIMEOUT` limit (`10m` by default). A failure is shown but is non-fatal, so the agent can still start for diagnosis.                                                                                                                                                                   | Not executed by the executor runtime. Repository-level worktree cleanup is a separate repository setting.                                                                                                                                                               |
-| Local Docker     | Runs inside the container before `agentctl`, with the common preparation limit. Failure is logged but `agentctl` still starts.                                                                                                                                                                                                                                      | Not executed.                                                                                                                                                                                                                                                           |
-| Kubernetes       | Runs in the main container before `agentctl`. The default is idempotent for a retained PVC; a failure aborts launch. Kandev injects the script and helper through Pod exec rather than requiring them in the image.                                                                                                                                                 | Runs in the verified main container only for terminal task/session archive or delete cleanup. Failure is logged but does not prevent exact Pod/PVC deletion. Plain Stop and backend restart preserve the Pod and workspace and skip cleanup.                            |
-| Sprites          | Runs inside a newly created sandbox, with the common preparation limit. Failure aborts the launch and destroys that new sandbox.                                                                                                                                                                                                                                    | Runs, with a 60-second limit, only when a live execution is stopped with a task/session archived or deleted reason; failure does not prevent the subsequent destroy attempt. Plain Stop, **Reset Environment**, and profile-page direct destroy do not run this script. |
-| SSH              | Runs on the target before `agentctl`, with the common preparation limit. An empty profile script uses the SSH default, which materializes the primary repository at the task-workspace root, reuses a matching checkout, runs repository setup, and selects the Kandev branch. A non-zero exit, timeout, missing checkout, or conflicting origin aborts the launch. | Runs on the target, with a 60-second limit, only for task/session archive or delete stops. Failure is logged but does not prevent controller teardown. Plain Stop and backend restart preserve the task workspace and skip cleanup.                                     |
+| Runtime          | Prepare script                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Profile cleanup script                                                                                                                                                                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local / Worktree | Runs on the host during preparation, with the common `KANDEV_TASK_PREPARATION_TIMEOUT` limit (`10m` by default). A failure is shown but is non-fatal, so the agent can still start for diagnosis.                                                                                                                                                                                                                                                                              | Not executed by the executor runtime. Repository-level worktree cleanup is a separate repository setting.                                                                                                                                                               |
+| Local Docker     | Runs inside the container before `agentctl`, with the common preparation limit. After a failure, Kandev confirms the script has stopped and retries required setup steps. The agent starts when those steps pass.                                                                                                                                                                                                                                                               | Not executed.                                                                                                                                                                                                                                                           |
+| Kubernetes       | Runs in the main container before `agentctl`. After a failure, Kandev confirms the script has stopped and retries required setup steps. The agent starts when those steps pass. The default is idempotent for a retained PVC. Kandev injects the script and helper through Pod exec rather than requiring them in the image.                                                                                                                                                           | Runs in the verified main container only for terminal task/session archive or delete cleanup. Failure is logged but does not prevent exact Pod/PVC deletion. Plain Stop and backend restart preserve the Pod and workspace and skip cleanup.                            |
+| Sprites          | Runs inside a newly created sandbox, with the common preparation limit. After a failure, Kandev confirms the script has stopped and retries required setup steps in that sandbox. The agent starts when those steps pass.                                                                                                                                                                                                                                                          | Runs, with a 60-second limit, only when a live execution is stopped with a task/session archived or deleted reason; failure does not prevent the subsequent destroy attempt. Plain Stop, **Reset Environment**, and profile-page direct destroy do not run this script. |
+| SSH              | Runs on the target before `agentctl`, with the common preparation limit. After a failure, Kandev confirms the script has stopped and retries required setup steps. The agent starts when those steps pass. An empty profile script uses the SSH default, which materializes the primary repository at the task-workspace root, reuses a matching checkout, runs repository setup, and selects the Kandev branch.                                                                 | Runs on the target, with a 60-second limit, only for task/session archive or delete stops. Failure is logged but does not prevent controller teardown. Plain Stop and backend restart preserve the task workspace and skip cleanup.                                     |
+
+For eligible remote profiles, a prepare script failure appears in the task as a
+warning with its output. The task can continue when Kandev confirms that the
+script stopped and its required setup steps pass. The warning offers **Ask the
+agent to fix it**; that sends a visible message in the conversation. The agent
+can read the saved setup and propose a replacement prepare script for review.
+Only a user can approve the proposal, and the proposed script must pass a clean
+check before Kandev saves it to the profile. A failed or rejected proposal
+leaves the saved script unchanged.
 
 Keep working prepare scripts noninteractive and idempotent. Kandev resolves supported placeholders and appends its managed branch checkout for Docker, Kubernetes, Sprites, and SSH after the user script. A profile cleanup script must never remove paths outside the environment it owns.
 
@@ -626,6 +719,16 @@ exactly match the repository. A broker-aware `gh` shim redeems the primary repos
 each invocation, sets `GH_TOKEN` only on the child `gh` process, and isolates CLI configuration
 from the host.
 
+With a PAT or named `gh` CLI connection, a task with an attached GitHub repository can also use
+other repositories on the same GitHub host that the account can access. `gh` and HTTPS `git`
+clone, fetch, and push work there, including writes. This needs no setting. Attached repositories
+keep their own leases, and Kandev does not fall back to the account when one of those fails. SSH
+remotes are not changed. An agent that follows instructions from untrusted content, such as an
+issue comment, can reach those repositories too. To keep a task limited to its repositories, use a
+GitHub App connection, which this change does not affect. Executor inheritance does not limit access
+either. To limit what the account can reach, use a fine-grained PAT. Restart sessions that were
+already running to add this access.
+
 For Local and Worktree tasks, managed credentials cover Kandev's checkout operations and the
 launched task processes. Per-repository setup scripts still receive executor-profile and repository
 environment bindings, user-configured Git settings, and Kandev's managed build cache, but Kandev
@@ -638,8 +741,8 @@ repository. On a multi-repository task, Git can redeem each repository's lease, 
 `gh` commands are primary-repository scoped. Run cross-repository GitHub API work through Kandev's
 workspace-aware backend surfaces.
 
-PAT and named-CLI automation tokens cannot be cryptographically reduced after redemption. Exact
-lease matching prevents accidental cross-repository redemption, but the trusted agent subprocess
+PAT and named-CLI automation tokens cannot be cryptographically reduced after redemption. The
+trusted agent subprocess
 receives a bearer token with all scopes and repositories granted by GitHub. An explicit profile
 `GITHUB_TOKEN` or `GH_TOKEN` bypasses managed broker selection entirely and is the operator's
 unmanaged grant. Personal GitHub tokens and App registration private keys never enter executors.
@@ -723,7 +826,7 @@ Git actions and worktree cleanup use each repository checkout inside that parent
 
 Normal stop keeps the task environment available. Task deletion or **Reset Environment** removes the tracked worktree when configured to clean worktrees. Preserve or push valuable changes first; see [Git Operations](git-operations.md).
 
-If a managed repository clone changes while a task worktree has local changes, Kandev offers a confirmed recovery action to move those files into worktrees from the current clone and resume the same session. The recovery card reports the current repository, phase, and last update. That progress survives page reloads and reconnects, and it blocks another transfer while the recovery runner is live. If Kandev cannot confirm the recovery status, use **Check status** before choosing another recovery action.
+If a managed repository clone changes while a task worktree has local changes, Kandev shows a recovery notice titled **Move your files to resume**. The notice explains that the files are safe in an older copy of the repository and offers **Move files and resume** with a confirmation before moving files into worktrees from the current clone and resuming the same session. It reports the current repository, phase, and last update. That progress survives page reloads and reconnects, and it blocks another transfer while the recovery runner is live. If Kandev cannot confirm the recovery status, use **Check status** before choosing another recovery action.
 
 The original repository clone and a recovery snapshot remain on disk. Git staging choices do not transfer. After every selected repository's files have moved, Kandev reports session startup separately; moved files do not mean the agent is ready. Review the changes before committing. Recovery preserves ignored files as part of the worktree contents and does not promise a faster copy or show a time estimate.
 
@@ -746,7 +849,7 @@ Use Local for an intentionally shared checkout, a controlled single task, or a r
 
 ## Workspace sources
 
-An idle, non-archived task with a prepared workspace can add sources from **Files > + > Add repositories or folders**. Repository sources (saved workspace repository, local Git repository, or remote Git repository) are supported on **Worktree**, **Local/Local PC**, **Local Docker**, **Kubernetes**, **SSH**, and **Sprites**. Worktree materializes Remote Git from Kandev's owned host cache. Docker, Kubernetes, SSH, and Sprites clone repository sources inside the current executor workspace and require a cloneable origin for local Git rows; Worktree and Local/Local PC can use host repositories directly. This flow also works for Local folder and scratch tasks when their workspace is prepared.
+An idle, non-archived task with a prepared workspace can add sources from **Files > + > Add repositories or folders**. Repository sources (saved workspace repository, local Git repository, or remote Git repository) are supported on **Worktree**, **Local/Local PC**, **Local Docker**, **Remote Docker**, **Kubernetes**, **SSH**, and **Sprites**. Worktree materializes Remote Git from Kandev's owned host cache. Docker, Remote Docker, Kubernetes, SSH, and Sprites clone repository sources inside the current executor workspace and require a cloneable origin for local Git rows; Worktree and Local/Local PC can use host repositories directly. This flow also works for Local folder and scratch tasks when their workspace is prepared.
 
 Every repository row records a base branch. Worktree, Docker, SSH, and Sprites may also materialize an existing checkout branch for repository rows. Local/Local PC always uses the repository's current checkout and does not offer or perform a branch switch.
 
@@ -794,9 +897,9 @@ The repository workspace itself is not a normal host bind mount. For a local fil
 
 The daemon connection comes from global Kandev configuration. At present, the client uses `docker.host` and optional `docker.apiVersion`. The accepted `docker.tlsVerify` and `docker.volumeBasePath` settings are not applied by the current Docker client/container manager. Per-executor `docker_host` values are also not used by this runtime.
 
-The current container manager always selects the Linux/amd64 `agentctl` helper. Use a Linux/amd64-compatible agent image and daemon (native or correctly emulated); native ARM64 agent containers are not yet wired to the released ARM64 helper.
+Kandev selects the `agentctl` helper that matches the architecture of the agent image: Linux/arm64 for an ARM64 image, otherwise Linux/amd64. The daemon must be able to run the image, natively or with correct emulation. An ARM64 image uses only `KANDEV_AGENTCTL_LINUX_ARM64_BINARY` as a helper override. If you supplied an ARM64 helper through `KANDEV_AGENTCTL_LINUX_AMD64_BINARY` or `KANDEV_AGENTCTL_LINUX_BINARY`, switch to that variable.
 
-Kandev passes each agent definition's CPU and memory limits to Docker. These are agent implementation defaults, not executor-profile controls. Apply additional daemon, cgroup, storage, and network policy outside Kandev when required.
+Kandev passes each agent definition's CPU limit and, unless the Docker profile sets a memory limit, its memory limit to Docker. The memory limit is available in the profile's **Container limits** card; the CPU limit remains an agent implementation default. Apply additional daemon, cgroup, storage, and network policy outside Kandev when required.
 
 </details>
 
@@ -829,7 +932,7 @@ Docker profiles can inject resolved environment secrets. In **Kandev managed** m
 
 A container is a useful boundary, not a hostile-code security sandbox. The Docker daemon has host-level power, bind mounts expose their sources, the agent can use every injected secret, and the default image has outbound network access. Kandev does **not** mount the Docker socket into agent containers automatically.
 
-Plain Stop preserves a healthy container for resume. For Remote Docker, a backend restart preserves the established container and workspace for resume, even when the agent has stopped or Kandev cannot restore the native conversation. Recoverable agent failure also retains the established container and workspace, including when the container was stopped externally. A failed resume that attached to an existing container follows the same rule; a failed fresh allocation still rolls back. This does not resend an interrupted prompt. A later launch reconnects to an existing running container, or starts one in a stopped/exited state; if reconnect fails, it creates a fresh container. Stale execution cleanup stops the container and preserves it for resume. Archive, delete, explicit force-stop, removal in the profile page, and **Reset Environment** can remove it. Inspect matching containers before manual cleanup:
+Plain Stop preserves a healthy container for resume. For Remote Docker, a backend restart preserves the established container and workspace for resume, even when the agent has stopped or Kandev cannot restore the native conversation. Recoverable agent failure also retains the established container and workspace, including when the container was stopped externally. Internal account fallback and agent retries preserve the established container and uncommitted workspace files on both Local Docker and Remote Docker. A failed or cancelled resume that attached to an existing container follows the same rule; A new container is also retained when its first agent start fails or is cancelled, so **Retry runtime** can use it. A fresh allocation that fails before the agent start is requested still rolls back. This does not resend an interrupted prompt. A later launch reconnects to an existing running container, or starts one in a stopped/exited state; if reconnect fails, it creates a fresh container. Stale execution cleanup stops the container and preserves it for resume. Archive, delete, explicit force-stop, removal in the profile page, and **Reset Environment** can remove it. Inspect matching containers before manual cleanup:
 
 ```bash
 docker ps -a --filter label=kandev.managed=true
@@ -912,7 +1015,7 @@ A pool can supply its own private workspace claim template. A claim that request
 
 Kandev supports Sprites 1 and Sprites 2. It reads the version from each sandbox and uses the matching private connection. If your organizations use different versions, create a profile for each organization with its own token. Switching the local CLI organization leaves saved profiles unchanged.
 
-> **Protect your credentials.** Use a trusted sandbox. Kandev applies configured network rules before uploading credentials on a fresh launch. If the rules are invalid or the provider rejects them, fix the rules or token permissions before retrying.
+> **Protect your credentials.** Use a trusted sandbox. Setup scripts and agents can use all of a selected host GitHub account’s token permissions, including access to other repositories. Kandev applies configured network rules before uploading credentials on a fresh launch. If the rules are invalid or the provider rejects them, fix the rules or token permissions before retrying.
 
 <details>
 <summary>Sprites.dev details</summary>
@@ -922,9 +1025,40 @@ Kandev supports Sprites 1 and Sprites 2. It reads the version from each sandbox 
 1. Open **Settings > Executors** and choose **Sprites.dev** under **Create New Profile**. You can also choose **Add** on the Sprites.dev executor page.
 2. Name the profile. Under **API Key > Secret**, select a personal global secret or choose **Create new secret** to save your Sprites token. Kandev uses that secret for `SPRITES_API_TOKEN`.
 3. Choose **Test Connection** to check that Kandev can list Sprites with the token.
-4. Review remote credentials, Git identity, scripts, and network policy, then choose **Save changes**.
+4. Under **Sprites version**, choose the version your Fly.io organization uses for new sprites. With **Sprites 2**, you can also choose the size and idle behavior.
+5. Review remote credentials, Git identity, scripts, and network policy, then choose **Save changes**.
 
-Sprites profiles do not copy the host-active `gh` CLI token. In **Kandev managed** mode, Kandev may copy explicitly selected agent credential files, resolve selected Kandev secrets into agent environment variables, or run an agent auth setup script. **Use remote host credentials** leaves provider authentication to the Sprite instead. See [Remote Credentials](#remote-credentials). A profile-selected GitHub token is an unmanaged override. With **Managed workspace credentials**, an attached GitHub repository uses the workspace credential broker. With **Inherit executor Git credentials**, configure Git credentials for the Sprite because Kandev injects no broker helper. Set `githubCredentialBroker.publicBaseUrl` (or `KANDEV_GITHUB_CREDENTIAL_BROKER_PUBLIC_BASE_URL`) to an HTTPS Kandev URL reachable from remote executors. Managed launches receive automatic lease recovery by default. The signer uses the installation's `data/master.key`; the sensitive `githubCredentialBroker.reissueSigningKey` setting remains an optional override, and `githubCredentialBroker.disableReissue` suspends capability issuance and exchange. Preserve the matching `master.key` with the database to keep encrypted secrets and outstanding default capabilities usable. A 30-day execution capability is a bearer, so treat the remote sandbox as trusted. The broker uses `/api/v1/git/credentials/resolve` and `/api/v1/git/credentials/reissue`; the older GitHub paths remain compatibility aliases. These settings are independent of GitHub App registration. A credential file transfer error can stop launch. Check setup warnings if the agent later fails to authenticate. Use a scoped provider token and least-privilege repository credentials.
+### Sprites version
+
+Fly.io sets the version for the whole organization, under **Settings** in its dashboard. Choose the same version in Kandev. Your choice here does not change the organization. Profiles use **Sprites 1** until you change them.
+
+**Sprites 2** shows these settings. They apply to new Sprites. Existing tasks keep the Sprite they have.
+
+| Setting | Range | Notes |
+|---|---|---|
+| CPU | 1 to 16 vCPU | |
+| Memory | Up to 32 GB | Above 16 GB, a Sprite stops when idle and cannot suspend. |
+| Disk | Up to 1024 GB | The disk cannot shrink after creation. |
+| When idle | Suspend, Stop, Keep running | **Suspend** continues processes where they left off. **Stop** keeps files, but processes may restart. **Keep running** is billed the whole time. |
+| Idle after | 10 seconds to 24 hours | Hidden while **Keep running** is selected. |
+
+**Sprites default** leaves a setting to Sprites.dev. If you choose resources but the organization still creates Sprites 1 sandboxes, the task starts with a warning and without your CPU, memory, disk and idle settings. Turn on Sprites 2 for the organization in Fly.io, and check that the profile's token belongs to that organization.
+
+### Use a host GitHub account
+
+On a single-user installation with authentication disabled, sign in with `gh` as the OS user running Kandev. Under **Remote Credentials > Host GitHub CLI account**, select a github.com login and save. Remove any competing GitHub token first. The retired host login method stays disabled until you choose an account.
+
+Choose **Disabled** to stop sharing with new processes. Revoke a compromised credential at GitHub. Changing this setting cannot revoke a token already in use.
+
+Kandev checks the selected login again on launch and resume. If authentication fails, sign in again on the host and retry. Inside the agent, check `gh api user --jq .login` and `gh pr comment --help` for `--attach`. Older Sprites need network access to GitHub release downloads for a verified CLI upgrade. The host CLI stays unchanged. Repository permissions still determine whether uploads succeed.
+
+With write access, run `git push` from the agent on the generated task branch. Git sets the upstream on the first successful push. To check tracking, run `git branch -vv`. Starting a new agent in a retained Sprite also repairs older checkouts that track only the base branch. Reconnecting to an already running agent keeps its current settings.
+
+Kandev preserves custom push destinations and explicit Git settings. If authentication fails, check `gh api user --jq .login` inside the agent, confirm the account can write to the repository, and check that `origin` uses GitHub HTTPS. Branch protection rules still apply.
+
+### Other authentication options
+
+By default, Sprites profiles leave host GitHub logins on the host. In **Kandev managed** mode, Kandev may copy explicitly selected agent credential files, resolve selected Kandev secrets into agent environment variables, or run an agent auth setup script. **Use remote host credentials** leaves provider authentication to the Sprite instead. See [Remote Credentials](#remote-credentials). A profile-selected GitHub token is an unmanaged override. With **Managed workspace credentials**, an attached GitHub repository uses the workspace credential broker. With **Inherit executor Git credentials**, configure Git credentials for the Sprite because Kandev injects no broker helper. Set `githubCredentialBroker.publicBaseUrl` (or `KANDEV_GITHUB_CREDENTIAL_BROKER_PUBLIC_BASE_URL`) to an HTTPS Kandev URL reachable from remote executors. Managed launches receive automatic lease recovery by default. The signer uses the installation's `data/master.key`; the sensitive `githubCredentialBroker.reissueSigningKey` setting remains an optional override, and `githubCredentialBroker.disableReissue` suspends capability issuance and exchange. Preserve the matching `master.key` with the database to keep encrypted secrets and outstanding default capabilities usable. A 30-day execution capability is a bearer, so treat the remote sandbox as trusted. The broker uses `/api/v1/git/credentials/resolve` and `/api/v1/git/credentials/reissue`; the older GitHub paths remain compatibility aliases. These settings are independent of GitHub App registration. A credential file transfer error can stop launch. Check setup warnings if the agent later fails to authenticate. Use a scoped provider token and least-privilege repository credentials.
 
 ### Go build environment
 
@@ -958,7 +1092,7 @@ Backend shutdown closes the local proxy and leaves the remote agent working.
 Automatic startup recovery reconnects only to the recorded sandbox and agent.
 It preserves unavailable resources for a later retry and does not provision a replacement or send a prompt.
 
-Plain Stop preserves the sandbox and workspace for resume. Archive/delete terminal stops attempt to destroy it, and the profile page can list and explicitly destroy Kandev-named sandboxes with the selected provider token. **Reset Environment** also requests sandbox destruction, but the current direct-reset path does not carry the profile's Sprites secret into that destroy request; after a reset or backend restart, verify the old sandbox in the profile page and destroy it there if it remains. Provider retention, quotas, network behavior, and billing remain provider-dependent. Destroying a sandbox out of band breaks any session that still references it.
+Plain Stop preserves the sandbox and workspace for resume. Archive/delete terminal stops attempt to destroy it, and the profile page can list and explicitly destroy Kandev-named sandboxes with the selected provider token. **Reset Environment** first uses the token secret reference recorded with the sandbox at launch, including after a backend restart. If that reference is unavailable, reset falls back to the profile's current `SPRITES_API_TOKEN` secret or value. A typed 404 or exact `sprite not found` response proves the sandbox is gone only when reset used launch-bound token metadata. A 404 from the profile fallback is ambiguous because the profile may now point to another account, so reset reports a cleanup error and keeps the environment record. Restore the launch credential or the matching profile token, then retry. Provider retention, quotas, network behavior, and billing remain provider-dependent. Destroying a sandbox out of band breaks any session that still references it.
 
 </details>
 
@@ -1026,11 +1160,11 @@ SSH connections are enabled by default. An administrator manages the connections
 
 1. Open **Settings > Executors > SSH connections** from the settings tree. You can also select the full-width **SSH connections** card before **Profiles** on the Executors page. The entry is available even before you create an executor profile. The **Connections** and **Identities** tabs below the manager title list saved items with their status and identifying details. The **New connection** or **New identity** action sits beside those tabs on desktop and below them on phone. Old `/settings/ssh-connections` bookmarks redirect here.
 2. Select **New connection**. Enter a name, host, port, and remote account. Select an identity, or choose **Create identity** beside its field. This saves the connection details before opening identity creation. Generate an Ed25519 key or import a private key, entering its passphrase when needed. Creation returns with the new identity selected; select **Save changes** to store that selection. **Cancel** returns without changing it.
-3. Open the saved connection. Its page shows the SSH endpoint, status, selected identity, and any bastion. Select **Edit** to change those settings. To establish trust, select **Inspect host key** and compare the fingerprint with the host console or administrator. Select **Trust this host key** only after it matches. **Server trust** displays the saved fingerprint. A matching inspection shows its result in the same section. A changed key shows the old and new fingerprints. If a retained session holds the old key, choose **New connection** for the replacement server and verify its key separately.
-   - **Test SSH access** attempts an SSH login with the selected identity. If the account rejects the key, the connection page shows the failure and available recovery actions.
-   - Open **Local configuration checks** and select **Check setup** to inspect the saved host, port, user, trusted key and identity on the Kandev host without attempting an SSH login. For a bastion, it checks both hops. Problems appear below the control, grouped by hop, with available remedies. You can inspect the host or open and close key installation and still see the report for the same connection revision.
+3. Open the saved connection. Its page shows the SSH endpoint, status, selected identity, and any bastion. Select **Edit** to change those settings. To establish trust, select **Inspect host key** and compare the fingerprint with the host console or administrator. Select **Trust this host key** only after it matches. The **Server key** row in **Access** displays the saved fingerprint. A matching inspection shows its result in the same section. A changed key shows the old and new fingerprints. If a retained session holds the old key, choose **New connection** for the replacement server and verify its key separately.
+   - **Test SSH access** attempts an SSH login with the selected identity. The connection page keeps the last completed result and its time after reload. If the account rejects the key, it shows the failure and available recovery actions. A retry replaces the result.
+   - In **Access > Local checks**, select **Check setup** to inspect the saved host, port, user, trusted key and identity on the Kandev host without attempting an SSH login. For a bastion, it checks both hops. Problems appear below the control, grouped by hop, with available remedies. You can inspect the host or open and close key installation and still see the report for the same connection revision.
 4. If the remote account needs the public key, select **Install public key** on the connection page. A dialog opens on desktop and a bottom sheet opens on phone. Choose **Use SSH password**, **Use an existing identity**, or **Copy public key**. The copy option shows the public key and manual installation instructions. For assisted installation, enter the existing access details and select **Review installation**. Check the remote account, optional bastion, server fingerprint, and public key fingerprint. Only the final **Install public key** action changes the remote account. Enrollment preserves existing keys and restrictions, does not use `sudo`, and verifies access with the selected key. Back, method changes, and leaving the form clear the password. Installation clears it before sending the request. Leaving a pending operation does not cancel remote work. An earlier failed installation is available under **Last installation attempt**. If the result is uncertain or access could not be verified, check the remote account and test access before another attempt.
-5. In the SSH executor editor, choose the ready connection, and run **Test executor** before saving. A check mark confirms SSH login and support for the remote operating system and architecture. Multiple profiles can reuse the same connection. **SSH verified** records authentication for the saved settings; it does not guarantee current reachability or executor tool readiness. Run **Test SSH access** for a fresh connection check.
+5. In the SSH executor editor, choose a saved connection and run **Test executor** before saving. Unfinished connections stay in the picker with their next step. For a trusted, untested connection, the action first checks sign-in and then the remote platform. A check mark confirms SSH login and support for the remote operating system and architecture. Multiple profiles can reuse the same connection. **SSH verified** records authentication for the saved settings; it does not guarantee current reachability or executor tool readiness. Run **Test SSH access** for a fresh connection check.
 
 If you start from an SSH executor editor, **Manage connections** keeps the entered name, connection selection, and new-profile owner while you finish connection setup. **Return to executor** keeps the original connection selection. **Use connection** selects the ready destination you are viewing. Both return actions require a fresh **Test executor** before you save the profile. If another administrator changed the profile during setup, discard the draft and reload its current settings before continuing.
 
@@ -1058,7 +1192,7 @@ Enrollment failures identify the destination or bastion when that information is
 
 Select **Delete** beside **Edit** on a saved item, then confirm. Connections and identities cannot be deleted while referenced. An identity’s details show the connections, executors, and retained sessions that use it, including connections reached through a bastion. Open the linked management pages to resolve those dependencies before retrying deletion. Transport changes are blocked while live or recoverable sessions depend on either hop; display-name edits remain available. Changing a host key requires independent verification and a new explicit trust action.
 
-To disable SSH executors, turn off **SSH Connection Manager** in **Settings > System > Feature Toggles** and restart, or set `KANDEV_FEATURES_SSH_CONNECTION_MANAGER=false` and restart. Local conversion still runs. The switch blocks SSH executor connections, including remote recovery and cleanup, until you enable it again.
+To disable SSH executors, turn off **SSH Connection Manager** in **Settings > System > Installation controls** and restart, or set `KANDEV_FEATURES_SSH_CONNECTION_MANAGER=false` and restart. Local conversion still runs. The switch blocks SSH executor connections, including remote recovery and cleanup, until you enable it again. It is on by default in every shipped profile and remains independent of other installation controls.
 
 ### SSH workload settings
 
@@ -1125,6 +1259,28 @@ CLI. If that process is absent, Resume uses the preserved workspace and the
 agent's conversation resume options. Missing authentication or uncertain
 ownership blocks replacement. If the retained helper lacks passthrough
 support, update Kandev and start a fresh session.
+
+### Inspect and remove task directories
+
+Open the SSH executor in **Settings > Executors**, then select **Scan host** under
+**Task directories on this host**. Scanning is on demand. The list shows directories
+under the configured workspace roots, known sizes, task ownership, and the last
+recorded cleanup result. An unavailable size is not zero, and a listed directory
+is not necessarily safe to remove.
+
+Archive an active task before selecting **Remove**. Confirm the directory and host
+in the dialog. Removal permanently deletes the directory, including ignored files.
+If the owner is unknown, you must also acknowledge that another Kandev installation
+may own it.
+
+Kandev checks ownership again and preserves directories with active borrowers,
+running controllers, uncommitted changes, unpushed commits, or stashed changes.
+An inconclusive check also preserves the directory. Manual removal does not change
+the profile's automatic cleanup setting or run its cleanup script.
+
+If the connection changes, review a new **Scan host** result before trying again.
+A failed rescan leaves the previous rows visible but disables removal. Windows
+hosts can be scanned, but directory removal is not available.
 
 ### Repository sources and cleanup
 
@@ -1196,9 +1352,20 @@ If a settled session’s remote controller dies while its SSH connection still a
 Backend shutdown closes forwarding and SSH without killing remote processes or running cleanup.
 Startup recovery reconnects to the recorded controller and verifies its authenticated session identity before replay.
 
-For an interrupted ACP prompt, **Retry connection** restores SSH forwarding to the same verified remote controller before checking its saved output. It preserves the conversation and does not resend the interrupted instruction. Missing authentication, conflicting ownership, or unavailable saved evidence keeps recovery blocked. A local Stop after transport loss may leave the remote controller running; verify remote processes before cleanup.
+If the SSH host restarted, Kandev can verify that the recorded controller and
+its child processes are gone. It preserves the conversation, and the next
+message can start a new controller. An unreachable host does not count as proof
+that the controller stopped.
 
-An unavailable connection stays pending for retry; recovery does not start a replacement controller.
+If SSH disconnects during a durable ACP prompt, Kandev tries to reconnect for up to five minutes.
+It verifies the same remote controller and checks the saved output.
+If the agent finished while offline, Kandev can recover the answer from the remote journal.
+Kandev does not resend the prompt or start a replacement controller.
+
+If automatic recovery stops, select **Retry connection** to check again.
+Missing authentication, conflicting ownership, or unavailable evidence keeps recovery blocked.
+A local Stop after transport loss can leave the remote controller running.
+Check the remote processes before cleanup.
 
 </details>
 
@@ -1232,7 +1399,7 @@ The task environment reports `creating`, `ready`, `stopped`, or `failed`; indivi
 
 If an initial launch fails or its owner disappears before creating workspace resources, the next explicit start or new session can prepare that same task or shared workspace again. A live launch retains its claim, and Kandev does not retry in the background. A failed environment with a recorded worktree, container, sandbox, repository inventory, or Kubernetes workload metadata requires **Reset Environment**. A child task that inherits a failed parent environment cannot reset or re-materialize it through a child launch; recover the owning parent environment first.
 
-Use a task's **Reset Environment** action when you need a clean materialization. Kandev blocks reset while a task session is starting or running, can optionally push the current branch, and requests teardown of the recorded worktree, container, Pod/managed PVC, or sandbox. It normally keeps the environment record when teardown returns an error. For a Kubernetes Agent Sandbox, reset suspends compute and keeps the workspace volume. The next launch starts a new Pod on that volume. For Pod workloads, Kubernetes keeps an externally supplied claim. An ambiguous UID or owner blocks deletion. The current Sprites credential-context limitation described above can instead report success while leaving the provider sandbox, so check it separately. SSH reset leaves the remote task directory; reclamation runs only after terminal archive or delete when the profile option is enabled.
+Use a task's **Reset Environment** action when you need a clean materialization. Kandev blocks reset while a task session is starting or running, can optionally push the current branch, and requests teardown of the recorded worktree, container, Pod/managed PVC, or sandbox. It normally keeps the environment record when teardown returns an error. For a Kubernetes Agent Sandbox, reset suspends compute and keeps the workspace volume. The next launch starts a new Pod on that volume. For Pod workloads, Kubernetes keeps an externally supplied claim. An ambiguous UID or owner blocks deletion. Sprites reset first uses launch-bound token metadata. If its recorded secret is unavailable, Kandev tries a cached token for the same execution and then the current profile token as a fallback. If only the profile fallback is available and the provider returns 404, reset keeps the environment record because the profile may belong to a different account. Restore the launch credential or matching profile token and retry. SSH reset leaves the remote task directory; reclamation runs only after terminal archive or delete when the profile option is enabled.
 
 Before deleting any environment, push or otherwise preserve uncommitted work. Profile deletion and provider/daemon-side deletion can bypass normal lifecycle safeguards.
 
@@ -1242,6 +1409,8 @@ Before deleting any environment, push or otherwise preserve uncommitted work. Pr
 - **Prepare reports failure but agent starts:** expected for Local, Worktree, and Docker; inspect the failed step output and retry commands inside the same environment.
 - **Docker unavailable:** verify global `docker.enabled`, effective `docker.host`, daemon permission, image existence, and the released Linux helper path.
 - **Docker clone fails:** test the clone URL, base branch, DNS, CA trust, and token scope from inside the selected image.
+- **Contribution source fetch fails:** open the preparation details for the Git failure reason. Check the executor's network access after a timeout, its Git credentials after an authentication error, or whether the source branch still exists after a missing-branch error. Then retry setup.
+- **Preparation warns about incomplete Git history:** the agent can start on the task branch, but diffs and rebases may need commits outside the shallow checkout. Restore access to the origin and fetch the full history before relying on those operations.
 - **Kubernetes test fails at streaming:** check `pods/exec` and `pods/portforward` `get/create`, API proxy WebSocket/SPDY upgrades, probe-Pod scheduling, and image support for `sh`/`sleep`.
 - **Kubernetes session cannot resume or clean up:** restore cluster credentials and context that can reach the recorded namespace, then compare the recorded Pod/PVC UID and complete ownership labels. Do not delete a same-name object.
 - **Kubernetes workspace fails:** inspect StorageClass, quota, claim binding/access mode, volume permissions, runtime user, and Pod `fsGroup`; an `emptyDir` workspace cannot survive a missing Pod.

@@ -35,20 +35,20 @@ func TestDeliveryRetentionStorageDirectExpiredPrefix(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				guardDirectPrefixUpdates(t, repo, events[0].StreamID, 1)
+				guardDirectPrefixUpdates(t, repo, events[0].StreamID, 3)
 				result, err := repo.RunAgentDeliveryRetentionBatch(t.Context(), models.AgentDeliveryRetentionBatchOptions{})
-				if err != nil || result.EventRowsRetired != 1 || result.EventPayloadsPruned != 2 || result.PayloadBytesPruned != int64(len(events[0].Payload)+len(replay.Payload)) {
-					t.Fatalf("expired validated prefix must delete directly while compacting above protected gap: %+v %v", result, err)
+				if err != nil || result.EventRowsRetired != 2 || result.EventRowsRetained.Effect != 1 || result.EventPayloadsPruned != 2 || result.PayloadBytesPruned != int64(len(events[0].Payload)+len(replay.Payload)) {
+					t.Fatalf("expired validated rows must delete directly around protected evidence: %+v %v", result, err)
 				}
 				cursor, err := repo.GetAgentDeliveryCursor(t.Context(), events[0].StreamID)
-				if err != nil || cursor.RetiredSequence != 1 {
-					t.Fatalf("only contiguous expired prefix can retire: %+v %v", cursor, err)
+				if err != nil || cursor.RetiredSequence != 3 {
+					t.Fatalf("checkpoint must pass protected evidence: %+v %v", cursor, err)
 				}
 				assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id=? AND sequence=1", events[0].StreamID, 0)
 				assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id=? AND sequence=2 AND payload_pruned_at IS NULL AND LENGTH(payload)=1024", events[0].StreamID, 1)
-				assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id=? AND sequence=3 AND payload_pruned_at IS NOT NULL AND hash_version=1 AND content_hash<>'' AND LENGTH(payload)=0", events[0].StreamID, 1)
-				if inserted, err := repo.ReceiveAgentDeliveryEvent(t.Context(), &replay, 3); err != nil || inserted {
-					t.Fatalf("compacted row above gap must authenticate replay: %t %v", inserted, err)
+				assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id=? AND sequence=3", events[0].StreamID, 0)
+				if inserted, err := repo.ReceiveAgentDeliveryEvent(t.Context(), &replay, 3); !errors.Is(err, repoerrors.ErrAgentDeliveryReplayExpired) || inserted {
+					t.Fatalf("removed row must report an expired replay: %t %v", inserted, err)
 				}
 				if got := retentionCanonicalContent(t, repo, events[0].SessionID); got != before {
 					t.Fatal("direct prefix deletion changed canonical output")

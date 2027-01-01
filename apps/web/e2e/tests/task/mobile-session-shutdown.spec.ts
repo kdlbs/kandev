@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -48,8 +49,8 @@ async function openTaskSession(
 }
 
 async function openPicker(page: Page): Promise<Locator> {
-  await page.getByTestId("mobile-sessions-pill").tap();
-  const picker = page.getByRole("dialog", { name: "Sessions", exact: true });
+  await openPhoneTaskContext(page);
+  const picker = page.getByTestId("mobile-task-context-drawer");
   await expect(picker).toBeVisible();
   return picker;
 }
@@ -214,7 +215,7 @@ test("retries a failed mobile stop by touch after closing the picker and denies 
   await testPage.screenshot({ path: test.info().outputPath("phone-retry-stop-failure.png") });
 
   await testPage.keyboard.press("Escape");
-  await expect(testPage.getByRole("dialog", { name: "Sessions", exact: true })).toBeHidden();
+  await expect(testPage.getByTestId("mobile-task-context-drawer")).toBeHidden();
   await openPicker(testPage);
   await expect(failure).toBeVisible();
   await testPage.getByTestId(`session-shutdown-retry-${fixture.liveSessionId}`).tap();
@@ -359,6 +360,14 @@ test("reconciles a lost mobile delete reply once and selects the survivor", asyn
 }) => {
   test.setTimeout(180_000);
   const fixture = await seedSessionShutdownTask(apiClient, seedData);
+  const sessionsBeforeDelete = (await apiClient.listTaskSessionDetails(fixture.task.id)).sessions;
+  expect(sessionsBeforeDelete.filter((row) => row.state === "RUNNING")).toHaveLength(0);
+  const latestActivitySession = [...sessionsBeforeDelete]
+    .filter((row) => row.last_activity_at)
+    .sort(
+      (left, right) => Date.parse(right.last_activity_at!) - Date.parse(left.last_activity_at!),
+    )[0];
+  expect(latestActivitySession?.id).toBe(fixture.survivorId);
   await apiClient.setPrimarySession(fixture.deletableId);
   const wire = await routeSessionShutdownWire(testPage);
   const session = await openTaskSession(testPage, fixture.task.id, fixture.deletableId);
@@ -393,7 +402,7 @@ test("reconciles a lost mobile delete reply once and selects the survivor", asyn
 
   await testPage.goto(`/t/${fixture.task.id}`);
   await session.waitForLoad();
-  await expect(session.activeChat()).toHaveAttribute("data-session-id", promoted!.id);
+  await expect(session.activeChat()).toHaveAttribute("data-session-id", fixture.survivorId);
   await openPicker(testPage);
   await expect(testPage.getByTestId(`mobile-session-row-${fixture.deletableId}`)).toHaveCount(0);
   await expect(testPage.getByTestId(`mobile-session-row-${fixture.survivorId}`)).toBeVisible();

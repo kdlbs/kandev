@@ -25,6 +25,8 @@ import { ProfileEnvVarsSection } from "@/components/settings/profile-edit/profil
 import { ProviderSection } from "@/components/settings/profile-edit/provider-section";
 import { CustomCLIFlagsCard } from "@/components/settings/cli-flags-field";
 import type { Agent, ModelConfig, PermissionSetting, PassthroughConfig } from "@/lib/types/http";
+import type { AgentProfile } from "@/lib/types/agent-profile";
+import { useGrokMigrationDraft } from "@/components/settings/grok-migration-panel";
 import type { SecretListItem } from "@/lib/types/http-secrets";
 import { ProfileMcpConfigCard } from "./profile-mcp-config-card";
 import { profilePermissionValues } from "@/lib/agent-permissions";
@@ -154,6 +156,7 @@ export type ProfileCardItemProps = {
   ) => void;
   onRemoveProfile: (profileId: string) => void;
   onToastError: (error: unknown) => void;
+  migrationSource?: AgentProfile | null;
 };
 
 export function ProfileCardItem({
@@ -170,7 +173,11 @@ export function ProfileCardItem({
   onProfileMcpChange,
   onRemoveProfile,
   onToastError,
+  migrationSource,
 }: ProfileCardItemProps) {
+  const migration = useGrokMigrationDraft(migrationSource, profile.model, (selection) =>
+    onProfileChange(profile.id, selection),
+  );
   const formProfile = profileFormData(profile, permissionSettings);
   const providerDraft = { ...profile, providerSupported };
   const baselineProfile = savedProfile
@@ -184,7 +191,9 @@ export function ProfileCardItem({
   return (
     <SettingsCard id={`profile-card-${profile.id}`} isDirty={dirty}>
       <CardContent className="pt-6 space-y-4">
+        {migration.panel}
         <ProfileFormFields
+          {...migration.formProps}
           profile={formProfile}
           baselineProfile={baselineProfile}
           onChange={(patch) => onProfileChange(profile.id, toAgentProfilePatch(patch))}
@@ -236,7 +245,6 @@ export function ProfileCardItem({
 }
 
 export type ProfilesCardProps = {
-  displayName: string;
   isCreateMode: boolean;
   isAgentDirty: boolean;
   draftAgent: DraftAgent;
@@ -246,6 +254,7 @@ export type ProfilesCardProps = {
   permissionSettings: Record<string, PermissionSetting>;
   passthroughConfig: PassthroughConfig | null;
   secrets: SecretListItem[];
+  migrationSource?: AgentProfile | null;
   onAddProfile: () => void;
   onProfileChange: (profileId: string, patch: Partial<DraftProfile>) => void;
   onProfileMcpChange: (
@@ -334,7 +343,6 @@ function DynamicProfilesCard({
 }
 
 export function ProfilesCard({
-  displayName,
   isCreateMode,
   isAgentDirty,
   draftAgent,
@@ -344,6 +352,7 @@ export function ProfilesCard({
   permissionSettings,
   passthroughConfig,
   secrets,
+  migrationSource,
   onAddProfile,
   onProfileChange,
   onProfileMcpChange,
@@ -373,45 +382,35 @@ export function ProfilesCard({
   }
 
   return (
-    <SettingsCard isDirty={isAgentDirty}>
-      <SettingsCardHeader
-        title={
-          isCreateMode
-            ? t("agents:createAgentProfileTitle", { name: displayName })
-            : t("agents:agentProfilesTitle", { name: displayName })
-        }
-        actions={
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={onAddProfile}
-            className={settingsActionClassName("cursor-pointer")}
-          >
-            <IconPlus className="h-4 w-4 mr-2" />
-            {t("agents:addProfile")}
-          </Button>
-        }
-      />
-      <CardContent className="space-y-4">
-        {draftAgent.profiles.map((profile) => (
-          <ProfileCardItem
-            key={profile.id}
-            profile={profile}
-            savedProfile={savedAgent?.profiles.find((saved) => saved.id === profile.id)}
-            isNew={profile.id === newProfileId}
-            draftAgent={draftAgent}
-            currentAgentModelConfig={currentAgentModelConfig}
-            permissionSettings={permissionSettings}
-            passthroughConfig={passthroughConfig}
-            secrets={secrets}
-            providerSupported={providerSupported}
-            onProfileChange={onProfileChange}
-            onProfileMcpChange={onProfileMcpChange}
-            onRemoveProfile={onRemoveProfile}
-            onToastError={onToastError}
-          />
-        ))}
-      </CardContent>
-    </SettingsCard>
+    <div className="space-y-4">
+      {draftAgent.profiles.map((profile, index) => (
+        <ProfileCardItem
+          key={profile.id}
+          migrationSource={index === 0 ? migrationSource : undefined}
+          profile={profile}
+          savedProfile={savedAgent?.profiles.find((saved) => saved.id === profile.id)}
+          isNew={profile.id === newProfileId}
+          draftAgent={draftAgent}
+          currentAgentModelConfig={currentAgentModelConfig}
+          permissionSettings={permissionSettings}
+          passthroughConfig={passthroughConfig}
+          secrets={secrets}
+          providerSupported={providerSupported}
+          onProfileChange={onProfileChange}
+          onProfileMcpChange={onProfileMcpChange}
+          onRemoveProfile={onRemoveProfile}
+          onToastError={onToastError}
+        />
+      ))}
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={onAddProfile}
+        className={settingsActionClassName("cursor-pointer")}
+      >
+        <IconPlus className="h-4 w-4 mr-2" />
+        {t("agents:addProfile")}
+      </Button>
+    </div>
   );
 }

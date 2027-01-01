@@ -29,23 +29,21 @@ func TestNativePromptSuggestionSupport(t *testing.T) {
 	cases := []struct {
 		name    string
 		agent   string
-		version string
 		meta    map[string]any
 		want    bool
 		wantWhy claudePromptSuggestionEvidence
 	}{
 		{
-			name: "explicit true with an arbitrary custom bridge", agent: "research-bridge", version: "9.9.9",
+			name: "explicit true with an arbitrary custom bridge", agent: "research-bridge",
 			meta: featureMeta(true), want: true, wantWhy: claudeSuggestionEvidenceExplicit,
 		},
 		{
 			name: "explicit true with the legacy identity", agent: verifiedClaudeSuggestionBridgeName,
-			version: verifiedClaudeSuggestionBridgeVersion, meta: featureMeta(true),
+			meta: featureMeta(true),
 			want: true, wantWhy: claudeSuggestionEvidenceExplicit,
 		},
 		{
 			name: "explicit false denies the verified legacy tuple", agent: verifiedClaudeSuggestionBridgeName,
-			version: verifiedClaudeSuggestionBridgeVersion,
 			meta: map[string]any{"claudeCode": map[string]any{
 				"promptSuggestions": false, "promptQueueing": true,
 			}},
@@ -53,7 +51,6 @@ func TestNativePromptSuggestionSupport(t *testing.T) {
 		},
 		{
 			name: "string declaration is malformed", agent: verifiedClaudeSuggestionBridgeName,
-			version: verifiedClaudeSuggestionBridgeVersion,
 			meta: map[string]any{"claudeCode": map[string]any{
 				"promptSuggestions": "true", "promptQueueing": true,
 			}},
@@ -72,48 +69,35 @@ func TestNativePromptSuggestionSupport(t *testing.T) {
 			wantWhy: claudeSuggestionEvidenceUnsupported,
 		},
 		{
-			name: "verified legacy tuple", agent: verifiedClaudeSuggestionBridgeName,
-			version: verifiedClaudeSuggestionBridgeVersion, meta: legacyMeta,
+			name: "official bridge with no declaration", agent: verifiedClaudeSuggestionBridgeName,
+			meta: legacyMeta,
 			want: true, wantWhy: claudeSuggestionEvidenceVerifiedLegacy,
 		},
 		{
-			name: "verified 0.100.0 legacy tuple", agent: verifiedClaudeSuggestionBridgeName,
-			version: "0.100.0", meta: legacyMeta,
-			want: true, wantWhy: claudeSuggestionEvidenceVerifiedLegacy,
-		},
-		{
-			name: "queueing alone with an arbitrary identity", agent: "custom-acp", version: "1.0.0", meta: legacyMeta,
+			name: "queueing alone with an arbitrary identity", agent: "custom-acp", meta: legacyMeta,
 			wantWhy: claudeSuggestionEvidenceUnsupported,
 		},
 		{
 			// A Claude-looking reported name is not the verified package identity.
-			name: "claude-looking identity outside the verified tuple", agent: "claude-code", version: "1.0.0", meta: legacyMeta,
-			wantWhy: claudeSuggestionEvidenceUnsupported,
-		},
-		{
-			name: "official name with an unverified version", agent: verifiedClaudeSuggestionBridgeName,
-			version: "0.99.0", meta: legacyMeta,
+			name: "claude-looking identity outside the verified tuple", agent: "claude-code", meta: legacyMeta,
 			wantWhy: claudeSuggestionEvidenceUnsupported,
 		},
 		{
 			name: "official bridge name without metadata", agent: verifiedClaudeSuggestionBridgeName,
-			version: verifiedClaudeSuggestionBridgeVersion,
 			wantWhy: claudeSuggestionEvidenceUnsupported,
 		},
 		{
 			name: "verified identity with an empty namespace", agent: verifiedClaudeSuggestionBridgeName,
-			version: verifiedClaudeSuggestionBridgeVersion, meta: map[string]any{"claudeCode": map[string]any{}},
+			meta:    map[string]any{"claudeCode": map[string]any{}},
 			wantWhy: claudeSuggestionEvidenceUnsupported,
 		},
 		{
 			name: "verified identity with promptQueueing false", agent: verifiedClaudeSuggestionBridgeName,
-			version: verifiedClaudeSuggestionBridgeVersion,
 			meta:    map[string]any{"claudeCode": map[string]any{"promptQueueing": false}},
 			wantWhy: claudeSuggestionEvidenceUnsupported,
 		},
 		{
 			name: "verified identity with a non-boolean promptQueueing", agent: verifiedClaudeSuggestionBridgeName,
-			version: verifiedClaudeSuggestionBridgeVersion,
 			meta:    map[string]any{"claudeCode": map[string]any{"promptQueueing": "true"}},
 			wantWhy: claudeSuggestionEvidenceUnsupported,
 		},
@@ -128,7 +112,7 @@ func TestNativePromptSuggestionSupport(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, why := claudePromptSuggestionSupport(tc.agent, tc.version, acpsdk.AgentCapabilities{Meta: tc.meta})
+			got, why := claudePromptSuggestionSupport(tc.agent, acpsdk.AgentCapabilities{Meta: tc.meta})
 			if got != tc.want || why != tc.wantWhy {
 				t.Fatalf("claudePromptSuggestionSupport = (%v, %q), want (%v, %q)", got, why, tc.want, tc.wantWhy)
 			}

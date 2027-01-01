@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -89,9 +89,9 @@ describe("executor profile navigation", () => {
       </StateProvider>,
     );
 
-    fireEvent.click(screen.getByText("Primary profile"));
-
-    expect(push).toHaveBeenCalledWith("/settings/executors/profile%2Fprimary");
+    expect(screen.getByRole("link", { name: /Primary profile/ }).getAttribute("href")).toBe(
+      "/settings/executors/profile%2Fprimary",
+    );
   });
 
   it("opens the task disclosure settings action in the encoded canonical editor", () => {

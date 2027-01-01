@@ -163,9 +163,16 @@ it("reconciles a failed test instead of retaining the old ready snapshot", async
   expect(result.current.busy).toBe(false);
 });
 
-it("keeps failed probe evidence scoped to its route stamp until a successful retry", async () => {
+it("retains stored test feedback when refresh fails and replaces it on successful retry", async () => {
   const route = {
-    destination: { id: "route", verified_route: "stamp" },
+    destination: {
+      id: "route",
+      last_test: {
+        stamp: "stamp",
+        at: "2026-12-27T18:00:00Z",
+        code: "ssh_authentication_rejected",
+      },
+    },
     stamp: "stamp",
   } as SSHRoute;
   vi.mocked(api.listManagedSSHConnections).mockResolvedValue([route]);
@@ -178,17 +185,21 @@ it("keeps failed probe evidence scoped to its route stamp until a successful ret
   await act(async () => {
     await expect(result.current.test(route)).rejects.toThrow();
   });
-  expect(
-    (result.current as unknown as { failedTests: Record<string, string> }).failedTests,
-  ).toEqual({ route: "stamp" });
-  vi.mocked(api.listManagedSSHConnections).mockResolvedValue([route]);
-  vi.mocked(api.testManagedSSH).mockResolvedValue(route);
+  expect(result.current.routes[0].destination.last_test).toEqual(route.destination.last_test);
+  const successful = {
+    ...route,
+    destination: {
+      ...route.destination,
+      verified_route: "stamp",
+      last_test: { stamp: "stamp", at: "2026-12-27T19:00:00Z" },
+    },
+  };
+  vi.mocked(api.listManagedSSHConnections).mockResolvedValue([successful]);
+  vi.mocked(api.testManagedSSH).mockResolvedValue(successful);
   await act(async () => {
     await result.current.test(route);
   });
-  expect(
-    (result.current as unknown as { failedTests: Record<string, string> }).failedTests,
-  ).toEqual({});
+  expect(result.current.routes[0].destination.last_test).toEqual(successful.destination.last_test);
 });
 
 // @covers AC-EXECUTORS-SSH-CONNECTIONS-004.17

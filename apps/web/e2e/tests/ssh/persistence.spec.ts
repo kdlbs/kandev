@@ -11,7 +11,7 @@ test.describe("SSH binding persistence", () => {
     await page.gotoExisting(seedData.sshExecutorId);
 
     const originalName = await page.nameInput.inputValue();
-    const connection = await page.connectionPicker.inputValue();
+    const connection = await page.connectionPicker.innerText();
     try {
       const renamed = `${originalName} renamed`;
       await page.nameInput.fill(renamed);
@@ -45,7 +45,7 @@ test.describe("SSH binding persistence", () => {
       expect(afterSave?.name).toBe(renamed);
       await testPage.reload();
       await expect(page.nameInput).toHaveValue(renamed);
-      await expect(page.connectionPicker).toHaveValue(connection);
+      await expect(page.connectionPicker).toHaveText(connection);
     } finally {
       await apiClient.updateExecutor(seedData.sshExecutorId, { name: originalName });
     }

@@ -123,6 +123,12 @@ holds no membership rows.
 
 A disabled account resolves to no reach before the union is computed.
 
+Adding a direct role, transferring ownership and naming an executor owner check
+the target's organization with the account directory's status lookup. The check
+does not depend on an organization service, so it works when multi-tenancy is
+off. The membership routes report a refused target as a validation error with
+its message.
+
 ## Personal units
 
 A personal unit is created in the same transaction as its user, is `kind =

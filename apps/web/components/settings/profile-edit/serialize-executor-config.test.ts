@@ -1,3 +1,4 @@
+import { parseSpriteResources } from "./sprite-resources";
 import { describe, expect, it } from "vitest";
 import {
   buildSaveConfig,
@@ -13,6 +14,7 @@ function form(overrides: Partial<ExecutorProfileConfigForm> = {}): ExecutorProfi
   return {
     isSprites: false,
     networkPolicyRules: [],
+    spriteResources: parseSpriteResources(),
     isRemote: true,
     remoteCredentials: [],
     configBundleIds: [],
@@ -32,6 +34,8 @@ function form(overrides: Partial<ExecutorProfileConfigForm> = {}): ExecutorProfi
     primaryNetwork: "",
     primaryGwPriority: "",
     additionalNetworks: [],
+    dockerMemoryLimit: "",
+    dockerMemoryLimitDirty: false,
     dockerTmpSize: "",
     dockerTmpSizeDirty: false,
     dockerLogMaxSize: "",
@@ -380,6 +384,8 @@ describe("buildSaveConfig docker storage limits", () => {
       const config = buildSaveConfig(
         {
           ...form({ isDocker: true, isLocalDocker }),
+          dockerMemoryLimit: " 10g ",
+          dockerMemoryLimitDirty: true,
           dockerTmpSize: " 2g ",
           dockerTmpSizeDirty: true,
           dockerLogMaxSize: " 100m ",
@@ -391,6 +397,7 @@ describe("buildSaveConfig docker storage limits", () => {
       );
 
       expect(config).toMatchObject({
+        docker_memory_limit: "10g",
         docker_tmp_size: "2g",
         docker_log_max_size: "100m",
         docker_log_max_files: "3",
@@ -403,6 +410,8 @@ describe("buildSaveConfig docker storage limits", () => {
     const config = buildSaveConfig(
       {
         ...form({ isDocker: true }),
+        dockerMemoryLimit: " ",
+        dockerMemoryLimitDirty: true,
         dockerTmpSize: " ",
         dockerTmpSizeDirty: true,
         dockerLogMaxSize: " 100m ",
@@ -411,6 +420,7 @@ describe("buildSaveConfig docker storage limits", () => {
         dockerLogMaxFilesDirty: true,
       } as ExecutorProfileConfigForm,
       {
+        docker_memory_limit: "8g",
         docker_tmp_size: "2g",
         docker_log_max_size: "50m",
         docker_log_max_files: "5",
@@ -425,19 +435,39 @@ describe("buildSaveConfig docker storage limits", () => {
     const config = buildSaveConfig(
       {
         ...form({ isDocker: false }),
+        dockerMemoryLimit: "10g",
+        dockerMemoryLimitDirty: true,
         dockerTmpSize: "4g",
         dockerLogMaxSize: "200m",
         dockerLogMaxFiles: "7",
       } as ExecutorProfileConfigForm,
       {
+        docker_memory_limit: "8g",
         docker_tmp_size: "2g",
         docker_log_max_size: "50m",
         docker_log_max_files: "5",
       },
     );
 
+    expect(config.docker_memory_limit).toBeUndefined();
     expect(config.docker_tmp_size).toBeUndefined();
     expect(config.docker_log_max_size).toBeUndefined();
     expect(config.docker_log_max_files).toBeUndefined();
   });
+});
+
+it("round trips only explicit Sprite host consent and preserves unrelated methods", async () => {
+  const { parseRemoteCredentials } = await import("./executor-profile-baselines");
+  const original = { sprites_github_login: "alex", remote_credentials: '["agent:files"]' };
+  const ids = parseRemoteCredentials(original);
+  expect(buildSaveConfig(form({ isSprites: true, remoteCredentials: ids }))).toMatchObject(
+    original,
+  );
+  expect(
+    buildSaveConfig(form({ isSprites: true, remoteCredentials: ["agent:files"] }), original),
+  ).not.toHaveProperty("sprites_github_login");
+  const stale = { remote_credentials: '["gh_cli_token","sprites-host:alex"]' };
+  expect(
+    buildSaveConfig(form({ isSprites: true, remoteCredentials: parseRemoteCredentials(stale) })),
+  ).not.toHaveProperty("sprites_github_login");
 });

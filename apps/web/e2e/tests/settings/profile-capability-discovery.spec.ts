@@ -1,6 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
 import {
   approveRuntimeUpdateInOtherTab,
+  checkInlineProfileDiscovery,
   createProfileWithCatalog,
   expectWrapperRetry,
   installProfileRuntimeObservationFixture,
@@ -9,6 +10,14 @@ import {
 } from "../../helpers/profile-capability-discovery";
 
 test.describe("Profile capability discovery", () => {
+  test("checks saved fields inline and recovers on retry", async ({
+    testPage,
+    apiClient,
+    prCapture,
+  }) => {
+    await checkInlineProfileDiscovery(testPage, apiClient, prCapture, false);
+  });
+
   test("refreshes the open draft after an update without showing runtime details", async ({
     testPage,
     apiClient,

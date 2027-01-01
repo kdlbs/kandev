@@ -10,6 +10,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
+
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 const (
@@ -97,6 +99,7 @@ func (s *Service) SaveSchedule(ctx context.Context, update ScheduleUpdate) (*Sch
 		next := &ScheduleState{
 			Revision: revision + 1, Replaced: true,
 			DisabledReason: "",
+			RuleSetVersion: int(models.CurrentToolPayloadRuleSet),
 		}
 		if update.Enabled {
 			next.Enabled = true
@@ -314,6 +317,7 @@ func buildLegacyToolRule(record legacyToolRecord) (ScheduleRule, error) {
 	rule := ScheduleRule{
 		ID: legacyToolRuleID, Source: "tool_payload_retention",
 		Scope: ScopeInactive, Age: record.Policy.Age, PolicyRevision: record.Policy.Revision,
+		RuleSetVersion: int(models.ToolPayloadRuleSetV1),
 	}
 	if record.Version == 1 {
 		rule.Categories = []CategorySchedule{{ID: CategoryToolPayloads, Enabled: true, Age: record.Policy.Age}}
@@ -440,6 +444,7 @@ func buildLegacyArchivedRule(record legacyArchivedRecord) (ScheduleRule, error) 
 		PreparationState: record.Preparation.State, Receipt: record.Receipt,
 		ApprovedRevision: record.ApprovedRevision, FirstMutation: record.FirstMutation,
 		NextDueAt: copyTime(record.NextDueAt), Age: messageAge,
+		RuleSetVersion: int(models.ToolPayloadRuleSetV1),
 	}, nil
 }
 
@@ -547,7 +552,7 @@ func (s *Service) prepareSchedule(ctx context.Context, revision int64) error {
 
 func (s *Service) checkScheduleBackupSpace(ctx context.Context, revision int64) (bool, error) {
 	before, _ := s.measureVolumes(ctx)
-	requirement, reqErr := s.backupRequirement(ctx, before)
+	requirement, reqErr := s.preparationRequirement(ctx, before)
 	if reqErr != nil {
 		return false, s.failSchedulePreparation(ctx, revision, "capacity_unknown")
 	}

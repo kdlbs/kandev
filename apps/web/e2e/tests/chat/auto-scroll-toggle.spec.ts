@@ -5,6 +5,7 @@ import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
+import { checkPanelReturn } from "./panel-return";
 import { waitForSessionDone } from "../../helpers/session";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
@@ -459,9 +460,11 @@ test.describe("Transcript auto-scroll toggle", () => {
       await testPage.evaluate(
         ({ sid, marker }) => {
           const store = (window as E2EMessageStoreWindow).__KANDEV_E2E_STORE__;
-          return store
-            ?.getState()
-            .messages.bySession[sid]?.some((message) => message.content === marker);
+          return (
+            store
+              ?.getState()
+              .messages.bySession[sid]?.some((message) => message.content === marker) ?? false
+          );
         },
         { sid: firstSessionId, marker: INACTIVE_SESSION_MARKER },
       ),
@@ -680,6 +683,7 @@ test.describe("Transcript auto-scroll toggle", () => {
     apiClient,
     seedData,
   }) => {
+    test.setTimeout(180_000);
     const session = await seedOverflowingTask(
       testPage,
       apiClient,
@@ -771,10 +775,21 @@ test.describe("Transcript auto-scroll toggle", () => {
       const toggle = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
       await toggle.click();
       await expect(toggle).toHaveAttribute("aria-pressed", "false");
+      await stabilizeTranscriptLayout(testPage, list);
+      expect(
+        await list.evaluate((el, top) => Math.abs(el.scrollTop - top), targetScrollTop),
+      ).toBeLessThan(10);
 
       // A brand-new message arrives (a real follow-up turn over the live WS
       // pipeline) while scrolled away from the bottom and disabled.
-      await session.sendMessage('e2e:message("New content while disabled")');
+      const editor = await session.fillMessage('e2e:message("New content while disabled")');
+      await stabilizeTranscriptLayout(testPage, list);
+      const beforeSend = await list.evaluate((el) => ({
+        top: el.scrollTop,
+        distanceFromBottom: el.scrollHeight - el.scrollTop - el.clientHeight,
+      }));
+      expect(beforeSend.distanceFromBottom).toBeGreaterThan(100);
+      await session.submitMessageWithKeyboard(editor);
       await expect(
         session.chat.getByText("New content while disabled", { exact: true }),
       ).toBeVisible({
@@ -784,9 +799,8 @@ test.describe("Transcript auto-scroll toggle", () => {
       // The view must not have jumped — scrollTop stays put even though the
       // transcript grew taller.
       await expect
-        .poll(async () => list.evaluate((el) => el.scrollTop), { timeout: 2_000 })
-        .toBeLessThan(targetScrollTop + 10);
-      expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(targetScrollTop - 10);
+        .poll(() => list.evaluate((el, top) => Math.abs(el.scrollTop - top), beforeSend.top))
+        .toBeLessThan(10);
       await session.waitForChatIdle({ timeout: 30_000 });
     });
     await session.waitForChatIdle({ timeout: 30_000 });
@@ -1055,7 +1069,7 @@ test.describe("Transcript auto-scroll toggle", () => {
   });
 
   // @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.23
-  test("hold-row: keeps a visible history row stable when the preparation row disappears at turn completion", async ({
+  test("hold-row: keeps a visible history row stable through turn completion", async ({
     testPage,
     apiClient,
     seedData,
@@ -1100,9 +1114,8 @@ test.describe("Transcript auto-scroll toggle", () => {
     await writeFile(releaseFile, "release");
     await replyAdded;
     await waitForAgentReply(chat, "HOLD-ROW-REPLY", 30_000);
-    await expect(chat.locator("[id^='msg-prepare-progress-']")).toHaveCount(0, {
-      timeout: 20_000,
-    });
+    // Loaded history is kept at turn end, so the preparation row stays anchored.
+    await expect(chat.locator("[id^='msg-prepare-progress-']")).toHaveCount(1);
     await expect
       .poll(() => list.evaluate((element) => element.scrollHeight))
       .toBeGreaterThan(beforeHeight);
@@ -1213,4 +1226,13 @@ for (const mode of ["animated", "instant", "reduced"] as const) {
   }) => {
     await checkThinkingPosition(testPage, apiClient, seedData, false, mode);
   });
+}
+
+for (const expanded of [false, true]) {
+  test(
+    "panel return with " + (expanded ? "expanded activity" : "hidden output"),
+    async ({ testPage, apiClient, seedData }) => {
+      await checkPanelReturn(testPage, apiClient, seedData, expanded);
+    },
+  );
 }

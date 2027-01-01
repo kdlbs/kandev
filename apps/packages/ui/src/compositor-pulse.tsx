@@ -4,16 +4,27 @@ import { createPersistentMotionVisibility } from "./persistent-motion-visibility
 
 type CompositorPulseProps = React.ComponentProps<"span"> & {
   minimumOpacity?: number;
-  minimumAtEndpoints?: boolean;
+  /** Hold at each extreme and fade between them in this many discrete steps. */
+  fadeSteps?: number;
 };
 
 const useCompositorEffect = typeof window === "undefined" ? React.useEffect : React.useLayoutEffect;
 
-function CompositorPulse({
-  minimumOpacity = 0.5,
-  minimumAtEndpoints = false,
-  ...props
-}: CompositorPulseProps) {
+// The compositor draws only when a step changes, so holds and discrete steps
+// bound the frame rate of a long-lived pulse.
+function pulseKeyframes(minimumOpacity: number, fadeSteps?: number): Keyframe[] {
+  if (!fadeSteps) return [{ opacity: 1 }, { opacity: minimumOpacity }, { opacity: 1 }];
+  const easing = `steps(${fadeSteps})`;
+  return [
+    { opacity: 1, offset: 0 },
+    { opacity: 1, offset: 0.3, easing },
+    { opacity: minimumOpacity, offset: 0.5 },
+    { opacity: minimumOpacity, offset: 0.8, easing },
+    { opacity: 1, offset: 1 },
+  ];
+}
+
+function CompositorPulse({ minimumOpacity = 0.5, fadeSteps, ...props }: CompositorPulseProps) {
   const elementRef = React.useRef<HTMLSpanElement>(null);
 
   useCompositorEffect(() => {
@@ -58,11 +69,8 @@ function CompositorPulse({
       if (duration === null || duration <= 0 || delay === null || !easing) return;
 
       const boundedMinimum = Math.min(1, Math.max(0, minimumOpacity));
-      const opacityKeyframes = minimumAtEndpoints
-        ? [{ opacity: boundedMinimum }, { opacity: 1 }, { opacity: boundedMinimum }]
-        : [{ opacity: 1 }, { opacity: boundedMinimum }, { opacity: 1 }];
       try {
-        animation = element.animate(opacityKeyframes, {
+        animation = element.animate(pulseKeyframes(boundedMinimum, fadeSteps), {
           delay,
           duration,
           easing,
@@ -90,7 +98,7 @@ function CompositorPulse({
       registration.unregister();
       visibility.dispose();
     };
-  }, [minimumAtEndpoints, minimumOpacity, props.className]);
+  }, [fadeSteps, minimumOpacity, props.className]);
 
   return <span {...props} ref={elementRef} data-compositor-pulse="" />;
 }

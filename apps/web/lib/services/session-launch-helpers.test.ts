@@ -6,6 +6,8 @@ describe("buildStartRequest", () => {
     const { request } = buildStartRequest("task-1", "profile-a");
 
     expect(request).not.toHaveProperty("profile_explicit");
+    expect(request).not.toHaveProperty("ad_hoc");
+    expect(buildStartRequest("task-1", "profile-a", { adHoc: true }).request.ad_hoc).toBe(true);
   });
 
   it("serializes an explicit profile selection", () => {

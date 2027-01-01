@@ -516,6 +516,101 @@ func TestApplySyncedWorkflows_RecreatesLocallyDeletedStep(t *testing.T) {
 	assert.Equal(t, "Done", steps[1].Name)
 }
 
+func TestApplySyncedWorkflows_ClearsRemovedCompletionConditions(t *testing.T) {
+	svc, _, _ := setupSyncService(t)
+	ctx := context.Background()
+	definition := func(withConditions bool) *models.WorkflowExport {
+		review := models.StepPortable{
+			Name: "Review", Position: 0, Color: "#aabbcc", IsStartStep: true,
+			Events: models.StepEvents{OnTurnComplete: []models.OnTurnCompleteAction{{
+				Type: models.OnTurnCompleteMoveToNext,
+			}}},
+		}
+		if withConditions {
+			review.CompletionConditions = &models.CompletionConditions{
+				Version: models.CompletionConditionsVersion, State: models.CompletionRequestStateReady,
+				RequiredCI: true,
+			}
+		}
+		return &models.WorkflowExport{
+			Version: models.CompletionConditionsExportVersion, Type: models.ExportType,
+			Workflows: []models.WorkflowPortable{{
+				Name: "Reviewed Flow",
+				Steps: []models.StepPortable{
+					review,
+					{Name: "Done", Position: 1, Color: "#00ff00"},
+				},
+			}},
+		}
+	}
+	files := func(withConditions bool) []SyncFileExport {
+		return []SyncFileExport{{Path: "flows/reviewed.yml", Export: definition(withConditions)}}
+	}
+
+	first, err := svc.ApplySyncedWorkflows(ctx, "ws-1", files(true))
+	require.NoError(t, err)
+	require.Equal(t, []string{"Reviewed Flow"}, first.Created)
+	require.Empty(t, first.Warnings)
+	steps, err := svc.ListStepsByWorkflow(ctx, "imported-Reviewed Flow")
+	require.NoError(t, err)
+	require.NotNil(t, steps[0].CompletionConditions)
+
+	removed, err := svc.ApplySyncedWorkflows(ctx, "ws-1", files(false))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Reviewed Flow"}, removed.Updated, "omitted conditions in a full definition remove the gate")
+	require.Empty(t, removed.Warnings)
+	steps, err = svc.ListStepsByWorkflow(ctx, "imported-Reviewed Flow")
+	require.NoError(t, err)
+	require.Nil(t, steps[0].CompletionConditions)
+
+	repeat, err := svc.ApplySyncedWorkflows(ctx, "ws-1", files(false))
+	require.NoError(t, err)
+	assert.Empty(t, repeat.Updated, "removed conditions must not keep reporting drift")
+	assert.Empty(t, repeat.Warnings)
+}
+
+func TestApplySyncedWorkflows_ClearsRemovedEarlyStopPolicy(t *testing.T) {
+	svc, _, _ := setupSyncService(t)
+	ctx := context.Background()
+	definition := func(withPolicy bool) *models.WorkflowExport {
+		step := models.StepPortable{
+			Name: "Implement", Position: 0, Color: "#aabbcc", IsStartStep: true,
+			AutoAdvanceRequiresSignal: true,
+			Events:                    models.StepEvents{OnTurnComplete: []models.OnTurnCompleteAction{{Type: models.OnTurnCompleteMoveToNext}}},
+		}
+		if withPolicy {
+			step.EarlyStop = &models.EarlyStopPolicy{MaxContinues: 4, Then: models.EarlyStopThenInitialAgent}
+		}
+		return &models.WorkflowExport{
+			Version: models.EarlyStopExportVersion, Type: models.ExportType,
+			Workflows: []models.WorkflowPortable{{Name: "Autonomous Flow", Steps: []models.StepPortable{
+				step, {Name: "Done", Position: 1, Color: "#00ff00"},
+			}}},
+		}
+	}
+	files := func(withPolicy bool) []SyncFileExport {
+		return []SyncFileExport{{Path: "flows/autonomous.yml", Export: definition(withPolicy)}}
+	}
+
+	created, err := svc.ApplySyncedWorkflows(ctx, "ws-1", files(true))
+	require.NoError(t, err)
+	require.Equal(t, []string{"Autonomous Flow"}, created.Created)
+	steps, err := svc.ListStepsByWorkflow(ctx, "imported-Autonomous Flow")
+	require.NoError(t, err)
+	require.Equal(t, &models.EarlyStopPolicy{MaxContinues: 4, Then: models.EarlyStopThenInitialAgent}, steps[0].EarlyStop)
+
+	removed, err := svc.ApplySyncedWorkflows(ctx, "ws-1", files(false))
+	require.NoError(t, err)
+	require.Equal(t, []string{"Autonomous Flow"}, removed.Updated)
+	steps, err = svc.ListStepsByWorkflow(ctx, "imported-Autonomous Flow")
+	require.NoError(t, err)
+	require.Nil(t, steps[0].EarlyStop)
+
+	repeat, err := svc.ApplySyncedWorkflows(ctx, "ws-1", files(false))
+	require.NoError(t, err)
+	require.Empty(t, repeat.Updated)
+}
+
 func TestEnsureWorkflowMutable(t *testing.T) {
 	svc, provider, _ := setupSyncService(t)
 	ctx := context.Background()

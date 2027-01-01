@@ -1474,6 +1474,14 @@ interface PluginRegistry {
   // installation status, administrator visibility, and a `shortcutLink`
   // function scoped to the bindings declared in `ui.keybindings`. It returns
   // the href plus a reveal handler, or null for an undeclared id.
+  // Administrators with a schema can also receive installationForm. Attach
+  // installationForm.ref to one empty div inside the personal contribution
+  // to move the host editor there. Unmounting restores the default layout.
+  // dirty and savedRevision let actions wait for a save without reading values.
+  // Optional shortcutEditor(bindingId) returns { ref } for a declared binding,
+  // or null. Attach ref to an empty div beside your own label to place the host
+  // recorder there. The ref is stable per binding. Placed bindings leave the
+  // shortcuts card, and the card disappears when all are placed.
   //
   // "plugin-settings" renders the administrator-only contribution alongside
   // the schema-driven form and forwards `{ pluginId, status, savedRevision }`.
@@ -1809,6 +1817,16 @@ interface PluginComposerCapability {
     status: "submitted" | "blocked" | "unavailable";
     reason?: string;
   }>;
+  /** Optional. Inserts one newline at the caret. */
+  insertLineBreak?(): { status: "inserted" | "unavailable" };
+  /**
+   * Optional. Reverts the latest insertText, insertLineBreak or clear made
+   * through this capability; repeat for earlier ones. "nothing" means no
+   * change is left or the draft was edited since. A send clears the history.
+   */
+  undo?(): { status: "undone" | "nothing" | "unavailable" };
+  /** Optional. Empties the draft text, keeps attachments; undo restores it. */
+  clear?(): { status: "cleared" | "nothing" | "unavailable" };
   /**
    * For an explicit human interruption in the current chat. The host checks
    * the caller's permission and cancels only the observed active turn.
@@ -2319,3 +2337,25 @@ yet been assigned a released SDK or minimum host version.
 
 File viewers also render rich-output `FilePreview` cards in chat through the
 same registration and permission checks. See the [authoring guide](../../public/plugins-authoring.md#reuse-viewers-in-rich-file-previews) for the agent payload and lifecycle.
+
+### Personal plugin cost estimates
+
+When `host.api.supportsCostEstimates` is true, use `host.api.fetch("cost-estimates", ...)`.
+These are user-provided estimates in Kandev's plugin database. They are separate from agent
+transcript reconciliation, workspace Stats and provider invoices. Producers should obtain user
+consent and send no content. The server derives the producer from the plugin route and the
+user from authentication. A producer needs `user_state`.
+
+- POST JSON with a stable event `id`, a `model` label, optional integer `durationMs`, and integer
+  `nanoUsd` (billionths of a dollar, null for unknown). Both `id` and `model` must match `^[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,127}$`.
+  Provide `taskId` and `sessionId` when available. The first write wins for each user, producer and event ID.
+- POST `{ "id": "...", "attach": true, "taskId": "..." }` after successful task creation to
+  associate an unassigned estimate once. Wait for recording to succeed first. Identical retries return 204, missing events return 404 and conflicting assignments return 409. Task-only costs never contribute to individual session totals.
+- GET optionally accepts `since=YYYY-MM-DD` (inclusive UTC), `taskId` and `sessionId`.
+  Each result has `pluginId`, `model`, `day`, `taskOnly` (0 or 1), `events`, `durationMs`,
+  `nanoUsd` (known subtotal) and `unpriced` (count). A plugin with `api_read: [session_usage]`
+  can request `scope=session` with both IDs for the caller's estimates across plugins.
+  Task membership and the task/session pairing are checked as for task actions.
+- DELETE clears this user's estimates from this producer. Uninstall clears all producer records.
+  Disabling collection preserves existing estimates. On a successful change, producers can dispatch
+  a `kandev:cost-estimates` window event without a payload to refresh same-tab readers.

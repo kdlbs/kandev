@@ -14,7 +14,6 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/routing"
 	"github.com/kandev/kandev/internal/office/service"
 )
 
@@ -54,8 +53,8 @@ func TestSchedulerTick_LaunchDeferredByCapacity_ParksAndRecordsDurableRunEvent(t
 		t.Fatalf("expected 1 run, got %d", len(runs))
 	}
 	gotRun := runs[0]
-	if gotRun.RoutingBlockedStatus == nil || string(*gotRun.RoutingBlockedStatus) != routing.StatusBlockedActionRequired {
-		t.Fatalf("routing block = %v, want %s", gotRun.RoutingBlockedStatus, routing.StatusBlockedActionRequired)
+	if gotRun.RoutingBlockedStatus == nil || string(*gotRun.RoutingBlockedStatus) != "blocked_provider_action_required" {
+		t.Fatalf("routing block = %v, want %s", gotRun.RoutingBlockedStatus, "blocked_provider_action_required")
 	}
 
 	events, err := svc.ListRunEventsForTest(ctx, gotRun.ID)

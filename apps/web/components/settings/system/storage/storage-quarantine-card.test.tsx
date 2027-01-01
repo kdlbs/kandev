@@ -8,6 +8,7 @@ import { StorageQuarantineCard } from "./storage-quarantine-card";
 
 vi.mock("@/hooks/domains/system/use-system-jobs", () => ({
   useSystemJob: () => undefined,
+  useTrackedSystemJob: () => undefined,
   useSystemJobs: () => [],
 }));
 

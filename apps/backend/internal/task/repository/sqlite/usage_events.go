@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/steptelemetry"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -141,6 +142,10 @@ func coalesceInt64(v *int64) int64 {
 }
 
 func (r *Repository) insertUsageEventRowTx(ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent) error {
+	stamp := r.usageStepStampTx(ctx, tx, event)
+	if !stamp.stepID.Valid {
+		steptelemetry.RecordUsageWithoutStepStamp(r.log, event.TurnID != "")
+	}
 	_, err := tx.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO task_usage_events (
 			usage_event_id, task_id, session_id, turn_id, usage_binding_id,
@@ -153,8 +158,9 @@ func (r *Repository) insertUsageEventRowTx(ctx context.Context, tx *sqlx.Tx, eve
 			tokens_total, cost_subcents, cost_source, estimated,
 			rate_input_per_million, rate_cached_read_per_million,
 			rate_cached_write_per_million, rate_output_per_million,
-			pricing_catalog_version, contract_version, occurred_at, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			pricing_catalog_version, contract_version, occurred_at, created_at,
+			workflow_step_id, workflow_transition_id
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`), event.UsageEventID, event.TaskID, nullableString(event.SessionID), nullableString(event.TurnID),
 		event.UsageBindingID,
 		event.AgentProfileID, event.AgentType, event.Model, event.Provider,
@@ -166,17 +172,29 @@ func (r *Repository) insertUsageEventRowTx(ctx context.Context, tx *sqlx.Tx, eve
 		event.TokensTotal, event.CostSubcents, event.CostSource, dialect.BoolToInt(event.Estimated),
 		event.RateInputPerMillion, event.RateCachedReadPerMillion,
 		event.RateCachedWritePerMillion, event.RateOutputPerMillion,
-		nullableString(event.PricingCatalogVersion), event.ContractVersion, event.OccurredAt, event.CreatedAt)
+		nullableString(event.PricingCatalogVersion), event.ContractVersion, event.OccurredAt, event.CreatedAt,
+		stamp.stepID, stamp.transitionID)
 	return err
 }
 
-// ListTaskUsageEvents returns taskID's ledger rows ordered by
-// (occurred_at, id) ascending (AC-16), which is a total order over the
-// table: no two rows compare equal, so repeated reads return an identical
-// sequence. limit <= 0 means no limit. An unknown task and a task with no
-// rows both return an empty, non-nil slice and a nil error.
-func (r *Repository) ListTaskUsageEvents(ctx context.Context, taskID string, limit int) ([]*models.TaskUsageEvent, error) {
-	query := `
+// usageStepStampTx reads the owning turn's step stamp by primary key. A
+// missing turn or stamp, or a failed read, leaves the event unattributed and
+// never rejects the usage.
+func (r *Repository) usageStepStampTx(ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent) turnStepStamp {
+	if event.TurnID == "" {
+		return turnStepStamp{}
+	}
+	var metadata sql.NullString
+	err := tx.QueryRowxContext(ctx, r.db.Rebind(
+		`SELECT metadata FROM task_session_turns WHERE id = ? AND task_id = ?`,
+	), event.TurnID, event.TaskID).Scan(&metadata)
+	if err != nil {
+		return turnStepStamp{}
+	}
+	return decodeTurnStepStamp(metadata.String)
+}
+
+const listTaskUsageEventsQuery = `
 		SELECT id, usage_event_id, task_id, session_id, turn_id, usage_binding_id,
 		       agent_profile_id, agent_type, model, provider,
 		       provider_account_id, provider_epoch,
@@ -192,6 +210,14 @@ func (r *Repository) ListTaskUsageEvents(ctx context.Context, taskID string, lim
 		 WHERE task_id = ?
 		 ORDER BY occurred_at ASC, id ASC
 	`
+
+// ListTaskUsageEvents returns taskID's ledger rows ordered by
+// (occurred_at, id) ascending (AC-16), which is a total order over the
+// table: no two rows compare equal, so repeated reads return an identical
+// sequence. limit <= 0 means no limit. An unknown task and a task with no
+// rows both return an empty, non-nil slice and a nil error.
+func (r *Repository) ListTaskUsageEvents(ctx context.Context, taskID string, limit int) ([]*models.TaskUsageEvent, error) {
+	query := listTaskUsageEventsQuery
 	args := []interface{}{taskID}
 	if limit > 0 {
 		query += ` LIMIT ?`

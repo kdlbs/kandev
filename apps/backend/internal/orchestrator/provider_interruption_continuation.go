@@ -27,6 +27,7 @@ const (
 	continuationPolicySavedHistoryRestore     continuationPolicy = "saved_history_restore"
 	continuationPolicyCapacityLive            continuationPolicy = "capacity_live"
 	continuationPolicyAgentManagedPendingLive continuationPolicy = "agent_managed_pending_live"
+	continuationPolicyAgentStoreLive          continuationPolicy = "agent_store_live"
 )
 
 // continuationBinding is an immutable admission snapshot, retained only in process.
@@ -75,7 +76,8 @@ func (s *Service) continuationBindingForPolicy(
 	}
 	var initiator authn.Identity
 	initiatorKnown := false
-	if policy == continuationPolicyCapacityLive || policy == continuationPolicyAgentManagedPendingLive {
+	if policy == continuationPolicyCapacityLive || policy == continuationPolicyAgentManagedPendingLive ||
+		policy == continuationPolicyAgentStoreLive {
 		initiator, initiatorKnown = s.promptAttemptInitiator(data)
 		if !initiatorKnown && (s.sessionPromptCheck != nil || s.sessionAccessCheck != nil) {
 			return nil
@@ -98,7 +100,8 @@ func (s *Service) continuationSessionAndTaskForPolicy(
 	}
 	task, err := s.repo.GetTask(ctx, data.TaskID)
 	if err != nil || task == nil || task.IsFromOffice || task.ArchivedAt != nil ||
-		(policy == continuationPolicyCapacityLive && models.IsAutomationTaskOrigin(task.Origin)) {
+		((policy == continuationPolicyCapacityLive || policy == continuationPolicyAgentStoreLive) &&
+			models.IsAutomationTaskOrigin(task.Origin)) {
 		return nil, nil
 	}
 	return session, task
@@ -118,7 +121,16 @@ func (s *Service) continuationPolicyForFailure(
 			return continuationPolicyCapacityLive
 		}
 		return ""
+	case routingerr.CodeAgentStorageUnavailable:
+		if s.agentStoreContinuationFailureHasEvidence(data) {
+			return continuationPolicyAgentStoreLive
+		}
+		return ""
 	default:
+		if data.ContinuationSafety != nil &&
+			data.ContinuationSafety.Support == streams.ContinuationOpenCodeLiveSessionSettledTools {
+			return ""
+		}
 		if routingerr.Decide(routingerr.ContextKanban, classified, time.Now().UTC()) != routingerr.DecisionShortRetry {
 			return ""
 		}
@@ -165,6 +177,17 @@ func (s *Service) agentManagedPendingFailureHasEvidence(
 		data.PromptFailureDisposition == streams.PromptFailureDispositionRetainRuntime &&
 		data.PromptFailureDisposition.Valid() && data.OwnerKind == queueStatusScopeTask &&
 		!data.DynamicRouteAttempt && data.ContinuationSafety != nil &&
+		data.ContinuationSafety.SafeFor(data.PromptGeneration) &&
+		data.EvidenceKnown && s.continuationPromptIdentityMatches(data)
+}
+
+func (s *Service) agentStoreContinuationFailureHasEvidence(data watcher.AgentEventData) bool {
+	classified := s.classifyKanbanFailure(data)
+	return classified != nil && classified.Code == routingerr.CodeAgentStorageUnavailable &&
+		data.PromptFailureDisposition == streams.PromptFailureDispositionRetainRuntime &&
+		data.PromptFailureDisposition.Valid() && data.OwnerKind == queueStatusScopeTask &&
+		!data.DynamicRouteAttempt && data.ContinuationSafety != nil &&
+		data.ContinuationSafety.Support == streams.ContinuationOpenCodeLiveSessionSettledTools &&
 		data.ContinuationSafety.SafeFor(data.PromptGeneration) &&
 		data.EvidenceKnown && s.continuationPromptIdentityMatches(data)
 }
@@ -230,6 +253,15 @@ func (s *Service) continuationRefusalReason(ctx context.Context, data watcher.Ag
 			data.PromptFailureDisposition != streams.PromptFailureDispositionRetainRuntime ||
 			!data.PromptFailureDisposition.Valid() {
 			return continuationRefusalUnsupportedRestore
+		}
+	case safety.Support == streams.ContinuationOpenCodeLiveSessionSettledTools:
+		if classified == nil || classified.Code != routingerr.CodeAgentStorageUnavailable ||
+			data.PromptFailureDisposition != streams.PromptFailureDispositionRetainRuntime ||
+			!data.PromptFailureDisposition.Valid() {
+			return continuationRefusalUnsupportedRestore
+		}
+		if !safety.SafeFor(data.PromptGeneration) {
+			return continuationRefusalMissingEvidence
 		}
 	case safety.Support != streams.ContinuationNativeSavedHistoryV1 &&
 		safety.Support != streams.ContinuationNativeSavedHistoryV2 &&

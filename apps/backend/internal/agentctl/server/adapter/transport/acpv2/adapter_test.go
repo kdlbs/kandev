@@ -34,9 +34,14 @@ type wireFixture struct {
 
 func newWireFixture(t *testing.T) *wireFixture {
 	t.Helper()
+	return newWireFixtureWithTimeout(t, 8*time.Second)
+}
+
+func newWireFixtureWithTimeout(t *testing.T, timeout time.Duration) *wireFixture {
+	t.Helper()
 	adapter := NewAdapter(&shared.Config{AgentID: "claude-acp", WorkDir: t.TempDir()}, logger.Default())
 	local, remote := net.Pipe()
-	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	t.Cleanup(func() {
 		cancel()
 		_ = local.Close()
@@ -149,9 +154,16 @@ func (f *wireFixture) wait(done <-chan error) error {
 
 func (f *wireFixture) prompt() (<-chan error, peerFrame) {
 	f.t.Helper()
+	return f.promptGeneration(27)
+}
+
+func (f *wireFixture) promptGeneration(generation uint64) (<-chan error, peerFrame) {
+	f.t.Helper()
 	ctx := streams.WithPromptSubmissionID(f.ctx, "prompt:stable")
-	done := asyncCall(func() error { return f.adapter.Prompt(ctx, "prompt text", nil, 27) })
+	done := asyncCall(func() error { return f.adapter.Prompt(ctx, "prompt text", nil, generation) })
 	request := f.read("session/prompt")
+	started := f.event(streams.EventTypeTurnStarted)
+	require.Equal(f.t, string(fixtureSession), started.SessionID)
 	require.Equal(f.t, "prompt:stable", request.Params["idempotencyKey"])
 	require.Equal(f.t, fixtureSession, request.Params["sessionId"])
 	return done, request
@@ -433,4 +445,23 @@ func fixtureOptions(current string) []map[string]any {
 		"configId": "provider-mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": current,
 		"options": []map[string]any{{"value": "ask", "name": "Ask"}, {"value": "plan", "name": "Plan"}},
 	}}
+}
+
+func TestBackgroundEvidence(t *testing.T) {
+	f := backgroundFixture(t)
+	for _, tc := range []struct {
+		id      string
+		present bool
+		want    string
+	}{{"missing", false, "unknown"}, {"empty", true, "empty"}, {"repeated", true, "empty"}} {
+		f.state("running", "")
+		f.chunk(fixtureSession, tc.id, "finished")
+		f.event(streams.EventTypeMessageChunk)
+		update := map[string]any{"sessionUpdate": "state_update", "state": "idle", "stopReason": "end_turn"}
+		if tc.present {
+			update["background"] = []any{}
+		}
+		f.update(fixtureSession, update)
+		require.Equal(t, tc.want, f.event(streams.EventTypeComplete).Data["background_activity"])
+	}
 }

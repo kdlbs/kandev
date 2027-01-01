@@ -1,4 +1,3 @@
-import type { Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import {
   captureAppStatusBarSettings,
@@ -6,6 +5,7 @@ import {
   setAppStatusBarEnabled,
   type AppStatusBarSettingsBaseline,
 } from "../../helpers/app-status-bar-settings";
+import { setConnectionIssueSeverity } from "../../helpers/connection-issue";
 
 test.describe("WebSocket connectivity warning", () => {
   let baseline: AppStatusBarSettingsBaseline | undefined;
@@ -37,7 +37,15 @@ test.describe("WebSocket connectivity warning", () => {
       caption: "Desktop yellow WebSocket connectivity warning",
     });
 
+    // @covers AC-UI-WS-CONNECTIVITY-WARNING-001.9, AC-UI-WS-CONNECTIVITY-WARNING-001.10
+    const notice = testPage.getByTestId("connection-lost-notice");
+    await expect(notice).toHaveCount(0);
     await setConnectionIssueSeverity(testPage, "lost");
+    await expect(notice).toContainText("Connection lost");
+    await expect(notice).toContainText("What you see may be out of date.");
+    await prCapture.screenshot("connection-lost-desktop", {
+      caption: "Desktop notice after the connection is lost",
+    });
     await expect(warning).toHaveAttribute(
       "aria-label",
       "Connection lost for at least 10 seconds. Live updates may be stale.",
@@ -45,6 +53,7 @@ test.describe("WebSocket connectivity warning", () => {
 
     await setConnectionIssueSeverity(testPage, "none");
     await expect(warning).toHaveCount(0);
+    await expect(notice).toHaveCount(0);
   });
 
   test("uses the sidebar fallback when the app status bar is disabled", async ({
@@ -96,17 +105,3 @@ test.describe("WebSocket connectivity warning", () => {
     await expect(drawer.locator("[data-status-item-id]")).toHaveCount(1);
   });
 });
-
-type E2EStore = {
-  getState: () => {
-    setConnectionIssueSeverity: (severity: "none" | "unstable" | "lost") => void;
-  };
-};
-
-async function setConnectionIssueSeverity(page: Page, severity: "none" | "unstable" | "lost") {
-  await page.evaluate((nextSeverity) => {
-    const store = (window as Window & { __KANDEV_E2E_STORE__?: E2EStore }).__KANDEV_E2E_STORE__;
-    if (!store) throw new Error("E2E store bridge missing");
-    store.getState().setConnectionIssueSeverity(nextSeverity);
-  }, severity);
-}

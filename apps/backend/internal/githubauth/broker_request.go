@@ -7,6 +7,8 @@ package githubauth
 // struct. The JSON names are therefore a persisted format: never rename or
 // alias them.
 type CredentialBrokerRequest struct {
+	ScratchCLI        bool   `json:"scratch_cli,omitempty"`
+	AccountScope      bool   `json:"account_scope,omitempty"`
 	Lease             string `json:"lease,omitempty"`
 	ReissueCapability string `json:"reissue_capability,omitempty"`
 	TaskID            string `json:"task_id"`

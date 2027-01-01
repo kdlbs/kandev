@@ -133,7 +133,7 @@ function OrgWorkspaceChoices({
         placeholder={t("settings:orgSecretSearchWorkspaces")}
       />
       <div
-        className="max-h-48 overflow-y-auto overscroll-contain"
+        className="-m-0.5 p-0.5 max-h-48 overflow-y-auto overscroll-contain"
         data-testid="secret-org-workspaces"
       >
         {workspaces

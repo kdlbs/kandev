@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Checkbox } from "@kandev/ui/checkbox";
+import { IconAlertTriangle, IconChevronRight } from "@tabler/icons-react";
 import { generateUUID } from "@/lib/uuid";
-import type {
-  CleanupRunRequest,
-  CleanupSelection,
-  CleanupStorageStatus,
+import {
+  CLEANUP_CATEGORY_ORDER,
+  type CleanupCategoryId,
+  type CleanupRunRequest,
+  type CleanupSelection,
+  type CleanupStorageStatus,
 } from "@/lib/types/database-cleanup";
 import { formatBytes } from "@/lib/utils/format-bytes";
 import { formatDateTime } from "@/lib/i18n/formats";
@@ -20,12 +23,17 @@ import {
   scopeLabel,
   type CleanupAnalysisOutcome,
 } from "./cleanup-model";
+import { RetentionSkippedItems, skippedTotal } from "./retention-shared";
+
+const TOOL_SKIP_LABEL = "system:toolPayload.skipReason";
+const ROW_CLASS =
+  "flex min-h-7 min-w-0 cursor-pointer items-start gap-2 text-sm max-md:min-h-11 [@media(pointer:coarse)]:min-h-11";
 
 function formatCutoff(value: string | undefined): string {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return formatDateTime(date);
+  return formatDateTime(date, { dateStyle: "short", timeStyle: "short" });
 }
 
 function ReviewLosses({
@@ -36,31 +44,116 @@ function ReviewLosses({
   outcome: CleanupAnalysisOutcome;
 }) {
   const { t } = useTranslation();
-  const enabled = draft.categories.filter((category) => category.enabled);
   return (
-    <div className="space-y-2" data-testid="cleanup-review-losses">
-      <p className="text-sm font-medium">{t("system:databaseCleanup.reviewLosses")}</p>
-      <ul className="space-y-1.5">
-        {enabled.map((category) => {
-          const estimate = outcome.estimates[category.id];
-          const age = category.age ?? draft.age;
-          const cutoff = formatCutoff(estimate?.cutoff);
-          return (
-            <li key={category.id} className="break-words text-sm">
-              <span className="font-medium">{categoryLabel(category.id, t)}</span>
-              {" · "}
-              {formatCleanupAge(age, t)}
-              {cutoff ? ` (${t("system:databaseCleanup.reviewCutoff", { cutoff })})` : ""}
-              {" · "}
-              {t("system:databaseCleanup.reviewLossRow", {
-                rows: estimate?.rows ?? 0,
-                size: formatBytes(estimate?.logical_removal_bytes ?? 0),
-              })}
-            </li>
-          );
+    <ul className="space-y-1" data-testid="cleanup-review-losses">
+      {draft.categories
+        .filter((category) => category.enabled && outcome.estimates[category.id]?.rows !== 0)
+        .map((category) => (
+          <li
+            key={category.id}
+            className="flex items-baseline justify-between gap-3 text-sm"
+            data-testid={`cleanup-review-loss-${category.id}`}
+          >
+            <span className="min-w-0 break-words">{categoryLabel(category.id, t)}</span>
+            <span className="shrink-0 tabular-nums">
+              {formatBytes(outcome.estimates[category.id]?.logical_removal_bytes ?? 0)}
+            </span>
+          </li>
+        ))}
+    </ul>
+  );
+}
+
+function EstimateDetailRow({
+  id,
+  outcome,
+}: {
+  id: CleanupCategoryId;
+  outcome: CleanupAnalysisOutcome;
+}) {
+  const { t } = useTranslation();
+  const estimate = outcome.estimates[id];
+  if (!estimate) return null;
+  const skipped = skippedTotal(estimate.skipped);
+  return (
+    <div data-testid={`database-cleanup-estimate-${id}`}>
+      <p className="font-medium text-foreground">{categoryLabel(id, t)}</p>
+      <p>
+        {t("system:databaseCleanup.categoryEstimateDetails", {
+          age: formatCleanupAge(estimate.age, t),
+          cutoff: formatCutoff(estimate.cutoff) || t("system:databaseCleanup.updatedUnknown"),
+          rows: estimate.rows,
+          logical: formatBytes(estimate.logical_removal_bytes),
+          allocated: formatBytes(estimate.allocated_bytes),
+          external: formatBytes(estimate.external_storage_bytes),
         })}
-      </ul>
+      </p>
+      {!estimate.complete && <p>{t("system:databaseCleanup.categoryIncomplete")}</p>}
+      {skipped > 0 && estimate.skipped && (
+        <RetentionSkippedItems skipped={estimate.skipped} labelKey={TOOL_SKIP_LABEL} />
+      )}
     </div>
+  );
+}
+
+function ReviewDetails({
+  draft,
+  outcome,
+  backup,
+  shrink,
+  backupPath,
+}: {
+  draft: CleanupSelection;
+  outcome: CleanupAnalysisOutcome;
+  backup: boolean;
+  shrink: boolean;
+  backupPath?: string;
+}) {
+  const { t } = useTranslation();
+  const skipped = skippedTotal(outcome.operation?.skipped);
+  return (
+    <details className="group text-xs text-muted-foreground" data-testid="cleanup-review-details">
+      <summary
+        className="flex min-h-7 cursor-pointer list-none items-center gap-1 text-sm marker:hidden max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+        data-testid="cleanup-review-details-summary"
+      >
+        <IconChevronRight
+          className="h-4 w-4 transition-transform group-open:rotate-90"
+          aria-hidden="true"
+        />
+        {t("system:databaseCleanup.analysisDetails")}
+      </summary>
+      <div className="space-y-2 break-words pl-5">
+        <p data-testid="cleanup-review-impact-count">
+          {t("system:databaseCleanup.reviewScope")}: {scopeLabel(draft.scope, t)} ·{" "}
+          {t("system:databaseCleanup.selectedItems", { count: outcome.totalRows })}
+        </p>
+        {CLEANUP_CATEGORY_ORDER.filter((id) => outcome.estimates[id]?.enabled).map((id) => (
+          <EstimateDetailRow key={id} id={id} outcome={outcome} />
+        ))}
+        {skipped > 0 && outcome.operation?.skipped && (
+          <div>
+            <p>{t("system:databaseCleanup.skipped", { count: skipped })}</p>
+            <RetentionSkippedItems skipped={outcome.operation.skipped} labelKey={TOOL_SKIP_LABEL} />
+          </div>
+        )}
+        {backup && (
+          <p data-testid="cleanup-review-backup-destination">
+            {backupPath
+              ? t("system:databaseCleanup.reviewBackupDestination", { path: backupPath })
+              : t("system:databaseCleanup.reviewBackupDestinationUnknown")}
+          </p>
+        )}
+        <p data-testid="cleanup-review-warning">
+          {t(
+            backup
+              ? "system:databaseCleanup.reviewRecoveryWithBackup"
+              : "system:databaseCleanup.reviewRecoveryWithoutBackup",
+          )}
+        </p>
+        {shrink && <p>{t("system:databaseCleanup.reviewShrinkHelp")}</p>}
+      </div>
+    </details>
   );
 }
 
@@ -97,86 +190,74 @@ export function reviewBackupBlocked(
   );
 }
 
-function backupSpaceKey(capacity: ReviewCapacity, backup: boolean): string {
-  if (!backup) return "system:databaseCleanup.reviewSpaceBackupSkipped";
-  if (!knownBytes(capacity.freeBytes) || !knownBytes(capacity.backupNeed)) {
-    return "system:databaseCleanup.reviewSpaceBackupUnknown";
-  }
-  if (capacity.freeBytes < capacity.backupNeed) {
-    return "system:databaseCleanup.reviewSpaceBackupInsufficient";
-  }
-  return "system:databaseCleanup.reviewSpaceBackupNeed";
-}
-
-function shrinkSpaceKey(capacity: ReviewCapacity, shrink: boolean): string {
-  if (!shrink) return "system:databaseCleanup.reviewSpaceShrinkSkipped";
-  if (!knownBytes(capacity.freeBytes) || !knownBytes(capacity.shrinkNeed)) {
-    return "system:databaseCleanup.reviewSpaceShrinkUnknown";
-  }
-  if (capacity.freeBytes < capacity.shrinkNeed) {
-    return "system:databaseCleanup.reviewSpaceShrinkInsufficient";
-  }
-  return "system:databaseCleanup.reviewSpaceShrinkNeed";
-}
-
-function SpaceAndRecovery({
-  backup,
-  shrink,
-  storage,
+function Warning({
+  tone,
+  testId,
+  children,
 }: {
-  backup: boolean;
-  shrink: boolean;
-  storage?: CleanupStorageStatus | null;
+  tone: "amber" | "destructive";
+  testId: string;
+  children: ReactNode;
 }) {
-  const { t } = useTranslation();
-  const capacity = reviewCapacity(storage);
-  const backupKey = backupSpaceKey(capacity, backup);
-  const shrinkKey = shrinkSpaceKey(capacity, shrink);
-  const values = { need: "", available: "" };
-  if (knownBytes(capacity.freeBytes)) values.available = formatBytes(capacity.freeBytes);
-  if (knownBytes(capacity.backupNeed)) values.need = formatBytes(capacity.backupNeed);
-  const shrinkValues = {
-    need: knownBytes(capacity.shrinkNeed) ? formatBytes(capacity.shrinkNeed) : "",
-    available: values.available,
-  };
   return (
-    <div className="space-y-1.5 rounded-md border px-3 py-2" data-testid="cleanup-review-space">
-      <p className="text-sm font-medium">{t("system:databaseCleanup.reviewSpaceTitle")}</p>
-      <p
-        className={
-          capacity.freeBytes !== undefined &&
-          capacity.backupNeed !== undefined &&
-          backup &&
-          capacity.freeBytes < capacity.backupNeed
-            ? "text-destructive"
-            : "text-xs"
-        }
-        data-testid="cleanup-review-space-backup"
-      >
-        {t(backupKey, values)}
-      </p>
-      <p
-        className={
-          capacity.freeBytes !== undefined &&
-          capacity.shrinkNeed !== undefined &&
-          shrink &&
-          capacity.freeBytes < capacity.shrinkNeed
-            ? "text-amber-600"
-            : "text-xs"
-        }
-        data-testid="cleanup-review-space-shrink"
-      >
-        {t(shrinkKey, shrinkValues)}
-      </p>
-      <p className="break-words text-xs text-muted-foreground" data-testid="cleanup-review-warning">
-        {t(
-          backup
-            ? "system:databaseCleanup.reviewRecoveryWithBackup"
-            : "system:databaseCleanup.reviewRecoveryWithoutBackup",
-        )}
-      </p>
-    </div>
+    <p
+      className={`flex items-start gap-1.5 pl-6 text-xs ${tone === "amber" ? "text-amber-600" : "text-destructive"}`}
+      data-testid={testId}
+    >
+      <IconAlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 break-words">{children}</span>
+    </p>
   );
+}
+
+function ChoiceRow({
+  id,
+  label,
+  checked,
+  disabled,
+  onChange,
+  space,
+}: {
+  id: "backup" | "shrink";
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+  space?: string | null;
+}) {
+  return (
+    <label className={ROW_CLASS} data-testid={`cleanup-review-${id}-row`}>
+      <Checkbox
+        className="mt-0.5"
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(value) => onChange(value === true)}
+        data-testid={`cleanup-review-${id}`}
+      />
+      <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:justify-between sm:gap-3">
+        <span className="min-w-0 break-words">{label}</span>
+        {space && (
+          <span
+            className="text-xs tabular-nums text-muted-foreground sm:text-right"
+            data-testid={`cleanup-review-space-${id}`}
+          >
+            {space}
+          </span>
+        )}
+      </span>
+    </label>
+  );
+}
+
+/** Shrink runs after the backup, so the backup's space is no longer free. */
+export function shrinkSpaceLeft(
+  storage: CleanupStorageStatus | null | undefined,
+  backup: boolean,
+): number | undefined {
+  const { freeBytes, backupNeed } = reviewCapacity(storage);
+  if (!knownBytes(freeBytes)) return undefined;
+  if (!backup || !knownBytes(backupNeed)) return freeBytes;
+  return Math.max(0, freeBytes - backupNeed);
 }
 
 function ReviewOptions({
@@ -199,81 +280,75 @@ function ReviewOptions({
   storage?: CleanupStorageStatus | null;
 }) {
   const { t } = useTranslation();
-  const capacity = reviewCapacity(storage);
-  const rowClass =
-    "flex min-h-7 cursor-pointer items-start gap-2 text-sm max-md:min-h-11 [@media(pointer:coarse)]:min-h-11";
+  const { freeBytes, backupNeed, shrinkNeed } = reviewCapacity(storage);
+  const left = shrinkSpaceLeft(storage, backup);
+  const unknown = t("system:databaseCleanup.reviewSpaceUnknown");
+  const backupSpace =
+    knownBytes(freeBytes) && knownBytes(backupNeed)
+      ? t("system:databaseCleanup.reviewSpaceNeed", {
+          need: formatBytes(backupNeed),
+          available: formatBytes(freeBytes),
+        })
+      : unknown;
+  const shrinkSpace =
+    knownBytes(left) && knownBytes(shrinkNeed)
+      ? t(
+          backup
+            ? "system:databaseCleanup.reviewSpaceLeft"
+            : "system:databaseCleanup.reviewSpaceNeed",
+          { need: formatBytes(shrinkNeed), available: formatBytes(left) },
+        )
+      : unknown;
+  const shrinkShort = shrink && knownBytes(left) && knownBytes(shrinkNeed) && left < shrinkNeed;
   return (
-    <div className="space-y-3" data-testid="cleanup-review-options">
-      <div className="space-y-1">
-        <label className={rowClass} data-testid="cleanup-review-backup-row">
+    <div className="space-y-2 border-t pt-3" data-testid="cleanup-review-options">
+      <ChoiceRow
+        id="backup"
+        label={t("system:databaseCleanup.reviewBackup")}
+        checked={backup}
+        disabled={pending}
+        onChange={onBackupChange}
+        space={backup ? backupSpace : null}
+      />
+      {reviewBackupBlocked(storage, backup) && (
+        <Warning tone="destructive" testId="cleanup-review-backup-blocked">
+          {t("system:databaseCleanup.reviewSpaceBackupInsufficient")}
+        </Warning>
+      )}
+      {!backup && (
+        <label className={`${ROW_CLASS} pl-6`} data-testid="cleanup-review-skip-ack-row">
           <Checkbox
-            checked={backup}
+            className="mt-0.5"
+            checked={skipAck}
             disabled={pending}
-            onCheckedChange={(checked) => onBackupChange(checked === true)}
-            data-testid="cleanup-review-backup"
+            onCheckedChange={(checked) => onSkipAckChange(checked === true)}
+            data-testid="cleanup-review-skip-ack"
           />
-          <span>{t("system:databaseCleanup.reviewBackup")}</span>
+          <span>{t("system:databaseCleanup.reviewSkipAcknowledgement")}</span>
         </label>
-        <p className="pl-6 text-xs text-muted-foreground" data-testid="cleanup-review-backup-help">
+      )}
+      <ChoiceRow
+        id="shrink"
+        label={t("system:databaseCleanup.reviewShrink")}
+        checked={shrink}
+        disabled={pending}
+        onChange={onShrinkChange}
+        space={shrinkSpace}
+      />
+      {shrinkShort && (
+        <Warning tone="amber" testId="cleanup-review-shrink-warning">
           {t(
             backup
-              ? "system:databaseCleanup.reviewBackupHelp"
-              : "system:databaseCleanup.reviewBackupSkipHelp",
+              ? "system:databaseCleanup.reviewShrinkAfterBackup"
+              : "system:databaseCleanup.reviewShrinkNoSpace",
           )}
-        </p>
-        {backup && (
-          <p
-            className="pl-6 break-words text-xs text-muted-foreground"
-            data-testid="cleanup-review-backup-destination"
-          >
-            {capacity.backupPath
-              ? t("system:databaseCleanup.reviewBackupDestination", { path: capacity.backupPath })
-              : t("system:databaseCleanup.reviewBackupDestinationUnknown")}
-          </p>
-        )}
-        {!backup && (
-          <label className={`${rowClass} pl-6`} data-testid="cleanup-review-skip-ack-row">
-            <Checkbox
-              checked={skipAck}
-              disabled={pending}
-              onCheckedChange={(checked) => onSkipAckChange(checked === true)}
-              data-testid="cleanup-review-skip-ack"
-            />
-            <span>{t("system:databaseCleanup.reviewSkipAcknowledgement")}</span>
-          </label>
-        )}
-      </div>
-      <div className="space-y-1">
-        <label className={rowClass} data-testid="cleanup-review-shrink-row">
-          <Checkbox
-            checked={shrink}
-            disabled={pending}
-            onCheckedChange={(checked) => onShrinkChange(checked === true)}
-            data-testid="cleanup-review-shrink"
-          />
-          <span>{t("system:databaseCleanup.reviewShrink")}</span>
-        </label>
-        <p className="pl-6 text-xs text-muted-foreground">
-          {t("system:databaseCleanup.reviewShrinkHelp")}
-        </p>
-      </div>
+        </Warning>
+      )}
     </div>
   );
 }
 
-function ReviewContent({
-  draft,
-  outcome,
-  backup,
-  onBackupChange,
-  skipAck,
-  onSkipAckChange,
-  shrink,
-  onShrinkChange,
-  pending,
-  errorText,
-  storage,
-}: {
+function ReviewContent(props: {
   draft: CleanupSelection;
   outcome: CleanupAnalysisOutcome;
   backup: boolean;
@@ -287,32 +362,19 @@ function ReviewContent({
   storage?: CleanupStorageStatus | null;
 }) {
   const { t } = useTranslation();
+  const { draft, outcome, errorText, storage } = props;
   return (
-    <div className="space-y-4">
-      <div className="space-y-1">
-        <p className="text-sm font-medium">{t("system:databaseCleanup.reviewScope")}</p>
-        <p className="text-sm">{scopeLabel(draft.scope, t)}</p>
-        {draft.scope === "inactive" && (
-          <p className="text-xs text-amber-600" data-testid="cleanup-review-wider-scope">
-            {t("system:databaseCleanup.reviewWiderScope")}
-          </p>
-        )}
-      </div>
+    <div className="space-y-3">
       <ReviewLosses draft={draft} outcome={outcome} />
-      <p className="rounded-md border px-3 py-2 text-xs" data-testid="cleanup-review-protected">
+      <p className="text-xs text-muted-foreground" data-testid="cleanup-review-protected">
         {t("system:databaseCleanup.reviewAlwaysKept")}
       </p>
-      <ReviewOptions
-        backup={backup}
-        onBackupChange={onBackupChange}
-        skipAck={skipAck}
-        onSkipAckChange={onSkipAckChange}
-        shrink={shrink}
-        onShrinkChange={onShrinkChange}
-        pending={pending}
-        storage={storage}
-      />
-      <SpaceAndRecovery backup={backup} shrink={shrink} storage={storage} />
+      {draft.scope === "inactive" && (
+        <p className="text-xs text-amber-600" data-testid="cleanup-review-wider-scope">
+          {t("system:databaseCleanup.reviewWiderScope")}
+        </p>
+      )}
+      <ReviewOptions {...props} />
       {errorText && (
         <p
           role="alert"
@@ -322,6 +384,13 @@ function ReviewContent({
           {errorText}
         </p>
       )}
+      <ReviewDetails
+        draft={draft}
+        outcome={outcome}
+        backup={props.backup}
+        shrink={props.shrink}
+        backupPath={reviewCapacity(storage).backupPath}
+      />
     </div>
   );
 }
@@ -329,17 +398,19 @@ function ReviewContent({
 function ReviewFooter({
   pending,
   canConfirm,
+  size,
   onBack,
   onConfirm,
 }: {
   pending: boolean;
   canConfirm: boolean;
+  size: string;
   onBack: () => void;
   onConfirm: () => void;
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+    <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
       <Button
         variant="outline"
         className={settingsActionClassName("cursor-pointer")}
@@ -347,7 +418,7 @@ function ReviewFooter({
         disabled={pending}
         data-testid="cleanup-review-back"
       >
-        {t("common:back")}
+        {t("common:cancel")}
       </Button>
       <Button
         className={settingsActionClassName("cursor-pointer")}
@@ -355,7 +426,7 @@ function ReviewFooter({
         onClick={onConfirm}
         data-testid="cleanup-review-confirm"
       >
-        {t("system:databaseCleanup.reviewConfirm")}
+        {t("system:databaseCleanup.reviewConfirm", { size })}
       </Button>
       {pending && (
         <span role="status" className="self-center text-xs text-muted-foreground">
@@ -399,6 +470,7 @@ export function CleanupReview({
     setShrink(false);
   }, [open, outcome.previewId]);
   const previewId = outcome.previewId;
+  const size = formatBytes(outcome.selectedBytes);
   const backupBlocked = reviewBackupBlocked(storage, backup);
   const canConfirm = Boolean(previewId) && !pending && (backup || skipAck) && !backupBlocked;
   const confirm = () => {
@@ -426,13 +498,14 @@ export function CleanupReview({
     <CleanupDialogShell
       open={open}
       onOpenChange={onOpenChange}
-      title={t("system:databaseCleanup.reviewTitle")}
+      title={t("system:databaseCleanup.reviewTitle", { size })}
       description={t("system:databaseCleanup.reviewDescription")}
       testIdBase="cleanup-review"
       footer={
         <ReviewFooter
           pending={pending}
           canConfirm={canConfirm}
+          size={size}
           onBack={() => onOpenChange(false)}
           onConfirm={confirm}
         />

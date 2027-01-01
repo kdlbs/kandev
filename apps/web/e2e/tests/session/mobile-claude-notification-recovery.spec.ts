@@ -3,6 +3,8 @@ import path from "node:path";
 import { test } from "../../fixtures/test-base";
 import { expectClaudeNotificationRecovery } from "../../helpers/claude-notification-recovery";
 
+test.use({ trace: "retain-on-failure" });
+
 test.describe("Claude notification turn recovery (mobile)", () => {
   test.describe.configure({ retries: 0 });
   let releaseFile = "";

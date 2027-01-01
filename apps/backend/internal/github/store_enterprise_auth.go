@@ -56,6 +56,13 @@ func (s *Store) ReplaceWorkspaceHostConnection(ctx context.Context, existing, re
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	currentGeneration, _, err := s.workspaceConnectionGeneration(ctx, tx, replacement.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	if replacement.CredentialGeneration <= currentGeneration {
+		return ErrWorkspaceConnectionStale
+	}
 	// Disconnect preserves settings, so connection absence does not imply a
 	// public-host workspace. Read retained authority inside the same transaction.
 	retainedHost := defaultGitHubHost

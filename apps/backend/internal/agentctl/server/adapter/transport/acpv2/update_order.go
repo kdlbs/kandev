@@ -17,6 +17,10 @@ const (
 	// ordering reader never buffers more than the transport itself accepts.
 	maxUpdateOrderLineBytes = 64 * 1024 * 1024
 	updateOrderWaitTimeout  = 5 * time.Second
+
+	// methodQuotaStatusUpdate is an advisory account quota snapshot. The SDK's
+	// v2 dispatcher has no handler for it and reports it as an unknown method.
+	methodQuotaStatusUpdate = "quota/status_update"
 )
 
 var (
@@ -151,11 +155,15 @@ func (r *updateOrderingReader) Read(p []byte) (int, error) {
 		}
 		line, err := r.readLine()
 		if len(line) > 0 {
-			if gateErr := r.gateLine(line); gateErr != nil {
+			consume, gateErr := r.gateLine(line)
+			if gateErr != nil {
 				return 0, gateErr
 			}
-			r.pending = line
 			r.err = err
+			if consume {
+				continue
+			}
+			r.pending = line
 			break
 		}
 		if err != nil {
@@ -189,23 +197,29 @@ func (r *updateOrderingReader) readLine() ([]byte, error) {
 	}
 }
 
-func (r *updateOrderingReader) gateLine(line []byte) error {
+func (r *updateOrderingReader) gateLine(line []byte) (consume bool, err error) {
 	trimmed := bytes.TrimSpace(line)
 	if len(trimmed) == 0 {
-		return nil
+		return false, nil
 	}
 	var frame struct {
-		ID     json.RawMessage `json:"id"`
-		Method string          `json:"method"`
-		Params json.RawMessage `json:"params"`
+		Version string          `json:"jsonrpc"`
+		ID      json.RawMessage `json:"id"`
+		Method  string          `json:"method"`
+		Params  json.RawMessage `json:"params"`
+		Result  json.RawMessage `json:"result"`
+		Error   json.RawMessage `json:"error"`
 	}
 	if json.Unmarshal(trimmed, &frame) != nil {
-		return nil
+		return false, nil
 	}
 	id := bytes.TrimSpace(frame.ID)
 	notification := len(id) == 0 || bytes.Equal(id, []byte("null"))
 	if !notification && frame.Method != "" {
-		return r.order.waitHandled()
+		return false, r.order.waitHandled()
+	}
+	if frame.Method == methodQuotaStatusUpdate {
+		return frame.Version == "2.0" && frame.ID == nil && frame.Result == nil && frame.Error == nil, nil
 	}
 	if notification && frame.Method == "session/update" {
 		// Only count notifications the SDK will dispatch to handleUpdate. A
@@ -216,5 +230,5 @@ func (r *updateOrderingReader) gateLine(line []byte) error {
 			r.order.noteRead()
 		}
 	}
-	return nil
+	return false, nil
 }

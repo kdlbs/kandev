@@ -805,7 +805,7 @@ func (m *Manager) pullCurrentBranchWithOutcome(
 ) (baseSyncOutcome, error) {
 	// Same Acquire-then-build-execCtx ordering as the fetch path.
 	pullResult := m.runRefreshGitWithLockRetry(
-		ctx, "pull", repoPath, baseBranch, m.pullTimeout, "pull", "--ff-only", "origin", baseBranch,
+		ctx, "pull", repoPath, baseBranch, m.pullTimeout, "pull", "--ff-only", "--no-rebase", "--no-autostash", "origin", baseBranch,
 	)
 	if pullResult.runErr != nil {
 		reason := classifyGitFallbackReason(pullResult.runErr, string(pullResult.output), pullResult.execCtxErr)

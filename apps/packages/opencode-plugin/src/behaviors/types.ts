@@ -14,8 +14,14 @@ export interface Behavior {
   readonly id: string;
   readonly version: number;
   /** Conversation-scoped identities stay stable across launch-lease changes. */
+  readonly commandWait?: boolean;
   readonly stableEventIdentity?: boolean;
   readonly eventTypes: readonly string[];
+  /**
+   * Install what the behavior needs before it is offered to the host. A behavior
+   * that returns false holds nothing and is not offered.
+   */
+  prepare?(log: BehaviorContext["log"]): Promise<boolean>;
   start(context: BehaviorContext): void | Promise<void>;
   configure(config: BehaviorConfig): void;
   handleEvent?: (event: {

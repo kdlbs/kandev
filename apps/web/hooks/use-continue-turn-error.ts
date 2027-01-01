@@ -113,11 +113,20 @@ export function useContinueTurnError({
     sessionId ? (state.queue.metaBySessionId[sessionId]?.count ?? 0) : 0,
   );
   const retrying = useAppStore((state) =>
-    sessionId ? hasPendingAutomaticRetry(state.messages.bySession[sessionId]) : false,
+    sessionId
+      ? hasPendingAutomaticRetry(
+          state.messages.timelineBySession?.[sessionId]?.readerMessages ??
+            state.messages.bySession[sessionId],
+        )
+      : false,
   );
   const accepted = useAppStore((state) =>
     sessionId && messageId
-      ? hasAcceptedContinuation(state.messages.bySession[sessionId], messageId)
+      ? hasAcceptedContinuation(
+          state.messages.timelineBySession?.[sessionId]?.readerMessages ??
+            state.messages.bySession[sessionId],
+          messageId,
+        )
       : false,
   );
 

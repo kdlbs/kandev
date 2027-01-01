@@ -3,6 +3,8 @@ status: current
 system: ui
 requirements:
   - REQ-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-001
+  - REQ-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002
+  - REQ-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003
 ---
 
 # Sidebar Effective Task Tree State System Design
@@ -13,8 +15,8 @@ The task system publishes authoritative task and session states. The UI derives 
 state for sidebar placement because a parent and its nested descendants render as one tree under
 one group heading.
 
-This design changes no backend API, persisted task state, saved sidebar-view schema, or row status
-presentation. It complements the task system's
+Placement changes no backend API, persisted task state, saved sidebar-view schema, or row status.
+The [group activity cue](#group-activity-cue) adds one derived page field and one row presentation. It complements the task system's
 [runtime state publication order](../../tasks/system-design/runtime-state-publication-order.md).
 
 ## Requirement mapping
@@ -22,6 +24,8 @@ presentation. It complements the task system's
 | Requirement | Design sections |
 | --- | --- |
 | `REQ-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-001` | [Effective-state resolution](#effective-state-resolution), [Shared grouping and sorting](#shared-grouping-and-sorting), [Responsive behavior](#responsive-behavior), [Tests](#tests) |
+| `REQ-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002` | [Group activity cue](#group-activity-cue) |
+| `REQ-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003` | [Background priority](#background-priority) |
 
 ## Components and responsibilities
 
@@ -68,14 +72,95 @@ The resolver returns both the state-group key and the action bucket needed by st
 group creation. The resolver's action-bucket ordering and state-group ordering remain private to
 the state module so the two consumers cannot drift.
 
-The current implementation independently minimizes `STATE_BUCKET_ORDER` in both paths. Because
-the `review` bucket includes `COMPLETED`, `FAILED`, `CANCELLED`, and waiting session states and is
-ordered before `in_progress`, a parent in one of those states can defeat a running child. Reusing
-the effective tree result removes that mismatch without changing the ordering of unrelated root
-tasks.
+The resolver uses `STATE_BUCKET_ORDER` only to select among non-active candidates.
+The Status comparator uses the separate activity rank so background work can
+change sort position without changing the state group.
 
 Row components continue to receive the original `TaskSwitcherItem`. They do not receive or render
-the effective tree state as the row's own state.
+the effective tree state as the row's own state. The group activity cue uses a separate count.
+
+## Background priority
+
+UI owns Status ordering across saved views. Runtime owns the activity signals.
+Refine the effective state only for the `state` comparator under the
+[sort chain contract](../../../decisions/2026-10-06-composable-sidebar-sort-rules.md).
+Preserve [Running](../../../decisions/2026-10-07-task-wide-running-sidebar-rank.md),
+group keys, filter buckets, pinned sections and explicit sibling overrides.
+
+For each included member use the activity precedence of `TaskStateIcon`:
+generating wins, then explicit background or parked background work, then ordinary
+state. Preserve higher-priority input prompts. A purple member can still have a
+RUNNING session or IN_PROGRESS state. Suppress that member's generic active
+fallback when computing sort priority. Track whether any other member is active
+or scheduling and whether any member is background-only. Reduce these flags
+along the existing filtered tree walk. In ascending order use review (0),
+background (1), active (2), backlog (3). Use the existing effective bucket for
+trees without activity overrides. Reverse only this comparison for descending.
+Return equality within a rank so later rules and existing final ties still apply.
+
+**Local evaluation.** Carry foreground activity and the parked flag from canonical
+task and summary data through `sidebar-local-projection.ts`, matching
+`buildSidebarItem`. Compute the sort rank in `effective-task-tree-state.ts`
+and expose it through `stateSortRank` to both `compareLocalRule` and
+`compareSortState`, including single rows. Keep the existing cycle guard and linear traversal.
+
+**Server evaluation.** A late DTO enrichment cannot influence page membership.
+For Status queries in `QuerySidebarTaskPage`, supply a server-only sparse snapshot
+of current activity overrides from the existing runtime projection owners.
+Copy active entries under their existing synchronization, release locks before SQL,
+and restrict matches to authorized filtered task IDs. Ignore any client override.
+Bind the parked IDs as one JSON array and use SQLite `json_each` or PostgreSQL
+`jsonb_array_elements_text` for membership. Combine with authoritative summary activity
+using the same precedence as the row projection. Carry member flags through
+`sidebarStateCTEs` and aggregate before window ranking in both page paths.
+Keep group calculation independent. Do not fetch every task, inspect sessions
+per row, persist transient flags or expose extra data to the client.
+
+**Refresh.** Use accepted summary and parked epoch/revision changes to invalidate
+affected Status pages, including changes outside the loaded window. Recompute
+covered lists and refresh the current page through existing cache invalidation
+and generation checks. A prompt can mask background work. When a prompt appears
+or clears and the task is no longer resident, refresh even if only its summary
+is available. Keep selection by ID. Missing signals fall
+back to ordinary state. Reconnect restores authoritative projections. Reuse
+existing retry and stale-response handling. Check shared fixtures and the
+[background ordering plan](../../../plans/sidebar-background-order/plan.md)
+for parity, live demotion and cross-page promotion.
+
+## Group activity cue
+
+**Data.** The sidebar receives bounded pages, and collapsed descendants are absent, so rows cannot
+derive this value. Each task page entry gains `running_subtask_count`, beside `subtask_count`: the
+number of included descendants, excluding the row itself, with a running session. The server counts
+them in the existing `page_subtask_walk` using `sidebarRunningFlagExpression`. This keeps filtering,
+cycle handling, and the legacy session fallback identical to running-first sorting. Evaluate the
+flag once per distinct walked task. The HTTP page and the boot payload both carry the field.
+
+The local page evaluator computes the same count when the covered task scope includes running
+state. Use a valid summary flag first, preserve the normal server query when that authority is
+missing, and reuse its session fallback. Keep known false distinct from missing data. The shared
+conformance fixture covers both paths. Phone facet grouping recomputes the count for every row in
+each section, including intermediate parents. When descendants are collapsed or on another page,
+it keeps the authoritative count available for that row.
+
+**Refresh.** A summary change that alters the running flag already refreshes the page query. Reuse
+that path; add no polling or event. Counts converge on the normal refresh cadence.
+
+**Presentation.** `TaskStateIcon` accepts `runningSubtaskCount`. After existing precedence resolves
+to the ready, turn-finished, workflow-complete, or backlog icon, a positive count selects
+`GroupWorkingTaskIcon`: a `CompositorSpin` with a yellow `IconCircleDashed` and
+`[animation-duration:3s]`, plus a static green check path on the same 24-unit grid. Backlog omits
+the check. The icon keeps the 14 px box and offset. `CompositorSpin` supplies visibility pausing
+and reduced motion. Failed and cancelled parents show a check today, so they receive the ring too;
+their labels still say failed or cancelled.
+
+The tooltip and accessible label combine the existing state label with a pluralized count.
+Only sidebar rows pass the count, so other `TaskStateIcon` consumers are unchanged.
+
+Alternatives rejected: the normal spinner hides that the parent is finished; a count beside the
+total crowds narrow rows; deriving from rendered children fails when they are collapsed.
+
+Delivered by the [sidebar group activity plan](../../../plans/sidebar-group-activity/plan.md).
 
 ## Responsive behavior
 

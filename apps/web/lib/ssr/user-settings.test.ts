@@ -235,6 +235,24 @@ describe("agent-generated task title defaults", () => {
   });
 });
 
+// @covers AC-UI-IGNORED-FILES-VISIBILITY-001.2
+describe("ignored files preference defaults", () => {
+  it("defaults Changes off and Files on", () => {
+    const fields = buildCoreFields({});
+    expect(fields.changesPanelShowIgnored).toBe(false);
+    expect(fields.filesPanelShowIgnored).toBe(true);
+  });
+
+  it("preserves explicit choices", () => {
+    const fields = buildCoreFields({
+      changes_panel_show_ignored: true,
+      files_panel_show_ignored: false,
+    });
+    expect(fields.changesPanelShowIgnored).toBe(true);
+    expect(fields.filesPanelShowIgnored).toBe(false);
+  });
+});
+
 // @covers AC-UI-PROMPT-SUGGEST-001.1
 describe("prompt suggestion preference defaults", () => {
   it("defaults the switch to disabled", () => {
@@ -327,11 +345,30 @@ describe("buildCoreFields", () => {
     expect(parseSystemMetricsDisplay({ show_in_topbar: true, simplified: true } as never)).toEqual({
       showInTopbar: true,
       simplified: true,
+      sessionVisibility: "active",
+      indicator: "icons",
+      rings: false,
+      values: true,
+      sessionDetailsTrigger: "click",
+      collectAllSessions: true,
     });
     expect(parseSystemMetricsDisplay(undefined)).toEqual({
       showInTopbar: false,
       simplified: false,
+      sessionVisibility: "active",
+      indicator: "labels",
+      rings: true,
+      values: true,
+      sessionDetailsTrigger: "click",
+      collectAllSessions: true,
     });
+
+    expect(
+      parseSystemMetricsDisplay({ session_visibility: "off" } as never).sessionVisibility,
+    ).toBe("off");
+    const labels = { cpu: "CPU", memory: "", disk: "D" };
+    expect(parseSystemMetricsDisplay({ labels } as never).labels).toEqual(labels);
+    expect(parseSystemMetricsDisplay({ labels: null } as never).labels).toBeUndefined();
   });
 
   it("maps portable app status bar order", () => {
@@ -411,6 +448,37 @@ describe("buildCoreFields", () => {
     const result = buildCoreFields(settings);
     expect(result.defaultUtilityAgentProfileId).toBe("profile-1");
   });
+});
+
+it("parses the values preference with an on default", () => {
+  expect(parseSystemMetricsDisplay({ values: false } as never).values).toBe(false);
+  expect(parseSystemMetricsDisplay(undefined).values).toBe(true);
+});
+
+it("normalizes indicator, rings and details trigger preferences", () => {
+  expect(parseSystemMetricsDisplay({ collect_all_sessions: false } as never)).toMatchObject({
+    collectAllSessions: false,
+  });
+  expect(
+    parseSystemMetricsDisplay({
+      indicator: "none",
+      rings: false,
+      values: false,
+      session_details_trigger: "hover",
+    } as never),
+  ).toMatchObject({
+    indicator: "none",
+    rings: false,
+    values: false,
+    sessionDetailsTrigger: "hover",
+  });
+  expect(
+    parseSystemMetricsDisplay({
+      simplified: false,
+      indicator: "icons",
+      rings: true,
+    } as never),
+  ).toMatchObject({ indicator: "icons", rings: true });
 });
 
 describe("buildCoreFields task-create last-used mapping", () => {
@@ -906,6 +974,17 @@ describe("task creation auto-focus preference", () => {
       buildCoreFields({}, { ...createDefaultUserSettings(), autoFocusNewTasks: false }),
     ).toHaveProperty("autoFocusNewTasks", false);
   });
+});
+
+// @covers AC-UI-MARKDOWN-PREVIEW-WIDTH-001.3
+it("keeps a saved preview width across partial updates and falls back on unknown values", () => {
+  const fresh = createDefaultUserSettings();
+  expect(fresh.markdownPreviewWidth).toBe("compact");
+  const wide = mapUserSettingsData({ markdown_preview_width: "wide" }, fresh);
+  expect(mapUserSettingsData({}, wide).markdownPreviewWidth).toBe("wide");
+  expect(mapUserSettingsData({ markdown_preview_width: "future" }, wide).markdownPreviewWidth).toBe(
+    "compact",
+  );
 });
 
 it("defaults Markdown Preview on and preserves explicit false across partial updates", () => {

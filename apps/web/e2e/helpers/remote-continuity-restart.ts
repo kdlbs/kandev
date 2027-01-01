@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "./phone-task-navigation";
 import { startContinuityProvider } from "./remote-continuity-agentctl";
 import { expect, type TestInfo } from "@playwright/test";
 import type { BackendContext } from "../fixtures/backend";
@@ -138,31 +139,41 @@ async function reloadWithCurrentSummaries(
   await switchToSession(ctx, fixture.luna);
 }
 
-async function assertActiveLunaScoped(ctx: RestartJourneyContext): Promise<void> {
-  const summary = activeSummary(ctx);
-  await expect(summary).toHaveCount(1);
-  await expect(summary.getByRole("status")).toHaveCount(1);
+async function expectQuietProgress(ctx: RestartJourneyContext, message: string) {
+  const cloud = ctx.page.getByTestId("executor-settings-button").filter({ visible: true });
+  await expect(cloud).toHaveCount(1);
+  await expect(ctx.page.getByTestId("executor-recovery-progress")).toHaveText(message);
+  await expect(cloud.getByTestId("executor-settings-button-spinner")).toBeVisible();
+  await expect(activeSummary(ctx)).toHaveCount(0);
   await expect(ctx.session.activeChat().getByTestId("session-recovery-card")).toHaveCount(0);
 }
 
 async function verifyCheckingDraftAndWake(ctx: RestartJourneyContext): Promise<void> {
   const { fixture, mobile } = ctx;
-  const summary = activeSummary(ctx);
-  await expect(summary).toHaveAttribute("data-state", "reconnecting");
-  await expect(summary).toHaveAttribute("data-progress", "progress");
-  await expect(summary).toHaveAttribute("data-stage", "checking");
-  await expect(summary).toContainText("Checking saved messages");
-  await expect(summary).not.toHaveClass(/amber/);
-  await assertActiveLunaScoped(ctx);
-  await expect(summary.getByTestId("remote-continuity-details")).toBeVisible();
-  await expect(summary.getByTestId("remote-continuity-check-again")).toHaveCount(0);
+  await expectQuietProgress(ctx, "Checking saved messages");
+  if (!mobile) {
+    const cloud = ctx.page
+      .getByTestId("executor-settings-button")
+      .filter({ visible: true })
+      .first();
+    await ctx.page.mouse.move(0, 0);
+    await cloud.focus();
+    await ctx.page.keyboard.press("Enter");
+    await expect(ctx.page.getByTestId("remote-continuity-detail-stage")).toContainText(
+      "Checking saved messages",
+    );
+    await expect(ctx.page.getByTestId("executor-settings-popover")).toBeFocused();
+    await ctx.page.keyboard.press("Escape");
+    await expect(ctx.page.getByTestId("executor-settings-popover")).toBeHidden();
+    await expect(cloud).toBeFocused();
+  }
   await expect(activeSubmit(ctx)).toBeDisabled();
   await expect(activeEditor(ctx)).toHaveAttribute("contenteditable", "true");
   await expect(ctx.session.activeChat().getByText(fixture.quotaHistoryText)).toBeVisible();
   if (mobile) {
     await expectMobilePillIndicator(ctx, fixture.luna, "progress");
     await expectMobilePillIndicator(ctx, fixture.opus, null);
-    await ctx.page.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(ctx.page);
     await expectMobileRowIndicator(ctx, fixture.luna, "progress");
     await expectMobileRowIndicator(ctx, fixture.opus, null);
     await ctx.page.getByTestId(`mobile-session-row-${fixture.luna.id}`).tap();
@@ -173,10 +184,14 @@ async function verifyCheckingDraftAndWake(ctx: RestartJourneyContext): Promise<v
   await captureSurface(
     ctx,
     "checking",
-    "Luna shows one neutral recovery progress line while Opus stays quiet.",
+    "Only Luna shows a session check. The conversation remains in place.",
   );
   await activeEditor(ctx).fill(LUNA_DRAFT);
+  await activeEditor(ctx).press("Control+Enter");
+  expect(ctx.transport.messageAdds).toHaveLength(0);
   await expect(activeEditor(ctx)).toHaveText(LUNA_DRAFT);
+  // Routine checking refuses without a notice.
+  await expect(refusedSendToast(ctx)).toHaveCount(0);
   await attachDraftFile(ctx, LUNA_ATTACHMENT, "preserved attachment bytes\n");
   await expect(activeSubmit(ctx)).toBeDisabled();
 
@@ -185,9 +200,7 @@ async function verifyCheckingDraftAndWake(ctx: RestartJourneyContext): Promise<v
     activeLunaSummary({ stage: "waking", last_progress_at: new Date().toISOString() }),
   );
 
-  await expect(summary).toHaveAttribute("data-stage", "waking");
-  await expect(summary).toContainText("Waking Sprite");
-  await expect(summary).not.toHaveClass(/amber/);
+  await expectQuietProgress(ctx, "Waking Sprite");
   await captureSurface(
     ctx,
     "waking",
@@ -201,16 +214,11 @@ async function verifyCheckingDraftAndWake(ctx: RestartJourneyContext): Promise<v
       last_progress_at: new Date(Date.now() - 16_000).toISOString(),
     }),
   );
-  await expect(summary).toHaveAttribute("data-progress", "slow");
-  await expect(summary).toContainText("Still checking saved messages");
-  await expect(summary).not.toHaveClass(/amber/);
-  await expect(
-    summary.getByTestId("remote-continuity-warning").locator(".animate-spin"),
-  ).toHaveCount(1);
+  await expectQuietProgress(ctx, "Still checking saved messages");
   await captureSurface(
     ctx,
     "slow",
-    "After 15 seconds without progress the same line explains the delay.",
+    "After 15 seconds without progress the cloud explains the delay.",
   );
   await assertNoDocumentHorizontalOverflow(ctx.page, "recovery restart slow");
 }
@@ -221,9 +229,7 @@ async function verifyReloadAndHealthySibling(
 ): Promise<void> {
   const { fixture, mobile } = ctx;
   await reloadWithCurrentSummaries(ctx, fixture);
-  const summary = activeSummary(ctx);
-  await expect(summary).toHaveAttribute("data-progress", "slow");
-  await expect(summary).toContainText("Still checking saved messages");
+  await expectQuietProgress(ctx, "Still checking saved messages");
   await expect(activeEditor(ctx)).toHaveText(LUNA_DRAFT);
   await expect(ctx.session.activeChat().getByText(LUNA_ATTACHMENT, { exact: false })).toBeVisible();
   expect(ctx.transport.messageAdds).toHaveLength(0);
@@ -243,6 +249,28 @@ async function verifyReloadAndHealthySibling(
   expect(ctx.transport.messageAdds).toHaveLength(0);
   evidence.initialLunaMessageIds = fixture.luna.inventory.rows.map((row) => row.id);
   evidence.initialOpusMessageIds = fixture.opus.inventory.rows.map((row) => row.id);
+}
+
+function refusedSendToast(ctx: RestartJourneyContext) {
+  return ctx.page.getByTestId("toast-message").filter({ hasText: "Message not sent" });
+}
+
+// @covers AC-PLATFORM-REMOTE-CONTINUITY-005.12
+async function verifyRefusedSend(ctx: RestartJourneyContext, cause: string): Promise<void> {
+  const send = activeSubmit(ctx);
+  if (ctx.mobile) {
+    expect((await send.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    // Playwright treats aria-disabled as disabled; force still delivers a real tap.
+    await send.tap({ force: true });
+  } else {
+    await activeEditor(ctx).press("Control+Enter");
+  }
+  const toast = refusedSendToast(ctx);
+  await expect(toast).toContainText(cause);
+  await captureSurface(ctx, "refused-send", "A refused send says why and keeps the draft.");
+  expect(ctx.transport.messageAdds).toHaveLength(0);
+  await expect(activeEditor(ctx)).toHaveText(LUNA_DRAFT);
+  await expect(ctx.session.activeChat().getByText(LUNA_ATTACHMENT, { exact: false })).toBeVisible();
 }
 
 async function verifyBlockedDetailsAndCloud(ctx: RestartJourneyContext): Promise<void> {
@@ -273,6 +301,7 @@ async function verifyBlockedDetailsAndCloud(ctx: RestartJourneyContext): Promise
   await expect(summary.getByTestId("remote-continuity-check-again")).toBeEnabled();
   await expect(activeSubmit(ctx)).toBeDisabled();
   await expect(activeEditor(ctx)).toHaveText(LUNA_DRAFT);
+  await verifyRefusedSend(ctx, "The provider timed out.");
   if (mobile) {
     await expectMobilePillIndicator(ctx, fixture.luna, "attention");
     await expectMobileRowIndicatorAfterOpen(ctx, fixture, "attention");
@@ -292,6 +321,25 @@ async function verifyBlockedDetailsAndCloud(ctx: RestartJourneyContext): Promise
     history: "Saved messages haven't been checked",
   });
   await verifyCloudFacts(ctx, fixture.luna.name);
+  ctx.transport.bump(
+    fixture.luna.id,
+    activeLunaSummary({ reason: "missing_submission", recheck_allowed: true }),
+  );
+  await expect(summary.getByRole("button", { name: "Review session" })).toBeVisible();
+  await expect(summary.getByTestId("remote-continuity-warning")).toContainText(
+    "avoid sending it twice",
+  );
+  await expect(summary.getByTestId("remote-continuity-check-again")).toBeEnabled();
+  await ctx.page.screenshot({ path: ctx.testInfo.outputPath("review-session.png") });
+  await inspectRecoveryDetails(
+    ctx,
+    fixture.luna.name,
+    {
+      stage: "The last saved prompt could not be verified.",
+      "next-step": "Review the session first to avoid sending it twice.",
+    },
+    ctx.testInfo.outputPath("review-details.png"),
+  );
   await assertNoDocumentHorizontalOverflow(ctx.page, "recovery restart blocked");
 }
 
@@ -300,7 +348,7 @@ async function expectMobileRowIndicatorAfterOpen(
   fixture: ContinuityRestartFixture,
   indicator: "progress" | "attention",
 ): Promise<void> {
-  await ctx.page.getByTestId("mobile-sessions-pill").tap();
+  await openPhoneTaskContext(ctx.page);
   await expectMobileRowIndicator(ctx, fixture.luna, indicator);
   await expectMobileRowIndicator(ctx, fixture.opus, null);
   await ctx.page.getByTestId(`mobile-session-row-${fixture.luna.id}`).tap();
@@ -345,7 +393,7 @@ async function verifyRechecksAndRecovery(ctx: RestartJourneyContext): Promise<vo
   await expect(activeEditor(ctx)).toHaveText(OPUS_DRAFT);
   await expect(activeSubmit(ctx)).toBeEnabled();
   if (ctx.mobile) {
-    await ctx.page.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(ctx.page);
     await expectMobileRowIndicator(ctx, fixture.luna, "attention");
     await expectMobileRowIndicator(ctx, fixture.opus, null);
     await captureSurface(
@@ -498,6 +546,7 @@ async function runRecoveryJourney(
   await verifyCheckingDraftAndWake(ctx);
   await verifyReloadAndHealthySibling(ctx, evidence);
   await verifyStalledMarker(ctx, ctx.fixture.luna, ctx.transport);
+  await ctx.page.screenshot({ path: ctx.testInfo.outputPath("stalled.png") });
   await verifyBlockedDetailsAndCloud(ctx);
   await verifyRechecksAndRecovery(ctx);
   await verifyExplicitSendAndStopped(ctx, evidence);
@@ -546,6 +595,7 @@ export async function verifyRemoteContinuityRestart(options: {
     await prepareSummaries(apiClient, fixture, transport);
     const session = new SessionPage(page);
     const mobile = (page.viewportSize()?.width ?? 0) < 600;
+    await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 });
     await page.goto(`/t/${fixture.taskId}`);
     await session.waitForLoad();
     await transport.waitForConnection();

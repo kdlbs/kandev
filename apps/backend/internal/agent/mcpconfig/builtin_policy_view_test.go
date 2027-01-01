@@ -27,7 +27,7 @@ func TestBuiltinManagementViewSeparatesReadAccessFromChanges(t *testing.T) {
 	require.NotNil(t, view)
 	require.False(t, view.CanEdit)
 	require.Contains(t, view.Desired.Packages, p.PackageConfiguration)
-	require.Len(t, view.Catalog, 5)
+	require.Len(t, view.Catalog, len(p.BuiltinPackageCatalog()))
 	workspace, err := service.ReadWorkspace(human, "workspace")
 	require.NoError(t, err)
 	require.False(t, workspace.CanEdit)

@@ -52,6 +52,27 @@ export function MobileSidebarViewEditor({
     saveAsRequestId,
     onSaveAsRequestHandled: () => setSaveAsRequestId(null),
     onEditingChange: setIsEditingName,
+    extraActions: (
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="size-11"
+        onClick={() => {
+          if (viewActions.newViewDisabledReason) {
+            toast.info(viewActions.newViewDisabledReason);
+            return;
+          }
+          viewActions.startNewView({ openPopover: false });
+        }}
+        aria-label={t("task:newView")}
+        aria-disabled={!!viewActions.newViewDisabledReason}
+        title={viewActions.newViewDisabledReason ?? t("task:newView")}
+        data-testid="mobile-sidebar-new-view"
+      >
+        <IconPlus className="size-4" aria-hidden="true" />
+      </Button>
+    ),
   };
 
   return (
@@ -61,25 +82,6 @@ export function MobileSidebarViewEditor({
       className="flex min-h-0 min-w-0 flex-1 flex-col"
       data-testid="mobile-list-view-editor"
     >
-      <div className="flex shrink-0 items-center justify-end border-b px-4 py-2">
-        <Button
-          type="button"
-          variant="outline"
-          className="h-10 cursor-pointer gap-1.5 px-3"
-          onClick={() => {
-            if (viewActions.newViewDisabledReason) {
-              toast.info(viewActions.newViewDisabledReason);
-              return;
-            }
-            viewActions.startNewView({ openPopover: false });
-          }}
-          aria-disabled={!!viewActions.newViewDisabledReason}
-          data-testid="mobile-sidebar-new-view"
-        >
-          <IconPlus className="size-4" aria-hidden="true" />
-          {t("task:newView")}
-        </Button>
-      </div>
       <div
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         data-testid="mobile-list-view-editor-scroll"

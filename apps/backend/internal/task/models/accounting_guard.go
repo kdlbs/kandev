@@ -14,13 +14,30 @@ const PayloadReasonProtectedUsage = "protected_usage"
 
 const payloadRetentionPath = "payload_retention"
 
+type accountingScope uint8
+
+const (
+	accountingScopeRoot accountingScope = iota
+	accountingScopeNormalized
+	accountingScopeGeneric
+	accountingScopeGitHubOutput
+	accountingScopeOther
+)
+
+type accountingKeyFilter func(accountingScope, string) bool
+
+type accountingFieldRules struct {
+	protected   accountingKeyFilter
+	inspectJSON bool
+}
+
 // PreservesAccountingEvidence reports whether two JSON documents carry the
 // same protected accounting fields. It compares structured paths with exact
 // JSON values (numbers stay lossless), so removing, adding, or rewriting any
 // accounting field is rejected. Differences outside protected accounting
 // fields, including the payload_retention marker, are allowed.
 func PreservesAccountingEvidence(before, after []byte) bool {
-	return preservesAccountingFields(before, after, protectedAccountingKey)
+	return preservesAccountingFields(before, after, accountingFieldRules{protected: strictAccountingKey})
 }
 
 // PreservesAccountingUsageEvidence compares only fields that carry actual
@@ -28,7 +45,7 @@ func PreservesAccountingEvidence(before, after []byte) bool {
 // and session_id. Cleanup snapshots may remove attribution without dropping
 // usage evidence.
 func PreservesAccountingUsageEvidence(before, after []byte) bool {
-	return preservesAccountingFields(before, after, accountingEvidenceKey)
+	return preservesAccountingFields(before, after, accountingFieldRules{protected: usageAccountingKey})
 }
 
 // PreservesUsageEvidence is the compatibility name for cleanup snapshot
@@ -37,12 +54,35 @@ func PreservesUsageEvidence(before, after []byte) bool {
 	return PreservesAccountingUsageEvidence(before, after)
 }
 
-func preservesAccountingFields(before, after []byte, protected func(string) bool) bool {
-	beforeFields, ok := accountingFieldsWith(before, protected)
+func preservesToolPayloadAccountingEvidence(before, after []byte, githubOutput bool) bool {
+	return preservesAccountingFields(before, after, accountingFieldRules{
+		protected: toolPayloadAccountingKey(githubOutput), inspectJSON: githubOutput,
+	})
+}
+
+func strictAccountingKey(_ accountingScope, key string) bool {
+	return protectedAccountingKey(key)
+}
+
+func usageAccountingKey(_ accountingScope, key string) bool {
+	return accountingEvidenceKey(key)
+}
+
+func toolPayloadAccountingKey(githubOutput bool) accountingKeyFilter {
+	return func(scope accountingScope, key string) bool {
+		if githubOutput && scope == accountingScopeGitHubOutput {
+			return accountingEvidenceKey(key)
+		}
+		return protectedAccountingKey(key)
+	}
+}
+
+func preservesAccountingFields(before, after []byte, rules accountingFieldRules) bool {
+	beforeFields, ok := accountingFieldsWith(before, rules)
 	if !ok {
 		return false
 	}
-	afterFields, ok := accountingFieldsWith(after, protected)
+	afterFields, ok := accountingFieldsWith(after, rules)
 	if !ok {
 		return false
 	}
@@ -68,17 +108,17 @@ func HasAccountingEvidence(raw []byte) bool {
 		return false
 	}
 	fields := map[string]string{}
-	collectAccountingFieldsWith(value, "$", fields, accountingEvidenceKey)
+	collectAccountingFieldsWith(value, "$", accountingScopeRoot, fields, accountingFieldRules{protected: usageAccountingKey})
 	return len(fields) > 0
 }
 
-func accountingFieldsWith(raw []byte, protected func(string) bool) (map[string]string, bool) {
+func accountingFieldsWith(raw []byte, rules accountingFieldRules) (map[string]string, bool) {
 	value, ok := decodeLosslessJSON(raw)
 	if !ok {
 		return nil, false
 	}
 	fields := map[string]string{}
-	collectAccountingFieldsWith(value, "$", fields, protected)
+	collectAccountingFieldsWith(value, "$", accountingScopeRoot, fields, rules)
 	return fields, true
 }
 
@@ -99,7 +139,10 @@ func decodeLosslessJSON(raw []byte) (any, bool) {
 	return value, true
 }
 
-func collectAccountingFieldsWith(value any, path string, fields map[string]string, protected func(string) bool) {
+func collectAccountingFieldsWith(
+	value any, path string, scope accountingScope, fields map[string]string,
+	rules accountingFieldRules,
+) {
 	switch node := value.(type) {
 	case map[string]any:
 		for key, child := range node {
@@ -107,17 +150,60 @@ func collectAccountingFieldsWith(value any, path string, fields map[string]strin
 			if path == "$" && key == payloadRetentionPath {
 				continue
 			}
-			if protected(key) {
+			if rules.protected(scope, key) {
 				fields[childPath] = canonicalJSON(child)
 				continue
 			}
-			collectAccountingFieldsWith(child, childPath, fields, protected)
+			collectAccountingFieldsWith(child, childPath, nextAccountingScope(scope, key), fields, rules)
 		}
 	case []any:
 		for index, child := range node {
-			collectAccountingFieldsWith(child, path+"["+jsonNumber(index)+"]", fields, protected)
+			collectAccountingFieldsWith(child, path+"["+jsonNumber(index)+"]", scope, fields, rules)
 		}
+	case string:
+		collectAccountingJSONString(node, path, scope, fields, rules)
 	}
+}
+
+func collectAccountingJSONString(
+	text, path string, scope accountingScope, fields map[string]string, rules accountingFieldRules,
+) {
+	if !rules.inspectJSON || scope != accountingScopeGitHubOutput {
+		return
+	}
+	value, ok := decodeLosslessJSON([]byte(text))
+	if !ok {
+		return
+	}
+	switch value.(type) {
+	case map[string]any, []any:
+		collectAccountingFieldsWith(value, path+"[\"json\"]", accountingScopeGitHubOutput, fields, rules)
+	}
+}
+
+func nextAccountingScope(scope accountingScope, key string) accountingScope {
+	switch scope {
+	case accountingScopeRoot:
+		switch key {
+		case "normalized":
+			return accountingScopeNormalized
+		case "result":
+			return accountingScopeGitHubOutput
+		default:
+			return accountingScopeOther
+		}
+	case accountingScopeNormalized:
+		if key == "generic" {
+			return accountingScopeGeneric
+		}
+	case accountingScopeGeneric:
+		if key == "output" {
+			return accountingScopeGitHubOutput
+		}
+	case accountingScopeGitHubOutput:
+		return accountingScopeGitHubOutput
+	}
+	return accountingScopeOther
 }
 
 func jsonNumber(value int) string {
@@ -239,6 +325,8 @@ var accountingAttributionOnlyKeys = map[string]struct{}{
 	"occurred_at":      {},
 	"created_at":       {},
 	"collected_at":     {},
+	// A workload capability flag, not recorded usage.
+	"attributable_usage": {},
 }
 
 // IsAccountingEvidenceKey reports whether a JSON object key names stored

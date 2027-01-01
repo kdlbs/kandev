@@ -105,9 +105,9 @@ Kandev creates these records when no prior workspace or executor configuration e
 - A Local Docker executor configured with the platform's default Docker host. The record is created even when no usable Docker daemon is available; task launch still requires one.
 - A disabled Sprites executor entry.
 
-When its browser-local completion marker is unset, the first-run dialog opens on Home at 768 CSS pixels or wider. **Show in graph** opens the focused task graph immediately. Phone visits and focused graph visits leave the marker untouched, so the tour can appear on a later ordinary Home visit at 768 CSS pixels or wider. The dialog scans supported agent CLIs, lets you choose a starting model, its supported options inside the shared picker, and optional CLI passthrough for detected profiles, and introduces executors, workflows, and the command panel. If no agent is detected, administrators can select **Install agents** to open the install catalog. Its Executors step presents informational cards for Local, Worktree, Local Docker, Sprites.dev, SSH, and Kubernetes. It recommends Worktree for existing Git repositories and summarizes each option's setup needs. Configure full profiles in **Settings > Agents** and **Settings > Executors**, then choose one when starting a task. See [Executors](executors.md) for setup and trust-boundary details. **Skip** stores only a browser-local onboarding marker. Advancing/completing saves only edited model, model-option, and passthrough choices made in the dialog. Neither path creates another workspace. The dialog warns that default agent profiles can have **Auto Approve** enabled. Inspect every profile before assigning trusted code or credentials.
+When its browser-local completion marker is unset, the first-run dialog opens on Home at 768 CSS pixels or wider. **Show in graph** opens the focused task graph immediately. Phone visits and focused graph visits leave the marker untouched, so the tour can appear on a later ordinary Home visit at 768 CSS pixels or wider. Its **Your agents** step scans supported agent CLIs and groups installed agents under **Ready**, **Sign in to use**, and **Other agents**. A Ready row shows its current start model; activate the row to choose a model, its supported options inside the shared picker, and optional CLI passthrough for the saved profile. A signed-out agent shows one **Sign in** button and does not expand to model controls until sign-in is confirmed. The **Install more agents** section starts collapsed when an agent is installed and opens when none is installed; administrators can select **Install agents** inside it to open the catalog. The dialog also introduces executors, workflows, and the command panel. Its Executors step presents informational cards for Local, Worktree, Local Docker, Sprites.dev, SSH, and Kubernetes. It recommends Worktree for existing Git repositories and summarizes each option's setup needs. Configure full profiles in **Settings > Agents** and **Settings > Executors**, then choose one when starting a task. See [Executors](executors.md) for setup and trust-boundary details. **Skip** stores only a browser-local onboarding marker. Advancing/completing saves only edited model, model-option, and passthrough choices made in the dialog. Neither path creates another workspace. The dialog warns that default agent profiles can have **Auto Approve** enabled. Inspect every profile before assigning trusted code or credentials.
 
-If the Agents step shows a **No auth** lock, hover over the row or move keyboard focus to it for details. On a touch screen, tap the row to read the message in the expanded settings.
+Hover over or focus a **Sign in** button to read any provider error detail. Its accessible description carries the same detail.
 
 </details>
 
@@ -117,7 +117,7 @@ profile's authentication controls, then return to the tour.
 
 ## See which boards need attention
 
-Open the workspace picker and choose **Kanban overview**. The entry appears when you can access at least two Kanban workspaces in the active organization or local installation. Office workspaces do not count toward the threshold or appear in the overview. On a phone, open the navigation menu first. The broader **Integrated control** dashboard keeps its own feature flag.
+Open the workspace picker and choose **Kanban overview**. The entry appears independently at every Coordinator level when you can access at least two Kanban workspaces in the active organization or local installation. Office workspaces do not count toward the threshold or appear in the overview. On a phone, open the navigation menu first. The broader **Integrated control** destination follows the running Coordinator level.
 
 **Needs your attention** lists tasks across eligible boards with each task's board and recorded reason. Select a task to open it. Boards with more matches link to the full task list. When no tasks need attention across all boards, one quiet-state message names the board count. If part of the overview cannot load, the available results stay visible; select **Retry** to refresh.
 
@@ -127,13 +127,17 @@ With **Office** enabled, **Recent activity (24 hours)** follows these sections f
 
 ## Browse coordinator conversations across workspaces
 
-Enable **Integrated control** and **Workspace coordinators** in
-**Settings > System > Feature Toggles** and
-restart Kandev, then select **Integrated control** in the workspace picker. The
-toggle is off by default. Its dedicated navigation lists available workspaces,
-coordinators and each coordinator’s existing current conversation. The phone
-navigation menu provides the same tree.
+Set the running **Coordinator level** to **Proposals**, **Control**,
+**Autonomy**, or **Measured autonomy** in **Settings > System > Feature Toggles**,
+restart Kandev if requested, then select **Integrated control** in the workspace
+picker. Disabled (the production and development default) hides the destination
+and denies its deep links without integrated reads; E2E retains Autonomy.
+Pending level changes take effect only after restart. The standalone Integrated
+control setting is retired: old saved or environment values are inert and stale
+writes fail.
 
+The destination lists available workspaces, coordinators and each coordinator's
+existing current conversation. The phone navigation menu provides the same tree.
 Select a conversation to open its original task and runtime sessions in the
 center while keeping this navigation visible. The conversation keeps its source
 workspace, permissions and draft; browsing it does not switch the active
@@ -143,7 +147,9 @@ coordinator conversations or aggregate archived conversations.
 
 The **Provider / model** and **History** views summarize the current coordinator
 records available in this first slice. They do not provide provider usage totals
-or a searchable archive of past conversations.
+or a searchable archive of past conversations. When Coordinator is Disabled,
+chat provider wait notices and the independent Kanban overview remain available
+without the Integrated control dashboard.
 
 ## Find a setting
 
@@ -294,12 +300,28 @@ Repositories saved by an older Kandev version may still contain a path spelling 
 ## Configure an agent profile
 
 1. Open **Settings > Agents**.
-2. Select **Rescan** if an installed CLI is missing. An available agent appears with its detected installation and authentication state.
-3. If you need an agent, select **Install agents** to open the catalog. Select **Install** next to your agent. Kandev runs the install script on the Kandev host and shows its output. If you install the CLI yourself, return to **Settings > Agents** and select **Rescan**.
-4. Complete the provider's authentication flow. Some agents expose a dedicated login terminal; others use their own CLI outside Kandev.
+2. Open the page actions menu and select **Rescan** if an installed CLI is missing. An available agent appears with its detected installation and authentication state.
+3. If you need an agent, select **Install agents** to open the catalog. Select **Install** next to your agent. Kandev runs the install script on the Kandev host and shows its output. If you install the CLI yourself, return to **Settings > Agents**, open the page actions menu, and select **Rescan**.
+4. Complete the provider sign-in shown in **Settings > Agents**. For agents without a sign-in action, use the login terminal or the provider's CLI as the operating-system user that runs Kandev.
 5. Open the agent and its profile. Verify the selected model and mode, permission switches, CLI flags, environment variables, MCP configuration, and CLI-passthrough setting. Save changes.
 
-Detected capabilities come from the installed CLI and can change after an agent upgrade or login. A model or mode shown in documentation is not guaranteed for every account. If no built-in adapter fits, **Add custom agent** registers the CLI as a Terminal or an ACP agent; Terminal passthrough has a different resume, usage, and MCP contract from an ACP-capable agent.
+Claude Code and Codex show sign-in readiness on the Kandev host. Select
+**Sign in** on the agent row. Claude Code opens its login terminal; Codex
+opens the native ChatGPT authorization flow and offers browser or device-code
+options. Kandev checks the result after authorization. If the status remains
+unverified, select the **Check sign-in** button on the agent row. The
+native ChatGPT flow is available by default in open-source Kandev; see
+[Agents and profiles](agents-and-profiles.md#check-sign-in-on-the-kandev-host)
+for the hosted and commercial service eligibility limit.
+
+Start Task shows a sign-in note in its footer when the selected profile uses
+the default credentials on a Local or Worktree executor. Signing in keeps the
+draft and does not submit the task. SSH and container executors use separate
+credential contexts. The host Codex login is not copied to remote executors;
+configure credentials through the selected executor's existing authentication
+settings.
+
+Detected capabilities come from the installed CLI and can change after an agent upgrade or login. A model or mode shown in documentation is not guaranteed for every account. If no built-in adapter fits, open the page actions menu and select **Add custom agent** to register the CLI as a Terminal or an ACP agent; Terminal passthrough has a different resume, usage, and MCP contract from an ACP-capable agent.
 
 For the first task on an existing repository, keep the seeded **Worktree** executor profile. It creates a separate Git checkout so concurrent Kandev tasks do not edit the same working tree. A worktree is Git isolation, not operating-system isolation. Choose **Local** only when direct edits in the selected checkout are intentional. A repository initialized from **New Task** has one empty initial commit and no project files. Creation selects a direct Local profile for a single-row task when one is available and preserves the selected executor for multiple rows. Without a direct Local profile, single-row creation remains disabled. See [Agents and profiles](agents-and-profiles.md) and [Executors](executors.md) before using Docker, SSH, Sprites, custom scripts, or shared infrastructure.
 
@@ -325,7 +347,9 @@ Use the example below with a test repository that has no `kandev-first-task.txt`
 4. If the workflow picker appears, choose **Development**. When the picker is hidden, Kandev selects the only available workflow automatically. Choose an agent profile. For an existing repository, choose the Worktree executor profile. For a newly initialized repository, keep the Local profile that Kandev selects automatically. Kandev remembers compatible recent choices, so re-check them after changing repository, agent, or trust boundary.
 5. Select **Start task**. Its menu also offers **Start task in plan mode** and **Create without starting agent**. On an empty description, the primary action is **Start Plan Mode**.
 
-Starting creates the task and its initial session. Workflow step configuration determines whether entry actions or later transitions start another session, inject a prompt, or stop at a human gate. With a structured ACP profile, create-only prepares the session/workspace without starting an agent turn. A passthrough/TUI profile is the exception: the backend upgrades prepare-only to a full launch because the native PTY must exist.
+Starting creates the task and its initial session. The preparation row in chat shows repository cloning or fetching and worktree creation when needed. During a clone, Git may also report a percentage and downloaded size. The percentage describes receiving Git objects, not the entire startup.
+
+Workflow step configuration determines whether entry actions or later transitions start another session, inject a prompt, or stop at a human gate. With a structured ACP profile, create-only prepares the session/workspace without starting an agent turn. A passthrough/TUI profile is the exception: the backend upgrades prepare-only to a full launch because the native PTY must exist.
 
 ### Start from an empty remote
 

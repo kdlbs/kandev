@@ -41,6 +41,7 @@ export async function requestTaskEnvironmentPending(
   return {
     environment: response?.environment !== false,
     recorded: Boolean(response?.recorded),
+    untracked: Boolean(response?.untracked),
     keys: response?.keys ?? [],
   };
 }

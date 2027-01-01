@@ -2,6 +2,7 @@ import { test, expect } from "../../fixtures/test-base";
 import type { WebSocketRoute } from "@playwright/test";
 import type { Page, Response } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
+import { useCoordinatorParentLevel } from "../../helpers/coordinator-level";
 import {
   expectRunningCountPulse,
   expectStillRunningCountUnderReducedMotion,
@@ -70,9 +71,13 @@ test.describe("Workspace picker shortcut (global)", () => {
       // on the document body on a busy CI runner.
       await expect(testPage.getByRole("menu")).toBeFocused();
 
-      // With two Kanban boards, the overview entry precedes the workspace list.
+      // With two Kanban boards and the E2E default Coordinator level, the
+      // navigation entries precede the workspace list: overview, Integrated
+      // Control, then the boards.
       await testPage.keyboard.press("ArrowDown");
       await expect(testPage.getByTestId("workspace-picker-workspace-overview")).toBeFocused();
+      await testPage.keyboard.press("ArrowDown");
+      await expect(testPage.getByTestId("workspace-picker-integrated-control")).toBeFocused();
       await testPage.keyboard.press("ArrowDown");
       await expect(testPage.getByTestId(`sidebar-workspace-item-${workspaceIds[0]}`)).toBeFocused();
       await testPage.keyboard.press("ArrowDown");
@@ -86,6 +91,52 @@ test.describe("Workspace picker shortcut (global)", () => {
       );
       await expect(testPage.locator(WORKSPACE_ITEM_SELECTOR).first()).not.toBeVisible();
     });
+  });
+
+  test("keeps overview then workspaces when Coordinator is disabled", async ({
+    testPage,
+    apiClient,
+    backend,
+  }) => {
+    const release = await useCoordinatorParentLevel(backend, "disabled");
+    try {
+      await withDisposableWorkspace(
+        apiClient,
+        "Disabled Coordinator Picker Workspace",
+        async (second) => {
+          await testPage.goto("/");
+          await expect(testPage.getByTestId("sidebar-workspace-trigger")).toBeVisible({
+            timeout: 10_000,
+          });
+
+          await pressWorkspacePickerShortcut(testPage);
+          await expect(testPage.getByRole("menu")).toBeFocused();
+          const workspaceIds = await listedWorkspaceIds(testPage);
+          expect(workspaceIds).toContain(second.id);
+          expect(workspaceIds.length).toBeGreaterThanOrEqual(2);
+          await expect(testPage.getByTestId("workspace-picker-integrated-control")).toHaveCount(0);
+
+          await testPage.keyboard.press("ArrowDown");
+          await expect(testPage.getByTestId("workspace-picker-workspace-overview")).toBeFocused();
+          await testPage.keyboard.press("ArrowDown");
+          await expect(
+            testPage.getByTestId(`sidebar-workspace-item-${workspaceIds[0]}`),
+          ).toBeFocused();
+          await testPage.keyboard.press("ArrowDown");
+          await expect(
+            testPage.getByTestId(`sidebar-workspace-item-${workspaceIds[1]}`),
+          ).toBeFocused();
+          await testPage.keyboard.press("Enter");
+
+          await expect(testPage).toHaveURL(
+            (url) => url.searchParams.get("workspaceId") === workspaceIds[1],
+            { timeout: 10_000 },
+          );
+        },
+      );
+    } finally {
+      await release();
+    }
   });
 
   test("expands a collapsed sidebar before opening the picker", async ({ testPage, apiClient }) => {

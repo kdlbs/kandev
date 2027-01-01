@@ -1,14 +1,19 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { openTaskSession } from "../../helpers/session";
-import { isScrolledIntoView, seedScrollTestConversation } from "../../helpers/unread-divider";
+import {
+  isScrolledIntoView,
+  seedScrollTestConversation,
+  waitForExchange,
+} from "../../helpers/unread-divider";
 import { routeMarkReadResponseHold } from "../../helpers/mark-read-response-hold";
 import { waitForStableActiveSession } from "../../helpers/session-store";
 
 const MOBILE_END_TOLERANCE_PX = 10;
 
 async function switchMobileTask(testPage: Page, title: string): Promise<void> {
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   const sheet = testPage.getByRole("dialog", { name: "Tasks" });
   const taskRow = sheet.getByTestId("sidebar-task-item").filter({ hasText: title });
   await expect(taskRow).toBeVisible({ timeout: 15_000 });
@@ -85,6 +90,7 @@ test.describe("Mobile unread divider", () => {
     // No live-tail observation has happened yet, so the normal reload recovery
     // is safe here and prevents a missed fast WS transition from consuming the
     // whole test timeout. The post-send wait below remains reload-free.
+    await waitForExchange(apiClient, task.id, task.session_id, 1);
     await session.waitForChatIdle({ timeout: 60_000 });
     const initialMessages = await apiClient.listSessionMessages(task.session_id);
     const initialTail = initialMessages.messages[initialMessages.messages.length - 1];
@@ -101,6 +107,7 @@ test.describe("Mobile unread divider", () => {
     await expect(session.activeChat().getByTestId("unread-divider")).toHaveCount(0);
 
     await session.sendMessageViaButton("prompt while actively reading");
+    await waitForExchange(apiClient, task.id, task.session_id, 2);
     await session.waitForChatIdle({ timeout: 60_000 });
     await expect(session.activeChat().getByTestId("unread-divider")).toHaveCount(0);
   });

@@ -77,15 +77,25 @@ func (r *Repository) SettleAgentDeliveryTerminal(
 	outcome models.DeliverySubmissionState,
 	settledAt time.Time,
 ) (bool, error) {
+	settled, _, err := r.SettleAgentDeliveryTerminalWithChanges(ctx, streamID, sequence, outcome, settledAt)
+	return settled, err
+}
+
+// SettleAgentDeliveryTerminalWithChanges reports whether settlement committed
+// and whether that commit changed the session's recovery block projection.
+func (r *Repository) SettleAgentDeliveryTerminalWithChanges(
+	ctx context.Context, streamID string, sequence int64,
+	outcome models.DeliverySubmissionState, settledAt time.Time,
+) (settled, blocksChanged bool, err error) {
 	if streamID == "" || sequence <= 0 {
-		return false, fmt.Errorf("terminal stream and positive sequence are required")
+		return false, false, fmt.Errorf("terminal stream and positive sequence are required")
 	}
 	if settledAt.IsZero() {
 		settledAt = r.nowUTC()
 	}
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	var sessionID string
@@ -94,16 +104,16 @@ func (r *Repository) SettleAgentDeliveryTerminal(
 		WHERE stream_id = ? AND sequence = ? AND effect_type = ?`),
 		streamID, sequence, models.DeliveryTerminalEffectType).Scan(&sessionID)
 	if err == sql.ErrNoRows {
-		return false, tx.Commit()
+		return false, false, tx.Commit()
 	}
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	if err := lockSessionTurnWrites(ctx, tx, r.db.DriverName(), sessionID); err != nil {
-		return false, err
+		return false, false, err
 	}
 	if err := lockAgentDeliveryWrites(ctx, tx, r.db.DriverName(), []string{sessionID}, []string{streamID}); err != nil {
-		return false, err
+		return false, false, err
 	}
 	return r.settleAgentDeliveryTerminalTx(ctx, tx, streamID, sequence, outcome, settledAt)
 }
@@ -125,45 +135,47 @@ func (r *Repository) settleAgentDeliveryTerminalTx(
 	sequence int64,
 	outcome models.DeliverySubmissionState,
 	settledAt time.Time,
-) (bool, error) {
+) (bool, bool, error) {
 	state, err := r.loadTerminalDeliverySettlementTx(ctx, tx, streamID, sequence, outcome)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	if state == nil {
-		return false, nil
+		return false, false, nil
 	}
 	if state.latestSequence > sequence {
 		if err := completeSupersededDeliveryEffectTx(ctx, tx, r.db, state.effect.EffectKey, settledAt); err != nil {
-			return false, err
+			return false, false, err
 		}
-		return false, tx.Commit()
+		return false, false, tx.Commit()
 	}
 	if state.currentState != outcome {
 		updated, err := updateDeliverySubmissionOutcomeTx(ctx, tx, r.db, state.effect, outcome, settledAt)
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
 		if !updated {
-			return false, tx.Commit()
+			return false, false, tx.Commit()
 		}
 	}
-	if err := r.resolveBoundDeliveryBlocksTx(ctx, tx, state.effect, settledAt); err != nil {
-		return false, err
+	blocksChanged, err := r.bindOpenDeliveryBlocksToTerminalTx(ctx, tx, state.effect, settledAt, false)
+	if err != nil {
+		return false, false, err
 	}
-	if err := r.resolveArchivedBoundDeliveryBlocksTx(ctx, tx, state.effect, settledAt); err != nil {
-		return false, err
+	archivedChanged, err := r.resolveArchivedBoundDeliveryBlocksTx(ctx, tx, state.effect, settledAt)
+	if err != nil {
+		return false, false, err
 	}
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE agent_delivery_effects SET state = ?, completed_at = NULL
 		WHERE effect_key = ? AND state != ?`),
 		models.DeliveryEffectBlockResolved, state.effect.EffectKey, models.DeliveryEffectCompleted); err != nil {
-		return false, err
+		return false, false, err
 	}
 	if err := tx.Commit(); err != nil {
-		return false, err
+		return false, false, err
 	}
-	return true, nil
+	return true, blocksChanged || archivedChanged, nil
 }
 
 func (r *Repository) loadTerminalDeliverySettlementTx(
@@ -282,16 +294,6 @@ func updateDeliverySubmissionOutcomeTx(
 	}
 	count, err := result.RowsAffected()
 	return count == 1, err
-}
-
-func (r *Repository) resolveBoundDeliveryBlocksTx(
-	ctx context.Context,
-	tx *sqlx.Tx,
-	effect *models.AgentDeliveryEffect,
-	settledAt time.Time,
-) error {
-	_, err := r.bindOpenDeliveryBlocksToTerminalTx(ctx, tx, effect, settledAt, false)
-	return err
 }
 
 func (r *Repository) bindOpenDeliveryBlocksToTerminalTx(

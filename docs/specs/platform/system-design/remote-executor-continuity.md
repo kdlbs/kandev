@@ -77,7 +77,7 @@ For explicit Resume, reconcile delivery first through the original stream and cu
 
 ### Remote recovery presentation
 
-Keep one recovery flow across supported remote providers. Use existing retry and Resume services behind the same card. Bound automatic reattachment by the existing retry budget. Never auto-resume a stopped agent or send a queued prompt. Reuse an in-flight recovery on duplicate input. Show progress while checking, Resume only when admissible, and Details for cause, last sync, history integrity and next action. Preserve Stop in the existing task controls. Show Start fresh only for confirmed deletion with separate confirmation and an unpushed-file warning. Never claim files or history survived before verification. Use the chat notice on desktop and a wrapped action area above the phone composer with a scrollable Details sheet. Restore focus, draft and scroll position on dismissal.
+Keep one recovery flow across supported remote providers. Use existing retry and Resume services behind the same card. Bound automatic reattachment by the existing retry budget. Never auto-resume a stopped agent or send a queued prompt. Reuse an in-flight recovery on duplicate input. Show progress in existing status controls while checking, Resume only when admissible, and Details for cause, last sync, history integrity and next action. Preserve Stop in the existing task controls. Show Start fresh only for confirmed deletion with separate confirmation and an unpushed-file warning. Never claim files or history survived before verification. Use the chat notice on desktop and a wrapped action area above the phone composer with a scrollable Details sheet. Restore focus, draft and scroll position on dismissal.
 
 ### Remote resource evidence
 
@@ -131,6 +131,8 @@ In remoteRecoveryDeliveryStatus keep RecoverySourcePresent and its revision as i
 1. Does this exact live owner match the pinned workspace, execution, native conversation, stream, incarnation and harness generation? Always require the existing checks. Reject mismatches even for historical work.
 2. Must the remote submission still be listed? Require the existing match for unresolved work. For a missing entry only, allow the live reattach path to proceed to ordinary replay if the exact settled record matches a durable terminal submission, with no outstanding turn, conflict, unresolved delivery block or newer uncertain work. Read authoritative submission and cursor evidence under existing repository serialization. Preserve the historical record and revision. A null payload-retirement timestamp alone neither proves nor refutes completed work. Never synthesize a receipt, advance a cursor or apply this exception to stopped-owner replacement.
 
+For an older interrupted_unknown submission use the same read-only predicate in the live recovery candidate filter and final owner verification. Stopped settlement and other recovery paths retain the single-resume rule. Preserve the existing single explicit resume case. Also accept exactly two resolved agent_delivery records for the same session, incarnation, generation, submission and matching nonempty pinned stream. Require an unknown_prompt_outcome resolved by durable_delivery_reconnected followed by unresolved_durable_work resolved by resume. Require submission creation at or before the first block, each creation at or before its resolution, first resolution before second creation and final resolution before the settled submission. Compare actual timestamps independent of query order. Reject any other combination, open block, ambiguous ordering or conflicting evidence. Apply this test to every older interruption. Preserve the original outcome and all records.
+
 Require contiguous projected coverage through authenticated high-water before enabling send. Use existing recovery for a gap or storage failure. Re-read owner and delivery revision before publishing attachment. If evidence changes, discard stale results and reconcile the latest owner under guard. Retain Stop and retry after repeated failures. An old controller losing contact, a local stopped row or the UI timeout cannot release ownership. No live database repair, metadata deletion, provider-specific model check or schema migration is required.
 
 ### Foreground Sprite acquisition (AC-PLATFORM-REMOTE-CONTINUITY-006.5)
@@ -145,14 +147,45 @@ Extend RecoverySummaryDTO and the web summary parser with optional stage, saniti
 
 | Evidence | Selected composer | Safe interaction |
 | --- | --- | --- |
-| Waking, attaching or replaying | One neutral progress line and Details | Edit draft, no dispatch |
-| No progress for 15 seconds | Explain the current wait in the same line | Keep Details available |
+| Waking, attaching or replaying | No routine notice. Status control offers Details | Edit draft, no dispatch |
+| No progress for 15 seconds | Explain the wait in the status control | Keep Details available |
 | No progress for 60 seconds or definitive obstruction | Replace spinner with cause and next step | Check again only for a safe check, otherwise show the prerequisite |
 | Verified stopped and resumable | One recovery action | Resume through existing admission |
 | Verified ready | Remove recovery controls | Restore ordinary permissions, no auto-send |
+
+In classifyRemoteRecoveryReason use recovery_blocked for otherwise unclassified proof or registration failures. Reserve missing_submission for explicit missing prompt evidence. Preserve specific transport and identity errors. Route a guard refusal to the current session summary. Keep genuine launch errors visible.
+
+In TaskPageRecoveryFeedback remove the routine wake row. Show a spinner in the existing cloud slot during wake and use the affected session indicator for verification. Expose the step and Details by keyboard and touch, with polite announcements and no focus change. Use the picker on phones. In RemoteContinuitySummary show one actionable notice for a blocker or stall. For missing_submission use a neutral surface, amber icon, short heading and guidance to review before resending. Review session opens existing Details. Wrap actions on phones. Keep cached Changes visibly marked with a compact stale indicator and accessible explanation until refreshed. Localize all copy. Clear temporary status after verified attachment.
 
 These thresholds govern presentation only. Measure from foreground activation or genuine progress such as wake completion or cursor movement. Repeated polls, identical revisions, tab switches and failed retries do not restart the clock. Carry elapsed evidence across reload. Use the existing authorized retry path for Check again with an explicit inspect-only intent. Older servers must never interpret it as Resume, so expose it only with positive support. Coalesce clicks, retain background reconciliation and Stop. Details remains read-only. Distinguish cold, provider unavailable, controller unreachable, owner mismatch, missing submission and replay gap. Log stage changes, elapsed time and bounded outcomes once per transition. Omit raw provider errors, paths, prompts and credentials. Pause automatic session.git.commits and session.cumulative_diff reads only for affected sessions, serve marked cached data and refresh once on recovery. Preserve explicit inspection and unrelated errors.
 
 Follow [active session recovery ownership](../../../decisions/2026-09-20-active-session-recovery-owner.md). In summarizeRecoveryView and ComposerStatusNotices derive one presentation shared with RemoteContinuitySummary. Suppress only correlated guard duplicates in EnsureSessionError and the generic recovery card. Keep genuine startup failures, active quota prerequisites and history gaps visible. The transient region includes a draft-only editor using existing session storage. Guard Enter, send, shortcuts, queued dispatch and continuation controls at admission as well as in the UI. Never claim a draft is saved until persisted. Preserve prior error details in the transcript. Clear stale state on verified recovery and ignore replies for another selection.
 
 Keep the cloud tied to workspace evidence, explicitly label the selected session in ExecutorEnvironmentDisclosure and mark affected entries in desktop tabs and the phone switcher with accessible status. Use one polite status region per selected session. Reuse RecoveryDetailsControl for keyboard popover and touch drawer with focus return. Use an inset bottom drawer with fixed title, one scroll body, dynamic viewport limit and safe-area clearance. Preserve transcript position and draft through dismissal and resize. Keep 28px desktop controls, at least 44px phone or coarse targets, wrapping labels and localized copy in all locales.
+
+#### Refused send feedback (AC-PLATFORM-REMOTE-CONTINUITY-005.12)
+
+Derive the cause once in session-recovery-flow.ts for blocked phases only, with the notice's precedence. Show the existing toast from both silent gates: the composer, which stops sends while a notice is visible, and useSubmitHandler. Keep the send control aria-disabled but responsive only for this refusal. Other blockers and plugin submission are unchanged. Never call admission.
+
+## Docker recovery corrections
+
+For AC-PLATFORM-REMOTE-CONTINUITY-003.3, both Docker runtimes preserve compute
+for internal replacement and attached startup rollback. Explicit cleanup and
+fresh rollback still remove compute. If stop is unconfirmed, retain tracking.
+Replacement launch failure reuses only its own session's cancel guard. Revoke
+an outgoing proxy binding when a new execution will own it. Verify the retained
+container and Remote Docker volume before checking the canonical journal path.
+Reopen an existing journal and initialize an absent one only when allowed.
+Inspection errors block attachment. Agentctl validates the journal contents.
+
+For AC-PLATFORM-REMOTE-CONTINUITY-001.1 and 001.2, Remote Docker uses restart
+recovery's authenticated attachment and the SSH delivery recovery window. Stage
+connections and publish only under lifecycle ownership. Stop, cancellation and
+a competing connection fence late publication. Abort closes staged resources.
+An adopted pending turn enters the same reconciler if transport fails before
+the updates socket attaches. Mode A2 retries resolve the current agentctl client. Do not
+start compute, start an agent, or resend a prompt. Journaled recovery requires
+durable evidence, and legacy delivery keeps its existing semantics.
+
+The [Docker recovery fix package](../../../plans/docker-recovery-fixes/plan.md)
+records the regression tests.

@@ -264,11 +264,41 @@ test("phone keeps one native task through a lost response with reachable recover
   await expect(reopened.getByTestId(RECOVERY_STATUS)).toContainText("This task was created.");
   await expect(reopened.getByTestId(RECOVERY_OPEN)).toBeVisible();
   expect(postCount).toBe(2);
+  await expectOneRecoveryTask(apiClient, seedData.workspaceId, title, captured[0]!.id);
+  await prCapture.screenshot("task-create-recovery-retried-phone", {
+    caption: "Retry resolves the lost response and keeps exactly one created task.",
+  });
 
   await reopened.getByTestId(RECOVERY_OPEN).click();
   await expect(reopened).toBeHidden();
-  await expectOneRecoveryTask(apiClient, seedData.workspaceId, title, captured[0]!.id);
   await expectOpeningPrompt(apiClient, captured[0]!.id, prompt);
+});
+
+test("phone shows the disabled creation reason above the footer actions", async ({
+  testPage,
+  apiClient,
+}) => {
+  const { settings: baseline } = await apiClient.getUserSettings();
+  try {
+    await apiClient.saveUserSettings({ agent_generated_task_titles: false });
+    const dialog = await openMobileCreateDialog(testPage);
+    await dialog.getByTestId("task-description-input").fill("A prompt without a task title.");
+    const reason = dialog.getByTestId("task-create-disabled-reason");
+    await expect(reason).toBeVisible();
+    await expect(reason).toContainText(/title/i);
+    await expect(dialog.getByTestId("submit-start-agent")).toBeDisabled();
+    const reasonBox = await reason.boundingBox();
+    const footerActions = dialog.getByTestId("submit-cancel");
+    const cancelBox = await footerActions.boundingBox();
+    expect(reasonBox).not.toBeNull();
+    expect(cancelBox).not.toBeNull();
+    expect(reasonBox!.y + reasonBox!.height).toBeLessThanOrEqual(cancelBox!.y);
+    await expect(reason).not.toHaveAttribute("role", "alert");
+  } finally {
+    await apiClient.saveUserSettings({
+      agent_generated_task_titles: baseline.agent_generated_task_titles ?? true,
+    });
+  }
 });
 
 test("phone discards an unresolved submission and keeps the edited draft", async ({

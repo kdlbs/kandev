@@ -1,0 +1,11 @@
+Verification after rebasing onto main 7b18c55be1e4 (branch head e1875f6d5b05)
+
+go test -trimpath ./internal/agent/docker -count=1 (apps/backend): pass.
+
+pnpm e2e:run --project containers tests/docker/docker-launch.spec.ts --max-failures=2 (apps/web):
+exit 1; 9 passed, 2 failed, 3 did not run. Both failures were "bind: address already in use".
+The run picked E2E port offset 11 (ports from 41001), which a Kandev instance on the same
+machine was using.
+
+E2E_PORT_OFFSET=5 pnpm e2e:run --no-build --project containers tests/docker/docker-launch.spec.ts
+--max-failures=2 (apps/web): exit 0; 13 passed, 1 skipped (existing fixme), same build.

@@ -19,9 +19,11 @@ func (e *Engine) saveContinuation(ctx context.Context, persistence ContinuationP
 	// generation, so a stale record is still refused without a DB load here.
 	state, exists := e.states[record.SessionID]
 	if exists && state.Generation != record.Generation {
+		RecordStaleRouteEvent(e.logger, record.SessionID, "continuation", record.Generation)
 		return ErrStaleGeneration
 	}
 	if err := persistence.SaveRouteContinuation(ctx, record); err != nil {
+		RecordContinuation(e.logger, record.SessionID, "failed", record.Generation)
 		return err
 	}
 	if exists {
@@ -29,5 +31,6 @@ func (e *Engine) saveContinuation(ctx context.Context, persistence ContinuationP
 		state.UpdatedAt = record.UpdatedAt
 		e.states[record.SessionID] = state
 	}
+	RecordContinuation(e.logger, record.SessionID, "saved", record.Generation)
 	return nil
 }

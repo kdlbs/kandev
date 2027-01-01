@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 2,
+  "summary": "After upgrade, active saved setup scripts run in every new eligible remote environment. Review scripts and secret bindings before upgrade; remove setup if future runs are unwanted. The features.environmentSetup flag and KANDEV_FEATURES_ENVIRONMENT_SETUP variable are retired.",
+  "category": "breaking"
+}

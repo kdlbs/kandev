@@ -242,8 +242,8 @@ async function ensureShellSummaryOpen({ testPage, surface }: ShellJourney, runni
   const summaryTitle = testPage.getByTestId(`background-work-summary-title-${running.work_id}`);
   if (!(await summaryTitle.isVisible().catch(() => false))) {
     const chip = testPage.getByTestId("background-work-chip");
-    await expect(chip).toHaveAccessibleName("1 Background Job");
-    await expect(chip).toHaveText("Background 1");
+    await expect(chip).toHaveAccessibleName("1 background");
+    await expect(chip).toHaveText("1 background");
     if (surface === "phone") await chip.tap();
     else await chip.click();
     await expect(summaryTitle).toBeVisible();
@@ -297,6 +297,19 @@ async function expectRunningShellJob(journey: ShellJourney): Promise<ShellWorklo
     message: "waiting for the self-started shell launch turn to settle",
     timeout: 60_000,
   });
+  await expect
+    .poll(
+      async () =>
+        (await apiClient.getTaskSession(fixture.sessionId)).session.parked_on_background_work,
+    )
+    .toBe(true);
+  await expect(journey.testPage.getByTestId("background-process-chip")).toHaveCount(0);
+  if (surface === "desktop")
+    await expect(
+      journey.session
+        .sidebarTaskItem("Claude shell identity")
+        .getByTestId("task-state-background-running"),
+    ).toBeVisible();
   const summaryTitle = await ensureShellSummaryOpen(journey, running);
   await expect(summaryTitle).toHaveText(SHELL_DESCRIPTION);
   await prCapture?.screenshot(`${surface}-live`, {
@@ -379,6 +392,7 @@ async function expectEndedShellWorkload(
   running: ShellWorkload,
 ): Promise<void> {
   const { apiClient, fixture } = journey;
+  await apiClient.scriptBackgroundProbe(fixture.sessionId, ["live"]);
   fs.writeFileSync(journey.signalFile, "release-terminal-frames");
   const ended = await pollUntil(
     () => listShellWorkloads(apiClient, fixture.sessionId),
@@ -396,6 +410,21 @@ async function expectEndedShellWorkload(
   expect(workload.origin_turn_id ?? "").not.toBe("");
   expect(workload.output ?? "").toContain("Mock shell identity output");
   expect(workload.output ?? "").toContain("finished");
+  await expect
+    .poll(async () =>
+      (await apiClient.listSessionMessages(fixture.sessionId)).messages.some((m) =>
+        m.content?.includes("Detached check finished."),
+      ),
+    )
+    .toBe(true);
+  await expect
+    .poll(async () => {
+      const { session } = await apiClient.getTaskSession(fixture.sessionId);
+      return [session.state, session.parked_on_background_work];
+    })
+    .toEqual(["WAITING_FOR_INPUT", false]);
+  await expect(journey.testPage.getByTestId("background-work-chip")).toHaveCount(0);
+  await expect(journey.testPage.getByTestId("background-process-chip")).toHaveCount(0);
 }
 
 async function expectTerminalShellJob(
@@ -431,6 +460,16 @@ async function expectReloadedShellHistory(
   expect(reloaded[0]?.state).toBe("ended");
   expect(reloaded[0]?.exit_code ?? null).toBeNull();
   await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+  await expect(testPage.getByTestId("background-process-chip")).toHaveCount(0);
+  if (surface === "desktop")
+    await expect(
+      journey.session
+        .sidebarTaskItem("Claude shell identity")
+        .getByTestId("task-state-background-running"),
+    ).toHaveCount(0);
+  await prCapture?.screenshot(`${surface}-empty`, {
+    caption: "After the automatic follow-up, the ended job has no active indicator.",
+  });
   await openBackgroundWorkHistory(testPage);
   const card = testPage.getByTestId(`background-workload-card-${running.work_id}`);
   await expect(card).toBeVisible();

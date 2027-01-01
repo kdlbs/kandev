@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import type { ActionMeta } from "./action-message-details";
+import type { Message } from "@/lib/types/http";
 import { ActionButtons } from "./action-message-actions";
 import { parseRetryAt, retryCountdownLabel } from "./transient-retry";
 import { formatDateTime } from "@/lib/i18n/formats";
 import { continuationPhase } from "./interruption-recovery-feedback";
+import { StoreFailureNotice, isStoreFailureRetryMetadata } from "./store-failure-notice";
 
 function transientRetryReasonKey(failureCode?: string) {
   switch (failureCode) {
@@ -40,6 +42,29 @@ function transientRetryContext(
 }
 
 export function TransientRetryNotice({
+  metadata,
+  taskId,
+  comment,
+}: {
+  metadata: ActionMeta;
+  taskId?: string;
+  comment?: Message;
+}) {
+  if (isStoreFailureRetryMetadata(metadata)) {
+    return (
+      <StoreFailureNotice
+        state="retrying"
+        metadata={metadata}
+        taskId={taskId}
+        sessionId={comment?.session_id}
+        messageId={comment?.id}
+      />
+    );
+  }
+  return <GenericTransientRetryNotice metadata={metadata} taskId={taskId} />;
+}
+
+function GenericTransientRetryNotice({
   metadata,
   taskId,
 }: {

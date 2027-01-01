@@ -4,6 +4,7 @@ import { StateProvider } from "@/components/state-provider";
 import type { AppState } from "@/lib/state/store";
 import type { SessionRecoveryActions } from "@/hooks/domains/session/use-session-recovery-actions";
 import { SessionRecoveryCard } from "./session-recovery-card";
+import { openRecoveryNoticeMenu } from "./recovery-notice.test-helpers";
 
 afterEach(cleanup);
 const HISTORY_BUTTON = "recovery-continue-from-history-button";
@@ -56,8 +57,9 @@ describe("history continuation in the composer recovery card", () => {
           },
         }),
       );
+      openRecoveryNoticeMenu();
       const button = screen.getByTestId(HISTORY_BUTTON);
-      expect(button.textContent).toBe("Continue from saved history");
+      expect(button.textContent).toContain("Continue from saved history");
       expect(continueFromHistory).not.toHaveBeenCalled();
       fireEvent.click(button);
       expect(continueFromHistory).toHaveBeenCalledOnce();

@@ -15,6 +15,7 @@ test.describe("Create task dependency selector on mobile", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     const predecessor = await apiClient.createTask(
       seedData.workspaceId,
@@ -46,21 +47,23 @@ test.describe("Create task dependency selector on mobile", () => {
     const dialog = testPage.getByTestId("create-task-dialog");
     await expect(dialog).toBeVisible();
     await waitForFiniteAnimations(dialog);
-    const advancedTrigger = dialog.getByTestId("task-create-advanced-settings-trigger");
-    const advancedTriggerBox = await advancedTrigger.boundingBox();
-    expect(advancedTriggerBox).not.toBeNull();
-    expect(advancedTriggerBox!.height).toBeGreaterThanOrEqual(44);
-    await assertLocatorWithinViewportX(advancedTrigger, "mobile advanced settings trigger");
+    const optionsButton = dialog.getByRole("button", { name: "Options", exact: true });
+    const optionsButtonBox = await optionsButton.boundingBox();
+    expect(optionsButtonBox).not.toBeNull();
+    expect(optionsButtonBox!.height).toBeGreaterThanOrEqual(44);
+    await assertLocatorWithinViewportX(optionsButton, "mobile Options button");
     await expect(dialog.getByTestId("task-create-dependencies-trigger")).toHaveCount(0);
 
-    await advancedTrigger.tap();
-    await expect(advancedTrigger).toHaveAttribute("aria-expanded", "true");
-    const settingLabel = dialog.getByTestId("task-create-dependency-setting-label");
+    await optionsButton.tap();
+    const options = testPage.getByTestId("task-create-mobile-options");
+    await expect(options).toBeVisible();
+    await waitForFiniteAnimations(options);
+    const settingLabel = options.getByTestId("task-create-dependency-setting-label");
     await expect(settingLabel).toContainText("Depends on");
-    const settingRow = dialog.getByTestId("task-create-dependency-setting-row");
+    const settingRow = options.getByTestId("task-create-dependency-setting-row");
     const settingRowBox = await settingRow.boundingBox();
     const settingLabelBox = await settingLabel.boundingBox();
-    const selectorContainer = dialog.getByTestId("task-create-dependency-selector-container");
+    const selectorContainer = options.getByTestId("task-create-dependency-selector-container");
     const selectorContainerBox = await selectorContainer.boundingBox();
     expect(settingRowBox).not.toBeNull();
     expect(settingLabelBox).not.toBeNull();
@@ -69,7 +72,7 @@ test.describe("Create task dependency selector on mobile", () => {
     expect(selectorContainerBox!.y).toBeGreaterThanOrEqual(
       settingLabelBox!.y + settingLabelBox!.height,
     );
-    const settingInfo = dialog.getByTestId("task-create-dependency-setting-info");
+    const settingInfo = options.getByTestId("task-create-dependency-setting-info");
     const settingInfoBox = await settingInfo.boundingBox();
     expect(settingInfoBox).not.toBeNull();
     expect(settingInfoBox!.height).toBeGreaterThanOrEqual(44);
@@ -78,7 +81,7 @@ test.describe("Create task dependency selector on mobile", () => {
     await expect(testPage.locator('[data-slot="tooltip-content"]:visible').last()).toContainText(
       "This task waits until every selected task completes successfully.",
     );
-    const trigger = dialog.getByTestId("task-create-dependencies-trigger");
+    const trigger = options.getByTestId("task-create-dependencies-trigger");
     const triggerBox = await trigger.boundingBox();
     expect(triggerBox).not.toBeNull();
     expect(triggerBox!.height).toBeGreaterThanOrEqual(44);
@@ -86,12 +89,15 @@ test.describe("Create task dependency selector on mobile", () => {
     await assertNoElementHorizontalOverflow(trigger, "mobile dependency trigger text");
 
     await trigger.tap();
-    const picker = dialog.getByTestId("task-create-dependencies-popover");
+    const picker = testPage.getByTestId("task-create-dependencies-popover");
     await expect(picker).toBeVisible();
     await waitForFiniteAnimations(picker);
     await assertLocatorWithinViewportX(picker, "mobile dependency picker");
     await assertNoElementHorizontalOverflow(picker, "mobile dependency picker");
     await assertNoDocumentHorizontalOverflow(testPage, "mobile dependency picker");
+    await prCapture.screenshot("mobile-task-options-dependency-picker", {
+      caption: "Task dependency options and picker stay visible together on a phone.",
+    });
 
     const info = picker.getByTestId("task-create-dependency-info");
     const infoBox = await info.boundingBox();
@@ -204,5 +210,78 @@ test.describe("Create task dependency selector on mobile", () => {
       )
       .toEqual(expect.arrayContaining([predecessor.id, replacement.id]));
     await assertNoDocumentHorizontalOverflow(testPage, "mobile edit dependency saved");
+  });
+
+  test("opens Options while editing an unstarted task and saves priority and dependencies", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    const taskOptions = {
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      repository_ids: [seedData.repositoryId],
+    };
+    const predecessor = await apiClient.createTask(
+      seedData.workspaceId,
+      "Mobile unstarted edit predecessor",
+      taskOptions,
+    );
+    const target = await apiClient.createTask(
+      seedData.workspaceId,
+      "Mobile unstarted edit target",
+      { ...taskOptions, priority: "low" },
+    );
+
+    const mobile = new MobileKanbanPage(testPage);
+    await mobile.goto();
+    await mobile.taskCard(target.id).getByRole("button", { name: "More options" }).tap();
+    await testPage
+      .locator('[data-slot="dropdown-menu-content"]:visible')
+      .getByRole("menuitem", { name: "Edit", exact: true })
+      .tap();
+
+    const dialog = testPage.getByTestId("create-task-dialog");
+    await expect(dialog.getByRole("heading", { name: "Edit task", exact: true })).toBeVisible();
+    const optionsButton = dialog.getByRole("button", { name: "Options", exact: true });
+    await expect(optionsButton).toBeVisible();
+    await optionsButton.tap();
+
+    const options = testPage.getByTestId("task-create-mobile-options");
+    await waitForFiniteAnimations(options);
+    const priority = options.getByTestId("task-create-priority-select");
+    await expect(priority).toContainText("Low");
+    await priority.tap();
+    await testPage.getByTestId("task-create-priority-option-high").tap();
+    await prCapture.screenshot("mobile-task-edit-priority-options", {
+      caption: "Phone task Edit exposes the saved priority in Options.",
+    });
+
+    const dependency = options.getByTestId("task-create-dependencies-trigger");
+    await expect(dependency).toBeVisible({ timeout: 30_000 });
+    await dependency.tap();
+    const picker = testPage.getByTestId("task-create-dependencies-popover");
+    await expect(picker).toBeVisible();
+    await picker.getByPlaceholder(/Search tasks/).fill("Mobile unstarted edit");
+    await expect(
+      picker.getByTestId(`task-create-dependency-option-${predecessor.id}`),
+    ).toBeVisible();
+    await expect(picker.getByTestId(`task-create-dependency-option-${target.id}`)).toHaveCount(0);
+    await picker.getByTestId(`task-create-dependency-option-${predecessor.id}`).tap();
+    await expect(dependency).toContainText(predecessor.title);
+    await prCapture.screenshot("mobile-task-edit-options-dependencies", {
+      caption: "Phone task Edit exposes the saved priority and dependency options.",
+    });
+    await options.getByRole("button", { name: "Done", exact: true }).tap();
+
+    await dialog.getByTestId("submit-start-agent").tap();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await apiClient.getTask(target.id)).priority).toBe("high");
+    await expect
+      .poll(async () =>
+        (await apiClient.getTaskDependencies(target.id)).depends_on?.map((ref) => ref.id),
+      )
+      .toContain(predecessor.id);
   });
 });

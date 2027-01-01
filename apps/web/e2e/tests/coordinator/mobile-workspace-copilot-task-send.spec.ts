@@ -4,13 +4,12 @@
 import { test, expect, type SeedData } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { firstSessionId, waitForAgentMessage, waitForSessionDone } from "../../helpers/session";
-import { GITLAB_HOST, GITLAB_PROJECT, seedTaskWithLinkedGitLabMRs } from "../../helpers/gitlab";
+import { seedTaskWithLinkedGitLabMRs } from "../../helpers/gitlab";
 import { SessionPage } from "../../pages/session-page";
 import type { ApiClient } from "../../helpers/api-client";
 import type { Locator, Page, Route } from "@playwright/test";
 
 const COORDINATOR_READ = /\/coordinators\/[^/]+$/;
-const GITLAB_REPOSITORY_URL = `${GITLAB_HOST}/${GITLAB_PROJECT}.git`;
 
 async function seedIdleTask(
   apiClient: ApiClient,
@@ -77,63 +76,6 @@ async function centerHitsElement(locator: Locator): Promise<boolean> {
     const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
     return hit !== null && element.contains(hit);
   });
-}
-
-/** Turn the seeded local repository into the GitLab provider link the top bar renders. */
-async function markRepositoryAsGitLabLink(
-  page: Page,
-  workspaceId: string,
-  repositoryId: string,
-): Promise<void> {
-  await page.evaluate(
-    ({ workspaceId, repositoryId, remoteUrl, providerHost }) => {
-      const store = (
-        window as unknown as {
-          __KANDEV_E2E_STORE__?: {
-            getState(): {
-              repositories: {
-                itemsByWorkspaceId: Record<string, Array<Record<string, unknown>>>;
-              };
-            };
-            setState(value: unknown): void;
-          };
-        }
-      ).__KANDEV_E2E_STORE__;
-      if (!store) throw new Error("The E2E app store is unavailable");
-      const state = store.getState();
-      const repositories = state.repositories.itemsByWorkspaceId[workspaceId] ?? [];
-      let found = false;
-      const updatedRepositories = repositories.map((repository) => {
-        if (repository.id !== repositoryId) return repository;
-        found = true;
-        return {
-          ...repository,
-          source_type: "provider",
-          remote_url: remoteUrl,
-          provider: "gitlab",
-          provider_host: providerHost,
-          provider_owner: "platform",
-          provider_name: "kandev",
-        };
-      });
-      if (!found) throw new Error("The task repository is absent from the E2E app store");
-      store.setState({
-        repositories: {
-          ...state.repositories,
-          itemsByWorkspaceId: {
-            ...state.repositories.itemsByWorkspaceId,
-            [workspaceId]: updatedRepositories,
-          },
-        },
-      });
-    },
-    {
-      workspaceId,
-      repositoryId,
-      remoteUrl: GITLAB_REPOSITORY_URL,
-      providerHost: GITLAB_HOST,
-    },
-  );
 }
 
 type E2EStoreWindow = Window & {
@@ -314,12 +256,13 @@ test.describe("Mobile workspace copilot on a task page", () => {
     await expect(launcher).toBeFocused();
   });
 
-  test("keeps the identity controls tappable in a crowded 320px header", async ({
+  test("keeps the identity controls tappable in a crowded phone header", async ({
     testPage,
     apiClient,
     seedData,
   }) => {
     test.setTimeout(180_000);
+    const compactPhoneHeader = { width: 260, height: 800 };
     const widePhoneHeader = { width: 440, height: 800 };
     await testPage.setViewportSize({ width: 320, height: 800 });
     await apiClient.createCoordinator(seedData.workspaceId, {
@@ -333,7 +276,6 @@ test.describe("Mobile workspace copilot on a task page", () => {
     await testPage.goto(`/t/${taskId}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await markRepositoryAsGitLabLink(testPage, seedData.workspaceId, seedData.repositoryId);
     await session.waitForChatIdle({ timeout: 30_000 });
     await session.composerReady();
 
@@ -341,13 +283,14 @@ test.describe("Mobile workspace copilot on a task page", () => {
       .locator("header")
       .filter({ has: testPage.getByTestId("mobile-topbar-actions") });
     const identity = testPage.getByTestId("mobile-task-identity");
-    const repositoryLink = testPage.getByTestId("mobile-task-repository-link");
     const taskPicker = testPage.getByTestId("mobile-task-picker-trigger");
     const launcher = testPage.getByTestId("workspace-copilot-launcher");
     const menuTrigger = testPage.getByTestId("app-nav-trigger");
     const views = testPage.getByTestId("mobile-task-views-trigger");
-    await expect(repositoryLink).toBeVisible({ timeout: 15_000 });
     await expect(launcher).toBeVisible({ timeout: 15_000 });
+    await expect(header.getByTestId("mr-topbar-button")).toBeVisible();
+    await expect(header.getByTestId("port-forward-button")).toBeVisible();
+    await testPage.setViewportSize(compactPhoneHeader);
     await expect.poll(() => header.getAttribute("data-compact")).toBe("true");
 
     // The optional actions moved out of the header, so the identity controls
@@ -358,7 +301,6 @@ test.describe("Mobile workspace copilot on a task page", () => {
       .poll(() => identity.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
       .toBe(true);
     for (const [label, locator] of [
-      ["repository link", repositoryLink],
       ["task picker", taskPicker],
       ["copilot launcher", launcher],
       ["app navigation", menuTrigger],
@@ -375,15 +317,14 @@ test.describe("Mobile workspace copilot on a task page", () => {
     await expect.poll(() => header.getAttribute("data-compact")).toBeNull();
     await expect(header.getByTestId("mr-topbar-button")).toBeVisible();
     await expect(header.getByTestId("port-forward-button")).toBeVisible();
-    await testPage.setViewportSize({ width: 320, height: 800 });
+    await testPage.setViewportSize(compactPhoneHeader);
     await expect.poll(() => header.getAttribute("data-compact")).toBe("true");
 
-    // Every visible control receives its own tap. The task picker opens the
-    // existing task sheet; Copilot opens and closes its sheet.
     await taskPicker.tap();
-    await expect(testPage.getByRole("dialog", { name: "Tasks" })).toBeVisible();
+    const taskContext = testPage.getByTestId("mobile-task-context-drawer");
+    await expect(taskContext).toBeVisible();
     await testPage.keyboard.press("Escape");
-    await expect(testPage.getByRole("dialog", { name: "Tasks" })).toBeHidden();
+    await expect(taskContext).toBeHidden();
     await launcher.tap();
     const panel = testPage.getByTestId("workspace-copilot-panel");
     await expect(panel).toBeVisible();
@@ -425,7 +366,7 @@ test.describe("Mobile workspace copilot on a task page", () => {
     await expect(urlInput).toHaveValue(draftURL);
     await linkDialog.getByRole("button", { name: "Cancel" }).tap();
     await expect(linkDialog).toBeHidden();
-    await testPage.setViewportSize({ width: 320, height: 800 });
+    await testPage.setViewportSize(compactPhoneHeader);
     await expect.poll(() => header.getAttribute("data-compact")).toBe("true");
 
     await session.mobilePanels.tap();

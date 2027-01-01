@@ -256,7 +256,8 @@ test.describe("Create task mixed repository selection on mobile", () => {
       )
       .toContain(managedClone.id);
 
-    await testPage.reload();
+    // Starting the task opened it; return to the List to reopen the dialog.
+    await mobile.goto();
     await expect(mobile.mobileFab).toBeVisible();
     await mobile.mobileFab.tap();
     const reopenedDialog = testPage.getByTestId("create-task-dialog");

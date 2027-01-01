@@ -52,13 +52,33 @@ vi.mock("@/lib/api/domains/kanban-api", () => ({
   fetchWorkflowSnapshot: (...args: unknown[]) => mockFetchWorkflowSnapshot(...args),
 }));
 
-import { useCoordinatorTasks } from "./use-coordinator-tasks";
+import { taskRepositoryIds, useCoordinatorTasks } from "./use-coordinator-tasks";
 
 const WORKSPACE_ID = "workspace-1";
 
 beforeEach(() => {
   vi.clearAllMocks();
   mockState = baseState();
+});
+
+describe("taskRepositoryIds", () => {
+  it("prefers the repository list", () => {
+    expect(
+      taskRepositoryIds({
+        repositories: [{ repository_id: "a" }, { repository_id: "b" }],
+        repositoryId: "a",
+      }),
+    ).toEqual(["a", "b"]);
+  });
+
+  it("falls back to the primary repository id", () => {
+    expect(taskRepositoryIds({ repositoryId: "a" })).toEqual(["a"]);
+    expect(taskRepositoryIds({ repositories: [], repositoryId: "a" })).toEqual(["a"]);
+  });
+
+  it("is empty for a task with no repository", () => {
+    expect(taskRepositoryIds({})).toEqual([]);
+  });
 });
 
 describe("useCoordinatorTasks - active workspace (live cache)", () => {

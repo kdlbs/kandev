@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/journal"
+	"github.com/kandev/kandev/internal/agentctl/server/adapter"
 	agenttypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"go.uber.org/zap"
 )
 
@@ -47,7 +49,7 @@ func (m *Manager) refreshDeliveryPressure(ctx context.Context, j *journal.Journa
 	// A late event cannot cancel a successor that already owns the harness.
 	cancelTurn := capacity.Guarded && m.deliveryCanCancelLocked(submissionID)
 	if cancelTurn {
-		m.beginDeliveryCancellationLocked(submissionID)
+		m.beginDeliveryCancellationLocked(submissionID, lowDiskPressureDiagnostic(capacity))
 	}
 	state := m.deliveryHealth.State
 	m.deliveryActiveMu.Unlock()
@@ -175,13 +177,16 @@ func (m *Manager) deliveryEventsCommitted(events []journal.Event) {
 		}
 	}
 	for _, event := range events {
-		if !event.Terminal || event.SubmissionID == "" || event.SubmissionID != m.deliveryPressureCancelledID {
+		if !event.Terminal || event.SubmissionID == "" {
 			continue
 		}
-		m.deliveryPressureTerminalID = event.SubmissionID
-		m.deliveryCancellationFailed = false
-		if !m.deliveryHealth.CancellationPending {
-			m.deliveryHealth.State = "interrupted"
+		delete(m.deliveryPressureCauses, event.SubmissionID)
+		if event.SubmissionID == m.deliveryPressureCancelledID {
+			m.deliveryPressureTerminalID = event.SubmissionID
+			m.deliveryCancellationFailed = false
+			if !m.deliveryHealth.CancellationPending {
+				m.deliveryHealth.State = "interrupted"
+			}
 		}
 	}
 	if m.deliveryHealth.State == deliveryStorageError {
@@ -196,7 +201,7 @@ func (m *Manager) waitForDeliveryCapacity(ctx context.Context, j *journal.Journa
 		return writeErr
 	case errors.Is(writeErr, syscall.ENOSPC), errors.Is(writeErr, syscall.EDQUOT):
 		m.recordDeliveryStorageFailure(writeErr)
-		m.cancelDeliveryAfterStorageFailure(submissionID)
+		m.cancelDeliveryAfterStorageFailure(submissionID, streams.DeliveryStorageDiagnosticFromError(writeErr))
 	case errors.Is(writeErr, journal.ErrStreamFull), errors.Is(writeErr, journal.ErrJournalFull):
 	default:
 		return writeErr
@@ -232,11 +237,14 @@ func deliveryBatchSubmission(events []journal.Event) string {
 	return events[0].SubmissionID
 }
 
-func (m *Manager) cancelDeliveryAfterStorageFailure(submissionID string) {
+func (m *Manager) cancelDeliveryAfterStorageFailure(
+	submissionID string,
+	cause *streams.DeliveryStorageDiagnostic,
+) {
 	m.deliveryActiveMu.Lock()
 	cancelTurn := m.deliveryCanCancelLocked(submissionID)
 	if cancelTurn {
-		m.beginDeliveryCancellationLocked(submissionID)
+		m.beginDeliveryCancellationLocked(submissionID, cause)
 	}
 	m.deliveryActiveMu.Unlock()
 	if cancelTurn {
@@ -245,14 +253,46 @@ func (m *Manager) cancelDeliveryAfterStorageFailure(submissionID string) {
 }
 
 func (m *Manager) deliveryCanCancelLocked(submissionID string) bool {
-	return submissionID != "" && m.deliveryActiveID == submissionID && !m.deliveryHealth.CancellationPending && m.deliveryPressureCancelledID != submissionID
+	return submissionID != "" && m.deliveryActiveID == submissionID &&
+		m.deliveryUserCancelledID != submissionID && !m.deliveryHealth.CancellationPending &&
+		m.deliveryPressureCancelledID != submissionID
 }
 
-func (m *Manager) beginDeliveryCancellationLocked(submissionID string) {
+func (m *Manager) beginDeliveryCancellationLocked(submissionID string, cause *streams.DeliveryStorageDiagnostic) {
 	m.deliveryBlocked = true
 	m.deliveryPressureCancelledID = submissionID
+	if cause != nil {
+		if m.deliveryPressureCauses == nil {
+			m.deliveryPressureCauses = make(map[string]*streams.DeliveryStorageDiagnostic)
+		}
+		m.deliveryPressureCauses[submissionID] = cause
+	}
 	m.deliveryHealth.CancellationPending = true
 	m.deliveryHealth.State = "cancelling"
+}
+
+func lowDiskPressureDiagnostic(capacity journal.Capacity) *streams.DeliveryStorageDiagnostic {
+	if !capacity.DiskCapacityKnown || !capacity.DiskGuarded {
+		return nil
+	}
+	storageErr := journal.NewStorageError(
+		journal.StorageReasonDiskSpaceLow,
+		journal.ErrJournalFull,
+		journal.WithDiskMeasurements(capacity.DiskAvailableBytes, -1),
+	)
+	return streams.NewDeliveryStorageDiagnostic(storageErr)
+}
+
+func (m *Manager) attachDeliveryPressureStorage(update adapter.AgentEvent) adapter.AgentEvent {
+	if update.Storage != nil || update.DeliverySubmissionID == "" {
+		return update
+	}
+	m.deliveryActiveMu.RLock()
+	if m.deliveryUserCancelledID != update.DeliverySubmissionID {
+		update.Storage = m.deliveryPressureCauses[update.DeliverySubmissionID]
+	}
+	m.deliveryActiveMu.RUnlock()
+	return update
 }
 
 func (m *Manager) applyDeliveryCapacityLocked(capacity journal.Capacity) {

@@ -23,6 +23,7 @@ func (e *Engine) requireCurrentFailureRoute(
 	// A waiting route has no selected candidate to compare.
 	if state.Generation != generation ||
 		(state.ExecutionProfileID != "" && state.ExecutionProfileID != candidateID) {
+		RecordStaleRouteEvent(e.logger, sessionID, "failure", generation)
 		return ErrStaleGeneration
 	}
 	return nil

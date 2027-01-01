@@ -13,7 +13,7 @@ async function waitForWorkspace(testPage: Page, session: SessionPage): Promise<v
   } catch (error) {
     // Workspace setup can fail before the mock agent becomes interactive. Use
     // the same recovery path available to a user, then keep the test bounded.
-    const freshButton = session.recoveryFreshButton();
+    const freshButton = await session.recoveryAction("recovery-fresh-button");
     try {
       await expect(freshButton).toBeVisible({ timeout: 2_000 });
     } catch {

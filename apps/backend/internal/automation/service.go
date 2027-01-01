@@ -708,10 +708,13 @@ func (s *Service) createAutomation(ctx context.Context, req *CreateAutomationReq
 	if err := s.validateEnabledCredentials(credentialCtx, a, repositoryIDs); err != nil {
 		return nil, err
 	}
+	changed := true
 	if ownerInstallationID != "" {
-		if _, err := s.store.CreateManagedSchedule(ctx, a, req.Triggers, operationID, payloadDigest); err != nil {
+		replayed, err := s.store.CreateManagedSchedule(ctx, a, req.Triggers, operationID, payloadDigest)
+		if err != nil {
 			return nil, fmt.Errorf("create managed schedule: %w", err)
 		}
+		changed = !replayed
 	} else {
 		if err := s.store.CreateAutomationWithCredentialChoices(ctx, a, credentialChoices); err != nil {
 			return nil, fmt.Errorf("create automation: %w", err)
@@ -726,6 +729,9 @@ func (s *Service) createAutomation(ctx context.Context, req *CreateAutomationReq
 	}
 	if len(pluginTools) > 0 {
 		s.notifyPluginToolCatalogChanged()
+	}
+	if changed {
+		s.publishAutomationChanged(ctx, a.WorkspaceID, a.ID)
 	}
 
 	return s.GetAutomation(ctx, a.ID)
@@ -994,6 +1000,7 @@ func (s *Service) UpdateAutomation(ctx context.Context, id string, req *UpdateAu
 		if err != nil {
 			return nil, err
 		}
+		s.publishAutomationChanged(ctx, existing.WorkspaceID, id)
 		notifySelectionChanged()
 		if err := s.cancelAutomationWebhookReceipts(ctx, id); err != nil {
 			return nil, err
@@ -1010,6 +1017,7 @@ func (s *Service) UpdateAutomation(ctx context.Context, id string, req *UpdateAu
 	if err != nil {
 		return nil, err
 	}
+	s.publishAutomationChanged(ctx, existing.WorkspaceID, id)
 	notifySelectionChanged()
 	return s.projectCredentialChoices(ctx, saved)
 }
@@ -1095,29 +1103,35 @@ func (s *Service) DeleteAutomation(ctx context.Context, id string) error {
 	if err := s.authorizeAutomation(ctx, id); err != nil {
 		return err
 	}
+	workspaceID := s.automationWorkspaceForChange(ctx, id)
 	disabled := false
 	unlock := s.automationRunLock(id)
 	defer unlock()
 	if err := s.store.UpdateAutomation(ctx, id, &UpdateAutomationRequest{Enabled: &disabled}); err != nil {
 		return err
 	}
+	failAfterDisable := func(err error) error {
+		s.publishAutomationChanged(ctx, workspaceID, id)
+		return err
+	}
 
 	cleanupTaskIDs, err := s.hiddenAutomationTaskIDs(ctx, id)
 	if err != nil {
-		return err
+		return failAfterDisable(err)
 	}
 	if err := s.stopOpenAutomationRuns(ctx, id); err != nil {
-		return err
+		return failAfterDisable(err)
 	}
 	if err := s.CancelAutomationRetries(ctx, id); err != nil {
-		return err
+		return failAfterDisable(err)
 	}
 	if err := s.store.enqueueWebhookSecrets(ctx, "automation_id", id); err != nil {
-		return err
+		return failAfterDisable(err)
 	}
 	if _, err := s.store.DeleteAutomationWithCleanup(ctx, id, cleanupTaskIDs); err != nil {
-		return err
+		return failAfterDisable(err)
 	}
+	s.publishAutomationChanged(ctx, workspaceID, id)
 	_ = s.ReconcileCleanupJobs(ctx)
 	return nil
 }
@@ -1536,7 +1550,11 @@ func (s *Service) EnableAutomation(ctx context.Context, id string) error {
 	if err := s.validateEnabledCredentials(credentialCtx, &candidate, repositoryIDs(a.Repositories)); err != nil {
 		return err
 	}
-	return s.store.UpdateAutomation(ctx, id, &UpdateAutomationRequest{Enabled: &enabled})
+	if err := s.store.UpdateAutomation(ctx, id, &UpdateAutomationRequest{Enabled: &enabled}); err != nil {
+		return err
+	}
+	s.publishAutomationChanged(ctx, a.WorkspaceID, id)
+	return nil
 }
 
 // DisableAutomation sets enabled = false, stops bound turns, and fences
@@ -1545,6 +1563,7 @@ func (s *Service) DisableAutomation(ctx context.Context, id string) error {
 	if err := s.authorizeAutomation(ctx, id); err != nil {
 		return err
 	}
+	workspaceID := s.automationWorkspaceForChange(ctx, id)
 	unlock := s.automationRunLock(id)
 	defer unlock()
 	enabled := false
@@ -1554,6 +1573,7 @@ func (s *Service) DisableAutomation(ctx context.Context, id string) error {
 	if err := s.store.UpdateAutomation(ctx, id, &UpdateAutomationRequest{Enabled: &enabled}); err != nil {
 		return err
 	}
+	s.publishAutomationChanged(ctx, workspaceID, id)
 	if err := s.stopOpenAutomationRuns(ctx, id); err != nil {
 		return err
 	}
@@ -1682,6 +1702,7 @@ func (s *Service) AddTrigger(ctx context.Context, req *AddTriggerRequest) (*Auto
 	if err := s.store.CreateTrigger(ctx, t); err != nil {
 		return nil, err
 	}
+	s.publishAutomationChanged(ctx, a.WorkspaceID, req.AutomationID)
 	return t, nil
 }
 
@@ -1742,7 +1763,11 @@ func (s *Service) UpdateTrigger(ctx context.Context, id string, req *UpdateTrigg
 			return err
 		}
 	}
-	return s.store.UpdateTrigger(ctx, id, req)
+	if err := s.store.UpdateTrigger(ctx, id, req); err != nil {
+		return err
+	}
+	s.publishAutomationChanged(ctx, a.WorkspaceID, existing.AutomationID)
+	return nil
 }
 
 func (s *Service) validateCredentialTriggerUpdate(
@@ -1825,7 +1850,11 @@ func (s *Service) DeleteTrigger(ctx context.Context, id string) error {
 	if err := s.cancelTriggerWebhookReceipts(ctx, id, "condition deleted"); err != nil {
 		return err
 	}
-	return s.store.DeleteTrigger(ctx, id)
+	if err := s.store.DeleteTrigger(ctx, id); err != nil {
+		return err
+	}
+	s.publishAutomationChanged(ctx, a.WorkspaceID, t.AutomationID)
+	return nil
 }
 
 // authorizeTrigger resolves a trigger's automation and authorizes its
@@ -2230,7 +2259,12 @@ func (s *Service) DeleteRun(ctx context.Context, runID string) error {
 	if err := s.deleteRunTaskIfUnreferenced(ctx, run); err != nil {
 		return err
 	}
-	return s.store.DeleteRun(ctx, runID)
+	workspaceID := s.automationWorkspaceForChange(ctx, run.AutomationID)
+	if err := s.store.DeleteRun(ctx, runID); err != nil {
+		return err
+	}
+	s.publishAutomationChanged(ctx, workspaceID, run.AutomationID)
+	return nil
 }
 
 func (s *Service) deleteRunTaskIfUnreferenced(ctx context.Context, run *AutomationRun) error {
@@ -2297,6 +2331,7 @@ func (s *Service) DeleteAllRuns(ctx context.Context, automationID string) error 
 	if err := s.authorizeAutomation(ctx, automationID); err != nil {
 		return err
 	}
+	workspaceID := s.automationWorkspaceForChange(ctx, automationID)
 	unlock := s.automationRunLock(automationID)
 	defer unlock()
 	if err := s.store.CheckProtectedRunCreators(ctx, automationID); err != nil {
@@ -2350,7 +2385,11 @@ func (s *Service) DeleteAllRuns(ctx context.Context, automationID string) error 
 				zap.String("task_id", taskID))
 		}
 	}
-	return s.store.ClearContinuationAndDeleteAllRuns(ctx, automationID)
+	if err := s.store.ClearContinuationAndDeleteAllRuns(ctx, automationID); err != nil {
+		return err
+	}
+	s.publishAutomationChanged(ctx, workspaceID, automationID)
+	return nil
 }
 
 // --- Trigger firing ---

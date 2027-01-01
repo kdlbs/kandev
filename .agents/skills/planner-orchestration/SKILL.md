@@ -74,6 +74,10 @@ for subagents, a compact work packet. They must include requirement IDs,
 system-design references, scope, dependencies, owned files, acceptance,
 verification, and risks. They must not name an agent role or model tier.
 
+When handing work to another agent or session, link the work orders instead of
+restating them. Add only authorization, limits and facts they do not contain.
+Do not ask it to read the root `AGENTS.md`, which its harness already loads.
+
 ## User-Authorized Subagents
 
 Plans may label dependency waves and parallel-safe candidates. That is planning
@@ -181,7 +185,7 @@ example for each viewport. Omit review only for nonvisual scenarios.
 Before pausing put one fenced JSON object under Resume with nonempty text
 fields `progress`, `files`, `evidence`, `remaining`, `next` and set
 `pause_reason` in frontmatter. On resume recheck evidence and authority.
-Record lowercase SHA-256 hex for every evidence and capture path in the latest passing result. Use repo-relative files or private files under `~/.cache/kdev-control/runs/`.
+Record lowercase SHA-256 hex for every evidence and capture path in the latest passing result. Use repo-relative files or private files under the [temporary files folder](../../../TOOLING-GUIDANCE.md#temporary-files).
 Treat missing, expired or unreviewed captures and uncertain impact as gaps.
 For approved Review evidence follow [report-aware closure](../../../docs/specs/guide/plans-and-work-orders.md#report-aware-closure).
 Keep the approved report outside the checkout. Preserve the reviewed attempts.

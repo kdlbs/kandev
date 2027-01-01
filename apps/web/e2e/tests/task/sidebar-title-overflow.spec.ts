@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import type { Locator } from "@playwright/test";
 import { SessionPage } from "../../pages/session-page";
@@ -134,7 +135,7 @@ test("sidebar title fades overflow and preserves hover disclosure across row sta
   await expect(session.sidebar).toBeHidden();
   const mobilePickerTrigger = testPage.getByTestId("mobile-task-picker-trigger");
   await expect(mobilePickerTrigger).toBeVisible();
-  await mobilePickerTrigger.click();
+  await openPhoneTaskSwitcher(testPage, "click");
   const picker = testPage.getByRole("dialog", { name: "Tasks" });
   const pickerTitle = titleElement(taskRow(picker, activeTask.id));
   await expect(pickerTitle).toBeVisible();
@@ -186,7 +187,7 @@ test("keeps the title fade narrow when little title width is available", async (
   await session.waitForLoad();
   const mobilePickerTrigger = testPage.getByTestId("mobile-task-picker-trigger");
   await expect(mobilePickerTrigger).toBeVisible();
-  await mobilePickerTrigger.click();
+  await openPhoneTaskSwitcher(testPage, "click");
   const picker = testPage.getByRole("dialog", { name: "Tasks" });
   const title = titleElement(taskRow(picker, task.id));
   await expect(title).toBeVisible();

@@ -86,8 +86,10 @@ func (h *Handlers) updateSSOPolicy(c *gin.Context) {
 }
 
 type ssoControlActionRequest struct {
-	Password string `json:"password"`
-	Revision int64  `json:"revision,omitempty"`
+	Password          string `json:"password"`
+	Revision          int64  `json:"revision,omitempty"`
+	CoverageSHA256    string `json:"coverage_sha256,omitempty"`
+	CoverageConfirmed bool   `json:"coverage_confirmed,omitempty"`
 }
 
 func (h *Handlers) ssoControlLinks(c *gin.Context) {
@@ -271,8 +273,10 @@ func (h *Handlers) reapproveSSOBinding(c *gin.Context) {
 	if !ok {
 		return
 	}
-	updated, err := h.svc.ReapproveSSOBinding(c.Request.Context(), identity, req.Password,
-		c.Param("binding"), req.Revision)
+	updated, err := h.svc.ReapproveSSOBindingConfirmed(c.Request.Context(), identity, req.Password,
+		c.Param("binding"), req.Revision, auth.SSOCoverageConfirmation{
+			CoverageSHA256: req.CoverageSHA256, CoverageConfirmed: req.CoverageConfirmed,
+		})
 	if err != nil {
 		h.writeSSOControlError(c, err)
 		return

@@ -12,7 +12,7 @@ owners:
 
 Coordinating tasks receive interleaved messages from agent sub-tasks. Auto-merge
 combines compatible adjacent messages and additionally folds an agent message
-into its sender task's latest pending entry across intervening ordinary rows.
+into its sender session's latest pending entry across intervening ordinary rows.
 Sorted folding is included in Auto-merge, which defaults ON. There is no
 separate Auto-sort-merge setting, session override, switch, or status policy.
 Turning a session's Auto-merge from OFF to ON immediately compacts its pending
@@ -26,10 +26,13 @@ the owner of the session interaction and its cross-surface outcomes.
 
 - **Sender task:** The task identified by an agent entry's non-empty
   `sender_task_id`. Parent, sibling, and sub-task senders use the same rules.
+- **Sender session:** The sender task together with the entry's `sender_session_id`.
+  Sessions of one task are different senders. Entries of one task without a session
+  ID share one sender.
 - **Effective Auto-merge:** The explicit session override when present;
   otherwise the current install-wide Auto-merge value.
 - **Same-sender target:** The latest entry above the source with the same agent
-  sender task, including hidden persisted rows, with no barrier between them.
+  sender session, including hidden persisted rows, with no barrier between them.
   An incompatible or edited latest target never permits choosing an older one.
 - **Barrier:** A reserved/in-flight or durable lifecycle, plan-comment, or
   managed-input entry, or a workflow, server, or task-move entry.
@@ -68,7 +71,8 @@ while retaining the order of messages that cannot merge.
   admitted agent message with a sender task shall fold into its compatible
   same-sender target. The target shall retain its ID and FIFO position, append
   source content and additive context, and keep the later queued time. Given
-  A1, B1, A2, a compatible new B2 shall yield A1, B1+B2, A2.
+  A1, B1, A2, a compatible new B2 shall yield A1, B1+B2, A2. The same result
+  shall apply when A and B are two sessions of one sender task.
 - **AC-UI-MESSAGE-QUEUE-AUTO-SORT-MERGE-001.7:** If the latest same-sender target
   is absent, incompatible, or edited, the source shall not choose an older
   same-sender target. Compatible ordinary adjacent folding shall remain the

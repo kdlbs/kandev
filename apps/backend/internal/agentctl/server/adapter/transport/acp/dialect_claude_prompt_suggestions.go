@@ -18,19 +18,10 @@ const claudePromptSuggestionType = "prompt_suggestion"
 // release advertises it; it is a Kandev opt-in contract, not standard ACP.
 const claudePromptSuggestionFeatureKey = "promptSuggestions"
 
-// Verified compatibility evidence for the exact official bridges Kandev
-// supports. Each pair identifies an implementation whose options and
-// raw-notification contract was inspected; it is a compatibility assertion,
-// not attestation.
-const (
-	verifiedClaudeSuggestionBridgeName    = "@agentclientprotocol/claude-agent-acp"
-	verifiedClaudeSuggestionBridgeVersion = "0.81.2"
-)
-
-var verifiedClaudeSuggestionBridgeVersions = map[string]struct{}{
-	"0.81.2":  {},
-	"0.100.0": {},
-}
+// verifiedClaudeSuggestionBridgeName is the official bridge package whose
+// options and raw-notification contract was inspected. It is a compatibility
+// assertion, not attestation.
+const verifiedClaudeSuggestionBridgeName = "@agentclientprotocol/claude-agent-acp"
 
 // claudePromptSuggestionEvidence is the bounded debug reason for the support
 // decision. It is never sent to consumers.
@@ -50,9 +41,9 @@ const (
 // A literal `_meta.claudeCode.promptSuggestions` declaration wins. Literal true
 // asserts the options/raw-notification contract; literal false or a malformed
 // present value denies support without a compatibility fallback. Only when the
-// declaration is absent does the verified pinned bridge tuple qualify.
+// declaration is absent does the official bridge qualify, at any release.
 func claudePromptSuggestionSupport(
-	agentName, agentVersion string,
+	agentName string,
 	capabilities acp.AgentCapabilities,
 ) (bool, claudePromptSuggestionEvidence) {
 	claudeCode := claudeCodeMeta(capabilities.Meta)
@@ -65,21 +56,17 @@ func claudePromptSuggestionSupport(
 			return true, claudeSuggestionEvidenceExplicit
 		}
 	}
-	if verifiedClaudeSuggestionBridge(agentName, agentVersion, claudeCode) {
+	if verifiedClaudeSuggestionBridge(agentName, claudeCode) {
 		return true, claudeSuggestionEvidenceVerifiedLegacy
 	}
 	return false, claudeSuggestionEvidenceUnsupported
 }
 
-// verifiedClaudeSuggestionBridge matches the exact inspected official bridge
-// identity/version and its observed well-formed metadata shape. Queueing remains
-// an independent contract, so its advertisement supplies no suggestion
-// authority outside this tuple.
-func verifiedClaudeSuggestionBridge(agentName, agentVersion string, claudeCode map[string]any) bool {
+// verifiedClaudeSuggestionBridge matches the official bridge identity and its
+// observed well-formed metadata shape. Queueing remains an independent contract,
+// so its advertisement supplies no suggestion authority for another identity.
+func verifiedClaudeSuggestionBridge(agentName string, claudeCode map[string]any) bool {
 	if agentName != verifiedClaudeSuggestionBridgeName {
-		return false
-	}
-	if _, ok := verifiedClaudeSuggestionBridgeVersions[agentVersion]; !ok {
 		return false
 	}
 	if claudeCode == nil {

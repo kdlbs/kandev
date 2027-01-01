@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { StateProvider } from "@/components/state-provider";
 import type { SessionRecoveryActions } from "@/hooks/domains/session/use-session-recovery-actions";
@@ -53,15 +53,13 @@ it.each([
   context.state = state;
   context.sessionId = "session";
   expect(showCard().getAttribute("data-recovering")).toBe(String(recovering));
-  expect(screen.getByTestId("recovery-resume-button").getAttribute("aria-label")).toBe(
-    "Resume session",
-  );
   if (state === "resuming")
     expect(document.querySelector('[role="status"]')?.textContent).toBe("Resuming session");
   if (state === "checking") {
     expect(document.querySelector('[role="status"]')?.textContent).toBe("Checking session...");
     expect(screen.getByTestId("recovery-fresh-button")).toHaveProperty("disabled", true);
-    expect(screen.getByTestId("recovery-resume-button").textContent).toBe("Resume session");
+    fireEvent.pointerDown(screen.getByTestId("recovery-notice-more-actions"), { button: 0 });
+    expect(screen.getByTestId("recovery-resume-button").textContent).toBe("Resume");
   }
 });
 it("shows manual recovery progress while the automatic status check is pending", () => {

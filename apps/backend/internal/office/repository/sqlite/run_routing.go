@@ -414,17 +414,31 @@ func (r *Repository) BumpRouteCycleBaseline(ctx context.Context, runID string) e
 func (r *Repository) RequeueRunForNextCandidate(
 	ctx context.Context, runID string,
 ) error {
-	_, err := r.db.ExecContext(ctx, r.db.Rebind(`
+	_, err := r.RequeueClaimedRunForNextCandidate(ctx, runID)
+	return err
+}
+
+// RequeueClaimedRunForNextCandidate atomically requeues a still-claimed run
+// for another candidate. It reports false when another writer already moved
+// the run off claimed, so a stale failure cannot resurrect a cancelled run.
+func (r *Repository) RequeueClaimedRunForNextCandidate(
+	ctx context.Context, runID string,
+) (bool, error) {
+	res, err := r.db.ExecContext(ctx, r.db.Rebind(`
 		UPDATE runs
 		SET status = 'queued', session_id = '',
 		    claimed_at = NULL, finished_at = NULL,
 		    priority_class = CASE WHEN priority_class = ? THEN priority_class ELSE ? END
-		WHERE id = ?
+		WHERE id = ? AND status = 'claimed'
 	`), runsmodels.PriorityClassHuman, runsmodels.PriorityClassRecovery, runID)
 	if err != nil {
-		return fmt.Errorf("run_routing: requeue: %w", err)
+		return false, fmt.Errorf("run_routing: requeue: %w", err)
 	}
-	return nil
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("run_routing: requeue rows: %w", err)
+	}
+	return rows > 0, nil
 }
 
 // ListPendingProviderCapacityRuns returns runs parked under

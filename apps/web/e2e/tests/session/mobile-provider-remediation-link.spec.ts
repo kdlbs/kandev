@@ -4,6 +4,7 @@ import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { SessionPage } from "../../pages/session-page";
+import { openRecoveryTechnicalDetails } from "../../helpers/recovery-notice";
 
 const REMEDIATION_URL = "https://opencode.ai/workspace/wrk_01KQM7K5CYT715264YKKFB17ZY/go";
 
@@ -75,7 +76,7 @@ test("keeps the OpenCode recovery link touch-safe on mobile", async ({
   await expect(recovery).not.toContainText("opencode.ai");
   await expect(recovery).not.toContainText("wrk_");
   const technicalOutput = recovery.locator("details").locator("pre");
-  await recovery.getByText("Technical details", { exact: true }).tap();
+  await openRecoveryTechnicalDetails(testPage, recovery);
   await expect(technicalOutput).toBeVisible();
   await expect(technicalOutput).not.toContainText("https://opencode.ai");
   await expect(technicalOutput).not.toContainText("wrk_");

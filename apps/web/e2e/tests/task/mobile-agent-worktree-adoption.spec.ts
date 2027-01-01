@@ -1,3 +1,6 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import path from "node:path";
 import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { expect, test } from "../../fixtures/test-base";
 import {
@@ -8,6 +11,7 @@ import {
   waitForAgentWorktreeStatus,
 } from "../../helpers/agent-worktree-adoption";
 import { watchWs } from "../../helpers/causal-waits";
+import { makeGitEnv } from "../../helpers/git-helper";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 
@@ -22,7 +26,15 @@ test.describe("Mobile agent worktree adoption", () => {
     testPage,
     apiClient,
     seedData,
+    backend,
   }) => {
+    const cwd = mkdtempSync(path.join(backend.tmpDir, "mobile-adoption-"));
+    const env = makeGitEnv(backend.tmpDir);
+    execFileSync("git", ["init", "-b", "main"], { cwd, env });
+    execFileSync("git", ["commit", "--allow-empty", "-m", "init"], { cwd, env });
+    const repository = await apiClient.createRepository(seedData.workspaceId, cwd, "main", {
+      pull_before_worktree: false,
+    });
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
       "Mobile agent worktree adoption",
@@ -31,7 +43,7 @@ test.describe("Mobile agent worktree adoption", () => {
         description: agentWorktreePrompt(true),
         workflow_id: seedData.workflowId,
         workflow_step_id: seedData.startStepId,
-        repositories: [{ repository_id: seedData.repositoryId, base_branch: "main" }],
+        repositories: [{ repository_id: repository.id, base_branch: "main" }],
         executor_profile_id: seedData.worktreeExecutorProfileId,
       },
     );

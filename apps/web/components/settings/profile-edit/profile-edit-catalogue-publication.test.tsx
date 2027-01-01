@@ -135,6 +135,6 @@ describe("normal profile catalogue publication", () => {
     expect(screen.getByRole("button", { name: "Delete Profile" }).hasAttribute("disabled")).toBe(
       false,
     );
-    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(INITIAL_NAME);
+    expect(fixture.store.getState().executors.items[0].profiles?.[0].name).toBe(INITIAL_NAME);
   });
 });

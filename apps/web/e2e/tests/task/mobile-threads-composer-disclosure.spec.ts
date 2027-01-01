@@ -4,6 +4,7 @@ import { holdCancellationSettlement } from "../../helpers/cancellation-observati
 import { assertNoHorizontalOverflow } from "../../helpers/session-stream-overload";
 import { seedSecondaryClarificationTask } from "../../helpers/clarification";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import { watchWs } from "../../helpers/causal-waits";
 import {
   answerLongThreadQuestion,
   expectThreadQuestionSubmitted,
@@ -216,7 +217,12 @@ test("uses the Threads footer as the sole scroll owner when a short phone exhaus
     await testPage.setViewportSize({ width: 393, height: 320 });
     const { task } = await seedLongThreadQuestion(apiClient, seedData);
     await seedThreadPresentation(apiClient, { layout: "grid", autoHideComposer: true });
+    // The clarification renders only after the thread's history response lands.
+    const messagesLoaded = watchWs(testPage).waitForResponse("message.list", {
+      requestWhere: (payload) => payload.session_id === task.session_id,
+    });
     await testPage.goto(`/threads?taskId=${task.id}`);
+    await messagesLoaded;
 
     const tile = testPage.getByTestId(`thread-column-${task.id}`);
     const question = tile.getByTestId("clarification-overlay-container");

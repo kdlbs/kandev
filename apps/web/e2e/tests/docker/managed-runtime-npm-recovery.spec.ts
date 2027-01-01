@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { test, expect } from "../../fixtures/docker-test-base";
 import { randomUUID } from "node:crypto";
-import { dockerFileContent, dockerPathExists } from "../../helpers/docker";
+import { dockerExec, dockerFileContent, dockerPathExists } from "../../helpers/docker";
 import { waitForLatestSessionDone, waitForSessionState } from "../../helpers/session";
 import {
   MANAGED_RUNTIME_CACHE_ROOT,
@@ -54,6 +54,7 @@ test.describe("managed npm review fixes: Docker executor - managed npm runtime r
       const { profile, packageSpec } = await prepareManagedRuntimeProfile(apiClient, backend, {
         startupMode: "transient",
         launchId,
+        executorProfileId: seedData.dockerExecutorProfileId,
         cliFlags: ["--dangerously-skip-permissions"],
       });
       profileId = profile.id;
@@ -102,6 +103,88 @@ test.describe("managed npm review fixes: Docker executor - managed npm runtime r
       await restoreE2EAgentRegistry(backend);
     }
   });
+
+  test("retries a failed first start in the same container", async ({
+    apiClient,
+    backend,
+    seedData,
+    testPage,
+  }) => {
+    test.setTimeout(300_000);
+    let profileId = "";
+    try {
+      const launchId = randomUUID();
+      const { profile } = await prepareManagedRuntimeProfile(apiClient, backend, {
+        startupMode: "permanent-once",
+        launchId,
+        executorProfileId: seedData.dockerExecutorProfileId,
+        cliFlags: ["--dangerously-skip-permissions"],
+      });
+      profileId = profile.id;
+      const task = await apiClient.createTaskWithAgent(
+        seedData.workspaceId,
+        "Docker retry after failed first start",
+        profile.id,
+        {
+          description: "/e2e:simple-message",
+          workflow_id: seedData.workflowId,
+          workflow_step_id: seedData.startStepId,
+          repository_ids: [seedData.repositoryId],
+          executor_profile_id: seedData.dockerExecutorProfileId,
+        },
+      );
+      if (!task.session_id) throw new Error("managed runtime task did not return a session ID");
+      await waitForSessionState(apiClient, {
+        taskId: task.id,
+        sessionId: task.session_id,
+        expectedState: "WAITING_FOR_INPUT",
+        message: "Wait for the first Docker agent start to fail",
+        timeout: 120_000,
+      });
+
+      await testPage.goto(`/t/${task.id}`);
+      const session = new SessionPage(testPage);
+      await session.waitForLoad();
+      const retry = session.activeChat().getByTestId("managed-runtime-npm-retry-button");
+      await expect(retry).toBeVisible({ timeout: 45_000 });
+
+      const containerID = (await apiClient.getTaskEnvironment(task.id))?.container_id;
+      if (!containerID) throw new Error("the failed start did not record a container");
+      const attemptFile = managedRuntimeStartupAttemptFile(launchId);
+      expect(dockerFileContent(containerID, attemptFile).trim()).toBe("1");
+      const sentinelPath = `/workspace/unpublished-${launchId}`;
+      expect(
+        dockerExec(containerID, "sh", "-c", `printf preserved > '${sentinelPath}'`).status,
+      ).toBe(0);
+
+      await retry.click();
+      await expect
+        .poll(() => dockerFileContent(containerID, attemptFile).trim(), {
+          timeout: 90_000,
+          message: "Wait for Retry runtime to start the agent in the original container",
+        })
+        .toBe("2");
+      await waitForSessionState(apiClient, {
+        taskId: task.id,
+        sessionId: task.session_id,
+        expectedState: "WAITING_FOR_INPUT",
+        message: "Wait for the retried agent to accept input",
+        timeout: 60_000,
+      });
+      await expect(retry).toHaveCount(0);
+      await session.sendMessage("/e2e:simple-message");
+      await session.expectChatResponseVisible("simple mock response", 0);
+
+      expect((await apiClient.getTaskEnvironment(task.id))?.container_id).toBe(containerID);
+      expect(dockerFileContent(containerID, sentinelPath)).toBe("preserved");
+      expect(dockerFileContent(containerID, attemptFile).trim()).toBe("2");
+      const { sessions } = await apiClient.listTaskSessions(task.id);
+      expect(sessions.map((candidate) => candidate.id)).toEqual([task.session_id]);
+    } finally {
+      if (profileId) await apiClient.deleteAgentProfile(profileId, true).catch(() => undefined);
+      await restoreE2EAgentRegistry(backend);
+    }
+  });
 });
 
 test("managed npm review fixes: privately prepares the exact runtime on the execution host after a missing manifest", async ({
@@ -122,6 +205,7 @@ test("managed npm review fixes: privately prepares the exact runtime on the exec
   const launchId = randomUUID();
   const fixture = await prepareIncompleteManagedRuntimeProfile(apiClient, backend, {
     launchId,
+    executorProfileId: seedData.dockerExecutorProfileId,
     registryHost: gateway,
     cliFlags: ["--dangerously-skip-permissions"],
   });
@@ -192,6 +276,7 @@ test("managed npm review fixes: reusable verified cache repair keeps the publish
   const launchId = randomUUID();
   const fixture = await prepareIncompleteManagedRuntimeProfile(apiClient, backend, {
     launchId,
+    executorProfileId: seedData.dockerExecutorProfileId,
     registryHost: gateway,
     cliFlags: ["--dangerously-skip-permissions"],
   });

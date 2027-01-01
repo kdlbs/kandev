@@ -270,7 +270,10 @@ function mergeCancellationProjection(
 function mergeParkedProjection(
   existing: TaskSession,
   incoming: TaskSession,
-): Pick<TaskSession, "parked_on_background_work" | "revision" | "parked_epoch"> {
+): Pick<
+  TaskSession,
+  "command_wait" | "parked_on_background_work" | "parked_on_process" | "revision" | "parked_epoch"
+> {
   const incomingEpoch = incoming.parked_epoch;
   const existingEpoch = existing.parked_epoch;
   const incomingRevision = incoming.revision;
@@ -284,8 +287,15 @@ function mergeParkedProjection(
       incomingEpoch > existingEpoch ||
       (incomingEpoch === existingEpoch && incomingRevision >= existingRevision));
 
-  if (incomingIsCurrent) {
+  const bothUnversioned =
+    incomingEpoch === undefined &&
+    incomingRevision === undefined &&
+    existingEpoch === undefined &&
+    existingRevision === undefined;
+
+  if (incomingIsCurrent || bothUnversioned) {
     return {
+      ...parkedDetails(existing, incoming),
       parked_on_background_work:
         incoming.parked_on_background_work ?? existing.parked_on_background_work,
       revision: incomingRevision,
@@ -293,21 +303,9 @@ function mergeParkedProjection(
     };
   }
 
-  if (
-    incomingEpoch === undefined &&
-    incomingRevision === undefined &&
-    existingEpoch === undefined &&
-    existingRevision === undefined
-  ) {
-    return {
-      parked_on_background_work:
-        incoming.parked_on_background_work ?? existing.parked_on_background_work,
-      revision: existingRevision,
-      parked_epoch: existingEpoch,
-    };
-  }
-
   return {
+    command_wait: existing.command_wait,
+    parked_on_process: existing.parked_on_process,
     parked_on_background_work: existing.parked_on_background_work,
     revision: existingRevision,
     parked_epoch: existingEpoch,
@@ -405,6 +403,7 @@ export function mergeTaskSession(existing: TaskSession, incoming: TaskSession): 
       incoming.copilot_managed_plugins_warning_at,
     ),
     session_notices: mergeSessionNotices(existing.session_notices, incoming.session_notices),
+    route_events: incoming.route_events ?? existing.route_events,
   };
 }
 
@@ -475,4 +474,18 @@ export function mergeWorkspaceRecoveryProjection(
     return existing;
   }
   return sameRecoveryProjection(existing, incoming) ? existing : incoming;
+}
+
+type ParkedDetails = Pick<
+  TaskSession,
+  "command_wait" | "parked_on_background_work" | "parked_on_process"
+>;
+
+export function parkedDetails(existing: ParkedDetails, incoming: ParkedDetails) {
+  if (incoming.parked_on_background_work === undefined)
+    return { command_wait: existing.command_wait, parked_on_process: existing.parked_on_process };
+  return {
+    command_wait: incoming.command_wait ?? null,
+    parked_on_process: incoming.parked_on_process ?? false,
+  };
 }

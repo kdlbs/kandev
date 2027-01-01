@@ -1,6 +1,6 @@
 import { buildSessionModelsState } from "@/lib/state/slices/session-runtime/model-hydration";
 import { resolveTaskRoute } from "@/lib/routing/resolve-task-route";
-import { resolveDefaultSessionId } from "@/lib/session/default-session";
+import { resolveEntrySessionId } from "@/lib/session/entry-session";
 import {
   listWorkflowSteps,
   fetchTask,
@@ -385,31 +385,26 @@ function resolveTaskSessionId(
   task: Task,
   allSessionsResponse: Awaited<ReturnType<typeof listTaskSessions>>,
   requestedSessionId?: string,
+  lastFocusedSessionId?: string,
 ) {
   const sessions = allSessionsResponse.sessions ?? [];
   const ownedSessions = sessions.filter((session) => session.task_id === task.id);
-  const requestedSession = requestedSessionId
-    ? ownedSessions.find((session) => session.id === requestedSessionId)
-    : undefined;
-  const membershipPrimaries = ownedSessions.filter((session) => session.is_primary);
-  const primarySession = task.primary_session_id
-    ? ownedSessions.find((session) => session.id === task.primary_session_id)
-    : undefined;
-  return (
-    requestedSession?.id ??
-    resolveDefaultSessionId(
-      ownedSessions,
-      membershipPrimaries.length === 1 ? membershipPrimaries[0].id : primarySession?.id,
-    ) ??
-    ownedSessions[0]?.id ??
-    null
-  );
+  return resolveEntrySessionId(ownedSessions, {
+    taskId: task.id,
+    explicitSessionId: requestedSessionId,
+    rememberedSessionId: lastFocusedSessionId,
+    primarySessionId: task.primary_session_id,
+  });
 }
 
-/** Builds task identity and lightweight session state before optional resources settle. */
+/**
+ * Builds task identity and lightweight session state before optional resources settle.
+ * `lastFocusedSessionId` is only a preference, so an unavailable list cannot admit it.
+ */
 export function buildTaskNavigationShellData(
   identity: TaskNavigationIdentity,
   requestedSessionId?: string,
+  lastFocusedSessionId?: string,
 ): FetchedSessionData {
   const { task, allSessionsResponse } = identity;
   const allSessions = (allSessionsResponse.sessions ?? []).filter(
@@ -417,7 +412,7 @@ export function buildTaskNavigationShellData(
   );
   const sessionId = identity.sessionListUnavailable
     ? (requestedSessionId ?? task.primary_session_id ?? null)
-    : resolveTaskSessionId(task, allSessionsResponse, requestedSessionId);
+    : resolveTaskSessionId(task, allSessionsResponse, requestedSessionId, lastFocusedSessionId);
   return {
     task,
     sessionId,
@@ -598,13 +593,15 @@ async function fetchSessionDataFromTask(
     optionalHydration.load("terminals", () =>
       sessionEnvId ? fetchTerminals(task.id, sessionEnvId) : Promise.resolve([]),
     ),
-    optionalHydration.load("messages", () =>
-      listTaskSessionMessages(
-        sessionId,
-        { limit: 50, sort: "desc", include_turns: true },
-        { cache: "no-store" },
-      ),
-    ),
+    store
+      ? undefined
+      : optionalHydration.load("messages", () =>
+          listTaskSessionMessages(
+            sessionId,
+            { limit: 50, sort: "desc", include_turns: true },
+            { cache: "no-store" },
+          ),
+        ),
     activeSessionResponse,
   ]);
   const [
@@ -626,13 +623,8 @@ async function fetchSessionDataFromTask(
   const workspaces = optionalValue(workspacesResponse)?.workspaces;
   const workflows = optionalValue(workflowsResponse)?.workflows;
   const terminals = optionalValue(terminalsResponse) ?? [];
-  const messages = optionalValue(messagesResponse);
+  const history = await resolveBootHistory(sessionId, messagesResponse, optionalHydration);
   const activeSession = optionalValue(activeSessionResult)?.session ?? null;
-  const { turns, turnCoverage } = await resolveMessageTurnWindow(
-    sessionId,
-    messages,
-    optionalHydration,
-  );
   optionalHydration.complete();
 
   const initialTerminals: Terminal[] = hydrateSessionTerminals(terminals);
@@ -648,30 +640,32 @@ async function fetchSessionDataFromTask(
     activeSession,
     workspaces,
     workflows,
-    turns,
-    turnCoverage,
+    ...history,
     userSettingsResponse: optionalValue(userSettingsResponse),
-    messagesResponse: messages,
   });
 
   return { task, sessionId, initialState, initialTerminals };
 }
 
-async function resolveMessageTurnWindow(
+async function resolveBootHistory(
   sessionId: string,
-  messages: ListMessagesResponse | undefined,
+  response: OptionalHydrationResult<ListMessagesResponse> | undefined,
   optionalHydration: ReturnType<typeof beginOptionalHydration>,
-): Promise<{
-  turns?: ListMessagesResponse["turns"];
-  turnCoverage?: MessageTurnCoverage;
-}> {
+): Promise<Pick<BuildSessionPageStateParams, "messagesResponse" | "turns" | "turnCoverage">> {
+  if (!response) return {};
+  const messages = optionalValue(response);
+  if (messages?.has_more) return {};
   if (messages?.turn_coverage) {
-    return { turns: messages.turns, turnCoverage: messages.turn_coverage };
+    return {
+      messagesResponse: messages,
+      turns: messages.turns,
+      turnCoverage: messages.turn_coverage,
+    };
   }
   const turnsResponse = await optionalHydration.load("session turns", () =>
     listSessionTurns(sessionId, { cache: "no-store" }),
   );
-  return { turns: optionalValue(turnsResponse)?.turns };
+  return { messagesResponse: messages, turns: optionalValue(turnsResponse)?.turns };
 }
 
 /** Returns the repositories seeded for a task's workspace, or [] when absent. */

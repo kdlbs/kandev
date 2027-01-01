@@ -151,6 +151,14 @@ func TestSidebarRunningFirstSortPromotesRunningDescendantsAtEveryTreeLevel(t *te
 			require.Equal(t, []string{
 				"running-tree", "nested-parent", "running-grandchild", "idle-child", "idle-tree",
 			}, sidebarTaskIDs(page.Tasks), "a running descendant promotes each ancestor before activity")
+
+			running := map[string]int{}
+			for _, entry := range page.Entries {
+				if entry.RunningSubtaskCount > 0 {
+					running[entry.TaskID] = entry.RunningSubtaskCount
+				}
+			}
+			require.Equal(t, map[string]int{"running-tree": 1, "nested-parent": 1}, running)
 		})
 	}
 }
@@ -175,4 +183,49 @@ func seedSidebarSummaryJSON(t *testing.T, repo *Repository, workspace, taskID, s
 		(task_id, workspace_id, revision, summary, updated_at) VALUES (?, ?, 1, ?, ?)`),
 		taskID, workspace, summary, time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
+}
+
+func TestSidebarBackgroundPageRefresh(t *testing.T) {
+	for _, driver := range []string{"sqlite", "postgres"} {
+		t.Run(driver, func(t *testing.T) {
+			repo := newRepoForSidebarConformance(t, driver)
+			const workspace = "background-order"
+			seedWorkspace(t, repo, workspace)
+			base := time.Now().UTC()
+			for _, id := range []string{"a-idle", "b-background", "c-active"} {
+				require.NoError(t, repo.CreateTask(t.Context(), &models.Task{ID: id, WorkspaceID: workspace, Title: id, State: "REVIEW", CreatedAt: base, UpdatedAt: base}))
+			}
+			seedSidebarSummaryJSON(t, repo, workspace, "b-background", `{"foreground_activity":"background","primary_session":{"state":"RUNNING"}}`)
+			seedSidebarSummaryJSON(t, repo, workspace, "c-active", `{"foreground_activity":"generating","primary_session":{"state":"RUNNING"}}`)
+			require.NoError(t, repo.CreateTask(t.Context(), &models.Task{
+				ID: "child", ParentID: "a-idle", WorkspaceID: workspace, Title: "child", State: "REVIEW", CreatedAt: base, UpdatedAt: base,
+			}))
+			query := sidebarTaskQuery(1)
+			query.CollapsedTaskIDs = []string{"a-idle"}
+			query.PageSize = 2
+			query.Sort = models.SidebarTaskViewSort{Key: "state", Direction: "desc", ThenBy: []models.SidebarTaskViewSortCriterion{{Key: "title", Direction: "asc"}}}
+			prefs := models.SidebarTaskViewPreferences{}
+			check := func(expected ...string) {
+				t.Helper()
+				for start := 0; start < len(expected); start += query.PageSize {
+					query.Page = start/query.PageSize + 1
+					page, err := repo.QuerySidebarTaskPage(t.Context(), workspace, query, prefs)
+					require.NoError(t, err)
+					end := min(start+query.PageSize, len(expected))
+					require.Equal(t, expected[start:end], sidebarTaskIDs(page.Tasks))
+					require.Equal(t, end < len(expected), page.HasNext)
+				}
+			}
+			check("c-active", "b-background", "a-idle")
+			prefs.ParkedTaskIDs = []string{"child", "c-active"}
+			check("c-active", "a-idle", "b-background")
+			query.Sort.Direction = "asc"
+			check("a-idle", "b-background", "c-active")
+			seedSidebarSummaryJSON(t, repo, workspace, "child", `{"pending_action":"permission","foreground_activity":"background"}`)
+			query.Sort.Direction = "desc"
+			check("c-active", "b-background", "a-idle")
+			prefs.ParkedTaskIDs = nil
+			check("c-active", "b-background", "a-idle")
+		})
+	}
 }

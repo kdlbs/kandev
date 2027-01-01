@@ -555,22 +555,23 @@ type gitSnapshotScanner interface {
 }
 
 const gitSnapshotSelectColumns = `id, task_environment_id, session_id, snapshot_type, branch, remote_branch, head_commit, base_commit,
-	       ahead, behind, files, triggered_by, metadata, created_at`
+	       ahead, behind, files, files_packed, triggered_by, metadata, created_at, content_digest`
 
-// scanGitSnapshot scans one task_session_git_snapshots row (all 14 columns)
-// into a GitSnapshot, decoding the JSON-text files/metadata columns. The "{}"
-// sentinel scans back to nil maps so empty rows round-trip cleanly.
+// scanGitSnapshot scans one task_session_git_snapshots row into a GitSnapshot,
+// decoding the JSON-text files/metadata columns or the checked packed files
+// value. The "{}" sentinel scans back to nil maps so empty rows round-trip.
 func scanGitSnapshot(scanner gitSnapshotScanner) (*models.GitSnapshot, error) {
 	snapshot := &models.GitSnapshot{}
 	var snapshotType string
 	var sessionID sql.NullString
 	var filesJSON sql.NullString
+	var filesPacked nullablePackedBlob
 	var metadataJSON sql.NullString
 	if err := scanner.Scan(
 		&snapshot.ID, &snapshot.TaskEnvironmentID, &sessionID, &snapshotType, &snapshot.Branch,
 		&snapshot.RemoteBranch, &snapshot.HeadCommit, &snapshot.BaseCommit,
-		&snapshot.Ahead, &snapshot.Behind, &filesJSON, &snapshot.TriggeredBy,
-		&metadataJSON, &snapshot.CreatedAt,
+		&snapshot.Ahead, &snapshot.Behind, &filesJSON, &filesPacked, &snapshot.TriggeredBy,
+		&metadataJSON, &snapshot.CreatedAt, &snapshot.ContentDigest,
 	); err != nil {
 		return nil, err
 	}
@@ -578,17 +579,38 @@ func scanGitSnapshot(scanner gitSnapshotScanner) (*models.GitSnapshot, error) {
 		snapshot.SessionID = sessionID.String
 	}
 	snapshot.SnapshotType = models.SnapshotType(snapshotType)
-	if filesJSON.Valid && filesJSON.String != "" && filesJSON.String != "{}" {
-		if err := json.Unmarshal([]byte(filesJSON.String), &snapshot.Files); err != nil {
-			return nil, fmt.Errorf("failed to deserialize git snapshot files: %w", err)
-		}
+	files, err := decodeGitSnapshotFiles(filesJSON, filesPacked)
+	if err != nil {
+		return nil, err
 	}
+	snapshot.Files = files
 	if metadataJSON.Valid && metadataJSON.String != "" && metadataJSON.String != "{}" {
 		if err := json.Unmarshal([]byte(metadataJSON.String), &snapshot.Metadata); err != nil {
 			return nil, fmt.Errorf("failed to deserialize git snapshot metadata: %w", err)
 		}
 	}
 	return snapshot, nil
+}
+
+func decodeGitSnapshotFiles(filesJSON sql.NullString, filesPacked nullablePackedBlob) (map[string]interface{}, error) {
+	if filesPacked.present {
+		original, err := decodePackedGitSnapshot(filesPacked.data)
+		if err != nil {
+			return nil, fmt.Errorf("failed to decode packed git snapshot files: %w", err)
+		}
+		if len(original) == 0 {
+			return nil, fmt.Errorf("failed to deserialize packed git snapshot files: empty JSON")
+		}
+		filesJSON = sql.NullString{String: string(original), Valid: true}
+	}
+	if !filesJSON.Valid || filesJSON.String == "" || filesJSON.String == "{}" {
+		return nil, nil
+	}
+	var files map[string]interface{}
+	if err := json.Unmarshal([]byte(filesJSON.String), &files); err != nil {
+		return nil, fmt.Errorf("failed to deserialize git snapshot files: %w", err)
+	}
+	return files, nil
 }
 
 // GetFirstGitSnapshot retrieves the oldest git snapshot for a session (first one created).

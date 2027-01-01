@@ -3,7 +3,7 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Skeleton } from "@kandev/ui/skeleton";
-import { IconAlertTriangle, IconArchive, IconInfoCircle, IconRefresh } from "@tabler/icons-react";
+import { IconAlertTriangle, IconInfoCircle, IconRefresh } from "@tabler/icons-react";
 import type { DatabaseCleanupStatus, CleanupSourceStatus } from "@/lib/types/database-cleanup";
 import type { DatabaseStatsQueryResult } from "@/hooks/domains/system/use-database-stats";
 import type { useDatabaseSizeWarning } from "@/hooks/domains/system/use-database-size-warning";
@@ -28,7 +28,7 @@ function timestampText(iso: string | undefined, fallback: string): string {
   if (!iso) return fallback;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return formatDateTime(date);
+  return formatDateTime(date, { dateStyle: "short", timeStyle: "short" });
 }
 
 function fallbackDatabaseSource(
@@ -45,20 +45,6 @@ function fallbackDatabaseSource(
   };
 }
 
-function fallbackWALSource(
-  status: DatabaseCleanupStatus | null,
-  stats: DatabaseStatsQueryResult,
-): CleanupSourceStatus | undefined {
-  if (sourceByKey(status, "wal") || !stats.database) return undefined;
-  const database = stats.database;
-  return {
-    key: "wal",
-    status: "measured",
-    size_bytes: database.wal_size_bytes,
-    measured_at: database.sampled_at ?? database.metadata_measured_at ?? undefined,
-  };
-}
-
 function tileValue(
   source: CleanupSourceStatus | undefined,
   loading: boolean,
@@ -71,103 +57,35 @@ function tileValue(
   return formatBytes(source.size_bytes);
 }
 
-type StorageTileProps = {
-  testKey: string;
-  label: string;
-  value: string;
-  timestamp?: string;
-  loading?: boolean;
-  unavailable?: boolean;
-};
-
-function StorageTile({ testKey, label, value, timestamp, loading, unavailable }: StorageTileProps) {
-  const { t } = useTranslation();
-  return (
-    <div
-      className="min-w-0 rounded-md border px-3 py-2"
-      data-testid={`database-cleanup-tile-${testKey}`}
-    >
-      <p className="text-xs text-muted-foreground">{label}</p>
-      {loading ? (
-        <Skeleton className="mt-1.5 h-5 w-20" />
-      ) : (
-        <p
-          className={`mt-0.5 break-words font-mono text-sm ${unavailable ? "text-muted-foreground" : ""}`}
-          data-testid={`database-cleanup-value-${testKey}`}
-        >
-          {value}
-        </p>
-      )}
-      {timestamp && (
-        <p
-          className="mt-1 break-words text-[11px] text-muted-foreground"
-          data-testid={`database-cleanup-time-${testKey}`}
-        >
-          {t("system:databaseCleanup.measuredAt", {
-            at: timestampText(timestamp, t("system:databaseCleanup.updatedUnknown")),
-          })}
-        </p>
-      )}
-    </div>
-  );
-}
-
-type StorageTileSpec = {
-  value: string;
-  timestamp?: string;
-  loading: boolean;
-  unavailable: boolean;
-};
-
-function tileSpec(
-  source: CleanupSourceStatus | undefined,
-  loadingTiles: boolean,
-  t: (key: string) => string,
-): StorageTileSpec {
-  const missing = !source;
-  return {
-    value: tileValue(source, loadingTiles, t),
-    timestamp: source?.measured_at,
-    loading: loadingTiles && missing,
-    unavailable: missing || source.status === "unavailable",
-  };
-}
-
-function StorageTiles({
-  status,
-  stats,
+function StorageValue({
+  testKey,
+  label,
+  source,
   loading,
 }: {
-  status: DatabaseCleanupStatus | null;
-  stats: DatabaseStatsQueryResult;
+  testKey: string;
+  label: string;
+  source: CleanupSourceStatus | undefined;
   loading: boolean;
 }) {
   const { t } = useTranslation();
-  const loadingTiles = loading && !status;
-  const database = tileSpec(
-    sourceByKey(status, "database") ?? fallbackDatabaseSource(status, stats),
-    loadingTiles,
-    t,
-  );
-  const backups = tileSpec(sourceByKey(status, "backups"), loadingTiles, t);
-  const recovery = tileSpec(sourceByKey(status, "recovery"), loadingTiles, t);
-  const reusableValue =
-    status?.storage.reusable_bytes !== undefined
-      ? formatBytes(status.storage.reusable_bytes)
-      : null;
-  const reusable: StorageTileSpec = {
-    value: reusableValue ?? (loadingTiles ? t(LOADING_KEY) : t(UNAVAILABLE_KEY)),
-    timestamp: status?.storage.sampled_at,
-    loading: loadingTiles && !status,
-    unavailable: reusableValue === null,
-  };
   return (
-    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-      <StorageTile testKey="database" label={t("system:databaseCleanup.database")} {...database} />
-      <StorageTile testKey="reusable" label={t("system:databaseCleanup.reusable")} {...reusable} />
-      <StorageTile testKey="backups" label={t("system:databaseCleanup.backups")} {...backups} />
-      <StorageTile testKey="recovery" label={t("system:databaseCleanup.recovery")} {...recovery} />
-    </div>
+    <span
+      className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-2"
+      data-testid={`database-cleanup-tile-${testKey}`}
+    >
+      <span className="text-xs text-muted-foreground sm:text-sm">{label}</span>
+      {loading && !source ? (
+        <Skeleton className="h-5 w-16" />
+      ) : (
+        <span
+          className="break-words text-sm tabular-nums"
+          data-testid={`database-cleanup-value-${testKey}`}
+        >
+          {tileValue(source, loading, t)}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -197,43 +115,56 @@ function GrowthLine({ status }: { status: DatabaseCleanupStatus | null }) {
   );
 }
 
-function WalLine({
-  status,
-  stats,
-  loading,
-}: {
-  status: DatabaseCleanupStatus | null;
-  stats: DatabaseStatsQueryResult;
-  loading: boolean;
-}) {
-  const { t } = useTranslation();
-  const walSource = sourceByKey(status, "wal") ?? fallbackWALSource(status, stats);
-  if (!walSource) return null;
+function storageUpdatedAt(
+  status: DatabaseCleanupStatus | null,
+  stats: DatabaseStatsQueryResult,
+): string | undefined {
+  const databaseSource = sourceByKey(status, "database") ?? fallbackDatabaseSource(status, stats);
   return (
-    <p className="text-xs text-muted-foreground" data-testid="database-cleanup-wal">
-      {t("system:databaseCleanup.walSummary", {
-        size: tileValue(walSource, loading && !status && !stats.database, t),
-      })}
-    </p>
+    status?.storage.sampled_at ??
+    databaseSource?.measured_at ??
+    status?.storage.database?.sampled_at ??
+    stats.database?.sampled_at ??
+    stats.database?.metadata_measured_at ??
+    undefined
   );
 }
 
-function BackupsManagementRow({ onManageBackups }: { onManageBackups: () => void }) {
+/** Storage facts that only appear in the database details dialog. */
+export function CleanupStorageExtras({
+  status,
+  stats,
+}: {
+  status: DatabaseCleanupStatus | null;
+  stats: DatabaseStatsQueryResult;
+}) {
   const { t } = useTranslation();
+  const updatedAt = storageUpdatedAt(status, stats);
+  const reusable = status?.storage.reusable_bytes;
+  const recovery = sourceByKey(status, "recovery");
   return (
-    <div className="flex flex-col gap-2 rounded-md border px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-      <p className="min-w-0 break-words text-xs text-muted-foreground">
-        {t("system:databaseCleanup.backupsNote")}
+    <div className="space-y-1 text-xs text-muted-foreground" data-testid="database-cleanup-extras">
+      <p data-testid="database-cleanup-updated">
+        {updatedAt
+          ? t("system:databaseCleanup.updated", {
+              at: timestampText(updatedAt, t("system:databaseCleanup.updatedUnknown")),
+            })
+          : t("system:databaseCleanup.updatedUnknown")}
       </p>
-      <Button
-        size="sm"
-        variant="outline"
-        className={ACTION_CLASS}
-        onClick={onManageBackups}
-        data-testid="database-cleanup-manage-backups"
-      >
-        <IconArchive className="mr-1 h-3.5 w-3.5" /> {t("system:databaseCleanup.manageBackups")}
-      </Button>
+      <p className="flex flex-wrap gap-x-4">
+        <span>
+          {t("system:databaseCleanup.reusable")}:{" "}
+          <span data-testid="database-cleanup-value-reusable">
+            {reusable === undefined ? t(UNAVAILABLE_KEY) : formatBytes(reusable)}
+          </span>
+        </span>
+        <span>
+          {t("system:databaseCleanup.recovery")}:{" "}
+          <span data-testid="database-cleanup-value-recovery">{tileValue(recovery, false, t)}</span>
+        </span>
+      </p>
+      <GrowthLine status={status} />
+      <p className="break-words">{t("system:databaseCleanup.backupsNote")}</p>
     </div>
   );
 }
@@ -332,91 +263,6 @@ function ActiveWarning({
   );
 }
 
-function SizeWarningArea({
-  status,
-  stats,
-  warning,
-  onOpenDetails,
-}: {
-  status: DatabaseCleanupStatus | null;
-  stats: DatabaseStatsQueryResult;
-  warning: SizeWarning;
-  onOpenDetails: () => void;
-}) {
-  const { t } = useTranslation();
-  if (warning.thresholdGiB === null) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">
-          {t("system:databaseCleanup.sizeWarningTitle")}:{" "}
-          {t("system:databaseCleanup.sizeWarningOff")}
-        </p>
-        <Button
-          size="sm"
-          variant="outline"
-          className={ACTION_CLASS}
-          onClick={onOpenDetails}
-          data-testid="database-cleanup-set-size-warning"
-        >
-          {t("system:databaseCleanup.setSizeWarning")}
-        </Button>
-      </div>
-    );
-  }
-  const state = warningStatus(status, stats, warning);
-  if (state.active) {
-    return <ActiveWarning warning={warning} stale={state.stale} onOpenDetails={onOpenDetails} />;
-  }
-  const text = state.measured
-    ? t("system:databaseCleanup.sizeWarningSet", { gib: warning.thresholdGiB })
-    : t("system:databaseCleanup.sizeWarningUnavailable", { gib: warning.thresholdGiB });
-  return (
-    <div
-      className="flex flex-wrap items-center justify-between gap-2"
-      data-testid="database-cleanup-size-warning-idle"
-    >
-      <p className="text-xs text-muted-foreground">{text}</p>
-      <WarningButtons warning={warning} onOpenDetails={onOpenDetails} />
-    </div>
-  );
-}
-
-function StorageHeader({
-  updatedAt,
-  onOpenDetails,
-}: {
-  updatedAt: string | undefined;
-  onOpenDetails: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-      <div className="min-w-0">
-        <h3 id="database-cleanup-heading" className="text-base font-semibold">
-          {t("system:databaseCleanup.title")}
-        </h3>
-        <p className="text-xs text-muted-foreground" data-testid="database-cleanup-updated">
-          {updatedAt
-            ? t("system:databaseCleanup.updated", {
-                at: timestampText(updatedAt, t("system:databaseCleanup.updatedUnknown")),
-              })
-            : t("system:databaseCleanup.updatedUnknown")}
-        </p>
-      </div>
-      <Button
-        size="sm"
-        variant="outline"
-        className={ACTION_CLASS}
-        onClick={onOpenDetails}
-        data-testid="database-cleanup-details-button"
-      >
-        <IconInfoCircle className="mr-1 h-3.5 w-3.5" />
-        {t("system:databaseCleanup.details")}
-      </Button>
-    </div>
-  );
-}
-
 function StorageNotices({
   status,
   offline,
@@ -494,34 +340,57 @@ export function CleanupStorageSummary({
   onOpenDetails,
   onManageBackups,
 }: CleanupStorageSummaryProps) {
-  const databaseSource = sourceByKey(status, "database") ?? fallbackDatabaseSource(status, stats);
-  const updatedAt =
-    status?.storage.sampled_at ??
-    databaseSource?.measured_at ??
-    status?.storage.database?.sampled_at ??
-    stats.database?.sampled_at ??
-    stats.database?.metadata_measured_at ??
-    undefined;
+  const { t } = useTranslation();
+  const loadingValues = loading && !status;
+  const warningState = warningStatus(status, stats, warning);
   return (
     <section
-      className="min-w-0 space-y-4"
+      className="min-w-0 space-y-3"
       aria-labelledby="database-cleanup-heading"
       data-testid="database-cleanup-storage"
     >
-      <StorageHeader updatedAt={updatedAt} onOpenDetails={onOpenDetails} />
+      <h3 id="database-cleanup-heading" className="sr-only">
+        {t("system:databaseCleanup.title")}
+      </h3>
       <StorageNotices status={status} offline={offline} error={error} onRefresh={onRefresh} />
-      <StorageTiles status={status} stats={stats} loading={loading} />
-      <div className="space-y-1">
-        <GrowthLine status={status} />
-        <WalLine status={status} stats={stats} loading={loading} />
+      <div
+        className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2"
+        data-testid="database-cleanup-storage-values"
+      >
+        <StorageValue
+          testKey="database"
+          label={t("system:databaseCleanup.database")}
+          source={sourceByKey(status, "database") ?? fallbackDatabaseSource(status, stats)}
+          loading={loadingValues}
+        />
+        <button
+          type="button"
+          className="min-h-7 cursor-pointer rounded-sm text-left underline-offset-4 hover:underline max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+          onClick={onManageBackups}
+          title={t("system:databaseCleanup.manageBackups")}
+          data-testid="database-cleanup-manage-backups"
+        >
+          <StorageValue
+            testKey="backups"
+            label={t("system:databaseCleanup.backups")}
+            source={sourceByKey(status, "backups")}
+            loading={loadingValues}
+          />
+        </button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className={`${ACTION_CLASS} ml-auto`}
+          onClick={onOpenDetails}
+          data-testid="database-cleanup-details-button"
+        >
+          <IconInfoCircle className="mr-1 h-3.5 w-3.5" />
+          {t("system:databaseCleanup.details")}
+        </Button>
       </div>
-      <BackupsManagementRow onManageBackups={onManageBackups} />
-      <SizeWarningArea
-        status={status}
-        stats={stats}
-        warning={warning}
-        onOpenDetails={onOpenDetails}
-      />
+      {warningState.active && (
+        <ActiveWarning warning={warning} stale={warningState.stale} onOpenDetails={onOpenDetails} />
+      )}
     </section>
   );
 }

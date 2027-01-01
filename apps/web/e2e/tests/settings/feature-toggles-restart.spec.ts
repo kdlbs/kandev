@@ -23,15 +23,15 @@ test.describe("Feature Toggles restart action", () => {
     await saveRestartRequiredOverride(testPage, false);
   });
 
-  test("locks the integrated control toggle when the environment controls it", async ({
+  test("locks the Agent Projects toggle when the environment controls it", async ({
     backend,
     testPage,
   }) => {
-    const release = await backend.useEnv({ KANDEV_FEATURES_INTEGRATED_CONTROL: "true" });
+    const release = await backend.useEnv({ KANDEV_FEATURES_AGENT_PROJECTS: "true" });
     try {
       const settings = await gotoFeatureToggles(testPage);
       const card = settings.getByTestId(RESTART_REQUIRED_CARD);
-      const toggle = card.getByRole("switch", { name: "Toggle Integrated control" });
+      const toggle = card.getByRole("switch", { name: "Toggle Agent Projects" });
       await expect(toggle).toBeChecked();
       await expect(toggle).toBeDisabled();
     } finally {

@@ -356,12 +356,14 @@ func TestUsageHistoryStartupChoice(t *testing.T) {
 		wantOverride *bool
 	}
 	cases := []choiceCase{
-		{name: "prod-default-off", profile: "prod", want: false, wantSource: string(runtimeflags.SourceDefault)},
-		{name: "dev-default-off", profile: "dev", want: false, wantSource: string(runtimeflags.SourceDefault)},
+		{name: "prod-default-on", profile: "prod", want: true, wantSource: string(runtimeflags.SourceProfile)},
+		{name: "dev-default-on", profile: "dev", want: true, wantSource: string(runtimeflags.SourceProfile)},
 		{name: "e2e-default-on", profile: "e2e", want: true, wantSource: string(runtimeflags.SourceProfile)},
 		{name: "configured-true", profile: "prod", configured: startupBoolPtr(true), want: true, wantSource: string(runtimeflags.SourceProfile)},
 		{name: "configured-false", profile: "prod", configured: startupBoolPtr(false), want: false, wantSource: string(runtimeflags.SourceDefault)},
 		{name: "prod-saved-true", profile: "prod", saved: []*bool{startupBoolPtr(true)}, want: true, wantSource: string(runtimeflags.SourceOverride), wantOverride: startupBoolPtr(true)},
+		{name: "prod-saved-false", profile: "prod", saved: []*bool{startupBoolPtr(false)}, want: false, wantSource: string(runtimeflags.SourceOverride), wantOverride: startupBoolPtr(false)},
+		{name: "prod-env-false", profile: "prod", explicitEnv: startupBoolPtr(false), want: false, wantSource: string(runtimeflags.SourceEnv)},
 		{name: "e2e-saved-false", profile: "e2e", saved: []*bool{startupBoolPtr(false)}, want: false, wantSource: string(runtimeflags.SourceOverride), wantOverride: startupBoolPtr(false)},
 		{name: "configured-true-saved-false", profile: "prod", configured: startupBoolPtr(true), saved: []*bool{startupBoolPtr(false)}, want: false, wantSource: string(runtimeflags.SourceOverride), wantOverride: startupBoolPtr(false)},
 		{name: "configured-false-saved-true", profile: "prod", configured: startupBoolPtr(false), saved: []*bool{startupBoolPtr(true)}, want: true, wantSource: string(runtimeflags.SourceOverride), wantOverride: startupBoolPtr(true)},

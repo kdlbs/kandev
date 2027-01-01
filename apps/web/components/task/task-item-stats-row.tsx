@@ -14,6 +14,7 @@ import {
   SIDEBAR_TASK_ROW_DETAIL_KEYS,
   type SidebarTaskRowDetail,
 } from "@/lib/state/slices/ui/sidebar-task-row-presentation";
+import { RepositoryCountLabel } from "./task-repository-names";
 
 /** Debug-overlay-only poll-mode legend. Labels resolve through `t()` so the
  * pseudo-locale stays complete; the row itself is gated behind `isDebugUI()`. */
@@ -35,7 +36,17 @@ const POLL_MODE_CONFIG: Record<
  * shrink: a long `owner/repo` truncates rather than pushing the PR number and
  * badges out of the row, and `title` keeps the full name reachable on hover.
  */
-function RepositoryLabel({ label }: { label?: string }) {
+function RepositoryLabel({ label, repositories }: { label?: string; repositories?: string[] }) {
+  if (repositories && repositories.length > 1) {
+    return (
+      <RepositoryCountLabel
+        data-testid="sidebar-task-repository"
+        tabIndex={0}
+        names={repositories}
+        className="text-muted-foreground/50 outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      />
+    );
+  }
   if (!label) return null;
   return (
     <span
@@ -51,6 +62,7 @@ function RepositoryLabel({ label }: { label?: string }) {
 function buildDetailNodes({
   updatedAt,
   repositoryLabel,
+  repositories,
   prInfo,
   hasRelativeTime,
   hasRepository,
@@ -58,6 +70,7 @@ function buildDetailNodes({
 }: {
   updatedAt?: string;
   repositoryLabel?: string;
+  repositories?: string[];
   prInfo?: { number: number; state: string; aggregateState?: string };
   hasRelativeTime: boolean;
   hasRepository: boolean;
@@ -74,7 +87,9 @@ function buildDetailNodes({
           {formatRelativeTime(updatedAt)}
         </span>
       ) : null,
-    repository: hasRepository ? <RepositoryLabel label={repositoryLabel} /> : null,
+    repository: hasRepository ? (
+      <RepositoryLabel label={repositoryLabel} repositories={repositories} />
+    ) : null,
     pull_request_number:
       hasPullRequestNumber && prInfo ? (
         <span className="shrink-0 text-muted-foreground/50">#{prInfo.number}</span>
@@ -213,6 +228,7 @@ function hasStatsToRender({
 export function TaskItemStatsRow({
   updatedAt,
   repositoryLabel,
+  repositories,
   prInfo,
   primarySessionId,
   queuedCount,
@@ -222,10 +238,13 @@ export function TaskItemStatsRow({
   showRelativeTime = true,
   showRepository = true,
   showPullRequestNumber = true,
+  className,
 }: {
   updatedAt?: string;
   /** Repository the task belongs to; already resolved to a slug or name. */
   repositoryLabel?: string;
+  /** Every repository of the task in order; more than one adds the count. */
+  repositories?: string[];
   prInfo?: { number: number; state: string; aggregateState?: string };
   primarySessionId?: string | null;
   queuedCount?: number;
@@ -235,6 +254,7 @@ export function TaskItemStatsRow({
   showRelativeTime?: boolean;
   showRepository?: boolean;
   showPullRequestNumber?: boolean;
+  className?: string;
 }) {
   const pollMode = useAppStore((s) =>
     isDebugUI() && primarySessionId
@@ -243,7 +263,7 @@ export function TaskItemStatsRow({
   );
 
   const hasRelativeTime = showRelativeTime && !!updatedAt;
-  const hasRepository = showRepository && !!repositoryLabel;
+  const hasRepository = showRepository && (!!repositoryLabel || (repositories?.length ?? 0) > 1);
   const hasPullRequestNumber = showPullRequestNumber && !!prInfo;
   if (
     !hasStatsToRender({
@@ -262,6 +282,7 @@ export function TaskItemStatsRow({
   const detailNodes = buildDetailNodes({
     updatedAt,
     repositoryLabel,
+    repositories,
     prInfo,
     hasRelativeTime,
     hasRepository,
@@ -269,7 +290,7 @@ export function TaskItemStatsRow({
   });
 
   return (
-    <span className="flex min-w-0 items-center gap-1.5 text-[11px]">
+    <span className={cn("flex min-w-0 items-center gap-1.5 text-[11px]", className)}>
       {detailOrder.map((detail) =>
         detailNodes[detail] ? <Fragment key={detail}>{detailNodes[detail]}</Fragment> : null,
       )}

@@ -88,7 +88,7 @@ func TestHandleTaskPRWorkflowEvent_RetriesAfterError(t *testing.T) {
 		return map[string][]*github.TaskPR{prWorkflowTaskID: {merged}}, nil
 	}
 
-	f.svc.handleTaskPRWorkflowEvent(context.Background(), merged)
+	f.svc.handleTaskPRWorkflowEvent(context.Background(), githubTaskChange(merged))
 	f.waitOnEnter(t)
 	if got := f.taskStep(t); got != "step_done" {
 		t.Fatalf("task step = %q, want step_done after retry", got)
@@ -116,7 +116,7 @@ func TestHandleTaskPRWorkflowEvent_RetryStopsWhenPRReopened(t *testing.T) {
 		return map[string][]*github.TaskPR{prWorkflowTaskID: {reopened}}, nil
 	}
 
-	f.svc.handleTaskPRWorkflowEvent(context.Background(), closed)
+	f.svc.handleTaskPRWorkflowEvent(context.Background(), githubTaskChange(closed))
 	f.svc.ciAutomationWorkers.Wait()
 
 	if got := calls.Load(); got != 2 {

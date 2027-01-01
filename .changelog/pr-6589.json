@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Sessions now reconnect after a restart when a dynamic profile had switched accounts, token usage after a restart is counted, and CI waits wake again when the remaining checks finish."}

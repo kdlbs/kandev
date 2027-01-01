@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	agentsettings "github.com/kandev/kandev/internal/agent/settings/controller"
 	agentsettingsdto "github.com/kandev/kandev/internal/agent/settings/dto"
 	analyticsmodels "github.com/kandev/kandev/internal/analytics/models"
 	"github.com/kandev/kandev/internal/plugins/manifest"
@@ -193,6 +194,20 @@ type fakeAgentProfileDataSource struct {
 	profilesByID map[string]*AgentProfile
 	profileErr   error
 	profileCalls int
+	replaced     []agentsettings.ReplaceProfileModelRequest
+	replaceErr   error
+}
+
+func (f *fakeAgentProfileDataSource) ReplaceProfileModel(
+	_ context.Context, req agentsettings.ReplaceProfileModelRequest,
+) (*agentsettings.ReplaceProfileModelResult, error) {
+	f.replaced = append(f.replaced, req)
+	if f.replaceErr != nil {
+		return nil, f.replaceErr
+	}
+	return &agentsettings.ReplaceProfileModelResult{
+		Outcome: agentsettings.ProfileModelConflict, CurrentModel: "person-choice",
+	}, nil
 }
 
 func (f *fakeAgentProfileDataSource) ListAgents(context.Context) (*agentsettingsdto.ListAgentsResponse, error) {
@@ -788,7 +803,7 @@ func TestPluginHost_Sessions_ACPSessionIDFromMetadata(t *testing.T) {
 			State:                taskmodels.TaskSessionStateRunning,
 			StartedAt:            time.Now(),
 			Metadata:             map[string]any{"acp": map[string]any{"session_id": "acp-from-metadata"}},
-			AgentProfileSnapshot: map[string]any{"agent_name": "claude-acp", "name": "My profile"},
+			AgentProfileSnapshot: map[string]any{"agent_name": "claude-acp", "agent_display_name": "Claude", "name": "My profile"},
 		}},
 	}
 	// Also seed an executors_running row so the test proves metadata wins
@@ -804,7 +819,7 @@ func TestPluginHost_Sessions_ACPSessionIDFromMetadata(t *testing.T) {
 	if len(sessions) != 1 || sessions[0].ACPSessionID != "acp-from-metadata" {
 		t.Fatalf("List() = %+v, want ACPSessionID=acp-from-metadata", sessions)
 	}
-	if sessions[0].AgentDisplayName != "claude-acp" || sessions[0].AgentProfileName != "My profile" {
+	if sessions[0].AgentRegistryID != "claude-acp" || sessions[0].AgentDisplayName != "Claude" || sessions[0].AgentProfileName != "My profile" {
 		t.Fatal("session agent and custom profile name must remain distinct")
 	}
 }

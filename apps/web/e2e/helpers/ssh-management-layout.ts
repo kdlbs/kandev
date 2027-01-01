@@ -57,6 +57,17 @@ export async function exerciseSSHLayout(page: Page, baseUrl: string, mobile: boo
     await expect(inspect).toHaveCount(1);
     await expect(inspect).toBeVisible();
   }
+  const accessGroup = page
+    .locator("section")
+    .filter({ has: heading("Access") })
+    .last();
+  await expect(accessGroup.locator("[data-settings-row]")).toHaveCount(3);
+  await expect(accessGroup.getByText("Server key", { exact: true })).toBeVisible();
+  await expect(inspect).toHaveAttribute("data-variant", "default");
+  await expect(
+    accessGroup.getByRole("button", { name: "Test SSH access", exact: true }),
+  ).toHaveAttribute("aria-disabled", "true");
+  expect(await accessGroup.locator('button[data-variant="default"]').count()).toBe(1);
   await expect(page.getByLabel("Host", { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("SSH password", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Delete connection", exact: true })).toBeVisible();
@@ -121,7 +132,6 @@ export async function exerciseSSHDetailNarrowPane(page: Page, baseUrl: string) {
   await assertNoDocumentHorizontalOverflow(page);
   const scroller = page.getByTestId("settings-scroll-container");
   await expect(scroller).toHaveCSS("overflow-y", "auto");
-  await page.getByText("Local configuration checks", { exact: true }).click();
   const check = page.getByRole("button", { name: "Check setup", exact: true });
   await check.scrollIntoViewIfNeeded();
   await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);

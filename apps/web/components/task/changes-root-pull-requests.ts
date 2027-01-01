@@ -7,7 +7,16 @@ export type RootPullRequest = { prKey?: string } & Pick<
   Partial<
     Pick<
       TaskPR,
-      "pr_title" | "state" | "is_draft" | "mergeable_state" | "head_branch" | "repo" | "owner"
+      | "github_host"
+      | "pr_title"
+      | "state"
+      | "is_draft"
+      | "mergeable_state"
+      | "head_branch"
+      | "repo"
+      | "owner"
+      | "last_synced_at"
+      | "updated_at"
     >
   >;
 
@@ -27,25 +36,234 @@ export function groupRootPullRequests(
   pending?: Record<string, string | undefined>,
 ) {
   const links = new Map<string | null, RootPullRequest[]>();
-  for (const pr of prs) {
-    if (!/^https?:\/\//i.test(pr.pr_url)) continue;
-    const matches = roots.filter(
-      (root) =>
-        pr.repository_id &&
-        (root.repositoryId === pr.repository_id || root.taskRepositoryId === pr.repository_id),
-    );
-    const candidates =
-      matches.length > 1 ? matches.filter((root) => root.branch === pr.head_branch) : matches;
-    let key: string | null = null;
-    if (candidates.length === 1) key = multi ? candidates[0].trackerName : "";
-    else if (!multi && !pr.repository_id) key = "";
+  const confirmedLinks = new Set<string>();
+  for (const group of groupPRObservations(prs)) {
+    const records = group.records.map((record) => record.pr);
+    const pr = preferredPresentationPR(records);
+    const key = groupedRootKey(records, roots, multi);
     const list = links.get(key) ?? [];
-    if (!list.some((item) => item.pr_url === pr.pr_url)) list.push(pr);
+    list.push(pr);
     links.set(key, list);
+    for (const record of records) {
+      const link = canonicalPRIdentity(record.pr_url);
+      if (link) confirmedLinks.add(link);
+    }
   }
   if (pending)
-    addPendingLinks(links, pending, multi ? roots.map((root) => root.trackerName) : [""]);
+    addPendingLinks(
+      links,
+      pending,
+      multi ? roots.map((root) => root.trackerName) : [""],
+      confirmedLinks,
+    );
   return links;
+}
+
+/** Preserve every checkout association for branch-scoped actions. */
+export function groupRootPullRequestAssociations(
+  prs: RootPullRequest[],
+  roots: PullRequestRoot[],
+  multi = roots.length > 1,
+) {
+  const links = new Map<string | null, RootPullRequest[]>();
+  for (const pr of prs) {
+    if (!canonicalPRIdentity(pr.pr_url)) continue;
+    const key = rootKeyForPR(pr, roots, multi);
+    const list = links.get(key) ?? [];
+    list.push(pr);
+    links.set(key, list);
+  }
+  return links;
+}
+
+type PRObservation = { pr: RootPullRequest; index: number };
+type PRObservationGroup = { records: PRObservation[]; keys: Set<string> };
+
+function groupPRObservations(prs: RootPullRequest[]): PRObservationGroup[] {
+  const groups: PRObservationGroup[] = [];
+  const groupByIdentity = new Map<string, PRObservationGroup>();
+  for (const [index, pr] of prs.entries()) {
+    const keys = prIdentityKeys(pr);
+    if (!keys.length) continue;
+    const matches = [...new Set(keys.map((key) => groupByIdentity.get(key)).filter(isGroup))];
+    const group = matches[0] ?? { records: [], keys: new Set<string>() };
+    if (!matches.length) groups.push(group);
+    for (const duplicate of matches.slice(1)) {
+      group.records.push(...duplicate.records);
+      for (const key of duplicate.keys) {
+        group.keys.add(key);
+        groupByIdentity.set(key, group);
+      }
+      duplicate.records = [];
+      duplicate.keys.clear();
+    }
+    group.records.push({ pr, index });
+    for (const key of keys) {
+      group.keys.add(key);
+      groupByIdentity.set(key, group);
+    }
+  }
+  return groups
+    .filter((group) => group.records.length > 0)
+    .map((group) => ({
+      ...group,
+      records: [...group.records].sort((left, right) => left.index - right.index),
+    }));
+}
+
+function isGroup(value: PRObservationGroup | undefined): value is PRObservationGroup {
+  return value !== undefined;
+}
+
+function prIdentityKeys(pr: RootPullRequest): string[] {
+  const link = canonicalPRIdentity(pr.pr_url);
+  return link ? [`url:${link}`] : [];
+}
+
+function canonicalPRIdentity(value: string): string | undefined {
+  if (!/^https?:\/\//i.test(value)) return undefined;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+    const recognized = recognizedPRRoute(url)?.identity;
+    if (recognized) return recognized;
+    const pathname = url.pathname.replace(/\/+$/, "") || "/";
+    return `${url.protocol}//${url.host.toLowerCase()}${pathname}${url.search}${url.hash}`;
+  } catch {
+    return undefined;
+  }
+}
+
+type RecognizedPRRoute = { identity: string; number: number };
+
+function recognizedPRRoute(url: URL): RecognizedPRRoute | undefined {
+  const segments = url.pathname.split("/").filter(Boolean);
+  const lowerSegments = segments.map((segment) => segment.toLowerCase());
+  const host = url.host.toLowerCase();
+  for (let index = lowerSegments.length - 3; index >= 2; index -= 1) {
+    if (
+      lowerSegments[index] === "-" &&
+      lowerSegments[index + 1] === "merge_requests" &&
+      /^\d+$/.test(segments[index + 2] ?? "")
+    ) {
+      const repositoryPath = lowerSegments.slice(0, index).join("/");
+      const number = Number(segments[index + 2]);
+      return {
+        identity: `provider-pr:${host}:${repositoryPath}:merge_requests:${segments[index + 2]}`,
+        number,
+      };
+    }
+  }
+
+  const azureGitIndex = lowerSegments.findIndex(
+    (segment, index) =>
+      segment === "_git" &&
+      lowerSegments[index + 2] === "pullrequest" &&
+      /^\d+$/.test(segments[index + 3] ?? ""),
+  );
+  if (azureGitIndex >= 1) {
+    const repositoryPath = lowerSegments.slice(0, azureGitIndex + 2).join("/");
+    const number = Number(segments[azureGitIndex + 3]);
+    return {
+      identity: `provider-pr:${host}:${repositoryPath}:${segments[azureGitIndex + 3]}`,
+      number,
+    };
+  }
+
+  if (
+    lowerSegments.length >= 4 &&
+    (lowerSegments[2] === "pull" || lowerSegments[2] === "pullrequest") &&
+    /^\d+$/.test(segments[3] ?? "")
+  ) {
+    const repositoryPath = lowerSegments.slice(0, 2).join("/");
+    const number = Number(segments[3]);
+    return {
+      identity: `provider-pr:${host}:${repositoryPath}:${segments[3]}`,
+      number,
+    };
+  }
+
+  return undefined;
+}
+
+function preferredPresentationPR(records: RootPullRequest[]): RootPullRequest {
+  const statusRecords = records.filter(hasPresentationStatus);
+  const freshness = statusRecords.some((pr) => lastSyncedTimestamp(pr) !== undefined)
+    ? lastSyncedTimestamp
+    : persistedUpdateTimestamp;
+  return statusRecords.reduce((preferred, candidate) => {
+    const preferredTimestamp = freshness(preferred);
+    const candidateTimestamp = freshness(candidate);
+    return candidateTimestamp !== undefined &&
+      (preferredTimestamp === undefined || candidateTimestamp > preferredTimestamp)
+      ? candidate
+      : preferred;
+  }, statusRecords[0] ?? records[0]!);
+}
+
+function hasPresentationStatus(pr: RootPullRequest): boolean {
+  return pr.state !== undefined || pr.is_draft != null || pr.mergeable_state !== undefined;
+}
+
+function lastSyncedTimestamp(pr: RootPullRequest): number | undefined {
+  return parsedTimestamp(pr.last_synced_at);
+}
+
+function persistedUpdateTimestamp(pr: RootPullRequest): number | undefined {
+  return parsedTimestamp(pr.updated_at);
+}
+
+function parsedTimestamp(value: string | null | undefined): number | undefined {
+  if (!value) return undefined;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? timestamp : undefined;
+}
+
+export function unassignedRootPullRequestLabel(
+  pr: Pick<RootPullRequest, "owner" | "repo" | "pr_url">,
+): string {
+  const owner = pr.owner?.trim();
+  const repository = pr.repo?.trim();
+  return owner && repository ? `${owner}/${repository}` : pr.pr_url;
+}
+
+function groupedRootKey(
+  prs: RootPullRequest[],
+  roots: PullRequestRoot[],
+  multi: boolean,
+): string | null {
+  const matches = roots.filter((root) =>
+    prs.some(
+      (pr) =>
+        pr.repository_id &&
+        (root.repositoryId === pr.repository_id || root.taskRepositoryId === pr.repository_id),
+    ),
+  );
+  const branches = new Set(prs.map((pr) => pr.head_branch).filter(Boolean));
+  const candidates =
+    matches.length > 1
+      ? matches.filter((root) => root.branch && branches.has(root.branch))
+      : matches;
+  if (candidates.length === 1) return multi ? candidates[0]!.trackerName : "";
+  if (!multi && prs.every((pr) => !pr.repository_id)) return "";
+  return null;
+}
+
+function rootKeyForPR(
+  pr: RootPullRequest,
+  roots: PullRequestRoot[],
+  multi: boolean,
+): string | null {
+  const matches = roots.filter(
+    (root) =>
+      pr.repository_id &&
+      (root.repositoryId === pr.repository_id || root.taskRepositoryId === pr.repository_id),
+  );
+  const candidates =
+    matches.length > 1 ? matches.filter((root) => root.branch === pr.head_branch) : matches;
+  if (candidates.length === 1) return multi ? candidates[0]!.trackerName : "";
+  if (!multi && !pr.repository_id) return "";
+  return null;
 }
 
 export function branchPullRequestUrls(
@@ -67,12 +285,38 @@ function addPendingLinks(
   links: Map<string | null, RootPullRequest[]>,
   pending: Record<string, string | undefined>,
   names: string[],
+  confirmedLinks: ReadonlySet<string>,
 ) {
+  const groups = new Map<string, { url: string; number: number; names: Set<string> }>();
   for (const name of names) {
     const url = pending[name];
-    if (!url || links.has(name) || !/^https?:\/\//i.test(url)) continue;
-    const match = url.match(/\/(?:pull|pullrequest|merge_requests)\/(\d+)(?:[/?#]|$)/i);
-    if (match) links.set(name, [{ pr_url: url, pr_number: Number(match[1]) }]);
+    const route = url ? recognizedPRRouteFromString(url) : undefined;
+    if (!url || !route || confirmedLinks.has(route.identity)) continue;
+    const group = groups.get(route.identity) ?? {
+      url,
+      number: route.number,
+      names: new Set<string>(),
+    };
+    group.names.add(name);
+    groups.set(route.identity, group);
+  }
+  for (const [link, group] of groups) {
+    const key = group.names.size === 1 ? group.names.values().next().value! : null;
+    const existing = links.get(key) ?? [];
+    if (existing.some((pr) => canonicalPRIdentity(pr.pr_url) === link)) continue;
+    if (key !== null && existing.length) continue;
+    links.set(key, [...existing, { pr_url: group.url, pr_number: group.number }]);
+  }
+}
+
+function recognizedPRRouteFromString(value: string): RecognizedPRRoute | undefined {
+  if (!/^https?:\/\//i.test(value)) return undefined;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+    return recognizedPRRoute(url);
+  } catch {
+    return undefined;
   }
 }
 

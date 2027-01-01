@@ -33,23 +33,24 @@ type sidebarTaskPageResponse struct {
 }
 
 type sidebarTaskPageEntryResponse struct {
-	Kind             string       `json:"kind"`
-	TaskID           string       `json:"task_id,omitempty"`
-	Task             *dto.TaskDTO `json:"task,omitempty"`
-	GroupKey         string       `json:"group_key,omitempty"`
-	GroupLabel       string       `json:"group_label,omitempty"`
-	GroupColor       string       `json:"group_color,omitempty"`
-	WorkflowName     string       `json:"workflow_name,omitempty"`
-	StepName         string       `json:"workflow_step_name,omitempty"`
-	StepColor        string       `json:"workflow_step_color,omitempty"`
-	Depth            int          `json:"depth,omitempty"`
-	ParentID         string       `json:"parent_id,omitempty"`
-	ParentTitle      string       `json:"parent_title,omitempty"`
-	Continuation     bool         `json:"continuation,omitempty"`
-	MatchingCount    int          `json:"matching_count,omitempty"`
-	WIPQueuePosition int          `json:"wip_queue_position,omitempty"`
-	WIPQueueTotal    int          `json:"wip_queue_total,omitempty"`
-	SubtaskCount     int          `json:"subtask_count,omitempty"`
+	Kind                string       `json:"kind"`
+	TaskID              string       `json:"task_id,omitempty"`
+	Task                *dto.TaskDTO `json:"task,omitempty"`
+	GroupKey            string       `json:"group_key,omitempty"`
+	GroupLabel          string       `json:"group_label,omitempty"`
+	GroupColor          string       `json:"group_color,omitempty"`
+	WorkflowName        string       `json:"workflow_name,omitempty"`
+	StepName            string       `json:"workflow_step_name,omitempty"`
+	StepColor           string       `json:"workflow_step_color,omitempty"`
+	Depth               int          `json:"depth,omitempty"`
+	ParentID            string       `json:"parent_id,omitempty"`
+	ParentTitle         string       `json:"parent_title,omitempty"`
+	Continuation        bool         `json:"continuation,omitempty"`
+	MatchingCount       int          `json:"matching_count,omitempty"`
+	WIPQueuePosition    int          `json:"wip_queue_position,omitempty"`
+	WIPQueueTotal       int          `json:"wip_queue_total,omitempty"`
+	SubtaskCount        int          `json:"subtask_count,omitempty"`
+	RunningSubtaskCount int          `json:"running_subtask_count,omitempty"`
 }
 
 func (h *TaskHandlers) httpQuerySidebarTasks(c *gin.Context) {
@@ -225,7 +226,7 @@ func (h *TaskHandlers) sidebarTaskPageResponse(
 			ParentID: entry.ParentID, ParentTitle: entry.ParentTitle,
 			Continuation: entry.Continuation, MatchingCount: entry.MatchingCount,
 			WIPQueuePosition: entry.WIPQueuePosition, WIPQueueTotal: entry.WIPQueueTotal,
-			SubtaskCount: entry.SubtaskCount,
+			SubtaskCount: entry.SubtaskCount, RunningSubtaskCount: entry.RunningSubtaskCount,
 		})
 	}
 	return sidebarTaskPageResponse{

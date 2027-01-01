@@ -671,11 +671,14 @@ func (s *Service) applyNumberedBatchGroups(
 	resultsByWatch map[*PRWatch]PRWatchSyncResult,
 	escalationBudget *batchedFailureEscalationBudget,
 ) {
-	for _, group := range s.orderNumberedBatchGroups(req.cacheScope, groups) {
+	confirmCtx, cancel := batchedFailureConfirmationContext(req.ctx)
+	defer cancel()
+	settled, unconfirmed := splitBatchedFailureGroups(s.orderNumberedBatchGroups(req.cacheScope, groups), statuses)
+	for _, group := range append(settled, unconfirmed...) {
 		if group.attempt.result.invalidated() {
 			continue
 		}
-		s.escalateBatchedFailure(req, group, statuses, now, escalationBudget)
+		s.escalateBatchedFailure(confirmCtx, req, group, statuses, now, escalationBudget)
 		representative := s.applyNumberedBatchGroup(req, group, statuses, now, resultsByWatch)
 		s.completePRDiscoveryWatchAttempt(
 			group.attempt, representative.Status, true, representative.SyncFailed, nil, false,

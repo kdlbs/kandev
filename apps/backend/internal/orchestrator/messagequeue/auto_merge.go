@@ -90,7 +90,7 @@ func comparableAutoMetadata(metadata map[string]interface{}) ([]byte, bool) {
 	comparable := make(map[string]interface{}, len(metadata))
 	for key, value := range metadata {
 		if key == MetadataEntityReferences || key == MetadataContextFiles ||
-			key == MetadataQueueAdmissionIDs || key == MetadataAdmissionReason ||
+			key == MetadataQueueAdmissionIDs || key == MetadataAdmissionReason || key == MetadataDirectUserInput ||
 			key == models.MetaKeySendOperationID {
 			continue
 		}
@@ -133,6 +133,7 @@ func mergeAutoMetadata(target, source map[string]interface{}) (map[string]interf
 	merged = setAutoMetadataList(merged, MetadataEntityReferences, references)
 	merged = setAutoMetadataList(merged, MetadataContextFiles, contexts)
 	merged = setAutoMetadataList(merged, MetadataQueueAdmissionIDs, admissionIDs)
+	merged = retainDirectUserInput(merged, directUserInput(source))
 	return retainAdmissionReason(merged, knownAdmissionReason(source)), true
 }
 

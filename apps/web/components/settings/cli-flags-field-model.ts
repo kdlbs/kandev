@@ -1,5 +1,19 @@
 import type { CLIFlag } from "@/lib/types/http";
 
+export function fusionTier(flag: CLIFlag): string | undefined {
+  const tokens = flag.enabled && tokenizeCLIFlags(flag.flag);
+  if (!tokens || tokens.length !== 6) return undefined;
+  const [model, value, tier, id, effort, level] = tokens;
+  return model === "--model" &&
+    value === "fusion" &&
+    tier === "--fusion-tier" &&
+    /^[a-z][a-z0-9_-]{0,39}$/.test(id) &&
+    effort === "--reasoning-effort" &&
+    level === "none"
+    ? id
+    : undefined;
+}
+
 export function isCuratedFlagMatch(entryFlag: string, curatedFlag: string): boolean {
   const entryTokens = tokenizeCLIFlags(entryFlag);
   const curatedTokens = tokenizeCLIFlags(curatedFlag);

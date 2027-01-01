@@ -27,6 +27,7 @@ func TestWireSilentModelCommandReportsConfigurationResult(t *testing.T) {
 		return fixture.adapter.Prompt(ctx, "/model model-b", nil, 28)
 	})
 	request = fixture.read("session/prompt")
+	fixture.event(streams.EventTypeTurnStarted)
 	fixture.reply(request, map[string]any{"messageId": "user-message"})
 	fixture.state("running", "")
 	fixture.update(fixtureSession, map[string]any{

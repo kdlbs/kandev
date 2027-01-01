@@ -60,9 +60,7 @@ Integrated workspace collection reads update only the local route projection;
 they do not republish a full snapshot over the regular navigation's live list.
 
 No new backend read capability is added: existing APIs retain their native
-authorization. The backend typed runtime registry authoritatively publishes the
-new navigation flag. All new routes, sidebar branches, and picker entries use
-that flag; OFF performs no integrated data reads.
+authorization. The [running Coordinator level](../../coordinator/system-design/coordinators.md) supplies the normalized coordinator bit. Use it for the SPA, provider and both picker branches. No integrated reads or subscriptions are allowed when disabled. Resolve /control/workspace-overview first and preserve its independent data path. Keep the integrated route name and translation namespace even after the standalone setting disappears.
 
 Desktop:
 

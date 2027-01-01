@@ -19,6 +19,8 @@ func TestParsePromptErrorCmd(t *testing.T) {
 		{prompt: "/prompt-error", kind: "storage", failTimes: 1, ok: true},
 		{prompt: "/e2e:prompt-error", kind: "storage", failTimes: 1, ok: true},
 		{prompt: "/prompt-error-storage:2", kind: "storage", failTimes: 2, ok: true},
+		{prompt: "/prompt-error-opencode-storage", kind: "opencode-storage", failTimes: 1, ok: true},
+		{prompt: "/e2e:prompt-error-opencode-storage:6", kind: "opencode-storage", failTimes: 6, ok: true},
 		{prompt: "/prompt-error-auth", kind: "auth", failTimes: 1, ok: true},
 		{prompt: "/prompt-error-quota:3", kind: "quota", failTimes: 3, ok: true},
 		{prompt: "/prompt-error-model", kind: "model", failTimes: 1, ok: true},
@@ -36,7 +38,7 @@ func TestParsePromptErrorCmd(t *testing.T) {
 }
 
 func TestPromptErrorRequestVariantsCarryNoCapacityMarker(t *testing.T) {
-	for _, kind := range []string{"storage", "auth", "quota", "model", "empty"} {
+	for _, kind := range []string{"storage", "opencode-storage", "auth", "quota", "model", "empty"} {
 		requestErr := promptErrorRequest(kind)
 		if requestErr == nil {
 			t.Fatalf("%s: nil request error", kind)
@@ -71,6 +73,61 @@ func TestPromptErrorContinuityFailsThenReportsTheAttempt(t *testing.T) {
 	// this scenario and then attempts a normal streamed response.
 	if _, _, handled := parsePromptErrorCmd("/prompt-error:2"); !handled {
 		t.Fatal("scenario command was not recognized")
+	}
+}
+
+func TestOpenCodeStoragePromptErrorEnvelopeAndStatefulFailures(t *testing.T) {
+	const sid acp.SessionId = "opencode-storage-prompt-error-session"
+	for _, path := range []string{promptErrorCounterPath(sid), openCodeStorageCounterPath(sid), openCodeStorageStatePath(sid)} {
+		_ = os.Remove(path)
+	}
+	t.Cleanup(func() {
+		for _, path := range []string{promptErrorCounterPath(sid), openCodeStorageCounterPath(sid), openCodeStorageStatePath(sid)} {
+			_ = os.Remove(path)
+		}
+	})
+	agent := &mockAgent{}
+	_, err, handled := agent.handlePromptErrorContinuity(context.Background(), sid, "/prompt-error-opencode-storage:2")
+	if !handled || err == nil {
+		t.Fatalf("first failure = (handled %v, err %v), want handled error", handled, err)
+	}
+	requestErr, ok := err.(*acp.RequestError)
+	if !ok || requestErr.Code != -32603 || requestErr.Message != "Internal error: Failed to execute statement" {
+		t.Fatalf("request error = %#v, want captured OpenCode message", err)
+	}
+	data, ok := requestErr.Data.(map[string]any)
+	if !ok || len(data) != 2 || data["errorName"] != "unknown" || data["service"] != "session" {
+		t.Fatalf("request data = %#v, want exact errorName/service envelope", requestErr.Data)
+	}
+	if _, err, handled := agent.handlePromptErrorContinuity(context.Background(), sid, "continue"); !handled || err == nil {
+		t.Fatalf("internal continuation = (handled %v, err %v), want handled error", handled, err)
+	}
+	if _, err, handled := agent.handlePromptErrorContinuity(context.Background(), sid, "continue"); !handled || err != nil {
+		t.Fatalf("recovered continuation = (handled %v, err %v), want handled success", handled, err)
+	}
+	for _, path := range []string{openCodeStorageCounterPath(sid), openCodeStorageStatePath(sid)} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("scenario state %s survived recovery: %v", path, err)
+		}
+	}
+}
+
+func TestCloseSessionClearsOpenCodeStoragePromptErrorState(t *testing.T) {
+	const sid acp.SessionId = "opencode-storage-close-session"
+	agent := &mockAgent{}
+	if _, _, handled := agent.handlePromptErrorContinuity(context.Background(), sid, "/prompt-error-opencode-storage:3"); !handled {
+		t.Fatal("scenario command was not recognized")
+	}
+	if _, err := os.Stat(openCodeStorageStatePath(sid)); err != nil {
+		t.Fatalf("state file missing before close: %v", err)
+	}
+	if _, err := agent.CloseSession(context.Background(), acp.CloseSessionRequest{SessionId: sid}); err != nil {
+		t.Fatalf("CloseSession: %v", err)
+	}
+	for _, path := range []string{openCodeStorageCounterPath(sid), openCodeStorageStatePath(sid)} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("scenario state %s survived CloseSession: %v", path, err)
+		}
 	}
 }
 

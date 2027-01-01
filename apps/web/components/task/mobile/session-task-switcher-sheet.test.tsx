@@ -73,6 +73,8 @@ vi.mock("@/components/state-provider", () => ({
   }),
 }));
 
+vi.mock("../environment-setup/setup-task-links", () => ({ SetupTaskLinks: () => null }));
+
 vi.mock("@/hooks/domains/sidebar/use-effective-sidebar-view", () => ({
   useEffectiveSidebarView: () => ({
     id: "default",

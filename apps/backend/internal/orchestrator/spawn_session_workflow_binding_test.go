@@ -274,3 +274,182 @@ func TestSpawnThenEnterSourceTargetUsesBoundSession(t *testing.T) {
 
 	fixture.requireBindingUnchanged(t)
 }
+
+func adHocPeer(t *testing.T, f *spawnBindingFixture) *models.TaskSession {
+	t.Helper()
+	helper := &models.TaskSession{ID: "aux", TaskID: "t1", AgentProfileID: "profile-a", State: models.TaskSessionStateWaitingForInput, Metadata: map[string]any{models.SessionMetaKeyAdHoc: true}, StartedAt: time.Now(), UpdatedAt: time.Now()}
+	require.NoError(t, f.repo.CreateTaskSession(t.Context(), helper))
+	return helper
+}
+
+func managedPromptDelivery(t *testing.T, f *spawnBindingFixture) <-chan promptCall {
+	t.Helper()
+	f.current.State = models.TaskSessionStateWaitingForInput
+	require.NoError(t, f.repo.UpdateTaskSession(t.Context(), f.current))
+	f.stepGetter.steps["step-b"] = &wfmodels.WorkflowStep{
+		ID: "step-b", WorkflowID: "wf1", AgentProfileID: "profile-a", Position: 1, Prompt: "managed step prompt",
+		Events: wfmodels.StepEvents{OnEnter: []wfmodels.OnEnterAction{{Type: wfmodels.OnEnterAutoStartAgent}}},
+	}
+	delivered := make(chan promptCall, 2)
+	f.agentMgr.isAgentReadyFn = func(context.Context, string) bool { return true }
+	f.agentMgr.isAgentRunning = true
+	f.agentMgr.promptAgentFunc = func(_ context.Context, id, prompt string, _ []v1.MessageAttachment, _ bool) (*executor.PromptResult, error) {
+		delivered <- promptCall{ExecutionID: id, Prompt: prompt}
+		return &executor.PromptResult{}, nil
+	}
+	return delivered
+}
+
+func requireManagedPrompt(t *testing.T, delivered <-chan promptCall) {
+	t.Helper()
+	call := requireManagedPromptCall(t, delivered)
+	require.Contains(t, call.Prompt, "managed step prompt")
+	require.Empty(t, delivered)
+}
+
+func requireManagedPromptCall(t *testing.T, delivered <-chan promptCall) promptCall {
+	t.Helper()
+	select {
+	case call := <-delivered:
+		require.Equal(t, "execution-a", call.ExecutionID)
+		return call
+	case <-time.After(4 * time.Second):
+		t.Fatal("missing managed prompt")
+		return promptCall{}
+	}
+}
+
+func TestAdHocCompletion(t *testing.T) {
+	for _, engine := range []bool{false, true} {
+		for _, gated := range []bool{false, true} {
+			f := newSpawnBindingFixture(t)
+			helper := adHocPeer(t, f)
+			ctx := t.Context()
+			f.source.AgentProfileID = ""
+			f.source.AutoAdvanceRequiresSignal = gated
+			f.source.Events.OnTurnComplete = []wfmodels.OnTurnCompleteAction{{Type: wfmodels.OnTurnCompleteMoveToNext}}
+			delivered := managedPromptDelivery(t, f)
+			if gated {
+				signal := models.PendingStepCompletionSignal{StepID: f.source.ID, Source: models.StepCompletionSourceAgent, Summary: "done", SignaledAt: time.Now().UTC(), WorkflowStepTransitionID: signalEntryForSession(t, f.repo, helper.ID)}
+				require.NoError(t, f.repo.SetSessionMetadataKey(ctx, helper.ID, models.SessionMetaKeyPendingStepCompletion, signal))
+				var err error
+				helper, err = f.repo.GetTaskSession(ctx, helper.ID)
+				require.NoError(t, err)
+			}
+			if engine {
+				f.svc.SetWorkflowStepGetter(f.stepGetter)
+				require.True(t, f.svc.processOnTurnCompleteViaEngine(ctx, "t1", helper))
+			} else {
+				f.svc.workflowEngine = nil
+				require.True(t, f.svc.processOnTurnComplete(ctx, f.taskBefore, helper))
+			}
+			requireManagedPrompt(t, delivered)
+			require.Eventually(t, func() bool {
+				task, err := f.repo.GetTask(ctx, "t1")
+				if err != nil {
+					return false
+				}
+				route, ok := models.LoadWorkflowSessionRoute(task.Metadata)
+				return task.WorkflowStepID == "step-b" && ok && route.DestinationID == f.current.ID
+			}, 3*time.Second, 10*time.Millisecond, "engine=%v gated=%v", engine, gated)
+		}
+	}
+}
+
+func TestAdHocOwnerGuard(t *testing.T) {
+	f := newSpawnBindingFixture(t)
+	helper := adHocPeer(t, f)
+	f.source.AgentProfileID = ""
+	task := f.taskBefore
+	_, ok := f.svc.withWorkflowSessionOwnerGuardForCompletion(t.Context(), task, helper, f.source)
+	require.True(t, ok)
+	task.Metadata = map[string]any{models.MetaKeyWorkflowSessionRoute: models.WorkflowSessionRoute{OperationID: "review", DestinationStepID: f.source.ID, DestinationID: f.current.ID, TargetKind: "profile", Phase: "committed", OwnerEpoch: 1, OwnerEntryIDSet: true}}
+	_, ok = f.svc.withWorkflowSessionOwnerGuardForCompletion(t.Context(), task, helper, f.source)
+	require.False(t, ok)
+}
+
+func TestAdHocControls(t *testing.T) {
+	f := newSpawnBindingFixture(t)
+	resp, err := f.svc.LaunchSession(t.Context(), spawnLaunchRequest())
+	require.NoError(t, err)
+	session, err := f.repo.GetTaskSession(t.Context(), resp.SessionID)
+	require.NoError(t, err)
+	require.True(t, session.IsAdHoc())
+	f.requireBindingUnchanged(t)
+}
+
+func TestAdHocOfficeLaunchRejectsBeforeReusingSession(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		intent          SessionIntent
+		adHoc           bool
+		preserveBinding bool
+	}{
+		{name: "new session start", intent: IntentStart, adHoc: true},
+		{name: "new session prepare", intent: IntentPrepare, adHoc: true},
+		{name: "spawned helper", intent: IntentStart, preserveBinding: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSpawnBindingFixture(t)
+			task, err := f.repo.GetTask(t.Context(), "t1")
+			require.NoError(t, err)
+			task.ProjectID = "project-office"
+			require.NoError(t, f.repo.UpdateTask(t.Context(), task))
+			task, err = f.repo.GetTask(t.Context(), task.ID)
+			require.NoError(t, err)
+			require.True(t, task.IsFromOffice)
+
+			before, err := f.repo.ListTaskSessions(t.Context(), task.ID)
+			require.NoError(t, err)
+			require.Len(t, before, 1)
+			require.False(t, before[0].IsAdHoc())
+
+			req := spawnLaunchRequest()
+			req.Intent = tc.intent
+			req.AdHoc = tc.adHoc
+			req.PreserveWorkflowSourceBinding = tc.preserveBinding
+			if tc.intent == IntentPrepare {
+				req.Prompt = ""
+			}
+			_, err = f.svc.LaunchSession(t.Context(), req)
+			require.ErrorContains(t, err, "ad hoc sessions are not supported for Office tasks")
+
+			after, err := f.repo.ListTaskSessions(t.Context(), task.ID)
+			require.NoError(t, err)
+			require.Equal(t, before, after)
+		})
+	}
+}
+
+// A step entry that sends no prompt must not move primary away from the
+// conversation the user chose.
+func TestAdHocPrimarySurvivesPromptlessStepEntry(t *testing.T) {
+	f := newSpawnBindingFixture(t)
+	source, _ := spawnSourceStep(t, f.profileSwitchFixture)
+	helper := adHocPeer(t, f)
+	require.NoError(t, f.repo.SetSessionPrimary(t.Context(), helper.ID))
+	target := &wfmodels.WorkflowStep{ID: "step-b", WorkflowID: "wf1", AgentProfileID: "profile-a", Position: 1}
+	f.stepGetter.steps[target.ID] = target
+	task, err := f.repo.GetTask(t.Context(), "t1")
+	require.NoError(t, err)
+	task.WorkflowStepID = target.ID
+	require.NoError(t, f.repo.UpdateTask(t.Context(), task))
+	current, err := f.repo.GetTaskSession(t.Context(), f.current.ID)
+	require.NoError(t, err)
+
+	f.svc.processOnEnter(t.Context(), "t1", current, target, "task description", 0, source)
+
+	primary, err := f.repo.GetPrimarySessionByTaskID(t.Context(), "t1")
+	require.NoError(t, err)
+	require.Equal(t, helper.ID, primary.ID)
+
+	// The managed session still owns the entry, so it can complete the step.
+	task, err = f.repo.GetTask(t.Context(), "t1")
+	require.NoError(t, err)
+	route, ok := models.LoadWorkflowSessionRoute(task.Metadata)
+	require.True(t, ok)
+	require.Equal(t, workflowSessionRouteCommitted, route.Phase)
+	require.Equal(t, f.current.ID, route.DestinationID)
+	require.True(t, route.OwnerEntryIDSet)
+	require.Positive(t, route.OwnerEpoch)
+}

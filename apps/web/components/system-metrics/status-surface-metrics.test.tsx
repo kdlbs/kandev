@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StateProvider, useAppStoreApi } from "@/components/state-provider";
@@ -17,6 +17,7 @@ import { StatusSurfaceMetrics } from "./status-surface-metrics";
 const responsiveState = vi.hoisted(() => ({ isMobile: false }));
 const subscribeMock = vi.hoisted(() => vi.fn());
 const metricsTestId = "app-status-metrics";
+const metricMeterTestId = "system-metric-meter";
 const hostAccessibleName = "Host metrics";
 const cpuAccessibleName = "CPU 42%";
 const memoryAccessibleName = "Memory 51%";
@@ -54,6 +55,9 @@ vi.mock("@/hooks/use-system-metrics-subscription", () => ({
 type MetricsRenderOptions = {
   drawerOpen?: boolean;
   simplified?: boolean;
+  indicator?: "labels" | "icons" | "none";
+  rings?: boolean;
+  values?: boolean;
   loading?: boolean;
   remote?: boolean;
   collectExecution?: boolean;
@@ -85,7 +89,7 @@ function renderMetrics(options: MetricsRenderOptions = {}) {
     userSettings: {
       ...defaultSettingsState.userSettings,
       loaded: true,
-      systemMetricsDisplay: { showInTopbar: true, simplified },
+      systemMetricsDisplay: metricsDisplay(options, simplified),
     },
     system: {
       ...defaultSystemState.system,
@@ -131,6 +135,16 @@ function renderMetrics(options: MetricsRenderOptions = {}) {
       </TooltipProvider>
     </StateProvider>,
   );
+}
+
+function metricsDisplay(options: MetricsRenderOptions, simplified: boolean) {
+  return {
+    showInTopbar: true,
+    simplified,
+    ...(options.indicator ? { indicator: options.indicator } : {}),
+    ...(options.rings === undefined ? {} : { rings: options.rings }),
+    ...(options.values === undefined ? {} : { values: options.values }),
+  };
 }
 
 function makeMetricsSnapshot(timestamp: string, collectExecution: boolean): SystemMetricsSnapshot {
@@ -198,15 +212,15 @@ describe("desktop host metrics", () => {
   it("subscribes and renders in the desktop status bar", async () => {
     renderMetrics();
 
-    expect(subscribeMock).toHaveBeenCalledWith(true);
+    expect(subscribeMock).toHaveBeenCalledWith(true, expect.any(Boolean));
     expect(screen.getByTestId(metricsTestId)).toBeTruthy();
     expect(screen.getByLabelText(cpuAccessibleName)).toBeTruthy();
     expect(screen.getByLabelText(memoryAccessibleName)).toBeTruthy();
     expect(screen.getByLabelText("Disk 63%")).toBeTruthy();
-    expect(screen.getAllByTestId("system-metric-meter")).toHaveLength(3);
+    expect(screen.getAllByTestId(metricMeterTestId)).toHaveLength(3);
     const systemLoad = screen.getByLabelText("System load (1 min) 2.5");
     expect(systemLoad).toBeTruthy();
-    fireEvent.focus(systemLoad);
+    fireEvent.click(screen.getByTestId(metricsTestId));
     expect(
       await screen.findAllByText(
         "Average number of tasks running or waiting for CPU during the last minute. Compare this value with the host's CPU core count.",
@@ -221,7 +235,7 @@ describe("desktop host metrics", () => {
   it("keeps the desktop metrics item hidden while the first snapshot is loading", () => {
     renderMetrics({ loading: true });
 
-    expect(subscribeMock).toHaveBeenCalledWith(true);
+    expect(subscribeMock).toHaveBeenCalledWith(true, expect.any(Boolean));
     expect(screen.queryByTestId(metricsTestId)).toBeNull();
     expect(screen.queryByText("Metrics unavailable")).toBeNull();
   });
@@ -269,9 +283,43 @@ describe("desktop host metrics", () => {
     renderMetrics({ simplified: true });
 
     expect(screen.queryByLabelText(hostAccessibleName)).toBeNull();
-    expect(screen.queryAllByTestId("system-metric-meter")).toHaveLength(0);
+    expect(screen.queryAllByTestId(metricMeterTestId)).toHaveLength(0);
     expect(screen.getByLabelText(cpuAccessibleName)).toBeTruthy();
     expect(screen.getByLabelText(memoryAccessibleName)).toBeTruthy();
+  });
+
+  it("draws labels, icons or nothing and rings on or off from the display choice", () => {
+    const view = renderMetrics({ indicator: "labels", rings: true });
+    expect(screen.getAllByText("C").length).toBeGreaterThan(0);
+    expect(screen.getAllByTestId(metricMeterTestId).length).toBeGreaterThan(0);
+    view.unmount();
+
+    renderMetrics({ indicator: "icons", rings: false });
+    expect(screen.queryByText("C")).toBeNull();
+    expect(screen.queryAllByTestId(metricMeterTestId)).toHaveLength(0);
+    expect(screen.getByLabelText(hostAccessibleName)).toBeTruthy();
+    expect(screen.getByLabelText(cpuAccessibleName)).toBeTruthy();
+  });
+
+  it("shows no label or icon when the indicator is none while keeping rings", () => {
+    renderMetrics({ indicator: "none", rings: true });
+
+    expect(screen.queryByText("C")).toBeNull();
+    expect(screen.queryByText("Memory")).toBeNull();
+    expect(screen.getAllByTestId(metricMeterTestId).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText(cpuAccessibleName)).toBeTruthy();
+  });
+
+  // @covers AC-PLATFORM-RESOURCES-003.5
+  it("hides percentages when values is off while keeping ringless readings and titles", () => {
+    renderMetrics({ indicator: "labels", rings: true, values: false });
+    const metrics = screen.getByTestId(metricsTestId);
+    expect(within(metrics).queryByText("42%")).toBeNull();
+    expect(within(metrics).queryByText("51%")).toBeNull();
+    expect(within(metrics).queryByText("63%")).toBeNull();
+    expect(within(metrics).getByText("2.5")).toBeTruthy();
+    expect(screen.getByLabelText(cpuAccessibleName).getAttribute("title")).toBe(cpuAccessibleName);
+    expect(screen.getAllByTestId(metricMeterTestId)).toHaveLength(3);
   });
 });
 
@@ -280,7 +328,7 @@ describe("phone host metrics", () => {
     responsiveState.isMobile = true;
     renderMetrics({ drawerOpen: false });
 
-    expect(subscribeMock).toHaveBeenCalledWith(false);
+    expect(subscribeMock).toHaveBeenCalledWith(false, expect.any(Boolean));
     expect(screen.queryByTestId(metricsTestId)).toBeNull();
   });
 
@@ -288,7 +336,7 @@ describe("phone host metrics", () => {
     responsiveState.isMobile = true;
     renderMetrics({ drawerOpen: true });
 
-    expect(subscribeMock).toHaveBeenCalledWith(true);
+    expect(subscribeMock).toHaveBeenCalledWith(true, expect.any(Boolean));
     expect(screen.getByLabelText(hostAccessibleName)).toBeTruthy();
     expect(screen.getByLabelText(cpuAccessibleName)).toBeTruthy();
   });
@@ -307,7 +355,7 @@ describe("phone host metrics", () => {
     responsiveState.isMobile = true;
     renderMetrics({ drawerOpen: true, loading: true });
 
-    expect(subscribeMock).toHaveBeenCalledWith(true);
+    expect(subscribeMock).toHaveBeenCalledWith(true, expect.any(Boolean));
     expect(screen.queryByTestId(metricsTestId)).toBeNull();
     expect(screen.queryByText("Metrics unavailable")).toBeNull();
   });
@@ -317,7 +365,24 @@ describe("phone host metrics", () => {
     renderMetrics({ drawerOpen: true, simplified: true });
 
     expect(screen.queryByLabelText(hostAccessibleName)).toBeNull();
-    expect(screen.queryAllByTestId("system-metric-meter")).toHaveLength(0);
+    expect(screen.queryAllByTestId(metricMeterTestId)).toHaveLength(0);
+    for (const accessibleName of allHostMetricAccessibleNames) {
+      expect(screen.getByLabelText(accessibleName)).toBeTruthy();
+    }
+  });
+
+  // @covers AC-PLATFORM-RESOURCES-003.5
+  it("hides percentages in phone Status when values is off but keeps ringless readings", () => {
+    responsiveState.isMobile = true;
+    renderMetrics({ drawerOpen: true, indicator: "labels", rings: true, values: false });
+
+    expect(screen.queryByText("42%")).toBeNull();
+    expect(screen.queryByText("51%")).toBeNull();
+    expect(screen.queryByText("63%")).toBeNull();
+    expect(screen.getByText("2.5")).toBeTruthy();
+    expect(screen.getByText("71°C")).toBeTruthy();
+    expect(screen.getByText("12.3MB/s")).toBeTruthy();
+    expect(screen.getAllByTestId(metricMeterTestId)).toHaveLength(3);
     for (const accessibleName of allHostMetricAccessibleNames) {
       expect(screen.getByLabelText(accessibleName)).toBeTruthy();
     }

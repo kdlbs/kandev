@@ -86,6 +86,8 @@ function props(overrides: Partial<ChatInputBodyProps> = {}): ChatInputBodyProps 
       value: "",
       handleChange: vi.fn(),
       handleSubmitWithReset: vi.fn(),
+      handleSendNowWithReset: vi.fn(),
+      canSendNow: false,
       inputPlaceholder: "Ask to make changes",
       isDisabled: false,
       submitDisabled: false,
@@ -415,6 +417,16 @@ describe("ChatInputBody focus hint", () => {
     );
   });
 
+  it("leaves the corner to the startup recovery row", () => {
+    render(
+      <TooltipProvider>
+        <ChatInputBody {...props({ showFocusHint: true, startupRecovery: <div /> })} />
+      </TooltipProvider>,
+    );
+
+    expect(screen.queryByText("to focus")).toBeNull();
+  });
+
   // @covers AC-UI-COMPOSER-FOCUS-HINT-001.1, AC-UI-COMPOSER-FOCUS-HINT-001.2
   it.each([393, 767, 768, 1024])("matches focus hint and padding to viewport width %i", (width) => {
     viewport.setWindowSize({ width });
@@ -511,5 +523,37 @@ describe("shouldShowCancelAgent", () => {
 
   it("retains the connected clarification override while the session is settled", () => {
     expect(shouldShowCancelAgent(false, attachedClarification, "session-1")).toBe(true);
+  });
+});
+
+// @covers AC-PLATFORM-REMOTE-CONTINUITY-005.12
+describe("ChatInputBody refused send", () => {
+  it.each([
+    ["keep this draft", 1],
+    ["", 0],
+  ])("explains an Enter refusal only for a draft (%j)", (value, calls) => {
+    const handleSubmitWithReset = vi.fn();
+    const onRefusedSubmit = vi.fn();
+    const base = props();
+    render(
+      <TooltipProvider>
+        <ChatInputBody
+          {...base}
+          editorAreaProps={{
+            ...base.editorAreaProps,
+            value,
+            submitDisabled: true,
+            handleSubmitWithReset,
+            onRefusedSubmit,
+          }}
+        />
+      </TooltipProvider>,
+    );
+
+    const [editorProps] = tipTapPropsMock.mock.lastCall as [{ onSubmit: () => void }];
+    act(() => editorProps.onSubmit());
+
+    expect(onRefusedSubmit).toHaveBeenCalledTimes(calls);
+    expect(handleSubmitWithReset).not.toHaveBeenCalled();
   });
 });

@@ -15,6 +15,7 @@ import { getTerminalTheme, TERMINAL_MINIMUM_CONTRAST_RATIO } from "@/lib/theme/t
 import { useTerminalLinkHandler } from "@/hooks/use-terminal-link-handler";
 import { buildTerminalFontFamily } from "@/lib/terminal/terminal-font";
 import { clearBufferReader, exposeBufferReader } from "./terminal-buffer-reader";
+import { useTerminalFontLoad } from "./use-terminal-font-load";
 import { useTerminalTheme } from "./use-terminal-theme";
 import { SHORTCUTS } from "@/lib/keyboard/constants";
 import { matchesShortcut } from "@/lib/keyboard/utils";
@@ -468,6 +469,8 @@ export function ShellTerminal({
   const linkHandler = useTerminalLinkHandler();
   const terminalFontFamily = useAppStore((s) => s.userSettings.terminalFontFamily);
   const terminalFontSize = useAppStore((s) => s.userSettings.terminalFontSize);
+  const terminalFontFamilyStack = buildTerminalFontFamily(terminalFontFamily);
+  const usesDeliveredTerminalFont = terminalFontFamilyStack.includes('"NerdFontTerminalGlyphs"');
   const refs: TerminalRefs = { terminalRef, xtermRef, fitAddonRef, lastOutputLengthRef, outputRef };
   const [isTerminalReady, setIsTerminalReady] = useState(false);
   const [terminal, setTerminal] = useState<Terminal | null>(null);
@@ -481,11 +484,13 @@ export function ShellTerminal({
     taskId,
     sessionId,
     linkHandler,
-    fontFamily: buildTerminalFontFamily(terminalFontFamily),
+    fontFamily: terminalFontFamilyStack,
     fontSize: terminalFontSize ?? undefined,
     onReady: onTerminalReady,
     resolvedTheme,
   });
+  const fitTerminal = useCallback(() => fitAddonRef.current?.fit(), []);
+  useTerminalFontLoad(xtermRef, fitTerminal);
   useTerminalTheme({
     terminalRef: xtermRef,
     containerRef: terminalRef,
@@ -536,6 +541,7 @@ export function ShellTerminal({
         ref={containerRef}
         tabIndex={-1}
         data-panel-kind="terminal"
+        data-terminal-font-delivery={usesDeliveredTerminalFont ? "true" : undefined}
         className="h-full w-full bg-transparent relative outline-none"
       >
         <div className="p-1 pb-2 absolute inset-0">
@@ -552,13 +558,20 @@ export function ShellTerminal({
     );
   }
   if (isSessionFailed && workspaceRestoration.status === null) {
-    return <WorkspaceUnavailable error={errorMessage} failedSessionId={sessionId} />;
+    return (
+      <WorkspaceUnavailable
+        error={errorMessage}
+        failedSessionId={sessionId}
+        contentKind="terminal"
+      />
+    );
   }
   return (
     <div
       ref={containerRef}
       tabIndex={-1}
       data-panel-kind="terminal"
+      data-terminal-font-delivery={usesDeliveredTerminalFont ? "true" : undefined}
       className="h-full p-1 pb-2 w-full overflow-hidden bg-transparent relative outline-none"
     >
       <div ref={terminalRef} className="h-full w-full" />
@@ -569,6 +582,7 @@ export function ShellTerminal({
             restoration={workspaceRestoration.attempt}
             onRetry={() => void workspaceRestoration.restore()}
             retryDisabled={workspaceRestoration.status === "pending"}
+            contentKind="terminal"
           />
         </div>
       )}

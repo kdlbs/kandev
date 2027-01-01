@@ -6,6 +6,11 @@ import type {
 import type { AdditionalNetworkRow } from "@/components/settings/profile-edit/use-docker-networks-form-state";
 import { applyDockerNetworks } from "@/components/settings/profile-edit/build-docker-network-config";
 import {
+  applySpriteResources,
+  type SpriteResources,
+} from "@/components/settings/profile-edit/sprite-resources";
+import {
+  splitSpriteLogin,
   AUTH_MODE_CONFIG_KEY,
   type AgentAuthMode,
 } from "@/components/settings/profile-edit/executor-profile-baselines";
@@ -23,6 +28,7 @@ export type BuildProfileConfigInput = {
   isLocalDocker: boolean;
   authMode: AgentAuthMode;
   networkPolicyRules: NetworkPolicyRule[];
+  spriteResources: SpriteResources;
   remoteCredentials: string[];
   configBundleIds: string[];
   agentEnvVars: Record<string, string | null>;
@@ -62,6 +68,7 @@ export function buildProfileConfig(
   if (isSprites && networkPolicyRules.length > 0) {
     config.sprites_network_policy_rules = JSON.stringify(networkPolicyRules);
   }
+  applySpriteResources(config, isSprites, input.spriteResources);
   applyDockerCreateConfig(config, input);
   return Object.keys(config).length > 0 ? config : undefined;
 }
@@ -74,8 +81,10 @@ export function buildRemoteProfileConfig(
   input: BuildRemoteProfileConfigInput,
 ): Record<string, string> {
   const config: Record<string, string> = { [AUTH_MODE_CONFIG_KEY]: input.authMode };
-  if (input.remoteCredentials.length > 0) {
-    config.remote_credentials = JSON.stringify(input.remoteCredentials);
+  const { login, methods } = splitSpriteLogin(input.remoteCredentials);
+  if (login) config.sprites_github_login = login;
+  if (methods.length > 0) {
+    config.remote_credentials = JSON.stringify(methods);
   }
   if (input.configBundleIds.length > 0) {
     config.agent_config_bundles = JSON.stringify(input.configBundleIds);

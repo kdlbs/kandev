@@ -196,7 +196,7 @@ export async function seedPreparedHistoryTask(
     const marker = index === 27 ? HOLD_ROW_STEP_MARKER : `HOLD-HISTORY-ROW-${index}`;
     await apiClient.seedSessionMessage(sessionId, {
       type: "message",
-      content: `${marker} history row ${index} for reading stability`,
+      content: `${marker} history row ${index} for reading stability.  \nThis note is part of the earlier conversation.`,
     });
   }
   await page.goto(`/t/${task.id}`);
@@ -206,8 +206,19 @@ export async function seedPreparedHistoryTask(
   const chat = session.activeChat();
   const list = chat.locator(".chat-message-list");
   await waitForTranscriptOverflow(list);
-  await expect(chat.locator("[id^='msg-prepare-progress-']")).toHaveCount(1, {
-    timeout: 15_000,
+  // The first window is bounded; the preparation row anchors once the start is loaded.
+  await expect(async () => {
+    await list.evaluate((element) => {
+      element.scrollTop = 0;
+      element.dispatchEvent(new Event("scroll", { bubbles: true }));
+    });
+    await expect(chat.locator("[id^='msg-prepare-progress-']")).toHaveCount(1, {
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 45_000 });
+  await list.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+    element.dispatchEvent(new Event("scroll", { bubbles: true }));
   });
   return { session, chat, list, sessionId, taskId: task.id };
 }

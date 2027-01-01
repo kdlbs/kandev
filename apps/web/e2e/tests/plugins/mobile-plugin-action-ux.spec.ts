@@ -85,8 +85,12 @@ test.describe("Plugin action UX, composer on phone", () => {
     for (const box of [actionBox!, stopBox!, attachBox!]) {
       expectTouchDimension(box.height);
     }
-    expectTouchDimension(actionBox!.width);
-    expect(actionBox!.width).toBeCloseTo(actionBox!.height, 1);
+    // Plugin actions are full-width named rows, so the whole line is tappable.
+    const toolsBox = await tools.boundingBox();
+    expect(actionBox!.width).toBeGreaterThan(toolsBox!.width * 0.85);
+    expect(actionBox!.x).toBeGreaterThanOrEqual(toolsBox!.x);
+    expect(actionBox!.x + actionBox!.width).toBeLessThanOrEqual(toolsBox!.x + toolsBox!.width);
+    await expect(action.locator('[data-slot="surface-action-text"]')).toBeVisible();
 
     await prCapture.screenshot("tools");
     await action.tap();
@@ -230,6 +234,7 @@ test.describe("Plugin action UX, composer on phone", () => {
   test("status: plugin actions use touch-sized native Status drawer rows", async ({
     testPage,
     apiClient,
+    prCapture,
   }) => {
     test.setTimeout(90_000);
     statusBarBaseline = await captureAppStatusBarSettings(apiClient);
@@ -256,6 +261,9 @@ test.describe("Plugin action UX, composer on phone", () => {
     await expect(busyAction).toBeEnabled();
     await expect(disabledAction).toBeDisabled();
     await assertGlyphSize(action, 16);
+    await prCapture.screenshot("phone-status-disabled", {
+      caption: "The phone Status drawer keeps the disabled plugin action visibly inert.",
+    });
 
     for (const control of [action, busyAction, disabledAction]) {
       const box = await control.boundingBox();

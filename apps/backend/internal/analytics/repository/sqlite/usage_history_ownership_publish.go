@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kandev/kandev/internal/task/stepusage"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 
@@ -32,19 +33,20 @@ type ownershipPublishManifest struct {
 }
 
 type ownershipPublishWinner struct {
-	ClaimID        string `db:"claim_id"`
-	IdentityKey    string `db:"identity_key"`
-	SourceHandle   string `db:"source_handle"`
-	BindingID      string `db:"binding_id"`
-	Rank           int64  `db:"source_order_rank"`
-	Semantics      string `db:"reader_semantics_version"`
-	SourceRevision int64  `db:"source_revision"`
-	SourceOrdinal  int64  `db:"source_ordinal"`
-	KeyPresent     int    `db:"key_present"`
-	KeyDigest      string `db:"key_digest"`
-	PayloadDigest  string `db:"payload_digest"`
-	Payload        string `db:"payload"`
-	DailyCoverage  string `db:"daily_coverage"`
+	ClaimID        string          `db:"claim_id"`
+	IdentityKey    string          `db:"identity_key"`
+	SourceHandle   string          `db:"source_handle"`
+	BindingID      string          `db:"binding_id"`
+	Rank           int64           `db:"source_order_rank"`
+	Semantics      string          `db:"reader_semantics_version"`
+	SourceRevision int64           `db:"source_revision"`
+	SourceOrdinal  int64           `db:"source_ordinal"`
+	KeyPresent     int             `db:"key_present"`
+	KeyDigest      string          `db:"key_digest"`
+	PayloadDigest  string          `db:"payload_digest"`
+	Payload        string          `db:"payload"`
+	DailyCoverage  string          `db:"daily_coverage"`
+	SplitStamp     stepusage.Stamp `db:"-"`
 }
 
 type ownershipPublishOutput struct {
@@ -147,6 +149,11 @@ func (r *Repository) publishSealedUsageOwnershipGenerationTx(ctx context.Context
 	}
 	if err := r.retireReconstructedLegacyUsageTx(ctx, tx, generation); err != nil {
 		return pluginsdk.UsageOwnershipGenerationReceiptV1{}, err
+	}
+	if generation.DeltaGeneration != 0 {
+		if err := r.materializeDeltaEffectiveManifestsTx(ctx, tx, generation); err != nil {
+			return pluginsdk.UsageOwnershipGenerationReceiptV1{}, err
+		}
 	}
 	publicationGeneration := state.Generation + 1
 	if err := r.publishUsageOwnershipWinnerPagesTx(ctx, tx, generation, publicationGeneration); err != nil {
@@ -283,7 +290,7 @@ func (r *Repository) validateUsageOwnershipPreservedManifestTx(ctx context.Conte
 		prior.Semantics != manifest.Semantics || prior.Operation == pluginsdk.UsageOwnershipSourceRetireV1 {
 		return errors.New("preserved usage ownership metadata changed")
 	}
-	if manifest.Rank == prior.Rank && manifest.DailyCoverage == "[]" {
+	if manifest.BindingID == prior.BindingID && manifest.Rank == prior.Rank && manifest.DailyCoverage == "[]" {
 		return nil
 	}
 	return r.validateUsageOwnershipMetadataRefreshTx(ctx, tx, generation, manifest)
@@ -341,18 +348,25 @@ func ownershipPublicationCandidatesCTE() string {
 			CASE WHEN m.operation = 'replace' THEN m.generation_id ELSE (
 				SELECT prior.generation_id FROM usage_ownership_manifests prior
 				JOIN usage_ownership_generations pg ON pg.generation_id = prior.generation_id
-				WHERE prior.scope_id = m.scope_id AND prior.binding_id = m.binding_id AND prior.source_handle = m.source_handle
+				WHERE prior.scope_id = m.scope_id AND prior.source_handle = m.source_handle
+					AND prior.binding_id IN ` + ownershipBindingLineageSQL("m.binding_id") + `
 					AND prior.source_revision = m.source_revision AND prior.operation = 'replace'
 					AND pg.collector = ? AND pg.state = 'committed'
 				ORDER BY pg.published_scope_generation DESC,prior.generation_id DESC LIMIT 1
 			) END AS claim_generation_id
 		FROM usage_ownership_manifests m
 		WHERE m.generation_id = ? AND m.operation IN ('replace','preserve')
-	), active_claims AS (
-		SELECT m.scope_id,m.binding_id,m.source_handle,m.source_order_rank,m.reader_semantics_version,m.source_revision,m.daily_coverage,
-			c.claim_id,c.generation_id AS claim_generation_id,c.source_ordinal,c.key_present,c.key_digest,c.payload_digest,c.payload
+	), claim_sources AS MATERIALIZED (
+		SELECT m.*, origin.binding_id AS claim_binding_id
 		FROM resolved_sources m
-		JOIN usage_ownership_claims c ON c.scope_id = m.scope_id AND c.binding_id = m.binding_id AND c.source_handle = m.source_handle
+		JOIN usage_ownership_manifests origin ON origin.generation_id=m.claim_generation_id
+			AND origin.source_handle=m.source_handle AND origin.operation='replace'
+			AND origin.binding_id IN ` + ownershipBindingLineageSQL("m.binding_id") + `
+	), active_claims AS (
+		SELECT m.scope_id,m.binding_id,m.claim_binding_id,m.source_handle,m.source_order_rank,m.reader_semantics_version,m.source_revision,m.daily_coverage,
+			c.claim_id,c.generation_id AS claim_generation_id,c.source_ordinal,c.key_present,c.key_digest,c.payload_digest,c.payload
+		FROM claim_sources m
+		JOIN usage_ownership_claims c ON c.scope_id = m.scope_id AND c.binding_id = m.claim_binding_id AND c.source_handle = m.source_handle
 			AND c.collector = ? AND c.generation_id = m.claim_generation_id
 	)`
 }
@@ -384,16 +398,13 @@ func ownershipPublicationRankedCTE() string {
 		FROM active_claims
 	), ranked AS (
 		SELECT n.*,ROW_NUMBER() OVER (PARTITION BY n.identity_key ORDER BY n.source_order_rank,n.source_ordinal,
-			CASE WHEN prior.binding_id = n.binding_id AND prior.source_handle = n.source_handle AND prior.source_ordinal = n.source_ordinal THEN 0 ELSE 1 END,
+			CASE WHEN prior.binding_id = n.claim_binding_id AND prior.source_handle = n.source_handle AND prior.source_ordinal = n.source_ordinal THEN 0 ELSE 1 END,
 			n.binding_id,n.source_handle) AS ownership_rank
 		FROM normalized n LEFT JOIN usage_ownership_publish_previous_winners prior ON prior.identity_key = n.identity_key
 	)`
 }
 
-func (r *Repository) materializeUsageOwnershipWinnersTx(ctx context.Context, tx *sqlx.Tx, generation usageOwnershipGenerationRow) error {
-	if err := ensureUsageOwnershipPublicationTempTablesTx(ctx, tx); err != nil {
-		return err
-	}
+func (r *Repository) populateUsageOwnershipPreviousWinnersTx(ctx context.Context, tx *sqlx.Tx, generation usageOwnershipGenerationRow) error {
 	previous := `WITH normalized_previous AS (
 		SELECT c.binding_id,c.source_handle,c.source_ordinal,c.source_order_rank,
 			CASE WHEN c.key_present = 1 THEN 'k:' || CAST(LENGTH(c.reader_semantics_version) AS TEXT) || ':' || c.reader_semantics_version || ':' || c.key_digest
@@ -406,7 +417,15 @@ func (r *Repository) materializeUsageOwnershipWinnersTx(ctx context.Context, tx 
 	)
 	INSERT INTO usage_ownership_publish_previous_winners(identity_key,binding_id,source_handle,source_ordinal)
 	SELECT identity_key,binding_id,source_handle,source_ordinal FROM ranked_previous WHERE previous_rank = 1`
-	if _, err := tx.ExecContext(ctx, r.db.Rebind(previous), generation.ScopeID, generation.Collector); err != nil {
+	_, err := tx.ExecContext(ctx, r.db.Rebind(previous), generation.ScopeID, generation.Collector)
+	return err
+}
+
+func (r *Repository) materializeUsageOwnershipWinnersTx(ctx context.Context, tx *sqlx.Tx, generation usageOwnershipGenerationRow) error {
+	if err := ensureUsageOwnershipPublicationTempTablesTx(ctx, tx); err != nil {
+		return err
+	}
+	if err := r.populateUsageOwnershipPreviousWinnersTx(ctx, tx, generation); err != nil {
 		return err
 	}
 	query := ownershipPublicationRankedCTE() + `
@@ -417,6 +436,128 @@ func (r *Repository) materializeUsageOwnershipWinnersTx(ctx context.Context, tx 
 			source_ordinal,key_present,key_digest,payload_digest,payload,daily_coverage
 		FROM ranked WHERE ownership_rank = 1`
 	_, err := tx.ExecContext(ctx, r.db.Rebind(query), ownershipPublicationCandidateArgs(generation)...)
+	return err
+}
+
+func (r *Repository) materializeDeltaUsageOwnershipWinnersTx(ctx context.Context, tx *sqlx.Tx, generation usageOwnershipGenerationRow) error {
+	if err := ensureUsageOwnershipPublicationTempTablesTx(ctx, tx); err != nil {
+		return err
+	}
+	if err := r.populateUsageOwnershipPreviousWinnersTx(ctx, tx, generation); err != nil {
+		return err
+	}
+	if err := r.populateUsageOwnershipAffectedKeysTx(ctx, tx, generation); err != nil {
+		return err
+	}
+	insertWinners := ownershipPublicationRankedCTE() + `
+		INSERT INTO usage_ownership_publish_winners
+			(claim_id,identity_key,source_handle,binding_id,source_order_rank,reader_semantics_version,source_revision,
+			 source_ordinal,key_present,key_digest,payload_digest,payload,daily_coverage)
+		SELECT claim_id,identity_key,source_handle,binding_id,source_order_rank,reader_semantics_version,source_revision,
+			source_ordinal,key_present,key_digest,payload_digest,payload,daily_coverage
+		FROM ranked WHERE ownership_rank = 1
+			AND identity_key IN (SELECT identity_key FROM usage_ownership_publish_affected_keys)`
+	bindingKeys := ownershipPublicationRankedCTE() + `
+		SELECT DISTINCT identity_key FROM ranked WHERE binding_id = ?`
+	seenBindings := make(map[string]struct{})
+	for {
+		if _, err := tx.ExecContext(ctx, r.db.Rebind(`DELETE FROM usage_ownership_publish_winners`)); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, r.db.Rebind(insertWinners), ownershipPublicationCandidateArgs(generation)...); err != nil {
+			return err
+		}
+		var bindings []string
+		if err := tx.SelectContext(ctx, &bindings, r.db.Rebind(`SELECT DISTINCT binding_id FROM usage_ownership_publish_winners ORDER BY binding_id`)); err != nil {
+			return err
+		}
+		addedBinding := false
+		for _, binding := range bindings {
+			if _, seen := seenBindings[binding]; seen || binding == "" {
+				continue
+			}
+			seenBindings[binding] = struct{}{}
+			addedBinding = true
+			var keys []string
+			args := append(ownershipPublicationCandidateArgs(generation), binding)
+			if err := tx.SelectContext(ctx, &keys, r.db.Rebind(bindingKeys), args...); err != nil {
+				return err
+			}
+			for _, key := range keys {
+				if _, err := tx.ExecContext(ctx, r.db.Rebind(`INSERT INTO usage_ownership_publish_affected_keys(identity_key) VALUES (?) ON CONFLICT (identity_key) DO NOTHING`), key); err != nil {
+					return err
+				}
+			}
+		}
+		if !addedBinding {
+			return nil
+		}
+	}
+}
+
+func (r *Repository) populateUsageOwnershipAffectedKeysTx(ctx context.Context, tx *sqlx.Tx, generation usageOwnershipGenerationRow) error {
+	newClaims := `INSERT INTO usage_ownership_publish_affected_keys(identity_key)
+		SELECT CASE WHEN c.key_present = 1 THEN 'k:' || CAST(LENGTH(c.reader_semantics_version) AS TEXT) || ':' || c.reader_semantics_version || ':' || c.key_digest
+			ELSE 'a:' || c.source_handle || ':' || CAST(c.source_ordinal AS TEXT) END
+		FROM usage_ownership_claims c
+		JOIN usage_ownership_manifests m ON m.generation_id = c.generation_id AND m.binding_id = c.binding_id
+		WHERE c.generation_id = ? AND m.page_index >= 0
+		ON CONFLICT (identity_key) DO NOTHING`
+	if _, err := tx.ExecContext(ctx, r.db.Rebind(newClaims), generation.GenerationID); err != nil {
+		return err
+	}
+	oldOutputs := `INSERT INTO usage_ownership_publish_affected_keys(identity_key)
+		SELECT identity_key FROM usage_ownership_outputs
+		WHERE scope_id = ? AND collector = ? AND (
+			binding_id IN (SELECT binding_id FROM usage_ownership_manifests WHERE generation_id = ? AND page_index >= 0)
+			OR source_handle IN (SELECT source_handle FROM usage_ownership_manifests WHERE generation_id = ? AND page_index >= 0))
+		ON CONFLICT (identity_key) DO NOTHING`
+	if _, err := tx.ExecContext(ctx, r.db.Rebind(oldOutputs), generation.ScopeID, generation.Collector, generation.GenerationID, generation.GenerationID); err != nil {
+		return err
+	}
+	oldClaims := `INSERT INTO usage_ownership_publish_affected_keys(identity_key)
+		SELECT DISTINCT CASE WHEN c.key_present = 1 THEN 'k:' || CAST(LENGTH(c.reader_semantics_version) AS TEXT) || ':' || c.reader_semantics_version || ':' || c.key_digest
+			ELSE 'a:' || c.source_handle || ':' || CAST(c.source_ordinal AS TEXT) END
+		FROM usage_ownership_claims c
+		JOIN usage_ownership_manifests m ON m.generation_id = c.generation_id AND m.binding_id = c.binding_id
+		JOIN usage_ownership_generations g ON g.generation_id = c.generation_id AND g.state = 'committed'
+		WHERE m.scope_id = ? AND g.collector = ? AND m.operation = 'replace' AND (
+			m.binding_id IN (SELECT binding_id FROM usage_ownership_manifests WHERE generation_id = ? AND page_index >= 0)
+			OR m.source_handle IN (SELECT source_handle FROM usage_ownership_manifests WHERE generation_id = ? AND page_index >= 0))
+		ON CONFLICT (identity_key) DO NOTHING`
+	if _, err := tx.ExecContext(ctx, r.db.Rebind(oldClaims), generation.ScopeID, generation.Collector, generation.GenerationID, generation.GenerationID); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (r *Repository) readAffectedUsageOwnershipWinnerPageTx(ctx context.Context, tx *sqlx.Tx, after string, limit int) ([]ownershipPublishWinner, error) {
+	query := `SELECT w.claim_id,w.identity_key,w.source_handle,w.binding_id,w.source_order_rank,w.reader_semantics_version,w.source_revision,
+			w.source_ordinal,w.key_present,w.key_digest,w.payload_digest,w.payload,w.daily_coverage
+		FROM usage_ownership_publish_winners w
+		JOIN usage_ownership_publish_affected_keys k ON k.identity_key = w.identity_key
+		WHERE w.identity_key > ? ORDER BY w.identity_key LIMIT ?`
+	var winners []ownershipPublishWinner
+	err := tx.SelectContext(ctx, &winners, r.db.Rebind(query), after, limit)
+	return winners, err
+}
+
+func (r *Repository) markUsageOwnershipAffectedClaimWinnersTx(ctx context.Context, tx *sqlx.Tx, generation usageOwnershipGenerationRow) error {
+	clear := `UPDATE usage_ownership_claims SET ownership_winner = 0
+		WHERE scope_id = ? AND collector = ? AND ownership_winner = 1
+			AND claim_id IN (
+				SELECT c.claim_id FROM usage_ownership_claims c
+				JOIN usage_ownership_publish_affected_keys k ON k.identity_key = CASE
+					WHEN c.key_present = 1 THEN 'k:' || CAST(LENGTH(c.reader_semantics_version) AS TEXT) || ':' || c.reader_semantics_version || ':' || c.key_digest
+					ELSE 'a:' || c.source_handle || ':' || CAST(c.source_ordinal AS TEXT) END
+				WHERE c.scope_id = ? AND c.collector = ?)`
+	if _, err := tx.ExecContext(ctx, r.db.Rebind(clear), generation.ScopeID, generation.Collector, generation.ScopeID, generation.Collector); err != nil {
+		return err
+	}
+	set := `UPDATE usage_ownership_claims SET ownership_winner = 1
+		WHERE scope_id = ? AND collector = ? AND ownership_winner = 0 AND claim_id IN (
+			SELECT claim_id FROM usage_ownership_publish_winners)`
+	_, err := tx.ExecContext(ctx, r.db.Rebind(set), generation.ScopeID, generation.Collector)
 	return err
 }
 
@@ -431,8 +572,11 @@ func ensureUsageOwnershipPublicationTempTablesTx(ctx context.Context, tx *sqlx.T
 			payload TEXT NOT NULL,daily_coverage TEXT NOT NULL)`,
 		`CREATE INDEX IF NOT EXISTS idx_usage_ownership_publish_winner_claim
 			ON usage_ownership_publish_winners(claim_id)`,
+		`CREATE TEMP TABLE IF NOT EXISTS usage_ownership_publish_affected_keys (
+			identity_key TEXT PRIMARY KEY)`,
 		`DELETE FROM usage_ownership_publish_previous_winners`,
 		`DELETE FROM usage_ownership_publish_winners`,
+		`DELETE FROM usage_ownership_publish_affected_keys`,
 	}
 	for _, statement := range statements {
 		if _, err := tx.ExecContext(ctx, statement); err != nil {
@@ -443,7 +587,7 @@ func ensureUsageOwnershipPublicationTempTablesTx(ctx context.Context, tx *sqlx.T
 }
 
 func dropUsageOwnershipPublicationTempTablesTx(ctx context.Context, tx *sqlx.Tx) error {
-	for _, table := range []string{"usage_ownership_publish_winners", "usage_ownership_publish_previous_winners"} {
+	for _, table := range []string{"usage_ownership_publish_winners", "usage_ownership_publish_previous_winners", "usage_ownership_publish_affected_keys"} {
 		if _, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS `+table); err != nil {
 			return err
 		}
@@ -466,32 +610,53 @@ func (r *Repository) validateUsageOwnershipAliasClaimsTx(ctx context.Context, tx
 }
 
 func (r *Repository) publishUsageOwnershipWinnerPagesTx(ctx context.Context, tx *sqlx.Tx, generation usageOwnershipGenerationRow, publishedGeneration int64) error {
-	if err := r.materializeUsageOwnershipWinnersTx(ctx, tx, generation); err != nil {
+	delta := generation.DeltaGeneration != 0
+	if delta {
+		if err := r.materializeDeltaUsageOwnershipWinnersTx(ctx, tx, generation); err != nil {
+			return err
+		}
+	} else if err := r.materializeUsageOwnershipWinnersTx(ctx, tx, generation); err != nil {
 		return err
 	}
 	groups := make(map[string]*ownershipUsageAggregate)
+	resolver := newOwnershipSplitResolver(ctx, r, tx)
 	after := ""
 	for {
-		winners, err := r.readUsageOwnershipWinnerPageTx(ctx, tx, generation, after, ownershipPublishWinnerPageSize)
+		var winners []ownershipPublishWinner
+		var err error
+		if delta {
+			winners, err = r.readAffectedUsageOwnershipWinnerPageTx(ctx, tx, after, ownershipPublishWinnerPageSize)
+		} else {
+			winners, err = r.readUsageOwnershipWinnerPageTx(ctx, tx, generation, after, ownershipPublishWinnerPageSize)
+		}
 		if err != nil {
 			return err
 		}
 		if len(winners) == 0 {
 			break
 		}
-		for _, winner := range winners {
+		for i := range winners {
+			winner := winners[i]
 			claim, _, err := ownershipWinnerClaimAndHandle(winner)
 			if err != nil {
 				return err
 			}
+			stamp, err := resolver.stampForWinner(winner, claim)
+			if err != nil {
+				return err
+			}
+			winner.SplitStamp = stamp
 			if err := addOwnershipWinnerToAggregate(groups, winner, claim, ""); err != nil {
 				return err
 			}
 		}
 		after = winners[len(winners)-1].IdentityKey
 	}
-	if err := r.publishUsageOwnershipAggregatesTx(ctx, tx, generation, publishedGeneration, groups); err != nil {
+	if err := r.publishUsageOwnershipAggregatesTx(ctx, tx, generation, publishedGeneration, groups, delta); err != nil {
 		return err
+	}
+	if delta {
+		return r.markUsageOwnershipAffectedClaimWinnersTx(ctx, tx, generation)
 	}
 	return r.markUsageOwnershipClaimWinnersTx(ctx, tx, generation)
 }
@@ -596,6 +761,9 @@ func (r *Repository) retireUnownedUsageOwnershipOutputsTx(ctx context.Context, t
 }
 
 func (r *Repository) retireUsageOwnershipOutputTx(ctx context.Context, tx *sqlx.Tx, source, scope string, output ownershipPublishOutput, publishedGeneration int64) error {
+	if err := r.deleteUsageOwnershipAggregateSplitsTx(ctx, tx, scope, source, output.ItemID); err != nil {
+		return err
+	}
 	item, err := r.findObservationItemTx(ctx, tx, source, output.ItemID)
 	if errors.Is(err, sql.ErrNoRows) || item.ScopeID != scope || item.BindingID != output.BindingID || item.Retired != 0 || item.SourceTable == "" {
 		return errors.New("published ownership output is unavailable for retirement")

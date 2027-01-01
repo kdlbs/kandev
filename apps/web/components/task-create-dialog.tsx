@@ -1,6 +1,4 @@
 "use client";
-import { TaskCreateBuiltinPackages } from "./task-create-builtin-packages";
-
 import {
   FormEvent,
   useCallback,
@@ -9,12 +7,12 @@ import {
   useMemo,
   useRef,
   useState,
+  useId,
 } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Dialog, DialogContent, DialogHeader } from "@kandev/ui/dialog";
-import { Button } from "@kandev/ui/button";
-import { IconAlertTriangle, IconLoader2 } from "@tabler/icons-react";
+import { cn } from "@/lib/utils";
 import type { TaskCreateLastUsedState } from "@/lib/state/slices/settings/types";
 import { isNativeSubmitDisabled } from "@/components/task-create-dialog-footer";
 import { TaskCreateDialogFooterSlot } from "@/components/task-create-dialog-footer-slot";
@@ -24,11 +22,10 @@ import {
 } from "@/components/task-create-dialog-short-viewport-content";
 import { DialogHeaderContent } from "@/components/task-create-dialog-header";
 import { TaskCreateDialogPendingDiscardModal } from "@/components/task-create-dialog-pending-discard-modal";
-import {
-  SessionSelectors,
-  WorkflowSection,
-  DialogPromptSection,
-} from "@/components/task-create-dialog-form-body";
+import { TaskEditHydrationNotice } from "@/components/task-create-dialog-edit-hydration-notice";
+import { SessionSelectors, DialogPromptSection } from "@/components/task-create-dialog-form-body";
+import { WorkflowSection } from "@/components/task-create-dialog-workflow-section";
+import { EnvironmentSetupReadinessRows } from "@/components/task-create-dialog-agent-readiness-rows";
 import { CreateModeSelectors } from "@/components/task-create-dialog-create-mode-selectors";
 import {
   AgentSelector,
@@ -36,9 +33,7 @@ import {
   InlineTaskName,
 } from "@/components/task-create-dialog-selectors";
 import { RepoChipsRow } from "@/components/task-create-dialog-repo-chips";
-import { TaskCreateAdvancedSettings } from "@/components/task-create-dialog-advanced-settings";
-import { TaskEditDialogDependencies } from "@/components/task-edit-dialog-dependencies";
-import { MCPSelectionSaveFeedback } from "@/components/mcp/mcp-selection-save-feedback";
+import { TaskCreateDialogAdvancedOptions } from "@/components/task-create-dialog-advanced-options";
 import { MCPSessionSelector } from "@/components/task/mcp-session-selector";
 import type {
   DialogFormBodyProps,
@@ -47,11 +42,12 @@ import type {
 import {
   buildDialogFooterProps,
   buildDialogFormBodyProps,
+  buildDialogHostSetupProps,
 } from "@/components/task-create-dialog-prop-builders";
 import { resetTaskCreateLastUsedSync } from "@/components/task-create-dialog-handlers";
 import { findTaskInSnapshots } from "@/lib/kanban/find-task";
 import { useAppStore } from "@/components/state-provider";
-import { TaskCreateDialogPopoverContainerProvider } from "@/hooks/use-task-create-dialog-popover-container";
+import { TaskCreateDialogPopoverContainerProvider as PopoverContainerProvider } from "@/hooks/use-task-create-dialog-popover-container";
 import {
   createTaskCreatedHandlerRegistry,
   notifyTaskCreatedHandlers,
@@ -62,7 +58,13 @@ import { useTaskCreateDialogSetup } from "@/components/task-create-dialog-setup"
 import { useVisualViewportOffset } from "@/hooks/use-visual-viewport-offset";
 import { useKeepFocusedTaskPromptCaretVisible } from "@/hooks/use-keep-focused-task-prompt-caret-visible";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useCreateDialogBackDismiss } from "@/hooks/use-back-dismiss";
 import { isRecoverySubmitBlocked } from "@/components/task-create-dialog-recovery";
+import {
+  shouldShowMobileTaskOptionsHeader,
+  shouldUseMobilePrimaryChoiceRow,
+  TaskCreateDialogMobileHeader,
+} from "@/components/task-create-dialog-mobile-header";
 import {
   shouldUseCompactPhoneViewport,
   taskCreateDialogViewportStyle,
@@ -108,70 +110,115 @@ function CreateModeBody(props: DialogFormBodyProps) {
   const showTaskName =
     shouldShowTaskTitleField(isCreateMode, isEditMode, isTaskStarted) && !autoTitle;
   const taskNameAutoFocus = !autoTitle && !isEditMode;
+  const mobileWorkflowSelector = shouldUseMobilePrimaryChoiceRow(props);
+  const { isMobile } = useResponsiveBreakpoint();
+  const taskNameField = showTaskName && (
+    <InlineTaskName
+      key="task-name"
+      value={fs.taskName}
+      onChange={onTaskNameChange}
+      autoFocus={taskNameAutoFocus && !props.mobileWritingSpace}
+    />
+  );
+  const repositoryRow = (
+    <RepoChipsRow
+      key="repository-row"
+      fs={fs}
+      repositories={repositories}
+      isTaskStarted={isTaskStarted}
+      workspaceId={workspaceId}
+      repositoryLocked={repositoryLocked}
+      branchLocked={branchLocked}
+      onRowRepositoryChange={onRowRepositoryChange}
+      onRowBranchChange={onRowBranchChange}
+      onRowPolicyChange={onRowPolicyChange}
+      onPolicySelected={
+        isLocalExecutor && freshBranchAvailable ? () => onToggleFreshBranch(true) : undefined
+      }
+      onToggleRemote={onToggleRemote}
+      freshBranchAvailable={freshBranchAvailable}
+      freshBranchEnabled={fs.freshBranchEnabled}
+      onToggleFreshBranch={onToggleFreshBranch}
+      isLocalExecutor={isLocalExecutor}
+      executorSourcePolicy={executorSourcePolicy}
+      folderDisabledReason={folderDisabledReason}
+      remoteOriginStates={remoteOriginStates}
+      onRefreshRemoteOrigins={refreshRemoteOrigins}
+      lastUsedBranch={props.lastUsedBranch}
+      userSettingsLoaded={props.userSettingsLoaded}
+      onToggleNoRepository={props.onToggleNoRepository}
+      onWorkspacePathChange={props.onWorkspacePathChange}
+      localRepositoryCreation={localRepositoryCreation}
+      onRefreshRepositories={onRefreshRepositories}
+      repositoriesRefreshing={repositoriesRefreshing}
+      repositorySets={props.repositorySets}
+      onFolderSelectionAdded={onFolderSelectionAdded}
+      onRepositorySelectionAdded={onRepositorySelectionAdded}
+      onAllWorkspaceSourcesRemoved={onAllWorkspaceSourcesRemoved}
+      onRepositorySelectionRemoved={onRepositorySelectionRemoved}
+    />
+  );
+  const workflowSection = (
+    <WorkflowSection
+      isCreateMode={isCreateMode}
+      isTaskStarted={isTaskStarted}
+      workflows={props.workflows as Parameters<typeof WorkflowSection>[0]["workflows"]}
+      snapshots={props.snapshots as Parameters<typeof WorkflowSection>[0]["snapshots"]}
+      previewWorkspaceId={workspaceId}
+      effectiveWorkflowId={props.effectiveWorkflowId}
+      onWorkflowChange={props.onWorkflowChange}
+      agentProfiles={props.agentProfiles}
+      launchPreview={props.launchPreview}
+      workflowLocked={props.workflowLocked}
+      compact={mobileWorkflowSelector}
+    />
+  );
+  const promptSection = (
+    <DialogPromptSection
+      key="prompt"
+      isSessionMode={false}
+      promptReferencesEnabled={isCreateMode}
+      isTaskStarted={isTaskStarted}
+      descriptionDisabled={isEditMode && editCanonicalReady === false}
+      initialDescription={props.initialDescription}
+      fs={fs}
+      onPendingAttachmentUploadsChange={fs.setHasPendingAttachmentUploads}
+      handleKeyDown={props.handleKeyDown}
+      enhance={props.enhance}
+      launchPreview={props.launchPreview}
+      workspaceId={workspaceId}
+      onJiraImport={onJiraImport}
+      onLinearImport={onLinearImport}
+      descriptionPlaceholder={props.descriptionPlaceholder}
+      aboveDescriptionSlot={props.aboveDescriptionSlot}
+      extraFormSlot={props.extraFormSlot}
+      mobileWritingSpace={props.mobileWritingSpace}
+      autoFocusDescription={
+        !isTaskStarted && (props.mobileWritingSpace || !(showTaskName && taskNameAutoFocus))
+      }
+      onComposerSubmit={props.onComposerSubmit}
+    />
+  );
+  const primaryChoices = mobileWorkflowSelector ? (
+    <div
+      key="primary-choices"
+      className="grid min-w-0 grid-cols-2 items-center gap-2"
+      data-testid="task-create-mobile-primary-choices"
+    >
+      <div className="min-w-0">{repositoryRow}</div>
+      <div className="min-w-0">{workflowSection}</div>
+    </div>
+  ) : (
+    repositoryRow
+  );
+  const fields = mobileWorkflowSelector
+    ? [taskNameField, primaryChoices]
+    : [primaryChoices, taskNameField];
+  // Phones lead with the prompt. Keys keep the editor mounted across breakpoints.
+  const leadingFields = isMobile ? [promptSection, ...fields] : [...fields, promptSection];
   return (
     <>
-      <RepoChipsRow
-        fs={fs}
-        repositories={repositories}
-        isTaskStarted={isTaskStarted}
-        workspaceId={workspaceId}
-        repositoryLocked={repositoryLocked}
-        branchLocked={branchLocked}
-        onRowRepositoryChange={onRowRepositoryChange}
-        onRowBranchChange={onRowBranchChange}
-        onRowPolicyChange={onRowPolicyChange}
-        onPolicySelected={
-          isLocalExecutor && freshBranchAvailable ? () => onToggleFreshBranch(true) : undefined
-        }
-        onToggleRemote={onToggleRemote}
-        freshBranchAvailable={freshBranchAvailable}
-        freshBranchEnabled={fs.freshBranchEnabled}
-        onToggleFreshBranch={onToggleFreshBranch}
-        isLocalExecutor={isLocalExecutor}
-        executorSourcePolicy={executorSourcePolicy}
-        folderDisabledReason={folderDisabledReason}
-        remoteOriginStates={remoteOriginStates}
-        onRefreshRemoteOrigins={refreshRemoteOrigins}
-        lastUsedBranch={props.lastUsedBranch}
-        userSettingsLoaded={props.userSettingsLoaded}
-        onToggleNoRepository={props.onToggleNoRepository}
-        onWorkspacePathChange={props.onWorkspacePathChange}
-        localRepositoryCreation={localRepositoryCreation}
-        onRefreshRepositories={onRefreshRepositories}
-        repositoriesRefreshing={repositoriesRefreshing}
-        repositorySets={props.repositorySets}
-        onFolderSelectionAdded={onFolderSelectionAdded}
-        onRepositorySelectionAdded={onRepositorySelectionAdded}
-        onAllWorkspaceSourcesRemoved={onAllWorkspaceSourcesRemoved}
-        onRepositorySelectionRemoved={onRepositorySelectionRemoved}
-      />
-      {showTaskName && (
-        <InlineTaskName
-          value={fs.taskName}
-          onChange={onTaskNameChange}
-          autoFocus={taskNameAutoFocus}
-        />
-      )}
-      <DialogPromptSection
-        isSessionMode={false}
-        promptReferencesEnabled={isCreateMode}
-        isTaskStarted={isTaskStarted}
-        descriptionDisabled={isEditMode && editCanonicalReady === false}
-        initialDescription={props.initialDescription}
-        fs={fs}
-        onPendingAttachmentUploadsChange={fs.setHasPendingAttachmentUploads}
-        handleKeyDown={props.handleKeyDown}
-        enhance={props.enhance}
-        launchPreview={props.launchPreview}
-        workspaceId={workspaceId}
-        onJiraImport={onJiraImport}
-        onLinearImport={onLinearImport}
-        descriptionPlaceholder={props.descriptionPlaceholder}
-        aboveDescriptionSlot={props.aboveDescriptionSlot}
-        extraFormSlot={props.extraFormSlot}
-        autoFocusDescription={!isTaskStarted && !(showTaskName && taskNameAutoFocus)}
-        onComposerSubmit={props.onComposerSubmit}
-      />
+      {leadingFields}
       <CreateModeSelectors {...props} />
       {props.bottomSlot}
     </>
@@ -231,83 +278,50 @@ function DialogFormBody({
   formBodyRef: { current: HTMLDivElement | null };
   shortViewportContent?: ReactNode;
   showShortViewportContent: boolean;
+  keyboardOpen: boolean;
+  mobileWritingSpace: boolean;
+  mobileOptionsOpen: boolean;
+  onMobileOptionsOpenChange: (open: boolean) => void;
 }) {
   const { isSessionMode, isCreateMode, isTaskStarted, workflows, snapshots } = props;
   return (
     <div
       ref={formBodyRef}
-      className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1"
+      className={cn(
+        "group/form-body -m-0.5 min-h-0 flex-1 overflow-y-auto overscroll-contain p-0.5 pr-1",
+        props.mobileWritingSpace ? "flex flex-col gap-4" : "space-y-4",
+      )}
       data-testid="task-create-form-body"
+      data-keyboard-open={props.keyboardOpen}
     >
       {showShortViewportContent && shortViewportContent ? (
-        <div className="space-y-2">{shortViewportContent}</div>
+        <div
+          className={cn(
+            "space-y-2",
+            // Notices yield to the prompt above the keyboard; a submit error stays first.
+            props.keyboardOpen && "[&:not(:has([data-testid=task-submit-error]))]:order-last",
+          )}
+        >
+          {shortViewportContent}
+        </div>
       ) : null}
       {isSessionMode ? <SessionModeBody {...props} /> : <CreateModeBody {...props} />}
-      <WorkflowSection
-        isCreateMode={isCreateMode}
-        isTaskStarted={isTaskStarted}
-        workflows={workflows as Parameters<typeof WorkflowSection>[0]["workflows"]}
-        snapshots={snapshots as Parameters<typeof WorkflowSection>[0]["snapshots"]}
-        previewWorkspaceId={isCreateMode ? props.workspaceId : undefined}
-        effectiveWorkflowId={props.effectiveWorkflowId}
-        onWorkflowChange={props.onWorkflowChange}
-        agentProfiles={props.agentProfiles}
-        launchPreview={props.launchPreview}
-        workflowLocked={props.workflowLocked}
-      />
-      <TaskCreateAdvancedSettings
-        isCreateMode={isCreateMode}
-        isEditMode={props.isEditMode}
-        isTaskStarted={isTaskStarted}
-        blockedBy={props.fs.blockedBy}
-        onBlockedByChange={props.fs.setBlockedBy}
-        parentTaskId={props.parentTaskId}
-        selectedParentTaskId={props.fs.selectedParentTaskId}
-        onSelectedParentTaskIdChange={props.fs.setSelectedParentTaskId}
-        relatedTaskIds={props.fs.relatedTaskIds ?? []}
-        onRelatedTaskIdsChange={props.fs.setRelatedTaskIds}
-        contextStepId={props.defaultStepId}
-        taskId={props.taskId}
-        priority={props.fs.priority}
-        onPriorityChange={props.fs.setPriority}
-        initialWorkspaceLayout={props.fs.initialWorkspaceLayout ?? "repository"}
-        onInitialWorkspaceLayoutChange={props.fs.setInitialWorkspaceLayout ?? (() => undefined)}
-        initialWorkspaceLayoutMode={props.initialWorkspaceLayoutMode}
-        dependenciesDisabled={props.isCreatingSession || props.isCreatingTask}
-        workflowAgentOverrideRows={props.workflowAgentOverrideRows}
-        workflowAgentOverrideOptions={props.workflowAgentOverrideOptions}
-        workflowAgentOverridesLoading={props.workflowAgentOverridesLoading}
-        workflowAgentOverridesInvalid={props.workflowAgentOverridesInvalid}
-        workflowAgentOverridesError={props.workflowAgentOverridesError}
-        onWorkflowAgentOverrideChange={props.onWorkflowAgentOverrideChange}
-        onResetWorkflowAgentOverrides={props.onResetWorkflowAgentOverrides}
-        onRetryWorkflowAgentOverrides={props.onRetryWorkflowAgentOverrides}
-        builtinPackages={
-          isCreateMode && props.workspaceId && props.fs.setBuiltinMCPPreferences ? (
-            <TaskCreateBuiltinPackages
-              key={props.workspaceId}
-              workspaceId={props.workspaceId}
-              draft={props.fs.builtinMCPPreferences}
-              onChange={props.fs.setBuiltinMCPPreferences}
-            />
-          ) : null
-        }
-        mcpDefinitions={props.mcpDefinitions}
-        mcpDefinitionsLoading={props.mcpDefinitionsLoading}
-        mcpSelectionIds={props.fs.mcpServerIds}
-        onMcpSelectionIdsChange={(ids) => {
-          props.fs.setMcpServerIds(ids);
-          props.fs.setMcpServerIdsDirty(true);
-        }}
-        mcpInheritedSelections={props.mcpInheritedSelections}
-      />
-      {props.mcpSelectionRecovery && <MCPSelectionSaveFeedback {...props.mcpSelectionRecovery} />}
-      {props.isEditMode && (
-        <TaskEditDialogDependencies
-          state={props.editDependencies}
-          disabled={props.isCreatingSession || props.isCreatingTask}
+      {!shouldUseMobilePrimaryChoiceRow(props) && (
+        <WorkflowSection
+          isCreateMode={isCreateMode}
+          isTaskStarted={isTaskStarted}
+          workflows={workflows as Parameters<typeof WorkflowSection>[0]["workflows"]}
+          snapshots={snapshots as Parameters<typeof WorkflowSection>[0]["snapshots"]}
+          previewWorkspaceId={isCreateMode ? props.workspaceId : undefined}
+          effectiveWorkflowId={props.effectiveWorkflowId}
+          onWorkflowChange={props.onWorkflowChange}
+          agentProfiles={props.agentProfiles}
+          launchPreview={props.launchPreview}
+          workflowLocked={props.workflowLocked}
         />
       )}
+      <EnvironmentSetupReadinessRows readiness={props.environmentSetupReadiness} />
+      <TaskCreateDialogAdvancedOptions {...props} />
     </div>
   );
 }
@@ -396,45 +410,6 @@ function useTaskCreateDialogQueuedSettingsCloseReset(
   }, [open, preserveRef, resetHandledRef, reset]);
 }
 
-function TaskEditHydrationNotice({
-  status,
-  onRetry,
-}: {
-  status: ReturnType<typeof useTaskCreateDialogSetup>["editHydration"]["status"];
-  onRetry: () => void;
-}) {
-  const { t } = useTranslation();
-  if (status !== "loading" && status !== "error") return null;
-  const failed = status === "error";
-  return (
-    <div
-      className="flex min-h-11 items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground"
-      data-testid={failed ? "edit-task-hydration-error" : "edit-task-hydration-loading"}
-      role={failed ? "alert" : "status"}
-    >
-      {failed ? (
-        <IconAlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
-      ) : (
-        <IconLoader2 className="h-4 w-4 shrink-0 animate-spin" />
-      )}
-      <span className="flex-1">
-        {failed ? t("task:failedToLoadFullTaskDetails") : t("task:loadingFullTaskDetails")}
-      </span>
-      {failed && (
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11 cursor-pointer"
-          onClick={onRetry}
-          data-testid="edit-task-hydration-retry"
-        >
-          {t("task:retry")}
-        </Button>
-      )}
-    </div>
-  );
-}
-
 function resolveForkReviewRunner(
   editingTask: NonNullable<TaskCreateDialogProps["editingTask"]>,
   boardTask: ReturnType<typeof findTaskInSnapshots>,
@@ -476,9 +451,19 @@ function useEditPropsWithManualStart(props: TaskCreateDialogProps): TaskCreateDi
   };
 }
 
+function taskCreateDialogContentClassName(isMobile: boolean) {
+  return cn(
+    "flex min-w-0 flex-col pt-0",
+    isMobile
+      ? "h-[100dvh] w-full max-w-full max-h-full overflow-hidden rounded-none sm:max-w-full"
+      : "h-auto w-[min(900px,calc(100vw-2rem))] max-w-none max-h-[85dvh] overflow-visible rounded-lg sm:max-w-none",
+  );
+}
+
 // eslint-disable-next-line max-lines-per-function -- the dialog content composes its header, form, footer, and recovery surfaces.
 function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
   const viewport = useVisualViewportOffset();
+  const agentTriggerId = useId();
   const { isMobile } = useResponsiveBreakpoint();
   const formBodyRef = useRef<HTMLDivElement>(null);
   useKeepFocusedTaskPromptCaretVisible(isMobile, viewport, formBodyRef);
@@ -510,10 +495,12 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
     { ...props, onSuccess },
     { preserveQueuedLastUsedOnClose },
   );
+  useCreateDialogBackDismiss(props, isMobile, setup.isCreateMode);
   const { guardedHandleSubmit } = setup;
   const recoveryActive = isRecoverySubmitBlocked(setup.recovery?.receipt ?? null);
   const focusReturn = useTaskCreateFocusReturn(props, setup.isCreateMode);
   const [popoverContainer, setPopoverContainer] = useState<HTMLDivElement | null>(null);
+  const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
   useTaskCreateDialogQueuedSettingsCloseReset(
     props.open,
     preserveQueuedLastUsedOnCloseRef,
@@ -526,6 +513,8 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
     ? t("chat:attachmentUploadPendingSubmit")
     : null;
   const footerProps = buildDialogFooterProps(setup, props, pendingAttachmentReason);
+  const formBodyProps = buildDialogFormBodyProps(setup, props, agentTriggerId);
+  const hostSetupActionProps = buildDialogHostSetupProps(formBodyProps);
   const nativeSubmitDisabled = isNativeSubmitDisabled(footerProps);
   const handleComposerSubmit = useCallback(() => {
     if (nativeSubmitDisabled || recoveryActive) return false;
@@ -544,14 +533,20 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
         data-webkit-safe-motion="true"
         showCloseButton={false}
         overlayClassName="create-task-dialog-overlay"
-        className="flex h-[100dvh] w-full min-w-0 max-w-full max-h-full flex-col overflow-hidden rounded-none pt-0 sm:max-w-full md:h-auto md:w-[min(900px,calc(100vw-2rem))] md:max-w-none md:max-h-[85dvh] md:overflow-visible md:rounded-lg"
+        className={taskCreateDialogContentClassName(isMobile)}
         style={taskCreateDialogViewportStyle(viewport)}
       >
-        <TaskCreateDialogPopoverContainerProvider container={popoverContainer}>
+        <PopoverContainerProvider container={mobileOptionsOpen ? null : popoverContainer}>
           <TaskCreateDialogTaskCreatedContext.Provider
             value={props.open && setup.isCreateMode ? taskCreatedHandlers.register : null}
           >
             <DialogHeader className="shrink-0">
+              {shouldShowMobileTaskOptionsHeader(isMobile, setup) && (
+                <TaskCreateDialogMobileHeader
+                  isEditMode={setup.isEditMode}
+                  onOptionsClick={() => setMobileOptionsOpen(true)}
+                />
+              )}
               <DialogHeaderContent
                 isCreateMode={setup.isCreateMode}
                 isEditMode={setup.isEditMode}
@@ -567,11 +562,15 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
             )}
             <form
               onSubmit={guardedHandleSubmit}
-              className={`flex min-h-0 min-w-0 flex-1 flex-col ${recoveryActive && compactPhone ? "overflow-x-hidden overflow-y-auto overscroll-contain" : "overflow-hidden"} ${compactPhone ? "gap-2" : "gap-4"}`}
+              className={`-m-0.5 flex min-h-0 min-w-0 flex-1 flex-col p-0.5 ${recoveryActive && compactPhone ? "overflow-x-hidden overflow-y-auto overscroll-contain" : "overflow-hidden"} ${compactPhone ? "gap-2" : "gap-4"}`}
             >
               <DialogFormBody
                 formBodyRef={formBodyRef}
-                {...buildDialogFormBodyProps(setup, props)}
+                {...formBodyProps}
+                mobileWritingSpace={isMobile && setup.isCreateMode}
+                keyboardOpen={viewport.keyboardOpen}
+                mobileOptionsOpen={mobileOptionsOpen}
+                onMobileOptionsOpenChange={setMobileOptionsOpen}
                 showShortViewportContent={compactPhone}
                 shortViewportContent={
                   <TaskCreateDialogShortViewportContent
@@ -592,11 +591,13 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
                 pendingAttachmentReason={pendingAttachmentReason}
                 compactPhone={compactPhone}
                 isMobileViewport={isMobile}
+                keyboardOpen={viewport.keyboardOpen}
+                hostSetupActionProps={hostSetupActionProps}
               />
             </form>
             <TaskCreateDialogPendingDiscardModal pending={setup.submitHandlers.pendingDiscard} />
           </TaskCreateDialogTaskCreatedContext.Provider>
-        </TaskCreateDialogPopoverContainerProvider>
+        </PopoverContainerProvider>
       </DialogContent>
     </Dialog>
   );

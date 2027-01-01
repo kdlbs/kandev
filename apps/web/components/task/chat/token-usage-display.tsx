@@ -307,14 +307,14 @@ export const TokenUsageDisplay = memo(function TokenUsageDisplay({
 
   if (!contextWindow) return null;
 
-  const { size, used } = contextWindow;
+  const { size, used, state } = contextWindow;
 
-  // Hide when there's no data yet (size 0) or the report is impossible
-  // (used > size) — see isContextWindowReliable.
-  if (!isContextWindowReliable(size, used)) return null;
+  // Hide when there's no data yet (size 0), capacity is explicitly unknown,
+  // or the report is impossible (used > size) — see isContextWindowReliable.
+  if (state === "size_unknown" || !isContextWindowReliable(size, used)) return null;
 
   const usagePercent = (used / size) * 100;
-  const pendingUsage = used === 0;
+  const pendingUsage = used === 0 || state === "used_unknown";
 
   const label = pendingUsage
     ? t("task:contextWindowNotMeasured")
@@ -391,9 +391,9 @@ function UsageButton({ className, label, ring, details }: UsageControlProps) {
 
 function UsageDetails({ contextWindow }: { contextWindow: ContextWindowEntry }) {
   const { t } = useTranslation();
-  const { size, used, source, compactionCount, compactionReporting } = contextWindow;
+  const { size, used, state, source, compactionCount, compactionReporting } = contextWindow;
   const usagePercent = (used / size) * 100;
-  const pendingUsage = used === 0;
+  const pendingUsage = used === 0 || state === "used_unknown";
   const usagePercentLabel = pendingUsage
     ? t("task:contextWindowUsagePendingPercent")
     : `${usagePercent.toFixed(0)}%`;

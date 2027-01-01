@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
@@ -45,7 +46,7 @@ test.describe("mobile task title hover on the Kanban card", () => {
 
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const taskSwitcher = testPage.getByRole("dialog", { name: "Tasks" });
     await expect(taskSwitcher.getByText(childTitle)).toBeVisible({ timeout: 15_000 });
 

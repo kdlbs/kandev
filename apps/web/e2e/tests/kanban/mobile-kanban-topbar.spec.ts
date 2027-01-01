@@ -144,12 +144,12 @@ test.describe("Shared phone listing topbar", () => {
     test.setTimeout(120_000);
     for (const width of [360, 393]) {
       await testPage.setViewportSize({ width, height: 851 });
-      for (const [route, label] of [
-        ["/?home=overview", "Kanban"],
-        ["/tasks", "List"],
-        ["/threads", "Threads"],
+      for (const [route, label, mode] of [
+        ["/?home=overview", "Home", "Kanban"],
+        ["/tasks", "All tasks", "List"],
+        ["/threads", "Threads", "Threads"],
       ]) {
-        if (label === "Kanban") {
+        if (mode === "Kanban") {
           await testPage.goto("/tasks");
           await testPage.getByTestId("mobile-topbar-page-context").tap();
           await testPage.getByRole("radio", { name: "Kanban", exact: true }).tap();
@@ -174,13 +174,12 @@ test.describe("Shared phone listing topbar", () => {
         await assertNoDocumentHorizontalOverflow(testPage, `${label} at ${width}px`);
         await context.tap();
         await expect(testPage.getByRole("dialog")).toBeVisible();
-        if (label === "All threads") {
+        await expect(testPage.getByRole("radio", { name: mode, exact: true })).toHaveAttribute(
+          "data-state",
+          "on",
+        );
+        if (mode === "Threads") {
           await expect(testPage.getByTestId("threads-mobile-view-drawer")).toBeVisible();
-        } else {
-          await expect(testPage.getByRole("radio", { name: label, exact: true })).toHaveAttribute(
-            "data-state",
-            "on",
-          );
         }
         await testPage.keyboard.press("Escape");
         await expect(testPage.getByRole("dialog")).toHaveCount(0);
@@ -204,7 +203,7 @@ test.describe("Shared phone listing topbar", () => {
     await expect(testPage).toHaveURL(
       (url) => url.pathname === "/tasks" && url.searchParams.has("workspace"),
     );
-    await expect(testPage.getByTestId("mobile-topbar-page-context")).toContainText("List");
+    await expect(testPage.getByTestId("mobile-topbar-page-context")).toContainText("All tasks");
     await expect(dialog).toHaveCount(0);
   });
 
@@ -240,7 +239,7 @@ test.describe("Shared phone listing topbar", () => {
       await testPage.goto(`/tasks?workspace=${workspace.id}`);
       const context = testPage.getByTestId("mobile-topbar-page-context");
       await expect(context).toContainText(name);
-      const label = context.locator("span.truncate").first();
+      const label = context.locator("span.truncate").filter({ hasText: name });
       expect(await label.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(
         true,
       );

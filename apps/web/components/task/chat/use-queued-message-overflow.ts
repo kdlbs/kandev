@@ -1,6 +1,7 @@
 import {
   type Dispatch,
   type RefCallback,
+  type RefObject,
   type SetStateAction,
   useCallback,
   useLayoutEffect,
@@ -9,12 +10,43 @@ import {
 } from "react";
 
 type QueuedMessageOverflow = {
+  /** Row whose `data-expanded` attribute selects the opened layout. */
+  rowRef: RefObject<HTMLDivElement | null>;
   previewRef: RefCallback<HTMLDivElement>;
   disclosureButtonRef: RefCallback<HTMLButtonElement>;
   canExpand: boolean;
 };
 
-/** Measures a collapsed queue preview at the width available without its optional disclosure. */
+/**
+ * Measures the collapsed preview at the width available without its optional disclosure. An opened
+ * row lays its text out differently, so it is measured in the collapsed layout too. It keeps its
+ * height meanwhile, because a shorter list would lose its scroll position.
+ */
+function collapsedPreviewOverflows(
+  row: HTMLDivElement | null,
+  preview: HTMLDivElement,
+  disclosure: HTMLButtonElement | null,
+): boolean {
+  const opened = row?.dataset.expanded === "true" ? row : null;
+  const previousHeight = opened?.style.height ?? "";
+  const previousDisplay = disclosure?.style.display ?? "";
+  try {
+    if (opened) {
+      opened.style.height = `${opened.offsetHeight}px`;
+      opened.dataset.expanded = "false";
+    }
+    if (disclosure) disclosure.style.display = "none";
+    return preview.scrollHeight > preview.clientHeight;
+  } finally {
+    if (disclosure) disclosure.style.display = previousDisplay;
+    if (opened) {
+      opened.dataset.expanded = "true";
+      opened.style.height = previousHeight;
+    }
+  }
+}
+
+/** Offers the disclosure only while the collapsed queue preview clips its content. */
 export function useQueuedMessageOverflow(
   visible: string,
   expanded: boolean,
@@ -24,8 +56,9 @@ export function useQueuedMessageOverflow(
   const [canExpand, setCanExpand] = useState(false);
   const previewIdentityRef = useRef<HTMLDivElement | null>(null);
   const disclosureIdentityRef = useRef<HTMLButtonElement | null>(null);
-  const collapsedCapRef = useRef(0);
+  const rowRef = useRef<HTMLDivElement>(null);
   const generationRef = useRef(0);
+  const wasExpandedRef = useRef(expanded);
 
   const previewRef = useCallback<RefCallback<HTMLDivElement>>((element) => {
     previewIdentityRef.current = element;
@@ -43,7 +76,6 @@ export function useQueuedMessageOverflow(
       generationRef.current === generation && previewIdentityRef.current === preview;
 
     if (!preview || visible.length === 0) {
-      collapsedCapRef.current = 0;
       setCanExpand(false);
       setExpanded(false);
       return () => {
@@ -53,28 +85,14 @@ export function useQueuedMessageOverflow(
 
     const measure = () => {
       if (!isCurrent()) return;
-      const disclosure = disclosureIdentityRef.current;
-      const previousDisplay = disclosure?.style.display;
-      let scrollHeight: number;
-      let clientHeight: number;
-      try {
-        if (disclosure) disclosure.style.display = "none";
-        scrollHeight = preview.scrollHeight;
-        clientHeight = preview.clientHeight;
-      } finally {
-        if (disclosure) disclosure.style.display = previousDisplay ?? "";
-      }
+      const overflows = collapsedPreviewOverflows(
+        rowRef.current,
+        preview,
+        disclosureIdentityRef.current,
+      );
       if (!isCurrent()) return;
-
-      if (expanded) {
-        const overflowsCollapsedCap = scrollHeight > collapsedCapRef.current;
-        setCanExpand(overflowsCollapsedCap);
-        if (!overflowsCollapsedCap) setExpanded(false);
-        return;
-      }
-
-      collapsedCapRef.current = clientHeight;
-      setCanExpand(scrollHeight > clientHeight);
+      setCanExpand(overflows);
+      if (!overflows) setExpanded(false);
     };
 
     const handleWindowResize = () => measure();
@@ -112,5 +130,11 @@ export function useQueuedMessageOverflow(
     };
   }, [expanded, previewElement, setExpanded, visible]);
 
-  return { previewRef, disclosureButtonRef, canExpand };
+  useLayoutEffect(() => {
+    // The list gets much shorter when a long message closes, which can leave the row out of view.
+    if (wasExpandedRef.current && !expanded) rowRef.current?.scrollIntoView?.({ block: "nearest" });
+    wasExpandedRef.current = expanded;
+  }, [expanded]);
+
+  return { rowRef, previewRef, disclosureButtonRef, canExpand };
 }

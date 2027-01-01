@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTaskLaunchErrorContext } from "./task-launch-error-context";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { SessionErrorDetails } from "./session-error-details";
@@ -11,6 +11,14 @@ import { useTranslation } from "react-i18next";
 import type { WorkspaceRestorationAttempt } from "@/lib/state/slices/session-runtime/workspace-restoration";
 import { sanitizeWorkspaceRestorationDetails } from "@/lib/state/slices/session-runtime/workspace-restoration";
 
+export type WorkspaceContentKind = "files" | "changes" | "terminal";
+
+const PANEL_SENTENCE_KEYS: Record<WorkspaceContentKind, string> = {
+  files: "chat:recoveryPanelFiles",
+  changes: "chat:recoveryPanelChanges",
+  terminal: "chat:recoveryPanelTerminal",
+};
+
 type WorkspaceUnavailableProps = {
   error?: string | null;
   failedSessionId?: string | null;
@@ -18,6 +26,7 @@ type WorkspaceUnavailableProps = {
   onRetry?: () => void;
   retryDisabled?: boolean;
   compact?: boolean;
+  contentKind?: WorkspaceContentKind;
 };
 
 function getWorkspaceRestoreMessage(
@@ -54,10 +63,7 @@ function useWorkspaceRecoveryOwner(restoration: WorkspaceRestorationAttempt | nu
     const owner = ownerId ? document.getElementById(ownerId) : null;
     setVisibleOwner(owner && (!owner.checkVisibility || owner.checkVisibility()) ? ownerId : null);
   }, [ownerId, context]);
-  return {
-    ownerId: ownerId && visibleOwner === ownerId ? ownerId : null,
-    invalidateOwner: () => setVisibleOwner(null),
-  };
+  return ownerId && visibleOwner === ownerId ? ownerId : null;
 }
 
 export function WorkspaceUnavailable({
@@ -67,17 +73,85 @@ export function WorkspaceUnavailable({
   onRetry,
   retryDisabled = false,
   compact = false,
+  contentKind = "files",
 }: WorkspaceUnavailableProps) {
-  const { t } = useTranslation();
-  const { context, sessionOwner, ownerId, invalidateOwner } = useUnavailableOwner(
-    failedSessionId,
-    restoration,
-  );
+  const ownerId = useUnavailableOwner(failedSessionId, restoration);
   const hasOwner = Boolean(ownerId);
-
   const isRestoring = restoration?.status === "pending";
-  const hasRestoreError = restoration?.status === "error";
+  if (hasOwner && !isRestoring) {
+    return <OwnedPanelSentence compact={compact} contentKind={contentKind} />;
+  }
   const detail = getWorkspaceRestoreDetail(restoration, error);
+  return (
+    <WorkspaceUnavailableAlert
+      compact={compact}
+      isRestoring={isRestoring}
+      hasRestoreError={restoration?.status === "error"}
+      hasOwner={hasOwner}
+      restoration={restoration}
+      onRetry={onRetry}
+      retryDisabled={retryDisabled}
+      detail={detail}
+    />
+  );
+}
+
+/** The panel sentence while a visible notice owns the failed session, else the children. */
+export function OwnedPanelFallback({
+  failedSessionId,
+  contentKind,
+  children,
+}: {
+  failedSessionId: string | null;
+  contentKind: WorkspaceContentKind;
+  children: ReactNode;
+}) {
+  const ownerId = useUnavailableOwner(failedSessionId, null);
+  if (!ownerId) return children;
+  return <OwnedPanelSentence compact={false} contentKind={contentKind} />;
+}
+
+function OwnedPanelSentence({
+  compact,
+  contentKind,
+}: {
+  compact: boolean;
+  contentKind: WorkspaceContentKind;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div
+      data-testid="workspace-unavailable"
+      role="status"
+      className={`${compact ? "w-full py-4" : "h-full w-full pt-12"} min-w-0 px-4 text-center`}
+    >
+      <p className="break-words text-xs text-muted-foreground">
+        {t(PANEL_SENTENCE_KEYS[contentKind])}
+      </p>
+    </div>
+  );
+}
+
+function WorkspaceUnavailableAlert({
+  compact,
+  isRestoring,
+  hasRestoreError,
+  hasOwner,
+  restoration,
+  onRetry,
+  retryDisabled,
+  detail,
+}: {
+  compact: boolean;
+  isRestoring: boolean;
+  hasRestoreError: boolean;
+  hasOwner: boolean;
+  restoration: WorkspaceRestorationAttempt | null | undefined;
+  onRetry?: () => void;
+  retryDisabled: boolean;
+  detail: string | null;
+}) {
+  const { t } = useTranslation();
   return (
     <div
       data-testid="workspace-unavailable"
@@ -112,20 +186,6 @@ export function WorkspaceUnavailable({
               {t("task:retry")}
             </Button>
           )}
-          {hasOwner && (
-            <a
-              href={`#${ownerId}`}
-              className="mt-2 inline-flex min-h-7 cursor-pointer items-center underline max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-              onClick={(event) => {
-                event.preventDefault();
-                if (sessionOwner && context?.revealSessionRecovery)
-                  context.revealSessionRecovery(sessionOwner);
-                else if (ownerId) focusRecoveryOwner(ownerId, invalidateOwner);
-              }}
-            >
-              {t("task:viewRecovery")}
-            </a>
-          )}
           {!hasOwner && detail && <SessionErrorDetails>{detail}</SessionErrorDetails>}
         </div>
       </div>
@@ -153,9 +213,8 @@ function useUnavailableOwner(
     candidateSession && context?.automaticRecoveryOwnerSessionId === candidateSession
       ? candidateSession
       : durableSessionOwner;
-  const { ownerId: restoreOwnerId, invalidateOwner } = useWorkspaceRecoveryOwner(restoration);
-  const ownerId = sessionOwner ? `session-recovery-${sessionOwner}` : restoreOwnerId;
-  return { context, sessionOwner, ownerId, invalidateOwner };
+  const restoreOwnerId = useWorkspaceRecoveryOwner(restoration);
+  return sessionOwner ? `session-recovery-${sessionOwner}` : restoreOwnerId;
 }
 
 function correlatedRestorationSession(
@@ -171,10 +230,4 @@ function correlatedRestorationSession(
       ? restoration.sessionId
       : null;
   return correlatedRestore;
-}
-
-function focusRecoveryOwner(ownerId: string, invalidateOwner: () => void) {
-  const owner = document.getElementById(ownerId);
-  if (owner && (!owner.checkVisibility || owner.checkVisibility())) owner.focus();
-  else invalidateOwner();
 }

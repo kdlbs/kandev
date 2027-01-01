@@ -14,7 +14,7 @@ func (a *Adapter) registerPromptTurn(
 	parent context.Context,
 	promptGeneration uint64,
 ) (context.Context, *promptTurnState) {
-	promptCtx, turn := newPromptTurnState(parent, promptGeneration, false)
+	promptCtx, turn := newPromptTurnState(parent, promptGeneration)
 	a.promptTurnMu.Lock()
 	a.promptTurn = turn
 	a.promptTurnMu.Unlock()
@@ -24,84 +24,39 @@ func (a *Adapter) registerPromptTurn(
 func newPromptTurnState(
 	parent context.Context,
 	promptGeneration uint64,
-	allowHandoff bool,
 ) (context.Context, *promptTurnState) {
 	promptCtx, endTurn := context.WithCancelCause(parent)
 	turn := &promptTurnState{
 		endTurn:            endTurn,
 		rpcDone:            make(chan struct{}),
 		abortCh:            make(chan struct{}),
-		handoffCh:          make(chan struct{}),
 		providerErrorCh:    make(chan openCodeStderrDiagnostic, 1),
 		nativeRetryChanged: make(chan struct{}, 1),
 		nativeRetryWait:    newNativeRetryWait(),
 		promptGeneration:   promptGeneration,
-		allowHandoff:       allowHandoff,
 	}
 	return promptCtx, turn
 }
 
-// acquirePromptTurn obtains prompt ownership. Human prompts may atomically
-// inherit the existing gate token after an authoritative provider handoff.
-// Synthetic prompts never listen to handoffCh, so ScheduleWakeup remains
-// serialized until the owning RPC really returns.
-func (a *Adapter) acquirePromptTurn(
-	ctx context.Context,
-	turn *promptTurnState,
-	human bool,
-) error {
-	for {
-		handoffCh, transferred := a.tryTransferPromptTurn(turn, human)
-		if transferred {
-			return nil
-		}
-
-		select {
-		case a.promptGate <- struct{}{}:
-			a.promptTurnMu.Lock()
-			turn.gateOwned = true
-			a.promptTurn = turn
-			a.promptTurnMu.Unlock()
-			return nil
-		case <-handoffCh:
-			// Re-check under promptTurnMu. Another human caller may have won the
-			// transfer and installed a non-idle successor.
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-a.lifetimeCtx.Done():
-			return context.Cause(a.lifetimeCtx)
-		}
+// acquirePromptTurn obtains the single serialized prompt ownership token.
+func (a *Adapter) acquirePromptTurn(ctx context.Context, turn *promptTurnState) error {
+	select {
+	case a.promptGate <- struct{}{}:
+		a.promptTurnMu.Lock()
+		turn.gateOwned = true
+		a.promptTurn = turn
+		a.promptTurnMu.Unlock()
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-a.lifetimeCtx.Done():
+		return context.Cause(a.lifetimeCtx)
 	}
-}
-
-func (a *Adapter) tryTransferPromptTurn(
-	turn *promptTurnState,
-	human bool,
-) (<-chan struct{}, bool) {
-	a.promptTurnMu.Lock()
-	defer a.promptTurnMu.Unlock()
-	current := a.promptTurn
-	if !human || current == nil || !current.allowHandoff || current.finishing {
-		return nil, false
-	}
-	if !current.handedOff || !current.gateOwned {
-		return current.handoffCh, false
-	}
-	current.gateOwned = false
-	current.transferred = true
-	// ACP permissions and late tool frames do not carry their originating turn.
-	// A handed-off successor cannot establish exclusive foreground ownership.
-	turn.evidenceMu.Lock()
-	turn.continuationUnsafe = true
-	turn.evidenceMu.Unlock()
-	turn.gateOwned = true
-	a.promptTurn = turn
-	return nil, true
 }
 
 // claimPromptTurnCompletion decides whether turn still owns prompt-end
-// finalization. A predecessor whose gate token was transferred must not sweep
-// tool state, consume usage, clear the successor trace, or emit completion.
+// finalization. A session replacement may invalidate ownership before the RPC
+// returns.
 func (a *Adapter) claimPromptTurnCompletion(turn *promptTurnState) bool {
 	a.promptTurnMu.Lock()
 	defer a.promptTurnMu.Unlock()
@@ -112,23 +67,16 @@ func (a *Adapter) claimPromptTurnCompletion(turn *promptTurnState) bool {
 	return true
 }
 
-// promptTurnWasHandedOff reports whether a successor actually claimed the
-// prompt gate. Foreground-idle only arms handoff eligibility on turn.handedOff;
-// it must not suppress settlement of work the completing prompt still owns.
-func (a *Adapter) promptTurnWasHandedOff(turn *promptTurnState) bool {
-	a.promptTurnMu.Lock()
-	defer a.promptTurnMu.Unlock()
-	return turn != nil && turn.transferred
-}
-
-// finishPromptTurn releases whichever turn still owns the physical gate token.
-// Transferred predecessors are harmless no-ops.
+// finishPromptTurn releases the prompt gate owned by this turn.
 func (a *Adapter) finishPromptTurn(turn *promptTurnState) {
-	a.flushPromptQuotaNotice(turn, false)
+	if !turn.outputCleanupQueued {
+		a.flushPromptQuotaNotice(turn, false)
+	}
 	a.promptTurnMu.Lock()
 	a.recordPromptFinishedForSuggestionLocked(turn)
 	if a.promptTurn == turn {
 		a.promptTurn = nil
+		a.armOMPGraceIfIdle()
 	}
 	releaseGate := turn.gateOwned
 	turn.gateOwned = false
@@ -153,73 +101,13 @@ func (a *Adapter) invalidatePromptTurnOwnership(turn *promptTurnState) {
 		return
 	}
 	a.promptTurn = nil
+	a.armOMPGraceIfIdle()
 	releaseGate := turn.gateOwned
 	turn.gateOwned = false
 	a.promptTurnMu.Unlock()
 	if releaseGate {
 		<-a.promptGate
 	}
-}
-
-// markPromptHandoff records the generation-matched provider boundary and wakes
-// waiting human callers. It deliberately leaves the physical gate token in
-// place so synthetic wakeups cannot consume the handoff.
-func (a *Adapter) markPromptHandoff(sessionID string, promptGeneration uint64) bool {
-	if promptGeneration == 0 {
-		return false
-	}
-	a.promptTurnMu.Lock()
-	defer a.promptTurnMu.Unlock()
-	turn := a.promptTurn
-	if turn == nil || turn.promptGeneration != promptGeneration {
-		return false
-	}
-	return a.handOffTurnLocked(turn, sessionID)
-}
-
-// beginSteerHandoff hands the in-flight turn off at the operator's request
-// rather than on a provider-attested foreground-idle event. It deliberately does
-// not match a prompt generation: the trigger is the arriving successor, not a
-// frame belonging to the predecessor, so there is no generation to compare.
-//
-// Reports whether a handoff is now pending, which lets a caller distinguish
-// "steering" from "there was nothing to steer" for logging. Callers must treat
-// false as benign: an idle session, or a synthetic wakeup holding the gate
-// (allowHandoff is false for those), both land here and correctly fall through
-// to ordinary gate acquisition.
-func (a *Adapter) beginSteerHandoff() bool {
-	a.mu.RLock()
-	sessionID := a.sessionID
-	a.mu.RUnlock()
-
-	a.promptTurnMu.Lock()
-	defer a.promptTurnMu.Unlock()
-	turn := a.promptTurn
-	if turn == nil {
-		return false
-	}
-	return a.handOffTurnLocked(turn, sessionID)
-}
-
-// handOffTurnLocked marks turn handed off and wakes any waiting human successor.
-// Callers hold promptTurnMu.
-//
-// It deliberately leaves the physical gate token in place so a synthetic wakeup
-// cannot consume the handoff, and protects the background work that was live at
-// the boundary so the successor's prompt-end sweeps cannot retire a predecessor's
-// still-running workload. Both properties are load-bearing: a backgrounded shell
-// has been observed outliving two prompt resolutions and reporting only much
-// later, as assistant text with no tool update.
-func (a *Adapter) handOffTurnLocked(turn *promptTurnState, sessionID string) bool {
-	if !turn.allowHandoff || !turn.gateOwned || turn.finishing {
-		return false
-	}
-	if !turn.handedOff {
-		a.protectActiveBackgroundWorkForHandoff(sessionID)
-		turn.handedOff = true
-		close(turn.handoffCh)
-	}
-	return true
 }
 
 func (a *Adapter) currentPromptGeneration() uint64 {
@@ -251,7 +139,9 @@ func (a *Adapter) currentPromptTurn() *promptTurnState {
 // context.Canceled. promptCtx is cancelled only on the join-timeout branches
 // below, after the agent has had its chance to acknowledge.
 func (a *Adapter) signalPromptTurnAbort() *promptTurnState {
-	turn := a.currentPromptTurn()
+	a.promptTurnMu.Lock()
+	defer a.promptTurnMu.Unlock()
+	turn := a.promptTurn
 	if turn == nil {
 		return nil
 	}
@@ -331,6 +221,7 @@ func (a *Adapter) settlePromptProviderDiagnostic(turn *promptTurnState, sessionI
 	}
 	select {
 	case <-turn.rpcDone:
+		providerErr.rpcSettled = true
 	case <-time.After(a.promptCancelTimeout()):
 		a.markQuotaNoticeSessionAmbiguous(sessionID)
 	}
@@ -350,6 +241,33 @@ func (a *Adapter) settleUserCancelledPrompt(turn *promptTurnState, sessionID str
 			zap.Duration("timeout", a.promptCancelTimeout()))
 		return errPromptAbandonedAfterCancel
 	}
+}
+
+// queueAbandonedPromptCleanup settles output state of a prompt the adapter gave
+// up on. It runs on the update worker behind already received updates, so a
+// stopped output reader delays the cleanup but never the prompt gate.
+func (a *Adapter) queueAbandonedPromptCleanup(turn *promptTurnState, sessionID string) {
+	owns := a.claimPromptTurnCompletion(turn)
+	turn.outputCleanupQueued = true
+	a.syncNotifQueueThenBounded(a.lifetimeCtx, cancelQueueDrainTimeout, func() {
+		a.flushPromptQuotaNotice(turn, false)
+		if owns {
+			keep := a.successorGeneration(turn)
+			a.retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID, keep)
+			a.settleActiveToolCalls(sessionID, true, keep, toolStatusCancelled)
+		}
+	})
+}
+
+// abandonCancelledPrompt settles a prompt that ended only because Cancel stopped
+// waiting for the agent.
+func (a *Adapter) abandonCancelledPrompt(turn *promptTurnState, sessionID string) error {
+	a.markQuotaNoticeSessionAmbiguous(sessionID)
+	a.queueAbandonedPromptCleanup(turn, sessionID)
+	if usage := a.promptUsageForTerminal(sessionID, nil, true); usage != nil {
+		return &promptUsageError{cause: errPromptAbandonedAfterCancel, usage: usage}
+	}
+	return errPromptAbandonedAfterCancel
 }
 
 func stopNativeRetryTimer(timer *time.Timer) {

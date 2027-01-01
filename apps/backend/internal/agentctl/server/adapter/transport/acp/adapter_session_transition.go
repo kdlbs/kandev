@@ -94,7 +94,13 @@ func (a *Adapter) handleFailedSessionLoad(ctx context.Context, decisions []mcpSe
 		a.clearCopilotInterruptionLocked()
 		a.mu.Unlock()
 	}
-	if !a.syncNotifQueueThen(clearFailedLoad) {
+	waitCtx := ctx
+	if ctx.Err() != nil {
+		var cancel context.CancelFunc
+		waitCtx, cancel = context.WithTimeout(context.WithoutCancel(ctx), cancelQueueDrainTimeout)
+		defer cancel()
+	}
+	if a.syncNotifQueueThenContext(waitCtx, clearFailedLoad) != nil && a.lifetimeCtx.Err() != nil {
 		// Close cancels lifetimeCtx and drops the remaining queue. The
 		// barrier callback will not run in that case, so clean up directly.
 		clearFailedLoad()
@@ -154,6 +160,7 @@ func (a *Adapter) finishNewSession(span trace.Span, resp acp.NewSessionResponse,
 		}
 		return "", fmt.Errorf("failed to bind new session notifications: %w", barrierErr)
 	}
+	a.recordProviderSettlementStart(sessionID)
 	for _, event := range retiredWatches {
 		a.sendUpdate(event)
 	}
@@ -226,6 +233,7 @@ func (a *Adapter) finishSessionLoad(span trace.Span, resp acp.LoadSessionRespons
 	a.invalidatePromptTurnOwnership(priorPromptTurn)
 	a.invalidateScheduledTurnOwnership()
 	a.installNativeBindingBarrier(sessionID, true, a.copilotNativeSessionEvents)
+	a.recordProviderSettlementStart(sessionID)
 	for _, event := range retiredWatches {
 		a.sendUpdate(event)
 	}
@@ -297,8 +305,10 @@ func (a *Adapter) resetNewSessionWork() {
 func (a *Adapter) clearPendingSessionWorkLocked() {
 	a.pendingWakeups = make(map[string]*pendingWakeup)
 	clear(a.retiredToolCalls)
+	clear(a.retiredToolGenerations)
 	a.clearCodexSubagentCorrelationsLocked("")
 	a.clearClaudeSubagentsLocked("")
 	a.clearCursorTaskMetaLocked("")
-	a.clearPromptHandoffToolTrackingLocked()
+	clear(a.cursorTodosBySession)
+	a.clearToolCallLineageLocked()
 }

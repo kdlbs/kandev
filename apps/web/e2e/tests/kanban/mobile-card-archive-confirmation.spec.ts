@@ -52,6 +52,7 @@ test.describe("Mobile Kanban card archive confirmation", () => {
     seedData,
     prCapture,
   }) => {
+    await testPage.setViewportSize({ width: 390, height: 844 });
     await testPage.addInitScript(() => localStorage.setItem("theme", "dark"));
     const task = await apiClient.createTask(seedData.workspaceId, TASK_TITLE, {
       workflow_id: seedData.workflowId,
@@ -78,14 +79,26 @@ test.describe("Mobile Kanban card archive confirmation", () => {
 
     const archiveTrigger = await openArchiveMenu(testPage, task.id);
 
-    const dialog = testPage.getByRole("dialog", { name: /Archive task/ });
+    const dialog = testPage.getByRole("dialog", { name: /^Archive “/ });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(TASK_TITLE);
-    await expect(dialog.getByTestId("task-confirmation-outcome")).toContainText(TASK_TITLE);
-    await expect(dialog).toContainText("Git worktrees and local changes are deleted on archive.");
-    await expect(dialog).toContainText("Unpublished local branches remain available.");
+    await expect(dialog.getByRole("heading", { name: `Archive “${TASK_TITLE}”?` })).toBeVisible();
+    await expect(dialog).toContainText(
+      "Archiving deletes Git worktrees and local changes and stops running agent sessions.",
+    );
+    const details = dialog.getByRole("button", { name: "What happens to branches?" });
+    const note = dialog.getByTestId("task-cleanup-notes");
+    await expect(note).toBeHidden();
+    await details.tap();
+    await expect(note).toBeVisible();
+    await waitForFiniteAnimations(dialog);
+    await prCapture.screenshot("phone-branches", { caption: "Branch details on a phone." });
+    await expect(note).toContainText("Unpublished local branches remain available.");
+    await expect(note).toContainText("Integrated managed branches may be removed.");
+    await details.tap();
+    await expect(note).toBeHidden();
     await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Archive", exact: true })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Archive task", exact: true })).toBeVisible();
     await expect(testPage.getByTestId(INLINE_CONFIRMATION_TEST_ID)).toHaveCount(0);
 
     await waitForFiniteAnimations(dialog);
@@ -126,7 +139,7 @@ test.describe("Mobile Kanban card archive confirmation", () => {
       ),
     ).toBeGreaterThanOrEqual(4.5);
 
-    for (const actionName of ["Cancel", "Archive"]) {
+    for (const actionName of ["Cancel", "Archive task"]) {
       const actionBox = await dialog
         .getByRole("button", { name: actionName, exact: true })
         .boundingBox();
@@ -147,14 +160,14 @@ test.describe("Mobile Kanban card archive confirmation", () => {
     expect(testPage.url()).toBe(startUrl);
 
     await openArchiveMenu(testPage, task.id);
-    const reopenedDialog = testPage.getByRole("dialog", { name: /Archive task/ });
+    const reopenedDialog = testPage.getByRole("dialog", { name: /^Archive “/ });
     await expect(reopenedDialog).toBeVisible();
     const archiveResponse = waitForHttp(
       testPage,
       "POST",
       new RegExp(`/api/v1/tasks/${task.id}/archive$`),
     );
-    await reopenedDialog.getByRole("button", { name: "Archive", exact: true }).tap();
+    await reopenedDialog.getByRole("button", { name: "Archive task", exact: true }).tap();
     await archiveResponse;
     await expect(card).not.toBeVisible();
   });

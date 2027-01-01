@@ -71,7 +71,17 @@ async function assertLatestResponseViewport(
   testInfo: TestInfo,
   options: { responseText: string; state: string; oversized: boolean },
 ) {
-  if (!options.oversized) {
+  const chat = session.activeChat();
+  const response = chat.locator("[data-agent-message-body][data-message-id]").filter({
+    hasText: options.responseText,
+  });
+  const responseHeight = await response.evaluate(
+    (element) => element.getBoundingClientRect().height,
+  );
+  const transcriptHeight = await chat
+    .locator(".chat-message-list")
+    .evaluate((element) => element.clientHeight);
+  if (!options.oversized && responseHeight <= transcriptHeight) {
     await assertLatestResponseVisibleAboveComposer(
       session,
       page,
@@ -179,7 +189,14 @@ test.describe("Mobile composer focus after send", () => {
     await apiClient.seedAgentMessages(sessionId, 24, "MOBILE_COMPOSER_HISTORY");
     await apiClient.seedSessionMessage(sessionId, {
       type: "message",
-      content: `${latestResponseText}  \nReview the changes in staging.  \nCheck the files before approval.`,
+      content: [
+        latestResponseText,
+        "Review the changes in staging.",
+        "Check the files before approval.",
+        "Confirm that the preview opens.",
+        "Check the results on a phone.",
+        "Share any issues before release.",
+      ].join("  \n"),
     });
     await testPage.reload();
     await session.waitForLoad();

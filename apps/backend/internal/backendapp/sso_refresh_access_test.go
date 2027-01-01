@@ -600,6 +600,11 @@ func testSSORefreshInvalidation(t *testing.T, engine string) {
 		if reenabled.Revision <= updated.Revision {
 			t.Fatalf("re-enable revision = %d, want advanced", reenabled.Revision)
 		}
+		reenabled, err = f.auth.ReapproveSSOBinding(f.ctx, f.adminIdentity, "adminpass123",
+			f.binding.ID, reenabled.Revision)
+		if err != nil {
+			t.Fatalf("reapprove changed policy coverage: %v", err)
+		}
 		if identity, ok, _ := f.auth.ResolveSessionToken(f.ctx, result.SessionToken, "127.0.0.1"); ok && (identity.MappedOrgAdmin || f.workspaceReadable(identity, "ws-child")) {
 			t.Fatalf("re-enable resurrected old snapshot: %+v", identity)
 		}

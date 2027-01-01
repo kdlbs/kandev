@@ -68,7 +68,8 @@ test.describe("Prevent auto-start on open", () => {
       // Clicking the button starts the agent, which then answers prompts.
       await startButton.click();
       const session = new SessionPage(testPage);
-      await expect(testPage.getByText("Started agent", { exact: false })).toBeVisible({
+      // The turn can complete and fold the boot row away before chat shows it.
+      await expect(testPage.getByText("Started agent", { exact: false })).toBeAttached({
         timeout: 30_000,
       });
       await session.sendMessage("/e2e:simple-message");

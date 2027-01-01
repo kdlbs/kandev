@@ -19,6 +19,9 @@ const mockWebSocketClient = {
 };
 let registeredCoreRecovery: (() => Promise<boolean>) | undefined;
 const WINDOW_TEST_TIMESTAMP = "2026-08-30T09:00:00Z";
+const MESSAGE_LIST_ACTION = "message.list";
+const REPAIR_BASE_TIMESTAMP = "2026-08-30T10:00:00Z";
+const REPAIR_UPDATED_TIMESTAMP = "2026-08-30T10:01:00Z";
 
 const mockState = {
   messages: {
@@ -666,7 +669,7 @@ describe("session subscription hydration ordering", () => {
 
     expect(mockWebSocketClient.subscribeSessionWithReady).toHaveBeenCalledTimes(1);
     expect(mockWebSocketClient.request).toHaveBeenCalledWith(
-      "message.list",
+      MESSAGE_LIST_ACTION,
       expect.objectContaining({ session_id: "sess-1", include_turns: true }),
       10000,
     );
@@ -845,7 +848,7 @@ describe("history retry state", () => {
       unsubscribe: vi.fn(),
     });
     mockWebSocketClient.request
-      .mockRejectedValueOnce(new WebSocketRequestTimeoutError("message.list"))
+      .mockRejectedValueOnce(new WebSocketRequestTimeoutError(MESSAGE_LIST_ACTION))
       .mockResolvedValueOnce({ messages: [], has_more: false });
 
     const { result, unmount } = renderHook(() => useSessionMessages("sess-1"));
@@ -1300,10 +1303,43 @@ describe("deduplicated message request baselines", () => {
   });
 });
 
+function countBackfillRequests() {
+  return mockWebSocketClient.request.mock.calls.filter(([action]) => action === MESSAGE_LIST_ACTION)
+    .length;
+}
+
+async function renderRunningBackfillRead() {
+  vi.useFakeTimers();
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  mockState.turns.activeBySession["sess-1"] = "turn-1" as never;
+  mockWebSocketClient.getSessionSubscriptionReadiness.mockReturnValue(Promise.resolve());
+  mockWebSocketClient.subscribeSessionWithReady.mockReturnValue({
+    ready: Promise.resolve(),
+    unsubscribe: vi.fn(),
+  });
+  mockState.mergeMessages.mockImplementation((id: string, messages: Message[]) => {
+    (mockState.messages.bySession as Record<string, Message[]>)[id] = messages;
+  });
+  const hook = renderHook(() => useSessionMessages("sess-1"));
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  return hook;
+}
+
+function backfillRepairLogs(spy: { mock: { calls: Array<Array<unknown>> } }): string[] {
+  return spy.mock.calls
+    .map((call) => String(call[0]))
+    .filter((line) => line.includes("running backfill repaired"));
+}
+
 describe("running message backfill visibility", () => {
   function messageListCalls() {
-    return mockWebSocketClient.request.mock.calls.filter(([action]) => action === "message.list")
-      .length;
+    return mockWebSocketClient.request.mock.calls.filter(
+      ([action]) => action === MESSAGE_LIST_ACTION,
+    ).length;
   }
 
   async function renderRunningSession() {
@@ -1327,16 +1363,19 @@ describe("running message backfill visibility", () => {
     vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
   }
 
-  it("refreshes a running session while the document is visible", async () => {
+  it("refreshes a running session on the 30-second interval while the document is visible", async () => {
     setVisibility("visible");
     const { unmount } = await renderRunningSession();
     const before = messageListCalls();
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(11_200);
+      await vi.advanceTimersByTimeAsync(29_999);
     });
-
-    expect(messageListCalls() - before).toBe(3);
+    expect(messageListCalls() - before).toBe(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(messageListCalls() - before).toBe(2);
     unmount();
   });
 
@@ -1346,22 +1385,165 @@ describe("running message backfill visibility", () => {
     const before = messageListCalls();
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(11_200);
+      await vi.advanceTimersByTimeAsync(60_000);
     });
 
     expect(messageListCalls() - before).toBe(0);
     unmount();
   });
+
+  it("performs one foreground recovery on return and resumes the 30-second backfill", async () => {
+    setVisibility("visible");
+    const { unmount } = await renderRunningSession();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_200);
+    });
+    const baseline = messageListCalls();
+
+    setVisibility("hidden");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(messageListCalls()).toBe(baseline);
+
+    setVisibility("visible");
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(messageListCalls()).toBe(baseline + 1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(messageListCalls()).toBe(baseline + 2);
+    unmount();
+  });
+});
+
+// @covers AC-PLATFORM-IDLE-LIVE-UPDATES-005.2
+it("logs one content-free diagnostic when a periodic read adds a message", async () => {
+  const debugSpy = vi.spyOn(console, "debug").mockImplementation(() => {});
+  mockWebSocketClient.request.mockResolvedValue({ messages: [], has_more: false });
+  const existing = makeMessage({
+    id: "existing",
+    content: "existing content",
+    created_at: REPAIR_BASE_TIMESTAMP,
+  });
+  mockState.messages.bySession["sess-1"] = [existing];
+  const { unmount } = await renderRunningBackfillRead();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_200);
+  });
+  debugSpy.mockClear();
+
+  const added = makeMessage({
+    id: "repaired-added",
+    content: "SECRET_REPAIRED_CONTENT",
+    created_at: REPAIR_UPDATED_TIMESTAMP,
+  });
+  mockWebSocketClient.request.mockResolvedValue({ messages: [added, existing], has_more: false });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(28_800);
+  });
+
+  const logs = backfillRepairLogs(debugSpy);
+  expect(logs).toHaveLength(1);
+  expect(logs[0]).toContain("sessionId=sess-1");
+  expect(logs[0]).toContain("added=1");
+  expect(logs[0]).toContain("replaced=0");
+  expect(logs[0]).not.toContain("SECRET_REPAIRED_CONTENT");
+  unmount();
+});
+
+// @covers AC-PLATFORM-IDLE-LIVE-UPDATES-005.2
+it("logs a replacement when a periodic read updates a stale cached message", async () => {
+  const debugSpy = vi.spyOn(console, "debug").mockImplementation(() => {});
+  mockWebSocketClient.request.mockResolvedValue({ messages: [], has_more: false });
+  const stale = makeMessage({
+    id: "stale-message",
+    content: "old content",
+    updated_at: REPAIR_BASE_TIMESTAMP,
+    created_at: REPAIR_BASE_TIMESTAMP,
+  });
+  mockState.messages.bySession["sess-1"] = [stale];
+  const { unmount } = await renderRunningBackfillRead();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_200);
+  });
+  debugSpy.mockClear();
+
+  const refreshed = makeMessage({
+    id: "stale-message",
+    content: "SECRET_REFRESHED_CONTENT",
+    updated_at: REPAIR_UPDATED_TIMESTAMP,
+    created_at: REPAIR_BASE_TIMESTAMP,
+  });
+  mockWebSocketClient.request.mockResolvedValue({
+    messages: [refreshed],
+    has_more: false,
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(28_800);
+  });
+
+  const logs = backfillRepairLogs(debugSpy);
+  expect(logs).toHaveLength(1);
+  expect(logs[0]).toContain("added=0");
+  expect(logs[0]).toContain("replaced=1");
+  expect(logs[0]).not.toContain("SECRET_REFRESHED_CONTENT");
+  unmount();
+});
+
+// @covers AC-PLATFORM-IDLE-LIVE-UPDATES-005.2
+it("does not count a message delivered by the socket during the read as a repair", async () => {
+  const debugSpy = vi.spyOn(console, "debug").mockImplementation(() => {});
+  mockWebSocketClient.request.mockResolvedValue({ messages: [], has_more: false });
+  const existing = makeMessage({
+    id: "existing",
+    content: "existing content",
+    created_at: REPAIR_BASE_TIMESTAMP,
+  });
+  mockState.messages.bySession["sess-1"] = [existing];
+  const { unmount } = await renderRunningBackfillRead();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_200);
+  });
+  debugSpy.mockClear();
+
+  const pending = deferred<{ messages: Message[]; has_more: boolean }>();
+  mockWebSocketClient.request.mockReturnValueOnce(pending.promise);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(28_800);
+  });
+  expect(countBackfillRequests()).toBeGreaterThan(0);
+
+  const live = makeMessage({
+    id: "live-during-read",
+    content: "SECRET_LIVE_CONTENT",
+    created_at: REPAIR_UPDATED_TIMESTAMP,
+  });
+  mockState.messages.bySession["sess-1"] = [existing, live];
+  await act(async () => {
+    pending.resolve({ messages: [existing, live], has_more: false });
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  expect(backfillRepairLogs(debugSpy)).toHaveLength(0);
+  unmount();
 });
 
 describe("panel-scoped session detail demand", () => {
-  it("retains cached history while hidden and reconciles once when shown", async () => {
+  it("reconciles on each activation even while another panel keeps the subscription ready", async () => {
     const cached = makeMessage({ id: "cached-visible-session" });
+    const lateTool = makeMessage({ id: "late-child-tool", type: "tool_call" });
     configureSession("sess-1", "WAITING_FOR_INPUT", [cached]);
     const unsubscribe = vi.fn();
-    mockWebSocketClient.getSessionSubscriptionReadiness.mockReturnValue(Promise.resolve());
+    const ready = Promise.resolve();
+    mockWebSocketClient.getSessionSubscriptionReadiness.mockReturnValue(ready);
     mockWebSocketClient.subscribeSessionWithReady.mockReturnValue({
-      ready: Promise.resolve(),
+      ready,
       unsubscribe,
     });
     mockWebSocketClient.request.mockResolvedValue({ messages: [cached], has_more: false });
@@ -1388,5 +1570,19 @@ describe("panel-scoped session detail demand", () => {
     expect(unsubscribe).toHaveBeenCalledTimes(1);
     expect(mockWebSocketClient.request).toHaveBeenCalledTimes(1);
     expect(result.current.messages).toEqual([cached]);
+
+    mockWebSocketClient.request.mockResolvedValue({
+      messages: [lateTool, cached],
+      has_more: false,
+    });
+    rerender({ detailActive: true });
+    await waitFor(() => expect(mockWebSocketClient.request).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(mockState.mergeMessages).toHaveBeenCalledWith(
+        "sess-1",
+        expect.arrayContaining([lateTool]),
+        expect.anything(),
+      ),
+    );
   });
 });

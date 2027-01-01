@@ -1,4 +1,4 @@
-import { exerciseSSHVerifiedStatus } from "../../helpers/ssh-verified-status";
+import { exerciseSSHSetupForms } from "../../helpers/ssh-setup-forms";
 import { test } from "../../fixtures/test-base";
 import {
   exerciseSSHLayout,
@@ -41,13 +41,14 @@ test("SSH identity removal uses confirmation and restores useful focus", async (
   }
 });
 
-test("SSH verified badges are green only for current success (UI fixtures)", async ({
+// @covers AC-EXECUTORS-SSH-SETUP-003.2, 003.3, 003.4, 003.5, 003.6
+test("SSH setup forms preserve identity selection and submit backend paths", async ({
   backend,
   testPage,
 }) => {
   const release = await backend.useEnv({ KANDEV_FEATURES_SSH_CONNECTION_MANAGER: "true" });
   try {
-    await exerciseSSHVerifiedStatus(testPage, backend.baseUrl);
+    await exerciseSSHSetupForms(testPage, backend.baseUrl, true);
   } finally {
     await testPage.close();
     await release();

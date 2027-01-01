@@ -223,7 +223,7 @@ func TestKubernetesRecoveryDoesNotRecreateMissingAgentctlInstance(t *testing.T) 
 	instances, outcomes := recoverKubernetesCandidates(t, fixture.executor, context.Background(), fixture.row)
 
 	require.Empty(t, instances)
-	require.Equal(t, RecoveryOutcomeNoMatchingInstance, outcomes[fixture.row.SessionID])
+	require.Equal(t, RecoveryOutcomeAgentStopped, outcomes[fixture.row.SessionID])
 	require.True(t, fixture.servers.readExactInstance(fixture.created.InstanceID))
 	require.Zero(t, fixture.servers.instanceCreateCalls(), "missing agentctl instance must not be recreated")
 	requireKubernetesRecoveryDidNotRestoreAuthVolume(t, fixture.recoveryExecs)
@@ -288,7 +288,7 @@ func TestKubernetesRecoveryPersistsRotatedTokenBeforeResumeAndRestoresProviderEn
 	instances, outcomes := recoverKubernetesCandidates(t, fixture.executor, context.Background(), fixture.row)
 
 	require.Empty(t, instances)
-	require.Equal(t, RecoveryOutcomeNoMatchingInstance, outcomes[fixture.row.SessionID])
+	require.Equal(t, RecoveryOutcomeAgentStopped, outcomes[fixture.row.SessionID])
 	controlSecretID := getMetadataString(fixture.row.Metadata, MetadataKeyAuthTokenSecret)
 	storedToken, err := fixture.secretStore.Reveal(context.Background(), controlSecretID)
 	require.NoError(t, err)
@@ -518,7 +518,11 @@ func (s *kubernetesRecoveryAgentctlServers) serveControl(w http.ResponseWriter, 
 			return
 		}
 		id := strings.TrimPrefix(request.URL.Path, "/api/v1/instances/")
-		if missing || id != instanceID {
+		if missing && id == instanceID {
+			http.Error(w, `{"error":"instance not found"}`, http.StatusNotFound)
+			return
+		}
+		if id != instanceID {
 			http.NotFound(w, request)
 			return
 		}

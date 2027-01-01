@@ -191,7 +191,7 @@ func openCodeBackgroundCapabilities() streams.WorkloadCapabilities {
 // and stops fencing later prompts: no terminal frame can arrive on this
 // connection. Negotiated continuity (a verified workload) is left untouched.
 func (a *Adapter) settleUnverifiedOpenCodeBackgroundWork(sessionID string) {
-	a.retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID)
+	a.retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID, 0)
 }
 
 // retireUnverifiedLaunchAfterPromptTakeover retires only a queued
@@ -234,7 +234,7 @@ func (a *Adapter) retireUnverifiedOpenCodeBackgroundLaunches(selection []asyncLa
 			payload:    payload,
 		})
 		delete(a.activeToolCalls, launch.ToolCallID)
-		a.forgetPromptHandoffToolLocked(launch.ToolCallID)
+		a.forgetToolCallLineageLocked(launch.ToolCallID)
 	}
 	a.mu.Unlock()
 	a.sendRetiredOpenCodeLaunches(retired)
@@ -242,14 +242,14 @@ func (a *Adapter) retireUnverifiedOpenCodeBackgroundLaunches(selection []asyncLa
 
 // retireAllUnverifiedOpenCodeBackgroundLaunches is the explicit prompt-end
 // sweep for launches whose provider ends delivery with this prompt.
-func (a *Adapter) retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID string) {
+func (a *Adapter) retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID string, successor uint64) {
 	if a.agentID != openCodeAgentID || !a.backgroundWorkEnabled {
 		return
 	}
 	a.mu.Lock()
 	retired := make([]retiredOpenCodeLaunch, 0)
 	for toolCallID, payload := range a.activeToolCalls {
-		if !unverifiedOpenCodeLaunch(payload, "") {
+		if !unverifiedOpenCodeLaunch(payload, "") || (successor != 0 && a.toolCallGenerations[toolCallID] == successor) {
 			continue
 		}
 		retired = append(retired, retiredOpenCodeLaunch{
@@ -258,7 +258,7 @@ func (a *Adapter) retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID string
 			payload:    payload,
 		})
 		delete(a.activeToolCalls, toolCallID)
-		a.forgetPromptHandoffToolLocked(toolCallID)
+		a.forgetToolCallLineageLocked(toolCallID)
 	}
 	a.mu.Unlock()
 	a.sendRetiredOpenCodeLaunches(retired)

@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
+import { clearQuickTerminalDescriptors } from "./quick-terminal-recovery-helpers";
 import { closeQuickTerminalTab } from "./terminal-test-helpers";
 import {
   captureQuickTerminalRenderRequests,
@@ -30,9 +31,11 @@ test.describe("Quick Terminal render continuity", () => {
   test("keeps command input and the original stream through unrelated renders", async ({
     testPage,
     apiClient,
+    seedData,
     prCapture,
   }) => {
     test.setTimeout(120_000);
+    await clearQuickTerminalDescriptors(apiClient, seedData.workspaceId);
     const { settings } = await apiClient.getUserSettings();
     const previousSidebarSettings = {
       sidebar_fast_actions_enabled: settings.sidebar_fast_actions_enabled ?? false,
@@ -72,7 +75,11 @@ test.describe("Quick Terminal render continuity", () => {
       try {
         await closeSurvivingQuickTerminals(testPage);
       } finally {
-        await apiClient.saveUserSettings(previousSidebarSettings);
+        try {
+          await clearQuickTerminalDescriptors(apiClient, seedData.workspaceId);
+        } finally {
+          await apiClient.saveUserSettings(previousSidebarSettings);
+        }
       }
     }
   });

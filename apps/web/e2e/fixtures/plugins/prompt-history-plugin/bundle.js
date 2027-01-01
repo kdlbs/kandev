@@ -881,6 +881,7 @@
           ? [
               jsx(ui.Action, {
                 label: "Fixture task topbar action",
+                tooltip: "Marks this task as reviewed and ready for the next step.",
                 icon: jsx(
                   "svg",
                   {

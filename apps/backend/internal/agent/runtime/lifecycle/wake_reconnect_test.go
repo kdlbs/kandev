@@ -71,7 +71,7 @@ func TestWakeReconnect(t *testing.T) {
 		require.Equal(t, 1, fixture.traceCount("wake_form_request"))
 
 		err = fixture.manager.sessionManager.callAgentctlPrompt(
-			t.Context(), fixture.execution, "follow-up while a request is pending", nil, 1, false, "",
+			t.Context(), fixture.execution, "follow-up while a request is pending", nil, 1, "",
 		)
 		require.ErrorIs(t, err, streams.ErrPromptAdmissionDeferred)
 		require.Zero(t, fixture.traceCount("prompt"))

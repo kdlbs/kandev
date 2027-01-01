@@ -488,6 +488,7 @@ type Repos struct {
 
 // Service provides task business logic
 type Service struct {
+	timelineSubscriptions                   sync.Map // session ID -> *timelineSubscription
 	remoteMetricsMu                         sync.RWMutex
 	remoteMetricsReader                     remoteExecutionMetricsReader
 	projectTurnCompletedObserver            func(context.Context, string, string)
@@ -502,6 +503,7 @@ type Service struct {
 	unitReach                               UnitReachResolver
 	userOrgs                                func(ctx context.Context, userID string) (string, error)
 	tasks                                   repository.TaskRepository
+	sidebarParkedTaskIDs                    func() []string
 	sidebarGroupingResolver                 sidebarGroupingResolver
 	taskRepos                               repository.TaskRepoRepository
 	workspaceFolders                        repository.TaskWorkspaceFolderRepository
@@ -529,9 +531,11 @@ type Service struct {
 	taskEnvironments                        repository.TaskEnvironmentRepository
 	reviews                                 repository.ReviewRepository
 	resourceCleanups                        repository.TaskResourceCleanupRepository
+	sshWorkspaceRepository                  SSHWorkspaceRepository
 	statusSummaries                         repository.TaskStatusSummaryRepository
 	taskActivity                            repository.TaskActivityRepository
 	subagentContexts                        repository.SubagentContextRepository
+	selectedWorkflowUsage                   SelectedUsageReader
 	usage                                   repository.UsageRepository
 	backgroundWork                          repository.BackgroundWorkRepository
 	recoveryOperations                      repository.TaskEnvironmentRecoveryOperationRepository
@@ -647,6 +651,7 @@ type Service struct {
 	baseBranchPusher                    AgentBaseBranchPusher
 	comparisonTargetPusher              AgentComparisonTargetPusher
 	backgroundWorkActionDispatcher      BackgroundWorkActionDispatcher
+	wakeupHoldActionDispatcher          WakeupHoldActionDispatcher
 	runtimeOverridesMu                  sync.Mutex
 	mcpSelectionWriter                  MCPSelectionWriter
 	builtinCreationWriter               BuiltinCreationWriter

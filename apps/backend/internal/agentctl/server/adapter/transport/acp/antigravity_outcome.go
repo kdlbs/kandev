@@ -29,6 +29,7 @@ const (
 	antigravityRefusalStopReason    = "refusal"
 	antigravityCancelledStopReason  = "cancelled"
 	antigravitySQLiteTextType       = "text"
+	antigravityRefusalUnexplained   = "Antigravity refused and gave no reason"
 )
 
 // antigravityOutcomeState describes how far the bounded native journal probe
@@ -83,9 +84,6 @@ func (a *Adapter) captureAntigravityOutcomeBoundary(sessionID string) *antigravi
 	if a == nil || !acpcompat.IsAntigravity(a.agentID) {
 		return nil
 	}
-	if !a.usesStandaloneAntigravityRuntime() {
-		return nil
-	}
 	if !antigravityValidSessionID(sessionID) {
 		return &antigravityOutcomeBoundary{
 			sessionID: sessionID,
@@ -107,30 +105,57 @@ func (a *Adapter) captureAntigravityOutcomeBoundary(sessionID string) *antigravi
 	}
 	return &antigravityOutcomeBoundary{
 		sessionID: sessionID,
-		store:     inspectAntigravityJournal(a.outcomeContext(), base, sessionID, nil),
+		store:     inspectAntigravityJournal(a.outcomeContext(), base, sessionID, nil, false),
 	}
 }
 
 // checkAntigravityOutcome inspects only records appended after the boundary.
 // A non-nil failure means the turn failed. A non-empty reason means the turn
 // could not be verified and success must be withheld.
+//
+// The agy CLI reports a provider failure such as an exhausted quota as plain
+// assistant text and a normal end_turn, so its journal error step is the only
+// structured evidence. For the CLI the journal is supplementary: a recorded
+// error step fails the turn, but an unverifiable journal never withholds a
+// wire success.
 func (a *Adapter) checkAntigravityOutcome(
 	boundary *antigravityOutcomeBoundary,
 	stopReason string,
 ) (*antigravityNativeFailure, string) {
-	if boundary == nil || !a.usesStandaloneAntigravityRuntime() || !a.isActiveSession(boundary.sessionID) {
+	if boundary == nil || !a.isActiveSession(boundary.sessionID) {
 		return nil, ""
 	}
 	if stopReason == antigravityCancelledStopReason {
 		return nil, ""
 	}
-	if a.antigravityQuotaRefusal(stopReason) {
-		return a.antigravityRefusalFailure(), ""
+	if !a.usesStandaloneAntigravityRuntime() {
+		if stopReason != stopReasonEndTurn {
+			return nil, ""
+		}
+		failure, _ := a.checkAntigravityJournalOutcome(boundary, true)
+		return failure, ""
 	}
+	failure, reason := a.checkAntigravityJournalOutcome(boundary, false)
+	if stopReason != antigravityRefusalStopReason || failure != nil || reason != "" {
+		return failure, reason
+	}
+	// A refusal never succeeds. Only a journal can show that no reason was given.
+	if _, err := os.Lstat(boundary.store.root); err != nil {
+		return nil, antigravityNativeUnavailable
+	}
+	return a.antigravityUnexplainedRefusal(), ""
+}
+
+// checkAntigravityJournalOutcome reads the error step appended after the
+// boundary. terminalOnly ignores an error step that later steps follow.
+func (a *Adapter) checkAntigravityJournalOutcome(
+	boundary *antigravityOutcomeBoundary,
+	terminalOnly bool,
+) (*antigravityNativeFailure, string) {
 	if boundary.store.state == antigravityOutcomeNoStore {
 		start := int64(-1)
 		after := inspectAntigravityJournal(
-			a.outcomeContext(), boundary.store.root, boundary.sessionID, &start,
+			a.outcomeContext(), boundary.store.root, boundary.sessionID, &start, terminalOnly,
 		)
 		if after.state == antigravityOutcomeNoStore {
 			return nil, ""
@@ -141,16 +166,17 @@ func (a *Adapter) checkAntigravityOutcome(
 		if after.state != antigravityOutcomePresent {
 			return nil, antigravityNativeUnavailable
 		}
-		if after.errorStep == nil {
+		step := after.errorStep
+		if step == nil {
 			return nil, ""
 		}
-		return a.antigravityFailureFromErrorStep(after.errorStep), ""
+		return a.antigravityFailureFromErrorStep(step), ""
 	}
 	if boundary.store.state == antigravityOutcomeUnavailable {
 		return nil, boundary.store.reason
 	}
 	after := inspectAntigravityJournal(
-		a.outcomeContext(), boundary.store.root, boundary.sessionID, &boundary.store.startIndex,
+		a.outcomeContext(), boundary.store.root, boundary.sessionID, &boundary.store.startIndex, terminalOnly,
 	)
 	return a.antigravityOutcomeAfter(boundary, after)
 }
@@ -182,10 +208,11 @@ func (a *Adapter) antigravityOutcomeAfter(
 		!antigravitySameJournalIdentity(boundary.store.identity, after.identity) {
 		return nil, antigravityNativeReplaced
 	}
-	if after.errorStep == nil {
+	step := after.errorStep
+	if step == nil {
 		return nil, ""
 	}
-	return a.antigravityFailureFromErrorStep(after.errorStep), ""
+	return a.antigravityFailureFromErrorStep(step), ""
 }
 
 func antigravitySameJournalIdentity(before, after os.FileInfo) bool {
@@ -232,22 +259,12 @@ func (a *Adapter) antigravityAuthMethodsCached() bool {
 	return len(a.availableAuthMethods) > 0
 }
 
-func (a *Adapter) antigravityQuotaRefusal(stopReason string) bool {
-	if stopReason != antigravityRefusalStopReason {
-		return false
-	}
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-	return a.agentInfo != nil && a.agentInfo.Version == acpcompat.AntigravityQuotaRefusalVersion
-}
-
-func (a *Adapter) antigravityRefusalFailure() *antigravityNativeFailure {
+func (a *Adapter) antigravityUnexplainedRefusal() *antigravityNativeFailure {
 	failure := routingerr.ClassifyAntigravity(routingerr.AntigravityFailure{
-		QuotaRefusal: true,
-		OccurredAt:   time.Now().UTC(),
-		Phase:        routingerr.PhasePromptSend,
+		OccurredAt: time.Now().UTC(),
+		Phase:      routingerr.PhasePromptSend,
 	})
-	return a.antigravityFailure(streams.ProviderErrorSourceAntigravityNative, failure, "")
+	return a.antigravityFailure(streams.ProviderErrorSourceAntigravityNative, failure, antigravityRefusalUnexplained)
 }
 
 func (a *Adapter) antigravityFailureFromErrorStep(step *antigravityErrorStep) *antigravityNativeFailure {
@@ -309,6 +326,9 @@ func (a *Adapter) antigravityJournalBase() (string, bool) {
 	if err != nil || home == "" {
 		return "", false
 	}
+	if !a.usesStandaloneAntigravityRuntime() {
+		return filepath.Join(home, acpcompat.AntigravityCLIConfigRelDir), true
+	}
 	return filepath.Join(home, acpcompat.AntigravityConfigRelDir), true
 }
 
@@ -345,6 +365,7 @@ func inspectAntigravityJournal(
 	base string,
 	sessionID string,
 	after *int64,
+	terminalOnly bool,
 ) antigravityJournalStore {
 	store := resolveAntigravityJournalPaths(base, sessionID)
 	if store.state != antigravityOutcomePresent {
@@ -368,7 +389,7 @@ func inspectAntigravityJournal(
 		store.startIndex = index
 		return store
 	}
-	step, err := queryAntigravityErrorStep(queryCtx, database, *after)
+	step, err := queryAntigravityErrorStep(queryCtx, database, *after, terminalOnly)
 	if err != nil {
 		return antigravityStoreFailure(store, antigravityNativeReadFailed)
 	}
@@ -561,18 +582,26 @@ func queryAntigravityErrorStep(
 	ctx context.Context,
 	database *sql.DB,
 	after int64,
+	terminalOnly bool,
 ) (*antigravityErrorStep, error) {
 	var (
 		step    antigravityErrorStep
 		payload []byte
 	)
-	err := database.QueryRowContext(
-		ctx,
-		`SELECT CAST(idx AS INTEGER), substr(step_payload, 1, ?)
+	query := `SELECT CAST(idx AS INTEGER), substr(step_payload, 1, ?)
 		 FROM steps
 		 WHERE CAST(step_type AS INTEGER) = ? AND CAST(idx AS INTEGER) > ?
-		 ORDER BY CAST(idx AS INTEGER) DESC
-		 LIMIT 1`,
+		 ORDER BY CAST(idx AS INTEGER) DESC LIMIT 1`
+	if terminalOnly {
+		// Read the CLI error and the last index in the same SQLite snapshot.
+		query = `SELECT CAST(idx AS INTEGER), substr(step_payload, 1, ?)
+			 FROM steps
+			 WHERE CAST(step_type AS INTEGER) = ? AND CAST(idx AS INTEGER) > ?
+			   AND idx = (SELECT MAX(idx) FROM steps)
+			 ORDER BY CAST(idx AS INTEGER) DESC LIMIT 1`
+	}
+	err := database.QueryRowContext(
+		ctx, query,
 		acpcompat.AntigravityMaxErrorPayloadBytes,
 		acpcompat.AntigravityErrorStepType,
 		after,

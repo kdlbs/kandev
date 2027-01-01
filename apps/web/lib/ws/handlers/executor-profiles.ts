@@ -62,6 +62,10 @@ export function registerExecutorProfileHandlers(store: StoreApi<AppState>): WsHa
         },
       }));
     },
+    "executor.environment_setup.updated": (message) => {
+      const profileId = message.payload.executor_profile_id ?? message.payload.profile_id ?? "";
+      if (profileId) store.getState().invalidateEnvironmentSetup(profileId);
+    },
     "executor.profile.deleted": (message) => {
       const { id } = message.payload as { id: string };
       store.setState((state) => ({

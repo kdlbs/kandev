@@ -65,16 +65,22 @@ func TestProviderReplacementPrepareAndReleaseRetainsSource(t *testing.T) {
 
 type replacementReadyAdapter struct {
 	adapter.AgentAdapter
-	catalogError error
+	catalogError   error
+	readinessError error
 }
 
-func (*replacementReadyAdapter) ProviderMCPReplacementSupported() bool               { return true }
-func (a *replacementReadyAdapter) GetSessionID() string                              { return "native-session" }
-func (a *replacementReadyAdapter) ProviderMCPReplacementReady(context.Context) error { return nil }
+func (*replacementReadyAdapter) ProviderMCPReplacementSupported() bool { return true }
+func (a *replacementReadyAdapter) GetSessionID() string                { return "native-session" }
+func (a *replacementReadyAdapter) ProviderMCPReplacementReady(context.Context) error {
+	return a.readinessError
+}
 func (a *replacementReadyAdapter) ProviderMCPCatalog(context.Context, string) (map[string][]string, error) {
 	return map[string][]string{"kandev": {"step_complete_kandev"}}, a.catalogError
 }
 func (a *replacementReadyAdapter) RecordedTurnStart(string) (time.Time, bool) {
+	return time.Time{}, false
+}
+func (a *replacementReadyAdapter) RecordedProviderSettlementStart(string) (time.Time, bool) {
 	return time.Now(), true
 }
 
@@ -267,7 +273,7 @@ func TestProviderReplacementNativeResumeAndCatalogAcceptance(t *testing.T) {
 	req.ExpectedVersion = started.Version
 	accepted := replacementControlRequest(t, s, req, http.StatusOK)
 	require.Equal(t, "accepted", accepted.Phase)
-	servers, err := s.builtinSessionMCPServers(nil)
+	servers, err := s.builtinSessionMCPServers(nil, "")
 	require.NoError(t, err)
 	require.Len(t, servers, 2)
 	require.True(t, strings.HasPrefix(servers[0].Headers["Authorization"], "Bearer "))
@@ -287,7 +293,7 @@ func TestProviderReplacementNativeResumeAndCatalogAcceptance(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, req.Scope.ProfileDigest, afterMode.ProfileDigest, "runtime context must not rewrite the immutable package binding")
 	require.NotContains(t, s.mcpServer.BuiltinCatalog()[p.PackageCore], "set_task_title_kandev", "initial registry remains historical")
-	_, err = s.builtinSessionMCPServers(nil)
+	_, err = s.builtinSessionMCPServers(nil, "")
 	require.NoError(t, err)
 
 	free, err := s.procMgr.BeginProviderOperation("")
@@ -507,6 +513,39 @@ func TestProviderReplacementFailureDiagnostics(t *testing.T) {
 type unsupportedReplacementAdapter struct{ *replacementReadyAdapter }
 
 func (*unsupportedReplacementAdapter) ProviderMCPReplacementSupported() bool { return false }
+
+type missingSettlementBaselineAdapter struct{ *replacementReadyAdapter }
+
+func (*missingSettlementBaselineAdapter) RecordedTurnStart(string) (time.Time, bool) {
+	return time.Now(), true
+}
+
+func (*missingSettlementBaselineAdapter) RecordedProviderSettlementStart(string) (time.Time, bool) {
+	return time.Time{}, false
+}
+
+func TestProviderReplacementSettlementFailsClosedWithoutGenerationBaseline(t *testing.T) {
+	s := newProviderReplacementServer(t)
+	source, err := s.procMgr.ProviderReplacementSource()
+	require.NoError(t, err)
+	adapter := &missingSettlementBaselineAdapter{&replacementReadyAdapter{AgentAdapter: s.procMgr.GetAdapter()}}
+	s.procMgr.SetAdapterForTest(adapter)
+	err = s.verifyProviderSettlement(context.Background(), adapter, source)
+	require.EqualError(t, err, "provider settlement evidence is unavailable")
+}
+
+func TestProviderReplacementUnverifiedBackgroundWorkKeepsProviderLive(t *testing.T) {
+	s := newProviderReplacementServer(t)
+	source, err := s.procMgr.ProviderReplacementSource()
+	require.NoError(t, err)
+	s.procMgr.SetAdapterForTest(&replacementReadyAdapter{AgentAdapter: s.procMgr.GetAdapter(), readinessError: fmt.Errorf("read provider background work")})
+	replacementControlRequest(t, s, types.ProviderReplacementRequest{Action: "prepare", OperationID: "background-unverified", Source: source}, http.StatusConflict)
+	require.Equal(t, process.StatusRunning, s.procMgr.Status())
+	require.Equal(t, source.ProcessGeneration, s.procMgr.ProcessGeneration())
+	release, err := s.procMgr.BeginProviderOperation("")
+	require.NoError(t, err)
+	release()
+}
 
 func TestProviderReplacementReadinessCannotOverrideUnsupportedProvider(t *testing.T) {
 	s := newProviderReplacementServer(t)

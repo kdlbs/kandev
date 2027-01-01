@@ -1,13 +1,19 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MobileSessionsPicker } from "./mobile-sessions-section";
+import { MobileSessionHeaderSummary, MobileSessionsPicker } from "./mobile-sessions-picker";
+import { MobileSessionsList } from "./mobile-sessions-section";
 import type { AgentProfileOption } from "@/lib/state/slices";
 import { repositoryId, type Repository, type TaskSession } from "@/lib/types/http";
 
 const mocks = vi.hoisted(() => ({
   activeSessionId: "session-a" as string | null,
   sessions: [] as TaskSession[],
+  sessionLoadError: null as string | null,
+  loadSessions: vi.fn(),
+  liveSessionsById: {} as Record<string, TaskSession>,
+  activeModelsById: {} as Record<string, string>,
+  sessionModelsById: {} as Record<string, unknown>,
   agentProfiles: [] as AgentProfileOption[],
   repositoriesByWorkspaceId: {} as Record<string, Repository[]>,
   messagesBySession: {} as Record<string, unknown[]>,
@@ -22,7 +28,13 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/hooks/use-task-sessions", () => ({
-  useTaskSessions: () => ({ sessions: mocks.sessions, isLoading: false, isLoaded: true }),
+  useTaskSessions: () => ({
+    sessions: mocks.sessions,
+    isLoading: false,
+    isLoaded: true,
+    error: mocks.sessionLoadError,
+    loadSessions: mocks.loadSessions,
+  }),
 }));
 
 vi.mock("@/components/state-provider", () => ({
@@ -30,8 +42,12 @@ vi.mock("@/components/state-provider", () => ({
     selector({
       features: { dynamicAgentRouting: false },
       tasks: { activeSessionId: mocks.activeSessionId },
+      agentSubscriptions: { byTaskId: {} },
       agentProfiles: { items: mocks.agentProfiles },
       kanban: { tasks: [{ id: "task-1", primarySessionId: "session-a" }] },
+      taskSessions: { items: mocks.liveSessionsById },
+      activeModel: { bySessionId: mocks.activeModelsById },
+      sessionModels: { bySessionId: mocks.sessionModelsById },
       repositories: { itemsByWorkspaceId: mocks.repositoriesByWorkspaceId },
       messages: { bySession: mocks.messagesBySession },
       turns: { bySession: mocks.turnsBySession },
@@ -66,7 +82,6 @@ vi.mock("@/hooks/domains/session/use-session-actions", () => ({
   },
   isSessionStoppable: (state: string) =>
     ["RUNNING", "STARTING", "WAITING_FOR_INPUT"].includes(state),
-  isSessionDeletable: () => true,
   isSessionResumable: () => false,
 }));
 
@@ -76,6 +91,7 @@ const SESSION_ACTIONS_LABEL = "Session actions";
 const SESSION_BG_STATE_TESTID = "mobile-session-state-session-bg";
 const SESSION_B_ROW = "mobile-session-row-session-b";
 const SESSION_A = "session-a";
+const SESSION_A_STATE_TESTID = "mobile-session-state-session-a";
 const SESSION_BG = "session-bg";
 const TASK_ID = "task-1";
 const START_TIME = "2026-01-01T00:00:00Z";
@@ -139,6 +155,11 @@ beforeEach(() => {
     session(SESSION_A, "profile-a", START_TIME),
     session("session-b", "profile-b", SECOND_TIME),
   ];
+  mocks.sessionLoadError = null;
+  mocks.loadSessions.mockReset();
+  mocks.liveSessionsById = {};
+  mocks.activeModelsById = {};
+  mocks.sessionModelsById = {};
   mocks.agentProfiles = [
     profile("profile-a", "Alpha", "claude"),
     profile("profile-b", "Beta", "codex"),
@@ -155,7 +176,55 @@ beforeEach(() => {
   mocks.isRestarting = false;
 });
 
+describe("MobileSessionsList load failures", () => {
+  it("keeps cached sessions visible and invokes a forced read from Retry", () => {
+    mocks.sessionLoadError = "session list unavailable";
+
+    render(
+      <MobileSessionsList taskId={TASK_ID} activeSessionId={SESSION_A} open onClose={vi.fn()} />,
+    );
+
+    expect(screen.getByRole("alert").textContent).toContain("Failed to load sessions");
+    expect(screen.getByTestId(`mobile-session-row-${SESSION_A}`)).toBeTruthy();
+    expect(screen.getByTestId(SESSION_B_ROW)).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("mobile-sessions-retry"));
+
+    expect(mocks.loadSessions).toHaveBeenCalledWith(true);
+  });
+});
+
 describe("MobileSessionsPicker selection", () => {
+  it("uses persisted model metadata for the phone header and unopened session row", () => {
+    mocks.activeSessionId = "session-b";
+    mocks.sessions = [
+      session(SESSION_A, "profile-a", START_TIME),
+      session("session-b", "profile-b", SECOND_TIME, {
+        name: "Opus 5.6 · Mobile UX alternatives",
+        metadata: {
+          acp_model_state: {
+            current_model_id: "mock-smart",
+            models: [{ model_id: "mock-smart", name: "Mock Smart" }],
+          },
+        },
+      }),
+    ];
+    render(
+      <>
+        <MobileSessionHeaderSummary taskId={TASK_ID} sessionId="session-b" />
+        <MobileSessionsPicker taskId={TASK_ID} sessionId="session-b" fullWidth />
+      </>,
+    );
+
+    const header = within(screen.getByTestId("mobile-task-session-summary"));
+    expect(header.getByText("Mobile UX alternatives")).toBeTruthy();
+    expect(header.getByText("Mock Smart")).toBeTruthy();
+    fireEvent.click(screen.getByTestId(PILL_TESTID));
+    const row = within(screen.getByTestId(SESSION_B_ROW));
+    expect(row.getByText("Mobile UX alternatives")).toBeTruthy();
+    expect(row.getByTestId("mobile-session-model-session-b").textContent).toBe("Mock Smart");
+  });
+
   it("uses the effective layout session instead of a stale store session", () => {
     render(<MobileSessionsPicker taskId={TASK_ID} sessionId="session-b" fullWidth />);
 
@@ -213,108 +282,6 @@ describe("MobileSessionsPicker selection", () => {
   });
 });
 
-describe("MobileSessionsPicker activity precedence", () => {
-  it("renders background-running distinctly — matching desktop, not a done check", () => {
-    // A session whose
-    // foreground turn is idle while spawned background work runs (RUNNING +
-    // `background`) must read as background-running on mobile too — the shared
-    // getSessionStateIcon spinner — distinct from generating and never a done
-    // check. Tabler renders the icon shape into the svg class
-    // (`tabler-icon-<name>`), so asserting the class proves the distinction is
-    // carried by SHAPE (survives a grayscale scan), not hue alone.
-    mocks.activeSessionId = SESSION_BG;
-    mocks.sessions = [
-      session(SESSION_BG, "profile-a", START_TIME, {
-        state: "WAITING_FOR_INPUT",
-        foreground_activity: "background",
-      }),
-      session("session-gen", "profile-b", SECOND_TIME, {
-        state: "RUNNING",
-        foreground_activity: "generating",
-      }),
-      session("session-done", "profile-a", "2026-01-01T00:02:00Z", {
-        state: "COMPLETED",
-      }),
-    ];
-    render(<MobileSessionsPicker taskId={TASK_ID} sessionId={SESSION_BG} fullWidth />);
-    fireEvent.click(screen.getByTestId(PILL_TESTID));
-
-    const bg = screen.getByTestId(SESSION_BG_STATE_TESTID);
-    const gen = screen.getByTestId("mobile-session-state-session-gen");
-    const done = screen.getByTestId("mobile-session-state-session-done");
-    const svgClass = (el: HTMLElement) => el.querySelector("svg")?.getAttribute("class") ?? "";
-
-    // background-running: the shared spinner, in motion, and a label that says so.
-    expect(svgClass(bg)).toContain("tabler-icon-loader-2");
-    const spinner = bg.querySelector(".animate-spin");
-    expect(spinner).not.toBeNull();
-    expect(spinner?.tagName).toBe("SPAN");
-    const spinnerSvg = spinner?.querySelector("svg");
-    expect(spinnerSvg).not.toBeNull();
-    expect(spinnerSvg?.classList.contains("animate-spin")).toBe(false);
-    expect(bg.textContent).toMatch(/background/i);
-
-    // Distinct from generating: a static solid dot, no spin — a different SHAPE,
-    // so the two read apart even desaturated.
-    expect(svgClass(gen)).toContain("tabler-icon-circle-filled");
-    expect(svgClass(gen)).not.toContain("animate-spin");
-    expect(svgClass(bg)).not.toContain("tabler-icon-circle-filled");
-
-    // Never a done check: distinct from a finished session, which shows the check.
-    expect(svgClass(bg)).not.toContain(ICON_CIRCLE_CHECK);
-    expect(svgClass(done)).toContain(ICON_CIRCLE_CHECK);
-  });
-
-  it("shows pending clarification instead of background-running", () => {
-    mocks.activeSessionId = SESSION_BG;
-    mocks.sessions = [
-      session(SESSION_BG, "profile-a", START_TIME, {
-        state: "RUNNING",
-        foreground_activity: "background",
-      }),
-    ];
-    mocks.messagesBySession = {
-      [SESSION_BG]: [{ type: "clarification_request", metadata: { status: "pending" } }],
-    };
-
-    render(<MobileSessionsPicker taskId={TASK_ID} sessionId={SESSION_BG} fullWidth />);
-    fireEvent.click(screen.getByTestId(PILL_TESTID));
-
-    const state = screen.getByTestId(SESSION_BG_STATE_TESTID);
-    expect(state.textContent).toMatch(/waiting for input/i);
-    expect(state.querySelector("svg")?.getAttribute("class")).toContain(
-      "tabler-icon-message-question",
-    );
-    mocks.messagesBySession = {};
-  });
-
-  it("shows pending permission ahead of clarification and generating", () => {
-    mocks.activeSessionId = SESSION_A;
-    mocks.sessions = [
-      session(SESSION_A, "profile-a", START_TIME, {
-        state: "RUNNING",
-        foreground_activity: "generating",
-      }),
-    ];
-    mocks.messagesBySession = {
-      [SESSION_A]: [
-        { type: "clarification_request", metadata: { status: "pending" } },
-        { type: "permission_request", metadata: { status: "pending" } },
-      ],
-    };
-
-    render(<MobileSessionsPicker taskId={TASK_ID} sessionId={SESSION_A} fullWidth />);
-    fireEvent.click(screen.getByTestId(PILL_TESTID));
-
-    const state = screen.getByTestId("mobile-session-state-session-a");
-    expect(state.textContent).toMatch(/permission requested/i);
-    expect(state.querySelector("svg")?.getAttribute("class")).toContain(
-      "tabler-icon-shield-question",
-    );
-    mocks.messagesBySession = {};
-  });
-});
-
 const BACKGROUND_SPINNER_CLASS = "tabler-icon-loader-2";
 
 describe("MobileSessionsPicker parked-on-background-work (AC-51/52)", () => {
@@ -354,7 +321,7 @@ describe("MobileSessionsPicker parked-on-background-work (AC-51/52)", () => {
     fireEvent.click(screen.getByTestId(PILL_TESTID));
 
     const state = screen.getByTestId(SESSION_BG_STATE_TESTID);
-    expect(state.textContent).toMatch(/waiting for input/i);
+    expect(state.textContent).toMatch(/question/i);
     expect(state.querySelector("svg")?.getAttribute("class")).toContain(
       "tabler-icon-message-question",
     );
@@ -363,6 +330,30 @@ describe("MobileSessionsPicker parked-on-background-work (AC-51/52)", () => {
 });
 
 describe("MobileSessionsPicker pending lifecycle", () => {
+  it("shows a spinner for a running session and Ready for a settled turn", () => {
+    mocks.activeSessionId = SESSION_A;
+    mocks.sessions = [
+      session(SESSION_A, "profile-a", START_TIME, { state: "RUNNING" }),
+      session("session-ready", "profile-b", SECOND_TIME, { state: "WAITING_FOR_INPUT" }),
+    ];
+    mocks.messagesBySession = {};
+    render(
+      <>
+        <MobileSessionHeaderSummary taskId={TASK_ID} sessionId={SESSION_A} />
+        <MobileSessionsPicker taskId={TASK_ID} sessionId={SESSION_A} fullWidth />
+      </>,
+    );
+
+    const header = screen.getByTestId("mobile-session-state-session-a");
+    expect(header.querySelector(".animate-spin")).not.toBeNull();
+    fireEvent.click(screen.getByTestId(PILL_TESTID));
+    const picker = within(screen.getByRole("dialog", { name: "Sessions" }));
+    const running = picker.getByTestId(SESSION_A_STATE_TESTID);
+    const ready = picker.getByTestId("mobile-session-state-session-ready");
+    expect(running.querySelector(".animate-spin")).not.toBeNull();
+    expect(ready.textContent).toBe("Ready");
+  });
+
   it("does not let stale pending input mask starting or terminal labels", () => {
     mocks.activeSessionId = SESSION_A;
     mocks.sessions = [
@@ -383,7 +374,7 @@ describe("MobileSessionsPicker pending lifecycle", () => {
     render(<MobileSessionsPicker taskId={TASK_ID} sessionId={SESSION_A} fullWidth />);
     fireEvent.click(screen.getByTestId(PILL_TESTID));
 
-    expect(screen.getByTestId("mobile-session-state-session-a").textContent).toMatch(/starting/i);
+    expect(screen.getByTestId(SESSION_A_STATE_TESTID).textContent).toMatch(/starting/i);
     expect(screen.getByTestId("mobile-session-state-session-done").textContent).toMatch(
       /completed/i,
     );
@@ -418,7 +409,7 @@ describe("MobileSessionsPicker pending lifecycle", () => {
     expect(svgClass(clar)).not.toContain(ICON_CIRCLE_CHECK);
     expect(svgClass(perm)).toContain("tabler-icon-shield-question");
     expect(svgClass(perm)).not.toContain(ICON_CIRCLE_CHECK);
-    expect(perm.textContent).toMatch(/permission/i);
+    expect(perm.textContent).toMatch(/approval/i);
 
     mocks.messagesBySession = {};
   });

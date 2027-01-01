@@ -9,6 +9,7 @@ import {
   useAgentProfileOptions,
   useExecutorProfileOptions,
 } from "./task-create-dialog-options";
+import { getCapabilityWarning } from "@/lib/capability-warning";
 import { createAppStore } from "@/lib/state/store";
 import type { Agent } from "@/lib/types/http";
 import { AGENT_PROFILE_RECENT_USE_CONTEXTS } from "@/lib/types/http-agent-profile-recent-use";
@@ -237,6 +238,44 @@ describe("useExecutorProfileOptions", () => {
     expect(rendered.container.textContent).toContain("Journaled Sprites");
   });
 
+  it("omits a provider label matching the profile name from the selected trigger", () => {
+    const equalLabelProfile = {
+      ...profile,
+      name: "Worktree",
+      executor_name: "Worktree",
+    } as ExecutorProfile;
+    const { result } = renderHook(() => useExecutorProfileOptions([equalLabelProfile]));
+    const option = result.current[0]!;
+    const trigger = render(<>{option.renderTriggerLabel?.()}</>);
+    const row = render(<>{option.renderLabel()}</>);
+
+    expect(
+      trigger.container.querySelector('[data-testid="executor-profile-option-provider"]'),
+    ).toBeNull();
+    expect(
+      row.container.querySelector('[data-testid="executor-profile-option-provider"]')?.textContent,
+    ).toContain("Worktree");
+  });
+
+  it("lets the selected profile name truncate before a differing provider label", () => {
+    const { result } = renderHook(() =>
+      useExecutorProfileOptions([
+        {
+          ...profile,
+          name: "A very long executor profile name",
+          executor_name: "Different provider label",
+        } as ExecutorProfile,
+      ]),
+    );
+    const trigger = render(<>{result.current[0]?.renderTriggerLabel?.()}</>);
+    const name = trigger.getByTestId("executor-profile-option-name");
+    const provider = trigger.getByTestId("executor-profile-option-provider");
+
+    expect(name.className).toContain("truncate");
+    expect(name.className).toContain("flex-1");
+    expect(provider.className).not.toContain("max-w-[35%]");
+  });
+
   it.each(["local", "worktree"] as const)(
     "offers recovery facts for %s profiles when estimates are available",
     (executor_type) => {
@@ -414,5 +453,32 @@ describe("useAgentProfileOptions executor-authoritative model hint", () => {
     setAvailableAgents([]);
     const option = renderOptions([profileOption({ model: GONE_MODEL })]);
     expect(option.getAttribute(DATA_DISABLED)).toBeNull();
+  });
+});
+
+describe("useAgentProfileOptions covered sign-in", () => {
+  const signedOut = profileOption({ capability_status: "auth_required" });
+  const title = getCapabilityWarning("auth_required", undefined)!.title;
+
+  function lockCounts(coveredProfileId?: string) {
+    const { result } = renderHook(() =>
+      useAgentProfileOptions([signedOut], undefined, coveredProfileId),
+    );
+    const count = (node: React.ReactNode) => {
+      const view = render(<TooltipProvider>{node}</TooltipProvider>);
+      const found = view.queryAllByTitle(title).length;
+      view.unmount();
+      return found;
+    };
+    const option = result.current[0]!;
+    return { list: count(option.renderLabel()), trigger: count(option.renderTriggerLabel?.()) };
+  }
+
+  it("keeps the lock on both when nothing else states the sign-in", () => {
+    expect(lockCounts()).toEqual({ list: 1, trigger: 1 });
+  });
+
+  it("drops the lock from the closed selector only", () => {
+    expect(lockCounts(signedOut.id)).toEqual({ list: 1, trigger: 0 });
   });
 });

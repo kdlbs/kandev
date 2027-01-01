@@ -163,7 +163,6 @@
   "passed": "Passou",
   "passedCount_one": "{{count}} passada",
   "passedCount_other": "{{count}} passadas",
-  "passRate": "Taxa de sucesso",
   "pending": "Pendente",
   "pendingCount_one": "{{count}} pendente",
   "pendingCount_other": "{{count}} pendentes",
@@ -196,5 +195,15 @@
   "viewPullRequestExternally": "Ver pull request #{{number}} externamente",
   "resultCount_one": "Resultado <count>{{count}}</count>",
   "resultCount_other": "Resultados <count>{{count}}</count>",
-  "loadingResults": "A carregar resultados…"
+  "loadingResults": "A carregar resultados…",
+  "copyLink": "Copiar ligação",
+  "linkCopied": "Ligação copiada",
+  "unlinkFromTask": "Desassociar da tarefa",
+  "addToChat": "Adicionar ao chat",
+  "checksFailed": "Verificações falhadas",
+  "checksRunning": "Verificações em execução",
+  "checksPassed": "Verificações passadas",
+  "openExternally": "Abrir no navegador",
+  "pullRequestActions": "Ações do pull request",
+  "pullRequests": "Pull requests"
 }

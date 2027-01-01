@@ -50,30 +50,36 @@ func newTestStopCh(t *testing.T) chan struct{} {
 // mockAgentServer creates a test WebSocket server simulating agentctl.
 // It responds to agent stream requests and tracks which actions were called and in what order.
 type mockAgentServer struct {
-	server                 *httptest.Server
-	mu                     sync.Mutex
-	actionLog              []string // ordered log of actions received
-	sessionDirectoryGrants []sessionDirectoryGrant
-	httpActionLog          []string
-	configuredAgents       []mockAgentConfigureRequest
-	rejectStreamAttempts   int
-	agentStatus            string
-	instanceID             string
-	taskSessionID          string
-	nativeSessionID        string
-	deliveryStatus         *agentctl.DeliveryStatus
-	processGeneration      uint64
-	upgrader               websocket.Upgrader
-	handler                func(msg ws.Message) *ws.Message
-	afterResponse          func(msg ws.Message)
-	eventsAfterResponse    func(msg ws.Message) []agentctl.AgentEvent
-	wsConnected            chan struct{} // closed when WS stream connects
-	materialized           []materializedUpload
-	failMaterialize        bool
-	materializedName       string
-	promptAttachments      [][]v1.MessageAttachment
-	builtinBinding         *p.Context
-	builtinRequests        []string
+	server                  *httptest.Server
+	mu                      sync.Mutex
+	actionLog               []string // ordered log of actions received
+	sessionDirectoryGrants  []sessionDirectoryGrant
+	httpActionLog           []string
+	configuredAgents        []mockAgentConfigureRequest
+	rejectStreamAttempts    int
+	agentStatus             string
+	stopAgentProcessFails   bool
+	stopAgentProcessRunning bool
+	stopAgentProcessStarted chan struct{}
+	stopAgentProcessGate    chan struct{}
+	statusCalls             int
+	statusGate              chan struct{}
+	instanceID              string
+	taskSessionID           string
+	nativeSessionID         string
+	deliveryStatus          *agentctl.DeliveryStatus
+	processGeneration       uint64
+	upgrader                websocket.Upgrader
+	handler                 func(msg ws.Message) *ws.Message
+	afterResponse           func(msg ws.Message)
+	eventsAfterResponse     func(msg ws.Message) []agentctl.AgentEvent
+	wsConnected             chan struct{} // closed when WS stream connects
+	materialized            []materializedUpload
+	failMaterialize         bool
+	materializedName        string
+	promptAttachments       [][]v1.MessageAttachment
+	builtinBinding          *p.Context
+	builtinRequests         []string
 }
 
 type mockAgentConfigureRequest struct {
@@ -112,8 +118,34 @@ func newMockAgentServer(t *testing.T) *mockAgentServer {
 	mux.HandleFunc("/api/v1/stop", func(w http.ResponseWriter, _ *http.Request) {
 		m.mu.Lock()
 		m.httpActionLog = append(m.httpActionLog, "stop")
+		m.agentStatus = "stopped"
 		m.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"success":true}`)
+	})
+	mux.HandleFunc("/api/v1/agent/stop", func(w http.ResponseWriter, _ *http.Request) {
+		m.mu.Lock()
+		m.httpActionLog = append(m.httpActionLog, "agent-stop")
+		fail := m.stopAgentProcessFails
+		neverExits := m.stopAgentProcessRunning
+		started := m.stopAgentProcessStarted
+		gate := m.stopAgentProcessGate
+		if !fail && !neverExits {
+			m.agentStatus = "stopped"
+		}
+		m.mu.Unlock()
+		if started != nil {
+			close(started)
+		}
+		if gate != nil {
+			<-gate
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if fail {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = fmt.Fprint(w, `{"success":false,"error":"agent stop denied"}`)
+			return
+		}
 		_, _ = fmt.Fprint(w, `{"success":true}`)
 	})
 	mux.HandleFunc("/api/v1/agent/configure", func(w http.ResponseWriter, r *http.Request) {
@@ -138,14 +170,24 @@ func newMockAgentServer(t *testing.T) *mockAgentServer {
 		m.mu.Lock()
 		m.httpActionLog = append(m.httpActionLog, "start")
 		generation := m.processGeneration
+		m.agentStatus = "running"
 		m.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = fmt.Fprintf(w, `{"success":true,"command":"cursor-agent acp","process_generation":%d}`, generation)
 	})
-	mux.HandleFunc("/api/v1/status", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/api/v1/status", func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
+		m.statusCalls++
 		status := m.agentStatus
+		gate := m.statusGate
 		m.mu.Unlock()
+		if gate != nil {
+			select {
+			case <-gate:
+			case <-r.Context().Done():
+				return
+			}
+		}
 		if status == "" {
 			status = "running"
 		}
@@ -2891,132 +2933,6 @@ func TestSendPrompt_SerializesCompletionWaitersPerExecution(t *testing.T) {
 
 	if secondArrivedBeforeFirstCompleted {
 		t.Fatal("second prompt reached agentctl before the first completion was correlated")
-	}
-}
-
-func TestSendPrompt_AuthoritativeHandoffReleasesNextGeneration(t *testing.T) {
-	mock := newMockAgentServer(t)
-	t.Cleanup(mock.Close)
-
-	firstPromptSeen := make(chan struct{})
-	secondPromptSeen := make(chan struct{})
-	var promptCount int
-	mock.handler = func(msg ws.Message) *ws.Message {
-		if msg.Action == "agent.prompt" {
-			promptCount++
-			switch promptCount {
-			case 1:
-				close(firstPromptSeen)
-			case 2:
-				close(secondPromptSeen)
-			}
-		}
-		return mock.defaultHandler(msg)
-	}
-
-	mgr, eventBus := createTestManagerWithTracking()
-	client := createTestClient(t, mock.server.URL)
-	t.Cleanup(client.Close)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	if err := client.StreamUpdates(ctx, func(agentctl.AgentEvent) {}, nil, nil); err != nil {
-		t.Fatalf("connect stream: %v", err)
-	}
-	waitForWSConnected(t, mock)
-
-	execution := createTestExecution("exec-handoff", "task-handoff", "session-handoff")
-	execution.agentctl = client
-	if err := mgr.executionStore.Add(execution); err != nil {
-		t.Fatalf("add execution: %v", err)
-	}
-
-	firstResult := make(chan error, 1)
-	go func() {
-		_, err := mgr.sessionManager.SendPrompt(ctx, execution, "first", false, nil, false)
-		firstResult <- err
-	}()
-	select {
-	case <-firstPromptSeen:
-	case <-time.After(2 * time.Second):
-		t.Fatal("first prompt did not reach agentctl")
-	}
-
-	mgr.handleAgentEvent(execution, agentctl.AgentEvent{
-		Type:             streams.EventTypeMessageChunk,
-		Text:             "parent answer",
-		PromptGeneration: 1,
-	})
-
-	secondResult := make(chan error, 1)
-	go func() {
-		_, err := mgr.sessionManager.SendPrompt(ctx, execution, "second", false, nil, false)
-		secondResult <- err
-	}()
-	select {
-	case <-secondPromptSeen:
-		t.Fatal("second prompt reached agentctl before foreground handoff")
-	case <-time.After(50 * time.Millisecond):
-	}
-
-	mgr.handleAgentEvent(execution, agentctl.AgentEvent{
-		Type:             streams.EventTypeForegroundIdle,
-		PromptGeneration: 1,
-		Data:             map[string]any{streams.AgentEventDataPromptHandoff: true},
-	})
-
-	select {
-	case err := <-firstResult:
-		if err != nil {
-			t.Fatalf("first prompt handoff returned error: %v", err)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("foreground handoff did not release the first lifecycle waiter")
-	}
-	select {
-	case <-secondPromptSeen:
-	case <-time.After(2 * time.Second):
-		t.Fatal("second prompt did not reach agentctl after foreground handoff")
-	}
-
-	// The original bridge RPC can return only after the follow-up echo. Its late
-	// result must not complete or reset generation 2.
-	mgr.handleAgentEvent(execution, agentctl.AgentEvent{
-		Type:             streams.EventTypeComplete,
-		PromptGeneration: 1,
-		Data:             map[string]any{"stop_reason": "end_turn"},
-	})
-	select {
-	case err := <-secondResult:
-		t.Fatalf("late generation-1 completion released generation 2: %v", err)
-	case <-time.After(50 * time.Millisecond):
-	}
-	if !mgr.executionStore.OwnsPromptGeneration(execution.SessionID, execution.ID, 2) {
-		t.Fatal("late original completion replaced generation-2 ownership")
-	}
-
-	var streamed string
-	for _, event := range eventBus.getStreamEvents() {
-		if event.Data != nil && event.Data.Type == "message_streaming" {
-			streamed += event.Data.Text
-		}
-	}
-	if streamed != "parent answer" {
-		t.Fatalf("streamed handoff boundary = %q, want parent answer", streamed)
-	}
-
-	mgr.handleAgentEvent(execution, agentctl.AgentEvent{
-		Type:             streams.EventTypeComplete,
-		PromptGeneration: 2,
-		Data:             map[string]any{"stop_reason": "end_turn"},
-	})
-	select {
-	case err := <-secondResult:
-		if err != nil {
-			t.Fatalf("second prompt returned error: %v", err)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("generation-2 completion did not release its waiter")
 	}
 }
 

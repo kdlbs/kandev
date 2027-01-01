@@ -63,8 +63,8 @@ func TestGHClient_ListWorkflowRunsAndJobs(t *testing.T) {
 		},
 		ghResponse{
 			Prefix: "api --paginate repos/acme/widget/actions/runs/7/attempts/2/jobs?per_page=100",
-			Stdout: `{"id":70,"name":"approval gate","status":"completed","conclusion":null}
-{"id":71,"name":"test","status":"completed","conclusion":"success"}`,
+			Stdout: `{"id":70,"check_run_url":"https://api.github.com/repos/acme/widget/check-runs/170","name":"approval gate","status":"completed","conclusion":null}
+{"id":71,"check_run_url":"https://api.github.com/repos/acme/widget/jobs/71","name":"test","status":"completed","conclusion":"success"}`,
 		},
 	)
 
@@ -89,7 +89,7 @@ func TestGHClient_ListWorkflowRunsAndJobs(t *testing.T) {
 	assertGHArgv(t, calls(t), 1, []string{
 		"api", "--paginate", "repos/acme/widget/actions/runs/7/attempts/2/jobs?per_page=100", "--jq", ".jobs[]",
 	})
-	if len(jobs) != 2 || jobs[0].Name != "approval gate" || jobs[0].Conclusion != "" {
+	if len(jobs) != 2 || jobs[0].Name != "approval gate" || jobs[0].Conclusion != "" || jobs[0].CheckRunID != 170 || jobs[1].CheckRunID != 0 {
 		t.Fatalf("jobs = %#v", jobs)
 	}
 }
@@ -219,7 +219,29 @@ func TestGHClient_GetPRBaseOIDReadFailureKeepsPRDetailsUsable(t *testing.T) {
 	}
 	assertGHArgv(t, got, 1, []string{
 		"api", "repos/acme/widget/pulls/8", "--jq",
-		"{sha: .base.sha, ref: .base.ref, repo: {id: .base.repo.id, name: .base.repo.name, owner: .base.repo.owner}}",
+		"{sha: .base.sha, ref: .base.ref, locked: .locked, repo: {id: .base.repo.id, name: .base.repo.name, owner: .base.repo.owner}}",
+	})
+}
+
+func TestGHClient_GetPRMapsLockedFromExistingRESTRead(t *testing.T) {
+	calls := newFakeGH(t,
+		ghResponse{Prefix: "pr view 9", Stdout: `{"number":9,"state":"OPEN","headRefName":"feature","headRefOid":"head-a","baseRefName":"main"}`},
+		ghResponse{Prefix: "api repos/acme/widget/pulls/9", Stdout: `{"sha":"base","ref":"main","locked":true,"repo":{"id":12,"name":"widget","owner":{"login":"acme"}}}`},
+	)
+	pr, err := NewGHClient().GetPR(context.Background(), "acme", "widget", 9)
+	if err != nil {
+		t.Fatalf("GetPR: %v", err)
+	}
+	if !pr.Locked {
+		t.Fatal("Locked = false, want true from the existing REST read")
+	}
+	got := calls(t)
+	if len(got) != 2 {
+		t.Fatalf("gh calls = %d, want the PR view and existing REST read", len(got))
+	}
+	assertGHArgv(t, got, 1, []string{
+		"api", "repos/acme/widget/pulls/9", "--jq",
+		"{sha: .base.sha, ref: .base.ref, locked: .locked, repo: {id: .base.repo.id, name: .base.repo.name, owner: .base.repo.owner}}",
 	})
 }
 

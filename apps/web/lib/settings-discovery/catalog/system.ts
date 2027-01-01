@@ -173,6 +173,14 @@ export const SYSTEM_DISCOVERY_DEFINITIONS: SettingsDiscoveryDefinition[] = [
     order: 631,
   },
   {
+    id: "system-installation-controls",
+    kind: "page",
+    labelKey: "system:navInstallationControls",
+    groupId: "system",
+    href: "/settings/system/installation-controls",
+    order: 635,
+  },
+  {
     id: "system-feature-toggles",
     kind: "page",
     labelKey: "system:navFeatureToggles",

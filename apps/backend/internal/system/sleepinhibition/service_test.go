@@ -283,13 +283,18 @@ type fakeSessionReader struct {
 	err      error
 }
 
-func (r *fakeSessionReader) ListActiveTaskSessions(context.Context) ([]*models.TaskSession, error) {
+func (r *fakeSessionReader) HasWorkingTaskSession(context.Context) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.err != nil {
-		return nil, r.err
+		return false, r.err
 	}
-	return append([]*models.TaskSession(nil), r.sessions...), nil
+	for _, session := range r.sessions {
+		if session != nil && (session.State == models.TaskSessionStateRunning || session.State == models.TaskSessionStateStarting) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (r *fakeSessionReader) set(sessions ...*models.TaskSession) {

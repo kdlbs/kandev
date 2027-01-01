@@ -10,13 +10,13 @@ owners:
 
 ## Overview
 
-ACP providers do not yet expose a consistent, accountable lifecycle for subagents and other background work. Kandev can account for recognized work, but that best-effort signal is not reliable enough to decide whether a `RUNNING` agent can safely receive another prompt by default. Prompt admission and operator-visible busy state therefore use the durable coarse session lifecycle unless a deployment deliberately enables the Claude-only experiment.
+ACP providers do not yet expose a consistent, accountable lifecycle for subagents and other background work. Kandev can account for recognized work, but that best-effort signal is not reliable enough to decide whether a `RUNNING` agent can safely receive another prompt by default. Prompt admission and operator-visible busy state therefore always use the durable coarse session lifecycle; adapter attestation informs accounting only.
 
 ## Requirements
 
 ### REQ-PLATFORM-BACKGROUND-WORK-LIVENESS-001: Background Work Liveness
 
-**Intent:** ACP providers do not yet expose a consistent, accountable lifecycle for subagents and other background work. Kandev can account for recognized work, but that best-effort signal is not reliable enough to decide whether a `RUNNING` agent can safely receive another prompt by default. Prompt admission and operator-visible busy state therefore use the durable coarse session lifecycle unless a deployment deliberately enables the Claude-only experiment.
+**Intent:** ACP providers do not yet expose a consistent, accountable lifecycle for subagents and other background work. Kandev can account for recognized work, but that best-effort signal is not reliable enough to decide whether a `RUNNING` agent can safely receive another prompt by default. Prompt admission and operator-visible busy state therefore always use the durable coarse session lifecycle; adapter attestation informs accounting only.
 
 #### Acceptance criteria
 
@@ -25,9 +25,9 @@ ACP providers do not yet expose a consistent, accountable lifecycle for subagent
 - **AC-PLATFORM-BACKGROUND-WORK-LIVENESS-001.3:** A settled session follows its coarse state and does not remain visually busy solely because detached work is still registered.
 - **AC-PLATFORM-BACKGROUND-WORK-LIVENESS-001.4:** Session status surfaces do not infer that an agent needs an answer from the coarse `WAITING_FOR_INPUT` state alone. A clarification question or permission indicator requires the corresponding pending input record; an idle session that is merely ready for another prompt does not show either indicator.
 - **AC-PLATFORM-BACKGROUND-WORK-LIVENESS-001.5:** The runtime retains one registration per recognized live subagent and derives `active_subagent_count` from those registrations. Background shells and Monitor watches may remain internally tracked but do not contribute to the subagent count.
-- **AC-PLATFORM-BACKGROUND-WORK-LIVENESS-001.6:** Adapter attestation is accounting evidence only unless the `features.claudeBackgroundPromptHandoff` experiment is enabled for a `claude-acp` session.
-- **AC-PLATFORM-BACKGROUND-WORK-LIVENESS-001.7:** When that experiment is enabled, all Claude modes covered by ADR-0049 retain their fine-grained behavior: subagents, `run_in_background` shells, and Monitor watches may expose background activity and a generation-matched foreground handoff may admit the next prompt.
-- **AC-PLATFORM-BACKGROUND-WORK-LIVENESS-001.8:** Non-Claude providers remain coarse even when the experiment is enabled.
+- **AC-PLATFORM-BACKGROUND-WORK-LIVENESS-001.6:** Adapter attestation is accounting evidence only and never grants prompt admission or selects an operator-visible activity tier.
+- **AC-PLATFORM-BACKGROUND-WORK-LIVENESS-001.7:** Every `RUNNING` session, including Claude sessions after foreground yield or a prompt-queueing advertisement, rejects direct concurrent prompt admission and queues input in submission order.
+- **AC-PLATFORM-BACKGROUND-WORK-LIVENESS-001.8:** Non-Claude and Claude providers share the same coarse admission and activity rule; adapter differences affect only recognized workload accounting and inspection.
 - **AC-PLATFORM-BACKGROUND-WORK-LIVENESS-001.9:** After a backend restart or reconnect, opening or refreshing a settled session removes any pre-restart background-work status retained by the client. A live activity event received after a refresh starts remains authoritative over the older refresh snapshot.
 
 ## Migrated source detail
@@ -60,20 +60,17 @@ lifecycle unless a deployment deliberately enables the Claude-only experiment.
   `active_subagent_count` from those registrations. Background shells and
   Monitor watches may remain internally tracked but do not contribute to the
   subagent count.
-- Adapter attestation is accounting evidence only unless the
-  `features.claudeBackgroundPromptHandoff` experiment is enabled for a
-  `claude-acp` session.
-- When that experiment is enabled, all Claude modes covered by ADR-0049 retain
-  their fine-grained behavior: subagents, `run_in_background` shells, and
-  Monitor watches may expose background activity and a generation-matched
-  foreground handoff may admit the next prompt.
-- Non-Claude providers remain coarse even when the experiment is enabled.
+- Adapter attestation is accounting evidence only and never grants prompt
+  admission or selects an operator-visible activity tier.
+- Every `RUNNING` session, including Claude sessions after foreground yield or
+  a prompt-queueing advertisement, rejects direct concurrent prompt admission
+  and queues input in submission order.
+- Non-Claude and Claude providers share the same coarse admission and activity
+  rule; adapter differences affect only recognized workload accounting and
+  inspection.
 - After a backend restart or reconnect, a settled session cannot retain a
   background-work status from the previous backend process. A newer live
   activity event still wins over an older session-list response.
-- The experiment is off in every embedded profile, high risk,
-  restart-required, and available through
-  `KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF`.
 - Terminal execution teardown retires every tool-ownership and background-work
   entry owned by that execution. It releases the whole session activity record
   when no successor execution or in-flight prompt/dispatch token still owns it.
@@ -81,8 +78,8 @@ lifecycle unless a deployment deliberately enables the Claude-only experiment.
 ## API surface
 
 - A `RUNNING` session record, boot payload, activity notification, or state
-  notification exposes `foreground_activity=generating` by default. An
-  eligible session in the enabled Claude experiment may expose `background`.
+  notification exposes `foreground_activity=generating`. A settled session
+  omits it.
 - Settled session records omit `foreground_activity`; task records aggregate
   only coarse running activity.
 - `session.activity_changed` carries `task_id`, `session_id`,
@@ -97,7 +94,7 @@ lifecycle unless a deployment deliberately enables the Claude-only experiment.
 
 | Coarse state | Prompt admission | Operator activity |
 | --- | --- | --- |
-| `RUNNING` | Queue/reject by default; enabled Claude handoff may accept | generating by default; enabled Claude may show background |
+| `RUNNING` | Queue/reject in submission order | generating |
 | `WAITING_FOR_INPUT`, `COMPLETED`, or `IDLE` | Accept | omitted |
 | `STARTING`, `CREATED`, `FAILED`, or `CANCELLED` | Reject as not promptable | omitted |
 
@@ -107,12 +104,12 @@ the table above.
 
 ## Failure modes
 
-- With the experiment off, missing, delayed, duplicated, or provider-specific
-  background lifecycle frames cannot make a `RUNNING` session promptable.
-- With the experiment on, only adapter-attested Claude lifecycle frames can
-  relax the gate. Missing provider identity and every non-Claude provider fail
-  closed.
-- A normalized tool-card shape cannot attest to promptability.
+- Missing, delayed, duplicated, or provider-specific background lifecycle
+  frames cannot make a `RUNNING` session promptable.
+- Adapter attestation affects accounting and inspection only; missing provider
+  identity fails closed to no recognized background work.
+- A normalized tool-card shape cannot attest to workload liveness or
+  promptability.
 - Codex child thread/session identity and Claude task notifications may be used
   for presentation or accounting, but neither changes the coarse admission
   rule.
@@ -130,18 +127,15 @@ truth for prompt admission and operator-visible activity.
 
 ## Scenarios
 
-- **GIVEN** the experiment is off and a `RUNNING` session's tracker reports
-  foreground-idle with recognized background work, **WHEN** the operator
-  submits a prompt, **THEN** Kandev queues it.
-- **GIVEN** the experiment is on for a `claude-acp` session and its tracker
-  reports adapter-attested background work plus a generation-matched foreground
-  handoff, **WHEN** the operator submits a prompt, **THEN** Kandev dispatches the
-  successor without queueing it.
-- **GIVEN** the experiment is on for any non-Claude provider, **WHEN** the same
-  tracker-shaped activity is observed, **THEN** Kandev still queues the prompt.
+- **GIVEN** a `RUNNING` session's tracker reports foreground-idle with
+  recognized background work or a queueing advertisement, **WHEN** the operator
+  submits a prompt, **THEN** Kandev queues it in submission order.
 - **GIVEN** the same session is rendered or freshly reloaded, **WHEN** its
   activity is serialized, **THEN** it is shown as generating rather than
   background-running.
+- **GIVEN** a settled session retains detached work, **WHEN** the operator
+  submits a prompt, **THEN** the settled session remains promptable while the
+  detached work stays inspectable.
 - **GIVEN** two adapter-attested subagents and one background shell are live,
   **WHEN** activity is serialized, **THEN** `active_subagent_count` is two while
   the session's operator activity still follows its coarse state.
@@ -167,11 +161,9 @@ truth for prompt admission and operator-visible activity.
 
 ## Out of scope
 
-- Mid-turn steering, including the steer-capable case. Delivering input into a
-  turn that is still generating is specified separately in
-  [mid-turn-steering](mid-turn-steering.md); this spec covers only the
-  foreground-idle handoff, where the foreground has already yielded to
-  recognized background work.
+- Delivering input into a turn that is still generating. Running input queues
+  in submission order; the withdrawn historical steering contract is recorded
+  in [mid-turn-steering](mid-turn-steering.md).
 - Reconstructing detached-work liveness after restart.
 - Rendering active subagent counts or individual subagent details in the UI.
 - Renaming the generic `WAITING_FOR_INPUT` lifecycle state or redesigning status

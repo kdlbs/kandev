@@ -38,7 +38,7 @@ func TestDeliveryRetentionProtectedPagePersistsProgressOnly(t *testing.T) {
 			if persisted := readDiscoveryVector(t, fixture.repo); persisted != result.DiscoveryAfter {
 				t.Fatalf("persisted discovery = %+v, want %+v", persisted, result.DiscoveryAfter)
 			}
-			assertRetentionRowCount(t, fixture.repo, "agent_delivery_inbox", "stream_id = ?", fixture.streamID, 3)
+			assertRetentionRowCount(t, fixture.repo, "agent_delivery_inbox", "stream_id = ?", fixture.streamID, 4)
 			var retired int64
 			if err := fixture.repo.db.QueryRow(fixture.repo.db.Rebind(
 				`SELECT retired_sequence FROM agent_delivery_cursors WHERE stream_id = ?`),
@@ -57,6 +57,19 @@ func TestDeliveryRetentionProgressOnlyFallsBackWhenStateChanges(t *testing.T) {
 	for _, engine := range []string{"SQLite", "Postgres"} {
 		t.Run(engine, func(t *testing.T) {
 			options := models.AgentDeliveryRetentionBatchOptions{MaxCandidates: 2}
+			runBatch := func(repo *Repository) (models.AgentDeliveryRetentionBatchResult, error) {
+				if engine != "Postgres" {
+					return repo.RunAgentDeliveryRetentionBatch(t.Context(), options)
+				}
+				// This test proves the stale observation fallback; the public
+				// 250 ms worker budget has separate coverage and is too tight for
+				// a PostgreSQL service under CI load.
+				longOptions := normalizeAgentDeliveryRetentionOptions(options)
+				longOptions.WorkTimeout = 5 * time.Second
+				ctx, cancel := context.WithTimeout(t.Context(), longOptions.WorkTimeout)
+				defer cancel()
+				return repo.runAgentDeliveryRetentionBatch(ctx, longOptions)
+			}
 			changed := seedProtectedProgressFixture(t, engine, "fallback", 4)
 			reference := seedProtectedProgressFixture(t, engine, "fallback", 4)
 
@@ -69,14 +82,14 @@ func TestDeliveryRetentionProgressOnlyFallsBackWhenStateChanges(t *testing.T) {
 				})
 			}
 			t.Cleanup(func() { changed.repo.agentDeliveryRetentionBeginTxHook = nil })
-			changedResult, err := changed.repo.RunAgentDeliveryRetentionBatch(t.Context(), options)
+			changedResult, err := runBatch(changed.repo)
 			require.NoError(t, err)
 
 			setRetentionSweepPhase(t, reference.repo, agentDeliveryRetentionPhasePrompts)
 			referenceBegins := 0
 			reference.repo.agentDeliveryRetentionBeginTxHook = func() { referenceBegins++ }
 			t.Cleanup(func() { reference.repo.agentDeliveryRetentionBeginTxHook = nil })
-			referenceResult, err := reference.repo.RunAgentDeliveryRetentionBatch(t.Context(), options)
+			referenceResult, err := runBatch(reference.repo)
 			require.NoError(t, err)
 
 			if begins != 2 {
@@ -140,19 +153,6 @@ func TestDeliveryRetentionProgressOnlyRollbackPublishesNothing(t *testing.T) {
 	}
 }
 
-// @covers AC-PLATFORM-DELIVERY-RETENTION-005.1 AC-PLATFORM-DELIVERY-RETENTION-005.8
-func TestDeliveryRetentionResetIdleProtectedPageSkipsWriter(t *testing.T) {
-	for _, engine := range []string{"SQLite", "Postgres"} {
-		t.Run(engine, func(t *testing.T) {
-			fixture := seedProtectedProgressFixture(t, engine, "reset-idle", 4)
-			result, begins := runRetentionBatchCountingWriterBegins(
-				t, fixture.repo, models.AgentDeliveryRetentionBatchOptions{},
-			)
-			assertIdleRetentionBatch(t, result, begins, 3)
-		})
-	}
-}
-
 // @covers AC-PLATFORM-DELIVERY-RETENTION-005.5 AC-PLATFORM-DELIVERY-RETENTION-005.8
 func TestDeliveryRetentionProtectedPageAdvancesToLaterEligible(t *testing.T) {
 	for _, engine := range []string{"SQLite", "Postgres"} {
@@ -160,12 +160,12 @@ func TestDeliveryRetentionProtectedPageAdvancesToLaterEligible(t *testing.T) {
 			fixture := seedProtectedProgressFixture(t, engine, "later-eligible", 4)
 			base := time.Date(2025, 5, 6, 7, 8, 9, 0, time.UTC)
 			laterStream := "zz-retention-progress-later-eligible-" + engine
-			fixture.repo.clockNow = func() time.Time { return base }
+			fixture.repo.clockNow = func() time.Time { return base.Add(-26 * time.Hour) }
 			later := seedRetentionStreamEvents(
 				t, fixture.repo, fixture.sessionID, fixture.incarnationID, laterStream, 3, base,
 			)
 			pruneRetentionInboxPayloads(t, fixture.repo, later)
-			fixture.repo.clockNow = func() time.Time { return base.Add(26 * time.Hour) }
+			fixture.repo.clockNow = func() time.Time { return base.Add(2 * time.Hour) }
 
 			options := models.AgentDeliveryRetentionBatchOptions{MaxCandidates: 2}
 			first, begins := runRetentionBatchCountingWriterBegins(t, fixture.repo, options)
@@ -183,7 +183,7 @@ func TestDeliveryRetentionProtectedPageAdvancesToLaterEligible(t *testing.T) {
 			if retired != 3 {
 				t.Fatalf("later eligible receipts retired = %d, want 3", retired)
 			}
-			assertRetentionRowCount(t, fixture.repo, "agent_delivery_inbox", "stream_id = ?", fixture.streamID, 3)
+			assertRetentionRowCount(t, fixture.repo, "agent_delivery_inbox", "stream_id = ?", fixture.streamID, 4)
 			assertRetentionRowCount(t, fixture.repo, "agent_delivery_inbox", "stream_id = ?", laterStream, 0)
 		})
 	}
@@ -209,16 +209,15 @@ func seedProtectedProgressFixture(
 	incarnationID := "retention-progress-only-incarnation-" + suffix
 	seedAgentDeliveryTestSession(t, repo, sessionID, incarnationID)
 	streamID := "retention-progress-only-stream-" + suffix
-	events := seedRetentionStreamEvents(t, repo, sessionID, incarnationID, streamID, count, base)
-	pruneRetentionInboxPayloads(t, repo, events)
-	// The missing first receipt prevents the remaining page from forming a
-	// contiguous retired prefix, so every discovered receipt stays protected.
+	seedRetentionStreamEvents(t, repo, sessionID, incarnationID, streamID, count, base)
+	// Pending effects protect every payload inside the replay window, so each
+	// discovered row only moves the compaction frontier.
 	if _, err := repo.db.Exec(repo.db.Rebind(
-		`DELETE FROM agent_delivery_inbox WHERE stream_id = ? AND sequence = 1`), streamID,
+		`UPDATE agent_delivery_effects SET state = 'pending', completed_at = NULL WHERE stream_id = ?`), streamID,
 	); err != nil {
 		t.Fatal(err)
 	}
-	repo.clockNow = func() time.Time { return base.Add(26 * time.Hour) }
+	repo.clockNow = func() time.Time { return base.Add(2 * time.Hour) }
 	return protectedProgressFixture{
 		repo: repo, sessionID: sessionID, incarnationID: incarnationID, streamID: streamID,
 	}

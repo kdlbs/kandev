@@ -513,6 +513,7 @@ test.describe("PR status badge", () => {
     const card = kanban.taskCardInColumn(task.title, inboxStep.id);
     await expect(card).toBeVisible();
     const icon = kanban.board.getByTestId(`pr-task-icon-${task.id}`);
+    await expect(icon).toHaveAttribute("aria-label", /pending/i);
     await expect(icon).toHaveClass(/text-yellow-500/);
 
     let releaseWorkspacePRs = () => undefined;
@@ -1007,11 +1008,19 @@ test.describe("PR status badge", () => {
       pr_title: prTitle,
       head_branch: "feat/readable-pr-summary",
       base_branch: "main",
+      head_sha: "readable-pr-summary-head",
       author_login: "test-user",
       state: "open",
       review_state: "approved",
       checks_state: "success",
       mergeable_state: "clean",
+    });
+    await apiClient.mockGitHubSeedPRFeedback({
+      owner: "testorg",
+      repo: "testrepo",
+      pr_number: 2966,
+      checks: [{ name: "CI", source: "check_run", status: "completed", conclusion: "success" }],
+      reviews: [{ id: 2966, author: "reviewer", state: "approved" }],
     });
     await waitForTaskPRFields(apiClient, task.id, {
       state: "open",

@@ -144,7 +144,8 @@ func (s *Service) recreateRestartRecoveryBlock(ctx context.Context, session *mod
 
 func (s *Service) restartMissingOwnerProvenDead(ctx context.Context, session *models.TaskSession, generation *models.HarnessSessionGeneration) bool {
 	inspector, ok := s.agentManager.(deliveryRecordEvidenceClient)
-	if !ok {
+	// A prompt in progress is also a recovery candidate. Its owner is not missing.
+	if !ok || s.agentManager.IsAgentRunningForSession(ctx, session.ID) {
 		return false
 	}
 	evidence, err := inspector.InspectDeliveryRecordEvidence(ctx, agentruntime.DeliveryRecordEvidenceRequest{

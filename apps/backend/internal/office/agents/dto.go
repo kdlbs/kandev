@@ -1,8 +1,9 @@
 package agents
 
 import (
+	"encoding/json"
+
 	"github.com/kandev/kandev/internal/office/models"
-	"github.com/kandev/kandev/internal/office/routing"
 )
 
 // CreateAgentRequest is the request body for creating an agent instance.
@@ -38,10 +39,9 @@ type UpdateAgentRequest struct {
 	AutoApprove           *bool   `json:"auto_approve,omitempty"`
 	AllowIndexing         *bool   `json:"allow_indexing,omitempty"`
 	CLIPassthrough        *bool   `json:"cli_passthrough,omitempty"`
-	// Routing carries an optional provider-routing override blob. When
-	// non-nil it replaces the agent's stored override entirely; a zero
-	// AgentOverrides clears the overrides.
-	Routing *routing.AgentOverrides `json:"routing,omitempty"`
+	// Routing is retained only so legacy PATCH bodies can be rejected with a
+	// clear field error instead of being silently ignored.
+	Routing json.RawMessage `json:"routing,omitempty"`
 }
 
 // UpdateAgentStatusRequest is the request body for changing agent status.

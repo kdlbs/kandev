@@ -10,6 +10,10 @@ import {
   readSessionRuntimeIdentity,
 } from "../../helpers/session-resume-prompt-queue";
 import { SessionPage } from "../../pages/session-page";
+import {
+  expectRecoveryTechnicalDetailsAvailable,
+  recoveryNoticeAction,
+} from "../../helpers/recovery-notice";
 
 type GatewayFrame = {
   id?: string;
@@ -25,6 +29,7 @@ type LaunchOutcome = {
 };
 
 type SessionLaunchObserver = {
+  intents: string[];
   waitForIntent: (intent: string, timeoutMs?: number) => Promise<LaunchOutcome>;
 };
 
@@ -47,6 +52,7 @@ function parseGatewayFrame(payload: unknown): GatewayFrame | undefined {
 }
 
 function observeSessionLaunches(page: Page, sessionId: string): SessionLaunchObserver {
+  const intents: string[] = [];
   const requests = new Map<string, string>();
   const outcomes: LaunchOutcome[] = [];
   const waiters = new Map<string, Set<(outcome: LaunchOutcome) => void>>();
@@ -59,6 +65,7 @@ function observeSessionLaunches(page: Page, sessionId: string): SessionLaunchObs
       if (frame.action !== "session.launch") return;
       const body = frame.payload as { session_id?: unknown; intent?: unknown } | undefined;
       if (body?.session_id === sessionId && typeof body.intent === "string") {
+        intents.push(body.intent);
         requests.set(frame.id, body.intent);
       }
       return;
@@ -87,6 +94,7 @@ function observeSessionLaunches(page: Page, sessionId: string): SessionLaunchObs
   });
 
   return {
+    intents,
     waitForIntent: (intent, timeoutMs = 60_000) => {
       const existing = outcomes.find((outcome) => outcome.intent === intent);
       if (existing) return Promise.resolve(existing);
@@ -360,17 +368,32 @@ async function runReadOnlyResumeScenario(input: {
 
   const launches = observeSessionLaunches(page, sessionId);
   const failedResume = launches.waitForIntent("resume");
-  const restoredWorkspace = launches.waitForIntent("restore_workspace");
   const ws = watchWs(page);
-  const [, resumeOutcome, restoreOutcome] = await Promise.all([
-    page.goto(`/t/${task.id}`),
-    failedResume,
-    restoredWorkspace,
-  ]);
-  expect(
-    resumeOutcome.responseType === "error" ||
-      (resumeOutcome.payload as { success?: unknown } | undefined)?.success === false,
-  ).toBe(true);
+  await page.goto(`/t/${task.id}`);
+  const resumeOutcome = await failedResume;
+  expect(resumeOutcome).toMatchObject({
+    responseType: "response",
+    payload: { session_id: sessionId, state: "STARTING", activation_disposition: "restoring" },
+  });
+  await expect
+    .poll(async () => (await api.getTaskSession(sessionId)).session)
+    .toMatchObject({
+      state: "FAILED",
+      metadata: { startup_recovery: { phase: "failed" } },
+    });
+  const recoveryCard = page.getByTestId("session-recovery-card");
+  const restore = await recoveryNoticeAction(
+    page,
+    recoveryCard,
+    "recovery-restore-workspace-button",
+  );
+  await expect(restore).toBeEnabled();
+  expect(launches.intents).toEqual(["resume"]);
+  const restoredWorkspace = launches.waitForIntent("restore_workspace");
+  if (mobile) await restore.tap();
+  else await restore.click();
+  const restoreOutcome = await restoredWorkspace;
+  expect(launches.intents).toEqual(["resume", "restore_workspace"]);
   expect(restoreOutcome.responseType).toBe("response");
   expect((restoreOutcome.payload as { success?: unknown } | undefined)?.success).toBe(true);
 
@@ -389,16 +412,12 @@ async function runReadOnlyResumeScenario(input: {
   const restoredStatus = recoverySnapshot.status;
   const restoredPromptEvidence = recoverySnapshot.promptEvidence;
 
-  const recoveryCard = page.getByTestId("session-recovery-card");
   await expect(recoveryCard).toBeVisible();
   const recoveryTitle = recoveryCard.getByRole("heading", {
     name: "Workspace restored in read-only mode",
   });
   await expect(recoveryTitle).toBeVisible();
-  const details = recoveryCard.locator('details:has(> summary:text-is("Technical details"))');
-  await expect(details).toHaveCount(1);
-  await expect(details.locator("summary")).toContainText("Technical details");
-  await expect(details).not.toHaveAttribute("open", "");
+  await expectRecoveryTechnicalDetailsAvailable(page, recoveryCard);
   const resume = recoveryCard.getByTestId("recovery-resume-button");
   await expect(resume).toBeEnabled();
   expect(restoredPromptEvidence).toMatchObject({
@@ -407,6 +426,11 @@ async function runReadOnlyResumeScenario(input: {
     submissionCount: promptEvidence.submissionCount,
   });
   expect(restoredStatus.is_agent_running).toBe(false);
+  const file = await api.wsRequest<{ content: string }>("workspace.file.get", {
+    session_id: sessionId,
+    path: "walkthrough_base.txt",
+  });
+  expect(file.content).toContain("WALKTHROUGH_UNCHANGED");
   expect(
     (await api.listSessionMessages(sessionId)).messages
       .filter((message) => message.author_type === "user")

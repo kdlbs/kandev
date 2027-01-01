@@ -7,16 +7,30 @@ import { MobileRemoteExecutorIndicator, SessionMobileTopBar } from "./session-mo
 const mocks = vi.hoisted(() => ({
   compact: false,
   sessionState: "IDLE",
+  pendingInput: { clarification: false, permission: false },
+  sessionPendingInput: { clarification: false, permission: false },
   pluginActions: undefined as unknown,
   taskActions: undefined as unknown,
 }));
+
+const MOBILE_TASK_REQUEST_QUESTION_TEST_ID = "mobile-task-request-question";
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (select: (state: unknown) => unknown) =>
     select({ taskSessions: { items: { "session-1": { state: mocks.sessionState } } } }),
 }));
+vi.mock("@/hooks/use-task-pending-input", () => ({
+  useTaskPendingInput: () => mocks.pendingInput,
+  useSessionPendingInput: () => mocks.sessionPendingInput,
+}));
+vi.mock("./mobile-sessions-picker", () => ({
+  MobileSessionHeaderSummary: () => <span data-testid="mobile-task-session-summary" />,
+}));
 vi.mock("@/hooks/domains/session/use-conversation-usage", () => ({
   useConversationUsage: () => ({ totals: { event_count: 1 } }),
+}));
+vi.mock("@/hooks/domains/session/use-workflow-usage", () => ({
+  useWorkflowUsage: () => ({ data: null }),
 }));
 vi.mock("@/hooks/domains/session/use-session-subscription-usage", () => ({
   useSessionSubscriptionUsage: () => false,
@@ -69,6 +83,8 @@ vi.mock("@/components/navigation/app-nav-sheet", () => ({
 afterEach(() => {
   cleanup();
   mocks.sessionState = "IDLE";
+  mocks.pendingInput = { clarification: false, permission: false };
+  mocks.sessionPendingInput = { clarification: false, permission: false };
   mocks.compact = false;
   mocks.pluginActions = undefined;
   mocks.taskActions = undefined;
@@ -193,6 +209,75 @@ describe("phone task navigation controls", () => {
       />,
     );
     expect(overflowTaskActions()).toBeTruthy();
+  });
+});
+
+describe("phone task context pending requests", () => {
+  it("keeps the current workflow step and actionable question in the task context trigger", () => {
+    mocks.pendingInput = { clarification: true, permission: false };
+    render(
+      <SessionMobileTopBar
+        taskTitle="Fix checkout"
+        workflowStepTitle="Review changes"
+        onTaskPickerClick={vi.fn()}
+        taskPickerOpen={false}
+      />,
+    );
+
+    expect(screen.getByText("Review changes")).toBeTruthy();
+    expect(screen.getByTestId(MOBILE_TASK_REQUEST_QUESTION_TEST_ID)).toBeTruthy();
+    expect(screen.getByTestId("mobile-task-picker-trigger").getAttribute("aria-label")).toMatch(
+      /Question/,
+    );
+  });
+
+  it("shows task requests from other sessions without repeating the selected session request", () => {
+    mocks.pendingInput = { clarification: true, permission: true };
+    mocks.sessionPendingInput = { clarification: true, permission: false };
+    render(
+      <SessionMobileTopBar
+        taskTitle="Fix checkout"
+        sessionId="session-1"
+        onTaskPickerClick={vi.fn()}
+        taskPickerOpen={false}
+      />,
+    );
+
+    expect(screen.queryByTestId(MOBILE_TASK_REQUEST_QUESTION_TEST_ID)).toBeNull();
+    expect(screen.getByTestId("mobile-task-request-approval")).toBeTruthy();
+  });
+
+  it("includes a selected session request in the accessible context name", () => {
+    mocks.pendingInput = { clarification: true, permission: false };
+    mocks.sessionPendingInput = { clarification: true, permission: false };
+    render(
+      <SessionMobileTopBar
+        taskTitle="Fix checkout"
+        sessionId="session-1"
+        onTaskPickerClick={vi.fn()}
+        taskPickerOpen={false}
+      />,
+    );
+
+    const trigger = screen.getByTestId("mobile-task-picker-trigger");
+    expect(trigger.getAttribute("aria-label")).toContain("Question");
+    expect(screen.queryByTestId(MOBILE_TASK_REQUEST_QUESTION_TEST_ID)).toBeNull();
+  });
+
+  it("keeps an additional request type when the selected session has both request types", () => {
+    mocks.pendingInput = { clarification: true, permission: true };
+    mocks.sessionPendingInput = { clarification: true, permission: true };
+    render(
+      <SessionMobileTopBar
+        taskTitle="Fix checkout"
+        sessionId="session-1"
+        onTaskPickerClick={vi.fn()}
+        taskPickerOpen={false}
+      />,
+    );
+
+    expect(screen.queryByTestId("mobile-task-request-approval")).toBeNull();
+    expect(screen.getByTestId(MOBILE_TASK_REQUEST_QUESTION_TEST_ID)).toBeTruthy();
   });
 });
 

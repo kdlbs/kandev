@@ -131,6 +131,19 @@ type Repository interface {
 	PauseAutoRunIfPending(ctx context.Context, sessionID string) (bool, error)
 	PauseAutoRunIfPendingForSession(ctx context.Context, identity QueueSessionIdentity) (bool, error)
 
+	// GetAutoRunStopID returns the durable Stop pause ID while Auto-run is OFF
+	// due to Stop, or empty otherwise.
+	GetAutoRunStopID(ctx context.Context, sessionID string) (string, error)
+	// PauseAutoRunForStop persists Auto-run OFF with a fresh Stop ID when the
+	// queue is ON and passes the pending condition, or rotates the Stop ID when
+	// already Stop-paused. A deliberate OFF (empty Stop ID) is preserved.
+	PauseAutoRunForStop(ctx context.Context, sessionID string, requirePending bool) (bool, error)
+	PauseAutoRunForStopForSession(ctx context.Context, identity QueueSessionIdentity, requirePending bool) (bool, error)
+	// ResumeAutoRunAfterStop turns Auto-run ON only when it is OFF with the
+	// exact nonempty expectedStopID.
+	ResumeAutoRunAfterStop(ctx context.Context, sessionID, expectedStopID string) (bool, error)
+	ResumeAutoRunAfterStopForSession(ctx context.Context, identity QueueSessionIdentity, expectedStopID string) (bool, error)
+
 	// ReserveHeadIfAutoRun reads the policy and reserves the FIFO head in one
 	// per-session transaction. The returned bool is false only when Auto-run is
 	// OFF; nil with true means the enabled queue is empty.

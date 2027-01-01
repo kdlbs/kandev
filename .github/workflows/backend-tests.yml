@@ -19,9 +19,25 @@ on:
         description: Run only the sidebar memory and timing evidence jobs
         type: boolean
         default: false
+  workflow_call:
+    inputs:
+      full_suite:
+        description: Run the complete backend verification suite
+        required: false
+        type: boolean
+        default: false
+      reuse_locator:
+        description: Optional admitted backend quick-check locator
+        required: false
+        type: string
+        default: ''
+    outputs:
+      verdict:
+        description: Successful backend verification verdict
+        value: ${{ jobs.test.outputs.verdict }}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ inputs.full_suite && format('full-ci-backend-{0}', github.ref) || format('{0}-{1}', github.workflow, github.ref) }}
   # Never cancel a merge-queue run. Its ref is unique per queue entry, so a
   # cancellation here could only come from a mis-keyed group, and the queue
   # would read the cancelled check as a failure and eject the pull request.
@@ -49,6 +65,10 @@ jobs:
   # the same last-match-wins semantics GitHub applies to `paths:`.
   changes:
     name: Detect relevant changes
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     # Select before checkout. Only canonical positive percentages enable burst prerequisites.
     runs-on: >-
       ${{ vars.KANDEV_CI_EXTERNAL_ENABLED == 'true' &&
@@ -64,15 +84,31 @@ jobs:
       impact: ${{ steps.impact.outputs.impact }}
       run: ${{ steps.detect.outputs.run }}
       sidebar_resources: ${{ steps.detect.outputs.sidebar_resources }}
+      full: ${{ inputs.full_suite || github.event_name != 'pull_request' }}
+      quick_reuse_base_sha: ${{ steps.quick-reuse.outputs.base_sha }}
+      quick_reuse_image_digest: ${{ steps.quick-reuse.outputs.image_digest }}
+      reuse_static_checks: ${{ steps.quick-reuse-decision.outputs.reused }}
+      quick_reuse_mode: ${{ steps.quick-reuse-decision.outputs.mode }}
+      quick_reuse_decision_attempt: ${{ steps.quick-reuse-decision.outputs.decision_attempt }}
+      quick_reuse_admission_run_id: ${{ steps.quick-reuse-decision.outputs.admission_run_id }}
+      quick_reuse_admission_attempt: ${{ steps.quick-reuse-decision.outputs.admission_attempt }}
+      quick_reuse_producer_run_id: ${{ steps.quick-reuse-decision.outputs.producer_run_id }}
+      quick_reuse_producer_job_id: ${{ steps.quick-reuse-decision.outputs.producer_job_id }}
+      quick_reuse_producer_attempt: ${{ steps.quick-reuse-decision.outputs.producer_attempt }}
+      quick_reuse_input_key: ${{ steps.quick-reuse-decision.outputs.input_key }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
-          # The base commit has to be present locally for the diff below. Every
-          # other job in this workflow already pays for a full clone.
+          # Change detection needs the base commit for the diff below.
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
 
       - name: Classify cumulative PR impact
         id: impact
@@ -137,8 +173,10 @@ jobs:
             .github/scripts/repository-test-shard.py
             .github/scripts/ci-*
             .github/scripts/changed-paths.py
+            .github/scripts/full-ci-admission.cjs
             .github/scripts/runner-plan.py
             .github/actions/plan-external-runners/**
+            .github/workflows/full-ci.yml
             .github/scripts/bounded-step-summary.py
             !**/*.md
             !**/*.mdx
@@ -191,10 +229,47 @@ jobs:
             echo "sidebar_resources=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Resolve quick reuse inputs
+        id: quick-reuse
+        if: >-
+          github.event_name == 'pull_request' &&
+          steps.detect.outputs.run == 'true' &&
+          fromJSON(steps.plan.outputs.plan).static_checks_runner == 'ubuntu-latest'
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          parents="$(git show -s --format=%P HEAD)"
+          base_sha="${parents%% *}"
+          test "$parents" = "$base_sha $PR_HEAD"
+          echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
+          image_digest=""
+          if resolved="$(bash .github/scripts/resolve-image-digest.sh ghcr.io/kdlbs/kandev-ci:build-latest)"; then
+            image_digest="$resolved"
+          else
+            echo "::warning::Quick reuse is unavailable because the build image digest could not be resolved."
+          fi
+          echo "image_digest=$image_digest" >> "$GITHUB_OUTPUT"
+
+      - name: Validate admitted quick reuse input
+        id: quick-reuse-decision
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          QUICK_REUSE_LOCATOR: ${{ inputs.reuse_locator }}
+          INPUT_FULL_SUITE: ${{ inputs.full_suite }}
+          QUICK_REUSE_PLAN: ${{ steps.plan.outputs.plan }}
+          RUN_REQUIRED: ${{ steps.detect.outputs.run }}
+          FULL_REQUIRED: ${{ inputs.full_suite || github.event_name != 'pull_request' }}
+          QUICK_REUSE_IMAGE_DIGEST: ${{ steps.quick-reuse.outputs.image_digest }}
+          QUICK_REUSE_BASELINE_SHA: ${{ steps.quick-reuse.outputs.base_sha }}
+        run: python3 -I .github/scripts/full-ci-gate.py --quick-reuse-consumer backend
+
   sdk_builder:
     name: Plugin SDK Docker builder
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -210,7 +285,7 @@ jobs:
   sdk_package:
     name: Plugin SDK packed consumer
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -248,14 +323,17 @@ jobs:
   static_checks:
     name: Backend Static Checks
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.reuse_static_checks != 'true'
     runs-on: ${{ fromJSON(needs.changes.outputs.plan).static_checks_runner }}
     # Include cold builds, SDK consumers, the 20-minute lint budget, and cache cleanup.
     timeout-minutes: 35
     # Pre-baked image bundles Go, golangci-lint, go-licenses, Docker CLI, Node,
     # pnpm, and the Playwright base — see .github/docker/ci-base/Dockerfile.
     # Skips the per-run setup-go / golangci-lint download steps below.
-    container: ghcr.io/kdlbs/kandev-ci:build-latest
+    container: >- # zizmor: ignore[unpinned-images] digest misses need fresh tag-based execution
+      ${{ needs.changes.outputs.quick_reuse_image_digest != '' &&
+          format('ghcr.io/kdlbs/kandev-ci@{0}', needs.changes.outputs.quick_reuse_image_digest) ||
+          'ghcr.io/kdlbs/kandev-ci:build-latest' }}
     env:
       GOLANGCI_LINT_CACHE: /root/.cache/golangci-lint
     defaults:
@@ -267,6 +345,32 @@ jobs:
 
     steps:
       - name: Checkout code
+        id: checkout
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+          persist-credentials: false
+
+      - name: Validate PR history
+        id: history
+        if: github.event_name == 'pull_request' && steps.checkout.outcome == 'success'
+        continue-on-error: true
+        working-directory: ${{ github.workspace }}
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$PWD"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          parents="$(git show -s --format=%P HEAD)"
+          merge_base_parent="${parents%% *}"
+          test "$parents" = "$merge_base_parent $PR_HEAD"
+          git cat-file -e "${merge_base_parent}^{tree}"
+          git cat-file -e "${PR_HEAD}^{commit}"
+
+      - name: Retry PR checkout with full history
+        if: github.event_name == 'pull_request' && steps.history.outcome != 'success'
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
           fetch-depth: 0
@@ -280,6 +384,61 @@ jobs:
         shell: bash
         working-directory: ${{ github.workspace }}
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
+
+      - name: Verify workflow definition revision ${{ github.workflow_sha }}
+        env:
+          EXPECTED_WORKFLOW_REVISION: ${{ github.sha }}
+        run: test "$GITHUB_WORKFLOW_SHA" = "$EXPECTED_WORKFLOW_REVISION"
+
+      - name: Resolve base SHA
+        id: resolve-base
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          # On `pull_request` the checkout is the merge ref, whose first parent
+          # is the current base branch tip. `pull_request.base.sha` is the base
+          # tip from when the PR event fired, so it can be stale after main
+          # advances. Use the merge ref's actual base tip to keep the diff and
+          # incremental lint scoped to this PR.
+          #
+          # A merge_group run has no pull request behind it, so the queue branch
+          # is cut from `merge_group.base_sha`, which is the equivalent base.
+          # A manual run has no push before-SHA; compare it with the checked-out
+          # main branch so incremental lint does not scan historical findings.
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            # The test merge's first parent is the baseline. The event's
+            # base.sha can be older than it once main advances.
+            parents="$(git show -s --format=%P HEAD)"
+            BASE_SHA="${parents%% *}"
+            test "$parents" = "$BASE_SHA $PR_HEAD"
+          elif [[ "${EVENT_NAME}" == "merge_group" ]]; then
+            BASE_SHA="${MERGE_GROUP_BASE_SHA}"
+          elif [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            BASE_SHA="$(git merge-base HEAD "origin/${BASE_REF}")"
+          else
+            BASE_SHA="${PUSH_BEFORE}"
+          fi
+
+          if [[ -z "${BASE_SHA}" || "${BASE_SHA}" == "0000000000000000000000000000000000000000" ]]; then
+            BASE_SHA="$(git rev-list --max-parents=0 HEAD)"
+          fi
+
+          echo "BASE_SHA=${BASE_SHA}" >> "$GITHUB_ENV"
+          echo "sha=${BASE_SHA}" >> "$GITHUB_OUTPUT"
+          echo "Base SHA: ${BASE_SHA}"
 
       - name: Cache Go modules and compilation
         uses: ./.github/actions/cache-go
@@ -314,44 +473,6 @@ jobs:
       - name: Check backend lint workflow contract
         run: node --test ../../scripts/backend-lint-workflow.test.mjs
 
-      - name: Resolve base SHA
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-
-          # On `pull_request` the checkout is the merge ref, whose first parent
-          # is the current base branch tip. `pull_request.base.sha` is the base
-          # tip from when the PR event fired, so it can be stale after main
-          # advances. Use the merge ref's actual base tip to keep the diff and
-          # incremental lint scoped to this PR.
-          #
-          # A merge_group run has no pull request behind it, so the queue branch
-          # is cut from `merge_group.base_sha`, which is the equivalent base.
-          # A manual run has no push before-SHA; compare it with the checked-out
-          # main branch so incremental lint does not scan historical findings.
-          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
-            BASE_SHA="$(git merge-base HEAD "origin/${BASE_REF}")"
-          elif [[ "${EVENT_NAME}" == "merge_group" ]]; then
-            BASE_SHA="${MERGE_GROUP_BASE_SHA}"
-          elif [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
-            BASE_SHA="$(git merge-base HEAD "origin/${BASE_REF}")"
-          else
-            BASE_SHA="${PUSH_BEFORE}"
-          fi
-
-          if [[ -z "${BASE_SHA}" || "${BASE_SHA}" == "0000000000000000000000000000000000000000" ]]; then
-            BASE_SHA="$(git rev-list --max-parents=0 HEAD)"
-          fi
-
-          echo "BASE_SHA=${BASE_SHA}" >> "$GITHUB_ENV"
-          echo "Base SHA: ${BASE_SHA}"
-
       - name: Check SDK artifacts and clean consumers
         working-directory: ${{ github.workspace }}
         run: |
@@ -371,18 +492,16 @@ jobs:
         run: |
           set -euo pipefail
 
-          CHANGED_GO_FILES="$(
-            git diff --name-only --diff-filter=ACMRT "${BASE_SHA}...${{ github.sha }}" -- ':(top)apps/backend' \
-            | grep -E '^apps/backend/.*\.go$' \
-            || true
-          )"
+          files="$(mktemp)"
+          trap 'rm -f "$files"' EXIT
+          git diff --relative --name-only -z --diff-filter=ACMRT "${BASE_SHA}...${{ github.sha }}" -- '*.go' > "$files"
 
-          if [[ -z "${CHANGED_GO_FILES}" ]]; then
+          if [[ ! -s "$files" ]]; then
             echo "No backend Go files changed."
             exit 0
           fi
 
-          UNFORMATTED="$(echo "${CHANGED_GO_FILES}" | sed 's#^apps/backend/##' | xargs gofmt -l)"
+          UNFORMATTED="$(xargs -0 gofmt -l -- < "$files")"
           if [[ -n "${UNFORMATTED}" ]]; then
             echo "The following changed Go files are not formatted with gofmt:"
             echo "${UNFORMATTED}"
@@ -395,14 +514,73 @@ jobs:
         env:
           GOMAXPROCS: '2'
           GOMEMLIMIT: 5GiB
+          EVENT_NAME: ${{ github.event_name }}
         run: |
+          set -euo pipefail
           export GOFLAGS="${GOFLAGS:+$GOFLAGS }-p=${GOMAXPROCS}"
-          golangci-lint run ./... --new-from-rev="${BASE_SHA}" --timeout=20m --concurrency="${GOMAXPROCS}"
+
+          # Findings are limited to changed lines, so a PR only needs to analyze
+          # the packages it touches. Loading every package dominates this job.
+          # Lint everything for other events and on lint config or dependency changes.
+          packages=(./...)
+          if [[ "${EVENT_NAME}" == "pull_request" ]] &&
+             git diff --quiet "${BASE_SHA}...${{ github.sha }}" -- .golangci.yml go.mod go.sum; then
+            changed="$(mktemp)"
+            trap 'rm -f "$changed"' EXIT
+            git diff --relative --no-renames --name-only -z "${BASE_SHA}...${{ github.sha }}" -- '*.go' > "$changed"
+
+            directories=()
+            while IFS= read -r -d '' file; do
+              directory="./$(dirname "$file")"
+              [[ "${directory}/" == */testdata/* ]] || directories+=("$directory")
+            done < "$changed"
+
+            # Only lint compiles the e2e-tagged harness on a PR, so a change to
+            # a package it imports must load it too.
+            if (( ${#directories[@]} )); then
+              while IFS= read -r file; do
+                directories+=("$(dirname "$file")")
+              done < <(grep -rlE --include='*.go' '^//go:build e2e$' .)
+            fi
+
+            packages=()
+            if (( ${#directories[@]} )); then
+              # golangci-lint fails on an explicit directory with nothing to build,
+              # such as a deleted package or one limited to another platform.
+              listed="$(go list -e -tags fts5,e2e \
+                -f '{{if or .GoFiles .CgoFiles .TestGoFiles .XTestGoFiles .InvalidGoFiles}}{{.Dir}}{{end}}' \
+                "${directories[@]}" | sort -u)"
+              while IFS= read -r directory; do
+                [[ -z "$directory" ]] || packages+=(".${directory#"$PWD"}")
+              done <<< "$listed"
+            fi
+            if (( ${#packages[@]} == 0 )); then
+              echo "No backend Go packages changed."
+              exit 0
+            fi
+          fi
+
+          echo "Linting: ${packages[*]}"
+          golangci-lint run "${packages[@]}" --new-from-rev="${BASE_SHA}" --timeout=20m --concurrency="${GOMAXPROCS}"
+
+      - name: Quick reuse inputs v1;kind=backend;run=${{ github.run_id }};attempt=${{ github.run_attempt }};base=${{ needs.changes.outputs.quick_reuse_base_sha }};image=${{ needs.changes.outputs.quick_reuse_image_digest }};platform=${{ runner.os }}-${{ runner.arch }};ref=${{ github.head_ref }}
+        if: >-
+          success() &&
+          github.event_name == 'pull_request' &&
+          inputs.full_suite != true &&
+          needs.changes.outputs.run == 'true' &&
+          needs.changes.outputs.full == 'false' &&
+          steps.resolve-base.outputs.sha == needs.changes.outputs.quick_reuse_base_sha &&
+          needs.changes.outputs.quick_reuse_base_sha != '' &&
+          needs.changes.outputs.quick_reuse_image_digest != ''
+        env:
+          EXPECTED_BASE_SHA: ${{ needs.changes.outputs.quick_reuse_base_sha }}
+        run: test "${BASE_SHA}" = "${EXPECTED_BASE_SHA}"
 
   test_shards:
     name: Backend Tests (${{ matrix.shard }}/4)
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -427,6 +605,11 @@ jobs:
         shell: bash
         working-directory: ${{ github.workspace }}
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
 
       - name: Cache Go modules and compilation
         uses: ./.github/actions/cache-go
@@ -920,7 +1103,7 @@ jobs:
   repository_tests:
     name: Backend Repository (${{ matrix.shard }}/3)
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -967,7 +1150,7 @@ jobs:
   test_ambient_env:
     name: Backend (ambient integration env)
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     # Checkout receives the short-lived job token. Keep this credential-bearing
     # path on GitHub-hosted capacity during the external-runner pilot.
     runs-on: ubuntu-latest
@@ -1026,7 +1209,7 @@ jobs:
   # without appearing anywhere in the ruleset. `postgres-boot` and
   # `test-windows` were outside it before this workflow became a gate.
   test:
-    name: Run Backend Tests
+    name: ${{ inputs.full_suite && 'Backend suite verdict' || (github.event_name == 'pull_request' && 'Backend quick checks' || 'Run Backend Tests') }}
     runs-on: ${{ fromJSON(needs.changes.outputs.plan || '{"test_runner":"ubuntu-latest"}').test_runner }}
     needs:
       - changes
@@ -1038,16 +1221,27 @@ jobs:
       - test_ambient_env
       - postgres-boot
       - postgres-18
+      - postgres-selection
       - sidebar-resources
       - test-windows
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
+    outputs:
+      verdict: ${{ steps.verify.outputs.verdict }}
     steps:
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$GITHUB_SHA" = "$EXPECTED_TESTED_REVISION"
+
       - name: Verify required jobs and evidence
+        id: verify
         if: always()
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           RUNNER_PLAN: ${{ needs.changes.outputs.plan }}
           RUN_REQUIRED: ${{ needs.changes.outputs.run }}
+          FULL_REQUIRED: ${{ needs.changes.outputs.full }}
+          REUSE_STATIC_CHECKS: ${{ needs.changes.outputs.reuse_static_checks }}
           SIDEBAR_REQUIRED: ${{ needs.changes.outputs.sidebar_resources }}
           SDK_PACKAGE_RESULT: ${{ needs.sdk_package.result }}
           SDK_BUILDER_RESULT: ${{ needs.sdk_builder.result }}
@@ -1057,6 +1251,7 @@ jobs:
           TEST_AMBIENT_ENV_RESULT: ${{ needs.test_ambient_env.result }}
           POSTGRES_BOOT_RESULT: ${{ needs['postgres-boot'].result }}
           POSTGRES_18_RESULT: ${{ needs['postgres-18'].result }}
+          POSTGRES_SELECTION_RESULT: ${{ needs['postgres-selection'].result }}
           SIDEBAR_RESOURCES_RESULT: ${{ needs['sidebar-resources'].result }}
           TEST_WINDOWS_RESULT: ${{ needs['test-windows'].result }}
         run: |
@@ -1069,8 +1264,18 @@ jobs:
             echo "Missing change-selection verdict." >&2
             exit 1
           fi
-          expected=skipped
-          if [[ "${RUN_REQUIRED}" == "true" ]]; then expected=success; fi
+          if [[ "${FULL_REQUIRED}" != "true" && "${FULL_REQUIRED}" != "false" ]]; then
+            echo "Missing full-suite selection verdict." >&2
+            exit 1
+          fi
+          quick_expected=skipped
+          full_expected=skipped
+          if [[ "${RUN_REQUIRED}" == "true" ]]; then quick_expected=success; fi
+          if [[ "${RUN_REQUIRED}" == "true" && "${FULL_REQUIRED}" == "true" ]]; then full_expected=success; fi
+          static_expected="${quick_expected}"
+          if [[ "${RUN_REQUIRED}" == "true" && "${FULL_REQUIRED}" == "true" && "${REUSE_STATIC_CHECKS}" == "true" ]]; then
+            static_expected=skipped
+          fi
           for entry in \
             "sdk_package:${SDK_PACKAGE_RESULT}" \
             "sdk_builder:${SDK_BUILDER_RESULT}" \
@@ -1080,14 +1285,19 @@ jobs:
             "test_ambient_env:${TEST_AMBIENT_ENV_RESULT}" \
             "postgres-boot:${POSTGRES_BOOT_RESULT}" \
             "postgres-18:${POSTGRES_18_RESULT}" \
+            "postgres-selection:${POSTGRES_SELECTION_RESULT}" \
             "sidebar-resources:${SIDEBAR_RESOURCES_RESULT}" \
             "test-windows:${TEST_WINDOWS_RESULT}"; do
             name="${entry%%:*}"
             result="${entry#*:}"
-            required="${expected}"
+            required="${full_expected}"
+            if [[ "${name}" == "static_checks" ]]; then required="${static_expected}"; fi
             if [[ "${name}" == "sidebar-resources" ]]; then
               case "${SIDEBAR_REQUIRED}" in
-                true) required=success ;;
+                true)
+                  required=skipped
+                  if [[ "${FULL_REQUIRED}" == "true" ]]; then required=success; fi
+                  ;;
                 false) required=skipped ;;
                 *) echo "Missing sidebar selection verdict." >&2; exit 1 ;;
               esac
@@ -1097,11 +1307,16 @@ jobs:
               exit 1
             fi
           done
+          echo "verdict=success" >> "$GITHUB_OUTPUT"
+
+      - name: Full CI leaf evidence v1;kind=backend;mode=${{ needs.changes.outputs.quick_reuse_mode }};consumer_run=${{ github.run_id }};consumer_attempt=${{ github.run_attempt }};decision_attempt=${{ needs.changes.outputs.quick_reuse_decision_attempt }};admission_run=${{ needs.changes.outputs.quick_reuse_admission_run_id }};admission_attempt=${{ needs.changes.outputs.quick_reuse_admission_attempt }};producer_run=${{ needs.changes.outputs.quick_reuse_producer_run_id }};producer_job=${{ needs.changes.outputs.quick_reuse_producer_job_id }};producer_attempt=${{ needs.changes.outputs.quick_reuse_producer_attempt }};input=${{ needs.changes.outputs.quick_reuse_input_key }}
+        if: success() && inputs.full_suite == true
+        run: test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
 
   postgres-boot:
     name: Backend Postgres (${{ matrix.cohort }})
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -1203,9 +1418,17 @@ jobs:
             ./internal/workflowsync
             ./internal/worktree
           )
+          # SQLite-only tests already run in the ordinary and repository jobs.
+          # Select the tests that can reach PostgreSQL from their source, and
+          # let the postgres-selection job reject any that this misses.
+          mkdir -p .build/postgres-selection
+          printf '%s\n' "${POSTGRES_PACKAGES[@]#./}" > .build/postgres-selection/packages.txt
+          go run ./cmd/pgtestselect "${POSTGRES_PACKAGES[@]}" ./internal/testutil/... \
+            > .build/postgres-selection/tests.txt
           if [[ "$POSTGRES_COHORT" != packages ]]; then
             python3 ../../.github/scripts/repository-test-shard.py \
               --mode postgres --shard "$POSTGRES_COHORT" \
+              --selection .build/postgres-selection/tests.txt \
               --output ".build/ci-postgres-$POSTGRES_COHORT"
             exit 0
           fi
@@ -1217,7 +1440,20 @@ jobs:
           done
           # Isolated databases share one PostgreSQL lock table. Bound concurrent
           # schema creation and teardown independently of the runner's CPU count.
-          go test -v -race -p 2 -timeout 90m "${ordinary_packages[@]}"
+          names="$(awk '$1 !~ /\/internal\/task\/repository\/sqlite$/ { print $2 }' \
+            .build/postgres-selection/tests.txt | sort -u | paste -sd '|' -)"
+          [[ -n "$names" ]]
+          go test -v -race -p 2 -timeout 90m -run "^(${names})\$" "${ordinary_packages[@]}"
+
+      - name: Upload PostgreSQL test selection
+        if: always() && matrix.cohort == 'packages'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: postgres-test-selection
+          path: apps/backend/.build/postgres-selection/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload PostgreSQL repository evidence
         if: always() && matrix.cohort != 'packages'
@@ -1228,10 +1464,47 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  postgres-selection:
+    name: Backend Postgres selection
+    needs: [changes, test_shards, repository_tests, postgres-boot]
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+
+      - name: Download the PostgreSQL test selection
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: postgres-test-selection
+          path: .build/postgres-selection
+
+      - name: Download ordinary test results
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: backend-test-results-*
+          path: .build/ordinary-results
+
+      - name: Download repository test results
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: backend-repository-*
+          path: .build/ordinary-results
+
+      - name: Reject tests skipped for PostgreSQL but not selected
+        run: |
+          python3 .github/scripts/postgres-selection-check.py \
+            --selection .build/postgres-selection/tests.txt \
+            --packages .build/postgres-selection/packages.txt \
+            --results .build/ordinary-results
+
   sidebar-resources:
     name: Sidebar resource bounds (${{ matrix.mode }})
     needs: changes
-    if: needs.changes.outputs.sidebar_resources == 'true'
+    if: needs.changes.outputs.sidebar_resources == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -1329,7 +1602,7 @@ jobs:
   postgres-18:
     name: Backend Postgres 18
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -1370,7 +1643,7 @@ jobs:
           output_file="$(mktemp)"
           go test -v -race \
             ./internal/task/repository/sqlite ./internal/office/repository/sqlite \
-            -run '^(TestPostgresMaterializationSerializesAndRechecksOwner|TestPostgresWorkspaceGroupOwnershipRoundTrip|TestWorkspaceBindingRetryOwnership|TestPostgresQuickChatHistoryCAS|TestPostgresPrimaryPromotionAndStaleWrite|TestPostgresTurnEntryStampAcrossRevisit|TestPostgresTurnEntryReceiptStampAcrossRevisit|TestPostgresStateRepairRequiresCurrentEntry)$' \
+            -run '^(TestPostgresMaterializationSerializesAndRechecksOwner|TestPostgresWorkspaceGroupOwnershipRoundTrip|TestWorkspaceBindingRetryOwnership|TestPostgresQuickChatHistoryCAS|TestPostgresPrimaryPromotionAndStaleWrite|TestPostgresTurnEntryStampAcrossRevisit|TestPostgresTurnEntryReceiptStampAcrossRevisit|TestPostgresStateRepairRequiresCurrentEntry|TestAgentSubscriptionAdmissionPostgres|TestAgentSubscriptionStorePostgres)$' \
             2>&1 | tee "${output_file}"
 
           for test_name in \
@@ -1381,7 +1654,9 @@ jobs:
             TestPostgresPrimaryPromotionAndStaleWrite \
             TestPostgresTurnEntryStampAcrossRevisit \
             TestPostgresTurnEntryReceiptStampAcrossRevisit \
-            TestPostgresStateRepairRequiresCurrentEntry; do
+            TestPostgresStateRepairRequiresCurrentEntry \
+            TestAgentSubscriptionAdmissionPostgres \
+            TestAgentSubscriptionStorePostgres; do
             if ! grep -q "^=== RUN   ${test_name}$" "${output_file}" || \
                ! grep -q "^--- PASS: ${test_name} " "${output_file}"; then
               echo "::error::PostgreSQL 18 repository gate did not run and pass ${test_name}"
@@ -1410,7 +1685,7 @@ jobs:
   test-windows:
     name: Backend (windows, ${{ matrix.label }})
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: windows-latest
     # Keep compilation, process, platform, persistence and settings work independent.
     # A cold Windows race build and test can exceed 60 minutes before cleanup.
@@ -1624,6 +1899,15 @@ jobs:
           go test -trimpath -tags fts5 -race -p=1 -count=1 -timeout=5m ./internal/agent/runtime/routingerr ./internal/agentctl/server/adapter/transport/acp -run '^(TestClassifyClaudeFiveHourLimit.*|TestClassifyClaudeUsageLimit|TestClassifyCodexWorkspaceCredits|TestProviderQuotaNoticeCollisionsAndPrecedence|TestCodexWorkspaceCreditsProjectsMatchingGenericPromptError|TestCodexWorkspaceCreditsPreservesPromptIsolation)$'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # Exercise the native Windows job probe, not just its build-tagged package.
+      - name: Test Windows provider replacement workload probe
+        if: matrix.suite == 'native'
+        timeout-minutes: 10
+        env:
+          GOMAXPROCS: '2'
+          GOMEMLIMIT: 2GiB
+        run: go test -trimpath -tags fts5 -race -v -timeout 10m ./internal/agentctl/server/process -run '^TestProviderReplacementWindowsJob$'
+
       # Keep this targeted: these packages have broader tests, while these
       # native tests verify hidden consoles retain handles for descendants.
       - name: Test Windows helper console behavior
@@ -1689,7 +1973,7 @@ jobs:
         run: |
           $env:GOMAXPROCS = '2'
           $env:GOMEMLIMIT = '2GiB'
-          go test -trimpath -tags fts5 -race -p 1 -count=1 -timeout=4m -v ./internal/agent/settings/store ./internal/agent/settings/controller ./internal/agent/settings/handlers ./internal/mcp/server ./internal/backendapp -run '^(TestProfileEnabledIntent(Caller|OwnCommit|Controls|DynamicCaller|DynamicRejection|Storage|HTTP|MCP|Compact)|TestUpdateAgentProfileModelIfEmptyIsConditional|TestUpdateAgentProfile_DoesNotOverwriteWorkingOwner|TestAgentProfileEnabled_RoundTrip|TestDynamicProfileCreateAndUpdatePersistsCandidates|TestSQLiteRepositoryDynamicProfileCRUDUsesOptimisticVersions)$'
+          go test -trimpath -tags fts5 -race -p 1 -count=1 -timeout=4m -v ./internal/agent/settings/store ./internal/agent/settings/controller ./internal/agent/settings/handlers ./internal/mcp/server ./internal/backendapp -run '^(TestProfileEnabledIntent(Caller|OwnCommit|Controls|DynamicCaller|DynamicRejection|Storage|HTTP|MCP|Compact)|TestReplaceAgentProfileModel|TestUpdateAgentProfile_DoesNotOverwriteWorkingOwner|TestAgentProfileEnabled_RoundTrip|TestDynamicProfileCreateAndUpdatePersistsCandidates|TestSQLiteRepositoryDynamicProfileCRUDUsesOptimisticVersions)$'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Test Windows executor profile scripts

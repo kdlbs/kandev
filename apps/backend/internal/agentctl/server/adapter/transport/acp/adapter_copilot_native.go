@@ -22,11 +22,7 @@ func (a *Adapter) enqueueCopilotNativeNotification(method string, params json.Ra
 		return
 	}
 	work := decoded
-	select {
-	case <-a.lifetimeCtx.Done():
-		return
-	case a.notifQueue <- notifWork{native: &work}:
-	}
+	a.admitNotifWork(notifWork{native: &work})
 }
 
 // handleCopilotNativeWork runs on the single update worker. Events that arrive
@@ -185,6 +181,25 @@ func (a *Adapter) applyCopilotNativeEvent(event decodedCopilotNativeEvent) {
 				})
 			}
 		}
+	case copilotNativeTypeSystemNotification:
+		a.settleCopilotShellNotification(event)
+	}
+}
+
+func (a *Adapter) settleCopilotShellNotification(event decodedCopilotNativeEvent) {
+	result, ok := copilotNativeShellCompletion(event)
+	if !ok {
+		return
+	}
+	key := copilotShellKey{sessionID: event.SessionID, shellID: result.shellID}
+	a.mu.Lock()
+	launch, tracked := a.copilotShells[key]
+	if tracked {
+		delete(a.copilotShells, key)
+	}
+	a.mu.Unlock()
+	if tracked {
+		a.sendUpdate(*launch.settle(event.SessionID, result))
 	}
 }
 
@@ -311,11 +326,14 @@ func (a *Adapter) installNativeBindingBarrier(
 	clearLoading bool,
 	emitAvailableReporting bool,
 ) bool {
-	var startupWarnings []AgentEvent
+	var startupWarnings, retiredJobs []AgentEvent
 	bind := func() {
 		a.mu.Lock()
 		if a.sessionID != sessionID {
 			a.clearVerifiedClaudeShellBindingsLocked()
+			// The replaced session can report until this point, so its jobs are
+			// retired together with the binding.
+			retiredJobs = a.retireOMPJobsLocked(sessionID)
 		}
 		a.sessionID = sessionID
 		a.bindingCopilotNative = false
@@ -340,6 +358,9 @@ func (a *Adapter) installNativeBindingBarrier(
 			a.loadingSessionID = ""
 		}
 		a.mu.Unlock()
+		for _, event := range retiredJobs {
+			a.sendUpdate(event)
+		}
 		for _, event := range startupWarnings {
 			a.sendUpdate(event)
 		}

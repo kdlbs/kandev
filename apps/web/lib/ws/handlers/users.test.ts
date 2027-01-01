@@ -181,6 +181,23 @@ describe("startup page websocket sync", () => {
   });
 });
 
+describe("medium priority icon websocket sync", () => {
+  it("applies the preference and preserves it when omitted", () => {
+    const store = makeStore();
+    const handler = registerUsersHandlers(store)["user.settings.updated"];
+    expect(store.getState().userSettings.showMediumPriorityIcon).toBe(false);
+
+    handler?.(userSettingsMessage({ show_medium_priority_icon: true }));
+    expect(store.getState().userSettings.showMediumPriorityIcon).toBe(true);
+
+    handler?.(userSettingsMessage({}));
+    expect(store.getState().userSettings.showMediumPriorityIcon).toBe(true);
+
+    handler?.(userSettingsMessage({ show_medium_priority_icon: false }));
+    expect(store.getState().userSettings.showMediumPriorityIcon).toBe(false);
+  });
+});
+
 describe("status bar visibility websocket sync", () => {
   it("updates status bar visibility and preserves it when omitted", () => {
     const store = makeStore();
@@ -503,6 +520,12 @@ describe("user settings websocket handler", () => {
     expect(store.getState().userSettings.systemMetricsDisplay).toEqual({
       showInTopbar: true,
       simplified: true,
+      sessionVisibility: "active",
+      indicator: "icons",
+      rings: false,
+      values: true,
+      sessionDetailsTrigger: "click",
+      collectAllSessions: true,
     });
   });
 

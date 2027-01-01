@@ -190,6 +190,15 @@ func validateProductionSSOMode(ctx context.Context, authStore *authstore.Store) 
 	return nil
 }
 
+func validateSSOStoragePair(authVersion, grantVersion int) error {
+	if (authVersion == 1 && grantVersion == 1) ||
+		(authVersion == 2 && grantVersion == 2) ||
+		(authVersion == 3 && grantVersion == 2) {
+		return nil
+	}
+	return fmt.Errorf("unsupported SSO schema pair auth=%d grants=%d; stop all hosts and inspect with kandev maintenance auth prepare-sso --home-dir <path>", authVersion, grantVersion)
+}
+
 // notificationAuthEnforced tells the notification service whether more than
 // one account can exist. It decides what an unresolvable notification owner
 // means: with authentication enforced the notification is dropped, because

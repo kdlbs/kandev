@@ -44,6 +44,8 @@ import {
   DrawerTrigger,
 } from "@kandev/ui/drawer";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useMessageActionDisclosure } from "./message-action-disclosure";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { forkConversation } from "@/lib/services/session-launch-service";
@@ -340,7 +342,7 @@ function ForkConversationAction({ message, turn }: { message: Message; turn: Tur
       type="button"
       data-testid="fork-conversation-trigger"
       className={cn(
-        "h-11 w-11 p-3 sm:h-5 sm:w-5 sm:p-1",
+        "h-11 w-11 shrink-0 p-3 sm:h-5 sm:w-5 sm:p-1",
         ACTION_BUTTON_HOVER,
         ACTION_BUTTON_TRANSITION,
       )}
@@ -472,6 +474,19 @@ function resolveMessageActionsProps(props: MessageActionsProps): ResolvedMessage
   };
 }
 
+function canForkConversation(
+  enabled: boolean,
+  message: Message,
+  turn: ReturnType<typeof useMessageTurnAndUsage>["turn"],
+): turn is Turn {
+  return Boolean(
+    enabled &&
+    message.author_type === "agent" &&
+    turn?.completed_at &&
+    turn.metadata?.agent_type === "codex-app-server",
+  );
+}
+
 /** Renders available actions and metadata for a chat message. */
 export function MessageActions(props: MessageActionsProps) {
   const {
@@ -495,6 +510,8 @@ export function MessageActions(props: MessageActionsProps) {
   const { copied, copy } = useCopyToClipboard();
   const { turn, usageMultiplier, nativeCodexForkEnabled } = useMessageTurnAndUsage(message);
   const usesTouchDrawer = useTouchDrawer();
+  const { isMobile } = useResponsiveBreakpoint();
+  const disclosure = useMessageActionDisclosure(message.id);
   const durationSeconds = messageTurnDurationSeconds(message, turn);
   const sessionConfigText = formatMessageSessionConfig(message.metadata, turn?.metadata);
   const actionRowVisibility = usesTouchDrawer
@@ -506,6 +523,11 @@ export function MessageActions(props: MessageActionsProps) {
 
   return (
     <div
+      id={`message-action-row-${message.id}`}
+      hidden={isMobile && disclosure.available && !disclosure.expanded}
+      data-testid={`message-action-row-${message.id}`}
+      data-message-action-row={message.id}
+      data-expanded={disclosure.expanded ? "true" : "false"}
       className={cn(
         "flex items-center gap-2 mt-2 focus-within:opacity-100 transition-opacity",
         actionRowVisibility,
@@ -528,12 +550,9 @@ export function MessageActions(props: MessageActionsProps) {
         />
       )}
       <MessageDebugDialog message={message} turn={turn} usageMultiplier={usageMultiplier} />
-      {nativeCodexForkEnabled &&
-        message.author_type === "agent" &&
-        turn?.completed_at &&
-        turn.metadata?.agent_type === "codex-app-server" && (
-          <ForkConversationAction message={message} turn={turn} />
-        )}
+      {canForkConversation(nativeCodexForkEnabled, message, turn) && (
+        <ForkConversationAction message={message} turn={turn} />
+      )}
       {onToggleFavorite && <FavoriteButton isFavorite={isFavorite} onToggle={onToggleFavorite} />}
       <MessageMetaInfo
         showModel={showModel}

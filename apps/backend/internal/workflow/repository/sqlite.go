@@ -90,6 +90,8 @@ func (r *Repository) initSchema() error {
 		auto_advance_requires_signal INTEGER NOT NULL DEFAULT 0,
 		cancel_triggers_turn_complete INTEGER NOT NULL DEFAULT 0,
 		complete_task_on_enter INTEGER NOT NULL DEFAULT 0,
+		completion_conditions TEXT,
+		early_stop TEXT,
 		order_revision INTEGER NOT NULL DEFAULT 0,
 		created_at TIMESTAMP NOT NULL,
 		updated_at TIMESTAMP NOT NULL,
@@ -149,6 +151,12 @@ func (r *Repository) initSchema() error {
 	// existing workflows.
 	r.migrate.Apply("workflow_steps.cancel_triggers_turn_complete", `ALTER TABLE workflow_steps ADD COLUMN cancel_triggers_turn_complete INTEGER NOT NULL DEFAULT 0`)
 	_ = r.migrate.Apply("workflow_steps.complete_task_on_enter", `ALTER TABLE workflow_steps ADD COLUMN complete_task_on_enter INTEGER NOT NULL DEFAULT 0`)
+	if err := r.migrate.Apply("workflow_steps.completion_conditions", `ALTER TABLE workflow_steps ADD COLUMN completion_conditions TEXT`); err != nil {
+		return fmt.Errorf("failed to add workflow step completion conditions: %w", err)
+	}
+	if err := r.migrate.Apply("workflow_steps.early_stop", `ALTER TABLE workflow_steps ADD COLUMN early_stop TEXT`); err != nil {
+		return fmt.Errorf("failed to add workflow step early stop policy: %w", err)
+	}
 	r.migrate.Apply("workflow_steps.wip_limit", `ALTER TABLE workflow_steps ADD COLUMN wip_limit INTEGER NOT NULL DEFAULT 0`)
 	r.migrate.Apply("workflow_steps.pull_from_step_id", `ALTER TABLE workflow_steps ADD COLUMN pull_from_step_id TEXT NOT NULL DEFAULT ''`)
 	_ = r.migrate.Apply("workflow_steps.session_target", `ALTER TABLE workflow_steps ADD COLUMN session_target TEXT`)
@@ -469,7 +477,7 @@ func (r *Repository) seedSystemTemplates() error {
 	}
 
 	for _, tmpl := range templates {
-		// Always upsert system templates to keep them current
+		// Refresh only the starter definitions. Workflows created from them are independent.
 		stepsJSON, err := json.Marshal(tmpl.Steps)
 		if err != nil {
 			return fmt.Errorf("failed to marshal steps for template %s: %w", tmpl.ID, err)
@@ -478,7 +486,11 @@ func (r *Repository) seedSystemTemplates() error {
 		_, err = r.db.Exec(r.db.Rebind(`
 			INSERT INTO workflow_templates (id, name, description, is_system, steps, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT(id) DO NOTHING
+			ON CONFLICT(id) DO UPDATE SET steps = excluded.steps, description = excluded.description,
+				updated_at = excluded.updated_at
+			WHERE workflow_templates.is_system = 1
+				AND workflow_templates.id IN ('standard', 'architecture', 'feature-dev', 'pr-review')
+				AND (workflow_templates.steps <> excluded.steps OR workflow_templates.description <> excluded.description)
 		`), tmpl.ID, tmpl.Name, tmpl.Description, dialect.BoolToInt(tmpl.IsSystem), string(stepsJSON), tmpl.CreatedAt, tmpl.UpdatedAt)
 		if err != nil {
 			return fmt.Errorf("failed to upsert template %s: %w", tmpl.ID, err)
@@ -643,16 +655,34 @@ func (r *Repository) GetSystemTemplates(ctx context.Context) ([]*models.Workflow
 // WorkflowStep CRUD Operations
 // ============================================================================
 
-// CreateStep creates a new workflow step.
+// CreateStep creates a workflow step without rechecking its session target or
+// pull source. Callers must validate the complete step set first (templates,
+// import and sync). Single-step writes use CreateStepWithDemotedStartSteps.
 func (r *Repository) CreateStep(ctx context.Context, step *models.WorkflowStep) error {
-	_, err := r.CreateStepWithDemotedStartSteps(ctx, step)
+	_, err := r.createStepWithDemotedStartSteps(ctx, step, nil, false, false)
 	return err
 }
 
 // CreateStepWithDemotedStartSteps creates a new workflow step and returns any
 // previously-start steps demoted as part of the same transaction.
 func (r *Repository) CreateStepWithDemotedStartSteps(ctx context.Context, step *models.WorkflowStep) ([]*models.WorkflowStep, error) {
-	return r.createStepWithDemotedStartSteps(ctx, step, nil)
+	return r.createStepWithDemotedStartSteps(ctx, step, nil, true, false)
+}
+
+// AppendStepWithDemotedStartSteps creates a step after the last step of its
+// workflow and sets step.Position to the assigned position. The position is
+// read in the insert transaction, so concurrent appends get distinct positions.
+func (r *Repository) AppendStepWithDemotedStartSteps(ctx context.Context, step *models.WorkflowStep) ([]*models.WorkflowStep, error) {
+	return r.createStepWithDemotedStartSteps(ctx, step, nil, true, true)
+}
+
+const nextStepPositionQuery = `SELECT COALESCE(MAX(position), -1) + 1 FROM workflow_steps WHERE workflow_id = ?`
+
+// NextStepPosition returns the position after the last step of a workflow.
+func (r *Repository) NextStepPosition(ctx context.Context, workflowID string) (int, error) {
+	var position int
+	err := r.db.GetContext(ctx, &position, r.db.Rebind(nextStepPositionQuery), workflowID)
+	return position, err
 }
 
 // CreateStepWithDemotedStartStepsIfWorkflowUnchanged creates a step only while
@@ -660,7 +690,7 @@ func (r *Repository) CreateStepWithDemotedStartSteps(ctx context.Context, step *
 func (r *Repository) CreateStepWithDemotedStartStepsIfWorkflowUnchanged(
 	ctx context.Context, step *models.WorkflowStep, expectedWorkflow time.Time,
 ) ([]*models.WorkflowStep, error) {
-	return r.createStepWithDemotedStartSteps(ctx, step, &expectedWorkflow)
+	return r.createStepWithDemotedStartSteps(ctx, step, &expectedWorkflow, true, false)
 }
 
 // lockWorkflowRowForStepWrite serializes step creation with workflow deletion
@@ -692,25 +722,33 @@ func (r *Repository) lockWorkflowRowForStepWrite(
 	return nil
 }
 
+// demoteStartStepsForCreate clears the other start steps when the new step is
+// the start step.
+func (r *Repository) demoteStartStepsForCreate(
+	ctx context.Context, tx *sqlx.Tx, step *models.WorkflowStep, expectedWorkflow *time.Time,
+) ([]*models.WorkflowStep, error) {
+	if !step.IsStartStep {
+		return nil, nil
+	}
+	if expectedWorkflow == nil {
+		return r.demoteOtherStartSteps(ctx, tx, step.WorkflowID, step.ID, step.UpdatedAt)
+	}
+	return r.demoteOtherStartStepsIfWorkflowUnchanged(ctx, tx, step.WorkflowID, step.ID, step.UpdatedAt, *expectedWorkflow)
+}
+
 func (r *Repository) createStepWithDemotedStartSteps(
-	ctx context.Context, step *models.WorkflowStep, expectedWorkflow *time.Time,
+	ctx context.Context, step *models.WorkflowStep, expectedWorkflow *time.Time, requireReferences, appendToEnd bool,
 ) ([]*models.WorkflowStep, error) {
 	if step.ID == "" {
 		step.ID = uuid.New().String()
 	}
-	now := time.Now().UTC()
-	step.CreatedAt = now
-	step.UpdatedAt = now
+	step.CreatedAt = time.Now().UTC()
+	step.UpdatedAt = step.CreatedAt
 	step.ProfileSessionStartPolicy = taskmodels.NormalizeWorkflowProfileSessionStartPolicy(string(step.ProfileSessionStartPolicy))
 	step.ProfileSessionEndPolicy = taskmodels.NormalizeWorkflowProfileSessionEndPolicy(string(step.ProfileSessionEndPolicy))
-	sessionTargetJSON, err := marshalSessionTarget(step.SessionTarget)
+	sessionTargetJSON, completionConditionsJSON, earlyStopJSON, eventsJSON, err := marshalStepColumns(step)
 	if err != nil {
-		return nil, fmt.Errorf("failed to marshal session target: %w", err)
-	}
-
-	eventsJSON, err := json.Marshal(step.Events)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal events: %w", err)
+		return nil, err
 	}
 
 	tx, err := r.db.BeginTxx(ctx, r.officeCompletionTxOptions())
@@ -725,28 +763,29 @@ func (r *Repository) createStepWithDemotedStartSteps(
 	if err := r.lockWorkflowRowForStepWrite(ctx, tx, step.WorkflowID, expectedWorkflow); err != nil {
 		return nil, err
 	}
-
-	var demoted []*models.WorkflowStep
-	if step.IsStartStep {
-		if expectedWorkflow == nil {
-			demoted, err = r.demoteOtherStartSteps(ctx, tx, step.WorkflowID, step.ID, now)
-		} else {
-			demoted, err = r.demoteOtherStartStepsIfWorkflowUnchanged(ctx, tx, step.WorkflowID, step.ID, now, *expectedWorkflow)
-		}
-		if err != nil {
+	if appendToEnd {
+		if err := tx.GetContext(ctx, &step.Position, tx.Rebind(nextStepPositionQuery), step.WorkflowID); err != nil {
 			return nil, err
 		}
+	}
+	if err := requireStepReferences(ctx, tx, step, requireReferences); err != nil {
+		return nil, err
+	}
+
+	demoted, err := r.demoteStartStepsForCreate(ctx, tx, step, expectedWorkflow)
+	if err != nil {
+		return nil, err
 	}
 
 	insertQuery := `
 		INSERT INTO workflow_steps (
 			id, workflow_id, name, position, color,
-			prompt, events, allow_manual_move, is_start_step, show_in_command_panel, auto_archive_after_hours, agent_profile_id, profile_session_start_policy, profile_session_end_policy, disable_unclassified_fallback, stage_type, auto_advance_requires_signal, cancel_triggers_turn_complete, complete_task_on_enter, wip_limit, pull_from_step_id, session_target, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			prompt, events, allow_manual_move, is_start_step, show_in_command_panel, auto_archive_after_hours, agent_profile_id, profile_session_start_policy, profile_session_end_policy, disable_unclassified_fallback, stage_type, auto_advance_requires_signal, cancel_triggers_turn_complete, complete_task_on_enter, wip_limit, pull_from_step_id, session_target, completion_conditions, early_stop, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 	args := []interface{}{step.ID, step.WorkflowID, step.Name, step.Position, step.Color,
 		step.Prompt, string(eventsJSON), dialect.BoolToInt(step.AllowManualMove),
-		dialect.BoolToInt(step.IsStartStep), dialect.BoolToInt(step.ShowInCommandPanel), step.AutoArchiveAfterHours, step.AgentProfileID, taskmodels.NormalizeWorkflowProfileSessionStartPolicy(string(step.ProfileSessionStartPolicy)), taskmodels.NormalizeWorkflowProfileSessionEndPolicy(string(step.ProfileSessionEndPolicy)), dialect.BoolToInt(step.DisableUnclassifiedFallback), normalizeStageType(step.StageType), dialect.BoolToInt(step.AutoAdvanceRequiresSignal), dialect.BoolToInt(step.CancelTriggersTurnComplete), dialect.BoolToInt(step.CompleteTaskOnEnter), step.WIPLimit, step.PullFromStepID, sessionTargetJSON, step.CreatedAt, step.UpdatedAt}
+		dialect.BoolToInt(step.IsStartStep), dialect.BoolToInt(step.ShowInCommandPanel), step.AutoArchiveAfterHours, step.AgentProfileID, taskmodels.NormalizeWorkflowProfileSessionStartPolicy(string(step.ProfileSessionStartPolicy)), taskmodels.NormalizeWorkflowProfileSessionEndPolicy(string(step.ProfileSessionEndPolicy)), dialect.BoolToInt(step.DisableUnclassifiedFallback), normalizeStageType(step.StageType), dialect.BoolToInt(step.AutoAdvanceRequiresSignal), dialect.BoolToInt(step.CancelTriggersTurnComplete), dialect.BoolToInt(step.CompleteTaskOnEnter), step.WIPLimit, step.PullFromStepID, sessionTargetJSON, completionConditionsJSON, earlyStopJSON, step.CreatedAt, step.UpdatedAt}
 	if expectedWorkflow != nil {
 		insertQuery = strings.Replace(insertQuery, `) VALUES (`, `) SELECT `, 1)
 		insertQuery = strings.TrimSuffix(strings.TrimSpace(insertQuery), ")") + ` WHERE EXISTS (SELECT 1 FROM workflows WHERE id = ? AND updated_at = ?)`
@@ -772,6 +811,27 @@ func (r *Repository) createStepWithDemotedStartSteps(
 	return demoted, nil
 }
 
+// marshalStepColumns encodes the JSON columns of a workflow step insert.
+func marshalStepColumns(step *models.WorkflowStep) (sessionTargetJSON, completionConditionsJSON, earlyStopJSON interface{}, eventsJSON []byte, err error) {
+	sessionTargetJSON, err = marshalSessionTarget(step.SessionTarget)
+	if err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("failed to marshal session target: %w", err)
+	}
+	completionConditionsJSON, err = marshalCompletionConditions(step.CompletionConditions)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	earlyStopJSON, err = marshalEarlyStop(step.EarlyStop)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	eventsJSON, err = json.Marshal(step.Events)
+	if err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("failed to marshal events: %w", err)
+	}
+	return sessionTargetJSON, completionConditionsJSON, earlyStopJSON, eventsJSON, nil
+}
+
 // normalizeStageType returns a string fit for the workflow_steps.stage_type
 // column. Empty / invalid input collapses to "custom" so existing callers
 // who do not set the field stay schema-compliant.
@@ -794,6 +854,34 @@ func marshalSessionTarget(target *models.WorkflowSessionTarget) (interface{}, er
 	return string(data), nil
 }
 
+func marshalCompletionConditions(conditions *models.CompletionConditions) (interface{}, error) {
+	if conditions == nil {
+		return nil, nil
+	}
+	if err := conditions.Validate(); err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(conditions)
+	if err != nil {
+		return nil, fmt.Errorf("marshal workflow completion conditions: %w", err)
+	}
+	return string(data), nil
+}
+
+func marshalEarlyStop(policy *models.EarlyStopPolicy) (interface{}, error) {
+	if policy == nil {
+		return nil, nil
+	}
+	if err := policy.Validate(); err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(policy)
+	if err != nil {
+		return nil, fmt.Errorf("marshal workflow early stop policy: %w", err)
+	}
+	return string(data), nil
+}
+
 // scanStep scans a single workflow step row including JSON events parsing.
 func (r *Repository) scanStep(row interface {
 	Scan(dest ...interface{}) error
@@ -801,10 +889,10 @@ func (r *Repository) scanStep(row interface {
 	step := &models.WorkflowStep{}
 	var allowManualMove, isStartStep, showInCommandPanel, disableUnclassifiedFallback, autoAdvanceRequiresSignal, cancelTriggersTurnComplete, completeTaskOnEnter int
 	var autoArchiveAfterHours sql.NullInt64
-	var color, prompt, eventsJSON, agentProfileID, profileSessionStartPolicy, profileSessionEndPolicy, stageType, pullFromStepID, sessionTargetJSON sql.NullString
+	var color, prompt, eventsJSON, agentProfileID, profileSessionStartPolicy, profileSessionEndPolicy, stageType, pullFromStepID, sessionTargetJSON, completionConditionsJSON, earlyStopJSON sql.NullString
 
 	err := row.Scan(&step.ID, &step.WorkflowID, &step.Name, &step.Position, &color,
-		&prompt, &eventsJSON, &allowManualMove, &isStartStep, &showInCommandPanel, &autoArchiveAfterHours, &agentProfileID, &profileSessionStartPolicy, &profileSessionEndPolicy, &disableUnclassifiedFallback, &stageType, &autoAdvanceRequiresSignal, &cancelTriggersTurnComplete, &completeTaskOnEnter, &step.WIPLimit, &pullFromStepID, &sessionTargetJSON, &step.OrderRevision, &step.CreatedAt, &step.UpdatedAt)
+		&prompt, &eventsJSON, &allowManualMove, &isStartStep, &showInCommandPanel, &autoArchiveAfterHours, &agentProfileID, &profileSessionStartPolicy, &profileSessionEndPolicy, &disableUnclassifiedFallback, &stageType, &autoAdvanceRequiresSignal, &cancelTriggersTurnComplete, &completeTaskOnEnter, &step.WIPLimit, &pullFromStepID, &sessionTargetJSON, &completionConditionsJSON, &earlyStopJSON, &step.OrderRevision, &step.CreatedAt, &step.UpdatedAt)
 
 	if err != nil {
 		return nil, err
@@ -838,6 +926,26 @@ func (r *Repository) scanStep(row interface {
 			return nil, fmt.Errorf("failed to unmarshal session target: %w", err)
 		}
 	}
+	if completionConditionsJSON.Valid && completionConditionsJSON.String != "" && completionConditionsJSON.String != "null" {
+		var conditions models.CompletionConditions
+		if err := json.Unmarshal([]byte(completionConditionsJSON.String), &conditions); err != nil {
+			return nil, fmt.Errorf("failed to unmarshal completion conditions: %w", err)
+		}
+		if err := conditions.Validate(); err != nil {
+			return nil, fmt.Errorf("invalid stored completion conditions: %w", err)
+		}
+		step.CompletionConditions = &conditions
+	}
+	if earlyStopJSON.Valid && earlyStopJSON.String != "" && earlyStopJSON.String != "null" {
+		var policy models.EarlyStopPolicy
+		if err := json.Unmarshal([]byte(earlyStopJSON.String), &policy); err != nil {
+			return nil, fmt.Errorf("failed to unmarshal early stop policy: %w", err)
+		}
+		if err := policy.Validate(); err != nil {
+			return nil, fmt.Errorf("invalid stored early stop policy: %w", err)
+		}
+		step.EarlyStop = &policy
+	}
 	if color.Valid {
 		step.Color = color.String
 	}
@@ -853,7 +961,7 @@ func (r *Repository) scanStep(row interface {
 	return step, nil
 }
 
-const stepSelectColumns = `id, workflow_id, name, position, color, prompt, events, allow_manual_move, is_start_step, show_in_command_panel, auto_archive_after_hours, agent_profile_id, profile_session_start_policy, profile_session_end_policy, disable_unclassified_fallback, stage_type, auto_advance_requires_signal, cancel_triggers_turn_complete, complete_task_on_enter, wip_limit, pull_from_step_id, session_target, order_revision, created_at, updated_at`
+const stepSelectColumns = `id, workflow_id, name, position, color, prompt, events, allow_manual_move, is_start_step, show_in_command_panel, auto_archive_after_hours, agent_profile_id, profile_session_start_policy, profile_session_end_policy, disable_unclassified_fallback, stage_type, auto_advance_requires_signal, cancel_triggers_turn_complete, complete_task_on_enter, wip_limit, pull_from_step_id, session_target, completion_conditions, early_stop, order_revision, created_at, updated_at`
 
 // GetStep retrieves a workflow step by ID.
 func (r *Repository) GetStep(ctx context.Context, id string) (*models.WorkflowStep, error) {
@@ -872,9 +980,12 @@ func (r *Repository) GetStep(ctx context.Context, id string) (*models.WorkflowSt
 	return step, nil
 }
 
-// UpdateStep updates an existing workflow step.
+// UpdateStep updates a workflow step without rechecking its session target or
+// pull source. Callers must validate the complete step set first (sync) or only
+// clear references (ClearStepReferences). Single-step writes use
+// UpdateStepWithDemotedStartStepsIntent.
 func (r *Repository) UpdateStep(ctx context.Context, step *models.WorkflowStep) error {
-	_, err := r.UpdateStepWithDemotedStartSteps(ctx, step)
+	_, err := r.updateStepWithDemotedStartSteps(ctx, step, &step.IsStartStep, nil, nil, false)
 	return err
 }
 
@@ -886,7 +997,7 @@ func (r *Repository) UpdateStepWithDemotedStartSteps(ctx context.Context, step *
 
 // UpdateStepWithDemotedStartStepsIntent preserves omitted start selection in the update transaction.
 func (r *Repository) UpdateStepWithDemotedStartStepsIntent(ctx context.Context, step *models.WorkflowStep, isStartStep *bool) ([]*models.WorkflowStep, error) {
-	return r.updateStepWithDemotedStartSteps(ctx, step, isStartStep, nil, nil)
+	return r.updateStepWithDemotedStartSteps(ctx, step, isStartStep, nil, nil, true)
 }
 
 // UpdateStepWithDemotedStartStepsIfUnchanged updates a step and any start-step
@@ -894,11 +1005,11 @@ func (r *Repository) UpdateStepWithDemotedStartStepsIntent(ctx context.Context, 
 func (r *Repository) UpdateStepWithDemotedStartStepsIfUnchanged(
 	ctx context.Context, step *models.WorkflowStep, expectedWorkflow, expectedStep time.Time,
 ) ([]*models.WorkflowStep, error) {
-	return r.updateStepWithDemotedStartSteps(ctx, step, &step.IsStartStep, &expectedWorkflow, &expectedStep)
+	return r.updateStepWithDemotedStartSteps(ctx, step, &step.IsStartStep, &expectedWorkflow, &expectedStep, true)
 }
 
 func (r *Repository) updateStepWithDemotedStartSteps(
-	ctx context.Context, step *models.WorkflowStep, isStartStep *bool, expectedWorkflow, expectedStep *time.Time,
+	ctx context.Context, step *models.WorkflowStep, isStartStep *bool, expectedWorkflow, expectedStep *time.Time, requireReferences bool,
 ) ([]*models.WorkflowStep, error) {
 	step.UpdatedAt = time.Now().UTC()
 	step.ProfileSessionStartPolicy = taskmodels.NormalizeWorkflowProfileSessionStartPolicy(string(step.ProfileSessionStartPolicy))
@@ -906,6 +1017,14 @@ func (r *Repository) updateStepWithDemotedStartSteps(
 	sessionTargetJSON, err := marshalSessionTarget(step.SessionTarget)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal session target: %w", err)
+	}
+	completionConditionsJSON, err := marshalCompletionConditions(step.CompletionConditions)
+	if err != nil {
+		return nil, err
+	}
+	earlyStopJSON, err := marshalEarlyStop(step.EarlyStop)
+	if err != nil {
+		return nil, err
 	}
 
 	eventsJSON, err := json.Marshal(step.Events)
@@ -921,6 +1040,9 @@ func (r *Repository) updateStepWithDemotedStartSteps(
 	if err := r.lockOfficeEligibilityScopes(ctx, tx.Tx, nil, []string{step.ID}, []string{step.WorkflowID}); err != nil {
 		return nil, err
 	}
+	if err := requireStepReferences(ctx, tx, step, requireReferences); err != nil {
+		return nil, err
+	}
 
 	var demoted []*models.WorkflowStep
 	if isStartStep != nil && *isStartStep {
@@ -934,7 +1056,7 @@ func (r *Repository) updateStepWithDemotedStartSteps(
 		}
 	}
 
-	savedFlag, err := r.writeStepUpdate(ctx, tx, step, isStartStep, expectedWorkflow, expectedStep, eventsJSON, sessionTargetJSON)
+	savedFlag, err := r.writeStepUpdate(ctx, tx, step, isStartStep, expectedWorkflow, expectedStep, eventsJSON, sessionTargetJSON, completionConditionsJSON, earlyStopJSON)
 	if err != nil {
 		return nil, err
 	}
@@ -947,7 +1069,7 @@ func (r *Repository) updateStepWithDemotedStartSteps(
 
 func (r *Repository) writeStepUpdate(
 	ctx context.Context, tx *sqlx.Tx, step *models.WorkflowStep, isStartStep *bool,
-	expectedWorkflow, expectedStep *time.Time, eventsJSON []byte, sessionTargetJSON interface{},
+	expectedWorkflow, expectedStep *time.Time, eventsJSON []byte, sessionTargetJSON, completionConditionsJSON, earlyStopJSON interface{},
 ) (bool, error) {
 	startValue := 0
 	if isStartStep != nil {
@@ -957,12 +1079,12 @@ func (r *Repository) writeStepUpdate(
 		UPDATE workflow_steps SET
 			name = ?, position = ?, color = ?,
 			prompt = ?, events = ?,
-			allow_manual_move = ?, is_start_step = CASE WHEN ? = 1 THEN ? ELSE is_start_step END, show_in_command_panel = ?, auto_archive_after_hours = ?, agent_profile_id = ?, profile_session_start_policy = ?, profile_session_end_policy = ?, disable_unclassified_fallback = ?, stage_type = ?, auto_advance_requires_signal = ?, cancel_triggers_turn_complete = ?, complete_task_on_enter = ?, wip_limit = ?, pull_from_step_id = ?, session_target = ?, updated_at = ?
+			allow_manual_move = ?, is_start_step = CASE WHEN ? = 1 THEN ? ELSE is_start_step END, show_in_command_panel = ?, auto_archive_after_hours = ?, agent_profile_id = ?, profile_session_start_policy = ?, profile_session_end_policy = ?, disable_unclassified_fallback = ?, stage_type = ?, auto_advance_requires_signal = ?, cancel_triggers_turn_complete = ?, complete_task_on_enter = ?, wip_limit = ?, pull_from_step_id = ?, session_target = ?, completion_conditions = CASE WHEN ? = 1 THEN ? ELSE completion_conditions END, early_stop = CASE WHEN ? = 1 THEN ? ELSE early_stop END, updated_at = ?
 		WHERE id = ?
 	`
 	args := []interface{}{step.Name, step.Position, step.Color,
 		step.Prompt, string(eventsJSON),
-		dialect.BoolToInt(step.AllowManualMove), dialect.BoolToInt(isStartStep != nil), startValue, dialect.BoolToInt(step.ShowInCommandPanel), step.AutoArchiveAfterHours, step.AgentProfileID, taskmodels.NormalizeWorkflowProfileSessionStartPolicy(string(step.ProfileSessionStartPolicy)), taskmodels.NormalizeWorkflowProfileSessionEndPolicy(string(step.ProfileSessionEndPolicy)), dialect.BoolToInt(step.DisableUnclassifiedFallback), normalizeStageType(step.StageType), dialect.BoolToInt(step.AutoAdvanceRequiresSignal), dialect.BoolToInt(step.CancelTriggersTurnComplete), dialect.BoolToInt(step.CompleteTaskOnEnter), step.WIPLimit, step.PullFromStepID, sessionTargetJSON, step.UpdatedAt, step.ID}
+		dialect.BoolToInt(step.AllowManualMove), dialect.BoolToInt(isStartStep != nil), startValue, dialect.BoolToInt(step.ShowInCommandPanel), step.AutoArchiveAfterHours, step.AgentProfileID, taskmodels.NormalizeWorkflowProfileSessionStartPolicy(string(step.ProfileSessionStartPolicy)), taskmodels.NormalizeWorkflowProfileSessionEndPolicy(string(step.ProfileSessionEndPolicy)), dialect.BoolToInt(step.DisableUnclassifiedFallback), normalizeStageType(step.StageType), dialect.BoolToInt(step.AutoAdvanceRequiresSignal), dialect.BoolToInt(step.CancelTriggersTurnComplete), dialect.BoolToInt(step.CompleteTaskOnEnter), step.WIPLimit, step.PullFromStepID, sessionTargetJSON, dialect.BoolToInt(step.CompletionConditions != nil || step.CompletionConditionsSet), completionConditionsJSON, dialect.BoolToInt(step.EarlyStop != nil || step.EarlyStopSet), earlyStopJSON, step.UpdatedAt, step.ID}
 	if expectedWorkflow != nil && expectedStep != nil {
 		query += ` AND workflow_id = ? AND updated_at = ? AND EXISTS (SELECT 1 FROM workflows WHERE id = ? AND updated_at = ?)`
 		args = append(args, step.WorkflowID, *expectedStep, step.WorkflowID, *expectedWorkflow)
@@ -1163,23 +1285,7 @@ func (r *Repository) ClearStepReferences(ctx context.Context, workflowID, stepID
 	}
 
 	for _, step := range steps {
-		modified := false
-		var changed bool
-		step.Events.OnTurnStart, changed = removeStepReferences(step.Events.OnTurnStart, func(action models.OnTurnStartAction) bool {
-			return action.Type == models.OnTurnStartMoveToStep && referencesStep(action.Config, stepID)
-		})
-		modified = modified || changed
-		step.Events.OnTurnComplete, changed = removeStepReferences(step.Events.OnTurnComplete, func(action models.OnTurnCompleteAction) bool {
-			return action.Type == models.OnTurnCompleteMoveToStep && referencesStep(action.Config, stepID)
-		})
-		modified = modified || changed
-		step.Events, changed = clearGenericStepReferences(step.Events, stepID)
-		modified = modified || changed
-		if step.PullFromStepID == stepID {
-			step.PullFromStepID = ""
-			modified = true
-		}
-		if modified {
+		if clearStepReferences(step, stepID) {
 			if err := r.UpdateStep(ctx, step); err != nil {
 				return fmt.Errorf("failed to clear step reference from step %s: %w", step.ID, err)
 			}
@@ -1187,6 +1293,28 @@ func (r *Repository) ClearStepReferences(ctx context.Context, workflowID, stepID
 	}
 
 	return nil
+}
+
+// clearStepReferences drops every transition and pull reference from step to
+// stepID and reports whether anything changed.
+func clearStepReferences(step *models.WorkflowStep, stepID string) bool {
+	modified := false
+	var changed bool
+	step.Events.OnTurnStart, changed = removeStepReferences(step.Events.OnTurnStart, func(action models.OnTurnStartAction) bool {
+		return action.Type == models.OnTurnStartMoveToStep && referencesStep(action.Config, stepID)
+	})
+	modified = modified || changed
+	step.Events.OnTurnComplete, changed = removeStepReferences(step.Events.OnTurnComplete, func(action models.OnTurnCompleteAction) bool {
+		return action.Type == models.OnTurnCompleteMoveToStep && referencesStep(action.Config, stepID)
+	})
+	modified = modified || changed
+	step.Events, changed = clearGenericStepReferences(step.Events, stepID)
+	modified = modified || changed
+	if step.PullFromStepID == stepID {
+		step.PullFromStepID = ""
+		modified = true
+	}
+	return modified
 }
 
 func removeStepReferences[T any](actions []T, shouldRemove func(T) bool) ([]T, bool) {
@@ -1237,7 +1365,10 @@ func clearGenericStepReferences(events models.StepEvents, stepID string) (models
 	return events, modified
 }
 
-// DeleteStep deletes a workflow step by ID.
+// DeleteStep deletes a workflow step by ID without refusing a session-target
+// dependent or clearing references to it. Callers must clear references first
+// or have validated the complete step set. User-facing deletes use
+// DeleteStepWithReferences.
 func (r *Repository) DeleteStep(ctx context.Context, id string) error {
 	tx, err := r.db.BeginTx(ctx, r.officeCompletionTxOptions())
 	if err != nil {
@@ -1247,6 +1378,13 @@ func (r *Repository) DeleteStep(ctx context.Context, id string) error {
 	if err := r.lockOfficeEligibilityScopes(ctx, tx, nil, []string{id}, nil); err != nil {
 		return err
 	}
+	if err := r.deleteStepTx(ctx, tx, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (r *Repository) deleteStepTx(ctx context.Context, tx *sql.Tx, id string) error {
 	cleanupQuery := `
 		UPDATE tasks
 		SET queued_for_step_id = '', queued_at = NULL, wip_admitted = 1, metadata = `
@@ -1256,11 +1394,9 @@ func (r *Repository) DeleteStep(ctx context.Context, id string) error {
 		cleanupQuery += `json_remove(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, '$.deferred_launch')`
 	}
 	cleanupQuery += `, updated_at = ? WHERE queued_for_step_id = ?`
-	var taskTableExists bool
-	if dialect.IsPostgres(r.db.DriverName()) {
-		_ = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'tasks')`).Scan(&taskTableExists)
-	} else {
-		_ = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tasks')`).Scan(&taskTableExists)
+	taskTableExists, err := r.officeTaskTablePresent(ctx, tx)
+	if err != nil {
+		return err
 	}
 	if taskTableExists {
 		if _, err := tx.ExecContext(ctx, r.db.Rebind(cleanupQuery), time.Now().UTC(), id); err != nil {
@@ -1276,7 +1412,7 @@ func (r *Repository) DeleteStep(ctx context.Context, id string) error {
 	if rows == 0 {
 		return fmt.Errorf("%w: %s", models.ErrWorkflowStepNotFound, id)
 	}
-	return tx.Commit()
+	return nil
 }
 
 // ListStepsByWorkflow returns all workflow steps for a workflow.
@@ -1297,7 +1433,7 @@ func (r *Repository) ListStepsByWorkflow(ctx context.Context, workflowID string)
 func (r *Repository) ListStepsByWorkspaceID(ctx context.Context, workspaceID string) ([]*models.WorkflowStep, error) {
 	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
 		SELECT ws.id, ws.workflow_id, ws.name, ws.position, ws.color, ws.prompt, ws.events,
-			ws.allow_manual_move, ws.is_start_step, ws.show_in_command_panel, ws.auto_archive_after_hours, ws.agent_profile_id, ws.profile_session_start_policy, ws.profile_session_end_policy, ws.disable_unclassified_fallback, ws.stage_type, ws.auto_advance_requires_signal, ws.cancel_triggers_turn_complete, ws.complete_task_on_enter, ws.wip_limit, ws.pull_from_step_id, ws.session_target, ws.order_revision, ws.created_at, ws.updated_at
+			ws.allow_manual_move, ws.is_start_step, ws.show_in_command_panel, ws.auto_archive_after_hours, ws.agent_profile_id, ws.profile_session_start_policy, ws.profile_session_end_policy, ws.disable_unclassified_fallback, ws.stage_type, ws.auto_advance_requires_signal, ws.cancel_triggers_turn_complete, ws.complete_task_on_enter, ws.wip_limit, ws.pull_from_step_id, ws.session_target, ws.completion_conditions, ws.early_stop, ws.order_revision, ws.created_at, ws.updated_at
 		FROM workflow_steps ws
 		JOIN workflows w ON ws.workflow_id = w.id
 		WHERE w.workspace_id = ?

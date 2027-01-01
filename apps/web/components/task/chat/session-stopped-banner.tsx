@@ -18,6 +18,7 @@ import {
 import { ManagedCloneRelocationConfirmation } from "./managed-clone-relocation-confirmation";
 import { addHistoryContinuationChoice } from "./messages/action-message-recovery";
 import { sessionRecoveryFailureLabel } from "./session-recovery-failure-label";
+import { withoutRouteOwnedChoices } from "@/lib/dynamic-route-recovery";
 import { hasRemoteRecovery } from "@/lib/session-recovery-summary";
 
 export type SessionStoppedBannerMode = "recoverable" | "completed";
@@ -450,8 +451,13 @@ function StoppedSessionContent(props: StoppedRecoveryProps) {
   const managedCloneRecovery =
     Boolean(props.actions.managedCloneRecoveryStamp) ||
     props.actions.workspaceRecoveryMatchesCurrentFailure === true;
-  const choices = useStoppedRecoveryChoices(props, profileExists, () =>
-    setRelocationConfirmationOpen(true),
+  const session = useAppStore((state) =>
+    props.sessionId ? state.taskSessions.items[props.sessionId] : undefined,
+  );
+  const choices = withoutRouteOwnedChoices(
+    useStoppedRecoveryChoices(props, profileExists, () => setRelocationConfirmationOpen(true)),
+    session,
+    completed || !profileExists,
   );
   const cause = stoppedRecoveryCause(props.actions, t);
   const recoveryErrorMessage = stoppedRecoveryErrorMessage(

@@ -24,6 +24,14 @@ describe("normalizeWorkflowTemplate", () => {
       profile_session_start_policy: "new" as const,
       profile_session_end_policy: "park" as const,
       disable_unclassified_fallback: true,
+      completion_conditions: {
+        version: 1,
+        state: "ready" as const,
+        required_ci: true,
+        resolved_threads: false,
+        human_approval: true,
+      },
+      early_stop: { max_continues: 4, then: "initial_agent" as const },
       complete_task_on_enter: false,
       events: {
         on_turn_complete: [{ type: "move_to_step" as const, config: { step_id: "review" } }],
@@ -47,6 +55,14 @@ describe("normalizeWorkflowTemplate", () => {
       profile_session_start_policy: "new",
       profile_session_end_policy: "park",
       disable_unclassified_fallback: true,
+      completion_conditions: {
+        version: 1,
+        state: "ready",
+        required_ci: true,
+        resolved_threads: false,
+        human_approval: true,
+      },
+      early_stop: { max_continues: 4, then: "initial_agent" },
     });
   });
 });
@@ -69,6 +85,14 @@ describe("createWorkflowStep", () => {
       profile_session_end_policy: "park",
       complete_task_on_enter: false,
       cancel_triggers_turn_complete: true,
+      completion_conditions: {
+        version: 1,
+        state: "open",
+        required_ci: true,
+        resolved_threads: true,
+        human_approval: false,
+      },
+      early_stop: { max_continues: 2, then: "user" },
     };
     await createWorkflowStep(payload, requestOptions);
 

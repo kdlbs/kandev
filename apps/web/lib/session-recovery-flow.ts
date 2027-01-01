@@ -41,6 +41,18 @@ export type RecoveryFlowOptions = {
 export type RecoverySessionLike = Pick<TaskSession, "state" | "metadata" | "error_message"> &
   Partial<Pick<TaskSession, "id" | "task_id" | "recovery_summary" | "session_recovery_blocks">>;
 
+export function hasUnconfirmedQueueDelivery(
+  session: Pick<TaskSession, "session_recovery_blocks"> | null | undefined,
+): boolean {
+  return (
+    session?.session_recovery_blocks?.some(
+      (block) =>
+        block.consumer_reference === "queue_dispatch" &&
+        block.reason === "unknown_queue_dispatch_outcome",
+    ) ?? false
+  );
+}
+
 type SessionFacts = Pick<
   TaskSession,
   "state" | "metadata" | "error_message" | "recovery_summary" | "session_recovery_blocks"
@@ -324,6 +336,22 @@ export function deriveRecoveryProgressFlow(
     return activeRecoveryFlow(summary, stage, reason, anchorMs, elapsedMs);
   }
   return passiveRecoveryFlow(summary, reason, anchorMs, elapsedMs);
+}
+
+/**
+ * Names why a send is refused once recovery is blocked, in the recovery
+ * notice's precedence. Null while recovery is healthy or still in progress.
+ */
+export function recoveryRefusalMessageKey(
+  session: Partial<SessionFacts> | null | undefined,
+  options: RecoveryFlowOptions = {},
+): string | null {
+  const summary = session ? summaryForSession(session as TaskSession) : null;
+  if (!summary) return null;
+  const priorityKey = priorityWarningMessageKey(summary);
+  if (priorityKey && isRecoverySubmissionBlocked(summary)) return priorityKey;
+  const flow = deriveRecoveryProgressFlow(summary, options);
+  return flow.phase === "blocked" ? flow.messageKey : null;
 }
 
 export function recoveryIndicatorLabelKey(indicator: RecoveryIndicator): string {

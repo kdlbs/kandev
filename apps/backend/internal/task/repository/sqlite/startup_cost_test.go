@@ -170,10 +170,11 @@ func makePopulatedLegacyMessageFixture(db *sqlx.DB, sessionCount, messagesPerSes
 		"idx_messages_turn_id",
 		"idx_messages_task_author_created",
 		"idx_messages_session_updated",
-		"idx_messages_metadata_tool_call_id",
-		"idx_messages_metadata_pending_id",
-		"idx_messages_metadata_pending_id_lookup",
+		"idx_messages_metadata_tool_call_id_partial",
+		"idx_messages_metadata_parent_tool_call_id_partial",
+		"idx_messages_metadata_pending_id_partial",
 		"idx_messages_metadata_pending_id_lookup_ordered",
+		"idx_messages_prompt_user_order_partial",
 	} {
 		if _, err := db.Exec("DROP INDEX IF EXISTS " + index); err != nil {
 			return err

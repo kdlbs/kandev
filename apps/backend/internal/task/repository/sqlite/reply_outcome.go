@@ -3,7 +3,6 @@ package sqlite
 import (
 	"context"
 	"maps"
-	"time"
 
 	"github.com/jmoiron/sqlx"
 
@@ -131,12 +130,13 @@ func (r *Repository) applyTurnCompletionOutcomeTx(
 	if err != nil {
 		return models.TurnCompletionResult{}, err
 	}
-	now := time.Now().UTC()
+	now := r.nowUTC()
+	completedAt := turnCompletionTime(ctx, turn.StartedAt, now)
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
 		UPDATE task_session_turns
 		SET completed_at = COALESCE(completed_at, ?), metadata = ?, updated_at = ?
 		WHERE id = ?
-	`), now, serialized, now, turn.ID); err != nil {
+	`), completedAt, serialized, now, turn.ID); err != nil {
 		return models.TurnCompletionResult{}, err
 	}
 	return models.TurnCompletionResult{

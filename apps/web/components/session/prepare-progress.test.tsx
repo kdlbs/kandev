@@ -17,7 +17,10 @@ const CREATE_WORKTREE = "Create worktree";
 const MCP_VERIFICATION_KIND = "agent_mcp_verification";
 const UPLOADING_CREDENTIALS = "Uploading credentials";
 const ENVIRONMENT_SETUP_FAILED = "Environment setup failed";
+const PREPARED_WITH_WARNINGS = "Environment prepared with warnings";
 const SHOW_PREPARATION_DETAILS = "Show preparation details";
+const UNSUPPORTED_ON_DEMAND_RECOVERY =
+  "This Git server does not support on-demand downloads. Set this repository to Standard and retry.";
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
@@ -75,7 +78,7 @@ vi.mock("@/hooks/use-responsive-breakpoint", () => ({
 
 vi.mock("@/lib/state/dockview-store", () => ({ useDockviewStore: () => vi.fn() }));
 
-import { PrepareProgress } from "./prepare-progress";
+import { deriveStatus, PrepareProgress } from "./prepare-progress";
 
 function resetPrepareProgressMocks() {
   cleanup();
@@ -87,6 +90,47 @@ function resetPrepareProgressMocks() {
   mockSessionMetadata = undefined;
   mockHasPrepareState = true;
 }
+
+describe("deriveStatus", () => {
+  it("lets a terminal session state override an unfinished restored step", () => {
+    expect(
+      deriveStatus({
+        prepareStatus: "preparing",
+        sessionState: "FAILED",
+        agentctlStatus: undefined,
+        hasFailedStep: false,
+        hasWarnings: false,
+        hasRunningStep: true,
+      }),
+    ).toBe("failed");
+  });
+
+  it("lets a ready controller retire an unfinished marker after launch", () => {
+    expect(
+      deriveStatus({
+        prepareStatus: "preparing",
+        sessionState: "RUNNING",
+        agentctlStatus: "ready",
+        hasFailedStep: false,
+        hasWarnings: false,
+        hasRunningStep: true,
+      }),
+    ).toBe("completed");
+  });
+
+  it("keeps the active stage while a new session is still starting", () => {
+    expect(
+      deriveStatus({
+        prepareStatus: "preparing",
+        sessionState: "STARTING",
+        agentctlStatus: "ready",
+        hasFailedStep: false,
+        hasWarnings: false,
+        hasRunningStep: true,
+      }),
+    ).toBe("preparing");
+  });
+});
 
 describe("PrepareProgress", () => {
   afterEach(resetPrepareProgressMocks);
@@ -166,7 +210,7 @@ describe("PrepareProgress", () => {
     render(<PrepareProgress sessionId="session-1" />);
 
     expect(screen.getByText("Environment prepared on a fresh sandbox")).toBeTruthy();
-    expect(screen.queryByText("Environment prepared with warnings")).toBeNull();
+    expect(screen.queryByText(PREPARED_WITH_WARNINGS)).toBeNull();
   });
 
   it("uses the generic warnings header when warnings are unrelated to fallback", () => {
@@ -182,13 +226,30 @@ describe("PrepareProgress", () => {
 
     render(<PrepareProgress sessionId="session-1" />);
 
-    expect(screen.getByText("Environment prepared with warnings")).toBeTruthy();
+    expect(screen.getByText(PREPARED_WITH_WARNINGS)).toBeTruthy();
     expect(screen.queryByText("Environment prepared on a fresh sandbox")).toBeNull();
   });
 });
 
 describe("PrepareProgress failure details", () => {
   afterEach(resetPrepareProgressMocks);
+
+  it("shows checkout-mode recovery guidance for unsupported on-demand clones", () => {
+    mockPrepareStatus = "failed";
+    mockSessionState = "FAILED";
+    mockSteps = [
+      {
+        name: "Clone repository",
+        kind: "repository_clone",
+        failureCode: "unsupported_filter",
+        status: "failed",
+      },
+    ];
+
+    render(<PrepareProgress sessionId="session-1" />);
+
+    expect(screen.getByText(UNSUPPORTED_ON_DEMAND_RECOVERY)).toBeTruthy();
+  });
 
   it("keeps failed preparation diagnostics collapsed until requested", () => {
     mockPrepareStatus = "failed";
@@ -377,7 +438,7 @@ describe("PrepareProgress imported MCP warnings", () => {
 
     render(<PrepareProgress sessionId="session-1" />);
 
-    expect(screen.getByText("Environment prepared with warnings")).toBeTruthy();
+    expect(screen.getByText(PREPARED_WITH_WARNINGS)).toBeTruthy();
     expect(screen.getByText("Verify connection: plugin-atlassian-atlassian")).toBeTruthy();
     expect(screen.getByTestId("prepare-step-warning-icon")).toBeTruthy();
   });
@@ -402,6 +463,30 @@ describe("PrepareProgress imported MCP warnings", () => {
     render(<PrepareProgress sessionId="session-1" />);
 
     expect(screen.getByText("Environment setup finished with errors")).toBeTruthy();
+  });
+
+  it("keeps a neutral header only when the failure notice covers every failed step", () => {
+    mockPrepareStatus = "failed";
+    mockSessionState = "FAILED";
+    mockSteps = [{ name: "Finish required steps", kind: "prepare_script", status: "failed" }];
+    const { rerender } = render(<PrepareProgress sessionId="session-1" />);
+    expect(screen.getByRole("status").textContent).toBe("Preparation steps");
+    expect(screen.getByTestId("prepare-progress-panel").getAttribute("data-status")).toBe("failed");
+
+    mockSteps = [...mockSteps, { name: CREATE_WORKTREE, status: "failed" }];
+    rerender(<PrepareProgress sessionId="session-1" />);
+    expect(screen.getByRole("status").textContent).toBe(ENVIRONMENT_SETUP_FAILED);
+  });
+
+  it("shows a failed environment script as a warning when setup continued", () => {
+    mockPrepareStatus = "completed";
+    mockSessionState = "RUNNING";
+    mockSteps = [{ name: "Run prepare script", kind: "prepare_script", status: "failed" }];
+
+    render(<PrepareProgress sessionId="session-1" />);
+
+    expect(screen.getByText(PREPARED_WITH_WARNINGS)).toBeTruthy();
+    expect(screen.queryByText("Environment setup finished with errors")).toBeNull();
   });
 
   it("preserves error header for non-authentication MCP verification failure", () => {

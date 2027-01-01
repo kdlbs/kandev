@@ -20,7 +20,7 @@ func (s *Service) transientRetryNow() time.Time {
 }
 
 func (s *Service) waitTransientRetry(ctx context.Context, entry *transientRetryEntry, delay time.Duration) bool {
-	if s.config.RetryClock != nil && !entry.policy.windowEndsAt.IsZero() {
+	if s.config.RetryClock != nil {
 		return s.config.RetryClock.WaitUntil(ctx, entry.retryAt)
 	}
 	timer := time.NewTimer(delay)

@@ -428,16 +428,29 @@ exit 1
         first = self.proof.with_name("first.txt")
         first.write_text("failed first run")
         path = first.relative_to(self.root).as_posix()
+        receipt = self.proof.with_name("attempt-01.md")
+        receipt.write_text("saved attempt evidence")
+        receipt_path = receipt.relative_to(self.root).as_posix()
         text = self.order.read_text()
         original = text.split("```json\n")[-1].split("\n")[0]
         retry = json.loads(original)[0]
-        failed = dict(retry, verdict="fail", evidence=[path], observed="still open",
-                      sha256={path: hashlib.sha256(first.read_bytes()).hexdigest()})
+        failed = dict(
+            retry,
+            verdict="fail",
+            evidence=[path, receipt_path],
+            observed="still open",
+            sha256={
+                path: hashlib.sha256(first.read_bytes()).hexdigest(),
+                receipt_path: hashlib.sha256(receipt.read_bytes()).hexdigest(),
+            },
+        )
         retry.update(attempt=2, resolution="fixed dismissal")
         self.order.write_text(text.replace(original, json.dumps([failed, retry])))
         self.assertIn(failed["sha256"][path], self.handoff()["implementation_hashes"])
         first.with_name("unrelated.txt").write_text("unrelated")
         self.assertIn("unrelated.txt", str(self.handoff(ok=False)))
+        first.with_name("unrelated.md").write_text("unrelated")
+        self.assertIn("unrelated.md", str(self.handoff(ok=False)))
 
     @unittest.skipIf(sys.platform == "win32", "requires POSIX mode bits")
     def test_executable_bit_invalidates_evidence(self):
@@ -945,6 +958,30 @@ class PlanTest(unittest.TestCase):
         original = {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
         self.assertTrue(self.query(False)["errors"])
         self.assertEqual(original, {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()})
+
+    def test_context_accepts_bare_folder_name_and_reports_expected_path(self):
+        def context(folder, ok=True):
+            result = subprocess.run(
+                [sys.executable, ROOT / "scripts/plan.py", "context", str(folder), "--json"],
+                cwd=self.root, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0 if ok else 1, result.stdout + result.stderr)
+            return json.loads(result.stdout)
+
+        full_path = context(Path("docs/plans/example"))
+        bare_name = context("example")
+        self.assertEqual(bare_name, full_path)
+
+        unknown = context("missing", ok=False)
+        self.assertIn("docs/plans/<initiative>", " ".join(unknown["errors"]))
+
+        nested = context(Path("docs/plans/example/nested"), ok=False)
+        self.assertIn("docs/plans/<initiative>", " ".join(nested["errors"]))
+
+        alias = self.root / "docs/plans/alias"
+        alias.symlink_to(self.path, target_is_directory=True)
+        symlink = context(Path("docs/plans/alias"), ok=False)
+        self.assertIn("docs/plans/<initiative>", " ".join(symlink["errors"]))
 
     def test_resolution(self):
         self.assertEqual(self.query()["orders"][1]["state"], "blocked")

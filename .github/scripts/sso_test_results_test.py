@@ -1,3 +1,4 @@
+import base64
 import importlib.util
 import io
 import json
@@ -49,155 +50,91 @@ def package_test_events(events, package, test):
     ]
 
 
-def order03_upgrade_report():
+def ordinary_upgrade_report(order):
     prior, candidate = "prior", "candidate"
-    control = RESULTS.UPGRADE_CONTROL_REVISIONS["03"]
+    control = RESULTS.UPGRADE_CONTROL_REVISIONS[order]
     revisions = {"prior": prior, "control": control, "candidate": candidate}
-    schema_checkpoints = {
-        "upgrade", "restart-1", "restart-2", "unsupported-opt-in",
-        "interrupt-retry-1", "interrupt-retry-2",
-        "interrupt-after-commit-before-version-ack",
-        "post-commit-retry-1", "post-commit-retry-2",
+    builds = {
+        "baseline": "prior",
+        "base-control": "base-control",
+        "base-control-restart-1": "base-control",
+        "base-control-restart-2": "base-control",
+        "prepared": "candidate",
+        "prepared-restart": "candidate",
+        "upgrade": "candidate",
+        "restart-1": "candidate",
+        "restart-2": "candidate",
+        "unsupported-opt-in": "candidate",
+        "matched-prior-restore": "prior",
     }
+    schema_markers = {
+        "baseline": "prior",
+        "base-control": "control",
+        "base-control-restart-1": "control",
+        "base-control-restart-2": "control",
+        "prepared": "candidate",
+        "prepared-restart": "candidate",
+        "upgrade": "candidate",
+        "restart-1": "candidate",
+        "restart-2": "candidate",
+        "unsupported-opt-in": "candidate",
+        "matched-prior-restore": "prior",
+    }
+    profiles = {"01": ("1", "1"), "02": ("1", "1"), "03": ("1", "1"), "04": ("1", "1"), "05": ("2", "2")}
+    build_revisions = {"prior": "prior", "base-control": "control", "candidate": "candidate"}
+    rolled_back = {"interrupt-before-commit", "expansion-before-commit"}
+    if order == "01":
+        for name in RESULTS.UPGRADE_CHECKPOINTS[order] - RESULTS.ORDINARY_UPGRADE_CHECKPOINTS:
+            builds[name] = "candidate"
+            schema_markers[name] = "prior" if name in rolled_back or name == "interrupt-after-commit-before-version-ack" else "candidate"
+    auth_version, grant_version = profiles[order]
     cells = {}
     for name in RESULTS.UPGRADE_CELLS:
         engine = name.split("/", 1)[0]
         mode = "disabled" if "auth-off" in name else "enabled"
         digest = "baseline-probe-digest"
         checkpoints = {}
-        for checkpoint in sorted(RESULTS.UPGRADE_CHECKPOINTS["03"]):
-            details = {
-                "build": RESULTS.UPGRADE_ORDER03_BUILDS.get(checkpoint, "candidate"),
-                "engine": engine,
-            }
-            if checkpoint in schema_checkpoints:
-                details["sso_unit_grant_schema_version"] = "2"
+        for checkpoint in sorted(RESULTS.UPGRADE_CHECKPOINTS[order]):
+            details = {"build": builds[checkpoint], "engine": engine}
             if checkpoint in {"upgrade", "restart-1", "restart-2"}:
-                details["sso_mode"] = "legacy"
+                details.update({
+                    "auth_sso_schema_version": auth_version,
+                    "sso_unit_grant_schema_version": grant_version,
+                    "sso_mode": "legacy",
+                    "coverage_column": "absent",
+                })
+            if checkpoint in {"prepared", "prepared-restart"}:
+                details.update({"auth_sso_schema_version": "3", "sso_unit_grant_schema_version": "2",
+                                "sso_mode": "legacy", "coverage_column": "present"})
             if checkpoint == "unsupported-opt-in":
-                details["legacy_login_unchanged"] = "true"
-            if checkpoint == "interrupt-before-commit":
-                details["failure"] = "SSO unit grant schema version constraint"
-            if checkpoint in {"interrupt-retry-1", "interrupt-after-commit-before-version-ack"}:
-                details["outer_version"] = prior
-            if checkpoint == "interrupt-retry-2":
-                details["duplicate_rows"] = "0"
-            if checkpoint in {"post-commit-retry-1", "post-commit-retry-2"}:
-                details["outer_version"] = candidate
-                details["duplicate_rows"] = "0"
+                details.update({
+                    "auth_sso_schema_version": auth_version,
+                    "sso_unit_grant_schema_version": grant_version,
+                    "legacy_login_unchanged": "true",
+                    "declared_v2_files": "1",
+                })
+            if checkpoint == "matched-prior-restore":
+                details.update({"comparison": "strict prior snapshot", "matched_startups": "2"})
+            if checkpoint.startswith("base-control"):
+                details.update({
+                    "comparison": "strict control snapshot",
+                    "matched_startups": str({
+                        "base-control": 1,
+                        "base-control-restart-1": 2,
+                        "base-control-restart-2": 3,
+                    }[checkpoint]),
+                })
             checkpoints[checkpoint] = {
-                "revision": revisions[RESULTS.UPGRADE_ORDER03_BUILD_REVISIONS.get(checkpoint, "candidate")],
-                "schema_version": revisions[RESULTS.UPGRADE_ORDER03_SCHEMA_MARKERS[checkpoint]],
-                "table_count": 20,
-                "table_digest": "table-digest",
-                "file_digest": "file-digest",
-                "probe_digest": digest if checkpoint in RESULTS.UPGRADE_ORDER03_PROBE_CHECKPOINTS else "",
-                "match_baseline": RESULTS.UPGRADE_ORDER03_MATCH_BASELINE[checkpoint],
-                "details": details,
-            }
-        cells[name] = {
-            "engine": engine,
-            "engine_version": f"{engine}:test",
-            "baseline_probes": {
-                "readiness": True,
-                "engine_version": f"{engine}:test",
-                "auth_mode": mode,
-                "state_mode": mode,
-                "admin_count": "1",
-                "settings": {"seed.setting.theme": "dark"},
-                "logins": {"admin-old": "ok:seed-user-admin"},
-                "credentials": {"session-valid": "ok:seed-user-admin"},
-                "identity_links": {"legacy-subject": "ok:seed-user-legacy"},
-                "roles": ["seed-user-admin|admin|active||true"],
-                "manual_grants": ["unit|user|viewer"],
-                "workspace_access": ["user|workspace|viewer"],
-                "sso_providers": (
-                    ["legacy-oidc|/api/plugins/legacy-sso-plugin/webhooks/initiate"]
-                    if "legacy-plugin" in name else None
-                ),
-            },
-            "checkpoints": checkpoints,
-        }
-    return {
-        "fixture_revision": "upgrade-03-prior-1",
-        "prior_revision": prior,
-        "control_revision": control,
-        "candidate_revision": candidate,
-        "cells": cells,
-    }
-
-
-def order04_upgrade_report():
-    prior, candidate = "prior", "candidate"
-    control = RESULTS.UPGRADE_CONTROL_REVISIONS["04"]
-    revisions = {"prior": prior, "control": control, "candidate": candidate}
-    cells = {}
-    for name in RESULTS.UPGRADE_CELLS:
-        engine = name.split("/", 1)[0]
-        mode = "disabled" if "auth-off" in name else "enabled"
-        digest = "baseline-probe-digest"
-        checkpoints = {}
-        for checkpoint in sorted(RESULTS.UPGRADE_ORDER04_CHECKPOINTS):
-            details = {
-                "build": RESULTS.UPGRADE_ORDER04_BUILDS.get(checkpoint, "candidate"),
-                "engine": engine,
-            }
-            if checkpoint in {"upgrade", "restart-1", "restart-2"}:
-                details["auth_sso_schema_version"] = "2"
-                details["sso_unit_grant_schema_version"] = "2"
-                details["sso_mode"] = "legacy"
-            if checkpoint == "unsupported-opt-in":
-                details["auth_sso_schema_version"] = "2"
-                details["sso_unit_grant_schema_version"] = "2"
-                details["legacy_login_unchanged"] = "true"
-                details["declared_v2_files"] = "1"
-            if checkpoint == "auth-interrupt-before-commit":
-                details["failure"] = "SSO schema version constraint"
-                details["auth_sso_schema_version"] = "0"
-                details["outer_version"] = prior
-            if checkpoint in {"auth-interrupt-retry-1", "auth-interrupt-retry-2"}:
-                details["auth_sso_schema_version"] = "2"
-                details["outer_version"] = prior
-            if checkpoint == "auth-interrupt-retry-2":
-                details["duplicate_rows"] = "0"
-            if checkpoint == "auth-interrupt-after-commit-before-version-ack":
-                details["auth_sso_schema_version"] = "2"
-                details["outer_version"] = prior
-                details["table_present"] = "true"
-            if checkpoint in {"auth-post-commit-retry-1", "auth-post-commit-retry-2"}:
-                details["auth_sso_schema_version"] = "2"
-                details["sso_unit_grant_schema_version"] = "2"
-                details["outer_version"] = candidate
-                details["duplicate_rows"] = "0"
-            if checkpoint == "orgunit-interrupt-before-commit":
-                details["failure"] = "SSO unit grant schema version constraint"
-                details["auth_sso_schema_version"] = "1"
-                details["sso_unit_grant_schema_version"] = "0"
-                details["outer_version"] = prior
-            if checkpoint in {"orgunit-interrupt-retry-1", "orgunit-interrupt-retry-2"}:
-                details["auth_sso_schema_version"] = "1"
-                details["sso_unit_grant_schema_version"] = "2"
-                details["outer_version"] = prior
-            if checkpoint == "orgunit-interrupt-retry-2":
-                details["duplicate_rows"] = "0"
-            if checkpoint == "orgunit-interrupt-after-commit-before-version-ack":
-                details["auth_sso_schema_version"] = "1"
-                details["sso_unit_grant_schema_version"] = "2"
-                details["outer_version"] = prior
-                details["table_present"] = "true"
-            if checkpoint in {"orgunit-post-commit-retry-1", "orgunit-post-commit-retry-2"}:
-                details["auth_sso_schema_version"] = "2"
-                details["sso_unit_grant_schema_version"] = "2"
-                details["outer_version"] = candidate
-                details["duplicate_rows"] = "0"
-            checkpoints[checkpoint] = {
-                "revision": revisions[RESULTS.UPGRADE_ORDER04_BUILD_REVISIONS.get(checkpoint, "candidate")],
-                "schema_version": revisions[RESULTS.UPGRADE_ORDER04_SCHEMA_MARKERS[checkpoint]],
+                "revision": revisions[build_revisions[builds[checkpoint]]],
+                "schema_version": revisions[schema_markers[checkpoint]],
                 "table_count": 40,
                 "table_digest": "table-digest",
                 "file_digest": "file-digest",
-                "probe_digest": digest if checkpoint in RESULTS.UPGRADE_ORDER04_PROBE_CHECKPOINTS else "",
-                "match_baseline": RESULTS.UPGRADE_ORDER04_MATCH_BASELINE[checkpoint],
+                "probe_digest": digest if checkpoint in {
+                    "baseline", "upgrade", "restart-1", "restart-2", "unsupported-opt-in", "matched-prior-restore",
+                    "interrupt-retry-2", "expansion-retry", "post-commit-retry-2",
+                } else "",
+                "match_baseline": checkpoint not in rolled_back,
                 "details": details,
             }
         cells[name] = {
@@ -224,7 +161,7 @@ def order04_upgrade_report():
             "checkpoints": checkpoints,
         }
     return {
-        "fixture_revision": "upgrade-04-prior-1",
+        "fixture_revision": f"upgrade-{order}-prior-1",
         "prior_revision": prior,
         "control_revision": control,
         "candidate_revision": candidate,
@@ -334,23 +271,15 @@ class SSOTestResultsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "only an explicit root skip"):
             RESULTS.verify_dsn_only(events_for(("TestOfflineRecoveryPostgresFence",)))
 
+    def test_reject_duplicate_upgrade_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report.json"
+            path.write_text('{"cells": {}, "cells": {}}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                RESULTS.verify_upgrade_report(path, "01", "prior", "candidate")
+
     def test_upgrade_report_rejects_wrong_pins_and_cell_sets(self):
-        report = {
-            "fixture_revision": "upgrade-01-prior-1",
-            "prior_revision": "prior",
-            "control_revision": RESULTS.CONTROL_REVISION,
-            "candidate_revision": "candidate",
-            "cells": {
-                cell: {
-                    "baseline_probes": {"engine_version": "test"},
-                    "checkpoints": {
-                        checkpoint: {"match_baseline": True}
-                        for checkpoint in RESULTS.UPGRADE_CHECKPOINTS["01"]
-                    },
-                }
-                for cell in RESULTS.UPGRADE_CELLS
-            },
-        }
+        report = ordinary_upgrade_report("01")
         path = Path(__file__).with_suffix(".fixture.json")
         try:
             path.write_text(__import__("json").dumps(report), encoding="utf-8")
@@ -374,63 +303,42 @@ class SSOTestResultsTests(unittest.TestCase):
         self.assertNotIn("/", output.getvalue())
         self.assertIn("TestSSOAccountLifecycle", output.getvalue())
 
-    def test_order03_upgrade_report_requires_identity_and_outcomes(self):
-        report = order03_upgrade_report()
-        path = Path(__file__).with_suffix(".order03.fixture.json")
+    def test_ordinary_upgrade_reports_require_profile_and_continuity_outcomes(self):
+        path = Path(__file__).with_suffix(".ordinary-upgrade.fixture.json")
         try:
-            path.write_text(json.dumps(report), encoding="utf-8")
-            RESULTS.verify_upgrade_report(path, "03", "prior", "candidate")
+            for order in ("01", "02", "03", "04", "05"):
+                path.write_text(json.dumps(ordinary_upgrade_report(order)), encoding="utf-8")
+                RESULTS.verify_upgrade_report(path, order, "prior", "candidate")
 
-            def reject(mutate, pattern):
-                candidate = order03_upgrade_report()
-                mutate(candidate)
-                path.write_text(json.dumps(candidate), encoding="utf-8")
-                with self.assertRaisesRegex(ValueError, pattern):
-                    RESULTS.verify_upgrade_report(path, "03", "prior", "candidate")
+                def reject(mutate, pattern):
+                    candidate = ordinary_upgrade_report(order)
+                    mutate(candidate)
+                    path.write_text(json.dumps(candidate), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, pattern):
+                        RESULTS.verify_upgrade_report(path, order, "prior", "candidate")
 
-            reject(lambda r: r.__setitem__("control_revision", RESULTS.CONTROL_REVISION), "control")
-            reject(lambda r: r.__setitem__("prior_revision", "other"), "prior")
-            reject(lambda r: r.__setitem__("fixture_revision", "upgrade-02-prior-1"), "fixture")
-            reject(lambda r: r["cells"][RESULTS.UPGRADE_CELLS[0]]["checkpoints"].pop("post-commit-retry-2"), "checkpoints =")
-            reject(lambda r: r["cells"][RESULTS.UPGRADE_CELLS[0]]["checkpoints"]["interrupt-before-commit"].__setitem__("match_baseline", True), "match_baseline")
-            reject(lambda r: r["cells"][RESULTS.UPGRADE_CELLS[0]]["checkpoints"]["upgrade"].__setitem__("schema_version", "other"), "schema_version")
-            reject(lambda r: r["cells"][RESULTS.UPGRADE_CELLS[0]]["checkpoints"]["upgrade"].__setitem__("probe_digest", "wrong"), "probe_digest")
-            reject(lambda r: r["cells"][RESULTS.UPGRADE_CELLS[0]]["checkpoints"]["upgrade"]["details"].pop("sso_unit_grant_schema_version"), "grant schema version")
-            reject(lambda r: r["cells"][RESULTS.UPGRADE_CELLS[0]]["checkpoints"]["interrupt-retry-1"]["details"].pop("outer_version"), "outer_version")
-            reject(lambda r: r["cells"][RESULTS.UPGRADE_CELLS[0]]["baseline_probes"].__setitem__("readiness", False), "readiness")
-            reject(lambda r: r["cells"][RESULTS.UPGRADE_CELLS[0]]["baseline_probes"].__setitem__("engine_version", "postgres:test"), "engine version")
-            reject(lambda r: r["cells"][RESULTS.UPGRADE_CELLS[0]]["baseline_probes"].__setitem__("state_mode", "other"), "auth/state mode")
-            reject(lambda r: r["cells"][RESULTS.UPGRADE_CELLS[0]]["baseline_probes"].__setitem__("sso_providers", "bad"), "sso_providers is malformed")
-            reject(lambda r: next(cell for name, cell in r["cells"].items() if "legacy-plugin" in name)["baseline_probes"].__setitem__("sso_providers", None), "missing the legacy fixture provider")
-        finally:
-            path.unlink(missing_ok=True)
-
-
-    def test_order04_upgrade_report_requires_identity_and_migration_outcomes(self):
-        report = order04_upgrade_report()
-        path = Path(__file__).with_suffix(".order04.fixture.json")
-        try:
-            path.write_text(json.dumps(report), encoding="utf-8")
-            RESULTS.verify_upgrade_report(path, "04", "prior", "candidate")
-
-            def reject(mutate, pattern):
-                candidate = order04_upgrade_report()
-                mutate(candidate)
-                path.write_text(json.dumps(candidate), encoding="utf-8")
-                with self.assertRaisesRegex(ValueError, pattern):
-                    RESULTS.verify_upgrade_report(path, "04", "prior", "candidate")
-
+                cell = RESULTS.UPGRADE_CELLS[0]
+                checkpoints = lambda report: report["cells"][cell]["checkpoints"]
+                reject(lambda r: r.__setitem__("control_revision", "unexpected"), "control")
+                reject(lambda r: checkpoints(r).pop("restart-2"), "checkpoints =")
+                reject(lambda r: checkpoints(r)["upgrade"].__setitem__("match_baseline", False), "match the baseline contract")
+                reject(lambda r: checkpoints(r)["upgrade"].__setitem__("schema_version", "other"), "schema_version")
+                reject(lambda r: checkpoints(r)["upgrade"].__setitem__("probe_digest", "wrong"), "probe_digest")
+                reject(lambda r: checkpoints(r)["upgrade"]["details"].pop("auth_sso_schema_version"), "auth_sso_schema_version")
+                reject(lambda r: checkpoints(r)["upgrade"]["details"].__setitem__("sso_unit_grant_schema_version", "3"), "sso_unit_grant_schema_version")
+                reject(lambda r: checkpoints(r)["upgrade"]["details"].__setitem__("coverage_column", "present"), "ordinary coverage shape")
+                reject(lambda r: r["cells"][cell]["baseline_probes"].__setitem__("readiness", False), "readiness")
+                reject(lambda r: r["cells"][cell]["baseline_probes"].__setitem__("engine_version", "postgres:test"), "engine version")
+                reject(lambda r: r["cells"][cell]["baseline_probes"].__setitem__("state_mode", "other"), "auth/state mode")
+                reject(lambda r: next(cell_data for name, cell_data in r["cells"].items() if "legacy-plugin" in name)["baseline_probes"].__setitem__("sso_providers", None), "missing the legacy fixture provider")
+                if order in ("04", "05"):
+                    reject(lambda r: r["cells"][cell]["checkpoints"]["prepared"]["details"].__setitem__("auth_sso_schema_version", "2"), "auth_sso_schema_version")
+            report = ordinary_upgrade_report("05")
             cell = RESULTS.UPGRADE_CELLS[0]
-            reject(lambda r: r.__setitem__("control_revision", RESULTS.CONTROL_REVISION), "control")
-            reject(lambda r: r["cells"][cell]["checkpoints"].pop("auth-post-commit-retry-2"), "checkpoints =")
-            reject(lambda r: r["cells"][cell]["checkpoints"]["auth-interrupt-before-commit"].__setitem__("match_baseline", True), "match_baseline")
-            reject(lambda r: r["cells"][cell]["checkpoints"]["orgunit-interrupt-before-commit"].__setitem__("schema_version", "candidate"), "schema_version")
-            reject(lambda r: r["cells"][cell]["checkpoints"]["upgrade"]["details"].pop("auth_sso_schema_version"), "auth_sso_schema_version")
-            reject(lambda r: r["cells"][cell]["checkpoints"]["auth-interrupt-before-commit"]["details"].pop("failure"), "failure")
-            reject(lambda r: r["cells"][cell]["checkpoints"]["auth-interrupt-retry-1"]["details"].__setitem__("outer_version", "candidate"), "outer_version")
-            reject(lambda r: r["cells"][cell]["checkpoints"]["orgunit-interrupt-before-commit"]["details"].__setitem__("sso_unit_grant_schema_version", "1"), "sso_unit_grant_schema_version")
-            reject(lambda r: r["cells"][cell]["checkpoints"]["orgunit-post-commit-retry-1"]["details"].pop("duplicate_rows"), "duplicate_rows")
-            reject(lambda r: r["cells"][cell]["checkpoints"]["auth-post-commit-retry-1"].__setitem__("probe_digest", ""), "probe_digest")
+            report["cells"][cell]["checkpoints"]["upgrade"]["details"]["coverage_column"] = "present"
+            path.write_text(json.dumps(report), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "ordinary coverage shape"):
+                RESULTS.verify_upgrade_report(path, "05", "prior", "candidate")
         finally:
             path.unlink(missing_ok=True)
 
@@ -541,6 +449,8 @@ class UnitGrantResultsTests(unittest.TestCase):
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order03/grant-emptiness",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order03/unexpected-schema",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04",
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/environment_setup_tables_are_allowed_only_as_a_complete_empty_set",
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/new_full-startup_table_is_allowed_only_when_empty",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/valid",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/wrong-backfill",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/missing-audit-index",
@@ -687,6 +597,13 @@ class PrerequisiteFocusedResultsTests(unittest.TestCase):
             "TestSSOV2Contract/incomplete/start_response_matrix/response_mode_query_accepted",
             "TestSSOV2Contract/incomplete/binding_and_pre-dispatch_rejections/disk_bytes_changed",
             "TestEffectiveRequestOriginRejectsUntrustedOrAmbiguousForwarding/untrusted_host",
+            "TestProductionSSOModeAcceptsLegacyAndRefusesActive",
+            "TestProductionSSOModeAcceptsLegacyAndRefusesActive/sqlite/auth-v1",
+            "TestProductionSSOModeAcceptsLegacyAndRefusesActive/sqlite/auth-v2",
+            "TestProductionSSOModeAcceptsLegacyAndRefusesActive/sqlite/auth-v3",
+            "TestProductionSSOModeAcceptsLegacyAndRefusesActive/postgres/auth-v1",
+            "TestProductionSSOModeAcceptsLegacyAndRefusesActive/postgres/auth-v2",
+            "TestProductionSSOModeAcceptsLegacyAndRefusesActive/postgres/auth-v3",
             "TestSSOProvidersForBootGuards/auth_enabled,_plugin_service_present,_no_auth-capable_plugin",
             "TestServiceLoadsDurableSSOMode",
             "TestUsageHistoryDisabledStartupReopensCompletedCursors",
@@ -872,6 +789,216 @@ class PrerequisiteFocusedResultsTests(unittest.TestCase):
                     ),
                 )
             self.assertIn("SSO verification failed", errors.getvalue())
+
+
+class AccessUiCheckerProfileTests(unittest.TestCase):
+    package = RESULTS.ACCESS_UI_PACKAGE
+
+    def events(self, tests: frozenset[str]) -> list[dict]:
+        events = [{"Action": "start", "Package": self.package}]
+        for test in sorted(tests, key=lambda name: (name.count("/"), name)):
+            events.extend(
+                [
+                    {"Action": "run", "Package": self.package, "Test": test},
+                    {"Action": "pass", "Package": self.package, "Test": test},
+                ]
+            )
+        events.append({"Action": "pass", "Package": self.package})
+        return events
+
+    def test_access_ui_profile_accepts_and_rejects_bad_results(self):
+        required = RESULTS.access_ui_required_tests()
+        events = self.events(required)
+        RESULTS.verify_access_ui(events)
+
+        case = "TestSSOAccessUI/postgres/binding-coverage-05/changed-set"
+        self.assertIn(case, required)
+        missing = [event for event in events if event.get("Test") != case]
+        with self.assertRaisesRegex(ValueError, "missing required"):
+            RESULTS.verify_access_ui(missing)
+
+        index, event = package_test_events(events, self.package, case)[-1]
+        duplicate = [*events[: index + 1], dict(event), *events[index + 1 :]]
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            RESULTS.verify_access_ui(duplicate)
+
+        skipped = [dict(event) for event in events]
+        _, target = package_test_events(skipped, self.package, case)[-1]
+        target["Action"] = "skip"
+        with self.assertRaisesRegex(ValueError, "skip"):
+            RESULTS.verify_access_ui(skipped)
+
+        failed = [dict(event) for event in events]
+        _, target = package_test_events(failed, self.package, case)[-1]
+        target["Action"] = "fail"
+        with self.assertRaisesRegex(ValueError, "fail"):
+            RESULTS.verify_access_ui(failed)
+
+        no_package_pass = [
+            event for event in events
+            if not (event.get("Package") == self.package and "Test" not in event and event.get("Action") == "pass")
+        ]
+        with self.assertRaisesRegex(ValueError, "package result"):
+            RESULTS.verify_access_ui(no_package_pass)
+
+    def test_upgrade_negative_05_profile_is_pinned_and_rejects_bad_results(self):
+        required = RESULTS.upgrade_negative_05_tests()
+        self.assertIn("TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order05/wrong-backfill", required)
+        self.assertIn(
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order05/environment-setup-additions",
+            required,
+        )
+        self.assertIn(
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/"
+            "order05/new_full-startup_table_is_allowed_only_when_empty",
+            required,
+        )
+        self.assertIn("TestSSOUpgradeManifestPinsHistoricalRevision/05", required)
+        events = self.events(required)
+        RESULTS.verify_upgrade_negative_05(events)
+
+        case = "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order05/valid"
+        skipped = [dict(event) for event in events]
+        _, target = package_test_events(skipped, self.package, case)[-1]
+        target["Action"] = "skip"
+        with self.assertRaisesRegex(ValueError, "skip"):
+            RESULTS.verify_upgrade_negative_05(skipped)
+
+        with self.assertRaisesRegex(ValueError, "missing required"):
+            RESULTS.verify_upgrade_negative_05([])
+
+    def test_access_ui_profiles_require_jsonl(self):
+        with self.assertRaises(SystemExit):
+            RESULTS.main(["verify", "access-ui"])
+        with self.assertRaises(SystemExit):
+            RESULTS.main(["verify", "upgrade-negative-05"])
+
+
+class AccessUiBrowserResultsTests(unittest.TestCase):
+    DESKTOP_CAPTURES = (
+        "desktop-draft.png", "desktop-conflict.png", "desktop-suspended.png",
+        "desktop-mixed-sources.png", "desktop-revoked.png", "desktop-connected.png",
+        "desktop-provider-outage.png", "desktop-keyboard-error.png", "desktop-unactivated-login.png",
+    )
+    PHONE_CAPTURES = (
+        "phone-rule-editor.png", "phone-coverage-review.png", "phone-expired-members.png",
+        "phone-revoke-confirmation.png", "phone-connect-cancelled.png", "phone-password-recovery.png",
+        "phone-long-copy.png", "phone-short-landscape.png", "phone-unactivated-login.png",
+    )
+    PNG = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRGsAAAAASUVORK5CYII="
+    )
+
+    def browser_report(self, project: str) -> dict:
+        tags = (
+            "sso05-policy",
+            "sso05-managed",
+            "sso05-connection",
+            "sso05-accessible",
+            "sso05-upgrade",
+        )
+        return {
+            "suites": [
+                {
+                    "title": "file",
+                    "specs": [
+                        {
+                            "title": f"@{tag} browser case",
+                            "tags": [tag],
+                            "tests": [
+                                {
+                                    "projectName": project,
+                                    "status": "expected",
+                                    "results": [{"status": "passed"}],
+                                }
+                            ],
+                        }
+                        for tag in tags
+                    ],
+                }
+            ]
+        }
+
+    def write_browser_evidence(self, directory: str) -> tuple[Path, Path, list[Path]]:
+        root = Path(directory)
+        reports = []
+        captures = []
+        for project, layout, names in (
+            ("auth", "desktop", self.DESKTOP_CAPTURES),
+            ("mobile-chrome", "phone", self.PHONE_CAPTURES),
+        ):
+            report = root / f"browser-{layout}.json"
+            report.write_text(json.dumps(self.browser_report(project)), encoding="utf-8")
+            reports.append(report)
+            output = root / layout / "playwright-case-output"
+            output.mkdir(parents=True)
+            for name in names:
+                capture = output / name
+                capture.write_bytes(self.PNG)
+                captures.append(capture)
+        return reports[0], reports[1], captures
+
+    def test_browser_reports_require_each_tag_once_per_project(self):
+        with tempfile.TemporaryDirectory() as directory:
+            desktop, phone, _ = self.write_browser_evidence(directory)
+            output = io.StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(
+                    0,
+                    RESULTS.main(
+                        [
+                            "verify",
+                            "access-ui-browser",
+                            "--desktop",
+                            str(desktop),
+                            "--phone",
+                            str(phone),
+                        ]
+                    ),
+                )
+            self.assertIn("required browser tags passed", output.getvalue())
+
+            skipped = self.browser_report("auth")
+            skipped["suites"][0]["specs"][0]["tests"][0]["results"][0]["status"] = "skipped"
+            desktop.write_text(json.dumps(skipped), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "result status"):
+                RESULTS.verify_access_ui_browser(desktop, phone)
+
+            desktop.write_text(json.dumps(self.browser_report("auth")), encoding="utf-8")
+            missing = self.browser_report("mobile-chrome")
+            missing["suites"][0]["specs"].pop()
+            phone.write_text(json.dumps(missing), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "missing required"):
+                RESULTS.verify_access_ui_browser(desktop, phone)
+
+    def test_browser_reports_reject_each_missing_capture(self):
+        with tempfile.TemporaryDirectory() as directory:
+            desktop, phone, captures = self.write_browser_evidence(directory)
+            for capture in captures:
+                with self.subTest(capture=capture.name):
+                    capture.unlink()
+                    try:
+                        with self.assertRaisesRegex(ValueError, f"missing required capture .*{capture.name}"):
+                            RESULTS.verify_access_ui_browser(desktop, phone)
+                    finally:
+                        capture.write_bytes(self.PNG)
+
+    def test_browser_reports_reject_duplicate_and_unusable_captures(self):
+        with tempfile.TemporaryDirectory() as directory:
+            desktop, phone, captures = self.write_browser_evidence(directory)
+            capture = captures[0]
+            duplicate = capture.parents[1] / capture.name
+            duplicate.write_bytes(self.PNG)
+            with self.assertRaisesRegex(ValueError, "duplicate required capture"):
+                RESULTS.verify_access_ui_browser(desktop, phone)
+            duplicate.unlink()
+            capture.write_bytes(b"not a PNG")
+            with self.assertRaisesRegex(ValueError, "invalid PNG capture"):
+                RESULTS.verify_access_ui_browser(desktop, phone)
+
+    def test_browser_verification_requires_both_projects(self):
+        with self.assertRaises(SystemExit):
+            RESULTS.main(["verify", "access-ui-browser"])
 
 
 if __name__ == "__main__":

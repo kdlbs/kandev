@@ -22,7 +22,11 @@ func (a *Adapter) ProviderMCPReplacementSupported() bool {
 	return a.cfg.ProjectMCPDelivery == nil && effectiveMcpCapabilities(a.capabilities.McpCapabilities, a.cfg).Http
 }
 
-func (a *Adapter) ProviderMCPReplacementReady(context.Context) error {
+func (a *Adapter) ProviderMCPReplacementReady(ctx context.Context) error {
+	// An update that starts an OMP job can still be queued after its prompt ended.
+	if a.tracksOMPJobs() && !a.syncNotifQueueThenBounded(ctx, ompUpdateDrainTimeout, nil) {
+		return errors.New("provider updates are pending")
+	}
 	a.mu.RLock()
 	id := a.sessionID
 	busy := a.closed || a.acpConn == nil || a.isLoadingSession || id == "" || len(a.pendingWakeups) > 0 ||
@@ -41,6 +45,26 @@ func (a *Adapter) ProviderMCPReplacementReady(context.Context) error {
 		return errors.New("provider work is active")
 	}
 	return nil
+}
+
+// RecordedProviderSettlementStart returns the first prompt or session
+// attachment observed by this ACP adapter process for the named session.
+func (a *Adapter) RecordedProviderSettlementStart(id string) (time.Time, bool) {
+	a.asyncTurnMu.Lock()
+	defer a.asyncTurnMu.Unlock()
+	start, ok := a.providerSettlementStartedAt[id]
+	return start, ok && !start.IsZero()
+}
+
+func (a *Adapter) recordProviderSettlementStart(id string) {
+	if id == "" {
+		return
+	}
+	a.asyncTurnMu.Lock()
+	defer a.asyncTurnMu.Unlock()
+	if _, recorded := a.providerSettlementStartedAt[id]; !recorded {
+		a.providerSettlementStartedAt[id] = time.Now()
+	}
 }
 
 // LoadSession sends the complete filtered server list with the named resume

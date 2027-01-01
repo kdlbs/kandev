@@ -20,7 +20,6 @@ export type {
 } from "./task-create-dialog-source-types";
 import type { BuiltinMCPCreateDraft } from "@/lib/types/builtin-mcp";
 import type React from "react";
-import type { RefObject } from "react";
 import type { ComboboxOption } from "@/components/combobox";
 import type {
   LocalRepository,
@@ -61,6 +60,8 @@ import type { TaskCreateLastUsedSourceApi } from "@/lib/types/http-user-settings
 import type { ExecutorSourcePolicy } from "@/components/task-create-dialog-executor-source-policy";
 import type { RepositoryCloneSourceState } from "@/hooks/domains/repositories/use-repository-clone-source";
 import type { TaskCreateRecovery } from "@/components/task-create-dialog-recovery";
+import type { TaskCreateSuccessMeta } from "@/components/task-create-dialog-success-meta";
+import type { EnvironmentSetupReadinessResponse } from "@/lib/api/domains/environment-setup-api";
 
 export type TaskCreateSubmit = (
   payload: Parameters<typeof createTask>[0],
@@ -80,6 +81,7 @@ export type TaskEditTarget = {
   descriptionTruncated?: boolean;
   workflowStepId: string;
   state?: Task["state"];
+  priority?: TaskPriority;
   manualStartRequired?: boolean;
   repositoryId?: string;
   repositories?: TaskRepositorySnapshot[];
@@ -104,11 +106,7 @@ export interface TaskCreateDialogProps {
     };
   }>;
   editingTask?: TaskEditTarget | null;
-  onSuccess?: (
-    task: Task,
-    mode: "create" | "edit",
-    meta?: { taskSessionId?: string | null; willNavigate?: boolean; autoFocus?: boolean },
-  ) => void;
+  onSuccess?: (task: Task, mode: "create" | "edit", meta?: TaskCreateSuccessMeta) => void;
   onCreateSession?: (data: {
     prompt: string;
     agentProfileId: string;
@@ -133,7 +131,7 @@ export interface TaskCreateDialogProps {
   /** Element to return keyboard focus to on close, confirmed or cancelled.
    * Omitted callers keep Radix's default restore-to-previously-focused-element
    * behavior. */
-  focusReturnRef?: RefObject<HTMLElement | null>;
+  focusReturnRef?: React.RefObject<HTMLElement | null>;
 }
 
 export type DialogPromptEnhance = {
@@ -174,6 +172,7 @@ export type TaskCreateWorkflowStepsResult = {
 export type TaskCreateDialogInitialValues = {
   title: string;
   description?: string;
+  priority?: TaskPriority;
   /** Create-mode source preset: start without a repository in a scratch workspace. */
   noRepository?: boolean;
   /** Create-mode launch hint; the dialog resolves a capable local profile by type. */
@@ -620,11 +619,7 @@ export type SubmitHandlersDeps = {
   editCanonicalReady?: boolean;
   /** Full canonical description captured by edit hydration, when available. */
   canonicalInitialDescription?: string;
-  onSuccess?: (
-    task: Task,
-    mode: "create" | "edit",
-    meta?: { taskSessionId?: string | null; willNavigate?: boolean; autoFocus?: boolean },
-  ) => void;
+  onSuccess?: (task: Task, mode: "create" | "edit", meta?: TaskCreateSuccessMeta) => void;
   onCreateSession?: (data: {
     prompt: string;
     agentProfileId: string;
@@ -711,7 +706,24 @@ import type { useKeyboardShortcutHandler } from "@/hooks/use-keyboard-shortcut";
  * orchestrator over many sibling modules and this is the largest type
  * surface left in it.
  */
+export type TaskCreateEnvironmentSetupReadinessView = {
+  profileId: string;
+  profileName?: string | null;
+  startingAgentProfileId?: string;
+  loading: boolean;
+  error?: boolean;
+  response: EnvironmentSetupReadinessResponse | null;
+  onTestAgent: (agentProfileId: string) => void | Promise<void>;
+  onRetry?: () => void;
+};
+
 export type DialogFormBodyProps = {
+  /** Stable id of the agent profile trigger, used as sign-in focus fallback. */
+  agentTriggerId?: string;
+  /** Enables the phone writing canvas and fixed options drawer entry point. */
+  mobileWritingSpace?: boolean;
+  mobileOptionsOpen?: boolean;
+  onMobileOptionsOpenChange?: (open: boolean) => void;
   isSessionMode: boolean;
   isCreateMode: boolean;
   isEditMode: boolean;
@@ -737,6 +749,7 @@ export type DialogFormBodyProps = {
   workflows: WorkflowsState["items"];
   snapshots: KanbanMultiState["snapshots"];
   effectiveWorkflowId: string | null;
+  effectiveAgentProfileId: string;
   launchPreview: TaskCreateLaunchPreview | null;
   fs: DialogFormState;
   editDependencies: TaskEditDialogDependenciesState;
@@ -831,4 +844,6 @@ export type DialogFormBodyProps = {
   runnerIneligibleReason: string;
   /** Whether the parent workspace layout control is available for this form. */
   initialWorkspaceLayoutMode: InitialWorkspaceLayoutMode;
+  /** Workflow agent readiness rows evaluated for a remote profile. */
+  environmentSetupReadiness?: TaskCreateEnvironmentSetupReadinessView;
 };

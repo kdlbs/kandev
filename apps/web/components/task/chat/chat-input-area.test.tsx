@@ -14,10 +14,13 @@ let mockProceedStepName: string | null = null;
 let mockQueuePopulated = false;
 
 const mockState = {
+  auth: { mode: "disabled", authenticated: true },
   system: { metrics: null },
   connection: { status: "connected" },
+  turns: { activeBySession: { "session-1": "turn-1" } },
   environmentFreshnessBySession: {},
   environmentApplyPending: {},
+  prepareProgress: { bySessionId: {} },
   taskSessions: { items: {} as Record<string, unknown> },
   userSettings: { keyboardShortcuts: {}, chatSubmitKey: "enter" },
   quickChat: { sessions: [] },
@@ -57,7 +60,9 @@ vi.mock("@/components/task/share/share-button", () => ({
 }));
 
 vi.mock("@/components/task/chat/chat-input-container", () => ({
-  ChatInputContainer: () => <textarea aria-label="Draft" />,
+  ChatInputContainer: ({ canSendNow }: { canSendNow?: boolean }) => (
+    <textarea aria-label="Draft" data-send-now={String(canSendNow)} />
+  ),
 }));
 
 vi.mock("@/lib/api/domains/kanban-api", async (importOriginal) => ({
@@ -69,13 +74,19 @@ vi.mock("@/components/task/chat/queued-ghost-list", () => ({
   QueueAffordance: ({
     children,
     renderStatusBar,
+    autoDeliveryBlocked,
   }: {
     children: ReactNode;
     renderStatusBar?: (queueChip: ReactNode) => ReactNode;
+    autoDeliveryBlocked?: boolean;
   }) => (
     <>
       {renderStatusBar?.(null)}
-      {mockQueuePopulated && <aside>Queued messages</aside>}
+      {mockQueuePopulated && (
+        <aside data-testid="queue" data-blocked={String(autoDeliveryBlocked)}>
+          Queued messages
+        </aside>
+      )}
       {children}
     </>
   ),
@@ -142,6 +153,7 @@ vi.mock("@/lib/ws/connection", () => ({
   useWebSocketClient: () => ({ subscribeSystemMetrics: () => () => {} }),
 }));
 
+import { environmentLiveResource } from "@/hooks/domains/session/environment-live-resource";
 import {
   ChatInputArea,
   resolveInputPlaceholder,
@@ -204,14 +216,13 @@ function composerPanelState(overrides = {}) {
   return {
     ...panelState(),
     hasPendingClarification: true,
-    session: { state: "WAITING_FOR_INPUT", pending_action: "clarification" },
+    session: { id: "session-1", state: "WAITING_FOR_INPUT", pending_action: "clarification" },
     task: { id: "task-1", title: "Task" },
     taskDescription: "Task description",
     needsRecovery: false,
     planModeAvailable: true,
     mcpServers: [],
     mcpAttachmentHistory: [],
-    supportsSteering: false,
     isStarting: false,
     isQueueReady: true,
     inputMode: "direct",
@@ -230,10 +241,11 @@ function composerPanelState(overrides = {}) {
   } as never;
 }
 
-function composerElement(panelStateOverride = {}) {
+function composerElement(panelStateOverride = {}, hostOwnsDelivery = false) {
   mockProceedStepName = "Review";
   return (
     <ChatInputArea
+      hostOwnsDelivery={hostOwnsDelivery}
       chatInputRef={{ current: null }}
       clarificationKey={0}
       onClarificationResolved={vi.fn()}
@@ -281,6 +293,39 @@ describe("resolveInputPlaceholder", () => {
     );
   });
 });
+
+it.each([
+  ["a provider wait", { incarnation_id: "one", scope: "credential", code: "quota_limited" }, true],
+  ["a cleared wait", null, false],
+])("blocks automatic queue delivery during %s", (_name, wait, blocked) => {
+  mockQueuePopulated = true;
+  renderComposer({
+    hasPendingClarification: false,
+    session: { state: "WAITING_FOR_INPUT", metadata: { fixed_profile_resource_wait: wait } },
+  });
+
+  expect(screen.getByTestId("queue").getAttribute("data-blocked")).toBe(String(blocked));
+});
+
+// @covers AC-UI-COMPOSER-SEND-NOW-001.6
+it.each([
+  { name: "a running turn", session: { id: "session-1", state: "RUNNING" }, expected: true },
+  { name: "an idle session", session: { state: "WAITING_FOR_INPUT" }, expected: false },
+  { name: "a pending question", pending: true, expected: false },
+  { name: "a host with its own delivery", hostOwnsDelivery: true, expected: false },
+])(
+  "offers Send now for $name: $expected",
+  ({
+    session = { id: "session-1", state: "RUNNING" },
+    pending = false,
+    hostOwnsDelivery = false,
+    expected,
+  }) => {
+    render(composerElement({ session, hasPendingClarification: pending }, hostOwnsDelivery));
+
+    expect(screen.getByRole("textbox", { name: "Draft" }).dataset.sendNow).toBe(String(expected));
+  },
+);
 
 describe("ChatInputArea proceed visibility", () => {
   it("keeps proceed hidden until durable clarification hydration clears", () => {
@@ -344,6 +389,33 @@ describe("useChatPanelHandlers", () => {
       expect.anything(),
       expect.objectContaining({ enabled: false }),
     );
+  });
+});
+
+describe("useSubmitHandler environment recheck", () => {
+  // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-005.5
+  it("sends the prompt without waiting for the environment refresh or failing on its error", async () => {
+    let resolveRefresh!: () => void;
+    const pendingRefresh = new Promise<void>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    const refresh = vi
+      .spyOn(environmentLiveResource, "refresh")
+      .mockReturnValueOnce(pendingRefresh)
+      .mockRejectedValueOnce(new Error("environment read failed"));
+    const { result } = renderHook(() => useSubmitHandler(panelState()));
+
+    await expect(result.current.handleSubmit({ message: "hello" })).resolves.toBe(true);
+    expect(refresh).toHaveBeenCalledWith(expect.anything(), "task-1", "session-1");
+    expect(handleSendMessageMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveRefresh();
+      await pendingRefresh;
+    });
+    await expect(result.current.handleSubmit({ message: "again" })).resolves.toBe(true);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(toastMock).not.toHaveBeenCalled();
   });
 });
 
@@ -532,7 +604,11 @@ describe("useSubmitHandler task feedback references", () => {
 });
 
 describe("useSubmitHandler recovery admission", () => {
-  it("blocks dispatch without clearing the draft while recovery is checking", async () => {
+  afterEach(() => {
+    mockState.taskSessions.items = {};
+  });
+
+  async function submitDuringRecovery(recovery: Record<string, unknown>) {
     mockState.taskSessions.items = {
       "session-1": {
         id: "session-1",
@@ -554,19 +630,30 @@ describe("useSubmitHandler recovery admission", () => {
           safe_action: "none",
           stage: "checking",
           recheck_allowed: true,
+          ...recovery,
         },
       },
     };
-    try {
-      const { result } = renderHook(() => useSubmitHandler(panelState()));
-      await act(async () => {
-        await expect(result.current.handleSubmit({ message: "keep draft" })).resolves.toBe(false);
-      });
-      expect(handleSendMessageMock).not.toHaveBeenCalled();
-      expect(toastMock).not.toHaveBeenCalled();
-    } finally {
-      mockState.taskSessions.items = {};
-    }
+    const { result } = renderHook(() => useSubmitHandler(panelState()));
+    await act(async () => {
+      await expect(result.current.handleSubmit({ message: "keep draft" })).resolves.toBe(false);
+    });
+    expect(handleSendMessageMock).not.toHaveBeenCalled();
+  }
+
+  it("blocks dispatch without clearing the draft while recovery is checking", async () => {
+    await submitDuringRecovery({});
+    expect(toastMock).not.toHaveBeenCalled();
+  });
+
+  // @covers AC-PLATFORM-REMOTE-CONTINUITY-005.12
+  it("names the reason when recovery refuses the session", async () => {
+    await submitDuringRecovery({ reason: "owner_mismatch" });
+    expect(toastMock).toHaveBeenCalledWith({
+      title: MESSAGE_NOT_SENT_TITLE,
+      description: "The saved session belongs to a different owner.",
+      variant: "error",
+    });
   });
 });
 

@@ -159,12 +159,12 @@ func TestSpritesE2E_FullFlow(t *testing.T) {
 		defer cancel()
 
 		// Use "." — paths are relative to instance workspace (/workspace)
-		tree, err := client.RequestFileTree(ctx, ".", 2)
+		tree, err := client.RequestFileTree(ctx, ".", 2, false)
 		require.NoError(t, err)
 		require.NotNil(t, tree.Root)
 		t.Logf("file tree root: %s, children: %d", tree.Root.Name, len(tree.Root.Children))
 
-		results, err := client.SearchFiles(ctx, "gin.go", 10)
+		results, err := client.SearchFiles(ctx, "gin.go", 10, false)
 		require.NoError(t, err)
 		require.NotEmpty(t, results.Files)
 		t.Logf("found %d files matching 'gin.go'", len(results.Files))

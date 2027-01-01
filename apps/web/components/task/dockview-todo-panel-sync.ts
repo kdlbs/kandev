@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import type { AddPanelOptions, DockviewApi } from "dockview-react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { buildTodoItems } from "@/hooks/use-processed-messages";
+import { timelineMessages } from "@/lib/state/slices/session/timeline";
 import { t } from "@/lib/i18n";
 import type { Message } from "@/lib/types/http";
 import type { TodoEntry } from "@/lib/state/slices/session-runtime/types";
@@ -161,7 +162,7 @@ const EMPTY_MESSAGES: Message[] = [];
 
 /** True when the session's todo list is non-empty, using the exact two-source
  *  fallback the Todos panel content uses: live `sessionTodos.bySessionId`
- *  entries first (an empty array falls through), then the latest persisted
+ *  entries first (an empty array means cleared), then the latest persisted
  *  `todo`-type message via `buildTodoItems`. `useSyncTodoPanel` uses the
  *  streaming-optimized `createTodoMessagePresenceTracker` for the messages
  *  half on its hot path; this canonical form is kept as the testable
@@ -170,7 +171,8 @@ export function todoListNotEmptyForSession(
   liveTodos: readonly TodoEntry[] | undefined,
   messages: Message[],
 ): boolean {
-  return (liveTodos?.length ?? 0) > 0 || buildTodoItems(messages).length > 0;
+  if (liveTodos) return liveTodos.length > 0;
+  return buildTodoItems(messages).length > 0;
 }
 
 /** Keep the Todos panel in sync with the active task's live Dockview tree. */
@@ -202,7 +204,7 @@ export function useSyncTodoPanel() {
     sessionId ? state.sessionTodos.bySessionId[sessionId] : undefined,
   );
   const messages = useAppStore((state) =>
-    sessionId ? (state.messages.bySession[sessionId] ?? EMPTY_MESSAGES) : EMPTY_MESSAGES,
+    sessionId ? (timelineMessages(state.messages, sessionId) ?? EMPTY_MESSAGES) : EMPTY_MESSAGES,
   );
 
   useEffect(() => {
@@ -247,7 +249,7 @@ export function useSyncTodoPanel() {
             live.userSettings.showTodoListPanelOnlyWhenNotEmpty && sessionId
               ? todoListNotEmptyForSession(
                   live.sessionTodos.bySessionId[sessionId],
-                  live.messages.bySession[sessionId] ?? EMPTY_MESSAGES,
+                  timelineMessages(live.messages, sessionId) ?? EMPTY_MESSAGES,
                 )
               : false,
           settingsLoaded: live.userSettings.loaded,

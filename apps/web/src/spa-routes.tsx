@@ -1,3 +1,4 @@
+import { guardPendingSave } from "@/lib/settings/display-settings-payload";
 import {
   readJourneyRepositoryInventory,
   readJourneyWorkspaces,
@@ -5,13 +6,14 @@ import {
   readJourneyUserSettings,
 } from "@/hooks/journey-metadata-resources";
 /* eslint-disable max-lines -- route dispatch and its bootstrap remain one public boundary */
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { GitHubPageClient } from "@/app/github/github-page-client";
 import { GitLabPageClient } from "@/app/gitlab/gitlab-page-client";
 import { JiraPageClient } from "@/app/jira/jira-page-client";
 import { LinearPageClient } from "@/app/linear/linear-page-client";
 import { StatsPageClient } from "@/app/stats/stats-page-client";
 import { TokenUsageRoute } from "@/app/stats/token-usage-route";
+import { WorkflowUsagePageClient } from "@/app/stats/workflow-usage-page-client";
 import type { RangeKey } from "@/app/stats/stats-utils";
 import { TasksPageClient } from "@/app/tasks/tasks-page-client";
 import { TasksWorkspaceError } from "@/app/tasks/tasks-workspace-error";
@@ -123,6 +125,7 @@ export type SpaRoute =
   | { kind: "linear" }
   | { kind: "stats"; range?: RangeKey }
   | { kind: "tokenUsage"; range?: RangeKey }
+  | { kind: "workflowStats"; range?: RangeKey }
   | { kind: "runs"; view?: string }
   | { kind: "runDetail"; automationId: string; tab?: string; runId?: string }
   | { kind: "canvas"; canvasId: string }
@@ -177,7 +180,6 @@ type SpaRouteOptions = {
   canvasesEnabled?: boolean;
   needsYouInboxEnabled?: boolean;
   coordinatorEnabled?: boolean;
-  integratedControlEnabled?: boolean;
 };
 
 export function resolveSpaRoute(
@@ -188,7 +190,7 @@ export function resolveSpaRoute(
   const normalized = normalizePath(pathname);
   return (
     (isWorkspaceOverviewPath(normalized) ||
-    (options.integratedControlEnabled && isIntegratedControlPath(normalized))
+    (options.coordinatorEnabled === true && isIntegratedControlPath(normalized))
       ? { kind: "integratedControl" as const }
       : null) ??
     resolveTaskDetailRoute(normalized, searchParams) ??
@@ -344,12 +346,10 @@ export function useResolvedSpaRoute(): SpaRoute {
   const canvasesEnabled = useFeature("canvases");
   const needsYouInboxEnabled = useFeature("needsYouInbox");
   const coordinatorEnabled = useFeature("coordinator");
-  const integratedControlEnabled = useFeature("integratedControl");
   return resolveSpaRoute(pathname, searchParams, {
     canvasesEnabled,
     needsYouInboxEnabled,
     coordinatorEnabled,
-    integratedControlEnabled,
   });
 }
 
@@ -480,7 +480,8 @@ function PluginRoute({ path }: { path: string }) {
 }
 
 function routeUsesStatsWorkspace(kind: DataBackedSpaRoute["kind"], usageHistoryEnabled: boolean) {
-  return kind === "stats" || (kind === "tokenUsage" && usageHistoryEnabled);
+  if (kind === "tokenUsage") return usageHistoryEnabled;
+  return kind === "stats" || kind === "workflowStats";
 }
 
 function DataBackedRoute({
@@ -606,12 +607,17 @@ function ExternalDataRoute({
   data: RouteDataState;
 }) {
   const workspaceId = data.activeWorkspaceId ?? undefined;
+  // Launchers default to the first workflow, so hidden ones must not reach them.
+  const workflows = useMemo(
+    () => data.workflows.filter((workflow) => !workflow.hidden),
+    [data.workflows],
+  );
   switch (route.kind) {
     case "github":
       return (
         <GitHubPageClient
           workspaceId={workspaceId}
-          workflows={data.workflows}
+          workflows={workflows}
           steps={data.steps}
           repositories={data.repositories}
         />
@@ -620,18 +626,16 @@ function ExternalDataRoute({
       return (
         <GitLabPageClient
           workspaceId={workspaceId}
-          workflows={data.workflows}
+          workflows={workflows}
           steps={data.steps}
           repositories={data.repositories}
         />
       );
     case "jira":
-      return (
-        <JiraPageClient workspaceId={workspaceId} workflows={data.workflows} steps={data.steps} />
-      );
+      return <JiraPageClient workspaceId={workspaceId} workflows={workflows} steps={data.steps} />;
     case "linear":
       return (
-        <LinearPageClient workspaceId={workspaceId} workflows={data.workflows} steps={data.steps} />
+        <LinearPageClient workspaceId={workspaceId} workflows={workflows} steps={data.steps} />
       );
     case "stats":
       return (
@@ -641,6 +645,8 @@ function ExternalDataRoute({
       return (
         <TokenUsageRoute workspaceId={workspaceId} activeRange={route.range} initialError={null} />
       );
+    case "workflowStats":
+      return <WorkflowUsagePageClient workspaceId={workspaceId} activeRange={route.range} />;
     case "runs":
       // The flat feed is demoted to a lens over the list, not deleted: with
       // many automations "what happened overnight" is a real question a
@@ -763,7 +769,10 @@ function useRouteData({
       store.getState().hydrate({
         workspaces: { items: workspaceItems, activeId: workspaceBeforeHydration },
         workflows: { items: store.getState().workflows.items, activeId: settingsWorkflowId },
-        userSettings: { ...mapUserSettingsResponse(settingsResponse), workspaceId },
+        userSettings: guardPendingSave(
+          { ...mapUserSettingsResponse(settingsResponse), workspaceId },
+          store.getState().userSettings,
+        ),
       });
       if (workspaceId !== workspaceBeforeHydration) {
         store.getState().setActiveWorkspace(workspaceId);
@@ -789,7 +798,12 @@ function useRouteData({
           );
       }
       const [workflowsResult, repositoriesResult, stepsResult] = await Promise.all([
-        settleRouteRead(readJourneyWorkflows(store, workspaceId, { signal: controller.signal })),
+        settleRouteRead(
+          readJourneyWorkflows(store, workspaceId, {
+            includeHidden: true,
+            signal: controller.signal,
+          }),
+        ),
         settleRouteRead(
           readJourneyRepositoryInventory(store, workspaceId, {
             signal: controller.signal,
@@ -842,7 +856,11 @@ function useRouteData({
 
       if (workflowsResult.ok) {
         store.getState().hydrate({
-          workflows: { items: workflowItems, activeId: activeWorkflowId },
+          workflows: {
+            items: workflowItems,
+            activeId: activeWorkflowId,
+            hiddenLoadedByWorkspaceId: { [workspaceId]: true },
+          },
         });
         setRouteWorkflows(workflowsResult.value.workflows);
       }

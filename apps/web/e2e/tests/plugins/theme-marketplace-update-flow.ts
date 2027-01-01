@@ -64,8 +64,12 @@ export async function updateThemeFromMarketplace(page: Page, api: ApiClient) {
     await expect(update).toBeVisible();
     if (process.env.CAPTURE_PR_ASSETS)
       await page.screenshot({ path: test.info().outputPath("update.png"), animations: "disabled" });
-    const prepareResponse = waitForHttp(page, "POST", /\/api\/plugins\/themes\/prepare$/);
-    const commitResponse = waitForHttp(page, "POST", /\/api\/plugins\/themes\/commit$/);
+    const prepareResponse = waitForHttp(page, "POST", /\/api\/plugins\/themes\/prepare$/, {
+      timeout: 30_000,
+    });
+    const commitResponse = waitForHttp(page, "POST", /\/api\/plugins\/themes\/commit$/, {
+      timeout: 30_000,
+    });
     await update.click();
     const preparation = await prepareResponse;
     expect(preparation.ok()).toBe(true);

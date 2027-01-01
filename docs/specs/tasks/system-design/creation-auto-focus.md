@@ -3,6 +3,7 @@ status: current
 system: tasks
 requirements:
   - REQ-TASKS-CREATION-AUTO-FOCUS-001
+  - REQ-TASKS-CREATION-AUTO-FOCUS-002
 ---
 
 # Task creation auto-focus design
@@ -68,6 +69,12 @@ This policy does not add focus to entry points that currently stay put. Do not
 introduce global task-created-event selection. Explicit user selection after
 creation continues through existing navigation.
 
+## Opening a started task (REQ-TASKS-CREATION-AUTO-FOCUS-002)
+
+Add an optional `startedAgent` boolean to the creation success metadata, set from the submitted `withAgent` in `task-create-dialog-submit.tsx` and in `useAcceptCreatedTask`. A session ID is not a substitute, because a queued start can have none.
+
+`MobileTasksCreateDialog` and the Board's `handleDialogSuccess` open `linkToTask(task.id)` when `startedAgent` is set, `autoFocus !== false` and `willNavigate` is not set. `willNavigate` keeps plan and passthrough launches from navigating twice. Board cache hydration and phone step following stay as they are. Other consumers are unchanged.
+
 ## Settings and mobile presentation
 
 Add a small settings card next to existing task-action preferences, wired through
@@ -96,11 +103,11 @@ when the drawer closes.
 
 ## Verification mapping
 
-| Criteria | Evidence |
-| --- | --- |
-| 001.1, 001.4 | Backend default/round-trip/partial-update tests; boot and SSR mapping tests; settings save/discard/failure component tests |
+| Criteria     | Evidence                                                                                                                                  |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 001.1, 001.4 | Backend default/round-trip/partial-update tests; boot and SSR mapping tests; settings save/discard/failure component tests                |
 | 001.2, 001.3 | Submit and caller tests asserting no navigation/selection/layout mutation while creation, cache updates, and plan initialization continue |
-| 001.1–001.5 | Desktop and mobile E2E for default on, saved off, reload, background creation, and manual opening; phone hitbox/overflow and focus return |
+| 001.1–001.5  | Desktop and mobile E2E for default on, saved off, reload, background creation, and manual opening; phone hitbox/overflow and focus return |
 
 ## Failure and operational behavior
 

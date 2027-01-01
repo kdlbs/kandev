@@ -65,6 +65,9 @@ func Provide(log *logger.Logger, codexAppServerEnabled ...bool) (*Registry, func
 		if err := registerAntigravityMockAgent(reg, log); err != nil {
 			return nil, nil, err
 		}
+		if err := registerOMPMockAgent(reg, log); err != nil {
+			return nil, nil, err
+		}
 		if strings.EqualFold(os.Getenv("KANDEV_E2E_MOCK"), "true") &&
 			strings.EqualFold(os.Getenv("KANDEV_E2E_MOCK_DEVIN"), "true") {
 			// Browser coverage needs a disposable Devin settings identity. The
@@ -126,6 +129,24 @@ func registerAntigravityMockAgent(reg *Registry, log *logger.Logger) error {
 		return err
 	}
 	configureMockAgent(reg, agents.AntigravityACPAgentID, log)
+	return nil
+}
+
+func registerOMPMockAgent(reg *Registry, log *logger.Logger) error {
+	if !strings.EqualFold(os.Getenv("KANDEV_E2E_MOCK"), "true") ||
+		!strings.EqualFold(os.Getenv("KANDEV_E2E_MOCK_OMP"), "true") {
+		return nil
+	}
+	// Browser coverage needs the OMP identity that selects its background job
+	// tracking, without a native install or provider key.
+	const id = "omp-acp"
+	agent := agents.NewMockAgentWithID(id, "Oh My Pi ACP Agent", "omp")
+	// Keep the disposable identity out of the default-profile seed.
+	agent.SetDisplayOrder(1004)
+	if err := reg.Register(agent); err != nil {
+		return err
+	}
+	configureMockAgent(reg, id, log)
 	return nil
 }
 

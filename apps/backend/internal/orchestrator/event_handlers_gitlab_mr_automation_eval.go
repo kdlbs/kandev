@@ -63,10 +63,47 @@ func (s *Service) handleTaskMRLifecycleAutomationWithObservation(
 	if err != nil {
 		return err
 	}
-	if evaluation == nil || evaluation.Options == nil {
-		return nil
+	options := &gitlab.TaskMRAutomationResponse{WorkspaceID: task.WorkspaceID}
+	var checkpoint *gitlab.TaskMRLifecycleState
+	if evaluation != nil {
+		if evaluation.Options != nil {
+			options = evaluation.Options
+		}
+		checkpoint = evaluation.Checkpoint
 	}
-	options := evaluation.Options
+	subscriptions, err := s.agentSubscriptionGitLabRows(ctx, task.WorkspaceID, mr)
+	if err != nil {
+		s.logger.Debug("list MR subscriptions for evaluation failed",
+			zap.String("task_id", mr.TaskID), zap.Int("mr_iid", mr.MRIID), zap.Error(err))
+		subscriptions = nil
+	}
+	needsFeedback := agentSubscriptionGitLabRowsNeedFeedback(mr.TaskID, subscriptions)
+	var snapshot *gitlab.MRAutomationSnapshot
+	if options.AutoFixEnabled || options.AutoMergeEnabled {
+		snapshot = s.handleTaskMRCIAutomation(ctx, mr, options)
+	} else if needsFeedback {
+		snapshot, err = s.gitlabMRAutomation.GetMRAutomationSnapshot(
+			ctx, task.WorkspaceID, mr.Host, mr.ProjectPath, mr.MRIID,
+		)
+		if err != nil {
+			s.logger.Debug("fetch MR feedback snapshot failed",
+				zap.String("task_id", mr.TaskID), zap.Int("mr_iid", mr.MRIID), zap.Error(err))
+			snapshot = nil
+		}
+	}
+	observedMR := mr
+	if needsFeedback && snapshot != nil {
+		observedMR = cloneGitLabTaskMR(mr)
+		if err := s.updateAgentSubscriptionGitLabDiscussionCount(ctx, observedMR, snapshot.UnresolvedDiscussions); err != nil {
+			s.logger.Debug("persist MR feedback observation failed",
+				zap.String("task_id", mr.TaskID), zap.Int("mr_iid", mr.MRIID), zap.Error(err))
+			observedMR.UnresolvedDiscussions = mr.UnresolvedDiscussions
+		}
+	}
+	if err := s.evaluateAgentSubscriptionGitLabMRRows(ctx, task.WorkspaceID, observedMR, subscriptions); err != nil {
+		s.logger.Debug("evaluate MR subscriptions failed",
+			zap.String("task_id", mr.TaskID), zap.Int("mr_iid", mr.MRIID), zap.Error(err))
+	}
 	if !options.AutoFixEnabled && !options.AutoMergeEnabled &&
 		!options.PromptOnReviewRequested && !options.PromptOnMerged && !options.PromptOnClosed {
 		return nil
@@ -77,8 +114,7 @@ func (s *Service) handleTaskMRLifecycleAutomationWithObservation(
 	// auto-merge attempt (AC16), and both must complete before the
 	// lifecycle notification switches (merged/closed) observe the MR's
 	// state for this pass.
-	s.handleTaskMRCIAutomation(ctx, mr, options)
-	s.evalTaskMRLifecycleSwitches(ctx, mr, options, evaluation.Checkpoint, observation)
+	s.evalTaskMRLifecycleSwitches(ctx, mr, options, checkpoint, observation)
 	return nil
 }
 

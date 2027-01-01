@@ -463,22 +463,38 @@ describe("ProfileRow deletion metadata and completion order", () => {
 });
 
 describe("ProfileRow deletion failure and management controls", () => {
-  // @covers AC-AGENTS-PROFILE-DELETION-CATALOGUE-001.4
-  it("preserves choices and navigates to guided resolution on conflict", async () => {
+  // @covers AC-AGENTS-PROFILE-DELETE-WORKSPACES-002.1, AC-AGENTS-PROFILE-DELETE-WORKSPACES-002.3
+  it("opens the conflict in place and restores focus to the row on cancel", async () => {
     const fixture = mountInventory();
     const pending = await confirmDelete();
     receiveGlobal(fixture);
     const triggers = await selectBoth(RECEIVED_NAME);
     const before = fixture.store.getState();
     await act(async () =>
-      pending.reject(new ApiError("In use", 409, { watchers: [{ id: "watcher-reference" }] })),
+      pending.reject(
+        new ApiError("In use", 409, {
+          active_sessions: [{ task_id: "task-1", task_title: "Blocked task", is_ephemeral: false }],
+        }),
+      ),
     );
-    await waitFor(() =>
-      expect(window.location.pathname).toBe(`/settings/agents/codex/profiles/${TARGET}`),
-    );
+    const dialog = await screen.findByTestId("agent-profile-delete-conflict-dialog");
+    expect(window.location.pathname).toBe("/settings/agents");
+    expect(within(dialog).getByRole("heading", { name: 'Delete "Delete target"?' })).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        "1 task still uses this profile. If you delete it, the task cannot continue with it.",
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText(/These sessions will no longer/)).toBeNull();
+    expect(within(dialog).getByText("Blocked task")).toBeTruthy();
+    expect(screen.queryByText("Cannot delete agent profile")).toBeNull();
     expect(fixture.store.getState().settingsAgents).toBe(before.settingsAgents);
     expect(fixture.store.getState().agentProfiles).toBe(before.agentProfiles);
     for (const trigger of triggers) expect(trigger.textContent).toContain(RECEIVED_NAME);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByTestId(`delete-profile-inline-${TARGET}`)),
+    );
   });
 
   // @covers AC-AGENTS-PROFILE-DELETION-CATALOGUE-001.4
@@ -504,7 +520,7 @@ describe("ProfileRow deletion failure and management controls", () => {
     const fixture = mountInventory();
     const trigger = screen.getByTestId(`delete-profile-inline-${TARGET}`);
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(document.activeElement).toBe(trigger));
     expect(fetchJson).not.toHaveBeenCalled();
     act(() =>
@@ -516,7 +532,6 @@ describe("ProfileRow deletion failure and management controls", () => {
       })),
     );
     expect(screen.queryByTestId(`delete-profile-inline-${TARGET}`)).toBeNull();
-    expect(screen.queryByTestId(`duplicate-profile-inline-${TARGET}`)).toBeNull();
     expect(screen.getByRole("link", { name: TARGET_NAME })).toBeTruthy();
   });
 });

@@ -6,11 +6,18 @@ import "fmt"
 // allowlisted structured retry notice, not from ordinary assistant text.
 const OpenCodeNativeQuotaErrorKind = "opencode.native_quota_exhausted"
 
+// OpenCodeSessionStoreFailureErrorKind is the adapter-owned kind for the exact
+// captured OpenCode session/prompt storage-failure envelope.
+const OpenCodeSessionStoreFailureErrorKind = "opencode.session_store_failure"
+
 // structuredProviderCode maps only signals whose protocol/provider semantics
 // are known. Generic internal RPC errors and API wrapper names are not auth.
 func structuredProviderCode(in Input) (Code, string) {
 	if in.ProviderID == providerOpenCodeACP && in.HTTPStatus == 429 && in.ErrorKind == OpenCodeNativeQuotaErrorKind {
 		return CodeQuotaLimited, OpenCodeNativeQuotaErrorKind
+	}
+	if in.ProviderID == providerOpenCodeACP && in.ErrorKind == OpenCodeSessionStoreFailureErrorKind {
+		return CodeAgentStorageUnavailable, OpenCodeSessionStoreFailureErrorKind
 	}
 	if in.HTTPStatus >= 400 && in.HTTPStatus <= 599 {
 		code := httpStatusToCode(in.HTTPStatus)

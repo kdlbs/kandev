@@ -715,7 +715,7 @@ func (s *Service) originalTaskSession(ctx context.Context, taskID string) (*mode
 	if task, taskErr := s.repo.GetTask(ctx, taskID); taskErr == nil && task != nil {
 		if snapshot, ok := models.LoadWorkflowInitialSessionSnapshot(task.Metadata); ok {
 			for _, candidate := range sessions {
-				if candidate != nil && candidate.ID == snapshot.SessionID {
+				if candidate != nil && !candidate.IsAdHoc() && candidate.ID == snapshot.SessionID {
 					return candidate, nil
 				}
 			}
@@ -742,7 +742,7 @@ func (s *Service) originalTaskSession(ctx context.Context, taskID string) (*mode
 func markedOriginalTaskSession(sessions []*models.TaskSession) (*models.TaskSession, bool) {
 	marked := make([]*models.TaskSession, 0, 1)
 	for _, candidate := range sessions {
-		if candidate != nil && models.IsOriginalTaskSession(candidate.Metadata) {
+		if candidate != nil && !candidate.IsAdHoc() && models.IsOriginalTaskSession(candidate.Metadata) {
 			marked = append(marked, candidate)
 		}
 	}
@@ -758,7 +758,7 @@ func markedOriginalTaskSession(sessions []*models.TaskSession) (*models.TaskSess
 func legacyOriginalTaskSession(sessions []*models.TaskSession) *models.TaskSession {
 	legacy := make([]*models.TaskSession, 0, len(sessions))
 	for _, candidate := range sessions {
-		if candidate == nil || candidate.Metadata[models.SessionMetaKeyCreatedBy] == models.SessionCreatedByWorkflowSwitch {
+		if candidate == nil || candidate.IsAdHoc() || candidate.Metadata[models.SessionMetaKeyCreatedBy] == models.SessionCreatedByWorkflowSwitch {
 			continue
 		}
 		legacy = append(legacy, candidate)

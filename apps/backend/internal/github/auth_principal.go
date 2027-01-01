@@ -40,11 +40,12 @@ type AuthPrincipal struct {
 }
 
 type ResolveCredentialRequest struct {
-	WorkspaceID string
-	UserID      string
-	Purpose     CredentialPurpose
-	RepoOwner   string
-	RepoName    string
+	ScratchGeneration int64
+	WorkspaceID       string
+	UserID            string
+	Purpose           CredentialPurpose
+	RepoOwner         string
+	RepoName          string
 }
 
 type ResolvedCredential struct {

@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import {
@@ -237,6 +238,18 @@ test.describe("GitLab MR automation options", () => {
   });
 });
 
+/** Hover the top bar button, select one MR's tab, and return its automation block. */
+async function openMRAutomation(page: Page, iid: number) {
+  await page.getByTestId("mr-topbar-button").hover();
+  await page
+    .getByTestId("mr-multi-popover-tabs")
+    .getByRole("tab", { name: new RegExp(`!${iid}$`) })
+    .click();
+  const controls = page.locator(`[data-testid="mr-automation-controls"][data-mr-iid="${iid}"]`);
+  await expect(controls).toBeVisible();
+  return controls;
+}
+
 test.describe("GitLab MR automation — multi-MR independence (AC1-AC3, AC26)", () => {
   test("toggling one linked MR's switches does not affect a second linked MR, and survives reload", async ({
     testPage,
@@ -255,37 +268,30 @@ test.describe("GitLab MR automation — multi-MR independence (AC1-AC3, AC26)", 
     );
     await openTask(testPage, taskId);
 
-    // 2+ linked MRs always render the click-only dropdown — never the
-    // single-MR hover popover — with one attributed Automation block per MR.
-    await testPage.getByTestId("mr-topbar-button").click();
-    const controlsA = testPage.locator(
-      `[data-testid="mr-automation-controls"][data-mr-iid="${iidA}"]`,
-    );
-    const controlsB = testPage.locator(
-      `[data-testid="mr-automation-controls"][data-mr-iid="${iidB}"]`,
-    );
-    await expect(controlsA).toBeVisible();
-    await expect(controlsB).toBeVisible();
-
-    // AC25: each block states which MR it applies to.
+    // Hovering 2+ linked MRs opens one tab per MR, showing that MR's block.
+    const controlsA = await openMRAutomation(testPage, iidA);
     await expect(controlsA.getByTestId("mr-automation-scope-label")).toHaveText(
       `Applies to !${iidA}`,
     );
+    const autoFixAID = await controlsA
+      .getByRole("switch", { name: "Auto-fix CI and address comments" })
+      .getAttribute("id");
+    const controlsB = await openMRAutomation(testPage, iidB);
+    // AC25: each block states which MR it applies to.
     await expect(controlsB.getByTestId("mr-automation-scope-label")).toHaveText(
       `Applies to !${iidB}`,
     );
-
-    const autoFixA = controlsA.getByRole("switch", { name: "Auto-fix CI and address comments" });
-    const autoFixB = controlsB.getByRole("switch", { name: "Auto-fix CI and address comments" });
-    await expect(autoFixA).not.toBeChecked();
-    await expect(autoFixB).not.toBeChecked();
-
-    // AC27: unique element ids per MR, not duplicated across simultaneously
-    // mounted blocks.
-    const autoFixAID = await autoFixA.getAttribute("id");
-    const autoFixBID = await autoFixB.getAttribute("id");
+    // AC27: element ids stay unique per MR.
+    const autoFixBID = await controlsB
+      .getByRole("switch", { name: "Auto-fix CI and address comments" })
+      .getAttribute("id");
     expect(autoFixAID).not.toBeNull();
     expect(autoFixAID).not.toBe(autoFixBID);
+    await openMRAutomation(testPage, iidA);
+
+    const autoFixA = controlsA.getByRole("switch", { name: "Auto-fix CI and address comments" });
+    const autoMergeA = controlsA.getByRole("switch", { name: "Auto-merge when ready" });
+    await expect(autoFixA).not.toBeChecked();
 
     // AC1: enabling MR A's auto-fix switch does not enable MR B's.
     await autoFixA.click();
@@ -297,11 +303,8 @@ test.describe("GitLab MR automation — multi-MR independence (AC1-AC3, AC26)", 
       .toBe(true);
     const midOptions = await apiClient.getTaskMRAutomationOptions(taskId);
     expect(midOptions.mr_options?.find((o) => o.mr_iid === iidB)?.auto_fix_enabled).toBe(false);
-    await expect(autoFixB).not.toBeChecked();
 
     // AC2: same independence for auto-merge.
-    const autoMergeA = controlsA.getByRole("switch", { name: "Auto-merge when ready" });
-    const autoMergeB = controlsB.getByRole("switch", { name: "Auto-merge when ready" });
     await autoMergeA.click();
     await expect
       .poll(async () => {
@@ -313,7 +316,14 @@ test.describe("GitLab MR automation — multi-MR independence (AC1-AC3, AC26)", 
     expect(afterMergeOptions.mr_options?.find((o) => o.mr_iid === iidB)?.auto_merge_enabled).toBe(
       false,
     );
-    await expect(autoMergeB).not.toBeChecked();
+    await openMRAutomation(testPage, iidB);
+    await expect(
+      controlsB.getByRole("switch", { name: "Auto-fix CI and address comments" }),
+    ).not.toBeChecked();
+    await expect(
+      controlsB.getByRole("switch", { name: "Auto-merge when ready" }),
+    ).not.toBeChecked();
+    await openMRAutomation(testPage, iidA);
 
     // AC3: same independence for the three Review follow-up switches — MR A only.
     await controlsA.getByTestId("mr-review-follow-up-trigger").click();
@@ -346,13 +356,7 @@ test.describe("GitLab MR automation — multi-MR independence (AC1-AC3, AC26)", 
     // AC1 (reload): !A stays on, !B stays off after a fresh mount.
     await testPage.reload();
     await expect(testPage.getByTestId("mr-topbar-button")).toBeVisible({ timeout: 15_000 });
-    await testPage.getByTestId("mr-topbar-button").click();
-    const reloadedControlsA = testPage.locator(
-      `[data-testid="mr-automation-controls"][data-mr-iid="${iidA}"]`,
-    );
-    const reloadedControlsB = testPage.locator(
-      `[data-testid="mr-automation-controls"][data-mr-iid="${iidB}"]`,
-    );
+    const reloadedControlsA = await openMRAutomation(testPage, iidA);
     await expect(
       reloadedControlsA.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).toBeChecked();
@@ -366,6 +370,7 @@ test.describe("GitLab MR automation — multi-MR independence (AC1-AC3, AC26)", 
     await expect(
       reloadedControlsA.getByRole("switch", { name: "MR closed without merging" }),
     ).toBeChecked();
+    const reloadedControlsB = await openMRAutomation(testPage, iidB);
     await expect(
       reloadedControlsB.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).not.toBeChecked();

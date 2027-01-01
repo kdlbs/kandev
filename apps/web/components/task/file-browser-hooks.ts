@@ -10,6 +10,7 @@ import { useTree, type VisibleRow } from "@/hooks/use-tree";
 import { compareTreeNodes, sortRootChildren } from "./file-tree-utils";
 import { retainExpandedChildren, restoredExpandedPaths } from "./file-browser-restore";
 import { useTreeLoader } from "./file-browser-tree-loader";
+import { isShownNode } from "./file-browser-ignored";
 import { useFileTreeState } from "./file-browser-tree-state";
 import type { FileTreeCacheBinding } from "./file-browser-tree-cache";
 import { createDebugLogger, isDebug } from "@/lib/debug/log";
@@ -321,11 +322,18 @@ function useFileChangeSubscription({
   return { refreshChanges, invalidateChanges, isCurrentTree, beginFolderRead };
 }
 
-function useExpandedFileTree(tree: FileTreeNode | null) {
+function useExpandedFileTree(tree: FileTreeNode | null, showIgnored: boolean) {
+  const getChildren = useCallback(
+    (node: FileTreeNode) => FB_GET_CHILDREN(node)?.filter((c) => isShownNode(c, showIgnored)),
+    [showIgnored],
+  );
   const treeApi = useTree<FileTreeNode>({
-    nodes: useMemo(() => sortRootChildren(tree), [tree]),
+    nodes: useMemo(
+      () => sortRootChildren(tree).filter((node) => isShownNode(node, showIgnored)),
+      [tree, showIgnored],
+    ),
     getPath: FB_GET_PATH,
-    getChildren: FB_GET_CHILDREN,
+    getChildren,
     isDir: FB_IS_DIR,
   });
   const expandedPaths = treeApi.expanded;
@@ -353,12 +361,13 @@ export function useFileBrowserTree(
   resetKey?: string,
   cacheBinding?: FileTreeCacheBinding,
   environmentId?: string | null,
-  requireSiblingReadiness = false,
+  options: { requireSiblingReadiness?: boolean; showIgnored?: boolean } = {},
 ) {
+  const { requireSiblingReadiness = false, showIgnored = true } = options;
   const effectiveResetKey = resetKey ?? sessionId;
   const { tree, setTree } = useFileTreeState(effectiveResetKey, cacheBinding);
   const { treeApi, expandedPaths, setExpandedPaths, visibleRows, expandedPathsRef } =
-    useExpandedFileTree(tree);
+    useExpandedFileTree(tree, showIgnored);
   const [isLoadingTree, setIsLoadingTree] = useState(true);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [loadError, setLoadError] = useState<string | null>(null);

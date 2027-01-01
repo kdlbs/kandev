@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,12 +12,14 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	remoteexec "k8s.io/client-go/util/exec"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/githubauth"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 func TestKubernetesWriteFileDoesNotOpenStdinForEmptySentinel(t *testing.T) {
@@ -71,41 +74,87 @@ func TestKubernetesBootstrapRunsPrepareBeforeSignallingEntrypoint(t *testing.T) 
 	require.NotContains(t, kubernetesBootstrapCommand(), "sh "+kubernetesPreparePath)
 }
 
-func TestKubernetesBootstrapReturnsSanitizedPrepareFailure(t *testing.T) {
+func TestKubernetesBootstrapRecoversSanitizedPrepareFailure(t *testing.T) {
 	execs := &recordingKubernetesExec{}
+	prepareRuns, requiredRuns, preparedMarkers := 0, 0, 0
 	execs.execFunc = func(_ context.Context, request kubeexecutor.ExecRequest) error {
-		if !strings.Contains(strings.Join(request.Command, " "), "sh "+kubernetesPreparePath) {
-			return nil
+		command := strings.Join(request.Command, " ")
+		switch {
+		case strings.Contains(command, "sh "+kubernetesPreparePath):
+			prepareRuns++
+			_, _ = request.Stderr.Write([]byte(
+				"token=do-not-persist\nDocker daemon did not become ready before preparation deadline\n",
+			))
+			return kubePrepareExitError{}
+		case strings.Contains(command, "sh "+kubernetesRequiredPreparePath):
+			requiredRuns++
+		case strings.Contains(command, ": > /opt/kandev/prepared"):
+			preparedMarkers++
 		}
-		_, _ = request.Stderr.Write([]byte(
-			"token=do-not-persist\nDocker daemon did not become ready before preparation deadline\n",
-		))
-		return errors.New("remote command exited with status 1")
+		return nil
 	}
 	streams := kubeexecutor.NewStreamOperations(execs, nil)
 	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "kandev-agents", Name: "agent-pod"}}
 	executor := NewKubernetesExecutor(nil, newTestLogger())
+	req := validKubernetesCreateRequest()
+	var prepareSteps []PrepareStep
+	req.OnProgress = func(step PrepareStep, _, _ int) { prepareSteps = append(prepareSteps, step) }
 
 	err := executor.bootstrapPod(
 		context.Background(),
 		&kubernetesRuntimeClient{streams: streams},
-		validKubernetesCreateRequest(),
+		req,
 		pod,
 		kubeexecutor.ProfileConfig{MainContainer: "kandev-agent"},
 		"nonce",
 		[]byte("agentctl"),
 	)
 
-	require.ErrorContains(t, err, "Docker daemon did not become ready before preparation deadline")
-	require.NotContains(t, err.Error(), "do-not-persist")
-	for _, recorded := range execs.requests {
-		command := strings.Join(recorded.request.Command, " ")
-		require.False(t,
-			strings.Contains(command, kubernetesStartPath) && recorded.request.Stdin == nil,
-			"failed preparation must not signal the managed entrypoint",
-		)
+	require.NoError(t, err)
+	require.Equal(t, 1, prepareRuns)
+	require.Equal(t, 1, requiredRuns)
+	require.Equal(t, 1, preparedMarkers)
+	require.Len(t, prepareSteps, 2)
+	require.NotEmpty(t, prepareSteps[1].Warning)
+	require.Contains(t, prepareSteps[1].Output, "Docker daemon did not become ready before preparation deadline")
+	require.NotContains(t, prepareSteps[1].Output, "do-not-persist")
+}
+
+// @covers AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-001.13
+func TestKubernetesBootstrapReportsContributionFetchFailure(t *testing.T) {
+	execs := &recordingKubernetesExec{execFunc: func(_ context.Context, request kubeexecutor.ExecRequest) error {
+		command := strings.Join(request.Command, " ")
+		if !strings.Contains(command, "sh "+kubernetesPreparePath) &&
+			!strings.Contains(command, "sh "+kubernetesRequiredPreparePath) {
+			return nil
+		}
+		_, _ = io.WriteString(request.Stdout, strings.Repeat("x", kubernetesPrepareCaptureBytes+1))
+		_, _ = io.WriteString(request.Stderr, "token=do-not-expose\nkandev: contribution source fetch")
+		_, _ = io.WriteString(request.Stderr, " failed (HTTP 504)\n")
+		return remoteexec.CodeExitError{Code: 1, Err: errors.New("remote command exited with status 1")}
+	}}
+	req := validKubernetesCreateRequest()
+	req.RemoteContributions = map[string]models.RemoteContribution{"": contributionPreflightTestBinding()}
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "kandev-agents", Name: "agent-pod"}}
+	executor := NewKubernetesExecutor(nil, newTestLogger())
+	err := executor.bootstrapPod(
+		context.Background(),
+		&kubernetesRuntimeClient{streams: kubeexecutor.NewStreamOperations(execs, nil)},
+		req, pod, kubeexecutor.ProfileConfig{MainContainer: "kandev-agent"}, "nonce", []byte("agentctl"),
+	)
+	var failure *BootstrapFailure
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, "contribution source fetch failed (HTTP 504)", failure.SafeDetail())
+	require.NotContains(t, err.Error(), "do-not-expose")
+	for _, entry := range execs.requests {
+		require.NotContains(t, strings.Join(entry.request.Command, " "), kubernetesStartPath)
 	}
 }
+
+type kubePrepareExitError struct{}
+
+func (kubePrepareExitError) Error() string   { return "remote command exited with status 1" }
+func (kubePrepareExitError) ExitStatus() int { return 1 }
 
 func TestKubernetesPrepareOutputDropsOversizeDiagnosticsBeforeRedaction(t *testing.T) {
 	output := &kubernetesPrepareOutput{}

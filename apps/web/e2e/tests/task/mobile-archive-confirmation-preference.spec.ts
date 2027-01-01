@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
@@ -36,7 +37,7 @@ test.describe("Archive confirmation preference on mobile", () => {
     await testPage.goto(`/t/${nav.task_id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     const row = sheet.getByTestId("sidebar-task-item").filter({ hasText: title });
     await expect(row).toHaveCount(1);
@@ -45,20 +46,20 @@ test.describe("Archive confirmation preference on mobile", () => {
       .getByTestId("sidebar-task-action-sheet")
       .getByRole("button", { name: "Archive", exact: true })
       .click();
-    const confirmation = testPage.getByRole("dialog", { name: /Archive task/ });
+    const confirmation = testPage.getByRole("dialog", { name: /^Archive “/ });
     await expect(confirmation).toContainText(
-      "Git worktrees and local changes are deleted on archive.",
+      "Archiving deletes Git worktrees and local changes and stops running agent sessions.",
     );
     await expect(confirmation).not.toContainText("stays until it is clean");
     await testPage.screenshot({ path: testInfo.outputPath("archive-deletion-phone.png") });
     const archived = waitForHttp(testPage, "POST", new RegExp(`/api/v1/tasks/${task.id}/archive$`));
-    await confirmation.getByRole("button", { name: "Archive", exact: true }).click();
+    await confirmation.getByRole("button", { name: "Archive task", exact: true }).click();
     expect((await archived).ok()).toBe(true);
     await expect(confirmation).toBeHidden();
     await expect(row).toHaveCount(0);
     await testPage.reload();
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
     await expect(sheet).toBeVisible();
     await expect(row).toHaveCount(0);
   });
@@ -100,7 +101,7 @@ test.describe("Archive confirmation preference on mobile", () => {
     await testPage.goto(`/t/${navTask.task_id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
 
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     const taskRow = sheet

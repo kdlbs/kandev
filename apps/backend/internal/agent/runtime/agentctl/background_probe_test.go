@@ -41,6 +41,33 @@ func TestProbeBackgroundWorkloads_Success(t *testing.T) {
 	}
 }
 
+func TestProbeReplacementBackgroundWorkloadsUsesDedicatedAction(t *testing.T) {
+	c, ts := newTestClientWithStream(t, func(msg ws.Message) *ws.Message {
+		if msg.Action != "agent.replacement.probe" {
+			t.Errorf("action = %q, want agent.replacement.probe", msg.Action)
+		}
+		var payload backgroundProbeRequest
+		if err := msg.ParsePayload(&payload); err != nil {
+			t.Errorf("failed to parse payload: %v", err)
+		}
+		if payload.SessionID != "sess-1" {
+			t.Errorf("session_id = %q, want sess-1", payload.SessionID)
+		}
+		resp, _ := ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{"result": "settled"})
+		return resp
+	})
+	defer ts.Close()
+	defer c.Close()
+
+	result, err := c.ProbeReplacementBackgroundWorkloads(context.Background(), "sess-1")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result != ProbeResultSettled {
+		t.Fatalf("result = %q, want %q", result, ProbeResultSettled)
+	}
+}
+
 func TestProbeBackgroundWorkloads_SettledAndUnknownRoundTrip(t *testing.T) {
 	for _, want := range []ProbeResult{ProbeResultSettled, ProbeResultUnknown} {
 		t.Run(string(want), func(t *testing.T) {

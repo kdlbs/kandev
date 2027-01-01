@@ -2,6 +2,8 @@
 
 import {
   IconBrandVscode,
+  IconBell,
+  IconChartBar,
   IconDeviceDesktop,
   IconFileText,
   IconFolder,
@@ -11,6 +13,7 @@ import {
   IconLayoutGrid,
   IconListCheck,
   IconNetwork,
+  IconRobot,
   IconTerminal2,
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -326,6 +329,76 @@ function BackgroundWorkMenuItems({
   );
 }
 
+function AgentsPanelMenuItem({ isPassthrough }: { isPassthrough: boolean }) {
+  const { t } = useTranslation();
+  const sessionId = useAppStore((store) => store.tasks.activeSessionId);
+  const addAgentsPanel = useDockviewStore((s) => s.addAgentsPanel);
+  if (isPassthrough || !sessionId) return null;
+  return (
+    <DropdownMenuItem
+      onClick={() => addAgentsPanel({ sessionId })}
+      className={MENU_ITEM_CLASS}
+      data-testid="add-panel-agents"
+    >
+      <IconRobot className={MENU_ICON_CLASS} aria-hidden="true" />
+      {t("common:agents")}
+    </DropdownMenuItem>
+  );
+}
+
+function TaskReportMenuItems({
+  groupId,
+  state: { isPassthrough, taskId },
+}: {
+  groupId: string;
+  state: Pick<AddPanelMenuState, "isPassthrough" | "taskId">;
+}) {
+  const { t } = useTranslation();
+  const addPlanPanel = useDockviewStore((s) => s.addPlanPanel);
+  const addWorkflowUsagePanel = useDockviewStore((s) => s.addWorkflowUsagePanel);
+  return (
+    <>
+      {!isPassthrough && (
+        <DropdownMenuItem onClick={() => addPlanPanel({ groupId })} className={MENU_ITEM_CLASS}>
+          <IconFileText className={MENU_ICON_CLASS} />
+          {t("task:plan")}
+        </DropdownMenuItem>
+      )}
+      {taskId && (
+        <DropdownMenuItem
+          onClick={() => addWorkflowUsagePanel({ groupId })}
+          className={MENU_ITEM_CLASS}
+        >
+          <IconChartBar className={MENU_ICON_CLASS} aria-hidden="true" />
+          {t("task:panelWorkflowUsage")}
+        </DropdownMenuItem>
+      )}
+    </>
+  );
+}
+
+function SubscriptionsPanelMenuItem({
+  taskId,
+  groupId,
+}: {
+  taskId: string | null;
+  groupId: string;
+}) {
+  const { t } = useTranslation();
+  const addSubscriptionsPanel = useDockviewStore((s) => s.addSubscriptionsPanel);
+  if (!taskId) return null;
+  return (
+    <DropdownMenuItem
+      onClick={() => addSubscriptionsPanel({ groupId })}
+      className={MENU_ITEM_CLASS}
+      data-testid="add-panel-subscriptions"
+    >
+      <IconBell className={MENU_ICON_CLASS} />
+      {t("task:subscriptions.title")}
+    </DropdownMenuItem>
+  );
+}
+
 /** Renders the dockview "+" menu: session/terminal reopen entries, browser,
  * VS Code, plan, port-forwarding toggle, plugin task panels, task canvases,
  * todos, changes/files, review panels, and repository scripts. */
@@ -340,7 +413,6 @@ export function AddPanelMenuItems({
   const { t } = useTranslation();
   const addBrowserPanel = useDockviewStore((s) => s.addBrowserPanel);
   const addVscodePanel = useDockviewStore((s) => s.addVscodePanel);
-  const addPlanPanel = useDockviewStore((s) => s.addPlanPanel);
   const addTodosPanel = useDockviewStore((s) => s.addTodosPanel);
   const addEnvironmentPanel = useDockviewStore((s) => s.addEnvironmentPanel);
   const addFilesPanel = useDockviewStore((s) => s.addFilesPanel);
@@ -367,12 +439,7 @@ export function AddPanelMenuItems({
         <IconBrandVscode className={MENU_ICON_CLASS} />
         {t("task:vsCode")}
       </DropdownMenuItem>
-      {!state.isPassthrough && (
-        <DropdownMenuItem onClick={() => addPlanPanel({ groupId })} className={MENU_ITEM_CLASS}>
-          <IconFileText className={MENU_ICON_CLASS} />
-          {t("task:plan")}
-        </DropdownMenuItem>
-      )}
+      <TaskReportMenuItems groupId={groupId} state={state} />
       {state.portForwarding && (
         <DropdownMenuCheckboxItem
           checked={state.portForwarding.enabled}
@@ -390,6 +457,7 @@ export function AddPanelMenuItems({
       <PluginTaskPanelMenuItems groupId={groupId} state={state} />
       <TaskCanvasMenuItems groupId={groupId} taskId={state.taskId} />
       <BackgroundWorkMenuItems groupId={groupId} state={state} />
+      <AgentsPanelMenuItem isPassthrough={state.isPassthrough} />
       {!state.isPassthrough && (
         <DropdownMenuItem onClick={() => addTodosPanel({ groupId })} className={MENU_ITEM_CLASS}>
           <IconListCheck className={MENU_ICON_CLASS} />
@@ -406,6 +474,7 @@ export function AddPanelMenuItems({
           {t("task:environmentPanel")}
         </DropdownMenuItem>
       )}
+      <SubscriptionsPanelMenuItem taskId={state.taskId} groupId={groupId} />
       {!state.hasChanges && (
         <DropdownMenuItem onClick={() => addChangesPanel(groupId)} className={MENU_ITEM_CLASS}>
           <IconGitBranch className={MENU_ICON_CLASS} />

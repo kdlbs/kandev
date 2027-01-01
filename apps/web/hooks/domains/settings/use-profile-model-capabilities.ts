@@ -85,6 +85,8 @@ export function useProfileModelCapabilities(
 
   return {
     capabilities,
+    copilotFusionTiers:
+      discovery.discoveryState === "ready" ? capability?.copilot_fusion_tiers : undefined,
     discoveryState: discovery.discoveryState,
     configOptions: modelOptions.configOptions,
     configStatus: modelOptions.configStatus,

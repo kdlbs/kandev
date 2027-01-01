@@ -138,12 +138,16 @@ func reclaimStoppedSpriteJournalOwner(
 	if info.ID != previousID || info.TaskID != req.TaskID || info.SessionID != req.SessionID || info.Port <= 0 {
 		return fmt.Errorf("%w: previous Sprite instance ownership changed", errReconnectOwnerBlocked)
 	}
-	status, err := readStatus(ctx, info.Port)
-	if err != nil {
-		return fmt.Errorf("%w: read previous Sprite agent status: %w", errReconnectOwnerBlocked, err)
-	}
-	if status != spriteAgentStatusStopped && status != spriteAgentStatusRunning {
-		return fmt.Errorf("%w: previous Sprite agent is neither stopped nor verifiably running", errReconnectOwnerBlocked)
+	// A prior reclaim may have closed the instance listener before process
+	// cleanup finished. The control server still verifies the exact owner.
+	if info.Status != "stopping" {
+		status, err := readStatus(ctx, info.Port)
+		if err != nil {
+			return fmt.Errorf("%w: read previous Sprite agent status: %w", errReconnectOwnerBlocked, err)
+		}
+		if status != spriteAgentStatusStopped && status != spriteAgentStatusRunning {
+			return fmt.Errorf("%w: previous Sprite agent is neither stopped nor verifiably running", errReconnectOwnerBlocked)
+		}
 	}
 	if ctx.Err() != nil {
 		return fmt.Errorf("%w: Resume attempt ended before owner reclaim", errReconnectOwnerBlocked)

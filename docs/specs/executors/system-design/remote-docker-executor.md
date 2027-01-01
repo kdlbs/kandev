@@ -32,6 +32,7 @@ the agentctl protocol, or the executor enum.
 | `AC-…-001.12`, `AC-…-001.13`, `AC-…-001.18` | [Lifecycle, resume, and liveness](#lifecycle-resume-and-liveness) |
 | `AC-…-001.14` | [Failure taxonomy](#failure-taxonomy) |
 | `AC-…-001.15` | [Source rules](#source-rules) |
+| `AC-…-001.20` | [Multi-repository tasks](#multi-repository-tasks) |
 
 ## Why composition, not a new runtime
 
@@ -206,6 +207,10 @@ not distinguish reused compute from a new allocation. Conversation-resume
 state must not supply destructive cleanup authority.
 `StopReasonRecoverableAgentFailure` preserves an established remote container.
 `StopReasonAgentBootstrapFailed` preserves a container reused by that attempt.
+For `AC-EXECUTORS-REMOTE-DOCKER-001.19`, bootstrap failure and cancelled resume
+also preserve a new container after handoff. The shared
+[handoff rule](local-docker-lifecycle.md#launch-rollback-req-executors-local-docker-001)
+defines that boundary. Failure before handoff remains a fresh rollback.
 Registered-launch rollback and ordinary startup cleanup preserve the retained
 runtime and inventory. For `AC-EXECUTORS-REMOTE-DOCKER-001.18`, check for
 recorded or unresolved remote ownership before the generic startup stop and
@@ -275,8 +280,29 @@ is not adequate when the daemon is a network hop away.
 ## Source rules
 
 `remote_docker` already reports `RequiresCloneURL() == true`. Source validation
-rejects local Git repositories and arbitrary folders for this executor type,
-matching the documented remote-executor rules.
+rejects arbitrary folders for this executor type. A local Git repository needs a
+cloneable origin. Task creation does not yet reject one without it, so the task
+fails while its prepare script runs
+([kdlbs/kandev#3778](https://github.com/kdlbs/kandev/issues/3778)).
+
+## Multi-repository tasks
+
+Remote Docker accepts tasks with two or more repositories. A fresh launch
+materializes every projected repository inside the task container through the
+shared Docker workspace projection; a retained workspace verifies every
+projected repository instead, as described under
+[retained multi-repository verification](#retained-multi-repository-verification).
+No backend multi-repository restriction separates `remote_docker` from
+`local_docker`.
+
+The task-create dialog and automation editor share
+`getMultiRepoExecutorDisabledReason` in
+`apps/web/components/task-create-dialog-multi-repo-guard.ts`. Its supported
+executor set contains `worktree`, `local_docker`, `remote_docker`, `ssh`,
+`sprites`, and `k8s`, so multi-repository drafts keep Remote Docker profiles
+selectable. Local and Local PC remain gated because their initial launch path
+cannot project sibling repositories. The source rules above still exclude host
+folders.
 
 ## Test strategy
 

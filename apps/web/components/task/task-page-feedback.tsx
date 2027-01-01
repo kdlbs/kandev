@@ -5,6 +5,7 @@ import {
   getSessionRecoveryRetry,
   SessionRecoveryFeedback,
 } from "@/components/task/ensure-session-error";
+import { useStartupRecoveryBar } from "@/components/task/chat/startup-recovery-bar";
 import { SessionBootstrapRecoveryCard } from "@/components/task/chat/session-bootstrap-recovery-card";
 import type { useSessionResumption } from "@/hooks/domains/session/use-session-resumption";
 import type { TaskStatusSummaryActiveError } from "@/lib/types/task-status-summary";
@@ -36,29 +37,14 @@ export function spriteFeedbackKind(
     : null;
 }
 
-function SpriteFeedback({
-  kind,
-  resumption,
-}: {
-  kind: NonNullable<ReturnType<typeof spriteFeedbackKind>>;
-  resumption: ReturnType<typeof useSessionResumption>;
-}) {
+function SpriteFeedback({ resumption }: { resumption: ReturnType<typeof useSessionResumption> }) {
   const { t } = useTranslation();
-  if (kind === "waking" || kind === "reconnecting") {
-    return (
-      <div role="status" className="px-3 py-2 text-sm text-muted-foreground">
-        {kind === "waking"
-          ? t("task:spriteWaking")
-          : t("task:reconnectingToTheExistingEnvironment")}
-      </div>
-    );
-  }
   return (
     <div
       role="status"
       className="flex items-center justify-between gap-2 px-3 text-sm text-muted-foreground"
     >
-      {kind === "pending" ? resumption.notice : t("task:remoteExecutorStatusUnavailable")}
+      {t("task:remoteExecutorStatusUnavailable")}
       <Button
         size="sm"
         variant="outline"
@@ -89,8 +75,13 @@ export function TaskPageRecoveryFeedback({
   workspaceId: string | null;
   isPassthrough: boolean;
 }) {
+  const startupRecovery = useStartupRecoveryBar(sessionId);
+  // The startup row has no retry for a failed status read.
+  const statusUnavailable = resumption.recoveryFailure?.outcome === "status_unavailable";
+  if (startupRecovery && !isPassthrough && !statusUnavailable) return null;
   const feedback = spriteFeedbackKind(resumption, sessionId, bootstrapRecoveryError);
-  if (feedback) return <SpriteFeedback kind={feedback} resumption={resumption} />;
+  if (feedback && feedback !== "unknown") return null;
+  if (feedback) return <SpriteFeedback resumption={resumption} />;
   if (
     bootstrapRecoveryError &&
     sessionId &&

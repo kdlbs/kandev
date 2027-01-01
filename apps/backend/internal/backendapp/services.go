@@ -37,6 +37,7 @@ import (
 	"github.com/kandev/kandev/internal/credentialrefresh"
 	"github.com/kandev/kandev/internal/db"
 	editorservice "github.com/kandev/kandev/internal/editors/service"
+	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/gitcredentials"
 	"github.com/kandev/kandev/internal/github"
@@ -96,7 +97,7 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 	// Load custom TUI agents from DB into registry before discovery
 	loadCustomTUIAgents(context.Background(), repos, agentRegistry, log)
 
-	managedRuntimeSelections, discoveryRegistry, err := initManagedRuntimeAndDiscovery(context.Background(), repos, agentRegistry, log)
+	managedRuntimeSelections, discoveryRegistry, err := initManagedRuntimeAndDiscovery(ctx, repos, agentRegistry, log)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -151,6 +152,11 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 		pluginsSvc.SetHostCallContextPolicy(boundary.enabled, boundary.validatePluginCall)
 		taskSvc.SetSidebarGroupingResolver(pluginsSvc)
 	}
+	wirePluginSyncProviders(providers.workflowSync, providers.promptSync, pluginsSvc)
+	wirePluginSyncFetch(
+		providers.workflowSync, providers.promptSync, pluginsSvc,
+		filepath.Join(cfg.ResolvedHomeDir(), "sync-clones"),
+	)
 	taskSvc.SetRepositorySelectionResolver(repositorySelectionResolver{
 		github: providers.github, gitlab: providers.gitlab,
 		plugins: pluginsSvc,
@@ -327,6 +333,23 @@ func initCoreTaskServices(
 			DesktopRuntime:    strings.EqualFold(strings.TrimSpace(os.Getenv("KANDEV_DESKTOP_RUNTIME")), "true"),
 		},
 	)
+	if cfg.Features.UsageHistory {
+		if reader, ok := repos.Analytics.(taskservice.SelectedUsageReader); ok {
+			taskSvc.SetSelectedWorkflowUsage(reader)
+		}
+		if publisher, ok := repos.Analytics.(interface {
+			SetUsagePublishedCallback(func(context.Context, string, string))
+		}); ok {
+			publisher.SetUsagePublishedCallback(func(ctx context.Context, taskID, sessionID string) {
+				subjectID := sessionID
+				if subjectID == "" {
+					subjectID = taskID
+				}
+				data := map[string]any{"task_id": taskID, "session_id": sessionID}
+				_ = eventBus.Publish(ctx, events.BuildSessionUsageUpdatedSubject(subjectID), bus.NewEvent(events.SessionUsageUpdated, "usage-projection", data))
+			})
+		}
+	}
 	if err := taskSvc.ReconcileWorkspaceRecoveryOperations(ctx); err != nil {
 		return nil, fmt.Errorf("reconcile managed workspace recovery operations: %w", err)
 	}
@@ -421,6 +444,11 @@ func initDynamicRuntimeResolver(
 		cfg.Features.DynamicAgentRouting,
 	)
 	dynamicResolver.SetCredentialBindingResolver(dynamicBindingResolver)
+	if repos.Task != nil {
+		dynamicResolver.SetSessionExcludedProviders(func(ctx context.Context, sessionID string) ([]string, error) {
+			return taskSessionExcludedProviders(ctx, repos.Task.GetTaskSession, sessionID)
+		})
+	}
 	return dynamicResolver, dynamicBindingResolver, nil
 }
 
@@ -443,6 +471,18 @@ func initOrgAndUnitServices(
 	if recordErr := recordRequiredStore(ctx, storeTracker, "organizations", orgErr); recordErr != nil {
 		return nil, nil, fmt.Errorf("initialize organizations: %w", recordErr)
 	}
+	if err := validateProductionSSOMode(ctx, repos.Auth); err != nil {
+		return nil, nil, err
+	}
+	unitStore, unitErr := orgunit.NewStore(dbPool)
+	if recordErr := recordRequiredStore(ctx, storeTracker, "organization-units", unitErr); recordErr != nil {
+		return nil, nil, fmt.Errorf("initialize organization units: %w", recordErr)
+	}
+	if err := validateSSOStoragePair(repos.Auth.SSOSchemaVersion(), unitStore.SSOGrantSchemaVersion()); err != nil {
+		return nil, nil, err
+	}
+	unitStore.SetAuthSSOSchemaVersion(repos.Auth.SSOSchemaVersion())
+	unitStore.SetValidatedSSOMode(false)
 	// The tenancy migration runs once at boot: it creates the default
 	// organization and puts every pre-tenancy user and workspace into it.
 	if _, err := orgSvc.EnsureDefaultOrg(ctx, defaultOrgName); err != nil {
@@ -451,9 +491,9 @@ func initOrgAndUnitServices(
 	// The unit tree is built after the tenancy migration, which is what stamps
 	// organization ids: placing a workspace before it knows its organization
 	// would put it under the wrong root.
-	unitSvc, unitErr := buildOrgUnitService(dbPool, repos.Task, repos.UserAccounts, log)
-	if recordErr := recordRequiredStore(ctx, storeTracker, "organization-units", unitErr); recordErr != nil {
-		return nil, nil, fmt.Errorf("initialize organization units: %w", recordErr)
+	unitSvc, err := buildOrgUnitServiceFromStore(unitStore, repos.Task, repos.UserAccounts, log)
+	if err != nil {
+		return nil, nil, err
 	}
 	unitSvc.SetAuthEnabled(cfg.Features.Auth)
 	unitSvc.SetTenancyEnabled(cfg.Features.MultiTenancy)
@@ -1889,12 +1929,13 @@ func recordPluginStores(ctx context.Context, tracker *requiredstores.Tracker, in
 }
 
 type pluginsHostUtilityAdapter struct {
-	mgr pluginHostUtilityManager
+	mgr      pluginHostUtilityManager
+	resolver pluginUtilityRouteResolver
 }
 
 func (a pluginsHostUtilityAdapter) ExecuteProfilePrompt(ctx context.Context, profileID, prompt string) (string, error) {
-	res, err := a.mgr.ExecuteProfilePrompt(ctx, profileID, prompt)
-	if errors.Is(err, profilebinding.ErrProfileNotFound) {
+	response, err := executePluginUtilityPrompt(ctx, a.resolver, a.mgr, profileID, prompt)
+	if errors.Is(err, profilebinding.ErrProfileNotFound) || errors.Is(err, sql.ErrNoRows) {
 		return "", plugins.ErrAgentProfileNotFound
 	}
 	if errors.Is(err, profilebinding.ErrProfileIneligible) {
@@ -1903,7 +1944,7 @@ func (a pluginsHostUtilityAdapter) ExecuteProfilePrompt(ctx context.Context, pro
 	if err != nil {
 		return "", err
 	}
-	return res.Response, nil
+	return response, nil
 }
 
 type pluginsDefaultUtilityProfileSource interface {

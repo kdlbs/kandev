@@ -28,6 +28,8 @@ import { findTaskInSnapshots } from "@/lib/kanban/find-task";
 import { taskRemovalCoversTask } from "@/lib/state/task-removal";
 import { isConfirmedSessionRemoved } from "@/lib/state/session-removal";
 import { resolveDefaultSessionId } from "@/lib/session/default-session";
+import { resolveEntrySessionId } from "@/lib/session/entry-session";
+import { getLastFocusedSessionId } from "@/lib/session/last-focused-session";
 import {
   usePreviewWorkflowStepMove,
   type PreviewStepMove,
@@ -93,7 +95,7 @@ function useUrlSync(selectedTaskId: string | null, selectedTaskSessionId: string
       url.searchParams.delete("sessionId");
     }
 
-    window.history.replaceState({}, "", url.toString());
+    window.history.replaceState(window.history.state ?? {}, "", url.toString());
   }, [selectedTaskId, selectedTaskSessionId]);
 }
 
@@ -415,15 +417,23 @@ function usePreviewSessionDiscovery(
 ) {
   const { sessions, isLoaded } = useTaskSessions(taskId ?? null);
   const sessionState = useAppStore((state) => state.taskSessions);
+  const lastSessionByTaskId = useAppStore((state) => state.tasks.lastSessionByTaskId);
   const isMember = (sessionId: string) =>
     isLoaded &&
     !isConfirmedSessionRemoved(sessionState, sessionId) &&
     sessions.some((session) => session.id === sessionId && session.task_id === taskId);
   const adopted = useAdoptedPreviewSession(taskId, isMember, userSelectedSessionId, sessions);
   if (adopted !== undefined) return adopted;
+  const defaultEntrySessionId = taskId
+    ? resolveEntrySessionId(sessions, {
+        taskId,
+        rememberedSessionId: getLastFocusedSessionId(taskId, lastSessionByTaskId),
+        primarySessionId,
+      })
+    : null;
   const candidates = [
     userSelectedSessionId,
-    resolveDefaultSessionId(sessions, primarySessionId),
+    defaultEntrySessionId,
     fallbackSessionId,
     sessions.find((session) => session.is_primary)?.id,
   ];

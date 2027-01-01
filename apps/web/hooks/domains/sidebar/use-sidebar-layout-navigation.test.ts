@@ -1,5 +1,6 @@
-import { renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emitAutomationChanged } from "@/lib/automation-changed";
 
 const mocks = vi.hoisted(() => {
   const workspaceId = "workspace-1";
@@ -49,25 +50,44 @@ vi.mock("@/hooks/domains/features/use-feature", () => ({
 vi.mock("@/hooks/use-in-office", () => ({
   useOfficeModeState: () => mocks.officeMode,
 }));
+const refreshes = vi.hoisted(() => ({
+  catalog: vi.fn(),
+  catalogAutomations: vi.fn(),
+  activity: vi.fn(),
+}));
+
 vi.mock("@/hooks/domains/sidebar/use-sidebar-shortcut-catalog", () => ({
   useSidebarShortcutCatalog: () => ({
     catalog: [],
     automations: [],
     definitionsLoading: false,
     definitionsError: null,
+    refresh: refreshes.catalog,
+    refreshAutomations: refreshes.catalogAutomations,
   }),
 }));
 vi.mock("@/hooks/domains/sidebar/use-shortcut-activity", () => ({
-  useShortcutActivity: () => ({ getActivity: () => undefined, refresh: vi.fn() }),
+  useShortcutActivity: () => ({
+    getActivity: () => undefined,
+    refresh: refreshes.activity,
+    summaries: [],
+    summariesLoading: false,
+    summariesError: null,
+  }),
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 import { useSidebarLayoutNavigation } from "./use-sidebar-layout-navigation";
+import { AUTOMATION_CHANGED_DEBOUNCE_MS } from "@/components/runs/use-automation-changed";
 
 describe("useSidebarLayoutNavigation", () => {
   beforeEach(() => {
     mocks.flags = { coordinator: false, needsYouInbox: false, canvases: false };
     mocks.officeMode = "kanban";
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
   });
 
   it("keeps disabled choices in the saved layout but excludes them from active navigation", () => {
@@ -113,5 +133,40 @@ describe("useSidebarLayoutNavigation", () => {
       mocks.ids.needsYouInboxNodeId,
       mocks.ids.coordinatorNodeId,
     ]);
+  });
+
+  it("exposes one automation refresh that reads definitions and summaries", () => {
+    refreshes.catalog.mockReset();
+    refreshes.activity.mockReset();
+    const { result } = renderHook(() => useSidebarLayoutNavigation());
+
+    result.current.refresh();
+
+    expect(refreshes.catalog).toHaveBeenCalledOnce();
+    expect(refreshes.activity).toHaveBeenCalledOnce();
+    expect(result.current.automations).toEqual([]);
+    expect(result.current.summaries).toEqual([]);
+    expect(result.current.definitionsLoading).toBe(false);
+    expect(result.current.summariesLoading).toBe(false);
+  });
+
+  // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-003.1
+  it("refreshes summaries once on a workspace change event and leaves definitions to the catalog", () => {
+    vi.useFakeTimers();
+    refreshes.catalog.mockReset();
+    refreshes.catalogAutomations.mockReset();
+    refreshes.activity.mockReset();
+    renderHook(() => useSidebarLayoutNavigation());
+
+    act(() => {
+      emitAutomationChanged({ workspace_id: "workspace-1", automation_id: "a" });
+      emitAutomationChanged({ workspace_id: "workspace-1", automation_id: "b" });
+      emitAutomationChanged({ workspace_id: "workspace-2", automation_id: "a" });
+      vi.advanceTimersByTime(AUTOMATION_CHANGED_DEBOUNCE_MS);
+    });
+
+    expect(refreshes.activity).toHaveBeenCalledOnce();
+    expect(refreshes.catalogAutomations).not.toHaveBeenCalled();
+    expect(refreshes.catalog).not.toHaveBeenCalled();
   });
 });

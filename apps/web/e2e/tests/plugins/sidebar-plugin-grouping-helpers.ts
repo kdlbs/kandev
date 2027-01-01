@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import { PLUGIN_ID } from "../../helpers/plugin-fixture";
 import type { SidebarGroupingSnapshot } from "@kdlbs/plugin-sdk";
@@ -9,6 +9,14 @@ import type { SidebarTaskPageResponse, SidebarTaskQuery } from "@/lib/types/http
 
 export const SIDEBAR_GROUPING = `plugin:${PLUGIN_ID}:fixture-labels`;
 export const UNRELATED_GROUPING_PLUGIN_ID = "kandev-plugin-grouping-control";
+
+// Rendering a full grouped page after a load can outlast the default assertion
+// timeout on a busy runner. Wait for it before asserting group state.
+export async function waitForGroupedSidebar(page: Page) {
+  await expect(
+    page.getByTestId("task-sidebar").getByTestId("sidebar-group-header").first(),
+  ).toBeVisible({ timeout: 30_000 });
+}
 
 export function groupingValueKey(value: string): string {
   return (

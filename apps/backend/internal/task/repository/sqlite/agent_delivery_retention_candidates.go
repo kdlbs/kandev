@@ -64,12 +64,13 @@ func agentDeliveryRetentionFilteredQuery(sourceFilters []string, args []any, lim
 	return retentionCandidateProofQuery(strings.Replace(agentDeliveryRetentionCandidateSQL, "/* source filters */", filter, 1)), args
 }
 
-const agentDeliveryRetentionOutputTypesSQL = `'message_chunk', 'reasoning', 'tool_call', 'tool_update', 'plan', 'agent_plan', 'shell_output_update'`
+const agentDeliveryRetentionOutputTypesSQL = `'message_chunk', 'reasoning', 'tool_call', 'tool_update', 'plan', 'agent_plan', 'shell_output_update',
+ 'background_work_output'`
 
 const agentDeliveryRetentionControlTypesSQL = `'agent_capabilities', 'session_status', 'available_commands',
  'session_mode', 'session_models', 'session_info', 'context_window',
- 'mcp_attachment', 'turn_started', 'foreground_idle',
- 'copilot_managed_plugins_warning', 'session_notice'`
+ 'mcp_attachment', 'mcp_startup_warning', 'turn_started', 'foreground_idle',
+ 'copilot_managed_plugins_warning', 'session_notice', 'background_work_updated'`
 
 const agentDeliveryRetentionNonterminalTypesSQL = agentDeliveryRetentionOutputTypesSQL + ", " + agentDeliveryRetentionControlTypesSQL
 
@@ -88,6 +89,11 @@ const agentDeliveryRetentionCandidateSQL = `
 				   AND terminal.sequence > COALESCE(c.retired_sequence, 0)
 				   AND terminal.sequence <= i.sequence
 				   AND /* unsettled terminal */) AS first_terminal_sequence,
+				CASE WHEN i.terminal = 0 THEN 1 WHEN (
+					SELECT 1 FROM agent_delivery_inbox terminal
+					WHERE terminal.stream_id = i.stream_id AND terminal.sequence = i.sequence
+					  AND /* settled terminal */
+				) IS NOT NULL THEN 1 ELSE 0 END AS terminal_settled,
 				CASE WHEN i.terminal <> 0 THEN (SELECT settled.fully_settled_at FROM agent_delivery_submissions settled WHERE settled.id = i.submission_id)
 				     ELSE i.projected_at END AS eligible_at,
 				CASE WHEN (
@@ -127,7 +133,7 @@ const agentDeliveryRetentionCandidateSQL = `
 					AND projected_at IS NOT NULL AND eligible_at <= ?
 					AND event_type IN (` + agentDeliveryRetentionNonterminalTypesSQL + `, 'complete', 'error', 'cancelled', 'canceled')
 					AND ((terminal = 0 AND event_type IN (` + agentDeliveryRetentionNonterminalTypesSQL + `))
-						OR (/* settled event */ AND (first_terminal_sequence IS NULL OR sequence < first_terminal_sequence)))
+						OR (/* settled event */ AND terminal_settled = 1 AND (first_terminal_sequence IS NULL OR sequence < first_terminal_sequence)))
 					AND generic_effect_complete = 1 AND has_pending_effect = 0
 					AND has_unknown_effect = 0
 					AND /* session notice projection */
@@ -138,8 +144,7 @@ const agentDeliveryRetentionCandidateSQL = `
 					AND sequence <= projected_sequence
 					AND projected_at IS NOT NULL
 					AND event_type IN (` + agentDeliveryRetentionNonterminalTypesSQL + `, 'complete', 'error', 'cancelled', 'canceled')
-					AND /* settled event */
-					AND (first_terminal_sequence IS NULL OR sequence < first_terminal_sequence)
+					AND /* settled event */ AND terminal_settled = 1
 					AND generic_effect_complete = 1 AND has_pending_effect = 0
 					AND has_unknown_effect = 0
 					AND /* session notice projection */ THEN 1 ELSE 0 END AS can_retire
@@ -160,7 +165,7 @@ const agentDeliveryRetentionCandidateSQL = `
 			budgeted.has_unknown_effect,
 			budgeted.can_prune, budgeted.can_retire, budgeted.cursor_session_id,
 			budgeted.cursor_incarnation_id, budgeted.cursor_harness_generation,
-			budgeted.projected_sequence, budgeted.retired_sequence, budgeted.first_terminal_sequence,
+			budgeted.projected_sequence, budgeted.retired_sequence,
 			CASE WHEN ? AND budgeted.can_prune = 1 AND budgeted.payload_length <= ?
 				AND budgeted.cumulative_payload_bytes <= ? THEN i.payload ELSE NULL END AS candidate_payload,
 			CASE WHEN ? AND budgeted.can_prune = 1 AND budgeted.payload_length <= ?
@@ -188,7 +193,7 @@ func scanAgentDeliveryRetentionCandidate(row retentionCandidateScanner) (agentDe
 		&candidate.event.HashVersion, &candidate.payloadPrunedAt, &candidate.event.PayloadBytes,
 		&candidate.payloadLength, &genericComplete, &pending, &unknownEffect, &canPrune, &canRetire,
 		&cursorSessionID, &cursorIncarnationID, &cursorHarness, &projectedSequence,
-		&retiredSequence, &candidate.firstTerminalSequence, &payload, &payloadLoaded,
+		&retiredSequence, &payload, &payloadLoaded,
 	)
 	if err != nil {
 		return candidate, err

@@ -497,9 +497,9 @@ workflows:
     // Verify the workflow is back with its structure
     const reimportedCard = await page.findWorkflowCard("Roundtrip WF", { waitForName: true });
     await expect(reimportedCard).toBeVisible();
-    await expect(reimportedCard.getByText("Plan")).toBeVisible();
-    await expect(reimportedCard.getByText("Implementation")).toBeVisible();
-    await expect(reimportedCard.getByText("Done")).toBeVisible();
+    await expect(page.stepNodeByName(reimportedCard, "Plan")).toBeVisible();
+    await expect(page.stepNodeByName(reimportedCard, "Implementation")).toBeVisible();
+    await expect(page.stepNodeByName(reimportedCard, "Done")).toBeVisible();
 
     // Verify custom prompt survived via API
     const { workflows } = await apiClient.listWorkflows(seedData.workspaceId);

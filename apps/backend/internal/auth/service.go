@@ -245,10 +245,6 @@ func NewService(ctx context.Context, deps Deps) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	dummy, err := HashPassword("kandev-timing-equalizer")
-	if err != nil {
-		return nil, err
-	}
 	s := &Service{
 		cfg:       deps.Cfg,
 		store:     deps.Store,
@@ -256,7 +252,7 @@ func NewService(ctx context.Context, deps Deps) (*Service, error) {
 		backfills: deps.Backfills,
 		log:       deps.Log,
 		limiter:   newLoginLimiter(loginRateWindow, loginRateAttempts),
-		dummyHash: dummy,
+		dummyHash: dummyPasswordHash,
 	}
 	s.ssoMode.Store(ssoMode)
 	if err := s.refreshMode(ctx); err != nil {

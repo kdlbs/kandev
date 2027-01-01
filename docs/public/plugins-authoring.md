@@ -153,6 +153,12 @@ exactly once; late callbacks from an expired generation are fenced from host sta
 
 ## Package and data layout
 
+URL installs accept downloads up to 100 MiB. Runtime plugin packages can
+contain up to 256 MiB of uncompressed files across all platforms, with a
+200 MiB limit per file. Kandev 0.111.0 limits the total to 200 MiB.
+The shared registry keeps the 200 MiB total for compatibility with older hosts.
+Test the complete archive on the oldest host you support.
+
 ```text
 <id>-<version>.tar.gz
 ├── manifest.yaml                         # required, validated first
@@ -500,7 +506,7 @@ curated React, UI, and app-store surface.
   internal/... packages or call undocumented REST endpoints.
 - state gates Host state; secrets gates RevealSecret and plugin-owned secret
   methods; each api_read resource gates its reader; api_write gates
-  task/message mutations, interaction responses, and linked issue writeback; agent_invoke gates
+  task/message mutations, agent profile model replacement, interaction responses, and linked issue writeback; agent_invoke gates
   utility-agent calls; and capabilities.events controls event delivery.
 - GetConfig and EmitEvent are ungated. GetConfig returns this plugin's own
   config, including cleartext secret fields, so do not log or commit it.
@@ -580,6 +586,52 @@ The existing `Host` interface and `ListState` contract remain unchanged.
 
 `host.storage` belongs to the native plugin frontend contract. An isolated web
 app does not receive that API. Use the canvas state protocol instead.
+
+### Personal plugin cost estimates
+
+A native plugin can record the signed-in user's estimated spend with
+`host.api.fetch("cost-estimates", ...)` when `host.api.supportsCostEstimates` is true.
+Declare `capabilities.user_state: true`, ask the user to opt in and send only accounting
+metadata. Keep prompts, recordings and credentials out of these records.
+
+Use a stable event ID for retries. The host counts each ID once per plugin and user.
+The following example records a minute of transcription for an existing session.
+The amount is an integer in billionths of a US dollar. Use `null` for unknown prices
+and `0` for free usage.
+
+```ts
+if (host.api.supportsCostEstimates && trackingEnabled) {
+  const response = await host.api.fetch("cost-estimates", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      id: eventId,
+      model: "gpt-live-transcribe",
+      durationMs: 60000,
+      nanoUsd: 17000000,
+      taskId,
+      sessionId,
+    }),
+  });
+  if (response.ok) window.dispatchEvent(new Event("kandev:cost-estimates"));
+}
+```
+
+Both `id` and `model` must match `^[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,127}$`. The first write wins for a given user, plugin and event ID.
+
+Omit both task and session IDs before task creation. Once both recording and creation succeed, POST
+`{ "id": "event-id", "attach": true, "taskId": "created-task-id" }` to associate an
+unassigned event with that task once. Identical retries return 204. A missing event returns 404 and a conflicting assignment returns 409. Keep task-only charges out of individual session totals.
+
+GET returns this plugin's daily estimates for the current user, grouped by model.
+Filter by `since` (inclusive UTC date in `YYYY-MM-DD` format), `taskId` or both task and
+session IDs. A reader with `api_read: [session_usage]` can request `scope=session`
+with both IDs to include the user's estimates from other plugins. Check `taskOnly`
+and `unpriced` before summing `nanoUsd`. DELETE clears the user's history for the
+calling plugin. Uninstall removes all estimates from that plugin.
+
+See the [cost estimates API](../plans/plugins/PLUGIN-API.md#personal-plugin-cost-estimates)
+for the result fields and attribution rules.
 
 ## Authoritative contracts
 
@@ -1187,7 +1239,8 @@ subscription vocabulary and wildcard rules are in the
 | Sessions                   | Sessions().List, Sessions().CodeStats                                                                                            | api_read: sessions                                                                                                                                | Typed session and computed code-stat records                                                                                                                                                                                                                                              |
 | Workspaces                 | Workspaces().List                                                                                                                | api_read: workspaces                                                                                                                              | Instance-visible workspaces                                                                                                                                                                                                                                                               |
 | Workflows                  | Workflows().List, Workflows().ListSteps                                                                                          | api_read: workflows                                                                                                                               | List steps by workflow id                                                                                                                                                                                                                                                                 |
-| Agent profiles             | AgentProfiles().List                                                                                                             | api_read: agent_profiles                                                                                                                          | Global agent profiles exposed by the Host data API                                                                                                                                                                                                                                        |
+| Agent profiles             | AgentProfiles().List                                                                                                             | api_read: agent_profiles                                                                                                                          | Global agent profiles with their models, kind and enabled state                                                                                                                                                                                                                                        |
+| Agent profile models       | `pluginsdk.AgentProfileModels(host)`: `Replace`                                                                                  | api_write: agent_profiles                                                                                                                         | Replaces a start or fallback model only while it holds the expected value; see [Replace an agent profile model](#replace-an-agent-profile-model)                                                                                                                                          |
 | Repositories               | Repositories().List                                                                                                              | api_read: repositories                                                                                                                            | List by workspace id                                                                                                                                                                                                                                                                      |
 | Messages                   | Messages().List                                                                                                                  | api_read: messages                                                                                                                                | Historical user/agent content; Kandev system blocks are stripped                                                                                                                                                                                                                          |
 | Message send               | Messages().Send                                                                                                                  | api_write: messages                                                                                                                               | Sends a prompt to a task session and records plugin:<id> author                                                                                                                                                                                                                           |
@@ -2820,7 +2873,7 @@ Plugin-owned operations keep their existing capability rules without that
 context: Host state, config, secrets, events, capability context, plugin-owned
 task trees, managed agent conversations and schedules, managed inputs, executor
 progress and artifacts, declared source-issue writeback, utility agents, and
-profile catalogs. Detached background work that uses only those operations
+profile catalogs and profile model replacement. Detached background work that uses only those operations
 continues to run when collaboration is enabled. Retain the handler context for
 the duration of each conversation-domain call instead of storing one globally.
 
@@ -2838,6 +2891,60 @@ if ok {
 Declare `api_read: ["executor_profiles"]` before using this reader. A host that
 does not implement the extension returns `ok == false`; an implemented reader
 without the capability returns `PermissionDenied` from `List`.
+
+### Replace an agent profile model
+
+Declare `api_write: ["agent_profiles"]` to change the start or fallback model of
+a saved agent profile. Name the model that you expect to find. Kandev saves the
+new model only if the profile still holds the expected one, so a choice that a
+person made in between is never overwritten:
+
+```go
+models, ok := pluginsdk.AgentProfileModels(host)
+if ok {
+	result, err := models.Replace(ctx, pluginsdk.ReplaceProfileModelInput{
+		ProfileID: profile.ID,
+		Field:     pluginsdk.ProfileModelStart,
+		Expected:  profile.Model,
+		Model:     "new-model-id",
+	})
+	// handle result.Outcome, result.CurrentModel, and err
+}
+```
+
+For the fallback model, use `ProfileModelFallback` and expect
+`profile.FallbackModel`. The profile then counts as customized, as after an edit in
+Settings, so Kandev no longer restores the agent's default model and name.
+
+| Outcome | Meaning |
+| --- | --- |
+| `ProfileModelReplaced` | The new model is saved. New sessions use it; existing sessions keep their model. |
+| `ProfileModelUnchanged` | The profile already had the new model. |
+| `ProfileModelConflict` | The profile has another model, returned in `CurrentModel`. Nothing was saved. Treat it as a person's choice. |
+
+Act on the gRPC status code of an error. Its message is a short sentence that you
+can show to a user.
+
+| Code | Reason |
+| --- | --- |
+| `InvalidArgument` | The field is unknown, or a model is empty. |
+| `NotFound` | The profile is missing, deleted or owned by a workspace. |
+| `FailedPrecondition` | The profile is dynamic or uses a custom provider, Copilot Fusion needs its Auto start model, the exact model rule does not allow the change, or it does not offer the model. |
+| `Unavailable` | Kandev cannot check the profile's models now, for example because its agent is signed out, or the profile was saved during the check. Try again later. |
+| `PermissionDenied` | The manifest does not declare `api_write: ["agent_profiles"]`. |
+| `Unimplemented` | The Kandev version is too old. |
+
+Kandev checks the model with the profile's own account and environment, which can
+start the agent once. A model list is reused for up to five minutes. If it lacks
+the model and is at least one minute old, Kandev reads it again before it refuses.
+A model that appeared within the last minute can therefore still be refused with
+`FailedPrecondition`; try again after a minute. Use a timeout of at least one minute, and do not call
+`Replace` in a tight loop. The call works from background work. It affects every
+workspace, because agent profiles belong to the whole instance.
+
+`AgentProfiles().List` returns `Model`, `FallbackModel`, `Kind` (`concrete` or
+`dynamic`), `Enabled` and `RequireExactModel` for each profile. Reading it needs
+`api_read: ["agent_profiles"]`.
 
 Pending agent interactions are an additive, optional Host extension too;
 discover it the same way with `pluginsdk.Interactions(host)`. See "Pending
@@ -3118,6 +3225,8 @@ with a message naming the missing capability; declare what you use.
 `.Update(ctx, UpdateTaskInput{...})`, and `.Move(ctx, MoveTaskInput{...})`;
 `api_write: ["messages"]` enables
 `host.Messages().Send(ctx, taskID, sessionID, text)`;
+`api_write: ["agent_profiles"]` enables
+[model replacement](#replace-an-agent-profile-model) for saved agent profiles;
 `api_write: ["interactions"]` enables the interaction response methods above. A blank
 `sessionID` targets the task's primary session. Send queues behind a running
 session or resumes/starts it when appropriate, returning `queued`, `sent`, or
@@ -3208,6 +3317,13 @@ provides `VerifiedActionContext.LiveUsageSource`. The status is `eligible`,
 Use it for a live estimate for that session. Saved usage and historical import
 still require Usage History. Hosts that lack the field and Hosts with Usage
 History enabled omit it.
+
+`Session.AgentRegistryID` identifies the agent captured at launch (for example,
+`copilot-acp`), independently of the profile UUID, display label and model.
+Eligible `UsageCollectionTargetV1` records expose the same ID when the original
+session snapshot is available. It can be empty on older hosts or after deletion.
+Treat external session IDs as opaque: some clients use case-sensitive IDs rather
+than UUIDs. Use the host's source handle for ownership claims.
 
 The host gives each action 15 seconds and cancels its RPC when the browser
 abandons the request. Pass the `AbortSignal` supplied to your UI calls, and in
@@ -3997,6 +4113,25 @@ On phones, task chat and active Quick Chat show `chat-input-actions` in
 **More actions**. Closing the sheet keeps the action mounted for that session.
 Task creation and new session dialogs keep their own toolbar actions.
 
+Newer hosts also expose optional draft commands on every composer. Check for
+each method before calling it.
+
+| Method | Effect | Results |
+| --- | --- | --- |
+| `insertLineBreak()` | Inserts one newline at the caret. | `inserted`, `unavailable` |
+| `clear()` | Empties the draft text. Attachments stay. | `cleared`, `nothing`, `unavailable` |
+| `undo()` | Reverts your latest insert, line break or clear. Call it again for earlier changes. | `undone`, `nothing`, `unavailable` |
+
+`undo()` returns `nothing` if the user edited the draft after your change, so it
+never overwrites their work. Sending the draft clears the undo history. You can
+call several commands in one callback:
+
+```js
+composer.insertText("First line");
+composer.insertLineBreak?.();
+composer.insertText("Second line");
+```
+
 On a host that supports interruption, a mounted task or Quick Chat composer also
 exposes optional `composer.interrupt(signal)`. Check for the method before calling
 it. Kandev checks session-control permission and stops the observed active turn
@@ -4171,15 +4306,42 @@ change, such as Voice Mode's enable switch and dictation language. Register
 status. Both render inline on **Settings > Plugins > `<plugin>`**; personal
 settings appear first, followed by shortcuts, then installation settings.
 
+For administrators, the optional `installationForm` lets you place the host's
+schema editor beside related preferences. Attach `installationForm.ref` to
+one empty div inside your personal settings component. Keep the installation
+scope visible. Kandev owns the fields, secret masking and Save action. Use
+`dirty` to defer connection tests until the user saves and `savedRevision`
+to refresh after a successful save. Older hosts and pages without a mounted
+target keep the separate installation section.
+
+Use the optional `shortcutEditor` to place Kandev's shortcut recorder beside the
+option it belongs to. Attach the returned `ref` to an empty div and render your
+own label. Kandev keeps the recorder, conflict warnings and Save action.
+Bindings you do not place stay in the separate shortcuts card:
+
+```js
+const editor = slotProps.shortcutEditor?.("toggle-dictation");
+return editor ? jsx("div", { ref: editor.ref }) : null;
+```
+
 ```ts
 type PluginPersonalSettingsSlotProps = {
   pluginId: string; // the plugin whose settings page is being viewed (always yours)
   status: "registered" | "active" | "error" | "disabled" | "uninstalled";
   isAdministrator: boolean;
+  installationForm?: {
+    ref: (node: HTMLDivElement | null) => void;
+    dirty: boolean;
+    savedRevision: number;
+  };
   // Scoped to ui.keybindings: returns null for an undeclared binding.
   shortcutLink(bindingId: string): {
     href: string;
     onClick(event: PluginShortcutLinkEvent): void;
+  } | null;
+  // Returns null for an undeclared binding. The ref is stable per binding.
+  shortcutEditor?(bindingId: string): {
+    ref: (node: HTMLDivElement | null) => void;
   } | null;
 };
 

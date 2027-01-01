@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"strconv"
 	"strings"
 
 	taskmodels "github.com/kandev/kandev/internal/task/models"
@@ -13,10 +14,12 @@ import (
 )
 
 const (
-	LegacyExportVersion         = 1
-	ExportVersion               = 2
-	ProfileOptionsExportVersion = 3
-	ExportType                  = "kandev_workflow"
+	LegacyExportVersion               = 1
+	ExportVersion                     = 2
+	ProfileOptionsExportVersion       = 3
+	CompletionConditionsExportVersion = 4
+	EarlyStopExportVersion            = 6
+	ExportType                        = "kandev_workflow"
 )
 
 // WorkflowExport is the portable format for sharing workflows.
@@ -152,11 +155,17 @@ type StepPortable struct {
 	AutoAdvanceRequiresSignal    bool                                         `json:"auto_advance_requires_signal" yaml:"auto_advance_requires_signal"`
 	CancelTriggersTurnComplete   bool                                         `json:"cancel_triggers_turn_complete" yaml:"cancel_triggers_turn_complete"`
 	CompleteTaskOnEnter          bool                                         `json:"complete_task_on_enter" yaml:"complete_task_on_enter"`
+	CompletionConditions         *CompletionConditions                        `json:"completion_conditions,omitempty" yaml:"completion_conditions,omitempty"`
+	EarlyStop                    *EarlyStopPolicy                             `json:"early_stop,omitempty" yaml:"early_stop,omitempty"`
 	WIPLimit                     int                                          `json:"wip_limit,omitempty" yaml:"wip_limit,omitempty"`
 	PullFromStepPosition         *int                                         `json:"pull_from_step_position,omitempty" yaml:"pull_from_step_position,omitempty"`
 	StageType                    StageType                                    `json:"stage_type,omitempty" yaml:"stage_type,omitempty"`
 	completionTaskOnEnterDecoded bool                                         `json:"-" yaml:"-"`
 	completionTaskOnEnterPresent bool                                         `json:"-" yaml:"-"`
+	completionConditionsDecoded  bool                                         `json:"-" yaml:"-"`
+	completionConditionsPresent  bool                                         `json:"-" yaml:"-"`
+	earlyStopDecoded             bool                                         `json:"-" yaml:"-"`
+	earlyStopPresent             bool                                         `json:"-" yaml:"-"`
 	SessionTarget                *WorkflowSessionTargetPortable               `json:"session_target,omitempty" yaml:"session_target,omitempty"`
 }
 
@@ -181,7 +190,17 @@ func (s *StepPortable) UnmarshalJSON(data []byte) error {
 	}
 	*s = StepPortable(decoded)
 	_, s.completionTaskOnEnterPresent = fields["complete_task_on_enter"]
+	for field := range fields {
+		if strings.EqualFold(field, "completion_conditions") {
+			s.completionConditionsPresent = true
+		}
+		if strings.EqualFold(field, "early_stop") {
+			s.earlyStopPresent = true
+		}
+	}
 	s.completionTaskOnEnterDecoded = true
+	s.completionConditionsDecoded = true
+	s.earlyStopDecoded = true
 	return nil
 }
 
@@ -217,7 +236,31 @@ func (s *StepPortable) UnmarshalYAML(node *yaml.Node) error {
 	}
 	s.completionTaskOnEnterPresent = present
 	s.completionTaskOnEnterDecoded = true
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == "completion_conditions" {
+			s.completionConditionsPresent = true
+		}
+		if node.Content[i].Value == "early_stop" {
+			s.earlyStopPresent = true
+		}
+	}
+	s.completionConditionsDecoded = true
+	s.earlyStopDecoded = true
 	return nil
+}
+
+func (s StepPortable) CompletionConditionsIsExplicit() bool {
+	if !s.completionConditionsDecoded {
+		return s.CompletionConditions != nil
+	}
+	return s.completionConditionsPresent
+}
+
+func (s StepPortable) EarlyStopIsExplicit() bool {
+	if !s.earlyStopDecoded {
+		return s.EarlyStop != nil
+	}
+	return s.earlyStopPresent
 }
 
 func (s StepPortable) completionTaskOnEnterIsExplicit() bool {
@@ -256,12 +299,21 @@ func BuildWorkflowExportWithError(workflows []*taskmodels.Workflow, stepsByWorkf
 			if version < ExportVersion && step != nil && (step.SessionTarget != nil || step.CompleteTaskOnEnter) {
 				version = ExportVersion
 			}
+			if step != nil && step.CompletionConditions != nil {
+				version = max(version, CompletionConditionsExportVersion)
+			}
+			if step != nil && step.EarlyStop != nil {
+				version = max(version, EarlyStopExportVersion)
+			}
+			if step != nil && step.HasOnEnterAction(OnEnterSelectAgentProfile) {
+				version = AgentRulesExportVersion
+			}
 		}
 		workflow, err := buildWorkflowPortable(wf, steps, resolveProfile)
 		if err != nil {
 			return nil, err
 		}
-		if workflowHasProfiles(&workflow) {
+		if workflowHasProfiles(&workflow) && version < ProfileOptionsExportVersion {
 			version = ProfileOptionsExportVersion
 		}
 		portable = append(portable, workflow)
@@ -329,8 +381,13 @@ func buildWorkflowPortable(wf *taskmodels.Workflow, steps []*WorkflowStep, resol
 			AutoAdvanceRequiresSignal:   s.AutoAdvanceRequiresSignal,
 			CancelTriggersTurnComplete:  s.CancelTriggersTurnComplete,
 			CompleteTaskOnEnter:         s.CompleteTaskOnEnter,
+			CompletionConditions:        CloneCompletionConditions(s.CompletionConditions),
+			EarlyStop:                   CloneEarlyStopPolicy(s.EarlyStop),
 			WIPLimit:                    s.WIPLimit,
 			StageType:                   s.StageType,
+		}
+		if err := exportAgentRules(sp.Events, resolveProfile); err != nil {
+			return WorkflowPortable{}, fmt.Errorf("workflow %q step %q: %w", wf.Name, s.Name, err)
 		}
 		if pos, ok := idToPos[s.PullFromStepID]; ok {
 			sp.PullFromStepPosition = &pos
@@ -373,8 +430,8 @@ func buildPortableSessionTarget(target *WorkflowSessionTarget, idToPos map[strin
 
 // Validate checks that the export data is well-formed.
 func (e *WorkflowExport) Validate() error {
-	if e.Version != LegacyExportVersion && e.Version != ExportVersion && e.Version != ProfileOptionsExportVersion {
-		return fmt.Errorf("unsupported export version: %d (expected 1, 2 or 3)", e.Version)
+	if e.Version < LegacyExportVersion || e.Version > EarlyStopExportVersion {
+		return fmt.Errorf("unsupported export version: %d (expected 1, 2, 3, 4, 5 or 6)", e.Version)
 	}
 	if e.Type != ExportType {
 		return fmt.Errorf("unsupported export type: %q (expected %q)", e.Type, ExportType)
@@ -392,8 +449,14 @@ func (e *WorkflowExport) Validate() error {
 		if err := validatePortableProfile(wf.AgentProfile, e.Version); err != nil {
 			return fmt.Errorf("workflow %d agent profile: %w", i, err)
 		}
-		positions := make(map[int]bool, len(wf.Steps))
+		stepIDsByPosition := make(map[int]string, len(wf.Steps))
 		for j, step := range wf.Steps {
+			if e.Version < EarlyStopExportVersion && (step.EarlyStop != nil || step.EarlyStopIsExplicit()) {
+				return fmt.Errorf("workflow %d step %d: early_stop requires export version %d", i, j, EarlyStopExportVersion)
+			}
+			if e.Version < CompletionConditionsExportVersion && (step.CompletionConditions != nil || step.CompletionConditionsIsExplicit()) {
+				return fmt.Errorf("workflow %d step %d: completion_conditions requires export version %d", i, j, CompletionConditionsExportVersion)
+			}
 			if step.StageType != "" && !step.StageType.IsValid() {
 				return fmt.Errorf("workflow %d step %d: unsupported stage type %q", i, j, step.StageType)
 			}
@@ -401,6 +464,11 @@ func (e *WorkflowExport) Validate() error {
 				return fmt.Errorf("workflow %d step %d agent profile: %w", i, j, err)
 			}
 			for _, action := range step.Events.OnEnter {
+				if action.Type == OnEnterSelectAgentProfile {
+					if err := validatePortableAgentRules(action, e.Version); err != nil {
+						return fmt.Errorf("workflow %d step %d: %w", i, j, err)
+					}
+				}
 				if action.Type != OnEnterRunCodeReview {
 					continue
 				}
@@ -419,10 +487,10 @@ func (e *WorkflowExport) Validate() error {
 			if step.Name == "" {
 				return fmt.Errorf("workflow %d step %d: name is required", i, j)
 			}
-			if positions[step.Position] {
+			if _, exists := stepIDsByPosition[step.Position]; exists {
 				return fmt.Errorf("workflow %d: duplicate step position %d", i, step.Position)
 			}
-			positions[step.Position] = true
+			stepIDsByPosition[step.Position] = strconv.Itoa(step.Position)
 			if e.Version >= ExportVersion && !step.completionTaskOnEnterIsExplicit() {
 				return fmt.Errorf("workflow %d step %d: complete_task_on_enter must be explicitly set", i, j)
 			}
@@ -433,16 +501,31 @@ func (e *WorkflowExport) Validate() error {
 				return fmt.Errorf("workflow %d step %d: wip_limit must be non-negative", i, j)
 			}
 		}
+		if err := validateStepPositionRefs(wf.Steps, stepIDsByPosition); err != nil {
+			return fmt.Errorf("workflow %d: %w", i, err)
+		}
 		for j, step := range wf.Steps {
-			if err := validatePortableSessionTarget(e.Version, step, positions); err != nil {
+			if step.EarlyStop != nil {
+				if err := step.EarlyStop.Validate(); err != nil {
+					return fmt.Errorf("workflow %d step %d: invalid early_stop: %w", i, j, err)
+				}
+				stepModel := &WorkflowStep{
+					Events:                    ConvertPositionToStepID(step.Events, stepIDsByPosition),
+					AutoAdvanceRequiresSignal: step.AutoAdvanceRequiresSignal,
+					CompleteTaskOnEnter:       step.CompleteTaskOnEnter,
+				}
+				if !stepModel.AutoAdvanceRequiresSignal || !stepModel.AdvancesOnTurnComplete() || stepModel.CompleteTaskOnEnter {
+					return fmt.Errorf("workflow %d step %d: early_stop requires a signal-gated step that advances on turn completion and does not complete on entry", i, j)
+				}
+			}
+			if err := validatePortableStepCompletionConditions(step, stepIDsByPosition); err != nil {
+				return fmt.Errorf("workflow %d step %d: invalid completion_conditions: %w", i, j, err)
+			}
+			if err := validatePortableSessionTarget(e.Version, step, stepIDsByPosition); err != nil {
 				return fmt.Errorf("workflow %d step %d: %w", i, j, err)
 			}
 		}
-		// Validate that move_to_step references point to valid positions.
-		if err := validateStepPositionRefs(wf.Steps, positions); err != nil {
-			return fmt.Errorf("workflow %d: %w", i, err)
-		}
-		if err := validatePullSourceRefs(wf.Steps, positions); err != nil {
+		if err := validatePullSourceRefs(wf.Steps, stepIDsByPosition); err != nil {
 			return fmt.Errorf("workflow %d: %w", i, err)
 		}
 		if err := validatePortableSessionTargets(wf.Steps); err != nil {
@@ -452,7 +535,20 @@ func (e *WorkflowExport) Validate() error {
 	return nil
 }
 
-func validatePortableSessionTarget(version int, step StepPortable, validPositions map[int]bool) error {
+func validatePortableStepCompletionConditions(step StepPortable, stepIDsByPosition map[int]string) error {
+	if step.CompletionConditions == nil {
+		return nil
+	}
+	// Positions supply temporary IDs so eligibility can detect self-targets.
+	return validateWorkflowStepCompletionConditions(&WorkflowStep{
+		ID:                   stepIDsByPosition[step.Position],
+		CompletionConditions: step.CompletionConditions,
+		CompleteTaskOnEnter:  step.CompleteTaskOnEnter,
+		Events:               ConvertPositionToStepID(step.Events, stepIDsByPosition),
+	})
+}
+
+func validatePortableSessionTarget(version int, step StepPortable, stepIDsByPosition map[int]string) error {
 	if step.SessionTarget == nil {
 		return nil
 	}
@@ -469,7 +565,7 @@ func validatePortableSessionTarget(version int, step StepPortable, validPosition
 			return fmt.Errorf("step session target requires step_position")
 		}
 		position := *step.SessionTarget.StepPosition
-		if !validPositions[position] {
+		if _, exists := stepIDsByPosition[position]; !exists {
 			return fmt.Errorf("session target step_position %d does not match any step", position)
 		}
 		if position >= step.Position {
@@ -496,9 +592,9 @@ func validatePortableSessionTargets(steps []StepPortable) error {
 		if step.SessionTarget.StepPosition == nil {
 			return fmt.Errorf("step %q session target requires step_position", step.Name)
 		}
-		target := byPosition[*step.SessionTarget.StepPosition]
-		if target.AgentProfile == nil || target.SessionTarget != nil {
-			return fmt.Errorf("step %q session target must reference a direct-profile step", step.Name)
+		target, ok := byPosition[*step.SessionTarget.StepPosition]
+		if !ok || target.SessionTarget != nil {
+			return fmt.Errorf("step %q session target must reference a step that starts its own conversation", step.Name)
 		}
 	}
 	return nil
@@ -535,7 +631,7 @@ func (e *WorkflowExport) NormalizeCompletionPolicy() error {
 	return nil
 }
 
-func validatePullSourceRefs(steps []StepPortable, validPositions map[int]bool) error {
+func validatePullSourceRefs(steps []StepPortable, stepIDsByPosition map[int]string) error {
 	pullSources := make(map[int]int, len(steps))
 	for _, step := range steps {
 		if step.PullFromStepPosition == nil {
@@ -545,7 +641,7 @@ func validatePullSourceRefs(steps []StepPortable, validPositions map[int]bool) e
 		if pos == step.Position {
 			return fmt.Errorf("step %q: pull_from_step_position cannot reference itself", step.Name)
 		}
-		if !validPositions[pos] {
+		if _, exists := stepIDsByPosition[pos]; !exists {
 			return fmt.Errorf("step %q: pull_from_step_position %d does not match any step", step.Name, pos)
 		}
 		pullSources[step.Position] = pos
@@ -602,7 +698,7 @@ func (s StepPortable) PullFromStepID(posToID map[int]string) string {
 // an import would "succeed" with an inert action. See issue #1183. This mirrors
 // the embedded-YAML loader's allow-list check.
 func validateOnEnterActions(step StepPortable) error {
-	if err := ValidateStepEventsWithRouting(step.Events, step.AgentProfile != nil, step.SessionTarget != nil); err != nil {
+	if err := validateStepEventsWithRouting(step.Events, step.AgentProfile != nil, step.SessionTarget != nil, true); err != nil {
 		return fmt.Errorf("step %q on_enter: %w", step.Name, err)
 	}
 	return nil
@@ -620,23 +716,23 @@ func (s StepPortable) WorkflowSessionTarget(posToID map[int]string) *WorkflowSes
 	return target
 }
 
-func validateStepPositionRefs(steps []StepPortable, validPositions map[int]bool) error {
+func validateStepPositionRefs(steps []StepPortable, stepIDsByPosition map[int]string) error {
 	for _, step := range steps {
 		for _, a := range step.Events.OnTurnStart {
 			if a.Type == OnTurnStartMoveToStep {
-				if err := checkPositionRef(a.Config, validPositions); err != nil {
+				if err := checkPositionRef(a.Config, stepIDsByPosition); err != nil {
 					return fmt.Errorf("step %q on_turn_start: %w", step.Name, err)
 				}
 			}
 		}
 		for _, a := range step.Events.OnTurnComplete {
 			if a.Type == OnTurnCompleteMoveToStep {
-				if err := checkPositionRef(a.Config, validPositions); err != nil {
+				if err := checkPositionRef(a.Config, stepIDsByPosition); err != nil {
 					return fmt.Errorf("step %q on_turn_complete: %w", step.Name, err)
 				}
 			}
 		}
-		if err := validateGenericStepPositionRefs(step, validPositions); err != nil {
+		if err := validateGenericStepPositionRefs(step, stepIDsByPosition); err != nil {
 			return err
 		}
 	}
@@ -645,7 +741,7 @@ func validateStepPositionRefs(steps []StepPortable, validPositions map[int]bool)
 
 // validateGenericStepPositionRefs checks move_to_step position refs across
 // every GenericAction trigger.
-func validateGenericStepPositionRefs(step StepPortable, validPositions map[int]bool) error {
+func validateGenericStepPositionRefs(step StepPortable, stepIDsByPosition map[int]string) error {
 	triggers := map[string][]GenericAction{
 		"on_comment":            step.Events.OnComment,
 		"on_blocker_resolved":   step.Events.OnBlockerResolved,
@@ -660,7 +756,7 @@ func validateGenericStepPositionRefs(step StepPortable, validPositions map[int]b
 	for _, trigger := range genericTriggerOrder {
 		for _, a := range triggers[trigger] {
 			if a.Type == GenericActionMoveToStep {
-				if err := checkPositionRef(a.Config, validPositions); err != nil {
+				if err := checkPositionRef(a.Config, stepIDsByPosition); err != nil {
 					return fmt.Errorf("step %q %s: %w", step.Name, trigger, err)
 				}
 			}
@@ -677,7 +773,7 @@ var genericTriggerOrder = []string{
 	"on_pr_merged", "on_pr_closed",
 }
 
-func checkPositionRef(config map[string]any, validPositions map[int]bool) error {
+func checkPositionRef(config map[string]any, stepIDsByPosition map[int]string) error {
 	if config == nil {
 		return fmt.Errorf("move_to_step action missing config")
 	}
@@ -689,7 +785,7 @@ func checkPositionRef(config map[string]any, validPositions map[int]bool) error 
 	if !ok {
 		return fmt.Errorf("step_position has unexpected type %T", pos)
 	}
-	if !validPositions[posInt] {
+	if _, exists := stepIDsByPosition[posInt]; !exists {
 		return fmt.Errorf("step_position %d does not match any step", posInt)
 	}
 	return nil

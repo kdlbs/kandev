@@ -30,11 +30,15 @@ is true:
    current work order. The user now explicitly asks to implement them.
 2. The request references existing reviewed specifications, a plan, and the
    current work order.
-3. The user explicitly says to skip specification, plan, and work-order
+3. The assigned workflow step prompt explicitly states that the user approved
+   this task's existing design package, and the package and current work order
+   exist.
+4. The user explicitly says to skip specification, plan, and work-order
    creation.
 
-Workflow envelopes, phase labels, TDD lists, and generic implementation prompts
-do not satisfy this gate.
+Workflow envelopes, phase labels, model names, plan status, TDD lists,
+verification commands, and generic implementation prompts do not satisfy this
+gate on their own.
 
 If no condition is true, create or update the design package. Record any partial
 implementation as continuation context. Stop at the design-package handoff.
@@ -105,9 +109,9 @@ Each work order must contain:
 Work orders do not name a worker role or model tier. Waves can identify
 parallel-safe candidates. They do not authorize subagents.
 
-For rendered UI changes, include ASCII previews in the plan and relevant UI
+For rendered UI changes, include image mocks in the plan and relevant UI
 work orders through `/plan`. Follow the shared contract in
-`docs/specs/guide/plans-and-work-orders.md#ascii-ui-previews`.
+`docs/specs/guide/ui-mocks.md`.
 
 ## Design-package handoff
 
@@ -118,8 +122,8 @@ Before implementation, report:
 - The plan and work-order paths.
 - Dependency order and exact verification commands.
 - Open risks and exclusions.
-- For UI changes, a compact inline ASCII preview of the proposed UI, with a
-  distinct phone view when composition differs, plus links to the full previews.
+- For UI changes, the rendered mock images, with before and after for existing
+  UI and a distinct phone view when composition differs.
 
 Then end the turn. Do not ask the user to approve the package or switch models.
 The user reviews the files and sends a later implementation request.
@@ -178,7 +182,7 @@ If independent review is configured, wait for the reviewer's verdict
 before delivery. A completed plan alone cannot pass Review.
 
 When a required check is blocked, keep its order in progress, record observed
-proof and a Resume checkpoint, recompute `plan.py next <package> --json` for
+proof and a Resume checkpoint, recompute `plan.py next docs/plans/<initiative> --json` for
 the whole authorized scope, and continue every safe independent ready order
 without prompting. Do not select blocked work again. If diagnostics identify
 an unnecessary start dependency, ask the original planner through an

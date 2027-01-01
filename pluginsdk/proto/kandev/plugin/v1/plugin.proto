@@ -274,6 +274,10 @@ service Host {
   rpc ListWorkflowSteps(ListWorkflowStepsRequest) returns (ListWorkflowStepsResponse);
   rpc ListWorkflowTransitionGroups(ListWorkflowTransitionGroupsRequest) returns (ListWorkflowTransitionGroupsResponse);
   rpc ListAgentProfiles(ListAgentProfilesRequest) returns (ListAgentProfilesResponse);
+  // Conditional write — capability api_write:agent_profiles. Replaces one model
+  // field of an instance-wide profile only while it holds expected_model and
+  // the profile itself offers the new model.
+  rpc ReplaceAgentProfileModel(ReplaceAgentProfileModelRequest) returns (ReplaceAgentProfileModelResponse);
   rpc ListExecutorProfiles(ListExecutorProfilesRequest) returns (ListExecutorProfilesResponse);
   // Operation-bound callbacks available only to executor-provider plugins.
   rpc CheckpointExecutorResource(CheckpointExecutorResourceRequest) returns (CheckpointExecutorResourceResponse);
@@ -305,6 +309,8 @@ service Host {
   rpc SealUsageOwnershipGenerationV1(SealUsageOwnershipGenerationV1Request) returns (SealUsageOwnershipGenerationV1Response);
   rpc GetUsageOwnershipGenerationReceiptV1(GetUsageOwnershipGenerationReceiptV1Request) returns (GetUsageOwnershipGenerationReceiptV1Response);
   rpc AbortUsageOwnershipGenerationV1(AbortUsageOwnershipGenerationV1Request) returns (AbortUsageOwnershipGenerationV1Response);
+  // Optional capability negotiation; older Hosts return Unimplemented.
+  rpc GetUsageOwnershipCapabilitiesV1(GetUsageOwnershipCapabilitiesV1Request) returns (GetUsageOwnershipCapabilitiesV1Response);
 
   // Conversation content — capability api_read:messages. Historical
   // user/agent message content for a session or task, filterable by a time
@@ -2119,6 +2125,12 @@ message AgentProfile {
   string name = 4;
   string model = 5;
   string mode = 6;
+  // Model that a session switches to when the start model is unavailable.
+  string fallback_model = 7;
+  // "concrete" or "dynamic". A dynamic profile has no model of its own.
+  string kind = 8;
+  bool enabled = 9;
+  bool require_exact_model = 10;
 }
 message ListAgentProfilesRequest {
   Page page = 1;
@@ -2126,6 +2138,19 @@ message ListAgentProfilesRequest {
 message ListAgentProfilesResponse {
   repeated AgentProfile profiles = 1;
   PageInfo page_info = 2;
+}
+message ReplaceAgentProfileModelRequest {
+  string profile_id = 1;
+  // "start" or "fallback".
+  string field = 2;
+  string expected_model = 3;
+  string model = 4;
+}
+message ReplaceAgentProfileModelResponse {
+  // "replaced", "unchanged" or "conflict".
+  string outcome = 1;
+  // The saved value after the call.
+  string current_model = 2;
 }
 
 message ExecutorProfile {
@@ -2392,6 +2417,7 @@ message Session {
   optional string ended_at = 9;
   string agent_profile_name = 10; // profile name from the snapshot at run time
   string updated_at = 11;          // canonical session change timestamp
+  string agent_registry_id = 12;   // agent_name captured at launch, not the profile UUID
 }
 message SessionFilter {
   repeated string task_ids = 1;
@@ -2658,6 +2684,8 @@ message UsageCollectionTargetV1 {
   string source_scope_status = 11; // eligible | mixed | unknown; only eligible permits aggregate collection
   bytes ownership_source_handle = 12; // Host-issued opaque HMAC; may be present when source IDs are redacted
   UsageOwnershipPriorSourceV1 prior_ownership_source = 13; // Prior committed source metadata; contains no external identifier
+  string agent_registry_id = 14; // launch-time agent identity for eligible sources
+  UsageAgentReportedUsageV1 agent_reported_usage = 15; // read-only complete agent report; absent on older Hosts
 }
 
 message ListUsageCollectionTargetsV1Request {
@@ -2703,6 +2731,13 @@ enum UsageOwnershipCostSourceV1 {
   USAGE_OWNERSHIP_COST_SOURCE_ESTIMATED = 3;
 }
 
+message UsageAgentReportedUsageV1 {
+  bool reported = 1; // true only when every finished turn has positive tokens and reported cost
+  UsageTokenAmountsV1 tokens = 2;
+  int64 cost_subcents = 3; // 1/10,000 USD
+  string currency = 4;
+}
+
 message BeginUsageOwnershipGenerationV1Request {
   uint32 schema_version = 1;
   string workspace_id = 2;
@@ -2710,6 +2745,7 @@ message BeginUsageOwnershipGenerationV1Request {
   int64 target_snapshot_upper_bound = 4;
   string request_id = 5; // client-generated stable retry identity for a lost Begin acknowledgement
   bool reconstruct_legacy_observations = 6; // true only for an explicit historical import reconstruction
+  bool delta_generation = 7; // staged manifest names only changed sources; existing ranks stay fixed
 }
 
 message BeginUsageOwnershipGenerationV1Response {
@@ -2784,6 +2820,8 @@ message UsageOwnershipClaimV1 {
   UsageOwnershipCostV1 cost = 12;
   optional string service_tier = 13;
   string source_timezone = 14; // IANA timezone for source_day; empty only when undated
+  optional string first_occurrence_at = 15; // RFC3339Nano earliest message time; only when Host advertises support
+  optional string last_occurrence_at = 16; // RFC3339Nano latest message time; full range for merged claims
 }
 
 message StageUsageOwnershipClaimsV1Request {
@@ -2850,6 +2888,16 @@ message AbortUsageOwnershipGenerationV1Request {
 message AbortUsageOwnershipGenerationV1Response {
   string status = 1; // aborted | already_aborted | sealed | committed | unsupported_version | not_found
   uint32 supported_schema_version = 2;
+}
+
+message GetUsageOwnershipCapabilitiesV1Request {
+  uint32 schema_version = 1;
+}
+
+message GetUsageOwnershipCapabilitiesV1Response {
+  uint32 supported_schema_version = 1;
+  bool delta_generations = 2;
+  bool claim_occurrence_times = 3;
 }
 
 // ── Messages (conversation content) ──────────────────────────────────────────
@@ -3526,6 +3574,8 @@ message LiveUsageSource {
   string status = 1;
   // Supplied only for an eligible source.
   string transcript_id = 2;
+  // Read-only complete agent report; absent on older Hosts.
+  UsageAgentReportedUsageV1 agent_reported_usage = 3;
 }
 
 // Private verified-claims exchange (auth_contract = 2). Requests carry only

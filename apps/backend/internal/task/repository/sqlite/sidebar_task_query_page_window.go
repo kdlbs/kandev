@@ -99,20 +99,27 @@ func sidebarSelectedTreeCTEs(query models.SidebarTaskViewQuery, page sidebarPage
 	)`
 }
 
-func sidebarPageResultCTEs(group string) string {
+func sidebarPageResultCTEs(driver, group string) string {
 	groupStarts := `SELECT group_order, MIN(order_path) AS first_order_path FROM root_windows GROUP BY group_order`
 	if group == sidebarGroupNone {
 		groupStarts = `SELECT 1 AS group_order, MIN(order_path) AS first_order_path FROM root_windows`
 	}
 	return `, page_group_starts AS (` + groupStarts + `
-	), page_subtask_walk(ancestor_id, descendant_id) AS (
+	), page_subtask_walk(ancestor_id, descendant_id) AS MATERIALIZED (
 		SELECT DISTINCT page.id, page.id FROM page_window page
 		UNION ALL
 		SELECT walk.ancestor_id, child.id FROM page_subtask_walk walk
 		JOIN filtered child ON child.parent_id = walk.descendant_id
 		LEFT JOIN cycle_roots cycle_root ON cycle_root.root_key = child.id
 		WHERE cycle_root.root_key IS NULL
+	), page_running_flags AS MATERIALIZED (
+		SELECT walked.id, ` + sidebarRunningFlagExpression(driver, "subtask_summary", "walked.id") + ` AS is_running
+		FROM (SELECT DISTINCT descendant_id AS id FROM page_subtask_walk) walked
+		LEFT JOIN task_status_summaries subtask_summary ON subtask_summary.task_id = walked.id
 	), page_subtask_counts AS (
-		SELECT ancestor_id, COUNT(*) - 1 AS subtask_count FROM page_subtask_walk GROUP BY ancestor_id
+		SELECT walk.ancestor_id, COUNT(*) - 1 AS subtask_count,
+			SUM(CASE WHEN walk.descendant_id <> walk.ancestor_id THEN flags.is_running ELSE 0 END) AS running_subtask_count
+		FROM page_subtask_walk walk JOIN page_running_flags flags ON flags.id = walk.descendant_id
+		GROUP BY walk.ancestor_id
 	)`
 }

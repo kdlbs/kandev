@@ -46,6 +46,7 @@ type Candidate struct {
 	KeywordAccountID      string
 	ModelID               string
 	ID                    string
+	ProviderID            string
 	Enabled               bool
 	BindingKey            string
 	Rules                 map[string]Action

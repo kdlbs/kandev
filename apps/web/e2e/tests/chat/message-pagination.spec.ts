@@ -40,9 +40,7 @@ test.describe("@chat message pagination", () => {
   }) => {
     test.setTimeout(180_000);
     // @covers AC-UI-TASK-PROMPT-TRANSCRIPT-VISIBILITY-001.14
-    // Reproduce the restored-panel race deterministically: the browser keeps
-    // the hidden chat mounted but does not deliver a fresh sentinel entry when
-    // its geometry later becomes visible.
+    // Restoring the inactive tab must work without a fresh sentinel entry.
     await suppressChatPaginationIntersections(testPage);
     const { taskId, primarySessionId, targetSessionId } = await seedRestoredInactiveSessionHistory(
       apiClient,
@@ -62,14 +60,17 @@ test.describe("@chat message pagination", () => {
     await session.waitForLoad();
     await expect(session.sessionTabBySessionId(primarySessionId)).toBeVisible();
     await expect(session.sessionTabBySessionId(targetSessionId)).toBeVisible();
+    await expect(session.activeChat()).toHaveAttribute("data-session-id", primarySessionId);
+    await session.sessionTabBySessionId(targetSessionId).click();
     const restoredChat = testPage
       .locator('[data-testid="session-chat"]')
       .filter({ hasText: RESTORED_SESSION_TAIL_MARKER });
     await expect(restoredChat).toBeAttached();
     olderRequests.length = 0;
 
-    await session.sessionTabBySessionId(targetSessionId).click();
     const chat = session.activeChat();
+    await expect(chat).toHaveAttribute("data-session-id", targetSessionId);
+    await expect(chat).toContainText(RESTORED_SESSION_TAIL_MARKER);
     const list = chat.locator(".chat-message-list");
     await list.evaluate((element) => {
       element.scrollTop = 0;
@@ -110,7 +111,7 @@ test.describe("@chat message pagination", () => {
     const chat = session.activeChat();
 
     await expect(chat.getByText(TASK_DESCRIPTION_MARKER, { exact: true })).toHaveCount(0);
-    await expect(chat.getByText(EAGER_HISTORY_PROMPT_MARKER, { exact: true })).toHaveCount(0);
+    await expect(chat.getByText(EAGER_HISTORY_PROMPT_MARKER, { exact: true })).toHaveCount(1);
     expect(olderRequests).toHaveLength(0);
 
     const list = chat.locator(".chat-message-list");
@@ -120,7 +121,7 @@ test.describe("@chat message pagination", () => {
     });
   });
 
-  test("continues through more than twenty older pages in one upward reach", async ({
+  test("crosses over twenty raw pages in one projected upward read", async ({
     testPage,
     apiClient,
     seedData,
@@ -154,7 +155,8 @@ test.describe("@chat message pagination", () => {
         intervals: [100],
         message: "Long history reaches the deep stored prompt",
       })
-      .toBeGreaterThan(20);
+      .toBe(1);
+    expect(new URL(olderRequests[0]).searchParams.get("projection")).toBe("timeline_v1");
     await expect(chat.getByText(DEEP_PROMPT_MARKER, { exact: true })).toBeVisible({
       timeout: 30_000,
     });
@@ -339,7 +341,8 @@ test.describe("@chat message pagination", () => {
 
     const afterLoadTop = await readStandaloneMessageTop(list, RECENT_AGENT_MARKER);
     expect(Math.abs(afterLoadTop - edge.rowTop)).toBeLessThanOrEqual(8);
-    expect(olderRequests.length).toBeGreaterThan(1);
+    expect(olderRequests).toHaveLength(1);
+    expect(new URL(olderRequests[0]).searchParams.get("projection")).toBe("timeline_v1");
 
     await expect(chat.getByText(INITIAL_PROMPT_MARKER, { exact: true })).toBeVisible();
     await expect(chat.getByText(TASK_DESCRIPTION_MARKER, { exact: true })).toHaveCount(0);

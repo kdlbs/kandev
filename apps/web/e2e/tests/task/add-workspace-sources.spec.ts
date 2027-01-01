@@ -207,7 +207,7 @@ test.describe("Attach local workspace sources", () => {
     const workspaceActions = testPage.getByTestId("files-workspace-actions");
     const createMenu = testPage.getByTestId("files-create-menu");
     await expect(workspaceActions).toBeEnabled();
-    await expect(workspaceActions).toHaveAccessibleName("Workspace actions");
+    await expect(workspaceActions).toHaveAccessibleName("View settings");
     const workspaceActionsBox = await workspaceActions.boundingBox();
     expect(workspaceActionsBox).not.toBeNull();
     expect(workspaceActionsBox!.width).toBeLessThanOrEqual(44);
@@ -315,10 +315,12 @@ test.describe("Attach local workspace sources", () => {
     await prCapture.screenshot("workspace-source-repository-picker-recent", {
       caption: "The repository just attached to the task is first in the next source picker.",
     });
-    const repositoryRows = rankedPicker.locator(
-      '[data-testid="task-repository-local-option"], [data-testid="task-repository-remote-option"]',
-    );
-    await expect(repositoryRows).toHaveCount(2);
+    const repositoryRows = rankedPicker.getByTestId("task-repository-local-option");
+    for (const id of [secondLocalRepository.id, seedData.repositoryId]) {
+      await expect(
+        repositoryRows.and(testPage.locator(`[data-repository-id="${id}"]`)),
+      ).toHaveCount(1);
+    }
     await expect(rankedPicker.getByTestId("create-local-repository-button").last()).toBeVisible();
     await assertRepositoryPickerSurfaceUnclipped(
       testPage,

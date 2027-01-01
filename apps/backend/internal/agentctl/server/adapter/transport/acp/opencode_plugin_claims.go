@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -140,35 +141,43 @@ func (a *Adapter) OpenCodePluginClaims() []opencodeplugin.Claim {
 // recordOpenCodePluginClaim retains one confirmed launch outside active tool
 // calls. Only OpenCode sessions with shared background work enabled produce a
 // claim; every other provider and configuration stays unchanged.
-func (a *Adapter) recordOpenCodePluginClaimLocked(toolCallID string, promptGeneration uint64, payload *streams.NormalizedPayload) {
+func (a *Adapter) recordOpenCodePluginClaimLocked(toolCallID string, promptGeneration uint64, payload *streams.NormalizedPayload, result any) {
 	if a == nil || a.agentID != openCodeAgentID || !a.backgroundWorkEnabled || toolCallID == "" || payload == nil {
 		return
 	}
 	shell := payload.ShellExec()
+	launch, ok := recognizeOpenCodeBackgroundLaunch(result)
+	if !ok || shell == nil || shell.Command == "" {
+		return
+	}
 	work := payload.BackgroundWork()
-	if shell == nil || work == nil || work.WorkID == "" || !work.Unverified || !work.Detached {
-		return
-	}
+	candidate := work == nil || work.WorkID == ""
 	title := shell.Description
-	if title == "" {
-		title = shell.Command
+	if !candidate {
+		if work.WorkID != launch.ShellID || !work.Unverified || !work.Detached {
+			return
+		}
+		title = cmp.Or(shell.Description, shell.Command)
 	}
-	if a.sessionID == "" || a.nativeGeneration == 0 {
+	if !a.canRecordOpenCodePluginClaimLocked(launch.ShellID) {
 		return
 	}
-	if len(a.openCodePluginClaims) >= opencodeplugin.MaxClaims {
-		return
-	}
-	a.openCodePluginClaims[work.WorkID] = opencodeplugin.Claim{
-		ShellID:          work.WorkID,
+	a.openCodePluginClaims[launch.ShellID] = opencodeplugin.Claim{
+		Candidate: candidate, WaitVersion: 1,
+		ShellID:          launch.ShellID,
 		NativeSessionID:  a.sessionID,
 		NativeGeneration: a.nativeGeneration,
-		WorkID:           work.WorkID,
-		RunID:            work.RunID,
+		WorkID:           launch.ShellID,
+		RunID:            launch.ShellID,
 		SourceCallID:     toolCallID,
 		Title:            title,
 		PromptGeneration: promptGeneration,
 	}
+}
+
+func (a *Adapter) canRecordOpenCodePluginClaimLocked(shellID string) bool {
+	_, exists := a.openCodePluginClaims[shellID]
+	return !exists && a.sessionID != "" && a.nativeGeneration != 0 && len(a.openCodePluginClaims) < opencodeplugin.MaxClaims
 }
 
 // ValidateOpenCodePluginAdmission fences a plugin observation against the
@@ -203,7 +212,7 @@ func (a *Adapter) ValidateOpenCodePluginAdmission(admission opencodeplugin.Admis
 	return ok &&
 		claim.NativeSessionID == admission.NativeSessionID &&
 		claim.NativeGeneration == admission.NativeGeneration &&
-		claim.WorkID == admission.Observation.WorkID
+		matchesCommandClaim(claim, admission)
 }
 
 // BeginOpenCodePluginAdmission holds the native-session read fence until the
@@ -239,7 +248,7 @@ func (a *Adapter) BeginOpenCodePluginAdmission(admission opencodeplugin.Admissio
 	if admission.BehaviorID == opencodeplugin.BehaviorShellOutcomes {
 		claim, ok := a.openCodePluginClaims[admission.ClaimKey]
 		if !ok || claim.NativeSessionID != admission.NativeSessionID ||
-			claim.NativeGeneration != admission.NativeGeneration || claim.WorkID != admission.Observation.WorkID {
+			claim.NativeGeneration != admission.NativeGeneration || !matchesCommandClaim(claim, admission) {
 			a.mu.RUnlock()
 			return nil, false
 		}
@@ -409,14 +418,14 @@ func (a *Adapter) invalidateScheduledTurnOwnership() {
 // RetireOpenCodePluginClaim removes an exactly matching accepted claim. A
 // stale acknowledgement cannot remove a replacement claim.
 func (a *Adapter) RetireOpenCodePluginClaim(admission opencodeplugin.Admission) {
-	if a == nil || admission.BehaviorID != opencodeplugin.BehaviorShellOutcomes {
+	if a == nil || admission.BehaviorID != opencodeplugin.BehaviorShellOutcomes || admission.PendingShell() {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	claim, ok := a.openCodePluginClaims[admission.ClaimKey]
 	if !ok || claim.NativeSessionID != admission.NativeSessionID ||
-		claim.NativeGeneration != admission.NativeGeneration || claim.WorkID != admission.Observation.WorkID {
+		claim.NativeGeneration != admission.NativeGeneration || !matchesCommandClaim(claim, admission) {
 		return
 	}
 	delete(a.openCodePluginClaims, admission.ClaimKey)
@@ -472,10 +481,17 @@ func (a *Adapter) advanceNativeGenerationLocked(replacementSessionID string) []A
 	clear(a.cursorChildren)
 	retiredWatches = append(retiredWatches, a.retireOpenCodeChildrenLocked(replacementSessionID)...)
 	a.clearOpenCodeChildrenLocked()
+	a.clearGrokChildrenLocked(replacementSessionID)
+	for _, claim := range a.openCodePluginClaims {
+		obs := streams.WorkloadRunObservation{WorkID: claim.WorkID, RunID: claim.RunID, Kind: streams.WorkloadKindShell, SourceCallID: claim.SourceCallID, State: streams.RunStateUnknown, CommandWait: "reset", CommandGeneration: claim.NativeGeneration}
+		retiredWatches = append(retiredWatches, AgentEvent{Type: streams.EventTypeBackgroundWorkUpdated, SessionID: replacementSessionID, PromptGeneration: claim.PromptGeneration, BackgroundWork: &obs})
+	}
 	a.nativeGeneration++
 	clear(a.retiredToolCalls)
+	clear(a.retiredToolGenerations)
 	clear(a.openCodePluginClaims)
 	clear(a.cursorShellWatches)
+	clear(a.copilotShells)
 	if a.contextWindowOwnership != nil {
 		a.contextWindowOwnership.DetachSession()
 	}
@@ -499,5 +515,12 @@ func (a *Adapter) ControlWakeups(ctx context.Context, b opencodeplugin.Scheduled
 	if pending {
 		return "", errors.New("OpenCode foreground admission is pending")
 	}
+	if req.RunID == "" {
+		return a.ControlSessionWakeups(ctx, b, req.Data)
+	}
 	return a.AutomaticControl.ControlWakeups(ctx, b, req)
+}
+
+func matchesCommandClaim(claim opencodeplugin.Claim, a opencodeplugin.Admission) bool {
+	return claim.WorkID == a.Observation.WorkID && (a.Observation.CommandWait == "" || claim.SourceCallID == a.Observation.SourceCallID)
 }

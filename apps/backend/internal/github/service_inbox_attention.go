@@ -19,6 +19,22 @@ func (s *Service) ListInboxAttentionForBoot(ctx context.Context, workspace strin
 
 func (s *Service) SetInboxTaskReader(reader InboxTaskReader) { s.inboxTaskReader = reader }
 
+func (s *Service) SetSubscribedPRProvider(provider SubscribedPRProvider) {
+	s.mu.Lock()
+	s.subscribedPRProvider = provider
+	s.mu.Unlock()
+}
+
+func (s *Service) subscribedPRTargets(ctx context.Context) ([]SubscribedPRTarget, error) {
+	s.mu.Lock()
+	provider := s.subscribedPRProvider
+	s.mu.Unlock()
+	if provider == nil {
+		return nil, nil
+	}
+	return provider.ListSubscribedPRTargets(ctx)
+}
+
 // ListInboxAttention only reads local, authorized state; provider I/O has another owner.
 func (s *Service) ListInboxAttention(ctx context.Context, workspace string, limit int, rawCursor string) (*InboxAttentionPage, error) {
 	return s.listInboxAttention(ctx, workspace, normalizeInboxAttentionLimit(limit), rawCursor, inboxAttentionScanLimit)

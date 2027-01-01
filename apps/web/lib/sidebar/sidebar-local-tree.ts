@@ -55,9 +55,11 @@ export function collapsedSidebarDescendants(
   return hidden;
 }
 
+/** Counts each task's descendants, optionally only those matching a predicate. */
 export function sidebarDescendantCounts(
   roots: TaskSwitcherItem[],
   children: Map<string, TaskSwitcherItem[]>,
+  matches: (task: TaskSwitcherItem) => boolean = () => true,
 ): Map<string, number> {
   const ordered: TaskSwitcherItem[] = [];
   const pending = [...roots];
@@ -72,7 +74,7 @@ export function sidebarDescendantCounts(
     counts.set(
       task.id,
       (children.get(task.id) ?? []).reduce(
-        (total, child) => total + 1 + (counts.get(child.id) ?? 0),
+        (total, child) => total + (matches(child) ? 1 : 0) + (counts.get(child.id) ?? 0),
         0,
       ),
     );

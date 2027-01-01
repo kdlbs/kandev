@@ -198,7 +198,6 @@ func TestAntigravityCurrentTurnOutcome(t *testing.T) {
 		insertAntigravityStep(t, path, 1, acpcompat.AntigravityErrorStepType, []byte(antigravityOldQuotaPayload))
 		fake := &antigravityOutcomeAgent{
 			sessionID: antigravityOutcomeSessionID,
-			version:   acpcompat.AntigravityQuotaRefusalVersion,
 			onPrompt: func() {
 				if err := tryInsertAntigravityStep(path, 2, acpcompat.AntigravityErrorStepType, []byte(antigravityNewQuotaPayload)); err != nil {
 					t.Errorf("insert new error step: %v", err)
@@ -229,7 +228,7 @@ func TestAntigravityCurrentTurnOutcome(t *testing.T) {
 		root := newAntigravityJournalRoot(t)
 		path := createAntigravityJournal(t, root, antigravityOutcomeSessionID, antigravityStepsSchema)
 		insertAntigravityStep(t, path, 1, acpcompat.AntigravityErrorStepType, []byte(antigravityOldQuotaPayload))
-		fake := &antigravityOutcomeAgent{sessionID: antigravityOutcomeSessionID, version: acpcompat.AntigravityQuotaRefusalVersion}
+		fake := &antigravityOutcomeAgent{sessionID: antigravityOutcomeSessionID}
 		a := newAntigravityOutcomeFixture(t, fake, root)
 		if err := a.Prompt(context.Background(), "do work", nil, 1); err != nil {
 			t.Fatalf("Prompt: %v", err)
@@ -244,7 +243,6 @@ func TestAntigravityCurrentTurnOutcome(t *testing.T) {
 		path := filepath.Join(root, acpcompat.AntigravityConversationsDir, antigravityOutcomeSessionID+".db")
 		fake := &antigravityOutcomeAgent{
 			sessionID: antigravityOutcomeSessionID,
-			version:   acpcompat.AntigravityQuotaRefusalVersion,
 			onPrompt: func() {
 				if err := os.MkdirAll(filepath.Join(root, acpcompat.AntigravityConversationsDir), 0o700); err != nil {
 					t.Errorf("create journal root: %v", err)
@@ -274,7 +272,6 @@ func TestAntigravityCurrentTurnOutcome(t *testing.T) {
 		path := filepath.Join(root, acpcompat.AntigravityConversationsDir, antigravityOutcomeSessionID+".db")
 		fake := &antigravityOutcomeAgent{
 			sessionID: antigravityOutcomeSessionID,
-			version:   acpcompat.AntigravityQuotaRefusalVersion,
 			onPrompt: func() {
 				if err := tryCreateAntigravityJournal(root, antigravityOutcomeSessionID, antigravityStepsSchema); err != nil {
 					t.Errorf("create new journal: %v", err)
@@ -300,7 +297,6 @@ func TestAntigravityCurrentTurnOutcome(t *testing.T) {
 		path := createAntigravityJournal(t, root, antigravityOutcomeSessionID, antigravityStepsSchema)
 		fake := &antigravityOutcomeAgent{
 			sessionID: antigravityOutcomeSessionID,
-			version:   acpcompat.AntigravityQuotaRefusalVersion,
 			onPrompt: func() {
 				if err := tryInsertAntigravityStep(path, 1, acpcompat.AntigravityErrorStepType, []byte(antigravityNewQuotaPayload)); err != nil {
 					t.Errorf("insert error step: %v", err)
@@ -331,7 +327,6 @@ func TestAntigravityCurrentTurnOutcome(t *testing.T) {
 		path := createAntigravityJournal(t, root, antigravityOutcomeSessionID, antigravityStepsSchema)
 		fake := &antigravityOutcomeAgent{
 			sessionID:  antigravityOutcomeSessionID,
-			version:    acpcompat.AntigravityQuotaRefusalVersion,
 			stopReason: acpsdk.StopReasonCancelled,
 			onPrompt: func() {
 				if err := tryInsertAntigravityStep(path, 1, acpcompat.AntigravityErrorStepType, []byte(antigravityNewQuotaPayload)); err != nil {
@@ -348,47 +343,52 @@ func TestAntigravityCurrentTurnOutcome(t *testing.T) {
 		}
 	})
 
-	t.Run("qualified refusal is quota", func(t *testing.T) {
-		root := newAntigravityJournalRoot(t)
-		createAntigravityJournal(t, root, antigravityOutcomeSessionID, antigravityStepsSchema)
-		fake := &antigravityOutcomeAgent{
-			sessionID:  antigravityOutcomeSessionID,
-			version:    acpcompat.AntigravityQuotaRefusalVersion,
-			stopReason: acpsdk.StopReasonRefusal,
-		}
-		a := newAntigravityOutcomeFixture(t, fake, root)
-		if err := a.Prompt(context.Background(), "refuse", nil, 1); err != nil {
-			t.Fatalf("Prompt: %v", err)
-		}
-		event := antigravityErrorEvent(t, a)
-		if !strings.Contains(event.Error, "Antigravity quota reached") {
-			t.Fatalf("error = %q, want a quota failure from typed refusal", event.Error)
-		}
-	})
-
-	t.Run("unqualified refusal retains ordinary semantics", func(t *testing.T) {
-		root := newAntigravityJournalRoot(t)
-		createAntigravityJournal(t, root, antigravityOutcomeSessionID, antigravityStepsSchema)
-		fake := &antigravityOutcomeAgent{
-			sessionID:  antigravityOutcomeSessionID,
-			version:    "1.5.0",
-			stopReason: acpsdk.StopReasonRefusal,
-		}
-		a := newAntigravityOutcomeFixture(t, fake, root)
-		if err := a.Prompt(context.Background(), "refuse", nil, 1); err != nil {
-			t.Fatalf("Prompt: %v", err)
-		}
-		if event := waitForEventType(t, a, streams.EventTypeComplete); event.PromptGeneration != 1 {
-			t.Fatalf("complete generation = %d, want 1", event.PromptGeneration)
-		}
-	})
+	for _, refusal := range []struct {
+		name    string
+		payload string
+		noStore bool
+		want    string
+	}{
+		{name: "refusal with a quota error is quota", payload: antigravityNewQuotaPayload, want: "Antigravity quota reached"},
+		{
+			name:    "refusal with another structured error reports that error",
+			payload: "Error 503, Message: backend down, Status: UNAVAILABLE\n",
+			want:    "Antigravity provider unavailable",
+		},
+		{name: "unexplained refusal fails as unknown", want: "Antigravity refused and gave no reason"},
+		{name: "refusal without a journal is unverified", noStore: true, want: "Antigravity turn outcome could not be verified"},
+	} {
+		t.Run(refusal.name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "missing-antigravity-store")
+			var path string
+			if !refusal.noStore {
+				root = newAntigravityJournalRoot(t)
+				path = createAntigravityJournal(t, root, antigravityOutcomeSessionID, antigravityStepsSchema)
+			}
+			fake := &antigravityOutcomeAgent{sessionID: antigravityOutcomeSessionID, stopReason: acpsdk.StopReasonRefusal}
+			if refusal.payload != "" {
+				fake.onPrompt = func() {
+					if err := tryInsertAntigravityStep(path, 1, acpcompat.AntigravityErrorStepType, []byte(refusal.payload)); err != nil {
+						t.Errorf("insert error step: %v", err)
+					}
+				}
+			}
+			a := newAntigravityOutcomeFixture(t, fake, root)
+			if err := a.Prompt(context.Background(), "refuse", nil, 1); err != nil {
+				t.Fatalf("Prompt: %v", err)
+			}
+			if event := antigravityErrorEvent(t, a); !strings.Contains(event.Error, refusal.want) {
+				t.Fatalf("error = %q, want %q", event.Error, refusal.want)
+			}
+			assertNoAntigravityComplete(t, a)
+		})
+	}
 
 	t.Run("unknown error payload stays unknown", func(t *testing.T) {
 		root := newAntigravityJournalRoot(t)
 		path := createAntigravityJournal(t, root, antigravityOutcomeSessionID, antigravityStepsSchema)
 		fake := &antigravityOutcomeAgent{
 			sessionID: antigravityOutcomeSessionID,
-			version:   acpcompat.AntigravityQuotaRefusalVersion,
 			onPrompt: func() {
 				if err := tryInsertAntigravityStep(path, 1, acpcompat.AntigravityErrorStepType, []byte("something unexpected happened")); err != nil {
 					t.Errorf("insert unknown error step: %v", err)
@@ -413,7 +413,7 @@ func TestAntigravityCurrentTurnOutcome(t *testing.T) {
 		other := createAntigravityJournal(t, root, "other-session", antigravityStepsSchema)
 		insertAntigravityStep(t, other, 1, acpcompat.AntigravityErrorStepType, []byte(antigravityNewQuotaPayload))
 		createAntigravityJournal(t, root, antigravityOutcomeSessionID, antigravityStepsSchema)
-		fake := &antigravityOutcomeAgent{sessionID: antigravityOutcomeSessionID, version: acpcompat.AntigravityQuotaRefusalVersion}
+		fake := &antigravityOutcomeAgent{sessionID: antigravityOutcomeSessionID}
 		a := newAntigravityOutcomeFixture(t, fake, root)
 		if err := a.Prompt(context.Background(), "do work", nil, 1); err != nil {
 			t.Fatalf("Prompt: %v", err)
@@ -425,7 +425,7 @@ func TestAntigravityCurrentTurnOutcome(t *testing.T) {
 
 	t.Run("missing root does not invent a failure", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "missing-antigravity-store")
-		fake := &antigravityOutcomeAgent{sessionID: antigravityOutcomeSessionID, version: acpcompat.AntigravityQuotaRefusalVersion}
+		fake := &antigravityOutcomeAgent{sessionID: antigravityOutcomeSessionID}
 		a := newAntigravityOutcomeFixture(t, fake, root)
 		if err := a.Prompt(context.Background(), "do work", nil, 1); err != nil {
 			t.Fatalf("Prompt: %v", err)
@@ -468,7 +468,7 @@ func TestAntigravityOutcomeEvidenceUnavailable(t *testing.T) {
 		if err := os.Symlink(other, dbPath); err != nil {
 			t.Skipf("symlink fixture unavailable: %v", err)
 		}
-		fake := &antigravityOutcomeAgent{sessionID: antigravityOutcomeSessionID, version: acpcompat.AntigravityQuotaRefusalVersion}
+		fake := &antigravityOutcomeAgent{sessionID: antigravityOutcomeSessionID}
 		a := newAntigravityOutcomeFixture(t, fake, root)
 		assertAntigravityOutcomeUnverified(t, a, "symlinked session database")
 	})
@@ -479,7 +479,6 @@ func TestAntigravityOutcomeEvidenceUnavailable(t *testing.T) {
 		replacementPath := filepath.Join(root, acpcompat.AntigravityConversationsDir, "replacement.db")
 		fake := &antigravityOutcomeAgent{
 			sessionID: antigravityOutcomeSessionID,
-			version:   acpcompat.AntigravityQuotaRefusalVersion,
 			onPrompt: func() {
 				if err := tryCreateAntigravityJournal(root, "replacement", antigravityStepsSchema); err != nil {
 					t.Errorf("create replacement journal: %v", err)
@@ -497,7 +496,7 @@ func TestAntigravityOutcomeEvidenceUnavailable(t *testing.T) {
 	t.Run("schema mismatch", func(t *testing.T) {
 		root := newAntigravityJournalRoot(t)
 		createAntigravityJournal(t, root, antigravityOutcomeSessionID, `CREATE TABLE unrelated (idx INTEGER PRIMARY KEY)`)
-		fake := &antigravityOutcomeAgent{sessionID: antigravityOutcomeSessionID, version: acpcompat.AntigravityQuotaRefusalVersion}
+		fake := &antigravityOutcomeAgent{sessionID: antigravityOutcomeSessionID}
 		a := newAntigravityOutcomeFixture(t, fake, root)
 		assertAntigravityOutcomeUnverified(t, a, "schema mismatch")
 	})
@@ -509,14 +508,14 @@ func TestAntigravityOutcomeEvidenceUnavailable(t *testing.T) {
 			`CREATE TABLE steps (idx TEXT PRIMARY KEY, step_type TEXT NOT NULL, step_payload TEXT)`,
 		)
 		insertAntigravityStep(t, path, 1, acpcompat.AntigravityErrorStepType, []byte(antigravityNewQuotaPayload))
-		fake := &antigravityOutcomeAgent{sessionID: antigravityOutcomeSessionID, version: acpcompat.AntigravityQuotaRefusalVersion}
+		fake := &antigravityOutcomeAgent{sessionID: antigravityOutcomeSessionID}
 		a := newAntigravityOutcomeFixture(t, fake, root)
 		assertAntigravityOutcomeUnverified(t, a, "non-numeric step schema")
 	})
 
 	t.Run("missing session database", func(t *testing.T) {
 		root := newAntigravityJournalRoot(t)
-		fake := &antigravityOutcomeAgent{sessionID: antigravityOutcomeSessionID, version: acpcompat.AntigravityQuotaRefusalVersion}
+		fake := &antigravityOutcomeAgent{sessionID: antigravityOutcomeSessionID}
 		a := newAntigravityOutcomeFixture(t, fake, root)
 		assertAntigravityOutcomeUnverified(t, a, "missing session database")
 	})
@@ -542,7 +541,7 @@ func TestAntigravityOutcomeEvidenceUnavailable(t *testing.T) {
 		}
 		defer func() { _, _ = conn.ExecContext(context.Background(), `ROLLBACK`) }()
 
-		fake := &antigravityOutcomeAgent{sessionID: antigravityOutcomeSessionID, version: acpcompat.AntigravityQuotaRefusalVersion}
+		fake := &antigravityOutcomeAgent{sessionID: antigravityOutcomeSessionID}
 		a := newAntigravityOutcomeFixture(t, fake, root)
 		assertAntigravityOutcomeUnverified(t, a, "busy read")
 	})
