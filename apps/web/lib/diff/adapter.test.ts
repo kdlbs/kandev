@@ -315,6 +315,32 @@ describe("extractCodeFromDiff", () => {
     expect(result).toBe("context line\nadded line one\nadded line two");
   });
 
+  it("quotes changed lines whose own text starts with -- or ++", () => {
+    const sql = `--- a/seed.sql
++++ b/seed.sql
+@@ -1,3 +1,3 @@
+--- seed data
++++ marker
+ select 1;
+-select 2;
++select 3;`;
+    expect(extractCodeFromDiff(sql, 1, 1, "deletions")).toBe("-- seed data");
+    expect(extractCodeFromDiff(sql, 3, 3, "deletions")).toBe("select 2;");
+    expect(extractCodeFromDiff(sql, 1, 1, "additions")).toBe("++ marker");
+    expect(extractCodeFromDiff(sql, 3, 3, "additions")).toBe("select 3;");
+  });
+
+  it("does not count the marker for a missing final newline as a line", () => {
+    const noNewline = `@@ -1,2 +1,2 @@
+ first
+-old last
+\\ No newline at end of file
++new last
+\\ No newline at end of file`;
+    expect(extractCodeFromDiff(noNewline, 2, 2, "additions")).toBe("new last");
+    expect(extractCodeFromDiff(noNewline, 1, 3, "deletions")).toBe("first\nold last");
+  });
+
   it("returns an empty string when the range matches nothing", () => {
     expect(extractCodeFromDiff(diff, 100, 200, "additions")).toBe("");
   });
