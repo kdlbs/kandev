@@ -310,6 +310,37 @@ describe("edits around a replayed write", () => {
     expect((await second).value).toEqual(["chat", "one", "two"]);
   });
 
+  it("keeps the chat's item through edits made before the card shows it", async () => {
+    const { write, finish } = replayedWrite();
+    const save = createSavedWriteQueue(write, 20);
+    const first = save("items", ["one"], { revision: 0, update: append("one") });
+    await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+    const second = save("items", ["one", "two"], { revision: 0, update: append("two") });
+    finish();
+    await first;
+    const third = save("items", ["one", "two", "three"], { revision: 0, update: append("three") });
+    await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(3));
+    expect((await second).value).toEqual(["chat", "one", "two", "three"]);
+    expect((await third).value).toEqual(["chat", "one", "two", "three"]);
+  });
+
+  it("sends added items in order when the page is hidden", async () => {
+    const write = vi.fn(
+      (_key: string, value: unknown, options: { baseRevision: number; signal: AbortSignal }) =>
+        new Promise<{ value: unknown; revision: number }>((resolve) =>
+          setTimeout(() => resolve(saved(value, options.baseRevision + 1)), 5),
+        ),
+    );
+    const save = createSavedWriteQueue(write, 0);
+    const first = save("items", ["one"], { revision: 0, update: append("one") });
+    await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    const second = save("items", ["one", "two"], { revision: 0, update: append("two") });
+    await save.flush("items", { interrupt: true });
+    expect(write.mock.calls[0]?.[2].signal.aborted).toBe(false);
+    expect((await first).value).toEqual(["one"]);
+    expect((await second).value).toEqual(["one", "two"]);
+  });
+
   it("refuses a whole list queued during the replay", async () => {
     const { write, finish } = replayedWrite();
     const save = createSavedWriteQueue(write, 0);

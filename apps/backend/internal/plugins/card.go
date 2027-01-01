@@ -517,7 +517,6 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 		record.changed = record.sequence
 		record.session = author.SessionID
 		record.LastChatChange = cardChatChangeCard
-		record.DataUndo = nil
 	} else if record.LastChatChange == cardChatChangeData {
 		record.LastChatChange = ""
 	}

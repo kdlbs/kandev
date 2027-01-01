@@ -368,3 +368,44 @@ func TestCardDataUndoIsUsedForLatestChatDataChangeAndRemovedWithCard(t *testing.
 	_, err = changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: candidate.ID, Undo: true})
 	require.ErrorIs(t, err, ErrDraftConflict)
 }
+
+func TestCardUndoButtonWorksAfterChatChangedSavedData(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-data", "workspace-1", false)
+	first, _, _ := publishCard(t, store, drafts, author, "chat-data", "Shopping", []byte("module"), 0)
+	second := drafts.add(author, "chat-data", 2, "Shopping 2", []byte("module-2"))
+	applied := applyCard(t, store, author, "apply-second", "chat-data", 2, second.Digest, first.Revision)
+	claim, _ := claimAndEnter(t, store, author, "browser", applied.Pending.Operation)
+	live, err := store.Confirm(context.Background(), author, "browser", claim.Operation, claim.Handle)
+	require.NoError(t, err)
+	_, err = changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: "chat-data", Changes: []CardDataChange{
+		{Key: "todo.items", Value: json.RawMessage(`["milk"]`)},
+	}})
+	require.NoError(t, err)
+
+	user := author
+	user.SessionID = ""
+	undone, err := store.Rollback(user, CardRollbackRequest{RequestID: "button", ID: "chat-data", BaseSelection: live.Revision})
+	require.NoError(t, err)
+	require.NotNil(t, undone.Pending)
+}
+
+func TestCardDataUndoSurvivesADeclinedCardChange(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-data", "workspace-1", false)
+	state, _, _ := publishCard(t, store, drafts, author, "chat-data", "Shopping", []byte("module"), 0)
+	_, err := changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: "chat-data", Changes: []CardDataChange{
+		{Key: "todo.items", Value: json.RawMessage(`["milk"]`)},
+	}})
+	require.NoError(t, err)
+	next := drafts.addTasks(author, "chat-data", 2, []byte("needs-allow"))
+	applied := applyCard(t, store, author, "apply-next", "chat-data", 2, next.Digest, state.Revision)
+	_, err = store.Decline(author, applied.Pending.Operation)
+	require.NoError(t, err)
+
+	undone, err := changeCardDataForTest(t, store, author, CardDataChangeRequest{ID: "chat-data", Undo: true})
+	require.NoError(t, err)
+	require.Empty(t, undone.Values["todo.items"].Value)
+}

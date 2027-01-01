@@ -83,8 +83,10 @@ type cardDataReceipt struct {
 	Sequence uint64 `json:"sequence"`
 }
 
-func (r *cardRecord) prefersDataUndo(_ string) bool {
-	return r.LastChatChange == cardChatChangeData
+// prefersDataUndo points a chat's "undo that" at its data change. The Undo button
+// on a card has no chat and always undoes the card change.
+func (r *cardRecord) prefersDataUndo(sessionID string) bool {
+	return sessionID != "" && r.LastChatChange == cardChatChangeData
 }
 
 // CardDataConflictError reports current values when an all-or-nothing write is stale.

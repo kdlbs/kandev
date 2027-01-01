@@ -22,7 +22,11 @@ export type SavedWriteQueue = ((
   flush: (key?: string, options?: SavedWriteFlushOptions) => Promise<void>;
 };
 
-type SavedOperation = { apply: (previous: unknown) => unknown; replayable: boolean };
+type SavedOperation = {
+  apply: (previous: unknown) => unknown;
+  replayable: boolean;
+  replaces: boolean;
+};
 type Waiter = { resolve: (result: CardDataWriteResult) => void; reject: (error: unknown) => void };
 type PendingWrite = {
   value: unknown;
@@ -37,7 +41,13 @@ type InFlightWrite = {
   promise: Promise<CardDataWriteResult>;
   controller: AbortController;
 };
-type KeyQueue = { pending?: PendingWrite; inFlight?: InFlightWrite; revision?: number };
+type KeyQueue = {
+  pending?: PendingWrite;
+  inFlight?: InFlightWrite;
+  revision?: number;
+  /** Another writer's change is saved that the card may not show yet. */
+  diverged?: boolean;
+};
 type SendAttempt = {
   key: string;
   queue: KeyQueue;
@@ -159,7 +169,8 @@ class SavedWriteCoordinator {
   private rebasePending({ queue, batch, attempts }: SendAttempt, result: CardDataWriteResult) {
     const pending = queue.pending;
     const sameValue = JSON.stringify(result.value ?? null) === JSON.stringify(batch.value ?? null);
-    if (!pending || (attempts === 1 && sameValue)) return;
+    if (attempts > 1 || !sameValue) queue.diverged = true;
+    if (!pending || !queue.diverged) return;
     try {
       if (pending.operations.some((operation) => !operation.replayable)) {
         throw new CardDataWriteConflict(result.value, result.revision);
@@ -218,7 +229,7 @@ class SavedWriteCoordinator {
     if (!queue) return Promise.resolve(undefined);
     const previous = queue.inFlight;
     if (previous) {
-      if (interrupt && queue.pending) {
+      if (interrupt && queue.pending?.operations[0]?.replaces) {
         previous.controller.abort();
         queue.inFlight = undefined;
         return this.dispatch(key);
@@ -272,9 +283,20 @@ class SavedWriteCoordinator {
     const queue = this.queueKey(key);
     const update = options?.update;
     const operation: SavedOperation = update
-      ? { apply: update, replayable: true }
-      : { apply: () => value, replayable: typeof value === "string" };
+      ? { apply: update, replayable: true, replaces: false }
+      : { apply: () => value, replayable: typeof value === "string", replaces: true };
     let pending = queue.pending;
+    let nextValue = value;
+    if (pending && queue.diverged) {
+      if (!operation.replayable) {
+        return Promise.reject(new CardDataWriteConflict(pending.value, queue.revision ?? 0));
+      }
+      try {
+        nextValue = operation.apply(pending.value);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    }
     if (!pending) {
       pending = {
         value,
@@ -288,7 +310,7 @@ class SavedWriteCoordinator {
     } else {
       if (update) pending.operations.push(operation);
       else pending.operations = [operation];
-      pending.value = value;
+      pending.value = nextValue;
     }
     const saved = new Promise<CardDataWriteResult>((resolve, reject) =>
       pending!.waiters.push({ resolve, reject }),
