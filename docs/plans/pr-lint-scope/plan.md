@@ -1,6 +1,6 @@
 ---
 created: 2027-01-01
-status: in_progress
+status: done
 requirements:
   - REQ-PLATFORM-GO-PRE-COMMIT-LINT-001
 system_design:
@@ -16,4 +16,4 @@ Shorten Backend Static Checks by analyzing only the packages a pull request chan
 
 ## Work orders
 
-- [ ] [Task 01: Lint changed packages on pull requests](task-01-lint-changed-packages.md)
+- [x] [Task 01: Lint changed packages on pull requests](task-01-lint-changed-packages.md)

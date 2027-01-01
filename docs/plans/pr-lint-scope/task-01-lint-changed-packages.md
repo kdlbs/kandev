@@ -1,7 +1,7 @@
 ---
 id: "01-lint-changed-packages"
 title: "Lint changed packages on pull requests"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 plan: "plan.md"
@@ -56,4 +56,8 @@ python3 scripts/verification-tools.test.py
 
 Local checks passed. The step script ran with golangci-lint 2.9.0 on commits
 `dfd5135640` (6 packages) and `be1a9a9fdf` (a large change with deleted files),
-both reporting no issues. Hosted timing is pending.
+both reporting no issues.
+
+Hosted [job 164332936376](https://github.com/kdlbs/kandev/actions/runs/53068223978/job/164332936376)
+linted `internal/orchestrator` in 115 s. Twelve successful unscoped pull-request
+runs sampled the same day took 703-973 s, median about 886 s.

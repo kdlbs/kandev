@@ -48,8 +48,6 @@ import (
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
-// Temporary: exercises package-scoped PR lint. Revert before merge.
-
 func isNoActiveTurnError(err error) bool {
 	return errors.Is(err, sql.ErrNoRows)
 }
