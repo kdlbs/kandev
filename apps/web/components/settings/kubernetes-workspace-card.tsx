@@ -173,6 +173,8 @@ function ManagedPvcFields({
           {t("executors:kubernetesAccessModesHelp")}
         </SettingsFieldDescription>
         <div
+          id="kubernetes-access-modes-group"
+          tabIndex={-1}
           role="group"
           aria-labelledby="kubernetes-access-modes"
           aria-describedby={accessModeError ? "kubernetes-access-mode-error" : undefined}

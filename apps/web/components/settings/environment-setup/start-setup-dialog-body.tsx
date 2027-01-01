@@ -67,7 +67,16 @@ export function StartSetupDialogBody({
         />
       )}
       <div className="space-y-5">
+        <WorkspaceSelectField
+          workspaces={workspaces}
+          value={workspace.workspaceId}
+          onChange={(next) => {
+            model.setConfirmReplace(false);
+            workspace.changeWorkspace(next);
+          }}
+        />
         <RepositoriesField
+          workspaceId={workspace.workspaceId}
           repositories={workspace.repositories}
           loading={workspace.repositoriesLoading}
           selected={workspace.selectedRepos}
@@ -102,10 +111,8 @@ export function StartSetupDialogBody({
       )}
       <SetupMoreOptions
         workspaces={workspaces}
-        workspace={workspace}
         instructions={agents.instructions}
         onInstructionsChange={agents.setInstructions}
-        model={model}
       />
     </div>
   );
@@ -113,16 +120,12 @@ export function StartSetupDialogBody({
 
 function SetupMoreOptions({
   workspaces,
-  workspace,
   instructions,
   onInstructionsChange,
-  model,
 }: {
   workspaces: SetupWorkspaceOption[];
-  workspace: WorkspaceState;
   instructions: string;
   onInstructionsChange: AgentsState["setInstructions"];
-  model: ActionsState;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -152,16 +155,6 @@ function SetupMoreOptions({
       </button>
       {open && (
         <div className="space-y-4 pt-2">
-          {workspaces.length > 1 && (
-            <WorkspaceSelectField
-              workspaces={workspaces}
-              value={workspace.workspaceId}
-              onChange={(next) => {
-                model.setConfirmReplace(false);
-                workspace.changeWorkspace(next);
-              }}
-            />
-          )}
           <ExtraInstructionsField value={instructions} onChange={onInstructionsChange} />
         </div>
       )}

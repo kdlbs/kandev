@@ -820,5 +820,9 @@
   "createCopy": "建立副本",
   "duplicateDefaultName": "{{name}} 副本",
   "duplicateCopyNote": "其餘內容（包括權限、旗標、變數與 MCP 設定）都會複製。",
-  "duplicateCopyNoteUnsaved": "副本包含未儲存的變更。原設定檔保持已儲存的狀態。"
+  "duplicateCopyNoteUnsaved": "副本包含未儲存的變更。原設定檔保持已儲存的狀態。",
+  "availableToInstall": "可安裝",
+  "noMatchingAgents": "沒有與搜尋相符的代理。",
+  "searchAgents": "搜尋代理...",
+  "showInstallScript": "顯示指令碼"
 }

@@ -4,16 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ExecutorOwnerChoice } from "./executor-ownership";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
 import { Input } from "@kandev/ui/input";
-import { Label } from "@kandev/ui/label";
 import { PluginExecutorProfileFields } from "@/components/settings/plugin-executor-profile-fields";
 import {
   parseExecutorProfileSchema,
@@ -27,7 +18,13 @@ import {
 } from "@/lib/executor-provider-display";
 import { createExecutorProfile } from "@/lib/api/domains/settings-api";
 import type { ExecutorProfile, ExecutorProvider } from "@/lib/types/http";
-import { settingsActionClassName } from "@/components/settings/settings-control";
+import {
+  settingsActionClassName,
+  settingsControlClassName,
+} from "@/components/settings/settings-control";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SettingsField } from "@/components/settings/settings-field";
+import { SettingsOperationError } from "@/components/settings/settings-error";
 
 type PluginExecutorProfileDialogProps = {
   open: boolean;
@@ -63,18 +60,8 @@ function ProfileCreationFields({
   const { t } = useTranslation();
   const unavailableReason = executorProviderUnavailableReason(provider, true, t);
   const retentionText = executorProviderRetentionText(provider, t);
-  const description = localizedExecutorProviderMessage(
-    provider,
-    "description",
-    provider?.description ?? t("executors:providerUnavailable"),
-    t,
-  );
   return (
     <>
-      <DialogHeader className="shrink-0 text-left">
-        <DialogTitle>{t("executors:newProfile")}</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
-      </DialogHeader>
       <div
         className="min-h-0 flex-1 space-y-5 overflow-y-auto px-1 py-2"
         data-testid="plugin-executor-profile-create-form"
@@ -94,19 +81,19 @@ function ProfileCreationFields({
             {t("executors:providerSchemaUnsupported")}
           </p>
         )}
-        <div className="space-y-1.5">
-          <Label htmlFor="plugin-executor-profile-name">{t("executors:name")}</Label>
+        <SettingsField
+          label={t("executors:name")}
+          labelProps={{ htmlFor: "plugin-executor-profile-name" }}
+          error={!name.trim() ? t("executors:providerProfileNameRequired") : undefined}
+        >
           <Input
             id="plugin-executor-profile-name"
             value={name}
             disabled={!supported || Boolean(unavailableReason)}
-            className="w-full"
+            className={settingsControlClassName("w-full")}
             onChange={(event) => onNameChange(event.target.value)}
           />
-          {!name.trim() && (
-            <p className="text-sm text-destructive">{t("executors:providerProfileNameRequired")}</p>
-          )}
-        </div>
+        </SettingsField>
         {supported && (
           <PluginExecutorProfileFields
             fields={fields}
@@ -122,46 +109,21 @@ function ProfileCreationFields({
   );
 }
 
-function ProfileCreationActions({
-  canSave,
-  saving,
-  onCancel,
-  onCreate,
-}: {
-  canSave: boolean;
-  saving: boolean;
-  onCancel: () => void;
-  onCreate: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <DialogFooter className="shrink-0 border-t pt-3">
-      <Button
-        variant="outline"
-        onClick={onCancel}
-        className={settingsActionClassName("cursor-pointer")}
-      >
-        {t("common:cancel")}
-      </Button>
-      <Button
-        onClick={onCreate}
-        disabled={!canSave}
-        className={settingsActionClassName("cursor-pointer")}
-      >
-        {saving ? t("executors:creating") : t("executors:createProfile")}
-      </Button>
-    </DialogFooter>
-  );
-}
-
-export function PluginExecutorProfileDialog({
+function usePluginProfileCreation({
   open,
-  onOpenChange,
-  executorId,
   provider,
+  executorId,
+  onOpenChange,
   onSaved,
-}: PluginExecutorProfileDialogProps) {
-  const { t } = useTranslation();
+  t,
+}: {
+  open: boolean;
+  provider: ExecutorProvider | undefined;
+  executorId: string;
+  onOpenChange: (open: boolean) => void;
+  onSaved?: (profile: ExecutorProfile) => void;
+  t: (key: string) => string;
+}) {
   const schemaKey = JSON.stringify(provider?.profile_schema ?? null);
   const profileSchema = useMemo(
     () => JSON.parse(schemaKey) as Record<string, unknown> | null,
@@ -211,41 +173,103 @@ export function PluginExecutorProfileDialog({
       setSaving(false);
     }
   };
+  return {
+    parsed,
+    name,
+    setName,
+    owner,
+    setOwner,
+    values,
+    setValues,
+    fieldErrors,
+    setFieldErrors,
+    error,
+    saving,
+    canSave,
+    handleSave,
+  };
+}
+
+export function PluginExecutorProfileDialog({
+  open,
+  onOpenChange,
+  executorId,
+  provider,
+  onSaved,
+}: PluginExecutorProfileDialogProps) {
+  const { t } = useTranslation();
+  const state = usePluginProfileCreation({ open, provider, executorId, onOpenChange, onSaved, t });
+  const {
+    parsed,
+    name,
+    setName,
+    owner,
+    setOwner,
+    values,
+    fieldErrors,
+    error,
+    saving,
+    canSave,
+    handleSave,
+  } = state;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden pb-[env(safe-area-inset-bottom,0px)] sm:max-w-2xl">
-        <ProfileCreationFields
-          owner={owner}
-          onOwnerChange={setOwner}
-          provider={provider}
-          fields={parsed.fields}
-          supported={parsed.supported}
-          name={name}
-          values={values}
-          errors={fieldErrors}
-          onNameChange={setName}
-          onValueChange={(field, value) => {
-            setValues((current) => ({ ...current, [field]: value }));
-            setFieldErrors((current) => {
-              const next = { ...current };
-              delete next[field];
-              return next;
-            });
-          }}
-        />
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <ProfileCreationActions
-          canSave={canSave}
-          saving={saving}
-          onCancel={() => onOpenChange(false)}
-          onCreate={() => void handleSave()}
-        />
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("executors:newProfile")}
+      description={localizedExecutorProviderMessage(
+        provider,
+        "description",
+        provider?.description ?? t("executors:providerUnavailable"),
+        t,
+      )}
+      size="wide"
+      error={
+        error && (
+          <SettingsOperationError title={t("executors:failedToCreateProfile")} cause={error} />
+        )
+      }
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            className={settingsActionClassName("cursor-pointer")}
+          >
+            {t("common:cancel")}
+          </Button>
+          <Button
+            type="button"
+            onClick={() => void handleSave()}
+            disabled={!canSave}
+            className={settingsActionClassName("cursor-pointer")}
+          >
+            {saving ? t("executors:creating") : t("executors:createProfile")}
+          </Button>
+        </>
+      }
+    >
+      <ProfileCreationFields
+        owner={owner}
+        onOwnerChange={setOwner}
+        provider={provider}
+        fields={parsed.fields}
+        supported={parsed.supported}
+        name={name}
+        values={values}
+        errors={fieldErrors}
+        onNameChange={setName}
+        onValueChange={(field, value) => {
+          state.setValues((current) => ({ ...current, [field]: value }));
+          state.setFieldErrors((current) => {
+            const next = { ...current };
+            delete next[field];
+            return next;
+          });
+        }}
+      />
+    </SettingsDialog>
   );
 }

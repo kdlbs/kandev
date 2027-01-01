@@ -1,20 +1,10 @@
 "use client";
 
-import { useTranslation } from "react-i18next";
-import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
-import { MobileActionConfirmation } from "@/components/confirmation/mobile-action-confirmation";
+import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
 
 type LLMProxyConflictConfirmationProps = {
   open: boolean;
-  targetKey: string;
+  targetKey?: string;
   title: string;
   description: string;
   confirmLabel: string;
@@ -25,48 +15,24 @@ type LLMProxyConflictConfirmationProps = {
 /** Shared confirmation for auth-mode, legacy, and proxy binding conflicts. */
 export function LLMProxyConflictConfirmation({
   open,
-  targetKey,
   title,
   description,
   confirmLabel,
   onCancel,
   onConfirm,
 }: LLMProxyConflictConfirmationProps) {
-  const { t } = useTranslation();
   return (
-    <MobileActionConfirmation
+    <SettingsConfirmDialog
       open={open}
-      targetKey={targetKey}
-      useMobileSurfaceForCoarsePointer
-      title={title}
-      description={description}
-      cancelLabel={t("common:cancel")}
-      confirmLabel={confirmLabel}
-      confirmTestId="llm-proxy-conflict-confirm"
-      testId="llm-proxy-conflict-confirmation"
       onOpenChange={(next) => {
         if (!next) onCancel();
       }}
-      onCancel={onCancel}
+      title={title}
+      description={description}
+      confirmLabel={confirmLabel}
       onConfirm={onConfirm}
-      fallback={
-        <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
-          <DialogContent data-testid="llm-proxy-conflict-confirmation">
-            <DialogHeader>
-              <DialogTitle>{title}</DialogTitle>
-              <DialogDescription>{description}</DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button variant="outline" onClick={onCancel}>
-                {t("common:cancel")}
-              </Button>
-              <Button onClick={onConfirm} data-testid="llm-proxy-conflict-confirm">
-                {confirmLabel}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      }
+      contentTestId="llm-proxy-conflict-confirmation"
+      confirmTestId="llm-proxy-conflict-confirm"
     />
   );
 }

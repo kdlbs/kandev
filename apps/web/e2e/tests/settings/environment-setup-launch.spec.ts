@@ -6,6 +6,7 @@ import {
   createMockRemoteProfile,
   getSetupSnapshot,
   openEnvironmentSetupProfile,
+  chooseSetupBranch,
   pickSetupRepository,
   submitAgentSetup,
 } from "../../helpers/environment-setup";
@@ -66,7 +67,7 @@ test.describe("Environment setup launch", () => {
     const profile = await createMockRemoteProfile(apiClient, "sprites");
     const start = async (branch: string) => {
       await pickSetupRepository(testPage, seedData.repositoryId);
-      await testPage.getByTestId(`environment-setup-branch-${seedData.repositoryId}`).fill(branch);
+      await chooseSetupBranch(testPage, seedData.repositoryId, branch);
       const submit = testPage.getByTestId("environment-setup-start-submit");
       await expect(submit).toBeEnabled({ timeout: 30_000 });
       await submit.click();

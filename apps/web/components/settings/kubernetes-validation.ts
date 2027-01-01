@@ -1,3 +1,4 @@
+import type { SettingsInvalidField } from "./settings-save-provider";
 import {
   getKubernetesProfileValidationError,
   type KubernetesExecutorForm,
@@ -59,4 +60,72 @@ export function getKubernetesCreateContributorState(
     isDirty: canManage,
     canSave: canManage && !invalidReason,
   };
+}
+
+const SANDBOX_SOURCE_VALUE_ID = "kubernetes-sandbox-source-value";
+
+const KUBERNETES_PROFILE_FIELD_IDS: Record<KubernetesProfileValidationError, string> = {
+  main_container_required: "kubernetes-main-container",
+  main_container_invalid: "kubernetes-main-container",
+  pod_template_required: "kubernetes-pod-template",
+  pod_template_too_large: "kubernetes-pod-template",
+  sandbox_manifest_required: SANDBOX_SOURCE_VALUE_ID,
+  sandbox_manifest_too_large: SANDBOX_SOURCE_VALUE_ID,
+  sandbox_name_invalid: SANDBOX_SOURCE_VALUE_ID,
+  sandbox_manifest_invalid: SANDBOX_SOURCE_VALUE_ID,
+  sandbox_persistent_workspace_required: SANDBOX_SOURCE_VALUE_ID,
+  sandbox_managed_workspace_required: SANDBOX_SOURCE_VALUE_ID,
+  sandbox_writable_workspace_required: SANDBOX_SOURCE_VALUE_ID,
+  sandbox_name_required: SANDBOX_SOURCE_VALUE_ID,
+  workspace_size_required: "kubernetes-workspace-size",
+  access_mode_required: "kubernetes-access-modes-group",
+  access_mode_invalid: "kubernetes-access-modes-group",
+  claim_name_required: "kubernetes-claim-name",
+};
+
+export function kubernetesProfileInvalidFields(
+  form: KubernetesProfileConfigForm,
+  t: (key: string) => string,
+): SettingsInvalidField[] {
+  const error = getKubernetesProfileValidationError(form);
+  if (!error) return [];
+  return [
+    { elementId: KUBERNETES_PROFILE_FIELD_IDS[error], message: t(PROFILE_ERROR_KEYS[error]) },
+  ];
+}
+
+export function kubernetesExecutorInvalidFields(
+  form: KubernetesExecutorForm,
+  canManage: boolean,
+  t: (key: string) => string,
+): SettingsInvalidField[] {
+  if (!canManage) return [];
+  if (!form.name.trim()) {
+    return [
+      {
+        elementId: "kubernetes-executor-name",
+        message: t("executors:kubernetesExecutorNameRequired"),
+      },
+    ];
+  }
+  if (!form.namespace.trim()) {
+    return [
+      { elementId: "kubernetes-namespace", message: t("executors:kubernetesNamespaceRequired") },
+    ];
+  }
+  if (form.authMode === "kubeconfig" && !form.kubeconfigPath.trim().startsWith("/")) {
+    return [
+      {
+        elementId: "kubernetes-kubeconfig-path",
+        message: t("executors:kubernetesKubeconfigPathRequired"),
+      },
+    ];
+  }
+  const timeout = Number(form.requestTimeoutSeconds);
+  if (!Number.isInteger(timeout) || timeout < 1 || timeout > 300) {
+    return [
+      { elementId: "kubernetes-request-timeout", message: t("executors:kubernetesTimeoutInvalid") },
+    ];
+  }
+  return [];
 }

@@ -820,5 +820,9 @@
   "createCopy": "コピーを作成",
   "duplicateDefaultName": "{{name}} のコピー",
   "duplicateCopyNote": "権限、フラグ、変数、MCP 構成を含む残りの設定はすべてコピーされます。",
-  "duplicateCopyNoteUnsaved": "コピーには未保存の変更が含まれます。元のプロファイルは保存済みのままです。"
+  "duplicateCopyNoteUnsaved": "コピーには未保存の変更が含まれます。元のプロファイルは保存済みのままです。",
+  "availableToInstall": "インストール可能",
+  "noMatchingAgents": "検索に一致するエージェントはありません。",
+  "searchAgents": "エージェントを検索...",
+  "showInstallScript": "スクリプトを表示"
 }

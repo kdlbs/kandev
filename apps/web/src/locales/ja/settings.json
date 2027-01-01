@@ -1867,5 +1867,11 @@
   "spritesDestroyWarning_one": "選択した{{count}}件のうち{{inUse}}件はタスクで使用中です。プッシュしていないコミットのファイルは失われます。この操作は取り消せません。",
   "spritesDestroyWarning_other": "選択した{{count}}件のうち{{inUse}}件はタスクで使用中です。プッシュしていないコミットのファイルは失われます。この操作は取り消せません。",
   "destroySpritesCount_one": "{{count}}件のサンドボックスを破棄",
-  "destroySpritesCount_other": "{{count}}件のサンドボックスを破棄"
+  "destroySpritesCount_other": "{{count}}件のサンドボックスを破棄",
+  "externalMcpAgent": "エージェント",
+  "utilityDeleteFailed": "ユーティリティエージェントを削除できませんでした。",
+  "utilityEditAgent": "{{name}}を編集",
+  "utilityDeleteAgent": "{{name}}を削除",
+  "utilityLoadFailed": "ユーティリティエージェントを読み込めませんでした。",
+  "utilityRefreshFailed": "ユーティリティエージェントを更新できませんでした。"
 }

@@ -994,5 +994,6 @@
   "spritesTestStepCreate": "Criar sandbox temporário",
   "spritesTestStepCommand": "Executar um comando",
   "spritesTestStepDelete": "Eliminar o sandbox temporário",
-  "spritesTestStepUnknown": "Passo de teste desconhecido"
+  "spritesTestStepUnknown": "Passo de teste desconhecido",
+  "environmentSetupUseBranch": "Usar \"{{branch}}\""
 }

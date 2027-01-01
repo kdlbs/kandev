@@ -43,7 +43,7 @@ export type SettingsDialogProps = {
   onOpenChange: (open: boolean) => void;
   title: ReactNode;
   description?: ReactNode;
-  size?: "form" | "wide";
+  size?: "confirm" | "form" | "wide";
   error?: ReactNode;
   footer?: ReactNode;
   onSubmit?: FormEventHandler<HTMLFormElement>;
@@ -51,6 +51,8 @@ export type SettingsDialogProps = {
   bodyTestId?: string;
   /** Focus goes here on close instead of the control that opened the dialog. */
   getReturnFocus?: () => HTMLElement | null;
+  /** Overrides the shell's focus return, for menus whose trigger owns it. */
+  onCloseAutoFocus?: (event: Event) => void;
   children: ReactNode;
 };
 
@@ -126,6 +128,7 @@ function useSettingsDialogFocusHandlers(
   open: boolean,
   onOpenChange: (open: boolean) => void,
   getReturnFocus?: () => HTMLElement | null,
+  onCloseAutoFocus?: (event: Event) => void,
 ) {
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const restoreOnCloseRef = useRef(false);
@@ -147,6 +150,10 @@ function useSettingsDialogFocusHandlers(
     focusFirstDialogField(event);
   };
   const handleCloseAutoFocus = (event: Event) => {
+    if (onCloseAutoFocus) {
+      onCloseAutoFocus(event);
+      return;
+    }
     if (!returnFocusRef.current?.isConnected) return;
     event.preventDefault();
     restoreFocus();
@@ -175,13 +182,14 @@ export function SettingsDialog({
   contentTestId,
   bodyTestId,
   getReturnFocus,
+  onCloseAutoFocus,
   children,
 }: SettingsDialogProps) {
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
   const { handleOpenAutoFocus, handleCloseAutoFocus, handleOpenChange } =
-    useSettingsDialogFocusHandlers(open, onOpenChange, getReturnFocus);
-  const widthClass = size === "wide" ? "sm:max-w-4xl" : "sm:max-w-lg";
+    useSettingsDialogFocusHandlers(open, onOpenChange, getReturnFocus, onCloseAutoFocus);
+  const widthClass = dialogWidthClass(size);
   const layout = (
     <SettingsDialogLayout
       title={title}
@@ -239,6 +247,9 @@ export type SettingsConfirmDialogBaseProps = {
   destructive?: boolean;
   pending?: boolean;
   error?: ReactNode;
+  contentTestId?: string;
+  confirmTestId?: string;
+  getReturnFocus?: () => HTMLElement | null;
 };
 
 export type SettingsConfirmDialogProps = SettingsConfirmDialogBaseProps &
@@ -279,7 +290,7 @@ export function SettingsConfirmDialog(props: SettingsConfirmDialogProps) {
     error,
   } = props;
   const { handleOpenAutoFocus, handleCloseAutoFocus, handleOpenChange } =
-    useSettingsDialogFocusHandlers(open, onOpenChange);
+    useSettingsDialogFocusHandlers(open, onOpenChange, props.getReturnFocus);
   const [caughtError, setCaughtError] = useState<ReactNode>(null);
   const confirming = useRef(false);
   const handleConfirm = async () => {
@@ -314,7 +325,7 @@ export function SettingsConfirmDialog(props: SettingsConfirmDialogProps) {
           onCloseAutoFocus={handleCloseAutoFocus}
           className="grid max-h-[100dvh] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] gap-0 overflow-hidden rounded-none p-0 before:inset-x-0 before:top-2 before:bottom-0 before:rounded-t-xl before:rounded-b-none data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:max-h-[100dvh]"
           data-dismissible="false"
-          data-testid="settings-confirm-dialog-content"
+          data-testid={props.contentTestId ?? "settings-confirm-dialog-content"}
           toastOutlet={false}
         >
           <DrawerHeader className="items-start px-4 py-4 text-left">
@@ -339,7 +350,7 @@ export function SettingsConfirmDialog(props: SettingsConfirmDialogProps) {
         onOpenAutoFocus={handleOpenAutoFocus}
         onCloseAutoFocus={handleCloseAutoFocus}
         className="w-[calc(100vw-2rem)] gap-4 p-4 sm:!max-w-md"
-        data-testid="settings-confirm-dialog-content"
+        data-testid={props.contentTestId ?? "settings-confirm-dialog-content"}
         toastOutlet={false}
       >
         <AlertDialogHeader className="place-items-start text-left">
@@ -392,7 +403,13 @@ function renderConfirmFooter(
         >
           {t("common:cancel")}
         </Button>
-        <Button type="button" className={actionClass} disabled={disabled} onClick={onConfirm}>
+        <Button
+          type="button"
+          className={actionClass}
+          disabled={disabled}
+          onClick={onConfirm}
+          data-testid={props.confirmTestId}
+        >
           {props.pending && <IconLoader2 className="size-4 animate-spin" aria-hidden="true" />}
           {props.confirmLabel}
         </Button>
@@ -410,6 +427,7 @@ function renderConfirmFooter(
       </AlertDialogCancel>
       <AlertDialogAction
         disabled={disabled}
+        data-testid={props.confirmTestId}
         className={settingsActionClassName(`${actionClass ?? ""} w-full sm:w-auto`)}
         onClick={(event) => {
           event.preventDefault();
@@ -421,6 +439,12 @@ function renderConfirmFooter(
       </AlertDialogAction>
     </AlertDialogFooter>
   );
+}
+
+function dialogWidthClass(size: "confirm" | "form" | "wide"): string {
+  if (size === "wide") return "sm:max-w-4xl";
+  if (size === "confirm") return "sm:max-w-md";
+  return "sm:max-w-lg";
 }
 
 function focusFirstDialogField(event: Event) {

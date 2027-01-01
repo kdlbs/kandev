@@ -3,14 +3,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
 import { fetchDefaultScripts } from "@/lib/api/domains/executor-api";
 import type { ScriptPlaceholder } from "@/lib/api/domains/settings-api";
 import { executorProfileDiscoveryTarget } from "@/lib/settings-discovery/dynamic-targets";
@@ -20,6 +12,7 @@ import {
 } from "@/lib/settings-discovery/target";
 import type { ExecutorType } from "@/lib/types/http";
 import { settingsActionClassName } from "../settings-control";
+import { SettingsDialog } from "../settings-dialog";
 import {
   SETTINGS_INLINE_CONTROL_CLASS,
   SETTINGS_INLINE_ROW_CLASS,
@@ -188,32 +181,32 @@ function ScriptRow({
           </Button>
         }
       />
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="grid max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-4xl">
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>{editorDescription}</DialogDescription>
-          </DialogHeader>
-          <div className="h-[60dvh] min-h-0 overflow-hidden rounded-md border">
-            <ScriptEditor
-              value={value || defaultValue}
-              onChange={onChange}
-              height="100%"
-              placeholders={placeholders}
-              executorType={executorType}
-            />
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              className={settingsActionClassName("cursor-pointer")}
-              onClick={() => setOpen(false)}
-            >
-              {t("executors:done")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <SettingsDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={title}
+        description={editorDescription}
+        size="wide"
+        footer={
+          <Button
+            type="button"
+            className={settingsActionClassName("cursor-pointer")}
+            onClick={() => setOpen(false)}
+          >
+            {t("executors:done")}
+          </Button>
+        }
+      >
+        <div className="h-[60dvh] min-h-0 overflow-hidden rounded-md border">
+          <ScriptEditor
+            value={value || defaultValue}
+            onChange={onChange}
+            height="100%"
+            placeholders={placeholders}
+            executorType={executorType}
+          />
+        </div>
+      </SettingsDialog>
     </>
   );
 }

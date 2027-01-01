@@ -1867,5 +1867,11 @@
   "spritesDestroyWarning_one": "选中的 {{count}} 个沙箱中有 {{inUse}} 个正被任务使用。没有已推送提交的文件（包括未提交的更改）会丢失。此操作无法撤销。",
   "spritesDestroyWarning_other": "选中的 {{count}} 个沙箱中有 {{inUse}} 个正被任务使用。没有已推送提交的文件（包括未提交的更改）会丢失。此操作无法撤销。",
   "destroySpritesCount_one": "销毁 {{count}} 个沙箱",
-  "destroySpritesCount_other": "销毁 {{count}} 个沙箱"
+  "destroySpritesCount_other": "销毁 {{count}} 个沙箱",
+  "externalMcpAgent": "代理",
+  "utilityDeleteFailed": "无法删除实用代理。",
+  "utilityEditAgent": "编辑 {{name}}",
+  "utilityDeleteAgent": "删除 {{name}}",
+  "utilityLoadFailed": "无法加载实用代理。",
+  "utilityRefreshFailed": "无法刷新实用代理。"
 }

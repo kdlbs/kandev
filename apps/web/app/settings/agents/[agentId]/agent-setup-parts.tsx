@@ -1,25 +1,17 @@
 "use client";
 
+import { useState } from "react";
+
 import { useTranslation } from "react-i18next";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 import Link from "@/components/routing/app-link";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@kandev/ui/alert-dialog";
 import { Button } from "@kandev/ui/button";
 import { CardContent } from "@kandev/ui/card";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { SettingsCardHeader } from "@/components/settings/settings-card-header";
 import { SettingsPageHeader, SETTINGS_TYPOGRAPHY } from "@/components/settings/settings-typography";
 import { settingsActionClassName } from "@/components/settings/settings-control";
+import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
 import { ProfileLaunchRows } from "@/components/settings/profile-launch-rows";
 import { ProfileFormFields, type ProfileFormData } from "@/components/settings/profile-form-fields";
 import type { Agent, ModelConfig, PermissionSetting, PassthroughConfig } from "@/lib/types/http";
@@ -78,6 +70,7 @@ export function AgentHeader({
   onDelete,
 }: AgentHeaderProps) {
   const { t } = useTranslation();
+  const [deleteOpen, setDeleteOpen] = useState(false);
   return (
     <SettingsPageHeader
       title={
@@ -100,36 +93,29 @@ export function AgentHeader({
       }
       actions={
         savedAgent?.tui_config && onDelete ? (
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button
-                variant="destructive"
-                size="sm"
-                className={settingsActionClassName("cursor-pointer")}
-              >
-                <IconTrash className="h-4 w-4 mr-2" />
-                {t("agents:deleteAgent")}
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>
-                  {t("agents:deleteAgentTitle", { name: displayName })}
-                </AlertDialogTitle>
-                <AlertDialogDescription>
-                  {t("agents:deleteAgentDescription")}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel className="cursor-pointer">
-                  {t("common:cancel")}
-                </AlertDialogCancel>
-                <AlertDialogAction onClick={onDelete} className="cursor-pointer">
-                  {t("agents:delete")}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          <>
+            <Button
+              variant="destructive"
+              size="sm"
+              className={settingsActionClassName("cursor-pointer")}
+              onClick={() => setDeleteOpen(true)}
+            >
+              <IconTrash className="h-4 w-4 mr-2" />
+              {t("agents:deleteAgent")}
+            </Button>
+            <SettingsConfirmDialog
+              open={deleteOpen}
+              onOpenChange={setDeleteOpen}
+              title={t("agents:deleteAgentTitle", { name: displayName })}
+              description={t("agents:deleteAgentDescription")}
+              confirmLabel={t("agents:delete")}
+              destructive
+              onConfirm={() => {
+                onDelete();
+                setDeleteOpen(false);
+              }}
+            />
+          </>
         ) : undefined
       }
     />

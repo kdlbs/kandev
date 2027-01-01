@@ -29,7 +29,7 @@ test.describe("Agent setup proposal review", () => {
       await testPage.getByTestId("environment-setup-start-with-agent").click();
       const dialog = testPage.getByTestId("environment-setup-start-dialog");
       await expect(dialog).toBeVisible();
-      await expect(dialog.getByTestId("environment-setup-workspace-select")).toHaveCount(0);
+      await expect(dialog.getByTestId("environment-setup-workspace-select")).toBeVisible();
       await expect(dialog.getByTestId("environment-setup-extra-instructions")).toHaveCount(0);
       await dialog.getByTestId("environment-setup-repository-select").click();
       await testPage.getByTestId(`environment-setup-repository-${seedData.repositoryId}`).click();

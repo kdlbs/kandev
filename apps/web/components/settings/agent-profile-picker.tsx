@@ -24,6 +24,9 @@ export type AgentProfilePickerProps<TProfile extends AgentProfileOption = AgentP
   emptyMessage?: string;
   ariaLabel?: string;
   ariaDescribedBy?: string;
+  ariaInvalid?: boolean;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
   triggerId?: string;
   profileFilter?: (profile: TProfile) => boolean;
   iconTestId?: string;
@@ -199,6 +202,9 @@ export function AgentProfilePicker<TProfile extends AgentProfileOption = AgentPr
   emptyMessage,
   ariaLabel,
   ariaDescribedBy,
+  ariaInvalid,
+  "aria-invalid": ariaInvalidProp,
+  "aria-describedby": ariaDescribedByProp,
   triggerId,
   profileFilter,
   iconTestId = "agent-profile-picker-agent-icon",
@@ -249,7 +255,8 @@ export function AgentProfilePicker<TProfile extends AgentProfileOption = AgentPr
       searchPlaceholder={searchPlaceholder ?? t("settings:utilitySearchProfiles")}
       emptyMessage={emptyMessage ?? t("settings:utilityNoProfilesFound")}
       ariaLabel={ariaLabel ?? t("settings:utilityAgentProfile")}
-      ariaDescribedBy={ariaDescribedBy}
+      ariaDescribedBy={ariaDescribedBy ?? ariaDescribedByProp}
+      ariaInvalid={ariaInvalid ?? ariaInvalidProp}
       testId={testId}
       triggerId={triggerId}
       dropdownTestId={`${testId}-dropdown`}

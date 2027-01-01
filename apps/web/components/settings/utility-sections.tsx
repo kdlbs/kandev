@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { useTranslation } from "react-i18next";
 import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -12,8 +14,7 @@ import {
   UtilityAgentProfilePicker,
   utilityProfileEligibility,
 } from "@/components/settings/utility-agent-profile-picker";
-import { SettingsGroup } from "@/components/settings/settings-group";
-import { SettingsFieldLabel } from "@/components/settings/settings-typography";
+import { SettingsGroup, SettingsRow } from "@/components/settings/settings-group";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 
 export const USE_DEFAULT = "__USE_DEFAULT__";
@@ -63,9 +64,11 @@ export function DefaultModelSection({
       discoveryTargetId={SETTINGS_TARGETS.utilityDefaultModel}
       data-testid="utility-default-model-card"
     >
-      <div className="space-y-3">
-        <div className="space-y-2">
-          <SettingsFieldLabel>{t("settings:utilityAgentProfile")}</SettingsFieldLabel>
+      <SettingsRow
+        label={t("settings:utilityAgentProfile")}
+        controlWidth="field"
+        error={profileId && !selected ? t("settings:utilityProfileNeedsRepair") : undefined}
+        control={
           <UtilityAgentProfilePicker
             profiles={profiles}
             value={profileId || USE_DEFAULT}
@@ -73,13 +76,10 @@ export function DefaultModelSection({
             fallback={{ value: USE_DEFAULT, label: t("settings:utilityNoDefaultProfile") }}
             unavailableValue={profileId && !selected ? profileId : undefined}
             testId="utility-profile-picker-default"
-            triggerClassName="w-full max-w-sm font-normal"
+            triggerClassName="w-full font-normal"
           />
-          {profileId && !selected && (
-            <p className="text-xs text-destructive">{t("settings:utilityProfileNeedsRepair")}</p>
-          )}
-        </div>
-      </div>
+        }
+      />
     </SettingsGroup>
   );
 }
@@ -102,16 +102,13 @@ export function BuiltinActionRow({
   const { t } = useTranslation();
   const selection = getBuiltinActionProfileSelection(agent);
   return (
-    <div
-      className="flex flex-col gap-2 py-2 px-2 rounded hover:bg-muted/50 md:flex-row md:items-center md:gap-4"
+    <SettingsRow
       data-testid={`utility-action-row-${agent.id}`}
-      data-settings-dirty={isDirty}
-    >
-      <div className="min-w-0 md:flex-1">
-        <div className="text-sm font-medium leading-5 truncate">{agent.name}</div>
-        <p className="text-xs text-muted-foreground truncate">{agent.description}</p>
-      </div>
-      <div className="flex items-center gap-2">
+      isDirty={isDirty}
+      label={agent.name}
+      description={agent.description}
+      controlWidth="field"
+      control={
         <UtilityAgentProfilePicker
           profiles={profiles}
           value={selection.value}
@@ -122,18 +119,21 @@ export function BuiltinActionRow({
             selection.unavailableValue ? t("settings:utilityProfileNeedsRepair") : undefined
           }
           testId={`utility-profile-picker-action-${agent.id}`}
-          triggerClassName="min-w-0 flex-1 md:w-[280px] md:flex-none"
+          triggerClassName="w-full"
         />
+      }
+      trailingAction={
         <Button
           variant="ghost"
-          size="sm"
+          size="icon"
+          aria-label={t("settings:utilityEditAgent", { name: agent.name })}
           onClick={() => onEdit(agent)}
-          className="h-7 w-7 p-0 shrink-0 cursor-pointer text-muted-foreground hover:text-foreground"
+          className="cursor-pointer text-muted-foreground hover:text-foreground"
         >
-          <IconPencil className="h-3.5 w-3.5" />
+          <IconPencil className="size-3.5" />
         </Button>
-      </div>
-    </div>
+      }
+    />
   );
 }
 
@@ -167,7 +167,7 @@ export function PerActionOverridesSection({
       discoveryTargetId={SETTINGS_TARGETS.utilityActions}
       data-testid="utility-actions-card"
     >
-      <div className="space-y-0">
+      <div className="divide-y divide-border/70">
         {builtins.map((agent) => (
           <BuiltinActionRow
             key={agent.id}
@@ -201,33 +201,40 @@ export function CustomAgentRow({
   const { t } = useTranslation();
   const profile = profiles.find((item) => item.id === agent.agent_profile_id);
   return (
-    <div className="flex flex-col gap-2 py-3 px-3 rounded hover:bg-muted/50 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0 flex-1">
-        <div className="text-sm font-medium">{agent.name}</div>
-        <p className="text-xs text-muted-foreground truncate">{agent.description}</p>
-        <p className="text-xs text-muted-foreground truncate">
-          {profile ? profile.label || profile.id : t("settings:utilityProfileNeedsRepair")}
-        </p>
-      </div>
-      <div className="flex items-center gap-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => onEdit(agent)}
-          className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
-        >
-          <IconPencil className="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => onDelete(agent)}
-          className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-destructive"
-        >
-          <IconTrash className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-    </div>
+    <SettingsRow
+      label={agent.name}
+      description={
+        <div className="space-y-0.5">
+          {agent.description && <p className="truncate">{agent.description}</p>}
+          <p className="truncate">
+            {profile ? profile.label || profile.id : t("settings:utilityProfileNeedsRepair")}
+          </p>
+        </div>
+      }
+      controlWidth="auto"
+      control={
+        <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("settings:utilityEditAgent", { name: agent.name })}
+            onClick={() => onEdit(agent)}
+            className="cursor-pointer text-muted-foreground hover:text-foreground"
+          >
+            <IconPencil className="size-3.5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("settings:utilityDeleteAgent", { name: agent.name })}
+            onClick={() => onDelete(agent)}
+            className="cursor-pointer text-muted-foreground hover:text-destructive"
+          >
+            <IconTrash className="size-3.5" />
+          </Button>
+        </div>
+      }
+    />
   );
 }
 
@@ -237,12 +244,14 @@ export function CustomAgentsSection({
   onAdd,
   onEdit,
   onDelete,
+  error,
 }: {
   agents: UtilityAgent[];
   profiles: AgentProfileOption[];
   onAdd: () => void;
   onEdit: (agent: UtilityAgent) => void;
   onDelete: (agent: UtilityAgent) => void;
+  error?: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -258,13 +267,14 @@ export function CustomAgentsSection({
         </Button>
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-2 py-2">
+        {error}
         {agents.length === 0 ? (
-          <p className="text-sm text-muted-foreground py-4">
+          <p className="py-2 text-sm text-muted-foreground">
             {t("settings:utilityCustomAgentsEmpty")}
           </p>
         ) : (
-          <div className="space-y-2">
+          <div className="divide-y divide-border/70">
             {agents.map((agent) => (
               <CustomAgentRow
                 key={agent.id}

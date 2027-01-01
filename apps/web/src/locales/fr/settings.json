@@ -1891,5 +1891,11 @@
   "spritesDestroyWarning_many": "{{inUse}} sur {{count}} sandboxes sélectionnés sont utilisés. Les fichiers sans commit poussé seront perdus. Cette action est irréversible.",
   "destroySpritesCount_one": "Détruire {{count}} sandbox",
   "destroySpritesCount_other": "Détruire {{count}} sandboxes",
-  "destroySpritesCount_many": "Détruire {{count}} sandboxes"
+  "destroySpritesCount_many": "Détruire {{count}} sandboxes",
+  "externalMcpAgent": "Agent externe",
+  "utilityDeleteFailed": "Impossible de supprimer l'agent utilitaire.",
+  "utilityEditAgent": "Modifier {{name}}",
+  "utilityDeleteAgent": "Supprimer {{name}}",
+  "utilityLoadFailed": "Impossible de charger les agents utilitaires.",
+  "utilityRefreshFailed": "Impossible d'actualiser les agents utilitaires."
 }

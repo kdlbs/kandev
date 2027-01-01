@@ -1,25 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from "@kandev/ui/drawer";
 import { Button } from "@kandev/ui/button";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import { useLLMProxyHandles } from "@/hooks/domains/settings/use-llm-proxy-handles";
 import { useSecrets } from "@/hooks/domains/settings/use-secrets";
 import type { LLMProxyCatalog, LLMProxySecretHandle } from "@/lib/api/domains/llm-proxy-api";
@@ -35,8 +21,6 @@ import {
   type LLMProxyCredentialSource,
   type LLMProxyMode,
 } from "./llm-proxy-binding-draft";
-import { LLMProxyConflictConfirmation } from "./llm-proxy-conflict-confirmation";
-import { MobileConfirmationContent } from "@/components/confirmation/mobile-confirmation-content";
 import { LLMProxyEditorFields } from "./llm-proxy-binding-editor-fields";
 import {
   WORKSPACE_GLOBAL,
@@ -366,119 +350,49 @@ type EditorSurfaceProps = {
 };
 
 function EditorSurface(props: EditorSurfaceProps) {
-  const { isMobile } = useResponsiveBreakpoint();
-  return isMobile ? <MobileEditorSurface {...props} /> : <DesktopEditorSurface {...props} />;
-}
-
-function MobileEditorSurface({
-  title,
-  body,
-  resetPending,
-  onResetCancel,
-  onResetConfirm,
-  onApply,
-  onClose,
-}: EditorSurfaceProps) {
   const { t } = useTranslation();
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const wasConfirming = useRef(false);
-  useEffect(() => {
-    if (wasConfirming.current && !resetPending) {
-      const first = bodyRef.current?.querySelector<HTMLElement>(
-        'button, [role="combobox"], input, select',
-      );
-      first?.focus({ preventScroll: true });
-    }
-    wasConfirming.current = resetPending;
-  }, [resetPending]);
-
-  return (
-    <Drawer open onOpenChange={(open) => !open && onClose()}>
-      <DrawerContent
-        data-testid="llm-proxy-binding-editor"
-        className="data-[vaul-drawer-direction=bottom]:h-[calc(100dvh-1rem)] data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-1rem)] overflow-hidden"
-      >
-        <DrawerHeader className="shrink-0 border-b">
-          <DrawerTitle>{t("executors:llmProxyEditorTitle", { agent: title })}</DrawerTitle>
-          <DrawerDescription>{t("executors:llmProxyEditorDescription")}</DrawerDescription>
-        </DrawerHeader>
-        {resetPending ? (
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-            <MobileConfirmationContent
-              title={t("executors:llmProxyDiscardReferencesTitle")}
-              description={t("executors:llmProxyDiscardReferencesDescription")}
-              cancelLabel={t("common:cancel")}
-              confirmLabel={t("executors:llmProxyDiscardReferencesConfirm")}
-              onCancel={onResetCancel}
-              onConfirm={onResetConfirm}
-            />
-          </div>
-        ) : (
-          <>
-            <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-              {body}
-            </div>
-            <DrawerFooter className="shrink-0 border-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  className="flex-1 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-                  onClick={onClose}
-                >
-                  {t("common:cancel")}
-                </Button>
-                <Button
-                  className="flex-1 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-                  onClick={onApply}
-                >
-                  {t("executors:llmProxyApply")}
-                </Button>
-              </div>
-            </DrawerFooter>
-          </>
-        )}
-      </DrawerContent>
-    </Drawer>
-  );
-}
-
-function DesktopEditorSurface({
-  title,
-  body,
-  resetPending,
-  onResetCancel,
-  onResetConfirm,
-  onApply,
-  onClose,
-}: EditorSurfaceProps) {
-  const { t } = useTranslation();
+  const { title, body, resetPending, onResetCancel, onResetConfirm, onApply, onClose } = props;
   return (
     <>
-      <Dialog open onOpenChange={(open) => !open && onClose()}>
-        <DialogContent
-          data-testid="llm-proxy-binding-editor"
-          className="max-h-[90vh] overflow-y-auto"
-        >
-          <DialogHeader>
-            <DialogTitle>{t("executors:llmProxyEditorTitle", { agent: title })}</DialogTitle>
-            <DialogDescription>{t("executors:llmProxyEditorDescription")}</DialogDescription>
-          </DialogHeader>
-          {body}
-          <DialogFooter>
-            <Button variant="outline" onClick={onClose}>
+      <SettingsDialog
+        open
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+        title={t("executors:llmProxyEditorTitle", { agent: title })}
+        description={t("executors:llmProxyEditorDescription")}
+        size="wide"
+        contentTestId="llm-proxy-binding-editor"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              className={settingsActionClassName("cursor-pointer")}
+            >
               {t("common:cancel")}
             </Button>
-            <Button onClick={onApply}>{t("executors:llmProxyApply")}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <LLMProxyConflictConfirmation
+            <Button
+              type="button"
+              onClick={onApply}
+              className={settingsActionClassName("cursor-pointer")}
+            >
+              {t("executors:llmProxyApply")}
+            </Button>
+          </>
+        }
+      >
+        {body}
+      </SettingsDialog>
+      <SettingsConfirmDialog
         open={resetPending}
-        targetKey={`reset:${title}`}
+        onOpenChange={(open) => {
+          if (!open) onResetCancel();
+        }}
         title={t("executors:llmProxyDiscardReferencesTitle")}
         description={t("executors:llmProxyDiscardReferencesDescription")}
         confirmLabel={t("executors:llmProxyDiscardReferencesConfirm")}
-        onCancel={onResetCancel}
         onConfirm={onResetConfirm}
       />
     </>

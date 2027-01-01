@@ -110,6 +110,7 @@ export function SpritesTokenRow({
                 onSecretIdChange={onSecretIdChange}
                 secrets={secrets}
                 ariaLabel={t("executors:spritesApiToken")}
+                triggerId="profile-sprites-api-key"
                 isDirty={secretId !== baselineSecretId}
               />
             </div>

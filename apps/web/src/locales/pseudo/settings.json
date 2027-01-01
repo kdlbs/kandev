@@ -1867,5 +1867,11 @@
   "spritesDestroyWarning_one": "{{inUse}} ōƒ {{count}} śēĺēćţēď śàńďƀōx ĩś ĩń ũśē. Ƒĩĺēś ŵĩţĥōũţ à ƥũśĥēď ćōḿḿĩţ àŕē ĺōśţ. Ţĥĩś ćàńńōţ ƀē ũńďōńē.",
   "spritesDestroyWarning_other": "{{inUse}} ōƒ {{count}} śēĺēćţēď śàńďƀōxēś àŕē ĩń ũśē. Ƒĩĺēś ŵĩţĥōũţ à ƥũśĥēď ćōḿḿĩţ àŕē ĺōśţ. Ţĥĩś ćàńńōţ ƀē ũńďōńē.",
   "destroySpritesCount_one": "Ďēśţŕōŷ {{count}} śàńďƀōx",
-  "destroySpritesCount_other": "Ďēśţŕōŷ {{count}} śàńďƀōxēś"
+  "destroySpritesCount_other": "Ďēśţŕōŷ {{count}} śàńďƀōxēś",
+  "externalMcpAgent": "Àĝēńţ",
+  "utilityDeleteFailed": "Ćōũĺď ńōţ ďēĺēţē ţĥē ũţĩĺĩţŷ àĝēńţ.",
+  "utilityEditAgent": "Ēďĩţ {{name}}",
+  "utilityDeleteAgent": "Ďēĺēţē {{name}}",
+  "utilityLoadFailed": "Ćōũĺď ńōţ ĺōàď ũţĩĺĩţŷ àĝēńţś.",
+  "utilityRefreshFailed": "Ćōũĺď ńōţ ŕēƒŕēśĥ ũţĩĺĩţŷ àĝēńţś."
 }

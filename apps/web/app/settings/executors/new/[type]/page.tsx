@@ -24,6 +24,7 @@ import { EXECUTOR_ICON_MAP, getExecutorLabel } from "@/lib/executor-icons";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { serializeSettingsRevision } from "@/components/settings/settings-save-revision";
+import type { SettingsInvalidField } from "@/components/settings/settings-save-provider";
 import { ExecutorOwnerChoice } from "@/components/settings/executor-ownership";
 import { ProfileDetailsCard } from "@/components/settings/profile-edit/profile-details-card";
 import { upsertExecutorProfile } from "@/components/settings/profile-edit/profile-edit-page-chrome";
@@ -465,6 +466,39 @@ function getCreateDisabledReasonKey(
   return dockerNetworksInvalidReasonKey(form);
 }
 
+function getCreateInvalidFields(
+  form: ReturnType<typeof useCreateProfileFormState>,
+  spritesTokenMissing: boolean,
+  t: (key: string) => string,
+): SettingsInvalidField[] {
+  const fields: SettingsInvalidField[] = [];
+  if (!form.name.trim()) {
+    fields.push({ elementId: "profile-name", message: t("executors:enterAProfileName") });
+  }
+  if (form.mcpPolicyErrorKey) {
+    fields.push({ elementId: "mcp-policy", message: t(form.mcpPolicyErrorKey) });
+  }
+  if (spritesTokenMissing) {
+    fields.push({
+      elementId: "profile-sprites-api-key",
+      message: t("executors:addASpritesApiKeyBeforeCreating"),
+    });
+  }
+  if (form.isDocker) {
+    if (!form.imageTag.trim()) {
+      fields.push({
+        elementId: "image-tag",
+        message: t("executors:enterAnImageTagBeforeCreating"),
+      });
+    }
+    const networkReason = dockerNetworksInvalidReasonKey(form);
+    if (networkReason) {
+      fields.push({ elementId: "docker-primary-gw-priority", message: t(networkReason) });
+    }
+  }
+  return fields;
+}
+
 function buildCreateProfilePayload(form: ReturnType<typeof useCreateProfileFormState>) {
   return {
     ...(form.owner ? { owner_user_id: form.owner } : {}),
@@ -519,6 +553,7 @@ function CreateProfileForm({
   const { saving, error, handleSave } = useCreateProfileSave(executorId, executorType);
   const spritesTokenMissing = form.isSprites && !form.spritesSecretId;
   const disabledReasonKey = getCreateDisabledReasonKey(form, spritesTokenMissing, saving);
+  const invalidFields = getCreateInvalidFields(form, spritesTokenMissing, t);
   const savePayload = buildCreateProfilePayload(form);
   const saveRevision = serializeSettingsRevision(savePayload);
   useSettingsSaveContributor({
@@ -526,8 +561,10 @@ function CreateProfileForm({
     id: `executor-profile:new:${executorId}`,
     revision: saveRevision,
     isDirty: true,
-    canSave: !disabledReasonKey,
-    invalidReason: disabledReasonKey ? t(disabledReasonKey) : undefined,
+    canSave: !disabledReasonKey && invalidFields.length === 0,
+    invalidReason:
+      invalidFields.length === 0 && disabledReasonKey ? t(disabledReasonKey) : undefined,
+    invalidFields,
     save: () => handleSave(savePayload),
     discard: () => {
       form.setOwner("");

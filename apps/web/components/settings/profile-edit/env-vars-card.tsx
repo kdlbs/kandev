@@ -176,6 +176,7 @@ function EnvVarRowComponent({
       data-settings-dirty-level="container"
     >
       <Input
+        id={`env-var-key-${index}`}
         value={row.key}
         onChange={(e) => onUpdate(index, "key", e.target.value)}
         placeholder="KEY"

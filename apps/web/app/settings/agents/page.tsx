@@ -4,6 +4,7 @@ import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { SettingsGroup } from "@/components/settings/settings-group";
+import { SettingsPageHeader } from "@/components/settings/settings-typography";
 import Link from "@/components/routing/app-link";
 import { IconAlertTriangle, IconDownload } from "@tabler/icons-react";
 import { Card, CardContent } from "@kandev/ui/card";
@@ -438,26 +439,26 @@ function InstalledAgentsSettingsSection({
 function AgentsPageHeader({ canManage, actions }: { canManage: boolean; actions: ReactNode }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-2xl font-bold">{t("common:agents")}</h2>
-      <div className="flex items-center gap-2">
-        {actions}
-        {/* The page's primary action: everything else on this page manages what
-            is already installed. */}
-        {canManage && (
-          <Button
-            className={installedAgentsActionClassName}
-            asChild
-            data-testid="install-agents-button"
-          >
-            <Link href={AGENTS_BROWSE_SETTINGS_HREF}>
-              <IconDownload className="h-4 w-4 mr-2" />
-              {t("agents:installAgents")}
-            </Link>
-          </Button>
-        )}
-      </div>
-    </div>
+    <SettingsPageHeader
+      title={t("common:agents")}
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          {actions}
+          {canManage && (
+            <Button
+              className={installedAgentsActionClassName}
+              asChild
+              data-testid="install-agents-button"
+            >
+              <Link href={AGENTS_BROWSE_SETTINGS_HREF}>
+                <IconDownload className="mr-2 h-4 w-4" />
+                {t("agents:installAgents")}
+              </Link>
+            </Button>
+          )}
+        </div>
+      }
+    />
   );
 }
 

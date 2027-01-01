@@ -1,10 +1,11 @@
 "use client";
 
-import { memo, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
-import { IconChevronDown, IconLoader2, IconX } from "@tabler/icons-react";
+import { memo, useState, type ReactNode, type Ref } from "react";
+import { IconX } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
 import { prioritizeSelectedOption } from "@/lib/utils/selector-options";
+import { ComboboxTrigger, CustomValueOption } from "./combobox-parts";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import {
@@ -15,16 +16,8 @@ import {
   CommandList,
   CommandSeparator,
 } from "@kandev/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
-import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@kandev/ui/drawer";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
+import { Popover, PopoverContent } from "@kandev/ui/popover";
+import { Drawer, DrawerClose, DrawerContent, DrawerHeader, DrawerTitle } from "@kandev/ui/drawer";
 import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dialog-popover-container";
 import { t } from "@/lib/i18n";
 import { defaultFilter } from "cmdk";
@@ -58,6 +51,7 @@ interface ComboboxProps {
   onValueChange: (value: string) => void;
   ariaLabel?: string;
   ariaDescribedBy?: string;
+  ariaInvalid?: boolean;
   dropdownLabel?: string;
   drawerTitle?: string;
   placeholder?: string;
@@ -96,35 +90,9 @@ interface ComboboxProps {
   triggerRef?: Ref<HTMLButtonElement>;
   /** Notifies consumers when the popover opens or closes. */
   onOpenChange?: (open: boolean) => void;
-}
-
-function TriggerLabel({
-  selectedOption,
-  plainTrigger,
-  placeholder,
-}: {
-  selectedOption: ComboboxOption | undefined;
-  plainTrigger: boolean;
-  placeholder: string;
-}) {
-  if (!plainTrigger && selectedOption?.renderTriggerLabel) {
-    return selectedOption.renderTriggerLabel();
-  }
-  if (!plainTrigger && selectedOption?.renderLabel) {
-    return selectedOption.renderLabel();
-  }
-  return <span className="truncate">{selectedOption?.label || placeholder}</span>;
-}
-
-function openComboboxFromArrowKey(
-  event: KeyboardEvent<HTMLButtonElement>,
-  open: boolean,
-  onOpenChange: (open: boolean) => void,
-) {
-  if (!open && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-    event.preventDefault();
-    onOpenChange(true);
-  }
+  /** Lets a typed search value be chosen even when it is not a listed option. */
+  allowCustomValue?: boolean;
+  customValueLabel?: (value: string) => string;
 }
 
 function OptionsList({
@@ -215,101 +183,6 @@ function OptionsList({
   );
 }
 
-function ComboboxTrigger({
-  options,
-  value,
-  ariaLabel,
-  ariaDescribedBy,
-  open,
-  disabled,
-  touchTarget,
-  triggerClassName,
-  triggerTooltip,
-  showChevron,
-  triggerIcon,
-  plainTrigger,
-  placeholder,
-  loading,
-  testId,
-  triggerId,
-  onOpenChange,
-  triggerRef,
-  inDrawer,
-}: {
-  options: ComboboxOption[];
-  value: string;
-  ariaLabel?: string;
-  ariaDescribedBy?: string;
-  open: boolean;
-  disabled: boolean;
-  touchTarget: boolean;
-  triggerClassName?: string;
-  triggerTooltip?: string;
-  showChevron: boolean;
-  triggerIcon?: ReactNode;
-  plainTrigger: boolean;
-  placeholder: string;
-  loading: boolean;
-  testId?: string;
-  triggerId?: string;
-  onOpenChange: (open: boolean) => void;
-  triggerRef?: Ref<HTMLButtonElement>;
-  inDrawer: boolean;
-}) {
-  const Trigger = inDrawer ? DrawerTrigger : PopoverTrigger;
-  const [tooltipOpen, setTooltipOpen] = useState(false);
-  const button = (
-    <Button
-      ref={triggerRef}
-      id={triggerId}
-      variant="ghost"
-      role="combobox"
-      aria-label={ariaLabel}
-      aria-describedby={ariaDescribedBy}
-      aria-expanded={open}
-      className={cn(
-        controlSizingClassName("standard"),
-        "w-full justify-between",
-        !disabled && "cursor-pointer",
-        touchTarget && "max-md:min-h-12 [@media(pointer:coarse)]:min-h-12",
-        triggerClassName,
-      )}
-      disabled={disabled}
-      data-testid={testId}
-      onKeyDown={(event) => openComboboxFromArrowKey(event, open, onOpenChange)}
-    >
-      {loading && !showChevron ? (
-        <div className="flex min-w-0 flex-1 items-center justify-center">
-          <IconLoader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin opacity-50" />
-        </div>
-      ) : (
-        <>
-          <div className={cn("flex min-w-0 flex-1 items-center", !showChevron && "justify-center")}>
-            <TriggerLabel
-              selectedOption={options.find((option) => option.value === value)}
-              plainTrigger={plainTrigger}
-              placeholder={placeholder}
-            />
-          </div>
-          {loading ? (
-            <IconLoader2 className="ml-2 h-4 w-4 shrink-0 animate-spin opacity-50" />
-          ) : (
-            showChevron &&
-            (triggerIcon ?? <IconChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />)
-          )}
-        </>
-      )}
-    </Button>
-  );
-  const trigger = <Trigger asChild>{button}</Trigger>;
-  if (!triggerTooltip) return trigger;
-  return (
-    <Tooltip open={tooltipOpen && !open} onOpenChange={setTooltipOpen}>
-      <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-      <TooltipContent>{triggerTooltip}</TooltipContent>
-    </Tooltip>
-  );
-}
 function handleComboboxOpenChange({
   next,
   value,
@@ -430,6 +303,32 @@ function ComboboxPopup({
   );
 }
 
+type ComboboxPanelProps = Pick<
+  ComboboxProps,
+  | "drawerTitle"
+  | "value"
+  | "onValueChange"
+  | "filter"
+  | "dropdownTestId"
+  | "dropdownLabel"
+  | "headerAction"
+  | "showSearch"
+  | "searchPlaceholder"
+  | "emptyMessage"
+  | "options"
+  | "touchTarget"
+  | "selectedOptionFirst"
+  | "onOpenChange"
+  | "allowCustomValue"
+  | "customValueLabel"
+> & {
+  highlighted: string;
+  setHighlighted: (value: string) => void;
+  setOpen: (open: boolean) => void;
+  searchValue: string;
+  setSearchValue: (value: string) => void;
+};
+
 function ComboboxPanel({
   drawerTitle,
   value,
@@ -450,29 +349,9 @@ function ComboboxPanel({
   searchValue,
   setSearchValue,
   selectedOptionFirst,
-}: Pick<
-  ComboboxProps,
-  | "drawerTitle"
-  | "value"
-  | "onValueChange"
-  | "filter"
-  | "dropdownTestId"
-  | "dropdownLabel"
-  | "headerAction"
-  | "showSearch"
-  | "searchPlaceholder"
-  | "emptyMessage"
-  | "options"
-  | "touchTarget"
-  | "selectedOptionFirst"
-  | "onOpenChange"
-> & {
-  highlighted: string;
-  setHighlighted: (value: string) => void;
-  setOpen: (open: boolean) => void;
-  searchValue: string;
-  setSearchValue: (value: string) => void;
-}) {
+  allowCustomValue,
+  customValueLabel,
+}: ComboboxPanelProps) {
   return (
     <Command
       className={drawerTitle ? "min-h-0" : undefined}
@@ -495,6 +374,17 @@ function ComboboxPanel({
         data-vaul-no-drag={drawerTitle ? true : undefined}
       >
         <CommandEmpty>{emptyMessage}</CommandEmpty>
+        <CustomValueOption
+          enabled={Boolean(allowCustomValue)}
+          searchValue={searchValue}
+          options={options}
+          label={customValueLabel}
+          onSelect={(value) => {
+            onValueChange(value);
+            setOpen(false);
+            onOpenChange?.(false);
+          }}
+        />
         <OptionsList
           options={options}
           value={value}
@@ -548,6 +438,7 @@ export const Combobox = memo(function Combobox(props: ComboboxProps) {
     onValueChange,
     ariaLabel,
     ariaDescribedBy,
+    ariaInvalid,
     dropdownLabel,
     drawerTitle,
     placeholder = t("common:selectOption"),
@@ -574,6 +465,8 @@ export const Combobox = memo(function Combobox(props: ComboboxProps) {
     triggerId,
     triggerRef,
     onOpenChange,
+    allowCustomValue,
+    customValueLabel,
   } = props;
   const ui = useComboboxUiState(value, onOpenChange);
 
@@ -592,6 +485,7 @@ export const Combobox = memo(function Combobox(props: ComboboxProps) {
           value={value}
           ariaLabel={ariaLabel}
           ariaDescribedBy={ariaDescribedBy}
+          ariaInvalid={ariaInvalid}
           open={ui.open}
           disabled={disabled}
           touchTarget={touchTarget}
@@ -628,6 +522,8 @@ export const Combobox = memo(function Combobox(props: ComboboxProps) {
         options={options}
         touchTarget={touchTarget}
         selectedOptionFirst={selectedOptionFirst}
+        allowCustomValue={allowCustomValue}
+        customValueLabel={customValueLabel}
         searchValue={ui.searchValue}
         setSearchValue={ui.setSearchValue}
       />

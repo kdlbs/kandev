@@ -1007,5 +1007,6 @@
   "spritesTestStepCreate": "Créer un sandbox temporaire",
   "spritesTestStepCommand": "Exécuter une commande",
   "spritesTestStepDelete": "Supprimer le sandbox temporaire",
-  "spritesTestStepUnknown": "Étape de test inconnue"
+  "spritesTestStepUnknown": "Étape de test inconnue",
+  "environmentSetupUseBranch": "Utiliser « {{branch}} »"
 }

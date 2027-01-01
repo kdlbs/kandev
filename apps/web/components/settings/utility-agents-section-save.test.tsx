@@ -44,6 +44,8 @@ vi.mock("@/components/settings/utility-sections", async () => {
   };
 });
 
+const PICK_DEFAULT_PROFILE = "Pick default profile";
+
 import { UtilityAgentsSection } from "./utility-agents-section";
 
 function agent(id: string): UtilityAgent {
@@ -114,7 +116,7 @@ describe("UtilityAgentsSection save", () => {
   it("pushes the saved default utility agent profile id into the store", async () => {
     renderSection();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Pick default profile" }));
+    fireEvent.click(await screen.findByRole("button", { name: PICK_DEFAULT_PROFILE }));
     fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
 
     await waitFor(() =>
@@ -127,6 +129,29 @@ describe("UtilityAgentsSection save", () => {
     );
   });
 
+  it("shows a section error with Retry when the load fails", async () => {
+    listUtilityAgents.mockRejectedValueOnce(new Error("network offline"));
+    renderSection();
+
+    const error = await screen.findByText("Could not load utility agents.");
+    expect(error).toBeTruthy();
+    expect(screen.getByText("network offline")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByRole("button", { name: PICK_DEFAULT_PROFILE });
+    expect(listUtilityAgents).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the save failure in the save bar and keeps the draft", async () => {
+    updateUserSettings.mockRejectedValueOnce(new Error("save service unavailable"));
+    renderSection();
+
+    fireEvent.click(await screen.findByRole("button", { name: PICK_DEFAULT_PROFILE }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
+    const saveBar = screen.getByTestId("settings-floating-save");
+    await waitFor(() => expect(saveBar.textContent).toContain("save service unavailable"));
+    expect(screen.getByRole("button", { name: "Retry save" })).toBeTruthy();
+  });
+
   it("does not overwrite a newer store update when the save response arrives late", async () => {
     let resolveUpdate: (value: unknown) => void = () => undefined;
     updateUserSettings.mockReturnValueOnce(
@@ -137,7 +162,7 @@ describe("UtilityAgentsSection save", () => {
 
     renderSection();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Pick default profile" }));
+    fireEvent.click(await screen.findByRole("button", { name: PICK_DEFAULT_PROFILE }));
     fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(updateUserSettings).toHaveBeenCalledTimes(1));
 

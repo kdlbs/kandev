@@ -5,18 +5,12 @@ import { Trans, useTranslation } from "react-i18next";
 import { t as translate } from "@/lib/i18n";
 import { isHandledApiError } from "@/lib/api/client";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
 import { Input } from "@kandev/ui/input";
-import { Label } from "@kandev/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { MCPStrategySelect, useMCPStrategies } from "./mcp-strategy-select";
+import { SettingsDialog } from "./settings-dialog";
+import { SettingsField } from "./settings-field";
+import { settingsActionClassName, settingsControlClassName } from "./settings-control";
 
 type TUIAgentFormData = {
   display_name: string;
@@ -136,12 +130,11 @@ function AgentProtocolSelect({
   const { t } = useTranslation();
 
   return (
-    <div className="space-y-2">
-      <Label htmlFor="tui-protocol">{t("agents:agentProtocol")}</Label>
+    <SettingsField label={t("agents:agentProtocol")} labelProps={{ htmlFor: "tui-protocol" }}>
       <Select value={value} onValueChange={onChange}>
         <SelectTrigger
           id="tui-protocol"
-          className="w-full min-w-0 cursor-pointer [@media(pointer:coarse)]:min-h-11"
+          className="w-full min-w-0 cursor-pointer"
           data-testid="agent-protocol-select"
         >
           <SelectValue />
@@ -163,7 +156,7 @@ function AgentProtocolSelect({
           </SelectItem>
         </SelectContent>
       </Select>
-    </div>
+    </SettingsField>
   );
 }
 
@@ -179,16 +172,19 @@ function TerminalModelField({
   const { t } = useTranslation();
 
   return (
-    <div className="space-y-2">
-      <Label htmlFor="tui-model">{t("agents:model")}</Label>
+    <SettingsField
+      label={t("agents:model")}
+      labelProps={{ htmlFor: "tui-model" }}
+      helper={t("agents:tuiModelHelp")}
+    >
       <Input
         id="tui-model"
         placeholder={t("agents:exampleValue", { example: "best" })}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        className={settingsControlClassName("w-full")}
       />
-      <p className="text-xs text-muted-foreground">{t("agents:tuiModelHelp")}</p>
-    </div>
+    </SettingsField>
   );
 }
 
@@ -202,10 +198,20 @@ function CommandField({
   onChange: (next: string) => void;
 }) {
   const { t } = useTranslation();
-
   return (
-    <div className="space-y-2">
-      <Label htmlFor="tui-command">{t("agents:command")}</Label>
+    <SettingsField
+      label={t("agents:command")}
+      labelProps={{ htmlFor: "tui-command" }}
+      helper={
+        acp ? (
+          t("agents:agentProtocolHelp", { example: ACP_COMMAND_EXAMPLE })
+        ) : (
+          <Trans i18nKey="agents:tuiCommandHelp" values={{ token: MODEL_TOKEN }}>
+            <code className="rounded bg-muted px-1 py-0.5" />
+          </Trans>
+        )
+      }
+    >
       <Input
         id="tui-command"
         placeholder={t("agents:exampleValue", {
@@ -213,28 +219,13 @@ function CommandField({
         })}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        className={settingsControlClassName("w-full")}
       />
-      {acp ? (
-        <p className="text-xs text-muted-foreground">
-          {t("agents:agentProtocolHelp", { example: ACP_COMMAND_EXAMPLE })}
-        </p>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          <Trans i18nKey="agents:tuiCommandHelp" values={{ token: MODEL_TOKEN }}>
-            <code className="rounded bg-muted px-1 py-0.5" />
-          </Trans>
-        </p>
-      )}
-    </div>
+    </SettingsField>
   );
 }
 
-export function AddTUIAgentDialog({
-  open,
-  onOpenChange,
-  onSubmit,
-  onCloseAutoFocus,
-}: AddTUIAgentDialogProps) {
+export function AddTUIAgentDialog({ open, onOpenChange, onSubmit }: AddTUIAgentDialogProps) {
   const { t } = useTranslation();
   const [displayName, setDisplayName] = useState("");
   const [model, setModel] = useState("");
@@ -273,44 +264,58 @@ export function AddTUIAgentDialog({
   });
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
-        <DialogHeader>
-          <DialogTitle>{t("agents:addTuiAgent")}</DialogTitle>
-          <DialogDescription>{t("agents:addTuiAgentDescription")}</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="tui-display-name">{t("agents:displayName")}</Label>
-            <Input
-              id="tui-display-name"
-              placeholder={t("agents:exampleValue", { example: "superagent" })}
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-            />
-          </div>
-          <AgentProtocolSelect value={protocol} onChange={setProtocol} />
-          {!acp && <TerminalModelField value={model} onChange={setModel} />}
-          <CommandField acp={acp} value={command} onChange={setCommand} />
-          {!acp && (
-            <MCPStrategySelect
-              id="tui-mcp-strategy"
-              value={mcpStrategy}
-              onChange={setMcpStrategy}
-              strategies={strategies}
-            />
-          )}
-          {error && <p className="text-sm text-destructive">{error}</p>}
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} className="cursor-pointer">
+    <SettingsDialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      title={t("agents:addTuiAgent")}
+      description={t("agents:addTuiAgentDescription")}
+      error={error ? error : undefined}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void handleSubmit();
+      }}
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            className={settingsActionClassName("cursor-pointer")}
+          >
             {t("common:cancel")}
           </Button>
-          <Button onClick={handleSubmit} disabled={loading} className="cursor-pointer">
+          <Button
+            type="submit"
+            disabled={loading}
+            className={settingsActionClassName("cursor-pointer")}
+          >
             {loading ? t("agents:creating") : t("agents:create")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <SettingsField label={t("agents:displayName")} labelProps={{ htmlFor: "tui-display-name" }}>
+          <Input
+            id="tui-display-name"
+            placeholder={t("agents:exampleValue", { example: "superagent" })}
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            className={settingsControlClassName("w-full")}
+          />
+        </SettingsField>
+        <AgentProtocolSelect value={protocol} onChange={setProtocol} />
+        {!acp && <TerminalModelField value={model} onChange={setModel} />}
+        <CommandField acp={acp} value={command} onChange={setCommand} />
+        {!acp && (
+          <MCPStrategySelect
+            id="tui-mcp-strategy"
+            value={mcpStrategy}
+            onChange={setMcpStrategy}
+            strategies={strategies}
+          />
+        )}
+      </div>
+    </SettingsDialog>
   );
 }

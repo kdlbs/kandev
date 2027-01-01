@@ -839,5 +839,9 @@
   "createCopy": "Créer la copie",
   "duplicateDefaultName": "{{name}} (copie)",
   "duplicateCopyNote": "Tout le reste, dont les autorisations, les options, les variables et la configuration MCP, est copié.",
-  "duplicateCopyNoteUnsaved": "La copie inclut vos modifications non enregistrées. L’original reste tel qu’enregistré."
+  "duplicateCopyNoteUnsaved": "La copie inclut vos modifications non enregistrées. L’original reste tel qu’enregistré.",
+  "availableToInstall": "Disponibles à l'installation",
+  "noMatchingAgents": "Aucun agent ne correspond à votre recherche.",
+  "searchAgents": "Rechercher des agents...",
+  "showInstallScript": "Afficher le script"
 }

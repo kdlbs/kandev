@@ -994,5 +994,6 @@
   "spritesTestStepCreate": "Ćŕēàţē à ţēḿƥōŕàŕŷ śàńďƀōx",
   "spritesTestStepCommand": "Ŕũń à ćōḿḿàńď",
   "spritesTestStepDelete": "Ďēĺēţē ţĥē ţēḿƥōŕàŕŷ śàńďƀōx",
-  "spritesTestStepUnknown": "Ũńķńōŵń ţēśţ śţēƥ"
+  "spritesTestStepUnknown": "Ũńķńōŵń ţēśţ śţēƥ",
+  "environmentSetupUseBranch": "Ũśē \"{{branch}}\""
 }

@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { StateProvider } from "@/components/state-provider";
 import type { ExecutorPolicy } from "@/lib/api/domains/executor-policy-api";
 import { ExecutorPolicySettings } from "./executor-policy-settings";
@@ -17,6 +17,28 @@ vi.mock("@/hooks/domains/system/use-executor-policy", () => ({
 }));
 
 afterEach(cleanup);
+beforeEach(() => {
+  mutateAsync.mockReset();
+  status = "active";
+});
+
+it("shows allowed types as on and saves both restriction directions", async () => {
+  status = "active";
+  mutateAsync.mockResolvedValue({});
+  render(
+    <StateProvider>
+      <SettingsSaveProvider>
+        <ExecutorPolicySettings />
+      </SettingsSaveProvider>
+    </StateProvider>,
+  );
+  const ssh = screen.getByRole("switch", { name: "Allow SSH" });
+  expect(ssh.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(ssh);
+  expect(ssh.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ revision: 3, disabled: ["ssh"] }));
+});
 
 it("retries an uncertain save with the selected restrictions", async () => {
   status = "active";

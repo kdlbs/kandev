@@ -13,15 +13,6 @@ import { useExecutorAvailability } from "@/hooks/domains/system/use-executor-pol
 import { EXECUTOR_POLICY_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/executors";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
-import { Separator } from "@kandev/ui/separator";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
 import { useAppStore } from "@/components/state-provider";
 import { deleteExecutorProfile } from "@/lib/api/domains/settings-api";
 import { EXECUTOR_ICON_MAP, getExecutorLabel } from "@/lib/executor-icons";
@@ -33,6 +24,7 @@ import { SettingsStatusDot } from "@/components/settings/settings-status-dot";
 import { executorProfileSummary } from "@/lib/settings/executor-profile-summary";
 import { cn } from "@/lib/utils";
 import { SettingsPageHeader } from "@/components/settings/settings-typography";
+import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
 import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
 import { ExecutorProfilesCard } from "@/components/settings/executor-profiles-card";
 import { useEnvironmentSetup } from "@/components/settings/environment-setup/use-environment-setup";
@@ -317,33 +309,16 @@ function DeleteProfileDialog({
 }) {
   const { t } = useTranslation();
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("executors:deleteProfile")}</DialogTitle>
-          <DialogDescription>
-            {t("executors:deleteProfileConfirm", { name: profileName ?? "" })}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            className={settingsActionClassName("cursor-pointer")}
-          >
-            {t("common:cancel")}
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={onDelete}
-            disabled={deleting}
-            className={settingsActionClassName("cursor-pointer")}
-          >
-            {deleting ? t("executors:deleting") : t("executors:delete")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <SettingsConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("executors:deleteProfile")}
+      description={t("executors:deleteProfileConfirm", { name: profileName ?? "" })}
+      confirmLabel={deleting ? t("executors:deleting") : t("executors:delete")}
+      destructive
+      pending={deleting}
+      onConfirm={onDelete}
+    />
   );
 }
 
@@ -455,11 +430,10 @@ export default function ExecutorsHubPage() {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <ExecutorsHeader>
         <NewProfileMenu canManageKubernetes={canManageKubernetes} />
       </ExecutorsHeader>
-      <Separator />
       {!canManageKubernetes && <KubernetesReadOnlyNotice />}
       {builtInProfiles.length > 0 && (
         <SettingsGroup title={t("executors:profiles")} contentClassName="py-0">

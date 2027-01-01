@@ -994,5 +994,6 @@
   "spritesTestStepCreate": "一時サンドボックスを作成",
   "spritesTestStepCommand": "コマンドを実行",
   "spritesTestStepDelete": "一時サンドボックスを削除",
-  "spritesTestStepUnknown": "不明なテスト手順"
+  "spritesTestStepUnknown": "不明なテスト手順",
+  "environmentSetupUseBranch": "「{{branch}}」を使用"
 }

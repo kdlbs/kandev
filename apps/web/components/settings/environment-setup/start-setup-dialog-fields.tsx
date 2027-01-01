@@ -1,19 +1,23 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
 import { linkToTask } from "@/lib/links";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
-import { Input } from "@kandev/ui/input";
 import { Textarea } from "@kandev/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { IconCheck, IconLock, IconTrash, IconX } from "@tabler/icons-react";
+import { BranchSelector } from "@/components/branch-selector";
 import {
   settingsActionClassName,
-  settingsControlClassName,
+  settingsSelectTriggerClassName,
 } from "@/components/settings/settings-control";
 import { SettingsField } from "@/components/settings/settings-field";
+import { cn } from "@/lib/utils";
+import { useBranches } from "@/hooks/domains/workspace/use-repository-branches";
+import { useOptionalAppStoreApi } from "@/components/state-provider";
 import { useAgentProfileOptions } from "@/components/task-create-dialog-options";
 import { AgentProfilePicker } from "@/components/settings/agent-profile-picker";
 import { useFeature } from "@/hooks/domains/features/use-feature";
@@ -29,13 +33,89 @@ type WorkspaceOption = { id: string; name: string };
 type AgentOptions = ReturnType<typeof buildEnvironmentSetupAgentOptions>;
 const SETTINGS_ACTION_POINTER_CLASS = settingsActionClassName("cursor-pointer");
 
+type BranchFieldProps = {
+  workspaceId: string;
+  repository: Repository;
+  value: string;
+  onChange: (branch: string) => void;
+};
+
+function BranchSelectorField({
+  workspaceId,
+  repository,
+  value,
+  onChange,
+  branches,
+  loading,
+  onOpenChange,
+  onRefresh,
+}: BranchFieldProps & {
+  branches: Array<{ name: string }>;
+  loading: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onRefresh?: () => void;
+}) {
+  const { t } = useTranslation();
+  const options = branches.map((branch) => ({ value: branch.name, label: branch.name }));
+  if (value && !options.some((option) => option.value === value)) {
+    options.unshift({ value, label: value });
+  }
+  const label = t("executors:environmentSetupBranchFor", { name: repository.name });
+  return (
+    <BranchSelector
+      options={options}
+      value={value}
+      onValueChange={onChange}
+      disabled={!workspaceId}
+      placeholder={t("executors:environmentSetupBranchPlaceholder")}
+      searchPlaceholder={t("task:searchBranches")}
+      emptyMessage={t("task:noBranchesFound")}
+      ariaLabel={label}
+      testId={`environment-setup-branch-${repository.id}`}
+      triggerClassName={cn(settingsSelectTriggerClassName, "w-36 sm:w-44")}
+      loading={loading}
+      onRefresh={onRefresh}
+      onOpenChange={onOpenChange}
+      allowCustomValue
+      customValueLabel={(branch) => t("executors:environmentSetupUseBranch", { branch })}
+    />
+  );
+}
+
+function ConnectedBranchField(props: BranchFieldProps) {
+  const [opened, setOpened] = useState(false);
+  const branchSource = props.workspaceId
+    ? ({ kind: "id", workspaceId: props.workspaceId, repositoryId: props.repository.id } as const)
+    : null;
+  const { branches, isLoading, refresh } = useBranches(branchSource, opened);
+  return (
+    <BranchSelectorField
+      {...props}
+      branches={branches}
+      loading={opened && isLoading}
+      onOpenChange={(open) => {
+        if (open) setOpened(true);
+      }}
+      onRefresh={() => void refresh?.()}
+    />
+  );
+}
+
+function BranchField(props: BranchFieldProps) {
+  const store = useOptionalAppStoreApi();
+  if (!store) return <BranchSelectorField {...props} branches={[]} loading={false} />;
+  return <ConnectedBranchField {...props} />;
+}
+
 export function RepositoriesField({
+  workspaceId,
   repositories,
   loading,
   selected,
   onToggle,
   onBranchChange,
 }: {
+  workspaceId: string;
   repositories: Repository[];
   loading: boolean;
   selected: Record<string, string>;
@@ -60,12 +140,11 @@ export function RepositoriesField({
             data-testid="environment-setup-selected-repository"
           >
             <span className="min-w-0 flex-1 truncate text-sm md:text-xs">{repository.name}</span>
-            <Input
+            <BranchField
+              workspaceId={workspaceId}
+              repository={repository}
               value={selected[repository.id]}
-              onChange={(event) => onBranchChange(repository.id, event.target.value)}
-              aria-label={t("executors:environmentSetupBranchFor", { name: repository.name })}
-              className={settingsControlClassName("w-32 font-mono sm:w-44")}
-              data-testid={`environment-setup-branch-${repository.id}`}
+              onChange={(branch) => onBranchChange(repository.id, branch)}
             />
             <RemoveButton
               label={t("executors:environmentSetupRemoveRepository", { name: repository.name })}
@@ -185,10 +264,22 @@ export function SetupAgentField({
   const { t } = useTranslation();
   const dynamicRoutingEnabled = useFeature("dynamicAgentRouting");
   const selected = profiles.find((option) => option.id === value);
+  const credentialStatus = selected ? (
+    <AgentCredentialLine
+      label={selected.label}
+      state={credentialState}
+      profileId={profileId}
+      onRetry={onRetryCredentials}
+      testId="environment-setup-agent-credentials-error"
+    />
+  ) : undefined;
+  const credentialIsError =
+    credentialState === "missing_credentials" || credentialState === "error";
   return (
     <SettingsField
       label={t("executors:environmentSetupSetupAgent")}
       labelProps={{ htmlFor: "environment-setup-agent" }}
+      error={credentialIsError ? credentialStatus : undefined}
     >
       <AgentProfilePicker
         profiles={profiles}
@@ -206,15 +297,7 @@ export function SetupAgentField({
         triggerId="environment-setup-agent"
         testId="environment-setup-agent-select"
       />
-      {selected && (
-        <AgentCredentialLine
-          label={selected.label}
-          state={credentialState}
-          profileId={profileId}
-          onRetry={onRetryCredentials}
-          testId="environment-setup-agent-credentials-error"
-        />
-      )}
+      {!credentialIsError && credentialStatus}
     </SettingsField>
   );
 }
@@ -240,11 +323,26 @@ export function AgentsToTestField({
       selected.includes(value) &&
       (states[value] === "missing_credentials" || states[value] === "error"),
   );
+  const credentialErrors = problems.length > 0 && (
+    <span className="block space-y-1">
+      {problems.map((option) => (
+        <AgentCredentialLine
+          key={option.value}
+          label={option.label}
+          state={states[option.value]}
+          profileId={profileId}
+          onRetry={onRetryCredentials}
+          testId="environment-setup-test-agent-credentials-error"
+        />
+      ))}
+    </span>
+  );
   return (
     <SettingsField
       label={t("executors:environmentSetupAgentsToTest")}
       labelProps={{ htmlFor: "environment-setup-test-agents" }}
       helper={t("executors:environmentSetupAgentQuotaNotice")}
+      error={credentialErrors || undefined}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2">
         {options
@@ -284,16 +382,6 @@ export function AgentsToTestField({
           optionTestIdPrefix="environment-setup-test-agent"
         />
       </div>
-      {problems.map((option) => (
-        <AgentCredentialLine
-          key={option.value}
-          label={option.label}
-          state={states[option.value]}
-          profileId={profileId}
-          onRetry={onRetryCredentials}
-          testId="environment-setup-test-agent-credentials-error"
-        />
-      ))}
     </SettingsField>
   );
 }
@@ -316,11 +404,7 @@ function AgentCredentialLine({
   if (state === "missing_credentials" || state === "error") {
     const missing = state === "missing_credentials";
     return (
-      <div
-        role="alert"
-        className="flex flex-wrap items-center gap-x-2 text-[11px] text-destructive"
-        data-testid={testId}
-      >
+      <span className="flex flex-wrap items-center gap-x-2" data-testid={testId}>
         <span className="flex min-w-0 items-center gap-1">
           <IconLock className="size-3.5 shrink-0" aria-hidden="true" />
           {missing
@@ -343,7 +427,7 @@ function AgentCredentialLine({
             {t("executors:environmentSetupCheckAgain")}
           </button>
         )}
-      </div>
+      </span>
     );
   }
   const checking = !state || state === "loading";

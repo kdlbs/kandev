@@ -1867,5 +1867,11 @@
   "spritesDestroyWarning_one": "{{inUse}} of {{count}} selected sandbox is in use. Files without a pushed commit are lost. This cannot be undone.",
   "spritesDestroyWarning_other": "{{inUse}} of {{count}} selected sandboxes are in use. Files without a pushed commit are lost. This cannot be undone.",
   "destroySpritesCount_one": "Destroy {{count}} sandbox",
-  "destroySpritesCount_other": "Destroy {{count}} sandboxes"
+  "destroySpritesCount_other": "Destroy {{count}} sandboxes",
+  "externalMcpAgent": "Agent",
+  "utilityDeleteFailed": "Could not delete the utility agent.",
+  "utilityEditAgent": "Edit {{name}}",
+  "utilityDeleteAgent": "Delete {{name}}",
+  "utilityLoadFailed": "Could not load utility agents.",
+  "utilityRefreshFailed": "Could not refresh utility agents."
 }

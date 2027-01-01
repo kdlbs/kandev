@@ -820,5 +820,9 @@
   "createCopy": "创建副本",
   "duplicateDefaultName": "{{name}} 副本",
   "duplicateCopyNote": "其余内容（包括权限、标志、变量和 MCP 配置）都会复制。",
-  "duplicateCopyNoteUnsaved": "副本包含未保存的更改。原配置文件保持已保存的状态。"
+  "duplicateCopyNoteUnsaved": "副本包含未保存的更改。原配置文件保持已保存的状态。",
+  "availableToInstall": "可安装",
+  "noMatchingAgents": "没有与搜索匹配的代理。",
+  "searchAgents": "搜索代理...",
+  "showInstallScript": "显示脚本"
 }

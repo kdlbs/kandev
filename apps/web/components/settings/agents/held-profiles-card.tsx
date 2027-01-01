@@ -2,15 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@kandev/ui/alert-dialog";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
@@ -21,6 +12,7 @@ import { listAgents, releaseAgentProfileAccountBlock } from "@/lib/api";
 import { fetchAuthState } from "@/lib/api/domains/auth-api";
 import { ApiError } from "@/lib/api/client";
 import type { Agent, AgentProfile } from "@/lib/types/http";
+import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
 
 type HeldEntry = { agent: Agent; profile: AgentProfile };
 type HoldState = "held" | "clear" | "unknown";
@@ -176,29 +168,21 @@ function ReleaseHoldDialog({
 }) {
   const { t } = useTranslation();
   return (
-    <AlertDialog
+    <SettingsConfirmDialog
       open={confirming !== null}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-    >
-      <AlertDialogContent data-testid="release-hold-confirmation">
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t("agents:heldProfileConfirmTitle")}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {t("agents:heldProfileConfirmDescription", {
-              name: confirming?.profile.name ?? "",
-            })}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel onClick={onClose}>{t("common:cancel")}</AlertDialogCancel>
-          <Button type="button" className="cursor-pointer" disabled={busy} onClick={onConfirm}>
-            {t("agents:heldProfileConfirmRelease")}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      title={t("agents:heldProfileConfirmTitle")}
+      description={t("agents:heldProfileConfirmDescription", {
+        name: confirming?.profile.name ?? "",
+      })}
+      itemName={confirming?.profile.name}
+      confirmLabel={t("agents:heldProfileConfirmRelease")}
+      pending={busy}
+      onConfirm={onConfirm}
+      contentTestId="release-hold-confirmation"
+    />
   );
 }
 

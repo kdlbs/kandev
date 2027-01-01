@@ -94,7 +94,11 @@ import {
   parseKubernetesProfileConfig,
   replaceKubernetesProfileConfig,
 } from "@/components/settings/kubernetes-config";
-import { kubernetesExecutorInvalidReason } from "@/components/settings/kubernetes-validation";
+import {
+  kubernetesExecutorInvalidFields,
+  kubernetesExecutorInvalidReason,
+} from "@/components/settings/kubernetes-validation";
+import type { SettingsInvalidField } from "@/components/settings/settings-save-provider";
 import { PluginExecutorProfilePage } from "@/components/settings/plugin-executor-profile-page";
 import {
   useKubernetesAdminAccess,
@@ -117,7 +121,10 @@ import {
   deriveSectionSetup,
   getSetupStatusBadge,
 } from "@/components/settings/environment-setup/environment-setup-section-model";
-import { isValidEnvironmentVariableName } from "@/components/settings/profile-edit/profile-edit-form-helpers";
+import {
+  isValidEnvironmentVariableName,
+  profileSaveInvalidFields,
+} from "@/components/settings/profile-edit/profile-edit-form-helpers";
 import { ProfileSettingsTabPanel } from "@/components/settings/profile-edit/profile-settings-tab-panel";
 
 const EXECUTORS_ROUTE = "/settings/executors";
@@ -792,12 +799,23 @@ function useProfileEditValidation({
   const connectionInvalidReason = form.isKubernetes
     ? kubernetesExecutorInvalidReason(connection.form, canManageKubernetes, t)
     : undefined;
-  const invalidReason = connectionInvalidReason ?? profileValidation?.message;
+  const connectionFields = form.isKubernetes
+    ? kubernetesExecutorInvalidFields(connection.form, canManageKubernetes, t)
+    : [];
+  const profileFields = connectionFields.length
+    ? []
+    : profileSaveInvalidFields(form, canManageKubernetes, t);
+  const invalidFields: SettingsInvalidField[] = connectionFields.length
+    ? connectionFields
+    : profileFields;
+  const invalidReason = invalidFields.length
+    ? undefined
+    : (connectionInvalidReason ?? profileValidation?.message);
   const onInvalidSave = useCallback(() => {
-    const invalidTab = connectionInvalidReason ? "general" : profileValidation?.tab;
+    const invalidTab = connectionFields.length ? "general" : profileValidation?.tab;
     if (invalidTab && invalidTab !== activeTab) selectTab(invalidTab);
-  }, [activeTab, connectionInvalidReason, profileValidation?.tab, selectTab]);
-  return { invalidReason, onInvalidSave };
+  }, [activeTab, connectionFields.length, profileValidation?.tab, selectTab]);
+  return { invalidReason, invalidFields, onInvalidSave };
 }
 
 function ProfileEditForm({ executor, profile }: { executor: Executor; profile: ExecutorProfile }) {
@@ -821,7 +839,7 @@ function ProfileEditForm({ executor, profile }: { executor: Executor; profile: E
   const { activeTab, selectTab, tabOptions, changeTabDirty } = tabModel;
   const memberReadOnly = form.isKubernetes && !canManageKubernetes;
   const savePayload = buildProfileSavePayload(form, profile);
-  const { invalidReason, onInvalidSave } = useProfileEditValidation({
+  const { invalidReason, invalidFields, onInvalidSave } = useProfileEditValidation({
     form,
     connection,
     canManageKubernetes,
@@ -840,6 +858,7 @@ function ProfileEditForm({ executor, profile }: { executor: Executor; profile: E
     gitIdentityLoaded: form.gitIdentityLoaded,
     canManageKubernetes,
     invalidReason,
+    invalidFields,
     onInvalid: onInvalidSave,
     saveProfile: saveProfileWithProxyAck,
     discardProfile: form.reset,
@@ -848,7 +867,7 @@ function ProfileEditForm({ executor, profile }: { executor: Executor; profile: E
   });
 
   return (
-    <div className="min-w-0 space-y-8 overflow-x-clip">
+    <div className="min-w-0 space-y-6 overflow-x-clip">
       <SettingsTabs tabs={tabOptions} value={activeTab} onValueChange={selectTab}>
         <ProfileHeader
           executor={executor}

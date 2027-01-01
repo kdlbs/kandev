@@ -820,5 +820,9 @@
   "createCopy": "Ćŕēàţē ćōƥŷ",
   "duplicateDefaultName": "{{name}} Ćōƥŷ",
   "duplicateCopyNote": "Ēvēŕŷţĥĩńĝ ēĺśē, ĩńćĺũďĩńĝ ƥēŕḿĩśśĩōńś, ƒĺàĝś, vàŕĩàƀĺēś àńď ḾĆƤ ćōńƒĩĝũŕàţĩōń, ĩś ćōƥĩēď.",
-  "duplicateCopyNoteUnsaved": "Ţĥē ćōƥŷ ĩńćĺũďēś ŷōũŕ ũńśàvēď ćĥàńĝēś. Ţĥē ōŕĩĝĩńàĺ śţàŷś àś śàvēď."
+  "duplicateCopyNoteUnsaved": "Ţĥē ćōƥŷ ĩńćĺũďēś ŷōũŕ ũńśàvēď ćĥàńĝēś. Ţĥē ōŕĩĝĩńàĺ śţàŷś àś śàvēď.",
+  "availableToInstall": "Àvàĩĺàƀĺē ţō ĩńśţàĺĺ",
+  "noMatchingAgents": "Ńō àĝēńţś ḿàţćĥ ŷōũŕ śēàŕćĥ.",
+  "searchAgents": "Śēàŕćĥ àĝēńţś...",
+  "showInstallScript": "Śĥōŵ śćŕĩƥţ"
 }

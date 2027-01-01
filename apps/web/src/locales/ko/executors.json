@@ -994,5 +994,6 @@
   "spritesTestStepCreate": "임시 샌드박스 생성",
   "spritesTestStepCommand": "명령 실행",
   "spritesTestStepDelete": "임시 샌드박스 삭제",
-  "spritesTestStepUnknown": "알 수 없는 테스트 단계"
+  "spritesTestStepUnknown": "알 수 없는 테스트 단계",
+  "environmentSetupUseBranch": "\"{{branch}}\" 사용"
 }

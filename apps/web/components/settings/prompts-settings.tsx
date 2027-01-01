@@ -333,10 +333,7 @@ export function PromptsSettings() {
           }
         />
         <PromptMentionHelp />
-        <div
-          className="space-y-6 border-t border-border/70 pt-4"
-          data-testid="prompts-custom-section"
-        >
+        <div className="space-y-6" data-testid="prompts-custom-section">
           <PromptConflictNotice />
           <PromptOrphanedDraftsNotice drafts={orphanedDrafts(prompts, state.drafts)} />
           <PromptSyncSection entry={syncEntry} />

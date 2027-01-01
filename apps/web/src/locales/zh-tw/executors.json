@@ -994,5 +994,6 @@
   "spritesTestStepCreate": "建立臨時沙箱",
   "spritesTestStepCommand": "執行命令",
   "spritesTestStepDelete": "刪除臨時沙箱",
-  "spritesTestStepUnknown": "未知測試步驟"
+  "spritesTestStepUnknown": "未知測試步驟",
+  "environmentSetupUseBranch": "使用「{{branch}}」"
 }
