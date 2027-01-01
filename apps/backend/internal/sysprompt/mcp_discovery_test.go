@@ -58,10 +58,10 @@ func TestFormatKandevContext_HomeCardGuidanceFollowsCapability(t *testing.T) {
 	})
 	for _, want := range []string{
 		"Questions like \"show me\", \"which\", and \"how many\" get an answer in chat",
-		"Only something to keep and use becomes a card",
+		"(list, board, tracker, notes, form, helper, dashboard, widget, small tool) means a Home card",
 		"Make a Home card with one create_home_card_kandev call",
 		"Change a card with one check_home_card_kandev call and its complete source",
-		"Do not create local HTML or point to an existing Kandev page",
+		"Never build it as local HTML or an app, or point to an existing Kandev page",
 		"list_home_cards_kandev", "create_home_card_kandev", "check_home_card_kandev",
 		"apply_home_card_kandev", "undo_home_card_kandev", "remove_home_card_kandev", "set_home_card_page_kandev",
 		"If a tool is missing, search your tools by its name",
@@ -75,7 +75,7 @@ func TestFormatKandevContext_HomeCardGuidanceFollowsCapability(t *testing.T) {
 	} {
 		assert.Contains(t, withHomeCard, want)
 	}
-	require.LessOrEqual(t, utf8.RuneCountInString(homeCardGuidanceSection), 1200)
+	require.LessOrEqual(t, utf8.RuneCountInString(homeCardGuidanceSection), 1250)
 	assert.NotContains(t, withHomeCard, "create_canvas_kandev")
 
 	both := FormatKandevContextWithOptions("task", "session", KandevContextOptions{

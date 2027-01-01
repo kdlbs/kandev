@@ -12,7 +12,7 @@ func TestHomeCardGuidanceUsesOneStepAndAnswersQuestionsInChat(t *testing.T) {
 		"Make a Home card with one create_home_card_kandev call",
 		"Change a card with one check_home_card_kandev call and its complete source",
 		"Questions like \"show me\", \"which\", and \"how many\" get an answer in chat",
-		"Only something to keep and use becomes a card",
+		"means a Home card, also in an empty workspace",
 		"say \"done\" only when state is live",
 	} {
 		require.Contains(t, got, want)
@@ -23,5 +23,5 @@ func TestHomeCardGuidanceUsesOneStepAndAnswersQuestionsInChat(t *testing.T) {
 	} {
 		require.NotContains(t, got, omitted)
 	}
-	require.LessOrEqual(t, len([]rune(homeCardGuidanceSection)), 1200)
+	require.LessOrEqual(t, len([]rune(homeCardGuidanceSection)), 1250)
 }
