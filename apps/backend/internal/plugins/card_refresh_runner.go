@@ -266,7 +266,7 @@ func (r *CardRefreshRunner) handleSentMarkerLocked(
 	if age < 0 || (age < cardRefreshNoUpdateLimit && (busy || age < cardRefreshNoUpdateGrace)) {
 		return
 	}
-	r.failRefreshLocked(record, id, current, cardRefreshErrorNoUpdate)
+	r.failRefreshLocked(record, id, current, cardRefreshErrorNoUpdate, now)
 }
 
 func (r *CardRefreshRunner) markRefreshDueLocked(
@@ -334,9 +334,14 @@ func (r *CardRefreshRunner) pauseChatGone(candidate cardRefreshCandidate) {
 }
 
 func (r *CardRefreshRunner) failRefreshLocked(
-	record *cardRecord, id string, current cardRefreshSchedule, failure string,
+	record *cardRecord, id string, current cardRefreshSchedule, failure string, now time.Time,
 ) {
 	current.SentAt = nil
+	if next, err := nextRefresh(current, now); err == nil {
+		current.NextAt = next
+	} else {
+		slog.Error("card refresh retry time cannot be calculated", "owner", filepath.Base(r.store.cardDir(record.Owner)), "error", err)
+	}
 	current.Failures++
 	current.Error = failure
 	if current.Failures >= 3 {
@@ -383,7 +388,11 @@ func (r *CardRefreshRunner) recordSendFailure(candidate cardRefreshCandidate, ma
 	if !exists || current.SentAt == nil || !current.SentAt.Equal(marker) {
 		return
 	}
-	r.failRefreshLocked(record, candidate.id, current, cardRefreshErrorSend)
+	failureAt := store.now()
+	if failureAt.Before(marker) {
+		failureAt = marker
+	}
+	r.failRefreshLocked(record, candidate.id, current, cardRefreshErrorSend, failureAt)
 	slog.Error("card refresh prompt could not be sent", "error", sendErr)
 }
 
