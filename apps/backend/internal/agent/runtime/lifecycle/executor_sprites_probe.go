@@ -48,6 +48,9 @@ func (r *SpritesExecutor) ProbeSpritesToken(ctx context.Context, token string, r
 	if commandErr == nil {
 		var output []byte
 		output, commandErr = r.runSpriteCommandOutput(commandCtx, token, sprite, backend, "sh", "-c", "printf '%s' "+shellQuote(spritesProbeOutput))
+		if commandErr == nil {
+			commandErr = commandCtx.Err()
+		}
 		if commandErr == nil && strings.TrimSpace(string(output)) != spritesProbeOutput {
 			commandErr = errors.New("sprite command returned an unexpected result")
 		}

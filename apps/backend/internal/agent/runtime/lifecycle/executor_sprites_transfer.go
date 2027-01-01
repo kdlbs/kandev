@@ -281,8 +281,7 @@ func (r *SpritesExecutor) runSpriteCommandOutput(
 	if backend != spriteBackendV1 {
 		return nil, fmt.Errorf("sprite backend identity is required for command transport")
 	}
-	out, err := sprite.CommandContext(ctx, name, args...).Output()
-	return out, safeSpriteCommandError(err)
+	return captureSpriteV1Output(sprite.CommandContext(ctx, name, args...), false)
 }
 
 func (r *SpritesExecutor) runSpriteCommandInput(
@@ -310,8 +309,7 @@ func (r *SpritesExecutor) runSpriteCommandInput(
 	}
 	cmd := sprite.CommandContext(ctx, name, args...)
 	cmd.Stdin = stdin
-	out, err := cmd.Output()
-	return out, safeSpriteCommandError(err)
+	return captureSpriteV1Output(cmd, false)
 }
 
 func (r *SpritesExecutor) runSpriteCommandCombined(
@@ -331,8 +329,18 @@ func (r *SpritesExecutor) runSpriteCommandCombined(
 		return nil, fmt.Errorf("sprite backend identity is required for command transport")
 	}
 	cmd := sprite.CommandContext(ctx, name, args...)
-	out, err := cmd.CombinedOutput()
-	return out, safeSpriteCommandError(err)
+	return captureSpriteV1Output(cmd, true)
+}
+
+// The SDK can return on cancellation while the transport is still writing output.
+func captureSpriteV1Output(cmd *sprites.Cmd, combined bool) ([]byte, error) {
+	var output syncBuffer
+	cmd.Stdout = &output
+	if combined {
+		cmd.Stderr = &output
+	}
+	err := cmd.Run()
+	return output.Bytes(), safeSpriteCommandError(err)
 }
 
 func (r *SpritesExecutor) runSpriteCommandCombinedStreaming(
