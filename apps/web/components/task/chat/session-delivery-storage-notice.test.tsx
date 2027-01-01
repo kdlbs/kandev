@@ -10,7 +10,8 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-vi.mock("@/lib/i18n/formats", () => ({
+vi.mock("@/lib/i18n/formats", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/i18n/formats")>()),
   formatDateTime: (date: Date) => date.toISOString(),
 }));
 

@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Adopted Git worktrees now stay tracked after `git worktree move`, and resuming uses the new path. Changes also keep updating after a remote branch is deleted."}

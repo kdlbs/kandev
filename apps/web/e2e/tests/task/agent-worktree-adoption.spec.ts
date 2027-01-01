@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 import type { GitStatusData } from "../../../lib/types/git-events";
@@ -247,6 +248,73 @@ function expectMCPWorkspaceOutcomes(
   ).toContain(AGENT_WORKTREE_FILE);
 }
 
+async function expectBackendOffline(baseUrl: string) {
+  await expect
+    .poll(
+      async () => {
+        try {
+          const response = await fetch(`${baseUrl}/ready`, {
+            signal: AbortSignal.timeout(500),
+          });
+          return response.ok;
+        } catch {
+          return false;
+        }
+      },
+      { timeout: 30_000, message: "the backend process should be offline" },
+    )
+    .toBe(false);
+}
+
+async function expectMovedAdoptedAttachment(
+  apiClient: ApiClient,
+  taskId: string,
+  attachmentId: string,
+  relativePath: string,
+) {
+  await expect
+    .poll(
+      async () => {
+        const task = await apiClient.getTask(taskId);
+        const matches = (task.repositories ?? []).filter(
+          (repository) => repository.id === attachmentId,
+        );
+        return matches.length === 1
+          ? (matches[0]?.workspace_relative_path ?? "")
+          : `${matches.length} attachments`;
+      },
+      { timeout: 60_000, message: "the adopted attachment should follow the moved worktree" },
+    )
+    .toBe(relativePath);
+}
+
+async function expectMovedEnvironmentRoot(
+  apiClient: ApiClient,
+  taskId: string,
+  worktreeId: string,
+  expectedPath: string,
+  expectedRelative: string,
+) {
+  await expect
+    .poll(
+      async () => {
+        const environment = await apiClient.getTaskEnvironment(taskId);
+        const row = environment?.repos?.find((repository) => repository.worktree_id === worktreeId);
+        if (!row?.worktree_path) return null;
+        try {
+          return {
+            path: fs.realpathSync(row.worktree_path),
+            relative: row.workspace_relative_path ?? "",
+          };
+        } catch {
+          return null;
+        }
+      },
+      { timeout: 60_000, message: "the environment root should follow the moved worktree" },
+    )
+    .toEqual({ path: fs.realpathSync(expectedPath), relative: expectedRelative });
+}
+
 test.describe("Agent worktree adoption", () => {
   test.setTimeout(360_000);
 
@@ -371,6 +439,94 @@ test.describe("Agent worktree adoption", () => {
     const resumed = await expectAgentWorktreeGroup(testPage);
     await expect(resumed.getByText(AGENT_WORKTREE_FILE, { exact: true })).toBeVisible();
     expect(gitStatusCode(adopted.worktree_path)).toContain(AGENT_WORKTREE_FILE);
+  });
+
+  test("resumes after an adopted worktree moves", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }) => {
+    test.setTimeout(300_000);
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      `Moved adopted worktree ${Date.now()}`,
+      seedData.agentProfileId,
+      {
+        description: agentWorktreePrompt(false),
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repositories: [{ repository_id: seedData.repositoryId, base_branch: "main" }],
+        executor_profile_id: seedData.worktreeExecutorProfileId,
+      },
+    );
+    if (!task.session_id) throw new Error("task creation did not return a session id");
+    await waitForSessionDone(apiClient, task.id, task.session_id, "initial turn", 120_000);
+
+    await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    await session.waitForChatIdle();
+    await session.clickTab("Changes");
+    await expectAgentWorktreeAttached(apiClient, task.id);
+
+    const attachment = adoptedAttachment(await apiClient.getTask(task.id))[0];
+    if (!attachment) throw new Error("the adopted worktree attachment was not persisted");
+    const environment = await apiClient.getTaskEnvironment(task.id);
+    const adopted = environment?.repos?.find((repository) =>
+      repository.worktree_branch?.includes(AGENT_WORKTREE_BRANCH),
+    );
+    const primary = environment?.repos?.find(
+      (repository) =>
+        repository.worktree_path && repository.worktree_path !== adopted?.worktree_path,
+    );
+    if (!adopted?.worktree_path || !adopted.worktree_id || !primary?.worktree_path) {
+      throw new Error("the worktree environment did not expose both checkout paths");
+    }
+    expect(adopted.workspace_relative_path).toBe(AGENT_WORKTREE_TRACKER);
+    expect(gitStatusCode(adopted.worktree_path)).toContain(AGENT_WORKTREE_FILE);
+
+    const oldPath = adopted.worktree_path;
+    const taskRoot = path.resolve(oldPath, "../../..");
+    const movedPath = path.join(taskRoot, ".claude", "worktrees", `${AGENT_WORKTREE_BRANCH}-moved`);
+    const movedRelative = path.relative(taskRoot, movedPath).split(path.sep).join("/");
+
+    const backendPid = backend.pid();
+    expect(backendPid).toBeTruthy();
+    process.kill(-backendPid!, "SIGKILL");
+    await expectBackendOffline(backend.baseUrl);
+    execFileSync("git", ["-C", primary.worktree_path, "worktree", "move", oldPath, movedPath], {
+      encoding: "utf8",
+    });
+    expect(fs.existsSync(oldPath)).toBe(false);
+    expect(gitStatusCode(movedPath)).toContain(AGENT_WORKTREE_FILE);
+
+    await backend.restart();
+    await testPage.reload();
+    await session.waitForLoad();
+    await session.waitForChatIdle({ timeout: 60_000 });
+    await session.sendMessage("/e2e:simple-message");
+    await session.waitForChatIdle({ timeout: 60_000 });
+
+    await expectMovedAdoptedAttachment(apiClient, task.id, attachment.id, movedRelative);
+    await expectMovedEnvironmentRoot(
+      apiClient,
+      task.id,
+      adopted.worktree_id,
+      movedPath,
+      movedRelative,
+    );
+    expect(fs.existsSync(oldPath)).toBe(false);
+    expect(gitStatusCode(movedPath)).toContain(AGENT_WORKTREE_FILE);
+
+    await session.clickTab("Changes");
+    const movedGroup = testPage
+      .getByTestId("changes-repo-group")
+      .filter({ has: testPage.getByText(AGENT_WORKTREE_FILE, { exact: true }) });
+    await expect(movedGroup).toHaveCount(1);
+    await expect(movedGroup).toHaveAttribute("data-repository-name", movedRelative);
+    await movedGroup.scrollIntoViewIfNeeded();
+    await expect(movedGroup.getByText(AGENT_WORKTREE_FILE, { exact: true })).toBeVisible();
   });
 
   test("MCP children use fresh or shared worktrees", async ({ testPage, apiClient, seedData }) => {

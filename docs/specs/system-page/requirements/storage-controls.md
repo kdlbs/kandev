@@ -44,12 +44,14 @@ and [delivery plan](../../../plans/go-build-capacity/plan.md) cover both layouts
 
 #### Acceptance criteria
 
-- **AC-SYSTEM-PAGE-STORAGE-CONTROLS-003.1:** Global and resource cleanup actions shall open a review with selectable scopes, estimates or Unknown and a distinction between permanent removal and quarantine. Pending policy edits shall require Save or Reset first. Closing, cancelling, clearing the selection or lacking authority shall never start cleanup.
+- **AC-SYSTEM-PAGE-STORAGE-CONTROLS-003.1:** Global and resource cleanup actions shall open a review with selectable scopes, estimates or the reason none exists, and a distinction between permanent removal and quarantine. Pending policy edits shall require Save or Reset first. Closing, cancelling, clearing the selection or lacking authority shall never start cleanup.
 - **AC-SYSTEM-PAGE-STORAGE-CONTROLS-003.2:** Clean selected shall submit only the confirmed resources once. Busy, permission, failure and partial outcomes shall preserve scope and explain recovery. Force shall require separate existing authorization. Users shall verify completion in History and refreshed usage. Desktop shall use a dialog and phone a bottom drawer with reachable actions and focus return.
-- **AC-SYSTEM-PAGE-STORAGE-CONTROLS-003.3:** Global review and the Go rule shall keep a fresh owned cache at or below its saved trigger disabled and label it Within limit with eligible size and trigger. Above it, preserve the estimate and confirmation. Stale or missing estimates shall remain selectable as Unknown subject to existing permissions and confirmation. Fresh ownership denial shall block selection. Reconcile editable selections after each overview refresh, removing scopes that became unavailable and disabling submission when none remain. Recheck latest options before regular and forced dispatch; a fresh denial shall invalidate any prior busy approval. Never submit a disabled scope.
+- **AC-SYSTEM-PAGE-STORAGE-CONTROLS-003.3:** Global review and the Go rule shall keep a fresh owned cache at or below its saved trigger disabled and label it Within limit with eligible size and trigger. Above it, preserve the estimate and confirmation. Stale or incomplete estimates shall remain selectable as Not measured subject to existing permissions and confirmation; unsupported scopes shall be labeled No estimate. Fresh ownership denial shall block selection. Reconcile editable selections after each overview refresh, removing scopes that became unavailable and disabling submission when none remain. Recheck latest options before regular and forced dispatch; a fresh denial shall invalidate any prior busy approval. Never submit a disabled scope.
 
 ## Exclusions
 
 No new cleanup provider, new ownership, new permission, host change, byte
-guarantee, automatic adoption or change to scheduled admission. Separate
+guarantee, automatic adoption or change to scheduled admission. The draft
+[storage cleanup reliability](storage-cleanup-reliability.md) lets a save select
+the detected Go cache. Separate
 quarantine restore, delete and force-clear confirmations retain their boundaries.

@@ -2,6 +2,7 @@ package gocache
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -238,12 +239,11 @@ func TestCleanupFailsClosedOnRetainedMountReplacement(t *testing.T) {
 	assertCleanupFixtures(t, backup, files)
 }
 
-// TestCleanupRetiresChangedCandidateInvalidation covers invalidation detected
-// when a selected candidate was replaced in the same parent before unlink.
-func TestCleanupRetiresChangedCandidateInvalidation(t *testing.T) {
+// TestCleanupSkipsChangedCandidate covers a selected file replaced before unlink.
+func TestCleanupSkipsChangedCandidate(t *testing.T) {
 	provider, cachePath := newManagedCacheForCleanupTest(t, 5)
 	shardPath := filepath.Join(cachePath, "00")
-	files := []string{"one", "two", "three"}
+	files := []string{"one", "two", "three", "four"}
 	for _, name := range files {
 		writeCleanupFixture(t, filepath.Join(shardPath, name), "xx")
 	}
@@ -276,23 +276,123 @@ func TestCleanupRetiresChangedCandidateInvalidation(t *testing.T) {
 		context.Background(), session, cachePath,
 		&cleanupEntryBudget{remaining: cleanupEntryLimit}, CleanupResult{}, nil,
 	)
-	if err == nil || !result.Partial {
-		t.Fatalf("changed candidate = (%#v, %v), want a partial result", result, err)
+	if err != nil || result.Partial {
+		t.Fatalf("changed candidate = (%#v, %v), want a successful result", result, err)
 	}
-	if result.Reason != cleanupReasonScanInvalidated {
-		t.Fatalf("changed candidate reason = %q, want cache_scan_invalidated", result.Reason)
+	if result.SkippedChangedCount != 1 {
+		t.Fatalf("changed candidate count = %d, want 1", result.SkippedChangedCount)
 	}
-	if len(result.Errors) != 1 || result.Errors[0] != issuePathChangedOrUnsafe {
-		t.Fatalf("changed candidate errors = %#v, want one path_changed_or_unsafe issue", result.Errors)
+	if result.ReclaimedBytes != 4 {
+		t.Fatalf("reclaimed bytes = %d, want 4 from the other planned files", result.ReclaimedBytes)
 	}
-	if result.ReclaimedBytes != 0 {
-		t.Fatalf("changed candidate reclaimed %d bytes, want 0", result.ReclaimedBytes)
+	if result.BytesAfter == nil || *result.BytesAfter != 5 {
+		t.Fatalf("bytes after = %v, want the replacement and unplanned file at the trigger", result.BytesAfter)
+	}
+	if len(result.Errors) != 0 {
+		t.Fatalf("changed candidate errors = %#v, want no failure", result.Errors)
 	}
 	if data, readErr := os.ReadFile(replaced); readErr != nil || string(data) != "new" {
 		t.Fatalf("replacement sentinel changed: data=%q err=%v", data, readErr)
 	}
+	planned := make(map[string]struct{}, len(session.entries))
+	for _, entry := range session.entries {
+		planned[entry.relative] = struct{}{}
+		if entry.relative == selected {
+			continue
+		}
+		if _, readErr := os.Stat(filepath.Join(cachePath, entry.relative)); !os.IsNotExist(readErr) {
+			t.Fatalf("planned entry %q still exists: %v", entry.relative, readErr)
+		}
+	}
+	for _, name := range files {
+		relative := filepath.Join("00", name)
+		if _, ok := planned[relative]; ok {
+			continue
+		}
+		unplanned := filepath.Join(cachePath, relative)
+		if data, readErr := os.ReadFile(unplanned); readErr != nil || string(data) != "xx" {
+			t.Fatalf("unplanned file %q changed: data=%q err=%v", relative, data, readErr)
+		}
+	}
+}
+
+func TestExplicitCleanupStopsAfterThreeStaleScanRestarts(t *testing.T) {
+	provider, cachePath := newManagedCacheForCleanupTest(t, 5)
+	shardPath := filepath.Join(cachePath, "00")
+	for _, name := range []string{"one", "two", "three"} {
+		writeCleanupFixture(t, filepath.Join(shardPath, name), "xx")
+	}
+	first, err := provider.cleanupContentsWithLimit(
+		context.Background(), cachePath, false, 5, 3, cacheFilesystemIdentity,
+	)
+	if err == nil || !first.Partial || provider.cleanupState == nil {
+		t.Fatalf("first pass = (%#v, %v), want a retained scan", first, err)
+	}
+	provider.cleanupState.scanRestarts = manualCleanupScanRestartLimit
+
+	backup := filepath.Join(t.TempDir(), "00")
+	if err := os.Rename(shardPath, backup); err != nil {
+		t.Fatalf("move retained shard: %v", err)
+	}
+	for _, name := range []string{"one", "two", "three"} {
+		writeCleanupFixture(t, filepath.Join(shardPath, name), "new")
+	}
+	rootHandle, err := provider.openValidatedCacheRoot(cachePath, false, cacheFilesystemIdentity)
+	if err != nil {
+		t.Fatalf("open replacement cache root: %v", err)
+	}
+	result, err := provider.cleanupContentsWithPreparedRoot(
+		context.Background(), cachePath, false, 5, cleanupEntryLimit,
+		"filesystem", cacheFilesystemIdentity, rootHandle,
+		manualCleanupScanRestartLimit, manualCleanupScanRestartLimit,
+	)
+	if !errors.Is(err, errCleanupRestartLimit) || result.Reason != cleanupReasonRestartLimit {
+		t.Fatalf("restart-limit result = (%#v, %v), want a safe stop", result, err)
+	}
+	if result.Partial {
+		t.Fatalf("restart-limit result is partial: %#v", result)
+	}
 	if provider.cleanupState != nil {
-		t.Fatal("changed candidate retained its stale cursor")
+		t.Fatal("restart-limit stop retained the stale scan")
+	}
+	for _, name := range []string{"one", "two", "three"} {
+		if data, readErr := os.ReadFile(filepath.Join(shardPath, name)); readErr != nil || string(data) != "new" {
+			t.Fatalf("replacement file %s changed: data=%q err=%v", name, data, readErr)
+		}
+	}
+}
+
+func TestNewExplicitCleanupGetsFreshStaleScanRestartBudget(t *testing.T) {
+	provider, cachePath := newManagedCacheForCleanupTest(t, 5)
+	shardPath := filepath.Join(cachePath, "00")
+	for _, name := range []string{"one", "two", "three"} {
+		writeCleanupFixture(t, filepath.Join(shardPath, name), "xx")
+	}
+	first, err := provider.cleanupContentsWithLimit(
+		context.Background(), cachePath, false, 5, 3, cacheFilesystemIdentity,
+	)
+	if err == nil || !first.Partial || provider.cleanupState == nil {
+		t.Fatalf("first pass = (%#v, %v), want a retained scan", first, err)
+	}
+	provider.cleanupState.scanRestarts = manualCleanupScanRestartLimit
+
+	backup := filepath.Join(t.TempDir(), "00")
+	if err := os.Rename(shardPath, backup); err != nil {
+		t.Fatalf("move retained shard: %v", err)
+	}
+	for _, name := range []string{"one", "two", "three"} {
+		writeCleanupFixture(t, filepath.Join(shardPath, name), "new")
+	}
+
+	result, err := provider.CleanupExplicit(context.Background())
+	if err != nil || result.Partial || result.Reason == cleanupReasonRestartLimit {
+		t.Fatalf("new explicit cleanup = (%#v, %v), want a fresh restart budget", result, err)
+	}
+	if result.scanRestarts != 1 {
+		t.Fatalf("scan restarts = %d, want one restart in the new request", result.scanRestarts)
+	}
+	if provider.cleanupState != nil {
+		t.Fatal("completed explicit cleanup retained its scan")
 	}
 }
 

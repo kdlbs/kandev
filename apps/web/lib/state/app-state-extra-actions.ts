@@ -13,8 +13,7 @@ import type {
   OfficeSliceActions,
   PluginsSliceActions,
   ReviewSliceActions,
-  NeedsYouInboxSliceActions,
-  FailedInboxSliceActions,
+  InboxSliceActions,
   PreviewFeedbackSliceActions,
   InboxHistorySliceActions,
 } from "./slices";
@@ -41,8 +40,7 @@ export type AppStateExtraActions = Pick<
   CoordinatorsSliceActions &
   PluginsSliceActions &
   ReviewSliceActions &
-  NeedsYouInboxSliceActions &
+  InboxSliceActions &
   PRAttentionSliceActions &
-  FailedInboxSliceActions &
   InboxHistorySliceActions &
   PreviewFeedbackSliceActions;

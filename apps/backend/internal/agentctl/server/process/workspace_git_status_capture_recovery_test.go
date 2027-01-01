@@ -432,3 +432,46 @@ func waitForGitCaptureError(t *testing.T, resultCh <-chan error) error {
 		return nil
 	}
 }
+
+// @covers AC-PLATFORM-GIT-CAPTURE-RECOVERY-001.5
+func TestWorkspaceTrackerDetailsNameChangedEvidenceAndRecoverOnNextRead(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		want   string
+		mutate func(repoDir string) error
+	}{
+		{name: "index", want: "index", mutate: func(repoDir string) error {
+			return runGitCaptureMutation(repoDir, "add", "evidence.txt")
+		}},
+		{name: "file content", want: "files", mutate: func(repoDir string) error {
+			return writeGitCaptureMutationFile(repoDir, "evidence.txt", "changed during enrichment\n")
+		}},
+		{name: "branch", want: "head", mutate: func(repoDir string) error {
+			return runGitCaptureMutation(repoDir, "checkout", "-b", "evidence-branch")
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			repoDir, cleanup := setupTestRepo(t)
+			t.Cleanup(cleanup)
+			writeFile(t, repoDir, "evidence.txt", "initial\n")
+			tracker := NewWorkspaceTracker(repoDir, newTestLogger(t))
+			t.Cleanup(tracker.Stop)
+			var once sync.Once
+			mutationErrors := make(chan error, 1)
+			tracker.gitStatusBeforeFinalValidation = func() {
+				once.Do(func() { mutationErrors <- tt.mutate(repoDir) })
+			}
+
+			_, err := tracker.GetGitStatusWithDetails(context.Background(), true)
+			assertGitCaptureMutationErrors(t, mutationErrors, 1)
+			if !IsGitStatusEvidenceChanged(err) || GitStatusChangedEvidence(err) != tt.want {
+				t.Fatalf("details error = %v, want changed evidence %q", err, tt.want)
+			}
+
+			status, err := tracker.GetGitStatusWithDetails(context.Background(), true)
+			if err != nil || status.DetailState != gitStatusDetailReady {
+				t.Fatalf("next read = %q, %v, want ready details", status.DetailState, err)
+			}
+		})
+	}
+}

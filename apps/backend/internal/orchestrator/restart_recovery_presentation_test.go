@@ -58,6 +58,33 @@ func TestRestartRecoveryRecreateDoesNotAddCompanionFence(t *testing.T) {
 	require.Equal(t, currentBlock.ID, blocks[0].ID)
 }
 
+func TestRestartMissingOwnerSkipsRunningAgent(t *testing.T) {
+	ctx := context.Background()
+	service, repo, manager, session, _ := newSilentRestoreEligibilityFixture(t, "native", "running-owner")
+	generation, err := repo.GetCurrentHarnessSessionGeneration(ctx, session.ID, session.QueueIncarnationID)
+	require.NoError(t, err)
+	root := t.TempDir()
+	store, err := journal.Open(journal.Config{Path: journal.CheckStorage(root, session.ID).Path})
+	require.NoError(t, err)
+	_, err = store.PutSubmission(ctx, journal.Submission{
+		ID: "dispatching-prompt", SessionID: session.ID, IncarnationID: session.QueueIncarnationID,
+		HarnessGeneration: 1, StreamID: "dispatching-stream", Hash: "dispatching-hash",
+		Payload: []byte("running instruction"), State: journal.SubmissionInterruptedUnknown,
+	})
+	require.NoError(t, err)
+	require.NoError(t, store.Close())
+	inspector := &retainedJournalRecoveryManager{mockAgentManager: manager, root: root, terminated: true}
+	service.agentManager = inspector
+
+	manager.isAgentRunning = true
+	require.False(t, service.restartMissingOwnerProvenDead(ctx, session, generation))
+	require.Zero(t, inspector.inspectCalls, "a running agent needs no owner evidence")
+
+	manager.isAgentRunning = false
+	require.True(t, service.restartMissingOwnerProvenDead(ctx, session, generation))
+	require.Equal(t, 1, inspector.inspectCalls)
+}
+
 func TestSettledRestartSnapshotDoesNotHideMissingCanonicalSubmission(t *testing.T) {
 	ctx := context.Background()
 	service, repo, manager, session, _ := newSilentRestoreEligibilityFixture(t, "native", "missing-after-settlement")

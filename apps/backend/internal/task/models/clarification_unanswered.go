@@ -45,6 +45,8 @@ type ListUnansweredClarificationsOptions struct {
 	WorkspaceIDs []string
 	// TaskID optionally narrows to one task.
 	TaskID string
+	// PendingID optionally narrows to one unanswered bundle.
+	PendingID string
 	// CreatedSince optionally excludes bundles created before this instant.
 	CreatedSince *time.Time
 	// CursorCreatedAt/CursorPendingID are the last returned (created_at,

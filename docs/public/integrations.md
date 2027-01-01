@@ -34,9 +34,8 @@ For GitLab, Kandev resolves only the active task workspace's connection. It prov
 
 A task can therefore display a pull or merge request while its worktree cannot push, or edit a repository while Kandev cannot read provider state. Diagnose the failing credential path separately. An App token redeemed through the broker is minted for that repository. PAT and named-CLI tokens remain bearer credentials with all provider-granted scopes once delivered to the trusted Git or `gh` subprocess; lease matching prevents accidental cross-repository redemption but cannot narrow those tokens at GitHub. GitLab integration tokens are provided only to tasks in their configured workspace and should be treated as credentials that task agents may receive.
 
-If `features.needsYouInbox` is enabled, linked GitHub PRs that need human action appear in **Inbox > Needs you**, after Questions.
-Kandev reads PR status through the workspace's GitHub connection. Questions remain available if PR status is unavailable.
-See [Find pull requests that need attention](sessions-and-review.md#find-pull-requests-that-need-attention) for eligibility, counts, and status recovery.
+If `features.needsYouInbox` is enabled, linked GitHub pull requests that need human action appear in the **Waiting on you** group in Inbox. Kandev reads PR status through the workspace's GitHub connection. If GitHub needs attention, for example after an expired login, a rate limit, or several failed refreshes, **Needs you** explains the problem. Other Inbox sources remain available.
+See [Use Inbox](sessions-and-review.md#use-inbox) for eligibility, counts, and status recovery.
 
 ## Open integration settings
 
@@ -761,6 +760,8 @@ For OAuth, select **Connect with Atlassian**. Then approve the connection in the
 When editing, a blank secret preserves the saved credential only if the URL, account identity, and authentication method still match. Supply a new secret when changing those identity fields. Save, select **Test connection**, and check the background health result.
 
 ### Jira issue watches
+
+You can **Cancel** a pending watch save and open another watch form. The submitted request still finishes and reports its result, while the later draft keeps its fields, focus and saving state. Changing the workspace in a new watch clears its workflow, step and repository choices while keeping the other draft fields.
 
 Create a watch with JQL, test the query, then choose a workflow and starting step. A new watch starts with `project = PROJ AND status = "Open" ORDER BY created DESC`; replace `PROJ` before testing. Repository selection is optional: leaving it blank creates repo-less tasks. When a repository is selected, choose its default branch, a local branch such as `main`, or a qualified remote branch such as `origin/main`. Kandev saves the remote name with the selected branch. Before a watcher-created task worktree is made, branch freshness follows the repository's [worktree and branch lifecycle](git-operations.md#managed-worktree-and-branch-lifecycle) policy. **Always pull before creating a new worktree** controls that refresh; selecting `origin/main` does not enable a pull for this watcher. Blank agent and executor profile fields follow the [watch task profiles and launch rules](#watch-task-profiles-and-launch-errors). Customize the task prompt and set a poll interval, which defaults to 300 seconds and accepts 60–3,600 seconds.
 

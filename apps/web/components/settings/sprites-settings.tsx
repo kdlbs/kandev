@@ -1,30 +1,21 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useRef, useState, useCallback } from "react";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@kandev/ui/table";
 import { CardContent, CardHeader, CardTitle, CardDescription } from "@kandev/ui/card";
 import { Separator } from "@kandev/ui/separator";
-import {
-  IconTrash,
-  IconTestPipe,
-  IconLoader2,
-  IconCheck,
-  IconX,
-  IconSparkles,
-} from "@tabler/icons-react";
+import { IconTrash, IconTestPipe, IconLoader2, IconSparkles } from "@tabler/icons-react";
 import { useSprites } from "@/hooks/domains/settings/use-sprites";
 import { useAppStore } from "@/components/state-provider";
-import {
-  testSpritesConnection,
-  destroySprite,
-  destroyAllSprites,
-} from "@/lib/api/domains/sprites-api";
-import type { SpritesInstance, SpritesTestResult, SpritesTestStep } from "@/lib/types/http-sprites";
+import { testSpritesConnection, destroySprites } from "@/lib/api/domains/sprites-api";
+import type { SpritesInstance, SpritesTestResult } from "@/lib/types/http-sprites";
 import { Trans, useTranslation } from "react-i18next";
 import { GENERAL_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/preferences";
 import { SettingsCard } from "./settings-card";
+import { SpritesDestroyConfirmation } from "./sprites-destroy-confirmation";
+import { TestResultDisplay } from "./profile-edit/sprites-api-key-card";
+import { settingsActionClassName } from "./settings-control";
 
 const SPRITES_TOKEN_ENV_VAR = "SPRITES_API_TOKEN";
 
@@ -116,7 +107,7 @@ export function SpritesConnectionCard({ secretId }: { secretId?: string }) {
             {t("settings:testConnection")}
           </Button>
         </div>
-        {testResult && <TestResultDisplay result={testResult} />}
+        {testResult && <TestResultDisplay result={testResult} namespace="settings" />}
       </CardContent>
     </SettingsCard>
   );
@@ -137,128 +128,211 @@ function TokenBadge({ configured, connected }: { configured: boolean; connected:
   return <Badge variant="destructive">{t("settings:disconnected")}</Badge>;
 }
 
-function TestResultDisplay({ result }: { result: SpritesTestResult }) {
-  const { t } = useTranslation();
-  return (
-    <div className="rounded-md border p-3 space-y-2">
-      <div className="flex items-center gap-2 text-sm font-medium">
-        {result.success ? (
-          <IconCheck className="h-4 w-4 text-green-600" />
-        ) : (
-          <IconX className="h-4 w-4 text-red-600" />
-        )}
-        {result.success ? t("settings:connectionTestPassed") : t("settings:connectionTestFailed")}
-        <span className="text-muted-foreground font-normal">({result.total_duration_ms}ms)</span>
-      </div>
-      {result.steps.map((step: SpritesTestStep) => (
-        <StepRow key={step.name} step={step} />
-      ))}
-      {result.error && !result.steps.some((s) => s.error) && (
-        <p className="text-sm text-red-600">{result.error}</p>
-      )}
-    </div>
-  );
-}
-
-function StepRow({ step }: { step: SpritesTestStep }) {
-  return (
-    <div className="flex items-center gap-2 text-sm pl-2">
-      {step.success ? (
-        <IconCheck className="h-3 w-3 text-green-600 shrink-0" />
-      ) : (
-        <IconX className="h-3 w-3 text-red-600 shrink-0" />
-      )}
-      <span>{step.name}</span>
-      <span className="text-muted-foreground">({step.duration_ms}ms)</span>
-      {step.error && <span className="text-red-600 truncate">{step.error}</span>}
-    </div>
-  );
-}
-
+/** Remounts per token, so a confirmation or failure never outlives the token it belongs to. */
 export function SpritesInstancesCard({ secretId }: { secretId?: string }) {
-  const { t } = useTranslation();
-  const { instances, loading } = useSprites(secretId);
-  const removeSpritesInstance = useAppStore((state) => state.removeSpritesInstance);
-  const [destroying, setDestroying] = useState<string | null>(null);
-  const [destroyingAll, setDestroyingAll] = useState(false);
+  return <TokenInstancesCard key={secretId ?? ""} secretId={secretId} />;
+}
 
-  const handleDestroy = useCallback(
-    async (name: string) => {
-      setDestroying(name);
-      try {
-        await destroySprite(name, secretId);
-        removeSpritesInstance(name);
-      } finally {
-        setDestroying(null);
-      }
-    },
-    [secretId, removeSpritesInstance],
-  );
-
-  const handleDestroyAll = useCallback(async () => {
-    setDestroyingAll(true);
-    try {
-      await destroyAllSprites(secretId);
-      for (const inst of instances) {
-        removeSpritesInstance(inst.name);
-      }
-    } finally {
-      setDestroyingAll(false);
-    }
-  }, [secretId, instances, removeSpritesInstance]);
+function TokenInstancesCard({ secretId }: { secretId?: string }) {
+  const { instances, loading, loadFailed, retry } = useSprites(secretId);
+  const actions = useSpritesDestroyActions(secretId);
 
   return (
-    <SettingsCard discoveryTargetId={GENERAL_SETTINGS_TARGETS.spritesInstances}>
+    <SettingsCard
+      discoveryTargetId={GENERAL_SETTINGS_TARGETS.spritesInstances}
+      data-testid="sprites-instances-card"
+    >
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <div>
-            <CardTitle>{t("settings:runningSprites")}</CardTitle>
-            <CardDescription>
-              {t("settings:activeKandevSpritesSpritesAreDestroyed")}
-            </CardDescription>
-          </div>
-          {instances.length > 0 && (
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={handleDestroyAll}
-              disabled={destroyingAll}
-              className="cursor-pointer"
-            >
-              {destroyingAll ? (
-                <IconLoader2 className="mr-1.5 h-4 w-4 animate-spin" />
-              ) : (
-                <IconTrash className="mr-1.5 h-4 w-4" />
-              )}
-              {t("settings:destroyAll")}
-            </Button>
-          )}
-        </div>
+        <InstancesCardHeader
+          instances={instances}
+          destroying={actions.destroying}
+          onOpen={actions.openConfirmation}
+        />
       </CardHeader>
       <CardContent>
         <InstancesContent
           loading={loading}
+          loadFailed={loadFailed}
+          onRetry={retry}
           instances={instances}
-          destroying={destroying}
-          onDestroy={handleDestroy}
+          destroying={actions.destroying}
+          failures={actions.failures}
+          onDestroy={(instance, anchor) =>
+            actions.openConfirmation([instance.name], false, instance.in_use ? 1 : 0, anchor)
+          }
         />
       </CardContent>
+      {actions.confirmation && (
+        <SpritesDestroyConfirmation
+          names={actions.confirmation.names}
+          bulk={actions.confirmation.bulk}
+          inUseCount={actions.confirmation.inUseCount}
+          open
+          anchorRef={actions.anchorRef}
+          onOpenChange={(open) => !open && actions.closeConfirmation()}
+          onCancel={actions.closeConfirmation}
+          onConfirm={actions.handleConfirm}
+        />
+      )}
     </SettingsCard>
+  );
+}
+
+type OpenDestroyConfirmation = (
+  names: string[],
+  bulk: boolean,
+  inUseCount: number,
+  anchor?: HTMLElement,
+) => void;
+
+type DestroyConfirmationState = {
+  names: string[];
+  bulk: boolean;
+  inUseCount: number;
+};
+
+function InstancesCardHeader({
+  instances,
+  destroying,
+  onOpen,
+}: {
+  instances: SpritesInstance[];
+  destroying: boolean;
+  onOpen: OpenDestroyConfirmation;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex items-center justify-between">
+      <div>
+        <CardTitle>{t("settings:runningSprites")}</CardTitle>
+        <CardDescription>{t("settings:activeKandevSpritesSpritesAreDestroyed")}</CardDescription>
+      </div>
+      {instances.length > 0 && (
+        <Button
+          variant="destructive"
+          onClick={(event) =>
+            onOpen(
+              instances.map((instance) => instance.name),
+              true,
+              instances.filter((instance) => instance.in_use).length,
+              event.currentTarget,
+            )
+          }
+          disabled={destroying}
+          data-testid="sprites-destroy-all"
+          className={settingsActionClassName("cursor-pointer")}
+        >
+          {destroying ? (
+            <IconLoader2 className="mr-1.5 h-4 w-4 animate-spin" />
+          ) : (
+            <IconTrash className="mr-1.5 h-4 w-4" />
+          )}
+          {t("settings:destroyAll")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function useSpritesDestroyActions(secretId?: string) {
+  const { t } = useTranslation();
+  const removeSpritesInstance = useAppStore((state) => state.removeSpritesInstance);
+  const anchorRef = useRef<HTMLElement | null>(null);
+  const [destroying, setDestroying] = useState(false);
+  const [failures, setFailures] = useState<Record<string, string>>({});
+  const [confirmation, setConfirmation] = useState<DestroyConfirmationState | null>(null);
+
+  const openConfirmation: OpenDestroyConfirmation = useCallback(
+    (names, bulk, inUseCount, anchor) => {
+      anchorRef.current = anchor ?? null;
+      setConfirmation({ names: [...names], bulk, inUseCount });
+    },
+    [],
+  );
+
+  const handleConfirm = useCallback(async () => {
+    const names = confirmation?.names;
+    if (!names?.length) return;
+    setConfirmation(null);
+    setDestroying(true);
+    setFailures((current) =>
+      Object.fromEntries(Object.entries(current).filter(([name]) => !names.includes(name))),
+    );
+    try {
+      const { results } = await destroySprites(names, secretId);
+      for (const result of results) {
+        if (result.destroyed) {
+          removeSpritesInstance(result.name, secretId);
+        } else {
+          setFailures((current) => ({
+            ...current,
+            [result.name]: result.reason ?? t("settings:spritesDestroyFailedFallback"),
+          }));
+        }
+      }
+    } catch {
+      for (const name of names) {
+        setFailures((current) => ({
+          ...current,
+          [name]: t("settings:spritesDestroyFailedFallback"),
+        }));
+      }
+    } finally {
+      setDestroying(false);
+    }
+  }, [confirmation, removeSpritesInstance, secretId, t]);
+
+  return {
+    destroying,
+    failures,
+    confirmation,
+    anchorRef,
+    openConfirmation,
+    closeConfirmation: () => setConfirmation(null),
+    handleConfirm,
+  };
+}
+
+function ListLoadError({ retrying, onRetry }: { retrying: boolean; onRetry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 py-2">
+      <p role="status" data-testid="sprites-list-error" className="text-sm text-destructive">
+        {t("settings:spritesListFailed")}
+      </p>
+      <Button
+        variant="outline"
+        onClick={onRetry}
+        disabled={retrying}
+        data-testid="sprites-list-retry"
+        className={settingsActionClassName("cursor-pointer")}
+      >
+        {retrying && <IconLoader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+        {t("settings:spritesListRetry")}
+      </Button>
+    </div>
   );
 }
 
 function InstancesContent({
   loading,
+  loadFailed,
+  onRetry,
   instances,
   destroying,
+  failures,
   onDestroy,
 }: {
   loading: boolean;
+  loadFailed: boolean;
+  onRetry: () => void;
   instances: SpritesInstance[];
-  destroying: string | null;
-  onDestroy: (name: string) => void;
+  destroying: boolean;
+  failures: Record<string, string>;
+  onDestroy: (instance: SpritesInstance, anchor: HTMLElement) => void;
 }) {
   const { t } = useTranslation();
+  if (loadFailed) return <ListLoadError retrying={loading} onRetry={onRetry} />;
   if (loading) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground py-4">
@@ -271,44 +345,57 @@ function InstancesContent({
     return <p className="text-sm text-muted-foreground py-4">{t("settings:noActiveSprites")}</p>;
   }
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("settings:name")}</TableHead>
-          <TableHead>{t("settings:health")}</TableHead>
-          <TableHead>{t("settings:uptime")}</TableHead>
-          <TableHead className="w-[80px]" />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {instances.map((inst) => (
-          <TableRow key={inst.name}>
-            <TableCell className="font-mono text-sm">{inst.name}</TableCell>
-            <TableCell>
-              <HealthBadge status={inst.health_status} />
-            </TableCell>
-            <TableCell className="text-sm text-muted-foreground">
-              {formatUptime(inst.uptime_seconds)}
-            </TableCell>
-            <TableCell>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => onDestroy(inst.name)}
-                disabled={destroying === inst.name}
-                className="cursor-pointer"
+    <div className="divide-y rounded-md border" data-testid="sprites-instance-list">
+      {instances.map((inst) => (
+        <div
+          key={inst.name}
+          data-testid="sprites-instance-row"
+          data-sprite-name={inst.name}
+          className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]"
+        >
+          <div className="min-w-0 font-mono text-sm [overflow-wrap:anywhere]">
+            <span className="block">{inst.name}</span>
+            {failures[inst.name] && (
+              <span
+                role="status"
+                data-testid="sprites-destroy-error"
+                className="mt-1 block max-w-[32rem] font-sans text-xs text-destructive [overflow-wrap:anywhere]"
               >
-                {destroying === inst.name ? (
-                  <IconLoader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <IconTrash className="h-4 w-4" />
-                )}
-              </Button>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+                {t("settings:spritesDestroyFailed", { reason: failures[inst.name] })}
+              </span>
+            )}
+          </div>
+          <div className="flex min-w-0 items-center gap-2">
+            <HealthBadge status={inst.health_status} />
+          </div>
+          <span className="text-sm text-muted-foreground">{formatUptime(inst.uptime_seconds)}</span>
+          <span>
+            {inst.in_use ? (
+              <Badge variant="secondary" data-testid="sprite-in-use">
+                {t("settings:inUse")}
+              </Badge>
+            ) : (
+              <span className="text-sm text-muted-foreground">{t("settings:notInUse")}</span>
+            )}
+          </span>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("settings:destroySpriteNamed", { name: inst.name })}
+            data-testid="sprites-destroy-one"
+            onClick={(event) => onDestroy(inst, event.currentTarget)}
+            disabled={destroying}
+            className="cursor-pointer"
+          >
+            {destroying ? (
+              <IconLoader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <IconTrash className="h-4 w-4" />
+            )}
+          </Button>
+        </div>
+      ))}
+    </div>
   );
 }
 

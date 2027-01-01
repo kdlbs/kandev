@@ -164,6 +164,47 @@ func testInboxProviderLimitSurvivesLocalWait(t *testing.T, limit func(time.Time)
 	require.True(t, recovered.Complete)
 }
 
+func TestInboxAttentionHealthReportsOnlyOverdueOrActionableFailures(t *testing.T) {
+	s, tasks := newInboxTestService(t)
+	observed := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	now := observed
+	s.SetClock(func() time.Time { return now })
+	s.startedAt = observed
+	pr := seedInboxRefreshPR(t, s, tasks, "a", 1)
+	handler := inboxAttentionTestHandler(t, s)
+
+	now = observed.Add(2 * time.Minute)
+	current := readInboxAttentionTestPage(t, handler)
+	require.True(t, current.Complete, "a healthy poll interval is not out of date")
+	require.Equal(t, inboxHealthReady, current.Health.State)
+
+	s.recordInboxSyncOutcome(inboxHealthAttempt(s, pr), "workspace", errors.New("one failed poll"))
+	transient := readInboxAttentionTestPage(t, handler)
+	require.False(t, transient.Complete)
+	require.Equal(t, "unknown", transient.Health.State)
+	require.Empty(t, transient.Health.Category)
+
+	now = observed.Add(inboxEvidenceFreshnessWindow + time.Second)
+	failing := readInboxAttentionTestPage(t, handler)
+	require.Equal(t, inboxHealthDegraded, failing.Health.State)
+	require.Equal(t, PRDiscoveryHealthUnavailable, failing.Health.Category)
+
+	s.recordInboxSyncOutcome(inboxHealthAttempt(s, pr), "workspace", nil)
+	overdue := readInboxAttentionTestPage(t, handler)
+	require.Equal(t, inboxHealthDegraded, overdue.Health.State, "missed refreshes need no recorded failure")
+	require.Equal(t, PRDiscoveryHealthUnavailable, overdue.Health.Category)
+
+	now = observed.Add(inboxEvidenceFreshnessWindow + 2*time.Second)
+	s.recordInboxSyncOutcome(inboxHealthAttempt(s, pr), "workspace", ErrGitHubConnectionInvalid)
+	require.Equal(t, inboxHealthAuthRequired, readInboxAttentionTestPage(t, handler).Health.State)
+
+	s.recordInboxSyncOutcome(inboxHealthAttempt(s, pr), "workspace", nil)
+	s.startedAt = now
+	restarted := readInboxAttentionTestPage(t, handler)
+	require.False(t, restarted.Complete)
+	require.Equal(t, "unknown", restarted.Health.State, "time without a running backend is not a failure")
+}
+
 func TestInboxAttentionHealthRetainsOtherFailedTargetAndDeadline(t *testing.T) {
 	s, tasks := newInboxTestService(t)
 	a := seedInboxRefreshPR(t, s, tasks, "a", 1)

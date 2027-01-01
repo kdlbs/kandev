@@ -979,6 +979,7 @@
       "executor_environment_setup_runs",
       "harness_native_session_rebinds",
       "harness_session_generations",
+      "inbox_item_sidecar",
       "session_continuation_snapshots",
       "session_recovery_blocks",
       "session_restore_attempts",

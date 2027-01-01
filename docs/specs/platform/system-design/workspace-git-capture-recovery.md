@@ -3,6 +3,7 @@ status: draft
 system: platform
 requirements:
   - REQ-PLATFORM-GIT-CAPTURE-RECOVERY-001
+  - REQ-PLATFORM-GIT-CAPTURE-RECOVERY-002
 created: 2026-10-05
 owners:
   - kandev
@@ -21,6 +22,7 @@ It does not change the existing requirement that launch baseline capture waits f
 | Requirement | Design sections |
 | --- | --- |
 | REQ-PLATFORM-GIT-CAPTURE-RECOVERY-001 | Corrective capture; Comparison reference resolution; Consumers and errors; Validation |
+| REQ-PLATFORM-GIT-CAPTURE-RECOVERY-002 | Polling without an upstream ref |
 
 ## Corrective capture
 
@@ -59,6 +61,15 @@ That fallback also covers a missing reference, a truncated result, and an echoed
 A cancelled context skips the fallback and yields the same empty values the separate path yields.
 The evidence comparison and its errors are unchanged.
 
+## Polling without an upstream ref
+
+Git status reports the configured upstream name even when its tracking ref was pruned.
+The poll resolves that upstream with `git rev-parse --verify --quiet @{upstream}`.
+Exit status 1 means that the ref does not exist.
+The poll then records an empty upstream SHA and completes the tick, including linked-worktree observation.
+The cached comparison reports the loss once.
+Any other failure fails the snapshot and is retried on the next tick.
+
 ## Consumers and errors
 
 `GetGitStatusWithDetails` and the existing agentctl status route retain their wire shapes.
@@ -73,7 +84,10 @@ A recovered race records debug evidence without a failed-request error.
 An evidence-change failure records one warning at the request boundary.
 Unexpected Git failures retain their existing severity and response classification.
 The periodic tracker must use the same classification instead of treating each recoverable race as an application fault.
-No extra launch-side retry loop is introduced.
+An evidence change names the changed part from a closed set, which the warning records as `evidence`.
+Launch baseline capture is the only consumer that reads and saves the result for the session.
+`Executor.readBaseCommitStatus` therefore reads again when the result reports `details_unavailable`, at most three reads in total within the existing capture deadline.
+Every other result keeps its single read.
 
 ## Validation
 

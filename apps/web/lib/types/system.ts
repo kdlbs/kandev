@@ -24,6 +24,7 @@ export type {
   StorageTemporaryEntry,
   StorageTemporaryEntryBreakdown,
   StorageTemporaryEntryOwnership,
+  StorageTemporaryIssue,
   StorageTemporaryRootMeasurement,
   StorageTemporaryRootStatus,
 } from "./system-storage";
@@ -415,6 +416,7 @@ export interface StorageMaintenanceSettings {
 
 export interface StorageCapabilities {
   managed_go_cache_path: string;
+  detected_go_cache_path?: string;
   go_cache_adoption_available: boolean;
   temporary_artifacts_available: boolean;
   docker_available: boolean;

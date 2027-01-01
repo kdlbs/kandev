@@ -541,10 +541,14 @@ func TestMaintenanceOnlyCompletion(t *testing.T) {
 		fixture.agentMgr.isAgentReadyFn = func(context.Context, string) bool { return true }
 		fixture.agentMgr.promptDone = make(chan struct{})
 		fixture.svc.messageCreator = &mockMessageCreator{}
+		log, logs := observingTestLogger(t)
+		fixture.svc.logger = log
 
 		terminal := fixture.terminal
 		terminal.MaintenanceOnlyCompletion = true
 		dispatchNativeAsyncTerminal(t, fixture, terminal)
+		require.Zero(t, logs.FilterMessage("failed to record non-workflow completion outcome").Len())
+		require.Zero(t, logs.FilterMessage("leaving delivery terminal pending because workflow identity is incomplete").Len())
 
 		stored, err := fixture.repo.GetTurn(t.Context(), fixture.turnID)
 		require.NoError(t, err)
@@ -624,6 +628,33 @@ func TestNativeAsyncStepCompletionNoAction(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "step-a", task.WorkflowStepID)
 	require.Zero(t, logs.FilterMessage("deferring workflow completion with incomplete delivery identity").Len())
+}
+
+func TestNativeAsyncStepCompletionUngatedStep(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		actions bool
+		want    int
+	}{{"without completion actions", false, 0}, {"with completion actions", true, 1}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newNativeAsyncBaseFixture(t, false)
+			f.stepGetter.steps["step-a"].AutoAdvanceRequiresSignal = false
+			if !tc.actions {
+				f.stepGetter.steps["step-a"].Events.OnTurnComplete = nil
+			}
+			turnID, _ := projectNativeAsyncDeliveryTurn(t, f)
+			log, logs := observingTestLogger(t)
+			f.svc.logger = log
+			f.svc.handleAgentReady(t.Context(), nativeAsyncTerminalData(f))
+			turn, err := f.svc.turnService.GetTurn(t.Context(), turnID)
+			require.NoError(t, err)
+			require.NotNil(t, turn.CompletedAt)
+			task, err := f.repo.GetTask(t.Context(), "t1")
+			require.NoError(t, err)
+			require.Equal(t, "step-a", task.WorkflowStepID)
+			require.Equal(t, tc.want, logs.FilterMessage("deferring workflow completion with incomplete delivery identity").Len())
+		})
+	}
 }
 
 func TestNativeAsyncStepCompletionIncompleteIdentityWarns(t *testing.T) {

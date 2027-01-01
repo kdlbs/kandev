@@ -30,6 +30,7 @@ func (r *SpritesExecutor) StopInstance(ctx context.Context, instance *ExecutorIn
 	if instance == nil {
 		return nil
 	}
+	r.untrackSpriteName(instance.InstanceID)
 	spriteName := getMetadataString(instance.Metadata, MetadataKeySpriteName)
 	if spriteName == "" {
 		return nil
@@ -39,11 +40,10 @@ func (r *SpritesExecutor) StopInstance(ctx context.Context, instance *ExecutorIn
 	// instance we just stopped and would point at a stale TCP connection
 	// after the agent process exits.
 	r.mu.Lock()
-	if proxy, ok := r.proxies[instance.InstanceID]; ok {
-		r.closeProxySession(proxy)
-		delete(r.proxies, instance.InstanceID)
-	}
+	proxy := r.proxies[instance.InstanceID]
+	delete(r.proxies, instance.InstanceID)
 	r.mu.Unlock()
+	r.closeProxySession(proxy)
 
 	// Session-only removal keeps the sandbox but still runs the configured
 	// cleanup script so legacy session-scoped artifacts do not leak.
@@ -142,7 +142,7 @@ func (r *SpritesExecutor) runTerminalCleanupScript(ctx context.Context, token st
 			return
 		}
 	}
-	out, err := r.runSpriteCommandCombinedEnv(stepCtx, token, sprite, backend, "sh", nil, "-c", resolved)
+	out, err := r.runSpriteLauncher(stepCtx, token, sprite, backend, nil, nil, []string{"sh", "-c", resolved}, nil)
 	if err != nil {
 		r.logger.Warn("cleanup script failed in sprite",
 			zap.String("instance_id", instance.InstanceID),
@@ -344,29 +344,72 @@ func nonZeroTimePtr(t time.Time) *time.Time {
 	return &t
 }
 
-func (r *SpritesExecutor) cleanupOnFailure(_ context.Context, sprite *sprites.Sprite, instanceID string, destroySprite bool) {
-	if sprite == nil {
-		return
-	}
+func (r *SpritesExecutor) cleanupOnFailure(ctx context.Context, sprite *sprites.Sprite, instanceID string, destroySprite bool) error {
 	r.logger.Warn("cleaning up sprite after failure", zap.String("instance_id", instanceID))
 
 	r.mu.Lock()
-	if proxy, ok := r.proxies[instanceID]; ok {
-		r.closeProxySession(proxy)
-		delete(r.proxies, instanceID)
-	}
+	proxy := r.proxies[instanceID]
+	delete(r.proxies, instanceID)
 	delete(r.tokens, instanceID)
 	r.mu.Unlock()
+	r.closeProxySession(proxy)
 
-	if !destroySprite {
-		r.logger.Info("preserving sprite during cleanup (reconnect flow)",
-			zap.String("instance_id", instanceID))
-		return
+	if !destroySprite || sprite == nil {
+		if !destroySprite {
+			r.logger.Info("preserving sprite during cleanup (reconnect flow)",
+				zap.String("instance_id", instanceID))
+		}
+		return nil
 	}
 
-	if err := sprite.Destroy(); err != nil {
+	// The sandbox is known to exist here, so a 404 means it is already gone.
+	deleteExisting := func(ctx context.Context) error {
+		if err := sprite.Delete(ctx); err != nil && !isSpritesNotFound(err) {
+			return err
+		}
+		return nil
+	}
+	if err := deleteSpriteWithRetry(ctx, deleteExisting); err != nil {
 		r.logger.Warn("failed to destroy sprite during cleanup", zap.Error(err))
+		return err
 	}
+	return nil
+}
+
+func deleteSpriteWithRetry(parent context.Context, deleteSprite func(context.Context) error) error {
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 15*time.Second)
+	defer cancel()
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		if err := deleteSprite(ctx); err == nil {
+			return nil
+		} else {
+			lastErr = err
+		}
+		if attempt == 2 {
+			break
+		}
+		timer := time.NewTimer(time.Duration(attempt+1) * 100 * time.Millisecond)
+		select {
+		case <-timer.C:
+		case <-ctx.Done():
+			timer.Stop()
+			return fmt.Errorf("sprite deletion could not be confirmed: %w", safeSpriteProviderError(lastErr))
+		}
+	}
+	// A sandbox that is still absent after every attempt counts as deleted.
+	if isSpritesNotFound(lastErr) {
+		return nil
+	}
+	return fmt.Errorf("sprite deletion could not be confirmed after three attempts: %w", safeSpriteProviderError(lastErr))
+}
+
+func spriteCleanupWarning(step *PrepareStep, name string) {
+	step.Warning = "The cloud sandbox could not be removed after launch failed."
+	step.WarningDetail = fmt.Sprintf("Sprite %q may still exist and continue to use resources. Delete it from the Sprites dashboard.", name)
 }
 
 func (r *SpritesExecutor) closeProxySession(proxy *SpritesProxySession) {

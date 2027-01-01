@@ -114,3 +114,31 @@ func TestRequestLoggerWithoutQuietPathsKeepsDebug(t *testing.T) {
 		t.Fatalf("RequestLogger entries = %+v, want one debug entry", entries)
 	}
 }
+
+func TestRequestLoggerWarningNamesRouteTemplate(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	core, logs := observer.New(zapcore.DebugLevel)
+	log, err := logger.NewFromZap(zap.New(core))
+	if err != nil {
+		t.Fatalf("NewFromZap: %v", err)
+	}
+	router := gin.New()
+	router.Use(RequestLogger(log, "test-server"))
+	router.POST("/instances/:id/reclaim", func(c *gin.Context) { c.Status(http.StatusConflict) })
+	router.NoMethod(func(c *gin.Context) { c.Status(http.StatusMethodNotAllowed) })
+	router.HandleMethodNotAllowed = true
+
+	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/instances/private-id/reclaim", nil))
+	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/instances/private-id/reclaim", nil))
+
+	entries := logs.FilterLevelExact(zapcore.WarnLevel).All()
+	if len(entries) != 2 {
+		t.Fatalf("warnings = %d, want 2", len(entries))
+	}
+	if got := entries[0].ContextMap()["route"]; got != "/instances/:id/reclaim" {
+		t.Errorf("route = %v, want the registered template", got)
+	}
+	if got, ok := entries[1].ContextMap()["route"]; ok {
+		t.Errorf("unmatched request has route %v, want none", got)
+	}
+}

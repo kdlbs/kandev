@@ -262,7 +262,7 @@ func (m *Manager) reconcileWorkspaceTrackerGraph(
 	used := make(map[*WorkspaceTracker]struct{}, len(desiredTrackers))
 	for _, desired := range desiredTrackers {
 		identity := repositoryTrackerIdentity(desired.RepositoryName(), desired.workDir)
-		if existing := oldByIdentity[identity]; existing != nil {
+		if existing := oldByIdentity[identity]; canReuseRepositoryTracker(existing, desired) {
 			syncTrackerConfiguration(existing, desired, roots)
 			m.prepareTrackerComparisonTarget(existing, false)
 			desired.Stop()
@@ -341,11 +341,21 @@ func liveRepositoryTrackersByIdentity(trackers []*WorkspaceTracker) map[reposito
 	return byIdentity
 }
 
+func canReuseRepositoryTracker(existing, desired *WorkspaceTracker) bool {
+	if existing == nil || !existing.live() {
+		return false
+	}
+	// A tracker built before checkout writes the index has no usable git
+	// scope. Rescan must replace it once the rebuilt tracker has an index.
+	return existing.gitIndexPath != "" || desired.gitIndexPath == ""
+}
+
 func canReuseRootTracker(oldRoot, desiredRoot *WorkspaceTracker) bool {
 	return oldRoot.live() &&
 		repositoryTrackerIdentity(oldRoot.RepositoryName(), oldRoot.workDir) ==
 			repositoryTrackerIdentity(desiredRoot.RepositoryName(), desiredRoot.workDir) &&
-		oldRoot.suppressGitPublication == desiredRoot.suppressGitPublication
+		oldRoot.suppressGitPublication == desiredRoot.suppressGitPublication &&
+		(oldRoot.gitIndexPath != "" || desiredRoot.gitIndexPath == "")
 }
 
 // installWorkspaceTrackerGraph publishes a replacement graph and moves

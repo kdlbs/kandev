@@ -82,7 +82,7 @@ func TestAgentSubscriptionGitLabResolutionAndProviderTargets(t *testing.T) {
 }
 
 func TestAgentSubscriptionGitLabSwitchlessFeedbackStoresDiscussionCount(t *testing.T) {
-	fixture := newLifecycleDeliveryFixture(t, false)
+	fixture := newQueuedChangeRequestWakeFixture(t)
 	ctx := context.Background()
 	initial := &gitlab.TaskMR{
 		ID: "association-42", TaskID: "t1", Host: "https://gitlab.example.com", ProjectPath: "acme/app", MRIID: 42,
@@ -128,9 +128,11 @@ func TestAgentSubscriptionGitLabSwitchlessFeedbackStoresDiscussionCount(t *testi
 	stored, err = fixture.repo.GetAgentSubscription(ctx, subscription.ID)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, stored.WakeCount, "one discussion added after admission gives one wake")
-	require.Equal(t, 3, stored.Occurrences[agentSubscriptionEventNewFeedback].Pending.FeedbackWake.UnresolvedThreads)
-	text := fixture.service.agentSubscriptionWakeText(ctx, stored, agentSubscriptionEventNewFeedback,
-		stored.Occurrences[agentSubscriptionEventNewFeedback].Pending)
+	pending := agentSubscriptionPending(stored, agentSubscriptionEventNewFeedback)
+	require.NotNil(t, pending)
+	require.NotNil(t, pending.FeedbackWake)
+	require.Equal(t, 3, pending.FeedbackWake.UnresolvedThreads)
+	text := fixture.service.agentSubscriptionWakeText(ctx, stored, agentSubscriptionEventNewFeedback, pending)
 	require.Contains(t, text, `**MR !42**: 3 unresolved threads.`)
 	require.NotContains(t, text, "Pull request")
 }

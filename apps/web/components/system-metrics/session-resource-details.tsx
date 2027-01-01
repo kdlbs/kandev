@@ -13,6 +13,7 @@ import {
   useTrend,
   type TrendData,
 } from "./usage-graphics";
+import { displayProcessCommand } from "./process-command";
 
 const TOP_PROCESS_LIMIT = 5;
 export type SessionResourceTrends = { cpu: TrendData; memory: TrendData };
@@ -44,13 +45,14 @@ function topProcesses(processes: SessionResourceProcess[]) {
 
 function ProcessRow({ process }: { process: SessionResourceProcess }) {
   const { t, i18n } = useTranslation();
-  const command = process.command || process.name;
+  const { program, args, full } = displayProcessCommand(process);
   return (
     <tr className="h-6">
       <td className="w-full max-w-0 pr-6 max-sm:py-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="min-w-0 truncate font-mono" title={command}>
-            {command}
+          <span className="min-w-0 truncate font-mono" title={full}>
+            {program}
+            {args && <span className="text-muted-foreground"> {args}</span>}
           </span>
           {process.overhead && (
             <span className="shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">
@@ -77,7 +79,10 @@ function ProcessTable({ processes }: { processes: SessionResourceProcess[] }) {
   const { t } = useTranslation();
   const rest = processes.length - TOP_PROCESS_LIMIT;
   const widest = Math.max(
-    ...topProcesses(processes).map((process) => (process.command || process.name).length),
+    ...topProcesses(processes).map((process) => {
+      const { program, args } = displayProcessCommand(process);
+      return program.length + args.length + 1;
+    }),
   );
   return (
     <table

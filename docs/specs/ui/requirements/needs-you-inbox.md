@@ -26,9 +26,11 @@ outcome is a navigation destination, a count, and an answer affordance. The
 durable clarification record, its resolution semantics, and the bundle
 visibility rules remain owned by the integrations system. Because the
 population is small on a healthy board, the empty state is the primary screen
-rather than an edge case, and must always name what it is not counting.
+rather than an edge case.
 
-For PRs, see [PR attention](../../integrations/requirements/inbox-pr-attention.md).
+This file covers questions. [Inbox triage](inbox-triage.md) owns the list, tabs,
+count, and other item types. For PRs, see
+[PR attention](../../integrations/requirements/inbox-pr-attention.md).
 
 ## Terminology
 
@@ -73,7 +75,7 @@ so that a blocked agent is never invisible and I can unblock it in place.
 
 **Row set**
 
-- **AC-UI-NEEDS-YOU-INBOX-001.5:** The Inbox shall list exactly the answerable
+- **AC-UI-NEEDS-YOU-INBOX-001.5:** The Inbox's question rows shall be exactly the answerable
   bundles whose owning task belongs to the active workspace, and no others.
   Switching the active workspace shall replace the list with that workspace's
   bundles.
@@ -108,10 +110,10 @@ so that a blocked agent is never invisible and I can unblock it in place.
 
 **Ordering and boundaries**
 
-- **AC-UI-NEEDS-YOU-INBOX-001.9:** Rows shall be ordered by bundle creation
-  time ascending, and ties shall be broken by `pending_id` ascending. This
-  order shall be total and reproducible: the same set of bundles shall always
-  produce the same row order. The oldest waiting question shall appear first.
+- **AC-UI-NEEDS-YOU-INBOX-001.9:** Question rows shall be ordered by bundle creation
+  time ascending, and ties shall be broken by `pending_id` ascending, so the same
+  set always produces the same order. AC-UI-INBOX-TRIAGE-001.2 places them among
+  other items.
 - **AC-UI-NEEDS-YOU-INBOX-001.10:** Questions inside an expanded row shall
   appear in the bundle's canonical question order, the same order the task
   session's own clarification panel uses. That order shall be question index
@@ -138,46 +140,28 @@ so that a blocked agent is never invisible and I can unblock it in place.
 
 **Count**
 
-- **AC-UI-NEEDS-YOU-INBOX-001.12:** The sidebar count and the list shall be
-  derived from the same response of the same read path. For any fixture, the
-  count shall equal the number of rows the Inbox lists, including a fixture
-  whose newest turns are lifecycle-only. Any change the Inbox applies to the
-  listed rows before the next response confirms it shall apply to the count in
-  the same update, so no rendered state exists in which the count disagrees
-  with the number of listed rows.
-- **AC-UI-NEEDS-YOU-INBOX-001.13:** When the actionable count is zero, no count
-  shall be rendered on the sidebar entry. Removing every listed row shall behave
-  identically whether those rows were answered or hidden. Where the list is not
-  truncated, removing every listed row shall drive the rendered count to absent. Where the list is truncated,
-  removing every listed row shall replace the page with the next one and the
-  count shall continue to reflect that page, so the count reaches absent only
-  when no listable bundle remains in the workspace. Given a fixture of 60
-  listable bundles with a limit of 50, dismissing all 50 listed rows shall leave
-  the Inbox listing the remaining 10 and shall not render the empty state, so a
-  truncated page emptied by hiding can never be reported as caught up.
-- **AC-UI-NEEDS-YOU-INBOX-001.14:** When the page is truncated, the rendered
-  count shall present the bounded value as a capped indicator rather than as an
-  exact total.
-- **AC-UI-NEEDS-YOU-INBOX-001.34:** The sidebar count shall be present and
+- **AC-UI-NEEDS-YOU-INBOX-001.12:** The question rows shall be derived from the
+  answerable-bundle response, including lifecycle-only newest turns. The shared
+  Inbox count is defined by AC-UI-INBOX-TRIAGE-002.3 and counts every visible
+  Needs you row, not only questions.
+- **AC-UI-NEEDS-YOU-INBOX-001.13:** Answering or hiding a question shall remove
+  that question row and update the shared Inbox count in the same state update.
+  The count shall be absent only when no visible Needs you rows of any type
+  remain, as AC-UI-INBOX-TRIAGE-002.3 defines.
+- **AC-UI-NEEDS-YOU-INBOX-001.14:** When the question source is bounded, the
+  shared Inbox count shall show that bound as AC-UI-INBOX-TRIAGE-002.3 defines.
+  When it is unavailable, the list shall say so as AC-UI-INBOX-TRIAGE-002.4
+  defines.
+- **AC-UI-NEEDS-YOU-INBOX-001.34:** The shared Inbox count shall be present and
   correct before the operator has opened the Inbox in the current browser
-  session. Given a fixture with answerable bundles in the active workspace, a
-  fresh load of any workspace route other than the Inbox shall render the count
-  on the sidebar entry, and resolving a bundle elsewhere shall reduce that count
-  without the Inbox route ever being mounted. A count that becomes correct only
-  after the destination is visited does not satisfy this criterion, because the
-  operator would have to open the Inbox to learn that they need to.
-- **AC-UI-NEEDS-YOU-INBOX-001.40:** Every produced value of the actionable count
-  shall carry the bound it was computed under, and every producer shall apply
-  the same bound, the same workspace scope, and the same per-operator hiding
-  rule as the list read. A produced count shall be accompanied by whether
-  further listable bundles exist beyond that bound, so the capped presentation
-  of AC-UI-NEEDS-YOU-INBOX-001.14 is representable by every producer. Given a
-  fixture of 60 listable bundles and the default limit of 50, the count before the
-  Inbox is opened and the count rendered after it is opened shall be the same
-  value and shall both present as capped. A produced count shall never be
-  applied to the badge while the list it labels is stale: where one response
-  cannot supply both the count and the rows it counts, the Inbox shall re-read
-  rather than apply the count alone.
+  session, as AC-UI-INBOX-TRIAGE-002.3 defines. A fresh load of another
+  workspace route shall show the all-kinds count, and resolving a question
+  elsewhere shall update its contribution without mounting the Inbox route.
+- **AC-UI-NEEDS-YOU-INBOX-001.40:** The question source shall return its bound,
+  workspace-scoped, operator-filtered rows and whether more question rows exist.
+  The shared count and its bound shall be produced and applied with
+  the full Needs you response as AC-UI-INBOX-TRIAGE-002.3 defines; no
+  question-only count shall be applied to the sidebar.
 
 **Answering in place**
 
@@ -228,15 +212,11 @@ so that a blocked agent is never invisible and I can unblock it in place.
 **Empty and error**
 
 - **AC-UI-NEEDS-YOU-INBOX-001.20:** When the Inbox lists no rows for the active
-  workspace, it shall render an empty state that names what it is not counting:
-  bundles in other workspaces, pending tool-permission requests,
-  parent-question records, and the operator's own snoozed or dismissed rows.
-  The trigger shall be the absence of listed rows, not the absence of
-  answerable bundles, because a dismissed or snoozed bundle remains answerable
-  under AC-UI-NEEDS-YOU-INBOX-001.22. When the operator's own dismiss or snooze
-  is hiding at least one bundle, the empty state shall say so and offer the
-  restore affordance of AC-UI-NEEDS-YOU-INBOX-001.33; when nothing is hidden it
-  shall not imply that anything is.
+  workspace, it shall render the empty state of AC-UI-INBOX-TRIAGE-001.7. The
+  trigger shall be the absence of listed rows, not of answerable bundles, because
+  a dismissed or snoozed bundle remains answerable under
+  AC-UI-NEEDS-YOU-INBOX-001.22. When nothing is hidden it shall not imply that
+  anything is.
 - **AC-UI-NEEDS-YOU-INBOX-001.21:** If the read fails, then the Inbox shall
   render an error state distinct from the empty state, shall not state that
   the operator is caught up, and no count shall be rendered.
@@ -298,10 +278,10 @@ so that a blocked agent is never invisible and I can unblock it in place.
   using the shared thread status vocabulary, and shall not define a second
   status classifier.
 - **AC-UI-NEEDS-YOU-INBOX-001.27:** Given a fixture in which the only pending
-  action on every task is an answerable clarification bundle, the Inbox row set
+  action on every task is an answerable clarification bundle, the Inbox question rows
   and the Threads needs-action preset shall name the same tasks. Where the two
   differ by contract, a test shall assert the difference rather than hide it:
-  a pending tool-permission request, a parent-question record, a bundle with no
+  a parent-question record, a bundle with no
   resolvable question identifier, and a terminal session shall each appear in
   the Threads preset and shall not appear in the Inbox.
 
@@ -321,13 +301,9 @@ so that a blocked agent is never invisible and I can unblock it in place.
 
 - **Re-ask.** Cut from v1 by product decision on 2026-09-11. The Inbox answers
   or rejects a bundle; it never re-issues one.
-- **The history bucket and the failed-task bucket.** Separate sibling
-  capabilities. v1 renders one bucket and therefore no tab strip; the variant a
-  future strip uses is recorded in the system design.
-- **Pending tool-permission requests.** They already surface in the Office
-  inbox, and admitting them here would give the Inbox two sources and break the
-  guarantee that the count and the list come from one read. The empty state
-  must name them as uncounted.
+- **History and failed tasks.** Separate sibling capabilities.
+- **Other item types,** including permission requests: see
+  [Inbox triage](inbox-triage.md).
 - **Cross-workspace rows.** Workspace-scoped by product decision on
   2026-09-11; permissions are the barrier.
 - **Any change to the meaning of the current-turn predicate**, the bundle

@@ -9,12 +9,23 @@ import (
 
 // @covers AC-PLATFORM-ROLLOUT-001.1
 func TestInboxRollout(t *testing.T) {
-	assertDefaultOnEverywhere(t, "needs_you_inbox")
+	for _, profile := range []struct{ name, dev, e2e, want string }{
+		{"prod", "false", "false", "false"}, {"dev", "true", "false", "true"}, {"e2e", "false", "true", "true"},
+	} {
+		t.Run(profile.name, func(t *testing.T) {
+			t.Setenv("KANDEV_DEBUG_DEV_MODE", profile.dev)
+			t.Setenv("KANDEV_E2E_MOCK", profile.e2e)
+			defaults, err := profiles.FeatureFlagDefaults()
+			if err != nil || defaults["needs_you_inbox"] != profile.want {
+				t.Fatalf("needs_you_inbox default = %q, err = %v; want %q", defaults["needs_you_inbox"], err, profile.want)
+			}
+		})
+	}
 }
 
 // @covers AC-PLATFORM-ROLLOUT-001.2
 func TestInboxOverrides(t *testing.T) {
-	assertOverrideLifecycle(t, "features.needsYouInbox", "KANDEV_FEATURES_NEEDS_YOU_INBOX", true)
+	assertOverrideLifecycle(t, "features.needsYouInbox", "KANDEV_FEATURES_NEEDS_YOU_INBOX", false)
 }
 
 // @covers AC-PLATFORM-ROLLOUT-003.1, AC-PLATFORM-ROLLOUT-003.2

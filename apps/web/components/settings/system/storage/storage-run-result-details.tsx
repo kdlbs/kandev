@@ -25,6 +25,10 @@ function temporaryArtifactResult(result: Record<string, unknown>): {
   };
 }
 
+export function hasTemporaryArtifactResult(result: Record<string, unknown>): boolean {
+  return temporaryArtifactResult(result) !== null;
+}
+
 export function TemporaryArtifactRunResult({ result }: { result: Record<string, unknown> }) {
   const { t } = useTranslation();
   const cleanup = temporaryArtifactResult(result);
@@ -49,11 +53,15 @@ export function TemporaryArtifactRunResult({ result }: { result: Record<string, 
 export function StorageRunTechnicalDetails({
   message,
   result,
+  settingsSnapshot,
 }: {
   message: string;
   result: Record<string, unknown>;
+  settingsSnapshot?: unknown;
 }) {
   const { t } = useTranslation();
+  const technicalPayload =
+    settingsSnapshot === undefined ? result : { settings_snapshot: settingsSnapshot, result };
   return (
     <details className="group" data-testid="storage-run-technical-details">
       <summary
@@ -82,7 +90,7 @@ export function StorageRunTechnicalDetails({
           className="max-w-full whitespace-pre-wrap break-words text-xs"
           data-testid="storage-run-technical-json"
         >
-          {JSON.stringify(result, null, 2)}
+          {JSON.stringify(technicalPayload, null, 2)}
         </pre>
       </div>
     </details>

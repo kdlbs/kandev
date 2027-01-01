@@ -140,12 +140,27 @@ required steps start it again. A process that the script moved to its own sessio
 such as a database service, is not tracked.
 
 If the confirm command does not return zero, the launch fails with
-`environment_script_not_stopped` and no required step runs. Rollback removes the
-sandbox, container or pod. On SSH it keeps the task directory, because a process
+`environment_script_not_stopped` and no required step runs. The error also keeps the
+safe form of the failure that came before it, so the user sees the first cause.
+Rollback removes the sandbox, container or pod. On SSH it keeps the task directory, because a process
 can still write there, and retains a cleanup error. See
 [SSH task directory marker](#ssh-task-directory-marker). Cancellation by the user uses
 the confirm command on a context that survives the cancellation. The added time
 stays inside the five-minute launch allowance.
+
+#### Sprites command delivery
+
+Sprites 2 rejects a command argument of about 8 KiB or more with HTTP 400
+`invalid_argv`, before the command starts. The runner and a resolved prepare
+script exceed that together. For both Sprites generations the backend therefore
+uploads each runner command as a private launcher file, described in
+[Private launcher files](sprite-runtime.md#private-launcher-files), and executes
+a short command that reads it. The confirm command stays inline because its size
+is fixed and it carries no environment values. The required-steps file is
+uploaded only after a script failure.
+
+A failed upload means that the script never started. The launch stops with the
+transfer error, without a confirm command and without required steps.
 
 ### Kubernetes first-launch rollback and reset
 
@@ -361,7 +376,8 @@ so Windows SSH shows its PowerShell template instead of the POSIX template.
 | Script fails, required steps pass | Warning, agent starts |
 | Script and required steps fail | Launch stops with the required step's output |
 | Script uses its whole time limit | Same rule; required steps have their own limit |
-| Script cannot be confirmed stopped | `environment_script_not_stopped`, launch stops |
+| Script cannot be confirmed stopped | `environment_script_not_stopped` with the earlier safe cause, launch stops |
+| Sprites script upload fails | Transfer error, launch stops; the script never ran |
 | User stops the task | Script stopped, launch cancelled, no required steps |
 | Docker result file cannot be read | Agent starts; a warning says the result is unknown |
 | Proposed prepare script fails its check | Profile unchanged, output returned to the session |
@@ -380,6 +396,11 @@ secret values, bindings or scripts of repositories outside the task.
 
 Structured logs record the executor type, script kind, exit status, stop result, whether
 required steps ran and their result. They omit script text and output.
+A rejected Sprites command also logs its HTTP status, provider code and request ID.
+
+The completed-preparation result of a stopped launch takes its duration from the
+start time of the preparation, like a successful one. The time of the last
+rollback step is not used.
 
 ## Related decisions
 
@@ -389,3 +410,4 @@ required steps ran and their result. They omit script text and output.
 ## Implementation plans
 
 - [Resilient executor setup](../../../plans/resilient-executor-setup/plan.md)
+- [Sprites hardening](../../../plans/sprites-hardening/plan.md)

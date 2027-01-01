@@ -230,9 +230,9 @@ describe("useStorageMaintenance actions", () => {
     const { result } = renderHook(() => useStorageMaintenance(), { wrapper });
     await waitFor(() => expect(result.current.overview).toEqual(overview));
     await act(async () => {
-      await result.current.save(settings, "DEDICATED");
+      await result.current.save(settings, { dedicatedDocker: "DEDICATED" });
     });
-    expect(mocks.save).toHaveBeenCalledWith(settings, "DEDICATED");
+    expect(mocks.save).toHaveBeenCalledWith(settings, { dedicatedDocker: "DEDICATED" });
     expect(mocks.toast).toHaveBeenCalledWith({
       title: "Storage policy saved",
       variant: "success",
@@ -274,6 +274,24 @@ describe("useStorageMaintenance actions", () => {
     await expect(result.current.save(settings)).rejects.toThrow("save unavailable");
 
     await waitFor(() => expect(result.current.error).toBe("save unavailable"));
+  });
+
+  it("reloads policy after a detected Go-cache conflict", async () => {
+    mocks.save.mockRejectedValueOnce(
+      new ApiError("detected Go cache changed", 409, {
+        error_code: "detected_go_cache_changed",
+      }),
+    );
+    const { result } = renderHook(() => useStorageMaintenance(), { wrapper });
+    await waitFor(() => expect(result.current.overview).toEqual(overview));
+    mocks.fetchPolicy.mockClear();
+
+    await expect(
+      result.current.save(settings, { detectedGoCachePath: "/host/.cache/go-build" }),
+    ).rejects.toThrow("detected Go cache changed");
+
+    await waitFor(() => expect(mocks.fetchPolicy).toHaveBeenCalledTimes(1));
+    expect(mocks.save).toHaveBeenCalledTimes(1);
   });
 
   it("clearing Docker acknowledgement also disables global cleanup", () => {

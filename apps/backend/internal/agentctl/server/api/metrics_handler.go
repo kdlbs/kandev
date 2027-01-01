@@ -1,11 +1,13 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"runtime"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/kandev/kandev/internal/agentctl/server/process/probe"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/system/metrics"
 )
@@ -227,6 +229,12 @@ func (s *Server) handleResourceCounters(c *gin.Context) {
 		return
 	}
 	snapshot, err := s.procMgr.ReadResourceTree(req)
+	if errors.Is(err, probe.ErrResourceAgentNotRunning) {
+		// An instance accepts requests before its agent starts and after it
+		// ends. The code separates this from a server without the route.
+		c.JSON(http.StatusNotFound, gin.H{"code": streams.ResourceAgentNotRunningCode})
+		return
+	}
 	if err != nil {
 		c.Status(http.StatusServiceUnavailable)
 		return

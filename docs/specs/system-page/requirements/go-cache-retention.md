@@ -14,7 +14,9 @@ System page owns installation storage maintenance. This proposal extends
 [Go cache reclamation](go-cache-reclamation.md) for continuously busy hosts.
 It preserves the opt-in boundary and direct deletion policy. A hot entry is
 one whose last reported use falls within the preceding hour. Go's timestamps
-are approximate. Exact per-file LRU remains excluded.
+are approximate. Exact per-file LRU remains excluded. The
+[storage cleanup reliability](storage-cleanup-reliability.md) defines how an
+unmet target is reported.
 
 ## Requirements
 

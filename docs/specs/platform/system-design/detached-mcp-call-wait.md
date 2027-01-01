@@ -207,4 +207,5 @@ launching an older agentctl gets the 5-second failure and no records, which is
 the pre-existing behaviour. Metrics: reuse the structured zap logs with
 bounded `reason` values (`waited_for_attach`, `budget_exhausted`,
 `outcome_unknown`, `budget_cancel_failed`); no task, session, or request ID
-is a label.
+is a label. The offline-budget
+decision log is warning-level only when it interrupts a turn.

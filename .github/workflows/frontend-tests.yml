@@ -411,6 +411,12 @@ jobs:
             BASE_SHA="${FRONTEND_BASELINE_SHA}"
           elif [[ "${EVENT_NAME}" == "merge_group" ]]; then
             BASE_SHA="${MERGE_GROUP_BASE_SHA}"
+          elif [[ "${EVENT_NAME}" == "schedule" || "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            # No before-SHA: a branch compares with its fork point, main with two days ago.
+            BASE_SHA="$(git merge-base HEAD origin/main)"
+            if [[ "${BASE_SHA}" == "$(git rev-parse HEAD)" ]]; then
+              BASE_SHA="$(git rev-list -1 --first-parent --before='48 hours ago' HEAD)"
+            fi
           else
             BASE_SHA="${PUSH_BEFORE}"
           fi
@@ -509,6 +515,12 @@ jobs:
           # moved past what this merge group was built on.
           if [[ "${EVENT_NAME}" == "merge_group" ]]; then
             BASE_SHA="${MERGE_GROUP_BASE_SHA}"
+          elif [[ "${EVENT_NAME}" == "schedule" || "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            # No before-SHA: a branch compares with its fork point, main with two days ago.
+            BASE_SHA="$(git merge-base HEAD origin/main)"
+            if [[ "${BASE_SHA}" == "$(git rev-parse HEAD)" ]]; then
+              BASE_SHA="$(git rev-list -1 --first-parent --before='48 hours ago' HEAD)"
+            fi
           else
             # push: HEAD *is* the new base branch tip, so there is no fork point to
             # find and the previous tip is the only meaningful base.
@@ -550,6 +562,12 @@ jobs:
 
           if [[ "${EVENT_NAME}" == "merge_group" ]]; then
             BASE_SHA="${MERGE_GROUP_BASE_SHA}"
+          elif [[ "${EVENT_NAME}" == "schedule" || "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            # No before-SHA: a branch compares with its fork point, main with two days ago.
+            BASE_SHA="$(git merge-base HEAD origin/main)"
+            if [[ "${BASE_SHA}" == "$(git rev-parse HEAD)" ]]; then
+              BASE_SHA="$(git rev-list -1 --first-parent --before='48 hours ago' HEAD)"
+            fi
           else
             BASE_SHA="${PUSH_BEFORE}"
           fi

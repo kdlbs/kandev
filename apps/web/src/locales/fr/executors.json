@@ -1001,5 +1001,11 @@
   "prepareScriptRowCustom": "Script personnalisé. S’exécute avant le démarrage de l’agent.",
   "cleanupScriptRowCustom": "Script personnalisé. S’exécute après la fin de la session.",
   "prepareScriptRowUnset": "Non défini. S’exécute avant le démarrage de l’agent.",
-  "cleanupScriptRowUnset": "Non défini. S’exécute après la fin de la session."
+  "cleanupScriptRowUnset": "Non défini. S’exécute après la fin de la session.",
+  "spritesTestStepToken": "Récupérer le jeton API",
+  "spritesTestStepList": "Lister les sandboxes",
+  "spritesTestStepCreate": "Créer un sandbox temporaire",
+  "spritesTestStepCommand": "Exécuter une commande",
+  "spritesTestStepDelete": "Supprimer le sandbox temporaire",
+  "spritesTestStepUnknown": "Étape de test inconnue"
 }

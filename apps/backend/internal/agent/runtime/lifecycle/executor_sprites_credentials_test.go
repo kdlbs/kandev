@@ -2,146 +2,102 @@ package lifecycle
 
 import (
 	"context"
-	"errors"
-	"io/fs"
+	"encoding/json"
 	"net/http"
-	"net/http/httptest"
-	"os"
-	"os/exec"
-	"path/filepath"
+	"strings"
 	"testing"
-	"time"
 
+	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/stretchr/testify/require"
 	sprites "github.com/superfly/sprites-go"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
 
-func TestSpriteReadScriptTreatsMissingNestedParentsAsNotExist(t *testing.T) {
-	for _, target := range []string{".pi/agent/auth.json", ".local/share/opencode/auth.json"} {
-		t.Run(target, func(t *testing.T) {
-			root := t.TempDir()
-			path := filepath.Join(root, filepath.FromSlash(target))
-			if code := runSpriteReadScript(t, root, path); code != 34 {
-				t.Fatalf("read exit code = %d, want missing-file code 34", code)
-			}
+func TestSpritesCredentialSetupFailureShowsWarning(t *testing.T) {
+	const credential = "credential-output-secret-sentinel"
+	api := newSpritesAPIServer(t)
+	api.fileStatus = http.StatusCreated
+	var uploads [][]byte
+	api.execHandler = spriteLauncherExecHandler(t, &uploads, false, true,
+		spriteLauncherExecFailure{status: 1, output: credential})
 
-			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-				t.Fatal(err)
-			}
-			if code := runSpriteReadScript(t, root, path); code != 34 {
-				t.Fatalf("read exit code with existing parents = %d, want missing-file code 34", code)
-			}
-			if err := os.WriteFile(path, []byte("credential"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if code := runSpriteReadScript(t, root, path); code != 0 {
-				t.Fatalf("read exit code for existing file = %d, want 0", code)
-			}
-		})
+	agent := newCredentialAgent(".credential-agent/creds.json")
+	agent.remoteAuth.Methods[1].SetupScript = `printf %s "$CREDENTIAL_AGENT_TOKEN"; exit 1`
+	executor := newTestSpritesExecutor(nil)
+	executor.agentList = agent.lister()
+	executor.spriteAPIBaseURL = api.server.URL
+	core, observedLogs := observer.New(zapcore.DebugLevel)
+	log, err := logger.NewFromZap(zap.New(core))
+	require.NoError(t, err)
+	executor.logger = log
+
+	spriteClient := sprites.New("fixture-token", sprites.WithBaseURL(api.server.URL), sprites.WithDisableControl())
+	req := &ExecutorCreateRequest{
+		Metadata: map[string]interface{}{},
+		Env:      map[string]string{"CREDENTIAL_AGENT_TOKEN": credential},
 	}
-}
-
-func TestSpriteReadScriptStillRejectsSymlinkAndNonDirectoryParents(t *testing.T) {
-	t.Run("symlinked parent", func(t *testing.T) {
-		root := t.TempDir()
-		outside := t.TempDir()
-		if err := os.Symlink(outside, filepath.Join(root, "link")); err != nil {
-			t.Fatal(err)
-		}
-		if code := runSpriteReadScript(t, root, filepath.Join(root, "link", "auth.json")); code != 32 {
-			t.Fatalf("read exit code through symlink = %d, want 32", code)
-		}
-	})
-
-	t.Run("non-directory parent", func(t *testing.T) {
-		root := t.TempDir()
-		parent := filepath.Join(root, "file")
-		if err := os.WriteFile(parent, []byte("not a directory"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if code := runSpriteReadScript(t, root, filepath.Join(parent, "auth.json")); code != 33 {
-			t.Fatalf("read exit code through non-directory = %d, want 33", code)
-		}
-	})
-}
-
-func runSpriteReadScript(t *testing.T, root, target string) int {
-	t.Helper()
-	command := exec.Command("sh", "-c", spriteReadScript(), "sh", root, target)
-	if output, err := command.CombinedOutput(); err != nil {
-		if exitErr, ok := err.(*exec.ExitError); ok {
-			return exitErr.ExitCode()
-		}
-		t.Fatalf("run read script: %v: %s", err, output)
-	}
-	return 0
-}
-
-func TestSpriteFileUploaderReadFileNormalizesMissingTarget(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/sprites/test/fs/read" {
-			http.NotFound(w, r)
-			return
-		}
-		http.NotFound(w, r)
-	}))
-	t.Cleanup(server.Close)
-
-	client := sprites.New("token", sprites.WithBaseURL(server.URL), sprites.WithDisableControl())
-	uploader := &spriteFileUploader{sprite: client.Sprite("test")}
-	_, err := uploader.ReadFile(context.Background(), "/home/opencode/auth.json")
-	if !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("ReadFile error = %v, want fs.ErrNotExist", err)
-	}
-}
-
-func TestIsSpritesNotFoundRecognizesSDKNotFoundErrors(t *testing.T) {
-	tests := []struct {
-		name string
-		err  error
-	}{
-		{name: "api status", err: &sprites.APIError{StatusCode: http.StatusNotFound}},
-		{name: "http message", err: errors.New("request failed: HTTP 404")},
-		{name: "not found message", err: errors.New("file not found")},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if !isSpritesNotFound(tt.err) {
-				t.Fatalf("isSpritesNotFound(%v) = false", tt.err)
+	step := beginStep("Uploading credentials")
+	err = executor.uploadCredentials(context.Background(), spriteClient.Sprite("fixture"), req,
+		spriteBackendV1, "fixture-token", "/home/agent", func(output, warning, detail string) {
+			if output != "" {
+				step.Output = output
+			}
+			if warning != "" {
+				step.Warning = warning
+				step.WarningDetail = detail
 			}
 		})
-	}
+	require.NoError(t, err, "credential setup is best-effort")
+	completeStepSuccess(&step)
+	require.Equal(t, PrepareStepCompleted, step.Status)
+	require.Equal(t, "credential-agent credential setup failed", step.Warning)
+	require.Contains(t, step.WarningDetail, "status 1")
+	require.NotContains(t, step.Output, credential)
+	require.NotContains(t, step.WarningDetail, credential)
+
+	encodedLogs, marshalErr := json.Marshal(observedLogs.All())
+	require.NoError(t, marshalErr)
+	require.NotContains(t, string(encodedLogs), credential)
+	require.NotContains(t, string(encodedLogs), "provider diagnostic")
+	require.True(t, strings.Contains(step.Output, "Setting up credential-agent credentials..."))
 }
 
-func TestSpriteFileUploaderReadFileHonorsCancellation(t *testing.T) {
-	started := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		close(started)
-		<-r.Context().Done()
-	}))
-	t.Cleanup(server.Close)
-
-	client := sprites.New("token", sprites.WithBaseURL(server.URL), sprites.WithDisableControl())
-	uploader := &spriteFileUploader{sprite: client.Sprite("test")}
-	ctx, cancel := context.WithCancel(context.Background())
-	result := make(chan error, 1)
-	go func() {
-		_, err := uploader.ReadFile(ctx, "/home/opencode/auth.json")
-		result <- err
-	}()
-
-	select {
-	case <-started:
-	case <-time.After(time.Second):
-		t.Fatal("sprite read did not start")
+func TestSpriteCommandHTTPStatusErrorKeepsSafeProviderMetadata(t *testing.T) {
+	const privateDetail = "private provider diagnostic sentinel"
+	apiErr := &sprites.APIError{
+		StatusCode: http.StatusBadRequest,
+		ErrorCode:  "invalid_argv",
+		Message:    privateDetail,
+		RequestID:  "req-1234-example",
 	}
-	cancel()
+	safeErr := safeSpriteCommandError(apiErr)
+	require.EqualError(t, safeErr, "sprite command transport failed with HTTP 400 (invalid_argv)")
 
-	select {
-	case err := <-result:
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("ReadFile error = %v, want context.Canceled", err)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("canceled sprite read did not return promptly")
-	}
+	core, observedLogs := observer.New(zapcore.WarnLevel)
+	log, err := logger.NewFromZap(zap.New(core))
+	require.NoError(t, err)
+	executor := &SpritesExecutor{logger: log}
+	executor.logSpriteCommandHTTPError(safeErr)
+
+	logs := observedLogs.All()
+	require.Len(t, logs, 1)
+	fields := logs[0].ContextMap()
+	require.Equal(t, int64(http.StatusBadRequest), fields["status_code"])
+	require.Equal(t, "invalid_argv", fields["error_code"])
+	require.Equal(t, "req-1234-example", fields["request_id"])
+	encodedLogs, marshalErr := json.Marshal(fields)
+	require.NoError(t, marshalErr)
+	require.NotContains(t, string(encodedLogs), privateDetail)
+
+	unsafeErr := safeSpriteCommandError(&sprites.APIError{
+		StatusCode: http.StatusBadRequest,
+		ErrorCode:  "Invalid argv: secret",
+		RequestID:  "request id with spaces",
+	})
+	var statusErr *spriteCommandHTTPStatusError
+	require.ErrorAs(t, unsafeErr, &statusErr)
+	require.Empty(t, statusErr.errorCode)
+	require.Empty(t, statusErr.requestID)
 }

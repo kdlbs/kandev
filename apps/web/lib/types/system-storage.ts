@@ -1,5 +1,11 @@
 export type StorageTemporaryRootStatus = "measured" | "partial" | "unavailable" | "not_applicable";
 
+export interface StorageTemporaryIssue {
+  code: string;
+  count: number;
+  sample_paths?: string[];
+}
+
 export interface StorageTemporaryRootMeasurement {
   requested_path: string;
   path: string;
@@ -8,6 +14,8 @@ export interface StorageTemporaryRootMeasurement {
   size_bytes?: number;
   breakdown?: StorageTemporaryEntryBreakdown;
   skipped_count?: number;
+  excluded_count?: number;
+  issues?: StorageTemporaryIssue[];
   reason?: string;
   warnings?: string[];
 }
@@ -34,6 +42,8 @@ export interface StorageSystemTemporarySummary {
   roots: StorageTemporaryRootMeasurement[];
   size_bytes?: number;
   included_in_total: false;
+  excluded_count?: number;
+  issues?: StorageTemporaryIssue[];
   reason?: string;
   warnings?: string[];
 }

@@ -232,8 +232,8 @@ func TestFeatures_ProductionDefaults(t *testing.T) {
 	if !cfg.Features.Canvases {
 		t.Error("Features.Canvases = false, want true in the production profile")
 	}
-	if !cfg.Features.NeedsYouInbox {
-		t.Error("Features.NeedsYouInbox = false, want true in the production profile")
+	if cfg.Features.NeedsYouInbox {
+		t.Error("Features.NeedsYouInbox = true, want false in the production profile")
 	}
 	if !cfg.Features.DynamicAgentRouting {
 		t.Error("Features.DynamicAgentRouting = false, want true in the production profile")

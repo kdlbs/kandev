@@ -19,11 +19,11 @@ func (m *Manager) SetStatusForTest(status Status) {
 	m.status.Store(status)
 }
 
-// GitStatusEvidenceChangedErrorForTest returns the evidence-change sentinel so
+// GitStatusEvidenceChangedErrorForTest returns an evidence-change error so
 // API tests can exercise the classified warning branch without racing a real
 // repository change.
 func GitStatusEvidenceChangedErrorForTest() error {
-	return errGitStatusEvidenceChanged
+	return gitStatusEvidenceChanged(gitStatusEvidenceIndex)
 }
 
 // SetVscodeForTest injects a VscodeManager with the given status and port.

@@ -5,7 +5,10 @@ import (
 
 	"github.com/kandev/kandev/internal/events"
 	"sync"
+	"time"
 )
+
+const worktreeObservationRetryDelay = 2 * time.Second
 
 // worktreeObservationWorker coalesces linked-worktree snapshots per task
 // environment and repository. Event-bus delivery only enqueues; git inspection,
@@ -19,6 +22,9 @@ type worktreeObservationWorker struct {
 	wg      sync.WaitGroup
 	started bool
 	process func(context.Context, *events.WorktreeInventoryData)
+	// deferred holds snapshots that a recovery claim postponed by retryDelay.
+	deferred   map[string]*events.WorktreeInventoryData
+	retryDelay time.Duration
 }
 
 func newWorktreeObservationWorker(process func(context.Context, *events.WorktreeInventoryData)) *worktreeObservationWorker {
@@ -26,6 +32,9 @@ func newWorktreeObservationWorker(process func(context.Context, *events.Worktree
 		latest:  make(map[string]*events.WorktreeInventoryData),
 		wake:    make(chan struct{}, 1),
 		process: process,
+
+		deferred:   make(map[string]*events.WorktreeInventoryData),
+		retryDelay: worktreeObservationRetryDelay,
 	}
 }
 
@@ -53,26 +62,67 @@ func (w *worktreeObservationWorker) stop() {
 	w.cancel = nil
 	w.started = false
 	w.latest = make(map[string]*events.WorktreeInventoryData)
+	w.deferred = make(map[string]*events.WorktreeInventoryData)
 	w.mu.Unlock()
 	cancel()
 	w.wg.Wait()
 }
 
-func (w *worktreeObservationWorker) enqueue(payload *events.WorktreeInventoryData) {
+func worktreeObservationKey(payload *events.WorktreeInventoryData) string {
 	if payload == nil {
-		return
+		return ""
 	}
 	key := payload.TaskEnvironmentID
 	if key == "" {
 		key = payload.TaskID
 	}
 	if key == "" {
+		return ""
+	}
+	return key + "\x00" + payload.CommonDir
+}
+
+func (w *worktreeObservationWorker) enqueue(payload *events.WorktreeInventoryData) {
+	key := worktreeObservationKey(payload)
+	if key == "" {
 		return
 	}
-	key += "\x00" + payload.CommonDir
 	w.mu.Lock()
 	w.latest[key] = payload
+	delete(w.deferred, key)
 	w.mu.Unlock()
+	w.signal()
+}
+
+// retryLater queues payload again after the retry delay. A newer snapshot for
+// the same environment and repository wins, and a stopped worker drops it.
+func (w *worktreeObservationWorker) retryLater(payload *events.WorktreeInventoryData) {
+	key := worktreeObservationKey(payload)
+	if key == "" {
+		return
+	}
+	w.mu.Lock()
+	_, superseded := w.latest[key]
+	if !w.started || superseded {
+		w.mu.Unlock()
+		return
+	}
+	w.deferred[key] = payload
+	w.mu.Unlock()
+	time.AfterFunc(w.retryDelay, func() {
+		w.mu.Lock()
+		if w.deferred[key] != payload {
+			w.mu.Unlock()
+			return
+		}
+		delete(w.deferred, key)
+		w.latest[key] = payload
+		w.mu.Unlock()
+		w.signal()
+	})
+}
+
+func (w *worktreeObservationWorker) signal() {
 	select {
 	case w.wake <- struct{}{}:
 	default:

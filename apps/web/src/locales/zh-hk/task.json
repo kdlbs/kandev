@@ -2868,6 +2868,8 @@
   "branchRecreatedBase": "基礎分支",
   "branchRecreatedConversation": "對話歷史會在新分支上繼續。",
   "branchRecreatedCodeNotRecovered": "不可用分支中的程式碼更改未恢復。",
+  "sendNowFailedWarning": "您的排隊訊息未傳送。",
+  "sendNowFailedReturned": "啟動代理時發生問題。訊息已返回佇列，因此您可以再試一次。",
   "dynamicRouteRetry": "重試目前代理",
   "dynamicRouteTryNext": "嘗試下一個代理",
   "dynamicRouteRetrying": "正在重試代理...",

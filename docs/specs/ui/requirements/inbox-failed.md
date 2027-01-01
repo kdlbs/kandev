@@ -10,18 +10,12 @@ owners:
 
 ## Overview
 
-The Inbox shipped with one bucket. Its badge counts questions blocking an agent
-and nothing else, which is correct and is not changed here. What it leaves out is
-the other way an agent stops being useful: it fails, and nothing says so. Measured
-2026-09-14, archived excluded: 15 tasks sit in the terminal `FAILED` state, and none
-appears on any list an operator opens.
-
-This capability adds the Inbox's second bucket: failed tasks, present and
-deliberately off the badge. A failed task is triage, not a decision the operator
-owes an agent, so it must be reachable without ever inflating the number that
-means "someone is blocked on you". UI owns the bucket, the tab, the row, and the
-exclusion from the count. Task failure itself, its state machine, and its retry
-behaviour stay owned by the tasks and workflow systems, consumed here unchanged.
+A failed task stops being useful and nothing else in the workspace says so. The
+Inbox lists failed tasks. This file owns which tasks are listed, their order, the
+failure reason, and the failure time. [Inbox triage](inbox-triage.md) owns where
+they appear, their count, and their row actions; it replaces the earlier Failed
+tab. Task failure, its state machine, and its retry behaviour stay owned by the
+tasks and workflow systems.
 
 This file states the contract. The
 [system design](../system-design/inbox-failed-bucket-01.md) argues it, and carries
@@ -34,59 +28,49 @@ Out of scope entries that turn on a judgement rather than a scope boundary.
   is not archived. Defined at the task, not the session: AC-UI-INBOX-FAILED-001.6.
 - **Failure instant:** The completion instant of the session
   AC-UI-INBOX-FAILED-001.30 selects. Not the task's last-updated time.
-- **Actionable count:** As the Inbox already defines it, the number of rows the
-  operator can act on now. Failed tasks are never part of it.
 
 ## Requirements
 
 ### REQ-UI-INBOX-FAILED-001: Inbox failed bucket
 
-**Intent:** Make every failed task in the active workspace reachable from the
-Inbox in one place, ordered newest first, without adding a single unit to the
-count that means an agent is blocked on the operator.
+**Intent:** Make eligible failed tasks in the active workspace reachable in
+Needs you, ordered newest first within the failed-task source.
 
 **User story:** As an operator, I want the Inbox to show me what failed, so that
-a dead agent run is discoverable without opening the board, and so that the
-number on the sidebar still only ever means someone is waiting on my answer.
+a dead agent run is discoverable without opening the board and included in the
+shared Needs you count.
 
 #### Acceptance criteria
 
 **Tab strip and destination**
 
-- **AC-UI-INBOX-FAILED-001.1:** The Inbox shall render a tab strip with exactly two
-  tabs, in the order Needs you then Failed, and Needs you shall be selected when no
-  tab is otherwise specified.
-- **AC-UI-INBOX-FAILED-001.2:** The selected tab shall be addressable through the
-  `tab` query parameter on the existing Inbox route, whose only recognised values are
-  `needs-you` and `failed`. Opening `?tab=failed` shall render the Failed tab
-  directly, without the operator selecting it and without first rendering Needs you.
-  An absent, empty, repeated or unrecognised value shall render Needs you rather than
-  an error. Selecting a tab shall REPLACE the current history entry, not push one.
+- **AC-UI-INBOX-FAILED-001.1:** Failed tasks that qualify under
+  AC-UI-INBOX-FAILED-001.5 shall appear in Needs you as waiting items, in the
+  order AC-UI-INBOX-TRIAGE-001.2 defines. There shall be no Failed tab.
+- **AC-UI-INBOX-FAILED-001.2:** Opening `?tab=failed` shall render Needs you.
 - **AC-UI-INBOX-FAILED-001.3:** Where the Inbox feature flag is disabled, no tab
   strip and no failed bucket shall render, by the same gating that already governs
   the Inbox destination.
-- **AC-UI-INBOX-FAILED-001.4:** The Needs you tab's row set, ordering, count,
-  answer affordances, dismiss and snooze behaviour, and error state shall be
-  unchanged by this capability. Its empty state shall be unchanged except for the
-  single copy clause AC-UI-INBOX-FAILED-001.23 adds: same render conditions, row
-  set, structure and workspace-naming rule, that clause the only observable
-  difference. A test shall assert the enumerated behaviour is identical before and
-  after, asserting behaviour rather than empty-state copy.
+- **AC-UI-INBOX-FAILED-001.4:** Failed tasks shall not change the question rows,
+  their order, or their answer affordances.
 
 **Row set**
 
-- **AC-UI-INBOX-FAILED-001.5:** The Failed tab shall list exactly those tasks
-  that are failed tasks and whose workspace is the active workspace, and no
-  others, subject to the bound in AC-UI-INBOX-FAILED-001.12. Switching the
-  active workspace shall replace the list with that workspace's failed tasks.
+- **AC-UI-INBOX-FAILED-001.5:** Failed rows in Needs you shall be exactly the
+  active workspace's failed tasks that are not hidden by the operator's current
+  sidecar state and have no blocking item visible in the same Inbox read, subject
+  to the bound in AC-UI-INBOX-FAILED-001.12. An unavailable blocking source shall
+  not suppress a failed row.
+  Switching the active workspace shall replace the failed rows with those for
+  that workspace.
 - **AC-UI-INBOX-FAILED-001.6:** A row shall be derived from the task's own terminal
   failed state, never from a session state alone. Given a fixture of tasks whose
-  primary session is failed but whose task state is not terminal failed, the Failed
+  primary session is failed but whose task state is not terminal failed, Needs you
   tab shall list zero rows for them.
 - **AC-UI-INBOX-FAILED-001.7:** An archived task shall never be listed, whatever
   its state.
 - **AC-UI-INBOX-FAILED-001.8:** When a listed task stops being a failed task for any
-  reason, including retry, re-state or archive, the Failed tab shall remove its row
+  reason, including retry, re-state or archive, the Inbox shall remove its row
   without the operator reloading or re-navigating. The row set shall converge by
   re-reading the same path, so no exit can strand a row by emitting no event. While
   the Inbox is open, a workspace is active and the browser tab is visible, that
@@ -95,7 +79,7 @@ number on the sidebar still only ever means someone is waiting on my answer.
   waiting out that interval. A failing read falls to AC-UI-INBOX-FAILED-001.22.
   Neither bound depends on which tab is selected.
 - **AC-UI-INBOX-FAILED-001.9:** A failed task shall be listed regardless of origin.
-  Given a fixture in which most failed tasks are automation runs, the Failed tab
+  Given a fixture in which most failed tasks are automation runs, the Inbox
   shall list all of them rather than suppressing them.
 - **AC-UI-INBOX-FAILED-001.9a:** `manual` shall be the only origin treated as a
   person; every other value shall be treated as not a person. A `manual` row shall
@@ -130,7 +114,7 @@ number on the sidebar still only ever means someone is waiting on my answer.
   page, matching the bound the Needs you bucket already uses: an absent limit
   shall default to 50, a limit above 200 shall be clamped to 200 rather than
   rejected, and a limit of 200 or below shall be honoured exactly. When more
-  failed tasks exist than the page returns, the Failed tab shall indicate the list
+  failed tasks exist than the page returns, the Inbox shall indicate the list
   is truncated rather than presenting a partial list as complete. The response
   shall carry that truncation as its own explicit field, never inferred from the
   presence of a cursor, a next-page link, or any other optional field.
@@ -143,30 +127,15 @@ number on the sidebar still only ever means someone is waiting on my answer.
 
 **Count**
 
-- **AC-UI-INBOX-FAILED-001.14:** The sidebar count shall be unchanged by this
-  capability. No failed task shall contribute to it through any producer, including
-  the boot-hydrated producer that renders it before the Inbox is opened.
-- **AC-UI-INBOX-FAILED-001.15:** Given a fixture with one or more failed tasks and
-  no answerable bundles in the active workspace, the sidebar entry shall render no
-  count at all. A zero shall not be rendered in place of the absent count, and the
-  presence of failed tasks shall not make it appear.
-- **AC-UI-INBOX-FAILED-001.16:** The Failed tab shall carry its own count, on the
-  tab and not in the page header, rendered as a secondary-variant badge inside the
-  tab control. That count shall be the number of rows carried by the most recent
-  response successfully applied for the active workspace, never a separately computed
-  total, a count from the start of the result set, or any number that response did
-  not carry alongside its rows. Whenever the Failed tab is selected that response is
-  also the one supplying its rows, so no rendered state exists in which the count and
-  the visible list disagree. It shall remain rendered while the other tab is selected,
-  since the tab strip is visible from both. No count shall be rendered before
-  a response has been applied for the active workspace, nor where it is zero; an
-  unread bucket shall not be presented as one known to hold zero. Changing the active
-  workspace shall clear it until a response for the new one is applied.
-- **AC-UI-INBOX-FAILED-001.17:** When the failed page is truncated, the tab's count
-  shall present the bounded value as a capped indicator rather than an exact total,
-  by the same presentation the Needs you count already uses. Given a bound of 200
-  and more than 200 failed tasks, the tab shall render the row count marked as
-  capped, never a bare 200 and never a total the response did not carry.
+- **AC-UI-INBOX-FAILED-001.14:** The shared Inbox count shall include visible
+  failed tasks as AC-UI-INBOX-TRIAGE-002.3 defines, also before the Inbox is opened.
+- **AC-UI-INBOX-FAILED-001.15:** A workspace whose only items are failed tasks shall
+  show their number as the sidebar count.
+- **AC-UI-INBOX-FAILED-001.16:** Failed tasks shall have no separate count; the
+  shared Inbox count shall count each visible failed row once.
+- **AC-UI-INBOX-FAILED-001.17:** When more failed tasks exist than the failed
+  source returns, the shared Inbox count shall show that bound as
+  AC-UI-INBOX-TRIAGE-002.3 defines.
 
 **Row content**
 
@@ -218,7 +187,7 @@ number on the sidebar still only ever means someone is waiting on my answer.
   against unchanged data always selects the same session as
   AC-UI-INBOX-FAILED-001.25 requires. The start instant is non-nullable, so this
   covers an equal value, not an absent one.
-- **AC-UI-INBOX-FAILED-001.20:** Every row on the Failed tab shall present the
+- **AC-UI-INBOX-FAILED-001.20:** Every failed row shall present the
   shared thread status vocabulary's failed status, the entry the rest of the
   product already uses, which carries no attention flag. It shall be selected by
   the task's own terminal failed state, which every listed row has by
@@ -229,7 +198,7 @@ number on the sidebar still only ever means someone is waiting on my answer.
   module that already defines it is permitted and is not a new entry. This
   capability shall define no second status vocabulary, add no entry to the existing
   one, and duplicate no entry's value locally.
-- **AC-UI-INBOX-FAILED-001.20a:** No row on the Failed tab shall render a status
+- **AC-UI-INBOX-FAILED-001.20a:** No failed row shall render a status
   carrying an attention flag, under any resolution outcome of
   AC-UI-INBOX-FAILED-001.30, including a task with no session at all. Given a
   fixture whose resolved session carries a pending permission request or a pending
@@ -237,32 +206,20 @@ number on the sidebar still only ever means someone is waiting on my answer.
 
 **Empty and error**
 
-- **AC-UI-INBOX-FAILED-001.21:** When the Failed tab lists no rows for the active
-  workspace, it shall render an empty state that names the active workspace, does
-  not congratulate the operator, and does not claim they are caught up. Where the
-  workspace's name cannot be resolved from client state, the copy shall name no
-  workspace rather than the wrong one.
-- **AC-UI-INBOX-FAILED-001.22:** If a failed-bucket read fails, then the Failed tab
-  shall render an error state distinct from its empty state, shall not state that
-  nothing failed, and shall render no count. A failure of one tab's read shall not
-  empty, error, or otherwise disturb the other tab, except for the single clause that
-  AC-UI-INBOX-FAILED-001.23 governs.
-- **AC-UI-INBOX-FAILED-001.23:** The Needs you tab's empty state shall name
-  failed tasks among the things it is not counting, and shall say where they are.
-  Where the active workspace holds at least one failed task, it shall say so
-  rather than implying the workspace is quiet; where it holds none, it shall not
-  imply that any exist; and where the failed count is not known, because no failed
-  read has been applied for the active workspace or the last one failed, it shall
-  omit the clause entirely rather than assert either. This shall hold on the first
-  render of the Needs you empty state, without the operator selecting the Failed tab
-  first.
+- **AC-UI-INBOX-FAILED-001.21:** When no task failed, the Inbox shall show no failed
+  rows and no separate empty state.
+- **AC-UI-INBOX-FAILED-001.22:** If the failed-task read fails, then the Inbox shall
+  name failed tasks as unavailable as AC-UI-INBOX-TRIAGE-002.4 defines, and shall
+  not state that nothing failed.
+- **AC-UI-INBOX-FAILED-001.23:** The empty Inbox shall follow
+  AC-UI-INBOX-TRIAGE-001.7.
 
 **Security**
 
 - **AC-UI-INBOX-FAILED-001.24:** If a failed-bucket read names a workspace
   outside the caller's visible workspace set, then the server shall reject it with
   the same non-disclosing not-found outcome the Inbox already uses rather than an
-  empty success, and the Failed tab shall render its error state rather than its
+  empty success, and the Inbox shall render its error state rather than its
   empty state. Scoping shall be enforced server-side from the request identity; a
   client-supplied workspace identifier shall not by itself grant access. Where
   authentication is disabled, the single-user identity reaches every workspace.
@@ -277,9 +234,7 @@ number on the sidebar still only ever means someone is waiting on my answer.
   the response matching the currently active workspace and the most recently
   issued read shall be applied, so a slower earlier response can neither replace
   the active list nor resurrect a row that a newer response dropped. That guard
-  shall NOT key on the selected tab: the failed read runs regardless of which tab
-  is selected per AC-UI-INBOX-FAILED-001.23, so a response that arrives while Needs
-  you is selected shall still be applied.
+  shall not depend on the selected tab.
 - **AC-UI-INBOX-FAILED-001.27:** While a task changes state concurrently with a
   read, the read shall return either the row or no row and shall not fail. Two
   operators reading one workspace at the same instant shall each receive a
@@ -291,7 +246,7 @@ number on the sidebar still only ever means someone is waiting on my answer.
   localized in the five shipped locales, shall contain no Unicode em dash, and the
   repository i18n ratchet shall pass.
 - **AC-UI-INBOX-FAILED-001.29:** An end-to-end specification shall cover observing
-  the Failed tab's count before that tab is ever selected, then selecting it,
+  the Inbox's count before that tab is ever selected, then selecting it,
   observing a failed task listed with its reason and relative failure time, opening
   the task from the row, and observing that the sidebar count did not change when
   the failed task appeared.
@@ -303,13 +258,10 @@ Each entry is a stated exclusion, not an omission.
 - **Pagination past the first bounded page.** The read serves one page of at most
   200 rows and says, through AC-UI-INBOX-FAILED-001.12's truncation indicator,
   that more exist; it takes and returns no cursor.
-- **Dismiss, snooze, and restore for failed rows.** A failed task already has three
-  real exits, all removing the row under AC-UI-INBOX-FAILED-001.8: retry, move,
-  archive.
+- **Dismiss, snooze, and restore.** Owned by [Inbox triage](inbox-triage.md).
 - **Retrying or restarting a task from the Inbox.** The row's only control opens the
   task.
-- **The history bucket ("Asked, unanswered" in the deck).** A separate sibling
-  capability. The tab strip has room; the third tab is not built here.
+- **History.** A separate sibling capability.
 - **Severity, ranking, or grouping of failures.** Every failed task is one row. No
   dot, no chip, no rollup of repeated identical failures.
 - **Notification on failure.** Enabling this emits no notification for a task that

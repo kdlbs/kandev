@@ -34,6 +34,7 @@ var (
 	// errCleanupEntryChanged reports a refreshed or replaced candidate that
 	// invalidates the retained retention decision before further deletion.
 	errCleanupEntryChanged = fmt.Errorf("%w: %s", errCacheScanInvalidated, cleanupEntryChangedReason)
+	errCleanupRestartLimit = errors.New("go-cache scan restart limit reached")
 )
 
 type cleanupSession struct {
@@ -76,11 +77,13 @@ type cleanupSession struct {
 	selectionReclaimed     int64
 	selectionUnmet         bool
 	selectionHotProtected  bool
+	skippedChangedCount    int
 	windowExhausted        bool
 	windowRestart          bool
 	deleteFailed           bool
 	token                  string
 	progress               uint64
+	scanRestarts           int
 }
 
 type cleanupFrame struct {
@@ -124,7 +127,9 @@ func (p *Provider) cleanupContentsWithOptions(
 	if err != nil {
 		return result, err
 	}
-	return p.cleanupContentsWithPreparedRoot(ctx, cachePath, adopted, maxBytes, entryLimit, identityKey, identity, rootHandle)
+	return p.cleanupContentsWithPreparedRoot(
+		ctx, cachePath, adopted, maxBytes, entryLimit, identityKey, identity, rootHandle, 0, 0,
+	)
 }
 
 func (p *Provider) cleanupContentsWithPreparedRoot(
@@ -136,6 +141,8 @@ func (p *Provider) cleanupContentsWithPreparedRoot(
 	identityKey string,
 	identity filesystemIdentityFunc,
 	rootHandle *cacheRootHandle,
+	scanRestartLimit int,
+	scanRestartCount int,
 ) (CleanupResult, error) {
 	result := CleanupResult{Path: cachePath}
 	if entryLimit <= 0 {
@@ -151,11 +158,12 @@ func (p *Provider) cleanupContentsWithPreparedRoot(
 	budget := &cleanupEntryBudget{remaining: entryLimit}
 	session, result, err := p.prepareCleanupSession(
 		ctx, result, cachePath, adopted, maxBytes, identityKey, identity, rootHandle, budget,
+		scanRestartLimit, scanRestartCount,
 	)
 	if err != nil {
 		return result, err
 	}
-	session, result, handled, passError, err := p.discoverCleanup(ctx, session, budget, result)
+	session, result, handled, passError, err := p.discoverCleanup(ctx, session, budget, result, scanRestartLimit)
 	if handled {
 		return result, err
 	}
@@ -183,8 +191,13 @@ func (p *Provider) prepareCleanupSession(
 	identity filesystemIdentityFunc,
 	rootHandle *cacheRootHandle,
 	budget *cleanupEntryBudget,
+	scanRestartLimit int,
+	scanRestartCount int,
 ) (*cleanupSession, CleanupResult, error) {
 	session := p.cleanupState
+	if session != nil && scanRestartLimit > 0 && scanRestartCount == 0 {
+		session.scanRestarts = 0
+	}
 	if session != nil && !session.matches(cachePath, adopted, maxBytes, identityKey) {
 		session.close()
 		p.cleanupState = nil
@@ -192,7 +205,9 @@ func (p *Provider) prepareCleanupSession(
 	}
 	if session != nil {
 		rootHandle.close()
-		restartRoot, err := p.reuseCleanupSession(ctx, session, cachePath, adopted, identity, budget)
+		restartRoot, err := p.reuseCleanupSession(
+			ctx, session, cachePath, adopted, identity, budget, scanRestartLimit,
+		)
 		if errors.Is(err, errCleanupValidationPending) {
 			result.BytesBefore = session.bytes
 			result.BytesBeforeComplete = session.discoveryComplete
@@ -203,6 +218,13 @@ func (p *Provider) prepareCleanupSession(
 		}
 		if err != nil {
 			result.Partial = true
+			if errors.Is(err, errCleanupRestartLimit) {
+				result.Partial = false
+				result.Reason = cleanupReasonRestartLimit
+				result.Errors = nil
+				result.scanRestarts = session.scanRestarts
+				return nil, result, err
+			}
 			if ctx.Err() != nil {
 				result.Errors = []string{cancellationIssue(err)}
 			} else {
@@ -223,6 +245,7 @@ func (p *Provider) prepareCleanupSession(
 		if err != nil {
 			return nil, result, err
 		}
+		session.scanRestarts = max(rootHandle.scanRestarts, scanRestartCount)
 		session.now = p.cleanupNow
 		session.diskUsage = p.cleanupDiskUsage
 		session.scanTime = p.cleanupNow()
@@ -247,6 +270,7 @@ func (p *Provider) reuseCleanupSession(
 	adopted bool,
 	identity filesystemIdentityFunc,
 	budget *cleanupEntryBudget,
+	scanRestartLimit int,
 ) (*cacheRootHandle, error) {
 	err := session.verifyRoot()
 	if err == nil {
@@ -264,8 +288,17 @@ func (p *Provider) reuseCleanupSession(
 		return nil, err
 	}
 	if errors.Is(err, errCacheScanStale) {
+		if scanRestartLimit > 0 && session.scanRestarts >= scanRestartLimit {
+			p.finishCleanupSession(session)
+			return nil, errCleanupRestartLimit
+		}
+		restartCount := session.scanRestarts + 1
 		p.finishCleanupSession(session)
-		return p.openValidatedCacheRoot(cachePath, adopted, identity)
+		root, openErr := p.openValidatedCacheRoot(cachePath, adopted, identity)
+		if openErr == nil {
+			root.scanRestarts = restartCount
+		}
+		return root, openErr
 	}
 	if err != nil {
 		p.finishCleanupSession(session)
@@ -282,6 +315,7 @@ func (p *Provider) deleteCleanupPass(
 	result CleanupResult,
 	passError error,
 ) (CleanupResult, error) {
+	changedBefore := session.skippedChangedCount
 	removed, deleteErr := session.deleteCandidates(ctx, budget)
 	result.ReclaimedBytes += removed
 	session.selectionReclaimed += removed
@@ -290,6 +324,8 @@ func (p *Provider) deleteCleanupPass(
 	}
 	result.BytesBefore = session.bytes
 	result.BytesBeforeComplete = session.discoveryComplete
+	result.scanRestarts = session.scanRestarts
+	result.SkippedChangedCount = session.skippedChangedCount - changedBefore
 	result.Errors = append([]string(nil), session.issues...)
 	if session.scanInvalidated {
 		return p.finishInvalidatedCleanup(session, result)
@@ -336,6 +372,7 @@ func (p *Provider) finishInvalidatedCleanup(
 ) (CleanupResult, error) {
 	result.BytesBefore = session.bytes
 	result.BytesBeforeComplete = session.discoveryComplete
+	result.scanRestarts = session.scanRestarts
 	result.Partial = true
 	result.Reason = cleanupReasonScanInvalidated
 	result.Errors = boundedCleanupIssues(append([]string(nil), session.issues...))
@@ -362,7 +399,7 @@ func (p *Provider) finishCompletedCleanup(
 	result.Errors = boundedCleanupIssues(result.Errors)
 	result.Partial = len(result.Errors) > 0 || passError != nil || ctx.Err() != nil
 	if result.Partial && result.BytesAfter == nil {
-		result.Reason = "measurement_incomplete"
+		result.Reason = cleanupReasonMeasurementIncomplete
 	}
 	p.finishCleanupSession(session)
 	if result.Partial {
@@ -393,6 +430,7 @@ func (p *Provider) validateRetainedSession(
 	session *cleanupSession,
 	budget *cleanupEntryBudget,
 	result *CleanupResult,
+	scanRestartLimit int,
 ) (*cleanupSession, bool, bool, error) {
 	err := session.validateRetainedDirectories(ctx, budget)
 	if errors.Is(err, errCleanupValidationPending) {
@@ -404,7 +442,14 @@ func (p *Provider) validateRetainedSession(
 		return session, true, false, issueError(result.Errors)
 	}
 	if errors.Is(err, errCacheScanStale) {
-		fresh, restartErr := p.restartStaleCleanupSession(session)
+		fresh, restartErr := p.restartStaleCleanupSession(session, scanRestartLimit)
+		if errors.Is(restartErr, errCleanupRestartLimit) {
+			result.Reason = cleanupReasonRestartLimit
+			result.Errors = nil
+			result.Partial = false
+			result.scanRestarts = session.scanRestarts
+			return nil, true, false, restartErr
+		}
 		if restartErr == nil {
 			return fresh, false, true, nil
 		}
@@ -436,6 +481,7 @@ func (p *Provider) discoverCleanup(
 	session *cleanupSession,
 	budget *cleanupEntryBudget,
 	result CleanupResult,
+	scanRestartLimit int,
 ) (*cleanupSession, CleanupResult, bool, error, error) {
 	passError := ctx.Err()
 	for {
@@ -448,7 +494,9 @@ func (p *Provider) discoverCleanup(
 			session.retained && !session.directoriesValidated {
 			var handled, restarted bool
 			var err error
-			session, handled, restarted, err = p.validateRetainedSession(ctx, session, budget, &result)
+			session, handled, restarted, err = p.validateRetainedSession(
+				ctx, session, budget, &result, scanRestartLimit,
+			)
 			if handled {
 				return session, result, true, nil, err
 			}
@@ -463,13 +511,14 @@ func (p *Provider) discoverCleanup(
 	}
 	result.BytesBefore = session.bytes
 	result.BytesBeforeComplete = session.discoveryComplete
+	result.scanRestarts = session.scanRestarts
 	if session.phase != cleanupDiscover {
 		return session, result, false, passError, nil
 	}
 	if !session.traversalDone {
 		result.Skipped = true
 		result.Partial = true
-		result.Reason = "incomplete_scan"
+		result.Reason = cleanupReasonIncompleteScan
 		result.Errors = session.errorsForPass(passError, "entry_limit_reached")
 		return session, result, true, nil, session.failureForPass(passError, "entry_limit_reached")
 	}
@@ -480,14 +529,21 @@ func (p *Provider) discoverCleanup(
 	p.finishCleanupSession(session)
 	if result.Partial {
 		result.Skipped = true
-		result.Reason = "incomplete_scan"
+		result.Reason = cleanupReasonIncompleteScan
 		result.Errors = append([]string(nil), session.issues...)
 		return nil, result, true, nil, session.failure()
 	}
 	return nil, result, true, nil, nil
 }
 
-func (p *Provider) restartStaleCleanupSession(session *cleanupSession) (*cleanupSession, error) {
+func (p *Provider) restartStaleCleanupSession(
+	session *cleanupSession,
+	scanRestartLimit int,
+) (*cleanupSession, error) {
+	if scanRestartLimit > 0 && session.scanRestarts >= scanRestartLimit {
+		p.finishCleanupSession(session)
+		return nil, errCleanupRestartLimit
+	}
 	cachePath, adopted := session.cachePath, session.adopted
 	maxBytes, identityKey := session.maxBytes, session.identityKey
 	identity := session.identity
@@ -505,6 +561,7 @@ func (p *Provider) restartStaleCleanupSession(session *cleanupSession) (*cleanup
 	fresh.now = p.cleanupNow
 	fresh.diskUsage = p.cleanupDiskUsage
 	fresh.scanTime = p.cleanupNow()
+	fresh.scanRestarts = session.scanRestarts + 1
 	p.cleanupState = fresh
 	return fresh, nil
 }

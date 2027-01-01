@@ -1,5 +1,9 @@
 import { ApiError } from "@/lib/api/client";
-import { listPRAttention, refreshPRAttention } from "@/lib/api/domains/pr-attention-api";
+import {
+  listHiddenPRAttention,
+  listPRAttention,
+  refreshPRAttention,
+} from "@/lib/api/domains/pr-attention-api";
 import type { AppState } from "@/lib/state/store";
 import type { StoreApi } from "zustand";
 
@@ -43,5 +47,29 @@ export async function loadMorePRAttention(
       return;
     }
     store.getState().setPRAttentionLoadMoreError(workspaceId, entry.generation);
+  }
+}
+
+export async function loadMorePRAttentionHidden(
+  store: StoreApi<AppState>,
+  workspaceId: string,
+  signal: AbortSignal,
+) {
+  const entry = store.getState().prAttention.byWorkspaceId[workspaceId];
+  if (!entry?.hiddenNextCursor || !store.getState().beginPRAttentionHiddenLoadMore(workspaceId))
+    return;
+  try {
+    const page = await listHiddenPRAttention(workspaceId, entry.hiddenNextCursor, {
+      init: { signal },
+    });
+    if (!signal.aborted)
+      store.getState().appendPRAttentionHiddenPage(workspaceId, entry.hiddenGeneration, page);
+  } catch (error) {
+    if (signal.aborted) return;
+    if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+      store.getState().setPRAttentionHiddenError(workspaceId, entry.hiddenGeneration);
+      return;
+    }
+    store.getState().setPRAttentionHiddenLoadMoreError(workspaceId, entry.hiddenGeneration);
   }
 }

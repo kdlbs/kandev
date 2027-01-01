@@ -109,6 +109,40 @@ func TestUnansweredClarificationsListAcrossWorkspaces(t *testing.T) {
 	}
 }
 
+func TestCountUnansweredClarificationBundlesMatchesSidecarFilteredList(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	seedUnansweredWorkspace(t, repo, "ws-count-hidden")
+	seedSupersededQuestion(t, repo, "ws-count-hidden", "task-count-hidden", "pending-count-hidden", unansweredBase)
+	now := unansweredBase.Add(time.Hour)
+	until := now.Add(time.Hour)
+	if err := repo.UpsertClarificationInboxSidecar(context.Background(), "operator", "pending-count-hidden",
+		models.ClarificationSidecarSnoozed, &until, now); err != nil {
+		t.Fatalf("UpsertClarificationInboxSidecar: %v", err)
+	}
+	opts := models.ListUnansweredClarificationsOptions{
+		WorkspaceIDs: []string{"ws-count-hidden"}, Now: now,
+		Sidecar: &models.ClarificationSidecarFilter{UserID: "operator", Only: true, Now: now},
+	}
+	count, err := repo.CountUnansweredClarificationBundles(context.Background(), opts)
+	if err != nil || count != 1 {
+		t.Fatalf("CountUnansweredClarificationBundles = (%d, %v), want (1, nil)", count, err)
+	}
+	opts.Limit = count
+	page, err := repo.ListUnansweredClarificationBundles(context.Background(), opts)
+	if err != nil || len(page.Bundles) != count || page.Bundles[0].PendingID != "pending-count-hidden" {
+		t.Fatalf("hidden unanswered list = (%+v, %v), want one matching bundle", page, err)
+	}
+}
+
+func TestCountUnansweredClarificationBundlesEmptyWorkspaceScope(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+
+	count, err := repo.CountUnansweredClarificationBundles(context.Background(), models.ListUnansweredClarificationsOptions{})
+	if err != nil || count != 0 {
+		t.Fatalf("CountUnansweredClarificationBundles(empty scope) = (%d, %v), want (0, nil)", count, err)
+	}
+}
+
 func TestUnansweredClarificationsExcludeActiveAndOperationalUnchanged(t *testing.T) {
 	repo := newRepoForSessionTests(t)
 	ctx := context.Background()

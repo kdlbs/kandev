@@ -69,6 +69,7 @@ jobs:
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
       impact: ${{ steps.impact.outputs.impact }}
+      mobile: ${{ steps.mobile.outputs.mobile }}
       run: ${{ steps.test-only.outputs.run || steps.detect.outputs.run }}
       reason: ${{ steps.test-only.outputs.reason }}
       full: ${{ inputs.full_suite || github.event_name != 'pull_request' }}
@@ -91,6 +92,12 @@ jobs:
         env:
           KANDEV_CI_FORCE_FULL: ${{ vars.KANDEV_CI_FORCE_FULL }}
         run: python3 .github/scripts/ci-impact.py
+
+      - name: Select mobile coverage
+        id: mobile
+        env:
+          KANDEV_CI_FORCE_FULL: ${{ vars.KANDEV_CI_FORCE_FULL }}
+        run: python3 .github/scripts/ci-mobile-selection.py
 
       - name: Plan runner allocation
         id: plan
@@ -503,6 +510,7 @@ jobs:
         id: e2e_catalog
         env:
           KANDEV_CI_IMPACT: ${{ steps.consumers.outputs.impact }}
+          KANDEV_E2E_MOBILE: ${{ needs.changes.outputs.mobile }}
         working-directory: apps/web
         run: |
           set -euo pipefail

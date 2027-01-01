@@ -42,7 +42,11 @@ Never load PR code, artifacts, caches, logs or event strings as commands.
 2. Require one linked PR and matching original and live head SHA and repository.
    Use the run association when present; when run metadata omits it, resolve
    the exact head SHA through the commit pull-request association endpoint and
-   accept only one matching linked PR. Apply the same resolution to newer runs
+   accept only one matching linked PR. If that endpoint returns an empty list
+   for a fork, query pull requests on the base repository across all states.
+   Filter by the source run's head owner and ref, then require one result.
+   Verify its base repository, head repository name and ID, head SHA, and head
+   ref before using the PR number. Apply the same resolution to newer runs
    whose head SHA and head repository match the source, then inspect their
    generation jobs. Reject missing, ambiguous, malformed or mismatched
    associations and stale authorization. Never infer identity from branch

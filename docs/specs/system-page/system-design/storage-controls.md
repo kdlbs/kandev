@@ -71,12 +71,12 @@ Use StoragePolicyCard and useStoragePolicyDraft with the settings save
 contributor. Derive a matching preset from the four saved timing fields.
 No migration or write on view. Apply only the columns below to the draft.
 
-| Choice | Check interval, hours | Idle, minutes | Orphan grace, hours | Quarantine, hours |
-| --- | ---: | ---: | ---: | ---: |
-| Conservative | 6 | 30 | 168 | 336 |
-| Balanced | 1 | 10 | 72 | 168 |
-| Aggressive | 1 | 2 | 24 | 24 |
-| Custom | Keep | Keep | Keep | Keep |
+| Choice       | Check interval, hours | Idle, minutes | Orphan grace, hours | Quarantine, hours |
+| ------------ | --------------------: | ------------: | ------------------: | ----------------: |
+| Conservative |                     6 |            30 |                 168 |               336 |
+| Balanced     |                     1 |            10 |                  72 |               168 |
+| Aggressive   |                     1 |             2 |                  24 |                24 |
+| Custom       |                  Keep |          Keep |                Keep |              Keep |
 
 One hour is the backend minimum. Show exact localized days when divisible
 by 24, otherwise hours. Summarize all changed periods before saving, especially
@@ -147,7 +147,7 @@ Use the current analysis for read-only estimates. Never equate usage with
 reclaimable bytes or sum overlapping categories. For 84 GB eligible and a
 60 GB trigger, 39 GB is an illustrative target reduction to 45 GB. Prefer
 “Estimated” over the mockup's “Up to” because whole entries can overshoot.
-Use Unknown for stale, incomplete or unsupported estimates. Quarantine moves
+Use Not measured for stale or incomplete estimates and No estimate for unsupported ones. Quarantine moves
 may release no space. Revalidate permission, selection and saved policy on
 submit. Invalidate the review on observed policy or capability changes.
 
@@ -179,8 +179,8 @@ approval. Keep accepted jobs tracked while refreshed options change.
 Extend goCacheReviewState in storage-review-options.ts. It already checks
 fresh ownership denial first, compares cleanup_eligible_size_bytes (legacy
 size_bytes fallback) to saved max_bytes using <= and estimates above it.
-Keep freshSummary and the current Unknown path for stale or missing data.
-Unknown describes estimate confidence. Retain existing selection and
+Keep freshSummary for stale or missing data and show the
+[typed estimate](storage-cleanup-reliability.md#review-state). It describes confidence. Retain existing selection and
 confirmation so the server can check current eligibility without requiring
 a successful analysis. A zero result is covered by the outcome above.
 

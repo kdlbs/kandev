@@ -1,3 +1,5 @@
+import { formatNumber } from "@/lib/i18n/formats";
+
 /**
  * Human-readable byte size formatter. Uses 1024-based units (B, KB, MB, GB, TB)
  * with one fractional digit for KB+ and integer bytes for the smallest unit.
@@ -13,7 +15,11 @@ export function formatBytes(bytes: number | null | undefined): string {
   const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
   if (i === 0) return `${bytes} B`;
   const value = bytes / Math.pow(1024, i);
-  return `${value.toFixed(1)} ${units[i]}`;
+  return `${formatNumber(value, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    useGrouping: false,
+  })} ${units[i]}`;
 }
 
 /**

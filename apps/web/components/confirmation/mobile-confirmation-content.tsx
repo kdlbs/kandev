@@ -1,6 +1,13 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, type ReactNode, type KeyboardEvent } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { IconArrowLeft } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -24,6 +31,7 @@ export type MobileConfirmationContentProps = {
   confirmTestId?: string;
   testId?: string;
   variant?: "default" | "destructive";
+  cancelFirst?: boolean;
   disabled?: boolean;
   confirmDisabled?: boolean;
   onBack?: () => void;
@@ -36,6 +44,66 @@ function cancelOnEscape(event: KeyboardEvent, disabled: boolean | undefined, can
   event.preventDefault();
   event.stopPropagation();
   if (!disabled) cancel();
+}
+
+type MobileConfirmationActionsProps = Pick<
+  MobileConfirmationContentProps,
+  | "cancelFirst"
+  | "cancelLabel"
+  | "confirmAriaLabel"
+  | "confirmDisabled"
+  | "confirmLabel"
+  | "confirmTestId"
+  | "disabled"
+  | "onCancel"
+  | "onConfirm"
+  | "variant"
+> & { cancelRef: RefObject<HTMLButtonElement | null> };
+
+function MobileConfirmationActions({
+  cancelFirst = false,
+  cancelLabel,
+  cancelRef,
+  confirmAriaLabel,
+  confirmDisabled,
+  confirmLabel,
+  confirmTestId,
+  disabled,
+  onCancel,
+  onConfirm,
+  variant = "destructive",
+}: MobileConfirmationActionsProps) {
+  const confirmAction = (
+    <Button
+      type="button"
+      variant={variant}
+      disabled={disabled || confirmDisabled}
+      aria-label={confirmAriaLabel}
+      data-testid={confirmTestId}
+      onClick={onConfirm}
+      className={ACTION_BUTTON_CLASS}
+    >
+      {confirmLabel}
+    </Button>
+  );
+  const cancelAction = (
+    <Button
+      ref={cancelRef}
+      type="button"
+      variant="outline"
+      disabled={disabled}
+      onClick={onCancel}
+      className={ACTION_BUTTON_CLASS}
+    >
+      {cancelLabel}
+    </Button>
+  );
+  return (
+    <>
+      {cancelFirst ? cancelAction : confirmAction}
+      {cancelFirst ? confirmAction : cancelAction}
+    </>
+  );
 }
 
 export function MobileConfirmationContent({
@@ -51,6 +119,7 @@ export function MobileConfirmationContent({
   confirmTestId,
   testId,
   variant = "destructive",
+  cancelFirst = false,
   disabled,
   confirmDisabled,
   onBack,
@@ -110,27 +179,19 @@ export function MobileConfirmationContent({
         {children}
       </div>
       <footer className="flex shrink-0 flex-col gap-2 px-4 pt-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <Button
-          type="button"
-          variant={variant}
-          disabled={disabled || confirmDisabled}
-          aria-label={confirmAriaLabel}
-          data-testid={confirmTestId}
-          onClick={onConfirm}
-          className={ACTION_BUTTON_CLASS}
-        >
-          {confirmLabel}
-        </Button>
-        <Button
-          ref={cancelRef}
-          type="button"
-          variant="outline"
+        <MobileConfirmationActions
+          cancelFirst={cancelFirst}
+          cancelLabel={cancelLabel}
+          cancelRef={cancelRef}
+          confirmAriaLabel={confirmAriaLabel}
+          confirmDisabled={confirmDisabled}
+          confirmLabel={confirmLabel}
+          confirmTestId={confirmTestId}
           disabled={disabled}
-          onClick={onCancel}
-          className={ACTION_BUTTON_CLASS}
-        >
-          {cancelLabel}
-        </Button>
+          onCancel={onCancel}
+          onConfirm={onConfirm}
+          variant={variant}
+        />
       </footer>
     </section>
   );

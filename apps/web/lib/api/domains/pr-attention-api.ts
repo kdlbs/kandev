@@ -6,6 +6,15 @@ export function listPRAttention(workspaceId: string, cursor?: string, options?: 
   if (cursor) query.set("cursor", cursor);
   return fetchJson<PRAttentionPage>(`${BASE}?${query}`, options);
 }
+export function listHiddenPRAttention(
+  workspaceId: string,
+  cursor?: string,
+  options?: ApiRequestOptions,
+) {
+  const query = new URLSearchParams({ workspace_id: workspaceId, view: "hidden" });
+  if (cursor) query.set("cursor", cursor);
+  return fetchJson<PRAttentionPage>(`${BASE}?${query}`, options);
+}
 export function refreshPRAttention(workspaceId: string, signal: AbortSignal) {
   return fetchJson<Record<string, never>>(
     `${BASE}/refresh?workspace_id=${encodeURIComponent(workspaceId)}`,

@@ -29,3 +29,17 @@ Grok exposes some model, config, and usage surfaces through implementation-speci
 | Prompt `_meta.usage` | input/output/cache/total plus `reasoningTokens` as `PromptUsage.ThoughtTokens`; sibling flat fields are not whole-turn totals |
 
 Grok ACP currently exposes neither per-turn cost nor subscription quota/reset values. Do not estimate them or treat the optional subscription tier label as usage data.
+
+## Provider-neutral ACP fixes
+
+Fix ACP behavior at the protocol level, for the protocol version that carries
+it (`acp` is v1, `acpv2` is v2). Do not branch on agent ID when the wire data
+can drive the behavior.
+
+- Before fixing, check how each agent on that transport sends the same data.
+- Branch on an agent only for a wire shape or behavior observed in that agent
+  alone. Keep it in a dialect or a narrow helper, and note what was observed.
+- Test the shared path with more than one agent, including an unknown one.
+- State which protocol versions and transports the fix does not cover.
+- Agent releases change often. Do not pin agent versions to special-case a fix;
+  the fix must keep working after an update.

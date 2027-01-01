@@ -210,6 +210,7 @@ def commit_linked_pr(
     number: int = PR_NUMBER,
     state: str = "open",
     head_sha: str = HEAD_SHA,
+    head_ref: str = "feature/walkthrough",
     head_repository: str = HEAD_REPOSITORY,
     head_repository_id: int = HEAD_REPOSITORY_ID,
     base_repository: str = REPOSITORY,
@@ -219,6 +220,7 @@ def commit_linked_pr(
         "state": state,
         "head": {
             "sha": head_sha,
+            "ref": head_ref,
             "repo": {
                 "id": head_repository_id,
                 "full_name": head_repository,
@@ -688,6 +690,79 @@ class PRWalkthroughRecoveryTest(unittest.TestCase):
             first_pull_request,
             len(requests) - 1 - requests[::-1].index(("GET", commits_path)),
         )
+
+    # @covers AC-CI-WALKTHROUGH-RECOVERY-001.1
+    def test_recovers_fork_when_commit_association_is_empty(self) -> None:
+        self.register(
+            run=source_run(
+                head_repository=FORK_REPOSITORY,
+                head_repository_id=FORK_REPOSITORY_ID,
+                pull_requests=[],
+            ),
+            pr=live_pr(
+                head_repository=FORK_REPOSITORY,
+                head_repository_id=FORK_REPOSITORY_ID,
+                labels=["safe-to-review"],
+            ),
+        )
+        pulls_path = f"/repos/{REPOSITORY}/pulls"
+        self.fake.route(
+            "GET",
+            pulls_path,
+            [
+                commit_linked_pr(
+                    head_repository=FORK_REPOSITORY,
+                    head_repository_id=FORK_REPOSITORY_ID,
+                )
+            ],
+        )
+
+        code, summary = self.invoke_recover()
+        self.assertEqual(code, 0)
+        self.assertIn("Result: dispatched", summary)
+        self.assertEqual(self.fake.post_count(), 1)
+        queries = [
+            parse_qs(query)
+            for method, path, query in self.fake.requests
+            if method == "GET" and path == pulls_path
+        ]
+        expected = {
+            "state": ["all"],
+            "head": ["contributor:feature/walkthrough"],
+            "per_page": ["2"],
+        }
+        self.assertEqual(queries, [expected, expected])
+
+    # @covers AC-CI-WALKTHROUGH-RECOVERY-001.2
+    def test_rejects_unverified_fork_lookup_results(self) -> None:
+        self.register(
+            run=source_run(
+                head_repository=FORK_REPOSITORY,
+                head_repository_id=FORK_REPOSITORY_ID,
+                pull_requests=[],
+            )
+        )
+        for overrides, reason in (
+            ({"base_repository": "other/kandev"}, "linked pull request base repository mismatch"),
+            ({"head_ref": "feature/other"}, "linked pull request head ref mismatch"),
+            ({"head_sha": "b" * 40}, "linked pull request head mismatch"),
+        ):
+            with self.subTest(reason=reason):
+                self.fake.route(
+                    "GET",
+                    f"/repos/{REPOSITORY}/pulls",
+                    [
+                        commit_linked_pr(
+                            head_repository=FORK_REPOSITORY,
+                            head_repository_id=FORK_REPOSITORY_ID,
+                            **overrides,
+                        )
+                    ],
+                )
+                code, summary = self.invoke_recover()
+                self.assertEqual(code, 0)
+                self.assertIn(reason, summary)
+                self.assertEqual(self.fake.post_count(), 0)
 
     # @covers AC-CI-WALKTHROUGH-RECOVERY-001.2
     def test_skips_ambiguous_or_mismatched_commit_associations(self) -> None:

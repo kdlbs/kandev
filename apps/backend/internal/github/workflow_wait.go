@@ -36,17 +36,22 @@ func TaskPRWorkflowWaitObservation(pr *TaskPR) models.WorkflowWaitCIObservation 
 	case display != nil && display.State != state:
 		state = ""
 	}
-	return workflowWaitObservation(pr, state)
+	return workflowWaitObservation(pr, state, display.IsFailureWithActiveChecks())
 }
 
-func workflowWaitObservation(pr *TaskPR, state string) models.WorkflowWaitCIObservation {
+func workflowWaitObservation(pr *TaskPR, state string, activeChecks bool) models.WorkflowWaitCIObservation {
 	value, _ := json.Marshal([3]string{pr.ID, strings.TrimSpace(pr.HeadSHA), state})
 	digest := sha256.Sum256(value)
 	prefix := models.WorkflowWaitCICursorPrefix
 	if state == "" {
 		prefix = "unconfirmed:"
 	}
-	return models.WorkflowWaitCIObservation{Cursor: prefix + hex.EncodeToString(digest[:]), State: state}
+	observation := models.WorkflowWaitCIObservation{Cursor: prefix + hex.EncodeToString(digest[:]), State: state}
+	if state == checkConclusionFail && activeChecks {
+		observation.SettledCursor = observation.Cursor
+		observation.Cursor = prefix + "active:" + hex.EncodeToString(digest[:])
+	}
+	return observation
 }
 
 // WorkflowWaitFeedbackContext pins the automation client to the host that owns the wait.
@@ -70,7 +75,7 @@ func WorkflowWaitFeedbackObservation(pr *TaskPR, feedback *PRFeedback) models.Wo
 	if state == "" {
 		return models.WorkflowWaitCIObservation{}
 	}
-	return workflowWaitObservation(pr, state)
+	return workflowWaitObservation(pr, state, selectedChecksHaveActivity(feedback.Checks))
 }
 
 func workflowWaitHostMatches(current *PR, host string) bool {

@@ -40,11 +40,14 @@ export {
 export { createSystemSlice, defaultSystemState } from "./system/system-slice";
 export { createPluginsSlice, defaultPluginsState } from "./plugins/plugins-slice";
 export { createReviewSlice, defaultReviewState } from "./review/review-slice";
-export {
-  createNeedsYouInboxSlice,
-  defaultNeedsYouInboxState,
-} from "./needs-you-inbox/needs-you-inbox-slice";
-export { createFailedInboxSlice, defaultFailedInboxState } from "./failed-inbox/failed-inbox-slice";
+export { createInboxSlice, defaultInboxState } from "./inbox/inbox-slice";
+export type {
+  InboxSlice,
+  InboxSliceActions,
+  InboxSliceState,
+  InboxWorkspaceState,
+  InboxReadStatus,
+} from "./inbox/types";
 export {
   createInboxHistorySlice,
   defaultInboxHistoryState,
@@ -132,21 +135,6 @@ export type {
   PluginsState,
 } from "./plugins/types";
 export type { ReviewSlice, ReviewSliceActions, ReviewSliceState } from "./review/types";
-export type {
-  NeedsYouInboxSlice,
-  NeedsYouInboxSliceActions,
-  NeedsYouInboxSliceState,
-  NeedsYouInboxWorkspaceState,
-  NeedsYouInboxReadStatus,
-  NeedsYouInboxBootSeed,
-} from "./needs-you-inbox/types";
-export type {
-  FailedInboxSlice,
-  FailedInboxSliceActions,
-  FailedInboxSliceState,
-  FailedInboxWorkspaceState,
-  FailedInboxReadStatus,
-} from "./failed-inbox/types";
 export { createPreviewFeedbackSlice, defaultPreviewFeedbackState } from "./preview-feedback";
 export type {
   PreviewFeedbackSlice,
