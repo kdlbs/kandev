@@ -284,7 +284,7 @@ func (r *Repository) ensureUsageOwnershipScopeStateTx(ctx context.Context, tx *s
 func (r *Repository) usageOwnershipSnapshotCompleteTx(ctx context.Context, tx *sqlx.Tx, snapshotID, source, scope string, upper int64) (bool, error) {
 	var targetCount, grantCount int64
 	if err := tx.GetContext(ctx, &targetCount, r.db.Rebind(`SELECT COUNT(*) FROM usage_collection_bindings b WHERE b.scope_id = ? AND b.sequence <= ?
-		AND NOT EXISTS (SELECT 1 FROM usage_collection_bindings n WHERE n.subject_id = b.subject_id AND n.sequence > b.sequence AND n.sequence <= ?)`), scope, upper, upper); err != nil {
+		AND `+usageTargetSnapshotCandidateSQL("b")), scope, upper, upper, upper, upper, source); err != nil {
 		return false, err
 	}
 	if err := tx.GetContext(ctx, &grantCount, r.db.Rebind(`SELECT COUNT(*) FROM usage_collection_snapshot_grants WHERE snapshot_id = ? AND scope_id = ? AND source = ?`), snapshotID, scope, source); err != nil {

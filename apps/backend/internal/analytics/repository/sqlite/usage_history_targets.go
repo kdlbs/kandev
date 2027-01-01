@@ -344,6 +344,31 @@ func usageTargetPageLimit(limit int32) int {
 	return min(int(limit), usageHistoryBatchLimit)
 }
 
+func usageTargetSnapshotCandidateSQL(binding string) string {
+	return `(
+		NOT EXISTS (SELECT 1 FROM usage_collection_bindings newer WHERE newer.subject_id=` + binding + `.subject_id
+			AND newer.sequence>` + binding + `.sequence AND newer.sequence<=?)
+		OR (
+			` + binding + `.source_scope_status='eligible' AND ` + binding + `.external_session_id<>''
+			AND EXISTS (SELECT 1 FROM usage_collection_bindings latest_binding
+				WHERE latest_binding.scope_id=` + binding + `.scope_id AND latest_binding.subject_id=` + binding + `.subject_id
+				AND latest_binding.sequence>` + binding + `.sequence AND latest_binding.sequence<=?
+				AND latest_binding.source_scope_status='eligible' AND latest_binding.external_session_id<>''
+				AND latest_binding.external_session_id<>` + binding + `.external_session_id
+				AND COALESCE(latest_binding.session_started_at,'')=COALESCE(` + binding + `.session_started_at,'')
+				AND NOT EXISTS (SELECT 1 FROM usage_collection_bindings latest_newer
+					WHERE latest_newer.subject_id=latest_binding.subject_id
+					AND latest_newer.sequence>latest_binding.sequence AND latest_newer.sequence<=?))
+			AND EXISTS (SELECT 1 FROM usage_ownership_generations active_generation
+				JOIN usage_ownership_manifests active_manifest ON active_manifest.generation_id=active_generation.generation_id
+				WHERE active_generation.scope_id=` + binding + `.scope_id AND active_generation.collector=?
+				AND active_generation.state='committed' AND ` + ownershipGenerationLatestSQL("active_generation") + `
+				AND active_manifest.scope_id=` + binding + `.scope_id AND active_manifest.binding_id=` + binding + `.binding_id
+				AND active_manifest.operation IN ('replace','preserve'))
+		)
+	)`
+}
+
 func (r *Repository) listUsageTargetSnapshotTx(ctx context.Context, tx *sqlx.Tx, source, scope string, query pluginsdk.UsageCollectionTargetQueryV1) (pluginsdk.UsageCollectionTargetPageV1, error) {
 	page := pluginsdk.UsageCollectionTargetPageV1{SnapshotID: query.SnapshotID}
 	limit := usageTargetPageLimit(query.Limit)
@@ -366,9 +391,9 @@ func (r *Repository) listUsageTargetSnapshotTx(ctx context.Context, tx *sqlx.Tx,
 	}
 	var targets []retainedTarget
 	err = tx.SelectContext(ctx, &targets, r.db.Rebind(`SELECT `+usageTargetAgentColumns+` FROM usage_collection_bindings b`+usageTargetAgentJoin+`
-		WHERE b.scope_id = ? AND b.sequence > ? AND b.sequence <= ?
-		AND NOT EXISTS (SELECT 1 FROM usage_collection_bindings n WHERE n.subject_id = b.subject_id AND n.sequence > b.sequence AND n.sequence <= ?)
-		ORDER BY b.sequence LIMIT ?`), scope, last, page.SnapshotUpperBound, page.SnapshotUpperBound, limit+1)
+		WHERE b.scope_id = ? AND b.sequence > ? AND b.sequence <= ? AND `+usageTargetSnapshotCandidateSQL("b")+`
+		ORDER BY b.sequence LIMIT ?`), scope, last, page.SnapshotUpperBound, page.SnapshotUpperBound, page.SnapshotUpperBound,
+		page.SnapshotUpperBound, source, limit+1)
 	if err != nil {
 		return page, err
 	}

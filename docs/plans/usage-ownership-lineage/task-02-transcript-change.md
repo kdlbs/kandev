@@ -1,0 +1,160 @@
+---
+id: 02-transcript-change
+specification_version: 1
+title: Keep saved sources after a transcript change
+status: done
+wave: 2
+depends_on: [01-lineage]
+finishes_after: []
+plan: plan.md
+requirements:
+  - REQ-COSTS-USAGE-HISTORY-004
+acceptance_criteria:
+  - AC-COSTS-USAGE-HISTORY-004.7
+  - AC-COSTS-USAGE-HISTORY-004.8
+  - AC-COSTS-USAGE-HISTORY-004.9
+system_design:
+  - ../../specs/costs/system-design/codex-usage-ownership.md
+---
+
+# Task 02. Keep saved sources after a transcript change
+
+## Summary
+
+A session that starts a new transcript does not block publication or lose the
+usage saved from the earlier one.
+
+## In scope
+
+First confirm that Session Cost handles two targets for one session. Then list
+the committed source's binding beside the latest one when their transcripts
+differ. Keep snapshot grants, the completeness count and the current-target
+check consistent. Likely files, under
+`apps/backend/internal/analytics/repository/sqlite/`:
+`usage_history_targets.go`, `usage_history_ownership_stage.go`,
+`usage_history_ownership_chunks.go`.
+
+## Out of scope
+
+Plugin or protocol changes.
+
+## Acceptance
+
+- **AC-COSTS-USAGE-HISTORY-004.7:** After a transcript change, distinct claims
+  from the earlier and current sources are counted once, and a duplicate key
+  resolves to the first qualifying source in pinned order.
+- **AC-COSTS-USAGE-HISTORY-004.8:** One generation preserves the earlier source
+  and adds the new one; another publication succeeds without losing or doubling
+  the saved usage.
+- **AC-COSTS-USAGE-HISTORY-004.9:** Erasure and source-scope fences exclude the
+  earlier target like any other target.
+
+## Verification
+
+Add the failing regressions to `usage_history_ownership_transcript_test.go`.
+This keeps the existing publication test file within the backend's test-file
+size guidance.
+
+```bash
+cd apps/backend
+go test -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -run '^(TestUsageOwnership(Postgres)?RetainsPriorTranscriptSourceAfterTranscriptChange|TestUsageOwnership(Postgres)?TranscriptTargetsHonorErasureAndSourceScope)$' -count=1
+```
+
+Run the PostgreSQL variants with the package's PostgreSQL test settings.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_targets.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_namespace.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_stage.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_chunks.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_seal.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_publish.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_compact.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_aggregate.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_aggregate_publish.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_transcript_test.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_publish_test.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_target_test.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_current_fixture_test.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_source_context.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_erasure.go"
+  ],
+  "scenarios": [
+    {
+      "id": "transcript-change-preserves-and-deduplicates-sources",
+      "owner": "02-transcript-change",
+      "ac": [
+        "AC-COSTS-USAGE-HISTORY-004.7",
+        "AC-COSTS-USAGE-HISTORY-004.8"
+      ],
+      "setup": "Publish keyed claims for one eligible session, change that session's transcript, and expose both the committed transcript source and latest transcript target.",
+      "action": "Preserve the earlier source and replace the new source in one generation with shared and distinct usage keys, then publish another generation preserving both sources.",
+      "expected": "The two targets seal and publish together; the rank-0 source's 40-token duplicate wins over rank 1's 80-token duplicate, yielding 90 tokens and 90 subcents after distinct claims are counted once. Repeated preservation leaves those totals unchanged.",
+      "check": "Run `go test -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -run '^TestUsageOwnershipRetainsPriorTranscriptSourceAfterTranscriptChange$'`; inspect the snapshot targets, seal and publish receipts, and summary/session totals before and after the second publication.",
+      "surfaces": []
+    },
+    {
+      "id": "transcript-targets-respect-erasure-and-scope-fences",
+      "owner": "02-transcript-change",
+      "ac": ["AC-COSTS-USAGE-HISTORY-004.9"],
+      "setup": "Publish an earlier transcript source, move the session to a new transcript, and create candidate generations that include the earlier and latest targets.",
+      "action": "Attempt publication across an organization erasure fence and enumerate targets after the workspace changes organization scope.",
+      "expected": "The erasure prevents publication and the transferred scope does not expose or grant the earlier transcript target.",
+      "check": "Run `go test -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -run '^TestUsageOwnershipTranscriptTargetsHonorErasureAndSourceScope$'`; assert `ErrUsageNotVisible` at publication and verify that the new scope contains no prior-scope transcript target.",
+      "surfaces": []
+    }
+  ]
+}
+```
+
+## Results
+
+```json
+[
+  {
+    "id": "transcript-change-preserves-and-deduplicates-sources",
+    "attempt": 1,
+    "revision": "1b8bf77381d15253fbb8f173cb4ed604f8a6f81e-dirty",
+    "digest": "945bb1319b07a16e91a1ee187ff3bb67aa828d19cfa747aaecd8fe8abf5152be",
+    "observed": "The old and latest transcript targets share one generation. The rank-0 40-token duplicate is the stored winner over the rank-1 80-token duplicate; the resulting 90-token and 90-subcent totals remain stable after compaction and a second preserve publication. The package suite also passes. PostgreSQL variants skipped because KANDEV_TEST_POSTGRES_DSN is unset.",
+    "commands": [
+      "go test -v -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -run '^(TestUsageOwnershipLineage(Postgres)?AcrossAttributionAndCoverageChanges|TestUsageOwnershipLineage(Postgres)?RejectsOtherSubjectsTranscriptsAndIneligibleSources|TestUsageOwnership(Postgres)?RetainsPriorTranscriptSourceAfterTranscriptChange|TestUsageOwnership(Postgres)?TranscriptTargetsHonorErasureAndSourceScope)$' -count=1",
+      "go test -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -count=1"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/focused-final.txt",
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/package-suite.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/focused-final.txt": "a974078fd66ec58db993ad3423cd5553264d920f1dd02f4acd26165286cb84ee",
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/package-suite.txt": "cb62700d56bd8f65a2f59beda76f4bb6945fd86bca681cffa2c3c7b4e9ff2100"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "transcript-targets-respect-erasure-and-scope-fences",
+    "attempt": 1,
+    "revision": "1b8bf77381d15253fbb8f173cb4ed604f8a6f81e-dirty",
+    "digest": "945bb1319b07a16e91a1ee187ff3bb67aa828d19cfa747aaecd8fe8abf5152be",
+    "observed": "Erasure causes publication to return ErrUsageNotVisible while the candidate stays sealed and prior output counts and generation remain unchanged. After workspace transfer, the new scope receives no prior transcript target or snapshot grant. PostgreSQL variants skipped because KANDEV_TEST_POSTGRES_DSN is unset.",
+    "commands": [
+      "go test -v -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -run '^(TestUsageOwnershipLineage(Postgres)?AcrossAttributionAndCoverageChanges|TestUsageOwnershipLineage(Postgres)?RejectsOtherSubjectsTranscriptsAndIneligibleSources|TestUsageOwnership(Postgres)?RetainsPriorTranscriptSourceAfterTranscriptChange|TestUsageOwnership(Postgres)?TranscriptTargetsHonorErasureAndSourceScope)$' -count=1",
+      "go test -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -count=1"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/focused-final.txt",
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/package-suite.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/focused-final.txt": "a974078fd66ec58db993ad3423cd5553264d920f1dd02f4acd26165286cb84ee",
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/package-suite.txt": "cb62700d56bd8f65a2f59beda76f4bb6945fd86bca681cffa2c3c7b4e9ff2100"
+    },
+    "verdict": "pass"
+  }
+]
+```
