@@ -269,6 +269,10 @@ test.describe("Inbox triage on mobile", () => {
       "unbroken_option_".repeat(12),
     ];
     await testPage.route("**/api/v1/inbox?*", async (route) => {
+      if (new URL(route.request().url()).searchParams.get("view") !== "needs-you") {
+        await route.continue();
+        return;
+      }
       const response = await route.fetch();
       const body = (await response.json()) as InboxPage;
       for (const item of body.items ?? []) {
@@ -300,6 +304,7 @@ test.describe("Inbox triage on mobile", () => {
       });
       expect(overflow).toBeLessThanOrEqual(0);
     }
+    await testPage.unrouteAll({ behavior: "ignoreErrors" });
   });
 
   test("names an unavailable source and marks the count incomplete", async ({
