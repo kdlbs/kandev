@@ -89,8 +89,12 @@ None.
     "revision": "a26fdb844b+dirty-worktree",
     "digest": "d77d100a0fdd11144267785d51024c9e178d597b364e3435b93155592bf07d02",
     "observed": "The focused race tests pass. Same-task watchers are omitted from settled-cycle keys and admission baselines. Watcher follow-up turns do not repeat a wake, a later sibling turn does, and the existing external watcher case still counts every target session.",
-    "evidence": ["docs/plans/agent-subscription-own-task/evidence/implementation-results.md"],
-    "sha256": {"docs/plans/agent-subscription-own-task/evidence/implementation-results.md": "ab39f91d41df8d3c5a598d27585b87aa66f4213adfb11191691032abbfcc64d3"},
+    "evidence": [
+      "docs/plans/agent-subscription-own-task/evidence/implementation-results.md"
+    ],
+    "sha256": {
+      "docs/plans/agent-subscription-own-task/evidence/implementation-results.md": "ab39f91d41df8d3c5a598d27585b87aa66f4213adfb11191691032abbfcc64d3"
+    },
     "verdict": "pass"
   },
   {
@@ -99,8 +103,42 @@ None.
     "revision": "a26fdb844b+dirty-worktree",
     "digest": "d77d100a0fdd11144267785d51024c9e178d597b364e3435b93155592bf07d02",
     "observed": "Same-task needs_input and failed events from the watcher are ignored, while sibling events are recorded and delivered.",
-    "evidence": ["docs/plans/agent-subscription-own-task/evidence/implementation-results.md"],
-    "sha256": {"docs/plans/agent-subscription-own-task/evidence/implementation-results.md": "ab39f91d41df8d3c5a598d27585b87aa66f4213adfb11191691032abbfcc64d3"},
+    "evidence": [
+      "docs/plans/agent-subscription-own-task/evidence/implementation-results.md"
+    ],
+    "sha256": {
+      "docs/plans/agent-subscription-own-task/evidence/implementation-results.md": "ab39f91d41df8d3c5a598d27585b87aa66f4213adfb11191691032abbfcc64d3"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "no-self-wake",
+    "attempt": 2,
+    "revision": "9acfe0cd3129e4e575b7b3029c9443cbc1807408",
+    "digest": "8e7e62a0de64cf7c8965836bc5b6e510c6b34517fcc19c8d47bb580749887f41",
+    "observed": "Watcher turns caused no wake, sibling cycles did, and another task's watch was unchanged.",
+    "resolution": "Reran after the admission state fix changed the inputs.",
+    "evidence": [
+      "docs/plans/agent-subscription-own-task/evidence/02-review-qa.txt"
+    ],
+    "sha256": {
+      "docs/plans/agent-subscription-own-task/evidence/02-review-qa.txt": "caf9839951a7a75eb319b6b5dd857a948217e659790f612b664b1683eb6375fa"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "own-events-ignored",
+    "attempt": 2,
+    "revision": "9acfe0cd3129e4e575b7b3029c9443cbc1807408",
+    "digest": "8e7e62a0de64cf7c8965836bc5b6e510c6b34517fcc19c8d47bb580749887f41",
+    "observed": "Only the sibling's question and failure woke the watcher.",
+    "resolution": "Reran after the admission state fix changed the inputs.",
+    "evidence": [
+      "docs/plans/agent-subscription-own-task/evidence/02-review-qa.txt"
+    ],
+    "sha256": {
+      "docs/plans/agent-subscription-own-task/evidence/02-review-qa.txt": "caf9839951a7a75eb319b6b5dd857a948217e659790f612b664b1683eb6375fa"
+    },
     "verdict": "pass"
   }
 ]
