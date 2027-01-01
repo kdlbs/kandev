@@ -29,7 +29,7 @@ With Kanban and Office off, ask Home chat “Show me what my agent is doing”, 
 ### REQ-PLUGINS-CHAT-003: Private activation
 
 - **AC-PLUGINS-CHAT-003.1:** Only a checked, current revision confirmed by the author's browser shall become active. A broken import, failed startup, disconnect or stale confirmation shall preserve the last confirmed choice through restart. Backend code and new permissions shall require human approval before execution, even solo.
-- **AC-PLUGINS-CHAT-003.2:** Solo Apply shall go live immediately by default. An edit shall replace one card in place. Chat rollback and one-click Undo shall restore the prior version or remove a first install. Desktop and phone users shall see a theme-aware, labelled status, retain chat and reach recovery by keyboard or touch even after a render failure.
+- **AC-PLUGINS-CHAT-003.2:** Solo Apply shall go live immediately by default. An edit shall replace one card in place. One-click Undo shall restore the prior version or remove a first install. Agent MCP Undo shall restore the prior version, but ask the user to confirm before removing a first install. Desktop and phone users shall see a theme-aware, labelled status, retain chat and reach recovery by keyboard or touch even after a render failure.
 
 ### REQ-PLUGINS-CHAT-004: Distribution
 

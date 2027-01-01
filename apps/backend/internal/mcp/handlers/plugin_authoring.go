@@ -176,8 +176,12 @@ func (h *Handlers) handleListPlugin(ctx context.Context, msg *ws.Message) (*ws.M
 	}
 	card = pluginCardStateForMCP(card)
 	listed := append(append([]plugins.CardView{}, card.Cards...), card.Leftovers...)
+	nextStep := ""
+	if len(listed) == 0 {
+		nextStep = "Create a Home card with create_home_card_kandev and choose a starter."
+	}
 	return ws.NewResponse(msg.ID, msg.Action, pluginListResult{
-		Drafts: pluginDraftsValue(result), Card: card, Cards: pluginCardSummaries(listed, author.SessionID),
+		Drafts: pluginDraftsValue(result), Card: card, Cards: pluginCardSummaries(listed, author.SessionID), NextStep: nextStep,
 	})
 }
 
@@ -196,9 +200,10 @@ type pluginCardSummary struct {
 }
 
 type pluginListResult struct {
-	Drafts any                 `json:"drafts"`
-	Card   plugins.CardState   `json:"card"`
-	Cards  []pluginCardSummary `json:"cards"`
+	Drafts   any                 `json:"drafts"`
+	Card     plugins.CardState   `json:"card"`
+	Cards    []pluginCardSummary `json:"cards"`
+	NextStep string              `json:"nextStep,omitempty"`
 }
 
 func pluginCardStateForMCP(state plugins.CardState) plugins.CardState {
@@ -325,6 +330,7 @@ func (h *Handlers) handleRollbackPlugin(ctx context.Context, msg *ws.Message) (*
 	}
 	result, callErr := h.pluginCards.Rollback(author, plugins.CardRollbackRequest{
 		RequestID: selection.requestID, ID: selection.id, BaseSelection: selection.baseSelection,
+		RequireRemovalConfirmation: true,
 	})
 	return h.pluginDraftResponse(msg, result, callErr)
 }
@@ -474,6 +480,13 @@ func (h *Handlers) pluginDraftResponse(msg *ws.Message, result any, operationErr
 			}
 		}
 		return ws.NewResponse(msg.ID, msg.Action, result)
+	}
+	var undoWouldRemove *plugins.CardUndoWouldRemoveError
+	if errors.As(operationErr, &undoWouldRemove) {
+		return ws.NewResponse(msg.ID, msg.Action, map[string]any{
+			"requiresConfirmation": true,
+			"message":              fmt.Sprintf("This would remove the card %q; ask the user to confirm, then call remove_home_card_kandev.", undoWouldRemove.Title),
+		})
 	}
 	switch {
 	case errors.Is(operationErr, plugins.ErrDraftNotFound):

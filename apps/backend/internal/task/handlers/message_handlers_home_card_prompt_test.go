@@ -87,7 +87,7 @@ func TestWSAddMessage_HomeCardGuidanceResolverControlsSavedPrompt(t *testing.T) 
 				assert.Equal(t, stored, started.prompt)
 				assert.Equal(t, tt.wantCard, strings.Contains(stored, "list_home_cards_kandev"))
 				if tt.wantCard {
-					assert.Contains(t, stored, "Use the Home card tools when the user asks to add, change, remove, undo, or give a card its own page on their Home")
+					assert.Contains(t, stored, "In this chat, when the user asks to make, build, get, or show something to use")
 				}
 				assert.NotContains(t, stored, "create_canvas_kandev")
 				assert.Equal(t, 1, orch.homeCardCalls)

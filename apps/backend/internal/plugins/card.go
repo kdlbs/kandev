@@ -53,9 +53,20 @@ type CardApplyRequest struct {
 
 // CardRollbackRequest asks to undo the latest change or restore a removed card.
 type CardRollbackRequest struct {
-	RequestID     string
-	ID            string
-	BaseSelection uint64
+	RequestID                  string
+	ID                         string
+	BaseSelection              uint64
+	RequireRemovalConfirmation bool
+}
+
+// CardUndoWouldRemoveError reports that agent-initiated Undo would remove the
+// first live card. The MCP handler can ask the author to confirm via Remove.
+type CardUndoWouldRemoveError struct {
+	Title string
+}
+
+func (e *CardUndoWouldRemoveError) Error() string {
+	return "undo would remove the first Home card"
 }
 
 // CardRemoveRequest asks to take one card off Home. Undo can bring it back once.
@@ -604,8 +615,9 @@ func (r *cardRecord) findRollbackEntry(id string) int {
 	return -1
 }
 
-// Rollback undoes the latest change once. A first card is removed at once;
-// restoring a previous or removed version waits for the browser like an apply.
+// Rollback undoes the latest change once. Agent-initiated rollback can ask
+// for confirmation before removing the first card; browser Undo keeps its
+// existing immediate removal behavior.
 func (s *CardStore) Rollback(author Author, req CardRollbackRequest) (CardState, error) {
 	if err := validateDraftAuthor(author); err != nil {
 		return CardState{}, err
@@ -620,6 +632,9 @@ func (s *CardStore) Rollback(author Author, req CardRollbackRequest) (CardState,
 		return CardState{}, err
 	}
 	hash := draftPayloadHash(CardKindRollback, req.ID, strconv.FormatUint(req.BaseSelection, 10))
+	if req.RequireRemovalConfirmation {
+		hash = draftPayloadHash(CardKindRollback, req.ID, strconv.FormatUint(req.BaseSelection, 10), "confirm-removal")
+	}
 	if done, err := record.replayed(req.RequestID, hash); done || err != nil {
 		return record.state(), err
 	}
@@ -664,6 +679,9 @@ func (s *CardStore) Rollback(author Author, req CardRollbackRequest) (CardState,
 		}
 		s.notify()
 		return record.state(), nil
+	}
+	if req.RequireRemovalConfirmation && record.Previous == nil {
+		return CardState{}, &CardUndoWouldRemoveError{Title: entryTitle(entry)}
 	}
 	if entry.Current == nil && entry.Previous != nil && countLiveOrWaiting(record.entries) >= cardMaxLive {
 		return CardState{}, cardLimitError()

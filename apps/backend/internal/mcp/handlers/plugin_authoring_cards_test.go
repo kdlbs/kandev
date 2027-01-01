@@ -86,6 +86,45 @@ func TestAuthorToolsHandlersListNoLatestFromUnrelatedChat(t *testing.T) {
 	require.False(t, payload.Cards[0].LatestFromThisChat)
 }
 
+func TestAuthorToolsHandlersEmptyListNamesCreateToolAsNextStep(t *testing.T) {
+	cards := &fakePluginCards{state: plugins.CardState{Cards: []plugins.CardView{}}}
+	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(
+		t, authorHandlerAuthorizer(), &fakeDraftService{listValue: plugins.DraftListResult{}}, cards,
+	)
+	response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPListPlugins, map[string]any{}))
+	require.NoError(t, err)
+	require.Equal(t, ws.MessageTypeResponse, response.Type)
+	var payload struct {
+		Cards    []json.RawMessage `json:"cards"`
+		NextStep string            `json:"nextStep"`
+	}
+	require.NoError(t, json.Unmarshal(response.Payload, &payload))
+	require.Empty(t, payload.Cards)
+	require.Equal(t, "Create a Home card with create_home_card_kandev and choose a starter.", payload.NextStep)
+}
+
+func TestAuthorToolsUndoRequestsConfirmationBeforeFirstCardRemoval(t *testing.T) {
+	cards := &fakePluginCards{rollbackErr: &plugins.CardUndoWouldRemoveError{Title: "My list"}}
+	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(
+		t, authorHandlerAuthorizer(), &fakeDraftService{}, cards,
+	)
+	response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPRollbackPlugin, map[string]any{
+		"requestId": "undo-first", "id": "chat-card", "baseSelection": 7,
+	}))
+	require.NoError(t, err)
+	require.Equal(t, ws.MessageTypeResponse, response.Type)
+	require.Equal(t, []plugins.CardRollbackRequest{{
+		RequestID: "undo-first", ID: "chat-card", BaseSelection: 7, RequireRemovalConfirmation: true,
+	}}, cards.rollbackReqs)
+	var result struct {
+		RequiresConfirmation bool   `json:"requiresConfirmation"`
+		Message              string `json:"message"`
+	}
+	require.NoError(t, json.Unmarshal(response.Payload, &result))
+	require.True(t, result.RequiresConfirmation)
+	require.Equal(t, "This would remove the card \"My list\"; ask the user to confirm, then call remove_home_card_kandev.", result.Message)
+}
+
 func TestAuthorToolsResponsesDoNotExposeSavedCardData(t *testing.T) {
 	cardState := func() plugins.CardState {
 		return plugins.CardState{Cards: []plugins.CardView{{

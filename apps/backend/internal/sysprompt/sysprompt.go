@@ -298,7 +298,7 @@ const canvasGuidanceSection = `CANVAS AUTHORING:
 Use these tools only when the user explicitly asks for a Kandev canvas: create_canvas_kandev, read_canvas_authoring_skill_kandev, and publish_canvas_kandev. Create it in Kandev before writing app files. Read the skill once, edit only in its returned source directory, then publish through MCP. Report publication status, including failures. Local files or a successful build do not publish a canvas.
 `
 
-const homeCardGuidanceSection = `HOME CARD: Use the Home card tools when the user asks to add, change, remove, undo, or give a card its own page on their Home; start with list_home_cards_kandev.
+const homeCardGuidanceSection = `HOME CARDS: In this chat, when the user asks to make, build, get, or show something to use (a list, board, tracker, notes, form, helper, dashboard, small tool), make it a Home card unless they ask for code, a file, or a repository change. Do not create local HTML or point to an existing Kandev page. These are Kandev MCP tools: list_home_cards_kandev; create_home_card_kandev (choose a starter); edit the draft by submitting its full source to check_home_card_kandev; apply_home_card_kandev; undo_home_card_kandev; remove_home_card_kandev; set_home_card_page_kandev. If any is missing, search your tools by these names before saying you cannot. Say it is done only after apply_home_card_kandev reports it; don't promise first. If the card needs Allow, tell the user to press Allow. If a card cannot do the request, say so clearly.
 `
 
 // WithCanvasGuidance supplies the current attachment's instructions on its first prompt.
