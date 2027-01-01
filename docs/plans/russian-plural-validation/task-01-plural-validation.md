@@ -73,9 +73,11 @@ Keep existing languages, product catalogs, the picker and Go unchanged.
 
 ## Verification
 
-Run the focused tests before and after the fix, then check the shipped catalogs.
+In a fresh checkout, install the workspace dependencies first. Run the
+focused tests before and after the fix, then check the shipped catalogs.
 
 ```sh
+pnpm --dir apps install --frozen-lockfile
 pnpm --dir apps/web exec vitest run scripts/lib/i18n-catalogs.test.ts scripts/i18n-parity.test.ts scripts/check-i18n-keys.test.ts
 pnpm --dir apps/web run i18n:check
 pnpm --dir apps/web run i18n:parity
@@ -156,6 +158,51 @@ pnpm --dir apps/web run i18n:parity
     ],
     "sha256": {
       "docs/plans/russian-plural-validation/evidence/checks.md": "5152e8e4ee3edea69e11d2bb88b5985d9651c36ae1b5818580d423486dabe467"
+    }
+  },
+  {
+    "id": "catalog",
+    "attempt": 4,
+    "observed": "The CLI rejected the shared task_few entry with exit code 1.",
+    "resolution": "Extend the fixture to exercise the same declaration in the shared registry.",
+    "verdict": "fail",
+    "revision": "7769cd3c621b5dba304b0e35107f252b8f31647c",
+    "digest": "3dcc7d9ca9ab9061bb64cd34549c2ee3d0489ac25a737534cc5eb2f705518a80",
+    "evidence": [
+      "docs/plans/russian-plural-validation/evidence/verbatim.md"
+    ],
+    "sha256": {
+      "docs/plans/russian-plural-validation/evidence/verbatim.md": "7d5ebf02093ebde33926fe379a7c2415b84ec1516d376c2bcc49927d7c43114c"
+    }
+  },
+  {
+    "id": "catalog",
+    "attempt": 5,
+    "observed": "Both declarations passed, became stale after translation and the shared entry became unknown without Russian.",
+    "resolution": "Match each verbatim declaration against the required messages for the locales in its scope.",
+    "verdict": "pass",
+    "revision": "7769cd3c621b5dba304b0e35107f252b8f31647c",
+    "digest": "264c5f74c7ca70fe87e932f98ae458292343a9eec1a36d2562b09420bcfb60d7",
+    "evidence": [
+      "docs/plans/russian-plural-validation/evidence/verbatim.md"
+    ],
+    "sha256": {
+      "docs/plans/russian-plural-validation/evidence/verbatim.md": "7d5ebf02093ebde33926fe379a7c2415b84ec1516d376c2bcc49927d7c43114c"
+    }
+  },
+  {
+    "id": "report",
+    "attempt": 3,
+    "observed": "The report fixtures passed. All seven shipped catalogs had zero missing and zero extra keys.",
+    "resolution": "Recheck advisory output after the shared registry fix.",
+    "verdict": "pass",
+    "revision": "7769cd3c621b5dba304b0e35107f252b8f31647c",
+    "digest": "264c5f74c7ca70fe87e932f98ae458292343a9eec1a36d2562b09420bcfb60d7",
+    "evidence": [
+      "docs/plans/russian-plural-validation/evidence/verbatim.md"
+    ],
+    "sha256": {
+      "docs/plans/russian-plural-validation/evidence/verbatim.md": "7d5ebf02093ebde33926fe379a7c2415b84ec1516d376c2bcc49927d7c43114c"
     }
   }
 ]

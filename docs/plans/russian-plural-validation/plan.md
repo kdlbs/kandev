@@ -37,4 +37,5 @@ on the shipped catalogs to check compatibility. No interface changes.
 ## Verification results
 
 All 40 focused tests passed. Both commands passed on the seven shipped
-translations. See the [verification record](evidence/checks.md).
+translations. See the [verification record](evidence/checks.md) and the
+[shared registry follow-up](evidence/verbatim.md).

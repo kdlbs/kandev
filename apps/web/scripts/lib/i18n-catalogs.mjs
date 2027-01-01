@@ -146,7 +146,7 @@ function namespaceParityIssues(source, translated, locale) {
 }
 
 // Project the English pair onto all required forms. Use the same reference
-// for structural checks, copied values and locale-specific verbatim reasons.
+// for structural checks, copied values and both verbatim registries.
 function requiredMessages(source, locale) {
   if (locale !== "ru") return source;
   const required = new Map(source);
@@ -307,14 +307,19 @@ export function untranslatedValueIssues(source, translated, locale, isCopy, verb
  */
 export function staleVerbatimEntries(registry, en, locales, owner = null) {
   const stale = [];
-  const source = requiredMessages(en, owner);
+  const scope = owner ? locales.filter(({ locale }) => locale === owner) : locales;
+  const catalogs = scope.map(({ locale, flat }) => ({
+    flat,
+    source: requiredMessages(en, locale),
+  }));
   for (const id of registry.keys()) {
-    if (!source.has(id)) {
+    if (!en.has(id) && !catalogs.some(({ source }) => source.has(id))) {
       stale.push({ id, owner, type: "no such key in en" });
       continue;
     }
-    const scope = owner ? locales.filter((l) => l.locale === owner) : locales;
-    const kept = scope.some(({ flat }) => flat.get(id) === source.get(id));
+    const kept = catalogs.some(
+      ({ flat, source }) => source.has(id) && flat.get(id) === source.get(id),
+    );
     if (!kept) stale.push({ id, owner, type: "every locale translates this" });
   }
   return stale;

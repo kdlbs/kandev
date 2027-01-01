@@ -96,10 +96,19 @@ describe("Russian plural validation", () => {
     const copied = runFixture(fixture);
     expect(copied.status).toBe(1);
     expect(copied.stderr).toContain("ru / common: value identical to English: task_few");
-    const declared = { "ru/_verbatim": { "common:task_few": "Test-only declaration" } };
-    expect(runFixture(fixture, declared).status).toBe(0);
+    const reason = { "common:task_few": "Test-only declaration" };
+    const own = { "ru/_verbatim": reason };
+    const shared = { _verbatim: reason };
+    expect(runFixture(fixture, own).status).toBe(0);
+    expect(runFixture(fixture, shared).status).toBe(0);
     fixture.ru.common.task_few = "{{count}} открытые задачи";
-    expect(runFixture(fixture, declared).stderr).toContain("every locale translates this");
+    for (const registry of [own, shared]) {
+      const stale = runFixture(fixture, registry);
+      expect(stale.status).toBe(1);
+      expect(stale.stderr).toContain("every locale translates this");
+    }
+    const noRussian = { en: fixture.en, pseudo: fixture.pseudo };
+    expect(runFixture(noRussian, shared).stderr).toContain("no such key in en");
   });
 });
 
