@@ -1303,6 +1303,10 @@ test.describe("Mobile storage maintenance", () => {
 
     await surface.getByTestId("storage-review-view-history").tap();
     await expect(surface).toBeHidden();
+    await testPage.getByRole("button", { name: "Dismiss notification" }).evaluateAll((buttons) => {
+      for (const button of buttons) (button as HTMLButtonElement).click();
+    });
+    await expect(testPage.getByTestId("toast-message")).toHaveCount(0);
     const row = testPage.getByTestId("storage-run-result-incomplete");
     await row.locator("[data-slot='accordion-trigger']").tap();
     await expect(row.getByTestId("storage-run-continue-result-incomplete")).toBeVisible();
