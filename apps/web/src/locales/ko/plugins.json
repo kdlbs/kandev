@@ -493,5 +493,8 @@
   "chatCardChartEmpty": "표시할 데이터가 없습니다",
   "chatCardChartLabel": "차트",
   "chatCardChartColumnLabel": "라벨",
-  "chatCardChartValue": "값"
+  "chatCardChartValue": "값",
+  "chatCardTableEmpty": "표시할 행이 없습니다",
+  "chatCardTableLabel": "표",
+  "chatCardTabsLabel": "섹션"
 }

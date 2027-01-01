@@ -493,5 +493,8 @@
   "chatCardChartEmpty": "暂无数据",
   "chatCardChartLabel": "图表",
   "chatCardChartColumnLabel": "标签",
-  "chatCardChartValue": "数值"
+  "chatCardChartValue": "数值",
+  "chatCardTableEmpty": "暂无可显示的行",
+  "chatCardTableLabel": "表格",
+  "chatCardTabsLabel": "分区"
 }

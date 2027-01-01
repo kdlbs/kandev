@@ -493,5 +493,8 @@
   "chatCardChartEmpty": "表示するデータがありません",
   "chatCardChartLabel": "グラフ",
   "chatCardChartColumnLabel": "ラベル",
-  "chatCardChartValue": "値"
+  "chatCardChartValue": "値",
+  "chatCardTableEmpty": "表示する行がありません",
+  "chatCardTableLabel": "表",
+  "chatCardTabsLabel": "セクション"
 }

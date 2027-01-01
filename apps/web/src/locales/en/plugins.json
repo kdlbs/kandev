@@ -493,5 +493,8 @@
   "chatCardChartEmpty": "No data to show",
   "chatCardChartLabel": "Chart",
   "chatCardChartColumnLabel": "Label",
-  "chatCardChartValue": "Value"
+  "chatCardChartValue": "Value",
+  "chatCardTableEmpty": "No rows to show",
+  "chatCardTableLabel": "Table",
+  "chatCardTabsLabel": "Sections"
 }
