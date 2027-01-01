@@ -12,6 +12,9 @@ import (
 
 var ErrResourceCountersUnavailable = errors.New("process resource counters unavailable")
 
+// ErrResourceAgentNotRunning means the instance has no live agent to measure.
+var ErrResourceAgentNotRunning = errors.New("agent process is not running")
+
 // ResourceTreeRequest selects the processes owned by one execution.
 type ResourceTreeRequest struct {
 	RootPID int

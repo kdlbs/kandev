@@ -1,6 +1,7 @@
 package websocket
 
 import (
+	"errors"
 	"hash/fnv"
 	"net"
 	"os"
@@ -24,6 +25,7 @@ const (
 	deliveryOutcomeNormal   = "normal"
 	deliveryOutcomeTimeout  = "timeout"
 	deliveryOutcomeAbnormal = "abnormal"
+	deliveryOutcomeLocal    = "local"
 )
 
 const (
@@ -138,8 +140,9 @@ func (r *deliveryTimingRecorder) traceIDForRequest(requestID string) (uint64, ui
 	return traceID, key
 }
 
-// classifyReadClose separates a normal peer close from a read timeout and an
-// abnormal transport loss. A 1006 close with a deadline expiry is a timeout.
+// classifyReadClose separates a normal peer close from a read timeout, a socket
+// that this side closed, and an abnormal transport loss. A 1006 close with a
+// deadline expiry is a timeout.
 func classifyReadClose(err error) string {
 	if err == nil {
 		return deliveryOutcomeNormal
@@ -149,6 +152,8 @@ func classifyReadClose(err error) string {
 		return deliveryOutcomeTimeout
 	}
 	switch {
+	case errors.Is(err, net.ErrClosed):
+		return deliveryOutcomeLocal
 	case websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway, websocket.CloseNoStatusReceived):
 		return deliveryOutcomeNormal
 	case websocket.IsCloseError(err, websocket.CloseAbnormalClosure):

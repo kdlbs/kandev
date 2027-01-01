@@ -179,6 +179,7 @@ func TestGitStatusEvidenceChangeDiagnostic(t *testing.T) {
 	fields := entries[0].ContextMap()
 	require.Equal(t, "git_inspection", fields["operation"])
 	require.Equal(t, "evidence_changed", fields["error_class"])
+	require.Equal(t, "index", fields["evidence"])
 	require.Equal(t, diagnosticTestTaskID, fields["task_id"])
 	require.Equal(t, diagnosticTestSessionID, fields["session_id"])
 }

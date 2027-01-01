@@ -7,6 +7,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 )
 
 // stopReasonCancelled is the stop reason of a cancelled turn.
@@ -221,7 +222,11 @@ func (m *Manager) decideBudget(gen uint64) {
 	}
 	t.changeLocked()
 	t.mu.Unlock()
-	m.logBudget("budget_exhausted", zap.Bool("turn_running", submission != ""))
+	level := zap.InfoLevel
+	if submission != "" {
+		level = zap.WarnLevel
+	}
+	m.logBudget(level, "budget_exhausted", zap.Bool("turn_running", submission != ""))
 	if submission != "" {
 		m.cancelForBudget(submission)
 	}
@@ -268,7 +273,7 @@ func (m *Manager) finishBudgetCancel(submission string, err error) {
 	t.mu.Unlock()
 	switch {
 	case err != nil:
-		m.logBudget("budget_cancel_failed", zap.Error(err), zap.Bool("record_present", applied))
+		m.logBudget(zap.WarnLevel, "budget_cancel_failed", zap.Error(err), zap.Bool("record_present", applied))
 	case applied:
 		m.CancelPendingPermissions()
 	}
@@ -286,11 +291,15 @@ func (m *Manager) setBudgetStateLocked(submission string, state budgetCancelStat
 	return true
 }
 
-func (m *Manager) logBudget(reason string, fields ...zap.Field) {
+func (m *Manager) logBudget(level zapcore.Level, reason string, fields ...zap.Field) {
 	if m.logger == nil {
 		return
 	}
-	m.logger.Warn("offline budget", append(fields, zap.String("reason", reason))...)
+	log := m.logger.Warn
+	if level == zap.InfoLevel {
+		log = m.logger.Info
+	}
+	log("offline budget", append(fields, zap.String("reason", reason))...)
 }
 
 // setBudgetInFlight marks submission as the turn whose prompt is being

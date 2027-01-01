@@ -8834,8 +8834,13 @@ func (s *Service) processOnTurnCompleteViaEngineWithCause(
 			s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
 			return false
 		}
-		s.logger.Warn("deferring workflow completion with incomplete delivery identity",
-			zap.String("task_id", taskID), zap.String("effect_key", effect.EffectKey))
+		if s.taskStepHasNoCompletionWork(ctx, taskID) {
+			s.logger.Debug("no workflow completion to defer for delivery without complete identity",
+				zap.String("task_id", taskID), zap.String("effect_key", effect.EffectKey))
+		} else {
+			s.logger.Warn("deferring workflow completion with incomplete delivery identity",
+				zap.String("task_id", taskID), zap.String("effect_key", effect.EffectKey))
+		}
 		s.surfaceDeferredOfficeCompletion(ctx, taskID, session.ID)
 		return false
 	}

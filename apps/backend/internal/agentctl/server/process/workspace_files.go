@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/common/fsdiagnostics"
 	"github.com/kandev/kandev/internal/common/readselector"
 	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/common/workspacepath"
@@ -58,6 +59,12 @@ func isRootOwnershipMarkerPath(path string) bool {
 	return filepath.Clean(filepath.FromSlash(path)) == storageworkspaces.OwnershipMarkerFilename
 }
 
+// isPlainWorkspace reports a directory that was never a Git repository. A
+// repository whose metadata was lost or broken is not plain.
+func (wt *WorkspaceTracker) isPlainWorkspace() bool {
+	return wt.gitIndexPath == "" && !workDirHasOwnGitEntry(wt.workDir) && wt.workDirExists()
+}
+
 // updateFiles updates the file listing
 func (wt *WorkspaceTracker) updateFiles(ctx context.Context) {
 	wt.updateFilesClass(ctx, subproc.GitBackground)
@@ -66,6 +73,11 @@ func (wt *WorkspaceTracker) updateFiles(ctx context.Context) {
 func (wt *WorkspaceTracker) updateFilesClass(ctx context.Context, class subproc.GitWorkClass) {
 	files, err := wt.getFileListClass(ctx, class)
 	if err != nil {
+		if wt.isPlainWorkspace() && fsdiagnostics.ErrorClass(err) == "repository_context_unavailable" {
+			wt.logger.Debug("workspace has no Git repository, file inventory skipped",
+				zap.String("workDir", wt.workDir))
+			return
+		}
 		wt.recordFilesystemFailure("workspace.file_monitor", workspaceTrigger(ctx, "poll"), err)
 		return
 	}

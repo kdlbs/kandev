@@ -8,6 +8,10 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
+	"github.com/kandev/kandev/internal/common/logger"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 func withShortStableWindow(t *testing.T, d time.Duration) {
@@ -157,6 +161,31 @@ func TestOfflineBudgetExpiryCancelsRunningTurn(t *testing.T) {
 	eventually(t, "issued cancel", func() bool { return recordState(m) == budgetCancelIssued })
 	if a.calls.Load() != 1 {
 		t.Fatalf("cancel calls = %d, want 1", a.calls.Load())
+	}
+}
+
+func TestOfflineBudgetExpiryLevelNamesInterruptedTurn(t *testing.T) {
+	for submission, want := range map[string]zapcore.Level{"": zap.InfoLevel, "sub-1": zap.WarnLevel} {
+		core, logs := observer.New(zap.DebugLevel)
+		log, err := logger.NewFromZap(zap.New(core))
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := &cancelRecordingAdapter{stubAdapter: newStubAdapter()}
+		m := &Manager{adapter: a, logger: log}
+		if submission != "" {
+			m.setBudgetInFlight(submission)
+		}
+		m.StartOfflineBudget(time.Millisecond)
+		eventually(t, "budget log", func() bool { return logs.FilterMessage("offline budget").Len() == 1 })
+		entry := logs.FilterMessage("offline budget").All()[0]
+		if entry.Level != want || entry.ContextMap()["turn_running"] != (submission != "") {
+			t.Fatalf("submission %q logged %v %v, want level %v", submission, entry.Level, entry.ContextMap(), want)
+		}
+		if submission != "" {
+			// The expiry goroutine reads budgetCancelTimeout, which later tests replace.
+			eventually(t, "issued cancel", func() bool { return recordState(m) == budgetCancelIssued })
+		}
 	}
 }
 
