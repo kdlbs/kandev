@@ -125,6 +125,42 @@ func TestCardRefreshSetAcceptsCompiledLiveSavedCard(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestCardRefreshSetDropsRemovedCardSchedulesBeforeApplyingLimit(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("refresh-user", "refresh-workspace", false)
+	ids := []string{"scheduled-a", "scheduled-b", "scheduled-c", "scheduled-d"}
+	for _, id := range ids {
+		_, _, _ = publishCard(t, store, drafts, author, id, id, []byte("const note = useSaved('summary');"), 0)
+	}
+	for _, id := range ids[:3] {
+		_, err := store.SetRefresh(author, CardRefreshRequest{
+			ID: id, EveryMinutes: refreshInterval(30), Instruction: "Update it",
+		})
+		require.NoError(t, err)
+	}
+
+	state, err := store.State(author)
+	require.NoError(t, err)
+	removedCard, ok := cardByID(state, ids[0])
+	require.True(t, ok)
+	_, err = store.Remove(author, CardRemoveRequest{
+		RequestID: "remove-scheduled-card", ID: ids[0], BaseSelection: removedCard.Revision,
+	})
+	require.NoError(t, err)
+
+	_, err = store.SetRefresh(author, CardRefreshRequest{
+		ID: ids[3], EveryMinutes: refreshInterval(30), Instruction: "Update it",
+	})
+	require.NoError(t, err, "a removed card's stale schedule is reclaimed before the three-schedule limit")
+	file := readCardRefreshFile(t, store, author)
+	require.NotContains(t, file.Cards, ids[0])
+	require.Contains(t, file.Cards, ids[1])
+	require.Contains(t, file.Cards, ids[2])
+	require.Contains(t, file.Cards, ids[3])
+	require.Len(t, file.Cards, 3)
+}
+
 func TestCardRefreshTimezoneDefaultAndWriteOnlyWhenChanged(t *testing.T) {
 	store, _, author, id, _ := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
 	writes := 0
