@@ -36,8 +36,9 @@ Recorded in Task 01.
 
 ## Risks
 
-A test that takes a non-PostgreSQL path without skipping, through dynamic
-dispatch the analysis does not follow, would no longer run on PostgreSQL.
+A test that reaches PostgreSQL through dynamic dispatch or a variable name built
+at run time is not selected. The backstop catches it only when it skips without
+the database.
 
 ## Work orders
 

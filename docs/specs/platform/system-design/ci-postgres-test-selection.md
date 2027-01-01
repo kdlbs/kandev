@@ -22,6 +22,7 @@ The PostgreSQL 16 jobs keep their reviewed package list and select tests inside 
 `cmd/pgtestselect` type-checks those packages and `internal/testutil`.
 A test is selected when it refers, directly or through other declarations, to
 `KANDEV_TEST_POSTGRES_DSN`, or when its name contains `Postgres`.
+When a `TestMain` or `init` reaches the variable, every test in that package is selected.
 The `packages` cohort passes the selected names to `go test -run`.
 The repository cohorts partition the selected names of their package.
 

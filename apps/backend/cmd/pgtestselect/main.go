@@ -9,6 +9,7 @@ import (
 	"go/token"
 	"go/types"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -57,10 +58,16 @@ type graph struct {
 	users map[string][]string
 	seeds map[string]bool
 	tests map[string]string
+	// setup lists each package's TestMain and init declarations, which run
+	// before every test in it without being referenced by one.
+	setup map[string][]string
 }
 
 func newGraph() *graph {
-	return &graph{users: map[string][]string{}, seeds: map[string]bool{}, tests: map[string]string{}}
+	return &graph{
+		users: map[string][]string{}, seeds: map[string]bool{},
+		tests: map[string]string{}, setup: map[string][]string{},
+	}
 }
 
 // key identifies a declaration across the test and non-test variants of a package.
@@ -85,11 +92,8 @@ func (g *graph) add(pkg *packages.Package) {
 
 func (g *graph) visit(pkg *packages.Package, decl ast.Decl, obj types.Object) {
 	from := key(pkg.Fset, obj)
-	if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && isTest(pkg, fn) {
-		g.tests[from] = strings.TrimSuffix(pkg.PkgPath, "_test") + " " + fn.Name.Name
-		if strings.Contains(fn.Name.Name, "Postgres") {
-			g.seeds[from] = true
-		}
+	if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil {
+		g.classify(pkg, fn, from)
 	}
 	ast.Inspect(decl, func(node ast.Node) bool {
 		if expr, ok := node.(ast.Expr); ok && mentionsDSN(pkg, expr) {
@@ -102,6 +106,23 @@ func (g *graph) visit(pkg *packages.Package, decl ast.Decl, obj types.Object) {
 		}
 		return true
 	})
+}
+
+func (g *graph) classify(pkg *packages.Package, fn *ast.FuncDecl, from string) {
+	path := strings.TrimSuffix(pkg.PkgPath, "_test")
+	switch name := fn.Name.Name; {
+	case name == "init" || name == "TestMain":
+		g.setup[path] = append(g.setup[path], from)
+	case isTest(pkg, fn):
+		g.tests[from] = path + " " + name
+		if strings.Contains(name, "Postgres") {
+			g.seeds[from] = true
+		}
+	}
+}
+
+func (g *graph) setupReachesDSN(path string) bool {
+	return slices.ContainsFunc(g.setup[path], func(decl string) bool { return g.seeds[decl] })
 }
 
 func mentionsDSN(pkg *packages.Package, expr ast.Expr) bool {
@@ -151,7 +172,8 @@ func (g *graph) selected() []string {
 	}
 	unique := map[string]bool{}
 	for decl, test := range g.tests {
-		if g.seeds[decl] {
+		path, _, _ := strings.Cut(test, " ")
+		if g.seeds[decl] || g.setupReachesDSN(path) {
 			unique[test] = true
 		}
 	}
