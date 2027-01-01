@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	ws "github.com/kandev/kandev/pkg/websocket"
@@ -124,6 +126,81 @@ func TestLaunchTurnChangeCheckoutsUseTaskEnvironmentManifest(t *testing.T) {
 		RepositorySubpath: "service", RepositorySubpathKnown: true,
 	}}, execution.TurnChangeCheckouts)
 	require.Equal(t, 1, provider.sessionCalls)
+}
+
+func TestRemoteRecoveryRestoresTurnChangeCheckouts(t *testing.T) {
+	const taskID = "task-remote-turn-checkouts"
+	const sessionID = "session-remote-turn-checkouts"
+	const environmentID = "environment-remote-turn-checkouts"
+	const executionID = "execution-remote-turn-checkouts"
+	const profileID = "profile-remote-turn-checkouts"
+
+	manifest := &WorkspaceInfo{
+		TaskID: taskID, SessionID: sessionID, TaskEnvironmentID: environmentID,
+		WorkspaceRepositories: []WorkspaceRepositorySpec{
+			{
+				TaskEnvironmentRepoID: "environment-repo-a", TaskRepositoryID: "task-repo-a",
+				RepositoryID: "repository-a", WorktreeID: "worktree-a", RepoName: "service-a",
+				RepositorySubpath: "service-a", RepositorySubpathKnown: true,
+			},
+			{
+				TaskEnvironmentRepoID: "environment-repo-b", TaskRepositoryID: "task-repo-b",
+				RepositoryID: "repository-b", WorktreeID: "worktree-b", RepoName: "service-b",
+				RepositorySubpath: "service-b", RepositorySubpathKnown: true,
+			},
+		},
+	}
+
+	for _, test := range []struct {
+		name string
+		info *WorkspaceInfo
+		want []TurnChangeCheckout
+	}{
+		{name: "matching multi-repository manifest", info: manifest, want: []TurnChangeCheckout{
+			{
+				ID: "environment-repo-a", EnvironmentRepoID: "environment-repo-a",
+				TaskRepositoryID: "task-repo-a", RepositoryID: "repository-a",
+				WorktreeID: "worktree-a", DisplayName: "service-a",
+				RepositorySubpath: "service-a", RepositorySubpathKnown: true,
+			},
+			{
+				ID: "environment-repo-b", EnvironmentRepoID: "environment-repo-b",
+				TaskRepositoryID: "task-repo-b", RepositoryID: "repository-b",
+				WorktreeID: "worktree-b", DisplayName: "service-b",
+				RepositorySubpath: "service-b", RepositorySubpathKnown: true,
+			},
+		}},
+		{name: "missing manifest"},
+		{name: "mismatched environment manifest", info: &WorkspaceInfo{
+			TaskID: taskID, SessionID: sessionID, TaskEnvironmentID: "different-environment",
+			WorkspaceRepositories: manifest.WorkspaceRepositories,
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			manager := newTestManager(t)
+			provider := &mockWorkspaceInfoProvider{infos: map[string]*WorkspaceInfo{sessionID: test.info}}
+			manager.SetWorkspaceInfoProvider(provider)
+
+			record := &models.ExecutorRunning{
+				TaskID: taskID, SessionID: sessionID, AgentExecutionID: executionID,
+				ExecutionProfileID: profileID, Runtime: agentruntime.RuntimeSSH,
+			}
+			snapshot := &RemoteRecoverySnapshot{
+				TaskID: taskID, SessionID: sessionID, AgentExecutionID: executionID,
+				Runtime: string(agentruntime.RuntimeSSH), TaskWorkspaceID: "workspace-remote-turn-checkouts",
+				TaskEnvironmentID: environmentID,
+			}
+			instance := &ExecutorInstance{
+				TaskID: taskID, SessionID: sessionID, RuntimeName: agentruntime.RuntimeSSH,
+				AgentProfileID: profileID, WorkspacePath: "/workspace/remote-turn-checkouts",
+			}
+
+			recovered, err := manager.prepareRemoteExecution(context.Background(), record, snapshot, instance, false)
+			require.NoError(t, err)
+			require.Equal(t, test.want, recovered.TurnChangeCheckouts)
+			require.Equal(t, 1, provider.sessionCalls)
+		})
+	}
 }
 
 func TestPromptAdmissionRefreshesTurnChangeCheckouts(t *testing.T) {

@@ -124,7 +124,7 @@ Task 11 tightens the existing desktop and phone browser tests for **Turn on**.
 
 - [x] [01: Role authority](task-01-role-authority.md)
 - [ ] [02: Prepared start actor](task-02-prepared-start-actor.md)
-- [ ] [03: Restart turn changes](task-03-restart-turn-changes.md)
+- [x] [03: Restart turn changes](task-03-restart-turn-changes.md)
 - [ ] [04: Clone source check](task-04-clone-source-check.md)
 - [ ] [05: First-start refresh](task-05-first-start-refresh.md)
 - [ ] [06: SSH branch identity](task-06-ssh-branch-identity.md)
