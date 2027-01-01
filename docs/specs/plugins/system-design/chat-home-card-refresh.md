@@ -55,12 +55,13 @@ end; here a late start also runs once, but failures stop after three.
 | `off` | boolean | true removes the schedule |
 
 Without `off`, exactly one of `everyMinutes` and `dailyAt`, plus `instruction`, are required. The
-call replaces any schedule and clears pause and failures. An interval below 30 minutes returns a
-clear error that 30 minutes is the shortest interval. It is refused for a card that is not live,
-whose compiled module does not name `useSaved`, or that would be the fourth schedule. For a daily
-schedule, an explicit `timezone` wins over the saved default timezone and the server timezone is the
-last fallback. The result is the card list, as other card tools return it, and names the timezone
-used for a daily schedule.
+call replaces any schedule and clears pause and failures, including `chat_gone`. An interval below
+30 minutes returns a clear error that 30 minutes is the shortest interval. It is refused for a card
+that is not live, whose compiled module does not name `useSaved`, or that would be the fourth
+schedule after schedules for removed cards are dropped. For a daily schedule, an explicit
+`timezone` wins over the saved default timezone and the server timezone is the last fallback. The
+result is the card list, as other card tools return it, and names the timezone used for a daily
+schedule.
 
 Tool description: "Update a Home card on a schedule (every N minutes, or daily). The card must show
 its content from useSaved. Task lists are already live and need no schedule. off:true stops it."
@@ -95,7 +96,9 @@ Instruction and chat ids are not sent to the browser.
 The existing `GET /api/plugins/chat-card/v1/state` accepts `timezone=<IANA name>`. It validates the
 value and stores it as the owner's latest default timezone only when it changes. `POST
 /api/plugins/chat-card/v1/refresh` takes `{workspaceId, id, action}`, action `pause`, `resume` or
-`stop`. Same viewer check as the other card mutations. Reply is the card state.
+`stop`. Same viewer check as the other card mutations. Reply is the card state. Resume is refused
+with a clear error for `chat_gone`; set the schedule again from a chat to clear that reason. Pause
+preserves `chat_gone` and `failures` reasons.
 
 ### The ticker
 
@@ -103,21 +106,26 @@ For each schedule, under the lock:
 
 1. Card id gone from the journal: delete the schedule. Card removed or with a pending change: skip.
 2. If `sentAt` is set, never send again for that marker. Check the stored chat and session. A
-   definite missing chat or access refusal pauses with `chat_gone`. Any other check error is logged
-   and retried on the next tick without changing the schedule. After 60 minutes, count `no_update`
+   deleted or archived chat, or owner access loss, pauses with `chat_gone`. If the workspace opens
+   Kanban or Office instead of Home, skip without changing the schedule; try again when Home cards
+   are visible. Any other check error is logged and retried on the next tick without changing the
+   schedule. After 60 minutes, count `no_update`
    and clear `sentAt` even if the chat is still busy. Before then, count `no_update` only when the
    chat is idle and at least 2 minutes have passed since sending; while `RUNNING` or `STARTING`, keep
    waiting.
 3. With no `sentAt`, paused or before `nextAt`: skip.
-4. Authorize the stored task and session and require the same owner and `requireSolo`. A definite
-   missing chat or access refusal pauses with `chat_gone`; any other check error is logged and
-   retried on the next tick without changing the schedule.
+4. Authorize the stored task and session and require the same owner and `requireSolo`. A deleted or
+   archived chat, or owner access loss, pauses with `chat_gone`; a workspace that hides Home cards
+   is skipped without changing the schedule. Any other check error is logged and retried on the
+   next tick without changing the schedule.
 5. Chat `RUNNING` or `STARTING`: skip, try next tick. Never queue behind the person.
 6. Set and persist `sentAt`, set `nextAt` from now, then send. Persisting the marker before sending
    prevents a restart from sending the same scheduled message twice.
 
 Then send outside the lock in an owned, cancellable goroutine, because a prompt can block while the
-agent writes through the same store. A send error counts a failure `send` and clears `sentAt`.
+agent writes through the same store. A send error counts a failure `send`, clears `sentAt`, and sets
+`nextAt` to the next try after that failure. A `no_update` failure also moves `nextAt` forward from
+the failure time.
 
 Any successful `change_home_card_data_kandev` on a scheduled card sets `updatedAt`, clears `sentAt`,
 `failures` and `error`. Browser edits do not. Three failures set `paused` with `failures`.
@@ -133,18 +141,20 @@ Write even if nothing changed. Do not create, change or remove cards or tasks.
 
 ## Layout
 
-Inside `PanelBody`, under a live card: a block with a top border, `pt-2`, `gap-2`, `text-xs
-text-muted-foreground`. One wrapping line: how often, last updated, next. A second line only for
-paused or failed. Then a wrapping row of `Button variant="ghost" size="sm"`: Pause or Resume, and
-Stop updates. With `useTouchTargets()` the buttons are `min-h-11`. Because it is in `PanelBody`,
-Home, the phone full view and the card page show it. The "Open larger" dialog does not. The phone
-Home row is unchanged.
+Inside `PanelBody`, under a live card: a block with a top border, `pt-2` and `text-xs
+text-muted-foreground`. The footer is one wrapping status line, with status parts separated by a
+middle dot. It can include an inline Resume button when the schedule is paused by the person or
+after failures. It does not show Resume for `chat_gone`. The card's "..." menu holds Pause updates,
+Resume updates and Stop updates; for `chat_gone` it offers Stop updates. Menu actions use the touch
+target size on phones. Because the footer is in `PanelBody`, Home, the phone full view and the card
+page show it. The "Open larger" dialog does not. The phone Home row is unchanged.
 
-Text: "Updates every {{count}} min", "Updates daily at {{time}}", "Last updated {{time}}",
-"Not updated yet", "Next {{time}}", "Updating", "Paused", "Last update failed",
-"Paused after 3 failed updates", "The chat that updates this card is gone. Ask a chat to set it
-again.", "Pause", "Resume", "Stop updates". Daily and next times use the same `nextAt` formatted in
-the browser's zone.
+Status text: "Updates every {{count}} min", "Updates every {{count}} h", "Updates daily at
+{{time}}", "Updated {{time}}", "First update {{time}}", "Next try {{time}}", "Updating now",
+"Updates paused", "Last update failed", "Paused after 3 failed updates", and "The chat that
+updated this card is gone. Ask a chat to set it up again." Menu actions read "Pause updates",
+"Resume updates" and "Stop updates"; the inline action reads "Resume". Daily and next-try times use
+`nextAt` formatted in the browser's zone.
 
 ## Edge cases
 

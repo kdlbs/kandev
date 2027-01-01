@@ -155,11 +155,14 @@ func TestCardRefreshRunDueWaitsForIdleGraceAndTimesOutAtSixtyMinutes(t *testing.
 	runner.RunDue(context.Background(), sentAt.Add(time.Minute))
 	schedule := readCardRefreshFile(t, store, author).Cards[id]
 	require.NotNil(t, schedule.SentAt, "an idle chat still gets the full two-minute grace")
-	runner.RunDue(context.Background(), sentAt.Add(2*time.Minute))
+	failedAt := sentAt.Add(2 * time.Minute)
+	runner.RunDue(context.Background(), failedAt)
 	schedule = readCardRefreshFile(t, store, author).Cards[id]
 	require.Nil(t, schedule.SentAt)
 	require.Equal(t, 1, schedule.Failures)
 	require.Equal(t, cardRefreshErrorNoUpdate, schedule.Error)
+	require.Equal(t, failedAt.Add(30*time.Minute), schedule.NextAt,
+		"nextAt is the next actual attempt, not the already-missed scheduled slot")
 
 	// Busy chats cannot hold the marker past the hard maximum.
 	sentAt = start.Add(90 * time.Minute)
@@ -174,6 +177,7 @@ func TestCardRefreshRunDueWaitsForIdleGraceAndTimesOutAtSixtyMinutes(t *testing.
 	require.Nil(t, schedule.SentAt)
 	require.Equal(t, 1, schedule.Failures)
 	require.Equal(t, cardRefreshErrorNoUpdate, schedule.Error)
+	require.Equal(t, sentAt.Add(90*time.Minute), schedule.NextAt)
 }
 
 func TestCardRefreshRunDueDistinguishesTransientAndGoneChecks(t *testing.T) {
@@ -268,6 +272,8 @@ func TestCardRefreshSendFailureCountsAndPausesAfterThree(t *testing.T) {
 		require.Equal(t, attempt, schedule.Failures)
 		require.Equal(t, cardRefreshErrorSend, schedule.Error)
 		require.Nil(t, schedule.SentAt)
+		require.Equal(t, runAt.Add(30*time.Minute), schedule.NextAt,
+			"a failed send schedules the next try from the attempt time")
 	}
 	schedule := readCardRefreshFile(t, store, author).Cards[id]
 	require.True(t, schedule.Paused)

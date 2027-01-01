@@ -100,6 +100,7 @@ func (s *CardStore) SetRefresh(author Author, request CardRefreshRequest) (CardS
 	if err := s.requireSavedCard(record, request.ID); err != nil {
 		return CardState{}, err
 	}
+	pruneRemovedCardRefreshes(record, &file)
 	if _, exists := file.Cards[request.ID]; !exists && len(file.Cards) >= cardRefreshMaxSchedules {
 		return CardState{}, draftValidation("a workspace can have at most 3 scheduled cards")
 	}
@@ -110,6 +111,20 @@ func (s *CardStore) SetRefresh(author Author, request CardRefreshRequest) (CardS
 	applyRefreshFile(record, file)
 	s.notify()
 	return record.state(), nil
+}
+
+func pruneRemovedCardRefreshes(record *cardRecord, file *cardRefreshFile) {
+	for id := range file.Cards {
+		index := record.findEntryByID(id)
+		if index < 0 {
+			delete(file.Cards, id)
+			continue
+		}
+		entry := record.entries[index]
+		if entry.Current == nil || entry.Current.DraftID != id {
+			delete(file.Cards, id)
+		}
+	}
 }
 
 func (s *CardStore) stopRefresh(record *cardRecord, file cardRefreshFile, id string) (CardState, error) {
