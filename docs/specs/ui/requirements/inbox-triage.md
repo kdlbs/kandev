@@ -66,7 +66,8 @@ belongs to [platform](../../platform/requirements/runtime-control-rollout.md).
   every other action shall be in the row menu.
 - **AC-UI-INBOX-TRIAGE-001.7:** When there is nothing in Needs you and every
   source was read, the Inbox shall say so in one line and shall say when snoozed
-  items exist. It shall not say so while a source is unavailable.
+  items exist. It shall not say so while a source is unavailable or while pull
+  request status is unknown.
 
 ### REQ-UI-INBOX-TRIAGE-002: Every kind of waiting work
 
@@ -82,11 +83,13 @@ belongs to [platform](../../platform/requirements/runtime-control-rollout.md).
   with a visible blocking item shall not also appear as a failed task.
 - **AC-UI-INBOX-TRIAGE-002.3:** The Inbox count shall equal the number of rows in
   Needs you, before and after the Inbox is opened. Updates, snoozed items, and
-  history shall not be counted. A bounded or incomplete result shall be marked as
-  such.
+  history shall not be counted. A bounded result shall show a plus sign after its
+  count. The sidebar and tab counts shall carry no warning marker, and a count of
+  zero shall not be shown.
 - **AC-UI-INBOX-TRIAGE-002.4:** If one source cannot be read, then the Inbox shall
-  name that source, keep the other items usable, and mark the count incomplete.
-  Recovery of the source shall clear only its own notice.
+  name that source in its list and keep the other items usable. Recovery of the
+  source shall clear only its own notice. Pull request status that is unknown, or
+  older only because of the normal refresh interval, shall show no notice.
 - **AC-UI-INBOX-TRIAGE-002.5:** The operator shall be able to answer a permission
   request in its row with the choices the agent offered. If the request was
   already answered or ended, the row shall disappear without an error. If the

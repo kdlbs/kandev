@@ -145,6 +145,7 @@ func (s *Service) listConnectedInboxAttention(
 			page.Health = s.inboxHealthSnapshotContext(healthCtx, workspace, fingerprint)
 		}
 		page.Complete = page.Health.State == inboxHealthReady
+		s.settleInboxHealth(page, nil)
 		return page, nil
 	}
 	if s.inboxTaskReader == nil {
@@ -227,6 +228,7 @@ func (s *Service) projectInboxAttention(
 	indexes := make(map[string]int)
 	prCount := 0
 	var last *TaskPR
+	var observed []time.Time
 	for _, pr := range rows {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -235,6 +237,9 @@ func (s *Service) projectInboxAttention(
 		if !found || !inboxTaskEligible(task, pr, workspace, settings) {
 			last = pr
 			continue
+		}
+		if pr.IsDraft == nil || !*pr.IsDraft {
+			observed = append(observed, inboxStatusObservedAt(pr.InboxEvidence))
 		}
 		classified := classifyInboxPR(pr, inboxAutoMergeOption(options[pr.TaskID], pr), fingerprint, s.now())
 		if !classified.complete {
@@ -258,6 +263,7 @@ func (s *Service) projectInboxAttention(
 		last = pr
 	}
 	finished := finishInboxPage(page, last, boundary, workspace)
+	s.settleInboxHealth(finished, observed)
 	for i := range finished.Tasks {
 		if state, ok := hiddenStates[finished.Tasks[i].TaskID]; ok {
 			finished.Tasks[i].Hidden = &state
@@ -279,10 +285,37 @@ func finishInboxPage(page *InboxAttentionPage, last, boundary *TaskPR, workspace
 		}
 	}
 	page.Count = len(page.Tasks)
-	if !page.Complete && page.Health.State == inboxHealthReady {
+	return page
+}
+
+// settleInboxHealth reports unavailable status once refreshes stay overdue.
+// A single failed poll only makes the page incomplete. Authorization and rate
+// limit failures need no waiting period.
+func (s *Service) settleInboxHealth(page *InboxAttentionPage, observed []time.Time) {
+	overdue, unobserved := false, false
+	now := s.now()
+	for _, at := range observed {
+		if at.IsZero() {
+			unobserved = true
+			continue
+		}
+		// Evidence ages while Kandev is not running.
+		if at.Before(s.startedAt) {
+			at = s.startedAt
+		}
+		overdue = overdue || now.Sub(at) > inboxEvidenceFreshnessWindow
+	}
+	failed := page.Health.State == inboxHealthDegraded
+	transient := failed && page.Health.Category == PRDiscoveryHealthUnavailable && page.Health.RetryAt == nil
+	switch {
+	case overdue && page.Health.State == inboxHealthReady:
+		page.Complete = false
+		page.Health = InboxAttentionHealth{State: inboxHealthDegraded, Category: PRDiscoveryHealthUnavailable}
+	case transient && !overdue && !unobserved:
+		page.Health = InboxAttentionHealth{State: string(WorkflowAttentionUnknown)}
+	case !page.Complete && page.Health.State == inboxHealthReady:
 		page.Health.State = string(WorkflowAttentionUnknown)
 	}
-	return page
 }
 
 func inboxAttentionTaskRevision(prs []InboxAttentionPR) string {
@@ -678,7 +711,7 @@ func inboxHealthFromError(err error, at time.Time) InboxAttentionHealth {
 	if err == nil {
 		return health
 	}
-	health.State, health.Category = "degraded", ClassifyPRDiscoveryError(err)
+	health.State, health.Category = inboxHealthDegraded, ClassifyPRDiscoveryError(err)
 	status, _ := githubAuthErrorResponse(err)
 	if status == 401 || status == 403 {
 		health.State = inboxHealthAuthRequired

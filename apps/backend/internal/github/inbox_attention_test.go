@@ -120,7 +120,7 @@ func TestInboxAttentionStaleWorkflowNoneQualifiesManualMerge(t *testing.T) {
 	for _, aged := range []bool{false, true} {
 		pr := inboxTestPR(now)
 		if aged {
-			pr.WorkflowAttention.ObservedAt = now.Add(-2 * PRSyncFreshnessWindow)
+			pr.WorkflowAttention.ObservedAt = now.Add(-2 * inboxEvidenceFreshnessWindow)
 		} else {
 			pr.WorkflowAttention.Stale = true
 		}

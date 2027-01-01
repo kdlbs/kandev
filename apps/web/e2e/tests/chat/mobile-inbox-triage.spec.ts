@@ -24,7 +24,7 @@ test.describe("Inbox triage on mobile", () => {
 
     await testPage.goto("/");
     const sidebar = testPage.getByTestId("sidebar-needs-you-inbox");
-    const sidebarCount = sidebar.getByText("6 !", { exact: true });
+    const sidebarCount = sidebar.getByText("6", { exact: true });
     await expect(sidebarCount).toHaveCount(1, { timeout: 30_000 });
     const inboxResponsePromise = testPage.waitForResponse((response) => {
       const url = new URL(response.url());
@@ -48,10 +48,10 @@ test.describe("Inbox triage on mobile", () => {
     const list = testPage.getByTestId("inbox-item-list");
     const rows = list.locator("[data-kind]");
     await expect(rows).toHaveCount(6, { timeout: 30_000 });
-    await expect(testPage.getByTestId("inbox-tab-needs-you-badge")).toHaveText("6 !");
-    await expect(sidebarCount).toHaveText("6 !");
+    await expect(testPage.getByTestId("inbox-tab-needs-you-badge")).toHaveText("6");
+    await expect(sidebarCount).toHaveText("6");
     await expect(testPage.getByTestId("inbox-source-status")).toHaveCount(0);
-    await expect(testPage.getByTestId("pr-attention-status")).toBeVisible();
+    await expect(testPage.getByTestId("pr-attention-status")).toHaveCount(0);
     const prPage = await readInboxPRAttention(apiClient, seedData.workspaceId);
     expect(prPage).toMatchObject({ complete: false, health: { state: "unknown" } });
 
@@ -307,7 +307,7 @@ test.describe("Inbox triage on mobile", () => {
     await testPage.unrouteAll({ behavior: "ignoreErrors" });
   });
 
-  test("names an unavailable source and marks the count incomplete", async ({
+  test("names an unavailable source and does not claim an empty Inbox", async ({
     testPage,
     prCapture,
   }) => {
@@ -325,9 +325,10 @@ test.describe("Inbox triage on mobile", () => {
     await testPage.goto("/needs-you-inbox");
     const sourceNotice = testPage.getByTestId("inbox-source-status");
     await expect(sourceNotice).toContainText("Permissions could not be loaded");
-    await expect(testPage.getByTestId("inbox-tab-needs-you-badge")).toHaveText("!");
+    await expect(testPage.getByTestId("inbox-tab-needs-you-badge")).toHaveCount(0);
+    await expect(testPage.getByTestId("inbox-empty")).toHaveCount(0);
     await prCapture.screenshot("phone-incomplete-source", {
-      caption: "Phone Inbox names an unavailable source and marks its count incomplete",
+      caption: "Phone Inbox names an unavailable source",
     });
   });
 });

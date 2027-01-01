@@ -6,7 +6,7 @@ import type { WorkspaceSlice } from "../workspace/types";
 import type { InboxSlice } from "./types";
 import type { InboxItem } from "@/lib/types/inbox";
 import { createInboxSlice } from "./inbox-slice";
-import { selectInboxCount, selectInboxHasMore, selectInboxIncomplete } from "./selectors";
+import { selectInboxCount, selectInboxHasMore } from "./selectors";
 
 type TestStore = InboxSlice & WorkspaceSlice;
 
@@ -66,7 +66,6 @@ describe("Inbox slice", () => {
     const state = store.getState();
     expect(selectInboxCount(state)).toBe(2);
     expect(selectInboxHasMore(state)).toBe(true);
-    expect(selectInboxIncomplete(state)).toBe(true);
     expect(state.inbox.byWorkspaceId.w1.hiddenTotal).toBe(3);
     expect(state.inbox.byWorkspaceId.w1.nextWakeAt).toBe("2026-12-31T21:00:00Z");
   });

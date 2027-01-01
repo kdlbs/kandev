@@ -58,7 +58,10 @@ function applyPage(
   entry.complete = append ? entry.complete && page.complete : page.complete;
   entry.hasMore = page.has_more;
   entry.nextCursor = page.next_cursor;
-  if (!append || entry.health.state === "ready") entry.health = page.health;
+  const replaceable =
+    entry.health.state === "ready" ||
+    (entry.health.state === "unknown" && page.health.state !== "ready");
+  if (!append || replaceable) entry.health = page.health;
   entry.status = "ready";
   entry.hiddenTotal = page.hidden_total ?? 0;
   entry.nextWakeAt = page.next_wake_at ?? null;
@@ -218,6 +221,7 @@ function createVisibleReadActions(
         entry.hasMore = false;
         entry.nextCursor = undefined;
         entry.status = "error";
+        entry.health = { state: "degraded", category: "unavailable" };
       }),
   };
 }

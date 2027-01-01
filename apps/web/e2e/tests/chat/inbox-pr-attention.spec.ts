@@ -181,7 +181,7 @@ test("keeps question answering available through PR read failure and session hid
   );
   await notice.getByRole("button", { name: "Details" }).click();
   await expect(notice.getByRole("button", { name: "Retry" })).toBeVisible();
-  await expect(testPage.getByTestId("needs-you-inbox-empty")).toHaveCount(0);
+  await expect(testPage.getByTestId("inbox-empty")).toHaveCount(0);
   const question = testPage.getByTestId("needs-you-inbox-row").filter({ hasText: task.title });
   await question.getByTestId("needs-you-inbox-row-toggle").click();
   const overlay = question.getByTestId("clarification-overlay");

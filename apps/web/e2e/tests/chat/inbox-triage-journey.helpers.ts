@@ -254,10 +254,9 @@ export async function expectJourneyCount(
   page: Page,
   secondPage: Page,
   count: number,
-  incomplete = false,
   touch = false,
 ) {
-  const expectedText = `${count}${incomplete ? " !" : ""}`;
+  const expectedText = `${count}`;
   const badge = page.getByTestId("inbox-tab-needs-you-badge");
   const rows = page.getByTestId("inbox-item-list").locator("[data-kind]");
   const sidebar = page.getByTestId("sidebar-needs-you-inbox");
@@ -309,33 +308,33 @@ export async function runInboxTriageJourney(options: {
     await page.bringToFront();
     if (touch) {
       const { inboxLink } = await openPhoneInboxLink(page);
-      await expect(inboxLink).toContainText("6 !");
+      await expect(inboxLink).toContainText("6");
       await activateInboxControl(inboxLink, true);
     } else {
       await expect(
-        page.getByTestId("sidebar-needs-you-inbox").getByText("6 !", { exact: true }),
+        page.getByTestId("sidebar-needs-you-inbox").getByText("6", { exact: true }),
       ).toHaveCount(1, { timeout: 30_000 });
       await expect(
-        secondPage.getByTestId("sidebar-needs-you-inbox").getByText("6 !", { exact: true }),
+        secondPage.getByTestId("sidebar-needs-you-inbox").getByText("6", { exact: true }),
       ).toHaveCount(1, { timeout: 30_000 });
       await activateInboxControl(page.getByTestId("sidebar-needs-you-inbox"), false);
     }
     const list = page.getByTestId("inbox-item-list");
     await expect(list.locator("[data-kind]")).toHaveCount(6, { timeout: 30_000 });
-    await expectJourneyCount(page, secondPage, 6, true, touch);
+    await expectJourneyCount(page, secondPage, 6, touch);
     await prCapture.screenshot(
       touch ? "phone-inbox-triage-journey" : "desktop-inbox-triage-journey",
       { caption: `${touch ? "Phone" : "Desktop"} Inbox journey begins with all six source types` },
     );
 
     await answerActiveJourneyQuestion(page, apiClient, fixture, touch, list);
-    await expectJourneyCount(page, secondPage, 5, true, touch);
+    await expectJourneyCount(page, secondPage, 5, touch);
 
     await allowJourneyPermission(apiClient, fixture, touch, list);
-    await expectJourneyCount(page, secondPage, 4, true, touch);
+    await expectJourneyCount(page, secondPage, 4, touch);
 
     await askAgentAndResolveJourneyPR({ page, apiClient, seedData, fixture, touch, list });
-    await expectJourneyCount(page, secondPage, 3, false, touch);
+    await expectJourneyCount(page, secondPage, 3, touch);
 
     await resolveJourneyRecovery(apiClient, backend, {
       taskId: fixture.taskIds.recovery,
@@ -345,10 +344,10 @@ export async function runInboxTriageJourney(options: {
     await expect(
       list.locator('[data-kind="recovery"]').filter({ hasText: fixture.titles.recovery }),
     ).toHaveCount(0, { timeout: 30_000 });
-    await expectJourneyCount(page, secondPage, 2, false, touch);
+    await expectJourneyCount(page, secondPage, 2, touch);
 
     await answerStaleJourneyQuestion(page, apiClient, fixture, touch, list);
-    await expectJourneyCount(page, secondPage, 1, false, touch);
+    await expectJourneyCount(page, secondPage, 1, touch);
 
     const failedRow = list
       .locator('[data-kind="failed"]')
@@ -356,10 +355,10 @@ export async function runInboxTriageJourney(options: {
     await expect(failedRow).toHaveCount(1);
     await snoozeJourneyRow(page, failedRow, touch);
     await expect(failedRow).toHaveCount(0);
-    await expectJourneyCount(page, secondPage, 0, false, touch);
+    await expectJourneyCount(page, secondPage, 0, touch);
 
     await openJourneyUpdate(page, fixture, touch);
-    await expectJourneyCount(page, secondPage, 0, false, touch);
+    await expectJourneyCount(page, secondPage, 0, touch);
 
     await expireJourneySnooze(backend, fixture.taskIds.failed);
     await Promise.all([page.clock.fastForward(60_001), secondPage.clock.fastForward(60_001)]);
@@ -367,14 +366,14 @@ export async function runInboxTriageJourney(options: {
       .locator('[data-kind="failed"]')
       .filter({ hasText: fixture.titles.failed });
     await expect(returnedFailure).toHaveCount(1, { timeout: 30_000 });
-    await expectJourneyCount(page, secondPage, 1, false, touch);
+    await expectJourneyCount(page, secondPage, 1, touch);
     await expect(secondPage).toHaveURL(new RegExp(`/t/${fixture.taskIds.question}(?:$|\\?)`));
     expect(secondPageLoadCount).toBe(1);
 
     await activateInboxControl(returnedFailure.getByTestId("inbox-row-actions"), touch);
     await activateInboxControl(page.getByRole("menuitem", { name: "Dismiss", exact: true }), touch);
     await expect(returnedFailure).toHaveCount(0);
-    await expectJourneyCount(page, secondPage, 0, false, touch);
+    await expectJourneyCount(page, secondPage, 0, touch);
 
     await activateInboxControl(page.getByTestId("inbox-tab-history"), touch);
     const lateAnsweredHistory = page.locator(

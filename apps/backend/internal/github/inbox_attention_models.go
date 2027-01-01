@@ -13,6 +13,7 @@ const (
 	inboxReasonChangesRequested = "changes_requested"
 	inboxHealthReady            = "ready"
 	inboxHealthAuthRequired     = "auth_required"
+	inboxHealthDegraded         = "degraded"
 	inboxReasonChecksFailed     = QueueRemovalCauseChecksFailed
 	inboxReviewRequired         = "REVIEW_REQUIRED"
 	inboxMergeClean             = "clean"

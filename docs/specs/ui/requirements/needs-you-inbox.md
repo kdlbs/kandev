@@ -148,9 +148,10 @@ so that a blocked agent is never invisible and I can unblock it in place.
   that question row and update the shared Inbox count in the same state update.
   The count shall be absent only when no visible Needs you rows of any type
   remain, as AC-UI-INBOX-TRIAGE-002.3 defines.
-- **AC-UI-NEEDS-YOU-INBOX-001.14:** When the question source is bounded or
-  unavailable, the shared Inbox count shall be marked incomplete as
-  AC-UI-INBOX-TRIAGE-002.3 and AC-UI-INBOX-TRIAGE-002.4 define.
+- **AC-UI-NEEDS-YOU-INBOX-001.14:** When the question source is bounded, the
+  shared Inbox count shall show that bound as AC-UI-INBOX-TRIAGE-002.3 defines.
+  When it is unavailable, the list shall say so as AC-UI-INBOX-TRIAGE-002.4
+  defines.
 - **AC-UI-NEEDS-YOU-INBOX-001.34:** The shared Inbox count shall be present and
   correct before the operator has opened the Inbox in the current browser
   session, as AC-UI-INBOX-TRIAGE-002.3 defines. A fresh load of another
@@ -158,7 +159,7 @@ so that a blocked agent is never invisible and I can unblock it in place.
   elsewhere shall update its contribution without mounting the Inbox route.
 - **AC-UI-NEEDS-YOU-INBOX-001.40:** The question source shall return its bound,
   workspace-scoped, operator-filtered rows and whether more question rows exist.
-  The shared count and its incomplete marker shall be produced and applied with
+  The shared count and its bound shall be produced and applied with
   the full Needs you response as AC-UI-INBOX-TRIAGE-002.3 defines; no
   question-only count shall be applied to the sidebar.
 

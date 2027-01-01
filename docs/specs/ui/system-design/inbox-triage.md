@@ -109,8 +109,10 @@ and boot reads, and are returned by the same endpoint with `view=hidden`.
 
 The count is the number of Needs-you items plus visible pull request tasks. The
 page and the sidebar use one selector over the two store entries. Boot state
-carries the same bounded summary for each. `has_more` or an unavailable source
-marks the value as capped or incomplete, with the existing presentation.
+carries the same bounded summary for each. `has_more` adds a plus sign to the
+value. The value never carries a warning: notices for an unavailable source
+appear only in the list. Pull request health follows the
+[pull request attention design](../../integrations/system-design/inbox-pr-attention.md).
 
 ## Control flow
 
@@ -200,7 +202,7 @@ Inbox feature is on. The divider and dot settings alone control their display.
 
 | Failure | Result |
 | --- | --- |
-| One source fails | Named inline notice with retry; other items stay; count incomplete |
+| One source fails | Named inline notice with retry; other items stay; count unmarked |
 | Whole read fails | Notice with retry; rows of the other read stay usable, also in Snoozed |
 | Hide or restore fails | Row returns with an error |
 | Permission already answered | Row leaves after refresh |

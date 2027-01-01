@@ -276,7 +276,7 @@ describe("AppSidebarPrimaryNav — Needs-you Inbox nav entry", () => {
     expect(link.textContent).toContain("50+");
   });
 
-  it("shows ! when PR attention is incomplete and stays quiet when not_configured has no PRs", () => {
+  it("shows only the count when pull request status needs attention", () => {
     state.features.needsYouInbox = true;
     state.inbox.byWorkspaceId["ws-1"] = {
       lastAppliedOk: true,
@@ -299,14 +299,14 @@ describe("AppSidebarPrimaryNav — Needs-you Inbox nav entry", () => {
       complete: false,
       hasMore: false,
       status: "ready",
-      health: { state: "not_configured" },
+      health: { state: "auth_required" },
     };
     rerender(
       <TooltipProvider>
         <AppSidebarPrimaryNav collapsed={false} />
       </TooltipProvider>,
     );
-    expect(screen.getByRole("link", { name: "Inbox" }).textContent).toContain("2 !");
+    expect(screen.getByRole("link", { name: "Inbox" }).textContent).toBe("Inbox2");
   });
 });
 

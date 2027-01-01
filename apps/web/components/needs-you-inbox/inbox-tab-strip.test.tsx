@@ -13,13 +13,11 @@ function renderStrip(
     onSelectTab: (tab: InboxTab) => void;
     needsYouCount: number;
     needsYouHasMore: boolean;
-    needsYouIncomplete: boolean;
     updatesCount: number | undefined;
     updatesHasMore: boolean;
     updatesStatus: "idle" | "loading" | "ready" | "error";
     snoozedCount: number | undefined;
     snoozedTruncated: boolean;
-    snoozedIncomplete: boolean;
     historyCount: number;
     children?: ReactNode;
   }> = {},
@@ -30,7 +28,6 @@ function renderStrip(
       onSelectTab={vi.fn()}
       needsYouCount={0}
       needsYouHasMore={false}
-      needsYouIncomplete={false}
       updatesCount={undefined}
       updatesHasMore={false}
       updatesStatus="idle"
@@ -62,24 +59,9 @@ describe("InboxTabStrip", () => {
     expect(onSelectTab).toHaveBeenCalledWith("snoozed");
   });
 
-  it("renders capped and incomplete count labels", () => {
-    const { rerender } = renderStrip({ needsYouCount: 50, needsYouHasMore: true });
+  it("renders a capped needs-you count", () => {
+    renderStrip({ needsYouCount: 50, needsYouHasMore: true });
     expect(screen.getByTestId("inbox-tab-needs-you-badge").textContent).toBe("50+");
-    rerender(
-      <InboxTabStrip
-        selectedTab="needs-you"
-        onSelectTab={vi.fn()}
-        needsYouCount={50}
-        needsYouHasMore={true}
-        needsYouIncomplete={true}
-        snoozedCount={0}
-        snoozedTruncated={false}
-        snoozedIncomplete={true}
-        historyCount={0}
-      />,
-    );
-    expect(screen.getByTestId("inbox-tab-needs-you-badge").textContent).toBe("50 !");
-    expect(screen.getByTestId(snoozedBadgeTestId).textContent).toBe("!");
   });
 
   it("renders a snoozed badge only when its count is non-zero", () => {

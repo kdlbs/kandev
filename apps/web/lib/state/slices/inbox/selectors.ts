@@ -51,15 +51,6 @@ export function selectInboxLastAppliedOk(state: InboxSelectorState) {
   return selectInboxWorkspaceState(state).lastAppliedOk;
 }
 
-export function selectInboxIncomplete(state: InboxSelectorState) {
-  const inbox = selectInboxWorkspaceState(state);
-  return (
-    !inbox.lastAppliedOk ||
-    inbox.status === "error" ||
-    Object.values(inbox.sources).some((source) => source.status !== "ok")
-  );
-}
-
 export function selectInboxNextWakeAt(state: InboxSelectorState) {
   return selectInboxWorkspaceState(state).nextWakeAt;
 }

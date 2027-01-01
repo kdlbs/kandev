@@ -9,7 +9,7 @@ import { useAppStore } from "@/components/state-provider";
 import { usePathname, useRouter, useSearchParams } from "@/lib/routing/client-router";
 import {
   selectAttentionCount,
-  selectAttentionIncomplete,
+  hasPRAttentionProblem,
   selectAttentionTruncated,
   selectPRAttention,
 } from "@/lib/needs-you-inbox/attention-count";
@@ -184,11 +184,7 @@ function PRStatus({ workspaceId }: { workspaceId: string | null }) {
     ),
   );
   const retry = useAppStore((s) => s.requestPRAttentionRetry);
-  const showNotice =
-    pr.status === "error" ||
-    !pr.complete ||
-    (pr.health.state !== "ready" && pr.health.state !== "not_configured");
-  if (!workspaceId || !showNotice) return null;
+  if (!workspaceId || !hasPRAttentionProblem(pr)) return null;
   return (
     <PRAttentionStatusNotice
       entry={pr}
@@ -197,6 +193,28 @@ function PRStatus({ workspaceId }: { workspaceId: string | null }) {
       canManage={canManage}
       onRetry={retry}
     />
+  );
+}
+
+/** Never claims an empty Inbox while a source failed or its status is unknown. */
+function NeedsYouEmptyContent({
+  sourcesRead,
+  hasWorkspace,
+  snoozedCount,
+}: {
+  sourcesRead: boolean;
+  hasWorkspace: boolean;
+  snoozedCount: number;
+}) {
+  const { t } = useTranslation();
+  const pr = useAppStore(selectPRAttention);
+  if (!hasWorkspace) return <InboxEmptyState snoozedCount={snoozedCount} />;
+  if (!sourcesRead || hasPRAttentionProblem(pr)) return null;
+  if (pr.complete) return <InboxEmptyState snoozedCount={snoozedCount} />;
+  const firstRead = pr.status === "idle" || (pr.status === "loading" && pr.generation <= 1);
+  if (firstRead) return <InboxLoading />;
+  return (
+    <InboxMessage testId="inbox-status-unknown">{t("needsYouInbox:emptyUnknown")}</InboxMessage>
   );
 }
 
@@ -223,7 +241,6 @@ function NeedsYouTabContent({
 }) {
   const { t } = useTranslation();
   const activeWorkspace = useAppStore((state) => state.workspaces.activeId !== null);
-  const isIncomplete = useAppStore(selectAttentionIncomplete);
   const pr = useAppStore(selectPRAttention);
   const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
   const requestMore = useAppStore((state) => state.requestPRAttentionLoadMore);
@@ -246,7 +263,13 @@ function NeedsYouTabContent({
           <NeedsYouInboxErrorState onRetry={retry} />
         ))}
       {viewMode === "loading" && <InboxLoading />}
-      {viewMode === "empty" && !isIncomplete && <InboxEmptyState snoozedCount={snoozedCount} />}
+      {viewMode === "empty" && (
+        <NeedsYouEmptyContent
+          sourcesRead={Object.values(sources).every((source) => source.status === "ok")}
+          hasWorkspace={activeWorkspace}
+          snoozedCount={snoozedCount}
+        />
+      )}
       {count > 0 && (
         <InboxItemRows
           items={items}
@@ -455,15 +478,10 @@ export function NeedsYouInboxPageClient() {
   const historyController = useInboxHistoryController();
   const updatesController = useInboxUpdatesController();
   const attentionCount = useAppStore(selectAttentionCount);
-  const attentionIncomplete = useAppStore(selectAttentionIncomplete);
   const attentionTruncated = useAppStore(selectAttentionTruncated);
   const snoozedCount = taskHiddenCount + pr.hiddenTotal;
   const snoozedTruncated =
     Object.values(hiddenSources).some((source) => source.has_more) || pr.hiddenHasMore;
-  const snoozedIncomplete =
-    Object.values(hiddenSources).some((source) => source.status !== "ok") ||
-    pr.hiddenStatus === "error" ||
-    pr.status === "error";
   const prTaskIDs = new Set(pr.tasks.map((task) => task.task_id));
   const updateItems = (updatesController.page?.items ?? []).filter(
     (item) => !prTaskIDs.has(item.task_id),
@@ -483,10 +501,8 @@ export function NeedsYouInboxPageClient() {
           onSelectTab={selectTab}
           needsYouCount={attentionCount}
           needsYouHasMore={attentionTruncated}
-          needsYouIncomplete={attentionIncomplete}
           snoozedCount={snoozedCount}
           snoozedTruncated={snoozedTruncated}
-          snoozedIncomplete={snoozedIncomplete}
           historyCount={historyCount}
           updatesCount={updatesCount}
           updatesHasMore={updatesController.page?.has_more ?? false}

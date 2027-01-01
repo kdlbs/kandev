@@ -31,7 +31,7 @@ Inbox is off by default in production and enabled by default in development and
 E2E. An explicit saved or environment opt-in enables Inbox and its routes after
 history stays intact; see [runtime feature toggles](configuration.md#runtime-feature-toggles).
 
-Open **Inbox > Needs you** for one workspace list of active questions, permission requests, held recoveries, failed tasks, unanswered questions from older turns, and actionable GitHub pull requests. The list groups items under **Blocking an agent** and **Waiting on you**. A task with several actionable PRs contributes one PR row. The count matches the rows; a trailing **!** marks a count that may be incomplete.
+Open **Inbox > Needs you** for one workspace list of active questions, permission requests, held recoveries, failed tasks, unanswered questions from older turns, and actionable GitHub pull requests. The list groups items under **Blocking an agent** and **Waiting on you**. A task with several actionable PRs contributes one PR row. The count matches the rows; a trailing **+** means that more items exist. If a source cannot be read, **Needs you** names it.
 
 Answer a question or unanswered prompt, review a permission, and select **Ask agent to fix** when that action appears on a pull request row. Select **Open task** to continue in the task conversation. Use a row menu to snooze an item; snoozed items return when their timer ends. Questions and failed tasks can also be dismissed.
 

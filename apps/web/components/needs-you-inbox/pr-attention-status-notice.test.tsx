@@ -47,14 +47,14 @@ describe("PR status disclosure", () => {
     expect((screen.getByRole("button", { name: "Retry" }) as HTMLButtonElement).disabled).toBe(
       false,
     );
-    expect(screen.getByText("Status incomplete")).not.toBeNull();
+    expect(screen.getByText("GitHub status unavailable")).not.toBeNull();
     expect(screen.queryByText(/Retry after/)).toBeNull();
   });
   it("hides only explanation, returns focus, survives remount and isolates workspace", () => {
     const view = render(notice());
     fireEvent.click(screen.getByRole("button", { name: "Hide" }));
     expect(screen.getByRole("button", { name: "Details" })).toBe(document.activeElement);
-    expect(screen.getByText("Status incomplete")).not.toBeNull();
+    expect(screen.getByText("GitHub status unavailable")).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
     view.unmount();
     const next = render(notice());

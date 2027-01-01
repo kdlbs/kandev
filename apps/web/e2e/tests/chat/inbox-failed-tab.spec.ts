@@ -93,7 +93,7 @@ test.describe("Inbox Needs you workspace eligibility", () => {
       await testPage.getByTestId("sidebar-needs-you-inbox").click();
       await expect(testPage).toHaveURL(/\/needs-you-inbox$/);
       const badge = testPage.getByTestId("inbox-tab-needs-you-badge");
-      await expect(badge).not.toHaveText("1");
+      await expect(badge).toHaveCount(0);
       await expect(
         testPage.getByTestId("needs-you-inbox-row").filter({ hasText: title }),
       ).toHaveCount(0);
@@ -161,7 +161,7 @@ test.describe("Inbox Needs you workspace eligibility", () => {
       await testPage.getByTestId("sidebar-needs-you-inbox").click();
       await expect(testPage).toHaveURL(/\/needs-you-inbox$/);
       const badge = testPage.getByTestId("inbox-tab-needs-you-badge");
-      await expect(badge).not.toHaveText("1");
+      await expect(badge).toHaveCount(0);
       await expect(
         testPage.getByTestId("needs-you-inbox-row").filter({ hasText: title }),
       ).toHaveCount(0);

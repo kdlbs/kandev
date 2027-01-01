@@ -60,7 +60,7 @@ shared Needs you count.
   active workspace's failed tasks that are not hidden by the operator's current
   sidecar state and have no blocking item visible in the same Inbox read, subject
   to the bound in AC-UI-INBOX-FAILED-001.12. An unavailable blocking source shall
-  not suppress a failed row; the shared Inbox count shall be marked incomplete.
+  not suppress a failed row.
   Switching the active workspace shall replace the failed rows with those for
   that workspace.
 - **AC-UI-INBOX-FAILED-001.6:** A row shall be derived from the task's own terminal
@@ -134,7 +134,7 @@ shared Needs you count.
 - **AC-UI-INBOX-FAILED-001.16:** Failed tasks shall have no separate count; the
   shared Inbox count shall count each visible failed row once.
 - **AC-UI-INBOX-FAILED-001.17:** When more failed tasks exist than the failed
-  source returns, the shared Inbox count shall be marked incomplete as
+  source returns, the shared Inbox count shall show that bound as
   AC-UI-INBOX-TRIAGE-002.3 defines.
 
 **Row content**

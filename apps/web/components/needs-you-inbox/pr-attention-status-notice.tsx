@@ -83,9 +83,7 @@ function ScopedStatusNotice({
   const config = noticeClass === "not_configured" || noticeClass === "auth_required";
   const category =
     entry.status === "error" ? "unavailable" : (entry.health.category ?? "unavailable");
-  let message: string = category;
-  if (entry.status === "ready" && entry.health.state === "ready") message = "incomplete";
-  if (config) message = noticeClass;
+  const message = config ? noticeClass : category;
   const disabled = entry.status === "loading" || coolingDown;
   // Safari does not focus a clicked button, so keep the place for the keyboard.
   const toggle = (event: MouseEvent<HTMLButtonElement>) => {

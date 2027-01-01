@@ -182,6 +182,7 @@ type Service struct {
 	inboxHealth                 map[string]InboxAttentionHealth
 	inboxRefreshCursor          map[string]string
 	inboxMonitorCursor          string
+	startedAt                   time.Time
 	clockMu                     sync.RWMutex
 	clock                       func() time.Time
 	// cascadeTaskDeleter is the cascade-delete entry point used by the
@@ -327,6 +328,7 @@ func NewService(client Client, authMethod string, secrets SecretProvider, store 
 		stopCtx:                      stopCtx,
 		stopCancel:                   stopCancel,
 		clock:                        time.Now,
+		startedAt:                    time.Now(),
 	}
 	if store != nil {
 		service.resolver = NewCredentialResolver(store, secrets)

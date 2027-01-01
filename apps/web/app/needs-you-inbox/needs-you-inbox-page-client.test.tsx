@@ -253,9 +253,42 @@ describe("NeedsYouInboxPageClient loading and source states", () => {
       "Questions could not be loaded",
     );
     expect(screen.queryByTestId(INBOX_EMPTY)).toBeNull();
-    expect(screen.getByTestId("inbox-tab-needs-you-badge").textContent).toBe("!");
+    expect(screen.queryByTestId("inbox-tab-needs-you-badge")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(mocks.state.requestInboxRetry).toHaveBeenCalledOnce();
+  });
+});
+
+describe("NeedsYouInboxPageClient pull request status", () => {
+  const unknown = { complete: false, health: { state: "unknown" } } as const;
+
+  it("keeps an unknown status quiet but does not claim the Inbox is empty", () => {
+    setState({ pr: unknown });
+    render(<NeedsYouInboxPageClient />);
+
+    expect(screen.queryByTestId("pr-attention-status")).toBeNull();
+    expect(screen.queryByTestId(INBOX_EMPTY)).toBeNull();
+    expect(screen.getByTestId("inbox-status-unknown")).not.toBeNull();
+  });
+
+  it("shows loading until the first pull request read finishes", () => {
+    setState({ pr: { ...unknown, status: "loading", generation: 1 } });
+    render(<NeedsYouInboxPageClient />);
+
+    expect(screen.getByRole("status").textContent).toBe("Loading…");
+    expect(screen.queryByTestId("inbox-status-unknown")).toBeNull();
+  });
+
+  it("explains a real problem", () => {
+    setState({
+      pr: { complete: false, health: { state: "degraded", category: "rate_limited" } },
+    });
+    render(<NeedsYouInboxPageClient />);
+
+    expect(screen.getByTestId("pr-attention-status").textContent).toContain(
+      "GitHub is rate limited",
+    );
+    expect(screen.queryByTestId("inbox-status-unknown")).toBeNull();
   });
 });
 
