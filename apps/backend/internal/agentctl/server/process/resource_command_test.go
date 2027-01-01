@@ -49,3 +49,28 @@ func TestResourceCommandStaysReadable(t *testing.T) {
 		t.Errorf("command has %d bytes", len(got))
 	}
 }
+
+// @covers AC-PLATFORM-RESOURCES-004.3
+func TestResourceProgramAndArgumentsSplitArgv(t *testing.T) {
+	const secret = "hunter2"
+	for _, tc := range []struct {
+		name, program, arguments string
+		args                     []string
+	}{
+		{"spaces in a POSIX path", "Google Chrome", "--type=renderer", []string{"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "--type=renderer"}},
+		{"Windows path with spaces", "node.exe", "server.js", []string{`C:\Program Files\nodejs\node.exe`, "server.js"}},
+		{"home path in arguments", "node", "~/app/main.js", []string{"/home/alice/.local/bin/node", "/home/alice/app/main.js"}},
+		{"masked secret argument", "tool", "--password ***", []string{"/opt/bin/tool", "--password", secret}},
+		{"program without arguments", "sleep", "", []string{"sleep"}},
+		{"no argv", "", "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := resourceProgram(tc.args); got != tc.program {
+				t.Fatalf("program = %q, want %q", got, tc.program)
+			}
+			if got := resourceArguments(tc.args); got != tc.arguments {
+				t.Fatalf("arguments = %q, want %q", got, tc.arguments)
+			}
+		})
+	}
+}

@@ -52,6 +52,22 @@ describe("displayProcessCommand", () => {
     expect(show("edit /opt/project/~/file")).toEqual(["edit", "…/~/file"]);
   });
 
+  it("shortens backslash path arguments only when the path is Windows-style", () => {
+    expect(show("edit /a/b/c/build\\name")).toEqual(["edit", "…/c/build\\name"]);
+  });
+
+  it("uses the backend program and arguments when they are present", () => {
+    const command = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --type=renderer";
+    expect(
+      displayProcessCommand({
+        name: "MainThread",
+        command,
+        program: "Google Chrome",
+        arguments: "--type=renderer",
+      }),
+    ).toEqual({ program: "Google Chrome", args: "--type=renderer", full: command });
+  });
+
   it("keeps the command in full for the title and falls back to the process name", () => {
     const command = "/opt/x/bin/tool /a/b/c";
     expect(displayProcessCommand({ name: "tool", command }).full).toBe(command);

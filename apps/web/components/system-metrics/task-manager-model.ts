@@ -244,21 +244,29 @@ export type ProcessTreeRow = {
 
 type SubtreeUsage = { cpu: number; memory: number };
 
-/** Adds each process to itself and its ancestors once, even when parent links cycle. */
-function subtreeUsage(byPid: Map<number, SessionResourceProcess>) {
+/**
+ * Totals each process with its descendants in one pass over the children map.
+ * A parent cycle cannot recurse forever; a process reached again through the
+ * cycle is counted at its partial total. Live process tables have no cycles.
+ */
+function subtreeUsage(
+  byPid: Map<number, SessionResourceProcess>,
+  children: Map<number, SessionResourceProcess[]>,
+) {
   const usage = new Map<number, SubtreeUsage>();
-  for (const process of byPid.values()) {
-    const counted = new Set<number>();
-    let current: SessionResourceProcess | undefined = process;
-    while (current && !counted.has(current.pid)) {
-      counted.add(current.pid);
-      const total = usage.get(current.pid) ?? { cpu: 0, memory: 0 };
-      total.cpu += process.cpu_cores ?? 0;
-      total.memory += process.memory_bytes ?? 0;
-      usage.set(current.pid, total);
-      current = current.parent_pid ? byPid.get(current.parent_pid) : undefined;
+  const total = (process: SessionResourceProcess): SubtreeUsage => {
+    const known = usage.get(process.pid);
+    if (known) return known;
+    const sum = { cpu: process.cpu_cores ?? 0, memory: process.memory_bytes ?? 0 };
+    usage.set(process.pid, sum);
+    for (const child of children.get(process.pid) ?? []) {
+      const childTotal = total(child);
+      sum.cpu += childTotal.cpu;
+      sum.memory += childTotal.memory;
     }
-  }
+    return sum;
+  };
+  for (const process of byPid.values()) total(process);
   return usage;
 }
 
@@ -290,7 +298,7 @@ export function orderProcessTree(processes: SessionResourceProcess[]): ProcessTr
     list.push(process);
     children.set(parent, list);
   }
-  const compare = bySubtreeUsage(subtreeUsage(byPid));
+  const compare = bySubtreeUsage(subtreeUsage(byPid, children));
   roots.sort(compare);
   for (const list of children.values()) list.sort(compare);
   const result: ProcessTreeRow[] = [];
