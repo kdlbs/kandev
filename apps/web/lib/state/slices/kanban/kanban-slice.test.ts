@@ -68,17 +68,6 @@ describe("kanban slice active session selection", () => {
     expect(getStoredLastSession(TASK_ID)).toBe(PINNED_SESSION_ID);
   });
 
-  it("remembers an automatic replacement when the previous session was removed", () => {
-    window.sessionStorage.clear();
-    const store = makeStore();
-
-    store.getState().setActiveSession(TASK_ID, PINNED_SESSION_ID);
-    store.getState().setActiveSessionAuto(TASK_ID, AUTO_SESSION_ID, { remember: true });
-
-    expect(store.getState().tasks.activeSessionId).toBe(AUTO_SESSION_ID);
-    expect(getStoredLastSession(TASK_ID)).toBe(AUTO_SESSION_ID);
-  });
-
   it("selects without storing when the choice cannot be confirmed", () => {
     window.sessionStorage.clear();
     const store = makeStore();

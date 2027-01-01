@@ -129,9 +129,7 @@ function completePendingFollow(
     inheritFallbackReadiness(state, pending.previousSessionId, target);
   }
   clearPinnedSessionIfOverridden(store, target);
-  store.getState().setActiveSessionAuto(pending.taskId, target, {
-    remember: pending.source === "removed",
-  });
+  store.getState().setActiveSessionAuto(pending.taskId, target);
   return true;
 }
 

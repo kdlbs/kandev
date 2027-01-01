@@ -463,7 +463,7 @@ function createTaskActions(set: KanbanSliceSet, get: KanbanSliceGet): TaskAction
       });
       if (remember) setStoredLastSession(taskId, sessionId);
     },
-    setActiveSessionAuto: (taskId, sessionId, options) => {
+    setActiveSessionAuto: (taskId, sessionId) =>
       set((draft) => {
         if (draft.tasks.activeTaskId !== taskId) {
           draft.workflowSessionFocus = cancelWorkflowSessionFocus(draft.workflowSessionFocus);
@@ -472,9 +472,7 @@ function createTaskActions(set: KanbanSliceSet, get: KanbanSliceGet): TaskAction
         draft.tasks.activeTaskId = taskId;
         draft.tasks.activeSessionId = sessionId;
         draft.tasks.lastSessionByTaskId[taskId] = sessionId;
-      });
-      if (options?.remember) setStoredLastSession(taskId, sessionId);
-    },
+      }),
     beginTaskRemoval: (input) => {
       let token: string | null = null;
       set((draft) => {
