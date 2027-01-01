@@ -124,7 +124,7 @@ func (s *Service) storeWorkflowEarlyStopRecord(
 		}
 		previous, exists := models.LoadWorkflowEarlyStopRecord(current.Metadata)
 		if exists && previous.StepID == record.StepID && previous.EntryID == record.EntryID {
-			if previous.TurnID == record.TurnID && previous.Pending {
+			if previous.TurnID == record.TurnID {
 				return
 			}
 			record.Count = previous.Count

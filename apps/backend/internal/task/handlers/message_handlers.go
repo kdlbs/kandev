@@ -2174,7 +2174,10 @@ func (h *MessageHandlers) queuePromptIfRuntimeUnavailable(
 	// before the runtime-unavailable failure was even known; tag the queued
 	// entry so the drain path (executeQueuedMessageWithReservation) does not
 	// fire on_turn_start a second time on the replacement session.
-	queueMetadata := map[string]interface{}{orchestrator.MetaKeyTurnStartAlreadyProcessed: true}
+	queueMetadata := map[string]interface{}{
+		orchestrator.MetaKeyTurnStartAlreadyProcessed: true,
+		models.MessageMetaKeyDirectUserInput:          true,
+	}
 	if queueErr := h.queueComposerPrompt(
 		ctx, taskID, sessionID, content, model, planMode, attachments, queueMetadata, true, queueResume,
 	); queueErr != nil {
@@ -2215,6 +2218,7 @@ func (h *MessageHandlers) queuePromptIfAdmissionDeferred(
 		return false
 	}
 	queueMetadata := orchestrator.NewUserMessageMeta().
+		WithDirectUserInput(true).
 		WithPlanMode(planMode).
 		WithAttachments(attachments).
 		ToMap()

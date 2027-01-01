@@ -58,6 +58,7 @@ function step(overrides: Partial<WorkflowStep> = {}): WorkflowStep {
 }
 
 const DONE = step({ id: "done", name: "Done", position: 9 });
+const EARLY_STOP_OPTION = "continue-after-early-stop";
 
 /** Renders the panel with live state and returns the latest step. */
 function renderPanel(initial: Partial<WorkflowStep> = {}, others = [DONE], readOnly = false) {
@@ -163,7 +164,7 @@ describe("step settings", () => {
     );
     expect(offeredOptions()).toEqual([
       "plan-mode",
-      "continue-after-early-stop",
+      EARLY_STOP_OPTION,
       "continue-after-cancel",
       "block-manual-moves",
       "complete-task",
@@ -177,7 +178,24 @@ describe("step settings", () => {
       auto_advance_requires_signal: false,
       events: { on_turn_complete: [{ type: "move_to_next" }] },
     });
-    expect(offeredOptions()).not.toContain("continue-after-early-stop");
+    expect(offeredOptions()).not.toContain(EARLY_STOP_OPTION);
+    cleanup();
+
+    renderPanel({
+      auto_advance_requires_signal: true,
+      complete_task_on_enter: true,
+      events: { on_turn_complete: [{ type: "move_to_next" }] },
+    });
+    expect(offeredOptions()).not.toContain(EARLY_STOP_OPTION);
+    cleanup();
+
+    renderPanel({
+      auto_advance_requires_signal: true,
+      events: {
+        on_turn_complete: [{ type: "move_to_next", config: { requires_approval: true } }],
+      },
+    });
+    expect(offeredOptions()).not.toContain(EARLY_STOP_OPTION);
   });
 });
 
@@ -188,7 +206,7 @@ describe("changing step settings", () => {
       auto_advance_requires_signal: true,
       events: { on_turn_complete: [{ type: "move_to_next" }] },
     });
-    addOption("continue-after-early-stop");
+    addOption(EARLY_STOP_OPTION);
     expect(latest.step.early_stop).toEqual({ max_continues: 5, then: "user" });
     addOption("task-limit");
     expect(latest.step.wip_limit).toBe(1);

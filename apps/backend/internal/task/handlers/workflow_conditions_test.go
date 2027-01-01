@@ -42,9 +42,14 @@ func TestExternalWorkflowEarlyStopValidationAndResponse(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, &workflowmodels.EarlyStopPolicy{MaxContinues: 5, Then: workflowmodels.EarlyStopThenInitialAgent}, policy)
 	response := externalManagedWorkflowStep(&workflowmodels.WorkflowStep{ID: "implement", EarlyStop: policy})
-	require.NotNil(t, response.EarlyStop)
-	require.Equal(t, 5, response.EarlyStop.MaxContinues)
-	require.Equal(t, "initial_agent", string(response.EarlyStop.Then))
+	require.True(t, response.EarlyStop.IsSpecified())
+	require.False(t, response.EarlyStop.IsNull())
+	require.Equal(t, 5, response.EarlyStop.MustGet().MaxContinues)
+	require.Equal(t, "initial_agent", string(response.EarlyStop.MustGet().Then))
+
+	cleared := externalManagedWorkflowStep(&workflowmodels.WorkflowStep{ID: "implement"})
+	require.True(t, cleared.EarlyStop.IsSpecified())
+	require.True(t, cleared.EarlyStop.IsNull())
 
 	_, err = externalEarlyStop(json.RawMessage(`{"max_continues":21,"then":"user"}`))
 	require.ErrorContains(t, err, "early_stop.max_continues")

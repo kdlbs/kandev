@@ -140,8 +140,8 @@ func TestWorkflowEarlyStopIsWritableFromConfigurationTools(t *testing.T) {
 		if field.Key != "workflow_step.early_stop" {
 			continue
 		}
-		if !field.Writable || field.Support != SupportSupported || field.JSONType != "object" {
-			t.Fatalf("early_stop descriptor = %+v, want writable supported object", field)
+		if !field.Writable || field.Support != SupportSupported || field.JSONType != "object" || !field.Nullable {
+			t.Fatalf("early_stop descriptor = %+v, want writable nullable supported object", field)
 		}
 		return
 	}

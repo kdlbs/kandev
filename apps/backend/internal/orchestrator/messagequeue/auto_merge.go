@@ -133,6 +133,7 @@ func mergeAutoMetadata(target, source map[string]interface{}) (map[string]interf
 	merged = setAutoMetadataList(merged, MetadataEntityReferences, references)
 	merged = setAutoMetadataList(merged, MetadataContextFiles, contexts)
 	merged = setAutoMetadataList(merged, MetadataQueueAdmissionIDs, admissionIDs)
+	merged = mergeDirectUserInputMetadata(merged, source)
 	return retainAdmissionReason(merged, knownAdmissionReason(source)), true
 }
 

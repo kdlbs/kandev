@@ -70,6 +70,38 @@ func TestWorkflowConditions(t *testing.T) {
 	})
 }
 
+func TestUpdateStepClearsEarlyStopOnExplicitNull(t *testing.T) {
+	controller, writer, repo, _ := setupSelectionController(t, "edited")
+	step, err := repo.GetStep(context.Background(), "edited")
+	if err != nil {
+		t.Fatal(err)
+	}
+	step.AutoAdvanceRequiresSignal = true
+	step.Events.OnTurnComplete = []models.OnTurnCompleteAction{{Type: models.OnTurnCompleteMoveToNext}}
+	step.EarlyStop = &models.EarlyStopPolicy{MaxContinues: 3, Then: models.EarlyStopThenUser}
+	if err := writer.UpdateStep(context.Background(), step); err != nil {
+		t.Fatalf("seed early-stop policy: %v", err)
+	}
+
+	var reset UpdateStepRequest
+	if err := json.Unmarshal([]byte(`{"id":"edited","early_stop":null}`), &reset); err != nil {
+		t.Fatalf("decode explicit null: %v", err)
+	}
+	if !reset.EarlyStopSet || reset.EarlyStop != nil {
+		t.Fatalf("explicit null did not represent a policy clear: %+v", reset)
+	}
+	if _, err := controller.UpdateStep(context.Background(), reset); err != nil {
+		t.Fatalf("clear early-stop policy: %v", err)
+	}
+	step, err = repo.GetStep(context.Background(), "edited")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if step.EarlyStop != nil {
+		t.Fatalf("explicit null retained early-stop policy: %+v", step.EarlyStop)
+	}
+}
+
 func TestWorkflowEarlyStopUpdatePreservesAndClearsPolicy(t *testing.T) {
 	ctrl, writer, repo, _ := setupSelectionController(t, "edited")
 	step, err := repo.GetStep(context.Background(), "edited")

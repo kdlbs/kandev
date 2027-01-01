@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/oapi-codegen/nullable"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
@@ -655,25 +656,25 @@ type CreateWorkflowRequest struct {
 
 // CreateWorkflowStepRequest defines model for CreateWorkflowStepRequest.
 type CreateWorkflowStepRequest struct {
-	AgentProfileId              *string                             `json:"agent_profile_id,omitempty"`
-	AllowManualMove             *bool                               `json:"allow_manual_move,omitempty"`
-	AutoAdvanceRequiresSignal   *bool                               `json:"auto_advance_requires_signal,omitempty"`
-	CancelTriggersTurnComplete  *bool                               `json:"cancel_triggers_turn_complete,omitempty"`
-	Color                       string                              `json:"color"`
-	CompleteTaskOnEnter         *bool                               `json:"complete_task_on_enter,omitempty"`
-	DisableUnclassifiedFallback *bool                               `json:"disable_unclassified_fallback,omitempty"`
-	EarlyStop                   *WorkflowEarlyStopPolicy            `json:"early_stop"`
-	Events                      *WorkflowStepEvents                 `json:"events,omitempty"`
-	IsStartStep                 *bool                               `json:"is_start_step,omitempty"`
-	Name                        string                              `json:"name"`
-	ProfileSessionEndPolicy     *string                             `json:"profile_session_end_policy,omitempty"`
-	ProfileSessionStartPolicy   *string                             `json:"profile_session_start_policy,omitempty"`
-	Prompt                      *string                             `json:"prompt,omitempty"`
-	PullFromStepId              *string                             `json:"pull_from_step_id,omitempty"`
-	SessionTarget               *WorkflowSessionTarget              `json:"session_target,omitempty"`
-	ShowInCommandPanel          *bool                               `json:"show_in_command_panel,omitempty"`
-	StageType                   *CreateWorkflowStepRequestStageType `json:"stage_type,omitempty"`
-	WipLimit                    *int                                `json:"wip_limit,omitempty"`
+	AgentProfileId              *string                                    `json:"agent_profile_id,omitempty"`
+	AllowManualMove             *bool                                      `json:"allow_manual_move,omitempty"`
+	AutoAdvanceRequiresSignal   *bool                                      `json:"auto_advance_requires_signal,omitempty"`
+	CancelTriggersTurnComplete  *bool                                      `json:"cancel_triggers_turn_complete,omitempty"`
+	Color                       string                                     `json:"color"`
+	CompleteTaskOnEnter         *bool                                      `json:"complete_task_on_enter,omitempty"`
+	DisableUnclassifiedFallback *bool                                      `json:"disable_unclassified_fallback,omitempty"`
+	EarlyStop                   nullable.Nullable[WorkflowEarlyStopPolicy] `json:"early_stop,omitempty"`
+	Events                      *WorkflowStepEvents                        `json:"events,omitempty"`
+	IsStartStep                 *bool                                      `json:"is_start_step,omitempty"`
+	Name                        string                                     `json:"name"`
+	ProfileSessionEndPolicy     *string                                    `json:"profile_session_end_policy,omitempty"`
+	ProfileSessionStartPolicy   *string                                    `json:"profile_session_start_policy,omitempty"`
+	Prompt                      *string                                    `json:"prompt,omitempty"`
+	PullFromStepId              *string                                    `json:"pull_from_step_id,omitempty"`
+	SessionTarget               *WorkflowSessionTarget                     `json:"session_target,omitempty"`
+	ShowInCommandPanel          *bool                                      `json:"show_in_command_panel,omitempty"`
+	StageType                   *CreateWorkflowStepRequestStageType        `json:"stage_type,omitempty"`
+	WipLimit                    *int                                       `json:"wip_limit,omitempty"`
 }
 
 // CreateWorkflowStepRequestStageType defines model for CreateWorkflowStepRequest.StageType.
@@ -1305,27 +1306,27 @@ type UpdateWorkflowRequest struct {
 
 // UpdateWorkflowStepRequest defines model for UpdateWorkflowStepRequest.
 type UpdateWorkflowStepRequest struct {
-	AgentProfileId              *string                             `json:"agent_profile_id,omitempty"`
-	AllowManualMove             *bool                               `json:"allow_manual_move,omitempty"`
-	AutoAdvanceRequiresSignal   *bool                               `json:"auto_advance_requires_signal,omitempty"`
-	AutoArchiveAfterHours       *int                                `json:"auto_archive_after_hours,omitempty"`
-	CancelTriggersTurnComplete  *bool                               `json:"cancel_triggers_turn_complete,omitempty"`
-	Color                       *string                             `json:"color,omitempty"`
-	CompleteTaskOnEnter         *bool                               `json:"complete_task_on_enter,omitempty"`
-	DisableUnclassifiedFallback *bool                               `json:"disable_unclassified_fallback,omitempty"`
-	EarlyStop                   *WorkflowEarlyStopPolicy            `json:"early_stop"`
-	Events                      *WorkflowStepEvents                 `json:"events,omitempty"`
-	IsStartStep                 *bool                               `json:"is_start_step,omitempty"`
-	Name                        *string                             `json:"name,omitempty"`
-	Position                    *int                                `json:"position,omitempty"`
-	ProfileSessionEndPolicy     *string                             `json:"profile_session_end_policy,omitempty"`
-	ProfileSessionStartPolicy   *string                             `json:"profile_session_start_policy,omitempty"`
-	Prompt                      *string                             `json:"prompt,omitempty"`
-	PullFromStepId              *string                             `json:"pull_from_step_id,omitempty"`
-	SessionTarget               *WorkflowSessionTarget              `json:"session_target,omitempty"`
-	ShowInCommandPanel          *bool                               `json:"show_in_command_panel,omitempty"`
-	StageType                   *UpdateWorkflowStepRequestStageType `json:"stage_type,omitempty"`
-	WipLimit                    *int                                `json:"wip_limit,omitempty"`
+	AgentProfileId              *string                                    `json:"agent_profile_id,omitempty"`
+	AllowManualMove             *bool                                      `json:"allow_manual_move,omitempty"`
+	AutoAdvanceRequiresSignal   *bool                                      `json:"auto_advance_requires_signal,omitempty"`
+	AutoArchiveAfterHours       *int                                       `json:"auto_archive_after_hours,omitempty"`
+	CancelTriggersTurnComplete  *bool                                      `json:"cancel_triggers_turn_complete,omitempty"`
+	Color                       *string                                    `json:"color,omitempty"`
+	CompleteTaskOnEnter         *bool                                      `json:"complete_task_on_enter,omitempty"`
+	DisableUnclassifiedFallback *bool                                      `json:"disable_unclassified_fallback,omitempty"`
+	EarlyStop                   nullable.Nullable[WorkflowEarlyStopPolicy] `json:"early_stop,omitempty"`
+	Events                      *WorkflowStepEvents                        `json:"events,omitempty"`
+	IsStartStep                 *bool                                      `json:"is_start_step,omitempty"`
+	Name                        *string                                    `json:"name,omitempty"`
+	Position                    *int                                       `json:"position,omitempty"`
+	ProfileSessionEndPolicy     *string                                    `json:"profile_session_end_policy,omitempty"`
+	ProfileSessionStartPolicy   *string                                    `json:"profile_session_start_policy,omitempty"`
+	Prompt                      *string                                    `json:"prompt,omitempty"`
+	PullFromStepId              *string                                    `json:"pull_from_step_id,omitempty"`
+	SessionTarget               *WorkflowSessionTarget                     `json:"session_target,omitempty"`
+	ShowInCommandPanel          *bool                                      `json:"show_in_command_panel,omitempty"`
+	StageType                   *UpdateWorkflowStepRequestStageType        `json:"stage_type,omitempty"`
+	WipLimit                    *int                                       `json:"wip_limit,omitempty"`
 }
 
 // UpdateWorkflowStepRequestStageType defines model for UpdateWorkflowStepRequest.StageType.
@@ -1370,32 +1371,32 @@ type WorkflowSessionTargetKind string
 
 // WorkflowStep defines model for WorkflowStep.
 type WorkflowStep struct {
-	AgentProfileId              *string                  `json:"agent_profile_id,omitempty"`
-	AllowManualMove             bool                     `json:"allow_manual_move"`
-	AutoAdvanceRequiresSignal   bool                     `json:"auto_advance_requires_signal"`
-	AutoArchiveAfterHours       int                      `json:"auto_archive_after_hours"`
-	CancelTriggersTurnComplete  bool                     `json:"cancel_triggers_turn_complete"`
-	Color                       string                   `json:"color"`
-	CompleteTaskOnEnter         bool                     `json:"complete_task_on_enter"`
-	CreatedAt                   time.Time                `json:"created_at"`
-	DisableUnclassifiedFallback bool                     `json:"disable_unclassified_fallback"`
-	EarlyStop                   *WorkflowEarlyStopPolicy `json:"early_stop"`
-	Events                      map[string]any           `json:"events"`
-	Id                          string                   `json:"id"`
-	IsStartStep                 bool                     `json:"is_start_step"`
-	Name                        string                   `json:"name"`
-	OrderRevision               int64                    `json:"order_revision"`
-	Position                    int                      `json:"position"`
-	ProfileSessionEndPolicy     *string                  `json:"profile_session_end_policy,omitempty"`
-	ProfileSessionStartPolicy   *string                  `json:"profile_session_start_policy,omitempty"`
-	Prompt                      *string                  `json:"prompt,omitempty"`
-	PullFromStepId              *string                  `json:"pull_from_step_id,omitempty"`
-	SessionTarget               *WorkflowSessionTarget   `json:"session_target,omitempty"`
-	ShowInCommandPanel          bool                     `json:"show_in_command_panel"`
-	StageType                   *WorkflowStepStageType   `json:"stage_type,omitempty"`
-	UpdatedAt                   time.Time                `json:"updated_at"`
-	WipLimit                    *int                     `json:"wip_limit,omitempty"`
-	WorkflowId                  string                   `json:"workflow_id"`
+	AgentProfileId              *string                                    `json:"agent_profile_id,omitempty"`
+	AllowManualMove             bool                                       `json:"allow_manual_move"`
+	AutoAdvanceRequiresSignal   bool                                       `json:"auto_advance_requires_signal"`
+	AutoArchiveAfterHours       int                                        `json:"auto_archive_after_hours"`
+	CancelTriggersTurnComplete  bool                                       `json:"cancel_triggers_turn_complete"`
+	Color                       string                                     `json:"color"`
+	CompleteTaskOnEnter         bool                                       `json:"complete_task_on_enter"`
+	CreatedAt                   time.Time                                  `json:"created_at"`
+	DisableUnclassifiedFallback bool                                       `json:"disable_unclassified_fallback"`
+	EarlyStop                   nullable.Nullable[WorkflowEarlyStopPolicy] `json:"early_stop,omitempty"`
+	Events                      map[string]any                             `json:"events"`
+	Id                          string                                     `json:"id"`
+	IsStartStep                 bool                                       `json:"is_start_step"`
+	Name                        string                                     `json:"name"`
+	OrderRevision               int64                                      `json:"order_revision"`
+	Position                    int                                        `json:"position"`
+	ProfileSessionEndPolicy     *string                                    `json:"profile_session_end_policy,omitempty"`
+	ProfileSessionStartPolicy   *string                                    `json:"profile_session_start_policy,omitempty"`
+	Prompt                      *string                                    `json:"prompt,omitempty"`
+	PullFromStepId              *string                                    `json:"pull_from_step_id,omitempty"`
+	SessionTarget               *WorkflowSessionTarget                     `json:"session_target,omitempty"`
+	ShowInCommandPanel          bool                                       `json:"show_in_command_panel"`
+	StageType                   *WorkflowStepStageType                     `json:"stage_type,omitempty"`
+	UpdatedAt                   time.Time                                  `json:"updated_at"`
+	WipLimit                    *int                                       `json:"wip_limit,omitempty"`
+	WorkflowId                  string                                     `json:"workflow_id"`
 }
 
 // WorkflowStepStageType defines model for WorkflowStep.StageType.

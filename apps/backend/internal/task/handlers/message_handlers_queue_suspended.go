@@ -31,6 +31,7 @@ func (h *MessageHandlers) queueSuspendedPrompt(ctx context.Context, prompt suspe
 		return false
 	}
 	metadata := orchestrator.NewUserMessageMeta().
+		WithDirectUserInput(true).
 		WithPlanMode(prompt.planMode).
 		WithAttachments(prompt.attachments).
 		WithEntityReferences(prompt.references).

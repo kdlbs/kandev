@@ -7,7 +7,7 @@ import {
 } from "./workflow-pipeline-editor-helpers";
 import { agentRules } from "./workflow-step-agent-rules-shared";
 import { configureSessionAction } from "./workflow-session-config-shared";
-import { hasCompletionMove } from "./workflow-step-rules";
+import { canEnableEarlyStop, hasCompletionMove } from "./workflow-step-rules";
 
 export type StepOptionId =
   | "plan-mode"
@@ -120,8 +120,7 @@ const AGENT_OPTIONS: StepOption[] = [
     descriptionKey: "workflows:stepOptionContinueAfterEarlyStopDescription",
     value: (step) => step.early_stop ?? null,
     isSet: ({ step }) => step.early_stop != null,
-    isAvailable: ({ step }) =>
-      step.auto_advance_requires_signal === true && hasCompletionMove(step),
+    isAvailable: ({ step }) => canEnableEarlyStop(step),
     add: () => ({ early_stop: { max_continues: 5, then: "user" } }),
     remove: () => ({ early_stop: null }),
   },

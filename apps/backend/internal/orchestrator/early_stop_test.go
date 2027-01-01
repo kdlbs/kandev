@@ -1,7 +1,6 @@
 package orchestrator
 
 import (
-	"context"
 	"strconv"
 	"strings"
 	"testing"
@@ -112,6 +111,32 @@ func TestWorkflowEarlyStopQueuesOneContinuationWithoutMovingStep(t *testing.T) {
 	}
 	manager.mu.Unlock()
 	require.Equal(t, 1, continuations)
+}
+
+func TestWorkflowEarlyStopDoesNotRependClaimedTurn(t *testing.T) {
+	fixture := newEarlyStopFixture(t, "same-turn-after-claim", 2, wfmodels.EarlyStopThenUser)
+	require.False(t, fixture.endTurn(t))
+
+	fixture.service.evaluateWorkflowEarlyStop(fixture.ctx, fixture.taskID, fixture.session.ID)
+	stored, err := fixture.repo.GetTaskSession(fixture.ctx, fixture.session.ID)
+	require.NoError(t, err)
+	claimed, ok := models.LoadWorkflowEarlyStopRecord(stored.Metadata)
+	require.True(t, ok)
+	require.False(t, claimed.Pending)
+	require.Equal(t, 1, claimed.Count)
+
+	fixture.service.storeWorkflowEarlyStopRecord(fixture.ctx, fixture.taskID, fixture.session.ID,
+		models.WorkflowEarlyStopRecord{
+			StepID: claimed.StepID, EntryID: claimed.EntryID, TurnID: claimed.TurnID,
+			Pending: true, Count: claimed.Count,
+		})
+
+	stored, err = fixture.repo.GetTaskSession(fixture.ctx, fixture.session.ID)
+	require.NoError(t, err)
+	repeated, ok := models.LoadWorkflowEarlyStopRecord(stored.Metadata)
+	require.True(t, ok)
+	require.Equal(t, claimed, repeated,
+		"a repeated turn-complete event must not re-pend an already claimed stopped turn")
 }
 
 func TestWorkflowEarlyStopDrainDoesNotBlockTurnCompletionGuard(t *testing.T) {
@@ -543,14 +568,17 @@ func TestWorkflowEarlyStopDirectUserMessageQueuedForLaterResetsCount(t *testing.
 		messagequeue.QueuedByUser, false, nil, metadata,
 	)
 	require.NoError(t, err)
-	message := &models.Message{
-		ID: queued.ID, TaskID: fixture.taskID,
-		TaskSessionID: fixture.session.ID, TurnID: fixture.effect.TurnID, AuthorType: models.MessageAuthorUser,
-		Type: models.MessageTypeMessage, Content: "Please pause and wait.",
-		Metadata:  metadata,
-		CreatedAt: time.Now().UTC().Add(time.Second), UpdatedAt: time.Now().UTC().Add(time.Second),
+	fixture.service.messageCreator = &repositoryBackedMessageCreator{
+		mockMessageCreator: &mockMessageCreator{}, repo: fixture.repo,
 	}
-	require.NoError(t, fixture.repo.CreateMessage(context.Background(), message))
+	require.NoError(t, fixture.service.recordQueuedUserMessage(fixture.ctx, queued, nil))
+	messages, err := fixture.repo.ListMessages(fixture.ctx, fixture.session.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, messages)
+	message := messages[len(messages)-1]
+	require.Equal(t, models.MessageAuthorUser, message.AuthorType)
+	require.Equal(t, true, message.Metadata[models.MessageMetaKeyDirectUserInput],
+		"dispatch must copy the queue's direct-user marker into the transcript")
 	require.NoError(t, fixture.service.handleAgentSubscriptionMessageAdded(fixture.ctx,
 		bus.NewEvent(events.MessageAdded, "test", map[string]interface{}{
 			"task_id": fixture.taskID, "session_id": fixture.session.ID,
@@ -580,30 +608,44 @@ func TestWorkflowEarlyStopDirectUserMessageQueuedForLaterResetsCount(t *testing.
 func TestWorkflowEarlyStopAutomatedUserMessagesDoNotResetCount(t *testing.T) {
 	fixture := newEarlyStopFixture(t, "automated-message", 3, wfmodels.EarlyStopThenUser)
 	require.False(t, fixture.endTurn(t))
-	completedAt := time.Now().UTC()
+	_, completedAt, found, err := fixture.service.workflowEarlyStopTurnInterval(fixture.ctx, fixture.effect.TurnID)
+	require.NoError(t, err)
+	require.True(t, found)
 	record := models.WorkflowEarlyStopRecord{
 		StepID: missingSignalStep, EntryID: fixture.requireStep(t, missingSignalStep),
 		TurnID: fixture.effect.TurnID, Count: 2,
 	}
 	require.NoError(t, fixture.repo.SetSessionMetadataKey(fixture.ctx, fixture.session.ID,
 		models.SessionMetaKeyWorkflowEarlyStop, record))
-	for index, metadata := range []map[string]interface{}{
-		{workflowEarlyStopPromptMetadataKey: map[string]interface{}{"kind": workflowEarlyStopPromptContinue}},
-		{"agent_subscription_wake": true},
-		{"auto_start": true},
+	fixture.service.messageCreator = &repositoryBackedMessageCreator{
+		mockMessageCreator: &mockMessageCreator{}, repo: fixture.repo,
+	}
+	for _, test := range []struct {
+		queuedBy string
+		metadata map[string]interface{}
+	}{
+		{messagequeue.QueuedByWorkflow, map[string]interface{}{
+			workflowEarlyStopPromptMetadataKey: map[string]interface{}{"kind": workflowEarlyStopPromptContinue},
+		}},
+		{messagequeue.QueuedByServer, map[string]interface{}{"agent_subscription_wake": true}},
+		{messagequeue.QueuedByAgent, map[string]interface{}{"auto_start": true}},
 	} {
-		messageAt := completedAt.Add(time.Duration(index+1) * time.Second)
-		message := &models.Message{
-			ID: "automated-user-message-" + strconv.Itoa(index), TaskID: fixture.taskID,
-			TaskSessionID: fixture.session.ID, TurnID: fixture.effect.TurnID,
-			AuthorType: models.MessageAuthorUser, Type: models.MessageTypeMessage, Metadata: metadata,
-			CreatedAt: messageAt, UpdatedAt: messageAt,
-		}
-		require.NoError(t, fixture.repo.CreateMessage(fixture.ctx, message))
+		queued, queueErr := fixture.service.messageQueue.QueueMessageWithMetadata(
+			fixture.ctx, fixture.session.ID, fixture.taskID, "automated prompt", "",
+			test.queuedBy, false, nil, test.metadata,
+		)
+		require.NoError(t, queueErr)
+		require.NoError(t, fixture.service.recordQueuedUserMessage(fixture.ctx, queued, nil))
+		messages, listErr := fixture.repo.ListMessages(fixture.ctx, fixture.session.ID)
+		require.NoError(t, listErr)
+		require.NotEmpty(t, messages)
+		message := messages[len(messages)-1]
+		require.False(t, models.IsDirectUserInputMessage(message.AuthorType, message.Metadata),
+			"automated queue dispatch must not acquire the direct-user marker")
 		require.NoError(t, fixture.service.handleAgentSubscriptionMessageAdded(fixture.ctx,
 			bus.NewEvent(events.MessageAdded, "test", map[string]interface{}{
 				"task_id": fixture.taskID, "session_id": fixture.session.ID,
-				"author_type": string(models.MessageAuthorUser), "metadata": metadata,
+				"author_type": string(models.MessageAuthorUser), "metadata": message.Metadata,
 			})))
 	}
 

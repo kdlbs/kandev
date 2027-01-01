@@ -750,7 +750,8 @@ func (s *Service) StartCreatedSession(
 ) (*executor.TaskExecution, error) {
 	return s.startCreatedSession(
 		ctx, taskID, sessionID, agentProfileID, prompt,
-		skipMessageRecord, planMode, autoStart, attachments, references, "", startCreatedSessionOptions{},
+		skipMessageRecord, planMode, autoStart, attachments, references, "",
+		startCreatedSessionOptions{directUserInput: !autoStart},
 	)
 }
 
@@ -770,7 +771,10 @@ func (s *Service) StartCreatedSessionWithPromptContext(
 	return s.startCreatedSession(
 		ctx, taskID, sessionID, agentProfileID, prompt,
 		skipMessageRecord, planMode, autoStart, attachments, references, promptReferenceContext,
-		startCreatedSessionOptions{promptReferencesPrepared: promptReferencesPrepared},
+		startCreatedSessionOptions{
+			promptReferencesPrepared: promptReferencesPrepared,
+			directUserInput:          !autoStart,
+		},
 	)
 }
 
@@ -795,6 +799,7 @@ func (s *Service) StartCreatedSessionWithPromptContextAndCanvasGuidance(
 			canvasGuidanceResolved:   canvasGuidanceResolved,
 			includeCanvasGuidance:    includeCanvasGuidance,
 			promptReferencesPrepared: promptReferencesPrepared,
+			directUserInput:          !autoStart,
 		},
 	)
 }
@@ -820,6 +825,7 @@ func (s *Service) StartCreatedSessionWithPromptContextAndCanvasGuidancePreservin
 			includeCanvasGuidance:    includeCanvasGuidance,
 			promptReferencesPrepared: promptReferencesPrepared,
 			preserveDirectPrompt:     true,
+			directUserInput:          !autoStart,
 		},
 	)
 }
@@ -840,6 +846,7 @@ func (s *Service) StartCreatedSessionWithDeliverySubmission(
 			includeCanvasGuidance:    start.IncludeCanvasGuidance,
 			promptReferencesPrepared: start.PromptReferencesPrepared,
 			preserveDirectPrompt:     start.PreserveDirectPrompt,
+			directUserInput:          !start.AutoStart,
 			deliverySubmissionID:     start.DeliverySubmissionID,
 			deliveryMessageID:        start.DeliverySubmissionID,
 		},
@@ -893,6 +900,7 @@ func (s *Service) startCreatedSessionWithComposedPromptAndLifecycleOwnership(
 type startCreatedSessionOptions struct {
 	adHoc                          bool
 	lifecycleLockHeld              bool
+	directUserInput                bool
 	onQuickChatStartAttemptClaimed func(string)
 	refuseIfAgentRunning           bool
 	requiredSessionState           *models.TaskSessionState
@@ -1330,7 +1338,8 @@ func (s *Service) startCreatedSession(
 	// Record the initial user message and set plan mode metadata after launch.
 	// Note: we do NOT set session state here — the executor sets it to STARTING,
 	// and event handlers (handleAgentReady) transition it to WAITING_FOR_INPUT.
-	s.postLaunchCreated(ctx, taskID, sessionID, effectivePrompt, skipMessageRecord, planModeActive, autoStart, attachments)
+	s.postLaunchCreated(ctx, taskID, sessionID, effectivePrompt, skipMessageRecord, planModeActive, autoStart,
+		options.directUserInput && origin == launchOriginManual && !autoStart, attachments)
 
 	// The agent is running, so the reservation becomes a consumption.
 	launchClaim.consume(ctx)
@@ -1756,9 +1765,14 @@ func (s *Service) promoteSessionIfTaskHasNoPrimary(ctx context.Context, taskID s
 // (preserved through to recordInitialMessage's auto_start metadata tag); the
 // flag is only consumed when skipMessage is false (callers that store their
 // own message control its metadata directly).
-func (s *Service) postLaunchCreated(ctx context.Context, taskID, sessionID, prompt string, skipMessage, planModeActive, autoStart bool, attachments []v1.MessageAttachment) {
+func (s *Service) postLaunchCreated(
+	ctx context.Context,
+	taskID, sessionID, prompt string,
+	skipMessage, planModeActive, autoStart, directUserInput bool,
+	attachments []v1.MessageAttachment,
+) {
 	if !skipMessage {
-		s.recordInitialMessage(ctx, taskID, sessionID, prompt, planModeActive, autoStart, attachments)
+		s.recordInitialMessage(ctx, taskID, sessionID, prompt, planModeActive, autoStart, directUserInput, attachments)
 	}
 
 	if planModeActive {
@@ -2624,7 +2638,8 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	}
 
 	s.markWorkspaceGroupMaterialized(ctx, taskID)
-	s.postLaunchStart(ctx, taskID, execution, effectivePrompt, planModeActive || configMode, planModeActive, autoStart, attachments)
+	s.postLaunchStart(ctx, taskID, execution, effectivePrompt, planModeActive || configMode, planModeActive,
+		autoStart, origin == launchOriginManual && !autoStart && !opts.AgentRequested && opts.SpawnOrigin == nil, attachments)
 	execution.TurnID = initialTurnID
 	s.clearTaskLaunchErrorIfStamp(ctx, taskID, launchErrorStamp)
 
@@ -3401,9 +3416,16 @@ func (s *Service) resolveEffectiveAgentProfile(ctx context.Context, taskID, work
 }
 
 // postLaunchStart records the initial message and sets plan mode after a successful launch.
-func (s *Service) postLaunchStart(ctx context.Context, taskID string, execution *executor.TaskExecution, prompt string, recordPlanMode, setPlanMode, autoStart bool, attachments []v1.MessageAttachment) {
+func (s *Service) postLaunchStart(
+	ctx context.Context,
+	taskID string,
+	execution *executor.TaskExecution,
+	prompt string,
+	recordPlanMode, setPlanMode, autoStart, directUserInput bool,
+	attachments []v1.MessageAttachment,
+) {
 	if execution.SessionID != "" {
-		s.recordInitialMessage(ctx, taskID, execution.SessionID, prompt, recordPlanMode, autoStart, attachments)
+		s.recordInitialMessage(ctx, taskID, execution.SessionID, prompt, recordPlanMode, autoStart, directUserInput, attachments)
 
 		if setPlanMode {
 			session, err := s.repo.GetTaskSession(ctx, execution.SessionID)
@@ -3614,7 +3636,7 @@ func (s *Service) backfillInitialUserMessageIfMissing(ctx context.Context, taskI
 	if len(msgs) > 0 {
 		return
 	}
-	s.recordInitialMessage(ctx, taskID, sessionID, prompt, false, false, nil)
+	s.recordInitialMessage(ctx, taskID, sessionID, prompt, false, false, false, nil)
 }
 
 // initialSubmissionUserMessageID keeps the first conversation row idempotent
@@ -3630,20 +3652,27 @@ func initialSubmissionUserMessageID(taskID, sessionID string) string {
 // autoStart marks the message as having been created by an automated trigger
 // (workflow auto-start, PR/issue watch, Jira/Linear integration) so cleanup
 // logic can distinguish "agent ran on its own" from "user actually engaged".
-func (s *Service) recordInitialMessage(ctx context.Context, taskID, sessionID, prompt string, planModeActive, autoStart bool, attachments []v1.MessageAttachment) {
+func (s *Service) recordInitialMessage(
+	ctx context.Context,
+	taskID, sessionID, prompt string,
+	planModeActive, autoStart, directUserInput bool,
+	attachments []v1.MessageAttachment,
+) {
 	s.recordInitialMessageForTurn(
-		ctx, taskID, sessionID, s.getActiveTurnID(sessionID), prompt, planModeActive, autoStart, attachments,
+		ctx, taskID, sessionID, s.getActiveTurnID(sessionID), prompt,
+		planModeActive, autoStart, directUserInput, attachments,
 	)
 }
 
 func (s *Service) recordInitialMessageForTurn(
 	ctx context.Context,
 	taskID, sessionID, turnID, prompt string,
-	planModeActive, autoStart bool,
+	planModeActive, autoStart, directUserInput bool,
 	attachments []v1.MessageAttachment,
 ) {
 	if s.messageCreator != nil && (prompt != "" || len(attachments) > 0) {
-		meta := NewUserMessageMeta().WithPlanMode(planModeActive).WithAutoStart(autoStart).WithAttachments(attachments)
+		meta := NewUserMessageMeta().WithPlanMode(planModeActive).WithAutoStart(autoStart).
+			WithDirectUserInput(directUserInput).WithAttachments(attachments)
 		if err := s.messageCreator.CreateUserMessageIdempotent(
 			ctx, initialSubmissionUserMessageID(taskID, sessionID), taskID, prompt,
 			sessionID, turnID, meta.ToMap(),

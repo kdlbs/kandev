@@ -52,6 +52,9 @@ reach them. One helper records the stop there, before the session changes to wai
 
 `task_sessions.metadata.early_stop` holds `step_id`, `entry_id`, `turn_id`, `pending`,
 `count` and `asked_initial`. A new step entry replaces the record.
+Recording is idempotent by `(step_id, entry_id, turn_id)`: once a stopped turn has
+been claimed, another completion event for that same turn must not make it pending
+again.
 
 `onAgentSubscriptionSignal` already runs for every state, queue, question, permission
 and activity change. It also calls `evaluateEarlyStop(taskID)`, which loads the step
@@ -82,11 +85,13 @@ step, entry or latest turn changed, or when marked direct user input arrived.
 
 ## Limit and recipient
 
-Only a message accepted from the user's composer is direct user input. The message
-handler persists `direct_user_input: true` on those rows, including rows queued for
-capacity or later dispatch. Both the message-added handler and `HasDirectUserMessageAfter`
-use this positive marker. Missing markers and other user-authored rows from workflow
-continuations, subscription wakes, step auto-starts, CI/PR automation and peer messages
+Any message a person sends to the session is direct user input, whether it arrives
+through the composer, queue add, queue append, or a queue held for capacity or provider
+availability. Those paths persist `direct_user_input: true`; queue appends and merges
+preserve it, and dispatch copies it to the transcript row. Automated queue entries,
+workflow continuations, subscription wakes, step auto-starts, CI/PR automation and peer
+messages never receive the marker. Both the message-added handler and
+`HasDirectUserMessageAfter` use this positive marker. User-authored rows without it
 leave `count` unchanged. Direct user input resets `count` to zero and clears
 `asked_initial`, and makes any still-queued continuation stale.
 

@@ -783,6 +783,8 @@ func TestInitialCreatePrompt_QueuesAfterTurnStartAdmission(t *testing.T) {
 	status := svc.messageQueue.GetStatus(ctx, "session-create-queued")
 	require.Len(t, status.Entries, 1)
 	require.True(t, turnStartAlreadyProcessed(status.Entries[0].Metadata))
+	require.True(t, models.IsDirectUserInputMessage(models.MessageAuthorUser, status.Entries[0].Metadata),
+		"a queued initial prompt from the user must retain its direct-input marker")
 	updatedTask, err := repo.GetTask(ctx, "task-create-queued")
 	require.NoError(t, err)
 	require.Equal(t, "step-spec", updatedTask.WorkflowStepID)

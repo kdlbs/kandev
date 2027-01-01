@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/oapi-codegen/nullable"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/auth/authn"
@@ -720,14 +721,14 @@ func externalManagedWorkflowStep(step *workflowmodels.WorkflowStep) apiv1.Workfl
 	}
 }
 
-func externalManagedEarlyStop(policy *workflowmodels.EarlyStopPolicy) *apiv1.WorkflowEarlyStopPolicy {
+func externalManagedEarlyStop(policy *workflowmodels.EarlyStopPolicy) nullable.Nullable[apiv1.WorkflowEarlyStopPolicy] {
 	if policy == nil {
-		return nil
+		return nullable.NewNullNullable[apiv1.WorkflowEarlyStopPolicy]()
 	}
-	return &apiv1.WorkflowEarlyStopPolicy{
+	return nullable.NewNullableWithValue(apiv1.WorkflowEarlyStopPolicy{
 		MaxContinues: policy.MaxContinues,
 		Then:         apiv1.WorkflowEarlyStopPolicyThen(policy.Then),
-	}
+	})
 }
 
 func externalManagedSessionTarget(target *workflowmodels.WorkflowSessionTarget) *apiv1.WorkflowSessionTarget {
