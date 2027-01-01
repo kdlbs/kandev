@@ -62,13 +62,18 @@ Use fixed key dispatch and typed validation, without recursive object forwarding
 | `task_id`, `session_id`, `instance_id`, `execution_id`, `submission_id`, `request_id` | Canonical lowercase UUID strings, exactly 36 bytes |
 | `state` | `healthy`, `pressure`, `guarded`, `cancelling`, `interrupted`, `cancellation_failed`, `storage_error`, `delivery_failed` |
 | `error_class` | `permission_denied`, `not_found`, `context_canceled`, `deadline_exceeded`, `git_start_failed`, `git_command_failed`, `repository_context_unavailable`, `io_error`, `unknown`, `agent_running`, `managed_runtime_npm_resolution`, `managed_runtime_npm_policy`, `unsupported_profile_context`, `authentication_required`, `evidence_changed` |
-| `reason` | The existing error classes, known `journal.StorageReason` values, and the closed `DeliveryFailureSnapshot.Reason` codes |
+| `reason` | The existing error classes, known `journal.StorageReason` values, the closed `DeliveryFailureSnapshot.Reason` codes, `budget_exhausted`, and `budget_cancel_failed` |
+| `evidence` | `superseded`, `incomplete`, `environment`, `comparison_target`, `workspace_root`, `head`, `index`, `refs`, `files` |
 | `operation` | `read_directory`, `read_file`, `stat`, `git_inspection`, `submodule_discovery`, `agent_configure`, `agent_probe` |
 | `trigger` | `manual_refresh`, `user_select`, `turn_complete`, `startup_grace`, `poll` |
 | `runtime` | `desktop`, `server` |
 | `poll_mode` | `fast`, `slow`, `paused` |
 | `exit_code` | JSON integer from -1 through 4294967295 |
-| `retained_bytes`, `limit_bytes` | Nonnegative JSON integers that fit signed 64-bit storage |
+| `retained_bytes`, `limit_bytes`, `duration_ms` | Nonnegative JSON integers that fit signed 64-bit storage |
+| `method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS` |
+| `route` | A registered router template of at most 128 bytes, such as `/api/v1/instances/:id/reclaim` |
+| `status` | JSON integer from 100 through 599 |
+| `turn_running`, `record_present` | JSON booleans |
 
 Drop an optional field with an invalid type, unsupported value, excessive length, or duplicate occurrence.
 When nested Zap loggers repeat `component`, accept the last value only if every occurrence belongs to the allowlist.
@@ -77,6 +82,9 @@ Required envelope duplicates retain their existing malformed-record fallback.
 Never route an invalid optional field through that raw fallback.
 The fixed field count and existing 64 KiB input limit bound reconstruction.
 Do not forward `error`, `target`, `path`, repository names, URLs, headers, tokens, payloads, or provider stderr.
+
+The HTTP request logger adds `route` to its warnings only when the router matched a registered template.
+The template names the endpoint without request data, so `path` stays outside the allowlist.
 
 Filesystem and submodule producers add a safe `error_class` beside their existing local fields.
 Normalize filesystem operation names to the closed forwarding vocabulary at that producer boundary.

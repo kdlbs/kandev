@@ -527,6 +527,33 @@ func getGitStatusWithDetails(ctx context.Context, manager AgentManagerClient, se
 	return manager.GetGitStatusFresh(ctx, sessionID)
 }
 
+const (
+	baseCommitStatusAttempts   = 3
+	baseCommitStatusRetryDelay = 500 * time.Millisecond
+
+	gitStatusDetailsUnavailableCode = "details_unavailable"
+)
+
+// readBaseCommitStatus reads the enriched status for the launch baseline. A
+// workspace that changes during the read yields complete files without details,
+// so only that result is read again, a bounded number of times.
+func (e *Executor) readBaseCommitStatus(ctx context.Context, sessionID string) (*client.GitStatusResult, error) {
+	for attempt := 1; ; attempt++ {
+		status, err := getGitStatusWithDetails(ctx, e.agentManager, sessionID)
+		if status == nil || status.ErrorCode != gitStatusDetailsUnavailableCode || attempt == baseCommitStatusAttempts {
+			return status, err
+		}
+		e.logger.Debug("git status details unavailable for base commit capture, reading again",
+			zap.String("session_id", sessionID),
+			zap.Int("attempt", attempt))
+		select {
+		case <-ctx.Done():
+			return status, ctx.Err()
+		case <-time.After(baseCommitStatusRetryDelay):
+		}
+	}
+}
+
 // PromptTurnIDSetter is an optional lifecycle capability. Keeping it out of
 // AgentManagerClient lets test and legacy adapters continue to work while the
 // production lifecycle carries durable turn identity with completion events.

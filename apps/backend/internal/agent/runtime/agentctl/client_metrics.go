@@ -57,6 +57,9 @@ func (c *Client) ResourceCounters(
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusNotFound && resourceAgentNotRunning(resp) {
+		return nil, metrics.ErrResourceSessionNotRunning
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("resource counters failed with status %d", resp.StatusCode)
 	}
@@ -69,4 +72,17 @@ func (c *Client) ResourceCounters(
 		return nil, fmt.Errorf("failed to parse resource counters: %w", err)
 	}
 	return &snapshot, nil
+}
+
+// resourceAgentNotRunning separates an instance without a live agent from a
+// server that has no counters route.
+func resourceAgentNotRunning(resp *http.Response) bool {
+	data, err := readResponseBody(resp)
+	if err != nil {
+		return false
+	}
+	var body struct {
+		Code string `json:"code"`
+	}
+	return json.Unmarshal(data, &body) == nil && body.Code == streams.ResourceAgentNotRunningCode
 }

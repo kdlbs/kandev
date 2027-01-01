@@ -844,14 +844,23 @@ func (h *GitHandlers) resolveGitHistoryExecution(
 	if h.lifecycleMgr == nil {
 		return nil, fmt.Errorf("no agent running for session %s", sessionID)
 	}
-	historyCtx := lifecycle.WithAuthorizedWorkspaceHistoryRead(ctx)
+	// The lookup joins a running launch, which lasts as long as the environment
+	// preparation. Giving up does not cancel that launch.
+	readCtx, cancel := context.WithTimeout(ctx, singleflightComputeTimeout)
+	defer cancel()
+	historyCtx := lifecycle.WithAuthorizedWorkspaceHistoryRead(readCtx)
 	execution, handled, err := lifecycle.ResolveExistingReadOnlyWorkspaceExecution(
 		historyCtx, h.lifecycleMgr, sessionID,
 	)
-	if err != nil || handled {
-		return execution, err
+	if err == nil && !handled {
+		execution, err = h.lifecycleMgr.GetOrEnsureExecution(readCtx, sessionID)
 	}
-	return h.lifecycleMgr.GetOrEnsureExecution(ctx, sessionID)
+	// A deadline that readCtx did not reach comes from a dependency.
+	if errors.Is(err, context.DeadlineExceeded) && errors.Is(readCtx.Err(), context.DeadlineExceeded) {
+		h.logger.Debug("workspace still preparing at the git read limit", zap.String("session_id", sessionID))
+		return nil, lifecycle.ErrSessionWorkspaceNotReady
+	}
+	return execution, err
 }
 
 func gitHistoryNotReadyPayload(diff, terminal bool) map[string]any {

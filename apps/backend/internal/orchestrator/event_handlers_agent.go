@@ -1374,10 +1374,13 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 		// only provider maintenance, is conversational only. The cancellation of
 		// a prompt that ends late already evaluated the workflow. It must become
 		// promptable again without re-evaluating the current step's workflow
-		// actions or changing the task's state.
-		if err := s.recordNotRequiredDeliveryWorkflowOutcome(completionCtx, data.TaskID, workflowEffectFromContext(completionCtx)); err != nil {
-			s.logger.Warn("failed to record non-workflow completion outcome",
-				zap.String("task_id", data.TaskID), zap.String("session_id", data.SessionID), zap.Error(err))
+		// actions or changing the task's state. A native idle terminal has no
+		// submission to record an outcome for.
+		if !nativeAsyncOwned || data.DeliverySubmissionID != "" {
+			if err := s.recordNotRequiredDeliveryWorkflowOutcome(completionCtx, data.TaskID, workflowEffectFromContext(completionCtx)); err != nil {
+				s.logger.Warn("failed to record non-workflow completion outcome",
+					zap.String("task_id", data.TaskID), zap.String("session_id", data.SessionID), zap.Error(err))
+			}
 		}
 		s.setSessionWaitingForInput(ctx, data.TaskID, data.SessionID, session)
 	} else {

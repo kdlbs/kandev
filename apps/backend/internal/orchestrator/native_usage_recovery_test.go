@@ -326,7 +326,7 @@ func TestPromptUsagePublishFailureFencesCumulativeCounter(t *testing.T) {
 	for _, generation := range []uint64{2, 3} {
 		var reason string
 		var highWater int64
-		eventID := usageEventIDFor(payload.SessionID, payload.ExecutionID, generation)
+		eventID := usageEventIDFor(payload.SessionID, payload.ExecutionID, payload.Data.TurnID, generation)
 		require.NoError(t, repo.DB().QueryRowContext(ctx, `
 			SELECT reason, counter_high_water FROM task_usage_receipts
 			WHERE usage_event_id = ? AND status = 'gap'`, eventID).Scan(&reason, &highWater))

@@ -242,6 +242,10 @@ before SDK dispatch, without recording its contents or advancing session
 update counters. Forward requests, responses, invalid frames and other
 methods unchanged. Preserve read errors and the ordering barrier for requests.
 
+The reader also consumes `quota/status_update` under the same conditions. The
+v2 dispatcher has no handler for it, and strict logging would report each one
+as an unnamed error. The v1 dispatcher already ignores it without a handler.
+
 ## Keep auth status advisory
 
 Delivered for REQ-AGENTS-SESSION-AUTHENTICATION-002. See the [delivery plan](../../../plans/acp-schema-upgrade/plan.md).

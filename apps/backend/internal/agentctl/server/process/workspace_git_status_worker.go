@@ -60,7 +60,7 @@ func (wt *WorkspaceTracker) queueGitStatusEnrichmentLocked(job *gitStatusEnrichm
 	}
 	if next := wt.gitStatusEnrichmentNext; next != nil {
 		if next.indexCleanup != nil {
-			completeGitStatusEnrichmentLocked(next, errGitStatusEvidenceChanged)
+			completeGitStatusEnrichmentLocked(next, gitStatusEvidenceChanged(gitStatusEvidenceSuperseded))
 			next.indexCleanup()
 		}
 	}
@@ -206,7 +206,7 @@ func (wt *WorkspaceTracker) publishValidatedGitStatusEnrichment(ctx context.Cont
 		return err
 	}
 	if !wt.publishEnrichedGitStatus(job, status) {
-		return errGitStatusEvidenceChanged
+		return gitStatusEvidenceChanged(gitStatusEvidenceSuperseded)
 	}
 	return nil
 }
@@ -290,7 +290,7 @@ func (wt *WorkspaceTracker) validateGitStatusEnrichment(ctx context.Context, job
 		return err
 	}
 	if job == nil || !job.contentEvidenceComplete {
-		return errGitStatusEvidenceChanged
+		return gitStatusEvidenceChanged(gitStatusEvidenceIncomplete)
 	}
 	if err := wt.validateGitStatusEnrichmentScope(ctx, job); err != nil {
 		return err
@@ -312,25 +312,25 @@ func (wt *WorkspaceTracker) validateGitStatusEnrichmentScope(ctx context.Context
 		return err
 	}
 	if wt.gitEnvironmentVersion() != job.environmentGeneration {
-		return errGitStatusEvidenceChanged
+		return gitStatusEvidenceChanged(gitStatusEvidenceEnvironment)
 	}
 	comparison, generation := wt.comparisonSnapshot()
 	if generation != job.comparisonGeneration || comparison != job.comparison {
-		return errGitStatusEvidenceChanged
+		return gitStatusEvidenceChanged(gitStatusEvidenceComparison)
 	}
 	workDir, err := filepath.EvalSymlinks(wt.workDir)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return errGitStatusEvidenceChanged
+		return gitStatusEvidenceChanged(gitStatusEvidenceWorkspace)
 	}
 	workDir, err = filepath.Abs(workDir)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 	if err != nil || filepath.Clean(workDir) != filepath.Clean(job.canonicalWorkDir) {
-		return errGitStatusEvidenceChanged
+		return gitStatusEvidenceChanged(gitStatusEvidenceWorkspace)
 	}
 	return nil
 }
@@ -344,7 +344,7 @@ func (wt *WorkspaceTracker) validateGitStatusEnrichmentRepository(ctx context.Co
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return errGitStatusEvidenceChanged
+		return gitStatusEvidenceChanged(gitStatusEvidenceWorkspace)
 	}
 	current := wt.newGitStatusUpdate()
 	if err := wt.getGitBranchIdentity(ctx, &current); err != nil {
@@ -357,7 +357,7 @@ func (wt *WorkspaceTracker) validateGitStatusEnrichmentRepository(ctx context.Co
 		return err
 	}
 	if current.HeadCommit != job.headCommit || current.Branch != job.branch || current.RemoteBranch != job.remoteBranch {
-		return errGitStatusEvidenceChanged
+		return gitStatusEvidenceChanged(gitStatusEvidenceHead)
 	}
 	return nil
 }
@@ -371,14 +371,14 @@ func (wt *WorkspaceTracker) validateGitStatusEnrichmentIndex(ctx context.Context
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return errGitStatusEvidenceChanged
+		return gitStatusEvidenceChanged(gitStatusEvidenceIndex)
 	}
 	indexDigest, err := digestFile(ctx, wt.gitIndexPath)
 	if err != nil || hex.EncodeToString(indexDigest[:]) != job.indexDigest {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return errGitStatusEvidenceChanged
+		return gitStatusEvidenceChanged(gitStatusEvidenceIndex)
 	}
 	return nil
 }
@@ -392,14 +392,14 @@ func (wt *WorkspaceTracker) validateGitStatusEnrichmentRefs(ctx context.Context,
 		return err
 	}
 	if baseRef != job.baseRef {
-		return errGitStatusEvidenceChanged
+		return gitStatusEvidenceChanged(gitStatusEvidenceRefs)
 	}
 	aheadRef := wt.resolveAheadBehindRef(ctx)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if aheadRef != job.aheadRef {
-		return errGitStatusEvidenceChanged
+		return gitStatusEvidenceChanged(gitStatusEvidenceRefs)
 	}
 	return wt.validateGitStatusEnrichmentRefOIDs(ctx, job, baseRef, aheadRef)
 }
@@ -431,7 +431,7 @@ func (wt *WorkspaceTracker) validateGitStatusRefOID(ctx context.Context, ref, ex
 		return err
 	}
 	if err != nil || actual != expected {
-		return errGitStatusEvidenceChanged
+		return gitStatusEvidenceChanged(gitStatusEvidenceRefs)
 	}
 	return nil
 }
@@ -445,7 +445,7 @@ func (wt *WorkspaceTracker) validateGitStatusEnrichmentFiles(ctx context.Context
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return errGitStatusEvidenceChanged
+		return gitStatusEvidenceChanged(gitStatusEvidenceFiles)
 	}
 	return nil
 }
