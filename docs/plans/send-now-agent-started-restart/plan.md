@@ -14,9 +14,10 @@ legacy_specs: []
 
 Send Now fails every time it must restart an agent whose self-started turn did
 not confirm its cancellation. The message returns to the queue without any
-feedback. Task 01 repairs the restart. Task 02 then shows a chat warning when any
-accepted Send Now attempt fails. Task 01 comes first because it restores delivery
-on its own.
+feedback. Task 01 repairs the restart. Task 02 then shows a chat warning when a
+pre-transport Send Now failure leaves its restored entries queued because FIFO
+does not take them over. Task 01 comes first because it restores delivery on its
+own.
 
 ## Evidence and root cause
 
@@ -105,7 +106,7 @@ sample content are illustrative.
 
 - Lifecycle regressions passed: a retained successful startup attempt no longer blocks the replacement prompt or a context reset, while an unfinished older attempt is still refused. Both regressions failed with `updates stream re-attach superseded by a newer startup` before the fix.
 - Managed Playwright chromium passed the agent-started Send Now journey and the desktop failure-warning journey; mobile-chrome passed the phone warning journey with no horizontal overflow and a 44px Send Now touch target.
-- Orchestrator SendNow tests, the `status-message` unit test, changed-Go lint, and web typecheck, lint, and i18n checks passed. Detailed observations and private evidence hashes are in each work order's Results.
+- Delivery added atomic startup-attempt locking, source-specific FIFO ownership with dispatch-guard coordination, `role="alert"` on the warning, and audited fixture selection for both notice specs. Orchestrator SendNow tests, the `status-message` and fixture-selection unit tests, changed-Go lint, and web typecheck, lint, and i18n checks passed. Detailed observations and private evidence hashes are in each work order's Results.
 
 ## Risks
 

@@ -259,7 +259,8 @@ describe("StatusMessage Send Now failure warnings", () => {
 
     render(<StatusMessage comment={comment} />);
 
-    const warning = screen.getByTestId("send-now-failed-warning");
+    const warning = screen.getByRole("alert");
+    expect(warning).toBe(screen.getByTestId("send-now-failed-warning"));
     expect(warning.textContent).toContain("Your queued message was not sent.");
     expect(warning.textContent).toContain(
       "Something went wrong while starting the agent. The message is back in the queue, so you can try again.",

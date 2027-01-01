@@ -68,6 +68,7 @@ English copy:
     "apps/web/components/task/chat/messages/status-message.tsx",
     "apps/web/components/task/chat/messages/status-message.test.tsx",
     "apps/web/e2e/helpers/send-now-failed-notice.ts",
+    "apps/web/e2e/scripts/fixture-selection.cjs",
     "apps/web/e2e/tests/chat/send-now-failed-notice.spec.ts",
     "apps/web/e2e/tests/chat/mobile-send-now-failed-notice.spec.ts",
     "apps/web/src/locales/en/task.json",
@@ -86,8 +87,8 @@ English copy:
       "ac": ["AC-UI-MESSAGE-QUEUE-SEND-NOW-001.12", "AC-UI-MESSAGE-QUEUE-SEND-NOW-001.15"],
       "owner": "02-show-failed-attempt",
       "setup": "Send Now claims whose prompts fail before transport, with FIFO available or held.",
-      "action": "Run the worker for a held queue, FIFO takeover, user Stop, a replaced session, a capacity wait, and shutdown.",
-      "expected": "Only the held queue records one warning. It has no raw error and starts no turn.",
+      "action": "Run the worker for a held queue, an unrelated in-flight FIFO dispatch, FIFO takeover, user Stop, a replaced session, a capacity wait, and shutdown.",
+      "expected": "Only a restored source that remains queued with no owning dispatch records one warning. It has no raw error and starts no turn.",
       "check": "Orchestrator Go tests",
       "surfaces": []
     },
@@ -132,7 +133,8 @@ None. Run it after Task 01, which restores delivery.
 ## Risks
 
 - FIFO takes an entry synchronously but delivers it asynchronously. Check for an
-  in-flight dispatch as well as the queue contents.
+  in-flight dispatch that owns a claimed source as well as the queue contents,
+  and hold the session dispatch guard across the check and notice write.
 
 ## Parallelism
 
@@ -290,6 +292,78 @@ None. Run it after Task 01, which restores delivery.
       "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/m-real-fail.png": "c5f0e64f600417b9dd78b0c192b98952d90d786d6d650ac1c1f0ea7a565da4f7",
       "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/m-real-reload-dark.png": "7e95b540fbd41208af5d5b5d37c3a9c8f934b4eecff6f2d2d9bce39e255374fc",
       "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/m-real-retry.png": "ebf8a5ea3ab62c80d3be3a4262ed1115d58275d47c4ce994b97cffd50ef33da3"
+    }
+  },
+  {
+    "id": "notice-conditions",
+    "attempt": 3,
+    "revision": "adde74068807b7768922e1aef751e2f01b53929a+dirty",
+    "digest": "9905c7519da1597f5f2f6b5a7d4f91dea2be076798c1e5c2373a41d264d6c827",
+    "resolution": "Delivery fixes addressed review findings: atomic startup snapshot, FIFO ownership/guard coordination, alert semantics, and audited E2E fixture selection. Affected checks ran again on the changed code.",
+    "observed": "The notice check now ignores an in-flight FIFO dispatch that owns none of the claim sources, and holds the session dispatch guard across the ownership check and notice write. A new regression with an older FIFO entry in flight while the restored claimed entry remains queued records one warning for the claimed entry; FIFO takeover, delivery, Stop, replaced session, identity change, capacity wait, shutdown and write-failure suppression still pass. All SendNow|ExternalUser|MessageTurnCapacity tests passed; changed-Go lint reported 0 issues.",
+    "verdict": "pass",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/orchestrator.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/orchestrator-notice-named.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/lint-go.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/orchestrator.log": "e1ca7a4a3d9db1afcad40f7537d2b43f1e44d4b91f29df2fefbf9f66cf07ca3c",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/orchestrator-notice-named.log": "972e7dd1638792ebfa66dee375b3a1bdcacc88187f51ad57c49b4f24cf86880b",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/lint-go.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
+  },
+  {
+    "id": "notice-visible",
+    "attempt": 3,
+    "revision": "adde74068807b7768922e1aef751e2f01b53929a+dirty",
+    "digest": "9905c7519da1597f5f2f6b5a7d4f91dea2be076798c1e5c2373a41d264d6c827",
+    "resolution": "Delivery fixes addressed review findings: atomic startup snapshot, FIFO ownership/guard coordination, alert semantics, and audited E2E fixture selection. Affected checks ran again on the changed code.",
+    "observed": "The warning container now exposes role=\"alert\", asserted by the component test. Both new notice specs are in the audited E2E fixture map, and the runner fixture-selection tests passed. Desktop chromium and mobile-chrome journeys passed again, screenshots match UI-01/UI-02 with no horizontal overflow, and web typecheck, lint, i18n, and ratchet checks passed.",
+    "review": {
+      "desktop/warning": {
+        "capture": "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/desktop-send-now-failed-warning.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One amber warning row above the queue panel explains the failed Send Now and the retained message without adding a retry button or replacing the queue controls.",
+        "visual_verdict": "pass",
+        "visual": "Matches UI-01: warning icon, title, then explanation with clear hierarchy; the queued row and its Send Now control remain visible below. role=\"alert\" announces the warning without changing the rendered layout.",
+        "proof_environment": "managed Playwright host chromium, local E2E mock-agent",
+        "simulated_provider": "mock-agent"
+      },
+      "phone/warning": {
+        "capture": "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/phone-send-now-failed-warning.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The phone keeps the same single warning row and queue controls without extra steps or horizontal scrolling.",
+        "visual_verdict": "pass",
+        "visual": "Matches UI-02 at 390px: the warning wraps cleanly above the queue panel, text is readable and unclipped, and the Send Now touch target stays large enough to tap. role=\"alert\" adds no visual change.",
+        "proof_environment": "managed Playwright mobile-chrome, local E2E mock-agent",
+        "simulated_provider": "mock-agent"
+      }
+    },
+    "verdict": "pass",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/vitest-status-message.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/vitest-fixture-selection.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/e2e-desktop.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/e2e-mobile.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/web-typecheck.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/web-lint.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/web-i18n-check.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/web-i18n-ratchet.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/desktop-send-now-failed-warning.png",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/phone-send-now-failed-warning.png"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/vitest-status-message.log": "3b53c05fa2390a3f9846081583bf7a286399fba08a0e7d31a626c04ce198e97c",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/vitest-fixture-selection.log": "efefba6b963a7921b358517ff2a47595b44d3c0aabf16ab8abe3453242234180",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/e2e-desktop.log": "ed4bdfcc6dbf9596bc4387691fd19692d6768b8bba18fb00bce27b106fa67472",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/e2e-mobile.log": "0895024857c24c39ce9df10c652dbfa745044c985b2e02645ba5e9a16224208f",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/web-typecheck.log": "c8db0b7d71b761dab0c2d12f3ed3be6381144598ba7bbeda6859c98c74a49bac",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/web-lint.log": "8ddaa8641de79b2274e0698a04f360b0aa7249ca28c3769935e7dfa88006a2a3",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/web-i18n-check.log": "1253a90ff31ce0f605fd13bb57efed00f25b2c83b9fe7d07461b70f4d9436363",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/web-i18n-ratchet.log": "08b2394325bdf486296b2da690b5bf5827337547a4b7cd94ed7fb409640b7727",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/desktop-send-now-failed-warning.png": "eb45f61767c0ae9bc3898b5e803a1c656a083b57dcf5452c0d37cc54e2503136",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/phone-send-now-failed-warning.png": "45b7e21fb49ada36d00e40c91c768e52683778170d0d7663e7357a381d37347e"
     }
   }
 ]

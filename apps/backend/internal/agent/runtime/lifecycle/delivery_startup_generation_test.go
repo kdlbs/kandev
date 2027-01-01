@@ -29,6 +29,18 @@ func TestDeliveryStreamStartupSnapshotUsesCurrentGenerationAfterSuccessfulAttemp
 	require.Nil(t, attempt, "a successful attempt from a retired generation must not own the replacement stream")
 }
 
+func TestDeliveryStreamStartupSnapshotPairsReplacementAttemptWithGeneration(t *testing.T) {
+	execution := &AgentExecution{ID: "exec-replacement-startup"}
+	execution.beginStartupAttempt()
+	retainSuccessfulDeliveryStartup(execution)
+	execution.beginStartupAttempt()
+	replacement := execution.beginDeliveryStartupAttempt(context.Background())
+
+	generation, attempt := execution.deliveryStreamStartupSnapshot()
+	require.Equal(t, replacement.startupGeneration, generation)
+	require.Same(t, replacement, attempt)
+}
+
 func TestDeliveryStreamStartupSnapshotRefusesUnfinishedOlderAttempt(t *testing.T) {
 	execution := &AgentExecution{ID: "exec-running-startup"}
 	execution.beginStartupAttempt()

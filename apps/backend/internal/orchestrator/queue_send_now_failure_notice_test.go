@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
@@ -275,4 +277,78 @@ func TestSendNowFailureNoticeSkipsCapacityWait(t *testing.T) {
 	require.Empty(t, manager.capturedPrompts)
 	require.Equal(t, 1, svc.messageQueue.GetStatus(ctx, "session-1").Count)
 	require.Empty(t, messages.sessionMessages, "waiting for session capacity is not a failed start")
+}
+
+func TestSendNowFailureNoticeShowsWhenAnotherFIFODispatchIsInFlight(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "task-1", "session-1", "step-1")
+	seedExecutorRunning(t, repo, "session-1", "task-1", "exec-1")
+	session, err := repo.GetTaskSession(ctx, "session-1")
+	require.NoError(t, err)
+	session.State = models.TaskSessionStateWaitingForInput
+	require.NoError(t, repo.UpdateTaskSession(ctx, session))
+
+	fifoStarted := make(chan struct{})
+	releaseFIFO := make(chan struct{})
+	var fifoOnce sync.Once
+	var prompts atomic.Int32
+	agentMgr := &mockAgentManager{
+		isAgentRunning:         true,
+		repoForExecutionLookup: repo,
+		promptAgentFunc: func(
+			context.Context, string, string, []v1.MessageAttachment, bool,
+		) (*executor.PromptResult, error) {
+			if prompts.Add(1) == 1 {
+				return nil, errors.New("provider could not start")
+			}
+			fifoOnce.Do(func() { close(fifoStarted) })
+			<-releaseFIFO
+			return &executor.PromptResult{}, nil
+		},
+	}
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step-1"), newMockTaskRepo(), agentMgr)
+	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
+	messages := &mockMessageCreator{}
+	svc.messageCreator = messages
+	queue := messagequeue.NewService(
+		newAuthoritativeMemoryRepository(repo), messagequeue.DefaultMaxPerSession, testLogger(),
+	)
+	svc.messageQueue = queue
+	queue.SetAutoMergeEnabled(false)
+	_, err = queue.QueueMessage(
+		ctx, "session-1", "task-1", "older FIFO message", "", messagequeue.QueuedByUser, false, nil,
+	)
+	require.NoError(t, err)
+	target, err := queue.QueueMessage(
+		ctx, "session-1", "task-1", "queued while the turn runs", "", messagequeue.QueuedByUser, false, nil,
+	)
+	require.NoError(t, err)
+	claim, err := queue.ClaimSendNow(ctx, "session-1", []messagequeue.QueuedMessage{*target})
+	require.NoError(t, err)
+	svc.markQueuedDispatchInFlight("session-1", claim.Dispatch.ID)
+
+	fifoDone := make(chan struct{})
+	var fifoDoneOnce sync.Once
+	svc.onQueuedMessageExecutionComplete = func() {
+		fifoDoneOnce.Do(func() { close(fifoDone) })
+	}
+
+	svc.executeSendNowClaimWithContext(ctx, claim, nil)
+	select {
+	case <-fifoStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the deferred drain did not start the older FIFO entry")
+	}
+	status := queue.GetStatus(ctx, "session-1")
+	require.Equal(t, 1, status.Count)
+	require.Equal(t, "queued while the turn runs", status.Entries[0].Content)
+	requireSendNowFailureWarning(t, messages, "provider could not start")
+
+	close(releaseFIFO)
+	select {
+	case <-fifoDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for the in-flight FIFO dispatch to complete")
+	}
 }

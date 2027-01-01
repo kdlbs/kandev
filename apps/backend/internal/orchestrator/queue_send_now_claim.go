@@ -559,6 +559,8 @@ const (
 
 // recordSendNowFailedNotice persists one warning when a restored Send Now
 // attempt left its message in the queue and no FIFO dispatch took ownership.
+// The session dispatch guard keeps FIFO admission from starting between the
+// ownership check and the notice write.
 func (s *Service) recordSendNowFailedNotice(ctx context.Context, claim *messagequeue.SendNowClaim) {
 	if s == nil || claim == nil || s.messageCreator == nil || s.messageQueue == nil {
 		return
@@ -571,10 +573,19 @@ func (s *Service) recordSendNowFailedNotice(ctx context.Context, claim *messageq
 	if taskID == "" {
 		taskID = claim.Identity.TaskID
 	}
-	if sessionID == "" || taskID == "" || !s.sendNowClaimSessionIdentityCurrent(ctx, claim) {
+	if sessionID == "" || taskID == "" {
 		return
 	}
-	if s.isQueuedDispatchInFlight(sessionID) {
+	lock, release := s.acquireCancelInFlightGuard(sessionID)
+	defer release()
+	if err := lock.LockContext(ctx); err != nil {
+		return
+	}
+	defer lock.Unlock()
+	if !s.sendNowClaimSessionIdentityCurrent(ctx, claim) {
+		return
+	}
+	if s.queuedDispatchInFlightForSendNowSources(sessionID, claim.Sources) {
 		return
 	}
 	if !queueStatusContainsAnySendNowSource(s.messageQueue.GetStatus(ctx, sessionID), claim.Sources) {
@@ -610,6 +621,36 @@ func (s *Service) sendNowClaimSessionIdentityCurrent(
 		ctx, claim.Identity.TaskID, claim.Identity.SessionID,
 	)
 	return err == nil && current == claim.Identity
+}
+
+func (s *Service) queuedDispatchInFlightForSendNowSources(
+	sessionID string,
+	sources []messagequeue.QueuedMessage,
+) bool {
+	if len(sources) == 0 {
+		return false
+	}
+	sourceIDs := make(map[string]struct{}, len(sources))
+	for i := range sources {
+		sourceIDs[sources[i].ID] = struct{}{}
+	}
+	for _, reservation := range []*queuedDispatchReservation{
+		s.pendingQueuedDispatch(sessionID),
+		s.acceptedQueuedDispatchForSession(sessionID),
+	} {
+		if reservation == nil {
+			continue
+		}
+		if _, ok := sourceIDs[reservation.entryID]; ok {
+			return true
+		}
+		if reservation.source != nil {
+			if _, ok := sourceIDs[reservation.source.ID]; ok {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func queueStatusContainsAnySendNowSource(

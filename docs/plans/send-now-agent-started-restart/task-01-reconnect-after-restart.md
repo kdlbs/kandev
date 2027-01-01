@@ -193,6 +193,42 @@ None.
     "sha256": {
       "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/qa/e2e-followup.log": "b8b1d5108935192eda6425d85ea3160f2e8877cf15bb531d9dfefffa1cc6195b"
     }
+  },
+  {
+    "id": "restart-connects",
+    "attempt": 3,
+    "revision": "adde74068807b7768922e1aef751e2f01b53929a+dirty",
+    "digest": "0b39c6d1da714553497e6bd145ab8704ffbba404d2ff9686404cf86c095e9ef7",
+    "resolution": "Delivery fixes addressed review findings: atomic startup snapshot, FIFO ownership/guard coordination, alert semantics, and audited E2E fixture selection. Affected checks ran again on the changed code.",
+    "observed": "The startup generation and stored attempt now change under one lifecycle lock, and a replacement attempt is paired with its generation. Retained successful startup still yields to the current generation, the replacement attempt is kept, and an unfinished older attempt is still refused as superseded. The lifecycle subset and orchestrator SendNow|ExternalUser|MessageTurnCapacity tests passed; changed-Go lint reported 0 issues.",
+    "verdict": "pass",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/lifecycle.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/lifecycle-named.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/orchestrator.log",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/lint-go.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/lifecycle.log": "19f94f2e60c6be621172193481a3dfae846442268496f0161d5ede17eeb842f7",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/lifecycle-named.log": "cc967e65cd335d1ed4e46fd819a1386c366b22e2ac26b988327492a7e748e6b0",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/orchestrator.log": "e1ca7a4a3d9db1afcad40f7537d2b43f1e44d4b91f29df2fefbf9f66cf07ca3c",
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/lint-go.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
+  },
+  {
+    "id": "send-now-journey",
+    "attempt": 3,
+    "revision": "adde74068807b7768922e1aef751e2f01b53929a+dirty",
+    "digest": "0b39c6d1da714553497e6bd145ab8704ffbba404d2ff9686404cf86c095e9ef7",
+    "resolution": "Delivery fixes addressed review findings: atomic startup snapshot, FIFO ownership/guard coordination, alert semantics, and audited E2E fixture selection. Affected checks ran again on the changed code.",
+    "observed": "Managed Playwright chromium passed both queue-after-background-followup tests after the startup locking change. Send Now restarted the retired agent-started turn, delivered the queued message once with its reply visible, and left the queue empty.",
+    "verdict": "pass",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/e2e-queue-after-background-followup.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0f13dc99-e20b_jp4d7d0j/.kandev-artifacts/runs/send-now-agent-started-restart/delivery/e2e-queue-after-background-followup.log": "a52305d3cd4001081051184e498a33fa4318e62b09c3ca26748983bce34335ac"
+    }
   }
 ]
 ```

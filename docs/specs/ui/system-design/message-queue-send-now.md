@@ -152,11 +152,15 @@ deferred FIFO drain. It does so only when all of these are true:
 - The failure is not a session capacity refusal. Only external follow-ups can get
   one from this worker, and their message waits for capacity as usual.
 - The worker context is still active, and the session identity is unchanged.
-- No queued dispatch is in flight for the session, and the queue still contains
-  at least one of the claim's sources.
+- No queued dispatch owns one of the claim's sources, and the queue still
+  contains at least one of the claim's sources.
 
 The last condition depends on the result of the drain, not on why it stopped. If
-FIFO took the entry, FIFO owns its result and no notice is added.
+FIFO took one of the claim's entries, FIFO owns its result and no notice is
+added; an unrelated FIFO turn that owns neither entry does not hide the warning
+for a claimed entry that remains queued. The source ownership check and the
+notice write run under the session dispatch guard, so a concurrent FIFO drain
+cannot start between them.
 
 The notice uses `CreateLifecycleSessionMessage`, so it never starts or adopts an
 active turn. It is a `status` message with `variant: warning` and
