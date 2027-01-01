@@ -72,8 +72,14 @@ export function useStoragePolicyCommit({
   setSectionErrors: Dispatch<SetStateAction<StorageSectionErrors>>;
   sectionGenerations: ReturnType<typeof useStorageSections>["sectionGenerations"];
 }) {
+  const policyRef = useRef(policy);
+  const overviewRef = useRef(overview);
+  policyRef.current = policy;
+  overviewRef.current = overview;
+
   const commitPolicy = useCallback(
     (nextPolicy: StoragePolicyResponse) => {
+      policyRef.current = nextPolicy;
       sectionGenerations.current.policy += 1;
       setPolicy(nextPolicy);
       setSectionErrors((current) => ({ ...current, policy: null }));
@@ -85,11 +91,16 @@ export function useStoragePolicyCommit({
   const commitSettings = useCallback(
     (settings: StorageMaintenanceSettings) => {
       const currentPolicy =
-        policy ??
-        (overview ? { settings: overview.settings, capabilities: overview.capabilities } : null);
+        policyRef.current ??
+        (overviewRef.current
+          ? {
+              settings: overviewRef.current.settings,
+              capabilities: overviewRef.current.capabilities,
+            }
+          : null);
       if (currentPolicy) commitPolicy({ ...currentPolicy, settings });
     },
-    [commitPolicy, overview, policy],
+    [commitPolicy],
   );
 
   return { commitPolicy, commitSettings };

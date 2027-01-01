@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kandev/kandev/internal/system/metrics"
@@ -213,80 +214,162 @@ func TestCleanupRetention(t *testing.T) {
 }
 
 func TestExplicitCleanupContinuesBetweenBoundedPasses(t *testing.T) {
-	scanTime := time.Date(2026, 12, 18, 12, 30, 0, 0, time.UTC)
-	cachePath := filepath.Join(t.TempDir(), "adopted-cache")
-	if err := os.MkdirAll(cachePath, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for index := 0; index < 40; index++ {
-		writeCleanupFixtureAt(
-			t,
-			filepath.Join(cachePath, "00", fmt.Sprintf("entry-%02d", index)),
-			"xx",
-			scanTime.Add(-2*time.Hour),
-		)
-	}
-	provider, settings := newRetentionTestProvider(t, 5, cachePath, scanTime, diskCapacityFunc(
-		metrics.DiskCapacity{TotalBytes: 1000, AvailableBytes: 500}, nil,
-	))
-	provider.config.EntryLimit = 12
-	gate := storage.NewMutationGate()
-	provider.config.Mutations = gate
-	settingsSource := &blockingSettingsSource{
-		settings: settings,
-		blockAt:  1,
-		started:  make(chan struct{}),
-		resume:   make(chan struct{}),
-	}
-	provider.config.Settings = settingsSource
-
-	type result struct {
-		value CleanupResult
-		err   error
-	}
-	done := make(chan result, 1)
-	go func() {
-		value, err := provider.CleanupExplicit(context.Background())
-		done <- result{value: value, err: err}
-	}()
-
-	select {
-	case <-settingsSource.started:
-	case <-time.After(time.Second):
-		t.Fatal("explicit cleanup did not start a later pass")
-	}
-
-	acquired := make(chan func(), 1)
-	attempting := make(chan struct{})
-	go func() {
-		close(attempting)
-		release, acquireErr := gate.Acquire(context.Background())
-		if acquireErr == nil {
-			acquired <- release
+	synctest.Test(t, func(t *testing.T) {
+		scanTime := time.Date(2026, 12, 18, 12, 30, 0, 0, time.UTC)
+		cachePath := filepath.Join(t.TempDir(), "adopted-cache")
+		if err := os.MkdirAll(cachePath, 0o700); err != nil {
+			t.Fatal(err)
 		}
-	}()
-	<-attempting
-	select {
-	case <-acquired:
-		t.Fatal("another cache operation acquired the gate during a cleanup pass")
-	case <-time.After(20 * time.Millisecond):
-	}
-	close(settingsSource.resume)
-	release := <-acquired
-	release()
+		for index := 0; index < 40; index++ {
+			writeCleanupFixtureAt(
+				t,
+				filepath.Join(cachePath, "00", fmt.Sprintf("entry-%02d", index)),
+				"xx",
+				scanTime.Add(-2*time.Hour),
+			)
+		}
+		provider, settings := newRetentionTestProvider(t, 5, cachePath, scanTime, diskCapacityFunc(
+			metrics.DiskCapacity{TotalBytes: 1000, AvailableBytes: 500}, nil,
+		))
+		provider.config.EntryLimit = 12
+		gate := storage.NewMutationGate()
+		provider.config.Mutations = gate
+		var nowCalls atomic.Int32
+		betweenPasses := make(chan struct{})
+		resumeCleanup := make(chan struct{})
+		provider.now = func() time.Time {
+			if nowCalls.Add(1) == 5 {
+				close(betweenPasses)
+				<-resumeCleanup
+			}
+			return scanTime
+		}
+		resume := func(ch chan struct{}) {
+			select {
+			case <-ch:
+			default:
+				close(ch)
+			}
+		}
+		defer resume(resumeCleanup)
+		settingsSource := &blockingSettingsSource{
+			settings: settings,
+			blockAt:  1,
+			started:  make(chan struct{}),
+			resume:   make(chan struct{}),
+		}
+		provider.config.Settings = settingsSource
 
-	completed := <-done
-	if completed.err != nil || completed.value.Partial {
-		t.Fatalf("explicit cleanup = (%#v, %v), want a completed result", completed.value, completed.err)
+		type result struct {
+			value CleanupResult
+			err   error
+		}
+		done := make(chan result, 1)
+		go func() {
+			value, err := provider.CleanupExplicit(context.Background())
+			done <- result{value: value, err: err}
+		}()
+
+		select {
+		case <-settingsSource.started:
+		case <-time.After(time.Second):
+			t.Fatal("explicit cleanup did not start a later pass")
+		}
+
+		acquired := make(chan func(), 1)
+		attempting := make(chan struct{})
+		resumeCompetitor := make(chan struct{})
+		defer resume(resumeCompetitor)
+		competitorDone := make(chan struct{})
+		go func() {
+			close(attempting)
+			release, acquireErr := gate.Acquire(context.Background())
+			if acquireErr == nil {
+				acquired <- release
+				<-resumeCompetitor
+				release()
+			}
+			close(competitorDone)
+		}()
+		<-attempting
+		synctest.Wait()
+		select {
+		case <-acquired:
+			t.Fatal("another cache operation acquired the gate during a cleanup pass")
+		default:
+		}
+		close(settingsSource.resume)
+		select {
+		case <-betweenPasses:
+		case <-time.After(time.Second):
+			t.Fatal("explicit cleanup did not pause between bounded passes")
+		}
+		select {
+		case <-acquired:
+		case <-time.After(time.Second):
+			t.Fatal("another cache operation could not acquire the gate between cleanup passes")
+		}
+		resume(resumeCompetitor)
+		select {
+		case <-competitorDone:
+		case <-time.After(time.Second):
+			t.Fatal("another cache operation did not release the gate between cleanup passes")
+		}
+		resume(resumeCleanup)
+
+		completed := <-done
+		if completed.err != nil || completed.value.Partial {
+			t.Fatalf("explicit cleanup = (%#v, %v), want a completed result", completed.value, completed.err)
+		}
+		if completed.value.Passes < 2 {
+			t.Fatalf("passes = %d, want multiple bounded passes", completed.value.Passes)
+		}
+		if completed.value.BytesBefore != 80 || completed.value.BytesAfter == nil || *completed.value.BytesAfter > 5 {
+			t.Fatalf("measurements = (%d before, %v after), want the cache reduced to the trigger", completed.value.BytesBefore, completed.value.BytesAfter)
+		}
+		if completed.value.ReclaimedBytes < 75 {
+			t.Fatalf("reclaimed bytes = %d, want at least 75", completed.value.ReclaimedBytes)
+		}
+	})
+}
+
+func TestExplicitCleanupContinuesAfterFinalMeasurementEntryLimit(t *testing.T) {
+	pass := CleanupResult{
+		Reason: "measurement_incomplete",
+		Errors: []string{"entry_limit_reached"},
 	}
-	if completed.value.Passes < 2 {
-		t.Fatalf("passes = %d, want multiple bounded passes", completed.value.Passes)
+	continuePass, reason, err := explicitCleanupDisposition(pass, errors.New("entry limit"), true, 0, 0)
+	if !continuePass || reason != "" || err != nil {
+		t.Fatalf("disposition = (%t, %q, %v), want a bounded continuation", continuePass, reason, err)
 	}
-	if completed.value.BytesBefore != 80 || completed.value.BytesAfter == nil || *completed.value.BytesAfter > 5 {
-		t.Fatalf("measurements = (%d before, %v after), want the cache reduced to the trigger", completed.value.BytesBefore, completed.value.BytesAfter)
+}
+
+func TestExplicitCleanupPreservesRealPassFailureAtDeadline(t *testing.T) {
+	passErr := errors.New("cache directory changed during deletion")
+	pass := CleanupResult{
+		Partial: true,
+		Reason:  cleanupReasonScanInvalidated,
+		Errors:  []string{"cache_root_changed"},
 	}
-	if completed.value.ReclaimedBytes < 75 {
-		t.Fatalf("reclaimed bytes = %d, want at least 75", completed.value.ReclaimedBytes)
+	startedAt := time.Now().Add(-manualCleanupDeadline)
+	continuePass, reason, err := explicitCleanupNextPass(
+		context.Background(), context.Background(), startedAt, time.Now(), pass, passErr, false, 0, 0,
+	)
+	if continuePass || reason != cleanupReasonScanInvalidated || !errors.Is(err, passErr) {
+		t.Fatalf("next pass = (%t, %q, %v), want the real pass failure preserved", continuePass, reason, err)
+	}
+}
+
+func TestExplicitCleanupWithSettingsContinuesWithoutSettingsSource(t *testing.T) {
+	provider, settings := newExplicitCleanupPassFixture(t)
+	provider.config.Settings = nil
+
+	result, err := provider.CleanupExplicitWithSettings(context.Background(), settings)
+	if err != nil || result.Partial {
+		t.Fatalf("explicit cleanup = (%#v, %v), want a completed result", result, err)
+	}
+	if result.Passes < 2 || result.BytesAfter == nil || *result.BytesAfter > settings.GoCache.MaxBytes {
+		t.Fatalf("explicit cleanup = %#v, want multiple passes and a cache at its trigger", result)
 	}
 }
 
@@ -543,12 +626,13 @@ func TestCleanupCandidateWindowKeepsColdEntryInHotBucket(t *testing.T) {
 func TestCleanupTargetUnmetReasonUsesFinalMeasurement(t *testing.T) {
 	bytesAfter := func(value int64) *int64 { return &value }
 	tests := []struct {
-		name           string
-		session        cleanupSession
-		result         CleanupResult
-		wantReason     string
-		wantIssue      string
-		wantErrorCount int
+		name             string
+		session          cleanupSession
+		result           CleanupResult
+		wantReason       string
+		wantIssue        string
+		wantErrorCount   int
+		wantHotProtected bool
 	}{
 		{
 			name: "complete measurement at target ignores stale selection flag",
@@ -570,8 +654,19 @@ func TestCleanupTargetUnmetReasonUsesFinalMeasurement(t *testing.T) {
 			session: cleanupSession{
 				maxBytes: 100, targetBytes: 75, selectionUnmet: true, selectionHotProtected: true,
 			},
-			result:     CleanupResult{BytesAfter: bytesAfter(80)},
-			wantReason: cleanupReasonTargetUnmet,
+			result:           CleanupResult{BytesAfter: bytesAfter(80)},
+			wantReason:       cleanupReasonTargetUnmet,
+			wantHotProtected: true,
+		},
+		{
+			name: "exhausted window with no selected entries has no continuation",
+			session: cleanupSession{
+				maxBytes: 100, targetBytes: 75, selectionUnmet: true,
+				selectionHotProtected: true, windowExhausted: true,
+			},
+			result:           CleanupResult{BytesAfter: bytesAfter(130)},
+			wantReason:       cleanupReasonTargetUnmet,
+			wantHotProtected: true,
 		},
 		{
 			name: "unavailable measurement falls back to selection state",
@@ -594,8 +689,8 @@ func TestCleanupTargetUnmetReasonUsesFinalMeasurement(t *testing.T) {
 			if test.wantReason == cleanupReasonTargetUnmet && len(test.result.Errors) != 0 {
 				t.Fatalf("informational target state was recorded as an error: %#v", test.result.Errors)
 			}
-			if test.name == "complete measurement above target preserves hot protection" && !test.result.HotProtected {
-				t.Fatal("hot protection was not retained as information")
+			if test.result.HotProtected != test.wantHotProtected {
+				t.Fatalf("hot protected = %v, want %v", test.result.HotProtected, test.wantHotProtected)
 			}
 		})
 	}

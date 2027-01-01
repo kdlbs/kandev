@@ -13,6 +13,7 @@ import {
   prepareStoragePersistenceDraft,
   requestStorageMaintenanceSettings,
   restoreStorageMaintenanceSettings,
+  restoreStorageMaintenanceSettingsAndAdoption,
   seedDetectedGoCache,
   storageBarsSnapshot,
   storageCleanupResultJourney,
@@ -151,7 +152,7 @@ test.describe("Mobile storage maintenance", () => {
       body.settings = settings;
       body.capabilities = capabilities;
       body.summary = {
-        ...(body.summary ?? {}),
+        ...body.summary,
         go_cache: {
           path: adopted,
           size_bytes: 84 * GIB,
@@ -160,7 +161,7 @@ test.describe("Mobile storage maintenance", () => {
           enabled: true,
         },
       };
-      body.analysis = { ...(body.analysis ?? {}), state: "ready", stale: false };
+      body.analysis = { ...body.analysis, state: "ready", stale: false };
       await route.fulfill({ response, json: body });
     });
     await testPage.goto("/settings/system/storage");
@@ -575,10 +576,10 @@ test.describe("Mobile storage maintenance", () => {
     const drawer = testPage.getByTestId("storage-review-drawer");
     await testPage.getByTestId("storage-review-open").scrollIntoViewIfNeeded();
     await testPage.getByTestId("storage-review-open").tap();
-    await expect(drawer.getByTestId("storage-review-estimate-go_cache")).toHaveText("No estimate");
+    await expect(drawer.getByTestId("storage-review-estimate-go_cache")).toHaveText("Not measured");
     await expect(drawer.getByTestId("storage-review-option-go_cache")).toBeChecked();
     await prCapture.screenshot("mobile-zero-unknown-review", {
-      caption: "Phone review keeps Go selectable when the estimate is unknown",
+      caption: "Phone review keeps Go selectable before a fresh measurement",
       fullPage: true,
     });
     await drawer.getByTestId("storage-review-confirm").tap();
@@ -779,11 +780,11 @@ test.describe("Mobile storage maintenance", () => {
       await openStorageReview(testPage);
       drawer = testPage.getByTestId("storage-review-drawer");
       await expect(drawer.getByTestId("storage-review-estimate-go_cache")).toHaveText(
-        "No estimate",
+        "Not measured",
       );
       await expect(drawer.getByTestId("storage-review-option-go_cache")).toBeEnabled();
       await prCapture.screenshot("mobile-storage-review-unknown", {
-        caption: "Phone review leaves Go selectable with an unknown estimate",
+        caption: "Phone review leaves Go selectable before a fresh measurement",
         fullPage: true,
       });
       await drawer.getByTestId("storage-review-cancel").tap();
@@ -1048,8 +1049,24 @@ test.describe("Mobile storage maintenance", () => {
       await testPage.goto("/settings/system/storage");
       await openStorageRule(testPage, "go-cache");
       await expect(testPage.getByTestId("storage-go-cache-path-choice")).toContainText(cache.path);
-      await testPage.getByTestId("storage-go-cache-enabled").tap();
-      await expect(testPage.getByTestId("storage-go-cache-path-choice")).toContainText(cache.path);
+      const goCacheEnabled = testPage.getByTestId("storage-go-cache-enabled");
+      await expect(goCacheEnabled).not.toBeChecked();
+      await goCacheEnabled.tap();
+      await expect(goCacheEnabled).toBeChecked();
+      await expect(goCacheEnabled).toHaveAttribute("data-settings-dirty", "true");
+      const goCachePath = testPage.getByTestId("storage-go-cache-path-choice");
+      await expect(goCachePath).toContainText(cache.path);
+      await expect(goCachePath).toContainText("share this cache");
+      await expect(testPage.getByTestId("storage-go-cache-use-separate")).toBeVisible();
+      await expect(testPage.getByRole("button", { name: "Save changes" })).toBeVisible();
+      await goCacheEnabled.evaluate((element) => element.scrollIntoView({ block: "center" }));
+      await expect(goCacheEnabled).toBeInViewport();
+      await expect(goCachePath).toBeInViewport();
+      await prCapture.screenshot("mobile-storage-overview-detected-cache", {
+        caption:
+          "Phone detected Go cache is enabled with its path and shared deletion note before save",
+        fullPage: true,
+      });
       await testPage.getByTestId("storage-preset-balanced").tap();
       await testPage.getByRole("button", { name: "Save changes" }).tap();
       await expect(
@@ -1227,7 +1244,7 @@ test.describe("Mobile storage maintenance", () => {
       });
     } finally {
       try {
-        await restoreStorageMaintenanceSettings(apiClient, original);
+        await restoreStorageMaintenanceSettingsAndAdoption(apiClient, backend.tmpDir, original);
       } finally {
         await releaseGoCacheEnv();
         if (fs.existsSync(cache.artifact)) fs.rmSync(cache.artifact, { force: true });
@@ -1329,7 +1346,14 @@ test.describe("Mobile storage maintenance", () => {
       await route.fulfill({ response });
     });
     await testPage.clock.install();
+    const firstRejection = testPage.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/v1/system/storage/settings") &&
+        response.request().method() === "PATCH" &&
+        response.status() === 503,
+    );
     await testPage.getByRole("button", { name: "Save changes" }).tap();
+    await firstRejection;
     const retrying = testPage.getByTestId("settings-save-status-message");
     await expect(retrying).toHaveText("Kandev is busy. Still saving…");
     await expect(retrying).toBeInViewport({ ratio: 1 });
@@ -1338,7 +1362,14 @@ test.describe("Mobile storage maintenance", () => {
       caption: "The first structured persistence rejection keeps the phone save retrying",
     });
 
+    const successfulRetry = testPage.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/v1/system/storage/settings") &&
+        response.request().method() === "PATCH" &&
+        response.ok(),
+    );
     await testPage.clock.runFor(1_000);
+    await successfulRetry;
     await expect.poll(() => realPatchCount).toBe(1);
     await expect(
       testPage.getByTestId("toast-message").getByText("Storage policy saved", { exact: true }),
@@ -1374,13 +1405,27 @@ test.describe("Mobile storage maintenance", () => {
       await route.fulfill({ status: 503, json: { code: "persistence_unavailable" } });
     });
     await testPage.clock.install();
+    const firstRejection = testPage.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/v1/system/storage/settings") &&
+        response.request().method() === "PATCH" &&
+        response.status() === 503,
+    );
     await testPage.getByRole("button", { name: "Save changes" }).tap();
+    await firstRejection;
     await expect(testPage.getByTestId("settings-save-status-message")).toHaveText(
       "Kandev is busy. Still saving…",
     );
     expect(attempts).toBe(1);
     for (const [index, delayMs] of [1_000, 2_000, 4_000, 8_000].entries()) {
+      const rejection = testPage.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/v1/system/storage/settings") &&
+          response.request().method() === "PATCH" &&
+          response.status() === 503,
+      );
       await testPage.clock.runFor(delayMs);
+      await rejection;
       await expect.poll(() => attempts).toBe(index + 2);
     }
     const error = testPage.getByTestId("settings-save-status-message");
@@ -1436,7 +1481,21 @@ test.describe("Mobile storage maintenance", () => {
       }
       await route.continue();
     });
+    const saveResponse = testPage.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/v1/system/storage/settings") &&
+        response.request().method() === "PATCH" &&
+        response.ok(),
+    );
+    const failedPolicyResponse = testPage.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/v1/system/storage/settings") &&
+        response.request().method() === "GET" &&
+        response.status() === 503,
+    );
     await testPage.getByRole("button", { name: "Save changes" }).tap();
+    await saveResponse;
+    await failedPolicyResponse;
     await expect(
       testPage.getByTestId("toast-message").getByText("Storage policy saved", { exact: true }),
     ).toBeVisible();

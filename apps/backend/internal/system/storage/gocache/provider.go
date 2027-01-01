@@ -23,16 +23,17 @@ var (
 )
 
 const (
-	markerName                    = ".go-build.kandev-owned"
-	markerContent                 = "kandev-managed-go-cache\n"
-	manualCleanupDeadline         = 5 * time.Minute
-	manualCleanupScanRestartLimit = 3
-	cleanupReasonTimeLimit        = "cleanup_time_limit"
-	cleanupReasonPolicyChanged    = "cleanup_policy_changed"
-	cleanupReasonNoProgress       = "cleanup_no_progress"
-	cleanupReasonFailed           = "cleanup_failed"
-	cleanupReasonRestartLimit     = "cleanup_scan_restart_limit"
-	cleanupReasonIncompleteScan   = "incomplete_scan"
+	markerName                         = ".go-build.kandev-owned"
+	markerContent                      = "kandev-managed-go-cache\n"
+	manualCleanupDeadline              = 5 * time.Minute
+	manualCleanupScanRestartLimit      = 3
+	cleanupReasonTimeLimit             = "cleanup_time_limit"
+	cleanupReasonPolicyChanged         = "cleanup_policy_changed"
+	cleanupReasonNoProgress            = "cleanup_no_progress"
+	cleanupReasonFailed                = "cleanup_failed"
+	cleanupReasonRestartLimit          = "cleanup_scan_restart_limit"
+	cleanupReasonIncompleteScan        = "incomplete_scan"
+	cleanupReasonMeasurementIncomplete = "measurement_incomplete"
 )
 
 // SettingsSource returns the persisted install-wide storage settings.
@@ -293,10 +294,9 @@ func (p *Provider) cleanupExplicit(
 		mergeExplicitCleanupPass(&result, pass)
 		firstPass = false
 
-		if reason, err := explicitCleanupStopReason(ctx, cleanupCtx, startedAt, p.cleanupNow()); reason != "" {
-			return stopExplicitCleanup(result, reason, err)
-		}
-		continuePass, reason, err := explicitCleanupDisposition(pass, passErr, passProgressed, restarts, result.scanRestarts)
+		continuePass, reason, err := explicitCleanupNextPass(
+			ctx, cleanupCtx, startedAt, p.cleanupNow(), pass, passErr, passProgressed, restarts, result.scanRestarts,
+		)
 		if reason != "" || err != nil {
 			return stopExplicitCleanup(result, reason, err)
 		}
@@ -311,6 +311,27 @@ func (p *Provider) cleanupExplicit(
 		result.Errors = nil
 		return result, nil
 	}
+}
+
+func explicitCleanupNextPass(
+	ctx context.Context,
+	cleanupCtx context.Context,
+	startedAt, now time.Time,
+	pass CleanupResult,
+	passErr error,
+	progressed bool,
+	restartAttempts, scanRestarts int,
+) (bool, string, error) {
+	continuePass, reason, err := explicitCleanupDisposition(
+		pass, passErr, progressed, restartAttempts, scanRestarts,
+	)
+	if reason != "" || err != nil {
+		return false, reason, err
+	}
+	if reason, err := explicitCleanupStopReason(ctx, cleanupCtx, startedAt, now); reason != "" {
+		return false, reason, err
+	}
+	return continuePass, "", nil
 }
 
 func explicitCleanupStopReason(
@@ -348,18 +369,13 @@ func (p *Provider) runExplicitCleanupPass(
 	}
 	defer release()
 
-	var current storage.StorageMaintenanceSettings
-	if firstPass && initialSettings != nil {
-		current = *initialSettings
-	} else {
-		current, err = p.loadSettings(passCtx)
-		if err != nil {
-			reason, stopErr := explicitCleanupStopReason(ctx, cleanupCtx, startedAt, p.cleanupNow())
-			if reason != "" {
-				return CleanupResult{}, policy, false, false, reason, stopErr
-			}
-			return CleanupResult{}, policy, false, false, "", err
+	current, err := p.settingsForExplicitCleanupPass(passCtx, initialSettings, policy, firstPass)
+	if err != nil {
+		reason, stopErr := explicitCleanupStopReason(ctx, cleanupCtx, startedAt, p.cleanupNow())
+		if reason != "" {
+			return CleanupResult{}, policy, false, false, reason, stopErr
 		}
+		return CleanupResult{}, policy, false, false, "", err
 	}
 	if reason, stopErr := explicitCleanupStopReason(ctx, cleanupCtx, startedAt, p.cleanupNow()); reason != "" {
 		return CleanupResult{}, policy, false, false, reason, stopErr
@@ -373,6 +389,22 @@ func (p *Provider) runExplicitCleanupPass(
 	after := p.cleanupProgressSnapshot()
 	progressed := cleanupProgressAdvanced(before, after) || pass.ReclaimedBytes > 0 || pass.SkippedChangedCount > 0
 	return pass, current, true, progressed, "", passErr
+}
+
+func (p *Provider) settingsForExplicitCleanupPass(
+	ctx context.Context,
+	initialSettings *storage.StorageMaintenanceSettings,
+	policy storage.StorageMaintenanceSettings,
+	firstPass bool,
+) (storage.StorageMaintenanceSettings, error) {
+	switch {
+	case firstPass && initialSettings != nil:
+		return *initialSettings, nil
+	case !firstPass && initialSettings != nil && p.config.Settings == nil:
+		return policy, nil
+	default:
+		return p.loadSettings(ctx)
+	}
 }
 
 func explicitCleanupDisposition(
@@ -426,7 +458,8 @@ func cleanupProgressAdvanced(before, after cleanupProgressSnapshot) bool {
 }
 
 func cleanupPassStoppedAtBound(result CleanupResult) bool {
-	if result.Reason != cleanupReasonInProgress && result.Reason != cleanupReasonIncompleteScan {
+	if result.Reason != cleanupReasonInProgress && result.Reason != cleanupReasonIncompleteScan &&
+		result.Reason != cleanupReasonMeasurementIncomplete {
 		return false
 	}
 	if len(result.Errors) == 0 {

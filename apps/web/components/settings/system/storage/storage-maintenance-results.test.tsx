@@ -24,6 +24,7 @@ const REVIEW_RESULT_ID = "storage-review-result";
 const REVIEW_CONTINUE_ID = "storage-review-continue";
 const REVIEW_CLOSE_ID = "storage-review-close";
 const REVIEW_HISTORY_ID = "storage-review-view-history";
+const REVIEW_FREED_ID = "storage-review-freed";
 const CLEANUP_JOB_KIND = "storage-cleanup";
 const DATA_STATUS_ATTRIBUTE = "data-status";
 const SUCCEEDED = "succeeded";
@@ -58,7 +59,7 @@ function controller(
   return {
     overview: currentOverview,
     disk,
-    runs: [],
+    runs: [] as StorageMaintenanceRun[],
     quarantine: [],
     loading: { policy: false, overview: false, disk: false, runs: false, quarantine: false },
     sectionErrors: { policy: null, overview: null, disk: null, runs: null, quarantine: null },
@@ -187,6 +188,84 @@ describe("StorageMaintenanceSettings skipped and metadata outcomes", () => {
     expect(screen.queryByTestId(REVIEW_GO_OPTION_ID)).toBeNull();
     expect(reviewFooterActionIds()).toEqual([REVIEW_HISTORY_ID, REVIEW_CLOSE_ID]);
   });
+
+  it("prefers terminal job evidence over a nonterminal stored row and shows zero freed bytes", async () => {
+    let current = controller(overview);
+    mocks.useStorageMaintenance.mockReturnValue(current);
+    mocks.useSystemJob.mockReturnValue(undefined);
+    const rendered = render(<StorageMaintenanceSettings />, { wrapper: Providers });
+    fireEvent.click(screen.getByTestId(REVIEW_OPEN_TEST_ID));
+    fireEvent.click(screen.getByTestId(REVIEW_CONFIRM_ID));
+    await waitFor(() => expect(current.runNow).toHaveBeenCalledTimes(1));
+
+    const job = {
+      id: "run-terminal-job",
+      kind: CLEANUP_JOB_KIND,
+      state: SUCCEEDED,
+      result: { run_id: "run-terminal-job", go_cache: { result: { reclaimed_bytes: 0 } } },
+      started_at: TIMESTAMP,
+    };
+    const runningRun: StorageMaintenanceRun = {
+      id: "run-terminal-job",
+      trigger: "manual",
+      state: "running",
+      settings_snapshot: overview.settings,
+      result: { go_cache: { result: { reclaimed_bytes: 8 * 1024 ** 3 } } },
+      message: "Still cleaning",
+      started_at: TIMESTAMP,
+    };
+    current = { ...current, cleanupJob: job as never, runs: [runningRun] };
+    mocks.useStorageMaintenance.mockReturnValue(current);
+    mocks.useSystemJob.mockReturnValue(job);
+    rendered.rerender(<StorageMaintenanceSettings />);
+
+    await waitFor(() => expect(screen.getByTestId(REVIEW_RESULT_ID)).toBeTruthy());
+    expect(screen.getByTestId(REVIEW_RESULT_ID).getAttribute(DATA_STATUS_ATTRIBUTE)).toBe(
+      SUCCEEDED,
+    );
+    expect(screen.getByTestId(REVIEW_FREED_ID).textContent).toBe("Freed 0 GB");
+  });
+});
+
+describe("StorageMaintenanceSettings review guard behavior", () => {
+  it("invalidates a pending review once when its saved inputs change", async () => {
+    const current = controller(overview);
+    mocks.useStorageMaintenance.mockReturnValue(current);
+    mocks.useSystemJob.mockReturnValue(undefined);
+    const rendered = render(<StorageMaintenanceSettings />, { wrapper: Providers });
+    fireEvent.click(screen.getByTestId(REVIEW_OPEN_TEST_ID));
+    fireEvent.click(screen.getByTestId(REVIEW_CONFIRM_ID));
+    await waitFor(() => expect(current.runNow).toHaveBeenCalledTimes(1));
+
+    current.overview = {
+      ...overview,
+      settings: { ...overview.settings, check_interval_hours: 12 },
+    };
+    mocks.useStorageMaintenance.mockReturnValue(current);
+    rendered.rerender(<StorageMaintenanceSettings />);
+
+    expect((await screen.findByTestId("storage-review-blocked-reason")).textContent).toContain(
+      "Cleanup options changed. Close and review again.",
+    );
+    expect(current.runNow).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks Run anyway while storage policy edits are dirty", async () => {
+    const current = renderPage(overview, {
+      busy: {
+        resources: [{ kind: "task", label: "a task is active" }],
+        forceAvailable: true,
+        resourceSelection: ["go_cache"],
+      },
+    });
+    fireEvent.click(screen.getByTestId(REVIEW_OPEN_TEST_ID));
+    fireEvent.click(screen.getByTestId(WORKSPACE_RULE_TRIGGER));
+    fireEvent.change(screen.getByTestId(ORPHAN_GRACE_TEST_ID), { target: { value: "200" } });
+
+    fireEvent.click(screen.getByTestId("storage-review-run-anyway"));
+
+    expect(current.runAnyway).not.toHaveBeenCalled();
+  });
 });
 
 describe("StorageMaintenanceSettings Continue behavior", () => {
@@ -297,7 +376,7 @@ describe("StorageMaintenanceSettings Continue behavior", () => {
 
 describe("StorageMaintenanceSettings stored outcome refresh", () => {
   it("replaces a job outcome from its matching stored run and keeps that result if the row disappears", async () => {
-    const current = controller(overview);
+    let current = controller(overview);
     mocks.useStorageMaintenance.mockReturnValue(current);
     mocks.useSystemJob.mockReturnValue(undefined);
     const rendered = render(<StorageMaintenanceSettings />, { wrapper: Providers });
@@ -322,8 +401,9 @@ describe("StorageMaintenanceSettings stored outcome refresh", () => {
       message: "go_cache: entry_delete_failed",
       started_at: TIMESTAMP,
     };
-    current.cleanupJob = job as never;
+    current = { ...current, cleanupJob: job as never };
     mocks.useSystemJob.mockReturnValue(job);
+    mocks.useStorageMaintenance.mockReturnValue(current);
     rendered.rerender(<StorageMaintenanceSettings />);
     await waitFor(() =>
       expect(screen.getByTestId(REVIEW_RESULT_ID).getAttribute(DATA_STATUS_ATTRIBUTE)).toBe(
@@ -340,7 +420,7 @@ describe("StorageMaintenanceSettings stored outcome refresh", () => {
       message: "",
       started_at: TIMESTAMP,
     };
-    Object.assign(current, { runs: [successfulRun] });
+    current = { ...current, runs: [successfulRun] };
     mocks.useStorageMaintenance.mockReturnValue(current);
     rendered.rerender(<StorageMaintenanceSettings />);
     await waitFor(() =>
@@ -348,15 +428,15 @@ describe("StorageMaintenanceSettings stored outcome refresh", () => {
         SUCCEEDED,
       ),
     );
-    expect(screen.getByTestId("storage-review-freed").textContent).toBe("Freed 2 GB");
+    expect(screen.getByTestId(REVIEW_FREED_ID).textContent).toBe("Freed 2 GB");
 
-    Object.assign(current, { runs: [] });
+    current = { ...current, runs: [] };
     mocks.useStorageMaintenance.mockReturnValue(current);
     rendered.rerender(<StorageMaintenanceSettings />);
     expect(screen.getByTestId(REVIEW_RESULT_ID).getAttribute(DATA_STATUS_ATTRIBUTE)).toBe(
       SUCCEEDED,
     );
-    expect(screen.getByTestId("storage-review-freed").textContent).toBe("Freed 2 GB");
+    expect(screen.getByTestId(REVIEW_FREED_ID).textContent).toBe("Freed 2 GB");
   });
 });
 
@@ -536,7 +616,9 @@ describe("StorageMaintenanceSettings detected Go cache", () => {
 describe("StorageMaintenanceSettings adopted cache path", () => {
   it("rebases an adopted Go cache path into a dirty draft before shared save", async () => {
     const editable = { ...overview, settings: { ...overview.settings, enabled: true } };
-    const current = renderPage(editable);
+    const current = controller(editable);
+    mocks.useStorageMaintenance.mockReturnValue(current);
+    const rendered = render(<StorageMaintenanceSettings />, { wrapper: Providers });
     fireEvent.click(screen.getByTestId(WORKSPACE_RULE_TRIGGER));
     fireEvent.change(screen.getByTestId(ORPHAN_GRACE_TEST_ID), { target: { value: "200" } });
     const adoptedPath = "/mnt/shared/go-build";
@@ -548,11 +630,7 @@ describe("StorageMaintenanceSettings adopted cache path", () => {
       },
     };
     mocks.useStorageMaintenance.mockReturnValue(current);
-    cleanup();
-    mocks.useStorageMaintenance.mockReturnValue(current);
-    render(<StorageMaintenanceSettings />, { wrapper: Providers });
-    fireEvent.click(screen.getByTestId(WORKSPACE_RULE_TRIGGER));
-    fireEvent.change(screen.getByTestId(ORPHAN_GRACE_TEST_ID), { target: { value: "200" } });
+    rendered.rerender(<StorageMaintenanceSettings />);
     fireEvent.click(screen.getByRole("button", { name: SAVE_BUTTON_NAME }));
     await waitFor(() =>
       expect(current.save).toHaveBeenCalledWith(

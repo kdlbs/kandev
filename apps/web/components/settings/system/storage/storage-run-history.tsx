@@ -279,7 +279,7 @@ function StorageRunRow({
             result={run.result}
             settingsSnapshot={run.settings_snapshot}
           />
-          {summary.goCache?.canContinue && (
+          {summary.goCache?.canContinue && onContinue && (
             <Button
               type="button"
               variant="outline"

@@ -546,7 +546,7 @@ func measurementFromResult(
 ) RootMeasurement {
 	measurement.SkippedCount = result.SkippedCount
 	measurement.ExcludedCount = result.ExcludedCount
-	measurement.Issues = mergeIssues(nil, result.Issues)
+	measurement.Issues = filescan.MergeIssues(nil, result.Issues)
 	measurement.Warnings = appendDistinctBounded(nil, result.Warnings, 10)
 	if result.Err != nil {
 		if deadline && errors.Is(result.Err, context.DeadlineExceeded) {
@@ -644,7 +644,7 @@ func summarize(analysis Analysis) Analysis {
 			total += *root.SizeBytes
 		}
 		analysis.ExcludedCount += root.ExcludedCount
-		analysis.Issues = mergeIssues(analysis.Issues, root.Issues)
+		analysis.Issues = filescan.MergeIssues(analysis.Issues, root.Issues)
 		analysis.Warnings = appendDistinctBounded(analysis.Warnings, root.Warnings, 10)
 	}
 	switch {
@@ -674,47 +674,6 @@ func summarize(analysis Analysis) Analysis {
 		analysis.Reason = "no_selected_roots"
 	}
 	return analysis
-}
-
-func mergeIssues(current, additions []Issue) []Issue {
-	for _, addition := range additions {
-		index := issueIndex(current, addition.Code)
-		if index < 0 {
-			issue := addition
-			issue.SamplePaths = append([]string(nil), addition.SamplePaths...)
-			if len(issue.SamplePaths) > 10 {
-				issue.SamplePaths = issue.SamplePaths[:10]
-			}
-			current = append(current, issue)
-			continue
-		}
-		current[index].Count += addition.Count
-		for _, path := range addition.SamplePaths {
-			if len(current[index].SamplePaths) >= 10 || hasIssueSamplePath(current[index].SamplePaths, path) {
-				continue
-			}
-			current[index].SamplePaths = append(current[index].SamplePaths, path)
-		}
-	}
-	return current
-}
-
-func issueIndex(issues []Issue, code string) int {
-	for index := range issues {
-		if issues[index].Code == code {
-			return index
-		}
-	}
-	return -1
-}
-
-func hasIssueSamplePath(paths []string, candidate string) bool {
-	for _, path := range paths {
-		if path == candidate {
-			return true
-		}
-	}
-	return false
 }
 
 func appendErrorWarnings(values []string, err error, limit int) []string {

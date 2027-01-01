@@ -308,9 +308,34 @@ describe("storage cleanup review details", () => {
     fireEvent.click(screen.getByTestId("storage-review-analyze"));
     expect(onAnalyze).toHaveBeenCalledTimes(1);
   });
+
+  it("disables Analyze while a cleanup is pending", () => {
+    const onAnalyze = vi.fn();
+    renderReview({
+      pending: true,
+      options: [{ ...reviewOptions[0], estimate: { status: "not_measured" } }],
+      onAnalyze,
+    });
+
+    const analyze = screen.getByTestId("storage-review-analyze") as HTMLButtonElement;
+    expect(analyze.disabled).toBe(true);
+    fireEvent.click(analyze);
+    expect(onAnalyze).not.toHaveBeenCalled();
+  });
 });
 
 describe("storage cleanup review actions", () => {
+  it("shows a pre-run failure message when no cleanup result exists", () => {
+    renderReview({
+      outcome: "failed",
+      outcomeMessage: "Storage settings could not be read.",
+    });
+
+    expect(screen.getByTestId("storage-review-failure-message").textContent).toBe(
+      "Storage settings could not be read.",
+    );
+  });
+
   it("renders pending and busy states with separate force authorization", () => {
     const onForceConfirm = vi.fn();
     const { props, rerender } = renderReview({ pending: true });

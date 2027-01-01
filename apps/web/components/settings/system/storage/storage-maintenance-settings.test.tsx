@@ -53,7 +53,7 @@ function controller(
   return {
     overview: currentOverview,
     disk,
-    runs: [],
+    runs: [] as StorageMaintenanceRun[],
     quarantine: [],
     loading: { policy: false, overview: false, disk: false, runs: false, quarantine: false },
     sectionErrors: { policy: null, overview: null, disk: null, runs: null, quarantine: null },
@@ -435,5 +435,56 @@ describe("StorageMaintenanceSettings rules and review", () => {
     );
     fireEvent.click(screen.getByTestId("storage-review-cancel"));
     expect(current.clearBusy).toHaveBeenCalled();
+  });
+
+  it("shows workspace and Docker facts and opens the stored cleanup run", async () => {
+    const current = controller(overview);
+    mocks.useStorageMaintenance.mockReturnValue(current);
+    const rendered = render(<StorageMaintenanceSettings />, { wrapper: Providers });
+    fireEvent.click(screen.getByTestId(REVIEW_OPEN_TEST_ID));
+    fireEvent.click(screen.getByTestId(REVIEW_CONFIRM_ID));
+    await waitFor(() => expect(current.runNow).toHaveBeenCalledWith(["go_cache"]));
+    const result = {
+      run_id: "provider-run",
+      workspaces: { result: { reclaimed_bytes: 3 * 1024 ** 3, quarantined: 2 } },
+      docker_build_cache: { result: { deleted: 4, bytes_reclaimed: 5 * 1024 ** 3 } },
+      kandev_containers: { result: { removed: 1, kept: 3 } },
+    };
+    const job = {
+      id: "provider-job",
+      kind: "storage-cleanup",
+      state: "succeeded",
+      result,
+      started_at: TIMESTAMP,
+    };
+    const storedRun: StorageMaintenanceRun = {
+      id: "provider-run",
+      trigger: "manual",
+      state: "succeeded",
+      settings_snapshot: overview.settings,
+      result,
+      message: "",
+      started_at: TIMESTAMP,
+    };
+    current.cleanupJob = job as never;
+    current.runs = [storedRun];
+    mocks.useSystemJob.mockReturnValue(job);
+    rendered.rerender(<StorageMaintenanceSettings />);
+
+    expect(
+      (await screen.findByTestId("storage-review-provider-result-workspaces")).textContent,
+    ).toContain("Orphan task workspaces: freed 3 GB.");
+    expect(
+      screen.getByTestId("storage-review-provider-result-docker_build_cache").textContent,
+    ).toContain("Docker build cache: freed 5 GB.");
+    expect(
+      screen.getByTestId("storage-review-provider-result-kandev_containers").textContent,
+    ).toContain("removed 1, kept 3");
+
+    fireEvent.click(screen.getByTestId("storage-review-view-history"));
+    const storedRow = screen.getByTestId("storage-run-provider-run");
+    await waitFor(() =>
+      expect(storedRow.querySelector("button")?.getAttribute("aria-expanded")).toBe("true"),
+    );
   });
 });

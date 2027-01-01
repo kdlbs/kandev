@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
+import { DatabaseSync } from "./node-sqlite";
 import type {
   StorageMaintenanceRun,
   StorageMaintenanceSettings,
@@ -40,6 +41,28 @@ export async function restoreStorageMaintenanceSettings(
     ...settings,
     go_cache: { ...settings.go_cache, adopted_path: current.settings.go_cache.adopted_path },
   });
+}
+
+export async function restoreStorageMaintenanceSettingsAndAdoption(
+  apiClient: ApiClient,
+  backendTmpDir: string,
+  settings: StorageMaintenanceSettings,
+): Promise<void> {
+  await restoreStorageMaintenanceSettings(apiClient, settings);
+  const database = new DatabaseSync(path.join(backendTmpDir, "kandev.db"));
+  try {
+    database
+      .prepare(
+        "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
+      )
+      .run("storage_maintenance", JSON.stringify(settings));
+  } finally {
+    database.close();
+  }
+  const restored = await requestStorageMaintenanceSettings(apiClient, "GET");
+  if (restored.settings.go_cache.adopted_path !== settings.go_cache.adopted_path) {
+    throw new Error("Storage maintenance adoption was not restored in the isolated E2E backend");
+  }
 }
 
 export async function prepareStoragePersistenceDraft(
@@ -547,7 +570,7 @@ export async function mockStorageAnalysisBarsOverview(page: Page): Promise<{
     body.summary = snapshot;
     body.analyzed_at = analyzedAt;
     body.analysis = {
-      ...(body.analysis ?? {}),
+      ...body.analysis,
       state: "ready",
       completed_at: analyzedAt,
       duration_ms: 100,

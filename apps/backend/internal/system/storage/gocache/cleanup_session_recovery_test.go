@@ -349,6 +349,9 @@ func TestExplicitCleanupStopsAfterThreeStaleScanRestarts(t *testing.T) {
 	if !errors.Is(err, errCleanupRestartLimit) || result.Reason != cleanupReasonRestartLimit {
 		t.Fatalf("restart-limit result = (%#v, %v), want a safe stop", result, err)
 	}
+	if result.Partial {
+		t.Fatalf("restart-limit result is partial: %#v", result)
+	}
 	if provider.cleanupState != nil {
 		t.Fatal("restart-limit stop retained the stale scan")
 	}
@@ -356,6 +359,40 @@ func TestExplicitCleanupStopsAfterThreeStaleScanRestarts(t *testing.T) {
 		if data, readErr := os.ReadFile(filepath.Join(shardPath, name)); readErr != nil || string(data) != "new" {
 			t.Fatalf("replacement file %s changed: data=%q err=%v", name, data, readErr)
 		}
+	}
+}
+
+func TestNewExplicitCleanupGetsFreshStaleScanRestartBudget(t *testing.T) {
+	provider, cachePath := newManagedCacheForCleanupTest(t, 5)
+	shardPath := filepath.Join(cachePath, "00")
+	for _, name := range []string{"one", "two", "three"} {
+		writeCleanupFixture(t, filepath.Join(shardPath, name), "xx")
+	}
+	first, err := provider.cleanupContentsWithLimit(
+		context.Background(), cachePath, false, 5, 3, cacheFilesystemIdentity,
+	)
+	if err == nil || !first.Partial || provider.cleanupState == nil {
+		t.Fatalf("first pass = (%#v, %v), want a retained scan", first, err)
+	}
+	provider.cleanupState.scanRestarts = manualCleanupScanRestartLimit
+
+	backup := filepath.Join(t.TempDir(), "00")
+	if err := os.Rename(shardPath, backup); err != nil {
+		t.Fatalf("move retained shard: %v", err)
+	}
+	for _, name := range []string{"one", "two", "three"} {
+		writeCleanupFixture(t, filepath.Join(shardPath, name), "new")
+	}
+
+	result, err := provider.CleanupExplicit(context.Background())
+	if err != nil || result.Partial || result.Reason == cleanupReasonRestartLimit {
+		t.Fatalf("new explicit cleanup = (%#v, %v), want a fresh restart budget", result, err)
+	}
+	if result.scanRestarts != 1 {
+		t.Fatalf("scan restarts = %d, want one restart in the new request", result.scanRestarts)
+	}
+	if provider.cleanupState != nil {
+		t.Fatal("completed explicit cleanup retained its scan")
 	}
 }
 

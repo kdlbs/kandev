@@ -30,7 +30,9 @@ Management stays off by default and existing selections do not change.
 - Cleanup can slow or break Go builds outside Kandev that use this cache. The
   page states this before saving.
 - Operators who relied on the empty Kandev cache as the default must choose it.
-- Build data can be created again. No source or module data is deleted.
+- Cleanup deletes eligible regular files under the detected cache directory.
+  It relies on `GOCACHE` naming disposable Go build data; do not point it at a
+  directory that also contains source, module or other user data.
 
 ## Alternatives considered
 

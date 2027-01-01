@@ -4,9 +4,14 @@ import type { StorageReviewOutcome } from "./storage-review-options";
 
 type StorageRunSummary = ReturnType<typeof storageRunSummary>;
 
+export function cleanupJobRunID(cleanupJob: SystemJob): string {
+  const runID = cleanupJob.result?.run_id;
+  return typeof runID === "string" && runID.trim() ? runID : cleanupJob.id;
+}
+
 function runFromCleanupJob(cleanupJob: SystemJob): StorageMaintenanceRun {
   return {
-    id: cleanupJob.id,
+    id: cleanupJobRunID(cleanupJob),
     trigger: "manual",
     state: cleanupJob.state as StorageRunState,
     settings_snapshot: {} as never,
@@ -54,10 +59,25 @@ function outcomeFromStatus(
 }
 
 export function cleanupResultSummary(cleanupJob: SystemJob, runs: StorageMaintenanceRun[]) {
-  const storedRun = runs.find((candidate) => candidate.id === cleanupJob.id);
-  if (storedRun) return storageRunSummary(storedRun);
-  if (!cleanupJobHasResultEvidence(cleanupJob)) return null;
-  return storageRunSummary(runFromCleanupJob(cleanupJob));
+  const evidenceRun = cleanupEvidenceRun(cleanupJob, runs);
+  return evidenceRun ? storageRunSummary(evidenceRun) : null;
+}
+
+function isTerminalRun(run: { state: string }): boolean {
+  return run.state === "succeeded" || run.state === "failed";
+}
+
+function cleanupEvidenceRun(
+  cleanupJob: SystemJob,
+  runs: StorageMaintenanceRun[],
+): StorageMaintenanceRun | null {
+  const storedRun = runs.find((candidate) => candidate.id === cleanupJobRunID(cleanupJob));
+  if (storedRun && isTerminalRun(storedRun)) return storedRun;
+  if (cleanupJobHasResultEvidence(cleanupJob) && isTerminalRun(cleanupJob)) {
+    return runFromCleanupJob(cleanupJob);
+  }
+  if (storedRun) return storedRun;
+  return cleanupJobHasResultEvidence(cleanupJob) ? runFromCleanupJob(cleanupJob) : null;
 }
 
 function hasOnlyRetryableGoIssues(summary: StorageRunSummary) {
@@ -88,35 +108,20 @@ function reviewOutcomeForSelection(
   return summary ? outcomeFromStatus(summary.status) : "unavailable";
 }
 
-function resultFromJobEvidence(
-  storedRun: StorageMaintenanceRun | undefined,
-  cleanupJob: SystemJob,
-) {
-  if (storedRun) return storedRun.result;
-  return cleanupJobHasResultEvidence(cleanupJob) ? (cleanupJob.result ?? {}) : null;
-}
-
-function messageFromJobEvidence(
-  storedRun: StorageMaintenanceRun | undefined,
-  cleanupJob: SystemJob,
-) {
-  return storedRun?.message ?? cleanupJob.message ?? "";
-}
-
 export function terminalJobEvidence(
   cleanupJob: SystemJob,
   runs: StorageMaintenanceRun[],
   acceptedSelection: string[],
 ) {
-  const storedRun = runs.find((candidate) => candidate.id === cleanupJob.id);
-  const summary = cleanupResultSummary(cleanupJob, runs);
-  const result = storedRun?.result ?? cleanupJob.result;
+  const evidenceRun = cleanupEvidenceRun(cleanupJob, runs);
+  const summary = evidenceRun ? storageRunSummary(evidenceRun) : null;
+  const result = evidenceRun?.result;
   const outcome = reviewOutcomeForSelection(result, acceptedSelection, summary);
   return {
     outcome,
-    outcomeResult: resultFromJobEvidence(storedRun, cleanupJob),
-    outcomeMessage: messageFromJobEvidence(storedRun, cleanupJob),
-    outcomeSettingsSnapshot: storedRun?.settings_snapshot,
+    outcomeResult: evidenceRun?.result ?? null,
+    outcomeMessage: evidenceRun?.message ?? "",
+    outcomeSettingsSnapshot: evidenceRun?.settings_snapshot,
     outcomeBusyPolicyEnabled: summary?.busyPolicyEnabled ?? false,
     outcomeCanContinue: summary?.goCache?.canContinue ?? false,
   };

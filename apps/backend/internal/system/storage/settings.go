@@ -80,6 +80,7 @@ func (s *SettingsStore) SaveDetectedGoCacheSettings(
 	settings StorageMaintenanceSettings,
 	confirmedPath string,
 	detector GoCachePathDetector,
+	confirmations SaveConfirmations,
 ) (StorageMaintenanceSettings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -103,7 +104,8 @@ func (s *SettingsStore) SaveDetectedGoCacheSettings(
 		detectedPath != confirmedPath {
 		return StorageMaintenanceSettings{}, ErrDetectedGoCacheChanged
 	}
-	return s.saveSettingsWithCurrent(ctx, normalized, current, SaveConfirmations{adoptGoCache: true})
+	confirmations.adoptGoCache = true
+	return s.saveSettingsWithCurrent(ctx, normalized, current, confirmations)
 }
 
 func (s *SettingsStore) saveSettingsWithConfirmations(

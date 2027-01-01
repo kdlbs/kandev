@@ -58,7 +58,12 @@ export interface StorageRunSummary {
 }
 
 const RESERVED_RESULT_KEYS = new Set(["skipped_providers", "busy_resources", "run_id", "state"]);
-const USEFUL_BYTE_FIELDS = ["reclaimed_bytes", "quarantined_bytes", "deleted_bytes"] as const;
+const USEFUL_BYTE_FIELDS = [
+  "reclaimed_bytes",
+  "quarantined_bytes",
+  "deleted_bytes",
+  "bytes_reclaimed",
+] as const;
 const PRESERVED_STATES: readonly StorageRunState[] = [
   "queued",
   "running",
@@ -175,16 +180,13 @@ function hasGoCacheProgress(cleanup: Record<string, unknown>): boolean {
   return (
     (INCOMPLETE_REASONS.has(reason) &&
       (reason !== "cache_scan_invalidated" || errors.length > 0)) ||
-    cleanup.can_continue === true ||
-    // Kept files are information once the server has ruled out further work.
-    (typeof cleanup.can_continue !== "boolean" &&
-      typeof cleanup.skipped_changed_count === "number" &&
-      cleanup.skipped_changed_count > 0)
+    cleanup.can_continue === true
   );
 }
 
 function hasAllowedProgressIssues(value: unknown): boolean {
-  if (!Array.isArray(value)) return true;
+  if (value === undefined) return true;
+  if (!Array.isArray(value)) return false;
   return value.every(
     (issue) =>
       typeof issue === "string" &&

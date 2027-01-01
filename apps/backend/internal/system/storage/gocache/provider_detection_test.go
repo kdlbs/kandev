@@ -10,14 +10,19 @@ import (
 
 func TestDefaultGoCachePathUsesGoEnvironmentPrecedence(t *testing.T) {
 	home := t.TempDir()
-	configDir := filepath.Join(home, "config")
-	cacheDir := filepath.Join(home, "cache")
-	if err := os.MkdirAll(configDir, 0o700); err != nil {
+	t.Setenv("HOME", home)
+	t.Setenv("APPDATA", filepath.Join(home, "config"))
+	t.Setenv("LOCALAPPDATA", filepath.Join(home, "cache"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
+	configDir, err := os.UserConfigDir()
+	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", configDir)
-	t.Setenv("XDG_CACHE_HOME", cacheDir)
+	cacheDir, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	userEnv := filepath.Join(configDir, "go", "env")
 	customEnv := filepath.Join(home, "custom-go-env")
@@ -60,6 +65,10 @@ func TestDefaultGoCachePathUsesGoEnvironmentPrecedence(t *testing.T) {
 			name: "empty default file uses system cache", defaultContent: "\n# no cache setting\n",
 			want: filepath.Join(cacheDir, "go-build"), wantExists: true,
 		},
+		{
+			name: "empty configured cache uses system cache", defaultContent: "GOCACHE=\n",
+			want: filepath.Join(cacheDir, "go-build"), wantExists: true,
+		},
 		{name: "process off suppresses fallback", process: "off"},
 		{name: "process relative suppresses fallback", process: "relative-cache"},
 		{name: "user off suppresses fallback", goenv: customEnv, customContent: "GOCACHE=off\n"},
@@ -81,6 +90,18 @@ func TestDefaultGoCachePathUsesGoEnvironmentPrecedence(t *testing.T) {
 				t.Fatalf("defaultGoCachePath() = (%q, %t), want (%q, %t)", got, ok, test.want, test.wantExists)
 			}
 		})
+	}
+}
+
+func TestReadGoCacheFromUserEnvPreservesConfiguredWhitespace(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "go.env")
+	if err := os.WriteFile(path, []byte("GOCACHE=/tmp/go-cache \n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, found, err := readGoCacheFromUserEnv(path)
+	if err != nil || !found || got != "/tmp/go-cache " {
+		t.Fatalf("readGoCacheFromUserEnv() = (%q, %t, %v), want (%q, true, nil)", got, found, err, "/tmp/go-cache ")
 	}
 }
 

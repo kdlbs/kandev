@@ -360,7 +360,7 @@ quarantine provider after the deadline performs the purge. That provider still m
 gate and avoid preemption. A run that cleans only the Go cache does not purge quarantine entries.
 
 **Maintenance history** lists each run with a localized status and trigger. **Incomplete** means the
-run stopped before it finished, for example at its time limit or after the cleanup settings changed. It offers **Continue** when more can be removed now. Files kept because they changed or were used recently do not make a run incomplete. **Partial** means some cleanup
+run stopped before it finished, for example at its time or scan limit, after the cleanup settings changed, or because changed files left the target unmet. History offers **Continue** only when eligible work can be removed now. Files kept because they changed or were used recently are reported as facts and do not make a run incomplete once no further eligible work remains. **Partial** means some cleanup
 succeeded before a genuine error. **Failed** means no successful cleanup was recorded. The cleanup outcome strip above the rules shows the latest cleanup result and measured removal when available; **History** expands and focuses that row. The expanded
 Go-cache result shows removed and remaining bytes, or an unknown remaining size, with one
 explanation per distinct issue. Other providers show their own result facts when available. Skipped
@@ -379,7 +379,7 @@ corpus, while the cleanup-eligible size and trigger exclude it.
 - Cleanup permanently deletes eligible build-cache data without a restorable quarantine entry. It
   keeps the cache root and ownership marker, and preserves Go's `fuzz` corpus.
 - Cleanup uses UTC modification-hour buckets for deletion order and protects entries modified within the hour before the scan starts. Only critically low disk capacity (less than 10 percent available) may release protected hot entries; it still does not waive the trigger or the opt-in.
-- Before deleting a file, cleanup rechecks its parent, mount, identity, size and timestamp. If observed changes could invalidate the scan, cleanup stops that pass with a partial result instead of deleting stale data. A scan examines at most 100,000 candidates per pass and may report a partial result when it reaches that bound or when protection prevents reaching the target.
+- Before deleting a file, cleanup rechecks its parent, mount, identity, size and timestamp. A changed file is kept and counted while other safe candidates are removed. A changed folder, mount or cache root invalidates the scan, so cleanup stops or starts a fresh scan without deleting through the replacement. A scan examines at most 100,000 candidates per pass and may report an incomplete result when it reaches that bound or when protection prevents reaching the target.
 - Deleted build-cache data cannot be restored.
 
 When Go-cache management is off and Kandev has no managed cache, the rule shows the safe cache

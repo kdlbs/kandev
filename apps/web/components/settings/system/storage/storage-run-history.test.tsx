@@ -145,6 +145,23 @@ describe("StorageRunHistory continuation and failure states", () => {
     expect(screen.queryByTestId("storage-run-continue-old-run")).toBeNull();
   });
 
+  it("hides History Continue when no continue handler is provided", () => {
+    renderRuns([
+      makeRun({
+        id: "no-handler-run",
+        state: "succeeded",
+        result: {
+          go_cache: {
+            result: { reclaimed_bytes: 10, can_continue: true },
+          },
+        },
+      }),
+    ]);
+
+    openRun("no-handler-run");
+    expect(screen.queryByTestId("storage-run-continue-no-handler-run")).toBeNull();
+  });
+
   it("shows an unknown failure with a generic localized explanation", () => {
     renderRuns([
       makeRun({

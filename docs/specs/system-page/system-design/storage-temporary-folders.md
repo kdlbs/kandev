@@ -64,8 +64,9 @@ Keep these platform readers behind injected interfaces for deterministic tests.
 Apply a 60-second deadline to this source, within the existing overview deadline.
 Check cancellation between entries and partitions. Bound diagnostic examples to ten paths per root.
 Retain counts for excluded and unreadable entries. Ignore entries that disappear.
-Permission failures and deadline exhaustion produce partial measurements. See
-[temporary folder measurement](storage-cleanup-reliability.md#temporary-folder-measurement).
+Permission and other read failures, plus deadline exhaustion, produce partial
+measurements. Disappearing entries are ignored. See [temporary folder
+measurement](storage-cleanup-reliability.md#temporary-folder-measurement).
 A partial size means successfully sampled bytes only. It is never a final folder total.
 File lengths remain a changing sample, not allocated blocks or a transactional snapshot.
 

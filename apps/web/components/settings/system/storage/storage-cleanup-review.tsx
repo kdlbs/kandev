@@ -275,6 +275,7 @@ function ReviewBody({
                 type="button"
                 variant="link"
                 className="h-auto min-h-0 p-0 text-xs"
+                disabled={locked}
                 onClick={onAnalyze}
                 data-testid="storage-review-analyze"
               >

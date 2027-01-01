@@ -118,6 +118,7 @@ type partition struct {
 	root           Root
 	path           string
 	skip           bool
+	missingEntry   bool
 	childName      string
 	childKind      string
 }
@@ -133,6 +134,7 @@ type partitionResult struct {
 	overlappedBytes int64
 	err             error
 	partial         bool
+	missingEntry    bool
 	skippedCount    int
 	excludedCount   int
 	issues          []Issue
@@ -292,7 +294,10 @@ func (l *Limiter) measurePartition(
 		return partitionResult{err: err}
 	}
 	tracker.partitionStarted(item)
-	measured := walkPartition(ctx, item.root, item.path, item.skip, options)
+	measured := partitionResult{missingEntry: item.missingEntry}
+	if !item.missingEntry {
+		measured = walkPartition(ctx, item.root, item.path, item.skip, options)
+	}
 	tracker.partitionCompleted(item, measured.bytes, measured.err)
 	l.release()
 	return measured
@@ -360,6 +365,16 @@ func planDirectory(
 		path := filepath.Join(root.Path, entry.Name())
 		skip, err := shouldSkip(root, path, entry)
 		if err != nil {
+			if ignoreMissingEntry(root, path, err, options) {
+				if options.CountExcluded || options.ChildSummaryLimit > 0 {
+					partitions = append(partitions, partition{
+						rootIndex: rootIndex, partitionIndex: len(partitions), root: root, path: path,
+						missingEntry: true, childName: childName(options, entry.Name()),
+						childKind: childKind(options, entry),
+					})
+				}
+				continue
+			}
 			return nil, err
 		}
 		if skip {
@@ -466,15 +481,15 @@ func childMeasurementAt(measured []partitionResult, index int) partitionResult {
 
 func summarizeChild(item partition, measured partitionResult) (ChildEntry, int64, bool, bool) {
 	child := ChildEntry{Name: item.childName, Kind: item.childKind, Completeness: ChildSummaryMeasured}
-	knownBytes := !item.skip && measured.err == nil && !measured.partial
-	if !item.skip && measured.bytes > 0 {
+	knownBytes := !item.skip && measured.err == nil && !measured.partial && !measured.missingEntry
+	if !item.skip && measured.bytes > 0 && !measured.missingEntry {
 		knownBytes = true
 	}
 	if knownBytes {
 		observed := measured.bytes
 		child.SizeBytes = &observed
 	}
-	partial := item.skip || measured.err != nil || measured.partial
+	partial := item.skip || measured.err != nil || measured.partial || measured.missingEntry
 	if partial {
 		child.Completeness = ChildSummaryPartial
 	}
@@ -580,6 +595,10 @@ func walkEntry(
 	}
 	skip, err := shouldSkip(root, path, entry)
 	if err != nil {
+		if ignoreMissingEntry(root, path, err, options) {
+			result.missingEntry = true
+			return nil
+		}
 		return err
 	}
 	if skip {
@@ -618,6 +637,7 @@ func tolerateWalkError(
 	options MeasureOptions,
 ) error {
 	if ignoreMissingEntry(root, path, walkErr, options) {
+		result.missingEntry = true
 		return nil
 	}
 	if !options.TolerateEntryErrors {
@@ -657,6 +677,7 @@ func tolerateInfoError(
 	options MeasureOptions,
 ) error {
 	if ignoreMissingEntry(root, path, infoErr, options) {
+		result.missingEntry = true
 		return nil
 	}
 	if !options.TolerateEntryErrors {
@@ -746,6 +767,11 @@ func mergeIssues(current, additions []Issue) []Issue {
 		}
 	}
 	return current
+}
+
+// MergeIssues combines issue counts and bounded, distinct sample paths.
+func MergeIssues(current, additions []Issue) []Issue {
+	return mergeIssues(current, additions)
 }
 
 func shouldSkip(root Root, path string, entry fs.DirEntry) (bool, error) {

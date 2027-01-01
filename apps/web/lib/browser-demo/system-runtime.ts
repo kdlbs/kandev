@@ -57,6 +57,9 @@ const DETECTED_GO_CACHE_PATH = "/demo/.cache/go-build";
 function storageCapabilities(settings: StorageMaintenanceSettings): StorageCapabilities {
   return {
     ...STORAGE_CAPABILITIES,
+    ...(settings.go_cache.adopted_path
+      ? { managed_go_cache_path: settings.go_cache.adopted_path }
+      : {}),
     ...(!settings.go_cache.enabled && !settings.go_cache.adopted_path
       ? { detected_go_cache_path: DETECTED_GO_CACHE_PATH }
       : {}),

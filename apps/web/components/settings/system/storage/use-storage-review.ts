@@ -13,7 +13,7 @@ import { useTranslation } from "react-i18next";
 import type { StorageCapabilities, StorageMaintenanceSettings } from "@/lib/types/system";
 import { buildStorageReviewOptions, type StorageReviewOption } from "./storage-review-options";
 import type { StorageMaintenanceController } from "./storage-maintenance-controller";
-import { terminalJobEvidence } from "./storage-review-evidence";
+import { cleanupJobRunID, terminalJobEvidence } from "./storage-review-evidence";
 import { useReviewSubmit } from "./storage-review-submit";
 import {
   activeElementOrNull,
@@ -42,7 +42,7 @@ function useReviewLifecycle({
   useEffect(() => {
     if (!review.open || !savedSettings || !capabilities) return;
     if (!reviewInputsChanged(review, savedSettings, capabilities)) return;
-    if (review.invalidated && !review.pending && !review.outcome) return;
+    if (review.invalidated) return;
     if (!review.pending && controller.busy) controller.clearBusy?.();
     setReview((current) =>
       current.open
@@ -250,6 +250,7 @@ function useReviewOutcomeWatcher(
       );
       return;
     }
+    if (!review.pending) return;
     const evidence = terminalJobEvidence(
       cleanupJob,
       controller.runs,
@@ -273,9 +274,7 @@ function useReviewOutcomeWatcher(
             }
           : current;
       }
-      return current.pending || !reviewHasEvidence(current, evidence)
-        ? { ...current, pending: false, ...evidence }
-        : current;
+      return current.pending ? { ...current, pending: false, ...evidence } : current;
     });
   }, [cleanupJob, controller, review, setReview, submittingRef]);
 
@@ -285,7 +284,7 @@ function useReviewOutcomeWatcher(
       !review.outcome ||
       !cleanupJob ||
       cleanupJob.id === review.previousJobId ||
-      !controller.runs.some((run) => run.id === cleanupJob.id)
+      !controller.runs.some((run) => run.id === cleanupJobRunID(cleanupJob))
     )
       return;
     const evidence = terminalJobEvidence(

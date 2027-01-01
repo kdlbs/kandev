@@ -20,7 +20,7 @@ This requirement preserves optional launch fallback in
 The user explicitly accepts possible build failures when busy cleanup is enabled.
 No cache generations or consumer tracking are required.
 
-The draft [storage cleanup reliability](storage-cleanup-reliability.md)
+The related [storage cleanup reliability](storage-cleanup-reliability.md)
 refines changed files, manual continuation and results in criteria 004.8,
 004.11, 004.13, 005.7 and 005.8.
 

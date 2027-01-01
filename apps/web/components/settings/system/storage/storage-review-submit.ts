@@ -76,6 +76,55 @@ function canContinueReview(review: ReviewState, controller: StorageMaintenanceCo
   );
 }
 
+function canStartForcedReview(params: {
+  submitting: boolean;
+  review: ReviewState;
+  isAdmin: boolean;
+  busy: StorageMaintenanceController["busy"];
+  savedSettings: StorageMaintenanceSettings | null;
+  capabilities: StorageCapabilities | null;
+  policyDirty: boolean;
+  validationIssues: unknown[];
+}): boolean {
+  const {
+    submitting,
+    review,
+    isAdmin,
+    busy,
+    savedSettings,
+    capabilities,
+    policyDirty,
+    validationIssues,
+  } = params;
+  if (
+    submitting ||
+    !review.open ||
+    review.pending ||
+    review.outcome ||
+    review.invalidated ||
+    !isAdmin ||
+    !busy?.forceAvailable ||
+    policyDirty ||
+    validationIssues.length > 0
+  )
+    return false;
+  if (!savedSettings || !capabilities) return false;
+  return !reviewInputsChanged(review, savedSettings, capabilities);
+}
+
+function forceSelectionMatches(
+  selected: string[],
+  busySelection: string[],
+  options: StorageReviewOption[],
+): boolean {
+  return (
+    selected.length > 0 &&
+    isSelectableReviewSelection(selected, options) &&
+    isSelectableReviewSelection(busySelection, options) &&
+    sameResourceSet(selected, busySelection)
+  );
+}
+
 function selectionEligibility(
   selected: string[],
   allowOutcome: boolean,
@@ -228,19 +277,23 @@ export function useReviewSubmit({
     const currentReview = reviewRef.current;
     const currentController = controllerRef.current;
     const currentBusy = currentController.busy;
+    if (!currentBusy) return;
     if (
-      submittingRef.current ||
-      !currentReview.open ||
-      currentReview.pending ||
-      currentReview.outcome
+      !canStartForcedReview({
+        submitting: submittingRef.current,
+        review: currentReview,
+        isAdmin,
+        busy: currentBusy,
+        savedSettings,
+        capabilities,
+        policyDirty,
+        validationIssues,
+      })
     )
       return;
-    if (currentReview.invalidated || !isAdmin || !currentBusy?.forceAvailable) return;
     const selected = normalizeResources(currentReview.selected);
     const busySelection = normalizeResources(currentBusy.resourceSelection ?? []);
-    if (!isSelectableReviewSelection(selected, reviewOptionsRef.current)) return;
-    if (!isSelectableReviewSelection(busySelection, reviewOptionsRef.current)) return;
-    if (selected.length === 0 || !sameResourceSet(selected, busySelection)) return;
+    if (!forceSelectionMatches(selected, busySelection, reviewOptionsRef.current)) return;
     markReviewPending(selected, currentController, setReview, submittingRef);
     try {
       await currentController.runAnyway();

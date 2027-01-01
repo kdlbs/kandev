@@ -3,8 +3,9 @@ id: "04-dependable-saving"
 specification_version: 1
 title: "Save through a short database delay"
 status: done
-wave: 1
-depends_on: []
+wave: 2
+depends_on:
+  - 03-temporary-folder-results
 finishes_after: []
 plan: "plan.md"
 requirements:
@@ -91,9 +92,7 @@ The approved mocks are kept locally in the task workspace and are not part of th
     },
     {
       "id": "stored-but-not-refreshed",
-      "ac": [
-        "AC-SYSTEM-PAGE-CLEANUP-RELIABILITY-004.2"
-      ],
+      "ac": ["AC-SYSTEM-PAGE-CLEANUP-RELIABILITY-004.2"],
       "owner": "04-dependable-saving",
       "setup": "A successful write followed by a failed policy read.",
       "action": "Save.",
@@ -122,7 +121,7 @@ Run from the repository root. Browser tests need the prerequisites in the
 
 ## Dependencies
 
-None.
+Task 03 completes first because both orders edit the shared locale files.
 
 ## Risks
 
@@ -130,7 +129,7 @@ None.
 
 ## Parallelism
 
-`parallel-safe with tasks 01 and 03. Locale files need a merge`
+`parallel-safe with task 01 after task 03`
 
 ## Inputs
 
@@ -267,9 +266,73 @@ None.
       "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-refresh/web-quality-refresh.txt": "6d0c90f12bb35c41b9adb2f28e706e430ef9171e5dd6c93c47530e9c43c9b3b3"
     }
   },
-  {"id": "retry-rejected-save", "attempt": 5, "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968", "digest": "0659e082d4ee3579b385a04d8c18f6247efce0e9fe26e95df845642586d89789", "observed": "Hook tests pass the 1, 2, 4 and 8 second retries, exhaustion without a toast, unmount and the unrepeated errors.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"}, "verdict": "pass", "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."},
-  {"id": "stored-but-not-refreshed", "attempt": 5, "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968", "digest": "0659e082d4ee3579b385a04d8c18f6247efce0e9fe26e95df845642586d89789", "observed": "Hook tests pass: returned values stay saved when the following refresh fails.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"}, "verdict": "pass", "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."},
-  {"id": "retry-rejected-save", "attempt": 6, "revision": "890ad69de8c1b22755480b7baba8e91d4ad88ca3", "digest": "a810132f546426b3d564e70ec52f2c70a4f5459bede87b38e2f1659cda94b604", "observed": "Hook tests pass the 1, 2, 4 and 8 second retries, exhaustion without a toast, unmount and the unrepeated errors.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/merged/web-unit.txt", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/merged/web-quality.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/merged/web-unit.txt": "4d3f40062920289eee39108cc00d86c0d8e1ecfb37cc3471fe5f0d8485aca8f2", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/merged/web-quality.txt": "4598982e242a37e5889f10ca0e097d747a5399d56a2de3c10eb3679bde94287e"}, "verdict": "pass", "resolution": "Review & QA rerun after merging main, which changed the shared save provider. Earlier attempts remain as history."},
-  {"id": "stored-but-not-refreshed", "attempt": 6, "revision": "890ad69de8c1b22755480b7baba8e91d4ad88ca3", "digest": "a810132f546426b3d564e70ec52f2c70a4f5459bede87b38e2f1659cda94b604", "observed": "Hook tests pass: returned values stay saved when the following refresh fails.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/merged/web-unit.txt", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/merged/web-quality.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/merged/web-unit.txt": "4d3f40062920289eee39108cc00d86c0d8e1ecfb37cc3471fe5f0d8485aca8f2", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/merged/web-quality.txt": "4598982e242a37e5889f10ca0e097d747a5399d56a2de3c10eb3679bde94287e"}, "verdict": "pass", "resolution": "Review & QA rerun after merging main, which changed the shared save provider. Earlier attempts remain as history."}
+  {
+    "id": "retry-rejected-save",
+    "attempt": 5,
+    "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968",
+    "digest": "0659e082d4ee3579b385a04d8c18f6247efce0e9fe26e95df845642586d89789",
+    "observed": "Hook tests pass the 1, 2, 4 and 8 second retries, exhaustion without a toast, unmount and the unrepeated errors.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"
+    },
+    "verdict": "pass",
+    "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  },
+  {
+    "id": "stored-but-not-refreshed",
+    "attempt": 5,
+    "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968",
+    "digest": "0659e082d4ee3579b385a04d8c18f6247efce0e9fe26e95df845642586d89789",
+    "observed": "Hook tests pass: returned values stay saved when the following refresh fails.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"
+    },
+    "verdict": "pass",
+    "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  },
+  {
+    "id": "retry-rejected-save",
+    "attempt": 6,
+    "revision": "890ad69de8c1b22755480b7baba8e91d4ad88ca3",
+    "digest": "a810132f546426b3d564e70ec52f2c70a4f5459bede87b38e2f1659cda94b604",
+    "observed": "Hook tests pass the 1, 2, 4 and 8 second retries, exhaustion without a toast, unmount and the unrepeated errors.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/merged/web-unit.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/merged/web-quality.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/merged/web-unit.txt": "4d3f40062920289eee39108cc00d86c0d8e1ecfb37cc3471fe5f0d8485aca8f2",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/merged/web-quality.txt": "4598982e242a37e5889f10ca0e097d747a5399d56a2de3c10eb3679bde94287e"
+    },
+    "verdict": "pass",
+    "resolution": "Review & QA rerun after merging main, which changed the shared save provider. Earlier attempts remain as history."
+  },
+  {
+    "id": "stored-but-not-refreshed",
+    "attempt": 6,
+    "revision": "890ad69de8c1b22755480b7baba8e91d4ad88ca3",
+    "digest": "a810132f546426b3d564e70ec52f2c70a4f5459bede87b38e2f1659cda94b604",
+    "observed": "Hook tests pass: returned values stay saved when the following refresh fails.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/merged/web-unit.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/merged/web-quality.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/merged/web-unit.txt": "4d3f40062920289eee39108cc00d86c0d8e1ecfb37cc3471fe5f0d8485aca8f2",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/merged/web-quality.txt": "4598982e242a37e5889f10ca0e097d747a5399d56a2de3c10eb3679bde94287e"
+    },
+    "verdict": "pass",
+    "resolution": "Review & QA rerun after merging main, which changed the shared save provider. Earlier attempts remain as history."
+  }
 ]
 ```

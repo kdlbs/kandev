@@ -30,7 +30,7 @@ type QuarantineLister interface {
 
 type Mutations interface {
 	AdoptGoCache(context.Context, string, string) (StorageMaintenanceSettings, Capabilities, error)
-	SaveDetectedGoCacheSettings(context.Context, StorageMaintenanceSettings, string) (StorageMaintenanceSettings, error)
+	SaveDetectedGoCacheSettings(context.Context, StorageMaintenanceSettings, string, SaveConfirmations) (StorageMaintenanceSettings, error)
 	Analyze(context.Context) (string, error)
 	RunNow(context.Context, []string, bool) (string, error)
 	RestoreQuarantine(context.Context, string) (QuarantineEntry, error)
@@ -483,6 +483,16 @@ func writeMutationError(c *gin.Context, err error) {
 	c.JSON(status, gin.H{"error": err.Error()})
 }
 
+func writeDetectedGoCacheSettingsError(c *gin.Context, err error) {
+	if errors.Is(err, ErrValidation) || errors.Is(err, ErrAdoptionRequired) ||
+		errors.Is(err, ErrDedicatedDockerConfirmation) || errors.Is(err, ErrDetectedGoCacheChanged) ||
+		errors.Is(err, ErrConflict) {
+		writeMutationError(c, err)
+		return
+	}
+	c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save storage settings"})
+}
+
 func (h *Handler) getStorage(c *gin.Context) {
 	settings, err := h.config.Settings.GetSettings(c.Request.Context())
 	if err != nil {
@@ -560,9 +570,10 @@ func (h *Handler) patchSettings(c *gin.Context) {
 	if request.Confirmations.DetectedGoCachePath != "" {
 		saved, err := h.config.Mutations.SaveDetectedGoCacheSettings(
 			c.Request.Context(), request.Settings, request.Confirmations.DetectedGoCachePath,
+			SaveConfirmations{DedicatedDocker: request.Confirmations.DedicatedDocker == "DEDICATED"},
 		)
 		if err != nil {
-			writeMutationError(c, err)
+			writeDetectedGoCacheSettingsError(c, err)
 			return
 		}
 		if h.config.OnSettingsChanged != nil {

@@ -61,7 +61,7 @@ func TestSaveDetectedGoCacheSettingsRequiresExactCurrentOffer(t *testing.T) {
 			next.GoCache.AdoptedPath = test.selectedPath
 			operations := detectedGoCacheOperations(t, store, test.detectedPath, test.detected)
 			got, err := operations.SaveDetectedGoCacheSettings(
-				context.Background(), next, test.confirmedPath,
+				context.Background(), next, test.confirmedPath, SaveConfirmations{},
 			)
 			if test.wantError {
 				if !errors.Is(err, ErrDetectedGoCacheChanged) {
@@ -150,15 +150,64 @@ func TestPatchSettingsSavesDetectedCacheThroughMutationGate(t *testing.T) {
 	}
 }
 
+func TestPatchSettingsDetectedCachePassesDockerConfirmation(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	store, _ := newTestStores(t)
+	settings := DefaultSettings()
+	settings.GoCache.Enabled = true
+	settings.GoCache.AdoptedPath = "/host/.cache/go-build"
+	settings.Docker.DedicatedDaemonAcknowledged = true
+	mutations := detectedGoCacheOperations(t, store, settings.GoCache.AdoptedPath, true)
+	router := newTestRouter(NewHandler(HandlerConfig{
+		Settings: store, Mutations: mutations,
+	}))
+	response := patchDetectedCacheSettings(t, router, settings, true)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", response.Code, response.Body.String())
+	}
+	saved, err := store.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !saved.Docker.DedicatedDaemonAcknowledged {
+		t.Fatalf("Docker confirmation was not persisted: %#v", saved.Docker)
+	}
+}
+
+func TestPatchSettingsDetectedCacheHidesUnexpectedSaveError(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	mutations := &recordingMutations{detectedErr: errors.New("database credentials leaked")}
+	settings := DefaultSettings()
+	settings.GoCache.Enabled = true
+	settings.GoCache.AdoptedPath = "/host/.cache/go-build"
+	router := newTestRouter(NewHandler(HandlerConfig{
+		Settings: staticSettingsManager{}, Mutations: mutations,
+	}))
+	response := patchDetectedCacheSettings(t, router, settings)
+
+	if response.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", response.Code)
+	}
+	if strings.Contains(response.Body.String(), "credentials") {
+		t.Fatalf("response exposed internal failure: %s", response.Body.String())
+	}
+}
+
 func patchDetectedCacheSettings(
 	t *testing.T,
 	router http.Handler,
 	settings StorageMaintenanceSettings,
+	dedicatedDocker ...bool,
 ) *httptest.ResponseRecorder {
 	t.Helper()
+	confirmations := map[string]string{"detected_go_cache_path": settings.GoCache.AdoptedPath}
+	if len(dedicatedDocker) > 0 && dedicatedDocker[0] {
+		confirmations["dedicated_docker"] = "DEDICATED"
+	}
 	body, err := json.Marshal(map[string]any{
 		"settings":      settings,
-		"confirmations": map[string]string{"detected_go_cache_path": settings.GoCache.AdoptedPath},
+		"confirmations": confirmations,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -76,6 +76,17 @@ describe("StorageOverviewCard", () => {
     }
   });
 
+  it("uses current Docker capability for the unavailable notice", () => {
+    const currentCapability = {
+      ...degradedOverview,
+      capabilities: { ...degradedOverview.capabilities, docker_available: true },
+    } satisfies StorageOverviewResponse;
+
+    render(<StorageOverviewCard overview={currentCapability} onRunGoCache={vi.fn()} />);
+
+    expect(screen.queryByTestId("storage-docker-unavailable")).toBeNull();
+  });
+
   it("renders total workspace, unmanaged Go cache, and Docker layer usage", () => {
     const overview = {
       ...degradedOverview,

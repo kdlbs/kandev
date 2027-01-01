@@ -22,7 +22,7 @@ func defaultGoCachePath() (string, bool) {
 		if err != nil && (explicitPath || !errors.Is(err, os.ErrNotExist)) {
 			return "", false
 		}
-		if found {
+		if found && value != "" {
 			return configuredGoCachePath(value)
 		}
 	}
@@ -64,13 +64,13 @@ func readGoCacheFromUserEnv(path string) (string, bool, error) {
 	var value string
 	found := false
 	for _, line := range strings.Split(string(content), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
+		trimmedLine := strings.TrimSpace(line)
+		if trimmedLine == "" || strings.HasPrefix(trimmedLine, "#") {
 			continue
 		}
 		key, configured, ok := strings.Cut(line, "=")
 		if ok && strings.TrimSpace(key) == "GOCACHE" {
-			value = strings.TrimSpace(configured)
+			value = configured
 			found = true
 		}
 	}

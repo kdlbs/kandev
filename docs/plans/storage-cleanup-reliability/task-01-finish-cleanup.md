@@ -79,7 +79,7 @@ No visual change in this work order.
       "setup": "A temporary cache above its trigger, with one planned file touched, replaced or linked after the scan.",
       "action": "Run cleanup.",
       "expected": "That file remains and is counted. Other planned files are deleted. The run succeeds at or below the trigger.",
-      "check": "Run the gocache tests. Change `TestCleanupRetiresChangedCandidateInvalidation` to expect the skip.",
+      "check": "Run the gocache tests. Change `TestCleanupSkipsChangedCandidate` to expect the skip.",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -99,9 +99,7 @@ No visual change in this work order.
     },
     {
       "id": "unsafe-change-stops",
-      "ac": [
-        "AC-SYSTEM-PAGE-CLEANUP-RELIABILITY-002.3"
-      ],
+      "ac": ["AC-SYSTEM-PAGE-CLEANUP-RELIABILITY-002.3"],
       "owner": "01-finish-cleanup",
       "setup": "A replaced parent folder, a changed mount identity and a replaced root during deletion.",
       "action": "Continue the manual cleanup.",
@@ -121,7 +119,7 @@ Run from the repository root. Browser tests need the prerequisites in the
 [E2E quick start](../../../apps/web/e2e/README.md).
 
 ```bash
-(cd apps/backend && go test -race ./internal/system/storage/gocache ./internal/system/storage)
+(cd apps/backend && go test -trimpath -race ./internal/system/storage/gocache ./internal/system/storage)
 ```
 
 ## Files likely touched
@@ -387,8 +385,50 @@ None.
     "verdict": "pass",
     "resolution": "Fresh isolated implementation rerun after the storage package inputs were split from persistence. Previous attempts remain unchanged; this attempt binds the current order digest and the storage-only worktree."
   },
-  {"id": "changed-file-survives", "attempt": 6, "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968", "digest": "b52193ac889e5ded853ce50232ddca94355f59fbfd5ac03fe02ccf1b3a26ad63", "observed": "Storage race tests pass: a changed candidate stays and is counted while other planned files go. A live run with a recently used file kept it and succeeded.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt": "f519bed38f9e3d2a91652f512ebf3c234e7541725b701edf9d13f1d93a30d3f0"}, "verdict": "pass", "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."},
-  {"id": "manual-passes", "attempt": 7, "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968", "digest": "b52193ac889e5ded853ce50232ddca94355f59fbfd5ac03fe02ccf1b3a26ad63", "observed": "Storage race tests pass repeated bounded passes, gate release, policy change, cancellation, no progress and the time limit.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt": "f519bed38f9e3d2a91652f512ebf3c234e7541725b701edf9d13f1d93a30d3f0"}, "verdict": "pass", "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."},
-  {"id": "unsafe-change-stops", "attempt": 6, "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968", "digest": "b52193ac889e5ded853ce50232ddca94355f59fbfd5ac03fe02ccf1b3a26ad63", "observed": "Storage race tests pass parent, mount and root replacement and the restart limit.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt": "f519bed38f9e3d2a91652f512ebf3c234e7541725b701edf9d13f1d93a30d3f0"}, "verdict": "pass", "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."}
+  {
+    "id": "changed-file-survives",
+    "attempt": 6,
+    "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968",
+    "digest": "b52193ac889e5ded853ce50232ddca94355f59fbfd5ac03fe02ccf1b3a26ad63",
+    "observed": "Storage race tests pass: a changed candidate stays and is counted while other planned files go. A live run with a recently used file kept it and succeeded.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt": "f519bed38f9e3d2a91652f512ebf3c234e7541725b701edf9d13f1d93a30d3f0"
+    },
+    "verdict": "pass",
+    "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  },
+  {
+    "id": "manual-passes",
+    "attempt": 7,
+    "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968",
+    "digest": "b52193ac889e5ded853ce50232ddca94355f59fbfd5ac03fe02ccf1b3a26ad63",
+    "observed": "Storage race tests pass repeated bounded passes, gate release, policy change, cancellation, no progress and the time limit.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt": "f519bed38f9e3d2a91652f512ebf3c234e7541725b701edf9d13f1d93a30d3f0"
+    },
+    "verdict": "pass",
+    "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  },
+  {
+    "id": "unsafe-change-stops",
+    "attempt": 6,
+    "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968",
+    "digest": "b52193ac889e5ded853ce50232ddca94355f59fbfd5ac03fe02ccf1b3a26ad63",
+    "observed": "Storage race tests pass parent, mount and root replacement and the restart limit.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt": "f519bed38f9e3d2a91652f512ebf3c234e7541725b701edf9d13f1d93a30d3f0"
+    },
+    "verdict": "pass",
+    "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  }
 ]
 ```

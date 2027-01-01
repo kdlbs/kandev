@@ -388,6 +388,103 @@ func TestMeasureWithOptionsLeavesSkippedChildSizeUnknown(t *testing.T) {
 	}
 }
 
+func TestMeasureWithOptionsMarksVanishedChildIncomplete(t *testing.T) {
+	root := t.TempDir()
+	vanished := filepath.Join(root, "vanished")
+	if err := os.WriteFile(vanished, []byte("old contents"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	removed := false
+	results := NewLimiter(1).MeasureWithOptions(
+		context.Background(), []Root{{
+			Path: root,
+			ShouldSkip: func(path string, _ os.DirEntry) (bool, error) {
+				if path == vanished && !removed {
+					removed = true
+					return false, os.Remove(path)
+				}
+				return false, nil
+			},
+		}},
+		MeasureOptions{IgnoreMissingEntries: true, TolerateEntryErrors: true, ChildSummaryLimit: 20},
+		nil,
+	)
+	if len(results) != 1 || results[0].Err != nil || results[0].Partial {
+		t.Fatalf("measurement = %#v, want successful aggregate with a stale child omitted", results)
+	}
+	if len(results[0].Children) != 1 {
+		t.Fatalf("children = %#v, want one incomplete vanished child", results[0].Children)
+	}
+	child := results[0].Children[0]
+	if child.Name != "vanished" || child.SizeBytes != nil || child.Completeness != ChildSummaryPartial {
+		t.Fatalf("vanished child = %#v, want partial with unknown size", child)
+	}
+}
+
+func TestMeasureWithOptionsIgnoresVanishedEntriesFromMountGuard(t *testing.T) {
+	for _, stage := range []string{"planning", "walking"} {
+		t.Run(stage, func(t *testing.T) {
+			root := t.TempDir()
+			vanished := filepath.Join(root, "vanished")
+			if err := os.WriteFile(vanished, []byte("old contents"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			calls := 0
+			results := NewLimiter(1).MeasureWithOptions(
+				context.Background(), []Root{{
+					Path: root,
+					ShouldSkip: func(path string, _ os.DirEntry) (bool, error) {
+						if path != vanished {
+							return false, nil
+						}
+						calls++
+						if (stage == "planning" && calls == 1) || (stage == "walking" && calls == 2) {
+							if err := os.Remove(path); err != nil {
+								return false, err
+							}
+							return false, os.ErrNotExist
+						}
+						return false, nil
+					},
+				}},
+				MeasureOptions{IgnoreMissingEntries: true, TolerateEntryErrors: true, ChildSummaryLimit: 20},
+				nil,
+			)
+			if len(results) != 1 || results[0].Err != nil || results[0].Partial {
+				t.Fatalf("measurement = %#v, want successful aggregate with a stale child omitted", results)
+			}
+			if len(results[0].Children) != 1 {
+				t.Fatalf("children = %#v, want one incomplete vanished child", results[0].Children)
+			}
+			child := results[0].Children[0]
+			if child.Name != "vanished" || child.SizeBytes != nil || child.Completeness != ChildSummaryPartial {
+				t.Fatalf("vanished child = %#v, want partial with unknown size", child)
+			}
+		})
+	}
+}
+
+func TestMeasureWithOptionsKeepsRootValidationFailure(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "entry"), []byte("value"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rootChanged := errors.New("root mount changed")
+	results := NewLimiter(1).MeasureWithOptions(
+		context.Background(), []Root{{
+			Path: root,
+			Validate: func() error {
+				return rootChanged
+			},
+		}},
+		MeasureOptions{IgnoreMissingEntries: true, TolerateEntryErrors: true},
+		nil,
+	)
+	if len(results) != 1 || !errors.Is(results[0].Err, rootChanged) {
+		t.Fatalf("measurement = %#v, want root validation error %v", results, rootChanged)
+	}
+}
+
 func TestMeasureWithOptionsCapsChildSummaryAtTwenty(t *testing.T) {
 	root := t.TempDir()
 	for index := range 25 {

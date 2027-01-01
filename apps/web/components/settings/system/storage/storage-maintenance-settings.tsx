@@ -23,6 +23,7 @@ import {
 import { StoragePolicyCard } from "./storage-policy-card-root";
 import { StorageQuarantineCard } from "./storage-quarantine-card";
 import { StorageCleanupReview } from "./storage-cleanup-review";
+import { cleanupJobRunID } from "./storage-review-evidence";
 import type { StorageRuleSizes } from "./storage-policy-card";
 import { StorageActions, StorageActionFeedback } from "./storage-actions";
 import type { StorageMaintenanceController } from "./storage-maintenance-controller";
@@ -186,7 +187,7 @@ function StorageReviewSection({
   outcomeSettingsSnapshot,
   outcomeBusyPolicyEnabled,
   outcomeCanContinue,
-  cleanupJobId,
+  cleanupRunId,
   latestRunId,
   onOpenHistory,
   onAnalyze,
@@ -201,7 +202,7 @@ function StorageReviewSection({
   outcomeSettingsSnapshot?: unknown;
   outcomeBusyPolicyEnabled: boolean;
   outcomeCanContinue: boolean;
-  cleanupJobId?: string;
+  cleanupRunId?: string;
   latestRunId?: string;
   onOpenHistory: (runId: string | null) => void;
   onAnalyze: () => void;
@@ -235,7 +236,7 @@ function StorageReviewSection({
       onAnalyze={onAnalyze}
       onContinue={onContinue}
       onViewHistory={() => {
-        const runId = cleanupJobId ?? latestRunId ?? null;
+        const runId = cleanupRunId ?? latestRunId ?? null;
         reviewState.closeReview({ restoreFocus: false });
         onOpenHistory(runId);
       }}
@@ -264,7 +265,10 @@ function maintenanceReviewRunIds(
   controller: StorageMaintenanceController,
   latestCleanup: ReturnType<typeof latestCleanupRun>,
 ) {
-  return { cleanupJobId: controller.cleanupJob?.id, latestRunId: latestCleanup?.id };
+  return {
+    cleanupRunId: controller.cleanupJob ? cleanupJobRunID(controller.cleanupJob) : undefined,
+    latestRunId: latestCleanup?.id,
+  };
 }
 
 function resolveController(
@@ -435,11 +439,11 @@ export function StorageMaintenanceSettings({
         policyDirty={draftState.dirty}
         isAdmin={isAdmin}
         outcomeResult={reviewState.review.outcomeResult}
-        outcomeMessage={reviewState.review.outcomeMessage || controller.error || ""}
+        outcomeMessage={reviewState.review.outcomeMessage}
         outcomeSettingsSnapshot={reviewState.review.outcomeSettingsSnapshot}
         outcomeBusyPolicyEnabled={reviewState.review.outcomeBusyPolicyEnabled}
         outcomeCanContinue={reviewState.review.outcomeCanContinue}
-        cleanupJobId={reviewRunIds.cleanupJobId}
+        cleanupRunId={reviewRunIds.cleanupRunId}
         latestRunId={reviewRunIds.latestRunId}
         onOpenHistory={openHistory}
         onAnalyze={() => void controller.analyze()}

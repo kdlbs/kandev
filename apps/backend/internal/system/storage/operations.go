@@ -75,6 +75,7 @@ func (o *Operations) SaveDetectedGoCacheSettings(
 	ctx context.Context,
 	settings StorageMaintenanceSettings,
 	confirmedPath string,
+	confirmations SaveConfirmations,
 ) (StorageMaintenanceSettings, error) {
 	release, err := o.config.GoCacheMutations.Acquire(ctx)
 	if err != nil {
@@ -85,7 +86,7 @@ func (o *Operations) SaveDetectedGoCacheSettings(
 	if !ok {
 		return StorageMaintenanceSettings{}, ErrDetectedGoCacheChanged
 	}
-	updated, err := o.config.Settings.SaveDetectedGoCacheSettings(ctx, settings, confirmedPath, detector)
+	updated, err := o.config.Settings.SaveDetectedGoCacheSettings(ctx, settings, confirmedPath, detector, confirmations)
 	if err != nil {
 		return StorageMaintenanceSettings{}, err
 	}

@@ -67,10 +67,13 @@ The approved mocks are kept locally in the task workspace and are not part of th
     "apps/web/components/settings/system/storage/storage-overview-temporary-diagnostics.ts",
     "apps/web/components/settings/system/storage/storage-overview-temporary-format.ts",
     "apps/web/components/settings/system/storage/storage-temporary-entries.tsx",
+    "apps/web/components/settings/system/storage/storage-units.test.ts",
+    "apps/web/components/settings/system/storage/storage-units.ts",
     "apps/web/lib/api/domains/system-api.test.ts",
     "apps/web/lib/browser-demo/system-runtime.ts",
     "apps/web/lib/types/system-storage.ts",
     "apps/web/lib/types/system.ts",
+    "apps/web/lib/utils/format-bytes.test.ts",
     "apps/web/lib/utils/format-bytes.ts",
     "apps/web/src/locales/en/system.json",
     "apps/web/src/locales/fr/system.json",
@@ -111,9 +114,7 @@ The approved mocks are kept locally in the task workspace and are not part of th
     },
     {
       "id": "readable-entry-sizes",
-      "ac": [
-        "AC-SYSTEM-PAGE-CLEANUP-RELIABILITY-005.4"
-      ],
+      "ac": ["AC-SYSTEM-PAGE-CLEANUP-RELIABILITY-005.4"],
       "owner": "03-temporary-folder-results",
       "setup": "Entries from bytes to gigabytes.",
       "action": "Render the entry list.",
@@ -132,7 +133,7 @@ Run from the repository root. Browser tests need the prerequisites in the
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/backend && go test -race ./internal/system/storage/filescan ./internal/system/storage/tempstore)
+(cd apps/backend && go test -trimpath -race ./internal/system/storage/filescan ./internal/system/storage/tempstore)
 (cd apps/web && pnpm exec vitest run --maxWorkers=3 components/settings/system/storage/storage-overview)
 (cd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check && pnpm run i18n:parity)
 ```
@@ -152,7 +153,7 @@ None.
 
 ## Parallelism
 
-`parallel-safe with tasks 01 and 04. Locale files need a merge`
+`parallel-safe with task 01; task 04 follows this order because both edit locale files`
 
 ## Inputs
 
@@ -356,8 +357,56 @@ None.
       "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-refresh/web-quality-refresh.txt": "6d0c90f12bb35c41b9adb2f28e706e430ef9171e5dd6c93c47530e9c43c9b3b3"
     }
   },
-  {"id": "vanished-and-excluded", "attempt": 5, "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968", "digest": "ef5b6d9b6b8119104a8535cbc326f93c3b4bb7037e89e6f06e2165905705a35d", "observed": "Storage race tests pass tolerated missing entries, the strict missing root and separate excluded counts.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt": "f519bed38f9e3d2a91652f512ebf3c234e7541725b701edf9d13f1d93a30d3f0"}, "verdict": "pass", "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."},
-  {"id": "grouped-problems", "attempt": 5, "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968", "digest": "ef5b6d9b6b8119104a8535cbc326f93c3b4bb7037e89e6f06e2165905705a35d", "observed": "Race and component tests pass. The general partial sentence is not repeated when structured issues exist.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt": "f519bed38f9e3d2a91652f512ebf3c234e7541725b701edf9d13f1d93a30d3f0", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"}, "verdict": "pass", "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."},
-  {"id": "readable-entry-sizes", "attempt": 5, "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968", "digest": "ef5b6d9b6b8119104a8535cbc326f93c3b4bb7037e89e6f06e2165905705a35d", "observed": "Component tests pass sizes, partial labels and ownership.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"}, "verdict": "pass", "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."}
+  {
+    "id": "vanished-and-excluded",
+    "attempt": 5,
+    "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968",
+    "digest": "ef5b6d9b6b8119104a8535cbc326f93c3b4bb7037e89e6f06e2165905705a35d",
+    "observed": "Storage race tests pass tolerated missing entries, the strict missing root and separate excluded counts.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt": "f519bed38f9e3d2a91652f512ebf3c234e7541725b701edf9d13f1d93a30d3f0"
+    },
+    "verdict": "pass",
+    "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  },
+  {
+    "id": "grouped-problems",
+    "attempt": 5,
+    "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968",
+    "digest": "ef5b6d9b6b8119104a8535cbc326f93c3b4bb7037e89e6f06e2165905705a35d",
+    "observed": "Race and component tests pass. The general partial sentence is not repeated when structured issues exist.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt": "f519bed38f9e3d2a91652f512ebf3c234e7541725b701edf9d13f1d93a30d3f0",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"
+    },
+    "verdict": "pass",
+    "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  },
+  {
+    "id": "readable-entry-sizes",
+    "attempt": 5,
+    "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968",
+    "digest": "ef5b6d9b6b8119104a8535cbc326f93c3b4bb7037e89e6f06e2165905705a35d",
+    "observed": "Component tests pass sizes, partial labels and ownership.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"
+    },
+    "verdict": "pass",
+    "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  }
 ]
 ```

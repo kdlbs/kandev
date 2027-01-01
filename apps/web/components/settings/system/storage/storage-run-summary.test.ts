@@ -173,6 +173,29 @@ describe("storageRunSummary failures", () => {
     expect(summary.hasProviderError).toBe(true);
   });
 
+  it.each([null, {}, "entry_limit_reached"])(
+    "treats malformed progress errors (%s) as a provider failure",
+    (errors) => {
+      const summary = storageRunSummary(
+        progressRun({
+          result: {
+            go_cache: {
+              result: {
+                reclaimed_bytes: 0,
+                bytes_after: null,
+                reason: "cleanup_in_progress",
+                errors,
+              },
+              error: "entry_limit_reached",
+            },
+          },
+        }),
+      );
+
+      expect(summary.status).toBe("failed");
+    },
+  );
+
   it("requires incomplete_scan progress when discovery stopped early", () => {
     const summary = storageRunSummary(
       progressRun({
@@ -576,6 +599,14 @@ describe("finished manual cleanup evidence", () => {
     );
     expect(summary.status).toBe("succeeded");
     expect(summary.goCache).toMatchObject({ skippedChangedCount: 2, canContinue: false });
+  });
+
+  it("does not infer unfinished work from changed-file counts alone", () => {
+    const summary = storageRunSummary(
+      finishedRun({ bytes_after: 90 * GIB, skipped_changed_count: 2 }),
+    );
+    expect(summary.status).toBe("succeeded");
+    expect(summary.goCache?.issueCategories).toContain("entries_changed");
   });
 
   it.each([

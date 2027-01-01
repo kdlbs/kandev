@@ -316,7 +316,7 @@ func (s *cleanupSession) removeEmptyDirectoryEntry(entry cleanupEntry) error {
 		return err
 	}
 	if pathIdentity != s.filesystem {
-		return errors.New("go-cache directory mount changed")
+		return fmt.Errorf("%w: go-cache directory mount changed", errCacheScanInvalidated)
 	}
 	return parent.Remove(name)
 }
@@ -329,16 +329,18 @@ func (s *cleanupSession) protectRemainingHotEntries() {
 }
 
 func cleanupTargetUnmetReason(session *cleanupSession, result *CleanupResult) {
-	result.HotProtected = session.selectionHotProtected && session.selectionUnmet
 	if result.BytesAfter != nil {
+		result.HotProtected = session.selectionHotProtected && session.selectionUnmet &&
+			*result.BytesAfter > session.targetBytes
 		if *result.BytesAfter > session.targetBytes && result.Reason == "" {
 			result.Reason = cleanupReasonTargetUnmet
 		}
 		canContinue := *result.BytesAfter > session.maxBytes &&
-			(!result.HotProtected || session.windowExhausted)
+			(!result.HotProtected || (session.windowExhausted && session.selectionSelectedBytes > 0))
 		result.CanContinue = &canContinue
 		return
 	}
+	result.HotProtected = session.selectionHotProtected && session.selectionUnmet
 	if session.selectionUnmet {
 		result.Reason = cleanupReasonTargetUnmet
 	}

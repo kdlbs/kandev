@@ -11,6 +11,7 @@ import {
   prepareStoragePersistenceDraft,
   requestStorageMaintenanceSettings,
   restoreStorageMaintenanceSettings,
+  restoreStorageMaintenanceSettingsAndAdoption,
   seedDetectedGoCache,
   storageBarsSnapshot,
   storageCleanupResultJourney,
@@ -195,7 +196,7 @@ test.describe("System storage maintenance", () => {
       body.settings = settings;
       body.capabilities = capabilities;
       body.summary = {
-        ...(body.summary ?? {}),
+        ...body.summary,
         go_cache: {
           path: adopted,
           size_bytes: 84 * GIB,
@@ -204,7 +205,7 @@ test.describe("System storage maintenance", () => {
           enabled: true,
         },
       };
-      body.analysis = { ...(body.analysis ?? {}), state: "ready", stale: false };
+      body.analysis = { ...body.analysis, state: "ready", stale: false };
       await route.fulfill({ response, json: body });
     });
     await testPage.setViewportSize({ width: 1390, height: 900 });
@@ -563,11 +564,11 @@ test.describe("System storage maintenance", () => {
       await openStorageReview(testPage);
       const dialog = testPage.getByTestId("storage-review-dialog");
       await expect(dialog.getByTestId("storage-review-estimate-go_cache")).toHaveText(
-        "No estimate",
+        "Not measured",
       );
       await expect(dialog.getByTestId("storage-review-option-go_cache")).toBeChecked();
       await prCapture.screenshot("zero-unknown-review-desktop", {
-        caption: "Desktop review keeps Go selectable when the estimate is unknown",
+        caption: "Desktop review keeps Go selectable before a fresh measurement",
       });
       await confirmStorageReview(testPage);
       await expect(dialog.getByTestId("storage-review-result")).toHaveAttribute(
@@ -759,11 +760,11 @@ test.describe("System storage maintenance", () => {
       await openStorageReview(testPage);
       dialog = testPage.getByTestId("storage-review-dialog");
       await expect(dialog.getByTestId("storage-review-estimate-go_cache")).toHaveText(
-        "No estimate",
+        "Not measured",
       );
       await expect(dialog.getByTestId("storage-review-option-go_cache")).toBeEnabled();
       await prCapture.screenshot("storage-review-unknown", {
-        caption: "Desktop review leaves Go selectable with an unknown estimate",
+        caption: "Desktop review leaves Go selectable before a fresh measurement",
       });
       await dialog.getByTestId("storage-review-cancel").click();
 
@@ -1186,7 +1187,7 @@ test.describe("System storage maintenance", () => {
       });
     } finally {
       try {
-        await restoreStorageMaintenanceSettings(apiClient, original);
+        await restoreStorageMaintenanceSettingsAndAdoption(apiClient, backend.tmpDir, original);
       } finally {
         await releaseGoCacheEnv();
       }
@@ -1289,7 +1290,14 @@ test.describe("System storage maintenance", () => {
     });
     try {
       await testPage.clock.install();
+      const firstRejection = testPage.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/v1/system/storage/settings") &&
+          response.request().method() === "PATCH" &&
+          response.status() === 503,
+      );
       await testPage.getByRole("button", { name: "Save changes" }).click();
+      await firstRejection;
       const retrying = testPage.getByTestId("settings-save-status-message");
       await expect(retrying).toHaveText("Kandev is busy. Still saving…");
       await expect(retrying).toBeInViewport({ ratio: 1 });
@@ -1298,7 +1306,14 @@ test.describe("System storage maintenance", () => {
         caption: "The first structured persistence rejection keeps the storage save retrying",
       });
 
+      const successfulRetry = testPage.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/v1/system/storage/settings") &&
+          response.request().method() === "PATCH" &&
+          response.ok(),
+      );
       await testPage.clock.runFor(1_000);
+      await successfulRetry;
       await expect.poll(() => realPatchCount).toBe(1);
       await expect(
         testPage.getByTestId("toast-message").getByText("Storage policy saved", { exact: true }),
@@ -1340,13 +1355,27 @@ test.describe("System storage maintenance", () => {
     });
     try {
       await testPage.clock.install();
+      const firstRejection = testPage.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/v1/system/storage/settings") &&
+          response.request().method() === "PATCH" &&
+          response.status() === 503,
+      );
       await testPage.getByRole("button", { name: "Save changes" }).click();
+      await firstRejection;
       await expect(testPage.getByTestId("settings-save-status-message")).toHaveText(
         "Kandev is busy. Still saving…",
       );
       expect(attempts).toBe(1);
       for (const [index, delayMs] of [1_000, 2_000, 4_000, 8_000].entries()) {
+        const rejection = testPage.waitForResponse(
+          (response) =>
+            response.url().endsWith("/api/v1/system/storage/settings") &&
+            response.request().method() === "PATCH" &&
+            response.status() === 503,
+        );
         await testPage.clock.runFor(delayMs);
+        await rejection;
         await expect.poll(() => attempts).toBe(index + 2);
       }
       const error = testPage.getByTestId("settings-save-status-message");
@@ -1411,7 +1440,21 @@ test.describe("System storage maintenance", () => {
       await route.continue();
     });
     try {
+      const saveResponse = testPage.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/v1/system/storage/settings") &&
+          response.request().method() === "PATCH" &&
+          response.ok(),
+      );
+      const failedPolicyResponse = testPage.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/v1/system/storage/settings") &&
+          response.request().method() === "GET" &&
+          response.status() === 503,
+      );
       await testPage.getByRole("button", { name: "Save changes" }).click();
+      await saveResponse;
+      await failedPolicyResponse;
       await expect(
         testPage.getByTestId("toast-message").getByText("Storage policy saved", { exact: true }),
       ).toBeVisible();

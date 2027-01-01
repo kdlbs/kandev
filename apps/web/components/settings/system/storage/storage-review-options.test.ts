@@ -99,6 +99,13 @@ describe("buildStorageReviewOptions Go eligibility", () => {
       unavailableReason: "system:storageGoCacheNotOwned",
       withinLimit: undefined,
     });
+    expect(
+      goOption(overview({ owned: true, available: false, warnings: ["scan failed"] })),
+    ).toMatchObject({
+      estimate: { status: "not_measured" },
+      unavailableReason: undefined,
+      withinLimit: undefined,
+    });
     expect(goOption(overview({ owned: true, size_bytes: 25 * GIB }))).toMatchObject({
       estimate: { status: "measured", bytes: 0 },
       unavailableReason: "system:storageGoCacheWithinLimit",

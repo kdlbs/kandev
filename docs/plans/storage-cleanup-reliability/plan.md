@@ -98,7 +98,7 @@ Row order, visible notes and actions are required. Names, sizes and paths are il
 - [x] [Task 05: Show results and the next step](task-05-plain-results.md)
 - [x] [Task 06: Check the whole storage journey](task-06-storage-journeys.md)
 
-Order: 01, 03 and 04 can start first. Then 02, 05 and 06.
+Order: 01 and 03 can start first. Task 04 follows task 03; then 02, 05 and 06.
 
 ## Verification results
 

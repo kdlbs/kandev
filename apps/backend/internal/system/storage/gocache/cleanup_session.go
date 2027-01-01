@@ -195,6 +195,9 @@ func (p *Provider) prepareCleanupSession(
 	scanRestartCount int,
 ) (*cleanupSession, CleanupResult, error) {
 	session := p.cleanupState
+	if session != nil && scanRestartLimit > 0 && scanRestartCount == 0 {
+		session.scanRestarts = 0
+	}
 	if session != nil && !session.matches(cachePath, adopted, maxBytes, identityKey) {
 		session.close()
 		p.cleanupState = nil
@@ -216,6 +219,7 @@ func (p *Provider) prepareCleanupSession(
 		if err != nil {
 			result.Partial = true
 			if errors.Is(err, errCleanupRestartLimit) {
+				result.Partial = false
 				result.Reason = cleanupReasonRestartLimit
 				result.Errors = nil
 				result.scanRestarts = session.scanRestarts
@@ -395,7 +399,7 @@ func (p *Provider) finishCompletedCleanup(
 	result.Errors = boundedCleanupIssues(result.Errors)
 	result.Partial = len(result.Errors) > 0 || passError != nil || ctx.Err() != nil
 	if result.Partial && result.BytesAfter == nil {
-		result.Reason = "measurement_incomplete"
+		result.Reason = cleanupReasonMeasurementIncomplete
 	}
 	p.finishCleanupSession(session)
 	if result.Partial {

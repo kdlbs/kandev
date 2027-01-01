@@ -3,7 +3,7 @@ id: "05-plain-results"
 specification_version: 1
 title: "Show results and the next step"
 status: done
-wave: 3
+wave: 4
 depends_on:
   - "02-detected-go-cache"
 finishes_after: []
@@ -73,6 +73,8 @@ The approved mocks are kept locally in the task workspace and are not part of th
     "apps/web/components/settings/system/storage/storage-run-result-details.tsx",
     "apps/web/components/settings/system/storage/storage-run-summary.test.ts",
     "apps/web/components/settings/system/storage/storage-run-summary.ts",
+    "apps/web/components/settings/system/storage/storage-units.test.ts",
+    "apps/web/components/settings/system/storage/storage-units.ts",
     "apps/web/components/settings/system/storage/use-storage-review.ts",
     "apps/web/hooks/domains/system/use-storage-maintenance.ts",
     "apps/web/hooks/domains/system/use-storage-run-actions.ts",
@@ -116,9 +118,7 @@ The approved mocks are kept locally in the task workspace and are not part of th
     },
     {
       "id": "typed-estimates",
-      "ac": [
-        "AC-SYSTEM-PAGE-CLEANUP-RELIABILITY-003.5"
-      ],
+      "ac": ["AC-SYSTEM-PAGE-CLEANUP-RELIABILITY-003.5"],
       "owner": "05-plain-results",
       "setup": "Fresh, stale and missing analysis, and scopes without estimates.",
       "action": "Open the review.",
@@ -364,8 +364,56 @@ Task 02, which follows task 01. Task 01 defines the result fields. Task 02 share
       "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-refresh/web-quality-refresh.txt": "6d0c90f12bb35c41b9adb2f28e706e430ef9171e5dd6c93c47530e9c43c9b3b3"
     }
   },
-  {"id": "outcome-evidence", "attempt": 5, "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968", "digest": "656aa29ce9cfc31eb12a04da6add8517e8512224e112d7edfdacd05aefb2aec9", "observed": "Summary and component tests pass, including kept files with can_continue false and the three stop reasons.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"}, "verdict": "pass", "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."},
-  {"id": "review-transition", "attempt": 5, "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968", "digest": "656aa29ce9cfc31eb12a04da6add8517e8512224e112d7edfdacd05aefb2aec9", "observed": "Component tests pass the result heading, focus, action order and invalidation.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"}, "verdict": "pass", "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."},
-  {"id": "typed-estimates", "attempt": 5, "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968", "digest": "656aa29ce9cfc31eb12a04da6add8517e8512224e112d7edfdacd05aefb2aec9", "observed": "Component tests pass measured, not measured and no estimate.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"}, "verdict": "pass", "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."}
+  {
+    "id": "outcome-evidence",
+    "attempt": 5,
+    "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968",
+    "digest": "656aa29ce9cfc31eb12a04da6add8517e8512224e112d7edfdacd05aefb2aec9",
+    "observed": "Summary and component tests pass, including kept files with can_continue false and the three stop reasons.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"
+    },
+    "verdict": "pass",
+    "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  },
+  {
+    "id": "review-transition",
+    "attempt": 5,
+    "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968",
+    "digest": "656aa29ce9cfc31eb12a04da6add8517e8512224e112d7edfdacd05aefb2aec9",
+    "observed": "Component tests pass the result heading, focus, action order and invalidation.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"
+    },
+    "verdict": "pass",
+    "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  },
+  {
+    "id": "typed-estimates",
+    "attempt": 5,
+    "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968",
+    "digest": "656aa29ce9cfc31eb12a04da6add8517e8512224e112d7edfdacd05aefb2aec9",
+    "observed": "Component tests pass measured, not measured and no estimate.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"
+    },
+    "verdict": "pass",
+    "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  }
 ]
 ```

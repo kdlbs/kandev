@@ -3,7 +3,7 @@ id: "02-detected-go-cache"
 specification_version: 1
 title: "Use the detected Go cache"
 status: done
-wave: 2
+wave: 3
 depends_on:
   - "01-finish-cleanup"
   - "04-dependable-saving"
@@ -82,6 +82,7 @@ The approved mocks are kept locally in the task workspace and are not part of th
     "apps/web/hooks/domains/system/use-storage-sections.ts",
     "apps/web/lib/api/domains/system-api.test.ts",
     "apps/web/lib/api/domains/system-api.ts",
+    "apps/web/lib/browser-demo/system-runtime.test.ts",
     "apps/web/lib/browser-demo/system-runtime.ts",
     "apps/web/lib/types/system-storage.ts",
     "apps/web/lib/types/system.ts",
@@ -423,8 +424,56 @@ Task 01 shares `gocache/provider.go` and must first handle a large cache. Task 0
       "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-refresh/web-quality-refresh.txt": "6d0c90f12bb35c41b9adb2f28e706e430ef9171e5dd6c93c47530e9c43c9b3b3"
     }
   },
-  {"id": "detect-go-cache", "attempt": 6, "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968", "digest": "47e6289299157a733127d1c4ab256108778f8d1006e97e28549ae760306dbf5c", "observed": "Storage race tests and the backendapp storage tests pass detection order, disabled, relative, missing and linked paths and the ownership marker.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backendapp.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt": "f519bed38f9e3d2a91652f512ebf3c234e7541725b701edf9d13f1d93a30d3f0", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backendapp.txt": "34dc0f662402670510b7f629faa0307a1bdd8c53f8e607a0b30fa12327d6db42"}, "verdict": "pass", "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."},
-  {"id": "confirm-detected-path", "attempt": 6, "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968", "digest": "47e6289299157a733127d1c4ab256108778f8d1006e97e28549ae760306dbf5c", "observed": "Storage race tests pass exact-path confirmation and reject changed or unconfirmed paths. A live probe moved the cache between view and save: the save was rejected, the draft stayed and management stayed off.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backendapp.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt": "f519bed38f9e3d2a91652f512ebf3c234e7541725b701edf9d13f1d93a30d3f0", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backendapp.txt": "34dc0f662402670510b7f629faa0307a1bdd8c53f8e607a0b30fa12327d6db42"}, "verdict": "pass", "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."},
-  {"id": "detected-draft", "attempt": 6, "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968", "digest": "47e6289299157a733127d1c4ab256108778f8d1006e97e28549ae760306dbf5c", "observed": "Component and hook tests pass. The separate choice disappears after a path is saved, and the overview is read again after a detected save or an adoption.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"}, "verdict": "pass", "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."}
+  {
+    "id": "detect-go-cache",
+    "attempt": 6,
+    "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968",
+    "digest": "47e6289299157a733127d1c4ab256108778f8d1006e97e28549ae760306dbf5c",
+    "observed": "Storage race tests and the backendapp storage tests pass detection order, disabled, relative, missing and linked paths and the ownership marker.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backendapp.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt": "f519bed38f9e3d2a91652f512ebf3c234e7541725b701edf9d13f1d93a30d3f0",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backendapp.txt": "34dc0f662402670510b7f629faa0307a1bdd8c53f8e607a0b30fa12327d6db42"
+    },
+    "verdict": "pass",
+    "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  },
+  {
+    "id": "confirm-detected-path",
+    "attempt": 6,
+    "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968",
+    "digest": "47e6289299157a733127d1c4ab256108778f8d1006e97e28549ae760306dbf5c",
+    "observed": "Storage race tests pass exact-path confirmation and reject changed or unconfirmed paths. A live probe moved the cache between view and save: the save was rejected, the draft stayed and management stayed off.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backendapp.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backend-race.txt": "f519bed38f9e3d2a91652f512ebf3c234e7541725b701edf9d13f1d93a30d3f0",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/backendapp.txt": "34dc0f662402670510b7f629faa0307a1bdd8c53f8e607a0b30fa12327d6db42"
+    },
+    "verdict": "pass",
+    "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  },
+  {
+    "id": "detected-draft",
+    "attempt": 6,
+    "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968",
+    "digest": "47e6289299157a733127d1c4ab256108778f8d1006e97e28549ae760306dbf5c",
+    "observed": "Component and hook tests pass. The separate choice disappears after a path is saved, and the overview is read again after a detected save or an adoption.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a",
+      "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"
+    },
+    "verdict": "pass",
+    "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."
+  }
 ]
 ```

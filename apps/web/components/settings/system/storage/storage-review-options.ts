@@ -100,6 +100,7 @@ function goCacheReviewState(
       },
     };
   }
+  if (goSummary) return { estimate: { status: "not_measured" } };
   return { estimate: estimate(null, fresh !== null) };
 }
 

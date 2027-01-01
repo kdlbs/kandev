@@ -1,8 +1,14 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
-import type { StorageMaintenanceSettings } from "@/lib/types/system";
-import { disk, overview, settings, wrapper } from "./use-storage-maintenance.test-fixtures";
+import type { StorageMaintenanceSettings, StoragePolicyResponse } from "@/lib/types/system";
+import {
+  deferred,
+  disk,
+  overview,
+  settings,
+  wrapper,
+} from "./use-storage-maintenance.test-fixtures";
 
 const mocks = vi.hoisted(() => ({
   adopt: vi.fn(),
@@ -20,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
 }));
 const ADOPTED_GO_CACHE_PATH = "/custom/go-build";
+const CAPABILITY_REFRESH_ERROR = "capability refresh unavailable";
 
 vi.mock("@/components/toast-provider", () => ({
   useToast: () => ({ toast: mocks.toast }),
@@ -82,14 +89,15 @@ describe("storage policy retry delays", () => {
     const draft: StorageMaintenanceSettings = structuredClone(settings);
     draft.enabled = true;
     const submitted = structuredClone(draft);
+    const normalized = { ...submitted, check_interval_hours: 5 };
     mocks.save
       .mockRejectedValueOnce(persistenceUnavailable())
       .mockRejectedValueOnce(persistenceUnavailable())
       .mockRejectedValueOnce(persistenceUnavailable())
       .mockRejectedValueOnce(persistenceUnavailable())
-      .mockResolvedValueOnce({ settings: submitted });
+      .mockResolvedValueOnce({ settings: normalized });
     mocks.fetchPolicy.mockResolvedValueOnce({
-      settings: submitted,
+      settings: normalized,
       capabilities: overview.capabilities,
     });
 
@@ -120,7 +128,7 @@ describe("storage policy retry delays", () => {
     expect(mocks.save.mock.calls.map(([submittedSettings]) => submittedSettings)).toEqual(
       Array.from({ length: 5 }, () => submitted),
     );
-    expect(result.current.policy?.settings).toEqual(submitted);
+    expect(result.current.policy?.settings).toEqual(normalized);
     expect(mocks.toast).toHaveBeenCalledWith({ title: "Storage policy saved", variant: "success" });
   });
 
@@ -228,18 +236,52 @@ describe("storage policy refresh after save", () => {
     const { result } = await loadStorageMaintenance();
     const savedSettings = { ...settings, enabled: true };
     mocks.save.mockResolvedValueOnce({ settings: savedSettings });
-    mocks.fetchPolicy.mockRejectedValueOnce(new Error("capability refresh unavailable"));
+    mocks.fetchPolicy.mockRejectedValueOnce(new Error(CAPABILITY_REFRESH_ERROR));
 
     await act(async () => {
       await result.current.save(savedSettings);
     });
-    await waitFor(() =>
-      expect(result.current.sectionErrors.policy).toBe("capability refresh unavailable"),
-    );
+    await waitFor(() => expect(result.current.sectionErrors.policy).toBe(CAPABILITY_REFRESH_ERROR));
 
     expect(result.current.policy?.settings).toEqual(savedSettings);
     expect(result.current.error).toBeNull();
     expect(mocks.toast).toHaveBeenCalledWith({ title: "Storage policy saved", variant: "success" });
+  });
+
+  it("preserves capabilities refreshed while a save is pending when the follow-up refresh fails", async () => {
+    const { result } = await loadStorageMaintenance();
+    const saveResponse = deferred<{ settings: StorageMaintenanceSettings }>();
+    const savedSettings = { ...settings, enabled: true };
+    const latestPolicy: StoragePolicyResponse = {
+      settings,
+      capabilities: {
+        ...overview.capabilities,
+        managed_go_cache_path: "/new-managed-cache",
+        docker_available: false,
+      },
+    };
+    mocks.save.mockReturnValueOnce(saveResponse.promise);
+    mocks.fetchPolicy
+      .mockResolvedValueOnce(latestPolicy)
+      .mockRejectedValueOnce(new Error(CAPABILITY_REFRESH_ERROR));
+
+    let savePromise!: Promise<void>;
+    await act(async () => {
+      savePromise = result.current.save(savedSettings);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await result.current.reload(["policy"]);
+    });
+    expect(result.current.policy?.capabilities).toEqual(latestPolicy.capabilities);
+
+    await act(async () => {
+      saveResponse.resolve({ settings: savedSettings });
+      await savePromise;
+    });
+    await waitFor(() => expect(result.current.sectionErrors.policy).toBe(CAPABILITY_REFRESH_ERROR));
+
+    expect(result.current.policy).toEqual({ ...latestPolicy, settings: savedSettings });
   });
 
   it("replaces the previous cache measurement after the cache path changes", async () => {

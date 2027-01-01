@@ -410,13 +410,11 @@ function AnalysisTotal({
 
 function StorageOverviewHeader({
   overview,
-  displaySummary,
   loading,
   error,
   total,
 }: {
   overview: StorageOverviewResponse;
-  displaySummary: StorageSummaryPartial;
   loading?: boolean;
   error?: string | null;
   total: ReturnType<typeof storageAnalysisTotal>;
@@ -433,12 +431,12 @@ function StorageOverviewHeader({
         <IconChartPie className="size-4" /> {t("system:storageAnalysisTitle")}
         {isLoading && <Spinner className="size-4" data-testid="storage-overview-spinner" />}
         {isAnalysisFailed && <Badge variant="outline">{t("system:storageAnalysisFailed")}</Badge>}
-        {displaySummary.docker?.available === false && (
+        {overview.capabilities.docker_available === false && (
           <Badge variant="outline">{t("system:storageDockerUnavailableBadge")}</Badge>
         )}
       </CardTitle>
       <CardDescription>{t("system:storageAnalysisDescription")}</CardDescription>
-      {displaySummary.docker?.available === false && (
+      {overview.capabilities.docker_available === false && (
         <p className="text-xs text-muted-foreground" data-testid="storage-docker-unavailable">
           {t("system:storageDockerUnavailable")}
         </p>
@@ -550,13 +548,7 @@ export function StorageOverviewCard({
   const total = storageAnalysisTotal(displaySummary);
   return (
     <Card className="min-w-0" data-testid="storage-overview-card">
-      <StorageOverviewHeader
-        overview={overview}
-        displaySummary={displaySummary}
-        loading={loading}
-        error={error}
-        total={total}
-      />
+      <StorageOverviewHeader overview={overview} loading={loading} error={error} total={total} />
       <StorageOverviewResources
         resources={storageResources(t, overview)}
         focusTemporaryEntries={focusTemporaryEntries}
