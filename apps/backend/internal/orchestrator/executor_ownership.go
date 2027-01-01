@@ -19,3 +19,9 @@ func (s *Service) autonomousExecutorActor(ctx context.Context, creator, profile 
 	}
 	return s.autonomousExecutorContext(ctx, creator, profile)
 }
+
+// SetMovedWorktreeReconciler wires task-service relocation of adopted roots
+// whose checkout moved while no runtime observed the workspace.
+func (s *Service) SetMovedWorktreeReconciler(fn func(context.Context, string) error) {
+	s.executor.SetMovedWorktreeReconciler(fn)
+}
