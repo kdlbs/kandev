@@ -59,6 +59,7 @@ type Service struct {
 	cardsLocalAllowed bool
 
 	uiOnly                                uiLifecycle
+	workbenchEnabled                      bool
 	recoverSSHClone                       sshCloneRecovery
 	themes                                themeState
 	themeReviews                          themeReviewStore
@@ -917,7 +918,9 @@ func (s *Service) SetPluginsDir(dir string) error {
 	// Keep package installation rooted correctly even when binding setup fails
 	// and the caller continues in degraded mode.
 	s.pluginsDir = dir
-	s.prepareUIRoot(dir)
+	if s.workbenchEnabled {
+		s.prepareUIRoot(dir)
+	}
 	s.approvals = newApprovalLedger(dir)
 	hostDir := filepath.Join(dir, ".host")
 	if err := removeLegacyConversationFiles(hostDir); err != nil {
