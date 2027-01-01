@@ -2,7 +2,6 @@
 
 /* eslint-disable max-lines -- Card state, reviewed loading, and card actions share one session owner. */
 
-import { useSyncExternalStore } from "react";
 import type { StoreApi } from "zustand";
 import { ApiError } from "@/lib/api/client";
 import { generateUUID } from "@/lib/utils";
@@ -26,7 +25,6 @@ import {
   type ChatCardEntry,
   type ChatCardFailure,
   type ChatCardPending,
-  type ChatCardSnapshot,
   type ChatCardState,
 } from "./chat-card-types";
 import {
@@ -41,6 +39,12 @@ import type { BridgeClient, Claim, Session, TrialRun, TrialStep } from "./chat-c
 import { buildChatCardSnapshot } from "./chat-card-view";
 import { syncRemovedState } from "./chat-card-removed";
 import { clearFetchRetry, scheduleFetchRetry } from "./chat-card-fetch-retry";
+import {
+  publishChatCardSnapshot as publish,
+  subscribeToChatCardSnapshot as subscribe,
+} from "./chat-card-read-model";
+
+export { useChatCard } from "./chat-card-read-model";
 
 export type {
   ChatCardEntry,
@@ -56,30 +60,8 @@ export type {
 const CARD_EVENT = "plugin.chat_card_changed";
 const PENDING_POLL_MS = 30_000;
 const SAVED_WRITE_REMOVE_TIMEOUT_MS = 2_000;
-const listeners = new Set<() => void>();
-let snapshot: ChatCardSnapshot = EMPTY_CHAT_CARD_SNAPSHOT;
 let current: Session | null = null;
 let nextToken = 0;
-
-function publish(next: ChatCardSnapshot): void {
-  snapshot = next;
-  listeners.forEach((listener) => listener());
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-export function useChatCard(): ChatCardSnapshot {
-  return useSyncExternalStore(
-    subscribe,
-    () => snapshot,
-    () => snapshot,
-  );
-}
 
 function isLive(session: Session): boolean {
   return current === session;

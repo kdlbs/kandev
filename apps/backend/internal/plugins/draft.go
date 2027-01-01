@@ -45,6 +45,7 @@ const (
 	draftRecipeTodo    = "todo"
 	draftRecipeNotes   = "notes"
 	draftRecipeSummary = "summary"
+	draftRecipeStandup = "standup"
 	draftMaxPerAuthor  = 50
 	draftMaxRevisions  = 20
 	draftMaxTitleRunes = 80
@@ -229,7 +230,7 @@ func (s *DraftStore) CreateDraft(_ context.Context, author Author, req DraftCrea
 		return nil, err
 	}
 	if _, ok := recipeRegistry[req.Recipe]; !ok {
-		return nil, draftValidation("recipe must be status, tasks, board, todo, notes or summary")
+		return nil, draftValidation("recipe must be status, tasks, board, todo, notes, summary or standup")
 	}
 	spec := recipeRegistry[req.Recipe]
 	payloadHash := draftPayloadHash("create", title, req.Recipe)

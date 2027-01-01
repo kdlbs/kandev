@@ -31,6 +31,7 @@ var recipeRegistry = map[string]recipeSpec{
 	draftRecipeTodo:    recipe(draftRecipeTodo),
 	draftRecipeNotes:   recipe(draftRecipeNotes),
 	draftRecipeSummary: recipe(draftRecipeSummary),
+	draftRecipeStandup: recipe(draftRecipeStandup),
 }
 
 var (

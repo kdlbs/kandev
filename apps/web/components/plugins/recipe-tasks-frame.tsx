@@ -32,6 +32,7 @@ export type TasksFrameProps = {
   onOpenTask: (id: string) => Promise<PluginDataResult>;
   onStart: () => void;
   hasAddForm?: boolean;
+  renderWhenEmpty?: boolean;
   children: (view: TasksView) => ReactNode;
 };
 
@@ -137,6 +138,22 @@ function TasksEmpty({ onStart, hasAddForm }: { onStart: () => void; hasAddForm: 
       )}
     </Empty>
   );
+}
+
+type TasksFrameContentMode = "hidden" | "prompt" | "custom-empty" | "tasks";
+
+function tasksFrameContentMode(
+  isReady: boolean,
+  hasTasks: boolean,
+  renderWhenEmpty: boolean,
+): TasksFrameContentMode {
+  if (!isReady) return "hidden";
+  if (hasTasks) return "tasks";
+  return renderWhenEmpty ? "custom-empty" : "prompt";
+}
+
+function hasTaskChildren(mode: TasksFrameContentMode): boolean {
+  return mode === "tasks" || mode === "custom-empty";
 }
 
 function TasksError({
@@ -276,6 +293,7 @@ export function TasksFrame({
   onOpenTask,
   onStart,
   hasAddForm = false,
+  renderWhenEmpty = false,
   children,
 }: TasksFrameProps) {
   const { t } = useTranslation("plugins");
@@ -304,7 +322,7 @@ export function TasksFrame({
       .catch(() => setOpenFailed(true));
   };
   const isReady = snapshot.kind === "ready";
-  const showList = isReady && tasks.length > 0;
+  const contentMode = tasksFrameContentMode(isReady, tasks.length > 0, renderWhenEmpty);
   let errorTitle = "";
   let errorDescription = "";
   if (snapshot.kind === "error") {
@@ -334,10 +352,8 @@ export function TasksFrame({
       {snapshot.kind === "error" ? (
         <TasksError title={errorTitle} description={errorDescription} resource={resource} />
       ) : null}
-      {isReady && tasks.length === 0 ? (
-        <TasksEmpty onStart={onStart} hasAddForm={hasAddForm} />
-      ) : null}
-      {showList ? (
+      {contentMode === "prompt" ? <TasksEmpty onStart={onStart} hasAddForm={hasAddForm} /> : null}
+      {hasTaskChildren(contentMode) ? (
         <div
           data-testid="tasks-frame-scroll"
           tabIndex={0}
@@ -346,7 +362,7 @@ export function TasksFrame({
           {children({ tasks, steps, openTask })}
         </div>
       ) : null}
-      {showList && value ? (
+      {contentMode === "tasks" && value ? (
         <TasksFooter value={value} shown={tasks.length} resource={resource} />
       ) : null}
     </section>

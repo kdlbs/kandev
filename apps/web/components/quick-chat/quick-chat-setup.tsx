@@ -67,6 +67,7 @@ export type QuickChatSources = ReturnType<typeof useQuickChatSources>;
 
 type QuickChatSetupProfileState = {
   profiles: AgentProfileOption[];
+  hasAvailableAgent: boolean;
   selectedProfileId: string;
   selectedProfileEnabled: boolean;
   rememberedProfileInvalid: boolean;
@@ -110,6 +111,9 @@ function useQuickChatSetupProfile(
   const selectedProfileEnabled = isSelectable(selectedProfileId);
   return {
     profiles,
+    hasAvailableAgent: profiles.some((profile) =>
+      isSelectableAgentProfile(profile, dynamicRoutingEnabled),
+    ),
     selectedProfileId: surface === "home" && !selectedProfileEnabled ? "" : selectedProfileId,
     selectedProfileEnabled,
     rememberedProfileInvalid,
@@ -316,6 +320,7 @@ export function QuickChatSetup(props: QuickChatSetupProps) {
       onDeleteCreation={props.onDeleteCreation}
       draft={resolvedDraft}
       profiles={profile.profiles}
+      hasAvailableAgent={profile.hasAvailableAgent}
       sources={setup.sources}
       formRef={actions.formRef}
       isStarting={isStarting}

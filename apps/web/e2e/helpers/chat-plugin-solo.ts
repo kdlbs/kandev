@@ -66,6 +66,10 @@ function fakeCompilerScript(): string {
     path.join(COMPILER_FIXTURES, "card-kit-notes-view.js"),
     "utf8",
   );
+  const cardKitStandup = fs.readFileSync(
+    path.join(COMPILER_FIXTURES, "card-kit-standup-view.js"),
+    "utf8",
+  );
   const cardKitSummary = fs.readFileSync(
     path.join(COMPILER_FIXTURES, "card-kit-summary-view.js"),
     "utf8",
@@ -106,6 +110,10 @@ function fakeCompilerScript(): string {
     "    ;;",
     "  *notes.text*)",
     write(cardKitNotes),
+    "    exit 0",
+    "    ;;",
+    "  *standup.whatDid*)",
+    write(cardKitStandup),
     "    exit 0",
     "    ;;",
     "  *'New task'*)",

@@ -15,6 +15,7 @@ import { ConfigurationChatAction } from "./configuration-chat-action";
 import { QuickChatEnvironmentAction } from "./quick-chat-environment-action";
 import { QuickChatCreationStatus } from "./quick-chat-creation-status";
 import { HomeQuickChatCreationStatus } from "./quick-chat-home-creation-status";
+import { QuickChatHomeExamples } from "./quick-chat-home-examples";
 import {
   QuickChatSetupError,
   QuickChatSendButton,
@@ -24,6 +25,7 @@ import type { QuickChatSetupProps, QuickChatSources } from "./quick-chat-setup";
 import type { QuickChatSetupDraft } from "./use-quick-chat-setup-draft";
 import type { PendingQuickChatCreation } from "./quick-chat-creation";
 import type { useQuickChatEnvironment } from "./use-quick-chat-environment";
+import { focusHomeComposer } from "@/lib/plugins/chat-card-focus";
 
 type QuickChatSetupLayoutProps = {
   agentTriggerId?: string;
@@ -42,6 +44,7 @@ type QuickChatSetupLayoutProps = {
   onDeleteCreation: QuickChatSetupProps["onDeleteCreation"];
   draft: QuickChatSetupDraft;
   profiles: AgentProfileOption[];
+  hasAvailableAgent: boolean;
   sources: QuickChatSources;
   rememberedSetupUnavailable: boolean;
   formRef: React.RefObject<TaskFormInputsHandle | null>;
@@ -310,6 +313,30 @@ function useQuickChatSourceHelperText(
   return sources.sourceCount > 0 ? resolvedHint : null;
 }
 
+function QuickChatHomeExamplesRow({
+  workspaceId,
+  message,
+  hasAvailableAgent,
+  formRef,
+}: {
+  workspaceId: string;
+  message: string;
+  hasAvailableAgent: boolean;
+  formRef: React.RefObject<TaskFormInputsHandle | null>;
+}) {
+  return (
+    <QuickChatHomeExamples
+      workspaceId={workspaceId}
+      message={message}
+      hasAvailableAgent={hasAvailableAgent}
+      onSelect={(nextMessage) => {
+        formRef.current?.setValue(nextMessage);
+        focusHomeComposer();
+      }}
+    />
+  );
+}
+
 function QuickChatSetupComposer(props: QuickChatSetupLayoutProps) {
   const {
     workspaceId,
@@ -317,6 +344,7 @@ function QuickChatSetupComposer(props: QuickChatSetupLayoutProps) {
     kind,
     canCreateConfigurationChat,
     draft,
+    hasAvailableAgent,
     sources,
     environment,
     environmentNotice,
@@ -389,6 +417,14 @@ function QuickChatSetupComposer(props: QuickChatSetupLayoutProps) {
         hideEmptyContextRow={kind === "chat" && sources.sourceCount === 0}
         toolbarActions={<QuickChatToolbarActions {...props} />}
       />
+      {surface === "home" ? (
+        <QuickChatHomeExamplesRow
+          workspaceId={workspaceId}
+          message={draft.message}
+          hasAvailableAgent={hasAvailableAgent}
+          formRef={formRef}
+        />
+      ) : null}
       <QuickChatSetupNotices
         kind={kind}
         environment={environment}

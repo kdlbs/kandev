@@ -87,6 +87,7 @@ type TaskStep = {
 
 declare function TasksFrame(props: {
   hasAddForm?: boolean;
+  renderWhenEmpty?: boolean;
   children: (view: {
     readonly tasks: readonly TaskRowData[];
     readonly steps: readonly TaskStep[];
