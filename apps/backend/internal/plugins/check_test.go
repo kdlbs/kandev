@@ -88,7 +88,7 @@ func TestRecipeCheckBuildsModuleAndVersions(t *testing.T) {
 		`window.registerKandevPlugin("kandev-plugin-demo", {`,
 		"const React = host.React;",
 		"Card, CardHeader, CardTitle, CardContent, Badge, Action, Button, TaskList, TaskRow, Columns, Column, Form, Input, Textarea, Checkbox, Select, Progress, EmptyState, ListItem",
-		`const Row = (props) => React.createElement("div", { className: "flex min-w-0 items-center justify-between gap-3" }, props.children);`,
+		`const Row = (props) => React.createElement("div", { className: "flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2" }, props.children);`,
 		"const openChat = () => host.dataV1.openChat();",
 		"const statusResource = host.dataV1.selectedAgent();",
 		"resource: statusResource, onStart: openChat",

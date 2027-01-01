@@ -80,7 +80,7 @@ export function Form({ onSubmit, children }: FormProps) {
       className={
         stacked
           ? "flex min-w-0 flex-col gap-3 [&>button]:self-start"
-          : "flex min-w-0 flex-row items-end gap-2"
+          : "flex min-w-0 flex-row flex-wrap items-end gap-2"
       }
     >
       <RecipeFormLayoutContext.Provider value={stacked ? "stacked" : "inline"}>
@@ -115,7 +115,7 @@ export function Input({
       className={
         layout === "stacked"
           ? "flex w-full min-w-0 flex-col gap-1.5"
-          : "flex min-w-0 flex-1 flex-col gap-1.5"
+          : "flex min-w-36 flex-1 flex-col gap-1.5"
       }
     >
       <Label htmlFor={id} className="text-xs font-medium">
@@ -128,7 +128,7 @@ export function Input({
         value={value}
         onChange={(event) => onValueChange(event.currentTarget.value)}
         placeholder={placeholder}
-        className={touchTargets ? "min-h-11" : undefined}
+        className={cn(type === "date" && "dark:[color-scheme:dark]", touchTargets && "min-h-11")}
       />
     </div>
   );
@@ -219,7 +219,7 @@ export function Select({ label, value, onValueChange, options }: SelectProps) {
       className={cn(
         "flex min-w-0 flex-col gap-1.5",
         layout === "stacked" && "w-full",
-        layout === "inline" && "flex-1",
+        layout === "inline" && "min-w-32 flex-1",
       )}
     >
       <Label id={`${id}-label`} htmlFor={id} className="text-xs font-medium">
