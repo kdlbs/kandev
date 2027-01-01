@@ -43,6 +43,8 @@ export type SettingsSaveContributor = {
   autoSaved?: boolean;
   canSave?: boolean;
   invalidReason?: string;
+  /** Replaces the generic text in the save bar while saving or after a failed save. */
+  statusMessage?: string;
   save: (revision: SettingsSaveRevision) => Promise<void> | void;
   discard: (revision?: SettingsSaveRevision) => Promise<void> | void;
 };
@@ -122,6 +124,8 @@ export function SettingsSaveProvider({
   const hasInvalid = dirtyContributors.some(({ contributor }) => contributor.canSave === false);
   const invalidReason = dirtyContributors.find(({ contributor }) => contributor.canSave === false)
     ?.contributor.invalidReason;
+  const statusMessage = dirtyContributors.find(({ contributor }) => contributor.statusMessage)
+    ?.contributor.statusMessage;
   const displayStatus = status === "saved" && hasDirty ? "dirty" : status;
 
   useEffect(() => {
@@ -174,6 +178,7 @@ export function SettingsSaveProvider({
       errorKind={errorKind}
       dirtyContributorIds={dirtyContributors.map(({ contributor }) => contributor.id).join(",")}
       invalidReason={invalidReason}
+      statusMessage={statusMessage}
       pendingNavigation={pendingNavigation}
       isDiscarding={isDiscarding}
       onSave={handleSave}
@@ -195,6 +200,7 @@ type SettingsSaveProviderBodyProps = {
   errorKind: SettingsSaveErrorKind | null;
   dirtyContributorIds: string;
   invalidReason: string | undefined;
+  statusMessage: string | undefined;
   pendingNavigation: NavigationIntent | null;
   isDiscarding: boolean;
   onSave: () => Promise<boolean>;
@@ -218,6 +224,7 @@ function SettingsSaveProviderBody({
   errorKind,
   dirtyContributorIds,
   invalidReason,
+  statusMessage,
   pendingNavigation,
   isDiscarding,
   onSave,
@@ -239,6 +246,7 @@ function SettingsSaveProviderBody({
             errorKind={errorKind}
             dirtyContributorIds={dirtyContributorIds}
             invalidReason={invalidReason}
+            statusMessage={statusMessage}
             navigationIntent={pendingNavigation}
             isDiscarding={isDiscarding}
             onSave={onSave}
@@ -617,6 +625,7 @@ function hasObservableChange(
     previous.autoSaved !== current.autoSaved ||
     previous.canSave !== current.canSave ||
     previous.invalidReason !== current.invalidReason ||
+    previous.statusMessage !== current.statusMessage ||
     previous.order !== current.order ||
     !Object.is(previous.revision, current.revision)
   );

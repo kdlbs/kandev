@@ -227,17 +227,37 @@ describe("StorageMaintenanceSettings overview and health", () => {
     expect((screen.getByTestId(REVIEW_OPEN_TEST_ID) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("shows the save status while settings are pending and retrying", () => {
-    renderPage(overview, { pendingAction: "save" });
-    expect(screen.getByTestId("storage-policy-save-status").textContent).toContain(
-      "Saving changes…",
-    );
+  it("explains a busy save and its failure in the save bar, not at the page top", async () => {
+    const editable = { ...overview, settings: { ...overview.settings, enabled: true } };
+    let rejectSave: (error: Error) => void = () => undefined;
+    const save = vi.fn(() => new Promise<void>((_resolve, reject) => (rejectSave = reject)));
+    const current = controller(editable, { save });
+    mocks.useStorageMaintenance.mockReturnValue(current);
+    const view = render(<StorageMaintenanceSettings />, { wrapper: Providers });
+    fireEvent.change(screen.getByTestId(INTERVAL_TEST_ID), { target: { value: "12" } });
+    fireEvent.click(screen.getByRole("button", { name: SAVE_BUTTON_NAME }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
 
-    cleanup();
-    renderPage(overview, { pendingAction: "save", persistenceRetrying: true });
-    expect(screen.getByTestId("storage-policy-save-status").textContent).toContain(
-      "Kandev is busy. Still saving…",
-    );
+    mocks.useStorageMaintenance.mockReturnValue({
+      ...current,
+      pendingAction: "save",
+      persistenceRetrying: true,
+    });
+    view.rerender(<StorageMaintenanceSettings />);
+    const bar = screen.getByTestId("settings-floating-save");
+    expect(bar.textContent).toContain("Kandev is busy. Still saving…");
+
+    const message = "Kandev is busy. Your changes are not saved yet.";
+    mocks.useStorageMaintenance.mockReturnValue({
+      ...current,
+      error: message,
+      persistenceSaveFailed: true,
+    });
+    view.rerender(<StorageMaintenanceSettings />);
+    rejectSave(new Error(message));
+    await waitFor(() => expect(bar.getAttribute("data-status")).toBe("error"));
+    expect(bar.textContent).toContain(message);
+    expect(screen.queryByTestId("storage-error")).toBeNull();
   });
 
   it("keeps a failed settings draft available to save again", async () => {

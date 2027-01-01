@@ -50,6 +50,8 @@ The approved mocks are kept locally in the task workspace and are not part of th
 {
   "version": 1,
   "inputs": [
+    "apps/web/components/settings/settings-floating-save.tsx",
+    "apps/web/components/settings/settings-save-provider.tsx",
     "apps/web/components/settings/system/storage/storage-actions.tsx",
     "apps/web/components/settings/system/storage/storage-maintenance-settings.test.tsx",
     "apps/web/components/settings/system/storage/storage-maintenance-settings.tsx",
@@ -264,6 +266,8 @@ None.
       "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-refresh/web-focused-refresh.txt": "7da82005added04daccfde50c9e4ab16a692173a24d614b3186956191cccc7ed",
       "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/implement-refresh/web-quality-refresh.txt": "6d0c90f12bb35c41b9adb2f28e706e430ef9171e5dd6c93c47530e9c43c9b3b3"
     }
-  }
+  },
+  {"id": "retry-rejected-save", "attempt": 5, "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968", "digest": "0659e082d4ee3579b385a04d8c18f6247efce0e9fe26e95df845642586d89789", "observed": "Hook tests pass the 1, 2, 4 and 8 second retries, exhaustion without a toast, unmount and the unrepeated errors.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"}, "verdict": "pass", "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."},
+  {"id": "stored-but-not-refreshed", "attempt": 5, "revision": "ab61bdf470d46eedb1a72ebda3ea2cb55f764968", "digest": "0659e082d4ee3579b385a04d8c18f6247efce0e9fe26e95df845642586d89789", "observed": "Hook tests pass: returned values stay saved when the following refresh fails.", "evidence": ["/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt"], "sha256": {"/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-unit.txt": "e4e2710344b80a0d25d908a332efe6bddf944e556339087a5cb9290cd287f27a", "/home/worker/.kandev/tasks/we-need-to-improve-t_nvf30l42/.kandev-artifacts/runs/storage-cleanup-reliability/review-qa/web-quality.txt": "862ab214af4811c0a43813a8c5c0302b32540ac0795125c5f136edfb79f06239"}, "verdict": "pass", "resolution": "Review & QA rerun after the review fixes changed this order's inputs. Earlier attempts remain as history."}
 ]
 ```

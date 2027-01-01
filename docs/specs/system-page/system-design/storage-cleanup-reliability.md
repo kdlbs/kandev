@@ -89,6 +89,12 @@ that is offered now, or the Kandev path when there is none.
 The path and its consequences appear directly under the switch, before Save.
 They are visible text, not a tooltip. Manual adoption stays in Advanced options.
 
+The separate cache choice exists only until a path is saved, because the server
+rejects an unconfirmed change of a saved `adopted_path`. After a detected path
+or a manual adoption is saved, the client reads the overview again. The earlier
+measurement belongs to another folder, so its size and ownership must not decide
+what Review offers.
+
 ## Cleanup passes
 
 ### Changed files
@@ -153,9 +159,15 @@ it for a completed job as well as a stored run, using the same provider result.
 | Evidence                                       | Outcome    | Main text                                |
 | ---------------------------------------------- | ---------- | ---------------------------------------- |
 | No provider error                              | Succeeded  | Space freed                              |
-| Stopped at a limit or by change, no real error | Incomplete | Space freed, more can be cleaned         |
+| Stopped at a limit or by change, no real error | Incomplete | Space freed, and whether more can go     |
 | Real error after useful work                   | Partial    | Space freed, some cleanup did not finish |
 | Real error without useful work                 | Failed     | Nothing was removed, with the reason     |
+
+The server's `can_continue` decides whether more can be cleaned. Changed or
+recently used files that were kept are information and do not make a run
+Incomplete by themselves. `cleanup_policy_changed`, `cleanup_no_progress` and
+`cleanup_scan_restart_limit` are stops, so they are Incomplete with their own
+explanation.
 
 Old rows can contain the two retired issue codes and
 `cache_scan_invalidated`. Map them to plain text and to the outcome above. A
@@ -172,7 +184,12 @@ Failed. When neither gives evidence, state that the result is not available yet
 and link to History.
 
 After an outcome exists, replace the scope list, estimates and deletion warning
-with the result. Continue calls the existing `runNow(["go_cache"])` after the
+with the result. The heading changes from **Review cleanup** to **Cleanup
+result**. The freed size comes first, then the outcome, the remaining size with
+its trigger, and the kept files. Only a real failure uses a warning color. When
+Continue is available it is the primary action, beside View history and Close.
+
+Continue calls the existing `runNow(["go_cache"])` after the
 same permission, policy and option checks as the first submission. The earlier
 confirmation covers the same scope and the same permanent deletion. A changed
 policy or capability returns to the scope list for a new confirmation. History
@@ -198,7 +215,9 @@ error or a plain `503` can follow a completed write.
 
 Freeze the submitted settings for the sequence. Cancel it when the page unmounts.
 Existing pending state prevents a second save. After the first retry, show
-**Kandev is busy. Still saving...**.
+**Kandev is busy. Still saving...**. This message and the final failure appear in
+the save bar beside Retry save, which stays in view on a phone. They are not
+repeated in a toast or at the top of the page.
 
 Apply `settings` from a successful response to the policy state first. Then
 refresh capabilities without failing the save. The existing section error can
@@ -221,7 +240,9 @@ Add `issues` to each root and to `system_temporary`. An issue has a stable
 and `read_failed`. The existing `reason` still reports a deadline. Keep the
 bounded `warnings` for older clients. Counts are complete, samples are not.
 
-The overview row shows one localized sentence per code and a plural count.
+The overview row shows one localized sentence per code and a plural count. The
+entry list adds its general partial sentence only when the root has no `issues`.
+The expanded row grows with its Technical details.
 Paths and raw messages go to Technical details. Without `issues`, a nonempty
 `warnings` list gives the general sentence. The Docker rows use one localized
 sentence when `docker_available` is false, with the raw text in details.

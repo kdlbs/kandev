@@ -53,6 +53,7 @@ describe("older temporary diagnostics", () => {
     expect(resource.textContent).toContain(
       "Some entries could not be measured. See Technical details.",
     );
+    expect(resource.textContent?.match(/could not be measured/g)).toHaveLength(1);
     expect(resource.textContent).not.toContain("context deadline exceeded");
     expect(technicalDetails?.hasAttribute("open")).toBe(false);
     expect(technicalDetails?.textContent).toContain(PERMISSION_DENIED_WARNING);
@@ -108,6 +109,12 @@ describe("current temporary diagnostics", () => {
                 { code: "read_failed", count: 3, sample_paths: ["/tmp/read-failed"] },
               ],
               warnings: [`${firstSample}: permission denied`],
+              breakdown: {
+                status: "partial",
+                entries: [],
+                other_observed_count: 0,
+                other_observed_bytes: 0,
+              },
             },
           ],
         },
@@ -134,6 +141,7 @@ describe("current temporary diagnostics", () => {
     expect(resource.textContent).toContain(
       "3 entries could not be read. Their size is not included.",
     );
+    expect(resource.textContent).not.toContain("Some entries could not be measured");
     expect(technicalDetails?.hasAttribute("open")).toBe(false);
     expect(technicalDetails?.textContent).toContain(firstSample);
     expect(technicalDetails?.textContent).toContain(`${firstSample}: permission denied`);

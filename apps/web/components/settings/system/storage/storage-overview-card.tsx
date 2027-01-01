@@ -205,7 +205,7 @@ function ResourceRow({
           </span>
         </span>
       </AccordionTrigger>
-      <AccordionContent className="px-3">
+      <AccordionContent className="h-auto px-3">
         <p className="break-words text-muted-foreground">{resource.detail}</p>
         {resource.detailLines && resource.detailLines.length > 0 && (
           <div className="mt-2 space-y-1 text-xs text-muted-foreground">

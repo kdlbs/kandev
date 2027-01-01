@@ -199,6 +199,8 @@ describe("storage policy retry failures", () => {
     );
     expect(mocks.save).toHaveBeenCalledTimes(5);
     expect(result.current.error).toBe("Kandev is busy. Your changes are not saved yet.");
+    expect(result.current.persistenceSaveFailed).toBe(true);
+    expect(mocks.toast).not.toHaveBeenCalled();
   });
 
   it("stops scheduling retries when the settings page unmounts", async () => {
@@ -238,5 +240,32 @@ describe("storage policy refresh after save", () => {
     expect(result.current.policy?.settings).toEqual(savedSettings);
     expect(result.current.error).toBeNull();
     expect(mocks.toast).toHaveBeenCalledWith({ title: "Storage policy saved", variant: "success" });
+  });
+
+  it("replaces the previous cache measurement after the cache path changes", async () => {
+    const { result } = await loadStorageMaintenance();
+    await waitFor(() => expect(result.current.overview).toEqual(overview));
+    const scanning = {
+      ...overview,
+      summary: null,
+      analysis: { ...overview.analysis, state: "scanning" as const },
+    };
+    mocks.fetchOverview.mockResolvedValue(scanning);
+
+    await act(async () => {
+      await result.current.save(settings);
+    });
+    expect(result.current.overview).toEqual(overview);
+
+    await act(async () => {
+      await result.current.save(settings, { detectedGoCachePath: ADOPTED_GO_CACHE_PATH });
+    });
+    await waitFor(() => expect(result.current.overview?.analysis.state).toBe("scanning"));
+
+    mocks.fetchOverview.mockResolvedValue(overview);
+    await act(async () => {
+      await result.current.adopt(ADOPTED_GO_CACHE_PATH);
+    });
+    await waitFor(() => expect(result.current.overview?.analysis.state).toBe("ready"));
   });
 });

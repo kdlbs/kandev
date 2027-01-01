@@ -19,6 +19,7 @@ export type StorageHistoryIssueCategory =
   | "boundary_preserved"
   | "entry_limit"
   | "deadline"
+  | "policy_changed"
   | "cancelled"
   | "other"
   | "unknown";
@@ -69,6 +70,9 @@ const INCOMPLETE_REASONS = new Set([
   "incomplete_scan",
   "cleanup_in_progress",
   "cleanup_time_limit",
+  "cleanup_policy_changed",
+  "cleanup_no_progress",
+  "cleanup_scan_restart_limit",
   "cache_scan_invalidated",
 ]);
 const INCOMPLETE_ISSUES = new Set([
@@ -172,7 +176,10 @@ function hasGoCacheProgress(cleanup: Record<string, unknown>): boolean {
     (INCOMPLETE_REASONS.has(reason) &&
       (reason !== "cache_scan_invalidated" || errors.length > 0)) ||
     cleanup.can_continue === true ||
-    (typeof cleanup.skipped_changed_count === "number" && cleanup.skipped_changed_count > 0)
+    // Kept files are information once the server has ruled out further work.
+    (typeof cleanup.can_continue !== "boolean" &&
+      typeof cleanup.skipped_changed_count === "number" &&
+      cleanup.skipped_changed_count > 0)
   );
 }
 
@@ -347,8 +354,17 @@ function addDerivedGoCacheIssueCategories(
 ): void {
   const derived: Array<[boolean, StorageHistoryIssueCategory]> = [
     [reason === "cleanup_time_limit", "deadline"],
-    [reason === "cache_scan_invalidated" || skippedChangedCount > 0, "entries_changed"],
-    [reason === "cleanup_target_unmet" || hotProtected, "entries_preserved"],
+    [reason === "cleanup_policy_changed", "policy_changed"],
+    [
+      reason === "cache_scan_invalidated" ||
+        reason === "cleanup_scan_restart_limit" ||
+        skippedChangedCount > 0,
+      "entries_changed",
+    ],
+    [
+      reason === "cleanup_target_unmet" || reason === "cleanup_no_progress" || hotProtected,
+      "entries_preserved",
+    ],
   ];
   for (const [present, category] of derived) {
     if (present && !categories.includes(category)) categories.push(category);

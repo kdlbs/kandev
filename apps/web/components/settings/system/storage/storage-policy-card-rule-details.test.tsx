@@ -135,6 +135,17 @@ describe("expanded storage rule details", () => {
     );
   });
 
+  it("does not offer the separate cache once a path is saved", () => {
+    const savedSettings = {
+      ...settings,
+      go_cache: { ...settings.go_cache, enabled: true, adopted_path: DETECTED_CACHE_PATH },
+    };
+    render(<DraftCard initialSettings={savedSettings} />);
+    openRule("go-cache");
+    expect(screen.getByTestId(GO_CACHE_PATH_CHOICE_ID).textContent).toContain(DETECTED_CACHE_PATH);
+    expect(screen.queryByTestId("storage-go-cache-use-separate")).toBeNull();
+  });
+
   it("omits the Go goal until its invalid threshold is corrected", () => {
     renderCard({ ...settings, go_cache: { ...settings.go_cache, max_bytes: 0 } }, [
       { fieldId: "storage-go-cache-max", sectionId: "go-cache", min: 1, unit: "bytes" },

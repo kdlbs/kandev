@@ -69,9 +69,11 @@ function cleanupStatusText(
 
 function TemporaryEntrySummary({
   breakdown,
+  issuesExplained,
   t,
 }: {
   breakdown: StorageTemporaryEntryBreakdown;
+  issuesExplained: boolean;
   t: Translate;
 }) {
   return (
@@ -87,8 +89,8 @@ function TemporaryEntrySummary({
           })}
         </p>
       )}
-      {breakdown.status === "partial" && (
-        <p className="break-words text-xs text-amber-700">
+      {breakdown.status === "partial" && !issuesExplained && (
+        <p className="break-words text-xs text-muted-foreground">
           {t("system:storageTemporaryEntriesPartial")}
         </p>
       )}
@@ -105,7 +107,13 @@ function TemporaryEntryList({
   breakdown: StorageTemporaryEntryBreakdown;
   t: Translate;
 }) {
-  const summary = <TemporaryEntrySummary breakdown={breakdown} t={t} />;
+  const summary = (
+    <TemporaryEntrySummary
+      breakdown={breakdown}
+      issuesExplained={Boolean(root.issues?.length)}
+      t={t}
+    />
+  );
   if (breakdown.entries.length === 0) {
     return (
       <>

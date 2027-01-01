@@ -6,6 +6,7 @@ import {
   confirmStorageReview,
   openAllDiskUsage,
   mockStorageAnalysisBarsOverview,
+  mockStorageCleanupResults,
   mockStorageMaintenanceRuns,
   openStorageReview,
   openStorageRule,
@@ -14,6 +15,7 @@ import {
   restoreStorageMaintenanceSettings,
   seedDetectedGoCache,
   storageBarsSnapshot,
+  storageCleanupResultJourney,
   storageMaintenanceHistoryRuns,
   storageMixedPositiveGoCacheRun,
   storageSwitchPaint,
@@ -1061,6 +1063,11 @@ test.describe("Mobile storage maintenance", () => {
         quarantine_retention_hours: 168,
         go_cache: { enabled: true, adopted_path: cache.path },
       });
+      await expect(testPage.getByTestId("storage-go-cache-use-separate")).toHaveCount(0);
+      await openStorageReview(testPage);
+      const savedReview = testPage.getByTestId("storage-review-drawer");
+      await expect(savedReview.getByTestId("storage-review-option-go_cache")).toBeEnabled();
+      await savedReview.getByRole("button", { name: "Cancel" }).tap();
       await testPage.reload();
       await expect(testPage.getByTestId("storage-preset-balanced")).toHaveAttribute(
         "aria-checked",
@@ -1096,7 +1103,7 @@ test.describe("Mobile storage maintenance", () => {
         "succeeded",
         { timeout: 30_000 },
       );
-      await expect(drawer.getByTestId("storage-review-result").getByRole("heading")).toBeFocused();
+      await expect(drawer.getByTestId("storage-review-title")).toBeFocused();
       expect(savedBodies).toEqual([{ resources: ["go_cache"] }]);
       await expect.poll(() => fs.existsSync(cache.artifact)).toBe(false);
       const runsResponse = await apiClient.rawRequest(
@@ -1228,6 +1235,77 @@ test.describe("Mobile storage maintenance", () => {
     }
   });
 
+  // @covers AC-SYSTEM-PAGE-CLEANUP-RELIABILITY-003.1
+  // @covers AC-SYSTEM-PAGE-CLEANUP-RELIABILITY-003.2
+  test("result: phone continues an early stop to a finished result and explains a failure", async ({
+    testPage,
+    apiClient,
+    prCapture,
+  }) => {
+    const current = (await requestStorageMaintenanceSettings(apiClient, "GET")).settings;
+    const overview = await mockStorageAnalysisBarsOverview(testPage);
+    overview.setSnapshot(
+      storageBarsSnapshot({ goCache: 84 * GIB, goCacheCleanupEligible: 84 * GIB }),
+    );
+    const bodies = await mockStorageCleanupResults(
+      testPage,
+      { ...current, go_cache: { ...current.go_cache, max_bytes: 25 * GIB } },
+      storageCleanupResultJourney(),
+    );
+    await testPage.goto("/settings/system/storage");
+    await testPage.getByTestId("storage-review-open").tap();
+    await submitStorageReviewFor(testPage, ["go_cache"], "tap");
+
+    const surface = testPage.getByTestId("storage-review-drawer");
+    const result = surface.getByTestId("storage-review-result");
+    await expect(surface.getByTestId("storage-review-title")).toHaveText("Cleanup result");
+    await expect(surface.getByTestId("storage-review-title")).toBeFocused();
+    await expect(surface).not.toContainText("Choose the cleanup scopes");
+    await expect(result).toHaveAttribute("data-status", "incomplete");
+    await expect(result).toContainText("Freed 30.5 GB");
+    await expect(result).toContainText("Go build cache: 85.7 GB left. Cleanup starts above 25 GB.");
+    await expect(result).toContainText("1 changed file was kept.");
+    await expect(surface.getByTestId("storage-review-continue")).toHaveAttribute(
+      "data-variant",
+      "default",
+    );
+    await prCapture.screenshot("mobile-storage-result-more", {
+      caption: "Phone early stop shows freed space first and Continue as the main action",
+    });
+
+    await surface.getByTestId("storage-review-continue").tap();
+    await expect(result).toHaveAttribute("data-status", "succeeded");
+    await expect(result).toContainText("Freed 67 GB");
+    await expect(result).toContainText("2 changed files were kept.");
+    await expect(result).not.toContainText("More can be cleaned");
+    await expect(surface.getByTestId("storage-review-continue")).toHaveCount(0);
+    expect(bodies).toEqual([{ resources: ["go_cache"] }, { resources: ["go_cache"] }]);
+    await prCapture.screenshot("mobile-storage-result-finished", {
+      caption: "Phone finished cleanup reports kept files as information",
+    });
+
+    await surface.getByTestId("storage-review-view-history").tap();
+    await expect(surface).toBeHidden();
+    const row = testPage.getByTestId("storage-run-result-incomplete");
+    await row.locator("[data-slot='accordion-trigger']").tap();
+    await expect(row.getByTestId("storage-run-continue-result-incomplete")).toBeVisible();
+    await row.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await prCapture.screenshot("mobile-storage-history-continue", {
+      caption: "Phone History explains the early stop and offers Continue",
+    });
+
+    await testPage.getByTestId("storage-review-open").tap();
+    await submitStorageReviewFor(testPage, ["go_cache"], "tap");
+    await expect(result).toHaveAttribute("data-status", "failed");
+    await expect(result).toContainText("Cleanup failed. Nothing was removed.");
+    await expect(result).toContainText("Some cache entries could not be removed.");
+    await expect(result).not.toContainText("Remaining");
+    await expect(result.getByText("entry_delete_failed").first()).toBeHidden();
+    await prCapture.screenshot("mobile-storage-result-failed", {
+      caption: "Phone failure states that nothing was removed and keeps raw codes closed",
+    });
+  });
+
   test("persistence: phone structured 503 retries once and saves the real policy", async ({
     testPage,
     apiClient,
@@ -1252,8 +1330,9 @@ test.describe("Mobile storage maintenance", () => {
     });
     await testPage.clock.install();
     await testPage.getByRole("button", { name: "Save changes" }).tap();
-    const retrying = testPage.getByTestId("storage-policy-save-status");
+    const retrying = testPage.getByTestId("settings-save-status-message");
     await expect(retrying).toHaveText("Kandev is busy. Still saving…");
+    await expect(retrying).toBeInViewport({ ratio: 1 });
     expect(attempts).toBe(1);
     await prCapture.screenshot("mobile-storage-save-retrying", {
       caption: "The first structured persistence rejection keeps the phone save retrying",
@@ -1296,7 +1375,7 @@ test.describe("Mobile storage maintenance", () => {
     });
     await testPage.clock.install();
     await testPage.getByRole("button", { name: "Save changes" }).tap();
-    await expect(testPage.getByTestId("storage-policy-save-status")).toHaveText(
+    await expect(testPage.getByTestId("settings-save-status-message")).toHaveText(
       "Kandev is busy. Still saving…",
     );
     expect(attempts).toBe(1);
@@ -1304,8 +1383,10 @@ test.describe("Mobile storage maintenance", () => {
       await testPage.clock.runFor(delayMs);
       await expect.poll(() => attempts).toBe(index + 2);
     }
-    const error = testPage.getByTestId("storage-error");
+    const error = testPage.getByTestId("settings-save-status-message");
     await expect(error).toContainText("Kandev is busy. Your changes are not saved yet.");
+    await expect(error).toBeInViewport({ ratio: 1 });
+    await expect(testPage.getByTestId("storage-error")).toHaveCount(0);
     await expect(testPage.getByTestId("settings-floating-save")).toHaveAttribute(
       "data-status",
       "error",

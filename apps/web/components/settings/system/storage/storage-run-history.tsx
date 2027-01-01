@@ -283,7 +283,7 @@ function StorageRunRow({
             <Button
               type="button"
               variant="outline"
-              className="min-h-11 max-md:w-full"
+              className="h-7 min-h-7 max-md:h-11 max-md:min-h-11 max-md:w-full [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-h-11"
               onClick={() => onContinue?.(run.id)}
               data-testid={`storage-run-continue-${run.id}`}
             >

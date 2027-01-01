@@ -173,7 +173,9 @@ export function StorageActionFeedback({
   showBusy: boolean;
 }) {
   const { t } = useTranslation();
-  if (controller.pendingAction === "save" || controller.pendingAction === "adopt") {
+  // The save bar reports policy saves next to the draft they belong to.
+  if (controller.pendingAction === "save" || controller.persistenceSaveFailed) return null;
+  if (controller.pendingAction === "adopt") {
     return (
       <Alert role="status" aria-live="polite" data-testid="storage-policy-save-status">
         <Spinner className="size-4" aria-hidden="true" />

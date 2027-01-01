@@ -560,3 +560,31 @@ describe("storageGoCacheResultSummary", () => {
     expect(outcome?.hasUnknownIssue).toBe(true);
   });
 });
+
+describe("finished manual cleanup evidence", () => {
+  function finishedRun(result: Record<string, unknown>): StorageMaintenanceRun {
+    return makeRun({
+      trigger: "manual",
+      state: "succeeded",
+      result: { go_cache: { result: { reclaimed_bytes: 20 * GIB, ...result } } },
+    });
+  }
+
+  it("treats kept files as information when nothing more can be cleaned", () => {
+    const summary = storageRunSummary(
+      finishedRun({ bytes_after: 18 * GIB, skipped_changed_count: 2, can_continue: false }),
+    );
+    expect(summary.status).toBe("succeeded");
+    expect(summary.goCache).toMatchObject({ skippedChangedCount: 2, canContinue: false });
+  });
+
+  it.each([
+    ["cleanup_policy_changed", "policy_changed"],
+    ["cleanup_scan_restart_limit", "entries_changed"],
+    ["cleanup_no_progress", "entries_preserved"],
+  ])("reports %s as an explained early stop", (reason, category) => {
+    const summary = storageRunSummary(finishedRun({ reason }));
+    expect(summary.status).toBe("incomplete");
+    expect(summary.goCache?.issueCategories).toContain(category);
+  });
+});

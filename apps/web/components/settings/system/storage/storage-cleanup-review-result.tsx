@@ -1,10 +1,9 @@
 import { Button } from "@kandev/ui/button";
 import { Spinner } from "@kandev/ui/spinner";
-import { IconAlertTriangle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { StorageBusyState } from "@/hooks/domains/system/use-storage-maintenance";
 import { formatGigabytes } from "./storage-units";
-import { StorageGoCacheResult } from "./storage-go-cache-result";
+import { StorageGoCacheReviewFacts } from "./storage-go-cache-result";
 import {
   StorageRunTechnicalDetails,
   TemporaryArtifactRunResult,
@@ -15,16 +14,22 @@ import type { StorageReviewOutcome } from "./storage-review-options";
 const ACTION_BUTTON_CLASS =
   "h-7 min-h-7 max-md:h-11 max-md:min-h-11 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-h-11";
 
-function reviewOutcomeMessageKey(outcome: Exclude<StorageReviewOutcome, null>): string {
+function reviewOutcomeMessageKey(
+  outcome: Exclude<StorageReviewOutcome, null>,
+  hasResult: boolean,
+  canContinue: boolean,
+): string {
   switch (outcome) {
     case "succeeded":
       return "system:storageReviewSucceededOutcome";
     case "incomplete":
-      return "system:storageReviewIncompleteOutcome";
+      return canContinue
+        ? "system:storageReviewIncompleteOutcome"
+        : "system:storageReviewNotFinishedOutcome";
     case "partial":
       return "system:storageReviewPartialOutcome";
     case "failed":
-      return "system:storageReviewFailedOutcome";
+      return hasResult ? "system:storageReviewNothingRemoved" : "system:storageReviewFailedOutcome";
     case "cancelled":
       return "system:storageHistoryCancelled";
     case "skipped_busy":
@@ -34,65 +39,69 @@ function reviewOutcomeMessageKey(outcome: Exclude<StorageReviewOutcome, null>): 
   }
 }
 
+function snapshotTriggerBytes(settingsSnapshot: unknown): number | null {
+  const maxBytes = (settingsSnapshot as { go_cache?: { max_bytes?: unknown } } | undefined)
+    ?.go_cache?.max_bytes;
+  return typeof maxBytes === "number" && Number.isFinite(maxBytes) && maxBytes > 0
+    ? maxBytes
+    : null;
+}
+
 export function ReviewOutcomeResult({
   outcome,
   result,
   message,
   settingsSnapshot,
   busyPolicyEnabled,
-  headingRef,
+  canContinue,
 }: {
   outcome: Exclude<StorageReviewOutcome, null>;
   result: Record<string, unknown> | null;
   message: string;
   settingsSnapshot?: unknown;
   busyPolicyEnabled: boolean;
-  headingRef: React.RefObject<HTMLHeadingElement | null>;
+  canContinue: boolean;
 }) {
   const { t } = useTranslation();
   const cleanup = result ? storageGoCacheResultSummary(result, message) : null;
   return (
     <div
-      className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4"
+      className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4"
       data-testid="storage-review-result"
       data-status={outcome}
       aria-live="polite"
     >
-      <h3 ref={headingRef} tabIndex={-1} className="text-sm font-semibold">
-        {t("system:storageReviewResultTitle")}
-      </h3>
-      <p className="flex items-start gap-1.5 text-sm" data-testid="storage-review-outcome">
-        {outcome === "failed" || outcome === "partial" || outcome === "incomplete" ? (
-          <IconAlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden="true" />
-        ) : null}
-        <span>{t(reviewOutcomeMessageKey(outcome))}</span>
-      </p>
       {cleanup && cleanup.reclaimedBytes > 0 && (
         <p className="text-lg font-semibold" data-testid="storage-review-freed">
           {t("system:storageReviewFreedBytes", { size: formatGigabytes(cleanup.reclaimedBytes) })}
         </p>
       )}
-      {result ? (
-        <div className="space-y-2">
-          <StorageGoCacheResult
-            result={result}
-            message={message}
-            busyPolicyEnabled={busyPolicyEnabled}
-            zeroComparison={null}
-            showRemovedFact={false}
-            showContinueHint={false}
-          />
-          <TemporaryArtifactRunResult result={result} />
-          <StorageRunTechnicalDetails
-            message={message}
-            result={result}
-            settingsSnapshot={settingsSnapshot}
-          />
-        </div>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          {t("system:storageReviewUnavailableOutcome")}
+      <div className="space-y-1">
+        <p
+          className={outcome === "failed" ? "text-sm font-medium text-destructive" : "text-sm"}
+          data-testid="storage-review-outcome"
+        >
+          {t(reviewOutcomeMessageKey(outcome, result !== null, canContinue))}
         </p>
+        {cleanup && (
+          <StorageGoCacheReviewFacts
+            cleanup={cleanup}
+            triggerBytes={snapshotTriggerBytes(settingsSnapshot)}
+          />
+        )}
+      </div>
+      {busyPolicyEnabled && (
+        <p className="text-sm text-muted-foreground">
+          {t("system:storageGoCacheBusyPolicySnapshot")}
+        </p>
+      )}
+      {result && <TemporaryArtifactRunResult result={result} />}
+      {(result || message) && (
+        <StorageRunTechnicalDetails
+          message={message}
+          result={result ?? {}}
+          settingsSnapshot={settingsSnapshot}
+        />
       )}
     </div>
   );
@@ -150,6 +159,7 @@ function ReviewOutcomeFooterActions({
   const historyButton = (
     <Button
       type="button"
+      variant="outline"
       className={ACTION_BUTTON_CLASS}
       onClick={onViewHistory}
       data-testid="storage-review-view-history"
@@ -172,7 +182,6 @@ function ReviewOutcomeFooterActions({
     outcome === "incomplete" && outcomeCanContinue ? (
       <Button
         type="button"
-        variant="destructive"
         className={ACTION_BUTTON_CLASS}
         onClick={onContinue}
         data-testid="storage-review-continue"

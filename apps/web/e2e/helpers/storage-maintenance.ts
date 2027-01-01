@@ -346,6 +346,95 @@ export async function mockStorageMaintenanceRuns(
   });
 }
 
+type MockedCleanup = {
+  id: string;
+  state: "succeeded" | "failed";
+  goCache: Record<string, unknown>;
+  message?: string;
+};
+
+/** Accepts each submitted cleanup and finishes it with the next supplied Go-cache result. */
+export async function mockStorageCleanupResults(
+  page: Page,
+  settings: StorageMaintenanceRun["settings_snapshot"],
+  cleanups: MockedCleanup[],
+): Promise<Array<Record<string, unknown>>> {
+  const bodies: Array<Record<string, unknown>> = [];
+  const started: StorageMaintenanceRun[] = [];
+  await page.route("**/api/v1/system/storage/runs**", (route) =>
+    route.fulfill({ json: { runs: started } }),
+  );
+  await page.route("**/api/v1/system/storage/run", async (route) => {
+    const next = cleanups[bodies.length];
+    bodies.push(route.request().postDataJSON());
+    started.unshift({
+      id: next.id,
+      trigger: "manual",
+      state: next.state,
+      settings_snapshot: settings,
+      result: { go_cache: next.goCache },
+      message: next.message ?? "",
+      started_at: new Date().toISOString(),
+    });
+    await route.fulfill({ status: 202, json: { job_id: next.id } });
+  });
+  for (const cleanup of cleanups) {
+    await page.route(`**/api/v1/system/jobs/${cleanup.id}`, (route) =>
+      route.fulfill({
+        json: {
+          id: cleanup.id,
+          kind: "storage-cleanup",
+          state: cleanup.state,
+          result: { go_cache: cleanup.goCache },
+          started_at: new Date().toISOString(),
+        },
+      }),
+    );
+  }
+  return bodies;
+}
+
+/** One early stop, the continued run that finishes, and one real failure. */
+export function storageCleanupResultJourney(): MockedCleanup[] {
+  const gib = 1024 ** 3;
+  return [
+    {
+      id: "result-incomplete",
+      state: "succeeded",
+      goCache: {
+        result: {
+          reclaimed_bytes: 30.5 * gib,
+          bytes_after: 85.7 * gib,
+          reason: "cleanup_time_limit",
+          skipped_changed_count: 1,
+          can_continue: true,
+        },
+      },
+    },
+    {
+      id: "result-finished",
+      state: "succeeded",
+      goCache: {
+        result: {
+          reclaimed_bytes: 67 * gib,
+          bytes_after: 18.7 * gib,
+          skipped_changed_count: 2,
+          can_continue: false,
+        },
+      },
+    },
+    {
+      id: "result-failed",
+      state: "failed",
+      message: "go_cache: entry_delete_failed",
+      goCache: {
+        result: { reclaimed_bytes: 0, partial: true, errors: ["entry_delete_failed"] },
+        error: "entry_delete_failed",
+      },
+    },
+  ];
+}
+
 export function storageBarsSnapshot(
   options: {
     workspaces?: number;

@@ -102,7 +102,10 @@ Order: 01, 03 and 04 can start first. Then 02, 05 and 06.
 
 ## Verification results
 
-Fresh focused backend checks, 26 web test files / 248 tests, typecheck, lint, i18n checks, desktop/mobile storage-maintenance E2E (17 each), and desktop/mobile temporary-folder E2E (5 and 4) pass.
+Review and QA checks pass on the final source: storage packages with race
+detection, 411 focused web tests, typecheck, lint, i18n checks, and the storage
+E2E specs on desktop (28) and phone (27).
+
 ## Risks
 
 - The detected cache is shared with Go tools outside Kandev. The visible note and
@@ -110,3 +113,11 @@ Fresh focused backend checks, 26 web test files / 248 tests, typecheck, lint, i1
 - More cleanup per click means longer work. The five minute limit, cancellation
   and the gate between passes keep it bounded.
 - Tasks 02 to 05 change the same locale files.
+
+## Decisions
+
+- 2027-01-01, Review and QA: Task 06 Results reached the size limit. Earlier
+  attempts keep their ID, revision, digest, observation, evidence and verdict.
+  Their per-screen capture notes moved to the private run file
+  `review-qa/task-06-results-before-compaction.md`, SHA-256
+  `3e026a2d171165ee6e95655d67fddcdc84e93a010a5c9319b41c65a07267b668`.

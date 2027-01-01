@@ -4,6 +4,9 @@ import { t } from "@/lib/i18n";
 
 const PERSISTENCE_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000];
 
+/** Every automatic retry was rejected before the change could be stored. */
+export class StoragePersistenceBusyError extends Error {}
+
 function abortError(): DOMException {
   return new DOMException("The operation was aborted", "AbortError");
 }
@@ -43,7 +46,7 @@ async function retryPersistenceUnavailable<T>(
       if (!isPersistenceUnavailableError(error)) throw error;
       const delay = PERSISTENCE_RETRY_DELAYS_MS[retryIndex];
       if (delay === undefined) {
-        throw new Error(t("system:storagePersistenceFailed"));
+        throw new StoragePersistenceBusyError(t("system:storagePersistenceFailed"));
       }
       onRetrying();
       await waitForRetry(delay, signal);

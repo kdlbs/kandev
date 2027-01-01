@@ -320,7 +320,7 @@ only when permitted, after an explicit disruption warning. Use that override onl
 ![Storage settings showing disk capacity, completed analysis, cleanup review, and storage rules.](../screenshots/system-storage.png)
 
 Storage analysis results are cached in the running backend for 15 minutes, so page reloads and
-policy saves reuse the displayed snapshot instead of scanning disk again. The page shows when that
+policy saves reuse the displayed snapshot instead of scanning disk again. Selecting a different Go cache folder starts a new scan. The page shows when that
 snapshot was last analyzed. The first read can return before the scan finishes. The card then shows
 which sources are complete and labels the total as **Counted so far**. When an older snapshot
 expires, Kandev keeps it visible while the replacement scan runs. A failed replacement also keeps
@@ -360,7 +360,7 @@ quarantine provider after the deadline performs the purge. That provider still m
 gate and avoid preemption. A run that cleans only the Go cache does not purge quarantine entries.
 
 **Maintenance history** lists each run with a localized status and trigger. **Incomplete** means the
-run reached its bounded entry limit and can continue on a later run. **Partial** means some cleanup
+run stopped before it finished, for example at its time limit or after the cleanup settings changed. It offers **Continue** when more can be removed now. Files kept because they changed or were used recently do not make a run incomplete. **Partial** means some cleanup
 succeeded before a genuine error. **Failed** means no successful cleanup was recorded. The cleanup outcome strip above the rules shows the latest cleanup result and measured removal when available; **History** expands and focuses that row. The expanded
 Go-cache result shows removed and remaining bytes, or an unknown remaining size, with one
 explanation per distinct issue. Other providers show their own result facts when available. Skipped

@@ -386,7 +386,9 @@ function systemTemporaryResource(
     .map((issue) => temporaryIssueSentence(t, issue))
     .filter((line): line is string => Boolean(line));
   const detailLines = [...issueSentences];
-  if (issueSentences.length === 0 && (issues.length > 0 || normalizedWarnings.values.length > 0)) {
+  const needsGeneralSentence =
+    issueSentences.length === 0 && (issues.length > 0 || normalizedWarnings.values.length > 0);
+  if (needsGeneralSentence) {
     detailLines.push(t("system:storageTemporaryLegacyWarning"));
   }
   if (includesDeadline) {
@@ -407,7 +409,7 @@ function systemTemporaryResource(
     value,
     detail: [
       t("system:storageSystemTemporaryInformational"),
-      issues.length === 0 ? statusDetail : undefined,
+      issues.length === 0 && !needsGeneralSentence ? statusDetail : undefined,
     ]
       .filter(Boolean)
       .join(" "),

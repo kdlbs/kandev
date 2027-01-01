@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import {
   SettingsSaveCancelledError,
   useSettingsSaveContributor,
@@ -64,6 +65,16 @@ function useServerDraftSync(
   }, [savedSettings, detectedGoCachePath, setDraft]);
 }
 
+function saveStatusMessage(
+  t: TFunction,
+  controller: StorageMaintenanceController,
+): string | undefined {
+  if (controller.pendingAction === "save" && controller.persistenceRetrying) {
+    return t("system:storagePersistenceRetrying");
+  }
+  return controller.persistenceSaveFailed ? t("system:storagePersistenceFailed") : undefined;
+}
+
 export function useStoragePolicyDraft(controller: StorageMaintenanceController, isAdmin: boolean) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<Settings | null>(null);
@@ -89,12 +100,14 @@ export function useStoragePolicyDraft(controller: StorageMaintenanceController, 
   const dirty = Boolean(
     draft && savedSettings && serializeSettings(draft) !== serializeSettings(savedSettings),
   );
+  const statusMessage = saveStatusMessage(t, controller);
   useSettingsSaveContributor({
     id: "system:storage-policy",
     revision: serializeSettings(draft),
     isDirty: dirty,
     canSave: !invalidReason,
     invalidReason,
+    statusMessage,
     save: async () => {
       if (!draft || !savedSettings) return;
       const issues = validateStorageSettings(draft);

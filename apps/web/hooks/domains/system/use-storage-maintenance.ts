@@ -48,7 +48,10 @@ import { useStoragePolicyCommit, useStorageSections } from "./use-storage-sectio
 import { useSystemInfoQueryIdentity } from "./system-info-query";
 import { useSystemJob } from "./use-system-jobs";
 import type { StorageSection } from "./use-storage-sections";
-import { useStoragePersistenceRetry } from "./use-storage-persistence-retry";
+import {
+  StoragePersistenceBusyError,
+  useStoragePersistenceRetry,
+} from "./use-storage-persistence-retry";
 import { useStorageRunActions, type StorageBusyState } from "./use-storage-run-actions";
 
 export { mergeStorageDiskCapacity } from "./use-storage-disk-capacity";
@@ -110,6 +113,7 @@ function useStorageActionRunner() {
   >([]);
   const nextPendingActionId = useRef(0);
   const [error, setError] = useState<string | null>(null);
+  const [busySaveError, setBusySaveError] = useState<string | null>(null);
   const pendingAction = useMemo<StoragePendingAction>(() => {
     const policyAction = pendingActions.findLast(
       ({ action }) => action === "save" || action === "adopt",
@@ -125,6 +129,7 @@ function useStorageActionRunner() {
       const pendingActionId = nextPendingActionId.current++;
       setPendingActions((current) => [...current, { id: pendingActionId, action }]);
       setError(null);
+      setBusySaveError(null);
       try {
         await work();
       } catch (requestError) {
@@ -134,7 +139,12 @@ function useStorageActionRunner() {
             ? t("system:storageDetectedGoCacheChanged")
             : messageFromError(requestError);
         setError(message);
-        toast({ title: t("system:storageActionFailed"), description: message, variant: "error" });
+        // The save bar explains this failure beside Retry, so no toast repeats it.
+        if (action === "save" && requestError instanceof StoragePersistenceBusyError) {
+          setBusySaveError(message);
+        } else {
+          toast({ title: t("system:storageActionFailed"), description: message, variant: "error" });
+        }
         if (rethrow) throw requestError;
       } finally {
         setPendingActions((current) => current.filter(({ id }) => id !== pendingActionId));
@@ -142,7 +152,8 @@ function useStorageActionRunner() {
     },
     [toast],
   );
-  return { pendingAction, error, setError, perform };
+  const persistenceSaveFailed = error !== null && error === busySaveError;
+  return { pendingAction, error, setError, persistenceSaveFailed, perform };
 }
 
 function useStoragePolicyActions({
@@ -180,7 +191,9 @@ function useStoragePolicyActions({
           }
           setSettings(response.settings);
           toast({ title: t("system:storageToastPolicySaved"), variant: "success" });
-          void reload(["policy"]).catch(() => undefined);
+          // A different cache path makes the displayed measurement belong to another folder.
+          const pathChanged = Boolean(confirmations?.detectedGoCachePath);
+          void reload(pathChanged ? ["policy", "overview"] : ["policy"]).catch(() => undefined);
         },
         true,
       );
@@ -195,9 +208,10 @@ function useStoragePolicyActions({
         const response = await retry(() => adoptStorageGoCache(path));
         setPolicy(response);
         toast({ title: t("system:storageToastCacheAdopted"), variant: "success" });
+        void reload(["overview"]).catch(() => undefined);
       });
     },
-    [clearBusy, perform, retry, setPolicy, toast],
+    [clearBusy, perform, reload, retry, setPolicy, toast],
   );
 
   return { save, adopt };
@@ -253,7 +267,8 @@ function useStorageActions(
   setSettings: (settings: StorageMaintenanceSettings) => void,
 ) {
   const { toast } = useToast();
-  const { pendingAction, error, setError, perform } = useStorageActionRunner();
+  const { pendingAction, error, setError, persistenceSaveFailed, perform } =
+    useStorageActionRunner();
   const { retry, retrying: persistenceRetrying } = useStoragePersistenceRetry();
   const [analysisJobId, setAnalysisJobId] = useState<string | null>(null);
   const [cleanupJobId, setCleanupJobId] = useState<string | null>(null);
@@ -308,6 +323,7 @@ function useStorageActions(
   return {
     pendingAction,
     persistenceRetrying,
+    persistenceSaveFailed,
     error,
     setError,
     save,

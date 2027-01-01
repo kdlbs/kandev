@@ -63,6 +63,14 @@ test.describe("Mobile system temporary folders", () => {
     await expect(resource).toContainText(
       "Read-only. This footprint can overlap counted categories.",
     );
+    await resource.getByTestId("storage-resource-system-temporary-technical-details-trigger").tap();
+    await expect
+      .poll(() =>
+        resource
+          .locator("[data-slot='accordion-content']")
+          .evaluate((content) => content.scrollHeight - content.clientHeight),
+      )
+      .toBe(0);
     await prCapture.screenshot("mobile-system-temporary-partial", {
       caption: "Mobile storage keeps partial temporary-folder details inline",
     });

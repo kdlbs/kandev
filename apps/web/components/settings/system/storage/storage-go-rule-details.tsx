@@ -27,6 +27,7 @@ function isDirty(
 function goCacheDescription(
   t: TFunction,
   settings: StorageMaintenanceSettings,
+  savedSettings: StorageMaintenanceSettings,
   capabilities: StorageCapabilities,
   usesDetectedCache: boolean,
 ): string {
@@ -37,13 +38,17 @@ function goCacheDescription(
   }
   if (usesDetectedCache) return t("system:storageGoCacheDetectedDescription");
   if (settings.go_cache.adopted_path) {
-    return t("system:storageManagedGoCacheDescription", { path: settings.go_cache.adopted_path });
+    return t("system:storageGoCacheAdoptedDescription");
   }
-  return t("system:storageGoCacheSeparateDescription");
+  const alreadyInUse = savedSettings.go_cache.enabled && !savedSettings.go_cache.adopted_path;
+  return alreadyInUse
+    ? t("system:storageGoCacheManagedDescription")
+    : t("system:storageGoCacheSeparateDescription");
 }
 
 function goCachePathChoiceState(
   settings: StorageMaintenanceSettings,
+  savedSettings: StorageMaintenanceSettings,
   capabilities: StorageCapabilities,
 ) {
   const detectedPath = capabilities.detected_go_cache_path;
@@ -62,7 +67,10 @@ function goCachePathChoiceState(
     displayPath: usesDetectedCache ? detectedPath : selectedPath,
     showSharedWarning:
       usesDetectedCache || detectedOfferWhileOff || Boolean(settings.go_cache.adopted_path),
-    showSeparateAction: settings.go_cache.enabled && settings.go_cache.adopted_path !== "",
+    showSeparateAction:
+      settings.go_cache.enabled &&
+      settings.go_cache.adopted_path !== "" &&
+      savedSettings.go_cache.adopted_path === "",
     showDetectedAction:
       settings.go_cache.enabled &&
       Boolean(detectedPath) &&
@@ -93,7 +101,13 @@ function GoCacheManagement({
   const usesDetectedCache = Boolean(
     detectedPath && settings.go_cache.adopted_path === detectedPath,
   );
-  const description = goCacheDescription(t, settings, capabilities, usesDetectedCache);
+  const description = goCacheDescription(
+    t,
+    settings,
+    savedSettings,
+    capabilities,
+    usesDetectedCache,
+  );
   return (
     <>
       <SettingRow
@@ -120,6 +134,7 @@ function GoCacheManagement({
       />
       <GoCachePathChoice
         settings={settings}
+        savedSettings={savedSettings}
         capabilities={capabilities}
         pending={pending}
         onChange={onChange}
@@ -161,17 +176,19 @@ function GoCacheManagement({
 
 function GoCachePathChoice({
   settings,
+  savedSettings,
   capabilities,
   pending,
   onChange,
 }: {
   settings: StorageMaintenanceSettings;
+  savedSettings: StorageMaintenanceSettings;
   capabilities: StorageCapabilities;
   pending: boolean;
   onChange: (settings: StorageMaintenanceSettings) => void;
 }) {
   const { t } = useTranslation();
-  const choice = goCachePathChoiceState(settings, capabilities);
+  const choice = goCachePathChoiceState(settings, savedSettings, capabilities);
   if (!choice) return null;
 
   return (
@@ -180,13 +197,9 @@ function GoCachePathChoice({
       data-testid="storage-go-cache-path-choice"
     >
       <code className="break-all font-mono">{choice.displayPath}</code>
-      {choice.showSharedWarning ? (
+      {choice.showSharedWarning && (
         <p className="mt-1 text-muted-foreground">
           {t("system:storageGoCacheSharedDeletionWarning")}
-        </p>
-      ) : (
-        <p className="mt-1 text-muted-foreground">
-          {t("system:storageGoCacheSeparateDescription")}
         </p>
       )}
       {(choice.showSeparateAction || choice.showDetectedAction) && (
