@@ -19,7 +19,10 @@ const (
 	cardRefreshNoUpdateLimit = 60 * time.Minute
 )
 
-var ErrCardRefreshAccessDenied = errors.New("card refresh access is denied")
+var (
+	ErrCardRefreshAccessDenied = errors.New("card refresh access is denied")
+	ErrCardRefreshHomeHidden   = errors.New("Home cards are not visible in this workspace")
+)
 
 // CardRefreshChecker verifies the stored chat and reports whether it is running
 // or starting. Other check errors are transient and leave the schedule alone.
@@ -68,6 +71,9 @@ func (r *CardRefreshRunner) RunDue(ctx context.Context, now time.Time) {
 		}
 		author, busy, err := r.deps.Check(ctx, candidate.schedule.TaskID, candidate.schedule.SessionID)
 		if err != nil {
+			if errors.Is(err, ErrCardRefreshHomeHidden) {
+				continue
+			}
 			if errors.Is(err, ErrCardRefreshChatGone) || errors.Is(err, ErrCardRefreshAccessDenied) {
 				r.pauseChatGone(candidate)
 			} else if ctx.Err() == nil {

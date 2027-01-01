@@ -16,6 +16,7 @@ import (
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/plugins"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	taskrepo "github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 	usermodels "github.com/kandev/kandev/internal/user/models"
 )
@@ -25,8 +26,10 @@ const cardRefreshTestAuthorUUID = "c30965fd-95ee-4322-8fbb-780eb3151bc1"
 type cardRefreshAuthorTaskStub struct {
 	task         *taskmodels.Task
 	session      *taskmodels.TaskSession
+	workspace    *taskmodels.Workspace
 	taskErr      error
 	sessionErr   error
+	workspaceErr error
 	lastIdentity authn.Identity
 }
 
@@ -40,15 +43,23 @@ func (s *cardRefreshAuthorTaskStub) GetTaskSession(ctx context.Context, _ string
 	return s.session, s.sessionErr
 }
 
+func (s *cardRefreshAuthorTaskStub) GetWorkspace(ctx context.Context, _ string) (*taskmodels.Workspace, error) {
+	s.lastIdentity, _ = authn.IdentityFromContext(ctx)
+	return s.workspace, s.workspaceErr
+}
+
 func (*cardRefreshAuthorTaskStub) WorkspaceDecisionByID(context.Context, string) (authz.Decision, error) {
 	return authz.Denied(), nil
 }
 
-type cardRefreshAuthorAccountsStub struct{}
+type cardRefreshAuthorAccountsStub struct {
+	signInEnabled bool
+	usersErr      error
+}
 
-func (cardRefreshAuthorAccountsStub) SignInEnabled() bool { return false }
-func (cardRefreshAuthorAccountsStub) ListUsers(context.Context) ([]*usermodels.User, error) {
-	return nil, nil
+func (s cardRefreshAuthorAccountsStub) SignInEnabled() bool { return s.signInEnabled }
+func (s cardRefreshAuthorAccountsStub) ListUsers(context.Context) ([]*usermodels.User, error) {
+	return nil, s.usersErr
 }
 func (cardRefreshAuthorAccountsStub) IdentityForUser(context.Context, string) (authn.Identity, bool) {
 	return authn.Identity{}, false
@@ -87,14 +98,15 @@ func (s cardRefreshCandidateStub) Candidate(
 func newCardRefreshBackendDeps() (pluginCardRefreshDeps, *cardRefreshAuthorTaskStub) {
 	externalID, _ := taskservice.NewQuickChatCreationExternalID("refresh-admin", cardRefreshTestAuthorUUID)
 	tasks := &cardRefreshAuthorTaskStub{
-		task:    &taskmodels.Task{ID: "task-refresh", WorkspaceID: "workspace-refresh", IsEphemeral: true, ExternalID: externalID},
-		session: &taskmodels.TaskSession{ID: "session-refresh", TaskID: "task-refresh", State: taskmodels.TaskSessionStateRunning},
+		task:      &taskmodels.Task{ID: "task-refresh", WorkspaceID: "workspace-refresh", IsEphemeral: true, ExternalID: externalID},
+		session:   &taskmodels.TaskSession{ID: "session-refresh", TaskID: "task-refresh", State: taskmodels.TaskSessionStateRunning},
+		workspace: &taskmodels.Workspace{ID: "workspace-refresh", AppPreferences: &taskmodels.WorkspaceAppPreferences{Enabled: map[string]bool{taskmodels.KanbanAppID: false}}},
 	}
 	access := &plugins.AuthorAccess{
 		Tasks: tasks, Accounts: cardRefreshAuthorAccountsStub{},
 		Local: authn.Identity{UserID: "refresh-admin", Role: authn.RoleAdmin}, LoopbackOnly: true,
 	}
-	return pluginCardRefreshDeps{access: access, tasks: tasks}, tasks
+	return pluginCardRefreshDeps{access: access, tasks: tasks, workspaces: tasks}, tasks
 }
 
 func TestPluginCardRefreshCheckVerifiesOwnerAndBusyStateAsSyntheticAdmin(t *testing.T) {
@@ -130,6 +142,39 @@ func TestPluginCardRefreshCheckSeparatesTransientGoneAndRefused(t *testing.T) {
 	deps.access.LoopbackOnly = false
 	_, _, err = deps.Check(context.Background(), "task-refresh", "session-refresh")
 	require.ErrorIs(t, err, plugins.ErrCardRefreshAccessDenied)
+
+	deps.access.LoopbackOnly = true
+	deps.access.Accounts = cardRefreshAuthorAccountsStub{signInEnabled: true, usersErr: transient}
+	_, _, err = deps.Check(context.Background(), "task-refresh", "session-refresh")
+	require.ErrorIs(t, err, plugins.ErrAuthoringCheckUnavailable)
+}
+
+func TestPluginCardRefreshCheckSkipsWhenWorkspaceDoesNotShowHomeCards(t *testing.T) {
+	deps, tasks := newCardRefreshBackendDeps()
+	tasks.workspace.AppPreferences.Enabled[taskmodels.KanbanAppID] = true
+	_, _, err := deps.Check(context.Background(), "task-refresh", "session-refresh")
+	require.ErrorIs(t, err, plugins.ErrCardRefreshHomeHidden)
+}
+
+func TestPluginCardRefreshCheckTreatsMissingAndArchivedTasksAsGone(t *testing.T) {
+	deps, tasks := newCardRefreshBackendDeps()
+	tasks.taskErr = taskrepo.ErrTaskNotFound
+	_, _, err := deps.Check(context.Background(), "task-refresh", "session-refresh")
+	require.ErrorIs(t, err, plugins.ErrCardRefreshChatGone)
+
+	tasks.taskErr = nil
+	archivedAt := time.Now()
+	tasks.task.ArchivedAt = &archivedAt
+	_, _, err = deps.Check(context.Background(), "task-refresh", "session-refresh")
+	require.ErrorIs(t, err, plugins.ErrCardRefreshChatGone)
+}
+
+func TestPluginCardRefreshCheckLeavesScheduleAloneWhenWorkspaceLookupFails(t *testing.T) {
+	deps, tasks := newCardRefreshBackendDeps()
+	transient := errors.New("workspace database timeout")
+	tasks.workspaceErr = transient
+	_, _, err := deps.Check(context.Background(), "task-refresh", "session-refresh")
+	require.ErrorIs(t, err, transient)
 }
 
 func TestPluginCardRefreshSendUsesSyntheticAdminAndScheduledSource(t *testing.T) {
@@ -147,7 +192,7 @@ func TestPluginCardRefreshSendUsesSyntheticAdminAndScheduledSource(t *testing.T)
 	require.Equal(t, "card-refresh", messenger.source)
 }
 
-func TestPluginCardRefreshRunDueForwardsCompletePromptToMessenger(t *testing.T) {
+func TestPluginCardRefreshRunDueWaitsForVisibleHomeCardsAndForwardsCompletePrompt(t *testing.T) {
 	deps, tasks := newCardRefreshBackendDeps()
 	messenger := &cardRefreshMessengerStub{sent: make(chan string, 1)}
 	deps.messenger = messenger
@@ -187,7 +232,31 @@ func TestPluginCardRefreshRunDueForwardsCompletePromptToMessenger(t *testing.T) 
 	require.NoError(t, err)
 
 	runAt := time.Now().Add(31 * time.Minute)
-	plugins.NewCardRefreshRunner(store, deps).RunDue(ctx, runAt)
+	runner := plugins.NewCardRefreshRunner(store, deps)
+	tasks.workspace.AppPreferences.Enabled[taskmodels.KanbanAppID] = true
+	runner.RunDue(ctx, runAt)
+	state, err = store.State(author)
+	require.NoError(t, err)
+	var card plugins.CardView
+	var ok bool
+	for _, candidate := range state.Cards {
+		if candidate.ID == id {
+			card, ok = candidate, true
+			break
+		}
+	}
+	require.True(t, ok)
+	require.NotNil(t, card.Refresh)
+	require.False(t, card.Refresh.Paused)
+	require.False(t, card.Refresh.Running)
+	select {
+	case got := <-messenger.sent:
+		t.Fatalf("hidden Home card prompt was sent: %s", got)
+	default:
+	}
+
+	tasks.workspace.AppPreferences.Enabled[taskmodels.KanbanAppID] = false
+	runner.RunDue(ctx, runAt)
 	want := "Scheduled update of Home card \"Scheduled Work Summary\" (id " + id + ") at " +
 		runAt.Format(time.RFC3339) + ".\n" +
 		"Update the summary\n" +

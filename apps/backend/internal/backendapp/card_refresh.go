@@ -14,6 +14,7 @@ import (
 )
 
 type cardRefreshTaskSessions interface {
+	GetTask(ctx context.Context, taskID string) (*taskmodels.Task, error)
 	GetTaskSession(ctx context.Context, sessionID string) (*taskmodels.TaskSession, error)
 }
 
@@ -22,9 +23,11 @@ type cardRefreshMessenger interface {
 }
 
 type pluginCardRefreshDeps struct {
-	access    *plugins.AuthorAccess
-	tasks     cardRefreshTaskSessions
-	messenger cardRefreshMessenger
+	access        *plugins.AuthorAccess
+	tasks         cardRefreshTaskSessions
+	workspaces    workspaceReader
+	officeEnabled bool
+	messenger     cardRefreshMessenger
 }
 
 func syntheticCardRefreshContext(ctx context.Context) context.Context {
@@ -48,12 +51,38 @@ func (d pluginCardRefreshDeps) Check(
 	if session == nil || session.TaskID != taskID {
 		return plugins.Author{}, false, plugins.ErrCardRefreshChatGone
 	}
+	task, err := d.tasks.GetTask(internal, taskID)
+	if err != nil {
+		if errors.Is(err, taskrepo.ErrTaskNotFound) {
+			return plugins.Author{}, false, plugins.ErrCardRefreshChatGone
+		}
+		return plugins.Author{}, false, err
+	}
+	if task == nil || task.ID != taskID || task.ArchivedAt != nil {
+		return plugins.Author{}, false, plugins.ErrCardRefreshChatGone
+	}
 	author, err := d.access.Authorize(internal, taskID, sessionID)
 	if err != nil {
 		if errors.Is(err, plugins.ErrAuthoringCheckUnavailable) {
 			return plugins.Author{}, false, err
 		}
-		return plugins.Author{}, false, plugins.ErrCardRefreshAccessDenied
+		if errors.Is(err, plugins.ErrAuthoringDenied) {
+			return plugins.Author{}, false, plugins.ErrCardRefreshAccessDenied
+		}
+		return plugins.Author{}, false, err
+	}
+	if d.workspaces == nil {
+		return plugins.Author{}, false, errors.New("card refresh workspace check is unavailable")
+	}
+	workspace, err := d.workspaces.GetWorkspace(internal, author.WorkspaceID)
+	if err != nil {
+		return plugins.Author{}, false, err
+	}
+	if workspace == nil {
+		return plugins.Author{}, false, errors.New("card refresh workspace check is unavailable")
+	}
+	if !workspace.KanbanOff(d.officeEnabled) {
+		return plugins.Author{}, false, plugins.ErrCardRefreshHomeHidden
 	}
 	busy := session.State == taskmodels.TaskSessionStateRunning || session.State == taskmodels.TaskSessionStateStarting
 	return author, busy, nil
@@ -87,6 +116,8 @@ func startPluginCardRefresh(
 	if access == nil {
 		return
 	}
-	stop := starter.StartCardRefresh(ctx, pluginCardRefreshDeps{access: access, tasks: tasks, messenger: messenger})
+	stop := starter.StartCardRefresh(ctx, pluginCardRefreshDeps{
+		access: access, tasks: tasks, workspaces: tasks, officeEnabled: cfg.Features.Office, messenger: messenger,
+	})
 	addCleanup(stop)
 }
