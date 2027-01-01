@@ -323,7 +323,7 @@ export function PanelBody({
           >
             <Component />
           </ChatCardErrorBoundary>
-          <ChatCardRefreshFooter id={snapshot.id} refresh={snapshot.refresh} />
+          <ChatCardRefreshFooter id={snapshot.id} refresh={snapshot.refresh} offline={false} />
         </div>
       );
     }
@@ -343,11 +343,14 @@ export function PanelBody({
       );
     case "offline":
       return (
-        <ShortState
-          text={t("chatCardOffline")}
-          role="status"
-          action={{ label: t("chatCardRetry"), onClick: onRetry }}
-        />
+        <>
+          <ShortState
+            text={t("chatCardOffline")}
+            role="status"
+            action={{ label: t("chatCardRetry"), onClick: onRetry }}
+          />
+          <ChatCardRefreshFooter id={snapshot.id} refresh={snapshot.refresh} offline />
+        </>
       );
     case "failed":
       return <FailedText onRetry={onRetry} />;

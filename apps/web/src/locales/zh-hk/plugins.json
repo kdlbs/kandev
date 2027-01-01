@@ -485,5 +485,8 @@
   "chatCardRefreshChatGone": "用來更新此卡片的聊天已不存在。請讓聊天重新設定。",
   "chatCardRefreshPause": "暫停",
   "chatCardRefreshResume": "繼續",
-  "chatCardRefreshStop": "停止更新"
+  "chatCardRefreshStop": "停止更新",
+  "chatCardRefreshEveryHours_one": "每 {{count}} 小時更新",
+  "chatCardRefreshEveryHours_other": "每 {{count}} 小時更新",
+  "chatCardRefreshActionFailed": "無法更改更新排程。請重試。"
 }

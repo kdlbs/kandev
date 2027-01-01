@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { formatChatCardRefreshTime } from "@/lib/plugins/chat-card-refresh-time";
 import type { ChatCardRefresh } from "@/lib/plugins/chat-card-types";
 import { ChatCardRefreshFooter } from "./chat-card-refresh-footer";
 
@@ -14,11 +15,7 @@ vi.mock("@/hooks/use-responsive-breakpoint", () => ({
 }));
 
 const NEXT_AT = "2027-01-02T09:30:00Z";
-const NEXT_TIME = new Intl.DateTimeFormat(undefined, {
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-}).format(new Date(NEXT_AT));
+const NEXT_TIME = formatChatCardRefreshTime(NEXT_AT);
 
 function scheduled(overrides: Partial<ChatCardRefresh> = {}): ChatCardRefresh {
   return {
@@ -49,7 +46,7 @@ describe("ChatCardRefreshFooter", () => {
   it("shows the frequency, never-updated state, next time and actions", () => {
     render(<ChatCardRefreshFooter id="card-1" refresh={scheduled()} />);
 
-    expect(screen.getByText("Updates every 60 min")).not.toBeNull();
+    expect(screen.getByText("Updates every 1 h")).not.toBeNull();
     expect(screen.getByText("Not updated yet")).not.toBeNull();
     expect(screen.getByText(`Next ${NEXT_TIME}`)).not.toBeNull();
     expect(screen.getByRole("button", { name: "Pause" }).hasAttribute("disabled")).toBe(false);
@@ -58,7 +55,7 @@ describe("ChatCardRefreshFooter", () => {
     );
   });
 
-  it("uses the same next occurrence for daily and next labels", () => {
+  it("uses the next occurrence for daily time and hides the redundant next label", () => {
     render(
       <ChatCardRefreshFooter
         id="card-1"
@@ -67,7 +64,18 @@ describe("ChatCardRefreshFooter", () => {
     );
 
     expect(screen.getByText(`Updates daily at ${NEXT_TIME}`)).not.toBeNull();
-    expect(screen.getByText(`Next ${NEXT_TIME}`)).not.toBeNull();
+    expect(screen.queryByText(`Next ${NEXT_TIME}`)).toBeNull();
+  });
+
+  it.each([
+    [30, "Updates every 30 min"],
+    [90, "Updates every 90 min"],
+    [120, "Updates every 2 h"],
+    [1440, "Updates every 24 h"],
+  ])("formats a %s minute interval as %s", (everyMinutes, expected) => {
+    render(<ChatCardRefreshFooter id="card-1" refresh={scheduled({ everyMinutes })} />);
+
+    expect(screen.getByText(expected)).not.toBeNull();
   });
 
   it.each([
@@ -84,6 +92,17 @@ describe("ChatCardRefreshFooter", () => {
     render(<ChatCardRefreshFooter id="card-1" refresh={refresh} />);
 
     expect(screen.getByText(status)).not.toBeNull();
+  });
+
+  it("hides next time while paused", () => {
+    render(
+      <ChatCardRefreshFooter
+        id="card-1"
+        refresh={scheduled({ paused: true, pauseReason: "user" })}
+      />,
+    );
+
+    expect(screen.queryByText(`Next ${NEXT_TIME}`)).toBeNull();
   });
 
   it("disables both actions while a request runs and sends the selected action", async () => {
@@ -114,5 +133,25 @@ describe("ChatCardRefreshFooter", () => {
     expect(stop.className).toContain("min-h-11");
     expect(pause.hasAttribute("disabled")).toBe(true);
     expect(stop.hasAttribute("disabled")).toBe(true);
+  });
+
+  it("shows a failure when a refresh action fails", async () => {
+    state.refresh.mockResolvedValueOnce(false);
+    render(<ChatCardRefreshFooter id="card-1" refresh={scheduled()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Could not change the update schedule. Try again.",
+    );
+  });
+
+  it("keeps controls at the end of one wrapping desktop row", () => {
+    const { container } = render(<ChatCardRefreshFooter id="card-1" refresh={scheduled()} />);
+    const footer = container.firstElementChild as HTMLElement;
+
+    expect(footer.className).toContain("md:flex-row");
+    expect(footer.className).toContain("md:justify-between");
+    expect(footer.lastElementChild?.className).toContain("md:shrink-0");
   });
 });

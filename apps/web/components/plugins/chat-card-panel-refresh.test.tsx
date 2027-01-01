@@ -26,7 +26,29 @@ describe("PanelBody scheduled card footer", () => {
     );
 
     const content = screen.getByTestId("card-body");
-    const footer = screen.getByText("Updates every 60 min");
+    const footer = screen.getByText("Updates every 1 h");
     expect(content.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("keeps scheduled controls visible and disabled while offline", () => {
+    const snapshot = {
+      ...EMPTY_CHAT_CARD_SNAPSHOT,
+      id: "card-1",
+      phase: "offline" as const,
+      card: { id: "card-1", draft: 1, title: "Daily to-dos", digest: "digest-1" },
+      refresh: {
+        everyMinutes: 60,
+        nextAt: "2027-01-02T09:30:00Z",
+        running: false,
+        paused: false,
+      },
+    };
+
+    render(
+      <PanelBody snapshot={snapshot} onRetry={() => {}} onAllow={() => {}} onDecline={() => {}} />,
+    );
+
+    const stop = screen.getByRole("button", { name: "Stop updates" });
+    expect(stop.hasAttribute("disabled")).toBe(true);
   });
 });

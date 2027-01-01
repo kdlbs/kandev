@@ -485,5 +485,8 @@
   "chatCardRefreshChatGone": "A conversa que atualiza este cartão já não existe. Peça a uma conversa para o configurar novamente.",
   "chatCardRefreshPause": "Pausar",
   "chatCardRefreshResume": "Retomar",
-  "chatCardRefreshStop": "Parar atualizações"
+  "chatCardRefreshStop": "Parar atualizações",
+  "chatCardRefreshEveryHours_one": "Atualiza a cada {{count}} h",
+  "chatCardRefreshEveryHours_other": "Atualiza a cada {{count}} h",
+  "chatCardRefreshActionFailed": "Não foi possível alterar a atualização agendada. Tente novamente."
 }

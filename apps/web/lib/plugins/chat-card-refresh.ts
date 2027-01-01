@@ -25,30 +25,31 @@ export async function changeChatCardRefresh(
   id: string,
   action: ChatCardRefreshAction,
   host: CardRefreshMutationHost,
-): Promise<void> {
+): Promise<boolean> {
   if (!session || !session.connected || session.undoing || session.removing || session.answering) {
-    return;
+    return false;
   }
   const entry = normalizeCardEntries(session.state).find((candidate) => candidate.id === id);
-  if (!entry?.refresh) return;
+  if (!entry?.refresh) return false;
 
   const token = session.token;
   let next: ChatCardState;
   try {
     next = await postCardRefresh(session.workspaceId, id, action);
   } catch (error) {
-    if (!host.isCurrentToken(session, token)) return;
+    if (!host.isCurrentToken(session, token)) return false;
     if (isForbidden(error)) {
       host.loseAccess(session);
-      return;
+      return false;
     }
     host.publishSession(session);
     host.refresh();
-    return;
+    return false;
   }
 
-  if (!host.isCurrentToken(session, token)) return;
+  if (!host.isCurrentToken(session, token)) return false;
   host.applyMutationReply(session, next);
   host.publishSession(session);
   host.maybeStartTrial(session, next);
+  return true;
 }

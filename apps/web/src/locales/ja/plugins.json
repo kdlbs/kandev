@@ -485,5 +485,8 @@
   "chatCardRefreshChatGone": "このカードを更新するチャットはありません。チャットにもう一度設定を依頼してください。",
   "chatCardRefreshPause": "一時停止",
   "chatCardRefreshResume": "再開",
-  "chatCardRefreshStop": "更新を停止"
+  "chatCardRefreshStop": "更新を停止",
+  "chatCardRefreshEveryHours_one": "{{count}}時間ごとに更新",
+  "chatCardRefreshEveryHours_other": "{{count}}時間ごとに更新",
+  "chatCardRefreshActionFailed": "更新スケジュールを変更できませんでした。もう一度お試しください。"
 }

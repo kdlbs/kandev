@@ -485,5 +485,8 @@
   "chatCardRefreshChatGone": "The chat that updates this card is gone. Ask a chat to set it again.",
   "chatCardRefreshPause": "Pause",
   "chatCardRefreshResume": "Resume",
-  "chatCardRefreshStop": "Stop updates"
+  "chatCardRefreshStop": "Stop updates",
+  "chatCardRefreshEveryHours_one": "Updates every {{count}} h",
+  "chatCardRefreshEveryHours_other": "Updates every {{count}} h",
+  "chatCardRefreshActionFailed": "Could not change the update schedule. Try again."
 }

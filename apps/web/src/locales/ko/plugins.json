@@ -485,5 +485,8 @@
   "chatCardRefreshChatGone": "이 카드를 업데이트하는 채팅이 사라졌습니다. 채팅에 다시 설정해 달라고 요청하세요.",
   "chatCardRefreshPause": "일시 중지",
   "chatCardRefreshResume": "재개",
-  "chatCardRefreshStop": "업데이트 중지"
+  "chatCardRefreshStop": "업데이트 중지",
+  "chatCardRefreshEveryHours_one": "{{count}}시간마다 업데이트",
+  "chatCardRefreshEveryHours_other": "{{count}}시간마다 업데이트",
+  "chatCardRefreshActionFailed": "업데이트 일정을 변경하지 못했습니다. 다시 시도하세요."
 }

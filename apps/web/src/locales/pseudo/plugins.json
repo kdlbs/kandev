@@ -485,5 +485,8 @@
   "chatCardRefreshChatGone": "Ţĥē ćĥàţ ţĥàţ ũƥďàţēś ţĥĩś ćàŕď ĩś ĝōńē. Àśķ à ćĥàţ ţō śēţ ĩţ àĝàĩń.",
   "chatCardRefreshPause": "Ƥàũśē",
   "chatCardRefreshResume": "Ŕēśũḿē",
-  "chatCardRefreshStop": "Śţōƥ ũƥďàţēś"
+  "chatCardRefreshStop": "Śţōƥ ũƥďàţēś",
+  "chatCardRefreshEveryHours_one": "Ũƥďàţēś ēvēŕŷ {{count}} ĥ",
+  "chatCardRefreshEveryHours_other": "Ũƥďàţēś ēvēŕŷ {{count}} ĥ",
+  "chatCardRefreshActionFailed": "Ćōũĺď ńōţ ćĥàńĝē ţĥē ũƥďàţē śćĥēďũĺē. Ţŕŷ àĝàĩń."
 }

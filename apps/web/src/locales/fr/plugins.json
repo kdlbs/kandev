@@ -493,5 +493,8 @@
   "chatCardRefreshChatGone": "La conversation qui met à jour cette carte n’existe plus. Demandez à une conversation de la configurer à nouveau.",
   "chatCardRefreshPause": "Mettre en pause",
   "chatCardRefreshResume": "Reprendre",
-  "chatCardRefreshStop": "Arrêter les mises à jour"
+  "chatCardRefreshStop": "Arrêter les mises à jour",
+  "chatCardRefreshEveryHours_one": "Mise à jour toutes les {{count}} h",
+  "chatCardRefreshEveryHours_other": "Mise à jour toutes les {{count}} h",
+  "chatCardRefreshActionFailed": "Impossible de modifier la programmation des mises à jour. Réessayez."
 }

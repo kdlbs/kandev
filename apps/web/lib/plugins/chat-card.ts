@@ -647,6 +647,6 @@ export function retryChatCard(id?: string): void {
   void reloadChatCardState();
 }
 
-export async function refreshChatCard(id: string, action: ChatCardRefreshAction): Promise<void> {
-  await changeChatCardRefresh(current, id, action, moduleHost);
+export async function refreshChatCard(id: string, action: ChatCardRefreshAction): Promise<boolean> {
+  return changeChatCardRefresh(current, id, action, moduleHost);
 }
