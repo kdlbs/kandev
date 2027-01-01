@@ -133,6 +133,7 @@
   "providerQuotaReset": "容量将于 {{resetAt}} 恢复。",
   "providerQuotaResetUnknown": "请在提供商恢复可用容量后重试。",
   "providerQuotaTitle": "{{provider}} 使用额度已达上限",
+  "usageLimitHistorySentence": "{{provider}} 使用额度已达上限。本轮未能完成。",
   "providerRecoveryCancelledBody": "自动恢复已取消。请恢复或新建会话以继续。",
   "providerRecoveryDisabledBody": "自动继续已禁用。恢复以重试，或启动新会话。",
   "providerRecoveryEvidenceBody": "自动继续已停止，因为缺少对话标识或安全信息。请先检查工作，再恢复会话。",

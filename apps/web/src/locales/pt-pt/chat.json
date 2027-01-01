@@ -133,6 +133,7 @@
   "providerQuotaReset": "A capacidade é reposta {{resetAt}}.",
   "providerQuotaResetUnknown": "Tente novamente quando o fornecedor disponibilizar capacidade.",
   "providerQuotaTitle": "Limite de utilização do {{provider}} atingido",
+  "usageLimitHistorySentence": "O limite de utilização de {{provider}} foi atingido. O turno não foi concluído.",
   "providerRecoveryCancelledBody": "A recuperação automática foi cancelada. Retome ou inicie uma nova sessão para continuar.",
   "providerRecoveryDisabledBody": "A continuação automática está desativada. Retome para tentar novamente ou inicie uma nova sessão.",
   "providerRecoveryEvidenceBody": "A continuação automática parou porque falta a identidade da conversa ou informação de segurança. Reveja o trabalho antes de retomar.",

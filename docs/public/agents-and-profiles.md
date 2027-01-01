@@ -1336,6 +1336,12 @@ continue in a new session with a different profile, or **Resume** after the rese
 does not resume the session for you at the reset time. If **Resume** fails, the
 bar shows the reason and offers **Try again**.
 
+When **Resume** returns to the saved conversation, its history row says the
+turn did not finish. Select **Continue** to send one visible `continue` message;
+your composer draft stays in place. Continue is available while no later
+message or response appears and the session accepts input, regardless of the
+reset time.
+
 When a task launch waits for session capacity, Kandev keeps the selected
 destination and retries it automatically. Inspecting another session does not
 change the workflow's selected step or primary session. You can open another
