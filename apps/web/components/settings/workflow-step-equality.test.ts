@@ -56,7 +56,7 @@ describe("workflow step update payload", () => {
         position: 1,
         color: "blue",
         auto_advance_requires_signal: true,
-        events: { on_turn_complete: [{ type: "move_to_next" }] },
+        events: { on_turn_complete: [{ type: "move_to_next" as const }] },
         created_at: "",
         updated_at: "",
       },
@@ -73,7 +73,9 @@ describe("workflow step update payload", () => {
       "approval-only move",
       {
         events: {
-          on_turn_complete: [{ type: "move_to_next", config: { requires_approval: true } }],
+          on_turn_complete: [
+            { type: "move_to_next" as const, config: { requires_approval: true } },
+          ],
         },
       },
     ],
@@ -86,7 +88,7 @@ describe("workflow step update payload", () => {
         position: 1,
         color: "blue",
         auto_advance_requires_signal: true,
-        events: { on_turn_complete: [{ type: "move_to_next" }] },
+        events: { on_turn_complete: [{ type: "move_to_next" as const }] },
         early_stop: { max_continues: 3, then: "user" as const },
         created_at: "",
         updated_at: "",

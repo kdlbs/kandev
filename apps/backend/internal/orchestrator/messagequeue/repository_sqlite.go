@@ -1589,7 +1589,7 @@ func (r *sqliteRepository) appendMatchingTailTx(
 		return false, nil
 	}
 	newContent := tail.Content + "\n\n---\n\n" + content
-	newMetadata := mergeDirectUserInputMetadata(tail.Metadata, metadata)
+	newMetadata := retainDirectUserInput(tail.Metadata, directUserInput(metadata))
 	metadataJSON, err := marshalMetadata(newMetadata)
 	if err != nil {
 		return false, err

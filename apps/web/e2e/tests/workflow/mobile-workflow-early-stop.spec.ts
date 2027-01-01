@@ -68,12 +68,10 @@ test.describe("mobile: workflow early-stop continuation", () => {
           .activeChat()
           .getByTestId("user-message-bubble")
           .filter({
-            hasText: /continuation 1 of 1/,
+            hasText: /\(1 of 1\)/,
           }),
       ).toHaveCount(1);
-      await expect(
-        session.activeChat().getByText(/has reached its limit of 1 continuation/),
-      ).toHaveCount(1);
+      await expect(session.activeChat().getByText(/The limit of 1 was reached/)).toHaveCount(1);
       await prCapture.screenshot("phone-conversation", {
         caption: "Phone conversation showing one continuation and the limit message",
       });

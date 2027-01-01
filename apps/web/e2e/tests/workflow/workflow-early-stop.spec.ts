@@ -41,9 +41,9 @@ test.describe("workflow early-stop continuation", () => {
     if (prCapture.capturing) {
       const continuation = testPage
         .getByTestId("user-message-bubble")
-        .filter({ hasText: /continuation 1 of 1/ });
+        .filter({ hasText: /\(1 of 1\)/ });
       await expect(continuation).toHaveCount(1);
-      await expect(testPage.getByText(/has reached its limit of 1 continuation/)).toHaveCount(1);
+      await expect(testPage.getByText(/The limit of 1 was reached/)).toHaveCount(1);
       await prCapture.screenshot("desktop-conversation", {
         caption: "Desktop conversation showing one continuation and the limit message",
       });

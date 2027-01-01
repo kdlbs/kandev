@@ -66,7 +66,9 @@ owner's record and continues only when all of these hold:
 4. `HasWorkflowWaitForTurn` is false, and queue auto-run is on.
 5. No message sent by this session since the turn started went to another task, and each
    recipient session in this task is settled. `sender_session_id` in message metadata
-   identifies these messages.
+   identifies these messages in transcripts and queues. A busy recipient's message
+   reaches its transcript after the stopped turn, so delivery time has no upper bound.
+   A message taken from a queue that has not opened the recipient's turn also holds.
 
 Evaluating the whole task lets a recipient's settlement release the stop. A read error
 keeps the stop pending and sends nothing.
@@ -98,8 +100,9 @@ leave `count` unchanged. Direct user input resets `count` to zero and clears
 When `count` equals `max_continues`, the evaluator clears `pending` and selects a
 recipient. For `initial_agent` it reads `LoadWorkflowInitialSessionSnapshot`. It queues
 the request when that session is promptable, is not the step owner, and `asked_initial`
-is false. Otherwise it adds one status message to the step agent's conversation. The
-status and help text use singular "continuation" when the limit is one.
+is false. Otherwise it adds one status message to the step agent's conversation.
+Continuation and help prompts carry the workflow step metadata, so the conversation
+shows the step badge.
 
 ## Failure and recovery
 

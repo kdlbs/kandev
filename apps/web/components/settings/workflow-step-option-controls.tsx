@@ -64,6 +64,7 @@ function EarlyStopControl({ step, onUpdate, readOnly }: StepOptionControlProps) 
     onUpdate({ early_stop: { ...policy, ...updates } });
   return (
     <div className={`${CONTROL_ROW_CLASS} w-full flex-wrap md:w-auto`}>
+      <span>{t("workflows:stepOptionEarlyStopUpTo")}</span>
       <CountInput
         id={`${step.id}-early-stop-max-continues`}
         value={policy.max_continues}
@@ -72,6 +73,7 @@ function EarlyStopControl({ step, onUpdate, readOnly }: StepOptionControlProps) 
         max={20}
         onChange={(max_continues) => updatePolicy({ max_continues })}
       />
+      <span>{t("workflows:stepOptionEarlyStopThenAsk")}</span>
       <Select
         value={policy.then}
         onValueChange={(then: WorkflowEarlyStopPolicy["then"]) => updatePolicy({ then })}
@@ -79,7 +81,7 @@ function EarlyStopControl({ step, onUpdate, readOnly }: StepOptionControlProps) 
       >
         <SelectTrigger
           aria-label={t("workflows:stepOptionEarlyStopThen")}
-          className={settingsControlClassName("w-44")}
+          className={settingsControlClassName("w-auto max-w-full")}
           data-testid={`${step.id}-early-stop-recipient-select`}
         >
           <SelectValue />

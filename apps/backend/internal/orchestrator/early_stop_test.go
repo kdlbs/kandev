@@ -97,14 +97,15 @@ func TestWorkflowEarlyStopQueuesOneContinuationWithoutMovingStep(t *testing.T) {
 	for _, entry := range entries {
 		if _, ok := entry.Metadata[workflowEarlyStopPromptMetadataKey]; ok {
 			continuations++
-			require.Contains(t, entry.Content, "continuation 1 of 2")
+			require.Contains(t, entry.Content, "(1 of 2)")
+			require.Equal(t, missingSignalStep, entry.Metadata["workflow_step_name"])
 			require.Contains(t, entry.Content, "step_complete_kandev")
 		}
 	}
 	manager := fixture.service.agentManager.(*mockAgentManager)
 	manager.mu.Lock()
 	for _, prompt := range manager.capturedPrompts {
-		if strings.Contains(prompt, "continuation 1 of 2") {
+		if strings.Contains(prompt, "(1 of 2)") {
 			continuations++
 			require.Contains(t, prompt, "step_complete_kandev")
 		}
@@ -215,7 +216,7 @@ func TestWorkflowEarlyStopDrainDoesNotBlockTurnCompletionGuard(t *testing.T) {
 	defer manager.mu.Unlock()
 	var continuations int
 	for _, prompt := range manager.capturedPrompts {
-		if strings.Contains(prompt, "continuation 1 of 2") {
+		if strings.Contains(prompt, "(1 of 2)") {
 			continuations++
 		}
 	}
@@ -394,8 +395,8 @@ func TestWorkflowEarlyStopAsksUserAtContinuationLimit(t *testing.T) {
 		count int
 		text  string
 	}{
-		{count: 1, text: "limit of 1 continuation"},
-		{count: 2, text: "limit of 2 continuations"},
+		{count: 1, text: "limit of 1 was reached"},
+		{count: 2, text: "limit of 2 was reached"},
 	} {
 		t.Run(test.text, func(t *testing.T) {
 			fixture := newEarlyStopFixture(t, "limit-user-"+strconv.Itoa(test.count), test.count, wfmodels.EarlyStopThenUser)
@@ -546,7 +547,7 @@ func TestWorkflowEarlyStopFallsBackToUserWhenInitialAgentIsUnavailable(t *testin
 			require.False(t, claimed.AskedInitial)
 			creator.mu.Lock()
 			require.Len(t, creator.sessionMessages, 1)
-			require.Contains(t, creator.sessionMessages[0].content, "waiting for input")
+			require.Contains(t, creator.sessionMessages[0].content, "needs you")
 			creator.mu.Unlock()
 		})
 	}

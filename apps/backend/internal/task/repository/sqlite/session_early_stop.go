@@ -29,28 +29,37 @@ func (r *Repository) CompareAndSwapWorkflowEarlyStop(
 	)
 }
 
-// ListWorkflowEarlyStopRecipients returns sessions messaged by senderSessionID
-// during the exact turn interval. The sender identity is carried in message
-// metadata so completed and still-queued peer deliveries share one read path.
+// ListWorkflowEarlyStopRecipients returns sessions that senderSessionID has
+// messaged since startedAt. A busy recipient's message stays queued and reaches
+// its transcript only on dispatch, so both stores are read and delivery has no
+// upper time bound.
 func (r *Repository) ListWorkflowEarlyStopRecipients(
 	ctx context.Context,
 	senderSessionID string,
-	startedAt, completedAt time.Time,
+	startedAt time.Time,
 ) ([]models.WorkflowEarlyStopRecipient, error) {
-	if senderSessionID == "" || startedAt.IsZero() || completedAt.IsZero() || completedAt.Before(startedAt) {
+	if senderSessionID == "" || startedAt.IsZero() {
 		return nil, nil
 	}
-	metadataSender := `json_extract(CASE WHEN m.metadata IS NULL OR m.metadata = 'null' OR m.metadata = '' THEN '{}' ELSE m.metadata END, '$.sender_session_id')`
-	if dialect.IsPostgres(r.db.DriverName()) {
-		metadataSender = `jsonb_extract_path_text(CASE WHEN m.metadata IS NULL OR m.metadata = 'null' OR m.metadata = '' THEN '{}'::jsonb ELSE m.metadata::jsonb END, 'sender_session_id')`
-	}
-	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
+	query := `
 		SELECT DISTINCT COALESCE(NULLIF(m.task_id, ''), s.task_id), m.task_session_id
 		FROM task_session_messages m
 		LEFT JOIN task_sessions s ON s.id = m.task_session_id
-		WHERE m.author_type = ? AND m.created_at >= ? AND m.created_at <= ?
-		  AND `+metadataSender+` = ?
-	`), models.MessageAuthorUser, startedAt, completedAt, senderSessionID)
+		WHERE m.author_type = ? AND m.created_at >= ? AND ` + r.earlyStopSenderExpression("m.metadata") + ` = ?`
+	args := []any{models.MessageAuthorUser, startedAt, senderSessionID}
+	queued, err := r.tableExistsContext(ctx, "queued_messages")
+	if err != nil {
+		return nil, err
+	}
+	if queued {
+		query += `
+		UNION
+		SELECT q.task_id, q.session_id
+		FROM queued_messages q
+		WHERE q.queued_at >= ? AND ` + r.earlyStopSenderExpression("q.metadata_json") + ` = ?`
+		args = append(args, startedAt, senderSessionID)
+	}
+	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(query), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -63,10 +72,15 @@ func (r *Repository) ListWorkflowEarlyStopRecipients(
 		}
 		recipients = append(recipients, recipient)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+	return recipients, rows.Err()
+}
+
+func (r *Repository) earlyStopSenderExpression(column string) string {
+	empty := column + ` IS NULL OR ` + column + ` = 'null' OR ` + column + ` = ''`
+	if dialect.IsPostgres(r.db.DriverName()) {
+		return `jsonb_extract_path_text(CASE WHEN ` + empty + ` THEN '{}'::jsonb ELSE ` + column + `::jsonb END, 'sender_session_id')`
 	}
-	return recipients, nil
+	return `json_extract(CASE WHEN ` + empty + ` THEN '{}' ELSE ` + column + ` END, '$.sender_session_id')`
 }
 
 // HasDirectUserMessageAfter reports whether the session received a direct user

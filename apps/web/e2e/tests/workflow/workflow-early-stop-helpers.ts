@@ -57,7 +57,7 @@ export async function configureEarlyStopInSettings(
   const count = panel.getByTestId(`${workflow.workingStepId}-early-stop-max-continues-input`);
   await count.fill("1");
   await expect(count).toHaveValue("1");
-  await expect(panel.getByRole("combobox", { name: "Ask after the limit" })).toContainText("You");
+  await expect(panel.getByRole("combobox", { name: "Ask after the limit" })).toContainText("Me");
   await settings.saveChanges(touch);
 
   await settings.goto(workspaceId);
@@ -137,13 +137,16 @@ export async function startEarlyStopTask(
   const continuationMessages = session
     .activeChat()
     .getByTestId("user-message-bubble")
-    .filter({ hasText: /continuation \d+ of 1/ });
+    .filter({ hasText: /\(\d+ of 1\)/ });
   await expect(continuationMessages).toHaveCount(1, {
     timeout: 30_000,
   });
   await expect(
-    session.activeChat().getByText(/has reached its limit of 1 continuation/),
-  ).toHaveCount(1, { timeout: 30_000 });
+    session.activeChat().getByTestId("workflow-message-badge").filter({ hasText: "Working" }),
+  ).not.toHaveCount(0);
+  await expect(session.activeChat().getByText(/The limit of 1 was reached/)).toHaveCount(1, {
+    timeout: 30_000,
+  });
   // The limit message is the terminal state for this journey. Recheck the
   // user-message bubbles after it appears so a later agent reply cannot hide a
   // second continuation behind text that quotes the same prompt.
@@ -167,11 +170,9 @@ export async function expectEarlyStopJourneyAfterReload(
     session
       .activeChat()
       .getByTestId("user-message-bubble")
-      .filter({ hasText: /continuation \d+ of 1/ }),
+      .filter({ hasText: /\(\d+ of 1\)/ }),
   ).toHaveCount(1);
-  await expect(
-    session.activeChat().getByText(/has reached its limit of 1 continuation/),
-  ).toHaveCount(1);
+  await expect(session.activeChat().getByText(/The limit of 1 was reached/)).toHaveCount(1);
   await expect
     .poll(async () => (await apiClient.getTask(taskId)).workflow_step_id)
     .toBe(workingStepId);

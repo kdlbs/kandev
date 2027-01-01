@@ -55,6 +55,31 @@ the limit.
 {
   "version": 1,
   "inputs": [
+    "apps/backend/go.mod",
+    "apps/backend/internal/externalagent/apiv1/early_stop_nullable_test.go",
+    "apps/backend/internal/externalagent/apiv1/oapi-codegen.yaml",
+    "apps/backend/internal/mcp/handlers/settings_handlers_test.go",
+    "apps/backend/internal/orchestrator/handlers/queue_handlers.go",
+    "apps/backend/internal/orchestrator/handlers/queue_handlers_test.go",
+    "apps/backend/internal/orchestrator/initial_submission_recovery.go",
+    "apps/backend/internal/orchestrator/messagequeue/repository_auto_merge_test.go",
+    "apps/backend/internal/orchestrator/messagequeue/repository_sqlite_test.go",
+    "apps/backend/internal/orchestrator/messagequeue/service.go",
+    "apps/backend/internal/orchestrator/messagequeue/types.go",
+    "apps/backend/internal/orchestrator/task_create_prompt.go",
+    "apps/backend/internal/orchestrator/task_create_prompt_test.go",
+    "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/orchestrator/task_operations_test.go",
+    "apps/backend/internal/task/handlers/message_handlers_queue_on_runtime_unavailable_test.go",
+    "apps/backend/internal/task/handlers/message_handlers_queue_suspended.go",
+    "apps/backend/internal/orchestrator/early_stop_recipients_test.go",
+    "apps/backend/internal/orchestrator/messagequeue/auto_merge.go",
+    "apps/backend/internal/orchestrator/messagequeue/compaction_accumulator.go",
+    "apps/backend/internal/orchestrator/messagequeue/compaction_scaling_test.go",
+    "apps/backend/internal/orchestrator/messagequeue/merge.go",
+    "apps/backend/internal/orchestrator/messagequeue/repository_memory.go",
+    "apps/backend/internal/orchestrator/messagequeue/repository_sqlite.go",
+    "apps/backend/internal/orchestrator/handlers/queue_handlers_snapshot_test.go",
     "apps/backend/internal/orchestrator/early_stop.go",
     "apps/backend/internal/orchestrator/early_stop_prompt.go",
     "apps/backend/internal/orchestrator/early_stop_test.go",
@@ -259,6 +284,51 @@ git diff --check
     ],
     "sha256": {
       "docs/plans/workflow-early-stop-continuation/evidence/02-refresh-current-tree.txt": "985feb43d2d249937581a8c5f79383355c909c92026e0a479dd74bca99807155"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "one-continuation",
+    "attempt": 3,
+    "revision": "e43b69216cdf63404d865680ca625c67030ef376 (dirty worktree)",
+    "digest": "1fa204a27a99f217c6b8c550457baa69f4c0a4c8a14c1664f13eb3cff08b3f6c",
+    "observed": "One continuation per stopped turn, with step badge metadata, including repeated events and the race detector.",
+    "resolution": "Reran after the review fixes changed shared inputs.",
+    "evidence": [
+      "docs/plans/workflow-early-stop-continuation/evidence/04-review-qa.txt"
+    ],
+    "sha256": {
+      "docs/plans/workflow-early-stop-continuation/evidence/04-review-qa.txt": "ed74106746f7c5d9046c1407bec6f3e6ed0f9ee7664e93936c5cfdfe0ec6ccc2"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "holds",
+    "attempt": 3,
+    "revision": "e43b69216cdf63404d865680ca625c67030ef376 (dirty worktree)",
+    "digest": "1fa204a27a99f217c6b8c550457baa69f4c0a4c8a14c1664f13eb3cff08b3f6c",
+    "observed": "Every hold passed, including a sibling message delivered after the stopped turn and a message still queued in another task.",
+    "resolution": "Reran after the review fixes changed shared inputs.",
+    "evidence": [
+      "docs/plans/workflow-early-stop-continuation/evidence/04-review-qa.txt"
+    ],
+    "sha256": {
+      "docs/plans/workflow-early-stop-continuation/evidence/04-review-qa.txt": "ed74106746f7c5d9046c1407bec6f3e6ed0f9ee7664e93936c5cfdfe0ec6ccc2"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "limit-and-help",
+    "attempt": 3,
+    "revision": "e43b69216cdf63404d865680ca625c67030ef376 (dirty worktree)",
+    "digest": "1fa204a27a99f217c6b8c550457baa69f4c0a4c8a14c1664f13eb3cff08b3f6c",
+    "observed": "The limit message, initial-agent request and user fallback passed with the approved copy.",
+    "resolution": "Reran after the review fixes changed shared inputs.",
+    "evidence": [
+      "docs/plans/workflow-early-stop-continuation/evidence/04-review-qa.txt"
+    ],
+    "sha256": {
+      "docs/plans/workflow-early-stop-continuation/evidence/04-review-qa.txt": "ed74106746f7c5d9046c1407bec6f3e6ed0f9ee7664e93936c5cfdfe0ec6ccc2"
     },
     "verdict": "pass"
   }

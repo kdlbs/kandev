@@ -10,13 +10,19 @@ import (
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 )
 
-func workflowEarlyStopPromptMetadata(kind, sessionID string, record models.WorkflowEarlyStopRecord) map[string]interface{} {
-	return map[string]interface{}{
-		workflowEarlyStopPromptMetadataKey: workflowEarlyStopPrompt{
-			Kind: kind, SessionID: sessionID, StepID: record.StepID, EntryID: record.EntryID,
-			TurnID: record.TurnID, Count: record.Count,
-		},
+func workflowEarlyStopPromptMetadata(
+	kind, sessionID string,
+	step *wfmodels.WorkflowStep,
+	record models.WorkflowEarlyStopRecord,
+) map[string]interface{} {
+	metadata := NewUserMessageMeta().
+		WithWorkflowStep(step.ID, workflowEarlyStopStepLabel(step), step.Color).
+		ToMap()
+	metadata[workflowEarlyStopPromptMetadataKey] = workflowEarlyStopPrompt{
+		Kind: kind, SessionID: sessionID, StepID: record.StepID, EntryID: record.EntryID,
+		TurnID: record.TurnID, Count: record.Count,
 	}
+	return metadata
 }
 
 func (s *Service) workflowEarlyStopPromptIsStale(

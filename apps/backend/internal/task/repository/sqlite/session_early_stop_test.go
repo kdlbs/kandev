@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
@@ -45,14 +47,13 @@ func TestCompareAndSwapWorkflowEarlyStopPreservesOtherMetadata(t *testing.T) {
 	require.Equal(t, *claimed, got)
 }
 
-func TestListWorkflowEarlyStopRecipientsUsesSenderAndTurnWindow(t *testing.T) {
+func TestListWorkflowEarlyStopRecipientsUsesSenderAndTurnStart(t *testing.T) {
 	repo := newRepoForEntityTests(t)
 	ctx := context.Background()
 	seedEarlyStopRecipientSession(t, repo, "task-source", "session-source", "turn-source")
 	seedEarlyStopRecipientSession(t, repo, "task-source", "session-peer", "turn-peer")
 	seedEarlyStopRecipientSession(t, repo, "task-other", "session-other", "turn-other")
 	start := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
-	finish := start.Add(time.Minute)
 	for _, message := range []*models.Message{
 		{ID: "before-message", TaskID: "task-source", TaskSessionID: "session-peer", TurnID: "turn-peer", AuthorType: models.MessageAuthorUser, Metadata: map[string]interface{}{"sender_session_id": "session-source"}, CreatedAt: start.Add(-time.Second)},
 		{ID: "peer-message", TaskID: "task-source", TaskSessionID: "session-peer", TurnID: "turn-peer", AuthorType: models.MessageAuthorUser, Metadata: map[string]interface{}{"sender_session_id": "session-source"}, CreatedAt: start.Add(time.Second)},
@@ -62,12 +63,36 @@ func TestListWorkflowEarlyStopRecipientsUsesSenderAndTurnWindow(t *testing.T) {
 		require.NoError(t, repo.CreateMessage(ctx, message))
 	}
 
-	recipients, err := repo.ListWorkflowEarlyStopRecipients(ctx, "session-source", start, finish)
+	seedEarlyStopRecipientSession(t, repo, "task-late", "session-late", "turn-late")
+	require.NoError(t, repo.CreateMessage(ctx, &models.Message{
+		ID: "late-message", TaskID: "task-late", TaskSessionID: "session-late", TurnID: "turn-late",
+		AuthorType: models.MessageAuthorUser, Metadata: map[string]interface{}{"sender_session_id": "session-source"},
+		CreatedAt: start.Add(time.Hour),
+	}))
+	queueEarlyStopRecipientMessage(t, repo, "task-queued", "session-queued", "session-source")
+
+	recipients, err := repo.ListWorkflowEarlyStopRecipients(ctx, "session-source", start)
 	require.NoError(t, err)
 	require.ElementsMatch(t, []models.WorkflowEarlyStopRecipient{
 		{TaskID: "task-source", SessionID: "session-peer"},
 		{TaskID: "task-other", SessionID: "session-other"},
+		{TaskID: "task-late", SessionID: "session-late"},
+		{TaskID: "task-queued", SessionID: "session-queued"},
 	}, recipients)
+}
+
+func queueEarlyStopRecipientMessage(t *testing.T, repo *Repository, taskID, sessionID, senderSessionID string) {
+	t.Helper()
+	ctx := context.Background()
+	seedEarlyStopRecipientSession(t, repo, taskID, sessionID, "turn-"+sessionID)
+	queueRepo, err := messagequeue.NewSQLiteRepository(repo.db, repo.ro)
+	require.NoError(t, err)
+	queue := messagequeue.NewService(queueRepo, messagequeue.DefaultMaxPerSession, logger.Default())
+	_, err = queue.QueueMessageWithMetadata(
+		ctx, sessionID, taskID, "Please check this", "", messagequeue.QueuedByAgent, false, nil,
+		map[string]interface{}{messagequeue.MetadataSenderSessionID: senderSessionID},
+	)
+	require.NoError(t, err)
 }
 
 func seedEarlyStopRecipientSession(t *testing.T, repo *Repository, taskID, sessionID, turnID string) {
@@ -89,16 +114,19 @@ func TestPostgresWorkflowEarlyStopRecipients(t *testing.T) {
 	seedEarlyStopRecipientSession(t, repo, "task-pg-early-stop-source", "session-pg-early-stop-source", "turn-pg-early-stop-source")
 	seedEarlyStopRecipientSession(t, repo, "task-pg-early-stop-target", "session-pg-early-stop-target", "turn-pg-early-stop-target")
 	started := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
-	completed := started.Add(time.Minute)
+	queueEarlyStopRecipientMessage(t, repo, "task-pg-early-stop-queued", "session-pg-early-stop-queued", "session-pg-early-stop-source")
 	require.NoError(t, repo.CreateMessage(ctx, &models.Message{
 		ID: "pg-early-stop-message", TaskID: "task-pg-early-stop-target", TaskSessionID: "session-pg-early-stop-target",
 		TurnID: "turn-pg-early-stop-target", AuthorType: models.MessageAuthorUser,
 		Metadata:  map[string]interface{}{"sender_session_id": "session-pg-early-stop-source"},
 		CreatedAt: started.Add(time.Second),
 	}))
-	recipients, err := repo.ListWorkflowEarlyStopRecipients(ctx, "session-pg-early-stop-source", started, completed)
+	recipients, err := repo.ListWorkflowEarlyStopRecipients(ctx, "session-pg-early-stop-source", started)
 	require.NoError(t, err)
-	require.Equal(t, []models.WorkflowEarlyStopRecipient{{TaskID: "task-pg-early-stop-target", SessionID: "session-pg-early-stop-target"}}, recipients)
+	require.ElementsMatch(t, []models.WorkflowEarlyStopRecipient{
+		{TaskID: "task-pg-early-stop-target", SessionID: "session-pg-early-stop-target"},
+		{TaskID: "task-pg-early-stop-queued", SessionID: "session-pg-early-stop-queued"},
+	}, recipients)
 }
 
 func TestHasDirectUserMessageAfterExcludesPeerMessages(t *testing.T) {

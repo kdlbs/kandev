@@ -60,6 +60,33 @@ and phone controls wrap and have 44px touch targets. `AC-TASKS-WORKFLOW-EARLY-ST
 {
   "version": 1,
   "inputs": [
+    "apps/backend/go.mod",
+    "apps/backend/internal/externalagent/apiv1/early_stop_nullable_test.go",
+    "apps/backend/internal/externalagent/apiv1/oapi-codegen.yaml",
+    "apps/backend/internal/mcp/handlers/settings_handlers_test.go",
+    "apps/backend/internal/orchestrator/handlers/queue_handlers.go",
+    "apps/backend/internal/orchestrator/handlers/queue_handlers_test.go",
+    "apps/backend/internal/orchestrator/initial_submission_recovery.go",
+    "apps/backend/internal/orchestrator/messagequeue/repository_auto_merge_test.go",
+    "apps/backend/internal/orchestrator/messagequeue/repository_sqlite_test.go",
+    "apps/backend/internal/orchestrator/messagequeue/service.go",
+    "apps/backend/internal/orchestrator/messagequeue/types.go",
+    "apps/backend/internal/orchestrator/task_create_prompt.go",
+    "apps/backend/internal/orchestrator/task_create_prompt_test.go",
+    "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/orchestrator/task_operations_test.go",
+    "apps/backend/internal/task/handlers/message_handlers_queue_on_runtime_unavailable_test.go",
+    "apps/backend/internal/task/handlers/message_handlers_queue_suspended.go",
+    "apps/web/components/settings/workflow-card-actions.test.ts",
+    "apps/web/components/settings/workflow-step-rules.ts",
+    "apps/backend/internal/orchestrator/early_stop_recipients_test.go",
+    "apps/backend/internal/orchestrator/messagequeue/auto_merge.go",
+    "apps/backend/internal/orchestrator/messagequeue/compaction_accumulator.go",
+    "apps/backend/internal/orchestrator/messagequeue/compaction_scaling_test.go",
+    "apps/backend/internal/orchestrator/messagequeue/merge.go",
+    "apps/backend/internal/orchestrator/messagequeue/repository_memory.go",
+    "apps/backend/internal/orchestrator/messagequeue/repository_sqlite.go",
+    "apps/backend/internal/orchestrator/handlers/queue_handlers_snapshot_test.go",
     ".changelog/pr-6573.json",
     "apps/backend/config/prompts/config-context.md",
     "apps/backend/config/workflows/loader.go",
@@ -382,6 +409,70 @@ git diff --check
         "visual_verdict": "pass",
         "simplicity": "The continuation and limit message appear in the existing conversation flow.",
         "visual": "Messages fit the phone conversation view without horizontal overflow.",
+        "capture": "apps/web/.pr-assets/mobile-workflow-early-stop-saves-the-policy-by-touch-and-continues-once-before-asking-the-user--phone-conversation.png"
+      }
+    }
+  },
+  {
+    "id": "option-controls",
+    "attempt": 3,
+    "revision": "e43b69216cdf63404d865680ca625c67030ef376 (dirty worktree)",
+    "digest": "f81dd0261835f495e0a0b282056a762744bb9066692f10e7afa24536b56be7ed",
+    "observed": "Add, edit, bounds, recipient, removal, eligibility and duplication passed with the approved copy.",
+    "resolution": "Reran after the review fixes changed shared inputs.",
+    "evidence": [
+      "docs/plans/workflow-early-stop-continuation/evidence/04-review-qa.txt"
+    ],
+    "sha256": {
+      "docs/plans/workflow-early-stop-continuation/evidence/04-review-qa.txt": "ed74106746f7c5d9046c1407bec6f3e6ed0f9ee7664e93936c5cfdfe0ec6ccc2"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "early-stop-journey",
+    "attempt": 4,
+    "revision": "e43b69216cdf63404d865680ca625c67030ef376 (dirty worktree)",
+    "digest": "f81dd0261835f495e0a0b282056a762744bb9066692f10e7afa24536b56be7ed",
+    "observed": "Desktop and phone showed one continuation with the step badge, then one limit message, and the task stayed on its step.",
+    "resolution": "Reran after the review fixes changed shared inputs.",
+    "evidence": [
+      "docs/plans/workflow-early-stop-continuation/evidence/04-review-qa.txt"
+    ],
+    "sha256": {
+      "docs/plans/workflow-early-stop-continuation/evidence/04-review-qa.txt": "ed74106746f7c5d9046c1407bec6f3e6ed0f9ee7664e93936c5cfdfe0ec6ccc2",
+      "apps/web/.pr-assets/workflow-early-stop-configures-one-continuation-and-asks-the-user-after-the-limit--desktop-settings.png": "429a0190d2787babdde8de69fa526639fff76ac5fe059f6ea1e27d139284d4ae",
+      "apps/web/.pr-assets/workflow-early-stop-configures-one-continuation-and-asks-the-user-after-the-limit--desktop-conversation.png": "2837165b4d61955c459dafd64124c565ec975194ee7a22b532d149b258f67de7",
+      "apps/web/.pr-assets/mobile-workflow-early-stop-saves-the-policy-by-touch-and-continues-once-before-asking-the-user--phone-settings.png": "5ed795a146511cbbc66fdb5135e2bb60e49a214755da5ddd80b334fa353bbc67",
+      "apps/web/.pr-assets/mobile-workflow-early-stop-saves-the-policy-by-touch-and-continues-once-before-asking-the-user--phone-conversation.png": "8df9c4d03c9295c63d8a875af55a637d2800b00a6e2a9139e3d049d73dc38d9a"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/settings": {
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The row reads as one sentence: up to N times, then ask whom.",
+        "visual": "Matches UI-01 in layout, order and copy.",
+        "capture": "apps/web/.pr-assets/workflow-early-stop-configures-one-continuation-and-asks-the-user-after-the-limit--desktop-settings.png"
+      },
+      "phone/settings": {
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The same sentence wraps without hiding a control.",
+        "visual": "Matches UI-02; controls are at least 44px and nothing overflows.",
+        "capture": "apps/web/.pr-assets/mobile-workflow-early-stop-saves-the-policy-by-touch-and-continues-once-before-asking-the-user--phone-settings.png"
+      },
+      "desktop/conversation": {
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The badge names the step and the limit line says who acts next.",
+        "visual": "Matches UI-03 with the existing workflow badge above the bubble.",
+        "capture": "apps/web/.pr-assets/workflow-early-stop-configures-one-continuation-and-asks-the-user-after-the-limit--desktop-conversation.png"
+      },
+      "phone/conversation": {
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The same badge, prompt and limit line are visible without horizontal scrolling.",
+        "visual": "Readable at phone width; the limit line wraps to two lines.",
         "capture": "apps/web/.pr-assets/mobile-workflow-early-stop-saves-the-policy-by-touch-and-continues-once-before-asking-the-user--phone-conversation.png"
       }
     }

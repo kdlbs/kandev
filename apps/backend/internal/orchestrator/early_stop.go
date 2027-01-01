@@ -255,7 +255,7 @@ func (s *Service) evaluateWorkflowEarlyStop(ctx context.Context, taskID, session
 		s.resetWorkflowEarlyStop(ctx, candidate.session.ID)
 		return
 	}
-	recipients, err := s.listWorkflowEarlyStopRecipients(ctx, candidate.session.ID, start, completed)
+	recipients, err := s.listWorkflowEarlyStopRecipients(ctx, candidate.session.ID, start)
 	if err != nil || s.workflowEarlyStopHeldByRecipients(ctx, taskID, candidate.session.ID, recipients) {
 		return
 	}
@@ -374,7 +374,29 @@ func (s *Service) workflowEarlyStopHeldByRecipients(
 	if s.workflowEarlyStopHeldByPersistedRecipients(ctx, taskID, sourceSessionID, recipients) {
 		return true
 	}
-	return s.workflowEarlyStopHasQueuedSiblingMessage(ctx, taskID, sourceSessionID)
+	return s.workflowEarlyStopMessageIsDispatching(sourceSessionID) ||
+		s.workflowEarlyStopHasQueuedSiblingMessage(ctx, taskID, sourceSessionID)
+}
+
+// workflowEarlyStopMessageIsDispatching reports a message from sourceSessionID
+// that left its queue and has not opened the recipient's turn. Neither the
+// queue nor the recipient's turns show it during that interval.
+func (s *Service) workflowEarlyStopMessageIsDispatching(sourceSessionID string) bool {
+	dispatching := false
+	inspect := func(_, value any) bool {
+		reservation, ok := value.(*queuedDispatchReservation)
+		if !ok || reservation.source == nil || reservation.successorTurnID() != "" {
+			return true
+		}
+		sender, _ := reservation.source.Metadata[messagequeue.MetadataSenderSessionID].(string)
+		dispatching = sender == sourceSessionID
+		return !dispatching
+	}
+	s.dispatchingQueued.Range(inspect)
+	if !dispatching {
+		s.acceptedQueuedDispatch.Range(inspect)
+	}
+	return dispatching
 }
 
 func (s *Service) workflowEarlyStopHeldByPersistedRecipients(
@@ -451,10 +473,10 @@ func (s *Service) queueWorkflowEarlyStopContinuation(
 		return
 	}
 	prompt := fmt.Sprintf(
-		"Continue working on the %q workflow step (continuation %d of %d). Finish the step, then call step_complete_kandev with a summary if it is done. Ask the user if you are blocked or were told to pause. Do not complete or move the step without its completion signal.",
-		workflowEarlyStopStepLabel(step), claimed.Count, step.EarlyStop.MaxContinues,
+		"You stopped without completing this step (%d of %d). Continue the remaining work. If it is done, signal completion with step_complete_kandev. If you are blocked or were told to pause, ask the user.",
+		claimed.Count, step.EarlyStop.MaxContinues,
 	)
-	metadata := workflowEarlyStopPromptMetadata(workflowEarlyStopPromptContinue, session.ID, claimed)
+	metadata := workflowEarlyStopPromptMetadata(workflowEarlyStopPromptContinue, session.ID, step, claimed)
 	_, identity, err := s.queueLifecyclePrompt(ctx, session, task.ID, prompt, metadata,
 		"early-stop:"+session.ID, errWorkflowEarlyStopSessionInactive)
 	if err != nil {
@@ -485,9 +507,8 @@ func (s *Service) queueWorkflowEarlyStopHelp(
 		return
 	}
 	message := fmt.Sprintf(
-		"The %q workflow step has reached its limit of %d %s and is waiting for input. Review the latest work and tell the step agent what to do next.",
+		"The agent stopped again without completing %s. The limit of %d was reached, so this step now needs you.",
 		workflowEarlyStopStepLabel(step), step.EarlyStop.MaxContinues,
-		workflowEarlyStopContinuationNoun(step.EarlyStop.MaxContinues),
 	)
 	if s.messageCreator == nil {
 		s.rollbackWorkflowEarlyStopClaim(ctx, session.ID, claimed, previous)
@@ -534,7 +555,7 @@ func (s *Service) queueWorkflowEarlyStopInitialHelp(
 		workflowEarlyStopStepLabel(step), session.ID, claimed.Count,
 		workflowEarlyStopContinuationNoun(claimed.Count),
 	)
-	metadata := workflowEarlyStopPromptMetadata(workflowEarlyStopPromptHelp, session.ID, claimed)
+	metadata := workflowEarlyStopPromptMetadata(workflowEarlyStopPromptHelp, session.ID, step, claimed)
 	_, identity, queueErr := s.queueLifecyclePrompt(ctx, recipient, task.ID, prompt, metadata,
 		"early-stop-help:"+session.ID, errWorkflowEarlyStopSessionInactive)
 	if queueErr != nil {
@@ -662,15 +683,15 @@ func (s *Service) workflowEarlyStopTurnInterval(
 func (s *Service) listWorkflowEarlyStopRecipients(
 	ctx context.Context,
 	senderSessionID string,
-	startedAt, completedAt time.Time,
+	startedAt time.Time,
 ) ([]models.WorkflowEarlyStopRecipient, error) {
 	reader, ok := s.repo.(interface {
-		ListWorkflowEarlyStopRecipients(context.Context, string, time.Time, time.Time) ([]models.WorkflowEarlyStopRecipient, error)
+		ListWorkflowEarlyStopRecipients(context.Context, string, time.Time) ([]models.WorkflowEarlyStopRecipient, error)
 	})
 	if !ok {
 		return nil, errors.New("workflow early-stop recipient reader is unavailable")
 	}
-	return reader.ListWorkflowEarlyStopRecipients(ctx, senderSessionID, startedAt, completedAt)
+	return reader.ListWorkflowEarlyStopRecipients(ctx, senderSessionID, startedAt)
 }
 
 func (s *Service) hasDirectUserMessageAfter(ctx context.Context, sessionID string, completedAt time.Time) (bool, error) {

@@ -99,9 +99,7 @@ func mergeEntryMetadata(target, source map[string]interface{}) (map[string]inter
 	} else {
 		merged[MetadataQueueAdmissionIDs] = admissionIDs
 	}
-	if directUserInput(target) || directUserInput(source) {
-		merged[MetadataDirectUserInput] = true
-	}
+	merged = retainDirectUserInput(merged, directUserInput(target) || directUserInput(source))
 	return retainAdmissionReason(merged, knownAdmissionReason(source)), nil
 }
 
@@ -110,15 +108,15 @@ func directUserInput(metadata map[string]interface{}) bool {
 	return direct
 }
 
-func mergeDirectUserInputMetadata(target, source map[string]interface{}) map[string]interface{} {
-	merged := copyMessageMetadata(target, 1)
-	if directUserInput(source) {
-		if merged == nil {
-			merged = make(map[string]interface{}, 1)
-		}
-		merged[MetadataDirectUserInput] = true
+func retainDirectUserInput(metadata map[string]interface{}, direct bool) map[string]interface{} {
+	if !direct {
+		return metadata
 	}
-	return merged
+	if metadata == nil {
+		metadata = make(map[string]interface{}, 1)
+	}
+	metadata[MetadataDirectUserInput] = true
+	return metadata
 }
 
 // unionEntityReferences returns the deduplicated union of two entries' entity

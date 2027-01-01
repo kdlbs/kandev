@@ -45,6 +45,10 @@ backend contract. It has no runtime effect yet.
 {
   "version": 1,
   "inputs": [
+    "apps/backend/go.mod",
+    "apps/backend/internal/externalagent/apiv1/early_stop_nullable_test.go",
+    "apps/backend/internal/externalagent/apiv1/oapi-codegen.yaml",
+    "apps/backend/internal/mcp/handlers/settings_handlers_test.go",
     "apps/backend/internal/workflow/models/early_stop.go",
     "apps/backend/internal/workflow/models/early_stop_test.go",
     "apps/backend/internal/workflow/models/models.go",
@@ -216,6 +220,36 @@ None.
     ],
     "sha256": {
       "docs/plans/workflow-early-stop-continuation/evidence/01-refresh-current-tree.txt": "07e0ec1e37fa727e8f7b036b77014911f75b83a46bd602b9a5f9a471988e8712"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "policy-round-trip",
+    "attempt": 3,
+    "revision": "e43b69216cdf63404d865680ca625c67030ef376 (dirty worktree)",
+    "digest": "6051156c5c317db3a8e9a68b02807f65c86065214c7cfa1a9eecf3fad8bafa7b",
+    "observed": "Full workflow, task storage, DTO, export, sync, clone and MCP checks passed on the reviewed tree.",
+    "resolution": "Reran after the review fixes changed shared inputs.",
+    "evidence": [
+      "docs/plans/workflow-early-stop-continuation/evidence/04-review-qa.txt"
+    ],
+    "sha256": {
+      "docs/plans/workflow-early-stop-continuation/evidence/04-review-qa.txt": "ed74106746f7c5d9046c1407bec6f3e6ed0f9ee7664e93936c5cfdfe0ec6ccc2"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "policy-invalid",
+    "attempt": 3,
+    "revision": "e43b69216cdf63404d865680ca625c67030ef376 (dirty worktree)",
+    "digest": "6051156c5c317db3a8e9a68b02807f65c86065214c7cfa1a9eecf3fad8bafa7b",
+    "observed": "Invalid limits, recipients, null and unknown fields were rejected with the field name and the stored value was kept.",
+    "resolution": "Reran after the review fixes changed shared inputs.",
+    "evidence": [
+      "docs/plans/workflow-early-stop-continuation/evidence/04-review-qa.txt"
+    ],
+    "sha256": {
+      "docs/plans/workflow-early-stop-continuation/evidence/04-review-qa.txt": "ed74106746f7c5d9046c1407bec6f3e6ed0f9ee7664e93936c5cfdfe0ec6ccc2"
     },
     "verdict": "pass"
   }
