@@ -10,17 +10,11 @@ import {
   useState,
   type MouseEvent,
   type PointerEvent,
-  type Ref,
 } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  IconArrowBigRightLines,
-  IconCheck,
-  IconChevronDown,
-  IconLogicBuffer,
-} from "@tabler/icons-react";
+import { IconArrowBigRightLines, IconCheck, IconLogicBuffer } from "@tabler/icons-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kandev/ui/tooltip";
-import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
+import { Popover, PopoverContent } from "@kandev/ui/popover";
 import { Button } from "@kandev/ui/button";
 import {
   Drawer,
@@ -31,6 +25,7 @@ import {
   DrawerTrigger,
 } from "@kandev/ui/drawer";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
+import { WorkflowSelectorTrigger } from "@/components/workflow-selector-trigger";
 import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dialog-popover-container";
 import { useWorkflowOptionPreviews } from "@/hooks/use-workflow-option-previews";
 import type { WorkflowOptionPreview } from "@/hooks/use-workflow-option-previews";
@@ -127,37 +122,6 @@ type WorkflowSelectorRowProps = {
   clearLabel?: string;
   placeholder?: string;
 };
-
-function WorkflowSelectorTrigger({
-  selectedWorkflow,
-  placeholder,
-  triggerRef,
-  compact = false,
-}: {
-  selectedWorkflow: WorkflowSelectorRowProps["workflows"][number] | undefined;
-  placeholder?: string;
-  triggerRef: Ref<HTMLButtonElement>;
-  compact?: boolean;
-}) {
-  const { t } = useTranslation();
-  return (
-    <PopoverTrigger asChild>
-      <Button
-        ref={triggerRef}
-        type="button"
-        variant="ghost"
-        className={`${controlSizingClassName("standard")} min-w-0 max-w-full justify-between cursor-pointer ${compact ? "w-full rounded-md border border-input bg-background px-2.5" : "w-auto"}`}
-        data-testid="workflow-selector-trigger"
-      >
-        <IconLogicBuffer className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 truncate">
-          {selectedWorkflow?.name ?? placeholder ?? t("workflows:selectWorkflow")}
-        </span>
-        <IconChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-      </Button>
-    </PopoverTrigger>
-  );
-}
 
 function LaunchDestinationInfo() {
   const { t } = useTranslation();

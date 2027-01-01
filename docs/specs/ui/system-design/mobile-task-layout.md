@@ -4,6 +4,7 @@ system: ui
 requirements:
   - REQ-UI-MOBILE-TASK-LAYOUT-001
   - REQ-UI-MOBILE-TASK-LAYOUT-002
+  - REQ-UI-MOBILE-TASK-LAYOUT-003
 ---
 
 # Mobile task layout design
@@ -51,3 +52,23 @@ Preserve [Changes row containment](../requirements/changes-file-row-containment.
 ### Scrolling and actions (.3)
 
 Match normal phone estimates in file-browser-parts.tsx and changes-timeline-working-tree.tsx to the rendered 44px rows. Retain measured overrides, stable keys and scroll anchoring. Recheck after mode or width changes. Keep menu activation separate from opening the row, preserving repository and staged-layer identity. No file mutation, Git operation, saved preference or routing change.
+
+## Phone writing space (REQ-UI-MOBILE-TASK-LAYOUT-003)
+
+### Height allocation (.1, .2)
+
+The `mobileWritingSpace` classes in `TaskDescriptionInput` size the editor in `dvh`. A keyboard that overlays the layout viewport does not change `dvh`, so the editor can be taller than the visible form. Replace those classes with flex allocation inside `task-create-form-body`, whose height already follows `useVisualViewportOffset`. Do not compute a pixel height in JavaScript.
+
+On phone create mode the body is a flex column. The prompt section grows through `DialogPromptSection`, `TaskFormInputs` and `TaskPromptReferenceEditor`. Attachments and the toolbar keep their intrinsic size; the editor element takes the rest and stays the scroll container, so `useKeepFocusedTaskPromptCaretVisible` keeps working. The minimum is one editable line plus the toolbar.
+
+With the keyboard closed, the prompt shares the body with the choices below it. With the keyboard open, the prompt takes the full body height and the choices follow it in the same scroll region. Supporting notices move below the choices so they do not push the composer actions out of view; a submit error stays first. While a text input such as Task name is focused, the prompt drops to its minimum so the field stays visible. Attachments that wrap shrink and scroll within the box before the editor or toolbar is clipped. Switch on the existing `keyboardOpen` flag without remounting the editor. Session, edit and desktop forms keep their sizing.
+
+### Choices (.3, .4)
+
+The `compact` trigger in `WorkflowSelectorRow` adopts the frame of the inline repository trigger in the mixed repository chips and left-aligns its name. The non-compact trigger is unchanged.
+
+`renderExecutorProfileOptionLabel` serves both options and the trigger. For the trigger, omit the provider badge when it matches the profile name, and size a differing badge without a percentage of the trigger content so the name truncates first. Option rows are unchanged.
+
+### Footer inset (.5)
+
+`TaskCreateDialogFooterSlot` applies `env(safe-area-inset-bottom)` only while the keyboard is closed.

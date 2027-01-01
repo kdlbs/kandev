@@ -1,0 +1,94 @@
+{
+  "revision": "a26fdb844b8083e903c01b0070a37b7a1aa6788d plus dirty worktree inputs",
+  "proof_environment": "local_simulated",
+  "simulated_provider": true,
+  "checks": [
+    {
+      "command": "pnpm exec vitest run components/task-create-dialog-options.test.tsx components/task/task-item-mobile-context.test.tsx components/task-create-dialog-submit.test.tsx components/task-create-dialog-creation-retry.test.tsx",
+      "result": "pass: 4 files, 117 tests"
+    },
+    {
+      "command": "pnpm e2e:run --project mobile-chrome tests/task/mobile-task-create-composition.spec.ts --grep \"phone writing space keeps the attachment action visible through keyboard resizing\"",
+      "result": "pass: 1 test; reduced visual viewport 385px, long prompt and attachment, toolbar and footer remain reachable, editor scrolls, and editor grows when the keyboard closes",
+      "captures": [
+        "apps/web/.pr-assets-history/run.fs7E0Yq4/assets/mobile-task-create-composition-phone-writing-space-keeps-the-attachment-action-visible-through-keyboard-resizing--mobile-create-writing-space-keyboard.png",
+        "apps/web/.pr-assets-history/run.fs7E0Yq4/assets/mobile-task-create-composition-phone-writing-space-keeps-the-attachment-action-visible-through-keyboard-resizing--mobile-create-writing-space-keyboard-closed.png",
+        "apps/web/.pr-assets-history/run.fs7E0Yq4/assets/mobile-task-create-composition-phone-writing-space-keeps-the-attachment-action-visible-through-keyboard-resizing--mobile-create-matched-choice-frames.png"
+      ]
+    },
+    {
+      "command": "pnpm e2e:run --project mobile-chrome tests/task/mobile-task-create-composition.spec.ts --grep \"phone Create Task retains visible touch submission\"",
+      "result": "pass: 1 test; phone task creation remains reachable after keyboard dismissal and the started task stays open after reload"
+    },
+    {
+      "command": "CAPTURE_PR_ASSETS=1 pnpm e2e:run --project mobile-chrome tests/task/mobile-create-task-opens-task.spec.ts tests/task/mobile-task-status-summary.spec.ts",
+      "result": "pass: 4 tests; phone List start and plan mode open once, Back returns to List, create-only stays in place, and the seeded running row keeps only its workflow step while a pending Question remains visible"
+    },
+    {
+      "command": "CAPTURE_PR_ASSETS=1 pnpm e2e:run --project chromium tests/task/create-task-opens-task.spec.ts",
+      "result": "pass: 2 tests; Board command-palette start and plan mode open once, Back returns to Board, and focus-off and create-only stay on Board"
+    },
+    {
+      "command": "pnpm run lint",
+      "result": "pass"
+    },
+    {
+      "command": "pnpm run typecheck",
+      "result": "pass"
+    },
+    {
+      "command": "pnpm e2e:run (each browser run builds the host backend and Vite assets before the test)",
+      "result": "pass: backend and web production build steps completed"
+    }
+  ],
+  "resolved_test_setup": [
+    "The first desktop Board test used the sidebar New task control. The original session confirmed that control preserves its existing navigation behavior. The test now opens the Board create-task command in the command palette and the Board spec passes.",
+    "The older phone composition assertion expected a started task to remain in the sidebar after reload. The new flow opens that task, so the assertion now checks the task route and mobile title; the affected test passes.",
+    "The running-row screenshot uses a seeded RUNNING session and the shared phone List row. The E2E workflow names its start step In Progress, so that visible text is the workflow step; the separate running activity line is absent."
+  ],
+  "visual_review": {
+    "ui_01_keyboard_open": "The 669px phone capture keeps the attachment chip and editor toolbar inside the 385px simulated visual viewport; the long prompt scrolls within the editor and the footer has no keyboard-open safe-area inset. The existing workspace notice and title field are present although the illustrative mock omits those surrounding fields. Simplicity and visual quality pass.",
+    "ui_02_keyboard_closed": "The prompt expands after restoring the viewport. Repository and workflow controls have equal frames with matching border and radius, and their labels fit. Existing workspace, title, executor and footer controls remain visible. Simplicity and visual quality pass.",
+    "ui_03_running_row": "The phone List screenshot shows the green leading spinner and one workflow-step line. The component and E2E tests verify the duplicate running activity line is absent and the pending Question still appears. Simplicity and visual quality pass.",
+    "navigation": "Phone List and desktop Board screenshots show Back returning to the origin with the created task visible; create-only and auto-focus-off screenshots show creation staying in place. The Board screenshot uses the command-palette entry point. Simplicity and visual quality pass."
+  },
+  "captures": [
+    {
+      "path": "apps/web/.pr-assets-history/run.fs7E0Yq4/assets/mobile-task-create-composition-phone-writing-space-keeps-the-attachment-action-visible-through-keyboard-resizing--mobile-create-writing-space-keyboard.png",
+      "sha256": "5401205ec46e8d102a012f1c2214348b6d46fbdf44242a8eb28bb3de483eee9a"
+    },
+    {
+      "path": "apps/web/.pr-assets-history/run.fs7E0Yq4/assets/mobile-task-create-composition-phone-writing-space-keeps-the-attachment-action-visible-through-keyboard-resizing--mobile-create-writing-space-keyboard-closed.png",
+      "sha256": "93764f3a4b774c65a31e671a4293fc47735b7691f4f28ee1fa928a03395b2232"
+    },
+    {
+      "path": "apps/web/.pr-assets-history/run.fs7E0Yq4/assets/mobile-task-create-composition-phone-writing-space-keeps-the-attachment-action-visible-through-keyboard-resizing--mobile-create-matched-choice-frames.png",
+      "sha256": "a5241133f9364bc2fa2763f003771f856bc80f372592d2dc00b774c54d5a7b62"
+    },
+    {
+      "path": "apps/web/.pr-assets/mobile-task-status-summary-keeps-running-task-rows-quiet-in-the-phone-list--mobile-list-running-task-row.png",
+      "sha256": "8fd1f8ea7692dd8f51c5bf0b7cb72ebe8f33ffffc486be4fb71bbccc0e452b1c"
+    },
+    {
+      "path": "apps/web/.pr-assets/mobile-create-task-opens-task-starts-a-task-from-the-phone-list-and-opens-it-once--phone-list-started-task-row.png",
+      "sha256": "107d6a49c7576af8b7dda8b73c7159656e198edcb0186a3b5b5f73ed16189642"
+    },
+    {
+      "path": "apps/web/.pr-assets/mobile-create-task-opens-task-creates-a-phone-list-task-without-starting-an-agent-in-place--phone-list-create-only-stays.png",
+      "sha256": "60d8e6ea4998ad266f1d488e15dfa857e16919e5fa1a2424a08723f2f20c9f5a"
+    },
+    {
+      "path": "apps/web/.pr-assets-history/run.Ue5YPKhR/assets/create-task-opens-task-opens-a-board-task-once-for-agent-start-and-plan-mode--desktop-board-create-task-dialog.png",
+      "sha256": "a18a635354afbc385fe4b8e2ba3c13438f1bbb513a32ce6019e08e72e348eb98"
+    },
+    {
+      "path": "apps/web/.pr-assets-history/run.Ue5YPKhR/assets/create-task-opens-task-opens-a-board-task-once-for-agent-start-and-plan-mode--desktop-board-started-task-row.png",
+      "sha256": "fb0d6a6c98befbdbee8225274684d52f7607dc9f9c1647a384bdb56e28212e4a"
+    },
+    {
+      "path": "apps/web/.pr-assets-history/run.Ue5YPKhR/assets/create-task-opens-task-keeps-board-creation-in-place-when-focus-is-off--desktop-board-no-focus-stays.png",
+      "sha256": "bace4d0c0a495cdf67d99ec25318a26b16badbb5f1c152ba479745a0f9fa5a70"
+    }
+  ],
+  "known_gap": "The simulated visual viewport does not reproduce the iOS Safari keyboard or accessory bar. Real iOS remains untested."
+}

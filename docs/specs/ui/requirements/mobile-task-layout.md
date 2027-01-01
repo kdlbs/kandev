@@ -2,6 +2,7 @@
 status: active
 system: ui
 created: 2026-12-16
+updated: 2026-12-31
 owners:
   - kandev
 ---
@@ -35,6 +36,18 @@ UI owns responsive spacing and the allocation of visible space between scrolling
 - **AC-UI-MOBILE-TASK-LAYOUT-002.1:** From Views, Files and Changes show one aligned toolbar and tree with a single 8px outer gutter per side. At default text size ordinary single-line entries occupy contiguous 44px rows with no additional vertical gaps. Folder levels remain distinct, and the trailing menu targets align across levels and measure at least 44px square.
 - **AC-UI-MOBILE-TASK-LAYOUT-002.2:** In Changes tree mode short names, counts and status share one line when space permits. Longer entries grow without clipping metadata or displacing the menu. List mode preserves directory context below the name. The last row scrolls fully above review progress.
 - **AC-UI-MOBILE-TASK-LAYOUT-002.3:** After scrolling, expanding or resizing, tapping a file opens the intended file or diff. Opening and dismissing its menu leaves the file and staging state unchanged. No horizontal page overflow, blank row gaps or overlapping targets appear. Desktop keeps existing density and inline actions.
+
+### REQ-UI-MOBILE-TASK-LAYOUT-003: Phone writing space and choices
+
+**Intent:** A phone user writes a new task and attaches files while the keyboard is open, without scrolling the form to find the composer actions.
+
+#### Acceptance criteria
+
+- **AC-UI-MOBILE-TASK-LAYOUT-003.1:** When the keyboard is open and the prompt is focused in New Task on a phone, the whole prompt box, including Attach and the other composer actions, is visible between the header and the footer without scrolling the form. This holds when the keyboard overlays the page without resizing it, when the visible area pans, and with attachments present.
+- **AC-UI-MOBILE-TASK-LAYOUT-003.2:** The prompt box takes the height left over by the rest of the visible form. It grows when the keyboard closes and shrinks when it opens. A long prompt scrolls inside the box with the caret visible, and the composer actions do not move with the text. When too little height remains, at least one editable line and the composer actions stay usable and the form scrolls.
+- **AC-UI-MOBILE-TASK-LAYOUT-003.3:** When repository and workflow sit side by side, both use the same frame: equal height, fill, border and corner radius, with icon and name at the start and the chevron at the end.
+- **AC-UI-MOBILE-TASK-LAYOUT-003.4:** The selected executor profile is never shown with a partly clipped type label. A type label equal to the profile name is omitted. When space is short, the profile name truncates first.
+- **AC-UI-MOBILE-TASK-LAYOUT-003.5:** While the keyboard is open, the footer adds no bottom device inset below its actions.
 
 ## Out of scope
 

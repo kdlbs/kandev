@@ -278,6 +278,7 @@ function DialogFormBody({
   formBodyRef: { current: HTMLDivElement | null };
   shortViewportContent?: ReactNode;
   showShortViewportContent: boolean;
+  keyboardOpen: boolean;
   mobileWritingSpace: boolean;
   mobileOptionsOpen: boolean;
   onMobileOptionsOpenChange: (open: boolean) => void;
@@ -286,11 +287,23 @@ function DialogFormBody({
   return (
     <div
       ref={formBodyRef}
-      className="-m-0.5 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-0.5 pr-1"
+      className={cn(
+        "group/form-body -m-0.5 min-h-0 flex-1 overflow-y-auto overscroll-contain p-0.5 pr-1",
+        props.mobileWritingSpace ? "flex flex-col gap-4" : "space-y-4",
+      )}
       data-testid="task-create-form-body"
+      data-keyboard-open={props.keyboardOpen}
     >
       {showShortViewportContent && shortViewportContent ? (
-        <div className="space-y-2">{shortViewportContent}</div>
+        <div
+          className={cn(
+            "space-y-2",
+            // Notices yield to the prompt above the keyboard; a submit error stays first.
+            props.keyboardOpen && "[&:not(:has([data-testid=task-submit-error]))]:order-last",
+          )}
+        >
+          {shortViewportContent}
+        </div>
       ) : null}
       {isSessionMode ? <SessionModeBody {...props} /> : <CreateModeBody {...props} />}
       {!shouldUseMobilePrimaryChoiceRow(props) && (
@@ -555,6 +568,7 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
                 formBodyRef={formBodyRef}
                 {...formBodyProps}
                 mobileWritingSpace={isMobile && setup.isCreateMode}
+                keyboardOpen={viewport.keyboardOpen}
                 mobileOptionsOpen={mobileOptionsOpen}
                 onMobileOptionsOpenChange={setMobileOptionsOpen}
                 showShortViewportContent={compactPhone}
@@ -577,6 +591,7 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
                 pendingAttachmentReason={pendingAttachmentReason}
                 compactPhone={compactPhone}
                 isMobileViewport={isMobile}
+                keyboardOpen={viewport.keyboardOpen}
                 hostSetupActionProps={hostSetupActionProps}
               />
             </form>

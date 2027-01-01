@@ -60,6 +60,7 @@ import type { TaskCreateLastUsedSourceApi } from "@/lib/types/http-user-settings
 import type { ExecutorSourcePolicy } from "@/components/task-create-dialog-executor-source-policy";
 import type { RepositoryCloneSourceState } from "@/hooks/domains/repositories/use-repository-clone-source";
 import type { TaskCreateRecovery } from "@/components/task-create-dialog-recovery";
+import type { TaskCreateSuccessMeta } from "@/components/task-create-dialog-success-meta";
 import type { EnvironmentSetupReadinessResponse } from "@/lib/api/domains/environment-setup-api";
 
 export type TaskCreateSubmit = (
@@ -105,11 +106,7 @@ export interface TaskCreateDialogProps {
     };
   }>;
   editingTask?: TaskEditTarget | null;
-  onSuccess?: (
-    task: Task,
-    mode: "create" | "edit",
-    meta?: { taskSessionId?: string | null; willNavigate?: boolean; autoFocus?: boolean },
-  ) => void;
+  onSuccess?: (task: Task, mode: "create" | "edit", meta?: TaskCreateSuccessMeta) => void;
   onCreateSession?: (data: {
     prompt: string;
     agentProfileId: string;
@@ -622,11 +619,7 @@ export type SubmitHandlersDeps = {
   editCanonicalReady?: boolean;
   /** Full canonical description captured by edit hydration, when available. */
   canonicalInitialDescription?: string;
-  onSuccess?: (
-    task: Task,
-    mode: "create" | "edit",
-    meta?: { taskSessionId?: string | null; willNavigate?: boolean; autoFocus?: boolean },
-  ) => void;
+  onSuccess?: (task: Task, mode: "create" | "edit", meta?: TaskCreateSuccessMeta) => void;
   onCreateSession?: (data: {
     prompt: string;
     agentProfileId: string;
