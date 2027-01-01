@@ -121,6 +121,46 @@ follows the existing FIFO disposition instead of looping. Only a Send Now execut
 in the running backend marks a drain. A claim restored by startup recovery stays
 pending, because a backend restart starts no agent.
 
+## Restart after an agent-started turn
+
+When an agent does not confirm the end of a turn it started itself, cancellation
+stops its process. The replacement prompt then restarts the process and restores
+the same native conversation. Each restart advances the execution's startup
+generation.
+
+`AgentExecution.deliveryStartup` keeps the last successful startup attempt, so
+queued setup events retain their native completion time. That record does not
+own later generations. `deliveryStreamStartupSnapshot` therefore returns the
+current generation with no attempt when the recorded attempt succeeded and
+belongs to an older generation. An older attempt that is still running keeps its
+own generation, so its connection is still refused as superseded.
+
+The rule sits at the shared stream boundary. It also covers context reset and
+workspace rebind, which advance the generation and connect through the same
+`ConnectAllAndWait`.
+
+## Failed attempt notice
+
+The Send Now response confirms the claim, not delivery, so a later failure needs
+its own feedback. The user may have left the session, so the feedback is a
+persisted chat row, not only a toast.
+
+`executeSendNowClaimWithContext` records the notice after the restore and the
+deferred FIFO drain. It does so only when all of these are true:
+
+- The prompt failed before transport and the restore succeeded.
+- The worker context is still active, and the session identity is unchanged.
+- No queued dispatch is in flight for the session, and the queue still contains
+  at least one of the claim's sources.
+
+The last condition depends on the result of the drain, not on why it stopped. If
+FIFO took the entry, FIFO owns its result and no notice is added.
+
+The notice uses `CreateLifecycleSessionMessage`, so it never starts or adopts an
+active turn. It is a `status` message with `variant: warning` and
+`kind: send_now_failed`. The raw error stays in the backend log. A failure to
+write the notice is logged and does not change the queue.
+
 ## Claim ownership over leases
 
 A durable source, such as a plan-comment or preview-feedback message, stays in
@@ -216,6 +256,11 @@ Clients that previously received a conflict for the entire FIFO turn can now
 successfully interrupt it after the guarded claim. The response shape, genuine
 conflict handling, Auto-run policy, and queue ordering remain compatible.
 
+A failed attempt notice follows the `branch_recreated` warning in
+`status-message.tsx`: an amber bordered row with localized copy chosen by
+`kind`. Desktop and phone share the component. The queue row and its Send Now
+control stay unchanged and remain the way to retry.
+
 ## Rationale
 
 Protecting the whole FIFO turn prevents users from steering long-running work
@@ -235,7 +280,10 @@ needed because this design records the narrow alternatives and constraint.
 | .1, .11 | Desktop click and phone tap through the existing queue panel, plus real WebSocket error mapping |
 | .13 | Repository tests on SQLite, memory, and env-gated PostgreSQL with an expired lease; an orchestrator test with a stalled replacement prompt and a readiness drain |
 | .14 | Orchestrator tests for all three release sites; desktop and phone rendering of the not-delivered badge |
+| .2, .7 after an agent-started turn | Lifecycle restart tests with a retained startup attempt; a browser journey from an agent-started turn |
+| .15 | Orchestrator tests for each notice condition; desktop and phone rendering and reload |
 
 Implementation and exact commands live in the
-[live FIFO repair package](../../../plans/queue-send-now-live-fifo/plan.md) and
-the [claim loss repair package](../../../plans/send-now-claim-loss/plan.md).
+[live FIFO repair package](../../../plans/queue-send-now-live-fifo/plan.md),
+the [claim loss repair package](../../../plans/send-now-claim-loss/plan.md), and the
+[agent-started turn repair package](../../../plans/send-now-agent-started-restart/plan.md).

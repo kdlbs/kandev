@@ -240,6 +240,36 @@ describe("StatusMessage branch replacement warnings", () => {
   });
 });
 
+describe("StatusMessage Send Now failure warnings", () => {
+  it("localizes the warning from its kind and hides backend content", () => {
+    const comment: Message = {
+      id: "status-send-now-failed-1",
+      session_id: toSessionId("session-1"),
+      task_id: toTaskId("task-1"),
+      author_type: "agent",
+      content: "raw backend error: provider exploded",
+      type: "status",
+      created_at: STATUS_CREATED_AT,
+      metadata: {
+        variant: "warning",
+        kind: "send_now_failed",
+        error: "raw provider failure",
+      },
+    };
+
+    render(<StatusMessage comment={comment} />);
+
+    const warning = screen.getByTestId("send-now-failed-warning");
+    expect(warning.textContent).toContain("Your queued message was not sent.");
+    expect(warning.textContent).toContain(
+      "Something went wrong while starting the agent. The message is back in the queue, so you can try again.",
+    );
+    expect(warning.querySelector("svg")).toBeTruthy();
+    expect(screen.queryByText(/provider exploded/)).toBeNull();
+    expect(screen.queryByText(/raw provider failure/)).toBeNull();
+  });
+});
+
 describe("StatusMessage workflow review skips", () => {
   it("renders a persisted skip notice returned by task history", () => {
     const comment: Message = {

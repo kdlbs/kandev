@@ -1355,6 +1355,8 @@
   "branchRecreatedBase": "Branche de base",
   "branchRecreatedConversation": "L'historique de conversation continue sur la nouvelle branche.",
   "branchRecreatedCodeNotRecovered": "Les modifications de code de la branche indisponible n'ont pas été récupérées.",
+  "sendNowFailedWarning": "Votre message en file d'attente n'a pas été envoyé.",
+  "sendNowFailedReturned": "Un problème est survenu au démarrage de l'agent. Le message est revenu dans la file d'attente, vous pouvez donc réessayer.",
   "monitor": "Surveiller",
   "monitorCommand": "Surveiller : {{command}}",
   "moreActions": "Plus d'actions",

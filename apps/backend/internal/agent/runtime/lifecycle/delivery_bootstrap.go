@@ -79,13 +79,20 @@ func (e *AgentExecution) deliveryStartupSnapshot() *deliveryStartupAttempt {
 
 // deliveryStreamStartupSnapshot returns one consistent startup generation and
 // attempt pair for a new connection. A replacement startup cannot split the
-// pair across the two reads.
+// pair across the two reads. A successful attempt stays recorded for queued
+// setup events after its generation retires, but it does not own a later
+// generation's stream; an unfinished older attempt still reports its own
+// generation so its connection is refused as superseded.
 func (e *AgentExecution) deliveryStreamStartupSnapshot() (uint64, *deliveryStartupAttempt) {
 	attempt := e.deliveryStartupSnapshot()
+	currentGeneration := e.startupAttemptSnapshot()
+	if attempt != nil && attempt.nativeSucceeded() && attempt.startupGeneration != currentGeneration {
+		return currentGeneration, nil
+	}
 	if attempt != nil {
 		return attempt.startupGeneration, attempt
 	}
-	return e.startupAttemptSnapshot(), nil
+	return currentGeneration, nil
 }
 
 func (a *deliveryStartupAttempt) finishNegotiation(err error) {

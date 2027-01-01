@@ -34,6 +34,7 @@ When an agent is in a long-running turn, an urgent correction can sit in the que
 - **AC-UI-MESSAGE-QUEUE-SEND-NOW-001.12:** When an accepted Send Now cannot deliver its prompt and restores its entries, a promptable session with Auto-run ON shall deliver them through ordinary FIFO without another user action. Each entry shall run once, and a failed FIFO attempt shall not start another Send Now. Entries restored by recovery after a backend restart shall stay pending instead.
 - **AC-UI-MESSAGE-QUEUE-SEND-NOW-001.13:** While an accepted Send Now claim owns an entry, FIFO shall not reserve or remove it, even after its lease expires. An undelivered claim restores the entry once.
 - **AC-UI-MESSAGE-QUEUE-SEND-NOW-001.14:** When an accepted Send Now claim can neither deliver nor restore, the backend shall release the claim and its surviving owned source rows, then mark the message not delivered on desktop and phone (adding it if absent) unless a successor owns a source. Task or session deletion and replacement keep their behavior.
+- **AC-UI-MESSAGE-QUEUE-SEND-NOW-001.15:** When an accepted Send Now fails before its prompt reaches the agent, its entries return to the queue, and ordinary FIFO does not take them over, the chat shall show one localized warning for that attempt on desktop and phone. The warning shall say that the message was not sent and is back in the queue, and shall remain after a reload. It shall not show raw error text. A delivered message, a user Stop, a replaced session, and a backend shutdown shall not add this warning.
 
 ## Design and delivery
 
@@ -41,6 +42,7 @@ When an agent is in a long-running turn, an urgent correction can sit in the que
 - [FIFO interruption repair package](../../../plans/queue-send-now-live-fifo/plan.md)
 - [Stuck turn and queue delivery repair](../../../plans/stuck-turn-queue-delivery/plan.md)
 - [Send Now claim loss repair](../../../plans/send-now-claim-loss/plan.md)
+- [Send Now after an agent-started turn repair](../../../plans/send-now-agent-started-restart/plan.md)
 
 ## Migrated source detail
 
@@ -61,16 +63,6 @@ follow-up, without completing or advancing the task's workflow step.
 
 ## What
 
-- Every visible pending queue row, including the FIFO head, offers **Send
-  Now**. On a fine-pointer desktop it appears with row actions on hover or
-  keyboard focus; on a coarse-pointer surface it is always visible and
-  touch-sized. No separate **Skip to next** action duplicates this behavior.
-- Per-row **Send Now** interrupts the active agent turn and dispatches that
-  exact entry as the first prompt of a replacement turn. This behaves like a
-  transient promotion without persisting a reorder: other queued entries keep
-  their relative FIFO order. An accepted exact claim also turns Auto-run ON,
-  so automatic FIFO delivery continues through them after the selected turn
-  completes and the session is eligible.
 - The first-party queue header does not offer bulk **Send Now**. Protocol
   clients may still dispatch the click-time snapshot of all visible pending
   entries as one replacement turn with `scope: "all"`.

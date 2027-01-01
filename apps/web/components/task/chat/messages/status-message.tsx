@@ -23,6 +23,7 @@ import { SessionNoticeMessage } from "./session-notice-message";
 import { SimpleStatusMessage } from "./simple-status-message";
 import { safeProviderLabel, safeProviderModelId } from "./safe-provider-label";
 import { LaunchSettingsNotice } from "./launch-settings-notice";
+import { SendNowFailedWarning } from "./send-now-failed-warning";
 
 const UNKNOWN_TASK_KEY = "task:unknown";
 
@@ -464,6 +465,12 @@ type SpecialStatusArguments = {
   isWarning: boolean;
 };
 
+function renderKindStatusMessage(metadata: ErrorMetadata | undefined): ReactElement | null {
+  if (metadata?.kind === "branch_recreated") return <BranchRecreatedWarning metadata={metadata} />;
+  if (metadata?.kind === "send_now_failed") return <SendNowFailedWarning />;
+  return null;
+}
+
 function renderSpecialStatusMessage(args: SpecialStatusArguments): ReactElement | null {
   if (args.metadata?.kind === "launch_settings_unavailable") {
     return <LaunchSettingsNotice options={args.metadata.options} />;
@@ -474,6 +481,8 @@ function renderSpecialStatusMessage(args: SpecialStatusArguments): ReactElement 
   if (args.metadata?.kind === "copilot_managed_plugins_warning") {
     return <SessionNoticeMessage condition="managed_plugins" severity="warning" />;
   }
+  const kindStatus = renderKindStatusMessage(args.metadata);
+  if (kindStatus) return kindStatus;
   return renderConfigurationCommandStatus(args) ?? renderBaseSpecialStatusMessage(args);
 }
 
@@ -505,7 +514,6 @@ function renderBaseSpecialStatusMessage({
       <CopilotInterruptionMessage comment={comment} kind={metadata.copilot_interruption_notice} />
     );
   }
-  if (metadata?.kind === "branch_recreated") return <BranchRecreatedWarning metadata={metadata} />;
   if (metadata?.variant === "resume_settings_provider_restored") {
     return <ProviderRestoredResumeStatus message={message} />;
   }

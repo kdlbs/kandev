@@ -605,15 +605,19 @@ func (s *Service) executeSendNowClaimWithContext(
 	}
 	ctx = s.queuedRecoveryContext(ctx, reservation)
 	allowFollowupDrain := true
+	restoredAfterPromptFailure := false
 	defer func() {
 		s.clearQueuedDispatchInFlightIfCurrent(sessionID, reservation)
 		s.consumeIdleDuringDispatch(sessionID, reservation, allowFollowupDrain)
 		if allowFollowupDrain {
 			s.drainQueuedDispatchIfPending(ctx, sessionID)
 		}
+		if restoredAfterPromptFailure {
+			s.recordSendNowFailedNotice(ctx, claim)
+		}
 	}()
 
-	restore := func() {
+	restore := func() bool {
 		if err := s.restoreSendNowClaimWithRetry(ctx, claim); err != nil {
 			if errors.Is(err, messagequeue.ErrSendNowClaimChanged) {
 				if releaseErr := s.releaseUnrecoverableSendNowClaim(ctx, claim); releaseErr != nil {
@@ -626,14 +630,16 @@ func (s *Service) executeSendNowClaimWithContext(
 				s.logger.Error("failed to restore send-now queue claim",
 					zap.String("session_id", sessionID), zap.Error(err))
 			}
-		} else {
-			// A restore is a delivery trigger: the readiness drain may already
-			// have run while this claim was held, so nothing else would pick
-			// these entries up. The deferred drain below runs after the
-			// dispatch marker clears.
-			s.markQueuedDispatchDrainPending(sessionID)
+			s.publishQueueStatusEventForIdentity(ctx, claim.Identity)
+			return false
 		}
+		// A restore is a delivery trigger: the readiness drain may already
+		// have run while this claim was held, so nothing else would pick
+		// these entries up. The deferred drain below runs after the
+		// dispatch marker clears.
+		s.markQueuedDispatchDrainPending(sessionID)
 		s.publishQueueStatusEventForIdentity(ctx, claim.Identity)
+		return true
 	}
 	if s.isSessionResetInProgress(sessionID) {
 		restore()
@@ -689,7 +695,7 @@ func (s *Service) executeSendNowClaimWithContext(
 		if deliveryAttempted && !accepted && s.revokeUndispatchedSendNow(ctx, claim, err) {
 			// A persistent failure waits for the next ready signal instead of spinning.
 			allowFollowupDrain = false
-			restore()
+			restoredAfterPromptFailure = restore()
 			return
 		}
 		if deliveryAttempted || accepted {
@@ -698,7 +704,7 @@ func (s *Service) executeSendNowClaimWithContext(
 		}
 		s.logger.Warn("send-now replacement prompt failed; restoring queue claim",
 			zap.String("session_id", sessionID), zap.Error(err))
-		restore()
+		restoredAfterPromptFailure = restore()
 		return
 	}
 	if err := s.acknowledgeSendNowClaimWithRetry(ctx, claim); err != nil {
