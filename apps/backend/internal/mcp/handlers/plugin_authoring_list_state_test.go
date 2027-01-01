@@ -50,14 +50,50 @@ func TestListHomeCardsReturnsPerCardStatusAndNeutralNext(t *testing.T) {
 	require.Equal(t, "needs_allow", byID["needs-allow"].State)
 	require.Equal(t, "Press Allow on Home to make the card live.", byID["needs-allow"].Next)
 	require.Equal(t, "waiting_for_window", byID["waiting"].State)
-	require.Equal(t, "Tell the user the card is saved and will appear on Home when Kandev is open.", byID["waiting"].Next)
+	require.Equal(t, pluginHomeCardWaitingNext, byID["waiting"].Next)
 	require.Equal(t, "not_on_home", byID["removed"].State)
 	require.Equal(t, "Use undo_home_card_kandev to restore the removed card.", byID["removed"].Next)
 	require.Equal(t, "not_on_home", byID["failed-old"].State)
 	require.Equal(t, "The card failed: "+failedReason+". The previous version is still on Home. Fix it and call check again.", byID["failed-old"].Next)
 	require.Equal(t, "The card failed: "+failedReason+". Fix it and call check again.", byID["failed-new"].Next)
 	require.Equal(t, "The user chose Not now. Tell them; do not try again unless they ask.", byID["declined"].Next)
-	require.Equal(t, "The card was not confirmed in time. It may be sent again with the same call.", byID["expired"].Next)
+	require.Equal(t, pluginHomeCardExpiredNext, byID["expired"].Next)
+}
+
+func TestListHomeCardsDetailIsScopedToRequestedID(t *testing.T) {
+	const noteID = "chat-notes-0123456789"
+	const boardID = "chat-board-012345678"
+	state := plugins.CardState{Cards: []plugins.CardView{{
+		ID: noteID, Title: "Notes", Revision: 4,
+		Card: &plugins.CardVersion{DraftID: noteID, DraftRevision: 2, Title: "Notes", Digest: "notes-digest"},
+	}}}
+	drafts := &fakeDraftService{listValue: plugins.DraftListResult{Drafts: []plugins.DraftSummary{{
+		ID: boardID, Title: "Board draft", Revision: 2,
+	}}}}
+	cards := &fakePluginCards{state: state}
+	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(t, authorHandlerAuthorizer(), drafts, cards)
+
+	response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPListPlugins, map[string]any{"id": boardID}))
+	require.NoError(t, err)
+	var result struct {
+		Drafts []plugins.DraftSummary `json:"drafts"`
+		Card   plugins.CardState      `json:"card"`
+		Cards  []pluginCardSummary    `json:"cards"`
+	}
+	require.NoError(t, json.Unmarshal(response.Payload, &result))
+	require.Len(t, result.Drafts, 1)
+	require.Equal(t, boardID, result.Drafts[0].ID)
+	require.Empty(t, result.Cards, "another card's live status must not appear in a detail response")
+	require.Nil(t, result.Card.Card)
+	require.Empty(t, result.Card.Cards)
+
+	response, err = dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPListPlugins, map[string]any{"id": noteID}))
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(response.Payload, &result))
+	require.Len(t, result.Cards, 1)
+	require.Equal(t, noteID, result.Cards[0].ID)
+	require.Equal(t, "live", result.Cards[0].State)
+	require.Equal(t, noteID, result.Card.Card.DraftID)
 }
 
 func TestWaitForHomeCardTimeoutExplainsSavedWindowState(t *testing.T) {
@@ -76,6 +112,6 @@ func TestWaitForHomeCardTimeoutExplainsSavedWindowState(t *testing.T) {
 			ID: id, Revision: target.DraftRevision, Digest: target.Digest,
 		}, waiting)
 		require.Equal(t, "waiting_for_window", state)
-		require.Equal(t, "Tell the user the card is saved and will appear on Home when Kandev is open.", next)
+		require.Equal(t, pluginHomeCardWaitingNext, next)
 	})
 }

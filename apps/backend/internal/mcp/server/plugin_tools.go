@@ -55,7 +55,7 @@ func (s *Server) registerPluginDraftTools() {
 			mcp.WithString(pluginTitleArg, mcp.Required(), mcp.Description("Short Home card title.")),
 			mcp.WithString(pluginRecipeArg, mcp.Required(), mcp.Description("Starter name: status, tasks, board, todo, notes, summary or standup.")),
 			mcp.WithString(pluginSourceArg, mcp.Description("Optional complete view.tsx source to use instead of the selected starter.")),
-			mcp.WithBoolean("draftOnly", mcp.Description("Optional; save a draft without checking or applying it.")),
+			mcp.WithBoolean("draftOnly", mcp.Description("Optional; save a private draft without checking or applying it. Don't publish unless the user later asks.")),
 		),
 		s.wrapSensitiveHandler("create_home_card_kandev", s.createPluginHandler()),
 	)
@@ -71,7 +71,7 @@ func (s *Server) registerPluginDraftTools() {
 			mcp.WithNumber(pluginBaseDraftArg, mcp.Required(), mcp.Description("Current Home card draft revision from create_home_card_kandev or list_home_cards_kandev.")),
 			mcp.WithString(pluginTitleArg, mcp.Required(), mcp.Description("Home card title shown on Home.")),
 			mcp.WithString(pluginSourceArg, mcp.Required(), mcp.Description("Complete view.tsx source for the Home card.")),
-			mcp.WithBoolean("draftOnly", mcp.Description("Optional; check and save the draft without applying it.")),
+			mcp.WithBoolean("draftOnly", mcp.Description("Optional; check and save privately without applying. Apply only if the user later asks to publish.")),
 		),
 		s.wrapSensitiveHandler("check_home_card_kandev", s.checkPluginHandler()),
 	)

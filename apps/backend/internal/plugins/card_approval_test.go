@@ -100,6 +100,56 @@ func TestCardApprovalDeclineKeepsLiveCard(t *testing.T) {
 	require.True(t, again.Pending.NeedsApproval)
 }
 
+func TestCardApprovalManualApplyCannotReplayAutoAppliedCandidate(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-a", "ws-1", false)
+	candidate := drafts.addTasks(author, "chat-board", 1, []byte("module-board"))
+	candidate.AutoApply = true
+	drafts.mu.Lock()
+	drafts.items[cardDraftKey{
+		author.UserID, author.Synthetic, author.WorkspaceID, candidate.ID, candidate.Revision, candidate.Digest,
+	}] = candidate
+	drafts.mu.Unlock()
+
+	queued, err := store.Apply(context.Background(), author, CardApplyRequest{
+		RequestID: "auto-apply", ID: candidate.ID, Draft: candidate.Revision, Digest: candidate.Digest, AutoApply: true,
+	})
+	require.NoError(t, err)
+	require.True(t, queued.Pending.NeedsApproval)
+	declined, err := store.Decline(author, queued.Pending.Operation)
+	require.NoError(t, err)
+	declinedRevision := declined.Leftovers[0].Revision
+
+	_, err = store.Apply(context.Background(), author, CardApplyRequest{
+		RequestID: "legacy-follow-up-apply", ID: candidate.ID, Draft: candidate.Revision,
+		Digest: candidate.Digest, BaseSelection: declinedRevision,
+	})
+	require.EqualError(t, err, "invalid draft request: The user chose Not now.")
+	afterRetry, err := store.State(author)
+	require.NoError(t, err)
+	require.Nil(t, afterRetry.Pending)
+	require.Equal(t, declinedRevision, afterRetry.Leftovers[0].Revision)
+	require.Equal(t, CardStatusDeclined, afterRetry.Leftovers[0].Last.Status)
+
+	// A fresh clean check after the user asks again creates a new revision and
+	// may queue a new approval request.
+	newCandidate := drafts.addTasks(author, candidate.ID, candidate.Revision+1, []byte("module-board-v2"))
+	newCandidate.AutoApply = true
+	drafts.mu.Lock()
+	drafts.items[cardDraftKey{
+		author.UserID, author.Synthetic, author.WorkspaceID, newCandidate.ID, newCandidate.Revision, newCandidate.Digest,
+	}] = newCandidate
+	drafts.mu.Unlock()
+	askedAgain, err := store.Apply(context.Background(), author, CardApplyRequest{
+		RequestID: "check-after-user-asked", ID: newCandidate.ID, Draft: newCandidate.Revision,
+		Digest: newCandidate.Digest, BaseSelection: declinedRevision, AutoApply: true,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, askedAgain.Pending)
+	require.True(t, askedAgain.Pending.NeedsApproval)
+}
+
 func TestCardApprovalIsPerCardAndWorkspace(t *testing.T) {
 	drafts := newFakeCardDrafts()
 	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))

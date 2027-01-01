@@ -10,56 +10,11 @@ func (r *cardRecord) topEntryIndex() int {
 		}
 	}
 	for i, entry := range r.entries {
-		if !entryLeftover(entry) && entry.Last != nil && entry.Last.Status == CardStatusRemoved {
+		if entry.Last != nil && entry.Last.Status == CardStatusRemoved {
 			return i
 		}
 	}
 	return -1
-}
-
-func prepareCardApplyEntry(record *cardRecord, req CardApplyRequest) (int, bool, error) {
-	idx := findCardApplyEntry(record, req)
-	if idx < 0 {
-		if req.BaseSelection != 0 {
-			return 0, false, cardBusy(record, "the card has changed; list and retry")
-		}
-		if countLiveOrWaiting(record.entries) >= cardMaxLive {
-			return 0, false, cardLimitError()
-		}
-		record.entries = append(record.entries, cardEntry{ID: req.ID})
-		return len(record.entries) - 1, false, nil
-	}
-	entry := record.entries[idx]
-	reuse, err := validateCardApplyEntry(record, req, entry)
-	if err != nil {
-		return 0, false, err
-	}
-	return idx, reuse, nil
-}
-
-func findCardApplyEntry(record *cardRecord, req CardApplyRequest) int {
-	idx := record.findEntryByID(req.ID)
-	if idx < 0 && req.BaseSelection != 0 && len(record.entries) == 1 {
-		only := record.entries[0]
-		if entryEmpty(only) && only.Revision == req.BaseSelection {
-			return 0
-		}
-	}
-	return idx
-}
-
-func validateCardApplyEntry(record *cardRecord, req CardApplyRequest, entry cardEntry) (bool, error) {
-	if entryEmpty(entry) {
-		if req.BaseSelection != 0 && req.BaseSelection != entry.Revision {
-			return false, cardBusyEntry(entry, "the card has changed; list and retry")
-		}
-	} else if entry.Revision != req.BaseSelection {
-		return false, cardBusyEntry(entry, "the card has changed; list and retry")
-	}
-	if entry.Current == nil && countLiveOrWaiting(record.entries) >= cardMaxLive {
-		return false, cardLimitError()
-	}
-	return entryEmpty(entry) && entry.ID != req.ID, nil
 }
 
 func (r *cardRecord) rollbackTarget(req CardRollbackRequest) (int, cardEntry, error) {

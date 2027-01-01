@@ -428,13 +428,19 @@ func TestCardJournalFirstCardUndoKeepsRevisionInEmptyEntry(t *testing.T) {
 	require.NoError(t, json.Unmarshal(data, &journal))
 	require.Len(t, journal.Cards, 1)
 	entry := journal.Cards[0]
-	require.Equal(t, "", entry.ID)
+	require.Equal(t, candidate.ID, entry.ID, "the empty removed entry must retain the card id for stale-apply fencing")
 	require.Nil(t, entry.Current)
 	require.Nil(t, entry.Previous)
 	require.Nil(t, entry.Pending)
 	require.Equal(t, uint64(2), entry.Revision)
 	require.Equal(t, CardStatusRemoved, entry.Last.Status)
 	require.False(t, entry.CanUndo)
+	stale, err := store.Apply(context.Background(), author, CardApplyRequest{
+		RequestID: "stale-auto-apply", ID: candidate.ID, Draft: candidate.Revision,
+		Digest: candidate.Digest, BaseSelection: 0, AutoApply: true,
+	})
+	require.ErrorIs(t, err, ErrDraftConflict, "a removed card must not be treated as a new card")
+	require.Nil(t, stale.Pending)
 	reloadedStore := NewCardStore(dir, drafts, soloResult(true, false), nil)
 	reloaded, err := reloadedStore.State(author)
 	require.NoError(t, err)

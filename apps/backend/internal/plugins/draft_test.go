@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/kandev/kandev/internal/plugins/tscompiler"
 )
 
 type fakeDraftChecker struct {
@@ -210,6 +212,7 @@ func TestDraftReplayCheckAfterReopen(t *testing.T) {
 	checked := mustDraftCheck(t, store, author, "check-1", created.ID, 1, "Renamed", source)
 	require.Equal(t, created.ID, checked.ID)
 	require.Equal(t, int64(2), checked.Revision)
+	require.Equal(t, uint64(0), checked.BaseSelection)
 	require.True(t, checked.OK)
 	require.Equal(t, testDigest([]byte("module:"+source)), checked.Digest)
 	require.Empty(t, checked.Diagnostics)
@@ -225,7 +228,7 @@ func TestDraftReplayCheckAfterReopen(t *testing.T) {
 
 	reopened := NewDraftStore(dir, &fakeDraftChecker{})
 	replayedRaw, err := reopened.CheckDraft(context.Background(), author, DraftCheckRequest{
-		RequestID: "check-1", ID: created.ID, BaseDraft: 1, Title: "Renamed", Source: source,
+		RequestID: "check-1", ID: created.ID, BaseDraft: 1, Title: "Renamed", Source: source, BaseSelection: 0,
 	})
 	require.NoError(t, err)
 	require.Equal(t, checked, replayedRaw.(DraftCheckResult))
@@ -241,9 +244,44 @@ func TestDraftReplayCheckAfterReopen(t *testing.T) {
 	require.Len(t, revisionFiles, 2, "replay must not create another revision")
 
 	_, err = reopened.CheckDraft(context.Background(), author, DraftCheckRequest{
-		RequestID: "check-1", ID: created.ID, BaseDraft: 1, Title: "Renamed", Source: source + "\n// changed",
+		RequestID: "check-1", ID: created.ID, BaseDraft: 1, Title: "Renamed", Source: source + "\n// changed", BaseSelection: 0,
 	})
 	require.ErrorIs(t, err, ErrDraftConflict)
+	replayedRaw, err = reopened.CheckDraft(context.Background(), author, DraftCheckRequest{
+		RequestID: "check-1", ID: created.ID, BaseDraft: 1, Title: "Renamed", Source: source, BaseSelection: 9,
+	})
+	require.NoError(t, err, "the card revision is read by the server, so a repeated call may see a newer one")
+	require.Equal(t, checked, replayedRaw.(DraftCheckResult), "a repeated call keeps the revision it first saw")
+}
+
+func TestDraftCandidateRecordsWhetherCheckWasDraftOnly(t *testing.T) {
+	checker := &fakeDraftChecker{fn: func(_ context.Context, _, _ string, source []byte) (CheckResult, error) {
+		module := []byte("module:" + string(source))
+		return CheckResult{
+			OK: true, Module: module, Digest: testDigest(module),
+			CompilerVersion: tscompiler.Version, RecipeVersion: cardRecipeVersion,
+		}, nil
+	}}
+	store := NewDraftStore(t.TempDir(), checker)
+	author := testDraftAuthor("user-a", false, "ws-1")
+	created := mustDraftCreate(t, store, author, "create-1", "My agent")
+
+	autoChecked := mustDraftCheck(t, store, author, "check-auto", created.ID, 1, "Auto card", "auto-source")
+	autoCandidate, err := store.Candidate(author, created.ID, autoChecked.Revision, autoChecked.Digest)
+	require.NoError(t, err)
+	require.True(t, autoCandidate.AutoApply)
+	require.False(t, autoCandidate.DraftOnly)
+
+	manualCreated := mustDraftCreate(t, store, author, "create-2", "Manual card")
+	manualRaw, err := store.CheckDraft(context.Background(), author, DraftCheckRequest{
+		RequestID: "check-manual", ID: manualCreated.ID, BaseDraft: 1, Title: "Manual card", Source: "manual-source", DraftOnly: true,
+	})
+	require.NoError(t, err)
+	manualChecked := manualRaw.(DraftCheckResult)
+	manualCandidate, err := store.Candidate(author, manualCreated.ID, manualChecked.Revision, manualChecked.Digest)
+	require.NoError(t, err)
+	require.False(t, manualCandidate.AutoApply)
+	require.True(t, manualCandidate.DraftOnly)
 }
 
 func TestDraftReplayStaleEditAndFailedCheck(t *testing.T) {

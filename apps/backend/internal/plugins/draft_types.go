@@ -17,12 +17,13 @@ type DraftCreateRequest struct {
 
 // DraftCheckRequest saves source over baseDraft and checks it.
 type DraftCheckRequest struct {
-	RequestID string
-	ID        string
-	BaseDraft int64
-	Title     string
-	Source    string
-	DraftOnly bool
+	RequestID     string
+	ID            string
+	BaseDraft     int64
+	BaseSelection uint64
+	Title         string
+	Source        string
+	DraftOnly     bool
 }
 
 // DraftListRequest lists the author's drafts, or one with its source.
