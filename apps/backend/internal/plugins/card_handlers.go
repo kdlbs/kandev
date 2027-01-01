@@ -48,6 +48,14 @@ type cardSendHTTPRequest struct {
 	Text        string `json:"text"`
 }
 
+type cardRuntimeErrorHTTPRequest struct {
+	WorkspaceID string `json:"workspaceId"`
+	ID          string `json:"id"`
+	Digest      string `json:"digest"`
+	Name        string `json:"name"`
+	Message     string `json:"message"`
+}
+
 // SetChatCards wires the card routes. localAllowed reports whether the
 // sign-in-off identity may see cards, which needs a loopback-only server.
 func (s *Service) SetChatCards(cards *CardStore, localAllowed bool) {
@@ -80,6 +88,7 @@ func registerChatCardRoutes(api *gin.RouterGroup, ctrl *Controller) {
 	group.POST("/data", ctrl.cardData)
 	group.POST("/refresh", ctrl.cardRefresh)
 	group.POST("/send", ctrl.cardSend)
+	group.POST("/runtime-error", ctrl.cardRuntimeError)
 }
 
 // cardViewer writes the refusal itself and returns false.
@@ -393,6 +402,25 @@ func (c *Controller) cardSend(ctx *gin.Context) {
 		ID: request.ID, Digest: request.Digest, Text: request.Text,
 	})
 	cardReply(ctx, result, err)
+}
+
+func (c *Controller) cardRuntimeError(ctx *gin.Context) {
+	var request cardRuntimeErrorHTTPRequest
+	if ctx.ContentType() != uiJSONContentType {
+		ctx.AbortWithStatus(http.StatusUnsupportedMediaType)
+		return
+	}
+	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, cardRuntimeErrorBodyLimit)
+	if ctx.ShouldBindJSON(&request) != nil {
+		ctx.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	viewer, _, ok := c.cardMutationViewer(ctx, request.WorkspaceID)
+	if !ok {
+		return
+	}
+	recorded, err := c.svc.cards.RecordRuntimeError(viewer, request.ID, request.Digest, request.Name, request.Message)
+	cardReply(ctx, gin.H{"recorded": recorded}, err)
 }
 
 func cardVersionDigest(version *CardVersion) string {

@@ -154,6 +154,7 @@ type cardEntry struct {
 	DataUndo       *cardDataUndo              `json:"dataUndo,omitempty"`
 	LastChatChange string                     `json:"lastChatChange,omitempty"`
 	DataReceipts   map[string]cardDataReceipt `json:"dataReceipts,omitempty"`
+	RuntimeErrors  []CardRuntimeError         `json:"runtimeErrors,omitempty"`
 }
 
 // cardRecord is the working view of the author's single card. The JSON tags
@@ -173,6 +174,7 @@ type cardRecord struct {
 	DataUndo       *cardDataUndo              `json:"dataUndo,omitempty"`
 	LastChatChange string                     `json:"lastChatChange,omitempty"`
 	DataReceipts   map[string]cardDataReceipt `json:"dataReceipts,omitempty"`
+	RuntimeErrors  []CardRuntimeError         `json:"-"`
 	Receipts       []cardReceipt              `json:"receipts,omitempty"`
 	// Approvals outlives Undo, so returning to a card does not ask again.
 	Approvals []cardApproval `json:"approvals,omitempty"`
@@ -279,7 +281,8 @@ func entryFromRecord(r *cardRecord) cardEntry {
 		Session: r.session, Changed: r.changed,
 		Page: r.Page, PageUndo: copyPageUndo(r.PageUndo), Saved: cloneCardSaved(r.Saved),
 		SavedRevisions: cloneSavedRevisions(r.SavedRevisions), DataUndo: cloneCardDataUndo(r.DataUndo), LastChatChange: r.LastChatChange,
-		DataReceipts: cloneCardDataReceipts(r.DataReceipts),
+		DataReceipts:  cloneCardDataReceipts(r.DataReceipts),
+		RuntimeErrors: cloneCardRuntimeErrors(r.RuntimeErrors),
 	}
 }
 
@@ -311,6 +314,7 @@ func (r *cardRecord) selectEntry(i int) {
 	r.DataUndo = cloneCardDataUndo(entry.DataUndo)
 	r.LastChatChange = entry.LastChatChange
 	r.DataReceipts = cloneCardDataReceipts(entry.DataReceipts)
+	r.RuntimeErrors = cloneCardRuntimeErrors(entry.RuntimeErrors)
 	r.session, r.changed, r.hasEntry = entry.Session, entry.Changed, true
 }
 
@@ -318,6 +322,9 @@ func (r *cardRecord) flushSelected() {
 	if r.selected >= 0 && r.selected < len(r.entries) {
 		if r.Current == nil && r.Previous == nil && r.Pending == nil {
 			r.Page, r.PageUndo = false, nil
+		}
+		if r.Current == nil {
+			r.RuntimeErrors = nil
 		}
 		r.entries[r.selected] = entryFromRecord(r)
 	}

@@ -39,6 +39,7 @@ type CardStore struct {
 	sendDeps          CardSendDeps
 	sendInFlight      map[string]struct{}
 	lastSentAt        map[string]time.Time
+	runtimeErrorTimes map[string][]time.Time
 }
 
 type cardDrafts interface {
@@ -98,6 +99,8 @@ type CardView struct {
 	Saved          map[string]json.RawMessage `json:"saved,omitempty"`
 	SavedRevisions map[string]uint64          `json:"savedRevisions,omitempty"`
 	Refresh        *CardRefreshView           `json:"refresh,omitempty"`
+	// RuntimeErrors are sanitized browser errors for the current live digest, shown only to the agent list(id).
+	RuntimeErrors []CardRuntimeError `json:"-"`
 }
 
 // CardRefreshView is the safe browser view of a saved-data schedule.
@@ -237,6 +240,13 @@ func (r *cardRecord) entryView(entry cardEntry) CardView {
 	}
 	if schedule, ok := r.refreshes[view.ID]; ok {
 		view.Refresh = cardRefreshView(schedule)
+	}
+	if entry.Current != nil && len(entry.RuntimeErrors) > 0 {
+		for _, runtimeErr := range entry.RuntimeErrors {
+			if runtimeErr.Digest == entry.Current.Digest {
+				view.RuntimeErrors = append(view.RuntimeErrors, runtimeErr)
+			}
+		}
 	}
 	if p := entry.Pending; p != nil {
 		pending := &CardPendingState{
@@ -522,6 +532,7 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 		record.entries[idx].DataUndo = nil
 		record.entries[idx].DataReceipts = nil
 		record.entries[idx].LastChatChange = ""
+		record.entries[idx].RuntimeErrors = nil
 	}
 	record.selectEntry(idx)
 	target := CardVersion{
@@ -793,6 +804,7 @@ func (s *CardStore) Remove(author Author, req CardRemoveRequest) (CardState, err
 	}
 	record.Current, record.Pending = nil, nil
 	record.DataUndo = nil
+	record.RuntimeErrors = nil
 	record.Revision++
 	record.Last = &CardOutcome{
 		Operation: uuid.NewString(), Kind: CardKindRemove, Status: CardStatusRemoved,

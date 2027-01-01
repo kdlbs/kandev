@@ -597,7 +597,7 @@ func TestPluginCardSummariesIncludePageAndAddress(t *testing.T) {
 		{ID: "chat-a", Title: "A", Page: true},
 		{ID: "chat-b", Title: "B"},
 	}
-	summaries := pluginCardSummaries(cards, "")
+	summaries := pluginCardSummaries(cards, "", false)
 	require.True(t, summaries[0].Page)
 	require.Equal(t, "/pages/chat-a", summaries[0].Address)
 	require.False(t, summaries[1].Page)

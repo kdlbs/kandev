@@ -4,6 +4,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 
 type ChatCardErrorBoundaryProps = {
   resetKey: string;
+  onError?: (error: Error, info: ErrorInfo) => void;
   fallback: (reset: () => void) => ReactNode;
   children: ReactNode;
 };
@@ -31,6 +32,7 @@ export class ChatCardErrorBoundary extends Component<
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error("[plugins] chat card body failed", error, info.componentStack);
+    this.props.onError?.(error, info);
   }
 
   reset = (): void => {

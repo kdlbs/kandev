@@ -7,6 +7,7 @@ import { Button } from "@kandev/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { cn } from "@kandev/ui/utils";
 import type { ChatCardSnapshot } from "@/lib/plugins/chat-card";
+import { reportCardRuntimeError } from "@/lib/plugins/chat-card-api";
 import { CardUserGestureBoundary } from "@/lib/plugins/card-user-gesture";
 import { PluginActionSurfaceProvider } from "./plugin-action-surface";
 import { ChatCardErrorBoundary } from "./chat-card-error-boundary";
@@ -151,6 +152,19 @@ export function PanelBody({
         <div className="min-w-0 [&_[data-slot='surface-action']]:px-0">
           <ChatCardErrorBoundary
             resetKey={snapshot.card?.digest ?? "card"}
+            onError={(error) => {
+              const workspaceId = snapshot.workspaceId;
+              const id = snapshot.id;
+              const digest = snapshot.card?.digest;
+              if (!workspaceId || !id || !digest) return;
+              void reportCardRuntimeError({
+                workspaceId,
+                id,
+                digest,
+                name: error.name,
+                message: error.message,
+              });
+            }}
             fallback={(reset) => (
               <FailedText
                 onRetry={() => {

@@ -196,6 +196,45 @@ function parseCardDataConflict(
   });
 }
 
+export type CardRuntimeErrorReport = {
+  workspaceId: string;
+  id: string;
+  digest: string;
+  name?: string;
+  message: string;
+};
+
+function sanitizeRuntimeErrorText(raw: string, maxChars: number): string {
+  const firstLine = raw.split(/\r?\n/, 1)[0] ?? "";
+  let cleaned = "";
+  for (let i = 0; i < firstLine.length; i += 1) {
+    const code = firstLine.charCodeAt(i);
+    if (code === 9) {
+      cleaned += " ";
+    } else if (code >= 0x20 && code !== 0x7f) {
+      cleaned += firstLine[i];
+    }
+  }
+  return cleaned.replace(/\s+/g, " ").trim().slice(0, maxChars).trim();
+}
+
+export async function reportCardRuntimeError(input: CardRuntimeErrorReport): Promise<void> {
+  const message = sanitizeRuntimeErrorText(input.message, 240);
+  if (!input.workspaceId || !input.id || !input.digest || !message) return;
+  const name = input.name ? sanitizeRuntimeErrorText(input.name, 64) : "";
+  try {
+    await postCardValue<{ recorded: boolean }>("runtime-error", {
+      workspaceId: input.workspaceId,
+      id: input.id,
+      digest: input.digest,
+      name,
+      message,
+    });
+  } catch {
+    // Reporting is best-effort and must never interfere with the card error fallback.
+  }
+}
+
 export async function postCardData(request: CardDataWriteRequest): Promise<CardDataWriteResult> {
   const {
     workspaceId,

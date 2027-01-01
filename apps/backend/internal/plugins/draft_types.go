@@ -15,7 +15,13 @@ type DraftCreateRequest struct {
 	DraftOnly bool
 }
 
-// DraftCheckRequest saves source over baseDraft and checks it.
+// DraftEdit is one exact unique replacement applied to the current draft source.
+type DraftEdit struct {
+	Old string `json:"old"`
+	New string `json:"new"`
+}
+
+// DraftCheckRequest saves source (or targeted edits) over baseDraft and checks it.
 type DraftCheckRequest struct {
 	RequestID     string
 	ID            string
@@ -23,6 +29,7 @@ type DraftCheckRequest struct {
 	BaseSelection uint64
 	Title         string
 	Source        string
+	Edits         []DraftEdit
 	DraftOnly     bool
 }
 
