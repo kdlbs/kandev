@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -84,14 +85,16 @@ func TestSSHWindowsScriptRunnerJobObject(t *testing.T) {
 			}
 			invocation, err := newWindowsScriptRunnerInvocation(script, "powershell", tc.limit)
 			require.NoError(t, err)
+			var commandResults []string
 			run := func(ctx context.Context, command string) (string, error) {
 				cmd := exec.CommandContext(ctx, "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
 					"-ExecutionPolicy", "Bypass", "-EncodedCommand", encodePowerShellCommand(command))
 				output, err := cmd.CombinedOutput()
+				commandResults = append(commandResults, fmt.Sprintf("call %d: error=%v output=%s", len(commandResults)+1, err, strings.TrimSpace(string(output))))
 				return string(output), err
 			}
 			result, err := runScriptWithConfirmation(context.Background(), invocation, run)
-			require.NoError(t, err)
+			require.NoError(t, err, "runner and confirmation commands:\n%s", strings.Join(commandResults, "\n"))
 			pidData, readErr := os.ReadFile(pidPath)
 			require.NoError(t, readErr)
 			pid, parseErr := strconv.Atoi(strings.TrimSpace(string(pidData)))
