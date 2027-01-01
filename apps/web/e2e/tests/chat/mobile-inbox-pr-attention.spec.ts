@@ -120,7 +120,9 @@ test("loads and restores a later Snoozed PR page on phone", async ({
   expect((await loadMore.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await loadMore.tap();
 
-  const laterRow = rows.filter({ hasText: fixture.targetTitle });
+  const laterRow = rows.filter({
+    has: testPage.getByText(fixture.targetTitle, { exact: true }),
+  });
   await expect(laterRow).toBeVisible({ timeout: 30_000 });
   await expect(rows).toHaveCount(51);
   await laterRow.getByTestId("inbox-restore").tap();

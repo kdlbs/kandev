@@ -212,7 +212,9 @@ test("loads and restores a hidden PR task beyond the first page", async ({
   await expect(loadMore).toBeVisible();
   await loadMore.click();
 
-  const laterRow = rows.filter({ hasText: fixture.targetTitle });
+  const laterRow = rows.filter({
+    has: testPage.getByText(fixture.targetTitle, { exact: true }),
+  });
   await expect(laterRow).toBeVisible({ timeout: 30_000 });
   await expect(rows).toHaveCount(51);
   await laterRow.getByTestId("inbox-restore").click();

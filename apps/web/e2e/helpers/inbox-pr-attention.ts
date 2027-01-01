@@ -230,15 +230,15 @@ export async function refreshAndWaitForInboxPRAttention(
   ready: (page: PRAttentionPage) => boolean,
   message: string,
 ) {
-  const refresh = await api.rawRequest(
-    "POST",
-    `/api/v1/github/inbox-attention/refresh?workspace_id=${workspaceId}`,
-  );
-  if (!refresh.ok) throw new Error(`PR attention refresh failed: ${refresh.status}`);
   let lastPage: PRAttentionPage | undefined;
   try {
     return await pollUntil(
       async () => {
+        const refresh = await api.rawRequest(
+          "POST",
+          `/api/v1/github/inbox-attention/refresh?workspace_id=${workspaceId}`,
+        );
+        if (!refresh.ok) throw new Error(`PR attention refresh failed: ${refresh.status}`);
         lastPage = await readInboxPRAttention(api, workspaceId);
         return lastPage;
       },
