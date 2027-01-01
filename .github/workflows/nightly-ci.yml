@@ -1,0 +1,67 @@
+name: Nightly CI
+
+# Runs the full suites on main once a day. Push runs on main are cancelled by the
+# next merge, so this is the run that always finishes.
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-ci-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+  packages: read
+  pull-requests: read
+
+jobs:
+  backend:
+    name: Backend full suite
+    uses: ./.github/workflows/backend-tests.yml
+    with:
+      full_suite: true
+
+  frontend:
+    name: Frontend full suite
+    uses: ./.github/workflows/frontend-tests.yml
+    with:
+      full_suite: true
+
+  e2e:
+    name: E2E full suite
+    uses: ./.github/workflows/e2e-tests.yml
+    with:
+      full_suite: true
+
+  sso:
+    name: SSO full suite
+    uses: ./.github/workflows/sso-account-lifecycle-validation.yml
+    with:
+      full_suite: true
+
+  report:
+    name: Report result
+    needs: [backend, frontend, e2e, sso]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+
+      - name: Open or update the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          # Notified on every failure.
+          NIGHTLY_MENTION: carlosflorencio
+        run: python3 .github/scripts/nightly-report.py
