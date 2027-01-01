@@ -123,6 +123,12 @@ declare function useSaved<T>(
   initial: T,
 ): [T, (next: T | ((previous: T) => T)) => void, SaveState];
 
+/** Calls callback on an interval (minimum 1000 ms). Pass null to pause. Stops on unmount. */
+declare function useInterval(callback: () => void, delayMs: number | null): void;
+
+/** Returns Date.now(), refreshed at intervalMs (default 60000, minimum 1000). Pauses when hidden and stops on unmount. */
+declare function useNow(intervalMs?: number): number;
+
 type TaskAction<I> = {
   run: (input: I) => Promise<boolean>;
   readonly pending: boolean;
@@ -154,7 +160,7 @@ declare function Input(props: {
   label: string;
   value: string;
   onValueChange: (value: string) => void;
-  type?: "text" | "number";
+  type?: "text" | "number" | "date";
   placeholder?: string;
   disabled?: boolean;
 }): React.ReactElement;

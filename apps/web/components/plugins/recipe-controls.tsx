@@ -94,7 +94,7 @@ export type InputProps = {
   label: string;
   value: string;
   onValueChange: (value: string) => void;
-  type?: "text" | "number";
+  type?: "text" | "number" | "date";
   placeholder?: string;
   disabled?: boolean;
 };

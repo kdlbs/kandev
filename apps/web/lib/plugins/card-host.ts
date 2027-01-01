@@ -53,6 +53,8 @@ export type CardV1Api = {
     key: string,
     initial: T,
   ): [T, (next: T | ((previous: T) => T)) => void, CardSavedState];
+  useInterval(callback: () => void, delayMs: number | null): void;
+  useNow(intervalMs?: number): number;
   useWorkflows(): {
     readonly loading: boolean;
     readonly error: string;
@@ -439,6 +441,92 @@ function chooseStep(steps: readonly WorkflowStep[], requestedName?: string): Wor
   return start;
 }
 
+const MIN_TIMER_INTERVAL_MS = 1_000;
+const DEFAULT_NOW_INTERVAL_MS = 60_000;
+
+function clampTimerIntervalMs(intervalMs: number | undefined, fallbackMs: number): number {
+  if (intervalMs === undefined || !Number.isFinite(intervalMs)) {
+    return Math.max(MIN_TIMER_INTERVAL_MS, Math.floor(fallbackMs));
+  }
+  return Math.max(MIN_TIMER_INTERVAL_MS, Math.floor(intervalMs));
+}
+
+function useCardInterval(
+  context: CardHostContext,
+  callback: () => void,
+  delayMs: number | null,
+): void {
+  const callbackRef = useRef(callback);
+  callbackRef.current = callback;
+  const clampedDelay =
+    delayMs === null || !Number.isFinite(delayMs)
+      ? null
+      : clampTimerIntervalMs(delayMs, MIN_TIMER_INTERVAL_MS);
+
+  useEffect(() => {
+    if (clampedDelay === null || !context.isLive()) {
+      return;
+    }
+    const id = window.setInterval(() => {
+      if (!context.isLive()) return;
+      callbackRef.current();
+    }, clampedDelay);
+    return () => {
+      window.clearInterval(id);
+    };
+  }, [clampedDelay, context]);
+}
+
+function useCardNow(context: CardHostContext, intervalMs?: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  const clampedInterval = clampTimerIntervalMs(intervalMs, DEFAULT_NOW_INTERVAL_MS);
+
+  useEffect(() => {
+    if (!context.isLive()) {
+      return;
+    }
+    let timerId: number | null = null;
+
+    const stop = () => {
+      if (timerId !== null) {
+        window.clearInterval(timerId);
+        timerId = null;
+      }
+    };
+
+    const start = () => {
+      if (timerId !== null || document.visibilityState === "hidden" || !context.isLive()) {
+        return;
+      }
+      timerId = window.setInterval(() => {
+        if (!context.isLive() || document.visibilityState === "hidden") {
+          stop();
+          return;
+        }
+        setNow(Date.now());
+      }, clampedInterval);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        stop();
+      } else if (context.isLive()) {
+        setNow(Date.now());
+        start();
+      }
+    };
+
+    start();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [clampedInterval, context]);
+
+  return now;
+}
+
 export function buildCardV1(
   context: CardHostContext,
   store: StoreApi<AppState>,
@@ -502,6 +590,8 @@ export function buildCardV1(
 
   return {
     useSaved: (key, initial) => useSaved(context, key, initial),
+    useInterval: (callback, delayMs) => useCardInterval(context, callback, delayMs),
+    useNow: (intervalMs) => useCardNow(context, intervalMs),
     useWorkflows: () => useWorkflows(context),
     useCreateTask,
     useMoveTask,
