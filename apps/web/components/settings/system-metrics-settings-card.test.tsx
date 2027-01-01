@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SystemMetricsGlobalSettings } from "@/lib/types/system";
+import { revealSettingsTarget } from "@/lib/settings-discovery/target";
 import { SettingsSaveProvider } from "./settings-save-provider";
 import { SystemMetricsSettingsCard } from "./system-metrics-settings-card";
 
@@ -312,5 +313,15 @@ describe("SystemMetricsSettingsCard", () => {
     expect(screen.getByRole("checkbox", { name: PERCENTAGE }).getAttribute(DIRTY_ATTRIBUTE)).toBe(
       "true",
     );
+  });
+
+  it("focuses the collection switch when the settings link reveals the card", async () => {
+    const { container } = renderCard();
+    const collect = document.getElementById("collect-execution-metrics") as HTMLButtonElement;
+    await waitFor(() => expect(collect.disabled).toBe(false));
+
+    revealSettingsTarget(container);
+
+    expect(document.activeElement).toBe(collect);
   });
 });
