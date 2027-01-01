@@ -262,11 +262,9 @@ test("focus timer and date input work on desktop and phone", async ({
 }: {
   browser: Browser;
   backend: BackendContext;
-}) => {
+}, testInfo) => {
   test.setTimeout(180_000);
-  const outDir =
-    process.env.CARD_TIME_SCREENSHOT_DIR ||
-    "/root/.cache/kdev-control/runs/workbench/card-time-6215/screenshots";
+  const outDir = process.env.CARD_TIME_SCREENSHOT_DIR || testInfo.outputPath("screenshots");
   fs.mkdirSync(outDir, { recursive: true });
 
   await backend.restart({
