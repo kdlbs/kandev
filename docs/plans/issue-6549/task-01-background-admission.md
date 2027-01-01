@@ -34,6 +34,9 @@ workspace executions.
 - Regression tests for each.
 - The subscription-check fixture change required to keep its queued wake
   observable during the assertion (test-only CI fix).
+- Mobile subscriptions E2E test fixes surfaced by Full CI: split retry-state
+  assertions from the row-removal journey and wait for each subscriptions GET
+  before measuring the responsive watch chip.
 
 ## Out of scope
 
@@ -79,6 +82,8 @@ workspace executions.
     "apps/backend/internal/orchestrator/workflow_auto_start_permission_test.go",
     "apps/backend/internal/orchestrator/workflow_callbacks_busy_consumer_test.go",
     "apps/backend/internal/orchestrator/agent_subscriptions_change_request_test.go",
+    "apps/web/e2e/tests/chat/mobile-subscriptions-panel.spec.ts",
+    "apps/web/e2e/tests/chat/subscriptions-panel-helpers.ts",
     "docs/public/team-access.md",
     ".changelog/pr-6564.json"
   ],
@@ -133,6 +138,8 @@ failure is widening access, so keep the denied cases in each test.
 (cd apps/backend && go test -trimpath -p 3 -count=1 -run '^(TestAutoStart|TestPassthrough|TestLaunchSession|TestPeerMessage|TestTaskPromptChecker)' ./internal/orchestrator ./internal/backendapp)
 (cd apps/backend && go test -trimpath -p 3 -count=1 -run '^TestAgentSubscriptionGitHubChecksFinished$' ./internal/orchestrator)
 (cd apps/backend && go test -trimpath -p 3 -count=1 -run '^(TestSharedGitReadsDoNotRequireExecAdmission|TestSharedGitHistoryReadsRetainedExecutions|TestSharedGitHistoryDoesNotRecoverForViewerWithoutRetainedExecution|TestSharedGitHistoryRecoveryUsesCallerSessionExec|TestSharedGitHistoryDoesNotBorrowConcurrentRecoveryAdmission|TestSharedGitHistorySurfacesRecoveryInfrastructureErrors|TestWsGitCommits_SingleflightDedupesConcurrentRequests|TestWsCumulativeDiff_SingleflightDedupesConcurrentRequests)$' ./internal/agent/handlers)
+scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome e2e/tests/chat/mobile-subscriptions-panel.spec.ts -- --retries=0
+scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome e2e/tests/chat/mobile-subscriptions-panel.spec.ts -- --grep 'phone subscriptions panel removes a populated row into history|phone subscriptions panel shows retry and recovered delivery states|watch summary contains long translated content at responsive boundaries' --repeat-each=3 --retries=0
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -161,6 +168,8 @@ CI owns the full backend suite and lint.
 - `apps/backend/internal/orchestrator/workflow_auto_start_permission_test.go`
 - `apps/backend/internal/orchestrator/workflow_callbacks_busy_consumer_test.go`
 - `apps/backend/internal/orchestrator/agent_subscriptions_change_request_test.go` (delivery CI fixture fixup)
+- `apps/web/e2e/tests/chat/mobile-subscriptions-panel.spec.ts` (delivery CI test fix)
+- `apps/web/e2e/tests/chat/subscriptions-panel-helpers.ts` (delivery CI test fix)
 
 ## Dependencies
 
@@ -515,6 +524,77 @@ None.
     },
     "verdict": "pass",
     "resolution": "Reran the existing access cases and test-only subscription fixture stabilization on the retained-history candidate."
+  },
+  {
+    "id": "background-actor",
+    "attempt": 8,
+    "revision": "43a6933c0de1fae30040e9344eb810f601909ed4+dirty (mobile E2E CI fixup)",
+    "digest": "19471de040ac7159723f5ab42e61b7ba7d75b5bda1d8eb746763e60f6dedfe15",
+    "observed": "The recorded-actor, session-actor precedence, and denied workflow auto-start checks passed. The denied prompt remained unsent and its queued handoff stayed available.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-background-history.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-orchestrator.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-background-history.log": "87f0f79b2f7cac5d4c7fc56b8d44ad5989577822666494f112d292139c4cbcdf",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-orchestrator.log": "99c7c17f17e1044cd2384107fdaf31874aec47e85f0ad2f15e9112241d8ea5c0"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed session-actor and denied-prompt evidence after adding the mobile E2E test inputs."
+  },
+  {
+    "id": "history-read",
+    "attempt": 9,
+    "revision": "43a6933c0de1fae30040e9344eb810f601909ed4+dirty (mobile E2E CI fixup)",
+    "digest": "19471de040ac7159723f5ab42e61b7ba7d75b5bda1d8eb746763e60f6dedfe15",
+    "observed": "Live and retained history passed for viewer and exec-capable callers. A viewer without a registered execution received ready false without starting recovery; exec recovery remained caller-scoped, concurrent admission was isolated, and infrastructure failures surfaced.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-background-history.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-task-lifecycle.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-history-handlers.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-background-history.log": "87f0f79b2f7cac5d4c7fc56b8d44ad5989577822666494f112d292139c4cbcdf",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-task-lifecycle.log": "6dd6a9e2fb103f968298464c7844be3dfaa4377f389bb3e79322329fb372773b",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-history-handlers.log": "f6dbe396dee0c3611e742226bf1014325040ae75b87ca1fbb3bd35b775480e97"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed retained-history, no-recovery denial, and caller-scoped recovery evidence under the current input digest."
+  },
+  {
+    "id": "identity-unchanged",
+    "attempt": 7,
+    "revision": "43a6933c0de1fae30040e9344eb810f601909ed4+dirty (mobile E2E CI fixup)",
+    "digest": "19471de040ac7159723f5ab42e61b7ba7d75b5bda1d8eb746763e60f6dedfe15",
+    "observed": "Org-secret revocation, deletion, transfer, synthetic identity and subscription-fixture checks passed. The affected mobile spec passed 7 tests with retries disabled, and the three repaired journeys passed 9 executions across three repeats. Prettier, ESLint, the E2E sleep lint, documentation validators, and diff check passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-background-history.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-task-lifecycle.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-subscription-fixture.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/full-spec.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/repeated-focus.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/prettier.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/eslint.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/e2e-sleep-lint.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/docs-validate.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/spec-lint.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/diff-check.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-background-history.log": "87f0f79b2f7cac5d4c7fc56b8d44ad5989577822666494f112d292139c4cbcdf",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-task-lifecycle.log": "6dd6a9e2fb103f968298464c7844be3dfaa4377f389bb3e79322329fb372773b",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-subscription-fixture.log": "f06eb13a36e43375bdc10148868129a326e6bf461494ed7dd2d32bb8e12e3ab8",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/full-spec.log": "22724a4b708cf39c48a881ec3944b3876f1457f47d312c6f4120a77e971edb2c",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/repeated-focus.log": "bf8b6a640fee66b3e33201fd5811826f804a096c907b931353752ce070be92ec",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/eslint.log": "be870db9c534cf44c23c2f2d3dd8b28df7ea9734ae6eac396f6f38f457dc641c",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/e2e-sleep-lint.log": "d530c9bd1d0c7d5e4c5f87777a1cb88698146d3a94222bd89035f79437a45f54",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/docs-validate.log": "8e8065613d4d441df9cfed41db70a572489c907a14a0e3073f0c5fbc9a5732cf",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/diff-check.log": "aa5c1d33efafdf1ece15f053fffb5318d8d242f1463cf157be6bc1ef13dae3c9"
+    },
+    "verdict": "pass",
+    "resolution": "Kept existing permission behavior intact while separating the timeout-prone mobile journey and waiting for subscriptions hydration before responsive assertions."
   }
 ]
 ```

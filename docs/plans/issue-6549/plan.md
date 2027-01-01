@@ -46,6 +46,8 @@ and `org`, while the same calls as an admin passed.
 - Commits and cumulative diff from a live or retained workspace execution.
 - A test-only CI fix that keeps the subscription-check fixture session running
   while the queued wake is asserted.
+- Test-only mobile E2E CI fixes for the row-removal timeout and responsive
+  watch-chip hydration race.
 - One public documentation sentence, included in this package.
 
 ### Out of scope
@@ -139,6 +141,16 @@ actions and viewer and exec-capable callers. A viewer with no registered
 execution receives `ready: false` without starting recovery. The focused
 history/lifecycle tests, all work-order Go groups, changed-file Go lint, and
 documentation validators passed on the updated implementation.
+
+Full CI run `53058337375` on candidate `43a6933c` failed in E2E Shard 8/28 on
+two existing mobile subscriptions tests. The row-removal journey timed out
+after five reloads, and the responsive summary checked its chip before the
+subscriptions read returned. Both failures also appear in base run
+`53047881315`. The test-only fix separates retry-state assertions from the
+row-removal journey and waits for the matching subscriptions GET on each
+responsive navigation. The affected mobile spec passed 7 tests with retries
+disabled; three affected journeys passed 9 executions across three repeats.
+The next PR head still needs Full CI.
 
 ## Risks
 
