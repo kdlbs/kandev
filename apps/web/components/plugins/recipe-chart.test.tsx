@@ -175,6 +175,34 @@ describe("recipe Chart", () => {
     expect(formatter(longLabel).length).toBeLessThanOrEqual(16);
     expect(screen.getByRole("cell", { name: longLabel })).toBeTruthy();
   });
+
+  it("forces every bar to show a label when there are few vertical bars", () => {
+    render(
+      <Chart
+        type="bar"
+        data={[
+          { label: "Customer Discovery & Interviews", value: 12 },
+          { label: "Architecture & Design Review", value: 7 },
+          { label: "Backend Implementation Sprint", value: 19 },
+          { label: "Quality Assurance & Sign-off", value: 5 },
+        ]}
+      />,
+    );
+
+    expect(captured.xAxes[0]?.interval).toBe(0);
+    expect(captured.xAxes[0]?.minTickGap).toBe(0);
+  });
+
+  it("keeps tick spacing guards when there are many vertical bars", () => {
+    const many = Array.from({ length: 16 }, (_, i) => ({
+      label: `Step ${i + 1}`,
+      value: i + 1,
+    }));
+    render(<Chart type="bar" data={many} />);
+
+    expect(captured.xAxes[0]?.interval).not.toBe(0);
+    expect(captured.xAxes[0]?.minTickGap).toBe(20);
+  });
 });
 
 describe("recipe Chart value sanitization", () => {
