@@ -57,7 +57,7 @@ func TestListUpdatesUsesUnreadStateAndExcludesNeedsYouTasks(t *testing.T) {
 			ID: "permission", Kind: models.InteractionKindPermission, TaskID: "blocked-task", SessionID: "blocked-session", RequestID: "request",
 		}}},
 		candidates: []models.InboxUpdateCandidate{
-			{TaskID: "newest", TaskTitle: "Newest", SessionID: "session-newest", CompletedAt: now},
+			{TaskID: "newest", TaskTitle: "Newest", SessionID: "session-newest", AgentName: "Claude", CompletedAt: now},
 			{TaskID: "blocked-task", TaskTitle: "Blocked", SessionID: "blocked-session", CompletedAt: now.Add(-time.Minute)},
 			{TaskID: "read", TaskTitle: "Read", SessionID: "session-read", CompletedAt: now.Add(-2 * time.Minute)},
 			{TaskID: "older", TaskTitle: "Older", SessionID: "session-older", CompletedAt: now.Add(-3 * time.Minute)},
@@ -78,6 +78,9 @@ func TestListUpdatesUsesUnreadStateAndExcludesNeedsYouTasks(t *testing.T) {
 	}
 	if got.Items[0].TaskID != "newest" || got.Items[0].MessageID != "msg-new" || got.Items[1].TaskID != "older" {
 		t.Fatalf("items = %+v, want newest unread first and no Needs-you duplicate", got.Items)
+	}
+	if got.Items[0].AgentName != "Claude" || got.Items[1].AgentName != "" {
+		t.Fatalf("items = %+v, want the agent name when the session has one", got.Items)
 	}
 	if reader.candidateOptions.WorkspaceID != "workspace" || reader.candidateOptions.Limit != updateCandidateCap || time.Since(reader.candidateOptions.Since) > updateWindow+time.Second {
 		t.Fatalf("candidate query options = %+v", reader.candidateOptions)

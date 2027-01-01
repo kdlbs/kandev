@@ -151,7 +151,7 @@ describe("UnansweredRow", () => {
     fireEvent.click(screen.getByTestId("inbox-unanswered-answer"));
     await screen.findByTestId("inbox-unanswered-target");
     expect(screen.getByTestId("clarification-panel").getAttribute("data-mode")).toBe("late");
-    expect(screen.getByRole("combobox").textContent).toContain("targetSessionPrompt");
+    expect(screen.getByRole("combobox").textContent).toContain("targetSessionPlaceholder");
 
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "session-current" } });
     fireEvent.click(screen.getByRole("button", { name: "Submit late answer" }));

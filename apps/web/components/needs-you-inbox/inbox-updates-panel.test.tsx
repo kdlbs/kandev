@@ -104,6 +104,11 @@ describe("InboxUpdatesPanel", () => {
     expect(onMarkRead).toHaveBeenCalledWith([ITEM]);
   });
 
+  it("names the agent that finished when it is known", () => {
+    renderPanel({ items: [{ ...ITEM, agent_name: "Claude" }] });
+    expect(screen.getByTestId("inbox-row-text").textContent).toContain("Claude finished · ");
+  });
+
   it("disables row actions while a read is pending", () => {
     renderPanel({ actionPending: true });
     expect((screen.getByTestId("inbox-update-actions") as HTMLButtonElement).disabled).toBe(true);

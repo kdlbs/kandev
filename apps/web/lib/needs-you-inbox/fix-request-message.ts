@@ -15,6 +15,10 @@ const FIXABLE_REASON_ORDER = [
   "changes_requested",
 ] as const;
 
+export function isFixableReason(kind: string): boolean {
+  return Object.hasOwn(FIXABLE_REASON_LABELS, kind);
+}
+
 function safePromptLabel(value: string): string {
   return value.replace(/[\r\n<>`]/g, " ").trim();
 }

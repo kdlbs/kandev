@@ -67,9 +67,7 @@ describe("PR status disclosure", () => {
     );
     next.unmount();
     render(notice("w2"));
-    expect(screen.getByRole("button", { name: "Details" }).getAttribute("aria-expanded")).toBe(
-      "true",
-    );
+    expect(screen.getByRole("button", { name: "Hide" }).getAttribute("aria-expanded")).toBe("true");
   });
   it("offers workspace Settings only with permission and never renders provider error bodies", () => {
     const configured = { ...entry, health: { state: "auth_required" as const } };

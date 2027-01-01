@@ -76,6 +76,9 @@ vi.mock("@/components/task/chat/clarification-panel-section", () => ({
 import { InboxRow, type InboxPRTask } from "./inbox-row";
 
 const TASK_TITLE = "Deploy service";
+const ASK_TEST_ID = "inbox-ask-agent";
+const PR_NAME = "acme/app #21";
+const OPEN_TASK = "Open task";
 const CREATED_AT = "2026-12-31T12:00:00Z";
 
 function message(id: string, index: number, allowCustomText = false): Message {
@@ -318,12 +321,92 @@ function pullRequestItem({
   };
 }
 
+describe("InboxRow text", () => {
+  it("puts what is needed first, then the task, type, and age", () => {
+    render(<InboxRow item={permissionItem()} onChanged={vi.fn()} />);
+
+    const text = screen.getByTestId("inbox-row-text").textContent ?? "";
+    expect(text).toMatch(/^Run the requested command\?Deploy service · Permission · /);
+    expect(screen.getByTestId("inbox-row-age").textContent).not.toBe("");
+  });
+
+  it("counts the questions of a bundle instead of naming its type", () => {
+    render(
+      <InboxRow
+        item={questionItem([message("message-1", 0), message("message-2", 1)])}
+        onChanged={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("inbox-row-text").textContent).toContain(
+      "Choose for question 1Deploy service · 2 questions · ",
+    );
+    expect(screen.getByRole("button", { name: "Answer" })).not.toBeNull();
+  });
+
+  it("shows each pull request reason once and no age", () => {
+    const item = pullRequestItem();
+    item.prs[0].reasons[1].stale = true;
+    item.prs[0].reasons[1].previous_head_sha = "abcdef123456";
+    item.prs_incomplete = true;
+    render(<InboxRow item={item} onChanged={vi.fn()} />);
+
+    expect(screen.getAllByText("Merge conflict")).toHaveLength(1);
+    expect(screen.getByTestId("inbox-row-text").textContent).toBe(
+      "Deploy serviceacme/app #21 · Merge conflict · Unresolved threads (last known) " +
+        "Commit abcdef1; current status unknownMore pull request status is unavailable.",
+    );
+    expect(screen.getByRole("link", { name: PR_NAME }).getAttribute("href")).toBe(item.prs[0].url);
+    expect(screen.queryByTestId("inbox-row-age")).toBeNull();
+  });
+
+  it("names a pull request without a provider link when its URL is unavailable", () => {
+    const item = pullRequestItem();
+    item.prs[0].url = "";
+    render(<InboxRow item={item} onChanged={vi.fn()} />);
+
+    expect(screen.getByText(PR_NAME)).not.toBeNull();
+    expect(screen.queryByRole("link", { name: PR_NAME })).toBeNull();
+  });
+});
+
+describe("InboxRow main action", () => {
+  it("is Open task for a row that has nothing to do in place", () => {
+    render(
+      <InboxRow item={pullRequestItem({ reasons: ["review_requested"] })} onChanged={vi.fn()} />,
+    );
+
+    const open = screen.getByRole("link", { name: OPEN_TASK });
+    expect(open.hasAttribute("data-inbox-main-action")).toBe(true);
+    expect(open.className).not.toContain("max-md:hidden");
+  });
+
+  it("moves Open task to the menu on a phone when the row has its own action", () => {
+    render(<InboxRow item={pullRequestItem()} onChanged={vi.fn()} />);
+
+    const open = screen.getByRole("link", { name: OPEN_TASK });
+    expect(open.hasAttribute("data-inbox-main-action")).toBe(false);
+    expect(open.className).toContain("max-md:hidden");
+  });
+
+  it("offers only Restore and Open task for a snoozed row", () => {
+    const item = pullRequestItem();
+    item.hidden = { state: "snoozed", snooze_until: "2099-01-01T00:00:00Z" };
+    render(<InboxRow item={item} hidden onChanged={vi.fn()} />);
+
+    expect(screen.getByTestId("inbox-restore")).not.toBeNull();
+    expect(screen.getByRole("link", { name: OPEN_TASK })).not.toBeNull();
+    expect(screen.queryByTestId(ASK_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId("inbox-row-actions")).toBeNull();
+  });
+});
+
 describe("InboxRow pull request repair action", () => {
   it("sends one prompt naming each current fixable pull request reason", async () => {
     const changed = vi.fn();
     render(<InboxRow item={pullRequestItem()} onChanged={changed} />);
 
-    fireEvent.click(screen.getByTestId("inbox-ask-agent"));
+    fireEvent.click(screen.getByTestId(ASK_TEST_ID));
     await vi.waitFor(() => expect(mocks.admissionSend).toHaveBeenCalledTimes(1));
     expect(mocks.admissionSend).toHaveBeenCalledWith({
       message:
@@ -343,14 +426,14 @@ describe("InboxRow pull request repair action", () => {
       </>,
     );
 
-    expect(screen.queryByTestId("inbox-ask-agent")).toBeNull();
+    expect(screen.queryByTestId(ASK_TEST_ID)).toBeNull();
   });
 
   it("shows a retry action and failure detail after message admission fails", () => {
     mocks.admissionState = { status: "error", context: null };
     render(<InboxRow item={pullRequestItem()} onChanged={vi.fn()} />);
 
-    expect(screen.getByTestId("inbox-ask-agent").textContent).toBe("Try again");
+    expect(screen.getByTestId(ASK_TEST_ID).textContent).toBe("Try again");
     expect(screen.getByTestId("inbox-ask-agent-error").textContent).toBe(
       "The agent could not be asked.",
     );

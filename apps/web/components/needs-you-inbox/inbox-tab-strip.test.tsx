@@ -119,7 +119,7 @@ describe("InboxTabStrip", () => {
 
   it("keeps coarse-pointer tab triggers at least 44px tall", () => {
     renderStrip();
-    for (const tab of screen.getAllByRole("tab")) expect(tab.className).toContain("min-h-11");
+    for (const tab of screen.getAllByRole("tab")) expect(tab.className).toContain("min-h-[44px]");
   });
 
   it("shows a capped Updates count only after a successful read", () => {

@@ -5,7 +5,7 @@ import { formatAttentionCountLabel } from "@/lib/needs-you-inbox/attention-count
 import { useTranslation } from "react-i18next";
 import { Tabs, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 import type { ReactNode } from "react";
-import { Badge } from "@kandev/ui/badge";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import type { InboxTab } from "@/lib/failed-inbox/inbox-tab";
 
 // Absent for a not-yet-known or zero count; a truncated count carries a "+"
@@ -45,13 +45,20 @@ function InboxTabButton({
     <TabsTrigger
       value={value}
       data-testid={testId}
-      className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+      className={controlSizingClassName(
+        "standard",
+        "flex-none cursor-pointer px-2.5 text-[13px] after:hidden hover:bg-muted/50 data-active:bg-muted dark:data-active:border-transparent dark:data-active:bg-muted max-md:px-2",
+      )}
     >
       {label}
       {badge && (
-        <Badge variant="secondary" data-testid={badgeTestId} aria-label={badgeAriaLabel}>
+        <span
+          className="font-normal tabular-nums text-muted-foreground"
+          data-testid={badgeTestId}
+          aria-label={badgeAriaLabel}
+        >
           {badge}
-        </Badge>
+        </span>
       )}
     </TabsTrigger>
   );
@@ -102,12 +109,13 @@ export function InboxTabStrip({
   const historyBadge = badgeText(historyCount, false);
 
   return (
-    <Tabs value={selectedTab} onValueChange={(value) => onSelectTab(value as InboxTab)}>
-      <div className="flex flex-wrap items-center gap-2">
-        <TabsList
-          variant="line"
-          className="max-w-full flex-1 overflow-x-auto max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-        >
+    <Tabs
+      className="gap-3"
+      value={selectedTab}
+      onValueChange={(value) => onSelectTab(value as InboxTab)}
+    >
+      <div className="flex flex-wrap items-center gap-x-2">
+        <TabsList className="h-auto! max-w-full min-w-0 flex-1 justify-start gap-1 overflow-x-auto bg-transparent p-0 max-md:gap-0">
           <InboxTabButton
             value="needs-you"
             label={t("needsYouInbox:tabLabel")}

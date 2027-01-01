@@ -1,6 +1,6 @@
 "use client";
 
-import { IconCheck } from "@tabler/icons-react";
+import { IconDots } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { TabsContent } from "@kandev/ui/tabs";
 import {
@@ -12,7 +12,9 @@ import {
 import { useTranslation } from "react-i18next";
 import { formatRelativeTime } from "@/lib/i18n/formats";
 import type { InboxUpdateItem } from "@/lib/types/inbox";
+import { InboxMessage } from "./inbox-message";
 import { InboxOpenTaskLink } from "./inbox-open-task-link";
+import { InboxRowDetails, InboxRowLayout } from "./inbox-row-layout";
 
 function UpdateRow({
   item,
@@ -25,30 +27,23 @@ function UpdateRow({
 }) {
   const { t } = useTranslation();
   return (
-    <article
-      className="flex min-w-0 items-center gap-3 px-3 py-2.5 sm:px-4"
+    <InboxRowLayout
+      kind="update"
       data-testid="inbox-update-row"
-      data-kind="update"
       data-task-id={item.task_id}
-    >
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-emerald-600 dark:text-emerald-400">
-        <IconCheck className="h-4 w-4" aria-hidden="true" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium" title={item.task_title}>
-          {item.task_title}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {t("needsYouInbox:updatesFinished", { time: formatRelativeTime(item.since) })}
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <Button
-          asChild
-          type="button"
-          variant="outline"
-          className="min-h-9 cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-        >
+      title={item.task_title}
+      details={
+        <InboxRowDetails
+          parts={[
+            item.agent_name
+              ? t("needsYouInbox:updatesAgentFinished", { agent: item.agent_name })
+              : t("needsYouInbox:updatesFinished"),
+            formatRelativeTime(item.since),
+          ]}
+        />
+      }
+      actions={
+        <Button asChild variant="outline" className="cursor-pointer">
           <InboxOpenTaskLink
             taskId={item.task_id}
             sessionId={item.session_id}
@@ -57,21 +52,23 @@ function UpdateRow({
             {t("needsYouInbox:openTask")}
           </InboxOpenTaskLink>
         </Button>
+      }
+      menu={
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className="h-8 w-8 cursor-pointer max-md:min-h-11 max-md:min-w-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+              className="cursor-pointer text-muted-foreground"
               aria-label={t("needsYouInbox:rowActions")}
               disabled={disabled}
               data-testid="inbox-update-actions"
             >
-              <span aria-hidden="true">⋯</span>
+              <IconDots className="size-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="w-auto min-w-32">
             <DropdownMenuItem
               className="cursor-pointer"
               disabled={disabled}
@@ -82,8 +79,8 @@ function UpdateRow({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-      </div>
-    </article>
+      }
+    />
   );
 }
 
@@ -107,11 +104,11 @@ function InboxUpdatesPanelBody({
   const { t } = useTranslation();
   if (status === "error") {
     return (
-      <div className="space-y-2 py-2">
+      <div className="flex flex-wrap items-center gap-2 px-2.5">
         <p className="text-sm text-destructive" role="alert" data-testid="inbox-updates-error">
           {t("needsYouInbox:updatesLoadFailed")}
         </p>
-        <Button type="button" variant="outline" onClick={onRetry}>
+        <Button type="button" variant="outline" className="cursor-pointer" onClick={onRetry}>
           {t("needsYouInbox:updatesRetry")}
         </Button>
       </div>
@@ -119,30 +116,28 @@ function InboxUpdatesPanelBody({
   }
   if (status === "idle" || status === "loading") {
     return (
-      <p className="py-2 text-sm text-muted-foreground" role="status" aria-live="polite">
+      <p className="px-2.5 text-sm text-muted-foreground" role="status" aria-live="polite">
         {t("common:loading")}
       </p>
     );
   }
   if (items.length === 0) {
     return (
-      <p className="py-2 text-sm text-muted-foreground" data-testid="inbox-updates-empty">
-        {t("needsYouInbox:updatesEmpty")}
-      </p>
+      <InboxMessage testId="inbox-updates-empty">{t("needsYouInbox:updatesEmpty")}</InboxMessage>
     );
   }
   return (
     <div className="space-y-3">
       {actionError && (
         <p
-          className="text-sm text-destructive"
+          className="px-2.5 text-sm text-destructive"
           role="alert"
           data-testid="inbox-updates-action-error"
         >
           {t("needsYouInbox:updatesReadFailed")}
         </p>
       )}
-      <div className="overflow-hidden rounded-lg border border-border divide-y divide-border">
+      <div className="space-y-0.5">
         {items.map((item) => (
           <UpdateRow
             key={`${item.session_id}:${item.message_id}`}

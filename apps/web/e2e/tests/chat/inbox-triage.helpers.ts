@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { expect, type Locator } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import type { SeedData } from "../../fixtures/test-base";
 import { waitForSessionState } from "../../helpers/session";
@@ -250,4 +251,33 @@ export async function seedInboxTriageAllKinds(
     },
     recoveryBlockId,
   };
+}
+
+/**
+ * Checks the row geometry contract on a phone: text keeps the row's width, and
+ * one main action is visible while the others stay in the menu.
+ */
+export async function expectPhoneInboxRowLayout(list: Locator): Promise<void> {
+  const rows = await list.locator("[data-kind]").evaluateAll((elements) =>
+    elements.map((row) => {
+      const visible = (element: Element) => element.getClientRects().length > 0;
+      const width = (element: Element | null) => element?.getBoundingClientRect().width ?? 0;
+      return {
+        kind: row.getAttribute("data-kind") ?? "",
+        textShare:
+          width(row.querySelector('[data-testid="inbox-row-text"]')) / Math.max(1, width(row)),
+        quickAnswers: [...row.querySelectorAll('[data-testid="inbox-quick-answer"]')].filter(
+          visible,
+        ).length,
+        mainActions: [
+          ...row.querySelectorAll('[data-testid="inbox-row-main-actions"] :is(a, button)'),
+        ].filter(visible).length,
+      };
+    }),
+  );
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) {
+    expect(row.textShare, `${row.kind} text width`).toBeGreaterThan(0.7);
+    expect(row.mainActions, `${row.kind} visible actions`).toBe(row.quickAnswers > 0 ? 0 : 1);
+  }
 }

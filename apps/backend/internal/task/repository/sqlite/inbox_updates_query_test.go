@@ -24,12 +24,20 @@ func TestListInboxUpdateCandidatesFiltersAndOrdersTasks(t *testing.T) {
 	seedInboxUpdateTask(t, db, "running", "workspace", "session-running", now, false, false, true)
 	seedInboxUpdateTask(t, db, "other-workspace", "other", "session-other", now, false, false, false)
 
+	_, err := db.Exec(db.Rebind(`UPDATE task_sessions SET agent_profile_snapshot = ? WHERE id = ?`), `{"name":"Claude"}`, "session-new")
+	require.NoError(t, err)
+	seedInboxUpdateTask(t, db, "unnamed", "workspace", "session-unnamed", now.Add(-2*time.Minute), false, false, false)
+	_, err = db.Exec(db.Rebind(`UPDATE task_sessions SET agent_profile_snapshot = '' WHERE id = ?`), "session-unnamed")
+	require.NoError(t, err)
+
 	got, more, err := repo.ListInboxUpdateCandidates(context.Background(), models.ListInboxUpdateCandidatesOptions{
 		WorkspaceID: "workspace", Since: now.Add(-inboxUpdateTestWindow), Limit: 10,
 	})
 	require.NoError(t, err)
 	require.False(t, more)
-	require.Equal(t, []string{"new"}, inboxUpdateTaskIDs(got))
+	require.Equal(t, []string{"new", "unnamed"}, inboxUpdateTaskIDs(got))
+	require.Equal(t, "Claude", got[0].AgentName)
+	require.Empty(t, got[1].AgentName)
 	require.Equal(t, "session-new", got[0].SessionID)
 	require.True(t, got[0].CompletedAt.Equal(now.Add(-time.Minute)))
 }
@@ -44,7 +52,7 @@ func TestListInboxUpdateCandidatesCapsAtTenThousandAndUsesTurnIndex(t *testing.T
 	require.Len(t, got, 10_000)
 	require.True(t, more)
 
-	rows, err := db.QueryContext(context.Background(), db.Rebind("EXPLAIN QUERY PLAN "+inboxUpdateCandidateQuery),
+	rows, err := db.QueryContext(context.Background(), db.Rebind("EXPLAIN QUERY PLAN "+inboxUpdateCandidateQuery(db.DriverName())),
 		time.Now().Add(-inboxUpdateTestWindow), "workspace-plan", 10_001)
 	require.NoError(t, err)
 	defer func() { _ = rows.Close() }()

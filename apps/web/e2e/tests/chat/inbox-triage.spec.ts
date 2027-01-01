@@ -70,11 +70,18 @@ test.describe("Inbox triage", () => {
       clientWidth: document.documentElement.clientWidth,
     }));
     expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+    const columnWidth = await list.evaluate((element) => element.getBoundingClientRect().width);
+    expect(columnWidth).toBeLessThanOrEqual(880);
+    const questionRow = list.locator('[data-kind="question"]');
+    const textBox = await questionRow.getByTestId("inbox-row-text").boundingBox();
+    const answerBox = await questionRow.getByTestId("inbox-quick-answer").first().boundingBox();
+    expect(answerBox!.x).toBeCloseTo(textBox!.x, 0);
     await prCapture.screenshot("desktop-all-six-inbox-item-kinds", {
       caption: "Desktop Inbox counts and groups all six item kinds",
     });
 
-    await recoveryRow.getByRole("link", { name: "Open task", exact: true }).click();
+    await recoveryRow.focus();
+    await testPage.keyboard.press("Enter");
     await expect(testPage).toHaveURL((url) => url.pathname === `/t/${fixture.taskIds.recovery}`);
   });
 

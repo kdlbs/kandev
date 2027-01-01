@@ -230,8 +230,11 @@ export const i18nGuardFiles = [
   "components/settings/secret-options-status.tsx",
   "lib/secrets-metadata.ts",
   "app/needs-you-inbox/needs-you-inbox-page-client.tsx",
-  "components/needs-you-inbox/pr-attention-row.tsx",
-  "components/needs-you-inbox/pr-attention-section.tsx",
+  "components/needs-you-inbox/inbox-item-frame.tsx",
+  "components/needs-you-inbox/inbox-message.tsx",
+  "components/needs-you-inbox/inbox-pr-row.tsx",
+  "components/needs-you-inbox/inbox-row-layout.tsx",
+  "lib/needs-you-inbox/item-presentation.ts",
   "components/needs-you-inbox/pr-attention-status-notice.tsx",
   // Dev-server preview control (added with the feature, per the same-PR rule).
   "components/task/dev-server-preview-button.tsx",

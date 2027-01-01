@@ -40,6 +40,7 @@ import { InboxHistoryList } from "@/components/inbox-history/inbox-history-list"
 import { InboxHistoryEmptyState } from "@/components/inbox-history/inbox-history-empty-state";
 import { InboxHistoryErrorState } from "@/components/inbox-history/inbox-history-error-state";
 import { InboxItemRows } from "@/components/needs-you-inbox/inbox-item-rows";
+import { InboxMessage } from "@/components/needs-you-inbox/inbox-message";
 import { InboxUpdatesPanel } from "@/components/needs-you-inbox/inbox-updates-panel";
 import { InboxTabStrip } from "@/components/needs-you-inbox/inbox-tab-strip";
 import { NeedsYouInboxErrorState } from "@/components/needs-you-inbox/needs-you-inbox-error-state";
@@ -76,45 +77,61 @@ function sourceNotices(sources: Record<string, { status: string }>, t: (key: str
     .map(([source]) => t(`needsYouInbox:sources.${source}`));
 }
 
-function SourceNotices({ sources }: { sources: Record<string, { status: string }> }) {
+function SourceNotices({
+  sources,
+  onRetry,
+}: {
+  sources: Record<string, { status: string }>;
+  onRetry: () => void;
+}) {
   const { t } = useTranslation();
   const names = sourceNotices(sources, t);
   if (names.length === 0) return null;
   return (
     <div
-      className="space-y-1 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs"
-      role="status"
+      className="flex flex-wrap items-center gap-x-2 px-2.5 text-xs text-muted-foreground"
       data-testid="inbox-source-status"
     >
-      {names.map((name) => (
-        <p key={name}>{t("needsYouInbox:sourceUnavailable", { source: name })}</p>
-      ))}
+      <div role="status">
+        {names.map((name) => (
+          <p key={name}>{t("needsYouInbox:sourceUnavailable", { source: name })}</p>
+        ))}
+      </div>
+      <RetryButton onRetry={onRetry} />
     </div>
+  );
+}
+
+function RetryButton({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Button type="button" variant="outline" className="cursor-pointer" onClick={onRetry}>
+      {t("needsYouInbox:retry")}
+    </Button>
   );
 }
 
 function InboxEmptyState({ snoozedCount }: { snoozedCount: number }) {
   const { t } = useTranslation();
   return (
-    <p className="text-sm text-muted-foreground" data-testid="inbox-empty">
+    <InboxMessage testId="inbox-empty">
       {snoozedCount > 0
         ? t("needsYouInbox:emptyWithSnoozed", { count: snoozedCount })
         : t("needsYouInbox:emptyAllClear")}
-    </p>
+    </InboxMessage>
   );
 }
 
-function SnoozedEmptyState() {
+function InboxLoading() {
   const { t } = useTranslation();
   return (
-    <p className="text-sm text-muted-foreground" data-testid="inbox-snoozed-empty">
-      {t("needsYouInbox:snoozedEmpty")}
+    <p className="px-2.5 text-sm text-muted-foreground" role="status" aria-live="polite">
+      {t("common:loading")}
     </p>
   );
 }
 
 function InboxHistoryTabContent({ controller }: { controller: InboxHistoryController }) {
-  const { t } = useTranslation();
   const status = useAppStore(selectInboxHistoryStatus);
   const bundles = useAppStore(selectInboxHistoryBundles);
   const hasMore = useAppStore(selectInboxHistoryHasMore);
@@ -130,12 +147,7 @@ function InboxHistoryTabContent({ controller }: { controller: InboxHistoryContro
   }, [controller, workspaceId]);
 
   if (viewMode === "error") return <InboxHistoryErrorState onRetry={retry} />;
-  if (viewMode === "loading")
-    return (
-      <p className="text-sm text-muted-foreground" role="status" aria-live="polite">
-        {t("common:loading")}
-      </p>
-    );
+  if (viewMode === "loading") return <InboxLoading />;
   if (viewMode === "empty") return <InboxHistoryEmptyState />;
   return (
     <InboxHistoryList
@@ -211,14 +223,10 @@ function NeedsYouTabContent({
   );
   return (
     <div className="space-y-4">
-      <SourceNotices sources={sources} />
+      <SourceNotices sources={sources} onRetry={retry} />
       <PRStatus workspaceId={activeWorkspaceId} />
       {viewMode === "error" && <NeedsYouInboxErrorState onRetry={retry} />}
-      {viewMode === "loading" && (
-        <p className="text-sm text-muted-foreground" role="status" aria-live="polite">
-          {t("common:loading")}
-        </p>
-      )}
+      {viewMode === "loading" && <InboxLoading />}
       {viewMode === "empty" && !isIncomplete && <InboxEmptyState snoozedCount={snoozedCount} />}
       {viewMode === "list" && (
         <InboxItemRows
@@ -227,6 +235,11 @@ function NeedsYouTabContent({
           allocationRef={allocationRef}
           onChanged={onChanged}
         />
+      )}
+      {pr.loadMoreError && (
+        <p role="alert" className="px-2.5 text-xs text-destructive">
+          {t("needsYouInbox:pr.loadMoreError")}
+        </p>
       )}
       {pr.hasMore && (
         <Button
@@ -248,12 +261,14 @@ function SnoozedTabContent({
   prTasks,
   sources,
   status,
+  onRetry,
   onChanged,
 }: {
   items: ReturnType<typeof selectInboxHiddenItems>;
   prTasks: ReturnType<typeof selectPRAttention>["hiddenTasks"];
   sources: ReturnType<typeof selectInboxHiddenSources>;
   status: string;
+  onRetry: () => void;
   onChanged: () => void;
 }) {
   const { t } = useTranslation();
@@ -268,23 +283,22 @@ function SnoozedTabContent({
   const count = items.length + prTasks.length;
   if (status === "error" || prStatus === "error") {
     return (
-      <p className="text-sm text-destructive" role="alert">
-        {t("needsYouInbox:snoozedLoadFailed")}
-      </p>
+      <div className="flex flex-wrap items-center gap-2 px-2.5">
+        <p className="text-sm text-destructive" role="alert">
+          {t("needsYouInbox:snoozedLoadFailed")}
+        </p>
+        <RetryButton onRetry={onRetry} />
+      </div>
     );
   }
   if (status === "idle" || status === "loading" || prStatus === "idle" || prStatus === "loading") {
-    return (
-      <p className="text-sm text-muted-foreground" role="status">
-        {t("common:loading")}
-      </p>
-    );
+    return <InboxLoading />;
   }
   return (
     <div className="space-y-4">
-      <SourceNotices sources={sources} />
+      <SourceNotices sources={sources} onRetry={onRetry} />
       {count === 0 && !prHasMore ? (
-        <SnoozedEmptyState />
+        <InboxMessage testId="inbox-snoozed-empty">{t("needsYouInbox:snoozedEmpty")}</InboxMessage>
       ) : (
         <InboxItemRows items={items} prTasks={prTasks} hidden onChanged={onChanged} />
       )}
@@ -303,11 +317,13 @@ function useInboxPageActions(selectedTab: InboxTab) {
   const refreshHidden = useAppStore((state) => state.requestHiddenInboxRefresh);
   const refreshHiddenPR = useAppStore((state) => state.requestPRAttentionHiddenRefresh);
 
-  useEffect(() => {
-    if (selectedTab !== "snoozed") return;
+  const retryHidden = useCallback(() => {
     refreshHidden();
     refreshHiddenPR();
-  }, [selectedTab, refreshHidden, refreshHiddenPR]);
+  }, [refreshHidden, refreshHiddenPR]);
+  useEffect(() => {
+    if (selectedTab === "snoozed") retryHidden();
+  }, [selectedTab, retryHidden]);
 
   const retry = useCallback(() => {
     retryInbox();
@@ -316,14 +332,13 @@ function useInboxPageActions(selectedTab: InboxTab) {
   const onChanged = useCallback(() => {
     refreshInbox();
     refreshPR();
-    refreshHidden();
-    refreshHiddenPR();
-  }, [refreshHidden, refreshHiddenPR, refreshInbox, refreshPR]);
+    retryHidden();
+  }, [retryHidden, refreshInbox, refreshPR]);
   const selectTab = useCallback(
     (tab: InboxTab) => router.replace(buildInboxTabHref(pathname, tab, searchParams)),
     [router, pathname, searchParams],
   );
-  return { retry, onChanged, selectTab };
+  return { retry, retryHidden, onChanged, selectTab };
 }
 
 type InboxUpdatesController = ReturnType<typeof useInboxUpdatesController>;
@@ -407,56 +422,65 @@ export function NeedsYouInboxPageClient() {
     (item) => !prTaskIDs.has(item.task_id),
   );
   const updatesCount = updatesController.status === "ready" ? updateItems.length : undefined;
-  const { retry, onChanged, selectTab } = useInboxPageActions(selectedTab);
+  const { retry, retryHidden, onChanged, selectTab } = useInboxPageActions(selectedTab);
 
   return (
-    <PageShell title={t("sidebar:inbox")} contentClassName="space-y-4 p-6" contentRef={contentRef}>
-      <InboxTabStrip
-        selectedTab={selectedTab}
-        onSelectTab={selectTab}
-        needsYouCount={attentionCount}
-        needsYouHasMore={attentionTruncated}
-        needsYouIncomplete={attentionIncomplete}
-        snoozedCount={snoozedCount}
-        snoozedTruncated={snoozedTruncated}
-        snoozedIncomplete={snoozedIncomplete}
-        historyCount={historyCount}
-        updatesCount={updatesCount}
-        updatesHasMore={updatesController.page?.has_more ?? false}
-        updatesStatus={updatesController.status}
-        updatesActions={<InboxUpdatesActions items={updateItems} controller={updatesController} />}
-      >
-        <TabsContent value="needs-you">
-          <NeedsYouTabContent
-            items={inboxItems}
-            sources={inboxSources}
-            status={inboxStatus}
-            lastAppliedOk={lastAppliedOk}
-            hasMore={Object.values(inboxSources).some((source) => source.has_more)}
-            snoozedCount={snoozedCount}
-            retry={retry}
-            onChanged={onChanged}
-            allocationRef={contentRef}
+    <PageShell
+      title={t("sidebar:inbox")}
+      contentClassName="px-2 py-3 md:px-6 md:py-5"
+      contentRef={contentRef}
+    >
+      <div className="mx-auto w-full max-w-[880px]">
+        <InboxTabStrip
+          selectedTab={selectedTab}
+          onSelectTab={selectTab}
+          needsYouCount={attentionCount}
+          needsYouHasMore={attentionTruncated}
+          needsYouIncomplete={attentionIncomplete}
+          snoozedCount={snoozedCount}
+          snoozedTruncated={snoozedTruncated}
+          snoozedIncomplete={snoozedIncomplete}
+          historyCount={historyCount}
+          updatesCount={updatesCount}
+          updatesHasMore={updatesController.page?.has_more ?? false}
+          updatesStatus={updatesController.status}
+          updatesActions={
+            <InboxUpdatesActions items={updateItems} controller={updatesController} />
+          }
+        >
+          <TabsContent value="needs-you">
+            <NeedsYouTabContent
+              items={inboxItems}
+              sources={inboxSources}
+              status={inboxStatus}
+              lastAppliedOk={lastAppliedOk}
+              hasMore={Object.values(inboxSources).some((source) => source.has_more)}
+              snoozedCount={snoozedCount}
+              retry={retry}
+              onChanged={onChanged}
+              allocationRef={contentRef}
+            />
+          </TabsContent>
+          <TabsContent value="snoozed">
+            <SnoozedTabContent
+              items={hiddenItems}
+              prTasks={pr.hiddenTasks}
+              sources={hiddenSources}
+              status={hiddenStatus}
+              onRetry={retryHidden}
+              onChanged={onChanged}
+            />
+          </TabsContent>
+          <TabsContent value="history">
+            <InboxHistoryTabContent controller={historyController} />
+          </TabsContent>
+          <InboxUpdatesTabContent
+            items={updateItems}
+            activeWorkspaceId={activeWorkspaceId}
+            controller={updatesController}
           />
-        </TabsContent>
-        <TabsContent value="snoozed">
-          <SnoozedTabContent
-            items={hiddenItems}
-            prTasks={pr.hiddenTasks}
-            sources={hiddenSources}
-            status={hiddenStatus}
-            onChanged={onChanged}
-          />
-        </TabsContent>
-        <TabsContent value="history">
-          <InboxHistoryTabContent controller={historyController} />
-        </TabsContent>
-        <InboxUpdatesTabContent
-          items={updateItems}
-          activeWorkspaceId={activeWorkspaceId}
-          controller={updatesController}
-        />
-      </InboxTabStrip>
+        </InboxTabStrip>
+      </div>
     </PageShell>
   );
 }

@@ -47,6 +47,10 @@ function displayRows(items: InboxItem[], prTasks: PRAttentionTask[]): InboxDispl
   });
 }
 
+function rowKey(item: InboxDisplayItem): string {
+  return `${item.kind}:${item.key}`;
+}
+
 export function InboxItemRows({
   items,
   prTasks = [],
@@ -62,10 +66,12 @@ export function InboxItemRows({
 }) {
   const { t } = useTranslation();
   const rows = displayRows(items, prTasks);
-  const rowKeys = hidden ? [] : rows.map((item) => `${item.kind}:${item.key}`);
+  const rowKeys = hidden ? [] : rows.map(rowKey);
   const keyboard = useInboxListKeys(rowKeys);
-  const blocking = rows.filter((item) => item.group === "blocking");
-  const waiting = rows.filter((item) => item.group === "waiting");
+  const groups = (["blocking", "waiting"] as const).map((name) => ({
+    name,
+    items: rows.filter((item) => item.group === name),
+  }));
   return (
     <div
       ref={keyboard.listRef}
@@ -76,53 +82,32 @@ export function InboxItemRows({
       onKeyDown={keyboard.onKeyDown}
       data-testid={hidden ? "inbox-hidden-list" : "inbox-item-list"}
     >
-      {blocking.length > 0 && (
-        <section className="space-y-2" aria-label={t("needsYouInbox:group.blocking")}>
-          <h2 className="text-sm font-medium">{t("needsYouInbox:group.blocking")}</h2>
-          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-            {blocking.map((item) => (
-              <InboxRow
-                key={`${item.kind}:${item.key}`}
-                item={item}
-                hidden={hidden}
-                allocationRef={allocationRef}
-                onChanged={onChanged}
-                navigation={
-                  hidden
-                    ? undefined
-                    : {
-                        key: `${item.kind}:${item.key}`,
-                        tabIndex: keyboard.focusedKey === `${item.kind}:${item.key}` ? 0 : -1,
+      {groups.map(
+        ({ name, items: groupItems }) =>
+          groupItems.length > 0 && (
+            <section key={name} aria-label={t(`needsYouInbox:group.${name}`)}>
+              <h2 className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">
+                {t(`needsYouInbox:group.${name}`)}
+              </h2>
+              <div className="space-y-0.5">
+                {groupItems.map((item) => {
+                  const key = rowKey(item);
+                  return (
+                    <InboxRow
+                      key={key}
+                      item={item}
+                      hidden={hidden}
+                      allocationRef={allocationRef}
+                      onChanged={onChanged}
+                      navigation={
+                        hidden ? undefined : { key, tabIndex: keyboard.focusedKey === key ? 0 : -1 }
                       }
-                }
-              />
-            ))}
-          </div>
-        </section>
-      )}
-      {waiting.length > 0 && (
-        <section className="space-y-2" aria-label={t("needsYouInbox:group.waiting")}>
-          <h2 className="text-sm font-medium">{t("needsYouInbox:group.waiting")}</h2>
-          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-            {waiting.map((item) => (
-              <InboxRow
-                key={`${item.kind}:${item.key}`}
-                item={item}
-                hidden={hidden}
-                allocationRef={allocationRef}
-                onChanged={onChanged}
-                navigation={
-                  hidden
-                    ? undefined
-                    : {
-                        key: `${item.kind}:${item.key}`,
-                        tabIndex: keyboard.focusedKey === `${item.kind}:${item.key}` ? 0 : -1,
-                      }
-                }
-              />
-            ))}
-          </div>
-        </section>
+                    />
+                  );
+                })}
+              </div>
+            </section>
+          ),
       )}
     </div>
   );

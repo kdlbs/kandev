@@ -64,12 +64,13 @@ UI-01 (pull request rows) and UI-03 (Ask agent to fix, row menu) as described in
     "apps/backend/internal/task/repository/sqlite/pr_inbox_test.go",
     "apps/web/app/needs-you-inbox/needs-you-inbox-page-client.tsx",
     "apps/web/components/github/pr-mergeability-notice.tsx",
+    "apps/web/components/needs-you-inbox/inbox-item-frame.tsx",
     "apps/web/components/needs-you-inbox/inbox-item-rows.tsx",
-    "apps/web/components/needs-you-inbox/inbox-pr-row-details.tsx",
+    "apps/web/components/needs-you-inbox/inbox-message.tsx",
+    "apps/web/components/needs-you-inbox/inbox-pr-row.tsx",
+    "apps/web/components/needs-you-inbox/inbox-row-layout.tsx",
     "apps/web/components/needs-you-inbox/inbox-row.test.tsx",
     "apps/web/components/needs-you-inbox/inbox-row.tsx",
-    "apps/web/components/needs-you-inbox/pr-attention-row.test.tsx",
-    "apps/web/components/needs-you-inbox/pr-attention-row.tsx",
     "apps/web/e2e/tests/chat/inbox-ask-agent.helpers.ts",
     "apps/web/e2e/tests/chat/inbox-ask-agent.spec.ts",
     "apps/web/e2e/tests/chat/inbox-triage.helpers.ts",
@@ -82,6 +83,7 @@ UI-01 (pull request rows) and UI-03 (Ask agent to fix, row menu) as described in
     "apps/web/lib/chat/message-send-error.ts",
     "apps/web/lib/needs-you-inbox/fix-request-message.test.ts",
     "apps/web/lib/needs-you-inbox/fix-request-message.ts",
+    "apps/web/lib/needs-you-inbox/item-presentation.ts",
     "apps/web/lib/state/slices/pr-attention/test-helpers.ts",
     "apps/web/src/locales/en/needsYouInbox.json",
     "apps/web/src/locales/fr/needsYouInbox.json",
@@ -139,6 +141,10 @@ UI-01 (pull request rows) and UI-03 (Ask agent to fix, row menu) as described in
         "desktop/focus"
       ]
     }
+  ],
+  "deleted": [
+    "apps/web/components/needs-you-inbox/pr-attention-row.test.tsx",
+    "apps/web/components/needs-you-inbox/pr-attention-row.tsx"
   ]
 }
 ```

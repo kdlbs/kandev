@@ -3,7 +3,11 @@ import { test, expect } from "../../fixtures/test-base";
 import { waitForSessionState } from "../../helpers/session";
 import type { InboxPage } from "../../../lib/types/inbox";
 import { readInboxPRAttention } from "../../helpers/inbox-pr-attention";
-import { seedFailedInboxTask, seedInboxTriageAllKinds } from "./inbox-triage.helpers";
+import {
+  expectPhoneInboxRowLayout,
+  seedFailedInboxTask,
+  seedInboxTriageAllKinds,
+} from "./inbox-triage.helpers";
 
 const MIN_TOUCH_TARGET_PX = 44;
 
@@ -70,6 +74,7 @@ test.describe("Inbox triage on mobile", () => {
       clientWidth: document.documentElement.clientWidth,
     }));
     expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+    await expectPhoneInboxRowLayout(list);
     await prCapture.screenshot("phone-all-six-inbox-item-kinds", {
       caption: "Phone Inbox counts and groups all six item kinds",
     });
@@ -233,6 +238,68 @@ test.describe("Inbox triage on mobile", () => {
 
     await failedRow.getByTestId("failed-inbox-open-task").click();
     await expect(testPage).toHaveURL((url) => url.pathname === `/t/${failedTaskId}`);
+  });
+
+  test("keeps long answer options inside their buttons", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(90_000);
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Inbox long answer options",
+      seedData.agentProfileId,
+      {
+        description: "/e2e:clarification",
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+      },
+    );
+    await waitForSessionState(apiClient, {
+      taskId: task.id,
+      sessionId: task.session_id!,
+      expectedState: "WAITING_FOR_INPUT",
+      message: "question should be waiting before the Inbox opens",
+      timeout: 60_000,
+    });
+    const labels = [
+      "Keep the current behavior and ".repeat(6).trim(),
+      "unbroken_option_".repeat(12),
+    ];
+    await testPage.route("**/api/v1/inbox?*", async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as InboxPage;
+      for (const item of body.items ?? []) {
+        if (item.kind !== "question") continue;
+        const [message] = item.detail as { metadata: { question: { options: object[] } } }[];
+        message.metadata.question.options = labels.map((label, index) => ({
+          option_id: `long-${index}`,
+          label,
+        }));
+      }
+      await route.fulfill({ response, json: body });
+    });
+
+    await testPage.goto("/needs-you-inbox");
+    const answers = testPage.getByTestId("inbox-quick-answer");
+    await expect(answers).toHaveCount(labels.length, { timeout: 20_000 });
+    for (const answer of await answers.all()) {
+      const overflow = await answer.evaluate((button) => {
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        const text = range.getBoundingClientRect();
+        const box = button.getBoundingClientRect();
+        return Math.max(
+          box.left - text.left,
+          text.right - box.right,
+          box.top - text.top,
+          text.bottom - box.bottom,
+        );
+      });
+      expect(overflow).toBeLessThanOrEqual(0);
+    }
   });
 
   test("names an unavailable source and marks the count incomplete", async ({

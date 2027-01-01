@@ -140,9 +140,9 @@ an answer opens that panel in the row.
 | --- | --- | --- |
 | Question | Options, or Answer | Open task, snooze, dismiss |
 | Permission | Review: opens `PermissionAnswer` in the row | Open task, snooze |
-| Recovery | Open task | Snooze |
+| Recovery | Open task | Open task, snooze |
 | Unanswered | Answer: the existing late answer message | Open task, close, snooze |
-| Failed | Open task | Snooze, dismiss |
+| Failed | Open task | Open task, snooze, dismiss |
 | Pull request | Ask agent to fix, or Open task | Open task, pull request links, snooze |
 
 Desktop also shows Open task and Close as row buttons. A late answer calls the
@@ -165,11 +165,11 @@ removes the row.
 
 ### Keyboard
 
-The list uses one tab stop with a moving focus. `j`, `k`, and the arrow keys move,
-Enter runs the main action, `o` opens the task, and `s` opens the snooze menu. The
-handler is on the list element, ignores events from editable elements, buttons,
-and open overlays, and is not registered globally. For a simple question, Enter
-moves focus to its first option and submits nothing.
+The list uses one tab stop with a moving focus. `j`, `k`, and the arrow keys
+move, Enter runs the main action, `o` opens the task, and `s` opens the snooze
+durations. The handler is on the list element, ignores events from editable
+elements, buttons, and open overlays, and is not registered globally. For a
+simple question, Enter moves focus to its first option and submits nothing.
 
 ### Updates
 

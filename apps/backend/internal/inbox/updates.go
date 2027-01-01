@@ -24,6 +24,7 @@ type UpdateItem struct {
 	TaskTitle string    `json:"task_title"`
 	SessionID string    `json:"session_id"`
 	MessageID string    `json:"message_id"`
+	AgentName string    `json:"agent_name,omitempty"`
 	Since     time.Time `json:"since"`
 }
 
@@ -100,7 +101,7 @@ func (s *Service) ListUpdates(ctx context.Context, workspaceID, userID string) (
 		items = append(items, UpdateItem{
 			TaskID: candidate.TaskID, TaskTitle: candidate.TaskTitle,
 			SessionID: candidate.SessionID, MessageID: state.Newest.ID,
-			Since: candidate.CompletedAt,
+			AgentName: candidate.AgentName, Since: candidate.CompletedAt,
 		})
 	}
 	result.HasMore = candidatesMore || len(items) > updateItemLimit

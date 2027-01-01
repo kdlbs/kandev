@@ -1,6 +1,7 @@
 // @covers AC-UI-INBOX-TRIAGE-004.2, AC-UI-INBOX-TRIAGE-004.3
 import { expect, test } from "../../fixtures/test-base";
 import { routeMainWebSocketWithMessageAddResponseDrop } from "../../helpers/ws-drop";
+import { expectPhoneInboxRowLayout } from "./inbox-triage.helpers";
 import { seedFixableInboxPRAttention } from "./inbox-ask-agent.helpers";
 
 test("shows and sends the PR repair request on phone after a dropped response", async ({
@@ -21,6 +22,7 @@ test("shows and sends the PR repair request on phone after a dropped response", 
   await expect(row).toHaveCount(1, { timeout: 30_000 });
   await expect(row).toContainText("Merge conflict");
   await expect(row).toContainText("Checks failed");
+  await expectPhoneInboxRowLayout(testPage.getByTestId("inbox-item-list"));
   const ask = row.getByTestId("inbox-ask-agent");
   await expect(ask).toBeVisible();
   await prCapture.screenshot("phone-ask-agent-to-fix", {

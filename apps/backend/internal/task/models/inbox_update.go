@@ -8,6 +8,7 @@ type InboxUpdateCandidate struct {
 	TaskID      string
 	TaskTitle   string
 	SessionID   string
+	AgentName   string
 	TurnID      string
 	CompletedAt time.Time
 }

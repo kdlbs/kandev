@@ -234,10 +234,11 @@ test("uses row navigation keys without stealing typing or menu input", async ({
       }),
     )
     .toBe(rowKinds[focusedIndex]);
+  const firstDuration = testPage.getByRole("menuitem", { name: "1 hour", exact: true });
   await testPage.keyboard.press("s");
-  await expect(testPage.getByRole("menu")).toBeVisible();
+  await expect(firstDuration).toBeFocused();
   await testPage.keyboard.press("j");
-  await expect(testPage.getByRole("menu")).toBeVisible();
+  await expect(firstDuration).toBeVisible();
   await testPage.keyboard.press("Escape");
   await expect(testPage.getByRole("menu")).toHaveCount(0);
 
@@ -250,10 +251,7 @@ test("uses row navigation keys without stealing typing or menu input", async ({
   const failedRow = list.locator('[data-kind="failed"]');
   await expect(failedRow).toBeFocused();
   await testPage.keyboard.press("s");
-  const snoozeMenu = testPage.getByRole("menu");
-  await expect(snoozeMenu).toBeVisible();
-  await testPage.keyboard.press("ArrowRight");
-  await expect(testPage.getByRole("menuitem", { name: "1 hour", exact: true })).toBeFocused();
+  await expect(firstDuration).toBeFocused();
   await testPage.keyboard.press("Enter");
   await expect(failedRow).toHaveCount(0, { timeout: 30_000 });
   const kindsAfterSnooze = rowKinds.filter((kind) => kind !== "failed");

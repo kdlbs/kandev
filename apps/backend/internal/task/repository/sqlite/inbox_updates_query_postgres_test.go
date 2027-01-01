@@ -33,7 +33,7 @@ func TestPostgresListInboxUpdateCandidatesUsesBoundedTenThousandSessionPlan(t *t
 	require.True(t, more)
 
 	var plan []byte
-	err = db.QueryRowContext(context.Background(), db.Rebind("EXPLAIN (FORMAT JSON) "+inboxUpdateCandidateQuery),
+	err = db.QueryRowContext(context.Background(), db.Rebind("EXPLAIN (FORMAT JSON) "+inboxUpdateCandidateQuery(db.DriverName())),
 		now.Add(-inboxUpdateTestWindow), "workspace-updates-pg", 10_001).Scan(&plan)
 	require.NoError(t, err)
 	require.True(t, strings.Contains(string(plan), "idx_turns_session_completed"), "plan = %s", plan)

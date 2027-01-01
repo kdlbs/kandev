@@ -37,6 +37,7 @@ export type InboxUpdateItem = {
   task_title: string;
   session_id: string;
   message_id: string;
+  agent_name?: string;
   since: string;
 };
 

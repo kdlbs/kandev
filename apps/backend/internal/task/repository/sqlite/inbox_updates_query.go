@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -20,7 +21,7 @@ func (r *Repository) ListInboxUpdateCandidates(
 	if limit <= 0 || limit > inboxUpdateCandidateLimit {
 		limit = inboxUpdateCandidateLimit
 	}
-	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(inboxUpdateCandidateQuery),
+	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(inboxUpdateCandidateQuery(r.ro.DriverName())),
 		options.Since, options.WorkspaceID, limit+1)
 	if err != nil {
 		return nil, false, fmt.Errorf("list inbox update candidates: %w", err)
@@ -31,7 +32,7 @@ func (r *Repository) ListInboxUpdateCandidates(
 		var candidate models.InboxUpdateCandidate
 		var rawCompletedAt interface{}
 		if err := rows.Scan(&candidate.TaskID, &candidate.TaskTitle, &candidate.SessionID,
-			&candidate.TurnID, &rawCompletedAt); err != nil {
+			&candidate.AgentName, &candidate.TurnID, &rawCompletedAt); err != nil {
 			return nil, false, fmt.Errorf("scan inbox update candidate: %w", err)
 		}
 		candidate.CompletedAt, err = parseTaskActivityTime(rawCompletedAt)
@@ -50,8 +51,10 @@ func (r *Repository) ListInboxUpdateCandidates(
 	return candidates, more, nil
 }
 
-const inboxUpdateCandidateQuery = `
-	SELECT t.id, t.title, s.id, turn.id, turn.completed_at
+func inboxUpdateCandidateQuery(driver string) string {
+	agentName := dialect.JSONExtract(driver, "NULLIF(s.agent_profile_snapshot, '')", "name")
+	return `
+	SELECT t.id, t.title, s.id, COALESCE(` + agentName + `, ''), turn.id, turn.completed_at
 	FROM tasks t
 	JOIN task_sessions s ON s.task_id = t.id AND s.is_primary = 1
 	JOIN task_session_turns turn ON turn.id = (
@@ -72,3 +75,4 @@ const inboxUpdateCandidateQuery = `
 	  )
 	ORDER BY turn.completed_at DESC, turn.id DESC, t.id ASC
 	LIMIT ?`
+}

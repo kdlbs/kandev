@@ -47,7 +47,7 @@ test.describe("Inbox answer flow on mobile", () => {
     await actions.tap();
     const actionMenu = testPage.getByRole("menu");
     await expect(actionMenu).toBeVisible();
-    await expect(actionMenu.getByRole("menuitem")).toHaveText(["Open task", "Snooze", "Dismiss"]);
+    await expect(actionMenu.getByRole("menuitem")).toHaveText([/^Open task/, /^Snooze/, "Dismiss"]);
     await prCapture.screenshot("phone-question-menu", {
       caption: "Phone question row menu orders Open task, Snooze, and Dismiss",
     });

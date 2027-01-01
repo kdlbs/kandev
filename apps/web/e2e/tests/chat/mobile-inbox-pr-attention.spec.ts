@@ -72,14 +72,15 @@ test("wraps qualified earlier-head context on phone", async ({ testPage, apiClie
         }
     await route.fulfill({ response, json: body });
   });
+  await testPage.setViewportSize({ width: 320, height: 640 });
   await testPage.goto("/needs-you-inbox");
   const qualification = testPage.getByText("Commit 1234567; current status unknown").first();
   await expect(qualification).toBeVisible();
   expect(
     await qualification.evaluate((label) => {
-      const badge = label.closest('[data-slot="badge"]')!;
+      const text = label.closest('[data-testid="inbox-row-text"]')!;
       const content = label.getBoundingClientRect();
-      const bounds = badge.getBoundingClientRect();
+      const bounds = text.getBoundingClientRect();
       return (
         content.top >= bounds.top &&
         content.bottom <= bounds.bottom &&

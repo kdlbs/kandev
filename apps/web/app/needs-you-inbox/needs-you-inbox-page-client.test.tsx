@@ -192,6 +192,8 @@ describe("NeedsYouInboxPageClient", () => {
     );
     expect(screen.queryByTestId("inbox-empty")).toBeNull();
     expect(screen.getByTestId("inbox-tab-needs-you-badge").textContent).toBe("!");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mocks.state.requestInboxRetry).toHaveBeenCalledOnce();
   });
 
   it("names snoozed items in the empty Needs you state", () => {
@@ -220,6 +222,17 @@ describe("NeedsYouInboxPageClient", () => {
     expect(screen.getByTestId("inbox-restore").textContent).toContain("Restore");
     expect(mocks.state.requestHiddenInboxRefresh).toHaveBeenCalled();
     expect(mocks.state.requestPRAttentionHiddenRefresh).toHaveBeenCalled();
+  });
+
+  it("offers a retry when the Snoozed list cannot be read", () => {
+    setState({ hiddenStatus: "error" });
+    setLocation("/needs-you-inbox?tab=snoozed");
+    render(<NeedsYouInboxPageClient />);
+    const refresh = mocks.state.requestHiddenInboxRefresh as ReturnType<typeof vi.fn>;
+    refresh.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refresh).toHaveBeenCalledOnce();
   });
 
   it("keeps History as the fourth tab and loads another page from its panel", () => {

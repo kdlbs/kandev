@@ -59,16 +59,29 @@ function rowActionForKey(row: HTMLElement, key: string): HTMLElement | null {
   return null;
 }
 
+function dispatchKey(target: HTMLElement, key: string) {
+  target.focus();
+  target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+}
+
+/** Opens the row menu at its snooze durations, as if the keys were pressed in turn. */
+function openSnoozeDurations(trigger: HTMLButtonElement) {
+  dispatchKey(trigger, "ArrowDown");
+  requestAnimationFrame(() => {
+    const snooze = document.querySelector<HTMLElement>(
+      '[role="menu"][data-state="open"] [data-inbox-snooze-durations]',
+    );
+    if (snooze) dispatchKey(snooze, "ArrowRight");
+  });
+}
+
 function activateRowAction(event: KeyboardEvent<HTMLDivElement>, row: HTMLElement) {
   const action = rowActionForKey(row, event.key);
   if (!action) return;
   if (event.key.toLowerCase() === "s") {
     if (!(action instanceof HTMLButtonElement) || action.disabled) return;
     event.preventDefault();
-    action.focus();
-    action.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
-    );
+    openSnoozeDurations(action);
     return;
   }
   event.preventDefault();
