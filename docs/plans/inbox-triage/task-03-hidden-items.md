@@ -168,7 +168,7 @@ Inbox suite with the race detector. Historical upgrade checks expect the new emp
 The most likely failure is a snooze that ends at the next poll because an observation time entered the revision. Prove it with two polls that differ only in time.
 
 ```bash
-(cd apps/backend && go test -count=1 -trimpath -tags fts5 -v ./internal/inbox)
+(cd apps/backend && go test -race -count=1 -trimpath -tags fts5 -v ./internal/inbox)
 test -n "$KANDEV_TEST_POSTGRES_DSN" && (cd apps/backend && go test -count=1 -trimpath -tags fts5 -v ./internal/github ./internal/backendapp -run 'Inbox')
 (cd apps/backend && go test -count=1 -trimpath -tags fts5 -v ./internal/task/repository/sqlite -run 'Inbox|PendingInteractions|UnansweredClarification')
 test -n "$KANDEV_TEST_POSTGRES_DSN" && (cd apps/backend && go test -count=1 -trimpath -tags fts5 -v ./internal/task/repository/sqlite -run 'Postgres.*(Inbox|PendingInteractions|UnansweredClarification)|(Inbox|PendingInteractions|UnansweredClarification).*Postgres')
