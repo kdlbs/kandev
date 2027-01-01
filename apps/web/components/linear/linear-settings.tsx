@@ -443,6 +443,7 @@ export function LinearConnectionSection({ workspaceId }: { workspaceId: string }
   const dirty = !s.loading && revision !== JSON.stringify(configToForm(s.baselineConfig));
 
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: `linear-config:${workspaceId}`,
     revision,
     isDirty: dirty,

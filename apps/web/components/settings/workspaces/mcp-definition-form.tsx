@@ -442,6 +442,7 @@ export function MCPDefinitionForm({
   };
 
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: `workspace-mcp-definition:${workspaceId}:${server?.id ?? "new"}`,
     revision: JSON.stringify(draft),
     isDirty,

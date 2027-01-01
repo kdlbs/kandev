@@ -395,6 +395,7 @@ function SessionsCard() {
   }, []);
 
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: "account-last-seen-display",
     order: 30,
     revision: draftDisplay,

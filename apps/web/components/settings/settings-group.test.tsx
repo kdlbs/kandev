@@ -104,8 +104,10 @@ describe("SettingsGroup structure", () => {
       </SettingsGroup>,
     );
 
-    expect(screen.getByTestId("profile-control").className).toContain("md:w-[320px]");
-    expect(screen.getByTestId("review-control").className).toContain("md:w-[320px]");
+    expect(screen.getByTestId("profile-control").parentElement?.className).toContain(
+      "md:w-[320px]",
+    );
+    expect(screen.getByTestId("review-control").parentElement?.className).toContain("md:w-[320px]");
     const actionSlots = container.querySelectorAll("[data-settings-row-action]");
     expect(actionSlots).toHaveLength(2);
     expect(actionSlots[0].contains(screen.getByRole("button", { name: "Edit profile" }))).toBe(

@@ -1848,5 +1848,9 @@
   "resourceBehaviour": "Behaviour",
   "resourceShowSessionMeters": "Show session meters",
   "resourceAdvanced": "Advanced",
-  "resourceSeconds": "seconds"
+  "resourceSeconds": "seconds",
+  "invalidFieldsNeedAttention_one": "{{count}} field needs attention",
+  "invalidFieldsNeedAttention_other": "{{count}} fields need attention",
+  "utilityAgentNameConflict": "A utility agent with this name already exists.",
+  "utilityAgentNameRequired": "Enter a utility agent name."
 }

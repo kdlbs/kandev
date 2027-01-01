@@ -60,6 +60,11 @@ With `onSubmit`, header, body, and footer are inside one `form`, so Enter keeps 
 It uses `useResponsiveBreakpoint().isMobile` to choose the presentation. The grid is header, `minmax(0,1fr)` body, error slot, and footer.
 The error slot is outside the scrolling body. This makes AC-UI-SETTINGS-FORMS-003.3 independent of scroll position.
 
+The shell owns focus on both surfaces. It records the opener, focuses the first field, and returns focus to the opener on close.
+Callers do not use `autoFocus` inside the shell: it moves focus before the shell can record the opener.
+A caller that needs another first target marks it with `data-settings-dialog-autofocus`, which takes priority over DOM order.
+`SettingsConfirmDialog` uses the same opener handling, with Cancel as the first target for a destructive confirmation.
+
 Crossing the phone breakpoint while a dialog is open changes the surface. Callers keep form state above the shell, as the setup dialog does, so values survive.
 
 `SettingsConfirmDialog` uses `AlertDialog` on desktop and a non-dismissible `Drawer` with `role="alertdialog"` on phones.
@@ -85,6 +90,8 @@ The save bar uses the existing contributor contract. Add an optional `invalidFie
 The provider counts invalid fields over dirty contributors. Its link calls the contributor's `onInvalid`, which opens the owning tab or row, and then focuses the first element.
 This reuses the target disclosure event from settings discovery. Contributors without `invalidFields` keep their `invalidReason` text in the save bar.
 
+The save bar shows the cause of a failed save. A contributor whose page shows that error beside the failure sets `ownsSaveError`, so the cause appears once.
+
 Server errors with a known field, such as a name conflict, map to that field. All others are operation errors.
 Callers that only log a failure, such as `utility-agents-section.tsx` and `utility-agent-dialog.tsx`, store it and render it in the owning section or dialog.
 Retain `isHandledApiError`, so a failure that the global handler already showed is not repeated.
@@ -93,6 +100,7 @@ Retain `isHandledApiError`, so a failure that the global handler already showed 
 
 The shipped setup dialog and agents page actions sheet are the exemplars.
 A sheet grows with its content to at most `100dvh` and owns one scroll region. Footer padding includes the safe-area inset.
+The drawer library keeps the sheet and its footer above the on-screen keyboard. The shell adds no viewport offset of its own.
 Pickers inside a sheet open their popup inside the same portal, so focus and touch scrolling stay in the sheet.
 Editable text is 16px on phones.
 

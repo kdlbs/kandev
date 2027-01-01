@@ -3,7 +3,6 @@
 import { useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
 import { linkToTask } from "@/lib/links";
-import { DialogFooter } from "@kandev/ui/dialog";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { Input } from "@kandev/ui/input";
@@ -28,6 +27,7 @@ import type { AgentCredentialState } from "./use-agent-credential-states";
 
 type WorkspaceOption = { id: string; name: string };
 type AgentOptions = ReturnType<typeof buildEnvironmentSetupAgentOptions>;
+const SETTINGS_ACTION_POINTER_CLASS = settingsActionClassName("cursor-pointer");
 
 export function RepositoriesField({
   repositories,
@@ -385,7 +385,7 @@ export function ActiveSetupRunNotice({
       </p>
       <p className="text-muted-foreground">{t("executors:environmentSetupActiveRunHint")}</p>
       <div className="flex flex-wrap gap-2">
-        <Button asChild variant="outline" className={settingsActionClassName("cursor-pointer")}>
+        <Button asChild variant="outline" className={SETTINGS_ACTION_POINTER_CLASS}>
           <Link href={linkToTask(activeRun.task_id)}>
             {t("executors:environmentSetupOpenActiveTask")}
           </Link>
@@ -393,7 +393,7 @@ export function ActiveSetupRunNotice({
         <Button
           type="button"
           variant="outline"
-          className={settingsActionClassName("cursor-pointer")}
+          className={SETTINGS_ACTION_POINTER_CLASS}
           disabled={submitting}
           onClick={onCancelRun}
         >
@@ -404,7 +404,7 @@ export function ActiveSetupRunNotice({
           <Button
             type="button"
             variant="outline"
-            className={settingsActionClassName("cursor-pointer")}
+            className={SETTINGS_ACTION_POINTER_CLASS}
             onClick={onConfirmReplace}
           >
             {t("executors:environmentSetupReplaceActiveRun")}
@@ -449,30 +449,27 @@ export function StartSetupDialogFooter({
   canSubmit,
   submitting,
   onCancel,
-  onStart,
 }: {
   activeRun?: EnvironmentSetupRun;
   canSubmit: boolean;
   submitting: boolean;
   onCancel: () => void;
-  onStart: () => void;
 }) {
   const { t } = useTranslation();
   return (
-    <DialogFooter className="border-t px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <>
       <Button
         type="button"
         variant="outline"
-        className={settingsActionClassName("cursor-pointer max-md:hidden")}
+        className={SETTINGS_ACTION_POINTER_CLASS}
         onClick={onCancel}
         disabled={submitting}
       >
         {t("common:cancel")}
       </Button>
       <Button
-        type="button"
-        className={settingsActionClassName("cursor-pointer max-md:h-12 max-md:w-full")}
-        onClick={onStart}
+        type="submit"
+        className={SETTINGS_ACTION_POINTER_CLASS}
         disabled={!canSubmit}
         data-testid="environment-setup-start-submit"
       >
@@ -480,6 +477,6 @@ export function StartSetupDialogFooter({
           ? t("executors:environmentSetupReplaceActiveRun")
           : t("executors:environmentSetupStart")}
       </Button>
-    </DialogFooter>
+    </>
   );
 }

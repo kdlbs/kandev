@@ -1848,5 +1848,9 @@
   "resourceBehaviour": "Ɓēĥàvĩōũŕ",
   "resourceShowSessionMeters": "Śĥōŵ śēśśĩōń ḿēţēŕś",
   "resourceAdvanced": "Àďvàńćēď",
-  "resourceSeconds": "śēćōńďś"
+  "resourceSeconds": "śēćōńďś",
+  "invalidFieldsNeedAttention_one": "[!! {{count}} fïëld nëëds ättëntïön !!]",
+  "invalidFieldsNeedAttention_other": "[!! {{count}} fïëlds nëëd ättëntïön !!]",
+  "utilityAgentNameConflict": "[!! Ä üţïĺïţÿ ägëñţ wïţh ţhïś ñämë äĺrëädÿ ëxïśţś. !!]",
+  "utilityAgentNameRequired": "[!! Ëñţër ä üţïĺïţÿ ägëñţ ñämë. !!]"
 }

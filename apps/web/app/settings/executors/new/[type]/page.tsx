@@ -522,6 +522,7 @@ function CreateProfileForm({
   const savePayload = buildCreateProfilePayload(form);
   const saveRevision = serializeSettingsRevision(savePayload);
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: `executor-profile:new:${executorId}`,
     revision: saveRevision,
     isDirty: true,

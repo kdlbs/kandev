@@ -146,6 +146,7 @@ function KubernetesExecutorView({
   }, [baseline, diagnostics]);
 
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: `kubernetes-executor:${executor.id}`,
     revision,
     isDirty: canManage && isKubernetesExecutorDirty(form, baseline),

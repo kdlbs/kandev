@@ -14,6 +14,7 @@ import {
 } from "react";
 import { SettingsCard } from "./settings-card";
 import { SettingsSaveDirtyScope } from "./settings-save-provider";
+import { SettingsFieldError } from "./settings-error";
 import { SettingsFieldLabel, SETTINGS_TYPOGRAPHY } from "./settings-typography";
 import { useSettingsTargetRegistration } from "./settings-target-provider";
 import { UnsavedChangesBadge } from "./unsaved-indicator";
@@ -265,6 +266,7 @@ type SettingsRowProps = Omit<ComponentProps<"div">, "children"> & {
   trailingAction?: ReactNode;
   reserveTrailingActionSpace?: boolean;
   info?: ReactNode;
+  error?: ReactNode;
   details?: { label: ReactNode; children: ReactNode };
   discoveryTargetId?: string;
   isDirty?: boolean;
@@ -282,6 +284,8 @@ type SettingsRowControlProps = {
   controlWidthClass: string;
   controlWrapperTestId?: string;
   controlWrapperClassName?: string;
+  error?: ReactNode;
+  errorId?: string;
   hasTrailingActionSlot: boolean;
   combinedWidthClass: string;
   trailingAction?: ReactNode;
@@ -294,6 +298,8 @@ function SettingsRowControl({
   controlWidthClass,
   controlWrapperTestId,
   controlWrapperClassName,
+  error,
+  errorId,
   hasTrailingActionSlot,
   combinedWidthClass,
   trailingAction,
@@ -307,32 +313,39 @@ function SettingsRowControl({
       )}
     >
       {touchTarget === "switch" ? (
-        <label
-          htmlFor={controlId}
-          data-testid={controlWrapperTestId}
-          data-settings-touch-target="true"
-          className={cn(
-            "flex min-w-0 shrink-0 items-center md:justify-end max-md:min-h-11 max-md:min-w-11",
-            controlWidthClass,
-            "max-md:w-auto max-md:justify-end",
-            "[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
-            controlWrapperClassName,
-          )}
-        >
-          {control}
-        </label>
+        <div className="min-w-0">
+          <label
+            htmlFor={controlId}
+            data-testid={controlWrapperTestId}
+            data-settings-touch-target="true"
+            className={cn(
+              "flex min-w-0 shrink-0 items-center md:justify-end max-md:min-h-11 max-md:min-w-11",
+              controlWidthClass,
+              "max-md:w-auto max-md:justify-end",
+              "[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
+              controlWrapperClassName,
+            )}
+          >
+            {control}
+          </label>
+          {error && <SettingsFieldError id={errorId}>{error}</SettingsFieldError>}
+        </div>
       ) : (
         <div
-          data-testid={controlWrapperTestId}
           className={cn(
-            "flex min-w-0 shrink-0 items-center md:justify-end max-md:min-h-11",
+            "flex min-w-0 shrink-0 flex-col gap-1 md:justify-end",
             controlWidthClass,
             hasTrailingActionSlot ? "max-md:flex-1 max-md:w-auto" : "max-md:w-full",
-            "[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
             controlWrapperClassName,
           )}
         >
-          {control}
+          <div
+            data-testid={controlWrapperTestId}
+            className="flex min-w-0 items-center md:justify-end max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+          >
+            {control}
+          </div>
+          {error && <SettingsFieldError id={errorId}>{error}</SettingsFieldError>}
         </div>
       )}
       {hasTrailingActionSlot && (
@@ -363,6 +376,7 @@ export function SettingsRow({
   reserveTrailingActionSpace = false,
   details,
   info,
+  error,
   discoveryTargetId,
   isDirty = false,
   className,
@@ -370,6 +384,7 @@ export function SettingsRow({
 }: SettingsRowProps) {
   const registerTarget = useSettingsTargetRegistration(discoveryTargetId);
   const generatedDescriptionId = useId();
+  const errorId = useId();
   const resolvedDescriptionId = description
     ? (descriptionId ?? `settings-row-description-${generatedDescriptionId.replace(/:/g, "")}`)
     : undefined;
@@ -377,17 +392,23 @@ export function SettingsRow({
     (element: HTMLDivElement | null) => registerTarget(element),
     [registerTarget],
   );
-  const describedControl =
-    resolvedDescriptionId && isValidElement(control)
-      ? cloneElement(control as ReactElement<{ "aria-describedby"?: string }>, {
-          "aria-describedby": [
-            (control as ReactElement<{ "aria-describedby"?: string }>).props["aria-describedby"],
-            resolvedDescriptionId,
-          ]
-            .filter(Boolean)
-            .join(" "),
-        })
-      : control;
+  const describedControl = (() => {
+    if (!isValidElement(control) || (!resolvedDescriptionId && !error)) return control;
+    const element = control as ReactElement<{
+      "aria-describedby"?: string;
+      "aria-invalid"?: boolean;
+    }>;
+    return cloneElement(element, {
+      "aria-invalid": error ? true : element.props["aria-invalid"],
+      "aria-describedby": [
+        element.props["aria-describedby"],
+        resolvedDescriptionId,
+        error && errorId,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    });
+  })();
   const hasTrailingActionSlot = Boolean(trailingAction) || reserveTrailingActionSpace;
   const controlWidthClass = {
     field: "md:w-[320px]",
@@ -433,6 +454,8 @@ export function SettingsRow({
         controlWidthClass={controlWidthClass}
         controlWrapperTestId={controlWrapperTestId}
         controlWrapperClassName={controlWrapperClassName}
+        error={error}
+        errorId={errorId}
         hasTrailingActionSlot={hasTrailingActionSlot}
         combinedWidthClass={combinedWidthClass}
         trailingAction={trailingAction}

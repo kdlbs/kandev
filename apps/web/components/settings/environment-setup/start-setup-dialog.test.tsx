@@ -35,6 +35,9 @@ vi.mock("@/components/routing/app-link", () => ({
     </a>
   ),
 }));
+vi.mock("@/hooks/domains/features/use-feature", () => ({
+  useFeature: () => true,
+}));
 vi.mock("@/components/task-create-dialog-options", () => ({
   useAgentProfileOptions: (profiles: Array<{ id: string; label: string }>) =>
     profiles.map(({ id, label }) => ({ value: id, label, renderLabel: () => label })),

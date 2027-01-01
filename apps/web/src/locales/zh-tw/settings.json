@@ -1848,5 +1848,9 @@
   "resourceBehaviour": "行為",
   "resourceShowSessionMeters": "顯示工作階段儀表",
   "resourceAdvanced": "進階",
-  "resourceSeconds": "秒"
+  "resourceSeconds": "秒",
+  "invalidFieldsNeedAttention_one": "需要處理的欄位：{{count}}",
+  "invalidFieldsNeedAttention_other": "需要處理的欄位：{{count}}",
+  "utilityAgentNameConflict": "已存在同名的實用代理。",
+  "utilityAgentNameRequired": "請輸入實用代理名稱。"
 }

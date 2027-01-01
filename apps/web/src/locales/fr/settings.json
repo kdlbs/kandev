@@ -1870,5 +1870,9 @@
   "resourceBehaviour": "Comportement",
   "resourceShowSessionMeters": "Afficher les compteurs de session",
   "resourceAdvanced": "Avancé",
-  "resourceSeconds": "secondes"
+  "resourceSeconds": "secondes",
+  "invalidFieldsNeedAttention_one": "{{count}} champ à corriger",
+  "invalidFieldsNeedAttention_other": "{{count}} champs à corriger",
+  "utilityAgentNameConflict": "Un agent utilitaire portant ce nom existe déjà.",
+  "utilityAgentNameRequired": "Saisissez un nom pour l’agent utilitaire."
 }

@@ -56,6 +56,7 @@ The profile page shows name, model, permissions, and launch options in divided r
 
 - Every option of each agent type remains reachable and saves the same values.
 - Opening and saving an untouched profile sends no changed fallback value.
+- A page whose save is blocked by specific fields publishes them as `invalidFields`. `invalidReason` alone remains only for causes without a field, such as permissions or loading.
 
 ## UI mocks
 

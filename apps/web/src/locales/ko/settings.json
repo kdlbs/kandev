@@ -1848,5 +1848,9 @@
   "resourceBehaviour": "동작",
   "resourceShowSessionMeters": "세션 미터 표시",
   "resourceAdvanced": "고급",
-  "resourceSeconds": "초"
+  "resourceSeconds": "초",
+  "invalidFieldsNeedAttention_one": "확인이 필요한 필드: {{count}}",
+  "invalidFieldsNeedAttention_other": "확인이 필요한 필드: {{count}}",
+  "utilityAgentNameConflict": "같은 이름의 유틸리티 에이전트가 이미 있습니다.",
+  "utilityAgentNameRequired": "유틸리티 에이전트 이름을 입력하세요."
 }

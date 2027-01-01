@@ -55,10 +55,7 @@ export function StartSetupDialogBody({
   const { t } = useTranslation();
   const { profiles: agentProfiles, selectorOptions: agentOptions } = useSetupAgentOptions(options);
   return (
-    <div
-      className="min-h-0 space-y-5 overflow-y-auto px-5 py-5"
-      data-testid="environment-setup-dialog-scroll-area"
-    >
+    <div className="min-h-0 space-y-5">
       {activeRun && (
         <ActiveSetupRunNotice
           activeRun={activeRun}
@@ -110,11 +107,6 @@ export function StartSetupDialogBody({
         onInstructionsChange={agents.setInstructions}
         model={model}
       />
-      {model.error && (
-        <div role="alert" className="rounded-md bg-destructive/10 p-2 text-xs text-destructive">
-          {model.error}
-        </div>
-      )}
     </div>
   );
 }

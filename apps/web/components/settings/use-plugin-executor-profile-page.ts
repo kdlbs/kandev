@@ -214,6 +214,7 @@ function useRegisterPluginProfileSaveContributor({
   discard: () => void;
 }) {
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: `executor-profile:${profile.id}`,
     revision,
     isDirty: dirty && !data.loading,

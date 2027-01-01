@@ -154,6 +154,7 @@ function useProfileMCPDraft(
   const draft = useMCPSettingsSelectionDraft("profile", profileId, selectedWorkspaceId);
   const { editor, selectedIds, dirty } = draft;
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: `agent-profile-mcp-selection:${profileId}:${selectedWorkspaceId ?? ""}`,
     revision: JSON.stringify({ selectedWorkspaceId, selectedIds }),
     isDirty: dirty,

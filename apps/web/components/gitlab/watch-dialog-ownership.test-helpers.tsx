@@ -171,6 +171,8 @@ export function transport() {
         );
       if (/\/repositories$/.test(url.pathname)) return Promise.resolve(json({ repositories: [] }));
       if (url.pathname === "/api/v1/agents") return Promise.resolve(json(agentCatalogue));
+      if (/^\/api\/v1\/agents\/[^/]+\/logo$/.test(url.pathname))
+        return Promise.resolve(new Response(null, { status: 404 }));
       throw new Error(`Unexpected fixture request: ${method} ${url.pathname}`);
     }),
   );
@@ -243,8 +245,12 @@ export async function openCreate(kind: Kind) {
   );
   fireEvent.click(within(dialog()).getByLabelText("Workflow step"));
   fireEvent.click(await screen.findByRole("option", { name: "Watch step" }));
+  // The step select restores its focus later; wait so it cannot close the next picker.
+  await waitFor(() =>
+    expect(document.activeElement).toBe(within(dialog()).getByLabelText("Workflow step")),
+  );
   for (const [label, name] of [
-    ["Agent profile", "Mock • Watch agent"],
+    ["Agent profile", /Mock • Watch agent/],
     ["Executor profile", "Watch worktree"],
   ]) {
     fireEvent.click(within(dialog()).getByLabelText(label));

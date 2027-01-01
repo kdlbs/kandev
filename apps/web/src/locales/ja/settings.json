@@ -1848,5 +1848,9 @@
   "resourceBehaviour": "動作",
   "resourceShowSessionMeters": "セッションメーターを表示",
   "resourceAdvanced": "詳細設定",
-  "resourceSeconds": "秒"
+  "resourceSeconds": "秒",
+  "invalidFieldsNeedAttention_one": "要対応の項目: {{count}}",
+  "invalidFieldsNeedAttention_other": "要対応の項目: {{count}}",
+  "utilityAgentNameConflict": "同じ名前のユーティリティエージェントが既に存在します。",
+  "utilityAgentNameRequired": "ユーティリティエージェント名を入力してください。"
 }

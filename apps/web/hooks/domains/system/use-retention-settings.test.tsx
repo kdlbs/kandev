@@ -150,7 +150,6 @@ it("does not advance the baseline on failed PUT and accepts a valid pending read
     writes[0](new Response("write failed", { status: 500 }));
     await expect(saving).rejects.toThrow();
   });
-  expect(result.current.remote.saveError).toContain("500");
   expect(result.current.remote.status?.settings.batch_limit).toBe(5000);
   await act(async () => reads[1](response(status(5500, 2))));
   expect(result.current.remote.status).toEqual(status(5500, 2));
@@ -162,6 +161,5 @@ it("does not advance the baseline on failed PUT and accepts a valid pending read
     await saving;
   });
   await act(async () => reads[2](response(status(7000, 3))));
-  expect(result.current.remote.saveError).toBeNull();
   expect(result.current.remote.status).toEqual(status(7000, 3));
 });

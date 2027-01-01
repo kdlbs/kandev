@@ -162,6 +162,7 @@ export function KubernetesCreatePage() {
   }, [diagnostics, executorBaseline, profileBaseline, remote]);
 
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: "kubernetes-executor:create",
     revision,
     isDirty: contributorState.isDirty,

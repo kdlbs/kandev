@@ -62,6 +62,7 @@ Convert the workspace and integration families to the shared frame, rows, dialog
 
 - The GitHub, GitLab, Jira, Linear, and Sentry watch dialogs share field order, width, and error placement.
 - Each listed dialog uses the shared shell or records a reason in the inventory.
+- A page whose save is blocked by specific fields publishes them as `invalidFields`. `invalidReason` alone remains only for causes without a field, such as permissions or loading.
 
 ## UI mocks
 
