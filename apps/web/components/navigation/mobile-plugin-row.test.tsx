@@ -36,4 +36,14 @@ describe("MobilePluginRow", () => {
     const row = screen.getByTestId("mobile-plugin-nav-item-chat-1");
     expect(row.getAttribute("aria-current")).toBe("page");
   });
+
+  it("leaves an installed plugin's row as it was", () => {
+    pathname = "/reports";
+    const node = { ...PAGE_NODE, destinationId: "plugin:reports:main", pluginItemId: "main" };
+    render(<MobilePluginRow node={node} href="/reports" onNavigate={() => {}} />);
+
+    const row = screen.getByTestId("mobile-plugin-nav-item-main");
+    expect(row.getAttribute("aria-current")).toBeNull();
+    expect(row.className).not.toContain("bg-primary/10");
+  });
 });

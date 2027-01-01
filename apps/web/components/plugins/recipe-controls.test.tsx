@@ -122,7 +122,7 @@ describe("recipe control defaults", () => {
         .getByRole("progressbar", { name: "1 of 2 done" })
         .querySelector('[data-slot="progress-indicator"]')
         ?.getAttribute("style"),
-    ).toContain("width: 50%");
+    ).toContain("translateX(-50%)");
   });
 
   it("defaults count badges and ListItem buttons to quiet variants", () => {

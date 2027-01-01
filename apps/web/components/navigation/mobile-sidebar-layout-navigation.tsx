@@ -13,6 +13,8 @@ import { useQuickTerminalLauncher } from "@/hooks/use-quick-terminal-launcher";
 import { useStaticDestinations } from "@/hooks/use-app-destinations";
 import { useOfficeModeState } from "@/hooks/use-in-office";
 import { useFeature } from "@/hooks/domains/features/use-feature";
+import { CHAT_CARD_PAGE_OWNER } from "@/lib/plugins/chat-card-page-nav";
+import { cn } from "@/lib/utils";
 import { usePathname } from "@/lib/routing/client-router";
 import {
   useSidebarLayoutNavigation,
@@ -116,6 +118,10 @@ function filterNodeShortcuts(
   };
 }
 
+function isCardPageNode(node: ProjectedSidebarNode): boolean {
+  return node.destinationId?.startsWith(`plugin:${CHAT_CARD_PAGE_OWNER}:`) === true;
+}
+
 export function MobilePluginRow({
   node,
   href,
@@ -127,10 +133,8 @@ export function MobilePluginRow({
 }) {
   const Icon = node.icon;
   const pathname = usePathname();
-  const hrefPath = href?.split(/[?#]/, 1)[0] || "/";
-  const current = Boolean(
-    href && (pathname === hrefPath || (hrefPath !== "/" && pathname.startsWith(`${hrefPath}/`))),
-  );
+  const isCardPage = isCardPageNode(node);
+  const current = isCardPage && pathname === href;
   const content = (
     <>
       <Icon className="h-4 w-4 shrink-0" />
@@ -153,7 +157,10 @@ export function MobilePluginRow({
     <Button
       asChild
       variant="outline"
-      className="h-11 w-full cursor-pointer justify-start gap-3 px-3 aria-[current=page]:bg-primary/10 dark:aria-[current=page]:bg-primary/10"
+      className={cn(
+        "h-11 w-full cursor-pointer justify-start gap-3 px-3",
+        isCardPage && "aria-[current=page]:bg-primary/10 dark:aria-[current=page]:bg-primary/10",
+      )}
     >
       <Link
         href={href}

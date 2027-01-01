@@ -209,7 +209,7 @@ function UploadTab({ file, setFile }: { file: File | null; setFile: (file: File 
     >
       <span>
         {file ? (
-          <span className="wrap-anywhere font-mono text-foreground">{file.name}</span>
+          <span className="font-mono text-foreground">{file.name}</span>
         ) : (
           t("plugins:dropzoneHint", { extension: ".tar.gz" })
         )}

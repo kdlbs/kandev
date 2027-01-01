@@ -264,7 +264,7 @@ export function useAgentProfileOptions(
         shownWarning: typeof warning = warning,
       ) => (
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="flex min-w-0 items-center justify-between gap-2">
+          <span className="flex shrink-0 items-center justify-between gap-2">
             <span className="flex shrink-0 items-center gap-1.5">
               <AgentLogo agentName={profile.agent_name} className="shrink-0" />
               <span>{agentLabel}</span>
@@ -276,7 +276,7 @@ export function useAgentProfileOptions(
               )}
               {modelProbeWarning}
             </span>
-            <span className="flex min-w-0 items-center justify-end gap-1.5">
+            <span className="flex shrink-0 items-center gap-1.5">
               {isPassthrough && (
                 <IconTerminal2
                   className="size-3.5 text-muted-foreground"
@@ -284,7 +284,7 @@ export function useAgentProfileOptions(
                 />
               )}
               {profileLabel ? (
-                <ScrollOnOverflow className="max-w-full rounded-full border border-border px-2 py-0.5 text-xs [&:not(:hover)>span]:block [&:not(:hover)>span]:max-w-full [&:not(:hover)>span]:truncate">
+                <ScrollOnOverflow className="rounded-full border border-border px-2 py-0.5 text-xs">
                   {profileLabel}
                 </ScrollOnOverflow>
               ) : null}

@@ -176,7 +176,12 @@ export function Progress({ label, value, max }: ProgressProps) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <Label className="text-xs font-medium">{label}</Label>
-      <ProgressPrimitive value={safeValue} max={safeMax} aria-label={label} />
+      <ProgressPrimitive
+        value={(safeValue / safeMax) * 100}
+        aria-valuenow={safeValue}
+        aria-valuemax={safeMax}
+        aria-label={label}
+      />
     </div>
   );
 }
