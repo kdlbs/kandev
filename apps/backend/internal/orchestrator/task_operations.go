@@ -891,7 +891,9 @@ func (s *Service) startCreatedSessionWithComposedPromptAndLifecycleOwnership(
 }
 
 type startCreatedSessionOptions struct {
-	adHoc                          bool
+	adHoc bool
+	// continuesConversation preserves COMPLETED for a successor replacing its active agent.
+	continuesConversation          bool
 	lifecycleLockHeld              bool
 	onQuickChatStartAttemptClaimed func(string)
 	refuseIfAgentRunning           bool
@@ -1097,8 +1099,8 @@ func (s *Service) startCreatedSession(
 		return nil, err
 	}
 
-	// Transition task state: CREATED → SCHEDULING → (IN_PROGRESS via executor).
-	if err := s.scheduleTaskForSession(ctx, taskID, sessionID); err != nil {
+	// Schedule new work while preserving the task state for permitted continuations.
+	if err := s.scheduleTaskForSessionStart(ctx, taskID, sessionID, options.continuesConversation); err != nil {
 		s.logger.Warn("failed to update task state to SCHEDULING",
 			zap.String("task_id", taskID),
 			zap.Error(err))
@@ -1638,22 +1640,41 @@ func (s *Service) reconcileTaskStateForEarlyLaunchFailure(
 }
 
 func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID string) error {
+	return s.scheduleTaskForSessionStart(ctx, taskID, sessionID, false)
+}
+
+func (s *Service) scheduleTaskForSessionStart(
+	ctx context.Context,
+	taskID, sessionID string,
+	continuesConversation bool,
+) error {
 	s.taskRuntimeStateMu.Lock()
 	defer s.taskRuntimeStateMu.Unlock()
 
-	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	session, otherPrimary, err := s.sessionForTaskScheduling(ctx, taskID, sessionID)
 	if err != nil {
 		return err
 	}
+	return s.scheduleTaskStateForSession(ctx, taskID, sessionID, session, otherPrimary, continuesConversation)
+}
+
+func (s *Service) sessionForTaskScheduling(
+	ctx context.Context,
+	taskID, sessionID string,
+) (*models.TaskSession, bool, error) {
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return nil, false, err
+	}
 	if session == nil {
-		return fmt.Errorf("%w: agent session not found: %s", models.ErrTaskSessionNotFound, sessionID)
+		return nil, false, fmt.Errorf("%w: agent session not found: %s", models.ErrTaskSessionNotFound, sessionID)
 	}
 	if session.State != models.TaskSessionStateCreated &&
 		session.State != models.TaskSessionStateWaitingForInput {
 		if isTerminalSessionState(session.State) {
-			return &executor.SessionStateSupersededError{SessionID: session.ID, State: session.State}
+			return nil, false, &executor.SessionStateSupersededError{SessionID: session.ID, State: session.State}
 		}
-		return fmt.Errorf("session %s is %s; cannot schedule task", session.ID, session.State)
+		return nil, false, fmt.Errorf("session %s is %s; cannot schedule task", session.ID, session.State)
 	}
 	// While another session owns the primary role, a secondary start must not
 	// move the task card to SCHEDULING, because a refusal on that attempt has
@@ -1663,7 +1684,7 @@ func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID 
 	if !session.IsPrimary {
 		sessions, listErr := s.repo.ListTaskSessions(ctx, taskID)
 		if listErr != nil {
-			return fmt.Errorf("list task sessions before scheduling: %w", listErr)
+			return nil, false, fmt.Errorf("list task sessions before scheduling: %w", listErr)
 		}
 		for _, candidate := range sessions {
 			if candidate != nil && candidate.IsPrimary && candidate.ID != session.ID {
@@ -1672,24 +1693,23 @@ func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID 
 			}
 		}
 	}
-	task, err := s.taskRepo.GetTask(ctx, taskID)
+	return session, otherPrimary, nil
+}
+
+func (s *Service) scheduleTaskStateForSession(
+	ctx context.Context,
+	taskID, sessionID string,
+	session *models.TaskSession,
+	otherPrimary, continuesConversation bool,
+) error {
+	task, err := s.getTaskForSessionScheduling(ctx, taskID)
 	if err != nil {
 		return err
 	}
-	if task == nil {
-		return fmt.Errorf("task not found: %s", taskID)
-	}
-	if task.State == v1.TaskStateScheduling {
+	if taskStateAllowsSessionStartWithoutScheduling(task.State, continuesConversation) {
 		return nil
 	}
-	if task.State == v1.TaskStateInProgress {
-		return nil
-	}
-	switch task.State {
-	// A failed attempt does not cancel a newly admitted CREATED/WFI session.
-	// Session terminal checks above and the task-state CAS still fence a stop.
-	case "", v1.TaskStateTODO, v1.TaskStateCreated, v1.TaskStateReview, v1.TaskStateFailed:
-	default:
+	if !taskStateCanEnterScheduling(task.State) {
 		return fmt.Errorf("task %s is %s; cannot schedule session %s", taskID, task.State, sessionID)
 	}
 	if otherPrimary {
@@ -1708,17 +1728,46 @@ func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID 
 	if err != nil || updated {
 		return err
 	}
-	task, err = s.taskRepo.GetTask(ctx, taskID)
+	task, err = s.getTaskForSessionScheduling(ctx, taskID)
 	if err != nil {
 		return err
 	}
-	if task == nil {
-		return fmt.Errorf("task not found: %s", taskID)
-	}
-	if task.State == v1.TaskStateScheduling || task.State == v1.TaskStateInProgress {
+	if taskStateAllowsSessionStartWithoutScheduling(task.State, continuesConversation) {
 		return nil
 	}
 	return fmt.Errorf("task %s is %s; cannot schedule session %s", taskID, task.State, sessionID)
+}
+
+func (s *Service) getTaskForSessionScheduling(ctx context.Context, taskID string) (*v1.Task, error) {
+	task, err := s.taskRepo.GetTask(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	if task == nil {
+		return nil, fmt.Errorf("task not found: %s", taskID)
+	}
+	return task, nil
+}
+
+func taskStateCanEnterScheduling(state v1.TaskState) bool {
+	// Failed attempts may restart; terminal completed and cancelled tasks remain fenced.
+	switch state {
+	case "", v1.TaskStateTODO, v1.TaskStateCreated, v1.TaskStateReview, v1.TaskStateFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+func taskStateAllowsSessionStartWithoutScheduling(state v1.TaskState, continuesConversation bool) bool {
+	switch state {
+	case v1.TaskStateScheduling, v1.TaskStateInProgress:
+		return true
+	case v1.TaskStateCompleted:
+		return continuesConversation
+	default:
+		return false
+	}
 }
 
 func (s *Service) promoteSessionIfTaskHasNoPrimary(ctx context.Context, taskID string, session *models.TaskSession) {
@@ -7950,6 +7999,9 @@ type promptTaskOptions struct {
 	// allowRouteActionPrompt permits the prompt owned by a route action while
 	// ordinary prompts remain blocked until that action releases its lock.
 	allowRouteActionPrompt bool
+	// continuesConversation is granted only to an explicit manual route action
+	// and survives a missing-execution fallback to a fresh session start.
+	continuesConversation bool
 	// onAccepted runs at the agentctl acceptance boundary, before PromptTask
 	// waits for the turn to finish. Automation callers use it to bind durable
 	// attempt identity to the exact turn.
@@ -9238,7 +9290,7 @@ func (s *Service) finishPromptDispatchFailure(
 		attachments, rollback, options.lifecyclePrompt || options.internalContinuation, dispatchAccepted, promptErr,
 		options.promptAlreadyComposed, options.fallbackLaunchPrompt, options.fallbackRetryPrompt,
 		options.promptReferenceContext, options.promptReferencesPrepared, options.entityReferences,
-		options.resumeAttempt != nil,
+		options.resumeAttempt != nil, options.continuesConversation,
 	)
 	return failureResult, wrapAcceptedPromptDispatchFailure(
 		dispatchAccepted,
@@ -10472,6 +10524,7 @@ func (s *Service) handlePromptDispatchFailure(
 	promptReferencesPrepared bool,
 	references []v1.EntityReference,
 	lifecycleLockHeld bool,
+	continuesConversation bool,
 ) (*PromptResult, error) {
 	if errors.Is(promptErr, errPromptAdmissionRejected) ||
 		(!dispatchAccepted && errors.Is(promptErr, agentruntime.ErrProviderMCPApplicationPending) && !isSessionRecoveryRequiredError(promptErr)) {
@@ -10497,7 +10550,8 @@ func (s *Service) handlePromptDispatchFailure(
 		}
 		if freshErr := s.fallbackFreshLaunchOnMissingExecutionWithLifecycleOwnership(
 			ctx, taskID, sessionID, fallbackPrompt, promptAlreadyComposed, fallbackRetryPrompt, planMode,
-			promptReferenceContext, false, nil, attachments, references, promptReferencesPrepared, lifecycleLockHeld,
+			promptReferenceContext, false, nil, attachments, references, promptReferencesPrepared,
+			lifecycleLockHeld, continuesConversation,
 		); freshErr == nil {
 			return &PromptResult{}, nil
 		} else {

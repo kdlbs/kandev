@@ -7600,7 +7600,7 @@ func (s *Service) fallbackFreshLaunchOnMissingExecution(
 	return s.fallbackFreshLaunchOnMissingExecutionWithLifecycleOwnership(
 		ctx, taskID, sessionID, prompt, promptAlreadyComposed, retryPrompt, planMode,
 		promptReferenceContext, initialCreatePromptPassthrough, takenMsg, attachments,
-		references, promptReferencesPrepared, false,
+		references, promptReferencesPrepared, false, false,
 	)
 }
 
@@ -7617,6 +7617,7 @@ func (s *Service) fallbackFreshLaunchOnMissingExecutionWithLifecycleOwnership(
 	references []v1.EntityReference,
 	promptReferencesPrepared bool,
 	lifecycleLockHeld bool,
+	continuesConversation bool,
 ) error {
 	requeue := func() {
 		if restoreAutoStartStepPromptHandoff(ctx) {
@@ -7635,17 +7636,19 @@ func (s *Service) fallbackFreshLaunchOnMissingExecutionWithLifecycleOwnership(
 
 	var launchErr error
 	launchCtx := withWorkflowRequiredSessionState(ctx, models.TaskSessionStateCreated)
+	launchOptions := s.handoffLaunchOptions(ctx, takenMsg, lifecycleLockHeld)
+	launchOptions.continuesConversation = continuesConversation
 	if promptAlreadyComposed {
 		_, launchErr = s.startCreatedSessionWithComposedPromptAndLifecycleOwnership(
 			launchCtx, taskID, sessionID, fresh.AgentProfileID,
 			prompt, retryPrompt, promptReferenceContext,
 			true, planMode, true, initialCreatePromptPassthrough, attachments, references,
-			promptReferencesPrepared, s.handoffLaunchOptions(ctx, takenMsg, lifecycleLockHeld),
+			promptReferencesPrepared, launchOptions,
 		)
 	} else {
 		_, launchErr = s.startCreatedSession(
 			launchCtx, taskID, sessionID, fresh.AgentProfileID,
-			prompt, true, planMode, true, attachments, references, promptReferenceContext, s.handoffLaunchOptions(ctx, takenMsg, lifecycleLockHeld),
+			prompt, true, planMode, true, attachments, references, promptReferenceContext, launchOptions,
 		)
 	}
 	if launchErr != nil {
