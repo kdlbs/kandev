@@ -85,6 +85,89 @@ describe("recipe controls", () => {
     fireEvent.submit(container.querySelector("form")!);
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(container.querySelector("form")?.getAttribute(LAYOUT_ATTR)).toBe("inline");
+    expect(container.querySelector("form")?.className).toContain("flex-row");
+  });
+});
+
+const LAYOUT_ATTR = "data-layout";
+
+describe("recipe form layout", () => {
+  it("stacks multi-field forms full width with the submit button below", () => {
+    const { container } = render(
+      <Form onSubmit={vi.fn()}>
+        <Input label="What" value="" onValueChange={vi.fn()} />
+        <Input label="Amount" type="number" value="" onValueChange={vi.fn()} />
+        <Select
+          label="Category"
+          value="Food"
+          onValueChange={vi.fn()}
+          options={[{ value: "Food", label: "Food" }]}
+        />
+        <Button type="submit">Add expense</Button>
+      </Form>,
+    );
+
+    const form = container.querySelector("form")!;
+    expect(form.getAttribute(LAYOUT_ATTR)).toBe("stacked");
+    expect(form.className).toContain("flex-col");
+    expect(form.className).toContain("items-start");
+    expect(screen.getByLabelText("What").parentElement?.className).toContain("w-full");
+    expect(screen.getByLabelText("What").parentElement?.className).not.toContain("flex-1");
+    expect(screen.getByLabelText("Amount").parentElement?.className).toContain("w-full");
+    expect(screen.getByRole("combobox", { name: "Category" }).parentElement?.className).toContain(
+      "w-full",
+    );
+    expect(screen.getByRole("button", { name: "Add expense" }).className).not.toContain("w-full");
+  });
+
+  it("stacks a form containing a single textarea", () => {
+    const { container } = render(
+      <Form onSubmit={vi.fn()}>
+        <Textarea label="Why" value="" onValueChange={vi.fn()} />
+        <Button type="submit">Save note</Button>
+      </Form>,
+    );
+
+    const form = container.querySelector("form")!;
+    expect(form.getAttribute(LAYOUT_ATTR)).toBe("stacked");
+    expect(form.className).toContain("flex-col");
+    expect(screen.getByLabelText("Why").parentElement?.className).toContain("w-full");
+  });
+
+  it("stacks forms when multiple fields are nested inside wrappers", () => {
+    const { container } = render(
+      <Form onSubmit={vi.fn()}>
+        <Stack>
+          <Input label="First" value="" onValueChange={vi.fn()} />
+          <Input label="Second" value="" onValueChange={vi.fn()} />
+        </Stack>
+        <Button type="submit">Save</Button>
+      </Form>,
+    );
+
+    const form = container.querySelector("form")!;
+    expect(form.getAttribute(LAYOUT_ATTR)).toBe("stacked");
+    expect(form.className).toContain("flex-col");
+    expect(screen.getByLabelText("First").parentElement?.className).toContain("w-full");
+    expect(screen.getByLabelText("Second").parentElement?.className).toContain("w-full");
+    expect(screen.getByRole("button", { name: "Save" }).className).not.toContain("w-full");
+  });
+
+  it("stacks forms when a textarea is nested inside a wrapper", () => {
+    const { container } = render(
+      <Form onSubmit={vi.fn()}>
+        <div>
+          <Textarea label="Notes" value="" onValueChange={vi.fn()} />
+        </div>
+        <Button type="submit">Save</Button>
+      </Form>,
+    );
+
+    const form = container.querySelector("form")!;
+    expect(form.getAttribute(LAYOUT_ATTR)).toBe("stacked");
+    expect(form.className).toContain("flex-col");
+    expect(screen.getByLabelText("Notes").parentElement?.className).toContain("w-full");
   });
 });
 
