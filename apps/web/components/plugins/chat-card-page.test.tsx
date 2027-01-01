@@ -141,6 +141,27 @@ describe("ChatCardPage", () => {
     expect(actions.setPage).toHaveBeenCalledWith(CARD_ID, false);
   });
 
+  it("adds scheduled refresh actions to the card page menu", async () => {
+    const snapshot = pageSnapshot();
+    const refresh = {
+      everyMinutes: 120,
+      nextAt: "2027-01-02T09:30:00Z",
+      running: false,
+      paused: false,
+    };
+    const entry = snapshot.cards?.[0];
+    state.snapshot = {
+      ...snapshot,
+      cards: entry ? [{ ...entry, refresh }] : [],
+    };
+    renderPageInWorkspace("ws-1");
+
+    fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
+
+    expect(await screen.findByRole("menuitem", { name: "Pause updates" })).not.toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Stop updates" })).not.toBeNull();
+  });
+
   it("uses the full width for cards that read and write tasks", () => {
     const snapshot = pageSnapshot();
     const writableCard = { ...snapshot.card!, data: "tasks tasks.write" };

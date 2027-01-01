@@ -3,6 +3,23 @@ import type { ChatCardRefresh, ChatCardState } from "../../lib/plugins/chat-card
 
 export type FakeRefreshRef = { value: ChatCardRefresh | undefined };
 
+export function formatRefreshFakeTime(value: string, now: Date = new Date()): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const isToday =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  const options: Intl.DateTimeFormatOptions = isToday
+    ? { timeStyle: "short" }
+    : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+  return new Intl.DateTimeFormat("en", options).format(date);
+}
+
+export function formatRefreshFakeDailyTime(value: string): string {
+  return new Intl.DateTimeFormat("en", { timeStyle: "short" }).format(new Date(value));
+}
+
 export async function installFakeRefreshApi(
   context: BrowserContext,
   workspaceId: string,

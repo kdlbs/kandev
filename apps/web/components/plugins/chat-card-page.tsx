@@ -30,6 +30,7 @@ import {
 import { resolveChatCardPageStart } from "@/lib/plugins/chat-card-page-nav";
 import { normalizeCardEntries } from "@/lib/plugins/chat-card-types";
 import { PanelBody } from "./chat-card-panel";
+import { ChatCardRefreshMenuItems } from "./chat-card-refresh-menu-items";
 import { PluginActionSurfaceProvider } from "./plugin-action-surface";
 
 const TEXT = "text-sm text-muted-foreground";
@@ -38,11 +39,15 @@ function PageActions({
   id,
   canUndo,
   disabled,
+  refresh,
+  touch,
   isStartPage,
 }: {
   id: string;
   canUndo: boolean;
   disabled: boolean;
+  refresh?: ChatCardSnapshot["refresh"];
+  touch: boolean;
   isStartPage: boolean;
 }) {
   const { t } = useTranslation("plugins");
@@ -84,6 +89,7 @@ function PageActions({
         >
           {t(isStartPage ? "chatCardStopUsingAsStartPage" : "chatCardUseAsStartPage")}
         </DropdownMenuItem>
+        <ChatCardRefreshMenuItems id={id} refresh={refresh} disabled={disabled} touch={touch} />
         <DropdownMenuItem
           variant="destructive"
           className="min-h-11 md:min-h-8"
@@ -280,7 +286,9 @@ export function ChatCardPage({ id }: { id: string }) {
       title={model.title}
       backHref={homeHref}
       backLabel={t("chatCardBackHome")}
-      actions={<PageFrameActions id={id} model={model} isStartPage={isStartPage} />}
+      actions={
+        <PageFrameActions id={id} model={model} isStartPage={isStartPage} touch={isMobile} />
+      }
       contentClassName="flex flex-col p-4"
       contentTestId="chat-card-page-content"
     >
@@ -357,10 +365,12 @@ function PageFrameActions({
   id,
   model,
   isStartPage,
+  touch,
 }: {
   id: string;
   model: PageModel;
   isStartPage: boolean;
+  touch: boolean;
 }) {
   if (!model.isPage || !model.entry) return null;
   const entry = model.entry;
@@ -369,6 +379,8 @@ function PageFrameActions({
       id={id}
       canUndo={entry.canUndo}
       disabled={entry.phase === "offline" || entry.removing || entry.undoing || entry.answering}
+      refresh={entry.refresh}
+      touch={touch}
       isStartPage={isStartPage}
     />
   );

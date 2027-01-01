@@ -13,6 +13,7 @@ const PHONE_TOUCH_TARGET_CLASS = "max-md:min-h-[44px]";
 function snap(overrides: Partial<ChatCardSnapshot> = {}): ChatCardSnapshot {
   return {
     phase: "live",
+    id: "chat-1",
     workspaceId: "ws-1",
     state: { revision: 1, canUndo: true },
     card: { id: "chat-1", draft: 1, title: "My agent", digest: "digest-1" },

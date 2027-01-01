@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import { Button } from "@kandev/ui/button";
 import { refreshChatCard } from "@/lib/plugins/chat-card";
 import { formatChatCardRefreshTime } from "@/lib/plugins/chat-card-refresh-time";
+import { formatTime } from "@/lib/i18n/formats";
 import type { ChatCardRefresh } from "@/lib/plugins/chat-card-types";
 import { useTouchTargets } from "./use-touch-targets";
 
@@ -14,36 +16,48 @@ export type ChatCardRefreshFooterProps = {
   offline?: boolean;
 };
 
-function getRefreshStatus(refresh: ChatCardRefresh, t: ReturnType<typeof useTranslation>["t"]) {
-  const updated = refresh.updatedAt
-    ? t("chatCardRefreshLastUpdated", { time: formatChatCardRefreshTime(refresh.updatedAt) })
-    : t("chatCardRefreshNotUpdated");
-  const primary = refresh.running ? t("chatCardRefreshUpdating") : updated;
-
-  if (!refresh.paused && !refresh.error) return { primary, secondary: null };
-
-  let secondary: string;
-  if (refresh.pauseReason === "chat_gone") {
-    secondary = t("chatCardRefreshChatGone");
-  } else if (refresh.pauseReason === "failures") {
-    secondary = t("chatCardRefreshPausedAfterFailures");
-  } else if (refresh.paused) {
-    secondary = t("chatCardRefreshPaused");
-  } else {
-    secondary = t("chatCardRefreshFailed");
-  }
-  return { primary, secondary };
-}
+type RefreshStatus = {
+  parts: string[];
+  canResume: boolean;
+};
 
 function getFrequency(refresh: ChatCardRefresh, t: ReturnType<typeof useTranslation>["t"]): string {
   if (refresh.dailyAt) {
-    return t("chatCardRefreshDaily", { time: formatChatCardRefreshTime(refresh.nextAt) });
+    return t("chatCardRefreshDaily", { time: formatTime(refresh.nextAt) });
   }
   const minutes = refresh.everyMinutes ?? 0;
   if (minutes >= 60 && minutes % 60 === 0) {
     return t("chatCardRefreshEveryHours", { count: minutes / 60 });
   }
   return t("chatCardRefreshEvery", { count: minutes });
+}
+
+function getRefreshStatus(
+  refresh: ChatCardRefresh,
+  t: ReturnType<typeof useTranslation>["t"],
+): RefreshStatus {
+  if (refresh.pauseReason === "chat_gone") {
+    return { parts: [t("chatCardRefreshChatGone")], canResume: false };
+  }
+  if (refresh.running) return { parts: [t("chatCardRefreshUpdating")], canResume: false };
+  if (refresh.paused && refresh.pauseReason === "failures") {
+    return { parts: [t("chatCardRefreshPausedAfterFailures")], canResume: true };
+  }
+  if (refresh.paused) return { parts: [t("chatCardRefreshPaused")], canResume: true };
+  if (refresh.error) {
+    return {
+      parts: [
+        t("chatCardRefreshFailed"),
+        t("chatCardRefreshNextTry", { time: formatChatCardRefreshTime(refresh.nextAt) }),
+      ],
+      canResume: false,
+    };
+  }
+
+  const updated = refresh.updatedAt
+    ? t("chatCardRefreshUpdated", { time: formatChatCardRefreshTime(refresh.updatedAt) })
+    : t("chatCardRefreshFirstUpdate", { time: formatChatCardRefreshTime(refresh.nextAt) });
+  return { parts: [getFrequency(refresh, t), updated], canResume: false };
 }
 
 export function ChatCardRefreshFooter({
@@ -54,61 +68,46 @@ export function ChatCardRefreshFooter({
   const { t } = useTranslation("plugins");
   const touch = useTouchTargets();
   const [pending, setPending] = useState(false);
-  const [actionFailed, setActionFailed] = useState(false);
   if (!id || !refresh) return null;
 
-  const nextTime = formatChatCardRefreshTime(refresh.nextAt);
-  const frequency = getFrequency(refresh, t);
   const status = getRefreshStatus(refresh, t);
   const disabled = pending || offline;
-  const actionClass = touch ? "min-h-11" : undefined;
-  const runAction = async (action: "pause" | "resume" | "stop") => {
+  const runResume = async () => {
     if (disabled) return;
     setPending(true);
-    setActionFailed(false);
     try {
-      if (!(await refreshChatCard(id, action))) setActionFailed(true);
+      if (!(await refreshChatCard(id, "resume"))) toast.error(t("chatCardRefreshActionFailed"));
     } catch {
-      setActionFailed(true);
+      toast.error(t("chatCardRefreshActionFailed"));
     } finally {
       setPending(false);
     }
   };
 
   return (
-    <div className="flex min-w-0 flex-col gap-2 border-t pt-2 text-xs text-muted-foreground md:flex-row md:items-center md:justify-between">
-      <div className="flex min-w-0 flex-1 flex-col gap-1 break-words">
-        <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
-          <span>{frequency}</span>
-          <span>{status.primary}</span>
-          {!refresh.paused && !refresh.dailyAt ? (
-            <span>{t("chatCardRefreshNext", { time: nextTime })}</span>
-          ) : null}
-        </div>
-        {status.secondary ? <p>{status.secondary}</p> : null}
-        {actionFailed ? <p role="alert">{t("chatCardRefreshActionFailed")}</p> : null}
-      </div>
-      <div className="flex flex-wrap items-center gap-1 md:shrink-0">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className={actionClass}
-          disabled={disabled}
-          onClick={() => void runAction(refresh.paused ? "resume" : "pause")}
-        >
-          {refresh.paused ? t("chatCardRefreshResume") : t("chatCardRefreshPause")}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className={actionClass}
-          disabled={disabled}
-          onClick={() => void runAction("stop")}
-        >
-          {t("chatCardRefreshStop")}
-        </Button>
+    <div className="min-w-0 border-t pt-2 text-xs text-muted-foreground">
+      <div
+        role="status"
+        className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1 break-words"
+      >
+        {status.parts.map((part, index) => (
+          <span key={`${index}-${part}`}>
+            {index > 0 ? <span aria-hidden="true"> · </span> : null}
+            {part}
+          </span>
+        ))}
+        {status.canResume ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={touch ? "min-h-[44px] px-2 py-0" : "min-h-7 px-1.5 py-0"}
+            disabled={disabled}
+            onClick={() => void runResume()}
+          >
+            {t("chatCardRefreshResumeInline")}
+          </Button>
+        ) : null}
       </div>
     </div>
   );

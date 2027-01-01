@@ -1,21 +1,26 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatChatCardRefreshTime } from "@/lib/plugins/chat-card-refresh-time";
+import { formatTime } from "@/lib/i18n/formats";
 import type { ChatCardRefresh } from "@/lib/plugins/chat-card-types";
 import { ChatCardRefreshFooter } from "./chat-card-refresh-footer";
 
 const state = vi.hoisted(() => ({
   touch: false,
   refresh: vi.fn(),
+  error: vi.fn(),
 }));
 
 vi.mock("@/lib/plugins/chat-card", () => ({ refreshChatCard: state.refresh }));
+vi.mock("sonner", () => ({ toast: { error: state.error } }));
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => ({ isMobile: state.touch, isFinePointer: !state.touch }),
 }));
 
 const NEXT_AT = "2027-01-02T09:30:00Z";
+const UPDATED_AT = "2027-01-02T08:30:00Z";
 const NEXT_TIME = formatChatCardRefreshTime(NEXT_AT);
+const UPDATED_TIME = formatChatCardRefreshTime(UPDATED_AT);
 
 function scheduled(overrides: Partial<ChatCardRefresh> = {}): ChatCardRefresh {
   return {
@@ -29,6 +34,7 @@ function scheduled(overrides: Partial<ChatCardRefresh> = {}): ChatCardRefresh {
 
 beforeEach(() => {
   state.refresh.mockReset();
+  state.error.mockReset();
   state.touch = false;
 });
 
@@ -43,28 +49,49 @@ describe("ChatCardRefreshFooter", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("shows the frequency, never-updated state, next time and actions", () => {
-    render(<ChatCardRefreshFooter id="card-1" refresh={scheduled()} />);
-
-    expect(screen.getByText("Updates every 1 h")).not.toBeNull();
-    expect(screen.getByText("Not updated yet")).not.toBeNull();
-    expect(screen.getByText(`Next ${NEXT_TIME}`)).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Pause" }).hasAttribute("disabled")).toBe(false);
-    expect(screen.getByRole("button", { name: "Stop updates" }).hasAttribute("disabled")).toBe(
-      false,
-    );
-  });
-
-  it("uses the next occurrence for daily time and hides the redundant next label", () => {
+  it("shows a single line with a consistent hourly schedule and update time", () => {
     render(
       <ChatCardRefreshFooter
         id="card-1"
-        refresh={scheduled({ everyMinutes: undefined, dailyAt: "08:00", timezone: "UTC" })}
+        refresh={scheduled({ everyMinutes: 120, updatedAt: UPDATED_AT })}
       />,
     );
 
-    expect(screen.getByText(`Updates daily at ${NEXT_TIME}`)).not.toBeNull();
-    expect(screen.queryByText(`Next ${NEXT_TIME}`)).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe(
+      `Updates every 2 h · Updated ${UPDATED_TIME}`,
+    );
+    expect(screen.queryByText(new RegExp(`Next ${NEXT_TIME}`))).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("formats daily time in the browser locale and does not add a separate next time", () => {
+    const dailyNextAt = "2027-01-02T08:00:00Z";
+    const dailyUpdatedAt = "2027-01-01T08:02:00Z";
+    render(
+      <ChatCardRefreshFooter
+        id="card-1"
+        refresh={scheduled({
+          everyMinutes: undefined,
+          dailyAt: "08:00",
+          timezone: "UTC",
+          nextAt: dailyNextAt,
+          updatedAt: dailyUpdatedAt,
+        })}
+      />,
+    );
+
+    expect(screen.getByRole("status").textContent).toBe(
+      `Updates daily at ${formatTime(dailyNextAt)} · Updated ${formatChatCardRefreshTime(dailyUpdatedAt)}`,
+    );
+    expect(screen.queryByText(/Next/)).toBeNull();
+  });
+
+  it("uses First update for a schedule that has never run", () => {
+    render(<ChatCardRefreshFooter id="card-1" refresh={scheduled({ everyMinutes: 60 })} />);
+
+    expect(screen.getByRole("status").textContent).toBe(
+      `Updates every 1 h · First update ${NEXT_TIME}`,
+    );
   });
 
   it.each([
@@ -73,85 +100,65 @@ describe("ChatCardRefreshFooter", () => {
     [120, "Updates every 2 h"],
     [1440, "Updates every 24 h"],
   ])("formats a %s minute interval as %s", (everyMinutes, expected) => {
-    render(<ChatCardRefreshFooter id="card-1" refresh={scheduled({ everyMinutes })} />);
+    render(
+      <ChatCardRefreshFooter
+        id="card-1"
+        refresh={scheduled({ everyMinutes, updatedAt: UPDATED_AT })}
+      />,
+    );
 
-    expect(screen.getByText(expected)).not.toBeNull();
+    expect(screen.getByRole("status").textContent).toContain(expected);
   });
 
   it.each([
-    [scheduled({ updatedAt: NEXT_AT }), `Last updated ${NEXT_TIME}`],
-    [scheduled({ running: true }), "Updating"],
-    [scheduled({ error: "send" }), "Last update failed"],
-    [scheduled({ paused: true, pauseReason: "user" }), "Paused"],
-    [scheduled({ paused: true, pauseReason: "failures" }), "Paused after 3 failed updates"],
+    [scheduled({ running: true }), "Updating now", false],
+    [scheduled({ paused: true, pauseReason: "user" }), "Updates paused", true],
+    [scheduled({ error: "send" }), `Last update failed · Next try ${NEXT_TIME}`, false],
+    [scheduled({ paused: true, pauseReason: "failures" }), "Paused after 3 failed updates", true],
     [
       scheduled({ paused: true, pauseReason: "chat_gone" }),
-      "The chat that updates this card is gone. Ask a chat to set it again.",
+      "The chat that updated this card is gone. Ask a chat to set it up again.",
+      false,
     ],
-  ])("shows refresh state %s", (refresh, status) => {
+  ])("shows refresh state %s", (refresh, status, canResume) => {
     render(<ChatCardRefreshFooter id="card-1" refresh={refresh} />);
 
-    expect(screen.getByText(status)).not.toBeNull();
+    expect(screen.getByRole("status").textContent).toContain(status);
+    expect(screen.queryByRole("button", { name: "Resume" }) !== null).toBe(canResume);
   });
+});
 
-  it("hides next time while paused", () => {
+describe("ChatCardRefreshFooter actions", () => {
+  it("shows one 44px inline Resume target on a phone and disables it offline", () => {
+    state.touch = true;
     render(
       <ChatCardRefreshFooter
         id="card-1"
         refresh={scheduled({ paused: true, pauseReason: "user" })}
+        offline
       />,
     );
 
-    expect(screen.queryByText(`Next ${NEXT_TIME}`)).toBeNull();
+    const resume = screen.getByRole("button", { name: "Resume" });
+    expect(resume.className).toContain("min-h-[44px]");
+    expect(resume.hasAttribute("disabled")).toBe(true);
+    expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 
-  it("disables both actions while a request runs and sends the selected action", async () => {
-    const request = Promise.withResolvers<void>();
-    state.refresh.mockReturnValueOnce(request.promise);
-    render(<ChatCardRefreshFooter id="card-1" refresh={scheduled()} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
-    const pause = screen.getByRole("button", { name: "Pause" });
-    const stop = screen.getByRole("button", { name: "Stop updates" });
-    await waitFor(() => {
-      expect(pause.hasAttribute("disabled")).toBe(true);
-      expect(stop.hasAttribute("disabled")).toBe(true);
-    });
-    expect(state.refresh).toHaveBeenCalledWith("card-1", "pause");
-
-    request.resolve();
-    await waitFor(() => expect(pause.hasAttribute("disabled")).toBe(false));
-  });
-
-  it("uses 44px action targets for touch and disables actions while offline", () => {
-    state.touch = true;
-    render(<ChatCardRefreshFooter id="card-1" refresh={scheduled()} offline />);
-
-    const pause = screen.getByRole("button", { name: "Pause" });
-    const stop = screen.getByRole("button", { name: "Stop updates" });
-    expect(pause.className).toContain("min-h-11");
-    expect(stop.className).toContain("min-h-11");
-    expect(pause.hasAttribute("disabled")).toBe(true);
-    expect(stop.hasAttribute("disabled")).toBe(true);
-  });
-
-  it("shows a failure when a refresh action fails", async () => {
+  it("reports a failed inline resume with the shared toast", async () => {
     state.refresh.mockResolvedValueOnce(false);
-    render(<ChatCardRefreshFooter id="card-1" refresh={scheduled()} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
-
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Could not change the update schedule. Try again.",
+    render(
+      <ChatCardRefreshFooter
+        id="card-1"
+        refresh={scheduled({ paused: true, pauseReason: "failures" })}
+      />,
     );
-  });
 
-  it("keeps controls at the end of one wrapping desktop row", () => {
-    const { container } = render(<ChatCardRefreshFooter id="card-1" refresh={scheduled()} />);
-    const footer = container.firstElementChild as HTMLElement;
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
 
-    expect(footer.className).toContain("md:flex-row");
-    expect(footer.className).toContain("md:justify-between");
-    expect(footer.lastElementChild?.className).toContain("md:shrink-0");
+    await waitFor(() =>
+      expect(state.error).toHaveBeenCalledWith("Could not change the update schedule. Try again."),
+    );
+    expect(state.refresh).toHaveBeenCalledWith("card-1", "resume");
   });
 });

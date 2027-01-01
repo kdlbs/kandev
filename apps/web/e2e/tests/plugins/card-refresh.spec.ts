@@ -10,13 +10,19 @@ import {
 } from "@playwright/test";
 import { backendFixture as test } from "../../fixtures/backend";
 import type { BackendContext } from "../../fixtures/backend";
-import { installFakeRefreshApi, type FakeRefreshRef } from "../../helpers/chat-card-refresh-fake";
+import {
+  formatRefreshFakeDailyTime,
+  formatRefreshFakeTime,
+  installFakeRefreshApi,
+  type FakeRefreshRef,
+} from "../../helpers/chat-card-refresh-fake";
 import {
   applyDraft,
   createSoloChat,
   createSoloWorkspace,
   openSoloHome,
   setupSoloAdmin,
+  waitForCard,
   type SoloChat,
 } from "../../helpers/chat-plugin-solo";
 import { setPageFromChat } from "../../helpers/chat-plugin-card-pages";
@@ -44,7 +50,19 @@ type BrowserState = {
 type Theme = "light" | "dark";
 type Surface = "home" | "page";
 
-const NEXT_AT = "2027-01-02T09:30:00Z";
+const FIXTURE_NOW = Date.now();
+const NEXT_AT = new Date(FIXTURE_NOW + 60 * 60 * 1000).toISOString();
+const UPDATED_AT = new Date(FIXTURE_NOW - 60 * 60 * 1000).toISOString();
+const FAILED_NEXT_AT = new Date(FIXTURE_NOW + 30 * 60 * 1000).toISOString();
+const DAILY_DATE = new Date(FIXTURE_NOW);
+DAILY_DATE.setHours(8, 0, 0, 0);
+if (DAILY_DATE.getTime() <= FIXTURE_NOW) DAILY_DATE.setDate(DAILY_DATE.getDate() + 1);
+const DAILY_NEXT_AT = DAILY_DATE.toISOString();
+const DAILY_UPDATED_AT = new Date(
+  DAILY_DATE.getTime() - 24 * 60 * 60 * 1000 + 2 * 60 * 1000,
+).toISOString();
+const NEXT_TIME = formatRefreshFakeTime(NEXT_AT);
+const UPDATED_TIME = formatRefreshFakeTime(UPDATED_AT);
 const STATES: Array<{ name: string; refresh?: ChatCardRefresh; status?: string }> = [
   { name: "no-schedule" },
   {
@@ -52,20 +70,33 @@ const STATES: Array<{ name: string; refresh?: ChatCardRefresh; status?: string }
     refresh: {
       everyMinutes: 120,
       nextAt: NEXT_AT,
-      updatedAt: "2027-01-02T08:30:00Z",
+      updatedAt: UPDATED_AT,
       running: false,
       paused: false,
     },
+    status: `Updates every 2 h · Updated ${UPDATED_TIME}`,
+  },
+  {
+    name: "daily",
+    refresh: {
+      dailyAt: "08:00",
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      nextAt: DAILY_NEXT_AT,
+      updatedAt: DAILY_UPDATED_AT,
+      running: false,
+      paused: false,
+    },
+    status: `Updates daily at ${formatRefreshFakeDailyTime(DAILY_NEXT_AT)} · Updated ${formatRefreshFakeTime(DAILY_UPDATED_AT)}`,
   },
   {
     name: "never-updated",
     refresh: { everyMinutes: 60, nextAt: NEXT_AT, running: false, paused: false },
-    status: "Not updated yet",
+    status: `Updates every 1 h · First update ${NEXT_TIME}`,
   },
   {
     name: "updating",
     refresh: { everyMinutes: 60, nextAt: NEXT_AT, running: true, paused: false },
-    status: "Updating",
+    status: "Updating now",
   },
   {
     name: "paused",
@@ -76,18 +107,18 @@ const STATES: Array<{ name: string; refresh?: ChatCardRefresh; status?: string }
       paused: true,
       pauseReason: "user",
     },
-    status: "Paused",
+    status: "Updates paused",
   },
   {
     name: "failed",
     refresh: {
       everyMinutes: 60,
-      nextAt: NEXT_AT,
+      nextAt: FAILED_NEXT_AT,
       running: false,
       paused: false,
       error: "send",
     },
-    status: "Last update failed",
+    status: `Last update failed · Next try ${formatRefreshFakeTime(FAILED_NEXT_AT)}`,
   },
   {
     name: "paused-after-failures",
@@ -109,7 +140,7 @@ const STATES: Array<{ name: string; refresh?: ChatCardRefresh; status?: string }
       paused: true,
       pauseReason: "chat_gone",
     },
-    status: "The chat that updates this card is gone. Ask a chat to set it again.",
+    status: "The chat that updated this card is gone. Ask a chat to set it up again.",
   },
 ];
 
@@ -154,12 +185,25 @@ async function prepareState(browser: Browser, backend: BackendContext): Promise<
     backend,
     workspace.workspaceId,
     workspace.profileId,
-    { recipe: "todo", title: "Daily to-dos" },
+    { recipe: "notes", title: "Daily summary" },
   );
   const desktopHome = await openSoloHome(desktopContext, backend, workspace.workspaceId);
   desktopHome.setDefaultTimeout(5_000);
   desktopHome.setDefaultNavigationTimeout(15_000);
-  await applyDraft(desktopHome, backend, chat, "Daily to-dos", chat.source);
+  await applyDraft(desktopHome, backend, chat, "Daily summary", chat.source);
+  const summary = cardPanel(desktopHome, "Daily summary");
+  const summaryText =
+    "Three open tasks: review the launch plan, confirm the release date, and share the notes.";
+  await summary.getByRole("textbox", { name: "Notes" }).fill(summaryText);
+  await waitForCard(
+    desktopContext,
+    backend,
+    workspace.workspaceId,
+    (state) =>
+      state.cards?.find((entry) => entry.id === chat.draftId)?.saved?.["notes.text"] ===
+      summaryText,
+    "the scheduled summary text should be saved",
+  );
   await setPageFromChat(desktopHome, backend, chat, true);
 
   const phoneContext = await browser.newContext({
@@ -183,7 +227,7 @@ async function prepareState(browser: Browser, backend: BackendContext): Promise<
   await phoneHome.goto(`${backend.frontendUrl}/?workspaceId=${workspace.workspaceId}`);
   await expect(phoneHome.getByTestId("workspace-home")).toBeVisible({ timeout: 30_000 });
 
-  const refresh: RefreshRef = {
+  const refresh: FakeRefreshRef = {
     value: {
       everyMinutes: 60,
       nextAt: NEXT_AT,
@@ -198,7 +242,7 @@ async function prepareState(browser: Browser, backend: BackendContext): Promise<
   );
   await desktopHome.reload();
   await phoneHome.reload();
-  await expect(cardPanel(desktopHome, "Daily to-dos")).toBeVisible();
+  await expect(cardPanel(desktopHome, "Daily summary")).toBeVisible();
   await expect(phoneHome.getByTestId("workspace-home")).toBeVisible();
   await desktopPage.goto(`${backend.frontendUrl}/pages/${chat.draftId}`);
   await phonePage.goto(`${backend.frontendUrl}/pages/${chat.draftId}`);
@@ -248,6 +292,121 @@ async function capture(
   }
 }
 
+async function captureWindow(page: Page, device: "1440" | "390", name: string): Promise<void> {
+  for (const theme of ["light", "dark"] as const) {
+    await setTheme(page, theme);
+    await page.screenshot({
+      path: path.join(screenshotDirectory(), `${device}-${theme}-${name}-window.png`),
+      animations: "disabled",
+      scale: "css",
+    });
+  }
+}
+
+async function captureOpenMenu(
+  page: Page,
+  card: Locator,
+  device: "1440" | "390",
+  surface: Surface,
+): Promise<void> {
+  for (const theme of ["light", "dark"] as const) {
+    await setTheme(page, theme);
+    await expect(page.getByRole("menuitem", { name: "Pause updates" })).toHaveCount(0);
+    const localTrigger = card.getByRole("button", { name: "Card actions" });
+    if (await localTrigger.count()) await localTrigger.click();
+    else await page.getByRole("button", { name: "Card actions" }).click();
+    await expect(page.getByRole("menuitem", { name: "Pause updates" })).toBeVisible();
+    await page.screenshot({
+      path: path.join(screenshotDirectory(), `${device}-${theme}-${surface}-menu.png`),
+      animations: "disabled",
+      scale: "css",
+    });
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menuitem", { name: "Pause updates" })).toHaveCount(0);
+  }
+}
+
+async function expectRefreshMenu(
+  page: Page,
+  card: Locator,
+  toggle: "Pause updates" | "Resume updates" | null,
+): Promise<void> {
+  const localTrigger = card.getByRole("button", { name: "Card actions" });
+  if (await localTrigger.count()) await localTrigger.click();
+  else await page.getByRole("button", { name: "Card actions" }).click();
+  if (toggle) await expect(page.getByRole("menuitem", { name: toggle })).toBeVisible();
+  else {
+    await expect(page.getByRole("menuitem", { name: "Pause updates" })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Resume updates" })).toHaveCount(0);
+  }
+  await expect(page.getByRole("menuitem", { name: "Stop updates" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}
+
+function refreshMenuToggle(refresh: ChatCardRefresh): "Pause updates" | "Resume updates" | null {
+  if (refresh.pauseReason === "chat_gone") return null;
+  return refresh.paused ? "Resume updates" : "Pause updates";
+}
+
+async function assertFooter(card: Locator, status?: string): Promise<void> {
+  const footer = card.getByRole("status");
+  if (status) await expect(footer).toContainText(status);
+  else await expect(footer).toHaveCount(0);
+}
+
+async function captureRefreshState(
+  state: BrowserState,
+  item: (typeof STATES)[number],
+): Promise<void> {
+  state.refresh.value = item.refresh;
+  await Promise.all([
+    state.desktopHome.reload(),
+    state.phoneHome.reload(),
+    state.desktopPage.reload(),
+    state.phonePage.reload(),
+  ]);
+  await expect(cardPanel(state.desktopHome, "Daily summary")).toBeVisible();
+  await expect(state.desktopPage.getByTestId("chat-card-page-frame")).toBeVisible();
+  const desktopHomeCard = cardPanel(state.desktopHome, "Daily summary");
+  const phoneHomeCard = await openPhoneHomeCard(state.phoneHome, "Daily summary");
+  const desktopPageCard = state.desktopPage.getByTestId("chat-card-page-frame");
+  const phonePageCard = state.phonePage.getByTestId("chat-card-page-frame");
+  const surfaces = [
+    [state.desktopHome, desktopHomeCard],
+    [state.phoneHome, phoneHomeCard],
+    [state.desktopPage, desktopPageCard],
+    [state.phonePage, phonePageCard],
+  ] as const;
+  for (const [, card] of surfaces) await assertFooter(card, item.status);
+
+  if (
+    item.refresh &&
+    ["scheduled", "paused", "paused-after-failures", "chat-gone"].includes(item.name)
+  ) {
+    const toggle = refreshMenuToggle(item.refresh);
+    for (const [page, card] of surfaces) await expectRefreshMenu(page, card, toggle);
+  }
+
+  await capture(state.desktopHome, desktopHomeCard, "1440", "home", item.name);
+  await capture(state.phoneHome, phoneHomeCard, "390", "home", item.name);
+  await capture(state.desktopPage, desktopPageCard, "1440", "page", item.name);
+  await capture(state.phonePage, phonePageCard, "390", "page", item.name);
+
+  if (item.name === "scheduled") {
+    await captureOpenMenu(state.desktopHome, desktopHomeCard, "1440", "home");
+    await captureOpenMenu(state.phoneHome, phoneHomeCard, "390", "home");
+    await captureOpenMenu(state.desktopPage, desktopPageCard, "1440", "page");
+    await captureOpenMenu(state.phonePage, phonePageCard, "390", "page");
+  }
+  if (item.name === "scheduled" || item.name === "no-schedule") {
+    await captureWindow(state.desktopHome, "1440", `home-${item.name}`);
+    await captureWindow(state.phoneHome, "390", `home-${item.name}`);
+    await captureWindow(state.desktopPage, "1440", `page-${item.name}`);
+    await captureWindow(state.phonePage, "390", `page-${item.name}`);
+  }
+}
+
 function requiredState(): BrowserState {
   if (!shared) throw new Error("card refresh browser state was not initialized");
   return shared;
@@ -271,30 +430,7 @@ test.describe.serial("scheduled card footer", () => {
     test.setTimeout(180_000);
     const state = requiredState();
 
-    for (const item of STATES) {
-      state.refresh.value = item.refresh;
-      await state.desktopHome.reload();
-      await state.phoneHome.reload();
-      await state.desktopPage.reload();
-      await state.phonePage.reload();
-      await expect(cardPanel(state.desktopHome, "Daily to-dos")).toBeVisible();
-      await expect(state.desktopPage.getByTestId("chat-card-page-frame")).toBeVisible();
-      const desktopHomeCard = cardPanel(state.desktopHome, "Daily to-dos");
-      const phoneHomeCard = await openPhoneHomeCard(state.phoneHome, "Daily to-dos");
-      const desktopPageCard = state.desktopPage.getByTestId("chat-card-page-frame");
-      const phonePageCard = state.phonePage.getByTestId("chat-card-page-frame");
-      for (const card of [desktopHomeCard, phoneHomeCard, desktopPageCard, phonePageCard]) {
-        if (item.status) await expect(card.getByText(item.status, { exact: true })).toBeVisible();
-        const stop = card.getByRole("button", { name: "Stop updates" });
-        if (item.refresh) await expect(stop).toBeVisible();
-        else await expect(stop).toHaveCount(0);
-      }
-
-      await capture(state.desktopHome, desktopHomeCard, "1440", "home", item.name);
-      await capture(state.phoneHome, phoneHomeCard, "390", "home", item.name);
-      await capture(state.desktopPage, desktopPageCard, "1440", "page", item.name);
-      await capture(state.phonePage, phonePageCard, "390", "page", item.name);
-    }
+    for (const item of STATES) await captureRefreshState(state, item);
 
     state.refresh.value = {
       everyMinutes: 60,
@@ -303,14 +439,15 @@ test.describe.serial("scheduled card footer", () => {
       paused: false,
     };
     await state.desktopHome.reload();
-    const panel = cardPanel(state.desktopHome, "Daily to-dos");
-    await expect(panel.getByRole("button", { name: "Pause" })).toBeEnabled();
-    await panel.getByRole("button", { name: "Pause" }).click();
-    await expect(panel.getByText("Paused", { exact: true })).toBeVisible();
+    const panel = cardPanel(state.desktopHome, "Daily summary");
+    await panel.getByRole("button", { name: "Card actions" }).click();
+    await state.desktopHome.getByRole("menuitem", { name: "Pause updates" }).click();
+    await expect(panel.getByRole("status")).toContainText("Updates paused");
     await panel.getByRole("button", { name: "Resume" }).click();
-    await expect(panel.getByRole("button", { name: "Pause" })).toBeVisible();
-    await panel.getByRole("button", { name: "Stop updates" }).click();
-    await expect(panel.getByRole("button", { name: "Stop updates" })).toHaveCount(0);
+    await expect(panel.getByRole("status")).toContainText("Updates every 1 h");
+    await panel.getByRole("button", { name: "Card actions" }).click();
+    await state.desktopHome.getByRole("menuitem", { name: "Stop updates" }).click();
+    await expect(panel.getByRole("status")).toHaveCount(0);
     await expect(
       state.phoneHome.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).resolves.toBe(true);

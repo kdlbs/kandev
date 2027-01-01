@@ -10,5 +10,10 @@ export function formatChatCardRefreshTime(value: string, now: Date = new Date())
     date.getDate() === now.getDate();
   return isToday
     ? formatTime(date)
-    : formatDateTime(date, { dateStyle: "short", timeStyle: "short" });
+    : formatDateTime(date, {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      });
 }
