@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Agents on Sprites now start even when your repository has an untrusted mise.toml or pins an older Node.js version. Create a new task to pick up the fix."}
