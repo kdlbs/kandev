@@ -26,9 +26,11 @@ outcome is a navigation destination, a count, and an answer affordance. The
 durable clarification record, its resolution semantics, and the bundle
 visibility rules remain owned by the integrations system. Because the
 population is small on a healthy board, the empty state is the primary screen
-rather than an edge case, and must always name what it is not counting.
+rather than an edge case.
 
-For PRs, see [PR attention](../../integrations/requirements/inbox-pr-attention.md).
+This file covers questions. [Inbox triage](inbox-triage.md) owns the list, tabs,
+count, and other item types. For PRs, see
+[PR attention](../../integrations/requirements/inbox-pr-attention.md).
 
 ## Terminology
 
@@ -73,7 +75,7 @@ so that a blocked agent is never invisible and I can unblock it in place.
 
 **Row set**
 
-- **AC-UI-NEEDS-YOU-INBOX-001.5:** The Inbox shall list exactly the answerable
+- **AC-UI-NEEDS-YOU-INBOX-001.5:** The Inbox's question rows shall be exactly the answerable
   bundles whose owning task belongs to the active workspace, and no others.
   Switching the active workspace shall replace the list with that workspace's
   bundles.
@@ -108,10 +110,10 @@ so that a blocked agent is never invisible and I can unblock it in place.
 
 **Ordering and boundaries**
 
-- **AC-UI-NEEDS-YOU-INBOX-001.9:** Rows shall be ordered by bundle creation
-  time ascending, and ties shall be broken by `pending_id` ascending. This
-  order shall be total and reproducible: the same set of bundles shall always
-  produce the same row order. The oldest waiting question shall appear first.
+- **AC-UI-NEEDS-YOU-INBOX-001.9:** Question rows shall be ordered by bundle creation
+  time ascending, and ties shall be broken by `pending_id` ascending, so the same
+  set always produces the same order. AC-UI-INBOX-TRIAGE-001.2 places them among
+  other items.
 - **AC-UI-NEEDS-YOU-INBOX-001.10:** Questions inside an expanded row shall
   appear in the bundle's canonical question order, the same order the task
   session's own clarification panel uses. That order shall be question index
@@ -138,9 +140,9 @@ so that a blocked agent is never invisible and I can unblock it in place.
 
 **Count**
 
-- **AC-UI-NEEDS-YOU-INBOX-001.12:** The sidebar count and the list shall be
+- **AC-UI-NEEDS-YOU-INBOX-001.12:** The questions in the sidebar count and in the list shall be
   derived from the same response of the same read path. For any fixture, the
-  count shall equal the number of rows the Inbox lists, including a fixture
+  count shall equal the number of question rows the Inbox lists, including a fixture
   whose newest turns are lifecycle-only. Any change the Inbox applies to the
   listed rows before the next response confirms it shall apply to the count in
   the same update, so no rendered state exists in which the count disagrees
@@ -228,15 +230,11 @@ so that a blocked agent is never invisible and I can unblock it in place.
 **Empty and error**
 
 - **AC-UI-NEEDS-YOU-INBOX-001.20:** When the Inbox lists no rows for the active
-  workspace, it shall render an empty state that names what it is not counting:
-  bundles in other workspaces, pending tool-permission requests,
-  parent-question records, and the operator's own snoozed or dismissed rows.
-  The trigger shall be the absence of listed rows, not the absence of
-  answerable bundles, because a dismissed or snoozed bundle remains answerable
-  under AC-UI-NEEDS-YOU-INBOX-001.22. When the operator's own dismiss or snooze
-  is hiding at least one bundle, the empty state shall say so and offer the
-  restore affordance of AC-UI-NEEDS-YOU-INBOX-001.33; when nothing is hidden it
-  shall not imply that anything is.
+  workspace, it shall render the empty state of AC-UI-INBOX-TRIAGE-001.7. The
+  trigger shall be the absence of listed rows, not of answerable bundles, because
+  a dismissed or snoozed bundle remains answerable under
+  AC-UI-NEEDS-YOU-INBOX-001.22. When nothing is hidden it shall not imply that
+  anything is.
 - **AC-UI-NEEDS-YOU-INBOX-001.21:** If the read fails, then the Inbox shall
   render an error state distinct from the empty state, shall not state that
   the operator is caught up, and no count shall be rendered.
@@ -298,10 +296,10 @@ so that a blocked agent is never invisible and I can unblock it in place.
   using the shared thread status vocabulary, and shall not define a second
   status classifier.
 - **AC-UI-NEEDS-YOU-INBOX-001.27:** Given a fixture in which the only pending
-  action on every task is an answerable clarification bundle, the Inbox row set
+  action on every task is an answerable clarification bundle, the Inbox question rows
   and the Threads needs-action preset shall name the same tasks. Where the two
   differ by contract, a test shall assert the difference rather than hide it:
-  a pending tool-permission request, a parent-question record, a bundle with no
+  a parent-question record, a bundle with no
   resolvable question identifier, and a terminal session shall each appear in
   the Threads preset and shall not appear in the Inbox.
 
@@ -321,13 +319,9 @@ so that a blocked agent is never invisible and I can unblock it in place.
 
 - **Re-ask.** Cut from v1 by product decision on 2026-09-11. The Inbox answers
   or rejects a bundle; it never re-issues one.
-- **The history bucket and the failed-task bucket.** Separate sibling
-  capabilities. v1 renders one bucket and therefore no tab strip; the variant a
-  future strip uses is recorded in the system design.
-- **Pending tool-permission requests.** They already surface in the Office
-  inbox, and admitting them here would give the Inbox two sources and break the
-  guarantee that the count and the list come from one read. The empty state
-  must name them as uncounted.
+- **History and failed tasks.** Separate sibling capabilities.
+- **Other item types,** including permission requests: see
+  [Inbox triage](inbox-triage.md).
 - **Cross-workspace rows.** Workspace-scoped by product decision on
   2026-09-11; permissions are the barrier.
 - **Any change to the meaning of the current-turn predicate**, the bundle

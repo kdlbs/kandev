@@ -1,22 +1,22 @@
 import type { AppState } from "@/lib/state/store";
 import {
-  selectNeedsYouInboxCount,
-  selectNeedsYouInboxHasMore,
-  selectNeedsYouInboxLastAppliedOk,
-} from "@/lib/state/slices/needs-you-inbox/selectors";
+  selectInboxCount,
+  selectInboxHasMore,
+  selectInboxIncomplete,
+} from "@/lib/state/slices/inbox/selectors";
 import { emptyPRAttentionWorkspace } from "@/lib/state/slices/pr-attention/pr-attention-slice";
 const EMPTY = emptyPRAttentionWorkspace();
 export function selectPRAttention(state: AppState) {
   return state.prAttention.byWorkspaceId[state.workspaces.activeId ?? ""] ?? EMPTY;
 }
 export function selectAttentionCount(state: AppState) {
-  return selectNeedsYouInboxCount(state) + selectPRAttention(state).count;
+  return selectInboxCount(state) + selectPRAttention(state).count;
 }
 export function selectAttentionIncomplete(state: AppState) {
   if (!state.workspaces.activeId) return false;
   const pr = selectPRAttention(state);
   return (
-    !selectNeedsYouInboxLastAppliedOk(state) ||
+    selectInboxIncomplete(state) ||
     !pr.complete ||
     pr.status === "error" ||
     (selectAttentionCount(state) === 0 && selectAttentionTruncated(state)) ||
@@ -27,7 +27,7 @@ export function selectAttentionIncomplete(state: AppState) {
 export function selectAttentionTruncated(state: AppState) {
   if (!state.workspaces.activeId) return false;
   const pr = selectPRAttention(state);
-  return selectNeedsYouInboxHasMore(state) || pr.hasMore;
+  return selectInboxHasMore(state) || pr.hasMore;
 }
 
 export function formatAttentionCountLabel(

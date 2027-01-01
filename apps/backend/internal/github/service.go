@@ -176,6 +176,7 @@ type Service struct {
 	workspaceGroupOwnerResolver WorkspaceGroupOwnerResolver
 	taskActivityProvider        TaskActivityProvider
 	inboxTaskReader             InboxTaskReader
+	inboxItemSidecarReader      InboxItemSidecarReader
 	subscribedPRProvider        SubscribedPRProvider
 	inboxHealthMu               sync.Mutex
 	inboxHealth                 map[string]InboxAttentionHealth

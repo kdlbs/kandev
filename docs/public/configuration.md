@@ -676,7 +676,7 @@ Debug and the Coordinator level:
 | `features.multiTenancy`          | `KANDEV_FEATURES_MULTI_TENANCY`           | off                | Experimental organizations above authenticated users. Requires `features.auth`; startup is refused otherwise. Enable Organizations after saving Authentication on; disable Organizations before saving Authentication off. |
 | `features.dynamicAgentRouting` | `KANDEV_FEATURES_DYNAMIC_AGENT_ROUTING` | on | Single parent setting for dynamic profiles, candidate ordering and policies, plus shared circuit admission for fixed profiles even when no dynamic profile exists. Shared resource circuits use the 1, 5, 15, and 30 minute, then 1, 2, and 4 hour ladder; a clean turn resets the count and a later provider reset time can extend the wait. It also enables candidate tier controls. The flag ships on in prod, dev, and e2e and requires a restart. Setting it to `false` disables new dynamic execution and fixed-profile circuit charging/resets while retaining saved profiles and circuit history. |
 | `features.usageHistory` | `KANDEV_FEATURES_USAGE_HISTORY` | on | Experimental. Retained token and cost history: native admission, preservation, background projection, the Token Usage page, and retained Host APIs. On in `prod`, `dev`, and `e2e`; requires a restart. Disabling stops retained collection, import, projection, Stats token usage, and retained plugin access while keeping existing rows, scope erasure, deletion completion, and native conversation accounting. |
-| `features.needsYouInbox`         | `KANDEV_FEATURES_NEEDS_YOU_INBOX`         | on                 | Inbox for clarification questions and failed tasks in the active workspace. The Failed tab shows a bounded list with its own count. |
+| `features.needsYouInbox`         | `KANDEV_FEATURES_NEEDS_YOU_INBOX`         | off                | Opt-in workspace Inbox for questions, permissions, recovery, failed tasks, unanswered questions and pull requests. |
 | `features.agentSurvival`         | `KANDEV_FEATURES_AGENT_SURVIVAL`          | off                | Experimental. Lets the `agentctl` control server and its running agents outlive a backend restart or upgrade, for the `local_pc` and worktree executors only. The restarted backend takes the surviving server over and reconnects to the sessions still running on it. **Unavailable on Windows**, where surviving the backend means giving up the Job Object that guarantees agent processes are cleaned up. |
 | `features.workspaceCollaboration` | `KANDEV_FEATURES_WORKSPACE_COLLABORATION` | off | Experimental. Narrows verified conversation callers by workspace and independent read, report, prompt, and control grants, intersecting native permissions. Off in `prod`, `dev`, and `e2e`; restart required. With the flag off, native APIs keep their existing behavior and saved grants are retained. |
 | `debug.devMode`                  | `KANDEV_DEBUG_DEV_MODE`                   | off                | High-risk diagnostic endpoints and ACP frame logging.                                                                                                                                                                                                                                                                                                                                                          |
@@ -723,8 +723,9 @@ surviving eligible native usage without a toggle cycle, manual data repair, or p
 reinstall; startup does not wait for that import to finish. Missing source data and erased
 history remain unavailable. See [Token Usage and Retained Costs](usage-history.md).
 
-**Upgrade notice for Inbox.** Inbox is enabled by default in production as well
-as development and E2E. A saved or environment false still disables Inbox routes,
+**Upgrade notice for Inbox.** Inbox is off by default in production and remains
+on in development and E2E. To opt in, open **Settings > System > Feature Toggles**,
+turn on **Inbox**, save, and restart Kandev. A saved or environment true enables Inbox routes,
 boot count, sidebar entry and page after restart while preserving history and
 existing merge metadata; old unanswered-question and duplicate-merge writes are
 suppressed while off.
@@ -780,7 +781,7 @@ The database can contain canvas migrations, but Kandev does not read or change
 canvas data while the flag is off. See [Agent-authored Canvases](canvases.md)
 for the experimental user workflow.
 
-`features.needsYouInbox` is on in the production, development and E2E profiles.
+`features.needsYouInbox` is off in production and on in development and E2E.
 Restart Kandev after changing it because the backend registers the Inbox routes
 at startup. With the flag off, the Inbox routes, boot count, sidebar entry, and
 page are unavailable while conversation history stays readable.

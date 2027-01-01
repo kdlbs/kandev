@@ -2,7 +2,7 @@
 id: "01-inbox"
 specification_version: 1
 title: "Promote Inbox"
-status: in_progress
+status: cancelled
 wave: 1
 depends_on: []
 finishes_after: []
@@ -19,6 +19,10 @@ system_design:
 # Promote Inbox
 
 ## Summary
+
+Cancelled on 2026-12-31 by user decision: Inbox returns to off by default in
+production. [Inbox triage order 01](../inbox-triage/task-01-default-off.md)
+replaces this order. The text and results below are historical.
 
 Change only the Inbox production fallback and adjacent comments. Align configuration and Inbox guidance.
 

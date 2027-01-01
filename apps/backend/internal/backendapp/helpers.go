@@ -65,6 +65,7 @@ import (
 	"github.com/kandev/kandev/internal/health/oslimits"
 	"github.com/kandev/kandev/internal/i18n"
 	"github.com/kandev/kandev/internal/improvekandev"
+	"github.com/kandev/kandev/internal/inbox"
 	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"github.com/kandev/kandev/internal/jira"
 	kuberneteshandlers "github.com/kandev/kandev/internal/kubernetes"
@@ -2294,6 +2295,14 @@ func registerSecondaryRoutes(
 
 	failedinbox.RegisterRoutes(p.router, p.taskSvc, p.taskRepo, p.log, p.features.NeedsYouInbox)
 	p.log.Debug("Registered Failed Inbox handlers (HTTP)")
+	inboxReader := inboxReaderAdapter{tasks: p.taskSvc, repo: p.taskRepo}
+	inboxService := inbox.NewService(inboxReader, inboxReader)
+	inboxService.SetSessionReadMarker(p.taskSvc)
+	if p.services != nil && p.services.GitHub != nil {
+		inboxService.SetPRItemResolver(p.services.GitHub)
+	}
+	inbox.RegisterRoutes(p.router, p.taskSvc, inboxService, p.features.NeedsYouInbox)
+	p.log.Debug("Registered unified Inbox handlers (HTTP)")
 
 	// Wire the plugin Host interaction write path (ADR 0052) onto the same
 	// orchestrator permission resolution and the same clarification resolver

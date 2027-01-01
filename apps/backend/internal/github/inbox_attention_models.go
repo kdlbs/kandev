@@ -30,6 +30,15 @@ type InboxTaskReader interface {
 	LoadPRInboxTaskState(context.Context, []string) (map[string]taskmodels.PRInboxTaskState, error)
 }
 
+type InboxItemSidecarReader interface {
+	ListInboxItemSidecars(context.Context, string, string, time.Time) ([]taskmodels.InboxItemSidecar, error)
+}
+
+type InboxAttentionHidden struct {
+	State       taskmodels.InboxItemSidecarState `json:"state"`
+	SnoozeUntil *time.Time                       `json:"snooze_until"`
+}
+
 type InboxAttentionReason struct {
 	PreviousHeadSHA string     `json:"previous_head_sha,omitempty"`
 	Kind            string     `json:"kind"`
@@ -49,10 +58,13 @@ type InboxAttentionPR struct {
 }
 
 type InboxAttentionTask struct {
-	TaskID        string             `json:"task_id"`
-	TaskTitle     string             `json:"task_title"`
-	PRs           []InboxAttentionPR `json:"prs"`
-	PRsIncomplete bool               `json:"prs_incomplete"`
+	TaskID        string                `json:"task_id"`
+	TaskTitle     string                `json:"task_title"`
+	FixSessionID  string                `json:"fix_session_id"`
+	PRs           []InboxAttentionPR    `json:"prs"`
+	PRsIncomplete bool                  `json:"prs_incomplete"`
+	Revision      string                `json:"revision"`
+	Hidden        *InboxAttentionHidden `json:"hidden"`
 }
 
 // InboxAttentionHealth describes status collection, not clarification delivery.
@@ -64,12 +76,14 @@ type InboxAttentionHealth struct {
 }
 
 type InboxAttentionPage struct {
-	Tasks      []InboxAttentionTask `json:"tasks"`
-	Count      int                  `json:"count"`
-	HasMore    bool                 `json:"has_more"`
-	NextCursor string               `json:"next_cursor,omitempty"`
-	Complete   bool                 `json:"complete"`
-	Health     InboxAttentionHealth `json:"health"`
+	Tasks       []InboxAttentionTask `json:"tasks"`
+	Count       int                  `json:"count"`
+	HasMore     bool                 `json:"has_more"`
+	NextCursor  string               `json:"next_cursor,omitempty"`
+	Complete    bool                 `json:"complete"`
+	Health      InboxAttentionHealth `json:"health"`
+	HiddenTotal int                  `json:"hidden_total"`
+	NextWakeAt  *time.Time           `json:"next_wake_at"`
 }
 
 type inboxAttentionCursor struct {

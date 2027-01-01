@@ -77,6 +77,9 @@ func clarificationBundleWhereClause(opts models.ListClarificationBundlesOptions)
 		conditions = append(conditions, "t.workspace_id = ?")
 		args = append(args, opts.WorkspaceID)
 	}
+	if opts.ExcludeArchivedTasks {
+		conditions = append(conditions, "t.archived_at IS NULL")
+	}
 	if opts.SessionID != "" {
 		conditions = append(conditions, "b.session_id = ?")
 		args = append(args, opts.SessionID)

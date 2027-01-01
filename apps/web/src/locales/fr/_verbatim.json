@@ -267,5 +267,7 @@
   "executors:environmentSetupAgentsTitle": "French uses the same word for this UI label.",
   "executors:environmentSetupColumnAgent": "French uses the same word for this UI label.",
   "executors:scriptsGroup": "\"Scripts\" is the ordinary French word; translating it would change nothing.",
-  "executors:variablesGroup": "\"Variables\" is the ordinary French word; translating it would change nothing."
+  "executors:variablesGroup": "\"Variables\" is the ordinary French word; translating it would change nothing.",
+  "needsYouInbox:kind.question": "French uses the same word or technical term for this UI label.",
+  "needsYouInbox:sources.questions": "French uses the same word or technical term for this UI label."
 }

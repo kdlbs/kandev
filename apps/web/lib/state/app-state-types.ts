@@ -55,8 +55,7 @@ import {
   defaultSystemState,
   defaultPluginsState,
   defaultReviewState,
-  defaultNeedsYouInboxState,
-  defaultFailedInboxState,
+  defaultInboxState,
   defaultPreviewFeedbackState,
   defaultInboxHistoryState,
 } from "./slices";
@@ -86,8 +85,8 @@ import type {
   PreviewDevicePreset,
   ConnectionState,
   KanbanSlice,
-  NeedsYouInboxBootSeed,
 } from "./slices";
+import type { InboxBootSeed } from "@/lib/types/inbox";
 import type { TaskOverviewSlice } from "./slices/task-overview-types";
 import type { AgentSubscriptionsSlice } from "./slices/agent-subscriptions/agent-subscriptions-slice";
 import type { AppStateExtraActions } from "./app-state-extra-actions";
@@ -259,14 +258,9 @@ export type AppState = KanbanSlice & {
   // Review slice (actions merged via ReviewSliceActions intersection on AppState)
   taskReview: (typeof defaultReviewState)["taskReview"];
 
-  // Needs-you Inbox slice (actions merged via NeedsYouInboxSliceActions
-  // intersection on AppState)
-  needsYouInbox: (typeof defaultNeedsYouInboxState)["needsYouInbox"];
+  // Unified Inbox slice (actions merged via InboxSliceActions intersection).
+  inbox: (typeof defaultInboxState)["inbox"];
   prAttention: PRAttentionSliceState["prAttention"];
-
-  // Failed Inbox slice (actions merged via FailedInboxSliceActions
-  // intersection on AppState)
-  failedInbox: (typeof defaultFailedInboxState)["failedInbox"];
 
   // Task-owned pending feedback captured from rendered previews.
   previewFeedback: (typeof defaultPreviewFeedbackState)["previewFeedback"];
@@ -862,10 +856,7 @@ export type HydrationState = Omit<
 > & {
   quickChat?: Partial<AppState["quickChat"]>;
   system?: Partial<AppState["system"]>;
-  // The Needs-you Inbox boot-hydration producer's raw wire shape, carried
-  // alongside (not inside) the `needsYouInbox` slice's own hydration key. See
-  // useNeedsYouInboxController's boot-seed effect, the only consumer.
-  needsYouInboxBoot?: NeedsYouInboxBootSeed;
+  inboxBoot?: InboxBootSeed;
   prAttentionBoot?: PRAttentionBootSeed;
   timelineBoot?: {
     sessionId: string;

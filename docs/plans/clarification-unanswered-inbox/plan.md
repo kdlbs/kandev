@@ -34,7 +34,8 @@ The existing Inbox toggle enables this view for the installation.
 ## Work orders
 
 - [x] [Task 01: Unanswered clarification inbox: backend](task-01-unanswered-inbox.md) (done)
-- [ ] Task 02: Needs-you unanswered section and late-answer hook close (web, follow-up PR)
+- [ ] Task 02: Needs-you unanswered rows and late-answer close (web), delivered by
+  [Inbox triage order 05](../inbox-triage/task-05-inline-answers.md)
 
 ## Verification results
 

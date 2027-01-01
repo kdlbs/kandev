@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
@@ -24,7 +25,14 @@ func (r *Repository) ListFailedInboxTasks(ctx context.Context, opts models.ListF
 
 	drv := r.ro.DriverName()
 	query := failedInboxQuery(drv)
-	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(query), string(v1.TaskStateFailed), opts.WorkspaceID, opts.Limit+1)
+	args := []interface{}{string(v1.TaskStateFailed), opts.WorkspaceID}
+	if len(opts.TaskIDs) > 0 {
+		placeholders, ids := buildInPlaceholders(opts.TaskIDs)
+		query = strings.Replace(query, "AND t.workspace_id = ?", "AND t.workspace_id = ? AND t.id IN ("+placeholders+")", 1)
+		args = append(args, ids...)
+	}
+	args = append(args, opts.Limit+1)
+	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(query), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +71,7 @@ func failedInboxRowOrder(drv string) string {
 
 func failedInboxQuery(drv string) string {
 	return fmt.Sprintf(`
-		SELECT t.id, t.title, t.workspace_id, t.origin, cs.completed_at, cs.error_message
+		SELECT t.id, t.title, t.workspace_id, t.origin, cs.id, cs.completed_at, cs.error_message
 		FROM tasks t
 		LEFT JOIN task_sessions cs ON cs.id = (
 			SELECT s.id FROM task_sessions s
@@ -82,12 +90,14 @@ func scanFailedInboxRows(rows *sql.Rows) ([]models.FailedInboxTaskRow, error) {
 	for rows.Next() {
 		var row models.FailedInboxTaskRow
 		var origin sql.NullString
+		var sessionID sql.NullString
 		var completedAt sql.NullTime
 		var errorMessage sql.NullString
-		if err := rows.Scan(&row.TaskID, &row.Title, &row.WorkspaceID, &origin, &completedAt, &errorMessage); err != nil {
+		if err := rows.Scan(&row.TaskID, &row.Title, &row.WorkspaceID, &origin, &sessionID, &completedAt, &errorMessage); err != nil {
 			return nil, err
 		}
 		row.Origin = origin.String
+		row.SessionID = sessionID.String
 		if completedAt.Valid {
 			completedAtCopy := completedAt.Time
 			row.FailureInstant = &completedAtCopy

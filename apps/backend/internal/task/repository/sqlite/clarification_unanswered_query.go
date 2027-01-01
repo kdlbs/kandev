@@ -138,6 +138,31 @@ func unansweredBundleWhereClause(opts models.ListUnansweredClarificationsOptions
 	return strings.Join(conditions, " AND "), args
 }
 
+func (r *Repository) CountUnansweredClarificationBundles(
+	ctx context.Context,
+	opts models.ListUnansweredClarificationsOptions,
+) (int, error) {
+	now := opts.Now
+	if now.IsZero() {
+		now = r.nowUTC()
+	}
+	opts.CursorCreatedAt = time.Time{}
+	opts.CursorPendingID = ""
+	joinExtra, joinArgs := clarificationSidecarJoin(opts.Sidecar)
+	whereExtra, whereArgs := unansweredBundleWhereClause(opts)
+	query := "SELECT COUNT(*) FROM " + unansweredBundlesExpr(r.ro.DriverName()) + " b\n" + joinExtra
+	if whereExtra != "" {
+		query += "WHERE " + whereExtra
+	}
+	args := append([]any{unansweredCutoff(now)}, joinArgs...)
+	args = append(args, whereArgs...)
+	var count int
+	if err := r.ro.QueryRowContext(ctx, r.ro.Rebind(query), args...).Scan(&count); err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
 // CloseUnansweredClarificationBundle records a terminal outcome on exactly one
 // eligible unanswered bundle and returns the rows it changed.
 func (r *Repository) CloseUnansweredClarificationBundle(

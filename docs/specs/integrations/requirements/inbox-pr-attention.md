@@ -19,11 +19,11 @@ The maintainer's [direction on issue #5652](https://github.com/kdlbs/kandev/issu
 - **Actionable PR:** An attached, open, non-draft GitHub PR on a non-archived, non-ephemeral task with no starting or running agent session, with applicable evidence of a human action defined below.
 - **Applicable observation:** Evidence observed for the current PR identity and head; review-policy and mergeability evidence also belongs to its observed base branch and base commit. A provider failure can make it stale without changing its meaning. A changed head invalidates the old head's evidence.
 - **Incomplete section:** A section whose relevant data is unavailable, unknown, or only partially enumerated. Incompleteness is distinct from confirmed absence.
-- **Attention count:** Existing visible clarification bundles plus distinct tasks with actionable PRs. A task with both contributes one clarification bundle per existing rules and one PR-task item. Multiple actionable PRs on one task contribute one PR-task item.
+- **Attention count:** The number of Needs you rows that [Inbox triage](../../ui/requirements/inbox-triage.md) defines. A task with a question and actionable PRs contributes one item for each. Multiple actionable PRs on one task contribute one PR-task item.
 
 ### REQ-INTEGRATIONS-INBOX-PR-ATTENTION-001: Discover human PR work in Needs you
 
-- **AC-INTEGRATIONS-INBOX-PR-ATTENTION-001.1:** With the existing Inbox feature enabled, Needs you shall contain separately labeled Questions and Pull requests sections. There shall be no new PR tab. Existing Failed, History, clarification answering, dismissal, and snooze behavior shall remain intact.
+- **AC-INTEGRATIONS-INBOX-PR-ATTENTION-001.1:** With the existing Inbox feature enabled, Needs you shall list tasks with actionable pull requests in the place [Inbox triage](../../ui/requirements/inbox-triage.md) defines. There shall be no PR tab. History and clarification answering shall remain intact.
 - **AC-INTEGRATIONS-INBOX-PR-ATTENTION-001.2:** PR eligibility shall derive from current task activity, attached PR lifecycle, and applicable provider observations. It shall require no workflow name, step type, `on_pr_merged` action, or remembered eligibility state. Reading a task or approving an unmerged PR shall not by itself clear its remaining action.
 - **AC-INTEGRATIONS-INBOX-PR-ATTENTION-001.3:** A task shall be excluded while any of its agent sessions is STARTING or RUNNING, and shall become eligible again when that ceases if other conditions remain. Waiting, idle, completed, failed, or cancelled sessions shall not exclude a task solely by their state. Tasks with no sessions may qualify.
 - **AC-INTEGRATIONS-INBOX-PR-ATTENTION-001.4:** The section shall distinguish requested/required review, requested changes, unresolved review threads, failed checks, merge conflicts, provider workflow approval, and awaiting manual merge. Independent reasons shall remain visible together. Merely enabling auto-fix shall not prove a repair is running.
@@ -42,7 +42,7 @@ The maintainer's [direction on issue #5652](https://github.com/kdlbs/kandev/issu
 
 ## Exclusions
 
-GitLab and other providers; new GitHub review, repair, merge, or closure actions; a comprehensive branch-rules engine; workflow changes; permanent notification preferences; background model calls; new runtime flags; persistent Inbox membership or acknowledgement tables; an all-open-PR dashboard.
+GitLab and other providers; new GitHub review, merge, or closure actions; a comprehensive branch-rules engine; workflow changes; permanent notification preferences; background model calls; new runtime flags; persistent Inbox membership or acknowledgement (snooze and Ask agent to fix belong to [Inbox triage](../../ui/requirements/inbox-triage.md)); an all-open-PR dashboard.
 
 ## Implementation plans
 

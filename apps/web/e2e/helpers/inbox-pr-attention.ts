@@ -4,7 +4,17 @@ import type { ApiClient, MockPR } from "./api-client";
 import type { SeedData } from "../fixtures/test-base";
 import type { PRAttentionPage } from "../../lib/types/pr-attention";
 import { pollUntil } from "./poll-until";
-export async function seedInboxPRAttention(api: ApiClient, seed: SeedData) {
+
+type InboxPRAttentionSeedOptions = {
+  prOverrides?: Partial<Record<number, Partial<MockPR>>>;
+  beforeRefresh?: (context: { api: ApiClient; owner: string; repo: string }) => Promise<void>;
+};
+
+export async function seedInboxPRAttention(
+  api: ApiClient,
+  seed: SeedData,
+  { prOverrides = {}, beforeRefresh }: InboxPRAttentionSeedOptions = {},
+) {
   await api.mockGitHubReset();
   await api.mockGitHubSetUser("reviewer");
   const owner = "testorg";
@@ -34,6 +44,7 @@ export async function seedInboxPRAttention(api: ApiClient, seed: SeedData) {
     repo_name: repo,
     requested_reviewers: [{ login: "reviewer", type: "User" }],
     html_url: `https://github.com/${owner}/${repo}/pull/${number}`,
+    ...prOverrides[number],
   }));
   await api.mockGitHubAddPRs(prFixtures);
   for (const number of [21, 22])
@@ -51,6 +62,7 @@ export async function seedInboxPRAttention(api: ApiClient, seed: SeedData) {
       author_login: "author",
       head_sha: `head-${number}`,
     });
+  await beforeRefresh?.({ api, owner, repo });
   await refreshAndWaitForInboxPRAttention(
     api,
     seed.workspaceId,

@@ -16,15 +16,61 @@ function badgeText(count: number | undefined, truncated: boolean): string | null
   return truncated ? `${count}+` : `${count}`;
 }
 
+function snoozedBadgeText(
+  count: number | undefined,
+  truncated: boolean,
+  incomplete: boolean,
+): string | null {
+  if (!incomplete) return badgeText(count, truncated);
+  if (typeof count === "number" && count > 0) return `${count} !`;
+  return "!";
+}
+
+function InboxTabButton({
+  value,
+  label,
+  badge,
+  badgeTestId,
+  badgeAriaLabel,
+  testId,
+}: {
+  value: InboxTab;
+  label: string;
+  badge: string | null;
+  badgeTestId: string;
+  badgeAriaLabel?: string;
+  testId?: string;
+}) {
+  return (
+    <TabsTrigger
+      value={value}
+      data-testid={testId}
+      className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+    >
+      {label}
+      {badge && (
+        <Badge variant="secondary" data-testid={badgeTestId} aria-label={badgeAriaLabel}>
+          {badge}
+        </Badge>
+      )}
+    </TabsTrigger>
+  );
+}
+
 export function InboxTabStrip({
   selectedTab,
   onSelectTab,
   needsYouCount,
   needsYouHasMore,
   needsYouIncomplete = false,
-  failedCount,
-  failedTruncated,
+  updatesCount,
+  updatesHasMore = false,
+  updatesStatus = "idle",
+  snoozedCount,
+  snoozedTruncated,
+  snoozedIncomplete = false,
   historyCount,
+  updatesActions,
   children,
 }: {
   selectedTab: InboxTab;
@@ -32,9 +78,14 @@ export function InboxTabStrip({
   needsYouCount: number;
   needsYouHasMore: boolean;
   needsYouIncomplete?: boolean;
-  failedCount: number | undefined;
-  failedTruncated: boolean;
+  updatesCount?: number;
+  updatesHasMore?: boolean;
+  updatesStatus?: "idle" | "loading" | "ready" | "error";
+  snoozedCount: number | undefined;
+  snoozedTruncated: boolean;
+  snoozedIncomplete?: boolean;
   historyCount: number;
+  updatesActions?: ReactNode;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -43,52 +94,56 @@ export function InboxTabStrip({
     needsYouIncomplete,
     needsYouHasMore,
   );
-  const failedBadge = badgeText(failedCount, failedTruncated);
+  let updatesBadge: string | null = null;
+  if (updatesStatus === "ready" && typeof updatesCount === "number" && updatesCount > 0) {
+    updatesBadge = updatesHasMore ? `${updatesCount}+` : `${updatesCount}`;
+  }
+  const snoozedBadge = snoozedBadgeText(snoozedCount, snoozedTruncated, snoozedIncomplete);
   const historyBadge = badgeText(historyCount, false);
 
   return (
     <Tabs value={selectedTab} onValueChange={(value) => onSelectTab(value as InboxTab)}>
-      <TabsList variant="line" className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11">
-        <TabsTrigger
-          value="needs-you"
-          className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+      <div className="flex flex-wrap items-center gap-2">
+        <TabsList
+          variant="line"
+          className="max-w-full flex-1 overflow-x-auto max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
         >
-          {t("needsYouInbox:tabLabel")}
-          {needsYouBadge && (
-            <Badge
-              variant="secondary"
-              data-testid="inbox-tab-needs-you-badge"
-              aria-label={
-                needsYouIncomplete
-                  ? `${needsYouCount} ${t("needsYouInbox:pr.statusUnavailable")}`
-                  : undefined
-              }
-            >
-              {needsYouBadge}
-            </Badge>
-          )}
-        </TabsTrigger>
-        <TabsTrigger value="failed" className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11">
-          {t("failedInbox:tabLabel")}
-          {failedBadge && (
-            <Badge variant="secondary" data-testid="inbox-tab-failed-badge">
-              {failedBadge}
-            </Badge>
-          )}
-        </TabsTrigger>
-        <TabsTrigger
-          value="history"
-          data-testid="inbox-tab-history"
-          className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-        >
-          {t("inboxHistory:tabLabel")}
-          {historyBadge && (
-            <Badge variant="secondary" data-testid="inbox-tab-history-badge">
-              {historyBadge}
-            </Badge>
-          )}
-        </TabsTrigger>
-      </TabsList>
+          <InboxTabButton
+            value="needs-you"
+            label={t("needsYouInbox:tabLabel")}
+            badge={needsYouBadge}
+            badgeTestId="inbox-tab-needs-you-badge"
+            badgeAriaLabel={
+              needsYouIncomplete
+                ? `${needsYouCount} ${t("needsYouInbox:pr.statusUnavailable")}`
+                : undefined
+            }
+          />
+          <InboxTabButton
+            value="updates"
+            label={t("needsYouInbox:updatesTab")}
+            badge={updatesBadge}
+            badgeTestId="inbox-tab-updates-badge"
+            testId="inbox-tab-updates"
+          />
+          <InboxTabButton
+            value="snoozed"
+            label={t("needsYouInbox:snoozedTab")}
+            badge={snoozedBadge}
+            badgeTestId="inbox-tab-snoozed-badge"
+            badgeAriaLabel={snoozedIncomplete ? t("needsYouInbox:statusIncomplete") : undefined}
+            testId="inbox-tab-snoozed"
+          />
+          <InboxTabButton
+            value="history"
+            label={t("inboxHistory:tabLabel")}
+            badge={historyBadge}
+            badgeTestId="inbox-tab-history-badge"
+            testId="inbox-tab-history"
+          />
+        </TabsList>
+        {selectedTab === "updates" && updatesActions}
+      </div>
       {children}
     </Tabs>
   );

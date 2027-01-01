@@ -3,6 +3,7 @@ export function attentionTask(id = "t1", association = "a1"): PRAttentionTask {
   return {
     task_id: id,
     task_title: "Fix build",
+    fix_session_id: "",
     prs_incomplete: false,
     prs: [
       {

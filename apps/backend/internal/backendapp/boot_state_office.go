@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/clarification"
+	workspaceinbox "github.com/kandev/kandev/internal/inbox"
 	officedashboard "github.com/kandev/kandev/internal/office/dashboard"
 	taskdto "github.com/kandev/kandev/internal/task/dto"
 	"github.com/kandev/kandev/internal/webapp"
@@ -201,6 +202,19 @@ func (b bootStateBuilder) addNeedsYouInboxState(
 	workspaceID := b.resolveQuickChatWorkspaceID(ctx, req, state, route)
 	if workspaceID == "" {
 		return
+	}
+	inboxReader := inboxReaderAdapter{tasks: b.p.taskSvc, repo: b.p.taskRepo}
+	read := workspaceinbox.NewService(inboxReader, inboxReader).List(
+		ctx, workspaceID, clarification.InboxUserID(ctx),
+	)
+	readHasMore := false
+	for _, source := range read.Sources {
+		readHasMore = readHasMore || source.HasMore || source.Status != "ok"
+	}
+	state["inboxBoot"] = map[string]any{
+		bootStateKeyWorkspaceID: workspaceID,
+		"count":                 len(read.Items),
+		"hasMore":               readHasMore,
 	}
 	count, hasMore, nextSnoozeExpiry, err := clarification.InboxBootSummary(
 		ctx, b.p.taskRepo, workspaceID, clarification.InboxUserID(ctx), time.Now().UTC(),

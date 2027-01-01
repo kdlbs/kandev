@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useForegroundRefresh } from "@/hooks/use-foreground-refresh";
-import { listPRAttention } from "@/lib/api/domains/pr-attention-api";
+import { listHiddenPRAttention, listPRAttention } from "@/lib/api/domains/pr-attention-api";
 import type { BackendMessageType } from "@/lib/types/backend";
 import { readBootPayload } from "@/src/boot-payload";
 import { NeedsYouInboxRefreshCoordinator } from "./needs-you-inbox-refresh-coordinator";
@@ -41,6 +41,63 @@ function usePRAttentionBootSeed(
   }, [identity, enabled, workspaceId, store]);
 }
 
+function usePRAttentionHiddenRefresh(
+  enabled: boolean,
+  workspaceId: string | null,
+  hiddenRefreshTick: number,
+  scope: string,
+  store: ReturnType<typeof useAppStoreApi>,
+) {
+  const controller = useRef<AbortController | null>(null);
+  const refreshHidden = useCallback(async () => {
+    if (!enabled || !workspaceId) return;
+    controller.current?.abort();
+    const request = new AbortController();
+    controller.current = request;
+    const generation = store.getState().beginPRAttentionHiddenRead(workspaceId);
+    try {
+      const page = await listHiddenPRAttention(workspaceId, {
+        init: { signal: request.signal },
+      });
+      if (request.signal.aborted || controller.current !== request) return;
+      store.getState().setPRAttentionHiddenPage(workspaceId, generation, page);
+    } catch {
+      if (!request.signal.aborted && controller.current === request) {
+        store.getState().setPRAttentionHiddenError(workspaceId, generation);
+      }
+    }
+  }, [enabled, workspaceId, store]);
+
+  const previousTick = useRef(hiddenRefreshTick);
+  useEffect(() => {
+    if (previousTick.current === hiddenRefreshTick) return;
+    previousTick.current = hiddenRefreshTick;
+    void refreshHidden();
+  }, [hiddenRefreshTick, refreshHidden]);
+
+  useEffect(
+    () => () => {
+      controller.current?.abort();
+      controller.current = null;
+    },
+    [scope],
+  );
+}
+
+function usePRAttentionPeriodicRefresh(
+  enabled: boolean,
+  workspaceId: string | null,
+  refresh: () => Promise<void>,
+) {
+  useEffect(() => {
+    if (!enabled || !workspaceId) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, INBOX_PERIODIC_REFRESH_MS);
+    return () => window.clearInterval(interval);
+  }, [enabled, workspaceId, refresh]);
+}
+
 /** Independent request owner with its own WS, foreground, and periodic triggers. */
 export function usePRAttentionController() {
   const enabled = useFeature("needsYouInbox");
@@ -52,12 +109,14 @@ export function usePRAttentionController() {
   const refreshTick = useAppStore((s) => s.prAttention.refreshTick);
   const retryTick = useAppStore((s) => s.prAttention.retryTick);
   const loadMoreTick = useAppStore((s) => s.prAttention.loadMoreTick);
+  const hiddenRefreshTick = useAppStore((s) => s.prAttention.hiddenRefreshTick);
   const store = useAppStoreApi();
   const coordinator = useRef<NeedsYouInboxRefreshCoordinator | null>(null);
   const manualRequested = useRef(false);
   const scope = `${enabled}|${workspaceId}|${identity}`;
 
   usePRAttentionBootSeed(identity, enabled, workspaceId, store);
+  usePRAttentionHiddenRefresh(enabled, workspaceId, hiddenRefreshTick, scope, store);
 
   useEffect(() => {
     if (!enabled || !workspaceId) return;
@@ -116,13 +175,7 @@ export function usePRAttentionController() {
 
   useForegroundRefresh(refreshFromTrigger, enabled && !!workspaceId, scope);
 
-  useEffect(() => {
-    if (!enabled || !workspaceId) return;
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refreshFromTrigger();
-    }, INBOX_PERIODIC_REFRESH_MS);
-    return () => window.clearInterval(interval);
-  }, [enabled, workspaceId, refreshFromTrigger]);
+  usePRAttentionPeriodicRefresh(enabled, workspaceId, refreshFromTrigger);
 
   const lastTicks = useRef({ refreshTick, retryTick });
   useEffect(() => {

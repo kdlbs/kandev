@@ -11,22 +11,41 @@ it("counts questions and PR task groups while excluding Failed/History and marki
   const store = createAppStore({ workspaces: { activeId: "w1", items: [] } });
   expect(selectAttentionIncomplete(store.getState())).toBe(true);
   const s = store.getState();
-  s.setFailedInboxPage("w1", s.beginFailedInboxRead("w1"), {
-    rows: [],
-    count: 7,
-    truncated: false,
+  const inboxRead = s.beginInboxRead("w1");
+  s.setInboxPage("w1", inboxRead, {
+    items: [
+      {
+        kind: "failed",
+        key: "failed-1",
+        revision: "r1",
+        group: "waiting",
+        task_id: "t1",
+        task_title: "T1",
+        session_id: "s1",
+        since: "2026-01-01T00:00:00Z",
+        hidden: null,
+        detail: {},
+      },
+      {
+        kind: "question",
+        key: "question-1",
+        revision: "",
+        group: "blocking",
+        task_id: "t2",
+        task_title: "T2",
+        session_id: "s2",
+        since: "2026-01-01T00:00:00Z",
+        hidden: null,
+        detail: [],
+      },
+    ],
+    sources: { questions: { status: "ok", has_more: false } },
+    hiddenTotal: 0,
+    nextWakeAt: null,
   });
   s.setInboxHistoryPage("w1", s.beginInboxHistoryRead("w1"), {
     bundles: [],
     total: 9,
-    hasMore: false,
-  });
-  const q = s.beginNeedsYouInboxRead("w1");
-  s.setNeedsYouInboxPage("w1", q, {
-    bundles: [],
-    count: 2,
-    hiddenCount: 0,
-    nextSnoozeExpiry: null,
     hasMore: false,
   });
   const pr = s.beginPRAttentionRead("w1");
@@ -42,13 +61,12 @@ it("counts questions and PR task groups while excluding Failed/History and marki
 it("keeps complete not_configured empty PR state from flagging incomplete, but warns when incomplete", () => {
   const store = createAppStore({ workspaces: { activeId: "w1", items: [] } });
   const s = store.getState();
-  const q = s.beginNeedsYouInboxRead("w1");
-  s.setNeedsYouInboxPage("w1", q, {
-    bundles: [],
-    count: 0,
-    hiddenCount: 0,
-    nextSnoozeExpiry: null,
-    hasMore: false,
+  const inboxRead = s.beginInboxRead("w1");
+  s.setInboxPage("w1", inboxRead, {
+    items: [],
+    sources: { questions: { status: "ok", has_more: false } },
+    hiddenTotal: 0,
+    nextWakeAt: null,
   });
   const pr = s.beginPRAttentionRead("w1");
   s.setPRAttentionPage(
@@ -79,13 +97,23 @@ it("keeps complete not_configured empty PR state from flagging incomplete, but w
 it("distinguishes truncated + from incomplete ! in badge formatting", () => {
   const store = createAppStore({ workspaces: { activeId: "w1", items: [] } });
   const s = store.getState();
-  const q = s.beginNeedsYouInboxRead("w1");
-  s.setNeedsYouInboxPage("w1", q, {
-    bundles: [],
-    count: 50,
-    hiddenCount: 0,
-    nextSnoozeExpiry: null,
-    hasMore: true,
+  const inboxRead = s.beginInboxRead("w1");
+  s.setInboxPage("w1", inboxRead, {
+    items: Array.from({ length: 50 }, (_, index) => ({
+      kind: "failed" as const,
+      key: `failed-${index}`,
+      revision: "r",
+      group: "waiting" as const,
+      task_id: `t-${index}`,
+      task_title: "Task",
+      session_id: "s",
+      since: "2026-01-01T00:00:00Z",
+      hidden: null,
+      detail: {},
+    })),
+    sources: { failed: { status: "ok", has_more: true } },
+    hiddenTotal: 0,
+    nextWakeAt: null,
   });
   const pr = s.beginPRAttentionRead("w1");
   s.setPRAttentionPage("w1", pr, attentionPage({ tasks: [], count: 0, complete: true }));
@@ -103,12 +131,11 @@ it("distinguishes truncated + from incomplete ! in badge formatting", () => {
 it("shows incomplete attention when the boot scan ends before finding any PR rows", () => {
   const store = createAppStore({ workspaces: { activeId: "w1", items: [] } });
   const s = store.getState();
-  s.setNeedsYouInboxPage("w1", s.beginNeedsYouInboxRead("w1"), {
-    bundles: [],
-    count: 0,
-    hiddenCount: 0,
-    nextSnoozeExpiry: null,
-    hasMore: false,
+  s.setInboxPage("w1", s.beginInboxRead("w1"), {
+    items: [],
+    sources: { questions: { status: "ok", has_more: false } },
+    hiddenTotal: 0,
+    nextWakeAt: null,
   });
   s.seedPRAttentionBoot({
     workspaceId: "w1",

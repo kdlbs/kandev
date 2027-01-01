@@ -7,15 +7,10 @@ requirements:
 
 # Inbox Failed Bucket System Design
 
-The Inbox itself is designed in
-[`needs-you-inbox-01.md`](needs-you-inbox-01.md),
-[`needs-you-inbox-02.md`](needs-you-inbox-02.md) and
-[`needs-you-inbox-03.md`](needs-you-inbox-03.md). This design adds one bucket to it,
-and changes exactly one thing those three own: the Needs you empty state gains a
-single copy clause, specified by `AC-UI-INBOX-FAILED-001.23` and carved out as the
-sole permitted delta by `AC-UI-INBOX-FAILED-001.4`. Their behaviour, row set,
-ordering, count, answer affordances, dismiss and snooze, and error state are
-untouched.
+[Inbox triage](inbox-triage.md) owns the page, tabs, count, client state, and row
+actions, and replaces the Failed tab, its separate count, and its page-mounted
+controller described below. This file remains the design of the failed-task query,
+its order, the failure reason, and the failure time.
 
 ## Purpose and boundaries
 

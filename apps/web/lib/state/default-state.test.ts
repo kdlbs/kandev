@@ -113,16 +113,17 @@ describe("quick chat hydration state", () => {
   });
 });
 
-describe("failed Inbox hydration state", () => {
-  it("keeps the request revision map when older persisted state omits it", () => {
+describe("Inbox hydration state", () => {
+  it("keeps generation maps when a boot snapshot omits them", () => {
     const state = mergeInitialState({
-      failedInbox: {
+      inbox: {
         byWorkspaceId: {},
-        generationByWorkspaceId: {},
+        generationByWorkspaceId: { "workspace-1": 2 },
       },
     } as unknown as HydrationState);
 
-    expect(state.failedInbox.readRevisionByWorkspaceId).toEqual({});
+    expect(state.inbox.hiddenGenerationByWorkspaceId).toEqual({});
+    expect(state.inbox.generationByWorkspaceId).toEqual({ "workspace-1": 2 });
   });
 });
 

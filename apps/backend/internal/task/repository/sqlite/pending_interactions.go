@@ -82,7 +82,17 @@ func buildPendingInteractionQuery(
 		query = "SELECT * FROM (" + query + ") interactions WHERE " + kindConditions
 		args = append(args, kindArgs...)
 	}
+	if len(filter.ItemKeys) > 0 {
+		placeholders, keyArgs := buildInPlaceholders(filter.ItemKeys)
+		requestID := dialect.JSONExtract(driverName, "inbox_rows.metadata", "request_id")
+		query = "SELECT * FROM (" + query + ") inbox_rows WHERE (inbox_rows.task_session_id || ':' || COALESCE(" + requestID + ", '')) IN (" + placeholders + ")"
+		args = append(args, keyArgs...)
+	}
 	query += " ORDER BY created_at ASC, id ASC"
+	if filter.Limit > 0 {
+		query += sqlLimitClause
+		args = append(args, filter.Limit)
+	}
 	return query, args
 }
 
@@ -196,15 +206,25 @@ const pendingInteractionQueryTemplate = `
 // and task filters are ANDed (a session must match both axes when both are
 // set), matching PluginMessageFilter's documented semantics.
 func pendingInteractionSessionScope(filter models.PendingInteractionFilter) (string, []interface{}) {
-	query := "SELECT id FROM task_sessions"
+	query := "SELECT s.id FROM task_sessions s"
 	var conditions []string
 	var args []interface{}
+	if filter.WorkspaceID != "" || filter.ExcludeArchivedTasks {
+		query += " JOIN tasks t ON t.id = s.task_id"
+	}
+	if filter.WorkspaceID != "" {
+		conditions = append(conditions, "t.workspace_id = ?")
+		args = append(args, filter.WorkspaceID)
+	}
+	if filter.ExcludeArchivedTasks {
+		conditions = append(conditions, "t.archived_at IS NULL")
+	}
 	if ph, inArgs := buildInPlaceholders(filter.SessionIDs); ph != "" {
-		conditions = append(conditions, "id IN ("+ph+")")
+		conditions = append(conditions, "s.id IN ("+ph+")")
 		args = append(args, inArgs...)
 	}
 	if ph, inArgs := buildInPlaceholders(filter.TaskIDs); ph != "" {
-		conditions = append(conditions, "task_id IN ("+ph+")")
+		conditions = append(conditions, "s.task_id IN ("+ph+")")
 		args = append(args, inArgs...)
 	}
 	if len(conditions) > 0 {
