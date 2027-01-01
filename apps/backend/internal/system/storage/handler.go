@@ -561,6 +561,8 @@ type patchSettingsRequest struct {
 	} `json:"confirmations"`
 }
 
+const dedicatedDockerConfirmation = "DEDICATED"
+
 func (h *Handler) patchSettings(c *gin.Context) {
 	var request patchSettingsRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
@@ -570,7 +572,7 @@ func (h *Handler) patchSettings(c *gin.Context) {
 	if request.Confirmations.DetectedGoCachePath != "" {
 		saved, err := h.config.Mutations.SaveDetectedGoCacheSettings(
 			c.Request.Context(), request.Settings, request.Confirmations.DetectedGoCachePath,
-			SaveConfirmations{DedicatedDocker: request.Confirmations.DedicatedDocker == "DEDICATED"},
+			SaveConfirmations{DedicatedDocker: request.Confirmations.DedicatedDocker == dedicatedDockerConfirmation},
 		)
 		if err != nil {
 			writeDetectedGoCacheSettingsError(c, err)
@@ -584,7 +586,7 @@ func (h *Handler) patchSettings(c *gin.Context) {
 	}
 	saved, err := h.config.Settings.SaveSettingsWithConfirmations(
 		c.Request.Context(), request.Settings,
-		SaveConfirmations{DedicatedDocker: request.Confirmations.DedicatedDocker == "DEDICATED"},
+		SaveConfirmations{DedicatedDocker: request.Confirmations.DedicatedDocker == dedicatedDockerConfirmation},
 	)
 	if err != nil {
 		if errors.Is(err, ErrValidation) || errors.Is(err, ErrAdoptionRequired) ||
