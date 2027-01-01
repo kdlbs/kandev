@@ -514,7 +514,7 @@ describe("ChatCardPanel requested abilities", () => {
                 draft: 2,
                 title: TASK_BOARD_TITLE,
                 digest: "digest-2",
-                data: "tasks tasks.write",
+                data: "tasks tasks.write chat.send",
               },
               claimed: false,
             },
@@ -528,6 +528,9 @@ describe("ChatCardPanel requested abilities", () => {
       screen.getByText(
         "Create and move tasks. Moving a task can start its agent if that step is set up to do so.",
       ),
+    ).not.toBeNull();
+    expect(
+      screen.getByText("Send messages to the chat that made this card when you click a button."),
     ).not.toBeNull();
   });
 });

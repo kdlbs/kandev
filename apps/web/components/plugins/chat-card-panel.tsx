@@ -87,6 +87,7 @@ function ApprovalState({
   const permissions = [
     abilities.has("tasks") ? t("chatCardPermissionTasks") : null,
     abilities.has("tasks.write") ? t("chatCardPermissionTasksWrite") : null,
+    abilities.has("chat.send") ? t("chatCardPermissionChatSend") : null,
   ].filter((permission): permission is string => permission !== null);
   return (
     <div className="flex flex-col items-start gap-3">

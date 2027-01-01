@@ -501,5 +501,14 @@
   "chatCardChartEmpty": "Aucune donnée à afficher",
   "chatCardChartLabel": "Graphique",
   "chatCardChartColumnLabel": "Libellé",
-  "chatCardChartValue": "Valeur"
+  "chatCardChartValue": "Valeur",
+  "chatCardPermissionChatSend": "Envoyer des messages au chat qui a créé cette carte lorsque vous cliquez sur un bouton.",
+  "chatCardSendRequiresLive": "Cette action est disponible lorsque la carte est active.",
+  "chatCardSendPermissionRequired": "Autorisez d'abord cette carte à envoyer des messages.",
+  "chatCardSendTextRequired": "Saisissez un message à envoyer.",
+  "chatCardSendTextTooLong": "Le message doit contenir 2000 caractères ou moins.",
+  "chatCardSendChatGone": "Le chat qui a créé cette carte n'est plus disponible.",
+  "chatCardSendChatBusy": "Le chat qui a créé cette carte est occupé. Attendez la fin et réessayez.",
+  "chatCardSendRateLimited": "Veuillez patienter quelques secondes avant d'envoyer un autre message.",
+  "chatCardSendError": "Impossible d'envoyer le message. Réessayez."
 }

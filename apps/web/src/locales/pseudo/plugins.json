@@ -493,5 +493,14 @@
   "chatCardChartEmpty": "Ňō ďàţà ţō śĥōŵ",
   "chatCardChartLabel": "Čĥàŕţ",
   "chatCardChartColumnLabel": "Łàɓēł",
-  "chatCardChartValue": "Vàłũē"
+  "chatCardChartValue": "Vàłũē",
+  "chatCardPermissionChatSend": "[Šéñð méššàĝéš ţö ţĥé ĉĥàţ ţĥàţ màðé ţĥîš ĉàŕð ŵĥéñ ýöü ĉļîĉķ à ƀüţţöñ.]",
+  "chatCardSendRequiresLive": "[Ţĥîš àĉţîöñ îš àṽàîļàƀļé ŵĥéñ ţĥé ĉàŕð îš ļîṽé.]",
+  "chatCardSendPermissionRequired": "[Àļļöŵ ţĥîš ĉàŕð ţö šéñð méššàĝéš ƒîŕšţ.]",
+  "chatCardSendTextRequired": "[Éñţéŕ à méššàĝé ţö šéñð.]",
+  "chatCardSendTextTooLong": "[Méššàĝé müšţ ƀé 2000 ĉĥàŕàĉţéŕš öŕ ƒéŵéŕ.]",
+  "chatCardSendChatGone": "[Ţĥé ĉĥàţ ţĥàţ màðé ţĥîš ĉàŕð îš ñö ļöñĝéŕ àṽàîļàƀļé.]",
+  "chatCardSendChatBusy": "[Ţĥé ĉĥàţ ţĥàţ màðé ţĥîš ĉàŕð îš ƀüšý. Ŵàîţ ƒöŕ îţ ţö ƒîñîšĥ àñð ţŕý àĝàîñ.]",
+  "chatCardSendRateLimited": "[Pļéàšé ŵàîţ à ƒéŵ šéĉöñðš ƀéƒöŕé šéñðîñĝ àñöţĥéŕ méššàĝé.]",
+  "chatCardSendError": "[Ĉöüļð ñöţ šéñð méššàĝé. Ţŕý àĝàîñ.]"
 }

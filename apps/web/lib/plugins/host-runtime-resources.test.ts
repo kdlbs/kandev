@@ -136,12 +136,14 @@ describe("generationFencedHost card capabilities", () => {
     let current = true;
     const save = vi.fn();
     const run = vi.fn(async () => true);
+    const sendRun = vi.fn(async () => true);
     let tickCallback: (() => void) | undefined;
     const cardV1: CardV1Api = {
       useSaved: (_key, initial) => [initial, save, { loading: false, saving: false, error: "" }],
       useWorkflows: () => ({ loading: false, error: "", workflows: [] }),
       useCreateTask: () => ({ run, pending: false, error: "", done: false }),
       useMoveTask: () => ({ run, pending: false, error: "", done: false }),
+      useSendToChat: () => ({ run: sendRun, pending: false, error: "", done: false }),
       useInterval: (callback, delayMs) => {
         tickCallback = delayMs === null ? undefined : callback;
       },
@@ -158,6 +160,7 @@ describe("generationFencedHost card capabilities", () => {
     expect(fenced.cardV1).toBeDefined();
     const saved = renderHook(() => fenced.cardV1!.useSaved("notes.text", ""));
     const taskAction = renderHook(() => fenced.cardV1!.useCreateTask());
+    const sendAction = renderHook(() => fenced.cardV1!.useSendToChat());
     const tick = vi.fn();
     const interval = renderHook(() => fenced.cardV1!.useInterval(tick, 1_000));
     const now = renderHook(() => fenced.cardV1!.useNow(1_000));
@@ -167,6 +170,7 @@ describe("generationFencedHost card capabilities", () => {
     act(() => tickCallback?.());
     await act(async () => {
       await taskAction.result.current.run({ title: "Create task" });
+      await sendAction.result.current.run({ text: "Plan my day" });
     });
     current = false;
     interval.rerender();
@@ -178,6 +182,7 @@ describe("generationFencedHost card capabilities", () => {
 
     expect(save).toHaveBeenCalledExactlyOnceWith("draft");
     expect(run).toHaveBeenCalledExactlyOnceWith({ title: "Create task" });
+    expect(sendRun).toHaveBeenCalledExactlyOnceWith({ text: "Plan my day" });
     expect(tick).toHaveBeenCalledTimes(1);
   });
 });

@@ -493,5 +493,14 @@
   "chatCardChartEmpty": "暂无数据",
   "chatCardChartLabel": "图表",
   "chatCardChartColumnLabel": "标签",
-  "chatCardChartValue": "数值"
+  "chatCardChartValue": "数值",
+  "chatCardPermissionChatSend": "在您点击按钮时向创建此卡片的聊天发送消息。",
+  "chatCardSendRequiresLive": "此操作仅在卡片已上线时可用。",
+  "chatCardSendPermissionRequired": "请先允许此卡片发送消息。",
+  "chatCardSendTextRequired": "请输入要发送的消息。",
+  "chatCardSendTextTooLong": "消息不能超过 2000 个字符。",
+  "chatCardSendChatGone": "创建此卡片的聊天已不可用。",
+  "chatCardSendChatBusy": "创建此卡片的聊天正在处理中。请等待完成后再试。",
+  "chatCardSendRateLimited": "请等待几秒后再发送另一条消息。",
+  "chatCardSendError": "无法发送消息，请重试。"
 }

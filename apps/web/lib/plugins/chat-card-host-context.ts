@@ -1,6 +1,6 @@
 import type { CardHostContext } from "./card-host";
 import { createSavedWriteQueue, type SavedWriteQueue } from "./card-saved";
-import { postCardData } from "./chat-card-api";
+import { postCardData, postCardSend } from "./chat-card-api";
 import { normalizeCardEntries } from "./chat-card-types";
 import type { Session } from "./chat-card-session";
 import type { SavedCardValueChange } from "./chat-card-saved-state";
@@ -149,6 +149,18 @@ export function buildChatCardHostContext(
     isLive,
     canReadTasks: () => isLive() && currentAbilities().has("tasks"),
     canWriteTasks: () => isLive() && currentAbilities().has("tasks.write"),
+    canSendToChat: () => isLive() && currentAbilities().has("chat.send"),
+    sendToChat: (input) => {
+      if (!isLive() || !currentAbilities().has("chat.send")) {
+        return Promise.reject(new Error("Card cannot send messages"));
+      }
+      return postCardSend({
+        workspaceId: session.workspaceId,
+        id: cardId,
+        digest: load.digest,
+        text: input.text,
+      });
+    },
     getSavedSnapshot: (key) => savedSnapshot(session, cardId, key),
     subscribeSaved: host.subscribeSaved,
     writeSaved: (key, value, options) => {

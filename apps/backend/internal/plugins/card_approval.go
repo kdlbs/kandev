@@ -25,23 +25,29 @@ const (
 type cardApproval struct {
 	DraftID string `json:"id"`
 	Data    string `json:"data"`
+	Digest  string `json:"digest,omitempty"`
 }
 
 // allows reports whether version may run and read its data.
 func (r *cardRecord) allows(version CardVersion) bool {
 	for _, ability := range strings.Fields(version.Data) {
-		if !r.approved(version.DraftID, ability) {
+		if !r.approvedVersion(version, ability) {
 			return false
 		}
 	}
 	return true
 }
 
-func (r *cardRecord) approved(id, ability string) bool {
+func (r *cardRecord) approvedVersion(version CardVersion, ability string) bool {
 	for _, approval := range r.Approvals {
-		if approval.DraftID == id && cardAbilitiesContain(approval.Data, ability) {
-			return true
+		if approval.DraftID != version.DraftID || !cardAbilitiesContain(approval.Data, ability) {
+			continue
 		}
+		// Sending messages to an agent requires re-approval whenever the card code changes.
+		if ability == cardDataChatSend && approval.Digest != version.Digest {
+			continue
+		}
+		return true
 	}
 	return false
 }
@@ -74,8 +80,12 @@ func (s *CardStore) Allow(ctx context.Context, viewer Author, operation string) 
 		return CardState{}, s.refuse(record, err)
 	}
 	for _, ability := range strings.Fields(p.Target.Data) {
-		if !record.approved(p.Target.DraftID, ability) {
-			record.Approvals = append(record.Approvals, cardApproval{DraftID: p.Target.DraftID, Data: ability})
+		if !record.approvedVersion(p.Target, ability) {
+			approval := cardApproval{DraftID: p.Target.DraftID, Data: ability}
+			if ability == cardDataChatSend {
+				approval.Digest = p.Target.Digest
+			}
+			record.Approvals = append(record.Approvals, approval)
 		}
 	}
 	p.Expires = s.now().Add(cardPendingTTL)

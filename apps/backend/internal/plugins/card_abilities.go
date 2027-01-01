@@ -5,6 +5,7 @@ import "strings"
 const (
 	cardDataTasks      = "tasks"
 	cardDataTasksWrite = "tasks.write"
+	cardDataChatSend   = "chat.send"
 )
 
 func cardAbilitiesFromJS(source []byte) string {
@@ -12,7 +13,7 @@ func cardAbilitiesFromJS(source []byte) string {
 	if err != nil {
 		return ""
 	}
-	usesTasks, writesTasks := false, false
+	usesTasks, writesTasks, sendsChat := false, false, false
 	for _, token := range tokens {
 		if token.kind != jsIdentifier {
 			continue
@@ -22,15 +23,21 @@ func cardAbilitiesFromJS(source []byte) string {
 			usesTasks = true
 		case "useCreateTask", "useMoveTask":
 			usesTasks, writesTasks = true, true
+		case "useSendToChat":
+			sendsChat = true
 		}
 	}
-	if writesTasks {
-		return cardDataTasks + " " + cardDataTasksWrite
-	}
+	var out []string
 	if usesTasks {
-		return cardDataTasks
+		out = append(out, cardDataTasks)
 	}
-	return ""
+	if writesTasks {
+		out = append(out, cardDataTasksWrite)
+	}
+	if sendsChat {
+		out = append(out, cardDataChatSend)
+	}
+	return strings.Join(out, " ")
 }
 
 func cardAbilitiesContain(abilities, ability string) bool {

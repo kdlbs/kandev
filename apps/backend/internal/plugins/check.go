@@ -788,7 +788,7 @@ var reservedViewNames = map[string]bool{
 	"Stack": true, "Form": true, "Input": true, "Textarea": true, "Checkbox": true, "Select": true,
 	"Progress": true, "EmptyState": true, "ListItem": true, "Chart": true, "useState": true, "useSaved": true,
 	"useInterval": true, "useNow": true,
-	"useWorkflows": true, "useCreateTask": true, "useMoveTask": true, "SaveState": true, "TaskAction": true,
+	"useWorkflows": true, "useCreateTask": true, "useMoveTask": true, "useSendToChat": true, "SaveState": true, "TaskAction": true,
 }
 
 func validViewFunctionName(name string) bool {
@@ -857,7 +857,7 @@ func recipeTaskHookBindings(tokens []jsToken) string {
 			"    const TasksFrame = (props) => React.createElement(host.ui.TasksFrame, { ...props, resource: tasksResource, onOpenTask: openTask, onStart: openChat });",
 		)
 	}
-	for _, hook := range []string{"useCreateTask", "useMoveTask"} {
+	for _, hook := range []string{"useCreateTask", "useMoveTask", "useSendToChat"} {
 		if jsTokensContainIdentifier(tokens, hook) {
 			bindings = append(bindings, "    const "+hook+" = host.cardV1."+hook+";")
 		}

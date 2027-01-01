@@ -493,5 +493,14 @@
   "chatCardChartEmpty": "표시할 데이터가 없습니다",
   "chatCardChartLabel": "차트",
   "chatCardChartColumnLabel": "라벨",
-  "chatCardChartValue": "값"
+  "chatCardChartValue": "값",
+  "chatCardPermissionChatSend": "버튼을 클릭하면 이 카드를 만든 채팅에 메시지를 보냅니다.",
+  "chatCardSendRequiresLive": "이 작업은 카드가 활성 상태일 때 사용할 수 있습니다.",
+  "chatCardSendPermissionRequired": "먼저 이 카드가 메시지를 보낼 수 있도록 허용하세요.",
+  "chatCardSendTextRequired": "보낼 메시지를 입력하세요.",
+  "chatCardSendTextTooLong": "메시지는 2000자 이하여야 합니다.",
+  "chatCardSendChatGone": "이 카드를 만든 채팅을 더 이상 사용할 수 없습니다.",
+  "chatCardSendChatBusy": "이 카드를 만든 채팅이 작업 중입니다. 완료된 후 다시 시도하세요.",
+  "chatCardSendRateLimited": "다른 메시지를 보내기 전에 몇 초만 기다려 주세요.",
+  "chatCardSendError": "메시지를 보낼 수 없습니다. 다시 시도하세요."
 }
