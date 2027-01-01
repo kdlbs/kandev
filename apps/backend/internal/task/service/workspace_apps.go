@@ -21,6 +21,10 @@ func (s *Service) SetWorkspaceAppsEnabled(enabled bool) {
 	s.workspaceAppsDisabled = !enabled
 }
 
+func (s *Service) WorkspaceAppsEnabled() bool {
+	return !s.workspaceAppsDisabled
+}
+
 func (s *Service) mergeWorkspaceAppPreferences(workspace *models.Workspace, req *UpdateWorkspaceRequest) (*models.WorkspaceAppPreferences, error) {
 	patch := req.AppPreferences
 	if patch == nil {
