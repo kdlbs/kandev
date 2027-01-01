@@ -442,6 +442,18 @@ func TestRecipeCheckEnvDTSTags(t *testing.T) {
 	}
 }
 
+func TestRecipeCheckUseSavedGuidance(t *testing.T) {
+	dts := string(cardRecipeDTS)
+	for _, want := range []string{
+		`useSaved<Item[]>("items", [])`,
+		"Use functional updates for lists so edits replay on fresh data after a conflict.",
+	} {
+		if !strings.Contains(dts, want) {
+			t.Errorf("card.d.ts missing useSaved guidance %q", want)
+		}
+	}
+}
+
 func TestRecipeCheckRejectsReservedViewNames(t *testing.T) {
 	names := []string{
 		"host", "React", "registry", "openChat", "statusResource", "StatusFrame", "Card",
@@ -867,6 +879,25 @@ func realRecipeCases(t *testing.T) []realRecipeCase {
   );
 }
 `
+	untypedEmptySavedList := `export default function DecisionLog() {
+  const [entries, setEntries, saved] = useSaved("decisions.entries", []);
+  const visible = entries.filter((entry) => entry.date.length > 0);
+  const add = () => {
+    setEntries((previous) => [...previous, { id: 1, date: "2027-01-01", decision: "Ship", reason: "Ready" }]);
+  };
+  return <Card><Button onClick={add}>{visible.length} {saved.error}</Button></Card>;
+}
+`
+	typedEmptySavedList := `export default function DecisionLog() {
+  type Entry = { id: number; date: string; decision: string; reason: string };
+  const [entries, setEntries, saved] = useSaved<Entry[]>("decisions.entries", []);
+  const visible = entries.filter((entry) => entry.date.length > 0);
+  const add = () => {
+    setEntries((previous) => [...previous, { id: 1, date: "2027-01-01", decision: "Ship", reason: "Ready" }]);
+  };
+  return <Card><Button onClick={add}>{visible.length} {saved.error}</Button></Card>;
+}
+`
 	return []realRecipeCase{
 		{"valid", "status", starter, true, "", "", false},
 		{"wrong prop", "status", replaceSourceOnce(t, starter, `<Badge variant="secondary">`, `<Badge variant="loud">`), false, "type", "TS", false},
@@ -888,6 +919,8 @@ func realRecipeCases(t *testing.T) []realRecipeCase {
 		{"strong forbidden onClick", "status", "export default function Bad() { return <strong onClick={() => {}}>x</strong>; }", false, "type", "TS", false},
 		{"time forbidden href", "status", `export default function Bad() { return <time href="https://example.com">x</time>; }`, false, "type", "TS", false},
 		{"p forbidden dangerouslySetInnerHTML", "status", `export default function Bad() { return <p dangerouslySetInnerHTML={{ __html: "" }} />; }`, false, "type", "TS", false},
+		{"untyped empty useSaved list", "status", untypedEmptySavedList, false, "type", "TS2339", true},
+		{"typed empty useSaved list", "status", typedEmptySavedList, true, "", "", false},
 	}
 }
 
