@@ -48,7 +48,36 @@ Failed and exit-code badges in details (AC-AGENTS-BACKGROUND-WORK-005.12).
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/web/components/task/chat/background-work/presentation.ts","apps/web/components/task/chat/background-work/presentation.test.ts","apps/web/components/task/chat/background-work/workload-state-badge.tsx","apps/web/components/task/chat/background-work/background-work-overview.tsx","apps/web/components/task/chat/background-work/background-work-panel.test.tsx","apps/web/e2e/tests/task/omp-background-work.spec.ts","apps/web/e2e/tests/task/mobile-opencode-background-work.spec.ts","docs/public/tasks-and-workflows.md"],"scenarios":[{"id":"neutral-exit-history","ac":["AC-AGENTS-BACKGROUND-WORK-005.12"],"owner":"02-neutral-history","setup":"a job that failed with exit code 2 and has output, and a completed job","action":"open History, reload, then open the failed job","expected":"the row shows neutral Exit 2, and details show Failed, Exit 2 and the output","check":"Vitest and managed Playwright, OMP desktop and OpenCode phone specs","surfaces":["desktop/history","desktop/detail","phone/history","phone/detail"]}]}
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/components/task/chat/background-work/presentation.ts",
+    "apps/web/components/task/chat/background-work/presentation.test.ts",
+    "apps/web/components/task/chat/background-work/workload-state-badge.tsx",
+    "apps/web/components/task/chat/background-work/background-work-overview.tsx",
+    "apps/web/components/task/chat/background-work/background-work-panel.test.tsx",
+    "apps/web/e2e/tests/task/omp-background-work.spec.ts",
+    "apps/web/e2e/tests/task/mobile-opencode-background-work.spec.ts",
+    "docs/public/tasks-and-workflows.md"
+  ],
+  "scenarios": [
+    {
+      "id": "neutral-exit-history",
+      "ac": ["AC-AGENTS-BACKGROUND-WORK-005.12"],
+      "owner": "02-neutral-history",
+      "setup": "a job that failed with exit code 2 and has output, and a completed job",
+      "action": "open History, reload, then open the failed job",
+      "expected": "the row shows neutral Exit 2, and details show Failed, Exit 2 and the output",
+      "check": "Vitest and managed Playwright, OMP desktop and OpenCode phone specs",
+      "surfaces": [
+        "desktop/history",
+        "desktop/detail",
+        "phone/history",
+        "phone/detail"
+      ]
+    }
+  ]
+}
 ```
 
 ## Verification
@@ -316,6 +345,61 @@ None.
     },
     "verdict": "pass",
     "resolution": "Attempts 1-4 are preserved. Attempt 4 proof was deleted by an unrelated disk cleanup; reran these checks on the current head.",
+    "review": {
+      "desktop/history": {
+        "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/omp-background-work-eval-failed-and-task-jobs-keep-their-own-title-and-outcome--omp-failed-job-history.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Each history row has one outcome label.",
+        "visual_verdict": "pass",
+        "visual": "Exit 2 uses the neutral badge style."
+      },
+      "desktop/detail": {
+        "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/omp-background-work-eval-failed-and-task-jobs-keep-their-own-title-and-outcome--omp-failed-job-detail.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "State, code and output are visible together.",
+        "visual_verdict": "pass",
+        "visual": "Failed and Exit 2 badges remain neutral above the retained output."
+      },
+      "phone/history": {
+        "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/phone-captures/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--failed-job-history-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Each history row has one outcome label.",
+        "visual_verdict": "pass",
+        "visual": "Exit 2 fits beside the job title in a neutral badge."
+      },
+      "phone/detail": {
+        "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/phone-captures/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--failed-job-detail-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "State, code, command and output are visible together.",
+        "visual_verdict": "pass",
+        "visual": "Failed and Exit 2 remain neutral and the output is readable."
+      }
+    }
+  },
+  {
+    "id": "neutral-exit-history",
+    "attempt": 6,
+    "revision": "dae6a1d0e541faea57a26b2c9584be8d9d27cc04-dirty",
+    "digest": "7de5ef3beb6f7b55de69ebff3c95ecbc2b4017e89ceae1d6a3256be6c6bc64a1",
+    "observed": "Reused the passing focused unit, typecheck, and desktop/phone journey evidence from attempt 5 at 7a42c3ad. The product code and scenario-specific inputs are unchanged; the current package adds a separate mobile shrink-drawer test order.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.unit.WJNXJmhf.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.typecheck.PEtxgcct.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.x7cAzqWu.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.AF3gmN8C.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.unit.WJNXJmhf.log": "36970106d675519a045ecebc10448456289a78b41148e945e575c28cb092d7d0",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.typecheck.PEtxgcct.log": "80db1fdba0b55395edbe5243b5af699ccd53c75f270fe05b4881fd37d17667c2",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.x7cAzqWu.log": "9536590c3d0c691cd416ce5d4a496769c2d5ecf2f17260534eb748f08c8b2f0a",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.AF3gmN8C.log": "50306887cd6e1b9f1228d62efaaccf4ce72921b6e7f7cd413c3dd20b8f4e6964",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/omp-background-work-eval-failed-and-task-jobs-keep-their-own-title-and-outcome--omp-failed-job-history.png": "681b11fec3b921c4832dffbb3edb993cfc61f3abbf7aeb34d0afc8c26b53653a",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/omp-background-work-eval-failed-and-task-jobs-keep-their-own-title-and-outcome--omp-failed-job-detail.png": "67efb1c3d216c1945c1be6da35e07cae5af9dc3a45f4739536c6be0281d5c9a6",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/phone-captures/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--failed-job-history-phone.png": "615c691dcc15ab9bd5492584f28c49e0ee7723dfb0a3ba5eec5e997a9af42ca0",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/phone-captures/mobile-opencode-background-work-independent-panels-entry-keeps-unknown-history-and-the-full-height-detail-honest--failed-job-detail-phone.png": "86f0ad34486069444ac1c840f86bacc70a6bad1fdd4cf6364b7aa670e4f62a05"
+    },
+    "verdict": "pass",
+    "resolution": "The shared plan metadata changed to document the approved CI-only test fix. Reused attempt 5 evidence because none of this scenario’s source inputs or expected UI behavior changed.",
     "review": {
       "desktop/history": {
         "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/omp-background-work-eval-failed-and-task-jobs-keep-their-own-title-and-outcome--omp-failed-job-history.png",

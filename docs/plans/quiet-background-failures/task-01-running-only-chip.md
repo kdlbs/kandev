@@ -53,7 +53,50 @@ icon (AC-AGENTS-SUBAGENT-NAVIGATION-001.7).
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/web/components/task/chat/background-work/activity-summary.ts","apps/web/components/task/chat/background-work/activity-summary.test.ts","apps/web/components/task/chat/background-work/command-wait-summary.ts","apps/web/components/task/chat/background-work/command-wait-summary.test.ts","apps/web/components/task/chat/background-work/background-work-chip.tsx","apps/web/components/task/chat/background-work/background-work-combined.test.tsx","apps/web/e2e/helpers/command-wait.ts","apps/web/e2e/helpers/copilot-background-shell.ts","apps/web/e2e/tests/chat/subagent-navigation.spec.ts","apps/web/e2e/tests/chat/mobile-subagent-navigation.spec.ts","apps/web/e2e/tests/task/opencode-background-work.spec.ts","apps/web/e2e/tests/task/mobile-opencode-background-work.spec.ts","docs/plans/subagent-navigation/task-03-combined-chip.md","docs/public/tasks-and-workflows.md"],"scenarios":[{"id":"failed-work-leaves-chip","ac":["AC-AGENTS-SUBAGENT-NAVIGATION-001.1","AC-AGENTS-SUBAGENT-NAVIGATION-001.6"],"owner":"01-running-only-chip","setup":"a session with one running Copilot background shell","action":"let the shell exit with code 3 and wait for the turn to settle","expected":"the chip leaves, the chat card still shows Exit code 3, and focus is not lost","check":"Vitest and managed Playwright, Copilot background shell specs","surfaces":["desktop/chip","phone/chip"]},{"id":"wait-result-stays","ac":["AC-AGENTS-SUBAGENT-NAVIGATION-001.7"],"owner":"01-running-only-chip","setup":"an OpenCode session that waits for two commands","action":"fail one command, lose and finish the other, consume both results, then reload","expected":"the chip shows 1 unconfirmed, then 1 failed with the job listed, then leaves","check":"Vitest and managed Playwright, OpenCode command-wait journey","surfaces":["desktop/wait-result","phone/wait-result"]}]}
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/components/task/chat/background-work/activity-summary.ts",
+    "apps/web/components/task/chat/background-work/activity-summary.test.ts",
+    "apps/web/components/task/chat/background-work/command-wait-summary.ts",
+    "apps/web/components/task/chat/background-work/command-wait-summary.test.ts",
+    "apps/web/components/task/chat/background-work/background-work-chip.tsx",
+    "apps/web/components/task/chat/background-work/background-work-combined.test.tsx",
+    "apps/web/e2e/helpers/command-wait.ts",
+    "apps/web/e2e/helpers/copilot-background-shell.ts",
+    "apps/web/e2e/tests/chat/subagent-navigation.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-subagent-navigation.spec.ts",
+    "apps/web/e2e/tests/task/opencode-background-work.spec.ts",
+    "apps/web/e2e/tests/task/mobile-opencode-background-work.spec.ts",
+    "docs/plans/subagent-navigation/task-03-combined-chip.md",
+    "docs/public/tasks-and-workflows.md"
+  ],
+  "scenarios": [
+    {
+      "id": "failed-work-leaves-chip",
+      "ac": [
+        "AC-AGENTS-SUBAGENT-NAVIGATION-001.1",
+        "AC-AGENTS-SUBAGENT-NAVIGATION-001.6"
+      ],
+      "owner": "01-running-only-chip",
+      "setup": "a session with one running Copilot background shell",
+      "action": "let the shell exit with code 3 and wait for the turn to settle",
+      "expected": "the chip leaves, the chat card still shows Exit code 3, and focus is not lost",
+      "check": "Vitest and managed Playwright, Copilot background shell specs",
+      "surfaces": ["desktop/chip", "phone/chip"]
+    },
+    {
+      "id": "wait-result-stays",
+      "ac": ["AC-AGENTS-SUBAGENT-NAVIGATION-001.7"],
+      "owner": "01-running-only-chip",
+      "setup": "an OpenCode session that waits for two commands",
+      "action": "fail one command, lose and finish the other, consume both results, then reload",
+      "expected": "the chip shows 1 unconfirmed, then 1 failed with the job listed, then leaves",
+      "check": "Vitest and managed Playwright, OpenCode command-wait journey",
+      "surfaces": ["desktop/wait-result", "phone/wait-result"]
+    }
+  ]
+}
 ```
 
 ## Verification
@@ -446,6 +489,84 @@ None.
     },
     "verdict": "pass",
     "resolution": "Attempts 1-4 are preserved. Attempt 4 proof was deleted by an unrelated disk cleanup; reran these checks on the current head.",
+    "review": {
+      "desktop/wait-result": {
+        "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/opencode-background-work-command-wait-and-recovery--command-wait-failed-result.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The command wait result remains available with the popover open.",
+        "visual_verdict": "pass",
+        "visual": "The chip reads 1 failed with the activity icon, and the failed job remains listed."
+      },
+      "phone/wait-result": {
+        "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/phone-captures/mobile-opencode-background-work-command-wait-and-recovery--command-wait-failed-result.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The command wait result remains available with the phone drawer open.",
+        "visual_verdict": "pass",
+        "visual": "The drawer lists failed and completed jobs while the chip reads 1 failed."
+      }
+    }
+  },
+  {
+    "id": "failed-work-leaves-chip",
+    "attempt": 6,
+    "revision": "dae6a1d0e541faea57a26b2c9584be8d9d27cc04-dirty",
+    "digest": "13c75e68f7b25c68c1cb12af9b34ca3085974b87d2209cad907963145cadfed3",
+    "observed": "Reused the passing focused unit, typecheck, and desktop/phone journey evidence from attempt 5 at 7a42c3ad. The product code and scenario-specific inputs are unchanged; the current package adds a separate mobile shrink-drawer test order.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.unit.WJNXJmhf.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.typecheck.PEtxgcct.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.x7cAzqWu.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.AF3gmN8C.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.unit.WJNXJmhf.log": "36970106d675519a045ecebc10448456289a78b41148e945e575c28cb092d7d0",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.typecheck.PEtxgcct.log": "80db1fdba0b55395edbe5243b5af699ccd53c75f270fe05b4881fd37d17667c2",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.x7cAzqWu.log": "9536590c3d0c691cd416ce5d4a496769c2d5ecf2f17260534eb748f08c8b2f0a",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.AF3gmN8C.log": "50306887cd6e1b9f1228d62efaaccf4ce72921b6e7f7cd413c3dd20b8f4e6964",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/copilot-background-shell-a-background-shell-explains-the-open-copilot-turn--desktop-failed-job-no-chip.png": "bd268db262d084ef09fd5e2e256856b6a225ddce0f3689ed4dd7b24e6d4f57f1",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/phone-captures/copilot-background-shell-a-background-shell-explains-the-open-copilot-turn--phone-failed-job-no-chip.png": "a194e8fecc423f46dc8f6b84b82562a688507c31da0448ad0d624373169021ee"
+    },
+    "verdict": "pass",
+    "resolution": "The shared plan metadata changed to document the approved CI-only test fix. Reused attempt 5 evidence because none of this scenario’s source inputs or expected UI behavior changed.",
+    "review": {
+      "desktop/chip": {
+        "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/copilot-background-shell-a-background-shell-explains-the-open-copilot-turn--desktop-failed-job-no-chip.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The running count is gone after the only job fails.",
+        "visual_verdict": "pass",
+        "visual": "The card retains Exit code 3 and the composer has no chip."
+      },
+      "phone/chip": {
+        "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/phone-captures/copilot-background-shell-a-background-shell-explains-the-open-copilot-turn--phone-failed-job-no-chip.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The running count is gone after the only job fails.",
+        "visual_verdict": "pass",
+        "visual": "The card retains Exit code 3 and the composer has no chip."
+      }
+    }
+  },
+  {
+    "id": "wait-result-stays",
+    "attempt": 6,
+    "revision": "dae6a1d0e541faea57a26b2c9584be8d9d27cc04-dirty",
+    "digest": "13c75e68f7b25c68c1cb12af9b34ca3085974b87d2209cad907963145cadfed3",
+    "observed": "Reused the passing focused unit, typecheck, and desktop/phone journey evidence from attempt 5 at 7a42c3ad. The product code and scenario-specific inputs are unchanged; the current package adds a separate mobile shrink-drawer test order.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.unit.WJNXJmhf.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.typecheck.PEtxgcct.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.x7cAzqWu.log",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.AF3gmN8C.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.unit.WJNXJmhf.log": "36970106d675519a045ecebc10448456289a78b41148e945e575c28cb092d7d0",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.typecheck.PEtxgcct.log": "80db1fdba0b55395edbe5243b5af699ccd53c75f270fe05b4881fd37d17667c2",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.x7cAzqWu.log": "9536590c3d0c691cd416ce5d4a496769c2d5ecf2f17260534eb748f08c8b2f0a",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/kandev-run.e2e.AF3gmN8C.log": "50306887cd6e1b9f1228d62efaaccf4ce72921b6e7f7cd413c3dd20b8f4e6964",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/opencode-background-work-command-wait-and-recovery--command-wait-failed-result.png": "e94a0fce7e568f465132d3fb307ff73f84edfc14867b24ceb8a4483432a95de0",
+      "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/phone-captures/mobile-opencode-background-work-command-wait-and-recovery--command-wait-failed-result.png": "ee85e5377bdbf13c3420084421247458a8844f5c8a1c54ff8cd2e465a3fc76c6"
+    },
+    "verdict": "pass",
+    "resolution": "The shared plan metadata changed to document the approved CI-only test fix. Reused attempt 5 evidence because none of this scenario’s source inputs or expected UI behavior changed.",
     "review": {
       "desktop/wait-result": {
         "capture": "/home/worker/.kandev/tasks/task-id03bdcafd-61c0_7dss72ov/.kandev-artifacts/runs/quiet-background-failures-delivery-20261231-7a42c3ad/desktop-captures/opencode-background-work-command-wait-and-recovery--command-wait-failed-result.png",
