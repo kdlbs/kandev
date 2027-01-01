@@ -224,15 +224,12 @@ test("phone subscriptions panel shows retry and recovered delivery states", asyn
   const sessions = await apiClient.listTaskSessions(taskId);
   const subscription = await stubPopulatedSubscriptions(testPage, taskId, sessions.sessions[0].id);
   await testPage.setViewportSize({ width: 375, height: 812 });
-  await testPage.goto(`/t/${taskId}`);
-  await new SessionPage(testPage).waitForLoad();
-  await openPhoneSubscriptionsPanel(testPage);
 
   await assertSubscriptionRetryStates(
     testPage.getByTestId("subscriptions-mobile-panel"),
     subscription,
     async () => {
-      await testPage.reload();
+      await testPage.goto(`/t/${taskId}`);
       await new SessionPage(testPage).waitForLoad();
       await openPhoneSubscriptionsPanel(testPage);
     },

@@ -143,14 +143,21 @@ history/lifecycle tests, all work-order Go groups, changed-file Go lint, and
 documentation validators passed on the updated implementation.
 
 Full CI run `53058337375` on candidate `43a6933c` failed in E2E Shard 8/28 on
-two existing mobile subscriptions tests. The row-removal journey timed out
-after five reloads, and the responsive summary checked its chip before the
-subscriptions read returned. Both failures also appear in base run
-`53047881315`. The test-only fix separates retry-state assertions from the
-row-removal journey and waits for the matching subscriptions GET on each
-responsive navigation. The affected mobile spec passed 7 tests with retries
-disabled; three affected journeys passed 9 executions across three repeats.
-The next PR head still needs Full CI.
+two existing mobile subscriptions tests. The row-removal journey timed out at
+varying steps after repeated reloads; the responsive summary's watch chip was
+missing while the conversation was still loading. The subscriptions response
+arrived before the chip because the chip also depends on the chat composer; CI
+traces showed the chip could render 3.2–4.3 seconds after the response, leaving
+little margin under Playwright's default 5-second visibility timeout. Both
+failures also appear in base run `53047881315`. The test-only fix separates
+retry-state assertions from the row-removal journey, removes a redundant first
+retry-state page load, waits for the matching subscriptions GET on each
+responsive navigation, and allows 15 seconds for the chip. The affected mobile
+spec passed 7 tests with retries disabled before the final timing adjustment.
+After that adjustment, the three affected journeys passed 9 executions across
+three repeats with retries disabled. The reviewer also passed two 8x responsive
+runs and an 8x retry-state run in 41 seconds. The replacement PR head still
+needs Full CI.
 
 ## Risks
 

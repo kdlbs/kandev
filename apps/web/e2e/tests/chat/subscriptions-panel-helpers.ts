@@ -467,7 +467,8 @@ export async function inspectWatchResponsive(
     await page.goto(`/t/${taskId}`);
     await subscriptionsLoaded;
     const chip = page.getByTestId("subscription-watch-chip");
-    await expect(chip).toBeVisible();
+    // The chip also needs the chat composer, which can render well after this read.
+    await expect(chip).toBeVisible({ timeout: 15_000 });
     await chip.click();
     const drawer = mobile || viewport.width < 768;
     const summary = page.getByTestId(

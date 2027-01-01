@@ -595,6 +595,67 @@ None.
     },
     "verdict": "pass",
     "resolution": "Kept existing permission behavior intact while separating the timeout-prone mobile journey and waiting for subscriptions hydration before responsive assertions."
+  },
+  {
+    "id": "background-actor",
+    "attempt": 9,
+    "revision": "cd13699ee3d2a57109d65cea8d48057a1cec26e6+dirty (mobile wait margin fix)",
+    "digest": "38ff85765fe87505c0d40fc1b0f47bb34bcc81348a5f1d27fbb2b683d8351f9e",
+    "observed": "The recorded-actor, session-actor precedence, and denied workflow auto-start cases remain covered by passing backend runs. This correction changes only web E2E tests and plan text; no backend inputs changed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-background-history.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-orchestrator.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-background-history.log": "87f0f79b2f7cac5d4c7fc56b8d44ad5989577822666494f112d292139c4cbcdf",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-orchestrator.log": "99c7c17f17e1044cd2384107fdaf31874aec47e85f0ad2f15e9112241d8ea5c0"
+    },
+    "verdict": "pass",
+    "resolution": "Carried forward unchanged backend evidence after the test-only timing correction; reran only affected E2E journeys."
+  },
+  {
+    "id": "history-read",
+    "attempt": 10,
+    "revision": "cd13699ee3d2a57109d65cea8d48057a1cec26e6+dirty (mobile wait margin fix)",
+    "digest": "38ff85765fe87505c0d40fc1b0f47bb34bcc81348a5f1d27fbb2b683d8351f9e",
+    "observed": "Retained-history, no-recovery denial, caller-scoped recovery, concurrent admission isolation, and infrastructure-error cases remain covered by passing backend runs. This correction changes no backend inputs.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-background-history.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-task-lifecycle.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-history-handlers.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-background-history.log": "87f0f79b2f7cac5d4c7fc56b8d44ad5989577822666494f112d292139c4cbcdf",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-task-lifecycle.log": "6dd6a9e2fb103f968298464c7844be3dfaa4377f389bb3e79322329fb372773b",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-history-handlers.log": "f6dbe396dee0c3611e742226bf1014325040ae75b87ca1fbb3bd35b775480e97"
+    },
+    "verdict": "pass",
+    "resolution": "Carried forward unchanged backend history evidence after the test-only timing correction."
+  },
+  {
+    "id": "identity-unchanged",
+    "attempt": 8,
+    "revision": "cd13699ee3d2a57109d65cea8d48057a1cec26e6+dirty (mobile wait margin fix)",
+    "digest": "38ff85765fe87505c0d40fc1b0f47bb34bcc81348a5f1d27fbb2b683d8351f9e",
+    "observed": "The three affected mobile journeys passed 9 executions across three repeats with retries disabled. The reviewer also passed two 8x responsive runs and the streamlined retry-state journey at 8x in 41 seconds. Formatter, ESLint, E2E sleep lint, documentation validation, spec lint, and diff check passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-subscription-fixture.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/mobile-wait-fix/repeated-focus.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/mobile-wait-fix/local-checks.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-approval/cd13699e/r8-proposed-11.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-approval/cd13699e/r8-proposed-14.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-approval/cd13699e/r8-proposed-17.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/fixup-mobile-e2e/workorder-subscription-fixture.log": "f06eb13a36e43375bdc10148868129a326e6bf461494ed7dd2d32bb8e12e3ab8",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/mobile-wait-fix/repeated-focus.log": "976f80aa0e9b7890d53154eae639684db0884f7bd5dbb87c65cb500411480d75",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-delivery/mobile-wait-fix/local-checks.log": "ebcbbd95b6a3412c51d2549416e1fbb1ee917d1b1430a670dd87a2a1afbd1604",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-approval/cd13699e/r8-proposed-11.log": "a261a4b4952a1fdb7ac859327970758c0ba5439170290ac2f899cde4d7282720",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-approval/cd13699e/r8-proposed-14.log": "022fa300edf2718c366b0876a83f84b13ab86692afa34350a0c85f7a54069ab0",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_799hsrng/.kandev-artifacts/runs/issue-6549-approval/cd13699e/r8-proposed-17.log": "49357fc7d4bc9343b1d684fd4addcd261e2fa62cf4622921a961a6d5355ea745"
+    },
+    "verdict": "pass",
+    "resolution": "Added a larger chip-visibility margin after subscriptions hydration and removed the redundant first retry-state load."
   }
 ]
 ```
