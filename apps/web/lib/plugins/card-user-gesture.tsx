@@ -14,9 +14,13 @@ export type CardUserGestureGate = {
   consume(): boolean;
 };
 
-const CardUserGestureContext = createContext<CardUserGestureGate | null>(null);
+const DENY_GESTURE: CardUserGestureGate = {
+  consume: () => false,
+};
 
-export function useCardUserGestureGate(): CardUserGestureGate | null {
+export const CardUserGestureContext = createContext<CardUserGestureGate>(DENY_GESTURE);
+
+export function useCardUserGestureGate(): CardUserGestureGate {
   return useContext(CardUserGestureContext);
 }
 
@@ -61,14 +65,16 @@ export function CardUserGestureBoundary({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div
-      className="contents"
-      onClickCapture={arm}
-      onSubmitCapture={arm}
-      onClick={clear}
-      onSubmit={clear}
-    >
-      <CardUserGestureContext.Provider value={gate}>{children}</CardUserGestureContext.Provider>
-    </div>
+    <CardUserGestureContext.Provider value={gate}>
+      <div
+        className="contents"
+        onClickCapture={arm}
+        onSubmitCapture={arm}
+        onClick={clear}
+        onSubmit={clear}
+      >
+        {children}
+      </div>
+    </CardUserGestureContext.Provider>
   );
 }

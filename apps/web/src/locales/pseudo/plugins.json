@@ -505,5 +505,8 @@
   "chatCardSendChatGone": "[Ţĥé ĉĥàţ ţĥàţ màðé ţĥîš ĉàŕð îš ñö ļöñĝéŕ àṽàîļàƀļé.]",
   "chatCardSendChatBusy": "[Ţĥé ĉĥàţ ţĥàţ màðé ţĥîš ĉàŕð îš ƀüšý. Ŵàîţ ƒöŕ îţ ţö ƒîñîšĥ àñð ţŕý àĝàîñ.]",
   "chatCardSendRateLimited": "[Pļéàšé ŵàîţ à ƒéŵ šéĉöñðš ƀéƒöŕé šéñðîñĝ àñöţĥéŕ méššàĝé.]",
-  "chatCardSendError": "[Ĉöüļð ñöţ šéñð méššàĝé. Ţŕý àĝàîñ.]"
+  "chatCardSendError": "[Ĉöüļð ñöţ šéñð méššàĝé. Ţŕý àĝàîñ.]",
+  "chatCardDownloadTypeNotAllowed": "Ōńĺŷ ţēxţ, ĆŚV, ōŕ ĴŚŌŃ ƒĩĺēś ćàń ƀē ďōŵńĺōàďēď.",
+  "chatCardDownloadTooLarge": "Ţĥĩś ƒĩĺē ĩś ţōō ĺàŕĝē ţō ďōŵńĺōàď (ḿàx 1 ḾƁ).",
+  "chatCardDownloadInvalidContent": "Ćōũĺď ńōţ ďōŵńĺōàď ţĥĩś ƒĩĺē. Ćōńţēńţ ḿũśţ ƀē ţēxţ."
 }

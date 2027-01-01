@@ -200,6 +200,9 @@ function generationFencedCardV1(cardV1: CardV1Api, isCurrent: () => boolean): Ca
     useNow(intervalMs) {
       return cardV1.useNow(intervalMs);
     },
+    useDownload() {
+      return generationFencedCardAction(cardV1.useDownload(), isCurrent);
+    },
     useWorkflows() {
       return cardV1.useWorkflows();
     },

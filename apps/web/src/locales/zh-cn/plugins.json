@@ -505,5 +505,8 @@
   "chatCardSendChatGone": "创建此卡片的聊天已不可用。",
   "chatCardSendChatBusy": "创建此卡片的聊天正在处理中。请等待完成后再试。",
   "chatCardSendRateLimited": "请等待几秒后再发送另一条消息。",
-  "chatCardSendError": "无法发送消息，请重试。"
+  "chatCardSendError": "无法发送消息，请重试。",
+  "chatCardDownloadTypeNotAllowed": "只能下载文本、CSV 或 JSON 文件。",
+  "chatCardDownloadTooLarge": "此文件过大，无法下载（最大 1 MB）。",
+  "chatCardDownloadInvalidContent": "无法下载此文件。内容必须是文本。"
 }

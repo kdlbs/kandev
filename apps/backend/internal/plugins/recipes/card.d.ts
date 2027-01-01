@@ -129,6 +129,13 @@ declare function useInterval(callback: () => void, delayMs: number | null): void
 /** Returns Date.now(), refreshed at intervalMs (default 60000, minimum 1000). Pauses when hidden and stops on unmount. */
 declare function useNow(intervalMs?: number): number;
 
+/** Downloads card data as a text, CSV, or JSON file when the user clicks. Max 1 MiB. */
+declare function useDownload(): TaskAction<{
+  filename: string;
+  content: string;
+  mime?: "text/plain" | "text/csv" | "application/json";
+}>;
+
 type TaskAction<I> = {
   run: (input: I) => Promise<boolean>;
   readonly pending: boolean;

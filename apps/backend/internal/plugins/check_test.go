@@ -660,7 +660,7 @@ func TestRecipeCheckRejectsReservedViewNames(t *testing.T) {
 		"CardHeader", "CardTitle", "CardContent", "Badge", "Action", "Button", "Row", "myAgent", "a",
 		"TasksFrame", "TaskList", "TaskRow", "Columns", "Column", "tasksResource", "openTask",
 		"Stack", "Form", "Input", "Textarea", "Checkbox", "Select", "Progress", "EmptyState", "ListItem", "Chart", "Table", "Tabs",
-		"useState", "useSaved", "useInterval", "useNow", "useWorkflows", "useCreateTask", "useMoveTask", "SaveState", "TaskAction",
+		"useState", "useSaved", "useInterval", "useNow", "useDownload", "useWorkflows", "useCreateTask", "useMoveTask", "useSendToChat", "SaveState", "TaskAction",
 	}
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
@@ -1184,6 +1184,42 @@ export default function HabitTracker() {
   return <Card>{state.habits.map((h) => <p key={h.id}>{h.name}: {countDays(h.days)}</p>)}</Card>;
 }
 `
+	exportCard := `export default function ExportCard() {
+  const [rows] = useSaved<{ name: string; note: string }[]>("rows", [
+    { name: "Rent", note: "=SUM(A1:A2)" },
+  ]);
+  const download = useDownload();
+  const exportCsv = () => {
+    const csv = ["name,note", ...rows.map((r) => r.name + "," + r.note)].join("\n");
+    void download.run({ filename: "budget.csv", content: csv, mime: "text/csv" });
+  };
+  const exportJson = () => {
+    void download.run({ filename: "budget.json", content: JSON.stringify(rows, null, 2), mime: "application/json" });
+  };
+  const exportText = () => {
+    void download.run({ filename: "budget.txt", content: rows.map((r) => r.name).join("\n") });
+  };
+  return (
+    <Card>
+      <CardContent>
+        <Stack>
+          <Row>
+            <Button onClick={exportCsv} disabled={download.pending}>CSV</Button>
+            <Button variant="outline" onClick={exportJson} disabled={download.pending}>JSON</Button>
+            <Button variant="outline" onClick={exportText} disabled={download.pending}>Text</Button>
+          </Row>
+          {download.error ? <p role="alert">{download.error}</p> : null}
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}
+`
+	badDownloadMime := `export default function BadMime() {
+  const download = useDownload();
+  return <Card><Button onClick={() => { void download.run({ filename: "a.html", content: "<b>x</b>", mime: "text/html" }); }}>Export</Button></Card>;
+}
+`
 	return []realRecipeCase{
 		{"valid", "status", starter, true, "", "", false},
 		{"wrong prop", "status", replaceSourceOnce(t, starter, `<Badge variant="secondary">`, `<Badge variant="loud">`), false, "type", "TS", false},
@@ -1212,6 +1248,8 @@ export default function HabitTracker() {
 		{"raw setInterval rejected", "status", rawSetInterval, false, "type", "TS", true},
 		{"raw setTimeout rejected", "status", rawSetTimeout, false, "type", "TS", true},
 		{"raw window timer rejected", "status", rawWindowTimer, false, "type", "TS", true},
+		{"export card", "status", exportCard, true, "", "", false},
+		{"export html mime rejected", "status", badDownloadMime, false, "type", "TS", true},
 		{"nbsp regex attack", "status", "export default function Evil() {\n  const a = \u00A0/'/; const b = \"'\\\"\";\n  return <Card>{String(a)}{b}</Card>;\n}\n", false, "", "", false},
 		{"top-level helpers and types", "status", topLevelHabitView, true, "", "", false},
 	}

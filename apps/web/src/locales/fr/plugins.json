@@ -513,5 +513,8 @@
   "chatCardSendChatGone": "Le chat qui a créé cette carte n'est plus disponible.",
   "chatCardSendChatBusy": "Le chat qui a créé cette carte est occupé. Attendez la fin et réessayez.",
   "chatCardSendRateLimited": "Veuillez patienter quelques secondes avant d'envoyer un autre message.",
-  "chatCardSendError": "Impossible d'envoyer le message. Réessayez."
+  "chatCardSendError": "Impossible d'envoyer le message. Réessayez.",
+  "chatCardDownloadTypeNotAllowed": "Seuls les fichiers texte, CSV ou JSON peuvent être téléchargés.",
+  "chatCardDownloadTooLarge": "Ce fichier est trop volumineux pour être téléchargé (max 1 Mo).",
+  "chatCardDownloadInvalidContent": "Impossible de télécharger ce fichier. Le contenu doit être du texte."
 }

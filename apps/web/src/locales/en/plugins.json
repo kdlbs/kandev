@@ -505,5 +505,8 @@
   "chatCardSendChatGone": "The chat that made this card is no longer available.",
   "chatCardSendChatBusy": "The chat that made this card is busy. Wait for it to finish and try again.",
   "chatCardSendRateLimited": "Please wait a few seconds before sending another message.",
-  "chatCardSendError": "Could not send message. Try again."
+  "chatCardSendError": "Could not send message. Try again.",
+  "chatCardDownloadTypeNotAllowed": "Only text, CSV, or JSON files can be downloaded.",
+  "chatCardDownloadTooLarge": "This file is too large to download (max 1 MB).",
+  "chatCardDownloadInvalidContent": "Could not download this file. Content must be text."
 }

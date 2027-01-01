@@ -505,5 +505,8 @@
   "chatCardSendChatGone": "O chat que criou este cartão já não está disponível.",
   "chatCardSendChatBusy": "O chat que criou este cartão está ocupado. Aguarde que termine e tente novamente.",
   "chatCardSendRateLimited": "Aguarde alguns segundos antes de enviar outra mensagem.",
-  "chatCardSendError": "Não foi possível enviar a mensagem. Tente novamente."
+  "chatCardSendError": "Não foi possível enviar a mensagem. Tente novamente.",
+  "chatCardDownloadTypeNotAllowed": "Apenas ficheiros de texto, CSV ou JSON podem ser transferidos.",
+  "chatCardDownloadTooLarge": "Este ficheiro é demasiado grande para transferir (máx. 1 MB).",
+  "chatCardDownloadInvalidContent": "Não foi possível transferir este ficheiro. O conteúdo tem de ser texto."
 }

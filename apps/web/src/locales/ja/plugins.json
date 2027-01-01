@@ -505,5 +505,8 @@
   "chatCardSendChatGone": "このカードを作成したチャットはもう利用できません。",
   "chatCardSendChatBusy": "このカードを作成したチャットは処理中です。完了してから再試行してください。",
   "chatCardSendRateLimited": "次のメッセージを送信するまで数秒お待ちください。",
-  "chatCardSendError": "メッセージを送信できませんでした。もう一度お試しください。"
+  "chatCardSendError": "メッセージを送信できませんでした。もう一度お試しください。",
+  "chatCardDownloadTypeNotAllowed": "テキスト、CSV、または JSON ファイルのみダウンロードできます。",
+  "chatCardDownloadTooLarge": "このファイルは大きすぎるためダウンロードできません（最大 1 MB）。",
+  "chatCardDownloadInvalidContent": "このファイルをダウンロードできません。内容はテキストである必要があります。"
 }
