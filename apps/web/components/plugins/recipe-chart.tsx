@@ -41,6 +41,7 @@ type PlotProps = {
   data: SanitizedDatum[];
   formatCategoryTick: (value: unknown) => string;
   formatNumericTick: (value: unknown) => string;
+  allowDecimals: boolean;
 };
 
 const VERTICAL_BAR_RADIUS: [number, number, number, number] = [3, 3, 0, 0];
@@ -105,6 +106,7 @@ function renderVerticalBarPlot({
   data,
   formatCategoryTick,
   formatNumericTick,
+  allowDecimals,
 }: Omit<PlotProps, "type" | "isHorizontal">) {
   const isFewBars = data.length <= FEW_BARS_LABEL_LIMIT;
   const maxTickChars = maxCharsForBarCount(data.length);
@@ -133,6 +135,7 @@ function renderVerticalBarPlot({
         axisLine={false}
         tickMargin={4}
         width={44}
+        allowDecimals={allowDecimals}
       />
       <ChartTooltip content={<ChartTooltipContent />} />
       <Bar
@@ -154,6 +157,7 @@ function renderPlot({
   data,
   formatCategoryTick,
   formatNumericTick,
+  allowDecimals,
 }: PlotProps) {
   if (type === "line") {
     return (
@@ -173,6 +177,7 @@ function renderPlot({
           axisLine={false}
           tickMargin={4}
           width={44}
+          allowDecimals={allowDecimals}
         />
         <ChartTooltip content={<ChartTooltipContent />} />
         <Line
@@ -199,6 +204,7 @@ function renderPlot({
           tickLine={false}
           axisLine={false}
           tickMargin={4}
+          allowDecimals={allowDecimals}
         />
         <YAxis
           type="category"
@@ -221,7 +227,7 @@ function renderPlot({
     );
   }
 
-  return renderVerticalBarPlot({ data, formatCategoryTick, formatNumericTick });
+  return renderVerticalBarPlot({ data, formatCategoryTick, formatNumericTick, allowDecimals });
 }
 
 function ChartDataTable({
@@ -258,6 +264,11 @@ function ChartDataTable({
   );
 }
 
+function ChartCaption({ title }: { title?: string }) {
+  if (!title) return null;
+  return <figcaption className="text-xs font-medium text-foreground">{title}</figcaption>;
+}
+
 export function Chart({
   type,
   data,
@@ -290,6 +301,10 @@ export function Chart({
     (value: unknown) => formatYAxisTick(value, locale),
     [locale],
   );
+  const allowDecimals = useMemo(
+    () => sanitized.some((item) => item.value !== null && !Number.isInteger(item.value)),
+    [sanitized],
+  );
 
   const config = useMemo<ChartConfig>(
     () => ({
@@ -309,9 +324,7 @@ export function Chart({
   if (sanitized.length === 0) {
     return (
       <figure className="min-w-0 space-y-2">
-        {title ? (
-          <figcaption className="text-xs font-medium text-foreground">{title}</figcaption>
-        ) : null}
+        <ChartCaption title={title} />
         <Empty className="min-w-0 px-3 py-6 text-left">
           <EmptyHeader>
             <EmptyTitle className="text-sm">
@@ -325,9 +338,7 @@ export function Chart({
 
   return (
     <figure className="min-w-0 space-y-2">
-      {title ? (
-        <figcaption className="text-xs font-medium text-foreground">{title}</figcaption>
-      ) : null}
+      <ChartCaption title={title} />
       <div
         data-testid="recipe-chart-plot"
         className={cn(
@@ -350,6 +361,7 @@ export function Chart({
             data: sanitized,
             formatCategoryTick,
             formatNumericTick,
+            allowDecimals,
           })}
         </ChartContainer>
       </div>
