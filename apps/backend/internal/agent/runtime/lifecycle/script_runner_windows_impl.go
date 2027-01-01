@@ -89,7 +89,8 @@ Add-Type -TypeDefinition @'
 '@
 $root = Join-Path $env:TEMP '` + rootName + `'
 $statePath = Join-Path $root 'state.txt'
-$timedOut = (Test-Path -LiteralPath $statePath) -and ([System.IO.File]::ReadAllText($statePath).EndsWith('|stopped|timeout'))
+$state = if (Test-Path -LiteralPath $statePath) { [System.IO.File]::ReadAllText($statePath) } else { '' }
+$timedOut = $state.EndsWith('|timeout_pending') -or $state.EndsWith('|stopped|timeout')
 $confirmed = [KandevScriptJob]::Confirm($statePath, '` + jobName + `')
 if ($confirmed) {
   if ($timedOut) { Write-Output 'kandev-script-timeout' }
@@ -274,6 +275,7 @@ public static class KandevScriptJob {
         ResumeThread(process.hThread);
         uint wait = WaitForSingleObject(process.hProcess, (uint)Math.Min(limitMilliseconds, UInt32.MaxValue - 1));
         if (wait == WaitTimeout) {
+            WriteState(statePath, runnerPid, runnerTicks, name, "timeout_pending");
             TerminateJobObject(job, 124);
             bool empty = WaitForEmpty(job, 15000);
             if (empty) WriteState(statePath, runnerPid, runnerTicks, name, "stopped|timeout");
@@ -303,10 +305,16 @@ public static class KandevScriptJob {
         int pid; long ticks;
         if (!Int32.TryParse(fields[0], out pid) || !Int64.TryParse(fields[1], out ticks)) return false;
         if (fields[3].StartsWith("stopped", StringComparison.Ordinal)) return true;
+        bool timedOut = fields[3] == "timeout_pending";
         IntPtr job = OpenJobObject(JobTerminate | JobQuery, false, fields[2]);
-        if (job == IntPtr.Zero) return !SameProcess(pid, ticks);
-        bool stopped = TerminateJobObject(job, 125) && WaitForEmpty(job, 15000);
-        if (stopped) WriteState(statePath, pid, ticks, fields[2], "stopped|confirmed");
+        if (job == IntPtr.Zero) {
+            bool stoppedWithoutJob = !SameProcess(pid, ticks);
+            if (stoppedWithoutJob && timedOut) WriteState(statePath, pid, ticks, fields[2], "stopped|timeout");
+            return stoppedWithoutJob;
+        }
+        TerminateJobObject(job, timedOut ? 124u : 125u);
+        bool stopped = WaitForEmpty(job, 15000);
+        if (stopped) WriteState(statePath, pid, ticks, fields[2], timedOut ? "stopped|timeout" : "stopped|confirmed");
         CloseHandle(job);
         return stopped;
     }

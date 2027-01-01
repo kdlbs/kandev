@@ -298,6 +298,12 @@ func domainWritable(resourceType, path, label, description, jsonType, owner, aut
 	}
 }
 
+func domainNullableWritable(resourceType, path, label, description, jsonType, owner, authority string) FieldDescriptor {
+	field := domainWritable(resourceType, path, label, description, jsonType, owner, authority)
+	field.Nullable = true
+	return field
+}
+
 func domainSensitiveWritable(resourceType, path, label, description, jsonType, owner, authority string) FieldDescriptor {
 	field := domainWritable(resourceType, path, label, description, jsonType, owner, authority)
 	field.Sensitive = true
@@ -349,6 +355,7 @@ func workflowStepDomain() DomainDescriptor {
 		domainWritable("workflow_step", "stage_type", "Stage type", "Workflow stage type.", "string", owner, "workspace.configure"),
 		domainWritable("workflow_step", "auto_advance_requires_signal", "Completion signal", "Require an explicit completion signal before advancing.", "boolean", owner, "workspace.configure"),
 		domainWritable("workflow_step", "cancel_triggers_turn_complete", "Cancel transition", "Whether cancellation runs turn-complete actions.", "boolean", owner, "workspace.configure"),
+		domainNullableWritable("workflow_step", "early_stop", "Early stop continuation", "How many continuation prompts to send after a signal-gated turn ends normally, or null to turn it off.", "object", owner, "workspace.configure"),
 		exceptionField("workflow_step", "completion_conditions", "Completion conditions", "Completion conditions are edited only through the authenticated workflow settings API.", "object", owner, "Use the workflow settings API to edit completion conditions."),
 	}
 	return supportedDomain("workflows", "workflow_step", "Workflow steps", "Editable steps in a saved workflow.", owner, ScopeResource, targetRulesResourceWorkspace(), fields...)

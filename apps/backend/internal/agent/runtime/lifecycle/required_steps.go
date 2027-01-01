@@ -49,7 +49,7 @@ func (r *KubernetesExecutor) resolveRequiredPrepareScript(req *ExecutorCreateReq
 func resolveDockerRequiredPrepareScript(req *ExecutorCreateRequest, executorType string) (string, error) {
 	if req != nil {
 		if configured, ok := req.Metadata[MetadataKeyRepositoryConfigured].(bool); ok && !configured {
-			return "true", nil
+			return boolStringTrue, nil
 		}
 	}
 	return resolveDockerPrepareScriptWithCheckoutReuse(requiredPrepareRequest(req, executorType), executorType, true)

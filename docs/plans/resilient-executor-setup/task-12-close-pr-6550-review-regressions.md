@@ -19,6 +19,7 @@ acceptance_criteria:
   - AC-EXECUTORS-ENVIRONMENT-RECOVERY-001.3
   - AC-EXECUTORS-ENVIRONMENT-RECOVERY-001.6
   - AC-EXECUTORS-ENVIRONMENT-RECOVERY-001.8
+  - AC-EXECUTORS-ENVIRONMENT-RECOVERY-002.1
   - AC-EXECUTORS-ENVIRONMENT-RECOVERY-002.2
   - AC-EXECUTORS-ENVIRONMENT-RECOVERY-003.2
   - AC-EXECUTORS-PROFILE-LAYOUT-001.1
@@ -46,6 +47,8 @@ the public documentation coverage inventory.
 - Repair prompts scoped to the failed setup script.
 - PowerShell default script selection in the SSH profile editor.
 - Public docs coverage for environment setup MCP tools.
+- Cross-platform CI regressions in container result-write fallback, controller
+  process cleanup, and the Windows SSH script runner.
 
 ## Out of scope
 
@@ -58,6 +61,9 @@ the public documentation coverage inventory.
 - Every corrected executor path preserves required-step behavior, idempotent checkout setup and shell-specific syntax.
 - Saving the prepare script settles the local form state, while unchanged script text remains absent from the API patch; repair instructions target the failed script.
 - The SSH profile editor shows the configured shell's default, and public docs coverage accounts for both environment-setup MCP tools.
+- A failed container result write still warns and starts the controller when tests run with elevated filesystem permissions.
+- Controller cleanup assertions distinguish a live process from a reaped or zombie PID on Unix.
+- The Windows SSH runner test writes its generated run and confirmation commands to temporary UTF-8 PowerShell files, avoiding the Windows process command-line limit; both cases report enough output to diagnose a missing confirmation state and satisfy the stop and continuation contract.
 
 ## Scenarios
 
@@ -68,6 +74,8 @@ the public documentation coverage inventory.
     "apps/backend/internal/agent/runtime/lifecycle/default_scripts.go",
     "apps/backend/internal/agent/runtime/lifecycle/container.go",
     "apps/backend/internal/agent/runtime/lifecycle/container_entrypoint_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/script_runner_windows_impl.go",
+    "apps/backend/internal/agent/runtime/lifecycle/script_runner_windows_impl_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/docker_launch.go",
     "apps/backend/internal/agent/runtime/lifecycle/environment_setup_stage.go",
     "apps/backend/internal/agent/runtime/lifecycle/environment_setup_stage_test.go",
@@ -80,6 +88,10 @@ the public documentation coverage inventory.
     "apps/backend/internal/agent/runtime/lifecycle/required_steps.go",
     "apps/backend/internal/agent/runtime/lifecycle/required_steps_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/script_runner.go",
+    "apps/backend/internal/scriptengine/providers.go",
+    "apps/backend/internal/scriptengine/providers_test.go",
+    "apps/backend/internal/scriptengine/providers_test_process_unix_test.go",
+    "apps/backend/internal/scriptengine/providers_test_process_windows_test.go",
     "apps/backend/internal/task/handlers/executor_profile_handlers.go",
     "apps/backend/internal/task/handlers/executor_profile_handlers_test.go",
     "apps/web/app/settings/executors/[profileId]/page.tsx",
@@ -188,6 +200,43 @@ the public documentation coverage inventory.
       "expected": "get_environment_setup_kandev and propose_environment_setup_kandev are covered exactly once",
       "check": "node scripts/validate-public-docs.mjs",
       "surfaces": []
+    },
+    {
+      "id": "container-result-write-failure",
+      "ac": [
+        "AC-EXECUTORS-ENVIRONMENT-RECOVERY-001.1",
+        "AC-EXECUTORS-ENVIRONMENT-RECOVERY-002.1"
+      ],
+      "owner": "12-close-pr-6550-review-regressions",
+      "setup": "configure the container entrypoint's prepare-result path as an existing directory so the write fails regardless of runner permissions",
+      "action": "run a successful prepare script and required agentctl startup",
+      "expected": "the entrypoint logs the unavailable-result warning and starts the controller",
+      "check": "TestContainerEntrypointResultWriteFailureDoesNotFailLaunch in the lifecycle package",
+      "surfaces": []
+    },
+    {
+      "id": "controller-test-process-cleanup",
+      "ac": [
+        "AC-EXECUTORS-ENVIRONMENT-RECOVERY-001.1"
+      ],
+      "owner": "12-close-pr-6550-review-regressions",
+      "setup": "run the generated agentctl start command against fake controllers that remain alive through health checks",
+      "action": "stop each exact test controller PID and inspect its process state",
+      "expected": "cleanup does not report a terminated controller as live, even when the kernel has not reaped its zombie PID",
+      "check": "TestAgentctlProviderWaitsForHealth, TestAgentctlProviderAllowsSlowHealthWhenControllerKeepsRunning, and TestAgentctlProviderAllowsRunningControllerWithoutCurl in the scriptengine package",
+      "surfaces": []
+    },
+    {
+      "id": "windows-script-runner-job-object-confirmation",
+      "ac": [
+        "AC-EXECUTORS-ENVIRONMENT-RECOVERY-001.8"
+      ],
+      "owner": "12-close-pr-6550-review-regressions",
+      "setup": "run Windows SSH scripts that time out with a child and that succeed with a short-lived background child",
+      "action": "confirm the runner state after each command",
+      "expected": "the harness launches generated commands from temporary PowerShell files; timeout stops all child processes and is confirmed; success preserves the background child and removes runner state",
+      "check": "TestSSHWindowsScriptRunnerJobObject on a Windows runner, with runner and confirmation output included on failure",
+      "surfaces": []
     }
   ]
 }
@@ -196,7 +245,7 @@ the public documentation coverage inventory.
 ## Verification
 
 ```bash
-TMPDIR=/private/tmp/kdv-507d/worker GOMAXPROCS=2 go test -trimpath ./internal/agent/runtime/lifecycle ./internal/task/handlers -run '^(TestDockerRequiredPrepareScriptSupportsNonstandardCheckoutOptions|TestDockerRequiredStepsRejectPartialCheckout|TestDockerRequiredStepsReuseCheckoutAfterRepositorySetupFailure|TestDockerCheckoutOptionsAcceptSavedDefaultTemplate|TestRepositoryCheckoutOptionsDockerPrimary|TestSSHRequiredWindowsPrepareUsesPowerShellTemplate|TestScriptRunnerPreservesShellSemanticsForPrepareScripts|TestSSHScriptRunnerUsesInheritedErrexitForPrepareScripts|TestEnvironmentSetupStage|TestContainerEntrypoint|TestHTTPGetDefaultScriptReturnsPowerShellForWindowsSSH)' -count=1 -timeout=90s
+GOMAXPROCS=2 go test -trimpath -tags fts5 -p=1 ./internal/agent/runtime/lifecycle ./internal/task/handlers ./internal/scriptengine -run '^(TestDockerRequiredPrepareScriptSupportsNonstandardCheckoutOptions|TestDockerRequiredStepsRejectPartialCheckout|TestDockerRequiredStepsReuseCheckoutAfterRepositorySetupFailure|TestDockerCheckoutOptionsAcceptSavedDefaultTemplate|TestRepositoryCheckoutOptionsDockerPrimary|TestSSHRequiredWindowsPrepareUsesPowerShellTemplate|TestScriptRunnerPreservesShellSemanticsForPrepareScripts|TestSSHScriptRunnerUsesInheritedErrexitForPrepareScripts|TestEnvironmentSetupStage.*|TestContainerEntrypoint.*|TestHTTPGetDefaultScriptReturnsPowerShellForWindowsSSH|TestSSHWindowsScriptRunnerJobObject|TestAgentctlProviderWaitsForHealth|TestAgentctlProviderAllowsSlowHealthWhenControllerKeepsRunning|TestAgentctlProviderAllowsRunningControllerWithoutCurl)$' -count=1 -timeout=90s
 pnpm exec vitest run components/settings/profile-edit/profile-edit-form-helpers.test.ts components/settings/profile-edit/profile-scripts-group.test.tsx components/task/chat/prepare-failure-notice.test.tsx
 node scripts/validate-public-docs.mjs
 ```
@@ -206,6 +255,9 @@ node scripts/validate-public-docs.mjs
 - `apps/backend/internal/agent/runtime/lifecycle/default_scripts.go`
 - `apps/backend/internal/agent/runtime/lifecycle/container.go`
 - `apps/backend/internal/agent/runtime/lifecycle/container_entrypoint_test.go`
+- `apps/backend/internal/agent/runtime/lifecycle/script_runner_windows_impl.go`
+- `apps/backend/internal/agent/runtime/lifecycle/script_runner_windows_impl_test.go`
+- `apps/backend/internal/scriptengine/providers_test_process_unix_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/docker_launch.go`
 - `apps/backend/internal/agent/runtime/lifecycle/environment_setup_stage.go`
 - `apps/backend/internal/agent/runtime/lifecycle/environment_setup_stage_test.go`
@@ -353,3 +405,12 @@ runtime path; the local tests verify the resolved script and the shell selection
   }
 ]
 ```
+
+### PR fixup status
+
+- On `17ec54fa1ced4dbc3299348ebdabae9a3b169a07`, the Windows runner test failed before the runner started because the generated `-EncodedCommand` exceeded the Windows process command-line limit.
+- On `6c8c38be6a74dd481367dfc8cf96573869d01dba`, the temporary-file invocation removed that launch failure and the background-child success case passed. The timeout case still failed because `result.timedOut` was false.
+- The next fixup includes runner and confirmation output on every failing assertion. Native Windows CI must verify the remaining timeout behavior.
+- Main at `50830fa64264e64b31428ba7b63132d6c9665a63` still fails Backend Tests run `53077052934`; the corresponding backend shard tests pass on PR head `8cefe1706d10b104fec754a62f19ae5ecbc119e4`, while its native Windows timeout case and nine E2E leaf cases failed in Full CI run `53094833658`.
+- Focused E2E reruns on the current working tree pass for the mobile canvas scroll editor, profile-slot edit journey, auto-scroll state transitions, lost mobile delete reconciliation, and mobile automatic restart warning. The repair prompt, environment failure, and remote estimate cases also pass in their focused runs.
+- The Windows runner now writes `timeout_pending` before termination and treats that state as timeout evidence during confirmation. Its generated-command static test passes locally; the native Windows runner test remains pending CI verification.

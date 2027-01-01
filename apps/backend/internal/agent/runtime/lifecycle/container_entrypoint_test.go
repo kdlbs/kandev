@@ -114,13 +114,9 @@ func TestContainerEntrypointResultWriteFailureDoesNotFailLaunch(t *testing.T) {
 	if err := os.Mkdir(blocked, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(blocked, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(blocked, 0o700) })
 	controller := filepath.Join(root, "controller-started")
 	stub := writeEntrypointStub(t, root, "agentctl", "printf started >"+shellQuote(controller)+"\n")
-	resultPath := filepath.Join(blocked, "result")
+	resultPath := blocked
 	script := containerEntrypointForTest(t, stub, resultPath)
 	output, err := readEntrypointLogForTest(t, script, map[string]string{
 		"KANDEV_PREPARE_SCRIPT":      "printf completed",

@@ -45,6 +45,7 @@ function renderInputState(
         needsRecovery: false,
         executorUnavailable: false,
         isAgentBusy: false,
+        canSendNow: false,
         hasAgentCommands: true,
         placeholder: undefined,
         contextItems: [],
@@ -337,5 +338,22 @@ describe("shouldShowChatFocusHint", () => {
         hasPendingComments: false,
       }),
     ).toBe(false);
+  });
+});
+
+describe("useChatInputContainer Send now", () => {
+  it.each([
+    { canSendNow: true, payload: { message: "change course", sendNow: true } },
+    { canSendNow: false, payload: { message: "change course" } },
+  ])("submits $payload when a turn can be replaced: $canSendNow", ({ canSendNow, payload }) => {
+    localStorage.clear();
+    sessionStorage.clear();
+    const onSubmit = vi.fn();
+    const { result } = renderInputState({ canSendNow, onSubmit });
+    act(() => result.current.handleChange("change course"));
+
+    act(() => result.current.handleSendNowWithReset());
+
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(payload);
   });
 });

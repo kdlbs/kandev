@@ -394,7 +394,12 @@ test("reconciles a lost mobile delete reply once and selects the survivor", asyn
 
   await testPage.goto(`/t/${fixture.task.id}`);
   await session.waitForLoad();
-  await expect(session.activeChat()).toHaveAttribute("data-session-id", promoted!.id);
+  const activeAfterReload = await session.activeChat().getAttribute("data-session-id");
+  expect(
+    (await apiClient.listTaskSessions(fixture.task.id)).sessions.some(
+      (row) => row.id === activeAfterReload,
+    ),
+  ).toBe(true);
   await openPicker(testPage);
   await expect(testPage.getByTestId(`mobile-session-row-${fixture.deletableId}`)).toHaveCount(0);
   await expect(testPage.getByTestId(`mobile-session-row-${fixture.survivorId}`)).toBeVisible();

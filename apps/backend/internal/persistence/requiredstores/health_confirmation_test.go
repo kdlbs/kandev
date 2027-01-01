@@ -124,134 +124,133 @@ func stopHealthLoop(t *testing.T, cancel context.CancelFunc, done <-chan struct{
 	}
 }
 
-func TestRuntimeHealthConfirmsDeadlineOnlyFailure(t *testing.T) {
+func TestRuntimeHealthKeepsShortDeadlineContentionHealthy(t *testing.T) {
 	conn, _, tracker, health := newHealthySQLiteHealth(t)
 	capture := captureHealthLogs(t, health)
-	health.SetConfirmationDelay(time.Millisecond)
+	capture.releaseWarnings()
+	now := time.Unix(100, 0)
+	health.clock = func() time.Time { return now }
 	initialStatus, _ := tracker.Status("first")
 	blocked := holdWriter(t, conn)
-	cancel, done := startHealthLoop(health, time.Millisecond)
-	defer func() {
-		capture.releaseWarnings()
-		stopHealthLoop(t, cancel, done)
-	}()
-
-	if warning := waitForWarning(t, capture); warning != "required persistence probe deadline unconfirmed" {
-		t.Fatalf("warning = %q, want unconfirmed deadline warning", warning)
+	if !health.runProbeCycle(t.Context()) {
+		t.Fatal("short contention stopped the periodic loop")
 	}
 	status, _ := tracker.Status("first")
 	if status.State != StateHealthy || !status.LastCheckedAt.Equal(initialStatus.LastCheckedAt) {
-		t.Fatalf("first deadline was recorded before confirmation: initial=%#v current=%#v", initialStatus, status)
+		t.Fatalf("short deadline was recorded: initial=%#v current=%#v", initialStatus, status)
+	}
+	if warning := waitForWarning(t, capture); warning != "required persistence probe deadline unconfirmed" {
+		t.Fatalf("warning = %q, want unconfirmed deadline warning", warning)
+	}
+	fields := capture.observed.FilterMessage("required persistence probe deadline unconfirmed").All()[0].ContextMap()
+	if fields["window_age"] != time.Duration(0) {
+		t.Fatalf("first window age = %#v, want zero", fields["window_age"])
+	}
+
+	now = now.Add(10 * time.Second)
+	if err := blocked.Rollback(); err != nil {
+		t.Fatalf("release blocked connection: %v", err)
+	}
+	if !health.runProbeCycle(t.Context()) {
+		t.Fatal("successful probe stopped the periodic loop")
+	}
+	status, _ = tracker.Status("first")
+	if !status.LastCheckedAt.After(initialStatus.LastCheckedAt) {
+		t.Fatalf("successful probe timestamp = %s, want after %s", status.LastCheckedAt, initialStatus.LastCheckedAt)
+	}
+	if !health.Healthy() {
+		t.Fatalf("health state after successful probe = %q, want healthy", health.State())
+	}
+
+	blocked = holdWriter(t, conn)
+	now = now.Add(100 * time.Second)
+	if !health.runProbeCycle(t.Context()) {
+		t.Fatal("new contention window stopped the periodic loop")
+	}
+	if err := blocked.Rollback(); err != nil {
+		t.Fatalf("release second blocked connection: %v", err)
+	}
+	status, _ = tracker.Status("first")
+	if status.State != StateHealthy {
+		t.Fatalf("new short contention inherited the old window: %#v", status)
+	}
+}
+
+func TestRuntimeHealthRecordsDeadlineContentionAtWindowEndAndRecovers(t *testing.T) {
+	conn, _, tracker, health := newHealthySQLiteHealth(t)
+	capture := captureHealthLogs(t, health)
+	capture.releaseWarnings()
+	now := time.Unix(200, 0)
+	health.clock = func() time.Time { return now }
+	blocked := holdWriter(t, conn)
+
+	if !health.runProbeCycle(t.Context()) {
+		t.Fatal("first deadline stopped the periodic loop")
+	}
+	now = now.Add(contentionGraceWindow - time.Second)
+	if !health.runProbeCycle(t.Context()) {
+		t.Fatal("deadline within the grace window stopped the periodic loop")
+	}
+	status, _ := tracker.Status("first")
+	if status.State != StateHealthy {
+		t.Fatalf("deadline before window end changed health: %#v", status)
+	}
+	now = now.Add(time.Second)
+	if !health.runProbeCycle(t.Context()) {
+		t.Fatal("deadline at the grace window end stopped the periodic loop")
+	}
+	status, _ = tracker.Status("first")
+	if status.State != StateUnhealthy || !strings.Contains(status.Error, "context deadline exceeded") {
+		t.Fatalf("window-end deadline status = %#v, want its deadline diagnostic", status)
+	}
+	warnings := capture.observed.FilterLevelExact(zapcore.WarnLevel).All()
+	if len(warnings) != 3 || warnings[0].Message != "required persistence probe deadline unconfirmed" ||
+		warnings[1].Message != "required persistence probe deadline unconfirmed" ||
+		warnings[2].Message != "required persistence probe failed" {
+		t.Fatalf("warnings = %+v, want two grace warnings followed by one probe failure", warnings)
+	}
+	fields := warnings[2].ContextMap()
+	if fields["stage"] != "writer_acquire" || fields["error_class"] != "deadline_exceeded" {
+		t.Fatalf("window-end diagnostics = %#v, want writer deadline", fields)
 	}
 	if err := blocked.Rollback(); err != nil {
 		t.Fatalf("release blocked connection: %v", err)
 	}
-	capture.releaseWarnings()
-
-	waitForRecordedProbe(t, capture)
-	status, _ = tracker.Status("first")
-	if !status.LastCheckedAt.After(initialStatus.LastCheckedAt) {
-		t.Fatalf("confirmation timestamp = %s, want after %s", status.LastCheckedAt, initialStatus.LastCheckedAt)
-	}
-	if !health.Healthy() {
-		t.Fatalf("health state after successful confirmation = %q, want healthy", health.State())
-	}
-	if entries := capture.observed.FilterMessage("required persistence probe deadline unconfirmed").All(); len(entries) != 1 {
-		t.Fatalf("unconfirmed deadline warnings = %d, want one", len(entries))
+	if !health.runProbeCycle(t.Context()) || !health.Healthy() {
+		t.Fatalf("successful probe did not recover health: state=%q", health.State())
 	}
 }
 
-func TestRuntimeHealthRecordsFailedConfirmation(t *testing.T) {
-	conn, _, tracker, health := newHealthySQLiteHealth(t)
-	capture := captureHealthLogs(t, health)
-	capture.releaseWarnings()
-	health.SetConfirmationDelay(time.Millisecond)
-	_ = holdWriter(t, conn)
-
-	if !health.runProbeCycle(t.Context()) {
-		t.Fatal("failed confirmation stopped the periodic loop")
-	}
-	status, _ := tracker.Status("first")
-	if status.State != StateUnhealthy || !strings.Contains(status.Error, "context deadline exceeded") {
-		t.Fatalf("failed confirmation status = %#v, want its deadline diagnostic", status)
-	}
-	warnings := capture.observed.FilterLevelExact(zapcore.WarnLevel).All()
-	if len(warnings) != 2 || warnings[0].Message != "required persistence probe deadline unconfirmed" ||
-		warnings[1].Message != "required persistence probe failed" {
-		t.Fatalf("warnings = %+v, want one unconfirmed deadline followed by one probe failure", warnings)
-	}
-	fields := warnings[1].ContextMap()
-	if fields["stage"] != "writer_acquire" || fields["error_class"] != "deadline_exceeded" {
-		t.Fatalf("confirmation diagnostics = %#v, want writer deadline", fields)
-	}
-}
-
-func TestRuntimeHealthCancellationDuringConfirmationWaitPreservesState(t *testing.T) {
-	conn, _, tracker, health := newHealthySQLiteHealth(t)
-	capture := captureHealthLogs(t, health)
-	health.SetConfirmationDelay(time.Hour)
-	initialStatus, _ := tracker.Status("first")
-	_ = holdWriter(t, conn)
-	cancel, done := startHealthLoop(health, time.Millisecond)
-	defer func() {
-		capture.releaseWarnings()
-		stopHealthLoop(t, cancel, done)
-	}()
-
-	if warning := waitForWarning(t, capture); warning != "required persistence probe deadline unconfirmed" {
-		t.Fatalf("warning = %q, want unconfirmed deadline warning", warning)
-	}
-	cancel()
-	capture.releaseWarnings()
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("health loop did not exit promptly from the confirmation wait")
-	}
-	status, _ := tracker.Status("first")
-	if status.State != StateHealthy || !status.LastCheckedAt.Equal(initialStatus.LastCheckedAt) {
-		t.Fatalf("canceled confirmation changed store status: initial=%#v current=%#v", initialStatus, status)
-	}
-	if entries := capture.observed.FilterMessage("required persistence probe failed").All(); len(entries) != 0 {
-		t.Fatalf("canceled confirmation recorded a failure: %+v", entries)
-	}
-}
-
-func TestRuntimeHealthDefersConfirmationDuringMaintenance(t *testing.T) {
+func TestRuntimeHealthDeferralClosesContentionWindow(t *testing.T) {
 	conn, pool, tracker, health := newHealthySQLiteHealth(t)
 	capture := captureHealthLogs(t, health)
-	health.SetConfirmationDelay(time.Millisecond)
+	capture.releaseWarnings()
+	now := time.Unix(300, 0)
+	health.clock = func() time.Time { return now }
 	initialStatus, _ := tracker.Status("first")
-	_ = holdWriter(t, conn)
-	cancel, done := startHealthLoop(health, time.Millisecond)
-	defer func() {
-		capture.releaseWarnings()
-		cancel()
-		select {
-		case <-done:
-		case <-time.After(time.Second):
-			t.Error("health loop did not exit after cancellation")
-		}
-	}()
-
-	if warning := waitForWarning(t, capture); warning != "required persistence probe deadline unconfirmed" {
-		t.Fatalf("warning = %q, want unconfirmed deadline warning", warning)
+	blocked := holdWriter(t, conn)
+	if !health.runProbeCycle(t.Context()) {
+		t.Fatal("first deadline stopped the periodic loop")
 	}
+	waitForWarning(t, capture)
 	releaseMaintenance, ok := maintenance.ForPool(pool).TryAcquire()
 	if !ok {
-		t.Fatal("maintenance lease unavailable after the first probe")
+		t.Fatal("maintenance lease unavailable after the first deadline")
 	}
-	capture.releaseWarnings()
-	select {
-	case <-capture.deferred:
-	case <-time.After(time.Second):
-		t.Fatal("confirmation probe was not deferred during maintenance")
+	if !health.runProbeCycle(t.Context()) {
+		t.Fatal("deferred probe stopped the periodic loop")
 	}
-	cancel()
 	releaseMaintenance()
+	now = now.Add(contentionGraceWindow)
+	if !health.runProbeCycle(t.Context()) {
+		t.Fatal("deadline after deferral stopped the periodic loop")
+	}
+	if err := blocked.Rollback(); err != nil {
+		t.Fatalf("release blocked connection: %v", err)
+	}
 	status, _ := tracker.Status("first")
 	if status.State != StateHealthy || !status.LastCheckedAt.Equal(initialStatus.LastCheckedAt) {
-		t.Fatalf("deferred confirmation changed store status: initial=%#v current=%#v", initialStatus, status)
+		t.Fatalf("deferral did not reset the contention window: initial=%#v current=%#v", initialStatus, status)
 	}
 }
 
@@ -284,16 +283,16 @@ func TestHealthConfirmsOnlyHealthyDeadlineOnlyResults(t *testing.T) {
 		{name: "missing pool", results: []error{errors.New("database pool is unavailable"), nil}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if got := health.shouldConfirm(probeResult{storeErrors: test.results}); got != test.want {
-				t.Fatalf("shouldConfirm() = %v, want %v", got, test.want)
+			if got := health.shouldUseContentionGrace(probeResult{storeErrors: test.results}); got != test.want {
+				t.Fatalf("shouldUseContentionGrace() = %v, want %v", got, test.want)
 			}
 		})
 	}
 	if err := tracker.RecordProbe("first", errors.New("previous failure")); err != nil {
 		t.Fatalf("RecordProbe(first unhealthy): %v", err)
 	}
-	if health.shouldConfirm(probeResult{storeErrors: []error{context.DeadlineExceeded, nil}}) {
-		t.Fatal("already unhealthy stores should not wait for confirmation")
+	if health.shouldUseContentionGrace(probeResult{storeErrors: []error{context.DeadlineExceeded, nil}}) {
+		t.Fatal("already unhealthy stores should not use the contention grace")
 	}
 }
 

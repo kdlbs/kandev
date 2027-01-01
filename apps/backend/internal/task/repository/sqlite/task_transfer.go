@@ -69,6 +69,7 @@ type transferStepSemantics struct {
 	DisableUnclassifiedFallback int    `db:"disable_unclassified_fallback"`
 	CompleteTaskOnEnter         int    `db:"complete_task_on_enter"`
 	CompletionConditions        string `db:"completion_conditions"`
+	EarlyStop                   string `db:"early_stop"`
 	SessionTarget               string `db:"session_target"`
 }
 

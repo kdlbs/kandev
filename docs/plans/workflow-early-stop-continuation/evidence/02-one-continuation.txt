@@ -1,0 +1,12 @@
+Scenario: one-continuation
+Candidate: a26fdb844b8083e903c01b0070a37b7a1aa6788d (worktree dirty)
+Verdict: pass
+
+Commands and results:
+- (cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'EarlyStop|MissingSignal|AgentSubscription') — PASS.
+- bash scripts/lint-go-changed apps/backend/internal/orchestrator/early_stop.go apps/backend/internal/orchestrator/early_stop_prompt.go apps/backend/internal/orchestrator/early_stop_test.go apps/backend/internal/orchestrator/step_completion_receipt.go apps/backend/internal/orchestrator/agent_subscriptions_events.go apps/backend/internal/orchestrator/event_handlers_workflow.go apps/backend/internal/orchestrator/service.go apps/backend/internal/task/models/workflow_early_stop.go apps/backend/internal/task/models/workflow_early_stop_test.go apps/backend/internal/task/repository/sqlite/session_early_stop.go apps/backend/internal/task/repository/sqlite/session_early_stop_test.go — PASS, 0 issues.
+- git diff --check — PASS.
+
+Observed: one stopped turn claims one continuation, repeated recovery and subscription
+events do not queue another, and the task remains on its current step. The continuation
+prompt asks the agent to finish the step and call step_complete_kandev when complete.

@@ -206,6 +206,7 @@ func mapKanbanStepState(step taskdto.WorkflowStepDTO) map[string]any {
 		"pull_from_step_id":            nullString(step.PullFromStepID),
 		"order_revision":               step.OrderRevision,
 		"completion_conditions":        step.CompletionConditions,
+		"early_stop":                   step.EarlyStop,
 	}
 }
 

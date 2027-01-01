@@ -6684,6 +6684,16 @@ func (s *Service) dispatchTakenQueuedMessageForSessionWithRequiredExecution(
 	if !ok || queuedMsg == nil {
 		return false
 	}
+	earlyStopStale, earlyStopErr := s.workflowEarlyStopPromptIsStale(ctx, identity, queuedMsg)
+	if earlyStopErr != nil {
+		s.logger.Warn("failed to verify queued workflow early-stop prompt", zap.Error(earlyStopErr))
+		s.requeueMessageForReservation(context.WithoutCancel(ctx), &queuedDispatchReservation{identity: identity}, queuedMsg, queuedMsg.QueuedBy)
+		return false
+	}
+	if earlyStopStale {
+		s.acknowledgeLifecycleQueueEntryForSession(ctx, identity, queuedMsg)
+		return false
+	}
 	stale, err := s.queuedWorkflowWaitWakeIsStale(ctx, identity, queuedMsg)
 	if err != nil {
 		s.logger.Warn("failed to verify queued workflow notice", zap.Error(err))
@@ -6701,7 +6711,6 @@ func (s *Service) dispatchTakenQueuedMessageForSessionWithRequiredExecution(
 			return false
 		}
 	}
-	s.publishQueueStatusEventForIdentity(ctx, identity)
 	hasInput, inputErr := s.queuedMessageHasDispatchInput(ctx, queuedMsg)
 	if inputErr != nil {
 		s.logger.Warn("failed to inspect queued message input; retaining reservation",
@@ -6721,6 +6730,8 @@ func (s *Service) dispatchTakenQueuedMessageForSessionWithRequiredExecution(
 			zap.String("queue_id", queuedMsg.ID))
 		if queuedMsg.IsDurableLifecycle() {
 			s.acknowledgeLifecycleQueueEntry(ctx, identity.SessionID, queuedMsg)
+		} else {
+			s.publishQueueStatusEventForIdentity(ctx, identity)
 		}
 		return false
 	}
@@ -6736,6 +6747,9 @@ func (s *Service) dispatchTakenQueuedMessageForSessionWithRequiredExecution(
 	if reservation != nil {
 		reservation.requiredExecutionID = requiredExecutionID
 	}
+	// Publish after the reservation so a synchronous subscriber never sees an
+	// empty queue on a session that is about to start this prompt.
+	s.publishQueueStatusEventForIdentity(ctx, identity)
 	if s.agentManager != nil && s.agentManager.IsPassthroughSession(ctx, identity.SessionID) {
 		go s.executeQueuedPassthroughMessageWithReservation(identity, queuedMsg, reservation)
 		return true

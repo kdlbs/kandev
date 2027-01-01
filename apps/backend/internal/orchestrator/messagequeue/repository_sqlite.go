@@ -1583,20 +1583,28 @@ func (r *sqliteRepository) appendMatchingTailTx(
 	tx *sqlx.Tx,
 	tail *QueuedMessage,
 	queuedBy, content string,
+	metadata map[string]interface{},
 ) (bool, error) {
 	if tail == nil || tail.QueuedBy != queuedBy {
 		return false, nil
 	}
 	newContent := tail.Content + "\n\n---\n\n" + content
+	newMetadata := retainDirectUserInput(tail.Metadata, directUserInput(metadata))
+	metadataJSON, err := marshalMetadata(newMetadata)
+	if err != nil {
+		return false, err
+	}
 	if _, err := tx.ExecContext(
 		ctx,
-		r.db.Rebind(`UPDATE queued_messages SET content = ? WHERE id = ?`),
+		r.db.Rebind(`UPDATE queued_messages SET content = ?, metadata_json = ? WHERE id = ?`),
 		newContent,
+		metadataJSON,
 		tail.ID,
 	); err != nil {
 		return false, fmt.Errorf("append update: %w", err)
 	}
 	tail.Content = newContent
+	tail.Metadata = newMetadata
 	return true, nil
 }
 
@@ -1644,7 +1652,7 @@ func (r *sqliteRepository) appendOrInsertTail(ctx context.Context, identity *Que
 			return nil, false, ErrEditConflict
 		}
 	}
-	appended, err := r.appendMatchingTailTx(ctx, tx, tail, queuedBy, content)
+	appended, err := r.appendMatchingTailTx(ctx, tx, tail, queuedBy, content, metadata)
 	if err != nil {
 		return nil, false, err
 	}

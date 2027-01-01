@@ -1,0 +1,13 @@
+Task 01 implementation recheck on f2565e2d31c8d6e8a652c9b1dd71ef0cf827d182.
+
+- Workflow policy, model, repository, DTO, settings catalog, and template tests:
+  `cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/workflow/... ./internal/task/dto ./internal/settingscatalog ./config/workflows` — passed.
+- Workflow step and configuration MCP parity tests:
+  `cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/mcp/handlers ./internal/mcp/server -run 'WorkflowStep|ConfigWorkflow'` — passed.
+- SQLite workflow, transfer, and migration tests:
+  `cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/task/repository/sqlite -run 'Workflow|Transfer|Migration'` — passed.
+- Generated settings contract snapshot:
+  `cd apps/backend && go run -trimpath ./cmd/settings-catalog --check` — passed.
+
+Both policy round-trip and invalid-policy scenarios passed against the final
+implementation inputs.

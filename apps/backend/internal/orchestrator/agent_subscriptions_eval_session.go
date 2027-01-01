@@ -102,12 +102,21 @@ func (s *Service) evaluateSettledTaskSubscriptions(
 	task *models.Task,
 	subscriptions []*models.AgentSubscription,
 ) error {
-	settled, cycleKey, detail, err := s.agentSubscriptionTaskSettled(ctx, task.ID)
-	if err != nil || !settled {
-		return err
-	}
 	for _, subscription := range subscriptions {
 		if !containsAgentSubscriptionEvent(subscription.Events, agentSubscriptionEventSettled) {
+			continue
+		}
+		excludedSessionID := ""
+		if subscription.SubscriberTaskID == task.ID {
+			excludedSessionID = subscription.SubscriberSessionID
+		}
+		settled, cycleKey, detail, err := s.agentSubscriptionTaskSettled(
+			ctx, task.ID, excludedSessionID,
+		)
+		if err != nil {
+			return err
+		}
+		if !settled {
 			continue
 		}
 		if err := s.recordAndDeliverAgentSubscriptionOccurrence(
@@ -190,7 +199,7 @@ func (s *Service) agentSubscriptionSessionBlocked(ctx context.Context, sessionID
 
 func (s *Service) agentSubscriptionTaskSettled(
 	ctx context.Context,
-	taskID string,
+	taskID, excludedSessionID string,
 ) (bool, string, string, error) {
 	sessions, err := s.repo.ListTaskSessions(ctx, taskID)
 	if err != nil {
@@ -202,6 +211,9 @@ func (s *Service) agentSubscriptionTaskSettled(
 	turns := make([]agentSubscriptionSessionTurn, 0, len(sessions))
 	settledCount, endedCount := 0, 0
 	for _, session := range sessions {
+		if session.ID == excludedSessionID {
+			continue
+		}
 		turn, err := s.agentSubscriptionLatestTurn(ctx, session.ID)
 		if err != nil {
 			return false, "", "", err

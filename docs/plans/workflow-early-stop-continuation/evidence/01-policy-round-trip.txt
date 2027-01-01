@@ -1,0 +1,13 @@
+Scenario: policy-round-trip
+Candidate: a26fdb844b8083e903c01b0070a37b7a1aa6788d (worktree dirty)
+Verdict: pass
+
+Commands and results:
+- (cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/workflow/... ./internal/task/dto ./internal/settingscatalog ./config/workflows) — PASS.
+- (cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/mcp/handlers ./internal/mcp/server -run 'WorkflowStep|ConfigWorkflow') — PASS.
+- (cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/task/repository/sqlite -run 'Workflow|Transfer|Migration') — PASS.
+
+Observed: workflow policy model, controller, repository, export/import, sync, clone,
+task DTO and transfer paths passed. Workflow creation from a template persisted the
+policy on independent SQLite readback. The same suites cover absent policies and
+old-schema rows remaining unset.

@@ -622,7 +622,8 @@ func (s *Service) backfillInitialSubmissionIfMissing(
 		return
 	}
 	s.recordInitialMessageForTurn(
-		ctx, taskID, sessionID, turnID, submission.Content, submission.PlanMode, false, submission.Attachments,
+		ctx, taskID, sessionID, turnID, submission.Content,
+		submission.PlanMode, false, true, submission.Attachments,
 	)
 }
 

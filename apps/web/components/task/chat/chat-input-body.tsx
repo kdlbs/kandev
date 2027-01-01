@@ -15,6 +15,7 @@ import { ChatInputFocusHint } from "./chat-input-focus-hint";
 import { ComposerPromptSuggestionHint } from "./composer-prompt-suggestion-hint";
 import { ResizeHandle } from "./resize-handle";
 import { composerSubmitHandlers } from "./composer-submit-handlers";
+import type { ComposerSendNowProps, ComposerSubmitKeys } from "./composer-submit-handlers";
 import { ChatInputToolbar } from "./chat-input-toolbar";
 import type { ChatInputToolbarVariant } from "./chat-input-toolbar";
 import { usePhoneContext } from "./phone-composer-context";
@@ -36,7 +37,7 @@ import { wasEscapeClaimedByDialog } from "@/hooks/use-clarification-escape-guard
 import { useOptionalAppStoreApi } from "@/components/state-provider";
 import { interruptComposerTurn } from "@/lib/plugins/composer-interrupt";
 
-export type ChatInputEditorAreaProps = {
+export type ChatInputEditorAreaProps = ComposerSendNowProps & {
   inputRef: React.RefObject<import("./tiptap-input").TipTapInputHandle | null>;
   onComposerMounted?: () => void;
   promptSuggestion?: string | null;
@@ -250,11 +251,11 @@ function composerPluginOptions(
 function ChatInputEditorField({
   p,
   shouldHandleEscape,
-  onSubmit,
+  submitKeys,
 }: {
   p: ChatInputEditorAreaProps;
   shouldHandleEscape: (event: KeyboardEvent) => boolean;
-  onSubmit: () => void;
+  submitKeys: ComposerSubmitKeys;
 }) {
   const { inputRef, value, isDisabled, setIsInputFocused, promptSuggestion } = p;
   return (
@@ -269,7 +270,7 @@ function ChatInputEditorField({
         onComposerMounted={p.onComposerMounted}
         value={value}
         onChange={p.handleChange}
-        onSubmit={onSubmit}
+        {...submitKeys}
         placeholder={p.inputPlaceholder}
         disabled={isDisabled}
         planModeEnabled={p.planModeEnabled}
@@ -317,11 +318,7 @@ export function ChatInputEditorArea(p: ChatInputEditorAreaProps) {
   const hasContent = value.trim().length > 0 || userContextCount > 0;
   // Block submit while enhancing prompt, but keep editor editable for programmatic updates
   const canSubmit = !isEnhancingPrompt && !p.submitDisabled;
-  const { refusal, wrappedSubmit, toolbarSubmit } = composerSubmitHandlers(
-    p,
-    canSubmit,
-    hasContent,
-  );
+  const { submitKeys, toolbarSubmit } = composerSubmitHandlers(p, canSubmit, hasContent);
   const shouldHandleEscape = useCallback(
     (event: KeyboardEvent) =>
       shouldCancelAgentWithEscape(event, {
@@ -356,7 +353,7 @@ export function ChatInputEditorArea(p: ChatInputEditorAreaProps) {
       <ChatInputEditorField
         p={{ ...p, onEscape: handleEscape }}
         shouldHandleEscape={shouldHandleEscape}
-        onSubmit={wrappedSubmit}
+        submitKeys={submitKeys}
       />
       <FileInput fileInputRef={fileInputRef} addFiles={addFiles} />
       <ChatInputToolbar
@@ -378,10 +375,9 @@ export function ChatInputEditorArea(p: ChatInputEditorAreaProps) {
         planActionDisabledReason={pendingPlanReason}
         isDisabled={p.submitDisabled}
         submitDisabledReason={submitDisabledReason}
-        onRefusedSubmit={refusal}
         isSending={isSending}
         onCancel={onCancel}
-        onSubmit={toolbarSubmit}
+        {...toolbarSubmit}
         composerCapability={composerCapability}
         composerSurface={taskId ? "task-chat" : "quick-chat"}
         submitKey={submitKey}

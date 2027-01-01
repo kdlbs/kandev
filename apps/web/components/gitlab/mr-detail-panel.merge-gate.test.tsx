@@ -4,14 +4,78 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 vi.mock("./subscription-toggle", () => ({ SubscriptionToggle: () => null }));
 vi.mock("@/components/state-provider", () => ({ useAppStore: () => undefined }));
 
-import { MRActionButtons, mergeGate } from "./mr-detail-panel";
+import {
+  MRActionButtons,
+  isOpenMRState,
+  isTaskMRHostAllowed,
+  mergeGate,
+  mrTaskKey,
+  selectExplicitPanelMR,
+  selectPanelMR,
+} from "./mr-detail-panel";
+import type { TaskMR } from "@/lib/types/gitlab";
+
+const GITLAB_HOST = "https://gitlab.com";
 
 const openMR = { state: "open", has_conflicts: false, draft: false, detailed_merge_status: "" };
 const MERGE_LABEL = "Merge";
 const MARK_READY_TESTID = "mr-mark-ready-button";
-const IDENTITY = { workspaceId: "ws", project: "g/p", iid: 7, host: "https://gitlab.com" };
+const IDENTITY = { workspaceId: "ws", project: "g/p", iid: 7, host: GITLAB_HOST };
 
 afterEach(() => cleanup());
+
+describe("mrTaskKey", () => {
+  it("includes the normalized host and full subgroup path", () => {
+    expect(
+      mrTaskKey({
+        host: "https://gitlab.acme.test/",
+        project_path: "group/sub/project",
+        mr_iid: 12,
+      }),
+    ).toBe("https://gitlab.acme.test|group/sub/project|12");
+  });
+});
+
+describe("selectPanelMR", () => {
+  const first = {
+    id: "first",
+    host: GITLAB_HOST,
+    project_path: "a/b",
+    mr_iid: 1,
+  } as TaskMR;
+
+  it("uses the first MR only for a legacy unkeyed panel", () => {
+    expect(selectPanelMR([first], undefined)).toBe(first);
+  });
+
+  it("fails closed when an explicit mrKey is missing", () => {
+    expect(selectPanelMR([first], "https://gitlab.com|other/repo|9")).toBeNull();
+  });
+
+  it("selects only an explicit mobile key and fails closed when it is unlinked", () => {
+    const second = { ...first, id: "second", project_path: "group/b", mr_iid: 22 };
+    expect(selectExplicitPanelMR([first, second], mrTaskKey(second))).toBe(second);
+    expect(selectExplicitPanelMR([first], mrTaskKey(second))).toBeNull();
+    expect(selectExplicitPanelMR([first, second], null)).toBeNull();
+  });
+});
+
+describe("isTaskMRHostAllowed", () => {
+  it("requires a matching configured origin", () => {
+    expect(isTaskMRHostAllowed("https://gitlab.acme.test/", "https://gitlab.acme.test")).toBe(true);
+    expect(isTaskMRHostAllowed(GITLAB_HOST, "https://gitlab.acme.test")).toBe(false);
+    expect(isTaskMRHostAllowed(GITLAB_HOST, null)).toBe(false);
+  });
+});
+
+describe("isOpenMRState", () => {
+  it("accepts both GitLab open-state spellings and rejects terminal states", () => {
+    expect(isOpenMRState("open")).toBe(true);
+    expect(isOpenMRState("opened")).toBe(true);
+    expect(isOpenMRState("closed")).toBe(false);
+    expect(isOpenMRState("merged")).toBe(false);
+  });
+});
 
 describe("mergeGate", () => {
   it("blocks Merge for a draft and reports it as a draft", () => {

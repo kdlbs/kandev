@@ -25,6 +25,10 @@ export type QueueMessageInput = {
   planCommentRefs?: TaskPlanCommentRef[];
   previewFeedbackRefs?: TaskPreviewFeedbackRef[];
   requirePrimarySession?: boolean;
+  /** Replace the running turn with this message as soon as the queue holds it. */
+  sendNow?: boolean;
+  /** Turn the user saw when they requested Send now. */
+  expectedTurnId?: string;
   /** Client-observed task turn-error stamp for this exact session. */
   observedTurnErrorStamp?: string;
 };

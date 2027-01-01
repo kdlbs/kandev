@@ -66,6 +66,7 @@ func (s *Service) recordMissingSignalOutcome(
 	session *models.TaskSession,
 	step *wfmodels.WorkflowStep,
 ) {
+	s.recordWorkflowEarlyStop(ctx, task, session, step)
 	effect := workflowEffectFromContext(ctx)
 	if !isBoundAgentDeliveryWorkflowEffect(effect) || effect.SessionID != session.ID ||
 		!s.deliveryTurnClosedOnStep(ctx, effect, task, step) || s.workflowEntryPromptPendingForStep(ctx, task, step.ID) {

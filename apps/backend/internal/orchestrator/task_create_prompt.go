@@ -792,6 +792,7 @@ func (s *Service) launchInitialCreatePrompt(
 		startCreatedSessionOptions{
 			origin:                  agentLaunchOrigin(&initialReq),
 			initialCreatePrompt:     true,
+			directUserInput:         !autoStart && initialReq.SpawnOrigin == nil && !initialReq.AgentRequested && initialReq.Origin != string(launchOriginAutomatic),
 			beforeProviderAdmission: beforeAdmission,
 			onInitialPromptAccepted: accepted,
 		},
@@ -824,12 +825,17 @@ func (s *Service) queueInitialCreatePrompt(
 	req *LaunchSessionRequest,
 	sessionID string,
 ) (*LaunchSessionResponse, error) {
+	metadata := map[string]interface{}{
+		MetaKeyTurnStartAlreadyProcessed:      true,
+		metaKeyInitialCreatePromptPassthrough: true,
+	}
+	if !req.AutoStart && req.ActivationSource != LaunchActivationSourceSessionOpen &&
+		req.SpawnOrigin == nil && !req.AgentRequested && req.Origin != string(launchOriginAutomatic) {
+		metadata[models.MessageMetaKeyDirectUserInput] = true
+	}
 	if err := s.QueueUserPrompt(
 		ctx, req.TaskID, sessionID, req.Prompt, "", req.PlanMode, req.Attachments,
-		map[string]interface{}{
-			MetaKeyTurnStartAlreadyProcessed:      true,
-			metaKeyInitialCreatePromptPassthrough: true,
-		}, false,
+		metadata, false,
 	); err != nil {
 		return nil, s.handleSessionLaunchFailure(
 			ctx, req.TaskID, sessionID, fmt.Errorf("queue initial creation prompt: %w", err),
