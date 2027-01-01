@@ -309,11 +309,14 @@ async function verifyReviewTaskOnHome(page: Page, mobile: boolean): Promise<void
     const panel = page.getByTestId("chat-card-full-view").getByTestId("chat-card-panel");
     await expect(panel.getByText(REVIEW_TASK_TITLE, { exact: true })).toBeVisible();
     await expect(panel.getByText("No tasks in review", { exact: true })).toHaveCount(0);
-    await page.getByTestId("chat-card-full-view").getByRole("button", { name: "Back" }).tap();
+    await panel.getByText(REVIEW_TASK_TITLE, { exact: true }).tap();
   } else {
     await expect(homeCard.getByText(REVIEW_TASK_TITLE, { exact: true })).toBeVisible();
     await expect(homeCard.getByText("No tasks in review", { exact: true })).toHaveCount(0);
+    await homeCard.getByText(REVIEW_TASK_TITLE, { exact: true }).click();
   }
+  await expect(page).toHaveURL(/\/t\/[^/]+$/);
+  await expect(page.getByText(REVIEW_TASK_TITLE, { exact: true })).toBeVisible();
 }
 
 async function captureCardThemes(

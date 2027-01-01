@@ -24,7 +24,7 @@ export default function MyStandup() {
         </p>
       )}
       <TasksFrame renderWhenEmpty>
-        {({ steps }) => {
+        {({ steps, openTask }) => {
           const reviewTasks = steps
             .filter((step) => step.name.toLowerCase().includes("review"))
             .flatMap((step) => step.tasks);
@@ -42,7 +42,7 @@ export default function MyStandup() {
               ) : (
                 <TaskList>
                   {reviewTasks.map((task) => (
-                    <TaskRow key={task.id} task={task} />
+                    <TaskRow key={task.id} task={task} onOpen={openTask} />
                   ))}
                 </TaskList>
               )}

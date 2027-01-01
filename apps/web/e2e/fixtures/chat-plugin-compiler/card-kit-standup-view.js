@@ -26,7 +26,7 @@ export default function MyStandup() {
           didState.error || nextState.error,
         )
       : null,
-    React.createElement(TasksFrame, { renderWhenEmpty: true }, ({ steps }) => {
+    React.createElement(TasksFrame, { renderWhenEmpty: true }, ({ steps, openTask }) => {
       const reviewTasks = steps
         .filter((step) => step.name.toLowerCase().includes("review"))
         .flatMap((step) => step.tasks);
@@ -47,7 +47,9 @@ export default function MyStandup() {
           : React.createElement(
               TaskList,
               null,
-              reviewTasks.map((task) => React.createElement(TaskRow, { key: task.id, task })),
+              reviewTasks.map((task) =>
+                React.createElement(TaskRow, { key: task.id, task, onOpen: openTask }),
+              ),
             ),
       );
     }),

@@ -42,6 +42,12 @@ it("shows three examples and forwards a choice without submitting", () => {
 
   const examples = screen.getByRole("group", { name: "Try one of these" });
   expect(examples.querySelectorAll("button")).toHaveLength(3);
+  expect(examples.querySelector("button")?.getAttribute("data-variant")).toBe("outline");
+  expect(examples.querySelector("button")?.getAttribute("data-size")).toBe("sm");
+  expect(examples.querySelector("button")?.className).toContain("rounded-full");
+  expect(examples.querySelector("button")?.className).toContain(
+    "[@media(pointer:coarse)]:min-h-11",
+  );
   fireEvent.click(screen.getByRole("button", { name: "Make me a to-do list" }));
   expect(onSelect).toHaveBeenCalledWith("Make me a to-do list");
   expect(onSelect).toHaveBeenCalledTimes(1);

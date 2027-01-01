@@ -53,8 +53,9 @@ export function QuickChatHomeExamples({
           <Button
             key={key}
             type="button"
-            variant="ghost"
-            className="rounded-full px-3 text-muted-foreground [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-h-11"
+            variant="outline"
+            size="sm"
+            className="rounded-full px-3 text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-h-11"
             onClick={() => onSelect(prompt)}
           >
             {prompt}
