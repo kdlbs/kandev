@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Card data in chat · Design mockups</title>
+  <style>
+    :root {
+      --background: oklch(1 0 0);
+      --foreground: oklch(.145 0 0);
+      --card: oklch(1 0 0);
+      --muted: oklch(.97 0 0);
+      --muted-foreground: oklch(.556 0 0);
+      --border: oklch(.922 0 0);
+      --primary: oklch(.51 .23 277);
+      --primary-foreground: oklch(.96 .02 272);
+      --destructive: oklch(.58 .22 27);
+      font: 14px/1.45 system-ui, sans-serif;
+    }
+    :root.dark {
+      --background: #181818;
+      --foreground: #d4d4d4;
+      --card: #1f1f1f;
+      --muted: #2a2a2a;
+      --muted-foreground: #a0a0a0;
+      --border: #343434;
+      --primary: oklch(.59 .2 277);
+      --destructive: oklch(.704 .191 22.216);
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px; color: var(--foreground); background: var(--background); }
+    main { width: max-content; max-width: 100%; margin-inline: auto; }
+    h1 { font-size: 19px; margin: 0; font-weight: 600; }
+    .context { color: var(--muted-foreground); margin: 3px 0 16px; }
+    section + section { margin-top: 20px; }
+    .pair { display: grid; grid-template-columns: repeat(2, 320px); gap: 16px; }
+    .phone .pair { grid-template-columns: repeat(2, 390px); }
+    figure { min-width: 0; margin: 0; }
+    figcaption { color: var(--muted-foreground); margin: 0 0 5px; font-size: 12px; }
+    .card { border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
+    .pair figure { display: flex; flex-direction: column; }
+    .pair .card { flex: 1; }
+    header { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px; }
+    header span { margin-left: auto; }
+    header b { font-weight: 500; }
+    .card-body { padding: 10px 16px 16px; }
+    .phone .full header { border-bottom: 1px solid var(--border); min-height: 52px; }
+    .full .back { display: none; }
+    .phone .full .back { display: inline; }
+    p { margin: 0 0 4px; }
+    ul { padding-inline-start: 18px; margin: 2px 0 10px; }
+    li + li { margin-top: 4px; }
+    .quiet { color: var(--muted-foreground); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      position: relative; font: inherit; font-size: 12px; cursor: default;
+      min-height: 28px; border: 1px solid var(--border); border-radius: 5px;
+      background: var(--card); padding: 4px 9px; color: inherit;
+    }
+    button.primary { background: var(--primary); color: var(--primary-foreground); border-color: transparent; }
+    .phone button { min-height: 32px; }
+    .phone button::before { content: ""; position: absolute; inset: -6px 0; }
+    .phone .actions { padding-block: 6px; }
+    label { display: block; font-size: 12px; margin-bottom: 5px; }
+    textarea {
+      width: 100%; height: 66px; padding: 8px 10px; font: inherit; resize: none;
+      border: 1px solid var(--border); border-radius: 5px;
+      background: var(--muted); color: var(--foreground);
+    }
+    .conflict { display: grid; gap: 8px; margin-top: 8px; }
+    .conflict p { margin: 0; }
+    [role="alert"] { color: var(--destructive); font-size: 13px; }
+    .saved { border: 1px solid var(--border); border-radius: 5px; padding: 7px 10px; overflow-wrap: anywhere; }
+    .saved .quiet { font-size: 12px; margin-bottom: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <section aria-labelledby="allow">
+      <h1 id="allow">UI-01 · Allow saved data in chat</h1>
+      <p class="context"><span class="viewport"></span> · Home · Pending card</p>
+      <div class="pair">
+        <figure>
+          <figcaption>Before</figcaption>
+          <div class="card">
+            <header><b>Task board</b><span aria-hidden="true">···</span></header>
+            <div class="card-body">
+              <p>This card can:</p>
+              <ul class="quiet">
+                <li>Read your tasks and workflows in this workspace.</li>
+                <li>Create and move tasks. Moving a task can start its agent if that step is set up to do so.</li>
+              </ul>
+              <div class="actions"><button class="primary">Allow</button><button>Not now</button></div>
+            </div>
+          </div>
+        </figure>
+        <figure>
+          <figcaption>After</figcaption>
+          <div class="card">
+            <header><b>Task board</b><span aria-hidden="true">···</span></header>
+            <div class="card-body">
+              <p>This card can:</p>
+              <ul class="quiet">
+                <li>Read your tasks and workflows in this workspace.</li>
+                <li>Create and move tasks. Moving a task can start its agent if that step is set up to do so.</li>
+                <li>Let your private chats in this workspace read and change saved Notes.</li>
+              </ul>
+              <div class="actions"><button class="primary">Allow</button><button>Not now</button></div>
+            </div>
+          </div>
+        </figure>
+      </div>
+    </section>
+    <section aria-labelledby="conflict">
+      <h1 id="conflict">UI-02 · A note changed while typing</h1>
+      <p class="context"><span class="viewport"></span> · Open Notes · A save overlaps a chat edit</p>
+      <div class="pair">
+        <figure>
+          <figcaption>Before</figcaption>
+          <div class="card full">
+            <header><i class="back" aria-hidden="true">‹</i><b>Project notes</b><span aria-hidden="true">···</span></header>
+            <div class="card-body">
+              <label for="draft-before">Notes</label>
+              <textarea id="draft-before">Call the venue on Tuesday.</textarea>
+            </div>
+          </div>
+        </figure>
+        <figure>
+          <figcaption>After</figcaption>
+          <div class="card full">
+            <header><i class="back" aria-hidden="true">‹</i><b>Project notes</b><span aria-hidden="true">···</span></header>
+            <div class="card-body">
+              <label for="draft-after">Notes</label>
+              <textarea id="draft-after">Call the venue on Tuesday.</textarea>
+              <div class="conflict">
+                <p role="alert">This note changed while you were editing.</p>
+                <div class="saved">
+                  <p class="quiet">Saved version</p>
+                  <p>Call the venue on Thursday.</p>
+                </div>
+                <div class="actions">
+                  <button class="primary">Save my edit</button>
+                  <button>Use saved value</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </figure>
+      </div>
+    </section>
+  </main>
+  <script>
+    const query = new URLSearchParams(location.search);
+    const phone = query.get("surface") === "phone";
+    document.documentElement.classList.toggle("phone", phone);
+    document.documentElement.classList.toggle("dark", query.get("theme") === "dark");
+    document.querySelectorAll(".viewport").forEach((label) => {
+      label.textContent = phone ? "Phone 390 px" : "Desktop 1440 px, 320 px card";
+    });
+  </script>
+</body>
+</html>
