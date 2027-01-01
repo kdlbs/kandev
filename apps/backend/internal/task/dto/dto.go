@@ -209,6 +209,7 @@ type TaskDTO struct {
 	InitialWorkspaceLayout  string                          `json:"initial_workspace_layout,omitempty"`
 	WorkflowID              string                          `json:"workflow_id"`
 	WorkflowStepID          string                          `json:"workflow_step_id"`
+	WorkflowStepName        string                          `json:"workflow_step_name,omitempty"`
 	WorkflowAgentOverrides  *models.WorkflowAgentOverrides  `json:"workflow_agent_overrides,omitempty"`
 	WorkflowProfileSnapshot *models.WorkflowProfileSnapshot `json:"workflow_profile_snapshot,omitempty"`
 	Title                   string                          `json:"title"`

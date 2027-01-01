@@ -30,7 +30,7 @@ Six live or waiting-new cards. Apply or restore beyond it returns: "Home already
 
 ## Tools
 
-Add `remove_home_card_kandev {requestId, id, baseSelection}`. `list_home_cards_kandev` returns each card's `id`, `title`, `revision`, `canUndo`, `pending`, `removed`, `titleShared` when another card has the same title, and `latestFromThisChat` on at most one card. Descriptions tell the agent: change a card by checking the same draft id; create a draft only for an additional card; "that card" is the latest from this chat; ask when there is none and several exist. When the person names a title that two cards share, ask which one, even if one is the latest. The chat identity comes from the authoring context, never from tool arguments. No tool approves.
+Add `remove_home_card_kandev {requestId, id, baseSelection}`. `list_home_cards_kandev` returns each card's `id`, `title`, `revision`, `canUndo`, `pending`, `removed`, `titleShared` when another card has the same title, `latestFromThisChat` on at most one card, and its own publication `state` plus optional action `next`. Its top-level `next` only explains how to add a card or change one by id and complete source; it does not report a list-wide state. Descriptions tell the agent: change a card by checking the same draft id; create a draft only for an additional card; "that card" is the latest from this chat; ask when there is none and several exist. When the person names a title that two cards share, ask which one, even if one is the latest. The chat identity comes from the authoring context, never from tool arguments. No tool approves.
 
 ## Browser
 

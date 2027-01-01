@@ -86,7 +86,7 @@ func TestAuthorToolsHandlersListNoLatestFromUnrelatedChat(t *testing.T) {
 	require.False(t, payload.Cards[0].LatestFromThisChat)
 }
 
-func TestAuthorToolsHandlersEmptyListNamesCreateToolAsNextStep(t *testing.T) {
+func TestAuthorToolsHandlersEmptyListUsesNeutralNext(t *testing.T) {
 	cards := &fakePluginCards{state: plugins.CardState{Cards: []plugins.CardView{}}}
 	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(
 		t, authorHandlerAuthorizer(), &fakeDraftService{listValue: plugins.DraftListResult{}}, cards,
@@ -95,12 +95,45 @@ func TestAuthorToolsHandlersEmptyListNamesCreateToolAsNextStep(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, ws.MessageTypeResponse, response.Type)
 	var payload struct {
-		Cards    []json.RawMessage `json:"cards"`
-		NextStep string            `json:"nextStep"`
+		Cards []json.RawMessage `json:"cards"`
+		Next  string            `json:"next"`
 	}
+	var fields map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(response.Payload, &fields))
 	require.NoError(t, json.Unmarshal(response.Payload, &payload))
 	require.Empty(t, payload.Cards)
-	require.Equal(t, "Create a Home card with create_home_card_kandev and choose a starter.", payload.NextStep)
+	require.NotContains(t, fields, "state")
+	require.Equal(t, "To add a card call create_home_card_kandev. To change one call check_home_card_kandev with its id and complete source.", payload.Next)
+}
+
+func TestAuthorToolsHandlersListNextRemainsNeutralWithSavedDraft(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		source string
+	}{
+		{name: "summary"},
+		{name: "detail", source: "export default function MyView() { return <div/>; }"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := "chat-0123456789abcdef"
+			drafts := &fakeDraftService{listValue: plugins.DraftListResult{Drafts: []plugins.DraftSummary{{
+				ID: id, Title: "My view", Revision: 1, Source: tc.source,
+			}}}}
+			cards := &fakePluginCards{state: plugins.CardState{Cards: []plugins.CardView{}}}
+			_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(t, authorHandlerAuthorizer(), drafts, cards)
+			payload := map[string]any{}
+			if tc.name == "detail" {
+				payload["id"] = id
+			}
+			response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPListPlugins, payload))
+			require.NoError(t, err)
+			var result struct {
+				Next string `json:"next"`
+			}
+			require.NoError(t, json.Unmarshal(response.Payload, &result))
+			require.Equal(t, "To add a card call create_home_card_kandev. To change one call check_home_card_kandev with its id and complete source.", result.Next)
+		})
+	}
 }
 
 func TestAuthorToolsUndoRequestsConfirmationBeforeFirstCardRemoval(t *testing.T) {

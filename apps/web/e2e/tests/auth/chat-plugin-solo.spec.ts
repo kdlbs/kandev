@@ -697,6 +697,7 @@ test.describe.serial("private chat card solo desktop", () => {
         requestId: `e2e-create-${crypto.randomUUID()}`,
         title: "Card seven",
         recipe: "status",
+        draftOnly: true,
       })) as { id: string; source: string; revision: number };
       const seventhCheck = (await sendAgentCommand(page, backend, chat, "check_home_card_kandev", {
         requestId: `e2e-check-${crypto.randomUUID()}`,
@@ -704,6 +705,7 @@ test.describe.serial("private chat card solo desktop", () => {
         baseDraft: seventh.revision,
         title: "Card seven",
         source: seventh.source,
+        draftOnly: true,
       })) as { ok: boolean; revision: number; digest: string };
       expect(seventhCheck.ok).toBe(true);
       const refusal = await sendAgentCommand(page, backend, chat, "apply_home_card_kandev", {

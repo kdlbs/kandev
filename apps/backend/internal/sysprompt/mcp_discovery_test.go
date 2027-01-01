@@ -57,23 +57,23 @@ func TestFormatKandevContext_HomeCardGuidanceFollowsCapability(t *testing.T) {
 		IncludeHomeCardGuidance: true,
 	})
 	for _, want := range []string{
-		"A request to make/build/get/show something to use",
-		"unless they ask for code, a file, or a repository change",
-		"Never make local HTML or point to an existing Kandev page",
-		"Kandev MCP tools:",
-		"list_home_cards_kandev", "create_home_card_kandev (starter)", "check_home_card_kandev",
-		"edit_home_card_kandev (draft)", "apply_home_card_kandev", "read_home_card_data_kandev", "change_home_card_data_kandev",
-		"undo_home_card_kandev", "remove_home_card_kandev", "set_home_card_page_kandev",
-		"Search exact tool names if hidden before saying cannot",
-		"Say done only after apply reports it",
-		"tell user to press Allow",
-		"For lists, use setSaved(prev => ...) and get IDs from prev.nextId inside the updater",
-		"“Undo that” after data means change_home_card_data_kandev undo:true",
-		"If a card cannot do something, say so clearly",
+		"Questions like \"show me\", \"which\", and \"how many\" get an answer in chat",
+		"Only something to keep and use becomes a card",
+		"Make a Home card with one create_home_card_kandev call",
+		"Change a card with one check_home_card_kandev call and its complete source",
+		"Do not create local HTML or point to an existing Kandev page",
+		"list_home_cards_kandev", "create_home_card_kandev", "check_home_card_kandev",
+		"apply_home_card_kandev", "undo_home_card_kandev", "remove_home_card_kandev", "set_home_card_page_kandev",
+		"If a tool is missing, search your tools by its name",
+		"say \"done\" only when state is live",
+		"ask the user to press Allow",
+		"Say clearly if the request cannot be made as a card",
+		"read_home_card_data_kandev then change_home_card_data_kandev", "change_home_card_data_kandev undo:true",
+		"List cards use setSaved(prev => ...)",
 	} {
 		assert.Contains(t, withHomeCard, want)
 	}
-	require.LessOrEqual(t, utf8.RuneCountInString(homeCardGuidanceSection), 1000)
+	require.LessOrEqual(t, utf8.RuneCountInString(homeCardGuidanceSection), 1200)
 	assert.NotContains(t, withHomeCard, "create_canvas_kandev")
 
 	both := FormatKandevContextWithOptions("task", "session", KandevContextOptions{
