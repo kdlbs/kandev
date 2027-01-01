@@ -14,6 +14,7 @@ func TestHomeCardGuidanceUsesOneStepAndAnswersQuestionsInChat(t *testing.T) {
 		"Make a Home card with one create_home_card_kandev call",
 		"Change a card with one check_home_card_kandev call and its complete source",
 		"Questions like \"show me\", \"which\", and \"how many\" get an answer in chat",
+		"\"Show ... as bars/a chart\" means a Home card, not chat.",
 		"means a Home card, also in an empty workspace",
 		"say \"done\" only when state is live",
 		"For 'every morning' or 'every N minutes', call set_home_card_refresh_kandev. Cards can't send email; say so.",

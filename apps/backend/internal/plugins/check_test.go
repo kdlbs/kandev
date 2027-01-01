@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -71,6 +73,45 @@ func firstDiagnostic(diags []CheckDiagnostic) CheckDiagnostic {
 		return CheckDiagnostic{}
 	}
 	return diags[0]
+}
+
+func TestCardModuleTemplateIsValidJS(t *testing.T) {
+	for _, marker := range []string{"<<<<<<<", "=======", ">>>>>>>"} {
+		if strings.Contains(cardModuleTemplate, marker) {
+			t.Fatalf("cardModuleTemplate contains merge conflict marker %q", marker)
+		}
+	}
+	views := []struct {
+		name string
+		js   string
+	}{
+		{"minimal", validEmittedView},
+		{"with task hooks", `export default function FullCard({ openChat }) {
+    const create = useCreateTask();
+    const move = useMoveTask();
+    return React.createElement(TasksFrame, null, ({ tasks }) => React.createElement(Card, null, tasks.length, create.done, move.done));
+}`},
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not available for JS syntax check")
+	}
+	for _, tc := range views {
+		t.Run(tc.name, func(t *testing.T) {
+			module, diags := buildRecipeModule("kandev-plugin-demo", []byte(tc.js))
+			if len(diags) != 0 {
+				t.Fatalf("buildRecipeModule diagnostics = %+v", diags)
+			}
+			tmp := filepath.Join(t.TempDir(), "plugin.mjs")
+			if err := os.WriteFile(tmp, module, 0o600); err != nil {
+				t.Fatalf("write temp module: %v", err)
+			}
+			out, err := exec.Command(node, "--check", tmp).CombinedOutput()
+			if err != nil {
+				t.Fatalf("node --check failed: %v\n%s\n%s", err, out, module)
+			}
+		})
+	}
 }
 
 func TestRecipeCheckBuildsModuleAndVersions(t *testing.T) {
@@ -280,6 +321,146 @@ func TestRecipeCheckCompilerErrors(t *testing.T) {
 	}
 }
 
+func TestRecipeCheckTopLevelDeclarationsAllowed(t *testing.T) {
+	node, _ := exec.LookPath("node")
+	cases := []struct {
+		name string
+		view string
+	}{
+		{
+			name: "helper functions before component",
+			view: `function dateKey(date) {
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+function previousDay(key) {
+  const [year, month, day] = key.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  date.setDate(date.getDate() - 1);
+  return dateKey(date);
+}
+export default function HabitTracker() {
+  return React.createElement(Card, null, previousDay("2027-01-01"));
+}
+`,
+		},
+		{
+			name: "pure literal consts",
+			view: `const MAX_DAYS = 7;
+const DEFAULT_LABEL = "Reading";
+const NEG = -1;
+const ENABLED = true;
+const DISABLED = false;
+const EMPTY = null;
+const UNSET = undefined;
+export default function HabitTracker() {
+  return React.createElement(Card, null, MAX_DAYS, DEFAULT_LABEL, NEG, ENABLED, DISABLED, EMPTY, UNSET);
+}
+`,
+		},
+		{
+			name: "pure array and object consts",
+			view: `const DAYS = ["Mon", "Tue", "Wed"];
+const LABELS = { done: "Done", pending: "Pending", count: 0 };
+const NESTED = [{ id: 1, tags: ["a", "b"] }];
+export default function HabitTracker() {
+  return React.createElement(Card, null, DAYS.length, LABELS.done, NESTED.length);
+}
+`,
+		},
+		{
+			name: "arrow and function expression consts",
+			view: `const inc = (x) => x + 1;
+const trim = (x) => { return x.trim(); };
+const single = x => x;
+const fmt = function(x) { return x.trim(); };
+export default function HabitTracker() {
+  return React.createElement(Card, null, inc(1), trim(" a "), single(2), fmt(" b "));
+}
+`,
+		},
+		{
+			name: "helper function after component",
+			view: `export default function HabitTracker() {
+  return React.createElement(Card, null, formatCount(3));
+}
+function formatCount(n) {
+  return String(n);
+}
+`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := NewRecipeChecker(viewCompiler(tc.view)).Check(context.Background(), "kandev-plugin-x", "status", statusRecipeStarter)
+			if err != nil {
+				t.Fatalf("Check: %v", err)
+			}
+			if !result.OK || len(result.Diagnostics) != 0 {
+				t.Fatalf("Check = %+v, want OK", result)
+			}
+			if strings.Contains(string(result.Module), "export default") {
+				t.Fatalf("module must strip export default:\n%s", result.Module)
+			}
+			if node != "" {
+				tmp := filepath.Join(t.TempDir(), "plugin.mjs")
+				if err := os.WriteFile(tmp, result.Module, 0o600); err != nil {
+					t.Fatalf("write temp module: %v", err)
+				}
+				if out, err := exec.Command(node, "--check", tmp).CombinedOutput(); err != nil {
+					t.Fatalf("node --check failed: %v\n%s\n%s", err, out, result.Module)
+				}
+			}
+		})
+	}
+}
+
+func TestRecipeCheckTopLevelDeclarationAttacks(t *testing.T) {
+	main := "\nexport default function HabitTracker() { return React.createElement(Card, null, \"ok\"); }\n"
+	cases := []struct {
+		name string
+		view string
+		code string
+	}{
+		{"bare call", `fetch("https://example.com");` + main, "top_level_code"},
+		{"const calls function", `const x = foo();` + main, "top_level_code"},
+		{"const iife arrow", `const x = (() => 1)();` + main, "top_level_code"},
+		{"const iife function", `const x = function() { return 1; }();` + main, "top_level_code"},
+		{"const tagged template", "const x = tag`hi`;" + main, "top_level_code"},
+		{"const template interpolation", "const x = `${evil()}`;" + main, "top_level_code"},
+		{"const new expression", `const x = new Date();` + main, "top_level_code"},
+		{"const object getter", `const x = { get a() { return 1; } };` + main, "top_level_code"},
+		{"const computed key", `const x = { [foo]: 1 };` + main, "top_level_code"},
+		{"const object spread", `const x = { ...other };` + main, "top_level_code"},
+		{"const multiple declarators", `const a = 1, b = evil();` + main, "top_level_code"},
+		{"const missing semicolon before call", "const x = 1\nevil();" + main, "top_level_code"},
+		{"const forbidden identifier", `const x = window;` + main, "forbidden_identifier"},
+		{"helper forbidden identifier", `function helper() { return eval("1"); }` + main, "forbidden_identifier"},
+		{"helper literal color", `function helper() { return "#fff"; }` + main, "literal_color"},
+		{"helper shadows React", `function React() { return null; }` + main, "reserved_name"},
+		{"helper shadows useSaved", `function useSaved() { return null; }` + main, "reserved_name"},
+		{"helper shadows PluginView", `function PluginView() { return null; }` + main, "reserved_name"},
+		{"const shadows Card", `const Card = null;` + main, "reserved_name"},
+		{"let declaration", `let x = 1;` + main, "top_level_code"},
+		{"var declaration", `var x = 1;` + main, "top_level_code"},
+		{"async function helper", `async function helper() {}` + main, "top_level_code"},
+		{"generator function helper", `function* helper() {}` + main, "top_level_code"},
+		{"non-default export", `export const x = 1;` + main, "top_level_code"},
+		{"duplicate default export", `export default function Other() { return null; }` + main, "top_level_code"},
+		{"helpers without default export", `function helper() { return 1; }`, "top_level_code"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := NewRecipeChecker(viewCompiler(tc.view)).Check(context.Background(), "kandev-plugin-x", "status", statusRecipeStarter)
+			if err != nil {
+				t.Fatalf("Check: %v", err)
+			}
+			if result.OK || len(result.Module) != 0 || !hasDiagnosticCode(result.Diagnostics, tc.code) {
+				t.Fatalf("Check = %+v, want %s", result, tc.code)
+			}
+		})
+	}
+}
+
 func TestRecipeCheckStructureRules(t *testing.T) {
 	body := func(inner string) string {
 		return "export default function MyAgent({ openChat }) {\n" + inner + "\n}\n"
@@ -289,7 +470,7 @@ func TestRecipeCheckStructureRules(t *testing.T) {
 		view string
 		code string
 	}{
-		{"top level statement", "const x = 1;\n" + body("return React.createElement(StatusFrame);"), "top_level_code"},
+		{"top level statement", "let x = 1;\n" + body("return React.createElement(StatusFrame);"), "top_level_code"},
 		{"trailing statement", body("return React.createElement(StatusFrame);") + "MyAgent();\n", "top_level_code"},
 		{"missing export", "function MyAgent() { return React.createElement(StatusFrame); }", "top_level_code"},
 		{"arrow default", "export default (props) => React.createElement(StatusFrame);", "top_level_code"},
@@ -992,6 +1173,17 @@ func realRecipeCases(t *testing.T) []realRecipeCase {
   return <Card>Bad</Card>;
 }
 `
+	topLevelHabitView := `type Habit = { id: string; name: string; days: string[] };
+interface HabitState { habits: Habit[]; nextId: number }
+const DEFAULT_HABIT = "Reading";
+function countDays(days: string[]) {
+  return days.length;
+}
+export default function HabitTracker() {
+  const [state] = useSaved<HabitState>("habits.state", { habits: [{ id: "1", name: DEFAULT_HABIT, days: [] }], nextId: 2 });
+  return <Card>{state.habits.map((h) => <p key={h.id}>{h.name}: {countDays(h.days)}</p>)}</Card>;
+}
+`
 	return []realRecipeCase{
 		{"valid", "status", starter, true, "", "", false},
 		{"wrong prop", "status", replaceSourceOnce(t, starter, `<Badge variant="secondary">`, `<Badge variant="loud">`), false, "type", "TS", false},
@@ -1021,6 +1213,7 @@ func realRecipeCases(t *testing.T) []realRecipeCase {
 		{"raw setTimeout rejected", "status", rawSetTimeout, false, "type", "TS", true},
 		{"raw window timer rejected", "status", rawWindowTimer, false, "type", "TS", true},
 		{"nbsp regex attack", "status", "export default function Evil() {\n  const a = \u00A0/'/; const b = \"'\\\"\";\n  return <Card>{String(a)}{b}</Card>;\n}\n", false, "", "", false},
+		{"top-level helpers and types", "status", topLevelHabitView, true, "", "", false},
 	}
 }
 
