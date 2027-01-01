@@ -294,6 +294,7 @@ func TestRecipeCheckStructureRules(t *testing.T) {
 		{"missing export", "function MyAgent() { return React.createElement(StatusFrame); }", "top_level_code"},
 		{"arrow default", "export default (props) => React.createElement(StatusFrame);", "top_level_code"},
 		{"window", body(`return React.createElement(StatusFrame, null, window.location);`), "forbidden_identifier"},
+		{"window with nbsp", body("window\u00A0.x = 1; return React.createElement(StatusFrame);"), "forbidden_identifier"},
 		{"escaped identifier", body(`return React.createElement(StatusFrame, null, \u0077indow.location);`), "forbidden_identifier"},
 		{"eval", body(`eval("1"); return React.createElement(StatusFrame);`), "forbidden_identifier"},
 		{"this", body(`return React.createElement(StatusFrame, null, this);`), "forbidden_identifier"},
@@ -405,6 +406,11 @@ func TestRecipeCheckSlashAttackCases(t *testing.T) {
 		{"template start", body("const s = `${/'/.test(x)}`; window.x='y'; return s;")},
 		{"line comment", body("// hidden\nwindow.x='y'; return null;")},
 		{"block comment", body("/* hidden */ window.x='y'; return null;")},
+		{"nbsp before regex", body("const a = \u00A0/'/; window.x = 1; const b = \"'\\\"\"; return null;")},
+		{"line separator before regex", body("const a = 1\u2028/'/; window.x = 1; const b = \"'\\\"\"; return null;")},
+		{"paragraph separator before regex", body("const a = 1\u2029/'/; window.x = 1; const b = \"'\\\"\"; return null;")},
+		{"ideographic space before regex", body("const a = \u3000/'/; window.x = 1; const b = \"'\\\"\"; return null;")},
+		{"bom before regex", body("const a = \uFEFF/'/; window.x = 1; const b = \"'\\\"\"; return null;")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -921,6 +927,7 @@ func realRecipeCases(t *testing.T) []realRecipeCase {
 		{"p forbidden dangerouslySetInnerHTML", "status", `export default function Bad() { return <p dangerouslySetInnerHTML={{ __html: "" }} />; }`, false, "type", "TS", false},
 		{"untyped empty useSaved list", "status", untypedEmptySavedList, false, "type", "TS2339", true},
 		{"typed empty useSaved list", "status", typedEmptySavedList, true, "", "", false},
+		{"nbsp regex attack", "status", "export default function Evil() {\n  const a = \u00A0/'/; const b = \"'\\\"\";\n  return <Card>{String(a)}{b}</Card>;\n}\n", false, "", "", false},
 	}
 }
 
