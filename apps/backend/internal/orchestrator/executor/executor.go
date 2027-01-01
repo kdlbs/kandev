@@ -527,6 +527,33 @@ func getGitStatusWithDetails(ctx context.Context, manager AgentManagerClient, se
 	return manager.GetGitStatusFresh(ctx, sessionID)
 }
 
+const (
+	baseCommitStatusAttempts   = 3
+	baseCommitStatusRetryDelay = 500 * time.Millisecond
+
+	gitStatusDetailsUnavailableCode = "details_unavailable"
+)
+
+// readBaseCommitStatus reads the enriched status for the launch baseline. A
+// workspace that changes during the read yields complete files without details,
+// so only that result is read again, a bounded number of times.
+func (e *Executor) readBaseCommitStatus(ctx context.Context, sessionID string) (*client.GitStatusResult, error) {
+	for attempt := 1; ; attempt++ {
+		status, err := getGitStatusWithDetails(ctx, e.agentManager, sessionID)
+		if status == nil || status.ErrorCode != gitStatusDetailsUnavailableCode || attempt == baseCommitStatusAttempts {
+			return status, err
+		}
+		e.logger.Debug("git status details unavailable for base commit capture, reading again",
+			zap.String("session_id", sessionID),
+			zap.Int("attempt", attempt))
+		select {
+		case <-ctx.Done():
+			return status, ctx.Err()
+		case <-time.After(baseCommitStatusRetryDelay):
+		}
+	}
+}
+
 // PromptTurnIDSetter is an optional lifecycle capability. Keeping it out of
 // AgentManagerClient lets test and legacy adapters continue to work while the
 // production lifecycle carries durable turn identity with completion events.
@@ -604,8 +631,11 @@ type LaunchAgentRequest struct {
 	InterruptedSubmissionID      string
 	InterruptedStreamID          string
 	InterruptedHarnessGeneration uint64
-	CandidateExecutionID         string
-	OnExecutionAllocated         func(context.Context, string) error
+	// RestartSynthesizedRestore advances the current native generation for a
+	// silent restart whose block never bound a delivery submission or stream.
+	RestartSynthesizedRestore bool
+	CandidateExecutionID      string
+	OnExecutionAllocated      func(context.Context, string) error
 
 	TaskID string
 	// OwnerUserID is the authenticated application owner used for reusable
@@ -624,6 +654,9 @@ type LaunchAgentRequest struct {
 	// WorkspaceReuseRequired selects attach-only preparation of an already-ready
 	// task environment. It must never be inferred from a sibling execution ID.
 	WorkspaceReuseRequired bool
+	// TaskEnvironmentProvisioned reports that the launch provisions the
+	// session's task environment because none is persisted.
+	TaskEnvironmentProvisioned bool
 	// AllowBranchReplacement is granted only by the explicit new-branch recovery
 	// action. It permits lifecycle to replace a confirmed missing worktree branch.
 	AllowBranchReplacement bool
@@ -681,12 +714,16 @@ type LaunchAgentRequest struct {
 	// Durable delivery identity is persisted with the session continuity
 	// record and propagated to agentctl for generation fencing.
 	DeliveryStreamID            string
+	DeliveryJournalSetAsideID   string
 	DeliveryIncarnationID       string
 	DeliveryHarnessGeneration   uint64
 	InitialDeliverySubmissionID string
 	// SuppressBootStatusMessage is set only for silent restart restore so
 	// startup does not create a lifecycle-only transcript turn.
 	SuppressBootStatusMessage bool
+	// StartupRoundAttempt marks a launch whose failure an automatic startup
+	// retry round reports itself.
+	StartupRoundAttempt bool
 	// BeforeAgentStart runs inside the executor before it starts the harness.
 	// It receives the final prompt after handover context is composed.
 	// The callback is never forwarded into the runtime request.
@@ -716,6 +753,10 @@ type LaunchAgentRequest struct {
 	WorkspacePath         string              // Optional host folder for repo-less tasks (overrides scratch fallback)
 	OriginalWorkspacePath string              // First agent-visible path used for native restore policy
 	WorkspaceLayout       string              // Persisted Worktree agent-root layout
+	// NativeWorkspacePath is the recorded agent directory; empty keeps the stored layout.
+	NativeWorkspacePath string
+	// NativeWorkspaceLayout replaces WorkspaceLayout when NativeWorkspacePath is set.
+	NativeWorkspaceLayout string
 
 	// IsPassthrough is the session's mode snapshot (TaskSession.IsPassthrough)
 	// at session-creation time. Forwarded to the lifecycle manager so
@@ -727,6 +768,10 @@ type LaunchAgentRequest struct {
 
 	// Setup script from executor profile (runs in execution environment before agent starts)
 	SetupScript string
+	// EnvironmentSetup carries resolved remote environment setup scripts for
+	// this launch. Server-owned; never accepted from clients or persisted in
+	// session metadata.
+	EnvironmentSetup *lifecycle.EnvironmentSetupLaunch
 
 	// CopyFiles is the per-repository copy_files spec resolved from
 	// Repository.CopyFiles. Used by the worktree path (host-side copy via
@@ -781,11 +826,6 @@ type LaunchAgentRequest struct {
 	Repositories     []RepoSpec
 	WorkspaceFolders []WorkspaceFolderSpec
 	ProjectWorkspace *ProjectWorkspaceAccess
-
-	// RouteOverride carries a provider-routing override resolved by the
-	// office scheduler. nil when routing is disabled or this is a kanban
-	// launch.
-	RouteOverride *RouteOverride
 }
 
 type WorkspaceFolderSpec struct {
@@ -931,21 +971,6 @@ type LaunchOptions struct {
 	// AdditionalSkillSlugs are materialized for this launch in addition to the
 	// durable profile selection.
 	AdditionalSkillSlugs []string
-	// RouteOverride carries a provider-routing override resolved by the
-	// office scheduler. When nil, launch behavior is identical to today.
-	RouteOverride *RouteOverride
-}
-
-// RouteOverride is the orchestrator-side mirror of routing.Candidate
-// fields that need to flow into the lifecycle launch.
-type RouteOverride struct {
-	ExecutionProfileID string
-	ProviderID         string
-	Model              string
-	Tier               string
-	Mode               string
-	Flags              []string
-	Env                map[string]string
 }
 
 // LaunchContext is the orchestrator-side mirror of the Office launch
@@ -969,6 +994,8 @@ type LaunchContext struct {
 	AdditionalSkillSlugs []string
 	// TargetSessionID pins an Office wake to the exact admitted session.
 	TargetSessionID string
+	// ExcludedProviders are provider IDs excluded from this launch's shared routing decision.
+	ExcludedProviders []string
 }
 
 // LaunchAgentResponse contains the result of launching an agent
@@ -1292,6 +1319,10 @@ type Executor struct {
 	// never wired with it — a coordinator-origin task then fails to start.
 	coordinators CoordinatorLookup
 
+	// environmentSetupReader resolves saved/candidate remote environment setup
+	// scripts at launch and authorizes the setup task's MCP capability.
+	environmentSetupReader EnvironmentSetupReader
+
 	gitCredentialIssuer            GitCredentialLeaseIssuer
 	gitCredentialBrokerURL         string
 	githubCredentialPolicyResolver TaskGitCredentialPolicyResolver
@@ -1369,6 +1400,10 @@ type Executor struct {
 	// after the executor's normal lifecycle bookkeeping.
 	onAgentProcessStarted     AgentProcessStartedFunc
 	onAgentProcessStartFailed AgentProcessStartFailedFunc
+
+	agentProcessLifecycleMu        sync.RWMutex
+	agentProcessLifecycleSubs      map[uint64]func(context.Context, AgentProcessLifecycleEvent)
+	nextAgentProcessLifecycleSubID uint64
 
 	// Callback for session launch failures (pre-start). Allows orchestrator
 	// to emit user-friendly guidance for known failure patterns.

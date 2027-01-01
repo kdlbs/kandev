@@ -25,6 +25,7 @@ import {
   hasOnEnterAction,
   workflowPhraseControlClassName,
 } from "./workflow-pipeline-editor-helpers";
+import { agentChoiceLabel, sessionSourceStep } from "./workflow-step-agent-label";
 import { isWorkflowStepValueDirty } from "./workflow-dirty-state";
 import {
   MobileSelectorSurface,
@@ -40,30 +41,11 @@ type WorkflowStepAgentProfileSelectorProps = {
   step: WorkflowStep;
   savedStep?: WorkflowStep;
   steps?: WorkflowStep[];
+  defaultAgentProfileId?: string;
   onUpdate: (updates: Partial<WorkflowStep>) => void;
   onRestoreSource?: () => void;
   readOnly: boolean;
 };
-
-function targetStepFor(step: WorkflowStep, steps: WorkflowStep[]): WorkflowStep | undefined {
-  const target = step.session_target;
-  if (!target || target.kind !== "step") return undefined;
-  return steps.find((candidate) => candidate.id === target.step_id);
-}
-
-function targetLabel(
-  step: WorkflowStep,
-  steps: WorkflowStep[],
-  translate: (key: string, options?: Record<string, unknown>) => string,
-): string {
-  const target = step.session_target;
-  if (!target) return translate("workflows:stepRuleDefaultAgent");
-  if (target.kind === "initial") return translate("workflows:stepRuleInitialConversation");
-  const source = targetStepFor(step, steps);
-  return translate("workflows:stepRuleConversationFromStep", {
-    stepName: source?.name ?? translate("workflows:sessionTargetMissing"),
-  });
-}
 
 function sessionTargetIssueLabel(
   issue: WorkflowSessionTargetIssue,
@@ -74,8 +56,6 @@ function sessionTargetIssueLabel(
       return translate("workflows:sessionTargetSourceMissing");
     case "not-earlier":
       return translate("workflows:sessionTargetSourceMustBeEarlier");
-    case "missing-profile":
-      return translate("workflows:sessionTargetSourceNeedsProfile");
     case "indirect-source":
       return translate("workflows:sessionTargetSourceMustBeDirect");
   }
@@ -243,6 +223,7 @@ type SelectorContentProps = {
   savedStep?: WorkflowStep;
   steps: WorkflowStep[];
   profiles: ReturnType<typeof useHealthyAgentProfiles>;
+  defaultAgentProfileId?: string;
   onUpdate: (updates: Partial<WorkflowStep>) => void;
   onRestoreSource?: () => void;
   readOnly: boolean;
@@ -258,6 +239,7 @@ type SelectorChoicePopupProps = {
   step: WorkflowStep;
   steps: WorkflowStep[];
   profiles: ReturnType<typeof useHealthyAgentProfiles>;
+  defaultAgentProfileId?: string;
   readOnly: boolean;
   profileSelectionDisabled: boolean;
   selectionLabel: string;
@@ -277,6 +259,7 @@ function SelectorChoicePopup({
   step,
   steps,
   profiles,
+  defaultAgentProfileId,
   readOnly,
   profileSelectionDisabled,
   selectionLabel,
@@ -306,6 +289,7 @@ function SelectorChoicePopup({
       step={step}
       steps={steps}
       profiles={profiles}
+      defaultAgentProfileId={defaultAgentProfileId}
       readOnly={readOnly}
       profileSelectionDisabled={profileSelectionDisabled}
       view={view}
@@ -321,6 +305,7 @@ function SelectorChoicePopup({
       step={step}
       steps={steps}
       profiles={profiles}
+      defaultAgentProfileId={defaultAgentProfileId}
       readOnly={readOnly}
       profileSelectionDisabled={profileSelectionDisabled}
       view={view}
@@ -349,6 +334,7 @@ function SelectorContent({
   savedStep,
   steps,
   profiles,
+  defaultAgentProfileId,
   onUpdate,
   onRestoreSource,
   readOnly,
@@ -360,11 +346,8 @@ function SelectorContent({
   triggerRef,
 }: SelectorContentProps) {
   const { t } = useTranslation();
-  const targetStep = targetStepFor(step, steps);
+  const targetStep = sessionSourceStep(step, steps);
   const targetIssue = getWorkflowSessionTargetIssue(step, steps);
-  const selectedProfile = profiles.find(
-    (profile) => profile.id === (targetStep?.agent_profile_id ?? step.agent_profile_id),
-  );
   const hasConditionalSessionConfig = hasOnEnterAction(step, "configure_session");
   const dirty = isWorkflowStepValueDirty(step, savedStep, (item) =>
     JSON.stringify({
@@ -389,23 +372,22 @@ function SelectorContent({
   };
 
   const selectTarget = (target: WorkflowSessionTarget) => {
-    if (readOnly || hasConditionalSessionConfig) return;
+    if (readOnly || hasConditionalSessionConfig || hasOnEnterAction(step, "select_agent_profile"))
+      return;
     onUpdate({ session_target: target, agent_profile_id: "" });
     handleOpenChange(false);
   };
 
-  const selectionLabel = step.session_target
-    ? targetLabel(step, steps, t)
-    : (selectedProfile?.label ?? t("workflows:stepRuleDefaultAgent"));
   return (
     <div className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-2">
       <SelectorChoicePopup
         step={step}
         steps={steps}
         profiles={profiles}
+        defaultAgentProfileId={defaultAgentProfileId}
         readOnly={readOnly}
         profileSelectionDisabled={readOnly || hasConditionalSessionConfig}
-        selectionLabel={selectionLabel}
+        selectionLabel={agentChoiceLabel(step, steps, profiles, t)}
         dirty={dirty}
         isMobile={isMobile}
         open={open}
@@ -443,12 +425,13 @@ export function WorkflowStepAgentProfileSelector({
   step,
   savedStep,
   steps = [],
+  defaultAgentProfileId,
   onUpdate,
   onRestoreSource,
   readOnly,
 }: WorkflowStepAgentProfileSelectorProps) {
   const { isMobile } = useResponsiveBreakpoint();
-  const targetStep = targetStepFor(step, steps);
+  const targetStep = sessionSourceStep(step, steps);
   const profiles = useHealthyAgentProfiles(step.agent_profile_id || targetStep?.agent_profile_id);
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<SelectorView>("profiles");
@@ -473,6 +456,7 @@ export function WorkflowStepAgentProfileSelector({
       savedStep={savedStep}
       steps={steps}
       profiles={profiles}
+      defaultAgentProfileId={defaultAgentProfileId}
       onUpdate={onUpdate}
       onRestoreSource={onRestoreSource}
       readOnly={readOnly}

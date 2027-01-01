@@ -40,7 +40,13 @@ function renderScrollContainer() {
   );
   const scrollContainer = result.container.querySelector<HTMLElement>(".overflow-y-auto");
   if (!scrollContainer) throw new Error("SessionPanelContent scroll container did not render");
+  // jsdom has no layout; a shown panel has a viewport height.
+  setViewportHeight(scrollContainer, 100);
   return { ...result, scrollContainer };
+}
+
+function setViewportHeight(element: HTMLElement, height: number) {
+  Object.defineProperty(element, "clientHeight", { configurable: true, value: height });
 }
 
 beforeEach(() => {
@@ -74,6 +80,23 @@ describe("SessionPanelContent scroll restoration", () => {
     expect(scrollContainer.scrollTop).toBe(184);
   });
 
+  it("cancels a queued offset when the host takes over restoration", () => {
+    const cancel = vi.spyOn(window, "cancelAnimationFrame");
+    const { scrollContainer, rerender } = renderScrollContainer();
+    scrollContainer.scrollTop = 184;
+    act(() => scrollContainer.dispatchEvent(new Event("scroll")));
+    emitResize(0, 0);
+    scrollContainer.scrollTop = 0;
+    emitResize(100, 100);
+    rerender(
+      <SessionPanelContent restoreScroll={false}>
+        <div />
+      </SessionPanelContent>,
+    );
+    expect(cancel).toHaveBeenCalledWith(1);
+    cancel.mockRestore();
+  });
+
   it("does not overwrite a newer app or user scroll before the restore frame", () => {
     const { scrollContainer } = renderScrollContainer();
     scrollContainer.scrollTop = 184;
@@ -89,5 +112,23 @@ describe("SessionPanelContent scroll restoration", () => {
     flushFrame();
 
     expect(scrollContainer.scrollTop).toBe(263);
+  });
+
+  it("keeps the saved offset when a queued scroll event arrives after the panel hides", () => {
+    const { scrollContainer } = renderScrollContainer();
+    scrollContainer.scrollTop = 184;
+    act(() => scrollContainer.dispatchEvent(new Event("scroll")));
+
+    // Scroll events are asynchronous: one can be delivered after display:none
+    // resets the offset and before the ResizeObserver reports the hide.
+    setViewportHeight(scrollContainer, 0);
+    scrollContainer.scrollTop = 0;
+    act(() => scrollContainer.dispatchEvent(new Event("scroll")));
+    emitResize(0, 0);
+    setViewportHeight(scrollContainer, 100);
+    emitResize(100, 100);
+    flushFrame();
+
+    expect(scrollContainer.scrollTop).toBe(184);
   });
 });

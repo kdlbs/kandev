@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
+	"github.com/kandev/kandev/internal/orchestrator/watcher"
 )
 
 var errQueuedDispatchSupersededBySendNow = errors.New("queued dispatch superseded by send now")
@@ -109,6 +110,12 @@ type queuedDispatchReservation struct {
 	requiredExecutionID string
 	phase               atomic.Uint32
 	providerAccepted    atomic.Bool
+	// stoppedByUser records an explicit Stop of this dispatch. A prompt that
+	// Stop kept from the agent is then finished, not returned to the queue.
+	stoppedByUser atomic.Bool
+	// idleDuringDispatch records a provider idle report seen while this
+	// dispatch was unsettled. It is consumed once.
+	idleDuringDispatch atomic.Bool
 	// Recovery and deferred drains remain owned by the generation that took the row.
 	recoveryOwner *reservedPromptCallbackOwner
 	// successorTurn is the replacement turn this dispatch opened. A late
@@ -510,6 +517,53 @@ func (s *Service) markQueuedDispatchDrainPending(sessionID string) {
 	if sessionID != "" {
 		s.queuedDispatchDrainPending.Store(sessionID, struct{}{})
 	}
+}
+
+// noteIdleDuringQueuedDispatch binds a current provider idle report to the
+// dispatch it overlaps, which may be about to requeue its message. If that
+// dispatch settled in the meantime, the drain runs here.
+func (s *Service) noteIdleDuringQueuedDispatch(ctx context.Context, data watcher.AgentEventData) {
+	reservation := s.unsettledQueuedDispatch(data.SessionID)
+	if reservation == nil || !s.isCurrentNativeIdle(ctx, data) {
+		return
+	}
+	reservation.idleDuringDispatch.Store(true)
+	if s.unsettledQueuedDispatch(data.SessionID) != reservation {
+		s.consumeIdleDuringDispatch(data.SessionID, reservation, true)
+		s.drainQueuedDispatchIfPending(ctx, data.SessionID)
+	}
+}
+
+// consumeIdleDuringDispatch turns the reservation's idle report into one pending
+// drain. A replacement dispatch needs a report of its own.
+func (s *Service) consumeIdleDuringDispatch(
+	sessionID string, reservation *queuedDispatchReservation, allowDrain bool,
+) {
+	if reservation == nil || !reservation.idleDuringDispatch.CompareAndSwap(true, false) || !allowDrain {
+		return
+	}
+	if current := s.unsettledQueuedDispatch(sessionID); current != nil && current != reservation {
+		return
+	}
+	s.markQueuedDispatchDrainPending(sessionID)
+}
+
+func (s *Service) unsettledQueuedDispatch(sessionID string) *queuedDispatchReservation {
+	if pending := s.pendingQueuedDispatch(sessionID); pending != nil {
+		return pending
+	}
+	return s.acceptedQueuedDispatchForSession(sessionID)
+}
+
+// isCurrentNativeIdle reports whether data is the live execution's idle report
+// for work the agent started itself.
+func (s *Service) isCurrentNativeIdle(ctx context.Context, data watcher.AgentEventData) bool {
+	if !isNativeIdleBoundary(data) || s.agentManager == nil ||
+		!s.resumeAttemptAllowsExecution(data.SessionID, data.AgentExecutionID, data.AttemptID) {
+		return false
+	}
+	executionID, err := s.agentManager.GetExecutionIDForSession(ctx, data.SessionID)
+	return err == nil && executionID == data.AgentExecutionID
 }
 
 func (s *Service) drainQueuedDispatchIfPending(ctx context.Context, sessionID string) {

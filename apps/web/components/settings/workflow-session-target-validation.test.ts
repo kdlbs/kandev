@@ -19,8 +19,11 @@ function step(id: string, position: number, overrides: Partial<WorkflowStep> = {
 }
 
 describe("workflow session target validation", () => {
-  it("accepts an earlier direct-profile source", () => {
-    const source = step("source", 0, { agent_profile_id: "profile-a" });
+  it.each([
+    ["a fixed profile", { agent_profile_id: "profile-a" }],
+    ["the default agent", {}],
+  ])("accepts an earlier source that uses %s", (_name, overrides) => {
+    const source = step("source", 0, overrides);
     const destination = step("destination", 1, {
       session_target: { kind: "step", step_id: source.id },
     });
@@ -46,14 +49,6 @@ describe("workflow session target validation", () => {
       kind: "not-earlier",
     },
     {
-      name: "source without profile",
-      destination: step("destination", 1, {
-        session_target: { kind: "step", step_id: "source" },
-      }),
-      steps: [step("source", 0)],
-      kind: "missing-profile",
-    },
-    {
       name: "indirect source",
       destination: step("destination", 1, {
         session_target: { kind: "step", step_id: "source" },
@@ -73,7 +68,7 @@ describe("workflow session target validation", () => {
   });
 
   it("detects any invalid target before a workflow save", () => {
-    const source = step("source", 0);
+    const source = step("source", 0, { session_target: { kind: "initial" } });
     const destination = step("destination", 1, {
       session_target: { kind: "step", step_id: source.id },
     });

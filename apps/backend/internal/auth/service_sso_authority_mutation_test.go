@@ -14,7 +14,7 @@ import (
 )
 
 func TestActiveSSOMappedAdminCannotMutateLocalRecoveryAuthorities(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	target := insertSSOAuthorityUser(t, f, "recovery-target", "recovery@x.dev", usermodels.RoleAdmin, "bound-org", true, "recovery-pass")
@@ -82,7 +82,7 @@ func TestActiveSSODemotionRequiresIndependentLocalPasswordAdmin(t *testing.T) {
 		{name: "independent local administrator", password: "candidate-pass"},
 	} {
 		t.Run(candidate.name, func(t *testing.T) {
-			f := newServiceFixture(t, true)
+			f := newPreparedSSOFixture(t)
 			ctx := context.Background()
 			setupEnabled(t, f)
 			insertSSOAuthorityUser(t, f, "candidate-admin", "candidate@x.dev", usermodels.RoleAdmin, "", false, candidate.password)
@@ -117,7 +117,7 @@ func TestActiveSSODemotionRequiresIndependentLocalPasswordAdmin(t *testing.T) {
 }
 
 func TestActiveSSORemovalProtectsTheLastIndependentOperator(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	f.svc.cfg.Features.MultiTenancy = true
@@ -138,7 +138,7 @@ func TestActiveSSORemovalProtectsTheLastIndependentOperator(t *testing.T) {
 
 func TestConcurrentActiveSSORemovalsKeepLocalAuthorities(t *testing.T) {
 	t.Run("local password administrators", func(t *testing.T) {
-		f := newServiceFixture(t, true)
+		f := newPreparedSSOFixture(t)
 		setupEnabled(t, f)
 		second := insertSSOAuthorityUser(t, f, "second-admin", "second-admin@x.dev", usermodels.RoleAdmin, "", false, "second-admin-pass")
 		activateSSOAuthorityMode(t, f)
@@ -147,7 +147,7 @@ func TestConcurrentActiveSSORemovalsKeepLocalAuthorities(t *testing.T) {
 		}, usermodels.RoleMember, "")
 	})
 	t.Run("home tenant operators", func(t *testing.T) {
-		f := newServiceFixture(t, true)
+		f := newPreparedSSOFixture(t)
 		ctx := context.Background()
 		setupEnabled(t, f)
 		f.svc.cfg.Features.MultiTenancy = true

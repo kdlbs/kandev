@@ -2,6 +2,8 @@
 
 import { memo, useMemo } from "react";
 import { PluginSlot } from "@/components/plugins/plugin-slot";
+import { usePluginActionRows } from "@/components/plugins/plugin-action-surface";
+import { cn } from "@/lib/utils";
 import type { MainTopBarSlotProps } from "@/lib/plugins/types";
 import type { TaskListingPage } from "@/lib/task-listing/view-navigation";
 
@@ -54,6 +56,8 @@ export function MainTopBarPluginActions(props: {
     excludePluginIds,
   } = props;
 
+  const rows = usePluginActionRows();
+
   const slotProps = useMemo<MainTopBarSlotProps>(
     () => ({
       workspaceId: workspaceId ?? null,
@@ -80,7 +84,10 @@ export function MainTopBarPluginActions(props: {
 
   return (
     <div
-      className="flex min-w-0 max-w-full flex-wrap items-center gap-2 [&>*]:min-w-0 [&>*]:max-w-full [&_[data-slot=button]]:!min-h-11 [&_[data-slot=button]]:!min-w-11 [&_[data-slot=button]]:!max-w-full [&_[data-slot=button]]:!whitespace-normal [&_[data-slot=button]_svg]:!size-4"
+      className={cn(
+        "flex min-w-0 max-w-full flex-wrap items-center gap-2 [&>*]:min-w-0 [&>*]:max-w-full [&_[data-slot=button]]:!min-h-11 [&_[data-slot=button]]:!min-w-11 [&_[data-slot=button]]:!max-w-full [&_[data-slot=button]]:!whitespace-normal [&_[data-slot=button]_svg]:!size-4",
+        rows && "flex-col flex-nowrap items-stretch",
+      )}
       data-testid="mobile-main-top-bar-plugin-actions"
     >
       {content}

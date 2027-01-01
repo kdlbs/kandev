@@ -586,7 +586,9 @@ test-scripts:
 	@python3 .github/scripts/lint-action-pinning_test.py
 	@python3 .github/scripts/web-toolchain-evidence_test.py
 	@python3 .github/scripts/upgrade-regression-workflow-contract_test.py
-	@node --test scripts/web-native-toolchain.test.mjs
+	@python3 .github/scripts/postgres-selection-check_test.py
+	@python3 .github/scripts/ci-mobile-selection_test.py
+	@node --test scripts/web-native-toolchain.test.mjs scripts/backend-lint-workflow.test.mjs
 	@python3 .github/scripts/notify-release-contributors_test.py
 	@python3 .github/scripts/notify-release-contributors-workflow-contract_test.py
 	@python3 .github/scripts/discord-release-content_test.py
@@ -597,11 +599,12 @@ test-scripts:
 	@bash scripts/pr-state.test.sh
 	@bash scripts/pr-await.test.sh
 	@bash scripts/run-quiet.test.sh
+	@bash scripts/test-go-darwin.test.sh
 	@bash scripts/dev-prod-db-path.test.sh
 	@bash scripts/desktop-dev-env.test.sh
 	@bash scripts/opencode-code-review.test.sh
 	@python3 scripts/opencode-code-review.test.py
-	@python3 scripts/lint-harness-files.test.py
+	@python3 .github/scripts/lint-harness-files.test.py
 	@python3 scripts/lint-spec-files.test.py
 	@python3 scripts/lint-architecture.test.py
 	@python3 scripts/playwright-blob-audit.test.py
@@ -618,7 +621,7 @@ test-scripts:
 .PHONY: test-e2e
 test-e2e: build-backend build-backend-linux-helpers build-web-e2e build-e2e-plugin-package build-e2e-delivery-fixture build-e2e-send-now-fixture build-e2e-sso-fixture
 	@printf "$(CYAN)Running E2E tests (headless, resource-bounded, managed runner)...$(RESET)\n"
-	@cd $(WEB_DIR) && status=0; for project in routing auth chromium mobile-chrome containers; do \
+	@cd $(WEB_DIR) && status=0; for project in dynamic-routing dynamic-routing-mobile auth chromium mobile-chrome containers; do \
 		printf "$(CYAN)-- project: $$project --$(RESET)\n"; \
 		e2e/scripts/run-e2e.sh --host --no-build --no-strict --shards 1 --project "$$project" -- --output="e2e/test-results-$$project" || status=1; \
 	done; exit $$status

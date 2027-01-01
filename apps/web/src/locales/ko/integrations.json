@@ -117,7 +117,6 @@
   "otherCount_one": "{{count}}개 기타",
   "otherCount_other": "{{count}}개 기타",
   "overall": "전체",
-  "passRate": "통과율",
   "passed": "통과",
   "passedCount_one": "{{count}}개 통과",
   "passedCount_other": "{{count}}개 통과",
@@ -196,5 +195,15 @@
   "changeRequestCreationFailed": "변경 요청 생성 실패",
   "resultCount_one": "결과 <count>{{count}}</count>",
   "resultCount_other": "결과 <count>{{count}}</count>",
-  "loadingResults": "결과 불러오는 중..."
+  "loadingResults": "결과 불러오는 중...",
+  "copyLink": "링크 복사",
+  "linkCopied": "링크가 복사됨",
+  "unlinkFromTask": "작업에서 연결 해제",
+  "addToChat": "채팅에 추가",
+  "checksFailed": "검사 실패",
+  "checksRunning": "검사 실행 중",
+  "checksPassed": "검사 통과",
+  "openExternally": "브라우저에서 열기",
+  "pullRequestActions": "풀 리퀘스트 작업",
+  "pullRequests": "풀 리퀘스트"
 }

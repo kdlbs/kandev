@@ -26,9 +26,16 @@ describe("feature flag repository contract", () => {
   it("omits the retired LSP browser continuity toggle", () => {
     expect(defaultFeatureFlags).not.toHaveProperty("lspBrowserContinuity");
   });
+  it("omits the retired environment setup toggle", () => {
+    expect(defaultFeatureFlags).not.toHaveProperty("environmentSetup");
+  });
 
-  it("keeps dynamic agent routing disabled by default", () => {
-    expect(defaultFeatureFlags.dynamicAgentRouting).toBe(false);
+  it("keeps dynamic agent routing enabled by default with an off switch", () => {
+    expect(defaultFeatureFlags.dynamicAgentRouting).toBe(true);
+  });
+
+  it("keeps usage history enabled by default with an off switch", () => {
+    expect(defaultFeatureFlags.usageHistory).toBe(true);
   });
 
   it("omits the retired dynamic circuit backoff toggle", () => {
@@ -39,8 +46,14 @@ describe("feature flag repository contract", () => {
     expect(defaultFeatureFlags.canvases).toBe(false);
   });
 
-  it("keeps Integrated control opt-in in the frontend", () => {
-    expect(defaultFeatureFlags.integratedControl).toBe(false);
+  it("omits the retired Integrated control switch from frontend defaults", () => {
+    expect(defaultFeatureFlags).not.toHaveProperty("integratedControl");
+  });
+
+  it("omits retired provider keyword and Claude experiment switches", () => {
+    expect(defaultFeatureFlags).not.toHaveProperty("providerKeywordContext");
+    expect(defaultFeatureFlags).not.toHaveProperty("claudeBackgroundPromptHandoff");
+    expect(defaultFeatureFlags).not.toHaveProperty("claudeMidTurnSteering");
   });
 
   it("omits the graduated background work flag", () => {

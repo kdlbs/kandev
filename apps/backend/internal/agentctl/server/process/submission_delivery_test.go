@@ -168,3 +168,33 @@ func TestSubmissionKnownFailureSettlesWithoutReconciliation(t *testing.T) {
 		t.Fatal("known failure left an unresolved submission")
 	}
 }
+
+// The harness can report a failed prompt as a terminal event and still return
+// nil. The retained terminal event decides the outcome.
+func TestSubmissionTerminalFailureSurvivesSuccessfulDispatch(t *testing.T) {
+	deliveryJournal, err := journal.Open(journal.Config{Path: filepath.Join(t.TempDir(), "delivery.bbolt")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = deliveryJournal.Close() })
+	ctx := context.Background()
+	delivery := &SubmissionDelivery{Journal: deliveryJournal}
+	submission, err := delivery.Admit(ctx, journal.Submission{
+		ID: "submission", SessionID: "session", IncarnationID: "incarnation",
+		HarnessGeneration: 1, Hash: "hash", Payload: []byte("prompt"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	settled, err := delivery.Dispatch(ctx, submission.ID, func(ctx context.Context) error {
+		_, appendErr := deliveryJournal.Append(ctx, journal.Event{
+			SessionID: "session", IncarnationID: "incarnation", HarnessGeneration: 1,
+			StreamID: "stream", SubmissionID: submission.ID,
+			Type: "error", Terminal: true, Payload: []byte("capacity"),
+		})
+		return appendErr
+	})
+	if err != nil || settled.State != journal.SubmissionFailed {
+		t.Fatalf("settled submission = %+v, err=%v", settled, err)
+	}
+}

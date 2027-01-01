@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { readDialogRenderingMetrics } from "../../helpers/dialog-webkit-metrics";
+import { clearQuickTerminalDescriptors } from "../terminal/quick-terminal-recovery-helpers";
 import { openQuickChatSetup } from "./quick-chat-helpers";
 
 const QUICK_CHAT_WIDTH_STORAGE_KEY = "kandev.quickChat.dialogWidth";
@@ -35,6 +36,14 @@ async function prepareDesktopPage(testPage: Page) {
 }
 
 test.describe("Quick Chat WebKit rendering", () => {
+  test.beforeEach(async ({ apiClient, seedData }) => {
+    await clearQuickTerminalDescriptors(apiClient, seedData.workspaceId);
+  });
+
+  test.afterEach(async ({ apiClient, seedData }) => {
+    await clearQuickTerminalDescriptors(apiClient, seedData.workspaceId);
+  });
+
   test("keeps Chromium motion and panel geometry", async ({ testPage, apiClient }) => {
     await apiClient.saveUserSettings({ sidebar_fast_actions_enabled: true });
     await prepareDesktopPage(testPage);
@@ -87,10 +96,18 @@ test.describe("Quick Chat WebKit rendering", () => {
     expect(initialMetrics.height).toBeCloseTo(viewport!.height * 0.85, 1);
 
     await dialog.getByTestId("quick-chat-add-menu-trigger").click();
+    const addMenu = testPage.getByTestId("quick-chat-add-menu-content");
+    await expect(addMenu).toBeVisible();
     await testPage.getByTestId("quick-chat-new-terminal").click();
+    await expect(addMenu).toHaveCount(0);
     await expect(dialog.getByTestId("quick-terminal-terminal")).toBeVisible({
       timeout: 15_000,
     });
+    // A modal dropdown temporarily disables pointer events on the rest of the
+    // document. Wait for that lock to clear before hit-testing the dialog.
+    await expect
+      .poll(() => dialog.evaluate((element) => getComputedStyle(element).pointerEvents))
+      .not.toBe("none");
     const terminalMetrics = await assertWebkitPanel();
     expect(terminalMetrics.width).toBe(initialMetrics.width);
     expect(terminalMetrics.height).toBe(initialMetrics.height);

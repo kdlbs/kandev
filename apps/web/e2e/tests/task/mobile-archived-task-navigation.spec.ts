@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import {
   captureGatewayRequests,
@@ -43,7 +44,7 @@ test("phone navigates from an active task to and between archived conversations 
   });
 
   const openArchivedPicker = async () => {
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     return testPage.getByRole("dialog", { name: "Tasks" });
   };
   let sheet = await openArchivedPicker();

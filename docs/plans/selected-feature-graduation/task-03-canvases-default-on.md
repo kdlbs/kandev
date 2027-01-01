@@ -1,9 +1,9 @@
 ---
-id: selected-feature-graduation-03
+id: 03-canvases-default-on
 title: Promote canvases
 status: done
 wave: 3
-depends_on: ["07-authoring-bundle-and-scaffold"]
+depends_on: ["../plugin-backed-canvases-ux-follow-up/task-07-authoring-bundle-and-scaffold.md"]
 plan: plan.md
 requirements:
   - REQ-CANVASES-DEFAULT-AVAILABILITY-001

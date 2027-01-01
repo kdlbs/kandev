@@ -1,14 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
+} from "react";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@kandev/ui/dialog";
 import { Button } from "@kandev/ui/button";
 import { useTranslation } from "react-i18next";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useClarificationEscapeGuard } from "@/hooks/use-clarification-escape-guard";
-import { swipeDirection } from "@/lib/question-review/viewport";
 import { cn } from "@/lib/utils";
+import {
+  ImageGalleryCounter,
+  ImageGalleryHandles,
+  imageGalleryStepForKey,
+  isGalleryCanvasTarget,
+  useImageGallerySwipe,
+} from "./image-gallery-controls";
 import {
   useGalleryRegistration,
   useQuestionImageGallery,
@@ -52,7 +64,6 @@ export function QuestionImageViewer({ src, alt, imageId, onInspectionChange }: P
     onInspectionChange?.(true);
     return () => onInspectionChange?.(false);
   }, [open, onInspectionChange]);
-  const gallery = position.items.length > 1 && position.index >= 0;
   const go = (direction: 1 | -1) => {
     const next = position.items[position.index + direction];
     if (!next) return;
@@ -85,57 +96,122 @@ export function QuestionImageViewer({ src, alt, imageId, onInspectionChange }: P
           <span className="text-xs text-muted-foreground">{t("task:questionImageInspect")}</span>
         </button>
       </DialogTrigger>
-      <DialogContent
-        showCloseButton={false}
-        enterConfirms={false}
-        aria-describedby={undefined}
-        onEscapeKeyDown={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          event.stopPropagation();
-          const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key] as 1 | -1 | undefined;
-          // At Actual size, arrows on the focused image scroll it instead.
-          const scrolling =
-            actualSize && event.target instanceof HTMLElement && event.target.dataset.canvas;
-          if (step && !scrolling) {
-            event.preventDefault();
-            go(step);
-          }
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          (position.items[position.index]?.trigger.current ?? triggerRef.current)?.focus();
-        }}
-        overlayClassName="data-open:animate-none data-closed:animate-none"
-        className={cn(
-          "flex flex-col gap-3 overflow-hidden data-open:animate-none data-closed:animate-none",
-          isMobile
-            ? "h-dvh w-screen max-w-none rounded-none border-0 sm:max-w-none pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
-            : "h-[min(85dvh,900px)] w-[min(92vw,1200px)] max-w-none sm:max-w-none",
-        )}
-      >
-        <div className="flex shrink-0 items-start justify-between gap-3">
-          <DialogTitle className="min-w-0 break-words text-sm">{position.current.alt}</DialogTitle>
-          <DialogClose asChild>
-            <Button type="button" variant="outline" className={controlSize}>
-              {t("common:close")}
-            </Button>
-          </DialogClose>
-        </div>
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <ImageCanvas
-            src={position.current.url}
-            alt={position.current.alt}
-            actualSize={actualSize}
-            onSwipe={actualSize ? undefined : go}
-          />
-          {gallery && <GalleryHandles items={position.items} index={position.index} onStep={go} />}
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <SizeButtons actualSize={actualSize} onChange={setActualSize} />
-          {gallery && <GalleryCounter items={position.items} index={position.index} />}
-        </div>
-      </DialogContent>
+      <QuestionImageViewerDialog
+        triggerRef={triggerRef}
+        position={position}
+        isMobile={isMobile}
+        actualSize={actualSize}
+        setActualSize={setActualSize}
+        onStep={go}
+      />
     </Dialog>
+  );
+}
+
+function handleViewerKeyDown(
+  event: ReactKeyboardEvent<HTMLDivElement>,
+  actualSize: boolean,
+  onStep: (direction: 1 | -1) => void,
+) {
+  event.stopPropagation();
+  const actualSizeCanvas = actualSize && isGalleryCanvasTarget(event.target);
+  const step = imageGalleryStepForKey(event, actualSizeCanvas);
+  if (!step) return;
+  event.preventDefault();
+  onStep(step);
+}
+
+function QuestionImageViewerDialog({
+  triggerRef,
+  position,
+  isMobile,
+  actualSize,
+  setActualSize,
+  onStep,
+}: {
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  position: ReturnType<typeof useGalleryPosition>;
+  isMobile: boolean;
+  actualSize: boolean;
+  setActualSize: (value: boolean) => void;
+  onStep: (direction: 1 | -1) => void;
+}) {
+  const { t } = useTranslation();
+  const gallery = position.items.length > 1 && position.index >= 0;
+  return (
+    <DialogContent
+      showCloseButton={false}
+      enterConfirms={false}
+      aria-describedby={undefined}
+      onEscapeKeyDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => handleViewerKeyDown(event, actualSize, onStep)}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        (position.items[position.index]?.trigger.current ?? triggerRef.current)?.focus();
+      }}
+      overlayClassName="data-open:animate-none data-closed:animate-none"
+      className={cn(
+        "flex flex-col gap-3 overflow-hidden data-open:animate-none data-closed:animate-none",
+        isMobile
+          ? "h-dvh w-screen max-w-none rounded-none border-0 sm:max-w-none pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
+          : "h-[min(85dvh,900px)] w-[min(92vw,1200px)] max-w-none sm:max-w-none",
+      )}
+    >
+      <div
+        className="flex shrink-0 items-center justify-between gap-2"
+        data-testid={isMobile ? "mobile-image-toolbar" : undefined}
+      >
+        <DialogTitle className={cn("min-w-0 break-words text-sm", isMobile && "sr-only")}>
+          {position.current.alt}
+        </DialogTitle>
+        {isMobile && <SizeButtons actualSize={actualSize} onChange={setActualSize} />}
+        <DialogClose asChild>
+          <Button
+            type="button"
+            variant="outline"
+            className={cn(controlSize, "shrink-0")}
+            aria-label={t("common:close")}
+          >
+            {t("common:close")}
+          </Button>
+        </DialogClose>
+      </div>
+      <div className="group/gallery relative flex min-h-0 flex-1 flex-col">
+        <ImageCanvas
+          src={position.current.url}
+          alt={position.current.alt}
+          actualSize={actualSize}
+          onSwipe={actualSize ? undefined : onStep}
+        />
+        {gallery && (
+          <ImageGalleryHandles
+            index={position.index}
+            total={position.items.length}
+            onStep={onStep}
+          />
+        )}
+      </div>
+      <div
+        className="flex shrink-0 items-center gap-2"
+        data-testid={isMobile ? "mobile-image-caption" : "desktop-image-size-controls"}
+      >
+        {isMobile ? (
+          <span className="min-w-0 truncate text-xs text-muted-foreground" aria-hidden>
+            {position.current.alt}
+          </span>
+        ) : (
+          <SizeButtons actualSize={actualSize} onChange={setActualSize} />
+        )}
+        {gallery && (
+          <ImageGalleryCounter
+            index={position.index}
+            total={position.items.length}
+            name={position.items[position.index]?.name}
+            hasLabel={position.items[position.index]?.hasLabel}
+          />
+        )}
+      </div>
+    </DialogContent>
   );
 }
 
@@ -171,67 +247,6 @@ function SizeButtons({
   );
 }
 
-const handleClass =
-  "absolute top-1/2 z-10 flex h-16 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-background/70 text-foreground shadow-sm backdrop-blur-sm transition-opacity opacity-70 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-0 max-md:h-12 max-md:w-12";
-
-/** Large Previous and Next handles over the image edges. */
-function GalleryHandles({
-  items,
-  index,
-  onStep,
-}: {
-  items: readonly GalleryItem[];
-  index: number;
-  onStep: (direction: 1 | -1) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <button
-        type="button"
-        className={cn(handleClass, "left-2")}
-        disabled={index === 0}
-        aria-label={t("task:questionImagePrevious")}
-        data-testid="question-image-previous"
-        onClick={() => onStep(-1)}
-      >
-        <IconChevronLeft className="h-6 w-6" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        className={cn(handleClass, "right-2")}
-        disabled={index === items.length - 1}
-        aria-label={t("task:questionImageNext")}
-        data-testid="question-image-next"
-        onClick={() => onStep(1)}
-      >
-        <IconChevronRight className="h-6 w-6" aria-hidden="true" />
-      </button>
-    </>
-  );
-}
-
-function GalleryCounter({ items, index }: { items: readonly GalleryItem[]; index: number }) {
-  const { t } = useTranslation();
-  const item = items[index];
-  const counter = item.hasLabel
-    ? t("task:questionImageCounterNamed", {
-        name: item.name,
-        index: index + 1,
-        total: items.length,
-      })
-    : t("task:questionImageCounter", { index: index + 1, total: items.length });
-  return (
-    <span
-      className="ml-auto text-xs tabular-nums"
-      aria-live="polite"
-      data-testid="question-image-counter"
-    >
-      {counter}
-    </span>
-  );
-}
-
 function ImageCanvas({
   src,
   alt,
@@ -244,7 +259,7 @@ function ImageCanvas({
   onSwipe?: (direction: 1 | -1) => void;
 }) {
   const { t } = useTranslation();
-  const start = useRef<{ id: number; x: number; y: number } | null>(null);
+  const { onPointerDown, onPointerUp } = useImageGallerySwipe(onSwipe);
   return (
     <div
       className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-md bg-muted/40"
@@ -253,18 +268,8 @@ function ImageCanvas({
       data-canvas="true"
       aria-label={t("task:questionImageCanvas")}
       data-testid="question-image-canvas"
-      onPointerDown={(event) => {
-        start.current = onSwipe
-          ? { id: event.pointerId, x: event.clientX, y: event.clientY }
-          : null;
-      }}
-      onPointerUp={(event) => {
-        const origin = start.current;
-        start.current = null;
-        if (!origin || origin.id !== event.pointerId || !onSwipe) return;
-        const direction = swipeDirection(event.clientX - origin.x, event.clientY - origin.y);
-        if (direction !== 0) onSwipe(direction);
-      }}
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
     >
       <div
         className={cn(

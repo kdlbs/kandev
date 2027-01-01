@@ -12,12 +12,24 @@ import (
 	"go.uber.org/zap"
 
 	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
+	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
+	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/office/models"
 	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
 	officeservice "github.com/kandev/kandev/internal/office/service"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
+
+type tasklessRouteResolver interface {
+	MarkRouteActive(context.Context, string, int64) error
+	NativeRouteOwnersEnabled() bool
+	ResolveScheduledExecution(context.Context, string, string) (runtimeapi.ProfileExecution, error)
+	ResolveExecutionAfterFailureForRoute(
+		context.Context, string, string, string, *routingerr.Error,
+	) (runtimeapi.ProfileExecution, error)
+}
 
 // officeRunSessionLauncher is the backend composition seam for taskless
 // Office runs. It reserves the Office-owned attempt first, then delegates
@@ -26,11 +38,12 @@ type officeRunSessionLauncher struct {
 	repo     *officesqlite.Repository
 	runtime  runtimeapi.Runtime
 	recovery runtimeapi.RunOwnerRecovery
-	resolver *runtimeapi.ProfileExecutionResolver
+	resolver tasklessRouteResolver
 	logger   *logger.Logger
 }
 
 var _ officeservice.RunSessionLauncher = (*officeRunSessionLauncher)(nil)
+var _ officeservice.RunSessionFailureRouter = (*officeRunSessionLauncher)(nil)
 var _ runtimeapi.OwnerAdmission = (*officeRunSessionLauncher)(nil)
 
 func newOfficeRunSessionLauncher(
@@ -47,13 +60,12 @@ func newOfficeRunSessionLauncher(
 	}
 }
 
-//nolint:cyclop,funlen // The launch sequence keeps reservation, identity binding, admission, and cleanup together.
+//nolint:cyclop,funlen // The launch sequence keeps reservation, identity binding, admission, cleanup, and fallback together.
 func (l *officeRunSessionLauncher) StartRunSession(
 	ctx context.Context,
 	run *runsmodels.Run,
 	agent *models.AgentInstance,
 	launch officeservice.LaunchContext,
-	route *officeservice.RouteOverride,
 ) (officeservice.RunSessionLaunch, error) {
 	if run == nil || agent == nil {
 		return officeservice.RunSessionLaunch{}, errors.New("run-session launch requires run and agent")
@@ -71,65 +83,155 @@ func (l *officeRunSessionLauncher) StartRunSession(
 			attempt = existing.Attempt + 1
 		}
 	}
-	now := time.Now().UTC()
-	session := &models.RunSession{
-		ID:             uuid.NewString(),
-		WorkspaceID:    agent.WorkspaceID,
-		AgentProfileID: agent.ID,
-		RunID:          run.ID,
-		Attempt:        attempt,
-		State:          models.RunSessionStatePreparing,
-		CreatedAt:      now,
-		Version:        1,
+	ownerSessionID := ""
+	if len(sessions) > 0 {
+		ownerSessionID = sessions[0].ID
 	}
-	reserved, err := l.repo.ReserveRunSession(ctx, session)
-	if err != nil {
-		return officeservice.RunSessionLaunch{}, err
-	}
-	if !reserved {
-		return officeservice.RunSessionLaunch{}, fmt.Errorf("run %q attempt %d was not admitted", run.ID, attempt)
-	}
-	if agent.ExecutionAgentProfileID != "" {
-		// A bound dynamic profile owns candidate selection. Workspace routing
-		// must not replace that selection for this Office identity.
-		route = nil
-	}
-
-	executionProfileID := launch.ProfileID
-	adapterOverride := ""
-	modelOverride := ""
-	if route != nil && route.ExecutionProfileID != "" {
-		executionProfileID = route.ExecutionProfileID
-	} else if route == nil && agent.ExecutionAgentProfileID != "" {
-		// A taskless run with workspace routing disabled reaches here with no
-		// concrete route. The Office identity is bound to a dynamic execution
-		// profile, so resolve a concrete candidate through the shared resolver
-		// instead of launching the virtual family directly (which the lifecycle
-		// rejects with ErrVirtualProfile). The Office ID stays the request's
-		// AgentProfileID.
-		resolved, err := l.resolveTasklessDynamicExecution(ctx, agent, session.ID)
+	var pending *runtimeapi.ProfileExecution
+	triedProfiles := make(map[string]struct{})
+	for {
+		now := time.Now().UTC()
+		session := &models.RunSession{
+			ID:             uuid.NewString(),
+			WorkspaceID:    agent.WorkspaceID,
+			AgentProfileID: agent.ID,
+			RunID:          run.ID,
+			Attempt:        attempt,
+			State:          models.RunSessionStatePreparing,
+			CreatedAt:      now,
+			Version:        1,
+		}
+		reserved, err := l.repo.ReserveRunSession(ctx, session)
 		if err != nil {
-			_, _ = l.repo.FinishRunSession(context.WithoutCancel(ctx), session.ID, models.RunSessionStateFailed, err.Error())
-			return officeservice.RunSessionLaunch{}, fmt.Errorf("resolve taskless execution profile: %w", err)
+			return officeservice.RunSessionLaunch{}, err
 		}
-		executionProfileID = resolved.ExecutionProfileID
-		if resolved.Profile != nil {
-			adapterOverride = resolved.Profile.AgentID
-			modelOverride = resolved.Profile.Model
+		if !reserved {
+			return officeservice.RunSessionLaunch{}, fmt.Errorf("run %q attempt %d was not admitted", run.ID, attempt)
 		}
+		if ownerSessionID == "" {
+			ownerSessionID = session.ID
+		}
+		executionProfileID := launch.ProfileID
+		adapterOverride := ""
+		modelOverride := ""
+		routeID := ""
+		routeProviderID := ""
+		generation := int64(0)
+		if agent.ExecutionAgentProfileID != "" {
+			// An Office identity bound to a concrete or dynamic execution profile
+			// resolves through the shared resolver. The Office ID stays the run
+			// session's logical identity while the resolved concrete profile owns
+			// the process.
+			resolved, resolveErr := l.resolveTasklessExecution(ctx, agent, ownerSessionID, pending)
+			if resolveErr != nil {
+				_, _ = l.repo.FinishRunSession(context.WithoutCancel(ctx), session.ID, models.RunSessionStateFailed, resolveErr.Error())
+				return officeservice.RunSessionLaunch{}, fmt.Errorf("resolve taskless execution profile: %w", resolveErr)
+			}
+			routeID = resolved.RouteSessionID
+			routeProviderID = resolved.AgentName
+			generation = resolved.Generation
+			executionProfileID = resolved.ExecutionProfileID
+			if resolved.Profile != nil {
+				adapterOverride = resolved.Profile.AgentID
+				modelOverride = resolved.Profile.Model
+			}
+		}
+		if executionProfileID != "" {
+			triedProfiles[executionProfileID] = struct{}{}
+		}
+		result, launchErr := l.startReservedRunSession(
+			ctx, run, agent, session, launch, executionProfileID,
+			adapterOverride, modelOverride,
+		)
+		if launchErr == nil {
+			if routeID != "" && generation > 0 && l.resolver != nil {
+				if markErr := l.resolver.MarkRouteActive(ctx, routeID, generation); markErr != nil {
+					l.logger.Warn("failed to mark taskless Office route active",
+						zap.String("run_id", run.ID), zap.String("route_id", routeID),
+						zap.Int64("generation", generation), zap.Error(markErr))
+				}
+			}
+			l.logger.Info("started taskless Office run",
+				zap.String("run_id", run.ID), zap.String("run_session_id", session.ID),
+				zap.String("execution_id", result.ExecutionID), zap.Int("attempt", attempt))
+			return result, nil
+		}
+		if next, ok := l.nextTasklessLaunchCandidate(
+			ctx, run, agent, routeID, routeProviderID, executionProfileID, generation, launchErr, triedProfiles,
+		); ok {
+			pending = &next
+			attempt++
+			continue
+		}
+		return result, launchErr
 	}
+}
+
+func (l *officeRunSessionLauncher) resolveTasklessExecution(
+	ctx context.Context,
+	agent *models.AgentInstance,
+	ownerSessionID string,
+	pending *runtimeapi.ProfileExecution,
+) (runtimeapi.ProfileExecution, error) {
+	if pending != nil {
+		return *pending, nil
+	}
+	return l.resolveTasklessDynamicExecution(ctx, agent, ownerSessionID)
+}
+
+func (l *officeRunSessionLauncher) nextTasklessLaunchCandidate(
+	ctx context.Context,
+	run *runsmodels.Run,
+	agent *models.AgentInstance,
+	routeID, routeProviderID, executionProfileID string,
+	generation int64,
+	launchErr error,
+	triedProfiles map[string]struct{},
+) (runtimeapi.ProfileExecution, bool) {
+	if routeID == "" || generation <= 0 || l.resolver == nil ||
+		errors.Is(launchErr, officeservice.ErrRunSessionSettlementUnconfirmed) {
+		return runtimeapi.ProfileExecution{}, false
+	}
+	if routeProviderID == "" {
+		routeProviderID = executionProfileID
+	}
+	classified := classifyTasklessLaunchError(routeProviderID, launchErr)
+	if classified == nil || !classified.FallbackAllowed {
+		return runtimeapi.ProfileExecution{}, false
+	}
+	next, err := l.resolver.ResolveExecutionAfterFailureForRoute(
+		ctx, routeID, agent.ID, executionProfileID, classified,
+	)
+	if err != nil || next.ExecutionProfileID == "" || next.Generation <= 0 {
+		return runtimeapi.ProfileExecution{}, false
+	}
+	if _, tried := triedProfiles[next.ExecutionProfileID]; tried {
+		return runtimeapi.ProfileExecution{}, false
+	}
+	l.logger.Info("taskless Office launch falling back to next candidate",
+		zap.String("run_id", run.ID), zap.String("route_id", routeID),
+		zap.String("failed_profile_id", executionProfileID),
+		zap.String("next_profile_id", next.ExecutionProfileID),
+		zap.Int64("generation", next.Generation))
+	return next, true
+}
+
+//nolint:cyclop,funlen // The launch sequence keeps reservation, identity binding, admission, and cleanup together.
+func (l *officeRunSessionLauncher) startReservedRunSession(
+	ctx context.Context,
+	run *runsmodels.Run,
+	agent *models.AgentInstance,
+	session *models.RunSession,
+	launch officeservice.LaunchContext,
+	executionProfileID, adapterOverride, modelOverride string,
+) (officeservice.RunSessionLaunch, error) {
 	env := cloneStringMap(launch.Env)
-	if route != nil {
-		for key, value := range route.Env {
-			env[key] = value
-		}
-	}
 	owner := runtimeapi.ExecutionOwner{
 		Kind:           runtimeapi.ExecutionOwnerRun,
 		WorkspaceID:    agent.WorkspaceID,
 		RunID:          run.ID,
 		RunSessionID:   session.ID,
-		Attempt:        attempt,
+		Attempt:        session.Attempt,
 		AgentProfileID: agent.ID,
 	}
 	request := &runtimeapi.LaunchRequest{
@@ -147,20 +249,8 @@ func (l *officeRunSessionLauncher) StartRunSession(
 		Metadata: map[string]interface{}{
 			"office_run_id":         run.ID,
 			"office_run_session_id": session.ID,
-			"office_run_attempt":    attempt,
+			"office_run_attempt":    session.Attempt,
 		},
-	}
-	if route != nil {
-		request.ModelOverride = route.Model
-		request.RouteOverride = &runtimeapi.RouteOverride{
-			ExecutionProfileID: route.ExecutionProfileID,
-			ProviderID:         route.ProviderID,
-			Model:              route.Model,
-			Tier:               route.Tier,
-			Mode:               route.Mode,
-			Flags:              append([]string(nil), route.Flags...),
-			Env:                cloneStringMap(route.Env),
-		}
 	}
 	ref, err := l.runtime.Launch(ctx, runtimeapi.LaunchSpec{
 		AgentProfileID: agent.ID,
@@ -184,20 +274,11 @@ func (l *officeRunSessionLauncher) StartRunSession(
 	}
 	adapter := agent.AgentID
 	model := agent.Model
-	if route != nil {
-		if route.ProviderID != "" {
-			adapter = route.ProviderID
-		}
-		if route.Model != "" {
-			model = route.Model
-		}
-	} else {
-		if adapterOverride != "" {
-			adapter = adapterOverride
-		}
-		if modelOverride != "" {
-			model = modelOverride
-		}
+	if adapterOverride != "" {
+		adapter = adapterOverride
+	}
+	if modelOverride != "" {
+		model = modelOverride
 	}
 	bound, err := l.repo.BindRunSessionExecution(
 		ctx, session.ID, ref.ID, executionProfileID, adapter, model, execution.ACPSessionID,
@@ -243,9 +324,6 @@ func (l *officeRunSessionLauncher) StartRunSession(
 			ctx, ref.ID, session.ID, "run_session_not_admitted", models.RunSessionStateInterrupted, cause,
 		)
 	}
-	l.logger.Info("started taskless Office run",
-		zap.String("run_id", run.ID), zap.String("run_session_id", session.ID),
-		zap.String("execution_id", ref.ID), zap.Int("attempt", attempt))
 	return officeservice.RunSessionLaunch{
 		SessionID:          session.ID,
 		ExecutionID:        ref.ID,
@@ -254,6 +332,88 @@ func (l *officeRunSessionLauncher) StartRunSession(
 		Model:              model,
 		ACPSessionID:       execution.ACPSessionID,
 	}, nil
+}
+
+func classifyTasklessLaunchError(providerID string, launchErr error) *routingerr.Error {
+	var classified *routingerr.Error
+	if errors.As(launchErr, &classified) {
+		return classified
+	}
+	return routingerr.Classify(routingerr.Input{
+		Phase: routingerr.PhaseProcessStart, ProviderID: providerID, Stderr: launchErr.Error(),
+	})
+}
+
+func classifyTasklessRunFailure(
+	providerID, message string, providerError *streams.ProviderError,
+) *routingerr.Error {
+	if providerError != nil {
+		return routingerr.Classify(providerError.RoutingInput(routingerr.PhaseStreaming, providerID, message))
+	}
+	return routingerr.Classify(routingerr.Input{
+		Phase: routingerr.PhaseStreaming, ProviderID: providerID, Stderr: message,
+	})
+}
+
+// RouteRunSessionFailure advances the run's shared dynamic route after a
+// classified post-start provider failure. The caller requeues the run and the
+// next dispatch starts a fresh run-owned session for the selected successor.
+//
+//nolint:cyclop // Each guard rejects a non-provider or stale failure before route mutation.
+func (l *officeRunSessionLauncher) RouteRunSessionFailure(
+	ctx context.Context,
+	run *runsmodels.Run,
+	session *models.RunSession,
+	errorMessage, agentID string,
+	providerError *streams.ProviderError,
+) (bool, error) {
+	if l.resolver == nil || !l.resolver.NativeRouteOwnersEnabled() || run == nil || session == nil ||
+		session.ExecutionProfileID == "" {
+		return false, nil
+	}
+	sessions, err := l.repo.ListRunSessions(ctx, run.ID)
+	if err != nil {
+		return false, fmt.Errorf("list run sessions for route failure: %w", err)
+	}
+	if len(sessions) == 0 {
+		return false, nil
+	}
+	routeID := "native:office-run-session:" + sessions[0].ID
+	providerID := session.Adapter
+	if providerID == "" {
+		providerID = agentID
+	}
+	classified := classifyTasklessRunFailure(providerID, errorMessage, providerError)
+	if classified == nil || !classified.FallbackAllowed {
+		return false, nil
+	}
+	next, routeErr := l.resolver.ResolveExecutionAfterFailureForRoute(
+		ctx, routeID, run.AgentProfileID, session.ExecutionProfileID, classified,
+	)
+	if routeErr != nil {
+		if errors.Is(routeErr, dynamicruntime.ErrNoEligibleCandidate) ||
+			errors.Is(routeErr, dynamicruntime.ErrRecoveryPending) ||
+			errors.Is(routeErr, dynamicruntime.ErrStaleGeneration) ||
+			errors.Is(routeErr, dynamicruntime.ErrRouteStateNotFound) {
+			return false, nil
+		}
+		return false, routeErr
+	}
+	if next.ExecutionProfileID == "" || next.Generation <= 0 {
+		return false, nil
+	}
+	for _, prior := range sessions {
+		if prior.ExecutionProfileID == next.ExecutionProfileID {
+			return false, nil
+		}
+	}
+	l.logger.Info("taskless Office failure falling back to next candidate",
+		zap.String("run_id", run.ID), zap.String("run_session_id", session.ID),
+		zap.String("route_id", routeID),
+		zap.String("failed_profile_id", session.ExecutionProfileID),
+		zap.String("next_profile_id", next.ExecutionProfileID),
+		zap.Int64("generation", next.Generation))
+	return true, nil
 }
 
 // stopAndSettleRunSession releases the capacity row only after runtime cleanup
@@ -402,19 +562,19 @@ func (l *officeRunSessionLauncher) AdmitExecution(ctx context.Context, owner run
 // uses the actual run-session owner when ordered tiers are enabled, keeping
 // task generation and Office run-session attribution separate.
 func (l *officeRunSessionLauncher) resolveTasklessDynamicExecution(
-	ctx context.Context, agent *models.AgentInstance, runSessionID string,
+	ctx context.Context, agent *models.AgentInstance, ownerSessionID string,
 ) (runtimeapi.ProfileExecution, error) {
 	if l.resolver == nil {
 		return runtimeapi.ProfileExecution{}, errors.New("dynamic execution resolver is not configured")
 	}
 	routeID := ""
 	if l.resolver.NativeRouteOwnersEnabled() {
-		if runSessionID == "" {
+		if ownerSessionID == "" {
 			return runtimeapi.ProfileExecution{}, errors.New("office route requires a run session owner")
 		}
-		routeID = "native:office-run-session:" + runSessionID
+		routeID = "native:office-run-session:" + ownerSessionID
 	}
-	return l.resolver.ResolveExecutionDetails(ctx, routeID, agent.ID)
+	return l.resolver.ResolveScheduledExecution(ctx, routeID, agent.ID)
 }
 
 func cloneStringMap(input map[string]string) map[string]string {

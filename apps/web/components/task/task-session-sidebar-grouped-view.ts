@@ -218,6 +218,7 @@ function appendPageTask(
   subTasksByParentId: Map<string, TaskSwitcherItem[]>,
 ): void {
   task.subtaskCount = entry.subtask_count;
+  task.runningSubtaskCount = entry.running_subtask_count;
   if ((entry.depth ?? 0) > 0 && parentOnPage && entry.parent_id) {
     const children = subTasksByParentId.get(entry.parent_id) ?? [];
     children.push(task);

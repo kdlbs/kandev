@@ -54,6 +54,7 @@ export function builtinPendingPackages(view: BuiltinMCPSessionView | undefined) 
     "rich-output",
     "walkthroughs",
     "diagnostics",
+    "subscriptions",
   ];
   return ids.flatMap<BuiltinPackageChange>((id) => {
     const state = builtinPackageState(view, id);
@@ -75,6 +76,7 @@ export function isReservedBuiltinName(value: string): boolean {
       "kandev-rich-output",
       "kandev-walkthroughs",
       "kandev-diagnostics",
+      "kandev-subscriptions",
     ].includes(name)
   );
 }

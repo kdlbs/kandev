@@ -16,11 +16,9 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/common/logger"
-	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/pause"
 	"github.com/kandev/kandev/internal/office/repository/sqlite"
-	"github.com/kandev/kandev/internal/office/routing"
 	"github.com/kandev/kandev/internal/office/service"
 	"github.com/kandev/kandev/internal/office/shared"
 	runsservice "github.com/kandev/kandev/internal/runs/service"
@@ -28,28 +26,8 @@ import (
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 )
 
-// ErrRoutingNotSupported is returned by TaskStarter.StartTaskWithRoute
-// when the implementing starter cannot honour a routing override. The
-// scheduler falls back to the legacy concrete-profile launch path on
-// this sentinel.
-var ErrRoutingNotSupported = errors.New("routing not supported by task starter")
-
-// RouteOverride carries a fully resolved provider profile for one launch.
-// It is intentionally richer than (providerID, model) because cross-
-// provider routing means CLI mode, flags, and env are provider-scoped
-// — they cannot safely be inherited from a base AgentProfile authored
-// against a different provider.
-//
-// Permission knobs are NOT in this struct: the launch path's permission
-// model is the base profile's CLIFlags + AutoApprove booleans, not a
-// preset-by-name. Per-provider permission overrides would require
-// re-modelling that surface and are deferred.
-type RouteOverride = service.RouteOverride
-
-// LaunchContext is an alias for service.LaunchContext so dispatch
-// callsites inside this package can spell the type without re-imports.
-// The scheduler-side dispatcher takes a service.LaunchContext directly.
-// See service.LaunchContext for field semantics.
+// LaunchContext is an alias for service.LaunchContext so Office tests and
+// helpers can spell the launch context without an extra import.
 type LaunchContext = service.LaunchContext
 
 // Run reason constants. Aliases of shared's canonical declarations
@@ -166,31 +144,6 @@ const (
 	AssignmentWakeAllowanceWindow = 10 * time.Minute
 )
 
-// TaskStarter launches agent sessions on behalf of the office scheduler.
-// Implemented by the orchestrator; the scheduler depends only on this interface.
-type TaskStarter interface {
-	StartTask(
-		ctx context.Context,
-		taskID, agentProfileID, executorID, executorProfileID string,
-		priority string, prompt, workflowStepID string,
-		planMode bool, attachments []interface{},
-	) error
-
-	// StartTaskWithRoute launches a task with a fully resolved provider
-	// override. Implementations that cannot apply a route override return
-	// ErrRoutingNotSupported so the scheduler can fall through to the
-	// legacy StartTask path. LaunchContext carries the Office-built
-	// prompt, env, workflow step, attachments, and plan-mode flag so
-	// routed launches do not lose role framing / AGENTS.md / wake
-	// context vs the legacy launch path.
-	StartTaskWithRoute(
-		ctx context.Context,
-		taskID, agentProfileID string,
-		launch LaunchContext,
-		route RouteOverride,
-	) error
-}
-
 // SchedulerService orchestrates run processing.
 // It holds the service layer and the SQLite repository.
 // The unexported service helpers (kandevBasePath, resolveAgentType,
@@ -200,10 +153,6 @@ type SchedulerService struct {
 	logger                  *logger.Logger
 	svc                     *service.Service
 	runsService             *runsservice.Service
-	taskStarter             TaskStarter
-	runSessionLauncher      service.RunSessionLauncher
-	resolver                *routing.Resolver
-	eb                      bus.EventBus
 	apiBaseURL              string
 	agentctlPath            string
 	kandevBasePathFn        func() string
@@ -250,29 +199,6 @@ func NewSchedulerService(
 	}
 }
 
-// SetTaskStarter wires the orchestrator task starter.
-func (ss *SchedulerService) SetTaskStarter(ts TaskStarter) {
-	ss.taskStarter = ts
-}
-
-// SetRunSessionLauncher wires the Office-owned taskless launch seam.
-func (ss *SchedulerService) SetRunSessionLauncher(launcher service.RunSessionLauncher) {
-	ss.runSessionLauncher = launcher
-}
-
-// SetResolver wires the routing resolver. When set, dispatch goes through
-// dispatchWithRouting; when nil, the legacy concrete-profile path runs.
-func (ss *SchedulerService) SetResolver(r *routing.Resolver) {
-	ss.resolver = r
-}
-
-// SetEventBus wires the bus used to publish routing-side WS events
-// (provider_health_changed, route_attempt_appended). Optional; nil keeps
-// the scheduler silent and tests don't need to stand up a bus.
-func (ss *SchedulerService) SetEventBus(eb bus.EventBus) {
-	ss.eb = eb
-}
-
 // SetRunsService wires the shared runs queue service (AC-CONSOLIDATION-001.6).
 // When set, QueueRun delegates its insert + publish + signal to it instead of
 // its own ss.repo.CreateRun, so this path gains causation resolution,
@@ -282,9 +208,6 @@ func (ss *SchedulerService) SetEventBus(eb bus.EventBus) {
 func (ss *SchedulerService) SetRunsService(svc *runsservice.Service) {
 	ss.runsService = svc
 }
-
-// Resolver returns the wired routing resolver (may be nil).
-func (ss *SchedulerService) Resolver() *routing.Resolver { return ss.resolver }
 
 // Repo returns the underlying repository. Exposed so the service-tier
 // SchedulerIntegration can call the routing-specific repo methods without

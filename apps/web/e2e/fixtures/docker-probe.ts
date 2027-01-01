@@ -76,7 +76,8 @@ function buildImage(tag: string, dockerfile: string): void {
     fs.copyFileSync(FAKE_LSP_SERVER, path.join(tmpDir, "fake-lsp-server.mjs"));
     fs.copyFileSync(MANAGED_RUNTIME_NPX_WRAPPER, path.join(tmpDir, "managed-runtime-npx.sh"));
     fs.copyFileSync(MANAGED_RUNTIME_NPM_WRAPPER, path.join(tmpDir, "managed-runtime-npm.sh"));
-    runFixtureCommand("docker", ["build", "-t", tag, tmpDir]);
+    // The E2E helpers and the mock agent are linux/amd64 on every host.
+    runFixtureCommand("docker", ["build", "--platform", "linux/amd64", "-t", tag, tmpDir]);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

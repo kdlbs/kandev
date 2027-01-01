@@ -29,7 +29,7 @@ import type { AgentProfileOption } from "@/lib/state/slices";
 import { useAvailableAgents } from "@/hooks/domains/settings/use-available-agents";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { isSelectableAgentProfile } from "@/lib/state/slices/settings/types";
-import { formatUserHomePath, truncateRepoPath } from "@/lib/utils";
+import { cn, formatUserHomePath, truncateRepoPath } from "@/lib/utils";
 import { getExecutorIcon } from "@/lib/executor-icons";
 import {
   executorProfileUnavailableReason,
@@ -202,9 +202,21 @@ function advertisedModelIDs(availableAgents: AvailableAgent[], agentName: string
   return agent?.model_config?.available_models?.map((m) => m.id) ?? [];
 }
 
+/** Drops the lock from the closed selector when the dialog already states the sign-in. */
+function warningForTrigger(
+  profile: AgentProfileOption,
+  warning: ReturnType<typeof getCapabilityWarning>,
+  coveredProfileId: string | undefined,
+) {
+  const covered = profile.id === coveredProfileId && profile.capability_status === "auth_required";
+  return covered ? null : warning;
+}
+
 export function useAgentProfileOptions(
   agentProfiles: AgentProfileOption[],
   context?: AgentProfileRecentUseContext,
+  /** A profile whose missing sign-in is already stated next to the trigger. */
+  signInCoveredProfileId?: string,
 ): OptionItem[] {
   const { t } = useTranslation();
   const { items: availableAgents } = useAvailableAgents();
@@ -246,14 +258,21 @@ export function useAgentProfileOptions(
           model: profile.model,
         });
       }
-      const renderProfileLabel = (modelProbeWarning: React.ReactNode) => (
+      const triggerWarning = warningForTrigger(profile, warning, signInCoveredProfileId);
+      const renderProfileLabel = (
+        modelProbeWarning: React.ReactNode,
+        shownWarning: typeof warning = warning,
+      ) => (
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex shrink-0 items-center justify-between gap-2">
             <span className="flex shrink-0 items-center gap-1.5">
               <AgentLogo agentName={profile.agent_name} className="shrink-0" />
               <span>{agentLabel}</span>
-              {warning && (
-                <warning.Icon className={`size-3.5 ${warning.color}`} title={warning.title} />
+              {shownWarning && (
+                <shownWarning.Icon
+                  className={`size-3.5 ${shownWarning.color}`}
+                  title={shownWarning.title}
+                />
               )}
               {modelProbeWarning}
             </span>
@@ -283,10 +302,19 @@ export function useAgentProfileOptions(
         renderTriggerLabel: () =>
           renderProfileLabel(
             modelProbeNote ? <ModelProbeWarningIndicator note={modelProbeNote} /> : null,
+            triggerWarning,
           ),
       };
     });
-  }, [agentProfiles, availableAgents, context, dynamicRoutingEnabled, recentProfileIds, t]);
+  }, [
+    agentProfiles,
+    availableAgents,
+    context,
+    dynamicRoutingEnabled,
+    recentProfileIds,
+    signInCoveredProfileId,
+    t,
+  ]);
 }
 
 export function useExecutorOptions(executors: Executor[]): OptionItem[] {
@@ -403,6 +431,7 @@ function renderExecutorProfileOptionLabel({
   description,
   recoveryDescription,
   includeRecovery,
+  isTrigger = false,
 }: {
   profile: ExecutorProfile;
   Icon: ReturnType<typeof getExecutorIcon>;
@@ -410,6 +439,7 @@ function renderExecutorProfileOptionLabel({
   description?: string;
   recoveryDescription: string | null;
   includeRecovery: boolean;
+  isTrigger?: boolean;
 }) {
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -419,12 +449,15 @@ function renderExecutorProfileOptionLabel({
           <span data-testid="executor-profile-option-name" className="min-w-0 flex-1 truncate">
             {profile.name}
           </span>
-          {executorLabel && (
+          {executorLabel && !(isTrigger && executorLabel === profile.name) && (
             <Badge
               data-testid="executor-profile-option-provider"
-              aria-hidden={executorLabel === profile.name}
+              aria-hidden={!isTrigger && executorLabel === profile.name}
               variant="outline"
-              className="hidden min-w-0 max-w-[35%] shrink-0 overflow-hidden text-xs sm:flex md:max-w-[40%]"
+              className={cn(
+                "hidden min-w-0 shrink-0 overflow-hidden text-xs sm:flex",
+                isTrigger ? "whitespace-nowrap" : "max-w-[35%] md:max-w-[40%]",
+              )}
             >
               <span className="block min-w-0 max-w-full truncate">{executorLabel}</span>
             </Badge>
@@ -480,7 +513,7 @@ function buildExecutorProfileOption(
         recoveryEstimateOutputText(recoveryEstimate.output_recovery, t),
       ].join(" · ")
     : null;
-  const renderLabel = (includeRecovery: boolean) =>
+  const renderLabel = (includeRecovery: boolean, isTrigger = false) =>
     renderExecutorProfileOptionLabel({
       profile,
       Icon,
@@ -488,6 +521,7 @@ function buildExecutorProfileOption(
       description,
       recoveryDescription,
       includeRecovery,
+      isTrigger,
     });
   return {
     value: profile.id,
@@ -499,7 +533,7 @@ function buildExecutorProfileOption(
     disabled: !!disabledReason,
     disabledReason: disabledReason ?? undefined,
     renderLabel: () => renderLabel(!showRecoveryEstimateAction),
-    renderTriggerLabel: () => renderLabel(false),
+    renderTriggerLabel: () => renderLabel(false, true),
     renderOptionAction: renderRecoveryEstimateAction(
       profile.name,
       recoveryEstimate,

@@ -44,6 +44,7 @@ wave 1: task-01 (client)  task-02 (host files)  task-03 (endpoints)
 wave 2: task-04 (runtime)
 wave 3: task-05 (profile UI + test endpoint)
 wave 4: task-06 (E2E + docs)  task-07 (environment dispatch)
+wave 5: task-08 (multi-repository web guard)
 ```
 
 Tasks 01, 02, and 03 touch disjoint files and are parallel-safe. Task 04
@@ -61,6 +62,7 @@ probe surface task 04 exposes. Task 06 validates the whole.
 | 05 | [Profile create flow and connection test](task-05-profile-create-and-test.md) | 3 | 04 |
 | 06 | [E2E scenario and public documentation](task-06-e2e-and-docs.md) | 4 | 05 |
 | 07 | [Route environment status and teardown to the owning executor](task-07-environment-layer-executor-dispatch.md) | 4 | 04 |
+| 08 | [Allow Remote Docker in the multi-repository web guard](task-08-multi-repo-web-guard.md) | 5 | none |
 
 ## Verification
 

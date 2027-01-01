@@ -29,7 +29,7 @@ func (c testSSHConn) OpenChannel(string, []byte) (ssh.Channel, <-chan *ssh.Reque
 func (c testSSHConn) Wait() error { return nil }
 
 func TestSSHTaskDirReclaimerRejectsMissingFingerprint(t *testing.T) {
-	_, err := (&sshTaskDirReclaimer{}).ReclaimTaskDir(context.Background(), SSHTaskDirReclaimRequest{
+	_, err := (&sshTaskDirReclaimer{}).ReclaimTaskDir(context.Background(), SSHTaskDirReclaimRequest{CheckOwnership: func(context.Context) (bool, string, error) { return true, "", nil },
 		Host: "build.example",
 	})
 	if err == nil || err.Error() != "ssh reclaim: no pinned host fingerprint recorded for build.example" {
@@ -64,7 +64,7 @@ func TestSSHTaskDirReclaimerMapsTargetAndResultAndClosesClient(t *testing.T) {
 		},
 	}
 
-	result, err := reclaimer.ReclaimTaskDir(context.Background(), SSHTaskDirReclaimRequest{
+	result, err := reclaimer.ReclaimTaskDir(context.Background(), SSHTaskDirReclaimRequest{CheckOwnership: func(context.Context) (bool, string, error) { return true, "", nil },
 		Host:            "build.example",
 		Port:            22,
 		User:            "builder",

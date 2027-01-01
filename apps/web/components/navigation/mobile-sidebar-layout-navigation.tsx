@@ -12,12 +12,14 @@ import { useQuickTerminalLauncher } from "@/hooks/use-quick-terminal-launcher";
 import { useStaticDestinations } from "@/hooks/use-app-destinations";
 import { useOfficeModeState } from "@/hooks/use-in-office";
 import { useFeature } from "@/hooks/domains/features/use-feature";
-import { useSidebarLayoutNavigation } from "@/hooks/domains/sidebar/use-sidebar-layout-navigation";
+import {
+  useSidebarLayoutNavigation,
+  type SidebarAutomationData,
+} from "@/hooks/domains/sidebar/use-sidebar-layout-navigation";
 import { requestNewTaskCreation } from "@/lib/desktop/new-task-request";
 import type { ProjectedSidebarNode, ProjectedShortcut } from "@/lib/sidebar/layout-projection";
 import type { ResolvedDestination } from "@/lib/navigation/types";
 import type { ShortcutCatalogEntry } from "@/lib/sidebar/shortcut-catalog";
-import type { ShortcutActivityReader } from "@/hooks/domains/sidebar/use-shortcut-activity";
 import { ShortcutSection } from "@/components/app-sidebar/shortcut-section";
 import type { ShortcutActivation } from "@/components/app-sidebar/shortcut-section-actions";
 import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
@@ -49,6 +51,7 @@ type MobileSidebarLayoutNavigationProps = {
   onNavigate: () => void;
   omitSections: Set<string>;
   omitDestinations: string[];
+  sidebarCustomizationTarget?: HTMLDivElement | null;
 };
 
 type MobileLayoutNodeProps = {
@@ -63,11 +66,19 @@ type MobileLayoutNodeProps = {
   catalog: ReturnType<typeof useSidebarLayoutNavigation>["catalog"];
   omitSections: Set<string>;
   omitDestinations: string[];
-  getActivity: ShortcutActivityReader;
-  refreshActivity: () => void;
+  activity: ReturnType<typeof useSidebarLayoutNavigation>["activity"];
+  automationData: SidebarAutomationData;
   onActivateShortcut: ShortcutActivation;
   onNavigate: () => void;
 };
+
+function destinationHrefsFrom(catalog: ShortcutCatalogEntry[]) {
+  return new Map(
+    catalog
+      .filter((entry) => entry.target.kind === "destination")
+      .map((entry) => [entry.target.id, entry.href]),
+  );
+}
 
 function resourceShortcuts(
   node: ProjectedSidebarNode,
@@ -222,13 +233,13 @@ function SavedMobileAutomationRows({
   node,
   catalog,
   workspaceId,
-  getActivity,
-  refreshActivity,
+  activity,
+  automationData,
   onNavigate,
 }: MobileLayoutNodeProps) {
   const { t } = useTranslation();
   const entries = catalog.catalog.filter((entry) => entry.target.kind === "automation");
-  const activityError = catalog.automations.some((item) => getActivity(item.id)?.error);
+  const activityError = catalog.automations.some((item) => activity.getActivity(item.id)?.error);
   return (
     <div className="space-y-2">
       {catalog.loading && (
@@ -246,10 +257,7 @@ function SavedMobileAutomationRows({
           <Button
             variant="outline"
             className="h-11 cursor-pointer"
-            onClick={() => {
-              catalog.refresh();
-              refreshActivity();
-            }}
+            onClick={automationData.refresh}
           >
             {t("automations:tryAgain")}
           </Button>
@@ -261,7 +269,8 @@ function SavedMobileAutomationRows({
             <MobileAutomationRow
               key={shortcut.id}
               shortcut={shortcut}
-              activity={getActivity(shortcut.target.id)}
+              activity={activity.getActivity(shortcut.target.id)}
+              failureExplained
               onNavigate={onNavigate}
             />
           ))}
@@ -280,11 +289,29 @@ function SavedMobileAutomationRows({
 }
 
 function MobileResource(props: MobileLayoutNodeProps) {
-  const { node, workspaceId, canvasEntries, catalog, omitDestinations, onNavigate } = props;
+  const {
+    node,
+    workspaceId,
+    canvasEntries,
+    catalog,
+    automationData,
+    omitDestinations,
+    onNavigate,
+  } = props;
   switch (node.destinationId) {
     case "automations":
       return workspaceId ? (
-        <MobileAutomationsSection workspaceId={workspaceId} onNavigate={onNavigate}>
+        <MobileAutomationsSection
+          workspaceId={workspaceId}
+          onNavigate={onNavigate}
+          automations={automationData.automations}
+          definitionsLoading={automationData.definitionsLoading}
+          definitionsError={automationData.definitionsError}
+          summaries={automationData.summaries}
+          summariesLoading={automationData.summariesLoading}
+          summariesError={automationData.summariesError}
+          refresh={automationData.refresh}
+        >
           <SavedMobileAutomationRows {...props} />
         </MobileAutomationsSection>
       ) : null;
@@ -323,7 +350,7 @@ function MobileBuiltinNodeContent(props: MobileLayoutNodeProps) {
     omitSections,
     omitDestinations,
     catalog,
-    getActivity,
+    activity,
     onActivateShortcut,
     onNavigate,
   } = props;
@@ -367,7 +394,7 @@ function MobileBuiltinNodeContent(props: MobileLayoutNodeProps) {
     <ShortcutSection
       node={resourceShortcuts(node, entries, omitDestinations)}
       mobile
-      getActivity={getActivity}
+      getActivity={activity.getActivity}
       onActivateShortcut={onActivateShortcut}
       onNavigate={onNavigate}
     />
@@ -397,7 +424,7 @@ function MobileLayoutNode(props: MobileLayoutNodeProps) {
       <ShortcutSection
         node={filterNodeShortcuts(node, omitDestinations)}
         mobile
-        getActivity={props.getActivity}
+        getActivity={props.activity.getActivity}
         onActivateShortcut={props.onActivateShortcut}
         onNavigate={onNavigate}
       />
@@ -406,29 +433,27 @@ function MobileLayoutNode(props: MobileLayoutNodeProps) {
   return <MobileBuiltinNode {...props} />;
 }
 
+function isPhonePrimaryNode(node: ProjectedSidebarNode) {
+  return (
+    node.kind === "builtin" && (node.destinationId === "home" || node.destinationId === "new_task")
+  );
+}
+
 export function MobileSidebarLayoutNavigation({
   quickActions,
   homeCoversListings,
   onNavigate,
   omitSections,
   omitDestinations,
+  sidebarCustomizationTarget,
 }: MobileSidebarLayoutNavigationProps) {
-  const { workspaceId, catalog, projection, activity } = useSidebarLayoutNavigation({
-    active: true,
-  });
+  const navigation = useSidebarLayoutNavigation();
+  const { workspaceId, catalog, projection, activity } = navigation;
   const workspaceMode = useOfficeModeState();
   const openQuickChat = useQuickChatLauncher(workspaceId);
   const openQuickTerminal = useQuickTerminalLauncher(workspaceId);
   const primary = useStaticDestinations("mobileMenu", "primary");
-  const destinationHrefs = useMemo(
-    () =>
-      new Map(
-        catalog.catalog
-          .filter((entry) => entry.target.kind === "destination")
-          .map((entry) => [entry.target.id, entry.href]),
-      ),
-    [catalog.catalog],
-  );
+  const destinationHrefs = useMemo(() => destinationHrefsFrom(catalog.catalog), [catalog.catalog]);
   const activateShortcut: ShortcutActivation = useCallback(
     (shortcut) => {
       if (shortcut.target.kind !== "host_action") return;
@@ -452,15 +477,15 @@ export function MobileSidebarLayoutNavigation({
   const homeDestination = primary.find((destination) => destination.id === "home");
   const canvasEntries = catalog.catalog.filter((entry) => entry.target.kind === "canvas");
   const phoneMain = homeCoversListings && workspaceMode === "kanban";
-  const isPrimary = (node: ProjectedSidebarNode) =>
-    node.kind === "builtin" && (node.destinationId === "home" || node.destinationId === "new_task");
   const primaryNodes = phoneMain
     ? [
-        ...visibleNodes.filter((node) => isPrimary(node) && node.destinationId === "new_task"),
-        ...visibleNodes.filter((node) => isPrimary(node) && node.destinationId === "home"),
+        ...visibleNodes.filter(
+          (node) => isPhonePrimaryNode(node) && node.destinationId === "new_task",
+        ),
+        ...visibleNodes.filter((node) => isPhonePrimaryNode(node) && node.destinationId === "home"),
       ]
     : visibleNodes;
-  const toolNodes = phoneMain ? visibleNodes.filter((node) => !isPrimary(node)) : [];
+  const toolNodes = phoneMain ? visibleNodes.filter((node) => !isPhonePrimaryNode(node)) : [];
   const renderNode = (node: ProjectedSidebarNode) => (
     <MobileLayoutNode
       key={node.id}
@@ -475,8 +500,8 @@ export function MobileSidebarLayoutNavigation({
       catalog={catalog}
       omitSections={omitSections}
       omitDestinations={omitDestinations}
-      getActivity={activity.getActivity}
-      refreshActivity={activity.refresh}
+      activity={activity}
+      automationData={navigation}
       onActivateShortcut={activateShortcut}
       onNavigate={onNavigate}
     />
@@ -498,6 +523,7 @@ export function MobileSidebarLayoutNavigation({
         nodes={projection.nodes}
         catalog={catalog.catalog}
         onNavigate={onNavigate}
+        headerTarget={sidebarCustomizationTarget}
       />
       <MobileRequiredRows
         onNavigate={onNavigate}

@@ -1,12 +1,17 @@
+import { expect, type Page } from "@playwright/test";
 import path from "node:path";
 import type { BackendContext } from "../fixtures/backend";
 import type { SeedData } from "../fixtures/test-base";
+import { SessionPage } from "../pages/session-page";
 import type { ApiClient } from "./api-client";
+import { assertNoDocumentHorizontalOverflow } from "./layout-assertions";
 import { DatabaseSync } from "./node-sqlite";
+import { checkRecoveryNoticeAction } from "./recovery-notice";
 
 const PREPARE_OUTPUT_TEXT = "Installing backend dependencies...";
 const ANSI_DEPENDENCIES = `\u001b[36m${PREPARE_OUTPUT_TEXT}\u001b[0m`;
 const EXIT_137_ERROR = "prepare script failed: exit status 137 (killed by SIGKILL, possible OOM)";
+export const CONTRIBUTION_FETCH_FAILURE = "contribution source fetch failed (HTTP 504)";
 
 function updateSeededSessionRow(options: {
   backend: BackendContext;
@@ -43,14 +48,37 @@ export type FreshRemoteFailureFixture = {
   cleanup: () => Promise<void>;
 };
 
+export async function assertContributionFetchRecovery(
+  page: Page,
+  fixture: FreshRemoteFailureFixture,
+  touch: boolean,
+) {
+  await page.goto(`/t/${fixture.taskId}?sessionId=${fixture.sessionId}`);
+  await page.reload();
+  const session = new SessionPage(page);
+  await session.waitForLoad();
+  const panel = session.activeChat().getByTestId("prepare-progress-panel");
+  const details = panel.getByRole("button", { name: /show preparation details/i });
+  if (touch) await details.tap();
+  else await details.click();
+  await expect(panel.getByText(CONTRIBUTION_FETCH_FAILURE, { exact: true })).toBeVisible();
+  const card = session.activeChat().getByTestId("session-recovery-card");
+  await checkRecoveryNoticeAction(page, card, "recovery-fresh-button", async (button) => {
+    await expect(button).toContainText("Retry setup");
+  });
+  await assertNoDocumentHorizontalOverflow(page, "contribution fetch failure");
+}
+
 export async function seedFreshRemoteFailureTask(options: {
   apiClient: ApiClient;
   backend: BackendContext;
   seedData: SeedData;
   title: string;
   withSiblingSession?: boolean;
+  prepareError?: string;
 }): Promise<FreshRemoteFailureFixture> {
   const { apiClient, backend, seedData, title, withSiblingSession = false } = options;
+  const prepareError = options.prepareError ?? EXIT_137_ERROR;
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const executor = await apiClient.createExecutor(`Remote failure ${suffix}`, "sprites");
   const profile = await apiClient.createExecutorProfile(executor.id, {
@@ -78,19 +106,20 @@ export async function seedFreshRemoteFailureTask(options: {
     metadata: {
       prepare_result: {
         status: "failed",
-        error_message: EXIT_137_ERROR,
+        error_message: prepareError,
         steps: [
           { name: "Validate repository", status: "completed" },
           {
             name: "Running prepare script",
             status: "failed",
             output: `cloning repository\n${ANSI_DEPENDENCIES}\nDownloading dependencies...`,
-            error: EXIT_137_ERROR,
+            error: prepareError,
           },
         ],
       },
       last_agent_error: {
         message: "The agent could not start.",
+        ...(options.prepareError ? { details: prepareError } : {}),
         occurred_at: occurredAt,
         phase: "bootstrap",
         scope: "session",

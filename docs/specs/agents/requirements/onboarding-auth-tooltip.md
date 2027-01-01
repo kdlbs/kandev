@@ -4,6 +4,8 @@ system: agents
 ---
 # Agent authentication status during onboarding
 
+> [Agent readiness overview](agent-readiness-overview.md) proposes replacing the presentation part of AC-AGENTS-AUTH-HINT-001.1 and .2. The current text applies until that requirement is active.
+
 ### REQ-AGENTS-AUTH-HINT-001: Explain the onboarding lock
 
 - **AC-AGENTS-AUTH-HINT-001.1:** Hovering over the missing-authentication badge shall show the agent's error detail when available, or the localized “Authentication required” message when the detail is empty or absent.

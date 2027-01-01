@@ -426,14 +426,14 @@ function assertRealStoreActivityRouting() {
     makeActivityMessage({ task_id: "t-1", session_id: "s-1", foreground_activity: "background" }),
   );
   expect(store.getState().taskSessions.items["s-1"].foreground_activity).toBe("background");
-  expect(deriveSessionInputMode(store.getState().taskSessions.items["s-1"])).toBe("direct");
+  expect(deriveSessionInputMode(store.getState().taskSessions.items["s-1"])).toBe("queue");
   expect(store.getState().taskSessions.items["s-2"].foreground_activity).toBe("background");
 
   handler(
     makeActivityMessage({ task_id: "t-1", session_id: "s-1", foreground_activity: "generating" }),
   );
   expect(deriveSessionInputMode(store.getState().taskSessions.items["s-1"])).toBe("queue");
-  expect(deriveSessionInputMode(store.getState().taskSessions.items["s-2"])).toBe("direct");
+  expect(deriveSessionInputMode(store.getState().taskSessions.items["s-2"])).toBe("queue");
 }
 
 // eslint-disable-next-line max-lines-per-function -- state transition contracts use the shared store fixture.
@@ -2117,7 +2117,7 @@ describe("session.activity_changed handler — fine-grained busy signal", () => 
   });
 
   it(
-    "drives the selected session queue→direct→queue in the real store without affecting peers",
+    "keeps a RUNNING session queued across activity changes without affecting peers",
     assertRealStoreActivityRouting,
   );
 
@@ -2433,4 +2433,38 @@ describe("session.state_changed resume-skipped clearing", () => {
     handler(makeMessage({ task_id: "t-1", session_id: "s-1", new_state: "STARTING" }));
     expect(store.getState().setResumeSkipped).not.toHaveBeenCalled();
   });
+});
+
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.8
+describe("session execution identity after a resume", () => {
+  function sendAgentctl(
+    store: StoreApi<AppState>,
+    action: "session.agentctl_starting" | "session.agentctl_ready",
+    executionId: string,
+    timestamp: string,
+  ) {
+    registerTaskSessionHandlers(store)[action]!({
+      id: "m",
+      type: "notification",
+      action,
+      timestamp,
+      payload: { task_id: "t-1", session_id: "s-1", agent_execution_id: executionId },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+  }
+
+  it.each(["session.agentctl_starting", "session.agentctl_ready"] as const)(
+    "adopts the execution from %s and ignores an older one",
+    (action) => {
+      const store = makeRealActivityStore();
+      const row = store.getState().taskSessions.items["s-1"];
+      store.getState().setTaskSession({ ...row, agent_execution_id: "exec-old" });
+
+      sendAgentctl(store, action, "exec-new", "2026-06-14T15:00:10Z");
+      expect(store.getState().taskSessions.items["s-1"].agent_execution_id).toBe("exec-new");
+
+      sendAgentctl(store, action, "exec-old", "2026-06-14T15:00:05Z");
+      expect(store.getState().taskSessions.items["s-1"].agent_execution_id).toBe("exec-new");
+    },
+  );
 });

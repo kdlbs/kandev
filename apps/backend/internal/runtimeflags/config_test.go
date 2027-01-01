@@ -3,7 +3,6 @@ package runtimeflags
 import (
 	"encoding/json"
 	"os"
-	"reflect"
 	"slices"
 	"testing"
 
@@ -98,17 +97,6 @@ func TestAgentProjectsFlagContract(t *testing.T) {
 	}
 }
 
-func TestOptionsFromConfigParsesClaudeBackgroundPromptHandoffEnv(t *testing.T) {
-	preserveEnv(t, "KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF")
-	t.Setenv("KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF", "TRUE")
-
-	opts := OptionsFromConfig(&config.Config{})
-
-	if !opts.EnvValues["KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF"] {
-		t.Fatal("KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF TRUE parsed false, want true")
-	}
-}
-
 func TestApplyStatesToConfigIgnoresRetiredAppStatusBar(t *testing.T) {
 	cfg := &config.Config{}
 	ApplyStatesToConfig(cfg, []RuntimeFlagState{{
@@ -121,33 +109,6 @@ func TestApplyStatesToConfigIgnoresRetiredAppStatusBar(t *testing.T) {
 	}
 }
 
-func TestValuesFromConfigIncludesClaudeBackgroundPromptHandoff(t *testing.T) {
-	cfg := &config.Config{}
-	field := reflect.ValueOf(&cfg.Features).Elem().FieldByName("ClaudeBackgroundPromptHandoff")
-	if !field.IsValid() {
-		t.Fatal("FeaturesConfig.ClaudeBackgroundPromptHandoff field missing")
-	}
-	field.SetBool(true)
-
-	values := ValuesFromConfig(cfg)
-
-	if !values["features.claudeBackgroundPromptHandoff"] {
-		t.Fatal("ValuesFromConfig did not surface features.claudeBackgroundPromptHandoff = true")
-	}
-}
-
-func TestApplyStatesToConfigSetsClaudeBackgroundPromptHandoff(t *testing.T) {
-	cfg := &config.Config{}
-	ApplyStatesToConfig(cfg, []RuntimeFlagState{{
-		Key:            "features.claudeBackgroundPromptHandoff",
-		EffectiveValue: true,
-	}})
-
-	field := reflect.ValueOf(&cfg.Features).Elem().FieldByName("ClaudeBackgroundPromptHandoff")
-	if !field.IsValid() || !field.Bool() {
-		t.Fatal("ApplyStatesToConfig did not set Features.ClaudeBackgroundPromptHandoff = true")
-	}
-}
 func TestApplyStatesToConfigMarksImpliedDebugEnvAsApplied(t *testing.T) {
 	for _, name := range []string{
 		"KANDEV_DEBUG_PPROF_ENABLED",
@@ -187,45 +148,6 @@ func preserveEnv(t *testing.T, name string) {
 		}
 		_ = os.Unsetenv(name)
 	})
-}
-
-func TestOptionsFromConfigParsesClaudeMidTurnSteeringEnv(t *testing.T) {
-	preserveEnv(t, "KANDEV_FEATURES_CLAUDE_MID_TURN_STEERING")
-	t.Setenv("KANDEV_FEATURES_CLAUDE_MID_TURN_STEERING", "TRUE")
-
-	opts := OptionsFromConfig(&config.Config{})
-
-	if !opts.EnvValues["KANDEV_FEATURES_CLAUDE_MID_TURN_STEERING"] {
-		t.Fatal("KANDEV_FEATURES_CLAUDE_MID_TURN_STEERING TRUE parsed false, want true")
-	}
-}
-
-func TestValuesFromConfigIncludesClaudeMidTurnSteering(t *testing.T) {
-	cfg := &config.Config{}
-	field := reflect.ValueOf(&cfg.Features).Elem().FieldByName("ClaudeMidTurnSteering")
-	if !field.IsValid() {
-		t.Fatal("FeaturesConfig.ClaudeMidTurnSteering field missing")
-	}
-	field.SetBool(true)
-
-	values := ValuesFromConfig(cfg)
-
-	if !values["features.claudeMidTurnSteering"] {
-		t.Fatal("ValuesFromConfig did not surface features.claudeMidTurnSteering = true")
-	}
-}
-
-func TestApplyStatesToConfigSetsClaudeMidTurnSteering(t *testing.T) {
-	cfg := &config.Config{}
-	ApplyStatesToConfig(cfg, []RuntimeFlagState{{
-		Key:            "features.claudeMidTurnSteering",
-		EffectiveValue: true,
-	}})
-
-	field := reflect.ValueOf(&cfg.Features).Elem().FieldByName("ClaudeMidTurnSteering")
-	if !field.IsValid() || !field.Bool() {
-		t.Fatal("ApplyStatesToConfig did not set Features.ClaudeMidTurnSteering = true")
-	}
 }
 
 // @covers AC-PLATFORM-LSP-CONTINUITY-GRADUATION-001.5
@@ -280,19 +202,74 @@ func TestLSPBrowserContinuityFlagIsRetired(t *testing.T) {
 	}
 }
 
-// TestClaudeMidTurnSteeringIsIndependentOfBackgroundHandoff pins that the two
-// experiments are separately killable: enabling one must not enable the other.
-func TestClaudeMidTurnSteeringIsIndependentOfBackgroundHandoff(t *testing.T) {
-	cfg := &config.Config{}
-	ApplyStatesToConfig(cfg, []RuntimeFlagState{{
-		Key:            "features.claudeMidTurnSteering",
-		EffectiveValue: true,
-	}})
+// @covers AC-EXECUTORS-ENVIRONMENT-SETUP-008.2
+func TestEnvironmentSetupFlagIsRetired(t *testing.T) {
+	const key = "features.environmentSetup"
+	const envVar = "KANDEV_FEATURES_ENVIRONMENT_SETUP"
+	if _, active := DefinitionByKey(key); active {
+		t.Fatalf("retired runtime flag %q remains active", key)
+	}
+	if !slices.Contains(retiredRuntimeFlagIdentities, runtimeFlagIdentity{key: key, envVar: envVar}) {
+		t.Fatalf("retired identity pair %q / %q is missing", key, envVar)
+	}
 
-	if !cfg.Features.ClaudeMidTurnSteering {
-		t.Fatal("mid-turn steering did not become enabled")
+	t.Setenv(envVar, "false")
+	ctx := t.Context()
+	store := newTestStore(t)
+	if err := store.SetOverride(ctx, key, false); err != nil {
+		t.Fatalf("seed stale override: %v", err)
 	}
-	if cfg.Features.ClaudeBackgroundPromptHandoff {
-		t.Fatal("enabling mid-turn steering also enabled the background prompt handoff experiment")
+	cfg := &config.Config{}
+	opts := OptionsFromConfig(cfg)
+	if _, read := opts.EnvValues[envVar]; read {
+		t.Fatalf("retired environment variable %q is still read", envVar)
 	}
+	states, err := NewService(store, opts).ListStates(ctx)
+	if err != nil {
+		t.Fatalf("list runtime flags: %v", err)
+	}
+	for _, state := range states {
+		if state.Key == key {
+			t.Fatalf("retired flag %q appears in runtime states", key)
+		}
+	}
+	overrides, err := store.ListOverrides(ctx)
+	if err != nil {
+		t.Fatalf("list saved overrides: %v", err)
+	}
+	if value, saved := overrides[key]; !saved || value {
+		t.Fatalf("saved override = %v, present = %v, want retained false override", value, saved)
+	}
+}
+
+func TestRetiredProviderKeywordAndClaudeEnvVarsAreIgnored(t *testing.T) {
+	for _, envVar := range []string{
+		"KANDEV_FEATURES_PROVIDER_KEYWORD_CONTEXT",
+		"KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF",
+		"KANDEV_FEATURES_CLAUDE_MID_TURN_STEERING",
+	} {
+		t.Run(envVar, func(t *testing.T) {
+			preserveEnv(t, envVar)
+			t.Setenv(envVar, "true")
+			opts := OptionsFromConfig(&config.Config{})
+			if _, ok := opts.EnvValues[envVar]; ok {
+				t.Fatalf("retired %s was still parsed into runtime flag options", envVar)
+			}
+			ApplyStatesToConfig(&config.Config{}, []RuntimeFlagState{{
+				Key:            retiredKeyForEnv(t, envVar),
+				EffectiveValue: true,
+			}})
+		})
+	}
+}
+
+func retiredKeyForEnv(t *testing.T, envVar string) string {
+	t.Helper()
+	for _, identity := range retiredRuntimeFlagIdentities {
+		if identity.envVar == envVar {
+			return identity.key
+		}
+	}
+	t.Fatalf("retired identity for %s is missing", envVar)
+	return ""
 }

@@ -43,8 +43,14 @@ export function parseContextWindowEntry(
     contextWindow.source === "acp" || contextWindow.source === "api"
       ? contextWindow.source
       : undefined;
+  const state =
+    contextWindow.state === "known" ||
+    contextWindow.state === "used_unknown" ||
+    contextWindow.state === "size_unknown"
+      ? contextWindow.state
+      : undefined;
 
-  return {
+  const entry: ContextWindowEntry = {
     size: (contextWindow.size as number) ?? 0,
     used: (contextWindow.used as number) ?? 0,
     remaining: (contextWindow.remaining as number) ?? 0,
@@ -54,6 +60,8 @@ export function parseContextWindowEntry(
     source,
     timestamp: timestamp ?? (contextWindow.timestamp as string | undefined),
   };
+  if (state) entry.state = state;
+  return entry;
 }
 
 function newerReporting(
@@ -100,6 +108,7 @@ export function clearContextWindowGauge(
     used: 0,
     remaining: 0,
     efficiency: 0,
+    state: "size_unknown",
     source: undefined,
   };
 }
@@ -129,6 +138,7 @@ export function sameContextWindowEntry(
     left.used === right.used &&
     left.remaining === right.remaining &&
     left.efficiency === right.efficiency &&
+    left.state === right.state &&
     left.compactionCount === right.compactionCount &&
     left.source === right.source &&
     left.timestamp === right.timestamp &&

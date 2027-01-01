@@ -10,7 +10,9 @@ import (
 // startPromptForSuggestion makes turn the in-flight prompt the way sendPrompt
 // does once it owns the gate and sends session/prompt.
 func startPromptForSuggestion(a *Adapter, generation uint64) *promptTurnState {
-	_, turn := newPromptTurnState(context.Background(), generation, false)
+	_, turn := newPromptTurnState(
+		context.Background(), generation,
+	)
 	a.promptTurnMu.Lock()
 	a.promptTurn = turn
 	a.promptTurnMu.Unlock()

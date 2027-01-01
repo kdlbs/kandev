@@ -330,7 +330,6 @@
   "mrAutomationAutoFixPromptResetFailed": "Não foi possível repor o prompt de correção automática.",
   "mrPopoverOpenInGitlab": "Abrir !{{mriid}} no GitLab",
   "mrPopoverUnlink": "Desassociar !{{mriid}}",
-  "mrPopoverPassRate": "Taxa de sucesso",
   "mrPopoverNoPipeline": "Nenhum pipeline foi iniciado",
   "mrPopoverApproved": "Aprovado",
   "mrPopoverAwaitingReview": "A aguardar revisão",
@@ -386,5 +385,6 @@
   "presetAuthored": "Da minha autoria",
   "presetCreated": "Criados",
   "presetReviewRequested": "Revisão pedida",
-  "replacementTokenRequiredForHost": "Introduza um token de acesso pessoal para o novo servidor GitLab."
+  "replacementTokenRequiredForHost": "Introduza um token de acesso pessoal para o novo servidor GitLab.",
+  "mrActions": "Ações do merge request"
 }

@@ -286,6 +286,21 @@ export function fallbackGroupPosition(api: DockviewApi): { referenceGroup: strin
   return undefined;
 }
 
+function addQuietPanel(api: DockviewApi, options: AddPanelOptions & { id: string }) {
+  const previousActive = api.activePanel;
+  const panel = api.addPanel({ ...options, inactive: true });
+  // A quiet panel that opens a new split group has no active panel yet, so
+  // dockview leaves the group blank until the user clicks its tab. Activate
+  // it inside its own group, then restore the previously active panel.
+  const group = panel?.group as { activePanel?: unknown } | undefined;
+  if (panel && group && "activePanel" in group && !group.activePanel) {
+    panel.api.setActive();
+    if (previousActive && previousActive.id !== panel.id) {
+      previousActive.api.setActive();
+    }
+  }
+}
+
 export function focusOrAddPanel(
   api: DockviewApi,
   options: AddPanelOptions & { id: string },
@@ -329,8 +344,8 @@ export function focusOrAddPanel(
   // panel's `isActive` to true and then back, which fires spurious
   // onDidActiveChange events on listeners (e.g. PlanTab's seen-mark).
   if (quiet) {
-    api.addPanel({ ...options, inactive: true });
-  } else {
-    api.addPanel(options);
+    addQuietPanel(api, options);
+    return;
   }
+  api.addPanel(options);
 }

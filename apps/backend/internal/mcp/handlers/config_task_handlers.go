@@ -199,10 +199,7 @@ func (h *Handlers) validateSameStepTargetStep(ctx context.Context, req moveTaskR
 	if err != nil {
 		h.logger.Error("move_task: failed to look up target workflow step",
 			zap.String("task_id", req.TaskID), zap.String("workflow_step_id", req.WorkflowStepID), zap.Error(err))
-		if errors.Is(err, workflowservice.ErrNotVisible) || errors.Is(err, wfmodels.ErrWorkflowStepNotFound) {
-			return ws.ErrorCodeValidation, "target workflow_step_id does not exist"
-		}
-		return ws.ErrorCodeInternalError, "failed to validate target workflow step"
+		return targetStepLookupError(err)
 	}
 	if stepResponse == nil || stepResponse.Step == nil {
 		return ws.ErrorCodeValidation, "target workflow_step_id does not exist"
@@ -249,11 +246,15 @@ func (h *Handlers) deferMoveTask(
 	var sourceTransitionID int64
 	if h.workflowCtrl != nil {
 		stepResp, err := h.workflowCtrl.GetStep(ctx, req.WorkflowStepID)
-		if err != nil || stepResp == nil || stepResp.Step == nil {
-			h.logger.Error("move_task: target step not found",
+		if err != nil {
+			h.logger.Error("move_task: failed to look up target workflow step",
 				zap.String("task_id", req.TaskID),
 				zap.String("workflow_step_id", req.WorkflowStepID),
 				zap.Error(err))
+			code, message := targetStepLookupError(err)
+			return ws.NewError(msg.ID, msg.Action, code, message, nil)
+		}
+		if stepResp == nil || stepResp.Step == nil {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation,
 				"target workflow_step_id does not exist", nil)
 		}
@@ -848,4 +849,13 @@ func normalizeTaskState(raw string) v1.TaskState {
 	default:
 		return v1.TaskState(trimmed)
 	}
+}
+
+// targetStepLookupError keeps a wrong step ID, which a retry cannot fix, apart
+// from a lookup that failed.
+func targetStepLookupError(err error) (string, string) {
+	if errors.Is(err, workflowservice.ErrNotVisible) || errors.Is(err, wfmodels.ErrWorkflowStepNotFound) {
+		return ws.ErrorCodeValidation, "target workflow_step_id does not exist"
+	}
+	return ws.ErrorCodeInternalError, "failed to validate target workflow step"
 }

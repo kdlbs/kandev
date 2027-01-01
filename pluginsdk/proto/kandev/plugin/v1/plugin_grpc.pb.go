@@ -1092,6 +1092,7 @@ const (
 	Host_ListWorkflowSteps_FullMethodName                          = "/kandev.plugin.v1.Host/ListWorkflowSteps"
 	Host_ListWorkflowTransitionGroups_FullMethodName               = "/kandev.plugin.v1.Host/ListWorkflowTransitionGroups"
 	Host_ListAgentProfiles_FullMethodName                          = "/kandev.plugin.v1.Host/ListAgentProfiles"
+	Host_ReplaceAgentProfileModel_FullMethodName                   = "/kandev.plugin.v1.Host/ReplaceAgentProfileModel"
 	Host_ListExecutorProfiles_FullMethodName                       = "/kandev.plugin.v1.Host/ListExecutorProfiles"
 	Host_CheckpointExecutorResource_FullMethodName                 = "/kandev.plugin.v1.Host/CheckpointExecutorResource"
 	Host_ReportExecutorProgress_FullMethodName                     = "/kandev.plugin.v1.Host/ReportExecutorProgress"
@@ -1108,6 +1109,7 @@ const (
 	Host_SealUsageOwnershipGenerationV1_FullMethodName             = "/kandev.plugin.v1.Host/SealUsageOwnershipGenerationV1"
 	Host_GetUsageOwnershipGenerationReceiptV1_FullMethodName       = "/kandev.plugin.v1.Host/GetUsageOwnershipGenerationReceiptV1"
 	Host_AbortUsageOwnershipGenerationV1_FullMethodName            = "/kandev.plugin.v1.Host/AbortUsageOwnershipGenerationV1"
+	Host_GetUsageOwnershipCapabilitiesV1_FullMethodName            = "/kandev.plugin.v1.Host/GetUsageOwnershipCapabilitiesV1"
 	Host_ListMessages_FullMethodName                               = "/kandev.plugin.v1.Host/ListMessages"
 	Host_ListPendingInteractions_FullMethodName                    = "/kandev.plugin.v1.Host/ListPendingInteractions"
 	Host_GetInteraction_FullMethodName                             = "/kandev.plugin.v1.Host/GetInteraction"
@@ -1282,6 +1284,10 @@ type HostClient interface {
 	ListWorkflowSteps(ctx context.Context, in *ListWorkflowStepsRequest, opts ...grpc.CallOption) (*ListWorkflowStepsResponse, error)
 	ListWorkflowTransitionGroups(ctx context.Context, in *ListWorkflowTransitionGroupsRequest, opts ...grpc.CallOption) (*ListWorkflowTransitionGroupsResponse, error)
 	ListAgentProfiles(ctx context.Context, in *ListAgentProfilesRequest, opts ...grpc.CallOption) (*ListAgentProfilesResponse, error)
+	// Conditional write — capability api_write:agent_profiles. Replaces one model
+	// field of an instance-wide profile only while it holds expected_model and
+	// the profile itself offers the new model.
+	ReplaceAgentProfileModel(ctx context.Context, in *ReplaceAgentProfileModelRequest, opts ...grpc.CallOption) (*ReplaceAgentProfileModelResponse, error)
 	ListExecutorProfiles(ctx context.Context, in *ListExecutorProfilesRequest, opts ...grpc.CallOption) (*ListExecutorProfilesResponse, error)
 	// Operation-bound callbacks available only to executor-provider plugins.
 	CheckpointExecutorResource(ctx context.Context, in *CheckpointExecutorResourceRequest, opts ...grpc.CallOption) (*CheckpointExecutorResourceResponse, error)
@@ -1311,6 +1317,8 @@ type HostClient interface {
 	SealUsageOwnershipGenerationV1(ctx context.Context, in *SealUsageOwnershipGenerationV1Request, opts ...grpc.CallOption) (*SealUsageOwnershipGenerationV1Response, error)
 	GetUsageOwnershipGenerationReceiptV1(ctx context.Context, in *GetUsageOwnershipGenerationReceiptV1Request, opts ...grpc.CallOption) (*GetUsageOwnershipGenerationReceiptV1Response, error)
 	AbortUsageOwnershipGenerationV1(ctx context.Context, in *AbortUsageOwnershipGenerationV1Request, opts ...grpc.CallOption) (*AbortUsageOwnershipGenerationV1Response, error)
+	// Optional capability negotiation; older Hosts return Unimplemented.
+	GetUsageOwnershipCapabilitiesV1(ctx context.Context, in *GetUsageOwnershipCapabilitiesV1Request, opts ...grpc.CallOption) (*GetUsageOwnershipCapabilitiesV1Response, error)
 	// Conversation content — capability api_read:messages. Historical
 	// user/agent message content for a session or task, filterable by a time
 	// range (e.g. "yesterday"). Content is sanitized: kandev-injected
@@ -2293,6 +2301,16 @@ func (c *hostClient) ListAgentProfiles(ctx context.Context, in *ListAgentProfile
 	return out, nil
 }
 
+func (c *hostClient) ReplaceAgentProfileModel(ctx context.Context, in *ReplaceAgentProfileModelRequest, opts ...grpc.CallOption) (*ReplaceAgentProfileModelResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReplaceAgentProfileModelResponse)
+	err := c.cc.Invoke(ctx, Host_ReplaceAgentProfileModel_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *hostClient) ListExecutorProfiles(ctx context.Context, in *ListExecutorProfilesRequest, opts ...grpc.CallOption) (*ListExecutorProfilesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListExecutorProfilesResponse)
@@ -2456,6 +2474,16 @@ func (c *hostClient) AbortUsageOwnershipGenerationV1(ctx context.Context, in *Ab
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AbortUsageOwnershipGenerationV1Response)
 	err := c.cc.Invoke(ctx, Host_AbortUsageOwnershipGenerationV1_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *hostClient) GetUsageOwnershipCapabilitiesV1(ctx context.Context, in *GetUsageOwnershipCapabilitiesV1Request, opts ...grpc.CallOption) (*GetUsageOwnershipCapabilitiesV1Response, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetUsageOwnershipCapabilitiesV1Response)
+	err := c.cc.Invoke(ctx, Host_GetUsageOwnershipCapabilitiesV1_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2787,6 +2815,10 @@ type HostServer interface {
 	ListWorkflowSteps(context.Context, *ListWorkflowStepsRequest) (*ListWorkflowStepsResponse, error)
 	ListWorkflowTransitionGroups(context.Context, *ListWorkflowTransitionGroupsRequest) (*ListWorkflowTransitionGroupsResponse, error)
 	ListAgentProfiles(context.Context, *ListAgentProfilesRequest) (*ListAgentProfilesResponse, error)
+	// Conditional write — capability api_write:agent_profiles. Replaces one model
+	// field of an instance-wide profile only while it holds expected_model and
+	// the profile itself offers the new model.
+	ReplaceAgentProfileModel(context.Context, *ReplaceAgentProfileModelRequest) (*ReplaceAgentProfileModelResponse, error)
 	ListExecutorProfiles(context.Context, *ListExecutorProfilesRequest) (*ListExecutorProfilesResponse, error)
 	// Operation-bound callbacks available only to executor-provider plugins.
 	CheckpointExecutorResource(context.Context, *CheckpointExecutorResourceRequest) (*CheckpointExecutorResourceResponse, error)
@@ -2816,6 +2848,8 @@ type HostServer interface {
 	SealUsageOwnershipGenerationV1(context.Context, *SealUsageOwnershipGenerationV1Request) (*SealUsageOwnershipGenerationV1Response, error)
 	GetUsageOwnershipGenerationReceiptV1(context.Context, *GetUsageOwnershipGenerationReceiptV1Request) (*GetUsageOwnershipGenerationReceiptV1Response, error)
 	AbortUsageOwnershipGenerationV1(context.Context, *AbortUsageOwnershipGenerationV1Request) (*AbortUsageOwnershipGenerationV1Response, error)
+	// Optional capability negotiation; older Hosts return Unimplemented.
+	GetUsageOwnershipCapabilitiesV1(context.Context, *GetUsageOwnershipCapabilitiesV1Request) (*GetUsageOwnershipCapabilitiesV1Response, error)
 	// Conversation content — capability api_read:messages. Historical
 	// user/agent message content for a session or task, filterable by a time
 	// range (e.g. "yesterday"). Content is sanitized: kandev-injected
@@ -3161,6 +3195,9 @@ func (UnimplementedHostServer) ListWorkflowTransitionGroups(context.Context, *Li
 func (UnimplementedHostServer) ListAgentProfiles(context.Context, *ListAgentProfilesRequest) (*ListAgentProfilesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListAgentProfiles not implemented")
 }
+func (UnimplementedHostServer) ReplaceAgentProfileModel(context.Context, *ReplaceAgentProfileModelRequest) (*ReplaceAgentProfileModelResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReplaceAgentProfileModel not implemented")
+}
 func (UnimplementedHostServer) ListExecutorProfiles(context.Context, *ListExecutorProfilesRequest) (*ListExecutorProfilesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListExecutorProfiles not implemented")
 }
@@ -3208,6 +3245,9 @@ func (UnimplementedHostServer) GetUsageOwnershipGenerationReceiptV1(context.Cont
 }
 func (UnimplementedHostServer) AbortUsageOwnershipGenerationV1(context.Context, *AbortUsageOwnershipGenerationV1Request) (*AbortUsageOwnershipGenerationV1Response, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AbortUsageOwnershipGenerationV1 not implemented")
+}
+func (UnimplementedHostServer) GetUsageOwnershipCapabilitiesV1(context.Context, *GetUsageOwnershipCapabilitiesV1Request) (*GetUsageOwnershipCapabilitiesV1Response, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetUsageOwnershipCapabilitiesV1 not implemented")
 }
 func (UnimplementedHostServer) ListMessages(context.Context, *ListMessagesRequest) (*ListMessagesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListMessages not implemented")
@@ -4919,6 +4959,24 @@ func _Host_ListAgentProfiles_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Host_ReplaceAgentProfileModel_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReplaceAgentProfileModelRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostServer).ReplaceAgentProfileModel(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Host_ReplaceAgentProfileModel_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostServer).ReplaceAgentProfileModel(ctx, req.(*ReplaceAgentProfileModelRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Host_ListExecutorProfiles_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListExecutorProfilesRequest)
 	if err := dec(in); err != nil {
@@ -5196,6 +5254,24 @@ func _Host_AbortUsageOwnershipGenerationV1_Handler(srv interface{}, ctx context.
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(HostServer).AbortUsageOwnershipGenerationV1(ctx, req.(*AbortUsageOwnershipGenerationV1Request))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Host_GetUsageOwnershipCapabilitiesV1_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetUsageOwnershipCapabilitiesV1Request)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostServer).GetUsageOwnershipCapabilitiesV1(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Host_GetUsageOwnershipCapabilitiesV1_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostServer).GetUsageOwnershipCapabilitiesV1(ctx, req.(*GetUsageOwnershipCapabilitiesV1Request))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -5878,6 +5954,10 @@ var Host_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Host_ListAgentProfiles_Handler,
 		},
 		{
+			MethodName: "ReplaceAgentProfileModel",
+			Handler:    _Host_ReplaceAgentProfileModel_Handler,
+		},
+		{
 			MethodName: "ListExecutorProfiles",
 			Handler:    _Host_ListExecutorProfiles_Handler,
 		},
@@ -5936,6 +6016,10 @@ var Host_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AbortUsageOwnershipGenerationV1",
 			Handler:    _Host_AbortUsageOwnershipGenerationV1_Handler,
+		},
+		{
+			MethodName: "GetUsageOwnershipCapabilitiesV1",
+			Handler:    _Host_GetUsageOwnershipCapabilitiesV1_Handler,
 		},
 		{
 			MethodName: "ListMessages",

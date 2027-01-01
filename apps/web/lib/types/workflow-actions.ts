@@ -15,7 +15,8 @@ export type OnEnterActionType =
   | "enable_plan_mode"
   | "auto_start_agent"
   | "reset_agent_context"
-  | "configure_session";
+  | "configure_session"
+  | "select_agent_profile";
 
 export type ConfigureSessionOperation =
   | "set"
@@ -91,7 +92,10 @@ export type MoveToStepConfig = TransitionConfig & {
 // Discriminated union of on_enter actions. Today only `auto_start_agent`
 // carries optional config (`queue_if_busy` + `prompt_override`), but kanban
 // templates never set those so config is optional everywhere.
+export type AgentRule = { initial_agent_name: string; agent_profile_id: string };
+
 export type OnEnterAction =
+  | { type: "select_agent_profile"; config: { rules: AgentRule[] } }
   | { type: "enable_plan_mode" }
   | {
       type: "auto_start_agent";

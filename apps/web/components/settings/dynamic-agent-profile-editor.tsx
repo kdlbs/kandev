@@ -226,7 +226,7 @@ export function DynamicAgentProfileEditor({
   );
 
   return (
-    <div className="min-w-0 space-y-6 overflow-x-hidden">
+    <div className="min-w-0 space-y-6">
       {state.standalone && !isCreating && (
         <DynamicProfileEditorHeader
           agent={agent}

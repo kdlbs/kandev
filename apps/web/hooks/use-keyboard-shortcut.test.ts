@@ -33,6 +33,24 @@ describe("useKeyboardShortcut", () => {
     expect(callback).toHaveBeenCalledTimes(1);
   });
 
+  // @covers AC-UI-QUICK-TERMINAL-004.1
+  it("leaves a matching capture shortcut unconsumed for the recorder", () => {
+    const callback = vi.fn();
+    renderHook(() =>
+      useKeyboardShortcut(SHORTCUT, callback, { capture: true, stopPropagation: true }),
+    );
+    const button = document.createElement("button");
+    button.dataset.shortcutRecording = "true";
+    document.body.append(button);
+    try {
+      const event = pressKey("k", { ctrlKey: true, shiftKey: true }, button);
+      expect(event.defaultPrevented).toBe(false);
+      expect(callback).not.toHaveBeenCalled();
+    } finally {
+      button.remove();
+    }
+  });
+
   it("does not invoke the callback when the event was already handled (defaultPrevented)", () => {
     // Regression: a bubble-phase useKeyboardShortcut listener must not act on
     // an event a capture-phase dispatcher (e.g. a plugin keybinding handler)

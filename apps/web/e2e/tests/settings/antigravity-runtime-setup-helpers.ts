@@ -1,11 +1,18 @@
+import type { InstallJob } from "@/lib/api";
 import { expect, type Page } from "@playwright/test";
 import type {
   ListAgentDiscoveryResponse,
   ListAvailableAgentsResponse,
 } from "../../../lib/types/http";
+import { waitForHttp } from "../../helpers/causal-waits";
 import { serializeInlineScriptJSON } from "../../helpers/inline-script-json";
 
 const AGENT_NAME = "antigravity-acp";
+const INSTALL_FAILED_STARTED_AT = "2026-01-01T00:00:00.000Z";
+const INSTALL_FAILED_FINISHED_AT = "2026-01-01T00:00:01.000Z";
+const INSTALL_SUCCEEDED_STARTED_AT = "2026-01-01T00:00:02.000Z";
+const INSTALL_SUCCEEDED_FINISHED_AT = "2026-01-01T00:00:03.000Z";
+const POST_INSTALL_CHECKED_AT = "2026-01-01T00:00:04.000Z";
 const LOGIN_COMMAND = {
   cmd: ["/opt/antigravity cli/agy", "acp", "--login"],
   variants: {
@@ -183,4 +190,152 @@ export async function installAntigravityRuntimeFixture(
     modelRefreshes: () => modelRefreshes,
     consentPolls: () => consentPolls,
   };
+}
+
+async function setupInstallCatalog(page: Page) {
+  const installed = new Set(["cursor-acp"]);
+  const jobs = new Map<string, InstallJob>();
+  const catalog = [
+    ["cursor-acp", "Cursor"],
+    ["grok-acp", "Grok"],
+    ["gemini", "Gemini"],
+    ["codex-acp", "Codex", "npm install -g @openai/codex"],
+    ["opencode-acp", "OpenCode"],
+    ["copilot-acp", "GitHub Copilot", "npm install -g @github/copilot"],
+    ["antigravity-acp", "Antigravity"],
+    ["claude-acp", "Claude"],
+  ];
+  await page.route("**/api/v1/agents/available**", (route) => {
+    const agents = catalog.map(([name, display_name, install_script]) => ({
+      name,
+      display_name,
+      available: installed.has(name),
+      supports_local_install: !install_script,
+      install_script,
+      installation_paths: [],
+      capabilities: {},
+      host_setup:
+        name === "claude-acp" && jobs.get(name)?.status === "succeeded"
+          ? {
+              state: "sign_in_required",
+              reason_code: "not_signed_in",
+              scope: "kandev_server",
+              checked_at: POST_INSTALL_CHECKED_AT,
+            }
+          : undefined,
+      model_config: {
+        status: installed.has(name) ? "auth_required" : "not_installed",
+        available_models: [],
+        available_modes: [],
+      },
+    }));
+    return route.fulfill({ json: { agents, tools: [], total: agents.length } });
+  });
+  await page.route("**/api/v1/agents/discovery**", (route) =>
+    route.fulfill({ json: { agents: [], total: 0 } }),
+  );
+  await page.route("**/api/v1/agent-install/*", (route) => {
+    const name = new URL(route.request().url()).pathname.split("/").pop()!;
+    if (name === "jobs") return route.fulfill({ json: { jobs: [...jobs.values()] } });
+    expect(route.request().method()).toBe("POST");
+    const failed = name === "claude-acp" && !jobs.has(name);
+    if (!failed) installed.add(name);
+    const job = {
+      job_id: name + (failed ? "-1" : "-2"),
+      agent_name: name,
+      status: failed ? "failed" : "succeeded",
+      started_at: failed ? INSTALL_FAILED_STARTED_AT : INSTALL_SUCCEEDED_STARTED_AT,
+      finished_at: failed ? INSTALL_FAILED_FINISHED_AT : INSTALL_SUCCEEDED_FINISHED_AT,
+      error: failed ? "Download failed" : "",
+    };
+    jobs.set(name, job);
+    return route.fulfill({ json: job });
+  });
+}
+
+export async function exerciseInstallCatalog(
+  page: Page,
+  capture: (state: string) => Promise<void>,
+) {
+  await setupInstallCatalog(page);
+  await page.addInitScript(() => localStorage.removeItem("kandev.onboarding.completed"));
+  const viewport = page.viewportSize();
+  await page.goto("/");
+  const dialog = page.getByRole("dialog");
+  if (viewport && viewport.width < 640) {
+    await expect(page.getByTestId("mobile-kanban-layout")).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await page.setViewportSize({ width: 768, height: 851 });
+  }
+  const installMore = dialog.getByTestId("onboarding-install-more-trigger");
+  if ((await installMore.getAttribute("aria-expanded")) !== "true") await installMore.click();
+  await expect(dialog.getByText("Antigravity", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Cursor", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Gemini", { exact: true })).toHaveCount(0);
+  const browse = dialog.getByRole("link", { name: "Install agents" });
+  await expect(browse).toBeVisible();
+  await browse.click({ trial: true });
+  await capture("onboarding");
+  await browse.click();
+  await expect(page).toHaveURL(/\/settings\/agents\/browse$/);
+  if (viewport) await page.setViewportSize(viewport);
+  await page.addInitScript(() => localStorage.setItem("kandev.onboarding.completed", "true"));
+  await page.goto("/settings/agents/browse?agent=gemini");
+  const cards = page.locator('[data-testid^="install-card-"] h4');
+  await expect(cards).toHaveText([
+    "Claude",
+    "Codex",
+    "OpenCode",
+    "GitHub Copilot",
+    "Antigravity",
+    "Grok",
+  ]);
+  const agy = page.getByTestId("install-card-antigravity-acp");
+  const install = agy.getByRole("button", { name: "Install Antigravity CLI" });
+  await expect(install).toBeVisible();
+  if ((page.viewportSize()?.width ?? 0) < 640)
+    expect((await install.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect(agy.getByTestId("antigravity-cli-setup-guide")).toHaveAttribute(
+    "href",
+    "https://antigravity.google/docs/cli",
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+  if (viewport && viewport.width < 640) await install.scrollIntoViewIfNeeded();
+  await capture("browse");
+  const failure = waitForHttp(page, "POST", /\/api\/v1\/agent-install\/claude-acp$/);
+  await page.getByTestId("install-button-claude-acp").click();
+  await failure;
+  await expect(page.getByRole("alert").filter({ hasText: "Download failed" })).toBeVisible();
+  await page.reload();
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await capture("retry");
+  const retried = waitForHttp(page, "POST", /\/api\/v1\/agent-install\/claude-acp$/);
+  const retryRefresh = waitForHttp(page, "GET", /\/api\/v1\/agents\/available$/);
+  await retry.click();
+  await Promise.all([retried, retryRefresh]);
+  await expect(cards).toHaveText([
+    "Codex",
+    "OpenCode",
+    "GitHub Copilot",
+    "Antigravity",
+    "Grok",
+    "Claude",
+  ]);
+  await expect(page.getByTestId("host-setup-status-claude-acp")).toBeVisible();
+  const installed = waitForHttp(page, "POST", /\/api\/v1\/agent-install\/antigravity-acp$/);
+  const installRefresh = waitForHttp(page, "GET", /\/api\/v1\/agents\/available$/);
+  await install.click();
+  await Promise.all([installed, installRefresh]);
+  await expect(cards).toHaveText(["Codex", "OpenCode", "GitHub Copilot", "Grok", "Claude"]);
+  await page.reload();
+  await expect(cards).toHaveText(["Codex", "OpenCode", "GitHub Copilot", "Grok"]);
+  await installAntigravityRuntimeFixture(page, "cli");
+  await page.goto("/settings/agents");
+  await expect(page.getByTestId("host-setup-sign-in-antigravity-acp")).toBeVisible();
+  await capture("installed");
 }

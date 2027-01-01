@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Idle sessions can now receive the next prompt while subagents continue working, without Kandev forcing an agent restart or stopping their background work."}

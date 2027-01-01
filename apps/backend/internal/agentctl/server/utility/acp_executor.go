@@ -29,6 +29,7 @@ import (
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/npmresolution"
+	"github.com/kandev/kandev/internal/common/taskmemory"
 	"go.uber.org/zap"
 )
 
@@ -127,6 +128,7 @@ func (e *ACPInferenceExecutor) Execute(ctx context.Context, req *PromptRequest) 
 	if err := cmd.Start(); err != nil {
 		return &PromptResponse{Success: false, Error: utilityStartError(cfg, err)}, nil
 	}
+	taskmemory.PreferOOMKill(cmd.Process.Pid)
 	lifecycle, err := installACPCommandLifecycle(cmd)
 	if err != nil {
 		e.logger.Warn("failed to install ACP command lifecycle; falling back to process-tree cleanup",
@@ -656,6 +658,7 @@ func (e *ACPInferenceExecutor) Probe(ctx context.Context, req *ProbeRequest) (*P
 	if err := cmd.Start(); err != nil {
 		return &ProbeResponse{Success: false, Error: utilityStartError(cfg, err)}, nil
 	}
+	taskmemory.PreferOOMKill(cmd.Process.Pid)
 	lifecycle, err := installACPCommandLifecycle(cmd)
 	if err != nil {
 		e.logger.Warn("failed to install ACP command lifecycle; falling back to process-tree cleanup",
@@ -1255,7 +1258,22 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 		return nil, err
 	}
 	if err := applyAntigravityAuth(ctx, conn, agentID, authPolicy, initResp, consent); err != nil {
-		return probeAuthFailure(initResp, err)
+		return probeAuthFailure(agentID, initResp, err)
+	}
+
+	zcodeMethod := acpcompat.ZCodeCredentialCheckMethod(agentID, initResp.AuthMethods)
+	configOnly := model == "" && mode == "" && len(requestedConfigOptions) == 0 && zcodeMethod == ""
+	if configOnly && initResp.AgentCapabilities.SessionCapabilities.Options != nil {
+		out, err := e.probeSessionOptions(ctx, conn, workDir, agentID, initResp)
+		if err != nil {
+			if errors.Is(err, acp.ErrPeerDisconnected) || ctx.Err() != nil {
+				return nil, describeACPFailure(ctx, "session/options", err)
+			}
+			return probeAuthFailure(agentID, initResp, err)
+		}
+		if out != nil {
+			return out, nil
+		}
 	}
 
 	sessionResp, err := conn.NewSession(ctx, acp.NewSessionRequest{
@@ -1265,9 +1283,9 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	if err != nil {
 		return nil, describeACPFailure(ctx, "session/new", err)
 	}
-	method := acpcompat.ZCodeCredentialCheckMethod(agentID, initResp.AuthMethods)
+	method := zcodeMethod
 	if err := acpclient.CheckZCodeCredentials(ctx, conn, method, sessionResp.ConfigOptions); err != nil {
-		return probeAuthFailure(initResp, err)
+		return probeAuthFailure(agentID, initResp, err)
 	}
 	updates.setSessionID(sessionResp.SessionId)
 
@@ -1303,6 +1321,10 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 		if updated != nil {
 			sessionResp.ConfigOptions = updated
 		}
+		// A legacy session/set_model reply does not restate the current model.
+		if sessionResp.LegacyModels != nil {
+			sessionResp.LegacyModels.CurrentModelId = model
+		}
 	}
 	if updated, err := applyProbeConfigOptions(
 		ctx,
@@ -1321,15 +1343,66 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	// an empty Commands slice.
 	waitForProbeCommands(ctx, updates)
 
-	out := buildInitProbeFields(initResp)
+	out := buildInitProbeFields(agentID, initResp)
 	applySessionProbeFields(out, sessionResp, agentID)
 	out.Commands = updates.commandsSnapshot()
 	return out, nil
 }
 
+// sessionOptionsTimeout bounds the optional session/options request.
+const sessionOptionsTimeout = 10 * time.Second
+
+// probeSessionOptions reads settings without opening a session. It returns no
+// response and no error when session/new must answer instead: the call is
+// unsupported or slow, or the options do not cover both models and modes, which
+// an agent may advertise only through session/new. Authentication and transport
+// failures are returned.
+func (e *ACPInferenceExecutor) probeSessionOptions(
+	ctx context.Context,
+	conn *acp.ClientSideConnection,
+	workDir, agentID string,
+	initResp acp.InitializeResponse,
+) (*ProbeResponse, error) {
+	optionsCtx, cancel := context.WithTimeout(ctx, sessionOptionsBudget(ctx))
+	defer cancel()
+	resp, err := conn.SessionOptions(optionsCtx, acp.SessionOptionsRequest{Cwd: workDir})
+	if err != nil {
+		if optionsProbeFailureIsFatal(ctx, err) {
+			return nil, err
+		}
+		e.logger.Debug("session/options probe failed, opening a session instead",
+			zap.String("agent_id", agentID), zap.Error(err))
+		return nil, nil
+	}
+	out := buildInitProbeFields(agentID, initResp)
+	applySessionProbeFields(out, acp.NewSessionResponse{ConfigOptions: resp.ConfigOptions}, agentID)
+	if len(out.Models) == 0 || len(out.Modes) == 0 {
+		return nil, nil
+	}
+	return out, nil
+}
+
+// sessionOptionsBudget leaves most of the probe deadline for the session/new
+// fallback.
+func sessionOptionsBudget(ctx context.Context) time.Duration {
+	budget := sessionOptionsTimeout
+	if deadline, ok := ctx.Deadline(); ok {
+		budget = min(budget, time.Until(deadline)/4)
+	}
+	return budget
+}
+
+func optionsProbeFailureIsFatal(ctx context.Context, err error) bool {
+	if ctx.Err() != nil || errors.Is(err, acp.ErrPeerDisconnected) || isAuthRequiredError(err) {
+		return true
+	}
+	var rpc *acp.RequestError
+	return errors.As(err, &rpc) && rpc.Code == -32000
+}
+
 // buildInitProbeFields populates agent info, protocol version, capabilities and
 // auth methods from an ACP initialize response.
-func buildInitProbeFields(initResp acp.InitializeResponse) *ProbeResponse {
+func buildInitProbeFields(agentID string, initResp acp.InitializeResponse) *ProbeResponse {
 	out := &ProbeResponse{
 		ProtocolVersion: int(initResp.ProtocolVersion),
 		LoadSession:     initResp.AgentCapabilities.LoadSession,
@@ -1343,6 +1416,7 @@ func buildInitProbeFields(initResp acp.InitializeResponse) *ProbeResponse {
 		out.AgentName = initResp.AgentInfo.Name
 		out.AgentVersion = initResp.AgentInfo.Version
 	}
+	out.AgentVersion = acpcompat.ObservedAgentVersion(agentID, out.AgentVersion, initResp.Meta)
 	for _, m := range initResp.AuthMethods {
 		id, name, desc, meta := acpclient.AuthMethodFields(m)
 		if id == "" && name == "" {
@@ -1405,6 +1479,7 @@ func applySessionCompatibility(out *ProbeResponse, agentID string) {
 			CurrentValue: option.CurrentValue,
 			Category:     option.Category,
 			Catalog:      option.Catalog,
+			Advertised:   true,
 		}
 		for _, choice := range option.Options {
 			converted.Options = append(converted.Options, streams.ConfigOptionValue{
@@ -1657,6 +1732,7 @@ var allowedProbeCommands = map[string]string{
 	"grok":               "grok",
 	"hermes":             "hermes",
 	"kimi":               "kimi",
+	"maki":               "maki",
 	"mcode":              "mcode",
 	"kiro-cli-chat":      "kiro-cli-chat",
 	"mock-agent":         "mock-agent",
@@ -1974,7 +2050,7 @@ func inferenceClientInfo(agentID, fallbackName string, policy *acpcompat.AuthPol
 	return &acp.Implementation{Name: fallbackName, Version: "1.0.0"}
 }
 
-func probeAuthFailure(initResp acp.InitializeResponse, err error) (*ProbeResponse, error) {
+func probeAuthFailure(agentID string, initResp acp.InitializeResponse, err error) (*ProbeResponse, error) {
 	message := err.Error()
 	if !isAuthRequiredError(err) {
 		var rpc *acp.RequestError
@@ -1983,7 +2059,7 @@ func probeAuthFailure(initResp acp.InitializeResponse, err error) (*ProbeRespons
 		}
 		message = rpc.Message
 	}
-	out := buildInitProbeFields(initResp)
+	out := buildInitProbeFields(agentID, initResp)
 	out.Success = false
 	out.FailureCode = ProbeFailureAuthenticationRequired
 	out.Error = message

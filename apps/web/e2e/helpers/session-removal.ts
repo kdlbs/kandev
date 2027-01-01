@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 import type { SeedData, test as kandevTest } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
+import { rememberSessionForEntry } from "./session-entry";
 import { SessionPage } from "../pages/session-page";
 import { KanbanPage } from "../pages/kanban-page";
 import { watchWs } from "./causal-waits";
@@ -196,7 +197,7 @@ async function holdTaskResponse(
     dispose: async () => {
       released = true;
       gate.resolve();
-      while (running.size) await Promise.all([...running]);
+      while (running.size) await Promise.all(running);
       await page.unroute(pattern, handler);
     },
   };
@@ -352,8 +353,10 @@ export async function expectLastStoppedSessionRemoval(
   const deletingClient = new SessionPage(deletingPage);
   const watcher = watchWs(observerPage);
   await observerPage.goto(`/t/${task.task_id}`);
+  await observer.waitForLoad();
   await expect(observer.activeChat()).toHaveAttribute("data-session-id", old.session_id);
   await deletingPage.goto(`/t/${task.task_id}`);
+  await deletingClient.waitForLoad();
   await expect(deletingClient.activeChat()).toHaveAttribute("data-session-id", old.session_id);
   const before = await api.listTaskSessions(task.task_id);
   expect(before.sessions.map((row) => ({ id: row.id, state: row.state }))).toEqual([
@@ -454,6 +457,8 @@ export async function expectLatePromotionAfterRemoval(
   const text = "Promoted surviving conversation";
   await api.seedSessionMessage(next.session_id, { type: "message", content: text });
   await api.setPrimarySession(old.session_id);
+  await rememberSessionForEntry(observerPage, task.task_id, old.session_id);
+  await rememberSessionForEntry(deletingPage, task.task_id, old.session_id);
   const gate = await holdPromotion(observerPage, task.task_id, old.session_id, next.session_id);
   try {
     const observer = new SessionPage(observerPage);

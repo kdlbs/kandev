@@ -90,9 +90,9 @@ retains stale/conflict feedback rather than claiming an unapplied change.
 
 The shared record uses `ceiling_deferred`, `ceiling_launch_kind`,
 `ceiling_launch_payload`, `ceiling_launch_origin`, `ceiling_reason_code`, and
-`ceiling_queued_at`. The payload is nested so replay does not confuse a resume,
-prompt ensure, or dynamic relaunch with a task start. A different pending
-payload returns `ErrCeilingLaunchConflict`; the existing record stays unchanged.
+`ceiling_queued_at`. Nesting distinguishes resumes, prompt ensures, and dynamic
+relaunches from task starts. A different payload returns `ErrCeilingLaunchConflict`
+unless the [stored entry is stale](session-ceiling-stale-deferral.md).
 
 The composition root resolves capacity before starting the orchestrator or other
 automatic launch consumers. A new typed `internal/system/sessioncapacity` service

@@ -120,5 +120,16 @@ func (r retainedUsageOwnershipAPI) AbortGeneration(ctx context.Context, generati
 	return result, usagePublicError(err)
 }
 
+func (r retainedUsageOwnershipAPI) Capabilities(ctx context.Context) (pluginsdk.UsageOwnershipCapabilitiesV1, error) {
+	if _, err := r.accessContext(ctx, ""); err != nil {
+		return pluginsdk.UsageOwnershipCapabilitiesV1{}, err
+	}
+	if _, err := r.source(); err != nil {
+		return pluginsdk.UsageOwnershipCapabilitiesV1{}, err
+	}
+	return pluginsdk.UsageOwnershipCapabilitiesV1{DeltaGenerations: true, ClaimOccurrenceTimes: true}, nil
+}
+
 var _ pluginsdk.UsageOwnershipHost = (*pluginHost)(nil)
+var _ pluginsdk.UsageOwnershipCapabilityAPI = retainedUsageOwnershipAPI{}
 var _ usageOwnershipSource = (*analyticsservice.Service)(nil)

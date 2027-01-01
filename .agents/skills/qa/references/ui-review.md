@@ -34,7 +34,8 @@ breakpoint with the surface open. Capture failures before requesting fixes.
    Include changed empty, loading, error, success and long-content states,
    affected themes and zoom. Use matching existing evidence where possible.
    Look at the images yourself. A screenshot path or passing test alone
-   cannot establish visual quality.
+   cannot establish visual quality. When approved mocks exist, compare each
+   state side by side with its mock and report every difference.
 4. Describe where the eye goes first. Compare with neighboring Kandev views
    for hierarchy, grouping, whitespace, density, typography, alignment,
    contrast and control consistency. Look for competing emphasis, awkward

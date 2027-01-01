@@ -244,7 +244,7 @@ describe("useRunComment — idle agent sends directly", () => {
     expect(mockAppendToQueue).not.toHaveBeenCalled();
   });
 
-  it("sends directly for RUNNING background work despite another generating session", async () => {
+  it("queues for RUNNING background work", async () => {
     mockStoreState = makeStoreState("RUNNING", false, "background");
     const { result } = renderCommentHook();
 
@@ -253,9 +253,9 @@ describe("useRunComment — idle agent sends directly", () => {
       res = await result.current.runComment(makeDiffComment());
     });
 
-    expect(res).toEqual({ queued: false });
-    expect(mockRequest).toHaveBeenCalled();
-    expect(mockAppendToQueue).not.toHaveBeenCalled();
+    expect(res).toEqual({ queued: true });
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(mockAppendToQueue).toHaveBeenCalled();
   });
 
   it("re-throws when message.add fails", async () => {

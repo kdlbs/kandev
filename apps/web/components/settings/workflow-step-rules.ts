@@ -39,7 +39,7 @@ type MoveAction = {
 
 const MOVE_TYPES = new Set<StepMoveType>(["move_to_next", "move_to_previous", "move_to_step"]);
 
-const MOVE_EVENT_KEYS: MoveEventKey[] = [
+export const MOVE_EVENT_KEYS: MoveEventKey[] = [
   "on_turn_start",
   "on_turn_complete",
   "on_children_completed",
@@ -62,40 +62,103 @@ export function hasCompletionMove(step: WorkflowStep) {
   return step.events?.on_turn_complete?.some(isMoveAction) ?? false;
 }
 
-export function transitionLabelKey(step: WorkflowStep): string {
-  const events = MOVE_EVENT_KEYS.filter((key) => step.events?.[key]?.some(isMoveAction));
-  if (!events.length) return "workflows:transitionManual";
-  if (events.length === 2 && events.includes("on_pr_merged") && events.includes("on_pr_closed"))
-    return "workflows:transitionPRFinished";
-  if (events.length > 1) return "workflows:transitions";
-  switch (events[0]) {
-    case "on_turn_start":
-      return "workflows:transitionStart";
-    case "on_pr_merged":
-      return "workflows:whenPRMerged";
-    case "on_pr_closed":
-      return "workflows:whenPRClosed";
-    case "on_children_completed":
-      return "workflows:stepRuleChildrenFinish";
-    case "on_approval_resolved":
-      return "workflows:stepRuleApprovalResolved";
-    case "on_turn_complete":
-      return completionLabelKey(step);
-    default:
-      return "workflows:transitions";
+/** Mirrors WorkflowStep.AdvancesOnTurnComplete for early-stop policy validation. */
+export function advancesOnTurnComplete(step: WorkflowStep) {
+  for (const action of step.events?.on_turn_complete ?? []) {
+    if (!isMoveAction(action) || action.config?.requires_approval === true) continue;
+    if (action.type === "move_to_next" || action.type === "move_to_previous") return true;
+    if (action.type !== "move_to_step") continue;
+    const target = action.config?.step_id;
+    if (typeof target !== "string" || target.length === 0) continue;
+    if (target !== step.id) return true;
+    if (!guardedMove(action.config)) return false;
+  }
+  return false;
+}
+
+export function canEnableEarlyStop(step: WorkflowStep) {
+  return (
+    step.auto_advance_requires_signal === true &&
+    step.complete_task_on_enter !== true &&
+    advancesOnTurnComplete(step)
+  );
+}
+
+function guardedMove(config?: Record<string, unknown>) {
+  const condition = config?.if as Record<string, unknown> | undefined;
+  const topLevelGuard = asRecord(config?.wait_for_quorum);
+  const guard = topLevelGuard ?? asRecord(condition?.wait_for_quorum);
+  return Boolean(
+    typeof guard?.role === "string" &&
+    guard.role &&
+    typeof guard.threshold === "string" &&
+    guard.threshold,
+  );
+}
+
+export function signalMoveEligible(step: WorkflowStep, steps: WorkflowStep[]) {
+  for (const action of step.events?.on_turn_complete ?? []) {
+    if (!isEligibleCompletionMove(action)) continue;
+    if (action.type === "move_to_step" && !hasExplicitMoveTarget(action.config)) continue;
+    if (completionMoveTargetExists(action, step, steps)) return true;
+    if (!guardedMove(action.config)) return false;
+  }
+  return false;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function hasExplicitMoveTarget(config?: Record<string, unknown>) {
+  return typeof config?.step_id === "string" && config.step_id.length > 0;
+}
+
+function isEligibleCompletionMove(action: unknown): action is MoveAction {
+  return isMoveAction(action) && action.config?.requires_approval !== true;
+}
+
+function completionMoveTargetExists(action: MoveAction, step: WorkflowStep, steps: WorkflowStep[]) {
+  switch (action.type) {
+    case "move_to_next":
+      return steps.some((candidate) => candidate.position > step.position);
+    case "move_to_previous":
+      return steps.some((candidate) => candidate.position < step.position);
+    case "move_to_step": {
+      const target = action.config?.step_id;
+      return Boolean(
+        target && target !== step.id && steps.some((candidate) => candidate.id === target),
+      );
+    }
   }
 }
 
-function completionLabelKey(step: WorkflowStep): string {
-  const policy = step.completion_conditions;
-  if (policy?.required_ci) return "workflows:transitionCI";
-  if (policy?.human_approval) return "workflows:transitionApproval";
-  if (policy?.state === "draft") return "workflows:stepRulePolicyDraft";
-  if (policy?.state === "ready") return "workflows:stepRulePolicyReady";
-  if (policy) return "workflows:stepRulePolicyOpen";
-  return step.auto_advance_requires_signal
-    ? "workflows:transitionSignal"
-    : "workflows:transitionEnd";
+/** Lists the moves an event makes, in the order the workflow evaluates them. */
+export function stepMoves(step: WorkflowStep, eventKey: MoveEventKey): StepMove[] {
+  return ((step.events?.[eventKey] ?? []) as unknown[]).filter(isMoveAction).map((action) => {
+    const target = action.config?.step_id;
+    return typeof target === "string"
+      ? { type: action.type, step_id: target }
+      : { type: action.type };
+  });
+}
+
+/** Hands a move and its guard options from one event to another. */
+export function changeMoveEvent(
+  events: StepEvents,
+  from: MoveEventKey,
+  to: MoveEventKey,
+): StepEvents {
+  const actions = (events[from] ?? []) as unknown[];
+  const move = actions.find(isMoveAction);
+  if (!move) return events;
+  return {
+    ...events,
+    [from]: actions.filter((action) => action !== move),
+    [to]: [...((events[to] ?? []) as unknown[]), move],
+  } as StepEvents;
 }
 
 export function completionPolicyForPreset(preset: CompletionPreset): WorkflowCompletionConditions {

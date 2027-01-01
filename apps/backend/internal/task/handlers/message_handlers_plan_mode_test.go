@@ -39,7 +39,7 @@ func TestWSAddMessage_PlanModePersistsAndDispatches(t *testing.T) {
 					"t1": {ID: "t1", State: v1.TaskStateInProgress, UpdatedAt: now},
 				},
 				sessions: map[string]*models.TaskSession{
-					"s1": {ID: "s1", TaskID: "t1", State: models.TaskSessionStateRunning, AgentProfileID: "profile-1", UpdatedAt: now},
+					"s1": {ID: "s1", TaskID: "t1", State: models.TaskSessionStateWaitingForInput, AgentProfileID: "profile-1", UpdatedAt: now},
 				},
 				primaryID: "s1",
 			}

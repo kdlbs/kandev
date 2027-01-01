@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/entityrefs"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/events/occurrence"
 	gateways "github.com/kandev/kandev/internal/gateway/websocket"
 	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/gitlab"
@@ -402,7 +403,7 @@ func provideGateway(
 				return statussummary.CompletionGateSummaryFromSnapshot(gate), nil
 			},
 			LoadWorkflowCompletion: func(ctx context.Context, taskID string) (*statussummary.WorkflowCompletionSummary, error) {
-				evaluation, err := taskRepo.GetWorkflowCompletionEvaluation(ctx, taskID)
+				evaluation, err := taskRepo.GetCurrentWorkflowCompletionEvaluation(ctx, taskID)
 				if err != nil {
 					return nil, err
 				}
@@ -897,20 +898,7 @@ func isErrorTerminatedTurnCompletion(data map[string]interface{}) bool {
 }
 
 func clarificationNotificationOccurrence(data map[string]interface{}) (taskID, sessionID, pendingID string, ok bool) {
-	if data["type"] != "clarification_request" || data["requests_input"] != true || data["author_type"] != "agent" {
-		return "", "", "", false
-	}
-	metadata, metadataOK := data["metadata"].(map[string]interface{})
-	pendingID, pendingOK := metadata["pending_id"].(string)
-	if !metadataOK || !pendingOK || pendingID == "" {
-		return "", "", "", false
-	}
-	taskID, taskOK := data["task_id"].(string)
-	sessionID, sessionOK := data["session_id"].(string)
-	if !taskOK || !sessionOK || taskID == "" || sessionID == "" {
-		return "", "", "", false
-	}
-	return taskID, sessionID, pendingID, true
+	return occurrence.ClarificationNotification(data)
 }
 
 type createdChangeAssociationRouter struct {

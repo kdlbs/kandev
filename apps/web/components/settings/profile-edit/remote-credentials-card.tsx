@@ -50,6 +50,7 @@ export type RemoteCredentialsCardProps = {
   onGitUserEmailChange: (value: string) => void;
   localGitIdentity: GitIdentityState;
   llmProxy?: LLMProxyCredentialsConfig;
+  discoveryTargetId?: string;
 };
 
 export function RemoteCredentialsCard(props: RemoteCredentialsCardProps) {
@@ -113,13 +114,14 @@ function RemoteCredentialsCardView({
   onGitUserEmailChange,
   localGitIdentity,
   llmProxy,
+  discoveryTargetId,
   authSpecs,
   configBundles,
   loading,
   dirty,
 }: RemoteCredentialsCardViewProps) {
   return (
-    <SettingsCard isDirty={dirty}>
+    <SettingsCard isDirty={dirty} discoveryTargetId={discoveryTargetId}>
       <RemoteCredentialsHeader />
       <CardContent className="space-y-4">
         {executorType === "sprites" && (
@@ -184,7 +186,7 @@ function RemoteCredentialsHeader() {
   );
 }
 
-function useRemoteCredentialCatalog() {
+export function useRemoteCredentialCatalog() {
   const [authSpecs, setAuthSpecs] = useState<RemoteAuthSpec[]>([]);
   const [configBundles, setConfigBundles] = useState<AgentConfigBundle[]>([]);
   const [loading, setLoading] = useState(true);
@@ -202,7 +204,7 @@ function useRemoteCredentialCatalog() {
   return { authSpecs, configBundles, loading };
 }
 
-function hasRemoteCredentialsChanges({
+export function hasRemoteCredentialsChanges({
   authMode,
   baselineAuthMode,
   selectedIds,

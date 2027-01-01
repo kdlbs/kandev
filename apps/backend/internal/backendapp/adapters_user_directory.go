@@ -2,6 +2,8 @@ package backendapp
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 
 	"github.com/kandev/kandev/internal/task/service"
 	usermodels "github.com/kandev/kandev/internal/user/models"
@@ -102,6 +104,22 @@ func (a *userDirectoryAdapter) LookupStatus(ctx context.Context, userID string) 
 		return "", "", false, nil //nolint:nilerr // absence is not an error on this path
 	}
 	return user.Status, user.Role, true, nil
+}
+
+// LookupAccount reads one account with a single-row lookup. A missing account
+// is ok=false; any other read failure is returned, so a database outage is never
+// reported as "user not found".
+func (a *userDirectoryAdapter) LookupAccount(
+	ctx context.Context, userID string,
+) (service.UserAccountStatus, bool, error) {
+	user, err := a.accounts.GetUser(ctx, userID)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && user == nil) {
+		return service.UserAccountStatus{}, false, nil
+	}
+	if err != nil {
+		return service.UserAccountStatus{}, false, err
+	}
+	return service.UserAccountStatus{Status: user.Status, Role: user.Role, OrgID: user.OrgID}, true, nil
 }
 
 var _ service.UserDirectory = (*userDirectoryAdapter)(nil)

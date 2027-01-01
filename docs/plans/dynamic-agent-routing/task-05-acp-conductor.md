@@ -1,11 +1,25 @@
 ---
 id: "05-acp-conductor"
 title: "ACP conductor"
-status: in_progress
+status: completed
 wave: 5
 depends_on: ["04-core-route-engine"]
 plan: "plan.md"
-spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
+requirements:
+  - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
+acceptance_criteria:
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.10
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.12
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.13
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.14
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.15
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.16
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.18
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.29
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.30
+system_design:
+  - ../../specs/agents/system-design/dynamic-agent-routing-01.md
+  - ../../specs/agents/system-design/dynamic-agent-routing-02.md
 ---
 
 # Task 05: ACP conductor
@@ -29,18 +43,31 @@ spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
 
 ## Results
 
-In progress. Added the shared profile-execution resolver, dynamic conductor
-contracts, route-aware resume lookup, and concrete-profile launch boundaries.
-Task launches, prepared launches, resumes, and utility calls no longer pass a
-virtual profile ID to lifecycle execution. The rollout-blocker repair adds
-explicit output/effect evidence, bounded durable continuation persistence and
-delivery, fail-closed mid-turn fallback, and bounded fallback across all
-eligible candidates.
+Completed. The dynamic conductor now owns the production lifecycle for dynamic
+sessions while concrete fixed sessions keep their existing path.
+
+- `dynamic.Conductor` owns launch, generation-fenced stop, resume with caller
+  launch options, downstream active-execution ownership, process lifecycle
+  subscriptions, and startup/restart reconciliation. Stop checks durable route
+  generation, active/restored execution and profile identity, releases active
+  ownership on success, closes the matching subscription, and treats an
+  already-absent exact execution as stopped. Resume forwards launch options
+  only after generation and execution fencing.
+- Orchestrator stop paths delegate dynamic session stop, predecessor teardown,
+  route-action stop, and failure cleanup through the conductor. Failure cleanup
+  releases conductor ownership for the exact failed execution so a later route
+  action or workspace execution is not fenced by a predecessor already removed.
+- `dynamicTaskDownstream` implements durable execution loading, exact
+  execution-scoped stop, and lifecycle notification subscription. The
+  orchestrator wires process lifecycle events to conductor-owned route
+  transitions and startup reconciliation restores pending/retry/starting routes.
+- Regression coverage includes conductor stop/resume/lifecycle/restart tests,
+  orchestrator stop ownership/cleanup tests, and desktop/phone route recovery
+  E2E including the stale successor-stop case.
 
 Verification:
 
-- `go test -tags fts5 ./internal/agent/runtime ./internal/orchestrator ./internal/backendapp -count=1`
-
-The command passed. The conductor is not yet the sole owner of lifecycle
-launch, stop, event subscription, or restart reconciliation, so those broader
-acceptance items remain open.
+- `go test -tags fts5 ./internal/agent/runtime/dynamic -run 'TestConductor' -count=1` (passed)
+- `go test -tags fts5 ./internal/office/... ./internal/agent/runtime/... ./internal/orchestrator ./internal/orchestrator/executor ./internal/orchestrator/watcher -count=1` (passed)
+- `pnpm --dir apps/web e2e:run --host --no-build --project dynamic-routing` (11 passed)
+- `pnpm --dir apps/web e2e:run --host --no-build --project dynamic-routing-mobile` (2 passed)

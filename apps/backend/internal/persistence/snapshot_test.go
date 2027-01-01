@@ -141,6 +141,73 @@ func TestPruneBackups_BelowThreshold(t *testing.T) {
 	}
 }
 
+func TestPruneBackupsWithPrefixKeepsOtherBackupTypes(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	names := []string{
+		"kandev-pre-maintenance-old.db",
+		"kandev-pre-maintenance-new.db",
+		"kandev-upgrade-database-v1.db",
+		"kandev-pre-reset-20261228.db",
+	}
+	for index, name := range names {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("backup"), 0o600); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+		mtime := now.Add(time.Duration(index-4) * time.Hour)
+		if err := os.Chtimes(path, mtime, mtime); err != nil {
+			t.Fatalf("chtimes %s: %v", name, err)
+		}
+	}
+
+	if err := PruneBackupsWithPrefix(dir, "kandev-pre-maintenance-", 1); err != nil {
+		t.Fatalf("prune maintenance backups: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, names[0])); !os.IsNotExist(err) {
+		t.Fatalf("old maintenance backup stat error = %v, want not-exist", err)
+	}
+	for _, name := range names[1:] {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("other or newest backup %q was removed: %v", name, err)
+		}
+	}
+}
+
+func TestPruneBackupsKeepsMaintenanceRetentionIndependent(t *testing.T) {
+	dir := t.TempDir()
+	names := []string{
+		"kandev-v0.1.0-20260101T000000Z.db",
+		"kandev-v0.2.0-20260102T000000Z.db",
+		"kandev-v0.3.0-20260103T000000Z.db",
+		"kandev-pre-maintenance-old.db",
+		"kandev-pre-maintenance-new.db",
+	}
+	for index, name := range names {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("backup"), 0o600); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+		modified := time.Now().Add(time.Duration(index-5) * time.Hour)
+		if err := os.Chtimes(path, modified, modified); err != nil {
+			t.Fatalf("age %s: %v", name, err)
+		}
+	}
+	if err := PruneBackups(dir, 2); err != nil {
+		t.Fatalf("prune upgrade and pre-reset backups: %v", err)
+	}
+	for _, name := range names[3:] {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("maintenance backup %q was removed: %v", name, err)
+		}
+	}
+	if entries, err := os.ReadDir(dir); err != nil {
+		t.Fatalf("read backups directory: %v", err)
+	} else if len(entries) != 4 {
+		t.Fatalf("backups after upgrade pruning = %v, want two upgrade plus two maintenance", backupEntryNames(entries))
+	}
+}
+
 // seedBootStaging creates a boot backup staging directory holding one staged
 // file and backdates both by age.
 func seedBootStaging(t *testing.T, backupDir, name string, age time.Duration) string {

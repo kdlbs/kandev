@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import {
   isSessionStoppable,
-  isSessionDeletable,
+  isSessionWorking,
   isSessionResumable,
   useSessionActions,
 } from "./use-session-actions";
@@ -140,12 +140,12 @@ describe("session state predicates", () => {
     expect(isSessionStoppable("FAILED")).toBe(false);
   });
 
-  it("isSessionDeletable returns false for in-flight states", () => {
-    expect(isSessionDeletable("RUNNING")).toBe(false);
-    expect(isSessionDeletable("STARTING")).toBe(false);
-    expect(isSessionDeletable("WAITING_FOR_INPUT")).toBe(true);
-    expect(isSessionDeletable("COMPLETED")).toBe(true);
-    expect(isSessionDeletable("FAILED")).toBe(true);
+  it("isSessionWorking returns true only for in-flight states", () => {
+    expect(isSessionWorking("RUNNING")).toBe(true);
+    expect(isSessionWorking("STARTING")).toBe(true);
+    expect(isSessionWorking("WAITING_FOR_INPUT")).toBe(false);
+    expect(isSessionWorking("COMPLETED")).toBe(false);
+    expect(isSessionWorking(null)).toBe(false);
   });
 
   it("isSessionResumable returns true for terminal states", () => {
@@ -415,19 +415,19 @@ describe("useSessionActions shutdown retry guards", () => {
     expect(result.current.shutdownFeedback).toBeUndefined();
   });
 
-  it("rejects stale delete retry when queue identity is unchanged but execution was replaced", async () => {
+  it("retries delete of a working session whose execution was replaced", async () => {
     setShutdownSession("FAILED", "inc-same", "exec-old");
     mockRequest.mockRejectedValueOnce(unconfirmedError());
     const { result } = renderShutdownActions();
     await act(async () => {
       expect(await result.current.remove({ feedback: "inline" })).toBe(false);
     });
-    setShutdownSession("FAILED", "inc-same", "exec-replacement");
+    setShutdownSession("RUNNING", "inc-same", "exec-replacement");
     await act(async () => {
-      expect(await result.current.retryShutdown({ feedback: "inline" })).toBe(false);
+      expect(await result.current.retryShutdown({ feedback: "inline" })).toBe(true);
     });
-    expect(mockRequest).toHaveBeenCalledTimes(1);
-    expect(mockRemoveTaskSession).not.toHaveBeenCalled();
+    expect(mockRequest).toHaveBeenCalledTimes(2);
+    expect(mockRemoveTaskSession).toHaveBeenCalledTimes(1);
     expect(result.current.shutdownFeedback).toBeUndefined();
   });
 
@@ -491,7 +491,7 @@ describe("useSessionActions shutdown same-owner retry and toast feedback", () =>
     expect(mockRequest.mock.calls[1]).toEqual([
       "session.delete",
       shutdownPayload("inc-same", "exec-old"),
-      15000,
+      20000,
     ]);
     expect(mockRemoveTaskSession).toHaveBeenCalledTimes(1);
     expect(result.current.shutdownFeedback).toBeUndefined();

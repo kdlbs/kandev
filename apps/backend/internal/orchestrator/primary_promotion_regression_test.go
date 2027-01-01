@@ -17,7 +17,7 @@ func TestPrimaryRecoveryStopUsesDurableRouteWhenProjectionIsStale(t *testing.T) 
 	const candidateID = "session-primary-stale-route-projection"
 	svc, repo := newPrimaryPromotionFixture(t, "", &models.TaskSession{
 		ID: candidateID, State: models.TaskSessionStateRunning,
-		AgentProfileID: "profile-durable-route", RouteGeneration: 1, RouteState: "retry_wait",
+		AgentProfileID: "profile-durable-route", RouteGeneration: 1, RouteState: routeStatusRetryWait,
 	})
 	require.NoError(t, repo.SaveRouteState(ctx, dynamicruntime.RouteState{
 		SessionID: candidateID, LogicalProfileID: "profile-durable-route",

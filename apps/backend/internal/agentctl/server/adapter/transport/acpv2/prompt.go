@@ -21,6 +21,7 @@ import (
 
 type promptTurn struct {
 	foregroundTurn
+	backgroundActivity   string
 	session              wire.SessionID
 	submissionID         string
 	generation           uint64
@@ -33,6 +34,8 @@ type promptTurn struct {
 	configurationCommand *configurationCommandTracker
 	configurationResult  *streams.ConfigurationCommandResult
 	providerError        *streams.ProviderError
+	openCalls            []openToolCall
+	tokens               turnTokens
 }
 
 type admittedPrompt struct {
@@ -223,6 +226,7 @@ func (a *Adapter) beginPrompt(
 		return nil, nil, fmt.Errorf("%w: ACP v2 interaction scope became active during prompt preparation", streams.ErrPromptAdmissionDeferred)
 	}
 	a.retireInteractionScopeLocked("prompt_started")
+	a.unblockChildScopesLocked()
 	a.turn = turn
 	a.state.unsolicitedRunning = false
 	a.state.unsolicitedActivity = false
@@ -240,11 +244,14 @@ func (a *Adapter) rejectPrompt(turn *promptTurn, err error) error {
 		if providerError != nil && providerError.Valid() {
 			a.project(func(batch *eventBatch) {
 				if a.turn == turn {
+					usage, model := a.terminalObservationLocked(turn.session, turn)
 					batch.add(streams.AgentEvent{
 						Type: streams.EventTypeError, SessionID: string(turn.session),
 						PromptGeneration: turn.generation, DeliverySubmissionID: turn.submissionID,
 						Data:  map[string]any{"stop_reason": string(wire.StopReasonError)},
 						Error: providerError.Message, ProviderError: providerError,
+						Usage:                    usage,
+						CurrentModelID:           model,
 						PromptFailureDisposition: streams.PromptFailureDispositionRetainRuntime,
 					})
 				}
@@ -297,7 +304,9 @@ func (a *Adapter) loseAcceptedTurn(turn *promptTurn, message string) error {
 	a.project(func(batch *eventBatch) {
 		if a.turn == turn {
 			a.blocked = true
-			finishTurn(turn, string(wire.StopReasonError), message, nil, false, batch)
+			a.cancelOpenToolCalls(turn, batch)
+			usage, model := a.terminalObservationLocked(turn.session, turn)
+			a.finishTurnWithUsage(turn, string(wire.StopReasonError), message, nil, false, batch, usage, model)
 		}
 	})
 	return turn.result
@@ -306,33 +315,62 @@ func (a *Adapter) loseAcceptedTurn(turn *promptTurn, message string) error {
 func (a *Adapter) settleTurn(turn *promptTurn, batch *eventBatch) {
 	if turn.userMessage != "" && turn.messageID != "" && turn.userMessage != turn.messageID {
 		a.blocked = true
-		finishTurn(turn, string(wire.StopReasonError), "ACP v2 acknowledged a different user message", nil, false, batch)
+		a.cancelOpenToolCalls(turn, batch)
+		usage, model := a.terminalObservationLocked(turn.session, turn)
+		a.finishTurnWithUsage(turn, string(wire.StopReasonError), "ACP v2 acknowledged a different user message", nil, false, batch, usage, model)
 		return
 	}
 	if !turn.settled() {
 		return
 	}
+	turn.backgroundActivity = a.backgroundActivity()
+	if turn.backgroundActivity != "" {
+		a.state.backgroundReported = turn.backgroundActivity
+	}
+	if wire.StopReason(turn.stopReason) != wire.StopReasonEndTurn {
+		a.cancelOpenToolCalls(turn, batch)
+	}
 	switch wire.StopReason(turn.stopReason) {
 	case wire.StopReasonError:
-		finishTurn(turn, turn.stopReason, streams.ACPForegroundFailureMessage, turn.providerError, true, batch)
+		usage, model := a.terminalObservationLocked(turn.session, turn)
+		a.finishTurnWithUsage(turn, turn.stopReason, streams.ACPForegroundFailureMessage, turn.providerError, true, batch, usage, model)
 	case wire.StopReasonEndTurn:
 		turn.configurationResult = a.configurationCommandResult(turn, turn.session)
-		finishTurn(turn, turn.stopReason, "", nil, false, batch)
+		usage, model := a.terminalObservationLocked(turn.session, turn)
+		a.finishTurnWithUsage(turn, turn.stopReason, "", nil, false, batch, usage, model)
 	case wire.StopReasonCancelled, wire.StopReasonRefusal, wire.StopReasonMaxTokens, wire.StopReasonMaxTurnRequests:
-		finishTurn(turn, turn.stopReason, "", nil, false, batch)
+		usage, model := a.terminalObservationLocked(turn.session, turn)
+		a.finishTurnWithUsage(turn, turn.stopReason, "", nil, false, batch, usage, model)
 	default:
-		finishTurn(turn, "unknown", "ACP v2 foreground stopped with an unknown outcome", nil, true, batch)
+		usage, model := a.terminalObservationLocked(turn.session, turn)
+		a.finishTurnWithUsage(turn, "unknown", "ACP v2 foreground stopped with an unknown outcome", nil, true, batch, usage, model)
 	}
 }
 
 // finishTurn ends callbacks while keeping the turn reserved until its terminal event is enqueued.
 func finishTurn(turn *promptTurn, reason, message string, providerError *streams.ProviderError, retain bool, batch *eventBatch) {
+	finishTurnWithUsage(turn, reason, message, providerError, retain, batch, nil, "")
+}
+
+func (a *Adapter) finishTurnWithUsage(
+	turn *promptTurn, reason, message string, providerError *streams.ProviderError, retain bool,
+	batch *eventBatch, usage *streams.PromptUsage, model string,
+) {
+	finishTurnWithUsage(turn, reason, message, providerError, retain, batch, usage, model)
+}
+
+func finishTurnWithUsage(turn *promptTurn, reason, message string, providerError *streams.ProviderError, retain bool, batch *eventBatch, usage *streams.PromptUsage, model string) {
 	event := streams.AgentEvent{
 		Type: streams.EventTypeComplete, SessionID: string(turn.session), OperationID: turn.messageID,
 		PromptGeneration: turn.generation, DeliverySubmissionID: turn.submissionID,
 		Data:                       map[string]any{"stop_reason": reason},
 		ConfigurationCommandResult: turn.configurationResult,
 		ReplyDisposition:           replyDispositionForStopReason(reason),
+		Usage:                      usage,
+		CurrentModelID:             model,
+	}
+	if turn.backgroundActivity != "" {
+		event.Data[streams.BackgroundActivityMetadata] = turn.backgroundActivity
 	}
 	if message != "" {
 		event.Type, event.Error, event.ProviderError = streams.EventTypeError, message, providerError
@@ -356,6 +394,7 @@ func (a *Adapter) CancelWithEvidence(ctx context.Context) (bool, error) {
 	a.mu.Lock()
 	turn := a.turn
 	scope := a.scope
+	a.blockChildScopesLocked()
 	a.mu.Unlock()
 	if turn == nil {
 		accepted, attempted, err := a.cancelScheduledPlugin(ctx, scope)

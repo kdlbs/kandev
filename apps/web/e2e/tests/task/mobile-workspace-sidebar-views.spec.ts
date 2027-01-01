@@ -13,16 +13,25 @@ test("phone task views restore their workspace collection", async ({
   testPage,
   apiClient,
   seedData,
+  prCapture,
 }, testInfo) => {
   const other = await apiClient.createWorkspace("Phone sidebar workspace");
   await apiClient.createWorkflow(other.id, "Phone sidebar workflow", "simple");
   const mobile = new MobileKanbanPage(testPage);
+  await testPage.emulateMedia({ colorScheme: "dark" });
   await openPhoneList(testPage);
   const workspaceATabs = testPage.getByTestId("sidebar-view-chip-row");
   await testPage.getByTestId("mobile-topbar-page-context").tap();
   const options = testPage.getByRole("dialog", { name: "View options" });
   const editor = options.getByTestId("mobile-list-view-editor");
-  await editor.getByTestId("mobile-sidebar-new-view").tap();
+  const newView = editor
+    .getByTestId("sidebar-view-header")
+    .getByRole("button", { name: "New view", exact: true });
+  await expect(newView).toHaveCSS("width", "44px");
+  await prCapture.screenshot("mobile-view-options-inline-new-view", {
+    caption: "New view sits alongside the current saved view.",
+  });
+  await newView.tap();
   await editor.getByTestId("view-rename-input").fill("Phone A view");
   await editor.getByTestId("view-rename-confirm").tap();
   await expect

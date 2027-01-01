@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, type Page } from "@playwright/test";
 import type { StoreApi } from "zustand";
 import type { AppState } from "../../../lib/state/store";
@@ -68,7 +69,7 @@ export async function assertBoundedClientNavigation(
   expect(
     boot.routeData?.taskDetail?.sidebarTaskPage?.entries?.filter((entry) => entry.task_id).length,
   ).toBeLessThanOrEqual(100);
-  if (mobile) await page.getByTestId("mobile-task-picker-trigger").tap();
+  if (mobile) await openPhoneTaskSwitcher(page);
   const surface = mobile
     ? page.getByRole("dialog", { name: "Tasks", exact: true })
     : session.sidebar;

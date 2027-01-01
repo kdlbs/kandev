@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: tasks
 created: 2026-12-20
 owners:
@@ -16,6 +16,7 @@ See the [entry design](../system-design/workflow-completion.md), [continuity des
 
 - **AC-TASKS-STEP-AUTHORITY-001.1:** Peers sharing a step or profile shall be able to send findings and evidence. Their completion attempts shall explain who can finish and leave the owner's claim and handoff untouched.
 - **AC-TASKS-STEP-AUTHORITY-001.2:** Each routed visit shall admit only its selected session, including after reuse, restart or replacement. Missing authority shall hold automation. Re-entry and retries shall never duplicate a move or capacity reservation. A late call from the last closed owner turn shall remain eligible until superseded. Ambiguous calls shall explain how to recover. Human moves and unrouted legacy flows shall remain available. Both the original and a referenced recipient shall retain completion access on supported client reuse and resume. Unsupported versions shall expose a recovery route before automatic dispatch.
+- **AC-TASKS-STEP-AUTHORITY-001.3:** When the selected session resumes itself after background work, its new turn shall be able to complete the visit or register a wait without a user message, whether it opens with text, reasoning or a tool call. This applies only while the visit, the owner and the last prompted turn are unchanged. Calls through a conversation endpoint retired by a newer prompt, another visit or a replaced owner shall remain refused.
 
 ### REQ-TASKS-STEP-AUTHORITY-002: Persist optional completion outcomes
 
@@ -62,6 +63,11 @@ See the [entry design](../system-design/workflow-completion.md), [continuity des
 ### REQ-TASKS-STEP-AUTHORITY-010: Coalesce repeated requests and measure recovery
 
 - **AC-TASKS-STEP-AUTHORITY-010.1:** Repeated delivery of one outstanding request shall produce one actionable notification across restarts. Distinct instructions, evidence and unresolved findings shall survive revision changes. Old successes shall never authorize newer work. Operators shall be able to measure duplicate work without message content. A delivered legacy correction shall require acknowledgment before fresh completion and shall never close an unrelated typed finding.
+
+### REQ-TASKS-STEP-AUTHORITY-011: Keep agent review offers advisory
+
+- **AC-TASKS-STEP-AUTHORITY-011.1:** When the previous owner offers review, the next owner shall retain the same completion rules as for an ordinary handoff. A missing, negative or outdated agent verdict and open review findings alone shall never prevent an otherwise eligible transition. This applies to existing requests after restart. A fresh valid completion shall advance once without rewriting review history.
+- **AC-TASKS-STEP-AUTHORITY-011.2:** The workflow shall continue to enforce configured signals and change request conditions, including human approval. Owner, current visit, clarification and new work protections shall remain effective. An agent verdict shall neither satisfy these controls nor trigger movement. Stale or unauthorized verdicts shall still fail without changing review evidence.
 
 ## Exclusions
 

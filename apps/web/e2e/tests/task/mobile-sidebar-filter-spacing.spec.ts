@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { SessionPage } from "../../pages/session-page";
@@ -16,7 +17,7 @@ test("phone filter drawer keeps its inset, touch action, and single scroll owner
   });
   await testPage.goto(`/t/${navTask.task_id}`);
   await new SessionPage(testPage).waitForLoad();
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
 
   const taskPicker = testPage.getByRole("dialog", { name: "Tasks" });
   await expect(taskPicker.getByTestId("sidebar-filter-bar")).toBeVisible();

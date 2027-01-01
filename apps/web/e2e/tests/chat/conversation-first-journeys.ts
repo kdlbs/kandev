@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { dwell } from "../../helpers/causal-waits";
@@ -50,7 +51,7 @@ async function switchTask(page: Page, phone: boolean, title: string) {
     await new SessionPage(page).clickTaskInSidebar(title);
     return;
   }
-  await page.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(page);
   const sheet = page.getByRole("dialog", { name: "Tasks" });
   await sheet.getByTestId("sidebar-task-item").filter({ hasText: title }).click();
   await expect(sheet).not.toBeVisible();
@@ -230,6 +231,7 @@ function inspectAndRecover(phone: boolean) {
           },
         },
       });
+    for (let i = 1; i <= 20; i++) await say(apiClient, id, `Opening note ${i}`);
     await subagent("parent", "Audit the workspace");
     await apiClient.seedToolCallMessages(id, 60, {
       status: "complete",
@@ -261,21 +263,17 @@ function inspectAndRecover(phone: boolean) {
     await testPage.keyboard.press("ControlOrMeta+f");
     await testPage.locator("[data-panel-search-bar] input").fill("NEEDLE");
     await testPage.getByRole("button", { name: /NEEDLE nested finding/ }).click();
-    const finding = chat
-      .locator(".chat-message-list")
-      .getByText("NEEDLE nested finding", { exact: true });
-    await expect(finding).toBeInViewport();
+    const agentRow = chat.getByTestId("subagent-row").filter({ hasText: "Audit the workspace" });
+    await expect(agentRow).toBeInViewport();
     // Centred, so the search overlay cannot cover the result.
-    await expect(chat.locator(".search-flash")).toContainText("NEEDLE nested finding");
-    expect(members.every((path) => path.includes("/subagents/"))).toBe(true);
-    await capture(testPage, "target");
-    await capture(testPage, "nested");
+    await expect(chat.locator(".search-flash")).toContainText("Audit the workspace");
+    await expect(chat.locator(".chat-message-list").getByText("NEEDLE nested finding")).toHaveCount(
+      0,
+    );
+    expect(members).toEqual([]);
     await testPage.keyboard.press("Escape");
-    await expect(finding).toBeInViewport();
-
-    const card = chat.getByTestId("subagent-card").first();
-    await expect(card).toContainText("Audit the workspace");
-    await capture(testPage, "expanded");
+    await expect(agentRow).toBeInViewport();
+    await capture(testPage, "nested");
 
     const toStart = testPage.getByTestId("scroll-to-start-button");
     if (phone) await toStart.tap();
@@ -339,7 +337,7 @@ function readerParity(phone: boolean) {
     const todo = chat.getByTestId("todo-indicator");
     await expect(todo).toBeVisible();
     if (phone) await todo.tap();
-    else await todo.hover();
+    else await todo.click();
     await expect(testPage.getByText("Review the parity check").first()).toBeVisible();
     await capture(testPage, "progress");
     await testPage.keyboard.press("Escape");
@@ -360,7 +358,10 @@ function readerParity(phone: boolean) {
     else await toStart.click();
     await expect(chat.getByText("Repeat this request", { exact: true }).first()).toBeInViewport();
     await expect(chat.getByText("Earlier note 1", { exact: true })).toBeVisible();
-    await expect(chat.getByTestId("prepare-progress-panel").first()).toBeVisible();
+    const preparation = chat.getByTestId("prepare-progress-panel");
+    await expect(preparation).toBeVisible();
+    await preparation.getByRole("button", { name: "Show preparation details" }).click();
+    await expect(preparation).toContainText("make deps");
     await capture(testPage, "fold");
 
     // Reload so the dialog reads the prompt from a partial window again.

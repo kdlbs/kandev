@@ -21,6 +21,7 @@ import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { cn } from "@/lib/utils";
 import {
   hasCompletionMove,
+  signalMoveEligible,
   completionPolicyConflict,
   completionPolicyForPreset,
   type CompletionPreset,
@@ -29,6 +30,7 @@ import { workflowPhraseControlClassName } from "./workflow-pipeline-editor-helpe
 
 type CompletionConditionControlProps = {
   step: WorkflowStep;
+  steps: WorkflowStep[];
   isFinalStep: boolean;
   onUpdate: (updates: Partial<WorkflowStep>) => void;
   readOnly: boolean;
@@ -90,6 +92,7 @@ function conditionSummary(
 
 function CompletionCustomConditions({
   signal,
+  allowSignal,
   onSignalChange,
   policy,
   readOnly,
@@ -99,6 +102,7 @@ function CompletionCustomConditions({
   onReset,
 }: {
   signal: boolean;
+  allowSignal: boolean;
   onSignalChange: (enabled: boolean) => void;
   policy: WorkflowCompletionConditions;
   readOnly: boolean;
@@ -141,7 +145,7 @@ function CompletionCustomConditions({
           id="require-agent-signal"
           label={t("workflows:waitForAgentCompletionSignal")}
           checked={signal}
-          disabled={readOnly}
+          disabled={readOnly || !allowSignal}
           onChange={onSignalChange}
         />
         <ConditionCheckbox
@@ -213,6 +217,7 @@ function nextCompletionMenuIndex(key: string, currentIndex: number, itemCount: n
 
 function ConditionChoiceList({
   selected,
+  allowSignal,
   allowPR,
   readOnly,
   isTouchPointer,
@@ -220,6 +225,7 @@ function ConditionChoiceList({
   onCustom,
 }: {
   selected: string;
+  allowSignal: boolean;
   allowPR: boolean;
   readOnly: boolean;
   isTouchPointer: boolean;
@@ -255,7 +261,8 @@ function ConditionChoiceList({
       onKeyDown={moveFocus}
     >
       {CONDITION_CHOICES.map((choice) => {
-        const disabled = Boolean(choice.preset && !allowPR);
+        const disabled =
+          Boolean(choice.preset && !allowPR) || (choice.value === "agent_signal" && !allowSignal);
         const active = selected === choice.value;
         return (
           <button
@@ -363,7 +370,7 @@ function buildCompletionTrigger({
       disabled={disabled}
       className={workflowPhraseControlClassName(
         isTouchPointer,
-        "min-w-0 justify-between gap-1.5 text-left font-medium disabled:opacity-60",
+        "min-w-0 justify-between gap-1.5 text-left font-medium disabled:opacity-60 md:w-full",
       )}
       data-testid="workflow-step-completion-condition"
     >
@@ -377,6 +384,7 @@ function buildCompletionTrigger({
 
 export function CompletionConditionControl({
   step,
+  steps,
   isFinalStep,
   onUpdate,
   readOnly,
@@ -388,14 +396,12 @@ export function CompletionConditionControl({
   const [editingCustom, setEditingCustom] = useState(false);
   const policy = step.completion_conditions;
   const selected = getConditionChoice(step);
-  const allowPR = Boolean(
-    policy ||
-    completionPolicyConflict(
-      { ...step, completion_conditions: completionPolicyForPreset("ready") },
-      isFinalStep,
-    ) === null,
-  );
-  const label = conditionSummary(policy, step.auto_advance_requires_signal === true, t);
+  const allowPR = canSelectPRPreset(step, isFinalStep);
+  const allowSignal = signalMoveEligible(step, steps);
+  const label =
+    !allowSignal && step.auto_advance_requires_signal
+      ? t("workflows:stepRuleSignalInactive")
+      : conditionSummary(policy, step.auto_advance_requires_signal === true, t);
 
   const choose = (choice: string) => {
     if (choice === "turn_end") {
@@ -432,6 +438,7 @@ export function CompletionConditionControl({
   });
   const menu = editingCustom ? (
     <CompletionCustomConditions
+      allowSignal={allowSignal}
       policy={customPolicy}
       signal={step.auto_advance_requires_signal === true}
       onSignalChange={(auto_advance_requires_signal) =>
@@ -452,6 +459,7 @@ export function CompletionConditionControl({
     />
   ) : (
     <ConditionChoiceList
+      allowSignal={allowSignal}
       selected={selected}
       allowPR={allowPR}
       readOnly={readOnly}
@@ -470,5 +478,15 @@ export function CompletionConditionControl({
       isMobile={isMobile}
       title={t("workflows:stepRuleMenuTitle")}
     />
+  );
+}
+
+function canSelectPRPreset(step: WorkflowStep, isFinalStep: boolean) {
+  return Boolean(
+    step.completion_conditions ||
+    completionPolicyConflict(
+      { ...step, completion_conditions: completionPolicyForPreset("ready") },
+      isFinalStep,
+    ) === null,
   );
 }

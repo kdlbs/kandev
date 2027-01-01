@@ -30,6 +30,9 @@ vi.mock("@/hooks/domains/workspace/use-repository", () => ({ useRepository: () =
 vi.mock("@/hooks/domains/session/use-session-git-status", () => ({
   useSessionGitStatus: () => null,
 }));
+vi.mock("./environment-setup/use-environment-setup-task", () => ({
+  useTaskEnvironmentSetup: () => ({ available: false, snapshot: null }),
+}));
 vi.mock("./file-browser-tree-state", () => ({ useFileTreeCacheBinding: () => undefined }));
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
@@ -38,10 +41,14 @@ vi.mock("@/components/state-provider", () => ({
       workspaceFilesRefresh: { bySessionId: {} },
       worktrees: { items: {} },
       repositories: { itemsByWorkspaceId: {} },
+      userSettings: { filesPanelShowIgnored: true },
     }),
   useAppStoreApi: () => ({
     getState: () => ({ workspaceRestoration: { byEnvironmentId: {} } }),
   }),
+}));
+vi.mock("@/hooks/domains/settings/use-show-ignored-preference", () => ({
+  useShowIgnoredPreference: () => ({ showIgnored: true, saving: false, setShowIgnored: vi.fn() }),
 }));
 vi.mock("@/hooks/use-open-session-folder", () => ({
   useOpenSessionFolder: () => ({ open: vi.fn() }),

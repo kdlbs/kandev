@@ -25,3 +25,19 @@ func providerModelResolver(registry *registry.Registry) func(agentName, model st
 		return providerAgent.ModelProvider(model)
 	}
 }
+
+// agentBillingTypeResolver reads the registered adapter's authentication
+// mechanism without touching credential files or raw secret values. Unknown
+// agents return the empty string so their binding stays profile-scoped.
+func agentBillingTypeResolver(registry *registry.Registry) func(agentName string) string {
+	return func(agentName string) string {
+		if registry == nil {
+			return ""
+		}
+		agent, ok := registry.Get(agentName)
+		if !ok || agent == nil {
+			return ""
+		}
+		return string(agent.BillingType())
+	}
+}

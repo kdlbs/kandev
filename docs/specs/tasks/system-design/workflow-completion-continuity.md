@@ -1,14 +1,17 @@
 ---
-status: draft
+status: current
 system: tasks
 created: 2026-12-20
 requirements:
+  - REQ-TASKS-STEP-AUTHORITY-003
   - REQ-TASKS-STEP-AUTHORITY-004
+  - REQ-TASKS-STEP-AUTHORITY-005
   - REQ-TASKS-STEP-AUTHORITY-006
   - REQ-TASKS-STEP-AUTHORITY-007
   - REQ-TASKS-STEP-AUTHORITY-008
   - REQ-TASKS-STEP-AUTHORITY-009
   - REQ-TASKS-STEP-AUTHORITY-010
+  - REQ-TASKS-STEP-AUTHORITY-011
 owners:
   - kandev
 ---
@@ -37,7 +40,7 @@ REQ-TASKS-STEP-AUTHORITY-006 also covers the source of the prompt that resumes t
 
 **Compare like observations.** Keep the wait bound to the authorized task PR, open state and exact head. Check these before comparing results. Preserve source replacement, timeout, cancellation and budget outcomes. Never follow a replacement head automatically.
 
-Use the same GitHub comparison rules for discovery, registration, PR events and recovery. Base the opaque `TaskPRWorkflowWaitCursor` on identity and normalized outcome. Exclude timestamps, totals, passing counts and transport. A raw GraphQL failure can include cancelled jobs. Use complete counters for the same head to recognize pending work. Resolve conflicting results with the existing selection in `selectCurrentPRChecks` and `selectedPRChecksState`. See [check selection](../../integrations/system-design/github-pr-check-results.md). Neither a display label nor an unconfirmed failure aggregate establishes a result.
+Use the same GitHub comparison rules for discovery, registration, PR events and recovery. Base the opaque `TaskPRWorkflowWaitCursor` on identity and normalized outcome. A failure with checks still running has its own cursor, so the wait reports again when they finish. Checks that restart under a finished failure advance the baseline without a result. Exclude timestamps, totals, passing counts and transport. A raw GraphQL failure can include cancelled jobs. Use complete counters for the same head to recognize pending work. Resolve conflicting results with the existing selection in `selectCurrentPRChecks` and `selectedPRChecksState`. See [check selection](../../integrations/system-design/github-pr-check-results.md). Neither a display label nor an unconfirmed failure aggregate establishes a result.
 
 Keep unknown separate from confirmed pending. A rollup that lacks sufficient evidence is a hint. For ambiguous terminal results, use `GetPRFeedbackForAutomation` for the pinned PR within the existing evaluation budget. Share the read across matching subscribers. Bind the read to the stored GitHub host. Check the returned host, repository, PR, head and observation time before use. Do not fetch feedback on each discovery, increase polling or bypass rate limits. Ignore incomplete reads and stale samples. Retry on the existing schedule. Do not change merge, repair or completion evidence.
 
@@ -55,11 +58,21 @@ In `insertMessageRow`, distinguish verified workflow delivery from new input bef
 
 **Show attribution.** Extend the shared `workflowMessageInfoFromMetadata` and `WorkflowStepMessageBadge` path for queued previews and delivered chat. Use one static localized text badge such as “Workflow · CI” above the message. Use “Workflow” for verified legacy pairs without a kind. Preserve existing step and peer badges. Do not expose internal IDs, infer identity from prose, or label all server messages as workflow messages. Use the wrapping context row in `TaskChatPanel` on desktop and in the phone session. Keep the label readable without hover, motion or color. Do not change chat scrolling or add a new action.
 
+## Advisory review and completion
+
+REQ-TASKS-STEP-AUTHORITY-011
+
+The optional `review_request` flag offers independent review and carries evidence. Explain its advisory effect in the MCP tool description. No current completion condition requires an agent verdict. The configured human approval condition uses provider evidence. Neither a step name, prompt, candidate nor agent message can change saved policy.
+
+At signal admission remove the candidate disposition conflict in `workflow_revision_handlers.go`. Preserve acknowledgment of actual delivered legacy corrections and the existing owner and new work checks. Keep reviewer identity, version, generation and finding validation on review writes. When the assigned reviewer discovers review sources during the destination step, refresh changed inputs and return the new request directly. Retire the observed request and insert its successor under one task lock and transaction. A failed insert leaves the request available for retry. A competing discovery that lost the update reads the committed successor. Avoid a duplicate prompt to that reviewer. A stale verdict stays invalid and renewal errors affect discovery alone.
+
+Remove candidate approval checks from both transition paths in `event_handlers_workflow.go`, the shared workflow store and the SQL transition transaction. Remove unused guard wiring. Retain the source visit comparison, signal ownership, configured condition evaluation and atomic transition ledger. Recheck a changed PR under its configured rules. Preserve review history and existing receipts. After restart the current owner can submit a fresh signal for a previously refused entry. Never replay a refusal as success, synthesize a pass or auto-move during upgrade. No schema change.
+
 ## Review and replay
 
 REQ-TASKS-STEP-AUTHORITY-009 and REQ-TASKS-STEP-AUTHORITY-010
 
-Extend existing handoff metadata with a typed candidate ID and bounded references to a persisted task review record. Capture reviewer session, source visit, review request ID, disposition, outstanding finding IDs, repository identities, PR/head, base tip, relevant tracked and untracked input digests, scenario dependencies and evidence references. Accept structured findings and resolutions through the authorized peer message path. Add optional versioned message metadata with kind (correction, evidence, verdict or reply), request ID, related finding IDs, evidence version and candidate reference. Resolve actor, target and task server-side. Reject forged cross-task references. Treat older messages as distinct work and require acknowledgment before reusing a pending decision. Retain the existing summary, handoff and blockers fields as human-readable context. Validate actor and expected version under the task lock. Only the assigned reviewer can issue or renew its verdict. A contributor may reply with proof. Treat unclassified steering as invalidating until reconciled, never infer approval from text. Advance correction sequence at enqueue, including queued messages before the waiter sees them. Require reviewer disposition for unresolved findings. No universal explicit PASS setting or change to quorum, stage approval or #4481.
+Extend existing handoff metadata with a typed candidate ID and bounded references to a persisted task review record. Capture reviewer session, source visit, review request ID, disposition, outstanding finding IDs, repository identities, PR/head, base tip, relevant tracked and untracked input digests, scenario dependencies and evidence references. Accept structured findings and resolutions through the authorized peer message path. Add optional versioned message metadata with kind (correction, evidence, verdict or reply), request ID, related finding IDs, evidence version and candidate reference. Resolve actor, target and task server-side. Reject forged cross-task references. Treat older messages as distinct work and require acknowledgment before reusing a pending decision. Retain the existing summary, handoff and blockers fields as human-readable context. Validate actor and expected version under the task lock. Only the assigned reviewer can issue or renew its verdict. A contributor may reply with proof. Treat unclassified steering as invalidating until reconciled, never infer approval from text. Advance correction sequence at enqueue, including queued messages before the waiter sees them. Require reviewer disposition to close findings or record approval. No universal explicit PASS setting or change to quorum, stage approval or #4481.
 
 At handoff carry the source review reference to the next owner. For an existing reviewed candidate compare current inputs before use. Head changes including force pushes always retire head-bound proof. Base changes invalidate integration checks and affected review. Reuse only independently fingerprinted unchanged scenarios. Unknown scope requires full renewal. Append-only delivery receipts outside reviewed inputs preserve review. Send changed scope and all open findings to the original reviewer or surface explicit reassignment. Reject late verdicts by request and generation. No review requirement is invented for workflows without review.
 
@@ -75,6 +88,44 @@ Deduplicate transport retries by trusted origin, task, recipient incarnation, so
 
 ProcessInfo has no incarnation. Capture the lifecycle-owned InstanceConfig.InstanceID and authenticated session mapping at process registration with the process ID. Bind observations to the adopted control server identity where available. Require a positive X-Instance-ID match on capable process reads using exactInstanceRequest. Instance identity discovery alone advertises capabilities. Reject missing or recycled identity. For locks define only an optional executor capability to observe an owned ticket by queue ID, ticket ID, incarnation and cursor, returning queued, granted, expired or lost. Test a fake implementation and the unsupported default. Do not create a lock service.
 
+## Approval and recovery
+
+REQ-TASKS-STEP-AUTHORITY-003, REQ-TASKS-STEP-AUTHORITY-004 and REQ-TASKS-STEP-AUTHORITY-005
+
+A verified hold explains why completion cannot proceed. It never authorizes
+movement. Use the current authorized candidate and latest attempt. For a
+required workflow pinned by rule, a verified fork approval gate with
+action_required and a successfully decoded empty jobs array yields
+workflow_approval_required. Missing or null jobs data stays unknown. Without
+jobs, a named status rule alone cannot identify its producer. Leave it
+unverified. Ignore optional holds. Never infer approval from a failed read.
+Only surface the approval reason and run link after the hold survives snapshot
+confirmation; drift returns registration unknown without the stale link.
+
+For a waiting required workflow or uniquely linked waiting required job,
+read pending_deployments within budget. Require outstanding reviewer
+evidence for the applicable environment. A timer, custom rule or ambiguous
+job association cannot prove deployment_approval_required. Never propagate
+a run-level wait to a successful required job. Keep required_check_held
+for generic holds. All three use inspect_required_checks. Only verified
+active execution yields required_check_running with wait_for_checks.
+Keep queued results pending. A missing required human review independently
+uses approval_missing with request_review.
+
+Add the three specific hold/running codes and checks_access_denied to the
+task summary reason allowlist. Use refresh_evidence for a confirmed missing
+required CI capability. Do not diagnose access from an ambiguous HTTP error.
+Keep the existing actions. Never send provider credentials or raw errors.
+
+In UI-02 on desktop and phone, distinguish workflow approval, deployment
+approval and PR review. Show "Required checks are running" only for active
+execution. The backend validates host, repository and run ID before exposing
+a canonical run link. Otherwise use the safe PR link if available. Choose
+"View run" or "View PR" from the actual validated destination. Recheck all
+conditions after approval under the existing schedule and budget. Never
+approve on the user's behalf. Respect retry_at after exhaustion. A current
+empty condition response clears its banner without clearing an independent
+wait. Ignore late responses from earlier requests or tasks.
 
 ## Read budgets and one delivery
 

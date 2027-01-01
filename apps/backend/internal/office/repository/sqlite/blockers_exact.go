@@ -113,6 +113,9 @@ func (r *Repository) changeTaskBlockerExact(
 			ON CONFLICT(task_id, blocker_task_id) DO NOTHING
 		`), taskID, blockerTaskID, time.Now().UTC())
 	} else {
+		if err := markManualUnblock(ctx, tx, taskID, blockerTaskID, false); err != nil {
+			return false, err
+		}
 		result, err = tx.ExecContext(ctx, tx.Rebind(`
 			DELETE FROM task_blockers WHERE task_id = ? AND blocker_task_id = ?
 		`), taskID, blockerTaskID)

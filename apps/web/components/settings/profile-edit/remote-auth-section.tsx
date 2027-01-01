@@ -6,6 +6,9 @@ import type { ReactNode } from "react";
 import { Badge } from "@kandev/ui/badge";
 import { Checkbox } from "@kandev/ui/checkbox";
 import { AccordionContent, AccordionItem, AccordionTrigger } from "@kandev/ui/accordion";
+import { cn } from "@/lib/utils";
+import { ExpandableSettingsRow } from "@/components/settings/expandable-settings-row";
+import { SettingsStatusDot } from "@/components/settings/settings-status-dot";
 import { AgentLogo } from "@/components/agent-logo";
 import { InlineSecretSelect } from "@/components/settings/profile-edit/inline-secret-select";
 import type { RemoteAuthMethod, RemoteAuthSpec } from "@/lib/api/domains/settings-api";
@@ -42,6 +45,8 @@ type AuthSectionProps = {
   baselineConfigBundleIds: string[];
   onConfigBundleChange: (ids: string[]) => void;
   isSSH: boolean;
+  /** Renders a settings row with an Edit button instead of an accordion item. */
+  row?: { open: boolean; onOpenChange: (open: boolean) => void };
 };
 
 type AgentProxy = ReturnType<typeof useLLMProxyAgentBinding>;
@@ -164,6 +169,7 @@ export function AuthSection({
   baselineConfigBundleIds,
   onConfigBundleChange,
   isSSH,
+  row,
 }: AuthSectionProps) {
   const methods = getSpecMethods(spec);
   const proxy = useLLMProxyAgentBinding(spec.id, authMode);
@@ -187,12 +193,52 @@ export function AuthSection({
     binding: proxy?.binding,
     baselineBinding: proxy?.baselineBinding,
   });
+  const content = (
+    <AuthSectionContent
+      spec={spec}
+      authMode={authMode}
+      selection={selection}
+      agentEnvVars={agentEnvVars}
+      baselineAgentEnvVars={baselineAgentEnvVars}
+      selectedIds={selectedIds}
+      baselineSelectedIds={baselineSelectedIds}
+      secrets={secrets}
+      configBundles={configBundles}
+      configBundleIds={configBundleIds}
+      baselineConfigBundleIds={baselineConfigBundleIds}
+      onConfigBundleChange={onConfigBundleChange}
+      isSSH={isSSH}
+      proxy={proxy}
+    />
+  );
+  if (row) {
+    return (
+      <ExpandableSettingsRow
+        name={spec.display_name}
+        label={<AgentName spec={spec} />}
+        description={
+          <AgentAuthSummary
+            executorLogin={authMode === "executor"}
+            fileSelected={selection.fileSelected}
+            hasSecret={selection.anyEnvSelected && selection.anyEnvHasSecret}
+            hasProxyBinding={Boolean(proxy?.binding)}
+            hasConfigFiles={configBundles.some((bundle) => configBundleIds.includes(bundle.id))}
+          />
+        }
+        open={row.open}
+        onOpenChange={row.onOpenChange}
+        isDirty={dirty}
+        testId={`profile-agent-${spec.id}`}
+      >
+        {content}
+      </ExpandableSettingsRow>
+    );
+  }
   return (
     <AccordionItem value={spec.id} data-settings-dirty={dirty}>
       <AccordionTrigger>
         <div className="flex items-center gap-2 flex-1">
-          {AGENT_LOGO_IDS.has(spec.id) && <AgentLogo agentName={spec.id} size={18} />}
-          <span className="font-medium text-sm">{spec.display_name}</span>
+          <AgentName spec={spec} className="text-sm" />
           {authMode !== "executor" && (
             <AuthStatusBadge
               fileSelected={selection.fileSelected}
@@ -203,50 +249,109 @@ export function AuthSection({
           )}
         </div>
       </AccordionTrigger>
-      <AccordionContent className="h-auto">
-        <div className="space-y-3 text-sm">
-          {authMode !== "executor" && (
-            <AuthOptions
-              fileMethod={selection.fileMethod}
-              envMethods={selection.envMethods}
-              fileSelected={selection.fileSelected}
-              baselineFileSelected={selection.baselineFileSelected}
-              agentEnvVars={agentEnvVars}
-              baselineAgentEnvVars={baselineAgentEnvVars}
-              selectedIds={selectedIds}
-              baselineSelectedIds={baselineSelectedIds}
-              onMethodToggle={selection.handleMethodToggle}
-              onSecretIdChange={selection.handleSecretChange}
-              secrets={secrets}
-            />
-          )}
-          {proxy && (proxy.binding || authMode === "managed") && (
-            <LLMProxyAgentRow
-              agentId={spec.id}
-              binding={proxy.binding}
-              catalog={proxy.catalog}
-              catalogState={proxy.catalogState}
-              authMode={proxy.authMode}
-              referenceStatus={proxy.referenceStatus}
-              disabled={proxy.disabled}
-              onConfigure={proxy.onConfigure}
-              onRemove={proxy.onRemove}
-              onRetryCatalog={proxy.onRetryCatalog}
-            />
-          )}
-          {configBundles.length > 0 && (
-            <AgentConfigOptions
-              agentId={spec.id}
-              bundles={configBundles}
-              selectedIds={configBundleIds}
-              baselineSelectedIds={baselineConfigBundleIds}
-              onChange={onConfigBundleChange}
-              isSSH={isSSH}
-            />
-          )}
-        </div>
-      </AccordionContent>
+      <AccordionContent className="h-auto">{content}</AccordionContent>
     </AccordionItem>
+  );
+}
+
+type AgentSelection = ReturnType<typeof useAgentAuthSelection>;
+
+function AuthSectionContent({
+  spec,
+  authMode,
+  selection,
+  agentEnvVars,
+  baselineAgentEnvVars,
+  selectedIds,
+  baselineSelectedIds,
+  secrets,
+  configBundles,
+  configBundleIds,
+  baselineConfigBundleIds,
+  onConfigBundleChange,
+  isSSH,
+  proxy,
+}: Omit<AuthSectionProps, "onCredentialsChange" | "onMethodSecretChange"> & {
+  selection: AgentSelection;
+  proxy: AgentProxy;
+}) {
+  return (
+    <div className="space-y-3 text-sm">
+      {authMode !== "executor" && (
+        <AuthOptions
+          fileMethod={selection.fileMethod}
+          envMethods={selection.envMethods}
+          fileSelected={selection.fileSelected}
+          baselineFileSelected={selection.baselineFileSelected}
+          agentEnvVars={agentEnvVars}
+          baselineAgentEnvVars={baselineAgentEnvVars}
+          selectedIds={selectedIds}
+          baselineSelectedIds={baselineSelectedIds}
+          onMethodToggle={selection.handleMethodToggle}
+          onSecretIdChange={selection.handleSecretChange}
+          secrets={secrets}
+        />
+      )}
+      {proxy && (proxy.binding || authMode === "managed") && (
+        <LLMProxyAgentRow
+          agentId={spec.id}
+          binding={proxy.binding}
+          catalog={proxy.catalog}
+          catalogState={proxy.catalogState}
+          authMode={proxy.authMode}
+          referenceStatus={proxy.referenceStatus}
+          disabled={proxy.disabled}
+          onConfigure={proxy.onConfigure}
+          onRemove={proxy.onRemove}
+          onRetryCatalog={proxy.onRetryCatalog}
+        />
+      )}
+      {configBundles.length > 0 && (
+        <AgentConfigOptions
+          agentId={spec.id}
+          bundles={configBundles}
+          selectedIds={configBundleIds}
+          baselineSelectedIds={baselineConfigBundleIds}
+          onChange={onConfigBundleChange}
+          isSSH={isSSH}
+        />
+      )}
+    </div>
+  );
+}
+
+function AgentName({ spec, className }: { spec: RemoteAuthSpec; className?: string }) {
+  return (
+    <span className="inline-flex items-center gap-2">
+      {AGENT_LOGO_IDS.has(spec.id) && <AgentLogo agentName={spec.id} size={18} />}
+      <span className={cn("font-medium", className)}>{spec.display_name}</span>
+    </span>
+  );
+}
+
+function agentAuthSummaryKey(state: {
+  executorLogin: boolean;
+  fileSelected: boolean;
+  hasSecret: boolean;
+  hasProxyBinding: boolean;
+  hasConfigFiles: boolean;
+}): string | null {
+  if (state.hasProxyBinding) return "executors:agentAuthProxy";
+  if (!state.executorLogin && state.fileSelected && state.hasSecret) {
+    return "executors:agentAuthFilesAndSecret";
+  }
+  if (!state.executorLogin && state.fileSelected) return "executors:agentAuthFiles";
+  if (!state.executorLogin && state.hasSecret) return "executors:agentAuthSecret";
+  return state.hasConfigFiles ? "executors:agentAuthConfigOnly" : null;
+}
+
+function AgentAuthSummary(state: Parameters<typeof agentAuthSummaryKey>[0]) {
+  const { t } = useTranslation();
+  const key = agentAuthSummaryKey(state);
+  return (
+    <SettingsStatusDot tone={key ? "success" : "muted"}>
+      {t(key ?? "executors:agentAuthNone")}
+    </SettingsStatusDot>
   );
 }
 

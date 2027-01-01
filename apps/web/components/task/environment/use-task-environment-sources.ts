@@ -257,8 +257,7 @@ function useEnvironmentReloadActions(
 }
 
 function useProfileSources(
-  executorProfileId: string | undefined,
-  agentProfileId: string | undefined,
+  { executorProfileId, agentProfileId, executionProfileId }: RefreshTargets,
   reloadToken: number,
   executorRetry: number,
   agentRetry: number,
@@ -267,7 +266,10 @@ function useProfileSources(
     () => () => loadExecutorProfileSource(executorProfileId),
     [executorProfileId],
   );
-  const agentLoad = useMemo(() => () => loadAgentProfileSource(agentProfileId), [agentProfileId]);
+  const agentLoad = useMemo(
+    () => () => loadAgentProfileSource(agentProfileId, executionProfileId),
+    [agentProfileId, executionProfileId],
+  );
   return {
     executor: useReloadableLoad(LOADING_PROFILE, executorLoad, reloadToken + executorRetry),
     agent: useReloadableLoad(LOADING_PROFILE, agentLoad, reloadToken + agentRetry),
@@ -335,7 +337,9 @@ export function useTaskEnvironmentSources(sessionId: string | null): TaskEnviron
     sessionState: session?.state,
     taskEnvironmentId: session?.task_environment_id ?? null,
   });
-  const remoteKey = `${reloadToken}:${conflictRetry}:${bindingsKey}:${environmentKey}`;
+  // A new dynamic selection changes which profile the conflict check reads.
+  const executionProfileId = session?.execution_profile_id;
+  const remoteKey = `${reloadToken}:${conflictRetry}:${bindingsKey}:${environmentKey}:${executionProfileId ?? ""}`;
   const remote = useReloadableLoad(LOADING_REMOTE, loadRemote, remoteKey);
   const pending = usePendingForSession(sessionId);
   const executorProfileId = session?.executor_profile_id;
@@ -345,19 +349,14 @@ export function useTaskEnvironmentSources(sessionId: string | null): TaskEnviron
     () => ({
       executorProfileId,
       agentProfileId,
+      executionProfileId,
       workspaceId: workspaceId ?? undefined,
       repositoryIds,
     }),
-    [agentProfileId, executorProfileId, repositoryIds, workspaceId],
+    [agentProfileId, executionProfileId, executorProfileId, repositoryIds, workspaceId],
   );
   useRefreshForTargets(targets, reload);
-  const profiles = useProfileSources(
-    executorProfileId,
-    agentProfileId,
-    reloadToken,
-    executorRetry,
-    agentRetry,
-  );
+  const profiles = useProfileSources(targets, reloadToken, executorRetry, agentRetry);
   const activeSessionCounts = useActiveSessionCounts(repositoryIds, reloadToken);
   const bindingGroups = useMemo(
     () =>

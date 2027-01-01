@@ -60,7 +60,7 @@ func TestWaitForPromptDone_AcceptedSilentPromptIsAdvisory(t *testing.T) {
 		if got := countPublishedEvents(eventBus, "agent.stalled"); got != 1 {
 			t.Fatalf("stall notices = %d, want 1", got)
 		}
-		sm.recordSteerActivity(execution, "Continue the current turn")
+		execution.markLifecycleActivity()
 		time.Sleep(4 * time.Minute)
 		synctest.Wait()
 		if got := countPublishedEvents(eventBus, "agent.stalled"); got != 1 {
@@ -69,10 +69,10 @@ func TestWaitForPromptDone_AcceptedSilentPromptIsAdvisory(t *testing.T) {
 		time.Sleep(2 * time.Minute)
 		synctest.Wait()
 		if got := countPublishedEvents(eventBus, "agent.stalled"); got != 2 {
-			t.Fatalf("stall notices after a delivered steer and renewed silence = %d, want 2", got)
+			t.Fatalf("stall notices after a delivered prompt activity and renewed silence = %d, want 2", got)
 		}
 		if lastStalledPayload(t, eventBus).OutputObserved {
-			t.Fatal("a steer must not count as agent output")
+			t.Fatal("prompt activity must not count as agent output")
 		}
 		cancel()
 		if err := <-done; !errors.Is(err, context.Canceled) {

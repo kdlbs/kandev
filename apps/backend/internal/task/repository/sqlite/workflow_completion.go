@@ -14,7 +14,22 @@ import (
 
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 )
+
+func encodeWorkflowEarlyStop(policy *wfmodels.EarlyStopPolicy) (any, error) {
+	if policy == nil {
+		return nil, nil
+	}
+	if err := policy.Validate(); err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(policy)
+	if err != nil {
+		return nil, fmt.Errorf("marshal workflow early stop policy: %w", err)
+	}
+	return string(data), nil
+}
 
 var (
 	ErrWorkflowCompletionVersionConflict = repoerrors.ErrWorkflowCompletionVersionConflict
@@ -42,6 +57,26 @@ func (r *Repository) GetWorkflowCompletionEvaluation(
 		return nil, nil
 	}
 	return value, err
+}
+
+// GetCurrentWorkflowCompletionEvaluation returns the evaluation only while the
+// task is still on the workflow step visit that produced it.
+func (r *Repository) GetCurrentWorkflowCompletionEvaluation(
+	ctx context.Context,
+	taskID string,
+) (*models.WorkflowCompletionEvaluation, error) {
+	value, err := r.GetWorkflowCompletionEvaluation(ctx, taskID)
+	if err != nil || value == nil {
+		return nil, err
+	}
+	workflowID, stepID, entryID, err := r.GetTaskWorkflowStepEntry(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	if value.WorkflowID != workflowID || value.StepID != stepID || value.EntryID != entryID {
+		return nil, nil
+	}
+	return value, nil
 }
 
 func (r *Repository) ListWorkflowCompletionLinks(
@@ -180,7 +215,30 @@ func (r *Repository) workflowCompletionRequestEvaluationTx(
 	if workflowCompletionRequestIsUnavailable(current, request, r.nowUTC()) {
 		return nil, repoerrors.ErrWorkflowCompletionVersionConflict
 	}
+	if matches, err := r.workflowCompletionVisitMatchesTx(ctx, tx, current); err != nil {
+		return nil, err
+	} else if !matches {
+		return nil, repoerrors.ErrWorkflowCompletionVersionConflict
+	}
 	return current, nil
+}
+
+func (r *Repository) workflowCompletionVisitMatchesTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	value *models.WorkflowCompletionEvaluation,
+) (bool, error) {
+	var workflowID, stepID string
+	if err := tx.QueryRowxContext(ctx, tx.Rebind(`
+		SELECT COALESCE(workflow_id, ''), COALESCE(workflow_step_id, '') FROM tasks WHERE id = ?
+	`), value.TaskID).Scan(&workflowID, &stepID); err != nil {
+		return false, err
+	}
+	entryID, err := r.getLatestTaskStepTransitionIDTx(ctx, tx, value.TaskID)
+	if err != nil {
+		return false, err
+	}
+	return value.WorkflowID == workflowID && value.StepID == stepID && value.EntryID == entryID, nil
 }
 
 func workflowCompletionRequestIsUnavailable(

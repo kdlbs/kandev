@@ -16,13 +16,17 @@ type CompletionPredicateInput struct {
 
 // CompletionCheckEvidence is one provider-required check at the candidate head.
 type CompletionCheckEvidence struct {
-	Name       string
-	Status     string
-	Conclusion string
-	Required   bool
-	Current    bool
-	Held       bool
-	Link       string
+	checkID, appID, creatorID, runID int64
+	attempt                          int
+	file                             workflowFileKey
+	holdReason                       string
+	Name                             string
+	Status                           string
+	Conclusion                       string
+	Required                         bool
+	Current                          bool
+	Held                             bool
+	Link                             string
 }
 
 // CompletionProviderEvidence contains facts from one fresh, complete provider
@@ -35,6 +39,7 @@ type CompletionProviderEvidence struct {
 	CandidateOpen           bool
 	DraftKnown              bool
 	Draft                   bool
+	CheckAccessDenied       bool
 	CheckInventoryComplete  bool
 	CheckRegistrationKnown  bool
 	CheckRegistrationProven bool
@@ -147,6 +152,9 @@ func evaluateCompletionRequestState(state string, evidence CompletionProviderEvi
 }
 
 func evaluateRequiredChecks(evidence CompletionProviderEvidence) CompletionEvidenceResult {
+	if evidence.CheckAccessDenied {
+		return CompletionEvidenceResult{Reason: "checks_access_denied", Expected: "access to required check evidence", Observed: "the GitHub installation lacks a required read permission", Action: "refresh_evidence"}
+	}
 	if !evidence.CheckInventoryComplete {
 		return CompletionEvidenceResult{
 			Reason: "checks_unknown", Expected: "all required checks successful", Observed: "required check inventory unavailable or incomplete", Action: "refresh_evidence",
@@ -158,42 +166,76 @@ func evaluateRequiredChecks(evidence CompletionProviderEvidence) CompletionEvide
 			Observed: "required check registration is not proven", Action: "inspect_required_checks",
 		}
 	}
+	if hold, ok := requiredApprovalHold(evidence.Checks); ok {
+		return hold
+	}
 	required := 0
 	for _, check := range evidence.Checks {
 		if !check.Required {
 			continue
 		}
 		required++
-		if check.Held {
-			return CompletionEvidenceResult{
-				Reason: "required_check_held", Expected: "required check completed successfully",
-				Observed: "a required workflow is waiting on maintainer action",
-				Action:   "inspect_required_checks", Link: check.Link,
-			}
-		}
-		if !check.Current {
-			return CompletionEvidenceResult{
-				Reason: "required_check_not_current", Expected: "current successful required checks",
-				Observed: "a required check belongs to an older candidate", Action: "rerun_checks", Link: check.Link,
-			}
-		}
-		if !strings.EqualFold(strings.TrimSpace(check.Status), "completed") {
-			return CompletionEvidenceResult{
-				Reason: "required_check_pending", Expected: "all required checks completed successfully",
-				Observed: "a required check is pending", Action: "wait_for_checks", Link: check.Link,
-			}
-		}
-		if !strings.EqualFold(strings.TrimSpace(check.Conclusion), "success") {
-			return CompletionEvidenceResult{
-				Reason: "required_check_failed", Expected: "all required checks completed successfully",
-				Observed: "a required check did not succeed", Action: "repair_checks", Link: check.Link,
-			}
+		if result := evaluateCurrentCheck(check); !result.Satisfied {
+			return result
 		}
 	}
 	if required == 0 {
 		return CompletionEvidenceResult{
 			Reason: "required_checks_unknown", Expected: "at least one visible required check",
 			Observed: "no required checks were returned", Action: "inspect_branch_rules",
+		}
+	}
+	return CompletionEvidenceResult{Satisfied: true}
+}
+
+func requiredApprovalHold(checks []CompletionCheckEvidence) (CompletionEvidenceResult, bool) {
+	var selected *CompletionCheckEvidence
+	for i := range checks {
+		c := &checks[i]
+		if !c.Required || !c.Current || !c.Held || c.holdReason == "" {
+			continue
+		}
+		if selected == nil || c.Name < selected.Name || (c.Name == selected.Name && c.runID < selected.runID) {
+			selected = c
+		}
+	}
+	if selected == nil {
+		return CompletionEvidenceResult{}, false
+	}
+	observed := "a required workflow needs approval"
+	if selected.holdReason == "deployment_approval_required" {
+		observed = "a required deployment needs review"
+	}
+	return CompletionEvidenceResult{Reason: selected.holdReason, Expected: "required workflow completed successfully", Observed: observed, Action: "inspect_required_checks", Link: selected.Link}, true
+}
+
+func evaluateCurrentCheck(check CompletionCheckEvidence) CompletionEvidenceResult {
+	if check.Held {
+		return CompletionEvidenceResult{
+			Reason: "required_check_held", Expected: "required check completed successfully",
+			Observed: "a required check is waiting for action",
+			Action:   "inspect_required_checks", Link: check.Link,
+		}
+	}
+	if !check.Current {
+		return CompletionEvidenceResult{
+			Reason: "required_check_not_current", Expected: "current successful required checks",
+			Observed: "a required check belongs to an older candidate", Action: "rerun_checks", Link: check.Link,
+		}
+	}
+	if check.Status == checkStatusInProgress && check.Conclusion == "" {
+		return CompletionEvidenceResult{Reason: "required_check_running", Expected: "all required checks completed successfully", Observed: "a required check is running", Action: "wait_for_checks", Link: check.Link}
+	}
+	if !strings.EqualFold(strings.TrimSpace(check.Status), "completed") {
+		return CompletionEvidenceResult{
+			Reason: "required_check_pending", Expected: "all required checks completed successfully",
+			Observed: "a required check is pending", Action: "wait_for_checks", Link: check.Link,
+		}
+	}
+	if !strings.EqualFold(strings.TrimSpace(check.Conclusion), "success") {
+		return CompletionEvidenceResult{
+			Reason: "required_check_failed", Expected: "all required checks completed successfully",
+			Observed: "a required check did not succeed", Action: "repair_checks", Link: check.Link,
 		}
 	}
 	return CompletionEvidenceResult{Satisfied: true}

@@ -47,6 +47,7 @@ type retainedTarget struct {
 	OwnershipSourceHandle []byte                                 `db:"-"`
 	PriorOwnershipSource  *pluginsdk.UsageOwnershipPriorSourceV1 `db:"-"`
 	Forked                bool                                   `db:"-"`
+	AgentReportedUsage    *pluginsdk.UsageAgentReportedUsageV1   `db:"-"`
 }
 
 const usageTargetAgentColumns = `b.*, ts.agent_profile_snapshot AS source_agent_profile_snapshot,
@@ -84,7 +85,8 @@ func (v retainedTarget) dto() pluginsdk.UsageCollectionTargetV1 {
 		AgentRegistryID:   v.agentRegistryID(),
 		ExternalSessionID: nonemptyPtr(v.ExternalSessionID), OwnershipSourceHandle: append([]byte(nil), v.OwnershipSourceHandle...),
 		PriorOwnershipSource: v.PriorOwnershipSource, SubjectKind: kind, ActorAttributionStatus: v.ActorStatus,
-		SessionStartedAt: v.SessionStartedAt, SessionEndedAt: v.SessionEndedAt, CoverageStart: v.CoverageStart, CoverageEnd: v.CoverageEnd}
+		SessionStartedAt: v.SessionStartedAt, SessionEndedAt: v.SessionEndedAt, CoverageStart: v.CoverageStart, CoverageEnd: v.CoverageEnd,
+		AgentReportedUsage: v.AgentReportedUsage}
 }
 
 func nonemptyPtr(s string) *string {
@@ -446,6 +448,9 @@ func (r *Repository) loadUsageTargetSnapshotTx(ctx context.Context, tx *sqlx.Tx,
 func (r *Repository) grantUsageTargetsTx(ctx context.Context, tx *sqlx.Tx, source string, targets []retainedTarget, page *pluginsdk.UsageCollectionTargetPageV1, last int64) (int64, error) {
 	for _, target := range targets {
 		if err := r.attachUsageOwnershipSourceHandleTx(ctx, tx, source, &target); err != nil {
+			return last, err
+		}
+		if err := r.attachAgentReportedUsageTx(ctx, tx, &target); err != nil {
 			return last, err
 		}
 		page.Targets = append(page.Targets, target.dto())

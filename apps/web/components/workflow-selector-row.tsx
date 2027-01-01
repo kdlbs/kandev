@@ -10,17 +10,11 @@ import {
   useState,
   type MouseEvent,
   type PointerEvent,
-  type Ref,
 } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  IconArrowBigRightLines,
-  IconCheck,
-  IconChevronDown,
-  IconLogicBuffer,
-} from "@tabler/icons-react";
+import { IconArrowBigRightLines, IconCheck, IconLogicBuffer } from "@tabler/icons-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kandev/ui/tooltip";
-import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
+import { Popover, PopoverContent } from "@kandev/ui/popover";
 import { Button } from "@kandev/ui/button";
 import {
   Drawer,
@@ -31,6 +25,7 @@ import {
   DrawerTrigger,
 } from "@kandev/ui/drawer";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
+import { WorkflowSelectorTrigger } from "@/components/workflow-selector-trigger";
 import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dialog-popover-container";
 import { useWorkflowOptionPreviews } from "@/hooks/use-workflow-option-previews";
 import type { WorkflowOptionPreview } from "@/hooks/use-workflow-option-previews";
@@ -111,6 +106,7 @@ function InlineSteps({
 }
 
 type WorkflowSelectorRowProps = {
+  compact?: boolean;
   workflows: Array<{
     id: string;
     name: string;
@@ -126,35 +122,6 @@ type WorkflowSelectorRowProps = {
   clearLabel?: string;
   placeholder?: string;
 };
-
-function WorkflowSelectorTrigger({
-  selectedWorkflow,
-  placeholder,
-  triggerRef,
-}: {
-  selectedWorkflow: WorkflowSelectorRowProps["workflows"][number] | undefined;
-  placeholder?: string;
-  triggerRef: Ref<HTMLButtonElement>;
-}) {
-  const { t } = useTranslation();
-  return (
-    <PopoverTrigger asChild>
-      <Button
-        ref={triggerRef}
-        type="button"
-        variant="ghost"
-        className={`${controlSizingClassName("standard")} w-auto min-w-0 max-w-full justify-between cursor-pointer`}
-        data-testid="workflow-selector-trigger"
-      >
-        <IconLogicBuffer className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 truncate">
-          {selectedWorkflow?.name ?? placeholder ?? t("workflows:selectWorkflow")}
-        </span>
-        <IconChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-      </Button>
-    </PopoverTrigger>
-  );
-}
 
 function LaunchDestinationInfo() {
   const { t } = useTranslation();
@@ -555,6 +522,7 @@ export const WorkflowSelectorRow = memo(function WorkflowSelectorRow({
   previewWorkspaceId,
   clearLabel,
   placeholder,
+  compact = false,
 }: WorkflowSelectorRowProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -571,6 +539,7 @@ export const WorkflowSelectorRow = memo(function WorkflowSelectorRow({
     () => workflows.find((w) => w.id === selectedWorkflowId),
     [workflows, selectedWorkflowId],
   );
+  const rowClassName = `flex min-w-0 items-center gap-2${compact ? " w-full" : ""}`;
 
   return (
     <Popover
@@ -580,11 +549,12 @@ export const WorkflowSelectorRow = memo(function WorkflowSelectorRow({
         setOpen(nextOpen);
       }}
     >
-      <div className="flex min-w-0 items-center gap-2" data-testid="workflow-selector-row">
+      <div className={rowClassName} data-testid="workflow-selector-row">
         <WorkflowSelectorTrigger
           selectedWorkflow={selectedWorkflow}
           placeholder={placeholder}
           triggerRef={triggerRef}
+          compact={compact}
         />
         {launchPreview && (
           <>

@@ -66,10 +66,46 @@ func (e *Executor) builtinPolicySnapshot(ctx context.Context, workspaceID, taskI
 }
 
 func (e *Executor) launchMCPProfile(ctx context.Context, taskID string, session *models.TaskSession, startAgent bool) (p.Context, error) {
+	var profile p.Context
+	var err error
 	if startAgent {
-		return e.PrepareTaskSessionMCPProfile(ctx, taskID, session, true)
+		profile, err = e.PrepareTaskSessionMCPProfile(ctx, taskID, session, true)
+	} else {
+		profile, err = e.resolveSessionMCPProfile(ctx, taskID, session, false)
 	}
-	return e.resolveSessionMCPProfile(ctx, taskID, session, false)
+	if err != nil {
+		return profile, err
+	}
+	profile, err = e.addEnvironmentSetupLaunchCapability(ctx, taskID, session, profile)
+	return profile, err
+}
+
+func (e *Executor) addEnvironmentSetupLaunchCapability(
+	ctx context.Context,
+	taskID string,
+	session *models.TaskSession,
+	profile p.Context,
+) (p.Context, error) {
+	if session == nil || e.environmentSetupReader == nil {
+		return profile, nil
+	}
+	if authorized, err := e.environmentSetupReader.EnvironmentSetupSessionAuthorized(ctx, taskID, session.ID); err != nil {
+		return p.Context{}, err
+	} else if authorized {
+		return profile.WithCapability(p.CapabilityEnvironmentSetup), nil
+	}
+	launchAuthorizer, ok := e.environmentSetupReader.(environmentSetupLaunchAuthorizer)
+	if !ok {
+		return profile, nil
+	}
+	authorized, err := launchAuthorizer.EnvironmentSetupLaunchSessionAuthorized(ctx, taskID, session)
+	if err != nil {
+		return p.Context{}, err
+	}
+	if authorized {
+		profile = profile.WithCapability(p.CapabilityEnvironmentSetup)
+	}
+	return profile, nil
 }
 
 // prepareExistingWorkspaceBuiltin binds the admitted package snapshot before an

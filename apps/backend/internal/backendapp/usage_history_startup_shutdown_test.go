@@ -394,3 +394,7 @@ func TestUsageHistoryStartupShutdown(t *testing.T) {
 		reopenReal(t, engine, engine.freshConfig(startupBoolPtr(true)))
 	})
 }
+
+func (r *startupUsageFakeRepo) NotifyUsageProjection() {}
+
+func (r *startupUsageBaseRepo) NotifyUsageProjection() {}

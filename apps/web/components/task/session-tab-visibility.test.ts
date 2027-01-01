@@ -19,25 +19,26 @@ describe("session tab visibility", () => {
 describe("session tab close visibility", () => {
   const state = { sessionCount: 2, visibleSessionCount: 2, isRestarting: false };
 
-  it.each(["WAITING_FOR_INPUT", "CANCELLED", "COMPLETED", "FAILED"] as const)(
-    "blocks deletion only while restart is pending for %s",
-    (sessionState) => {
-      expect(shouldShowSessionTabCloseAction("delete_session", sessionState, state)).toBe(true);
-      expect(
-        shouldShowSessionTabCloseAction("delete_session", sessionState, {
-          ...state,
-          isRestarting: true,
-        }),
-      ).toBe(false);
-    },
-  );
+  it.each([
+    "RUNNING",
+    "STARTING",
+    "WAITING_FOR_INPUT",
+    "CANCELLED",
+    "COMPLETED",
+    "FAILED",
+  ] as const)("blocks deletion only while restart is pending for %s", (sessionState) => {
+    expect(shouldShowSessionTabCloseAction("delete_session", sessionState, state)).toBe(true);
+    expect(
+      shouldShowSessionTabCloseAction("delete_session", sessionState, {
+        ...state,
+        isRestarting: true,
+      }),
+    ).toBe(false);
+  });
 
-  it.each(["RUNNING", "STARTING", null] as const)(
-    "keeps deletion unavailable for an ineligible state: %s",
-    (sessionState) => {
-      expect(shouldShowSessionTabCloseAction("delete_session", sessionState, state)).toBe(false);
-    },
-  );
+  it("keeps deletion unavailable until the session state is known", () => {
+    expect(shouldShowSessionTabCloseAction("delete_session", null, state)).toBe(false);
+  });
 
   it("keeps hide-panel close available during restart without hiding the last visible tab", () => {
     const restarting = { ...state, isRestarting: true };

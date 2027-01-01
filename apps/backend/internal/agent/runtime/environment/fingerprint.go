@@ -15,6 +15,10 @@ import (
 // LaunchRecord. A record with another version is treated as absent.
 const LaunchRecordVersion = 4
 
+// differencesOnlyRecordVersion keeps a reader that ignores DifferencesOnly
+// from certifying a match with such a record.
+const differencesOnlyRecordVersion = 5
+
 const launchRecordSaltBytes = 32
 
 // SlotResolutionKey identifies one effective workspace slot by environment key
@@ -73,12 +77,28 @@ type LaunchRecord struct {
 	LaunchUserID string `json:"launch_user_id,omitempty"`
 	// AutomationRunID is the automation run that caused this launch, when any.
 	AutomationRunID string `json:"automation_run_id,omitempty"`
+	// DifferencesOnly marks a baseline carried to a process that did not
+	// receive it, such as a replacement after a warm resume. It still reports
+	// differences, but a match with current settings is not verified.
+	DifferencesOnly bool `json:"differences_only,omitempty"`
+}
+
+// AsDifferencesOnly returns the record as a baseline for a process that did not
+// receive it.
+func (record LaunchRecord) AsDifferencesOnly() LaunchRecord {
+	record.DifferencesOnly = true
+	record.Version = differencesOnlyRecordVersion
+	return record
 }
 
 // Valid reports whether the record has the versioned identity and digest
 // material required for a trustworthy freshness comparison.
 func (record LaunchRecord) Valid() bool {
-	if record.Version != LaunchRecordVersion || !record.identityValid() || !record.digestsValid() {
+	version := LaunchRecordVersion
+	if record.DifferencesOnly {
+		version = differencesOnlyRecordVersion
+	}
+	if record.Version != version || !record.identityValid() || !record.digestsValid() {
 		return false
 	}
 	return record.policyValid()

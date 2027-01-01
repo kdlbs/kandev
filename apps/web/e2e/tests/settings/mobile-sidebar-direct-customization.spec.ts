@@ -6,6 +6,7 @@ test("customizes the saved sidebar from an inset phone drawer", async ({
   testPage: page,
   apiClient,
   seedData,
+  prCapture,
 }) => {
   const before = await apiClient.getUserSettings();
   await apiClient.saveUserSettings({
@@ -28,9 +29,30 @@ test("customizes the saved sidebar from an inset phone drawer", async ({
       },
     },
   });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/tasks");
   await page.getByTestId("app-nav-trigger").tap();
-  await page.getByTestId("mobile-sidebar-customize").tap();
+  const menu = page.getByTestId("app-nav-sheet");
+  const header = menu.getByTestId("mobile-navigation-workspace-section");
+  const customize = page.getByTestId("mobile-sidebar-customize");
+  await expect(
+    header.getByRole("button", { name: "Customize sidebar", exact: true }),
+  ).toBeVisible();
+  const tasks = menu.getByTestId("mobile-navigation-tasks-toggle");
+  if ((await tasks.getAttribute("aria-expanded")) !== "true") await tasks.tap();
+  const allTasks = menu.getByRole("button", { name: "All tasks", exact: true });
+  await expect(allTasks).toHaveAttribute("aria-pressed", "true");
+  const chip = (await allTasks.boundingBox())!;
+  expect(chip.height).toBeGreaterThanOrEqual(44);
+  await expect(allTasks).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  expect(await allTasks.evaluate((element) => getComputedStyle(element, "::after").height)).toBe(
+    "2px",
+  );
+  await prCapture.screenshot("phone-menu-saved-view", {
+    caption: "The phone menu uses the shared underlined saved-view tabs.",
+  });
+  await customize.tap();
   const drawer = page.getByTestId("mobile-sidebar-customization");
   await expect(drawer).toBeVisible();
   await drawer.getByTestId("mobile-sidebar-visibility-integrations").tap();

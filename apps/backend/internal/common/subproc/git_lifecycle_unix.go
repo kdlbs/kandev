@@ -10,6 +10,13 @@ import (
 	"time"
 )
 
+// gitGroupExitLimit stays below gitCleanupLimit so that the caller receives the
+// signal error rather than a cleanup timeout.
+const (
+	gitGroupExitLimit    = time.Second
+	gitGroupExitInterval = 10 * time.Millisecond
+)
+
 type gitLifecycleHandle struct {
 	pid int
 }
@@ -44,10 +51,32 @@ func cancelGitLifecycle(lifecycle gitLifecycleHandle) error {
 	if lifecycle.pid <= 0 {
 		return nil
 	}
-	if err := syscall.Kill(-lifecycle.pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
-		return fmt.Errorf("kill Git process group %d: %w", lifecycle.pid, err)
+	return killGitProcessGroup(lifecycle.pid, syscall.Kill)
+}
+
+// killGitProcessGroup succeeds once the group is gone. macOS returns EPERM for
+// a group that holds only exited, unreaped processes, so that result is
+// confirmed by probing the group until it disappears.
+func killGitProcessGroup(pid int, signal func(int, syscall.Signal) error) error {
+	err := signal(-pid, syscall.SIGKILL)
+	if err == nil || errors.Is(err, syscall.ESRCH) {
+		return nil
 	}
-	return nil
+	if errors.Is(err, syscall.EPERM) && waitForGitProcessGroupExit(pid, signal) {
+		return nil
+	}
+	return fmt.Errorf("kill Git process group %d: %w", pid, err)
+}
+
+func waitForGitProcessGroupExit(pid int, signal func(int, syscall.Signal) error) bool {
+	deadline := time.Now().Add(gitGroupExitLimit)
+	for !errors.Is(signal(-pid, 0), syscall.ESRCH) {
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(gitGroupExitInterval)
+	}
+	return true
 }
 
 func releaseGitLifecycle(lifecycle gitLifecycleHandle) error {

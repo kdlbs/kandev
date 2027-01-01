@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import type { SidebarTaskPageResponse, WorkflowSnapshot } from "@/lib/types/http";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 
@@ -6,11 +6,11 @@ const COMPLETION_SUMMARY: TaskStatusSummary = {
   revision: 901,
   updated_at: "2099-01-01T00:00:00Z",
   workflow_completion: {
-    kind: "wait",
-    state: "waiting",
-    reason: "provider_read_failed",
+    kind: "condition",
+    state: "blocked",
+    reason: "check_registration_unknown",
     expected: "A ready PR with required checks passing.",
-    observed: "PR #42 is a draft.",
+    observed: "Check registration is unconfirmed.",
     version: "completion-v1",
     url: "https://github.com/kdlbs/kandev/pull/42",
   },
@@ -77,7 +77,12 @@ export async function installWorkflowCompletionFixture(
   const calls: RecoveryCall[] = [];
   const baseSummary = options.summary ?? COMPLETION_SUMMARY;
   let mode: WorkflowCompletionFixtureMode = options.mode ?? "blocked";
-  const currentSummary = (): TaskStatusSummary => summaryForMode(mode, baseSummary);
+  let override: CompletionSummary;
+  let cleared = false;
+  const currentSummary = (): TaskStatusSummary =>
+    override
+      ? { ...baseSummary, workflow_completion: override }
+      : summaryForMode(mode, baseSummary);
 
   await page.addInitScript(
     ({ taskId, summary }) => {
@@ -127,6 +132,10 @@ export async function installWorkflowCompletionFixture(
       const request = route.request();
       const url = new URL(request.url());
       if (request.method() === "GET") {
+        if (cleared) {
+          await route.fulfill({ json: { version: "v6", actions: [], links: [] } });
+          return;
+        }
         if (mode === "fail") {
           await route.fulfill({ status: 500, json: { error: "workflow completion unavailable" } });
           return;
@@ -167,6 +176,49 @@ export async function installWorkflowCompletionFixture(
 
   return {
     calls,
+    async showApprovals(capture: (name: string) => Promise<void>) {
+      const status = page.getByTestId("task-workflow-completion-status");
+      const run = "https://github.com/kdlbs/kandev/actions/runs/99";
+      const pr = "https://github.com/kdlbs/kandev/pull/42";
+      for (const [reason, title, url, name] of [
+        ["workflow_approval_required", "Waiting for workflow approval", run, "fork-approval"],
+        [
+          "deployment_approval_required",
+          "Waiting for deployment approval",
+          run,
+          "deployment-approval",
+        ],
+        ["approval_missing", "Waiting for PR review", pr, "pr-review"],
+        ["required_check_running", "Required checks are running", run, "running"],
+      ] as const) {
+        override = {
+          kind: "condition",
+          state: "blocked",
+          reason,
+          version: "v5",
+          url,
+          expected: "A ready PR with required checks passing.",
+          observed: title,
+        };
+        await page.evaluate(() => window.dispatchEvent(new Event("online")));
+        await expect(status.getByRole("status")).toHaveText(title);
+        await expect(
+          status.getByRole("link", { name: url === run ? "View run" : "View PR" }),
+        ).toHaveAttribute("href", url);
+        await expect(status.getByRole("button", { name: "Check again" })).toBeEnabled();
+        await capture(name);
+      }
+      cleared = true;
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await expect(status).toHaveCount(0);
+      await capture("cleared");
+      cleared = false;
+      override = undefined;
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await expect(status.getByRole("status")).toHaveText(
+        "Kandev couldn't verify all required checks.",
+      );
+    },
     setMode(next: WorkflowCompletionFixtureMode) {
       mode = next;
     },

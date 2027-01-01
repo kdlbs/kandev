@@ -1,5 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
-import { dwell } from "../../helpers/causal-waits";
+import { dwell, waitForHttp } from "../../helpers/causal-waits";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { attachGatewayTrafficCapture } from "../../helpers/ws-traffic";
 import {
@@ -36,24 +36,51 @@ test("mobile: canonical Unicode session names survive native picker selection", 
     sessionId: `unicode-${task.id}`,
     startedAt: "2026-01-01T00:01:00Z",
   });
-  const initial = "🧭".repeat(120);
+  const initial = "🧭".repeat(109);
   const mixed = `${"漢".repeat(119)}🧭`;
-  await apiClient.renameSession(task.session_id, initial);
+  await apiClient.renameSession(task.session_id, "Opus 5.6 · " + initial);
   await apiClient.renameSession(secondary.session_id, mixed);
   const traffic = attachGatewayTrafficCapture(testPage);
   const lifecycle = observeSessionSelection(testPage);
   await testPage.goto(`/t/${task.id}`);
   await new SessionPage(testPage).waitForLoad();
-  const pill = testPage.getByTestId("mobile-task-layout").getByTestId("mobile-sessions-pill");
-  await expect(pill).toContainText(initial);
-  await pill.tap();
-  const primaryRow = testPage.getByTestId(`mobile-session-row-${task.session_id}`);
-  const secondaryRow = testPage.getByTestId(`mobile-session-row-${secondary.session_id}`);
-  await expect(primaryRow).toContainText(initial);
+  const taskContextTrigger = testPage.getByTestId("mobile-task-picker-trigger");
+  const sessionSummary = taskContextTrigger.getByTestId("mobile-task-session-summary");
+  const taskContext = testPage.getByTestId("mobile-task-context-drawer");
+  await testPage.setViewportSize({ width: 360, height: 800 });
+  await expect(sessionSummary.getByText(initial, { exact: true })).toBeVisible();
+  await expect(sessionSummary.getByText(/^Mock Fast/)).toBeVisible();
+  const trigger = testPage
+    .getByTestId("mobile-chat-toolbar-left-actions")
+    .getByTestId("model-config-trigger");
+  await trigger.tap();
+  const modelChange = waitForHttp(
+    testPage,
+    "POST",
+    new RegExp(`/api/v1/task-sessions/${task.session_id}/set-(?:model|config-option)$`),
+  );
+  await testPage.getByRole("option", { name: /Mock Smart/ }).tap();
+  await modelChange;
+  await expect(trigger).toContainText("Mock Smart");
+  await testPage.keyboard.press("Escape");
+  await expect(testPage.getByRole("dialog")).toHaveCount(0);
+  await waitForFiniteAnimations(testPage.locator("body"));
+  await expect(sessionSummary.getByText(/^Mock Smart/)).toBeVisible();
+  await testPage.screenshot({ path: test.info().outputPath("active.png") });
+  await testPage.reload();
+  await new SessionPage(testPage).waitForLoad();
+  await expect(sessionSummary.getByText(initial, { exact: true })).toBeVisible();
+  await expect(sessionSummary.getByText(/^Mock Smart/)).toBeVisible();
+  await taskContextTrigger.tap();
+  const primaryRow = taskContext.getByTestId(`mobile-session-row-${task.session_id}`);
+  const secondaryRow = taskContext.getByTestId(`mobile-session-row-${secondary.session_id}`);
+  await expect(primaryRow.getByText(initial, { exact: true })).toBeVisible();
+  await expect(primaryRow.getByText(/^Mock Smart/)).toBeVisible();
   await expect(secondaryRow).toContainText(mixed);
   await secondaryRow.tap();
-  await expect(pill).toContainText(mixed);
-  await pill.tap();
+  await expect(taskContext).toBeHidden();
+  await expect(sessionSummary).toContainText(mixed);
+  await taskContextTrigger.tap();
   await expect(secondaryRow).toHaveAttribute("aria-current", "true");
   await expect
     .poll(() =>
@@ -85,6 +112,50 @@ test("mobile: canonical Unicode session names survive native picker selection", 
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
     ),
   ).toBe(true);
-  await waitForFiniteAnimations(testPage.getByRole("dialog", { name: "Sessions", exact: true }));
+  await waitForFiniteAnimations(taskContext);
   await testPage.screenshot({ path: test.info().outputPath("unicode-session-phone.png") });
+  await primaryRow.tap();
+  await expect(sessionSummary.getByText(initial, { exact: true })).toBeVisible();
+  await expect(sessionSummary.getByText(/^Mock Smart/)).toBeVisible();
+});
+
+// @covers AC-UI-SESSION-MODEL-LABELS-001.4
+test("mobile: an unopened unnamed session is listed with its running model", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const task = await apiClient.createTaskWithAgent(
+    seedData.workspaceId,
+    "Unnamed session picker",
+    seedData.agentProfileId,
+    {
+      description: "/e2e:simple-message",
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      repository_ids: [seedData.repositoryId],
+    },
+  );
+  const secondary = await apiClient.seedTaskSession(task.id, {
+    state: "WAITING_FOR_INPUT",
+    agentProfileId: seedData.agentProfileId,
+    repositoryId: seedData.repositoryId,
+    sessionId: `unnamed-${task.id}`,
+    startedAt: "2026-01-01T00:01:00Z",
+    metadata: {
+      acp_model_state: {
+        current_model_id: "mock-smart",
+        models: [{ model_id: "mock-smart", name: "Mock Smart" }],
+      },
+    },
+  });
+  await testPage.goto(`/t/${task.id}`);
+  await new SessionPage(testPage).waitForLoad();
+  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  const taskContext = testPage.getByTestId("mobile-task-context-drawer");
+  await expect(taskContext.getByTestId(`mobile-session-row-${secondary.session_id}`)).toContainText(
+    "Mock Smart",
+  );
+  await waitForFiniteAnimations(taskContext);
+  await testPage.screenshot({ path: test.info().outputPath("phone-sessions.png") });
 });

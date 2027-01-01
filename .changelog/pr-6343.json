@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"On Linux and macOS SSH hosts, you can now scan for leftover task directories and remove them from the executor page. Removal is permanent and includes ignored files."}

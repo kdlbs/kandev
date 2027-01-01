@@ -10,7 +10,9 @@ requirements:
 ## Boundaries and mapping
 
 REQ-EXECUTORS-TASK-STATUS-001 maps to the shared resource lifecycle (AC .1/.2),
-responsive disclosure (AC .3/.4), and SSH startup and recovery (AC .5/.6). The existing
+responsive disclosure (AC .3/.4), SSH startup and recovery (AC .5/.6), Remote
+Docker container state (AC .7), and reads skipped before the connection opens
+(AC .8). The existing
 Kubernetes foundation retains API authorization and resource ownership.
 
 ## Shared resource lifecycle
@@ -33,9 +35,28 @@ for the authoritative external-status path or an invalid scope.
 
 Retain `getKubernetesTaskSession` for Kubernetes and `task.session.status` for
 other remote executors. A disconnected WebSocket is unavailable transport: skip
-the read, publish sanitized unavailable status immediately, and retry on the
-existing schedule without queuing obsolete requests.
+the read and publish sanitized unavailable status immediately.
 No backend schema or persistence change is required.
+
+### Reads skipped before the connection opens
+
+A page can render its indicators before the WebSocket opens (AC .8). A client in
+the `connecting` state has not failed: skip the read, keep any known facts and
+mark the snapshot as loading.
+
+The resource remembers each skipped scope that has a consumer, never a request.
+Removing the last consumer forgets the scope, and forgetting the last scope
+cancels the status observation. Skipped entries stay subject to the bounded
+eviction of unused entries. On the next client
+status other than `connecting`, it makes those scopes due at once through the
+existing scheduler. `connected` starts the read. Any other status takes the
+unavailable path above and remembers the scope again. The scheduler defers
+hidden documents, so one opened connection causes at most one read per visible
+scope. The 90-second schedule remains as a
+fallback. Kubernetes reads use HTTP and are never skipped.
+
+`lib/ws/connection.ts` owns the one-shot status observation and follows a
+replaced client. The scheduled SSH retry budget is not replenished.
 
 ## SSH startup and recovery
 
@@ -73,6 +94,38 @@ when the next result arrives. A checked negative state such as
 `disconnected` must never get the green glyph solely because its timestamp
 is recent. Keep invalid scopes and externally supplied status on their
 existing paths.
+
+## Remote Docker container state
+
+`RemoteDockerExecutor` implements the optional `RemoteStatusProvider`
+capability. `GetRemoteStatus` reads the tracked session and target in one
+critical section, releases the lock, then inspects the container through the
+session's existing Docker client. It never dials SSH. The lifecycle poller
+supplies the timeout and turns a returned error into a status error.
+
+| Evidence | Result |
+| --- | --- |
+| Session present, inspect succeeds | Docker state and container name |
+| Session present, container not found | `missing` |
+| Session present, other inspect failure | Returned error |
+| Session dropped, target retained | `disconnected` with an error |
+| Neither tracked, or no container ID | No status |
+
+The transport watchdog drops a lost session and keeps its target, while a stop
+removes both. The retained target therefore separates a lost connection from
+a container this backend never attached to.
+
+The inspect runs outside the lock, so the background poll and an on-demand read
+can overlap. The provider discards a success or an error when the instance no
+longer holds the session it inspected. The manager numbers each observation
+when it starts and never publishes one older than the cached result. Clearing a
+session also rejects every observation that started before the clear. A running
+result is checked again at publication, so a connection that ended after the
+inspect cannot make it current.
+
+In `getCloudState`, a Remote Docker state other than `running` maps to the
+neutral glyph even when its check time is recent. A status error keeps the
+error glyph. The tooltip and drawer show the reported state unchanged.
 
 ## Responsive disclosure
 

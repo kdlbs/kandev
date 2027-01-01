@@ -145,6 +145,7 @@ export function TaskCreateRelationshipSettings({
         <TaskCreateDependencies
           value={blockedBy}
           onChange={handleBlockedByChange}
+          excludeTaskId={taskId ?? undefined}
           disabled={disabled}
           contextStepId={contextStepId}
           triggerClassName={TASK_CREATE_SETTING_TRIGGER}

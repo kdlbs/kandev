@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { writeFileSync } from "node:fs";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
@@ -111,8 +112,7 @@ export async function checkImmediateDelete(options: {
   const rows = () => (mobile ? sheet : session.sidebar).getByTestId("sidebar-task-item");
   const targetRow = () => rows().filter({ hasText: "Delete target" });
   const openPicker = async () => {
-    if (mobile && !(await sheet.isVisible()))
-      await page.getByTestId("mobile-task-picker-trigger").tap();
+    if (mobile && !(await sheet.isVisible())) await openPhoneTaskSwitcher(page);
   };
   const openDelete = async () => {
     await openPicker();
@@ -138,7 +138,7 @@ export async function checkImmediateDelete(options: {
     else await button.click();
     await expect.poll(() => pending !== null).toBe(true);
     await expect(page.getByRole("alertdialog")).toBeHidden();
-    if (mobile) await page.getByTestId("mobile-task-picker-trigger").tap();
+    if (mobile) await openPhoneTaskSwitcher(page);
     await expect(targetRow()).toHaveAttribute("aria-busy", "true");
     await expect(targetRow()).toHaveAttribute("aria-disabled", "true");
     await expect(targetRow()).toHaveClass(/opacity-60/);

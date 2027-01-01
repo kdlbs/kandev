@@ -166,6 +166,10 @@ func TestCreateWorktree_RefreshLockReleased(t *testing.T) {
 // @covers AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.31
 func TestCreateWorktree_RefreshLockPreservesEdits(t *testing.T) {
 	repoPath, remoteHead := initGitRepoWithRemoteAhead(t)
+	// A user's autostash setting must not move local work out of the checkout.
+	runGit(t, repoPath, "config", "pull.rebase", "true")
+	runGit(t, repoPath, "config", "rebase.autostash", "true")
+	runGit(t, repoPath, "config", "merge.autostash", "true")
 	writeRepoFile(t, repoPath, "local-staged.txt", "staged local work\n")
 	runGit(t, repoPath, "add", "local-staged.txt")
 	writeRepoFile(t, repoPath, "README.md", "initial\nlocal unstaged edit\n")

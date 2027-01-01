@@ -179,6 +179,8 @@ export { applyLayoutFixups } from "./dockview-layout-builders";
 export type FileEditorState = {
   /** No editor body was loaded; use the host preview admission flow. */
   previewOnly?: boolean;
+  /** The file is above the editor read limit; no content was loaded. */
+  tooLarge?: { size: number };
   /** Transient buffer lifetime, preserved by edits and never persisted. */
   instanceId?: symbol;
   path: string;
@@ -294,8 +296,15 @@ type DockviewStore = {
   closePluginPanels: (pluginId: string) => void;
   addTodosPanel: (opts?: { groupId?: string; quiet?: boolean; inCenter?: boolean }) => void;
   addEnvironmentPanel: (opts?: { groupId?: string; quiet?: boolean; inCenter?: boolean }) => void;
+  addEnvironmentSetupPanel: (opts?: {
+    groupId?: string;
+    quiet?: boolean;
+    inCenter?: boolean;
+  }) => void;
+  addSubscriptionsPanel: (opts?: { groupId?: string; quiet?: boolean; inCenter?: boolean }) => void;
   /** Open (or focus) the Task graph tab beside Chat. */
   addTaskGraphPanel: (opts?: { groupId?: string; quiet?: boolean; inCenter?: boolean }) => void;
+  addWorkflowUsagePanel: (opts?: { groupId?: string; quiet?: boolean; inCenter?: boolean }) => void;
   addBackgroundWorkPanel: (opts?: {
     groupId?: string;
     quiet?: boolean;
@@ -303,6 +312,22 @@ type DockviewStore = {
     sessionId?: string;
     workId?: string;
     title?: string;
+    history?: boolean;
+  }) => void;
+  addSubagentPanel: (opts?: {
+    groupId?: string;
+    quiet?: boolean;
+    inCenter?: boolean;
+    sessionId?: string;
+    callId?: string;
+    title?: string;
+  }) => void;
+  /** Open (or focus) the workbench's single Agents panel for a session. */
+  addAgentsPanel: (opts?: {
+    groupId?: string;
+    quiet?: boolean;
+    inCenter?: boolean;
+    sessionId?: string;
   }) => void;
   /** Open a PR detail panel. prKey (owner/repo/pr_number) gives multi-repo tasks one tab per PR. */
   addPRPanel: (prKey?: string, opts?: ReviewPanelOptions) => void;

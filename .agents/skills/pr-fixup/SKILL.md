@@ -67,10 +67,10 @@ An explicit fixup request authorizes conflict resolution within that request.
 Otherwise, report the conflict without changing the branch.
 
 If the base advanced without conflicts, use that reference's advanced-base
-procedure. Base advancement alone does not require a branch update.
-Record the head, base, synthetic merge, and focused test results.
+procedure. Base advancement alone does not require a branch update or CI rerun.
+Record the head, base, and results of the steps that procedure required.
 If either input SHA changes, repeat the relevant validation.
-Keep the helper's exit code unchanged and report any separately verified base drift.
+Local results are advisory and never replace hosted exact-SHA checks.
 
 For related or stacked PRs, use the semantic-conflict procedure in the same
 reference. Reconcile changed contracts and stable IDs before delivery.
@@ -418,8 +418,8 @@ exact-current-head review classification reports no unaddressed findings,
 `approval_required_runs=[]`, `actionable_issue_comment_count=0`,
 `unresolved_review_thread_count=0`, `hidden_unresolved_threads=[]`,
 there is no merge conflict, and `scripts/pr-resolve list <PR>` is empty.
-Require either `base_advanced_since_head=false` or recorded merge-result
-validation for the current head and current base, as defined in
+Require either `base_advanced_since_head=false` or a recorded integration
+review for the current head and current base, as defined in
 `references/merge-conflicts.md`. An unknown base relationship is not sufficient.
 Within
 the user's monitoring limit, continue checking after resolutions until automated

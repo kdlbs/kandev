@@ -2,22 +2,28 @@ package backendapp
 
 import (
 	"github.com/kandev/kandev/internal/agent/loginpty"
-	agentsettingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/quickterminal"
 	quickterminalrepo "github.com/kandev/kandev/internal/quickterminal/repository"
 )
 
+// loginExitHandler reacts to a finished agent login session.
+type loginExitHandler interface {
+	InvalidateDiscoveryCache()
+	RefreshAgentStatusAfterLogin(agentID string)
+}
+
 func buildLoginPTYServices(
 	log *logger.Logger,
 	quickTerminalRepo *quickterminalrepo.Repository,
 	taskAuthorizer quickterminal.WorkspaceAuthorizer,
-	agentSettingsController *agentsettingscontroller.Controller,
+	agentSettings loginExitHandler,
 	addCleanup func(func() error),
 ) (*loginpty.Manager, *quickterminal.Service) {
-	loginMgr := loginpty.NewManager(log, func(_ string, _ int, _ error) {
-		if agentSettingsController != nil {
-			agentSettingsController.InvalidateDiscoveryCache()
+	loginMgr := loginpty.NewManager(log, func(agentID string, _ int, _ error) {
+		if agentSettings != nil {
+			agentSettings.InvalidateDiscoveryCache()
+			agentSettings.RefreshAgentStatusAfterLogin(agentID)
 		}
 	})
 	if addCleanup != nil {

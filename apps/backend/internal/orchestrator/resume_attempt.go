@@ -51,6 +51,12 @@ type resumeAttempt struct {
 	// can be retained when a replacement is admitted and retained again when
 	// its owner eventually returns; both paths must describe one tombstone.
 	retained bool
+	// An observer reserves admission without replacing the live execution's
+	// callback identity. Protected by resumeAttemptRegistry.mu.
+	observing bool
+	// A join transfers callbacks, never teardown of the live agent.
+	// Protected by resumeAttemptRegistry.mu.
+	joined bool
 	// accepted is protected by resumeAttemptRegistry.mu. Once provider
 	// acceptance is recorded, explicit session cancellation no longer owns
 	// startup teardown for this attempt.
@@ -157,7 +163,7 @@ func (r *resumeAttemptRegistry) begin(parent context.Context, taskID, sessionID 
 		parent = context.Background()
 	}
 	parent, _ = worktree.WithRecoveryInspectionWait(parent, worktree.RecoveryInspectionWaitBudget)
-	if owned, _ := parent.Value(continuationOwnedContextKey{}).(bool); !owned && !isTransientLaunchRetryContext(parent) {
+	if owned, _ := parent.Value(continuationOwnedContextKey{}).(bool); !owned && !isTransientLaunchRetryContext(parent) && startupRoundFromContext(parent) == nil {
 		parent = context.WithoutCancel(parent)
 	}
 
@@ -280,7 +286,7 @@ func (r *resumeAttemptRegistry) canCleanup(attempt *resumeAttempt) bool {
 	if current := r.attempts[attempt.sessionID]; current != nil && current != attempt {
 		return false
 	}
-	if attempt.accepted {
+	if attempt.accepted || attempt.joined {
 		return false
 	}
 	for _, tombstone := range r.tombstones[attempt.sessionID] {
@@ -294,8 +300,27 @@ func (r *resumeAttemptRegistry) canCleanup(attempt *resumeAttempt) bool {
 	return true
 }
 
+func (r *resumeAttemptRegistry) observeExisting(attempt *resumeAttempt) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	attempt.observing = true
+}
+
+// Only the current, uncancelled observer can adopt a verified execution.
+// Release the registry lock before binding because callbacks also acquire it.
+func (r *resumeAttemptRegistry) beginAdoption(attempt *resumeAttempt) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.attempts[attempt.sessionID] != attempt || attempt.ctx.Err() != nil || !attempt.observing {
+		return false
+	}
+	attempt.observing = false
+	attempt.joined = true
+	return true
+}
+
 func (r *resumeAttemptRegistry) retainLocked(attempt *resumeAttempt) {
-	if attempt == nil {
+	if attempt == nil || attempt.observing {
 		return
 	}
 	if r.tombstones == nil {
@@ -344,7 +369,7 @@ func (r *resumeAttemptRegistry) retainLocked(attempt *resumeAttempt) {
 		id:                        attempt.id,
 		executionID:               executionID,
 		recoveryErrorStamp:        attempt.recoveryErrorStamp,
-		cancelled:                 attempt.ctx.Err() != nil,
+		cancelled:                 attempt.ctx.Err() != nil && !attempt.joined,
 		accepted:                  attempt.accepted,
 		promptReady:               attempt.promptReady,
 		interruptedMarker:         attempt.interruptedMarkerValue(),
@@ -465,7 +490,7 @@ func (r *resumeAttemptRegistry) canCleanupIdentityOrCurrent(sessionID, execution
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if current := r.attempts[sessionID]; current != nil {
-		if current.id != id || current.ctx.Err() == nil || current.accepted || current.execution() != executionID {
+		if current.id != id || current.ctx.Err() == nil || current.accepted || current.joined || current.execution() != executionID {
 			return false
 		}
 		return r.latestExecution[sessionID][executionID] <= id
@@ -878,7 +903,7 @@ func (s *Service) resumeAttemptAllowsExecution(sessionID, executionID string, or
 	registry := s.resumeAttemptStore()
 	registry.mu.Lock()
 	defer registry.mu.Unlock()
-	if current := registry.attempts[sessionID]; current != nil {
+	if current := registry.attempts[sessionID]; current != nil && !current.observing {
 		return activeResumeAttemptAllowsExecutionLocked(registry, current, executionID, originID)
 	}
 	return resumeAttemptTombstoneAllowsExecution(registry, sessionID, executionID, originID)
@@ -1132,7 +1157,7 @@ func (s *Service) cleanupCancelledResumeExecution(
 	if s.lspLeases != nil {
 		s.lspLeases.StopLSPLeasesForExecution(executionID)
 	}
-	if err := s.executor.StopExecution(cleanupCtx, executionID, "cancelled resume startup", true); err != nil && !agentruntime.IsNotFound(err) {
+	if err := s.executor.StopExecution(cleanupCtx, executionID, agentruntime.StopReasonCancelledResume, true); err != nil && !agentruntime.IsNotFound(err) {
 		s.executionTeardownClaims.CompareAndDelete(terminalExecutionKey(sessionID, executionID), claim)
 		if s.logger == nil {
 			return

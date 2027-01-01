@@ -19,8 +19,17 @@ import (
 	userstore "github.com/kandev/kandev/internal/user/store"
 )
 
-func TestSSOControlBindingReadIsAvailableToLocalAdmin(t *testing.T) {
+func TestSSOControlBindingReadDeniesUnpreparedAdmin(t *testing.T) {
 	router, _ := newAPIFixture(t, true)
+	admin := &apiClient{t: t, router: router}
+	setupOn(t, admin, "localhost")
+	if rec := admin.do(http.MethodGet, "/api/v1/sso/admin/bindings", nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("unprepared binding read returned %d", rec.Code)
+	}
+}
+
+func TestSSOControlBindingReadIsAvailableToLocalAdmin(t *testing.T) {
+	router, _ := newSSOControlFixture(t)
 	admin := &apiClient{t: t, router: router}
 	setupOn(t, admin, "localhost")
 
@@ -34,7 +43,7 @@ func TestSSOControlBindingReadIsAvailableToLocalAdmin(t *testing.T) {
 }
 
 func TestSSOControlBindingReadDeniesMember(t *testing.T) {
-	router, _ := newAPIFixture(t, true)
+	router, _ := newSSOControlFixture(t)
 	admin := &apiClient{t: t, router: router}
 	setupOn(t, admin, "localhost")
 	created := admin.do(http.MethodPost, "/api/v1/users", map[string]any{
@@ -136,7 +145,7 @@ func newSSOControlFixture(t *testing.T) (*gin.Engine, *sqlx.DB) {
 		t.Fatalf("create user store: %v", err)
 	}
 	t.Cleanup(func() { _ = cleanup() })
-	store, err := authstore.New(conn, conn)
+	store, err := authstore.NewWithLatestSSOSchema(conn, conn)
 	if err != nil {
 		t.Fatalf("create auth store: %v", err)
 	}

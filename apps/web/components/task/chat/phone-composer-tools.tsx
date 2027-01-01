@@ -23,6 +23,7 @@ import { ContextPopover } from "./context-popover";
 import { ResetContextButton } from "./reset-context-button";
 import { McpProgressMarker } from "./mcp-explorer/mcp-composer-progress";
 import { ChatInputPluginActions } from "./chat-input-plugin-actions";
+import { PluginActionRowsContext } from "@/components/plugins/plugin-action-surface";
 import { McpServerExplorer } from "./mcp-explorer/mcp-server-explorer";
 import { McpPolicyBadge } from "./mcp-explorer/mcp-policy-notice";
 import {
@@ -272,7 +273,7 @@ function usePhonePlugins(capability: MobileToolbarProps["composerCapability"], c
   // The sheet unmounts on dismissal. A session-owned portal keeps active tools alive.
   const [pluginHost] = useState(() => {
     const host = document.createElement("div");
-    host.className = "flex flex-wrap items-center gap-1";
+    host.className = "flex flex-col items-stretch";
     return host;
   });
   const [open, setOpen] = useState(false);
@@ -338,7 +339,9 @@ export function PhoneComposerTools(props: PhoneToolsProps) {
   return (
     <>
       {createPortal(
-        <PhonePluginActions toolbar={{ ...props, composerCapability: composer }} />,
+        <PluginActionRowsContext.Provider value>
+          <PhonePluginActions toolbar={{ ...props, composerCapability: composer }} />
+        </PluginActionRowsContext.Provider>,
         pluginHost,
       )}
       <McpServerExplorer

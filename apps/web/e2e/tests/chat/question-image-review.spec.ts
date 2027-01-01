@@ -116,7 +116,9 @@ test("update toasts keep review actions clear", async ({
   const dialog = testPage.getByTestId("question-review-dialog");
   const submit = dialog.getByTestId("question-review-submit");
   const close = dialog.getByTestId("question-review-close");
+  // Toasts expire on a page timer. The paused clock holds them until dismissed.
   await testPage.clock.install();
+  await testPage.clock.pauseAt(await testPage.evaluate(() => Date.now() + 250));
   const { releaseToast, runtimeToast } = await showReviewUpdateToasts(testPage, runtime);
   await expectReviewToastsOnPage(dialog, [releaseToast, runtimeToast]);
   await expect(submit).toBeVisible();
@@ -127,6 +129,8 @@ test("update toasts keep review actions clear", async ({
 
   await close.click();
   await expect(dialog).toHaveCount(0);
+  // Focus returns on a zero-delay timer. Step the paused clock so it runs.
+  await testPage.clock.runFor(1);
   await expect(open).toBeFocused();
   const releaseDismiss = releaseToast.getByRole("button", { name: "Dismiss notification" });
   const runtimeLink = runtimeToast.getByRole("link", { name: "Review runtime" });

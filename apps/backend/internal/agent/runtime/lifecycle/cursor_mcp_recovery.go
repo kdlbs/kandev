@@ -400,7 +400,7 @@ func (m *Manager) reloadCursorMCPACPSession(ctx context.Context, target *cursorM
 	if acpSessionID == "" {
 		return ErrCursorMCPRecoveryUnavailable
 	}
-	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, target.execution)
+	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, target.execution, client)
 	if err := client.Stop(ctx); err != nil {
 		return ErrCursorMCPRecoveryUnavailable
 	}
@@ -432,6 +432,7 @@ func (m *Manager) reloadCursorMCPACPSession(ctx context.Context, target *cursorM
 	if target.setupCaptured {
 		m.recordAcceptedMCPSetupOperation(ctx, target.execution, target.setup, target.setupRevision, attemptID)
 	}
+	cacheSessionModelStateFromClient(target.execution, client)
 	if err := m.restoreSessionRuntimeConfigWithClient(ctx, target.execution, client, acpSessionID, runtimeConfig); err != nil {
 		return ErrCursorMCPRecoveryUnavailable
 	}
@@ -445,19 +446,10 @@ func (m *Manager) ensureCursorMCPRecoveryAgentStream(ctx context.Context, execut
 	if m.streamManager == nil {
 		return ErrCursorMCPRecoveryUnavailable
 	}
-	ready := make(chan struct{})
-	m.streamManager.ConnectAll(execution, ready)
-	select {
-	case <-ready:
-		if !client.HasAgentStream() {
-			return ErrCursorMCPRecoveryUnavailable
-		}
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-time.After(10 * time.Second):
-		return ErrCursorMCPRecoveryUnavailable
+	if err := m.streamManager.ConnectAllAndWait(ctx, execution); err != nil {
+		return errors.Join(ErrCursorMCPRecoveryUnavailable, err)
 	}
+	return nil
 }
 
 func seedCursorMCPRecoverySteps(execution *AgentExecution, recorder *prepareProgressRecorder, targetServerID string) {

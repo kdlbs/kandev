@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agent/registry"
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -495,6 +496,19 @@ func TestBootstrapFailureProjection(t *testing.T) {
 	}
 }
 
+func TestContributionFetchLaunchFailureProjection(t *testing.T) {
+	executor := &Executor{}
+	const detail = "contribution source fetch failed: Git authentication is required"
+	report := executor.buildLastAgentError(
+		context.Background(), "task-1", "task-repo-1", &lifecycle.BootstrapFailure{Detail: detail},
+	)
+	require.Equal(t, detail, report.Details)
+	require.Equal(t, []string{models.RecoveryActionRetryLaunch}, report.RecoveryActions)
+	require.Len(t, report.Causes, 1)
+	require.Equal(t, models.AgentErrorCauseCodeUnknown, report.Causes[0].Code)
+	require.Equal(t, detail, report.Causes[0].Detail)
+}
+
 func TestBootstrapFailureHistoryRepairRunsAfterAcceptedCommitError(t *testing.T) {
 	repo := newMockRepository()
 	repo.sessions["session-repair"] = &models.TaskSession{
@@ -788,5 +802,16 @@ func TestBootstrapFailureSuccessorFenceAfterFinalOwnershipRead(t *testing.T) {
 				t.Fatalf("successor error = %+v, found=%t; stale failure replaced it", current, found)
 			}
 		})
+	}
+}
+
+func TestBuildLastAgentErrorNamesDamagedDeliveryRecord(t *testing.T) {
+	exec := &Executor{}
+	launchErr := fmt.Errorf("failed to create execution: %w", agentruntime.ErrDeliveryJournalDamaged)
+
+	errorValue := exec.buildLastAgentError(context.Background(), "task-1", "", launchErr)
+
+	if len(errorValue.Causes) != 1 || errorValue.Causes[0].Code != models.AgentErrorCauseCodeDeliveryRecordDamaged {
+		t.Fatalf("launch causes = %+v, want damaged delivery record", errorValue.Causes)
 	}
 }

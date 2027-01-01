@@ -48,13 +48,13 @@ When a task changes composition, navigation, overlays, touch behavior, scrolling
 - surface rationale: why task frequency and content depth make that choice preferable to the alternatives
 - single scroll owner, dynamic viewport behavior, safe-area handling, and touch targets
 - shared state, view-model, filtering/selection, and business logic versus mobile-specific presentation
-- mobile Playwright scenario proving the same user value
+- mobile Playwright scenario for the phone behavior that differs from desktop
 
 For a feature or fix design package, record the desktop and phone composition
-as ASCII previews in the plan and relevant UI work orders. Follow
-`docs/specs/guide/plans-and-work-orders.md#ascii-ui-previews`; include a compact
-preview in the final conversation handoff. During implementation, compare the
-rendered phone surface with the assigned preview's structure and annotations.
+as image mocks in the plan and relevant UI work orders. Follow
+`docs/specs/guide/ui-mocks.md`; show the images in the final conversation
+handoff. During implementation, compare the rendered phone surface with the
+assigned mock's structure and annotations.
 
 ## Workflow
 
@@ -76,11 +76,12 @@ rendered phone surface with the assigned preview's structure and annotations.
    - Use `useResponsiveBreakpoint` and existing `@kandev/ui` or mobile primitives. Reuse current Dropdown/ContextMenu primitives for contextual actions; use `Drawer` or an existing picker shell for structured phone navigation and choices. Use `useTouchDrawer` when a hover disclosure needs a coarse-pointer alternative.
    - Use 28px for ordinary desktop buttons, single-line inputs, select triggers, and combobox triggers. Use 24px only for deliberate compact inline controls. Match the desktop Start Task dialog and shared default primitives.
    - Follow [phone action density](../../../DESIGN.md#phone-action-density) for toolbar and list-header actions. Measure visible height, target size and total row space independently.
+   - Do not draw 44px controls on phones. 44px is the tap area; the visible face of tabs, chips, and in-page buttons is 28-32px, and 36px in toolbars. This also applies to mocks. See [control sizing](references/control-sizing.md#do-not-draw-oversized-phone-controls).
    - Keep phone and coarse-pointer action targets at least 44px. Scope touch dimensions to those conditions. A desktop-visible action must not inherit an unconditional `h-11` or `min-h-11`. Check both height and minimum height: changing `h-*` does not remove an oversized `min-h-*`.
    - A Radix Tooltip that happens to open after Playwright `.tap()` is not a coarse-pointer alternative. Use `useTouchDrawer` with a Drawer branch and assert the drawer surface in mobile E2E.
    - Keep coarse-pointer and mobile touch targets large enough for touch use, generally at least 44px in the active dimension. This is an active hit-area rule, not a universal desktop visual-size rule: fine-pointer desktop controls should retain the surrounding design-system density, and touch-sized classes such as `h-11` must not become the shared desktop button size.
    - When one component serves both pointer modes, keep its fine-pointer size as the base class and add the 44px size only behind a coarse-pointer or phone variant. An unqualified `h-11` or `min-h-11` on a desktop-visible shared action is a sizing bug.
-   - For a primary mobile dialog action whose contract requires an actual hit target of at least 44px, prefer 48px nominal sizing when browser scaling can produce fractional bounds. Assert the rendered `boundingBox().height` (or width for a horizontal target) is at least 44px; a utility class alone does not prove the physical target.
+   - For a primary mobile dialog action whose contract requires an actual hit target of at least 44px, prefer a 48px nominal tap target, not a 48px visible face, when browser scaling can produce fractional bounds. Assert the rendered `boundingBox().height` (or width for a horizontal target) is at least 44px; a utility class alone does not prove the physical target.
    - Treat `isMobile` as the phone-layout authority independently of pointer precision. Add a narrow fine-pointer viewport regression for responsive controls and measure the rendered hit target with `boundingBox()` or `elementFromPoint`; require at least 44px when that is the control's phone contract.
    - Use dynamic viewport units and an explicit internal scroll region for viewport-bound/full-height or potentially overflowing surfaces. Ensure bottom-fixed controls and tall drawers clear safe-area insets; short drawers can retain the shared primitive's intrinsic sizing. Keep document-level horizontal overflow at zero.
    - If mobile substitutes an unsupported desktop view, derive an effective mobile view without overwriting the user's saved desktop preference.
@@ -111,13 +112,14 @@ rendered phone surface with the assigned preview's structure and annotations.
 
 ## Mobile E2E Expectations
 
-Every UI feature should end with one of these:
+Add mobile Playwright coverage only when phone behavior can fail while the
+desktop and unit tests pass: layout, touch, scrolling, navigation, overlays,
+viewport-dependent interaction or a phone-only entry point. Extend an existing
+mobile case before adding a file.
 
-- mobile Playwright test added or updated
-- existing mobile Playwright test explicitly identified as covering the changed behavior
-- written justification for no mobile test, limited to impossible-to-test infrastructure gaps
-
-For frontend changes that are purely state/data normalization inside an existing component and do not alter rendered layout, touch behavior, scrolling, navigation, or viewport-dependent interaction, targeted unit/component tests plus an explicit note can satisfy mobile parity. New mobile Playwright coverage is not required for that narrow case.
+Otherwise, name the existing mobile case or the desktop and unit tests that
+prove the behavior, and state that the phone composition is unchanged. Do not
+repeat a desktop scenario on mobile only to show parity.
 
 Good mobile tests assert real user outcomes, not only visibility. Prefer:
 

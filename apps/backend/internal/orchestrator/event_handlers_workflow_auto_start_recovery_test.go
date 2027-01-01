@@ -438,6 +438,10 @@ func (r *erroringDependencyReader) DependencyGate(context.Context, string) (bool
 	return false, "", r.err
 }
 
+func (r *erroringDependencyReader) ListBlockedPullCandidates(context.Context, *wfmodels.WorkflowStep) ([]string, error) {
+	return nil, nil
+}
+
 func (r *erroringDependencyReader) ListDependentTaskIDs(context.Context, string) ([]string, error) {
 	return nil, nil
 }
@@ -454,11 +458,11 @@ func (r *erroringDependencyReader) ListPendingDependencyLaunches(context.Context
 // before dispatching here, and the startup sweep discovers candidates only by
 // that key's existence — so a DependencyGate read failure (not a genuine
 // block) stranded the task permanently: it has no dependency edge for
-// reconcileDependencyLaunchesOnStartup to find, and no other path re-lists it.
+// reconcilePendingDependencyLaunches to find, and no other path re-lists it.
 //
 // A genuine block is deliberately NOT covered by this restore (see
 // dependencyBlocksAutoStart's gateErrored split): it is already covered by
-// evaluateDependentAfterPredecessorChange / reconcileDependencyLaunchesOnStartup
+// evaluateDependentAfterPredecessorChange / reconcilePendingDependencyLaunches
 // once the dependency resolves, so restoring there would only burn
 // recoverTaskLifecycleAttempt's bounded retry budget on every startup for as
 // long as the task stays blocked.
@@ -527,7 +531,7 @@ func TestAutoStartTaskForStepRestoresAutoStartOnCreateOnDependencyGateError(t *t
 	reloaded, err := repo.GetTask(ctx, "t-dependency-gate-error")
 	requireNoError(t, err)
 	if !models.HasAutoStartOnCreateIntent(reloaded.Metadata) {
-		t.Fatal("MetaKeyAutoStartOnCreate was not restored after a DependencyGate error; the task is stranded with no dependency edge for reconcileDependencyLaunchesOnStartup to find and no other marker for the next sweep")
+		t.Fatal("MetaKeyAutoStartOnCreate was not restored after a DependencyGate error; the task is stranded with no dependency edge for reconcilePendingDependencyLaunches to find and no other marker for the next sweep")
 	}
 	sessions, err := repo.ListTaskSessions(ctx, "t-dependency-gate-error")
 	requireNoError(t, err)

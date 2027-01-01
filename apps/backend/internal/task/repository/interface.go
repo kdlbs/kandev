@@ -10,6 +10,7 @@ import (
 	"github.com/kandev/kandev/internal/task/repository/managedconversation"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/task/statussummary"
+	"github.com/kandev/kandev/internal/task/stepusage"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -302,7 +303,7 @@ type TaskCompletionGateRepository interface {
 // WorkflowCompletionRepository owns durable evidence status and scoped retry
 // or linked-candidate selection receipts for protected automatic exits.
 type WorkflowCompletionRepository interface {
-	GetWorkflowCompletionEvaluation(ctx context.Context, taskID string) (*models.WorkflowCompletionEvaluation, error)
+	GetCurrentWorkflowCompletionEvaluation(ctx context.Context, taskID string) (*models.WorkflowCompletionEvaluation, error)
 	ListWorkflowCompletionLinks(ctx context.Context, taskID, workspaceID string) ([]models.WorkflowCompletionLinkChoice, error)
 	RequestWorkflowCompletion(ctx context.Context, request models.WorkflowCompletionRequest) (*models.WorkflowCompletionRequestResult, error)
 }
@@ -495,6 +496,22 @@ type MessageRepository interface {
 	ListMessagesForPlugin(ctx context.Context, filter models.PluginMessageFilter) ([]*models.Message, error)
 	SearchMessages(ctx context.Context, sessionID string, opts models.SearchMessagesOptions) ([]*models.Message, error)
 	DeleteMessage(ctx context.Context, id string) error
+}
+
+// SubagentMessageRepository reads one subagent launch's direct child messages.
+// It is an optional message capability so unrelated repository fakes stay small.
+type SubagentMessageRepository interface {
+	// ListSubagentChildMessages returns one newest-first page of messages whose
+	// metadata.parent_tool_call_id equals parentToolCallID inside sessionID.
+	// before is the oldest message ID already shown; the boolean reports
+	// whether an older page remains.
+	ListSubagentChildMessages(ctx context.Context, sessionID, parentToolCallID, before string, limit int) ([]*models.Message, bool, error)
+	// ListSubagentParentCallIDs returns the distinct launch call IDs that own
+	// at least one child message inside sessionID.
+	ListSubagentParentCallIDs(ctx context.Context, sessionID string) ([]string, error)
+	// ListSubagentWaitingCallIDs returns the distinct launch call IDs whose
+	// agent has a pending request that the user must answer.
+	ListSubagentWaitingCallIDs(ctx context.Context, sessionID string) ([]string, error)
 }
 
 // ConversationSourceRepository provides the current-state conversation reads
@@ -849,8 +866,9 @@ type AgentDeliveryRetirementRepository interface {
 // exact terminal submissions after ordered projection. Implementations retain
 // non-completed effects until queue-claim cleanup succeeds.
 type AgentDeliverySettlementRepository interface {
-	SettleAgentDeliveryTerminal(ctx context.Context, streamID string, sequence int64, outcome models.DeliverySubmissionState, settledAt time.Time) (bool, error)
+	SettleAgentDeliveryTerminalWithChanges(ctx context.Context, streamID string, sequence int64, outcome models.DeliverySubmissionState, settledAt time.Time) (settled, blocksChanged bool, err error)
 	ListPendingAgentDeliverySettlements(ctx context.Context, sessionID string) ([]*models.AgentDeliveryEffect, error)
+	ListStartupAgentDeliverySettlements(ctx context.Context, claims map[models.DeliveryDispatch]struct{}) ([]*models.AgentDeliveryEffect, error)
 	CompleteAgentDeliveryTerminalSettlement(ctx context.Context, effectKey string, completedAt time.Time) (bool, error)
 	// CorrectSettledAgentDeliverySessionState conditionally repairs a stale
 	// STARTING or RUNNING session from one exact settled terminal. All terminal,
@@ -896,10 +914,16 @@ type SessionUnreadStateRepository interface {
 // the task environment's repository rows. Sessions reference worktrees only
 // through task_sessions.task_environment_id.
 type SessionWorktreeRepository interface {
+	ListSessionWatchWorktrees(ctx context.Context, sessionID string) ([]models.SessionWatchWorktree, error)
 	UpdateTaskSessionWorktreeBranch(ctx context.Context, sessionID, branch string) error
 	UpdateTaskSessionWorktreeBranchByRepository(ctx context.Context, sessionID, repositoryID, branch string) error
 	ListTaskSessionWorktrees(ctx context.Context, sessionID string) ([]*models.TaskEnvironmentRepo, error)
 	ListWorktreesBySessionIDs(ctx context.Context, sessionIDs []string) (map[string][]*models.TaskEnvironmentRepo, error)
+}
+
+// ActiveSessionMonitoringReader provides task-scoped stall classification data.
+type ActiveSessionMonitoringReader interface {
+	ListActiveSessionMonitoring(ctx context.Context, taskID string) ([]*models.ActiveSessionMonitoring, error)
 }
 
 // TaskResourceCleanupRepository persists restart-safe task lifecycle cleanup.
@@ -1274,9 +1298,10 @@ type PlanRepository interface {
 // docs/specs/agents/requirements/subagent-context-persistence.md.
 type SubagentContextRepository interface {
 	// UpsertSubagentContext inserts or merges one subagent invocation row,
-	// keyed on (task_session_id, tool_call_id). A single atomic statement —
-	// no read-then-write.
+	// keyed on (task_session_id, agent_execution_id, tool_call_id). A single
+	// atomic statement — no read-then-write.
 	UpsertSubagentContext(ctx context.Context, sc *models.SubagentContext) error
+	GetSubagentContextByCall(ctx context.Context, sessionID, executionID, toolCallID string) (*models.SubagentContext, error)
 	ListSubagentContextsBySession(ctx context.Context, sessionID string) ([]*models.SubagentContext, error)
 	ListSubagentContextsByTurn(ctx context.Context, turnID string) ([]*models.SubagentContext, error)
 }
@@ -1308,6 +1333,14 @@ type UsageSpendReader interface {
 	SumUsageForTurn(ctx context.Context, sessionID, turnID string, notAfter time.Time) (int64, error)
 }
 
+// StepUsageReader reads one task's workflow step evidence from a single
+// snapshot.
+type StepUsageReader interface {
+	ReadTaskStepUsage(
+		ctx context.Context, taskID, workspaceID string, now time.Time,
+	) (*stepusage.Evidence, error)
+}
+
 // BackgroundWorkRepository stores the background workload and run inspection projection.
 type BackgroundWorkRepository interface {
 	SettleBackgroundWorkloads(ctx context.Context, sessionID string, finishedAt time.Time) ([]*models.BackgroundWorkload, error)
@@ -1330,4 +1363,12 @@ type BackgroundWorkRepository interface {
 	ReserveBackgroundActionReceipt(ctx context.Context, receipt *models.BackgroundActionReceipt) error
 	RecordBackgroundActionReceipt(ctx context.Context, receipt *models.BackgroundActionReceipt) error
 	GetBackgroundActionReceipt(ctx context.Context, sessionID, operationID string) (*models.BackgroundActionReceipt, error)
+}
+
+// SSHWorkspaceRemovalRepository retains provenance until remote removal is confirmed.
+type SSHWorkspaceRemovalRepository interface {
+	CreateSSHWorkspaceRemoval(context.Context, *models.SSHWorkspaceRemoval) error
+	ListSSHWorkspaceRemovals(context.Context, models.SSHWorkspaceRemovalHost) ([]*models.SSHWorkspaceRemoval, error)
+	MarkSSHWorkspaceRemovalDeleting(context.Context, string) error
+	DeleteSSHWorkspaceRemoval(context.Context, string) error
 }

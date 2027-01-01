@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { waitForFiniteAnimations } from "../../helpers/animations";
@@ -31,7 +32,7 @@ test.describe("Mobile sidebar task PR unlink menu", () => {
       .filter({ hasText: SIDEBAR_PR_UNLINK_TITLE });
     const beforeUrl = testPage.url();
 
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     await expect(row).toBeVisible({ timeout: 15_000 });
     await waitForFiniteAnimations(testPage.getByRole("dialog", { name: "Tasks", exact: true }));
     const taskActions = row.locator("button.mobile-task-actions-button");
@@ -66,7 +67,7 @@ test.describe("Mobile sidebar task PR unlink menu", () => {
 
     await testPage.reload();
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     await expect(
       testPage
         .getByTestId("mobile-task-switcher-list")

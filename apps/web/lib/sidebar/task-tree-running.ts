@@ -1,9 +1,14 @@
 import type { TaskSwitcherItem } from "@/components/task/task-switcher-types";
 
-function taskIsRunning(task: TaskSwitcherItem): boolean {
-  return typeof task.hasRunningSession === "boolean"
-    ? task.hasRunningSession
-    : task.sessionState === "RUNNING";
+/** Running state from the summary flag, else the primary session. Undefined when neither is known. */
+export function taskRunningState(task: TaskSwitcherItem): boolean | undefined {
+  if (typeof task.hasRunningSession === "boolean") return task.hasRunningSession;
+  if (!task.sessionState) return undefined;
+  return task.sessionState === "RUNNING";
+}
+
+export function taskIsRunning(task: TaskSwitcherItem): boolean {
+  return taskRunningState(task) === true;
 }
 
 /** Aggregates task-wide RUNNING state from included descendants. */

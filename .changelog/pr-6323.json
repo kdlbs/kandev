@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Local Docker now runs ARM64 images natively on ARM64 hosts instead of needing CPU emulation. Set the image tag in your Docker executor profile."
+}

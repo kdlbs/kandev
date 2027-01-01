@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { writeFileSync } from "node:fs";
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
@@ -39,7 +40,7 @@ function archiveSurface(page: Page, mobile: boolean): ArchiveSurface {
   };
   const openPicker = async () => {
     if (mobile && !(await sheet.isVisible())) {
-      await page.getByTestId("mobile-task-picker-trigger").tap();
+      await openPhoneTaskSwitcher(page);
     }
   };
   const archiveRow = async (title: string) => {

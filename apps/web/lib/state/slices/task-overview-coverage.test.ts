@@ -7,6 +7,8 @@ import type { FilterClause } from "./ui/sidebar-view-types";
 import type { TaskCoverage } from "@/lib/types/http";
 import { defaultKanbanState } from "./kanban/kanban-slice";
 
+const TIMESTAMP = "2026-09-29T00:00:00Z";
+
 function fixture(total = 1) {
   const task = toKanbanTask({
     id: "task",
@@ -14,8 +16,8 @@ function fixture(total = 1) {
     workflow_id: "workflow",
     workflow_step_id: "step",
     title: "Task",
-    created_at: "2026-09-29T00:00:00Z",
-    updated_at: "2026-09-29T00:00:00Z",
+    created_at: TIMESTAMP,
+    updated_at: TIMESTAMP,
   });
   const store = createAppStore({
     workspaces: { activeId: "workspace", items: [] },
@@ -99,7 +101,7 @@ describe("authoritative overview coverage", () => {
     store.setState((state) => {
       state.kanbanMulti.snapshots.workflow.tasks[0].statusSummary = {
         revision: 1,
-        updated_at: "2026-09-29T00:00:00Z",
+        updated_at: TIMESTAMP,
         has_running_session: false,
       };
     });
@@ -172,4 +174,34 @@ it("requires a fresh scope inventory and snapshot after a reconnect gap", () => 
   expect(coveredTaskOverviews(store.getState(), "workspace", DEFAULT_VIEW)).toBeNull();
   store.getState().setWorkflows(before.workflows.items, before.workflows.taskWorkflowCoverage);
   expect(coveredTaskOverviews(store.getState(), "workspace", DEFAULT_VIEW)).toHaveLength(1);
+});
+
+it("requires the priority field before locally evaluating Priority sort", () => {
+  const store = fixture();
+  const view = { ...DEFAULT_VIEW, sort: { key: "priority", direction: "desc" } as const };
+  expect(coveredTaskOverviews(store.getState(), "workspace", view)).toBeNull();
+
+  store.setState((state) => {
+    state.taskOverview.byId.task.priority = "high";
+  });
+  expect(coveredTaskOverviews(store.getState(), "workspace", view)).toHaveLength(1);
+});
+
+describe("child running flag coverage", () => {
+  it("requires the task-wide running field for a child, since its ancestors' counts depend on it", () => {
+    const store = fixture();
+    store.setState((state) => {
+      state.kanbanMulti.snapshots.workflow.tasks[0].parentTaskId = "parent";
+    });
+    expect(coveredTaskOverviews(store.getState(), "workspace", DEFAULT_VIEW)).toBeNull();
+
+    store.setState((state) => {
+      state.kanbanMulti.snapshots.workflow.tasks[0].statusSummary = {
+        revision: 1,
+        updated_at: TIMESTAMP,
+        has_running_session: false,
+      };
+    });
+    expect(coveredTaskOverviews(store.getState(), "workspace", DEFAULT_VIEW)).toHaveLength(1);
+  });
 });

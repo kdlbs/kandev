@@ -1,4 +1,13 @@
 // Export slice creators
+export {
+  createAgentSubscriptionsSlice,
+  defaultAgentSubscriptionsState,
+} from "./agent-subscriptions/agent-subscriptions-slice";
+export type {
+  AgentSubscriptionsSlice,
+  AgentSubscriptionsSliceActions,
+  AgentSubscriptionsSliceState,
+} from "./agent-subscriptions/agent-subscriptions-slice";
 export { createKanbanSlice, defaultKanbanState } from "./kanban/kanban-slice";
 export { createWorkspaceSlice, defaultWorkspaceState } from "./workspace/workspace-slice";
 export { createSettingsSlice, defaultSettingsState } from "./settings/settings-slice";
@@ -18,6 +27,10 @@ export {
   defaultAgentProjectsState,
 } from "./agent-projects/agent-projects-slice";
 export { createFeaturesSlice, defaultFeaturesState } from "./features/features-slice";
+export {
+  createEnvironmentSetupSlice,
+  defaultEnvironmentSetupState,
+} from "./environment-setup/environment-setup-slice";
 export { createAuthSlice, defaultAuthState } from "./auth/auth-slice";
 export { createAutomationsSlice, defaultAutomationsState } from "./automations/automations-slice";
 export {
@@ -79,6 +92,12 @@ export type {
   AgentProjectsSliceActions,
   AgentProjectCollection,
 } from "./agent-projects/types";
+export type {
+  EnvironmentSetupSlice,
+  EnvironmentSetupSliceState,
+  EnvironmentSetupSliceActions,
+  EnvironmentSetupProfileState,
+} from "./environment-setup/types";
 export type {
   FeaturesSlice,
   FeaturesSliceState,

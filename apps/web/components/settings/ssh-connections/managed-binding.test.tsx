@@ -1,3 +1,4 @@
+const connectionLabel = "settings:sshManager.binding.connection";
 const returnLabel = "settings:sshManager.binding.returnToExecutor";
 const manageLabel = "settings:sshManager.binding.manage";
 const saveLabel = "common:save";
@@ -25,6 +26,7 @@ const fixture = vi.hoisted(() => ({
   name: "Original",
   save: vi.fn(),
   test: vi.fn(),
+  authenticate: vi.fn(),
 }));
 vi.mock("@/lib/api/domains/ssh-api", () => ({
   testSSHConnection: (...args: unknown[]) => fixture.test(...args),
@@ -46,7 +48,14 @@ const routes: SSHRoute[] = ["first", "second"].map((id) => ({
   stamp: id,
 }));
 vi.mock("@/hooks/domains/settings/use-ssh-connections", () => ({
-  useSSHConnections: () => ({ routes, identities: [], loaded: true, busy: false, error: null }),
+  useSSHConnections: () => ({
+    routes,
+    identities: [{ id: "key" }],
+    test: fixture.authenticate,
+    loaded: true,
+    busy: false,
+    error: null,
+  }),
 }));
 const editor = "/settings/executors/new/ssh";
 const existingEditor = "/settings/executors/ssh/existing";
@@ -110,9 +119,7 @@ it("requires a new executor check after an explicit connection selection", async
   await screen.findByText(readyLabel);
   click(manageLabel);
   click("settings:sshManager.binding.useConnection");
-  expect(
-    (screen.getByLabelText("settings:sshManager.binding.connection") as HTMLSelectElement).value,
-  ).toBe("second");
+  expect(screen.getByLabelText(connectionLabel).textContent).toBe("second");
   expect(screen.getByRole("button", { name: saveLabel }).hasAttribute("disabled")).toBe(true);
   expect(fixture.save).not.toHaveBeenCalled();
 });
@@ -161,9 +168,7 @@ it("hides Use connection when the destination readiness is stale", () => {
       screen.queryByRole("button", { name: "settings:sshManager.binding.useConnection" }),
     ).toBeNull();
     click(returnLabel);
-    expect(
-      (screen.getByLabelText("settings:sshManager.binding.connection") as HTMLSelectElement).value,
-    ).toBe("first");
+    expect(screen.getByLabelText(connectionLabel).textContent).toBe("first");
   } finally {
     routes[1].destination.verified_route = original;
   }
@@ -223,10 +228,10 @@ it("reports the failed platform check, then shows a successful retry with unconf
   expect(save.hasAttribute("disabled")).toBe(false);
 });
 
-it("opens the saved connection for the existing imported binding without changing its selection", () => {
+it("opens an untrusted saved connection without changing its selection", () => {
   const route = routes[0];
-  const original = route.destination.verified_route;
-  route.destination.verified_route = undefined;
+  const original = route.destination.fingerprint;
+  route.destination.fingerprint = "";
   try {
     setup(true);
     click("settings:sshManager.binding.review");
@@ -234,7 +239,7 @@ it("opens the saved connection for the existing imported binding without changin
     expect(Object.fromEntries(query)).toEqual({ id: "first" });
     expect(fixture.save).not.toHaveBeenCalled();
   } finally {
-    route.destination.verified_route = original;
+    route.destination.fingerprint = original;
   }
 });
 
@@ -300,5 +305,94 @@ it("shows the original alias when the imported destination is unresolved", () =>
     expect(screen.getByRole("button", { name: testLabel }).hasAttribute("disabled")).toBe(true);
   } finally {
     routes[0].destination = original;
+  }
+});
+
+// @covers AC-EXECUTORS-SSH-SETUP-001.2
+it.each([true, false])(
+  "tests sign-in before the platform for an untested connection (success=%s)",
+  async (success) => {
+    const original = routes[0].destination.verified_route;
+    routes[0].destination.verified_route = "";
+    fixture.authenticate.mockReset();
+    fixture.authenticate.mockImplementation(async (route: SSHRoute) => {
+      expect(fixture.test).not.toHaveBeenCalled();
+      if (!success) throw new Error("Rejected identity");
+      route.destination.verified_route = route.stamp;
+      return route;
+    });
+    try {
+      setup();
+      expect((screen.getByRole("button", { name: testLabel }) as HTMLButtonElement).disabled).toBe(
+        false,
+      );
+      click(testLabel);
+      await waitFor(() => expect(fixture.authenticate).toHaveBeenCalledOnce());
+      if (success) await waitFor(() => expect(fixture.test).toHaveBeenCalledOnce());
+      else {
+        await screen.findByText("settings:sshManager.binding.testFailed");
+        expect(fixture.test).not.toHaveBeenCalled();
+        expect(
+          (screen.getByRole("button", { name: saveLabel }) as HTMLButtonElement).disabled,
+        ).toBe(true);
+      }
+    } finally {
+      routes[0].destination.verified_route = original;
+    }
+  },
+);
+
+// @covers AC-EXECUTORS-SSH-SETUP-001.1, 001.2
+it("lists an untested connection without contacting the host when selected", async () => {
+  const original = routes[1].destination.verified_route;
+  routes[1].destination.verified_route = "";
+  fixture.authenticate.mockReset();
+  try {
+    setup();
+    fireEvent.keyDown(screen.getByLabelText(connectionLabel), {
+      key: "ArrowDown",
+    });
+    fireEvent.click(await screen.findByRole("option", { name: /second/ }));
+    expect(screen.getByLabelText(connectionLabel).textContent).toBe("second");
+    expect(fixture.authenticate).not.toHaveBeenCalled();
+    expect(fixture.test).not.toHaveBeenCalled();
+  } finally {
+    routes[1].destination.verified_route = original;
+  }
+});
+
+// @covers AC-EXECUTORS-SSH-SETUP-001.4
+it("does not check the platform when sign-in returns a changed stamp", async () => {
+  const original = routes[0].destination.verified_route;
+  routes[0].destination.verified_route = "";
+  fixture.authenticate.mockReset();
+  fixture.authenticate.mockResolvedValue({ ...routes[0], stamp: "changed" });
+  try {
+    setup();
+    click(testLabel);
+    await screen.findByText("settings:sshManager.binding.testFailed");
+    expect(fixture.test).not.toHaveBeenCalled();
+    expect((screen.getByRole("button", { name: saveLabel }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  } finally {
+    routes[0].destination.verified_route = original;
+  }
+});
+
+// @covers AC-EXECUTORS-SSH-SETUP-001.3
+it("reports a deleted selection and blocks executor actions", () => {
+  const removed = routes.shift()!;
+  try {
+    setup();
+    expect(screen.getByLabelText(connectionLabel).textContent).toBe("settings:unavailable");
+    expect((screen.getByRole("button", { name: testLabel }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect((screen.getByRole("button", { name: saveLabel }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  } finally {
+    routes.unshift(removed);
   }
 });

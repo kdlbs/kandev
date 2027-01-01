@@ -1,3 +1,8 @@
+import {
+  closePhoneTaskCreationOptions,
+  openPhoneTaskCreationOptions,
+  phoneTaskCreationAction,
+} from "../../helpers/create-task-dialog";
 import { expect, test } from "../../fixtures/test-base";
 import type { Locator, Page } from "@playwright/test";
 import { useRegularMode } from "../../helpers/regular-mode";
@@ -10,6 +15,7 @@ import {
   cleanupColdWorkflowMetadataScenario,
   createOverrideTask,
   deleteFixtureTasks,
+  expectPreviewModel,
   hasWorkflowSnapshot,
   recordWorkflowMetadataRequests,
   saveColdWorkflowMetadataSettings,
@@ -110,9 +116,9 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       await expect(dialog).toBeVisible();
       await dialog.getByTestId("task-title-input").fill("Mobile workflow override task");
       await dialog.getByTestId("task-description-input").fill("Mobile override description");
-      await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
+      const options = await openPhoneTaskCreationOptions(testPage);
 
-      const row = dialog
+      const row = options
         .getByTestId("task-create-workflow-agent-overrides")
         .getByTestId(`task-create-workflow-agent-override-${fixture.profileA.id}`);
       await expect(row).toBeVisible({ timeout: 20_000 });
@@ -145,7 +151,8 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       await expect(selector).toContainText(fixture.profileB.name);
       await assertNoDocumentHorizontalOverflow(testPage);
 
-      await dialog.getByTestId("mobile-create-without-agent").tap();
+      await closePhoneTaskCreationOptions(options);
+      await (await phoneTaskCreationAction(dialog)).tap();
       await expect(dialog).not.toBeVisible({ timeout: 15_000 });
       let createdTaskId = "";
       await expect
@@ -188,9 +195,7 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       const plannedTopbarRow = tabletDrawer.getByTestId(
         `workflow-step-disclosure-row-${fixture.implementStep.id}`,
       );
-      await expect(plannedTopbarRow.getByTestId("workflow-move-preview")).toContainText(
-        "mock-slow",
-      );
+      await expectPreviewModel(plannedTopbarRow, "mock-slow", true);
       const topbarMove = plannedTopbarRow.getByTestId(
         `workflow-step-disclosure-move-${fixture.implementStep.id}`,
       );
@@ -208,10 +213,9 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       await longPress(testPage, plannedAboveChatButton);
       const plannedAboveChatOptions = testPage.getByTestId("workflow-move-options");
       await expect(plannedAboveChatOptions).toBeVisible();
-      await expect(plannedAboveChatOptions.getByTestId("workflow-move-preview")).toContainText(
-        "mock-slow",
-      );
-      await plannedAboveChatOptions.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expectPreviewModel(plannedAboveChatOptions, "mock-slow", true);
+      await testPage.keyboard.press("Escape");
+      await expect(plannedAboveChatOptions).toBeHidden();
 
       await apiClient.moveTask(runtimeTask.id, fixture.workflow.id, fixture.implementStep.id);
       await waitForWorkflowStep(apiClient, runtimeTask.id, fixture.implementStep.id);
@@ -275,9 +279,7 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       const actualTopbarRow = actualTabletDrawer.getByTestId(
         `workflow-step-disclosure-row-${fixture.prStep.id}`,
       );
-      await expect(actualTopbarRow.getByTestId("workflow-move-preview")).toContainText(
-        "mock-smart",
-      );
+      await expectPreviewModel(actualTopbarRow, "mock-smart", true);
       await tabletTestPage.keyboard.press("Escape");
 
       await testPage.reload();
@@ -289,10 +291,9 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       await longPress(testPage, actualAboveChatButton);
       const actualAboveChatOptions = testPage.getByTestId("workflow-move-options");
       await expect(actualAboveChatOptions).toBeVisible();
-      await expect(actualAboveChatOptions.getByTestId("workflow-move-preview")).toContainText(
-        "mock-smart",
-      );
-      await actualAboveChatOptions.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expectPreviewModel(actualAboveChatOptions, "mock-smart", true);
+      await testPage.keyboard.press("Escape");
+      await expect(actualAboveChatOptions).toBeHidden();
       await assertNoDocumentHorizontalOverflow(tabletTestPage);
       await assertNoDocumentHorizontalOverflow(testPage);
     } finally {
@@ -332,9 +333,9 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       await selectColdWorkflow(testPage, dialog, fixture.workflow.name);
       await dialog.getByTestId("task-title-input").fill("Cold explicit mobile task");
       await dialog.getByTestId("task-description-input").fill("Cold explicit mobile description");
-      await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
+      const options = await openPhoneTaskCreationOptions(testPage);
 
-      const overrides = dialog.getByTestId("task-create-workflow-agent-overrides");
+      const overrides = options.getByTestId("task-create-workflow-agent-overrides");
       await expect(overrides).toBeVisible({ timeout: 20_000 });
       const row = overrides.getByTestId(
         `task-create-workflow-agent-override-${fixture.profileA.id}`,
@@ -364,7 +365,8 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
         .tap();
       await assertNoDocumentHorizontalOverflow(testPage);
 
-      await dialog.getByTestId("mobile-create-without-agent").tap();
+      await closePhoneTaskCreationOptions(options);
+      await (await phoneTaskCreationAction(dialog)).tap();
       await expect(dialog).not.toBeVisible({ timeout: 15_000 });
       const createdTaskId = await waitForCreatedTask(
         apiClient,
@@ -431,9 +433,9 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       );
       await dialog.getByTestId("task-title-input").fill("Cold remembered mobile task");
       await dialog.getByTestId("task-description-input").fill("Cold remembered mobile description");
-      await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
+      const options = await openPhoneTaskCreationOptions(testPage);
 
-      const overrides = dialog.getByTestId("task-create-workflow-agent-overrides");
+      const overrides = options.getByTestId("task-create-workflow-agent-overrides");
       const retry = overrides.getByTestId("task-create-workflow-agent-overrides-retry");
       await expect(retry).toBeVisible({ timeout: 20_000 });
       const retryBox = await retry.boundingBox();
@@ -462,7 +464,8 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
         .tap();
       await assertNoDocumentHorizontalOverflow(testPage);
 
-      await dialog.getByTestId("mobile-create-without-agent").tap();
+      await closePhoneTaskCreationOptions(options);
+      await (await phoneTaskCreationAction(dialog)).tap();
       await expect(dialog).not.toBeVisible({ timeout: 15_000 });
       const createdTaskId = await waitForCreatedTask(
         apiClient,

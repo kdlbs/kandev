@@ -6,6 +6,7 @@ const FINAL_ISSUE_ID = "health-23";
 function longHealthResponse() {
   return {
     healthy: false,
+    github_authentication: "not_configured",
     issues: Array.from({ length: 24 }, (_, index) => ({
       id: `health-${index}`,
       category: "system_resources",
@@ -20,6 +21,45 @@ function longHealthResponse() {
 }
 
 test.describe("System health issue dialog", () => {
+  test("the local backend treats an empty GitHub snapshot as healthy", async ({
+    testPage,
+    backend,
+    prCapture,
+  }) => {
+    const response = await testPage.request.get(`${backend.baseUrl}/api/v1/system/health`);
+    expect(response.ok()).toBe(true);
+    const health = (await response.json()) as {
+      github_authentication?: string;
+      issues: Array<{ id: string }>;
+      checks: Array<{ category: string; passing: boolean }>;
+    };
+
+    expect(health.github_authentication).toBe("not_configured");
+    expect(
+      health.issues.filter((issue) => issue.id.startsWith("github_")).map((x) => x.id),
+    ).toEqual([]);
+    expect(health.checks.find((check) => check.category === "github")?.passing).toBe(true);
+
+    const healthResponsePromise = testPage.waitForResponse((browserResponse) => {
+      const url = new URL(browserResponse.url());
+      return (
+        url.pathname === "/api/v1/system/health" && browserResponse.request().method() === "GET"
+      );
+    });
+    await testPage.goto("/settings/system/status");
+    const healthResponse = await healthResponsePromise;
+    expect(healthResponse.ok()).toBe(true);
+    const healthCard = testPage.getByTestId("system-health-card");
+    await expect(healthCard).toBeVisible();
+    await expect(healthCard.getByTestId("system-health-checks-trigger")).toBeVisible();
+    await expect(
+      healthCard.getByTestId("system-health-issue-github_not_authenticated"),
+    ).toHaveCount(0);
+    await prCapture.screenshot("desktop-status-empty-github-health", {
+      caption: "System Status does not show an issue for unconfigured GitHub",
+    });
+  });
+
   test("keeps issue cards scrolling while the dialog shell and final Fix stay reachable", async ({
     testPage,
     backend,

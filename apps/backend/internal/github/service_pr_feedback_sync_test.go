@@ -2,8 +2,15 @@ package github
 
 import (
 	"context"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const (
@@ -594,4 +601,167 @@ func TestGetPRFeedbackForWorkspace_DoesNotWritePromotedReasonToOtherRows(t *test
 			}
 		})
 	}
+}
+
+// gatedFeedbackClient counts provider feedback reads and can hold them in flight.
+type gatedFeedbackClient struct {
+	*MockClient
+	calls   atomic.Int32
+	entered chan struct{}
+	gate    chan struct{}
+}
+
+func (c *gatedFeedbackClient) GetPRFeedback(ctx context.Context, owner, repo string, number int) (*PRFeedback, error) {
+	if c.calls.Add(1) == 1 && c.gate != nil {
+		close(c.entered)
+		<-c.gate
+	}
+	return c.MockClient.GetPRFeedback(ctx, owner, repo, number)
+}
+
+func newFeedbackLockService(
+	t *testing.T, source ConnectionSource,
+) (*Service, *gatedFeedbackClient, *Store) {
+	t.Helper()
+	_, base, mock, store := setupPollerTest(t)
+	client := &gatedFeedbackClient{MockClient: mock}
+	svc := newWorkspaceLockService(t, source, client, base, store)
+	seedTask(t, store, "task-1", false)
+	seedFeedbackTaskPR(t, store, "task-1", 2408, nil)
+	addOpenFeedbackPR(mock, 2408)
+	return svc, client, store
+}
+
+// holdProviderRead gates the first provider read and returns the release func.
+func holdProviderRead(t *testing.T, client *gatedFeedbackClient) func() {
+	t.Helper()
+	client.entered, client.gate = make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	release := func() { once.Do(func() { close(client.gate) }) }
+	t.Cleanup(release)
+	return release
+}
+
+func readFeedback(ctx context.Context, svc *Service) (*PRFeedback, error) {
+	return svc.GetPRFeedbackForWorkspace(ctx, testWorkspaceID, "", feedbackSyncOwner, feedbackSyncRepo, 2408)
+}
+
+var feedbackLockSources = map[string]ConnectionSource{
+	"PAT": ConnectionSourcePAT,
+	"CLI": ConnectionSourceGHCLI,
+}
+
+// @covers AC-INTEGRATIONS-GITHUB-CONNECTION-AVAILABILITY-001.4
+func TestPRFeedbackReadDoesNotJoinItself(t *testing.T) {
+	for name, source := range feedbackLockSources {
+		t.Run(name, func(t *testing.T) {
+			svc, client, store := newFeedbackLockService(t, source)
+			var nested atomic.Int32
+			_, err := svc.eventBus.Subscribe(events.GitHubTaskPRUpdated, func(ctx context.Context, _ *bus.Event) error {
+				if _, readErr := readFeedback(ctx, svc); readErr != nil {
+					return readErr
+				}
+				nested.Add(1)
+				return nil
+			})
+			require.NoError(t, err)
+
+			awaitBounded(t, "feedback read", runBounded(t, func() {
+				_, readErr := readFeedback(context.Background(), svc)
+				assert.NoError(t, readErr)
+			}))
+
+			require.Positive(t, nested.Load(), "subscriber did not read the feedback")
+			require.EqualValues(t, 1, client.calls.Load())
+			row, err := store.GetTaskPRByRepoAndNumber(context.Background(), "task-1", "repo-1", 2408)
+			require.NoError(t, err)
+			require.Equal(t, feedbackSyncHead, row.HeadSHA)
+		})
+	}
+}
+
+// @covers AC-INTEGRATIONS-GITHUB-CONNECTION-AVAILABILITY-001.4
+func TestPRFeedbackReadDoesNotBlockWorkspaceHolder(t *testing.T) {
+	for name, source := range feedbackLockSources {
+		t.Run(name, func(t *testing.T) {
+			svc, client, store := newFeedbackLockService(t, source)
+			release := holdProviderRead(t, client)
+			reader := runBounded(t, func() {
+				_, readErr := readFeedback(context.Background(), svc)
+				assert.NoError(t, readErr)
+			})
+			awaitBounded(t, "provider read", client.entered)
+
+			holder := runBounded(t, func() {
+				ctx, unlock, lockErr := svc.lockResourceMutation(context.Background(), testWorkspaceID)
+				assert.NoError(t, lockErr)
+				defer unlock()
+				release()
+				_, readErr := readFeedback(ctx, svc)
+				assert.NoError(t, readErr)
+			})
+
+			awaitBounded(t, "lock holder", holder)
+			awaitBounded(t, "fetching reader", reader)
+			row, err := store.GetTaskPRByRepoAndNumber(context.Background(), "task-1", "repo-1", 2408)
+			require.NoError(t, err)
+			require.Equal(t, feedbackSyncHead, row.HeadSHA)
+		})
+	}
+}
+
+// @covers AC-INTEGRATIONS-GITHUB-CONNECTION-AVAILABILITY-001.4
+func TestPRFeedbackJoinedReadersPersistOnce(t *testing.T) {
+	svc, client, store := newFeedbackLockService(t, ConnectionSourcePAT)
+	ctx := context.Background()
+	seedTask(t, store, "task-2", false)
+	seedFeedbackTaskPR(t, store, "task-2", 2408, nil)
+	evidence, err := store.GetTaskPRByRepoAndNumber(ctx, "task-1", "repo-1", 2408)
+	require.NoError(t, err)
+	seedFeedbackWorkflowAttention(t, evidence, 0, workflowAttentionApprovalRequiredReason)
+	require.NoError(t, store.UpdateTaskPR(ctx, evidence))
+	client.ReplaceWorkflowRuns(feedbackSyncOwner, feedbackSyncRepo, feedbackSyncHead,
+		[]WorkflowRun{feedbackAmbiguousWorkflowRun(1)})
+	for _, stmt := range []string{
+		`CREATE TABLE task_pr_writes (task_id TEXT)`,
+		`CREATE TRIGGER count_task_pr_writes AFTER UPDATE ON github_task_prs
+			BEGIN INSERT INTO task_pr_writes VALUES (NEW.task_id); END`,
+	} {
+		_, execErr := store.db.Exec(stmt)
+		require.NoError(t, execErr)
+	}
+
+	release := holdProviderRead(t, client)
+	results := make(chan *PRFeedback, 5)
+	read := func() {
+		feedback, readErr := readFeedback(ctx, svc)
+		assert.NoError(t, readErr)
+		results <- feedback
+	}
+	readers := []<-chan struct{}{runBounded(t, read)}
+	awaitBounded(t, "provider read", client.entered)
+	for range 3 {
+		readers = append(readers, runBounded(t, read))
+	}
+	// Only affects detection: lets the other readers join the in-flight read.
+	time.Sleep(200 * time.Millisecond)
+	release()
+	for _, done := range readers {
+		awaitBounded(t, "reader", done)
+	}
+	read()
+
+	require.EqualValues(t, 1, client.calls.Load())
+	for range 5 {
+		feedback := <-results
+		require.NotNil(t, feedback.WorkflowAttention)
+		require.Equal(t, workflowAttentionApprovalRequiredReason, feedback.WorkflowAttention.Runs[0].Reason)
+	}
+	var writes int
+	require.NoError(t, store.db.Get(&writes, `SELECT COUNT(*) FROM task_pr_writes`))
+	require.Equal(t, 2, writes, "want one write for each linked row")
+	other, err := store.GetTaskPRByRepoAndNumber(ctx, "task-2", "repo-1", 2408)
+	require.NoError(t, err)
+	require.NotNil(t, other.WorkflowAttention)
+	require.Equal(t, workflowAttentionActionRequiredReason, other.WorkflowAttention.Runs[0].Reason)
 }

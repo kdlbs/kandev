@@ -33,7 +33,11 @@ func (s serviceTaskStarter) Start(ctx context.Context, taskID, workflowStepID, p
 			return err
 		}
 
-		fallbackProfileID, step := s.svc.resolveTaskAgentProfile(ctx, task)
+		fallbackProfileID, step, err := s.svc.resolveTaskAgentProfile(ctx, task)
+		if err != nil {
+			s.markAutoStartFailure(ctx, taskID, err)
+			return err
+		}
 		agentProfileID = fallbackProfileID
 		if step != nil && step.SessionTarget != nil {
 			// The target owns profile selection, so let StartTask resolve it before validation.

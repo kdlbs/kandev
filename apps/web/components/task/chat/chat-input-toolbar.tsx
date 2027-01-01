@@ -13,6 +13,7 @@ import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { ContextFile } from "@/lib/state/context-files-store";
 import type { MCPAttachmentHistory } from "@/lib/state/slices/session-runtime/types";
 import type { PluginComposerCapability, PluginPresentation } from "@/lib/plugins/types";
+import type { SendNowOption } from "./send-options-menu";
 
 /**
  * Selects the toolbar row an editable composer renders.
@@ -43,9 +44,12 @@ export type ChatInputToolbarProps = {
   planActionDisabledReason?: string;
   isDisabled: boolean;
   submitDisabledReason?: string;
+  onRefusedSubmit?: () => void;
   isSending: boolean;
   onCancel: () => void | Promise<void>;
   onSubmit: () => void;
+  /** Present while the send button can also replace the running turn. */
+  sendNow?: SendNowOption;
   submitKey?: "enter" | "cmd_enter";
   contextCount?: number;
   contextPopoverOpen?: boolean;
@@ -83,9 +87,11 @@ function MinimalToolbar({
   hasContent,
   isDisabled,
   submitDisabledReason,
+  onRefusedSubmit,
   isSending,
   onCancel,
   onSubmit,
+  sendNow,
   submitKey = "cmd_enter",
   onAttachFiles,
   taskId,
@@ -99,9 +105,11 @@ function MinimalToolbar({
   | "hasContent"
   | "isDisabled"
   | "submitDisabledReason"
+  | "onRefusedSubmit"
   | "isSending"
   | "onCancel"
   | "onSubmit"
+  | "sendNow"
   | "submitKey"
   | "onAttachFiles"
   | "taskId"
@@ -126,10 +134,12 @@ function MinimalToolbar({
         hasContent={hasContent ?? false}
         isDisabled={isDisabled}
         submitDisabledReason={submitDisabledReason}
+        onRefusedSubmit={onRefusedSubmit}
         isSending={isSending}
         planModeEnabled={false}
         onCancel={onCancel}
         onSubmit={onSubmit}
+        sendNow={sendNow}
         submitShortcut={submitShortcut}
       />
     </div>
@@ -173,9 +183,11 @@ export const ChatInputToolbar = memo(function ChatInputToolbar(rawProps: ChatInp
         hasContent={props.hasContent}
         isDisabled={props.isDisabled}
         submitDisabledReason={props.submitDisabledReason}
+        onRefusedSubmit={props.onRefusedSubmit}
         isSending={props.isSending}
         onCancel={props.onCancel}
         onSubmit={props.onSubmit}
+        sendNow={props.sendNow}
         onAttachFiles={props.toolbarVariant === "attachments" ? props.onAttachFiles : undefined}
         submitKey={props.submitKey}
         taskId={props.taskId}
@@ -224,9 +236,11 @@ export const ChatInputToolbar = memo(function ChatInputToolbar(rawProps: ChatInp
         isUtilityConfigured={props.isUtilityConfigured}
         isDisabled={props.isDisabled}
         submitDisabledReason={props.submitDisabledReason}
+        onRefusedSubmit={props.onRefusedSubmit}
         isSending={props.isSending}
         onCancel={props.onCancel}
         onSubmit={props.onSubmit}
+        sendNow={props.sendNow}
         submitShortcut={submitShortcut}
         composerCapability={props.composerCapability}
         composerSurface={props.composerSurface}

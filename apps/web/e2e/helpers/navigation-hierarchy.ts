@@ -80,7 +80,7 @@ export async function seedWorkflowGroupPanel(apiClient: ApiClient, seed: SeedDat
   return { parent, child, other };
 }
 
-export async function expectWorkflowGroupHierarchy(group: Locator) {
+export async function expectWorkflowGroupHierarchy(group: Locator, minimumGroupIndent = 20) {
   const header = group.getByTestId("sidebar-group-header");
   const parent = group.getByTestId("sidebar-task-item").filter({ hasText: "Improve empty states" });
   const child = group
@@ -89,7 +89,7 @@ export async function expectWorkflowGroupHierarchy(group: Locator) {
   await expect(parent).toBeVisible();
   const headerBox = (await header.boundingBox())!;
   const parentBox = (await parent.boundingBox())!;
-  expect(parentBox.x - headerBox.x).toBeGreaterThanOrEqual(20);
+  expect(parentBox.x - headerBox.x).toBeGreaterThanOrEqual(minimumGroupIndent);
   const parentTitle = (await parent
     .getByText("Improve empty states", { exact: true })
     .boundingBox())!;

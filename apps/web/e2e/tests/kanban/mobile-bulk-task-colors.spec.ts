@@ -76,7 +76,7 @@ test("phone selection supports color, dismissal, clearing, and bulk actions", as
   await session.waitForLoad();
   await testPage.reload();
   await session.waitForLoad();
-  await session.mobileSessionMenu.tap();
+  await session.openPhoneTaskSwitcher();
   const drawer = testPage.getByTestId("mobile-task-switcher-list");
   await expect(
     drawer

@@ -2,6 +2,7 @@ package securityutil
 
 import (
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -10,6 +11,9 @@ import (
 
 // MaxRawExcerptBytes caps the sanitized excerpt before persistence.
 const MaxRawExcerptBytes = 4096
+
+// MinSecretValueLength avoids treating short ordinary values as credentials.
+const MinSecretValueLength = 8
 
 const redactionMask = "***"
 
@@ -587,6 +591,27 @@ func SanitizeCredentials(s string) string {
 // instructions rather than only redact credentials.
 func SanitizeCredentialsUnbounded(s string) string {
 	return applyRedactionsUnbounded(s, credentialRedactions)
+}
+
+// RedactSecretValues replaces literal values with the longest values first.
+func RedactSecretValues(text string, values map[string]string) string {
+	keys := make([]string, 0, len(values))
+	for key, value := range values {
+		if value != "" {
+			keys = append(keys, key)
+		}
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		left, right := values[keys[i]], values[keys[j]]
+		if len(left) == len(right) {
+			return keys[i] < keys[j]
+		}
+		return len(left) > len(right)
+	})
+	for _, key := range keys {
+		text = strings.ReplaceAll(text, values[key], "[REDACTED]")
+	}
+	return text
 }
 
 // SanitizeFullUnbounded applies the same rule set as Sanitize but without the

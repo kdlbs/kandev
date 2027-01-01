@@ -163,6 +163,14 @@ type QueueIdentityMutationService interface {
 	CancelAllForSession(context.Context, messagequeue.QueueSessionIdentity) (*messagequeue.QueueRemovalResult, error)
 }
 
+type QueueAppendMetadataService interface {
+	AppendContentWithMetadata(context.Context, string, string, string, string, string, bool, []messagequeue.MessageAttachment, map[string]interface{}) (*messagequeue.QueuedMessage, bool, error)
+}
+
+type QueueIdentityAppendMetadataService interface {
+	AppendContentWithMetadataForSession(context.Context, messagequeue.QueueSessionIdentity, string, string, string, bool, []messagequeue.MessageAttachment, map[string]interface{}) (*messagequeue.QueuedMessage, bool, error)
+}
+
 type QueueIdentityEntryService interface {
 	GetEntryForSession(context.Context, messagequeue.QueueSessionIdentity, string) (*messagequeue.QueuedMessage, error)
 }
@@ -273,6 +281,9 @@ type QueueSendNowDispatcher interface {
 }
 type QueueIdentitySendNowDispatcher interface {
 	SendQueuedNowForSession(context.Context, messagequeue.QueueSessionIdentity, string, string) (int, error)
+}
+type QueueIdentitySendNowAtTurnDispatcher interface {
+	SendQueuedNowForSessionAtTurn(context.Context, messagequeue.QueueSessionIdentity, string, string, string) (int, error)
 }
 
 // QueueAccessAuthorizer scopes queue reads and mutations to visible sessions.
@@ -622,6 +633,7 @@ func (h *QueueHandlers) wsQueueMessage(ctx context.Context, msg *ws.Message) (*w
 		}
 		return denied, nil
 	}
+	resumeStopID := h.readAutoRunStopID(ctx, req.SessionID)
 	if req.Content == "" && len(req.Attachments) == 0 && len(req.PlanCommentRefs) == 0 && len(req.PreviewFeedbackRefs) == 0 {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "content or attachments are required", nil)
 	}
@@ -670,6 +682,7 @@ func (h *QueueHandlers) wsQueueMessage(ctx context.Context, msg *ws.Message) (*w
 		queuedBy = messagequeue.QueuedByUser
 	}
 	metadata := orchestrator.NewUserMessageMeta().
+		WithDirectUserInput(true).
 		WithBuiltinIntent(req.BuiltinIntent).
 		WithContextFiles(req.ContextFiles).
 		WithEntityReferences(req.EntityReferences).
@@ -687,30 +700,24 @@ func (h *QueueHandlers) wsQueueMessage(ctx context.Context, msg *ws.Message) (*w
 	var previewSnapshot *models.TaskPreviewFeedbackSnapshot
 	var replay bool
 	var queued *messagequeue.QueuedMessage
+	admitCtx := messagequeue.WithResumeStopID(ctx, resumeStopID)
 	admit := func() (bool, error) {
 		switch {
 		case identifiedOrdinary:
-			queued, replay, err = h.admitIdentifiedOrdinaryQueuedMessage(ctx, &req, queuedBy, metadata)
+			queued, replay, err = h.admitIdentifiedOrdinaryQueuedMessage(admitCtx, &req, queuedBy, metadata)
 		case len(req.PlanCommentRefs) > 0 || len(req.PreviewFeedbackRefs) > 0:
-			result, admissionErr := h.admitPlanCommentQueuedMessage(ctx, &req, queuedBy, metadata)
+			result, admissionErr := h.admitPlanCommentQueuedMessage(admitCtx, &req, queuedBy, metadata, resumeStopID)
 			err = admissionErr
 			if result != nil {
 				queued, snapshot, previewSnapshot, replay = result.Message, result.Snapshot, result.PreviewSnapshot, result.Replay
 			}
 		default:
-			queued, err = h.admitQueuedMessage(ctx, &req, queuedBy, metadata)
+			queued, err = h.admitQueuedMessage(admitCtx, &req, queuedBy, metadata)
 		}
 		return queued != nil && !replay, err
 	}
-	if !messagequeue.IsReservedQueuedBy(queuedBy) {
-		if controller, ok := h.queueDrainer.(UserQueueAdmissionController); ok {
-			err = controller.WithUserQueueAdmission(ctx, req.SessionID, admit)
-		} else {
-			_, err = admit()
-		}
-	} else {
-		_, err = admit()
-	}
+	// Reserved sender identities were rejected above, so this is a user entry.
+	err = h.admitUserQueueEntry(ctx, req.SessionID, admit)
 	if errors.Is(err, errQueueInvalidReferences) {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, queueInvalidReferences, nil)
 	}
@@ -809,6 +816,7 @@ func (h *QueueHandlers) admitIdentifiedOrdinaryQueuedMessage(
 	}
 	req.EntityReferences = references
 	metadata = orchestrator.NewUserMessageMeta().
+		WithDirectUserInput(true).
 		WithContextFiles(req.ContextFiles).
 		WithEntityReferences(req.EntityReferences).
 		ToMap()
@@ -1012,11 +1020,47 @@ func (h *QueueHandlers) lookupIdentifiedQueuedMessage(
 	)
 }
 
+// admitUserQueueEntry runs admit under the orchestrator's user-admission
+// boundary when one is available.
+func (h *QueueHandlers) admitUserQueueEntry(
+	ctx context.Context,
+	sessionID string,
+	admit func() (bool, error),
+) error {
+	if controller, ok := h.queueDrainer.(UserQueueAdmissionController); ok {
+		return controller.WithUserQueueAdmission(ctx, sessionID, admit)
+	}
+	_, err := admit()
+	return err
+}
+
+type autoRunStopIDReader interface {
+	GetAutoRunStopID(ctx context.Context, sessionID string) (string, error)
+}
+
+func (h *QueueHandlers) readAutoRunStopID(ctx context.Context, sessionID string) string {
+	reader, ok := h.queueService.(autoRunStopIDReader)
+	if !ok || sessionID == "" {
+		return ""
+	}
+	stopID, err := reader.GetAutoRunStopID(ctx, sessionID)
+	if err != nil {
+		if h.logger != nil {
+			h.logger.Warn("failed to read queue stop pause id",
+				zap.String(fieldSessionID, sessionID),
+				zap.Error(err))
+		}
+		return ""
+	}
+	return stopID
+}
+
 func (h *QueueHandlers) admitPlanCommentQueuedMessage(
 	ctx context.Context,
 	req *wsQueueMessageRequest,
 	queuedBy string,
 	metadata map[string]interface{},
+	resumeStopID string,
 ) (*messagequeue.PlanCommentQueueResult, error) {
 	service, ok := h.queueService.(planCommentQueueService)
 	if !ok {
@@ -1033,7 +1077,8 @@ func (h *QueueHandlers) admitPlanCommentQueuedMessage(
 		Content:              req.Content, Model: req.Model, UserID: queuedBy, PlanMode: req.PlanMode,
 		Attachments: req.Attachments, Metadata: metadata, PlanCommentRefs: req.PlanCommentRefs,
 		PreviewFeedbackRefs:   req.PreviewFeedbackRefs,
-		RequirePrimarySession: req.RequirePrimarySession, AttachmentClaim: prepared.claim,
+		RequirePrimarySession: req.RequirePrimarySession,
+		ResumeStopID:          resumeStopID, AttachmentClaim: prepared.claim,
 		PreviewFeedbackAttachmentResolver: prepared.previewResolver,
 		AttachmentClaimResolver:           prepared.claimResolver,
 	})
@@ -1486,13 +1531,13 @@ func (h *QueueHandlers) wsUpdateMessage(ctx context.Context, msg *ws.Message) (*
 	if queuedBy == "" {
 		queuedBy = messagequeue.QueuedByUser
 	}
-	var metadataUpdates map[string]interface{}
+	metadataUpdates := map[string]interface{}{messagequeue.MetadataDirectUserInput: true}
 	if referencesProvided {
 		var referenceMetadata interface{}
 		if len(req.EntityReferences) > 0 {
 			referenceMetadata = req.EntityReferences
 		}
-		metadataUpdates = map[string]interface{}{messagequeue.MetadataEntityReferences: referenceMetadata}
+		metadataUpdates[messagequeue.MetadataEntityReferences] = referenceMetadata
 	}
 	identity := messagequeue.QueueSessionIdentity{
 		TaskID: req.TaskID, SessionID: req.SessionID, SessionIncarnationID: req.SessionIncarnationID,
@@ -2581,11 +2626,29 @@ func (h *QueueHandlers) wsAppendToQueue(ctx context.Context, msg *ws.Message) (*
 	var queued *messagequeue.QueuedMessage
 	var appended bool
 	var err error
-	if h.requiresQueueIdentity() {
-		queued, appended, err = h.queueService.(QueueIdentityMutationService).AppendContentForSession(ctx, identity, req.Content, req.Model, queuedBy, req.PlanMode, nil)
-	} else {
-		queued, appended, err = h.queueService.AppendContent(ctx, req.SessionID, req.TaskID, req.Content, req.Model, queuedBy, req.PlanMode, nil)
-	}
+	appendCtx := messagequeue.WithResumeStopID(ctx, h.readAutoRunStopID(ctx, req.SessionID))
+	metadata := orchestrator.NewUserMessageMeta().WithDirectUserInput(true).WithPlanMode(req.PlanMode).ToMap()
+	err = h.admitUserQueueEntry(ctx, req.SessionID, func() (bool, error) {
+		var appendErr error
+		if h.requiresQueueIdentity() {
+			appendService, ok := h.queueService.(QueueIdentityAppendMetadataService)
+			if !ok {
+				return false, errors.New("identity-bound queue append is unavailable")
+			}
+			queued, appended, appendErr = appendService.AppendContentWithMetadataForSession(
+				appendCtx, identity, req.Content, req.Model, queuedBy, req.PlanMode, nil, metadata,
+			)
+		} else {
+			appendService, ok := h.queueService.(QueueAppendMetadataService)
+			if !ok {
+				return false, errors.New("queue append metadata is unavailable")
+			}
+			queued, appended, appendErr = appendService.AppendContentWithMetadata(
+				appendCtx, req.SessionID, req.TaskID, req.Content, req.Model, queuedBy, req.PlanMode, nil, metadata,
+			)
+		}
+		return queued != nil, appendErr
+	})
 	if err != nil {
 		if errors.Is(err, messagequeue.ErrQueueFull) {
 			return h.queueFullResponse(ctx, msg, identity)
@@ -2601,6 +2664,9 @@ func (h *QueueHandlers) wsAppendToQueue(ctx context.Context, msg *ws.Message) (*
 	}
 
 	h.publishStatusForIdentity(ctx, identity)
+	if h.queueReadiness != nil {
+		h.queueReadiness.CheckQueueAdmissionReadiness(ctx, identity)
+	}
 	return ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
 		fieldEntryID: queued.ID,
 		"was_append": appended,

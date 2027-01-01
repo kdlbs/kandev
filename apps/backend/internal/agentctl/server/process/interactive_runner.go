@@ -139,6 +139,7 @@ type InteractiveRunner struct {
 	killGroupFn                      func(int) error
 	waitGroupExitFn                  func(context.Context, int) bool
 	processGroupExitProbeSupportedFn func() bool
+	processStartHook                 func(int) error
 }
 
 // NewInteractiveRunner creates a new interactive process runner.
@@ -173,6 +174,15 @@ func (r *InteractiveRunner) SetStatusCallback(cb StatusCallback) {
 // SetStateCallback sets the callback to invoke when agent TUI state changes.
 func (r *InteractiveRunner) SetStateCallback(cb AgentStateCallback) {
 	r.stateCallback = cb
+}
+
+// SetProcessStartHook sets a best-effort callback invoked with the OS PID
+// immediately after a PTY process starts. A hook error is logged and never
+// stops the process.
+func (r *InteractiveRunner) SetProcessStartHook(hook func(int) error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.processStartHook = hook
 }
 
 // createStatusDetector creates a status detector for TUI state tracking.

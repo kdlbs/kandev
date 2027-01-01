@@ -1,13 +1,22 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
-import { Extension } from "@tiptap/core";
+import { Editor, Extension } from "@tiptap/core";
+import Document from "@tiptap/extension-document";
+import HardBreak from "@tiptap/extension-hard-break";
+import Paragraph from "@tiptap/extension-paragraph";
+import Text from "@tiptap/extension-text";
 import {
   TIPTAP_EDITOR_TEXT_SIZE_CLASS,
   buildEditorExtensions,
-  decideSubmitShortcut,
   shouldRestoreFocusOnEnable,
   useSyncDisabledState,
 } from "./use-tiptap-editor";
+import {
+  createSubmitKeymapExtension,
+  decideSubmitShortcut,
+  isSubmitModEnter,
+  type SubmitKeymapRefs,
+} from "./tiptap-submit-keymap";
 import * as tiptapEditor from "./use-tiptap-editor";
 import { decideHistoryNav } from "./tiptap-editor-history";
 
@@ -167,6 +176,247 @@ describe("decideSubmitShortcut", () => {
       ).toBe("consume-noop");
     });
   });
+});
+
+describe("isSubmitModEnter", () => {
+  const base = {
+    key: "Enter",
+    code: "Enter",
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+  };
+
+  it("matches Cmd+Enter and Ctrl+Enter", () => {
+    expect(isSubmitModEnter({ ...base, metaKey: true })).toBe(true);
+    expect(isSubmitModEnter({ ...base, ctrlKey: true })).toBe(true);
+  });
+
+  it("rejects plain Enter, Alt/Shift chords, and other keys", () => {
+    expect(isSubmitModEnter(base)).toBe(false);
+    expect(isSubmitModEnter({ ...base, metaKey: true, altKey: true })).toBe(false);
+    expect(isSubmitModEnter({ ...base, metaKey: true, shiftKey: true })).toBe(false);
+    expect(isSubmitModEnter({ ...base, key: "a", code: "KeyA", metaKey: true })).toBe(false);
+  });
+
+  it("recognizes the IME Process key reported on Enter", () => {
+    expect(isSubmitModEnter({ ...base, key: "Process", ctrlKey: true })).toBe(true);
+    expect(
+      isSubmitModEnter({ ...base, key: "Unidentified", code: "NumpadEnter", metaKey: true }),
+    ).toBe(true);
+  });
+});
+
+function makeSubmitEditor(overrides: Partial<SubmitKeymapRefs> = {}) {
+  const onSubmit = vi.fn();
+  const onSendNow = vi.fn();
+  const refs: SubmitKeymapRefs = {
+    disabledRef: { current: false },
+    submitKeyRef: { current: "cmd_enter" },
+    onSubmitRef: { current: onSubmit },
+    onSendNowRef: { current: onSendNow },
+    planModeEnabledRef: { current: false },
+    onPlanModeChangeRef: { current: vi.fn() },
+    isSuggestionMenuOpenRef: { current: false },
+    keyboardShortcutsRef: { current: undefined },
+    ...overrides,
+  };
+  const element = document.createElement("div");
+  document.body.append(element);
+  const editor = new Editor({
+    element,
+    extensions: [Document, Paragraph, Text, HardBreak, createSubmitKeymapExtension(refs)],
+    content: "<p>안녕</p>",
+  });
+  return { editor, element, onSubmit, onSendNow, refs };
+}
+
+type SubmitKeyEventInit = KeyboardEventInit & { keyCode?: number };
+
+// eslint-disable-next-line max-lines-per-function -- submit key cases share one mounted editor.
+describe("submit keymap in a mounted editor", () => {
+  let mountedEditors: Editor[] = [];
+
+  afterEach(() => {
+    for (const editor of mountedEditors) editor.destroy();
+    mountedEditors = [];
+  });
+
+  function mountSubmitEditor(overrides: Partial<SubmitKeymapRefs> = {}) {
+    const mounted = makeSubmitEditor(overrides);
+    mountedEditors.push(mounted.editor);
+    return mounted;
+  }
+
+  function dispatchKey(editor: Editor, init: SubmitKeyEventInit) {
+    const { keyCode, ...keyInit } = init;
+    const event = new KeyboardEvent("keydown", {
+      bubbles: true,
+      cancelable: true,
+      key: "Enter",
+      code: "Enter",
+      ...keyInit,
+    });
+    if (keyCode !== undefined) Object.defineProperty(event, "keyCode", { value: keyCode });
+    editor.view.dom.dispatchEvent(event);
+    return event;
+  }
+
+  function dispatchKeyUp(editor: Editor) {
+    editor.view.dom.dispatchEvent(
+      new KeyboardEvent("keyup", { bubbles: true, cancelable: true, key: "Enter", code: "Enter" }),
+    );
+  }
+
+  it("submits on Cmd+Enter while an IME composition is active", () => {
+    const { editor, onSubmit } = mountSubmitEditor();
+    editor.view.dom.dispatchEvent(new Event("compositionstart", { bubbles: true }));
+    expect(editor.view.composing).toBe(true);
+
+    const event = dispatchKey(editor, { metaKey: true, isComposing: true });
+
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+    expect(editor.getText()).toBe("안녕");
+  });
+
+  it("flushes pending composition DOM text before submitting", () => {
+    const { editor, onSubmit } = mountSubmitEditor();
+    let submittedText = "";
+    onSubmit.mockImplementation(() => {
+      submittedText = editor.getText();
+    });
+    editor.view.dom.dispatchEvent(new Event("compositionstart", { bubbles: true }));
+
+    // The IME can update the composing DOM and deliver Cmd+Enter before
+    // ProseMirror's MutationObserver microtask applies that text to state.
+    const paragraph = editor.view.dom.querySelector("p");
+    if (!paragraph?.firstChild) throw new Error("expected paragraph text node");
+    paragraph.firstChild.nodeValue = "안녕하세요";
+    const event = dispatchKey(editor, { metaKey: true, isComposing: true });
+
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+    expect(submittedText).toBe("안녕하세요");
+  });
+
+  it("submits on a composing keydown reported with legacy keyCode 229", () => {
+    const { editor, onSubmit } = mountSubmitEditor();
+    editor.view.dom.dispatchEvent(new Event("compositionstart", { bubbles: true }));
+
+    const event = dispatchKey(editor, {
+      key: "Process",
+      code: "Enter",
+      ctrlKey: true,
+      keyCode: 229,
+    });
+
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("submits on an ordinary Cmd+Enter", () => {
+    const { editor, onSubmit } = mountSubmitEditor();
+
+    const event = dispatchKey(editor, { metaKey: true });
+
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("submits once for the companion Enter keydown that follows composition commit", () => {
+    const { editor, onSubmit } = mountSubmitEditor();
+    editor.view.dom.dispatchEvent(new Event("compositionstart", { bubbles: true }));
+
+    const composing = dispatchKey(editor, { metaKey: true, isComposing: true, keyCode: 229 });
+    const companion = dispatchKey(editor, { metaKey: true, keyCode: 13 });
+
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(composing.defaultPrevented).toBe(true);
+    expect(companion.defaultPrevented).toBe(true);
+
+    dispatchKeyUp(editor);
+    dispatchKey(editor, { metaKey: true });
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the modifier+Enter chord as a hard break when submitKey is enter", () => {
+    const { editor, onSubmit } = mountSubmitEditor({
+      submitKeyRef: { current: "enter" },
+    });
+
+    dispatchKey(editor, { ctrlKey: true });
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(editor.getHTML()).toContain("<br>");
+  });
+
+  // @covers AC-UI-COMPOSER-SEND-NOW-001.4
+  it.each(["enter", "cmd_enter"] as const)(
+    "sends now on Ctrl/Cmd+Shift+Enter when the submit key is %s",
+    (submitKey) => {
+      const { editor, onSubmit, onSendNow } = mountSubmitEditor({
+        submitKeyRef: { current: submitKey },
+      });
+
+      const event = dispatchKey(editor, { ctrlKey: true, shiftKey: true });
+      dispatchKeyUp(editor);
+      dispatchKey(editor, { metaKey: true, shiftKey: true, key: "Process", keyCode: 229 });
+
+      expect(onSendNow).toHaveBeenCalledTimes(2);
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(true);
+      expect(editor.getHTML()).toBe("<p>안녕</p>");
+    },
+  );
+
+  it("ignores a stored Alt+printable shortcut", () => {
+    const { editor, onSendNow } = mountSubmitEditor({
+      keyboardShortcutsRef: { current: { SEND_NOW: { key: "s", modifiers: { alt: true } } } },
+    });
+
+    dispatchKey(editor, { key: "s", code: "KeyS", altKey: true });
+    expect(onSendNow).not.toHaveBeenCalled();
+  });
+
+  it("follows a changed modified shortcut and leaves the old one alone", () => {
+    const { editor, onSendNow } = mountSubmitEditor({
+      keyboardShortcutsRef: { current: { SEND_NOW: { key: "s", modifiers: { ctrlOrCmd: true } } } },
+    });
+
+    dispatchKey(editor, { ctrlKey: true, shiftKey: true });
+    expect(onSendNow).not.toHaveBeenCalled();
+    dispatchKey(editor, { key: "s", code: "KeyS", ctrlKey: true });
+    expect(onSendNow).toHaveBeenCalledOnce();
+  });
+
+  it("does not send now while the composer is disabled", () => {
+    const { editor, onSendNow } = mountSubmitEditor({ disabledRef: { current: true } });
+
+    const event = dispatchKey(editor, { ctrlKey: true, shiftKey: true });
+
+    expect(onSendNow).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it.each([
+    { submitKey: "cmd_enter" as const, modifiers: { ctrlOrCmd: true }, press: { ctrlKey: true } },
+    { submitKey: "enter" as const, modifiers: undefined, press: {} },
+  ])(
+    "keeps the ordinary submit when the shortcut is recorded over the $submitKey key",
+    ({ submitKey, modifiers, press }) => {
+      const { editor, onSubmit, onSendNow } = mountSubmitEditor({
+        submitKeyRef: { current: submitKey },
+        keyboardShortcutsRef: { current: { SEND_NOW: { key: "Enter", modifiers } } },
+      });
+
+      dispatchKey(editor, press);
+
+      expect(onSubmit).toHaveBeenCalledOnce();
+      expect(onSendNow).not.toHaveBeenCalled();
+    },
+  );
 });
 
 // Regression: after a send, ProseMirror flips `contenteditable` false then

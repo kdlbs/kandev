@@ -4,6 +4,15 @@ import { useId, useState, type ReactNode } from "react";
 import { IconChevronDown } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kandev/ui/collapsible";
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@kandev/ui/drawer";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { useTranslation } from "react-i18next";
 import { TaskCreateRelationshipSettings } from "@/components/task-create-dialog-relationship-settings";
@@ -56,6 +65,8 @@ type TaskCreateAdvancedSettingsProps = TaskCreateParentWorkspaceSettingProps & {
   mcpSelectionIds?: string[];
   onMcpSelectionIdsChange?: (ids: string[]) => void;
   mcpInheritedSelections?: MCPInheritedSelection[];
+  mobileOpen?: boolean;
+  onMobileOpenChange?: (open: boolean) => void;
 };
 
 function replacementOptionsForRow(
@@ -304,7 +315,9 @@ type OptionalRelationshipKeys =
   | "relatedTaskIds"
   | "onRelatedTaskIdsChange"
   | "contextStepId"
-  | "taskId";
+  | "taskId"
+  | "mobileOpen"
+  | "onMobileOpenChange";
 
 type NormalizedAdvancedSettingsProps = Required<
   Omit<TaskCreateAdvancedSettingsProps, OptionalRelationshipKeys>
@@ -443,9 +456,47 @@ export function TaskCreateAdvancedSettings(props: TaskCreateAdvancedSettingsProp
     initialWorkspaceLayoutMode,
   } = settings;
   const { t } = useTranslation();
+  const { isMobile } = useResponsiveBreakpoint();
   const [open, setOpen] = useState(false);
 
   if ((!isCreateMode && !isEditMode) || isTaskStarted) return null;
+
+  const content = (
+    <TaskCreateAdvancedSettingsContent
+      {...settings}
+      parentWorkspaceSetting={
+        <TaskCreateParentWorkspaceSetting
+          initialWorkspaceLayout={initialWorkspaceLayout}
+          onInitialWorkspaceLayoutChange={onInitialWorkspaceLayoutChange}
+          initialWorkspaceLayoutMode={initialWorkspaceLayoutMode}
+          className="md:ml-[calc(var(--task-setting-label-width)+1rem)]"
+        />
+      }
+    />
+  );
+
+  if (isMobile) {
+    return (
+      <Drawer open={props.mobileOpen} onOpenChange={props.onMobileOpenChange}>
+        <DrawerContent className="max-h-[90dvh] gap-0" data-testid="task-create-mobile-options">
+          <DrawerHeader className="shrink-0 border-b pb-3">
+            <DrawerTitle>{t("task:options")}</DrawerTitle>
+            <DrawerDescription className="sr-only">{t("task:options")}</DrawerDescription>
+          </DrawerHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+            {content}
+          </div>
+          <DrawerFooter className="shrink-0 border-t pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <DrawerClose asChild>
+              <Button type="button" className="min-h-11 w-full">
+                {t("task:done")}
+              </Button>
+            </DrawerClose>
+          </DrawerFooter>
+        </DrawerContent>
+      </Drawer>
+    );
+  }
 
   return (
     <Collapsible
@@ -472,17 +523,7 @@ export function TaskCreateAdvancedSettings(props: TaskCreateAdvancedSettingsProp
         className="min-w-0 pt-3"
         data-testid="task-create-advanced-settings-content"
       >
-        <TaskCreateAdvancedSettingsContent
-          {...settings}
-          parentWorkspaceSetting={
-            <TaskCreateParentWorkspaceSetting
-              initialWorkspaceLayout={initialWorkspaceLayout}
-              onInitialWorkspaceLayoutChange={onInitialWorkspaceLayoutChange}
-              initialWorkspaceLayoutMode={initialWorkspaceLayoutMode}
-              className="md:ml-[calc(var(--task-setting-label-width)+1rem)]"
-            />
-          }
-        />
+        {content}
       </CollapsibleContent>
     </Collapsible>
   );

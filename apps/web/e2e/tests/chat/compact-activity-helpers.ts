@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import type { AppState } from "@/lib/state/store";
 import { completedTurnCases } from "./completed-turn-helpers";
 import { randomUUID } from "node:crypto";
@@ -100,6 +101,37 @@ async function verifyLiveHeaderStates(
   await expect(group.locator(".tabler-icon-chevron-right")).toHaveCSS("opacity", "1");
   await checkHeaderAlignment(group, "desktop-focus");
   return { label, prefix };
+}
+
+/** Elapsed time sits right after the action text and stays inside the row. */
+async function expectTimerBesideAction(group: Locator, state: string) {
+  const row = activityHeaderRow(group);
+  const timer = row.getByTestId("turn-elapsed-time");
+  await expect(timer).toBeVisible();
+  const { gap, overflow } = await row.evaluate((element) => {
+    const time = element.querySelector('[data-testid="turn-elapsed-time"]')!;
+    const action = element.querySelector('[data-testid="activity-toggle"]')!.lastElementChild!;
+    const timeBox = time.getBoundingClientRect();
+    return {
+      gap: timeBox.left - action.getBoundingClientRect().right,
+      overflow: timeBox.right - element.getBoundingClientRect().right,
+    };
+  });
+  await row.screenshot({ path: test.info().outputPath(state + ".png") });
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(12);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+async function expectFullRowToggles(group: Locator, phone: boolean) {
+  const row = activityHeaderRow(group);
+  const box = (await row.boundingBox())!;
+  const emptyEnd = { position: { x: box.width - 4, y: box.height / 2 } };
+  for (const expanded of ["true", "false"]) {
+    if (phone) await row.tap(emptyEnd);
+    else await row.click(emptyEnd);
+    await expect(group).toHaveAttribute("aria-expanded", expanded);
+  }
 }
 
 const WORKING = "Working...";
@@ -213,10 +245,10 @@ export function activityCases(phone: boolean) {
       },
     });
     await say("The guides are updated. The examples still pass.");
+    if (phone) await page.setViewportSize({ width: 393, height: 568 });
     await page.goto("/t/" + task.id);
     const session = new SessionPage(page);
     await session.waitForLoad();
-    if (phone) await page.setViewportSize({ width: 393, height: 568 });
     const chat = session.activeChat();
     const list = chat.locator(".chat-message-list");
     const groups = chat.getByTestId("activity-toggle");
@@ -226,8 +258,8 @@ export function activityCases(phone: boolean) {
     await expect(group).toHaveAttribute("aria-expanded", "false");
     await expect(chat.getByTestId("activity-command")).toHaveCount(0);
     await waitForTranscriptOverflow(list);
-    await waitForTranscriptEnd(list);
     await stabilizeTranscriptLayout(page, list);
+    await waitForTranscriptEnd(list);
     const autoScroll = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
     await expect(autoScroll).toHaveAttribute("aria-pressed", "true");
     await (phone ? autoScroll.tap() : autoScroll.click());
@@ -458,6 +490,9 @@ function liveActivity(phone: boolean) {
       const initial = await group.elementHandle();
       const { prefix } = await verifyLiveHeaderStates(group, phone, page, prCapture);
       await expect(workingRow(chat)).toHaveCount(0);
+      // @covers AC-UI-COMPACT-ACTIVITY-004.6
+      await expectTimerBesideAction(group, prefix + "-timer");
+      await expectFullRowToggles(group, phone);
       const elapsedDuringCall = await runningElapsedSeconds(activityHeaderRow(group));
       await activateAtViewport(group, phone, "Enter");
       await expect(chat.getByTestId("tool-execute-command")).toHaveText("ls docs");
@@ -553,6 +588,7 @@ function liveActivity(phone: boolean) {
       }));
       expect(collapsedTextMetrics.text).toBe(latestSummary);
       expect(collapsedTextMetrics.textOverflow).toBe("ellipsis");
+      await expectTimerBesideAction(group, prefix + "-timer-long");
       if (phone)
         expect(collapsedTextMetrics.scrollWidth).toBeGreaterThan(collapsedTextMetrics.clientWidth);
       await expect(group).toHaveAttribute("aria-expanded", "false");
@@ -727,7 +763,7 @@ function liveActivity(phone: boolean) {
       const idleTab = phone
         ? page.getByTestId(`mobile-session-row-${idleSession.session_id}`)
         : reconnectedSession.sessionTabBySessionId(idleSession.session_id);
-      if (phone) await page.getByTestId("mobile-sessions-pill").tap();
+      if (phone) await openPhoneTaskContext(page);
       await expect(idleTab).toBeVisible({ timeout: 15_000 });
       await activateAtViewport(idleTab, phone);
       await waitForStableActiveSession(page, idleSession.session_id);

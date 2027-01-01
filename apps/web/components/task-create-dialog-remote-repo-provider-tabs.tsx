@@ -60,7 +60,7 @@ function ProviderTab({
       className={cn(
         controlSizingClassName(
           "standard",
-          "min-w-0 flex-1 cursor-pointer rounded-none after:hidden",
+          "min-w-0 flex-1 cursor-pointer rounded-none after:hidden focus-visible:ring-inset",
         ),
         compact ? "px-2" : "gap-1.5 px-3",
       )}

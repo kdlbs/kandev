@@ -94,6 +94,7 @@ function sheetStatus(task: KanbanState["tasks"][number], ctx: SheetItemCtx) {
       : (task.primarySessionState as TaskSessionState | undefined),
     hasRunningSession: sheetHasRunningSession(task),
     foregroundActivity: hasSummary ? summary?.foreground_activity : task.foregroundActivity,
+    parkedOnBackgroundWork: task.parkedOnBackgroundWork,
     repositoryPath: sheetRepositoryPath(task, ctx),
     repositories: resolveTaskRepositorySlugs(task.repositories, ctx.repositoryPathsById),
     diffStats: sheetDiffStats(summary),

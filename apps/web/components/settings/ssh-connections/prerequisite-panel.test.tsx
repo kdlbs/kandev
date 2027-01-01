@@ -18,7 +18,6 @@ function setup() {
   const manager = { preflight, test, busy: false } as unknown as SSHManager;
   const onRemedy = vi.fn();
   const mounted = render(<PrerequisitePanel route={route} manager={manager} onRemedy={onRemedy} />);
-  mounted.container.querySelector("details")!.open = true;
   return {
     preflight,
     test,
@@ -91,7 +90,7 @@ it("reveals issues and remedies immediately and keeps technical details optional
   });
   fireEvent.click(screen.getByRole("button", { name: checkLabel }));
   const issue = await screen.findByText("settings:sshManager.errors.ssh_agent_empty");
-  expect(issue.closest("details")?.open).toBe(true);
+  expect(issue.closest("details")).toBeNull();
   expect(screen.queryByText("deploy@destination:22")).not.toBeNull();
   expect(screen.queryByText("relay@bastion:2222")).not.toBeNull();
   expect(screen.getAllByRole("status")).toHaveLength(1);

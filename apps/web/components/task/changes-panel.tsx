@@ -12,6 +12,7 @@ import {
 } from "./changes-panel-helpers";
 import { useChangesPanelData, buildChangesPanelBodyProps } from "./changes-panel-data";
 import { ChangesPanelBody } from "./changes-panel-body";
+import { useChangesIgnored } from "./use-changes-ignored";
 import { useChangesFileFilter } from "./changes-panel-file-filter";
 import type {
   CommitDetailTarget,
@@ -77,6 +78,7 @@ const ChangesPanel = memo(function ChangesPanel(props: ChangesPanelProps) {
       };
     }
   }, [comparisonRequestToken]);
+  const { viewSettings, ignored } = useChangesIgnored(data.activeSessionId);
   if (isArchived) return <ArchivedPanelPlaceholder />;
   return (
     <PanelRoot className="@container/changes-panel" data-testid="changes-panel">
@@ -117,6 +119,7 @@ const ChangesPanel = memo(function ChangesPanel(props: ChangesPanelProps) {
         remoteContributionUrl={data.selectedPR?.pr_url ?? data.existingPrUrl}
         remoteContributionNumber={data.selectedPR?.pr_number}
         fileFilter={fileFilter}
+        viewSettings={viewSettings}
       />
       {data.git.gitReadsPaused && (
         <div
@@ -132,6 +135,7 @@ const ChangesPanel = memo(function ChangesPanel(props: ChangesPanelProps) {
       <ChangesPanelBody
         {...buildChangesPanelBodyProps(data, props)}
         fileQuery={fileFilter.deferredQuery}
+        ignored={ignored}
         comparisonRequestToken={comparisonRequestToken}
       />
     </PanelRoot>

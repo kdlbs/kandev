@@ -78,6 +78,7 @@ type previewFixture struct {
 	path                 string
 	history              []previewHistoryEntry
 	busy                 bool
+	ignoreCancel         bool
 	activeInner          bool
 	cancellableTerminals map[wire.TerminalID]bool
 }
@@ -120,7 +121,7 @@ func (p *previewFixture) handle(ctx context.Context, method string, raw json.Raw
 			return nil, nil
 		}
 		traceACP("session_cancel", string(p.session), nil)
-		if !p.busy {
+		if !p.busy || p.ignoreCancel {
 			return nil, nil
 		}
 		if p.activeInner {
@@ -276,7 +277,7 @@ func (p *previewFixture) newSession(ctx context.Context, raw json.RawMessage) (w
 		return wire.NewSessionResponse{}, acp.NewInvalidParams(nil)
 	}
 	p.session, p.history = wire.SessionID(uuid.NewString()), nil
-	p.busy, p.activeInner = false, false
+	p.busy, p.ignoreCancel, p.activeInner = false, false, false
 	p.cancellableTerminals = nil
 	p.path = previewHistoryPath(p.session)
 	if err := os.MkdirAll(filepath.Dir(p.path), 0o700); err != nil {
@@ -309,7 +310,7 @@ func (p *previewFixture) resume(ctx context.Context, raw json.RawMessage) (wire.
 		return wire.ResumeSessionResponse{}, acp.NewInvalidParams(nil)
 	}
 	p.session, p.path = req.SessionID, path
-	p.busy, p.activeInner = false, false
+	p.busy, p.ignoreCancel, p.activeInner = false, false, false
 	p.cancellableTerminals = nil
 	traceACP("session_load", string(p.session), nil)
 	traceACP("resume", string(p.session), nil)
@@ -408,6 +409,9 @@ func (p *previewFixture) promptPinnedV2(
 	}
 	if strings.Contains(promptText, "/e2e:claude-idle-compaction") {
 		return p.promptIdleCompaction(ctx)
+	}
+	if strings.Contains(promptText, lateTurnEndCommand) {
+		return p.promptLateTurnEnd(ctx)
 	}
 	entry := previewHistoryEntry{ID: uuid.NewString(), Text: "ACP v2 completed response"}
 	if strings.Contains(promptText, "/e2e:acp-v2-hold") {
@@ -687,6 +691,9 @@ func (p *previewFixture) releaseShellIdentity(
 			Kind:  acp.OptionalValue("execute"), Status: acp.OptionalValue("completed"),
 			RawInput: acp.OptionalValue(rawInput),
 		},
+		wire.StateUpdate{State: wire.StateRunning, Background: acp.OptionalValue([]wire.BackgroundWork{})},
+		wire.MessageChunk{Kind: wire.UpdateAgentMessageChunk, MessageID: "shell-identity-finished", Content: wire.TextBlock("Detached check finished.")},
+		wire.StateUpdate{State: wire.StateIdle, StopReason: acp.OptionalValue(wire.StopReasonEndTurn), Background: acp.OptionalValue([]wire.BackgroundWork{})},
 	}
 	for _, update := range updates {
 		_ = p.sendUpdate(ctx, session, update)

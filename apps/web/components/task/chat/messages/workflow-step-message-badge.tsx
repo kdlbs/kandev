@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 
 export type WorkflowMessageMetadata = {
+  origin?: string;
   workflow_wait_id?: string;
   workflow_wait_settlement_id?: string;
   workflow_wait_kind?: string;
@@ -17,6 +18,7 @@ export type WorkflowMessageMetadata = {
 };
 
 export type WorkflowStepMessageInfo = {
+  subscription?: boolean;
   waitKind?: string;
   stepId?: string;
   stepName?: string;
@@ -47,6 +49,7 @@ function safeStepColor(stepColor?: string): string {
 export function workflowMessageInfoFromMetadata(
   metadata: WorkflowMessageMetadata | null | undefined,
 ): WorkflowStepMessageInfo | null {
+  if (metadata?.origin === "agent_subscription") return { subscription: true };
   const waitId = metadata?.workflow_wait_id;
   if (
     typeof waitId === "string" &&
@@ -92,7 +95,8 @@ export function WorkflowStepMessageBadge({
     size === "xs" ? "gap-1 px-1.5 py-0.5 text-[10px]" : "gap-1.5 px-2.5 py-1 text-xs font-medium";
   const dotSize = size === "xs" ? "h-1.5 w-1.5" : "h-2 w-2";
   const stepColor = safeStepColor(workflow.stepColor);
-  if (workflow.waitKind !== undefined) {
+  const plainLabelKey = workflowPlainLabelKey(workflow);
+  if (plainLabelKey) {
     return (
       <span
         className={cn(
@@ -101,7 +105,7 @@ export function WorkflowStepMessageBadge({
         )}
         data-testid="workflow-message-badge"
       >
-        {t(waitLabelKey(workflow.waitKind))}
+        {t(plainLabelKey)}
       </span>
     );
   }
@@ -130,6 +134,11 @@ export function WorkflowStepMessageBadge({
       </Tooltip>
     </TooltipProvider>
   );
+}
+
+function workflowPlainLabelKey(workflow: WorkflowStepMessageInfo) {
+  if (workflow.subscription) return "task:subscriptionMessage";
+  return workflow.waitKind === undefined ? null : waitLabelKey(workflow.waitKind);
 }
 
 function waitLabelKey(kind: string) {

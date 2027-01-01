@@ -21,18 +21,27 @@ function editable(c: ManagedSSHConnection) {
   return JSON.stringify([c.name, c.host, c.port, c.user, c.identity_id, c.bastion_id ?? ""]);
 }
 export function useConnectionDraft(route: SSHRoute | undefined, manager: SSHManager) {
-  const [baseline, setBaseline] = useState(route?.destination ?? empty);
-  const [form, setForm] = useState(baseline);
+  const [draft, setDraft] = useState(() => ({
+    baseline: route?.destination ?? empty,
+    form: route?.destination ?? empty,
+  }));
+  const { baseline, form } = draft;
   const [requestId, setRequestId] = useState(generateUUID);
   const dirty = editable(form) !== editable(baseline);
   useEffect(() => {
-    if (route && !dirty) {
-      setBaseline(route.destination);
-      setForm(route.destination);
+    if (route) {
+      setDraft((current) =>
+        editable(current.form) === editable(current.baseline)
+          ? { baseline: route.destination, form: route.destination }
+          : current,
+      );
     }
   }, [route, dirty]);
   const update = (key: keyof ManagedSSHConnection, value: string | number) => {
-    setForm((previous) => ({ ...previous, [key]: value }));
+    setDraft((previous) => ({
+      ...previous,
+      form: { ...previous.form, [key]: value },
+    }));
     if (!baseline.id) setRequestId(generateUUID());
   };
   const saveDraft = async () => {
@@ -47,12 +56,18 @@ export function useConnectionDraft(route: SSHRoute | undefined, manager: SSHMana
       expected_version: baseline.version,
     });
     flushSync(() => {
-      setBaseline(saved.destination);
-      setForm(saved.destination);
+      setDraft({ baseline: saved.destination, form: saved.destination });
     });
     return saved;
   };
-  return { form, requestId, dirty, update, saveDraft, discard: () => setForm(baseline) };
+  return {
+    form,
+    requestId,
+    dirty,
+    update,
+    saveDraft,
+    discard: () => setDraft((current) => ({ ...current, form: current.baseline })),
+  };
 }
 
 export function useCreateRelated(saveDraft: () => Promise<SSHRoute>) {

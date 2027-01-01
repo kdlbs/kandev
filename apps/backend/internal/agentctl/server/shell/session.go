@@ -15,6 +15,8 @@ import (
 
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/ptyexec"
+	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kandev/kandev/internal/common/taskmemory"
 	"go.uber.org/zap"
 )
 
@@ -203,6 +205,9 @@ func (s *Session) start(cfg Config) error {
 	s.pty, err = ptyexec.Start(s.cmd, uint16(cfg.Cols), uint16(cfg.Rows))
 	if err != nil {
 		return fmt.Errorf("failed to start PTY: %w", err)
+	}
+	if s.cmd.Process != nil {
+		taskmemory.PreferOOMKill(s.cmd.Process.Pid)
 	}
 	lifecycle, lifecycleErr := installShellProcessLifecycle(s.cmd)
 	if lifecycleErr != nil {
@@ -616,6 +621,9 @@ func (s *Session) respawn() error {
 	if err != nil {
 		return fmt.Errorf("failed to start PTY: %w", err)
 	}
+	if s.cmd.Process != nil {
+		taskmemory.PreferOOMKill(s.cmd.Process.Pid)
+	}
 	lifecycle, lifecycleErr := installShellProcessLifecycle(s.cmd)
 	if lifecycleErr != nil {
 		_ = s.pty.Close()
@@ -645,6 +653,7 @@ func (s *Session) respawn() error {
 
 // buildShellEnv creates the environment for the shell process
 func buildShellEnv(workDir string, overrides map[string]string) []string {
+	overrides = subproc.WithoutAutolaunchSessionBus(overrides)
 	env := os.Environ()
 	for key, value := range overrides {
 		env = upsertShellEnv(env, key, value)

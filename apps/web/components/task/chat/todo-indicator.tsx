@@ -1,28 +1,40 @@
 "use client";
 
-import { forwardRef, useEffect, useRef, useState, type ComponentPropsWithoutRef } from "react";
-import { IconCheck, IconCircle, IconCircleFilled, IconListCheck, IconX } from "@tabler/icons-react";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@kandev/ui/hover-card";
-import { Popover, PopoverTrigger, PopoverContent } from "@kandev/ui/popover";
-import { useCompactTaskChrome, useTouchDrawer } from "@/hooks/use-compact-task-chrome";
-import { cn } from "@/lib/utils";
+import {
+  forwardRef,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentPropsWithoutRef,
+} from "react";
+import {
+  IconArrowUpRight,
+  IconBan,
+  IconCheck,
+  IconCircle,
+  IconCircleFilled,
+  IconListCheck,
+  IconX,
+} from "@tabler/icons-react";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@kandev/ui/drawer";
+import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useTranslation } from "react-i18next";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useDockviewStore } from "@/lib/state/dockview-store";
+import { cn } from "@/lib/utils";
 import { COMPOSER_STATUS_ACTION_CLASS } from "./composer-status-item";
+import { getTodoProgress, resolveStatus, type TodoDisplayItem } from "./todo-progress";
 
-type TodoDisplayItem = {
-  text: string;
-  done?: boolean;
-  status?: "pending" | "in_progress" | "completed" | "failed";
-};
-
-type TodoIndicatorProps = {
-  todos: TodoDisplayItem[];
-};
-
-function resolveStatus(todo: TodoDisplayItem): "pending" | "in_progress" | "completed" | "failed" {
-  if (todo.status) return todo.status;
-  return todo.done ? "completed" : "pending";
-}
+const HEADER_ACTION_CLASS =
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1 rounded px-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function StatusIcon({ status, className }: { status: string; className?: string }) {
   switch (status) {
@@ -32,163 +44,267 @@ function StatusIcon({ status, className }: { status: string; className?: string 
       return <IconCircleFilled className={cn("h-3.5 w-3.5 text-blue-500", className)} />;
     case "failed":
       return <IconX className={cn("h-3.5 w-3.5 text-red-500", className)} />;
+    case "cancelled":
+      return <IconBan className={cn("h-3.5 w-3.5 text-muted-foreground", className)} />;
     default:
       return <IconCircle className={cn("h-3.5 w-3.5 text-muted-foreground/40", className)} />;
   }
 }
 
-function TodoList({
-  todos,
-  fillHeight = false,
+function TodoRow({
+  todo,
+  current,
+  touchTargets,
 }: {
-  todos: TodoDisplayItem[];
-  fillHeight?: boolean;
+  todo: TodoDisplayItem;
+  current: boolean;
+  touchTargets: boolean;
 }) {
-  const listRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, []);
-
+  const { t } = useTranslation();
+  const status = resolveStatus(todo);
   return (
-    <div
-      ref={listRef}
+    <li
+      aria-current={current ? "step" : undefined}
       className={cn(
-        "space-y-1.5 overflow-y-auto",
-        // The popover/hovercard caps the list at max-h-48 so it never
-        // outgrows its small surface; a pinned panel instead lets the list
-        // flex to fill the whole height of its hosting panel and scrolls
-        // internally there.
-        fillHeight ? "min-h-0 flex-1" : "max-h-48",
+        "flex items-start gap-2 rounded-md px-2 text-[13px] leading-5 text-foreground",
+        touchTargets ? "min-h-11 py-3" : "min-h-8 py-1.5",
+        current && "bg-muted font-medium",
       )}
     >
-      {todos.map((todo, idx) => {
-        const s = resolveStatus(todo);
-        return (
-          <div key={idx} className="flex items-start gap-2 text-xs">
-            <span className="text-muted-foreground/60 shrink-0 w-4 text-right tabular-nums">
-              {idx + 1}
-            </span>
-            <StatusIcon status={s} className="mt-0.5 shrink-0 h-3 w-3" />
-            <span className={cn(s === "completed" && "line-through text-muted-foreground")}>
-              {todo.text}
-            </span>
-          </div>
-        );
-      })}
-    </div>
+      <StatusIcon status={status} className="mt-[3px] shrink-0" />
+      <span
+        className={cn(
+          "min-w-0 flex-1 break-words",
+          status === "completed" && "text-muted-foreground line-through",
+          status === "cancelled" && "text-muted-foreground",
+        )}
+      >
+        {todo.text}
+      </span>
+      {status === "cancelled" && (
+        <span className="shrink-0 text-[11px] text-muted-foreground">{t("task:cancelled")}</span>
+      )}
+    </li>
   );
 }
 
+type TodoIndicatorContentProps = {
+  todos: TodoDisplayItem[];
+  /** Fills a hosting panel instead of capping the list for a small surface. */
+  fillHeight?: boolean;
+  touchTargets?: boolean;
+  onOpenPanel?: () => void;
+  onClose?: () => void;
+};
+
 function TodoIndicatorContent({
   todos,
-  completed,
-  progress,
   fillHeight = false,
-}: {
-  todos: TodoDisplayItem[];
-  completed: number;
-  progress: number;
-  fillHeight?: boolean;
-}) {
+  touchTargets = false,
+  onOpenPanel,
+  onClose,
+}: TodoIndicatorContentProps) {
   const { t } = useTranslation();
+  const listRef = useRef<HTMLUListElement>(null);
+  const { completed, total, percent, currentIndex } = getTodoProgress(todos);
+
+  // Only opening positions the list; live updates must not move the reader.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const current = list?.querySelector<HTMLElement>("[aria-current]");
+    if (!list || !current) return;
+    list.scrollTop = current.offsetTop - (list.clientHeight - current.offsetHeight) / 2;
+  }, []);
+
+  const actionClass = cn(HEADER_ACTION_CLASS, touchTargets ? "min-h-11 min-w-11" : "h-6");
   return (
     <div
       data-testid="todo-indicator-popover"
-      className={cn(fillHeight && "flex h-full min-h-0 flex-col")}
+      className={cn("flex min-h-0 min-w-0 flex-col text-xs", fillHeight && "h-full")}
     >
-      <div className="flex items-center justify-between text-xs mb-2">
-        <span className="font-medium text-foreground">{t("task:todos")}</span>
-        <span className="text-muted-foreground">
-          {t("task:todosCompleted", { completed, total: todos.length })}
-        </span>
-      </div>
-      <div className="h-1.5 rounded-full bg-muted/70 mb-3">
+      <div className={cn("shrink-0 border-b border-border/60 pb-2", touchTargets && "pb-2.5")}>
         <div
-          className="h-full rounded-full bg-primary/80 transition-[width]"
-          style={{ width: `${progress}%` }}
-        />
+          className={cn("flex min-h-9 items-center gap-2 pl-3 pr-1.5", touchTargets && "min-h-11")}
+        >
+          <span className="font-medium text-foreground">{t("task:todos")}</span>
+          <span className="min-w-0 flex-1 truncate text-muted-foreground">
+            {t("task:todosCompleted", { completed, total })}
+          </span>
+          {onOpenPanel && (
+            <button
+              type="button"
+              className={actionClass}
+              onClick={onOpenPanel}
+              aria-label={t("task:openTodosPanel")}
+            >
+              {t("common:open")} <IconArrowUpRight aria-hidden size={14} />
+            </button>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              className={actionClass}
+              onClick={onClose}
+              aria-label={t("task:close")}
+            >
+              <IconX aria-hidden size={15} />
+            </button>
+          )}
+        </div>
+        <div className="mx-3 h-1.5 rounded-full bg-muted/70">
+          <div
+            className="h-full rounded-full bg-primary/80 transition-[width]"
+            style={{ width: `${percent}%` }}
+          />
+        </div>
       </div>
-      <TodoList todos={todos} fillHeight={fillHeight} />
+      <ul
+        ref={listRef}
+        data-vaul-no-drag
+        className={cn(
+          "relative overflow-y-auto overscroll-contain p-1",
+          fillHeight && "min-h-0 flex-1",
+          !fillHeight && !touchTargets && "max-h-56",
+          touchTargets &&
+            "max-h-[min(22rem,50dvh)] p-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]",
+        )}
+      >
+        {todos.map((todo, index) => (
+          <TodoRow
+            key={index}
+            todo={todo}
+            current={index === currentIndex}
+            touchTargets={touchTargets}
+          />
+        ))}
+      </ul>
     </div>
   );
 }
 
 type TodoIndicatorButtonProps = {
-  allComplete: boolean;
   completed: number;
   total: number;
-  open?: boolean;
+  open: boolean;
 } & ComponentPropsWithoutRef<"button">;
 
 const TodoIndicatorTrigger = forwardRef<HTMLButtonElement, TodoIndicatorButtonProps>(
-  function TodoIndicatorTrigger({ allComplete, completed, total, open, ...buttonProps }, ref) {
+  function TodoIndicatorTrigger({ completed, total, open, ...buttonProps }, ref) {
+    const { t } = useTranslation();
+    const allComplete = completed === total;
     return (
       <button
         {...buttonProps}
         ref={ref}
         type="button"
         data-testid="todo-indicator"
+        aria-label={t("task:todosChipLabel", { completed, total, count: total })}
         aria-expanded={open}
         className={cn(
           COMPOSER_STATUS_ACTION_CLASS,
+          open && "bg-muted text-foreground ring-1 ring-foreground/10",
           allComplete && "text-green-500 hover:text-green-400",
         )}
       >
-        {allComplete ? <IconCheck /> : <IconListCheck />}
-        <span>
-          {completed}/{total}
-        </span>
+        {allComplete ? <IconCheck aria-hidden /> : <IconListCheck aria-hidden />}
+        <span>{t("task:todosChip", { completed, total, count: total })}</span>
       </button>
     );
   },
 );
 
-export function TodoIndicator({ todos }: TodoIndicatorProps) {
-  const usesCompactTaskChrome = useCompactTaskChrome();
-  const usesTouchDrawer = useTouchDrawer();
-  const [open, setOpen] = useState(false);
+type DisclosureProps = {
+  todos: TodoDisplayItem[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
 
-  if (!todos.length) return null;
+function TodoDrawer({ todos, open, onOpenChange }: DisclosureProps) {
+  const { t } = useTranslation();
+  const { completed, total } = getTodoProgress(todos);
+  return (
+    <Drawer autoFocus open={open} onOpenChange={onOpenChange}>
+      <DrawerTrigger asChild>
+        <TodoIndicatorTrigger completed={completed} total={total} open={open} />
+      </DrawerTrigger>
+      <DrawerContent
+        data-testid="todo-indicator-drawer"
+        className="max-h-[min(75dvh,calc(100dvh-env(safe-area-inset-bottom)))]"
+      >
+        <DrawerHeader className="sr-only">
+          <DrawerTitle>{t("task:todos")}</DrawerTitle>
+          <DrawerDescription>{t("task:todosCompleted", { completed, total })}</DrawerDescription>
+        </DrawerHeader>
+        <TodoIndicatorContent todos={todos} touchTargets onClose={() => onOpenChange(false)} />
+      </DrawerContent>
+    </Drawer>
+  );
+}
 
-  const completed = todos.filter((t) => resolveStatus(t) === "completed").length;
-  const allComplete = completed === todos.length;
-  const progress = Math.round((completed / todos.length) * 100);
-  const content = <TodoIndicatorContent todos={todos} completed={completed} progress={progress} />;
+function TodoPopover({
+  todos,
+  open,
+  onOpenChange,
+  canOpenPanel,
+}: DisclosureProps & { canOpenPanel: boolean }) {
+  const [previewing, setPreviewing] = useState(false);
+  const hasWorkbench = useDockviewStore((state) => state.api !== null);
+  const { completed, total, currentIndex } = getTodoProgress(todos);
+  const current = todos[currentIndex];
 
-  if (!usesCompactTaskChrome && !usesTouchDrawer) {
-    return (
-      <HoverCard openDelay={200} closeDelay={100}>
-        <HoverCardTrigger asChild>
-          <TodoIndicatorTrigger
-            allComplete={allComplete}
-            completed={completed}
-            total={todos.length}
-          />
-        </HoverCardTrigger>
-        <HoverCardContent side="top" align="start" className="w-72 p-3">
-          {content}
-        </HoverCardContent>
-      </HoverCard>
-    );
-  }
+  const openPanel = () => {
+    onOpenChange(false);
+    useDockviewStore.getState().addTodosPanel();
+  };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <TodoIndicatorTrigger
-          allComplete={allComplete}
-          completed={completed}
-          total={todos.length}
-          open={open}
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <Tooltip open={previewing && !open} onOpenChange={setPreviewing}>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <TodoIndicatorTrigger completed={completed} total={total} open={open} />
+          </PopoverTrigger>
+        </TooltipTrigger>
+        {current && (
+          <TooltipContent side="top" align="start" className="max-w-[280px]">
+            <span className="line-clamp-2">{current.text}</span>
+          </TooltipContent>
+        )}
+      </Tooltip>
+      <PopoverContent
+        side="top"
+        align="start"
+        sideOffset={6}
+        collisionPadding={8}
+        className="w-80 max-w-[calc(100vw-1rem)] gap-0 p-0 shadow-lg"
+      >
+        <TodoIndicatorContent
+          todos={todos}
+          onOpenPanel={hasWorkbench && canOpenPanel ? openPanel : undefined}
         />
-      </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-72 p-3">
-        {content}
       </PopoverContent>
     </Popover>
   );
 }
 
-export { StatusIcon, resolveStatus, TodoIndicatorContent };
+type TodoIndicatorProps = {
+  todos: TodoDisplayItem[];
+  /** True when a Todos panel added now would show this list and stay open. */
+  canOpenPanel?: boolean;
+};
+
+function TodoDisclosure({ todos, canOpenPanel = false }: TodoIndicatorProps) {
+  const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const [open, setOpen] = useState(false);
+  const props = { todos, open, onOpenChange: setOpen };
+  if (isMobile || !isFinePointer) return <TodoDrawer {...props} />;
+  return <TodoPopover {...props} canOpenPanel={canOpenPanel} />;
+}
+
+export function TodoIndicator(props: TodoIndicatorProps) {
+  if (getTodoProgress(props.todos).total === 0) return null;
+  return <TodoDisclosure {...props} />;
+}
+
+export { StatusIcon, TodoIndicatorContent };
 export type { TodoDisplayItem };

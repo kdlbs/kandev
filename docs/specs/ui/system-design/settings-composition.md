@@ -76,6 +76,10 @@ Within each family, inspect route imports and child forms, including dialogs rea
 Only shared typography, spacing, descriptions, and action composition change in dialogs.
 Their lifecycle and primary submission controls remain intact.
 
+### Menu icons
+
+`SETTINGS_MENU_SECTIONS` in `settings-menu-sections.ts` supplies the icons for desktop and phone. Updates keeps `IconRefresh`. Changelog uses `IconSparkles`, matching the existing release notes button.
+
 ## Task behavior composition
 
 Keep `/settings/preferences/task-behavior`, its breadcrumb, and all legacy redirects.

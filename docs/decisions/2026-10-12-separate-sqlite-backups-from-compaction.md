@@ -4,6 +4,8 @@
 **Date:** 2026-10-12
 **Area:** platform persistence
 
+Upgrade backup verification and reuse superseded by: [faster upgrade backups](2026-12-28-faster-upgrade-backups.md). The page-copy decision remains in force.
+
 ## Context
 
 ADR [0008](0008-db-upgrade-safety.md) chose VACUUM INTO for pre-migration snapshots

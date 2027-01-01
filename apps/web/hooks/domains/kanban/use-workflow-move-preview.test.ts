@@ -213,6 +213,54 @@ describe("useWorkflowMovePreview request lifecycle", () => {
   });
 });
 
+describe("useWorkflowMovePreview step agent choices", () => {
+  it("distinguishes omitted, chosen, and reset step agent choices in the preview request", async () => {
+    previewWorkflowMoveMock.mockResolvedValue(makePreview(FIRST_STEP_ID));
+    const { rerender } = renderHook(
+      ({ stepAgentProfileId }: { stepAgentProfileId?: string }) =>
+        useWorkflowMovePreview({
+          taskId: TASK_ID,
+          workflowId: WORKFLOW_ID,
+          workflowStepId: FIRST_STEP_ID,
+          stepAgentProfileId,
+          enabled: true,
+        }),
+      { initialProps: { stepAgentProfileId: undefined as string | undefined } },
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(150);
+      await Promise.resolve();
+    });
+    expect(previewWorkflowMoveMock).toHaveBeenLastCalledWith(
+      TASK_ID,
+      expect.not.objectContaining({ step_agent_profile_id: expect.anything() }),
+      expect.anything(),
+    );
+
+    rerender({ stepAgentProfileId: "profile-b" });
+    await act(async () => {
+      vi.advanceTimersByTime(150);
+      await Promise.resolve();
+    });
+    expect(previewWorkflowMoveMock).toHaveBeenLastCalledWith(
+      TASK_ID,
+      expect.objectContaining({ step_agent_profile_id: "profile-b" }),
+      expect.anything(),
+    );
+
+    rerender({ stepAgentProfileId: "" });
+    await act(async () => {
+      vi.advanceTimersByTime(150);
+      await Promise.resolve();
+    });
+    expect(previewWorkflowMoveMock).toHaveBeenLastCalledWith(
+      TASK_ID,
+      expect.objectContaining({ step_agent_profile_id: "" }),
+      expect.anything(),
+    );
+  });
+});
+
 describe("useWorkflowMovePreview invalidation", () => {
   it("ignores a late response from an earlier destination", async () => {
     let resolveFirst!: (value: WorkflowMovePreviewResponse) => void;

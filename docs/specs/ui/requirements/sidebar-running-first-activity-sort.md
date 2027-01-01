@@ -2,7 +2,7 @@
 status: active
 system: ui
 created: 2026-10-06
-updated: 2026-10-07
+updated: 2026-12-30
 owners:
   - kandev
 ---
@@ -33,6 +33,7 @@ This revision replaces the original fixed-preset proposal. It extends
   color when no automatic rule applies. Color is personal, not shared task priority.
 - **Preferred color:** A named palette color selected in a color-ranking rule.
   That rule separates matching rows from all other rows.
+- **Task priority:** The shared critical, high, medium, or low value of a task.
 
 ## Requirements
 
@@ -112,6 +113,30 @@ for every possible combination.
   Incomplete local runtime evidence shall use authoritative server evaluation.
   An unavailable runtime source shall not invent a running task.
 
+### REQ-UI-SIDEBAR-PRIORITY-SORT-001: Priority sort rule
+
+**Intent:** Users who set task priorities see the most important tasks first in
+the sidebar, also while they work inside a task and cannot see the board.
+
+#### Acceptance criteria
+
+- **AC-UI-SIDEBAR-PRIORITY-SORT-001.1:** Desktop and phone sort editors shall
+  offer Priority once per chain, at any position. A new Priority rule shall
+  start as Highest first. Users shall be able to change it to Lowest first.
+- **AC-UI-SIDEBAR-PRIORITY-SORT-001.2:** Highest first shall rank critical, high,
+  medium, then low. Lowest first shall reverse that order. Tasks with the same
+  priority shall follow the next rule, then the canonical sidebar tie order.
+- **AC-UI-SIDEBAR-PRIORITY-SORT-001.3:** Server-backed pages and complete local
+  data shall produce the same priority order. Ranking shall precede paging.
+- **AC-UI-SIDEBAR-PRIORITY-SORT-001.4:** The rule shall compare each task's own
+  priority. A subtask shall rank among its siblings and shall not promote its
+  parent. Pins, manual child order, and group-heading order shall retain precedence.
+- **AC-UI-SIDEBAR-PRIORITY-SORT-001.5:** When a task's priority changes, the
+  displayed order shall follow without a reload. The open task and conversation
+  shall stay open.
+- **AC-UI-SIDEBAR-PRIORITY-SORT-001.6:** Saved views and drafts shall retain the
+  rule, its position, and its direction. Existing views shall keep their order.
+
 ### REQ-UI-SIDEBAR-GROUP-INDENT-001: Optional grouped-task indentation
 
 **Intent:** Users can align grouped task rows with the normal sidebar task inset
@@ -155,6 +180,7 @@ while retaining group headings and subtask hierarchy.
 
 - [Sidebar sort chain and color ranking](../../../plans/sidebar-running-first-activity-sort/plan.md)
 - [Task-wide running rank fix](../../../plans/sidebar-task-wide-running-rank/plan.md)
+- [Priority sort rule](../../../plans/sidebar-priority-sort/plan.md)
 
 This draft amends the primary-only running definition. The group-indentation
 contract is unchanged. Implementation and regression evidence belong to the fix plan.

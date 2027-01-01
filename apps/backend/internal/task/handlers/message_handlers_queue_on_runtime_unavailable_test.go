@@ -44,6 +44,8 @@ func TestForwardMessageAsPrompt_QueuesMessageDroppedDuringProfileSwitchWindow(t 
 	assert.Equal(t, 0, orch.resumeCalls)
 	assert.Equal(t, 1, orch.queuePromptCalls, "the message must be queued for delivery once the runtime comes up")
 	assert.Equal(t, true, orch.queueMetadata[orchestrator.MetaKeyTurnStartAlreadyProcessed], "queued retry must preserve the completed turn-start admission")
+	assert.Equal(t, true, orch.queueMetadata[models.MessageMetaKeyDirectUserInput],
+		"a user prompt queued after a runtime-unavailable failure must remain identified as direct input")
 	assert.Empty(t, repo.createdMessages, "a queued message must not also surface as a dropped-message error")
 }
 

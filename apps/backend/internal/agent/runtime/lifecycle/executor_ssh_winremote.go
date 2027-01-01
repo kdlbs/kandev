@@ -164,6 +164,9 @@ func ensureWindowsRemoteTaskDir(ctx context.Context, client *ssh.Client, workdir
 		return "", fmt.Errorf("ssh: workdir root %q is not an absolute Windows path; use a drive path such as C:\\kandev, a UNC path, or a path under ~", workdirRoot)
 	}
 	taskDir := joinWindowsRemotePath(root, "tasks", taskDirName)
+	if err := checkSSHTaskDirStopMarker(ctx, client, taskDir); err != nil {
+		return "", err
+	}
 	script := fmt.Sprintf("[System.IO.Directory]::CreateDirectory(%s) | Out-Null", powerShellQuote(taskDir))
 	if _, _, err := runPowerShell(ctx, client, defaultWindowsLoginShell, script, false); err != nil {
 		return "", fmt.Errorf("ssh: mkdir Windows task dir %s: %w", taskDir, err)
@@ -172,6 +175,9 @@ func ensureWindowsRemoteTaskDir(ctx context.Context, client *ssh.Client, workdir
 }
 
 func ensureReuseRequiredWindowsRemoteTaskDirExists(ctx context.Context, client *ssh.Client, taskDir string) error {
+	if err := checkSSHTaskDirStopMarker(ctx, client, taskDir); err != nil {
+		return err
+	}
 	script := fmt.Sprintf("if (-not (Test-Path -LiteralPath %s -PathType Container)) { exit 1 }", powerShellQuote(cleanWindowsRemotePath(taskDir)))
 	if _, _, err := runPowerShell(ctx, client, defaultWindowsLoginShell, script, false); err != nil {
 		return fmt.Errorf("%w: remote task directory is unavailable", models.ErrWorkspaceReuseUnsafe)
@@ -356,7 +362,12 @@ if (Test-Path -LiteralPath $dirToRemove) {
   if (Test-Path -LiteralPath $dirToRemove) {
     throw "failed to remove Windows directory $dirToRemove"
   }
-}`, powerShellQuote(cleanDir))
+}
+$stopMarker = $dirToRemove + '.kandev-environment-script-stop-unconfirmed'
+if (Test-Path -LiteralPath $stopMarker) {
+  Remove-Item -LiteralPath $stopMarker -Force -ErrorAction Stop
+}
+`, powerShellQuote(cleanDir))
 }
 
 func runRemoteWindowsSSHReconcile(ctx context.Context, client *ssh.Client, bin string, body []byte) (string, string, bool, error) {

@@ -108,6 +108,7 @@ RUN apk add --no-cache \\
     nodejs \\
     npm \\
     coreutils \\
+    procps \\
     ca-certificates \\
     iproute2 \\
     iptables \\

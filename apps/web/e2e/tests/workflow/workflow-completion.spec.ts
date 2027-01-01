@@ -5,9 +5,14 @@ import {
   captureWorkflowRecoveryAndTaskSurfaces,
 } from "../../helpers/workflow-completion-capture";
 import { replayDelayedCompletionAutosave } from "../../helpers/workflow-completion-autosave";
+import { expectManualMoveClearsCompletionStatus } from "../../helpers/workflow-completion-manual-move";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
+
+test.afterEach(async ({ testPage }) => {
+  await testPage.unrouteAll({ behavior: "wait" });
+});
 
 test("shows completion evidence and recovers a linked PR on desktop", async ({
   testPage,
@@ -28,9 +33,9 @@ test("shows completion evidence and recovers a linked PR on desktop", async ({
 
   const status = testPage.getByTestId("task-workflow-completion-status");
   await expect(status).toBeVisible();
-  await expect(status).toContainText("Cannot read checks. Ask a maintainer for access.");
+  await expect(status).toContainText("Kandev couldn't verify all required checks.");
   await expect(status).toContainText("A ready PR with required checks passing.");
-  await expect(status).toContainText("PR #42 is a draft.");
+  await expect(status).toContainText("Check registration is unconfirmed.");
   await expect(status.getByRole("status")).toHaveCount(1);
   await expect(status.getByRole("link", { name: "View PR" })).toHaveAttribute(
     "href",
@@ -47,6 +52,11 @@ test("shows completion evidence and recovers a linked PR on desktop", async ({
     caption: "Desktop task shows expected and observed PR state in the dark theme.",
   });
 
+  await recovery.showApprovals(async (name) => {
+    await prCapture.screenshot(`workflow-desktop-${name}`, {
+      caption: `desktop workflow recovery for ${name}`,
+    });
+  });
   const chooser = status.getByRole("combobox", { name: "Choose linked PR" });
   await expect(chooser).toBeVisible();
   await chooser.click();
@@ -66,7 +76,20 @@ test("shows completion evidence and recovers a linked PR on desktop", async ({
   await expect(status.getByTestId("task-workflow-completion-live-status")).toHaveText(
     "Checking workflow completion",
   );
+  await prCapture.screenshot("workflow-desktop-retry", {
+    caption: "Checking the current PR after retry.",
+  });
   expect(recovery.calls[1]).toMatchObject({ action: "retry", body: { version: "completion-v1" } });
+});
+
+test("clears completion status after a manual move on desktop", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  test.setTimeout(120_000);
+  await testPage.setViewportSize({ width: 1250, height: 910 });
+  await expectManualMoveClearsCompletionStatus({ page: testPage, apiClient, seedData });
 });
 
 test.describe("Workflow completion journey captures", () => {

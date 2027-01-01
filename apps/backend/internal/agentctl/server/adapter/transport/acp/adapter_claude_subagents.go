@@ -245,10 +245,9 @@ func (a *Adapter) settleClaudeSubagents(
 	sessionID string,
 	promptGeneration uint64,
 	stopReason string,
-	handedOff bool,
 ) {
 	if !isClaudeSubagentLifecycleAgent(a.agentID) || sessionID == "" || promptGeneration == 0 ||
-		stopReason != "end_turn" || handedOff {
+		stopReason != stopReasonEndTurn {
 		return
 	}
 

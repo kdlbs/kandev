@@ -24,7 +24,8 @@ The task sidebar currently gives every finished turn the same green circled chec
 - **AC-UI-SIDEBAR-TASK-COMPLETION-ICONS-001.3:** The last step is the final ordered step of the workflow that owns the task.
 - **AC-UI-SIDEBAR-TASK-COMPLETION-ICONS-001.4:** Only an exact match between the task's current step and its workflow's last known step is treated as workflow completion. Missing workflow or step data uses the progress-check icon rather than claiming the workflow is complete.
 - **AC-UI-SIDEBAR-TASK-COMPLETION-ICONS-001.5:** Desktop sidebar rows and the mobile task-switcher drawer expose the same distinction through their shared task-row rendering.
-- **AC-UI-SIDEBAR-TASK-COMPLETION-ICONS-001.6:** Running, background work, scheduling, pending clarification, pending permission, backlog, failure, and cancellation icon precedence remains unchanged.
+- **AC-UI-SIDEBAR-TASK-COMPLETION-ICONS-001.6:** Running, background work, scheduling, pending clarification, pending permission, backlog, failure, and cancellation icon precedence remains unchanged. While subtasks run, the outline of a
+  check follows `REQ-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002`; its label keeps the distinction.
 - **AC-UI-SIDEBAR-TASK-COMPLETION-ICONS-001.7:** **GIVEN** a task whose turn is finished on a non-final workflow step, **WHEN** the task appears in the desktop sidebar, **THEN** its green status icon is `progress-check` with a dashed circle.
 - **AC-UI-SIDEBAR-TASK-COMPLETION-ICONS-001.8:** **GIVEN** a task whose turn is finished on the final workflow step, **WHEN** the task appears in the desktop sidebar, **THEN** its green status icon is the existing continuous `circle-check`.
 

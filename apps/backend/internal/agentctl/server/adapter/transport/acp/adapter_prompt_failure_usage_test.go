@@ -206,7 +206,7 @@ func TestFailedPromptUsagePreservesTypedResponseTokens(t *testing.T) {
 	defer func() { _ = a.Close() }()
 
 	usage := a.promptUsageForTerminal("failed-typed-usage", &sdk.PromptResponse{
-		Usage: &sdk.Usage{InputTokens: 40, OutputTokens: 8, TotalTokens: 48},
+		Usage: &sdk.Usage{InputTokens: sdk.Ptr(40), OutputTokens: sdk.Ptr(8), TotalTokens: 48},
 	}, true)
 	if usage == nil || usage.InputTokens != 40 || usage.OutputTokens != 8 || usage.TotalTokens != 48 {
 		t.Fatalf("failed terminal typed usage = %+v, want provider-reported 40/8/48", usage)

@@ -103,26 +103,11 @@ func TestDeliveryRetentionEvents(t *testing.T) {
 			if err != nil {
 				t.Fatalf("run retention batch: %v", err)
 			}
-			if result.Candidates != 5 || result.EventPayloadsPruned != 2 || result.EventRowsRetired != 1 {
-				t.Fatalf("retention result = %+v, want five projected candidates, two payloads pruned, one event retired", result)
+			if result.Candidates != 5 || result.EventPayloadsPruned != 2 || result.EventRowsRetired != 2 || result.EventRowsRetained != (models.AgentDeliveryRetainedReceipts{Permission: 1, Effect: 2}) {
+				t.Fatalf("retention result = %+v, want five projected candidates, two events retired, three retained", result)
 			}
 
-			var payload []byte
-			var hashVersion int
-			var contentHash string
-			var payloadPruned sql.NullTime
-			var payloadBytes int64
-			query := repo.db.Rebind(`
-				SELECT payload, content_hash, hash_version, payload_pruned_at, payload_bytes
-				FROM agent_delivery_inbox WHERE stream_id = ? AND sequence = ?`)
-			if err := repo.db.QueryRowxContext(ctx, query, streamID, 3).Scan(
-				&payload, &contentHash, &hashVersion, &payloadPruned, &payloadBytes,
-			); err != nil {
-				t.Fatalf("read compacted event: %v", err)
-			}
-			if len(payload) != 0 || !payloadPruned.Valid || hashVersion != agentDeliveryPayloadHashVersion || contentHash == "" || payloadBytes != int64(len(events[2].Payload)) {
-				t.Fatalf("compacted event metadata = payload %d bytes, hash %q v%d, pruned %v, original bytes %d", len(payload), contentHash, hashVersion, payloadPruned, payloadBytes)
-			}
+			assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id = ? AND sequence IN (1, 3)", streamID, 0)
 
 			for _, sequence := range []int64{2, 4, 5, 6} {
 				var gotPayload []byte
@@ -141,17 +126,13 @@ func TestDeliveryRetentionEvents(t *testing.T) {
 			if err != nil {
 				t.Fatalf("read cursor: %v", err)
 			}
-			if cursor.ReceivedSequence != 6 || cursor.ProjectedSequence != 5 || cursor.RetiredSequence != 1 {
+			if cursor.ReceivedSequence != 6 || cursor.ProjectedSequence != 5 || cursor.RetiredSequence != 5 {
 				t.Errorf("delivery cursor after retention = %+v", cursor)
 			}
 			assertRetentionRowCount(t, repo, "agent_delivery_effects", "effect_key = ?", "agent_delivery.event:"+streamID+":1", 0)
 			assertRetentionRowCount(t, repo, "agent_delivery_effects", "effect_key = ?", workflowReceipt.EffectKey, 1)
 			assertRetentionRowCount(t, repo, "agent_delivery_effects", "effect_key = ?", unknownEffect.EffectKey, 1)
 
-			originalReplay := *events[2]
-			if inserted, err := repo.ReceiveAgentDeliveryEvent(ctx, &originalReplay, 5); err != nil || inserted {
-				t.Errorf("replay compacted-but-retained event = %v, err %v", inserted, err)
-			}
 			if inserted, err := repo.ReceiveAgentDeliveryEvent(ctx, events[0], 5); err == nil || inserted {
 				t.Errorf("replay retired event = %v, err %v, want expired replay", inserted, err)
 			}

@@ -88,7 +88,7 @@ describe("RegisteredChangeRequestStatus", () => {
     act(() => vi.advanceTimersByTime(150));
 
     expect(screen.getByTestId("pr-topbar-popover-inner").className).toContain("gap-2");
-    expect(screen.getByTestId("pr-checks-progress")).toBeTruthy();
+    expect(screen.getByTestId("pr-checks-section")).toBeTruthy();
     expect(screen.getByTestId("pr-workflow-row").className).toContain("hover:bg-accent/50");
     expect(screen.getByTestId("pr-review-row").textContent).toContain("Approved");
     expect(screen.getByTestId("pr-comments-row").textContent).toContain("2 unresolved comments");
@@ -125,7 +125,9 @@ describe("RegisteredChangeRequestStatus", () => {
     fireEvent.mouseEnter(trigger);
     act(() => vi.advanceTimersByTime(150));
 
-    fireEvent.click(screen.getByRole("button", { name: "Unlink pull request #42" }));
+    fireEvent.keyDown(screen.getByTestId("pr-popover-menu"), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Unlink pull request #42" }));
+    act(() => vi.advanceTimersByTime(1));
     await act(async () => Promise.resolve());
 
     expect(unlink).toHaveBeenCalledWith({

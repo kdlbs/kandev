@@ -4,19 +4,173 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   createWorkspaceRootFilesFixture,
+  addRecentCheckoutCommit,
   deepRootFilePath,
   DEEP_TREE_LEVEL_COUNT,
+  expectChangesPRPlacement,
   expectRootFileUnstagedInRepository,
   expectWorkspaceRootFileContents,
   moveRootFileToSecondRepository,
   setChangesPanelLayout,
+  seedChangesPanelBoundaryPRs,
+  measureOutsideFilesGap,
   WORKSPACE_ROOT_NESTED_FILE_CONTENT,
   WORKSPACE_ROOT_NESTED_FILE_PATH,
   workspaceRootFileMarker,
   writeWorkspaceRootFileAndWait,
 } from "./workspace-root-files.helpers";
-import { watchWs } from "../../helpers/causal-waits";
+import { dwell, watchWs } from "../../helpers/causal-waits";
 import { GitHelper, makeGitEnv } from "../../helpers/git-helper";
+
+// @covers AC-UI-CHANGES-ROOTS-001.2
+test("shows the freshest status for duplicate checkout PR associations", async ({
+  testPage,
+  apiClient,
+  seedData,
+  backend,
+}) => {
+  test.setTimeout(120_000);
+  const watcher = watchWs(testPage);
+  const { session, taskId, repositoryIds } = await createWorkspaceRootFilesFixture({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+    watcher,
+  });
+  const primaryRepositoryId = repositoryIds[0]!;
+  const secondaryRepositoryId = repositoryIds[1]!;
+  const prUrl = "https://github.com/changes-panel-e2e/fresh-status/pull/7333";
+  const sharedPR = {
+    task_id: taskId,
+    workspace_id: seedData.workspaceId,
+    owner: "changes-panel-e2e",
+    repo: "fresh-status",
+    pr_number: 7333,
+    pr_url: prUrl,
+    pr_title: "Fresh status PR",
+    head_branch: "feature/fresh-status",
+    base_branch: "main",
+    author_login: "e2e",
+  };
+  await apiClient.mockGitHubAssociateTaskPR({
+    ...sharedPR,
+    repository_id: primaryRepositoryId,
+    state: "open",
+  });
+  await apiClient.mockGitHubAssociateTaskPR({
+    ...sharedPR,
+    repository_id: secondaryRepositoryId,
+    state: "open",
+  });
+  await expect.poll(() => apiClient.listTaskPRs(taskId)).toHaveLength(2);
+
+  await testPage.reload();
+  await session.waitForLoad();
+  await session.waitForChatIdle();
+  await setChangesPanelLayout(testPage, "tree");
+  await session.clickTab("Changes");
+  const prLink = session.changes.locator(`a[href="${prUrl}"]`);
+  await expect(prLink).toHaveCount(1);
+  await expect(prLink).toContainText("Open");
+
+  await dwell(
+    25,
+    "clock-separation",
+    "Each mock PR write receives its updated_at value from the backend clock.",
+  );
+  await apiClient.mockGitHubAssociateTaskPR({
+    ...sharedPR,
+    repository_id: secondaryRepositoryId,
+    state: "merged",
+    merged_at: new Date().toISOString(),
+  });
+  await expect
+    .poll(async () =>
+      (await apiClient.listTaskPRs(taskId)).map((pr) => `${pr.repository_id}:${pr.state}`).sort(),
+    )
+    .toEqual([`${primaryRepositoryId}:open`, `${secondaryRepositoryId}:merged`].sort());
+
+  await testPage.reload();
+  await session.waitForLoad();
+  await session.waitForChatIdle();
+  await session.clickTab("Changes");
+  const refreshedLink = session.changes.locator(`a[href="${prUrl}"]`);
+  await expect(refreshedLink).toHaveCount(1);
+  await expect(refreshedLink).toContainText("Merged");
+});
+
+// @covers AC-UI-CHANGES-ROOTS-001.2 AC-UI-CHANGES-ROOTS-001.5
+test("keeps the last repository above outside files", async ({
+  testPage,
+  apiClient,
+  seedData,
+  backend,
+  prCapture,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const watcher = watchWs(testPage);
+  const { session, taskId, sessionId, repoPaths, gitEnv, repositoryIds, scopedRepositoryName } =
+    await createWorkspaceRootFilesFixture({
+      testPage,
+      apiClient,
+      seedData,
+      backend,
+      watcher,
+    });
+  const headBranch = addRecentCheckoutCommit(repoPaths[1]!, gitEnv);
+  const { taskWideURL, scopedURL } = await seedChangesPanelBoundaryPRs({
+    apiClient,
+    taskId,
+    workspaceId: seedData.workspaceId,
+    scopedRepositoryId: repositoryIds[1]!,
+    headBranch,
+  });
+  await expect.poll(() => apiClient.listTaskPRs(taskId)).toHaveLength(2);
+  // Reload can request the listing before the Changes tab is selected.
+  const openChanges = Promise.resolve().then(async () => {
+    await testPage.reload();
+    await session.waitForLoad();
+    await session.waitForChatIdle();
+    await setChangesPanelLayout(testPage, "tree");
+    await session.clickTab("Changes");
+  });
+  const initialListing = watcher.waitForResponse("workspace.root_files.list", {
+    requestWhere: (payload) => payload.session_id === sessionId,
+    timeoutAfter: openChanges,
+  });
+  await Promise.all([openChanges, initialListing]);
+
+  const panel = session.changes;
+  const rootFiles = panel.getByTestId("changes-workspace-root-files");
+  await expect(rootFiles).toBeVisible();
+  await expectChangesPRPlacement(panel, { taskWideURL, scopedURL, scopedRepositoryName });
+  const lastRepository = panel.getByTestId("changes-repo-header").last();
+  await expect(lastRepository).toBeVisible();
+  await expect(lastRepository).toHaveAttribute("aria-expanded", "true");
+
+  const expandedGap = await measureOutsideFilesGap(panel);
+  await testPage.screenshot({ path: testInfo.outputPath("changes-boundary-expanded.png") });
+  await prCapture.screenshot("changes-boundary", {
+    caption: "Desktop Changes panel with the final commit above Outside repositories.",
+  });
+  expect(expandedGap).not.toBeNull();
+  expect(expandedGap!).toBeGreaterThanOrEqual(0);
+
+  await lastRepository.click();
+  await expect(lastRepository).toHaveAttribute("aria-expanded", "false");
+  const collapsedGap = await measureOutsideFilesGap(panel);
+  expect(collapsedGap).not.toBeNull();
+  expect(Math.abs(collapsedGap!)).toBeLessThanOrEqual(1);
+
+  await lastRepository.click();
+  await expect(lastRepository).toHaveAttribute("aria-expanded", "true");
+  const restoredGap = await measureOutsideFilesGap(panel);
+  expect(restoredGap).not.toBeNull();
+  expect(restoredGap!).toBeGreaterThanOrEqual(0);
+  await rootFiles.getByRole("button", { name: "dashboard.json" }).click();
+  await expect(testPage.getByTestId("file-editor-content")).toContainText(workspaceRootFileMarker);
+});
 
 test("opens and moves workspace root files without staging or overwriting", async ({
   testPage,
@@ -124,6 +278,60 @@ test("opens and moves workspace root files without staging or overwriting", asyn
   await expectRootFileUnstagedInRepository(repoPaths, gitEnv, 1, WORKSPACE_ROOT_NESTED_FILE_PATH);
 });
 
+test("deletes a workspace root file from its context menu after confirmation", async ({
+  testPage,
+  apiClient,
+  seedData,
+  backend,
+  prCapture,
+}) => {
+  test.setTimeout(120_000);
+  const watcher = watchWs(testPage);
+  const { session, workspaceRoot } = await createWorkspaceRootFilesFixture({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+    watcher,
+  });
+  await setChangesPanelLayout(testPage, "tree");
+  await session.clickTab("Changes");
+  const row = session.changes
+    .getByTestId("changes-workspace-root-files")
+    .getByTestId("workspace-root-file-row-dashboard.json");
+  const header = session.changes.getByTestId("changes-root-files-toggle");
+  const menu = testPage.getByRole("menu");
+  const copyFullPath = testPage.getByRole("menuitem", { name: "Copy full path" });
+  await expect(row).toBeVisible();
+  const [headerBox, rowBox] = await Promise.all([header.boundingBox(), row.boundingBox()]);
+  expect(headerBox).not.toBeNull();
+  expect(rowBox).not.toBeNull();
+  // The header menu opens beside the row from the left edge and over it from the center.
+  for (const headerX of [headerBox!.x + 40, headerBox!.x + headerBox!.width / 2]) {
+    await testPage.mouse.click(headerX, headerBox!.y + headerBox!.height / 2, { button: "right" });
+    await expect(testPage.getByRole("menuitem", { name: "Copy workspace path" })).toBeVisible();
+    await expect(menu).toBeFocused();
+    await testPage.keyboard.press("Escape");
+    // Raw input reopens at once; a locator click would wait for the closed menu to clear.
+    await testPage.mouse.click(rowBox!.x + 40, rowBox!.y + rowBox!.height / 2, { button: "right" });
+    await expect(copyFullPath).toBeVisible();
+    await testPage.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  }
+  await row.click({ button: "right" });
+  await expect(copyFullPath).toBeVisible();
+  await prCapture.screenshot("outside-file-menu", {
+    caption: "Right-click menu for a file in Outside repositories.",
+  });
+  await testPage.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  const confirm = testPage.getByTestId("root-file-delete-confirm");
+  await expect(confirm).toBeVisible();
+  expect(fs.existsSync(path.join(workspaceRoot, "dashboard.json"))).toBe(true);
+  await confirm.click();
+  await expect(row).toHaveCount(0);
+  expect(fs.existsSync(path.join(workspaceRoot, "dashboard.json"))).toBe(false);
+});
+
 test("keeps deep outside-file actions inside the desktop Changes panel", async ({
   testPage,
   apiClient,
@@ -221,7 +429,7 @@ test("matches repository headers and file names in both Changes layouts", async 
   ]);
   expect(outsideHeaderBox).not.toBeNull();
   expect(repositoryHeaderBox).not.toBeNull();
-  expect(Math.abs(outsideHeaderBox!.x - repositoryHeaderBox!.x)).toBeLessThanOrEqual(4);
+  expect(Math.abs(outsideHeaderBox!.x - repositoryHeaderBox!.x)).toBeLessThanOrEqual(1);
   const outsideHeaderStyle = await groupToggle.evaluate((element) => {
     const style = getComputedStyle(element);
     return [style.fontFamily, style.fontSize, style.fontWeight, style.letterSpacing];
@@ -247,6 +455,15 @@ test("matches repository headers and file names in both Changes layouts", async 
     return [style.fontFamily, style.fontSize, style.fontWeight];
   });
   expect(outsideNameStyle).toEqual(repositoryNameStyle);
+  const [outsideRowBox, repositoryRowBox] = await Promise.all([
+    rootFiles
+      .getByTestId(
+        `workspace-root-file-row-${WORKSPACE_ROOT_NESTED_FILE_PATH.replaceAll("/", "-")}`,
+      )
+      .boundingBox(),
+    panel.getByTestId("file-row-src-reference-0.ts").boundingBox(),
+  ]);
+  expect(Math.abs(outsideRowBox!.height - repositoryRowBox!.height)).toBeLessThanOrEqual(1);
 
   await groupToggle.click();
   await expect(groupToggle).toHaveAttribute("aria-expanded", "false");

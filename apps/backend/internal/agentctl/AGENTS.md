@@ -12,7 +12,7 @@ For agent adapters and dialects, read [adapter guidance](ADAPTERS.md).
 
 ## ACP Protocol
 
-When changing or debugging ACP handling, read [ACP protocol guidance](ACP-PROTOCOL.md).
+For ACP changes or debugging, read the matching [ACP protocol](ACP-PROTOCOL.md) sections (`rg -n '^##'`).
 
 ## Process-group cleanup and `RequiresProcessKill`
 
@@ -60,6 +60,12 @@ Both accept any value `time.ParseDuration` accepts (`30m`, `2h`, `500ms`, …). 
 ## MCP stdio command validation
 
 `instance.Manager.buildMcpServerConfigs` calls `exec.LookPath` on every stdio MCP `Command` before passing the list to the agent. Entries whose command can't be resolved are dropped with a warn log (URL-transport MCPs always pass through). This prevents the `/snap/bin/brave` repro in GH issue #1247 — an MCP whose binary was uninstalled after config save no longer causes a permanently broken child process to be spawned every session.
+
+## Provider version gates
+
+Gate provider features on capabilities or live evidence. Use a minimum version
+only when no signal exists, and never an exact release list. Pins move often,
+so an exact list silently turns a feature off.
 
 ## Built-in MCP package delivery
 

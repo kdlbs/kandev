@@ -447,7 +447,10 @@ async function checkOverflow(
   await openPRLink(testPage, menu.locator("a").first(), mobile);
   await expect(toggle).toHaveAttribute("aria-expanded", expanded!);
 
-  const inlineCount = await links.count();
+  // The modal menu temporarily hides the row from role locators.
+  await expect(menu).toBeHidden();
+  await expect(more).toBeFocused();
+  await expect(links.first()).toBeVisible();
   const inlineURLs = new Set(
     await links.evaluateAll((items) => items.map((a) => a.getAttribute("href"))),
   );
@@ -455,7 +458,6 @@ async function checkOverflow(
     (pr) => pr.repo === plugin && !inlineURLs.has(pr.pr_url),
   );
   expect(hiddenPRs.length).toBeGreaterThan(0);
-  await expect(more).toBeFocused();
   for (const pr of hiddenPRs) {
     const response = await apiClient.rawRequest(
       "DELETE",
@@ -463,7 +465,7 @@ async function checkOverflow(
     );
     expect(response.ok).toBe(true);
   }
-  await expect.poll(() => links.count(), { timeout: 15_000 }).toBe(inlineCount);
+  await expect.poll(() => links.count(), { timeout: 15_000 }).toBe(inlineURLs.size);
   await expect(more).toHaveCount(0);
   await expect(toggle).toBeFocused();
 }

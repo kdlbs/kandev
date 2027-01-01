@@ -63,6 +63,8 @@ const viewport = vi.hoisted(() => ({ isMobile: false }));
 const shareable = vi.hoisted(() => ({ value: false }));
 const graphAvailable = vi.hoisted(() => ({ value: false }));
 
+vi.mock("../subscriptions/subscription-watch-chip", () => ({ SubscriptionWatchChip: () => null }));
+
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => ({
     breakpoint: viewport.isMobile ? "mobile" : "desktop",
@@ -96,6 +98,9 @@ vi.mock("@/components/github/pr-status-chip", () => ({ PRStatusChip: () => null 
 vi.mock("@/components/gitlab/mr-status-chip", () => ({ MRStatusChip: () => null }));
 vi.mock("@/components/task/task-dependency-chip", () => ({ TaskDependencyChip: () => null }));
 vi.mock("./background-work/background-work-chip", () => ({ BackgroundWorkChip: () => null }));
+vi.mock("@/components/system-metrics/session-resources", () => ({
+  SessionResources: () => null,
+}));
 vi.mock("@/components/task-graph/task-graph-button", () => ({
   TaskGraphButton: ({ taskId }: { taskId: string | null }) =>
     graphAvailable.value && taskId ? (
@@ -223,7 +228,7 @@ describe("chat status bar goal visibility", () => {
 
 describe("conversation usage status control", () => {
   // @covers AC-UI-COMPOSER-ACTION-WRAP-001.2, .4, .5, .6, .7
-  it("preserves status, action, and utility instances when responsive order changes", () => {
+  it("preserves status and utility instances before the workflow action on resize", () => {
     const props: ComponentProps<typeof ChatStatusBar> = {
       todoItems: [],
       taskId: "task-1",
@@ -245,11 +250,11 @@ describe("conversation usage status control", () => {
       expect(screen.getByTestId(PROCEED_TEST_ID)).toBe(proceed);
       expect(screen.getByTestId(USAGE_TRIGGER_TEST_ID)).toBe(usage);
       expect(screen.getByTestId("registered-review-status")).toBe(review);
-      const order = proceed.compareDocumentPosition(usage);
-      expect(Boolean(order & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(isMobile);
+      const order = usage.compareDocumentPosition(proceed);
+      expect(Boolean(order & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
       expect(
-        Boolean(proceed.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING),
-      ).toBe(isMobile);
+        Boolean(review.compareDocumentPosition(proceed) & Node.DOCUMENT_POSITION_FOLLOWING),
+      ).toBe(true);
     }
   });
 

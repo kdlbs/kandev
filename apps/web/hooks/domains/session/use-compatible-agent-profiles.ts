@@ -29,7 +29,7 @@ export function useCompatibleAgentProfiles(
     );
     if (!executorProfile || !authLoaded) return selectable;
     return selectable.filter((profile) =>
-      isAgentConfiguredOnExecutor(profile, executorProfile, authSpecs),
+      isAgentConfiguredOnExecutor(profile, executorProfile, authSpecs, agentProfiles),
     );
   }, [
     agentProfiles,

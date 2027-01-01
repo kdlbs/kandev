@@ -280,6 +280,7 @@ func (s *Service) queueCreatedAutoStartContinuation(state *autoStartStepPromptSt
 		state.queueCtx, state.taskID, state.sessionID, state.prompt, state.planMode,
 		state.attachments, state.origin, state.userMessageRecorded, state.references, state.handoffForQueue,
 		attempt.dispatchInputPresent, attempt.configMode, attempt.queueIdentity, attempt.workflowEntry,
+		"",
 	)
 	if err != nil {
 		return err

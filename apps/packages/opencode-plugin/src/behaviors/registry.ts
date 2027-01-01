@@ -59,11 +59,15 @@ export function productionBehaviors(
   runtimeVersion?: string,
   options: ProductionBehaviorOptions = {},
 ): Behavior[] {
-  const behaviors: Behavior[] = [new ShellOutcomesBehavior()];
-  const control =
-    options.runtime && runtimeVersion && ["2.4.2", "2.5.1", "2.6.3"].includes(runtimeVersion)
-      ? new AutomaticControl(options.runtime)
-      : undefined;
+  const behaviors: Behavior[] = [
+    new ShellOutcomesBehavior(
+      supportsMinimumVersion(runtimeVersion ?? "", { major: 2, minor: 6, patch: 7 })
+        ? options.runtime
+        : undefined,
+    ),
+  ];
+  // Control is not gated on the release: its prepare step proves the primitives.
+  const control = options.runtime ? new AutomaticControl(options.runtime) : undefined;
   if (control) behaviors.push(control);
   if (runtimeVersion === undefined || supportsScheduledTurns(runtimeVersion)) {
     behaviors.push(new ScheduledTurnsBehavior((id) => control?.paused(id) ?? false));

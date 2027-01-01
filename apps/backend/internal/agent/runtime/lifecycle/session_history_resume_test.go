@@ -48,6 +48,20 @@ func TestGenerateResumeContextUsesNewest50ConversationMessages(t *testing.T) {
 		"the current request must follow the retained history")
 }
 
+func TestBuildEffectivePromptAddsResumeContextToAbsolutePathRequest(t *testing.T) {
+	history, _ := newSessionHistoryManagerForTest(t)
+	require.NoError(t, history.AppendUserMessage("session-path-prompt", "previous saved conversation"))
+	sm := NewSessionManager(newTestLogger(), make(chan struct{}))
+	sm.historyManager = history
+	execution := &AgentExecution{SessionID: "session-path-prompt", needsResumeContext: true}
+	const request = "/root/app/main.go fails to build"
+
+	effective := sm.buildEffectivePrompt(execution, request)
+	require.Contains(t, effective, "previous saved conversation")
+	require.Contains(t, effective, request)
+	require.True(t, execution.resumeContextInjected)
+}
+
 func TestGenerateResumeContextExcludesNonConversationEntriesBeforeWindowing(t *testing.T) {
 	mgr, _ := newSessionHistoryManagerForTest(t)
 	now := time.Now()

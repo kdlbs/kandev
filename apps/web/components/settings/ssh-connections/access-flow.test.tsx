@@ -231,7 +231,7 @@ it("returns keyboard focus after trust changes the saved route stamp", async () 
   );
 });
 
-it("replaces login with host inspection when the server presents a different key", () => {
+it("blocks login and emphasizes host inspection when the server presents a different key", () => {
   const { manager, route, refresh } = setup();
   manager.operation = {
     kind: "test",
@@ -244,7 +244,11 @@ it("replaces login with host inspection when the server presents a different key
   expect(screen.queryByText("settings:sshManager.experience.trustedServer")).toBeNull();
   expect(screen.getByRole("alert").textContent).toContain("ssh_host_key_changed");
   expect(screen.getByRole("button", { name: inspectLabel })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: loginLabel })).toBeNull();
+  expect(screen.getByRole("button", { name: loginLabel }).getAttribute("aria-disabled")).toBe(
+    "true",
+  );
+  fireEvent.click(screen.getByRole("button", { name: loginLabel }));
+  expect(manager.test).not.toHaveBeenCalled();
 });
 
 it("keeps the setup report when installation opens and closes", async () => {
@@ -274,7 +278,7 @@ it("shows the previous failed installation as history on a verified connection",
   refresh();
   const outcome = screen.getByText("settings:sshManager.enrollment.states.failed");
   expect(outcome.closest("details")?.open).toBe(false);
-  expect(screen.queryByText("settings:sshManager.ready")).toBeNull();
+  expect(screen.getByText("settings:sshManager.ready")).toBeTruthy();
 });
 
 it("keeps the saved fingerprint and login action in place when inspection matches", async () => {

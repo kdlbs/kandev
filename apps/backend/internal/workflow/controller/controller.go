@@ -130,9 +130,10 @@ func (c *Controller) CreateStepsFromTemplate(ctx context.Context, req CreateStep
 
 // CreateStepRequest is the request for creating a single workflow step.
 type CreateStepRequest struct {
-	WorkflowID                  string                       `json:"workflow_id"`
-	Name                        string                       `json:"name"`
-	Position                    int                          `json:"position"`
+	WorkflowID string `json:"workflow_id"`
+	Name       string `json:"name"`
+	// Position is zero-based; nil appends the step after the last one.
+	Position                    *int                         `json:"position,omitempty"`
 	Color                       string                       `json:"color"`
 	StageType                   *models.StageType            `json:"stage_type,omitempty"`
 	Prompt                      string                       `json:"prompt,omitempty"`
@@ -145,6 +146,7 @@ type CreateStepRequest struct {
 	CancelTriggersTurnComplete  *bool                        `json:"cancel_triggers_turn_complete,omitempty"`
 	CompleteTaskOnEnter         *bool                        `json:"complete_task_on_enter,omitempty"`
 	CompletionConditions        *models.CompletionConditions `json:"completion_conditions,omitempty"`
+	EarlyStop                   *models.EarlyStopPolicy      `json:"early_stop,omitempty"`
 	ProfileSessionStartPolicy   *string                      `json:"profile_session_start_policy,omitempty"`
 	ProfileSessionEndPolicy     *string                      `json:"profile_session_end_policy,omitempty"`
 	DisableUnclassifiedFallback *bool                        `json:"disable_unclassified_fallback,omitempty"`
@@ -195,7 +197,6 @@ func (c *Controller) CreateStep(ctx context.Context, req CreateStepRequest) (*Ge
 	step := &models.WorkflowStep{
 		WorkflowID:      req.WorkflowID,
 		Name:            req.Name,
-		Position:        req.Position,
 		Color:           req.Color,
 		Prompt:          req.Prompt,
 		AllowManualMove: req.AllowManualMove,
@@ -236,6 +237,7 @@ func (c *Controller) CreateStep(ctx context.Context, req CreateStepRequest) (*Ge
 		step.CompleteTaskOnEnter = *req.CompleteTaskOnEnter
 	}
 	step.CompletionConditions = req.CompletionConditions
+	step.EarlyStop = models.CloneEarlyStopPolicy(req.EarlyStop)
 	if req.DisableUnclassifiedFallback != nil {
 		step.DisableUnclassifiedFallback = *req.DisableUnclassifiedFallback
 	}
@@ -248,14 +250,36 @@ func (c *Controller) CreateStep(ctx context.Context, req CreateStepRequest) (*Ge
 	if req.PullFromStepID != nil {
 		step.PullFromStepID = strings.TrimSpace(*req.PullFromStepID)
 	}
-	if err := c.ValidateStepReferences(ctx, step); err != nil {
-		return nil, err
-	}
-	demotedStartSteps, err := c.svc.CreateStepWithStartStepUpdates(ctx, step)
+	demotedStartSteps, err := c.insertStep(ctx, step, req.Position)
 	if err != nil {
 		return nil, err
 	}
 	return &GetStepResponse{Step: step, DemotedStartSteps: demotedStartSteps}, nil
+}
+
+// insertStep validates and stores a new step at position, or after the last
+// step when position is nil.
+func (c *Controller) insertStep(
+	ctx context.Context, step *models.WorkflowStep, position *int,
+) ([]*models.WorkflowStep, error) {
+	if position != nil {
+		step.Position = *position
+		if err := c.ValidateStepReferences(ctx, step); err != nil {
+			return nil, err
+		}
+		return c.svc.CreateStepWithStartStepUpdates(ctx, step)
+	}
+	// Reference validation compares positions, so it needs the end position
+	// before the insert transaction assigns the final one.
+	end, err := c.svc.NextStepPosition(ctx, step.WorkflowID)
+	if err != nil {
+		return nil, err
+	}
+	step.Position = end
+	if err := c.ValidateStepReferences(ctx, step); err != nil {
+		return nil, err
+	}
+	return c.svc.AppendStepWithStartStepUpdates(ctx, step)
 }
 
 // UpdateStepRequest is the request for updating a workflow step.
@@ -277,6 +301,8 @@ type UpdateStepRequest struct {
 	CompleteTaskOnEnter         *bool                        `json:"complete_task_on_enter,omitempty"`
 	CompletionConditions        *models.CompletionConditions `json:"completion_conditions"`
 	CompletionConditionsSet     bool                         `json:"-"`
+	EarlyStop                   *models.EarlyStopPolicy      `json:"early_stop"`
+	EarlyStopSet                bool                         `json:"-"`
 	ProfileSessionStartPolicy   *string                      `json:"profile_session_start_policy,omitempty"`
 	ProfileSessionEndPolicy     *string                      `json:"profile_session_end_policy,omitempty"`
 	DisableUnclassifiedFallback *bool                        `json:"disable_unclassified_fallback,omitempty"`
@@ -303,7 +329,9 @@ func (r *UpdateStepRequest) UnmarshalJSON(data []byte) error {
 	for field := range fields {
 		if strings.EqualFold(field, "completion_conditions") {
 			r.CompletionConditionsSet = true
-			break
+		}
+		if strings.EqualFold(field, "early_stop") {
+			r.EarlyStopSet = true
 		}
 	}
 	return nil
@@ -441,6 +469,10 @@ func applyStepExecutionUpdate(step *models.WorkflowStep, req UpdateStepRequest) 
 		}
 		step.CompletionConditionsSet = true
 	}
+	if req.EarlyStopSet {
+		step.EarlyStop = models.CloneEarlyStopPolicy(req.EarlyStop)
+		step.EarlyStopSet = true
+	}
 	if req.DisableUnclassifiedFallback != nil {
 		step.DisableUnclassifiedFallback = *req.DisableUnclassifiedFallback
 	}
@@ -549,9 +581,6 @@ func (c *Controller) validateSessionTarget(ctx context.Context, step *models.Wor
 	if target.Position >= step.Position {
 		return fmt.Errorf("session_target must reference an earlier step")
 	}
-	if target.AgentProfileID == "" {
-		return fmt.Errorf("session_target must reference a step with an agent profile")
-	}
 	if target.SessionTarget != nil {
 		return fmt.Errorf("session_target cannot reference a step with another session target")
 	}
@@ -618,8 +647,8 @@ func validateIncomingSessionTarget(
 	if sourcePosition >= currentPosition {
 		return fmt.Errorf("session_target source step %q must remain earlier than %q", source.ID, current.ID)
 	}
-	if source.AgentProfileID == "" || source.SessionTarget != nil {
-		return fmt.Errorf("session_target source step %q must keep a direct agent profile", source.ID)
+	if source.SessionTarget != nil {
+		return fmt.Errorf("session_target source step %q must not continue another conversation", source.ID)
 	}
 	return nil
 }
@@ -724,17 +753,6 @@ func (c *Controller) DeleteStep(ctx context.Context, id string) error {
 	}
 	if err := c.svc.EnsureWorkflowMutable(ctx, step.WorkflowID); err != nil {
 		return err
-	}
-	steps, err := c.svc.ListStepsByWorkflow(ctx, step.WorkflowID)
-	if err != nil {
-		return err
-	}
-	for _, dependent := range steps {
-		if dependent != nil && dependent.SessionTarget != nil &&
-			dependent.SessionTarget.Kind == models.WorkflowSessionTargetStep &&
-			dependent.SessionTarget.StepID == id {
-			return fmt.Errorf("workflow step %q is the session target of %q", id, dependent.ID)
-		}
 	}
 	return c.svc.DeleteStep(ctx, id)
 }

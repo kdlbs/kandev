@@ -45,7 +45,7 @@ function renderInputState(
         needsRecovery: false,
         executorUnavailable: false,
         isAgentBusy: false,
-        supportsSteering: false,
+        canSendNow: false,
         hasAgentCommands: true,
         placeholder: undefined,
         contextItems: [],
@@ -286,22 +286,8 @@ describe("useChatInputContainer", () => {
     }
   });
 
-  it("shows the steer affordance over a caller placeholder when the session can steer", () => {
+  it("keeps the caller placeholder", () => {
     const { result } = renderInputState({
-      supportsSteering: true,
-      placeholder: callerPlaceholder,
-    });
-
-    // The steer label must win: a send here is delivered into the running turn,
-    // and the generic "Continue working…" prompt would mask that. Assert the
-    // resolved chat:composerSteerPlaceholder itself — asserting only that it
-    // differs from the caller's would also pass on any other generic label.
-    expect(result.current.inputPlaceholder).toBe("Send now; delivered to the running turn");
-  });
-
-  it("keeps the caller placeholder when the session cannot steer", () => {
-    const { result } = renderInputState({
-      supportsSteering: false,
       placeholder: callerPlaceholder,
     });
 
@@ -352,5 +338,22 @@ describe("shouldShowChatFocusHint", () => {
         hasPendingComments: false,
       }),
     ).toBe(false);
+  });
+});
+
+describe("useChatInputContainer Send now", () => {
+  it.each([
+    { canSendNow: true, payload: { message: "change course", sendNow: true } },
+    { canSendNow: false, payload: { message: "change course" } },
+  ])("submits $payload when a turn can be replaced: $canSendNow", ({ canSendNow, payload }) => {
+    localStorage.clear();
+    sessionStorage.clear();
+    const onSubmit = vi.fn();
+    const { result } = renderInputState({ canSendNow, onSubmit });
+    act(() => result.current.handleChange("change course"));
+
+    act(() => result.current.handleSendNowWithReset());
+
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(payload);
   });
 });

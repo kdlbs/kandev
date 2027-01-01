@@ -1,24 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { test, expect } from "../../fixtures/test-base";
 import { seedRunningGeneratingSession } from "../../helpers/generating-session";
 import { typeWhileBusy } from "../../helpers/type-while-busy";
+import { waitForActiveSessionSupportsSteering } from "../../helpers/session-store";
 
 // Regression coverage for AC-TASKS-PROMPT-ATTACHMENTS-001.6: an attachment sent
-// into a turn that is already generating must be materialized into the session
-// before the agent is prompted.
-//
-// The steer route dispatched the prompt without materializing, so the agent
-// received a descriptor whose bytes were never written into the session and the
-// attachment silently read as empty. The observable proof is the materialized
-// file on disk: the UI looks identical either way, because the descriptor is
-// persisted on the user message whether or not the bytes ever landed.
+// into a turn that is already generating queues as one durable message and is
+// materialized into the session before the agent is prompted after completion.
 
 const ATTACHMENT_NAME = "mid-turn-evidence.txt";
 
-// Locates the materialized attachment beneath any session's
-// `.kandev/attachments/<acp-session-id>/` directory. The ACP session id is not
-// exposed to the browser, so the file is found by name rather than by path.
 function findMaterializedAttachment(root: string, name: string): string | null {
   const stack: string[] = [root];
   while (stack.length > 0) {
@@ -28,7 +21,7 @@ function findMaterializedAttachment(root: string, name: string): string | null {
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
     } catch {
-      continue; // A worktree can disappear under us mid-scan.
+      continue;
     }
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
@@ -43,69 +36,67 @@ function findMaterializedAttachment(root: string, name: string): string | null {
   return null;
 }
 
-test.describe.serial("mid-turn attachment delivery", () => {
+test.describe.serial("queued mid-turn attachment delivery", () => {
   test.describe.configure({ retries: 1 });
 
-  test.beforeAll(async ({ backend }) => {
-    await backend.restart({ KANDEV_FEATURES_CLAUDE_MID_TURN_STEERING: "true" });
-    const response = await fetch(`${backend.baseUrl}/api/v1/features`);
-    expect(response.ok).toBeTruthy();
-    expect(await response.json()).toMatchObject({ claudeMidTurnSteering: true });
-  });
-
-  test.afterAll(async ({ backend }) => {
-    await backend.restart();
-  });
-
-  test("sends an attachment into a generating turn", async ({
+  test("sends one queued attachment after the running turn completes", async ({
     testPage,
     apiClient,
     seedData,
     backend,
   }, testInfo) => {
     test.setTimeout(120_000);
+    const releaseMarker = path.join(backend.tmpDir, `mid-turn-attachment-${randomUUID()}.release`);
     const { session } = await seedRunningGeneratingSession(
       testPage,
       apiClient,
       seedData,
       "Mid-turn attachment",
+      {
+        predecessorPrompt: `e2e:message("Attachment turn ready")\ne2e:await_file(${JSON.stringify(releaseMarker)})`,
+      },
     );
+    try {
+      await waitForActiveSessionSupportsSteering(testPage, false);
 
-    fs.mkdirSync(testInfo.outputDir, { recursive: true });
-    const attachmentPath = path.join(testInfo.outputDir, ATTACHMENT_NAME);
-    fs.writeFileSync(attachmentPath, "mid-turn attachment bytes");
+      fs.mkdirSync(testInfo.outputDir, { recursive: true });
+      const attachmentPath = path.join(testInfo.outputDir, ATTACHMENT_NAME);
+      fs.writeFileSync(attachmentPath, "mid-turn attachment bytes");
 
-    await testPage
-      .getByTestId("chat-input-editor-shell")
-      .locator('input[type="file"]')
-      .setInputFiles(attachmentPath);
-    await expect(testPage.getByText(ATTACHMENT_NAME, { exact: true })).toBeVisible({
-      timeout: 10_000,
-    });
+      await testPage
+        .getByTestId("chat-input-editor-shell")
+        .locator('input[type="file"]')
+        .setInputFiles(attachmentPath);
+      await expect(testPage.getByText(ATTACHMENT_NAME, { exact: true })).toBeVisible({
+        timeout: 10_000,
+      });
 
-    const editor = session.activeChat().locator(".tiptap.ProseMirror:visible");
-    await typeWhileBusy(testPage, editor, "read the attached file");
-    await testPage.getByTestId("submit-message-button").click();
+      const editor = session.activeChat().locator(".tiptap.ProseMirror:visible");
+      await typeWhileBusy(testPage, editor, "read the queued attachment");
+      await testPage.getByTestId("submit-message-button").click();
 
-    // The user message is persisted immediately. The file assertion below
-    // proves that the claimed bytes reached the session working copy.
-    await expect(
-      session.activeChat().getByTestId("user-message-bubble").filter({
-        hasText: "read the attached file",
-      }),
-    ).toBeVisible({ timeout: 15_000 });
+      await expect(testPage.getByTestId("queue-chip")).toBeVisible({ timeout: 10_000 });
+      fs.writeFileSync(releaseMarker, "");
+      await expect(testPage.getByTestId("queue-chip")).not.toBeVisible({ timeout: 30_000 });
 
-    // The bytes reached the session. Before the fix this file never existed,
-    // because the steer route dispatched without materializing.
-    await expect
-      .poll(() => findMaterializedAttachment(backend.tmpDir, ATTACHMENT_NAME) !== null, {
-        timeout: 20_000,
-        message: "Wait for the attachment to be materialized into the session",
-      })
-      .toBe(true);
+      const bubbles = session
+        .activeChat()
+        .getByTestId("user-message-bubble")
+        .filter({ hasText: "read the queued attachment" });
+      await expect(bubbles).toHaveCount(1, { timeout: 15_000 });
 
-    const materialized = findMaterializedAttachment(backend.tmpDir, ATTACHMENT_NAME);
-    if (materialized === null) throw new Error("Materialized attachment disappeared");
-    expect(fs.readFileSync(materialized, "utf8")).toBe("mid-turn attachment bytes");
+      await expect
+        .poll(() => findMaterializedAttachment(backend.tmpDir, ATTACHMENT_NAME) !== null, {
+          timeout: 20_000,
+          message: "Wait for the queued attachment to be materialized into the session",
+        })
+        .toBe(true);
+
+      const materialized = findMaterializedAttachment(backend.tmpDir, ATTACHMENT_NAME);
+      if (materialized === null) throw new Error("Materialized attachment disappeared");
+      expect(fs.readFileSync(materialized, "utf8")).toBe("mid-turn attachment bytes");
+    } finally {
+      fs.writeFileSync(releaseMarker, "");
+    }
   });
 });

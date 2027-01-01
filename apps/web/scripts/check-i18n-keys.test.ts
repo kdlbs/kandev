@@ -59,6 +59,59 @@ const completeFixture = (): Fixture => ({
   [ZH_CN]: { common: { first: "第一", second: "第二" }, settings: { third: "第三" } },
 });
 
+describe("Russian plural validation", () => {
+  // @covers AC-PLATFORM-I18N-001.11
+  it("fails the gate on missing Russian forms and accepts a complete family", () => {
+    const fixture: Fixture = {
+      en: { common: { unit_one: "message", unit_other: "messages" } },
+      pseudo: { common: { unit_one: "ḿēššåĝē", unit_other: "ḿēššåĝēš" } },
+      ru: { common: { unit_one: "сообщение", unit_other: "сообщения" } },
+    };
+    const result = runFixture(fixture);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("ru / common: missing key: unit_few");
+    expect(result.stderr).toContain("ru / common: missing key: unit_many");
+    fixture.ru.common.unit_few = "сообщения";
+    fixture.ru.common.unit_many = "сообщений";
+    expect(runFixture(fixture).status).toBe(0);
+    fixture.ru.common.unit_two = "сообщения";
+    const unsupported = runFixture(fixture);
+    expect(unsupported.status).toBe(1);
+    expect(unsupported.stderr).toContain("ru / common: extra key: unit_two");
+  });
+
+  it("checks Russian-only plural forms for copied English and stale verbatim entries", () => {
+    const fixture: Fixture = {
+      en: { common: { task_one: "{{count}} open task", task_other: "{{count}} open tasks" } },
+      pseudo: { common: { task_one: "{{count}} å", task_other: "{{count}} ē" } },
+      ru: {
+        common: {
+          task_one: "{{count}} открытая задача",
+          task_few: "{{count}} open tasks",
+          task_many: "{{count}} открытых задач",
+          task_other: "{{count}} открытой задачи",
+        },
+      },
+    };
+    const copied = runFixture(fixture);
+    expect(copied.status).toBe(1);
+    expect(copied.stderr).toContain("ru / common: value identical to English: task_few");
+    const reason = { "common:task_few": "Test-only declaration" };
+    const own = { "ru/_verbatim": reason };
+    const shared = { _verbatim: reason };
+    expect(runFixture(fixture, own).status).toBe(0);
+    expect(runFixture(fixture, shared).status).toBe(0);
+    fixture.ru.common.task_few = "{{count}} открытые задачи";
+    for (const registry of [own, shared]) {
+      const stale = runFixture(fixture, registry);
+      expect(stale.status).toBe(1);
+      expect(stale.stderr).toContain("every locale translates this");
+    }
+    const noRussian = { en: fixture.en, pseudo: fixture.pseudo };
+    expect(runFixture(noRussian, shared).stderr).toContain("no such key in en");
+  });
+});
+
 describe("real locale catalog parity", () => {
   it("accepts a complete real locale", () => {
     const result = runFixture(completeFixture());

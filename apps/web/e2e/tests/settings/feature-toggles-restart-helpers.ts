@@ -2,18 +2,18 @@ import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 
 export const PENDING_RESTART_FLAG = {
-  key: "features.office",
+  key: "features.agentProjects",
   kind: "feature",
-  label: "Office mode",
-  description: "Enables autonomous agent office workflows and related settings.",
+  label: "Agent Projects",
+  description: "Enables project coordinators, worker tasks, and shared project context.",
   stability: "experimental",
-  risk_level: "medium",
-  risk_description: "Office mode is still evolving.",
+  risk_level: "high",
+  risk_description: "Agent Projects share writable filesystem context.",
   effective_value: false,
   default_value: false,
   override_value: true,
   source: "override",
-  env_var: "KANDEV_FEATURES_OFFICE",
+  env_var: "KANDEV_FEATURES_AGENT_PROJECTS",
   env_locked: false,
   restart_required: true,
   requires_restart_to_apply: true,
@@ -25,12 +25,12 @@ type Capability = { supported: boolean; mode: string; adapter?: string; reason?:
 const CAPABILITY_URL = "**/api/v1/system/restart-capability";
 const RUNTIME_FLAGS_URL = "**/api/v1/runtime-flags";
 
-export const RESTART_REQUIRED_CARD = "feature-toggle-features.integratedControl";
+export const RESTART_REQUIRED_CARD = "feature-toggle-features.agentProjects";
 
 export async function saveRestartRequiredOverride(page: Page, touch: boolean) {
   const settings = await gotoFeatureToggles(page);
   const card = settings.getByTestId(RESTART_REQUIRED_CARD);
-  const toggle = card.getByRole("switch", { name: "Toggle Integrated control" });
+  const toggle = card.getByRole("switch", { name: "Toggle Agent Projects" });
   const activate = (target: Locator) => (touch ? target.tap() : target.click());
   const save = page.getByRole("button", { name: "Save changes", exact: true });
 

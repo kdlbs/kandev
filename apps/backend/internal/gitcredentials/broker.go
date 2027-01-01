@@ -42,6 +42,7 @@ var (
 // suffix does not decide whether a lease matches.
 type Scope struct {
 	ScratchCLI         bool
+	AccountScope       bool
 	ExecutorID         string
 	ActorID            string
 	Generation         int64
@@ -59,10 +60,15 @@ type Scope struct {
 	TTL                time.Duration
 }
 
+// RepositoryFree reports whether the lease grants the workspace account itself
+// instead of one repository.
+func (s Scope) RepositoryFree() bool { return s.ScratchCLI || s.AccountScope }
+
 // Redemption is helper-supplied, non-secret lease context. ProviderID and
 // WorkspaceID are deliberately absent: the opaque lease selects those fields.
 type Redemption struct {
 	ScratchCLI         bool
+	AccountScope       bool
 	Lease              string
 	TaskID             string
 	SessionID          string
@@ -93,6 +99,7 @@ type ReissueCapability struct {
 // intentionally absent: an invalid lease must never authenticate reissue.
 type ReissueRequest struct {
 	ScratchCLI         bool
+	AccountScope       bool
 	Capability         string
 	TaskID             string
 	SessionID          string
@@ -296,8 +303,8 @@ func (b *Broker) Reissue(ctx context.Context, request ReissueRequest) (Lease, er
 		return Lease{}, err
 	}
 	if !matchesRedemption(scope, Redemption{
-		ScratchCLI: request.ScratchCLI,
-		TaskID:     request.TaskID, SessionID: request.SessionID, RepositoryID: request.RepositoryID,
+		ScratchCLI: request.ScratchCLI, AccountScope: request.AccountScope,
+		TaskID: request.TaskID, SessionID: request.SessionID, RepositoryID: request.RepositoryID,
 		Scheme: request.Scheme, Host: request.Host, Path: request.Path,
 		IdentityProviderID: request.IdentityProviderID, ParentProviderID: request.ParentProviderID,
 	}) {
@@ -399,7 +406,7 @@ func (b *Broker) Redeem(ctx context.Context, request Redemption) (Credential, er
 	if strings.TrimSpace(credential.Username) == "" || strings.TrimSpace(credential.Password) == "" {
 		return Credential{}, ErrLeaseRevoked
 	}
-	if record.scope.ScratchCLI && b.authorizer.AuthorizeGitCredential(ctx, record.scope) != nil {
+	if record.scope.RepositoryFree() && b.authorizer.AuthorizeGitCredential(ctx, record.scope) != nil {
 		return Credential{}, ErrScopeDenied
 	}
 	if err := b.validateBinding(ctx, record); err != nil {
@@ -551,8 +558,8 @@ func normalizeScope(scope Scope) (Scope, error) {
 	scope.IdentityProviderID = strings.TrimSpace(scope.IdentityProviderID)
 	scope.ParentProviderID = strings.TrimSpace(scope.ParentProviderID)
 	scope.CredentialBinding = strings.TrimSpace(scope.CredentialBinding)
-	if scope.ScratchCLI {
-		if scope.ProviderID != providerGitHub || scope.Scheme != "https" || scope.RepositoryID != "" || scope.Path != "" ||
+	if scope.RepositoryFree() {
+		if (scope.ScratchCLI && scope.AccountScope) || scope.ProviderID != providerGitHub || scope.Scheme != "https" || scope.RepositoryID != "" || scope.Path != "" ||
 			scope.IdentityProviderID != "" || scope.ParentProviderID != "" || scope.CredentialBinding != "" ||
 			scope.WorkspaceID == "" || scope.TaskID == "" || scope.SessionID == "" || scope.ExecutorID == "" ||
 			scope.Generation <= 0 || scope.Host == "" || strings.ContainsAny(scope.Host, "/@?#") {
@@ -591,8 +598,11 @@ func normalizePath(raw string) (string, error) {
 }
 
 func matchesRedemption(scope Scope, request Redemption) bool {
-	if request.ScratchCLI || scope.ScratchCLI {
-		return request.ScratchCLI && scope.ScratchCLI && request.RepositoryID == "" && request.Path == "" &&
+	if request.ScratchCLI != scope.ScratchCLI || request.AccountScope != scope.AccountScope {
+		return false
+	}
+	if scope.RepositoryFree() {
+		return request.RepositoryID == "" && request.Path == "" &&
 			request.IdentityProviderID == "" && request.ParentProviderID == "" && normalizedScheme(request.Scheme) == "https" &&
 			scope.TaskID == request.TaskID && scope.SessionID == request.SessionID && strings.EqualFold(scope.Host, request.Host)
 	}

@@ -628,14 +628,6 @@ func (m *forceRecordingStopTracker) StopInstance(ctx context.Context, instance *
 	return m.mockStopTracker.StopInstance(ctx, instance, force)
 }
 
-func TestSteerAgentWithDispatchCallbackUnknownExecution(t *testing.T) {
-	mgr := newTestManager(t)
-
-	_, err := mgr.SteerAgentWithDispatchCallback(context.Background(), "missing", "hi", nil, false, nil)
-
-	require.ErrorIs(t, err, ErrExecutionNotFound)
-}
-
 func TestUpdateStatusUnknownExecution(t *testing.T) {
 	mgr := newTestManager(t)
 

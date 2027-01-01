@@ -79,11 +79,13 @@ func parseCopilotShellResult(rawOutput any) (copilotShellResult, bool) {
 
 // trackCopilotShellLocked records a launch that is still running, or returns
 // the settlement event for a tracked launch that ended. launched reports that
-// the current call started the shell. Replayed history is not liveness evidence.
+// the current call started the shell. Replayed and historical results are not
+// liveness evidence.
 func (a *Adapter) trackCopilotShellLocked(
 	sessionID, toolCallID, parentToolCallID string,
 	payload *streams.NormalizedPayload,
 	rawOutput any,
+	historical bool,
 ) (settlement *AgentEvent, launched bool) {
 	if a.agentID != copilotAgentID || !a.backgroundWorkEnabled || a.isLoadingSession {
 		return nil, false
@@ -101,7 +103,7 @@ func (a *Adapter) trackCopilotShellLocked(
 		delete(a.copilotShells, key)
 		return launch.settle(sessionID, result), false
 	}
-	if payload == nil || payload.ShellExec() == nil || payload.ShellExec().Command == "" {
+	if historical || payload == nil || payload.ShellExec() == nil || payload.ShellExec().Command == "" {
 		return nil, false
 	}
 	payload.SetBackgroundWorkIdentity(streams.BackgroundWorkKindShell, toolCallID, true, false)

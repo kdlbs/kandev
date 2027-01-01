@@ -99,6 +99,7 @@ const OLD_SESSION_ID = "old-session";
 function makeStore(activeSessionId: string | null, hasLinkedPR = false): StoreApi<AppState> {
   const state = {
     tasks: { activeSessionId },
+    taskRemoval: { navigationRevision: 0 },
     taskPRs: {
       byTaskId: hasLinkedPR ? { [NEW_TASK_ID]: [{}] } : ({} as Record<string, unknown[]>),
     },
@@ -148,6 +149,7 @@ function makeKanbanStore(args: {
       activeSessionId: args.activeSessionId,
       lastSessionByTaskId: args.lastSessionByTaskId ?? {},
     },
+    taskRemoval: { navigationRevision: 0 },
     taskPRs: { byTaskId: {} as Record<string, unknown[]> },
     environmentIdBySessionId: args.envIds,
     taskSessions: { items },
@@ -274,6 +276,7 @@ describe("selectTaskWithLayout pending summary authority", () => {
     const store = makeKanbanStore({
       activeSessionId: OTHER_SESSION_ID,
       envIds: { [PRIMARY]: PRIMARY_ENV_ID },
+      lastSessionByTaskId: { [TASK_ID]: PRIMARY },
     });
     const switchToSession = vi.fn();
 
@@ -298,6 +301,7 @@ describe("selectTaskWithLayout pending summary authority", () => {
     const store = makeKanbanStore({
       activeSessionId: OTHER_SESSION_ID,
       envIds: { [PRIMARY]: PRIMARY_ENV_ID },
+      lastSessionByTaskId: { [TASK_ID]: PRIMARY },
     });
     const switchToSession = vi.fn();
 
@@ -532,10 +536,13 @@ describe("buildSwitchToSession", () => {
     switchToSession("task-new", "sess-new", "sess-old");
 
     expect(setActiveSession).toHaveBeenCalledWith("task-new", "sess-new");
-    expect(performLayoutSwitch).toHaveBeenCalledWith("env-A", "env-B", "sess-new", [
+    expect(performLayoutSwitch).toHaveBeenCalledWith(
+      "env-A",
+      "env-B",
       "sess-new",
-      "sess-sibling",
-    ]);
+      ["sess-new", "sess-sibling"],
+      { sessionListRestoreState: { loaded: false, knownForeignSessionIds: new Set(["sess-old"]) } },
+    );
     expect(releaseLayoutToDefault).not.toHaveBeenCalled();
   });
 
@@ -619,7 +626,7 @@ describe("selectTaskWithLayout — last-selected session preference", () => {
     expect(navigateToTask).toHaveBeenCalledWith(TASK_ID, LAST);
   });
 
-  it("falls back to primarySessionId when the remembered session has no env mapping", () => {
+  it("falls back to primarySessionId when the remembered session has no env mapping", async () => {
     const switchToSession = runSelect(
       makeKanbanStore({
         activeSessionId: null,
@@ -628,10 +635,11 @@ describe("selectTaskWithLayout — last-selected session preference", () => {
       }),
     );
 
+    await flushTaskSelection();
     expect(switchToSession).toHaveBeenCalledWith(TASK_ID, PRIMARY, null);
   });
 
-  it("uses primarySessionId when no last-selected session is recorded for the task", () => {
+  it("uses primarySessionId when no last-selected session is recorded for the task", async () => {
     const switchToSession = runSelect(
       makeKanbanStore({
         activeSessionId: null,
@@ -640,6 +648,7 @@ describe("selectTaskWithLayout — last-selected session preference", () => {
       }),
     );
 
+    await flushTaskSelection();
     expect(switchToSession).toHaveBeenCalledWith(TASK_ID, PRIMARY, null);
   });
 
@@ -652,7 +661,7 @@ describe("selectTaskWithLayout — last-selected session preference", () => {
    * resolve to that cross-task session, restoring the previous task's
    * env-scoped panels (files/changes) instead of the new task's primary.
    */
-  it("falls back to primarySessionId when the remembered session belongs to a different task", () => {
+  it("falls back to primarySessionId when the remembered session belongs to a different task", async () => {
     const POISONED = "sess-belongs-to-task-B";
     const switchToSession = runSelect(
       makeKanbanStore({
@@ -663,6 +672,31 @@ describe("selectTaskWithLayout — last-selected session preference", () => {
       }),
     );
 
+    await flushTaskSelection();
     expect(switchToSession).toHaveBeenCalledWith(TASK_ID, PRIMARY, null);
+  });
+
+  it("waits for a fresh list and opens the running session without a saved choice", async () => {
+    const RUNNING = "sess-running";
+    const switchToSession = vi.fn();
+    const loadTaskSessionsForTask = vi.fn(async () => [
+      { id: PRIMARY, task_id: TASK_ID, state: "COMPLETED", is_primary: true },
+      { id: RUNNING, task_id: TASK_ID, state: "RUNNING" },
+    ]) as unknown as Parameters<typeof selectTaskWithLayout>[0]["loadTaskSessionsForTask"];
+
+    selectTaskWithLayout({
+      taskId: TASK_ID,
+      task: { primarySessionId: PRIMARY },
+      store: makeKanbanStore({ activeSessionId: null, envIds: { [PRIMARY]: "env-A" } }),
+      switchToSession,
+      loadTaskSessionsForTask,
+      setActiveTask: vi.fn(),
+      setPreparingTaskId: vi.fn(),
+    });
+
+    expect(switchToSession).not.toHaveBeenCalled();
+    await flushTaskSelection();
+    expect(switchToSession).toHaveBeenCalledWith(TASK_ID, RUNNING, null);
+    expect(loadTaskSessionsForTask).toHaveBeenCalledWith(TASK_ID, { force: true });
   });
 });

@@ -34,8 +34,7 @@ export async function exerciseSSHContextSetup(page: Page, touch: boolean) {
   await page.getByRole("button", { name: "Create identity", exact: true }).click();
   const picker = page.getByLabel("Identity", { exact: true });
   await expect(picker).toBeVisible();
-  if (touch) await expect(picker).toHaveText(identity);
-  else await expect(picker.locator("option:checked")).toHaveText(identity);
+  await expect(picker).toHaveText(identity);
   await expect(page).not.toHaveURL(/select_identity=/);
   await expect(picker).toBeFocused();
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
@@ -74,6 +73,21 @@ export async function exerciseSSHExplicitSelection(page: Page, touch: boolean) {
     if (request.method() !== "GET" && /\/api\/v1\/(executors|ssh\/managed)/.test(request.url()))
       writes.push(request.url());
   });
+  await page.route("**/api/v1/ssh/managed/identities", (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: "public-fixture",
+          label: "Fixture identity",
+          kind: "managed",
+          public_key: "",
+          fingerprint: "public-pin",
+          generation: "fixture",
+          version: 1,
+        },
+      ],
+    }),
+  );
   await page.route("**/api/v1/ssh/managed/connections", (route) =>
     route.fulfill({ json: [{ destination, stamp: "ready-ui-stamp" }] }),
   );
@@ -104,8 +118,7 @@ export async function exerciseSSHExplicitSelection(page: Page, touch: boolean) {
   );
   await use.click();
   const picker = page.getByLabel("Shared connection", { exact: true });
-  if (touch) await expect(picker).toHaveText(destination.name);
-  else await expect(picker).toHaveValue(destination.id);
+  await expect(picker).toHaveText(destination.name);
   await expect(picker).toBeFocused();
   const save = page.getByRole("button", { name: "Save", exact: true });
   await expect(save).toBeDisabled();

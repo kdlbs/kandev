@@ -2,6 +2,7 @@
 status: current
 system: costs
 requirements:
+  - REQ-COSTS-CONVERSATION-USAGE-008
   - REQ-COSTS-CONVERSATION-USAGE-001
   - REQ-COSTS-CONVERSATION-USAGE-002
   - REQ-COSTS-CONVERSATION-USAGE-003
@@ -91,6 +92,10 @@ Derive observation identity from Kandev session, native thread, and native respo
 This makes reconnect replay idempotent without suppressing a distinct later response.
 Validate the native thread binding before the orchestrator publishes the accounting event.
 Never trust a provider string as a Kandev task or session ID.
+
+Prompt usage without native identity derives its observation identity from session, execution, prompt generation and the turn captured on the frame.
+The generation restarts with the backend while an execution can survive it, so the generation alone does not identify a turn.
+A frame without a captured turn keeps the identity without one, so a replay stays idempotent; such an identity can repeat after a restart.
 
 Root native turns bind to the actual Kandev turn at dispatch.
 Children inherit the original root-turn association at spawn and keep their own native turn IDs.
@@ -429,3 +434,7 @@ dependent effect cannot participate safely.
 Verify readback, resume by receipt after interruption and skip completed digests.
 Undo by reviewed inverse against the unchanged current version, never resurrect
 erased evidence or repeat past routing actions. Apply existing cleanup to receipts.
+
+## Account for ACP v2 spend once
+
+[ACP v2 cost design](acp-v2-cost.md) defines the counter lifecycle and coverage rules for REQ-COSTS-CONVERSATION-USAGE-008.

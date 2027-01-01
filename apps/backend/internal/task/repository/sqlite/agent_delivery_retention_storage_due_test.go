@@ -117,8 +117,10 @@ func TestDeliveryRetentionStorageDiscoveryPlan(t *testing.T) {
 	progress := agentDeliveryRetentionProgress{lastCompactionAt: sql.NullTime{Time: events[0].ReceivedAt, Valid: true}, lastCompactionStreamID: events[0].StreamID, lastCompactionSequence: 1000}
 	query, args := agentDeliveryCompactionCandidateQuery(progress, 200, repo.nowUTC().Add(-time.Hour))
 	assertRetentionDiscoveryIndex(t, repo, query, args, "idx_agent_delivery_inbox_retention_eligible")
-	query, args = agentDeliveryReceiptCandidateQuery(events[0].StreamID, 1000, 200, repo.nowUTC().Add(-24*time.Hour), 10_000)
-	assertRetentionDiscoveryIndex(t, repo, query, args, "idx_agent_delivery_inbox_retention_receipts")
+	query, args = agentDeliveryReceiptRangeQuery(agentDeliveryReceiptFrontier{
+		StreamID: events[0].StreamID, RetiredSequence: 1000, ProjectedSequence: 2000,
+	}, 200)
+	assertRetentionDiscoveryIndex(t, repo, query, args, "sqlite_autoindex_agent_delivery_inbox_1")
 }
 
 func TestDeliveryRetentionStoragePostgresDiscoveryPlan(t *testing.T) {

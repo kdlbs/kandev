@@ -336,6 +336,168 @@ func TestAsyncTurnCompletePreservesNestedToolLineage(t *testing.T) {
 	})
 }
 
+func TestAsyncTurnComplete_ChildActivityDoesNotPostponeIdle(t *testing.T) {
+	t.Run("child activity preserves a pending idle deadline", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)
+			a := newTestAdapter()
+			defer func() { _ = a.Close() }()
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeMessageChunk, SessionID: "session",
+			})
+			time.Sleep(7 * time.Millisecond)
+			synctest.Wait()
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeMessageChunk, SessionID: "session",
+				ParentToolCallID: "parent-tool",
+			})
+			time.Sleep(4 * time.Millisecond)
+			synctest.Wait()
+			select {
+			case event := <-a.updatesCh:
+				if event.Type != streams.EventTypeComplete {
+					t.Fatalf("event = %q, want complete", event.Type)
+				}
+			default:
+				t.Fatal("child activity postponed the pending idle completion")
+			}
+		})
+	})
+
+	t.Run("background Monitor activity preserves a pending idle deadline", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)
+			a := newTestAdapter()
+			defer func() { _ = a.Close() }()
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeMessageChunk, SessionID: "session",
+			})
+			time.Sleep(7 * time.Millisecond)
+			synctest.Wait()
+			payload := streams.NewGeneric("other", nil)
+			payload.SetMonitorIdentity("monitor-task", false)
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeToolUpdate, SessionID: "session",
+				ToolCallID: "monitor", ToolStatus: toolStatusInProgress,
+				NormalizedPayload: payload,
+			})
+			time.Sleep(4 * time.Millisecond)
+			synctest.Wait()
+			select {
+			case event := <-a.updatesCh:
+				if event.Type != streams.EventTypeComplete {
+					t.Fatalf("event = %q, want complete", event.Type)
+				}
+			default:
+				t.Fatal("background Monitor activity postponed the pending idle completion")
+			}
+		})
+	})
+
+	t.Run("child permission preserves a pending idle deadline", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)
+			a := newTestAdapter()
+			defer func() { _ = a.Close() }()
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeMessageChunk, SessionID: "session",
+			})
+			time.Sleep(7 * time.Millisecond)
+			synctest.Wait()
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypePermissionRequest, SessionID: "session",
+				PermissionParentToolCallID: "parent-tool",
+			})
+			time.Sleep(4 * time.Millisecond)
+			synctest.Wait()
+			select {
+			case event := <-a.updatesCh:
+				if event.Type != streams.EventTypeComplete {
+					t.Fatalf("event = %q, want complete", event.Type)
+				}
+			default:
+				t.Fatal("child permission postponed the pending idle completion")
+			}
+		})
+	})
+
+	t.Run("child activity cannot release a foreground tool", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)
+			a := newTestAdapter()
+			defer func() { _ = a.Close() }()
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeToolCall, SessionID: "session",
+				ToolCallID: "foreground", ToolStatus: toolStatusInProgress,
+			})
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeMessageChunk, SessionID: "session",
+				ParentToolCallID: "foreground",
+			})
+			time.Sleep(11 * time.Millisecond)
+			synctest.Wait()
+			assertNoAdapterEvent(t, a, "while foreground tool is active")
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeToolUpdate, SessionID: "session",
+				ToolCallID: "foreground", ToolStatus: toolStatusComplete,
+			})
+			time.Sleep(11 * time.Millisecond)
+			synctest.Wait()
+			if event := readAdapterEvent(t, a, 100*time.Millisecond); event.Type != streams.EventTypeComplete {
+				t.Fatalf("event = %q, want complete after foreground tool terminal", event.Type)
+			}
+		})
+	})
+
+	t.Run("child-only activity extends idle until it stops", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)
+			a := newTestAdapter()
+			defer func() { _ = a.Close() }()
+			for range 3 {
+				a.maybeScheduleAsyncTurnComplete(AgentEvent{
+					Type: streams.EventTypeMessageChunk, SessionID: "session",
+					ParentToolCallID: "parent-tool",
+				})
+				time.Sleep(7 * time.Millisecond)
+				synctest.Wait()
+				assertNoAdapterEvent(t, a, "while child activity continues")
+			}
+			time.Sleep(11 * time.Millisecond)
+			synctest.Wait()
+			if event := readAdapterEvent(t, a, 100*time.Millisecond); event.Type != streams.EventTypeComplete {
+				t.Fatalf("event = %q, want complete after child activity stops", event.Type)
+			}
+			assertNoAdapterEvent(t, a, "after the single child-idle completion")
+		})
+	})
+
+	t.Run("reclassified foreground tool can arm idle completion", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)
+			a := newTestAdapter()
+			defer func() { _ = a.Close() }()
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeMessageChunk, SessionID: "session",
+			})
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeToolCall, SessionID: "session",
+				ToolCallID: "tool", ToolStatus: toolStatusInProgress,
+			})
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeToolUpdate, SessionID: "session",
+				ToolCallID: "tool", ToolStatus: toolStatusInProgress,
+				ParentToolCallID: "parent-tool",
+			})
+			time.Sleep(11 * time.Millisecond)
+			synctest.Wait()
+			if event := readAdapterEvent(t, a, 100*time.Millisecond); event.Type != streams.EventTypeComplete {
+				t.Fatalf("event = %q, want complete after reclassification idle", event.Type)
+			}
+		})
+	})
+}
+
 func TestAsyncRepliesWithoutProviderMessageIDsHaveDistinctStableScopes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)

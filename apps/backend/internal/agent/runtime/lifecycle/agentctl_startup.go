@@ -2,21 +2,32 @@ package lifecycle
 
 import (
 	commonconfig "github.com/kandev/kandev/internal/common/config"
+	commonmemory "github.com/kandev/kandev/internal/common/taskmemory"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
 // agentctlStartupConfigForExecutor keeps the host-only survival reaper out of
-// managed remote/container environments. The backend owns the renewal loop for
-// its host control server; a remote agentctl has no such loop and would reap
-// its own instances after the unowned timeout.
+// managed remote/container environments and translates the local and remote
+// task memory settings for the target executor.
 func agentctlStartupConfigForExecutor(
 	startup commonconfig.AgentctlStartupConfig,
 	executorType string,
+	taskMemoryRemote bool,
 ) commonconfig.AgentctlStartupConfig {
 	if models.IsRemoteExecutorType(models.ExecutorType(executorType)) {
 		startup.AgentSurvivalEnabled = false
+		startup.TaskMemory = commonmemory.Config{}
+		if taskMemoryRemote {
+			startup.TaskMemory = commonmemory.Config{Mode: commonmemory.ModeAutomatic}
+		}
 	}
 	return startup
+}
+
+// SetTaskMemoryRemote records whether remote helpers receive an Automatic
+// task memory limit.
+func (m *Manager) SetTaskMemoryRemote(enabled bool) {
+	m.taskMemoryRemote.Store(enabled)
 }
 
 func validateAgentctlStartupConfig(startup commonconfig.AgentctlStartupConfig) error {

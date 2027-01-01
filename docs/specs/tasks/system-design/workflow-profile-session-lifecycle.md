@@ -182,15 +182,14 @@ rows use the same logo and label treatment as the new-task selector.
 
 The desktop popover has this hierarchy:
 
-1. A fixed **Session lifecycle** row shows the compact start and end summary
-   above search and recipient choices. It is outside search filtering and the
-   scrolling list, so many profiles cannot hide it.
-2. The list groups **Workflow sessions** (initial, then earlier steps) and
-   **Agent profiles** (existing default and explicit profile choices).
-   Earlier-step rows use `Step name · Profile label`; the initial row uses a
-   generic icon and explains that task creation determines the agent.
-3. The lifecycle view explains that the start setting selects the target's
-   conversation and the end setting applies when leaving that conversation.
+1. The search field.
+2. The list groups **Workflow default**, **Continue a conversation** (initial, then
+   earlier steps), and **Agent profiles**. Earlier-step rows name the step and
+   the agent it uses; the initial row uses a generic icon and explains that task
+   creation determines the agent.
+3. A fixed row below the list states the start and end behavior and opens the
+   lifecycle view. It stays outside search and scrolling. The lifecycle view explains that the start
+   setting selects the target's conversation and the end setting applies when leaving that conversation.
    Profile-only choices preserve the current session for same-profile `reuse`;
    `new` replaces it even when profile IDs match.
 4. **When this step starts** offers:
@@ -205,9 +204,6 @@ The desktop popover has this hierarchy:
      for reuse or manual follow-up.
 6. The Back control returns to the profile list.
 7. The existing **Save changes** action persists all three step settings.
-
-The component does not use the old combined labels, such as **Park and reuse the
-previous session**. Those labels mix source and destination behavior.
 
 Profile health, workflow-default fallback, conditional-session incompatibility,
 and dirty tracking remain workflow-specific. The selector can reuse
@@ -225,9 +221,9 @@ Draft derivation uses the full edited step list supplied through
 immediately; invalid references remain visible until repaired. The save
 coordinator owns save/discard, including changes across multiple steps.
 
-When a draft reorder, source removal, or override removal invalidates a target,
+When a draft reorder or source removal invalidates a target,
 keep the selected source visible with an error and identify each dependent step.
-Provide **Choose another target**, **Use no profile override**, and the existing
+Provide **Choose another target**, the default agent, and the existing
 discard/undo path. Disable Save until the final draft is valid. A replacement
 target preserves the start/end policies. Undo restores the previous reference.
 Use target repair updates before the source mutation when each intermediate
@@ -244,16 +240,15 @@ the error and direct repair to the source file, with no local mutation controls.
 - **Mobile entry point:** The same trigger appears in the step card.
 - **Nearest shipped exemplar:** The new-task profile selector supplies
   `AgentLogo` treatment. `ModelConfigSelector` supplies nested navigation.
-- **Hierarchy:** A fixed lifecycle row precedes search and grouped recipient
-  choices. **Session lifecycle** opens one focused view with both groups.
+- **Hierarchy:** Search precedes the grouped recipient choices, and a fixed
+  lifecycle row follows them. The row opens one focused view with both groups.
 - **Presentation:** A phone uses an inset bottom drawer. A desktop uses a
   popover.
 - **Geometry:** Each phone row has a 44 px active dimension. The drawer uses
   `100dvh` constraints, one internal scroll region, and safe-area padding.
 - **Surface rationale:** This is a temporary configuration choice, so the
   existing inset drawer fits. Reuse `MobilePickerSheet`, which already has
-  settings consumers, and add a fixed-content slot for lifecycle/search above
-  its scrolling children. Do not copy its shell. Its implementation is currently
+  settings consumers, with fixed content around its scrolling children. Do not copy its shell. Its implementation is currently
   `components/task/mobile/mobile-picker-sheet.tsx`; moving it to a shared path
   is optional and must preserve every consumer. Keep desktop density separate
   from coarse-pointer hit areas. The search keyboard reduces the list viewport;
@@ -294,10 +289,10 @@ its existing payloads do not exercise the new field. Preserve omission versus
 null through each layer, including emitted `workflow_step.*` payloads.
 
 A `step` target must name an earlier position in the same workflow, whose
-configuration has a direct profile override and no target of its own. This
+configuration has no target of its own. This
 bounded source rule avoids recursive references. Workflow transition cycles
 remain supported; source availability is conditional on the path taken.
-Deletion, reorder, and profile removal must validate incoming references.
+Deletion, reorder, and adding a target must validate incoming references.
 Coordinated saves repair dependents before removing their source. A failed or
 partial save must preserve unsaved drafts and expose the validation error.
 
@@ -376,7 +371,12 @@ logical `agent_profile_id`, nullable `session_id`, and step-entry identity.
 The internal target key is `step:<workflow-step-id>`. Initial provenance remains
 in the task snapshot.
 
-Each successful entry to a direct-profile step records its selected session
+A source with a fixed profile accepts only a binding with that profile. Any other
+source takes the profile from its binding, because the task decides its agent.
+Without a usable binding, resolution uses the agent the source step would use for
+the task, and falls back to the initial session when it has none.
+
+Each successful entry to a step without a target records its selected session
 against that step. This includes keeping the current session and reusing a
 session originally created elsewhere. Re-entry replaces that step's binding.
 A Review entry targeting Implement reads Implement's binding; Review does not
@@ -413,7 +413,7 @@ do not add another schema owner.
 
 1. Resolve a typed destination containing target kind, source identity, logical
    profile, and an optional exact session ID. Initial uses its immutable snapshot;
-   step uses its latest binding and the source step's current direct profile.
+   step uses its latest binding and the source step's effective profile.
 2. If no source binding exists because the step was skipped, use its configured
    profile with no candidate. A profile change invalidates the old candidate.
    Do not run the source step's entry actions.

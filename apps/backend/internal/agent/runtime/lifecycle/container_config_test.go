@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -143,15 +142,12 @@ func TestBuildContainerConfigBoundsPrepareScriptBeforeAgentctl(t *testing.T) {
 	}
 
 	script := got.Entrypoint[2]
-	want := fmt.Sprintf(
-		"timeout -s TERM -k 1s %s sh -c",
-		"600s",
-	)
-	if !strings.Contains(script, want) {
-		t.Fatalf("prepare timeout = %q, want bootstrap to contain %q", script, want)
+	want := "prepare) (umask \"$entrypoint_umask\"; sh \"$runner_dir/runner.sh\" \"$runner_dir/state\" 600 sh -c"
+	if !strings.Contains(script, want) || !strings.Contains(script, `sh "$runner_dir/confirm.sh"`) {
+		t.Fatal("prepare script runner and separate confirmation command are missing")
 	}
-	if strings.Index(script, want) >= strings.Index(script, "exec /usr/local/bin/agentctl") {
-		t.Fatalf("prepare timeout must run before agentctl: %s", script)
+	if strings.Index(script, want) >= strings.Index(script, "exec '/usr/local/bin/agentctl'") {
+		t.Fatal("prepare runner must run before agentctl")
 	}
 }
 
@@ -228,6 +224,32 @@ func TestBuildContainerConfig_ImageDefaultsToRuntime(t *testing.T) {
 	}
 	if got.Image != "kandev/multi-agent:latest" {
 		t.Errorf("Image = %q, want kandev/multi-agent:latest", got.Image)
+	}
+}
+
+func TestBuildContainerConfig_WorkspaceOnlyAgentUsesDefaultRuntime(t *testing.T) {
+	cm := newCMTest(t)
+	cfg := ContainerConfig{
+		InstanceID: "0123456789abcdef",
+		TaskID:     "task-setup",
+	}
+	got, err := cm.buildContainerConfig(cfg)
+	if err != nil {
+		t.Fatalf("buildContainerConfig: %v", err)
+	}
+	if got.Image != "kandev/multi-agent:latest" {
+		t.Errorf("Image = %q, want kandev/multi-agent:latest", got.Image)
+	}
+	if got.WorkingDir != "/workspace" {
+		t.Errorf("WorkingDir = %q, want /workspace", got.WorkingDir)
+	}
+	cfg.ImageTagOverride = "kandev-agent:e2e"
+	got, err = cm.buildContainerConfig(cfg)
+	if err != nil {
+		t.Fatalf("buildContainerConfig with image override: %v", err)
+	}
+	if got.Image != "kandev-agent:e2e" {
+		t.Errorf("Image = %q, want profile override kandev-agent:e2e", got.Image)
 	}
 }
 
@@ -417,6 +439,7 @@ func TestBuildContainerConfig_SessionDirIsKandevManagedForEveryAgent(t *testing.
 		{"grok-acp", agents.NewGrokACP()},
 		{"muse-acp", agents.NewMuseACP()},
 		{"freehand-acp", agents.NewFreeHandACP()},
+		{"maki-acp", agents.NewMakiACP()},
 	}
 	const kandevHome = "/tmp/kandev-test-home"
 	const instanceID = "0123456789abcdef"

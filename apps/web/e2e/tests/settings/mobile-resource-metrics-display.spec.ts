@@ -18,9 +18,31 @@ import {
 import type { SystemMetricId, SystemMetricsGlobalSettings } from "@/lib/types/system";
 
 type SystemMetricsDisplay = {
-  show_in_topbar: boolean;
+  show_in_topbar?: boolean;
   simplified?: boolean;
+  values?: boolean;
+  indicator?: "labels" | "icons" | "none";
+  rings?: boolean;
+  session_details_trigger?: "click" | "hover";
+  collect_all_sessions?: boolean;
+  session_visibility?: "active" | "always" | "off";
+  labels?: { cpu: string; memory: string; disk: string } | null;
 };
+
+function resolvedDisplay(baseline: SystemMetricsDisplay) {
+  const simplified = baseline.simplified ?? false;
+  return {
+    show_in_topbar: baseline.show_in_topbar ?? false,
+    simplified,
+    indicator: baseline.indicator ?? (simplified ? "icons" : "labels"),
+    rings: baseline.rings ?? !simplified,
+    values: baseline.values ?? true,
+    session_details_trigger: baseline.session_details_trigger ?? "click",
+    collect_all_sessions: baseline.collect_all_sessions ?? true,
+    session_visibility: baseline.session_visibility ?? "active",
+    labels: baseline.labels ?? { cpu: "C", memory: "M", disk: "D" },
+  };
+}
 
 const ALL_HOST_METRICS = [
   "cpu_percent",
@@ -39,6 +61,10 @@ test.describe("Mobile resource metrics display", () => {
     void testPage;
     const settings = await apiClient.getUserSettings();
     baseline = settings.settings.system_metrics_display as SystemMetricsDisplay;
+    const reset = await apiClient.rawRequest("PATCH", "/api/v1/user/settings", {
+      system_metrics_display: resolvedDisplay(baseline),
+    });
+    expect(reset.ok).toBe(true);
     statusBarBaseline = await captureAppStatusBarSettings(apiClient);
     const globalMetricsResponse = await apiClient.rawRequest(
       "GET",
@@ -54,7 +80,7 @@ test.describe("Mobile resource metrics display", () => {
 
   test.afterEach(async ({ apiClient }) => {
     await apiClient.rawRequest("PATCH", "/api/v1/user/settings", {
-      system_metrics_display: baseline,
+      system_metrics_display: resolvedDisplay(baseline),
     });
     const globalMetricsRestore = await apiClient.rawRequest(
       "PATCH",
@@ -210,33 +236,39 @@ test.describe("Mobile resource metrics display", () => {
     await assertNoDocumentHorizontalOverflow(testPage);
   });
 
-  test("renders simplified metrics in the Status drawer", async ({ testPage, prCapture }) => {
+  // @covers AC-PLATFORM-RESOURCES-003.5, AC-PLATFORM-RESOURCES-003.7
+  test("saves the Numbers preset and renders its icons and percentages in the Status drawer", async ({
+    testPage,
+    prCapture,
+  }) => {
     await testPage.goto("/settings");
     await testPage.getByTestId("settings-index").getByRole("link", { name: "Appearance" }).click();
 
-    const showMetrics = testPage.getByRole("switch", {
-      name: "Show resource metrics in status bar",
-    });
-    const simplified = testPage.getByRole("switch", { name: "Simplified metrics" });
-    await expect(showMetrics).toBeVisible();
-    await expect(simplified).toBeVisible();
-    await showMetrics.scrollIntoViewIfNeeded();
-    await expect(showMetrics).toBeInViewport();
-    await expect(simplified).toBeInViewport();
+    const showUsage = testPage.getByRole("switch", { name: "Show this computer's usage" });
+    await expect(showUsage).toBeVisible();
+    await showUsage.scrollIntoViewIfNeeded();
+    await expect(showUsage).toBeInViewport();
+    if ((await showUsage.getAttribute("aria-checked")) !== "true") await showUsage.tap();
+    const numbers = testPage.getByRole("radio", { name: "Numbers" });
+    await expect(numbers).toBeVisible();
+    await numbers.scrollIntoViewIfNeeded();
+    await expect(numbers).toBeInViewport();
     if (prCapture.capturing) {
       await prCapture.screenshot("appearance-resource-metrics-options-mobile", {
-        caption: "Appearance resource metrics controls remain readable on phone",
+        caption: "Appearance presets and live samples remain readable on phone",
       });
     }
-    if ((await showMetrics.getAttribute("aria-checked")) !== "true") await showMetrics.click();
-    if ((await simplified.getAttribute("aria-checked")) !== "true") await simplified.click();
+    await numbers.tap();
+    await expect(numbers).toHaveAttribute("aria-checked", "true");
 
-    await expect(simplified).toHaveAttribute("data-settings-dirty", "true");
     const floatingSave = testPage.getByTestId("settings-floating-save");
     await floatingSave.getByRole("button", { name: "Save changes" }).click();
     await expect(floatingSave).not.toBeVisible();
     await testPage.reload();
-    await expect(simplified).toHaveAttribute("aria-checked", "true");
+    await expect(testPage.getByRole("radio", { name: "Numbers" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
 
     await observeMetricsUnavailable(testPage);
     await testPage.goto("/");
@@ -247,8 +279,9 @@ test.describe("Mobile resource metrics display", () => {
     const metrics = drawer.getByTestId("app-status-metrics");
     await expect(metrics.getByLabel(/^CPU /)).toBeVisible();
     expect(await metricsUnavailableWasRendered(testPage)).toBe(false);
-    await expect(metrics.getByLabel("Host metrics")).toHaveCount(0);
+    await expect(metrics.getByLabel("Host metrics")).toBeVisible();
     await expect(metrics.getByTestId("system-metric-meter")).toHaveCount(0);
+    expect(await metrics.innerText()).toContain("%");
 
     const metricsRow = drawer.locator('[data-status-item-id="builtin:metrics"]');
     const metricsRowHandle = await metricsRow.elementHandle();
@@ -274,5 +307,41 @@ test.describe("Mobile resource metrics display", () => {
     expect(await testPage.evaluate(() => document.documentElement.scrollWidth)).toBe(
       await testPage.evaluate(() => document.documentElement.clientWidth),
     );
+  });
+
+  // @covers AC-PLATFORM-RESOURCES-003.5
+  test("hides percentages in the Status drawer when values is off but keeps ringless readings", async ({
+    testPage,
+    apiClient,
+  }) => {
+    const globalUpdate = await apiClient.rawRequest("PATCH", "/api/v1/system/metrics/settings", {
+      ...globalMetricsBaseline,
+      metrics: ALL_HOST_METRICS,
+    });
+    expect(globalUpdate.ok).toBe(true);
+    const displayUpdate = await apiClient.rawRequest("PATCH", "/api/v1/user/settings", {
+      system_metrics_display: {
+        show_in_topbar: true,
+        simplified: false,
+        indicator: "labels",
+        rings: true,
+        values: false,
+      },
+    });
+    expect(displayUpdate.ok).toBe(true);
+
+    await testPage.goto("/");
+    await testPage.getByTestId("app-nav-trigger").tap();
+    await testPage.getByTestId("mobile-home-status-button").tap();
+    const drawer = testPage.getByTestId("app-status-drawer");
+    const metrics = drawer.getByTestId("app-status-metrics");
+    await expect(metrics.getByLabel(/^CPU (?!temperature)/)).toBeVisible();
+    await expect(metrics.getByTestId("system-metric-meter")).toHaveCount(3);
+    expect(await metrics.innerText()).not.toContain("%");
+    await expect(metrics.getByText("CPU temperature", { exact: true })).toBeVisible();
+    await expect(metrics.getByLabel(/^CPU temperature \S/)).toBeVisible();
+    await expect(metrics.getByText("System load (1 min)", { exact: true })).toBeVisible();
+    await expect(metrics.getByLabel(/^System load \(1 min\) \S/)).toBeVisible();
+    await assertNoDocumentHorizontalOverflow(testPage);
   });
 });

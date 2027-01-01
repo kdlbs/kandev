@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
+import { SessionPage } from "../../pages/session-page";
 
 // @covers AC-UI-MOBILE-MENU-001.1, AC-UI-MOBILE-MENU-001.2, AC-UI-MOBILE-MENU-001.5
 test("same menu from listings and page shells", async ({ testPage }) => {
@@ -19,6 +20,39 @@ test("same menu from listings and page shells", async ({ testPage }) => {
     await expect(menu).toBeHidden();
     await expect(trigger).toBeFocused();
   }
+});
+
+test("keeps the workspace name wide and customization compact at 320px", async ({
+  testPage,
+  prCapture,
+}) => {
+  await testPage.setViewportSize({ width: 320, height: 800 });
+  await testPage.goto("/stats");
+  await testPage.getByTestId("app-nav-trigger").tap();
+  const menu = testPage.getByTestId("app-nav-sheet");
+  const workspace = menu.getByTestId("mobile-workspace-trigger");
+  const customization = menu.locator(
+    '[data-testid="mobile-sidebar-customize"], [data-testid="mobile-customize-sidebar-button"]',
+  );
+  const close = menu.getByRole("button", { name: "Close" });
+  await expect(workspace).toBeVisible();
+  await expect(customization).toBeVisible();
+  await expect(customization).toHaveAttribute("aria-label", "Customize sidebar");
+
+  const workspaceBox = (await workspace.boundingBox())!;
+  const customizationBox = (await customization.boundingBox())!;
+  const closeBox = (await close.boundingBox())!;
+  expect(workspaceBox.width).toBeGreaterThan(100);
+  expect(workspaceBox.x + workspaceBox.width).toBeLessThanOrEqual(customizationBox.x);
+  expect(customizationBox.x + customizationBox.width).toBeLessThanOrEqual(closeBox.x);
+  for (const box of [workspaceBox, customizationBox, closeBox]) {
+    expect(box.x).toBeGreaterThanOrEqual(8);
+    expect(box.x + box.width).toBeLessThanOrEqual(312);
+  }
+  await assertNoDocumentHorizontalOverflow(testPage);
+  await prCapture.screenshot("mobile-navigation-header-320", {
+    caption: "Workspace name has the available header width at 320px.",
+  });
 });
 
 // @covers AC-UI-MOBILE-MENU-001.4, AC-UI-MOBILE-MENU-001.6
@@ -60,11 +94,12 @@ test("separate listing controls preserve search behavior", async ({ testPage }) 
 });
 
 // @covers AC-UI-MOBILE-MENU-002.1, AC-UI-MOBILE-MENU-002.2, AC-UI-MOBILE-MENU-002.3
-test("title picker switches tasks without changing hamburger meaning", async ({
+test("task context opens from the title and task switching stays available", async ({
   testPage,
   apiClient,
   seedData,
 }) => {
+  await testPage.setViewportSize({ width: 390, height: 844 });
   const first = await apiClient.seedTask(seedData.workspaceId, "First navigation task", {
     workflow_id: seedData.workflowId,
     workflow_step_id: seedData.startStepId,
@@ -74,6 +109,7 @@ test("title picker switches tasks without changing hamburger meaning", async ({
     workflow_step_id: seedData.startStepId,
   });
   await testPage.goto(`/t/${first.task_id}`);
+  await new SessionPage(testPage).waitForLoad();
   const title = testPage.getByTestId("mobile-task-picker-trigger");
   await expect(title).toContainText("First navigation task");
   await testPage.screenshot({ path: test.info().outputPath("task-title-393.png") });
@@ -83,11 +119,19 @@ test("title picker switches tasks without changing hamburger meaning", async ({
   await expect(menu.getByTestId("mobile-navigation-tasks-toggle")).toBeVisible();
   await testPage.keyboard.press("Escape");
   await title.tap();
+  const context = testPage.getByTestId("mobile-task-context-drawer");
+  await expect(context).toBeVisible();
+  await testPage.keyboard.press("Escape");
+  await expect(context).toHaveCount(0);
+  await expect(title).toBeFocused();
+  await title.tap();
+  await context.getByTestId("mobile-context-switch-task").tap();
   const picker = testPage.getByRole("dialog", { name: "Tasks", exact: true });
   await expect(picker).toBeVisible();
   await testPage.keyboard.press("Escape");
   await expect(title).toBeFocused();
   await title.tap();
+  await context.getByTestId("mobile-context-switch-task").tap();
   await picker.locator(`[data-task-row-id="${second.task_id}"]`).tap();
   await expect(testPage).toHaveURL(new RegExp(`/t/${second.task_id}`));
   await expect(title).toContainText("Second navigation task");
@@ -144,6 +188,7 @@ test("a task-picker creation draft survives phone rotation", async ({
   });
   await testPage.goto(`/t/${task.task_id}`);
   await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await testPage.getByTestId("mobile-context-switch-task").tap();
   await testPage
     .getByRole("dialog", { name: "Tasks", exact: true })
     .getByRole("button", { name: "New", exact: true })

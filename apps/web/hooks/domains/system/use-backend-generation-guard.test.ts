@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   state: { connection: { status: "connected" as ConnectionStatus } },
   fetchSystemInfo: vi.fn(),
   signalBackendReloadRequired: vi.fn(),
+  tryAutomaticBackendReload: vi.fn(),
 }));
 
 vi.mock("@/components/state-provider", () => ({
@@ -17,6 +18,7 @@ vi.mock("@/lib/api/domains/system-api", () => ({
 }));
 vi.mock("@/lib/platform/backend-reload-coordinator", () => ({
   signalBackendReloadRequired: (...args: unknown[]) => mocks.signalBackendReloadRequired(...args),
+  tryAutomaticBackendReload: () => mocks.tryAutomaticBackendReload(),
 }));
 
 import { useBackendGenerationGuard } from "./use-backend-generation-guard";
@@ -44,6 +46,7 @@ beforeEach(() => {
   setConnectionStatus("connected");
   mocks.fetchSystemInfo.mockReset();
   mocks.signalBackendReloadRequired.mockReset();
+  mocks.tryAutomaticBackendReload.mockReset();
 });
 
 afterEach(() => {
@@ -58,6 +61,7 @@ describe("useBackendGenerationGuard", () => {
 
     await waitFor(() => expect(mocks.fetchSystemInfo).toHaveBeenCalledWith({ cache: "no-store" }));
     expect(mocks.signalBackendReloadRequired).not.toHaveBeenCalled();
+    expect(mocks.tryAutomaticBackendReload).not.toHaveBeenCalled();
   });
 
   it("checks the live boot id once when StrictMode replays effects", async () => {
@@ -67,6 +71,7 @@ describe("useBackendGenerationGuard", () => {
 
     await waitFor(() => expect(mocks.fetchSystemInfo).toHaveBeenCalledTimes(1));
     expect(mocks.signalBackendReloadRequired).toHaveBeenCalledOnce();
+    expect(mocks.tryAutomaticBackendReload).toHaveBeenCalledOnce();
   });
 
   it("does not signal a deferred request after the final StrictMode unmount", async () => {

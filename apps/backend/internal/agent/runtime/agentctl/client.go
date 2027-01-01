@@ -91,8 +91,9 @@ type Client struct {
 
 	// Session capabilities are populated by the ACP initialize response and
 	// used by idle-session MCP reconfiguration to choose resume versus load.
-	supportsSessionResume bool
-	supportsSessionLoad   bool
+	sessionCapabilitiesKnown bool
+	supportsSessionResume    bool
+	supportsSessionLoad      bool
 
 	// lastAttachmentAttemptID is returned by session/load and session/resume
 	// after the backend starts its evidence timeline.
@@ -104,7 +105,11 @@ type Client struct {
 	// deliveryStatus is populated by authenticated recovery discovery. It lets
 	// a newly constructed client carry the adopted owner's capability and
 	// identity before any prompt or ACP operation is considered.
-	deliveryStatus *DeliveryStatus
+	deliveryStatus        *DeliveryStatus
+	deliveryTransport     *deliveryTransportStatus
+	deliveryStatusRequest uint64
+	deliveryStatusApplied uint64
+	deliveryStatusFull    uint64
 
 	// lastDeliverySubmissionID is the immutable agentctl record returned for
 	// the most recent accepted prompt. It lets lifecycle reconcile a disconnect
@@ -196,6 +201,7 @@ func (c *Client) GetLastAttachmentAttemptID() string {
 func (c *Client) setSessionCapabilities(info *AgentInfo) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.sessionCapabilitiesKnown = info != nil
 	if info == nil {
 		c.supportsSessionResume = false
 		c.supportsSessionLoad = false
@@ -415,11 +421,20 @@ func (c *Client) RuntimeBoundContext(ctx context.Context) (context.Context, cont
 }
 
 func (c *Client) beginUpdatesStreamDial(ctx context.Context) (*updatesStreamDial, context.Context, error) {
+	return c.beginUpdatesStreamDialWithParent(ctx, ctx)
+}
+
+func (c *Client) beginUpdatesStreamDialWithParent(ctx, dialParent context.Context) (*updatesStreamDial, context.Context, error) {
 	streamCtx, streamCancel, err := c.RuntimeBoundContext(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	dialCtx, dialCancel := context.WithCancel(streamCtx)
+	dialCtx, cancelDial := context.WithCancelCause(dialParent)
+	stopBinding := context.AfterFunc(streamCtx, func() { cancelDial(streamCtx.Err()) })
+	dialCancel := func() {
+		stopBinding()
+		cancelDial(context.Canceled)
+	}
 	attempt := &updatesStreamDial{
 		ctx:          dialCtx,
 		streamCtx:    streamCtx,
@@ -659,6 +674,7 @@ func (t *instanceIDTransport) RoundTrip(req *http.Request) (*http.Response, erro
 func (c *Client) wsAuthHeaders() http.Header {
 	h := http.Header{}
 	h.Set("X-Kandev-Delivery-Version", "2")
+	h.Set(journal.RichOutputProjectionHeader, journal.RichOutputProjectionVersion)
 	h.Set(types.ProviderMCPReplacementHeader, "1")
 	if c.authToken != "" {
 		h.Set("Authorization", "Bearer "+c.authToken)
@@ -1650,6 +1666,9 @@ func (c *Client) IsClosed() bool {
 func (c *Client) Close() {
 	c.mu.Lock()
 	c.closed = true
+	c.deliveryStatus = nil
+	c.deliveryTransport = nil
+	c.durableDelivery = nil
 	updatesDial, agentConn := c.takeUpdatesStreamLocked()
 	ws := c.workspaceStream
 	connections := make([]*websocket.Conn, 0, len(c.runtimeConns))

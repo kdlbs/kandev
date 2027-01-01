@@ -71,6 +71,14 @@ func TestMapUserSettingsStateIncludesTurnChangedFilesPreference(t *testing.T) {
 	}
 }
 
+func TestMapUserSettingsStateIncludesMediumPriorityIconPreference(t *testing.T) {
+	settings := userdto.FromUserSettings(&usermodels.UserSettings{ShowMediumPriorityIcon: true})
+	state := mapUserSettingsState(userdto.UserSettingsResponse{Settings: settings}, "workspace-1")
+	if state["showMediumPriorityIcon"] != true {
+		t.Fatalf("showMediumPriorityIcon = %#v, want true", state["showMediumPriorityIcon"])
+	}
+}
+
 func TestMapKanbanStepStateIncludesProfileSessionPolicies(t *testing.T) {
 	step := mapKanbanStepState(taskdto.WorkflowStepDTO{
 		ID:                        "step-policy",
@@ -425,5 +433,18 @@ func TestTasksPageBootDataResolvesFacetQueryWithoutDiscardingSelection(t *testin
 				t.Fatalf("first-page query sorts = %q, want exactly one built-in %q: a facet is page-local and must not reach the order-by input", sorts, usermodels.TasksListSortDefault)
 			}
 		})
+	}
+}
+
+// The move preview refreshes when a task's pinned or chosen profiles change, so
+// the first paint must carry both records.
+func TestMapKanbanTaskStateCarriesWorkflowProfileRouting(t *testing.T) {
+	snapshot := &models.WorkflowProfileSnapshot{WorkflowID: "wf-1", DefaultProfileID: "profile-default"}
+	overrides := &models.WorkflowAgentOverrides{WorkflowID: "wf-1"}
+	state := mapKanbanTaskState(taskdto.TaskDTO{
+		ID: "task-1", WorkflowProfileSnapshot: snapshot, WorkflowAgentOverrides: overrides,
+	})
+	if state["workflowProfileSnapshot"] != snapshot || state["workflowAgentOverrides"] != overrides {
+		t.Fatalf("boot task lost its profile routing: %#v", state)
 	}
 }

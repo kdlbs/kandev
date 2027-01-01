@@ -10,5 +10,5 @@ import type { FeatureName } from "@/lib/state/slices/features/types";
  * See docs/decisions/0007-runtime-feature-flags.md for the rollout pattern.
  */
 export function useFeature(name: FeatureName): boolean {
-  return useAppStore((s) => s.features[name]);
+  return useAppStore((s) => s.features?.[name] ?? false);
 }

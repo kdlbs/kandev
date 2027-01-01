@@ -15,7 +15,7 @@ export function terminalWelcome(url: string) {
   const heading = isAgent ? "Mock agent terminal" : "Acme Platform workspace";
   return (
     `\u001b[2J\u001b[H\u001b[1;36m${heading}\u001b[0m\r\n` +
-    "Browser demo shell. Commands run against simulated workspace data.\r\n\r\n" +
+    "Browser demo shell. Commands run\r\nagainst simulated workspace data.\r\n\r\n" +
     "demo@acme-web ~/acme-web $ "
   );
 }

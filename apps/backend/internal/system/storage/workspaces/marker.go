@@ -12,6 +12,8 @@ import (
 const (
 	OwnershipMarkerFilename = ".kandev-workspace.json"
 	quarantineManifestName  = ".kandev-quarantine.json"
+	// TaskArtifactsDirName holds disposable task output inside a task root.
+	TaskArtifactsDirName = ".kandev-artifacts"
 )
 
 func WriteOwnershipMarker(root string, marker OwnershipMarker) error {
@@ -119,4 +121,20 @@ func readOwnershipMarker(root string) (OwnershipMarker, bool, error) {
 
 func ReadOwnershipMarker(root string) (OwnershipMarker, bool, error) {
 	return readOwnershipMarker(root)
+}
+
+// TaskArtifactsDir returns the task-root artifacts directory for a marked task
+// root or a direct checkout beneath one.
+func TaskArtifactsDir(workspacePath string) string {
+	if !filepath.IsAbs(workspacePath) {
+		return ""
+	}
+	clean := filepath.Clean(workspacePath)
+	for _, root := range []string{clean, filepath.Dir(clean)} {
+		marker, found, err := ReadOwnershipMarker(root)
+		if err == nil && found && marker.LayoutVersion == LayoutVersionSemantic && marker.TaskDirName == filepath.Base(root) {
+			return filepath.Join(root, TaskArtifactsDirName)
+		}
+	}
+	return ""
 }

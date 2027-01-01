@@ -58,6 +58,8 @@ Extend validate and next with a versioned JSON result carrying order identity, s
 
 Use shared input and expected-output fixtures for validate and next. Report structural errors separately from a valid plan waiting for evidence. Recompute on demand and never execute a check string while parsing.
 
+`main` in `scripts/plan.py` resolves a bare folder name under `docs/plans/` before inspection. `inspect` keeps its direct-child and symlink checks, and its error names the expected `docs/plans/<initiative>` form.
+
 ## Operate disposable verification instances
 
 Keep the Node CLI and extend the existing launchers. Key private state by checkout, instance and random owner. Use platform-native process identity and creation time, group or job ownership and private endpoints. Refuse ambiguous ownership. Doctor reports host, browser, shell, active workspace, socket data, mock capability and supported operations. Build bounded startup, interrupt and teardown paths. Reset prints a dry run and requires explicit apply. Seed through existing fixture clients with deterministic IDs and verify initial state. Limit overrides to the instance and restore them on exit.
@@ -93,6 +95,8 @@ Use the same maintenance command for manual, changed-scope and full runs. Reuse 
 ## Continue authorized work
 
 After the design handoff and explicit implementation request, have the SDD skill read next --json and intersect eligible IDs with authorized scope. Work sequentially in plan order. Check actual files against the checkpoint, run required checks, record evidence, then validate before selecting again. Recheck stale observations. Keep unresolved orders open and continue independent authorized work where safe. Stop at review boundaries or when no progress is possible. Summarize completed work, remaining blockers and the next safe action. Never infer permission from a ready status.
+
+The prompt-precedence gate in the spec-driven-development skill owns what counts as authorization. It accepts a step prompt only when that prompt states the user's approval and the package exists. Root `AGENTS.md` and the feature-workflow skill link to the gate instead of restating a stricter rule. The implementation reference owns the end-of-turn rule.
 
 ## Check repository handoffs
 

@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import {
   clearNavigationBlockerForTests,
   pushNavigationState,
+  registerPhoneOverlayHistory,
   setNavigationBlocker,
   subscribeHistoryCommit,
 } from "./navigation-guard";
@@ -37,4 +38,55 @@ it("does not publish rejected or failed history mutations", () => {
   pushNavigationState({}, "", "/stats");
   expect(listener).toHaveBeenCalledOnce();
   unsubscribe();
+});
+
+const overlayId = () => window.history.state?.__kandevPhoneOverlay ?? null;
+
+it.each([
+  ["a push", () => pushNavigationState({}, "", "/settings")],
+  ["a native replace", () => window.history.replaceState({}, "", "/settings")],
+])("prompts on Back after %s takes over a phone overlay entry", async (_name, navigate) => {
+  window.history.replaceState({}, "", "/t/task-a");
+  registerPhoneOverlayHistory("sheet", vi.fn());
+  navigate();
+  const blocker = vi.fn();
+  setNavigationBlocker(blocker);
+
+  window.history.back();
+
+  await vi.waitFor(() => expect(blocker).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(window.location.pathname).toBe("/settings"));
+});
+
+it("keeps an overlay reopened before its close traversal lands", async () => {
+  window.history.replaceState({}, "", "/t/task-a");
+  const release = registerPhoneOverlayHistory("first", vi.fn());
+  release();
+  await Promise.resolve();
+  const onBack = vi.fn();
+  registerPhoneOverlayHistory("second", onBack);
+
+  await vi.waitFor(() => expect(overlayId()).toBe("second"));
+  expect(onBack).not.toHaveBeenCalled();
+  window.history.back();
+  await vi.waitFor(() => expect(onBack).toHaveBeenCalledOnce());
+});
+
+it("closes the last stacked overlay with one step and no prompt", async () => {
+  window.history.replaceState({}, "", "/t/task-a");
+  const closeLower = vi.fn();
+  registerPhoneOverlayHistory("lower", closeLower);
+  const closeUpper = vi.fn();
+  const releaseUpper = registerPhoneOverlayHistory("upper", closeUpper);
+  window.history.back();
+  await vi.waitFor(() => expect(overlayId()).toBe("lower"));
+  expect(closeUpper).toHaveBeenCalledOnce();
+  releaseUpper();
+
+  const blocker = vi.fn();
+  setNavigationBlocker(blocker);
+  window.history.back();
+  await vi.waitFor(() => expect(closeLower).toHaveBeenCalledOnce());
+  expect(overlayId()).toBeNull();
+  expect(blocker).not.toHaveBeenCalled();
 });

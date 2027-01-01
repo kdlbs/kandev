@@ -680,6 +680,9 @@ func (c *PATClient) ListCheckRuns(ctx context.Context, owner, repo, ref string) 
 		checkRunsRaw = append(checkRunsRaw, page.CheckRuns...)
 		endpoint = next
 	}
+	if workflowCompletionReadBudgetActive(ctx) {
+		return completionStatusContexts(ctx, c, owner, repo, ref, checkRunsRaw)
+	}
 	var statusResult struct {
 		Statuses []ghStatusContext `json:"statuses"`
 	}
@@ -737,6 +740,9 @@ func (c *PATClient) ListWorkflowRunJobs(ctx context.Context, owner, repo string,
 		next, err := c.getPaginated(ctx, endpoint, &page)
 		if err != nil {
 			return nil, err
+		}
+		if page.Jobs == nil && workflowCompletionReadBudgetActive(ctx) {
+			return nil, fmt.Errorf("GitHub omitted workflow jobs")
 		}
 		jobs = append(jobs, convertRawWorkflowJobs(page.Jobs)...)
 		endpoint = next
@@ -1292,6 +1298,7 @@ type patPR struct {
 	HTMLURL                  string `json:"html_url"`
 	Body                     string `json:"body"`
 	State                    string `json:"state"`
+	Locked                   bool   `json:"locked"`
 	// Draft is a pointer: AC-12a requires distinguishing an omitted or null
 	// draft from a genuine false, which a plain bool can't after decode.
 	Draft          *bool  `json:"draft"`
@@ -1457,6 +1464,7 @@ func convertPatPR(raw *patPR, owner, repo string) *PR {
 		HTMLURL:              raw.HTMLURL,
 		Body:                 raw.Body,
 		State:                state,
+		Locked:               raw.Locked,
 		HeadBranch:           raw.Head.Ref,
 		HeadSHA:              raw.Head.SHA,
 		BaseBranch:           raw.Base.Ref,

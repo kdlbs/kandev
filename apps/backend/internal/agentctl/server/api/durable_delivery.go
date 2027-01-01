@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/agentctl/journal"
@@ -65,7 +66,11 @@ func (s *Server) handleDeliveryStatus(c *gin.Context) {
 		return
 	}
 	streamID := c.Query("stream_id")
-	descriptor, err := s.procMgr.DeliveryRecoveryDescriptor(c.Request.Context(), streamID)
+	read := s.procMgr.DeliveryRecoveryDescriptor
+	if c.Query("view") == "cursor" {
+		read = s.procMgr.DeliveryCursorDescriptor
+	}
+	descriptor, err := read(c.Request.Context(), streamID)
 	if err != nil {
 		if errors.Is(err, journal.ErrOwnerMismatch) {
 			writeDeliveryError(c, err)
@@ -74,7 +79,9 @@ func (s *Server) handleDeliveryStatus(c *gin.Context) {
 		// Keep the existing typed storage-unavailable response for a configured
 		// journal that cannot be read. A missing configured journal is never
 		// serialized as a successful legacy capability.
-		_, _ = s.getDeliveryJournal(c)
+		if _, available := s.getDeliveryJournal(c); available {
+			writeDeliveryError(c, err)
+		}
 		return
 	}
 	c.JSON(http.StatusOK, descriptor)
@@ -293,7 +300,7 @@ func (s *Server) handleDeliveryReplay(c *gin.Context) {
 	if !s.validateDeliveryStream(c, stream) {
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"events": events, "stream": stream})
+	c.JSON(http.StatusOK, gin.H{"events": events, "stream": stream, "server_time": time.Now().UTC()})
 }
 
 func (s *Server) handleDeliveryAcknowledgement(c *gin.Context) {
@@ -389,6 +396,8 @@ var errAgentStreamReplayStopped = errors.New("agent stream replay stopped")
 
 const agentStreamReplayPageSize = 1000
 
+var agentStreamReplayNow = time.Now
+
 // replayAgentStream sends committed replay pages before the live update
 // channel is selected. Agentctl commits events before publishing them, so a
 // backend reconnect can use the journal as the source of truth for the whole
@@ -481,6 +490,12 @@ func writeAgentStreamReplayEvent(event journal.Event, write func(adapter.AgentEv
 	notification.DeliveryHarnessGeneration = event.HarnessGeneration
 	notification.DeliverySequence = event.Sequence
 	notification.DeliverySubmissionID = event.SubmissionID
+	notification.DeliveryAgeMS = 0
+	if !event.CreatedAt.IsZero() {
+		if age := agentStreamReplayNow().Sub(event.CreatedAt); age > 0 {
+			notification.DeliveryAgeMS = age.Milliseconds()
+		}
+	}
 	return write(notification)
 }
 
@@ -522,6 +537,10 @@ func writeDeliveryError(c *gin.Context, err error) {
 	status := http.StatusInternalServerError
 	code := "DURABLE_DELIVERY_ERROR"
 	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		status, code = http.StatusGatewayTimeout, "DELIVERY_DEADLINE_EXCEEDED"
+	case errors.Is(err, context.Canceled):
+		status, code = http.StatusRequestTimeout, "DELIVERY_CANCELLED"
 	case errors.Is(err, journal.ErrCursorExpired):
 		status, code = http.StatusGone, "CURSOR_EXPIRED"
 	case errors.Is(err, journal.ErrStreamNotFound):

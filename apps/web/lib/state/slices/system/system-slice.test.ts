@@ -230,3 +230,32 @@ describe("system slice", () => {
     expect(store.getState().system.storage.analysisRevision).toBe(2);
   });
 });
+
+describe("system job terminal guard", () => {
+  // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-004.3
+  it.each(["succeeded", "failed", "cancelled"] as const)(
+    "ignores a non-terminal update for a %s job",
+    (terminal) => {
+      const store = makeStore();
+      const finished: SystemJob = {
+        ...JOB,
+        state: terminal,
+        ended_at: "2026-05-18T00:01:00Z",
+      };
+      store.getState().upsertSystemJob(finished);
+      store.getState().upsertSystemJob({ ...JOB, state: "running" });
+
+      expect(store.getState().system.jobs["job-1"]).toEqual(finished);
+    },
+  );
+
+  it("allows a terminal update to replace a terminal job", () => {
+    const store = makeStore();
+    const succeeded: SystemJob = { ...JOB, state: "succeeded" };
+    const failed: SystemJob = { ...JOB, state: "failed", message: "late failure" };
+    store.getState().upsertSystemJob(succeeded);
+    store.getState().upsertSystemJob(failed);
+
+    expect(store.getState().system.jobs["job-1"]).toEqual(failed);
+  });
+});

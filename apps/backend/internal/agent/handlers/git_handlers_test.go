@@ -67,12 +67,11 @@ func TestWsGitReads_MissingSession(t *testing.T) {
 	}
 }
 
-// blockingExecutionLookup is a counted, blocking ExecutionLookup used by the
-// singleflight dedup tests. Each GetOrEnsureExecution call bumps a counter,
-// signals on `entered` (non-blocking), then blocks on `release` so the test
-// can fire N concurrent requests and assert exactly one ever runs the inner
-// work. Returns `err` once released — set to ErrSessionWorkspaceNotReady so
-// the handler returns the graceful not-ready envelope rather than failing.
+type singleflightRequestContextKey struct{}
+
+// blockingExecutionLookup blocks the shared live-resolution path used by
+// singleflight tests. Request preflights return a live execution immediately;
+// only the detached computation increments calls and waits on release.
 type blockingExecutionLookup struct {
 	mu      sync.Mutex
 	calls   int
@@ -86,6 +85,15 @@ func (b *blockingExecutionLookup) GetExecutionBySessionID(_ string) (*lifecycle.
 }
 
 func (b *blockingExecutionLookup) GetOrEnsureExecution(ctx context.Context, _ string) (*lifecycle.AgentExecution, error) {
+	return nil, lifecycle.ErrSessionWorkspaceNotReady
+}
+
+func (b *blockingExecutionLookup) ResolveReadOnlyWorkspaceExecution(
+	ctx context.Context, sessionID string,
+) (*lifecycle.AgentExecution, bool, error) {
+	if ctx.Value(singleflightRequestContextKey{}) != nil {
+		return &lifecycle.AgentExecution{SessionID: sessionID}, true, nil
+	}
 	b.mu.Lock()
 	b.calls++
 	b.mu.Unlock()
@@ -95,9 +103,12 @@ func (b *blockingExecutionLookup) GetOrEnsureExecution(ctx context.Context, _ st
 	}
 	select {
 	case <-b.release:
-		return nil, b.err
+		if b.err != nil {
+			return nil, true, b.err
+		}
+		return &lifecycle.AgentExecution{SessionID: sessionID}, true, nil
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, true, ctx.Err()
 	}
 }
 
@@ -128,6 +139,16 @@ func (m *mockExecutionLookup) GetOrEnsureExecution(_ context.Context, sessionID 
 		return nil, fmt.Errorf("no execution for session %s", sessionID)
 	}
 	return exec, nil
+}
+
+func (m *mockExecutionLookup) ResolveReadOnlyWorkspaceExecution(
+	_ context.Context, sessionID string,
+) (*lifecycle.AgentExecution, bool, error) {
+	exec, ok := m.executions[sessionID]
+	if !ok {
+		return nil, false, nil
+	}
+	return exec, true, nil
 }
 
 func (m *mockExecutionLookup) CheckSessionExecAccess(context.Context, string) error {
@@ -1153,7 +1174,8 @@ func TestWsGitCommits_SingleflightDedupesConcurrentRequests(t *testing.T) {
 		for i := 0; i < N; i++ {
 			go func() {
 				msg, _ := ws.NewRequest("test", ws.ActionSessionGitCommits, GitCommitsRequest{SessionID: "session-1", Limit: 50})
-				r, err := h.wsGitCommits(context.Background(), msg)
+				ctx := context.WithValue(context.Background(), singleflightRequestContextKey{}, true)
+				r, err := h.wsGitCommits(ctx, msg)
 				results <- result{r, err}
 			}()
 		}
@@ -1212,7 +1234,8 @@ func TestWsGitCommits_SingleflightWaiterCancellationDoesNotPoisonOthers(t *testi
 		cancels := make([]context.CancelFunc, N)
 		for i := 0; i < N; i++ {
 			results[i] = make(chan result, 1)
-			ctxs[i], cancels[i] = context.WithCancel(context.Background())
+			ctx := context.WithValue(context.Background(), singleflightRequestContextKey{}, true)
+			ctxs[i], cancels[i] = context.WithCancel(ctx)
 		}
 		defer func() {
 			for _, c := range cancels {
@@ -1294,7 +1317,8 @@ func TestWsCumulativeDiff_SingleflightDedupesConcurrentRequests(t *testing.T) {
 		for i := 0; i < N; i++ {
 			go func() {
 				msg, _ := ws.NewRequest("test", ws.ActionSessionCumulativeDiff, CumulativeDiffRequest{SessionID: "session-1"})
-				r, err := h.wsCumulativeDiff(context.Background(), msg)
+				ctx := context.WithValue(context.Background(), singleflightRequestContextKey{}, true)
+				r, err := h.wsCumulativeDiff(ctx, msg)
 				results <- result{r, err}
 			}()
 		}

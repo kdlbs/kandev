@@ -13,9 +13,8 @@ export interface SeedRunningGeneratingSessionOptions {
   // Duration for the default `/sleep N` predecessor. Ignored when
   // predecessorPrompt is set.
   sleepSeconds?: number;
-  // Overrides the default `/sleep N` predecessor entirely — used by the
-  // folded/deferred tests to seed steer-fold-setup / steer-defer-setup
-  // instead.
+  // Overrides the default `/sleep N` predecessor entirely for tests that
+  // need a deterministic long-running foreground turn.
   predecessorPrompt?: string;
   // Starts the task directly with the generating turn instead of waiting for
   // the setup-only simple-message turn to complete first.

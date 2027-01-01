@@ -45,7 +45,9 @@ function topBarProps(remote: RemoteExecutorStatus | null, primaryExecutorType: s
 
 function layoutProps(remote: RemoteExecutorStatus | null, primaryExecutorType: string | null) {
   return buildTaskLayoutProps({
+    task: null,
     taskProps: taskProps(primaryExecutorType),
+    workflowSteps: [],
     repository: null,
     effectiveSessionId: "session-1",
     initialScripts: [],

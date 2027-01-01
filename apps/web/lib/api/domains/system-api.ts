@@ -12,6 +12,7 @@ import type {
   FrontendLogUploadChunk,
   UpdatesResponse,
   JobAcceptResponse,
+  MaintenanceProgress,
   RestartCapability,
   RestartResponse,
   StorageAdoptionResponse,
@@ -69,6 +70,12 @@ export function openDataFolder(options?: ApiRequestOptions): Promise<{ path: str
 
 export function fetchDatabaseStats(options?: ApiRequestOptions): Promise<DatabaseStats> {
   return fetchJson<DatabaseStats>(`${SYSTEM_BASE}/database`, options);
+}
+
+export function fetchMaintenanceProgress(
+  options?: ApiRequestOptions,
+): Promise<MaintenanceProgress> {
+  return fetchJson<MaintenanceProgress>(`${SYSTEM_BASE}/database/maintenance`, options);
 }
 
 export function retryDatabaseStats(options?: ApiRequestOptions): Promise<void> {

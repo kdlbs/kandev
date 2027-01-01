@@ -169,6 +169,10 @@ func (m *Manager) claimIdleSuspension(
 		*stage = "active_execution_work"
 		return nil, fmt.Errorf("known execution activity is active: %w", ErrIdleSuspensionRejected)
 	}
+	if execution.activeWorkspaceDownloads.Load() > 0 {
+		*stage = "active_workspace_download"
+		return nil, fmt.Errorf("a workspace download is active: %w", ErrIdleSuspensionRejected)
+	}
 	*stage = "running_inventory"
 	running, err := store.GetExecutorRunningBySessionID(ctx, identity.SessionID)
 	if err != nil {

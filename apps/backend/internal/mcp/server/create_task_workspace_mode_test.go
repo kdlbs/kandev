@@ -98,3 +98,39 @@ func TestCreateTaskWorkspaceModeArguments(t *testing.T) {
 		})
 	}
 }
+
+// @covers AC-TASKS-MCP-WORKSPACE-MODE-004.10 AC-TASKS-MCP-WORKSPACE-MODE-004.11
+func TestCreateTaskRepositoryBases(t *testing.T) {
+	for _, mode := range []string{ModeTask, ModeExternal} {
+		t.Run(mode, func(t *testing.T) {
+			backend := &testBackend{response: map[string]any{"id": "child"}}
+			s := New(backend, "", "", 10005, newTestLogger(t), "", false, mode)
+			props := s.mcpServer.ListTools()["create_task_kandev"].Tool.InputSchema.Properties
+			assert.Contains(t, props["base_branch"].(map[string]any)["description"], "first repository")
+			require.Contains(t, props, "repositories")
+			assert.Contains(t, props["repositories"].(map[string]any)["description"], "base_branch")
+			repos := []any{
+				map[string]any{"repository_id": "app", "base_branch": "feature/local"},
+				map[string]any{"repository_id": "plugin", "base_branch": "release"},
+			}
+			args := map[string]any{"title": "Child", "parent_id": "parent"}
+			for _, bad := range []any{[]any{}, []any{map[string]any{}},
+				[]any{map[string]any{"repository_id": " "}},
+				[]any{map[string]any{"repository_id": "app", "base_branch": " "}},
+				[]any{map[string]any{"repository_id": "app", "local_path": "bad"}},
+			} {
+				args["repositories"] = bad
+				require.True(t, callTool(t, s, "create_task_kandev", args).IsError)
+			}
+			args["repositories"] = repos
+			for _, key := range []string{"repository_id", "repository_url", "local_path", "base_branch"} {
+				args[key] = "conflict"
+				require.True(t, callTool(t, s, "create_task_kandev", args).IsError)
+				delete(args, key)
+			}
+			require.Empty(t, backend.lastAction)
+			require.False(t, callTool(t, s, "create_task_kandev", args).IsError)
+			require.Equal(t, repos, backend.lastPayload.(map[string]any)["repositories"])
+		})
+	}
+}

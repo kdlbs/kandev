@@ -63,7 +63,17 @@ func (e *Executor) applyDeliveryIdentity(
 	if (req.ForceContextContinuation || req.ReplaceNativeConversation) && current != nil {
 		generation++
 	}
-	if req.InterruptedSubmissionID != "" {
+	if req.RestartSynthesizedRestore {
+		if req.InterruptedSubmissionID != "" || req.InterruptedStreamID != "" ||
+			current == nil || req.RequiredNativeConversationID == "" ||
+			current.NativeSessionID != req.RequiredNativeConversationID ||
+			req.InterruptedHarnessGeneration == 0 ||
+			uint64(current.Generation) != req.InterruptedHarnessGeneration ||
+			req.ForceContextContinuation || req.ReplaceNativeConversation {
+			return errors.New("restart-synthesized native continuation identity changed")
+		}
+		generation = current.Generation + 1
+	} else if req.InterruptedSubmissionID != "" {
 		if current == nil || req.RequiredNativeConversationID == "" || current.NativeSessionID != req.RequiredNativeConversationID || uint64(current.Generation) != req.InterruptedHarnessGeneration || req.InterruptedStreamID == "" || req.ForceContextContinuation {
 			return errors.New("interrupted native continuation identity changed")
 		}

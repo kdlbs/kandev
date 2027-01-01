@@ -37,8 +37,7 @@ export async function exerciseImportedSSHRepair(
     page.getByText("builder@legacy.example.invalid:2222", { exact: true }),
   ).toBeVisible();
   const picker = page.getByLabel("Shared connection", { exact: true });
-  if (touch) await expect(picker).toHaveText(route.destination.name);
-  else await expect(picker).toHaveValue(id!);
+  await expect(picker).toHaveText(route.destination.name);
   await expect(page.getByRole("button", { name: "Test executor", exact: true })).toBeDisabled();
   const review = page.getByRole("button", { name: "Review connection", exact: true });
   expect((await requireBox(review, "Review connection")).height + 0.01).toBeGreaterThanOrEqual(

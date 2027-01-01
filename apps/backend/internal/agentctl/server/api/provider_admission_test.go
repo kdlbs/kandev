@@ -40,3 +40,25 @@ func TestMCPProviderReplacementRejectsNewProviderRequests(t *testing.T) {
 	require.NoError(t, err)
 	release()
 }
+
+func TestProviderProbesRemainAvailableDuringReplacement(t *testing.T) {
+	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "json"})
+	require.NoError(t, err)
+	cfg := &config.InstanceConfig{WorkDir: t.TempDir(), AuthToken: "control"}
+	mgr := process.NewManager(cfg, log)
+	defer func() { _ = mgr.StopForTeardown(context.Background()) }()
+	server := NewServer(cfg, mgr, nil, nil, log)
+	require.NoError(t, mgr.ReserveProviderReplacement("operation", time.Now().Add(time.Minute)))
+
+	for _, action := range []string{agentActionBackgroundProbe, agentActionReplacementProbe} {
+		message, err := ws.NewRequest("probe", action, map[string]string{"session_id": "session"})
+		require.NoError(t, err)
+		response := server.handleAgentStreamRequest(context.Background(), message)
+		require.Equal(t, ws.MessageTypeError, response.Type)
+		require.NotContains(t, string(response.Payload), "provider_replacement_pending", action)
+		require.Contains(t, string(response.Payload), "agent not running", action)
+	}
+	_, release, err := mgr.BeginOwnedOperation(context.Background())
+	require.NoError(t, err)
+	release()
+}

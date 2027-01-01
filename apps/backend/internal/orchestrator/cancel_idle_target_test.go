@@ -106,12 +106,6 @@ func TestExplicitCancellationIdleTargetRefinements(t *testing.T) {
 				svc.SetBackgroundWorkObserver(&settlingBackgroundWorkObserver{open: []string{"session-idle"}})
 			},
 		},
-		{
-			name: "in-flight steer outside prompt admission",
-			setup: func(_ *testing.T, svc *Service, _ *sqliterepo.Repository) {
-				svc.steerInFlight.Store("session-idle", struct{}{})
-			},
-		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()

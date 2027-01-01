@@ -574,7 +574,7 @@ function DesktopProfileSelection({
           <DialogTitle>{t(copy.title)}</DialogTitle>
           <p className="text-sm text-muted-foreground">{t(copy.description)}</p>
         </DialogHeader>
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain">
+        <div className="-m-0.5 p-0.5 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain">
           <AuthorExclusionWarningList warnings={preview.warnings ?? []} />
           {preview.profiles.length === 0 && missingSteps.length > 0 && (
             <EmptyProfileCallout onRetry={onRetryPreview} touch={false} />

@@ -1,6 +1,7 @@
 import type { KubernetesProfileConfigForm } from "@/components/settings/kubernetes-config";
 import { kubernetesProfileInvalidReason } from "@/components/settings/kubernetes-validation";
 import type { ProfileEnvVar } from "@/lib/types/http";
+import { hasDockerStorageError, type DockerStorageValues } from "./docker-storage-validation";
 import { rowsToEnvVars, type EnvVarRow } from "./env-vars-card";
 import {
   dockerNetworksInvalidReasonKey,
@@ -10,6 +11,18 @@ import {
 import { hasSpriteGitHubToken, splitSpriteLogin } from "./executor-profile-baselines";
 
 const SPRITES_TOKEN_KEY = "SPRITES_API_TOKEN";
+
+export function prepareScriptSaveField(value: string, baseline: string): string | undefined {
+  return value === baseline ? undefined : value;
+}
+
+export function prepareScriptSaveFields(value: string, baseline: string) {
+  return { revision: value, request: prepareScriptSaveField(value, baseline) };
+}
+
+export function isValidEnvironmentVariableName(value: string): boolean {
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(value);
+}
 
 export function buildProfileEnvVars(
   rows: EnvVarRow[],
@@ -25,34 +38,76 @@ export function buildProfileEnvVars(
   return vars;
 }
 
-type ProfileValidationState = DockerNetworkFormValues & {
-  isKubernetes: boolean;
-  name: string;
-  authModeInvalid?: boolean;
-  mcpPolicyErrorKey: string | null;
-  isSprites: boolean;
-  spritesSecretId: string | null;
-  remoteCredentials?: string[];
-  envVarRows?: EnvVarRow[];
-  kubernetesProfile: KubernetesProfileConfigForm;
+type ProfileValidationState = DockerNetworkFormValues &
+  DockerStorageValues & {
+    isDocker: boolean;
+    isKubernetes: boolean;
+    name: string;
+    authModeInvalid?: boolean;
+    mcpPolicyErrorKey: string | null;
+    isSprites: boolean;
+    spritesSecretId: string | null;
+    remoteCredentials?: string[];
+    envVarRows?: EnvVarRow[];
+    kubernetesProfile: KubernetesProfileConfigForm;
+  };
+
+export type ProfileValidationTab = "general" | "environment" | "credentials" | "advanced";
+
+export type ProfileValidationResult = {
+  message: string;
+  tab: ProfileValidationTab;
 };
+
+function advancedProfileValidation(
+  form: ProfileValidationState,
+  t: (key: string) => string,
+): ProfileValidationResult | undefined {
+  if (form.isDocker && hasDockerStorageError(form)) {
+    return { message: t("executors:dockerStorageInvalid"), tab: "advanced" };
+  }
+  const networkReasonKey = dockerNetworksInvalidReasonKey(form);
+  return networkReasonKey ? { message: t(networkReasonKey), tab: "advanced" } : undefined;
+}
+
+export function profileSaveValidation(
+  form: ProfileValidationState,
+  canManageKubernetes: boolean,
+  t: (key: string) => string,
+): ProfileValidationResult | undefined {
+  if (form.isKubernetes && !canManageKubernetes) {
+    return { message: t("executors:kubernetesAdminSaveOnly"), tab: "general" };
+  }
+  if (!form.name.trim()) return { message: t("executors:profileNameIsRequired"), tab: "general" };
+  if (
+    form.envVarRows?.some(
+      (row) => row.key.trim() !== "" && !isValidEnvironmentVariableName(row.key.trim()),
+    )
+  ) {
+    return { message: t("executors:environmentVariableNameInvalid"), tab: "environment" };
+  }
+  if (form.authModeInvalid)
+    return { message: t("executors:selectAValidAuthMode"), tab: "credentials" };
+  if (form.mcpPolicyErrorKey) return { message: t(form.mcpPolicyErrorKey), tab: "advanced" };
+  if (form.isSprites && !form.spritesSecretId) {
+    return { message: t("executors:spritesTokenIsRequired"), tab: "general" };
+  }
+  if (hasSpriteLoginConflict(form))
+    return { message: t("executors:spriteLoginConflict"), tab: "credentials" };
+  const advancedError = advancedProfileValidation(form, t);
+  if (advancedError) return advancedError;
+  const kubernetesReason = form.isKubernetes
+    ? kubernetesProfileInvalidReason(form.kubernetesProfile, t)
+    : undefined;
+  return kubernetesReason ? { message: kubernetesReason, tab: "general" } : undefined;
+}
 
 export function profileSaveInvalidReason(
   form: ProfileValidationState,
   canManageKubernetes: boolean,
   t: (key: string) => string,
 ): string | undefined {
-  if (form.isKubernetes && !canManageKubernetes) {
-    return t("executors:kubernetesAdminSaveOnly");
-  }
-  if (!form.name.trim()) return t("executors:profileNameIsRequired");
-  if (form.authModeInvalid) return t("executors:selectAValidAuthMode");
-  if (form.mcpPolicyErrorKey) return t(form.mcpPolicyErrorKey);
-  if (form.isSprites && !form.spritesSecretId) return t("executors:spritesTokenIsRequired");
-  if (hasSpriteLoginConflict(form)) return t("executors:spriteLoginConflict");
-  const networkReasonKey = dockerNetworksInvalidReasonKey(form);
-  if (networkReasonKey) return t(networkReasonKey);
-  return form.isKubernetes ? kubernetesProfileInvalidReason(form.kubernetesProfile, t) : undefined;
+  return profileSaveValidation(form, canManageKubernetes, t)?.message;
 }
 
 function hasSpriteLoginConflict(form: ProfileValidationState) {

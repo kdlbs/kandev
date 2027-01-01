@@ -103,6 +103,7 @@ test.describe("Workflow agent profile switching on mobile", () => {
       state: "WAITING_FOR_INPUT",
     });
     expect(profileBSession).toMatchObject({
+      agent_profile_id: profileB.id,
       is_primary: false,
       state: "WAITING_FOR_INPUT",
     });
@@ -110,16 +111,16 @@ test.describe("Workflow agent profile switching on mobile", () => {
     await testPage.goto(`/t/${task.id}`);
     const details = new SessionPage(testPage);
     await details.waitForLoad();
-    const picker = testPage.getByTestId("mobile-sessions-pill");
+    const picker = testPage.getByTestId("mobile-task-picker-trigger");
     await picker.tap();
 
     for (const taskSession of sessions) {
       const row = testPage.getByTestId(`mobile-session-row-${taskSession.id}`);
       await expect(row).toBeVisible();
       await expect(row).toContainText(
-        taskSession.agent_profile_id === profileA.id ? profileA.name : profileB.name,
+        taskSession.agent_profile_id === profileA.id ? "Mock Fast" : "Mock Slow",
       );
-      await expect(testPage.getByTestId(`mobile-session-state-${taskSession.id}`)).toBeVisible();
+      await expect(row.getByTestId(`mobile-session-state-${taskSession.id}`)).toHaveText("Ready");
       const rowBox = await row.boundingBox();
       expect(rowBox).not.toBeNull();
       expect(rowBox!.height).toBeGreaterThanOrEqual(44);

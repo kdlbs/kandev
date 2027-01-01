@@ -16,6 +16,10 @@ import (
 // requires when a concurrent writer wins the compare-and-set race.
 const deferredLaunchCASRetryBudget = 3
 
+// ceilingClaimOwnerSuccessor labels the short-lived claim a new launch takes
+// while it settles the stale record that occupies the task's queue slot.
+const ceilingClaimOwnerSuccessor = "successor_launch"
+
 // ErrCeilingLaunchConflict reports an automatic launch refusal that could not
 // replace a different launch already queued for the same task. The first
 // record remains durable, while the caller retains ownership of the second
@@ -47,27 +51,31 @@ func (s *Service) publishTaskUpdatedByID(ctx context.Context, taskID string) {
 // record's bookkeeping (AC-22a) and is never nested with the payload. sessionID,
 // population, populationKnown and ceiling describe this refusal for the AC-49
 // card carrier; sessionID is empty for seam 1, which AC-49 excludes entirely.
+//
+// A different launch already queued for the task wins unless the retry sweep
+// would drop it. A stale record is settled first, then the refusal is
+// recorded in the slot it held.
 func (s *Service) deferCeilingRefusal(
 	ctx context.Context, taskID, sessionID string, kind models.CeilingLaunchKind, payload map[string]interface{},
 	reasonCode string, population int, populationKnown bool, ceiling int, origins ...launchOrigin,
 ) error {
-	// The admission lock protects only the read/merge/CAS sequence. State
-	// repair, card surfacing, and task publication can invoke other runtime
-	// paths, so they run after the durable record is released.
-	admissionCtx, release := s.lockCeilingEntryAdmission(ctx, taskID)
-	var (
-		result    error
-		reconcile bool
-		surface   bool
-		publish   bool
-	)
-	func() {
-		defer release()
-		// Capture the route/entry identity that is already committed at the
-		// admission boundary. The payload remains the first launch description;
-		// this only adds the durable binding needed to reject stale replay.
-		payload = s.enrichCeilingLaunchPayload(admissionCtx, taskID, sessionID, payload)
-		for attempt := 0; attempt < deferredLaunchCASRetryBudget; attempt++ {
+	// Lost compares and stale-record replacements share one retry budget.
+	for attempt := 0; attempt < deferredLaunchCASRetryBudget; attempt++ {
+		var (
+			result      error
+			conflicting *models.CeilingDeferral
+			claimed     bool
+			retry       bool
+			reconcile   bool
+			surface     bool
+			publish     bool
+		)
+		// Settlement and publication can re-enter admission. Hold the lock
+		// only while reading and writing the queue slot.
+		func() {
+			admissionCtx, release := s.lockCeilingEntryAdmission(ctx, taskID)
+			defer release()
+			payload = s.enrichCeilingLaunchPayload(admissionCtx, taskID, sessionID, payload)
 			existingRaw, prior, err := s.repo.GetTaskDeferredLaunch(admissionCtx, taskID)
 			if err != nil {
 				result = fmt.Errorf("reading deferred launch for task %s: %w", taskID, err)
@@ -93,13 +101,10 @@ func (s *Service) deferCeilingRefusal(
 					return
 				}
 				if !equivalent || !sameCeilingAdmissionOrigin(existingCeiling, deferral) {
-					// A different launch: retain the one already stored and report
-					// the collision rather than losing either payload silently.
-					s.logger.Zap().Warn("ceiling refusal superseded by an earlier pending deferral for the same task",
-						zap.String("task_id", taskID),
-						zap.String("stored_kind", string(existingCeiling.Kind)),
-						zap.String("superseded_kind", string(kind)),
-						zap.String(ceilingFieldReasonCode, ceilingReasonSuperseded))
+					// Binding enrichment can write to the stored payload. Leave
+					// a live dispatcher's identity intact.
+					conflicting = &existingCeiling
+					claimed = s.ceilingDeferralClaimed(existingRaw)
 					result = fmt.Errorf("%w: task %s already holds %s", ErrCeilingLaunchConflict, taskID, existingCeiling.Kind)
 					return
 				}
@@ -146,29 +151,83 @@ func (s *Service) deferCeilingRefusal(
 				return
 			}
 			if lostCompare {
-				continue
+				retry = true
+				return
 			}
 			result = fmt.Errorf("writing deferred launch for task %s: repository reported neither stored nor a lost compare", taskID)
-			return
+		}()
+		if retry {
+			continue
 		}
-		result = fmt.Errorf("%s: could not persist deferred launch for task %s after %d attempts",
-			ceilingReasonDeferWriteFailed, taskID, deferredLaunchCASRetryBudget)
-	}()
-	if result != nil {
-		return result
+		if conflicting != nil {
+			// Never clear the slot without an attempt left to refill it.
+			if !claimed && attempt+1 < deferredLaunchCASRetryBudget && s.settleStaleCeilingDeferral(ctx, taskID, *conflicting) {
+				continue
+			}
+			s.logger.Zap().Warn("ceiling refusal superseded by an earlier pending deferral for the same task",
+				zap.String("task_id", taskID),
+				zap.String("stored_kind", string(conflicting.Kind)),
+				zap.String("superseded_kind", string(kind)),
+				zap.String(ceilingFieldReasonCode, ceilingReasonSuperseded))
+		}
+		if result != nil {
+			return result
+		}
+		if reconcile {
+			s.reconcileQueuedTaskState(ctx, taskID)
+		}
+		if surface {
+			s.attemptCeilingSurfaceWrite(ctx, taskID)
+		}
+		// A lost compare means a concurrent writer already moved the record; their
+		// admission path will fire the side effects.
+		if publish {
+			s.publishTaskUpdatedByID(ctx, taskID)
+		}
+		return nil
 	}
-	if reconcile {
-		s.reconcileQueuedTaskState(ctx, taskID)
+	return fmt.Errorf("%s: could not persist deferred launch for task %s after %d attempts",
+		ceilingReasonDeferWriteFailed, taskID, deferredLaunchCASRetryBudget)
+}
+
+// settleStaleCeilingDeferral disposes of a stored launch that the retry sweep
+// would drop. It reports whether that record left the queue slot, so the caller
+// can read the slot again. Uncertain reads, a live dispatch claim, a failed
+// settlement, and a launch that can still run all keep the record.
+//
+// Settlement calls into automation and Office, so it must run outside the
+// admission lock. A caller that already owns the lock keeps the conflict and
+// leaves the stale record to the retry sweep.
+func (s *Service) settleStaleCeilingDeferral(ctx context.Context, taskID string, stored models.CeilingDeferral) bool {
+	if ceilingEntryAdmissionLockHeld(ctx, taskID) {
+		return false
 	}
-	if surface {
-		s.attemptCeilingSurfaceWrite(ctx, taskID)
+	task, err := s.repo.GetTask(ctx, taskID)
+	if err != nil || task == nil {
+		return false
 	}
-	// A lost compare means a concurrent writer already moved the record; their
-	// admission path will fire the side effects.
-	if publish {
-		s.publishTaskUpdatedByID(ctx, taskID)
+	stored, ok := s.prepareCeilingDeferral(ctx, task, stored)
+	if !ok {
+		return false
 	}
-	return nil
+	reasonCode, detail, drop := s.evaluateCeilingDropReasons(ctx, task, stored)
+	if !drop {
+		return false
+	}
+	claim, matches, err := s.claimExactCeilingDeferral(ctx, taskID, stored, ceilingClaimOwnerSuccessor)
+	if err != nil {
+		s.logger.Zap().Warn("could not claim a stale ceiling deferral for replacement",
+			zap.String("task_id", taskID), zap.Error(err))
+		return false
+	}
+	if claim == nil {
+		// A match means another dispatcher owns the record. Without one, the
+		// record already changed or disappeared.
+		return !matches
+	}
+	defer claim.releaseIfHeld(ctx)
+	return s.dropCeilingDeferral(withCeilingDispatchClaim(ctx, claim), task,
+		sessionIDFromCeilingPayload(claim.deferral), claim.deferral, reasonCode, detail)
 }
 
 // reconcileQueuedTaskState repairs legacy task rows as soon as the durable

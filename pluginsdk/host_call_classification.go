@@ -48,6 +48,7 @@ var hostCallCallerExempt = map[string]struct{}{
 	pluginv1.Host_SealUsageOwnershipGenerationV1_FullMethodName:       {},
 	pluginv1.Host_GetUsageOwnershipGenerationReceiptV1_FullMethodName: {},
 	pluginv1.Host_AbortUsageOwnershipGenerationV1_FullMethodName:      {},
+	pluginv1.Host_GetUsageOwnershipCapabilitiesV1_FullMethodName:      {},
 	pluginv1.Host_GetConfig_FullMethodName:                            {},
 	pluginv1.Host_RevealSecret_FullMethodName:                         {},
 	pluginv1.Host_GetSecret_FullMethodName:                            {},
@@ -56,6 +57,7 @@ var hostCallCallerExempt = map[string]struct{}{
 	pluginv1.Host_EmitEvent_FullMethodName:                            {},
 
 	pluginv1.Host_ListAgentProfiles_FullMethodName:             {},
+	pluginv1.Host_ReplaceAgentProfileModel_FullMethodName:      {},
 	pluginv1.Host_ListExecutorProfiles_FullMethodName:          {},
 	pluginv1.Host_CheckpointExecutorResource_FullMethodName:    {},
 	pluginv1.Host_ReportExecutorProgress_FullMethodName:        {},

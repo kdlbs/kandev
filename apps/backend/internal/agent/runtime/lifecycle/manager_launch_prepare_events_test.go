@@ -255,6 +255,7 @@ func TestLaunchManagedWorkspaceSourceFailureSettlesHandedOffPreparation(t *testi
 }
 
 func TestLaunch_PromotionPublishesPrepareCompletedAfterCursorMCPPreparation(t *testing.T) {
+	installStubCursorCLI(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	cursorHome := filepath.Join(home, ".cursor")
@@ -294,6 +295,7 @@ func TestLaunch_PromotionPublishesPrepareCompletedAfterCursorMCPPreparation(t *t
 		got, err := manager.Launch(context.Background(), &LaunchRequest{
 			TaskID: execution.TaskID, SessionID: execution.SessionID,
 			AgentProfileID: profile.ProfileID, ExecutorType: "local",
+			LocalRuntimeSelection: verifiedCursorRuntime(),
 		})
 		done <- launchOutcome{execution: got, err: err}
 	}()
@@ -429,4 +431,21 @@ func prepareProgressPayloads(eventBus *MockEventBusWithTracking) []*PrepareProgr
 		}
 	}
 	return out
+}
+
+func TestLaunch_WorkspaceOnlyPrepareWithoutAgentProfileDoesNotRequireProfile(t *testing.T) {
+	mgr, _ := newPrepareEventsTestManager(t, "profile-unused")
+	mgr.profileResolver = &countingProfileResolver{err: errors.New("profile not found")}
+	workspace := t.TempDir()
+	execution, err := mgr.Launch(context.Background(), &LaunchRequest{
+		TaskID:        "task-workspace-only",
+		SessionID:     "session-workspace-only",
+		ExecutorType:  string(models.ExecutorTypeMockRemote),
+		WorkspacePath: workspace,
+		IsEphemeral:   true,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, execution)
+	require.Empty(t, execution.AgentProfileID)
+	require.Empty(t, execution.AgentCommand, "workspace-only launch must not configure an agent command")
 }

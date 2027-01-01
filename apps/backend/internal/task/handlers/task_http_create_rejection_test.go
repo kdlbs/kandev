@@ -130,6 +130,22 @@ func TestHandleTaskCreateFailure_RepositoryProviderUnavailableCarriesRejection(t
 	assert.Equal(t, string(service.RepositorySelectionErrorUnavailable), resp["error_code"])
 }
 
+func TestHandleTaskCreateFailure_TaskWorktreeRepositoryCarriesReasonAndRejection(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	err := &service.PreAllocationTaskCreateError{
+		Cause: fmt.Errorf("%w: repository points at a Kandev task worktree", service.ErrInvalidWorkspaceSource),
+	}
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	handleTaskCreateFailure(c, newTestLogger(t), err)
+
+	require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
+	var resp map[string]interface{}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	assert.Equal(t, true, resp["creation_rejected"])
+	assert.Contains(t, resp["error"], "Kandev task worktree")
+}
+
 // TestHandleTaskCreateFailure_BrowserProjectNotFoundKeepsLegacyShape pins the
 // browser create route against the external surface's project mapping: it must
 // keep its generic 404 and must not gain the external-only error shape.

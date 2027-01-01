@@ -25,8 +25,8 @@ python3 scripts/plan.py handoff "docs/plans/<initiative>" --phase plan --json
 ```
 
 Replace the placeholder. Require exit zero and `action=ready`. Resolve
-errors and rerun before the handoff. Present paths, assumptions, risks and required UI
-previews to the user. Stop at the design checkpoint until a later explicit
+errors and rerun before the handoff. Present paths, assumptions, risks and required
+[UI mock images](../../../../docs/specs/guide/ui-mocks.md) to the user. Stop at the design checkpoint until a later explicit
 implementation request.
 
 This plan gate checks package readiness; it does not certify implementation.

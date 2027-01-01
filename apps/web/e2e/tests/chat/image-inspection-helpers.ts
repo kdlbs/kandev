@@ -94,11 +94,17 @@ export async function touchScroll(page: Page, canvas: Locator, axis: "x" | "y") 
   });
 }
 
-export async function exerciseComposer(page: Page, repositoryPath: string, phone: boolean) {
+export async function exerciseComposer(
+  page: Page,
+  repositoryPath: string,
+  phone: boolean,
+  capturePreview?: () => Promise<unknown>,
+) {
   const input = page.getByTestId("chat-input-editor-shell").locator('input[type="file"]');
   await input.setInputFiles(path.join(repositoryPath, RICH_OUTPUT_IMAGE));
   const opener = page.getByRole("button", { name: /^Image \(/ });
   await expect(opener).toHaveCount(1);
+  await capturePreview?.();
   const open = async () => {
     if (phone) {
       await opener.tap();

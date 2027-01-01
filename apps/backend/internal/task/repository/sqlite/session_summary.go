@@ -140,7 +140,26 @@ func taskSessionSummarySelectCols(driver string) string {
 		"ts.state", "ts.error_message", lastAgentErrorJSON, workflowReplacement, modelID, modelName,
 		selectionHealthColumns(parkingColumn), "ts.started_at", "ts.completed_at", "ts.updated_at", "ts.is_primary", "ts.review_status",
 		"ts.is_passthrough", "ts.task_environment_id", "ts.name", "ts.last_read_message_id", "ts.admitted_execution_grade, ts.admitted_execution_grade_known",
+		sessionSummaryLastActivitySelectColumn(driver),
 	}, ", ")
+}
+
+func sessionSummaryLastActivitySelectColumn(driver string) string {
+	lifecycleOnly := turnLifecycleOnlyPredicate(driver, "activity_turn")
+	return `(SELECT MAX(session_activity.activity_at)
+		FROM (
+			SELECT activity_turn.started_at AS activity_at
+			FROM task_session_turns activity_turn
+			WHERE activity_turn.task_session_id = ts.id AND NOT (` + lifecycleOnly + `)
+			UNION ALL
+			SELECT activity_turn.completed_at AS activity_at
+			FROM task_session_turns activity_turn
+			WHERE activity_turn.task_session_id = ts.id AND activity_turn.completed_at IS NOT NULL AND NOT (` + lifecycleOnly + `)
+			UNION ALL
+			SELECT activity_message.created_at AS activity_at
+			FROM task_session_messages activity_message
+			WHERE activity_message.task_session_id = ts.id AND activity_message.author_type = 'user'
+		) session_activity) AS last_activity_at`
 }
 
 // taskSessionSummaryFromClause returns the FROM clause that pairs with
@@ -155,6 +174,7 @@ func taskSessionSummaryFromClause(driver string) string {
 func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSummaryObservation, error) {
 	var observation models.TaskSessionSummaryObservation
 	var parking sql.NullString
+	var lastActivityAt interface{}
 	var (
 		queueIncarnationID  sql.NullString
 		agentProfileID      sql.NullString
@@ -200,6 +220,7 @@ func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSumma
 		&observation.NeedsRecovery, &parking, &observation.StartedAt, &completedAt, &observation.UpdatedAt, &isPrimary,
 		&reviewStatus, &isPassthrough, &taskEnvironmentID, &name, &lastReadMessageID,
 		&observation.AdmittedExecutionGrade, &observation.AdmittedExecutionGradeKnown,
+		&lastActivityAt,
 	); err != nil {
 		return nil, err
 	}
@@ -233,6 +254,13 @@ func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSumma
 	observation.LastReadMessageID = sessionSummaryNullableString(lastReadMessageID)
 	if completedAt.Valid {
 		observation.CompletedAt = &completedAt.Time
+	}
+	if lastActivityAt != nil {
+		parsed, err := parseTaskActivityTime(lastActivityAt)
+		if err != nil {
+			return nil, fmt.Errorf("parse session summary last activity: %w", err)
+		}
+		observation.LastActivityAt = &parsed
 	}
 	metadata, err := sessionSummaryMetadata(lastAgentErrorJSON, workflowReplacement, modelID.String, modelName.String)
 	if err != nil {

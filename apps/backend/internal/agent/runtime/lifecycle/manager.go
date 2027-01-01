@@ -117,6 +117,8 @@ type Manager struct {
 	// before it reads execution state under the store lock. Tests use it to order
 	// a recovery generation change against a live completion callback.
 	beforeUnnumberedCompletionStoreLock func()
+	// beforeIdleReplay pauses the replay of a held idle report in tests.
+	beforeIdleReplay func()
 
 	// taskRuntimeFences serialize runtime creation with task-scoped cleanup.
 	taskRuntimeFences taskRuntimeOwnershipFences
@@ -272,6 +274,8 @@ type Manager struct {
 	remoteStatusPollInterval time.Duration
 	remoteStatusMu           sync.RWMutex
 	remoteStatusBySession    map[string]*RemoteStatus
+	// Orders in-flight status observations; see beginRemoteStatusObservation.
+	remoteStatusOrder        map[string]*remoteStatusOrder
 	remoteRecoveryMu         sync.Mutex
 	remoteRecoveryPending    map[string]*remoteRecoveryRetry
 	remoteRecoveryCursor     string
@@ -287,6 +291,8 @@ type Manager struct {
 	remoteContributionPreflightTimeout time.Duration
 	stopCh                             chan struct{}
 	stopOnce                           sync.Once
+	streamCheckTicks                   <-chan time.Time
+	streamCheckOnce                    sync.Once
 	turnChangeRetryMu                  sync.Mutex
 	wg                                 sync.WaitGroup
 	// shuttingDown is flipped true when graceful shutdown begins (see
@@ -386,6 +392,7 @@ type Manager struct {
 	// agentctlStartupConfig is the resolved child contract applied to every
 	// managed agentctl launch path.
 	agentctlStartupConfig commonconfig.AgentctlStartupConfig
+	taskMemoryRemote      atomic.Bool
 
 	// managedGoCache provides the opt-in GOCACHE for host-local executions.
 	// System storage wiring installs it after settings persistence is ready.
@@ -529,7 +536,8 @@ func (m *Manager) runtimeExecutionCurrent(execution *AgentExecution) bool {
 	if execution == nil || execution.runtimeEpoch == 0 || m.runtimeOwner == nil {
 		return true
 	}
-	return m.runtimeOwner.IsEpochCurrent(execution.runtimeEpoch)
+	// A suspended runtime still hosts its executions.
+	return m.runtimeOwner.IsEpochBound(execution.runtimeEpoch)
 }
 
 // SetAgentctlStartupConfig wires the resolved backend-owned agentctl values
@@ -640,6 +648,7 @@ func NewManager(
 		current, exists := mgr.executionStore.Get(execution.ID)
 		return exists && current == execution && mgr.runtimeExecutionCurrent(execution)
 	}
+	mgr.streamManager.executionEligibilityState = mgr.streamExecutionEligibility
 	mgr.streamManager.onDeliveryReconciliationPhase = mgr.recordDeliveryReconciliationPhase
 	mgr.streamManager.restoreSSHDelivery = mgr.reconnectSSHDelivery
 	mgr.streamManager.onRuntimeStorageProbe = mgr.applyRuntimeStorageProbe
@@ -649,6 +658,7 @@ func NewManager(
 	// Set session manager dependencies for full orchestration
 	sessionManager.SetDependencies(eventPublisher, mgr.streamManager, executionStore, historyManager)
 	sessionManager.SetPromptStarter(mgr.BeginPrompt)
+	sessionManager.promptHandoffEnded = mgr.endPromptHandoff
 	sessionManager.preparePromptMCP = mgr.preparePromptMCP
 	sessionManager.persistPromptTurnBinding = mgr.persistExecutorRunningResult
 	sessionManager.SetInitialPromptFailureHandler(mgr.handleInitialPromptFailure)

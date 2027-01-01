@@ -1,6 +1,6 @@
 import { buildSessionModelsState } from "@/lib/state/slices/session-runtime/model-hydration";
 import { resolveTaskRoute } from "@/lib/routing/resolve-task-route";
-import { resolveDefaultSessionId } from "@/lib/session/default-session";
+import { resolveEntrySessionId } from "@/lib/session/entry-session";
 import {
   listWorkflowSteps,
   fetchTask,
@@ -385,31 +385,26 @@ function resolveTaskSessionId(
   task: Task,
   allSessionsResponse: Awaited<ReturnType<typeof listTaskSessions>>,
   requestedSessionId?: string,
+  lastFocusedSessionId?: string,
 ) {
   const sessions = allSessionsResponse.sessions ?? [];
   const ownedSessions = sessions.filter((session) => session.task_id === task.id);
-  const requestedSession = requestedSessionId
-    ? ownedSessions.find((session) => session.id === requestedSessionId)
-    : undefined;
-  const membershipPrimaries = ownedSessions.filter((session) => session.is_primary);
-  const primarySession = task.primary_session_id
-    ? ownedSessions.find((session) => session.id === task.primary_session_id)
-    : undefined;
-  return (
-    requestedSession?.id ??
-    resolveDefaultSessionId(
-      ownedSessions,
-      membershipPrimaries.length === 1 ? membershipPrimaries[0].id : primarySession?.id,
-    ) ??
-    ownedSessions[0]?.id ??
-    null
-  );
+  return resolveEntrySessionId(ownedSessions, {
+    taskId: task.id,
+    explicitSessionId: requestedSessionId,
+    rememberedSessionId: lastFocusedSessionId,
+    primarySessionId: task.primary_session_id,
+  });
 }
 
-/** Builds task identity and lightweight session state before optional resources settle. */
+/**
+ * Builds task identity and lightweight session state before optional resources settle.
+ * `lastFocusedSessionId` is only a preference, so an unavailable list cannot admit it.
+ */
 export function buildTaskNavigationShellData(
   identity: TaskNavigationIdentity,
   requestedSessionId?: string,
+  lastFocusedSessionId?: string,
 ): FetchedSessionData {
   const { task, allSessionsResponse } = identity;
   const allSessions = (allSessionsResponse.sessions ?? []).filter(
@@ -417,7 +412,7 @@ export function buildTaskNavigationShellData(
   );
   const sessionId = identity.sessionListUnavailable
     ? (requestedSessionId ?? task.primary_session_id ?? null)
-    : resolveTaskSessionId(task, allSessionsResponse, requestedSessionId);
+    : resolveTaskSessionId(task, allSessionsResponse, requestedSessionId, lastFocusedSessionId);
   return {
     task,
     sessionId,

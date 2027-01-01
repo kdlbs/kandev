@@ -56,6 +56,7 @@ func (s *Service) completeReadyStrandedStartingRoute(ctx context.Context, sessio
 	if s.markDynamicRouteActive(ctx, session.ID, session.RouteGeneration) != nil {
 		return false
 	}
+	s.recordDynamicRestartReconciliation(session.ID, "stranded_starting_activated", session.RouteGeneration)
 	projection := s.activeRouteProjection(ctx, session)
 	if projection == nil {
 		return false

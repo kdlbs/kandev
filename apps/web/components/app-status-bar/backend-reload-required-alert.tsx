@@ -1,47 +1,40 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { IconAlertTriangle } from "@tabler/icons-react";
-import { Alert, AlertDescription, AlertTitle } from "@kandev/ui/alert";
+import { IconRefresh } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { backendReloadCoordinator } from "@/lib/platform/backend-reload-coordinator";
-import { controlSizingClassName } from "@kandev/ui/control-sizing";
+import { AppNoticeBar } from "./app-notice-bar";
 
-export function BackendReloadRequiredAlert() {
-  const { t } = useTranslation();
+export function useBackendReloadNoticeActive(): boolean {
   const snapshot = useSyncExternalStore(
     backendReloadCoordinator.subscribe,
     backendReloadCoordinator.getSnapshot,
     backendReloadCoordinator.getSnapshot,
   );
+  return snapshot.reloadRequired && snapshot.ownerCount === 0 && !snapshot.automaticReloadStarted;
+}
 
-  if (!snapshot.reloadRequired || snapshot.ownerCount > 0) return null;
-
+export function BackendReloadRequiredNotice({ toggle }: { toggle?: ReactNode }) {
+  const { t } = useTranslation();
   return (
-    <div
-      className="min-w-0 w-full shrink-0 px-3 pt-3 sm:px-4"
-      data-testid="backend-reload-required-alert"
+    <AppNoticeBar
+      tone="info"
+      icon={IconRefresh}
+      title={t("system:backendReloadRequiredTitle")}
+      body={
+        <>
+          <span className="max-md:hidden">{t("system:backendReloadRequiredBody")} </span>
+          {t("system:backendReloadRequiredWarning")}
+        </>
+      }
+      testId="backend-reload-required-alert"
     >
-      <Alert role="alert" variant="destructive" className="min-w-0 gap-x-2 px-3 py-3 sm:px-4">
-        <IconAlertTriangle className="mt-0.5 size-4" aria-hidden="true" />
-        <AlertTitle className="min-w-0 break-words text-sm">
-          {t("system:backendReloadRequiredTitle")}
-        </AlertTitle>
-        <AlertDescription className="col-start-2 flex min-w-0 flex-col gap-3 text-sm sm:flex-row sm:items-start sm:justify-between">
-          <p className="min-w-0 break-words">{t("system:backendReloadRequiredBody")}</p>
-          <Button
-            type="button"
-            className={controlSizingClassName(
-              "standard",
-              "w-full shrink-0 cursor-pointer sm:w-auto",
-            )}
-            onClick={() => window.location.reload()}
-          >
-            {t("system:backendReloadRequiredAction")}
-          </Button>
-        </AlertDescription>
-      </Alert>
-    </div>
+      {toggle}
+      <Button type="button" onClick={() => window.location.reload()}>
+        {t("common:reload")}
+      </Button>
+    </AppNoticeBar>
   );
 }

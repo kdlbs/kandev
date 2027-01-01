@@ -2,11 +2,22 @@ package gitlab
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 )
+
+type lifecycleCountingMRStatusClient struct {
+	Client
+	calls []string
+}
+
+func (c *lifecycleCountingMRStatusClient) GetMRStatus(ctx context.Context, projectPath string, iid int) (*MRStatus, error) {
+	c.calls = append(c.calls, fmt.Sprintf("%s!%d", projectPath, iid))
+	return c.Client.GetMRStatus(ctx, projectPath, iid)
+}
 
 // TestPoller_RunMRLifecycleSync_SyncsSubscribedRowsAndPublishes is AC22: the
 // poller's lifecycle pass syncs every gitlab_task_mrs row whose task has at
@@ -89,6 +100,96 @@ func TestPoller_RunMRLifecycleSync_SyncsSubscribedRowsAndPublishes(t *testing.T)
 	}
 	if unsubscribedState != nil {
 		t.Fatalf("expected no checkpoint for the unsubscribed row, got %+v", unsubscribedState)
+	}
+}
+
+func TestPoller_RunMRLifecycleSyncIncludesSubscribedMRs(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t)
+	seedWorkspace(t, store, "ws-1")
+	for _, taskID := range []string{"task-automation", "task-subscription", "task-no-subscription"} {
+		seedTask(t, store, taskID, "ws-1")
+	}
+	requireConfig := func() {
+		t.Helper()
+		if err := store.SaveConfigForWorkspace(ctx, "ws-1", &GitLabConfig{
+			Host: "https://gitlab.example.com", AuthMethod: AuthMethodPAT,
+		}); err != nil {
+			t.Fatalf("save config: %v", err)
+		}
+	}
+	requireConfig()
+	secrets := &configTestSecrets{values: map[string]string{SecretKeyForWorkspace("ws-1"): "token"}}
+	svc := newWorkspaceConfigService(t, store, secrets)
+	base := NewMockClient("https://gitlab.example.com")
+	for iid, project := range map[int]string{
+		1: "group/automation", 2: "group/subscribed", 3: "group/unwatched",
+	} {
+		base.SeedMR(project, &MR{
+			IID: iid, State: "opened", HeadBranch: "feat", HeadSHA: fmt.Sprintf("head-%d", iid),
+			BaseBranch: "main", WebURL: fmt.Sprintf("https://gitlab.example.com/%s/-/merge_requests/%d", project, iid),
+		})
+	}
+	client := &lifecycleCountingMRStatusClient{Client: base}
+	svc.workspaceClientFn = func(_ context.Context, _ *GitLabConfig, _ string) (Client, error) {
+		return client, nil
+	}
+
+	for _, association := range []struct {
+		taskID string
+		path   string
+		iid    int
+	}{
+		{"task-automation", "group/automation", 1},
+		{"task-subscription", "group/subscribed", 2},
+		{"task-no-subscription", "group/unwatched", 3},
+	} {
+		mr := newTestMR(association.taskID, "", association.path, association.iid)
+		mr.Host = "https://gitlab.example.com"
+		if err := store.UpsertTaskMR(ctx, mr); err != nil {
+			t.Fatalf("seed task MR: %v", err)
+		}
+	}
+	setMRSwitches(t, store, "task-automation", mrIdentity("group/automation", 1), TaskMRAutomationSwitchPatch{
+		PromptOnMerged: boolPtr(true),
+	})
+
+	memBus := bus.NewMemoryEventBus(newTestLogger(t))
+	svc.SetEventBus(memBus)
+	var received []*TaskMRUpdatedEvent
+	if _, err := memBus.Subscribe(events.GitLabTaskMRUpdated, func(_ context.Context, event *bus.Event) error {
+		if payload, ok := event.Data.(*TaskMRUpdatedEvent); ok {
+			received = append(received, payload)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	poller := NewPoller(svc, memBus, newTestLogger(t))
+	poller.SetSubscribedMRProvider(subscribedMRTargetsFunc(func(context.Context) ([]SubscribedMRTarget, error) {
+		return []SubscribedMRTarget{
+			{TaskID: "task-automation", GitLabHost: "https://gitlab.example.com", ProjectPath: "group/automation", MRIID: 1},
+			{TaskID: "task-subscription", GitLabHost: "https://gitlab.example.com", ProjectPath: "group/subscribed", MRIID: 2},
+		}, nil
+	}))
+
+	poller.runMRLifecycleSync(ctx)
+	if len(received) != 2 {
+		t.Fatalf("published events = %d, want automation and subscription rows", len(received))
+	}
+	if len(client.calls) != 2 {
+		t.Fatalf("GetMRStatus calls = %v, want exactly one per eligible MR", client.calls)
+	}
+	if got := client.calls[0] + "," + client.calls[1]; got != "group/automation!1,group/subscribed!2" &&
+		got != "group/subscribed!2,group/automation!1" {
+		t.Fatalf("GetMRStatus calls = %v, want automation and subscribed MRs only", client.calls)
+	}
+	seen := map[string]bool{}
+	for _, event := range received {
+		seen[event.TaskID] = true
+	}
+	if !seen["task-automation"] || !seen["task-subscription"] || seen["task-no-subscription"] {
+		t.Fatalf("unexpected synced tasks: %+v", seen)
 	}
 }
 

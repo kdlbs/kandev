@@ -4,44 +4,82 @@ const SSO_PATHS = Object.freeze([
   ".github/scripts/sso_test_results_test.py",
   ".github/scripts/sso_editor_clock_overlay.py",
   ".github/scripts/sso_editor_clock_overlay_test.py",
-  ".github/scripts/full-ci-admission.cjs",
-  ".github/workflows/e2e-tests.yml",
-  ".github/workflows/full-ci.yml",
   ".github/workflows/sso-account-lifecycle-validation.yml",
-  "Makefile",
-  "apps/backend/Makefile",
-  "apps/backend/cmd/plugin-fixture/**",
-  "apps/backend/internal/analytics/**",
+  "apps/backend/cmd/plugin-fixture/auth_v2*",
   "apps/backend/internal/auth/**",
   "apps/backend/internal/authz/**",
-  "apps/backend/internal/backendapp/**",
-  "apps/backend/internal/db/**",
-  "apps/backend/internal/editors/store/**",
-  "apps/backend/internal/gateway/websocket/**",
-  "apps/backend/internal/launcher/**",
+  "apps/backend/internal/backendapp/auth*",
+  "apps/backend/internal/backendapp/boot_state*",
+  "apps/backend/internal/backendapp/orgs.go",
+  "apps/backend/internal/backendapp/sso_*",
+  "apps/backend/internal/backendapp/testdata/team-sso/**",
+  "apps/backend/internal/gateway/websocket/access*",
+  "apps/backend/internal/gateway/websocket/sso_*",
+  "apps/backend/internal/launcher/maintenance_auth*",
+  "apps/backend/internal/launcher/maintenance_sso*",
   "apps/backend/internal/org/**",
   "apps/backend/internal/orgunit/**",
-  "apps/backend/internal/persistence/**",
-  "apps/backend/internal/plugins/**",
-  "apps/backend/internal/secrets/**",
-  "apps/backend/internal/task/repository/sqlite/**",
-  "apps/backend/internal/task/service/**",
-  "apps/pnpm-lock.yaml",
-  "apps/web/**",
-  "docs/plans/team-sso/**",
-  "docs/specs/auth/**",
+  "apps/backend/internal/plugins/auth_login*",
+  "apps/backend/internal/plugins/sso*",
+  "apps/web/app/auth/**",
+  "apps/web/components/settings/account/sso-account-card.tsx",
+  "apps/web/components/settings/sso/**",
+  "apps/web/e2e/fixtures/team-sso.ts",
+  "apps/web/e2e/tests/auth/mobile-team-sso.spec.ts",
+  "apps/web/e2e/tests/auth/team-sso.spec.ts",
+  "apps/web/hooks/domains/auth/**",
+  "apps/web/lib/api/domains/auth-api*",
+  "apps/web/lib/auth/**",
 ]);
 
 const FULL_ADMISSION_JOB = "Full CI Request Admitted";
 const CANDIDATE_REVISION_STEP_PREFIX = "Verify tested revision ";
+const TRANSIENT_RETRY_DELAYS_MS = Object.freeze([1000, 3000, 8000]);
+const TRANSIENT_NETWORK_CODES = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EAI_AGAIN",
+  "ENOTFOUND",
+  "EPIPE",
+  "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_SOCKET",
+]);
 
 function result(admit, reason, runSso = false) {
   return { admit, reason, runSso };
 }
 
+function isTransientGitHubError(error) {
+  const status = error?.status ?? error?.response?.status;
+  if (Number.isInteger(status)) return status === 429 || status >= 500;
+  return typeof error?.code === "string" && TRANSIENT_NETWORK_CODES.has(error.code);
+}
+
+async function withTransientRetry(operation, options = {}) {
+  const delays = Array.isArray(options.delays) ? options.delays : TRANSIENT_RETRY_DELAYS_MS;
+  const sleep =
+    typeof options.sleep === "function"
+      ? options.sleep
+      : (delayMs) => new Promise((resolve) => setTimeout(resolve, delayMs));
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (!isTransientGitHubError(error) || attempt >= delays.length) throw error;
+      await sleep(delays[attempt]);
+    }
+  }
+}
+
 function matchesPath(path, pattern) {
   if (pattern.endsWith("/**")) {
     return path.startsWith(pattern.slice(0, -2));
+  }
+  if (pattern.endsWith("*")) {
+    const prefix = pattern.slice(0, -1);
+    return path.startsWith(prefix) && !path.slice(prefix.length).includes("/");
   }
   return path === pattern;
 }
@@ -265,7 +303,14 @@ async function listPullRequestFiles(github, owner, repo, pullNumber) {
   return null;
 }
 
-async function decideFullCiAdmission({
+async function decideFullCiAdmission(input) {
+  return withTransientRetry(() => decideFullCiAdmissionOnce(input), {
+    delays: input?.retryDelaysMs ?? TRANSIENT_RETRY_DELAYS_MS,
+    sleep: input?.sleep,
+  });
+}
+
+async function decideFullCiAdmissionOnce({
   github,
   owner,
   repo,
@@ -278,7 +323,8 @@ async function decideFullCiAdmission({
   currentRunId,
   workflowId = "full-ci.yml",
 }) {
-  if (eventAction !== "labeled" || eventLabel !== FULL_CI_LABEL) {
+  const requested = eventAction === "labeled" && eventLabel === FULL_CI_LABEL;
+  if (!requested && !["synchronize", "reopened"].includes(eventAction)) {
     return result(false, "unrelated-label");
   }
 

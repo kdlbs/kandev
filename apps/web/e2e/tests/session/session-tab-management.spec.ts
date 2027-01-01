@@ -8,6 +8,7 @@ import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { SessionPage } from "../../pages/session-page";
 import { attachGatewayTrafficCapture } from "../../helpers/ws-traffic";
+import { routeSessionShutdownWire } from "../../helpers/session-removal";
 import { dwell } from "../../helpers/causal-waits";
 
 /** Wire action the kanban WS handler consumes when a task moves step. */
@@ -170,6 +171,7 @@ test.describe("Session tab management — close behavior", () => {
   }) => {
     test.setTimeout(120_000);
 
+    const wire = await routeSessionShutdownWire(testPage);
     const { task, session, session1Id, session2Id } = await createTaskWithTwoSessions(
       testPage,
       apiClient,
@@ -182,7 +184,7 @@ test.describe("Session tab management — close behavior", () => {
 
     await session.sessionTabCloseButton(session1Id).click();
 
-    const dialog = session.alertDialog();
+    const dialog = testPage.getByTestId("session-delete-confirm-popover");
     await expect(dialog).toBeVisible({ timeout: 5_000 });
     await expect(dialog).toContainText("Delete session?");
     await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -193,11 +195,24 @@ test.describe("Session tab management — close behavior", () => {
     await session.sessionTabCloseButton(session1Id).click();
     await expect(dialog).toBeVisible({ timeout: 5_000 });
     await expect(dialog).toContainText("Delete session?");
-    await dialog.getByRole("button", { name: "Delete" }).click();
+    wire.holdNext("session.delete");
+    const held = wire.waitForHeld();
+    await dialog.getByTestId("session-delete-confirm").click();
+    await held;
+    const close = session.sessionTabCloseButton(session1Id);
+    await expect(close).toBeDisabled();
+    await expect(close.getByRole("status")).toBeVisible();
     await expect(
       testPage.getByTestId("toast-message").filter({ hasText: "Deleting session" }),
     ).toHaveCount(0);
 
+    await testPage
+      .locator(".dv-tabs-and-actions-container")
+      .filter({ has: close })
+      .screenshot({
+        path: test.info().outputPath("tab-delete-pending.png"),
+      });
+    wire.releaseHeld();
     await expect(session.sessionTabBySessionId(session1Id)).not.toBeVisible({ timeout: 15_000 });
     await expect(session.sessionTabBySessionId(session2Id)).toBeVisible();
     await expect(

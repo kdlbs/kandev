@@ -6,7 +6,7 @@ requirements:
   - REQ-AGENTS-DYNAMIC-PROFILE-RECOVERY-002
   - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
 created: 2026-12-02
-updated: 2026-12-25
+updated: 2026-12-31
 owners:
   - kandev
 ---
@@ -101,11 +101,67 @@ replays a prompt or a tool call.
   Before rolling back to a backend without this continuation-prompt selection,
   drain or cancel deferred `auto_provider_failover` ceiling launches so an older
   replay worker does not send the captured user prompt as the instruction.
+- Completing a task does not end the conversation of an agent at work. The
+  automatic `auto_provider_failover` successor therefore starts its created
+  session with an internal continuation permission that task scheduling accepts
+  on a `COMPLETED` task without writing its state. An explicit manual Retry or
+  Try next route action also gets this permission from its manual origin. It
+  carries through prompt dispatch and the missing-execution fresh-start
+  fallback; ordinary prompts and automatic route actions do not receive it. Do
+  not derive manual permission from session route reason, which a failed replay
+  can rewrite. No automatic route reason, including `auto_failed_route_retry`
+  and `retry_due`, sets the permission. A due policy wait/retry returns a
+  completed task to manual recovery instead of resuming it. A ceiling-deferred
+  dynamic relaunch stores its route reason in the payload and uses that captured
+  reason when it replays, even if a failed sweep later changes the session
+  projection. Its persisted launch origin independently preserves explicit
+  manual permission on a replay, including older payloads without a route
+  reason.
+  A non-provider automatic relaunch on a completed task is refused and its
+  deferred record is terminally dropped, so a later sweep cannot launch it.
+  Automatic failed-route retry and due policy retry leave the session in
+  `WAITING_FOR_INPUT` with manual recovery.
+  Every other start on a completed task is still refused, as is any start on a
+  `CANCELLED` task.
+  The existing runtime-state guards keep the task completed while the successor
+  runs and when its turn ends. The successor's session ownership and workflow
+  evaluation match those of the agent it replaces. See
+  [task completion](../../tasks/system-design/task-completion.md#follow-up-ownership).
+- The failed turn settles before the handoff, so its `last_agent_error` is
+  already stored. The successor starts without a resume-attempt error stamp, so
+  its boot does not retire that error. The shared dynamic relaunch therefore
+  retires it when the launch succeeds for an `auto_provider_failover` or
+  `auto_failed_route_retry` generation. It uses the session snapshot read before
+  the launch and the stamp-guarded metadata write, so a failure stored during
+  the launch keeps its controls. Direct launches and ceiling replays share this
+  step. A deferred or failed launch leaves the error active. The record and its
+  message remain as history.
+- For a dynamic session, the recovery message records the failed attempt's
+  `execution_profile_id` and classified `failure_code` when it is created. The
+  profile comes from the failure event, because the session row can already name
+  the successor. After
+  the error is retired, the relaunch adds `automatic_handoff` to that message:
+  `outcome` (`switched` or `retried`), `failure_code`, `from_name` and `to_name`.
+  The message is found by its stable ID from the session and error stamp. The
+  names are copies, so later profile changes do not alter history. The data
+  belongs to the message because the session keeps only its latest error, and a
+  second handoff would replace it. A failed message update is logged and does
+  not affect the launch or the retired error.
+- `MessageRenderer` renders a message with valid `automatic_handoff` data as the
+  handoff row before it selects `ActionMessage`, with or without stored recovery
+  actions. The row uses
+  one complete localized sentence for each reason and outcome. Missing or
+  invalid data falls back to the existing recovery history.
 - If the session ceiling defers a selected successor, the session keeps its
   current lifecycle state and the route remains `starting`. The durable deferred
   launch record owns the selected generation until admission becomes available.
   The launch replay starts that candidate or returns the route to manual
   recovery if launch fails.
+- A successor on another profile starts a new native conversation inside the
+  current harness generation. When its execution reports that conversation, the
+  orchestrator moves the generation and the resume token to it in one guarded
+  transaction. Recovery after a backend restart compares the live conversation
+  with the generation and refuses an agent that the generation does not name.
 - If a provider-capacity failure (the same five codes) leaves a task route in
   `action_required` or in `waiting` without an eligible candidate, and the
   driving dynamic profile enables `failed_route_auto_retry_enabled` (default
@@ -168,10 +224,17 @@ bypass it. Both read the live session from the store; a route update rerenders
 them. The filter applies to actions on the same session, not to a choice that
 opens the New session dialog.
 
-`DynamicRouteRecovery` stays above the recovery card and remains the primary
-control on desktop and phone. The preview's Plan tab replaces the chat, so its
-recovery region renders the route notice itself. An empty card action row renders nothing. Layout,
-copy, scroll ownership and target sizes are unchanged.
+While a route is pending, its controls live in one compact recovery notice.
+`useDynamicRouteActions` owns the request, pending state and generation checks for
+the route actions. When a session recovery model exists, `SessionRecoveryCard`
+renders that notice and uses the hook; otherwise `DynamicRouteRecovery` renders
+the same notice alone. Exactly one of them mounts the route actions. The preview
+Plan tab keeps the same rule. Try next agent sends the existing `skip` action,
+which the backend resolves like `try_next`, and `dynamicRouteOwnsRecovery`
+continues to filter actions that relaunch the session, so a `retrying` route
+still offers Resume in the menu. Route updates move the notice between states
+without a reload. Layout, copy, scroll ownership and target sizes follow the
+[recovery notice design](recovery-notices.md).
 
 ## Scenarios
 
@@ -179,7 +242,8 @@ copy, scroll ownership and target sizes are unchanged.
   task routed by it whose Fable candidate hits a rate limit after editing files, **WHEN**
   the failed turn settles, **THEN** Kandev submits one automatic Try next, the
   next candidate starts with the continuation package, and the failed prompt is
-  not resent. **WHEN** that chain returns to Fable and it hits the same rate
+  not resent. After that launch succeeds, one transcript row says that Fable
+  reached its limit and names the agent that continued. **WHEN** that chain returns to Fable and it hits the same rate
   limit again, **THEN** no further automatic handoff runs and the session keeps
   its recovery controls.
 

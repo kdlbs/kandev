@@ -4,7 +4,10 @@ import { test, expect } from "../../fixtures/test-base";
 import { waitForSessionDone } from "../../helpers/session";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
-import { expectAcceptedLaunchLifecycle } from "./new-session-acceptance-helpers";
+import {
+  expectAcceptedLaunchLifecycle,
+  expectIndependentSession,
+} from "./new-session-acceptance-helpers";
 import { createRecentUseProfiles, seedTaskSessionRecency } from "./new-session-recency-helpers";
 
 const DONE_STATES = ["COMPLETED", "WAITING_FOR_INPUT"];
@@ -120,7 +123,7 @@ test.describe("New session dialog", () => {
     await expect(session.submitButton()).not.toBeVisible();
     await expect(session.recoveryResumeButton()).toBeVisible();
     await expect(session.recoveryResumeButton()).toHaveText("Resume");
-    await expect(session.recoveryFreshButton()).not.toBeVisible();
+    await session.expectRecoveryActionAbsent("recovery-fresh-button");
 
     await session.completedSessionNewAgentButton().click();
     await expect(session.newSessionDialog()).toBeVisible({ timeout: 5_000 });
@@ -186,7 +189,7 @@ test.describe("New session dialog", () => {
       const sessionItems = session.sessionReopenItems();
       await expect(sessionItems.first()).toBeVisible({ timeout: 5_000 });
       await expect(sessionItems.first()).toContainText("#1");
-      await expect(testPage.getByText("Agents", { exact: true })).toBeVisible();
+      await expect(testPage.getByTestId("add-panel-agents")).toBeVisible();
       await testPage.keyboard.press("Escape");
       await expect(sessionItems.first()).not.toBeVisible();
     });
@@ -448,5 +451,22 @@ test.describe("New session dialog", () => {
       testInfo,
       mobile: false,
     });
+  });
+});
+
+test("New session keeps its own request during review", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}, testInfo) => {
+  test.setTimeout(120000);
+  await expectIndependentSession({
+    page: testPage,
+    apiClient,
+    seedData,
+    mobile: false,
+    testInfo,
+    prCapture,
   });
 });

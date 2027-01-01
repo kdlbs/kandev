@@ -771,7 +771,7 @@ func TestGetRemoteStatusBySessionIDRefreshesTrackedExecution(t *testing.T) {
 
 func TestGetRemoteStatusBySessionReturnsDefensiveCopy(t *testing.T) {
 	mgr := newRemoteStatusManager(t, &MockExecutor{name: executor.NameStandalone})
-	mgr.storeRemoteStatus("session-1", &RemoteStatus{State: "started"})
+	mgr.storeRemoteStatus("session-1", mgr.beginRemoteStatusObservation("session-1"), &RemoteStatus{State: "started"})
 
 	first, ok := mgr.GetRemoteStatusBySession("session-1")
 	require.True(t, ok)
@@ -785,12 +785,12 @@ func TestGetRemoteStatusBySessionReturnsDefensiveCopy(t *testing.T) {
 func TestStoreAndClearRemoteStatusIgnoreEmptyInputs(t *testing.T) {
 	mgr := newRemoteStatusManager(t, &MockExecutor{name: executor.NameStandalone})
 
-	mgr.storeRemoteStatus("", &RemoteStatus{State: "started"})
-	mgr.storeRemoteStatus("session-1", nil)
+	mgr.storeRemoteStatus("", mgr.beginRemoteStatusObservation(""), &RemoteStatus{State: "started"})
+	mgr.storeRemoteStatus("session-1", mgr.beginRemoteStatusObservation("session-1"), nil)
 	_, ok := mgr.GetRemoteStatusBySession("session-1")
 	require.False(t, ok)
 
-	mgr.storeRemoteStatus("session-1", &RemoteStatus{State: "started"})
+	mgr.storeRemoteStatus("session-1", mgr.beginRemoteStatusObservation("session-1"), &RemoteStatus{State: "started"})
 	mgr.clearRemoteStatus("")
 	_, ok = mgr.GetRemoteStatusBySession("session-1")
 	require.True(t, ok, "clearing an empty session ID must not wipe unrelated entries")
@@ -882,7 +882,7 @@ func TestStopAgentClearsRemoteStatus(t *testing.T) {
 	require.NoError(t, mgr.executionStore.Add(&AgentExecution{
 		ID: "exec-1", SessionID: "session-1", RuntimeName: agentruntime.RuntimeSprites,
 	}))
-	mgr.storeRemoteStatus("session-1", &RemoteStatus{State: "started"})
+	mgr.storeRemoteStatus("session-1", mgr.beginRemoteStatusObservation("session-1"), &RemoteStatus{State: "started"})
 
 	require.NoError(t, mgr.StopAgent(context.Background(), "exec-1", false))
 

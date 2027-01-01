@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/loginpty"
+	agentsettingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
 	"go.uber.org/goleak"
@@ -97,6 +98,53 @@ func TestBuildLoginPTYServicesRegistersStopAllCleanup(t *testing.T) {
 	}
 	if err := cleanups[0](); err != nil {
 		t.Fatalf("second cleanup: %v", err)
+	}
+}
+
+type loginExitRecorder struct{ refreshed chan string }
+
+func (r *loginExitRecorder) InvalidateDiscoveryCache() {}
+
+func (r *loginExitRecorder) RefreshAgentStatusAfterLogin(agentID string) { r.refreshed <- agentID }
+
+func TestBuildLoginPTYServicesRefreshesStatusOnExit(t *testing.T) {
+	recorder := &loginExitRecorder{refreshed: make(chan string, 1)}
+	loginMgr, _ := buildLoginPTYServices(testLogger(t), nil, nil, recorder, nil)
+	t.Cleanup(func() { _ = loginMgr.StopAll() })
+
+	// Dismissing the dialog stops a still-running session.
+	sess, err := loginMgr.Start("grok-acp", []string{"sh", "-c", "sleep 30"}, 80, 24)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if err := loginMgr.StopSession(sess.ID); err != nil {
+		t.Fatalf("StopSession: %v", err)
+	}
+
+	select {
+	case got := <-recorder.refreshed:
+		if got != "grok-acp" {
+			t.Fatalf("refreshed %q, want grok-acp", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("login exit did not refresh agent status")
+	}
+}
+
+func TestBuildLoginPTYServicesToleratesNilController(t *testing.T) {
+	var controller *agentsettingscontroller.Controller
+	loginMgr, _ := buildLoginPTYServices(testLogger(t), nil, nil, controller, nil)
+
+	sess, err := loginMgr.Start("grok-acp", []string{"sh", "-c", "sleep 30"}, 80, 24)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if err := loginMgr.StopSession(sess.ID); err != nil {
+		t.Fatalf("StopSession: %v", err)
+	}
+	// Waits for session cleanup, which runs the exit callback.
+	if err := loginMgr.StopAll(); err != nil {
+		t.Fatalf("StopAll: %v", err)
 	}
 }
 
@@ -193,16 +241,38 @@ func shutdown(t *testing.T, listeners *serverListeners, server *http.Server) {
 	goleak.VerifyNone(t)
 }
 
+const freePortBindAttempts = 10
+
+// startAllHTTPServersOnFreePort allocates an ephemeral port and starts one
+// listener per host, retrying if another process claims the port between
+// allocation and bind. Tests run on shared hosts, so a single probe port can
+// be taken in that window without indicating a product failure.
+func startAllHTTPServersOnFreePort(
+	t *testing.T, hosts []string, log *logger.Logger,
+) (*serverListeners, *http.Server, int) {
+	t.Helper()
+	for attempt := 0; attempt < freePortBindAttempts; attempt++ {
+		port := freePort(t)
+		server := noContentServer()
+		listeners, ok := startHTTPServers(server, hosts, port, log)
+		if ok && len(listeners.boundAddrs()) == len(hosts) {
+			return listeners, server, port
+		}
+		if listeners != nil {
+			listeners.Stop()
+		}
+		_ = server.Shutdown(context.Background())
+	}
+	t.Fatalf("could not bind %v on a free port after %d attempts", hosts, freePortBindAttempts)
+	return nil, nil, 0
+}
+
 func TestStartHTTPServersMultipleLoopbackAddresses(t *testing.T) {
 	requireLoopbackAlias(t, "127.0.0.2")
 	log := testLogger(t)
-	port := freePort(t)
-	server := noContentServer()
-
-	listeners, ok := startHTTPServers(server, []string{"127.0.0.1", "127.0.0.2"}, port, log)
-	if !ok {
-		t.Fatal("startHTTPServers returned not-ok for two bindable loopback addresses")
-	}
+	listeners, server, port := startAllHTTPServersOnFreePort(
+		t, []string{"127.0.0.1", "127.0.0.2"}, log,
+	)
 	defer shutdown(t, listeners, server)
 
 	for _, host := range []string{"127.0.0.1", "127.0.0.2"} {
@@ -237,6 +307,10 @@ func TestStartHTTPServersAllFailIsFatal(t *testing.T) {
 	}
 }
 
+func listenerAttemptsFailed(listeners *serverListeners, blocker net.Listener) bool {
+	return listeners == nil || blocker == nil
+}
+
 func TestStartHTTPServersPartialFailSelfHeals(t *testing.T) {
 	requireLoopbackAlias(t, "127.0.0.2")
 	defer goleak.VerifyNone(t)
@@ -247,21 +321,39 @@ func TestStartHTTPServersPartialFailSelfHeals(t *testing.T) {
 	t.Cleanup(func() { serverBindRetryInterval = prev })
 
 	log := testLogger(t)
-	port := freePort(t)
 
 	// Block 127.0.0.2:port so its initial bind fails; 127.0.0.1 succeeds.
-	blocker, err := net.Listen("tcp", net.JoinHostPort("127.0.0.2", fmt.Sprint(port)))
-	if err != nil {
-		t.Fatalf("occupy 127.0.0.2:%d: %v", port, err)
+	var blocker net.Listener
+	var server *http.Server
+	var listeners *serverListeners
+	var port int
+	for attempt := 0; attempt < freePortBindAttempts; attempt++ {
+		port = freePort(t)
+		bound, err := net.Listen("tcp", net.JoinHostPort("127.0.0.2", fmt.Sprint(port)))
+		if err != nil {
+			continue
+		}
+		blocker = bound
+		server = noContentServer()
+		var ok bool
+		listeners, ok = startHTTPServers(server, []string{"127.0.0.1", "127.0.0.2"}, port, log)
+		if ok && len(listeners.boundAddrs()) == 1 &&
+			strings.HasPrefix(listeners.boundAddrs()[0], "127.0.0.1:") {
+			break
+		}
+		if listeners != nil {
+			listeners.Stop()
+		}
+		_ = server.Shutdown(context.Background())
+		listeners = nil
+		server = nil
+		blocker = nil
+		_ = bound.Close()
+	}
+	if listenerAttemptsFailed(listeners, blocker) {
+		t.Fatalf("could not prepare partial loopback bind after %d attempts", freePortBindAttempts)
 	}
 	t.Cleanup(func() { _ = blocker.Close() })
-
-	server := noContentServer()
-	listeners, ok := startHTTPServers(server, []string{"127.0.0.1", "127.0.0.2"}, port, log)
-	if !ok {
-		_ = blocker.Close()
-		t.Fatal("startHTTPServers returned not-ok on partial failure; want serve-the-good-one")
-	}
 	defer shutdown(t, listeners, server)
 
 	// The bound address serves immediately.
@@ -280,13 +372,9 @@ func TestServerListenersStopClosesListenersAndDrains(t *testing.T) {
 	defer goleak.VerifyNone(t)
 
 	log := testLogger(t)
-	port := freePort(t)
-	server := noContentServer()
-
-	listeners, ok := startHTTPServers(server, []string{"127.0.0.1", "127.0.0.2"}, port, log)
-	if !ok {
-		t.Fatal("startHTTPServers not-ok")
-	}
+	listeners, server, port := startAllHTTPServersOnFreePort(
+		t, []string{"127.0.0.1", "127.0.0.2"}, log,
+	)
 	waitForStatus(t, "127.0.0.1", port, http.StatusNoContent, time.Second)
 
 	listeners.Stop()

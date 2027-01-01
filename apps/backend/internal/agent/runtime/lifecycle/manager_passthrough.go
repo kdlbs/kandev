@@ -245,6 +245,7 @@ func (m *Manager) buildPassthroughEnvForProfile(
 	env["KANDEV_AGENT_PROFILE_ID"] = execution.officeProfileID()
 	env["KANDEV_EXECUTION_PROFILE_ID"] = execution.AgentProfileID
 	if !hasRuntimeSnapshot {
+		setTaskArtifactsEnv(env, execution.ExecutorType, execution.WorkspacePath)
 		var err error
 		mergeProfileInfo := profileInfo
 		if execution.AgentAuthMode == authmode.Executor {
@@ -507,6 +508,11 @@ func (m *Manager) applyPassthroughMCPWithPreparation(
 	if pt.MCPStrategy == nil {
 		return preparedPassthroughMCP{}, nil
 	}
+	// Refuse an unsafe workspace before any file or environment delivery.
+	paths, err := m.passthroughMCPPathsFor(ctx, execution, pt.MCPStrategy)
+	if err != nil {
+		return preparedPassthroughMCP{}, err
+	}
 	operation, err := m.prepareExecutionMCP(ctx, execution, agentConfig)
 	if err != nil {
 		return preparedPassthroughMCP{}, err
@@ -534,7 +540,7 @@ func (m *Manager) applyPassthroughMCPWithPreparation(
 	if err != nil {
 		return preparedPassthroughMCP{}, err
 	}
-	artifacts, err := pt.MCPStrategy.BuildPassthroughMCP(servers, m.passthroughMCPPaths(execution))
+	artifacts, err := pt.MCPStrategy.BuildPassthroughMCP(servers, paths)
 	if err != nil {
 		return preparedPassthroughMCP{}, fmt.Errorf("build passthrough MCP config: %w", err)
 	}
@@ -665,6 +671,9 @@ func (m *Manager) materializePassthroughFile(ctx context.Context, execution *Age
 }
 
 func (m *Manager) materializePassthroughFileLocked(execution *AgentExecution, f mcpconfig.PassthroughConfigFile) (bool, bool, error) {
+	if f.Exclusive {
+		return m.createExclusivePassthroughFileLocked(execution, f)
+	}
 	if escapes, err := workspacePathEscapes(execution.WorkspacePath, f.Path); err != nil {
 		return false, false, fmt.Errorf("validate passthrough MCP config path: %w", err)
 	} else if escapes {
@@ -950,19 +959,13 @@ func (m *Manager) passthroughAgentCommandWithPreparation(ctx context.Context, ex
 	if err != nil {
 		return nil, agents.PassthroughConfig{}, nil, passthroughCommand{}, nil, err
 	}
+	baseCommand, err := m.passthroughBaseCommand(ctx, agentConfig, execution, profileInfo)
+	if err != nil {
+		return nil, agents.PassthroughConfig{}, nil, passthroughCommand{}, nil, err
+	}
 	mcpArgs, err := m.applyPassthroughMCPWithPreparation(ctx, execution, pt, agentConfig, profileInfo, progress)
 	if err != nil {
 		return nil, agents.PassthroughConfig{}, nil, passthroughCommand{}, nil, err
-	}
-	baseCommand, err := m.openCodePassthroughCommand(ctx, agentConfig, execution.RuntimeName)
-	if err != nil {
-		return nil, agents.PassthroughConfig{}, nil, passthroughCommand{}, nil, err
-	}
-	if baseCommand.IsEmpty() {
-		baseCommand, err = m.copilotPassthroughBaseCommand(ctx, agentConfig, profileInfo)
-		if err != nil {
-			return nil, agents.PassthroughConfig{}, nil, passthroughCommand{}, nil, err
-		}
 	}
 
 	cmd := ptAgent.BuildPassthroughCommand(agents.PassthroughOptions{
@@ -1083,6 +1086,12 @@ func (m *Manager) startPassthroughSession(ctx context.Context, execution *AgentE
 		return err
 	}
 	m.publishExecutionPrepareCompleted(execution, progress, nil)
+	launched := false
+	defer func() {
+		if !launched {
+			m.releaseExclusivePassthroughMCP(execution, pt.MCPStrategy)
+		}
+	}()
 
 	m.logger.Info("passthrough command built",
 		zap.String("session_id", execution.SessionID),
@@ -1114,6 +1123,7 @@ func (m *Manager) startPassthroughSession(ctx context.Context, execution *AgentE
 		}
 		return err
 	}
+	launched = true
 	capturePassthroughCopilotProfile(execution, profileInfo)
 
 	execution.passthroughLifecycleMu.Lock()
@@ -1225,21 +1235,15 @@ func (m *Manager) freshPassthroughCommandForResolved(ctx context.Context, execut
 	if err != nil {
 		return agents.PassthroughConfig{}, nil, passthroughCommand{}, err
 	}
+	baseCommand, err := m.passthroughBaseCommand(ctx, resolved.agentConfig, execution, resolved.profile)
+	if err != nil {
+		return agents.PassthroughConfig{}, nil, passthroughCommand{}, err
+	}
 	mcpArgs, err := m.applyPassthroughMCPWithPreparation(ctx, execution, resolved.pt, resolved.agentConfig, resolved.profile, progress)
 	if err != nil {
 		return agents.PassthroughConfig{}, nil, passthroughCommand{}, err
 	}
 	resolved.mcpOperation = mcpArgs.operation
-	baseCommand, err := m.openCodePassthroughCommand(ctx, resolved.agentConfig, execution.RuntimeName)
-	if err != nil {
-		return agents.PassthroughConfig{}, nil, passthroughCommand{}, err
-	}
-	if baseCommand.IsEmpty() {
-		baseCommand, err = m.copilotPassthroughBaseCommand(ctx, resolved.agentConfig, resolved.profile)
-		if err != nil {
-			return agents.PassthroughConfig{}, nil, passthroughCommand{}, err
-		}
-	}
 
 	cmd := resolved.agent.BuildPassthroughCommand(agents.PassthroughOptions{
 		Runtime:          execution.RuntimeName,
@@ -1291,21 +1295,15 @@ func (m *Manager) resumePassthroughCommandWithPreparation(ctx context.Context, e
 	if err != nil {
 		return passthroughCommand{}, err
 	}
+	baseCommand, err := m.passthroughBaseCommand(ctx, resolved.agentConfig, execution, resolved.profile)
+	if err != nil {
+		return passthroughCommand{}, err
+	}
 	mcpArgs, err := m.applyPassthroughMCPWithPreparation(ctx, execution, resolved.pt, resolved.agentConfig, resolved.profile, progress)
 	if err != nil {
 		return passthroughCommand{}, err
 	}
 	resolved.mcpOperation = mcpArgs.operation
-	baseCommand, err := m.openCodePassthroughCommand(ctx, resolved.agentConfig, execution.RuntimeName)
-	if err != nil {
-		return passthroughCommand{}, err
-	}
-	if baseCommand.IsEmpty() {
-		baseCommand, err = m.copilotPassthroughBaseCommand(ctx, resolved.agentConfig, resolved.profile)
-		if err != nil {
-			return passthroughCommand{}, err
-		}
-	}
 	cmd := resolved.agent.BuildPassthroughCommand(agents.PassthroughOptions{
 		Runtime:          execution.RuntimeName,
 		Model:            effectivePassthroughModel(execution, resolved.profile),
@@ -1478,6 +1476,13 @@ func (m *Manager) launchResumedPassthroughProcess(ctx context.Context, execution
 		m.publishExecutionPrepareCompleted(execution, progress, nil)
 	}
 
+	launched := false
+	defer func() {
+		if !launched {
+			m.releaseExclusivePassthroughMCP(execution, resolved.pt.MCPStrategy)
+		}
+	}()
+
 	m.logger.Info("resuming passthrough session",
 		zap.String("session_id", sessionID),
 		zap.String("execution_id", execution.ID),
@@ -1506,6 +1511,7 @@ func (m *Manager) launchResumedPassthroughProcess(ctx context.Context, execution
 	if err != nil {
 		return fmt.Errorf("failed to start passthrough session: %w", err)
 	}
+	launched = true
 	capturePassthroughCopilotProfile(execution, resolved.profile)
 
 	execution.PassthroughStartedAt = time.Now()

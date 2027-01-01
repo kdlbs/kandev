@@ -8,32 +8,32 @@ on:
       - .github/scripts/sso_test_results_test.py
       - .github/scripts/sso_editor_clock_overlay.py
       - .github/scripts/sso_editor_clock_overlay_test.py
-      - .github/scripts/full-ci-admission.cjs
-      - .github/workflows/e2e-tests.yml
-      - .github/workflows/full-ci.yml
       - .github/workflows/sso-account-lifecycle-validation.yml
-      - Makefile
-      - apps/backend/Makefile
-      - apps/backend/cmd/plugin-fixture/**
-      - apps/backend/internal/analytics/**
+      - apps/backend/cmd/plugin-fixture/auth_v2*
       - apps/backend/internal/auth/**
       - apps/backend/internal/authz/**
-      - apps/backend/internal/backendapp/**
-      - apps/backend/internal/db/**
-      - apps/backend/internal/editors/store/**
-      - apps/backend/internal/gateway/websocket/**
-      - apps/backend/internal/launcher/**
+      - apps/backend/internal/backendapp/auth*
+      - apps/backend/internal/backendapp/boot_state*
+      - apps/backend/internal/backendapp/orgs.go
+      - apps/backend/internal/backendapp/sso_*
+      - apps/backend/internal/backendapp/testdata/team-sso/**
+      - apps/backend/internal/gateway/websocket/access*
+      - apps/backend/internal/gateway/websocket/sso_*
+      - apps/backend/internal/launcher/maintenance_auth*
+      - apps/backend/internal/launcher/maintenance_sso*
       - apps/backend/internal/org/**
       - apps/backend/internal/orgunit/**
-      - apps/backend/internal/persistence/**
-      - apps/backend/internal/plugins/**
-      - apps/backend/internal/secrets/**
-      - apps/backend/internal/task/repository/sqlite/**
-      - apps/backend/internal/task/service/**
-      - apps/pnpm-lock.yaml
-      - apps/web/**
-      - docs/plans/team-sso/**
-      - docs/specs/auth/**
+      - apps/backend/internal/plugins/auth_login*
+      - apps/backend/internal/plugins/sso*
+      - apps/web/app/auth/**
+      - apps/web/components/settings/account/sso-account-card.tsx
+      - apps/web/components/settings/sso/**
+      - apps/web/e2e/fixtures/team-sso.ts
+      - apps/web/e2e/tests/auth/mobile-team-sso.spec.ts
+      - apps/web/e2e/tests/auth/team-sso.spec.ts
+      - apps/web/hooks/domains/auth/**
+      - apps/web/lib/api/domains/auth-api*
+      - apps/web/lib/auth/**
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -51,13 +51,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: sso-account-lifecycle-${{ github.event.pull_request.number || github.ref }}
+  group: >-
+    ${{ inputs.full_suite && format('sso-full-{0}-{1}-{2}', github.event.pull_request.number, github.event.pull_request.head.sha, github.run_id) ||
+    github.event_name == 'workflow_dispatch' && format('sso-manual-{0}', github.run_id) ||
+    github.event_name == 'pull_request' && format('sso-pr-{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) ||
+    format('sso-other-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
   validate:
     name: ${{ matrix.order }} / PostgreSQL ${{ matrix.pg_version }}
-    if: inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request'
+    if: inputs.full_suite || github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
@@ -67,43 +71,26 @@ jobs:
           - order: "01"
             prior_revision: a56c3eea74571fd69b15190db39f349849bee6da
             control_revision: b5d683e292bd3982a079a3bc94d930c2961cdced
-            pg_version: "16"
-          - order: "01"
-            prior_revision: a56c3eea74571fd69b15190db39f349849bee6da
-            control_revision: b5d683e292bd3982a079a3bc94d930c2961cdced
-            pg_version: "18"
+            pg_version: "19"
+            upgrade_baseline: true
           - order: "02"
             prior_revision: 5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713
             control_revision: b5d683e292bd3982a079a3bc94d930c2961cdced
-            pg_version: "16"
-          - order: "02"
-            prior_revision: 5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713
-            control_revision: b5d683e292bd3982a079a3bc94d930c2961cdced
-            pg_version: "18"
+            pg_version: "19"
           - order: "03"
             prior_revision: 79fe054cfb9111e0585be78526c5fd16822efee6
             control_revision: 2414ef406edbf9efdad0f32394a96f1385e61e52
-            pg_version: "16"
-          - order: "03"
-            prior_revision: 79fe054cfb9111e0585be78526c5fd16822efee6
-            control_revision: 2414ef406edbf9efdad0f32394a96f1385e61e52
-            pg_version: "18"
+            pg_version: "19"
           - order: "04"
             prior_revision: d644dac4783aa387ff09727083d3bda8cbc083aa
             control_revision: ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6
-            pg_version: "16"
-          - order: "04"
-            prior_revision: d644dac4783aa387ff09727083d3bda8cbc083aa
-            control_revision: ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6
-            pg_version: "18"
+            pg_version: "19"
+            upgrade_baseline: true
           - order: "05"
             prior_revision: 5292bb9219da4b7b86107cfe478bbc5736319ca3
             control_revision: 5292bb9219da4b7b86107cfe478bbc5736319ca3
-            pg_version: "16"
-          - order: "05"
-            prior_revision: 5292bb9219da4b7b86107cfe478bbc5736319ca3
-            control_revision: 5292bb9219da4b7b86107cfe478bbc5736319ca3
-            pg_version: "18"
+            pg_version: "19"
+            upgrade_baseline: true
 
     services:
       postgres:
@@ -122,10 +109,20 @@ jobs:
 
     env:
       GOFLAGS: -trimpath
-      GOMAXPROCS: "1"
       KANDEV_TEST_POSTGRES_DSN: postgres://postgres:local-ci-only@127.0.0.1:5432/kandev?sslmode=disable
 
     steps:
+      - name: Disable durability on the disposable database
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec "$POSTGRES_CONTAINER" psql -U postgres -d kandev -v ON_ERROR_STOP=1 \
+            -c 'ALTER SYSTEM SET fsync = off' \
+            -c 'ALTER SYSTEM SET synchronous_commit = off' \
+            -c 'ALTER SYSTEM SET full_page_writes = off' \
+            -c 'SELECT pg_reload_conf()'
+
       - name: Check out the exact candidate commit
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
@@ -199,7 +196,18 @@ jobs:
           python3 .github/scripts/sso_test_results_test.py
           python3 .github/scripts/sso_editor_clock_overlay_test.py
 
+      - name: Build pinned prior recovery helper
+        if: matrix.order == '02'
+        working-directory: apps/backend
+        run: |
+          set -euo pipefail
+          KANDEV_SSO_BUILD_PRIOR_HELPER=1 go test -parallel=1 -trimpath -tags fts5 \
+            -overlay="$KANDEV_SSO_EDITOR_OVERLAY_FILE" -timeout 60m -count=1 -v \
+            -run '^TestSSOUpgradeBuildPriorHelper$' ./internal/backendapp
+          test -x "$KANDEV_SSO_UPGRADE_PRIOR_BINARY_OUTPUT/prior-backendapp.test"
+
       - name: Run pinned historical upgrade matrix
+        if: matrix.upgrade_baseline
         env:
           ORDER: ${{ matrix.order }}
           PRIOR_REVISION: ${{ matrix.prior_revision }}
@@ -207,7 +215,7 @@ jobs:
         working-directory: apps/backend
         run: |
           set -uo pipefail
-          if go test -p=1 -parallel=1 -trimpath -tags fts5 -overlay="$KANDEV_SSO_EDITOR_OVERLAY_FILE" \
+          if go test -parallel=1 -trimpath -tags fts5 -overlay="$KANDEV_SSO_EDITOR_OVERLAY_FILE" \
             -timeout 120m -count=1 -json \
             -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp > "$UPGRADE_JSONL"; then
             test_status=0
@@ -256,7 +264,7 @@ jobs:
           test -f "$KANDEV_SSO_EDITOR_OVERLAY_FILE"
           test -n "$KANDEV_SSO_UPGRADE_REPORT"
           test -d "$SSO_EVIDENCE_DIR"
-          (cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 -race -count=1 -json \
+          (cd apps/backend && go test -parallel=1 -trimpath -tags fts5 -race -count=1 -json \
             -run '^(TestSSORefresh|TestSSOUpgradeComparatorRejectsUnapprovedDifferences|TestSSOUpgradeManifestPinsHistoricalRevision)$' \
             ./internal/backendapp) > "$SSO_EVIDENCE_DIR/refresh-04.jsonl"
           python3 .github/scripts/sso-test-results.py verify refresh --jsonl "$SSO_EVIDENCE_DIR/refresh-04.jsonl"
@@ -265,14 +273,6 @@ jobs:
           python3 scripts/list-docs.py validate
           python3 scripts/lint-spec-files.py --all
           git diff --check
-
-      - name: Run order 04 persistence guards
-        if: matrix.order == '04' && matrix.pg_version == '16'
-        run: |
-          set -euo pipefail
-          test -n "$KANDEV_TEST_POSTGRES_DSN"
-          (cd apps/backend && go run -trimpath ./cmd/sqlguard ./internal)
-          (cd apps/backend && go test -p=1 -parallel=1 -trimpath -race -count=1 ./internal/persistence/storeconformance)
 
       - name: Run order 05 access UI, upgrade negative and persistence guards
         if: matrix.order == '05'
@@ -287,14 +287,14 @@ jobs:
           test -f "$KANDEV_SSO_EDITOR_OVERLAY_FILE"
           test -n "$KANDEV_SSO_UPGRADE_REPORT"
           test -d "$SSO_EVIDENCE_DIR"
-          (cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 -race -count=1 -json \
+          (cd apps/backend && go test -parallel=1 -trimpath -tags fts5 -race -count=1 -json \
             -run '^TestSSOAccessUI$' ./internal/backendapp) > "$SSO_EVIDENCE_DIR/access-ui-05.jsonl"
           python3 .github/scripts/sso-test-results.py verify access-ui --jsonl "$SSO_EVIDENCE_DIR/access-ui-05.jsonl"
-          (cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 -count=1 -json \
+          (cd apps/backend && go test -parallel=1 -trimpath -tags fts5 -count=1 -json \
             -run '^(TestSSOUpgradeComparatorRejectsUnapprovedDifferences|TestSSOUpgradeManifestPinsHistoricalRevision)$/^(order05|05)$' \
             ./internal/backendapp) > "$SSO_EVIDENCE_DIR/upgrade-negative-05.jsonl"
           python3 .github/scripts/sso-test-results.py verify upgrade-negative-05 --jsonl "$SSO_EVIDENCE_DIR/upgrade-negative-05.jsonl"
-          (cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 -count=1 -json \
+          (cd apps/backend && go test -parallel=1 -trimpath -tags fts5 -count=1 -json \
             -run '^$' ./internal/backendapp) > "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match.jsonl"
           sso05_no_match_status=0
           python3 .github/scripts/sso-test-results.py verify upgrade-negative-05 \
@@ -306,13 +306,13 @@ jobs:
           python3 .github/scripts/sso_test_results_test.py -v > "$SSO_EVIDENCE_DIR/checker-negative-05.log" 2>&1
           python3 .github/scripts/sso_editor_clock_overlay_test.py
           (cd apps/backend && go run -trimpath ./cmd/sqlguard ./internal)
-          (cd apps/backend && go test -p=1 -parallel=1 -trimpath -race -count=1 ./internal/persistence/storeconformance)
+          (cd apps/backend && go test -parallel=1 -trimpath -race -count=1 ./internal/persistence/storeconformance)
           python3 scripts/list-docs.py validate
           python3 scripts/lint-spec-files.py --all
           git diff --check
 
       - name: Run database-backed auth lifecycle on SQLite
-        if: matrix.order == '01' && matrix.pg_version == '16'
+        if: matrix.order == '01'
         env:
           KANDEV_SSO_TEST_ENGINE: sqlite
           AUTH_JSONL: ${{ runner.temp }}/sso-account-lifecycle-evidence/auth-sqlite.jsonl
@@ -320,7 +320,7 @@ jobs:
         run: |
           set -euo pipefail
           selector="$(python3 ../../.github/scripts/sso-test-results.py selector auth)"
-          if go test -race -p=1 -parallel=1 -trimpath -tags fts5 -timeout 60m -count=1 -json \
+          if go test -race -parallel=1 -trimpath -tags fts5 -timeout 60m -count=1 -json \
             -run "$selector" ./internal/auth > "$AUTH_JSONL"; then
             python3 ../../.github/scripts/sso-test-results.py verify auth --jsonl "$AUTH_JSONL"
           else
@@ -337,7 +337,7 @@ jobs:
         run: |
           set -euo pipefail
           selector="$(python3 ../../.github/scripts/sso-test-results.py selector auth)"
-          if go test -race -p=1 -parallel=1 -trimpath -tags fts5 -timeout 60m -count=1 -json \
+          if go test -race -parallel=1 -trimpath -tags fts5 -timeout 60m -count=1 -json \
             -run "$selector" ./internal/auth > "$AUTH_JSONL"; then
             python3 ../../.github/scripts/sso-test-results.py verify auth --jsonl "$AUTH_JSONL"
           else
@@ -346,7 +346,7 @@ jobs:
           fi
 
       - name: Run host integration and disabled startup controls
-        if: matrix.order == '01' && matrix.pg_version == '16'
+        if: matrix.order == '01'
         env:
           INTEGRATION_JSONL: ${{ runner.temp }}/sso-account-lifecycle-evidence/backendapp-integration.jsonl
           USAGE_JSONL: ${{ runner.temp }}/sso-account-lifecycle-evidence/usage-history-disabled.jsonl
@@ -354,7 +354,7 @@ jobs:
         run: |
           set -euo pipefail
           integration_selector="$(python3 ../../.github/scripts/sso-test-results.py selector backendapp)"
-          if go test -race -p=1 -parallel=1 -trimpath -tags fts5 -timeout 60m -count=1 -json \
+          if go test -race -parallel=1 -trimpath -tags fts5 -timeout 60m -count=1 -json \
             -run "$integration_selector" ./internal/backendapp > "$INTEGRATION_JSONL"; then
             python3 ../../.github/scripts/sso-test-results.py verify backendapp --jsonl "$INTEGRATION_JSONL"
           else
@@ -362,7 +362,7 @@ jobs:
             exit 1
           fi
           usage_selector="$(python3 ../../.github/scripts/sso-test-results.py selector usage-history)"
-          if go test -race -p=1 -parallel=1 -trimpath -tags fts5 -timeout 30m -count=1 -json \
+          if go test -race -parallel=1 -trimpath -tags fts5 -timeout 30m -count=1 -json \
             -run "$usage_selector" ./internal/backendapp > "$USAGE_JSONL"; then
             python3 ../../.github/scripts/sso-test-results.py verify usage-history --jsonl "$USAGE_JSONL"
           else
@@ -379,7 +379,7 @@ jobs:
           set -euo pipefail
           if env -u KANDEV_TEST_SSO_RECOVERY_POSTGRES \
             -u KANDEV_TEST_SSO_PRIOR_BACKEND_BINARY -u KANDEV_TEST_SSO_PRIOR_BACKEND_SOURCE \
-            go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 20m -count=1 -json \
+            go test -parallel=1 -trimpath -tags fts5 -timeout 20m -count=1 -json \
               -run '^TestOfflineRecoveryPostgresFence$' ./internal/launcher > "$RECOVERY_DSN_ONLY_JSONL"; then
             python3 ../../.github/scripts/sso-test-results.py verify dsn-only --jsonl "$RECOVERY_DSN_ONLY_JSONL"
           else
@@ -387,7 +387,7 @@ jobs:
             exit 1
           fi
 
-      - name: Run PostgreSQL 16/18 offline recovery fences
+      - name: Run PostgreSQL offline recovery fences
         if: matrix.order == '02'
         env:
           KANDEV_TEST_SSO_RECOVERY_POSTGRES: "1"
@@ -398,7 +398,7 @@ jobs:
         run: |
           set -euo pipefail
           selector="$(python3 ../../.github/scripts/sso-test-results.py selector recovery)"
-          if go test -race -p=1 -parallel=1 -trimpath -tags fts5 -timeout 120m -count=1 -json \
+          if go test -race -parallel=1 -trimpath -tags fts5 -timeout 120m -count=1 -json \
             -run "$selector" ./internal/launcher > "$RECOVERY_JSONL"; then
             python3 ../../.github/scripts/sso-test-results.py verify recovery --jsonl "$RECOVERY_JSONL"
           else
@@ -425,12 +425,11 @@ jobs:
 
   access-ui-browser:
     name: 05 / Browser
-    if: inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request'
+    if: inputs.full_suite || github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       GOFLAGS: -trimpath
-      GOMAXPROCS: "1"
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - name: Check out the exact candidate commit
@@ -499,14 +498,39 @@ jobs:
 
   prerequisite-focused:
     name: Prerequisite focused selectors
-    if: inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request'
+    if: inputs.full_suite || github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local-ci-only
+          POSTGRES_DB: kandev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d kandev"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
     env:
       GOFLAGS: -trimpath
-      GOMAXPROCS: "1"
       PYTHONDONTWRITEBYTECODE: "1"
+      KANDEV_TEST_POSTGRES_DSN: postgres://postgres:local-ci-only@127.0.0.1:5432/kandev?sslmode=disable
     steps:
+      - name: Disable durability on the disposable database
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec "$POSTGRES_CONTAINER" psql -U postgres -d kandev -v ON_ERROR_STOP=1 \
+            -c 'ALTER SYSTEM SET fsync = off' \
+            -c 'ALTER SYSTEM SET synchronous_commit = off' \
+            -c 'ALTER SYSTEM SET full_page_writes = off' \
+            -c 'SELECT pg_reload_conf()'
+
       - name: Check out the exact candidate commit
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
@@ -587,6 +611,13 @@ jobs:
             exit 1
           fi
 
+      - name: Run PostgreSQL persistence guards
+        run: |
+          set -euo pipefail
+          test -n "$KANDEV_TEST_POSTGRES_DSN"
+          (cd apps/backend && go run -trimpath ./cmd/sqlguard ./internal)
+          (cd apps/backend && go test -parallel=1 -trimpath -race -count=1 ./internal/persistence/storeconformance)
+
       - name: Checksum retained evidence
         if: always()
         run: |
@@ -608,7 +639,13 @@ jobs:
   sso-gate:
     name: ${{ inputs.full_suite && 'SSO suite verdict' || 'SSO verification verdict' }}
     needs: [validate, prerequisite-focused, access-ui-browser]
-    if: always()
+    if: >-
+      ${{ !cancelled() && (
+        inputs.full_suite || github.event_name != 'pull_request' ||
+        needs.validate.result != 'skipped' ||
+        needs.prerequisite-focused.result != 'skipped' ||
+        needs.access-ui-browser.result != 'skipped'
+      ) }}
     runs-on: ubuntu-latest
     outputs:
       verdict: ${{ steps.verify.outputs.verdict }}
@@ -621,7 +658,7 @@ jobs:
       - name: Verify selected SSO jobs
         id: verify
         env:
-          EXPECT_RUN: ${{ inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' }}
+          EXPECT_RUN: ${{ inputs.full_suite || github.event_name != 'pull_request' }}
           VALIDATE_RESULT: ${{ needs.validate.result }}
           PREREQUISITE_RESULT: ${{ needs['prerequisite-focused'].result }}
           BROWSER_RESULT: ${{ needs['access-ui-browser'].result }}

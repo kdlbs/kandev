@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import fs from "node:fs";
 import path from "node:path";
 import { type Locator, type Page } from "@playwright/test";
@@ -20,17 +21,6 @@ import {
 const INCIDENT_LOG_LINE_COUNT = 3_921;
 
 test.use({ trace: "retain-on-failure" });
-
-test.beforeEach(async ({ backend }) => {
-  // This test asserts the queue UI. Pin the feature off so a steering-enabled
-  // shard cannot change the input mode while the test is running.
-  await backend.restart({ KANDEV_FEATURES_CLAUDE_MID_TURN_STEERING: "false" });
-});
-
-test.afterEach(async ({ backend }) => {
-  // Restore the worker baseline for the next test in the shard.
-  await backend.restart();
-});
 
 function oversizedMessage(prefix: string): { source: string; tail: string; firstLine: string } {
   const tail = `${prefix}-TAIL-MARKER`;
@@ -100,7 +90,7 @@ async function waitForStoredUserMessage(
 }
 
 async function switchMobileTask(testPage: Page, taskId: string, title: string) {
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   const sheet = testPage.getByRole("dialog", { name: "Tasks" });
   const taskRow = sheet.getByTestId("sidebar-task-item").filter({ hasText: title });
   await expect(taskRow).toBeVisible({ timeout: 15_000 });
@@ -181,7 +171,7 @@ test("mobile oversized previews stay bounded, downloadable, and touch-sized", as
     1,
   );
 
-  const gate = mockTurnGate(backend.tmpDir, "Slow response complete");
+  const gate = mockTurnGate(backend.tmpDir, "Slow response complete", { announceStart: false });
   try {
     await session.sendMessageViaButton(gate.prompt);
     await expect(session.agentStatus()).toBeVisible({ timeout: 15_000 });
@@ -220,13 +210,20 @@ test("mobile oversized previews stay bounded, downloadable, and touch-sized", as
       path.join(backend.tmpDir, `mobile-queued-${Date.now()}.txt`),
     );
     await apiClient.clearQueue(identity);
-    await expect(chat.getByTestId("queue-chip")).not.toBeVisible({ timeout: 15_000 });
+    await expect
+      .poll(async () => (await apiClient.getQueueStatus(identity)).count, {
+        timeout: 15_000,
+        message: "the queued oversized prompt should be removed before releasing the turn",
+      })
+      .toBe(0);
+    await expect(chat.getByTestId("queued-ghost-list")).toHaveCount(0, { timeout: 15_000 });
+    await expect(chat.getByTestId("queue-chip")).toHaveCount(0, { timeout: 15_000 });
     await gate.release();
+    await waitForAgentMessage(apiClient, task.session_id, "Slow response complete", 90_000);
     await expect(chat.getByText("Slow response complete", { exact: true })).toBeVisible({
       timeout: 90_000,
     });
     await session.waitForChatIdle({ timeout: 90_000 });
-    await waitForAgentMessage(apiClient, task.session_id, "Slow response complete", 60_000);
     await waitForSessionDone(
       apiClient,
       task.id,

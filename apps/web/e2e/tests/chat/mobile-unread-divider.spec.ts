@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { openTaskSession } from "../../helpers/session";
@@ -12,7 +13,7 @@ import { waitForStableActiveSession } from "../../helpers/session-store";
 const MOBILE_END_TOLERANCE_PX = 10;
 
 async function switchMobileTask(testPage: Page, title: string): Promise<void> {
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   const sheet = testPage.getByRole("dialog", { name: "Tasks" });
   const taskRow = sheet.getByTestId("sidebar-task-item").filter({ hasText: title });
   await expect(taskRow).toBeVisible({ timeout: 15_000 });

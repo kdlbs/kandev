@@ -21,6 +21,8 @@ Contiguous checkpoints replace permanent generic receipts; parent delivery bound
 
 [Payload proof](backend-agent-delivery-retention-payloads.md) and
 [control eligibility](delivery-stream-storage.md).
+On adoption, [automatic reclamation](automatic-delivery-reclamation.md) replaces
+the contiguous-eligibility rule for receipts.
 
 ## Requirement mapping
 
@@ -59,32 +61,8 @@ The collector has an explicit known-type eligibility classifier. An unknown stat
 
 ### Settlement dependencies
 
-For terminal and prompt payload cleanup, require all of the following:
-
-1. Exact terminal identity is within the contiguous projected cursor.
-2. Submission state/outcome matches authoritative terminal evidence, including cancellation and superseding terminals.
-3. Terminal effect is `completed` with a non-null completion time. `pending` and `block_resolved` are protected.
-4. No unresolved Queue or Send Now claim refers to that dispatch attempt/submission.
-5. No matching open recovery block or reconnecting/uncertain notice requires this evidence.
-6. Required workflow intents are durably applied or a durable guarded no-op records why no transition applies.
-
-Persist submission `fully_settled_at` only at this boundary, plus immutable terminal stream/sequence/turn binding.
-This differs from existing `settledAt` in terminal settlement, which timestamps outcome/block resolution rather than all dependencies.
-A superseded terminal alone cannot prove full settlement. Preserve terminal-first completion when prompt RPC returns after projection/pruning. Use `session.go` structural JSON CAS for notice updates; reordered keys must not defeat exact-value matching.
-
-Workflow receipts currently lack reliable session identity. New receipts must bind their owning turn/session before any ownership-based cleanup.
-Backfill only through a unique existing canonical turn, without parsing arbitrary effect keys as authority.
-Unbound legacy receipts remain; report their count. Do not expire them by age.
-The retention worker never resolves blocks.
-Task 04 adds the missing no-op writer to `workflowEffectForTurn`. Failed provider turns certify no successful workflow action; deferred recovery still pins needed evidence.
-Each evaluated terminal records a session/incarnation/harness/submission/turn-bound authoritative outcome: applied transition or guarded no-op.
-Reuse the existing workflow effect key/type and `Outcome` field; fill its existing identity fields and commit `completed` plus timestamp. Do not create a second receipt store.
-No-workflow/quick-chat sessions and scheduler-owned Office terminals certify `not_required`; workflow-routed Office turns still require their actual workflow decision.
-Successful evaluation with no actions or only RequiresApproval-skipped actions records `no_automatic_transition`; it does not grant approval or consume a later human action.
-Clarification, missing completion signals, queued-input drainage, pending moves and read/engine failures remain deferred, never no-op.
-The writer rechecks exact turn/generation and workflow-policy revision under existing admission plus shared delivery locks; losing that comparison leaves evidence protected.
-Persist the receipt with its guarded decision; receipt failure blocks full settlement. Recovery reuses the original bound decision, never evaluates against a successor step.
-Retention never creates workflow receipts.
+[Terminal settlement and restart selection](delivery-settlement-replay.md)
+defines the evidence required before prompt or terminal cleanup.
 
 ## Data model and hash contract
 
@@ -313,6 +291,7 @@ Offline dry-run supplements logs and database tooling. Journal metric producers 
 | `agent_delivery_retention_bytes_total` | Logically removed bytes; category `inbox`, `prompt` |
 | `agent_delivery_retention_batches_total` | Batches; result `committed`, `busy`, `deadline`, `error` |
 | `agent_delivery_retention_skipped_total` | Candidates; reason `unprojected`, `unsettled`, `claim`, `recovery`, `unknown`, `oversized` |
+| `agent_delivery_retention_retained_total` | Receipts kept past the checkpoint; reason `terminal`, `permission`, `unsupported`, `submission`, `effect`, `accounting`, `oversize` |
 | `agent_delivery_retention_errors_total` | Errors; reason `lock`, `storage`, `hash`, `schema`, `format` |
 | `agent_delivery_retention_backlog_rows` | Periodically bounded/estimated eligible backlog; -1 if unavailable, with sample-limit indicator |
 | `agent_delivery_retention_oldest_eligible_age_seconds` | Age; -1 if unavailable |

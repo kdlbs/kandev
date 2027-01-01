@@ -22,6 +22,7 @@ import type { EntityReference } from "./entity-reference";
 import type { TaskStatusSummary } from "./task-status-summary";
 import type { SessionMetadataProjection } from "./background-work";
 import type { AgentGoalReconciliation } from "@/lib/agent-goal";
+import type { SessionRouteEventRow } from "./session-runtime-payloads";
 export type {
   AgentProject,
   AgentProjectContextEntry,
@@ -56,6 +57,7 @@ export type {
   ThreadViewSortApi,
   ThreadViewApi,
   ThreadViewDraftApi,
+  MarkdownPreviewWidth,
   LspStatusLocation,
   LastSeenDisplay,
   MessageTimeDisplay,
@@ -133,6 +135,11 @@ export type WorkflowTemplate = {
   updated_at: string;
 };
 
+export type WorkflowEarlyStopPolicy = {
+  max_continues: number;
+  then: "user" | "initial_agent";
+};
+
 // Step Definition - template step configuration
 export type StepDefinition = {
   id?: string;
@@ -155,6 +162,7 @@ export type StepDefinition = {
   downstream_acp_session_id?: string;
   complete_task_on_enter?: boolean;
   completion_conditions?: WorkflowCompletionConditions | null;
+  early_stop?: WorkflowEarlyStopPolicy | null;
   auto_advance_requires_signal?: boolean;
   cancel_triggers_turn_complete?: boolean;
   wip_limit?: number;
@@ -181,6 +189,7 @@ export type WorkflowStep = {
   session_target?: WorkflowSessionTarget | null;
   complete_task_on_enter?: boolean;
   completion_conditions?: WorkflowCompletionConditions | null;
+  early_stop?: WorkflowEarlyStopPolicy | null;
   wip_limit?: number;
   pull_from_step_id?: string | null;
   /**
@@ -267,11 +276,30 @@ export type WorkflowAgentOverrideBinding = {
   step_id: string;
   source_profile_id: string;
   replacement_profile_id: string;
+  /** Set when the agent was picked in a move; absent for a creation-time replacement. */
+  chosen?: boolean;
 };
 
 export type WorkflowAgentOverrides = {
   workflow_id: string;
   steps: WorkflowAgentOverrideBinding[];
+};
+
+export type WorkflowProfileSnapshotRule = {
+  initial_agent_name: string;
+  profile_id: string;
+};
+
+export type WorkflowProfileSnapshotStep = {
+  step_id: string;
+  profile_id: string;
+  agent_rules?: WorkflowProfileSnapshotRule[];
+};
+
+export type WorkflowProfileSnapshot = {
+  workflow_id: string;
+  default_profile_id: string;
+  steps: WorkflowProfileSnapshotStep[];
 };
 
 export function normalizeWorkflowProfileSessionStartPolicy(
@@ -483,6 +511,8 @@ export type Task = ActiveSubagentCountFields & {
   workflow_step_id: string;
   /** Task-only replacements for fixed workflow step agent profiles. */
   workflow_agent_overrides?: WorkflowAgentOverrides;
+  /** Workflow profiles pinned at the task's first agent start. */
+  workflow_profile_snapshot?: WorkflowProfileSnapshot;
   position: number;
   title: string;
   /** Card identifier (e.g. "KAN-42"); shown in place of the title where the UI calls for it. */
@@ -633,6 +663,7 @@ export type WorkflowStepDTO = {
   pull_from_step_id?: string | null;
   complete_task_on_enter: boolean;
   completion_conditions?: WorkflowCompletionConditions | null;
+  early_stop?: WorkflowEarlyStopPolicy | null;
   auto_advance_requires_signal: boolean;
   cancel_triggers_turn_complete: boolean;
   /**
@@ -889,6 +920,8 @@ export type TaskSession = ActiveSubagentCountFields & {
   route_pending_outcome?: "skip" | "stop" | string;
   /** Downstream ACP session ID for the currently selected concrete candidate. */
   downstream_acp_session_id?: string;
+  /** Durable and live route-transition rows for this session. */
+  route_events?: SessionRouteEventRow[];
   container_id?: string;
   /**
    * Observed runtime recorded for the same execution as `container_id`.
@@ -941,6 +974,8 @@ export type TaskSession = ActiveSubagentCountFields & {
    * Outranked by pending-input and any live foreground_activity.
    */
   parked_on_background_work?: boolean;
+  command_wait?: CommandWait | null;
+  parked_on_process?: boolean;
   /**
    * Process-local transition generation for parked_on_background_work; used
    * to reject stale snapshots. Deliberately named `revision`, not
@@ -970,6 +1005,7 @@ export type TaskSession = ActiveSubagentCountFields & {
   environment_snapshot?: Record<string, unknown> | null;
   repository_snapshot?: Record<string, unknown> | null;
   started_at: string;
+  last_activity_at?: string | null;
   completed_at?: string | null;
   updated_at: string;
   // Workflow fields
@@ -1191,6 +1227,7 @@ export type SidebarTaskPageEntry = {
   wip_queue_position?: number;
   wip_queue_total?: number;
   subtask_count?: number;
+  running_subtask_count?: number;
 };
 
 export type SidebarTaskPageResponse = {
@@ -1447,6 +1484,10 @@ export type ListTurnsResponse = {
   total: number;
 };
 
+export type ListSessionRouteEventsResponse = {
+  events: SessionRouteEventRow[];
+};
+
 export * from "./http-agents";
 
 // Workflow Export/Import types
@@ -1489,6 +1530,7 @@ export type StepPortable = {
   session_target?: { kind: "initial" } | { kind: "step"; step_position: number } | null;
   complete_task_on_enter: boolean;
   completion_conditions?: WorkflowCompletionConditions | null;
+  early_stop?: WorkflowEarlyStopPolicy | null;
   auto_advance_requires_signal: boolean;
   cancel_triggers_turn_complete: boolean;
   wip_limit?: number;
@@ -1562,3 +1604,18 @@ export function stepHasOnEnterAction(
   return step.events?.on_enter?.some((a) => a.type === actionType) ?? false;
 }
 export * from "./http-usage-history";
+
+export interface CommandWait {
+  live_work_ids?: string[];
+  finished_work_ids?: string[];
+  unconfirmed_work_ids?: string[];
+  last_confirmed?: number;
+  phase: "live" | "awaiting" | "inspect" | "lost" | "unknown";
+  active: number;
+  started: number;
+  observed: number;
+  completed: number;
+  failed: number;
+  interrupted: number;
+  deadline?: number;
+}

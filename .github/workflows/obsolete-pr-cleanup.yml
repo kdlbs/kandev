@@ -1,0 +1,45 @@
+name: Obsolete PR Cleanup
+
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] trusted default-branch script checks metadata and cancels only audited runs
+    types: [closed]
+
+permissions: {}
+
+concurrency:
+  group: obsolete-pr-cleanup-${{ github.repository_id }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  cancel_merged_direct:
+    name: Cancel obsolete direct PR attempts
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.action == 'closed' &&
+      github.event.pull_request.merged &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.repository_id == '1131388506' &&
+      vars.KANDEV_PR_CLEANUP == 'merged-direct'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out the trusted workflow revision
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+
+      - name: Cancel verified merged direct attempts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          KANDEV_PR_CLEANUP: ${{ vars.KANDEV_PR_CLEANUP }}
+        run: python3 .github/scripts/full-ci-gate.py --cancel-merged-direct

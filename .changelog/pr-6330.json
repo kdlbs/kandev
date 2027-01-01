@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Stopping an agent now completes when its output queue is full, and the Linux desktop uses a patched D-Bus library."}

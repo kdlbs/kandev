@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "A failing prepare or setup script on a remote executor no longer blocks your task. It starts with a warning, and you can ask the agent to propose a script fix that you approve before it is saved."}

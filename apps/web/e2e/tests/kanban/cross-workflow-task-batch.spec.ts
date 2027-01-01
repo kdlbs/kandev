@@ -27,7 +27,7 @@ test.describe("Cross-workflow selected batch moves", () => {
       }),
     ]);
     const kanban = new KanbanPage(testPage);
-    await kanban.goto();
+    await kanban.goto(seedData.workflowId);
 
     await kanban.selectTask(first.id);
     await kanban.selectTask(second.id);
@@ -73,7 +73,7 @@ test.describe("Cross-workflow selected batch moves", () => {
       }),
     ]);
     const kanban = new KanbanPage(testPage);
-    await kanban.goto();
+    await kanban.goto(seedData.workflowId);
 
     await kanban.selectTask(selectedA.id);
     await kanban.selectTask(selectedB.id);

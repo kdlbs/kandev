@@ -55,6 +55,9 @@ func (r *Repository) resolveTransferAgentProfileMappings(
 	command models.TaskTransferCommand,
 	inventory transferRelationInventory,
 ) (map[string]string, error) {
+	if err := r.validateTransferRuleProfiles(ctx, tx, command.ExpectedSourceStepID, inventory.agentProfiles); err != nil {
+		return nil, err
+	}
 	if !inventory.agentProfiles {
 		return r.rejectUnverifiableTransferProfiles(ctx, tx, command)
 	}
@@ -101,6 +104,9 @@ func (r *Repository) validateTransferEffectiveProfile(
 	if profileID == "" {
 		return nil
 	}
+	return r.validateSharedTransferProfile(ctx, tx, profileID)
+}
+func (r *Repository) validateSharedTransferProfile(ctx context.Context, tx *sqlx.Tx, profileID string) error {
 	var workspaceID string
 	if err := tx.GetContext(ctx, &workspaceID, r.db.Rebind(
 		`SELECT COALESCE(workspace_id, '') FROM agent_profiles WHERE id = ?`), profileID); err != nil {

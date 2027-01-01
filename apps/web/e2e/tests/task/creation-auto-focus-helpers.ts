@@ -1,3 +1,5 @@
+import { phoneTaskCreationAction } from "../../helpers/create-task-dialog";
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, type Page } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import { KanbanPage } from "../../pages/kanban-page";
@@ -56,7 +58,7 @@ async function submitTask(page: Page, title: string, withAgent: boolean, mobile:
   }
   const submit =
     !withAgent && mobile
-      ? dialog.getByRole("button", { name: "Create only", exact: true })
+      ? await phoneTaskCreationAction(dialog, "create-only", "click")
       : page.getByTestId(withAgent ? "submit-start-agent" : "submit-create-without-agent");
   await expect(submit).toBeEnabled();
   await submit.click();
@@ -71,7 +73,7 @@ async function openCreationDialog(page: Page, mobile: boolean, open: () => Promi
 
 async function openFromTask(page: Page, mobile: boolean) {
   if (mobile) {
-    await page.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(page, "click");
     await page
       .getByRole("dialog", { name: "Tasks", exact: true })
       .getByRole("button", { name: "New", exact: true })

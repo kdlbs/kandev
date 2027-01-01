@@ -227,50 +227,40 @@ type CoreCardExpectation = {
   stateLabel: string;
   iconClass: RegExp;
   badgeClass: RegExp;
-  badgeNeutral: boolean;
   checksLabel: string;
   accentClass: RegExp | null;
-  ciCorner: string | null;
 };
 
 const CORE_OPEN_RUNNING: CoreCardExpectation = {
   stateLabel: "Open",
-  iconClass: /text-yellow-500/,
-  badgeClass: /bg-muted/,
-  badgeNeutral: true,
+  iconClass: /text-green-500/,
+  badgeClass: /bg-green-500\/15/,
   checksLabel: "Checks running",
   accentClass: /text-yellow-500/,
-  ciCorner: "pr-ci-bubble-in-progress",
 };
 
 const CORE_OPEN_AWAITING_REVIEW: CoreCardExpectation = {
   stateLabel: "Open",
-  iconClass: /text-sky-400/,
-  badgeClass: /bg-muted/,
-  badgeNeutral: true,
+  iconClass: /text-green-500/,
+  badgeClass: /bg-green-500\/15/,
   checksLabel: "Checks passed",
   accentClass: /text-green-500/,
-  ciCorner: null,
 };
 
 const CORE_OPEN_FAILED: CoreCardExpectation = {
   stateLabel: "Open",
-  iconClass: /text-red-500/,
-  badgeClass: /bg-muted/,
-  badgeNeutral: true,
+  iconClass: /text-green-500/,
+  badgeClass: /bg-green-500\/15/,
   checksLabel: "Checks failed",
   accentClass: /text-red-500/,
-  ciCorner: "pr-ci-bubble-failed",
 };
 
 const CORE_MERGED_FAILED: CoreCardExpectation = {
   stateLabel: "Merged",
   iconClass: /text-purple-500/,
   badgeClass: /bg-purple-500\/15/,
-  badgeNeutral: false,
   checksLabel: "Checks failed",
   accentClass: /text-red-500/,
-  ciCorner: null,
 };
 
 async function createCardTask(
@@ -347,11 +337,7 @@ async function expectCoreCard(card: Locator, expected: CoreCardExpectation) {
   const state = details.getByTestId("chat-pr-card-state");
   await expect(state).toHaveText(expected.stateLabel);
   await expect(state).toHaveClass(expected.badgeClass);
-  if (expected.badgeNeutral) {
-    await expect(state).not.toHaveClass(/(purple|red)-500/);
-  } else {
-    await expect(state).not.toHaveClass(/bg-muted/);
-  }
+  await expect(state).not.toHaveClass(/bg-muted/);
   await expect(details.getByTestId("chat-pr-card-checks")).toHaveText(expected.checksLabel);
   if (expected.accentClass) {
     await expect(details.getByTestId("chat-pr-card-checks-accent")).toHaveClass(
@@ -361,12 +347,8 @@ async function expectCoreCard(card: Locator, expected: CoreCardExpectation) {
     await expect(details.getByTestId("chat-pr-card-checks-accent")).toHaveCount(0);
   }
   await dismissDetails(card.page());
-  if (expected.ciCorner) {
-    await expect(card.getByTestId(expected.ciCorner)).toBeVisible();
-  } else {
-    await expect(card.getByTestId("pr-ci-bubble-in-progress")).toHaveCount(0);
-    await expect(card.getByTestId("pr-ci-bubble-failed")).toHaveCount(0);
-  }
+  await expect(card.getByTestId("pr-ci-bubble-in-progress")).toHaveCount(0);
+  await expect(card.getByTestId("pr-ci-bubble-failed")).toHaveCount(0);
 }
 
 async function expectLiveCards(session: SessionPage, coreExpectation = CORE_OPEN_RUNNING) {

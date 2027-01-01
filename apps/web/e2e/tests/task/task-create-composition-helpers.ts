@@ -1,3 +1,4 @@
+import { phoneTaskCreationAction } from "../../helpers/create-task-dialog";
 import { expect, type Locator, type Page, type Request, type TestInfo } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import { dwell, waitForHttp } from "../../helpers/causal-waits";
@@ -181,7 +182,7 @@ export async function verifyTaskCreateComposition({
     }
     const created = waitForHttp(page, "POST", /^\/api\/v1\/tasks$/);
     if (!signal) {
-      await dialog.getByTestId("mobile-create-without-agent").tap();
+      await (await phoneTaskCreationAction(dialog)).tap();
     } else if (mobile) {
       // Android ProseMirror absorbs keyCode13 before the host hook. A synthetic
       // ordinary chord with no legacy code reaches the same host submit wiring.

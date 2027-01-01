@@ -104,6 +104,8 @@ test("phone results wrap long content, expose touch actions, and support every c
   await testPage.setViewportSize({ width: 767, height: 640 });
   await expect(chooser).toBeVisible();
   await testPage.setViewportSize({ width: 768, height: 640 });
+  await expect(chooser).toBeVisible();
+  await testPage.setViewportSize({ width: 768, height: 852 });
   await expect(chooser).toBeHidden();
   await expect(github.inlineSidebar).toBeVisible();
 });

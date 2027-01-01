@@ -391,6 +391,7 @@ async function verifyMobileObservations(args: VerificationSession): Promise<void
   await expectMobileDrawerTabs(page, reloaded);
 
   await reloaded.tapPRStatusChip();
+  await reloaded.prPopoverActions().tap();
   const removeLanding = reloaded.prMultiPopoverRemove(OWNER, LANDING_REPO, LANDING_PR_NUMBER);
   await expect(removeLanding).toBeVisible();
   await removeLanding.tap();

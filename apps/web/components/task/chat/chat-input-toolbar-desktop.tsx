@@ -142,9 +142,11 @@ function DesktopRightSection(props: {
   planActionDisabledReason?: string;
   isDisabled: boolean;
   submitDisabledReason?: string;
+  onRefusedSubmit?: () => void;
   isSending: boolean;
   onCancel: () => void | Promise<void>;
   onSubmit: () => void;
+  sendNow?: ChatInputToolbarProps["sendNow"];
   submitShortcut: (typeof SHORTCUTS)[keyof typeof SHORTCUTS];
   composerCapability?: ChatInputToolbarProps["composerCapability"];
   composerSurface?: ChatInputToolbarProps["composerSurface"];
@@ -186,10 +188,12 @@ function DesktopRightSection(props: {
           hasContent={props.hasContent}
           isDisabled={props.isDisabled}
           submitDisabledReason={props.submitDisabledReason}
+          onRefusedSubmit={props.onRefusedSubmit}
           isSending={props.isSending}
           planModeEnabled={props.planModeEnabled}
           onCancel={props.onCancel}
           onSubmit={props.onSubmit}
+          sendNow={props.sendNow}
           submitShortcut={props.submitShortcut}
         />
       </div>
@@ -283,9 +287,11 @@ export function DesktopChatInputToolbar(props: DesktopToolbarProps) {
         planActionDisabledReason={props.planActionDisabledReason}
         isDisabled={props.isDisabled}
         submitDisabledReason={props.submitDisabledReason}
+        onRefusedSubmit={props.onRefusedSubmit}
         isSending={props.isSending}
         onCancel={props.onCancel}
         onSubmit={props.onSubmit}
+        sendNow={props.sendNow}
         submitShortcut={props.submitShortcut}
         composerCapability={props.composerCapability}
         composerSurface={props.composerSurface}

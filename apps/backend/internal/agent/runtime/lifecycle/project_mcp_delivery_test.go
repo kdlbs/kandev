@@ -41,7 +41,7 @@ func newProjectDeliveryHandoffServer(t *testing.T, capable bool) (*httptest.Serv
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/identity":
-			capabilities := []string{"agent-survival.v1"}
+			capabilities := []string{"agent-survival.v1", types.AgentAuthPolicyCapability}
 			if capable {
 				capabilities = append(capabilities, types.ProjectMCPDeliveryCapability)
 			}

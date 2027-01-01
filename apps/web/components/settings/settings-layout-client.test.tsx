@@ -106,6 +106,7 @@ function DirtySettings() {
 describe("SettingsLayoutClient integrations actions", () => {
   beforeEach(() => {
     pathname = "/settings/integrations/github";
+    responsive.isMobile = false;
     state.workspaces.activeId = "ws-1";
     state.setActiveWorkspace.mockClear();
   });
@@ -261,6 +262,7 @@ describe("SettingsLayoutClient breadcrumbs", () => {
 
   it("renders the Settings crumb as a phone-only link with static desktop text", () => {
     pathname = "/settings/preferences/appearance";
+    responsive.isMobile = true;
 
     render(
       <SettingsLayoutClient>
@@ -270,11 +272,27 @@ describe("SettingsLayoutClient breadcrumbs", () => {
 
     const link = screen.getByRole("link", { name: "Settings" });
     expect(link.getAttribute("href")).toBe("/settings");
-    expect(link.className).toContain("md:hidden");
+    expect(link.className).not.toContain("hidden");
+    expect(link.className).toContain("min-h-11");
+    expect(screen.getByTestId("settings-close-button").className).toContain("size-11");
     const desktopText = screen
       .getAllByText("Settings")
-      .find((el) => el.parentElement?.className.includes("md:inline"));
+      .find((el) => el.parentElement?.className.includes("hidden"));
     expect(desktopText).toBeTruthy();
+  });
+
+  it("keeps mobile Settings navigation available at the wide-phone breakpoint", () => {
+    pathname = "/settings/layouts";
+    responsive.isMobile = true;
+
+    render(
+      <SettingsLayoutClient>
+        <div>Customize sidebar</div>
+      </SettingsLayoutClient>,
+    );
+
+    expect(screen.getByRole("link", { name: "Settings" }).className).not.toContain("hidden");
+    expect(screen.getByTestId("settings-close-button").className).toContain("size-11");
   });
 
   it("links Workspaces and the workspace name on workspace sub-pages", () => {

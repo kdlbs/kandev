@@ -321,8 +321,10 @@ test.describe("Chat model selector — persistence", () => {
     await session.expectChatResponseVisible(prompt);
     await session.waitForChatIdle({ timeout: 30_000 });
 
-    const capturedConfig = testPage.getByText("mock-fast · Effort: High", { exact: true });
-    await expect(capturedConfig.first()).toHaveText("mock-fast · Effort: High");
+    const capturedConfig = testPage.getByText("mock-agent · mock-fast · Effort: High", {
+      exact: true,
+    });
+    await expect(capturedConfig.first()).toHaveText("mock-agent · mock-fast · Effort: High");
 
     await testPage.reload();
     await session.waitForLoad();
@@ -354,7 +356,7 @@ test.describe("Chat model selector — persistence", () => {
       },
     });
 
-    await expect(capturedConfig.first()).toHaveText("mock-fast · Effort: High");
+    await expect(capturedConfig.first()).toHaveText("mock-agent · mock-fast · Effort: High");
   });
 
   test("profile config overrides provider defaults on the first rendered label", async ({

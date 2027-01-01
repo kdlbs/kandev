@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useAppStore } from "@/components/state-provider";
+import { useReconnectRefresh } from "@/hooks/use-reconnect-refresh";
 import { fetchSystemJob } from "@/lib/api/domains/system-api";
 import type { SystemJob } from "@/lib/types/system";
+
+/** Bounds one job read, so a stalled request cannot block later reads. */
+const JOB_READ_TIMEOUT_MS = 15_000;
 
 /**
  * Reads the system-job map from the store. The map is kept in sync with the
@@ -28,47 +32,87 @@ export function useSystemJobs(kind?: SystemJob["kind"]): SystemJob[] {
   );
 }
 
-const POLL_INTERVAL_MS = 800;
+const CONNECTED_POLL_INTERVAL_MS = 5_000;
+const DISCONNECTED_POLL_INTERVAL_MS = 800;
+const TERMINAL_JOB_STATES = new Set<SystemJob["state"]>(["succeeded", "failed", "cancelled"]);
+
+function isTerminalJob(job: SystemJob | undefined): boolean {
+  return Boolean(job && TERMINAL_JOB_STATES.has(job.state));
+}
 
 /**
- * Returns a single job by id, or undefined if not tracked.
+ * Returns a tracked job by id without reading or polling. A view that only
+ * displays a pinned job uses this, and the caller that owns the job calls
+ * `useSystemJob` so the job has exactly one poller.
+ */
+export function useTrackedSystemJob(jobId: string | null | undefined): SystemJob | undefined {
+  return useAppStore((s) => (jobId ? s.system.jobs[jobId] : undefined));
+}
+
+/**
+ * Returns a single job by id, or undefined if not tracked. Call it once per job
+ * id: it owns the polling for that job.
  *
- * Polling fallback: while `jobId` is set and the locally observed job has not
- * reached a terminal state (succeeded/failed/cancelled), this hook fetches
- * `GET /api/v1/system/jobs/:id` every ~800ms and upserts the response into
- * the store. This is needed because the primary signal (the
- * `system.job.update` WS broadcast) can be dropped when the WS connection
- * isn't open at the moment the job transitions - typical for fast operations
- * (restore is a tiny copy) and for factory-reset which tears down the
- * orchestrator first.
+ * Polling fallback: tracking reads once immediately and once after each
+ * reconnect. While the job is not terminal it reads every 5s when connected
+ * and every 800ms when disconnected, without overlapping reads. The primary
+ * signal (`system.job.update`) normally ends polling first; the faster offline
+ * cadence covers factory-reset, which tears down the orchestrator before the
+ * job can finish.
  */
 export function useSystemJob(jobId: string | null | undefined): SystemJob | undefined {
-  const job = useAppStore((s) => (jobId ? s.system.jobs[jobId] : undefined));
+  const job = useTrackedSystemJob(jobId);
+  const connectionStatus = useAppStore((s) => s.connection.status);
   const upsertSystemJob = useAppStore((s) => s.upsertSystemJob);
+  const terminal = isTerminalJob(job);
+  const inFlightRef = useRef<{ jobId: string; promise: Promise<void> } | null>(null);
+  const jobIdRef = useRef(jobId);
+  jobIdRef.current = jobId;
+  const mountedRef = useRef(true);
 
   useEffect(() => {
-    if (!jobId) return;
-    if (job?.state === "succeeded" || job?.state === "failed" || job?.state === "cancelled") return;
-
-    let cancelled = false;
-    const tick = async () => {
-      try {
-        const fresh = await fetchSystemJob(jobId);
-        if (!cancelled) upsertSystemJob(fresh);
-      } catch {
-        // 404 / network error - keep polling; the WS event may still arrive,
-        // or the next tick will succeed.
-      }
-    };
-    // Kick once immediately to close out fast jobs that already finished
-    // before we started listening.
-    void tick();
-    const interval = setInterval(() => void tick(), POLL_INTERVAL_MS);
+    mountedRef.current = true;
     return () => {
-      cancelled = true;
-      clearInterval(interval);
+      mountedRef.current = false;
     };
-  }, [jobId, job?.state, upsertSystemJob]);
+  }, []);
+
+  const read = useCallback((): Promise<void> => {
+    if (!jobId) return Promise.resolve();
+    const existing = inFlightRef.current;
+    if (existing && existing.jobId === jobId) return existing.promise;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), JOB_READ_TIMEOUT_MS);
+    const request = fetchSystemJob(jobId, { init: { signal: controller.signal } })
+      .then((fresh) => {
+        if (!mountedRef.current || jobIdRef.current !== jobId) return;
+        upsertSystemJob(fresh);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        clearTimeout(timer);
+        if (inFlightRef.current?.promise === request) inFlightRef.current = null;
+      });
+    inFlightRef.current = { jobId, promise: request };
+    return request;
+  }, [jobId, upsertSystemJob]);
+
+  useEffect(() => {
+    if (!jobId || terminal) return;
+    void read();
+  }, [jobId, read, terminal]);
+
+  useEffect(() => {
+    if (!jobId || terminal) return;
+    const interval =
+      connectionStatus === "connected" ? CONNECTED_POLL_INTERVAL_MS : DISCONNECTED_POLL_INTERVAL_MS;
+    const id = setInterval(() => {
+      void read();
+    }, interval);
+    return () => clearInterval(id);
+  }, [connectionStatus, jobId, read, terminal]);
+
+  useReconnectRefresh(read, Boolean(jobId) && !terminal);
 
   return job;
 }

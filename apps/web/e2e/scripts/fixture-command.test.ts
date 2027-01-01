@@ -63,6 +63,22 @@ describe("Docker fixture command diagnostics", () => {
     expect(buildE2EImage()).toBeUndefined();
   });
 
+  it("builds the image for the platform of the seeded Linux helpers", () => {
+    const argumentsFile = path.join(
+      fs.mkdtempSync(path.join(os.tmpdir(), "kandev-e2e-docker-args-")),
+      "args.json",
+    );
+    temporaryDirectories.push(path.dirname(argumentsFile));
+    installFakeDocker(
+      `require("node:fs").writeFileSync(${JSON.stringify(argumentsFile)}, JSON.stringify(process.argv.slice(2)));`,
+    );
+
+    buildE2EImage();
+
+    const args = JSON.parse(fs.readFileSync(argumentsFile, "utf8")) as string[];
+    expect(args.slice(0, 3)).toEqual(["build", "--platform", "linux/amd64"]);
+  });
+
   it("does not fail successful builds that emit more than 1 MiB", () => {
     installFakeDocker(
       [

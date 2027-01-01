@@ -60,6 +60,28 @@ func continuationActivityEventFrom(data *lifecycle.AgentStreamEventData) continu
 	}
 }
 
+func streamEventTime(payload *lifecycle.AgentStreamEventPayload) time.Time {
+	if payload == nil || payload.Data == nil {
+		return time.Time{}
+	}
+	return payload.Data.EventTime
+}
+
+func withStreamRowEventTime(ctx context.Context, payload *lifecycle.AgentStreamEventPayload) context.Context {
+	eventTime := streamEventTime(payload)
+	if eventTime.IsZero() || !models.DeliveryEventTimeFromContext(ctx).IsZero() {
+		return ctx
+	}
+	return models.WithDeliveryEventTime(ctx, eventTime)
+}
+
+func withCompletionEventTime(ctx context.Context, eventTime time.Time) context.Context {
+	if eventTime.IsZero() {
+		return ctx
+	}
+	return models.WithDeliveryEventTime(ctx, eventTime)
+}
+
 // handleAgentStreamEvent handles agent stream events (tool calls, message chunks, etc.)
 func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle.AgentStreamEventPayload) {
 	if payload == nil || payload.Data == nil {
@@ -293,8 +315,9 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		s.handleResponseAttemptReset(ctx, payload)
 
 	case agentEventToolCall:
-		s.saveAgentTextIfPresent(ctx, payload)
-		s.handleToolCallEvent(ctx, payload)
+		rowCtx := withStreamRowEventTime(ctx, payload)
+		s.saveAgentTextIfPresent(rowCtx, payload)
+		s.handleToolCallEvent(rowCtx, payload)
 		// Observe after the handler records the finalized tool ownership. This
 		// prevents an unclassified or background call from confirming recovery.
 		s.observeContinuationActivity(ctx, taskID, sessionID, eventExecutionID, continuationActivityEventFrom(payload.Data))
@@ -411,10 +434,9 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		// too, with the attestation already cleared above, so a still-parked
 		// session clears the moment its next turn starts instead of waiting
 		// on the next periodic probe (or never, when sampling is disabled).
-		// attested=false makes the state argument inert (recomputeParkedLocked
-		// short-circuits on it), so this is also a safe no-op for an ordinary
-		// human-driven turn where the session already left WAITING_FOR_INPUT.
-		s.applyParkedTransition(ctx, taskID, sessionID, false, "", false, models.TaskSessionStateWaitingForInput)
+		// Turn start expires the preceding turn's provider evidence even when
+		// the persisted session state does not change.
+		s.applyParkedTransition(ctx, taskID, sessionID, false, "", false, models.TaskSessionStateRunning)
 	}
 	if sessionID != "" && (eventType == agentEventComplete || eventType == agentEventError) {
 		settlementCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -595,6 +617,7 @@ func (s *Service) completeTurnForStreamEvent(
 	if capturedTurnID != "" && payload.Data != nil {
 		ctx = withReplyDisposition(ctx, payload.Data.ReplyDisposition)
 	}
+	completionCtx := withCompletionEventTime(ctx, streamEventTime(payload))
 	s.reconcileCIAutoFixTurnBeforeCompletion(ctx, payload.TaskID, payload.SessionID, capturedTurnID)
 	if capturedTurnID != "" {
 		// A durable turn ID is authoritative. If the event is stale and an
@@ -607,16 +630,19 @@ func (s *Service) completeTurnForStreamEvent(
 			stale = true
 		}
 		if stale && s.acceptedDispatchInFlight(payload.SessionID) {
-			s.completeTurnForTaskSessionWithSuccessorPolicy(ctx, payload.TaskID, payload.SessionID, true)
+			s.completeTurnForTaskSessionWithSuccessorPolicy(completionCtx, payload.TaskID, payload.SessionID, true)
 			return
 		}
-		fixedResourceKey := s.fixedResourceForCleanStreamCompletion(ctx, payload, capturedTurnID)
-		if err := s.completeTurnForTaskSessionCheckedOwned(ctx, payload.TaskID, payload.SessionID, capturedTurnID); err != nil {
+		fixedResourceKey := s.fixedResourceForCleanStreamCompletion(completionCtx, payload, capturedTurnID)
+		settleAttempt := s.settleCleanFixedProfileAttempt(payload.SessionID, capturedTurnID, fixedResourceKey)
+		if err := s.completeTurnForTaskSessionCheckedOwned(completionCtx, payload.TaskID, payload.SessionID, capturedTurnID); err != nil {
+			settleAttempt(false)
 			s.logger.Warn("failed to complete stream event's captured turn",
 				zap.String("session_id", payload.SessionID),
 				zap.String("turn_id", capturedTurnID),
 				zap.Error(err))
 		} else {
+			settleAttempt(true)
 			s.profileExecutionResolver.ResetFixedProfileCircuitFailures(ctx, fixedResourceKey)
 		}
 		if successorTurnID == capturedTurnID {
@@ -625,7 +651,7 @@ func (s *Service) completeTurnForStreamEvent(
 		return
 	}
 	s.completeTurnForTaskSessionWithSuccessorPolicy(
-		ctx,
+		completionCtx,
 		payload.TaskID,
 		payload.SessionID,
 		s.streamEventIsStalePrompt(payload),
@@ -686,7 +712,7 @@ func (s *Service) handleAgentErrorEvent(ctx context.Context, payload *lifecycle.
 			metadata["error_data"] = payload.Data.Data
 		}
 		if err := s.messageCreator.CreateSessionMessage(
-			ctx, taskID, errorMsg, sessionID,
+			withStreamRowEventTime(ctx, payload), taskID, errorMsg, sessionID,
 			string(v1.MessageTypeError), s.getActiveTurnID(sessionID), metadata, false,
 		); err != nil {
 			s.logger.Error("failed to create error message",
@@ -718,7 +744,7 @@ func (s *Service) handleSessionStatusEvent(ctx context.Context, payload *lifecyc
 		return
 	}
 	if err := s.messageCreator.CreateSessionMessage(
-		ctx, taskID, statusMsg, sessionID,
+		withStreamRowEventTime(ctx, payload), taskID, statusMsg, sessionID,
 		string(v1.MessageTypeStatus), turnID, nil, false,
 	); err != nil {
 		s.logger.Error("failed to create session status message",
@@ -760,7 +786,7 @@ func (s *Service) handleAgentLogEvent(ctx context.Context, payload *lifecycle.Ag
 		}
 	}
 	if err := s.messageCreator.CreateSessionMessage(
-		ctx, taskID, logMsg, sessionID,
+		withStreamRowEventTime(ctx, payload), taskID, logMsg, sessionID,
 		string(v1.MessageTypeLog), s.getActiveTurnID(sessionID), metadata, false,
 	); err != nil {
 		s.logger.Error("failed to create log message",
@@ -897,7 +923,7 @@ func (s *Service) persistToolCallEventMessage(
 		s.publishCanonicalMessageEvent(ctx, payload)
 	} else if ownership == toolOwnershipForeground || originResolved {
 		if err := s.messageCreator.CreateToolCallMessage(
-			ctx,
+			withStreamRowEventTime(ctx, payload),
 			payload.TaskID,
 			payload.Data.ToolCallID,
 			payload.Data.ParentToolCallID, // Pass parent for subagent nesting
@@ -955,7 +981,14 @@ func (s *Service) getActiveTurnIDForStreamEvent(
 	ctx context.Context,
 	payload *lifecycle.AgentStreamEventPayload,
 ) string {
-	turnID, created := s.startTurnForSessionWithOwnership(ctx, payload.SessionID)
+	startCtx := ctx
+	if payload.Data != nil {
+		startCtx = models.WithTurnDeliveryOrigin(ctx, models.TurnDeliveryOrigin{
+			StreamID: payload.Data.DeliveryStreamID, Sequence: payload.Data.DeliverySequence,
+			EventTime: payload.Data.EventTime,
+		})
+	}
+	turnID, created := s.startTurnForSessionWithOwnership(startCtx, payload.SessionID)
 	if created {
 		s.stampTurnDeliveryOrigin(ctx, payload, turnID)
 	}
@@ -965,6 +998,18 @@ func (s *Service) getActiveTurnIDForStreamEvent(
 			ctx, payload.SessionID, payload.Data.OperationID, turnID, created,
 		)
 	}
+	return turnID
+}
+
+// getActiveTurnIDForPlanEvent is getActiveTurnID for plan frames. A turn the
+// frame opens is created with its delivery origin.
+func (s *Service) getActiveTurnIDForPlanEvent(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) string {
+	turnID, _ := s.getActiveTurnIDForOrigin(ctx, payload.SessionID,
+		payload.Data.DeliveryStreamID, payload.Data.DeliverySequence, payload.Data.EventTime)
+	s.stampTurnDeliveryOrigin(ctx, payload, turnID)
 	return turnID
 }
 
@@ -1020,7 +1065,7 @@ func (s *Service) saveAgentTextForTurn(ctx context.Context, payload *lifecycle.A
 	}
 
 	if s.messageCreator != nil {
-		if err := s.messageCreator.CreateAgentMessage(ctx, payload.TaskID, payload.Data.Text, payload.SessionID, turnID, payload.Data.ParentToolCallID); err != nil {
+		if err := s.messageCreator.CreateAgentMessage(withStreamRowEventTime(ctx, payload), payload.TaskID, payload.Data.Text, payload.SessionID, turnID, payload.Data.ParentToolCallID); err != nil {
 			s.logger.Error("failed to create agent message",
 				zap.String("task_id", payload.TaskID),
 				zap.Error(err))
@@ -1117,7 +1162,7 @@ func (s *Service) handleStreamingEventKind(
 		turnID = s.getActiveTurnIDForStreamEvent(ctx, payload)
 	}
 	s.createStreamingChunk(
-		ctx, kind, messageID, payload.TaskID, payload.Data.Text, payload.SessionID,
+		withStreamRowEventTime(ctx, payload), kind, messageID, payload.TaskID, payload.Data.Text, payload.SessionID,
 		turnID, payload.Data.ParentToolCallID, createFn,
 	)
 }
@@ -1180,6 +1225,10 @@ func (s *Service) publishCanonicalMessageEvent(
 // handleMessageStreamingEvent handles streaming message events for real-time text updates.
 // It creates a new message on first chunk (IsAppend=false) or appends to existing (IsAppend=true).
 func (s *Service) handleMessageStreamingEvent(ctx context.Context, payload *lifecycle.AgentStreamEventPayload) {
+	if len(payload.Data.ContentBlocks) > 0 && !payload.Data.CanonicalProjection {
+		s.persistImageMessage(ctx, payload)
+		return
+	}
 	s.handleStreamingEventKind(ctx, payload, "message",
 		s.messageCreator.AppendAgentMessage,
 		s.messageCreator.CreateAgentMessageStreaming)
@@ -1367,7 +1416,7 @@ func (s *Service) persistToolUpdateMessageWithOwnership(
 		if payload.Data.CanonicalProjection {
 			s.publishCanonicalMessageEvent(ctx, payload)
 		} else if err := s.messageCreator.UpdateToolCallMessage(
-			ctx,
+			withStreamRowEventTime(ctx, payload),
 			payload.TaskID,
 			payload.Data.ToolCallID,
 			payload.Data.ParentToolCallID, // Pass parent for subagent nesting
@@ -2446,7 +2495,8 @@ func (s *Service) lockLaunchFailureTransition(
 	sessionID string,
 	ownsLaunchFailure bool,
 ) (context.Context, func(), bool) {
-	if !ownsLaunchFailure || workflowProfileSwitchGuardIsHeld(ctx, sessionID) {
+	if !ownsLaunchFailure || workflowProfileSwitchGuardIsHeld(ctx, sessionID) ||
+		executionReplacementStopOwnerGuardHeldForSession(ctx, sessionID) {
 		return ctx, func() {}, false
 	}
 	guard, release := s.acquireCancelInFlightGuard(sessionID)
@@ -2804,7 +2854,7 @@ func (s *Service) bootstrapFailureTurnID(
 	if turnID != "" || s.turnService == nil {
 		return turnID, false, nil
 	}
-	turnID, err = s.getActiveTurnIDForOrigin(ctx, sessionID, "", 0)
+	turnID, err = s.getActiveTurnIDForOrigin(ctx, sessionID, "", 0, time.Time{})
 	if err != nil {
 		return "", false, fmt.Errorf("start turn for bootstrap failure: %w", err)
 	}
@@ -3165,19 +3215,17 @@ func (s *Service) publishTaskSessionStateChanged(
 	if s.eventBus == nil || session == nil {
 		return
 	}
+	var stateTask *models.Task
+	if loadedTask, terr := s.repo.GetTask(ctx, taskID); terr == nil {
+		stateTask = loadedTask
+	}
 	agentProfileID := session.AgentProfileID
-	if agentProfileID == "" {
-		if task, terr := s.repo.GetTask(ctx, taskID); terr == nil && task != nil {
-			agentProfileID = task.AssigneeAgentProfileID
-		}
+	if agentProfileID == "" && stateTask != nil {
+		agentProfileID = stateTask.AssigneeAgentProfileID
 	}
 	var foregroundActivity interface{}
 	if nextState == models.TaskSessionStateRunning {
 		foregroundActivity = string(s.ForegroundActivity(sessionID))
-	} else if activity := s.ForegroundActivity(sessionID); activity == v1.ForegroundActivityBackground {
-		// Only the enabled Claude experiment can return background here.
-		// Preserve detached-work visibility as the coarse foreground settles.
-		foregroundActivity = string(activity)
 	}
 	eventData := map[string]interface{}{
 		metaKeyTaskID:               taskID,
@@ -3205,7 +3253,6 @@ func (s *Service) publishTaskSessionStateChanged(
 		// previously-live busy signal during settlement or teardown.
 		"foreground_activity":   foregroundActivity,
 		"active_subagent_count": s.ActiveSubagentCount(sessionID),
-		"supports_steering":     s.SteerEligible(sessionID, nextState),
 	}
 	if stateUpdatedAt != nil && !stateUpdatedAt.IsZero() {
 		eventData[metaKeyUpdatedAt] = stateUpdatedAt.Format(time.RFC3339Nano)
@@ -3220,7 +3267,9 @@ func (s *Service) publishTaskSessionStateChanged(
 		eventData["session_metadata"] = session.Metadata
 	}
 	if nextState == models.TaskSessionStateFailed {
-		if failure, ok := models.LoadLastAgentError(session.Metadata); ok &&
+		if stateTask != nil && models.IsEnvironmentSetupOrigin(stateTask.Origin) {
+			eventData["suppress_toast"] = true
+		} else if failure, ok := models.LoadLastAgentError(session.Metadata); ok &&
 			executor.SuppressesBootstrapFailureToast(ctx, failure.Stamp()) {
 			eventData["suppress_toast"] = true
 		}
@@ -3248,7 +3297,10 @@ func (s *Service) maybePromotePrimary(ctx context.Context, taskID, sessionID str
 		s.maybePromoteNewerLiveSession(ctx, taskID, sessionID, newState)
 		return
 	}
-	if newState == models.TaskSessionStateFailed && s.resumeAttemptInFlight(sessionID) {
+	// A recovery round owns its final rollback after its last attempt exits.
+	round := startupRoundFromContext(ctx)
+	ownsRollback := round != nil && s.startupRound(sessionID) == round
+	if newState == models.TaskSessionStateFailed && (ownsRollback || s.resumeAttemptInFlight(sessionID)) {
 		s.logger.Info("kept primary session after resume rollback",
 			zap.String("task_id", taskID), zap.String("session_id", sessionID))
 		return
@@ -4472,6 +4524,9 @@ func (s *Service) handleCompleteStreamEventWithGuardRelease(
 			zap.Uint64("delivery_sequence", payload.Data.DeliverySequence))
 		return
 	}
+	if session != nil {
+		s.observeStreamBackgroundActivity(ctx, payload, session.State)
+	}
 	s.publishPromptUsage(ctx, payload, session, completionTurnID)
 
 	if terminalCompleteStream {
@@ -4633,8 +4688,9 @@ func (s *Service) flushTerminalCompleteStream(
 	if payload.Data.TurnID != "" {
 		terminalTurnID = payload.Data.TurnID
 	}
-	s.saveAgentTextForTurn(ctx, payload, terminalTurnID)
-	s.publishAgentPlanForTurn(ctx, payload, terminalTurnID, false)
+	rowCtx := withStreamRowEventTime(ctx, payload)
+	s.saveAgentTextForTurn(rowCtx, payload, terminalTurnID)
+	s.publishAgentPlanForTurn(rowCtx, payload, terminalTurnID, false)
 	s.persistTurnPromptMetadataForTurn(ctx, payload, session, terminalTurnID)
 	if terminalTurnID != "" {
 		s.publishAgentTurnCompleteForTurn(ctx, payload, terminalTurnID)
@@ -4653,14 +4709,15 @@ func (s *Service) persistCompleteStreamOutput(
 	session *models.TaskSession,
 	completionTurnID string,
 ) {
+	rowCtx := withStreamRowEventTime(ctx, payload)
 	if completionTurnID != "" {
-		s.saveAgentTextForTurn(ctx, payload, completionTurnID)
-		s.publishAgentPlanForTurn(ctx, payload, completionTurnID, false)
+		s.saveAgentTextForTurn(rowCtx, payload, completionTurnID)
+		s.publishAgentPlanForTurn(rowCtx, payload, completionTurnID, false)
 		s.persistTurnPromptMetadataForTurn(ctx, payload, session, completionTurnID)
 		return
 	}
-	s.saveAgentTextIfPresent(ctx, payload)
-	s.publishAgentPlanIfPresent(ctx, payload)
+	s.saveAgentTextIfPresent(rowCtx, payload)
+	s.publishAgentPlanIfPresent(rowCtx, payload)
 	s.persistTurnPromptMetadata(ctx, payload, session)
 }
 
@@ -5026,11 +5083,11 @@ func (s *Service) handleAgentPlanEvent(ctx context.Context, payload *lifecycle.A
 		return
 	}
 	sessionID := payload.SessionID
-	turnID := s.getActiveTurnID(sessionID)
-	s.stampTurnDeliveryOrigin(ctx, payload, turnID)
+	turnID := s.getActiveTurnIDForPlanEvent(ctx, payload)
+	rowCtx := withStreamRowEventTime(ctx, payload)
 	if payload.Data.ToolCallID == "" {
 		if err := s.messageCreator.CreateSessionMessage(
-			ctx, payload.TaskID, payload.Data.PlanContent, sessionID,
+			rowCtx, payload.TaskID, payload.Data.PlanContent, sessionID,
 			string(models.MessageTypeAgentPlan), turnID, nil, false,
 		); err != nil {
 			s.logger.Error("failed to create uncorrelated agent plan message",
@@ -5041,7 +5098,7 @@ func (s *Service) handleAgentPlanEvent(ctx context.Context, payload *lifecycle.A
 		return
 	}
 	if err := s.messageCreator.UpsertAgentPlanMessage(
-		ctx, payload.TaskID, payload.Data.ToolCallID, sessionID, payload.Data.PlanContent, turnID,
+		rowCtx, payload.TaskID, payload.Data.ToolCallID, sessionID, payload.Data.PlanContent, turnID,
 	); err != nil {
 		s.logger.Error("failed to upsert agent plan message",
 			zap.String("task_id", payload.TaskID),
@@ -5071,14 +5128,13 @@ func (s *Service) publishAgentPlanForTurn(ctx context.Context, payload *lifecycl
 
 	sessionID := payload.SessionID
 	if turnID == "" && allowLazyTurn {
-		turnID = s.getActiveTurnID(sessionID)
-		s.stampTurnDeliveryOrigin(ctx, payload, turnID)
+		turnID = s.getActiveTurnIDForPlanEvent(ctx, payload)
 	}
 	if turnID == "" {
 		return
 	}
 	if err := s.messageCreator.CreateSessionMessage(
-		ctx, payload.TaskID, planContent, sessionID,
+		withStreamRowEventTime(ctx, payload), payload.TaskID, planContent, sessionID,
 		string(models.MessageTypeAgentPlan), turnID, nil, false,
 	); err != nil {
 		s.logger.Error("failed to create agent plan message",
@@ -5089,7 +5145,7 @@ func (s *Service) publishAgentPlanForTurn(ctx context.Context, payload *lifecycl
 }
 
 // usageEventIDFor derives the office cost subscriber's idempotency key from
-// immutable upstream identity — session, execution, and prompt generation —
+// immutable upstream identity — session, execution, turn, and prompt generation —
 // instead of minting a fresh random value on every call. A minted-per-call
 // key can only dedup literal redelivery of the identical *bus.Event object,
 // which neither event bus provides (see internal/events/bus/{memory,nats}.go
@@ -5098,6 +5154,11 @@ func (s *Service) publishAgentPlanForTurn(ctx context.Context, payload *lifecycl
 // the SAME underlying completion frame reaching publishPromptUsage twice —
 // e.g. a reconnecting WS client replaying a buffered stream event.
 //
+// A prompt generation is unique only within one backend process, while an
+// execution can outlive that process. turnID must be the turn captured on the
+// frame itself, never a turn resolved later, so a republished frame keeps its
+// id. Frames without a captured turn keep the id derived without one.
+//
 // promptGeneration==0 means this completion carries no generation tracking
 // at all (see claimPromptCompletion's early return in the lifecycle
 // package); deriving a key from (session, execution, 0) there would collide
@@ -5105,11 +5166,14 @@ func (s *Service) publishAgentPlanForTurn(ctx context.Context, payload *lifecycl
 // silently under-count cost, which is worse than the duplicate-row bug this
 // fixes. Fall back to a random id in that narrow case — unchanged from
 // prior behavior there.
-func usageEventIDFor(sessionID, executionID string, promptGeneration uint64) string {
+func usageEventIDFor(sessionID, executionID, turnID string, promptGeneration uint64) string {
 	if sessionID == "" || executionID == "" || promptGeneration == 0 {
 		return uuid.New().String()
 	}
 	name := fmt.Sprintf("%s\x00%s\x00%d", sessionID, executionID, promptGeneration)
+	if turnID != "" {
+		name += "\x00" + turnID
+	}
 	return uuid.NewSHA1(usageEventIDNamespace, []byte(name)).String()
 }
 
@@ -5175,7 +5239,7 @@ func (s *Service) publishPromptUsage(
 		TurnID:         turnID,
 		UsageBindingID: s.usageBindingIDForTurn(ctx, sessionID, turnID),
 		UsageEventID: usageEventIDFor(
-			sessionID, payload.ExecutionID, payload.Data.PromptGeneration,
+			sessionID, payload.ExecutionID, payload.Data.TurnID, payload.Data.PromptGeneration,
 		),
 	}
 	var publishErr error
@@ -5204,7 +5268,7 @@ func (s *Service) recordPromptUsageAdmissionLoss(ctx context.Context, payload *l
 	if s == nil || payload == nil || usage == nil {
 		return
 	}
-	eventID := usageEventIDFor(payload.SessionID, payload.ExecutionID, payload.Data.PromptGeneration)
+	eventID := usageEventIDFor(payload.SessionID, payload.ExecutionID, payload.Data.TurnID, payload.Data.PromptGeneration)
 	event := &models.TaskUsageEvent{
 		UsageEventID: eventID, TaskID: payload.TaskID, SessionID: payload.SessionID, TurnID: turnID,
 		Transport: usage.UsageTransport, Lifecycle: usage.UsageLifecycle,
@@ -5465,6 +5529,9 @@ func (s *Service) handleSessionInfoEvent(ctx context.Context, payload *lifecycle
 			zap.String("current_acp_session_id", currentACPSessionID))
 		return
 	}
+	if payload.Data != nil {
+		s.adoptNativeTaskTitle(ctx, payload.TaskID, payload.SessionID, payload.Data.SessionTitle, payload.Data.TaskTitleCandidate)
+	}
 	info, err := s.mergedACPSessionInfo(ctx, payload.SessionID, payload.Data)
 	if err != nil {
 		s.logger.Warn("failed to read existing ACP session info",
@@ -5671,7 +5738,7 @@ func (s *Service) handleAgentCapabilitiesEvent(ctx context.Context, payload *lif
 		return
 	}
 	// Record the negotiated prompt-queueing advertisement before the event-bus
-	// guard. It gates prompt handoff and mid-turn steering, so it must land as
+	// guard. It records negotiated capability evidence, so it must land as
 	// soon as the agent advertises it — recording is admission state, whereas the
 	// bus below is only broadcast. Skipping it when no bus is configured would
 	// silently make a capable agent ineligible.
@@ -6755,7 +6822,7 @@ func (s *Service) handleSessionTodosEvent(ctx context.Context, payload *lifecycl
 	_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.SessionTodosUpdated, "orchestrator", eventPayload))
 
 	// Persist as a chat message so todos appear in the timeline and survive refresh
-	s.persistTodoMessage(ctx, payload.TaskID, sessionID, entries)
+	s.persistTodoMessage(withStreamRowEventTime(ctx, payload), payload.TaskID, sessionID, entries)
 }
 
 // persistTodoMessage creates a "todo" message with the todo entries as metadata.
@@ -6820,6 +6887,7 @@ func (s *Service) persistTodoMessage(ctx context.Context, taskID, sessionID stri
 // request's message.
 func (s *Service) handlePermissionCancelledEvent(ctx context.Context, payload *lifecycle.AgentStreamEventPayload) {
 	sessionID := payload.SessionID
+	defer s.refreshCommands(ctx, sessionID, "input")
 	if sessionID == "" || payload.Data.PendingID == "" || s.messageCreator == nil {
 		return
 	}

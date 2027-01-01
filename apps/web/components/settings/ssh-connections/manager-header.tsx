@@ -109,14 +109,7 @@ function ManagerStatus({
   const route = manager.routes.find((item) => item.destination.id === n.selected);
   if (!route || n.creating || n.editing) return null;
   return (
-    <ConnectionStatusBadge
-      className="text-xs"
-      state={connectionState(
-        route,
-        manager.identities,
-        manager.failedTests?.[route.destination.id],
-      )}
-    />
+    <ConnectionStatusBadge className="text-xs" state={connectionState(route, manager.identities)} />
   );
 }
 

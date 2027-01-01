@@ -149,7 +149,7 @@ func (h *Handlers) currentWorkflowWaitLaunch(
 			"workflow wait requires the current workflow invocation")
 	}
 	launch, err := h.stepCompletionLaunchStep(ctx, req.SessionID, task.WorkflowStepID, req.WorkflowInvocationID)
-	if err != nil || launch.TurnID != req.WorkflowInvocationID || launch.StepID != task.WorkflowStepID {
+	if err != nil || !launch.InvocationBound || launch.StepID != task.WorkflowStepID {
 		return stepCompletionLaunch{}, workflowWaitStaleResponse(msg), nil
 	}
 	if response, err := h.validateWorkflowWaitInvocation(ctx, msg, task, session, launch); response != nil || err != nil {
@@ -178,6 +178,12 @@ func (h *Handlers) validateWorkflowWaitInvocation(
 	if err != nil || turn == nil || turn.TaskID != task.ID || turn.TaskSessionID != session.ID || turn.CompletedAt != nil {
 		return workflowWaitStaleResponse(msg), nil
 	}
+	if turn.Metadata[models.TurnMetaKeyLifecycleOnly] == true {
+		_, response, responseErr := workflowWaitLaunchError(
+			msg, ws.ErrorCodeValidation, "a held workflow prompt turn cannot register a workflow wait",
+		)
+		return response, responseErr
+	}
 	return nil, nil
 }
 
@@ -198,7 +204,7 @@ func (h *Handlers) validateLatestWorkflowWaitTurn(
 			"failed to verify current workflow wait turn")
 		return response, responseErr
 	}
-	if len(turns) == 0 || turns[len(turns)-1] == nil || turns[len(turns)-1].ID != turnID {
+	if latest := models.LatestAgentTurn(turns); latest == nil || latest.ID != turnID {
 		return workflowWaitStaleResponse(msg), nil
 	}
 	return nil, nil

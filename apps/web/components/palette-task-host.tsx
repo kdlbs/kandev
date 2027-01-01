@@ -273,7 +273,9 @@ function ResultActions(
           isMoving={move.isMoving}
           onClose={move.closeMoveOptions}
           autoFocusInstructions
-          onSubmit={(options) => !task.isArchived && move.submitMoveOptions(options)}
+          onSubmit={(options, stepAgentProfileId) =>
+            !task.isArchived && move.submitMoveOptions(options, stepAgentProfileId)
+          }
         />
       )}
       {workflow && (

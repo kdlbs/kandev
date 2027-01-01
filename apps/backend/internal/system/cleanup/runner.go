@@ -138,6 +138,9 @@ func validatePreviewOperation(op *Operation, req RunRequest, now time.Time, gene
 	if op.ID != req.PreviewID {
 		return errors.New("stale_preview")
 	}
+	if !isCurrentToolPayloadRuleSet(op.Selection.RuleSetVersion) {
+		return errors.New("stale_preview")
+	}
 	if op.ExpiresAt != nil && !now.Before(*op.ExpiresAt) {
 		return errors.New("preview_expired")
 	}
@@ -291,7 +294,7 @@ func (s *Service) prepareRun(ctx context.Context, id string) error {
 	now := s.now()
 	before, _ := s.measureVolumes(ctx)
 	if r.ActiveRun.BackupChoice == backupChoiceBackup {
-		requirement, reqErr := s.backupRequirement(ctx, before)
+		requirement, reqErr := s.preparationRequirement(ctx, before)
 		if reqErr != nil {
 			return s.failRunPhase(ctx, id, "backup_failed", "capacity_unknown")
 		}
@@ -337,7 +340,7 @@ func (s *Service) backupRun(ctx context.Context, id string) error {
 	if err != nil {
 		return s.failRunPhase(ctx, id, "backup_failed", "backup_failed")
 	}
-	size := backupReceiptSize(receipt)
+	size, unavailable := backupReceiptSummary(receipt)
 	now := s.now()
 	_, err = s.change(ctx, func(r *record, _ *sqlx.Tx) error {
 		run := r.ActiveRun
@@ -347,6 +350,7 @@ func (s *Service) backupRun(ctx context.Context, id string) error {
 		run.BackupReceipt = receipt
 		run.Backup.State = backupStateVerifying
 		run.Backup.SizeBytes = size
+		run.Backup.UnavailableTurns = unavailable
 		run.Phase = phaseVerifyingBackup
 		run.UpdatedAt = now
 		return nil
@@ -354,14 +358,15 @@ func (s *Service) backupRun(ctx context.Context, id string) error {
 	return err
 }
 
-func backupReceiptSize(receipt string) int64 {
+func backupReceiptSummary(receipt string) (int64, int) {
 	var parsed struct {
-		SizeBytes int64 `json:"size_bytes"`
+		SizeBytes        int64 `json:"size_bytes"`
+		UnavailableTurns int   `json:"unavailable_turns"`
 	}
 	if json.Unmarshal([]byte(receipt), &parsed) != nil {
-		return 0
+		return 0, 0
 	}
-	return parsed.SizeBytes
+	return parsed.SizeBytes, parsed.UnavailableTurns
 }
 
 func (s *Service) verifyRunBackup(ctx context.Context, id string) error {
@@ -436,7 +441,8 @@ func (s *Service) applyCleanupPage(
 		PageIndex: run.PageIndex, PageDigest: page.Digest, Category: page.Category,
 		SelectionDigest: run.Selection.Digest, Scope: run.Selection.Scope,
 		Cutoff: cutoff, Generation: run.Generation,
-		Now: now, RunID: run.ID, Items: page.Items,
+		Now: now, RunID: run.ID,
+		RuleSetVersion: run.Selection.RuleSetVersion, Items: page.Items,
 	}
 	result, err := s.opts.Candidates.ApplyPage(ctx, tx, approved)
 	if err != nil {
@@ -711,6 +717,20 @@ func (s *Service) backupRequirement(ctx context.Context, before volumeMeasure) (
 		wal = *before.WAL
 	}
 	return *before.Database + wal + *before.Database/4 + 4<<20, nil
+}
+
+// preparationRequirement is the space a backup needs, including a second copy
+// of the content it packs from source repositories.
+func (s *Service) preparationRequirement(ctx context.Context, before volumeMeasure) (int64, error) {
+	requirement, err := s.backupRequirement(ctx, before)
+	if err != nil || s.opts.BackupContentBytes == nil {
+		return requirement, err
+	}
+	content, err := s.opts.BackupContentBytes(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return requirement + 2*content, nil
 }
 
 func (s *Service) availableSpace() (int64, error) {

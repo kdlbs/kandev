@@ -149,6 +149,59 @@ func (r *repoDouble) ClearTaskDeferredLaunchAndReleaseOwnershipIfUnchanged(ctx c
 	return r.Repository.ClearTaskDeferredLaunchAndReleaseOwnershipIfUnchanged(ctx, taskID, prior, value, expectedOwner)
 }
 
+func (r *repoDouble) SetAgentSubscriptionRetry(ctx context.Context, id, event string, revision int64, pending models.AgentSubscriptionPendingOccurrence) (*models.AgentSubscription, bool, error) {
+	if o, ok := r.overrides.(interface {
+		SetAgentSubscriptionRetry(context.Context, string, string, int64, models.AgentSubscriptionPendingOccurrence) (*models.AgentSubscription, bool, error)
+	}); ok {
+		return o.SetAgentSubscriptionRetry(ctx, id, event, revision, pending)
+	}
+	return r.Repository.SetAgentSubscriptionRetry(ctx, id, event, revision, pending)
+}
+
+func (r *repoDouble) ReopenAgentSubscriptionQueueOccurrence(ctx context.Context, id, event string, pending models.AgentSubscriptionPendingOccurrence) (*models.AgentSubscription, bool, error) {
+	if o, ok := r.overrides.(interface {
+		ReopenAgentSubscriptionQueueOccurrence(context.Context, string, string, models.AgentSubscriptionPendingOccurrence) (*models.AgentSubscription, bool, error)
+	}); ok {
+		return o.ReopenAgentSubscriptionQueueOccurrence(ctx, id, event, pending)
+	}
+	return r.Repository.ReopenAgentSubscriptionQueueOccurrence(ctx, id, event, pending)
+}
+
+func (r *repoDouble) ClearAgentSubscriptionOccurrence(ctx context.Context, subscriptionID string, event string, occurrenceID string) (bool, error) {
+	if o, ok := r.overrides.(interface {
+		ClearAgentSubscriptionOccurrence(context.Context, string, string, string) (bool, error)
+	}); ok {
+		return o.ClearAgentSubscriptionOccurrence(ctx, subscriptionID, event, occurrenceID)
+	}
+	return r.Repository.ClearAgentSubscriptionOccurrence(ctx, subscriptionID, event, occurrenceID)
+}
+
+func (r *repoDouble) ClearAgentSubscriptionQueuedOccurrence(ctx context.Context, subscriptionID, event string, expected models.AgentSubscriptionPendingOccurrence) (bool, error) {
+	if o, ok := r.overrides.(interface {
+		ClearAgentSubscriptionQueuedOccurrence(context.Context, string, string, models.AgentSubscriptionPendingOccurrence) (bool, error)
+	}); ok {
+		return o.ClearAgentSubscriptionQueuedOccurrence(ctx, subscriptionID, event, expected)
+	}
+	return r.Repository.ClearAgentSubscriptionQueuedOccurrence(ctx, subscriptionID, event, expected)
+}
+
+func (r *repoDouble) AdmitAgentSubscription(
+	ctx context.Context,
+	candidate *models.AgentSubscription,
+	maxActive int,
+) (*models.AgentSubscription, bool, error) {
+	if o, ok := r.overrides.(interface {
+		AdmitAgentSubscription(
+			context.Context,
+			*models.AgentSubscription,
+			int,
+		) (*models.AgentSubscription, bool, error)
+	}); ok {
+		return o.AdmitAgentSubscription(ctx, candidate, maxActive)
+	}
+	return r.Repository.AdmitAgentSubscription(ctx, candidate, maxActive)
+}
+
 func (r *repoDouble) CommitHarnessSessionGenerationForExecution(ctx context.Context, generation *models.HarnessSessionGeneration, expectedGeneration int64, taskID string, executionID string) (bool, error) {
 	if o, ok := r.overrides.(interface {
 		CommitHarnessSessionGenerationForExecution(context.Context, *models.HarnessSessionGeneration, int64, string, string) (bool, error)

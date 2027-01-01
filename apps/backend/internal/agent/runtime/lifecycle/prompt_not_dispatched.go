@@ -8,6 +8,11 @@ import "errors"
 // and retry.
 var ErrPromptNotDispatched = errors.New("prompt was not dispatched")
 
+// ErrPromptCancelledBeforeDispatch reports that Stop won the handover, so the
+// prompt was never written to agentctl. It is a user outcome, not a failure
+// that a caller should retry or report as an agent error.
+var ErrPromptCancelledBeforeDispatch = errors.New("prompt was cancelled before dispatch")
+
 type promptNotDispatchedError struct{ cause error }
 
 // Error returns the cause's text unchanged so classification never alters

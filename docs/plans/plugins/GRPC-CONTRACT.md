@@ -126,6 +126,8 @@ service Host {
   // PermissionDenied.
   // Retained usage v1 — reports require api_write:session_usage.
   rpc ReportUsageObservationsV1(ReportUsageObservationsV1Request) returns (ReportUsageObservationsV1Response);
+  // Conditional replacement of one saved profile model — api_write:agent_profiles.
+  rpc ReplaceAgentProfileModel(ReplaceAgentProfileModelRequest) returns (ReplaceAgentProfileModelResponse);
   rpc CreateTask(CreateTaskRequest) returns (Task);
   rpc UpdateTask(UpdateTaskRequest) returns (Task);
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
@@ -713,6 +715,28 @@ prompted, resuming the agent if its process is gone (`"sent"`); a never-started
 one is launched with the prompt as its first turn (`"started"`). A failed
 dispatch deletes the recorded message so no orphan prompt is left.
 
+`ReplaceAgentProfileModel` is gated by `api_write:agent_profiles` and works
+without a live caller, like `ListAgentProfiles`. It replaces the `start` or
+`fallback` model of an instance-wide profile only while the field holds
+`expected_model`. The profile's own discovery must offer `model`; the Host checks
+that before one conditional statement, so a choice made during the check wins.
+If a cached list lacks `model` and is at least one minute old, the Host discovers
+once more before it refuses.
+`outcome` is `replaced`, `unchanged` (the field already holds `model`) or
+`conflict` (nothing is written), and `current_model` is the saved value.
+
+| Refusal | Code |
+| --- | --- |
+| Unknown field, or an empty expected or new value | `InvalidArgument` |
+| Profile is missing, deleted or owned by a workspace | `NotFound` |
+| Dynamic profile, custom provider, Copilot Fusion start model, exact-model rule violated, or model not offered | `FailedPrecondition` |
+| The profile's models cannot be checked now, or the profile was saved during the check | `Unavailable` |
+
+The message is a fixed sentence without discovery details. The Host updates open
+browsers but does not publish `agent_profile.updated` on the event bus.
+`AgentProfile` carries `fallback_model`, `kind` (`concrete` or `dynamic`),
+`enabled` and `require_exact_model` so a plugin can choose valid targets.
+
 **Pending interactions** (`api_read:interactions` / `api_write:interactions`,
 ADR 0052 — `docs/decisions/0052-plugin-host-interaction-api.md`) are the durable
 record of every agent request still owed a human answer: a tool permission
@@ -827,6 +851,14 @@ type ExecutorProfileHost interface {
     ExecutorProfiles() ExecutorProfileReader
 }
 func ExecutorProfiles(host Host) (ExecutorProfileReader, bool)
+// Conditional profile model write. An older host returns Unimplemented.
+type AgentProfileModelHost interface {
+    AgentProfileModels() AgentProfileModelWriter
+}
+type AgentProfileModelWriter interface {
+    Replace(ctx context.Context, in ReplaceProfileModelInput) (*ReplaceProfileModelResult, error)
+}
+func AgentProfileModels(host Host) (AgentProfileModelWriter, bool)
 // Retained usage remains optional so older Host implementations stay compatible.
 type UsageHistoryHost interface {
     UsageHistory() UsageHistoryReader
@@ -1736,6 +1768,7 @@ the API, never the DB.
   Host data reads require `api_read:<resource>` (§3a).
   `CreateTask` and `UpdateTask` require `api_write:tasks`.
   `SendMessage` requires `api_write:messages`.
+  `ReplaceAgentProfileModel` requires `api_write:agent_profiles`.
 
   An undeclared capability returns `PermissionDenied` with
   `capability '<name>' not declared`. `EmitEvent` is ungated. Reads

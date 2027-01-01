@@ -50,8 +50,11 @@ type Options struct {
 	FreeSpace           func(string) (int64, error)
 	BackupRequirement   func(context.Context) (int64, error)
 	ShrinkReserve       int64
-	MeasureVolumes      func(context.Context) (VolumeMeasurement, error)
-	RunStepDelay        time.Duration
+	// BackupContentBytes measures content a backup copies besides the database.
+	// It may run Git, so only backup preparation calls it.
+	BackupContentBytes func(context.Context) (int64, error)
+	MeasureVolumes     func(context.Context) (VolumeMeasurement, error)
+	RunStepDelay       time.Duration
 }
 
 // VacuumResult is the measured database rewrite result supplied by the

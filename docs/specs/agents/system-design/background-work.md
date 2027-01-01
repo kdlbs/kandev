@@ -179,10 +179,11 @@ Teardown, stale-runtime cleanup, and idle reclaim attempt settlement before
 a successor launches. Owned teardown passes the stopped execution ID.
 Resume invokes settlement under the lifecycle fence after successful cleanup.
 
-Startup settlement follows runtime recovery and session reconciliation. After
-a verified stop, terminal row status preserves evidence if reconciliation
-clears the PID. Live or failed probes keep work open. Idle reclaim handles
-released runtimes without restart.
+Startup settles after runtime recovery. Stopped rows retain evidence after
+PID clearing. A skipped cleanup needs local death proof and a repair matching
+execution and timestamp. The idle reaper retries unfinished settlement under
+the lifecycle lock for the same stopped execution. Live, uncertain or
+recovering owners keep their jobs open.
 
 An event handler never waits on the lifecycle lock because `agent.stopped` may
 be published by its owner. That owner settles before relaunch; otherwise a
@@ -251,45 +252,8 @@ references to that existing flow, never a second answer mechanism.
 
 ## Content and accounting
 
-For AC-AGENTS-BACKGROUND-WORK-004.5, the existing browser store appends
-`WorkloadOutputChunk.chunk` to the retained string and keeps its last 200 \* 1024
-JavaScript UTF-16 code units. On each append it copies `chunk.offset` into
-`output_offset`; it does not derive a retained-window start from that value.
-The backend merge uses Go string byte lengths and its offset is not a JavaScript
-index. Do not subtract transport offsets from string lengths.
-
-The session runtime store owns a client-only sidecar per retained session and
-workload: its run identity, an output-generation token, and the number of JS
-code units evicted since that generation began. A store-local scalar allocates
-fresh generation tokens, including after removal and re-addition; no token or
-sidecar is a public DTO, wire field, or persisted schema. Each view separately
-owns its clear anchor `(session, work, run, generation, end)`. Clear captures
-`end = evicted + output.length`; render slices at
-`clamp(end - evicted, 0, output.length)` while the anchor identity and generation
-match. A missing or mismatched anchor displays the current retained output.
-Repeated Clear replaces the anchor. No cleared history is retained.
-
-On a real append, add `max(0, oldOutput.length + chunk.length - cap)` to the
-sidecar's evicted count in the same store update as the existing output slice.
-An accepted list snapshot with identical resulting output and run, or an accepted
-lifecycle update omitting output, preserves the generation and count; a rejected
-update changes neither. If an accepted independent snapshot or update actually
-replaces output with a different string, create a fresh generation with eviction
-count zero. The old view anchor no longer applies, so that replacement is shown
-as the current retained output; no content-overlap inference attempts to identify
-post-clear text. A changed run also starts a fresh generation. Selecting another
-session or workload cannot reuse an anchor. Removing a workload from a list,
-clearing background work, or purging its session removes its sidecar; re-addition
-gets a fresh generation. A view's Clear does not mutate shared output or another
-view's anchor. This specifies the current accepted store transitions, not stale
-snapshot ordering or a new reconciliation contract.
-
-The count and token are bounded scalar metadata per retained workload, with no
-historical string copy. Keep the existing cap, truncation indication, transport,
-and persisted history. Search filters the post-clear view and auto-scroll uses
-that view. The store subscription, anchor, and visible-output selection belong
-in `hooks/domains/session/use-cleared-background-output.ts`; the detail component
-uses that hook. Phone inspection renders raw output without a clear control.
+The [browser output view](background-work-output-view.md) defines the client's
+bounded window, local Clear and paused auto-scroll (004.2, 004.5 and 004.6).
 
 Add normalized workload-output observations for command output where the adapter
 can prove ownership and delivery. Source identity includes work, run, stream, and
@@ -321,6 +285,8 @@ Reset view action to return to retained history; no destructive API is added.
 ANSI renderer accepts formatting only, not executable HTML, terminal title or
 clipboard escape side effects. Reuse `shell-output-disclosure.tsx` patterns;
 do not instantiate an interactive xterm session for a log-only stream.
+
+Subagent details follow the [child activity contract](subagent-provider-lifecycle.md#child-activity-in-job-details).
 
 Usage is a read-only projection from the existing ledger keyed by verified child
 thread/turn bindings. Extend the task usage query to filter those bindings when
@@ -381,6 +347,9 @@ and fresh evidence can return it to Active.
 
 ### Composer and independent entry
 
+[Subagent navigation](subagent-navigation.md) extends this chip and moves
+subagents out of the background counts, rows and overview below.
+
 `ChatStatusBar` keeps `BackgroundWorkChip` mounted with one
 `useBackgroundWork` subscription and no layout shift. Desktop fine pointers
 toggle a nonmodal `@kandev/ui/popover` (`side="top"`, `align="start"`,
@@ -392,7 +361,7 @@ inspection closes the summary drawer first so drawers never stack; `Back`
 reopens it while the job runs. Scope open state to the session.
 
 Keep the quiet status chip with localized plural name and active muted fill
-while open. Cap list scroll height (`max-h-56`). Rows show GridSpinner,
+while open. Cap list scroll height (`max-h-[min(24rem,50dvh)]`, or `60dvh` in the drawer). Rows show GridSpinner,
 compact title, visible Monitor, and optional elapsed time from one clock
 (omit missing, invalid, or future `started_at`; reset on run replacement; no
 live timer announcements). Keep inspection independent of running count.
@@ -414,6 +383,12 @@ Close. A native row button opens details. Expose the full title, status,
 and applicable output notice in its accessible name. Use **No output** for
 readable jobs with empty retained output and **Output unavailable** for
 unreadable jobs. Either row can open details.
+
+A nonzero exit is often a normal step for an agent, so `WorkloadStateBadge` uses
+the outline variant for `failed`. The overview row replaces the word Failed with
+the existing exit label when the exit code is nonzero, and keeps Failed in the
+row's accessible name. Details keep the state and exit code as separate badges.
+Stored state is unchanged.
 
 ### Width containment
 

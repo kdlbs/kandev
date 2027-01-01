@@ -1,11 +1,14 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"runtime"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/kandev/kandev/internal/agentctl/server/process/probe"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/system/metrics"
 )
 
@@ -13,6 +16,8 @@ const (
 	labelGitPollLatency     = "Git poll latency"
 	labelMonitorPollLatency = "Workspace monitor latency"
 	labelCreateToReady      = "Create-to-ready"
+
+	maxResourceCandidates = 512
 )
 
 func (s *Server) handleSystemMetrics(c *gin.Context) {
@@ -206,4 +211,42 @@ func splitMetrics(raw string) []string {
 		}
 	}
 	return out
+}
+
+// Process identities are available only to the authenticated instance owner.
+func (s *Server) handleResourceCounters(c *gin.Context) {
+	if !c.GetBool(authenticatedControlContextKey) || !exactInstanceRequest(c, s.cfg.InstanceID) {
+		c.Status(http.StatusForbidden)
+		return
+	}
+	if s.procMgr == nil {
+		c.Status(http.StatusServiceUnavailable)
+		return
+	}
+	var req streams.ResourceCountersRequest
+	if err := c.ShouldBindJSON(&req); err != nil || len(req.Candidates) > maxResourceCandidates {
+		c.Status(http.StatusBadRequest)
+		return
+	}
+	snapshot, err := s.procMgr.ReadResourceTree(req)
+	if errors.Is(err, probe.ErrResourceAgentNotRunning) {
+		// An instance accepts requests before its agent starts and after it
+		// ends. The code separates this from a server without the route.
+		c.JSON(http.StatusNotFound, gin.H{"code": streams.ResourceAgentNotRunningCode})
+		return
+	}
+	if err != nil {
+		c.Status(http.StatusServiceUnavailable)
+		return
+	}
+	if channel := credentialInvalidatedFromContext(c); channel != nil {
+		select {
+		case <-channel:
+			c.Status(http.StatusUnauthorized)
+			return
+		default:
+		}
+	}
+	snapshot.CPUCores, snapshot.MemoryLimitBytes = s.metricsCollector.Capacity()
+	c.JSON(http.StatusOK, snapshot)
 }

@@ -41,5 +41,13 @@ export function toActivePlugin(record: PluginRecord): ActivePlugin | null {
 function pluginStyleURLs(record: PluginRecord): string[] | undefined {
   const styles = record.ui?.styles;
   if (!styles || styles.length === 0) return undefined;
-  return styles.map((style) => `/api/plugins/${record.id}/ui${style}`);
+  return styles.map((style) => {
+    const [pathAndQuery, ...fragment] = style.split("#");
+    const [path, ...rawQuery] = pathAndQuery.split("?");
+    const query = new URLSearchParams(rawQuery.join("?"));
+    query.set("v", record.version);
+    query.sort();
+    const suffix = fragment.length ? `#${fragment.join("#")}` : "";
+    return `/api/plugins/${record.id}/ui${path}?${query}${suffix}`;
+  });
 }

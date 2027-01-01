@@ -4,52 +4,69 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 const (
 	agentDeliveryRetentionPhaseCompaction = "compaction"
 	agentDeliveryRetentionPhaseReceipts   = "receipts"
+
+	// A batch visits a fixed number of streams for each candidate it may load,
+	// so a smaller batch after a deadline also reads fewer checkpoints.
+	agentDeliveryReceiptVisitsPerCandidate = 40
+	agentDeliveryReceiptVisitLimit         = 2000
+	agentDeliveryReceiptVisitPage          = 200
 )
 
-func (r *Repository) selectAgentDeliveryEventRetentionPages(ctx context.Context, tx *sqlx.Tx, progress agentDeliveryRetentionProgress, limit int, cutoff, ageCutoff time.Time, replayEvents int) ([]agentDeliveryRetentionCandidate, bool, error) {
+// agentDeliveryReceiptVisit records how far one batch moved through the ordered
+// stream checkpoints. An empty stream after a visit means the sweep finished.
+type agentDeliveryReceiptVisit struct {
+	visited  bool
+	streamID string
+}
+
+func (r *Repository) selectAgentDeliveryEventRetentionPages(ctx context.Context, tx *sqlx.Tx, progress agentDeliveryRetentionProgress, limit int, cutoff, ageCutoff time.Time, replayEvents int) ([]agentDeliveryRetentionCandidate, agentDeliveryReceiptVisit, error) {
+	var visit agentDeliveryReceiptVisit
 	if limit <= 0 {
-		return nil, false, nil
-	}
-	compactionFirst := progress.eventSweepPhase != agentDeliveryRetentionPhaseReceipts
-	firstLimit := (limit + 1) / 2
-	if compactionFirst {
-		firstLimit = limit
+		return nil, visit, nil
 	}
 	var compact, receipts []agentDeliveryRetentionCandidate
-	var wrapped bool
 	var err error
-	if compactionFirst {
-		compact, err = r.selectAgentDeliveryCompactionCandidates(ctx, tx, progress, firstLimit, cutoff)
+	// The persisted phase alternates, so each source regularly gets a full page.
+	if progress.eventSweepPhase != agentDeliveryRetentionPhaseReceipts {
+		compact, err = r.selectAgentDeliveryCompactionCandidates(ctx, tx, progress, limit, cutoff)
 		if err == nil {
-			receipts, wrapped, err = r.selectAgentDeliveryReceiptCandidates(ctx, tx, progress, limit-len(compact), ageCutoff, replayEvents)
+			receipts, visit, err = r.selectAgentDeliveryReceiptCandidates(ctx, tx, progress, limit-len(compact), ageCutoff, replayEvents)
 		}
 	} else {
-		receipts, wrapped, err = r.selectAgentDeliveryReceiptCandidates(ctx, tx, progress, firstLimit, ageCutoff, replayEvents)
+		receipts, visit, err = r.selectAgentDeliveryReceiptCandidates(ctx, tx, progress, limit, ageCutoff, replayEvents)
 		if err == nil {
 			compact, err = r.selectAgentDeliveryCompactionCandidates(ctx, tx, progress, limit-len(receipts), cutoff)
 		}
 	}
 	if err != nil {
-		return nil, false, err
+		return nil, agentDeliveryReceiptVisit{}, err
 	}
-	// Both discovery indexes contain disjoint rows; the combined proof page is bounded.
-	compact = append(compact, receipts...)
-	combined := compact
-	sort.Slice(combined, func(i, j int) bool {
+	return mergeAgentDeliveryEventCandidates(compact, receipts), visit, nil
+}
+
+// mergeAgentDeliveryEventCandidates orders both sources by key. A raw expired
+// row can appear in both and keeps its compaction frontier.
+func mergeAgentDeliveryEventCandidates(compact, receipts []agentDeliveryRetentionCandidate) []agentDeliveryRetentionCandidate {
+	combined := slices.Concat(compact, receipts)
+	sort.SliceStable(combined, func(i, j int) bool {
 		return combined[i].event.StreamID < combined[j].event.StreamID || (combined[i].event.StreamID == combined[j].event.StreamID && combined[i].event.Sequence < combined[j].event.Sequence)
 	})
-	return combined, wrapped, nil
+	return slices.CompactFunc(combined, func(a, b agentDeliveryRetentionCandidate) bool {
+		return a.event.StreamID == b.event.StreamID && a.event.Sequence == b.event.Sequence
+	})
 }
 
 func agentDeliveryCompactionCandidateQuery(progress agentDeliveryRetentionProgress, limit int, cutoff time.Time) (string, []any) {
@@ -72,52 +89,103 @@ func (r *Repository) selectAgentDeliveryCompactionCandidates(ctx context.Context
 		query, args = agentDeliveryCompactionCandidateQuery(agentDeliveryRetentionProgress{}, limit, cutoff)
 		candidates, err = r.scanAgentDeliveryDiscoveryCandidates(ctx, tx, query, args)
 	}
+	if err != nil {
+		return nil, agentDeliveryDiscoveryError(agentDeliveryRetentionPhaseCompaction, err)
+	}
 	for index := range candidates {
 		candidates[index].compactionSource = true
 	}
-	return candidates, err
+	return candidates, nil
 }
 
-func agentDeliveryReceiptCandidateQuery(lastStreamID string, lastSequence int64, limit int, ageCutoff time.Time, replayEvents int) (string, []any) {
-	// Receipts that are still inside the replay window, or that sit outside
-	// the tracked cursor span, cannot retire yet. This is a superset
-	// pre-filter: contiguous-prefix order and firstTerminalSequence remain
-	// authoritative in the reload/retirement checks.
-	filters := []string{
-		"i.payload_pruned_at IS NOT NULL",
-		"i.projected_at IS NOT NULL",
-		"i.sequence <= c.projected_sequence",
-		"i.sequence > c.retired_sequence",
-		"(i.projected_at <= ? OR i.sequence <= c.projected_sequence - ?)",
-	}
-	args := []any{ageCutoff, replayEvents}
-	if lastStreamID != "" {
-		filters = append(filters, "(i.stream_id,i.sequence) > (?,?)")
-		args = append(args, lastStreamID, lastSequence)
-	}
-	return agentDeliveryReceiptDiscoveryQuery(filters, args, limit, "i.stream_id,i.sequence")
+type agentDeliveryReceiptFrontier struct {
+	StreamID          string `db:"stream_id"`
+	ProjectedSequence int64  `db:"projected_sequence"`
+	RetiredSequence   int64  `db:"retired_sequence"`
+	Due               bool   `db:"due"`
 }
 
-func agentDeliveryReceiptDiscoveryQuery(filters []string, args []any, limit int, order string) (string, []any) {
-	query := `SELECT i.stream_id,i.sequence,i.session_id,i.projected_at
-	 FROM agent_delivery_inbox i
-	 JOIN agent_delivery_cursors c ON c.stream_id = i.stream_id
-	 WHERE ` + strings.Join(filters, " AND ") + ` ORDER BY ` + order + ` LIMIT ?`
-	return query, append(args, limit)
+// agentDeliveryReceiptFrontierQuery reads one ordered page of stream checkpoints
+// and only the exact next position of each stream.
+func agentDeliveryReceiptFrontierQuery(lastStreamID string, limit int, ageCutoff time.Time, replayEvents int) (string, []any) {
+	return `WITH page AS MATERIALIZED (
+	  SELECT stream_id, session_id, incarnation_id, harness_generation, projected_sequence, retired_sequence
+	  FROM agent_delivery_cursors WHERE stream_id > ? ORDER BY stream_id LIMIT ?
+	 )
+	 SELECT page.stream_id, page.projected_sequence, page.retired_sequence,
+	  COALESCE((SELECT CASE WHEN i.projected_at IS NOT NULL
+	    AND i.session_id = page.session_id AND i.incarnation_id = page.incarnation_id
+	    AND i.harness_generation = page.harness_generation
+	    AND (i.projected_at <= ? OR i.sequence <= page.projected_sequence - ?) THEN 1 ELSE 0 END
+	   FROM agent_delivery_inbox i
+	   WHERE page.projected_sequence > page.retired_sequence
+	    AND i.stream_id = page.stream_id AND i.sequence = page.retired_sequence + 1), 0) = 1 AS due
+	 FROM page ORDER BY page.stream_id`, []any{lastStreamID, limit, ageCutoff, replayEvents}
 }
 
-func (r *Repository) selectAgentDeliveryReceiptCandidates(ctx context.Context, tx *sqlx.Tx, progress agentDeliveryRetentionProgress, limit int, ageCutoff time.Time, replayEvents int) ([]agentDeliveryRetentionCandidate, bool, error) {
+func agentDeliveryReceiptRangeQuery(frontier agentDeliveryReceiptFrontier, limit int) (string, []any) {
+	return agentDeliveryDiscoveryQuery(
+		[]string{"i.stream_id = ?", "i.sequence > ?", "i.sequence <= ?"},
+		[]any{frontier.StreamID, frontier.RetiredSequence, frontier.ProjectedSequence}, limit, "i.sequence",
+	)
+}
+
+// selectAgentDeliveryReceiptCandidates visits streams in order and loads the
+// expired range after each checkpoint. A long stream gets one share and is
+// visited again after the sweep wraps.
+func (r *Repository) selectAgentDeliveryReceiptCandidates(ctx context.Context, tx *sqlx.Tx, progress agentDeliveryRetentionProgress, limit int, ageCutoff time.Time, replayEvents int) ([]agentDeliveryRetentionCandidate, agentDeliveryReceiptVisit, error) {
 	if limit <= 0 {
-		return nil, false, nil
+		return nil, agentDeliveryReceiptVisit{}, nil
 	}
-	query, args := agentDeliveryReceiptCandidateQuery(progress.lastStreamID, progress.lastSequence, limit, ageCutoff, replayEvents)
-	candidates, err := r.scanAgentDeliveryDiscoveryCandidates(ctx, tx, query, args)
-	if err != nil || len(candidates) > 0 || progress.lastStreamID == "" {
-		return candidates, false, err
+	var candidates []agentDeliveryRetentionCandidate
+	visit := agentDeliveryReceiptVisit{visited: true, streamID: progress.lastStreamID}
+	for visits := min(limit*agentDeliveryReceiptVisitsPerCandidate, agentDeliveryReceiptVisitLimit); visits > 0; {
+		page := min(visits, agentDeliveryReceiptVisitPage)
+		query, args := agentDeliveryReceiptFrontierQuery(visit.streamID, page, ageCutoff, replayEvents)
+		var frontiers []agentDeliveryReceiptFrontier
+		if err := tx.SelectContext(ctx, &frontiers, r.db.Rebind(query), args...); err != nil {
+			return nil, visit, agentDeliveryDiscoveryError(agentDeliveryRetentionPhaseReceipts, err)
+		}
+		visits -= page
+		for _, frontier := range frontiers {
+			visit.streamID = frontier.StreamID
+			if !frontier.Due {
+				continue
+			}
+			query, args := agentDeliveryReceiptRangeQuery(frontier, limit-len(candidates))
+			positions, err := r.scanAgentDeliveryDiscoveryCandidates(ctx, tx, query, args)
+			if err != nil {
+				return nil, visit, agentDeliveryDiscoveryError(agentDeliveryRetentionPhaseReceipts, err)
+			}
+			candidates = append(candidates, expiredAgentDeliveryPositions(frontier, positions, ageCutoff, int64(replayEvents))...)
+			if len(candidates) >= limit {
+				return candidates, visit, nil
+			}
+		}
+		if len(frontiers) < page {
+			visit.streamID = ""
+			return candidates, visit, nil
+		}
 	}
-	query, args = agentDeliveryReceiptCandidateQuery("", 0, limit, ageCutoff, replayEvents)
-	candidates, err = r.scanAgentDeliveryDiscoveryCandidates(ctx, tx, query, args)
-	return candidates, true, err
+	return candidates, visit, nil
+}
+
+// expiredAgentDeliveryPositions keeps the contiguous expired run that starts
+// directly after the checkpoint.
+func expiredAgentDeliveryPositions(frontier agentDeliveryReceiptFrontier, positions []agentDeliveryRetentionCandidate, ageCutoff time.Time, replayEvents int64) []agentDeliveryRetentionCandidate {
+	window := agentDeliveryExpiryWindow{ageCutoff: ageCutoff, replayEvents: replayEvents}
+	for index := range positions {
+		position := &positions[index]
+		position.projectedSequence = frontier.ProjectedSequence
+		if position.event.Sequence != frontier.RetiredSequence+int64(index)+1 || !window.expired(position) {
+			return positions[:index]
+		}
+	}
+	return positions
+}
+
+func agentDeliveryDiscoveryError(source string, err error) error {
+	return &repoerrors.AgentDeliveryDiscoveryError{Source: source, Err: err}
 }
 
 func agentDeliveryDiscoveryQuery(filters []string, args []any, limit int, order string) (string, []any) {
@@ -233,15 +301,11 @@ func agentDeliverySelectedCandidateQuery(selected []agentDeliveryRetentionCandid
 	return agentDeliveryLockedReloadQuery, args
 }
 
-func advanceAgentDeliveryEventRetentionProgress(progress *agentDeliveryRetentionProgress, candidates []agentDeliveryRetentionCandidate, receiptWrapped bool) {
+func advanceAgentDeliveryEventRetentionProgress(progress *agentDeliveryRetentionProgress, candidates []agentDeliveryRetentionCandidate, visit agentDeliveryReceiptVisit) {
 	var latestCompaction *agentDeliveryRetentionCandidate
-	receiptSeen := false
 	for index := range candidates {
 		candidate := &candidates[index]
 		if !candidate.compactionSource {
-			progress.lastStreamID = candidate.event.StreamID
-			progress.lastSequence = candidate.event.Sequence
-			receiptSeen = true
 			continue
 		}
 		if latestCompaction == nil || compactionCandidateAfter(candidate, latestCompaction) {
@@ -253,8 +317,8 @@ func advanceAgentDeliveryEventRetentionProgress(progress *agentDeliveryRetention
 		progress.lastCompactionStreamID = latestCompaction.event.StreamID
 		progress.lastCompactionSequence = latestCompaction.event.Sequence
 	}
-	if !receiptSeen && receiptWrapped {
-		progress.lastStreamID = ""
+	if visit.visited {
+		progress.lastStreamID = visit.streamID
 		progress.lastSequence = 0
 	}
 	if progress.eventSweepPhase == agentDeliveryRetentionPhaseReceipts {
@@ -273,10 +337,10 @@ func compactionCandidateAfter(candidate, previous *agentDeliveryRetentionCandida
 
 // Only increasing persisted frontiers justify continuing a protected-only phase.
 // Wrapping or changing sweep preference alone cannot keep a pass repeating.
-func agentDeliveryDiscoveryAdvanced(previous agentDeliveryRetentionProgress, candidates []agentDeliveryRetentionCandidate, prompts []agentDeliveryPromptRetentionCandidate, receiptWrapped bool) bool {
+func agentDeliveryDiscoveryAdvanced(previous agentDeliveryRetentionProgress, candidates []agentDeliveryRetentionCandidate, prompts []agentDeliveryPromptRetentionCandidate, visit agentDeliveryReceiptVisit) bool {
 	next := previous
-	advanceAgentDeliveryEventRetentionProgress(&next, candidates, receiptWrapped)
-	if next.lastStreamID > previous.lastStreamID || (next.lastStreamID == previous.lastStreamID && next.lastSequence > previous.lastSequence) {
+	advanceAgentDeliveryEventRetentionProgress(&next, candidates, visit)
+	if next.lastStreamID > previous.lastStreamID {
 		return true
 	}
 	if len(prompts) > 0 && prompts[len(prompts)-1].submissionID > previous.lastSubmissionID {
@@ -294,9 +358,9 @@ func agentDeliveryDiscoveryAdvanced(previous agentDeliveryRetentionProgress, can
 				(next.lastCompactionStreamID == previous.lastCompactionStreamID && next.lastCompactionSequence > previous.lastCompactionSequence)))
 }
 
-func nextAgentDeliveryRetentionProgress(previous agentDeliveryRetentionProgress, candidates []agentDeliveryRetentionCandidate, prompts []agentDeliveryPromptRetentionCandidate, wrapped, promptWrapped bool) agentDeliveryRetentionProgress {
+func nextAgentDeliveryRetentionProgress(previous agentDeliveryRetentionProgress, candidates []agentDeliveryRetentionCandidate, prompts []agentDeliveryPromptRetentionCandidate, visit agentDeliveryReceiptVisit, promptWrapped bool) agentDeliveryRetentionProgress {
 	progress := previous
-	advanceAgentDeliveryEventRetentionProgress(&progress, candidates, wrapped)
+	advanceAgentDeliveryEventRetentionProgress(&progress, candidates, visit)
 	if len(prompts) > 0 {
 		progress.lastSubmissionID = prompts[len(prompts)-1].submissionID
 	} else if promptWrapped {

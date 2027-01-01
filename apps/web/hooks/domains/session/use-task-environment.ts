@@ -10,6 +10,7 @@ import {
 import { toast } from "@/lib/toast/sonner";
 import { t } from "@/lib/i18n";
 import { useOptionalAppStoreApi } from "@/components/state-provider";
+import { retryTaskEnvironmentFreshness } from "@/lib/state/task-environment-freshness";
 
 import {
   resetTaskEnvironment,
@@ -73,8 +74,8 @@ export function useTaskEnvironment(
     sessionId,
     active,
   );
-  const { isResetting, reset } = useEnvironmentReset(taskId, clear);
   const { env, container, ssh, pluginExecutor, remoteMetrics } = state;
+  const { isResetting, reset } = useEnvironmentReset(taskId, sessionId, env?.id ?? null, clear);
   const {
     session: kubernetes,
     loaded: kubernetesLoaded,
@@ -370,7 +371,24 @@ async function fetchLiveEnvironment(
   };
 }
 
-function useEnvironmentReset(taskId: string | null | undefined, clear: () => void) {
+/** A reset replaces the environment, so its saved-change signals and comparison are stale. */
+function invalidateEnvironmentFreshness(
+  store: ReturnType<typeof useOptionalAppStoreApi>,
+  sessionId: string | null | undefined,
+  environmentId: string | null,
+) {
+  if (!store) return;
+  if (environmentId) store.getState().clearTaskEnvironmentApplyPending(environmentId);
+  if (sessionId) void retryTaskEnvironmentFreshness(store, sessionId);
+}
+
+function useEnvironmentReset(
+  taskId: string | null | undefined,
+  sessionId: string | null | undefined,
+  environmentId: string | null,
+  clear: () => void,
+) {
+  const store = useOptionalAppStoreApi();
   const [isResetting, setIsResetting] = useState(false);
 
   const reset = useCallback(
@@ -381,6 +399,7 @@ function useEnvironmentReset(taskId: string | null | undefined, clear: () => voi
         await resetTaskEnvironment(taskId, { push_branch: pushBranch });
         toast.success(t("task:environmentReset"));
         clear();
+        invalidateEnvironmentFreshness(store, sessionId, environmentId);
         return true;
       } catch (err) {
         const msg = err instanceof Error ? err.message : t("task:unknownError");
@@ -390,7 +409,7 @@ function useEnvironmentReset(taskId: string | null | undefined, clear: () => voi
         setIsResetting(false);
       }
     },
-    [clear, taskId],
+    [clear, environmentId, sessionId, store, taskId],
   );
   return { isResetting, reset };
 }

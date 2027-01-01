@@ -5,6 +5,7 @@ import type {
   MarkSessionReadResponse,
   ListMessagesResponse,
   ListTurnsResponse,
+  ListSessionRouteEventsResponse,
 } from "@/lib/types/http";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import type { NativeMCPDiagnosticPayload } from "@/lib/prepare/native-mcp-diagnostic";
@@ -269,6 +270,13 @@ export async function fetchShellCommandOutput(
 
 export async function listSessionTurns(taskSessionId: string, options?: ApiRequestOptions) {
   return fetchJson<ListTurnsResponse>(`/api/v1/task-sessions/${taskSessionId}/turns`, options);
+}
+
+export async function listSessionRouteEvents(taskSessionId: string, options?: ApiRequestOptions) {
+  return fetchJson<ListSessionRouteEventsResponse>(
+    `/api/v1/task-sessions/${encodeURIComponent(taskSessionId)}/route-events`,
+    options,
+  );
 }
 
 export async function openSessionInEditor(

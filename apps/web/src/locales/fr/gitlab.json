@@ -337,7 +337,6 @@
   "mrAutomationAutoFixPromptResetFailed": "Échec de la réinitialisation du prompt de correction automatique.",
   "mrPopoverOpenInGitlab": "Ouvrir !{{mriid}} dans GitLab",
   "mrPopoverUnlink": "Dissocier !{{mriid}}",
-  "mrPopoverPassRate": "Taux de réussite",
   "mrPopoverNoPipeline": "Aucun pipeline n'a démarré",
   "mrPopoverApproved": "Approuvée",
   "mrPopoverAwaitingReview": "En attente de revue",
@@ -397,5 +396,6 @@
   "presetAuthored": "Dont je suis l'auteur",
   "presetCreated": "Créée",
   "presetReviewRequested": "Revue demandée",
-  "replacementTokenRequiredForHost": "Saisissez un jeton d'accès personnel pour le nouvel hôte GitLab."
+  "replacementTokenRequiredForHost": "Saisissez un jeton d'accès personnel pour le nouvel hôte GitLab.",
+  "mrActions": "Actions de la merge request"
 }

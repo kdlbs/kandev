@@ -121,8 +121,12 @@ func TestOMPNextPromptEndsTheGracePeriodAsSoonAsItOwnsTheTurn(t *testing.T) {
 		require.NoError(t, a.Prompt(t.Context(), "first", nil, 1))
 		time.Sleep(ompJobGrace - time.Second)
 
-		_, next := newPromptTurnState(t.Context(), 2, false)
-		require.NoError(t, a.acquirePromptTurn(t.Context(), next, true))
+		_, next := newPromptTurnState(
+			t.Context(), 2,
+		)
+		require.NoError(t, a.acquirePromptTurn(
+			t.Context(), next,
+		))
 		time.Sleep(ompJobGrace)
 		require.Empty(t, agedOMPJobs(a))
 

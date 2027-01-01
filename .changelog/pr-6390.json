@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Workflow steps can now complete from reused ACP conversations that support session/load. When Kandev cannot attach the completion route, automated prompts stay held with clear recovery choices instead of being sent into a step that cannot finish."
+}

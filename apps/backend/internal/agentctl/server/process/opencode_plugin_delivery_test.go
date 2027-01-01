@@ -339,3 +339,33 @@ func TestOpenCodeContextOrdering(t *testing.T) {
 		})
 	}
 }
+
+type commandWaitClaimSource struct {
+	adapter.AgentAdapter
+	claims  []opencodeplugin.Claim
+	retired []string
+}
+
+func (s *commandWaitClaimSource) OpenCodePluginClaims() []opencodeplugin.Claim {
+	return append([]opencodeplugin.Claim(nil), s.claims...)
+}
+func (s *commandWaitClaimSource) RetireOpenCodePluginClaim(a opencodeplugin.Admission) {
+	s.retired = append(s.retired, a.ClaimKey)
+}
+func TestOpenCodeCommandWaitReleasesUnsupportedCandidates(t *testing.T) {
+	manager := newIncrementalShellManager(t)
+	fixture := startScheduledTurnHost(t, manager)
+	manager.SetOpenCodePluginHost(fixture.host)
+	explicit := pluginClaim()
+	candidate := explicit
+	candidate.Candidate = true
+	candidate.WorkID = "candidate"
+	candidate.RunID = "candidate"
+	candidate.ShellID = "candidate"
+	source := &commandWaitClaimSource{claims: []opencodeplugin.Claim{candidate, explicit}}
+	raw, _, ok := manager.composeOpenCodePluginShellConfig(source)
+	require.True(t, ok)
+	require.Equal(t, []string{"candidate"}, source.retired)
+	require.NotContains(t, string(raw), "candidate")
+	require.Contains(t, string(raw), "shell-1")
+}

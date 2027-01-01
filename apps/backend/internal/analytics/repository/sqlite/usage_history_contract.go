@@ -38,11 +38,17 @@ func (r *Repository) ReportUsageObservations(ctx context.Context, collector stri
 		return pluginsdk.UsageObservationBatchResultV1{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	result, _, err := r.MutateUsageObservationsTx(ctx, tx, collector, batch)
+	result, mutations, err := r.MutateUsageObservationsTx(ctx, tx, collector, batch)
 	if err != nil {
 		return result, err
 	}
-	return result, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return result, err
+	}
+	if len(mutations) > 0 {
+		r.NotifyUsageProjection()
+	}
+	return result, nil
 }
 
 // MutateUsageObservationsTx returns replay input and old/new invalidations in

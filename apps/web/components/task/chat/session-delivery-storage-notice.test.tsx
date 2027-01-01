@@ -45,7 +45,10 @@ describe("storage notice display", () => {
   it("renders one compact local warning row with settings and details", () => {
     render(<SessionDeliveryStorageNotice health={health} />);
     const row = screen.getByTestId(NOTICE_TEST_ID);
-    expect(row.textContent).toContain(STORAGE_ADVISORY_USAGE);
+    expect(row.textContent).toContain("task:storageAdvisoryTitle");
+    expect(screen.getByRole("img", { name: /task:storageAdvisoryUsage/ }).textContent).toContain(
+      "%",
+    );
     expect(row.textContent).toContain("task:storageAdvisoryFree");
     expect(screen.getByTestId(SETTINGS_TEST_ID).getAttribute("href")).toBe(
       "/settings/system/storage",
@@ -69,7 +72,10 @@ describe("storage notice display", () => {
     );
     const row = screen.getByTestId(NOTICE_TEST_ID);
     expect(row.textContent).toContain("task:storageAdvisoryRemotePrefix");
-    expect(row.textContent).toContain(STORAGE_ADVISORY_USAGE);
+    expect(row.textContent).toContain("task:storageAdvisoryTitle");
+    expect(screen.getByRole("img", { name: /task:storageAdvisoryUsage/ }).textContent).toContain(
+      "%",
+    );
     expect(screen.queryByTestId(SETTINGS_TEST_ID)).toBeNull();
   });
 
@@ -86,7 +92,10 @@ describe("storage notice display", () => {
       />,
     );
     const row = screen.getByTestId(NOTICE_TEST_ID);
-    expect(row.textContent).toContain(STORAGE_ADVISORY_USAGE);
+    expect(row.textContent).toContain("task:storageAdvisoryTitle");
+    expect(screen.getByRole("img", { name: /task:storageAdvisoryUsage/ }).textContent).toContain(
+      "%",
+    );
     expect(row.querySelector(".flex-wrap")).toBeNull();
     fireEvent.click(screen.getByTestId(DETAILS_TEST_ID));
     expect(screen.getByTestId(DETAILS_PANEL_TEST_ID).textContent).toContain(executor);

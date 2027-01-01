@@ -205,6 +205,12 @@ func (m *Manager) drainAfterDeliveryFailure(
 				}
 				continue
 			}
+			if update.DeliverySubmissionID != failedSubmissionID {
+				if update.DeliverySubmissionID != "" {
+					return true, false, &update
+				}
+				continue
+			}
 			return true, m.commitDrainedTerminal(update), nil
 		case <-stopCh:
 			return false, false, nil
@@ -219,6 +225,7 @@ func (m *Manager) drainAfterDeliveryFailure(
 }
 
 func (m *Manager) commitDrainedTerminal(update adapter.AgentEvent) bool {
+	m.prepareProviderEvent(&update)
 	update = m.attachDeliveryFailureStorage(update)
 	persisted, err := m.persistDeliveryEvent(update)
 	if err != nil {

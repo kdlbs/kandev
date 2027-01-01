@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MessageRenderer } from "./message-renderer";
+import { MessageRenderer, shouldShowDescriptionStartButton } from "./message-renderer";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
 
 const REMOVED_PAYLOAD = "removed secret";
@@ -226,4 +226,89 @@ it("routes retained provider turn failures through the settled action renderer",
     "Selected model is at capacity.",
   );
   expect(screen.queryByTestId("status-message-renderer")).toBeNull();
+});
+
+describe("MessageRenderer automatic handoff", () => {
+  const handoff = {
+    outcome: "switched",
+    failure_code: "quota_limited",
+    from_name: "Claude",
+    to_name: "Codex",
+  };
+  const actions = [{ type: "ws_request", label: "Resume session" }];
+
+  it.each([
+    ["with recovery buttons", { automatic_handoff: handoff, actions }, "automatic-handoff-row"],
+    ["without recovery buttons", { automatic_handoff: handoff }, "automatic-handoff-row"],
+    ["with an unreadable record", { automatic_handoff: {}, actions }, "action-message-renderer"],
+  ])("renders a failure %s", (_name, metadata, testId) => {
+    const { container } = render(
+      <MessageRenderer
+        comment={message({ type: "status", content: "limit", metadata })}
+        isTaskDescription={false}
+      />,
+    );
+    expect(within(container).getByTestId(testId)).toBeTruthy();
+  });
+});
+
+const TASK_ID = "t1";
+const SESSION_ID = "s1";
+const CREATED_STATE = "CREATED";
+
+describe("shouldShowDescriptionStartButton", () => {
+  it("shows for a never-started (CREATED) session", () => {
+    expect(
+      shouldShowDescriptionStartButton({
+        sessionState: CREATED_STATE,
+        taskState: "CREATED",
+        taskId: TASK_ID,
+        sessionId: SESSION_ID,
+      }),
+    ).toBe(true);
+  });
+
+  it("does NOT show for a resume-skipped session (the composer hint owns that surface)", () => {
+    expect(
+      shouldShowDescriptionStartButton({
+        sessionState: "WAITING_FOR_INPUT",
+        taskState: "CREATED",
+        taskId: TASK_ID,
+        sessionId: SESSION_ID,
+      }),
+    ).toBe(false);
+  });
+
+  it("does NOT show for a FAILED session (recovery owns the affordance)", () => {
+    expect(
+      shouldShowDescriptionStartButton({
+        sessionState: "FAILED",
+        taskState: "CREATED",
+        taskId: TASK_ID,
+        sessionId: SESSION_ID,
+      }),
+    ).toBe(false);
+  });
+
+  it("hides while the task is SCHEDULING", () => {
+    expect(
+      shouldShowDescriptionStartButton({
+        sessionState: CREATED_STATE,
+        taskState: "SCHEDULING",
+        taskId: TASK_ID,
+        sessionId: SESSION_ID,
+      }),
+    ).toBe(false);
+  });
+
+  it("hides when no task/session context is bound", () => {
+    expect(
+      shouldShowDescriptionStartButton({
+        sessionState: CREATED_STATE,
+        taskState: "CREATED",
+        taskId: undefined,
+        sessionId: undefined,
+      }),
+    ).toBe(false);
+  });
 });

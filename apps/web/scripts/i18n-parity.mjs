@@ -3,47 +3,22 @@
  * Report translation-catalog parity: how many `en` keys each real locale is
  * missing, and which keys it still carries that `en` no longer defines.
  *
- * WHY THIS EXISTS
+ * Count English keys, including every key in a missing namespace. Ignore
+ * additional plural forms that the target locale can use. The mandatory
+ * check handles language-specific completeness, structure and copied text.
  *
- * Real-locale parity is deliberately advisory (#2272): Chinese is maintained by
- * a third party and must never be able to fail our builds. That decision stands.
- * Its cost is that drift is silent — pt-PT shipped complete and then fell 1,791
- * keys behind, an entire absent namespace among them, without any check going
- * red. The measurement existed only as a snippet people pasted into chat logs,
- * which is the same as not existing. This makes it a command.
- *
- * It is a REPORT, NOT A GATE. It exits 0 whatever it finds, and it is wired into
- * neither CI, nor pre-commit, nor `i18n:check`. Making it fail a build would
- * quietly overturn #2272. The one exception is input it cannot read (a malformed
- * catalog throws and exits non-zero) — the same line `i18n-sweep.mjs` draws,
- * because an unparseable file is a broken input, not a finding.
- *
- * Locales and namespaces are both discovered from disk via the same helpers
- * `check-i18n-keys.mjs` uses, so the two can never disagree about what a locale
- * is. Adding `fr/` tomorrow extends the report with no edit here; a hardcoded
- * list is the exact shape that let the last gap hide.
- *
- * WHAT A CLEAN RUN DOES *NOT* TELL YOU
- *
- * 1. It counts MISSING KEYS ONLY. A key whose English text changed after it was
- *    translated still counts as present, so the locale looks complete while the
- *    translation says something the source no longer says. Stale translations are
- *    invisible to this script and no check in this repo detects them today.
- * 2. It measures PRESENCE, NOT QUALITY. Every key can be present and every one of
- *    them wrong, machine-translated, or in the wrong regional variant, and this
- *    prints a clean table. The pseudo-locale (Settings > General > Appearance)
- *    and human review remain the only checks on whether the copy is any good.
- *
- * One deliberate difference from `check-i18n-keys.mjs`: there, a wholly-absent
- * namespace scores as a single advisory issue. Here it counts as every key it
- * would have contained. That difference is the whole point — 889 absent keys
- * reported as "1" is precisely how an entire missing namespace stayed invisible.
+ * This report exits zero on findings. Unreadable inputs still fail. A
+ * present key can still be stale or mistranslated and needs human review.
  *
  * Usage: node scripts/i18n-parity.mjs [localesDir]
  */
 import path from "node:path";
 
-import { discoverRealLocales, readLocaleNamespaces } from "./lib/i18n-catalogs.mjs";
+import {
+  additionalPluralSource,
+  discoverRealLocales,
+  readLocaleNamespaces,
+} from "./lib/i18n-catalogs.mjs";
 
 const DEFAULT_LOCALES_DIR = path.join(import.meta.dirname, "..", "src", "locales");
 const LOCALES_DIR = process.argv[2] ?? DEFAULT_LOCALES_DIR;
@@ -53,10 +28,9 @@ const SOURCE_LOCALE = "en";
 /**
  * Per-namespace counts for one locale.
  *
- * `missing` treats an absent namespace file as all of its `en` keys missing —
- * see the note above on why this deliberately diverges from the advisory check.
+ * `missing` counts every English key in an absent namespace.
  */
-function localeReport(sourceNamespaces, translatedNamespaces) {
+function localeReport(sourceNamespaces, translatedNamespaces, locale) {
   const missingByNamespace = new Map();
   const extraKeys = [];
   const absentNamespaces = [];
@@ -72,7 +46,12 @@ function localeReport(sourceNamespaces, translatedNamespaces) {
     for (const key of sourceMessages.keys()) if (!translatedMessages.has(key)) missing += 1;
     missingByNamespace.set(namespace, missing);
     for (const key of translatedMessages.keys()) {
-      if (!sourceMessages.has(key)) extraKeys.push(`${namespace}: ${key}`);
+      if (
+        !sourceMessages.has(key) &&
+        additionalPluralSource(sourceMessages, key, locale) === undefined
+      ) {
+        extraKeys.push(`${namespace}: ${key}`);
+      }
     }
   }
 
@@ -146,7 +125,7 @@ const locales = discoverRealLocales(LOCALES_DIR);
 const reports = new Map(
   locales.map((locale) => [
     locale,
-    localeReport(sourceNamespaces, readLocaleNamespaces(LOCALES_DIR, locale)),
+    localeReport(sourceNamespaces, readLocaleNamespaces(LOCALES_DIR, locale), locale),
   ]),
 );
 

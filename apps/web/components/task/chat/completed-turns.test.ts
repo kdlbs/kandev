@@ -53,6 +53,7 @@ it("requires both complete turn coverage and affirmative fold eligibility for su
     id: "group",
     turn_id: "t",
     count: 300,
+    tool_count: 300,
     running: false,
     failed: false,
     cancelled: false,

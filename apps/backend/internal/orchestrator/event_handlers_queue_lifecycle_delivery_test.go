@@ -26,14 +26,15 @@ import (
 )
 
 type lifecycleDeliveryFixture struct {
-	logs           *observer.ObservedLogs
-	service        *Service
-	repo           *sqliterepo.Repository
-	manager        *retainedDeliveryTestManager
-	calls          int
-	submission     *models.AgentDeliverySubmission
-	transportError error
-	atTransport    func()
+	logs             *observer.ObservedLogs
+	service          *Service
+	repo             *sqliterepo.Repository
+	manager          *retainedDeliveryTestManager
+	calls            int
+	callExecutionIDs []string
+	submission       *models.AgentDeliverySubmission
+	transportError   error
+	atTransport      func()
 }
 
 func newLifecycleDeliveryFixture(t *testing.T, durable bool) *lifecycleDeliveryFixture {
@@ -55,8 +56,9 @@ func newLifecycleDeliveryFixture(t *testing.T, durable bool) *lifecycleDeliveryF
 		},
 		onSubmission: func(context.Context, string) {},
 	}
-	f.manager.promptAgentFunc = func(ctx context.Context, _ string, prompt string, attachments []v1.MessageAttachment, _ bool) (*executor.PromptResult, error) {
+	f.manager.promptAgentFunc = func(ctx context.Context, executionID string, prompt string, attachments []v1.MessageAttachment, _ bool) (*executor.PromptResult, error) {
 		f.calls++
+		f.callExecutionIDs = append(f.callExecutionIDs, executionID)
 		if durable {
 			stored, readErr := repo.GetAgentDeliverySubmission(ctx, f.manager.submissionID)
 			require.NoError(t, readErr)
@@ -110,6 +112,10 @@ func (f *lifecycleDeliveryFixture) count(t *testing.T, table string) int {
 func (f *lifecycleDeliveryFixture) reserve(t *testing.T, metadata map[string]interface{}) *messagequeue.QueuedMessage {
 	t.Helper()
 	ctx := context.Background()
+	// Subscription wakes reach the queue through the durable lifecycle path.
+	if metadata["origin"] == agentSubscriptionOrigin {
+		metadata[messagequeue.MetadataLifecycleDurable] = true
+	}
 	_, err := f.service.messageQueue.QueueMessageWithMetadata(ctx, "s1", "t1", "PR lifecycle delivery", "", messagequeue.QueuedByWorkflow, false, nil, metadata)
 	require.NoError(t, err)
 	identity, err := f.service.messageQueue.ResolveSessionIdentity(ctx, "t1", "s1")
@@ -123,12 +129,21 @@ func (f *lifecycleDeliveryFixture) reserve(t *testing.T, metadata map[string]int
 
 func (f *lifecycleDeliveryFixture) execute(t *testing.T, queued *messagequeue.QueuedMessage) {
 	t.Helper()
-	identity, err := f.service.messageQueue.ResolveSessionIdentity(context.Background(), "t1", "s1")
+	f.executeForSession(t, queued.SessionID, queued)
+}
+
+func (f *lifecycleDeliveryFixture) executeForSession(
+	t *testing.T,
+	sessionID string,
+	queued *messagequeue.QueuedMessage,
+) {
+	t.Helper()
+	identity, err := f.service.messageQueue.ResolveSessionIdentity(context.Background(), queued.TaskID, sessionID)
 	require.NoError(t, err)
 	reservation := f.service.markQueuedDispatchInFlightWithIdentityLocked(context.Background(), identity, queued.ID, queued)
 	// Execute synchronously: no competing drain is requested, so completion has
 	// no follow-up worker to join and failure cannot create an unbounded loop.
-	f.service.executeQueuedMessageWithReservation("s1", queued, reservation)
+	f.service.executeQueuedMessageWithReservation(sessionID, queued, reservation)
 }
 
 // @covers AC-UI-CI-PR-AUTOMATION-001.18

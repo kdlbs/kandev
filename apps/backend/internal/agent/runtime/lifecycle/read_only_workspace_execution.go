@@ -10,6 +10,85 @@ import (
 	"github.com/kandev/kandev/internal/task/workspacesource"
 )
 
+type readOnlyWorkspaceExecutionResolver interface {
+	ResolveReadOnlyWorkspaceExecution(
+		ctx context.Context,
+		sessionID string,
+	) (*AgentExecution, bool, error)
+}
+
+type authorizedWorkspaceHistoryReadKey struct{}
+
+// WithAuthorizedWorkspaceHistoryRead marks a shared Git history read that has
+// already passed per-caller workspace.read admission.
+func WithAuthorizedWorkspaceHistoryRead(ctx context.Context) context.Context {
+	return context.WithValue(ctx, authorizedWorkspaceHistoryReadKey{}, true)
+}
+
+func isAuthorizedWorkspaceHistoryRead(ctx context.Context) bool {
+	authorized, _ := ctx.Value(authorizedWorkspaceHistoryReadKey{}).(bool)
+	return authorized
+}
+
+// WorkspaceExecutionLookup returns a session's execution, recovering it on demand.
+type WorkspaceExecutionLookup interface {
+	GetOrEnsureExecution(ctx context.Context, sessionID string) (*AgentExecution, error)
+}
+
+// ResolveExistingReadOnlyWorkspaceExecution returns only a live execution
+// selected by the read-only resolver. A false handled result leaves any
+// recovery decision to the caller, which must use its own admission context.
+func ResolveExistingReadOnlyWorkspaceExecution(
+	ctx context.Context,
+	lookup WorkspaceExecutionLookup,
+	sessionID string,
+) (*AgentExecution, bool, error) {
+	if lookup == nil {
+		return nil, false, nil
+	}
+	resolver, ok := lookup.(readOnlyWorkspaceExecutionResolver)
+	if !ok {
+		return nil, false, nil
+	}
+	return resolveHandledReadOnlyWorkspaceExecution(ctx, resolver, sessionID)
+}
+
+// ResolveWorkspaceExecutionForRead resolves the execution that serves read-only
+// workspace operations for sessionID. The read-only resolver decides when it
+// can; otherwise the session's own execution is recovered.
+func ResolveWorkspaceExecutionForRead(
+	ctx context.Context,
+	lookup WorkspaceExecutionLookup,
+	sessionID string,
+) (*AgentExecution, error) {
+	if lookup == nil {
+		return nil, fmt.Errorf("no agent running for session %s", sessionID)
+	}
+	execution, handled, err := ResolveExistingReadOnlyWorkspaceExecution(ctx, lookup, sessionID)
+	if handled {
+		return execution, err
+	}
+	return lookup.GetOrEnsureExecution(ctx, sessionID)
+}
+
+func resolveHandledReadOnlyWorkspaceExecution(
+	ctx context.Context,
+	resolver readOnlyWorkspaceExecutionResolver,
+	sessionID string,
+) (*AgentExecution, bool, error) {
+	execution, handled, err := resolver.ResolveReadOnlyWorkspaceExecution(ctx, sessionID)
+	if !handled {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, true, err
+	}
+	if execution == nil {
+		return nil, true, ErrSessionWorkspaceNotReady
+	}
+	return execution, true, nil
+}
+
 // ResolveReadOnlyWorkspaceExecution resolves an existing live execution for
 // read-only workspace operations. The returned handled flag reports whether the
 // resolver made the decision: when true, callers must use execution (or err)
@@ -19,13 +98,42 @@ func (m *Manager) ResolveReadOnlyWorkspaceExecution(
 	ctx context.Context,
 	sessionID string,
 ) (*AgentExecution, bool, error) {
+	execution, handled, err := m.resolveLiveReadOnlyWorkspaceExecution(ctx, sessionID)
+	if handled || err != nil || m == nil || sessionID == "" || !isAuthorizedWorkspaceHistoryRead(ctx) {
+		return execution, handled, err
+	}
+	return m.retainedWorkspaceExecutionForHistory(ctx, sessionID)
+}
+
+// retainedWorkspaceExecutionForHistory returns an execution already registered
+// for the session, including one whose agent has finished. It never starts compute.
+func (m *Manager) retainedWorkspaceExecutionForHistory(
+	ctx context.Context,
+	sessionID string,
+) (*AgentExecution, bool, error) {
+	if _, exists := m.executionStore.GetBySessionID(sessionID); !exists {
+		return nil, false, nil
+	}
+	ctx = agentruntime.WithPassiveSandboxAccess(ctx)
+	value, err := m.doSerializedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
+		return m.cachedWorkspaceExecution(sharedCtx, sessionID, "")
+	})
+	if err != nil {
+		return nil, true, err
+	}
+	execution, _ := value.(*AgentExecution)
+	return execution, execution != nil, nil
+}
+
+func (m *Manager) resolveLiveReadOnlyWorkspaceExecution(
+	ctx context.Context,
+	sessionID string,
+) (*AgentExecution, bool, error) {
 	if m == nil || sessionID == "" {
 		return nil, false, nil
 	}
-	if check := m.execAccessCheck(); check != nil {
-		if err := check(ctx, sessionID); err != nil {
-			return nil, true, err
-		}
+	if err := m.checkReadOnlyWorkspaceAccess(ctx, sessionID); err != nil {
+		return nil, true, err
 	}
 	if m.executorProfileReader == nil {
 		return nil, false, nil
@@ -34,6 +142,23 @@ func (m *Manager) ResolveReadOnlyWorkspaceExecution(
 	if handled || err != nil || requested == nil {
 		return nil, handled, err
 	}
+	return m.resolveLiveWorkspaceForSession(ctx, requested)
+}
+
+func (m *Manager) checkReadOnlyWorkspaceAccess(ctx context.Context, sessionID string) error {
+	if isAuthorizedWorkspaceHistoryRead(ctx) {
+		return nil
+	}
+	if check := m.execAccessCheck(); check != nil {
+		return check(ctx, sessionID)
+	}
+	return nil
+}
+
+func (m *Manager) resolveLiveWorkspaceForSession(
+	ctx context.Context,
+	requested *models.TaskSession,
+) (*AgentExecution, bool, error) {
 	if requested.TaskEnvironmentID == "" {
 		return failedSessionWorkspaceResult(requested)
 	}

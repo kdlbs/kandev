@@ -20,7 +20,9 @@ import (
 	"github.com/kandev/kandev/internal/common/appctx"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/executors/authmode"
+	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kandev/kandev/internal/sysprompt"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -108,6 +110,9 @@ func (m *Manager) StartAgentProcess(ctx context.Context, executionID string) err
 	execution, exists := m.executionStore.Get(executionID)
 	if !exists {
 		return fmt.Errorf("execution %q not found", executionID)
+	}
+	if execution.SessionID != "" {
+		execution.workspaceHandedOff.Store(true)
 	}
 	// New authenticated process effects require the retained execution to
 	// satisfy its selected runtime.
@@ -266,6 +271,7 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 			return err
 		}
 		taskDescription, attachments, _ = execution.acpStartupInput()
+		taskDescription = initialPromptWithEnvironmentFailure(execution, taskDescription)
 		agentDisplayName = m.resolveAgentDisplayName(operationCtx, execution)
 	}
 
@@ -328,6 +334,35 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 		return routingerr.NewAgentStartupFailure(routingerr.PhaseSessionInit, execution.AgentID, err)
 	}
 	return nil
+}
+
+func initialPromptWithEnvironmentFailure(execution *AgentExecution, prompt string) string {
+	if execution == nil || execution.isResumedSession || execution.PrepareResult == nil {
+		return prompt
+	}
+	failures := make([]sysprompt.EnvironmentFailure, 0)
+	for _, step := range execution.PrepareResult.Steps {
+		if step.Warning == "" || (step.Kind != PrepareStepKindPrepareScript && step.Kind != "environment_setup") {
+			continue
+		}
+		failures = append(failures, sysprompt.EnvironmentFailure{
+			Name:         step.Name,
+			Kind:         step.EnvironmentSetupKind,
+			RepositoryID: step.EnvironmentSetupRepositoryID,
+			ExitCode:     step.ExitCode,
+			TimedOut:     strings.Contains(strings.ToLower(step.Warning), "timed out"),
+			Output:       step.WarningDetail,
+		})
+	}
+	if len(failures) == 0 {
+		return prompt
+	}
+	canReadSetup := execution.McpProfile != nil && execution.McpProfile.HasCapability(mcpprofile.CapabilityEnvironmentSetup)
+	context := sysprompt.FormatEnvironmentFailureContext(failures, canReadSetup)
+	if prompt == "" {
+		return context
+	}
+	return context + "\n\n" + prompt
 }
 
 func (m *Manager) preflightRemoteContributionPushes(ctx context.Context, execution *AgentExecution) error {
@@ -680,6 +715,7 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 		env["GOCACHE"] = req.managedGoCachePath
 	}
 	stripCopilotAppGrantSelector(env)
+	setTaskArtifactsEnv(env, req.ExecutorType, req.WorkspacePath)
 
 	if err := spillLargeWakePayloadEnv(env, req.WorkspacePath, m.logger.Zap()); err != nil {
 		return nil, err

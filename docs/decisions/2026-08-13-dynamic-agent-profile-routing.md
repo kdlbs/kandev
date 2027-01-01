@@ -210,14 +210,28 @@ Those behaviors belong to a separate deferred Dynamic Agent Telemetry Routing
 feature and implementation package. An implementation of this decision must
 not implement that deferred package.
 
-### Legacy Office routing data is retained but inactive
+### Legacy Office routing data is migrated and retained
 
-Office has not been released as an enabled user workflow, so Kandev does not
-translate legacy Office workspace routing into dynamic profiles. Existing
-Office routing tables and rows remain intact across upgrade. New code stops
-displaying and mutating those settings, and users configure dynamic profiles
-when they want routing. A future cleanup requires a separate retention decision,
-but this migration does not drop or rewrite the legacy rows.
+On upgrade, Kandev reads `office_workspace_routing`, agent routing overrides,
+fallback order, role tiers, and provider tier mappings once per workspace and
+creates dynamic agent profiles with deterministic IDs. Workspace tier profiles
+cover the effective default, role, and per-agent routing; agent-specific
+overrides and provider orders become bound dynamic profiles. Unbound Office
+identities are bound to the migrated profile without changing Office role,
+instructions, skills, permissions, or history. Existing bindings, existing
+dynamic profiles, and user-edited profiles are never overwritten.
+
+A durable per-workspace migration marker makes repeated boots idempotent.
+Legacy tables and rows remain intact and unchanged; they are not served by
+request paths or shown in Office settings after migration. Configuration that a
+static execution profile cannot represent, such as wake-reason tier policy,
+unresolved tier mappings, or invalid legacy profiles, is recorded in the
+migration report, logged as a warning, and left for explicit user selection.
+The former Office routing page, endpoints, seeding, and route-override launch
+path are removed; Office identities select a concrete or dynamic execution
+profile through the shared execution resolver. Author-provider exclusion for
+reviewer and approver seats remains a workflow-step setting and is enforced by
+the shared resolver.
 
 The handoff removes the live Office `StartTaskWithRoute` and `RouteOverride`
 path, including legacy model, flag, and environment overlays. Dynamic routing

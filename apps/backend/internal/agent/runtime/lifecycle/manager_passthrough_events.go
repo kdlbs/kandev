@@ -57,10 +57,15 @@ func (m *Manager) handlePassthroughStatusForExecution(execution *AgentExecution,
 		WorkingDir: status.WorkingDir,
 		Status:     status.Status,
 		ExitCode:   status.ExitCode,
+		Reason:     status.Reason,
 		Timestamp:  status.Timestamp,
 	}
 
 	m.eventPublisher.PublishProcessStatus(execution, clientStatus)
+
+	if status.Reason == agentctltypes.ProcessStatusReasonOutOfMemory && execution.PassthroughProcessID != "" && status.ProcessID == execution.PassthroughProcessID {
+		m.notifyPassthroughOutOfMemory(execution, status.SessionID)
+	}
 
 	// Check if process exited and should be auto-restarted
 	// Only restart if this is the ACTUAL passthrough process, not user shell terminals
@@ -87,5 +92,22 @@ func (m *Manager) handlePassthroughStatusForExecution(execution *AgentExecution,
 				zap.String("exited_process_id", status.ProcessID),
 				zap.String("passthrough_process_id", execution.PassthroughProcessID))
 		}
+	}
+}
+
+// notifyPassthroughOutOfMemory tells the connected terminal why the agent stopped.
+// The exit still goes through the normal passthrough restart path.
+func (m *Manager) notifyPassthroughOutOfMemory(execution *AgentExecution, sessionID string) {
+	m.logger.Warn("passthrough agent process stopped for memory",
+		zap.String("session_id", sessionID))
+	runner := m.passthroughRunnerForExecution(execution)
+	if runner == nil || !runner.HasActiveWebSocketBySession(sessionID) {
+		return
+	}
+	banner := "\r\n\x1b[31m[Agent stopped: tasks ran out of memory.]\x1b[0m\r\n"
+	if err := runner.WriteToDirectOutputBySession(sessionID, []byte(banner)); err != nil {
+		m.logger.Debug("failed to write out-of-memory banner to terminal",
+			zap.String("session_id", sessionID),
+			zap.Error(err))
 	}
 }

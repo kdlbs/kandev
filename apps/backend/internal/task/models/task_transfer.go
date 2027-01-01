@@ -63,26 +63,47 @@ type TaskTransferSessionReceipt struct {
 	TurnID            string           `json:"turn_id,omitempty"`
 }
 
+type TaskTransferAgentSubscriptionPendingReceipt struct {
+	Event              string `json:"event"`
+	OccurrenceID       string `json:"occurrence_id"`
+	RecipientSessionID string `json:"recipient_session_id"`
+	EntryID            string `json:"entry_id"`
+}
+
+type TaskTransferAgentSubscriptionReceipt struct {
+	ID                  string                                        `json:"id"`
+	WorkspaceID         string                                        `json:"workspace_id"`
+	SubscriberTaskID    string                                        `json:"subscriber_task_id"`
+	SubscriberSessionID string                                        `json:"subscriber_session_id"`
+	TargetTaskID        string                                        `json:"target_task_id"`
+	TargetKind          AgentSubscriptionTargetKind                   `json:"target_kind"`
+	Status              AgentSubscriptionStatus                       `json:"status"`
+	EndReason           AgentSubscriptionEndReason                    `json:"end_reason"`
+	Revision            int64                                         `json:"revision"`
+	Pending             []TaskTransferAgentSubscriptionPendingReceipt `json:"pending,omitempty"`
+}
+
 // TaskTransferReceipt is the immutable idempotent result persisted with the
 // operation. It intentionally contains identifiers and counts, never message
 // bodies, secrets, or other transcript content.
 type TaskTransferReceipt struct {
-	OperationID            string                       `json:"operation_id"`
-	TaskID                 string                       `json:"task_id"`
-	SourceWorkspaceID      string                       `json:"source_workspace_id"`
-	SourceWorkflowID       string                       `json:"source_workflow_id"`
-	SourceStepID           string                       `json:"source_workflow_step_id"`
-	DestinationWorkspaceID string                       `json:"destination_workspace_id"`
-	DestinationWorkflowID  string                       `json:"destination_workflow_id"`
-	DestinationStepID      string                       `json:"destination_workflow_step_id"`
-	DestinationStepName    string                       `json:"destination_workflow_step_name"`
-	TaskGeneration         time.Time                    `json:"task_generation"`
-	StepTransitionID       int64                        `json:"step_transition_id"`
-	Sessions               []TaskTransferSessionReceipt `json:"sessions"`
-	PreservationCounts     map[string]int               `json:"preservation_counts"`
-	PreservationDigest     string                       `json:"preservation_digest"`
-	IdempotencyKey         string                       `json:"idempotency_key"`
-	PreservationPolicy     string                       `json:"preservation_policy"`
-	TransferredAt          time.Time                    `json:"transferred_at"`
-	IdempotentReplay       bool                         `json:"-"`
+	OperationID            string                                 `json:"operation_id"`
+	TaskID                 string                                 `json:"task_id"`
+	SourceWorkspaceID      string                                 `json:"source_workspace_id"`
+	SourceWorkflowID       string                                 `json:"source_workflow_id"`
+	SourceStepID           string                                 `json:"source_workflow_step_id"`
+	DestinationWorkspaceID string                                 `json:"destination_workspace_id"`
+	DestinationWorkflowID  string                                 `json:"destination_workflow_id"`
+	DestinationStepID      string                                 `json:"destination_workflow_step_id"`
+	DestinationStepName    string                                 `json:"destination_workflow_step_name"`
+	TaskGeneration         time.Time                              `json:"task_generation"`
+	StepTransitionID       int64                                  `json:"step_transition_id"`
+	Sessions               []TaskTransferSessionReceipt           `json:"sessions"`
+	AgentSubscriptions     []TaskTransferAgentSubscriptionReceipt `json:"agent_subscriptions,omitempty"`
+	PreservationCounts     map[string]int                         `json:"preservation_counts"`
+	PreservationDigest     string                                 `json:"preservation_digest"`
+	IdempotencyKey         string                                 `json:"idempotency_key"`
+	PreservationPolicy     string                                 `json:"preservation_policy"`
+	TransferredAt          time.Time                              `json:"transferred_at"`
+	IdempotentReplay       bool                                   `json:"-"`
 }

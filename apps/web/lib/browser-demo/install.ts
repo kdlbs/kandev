@@ -4,6 +4,7 @@ import type { BootPayload } from "@/src/boot-payload";
 import { resetKanbanPreviewState } from "@/lib/local-storage";
 import { linkToTask } from "@/lib/links";
 import type { DemoHttpResponse, DemoWorkerRequest, DemoWorkerResponse } from "./protocol";
+import { installDemoFileDownloads } from "./file-download";
 import { dismissDemoOnboarding, readDemoSnapshot, saveDemoSnapshot } from "./storage";
 
 type PendingRequest = {
@@ -159,6 +160,7 @@ export async function installBrowserDemo(): Promise<void> {
     }
   }
 
+  installDemoFileDownloads();
   window.WebSocket = DemoWebSocket as unknown as typeof WebSocket;
   const payload = applyBrowserDemoDefaults(
     (await call({

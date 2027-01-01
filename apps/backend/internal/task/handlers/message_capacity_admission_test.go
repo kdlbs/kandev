@@ -29,6 +29,24 @@ type capacityBlockedOrchestrator struct {
 	registeredSession string
 	registeredEntryID string
 	notifyCalls       int
+	arrivalResume     orchestrator.UserQueueResume
+	turnStarted       bool
+	finishedResume    orchestrator.UserQueueResume
+}
+
+func (o *capacityBlockedOrchestrator) CaptureUserQueueResume(
+	context.Context, string,
+) orchestrator.UserQueueResume {
+	if o.turnStarted {
+		return orchestrator.UserQueueResume{StopID: "newer-stop", WakeupHoldRevision: "newer-hold"}
+	}
+	return o.arrivalResume
+}
+
+func (o *capacityBlockedOrchestrator) FinishUserQueueAdmission(
+	_ context.Context, _ string, resume orchestrator.UserQueueResume,
+) {
+	o.finishedResume = resume
 }
 
 func (*capacityBlockedOrchestrator) ReserveMessageTurn(
@@ -53,9 +71,10 @@ func (o *capacityBlockedOrchestrator) NotifyQueuedUserPrompt(context.Context, st
 	o.notifyCalls++
 }
 
-func (*capacityBlockedOrchestrator) ProcessOnTurnStart(
+func (o *capacityBlockedOrchestrator) ProcessOnTurnStart(
 	context.Context, string, string,
 ) (orchestrator.ProcessOnTurnStartResult, error) {
+	o.turnStarted = true
 	return orchestrator.ProcessOnTurnStartResult{}, nil
 }
 
@@ -71,6 +90,7 @@ func (r *messageAddSwitchRepo) CreateMessageAndQueueOnce(
 }
 
 // @covers AC-AGENTS-SESSION-CEILING-003.9
+// @covers AC-UI-MESSAGE-QUEUE-AUTOMATION-CONTROLS-001.11
 // TestMessageCapacityAdmission_QueuesOrdinaryMessageAtFullCapacity verifies
 // the direct request acceptance boundary: the handler reserves or persists
 // before returning success, and no asynchronous prompt is dispatched.
@@ -99,6 +119,7 @@ func TestMessageCapacityAdmission_QueuesOrdinaryMessageAtFullCapacity(t *testing
 	}, nil, log, service.RepositoryDiscoveryConfig{})
 	orch := &capacityBlockedOrchestrator{
 		switchingTurnStartOrchestrator: &switchingTurnStartOrchestrator{repo: repo},
+		arrivalResume:                  orchestrator.UserQueueResume{StopID: "stop-1", WakeupHoldRevision: "hold-1"},
 	}
 	h := NewMessageHandlers(svc, orch, log)
 
@@ -121,6 +142,9 @@ func TestMessageCapacityAdmission_QueuesOrdinaryMessageAtFullCapacity(t *testing
 	require.Equal(t, true, repo.queuedMessage.Metadata["user_message_recorded"])
 	require.Equal(t, true, repo.queuedMessage.Metadata[orchestrator.MetaKeyTurnStartAlreadyProcessed])
 
+	require.Equal(t, "stop-1", repo.queuedMessage.ResumeStopID, "the Stop ID must be read on arrival")
+	require.Equal(t, orch.arrivalResume, orch.finishedResume)
+
 	orch.mu.Lock()
 	require.Equal(t, "t1", orch.registeredTaskID)
 	require.Equal(t, "s1", orch.registeredSession)
@@ -142,12 +166,6 @@ type steerCapacityOrchestrator struct {
 	registeredTaskID    string
 	registeredSessionID string
 	registeredEntryID   string
-}
-
-func (o *steerCapacityOrchestrator) SteerTask(
-	context.Context, string, string, string, string, bool, []v1.MessageAttachment,
-) (*orchestrator.PromptResult, error) {
-	return nil, orchestrator.ErrSteerNotEligible
 }
 
 func (o *steerCapacityOrchestrator) PromptTask(
@@ -181,7 +199,7 @@ func (o *steerCapacityOrchestrator) RegisterMessageCapacityWait(
 	o.registeredEntryID = entryID
 }
 
-func TestMessageCapacityAdmission_SteerFallbackQueuesInsteadOfFailing(t *testing.T) {
+func TestMessageCapacityAdmission_PromptRefusalQueuesInsteadOfFailing(t *testing.T) {
 	testDeferredPromptRetainsTranscript(t, orchestrator.ErrMessageTurnCapacityExceeded)
 }
 
@@ -219,7 +237,8 @@ func testDeferredPromptRetainsTranscript(t *testing.T, promptError error) {
 	}
 	h := NewMessageHandlers(svc, orch, log)
 
-	h.forwardMessageAsSteer(context.Background(), "t1", "s1", "steer fallback", "", false, nil, "message-1")
+	h.forwardMessageAsPrompt(context.Background(), "t1", "s1", "profile-1", "queued fallback", "", false, nil, nil, false, "",
+		canvasGuidanceProjection{deliverySubmissionID: "message-1", queueResume: orchestrator.UserQueueResume{}})
 
 	orch.mu.Lock()
 	defer orch.mu.Unlock()

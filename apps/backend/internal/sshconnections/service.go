@@ -10,6 +10,8 @@ import (
 )
 
 type Service struct {
+	probesMu               sync.Mutex
+	probes                 map[string]*probeGate
 	receiptsMu             sync.Mutex
 	receipts               map[string]receipt
 	enabled                bool

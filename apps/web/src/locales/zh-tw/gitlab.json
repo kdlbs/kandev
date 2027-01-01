@@ -330,7 +330,6 @@
   "mrAutomationAutoFixPromptResetFailed": "無法重置自動修復提示詞。",
   "mrPopoverOpenInGitlab": "在 GitLab 中開啟 !{{mriid}}",
   "mrPopoverUnlink": "取消關聯 !{{mriid}}",
-  "mrPopoverPassRate": "通過率",
   "mrPopoverNoPipeline": "尚未啟動流水線",
   "mrPopoverApproved": "已批准",
   "mrPopoverAwaitingReview": "等待審查",
@@ -386,5 +385,6 @@
   "presetAuthored": "我建立的",
   "presetCreated": "我建立的",
   "presetReviewRequested": "請求我審查",
-  "replacementTokenRequiredForHost": "請輸入新 GitLab 主機的個人存取權杖。"
+  "replacementTokenRequiredForHost": "請輸入新 GitLab 主機的個人存取權杖。",
+  "mrActions": "合併要求動作"
 }

@@ -69,9 +69,10 @@ jobs:
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
       impact: ${{ steps.impact.outputs.impact }}
+      mobile: ${{ steps.mobile.outputs.mobile }}
       run: ${{ steps.test-only.outputs.run || steps.detect.outputs.run }}
       reason: ${{ steps.test-only.outputs.reason }}
-      full: ${{ inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' }}
+      full: ${{ inputs.full_suite || github.event_name != 'pull_request' }}
 
     steps:
       - name: Checkout code
@@ -91,6 +92,12 @@ jobs:
         env:
           KANDEV_CI_FORCE_FULL: ${{ vars.KANDEV_CI_FORCE_FULL }}
         run: python3 .github/scripts/ci-impact.py
+
+      - name: Select mobile coverage
+        id: mobile
+        env:
+          KANDEV_CI_FORCE_FULL: ${{ vars.KANDEV_CI_FORCE_FULL }}
+        run: python3 .github/scripts/ci-mobile-selection.py
 
       - name: Plan runner allocation
         id: plan
@@ -503,6 +510,7 @@ jobs:
         id: e2e_catalog
         env:
           KANDEV_CI_IMPACT: ${{ steps.consumers.outputs.impact }}
+          KANDEV_E2E_MOBILE: ${{ needs.changes.outputs.mobile }}
         working-directory: apps/web
         run: |
           set -euo pipefail
@@ -1481,9 +1489,9 @@ jobs:
         run: pnpm --filter @kandev/desktop e2e
 
   e2e-report:
-    name: ${{ inputs.full_suite && 'E2E suite verdict' || (vars.KANDEV_REVIEW_FIRST_CI == 'true' && github.event_name == 'pull_request' && 'E2E quick checks' || 'E2E Tests Passed') }}
+    name: ${{ inputs.full_suite && 'E2E suite verdict' || (github.event_name == 'pull_request' && 'E2E quick checks' || 'E2E Tests Passed') }}
     needs: [changes, helper_compile, build, playwright_image, e2e, e2e-containers, e2e-kubernetes-compatibility, desktop-e2e]
-    if: always()
+    if: ${{ !cancelled() }}
     outputs:
       verdict: ${{ steps.suite-verdict.outputs.verdict }}
     # Report aggregation queries GitHub history and downloads artifacts with the

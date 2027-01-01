@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import { expect } from "@playwright/test";
 import { test } from "../../fixtures/test-base";
 import { KanbanPage } from "../../pages/kanban-page";
@@ -13,6 +14,7 @@ import {
   routeRestartContinuationGuidance,
   suppressSessionFocusLaunches,
 } from "./session-tab-restart-helpers";
+import { checkRecoveryNoticeAction, recoveryNoticeAction } from "../../helpers/recovery-notice";
 
 test.use({ trace: "retain-on-failure" });
 
@@ -177,9 +179,13 @@ test("shows typed continuation guidance after Restart closes its menu", async ({
   await expect(menu).not.toBeVisible();
 
   const card = testPage.getByTestId("session-recovery-card");
-  const continuation = card.getByTestId("recovery-continue-from-history-button");
+  const continuation = await recoveryNoticeAction(
+    testPage,
+    card,
+    "recovery-continue-from-history-button",
+  );
   await expect(continuation).toBeVisible();
-  await expect(card.getByText("Saved history starts a new native conversation.")).toBeVisible();
+  await expect(continuation).toContainText("Saved history starts a new native conversation.");
   expect(routed?.requests.filter((request) => request.action === "session.recover")).toEqual([]);
 
   const retry = fixture.wire
@@ -189,11 +195,19 @@ test("shows typed continuation guidance after Restart closes its menu", async ({
     .catch((error: unknown) => error);
   await continuation.click();
   expect(await retry).toBeInstanceOf(Error);
-  await expect(continuation).toBeVisible();
-  await expect(continuation).toBeEnabled();
+  await checkRecoveryNoticeAction(
+    testPage,
+    card,
+    "recovery-continue-from-history-button",
+    async (action) => {
+      await expect(action).toBeVisible();
+      await expect(action).toBeEnabled();
+    },
+  );
   const failure = card.getByTestId("session-recovery-error");
   await expect(failure).toBeVisible();
-  await expect(failure).toHaveText("Failed to resume session");
+  await expect(failure).toHaveText("Open Technical details to see why.");
+  await expect(card.getByRole("heading", { name: "Couldn't resume the session" })).toBeVisible();
   expect(routed?.requests.filter((request) => request.action === "session.recover")).toHaveLength(
     1,
   );
@@ -290,7 +304,7 @@ test("offers keyboard restart from the preview tab and preserves phone boundary 
     for (const width of [700, 767, 768]) {
       await testPage.setViewportSize({ width, height: 900 });
       if (width < 768) {
-        await testPage.getByTestId("mobile-sessions-pill").click();
+        await openPhoneTaskContext(testPage, "click");
         const row = testPage.getByTestId(`mobile-session-row-${fixture.sessionId}`);
         await row.getByRole("button", { name: "Session actions" }).click();
         const action = testPage.getByRole("menuitem", { name: "Restart session", exact: true });
@@ -299,9 +313,7 @@ test("offers keyboard restart from the preview tab and preserves phone boundary 
         await testPage.keyboard.press("Escape");
         await expect(testPage.getByRole("menu")).not.toBeVisible();
         await row.click();
-        await expect(
-          testPage.getByRole("dialog", { name: "Sessions", exact: true }),
-        ).not.toBeVisible();
+        await expect(testPage.getByTestId("mobile-task-context-drawer")).not.toBeVisible();
       } else {
         await expect(fixture.session.sessionTabBySessionId(fixture.sessionId)).toBeVisible();
       }

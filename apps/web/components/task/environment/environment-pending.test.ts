@@ -18,6 +18,7 @@ const ready = (overrides: Partial<PendingState> = {}): PendingState => ({
   status: "ready",
   environment: true,
   recorded: true,
+  untracked: false,
   keys,
   identity: "environment-1:execution-1",
   lastKnownPending: false,
@@ -40,15 +41,27 @@ describe("verified pending keys", () => {
 
 // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.3
 describe("pending panel status", () => {
-  it("distinguishes checking, verified current, pending changes, no environment and unknown", () => {
+  it("distinguishes checking, verified current, pending changes, no environment, untracked and unknown", () => {
     expect(pendingPanelStatus(ready({ status: "loading" }))).toBe("checking");
     expect(pendingPanelStatus(ready({ keys: [] }))).toBe("current");
     expect(pendingPanelStatus(ready())).toBe("pending");
     expect(pendingPanelStatus(ready({ environment: false, recorded: false, keys: [] }))).toBe(
       "no_environment",
     );
-    expect(pendingPanelStatus(ready({ recorded: false, keys: [] }))).toBe("unknown");
     expect(pendingPanelStatus(ready({ status: "unavailable" }))).toBe("unknown");
+  });
+
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.5
+  it("reports a session without a usable baseline as untracked, not unknown", () => {
+    expect(pendingPanelStatus(ready({ recorded: false, untracked: true, keys: [] }))).toBe(
+      "untracked",
+    );
+    expect(pendingPanelStatus(ready({ status: "unavailable", recorded: false }))).toBe("unknown");
+  });
+
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.3
+  it("keeps a comparison that can change on retry unknown", () => {
+    expect(pendingPanelStatus(ready({ recorded: false, keys: [] }))).toBe("unknown");
   });
 });
 
@@ -67,11 +80,21 @@ describe("generic chat freshness notice", () => {
     ).toBe("unverified");
   });
 
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.6
   it("uses the save signal only until the query verifies current or no environment", () => {
-    expect(chatFreshnessNoticeMode(ready({ status: "unavailable" }), true)).toBe("unverified");
+    expect(chatFreshnessNoticeMode(ready({ status: "unavailable" }), true)).toBe("saved");
+    expect(chatFreshnessNoticeMode(ready({ recorded: false, keys: [] }), true)).toBe("saved");
+    expect(chatFreshnessNoticeMode(ready({ status: "loading" }), true)).toBe("saved");
     expect(chatFreshnessNoticeMode(ready({ keys: [] }), true)).toBe("none");
     expect(
       chatFreshnessNoticeMode(ready({ environment: false, recorded: false, keys: [] }), true),
     ).toBe("none");
+  });
+
+  it("keeps a previously verified warning unverified, not saved, after a save", () => {
+    expect(
+      chatFreshnessNoticeMode(ready({ status: "unavailable", lastKnownPending: true }), true),
+    ).toBe("unverified");
+    expect(chatFreshnessNoticeMode(ready(), true)).toBe("pending");
   });
 });

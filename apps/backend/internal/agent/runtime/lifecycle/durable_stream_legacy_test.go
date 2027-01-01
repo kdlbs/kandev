@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jmoiron/sqlx"
@@ -90,5 +91,32 @@ func TestDurableStreamRejectsMissingIdentity(t *testing.T) {
 	}
 	if callbackCalled {
 		t.Fatal("durable callback ran for an event without stream identity")
+	}
+}
+
+func TestDurableAgentEventIdentityNamesEventTypeWithoutContent(t *testing.T) {
+	execution := &AgentExecution{
+		SessionID:    "durable-session",
+		DeliveryMode: DurableDeliveryV1,
+	}
+	event := agentctl.AgentEvent{
+		Type:  streams.EventTypeError,
+		Error: "secret error content",
+		Text:  "secret text content",
+	}
+	durable, err := durableAgentEventIdentity(execution, event)
+	if durable {
+		t.Fatal("event without durable identity was accepted")
+	}
+	if !errors.Is(err, ErrUncertainPromptDelivery) {
+		t.Fatalf("missing identity error = %v, want ErrUncertainPromptDelivery", err)
+	}
+	if !strings.Contains(err.Error(), streams.EventTypeError) {
+		t.Fatalf("missing identity error = %q, want event type %q", err, streams.EventTypeError)
+	}
+	for _, content := range []string{event.Error, event.Text} {
+		if strings.Contains(err.Error(), content) {
+			t.Fatalf("missing identity error = %q, must not contain event content %q", err, content)
+		}
 	}
 }

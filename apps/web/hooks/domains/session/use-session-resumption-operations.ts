@@ -2,6 +2,7 @@ import {
   launchSession,
   type LaunchActivationSource,
   type LaunchSessionRequest,
+  type LaunchSessionResponse,
 } from "@/lib/services/session-launch-service";
 import {
   buildResumeRequest,
@@ -80,7 +81,9 @@ export type ResumeStateSetter = {
     started_at: string;
     updated_at: string;
     queue_incarnation_id?: string;
+    agent_execution_id?: string;
     resume_projection_id?: string;
+    metadata?: Record<string, unknown>;
     session_recovery_blocks?: SessionRecoveryBlockProjection[];
   }) => void;
   /** Updates the captured session row even when the active view has changed. */
@@ -190,15 +193,7 @@ export function markSessionStarting(
   };
 }
 
-type ResumeResponse = {
-  success: boolean;
-  state?: string;
-  worktree_path?: string;
-  worktree_branch?: string;
-  error?: string;
-  activation_disposition?: "queued" | "suppressed";
-  activation_reason?: string;
-};
+type ResumeResponse = Omit<LaunchSessionResponse, "task_id" | "state"> & { state?: string };
 
 type LaunchAttempt =
   | { ok: true; waiting?: boolean }
@@ -237,6 +232,7 @@ function applyResumeResponse(
         state: resp.state as TaskSessionState,
         started_at: session?.started_at ?? "",
         updated_at: session?.updated_at ?? "",
+        ...(resp.agent_execution_id ? { agent_execution_id: resp.agent_execution_id } : {}),
       });
     }
     if (resp.worktree_path) setters.setWorktreePath(resp.worktree_path);
@@ -299,6 +295,7 @@ function applyLaunchSuccess(
   workspaceAttempt: WorkspaceRestorationAttempt | null,
   context: ResumeLaunchContext,
 ): LaunchAttempt {
+  if (response.activation_disposition === "restoring") return { ok: true, waiting: true };
   if (
     response.activation_disposition === "queued" ||
     response.activation_disposition === "suppressed"
@@ -596,20 +593,23 @@ export async function resumeWithSilentFallback(
     canContinue?: () => boolean;
     activationSource?: LaunchActivationSource;
     allowWorkspaceFallback?: boolean;
+    startupOpenIntent?: string;
   } = {},
 ): Promise<boolean> {
   const canContinue = options.canContinue ?? (() => true);
   if (!canContinue()) return false;
-  const priorSessionState =
-    setters.getLiveSession?.(sessionId)?.state ?? session?.state ?? undefined;
+  const priorSessionState = setters.getLiveSession?.(sessionId)?.state ?? session?.state;
   const startingProjection = markSessionStarting(taskId, sessionId, session, setters);
   setters.setResumptionState("resuming");
   setters.setRecoveryFailure?.(null);
   const context = { taskId, sessionId, session, setters, canContinue };
   const resumeAttempt = await tryLaunch(
-    buildResumeRequest(taskId, sessionId, {
-      activationSource: options.activationSource ?? "session_open",
-    }).request,
+    {
+      ...buildResumeRequest(taskId, sessionId, {
+        activationSource: options.activationSource ?? "session_open",
+      }).request,
+      ...(options.startupOpenIntent ? { startup_open_intent: options.startupOpenIntent } : {}),
+    },
     context,
   );
   return finishSilentResume(

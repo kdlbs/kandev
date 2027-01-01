@@ -1,27 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-} from "@kandev/ui/drawer";
 import { Input } from "@kandev/ui/input";
 import { Spinner } from "@kandev/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
-import { IconInfoCircle, IconRefresh, IconX } from "@tabler/icons-react";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { IconInfoCircle, IconRefresh } from "@tabler/icons-react";
 import type { DatabaseStatsQueryResult } from "@/hooks/domains/system/use-database-stats";
 import type { useDatabaseSizeWarning } from "@/hooks/domains/system/use-database-size-warning";
 import type { DatabaseCleanupStatus, CleanupSourceStatus } from "@/lib/types/database-cleanup";
@@ -33,6 +18,8 @@ import {
   settingsActionClassName,
   settingsControlClassName,
 } from "@/components/settings/settings-control";
+import { CleanupDialogShell } from "./cleanup-dialog-shell";
+import { CleanupStorageExtras } from "./cleanup-storage-summary";
 
 export type SizeWarning = ReturnType<typeof useDatabaseSizeWarning>;
 const NEVER_KEY = "system:databaseNever";
@@ -43,7 +30,7 @@ function formatTimestamp(iso: string | null | undefined, fallback: string): stri
   if (!iso) return fallback;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return formatDateTime(date);
+  return formatDateTime(date, { dateStyle: "short", timeStyle: "short" });
 }
 
 function StatRow({
@@ -425,6 +412,7 @@ function DatabaseDetailsBody({
           {stats.error}
         </p>
       )}
+      <CleanupStorageExtras status={status} stats={stats} />
       <DatabaseFacts database={database} stats={stats} />
       <SourcesSection status={status} stats={stats} onRefreshStorage={onRefreshStorage} />
       {database && (
@@ -453,79 +441,34 @@ export function DatabaseDetailsDialog({
   onRefreshStorage: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const content = (
-    <DatabaseDetailsBody
-      status={status}
-      stats={stats}
-      warning={warning}
-      onRefreshStorage={onRefreshStorage}
-    />
-  );
-  if (isMobile) {
-    return (
-      <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent
-          data-testid="database-cleanup-details-drawer"
-          className="h-[min(90dvh,720px)] max-h-[calc(100dvh-16px-env(safe-area-inset-bottom,0px))] min-w-0 overflow-hidden p-0"
-        >
-          <DrawerHeader className="flex shrink-0 flex-row items-start justify-between gap-2 border-b px-4 py-3 text-left">
-            <div className="min-w-0">
-              <DrawerTitle>{t("system:databaseCleanup.detailsTitle")}</DrawerTitle>
-              <DrawerDescription>
-                {t("system:databaseCleanup.detailsDescription")}
-              </DrawerDescription>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="cursor-pointer"
-              onClick={() => onOpenChange(false)}
-              aria-label={t("common:close")}
-              data-testid="database-cleanup-details-close"
-            >
-              <IconX className="h-4 w-4" />
-            </Button>
-          </DrawerHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
-            {content}
-          </div>
-        </DrawerContent>
-      </Drawer>
-    );
-  }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        data-testid="database-cleanup-details-dialog"
-        showCloseButton={false}
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          closeRef.current?.focus();
-        }}
-        className="flex max-h-[88dvh] w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] min-w-0 flex-col overflow-hidden p-0 sm:max-w-2xl"
-      >
-        <DialogHeader className="flex shrink-0 flex-row items-start justify-between gap-2 border-b px-4 py-3 text-left">
-          <div className="min-w-0">
-            <DialogTitle>{t("system:databaseCleanup.detailsTitle")}</DialogTitle>
-            <DialogDescription>{t("system:databaseCleanup.detailsDescription")}</DialogDescription>
-          </div>
+    <CleanupDialogShell
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("system:databaseCleanup.detailsTitle")}
+      description={t("system:databaseCleanup.detailsDescription")}
+      testIdBase="database-cleanup-details"
+      desktopClassName="sm:max-w-2xl"
+      footer={
+        <div className="flex justify-end">
           <Button
-            ref={closeRef}
-            variant="ghost"
-            size="icon"
-            className="cursor-pointer"
+            variant="outline"
+            className={ACTION_CLASS}
             onClick={() => onOpenChange(false)}
-            aria-label={t("common:close")}
             data-testid="database-cleanup-details-close"
           >
-            <IconX className="h-4 w-4" />
+            {t("common:close")}
           </Button>
-        </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">{content}</div>
-      </DialogContent>
-    </Dialog>
+        </div>
+      }
+    >
+      <DatabaseDetailsBody
+        status={status}
+        stats={stats}
+        warning={warning}
+        onRefreshStorage={onRefreshStorage}
+      />
+    </CleanupDialogShell>
   );
 }
 

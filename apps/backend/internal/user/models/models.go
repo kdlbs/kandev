@@ -6,6 +6,9 @@ import (
 )
 
 const (
+	MarkdownPreviewWidthCompact                = "compact"
+	MarkdownPreviewWidthWide                   = "wide"
+	MarkdownPreviewWidthFull                   = "full"
 	MCPTaskAgentProfileDefaultCurrentTask      = "current_task"
 	MCPTaskAgentProfileDefaultWorkspaceDefault = "workspace_default"
 	LspStatusLocationToolbar                   = "toolbar"
@@ -20,6 +23,16 @@ func NormalizeMCPTaskAgentProfileDefault(value string) string {
 		return value
 	}
 	return MCPTaskAgentProfileDefaultCurrentTask
+}
+
+// NormalizeMarkdownPreviewWidth preserves the original reading width for older or unknown settings.
+func NormalizeMarkdownPreviewWidth(value string) string {
+	switch value {
+	case MarkdownPreviewWidthWide, MarkdownPreviewWidthFull:
+		return value
+	default:
+		return MarkdownPreviewWidthCompact
+	}
 }
 
 // NormalizeLspStatusLocation returns the canonical LSP status location:
@@ -147,6 +160,7 @@ type UserSettings struct {
 	KanbanViewMode                    string                            `json:"kanban_view_mode"`
 	StartupPage                       string                            `json:"startup_page"`
 	WorkflowFilterID                  string                            `json:"workflow_filter_id"`
+	WorkflowFilterIDs                 []string                          `json:"workflow_filter_ids"`
 	RepositoryIDs                     []string                          `json:"repository_ids"`
 	TasksListSort                     string                            `json:"tasks_list_sort"`
 	TasksListGroup                    string                            `json:"tasks_list_group"`
@@ -158,11 +172,14 @@ type UserSettings struct {
 	EscapeCancelsAgent                bool                              `json:"escape_cancels_agent"`
 	ChatSubmitKey                     string                            `json:"chat_submit_key"` // "enter" | "cmd_enter"
 	ReviewAutoMarkOnScroll            bool                              `json:"review_auto_mark_on_scroll"`
+	ChangesPanelShowIgnored           bool                              `json:"changes_panel_show_ignored"`
+	FilesPanelShowIgnored             bool                              `json:"files_panel_show_ignored"`
 	ConfirmTaskArchive                bool                              `json:"confirm_task_archive"`
 	PreventAutoStartAgentOnOpen       bool                              `json:"prevent_auto_start_agent_on_open"`
 	UnreadDivider                     bool                              `json:"unread_divider"`
 	UnreadTaskDot                     bool                              `json:"unread_task_dot"`
 	UnreadTaskDotHideDelaySeconds     int                               `json:"unread_task_dot_hide_delay_seconds"`
+	ShowMediumPriorityIcon            bool                              `json:"show_medium_priority_icon"`
 	AgentGeneratedTaskTitles          bool                              `json:"agent_generated_task_titles"`
 	PromptSuggestions                 bool                              `json:"prompt_suggestions"`
 	AutoFocusNewTasks                 bool                              `json:"auto_focus_new_tasks"`
@@ -180,6 +197,7 @@ type UserSettings struct {
 	LspAutoInstallLanguages           []string                          `json:"lsp_auto_install_languages"`
 	LspServerConfigs                  map[string]map[string]interface{} `json:"lsp_server_configs"`
 	MarkdownPreviewByDefault          bool                              `json:"markdown_preview_by_default"`
+	MarkdownPreviewWidth              string                            `json:"markdown_preview_width"`
 	LspStatusLocation                 string                            `json:"lsp_status_location"`
 	SavedLayouts                      []SavedLayout                     `json:"saved_layouts"`
 	SidebarViewsByWorkspace           map[string]SidebarWorkspaceState  `json:"sidebar_views_by_workspace"`
@@ -235,8 +253,88 @@ type UserSettings struct {
 
 type SystemMetricsDisplaySettings struct {
 	ShowInTopbar bool `json:"show_in_topbar"`
-	Simplified   bool `json:"simplified"`
+	// Simplified is the legacy display flag retained for stored preferences.
+	Simplified bool `json:"simplified"`
+	// SessionVisibility controls the composer's session meters. Empty means
+	// SessionVisibilityActive.
+	SessionVisibility string `json:"session_visibility,omitempty"`
+	// Labels is nil until the user changes them. An empty label shows only
+	// the ring.
+	Labels *SystemMetricsLabels `json:"labels,omitempty"`
+	// Indicator is labels, icons or none. Empty resolves from Simplified.
+	Indicator string `json:"indicator,omitempty"`
+	// Rings is nil until explicitly saved. Nil resolves from Simplified.
+	Rings *bool `json:"rings,omitempty"`
+	// Values is nil until explicitly saved. Nil means on.
+	Values *bool `json:"values,omitempty"`
+	// SessionDetailsTrigger is click or hover. Empty means click.
+	SessionDetailsTrigger string `json:"session_details_trigger,omitempty"`
+	// CollectAllSessions is nil until explicitly saved. Nil means on.
+	CollectAllSessions *bool `json:"collect_all_sessions,omitempty"`
 }
+
+// WantsAllSessionCollection defaults on when the preference is absent.
+func (s SystemMetricsDisplaySettings) WantsAllSessionCollection() bool {
+	return s.CollectAllSessions == nil || *s.CollectAllSessions
+}
+
+func (s SystemMetricsDisplaySettings) EffectiveIndicator() string {
+	if s.Indicator != "" {
+		return s.Indicator
+	}
+	if s.Simplified {
+		return SystemMetricsIndicatorIcons
+	}
+	return SystemMetricsIndicatorLabels
+}
+
+func (s SystemMetricsDisplaySettings) EffectiveRings() bool {
+	if s.Rings != nil {
+		return *s.Rings
+	}
+	return !s.Simplified
+}
+
+func (s SystemMetricsDisplaySettings) EffectiveValues() bool {
+	if s.Values != nil {
+		return *s.Values
+	}
+	return true
+}
+
+func (s SystemMetricsDisplaySettings) EffectiveSessionDetailsTrigger() string {
+	if s.SessionDetailsTrigger == SessionDetailsTriggerHover {
+		return SessionDetailsTriggerHover
+	}
+	return SessionDetailsTriggerClick
+}
+
+// SystemMetricsLabels are the short texts next to the compact meters.
+type SystemMetricsLabels struct {
+	CPU    string `json:"cpu"`
+	Memory string `json:"memory"`
+	Disk   string `json:"disk"`
+}
+
+// SystemMetricsLabelMaxLength is counted in characters.
+const SystemMetricsLabelMaxLength = 6
+
+const (
+	SessionVisibilityActive = "active"
+	SessionVisibilityAlways = "always"
+	SessionVisibilityOff    = "off"
+)
+
+const (
+	SystemMetricsIndicatorLabels = "labels"
+	SystemMetricsIndicatorIcons  = "icons"
+	SystemMetricsIndicatorNone   = "none"
+)
+
+const (
+	SessionDetailsTriggerClick = "click"
+	SessionDetailsTriggerHover = "hover"
+)
 
 type AppStatusBarOrder struct {
 	LeftItemIDs  []string `json:"left_item_ids"`

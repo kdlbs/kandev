@@ -18,6 +18,7 @@ export function AppNavSurface({
   onOpenChange,
   onCloseAutoFocus,
   trigger,
+  mobileHeader,
   children,
 }: {
   isMobile: boolean;
@@ -25,6 +26,7 @@ export function AppNavSurface({
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus: (event: Event) => void;
   trigger: ReactNode;
+  mobileHeader?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -45,19 +47,21 @@ export function AppNavSurface({
           className="h-[calc(100dvh-16px-env(safe-area-inset-bottom,0px))] !max-h-[calc(100dvh-16px-env(safe-area-inset-bottom,0px))] outline-none"
         >
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-background shadow-2xl shadow-black/20">
-            <DrawerHeader className="shrink-0 !flex-row items-center justify-between border-b border-border/70 px-4 py-1 text-left">
-              <DrawerTitle>{t("common:menu")}</DrawerTitle>
-              <DrawerClose asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-11 cursor-pointer"
-                  aria-label={t("common:close")}
-                >
-                  <IconX className="size-4" />
-                </Button>
-              </DrawerClose>
-            </DrawerHeader>
+            {mobileHeader ?? (
+              <DrawerHeader className="shrink-0 !flex-row items-center justify-between border-b border-border/70 px-4 py-1 text-left">
+                <DrawerTitle>{t("common:menu")}</DrawerTitle>
+                <DrawerClose asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-11 cursor-pointer"
+                    aria-label={t("common:close")}
+                  >
+                    <IconX className="size-4" />
+                  </Button>
+                </DrawerClose>
+              </DrawerHeader>
+            )}
             {children}
           </div>
         </DrawerContent>

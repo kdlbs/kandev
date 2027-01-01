@@ -7,6 +7,7 @@ import {
   selectedShardCount,
   storageSelection,
   discoverTestCatalog,
+  platformCases,
   validateShardManifest,
   type CatalogUnit,
 } from "./plan-shards";
@@ -64,10 +65,14 @@ describe("duration-aware shard planning", () => {
         "export default defineConfig({",
         '  testDir: "./tests",',
         "  projects: [",
-        '    { name: "chromium", testIgnore: [/mobile-.*\\.spec\\.ts$/, /tests\\/(docker|ssh)\\//] },',
-        '    { name: "mobile-chrome", testMatch: /mobile-.*\\.spec\\.ts$/ },',
+        '    { name: "chromium", testIgnore: [/mobile-.*\\.spec\\.ts$/, /tests\\/(docker|ssh)\\//, /settings\\/agent-setup-readiness\\.spec\\.ts$/] },',
+        '    { name: "mobile-chrome", testMatch: /mobile-.*\\.spec\\.ts$/, testIgnore: /settings\\/mobile-agent-setup-readiness\\.spec\\.ts$/ },',
         '    { name: "first-profile-capability", testMatch: /first-profile-capability/ },',
         '    { name: "mobile-first-profile-capability", testMatch: /mobile-first-profile-capability/ },',
+        '    { name: "agent-setup-readiness", testMatch: /settings\\/agent-setup-readiness\\.spec\\.ts$/ },',
+        '    { name: "mobile-agent-setup-readiness", testMatch: /settings\\/mobile-agent-setup-readiness\\.spec\\.ts$/ },',
+        '    { name: "dynamic-routing", testIgnore: /.*/ },',
+        '    { name: "dynamic-routing-mobile", testIgnore: /.*/ },',
         '    { name: "containers", testMatch: /tests\\/(docker|ssh)\\/.*\\.spec\\.ts$/ },',
         "  ],",
         "});",
@@ -102,12 +107,34 @@ describe("duration-aware shard planning", () => {
       path.join(testDir, "mobile-example.spec.ts"),
       'import { sharedCases } from "./shared-cases"; sharedCases();',
     );
+    const setupTestDir = path.join(webRoot, "e2e", "tests", "settings");
+    fs.mkdirSync(setupTestDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(setupTestDir, "agent-setup-readiness.spec.ts"),
+      'import { test } from "@playwright/test"; test("desktop setup", async () => {});',
+    );
+    fs.writeFileSync(
+      path.join(setupTestDir, "mobile-agent-setup-readiness.spec.ts"),
+      'import { test } from "@playwright/test"; test("phone setup", async () => {});',
+    );
 
     expect(discoverTestCatalog(webRoot, "normal")).toEqual([
+      expect.objectContaining({
+        project: "agent-setup-readiness",
+        file: "tests/settings/agent-setup-readiness.spec.ts",
+        testCount: 1,
+        fileHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      }),
       expect.objectContaining({
         project: "chromium",
         file: "tests/chat/example.spec.ts",
         testCount: 5,
+        fileHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      }),
+      expect.objectContaining({
+        project: "mobile-agent-setup-readiness",
+        file: "tests/settings/mobile-agent-setup-readiness.spec.ts",
+        testCount: 1,
         fileHash: expect.stringMatching(/^[a-f0-9]{64}$/),
       }),
       expect.objectContaining({
@@ -431,4 +458,34 @@ it("retains storage consumers across projects", () => {
     storageSelection([...cases, { project: "chromium", file: "tests/unrelated.spec.ts" }], smoke),
   ).toEqual(cases);
   expect(() => storageSelection(cases.slice(2), smoke)).toThrow();
+});
+
+describe("platformCases", () => {
+  const entry = (project: string, file: string) => ({ project, file });
+  const cases = [
+    entry("chromium", "tests/chat/a.spec.ts"),
+    entry("mobile-chrome", "tests/chat/mobile-a.spec.ts"),
+    entry("chromium", "tests/layout/usage.spec.ts"),
+    entry("mobile-chrome", "tests/layout/usage.spec.ts"),
+    entry("dynamic-routing", "tests/b.spec.ts"),
+    entry("dynamic-routing-mobile", "tests/mobile-b.spec.ts"),
+    entry("mobile-chrome", "tests/auth/mobile-secrets.spec.ts"),
+    entry("containers", "tests/docker/c.spec.ts"),
+  ];
+
+  it("keeps every case unless mobile is explicitly skipped", () => {
+    for (const value of [undefined, "", "run", "false"]) {
+      expect(platformCases(cases, value)).toEqual(cases);
+    }
+  });
+
+  it("drops only mobile cases whose desktop twin is scheduled", () => {
+    expect(platformCases(cases, "skip").map(({ project, file }) => `${project} ${file}`)).toEqual([
+      "chromium tests/chat/a.spec.ts",
+      "chromium tests/layout/usage.spec.ts",
+      "dynamic-routing tests/b.spec.ts",
+      "mobile-chrome tests/auth/mobile-secrets.spec.ts",
+      "containers tests/docker/c.spec.ts",
+    ]);
+  });
 });

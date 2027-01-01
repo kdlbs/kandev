@@ -682,7 +682,6 @@ func (s *Service) completeClaimedTaskRun(ctx context.Context, run *runsmodels.Ru
 		"task_id":    data.TaskID,
 		"session_id": data.SessionID,
 	})
-	s.markRoutingSuccess(ctx, run)
 	s.recordRunOutputSummary(ctx, run, data)
 	s.warnIfReviewDecisionMissing(ctx, run)
 	s.releaseTaskCheckoutForRun(ctx, run)
@@ -731,23 +730,6 @@ func (s *Service) warnIfReviewDecisionMissing(ctx context.Context, run *runsmode
 		"stage_type": stageType,
 		"step_id":    stepID,
 	})
-}
-
-// markRoutingSuccess delegates to the routing dispatcher (when wired)
-// so the resolved provider's health scopes flip back to healthy.
-func (s *Service) markRoutingSuccess(ctx context.Context, run *runsmodels.Run) {
-	rd := s.routingDispatcher
-	if rd == nil || run == nil {
-		return
-	}
-	if run.ResolvedProviderID == nil || *run.ResolvedProviderID == "" {
-		return
-	}
-	agent, err := s.GetAgentFromConfig(ctx, run.AgentProfileID)
-	if err != nil {
-		return
-	}
-	rd.MarkRunSuccessHealth(ctx, run, agent)
 }
 
 // runEventFieldAgentID is the run-event payload key for an agent id.
@@ -1033,9 +1015,6 @@ func (s *Service) handleAgentFailed(ctx context.Context, event *bus.Event) error
 	// Clear before routing can make the run claimable again. This prevents
 	// cleanup from this attempt from matching a relaunch that reuses its run ID.
 	s.clearAgentWorking(ctx, run.AgentProfileID, run.ID)
-	if s.tryPostStartFallback(ctx, run, data.ErrorMessage, data.ProviderError) {
-		return nil
-	}
 	if s.deferAgentFailureUntilSessionVerdict(ctx, run, *data, event.Timestamp) {
 		return nil
 	}
@@ -1095,7 +1074,11 @@ func (s *Service) handleTasklessAgentFailed(
 	if err := s.finishRunSession(ctx, data, models.RunSessionStateFailed, data.ErrorMessage); err != nil {
 		return err
 	}
-	if s.tryPostStartFallback(ctx, run, data.ErrorMessage, data.ProviderError) {
+	routed, err := s.routeTasklessAgentFailure(ctx, run, data)
+	if err != nil {
+		return err
+	}
+	if routed {
 		return nil
 	}
 	wrote, err := s.HandleAgentFailure(
@@ -1123,6 +1106,44 @@ func (s *Service) handleTasklessAgentFailed(
 		s.publishRunProcessedForWorkspace(ctx, run.ID, RunStatusFailed, run, data.WorkspaceID)
 	}
 	return nil
+}
+
+func (s *Service) routeTasklessAgentFailure(
+	ctx context.Context, run *runsmodels.Run, data *AgentLifecycleData,
+) (bool, error) {
+	if data.RunSessionID == "" {
+		return false, nil
+	}
+	router, ok := s.runSessionLauncher.(RunSessionFailureRouter)
+	if !ok {
+		return false, nil
+	}
+	session, err := s.repo.GetRunSession(ctx, data.RunSessionID)
+	if err != nil || session == nil {
+		return false, err
+	}
+	handled, err := router.RouteRunSessionFailure(
+		ctx, run, session, data.ErrorMessage, data.AgentID, data.ProviderError,
+	)
+	if err != nil {
+		s.logger.Warn("taskless Office failure routing failed; using normal failure handling",
+			zap.String("run_id", run.ID), zap.String("run_session_id", data.RunSessionID), zap.Error(err))
+		return false, nil
+	}
+	if !handled {
+		return false, nil
+	}
+	requeued, err := s.repo.RequeueClaimedRunForNextCandidate(ctx, run.ID)
+	if err != nil {
+		return false, err
+	}
+	if requeued {
+		s.AppendRunEvent(ctx, run.ID, "route.fallback", "info", map[string]interface{}{
+			"run_session_id":           data.RunSessionID,
+			"failed_execution_profile": session.ExecutionProfileID,
+		})
+	}
+	return true, nil
 }
 
 func (s *Service) handleTasklessAgentLookupError(
@@ -1190,35 +1211,6 @@ func enrichModelFailureMessage(run *runsmodels.Run, message string) string {
 		return message
 	}
 	return routingerr.ModelUnavailableMessage(*run.ResolvedModel) + "\n\n" + message
-}
-
-// tryPostStartFallback delegates to the routing dispatcher when one is
-// wired and the run was launched via routing. Returns true when the
-// dispatcher requeued the run; the caller should NOT escalate.
-func (s *Service) tryPostStartFallback(
-	ctx context.Context, run *runsmodels.Run, errorMessage string,
-	providerError *streams.ProviderError,
-) bool {
-	rd := s.routingDispatcher
-	if rd == nil {
-		return false
-	}
-	if run.ResolvedProviderID == nil || *run.ResolvedProviderID == "" {
-		return false
-	}
-	agent, err := s.GetAgentFromConfig(ctx, run.AgentProfileID)
-	if err != nil {
-		s.logger.Warn("post-start fallback: agent lookup failed",
-			zap.String("run_id", run.ID), zap.Error(err))
-		return false
-	}
-	handled, err := rd.HandlePostStartFailure(ctx, run, agent, errorMessage, providerError)
-	if err != nil {
-		s.logger.Warn("post-start fallback failed",
-			zap.String("run_id", run.ID), zap.Error(err))
-		return false
-	}
-	return handled
 }
 
 // handlePromptUsage records a cost event from a session/prompt usage

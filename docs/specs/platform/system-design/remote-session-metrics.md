@@ -45,4 +45,4 @@ On desktop and phone, follow the environment header with connectivity and recove
 
 ## Persistence, security and observability
 
-Reuse existing settings and ephemeral snapshots. No migration or history. Restrict display to the authorized session and existing subscriber delivery. Never expose raw errors or add IDs as metric labels. Verify subscribe and unsubscribe frames and distinct source values in controlled fixtures.
+Reuse existing settings and ephemeral snapshots. No persisted history. [Session resources](session-resources.md) owns browser trends and separate scoped reads. Its temporary leases cannot populate disabled status readings. Restrict display to the authorized session and existing subscriber delivery. Never expose raw errors or add IDs as metric labels. Verify subscribe and unsubscribe frames and distinct source values in controlled fixtures.

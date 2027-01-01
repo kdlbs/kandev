@@ -145,9 +145,9 @@ The portable format does not carry every internal or Office field. Sync reconcil
 
 Version 2 can also select an explicit session recipient. Use `session_target:
 {kind: initial}` for the task's launch conversation. Use `session_target: {kind:
-step, step_position: N}` for an earlier direct-profile step. Sync remaps the
-position to the new step ID. It rejects missing, later, indirect, and inherited
-sources. Fix the source file and sync again when a target becomes invalid.
+step, step_position: N}` to continue the conversation of an earlier step. Sync
+remaps the position to the new step ID. It rejects missing and later sources, and
+sources that continue another conversation. Fix the source file and sync again when a target becomes invalid.
 
 ### Invalid and empty sources
 

@@ -150,7 +150,7 @@ The [initial creation prompt package](../../../plans/task-create-initial-turn-st
 ### REQ-TASKS-WORKFLOW-STEP-AGENT-START-OWNERSHIP-007: Current step context on ordinary starts
 
 **Intent:** An ordinary task start uses consistent workflow guidance and launch configuration when the caller omits the current step ID.
-This extension covers ordinary, non-ephemeral tasks. Office runs and explicitly spawned helper sessions retain their separate prompt contracts.
+This extension covers ordinary, non-ephemeral task starts. Office runs, spawned helpers and [ad hoc sessions](ad-hoc-session-prompts.md) have separate prompt contracts.
 
 #### Acceptance criteria
 

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { listAvailableAgents } from "@/lib/api";
 import type { AvailableAgent } from "@/lib/types/http";
@@ -13,6 +13,15 @@ function hasPendingDynamicCapabilities(agents: AvailableAgent[]): boolean {
       agent.model_config.supports_dynamic_models &&
       (agent.model_config.status === "not_configured" || agent.model_config.status === "probing"),
   );
+}
+
+/** Refreshes the shared available-agent catalog on demand. */
+export function useRefreshAvailableAgents() {
+  const setAvailableAgents = useAppStore((state) => state.setAvailableAgents);
+  return useCallback(async () => {
+    const response = await listAvailableAgents({ cache: "no-store" });
+    setAvailableAgents(response.agents, response.tools ?? []);
+  }, [setAvailableAgents]);
 }
 
 export function useAvailableAgents(enabled = true) {

@@ -151,6 +151,31 @@ it("selects labeled color rules without allowing duplicate preferred colors", ()
   expect(screen.getByRole("option", { name: "Gray" })).toBeTruthy();
 });
 
+it("offers Priority with severity orders and starts at Highest first", () => {
+  const onChange = vi.fn();
+  const { rerender } = render(
+    <SortChainEditor value={chain} onChange={onChange} isDrawerLayout={false} />,
+  );
+  fireEvent.click(screen.getByTestId("sort-key-select"));
+  fireEvent.click(screen.getByRole("option", { name: "Priority" }));
+
+  const highestFirst: SortSpec = {
+    key: "priority",
+    direction: "desc",
+    thenBy: [{ key: "lastActivityAt", direction: "desc" }],
+  };
+  expect(onChange).toHaveBeenLastCalledWith(highestFirst);
+  rerender(<SortChainEditor value={highestFirst} onChange={onChange} isDrawerLayout={false} />);
+  expect(screen.getByTestId("sort-rule-description-0").textContent).toBe("Priority, Highest first");
+
+  fireEvent.click(screen.getByTestId("sort-rule-direction-0"));
+  fireEvent.click(screen.getByRole("option", { name: "Lowest first" }));
+  expect(onChange).toHaveBeenLastCalledWith({ ...highestFirst, direction: "asc" });
+
+  fireEvent.click(screen.getByTestId("sort-rule-key-1"));
+  expect(screen.queryByRole("option", { name: "Priority" })).toBeNull();
+});
+
 it("explains when unsupported stored rules were removed", () => {
   render(
     <SortChainEditor value={chain} onChange={vi.fn()} isDrawerLayout={false} warningCount={1} />,

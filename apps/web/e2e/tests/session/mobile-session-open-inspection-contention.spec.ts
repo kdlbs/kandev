@@ -2,7 +2,9 @@ import { expect, test } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { routeSessionOpenInspectionContention } from "../../helpers/session-open-inspection-contention";
 import { waitForRestorableSessionWorkspace, waitForSessionState } from "../../helpers/session";
+import { readSessionRuntimeIdentity } from "../../helpers/session-resume-prompt-queue";
 import { SessionPage } from "../../pages/session-page";
+import { expectRecoveryNoticeActionAbsent } from "../../helpers/recovery-notice";
 
 test.describe("mobile: session open inspection contention", () => {
   test("keeps a touch retry for the retained conversation and preserves the draft", async ({
@@ -34,6 +36,7 @@ test.describe("mobile: session open inspection contention", () => {
       .poll(() => apiClient.getTask(task.id).then((result) => result.state))
       .toBe("REVIEW");
 
+    const { acpSessionId } = await readSessionRuntimeIdentity(apiClient, task.id, sessionId);
     const identityBefore = await apiClient.getQueueSessionIdentity(task.id, sessionId);
     const draft = "keep this phone draft through inspection contention";
     await session.idleInput().fill(draft);
@@ -84,9 +87,9 @@ test.describe("mobile: session open inspection contention", () => {
     expect((await apiClient.getTask(task.id)).state).toBe("REVIEW");
     expect((await apiClient.getTaskSession(sessionId)).session.state).toBe("CANCELLED");
     expect(await apiClient.getQueueSessionIdentity(task.id, sessionId)).toEqual(identityBefore);
-    await expect(testPage.getByTestId("recovery-restore-workspace-button")).toHaveCount(0);
-    await expect(testPage.getByTestId("recovery-fresh-button")).toHaveCount(0);
-    await expect(testPage.getByTestId("recovery-new-branch-button")).toHaveCount(0);
+    await expectRecoveryNoticeActionAbsent(testPage, testPage, "recovery-restore-workspace-button");
+    await expectRecoveryNoticeActionAbsent(testPage, testPage, "recovery-fresh-button");
+    await expectRecoveryNoticeActionAbsent(testPage, testPage, "recovery-new-branch-button");
     await expect(session.recoveryError()).toHaveCount(0);
     await assertNoDocumentHorizontalOverflow(testPage, "mobile inspection contention recovery");
     await testPage.screenshot({
@@ -104,7 +107,20 @@ test.describe("mobile: session open inspection contention", () => {
     };
     expect(retryResponse).toMatchObject({
       type: "response",
-      payload: { session_id: sessionId, state: "WAITING_FOR_INPUT" },
+      payload: {
+        session_id: sessionId,
+        state: expect.stringMatching(/^(STARTING|WAITING_FOR_INPUT)$/),
+      },
+    });
+    await waitForSessionState(apiClient, {
+      taskId: task.id,
+      sessionId,
+      expectedState: "WAITING_FOR_INPUT",
+      message: "Waiting for the phone session to finish resuming after retry",
+      timeout: 60_000,
+    });
+    expect(await readSessionRuntimeIdentity(apiClient, task.id, sessionId)).toMatchObject({
+      acpSessionId,
     });
     const editor = session.activeChat().getByTestId("chat-input-editor");
     await expect(editor).toHaveAttribute("contenteditable", "true", { timeout: 60_000 });
@@ -122,6 +138,9 @@ test.describe("mobile: session open inspection contention", () => {
       })
       .toBe(true);
     await session.expectChatResponseVisible("simple mock response", 1, { timeout: 45_000 });
+    expect(await readSessionRuntimeIdentity(apiClient, task.id, sessionId)).toMatchObject({
+      acpSessionId,
+    });
     expect(await apiClient.getQueueSessionIdentity(task.id, sessionId)).toEqual(identityBefore);
     await expect
       .poll(() => apiClient.getTask(task.id).then((result) => result.state))

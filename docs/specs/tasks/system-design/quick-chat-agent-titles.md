@@ -66,7 +66,7 @@ unchanged.
    and the current agent-title preference.
 2. The backend persists the task. If the preference is enabled, the task is title-pending.
 3. Quick Chat keeps its eager launch. The launch claims title ownership before the process starts.
-4. The executor starts the agent with the title-capable task MCP profile. Eager ACP capability
+4. Apply the [owner title policy](agent-generated-titles.md) to both the task MCP profile and prompt. Every eligible owner session gets the title tool, including agents whose native title can be adopted. Eager ACP capability
    discovery remains available to the composer.
 5. When the user sends a prompt to the pending owner, the message handler adds the Kandev context
    before message persistence and agent dispatch.
@@ -74,7 +74,7 @@ unchanged.
    agent receives the existing compact instruction before the prompt in its native terminal.
 7. If the title remains pending, a later prompt includes the instruction again. This gives a failed
    or ignored call a retry path without assigning another owner.
-8. A successful title call clears pending ownership and publishes `task.updated`. The active and
+8. An accepted owner ACP title or successful title call clears pending ownership and publishes `task.updated`. The active and
    restored Quick Chat tab names then use the accepted task title.
 
 ## Failure and recovery

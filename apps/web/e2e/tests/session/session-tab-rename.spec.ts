@@ -1,10 +1,151 @@
-import { dwell, watchWs } from "../../helpers/causal-waits";
+import { dwell, waitForHttp, watchWs } from "../../helpers/causal-waits";
 import { visitOtherBrowserTab } from "../../helpers/external-focus";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
+import { createMultiSessionTask } from "../../helpers/multi-session-task";
+import { KanbanPage } from "../../pages/kanban-page";
+import { waitForActiveTaskSession } from "../../helpers/session-store";
 import { composeTabRename } from "../../helpers/tab-rename-composition";
 
 test.use({ channel: "chromium" });
+
+// @covers AC-UI-SESSION-MODEL-LABELS-001.1, AC-UI-SESSION-MODEL-LABELS-001.4
+test("an unnamed session shows its running model before it is first focused", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  test.setTimeout(180_000);
+  const { taskId, sessionIds } = await createMultiSessionTask(
+    apiClient,
+    seedData,
+    "Unnamed model labels",
+    2,
+  );
+  const [firstId, secondId] = sessionIds;
+  const session = new SessionPage(testPage);
+  const second = session.sessionTabBySessionId(secondId);
+
+  await testPage.goto(`/t/${taskId}?sessionId=${secondId}`);
+  await session.waitForLoad();
+  await waitForActiveTaskSession(testPage, taskId, secondId);
+  await testPage.getByRole("button", { name: "Session model settings" }).click();
+  const modelChange = waitForHttp(
+    testPage,
+    "POST",
+    new RegExp(`/api/v1/task-sessions/${secondId}/set-(?:model|config-option)$`),
+  );
+  await testPage.getByRole("option", { name: /Mock Smart/ }).click();
+  await modelChange;
+  await testPage.keyboard.press("Escape");
+  await expect(second).toContainText("Mock Smart");
+  await session.sessionTabBySessionId(firstId).click();
+  await waitForActiveTaskSession(testPage, taskId, firstId);
+
+  await testPage.goto(`/t/${taskId}?sessionId=${firstId}`);
+  await session.waitForLoad();
+  await waitForActiveTaskSession(testPage, taskId, firstId);
+  await expect(second).toContainText("Mock Smart");
+  await testPage.screenshot({ path: test.info().outputPath("unopened.png") });
+  await second.click();
+  await waitForActiveTaskSession(testPage, taskId, secondId);
+  await expect(session.activeChat().getByTestId("model-config-trigger")).toContainText(
+    "Mock Smart",
+  );
+  await expect(second).toContainText("Mock Smart");
+  await testPage.screenshot({ path: test.info().outputPath("focused.png") });
+
+  await apiClient.saveUserSettings({ enable_preview_on_click: true });
+  const kanban = new KanbanPage(testPage);
+  await kanban.goto();
+  await kanban.taskCardByTitle("Unnamed model labels").click();
+  await expect(testPage.getByTestId(`preview-session-tab-${secondId}`)).toContainText("Mock Smart");
+  await testPage.screenshot({ path: test.info().outputPath("preview.png") });
+});
+
+test("switches the live model without renaming either session", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const task = await apiClient.createTaskWithAgent(
+    seedData.workspaceId,
+    "Named model switch",
+    seedData.agentProfileId,
+    {
+      description: "/e2e:simple-message",
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      repository_ids: [seedData.repositoryId],
+    },
+  );
+  if (!task.session_id) throw new Error("Missing session ID");
+  const sibling = await apiClient.seedTaskSession(task.id, {
+    state: "WAITING_FOR_INPUT",
+    agentProfileId: seedData.agentProfileId,
+    repositoryId: seedData.repositoryId,
+    sessionId: `review-${task.id}`,
+    startedAt: "2026-01-01T00:01:00Z",
+    metadata: {
+      acp_model_state: {
+        current_model_id: "mock-smart",
+        models: [{ model_id: "mock-smart", name: "Mock Smart" }],
+      },
+    },
+  });
+  const original = "Opus 5.6 · Mobile UX alternatives";
+  const unopenedName = "Opus 5.6 · Background analysis";
+  await apiClient.renameSession(task.session_id, original);
+  await apiClient.renameSession(sibling.session_id, unopenedName);
+  const renames: unknown[] = [];
+  testPage.on("websocket", (socket) => {
+    if (new URL(socket.url()).pathname !== "/ws") return;
+    socket.on("framesent", ({ payload }) => {
+      const frame = JSON.parse(String(payload));
+      if (frame.action === "session.rename") renames.push(frame.payload);
+    });
+  });
+  await testPage.goto(`/t/${task.id}`);
+  const session = new SessionPage(testPage);
+  await session.waitForLoad();
+  await session.waitForChatIdle({ timeout: 30_000 });
+  const tab = session.sessionTabBySessionId(task.session_id);
+  const other = session.sessionTabBySessionId(sibling.session_id);
+  await expect(other).toContainText("Mock Smart · Background analysis");
+  const unchanged = await other.innerText();
+  await expect(tab).toContainText("Mock Fast · Mobile UX alternatives");
+  await testPage.getByRole("button", { name: "Session model settings" }).click();
+  const modelChange = waitForHttp(
+    testPage,
+    "POST",
+    new RegExp(`/api/v1/task-sessions/${task.session_id}/set-(?:model|config-option)$`),
+  );
+  await testPage.getByRole("option", { name: /Mock Smart/ }).click();
+  await modelChange;
+  await testPage.keyboard.press("Escape");
+  const expected = "Mock Smart · Mobile UX alternatives";
+  await expect(tab).toContainText(expected);
+  await expect(other).toHaveText(unchanged, { useInnerText: true });
+  await testPage.screenshot({ path: test.info().outputPath("switched.png") });
+  await tab.click({ button: "right" });
+  await session.contextMenuItem("Rename").click();
+  const input = testPage.getByTestId("session-tab-rename-input");
+  await expect(input).toHaveValue(original);
+  await testPage.screenshot({ path: test.info().outputPath("rename.png") });
+  await input.press("Escape");
+  await expect(input).toHaveCount(0);
+  await testPage.reload();
+  await session.waitForLoad();
+  await expect(tab).toContainText(expected);
+  await expect(other).toContainText("Mock Smart · Background analysis");
+  expect(renames).toEqual([]);
+  await testPage.screenshot({ path: test.info().outputPath("reloaded.png") });
+  await session.addPanelButton().click();
+  await expect(session.sessionReopenItem(sibling.session_id)).toContainText(
+    "Mock Smart · Background analysis",
+  );
+  await testPage.screenshot({ path: test.info().outputPath("reopen-menu.png") });
+});
 
 // @covers AC-UI-EDIT-FOCUS-001.4
 test("keeps session rename open during composition until a separate Enter", async ({

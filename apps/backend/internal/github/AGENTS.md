@@ -35,12 +35,22 @@ Its `github.task_pr.updated` event updates every frontend surface.
 Do not patch lifecycle fields only in a frontend store copy.
 
 Keep both derivations on `newPRStatus`.
-Persist inside the TTL cache's fetch closure so a cache hit causes no write.
+Inside the TTL cache's fetch closure, only resolve stored workflow reasons.
+Persist the raw feedback once, after `doOrFetch` returns, in the caller that performed
+the provider read, so a cache hit causes no write.
+Persisting inside the closure deadlocks: a joined reader can hold the workspace lock
+or be a subscriber of the update.
 Log persistence failures without failing the feedback read.
 Use workspace-scoped `ListTaskPRsByPRNumber` to match the authorized credential scope.
 
 `resolveTerminalMergeState` prevents a merged PR from leaving `merged`.
 Do not extend this rule to `closed`: GitHub permits `closed -> open`.
+
+## Lock order
+
+Take the workspace mutation lock before the watch lifecycle lock.
+Use `lockPRWatchApplication` for watch results and keep the required-review lookup inside it.
+Subscribers run synchronously under these locks, so they must not wait on another lock.
 
 ## Batched lookup budget
 
@@ -72,6 +82,10 @@ review-thread pagination complete before publication and keep
 typed `AdmissionDeferredError`. Local deferral must not enter REST fallback or
 auth circuits; only unfinished watches may fall back, and the passive per-task
 sync path must return the deferral instead of retrying it over REST.
+Failing-rollup confirmations are the exception to non-blocking admission: each
+is a multi-request read, so it waits for admission within the shared
+`batchedFailureConfirmationBudget`, after groups that need no confirmation are
+applied. Never settle a confirmation that outlived that budget.
 `poller_pr_continuation.go` retains that unfinished work per workspace, keyed by
 provider target with every live watch consumer and one deadline per target, and
 resumes it from `prMonitorLoop`'s timer at its admission boundary (future

@@ -22,11 +22,7 @@ func (a *Adapter) enqueueCopilotNativeNotification(method string, params json.Ra
 		return
 	}
 	work := decoded
-	select {
-	case <-a.lifetimeCtx.Done():
-		return
-	case a.notifQueue <- notifWork{native: &work}:
-	}
+	a.admitNotifWork(notifWork{native: &work})
 }
 
 // handleCopilotNativeWork runs on the single update worker. Events that arrive

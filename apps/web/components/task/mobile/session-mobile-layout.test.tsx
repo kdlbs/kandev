@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, renderHook, act, screen } from "@testing-library/react";
-import { useState } from "react";
+import { render, renderHook, act, fireEvent, screen } from "@testing-library/react";
+import { useState, type ComponentProps } from "react";
 import type { OpenFileTab } from "@/lib/types/backend";
 import type { MobileSessionPanel } from "@/lib/state/slices/ui/types";
 import type { ReviewItemSummary } from "@/lib/plugins/types";
@@ -22,6 +22,44 @@ vi.mock("../task-plan-panel", () => ({
       data-task-id={props.taskId ?? ""}
       data-mobile-bottom-offset={props.mobileBottomOffset}
     />
+  ),
+}));
+
+vi.mock("@/hooks/domains/session/use-subagents", () => ({
+  useSubagents: () => ({
+    agents: [
+      {
+        id: "call-1",
+        title: "Review auth",
+        state: "running",
+        sourceMessageId: "source-msg",
+        hasDetails: true,
+        depth: 0,
+      },
+    ],
+    counts: { running: 1, failed: 0 },
+    isInitialLoading: false,
+    loadError: false,
+    reload: vi.fn(),
+  }),
+}));
+
+vi.mock("../chat/subagents/agent-detail-panel", () => ({
+  AgentDetailPanel: ({
+    onShowInChat,
+    onClose,
+  }: {
+    onShowInChat?: (messageId: string) => void;
+    onClose?: () => void;
+  }) => (
+    <div data-testid="mock-mobile-agent-detail">
+      <button type="button" onClick={() => onShowInChat?.("source-msg")}>
+        Show in chat
+      </button>
+      <button type="button" onClick={onClose}>
+        Close
+      </button>
+    </div>
   ),
 }));
 
@@ -51,6 +89,7 @@ vi.mock("@/components/state-provider", async (importOriginal) => ({
       taskOverview: { byId: { "task-1": { workspaceId: "workspace-mobile" } } },
       taskPlans: { byTaskId: {} },
       markTaskPlanSeen: vi.fn(),
+      messages: { bySession: {}, timelineBySession: {} },
     }),
 }));
 
@@ -432,6 +471,11 @@ describe("resolveMobileCorePanel", () => {
     expect(resolveMobileCorePanel("background-work", null, false)).toBe("chat");
   });
 
+  it("keeps a managed Agents selection and falls back when unavailable", () => {
+    expect(resolveMobileCorePanel("agents", null, true, true)).toBe("agents");
+    expect(resolveMobileCorePanel("agents", null, true, false)).toBe("chat");
+  });
+
   it("still falls back from an unavailable review surface", () => {
     expect(resolveMobileCorePanel("review", null, true)).toBe("chat");
     expect(resolveMobileCorePanel("review", "reviews", true)).toBe("review");
@@ -477,6 +521,7 @@ describe("MobilePanelArea PR identity", () => {
           handleClearSelectedDiff={vi.fn()}
           handleOpenFile={vi.fn()}
           handlePanelChangeAndClearSheet={vi.fn()}
+          handleCloseSubscriptions={vi.fn()}
           onNavigateToPrompt={vi.fn()}
           mobileScrollTarget={null}
           topPadding="3.5rem"
@@ -512,6 +557,7 @@ describe("MobilePanelArea Plan formatting offset", () => {
         handleClearSelectedDiff={vi.fn()}
         handleOpenFile={vi.fn()}
         handlePanelChangeAndClearSheet={vi.fn()}
+        handleCloseSubscriptions={vi.fn()}
         onNavigateToPrompt={vi.fn()}
         mobileScrollTarget={null}
         topPadding="3.5rem"
@@ -528,7 +574,10 @@ describe("MobilePanelArea Plan formatting offset", () => {
   });
 });
 
-function renderMobilePanel(currentMobilePanel: string) {
+function renderMobilePanel(
+  currentMobilePanel: string,
+  overrides: Partial<ComponentProps<typeof MobilePanelArea>> = {},
+) {
   return render(
     <MobilePanelArea
       currentMobilePanel={currentMobilePanel as never}
@@ -542,12 +591,14 @@ function renderMobilePanel(currentMobilePanel: string) {
       handleClearSelectedDiff={vi.fn()}
       handleOpenFile={vi.fn()}
       handlePanelChangeAndClearSheet={vi.fn()}
+      handleCloseSubscriptions={vi.fn()}
       onNavigateToPrompt={vi.fn()}
       mobileScrollTarget={null}
       topPadding="3.5rem"
       reviews={[]}
       selectedReview={null}
       onSelectReview={vi.fn()}
+      {...overrides}
     />,
   );
 }
@@ -584,6 +635,21 @@ describe("MobilePanelArea — plugin task panel (AC7)", () => {
   it("renders nothing for a panel id that isn't a plugin id", () => {
     renderMobilePanel("not-a-plugin-panel-id");
     expect(screen.queryByTestId("notes-mobile-body")).toBeNull();
+  });
+});
+
+describe("MobilePanelArea — Agents", () => {
+  it("renders the Agents list in its own drawer provider and routes Show in chat", async () => {
+    const onNavigateToPrompt = vi.fn(() => ({ status: "accepted" as const }));
+    renderMobilePanel("agents", { onNavigateToPrompt });
+
+    expect(screen.getByTestId("agents-mobile-panel")).toBeTruthy();
+    expect(screen.getByTestId("agent-list")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Open agent, Review auth/ }));
+
+    expect(await screen.findByTestId("mock-mobile-agent-detail")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show in chat" }));
+    expect(onNavigateToPrompt).toHaveBeenCalledWith("source-msg");
   });
 });
 

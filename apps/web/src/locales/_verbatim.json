@@ -156,5 +156,7 @@
   "workflows:branchLabel": "Technical term kept in English across localized developer tooling.",
   "workflows:gitRemoteLabel": "Technical term kept in English across localized developer tooling.",
   "workspaces:globalSecretScope": "Technical term kept in English across localized developer tooling.",
-  "workspaces:sourceLocal": "Technical term kept in English across localized developer tooling."
+  "workspaces:sourceLocal": "Technical term kept in English across localized developer tooling.",
+  "system:taskMemoryGigabytes": "GB is the standard memory unit symbol kept unchanged in every locale.",
+  "system:metricsLastMinutes": "Abbreviated unit, the same in French and Portuguese."
 }

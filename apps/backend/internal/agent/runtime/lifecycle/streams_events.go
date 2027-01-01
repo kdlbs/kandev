@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -70,6 +71,9 @@ func (sm *StreamManager) prepareAgentEventWithReceipt(
 	deferReceipt bool,
 	attempt *deliveryStartupAttempt,
 ) (preparedAgentEvent, error) {
+	if event.EventTime.IsZero() {
+		event.EventTime = streamEventTimeFor(time.Now().UTC(), event.DeliveryAgeMS)
+	}
 	if connectionScopedStartupControlEvent(event) {
 		return preparedLegacyAgentEvent(execution, event), nil
 	}
@@ -110,7 +114,7 @@ func (sm *StreamManager) prepareAgentEventWithReceipt(
 	if err != nil {
 		return preparedAgentEvent{}, fmt.Errorf("durable agent event ownership check for %q: %w", event.Type, err)
 	}
-	if event.DeliverySubmissionID != "" && !event.SettledToolUpdate && !staleSubmission && !isCodexMCPStartupToolCall(execution, event) {
+	if !staleSubmission && ownsDeliverySubmission(execution, event) {
 		execution.setDeliverySubmissionID(event.DeliverySubmissionID)
 	}
 	if !process {
@@ -133,8 +137,19 @@ func focusedEventType(eventType string) bool {
 	return eventType == streams.EventTypeToolUpdate || eventType == streams.EventTypeShellOutputUpdate
 }
 
+// ownsDeliverySubmission reports whether the event's submission is the prompt to
+// recover after a connection loss. A background report names the prompt that
+// launched the work, which can have settled long before the current one.
+func ownsDeliverySubmission(execution *AgentExecution, event agentctl.AgentEvent) bool {
+	switch event.Type {
+	case streams.EventTypeBackgroundWorkUpdated, streams.EventTypeBackgroundWorkOutput:
+		return false
+	}
+	return event.DeliverySubmissionID != "" && !event.SettledToolUpdate && !isCodexMCPStartupToolCall(execution, event)
+}
+
 func preparedLegacyAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) preparedAgentEvent {
-	if event.DeliverySubmissionID != "" && !event.SettledToolUpdate && !isCodexMCPStartupToolCall(execution, event) {
+	if ownsDeliverySubmission(execution, event) {
 		execution.setDeliverySubmissionID(event.DeliverySubmissionID)
 	}
 	return preparedAgentEvent{event: event}
@@ -648,7 +663,7 @@ func durableAgentEventIdentity(execution *AgentExecution, event agentctl.AgentEv
 		return true, nil
 	}
 	if durableAgentEventIdentityPartial(event) || durableDeliveryExpected(execution) {
-		return false, fmt.Errorf("%w: durable agent event identity is missing", ErrUncertainPromptDelivery)
+		return false, fmt.Errorf("%w: durable agent event identity is missing for event type %q", ErrUncertainPromptDelivery, event.Type)
 	}
 	return false, nil
 }

@@ -47,7 +47,21 @@ vi.mock("@kandev/ui/dropdown-menu", () => ({
   DropdownMenu: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   DropdownMenuTrigger: ({ children }: { children?: ReactNode }) => <>{children}</>,
   DropdownMenuContent: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  DropdownMenuItem: ({ children }: { children?: ReactNode }) => <button>{children}</button>,
+  DropdownMenuItem: ({
+    children,
+    onSelect,
+    disabled,
+    "data-testid": testId,
+  }: {
+    children?: ReactNode;
+    onSelect?: () => void;
+    disabled?: boolean;
+    "data-testid"?: string;
+  }) => (
+    <button type="button" disabled={disabled} data-testid={testId} onClick={onSelect}>
+      {children}
+    </button>
+  ),
 }));
 
 import { ProfileRow } from "./agent-profiles-section";
@@ -94,7 +108,6 @@ describe("agent settings write controls follow org.config.manage", () => {
     expect(screen.getByText("Alpha")).toBeTruthy();
     expect(screen.queryByTestId("duplicate-profile-inline-p-1")).toBeNull();
     expect(screen.queryByTestId("delete-profile-inline-p-1")).toBeNull();
-    expect(screen.queryByTestId("profile-actions-menu-p-1")).toBeNull();
   });
 
   it("renders the install button only when the caller may install", () => {

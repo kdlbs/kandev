@@ -9,6 +9,7 @@ const CONFIG_PATH = path.join(WEB_ROOT, "vitest.config.ts");
 const SELECTION_PATH = path.join(import.meta.dirname, "vitest-project-selection.ts");
 const NODE_PROJECT = "node" as const;
 const BROWSER_PROJECT = "browser" as const;
+const BROWSER_ENGLISH_PROJECT = "browser-english" as const;
 const BROWSER_LOCALES_PROJECT = "browser-locales" as const;
 const FIXTURE_TEST_SOURCE = "export const testValue = true;\n";
 const FIXTURE_PLAYWRIGHT_SOURCE = "export const shouldNotRun = true;\n";
@@ -19,6 +20,7 @@ async function loadSelection(): Promise<SelectionModule> {
   const config = readFileSync(CONFIG_PATH, "utf8");
   expect(config).toContain("projects:");
   expect(config).toContain("projectDefinitions.browser.include");
+  expect(config).toContain('projectDefinitions["browser-english"].include');
   expect(config).toContain('projectDefinitions["browser-locales"].include');
   expect(existsSync(SELECTION_PATH)).toBe(true);
   return import(/* @vite-ignore */ pathToFileURL(SELECTION_PATH).href);
@@ -73,18 +75,25 @@ describe("Vitest project selection", () => {
     const files = discoverTestFiles(WEB_ROOT);
     const selected = new Set(files.flatMap((file) => matchingProjects(file)));
 
-    expect(selected).toEqual(new Set([NODE_PROJECT, BROWSER_PROJECT, BROWSER_LOCALES_PROJECT]));
+    expect(selected).toEqual(
+      new Set([NODE_PROJECT, BROWSER_PROJECT, BROWSER_ENGLISH_PROJECT, BROWSER_LOCALES_PROJECT]),
+    );
     expect(new Set(projectFiles.node)).toEqual(
       new Set(files.filter((file) => matchingProjects(file)[0] === NODE_PROJECT)),
     );
     expect(new Set(projectFiles.browser)).toEqual(
       new Set(files.filter((file) => matchingProjects(file)[0] === BROWSER_PROJECT)),
     );
+    expect(new Set(projectFiles["browser-english"])).toEqual(
+      new Set(files.filter((file) => matchingProjects(file)[0] === BROWSER_ENGLISH_PROJECT)),
+    );
     expect(new Set(projectFiles["browser-locales"])).toEqual(
       new Set(files.filter((file) => matchingProjects(file)[0] === BROWSER_LOCALES_PROJECT)),
     );
   });
+});
 
+describe("Vitest project include and exclude rules", () => {
   it("matches configured project include and exclude rules for fixture identities", async () => {
     const {
       PROJECT_NAMES,
@@ -100,6 +109,7 @@ describe("Vitest project selection", () => {
         "scripts/unclassified.test.ts": FIXTURE_TEST_SOURCE,
         "components/indirect-locale.test.ts":
           'import "./indirect-locale-helper";\nexport const testValue = true;\n',
+        "components/settings/repository-card.test.tsx": FIXTURE_TEST_SOURCE,
         "components/indirect-locale-helper.ts":
           'export function setLocale() { return changeLanguage("en"); }\n',
         "components/unknown.spec.cjsx": FIXTURE_TEST_SOURCE,
@@ -116,6 +126,7 @@ describe("Vitest project selection", () => {
 
         expect(files).toEqual([
           "components/indirect-locale.test.ts",
+          "components/settings/repository-card.test.tsx",
           "components/unknown.spec.cjsx",
           "components/unknown.spec.ctsx",
           "components/unknown.test.cts",
@@ -141,10 +152,13 @@ describe("Vitest project selection", () => {
         }
 
         expect(matchingProjectsForSelection("scripts/unclassified.test.ts", selection)).toEqual([
-          BROWSER_LOCALES_PROJECT,
+          BROWSER_ENGLISH_PROJECT,
         ]);
         expect(
           matchingProjectsForSelection("components/indirect-locale.test.ts", selection),
+        ).toEqual([BROWSER_ENGLISH_PROJECT]);
+        expect(
+          matchingProjectsForSelection("components/settings/repository-card.test.tsx", selection),
         ).toEqual([BROWSER_LOCALES_PROJECT]);
         expect(matchesConfiguredProject("e2e/ignored.spec.ts", BROWSER_PROJECT, selection)).toBe(
           false,
@@ -155,11 +169,14 @@ describe("Vitest project selection", () => {
       },
     );
   });
+});
 
+describe("Vitest project configuration", () => {
   it("gives node-only configuration tests enough time under project contention", () => {
     const config = readFileSync(CONFIG_PATH, "utf8");
 
     expect(config).toContain('name: "node"');
+    expect(config).toContain('name: "browser-english"');
     expect(config).toContain("testTimeout: 15_000");
   });
 });

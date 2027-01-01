@@ -27,6 +27,16 @@ type serviceFixture struct {
 
 func newServiceFixture(t *testing.T, authEnabled bool) *serviceFixture {
 	t.Helper()
+	return newServiceFixtureWithStore(t, authEnabled, store.New)
+}
+
+func newPreparedSSOFixture(t *testing.T) *serviceFixture {
+	t.Helper()
+	return newServiceFixtureWithStore(t, true, store.NewWithLatestSSOSchema)
+}
+
+func newServiceFixtureWithStore(t *testing.T, authEnabled bool, open func(*sqlx.DB, *sqlx.DB) (*store.Store, error)) *serviceFixture {
+	t.Helper()
 	engine := os.Getenv("KANDEV_SSO_TEST_ENGINE")
 	if engine == "" {
 		engine = "sqlite"
@@ -53,7 +63,7 @@ func newServiceFixture(t *testing.T, authEnabled bool) *serviceFixture {
 		t.Fatalf("user store: %v", err)
 	}
 	t.Cleanup(func() { _ = cleanup() })
-	authStore, err := store.New(conn, conn)
+	authStore, err := open(conn, conn)
 	if err != nil {
 		t.Fatalf("auth store: %v", err)
 	}

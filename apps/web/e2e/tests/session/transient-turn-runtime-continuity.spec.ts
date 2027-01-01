@@ -60,15 +60,12 @@ test("desktop: capacity after tools keeps one error and the same runtime for mod
     const executionId = await waitForExecutionId(apiClient, fixture.taskId, fixture.sessionId);
     await expectRetainedTurnReady(session);
 
-    const details = session
-      .activeChat()
-      .getByTestId("session-recovery-action-message")
-      .locator("details");
-    await expect(details).toHaveCount(1);
-    await details.locator("summary").click();
-    await expect(details.locator("pre")).toContainText("acp_prompt");
-    await expect(details.locator("pre")).toContainText("mock-agent");
-    await expect(details.locator("pre")).toContainText("-32603");
+    const errorRow = session.activeChat().getByTestId("session-recovery-action-message");
+    await errorRow.getByTestId("turn-error-details-toggle").click();
+    const details = errorRow.getByTestId("retained-turn-failure-details");
+    await expect(details).toContainText("acp_prompt");
+    await expect(details).toContainText("mock-agent");
+    await expect(details).toContainText("-32603");
     expect(await countRetainedFailures(apiClient, fixture.sessionId)).toHaveLength(1);
     assertRetainedACPTrace(fixture.tracePath, 1);
 

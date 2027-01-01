@@ -36,39 +36,61 @@ import (
 // from the recovered runtime inventory — the exact condition
 // ReconcileRunSessions' "not found after restart" branch exists to detect.
 type fakeReconcileBackend struct {
-	mu                sync.Mutex
-	executions        map[string]*lifecycle.AgentExecution
-	nextID            int
-	stoppedOwners     []runtimeapi.ExecutionOwner
-	stoppedExecutions []string
-	startErr          error
-	stopErr           error
+	mu                  sync.Mutex
+	executions          map[string]*lifecycle.AgentExecution
+	executionProfileIDs map[string]string
+	startErr            error
+	startErrForProfile  map[string]error
+	onLaunch            func(profileID string)
+	nextID              int
+	stoppedOwners       []runtimeapi.ExecutionOwner
+	stoppedExecutions   []string
+	stopErr             error
 }
 
 func newFakeReconcileBackend() *fakeReconcileBackend {
-	return &fakeReconcileBackend{executions: map[string]*lifecycle.AgentExecution{}}
+	return &fakeReconcileBackend{
+		executions:          map[string]*lifecycle.AgentExecution{},
+		executionProfileIDs: map[string]string{},
+		startErrForProfile:  map[string]error{},
+	}
 }
 
 func (f *fakeReconcileBackend) Launch(_ context.Context, req *lifecycle.LaunchRequest) (*lifecycle.AgentExecution, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.nextID++
 	id := fmt.Sprintf("fake-exec-%d", f.nextID)
+	profileID := req.ExecutionProfileID
+	if profileID == "" {
+		profileID = req.AgentProfileID
+	}
 	exec := &lifecycle.AgentExecution{
-		ID:             id,
-		Owner:          req.Owner,
-		OwnerAdmission: req.OwnerAdmission,
-		AgentProfileID: req.AgentProfileID,
-		WorkspaceID:    req.WorkspaceID,
-		Status:         v1.AgentStatusRunning,
-		StartedAt:      time.Now().UTC(),
+		ID:                 id,
+		Owner:              req.Owner,
+		OwnerAdmission:     req.OwnerAdmission,
+		AgentProfileID:     req.AgentProfileID,
+		ExecutionProfileID: profileID,
+		WorkspaceID:        req.WorkspaceID,
+		Status:             v1.AgentStatusRunning,
+		StartedAt:          time.Now().UTC(),
 	}
 	exec.SetACPSessionIDForTesting("acp-" + id)
 	f.executions[id] = exec
+	f.executionProfileIDs[id] = profileID
+	onLaunch := f.onLaunch
+	f.mu.Unlock()
+	if onLaunch != nil {
+		onLaunch(profileID)
+	}
 	return exec, nil
 }
 
-func (f *fakeReconcileBackend) StartAgentProcess(_ context.Context, _ string) error {
+func (f *fakeReconcileBackend) StartAgentProcess(_ context.Context, executionID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.startErrForProfile[f.executionProfileIDs[executionID]]; err != nil {
+		return err
+	}
 	return f.startErr
 }
 

@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { exerciseSidebarViewReuse } from "./sidebar-view-reuse-fixtures";
 import { expect, test } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
@@ -51,7 +52,7 @@ test("phone sidebar pages 101 matching tasks and preserves the active chat", asy
     }
   });
   const documentRequestCount = documentRequests.length;
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   const sheet = testPage.getByRole("dialog", { name: "Tasks" });
   const filters = new SidebarFilterPopoverPage(testPage);
   const rows = sheet.locator("[data-task-row-id]");

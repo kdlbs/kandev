@@ -273,6 +273,9 @@ export function taskSubmitErrorMessage(error: unknown): string {
     if (workspaceSource) return workspaceSource;
     const localized = repositorySelectionErrorMessage(error);
     if (localized) return localized;
+    if (error.errorCode === "agent_credentials_missing") {
+      return t("task:environmentSetupBlockedGeneric");
+    }
   }
   return error instanceof Error ? error.message : t(GENERIC_ERROR_KEY);
 }
@@ -842,6 +845,7 @@ export function useTaskSubmitHandlers({
       ...(titleChanged && { title: trimmedTitle }),
       ...(!isStartedEdit && !descriptionUntouched && { description: trimmedDescription }),
       ...(!isStartedEdit && repositoriesDirty && { repositories: repositoriesPayload }),
+      ...(editingTask.priority !== undefined && priority !== editingTask.priority && { priority }),
     };
 
     return saveEditedTaskFields({
@@ -1132,6 +1136,7 @@ export function useTaskSubmitHandlers({
         taskSessionId: newSessionId,
         willNavigate,
         autoFocus: autoFocusNewTasks,
+        startedAgent: opts.withAgent,
       });
       clearDraft();
       queueTaskCreateLastUsedFromPayload(submittedPayload);
@@ -1486,7 +1491,10 @@ export function useTaskSubmitHandlers({
         const taskResponse = await createTaskWithFreshBranchRetry(buildPayload, consent);
         if (!taskResponse) return;
         notifyQueuedTask(taskResponse, toast);
-        onSuccess?.(taskResponse, "create", { autoFocus: autoFocusNewTasks });
+        onSuccess?.(taskResponse, "create", {
+          autoFocus: autoFocusNewTasks,
+          startedAgent: false,
+        });
         clearDraft();
         queueTaskCreateLastUsedFromPayload(submittedPayload);
         preserveTaskCreateLastUsedOnClose?.();

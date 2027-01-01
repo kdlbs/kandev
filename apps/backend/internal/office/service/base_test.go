@@ -41,6 +41,9 @@ func newTestService(t *testing.T, overrides ...service.ServiceOptions) *service.
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
+	// :memory: databases are per-connection; keep one connection so
+	// background retries and test queries see the same schema and data.
+	db.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = db.Close() })
 
 	// Create tasks table so project task counts work. ADR 0005 Wave F:
@@ -333,6 +336,9 @@ func newTestServiceWithConfig(t *testing.T) (*service.Service, string) {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
+	// :memory: databases are per-connection; keep one connection so
+	// background retries and test queries see the same schema and data.
+	db.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = db.Close() })
 
 	initSharedAgentProfilesSchema(t, db)

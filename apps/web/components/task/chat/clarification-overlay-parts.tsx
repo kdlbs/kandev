@@ -9,11 +9,15 @@ import {
   type ReactNode,
 } from "react";
 import { Textarea } from "@kandev/ui/textarea";
+import { Button } from "@kandev/ui/button";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { cn } from "@/lib/utils";
 import type { ClarificationOption } from "@/lib/types/http";
 import { KeyboardShortcutTooltip } from "@/components/keyboard-shortcut-tooltip";
-import { KEYS } from "@/lib/keyboard/constants";
+import { useAppStore } from "@/components/state-provider";
+import { KEYS, SHORTCUTS } from "@/lib/keyboard/constants";
+import { formatShortcut } from "@/lib/keyboard/utils";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { ClarificationMarkdown } from "./clarification-markdown";
 import { readClipboardAttachments } from "./clipboard-attachments";
@@ -205,8 +209,8 @@ type CustomInputProps = {
   // check icon so it matches the visual language of a selected option.
   active: boolean;
   onChange: (text: string) => void;
-  onSubmit: (text: string) => void;
-  // Called after Cmd/Ctrl+Enter so the parent can attempt a batch submit
+  onSubmit: (text: string, toOpenQuestion?: boolean) => void;
+  // Called for the final-submit key so the parent can attempt a batch submit
   // (no-op when not all questions are answered yet).
   onRequestFinalSubmit?: () => void;
   attachmentActions?: ReactNode;
@@ -216,12 +220,14 @@ type CustomInputProps = {
   onFinalSubmit?: () => void;
 };
 
-// Trailing controls for the custom-answer row. Hardware keyboards get the
-// Enter/⇧↵ hints; touch devices get an inline Send button, because the overlay's
-// own Submit button only renders for multi-question bundles and single-question
-// custom answers would otherwise have no touch-reachable send path.
+// Trailing controls for the custom-answer row. Hardware keyboards get hints for
+// the keys of the chat submit setting; touch devices get an inline Send button,
+// because the overlay's own Submit button only renders for multi-question
+// bundles and single-question custom answers would otherwise have no
+// touch-reachable send path.
 function CustomInputControls({
   isFinePointer,
+  submitsOnEnter,
   trimmed,
   isSubmitting,
   overLimit,
@@ -231,6 +237,7 @@ function CustomInputControls({
   onFinalSubmit,
 }: {
   isFinePointer: boolean;
+  submitsOnEnter: boolean;
   trimmed: string;
   isSubmitting: boolean;
   overLimit: boolean;
@@ -243,22 +250,30 @@ function CustomInputControls({
   if (showFinalSubmit) {
     const canSubmit = !finalSubmitDisabled && !isSubmitting;
     return (
-      <button
+      <Button
         type="button"
         onClick={() => onFinalSubmit?.()}
         disabled={!canSubmit}
+        variant="default"
+        size="default"
         data-testid="clarification-custom-submit"
         aria-label={t("task:sendAnswer")}
         className={cn(
-          "flex h-7 flex-shrink-0 items-center gap-1 rounded px-2 text-xs font-medium transition-colors [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:px-3",
+          "phone-action h-7 flex-shrink-0 gap-1 rounded px-2 text-xs font-medium transition-colors",
           canSubmit
             ? "bg-blue-500 text-white hover:bg-blue-500/90 cursor-pointer"
             : "bg-muted text-muted-foreground cursor-not-allowed",
         )}
       >
         {t("task:send")}
-        <IconCornerDownLeft className="h-3 w-3" />
-      </button>
+        {isFinePointer && !submitsOnEnter ? (
+          <span aria-hidden="true" className="font-mono text-[10px] opacity-80">
+            {formatShortcut(SHORTCUTS.SUBMIT)}
+          </span>
+        ) : (
+          <IconCornerDownLeft className="h-3 w-3" />
+        )}
+      </Button>
     );
   }
   if (isFinePointer) {
@@ -269,24 +284,26 @@ function CustomInputControls({
           className="select-none flex items-center gap-1 font-mono text-[10px] px-1.5 py-0.5 rounded border border-border bg-background text-muted-foreground"
         >
           <IconCornerDownLeft className="h-2.5 w-2.5" />
-          Enter
+          {formatShortcut(submitsOnEnter ? SHORTCUTS.SUBMIT_ENTER : SHORTCUTS.SUBMIT)}
         </kbd>
         <span aria-hidden="true" className="select-none text-[10px] text-muted-foreground/60">
-          {t("task:newline")}
+          {submitsOnEnter ? t("task:newline") : t("task:newlineOnEnter")}
         </span>
       </div>
     );
   }
   const canSend = trimmed.length > 0 && !isSubmitting && !overLimit;
   return (
-    <button
+    <Button
       type="button"
       onClick={() => onSubmit(trimmed)}
       disabled={!canSend}
+      variant="default"
+      size="default"
       data-testid="clarification-custom-submit"
       aria-label={t("task:sendAnswer")}
       className={cn(
-        "flex h-7 flex-shrink-0 items-center gap-1 rounded px-2 text-xs font-medium transition-colors [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:px-3",
+        "phone-action h-7 flex-shrink-0 gap-1 rounded px-2 text-xs font-medium transition-colors",
         canSend
           ? "bg-blue-500 text-white hover:bg-blue-500/90 cursor-pointer"
           : "bg-muted text-muted-foreground cursor-not-allowed",
@@ -294,7 +311,7 @@ function CustomInputControls({
     >
       {t("task:send")}
       <IconCornerDownLeft className="h-3 w-3" />
-    </button>
+    </Button>
   );
 }
 
@@ -361,43 +378,58 @@ function isPlainEnter(event: KeyboardEvent<HTMLTextAreaElement>): boolean {
   );
 }
 
-// Builds the Textarea's onKeyDown handler. Extracted so ClarificationCustomInput
-// stays under the file's function-length lint limit; behavior (Enter submits,
-// Shift+Enter newlines, Cmd/Ctrl+Enter finalizes, overLimit blocks both submit
-// paths) is unchanged from having this inline.
-function buildCustomInputKeyDown(ctx: {
+type CustomInputKeyContext = {
   isFinePointer: boolean;
+  submitsOnEnter: boolean;
   trimmed: string;
   overLimit: boolean;
   finalSubmitMode: boolean;
-  onSubmit: (text: string) => void;
+  finalSubmitDisabled: boolean;
+  onSubmit: (text: string, toOpenQuestion?: boolean) => void;
   onRequestFinalSubmit?: () => void;
-}) {
-  const { isFinePointer, trimmed, overLimit, finalSubmitMode, onSubmit, onRequestFinalSubmit } =
-    ctx;
+};
+
+// Cmd/Ctrl+Enter asks the parent to finalize. The draft was already
+// live-recorded via onChange, so we skip the per-question commit path (which
+// would also advance the carousel one step on multi-question bundles — wasted
+// state churn before submit). e.repeat guards a held key against firing
+// multiple finalizes. overLimit blocks it the same way it blocks the Send
+// button, so Cmd+Enter can't slip an over-limit answer past the input (W4).
+function handleModifiedEnter(e: KeyboardEvent<HTMLTextAreaElement>, ctx: CustomInputKeyContext) {
+  e.preventDefault();
+  if (e.repeat || ctx.overLimit) return;
+  // When plain Enter is a newline there is no other key to save this answer and
+  // move on, so the chord does that while the form cannot be sent yet. From the
+  // last question it goes back to one that is still open.
+  const saveOnly = !ctx.submitsOnEnter && ctx.finalSubmitDisabled && ctx.trimmed.length > 0;
+  if (saveOnly) ctx.onSubmit(ctx.trimmed, true);
+  else ctx.onRequestFinalSubmit?.();
+}
+
+// Builds the Textarea's onKeyDown handler. Extracted so ClarificationCustomInput
+// stays under the file's function-length lint limit. The keys follow the chat
+// submit setting, like the composer:
+//   enter      Enter saves the answer, Cmd/Ctrl+Enter sends the whole form.
+//   cmd_enter  Enter is a newline. Cmd/Ctrl+Enter saves the answer and moves on,
+//              or sends the form once every question has an answer.
+// Shift+Enter is always a newline and overLimit blocks every submit path.
+function buildCustomInputKeyDown(ctx: CustomInputKeyContext) {
+  const { isFinePointer, submitsOnEnter, trimmed, overLimit, finalSubmitMode, onSubmit } = ctx;
   return (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // Shift+Enter (and Alt+Enter) fall through so the textarea inserts a
     // newline instead of submitting. isComposing ignores the Enter that
     // confirms an IME candidate (CJK keyboards).
     if (!isPlainEnter(e)) return;
     if (e.metaKey || e.ctrlKey) {
-      // Cmd/Ctrl+Enter only asks the parent to finalize. The draft was
-      // already live-recorded via onChange, so we skip the per-question
-      // commit path (which would also advance the carousel one step on
-      // multi-question bundles — wasted state churn before submit).
-      // e.repeat guards a held key against firing multiple finalizes.
-      // overLimit blocks it the same way it blocks the Send button, so
-      // Cmd+Enter can't slip an over-limit answer past the input (W4).
-      e.preventDefault();
-      if (!e.repeat && !overLimit) onRequestFinalSubmit?.();
-      return;
-    }
-    if (finalSubmitMode && isFinePointer) {
-      handleFinalSubmitEnter(e, overLimit, onRequestFinalSubmit);
+      handleModifiedEnter(e, ctx);
       return;
     }
     // On touch devices Enter inserts a newline (submit via the button).
-    if (!isFinePointer) return;
+    if (!submitsOnEnter || !isFinePointer) return;
+    if (finalSubmitMode) {
+      handleFinalSubmitEnter(e, overLimit, ctx.onRequestFinalSubmit);
+      return;
+    }
     // Plain Enter submits on desktop. preventDefault runs unconditionally
     // (including on auto-repeat) so a held key never leaks stray newlines
     // into this — or, once the carousel advances, the next — textarea, and
@@ -407,6 +439,16 @@ function buildCustomInputKeyDown(ctx: {
       onSubmit(trimmed);
     }
   };
+}
+
+function customInputPlaceholder(
+  t: TFunction,
+  hasCommittedText: boolean,
+  submitsOnEnter: boolean,
+): string {
+  if (!hasCommittedText) return t("task:orTypeACustomAnswer");
+  if (submitsOnEnter) return t("task:pressEnterToUpdateYourAnswer");
+  return t("task:pressShortcutToUpdateYourAnswer", { shortcut: formatShortcut(SHORTCUTS.SUBMIT) });
 }
 
 function usePhoneAnswerVisibility(isMobile: boolean) {
@@ -464,6 +506,7 @@ export function ClarificationCustomInput({
   // let Enter insert a newline and rely on the always-visible Submit button to
   // send — otherwise the multiline feature would be desktop-only.
   const { isFinePointer, isMobile } = useResponsiveBreakpoint();
+  const submitsOnEnter = useAppStore((state) => state.userSettings.chatSubmitKey) === "enter";
   const rowRef = usePhoneAnswerVisibility(isMobile);
   const runeCount = countRunes(draft);
   const overLimit = runeCount > CLARIFICATION_CUSTOM_TEXT_MAX_RUNES;
@@ -504,11 +547,7 @@ export function ClarificationCustomInput({
       <Textarea
         ref={textareaRef}
         rows={1}
-        placeholder={
-          committedText !== null
-            ? t("task:pressEnterToUpdateYourAnswer")
-            : t("task:orTypeACustomAnswer")
-        }
+        placeholder={customInputPlaceholder(t, committedText !== null, submitsOnEnter)}
         value={draft}
         onChange={(e) => onChange(e.target.value)}
         onPaste={buildPasteHandler(onPasteFiles)}
@@ -526,9 +565,11 @@ export function ClarificationCustomInput({
         className="block min-w-0 flex-1 min-h-0 field-sizing-fixed resize-none overflow-y-auto border-0 bg-transparent px-0 py-2 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent placeholder:text-muted-foreground/60 placeholder:whitespace-nowrap placeholder:text-ellipsis"
         onKeyDown={buildCustomInputKeyDown({
           isFinePointer,
+          submitsOnEnter,
           trimmed,
           overLimit,
           finalSubmitMode: showFinalSubmit,
+          finalSubmitDisabled,
           onSubmit,
           onRequestFinalSubmit,
         })}
@@ -536,6 +577,7 @@ export function ClarificationCustomInput({
       {attachmentActions}
       <CustomInputControls
         isFinePointer={isFinePointer}
+        submitsOnEnter={submitsOnEnter}
         trimmed={trimmed}
         isSubmitting={isSubmitting}
         overLimit={overLimit}

@@ -22,6 +22,11 @@ import {
   taskEnvironmentRepository,
   taskEnvironmentRepositoryWorktreePath,
 } from "../../helpers/session-resume-recovery";
+import {
+  checkRecoveryNoticeAction,
+  expectRecoveryNoticeActionAbsent,
+  openRecoveryTechnicalDetails,
+} from "../../helpers/recovery-notice";
 
 test.afterEach(async ({ backend }, testInfo) => {
   if (testInfo.status === testInfo.expectedStatus) return;
@@ -88,8 +93,15 @@ test.describe("worktree branch resume recovery", () => {
     await fixture.session.recoveryResumeButton().click();
     await expect(fixture.session.recoveryError()).toBeVisible({ timeout: 30_000 });
     await expect(fixture.session.recoveryError()).toContainText("no longer available");
-    await expect(fixture.session.recoveryNewBranchButton()).toBeVisible();
-    await expect(testPage.getByTestId("recovery-restore-workspace-button")).toBeVisible();
+    await fixture.session.checkRecoveryAction("recovery-new-branch-button", (action) =>
+      expect(action).toBeVisible(),
+    );
+    await checkRecoveryNoticeAction(
+      testPage,
+      testPage,
+      "recovery-restore-workspace-button",
+      (action) => expect(action).toBeVisible(),
+    );
     await testPage.keyboard.press("Escape");
     await assertNoDocumentHorizontalOverflow(testPage, "lost branch recovery error");
 
@@ -108,7 +120,9 @@ test.describe("worktree branch resume recovery", () => {
       )
       .toBe("error");
     await expect(fixture.session.recoveryError()).toBeVisible({ timeout: 30_000 });
-    await expect(fixture.session.recoveryNewBranchButton()).toBeEnabled();
+    await fixture.session.checkRecoveryAction("recovery-new-branch-button", (action) =>
+      expect(action).toBeEnabled(),
+    );
     await expect
       .poll(
         async () =>
@@ -121,7 +135,7 @@ test.describe("worktree branch resume recovery", () => {
 
     // The typed action preserves the existing session and environment identity
     // while creating a new branch and worktree path.
-    await fixture.session.recoveryNewBranchButton().click();
+    await (await fixture.session.recoveryAction("recovery-new-branch-button")).click();
     await expect(fixture.session.branchRecreatedWarning()).toBeVisible({ timeout: 60_000 });
     await fixture.session.waitForChatIdle({ timeout: 30_000 });
     await expect(fixture.session.agentStatus()).toHaveCount(0);
@@ -242,12 +256,16 @@ test.describe("worktree branch resume recovery", () => {
       });
       await fixture.session.recoveryResumeButton().click();
 
-      const recoveryWarning = testPage
-        .getByRole("main")
-        .getByText("This worktree belongs to an older repository clone and has local changes.", {
-          exact: false,
-        });
-      await expect(recoveryWarning).toBeVisible({ timeout: 30_000 });
+      const card = fixture.session.activeChat().getByTestId("session-recovery-card");
+      await expect(card.getByRole("heading", { name: "Couldn't resume the session" })).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(card.getByTestId("session-recovery-error")).toHaveText(
+        "Open Technical details to see why.",
+      );
+      await openRecoveryTechnicalDetails(testPage, card);
+      await expect(card).toContainText("Move your files to resume");
+      await expect(card).toContainText("They are safe in an older copy of the repository.");
       const relocate = testPage
         .getByRole("main")
         .getByRole("button", { name: "Move files and resume", exact: true });
@@ -296,8 +314,12 @@ test.describe("worktree branch resume recovery", () => {
         })
         .toEqual([{ sessionId, state: "CANCELLED", runtimeStatus: "stopped" }]);
       await expect(testPage.getByTestId("recovery-resume-button")).toHaveCount(0);
-      await expect(testPage.getByTestId("recovery-fresh-button")).toHaveCount(0);
-      await expect(testPage.getByTestId("recovery-restore-workspace-button")).toHaveCount(0);
+      await expectRecoveryNoticeActionAbsent(testPage, testPage, "recovery-fresh-button");
+      await expectRecoveryNoticeActionAbsent(
+        testPage,
+        testPage,
+        "recovery-restore-workspace-button",
+      );
       if (prCapture.capturing) {
         await waitForFiniteAnimations(testPage.locator("body"));
         await prCapture.screenshot("managed-clone-relocation-card-desktop", {

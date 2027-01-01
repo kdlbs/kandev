@@ -68,14 +68,14 @@ func TestDeliveryClientStatusDoesNotOverwriteStableCapability(t *testing.T) {
 		Version: journal.CurrentVersion,
 		Durable: true,
 	})
-	c.setDeliveryStatus(&DeliveryStatus{
+	_ = c.applyDeliveryStatus(1, &DeliveryStatus{
 		StorageCapability: journal.StorageCapability{
 			Version:    journal.CurrentVersion,
 			Durable:    true,
 			Unresolved: true,
 			Reason:     "unresolved_durable_work",
 		},
-	})
+	}, false)
 
 	capability, advertised := c.DurableDeliveryCapability()
 	if !advertised || !capability.Durable || capability.Unresolved || capability.Reason != "" {
@@ -127,6 +127,9 @@ func TestDeliveryClientUsesDurableStatusAndReplayCursors(t *testing.T) {
 
 func TestDeliveryClientAcceptsSubmissionAndAcknowledges(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get(journal.RichOutputProjectionHeader); got != journal.RichOutputProjectionVersion {
+			t.Errorf("rich output projection version = %q, want %q", got, journal.RichOutputProjectionVersion)
+		}
 		switch r.URL.Path {
 		case "/api/v1/agent/submissions":
 			if r.Method != http.MethodPost {

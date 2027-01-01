@@ -4,20 +4,23 @@ import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import {
+  agentDetailSurface,
+  closeAgentDetail,
   expectLateSubagentReadyAfterChild,
+  expectPromptReachesAgentDuringSubagentText,
   expectNoBackgroundJobsChip,
   expectSingleCompletedSubagentWorkload,
   expectSubagentWorkloadPreserved,
+  openAgentRow,
   readSingleCompletedSubagentWorkload,
 } from "./subagent-background-work-helpers";
 
-// Mobile (Pixel 5) coverage for the subagent card — same `/e2e:subagent`
-// scenario as the desktop spec. Filename matches /mobile-.*\.spec\.ts/ so the
-// `mobile-chrome` project picks it up. Asserts the card is visible and usable
-// (type badge, description, and metadata chips all readable) at mobile width.
+// Mobile (Pixel 5) coverage for the subagent row and details drawer — same
+// `/e2e:subagent` scenario as the desktop spec. Filename matches
+// /mobile-.*\.spec\.ts/ so the `mobile-chrome` project picks it up.
 
-test.describe("Mobile subagent card", () => {
-  test("renders type badge, description, and metadata chips at mobile width", async ({
+test.describe("Mobile subagent row and details", () => {
+  test("renders the row and opens full-height details with metrics and child activity", async ({
     testPage,
     apiClient,
     seedData,
@@ -46,34 +49,35 @@ test.describe("Mobile subagent card", () => {
     if (!sessionId) throw new Error("agent task did not return a session id");
     await expectSingleCompletedSubagentWorkload(apiClient, sessionId);
 
-    // Assert exactly one card so a duplicate render fails rather than hiding behind .first().
-    const cards = session.chat.locator('[data-testid="subagent-card"]');
-    await expect(cards).toHaveCount(1);
-    const card = cards.first();
-    await expect(card).toBeVisible();
-
-    // Scope chip queries to the single card (strict mode catches duplicates).
-    await expect(card.locator('[data-testid="subagent-type"]')).toContainText("general-purpose");
-    await expect(card.locator('[data-testid="subagent-description"]')).toContainText(
-      "Explore the codebase",
-    );
-
-    // Chat idle can arrive before the nested subagent completion event is
-    // hydrated into the card. Wait for the metadata state boundary explicitly.
-    await expect(card.locator('[data-testid="subagent-meta"]')).toBeVisible({ timeout: 15_000 });
-    // Successful completion: identity chips stay, Working is gone, a check remains.
-    await expect(card.getByRole("status", { name: "Loading" })).toHaveCount(0);
-    await expect(card.getByText("Working...")).toHaveCount(0);
-    await expect(card.getByLabel("Completed")).toHaveCount(1);
+    const rows = session.activeChat().locator('[data-testid="subagent-row"]');
+    await expect(rows).toHaveCount(1);
+    const row = rows.first();
+    await expect(row).toBeVisible();
+    await expect(row).toHaveAttribute("data-state", "completed");
+    await expect(row.getByTestId("subagent-row-title")).toHaveText("Explore the codebase");
+    await expect(row.getByTestId("subagent-row-step")).toHaveText("E2E subagent completed");
+    await expect(row.getByTestId("subagent-row-duration")).toHaveText("2s");
     await expectNoBackgroundJobsChip(testPage);
-    await expect(card.locator('[data-testid="subagent-meta-duration"]')).toContainText("2.2s");
-    await expect(card.locator('[data-testid="subagent-meta-tokens"]')).toContainText("9,987");
-    await expect(card.locator('[data-testid="subagent-meta-tools"]')).toContainText("3 tools");
 
-    // The subagent's internal tool call nests under its card (parentToolUseId).
-    await expect(card.locator('[data-testid="subagent-child-count"]')).toContainText("1 tool call");
-    await card.getByRole("button").first().click();
-    await expect(card).toContainText("sleep 30");
+    await openAgentRow(testPage, row, true);
+    const detail = agentDetailSurface(testPage, true);
+    await expect(detail.getByTestId("agent-detail-title")).toHaveText("Explore the codebase");
+    const meta = detail.getByTestId("agent-detail-meta");
+    await expect(meta).toContainText("Completed", { timeout: 15_000 });
+    await expect(meta).toContainText("2s");
+    await expect(meta).toContainText("general-purpose");
+    await expect(meta).toContainText("9,987 tokens");
+    await expect(meta).toContainText("3 tools");
+    await detail.getByRole("button", { name: "Prompt", exact: true }).tap();
+    await expect(detail).toContainText("Find all files and summarize the project structure");
+    await expect(detail.getByTestId("agent-detail-body")).toContainText("sleep 30", {
+      timeout: 15_000,
+    });
+    await closeAgentDetail(testPage, session, true);
+    const overflow = await testPage.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(overflow).toBe(false);
   });
 
   test("renders control labels at mobile width", async ({ testPage, apiClient, seedData }) => {
@@ -104,7 +108,7 @@ test.describe("Mobile subagent card", () => {
     expect(overflow).toBe(false);
   });
 
-  test("shows a resumed background subagent count after SendMessage", async ({
+  test("shows a resumed background subagent count in details", async ({
     testPage,
     apiClient,
     seedData,
@@ -131,19 +135,18 @@ test.describe("Mobile subagent card", () => {
     expect(sessionId).toBeTruthy();
     if (!sessionId) throw new Error("agent task did not return a session id");
 
-    const cards = session.chat.locator('[data-testid="subagent-card"]');
-    await expect(cards).toHaveCount(1);
-    const card = cards.first();
-    await expect(card.locator('[data-testid="subagent-meta-background"]')).toBeVisible();
-    await expect(card.getByLabel("Completed")).toHaveCount(1);
+    const rows = session.activeChat().locator('[data-testid="subagent-row"]');
+    await expect(rows).toHaveCount(1);
+    const row = rows.first();
+    await expect(row).toHaveAttribute("data-state", "completed");
     const workload = await readSingleCompletedSubagentWorkload(apiClient, sessionId);
     await expectNoBackgroundJobsChip(testPage);
 
     await testPage.reload();
     await session.waitForLoad();
     await session.waitForChatIdle({ timeout: 30_000 });
-    await expect(cards).toHaveCount(1);
-    await expect(card.getByLabel("Completed")).toHaveCount(1);
+    await expect(rows).toHaveCount(1);
+    await expect(row).toHaveAttribute("data-state", "completed");
     await expectSubagentWorkloadPreserved(apiClient, sessionId, workload);
     await expectNoBackgroundJobsChip(testPage);
 
@@ -166,12 +169,15 @@ test.describe("Mobile subagent card", () => {
       })
       .toBe(true);
 
-    await expect(card.locator('[data-testid="subagent-meta-resume"]')).toContainText("Resumed x1", {
-      timeout: 15_000,
-    });
-    await expect(card.getByLabel("Completed")).toHaveCount(1);
+    await openAgentRow(testPage, row, true);
+    const detail = agentDetailSurface(testPage, true);
+    const meta = detail.getByTestId("agent-detail-meta");
+    await expect(meta).toContainText("Resumed x1", { timeout: 15_000 });
+    await expect(meta).toContainText("Completed");
+    await expect(meta).toHaveText(/Resumed x1$/);
     await expectSubagentWorkloadPreserved(apiClient, sessionId, workload);
     await expectNoBackgroundJobsChip(testPage);
+    await closeAgentDetail(testPage, session, true);
     const overflow = await testPage.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
@@ -191,6 +197,30 @@ test.describe("Mobile subagent card", () => {
     );
     try {
       await expectLateSubagentReadyAfterChild(testPage, apiClient, seedData, signalFile, testInfo);
+    } finally {
+      fs.rmSync(signalFile, { force: true });
+    }
+  });
+
+  test("delivers a message while a subagent keeps streaming text", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const signalFile = path.join(
+      backend.tmpDir,
+      `mobile-streaming-subagent-${Date.now()}-${testInfo.workerIndex}.signal`,
+    );
+    try {
+      await expectPromptReachesAgentDuringSubagentText(
+        testPage,
+        apiClient,
+        seedData,
+        signalFile,
+        testInfo,
+      );
     } finally {
       fs.rmSync(signalFile, { force: true });
     }

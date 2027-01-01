@@ -60,6 +60,15 @@ describe("subscribeEnvironmentRefresh", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it("reloads for the profile a dynamic profile selected", () => {
+    const { client, emit } = fakeClient();
+    const reload = vi.fn();
+    subscribeEnvironmentRefresh(client, { ...targets, executionProfileId: "selected" }, reload);
+    emit("agent.profile.updated", { profile: { id: "selected" } });
+    vi.advanceTimersByTime(300);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it("unsubscribes and cancels a pending reload", () => {
     const { client, emit, count } = fakeClient();
     const reload = vi.fn();

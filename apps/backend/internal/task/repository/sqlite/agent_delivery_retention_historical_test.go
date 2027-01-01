@@ -3,12 +3,14 @@ package sqlite
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 // @covers AC-PLATFORM-DELIVERY-RETENTION-001.4 AC-PLATFORM-DELIVERY-RETENTION-002.3
@@ -30,8 +32,8 @@ func TestDeliveryRetentionIntegrationHistoricalCanonicalPayloads(t *testing.T) {
 					t.Fatalf("preview must find independent output behind protected terminal: %+v %v", preview, err)
 				}
 				result, err := repo.RunAgentDeliveryRetentionBatch(t.Context(), models.AgentDeliveryRetentionBatchOptions{})
-				if err != nil || result.EventPayloadsPruned != 2 || result.EventRowsRetired != 0 || result.PromptPayloadsPruned != 0 {
-					t.Fatalf("independent bodies must compact without retiring protected evidence: %+v %v", result, err)
+				if err != nil || result.EventPayloadsPruned != 2 || result.EventRowsRetired != map[bool]int{false: 2, true: 0}[missing] || result.PromptPayloadsPruned != 0 {
+					t.Fatalf("proven bodies must compact and only proven receipts can go: %+v %v", result, err)
 				}
 				assertHistoricalRetentionEvidence(t, repo, terminal, events, missing)
 				if got := retentionCanonicalContent(t, repo, terminal.SessionID); got != before {
@@ -83,9 +85,16 @@ func assertHistoricalRetentionEvidence(t *testing.T, repo *Repository, terminal 
 		t.Fatalf("protected terminal changed: bytes=%d err=%v", terminalBytes, err)
 	}
 	for _, event := range events {
-		var bytes int
-		if err := repo.db.QueryRowx(repo.db.Rebind(`SELECT LENGTH(payload) FROM agent_delivery_inbox WHERE stream_id = ? AND sequence = ?`), event.StreamID, event.Sequence).Scan(&bytes); err != nil {
+		var stored []int
+		if err := repo.db.Select(&stored, repo.db.Rebind(`SELECT LENGTH(payload) FROM agent_delivery_inbox WHERE stream_id = ? AND sequence = ?`), event.StreamID, event.Sequence); err != nil {
 			t.Fatal(err)
+		}
+		if removable := event.Sequence < 4 && !missing; removable != (len(stored) == 0) {
+			t.Fatalf("event %d has %d receipts, removable=%t", event.Sequence, len(stored), removable)
+		}
+		bytes := 0
+		if len(stored) == 1 {
+			bytes = stored[0]
 		}
 		if event.Sequence >= 4 {
 			if bytes != len(event.Payload) {
@@ -96,8 +105,8 @@ func assertHistoricalRetentionEvidence(t *testing.T, repo *Repository, terminal 
 		if bytes != 0 {
 			t.Fatalf("redundant body %d retained %d bytes", event.Sequence, bytes)
 		}
-		if inserted, err := repo.ReceiveAgentDeliveryEvent(ctx, &event, 5); err != nil || inserted {
-			t.Fatalf("identical replay must remain duplicate: %v %v", inserted, err)
+		if inserted, err := repo.ReceiveAgentDeliveryEvent(ctx, &event, 5); !errors.Is(err, repoerrors.ErrAgentDeliveryReplayExpired) || inserted {
+			t.Fatalf("replay below the checkpoint must expire: %v %v", inserted, err)
 		}
 		event.Payload = []byte(`{"type":"message_chunk","text":"changed replay"}`)
 		if inserted, err := repo.ReceiveAgentDeliveryEvent(ctx, &event, 5); err == nil || inserted {
@@ -105,8 +114,8 @@ func assertHistoricalRetentionEvidence(t *testing.T, repo *Repository, terminal 
 		}
 	}
 	cursor, err := repo.GetAgentDeliveryCursor(ctx, terminal.StreamID)
-	if err != nil || cursor.ProjectedSequence != 5 || cursor.RetiredSequence != 0 {
-		t.Fatalf("protected cursor changed: %+v %v", cursor, err)
+	if err != nil || cursor.ProjectedSequence != 5 || cursor.RetiredSequence != 5 {
+		t.Fatalf("checkpoint must pass protected evidence: %+v %v", cursor, err)
 	}
 	if !missing {
 		prompt, err := repo.GetAgentDeliverySubmission(ctx, terminal.SubmissionID)

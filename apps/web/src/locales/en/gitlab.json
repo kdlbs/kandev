@@ -330,7 +330,6 @@
   "mrAutomationAutoFixPromptResetFailed": "Failed to reset auto-fix prompt.",
   "mrPopoverOpenInGitlab": "Open !{{mriid}} in GitLab",
   "mrPopoverUnlink": "Unlink !{{mriid}}",
-  "mrPopoverPassRate": "Pass rate",
   "mrPopoverNoPipeline": "No pipeline has started",
   "mrPopoverApproved": "Approved",
   "mrPopoverAwaitingReview": "Awaiting review",
@@ -386,5 +385,6 @@
   "presetAuthored": "Authored",
   "presetCreated": "Created",
   "presetReviewRequested": "Review requested",
-  "replacementTokenRequiredForHost": "Enter a personal access token for the new GitLab host."
+  "replacementTokenRequiredForHost": "Enter a personal access token for the new GitLab host.",
+  "mrActions": "Merge request actions"
 }

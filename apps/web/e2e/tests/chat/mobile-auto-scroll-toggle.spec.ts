@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -6,6 +7,7 @@ import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { dwell, watchWs } from "../../helpers/causal-waits";
+import { checkTouchReturn } from "./panel-return";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import { waitForStableActiveSession } from "../../helpers/session-store";
@@ -41,7 +43,7 @@ function mobileOverflowScript(prefix: string): string {
 }
 
 async function switchMobileTask(testPage: Page, title: string): Promise<void> {
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   const sheet = testPage.getByRole("dialog", { name: "Tasks" });
   const taskRow = sheet.getByTestId("sidebar-task-item").filter({ hasText: title });
   await expect(taskRow).toBeVisible({ timeout: 15_000 });
@@ -492,6 +494,10 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
       await gate.release();
       await expect(markerMessages).toHaveCount(2, { timeout: 15_000 });
       await waitForAgentReply(activeChat, marker, 15_000);
+      // The disabled transcript re-applies its frozen offset on every message and
+      // working-state render, so the turn ending is the render to await first.
+      // Wait without reloading: a reload would restore the offset being checked.
+      await expect(session.anyIdleInput()).toBeVisible({ timeout: 30_000 });
 
       await expect
         .poll(
@@ -878,3 +884,7 @@ for (const mode of ["animated", "instant", "reduced"] as const) {
     await checkThinkingPosition(testPage, apiClient, seedData, true, mode);
   });
 }
+
+test("panel return touch recovery", async ({ testPage, apiClient, seedData }) => {
+  await checkTouchReturn(testPage, apiClient, seedData);
+});

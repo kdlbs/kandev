@@ -3,6 +3,7 @@ package acp
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"io"
 	"reflect"
 	"testing"
@@ -93,6 +94,33 @@ func TestClientSideConnection_UnknownVendorRequestReturnsMethodNotFound(t *testi
 	}
 	if errorMap["code"] != float64(-32601) {
 		t.Fatalf("error code = %#v, want -32601", errorMap["code"])
+	}
+}
+
+func TestClientSideConnection_ReportsPeerDisconnect(t *testing.T) {
+	clientToAgentReader, clientToAgentWriter := io.Pipe()
+	agentToClientReader, agentToClientWriter := io.Pipe()
+	t.Cleanup(func() {
+		_ = clientToAgentReader.Close()
+		_ = clientToAgentWriter.Close()
+	})
+	connection := acpsdk.NewClientSideConnection(NewClient(), clientToAgentWriter, agentToClientReader)
+
+	result := make(chan error, 1)
+	go func() {
+		_, err := connection.NewSession(t.Context(), acpsdk.NewSessionRequest{Cwd: "/work", McpServers: []acpsdk.McpServer{}})
+		result <- err
+	}()
+	_ = readJSONRPCLine(t, clientToAgentReader)
+	_ = agentToClientWriter.Close()
+
+	select {
+	case err := <-result:
+		if !errors.Is(err, acpsdk.ErrPeerDisconnected) {
+			t.Fatalf("error = %v, want ErrPeerDisconnected", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the request did not end with the peer")
 	}
 }
 

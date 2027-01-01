@@ -80,6 +80,14 @@ export function isTaskNavigationAbort(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
 }
 
+/**
+ * An abort that the read's owner did not request comes from the browser, which ends the requests of
+ * a page that is being left. It says nothing about the task, so it counts as a network failure.
+ */
+function asInterruptedRead(error: unknown): unknown {
+  return isTaskNavigationAbort(error) ? new TypeError("Task navigation read interrupted") : error;
+}
+
 export function isTemporaryTaskNavigationError(error: unknown): boolean {
   return isTemporaryReadError(error);
 }
@@ -354,14 +362,15 @@ export class TaskNavigationReads {
     cycle: number;
     cycleExpired: boolean;
   }): { kind: "fatal"; error: unknown } | { kind: "retry"; error: unknown; delayMs: number } {
-    const { record, controller, error, attempt, cycle, cycleExpired } = args;
+    const { record, controller, attempt, cycle, cycleExpired } = args;
     if (cycleExpired) {
       return { kind: "fatal", error: this.publishCycleDeadline(record, attempt, cycle) };
     }
-    if (controller.signal.aborted || isTaskNavigationAbort(error)) {
+    if (controller.signal.aborted) {
       return { kind: "fatal", error: abortError() };
     }
     this.assertCurrent(record, controller.signal);
+    const error = asInterruptedRead(args.error);
     const temporary = isTemporaryTaskNavigationError(error);
     if (!temporary || attempt === RETRY_DELAYS_MS.length) {
       this.publish(record, {

@@ -420,6 +420,8 @@ Kandev resolves some host-side GitHub credentials by running `gh` as the service
 
 File-stored `gh` credentials can work without a Linux user session. Do not enable lingering only for those credentials. An account stored only in a keyring still requires the service to reach that account's keyring through its user bus.
 
+On Linux, `gh` commands that agents run in task shells follow the same rule. Kandev gives these shells an explicit user bus address, so `gh` does not start a new `dbus-daemon` for each command. To use another bus, set `DBUS_SESSION_BUS_ADDRESS` to a concrete address in the service or executor profile environment. An empty value or `autolaunch:` is ignored for agent shells.
+
 ### Service starts but agents fail
 
 Read service logs first. A service has a smaller `PATH` and no interactive shell environment, so tools or credentials visible in a terminal may be absent. Configure executor credentials through Kandev's profile/settings paths, use stable executable paths, and verify Docker/SSH/Sprites connectivity as described in [Executors](executors.md#troubleshooting).

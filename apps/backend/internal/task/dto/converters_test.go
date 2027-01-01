@@ -467,6 +467,31 @@ func TestFromTurnPreservesSubsecondOrderingPrecision(t *testing.T) {
 	}
 }
 
+func TestFromTurnIncludesConcreteExecutionAttribution(t *testing.T) {
+	got := FromTurn(&models.Turn{
+		ID:                 "turn-route",
+		TaskSessionID:      "session-route",
+		TaskID:             "task-route",
+		ExecutionProfileID: "candidate-profile",
+		RouteGeneration:    4,
+	})
+	if got.ExecutionProfileID != "candidate-profile" || got.RouteGeneration != 4 {
+		t.Fatalf("route attribution = (%q, %d), want (candidate-profile, 4)",
+			got.ExecutionProfileID, got.RouteGeneration)
+	}
+	payload, err := json.Marshal(got)
+	if err != nil {
+		t.Fatalf("json.Marshal(TurnDTO): %v", err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(payload, &decoded); err != nil {
+		t.Fatalf("json.Unmarshal(TurnDTO): %v", err)
+	}
+	if decoded["execution_profile_id"] != "candidate-profile" || decoded["route_generation"] != float64(4) {
+		t.Fatalf("serialized route attribution = %#v", decoded)
+	}
+}
+
 func TestFromTurnOmitsInternalTurnChangeActorMetadata(t *testing.T) {
 	turn := &models.Turn{
 		ID: "turn-privacy", TaskID: "task-privacy", TaskSessionID: "session-privacy",

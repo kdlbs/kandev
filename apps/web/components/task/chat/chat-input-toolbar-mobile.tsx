@@ -17,6 +17,7 @@ import { ContextPopover } from "./context-popover";
 import { ImplementPlanButton } from "./implement-plan-button";
 import { ResetContextButton } from "./reset-context-button";
 import { AttachFilesButton, PlanToggleButton, SubmitButton } from "./chat-input-toolbar-primitives";
+import type { SendNowOption } from "./send-options-menu";
 import { McpIndicator } from "./mcp-explorer/mcp-indicator";
 import type { ContextFile } from "@/lib/state/context-files-store";
 import type { SHORTCUTS } from "@/lib/keyboard/constants";
@@ -56,9 +57,11 @@ export type MobileToolbarProps = {
   isUtilityConfigured: boolean;
   isDisabled: boolean;
   submitDisabledReason?: string;
+  onRefusedSubmit?: () => void;
   isSending: boolean;
   onCancel: () => void | Promise<void>;
   onSubmit: () => void;
+  sendNow?: SendNowOption;
   submitShortcut: (typeof SHORTCUTS)[keyof typeof SHORTCUTS];
   composerCapability?: PluginComposerCapability;
   composerSurface?: "task-chat" | "quick-chat";
@@ -280,10 +283,12 @@ function Submission(props: MobileToolbarProps & { standardPhone?: boolean }) {
       hasContent={props.hasContent}
       isDisabled={props.isDisabled}
       submitDisabledReason={props.submitDisabledReason}
+      onRefusedSubmit={props.onRefusedSubmit}
       isSending={props.isSending}
       planModeEnabled={props.planModeEnabled}
       onCancel={props.onCancel}
       onSubmit={props.onSubmit}
+      sendNow={props.sendNow}
       submitShortcut={props.submitShortcut}
       presentation={presentation}
     />

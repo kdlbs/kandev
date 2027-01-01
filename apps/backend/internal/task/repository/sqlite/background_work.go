@@ -50,6 +50,7 @@ const (
 		workload_id TEXT NOT NULL,
 		session_id TEXT NOT NULL,
 		provider_run_key TEXT NOT NULL DEFAULT '',
+		command_wait_json TEXT,
 		state TEXT NOT NULL DEFAULT 'unknown',
 		exit_code INTEGER,
 		started_at TIMESTAMP,
@@ -114,6 +115,7 @@ const (
 		workload_id TEXT NOT NULL,
 		session_id TEXT NOT NULL,
 		provider_run_key TEXT NOT NULL DEFAULT '',
+		command_wait_json TEXT,
 		state TEXT NOT NULL DEFAULT 'unknown',
 		exit_code INTEGER,
 		started_at TIMESTAMP,
@@ -222,6 +224,15 @@ func (r *Repository) CompareAndSwapBackgroundWorkloadAndRun(
 		return nil, nil, repoerrors.ErrBackgroundWorkVersionConflict
 	}
 
+	if run != nil && run.CommandWaitJSON != nil {
+		prior, err := backgroundRunTx(ctx, tx, run.SessionID, run.ID, true)
+		if err != nil {
+			return nil, nil, err
+		}
+		if prior != nil && prior.CommandWaitJSON != nil && (run.PreviousCommandWait == nil || *prior.CommandWaitJSON != *run.PreviousCommandWait) {
+			return nil, nil, repoerrors.ErrBackgroundWorkVersionConflict
+		}
+	}
 	if err := upsertBackgroundWorkloadTx(ctx, tx, workload); err != nil {
 		return nil, nil, err
 	}
@@ -236,7 +247,7 @@ func (r *Repository) CompareAndSwapBackgroundWorkloadAndRun(
 	}
 	var committedRun *models.BackgroundRun
 	if run != nil {
-		committedRun, err = backgroundRunTx(ctx, tx, run.SessionID, run.ID)
+		committedRun, err = backgroundRunTx(ctx, tx, run.SessionID, run.ID, false)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -366,11 +377,14 @@ func backgroundWorkloadTx(
 func backgroundRunTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
-	sessionID, id string,
+	sessionID, id string, lock bool,
 ) (*models.BackgroundRun, error) {
-	const query = `SELECT id, workload_id, session_id, provider_run_key, state, exit_code,
+	query := `SELECT id, workload_id, session_id, provider_run_key, command_wait_json, state, exit_code,
 				started_at, finished_at, created_at, updated_at
 	   FROM task_session_background_runs WHERE session_id = ? AND id = ?`
+	if lock && dialect.IsPostgres(tx.DriverName()) {
+		query += forUpdateClause
+	}
 	var run models.BackgroundRun
 	if err := tx.GetContext(ctx, &run, tx.Rebind(query), sessionID, id); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -542,11 +556,12 @@ func upsertBackgroundRunTx(
 	}
 
 	query := `INSERT INTO task_session_background_runs (
-			id, workload_id, session_id, provider_run_key, state, exit_code,
+			id, workload_id, session_id, provider_run_key, command_wait_json, state, exit_code,
 			started_at, finished_at, created_at, updated_at
 		) VALUES (
-			?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+			?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		) ON CONFLICT (session_id, id) DO UPDATE SET
+			command_wait_json = COALESCE(excluded.command_wait_json, task_session_background_runs.command_wait_json),
 			state = excluded.state,
 			exit_code = excluded.exit_code,
 			started_at = COALESCE(task_session_background_runs.started_at, excluded.started_at),
@@ -554,7 +569,7 @@ func upsertBackgroundRunTx(
 			updated_at = excluded.updated_at`
 
 	_, err = tx.ExecContext(ctx, tx.Rebind(query),
-		run.ID, run.WorkloadID, run.SessionID, run.ProviderRunKey, run.State, run.ExitCode,
+		run.ID, run.WorkloadID, run.SessionID, run.ProviderRunKey, run.CommandWaitJSON, run.State, run.ExitCode,
 		run.StartedAt, run.FinishedAt, run.CreatedAt, run.UpdatedAt,
 	)
 	if err != nil {
@@ -564,7 +579,7 @@ func upsertBackgroundRunTx(
 }
 
 func (r *Repository) GetBackgroundRun(ctx context.Context, sessionID, id string) (*models.BackgroundRun, error) {
-	query := `SELECT id, workload_id, session_id, provider_run_key, state, exit_code,
+	query := `SELECT id, workload_id, session_id, provider_run_key, command_wait_json, state, exit_code,
 				started_at, finished_at, created_at, updated_at
 	   FROM task_session_background_runs WHERE session_id = ? AND id = ?`
 	var run models.BackgroundRun
@@ -579,7 +594,7 @@ func (r *Repository) GetBackgroundRun(ctx context.Context, sessionID, id string)
 }
 
 func (r *Repository) ListBackgroundRunsByWorkload(ctx context.Context, sessionID, workloadID string) ([]*models.BackgroundRun, error) {
-	query := `SELECT id, workload_id, session_id, provider_run_key, state, exit_code,
+	query := `SELECT id, workload_id, session_id, provider_run_key, command_wait_json, state, exit_code,
 				started_at, finished_at, created_at, updated_at
 	   FROM task_session_background_runs WHERE session_id = ? AND workload_id = ? ORDER BY created_at ASC`
 	var runs []*models.BackgroundRun

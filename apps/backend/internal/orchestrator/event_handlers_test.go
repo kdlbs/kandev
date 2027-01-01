@@ -359,6 +359,10 @@ type mockAgentManager struct {
 	// deterministically without polling. Tests opt in by initializing the channel.
 	promptDone chan struct{}
 
+	modelState        *lifecycle.CachedModelState
+	modeState         *lifecycle.CachedModeState
+	availableCommands []streams.AvailableCommand
+
 	// Passthrough stdin tracking
 	passthroughStdinCalls []passthroughStdinCall
 	passthroughStdinErr   error
@@ -894,6 +898,15 @@ func (m *mockAgentManager) SetMcpMode(_ context.Context, executionID, mode strin
 func (m *mockAgentManager) WasSessionInitialized(_ string) bool { return false }
 func (m *mockAgentManager) GetSessionAuthMethods(_ string) []streams.AuthMethodInfo {
 	return nil
+}
+func (m *mockAgentManager) GetModelStateForSession(string) *lifecycle.CachedModelState {
+	return m.modelState
+}
+func (m *mockAgentManager) GetModeStateForSession(string) *lifecycle.CachedModeState {
+	return m.modeState
+}
+func (m *mockAgentManager) GetAvailableCommandsForSession(string) []streams.AvailableCommand {
+	return m.availableCommands
 }
 func (m *mockAgentManager) IsPassthroughSession(_ context.Context, _ string) bool {
 	return m.isPassthrough

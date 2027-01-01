@@ -11,6 +11,7 @@ import {
   computeLineDiffStats,
   type FileMutation,
 } from "./adapter";
+import { patchSides } from "./patch-lines";
 import type { DiffComment } from "./types";
 
 const FILE = "src/foo.ts";
@@ -313,6 +314,64 @@ describe("extractCodeFromDiff", () => {
     // +10 is the first context line; both addition lines are +11 and +12.
     const result = extractCodeFromDiff(diff, 10, 12, "additions");
     expect(result).toBe("context line\nadded line one\nadded line two");
+  });
+
+  it("quotes changed lines whose own text starts with -- or ++", () => {
+    const sql = `--- a/seed.sql
++++ b/seed.sql
+@@ -1,3 +1,3 @@
+--- seed data
++++ marker
+ select 1;
+-select 2;
++select 3;`;
+    expect(extractCodeFromDiff(sql, 1, 1, "deletions")).toBe("-- seed data");
+    expect(extractCodeFromDiff(sql, 3, 3, "deletions")).toBe("select 2;");
+    expect(extractCodeFromDiff(sql, 1, 1, "additions")).toBe("++ marker");
+    expect(extractCodeFromDiff(sql, 3, 3, "additions")).toBe("select 3;");
+  });
+
+  it("keeps line numbers and reconstructs both sides across separate hunks", () => {
+    const multiHunk = `diff --git a/seed.sql b/seed.sql
+index 1111111..2222222 100644
+--- a/seed.sql
++++ b/seed.sql
+@@ -1,2 +1,2 @@
+ first
+-old first
++new first
+@@ -10,2 +10,2 @@
+ second
+-old second
++new second`;
+
+    expect(patchSides(multiHunk)).toEqual({
+      original: "first\nold first\nsecond\nold second",
+      modified: "first\nnew first\nsecond\nnew second",
+    });
+    expect(extractCodeFromDiff(multiHunk, 11, 11, "deletions")).toBe("old second");
+    expect(extractCodeFromDiff(multiHunk, 11, 11, "additions")).toBe("new second");
+  });
+
+  it("filters headers from snippets without hunk headers", () => {
+    const snippet = `--- a/seed.sql
++++ b/seed.sql
+-old
++new
+\\ No newline at end of file`;
+
+    expect(patchSides(snippet)).toEqual({ original: "old", modified: "new" });
+  });
+
+  it("does not count the marker for a missing final newline as a line", () => {
+    const noNewline = `@@ -1,2 +1,2 @@
+ first
+-old last
+\\ No newline at end of file
++new last
+\\ No newline at end of file`;
+    expect(extractCodeFromDiff(noNewline, 2, 2, "additions")).toBe("new last");
+    expect(extractCodeFromDiff(noNewline, 1, 3, "deletions")).toBe("first\nold last");
   });
 
   it("returns an empty string when the range matches nothing", () => {

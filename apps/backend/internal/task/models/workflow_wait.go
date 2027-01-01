@@ -110,10 +110,15 @@ const WorkflowWaitCICursorPrefix = "ci2:"
 type WorkflowWaitCIObservation struct {
 	Cursor string
 	State  string
+	// SettledCursor is set while a failure still has checks running. It is the
+	// cursor of the same failure once they finish.
+	SettledCursor string
 }
 
 // Compare leaves an unknown observation alone. Legacy baselines and confirmed
-// reruns advance silently so only a new terminal outcome wakes the agent.
+// restarted checks advance silently so only a new terminal outcome, including
+// that of a rerun, wakes the agent. A failure with checks still running reports
+// again when they finish.
 func (o WorkflowWaitCIObservation) Compare(previous string) (result string, rebase bool) {
 	if o.Cursor == previous || !strings.HasPrefix(o.Cursor, WorkflowWaitCICursorPrefix) {
 		return "", false
@@ -122,7 +127,9 @@ func (o WorkflowWaitCIObservation) Compare(previous string) (result string, reba
 	case "pending":
 		return "", true
 	case "success", "failure":
-		if !strings.HasPrefix(previous, WorkflowWaitCICursorPrefix) {
+		// Checks that restart under a finished failure are a rerun.
+		rerun := o.SettledCursor != "" && previous == o.SettledCursor
+		if rerun || !strings.HasPrefix(previous, WorkflowWaitCICursorPrefix) {
 			return "", true
 		}
 		return "ci:updated:" + o.State, false

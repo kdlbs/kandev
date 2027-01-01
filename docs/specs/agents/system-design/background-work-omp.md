@@ -130,6 +130,13 @@ these events. There is no fixed cap, because a cap could drop a result.
 
 Events from a previous execution or resume attempt are still rejected.
 
+A background event also carries the delivery submission of its launch prompt, which
+shows where the report came from. `prepareAgentEventWithReceipt` takes the submission
+that is recovered after a connection loss from live events. It must not take it from a
+background event. Otherwise a report during a later prompt would make the backend
+recover the earlier prompt, find it settled, and not attach to the running one. The
+same rule applies to connections without durable delivery and to every agent.
+
 ## Lifecycle
 
 | Event | Workload state |

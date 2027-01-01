@@ -1,3 +1,4 @@
+import { exerciseSSHConnectionChoice } from "../../helpers/ssh-connection-choice";
 import {
   exerciseSSHContextSetup,
   exerciseSSHConcurrentEdit,
@@ -109,6 +110,20 @@ test("reconciles a changed executor after setup (UI fixtures)", async ({ backend
   const release = await backend.useEnv({ KANDEV_FEATURES_SSH_CONNECTION_MANAGER: "true" });
   try {
     await exerciseSSHConcurrentEdit(testPage);
+  } finally {
+    await testPage.close();
+    await release();
+  }
+});
+
+// @covers AC-EXECUTORS-SSH-SETUP-001.1, 001.3, 001.5
+test("connection choice distinguishes failed reads, empty lists and unfinished setup", async ({
+  backend,
+  testPage,
+}) => {
+  const release = await backend.useEnv({ KANDEV_FEATURES_SSH_CONNECTION_MANAGER: "true" });
+  try {
+    await exerciseSSHConnectionChoice(testPage);
   } finally {
     await testPage.close();
     await release();

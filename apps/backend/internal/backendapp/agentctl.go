@@ -16,6 +16,7 @@ import (
 	"github.com/kandev/kandev/internal/common/ownershipperiod"
 	"github.com/kandev/kandev/internal/common/processidentity"
 	"github.com/kandev/kandev/internal/secrets"
+	systemtaskmemory "github.com/kandev/kandev/internal/system/taskmemory"
 	"go.uber.org/zap"
 )
 
@@ -81,6 +82,7 @@ type agentctlProvisionOptions struct {
 	// unowned reaper then shuts it down one unowned period later, which
 	// triggers the next replacement with the same defect. Nil means ctx.
 	lifetimeCtx context.Context
+	taskMemory  *systemtaskmemory.Service
 }
 
 // provideAgentctlLauncher starts or adopts the agentctl control server for
@@ -114,39 +116,12 @@ func provideAgentctlLauncher(
 	if result != nil {
 		var adoptedMonitor *agentctlclient.AdoptedRuntimeMonitor
 		if result.adopted {
-			probe := agentctlclient.NewControlClient(cfg.Agent.StandaloneHost, cfg.Agent.StandalonePort, log,
-				agentctlclient.WithControlAuthToken(cfg.Agent.StandaloneAuthToken))
+			probe := agentctlclient.NewProvenControlClient(cfg.Agent.StandaloneHost, cfg.Agent.StandalonePort, log,
+				cfg.Agent.StandaloneAuthToken, cfg.ResolvedHomeDir())
 			adoptedMonitor = agentctlclient.NewAdoptedRuntimeMonitor(probe, result.serverIdentity,
 				result.processIdentity, adoptedMonitorInterval, cfg.Agentctl.RecoveryReadTimeout,
-				cfg.Agentctl.RecoveryReadRetries, nil, func(observation agentctlclient.RuntimeObservation) {
-					log.Warn("adopted agentctl runtime requires recovery action",
-						zap.String("evidence", string(observation.Evidence)))
-					if result.stopRenewal != nil {
-						result.stopRenewal()
-					}
-					reason := agentctlclient.AvailabilityReasonOwnershipUnverified
-					safeToReplace := false
-					if observation.Evidence == agentctlclient.RuntimeEvidenceProcessExited {
-						containCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-						containErr := processidentity.TerminateOwnedSession(containCtx, observation.ProcessIdentity, time.Second)
-						cancel()
-						if containErr == nil {
-							reason = agentctlclient.AvailabilityReasonAgentctlExited
-							safeToReplace = true
-						} else {
-							log.Warn("adopted agentctl descendants could not be verified and contained",
-								zap.String("recovery_outcome", "ownership_unverified"))
-						}
-					}
-					if !candidate.MarkUnexpectedExitWithReason(reason) {
-						log.Debug("ignored adopted agentctl health result for a retired runtime epoch",
-							zap.String("evidence", string(observation.Evidence)))
-						return
-					}
-					if options.onRuntimeLoss != nil {
-						options.onRuntimeLoss(candidate.Epoch(), reason, safeToReplace)
-					}
-				})
+				cfg.Agentctl.RecoveryReadRetries, nil,
+				adoptedRuntimeObserver(log, candidate, result.stopRenewal, options.onRuntimeLoss))
 			previousCleanup := result.cleanup
 			result.cleanup = func() error {
 				adoptedMonitor.Stop()
@@ -174,6 +149,9 @@ func provideAgentctlLauncher(
 		if adoptedMonitor != nil {
 			adoptedMonitor.Start(lifetimeCtx)
 		}
+		if options.taskMemory != nil && result.processIdentity.PID > 0 {
+			options.taskMemory.RecordHelperStarted(ctx, result.processIdentity.PID, false, true)
+		}
 		return result, nil
 	}
 	fresh, err := spawnFreshAgentctl(ctx, lifetimeCtx, cfg, log, candidate, store, secretStore, options)
@@ -187,6 +165,69 @@ func provideAgentctlLauncher(
 		fresh.inheritedRecordScope = scope
 	}
 	return fresh, err
+}
+
+// adoptedRuntimeObserver suspends the adopted runtime while its server cannot
+// be verified, keeping renewal running so the server does not reap itself, and
+// retires it only on terminal evidence.
+func adoptedRuntimeObserver(
+	log *logger.Logger,
+	candidate *agentctlclient.RuntimeBindingCandidate,
+	stopRenewal func(),
+	onRuntimeLoss agentctlclient.RuntimeLossHandler,
+) func(agentctlclient.RuntimeObservation) {
+	return func(observation agentctlclient.RuntimeObservation) {
+		evidence := zap.String("evidence", string(observation.Evidence))
+		if observation.Evidence == agentctlclient.RuntimeEvidenceHealthy {
+			if candidate.Resume() {
+				log.Info("adopted agentctl runtime answered again", evidence)
+			}
+			return
+		}
+		if !observation.Evidence.Terminal() {
+			if candidate.Suspend() {
+				log.Warn("adopted agentctl runtime is not answering; checking until it does", evidence)
+			}
+			return
+		}
+		retireAdoptedRuntime(log, candidate, observation, stopRenewal, onRuntimeLoss)
+	}
+}
+
+func retireAdoptedRuntime(
+	log *logger.Logger,
+	candidate *agentctlclient.RuntimeBindingCandidate,
+	observation agentctlclient.RuntimeObservation,
+	stopRenewal func(),
+	onRuntimeLoss agentctlclient.RuntimeLossHandler,
+) {
+	log.Warn("adopted agentctl runtime requires recovery action",
+		zap.String("evidence", string(observation.Evidence)))
+	if stopRenewal != nil {
+		stopRenewal()
+	}
+	reason := agentctlclient.AvailabilityReasonOwnershipUnverified
+	safeToReplace := false
+	if observation.Evidence == agentctlclient.RuntimeEvidenceProcessExited {
+		containCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		containErr := processidentity.TerminateOwnedSession(containCtx, observation.ProcessIdentity, time.Second)
+		cancel()
+		if containErr == nil {
+			reason = agentctlclient.AvailabilityReasonAgentctlExited
+			safeToReplace = true
+		} else {
+			log.Warn("adopted agentctl descendants could not be verified and contained",
+				zap.String("recovery_outcome", "ownership_unverified"))
+		}
+	}
+	if !candidate.MarkUnexpectedExitWithReason(reason) {
+		log.Debug("ignored adopted agentctl health result for a retired runtime epoch",
+			zap.String("evidence", string(observation.Evidence)))
+		return
+	}
+	if onRuntimeLoss != nil {
+		onRuntimeLoss(candidate.Epoch(), reason, safeToReplace)
+	}
 }
 
 // resolveSurvivingAgentctl applies the agent-survival capability gate to a
@@ -272,8 +313,8 @@ func adoptSurvivingAgentctl(
 	// renewing on a stale/mismatched cadence lets the server's own reaper
 	// fire while this backend still believes it owns it (Review round 3,
 	// finding 5).
-	renewer := startOwnershipRenewal(lifetimeCtx, log, outcome.Endpoint, outcome.Credential,
-		resolveAdoptedRenewalPeriod(outcome.UnownedPeriod))
+	renewer := startAdoptedOwnershipRenewal(lifetimeCtx, log, outcome.Endpoint, outcome.Credential,
+		cfg.ResolvedHomeDir(), resolveAdoptedRenewalPeriod(outcome.UnownedPeriod))
 
 	return &agentctlLauncherResult{
 		// Survival is enabled and this server was adopted, not spawned: the
@@ -330,10 +371,14 @@ func spawnFreshAgentctl(
 			current.Stop()
 		}
 	}
+	startupConfig := cfg.ManagedAgentctlStartupConfig()
+	if options.taskMemory != nil {
+		startupConfig.TaskMemory = options.taskMemory.StartupLocalConfig()
+	}
 	l, cleanup, err := startManagedAgentctl(ctx, launcher.Config{
 		Host:          cfg.Agent.StandaloneHost,
 		Port:          cfg.Agent.StandalonePort,
-		StartupConfig: cfg.ManagedAgentctlStartupConfig(),
+		StartupConfig: startupConfig,
 		OnRuntimeExit: func(report launcher.ExitReport) {
 			stopRenewal()
 			reason := agentctlclient.AvailabilityReasonOwnershipUnverified
@@ -360,6 +405,9 @@ func spawnFreshAgentctl(
 	// Store the agentctl control-server PID so local/standalone executor rows can
 	// carry a real host-local liveness handle (executors_running.local_pid).
 	cfg.Agent.StandalonePID = l.Pid()
+	if options.taskMemory != nil {
+		options.taskMemory.RecordHelperStarted(ctx, l.Pid(), startupConfig.TaskMemory.Enabled(), false)
+	}
 
 	if cfg.Features.AgentSurvival {
 		endpoint := net.JoinHostPort(cfg.Agent.StandaloneHost, strconv.Itoa(cfg.Agent.StandalonePort))
@@ -457,7 +505,36 @@ func startOwnershipRenewal(
 	}
 	client := agentctlclient.NewControlClient(host, port, log)
 	client.SetAuthToken(credential)
-	renewer := agentruntime.NewOwnershipRenewer(client, ownershipRenewalInterval(period), log)
+	return startRenewer(ctx, log, client, period)
+}
+
+// startAdoptedOwnershipRenewal renews an adopted server's ownership. Its
+// endpoint can change hands while it is not answering, so every claim is
+// preceded by an ownership challenge.
+func startAdoptedOwnershipRenewal(
+	ctx context.Context,
+	log *logger.Logger,
+	endpoint string,
+	credential string,
+	binding string,
+	period time.Duration,
+) *agentruntime.OwnershipRenewer {
+	host, port, err := splitEndpoint(endpoint)
+	if err != nil {
+		log.Warn("failed to start ownership renewal loop; endpoint malformed", zap.Error(err))
+		return nil
+	}
+	client := agentctlclient.NewProvenControlClient(host, port, log, credential, binding)
+	return startRenewer(ctx, log, client, period)
+}
+
+func startRenewer(
+	ctx context.Context,
+	log *logger.Logger,
+	claimer agentruntime.OwnershipClaimer,
+	period time.Duration,
+) *agentruntime.OwnershipRenewer {
+	renewer := agentruntime.NewOwnershipRenewer(claimer, ownershipRenewalInterval(period), log)
 	renewer.Start(ctx)
 	return renewer
 }

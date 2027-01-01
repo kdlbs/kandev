@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect } from "@playwright/test";
 import { test } from "../../fixtures/test-base";
 import { watchWs } from "../../helpers/causal-waits";
@@ -30,7 +31,7 @@ test("updates an unopened phone task row while the picker stays open", async ({
   await testPage.goto(`/t/${seed.navigationTaskId}`);
   await new SessionPage(testPage).waitForLoad();
 
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   const picker = testPage.getByRole("dialog", { name: "Tasks" });
   await expect(picker).toBeVisible();
   const targetRow = picker
@@ -76,7 +77,7 @@ test("keeps requested review status on the phone row through entry and reload", 
     const session = new SessionPage(testPage);
     await session.waitForLoad();
 
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const picker = testPage.getByRole("dialog", { name: "Tasks" });
     await expect(picker).toBeVisible();
     const targetRow = picker
@@ -122,7 +123,7 @@ test("keeps requested review status on the phone row through entry and reload", 
     await session.waitForLoad();
     await testPage.reload();
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const returnedPicker = testPage.getByRole("dialog", { name: "Tasks" });
     await expect(returnedPicker).toBeVisible();
     const returnedTargetRow = returnedPicker

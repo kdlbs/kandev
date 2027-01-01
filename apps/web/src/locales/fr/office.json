@@ -1087,5 +1087,10 @@
   "toRecipient": "À {{name}}",
   "addInstructionFile": "Ajouter un fichier d’instructions",
   "advancedUnsupportedPayload": "Les commentaires de plan et d’aperçu ne peuvent pas encore être envoyés depuis le mode avancé. Votre brouillon a été conservé.",
-  "taskActivityEmpty": "L'activité des tâches apparaît lorsque l'agent travaille sur une tâche."
+  "taskActivityEmpty": "L'activité des tâches apparaît lorsque l'agent travaille sur une tâche.",
+  "routingMigrationWarningsTitle": "Le routage Office hérité doit être vérifié",
+  "routingMigrationWarningsDescription": "Certains paramètres de routage hérités n'ont pas pu être migrés automatiquement. Consultez les avertissements ci-dessous et choisissez explicitement des profils d'exécution si nécessaire.",
+  "routingMigrationWarningAgent": "Agent : {{agent}}",
+  "routingMigrationWarningProvider": "Fournisseur : {{provider}}",
+  "routingMigrationWarningTier": "Niveau : {{tier}}"
 }

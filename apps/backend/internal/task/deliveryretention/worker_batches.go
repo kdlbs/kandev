@@ -23,11 +23,13 @@ func (w *Worker) batchRowLimit(phase string) int {
 	return limit
 }
 
-func (w *Worker) recordBatchFailure(ctx context.Context, phase, reason string, err error) {
+// recordBatchFailure reports whether the failure only lowered the row ceiling.
+func (w *Worker) recordBatchFailure(ctx context.Context, phase, reason string, err error) bool {
 	if ctx.Err() != nil {
-		return
+		return false
 	}
 	previous := w.batchRowLimit(phase)
+	adapted := false
 	// Retry the same protected frontier with less work after an expired lease.
 	// The configured ceiling and repository transaction budgets still apply.
 	if errors.Is(err, context.DeadlineExceeded) {
@@ -35,13 +37,21 @@ func (w *Worker) recordBatchFailure(ctx context.Context, phase, reason string, e
 			w.batchRows = make(map[string]int)
 		}
 		w.batchRows[phase] = max(1, previous/2)
+		adapted = previous > 1
 	}
 	if w.opts.Logger != nil {
-		w.opts.Logger.Warn("agent_delivery.retention.batch_failed",
+		// Shrinking the batch is the expected answer to a busy host. A single
+		// row that still misses the deadline leaves nothing to adapt.
+		log := w.opts.Logger.Warn
+		if adapted {
+			log = w.opts.Logger.Debug
+		}
+		log("agent_delivery.retention.batch_failed",
 			zap.String("phase", phase), zap.String("reason", reason),
 			zap.Int("candidate_rows", previous), zap.Int("next_candidate_rows", w.batchRowLimit(phase)),
-			zap.Error(err))
+			zap.String("source", failureSource(err)), zap.Error(loggableBatchError(err)))
 	}
+	return adapted
 }
 
 func (w *Worker) recordBatchSuccess(phase string) {

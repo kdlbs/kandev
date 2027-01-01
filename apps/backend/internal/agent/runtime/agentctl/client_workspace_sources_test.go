@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/kandev/kandev/internal/common/logger"
@@ -61,6 +62,32 @@ func TestMaterializeRepository_ReturnsTypedRemoteError(t *testing.T) {
 	}
 	if remoteErr.StatusCode != http.StatusConflict || remoteErr.Message != "destination already exists" {
 		t.Fatalf("error = %#v", remoteErr)
+	}
+}
+
+func TestMaterializeRepository_PreservesContributionFetchReason(t *testing.T) {
+	for _, tc := range []struct{ reason, message string }{
+		{"http_504", "contribution source fetch failed (HTTP 504)"},
+		{"unrecognized", "could not fetch the contribution source branch"},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				_ = json.NewEncoder(w).Encode(map[string]string{
+					"error": "must-not-leak", "contribution_fetch_reason": tc.reason,
+				})
+			}))
+			t.Cleanup(server.Close)
+			log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "json"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := newClient(server.URL, log, WithAuthToken("test-token"))
+			response, err := c.MaterializeRepository(context.Background(), MaterializeRepositoryRequest{})
+			if err == nil || !strings.Contains(err.Error(), tc.message) || response.Error != tc.message {
+				t.Fatalf("response = %#v, error = %v; want %q", response, err, tc.message)
+			}
+		})
 	}
 }
 

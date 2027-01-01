@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Agent results produced during a connection drop now appear on their own, and OpenCode background jobs stay visible after an idle workspace is unloaded."}

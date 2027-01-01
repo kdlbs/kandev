@@ -9,23 +9,10 @@ export function deriveSessionFlags(session: TaskSession | null | undefined) {
   const state = session?.state;
   const errorMessage = session?.error_message;
   const isStarting = state === "STARTING";
-  const isRunning = state === "RUNNING";
-  // ADR-0049. Three conditions, not two:
-  //  (a) generating       — RUNNING, foreground actively producing output
-  //  (b) background-idle   — foreground settled, spawned background work remains
-  //  (c) fully idle        — no foreground or background work
-  // `isAgentBusy` gates the composer (queue-vs-send): only a foreground-
-  // generating turn (a) blocks input; (b) accepts it. An absent/unknown
-  // substate defaults to generating, preserving the historical
-  // reject-while-RUNNING contract.
-  const hasBackgroundWork = session?.foreground_activity === "background";
+  // Every RUNNING turn queues composer input; concurrent handoff and steering
+  // experiments are withdrawn, so legacy activity fields never open a direct path.
   const inputMode = deriveSessionInputMode(session);
   const isAgentBusy = inputMode === "queue";
-  // supportsSteering is true only when a send would be delivered into a
-  // still-generating turn: RUNNING, generating (so it would otherwise queue),
-  // and the connected agent advertised the capability. The composer uses it to
-  // promise delivery-now rather than a queued follow-up.
-  const supportsSteering = isRunning && !hasBackgroundWork && !!session?.supports_steering;
   // `isWorking` drives the spinner/affordance: any live turn (generating OR
   // background-idle) plus STARTING — it must stay up through (b).
   const isWorking = isSessionWorking(session);
@@ -37,7 +24,6 @@ export function deriveSessionFlags(session: TaskSession | null | undefined) {
     isStarting,
     isWorking,
     isAgentBusy,
-    supportsSteering,
     isFailed,
     isCompleted,
     needsRecovery,

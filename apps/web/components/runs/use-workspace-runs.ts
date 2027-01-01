@@ -38,7 +38,7 @@ export function useWorkspaceRuns(workspaceId: string | undefined) {
   // overwrite the result of a refresh the user triggered after it.
   const requestRef = useRef(0);
 
-  const refresh = useCallback(() => {
+  const refresh = useCallback((): Promise<void> => {
     // Claim a request id unconditionally, including when there is no workspace.
     // Skipping it here let a response already in flight for the previous
     // workspace land afterwards and repopulate a feed that should be empty.
@@ -46,10 +46,10 @@ export function useWorkspaceRuns(workspaceId: string | undefined) {
 
     if (!workspaceId) {
       setLoading(false);
-      return;
+      return Promise.resolve();
     }
     setLoading(true);
-    listWorkspaceAutomationRuns(workspaceId, WORKSPACE_RUNS_LIMIT)
+    return listWorkspaceAutomationRuns(workspaceId, WORKSPACE_RUNS_LIMIT)
       .then((result) => {
         if (requestRef.current !== requestId) return;
         setLoaded({ workspaceId, runs: result ?? EMPTY_RUNS });
@@ -67,7 +67,7 @@ export function useWorkspaceRuns(workspaceId: string | undefined) {
   }, [workspaceId]);
 
   useEffect(() => {
-    refresh();
+    void refresh();
   }, [refresh]);
 
   // Masked during render, not in an effect. A same-workspace refresh keeps the

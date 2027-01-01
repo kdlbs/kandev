@@ -1066,5 +1066,10 @@
   "toRecipient": "To {{name}}",
   "addInstructionFile": "Add instruction file",
   "advancedUnsupportedPayload": "Plan and preview comments cannot be sent from Advanced yet. Your draft was kept.",
-  "taskActivityEmpty": "Task activity appears after the agent works on a task."
+  "taskActivityEmpty": "Task activity appears after the agent works on a task.",
+  "routingMigrationWarningsTitle": "Legacy Office routing needs review",
+  "routingMigrationWarningsDescription": "Some legacy routing settings could not be migrated automatically. Review the warnings below and choose execution profiles explicitly where needed.",
+  "routingMigrationWarningAgent": "Agent: {{agent}}",
+  "routingMigrationWarningProvider": "Provider: {{provider}}",
+  "routingMigrationWarningTier": "Tier: {{tier}}"
 }

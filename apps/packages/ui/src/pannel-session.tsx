@@ -21,6 +21,8 @@ interface SessionPanelContentProps {
   tabIndex?: number;
   /** Lets touch selection-action docks attach to this scroller's bottom edge. */
   selectionDockHost?: boolean;
+  /** Disable when the host owns visibility restoration for this scroller. */
+  restoreScroll?: boolean;
 }
 
 export function SessionPanel({
@@ -48,7 +50,16 @@ export function SessionPanel({
 
 export const SessionPanelContent = forwardRef<HTMLDivElement, SessionPanelContentProps>(
   function SessionPanelContent(
-    { children, overlay, className, wrapperClassName, sessionId, tabIndex, selectionDockHost },
+    {
+      children,
+      overlay,
+      className,
+      wrapperClassName,
+      sessionId,
+      tabIndex,
+      selectionDockHost,
+      restoreScroll = true,
+    },
     ref,
   ) {
     const internalRef = useRef<HTMLDivElement>(null);
@@ -72,28 +83,32 @@ export const SessionPanelContent = forwardRef<HTMLDivElement, SessionPanelConten
     // Save scrollTop on every scroll event so it's always up-to-date
     useEffect(() => {
       const el = internalRef.current;
-      if (!el) return;
+      if (!el || !restoreScroll) return;
 
       const onScroll = () => {
-        if (!isHiddenRef.current) {
+        // A scroll event can be delivered after display:none reset the offset
+        // but before the ResizeObserver reports it. A box with no height has no
+        // offset to remember.
+        if (!isHiddenRef.current && el.clientHeight > 0) {
           savedScrollTopRef.current = el.scrollTop;
         }
       };
 
       el.addEventListener("scroll", onScroll);
       return () => el.removeEventListener("scroll", onScroll);
-    }, []);
+    }, [restoreScroll]);
 
     // Detect hide/show via ResizeObserver and restore scroll position
     useEffect(() => {
       const el = internalRef.current;
-      if (!el) return;
-
+      if (!el || !restoreScroll) return;
+      let frame: number | undefined;
       const observer = new ResizeObserver((entries) => {
         for (const entry of entries) {
           const { width, height } = entry.contentRect;
 
           if (width === 0 || height === 0) {
+            if (frame !== undefined) cancelAnimationFrame(frame);
             isHiddenRef.current = true;
             return;
           }
@@ -102,7 +117,7 @@ export const SessionPanelContent = forwardRef<HTMLDivElement, SessionPanelConten
             isHiddenRef.current = false;
             const saved = savedScrollTopRef.current;
             const scrollTopAtSchedule = el.scrollTop;
-            requestAnimationFrame(() => {
+            frame = requestAnimationFrame(() => {
               // A transcript can reconcile its position in the expected
               // restore window. Do not overwrite a newer app or user scroll
               // with the stale offset captured before the panel was shown.
@@ -115,8 +130,12 @@ export const SessionPanelContent = forwardRef<HTMLDivElement, SessionPanelConten
       });
 
       observer.observe(el);
-      return () => observer.disconnect();
-    }, []);
+      return () => {
+        observer.disconnect();
+        if (frame !== undefined) cancelAnimationFrame(frame);
+        isHiddenRef.current = false;
+      };
+    }, [restoreScroll]);
 
     return (
       <div

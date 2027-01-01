@@ -2,9 +2,9 @@
 
 import { memo, type ReactNode } from "react";
 import { IconChevronDown } from "@tabler/icons-react";
+import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { computeRowIndent, resolveRowDepth } from "@/lib/sidebar/row-indent";
-import { TaskItemStatsRow } from "./task-item-stats-row";
 import { useTaskColor } from "@/hooks/use-task-color";
 import {
   manualTaskColorPresentation,
@@ -18,25 +18,20 @@ import type {
   TaskState,
   TaskSessionState,
 } from "@/lib/types/http";
-import { RemoteCloudTooltip } from "./remote-cloud-tooltip";
-import { TaskRowMetadata } from "./task-row-plugin-slots";
-import { ScrollOnOverflow } from "@kandev/ui/scroll-on-overflow";
-import { useTranslation } from "react-i18next";
-import { TaskItemComparisonUnavailable } from "./task-item-comparison-unavailable";
 import type { WipQueueStatus } from "@/lib/kanban/wip-queue";
 import type {
   TaskStatusSummaryLaunchQueue,
   TaskStatusSummaryQuotaWait,
 } from "@/lib/types/task-status-summary";
 import type { TaskWaitReason } from "@/lib/ui/waiting-reason";
-import { TaskItemLeadingBadges } from "./task-item-leading-badges";
 import {
   resolveTaskRowPresentation,
   type ResolvedTaskRowPresentation,
 } from "./task-row-presentation";
 import { TaskItemTrailing, type DiffStats } from "./task-item-trailing";
-import { TaskStateIcon } from "./task-state-icon";
-import { useIsTitleTruncated } from "@/hooks/use-is-title-truncated";
+import { getTaskStateIconLabelKey, TaskStateIcon } from "./task-state-icon";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { TaskItemContent } from "./task-item-content";
 
 type TaskItemProps = {
   title: string;
@@ -87,6 +82,7 @@ type TaskItemProps = {
   taskId?: string;
   /** Drives the `task-row-metadata` plugin slot's `workflowStepId`. */
   workflowStepId?: string | null;
+  workflowStepTitle?: string;
   primarySessionId?: string | null;
   hasPendingClarification?: boolean;
   hasPendingPermission?: boolean;
@@ -104,17 +100,19 @@ type TaskItemProps = {
   depth?: number;
   /** Number of subtasks under this parent task. Only set for parent rows. */
   subtaskCount?: number;
+  /** Number of subtasks with a running session; drives the group activity ring. */
+  runningSubtaskCount?: number;
   /** Whether the subtasks of this parent are currently hidden. */
   subtasksCollapsed?: boolean;
   /** Toggles subtask visibility when the chevron is clicked. */
   onToggleSubtasks?: () => void;
   /**
    * The task's repository as a stable slug (or name). A multi-repository task
-   * carries its primary repository here for compatibility. The complete
-   * ordered repository combination is projected through
-   * `TaskSwitcherItem.repositories` for sidebar grouping.
+   * carries its primary repository here for compatibility.
    */
   repositoryPath?: string;
+  /** Every repository of the task in attachment order, primary first. */
+  repositories?: string[];
   /**
    * Whether this row should name its repository. False when the list is grouped
    * by repository, where the section header already says it.
@@ -172,13 +170,16 @@ function taskItemRowClassName(
   isMultiSelected: boolean,
   isRoot: boolean,
   hasDetails: boolean,
+  isMobile: boolean,
 ): string {
   const rowSurfaceClass = isSelected
     ? "bg-primary/15 hover:bg-primary/20"
     : "bg-transparent hover:bg-foreground/[0.05]";
 
   return cn(
-    "group relative mx-2 my-0.5 flex w-[calc(100%-1rem)] gap-2 rounded-md py-2 pr-2 text-left text-sm outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-ring",
+    isMobile
+      ? "group relative my-0 flex w-full gap-2 rounded-none px-3 py-3 text-left text-sm outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      : "group relative mx-2 my-0.5 flex w-[calc(100%-1rem)] gap-2 rounded-md py-2 pr-2 text-left text-sm outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-ring",
     hasDetails ? "items-start" : "items-center",
     "transition-colors duration-75",
     rowSurfaceClass,
@@ -186,7 +187,7 @@ function taskItemRowClassName(
     // and add only the existing selection ring for the multi-selection state.
     isMultiSelected && !isSelected && "bg-primary/5",
     isMultiSelected && "ring-1 ring-inset ring-primary/40",
-    isRoot && "pl-2",
+    !isMobile && isRoot && "pl-2",
   );
 }
 
@@ -210,136 +211,6 @@ function pendingRemovalRowProps(isPendingRemoval?: boolean) {
     "aria-disabled": true as const,
     className: "cursor-wait opacity-60",
   };
-}
-
-function TaskItemTitle({ title }: { title: string }) {
-  const { ref, isTruncated } = useIsTitleTruncated<HTMLSpanElement>(title);
-  return (
-    <ScrollOnOverflow
-      ref={ref}
-      className="sidebar-task-title min-w-0"
-      data-testid="task-item-title"
-      data-truncated={isTruncated}
-    >
-      {title}
-    </ScrollOnOverflow>
-  );
-}
-
-type TaskItemContentProps = {
-  title: string;
-  flag?: ReactNode;
-  autopilot?: boolean;
-  priority?: TaskPriority;
-  taskId?: string;
-  workflowStepId?: string | null;
-  isRemoteExecutor?: boolean;
-  remoteExecutorId?: string;
-  remoteExecutorType?: string;
-  remoteExecutorName?: string;
-  primarySessionId?: string | null;
-  isArchived?: boolean;
-  isPinned?: boolean;
-  repositoryPath?: string;
-  prInfo?: { number: number; state: string; aggregateState?: string };
-  queuedCount?: number;
-  wipQueue?: WipQueueStatus;
-  launchQueue?: TaskStatusSummaryLaunchQueue | null;
-  issueInfo?: { url: string; number: number };
-  agentErrorMessage?: string | null;
-  hasUnreadMessages?: boolean;
-  comparisonUnavailable?: boolean;
-  resolvedTaskRow: ResolvedTaskRowPresentation;
-  relativeTime?: string;
-};
-
-function TaskItemContent({
-  title,
-  flag,
-  autopilot,
-  priority,
-  taskId,
-  workflowStepId,
-  isRemoteExecutor,
-  remoteExecutorId,
-  remoteExecutorType,
-  remoteExecutorName,
-  primarySessionId,
-  isArchived,
-  isPinned,
-  repositoryPath,
-  prInfo,
-  queuedCount,
-  wipQueue,
-  launchQueue,
-  issueInfo,
-  agentErrorMessage,
-  hasUnreadMessages,
-  comparisonUnavailable,
-  resolvedTaskRow,
-  relativeTime,
-}: TaskItemContentProps) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <span className="flex items-center gap-1 min-w-0 text-[13px] font-medium text-foreground leading-tight">
-        <TaskItemTitle title={title} />
-        {flag}
-        <TaskItemLeadingBadges
-          autopilot={autopilot}
-          priority={priority}
-          isPinned={isPinned}
-          taskId={taskId}
-          prInfo={prInfo}
-          showChangeRequestStatus={
-            resolvedTaskRow.trailing !== "change_request_status" &&
-            resolvedTaskRow.trailing !== "none"
-          }
-          issueInfo={issueInfo}
-          agentErrorMessage={agentErrorMessage}
-          hasUnreadMessages={hasUnreadMessages}
-        />
-        <TaskItemComparisonUnavailable unavailable={comparisonUnavailable} />
-        {isRemoteExecutor && (
-          <RemoteCloudTooltip
-            taskId={taskId ?? ""}
-            sessionId={primarySessionId ?? null}
-            executorId={remoteExecutorId}
-            executorType={remoteExecutorType}
-            fallbackName={remoteExecutorName ?? remoteExecutorType}
-            iconClassName="h-3 w-3"
-          />
-        )}
-        {isArchived && (
-          <span className="rounded px-1 py-px text-[10px] bg-amber-500/15 text-amber-500">
-            {t("task:filterDimensionArchived")}
-          </span>
-        )}
-      </span>
-      {taskId && resolvedTaskRow.detailsEnabled && (
-        <TaskRowMetadata
-          taskId={taskId}
-          workflowStepId={workflowStepId ?? null}
-          surface="sidebar"
-        />
-      )}
-      {resolvedTaskRow.detailsEnabled && (
-        <TaskItemStatsRow
-          updatedAt={relativeTime}
-          repositoryLabel={resolvedTaskRow.showRepository ? repositoryPath : undefined}
-          prInfo={resolvedTaskRow.showPullRequestNumber ? prInfo : undefined}
-          primarySessionId={primarySessionId}
-          queuedCount={queuedCount}
-          wipQueue={wipQueue}
-          launchQueue={launchQueue}
-          detailOrder={resolvedTaskRow.detailOrder}
-          showRelativeTime={resolvedTaskRow.showRelativeTime}
-          showRepository={resolvedTaskRow.showRepository}
-          showPullRequestNumber={resolvedTaskRow.showPullRequestNumber}
-        />
-      )}
-    </div>
-  );
 }
 
 function TaskItemActions({
@@ -379,6 +250,87 @@ function TaskItemActions({
   );
 }
 
+type TaskItemStatusIconProps = Pick<
+  TaskItemProps,
+  | "sessionState"
+  | "state"
+  | "foregroundActivity"
+  | "parkedOnBackgroundWork"
+  | "waitReason"
+  | "launchQueue"
+  | "quotaWait"
+  | "hasPendingClarification"
+  | "hasPendingPermission"
+  | "isPendingRemoval"
+  | "interrupted"
+  | "isOnLastWorkflowStep"
+  | "runningSubtaskCount"
+> & { isMobile: boolean };
+
+function TaskItemStatusIcon({ isMobile, ...props }: TaskItemStatusIconProps) {
+  const { t } = useTranslation();
+  const accessibleLabel = isMobile
+    ? t(
+        getTaskStateIconLabelKey({
+          sessionState: props.sessionState,
+          state: props.state,
+          foregroundActivity: props.foregroundActivity,
+          parkedOnBackgroundWork: props.parkedOnBackgroundWork,
+          waitReason: props.waitReason,
+          hasPendingClarification: false,
+          hasPendingPermission: false,
+          suppressGenericPendingInput: true,
+          isOnLastWorkflowStep: props.isOnLastWorkflowStep,
+          interrupted: props.interrupted,
+          launchQueue: props.launchQueue,
+          quotaWait: props.quotaWait,
+        }),
+      )
+    : undefined;
+  return (
+    <TaskStateIcon
+      sessionState={props.sessionState}
+      state={props.state}
+      foregroundActivity={props.foregroundActivity}
+      parkedOnBackgroundWork={props.parkedOnBackgroundWork}
+      waitReason={props.waitReason}
+      launchQueue={props.launchQueue}
+      quotaWait={props.quotaWait}
+      hasPendingClarification={isMobile ? false : props.hasPendingClarification}
+      hasPendingPermission={isMobile ? false : props.hasPendingPermission}
+      suppressGenericPendingInput={isMobile}
+      greenRunning={isMobile}
+      isPendingRemoval={props.isPendingRemoval}
+      interrupted={props.interrupted}
+      isOnLastWorkflowStep={props.isOnLastWorkflowStep}
+      runningSubtaskCount={props.runningSubtaskCount}
+      accessibleLabel={accessibleLabel}
+      showBackgroundTooltip
+    />
+  );
+}
+
+function TaskItemSubtaskToggle({
+  taskId,
+  subtaskCount,
+  subtasksCollapsed,
+  onToggleSubtasks,
+}: Pick<TaskItemProps, "taskId" | "subtaskCount" | "subtasksCollapsed" | "onToggleSubtasks">) {
+  if (!subtaskCount || !onToggleSubtasks) return null;
+  return (
+    <SubtaskToggle
+      taskId={taskId}
+      count={subtaskCount}
+      collapsed={!!subtasksCollapsed}
+      onToggle={onToggleSubtasks}
+    />
+  );
+}
+
+function taskItemIndentStyle(depth: number, paddingLeftPx: number, isMobile: boolean) {
+  return depth > 0 ? { paddingLeft: paddingLeftPx + (isMobile ? 12 : 0) } : undefined;
+}
+
 // eslint-disable-next-line max-lines-per-function
 export const TaskItem = memo(function TaskItem({
   title,
@@ -409,6 +361,7 @@ export const TaskItem = memo(function TaskItem({
   isDeleting,
   taskId,
   workflowStepId,
+  workflowStepTitle,
   primarySessionId,
   hasPendingClarification,
   hasPendingPermission,
@@ -416,9 +369,11 @@ export const TaskItem = memo(function TaskItem({
   isSubTask,
   depth,
   subtaskCount,
+  runningSubtaskCount,
   subtasksCollapsed,
   onToggleSubtasks,
   repositoryPath,
+  repositories,
   showRepository = true,
   prInfo,
   queuedCount,
@@ -434,6 +389,7 @@ export const TaskItem = memo(function TaskItem({
   isOnLastWorkflowStep = false,
   taskRowPresentation,
 }: TaskItemProps) {
+  const { isMobile } = useResponsiveBreakpoint();
   const effectiveMenuOpen = menuOpen || isDeleting === true;
   const pendingProps = pendingRemovalRowProps(isPendingRemoval);
   const resolvedTaskRow = resolveTaskRowPresentation(taskRowPresentation, { showRepository });
@@ -452,13 +408,14 @@ export const TaskItem = memo(function TaskItem({
       {...taskItemStateAttrs(isSelected, isMultiSelected)}
       onClick={taskItemRowClick(onSelect, onClick, isPendingRemoval)}
       onKeyDown={(e) => handleTaskItemKeyDown(e, onSelect, onClick, isPendingRemoval)}
-      style={indent.depth > 0 ? { paddingLeft: indent.paddingLeftPx } : undefined}
+      style={taskItemIndentStyle(indent.depth, indent.paddingLeftPx, isMobile)}
       className={cn(
         taskItemRowClassName(
           isSelected,
           isMultiSelected,
           indent.depth === 0,
           resolvedTaskRow.detailsEnabled,
+          isMobile,
         ),
         pendingProps.className,
         archiveConfirmation && "flex-wrap",
@@ -469,7 +426,8 @@ export const TaskItem = memo(function TaskItem({
         color={resolveTaskItemColor(automaticColor, manualColor)}
       />
       <RowConnector depth={indent.depth} leftPx={indent.connectorLeftPx} />
-      <TaskStateIcon
+      <TaskItemStatusIcon
+        isMobile={isMobile}
         sessionState={sessionState}
         state={state}
         foregroundActivity={foregroundActivity}
@@ -482,7 +440,7 @@ export const TaskItem = memo(function TaskItem({
         isPendingRemoval={isPendingRemoval}
         interrupted={interrupted}
         isOnLastWorkflowStep={isOnLastWorkflowStep}
-        showBackgroundTooltip
+        runningSubtaskCount={runningSubtaskCount}
       />
       <TaskItemContent
         title={title}
@@ -491,6 +449,7 @@ export const TaskItem = memo(function TaskItem({
         priority={priority}
         taskId={taskId}
         workflowStepId={workflowStepId}
+        workflowStepTitle={workflowStepTitle}
         isRemoteExecutor={isRemoteExecutor}
         remoteExecutorId={remoteExecutorId}
         remoteExecutorType={remoteExecutorType}
@@ -499,6 +458,7 @@ export const TaskItem = memo(function TaskItem({
         isArchived={isArchived}
         isPinned={isPinned}
         repositoryPath={repositoryPath}
+        repositories={repositories}
         prInfo={prInfo}
         queuedCount={queuedCount}
         wipQueue={wipQueue}
@@ -509,6 +469,15 @@ export const TaskItem = memo(function TaskItem({
         comparisonUnavailable={comparisonUnavailable}
         resolvedTaskRow={resolvedTaskRow}
         relativeTime={relativeTime}
+        isMobile={isMobile}
+        state={state}
+        sessionState={sessionState}
+        foregroundActivity={foregroundActivity}
+        parkedOnBackgroundWork={parkedOnBackgroundWork}
+        waitReason={waitReason}
+        hasPendingClarification={hasPendingClarification}
+        hasPendingPermission={hasPendingPermission}
+        isOnLastWorkflowStep={isOnLastWorkflowStep}
       />
       <TaskItemActions
         archiveConfirmation={archiveConfirmation}
@@ -520,14 +489,12 @@ export const TaskItem = memo(function TaskItem({
         taskId={taskId}
         prInfo={prInfo}
       />
-      {!!subtaskCount && subtaskCount > 0 && !!onToggleSubtasks && (
-        <SubtaskToggle
-          taskId={taskId}
-          count={subtaskCount}
-          collapsed={!!subtasksCollapsed}
-          onToggle={onToggleSubtasks}
-        />
-      )}
+      <TaskItemSubtaskToggle
+        taskId={taskId}
+        subtaskCount={subtaskCount}
+        subtasksCollapsed={subtasksCollapsed}
+        onToggleSubtasks={onToggleSubtasks}
+      />
     </div>
   );
 });

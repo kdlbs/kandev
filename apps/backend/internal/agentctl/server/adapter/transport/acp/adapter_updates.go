@@ -38,11 +38,13 @@ const (
 // callback, releasing the waiter once everything queued ahead has completed.
 //
 // weight is the encoded-byte charge held in notifBytes for this item. Barrier,
-// Cursor child, and Copilot native items carry zero weight.
+// Cursor child, and Copilot native items carry zero weight; Grok extension
+// notifications carry their encoded size like standard notifications.
 type notifWork struct {
 	notif            acp.SessionNotification
 	cursorChild      *cursorChildFrame
 	openCodeChild    *openCodeChildNotification
+	grokNotification *grokSessionNotification
 	native           *decodedCopilotNativeEvent
 	sync             chan struct{}
 	afterBarrier     func()
@@ -77,21 +79,29 @@ func (a *Adapter) enqueueACPUpdate(n acp.SessionNotification, encodedBytes int) 
 	if a.notificationNeedsNoticeBinding(n) {
 		noticeBinding = a.captureNoticeBindingSnapshot()
 	}
-	weight := a.chargeableNotificationBytes(encodedBytes)
-	if !a.acquireNotificationBytes(weight) {
-		return
-	}
-	select {
-	case <-a.lifetimeCtx.Done():
-		a.releaseNotificationBytes(weight)
-		return
-	case a.notifQueue <- notifWork{
+	a.admitNotifWork(notifWork{
 		notif:            n,
 		promptGeneration: a.currentPromptGeneration(),
 		noticeBinding:    noticeBinding,
 		receivedAt:       receivedAt,
-		weight:           weight,
-	}:
+		weight:           a.chargeableNotificationBytes(encodedBytes),
+	})
+}
+
+// admitNotifWork puts work on notifQueue in arrival order. The admission lock
+// covers the byte wait, so a barrier cannot pass an update received before it.
+func (a *Adapter) admitNotifWork(work notifWork) bool {
+	a.notifAdmissionMu.Lock()
+	defer a.notifAdmissionMu.Unlock()
+	if !a.acquireNotificationBytes(work.weight) {
+		return false
+	}
+	select {
+	case <-a.lifetimeCtx.Done():
+		a.releaseNotificationBytes(work.weight)
+		return false
+	case a.notifQueue <- work:
+		return true
 	}
 }
 
@@ -208,10 +218,8 @@ func (a *Adapter) syncNotifQueue() bool {
 // preceding notifications but before the worker can process later ones.
 func (a *Adapter) syncNotifQueueThen(afterBarrier func()) bool {
 	ch := make(chan struct{})
-	select {
-	case <-a.lifetimeCtx.Done():
+	if !a.admitNotifWork(notifWork{sync: ch, afterBarrier: afterBarrier}) {
 		return false
-	case a.notifQueue <- notifWork{sync: ch, afterBarrier: afterBarrier}:
 	}
 	select {
 	case <-a.lifetimeCtx.Done():
@@ -228,6 +236,22 @@ func (a *Adapter) discardPendingSessionStartupWarnings() {
 	a.bindingStartupNoticeOrigin = ""
 	a.clearCopilotSkillBudgetWarningEchoLocked()
 	a.mu.Unlock()
+}
+
+// syncNotifQueueThenContext waits for a FIFO barrier until ctx ends. The
+// barrier stays queued after an expired wait.
+func (a *Adapter) syncNotifQueueThenContext(ctx context.Context, afterBarrier func()) error {
+	done := make(chan bool, 1)
+	go func() { done <- a.syncNotifQueueThen(afterBarrier) }()
+	select {
+	case reached := <-done:
+		if !reached {
+			return context.Canceled
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // syncNotifQueueThenBounded queues a FIFO barrier and waits only within the
@@ -311,6 +335,10 @@ func (a *Adapter) processNotifWork(item notifWork) {
 		a.observeOpenCodeChildNotification(*item.openCodeChild)
 		return
 	}
+	if item.grokNotification != nil {
+		a.handleGrokSessionNotification(*item.grokNotification)
+		return
+	}
 	if item.native != nil {
 		a.handleCopilotNativeWork(*item.native)
 		return
@@ -340,6 +368,9 @@ func (a *Adapter) handleQueuedACPUpdate(
 	receivedAt time.Time,
 ) {
 	sessionID := string(n.SessionId)
+	if a.handleGrokChildNotification(n, promptGeneration) {
+		return
+	}
 	if a.consumeCopilotSkillBudgetWarningEcho(sessionID, n.Update) {
 		// The provider echoes an eligible native warning as assistant text. The
 		// typed warning already owns this information.
@@ -407,6 +438,9 @@ func (a *Adapter) handleQueuedACPUpdate(
 		a.mu.Lock()
 		if u.Plan != nil {
 			a.loadReplayPlan = u.Plan
+		}
+		if a.agentID == cursorAgentID && u.ToolCall != nil {
+			a.captureReplayCursorTodosLocked(sessionID, u.ToolCall.RawInput)
 		}
 		a.mu.Unlock()
 
@@ -531,7 +565,7 @@ func (a *Adapter) handleQueuedACPUpdate(
 			if lifecycleEvent != nil &&
 				lifecycleEvent.Type == streams.EventTypeForegroundIdle &&
 				promptGeneration != 0 &&
-				!a.supportsPromptHandoff() {
+				!a.supportsPromptQueueing() {
 				lifecycleEvent = nil
 			}
 			if lifecycleEvent != nil {
@@ -542,6 +576,9 @@ func (a *Adapter) handleQueuedACPUpdate(
 	a.stampUpdateTurnIdentity(leadingEvent, promptGeneration)
 	a.stampUpdateTurnIdentity(event, promptGeneration)
 	a.stampSessionSettingsReports(sessionID, leadingEvent, event)
+	if a.agentID == grokAgentID {
+		a.trackGrokRootEvent(event)
+	}
 	if n.Update.ToolCallUpdate != nil {
 		for _, controlUpdate := range a.codexControlCardUpdates(sessionID, n.Update.ToolCallUpdate) {
 			a.stampUpdateTurnIdentity(&controlUpdate, promptGeneration)
@@ -574,13 +611,6 @@ func (a *Adapter) handleQueuedACPUpdate(
 		a.maybeScheduleAsyncTurnComplete(*leadingEvent)
 	}
 	if event != nil {
-		if event.Type == streams.EventTypeForegroundIdle &&
-			a.markPromptHandoff(sessionID, event.PromptGeneration) {
-			if event.Data == nil {
-				event.Data = make(map[string]any)
-			}
-			event.Data[streams.AgentEventDataPromptHandoff] = true
-		}
 		shared.LogNormalizedEvent(shared.ProtocolACP, a.agentID, sessionID, event)
 		shared.TraceProtocolEvent(a.getPromptTraceCtx(), shared.ProtocolACP, a.agentID,
 			event.Type, rawData, event)
@@ -784,12 +814,16 @@ func (a *Adapter) convertACPContentNotification(
 
 	switch {
 	case u.AgentMessageChunk != nil:
-		return a.convertMessageChunkWithProtocolID(
+		event := a.convertMessageChunkWithProtocolID(
 			sessionID,
 			u.AgentMessageChunk.Content,
 			acpAssistantRole,
 			derefStr(u.AgentMessageChunk.MessageId),
-		), true
+		)
+		if event != nil {
+			event.ParentToolCallID = parentToolUseID(u.AgentMessageChunk.Meta)
+		}
+		return event, true
 
 	case u.UserMessageChunk != nil:
 		return a.convertMessageChunkWithProtocolID(
@@ -806,6 +840,7 @@ func (a *Adapter) convertACPContentNotification(
 				SessionID:         sessionID,
 				ProtocolMessageID: derefStr(u.AgentThoughtChunk.MessageId),
 				ReasoningText:     u.AgentThoughtChunk.Content.Text.Text,
+				ParentToolCallID:  parentToolUseID(u.AgentThoughtChunk.Meta),
 			}, true
 		}
 		return nil, true
@@ -896,11 +931,12 @@ func (a *Adapter) convertACPSessionNotification(n acp.SessionNotification) (*Age
 
 	case u.SessionInfoUpdate != nil:
 		return &AgentEvent{
-			Type:             streams.EventTypeSessionInfo,
-			SessionID:        sessionID,
-			SessionTitle:     derefStr(u.SessionInfoUpdate.Title),
-			SessionUpdatedAt: derefStr(u.SessionInfoUpdate.UpdatedAt),
-			SessionMeta:      a.sessionInfoMeta(sessionID, u.SessionInfoUpdate.Meta),
+			Type:               streams.EventTypeSessionInfo,
+			SessionID:          sessionID,
+			SessionTitle:       derefStr(u.SessionInfoUpdate.Title),
+			TaskTitleCandidate: a.taskTitleCandidate(derefStr(u.SessionInfoUpdate.Title)),
+			SessionUpdatedAt:   derefStr(u.SessionInfoUpdate.UpdatedAt),
+			SessionMeta:        a.sessionInfoMeta(sessionID, u.SessionInfoUpdate.Meta),
 		}, true
 
 	case u.UsageUpdate != nil:

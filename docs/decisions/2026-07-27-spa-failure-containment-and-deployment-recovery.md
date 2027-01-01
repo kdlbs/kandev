@@ -1,6 +1,6 @@
 # SPA Failure Containment and Deployment Recovery
 
-**Status:** accepted (amended 2026-10-25)
+**Status:** accepted (amended 2026-12-29)
 **Date:** 2026-07-27
 **Area:** frontend
 
@@ -50,7 +50,8 @@ recoverable surface.
   Loading, failure, and missing content must not be represented by an empty
   application root.
 - User-facing recovery copy is generic. Raw errors and component stacks remain
-  diagnostic output and are not displayed to users.
+  diagnostic output and are not displayed to users. The route fallback can copy
+  them to the clipboard after an explicit user action.
 
 ### Deployment-skew recovery
 
@@ -93,8 +94,11 @@ After every successful WebSocket connection, the application shell requests
   restart. It does not enter reload-required state.
 - Every authenticated application route presents the same persistent in-flow
   alert. The alert is not a toast and does not expire or allow dismissal.
-- The user must select **Reload page**. Kandev does not reload automatically
-  because the current route can contain unsaved work.
+- A document that the user has not touched since it loaded reloads once
+  automatically. It cannot contain unsaved work. A 60-second session marker
+  prevents a reload loop, and unavailable storage skips the reload.
+- In a touched document the user must select **Reload**, because the current route
+  can contain unsaved work. Kandev has no complete registry of unsaved edits.
 - A typed stale-settings-interlock response enters the same state when a
   protected mutation races with proactive detection.
 - Intentional restart and self-update flows coordinate with this state. One

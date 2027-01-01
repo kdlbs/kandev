@@ -144,13 +144,13 @@ test.describe("Mobile display settings groups", () => {
   test("switches from the phone drawer to the tablet sheet at the 768px boundary", async ({
     testPage,
   }) => {
-    await testPage.setViewportSize({ width: 767, height: 700 });
+    await testPage.setViewportSize({ width: 767, height: 850 });
     await testPage.goto("/");
     await testPage.getByTestId("kanban-board").waitFor({ state: "visible" });
     await openMobileMenu(testPage);
     await closeMobileMenu(testPage);
 
-    await testPage.setViewportSize({ width: 768, height: 700 });
+    await testPage.setViewportSize({ width: 768, height: 850 });
     await testPage.goto("/");
     await testPage.getByTestId("kanban-board").waitFor({ state: "visible" });
     await testPage.getByRole("button", { name: "Open menu" }).tap();

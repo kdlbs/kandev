@@ -1,10 +1,10 @@
 ---
-id: selected-feature-graduation-05
+id: 05-lsp-retirement
 title: Retire LSP continuity flag
 status: done
 wave: 5
 depends_on:
-  - selected-feature-graduation-02
+  - 02-lsp-default-on
 plan: plan.md
 requirements:
   - REQ-PLATFORM-LSP-CONTINUITY-GRADUATION-001

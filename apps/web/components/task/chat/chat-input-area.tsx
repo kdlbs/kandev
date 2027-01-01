@@ -8,6 +8,8 @@ import { getWebSocketClient } from "@/lib/ws/connection";
 import { useKeyboardShortcut } from "@/hooks/use-keyboard-shortcut";
 import { useMessageHandler, buildTaskMentionsContext } from "@/hooks/use-message-handler";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
+import { readProviderWait } from "@/lib/provider-wait";
+import { hasReplaceableTurn } from "@/hooks/domains/session/session-input-mode";
 import { useSessionRestarting } from "@/hooks/domains/session/use-session-restart";
 import { isSessionRestartPending } from "@/lib/session/session-restart-state";
 import { getShortcut } from "@/lib/keyboard/shortcut-overrides";
@@ -22,6 +24,7 @@ import { ComposerStatusNotices } from "./composer-status-notices";
 import { commentAttachmentsForDelivery } from "@/lib/state/slices/comments/format";
 import { usePlanActions } from "@/hooks/domains/kanban/use-plan-actions";
 import { useExecutorEnvironmentAvailability } from "@/hooks/domains/session/use-executor-environment-availability";
+import { environmentLiveResource } from "@/hooks/domains/session/environment-live-resource";
 import { useToast } from "@/components/toast-provider";
 import { isMessageSendError, MessageSendError } from "@/lib/chat/message-send-error";
 import { QueueAdmissionError, QueueFullError } from "@/lib/api/domains/queue-api";
@@ -36,7 +39,9 @@ import { ChatStatusBar, ComposerCIStatus, resolveStatusRowTaskId } from "./chat-
 import { toTaskPlanCommentRefs } from "@/lib/plan-comment-refs";
 import { toTaskPreviewFeedbackRefs } from "@/lib/preview-feedback-refs";
 import { PreviewFeedbackFallbackSurface } from "./preview-feedback-fallback-surface";
-import { isSessionSubmissionBlocked } from "@/lib/session-recovery-flow";
+import { isSessionSubmissionBlocked, recoveryRefusalMessageKey } from "@/lib/session-recovery-flow";
+import { summaryForSession } from "@/lib/session-recovery-summary";
+import { useRecoveryProgressClock } from "@/hooks/domains/session/use-recovery-progress-clock";
 export { shouldShowPreviewFeedbackFallback } from "./preview-feedback-fallback-surface";
 import {
   ComposerCollapseButton,
@@ -65,16 +70,16 @@ function useMeasuredHeight<T extends HTMLElement>() {
   return [ref, height] as const;
 }
 
+function showNotSentToast(description: string, toast: ReturnType<typeof useToast>["toast"]) {
+  toast({ title: t("task:messageNotSent"), description, variant: "error" });
+}
+
 /** Shows an error toast for a failed message send, distinguishing a known
  *  send error from an ambiguous connection drop/timeout. */
 function showMessageSendToast(error: unknown, toast: ReturnType<typeof useToast>["toast"]) {
   console.error("Failed to send message:", sanitizeSessionErrorDetails(error));
   if (error instanceof QueueFullError) {
-    toast({
-      title: t("task:messageNotSent"),
-      description: t("task:queueAdmissionFull"),
-      variant: "error",
-    });
+    showNotSentToast(t("task:queueAdmissionFull"), toast);
     return;
   }
   if (error instanceof QueueAdmissionError) {
@@ -84,19 +89,11 @@ function showMessageSendToast(error: unknown, toast: ReturnType<typeof useToast>
       "session-unavailable": t("task:queueAdmissionSessionUnavailable"),
       unavailable: t("task:queueAdmissionUnavailable"),
     }[error.code];
-    toast({
-      title: t("task:messageNotSent"),
-      description: copy,
-      variant: "error",
-    });
+    showNotSentToast(copy, toast);
     return;
   }
   if (isMessageSendError(error)) {
-    toast({
-      title: t("task:messageNotSent"),
-      description: sanitizeSessionErrorDetails(error, 240),
-      variant: "error",
-    });
+    showNotSentToast(sanitizeSessionErrorDetails(error, 240), toast);
     return;
   }
   toast({
@@ -229,6 +226,18 @@ async function submitChatPayload({
   return completeChatSubmission(payload, panelState, submittedContext);
 }
 
+/** Explains a send the composer refuses because recovery is blocked. */
+function useRefusedSendHandler(session: ChatPanelState["session"]) {
+  const { toast } = useToast();
+  const summary = session ? summaryForSession(session) : null;
+  const { now, anchorMs } = useRecoveryProgressClock(session, summary);
+  const messageKey = recoveryRefusalMessageKey(session, { now, progressStartedAt: anchorMs });
+  const explain = useCallback(() => {
+    if (messageKey) showNotSentToast(t(messageKey), toast);
+  }, [messageKey, toast]);
+  return messageKey ? explain : undefined;
+}
+
 export type SubmitHandlerOptions = {
   /** Applied to the composer message once per submit, before
    *  {@link buildSubmitMessage}, on both the `onSend` and direct send paths.
@@ -256,10 +265,12 @@ export function useSubmitHandler(
       if (isSending || isSessionRestartPending(storeApi, panelState.resolvedSessionId))
         return false;
       const liveState = storeApi.getState();
-      if (
-        panelState.resolvedSessionId &&
-        isSessionSubmissionBlocked(liveState.taskSessions.items[panelState.resolvedSessionId])
-      ) {
+      const liveSession = panelState.resolvedSessionId
+        ? liveState.taskSessions.items[panelState.resolvedSessionId]
+        : undefined;
+      if (isSessionSubmissionBlocked(liveSession)) {
+        const refusalKey = recoveryRefusalMessageKey(liveSession);
+        if (refusalKey) showNotSentToast(t(refusalKey), toast);
         return false;
       }
       if (panelState.planCommentMigration?.isBlocking) {
@@ -271,6 +282,11 @@ export function useSubmitHandler(
           toast,
         );
         return false;
+      }
+      if (panelState.taskId && panelState.resolvedSessionId) {
+        void environmentLiveResource
+          .refresh(storeApi, panelState.taskId, panelState.resolvedSessionId)
+          .catch(() => undefined);
       }
       setIsSending(true);
       try {
@@ -348,6 +364,9 @@ type ChatInputAreaProps = {
   onClarificationResolved: () => void;
   handleSubmit: (payload: ChatSubmitPayload) => ChatSubmitResult;
   handleCancelTurn: () => Promise<void>;
+  /** `handleSubmit` hands messages to the host's own pipeline, which cannot
+   *  replace a running turn. */
+  hostOwnsDelivery?: boolean;
   showRequestChangesTooltip: boolean;
   onRequestChangesTooltipDismiss?: () => void;
   panelState: ChatPanelState;
@@ -452,7 +471,8 @@ function useChatInputDerived(props: ChatInputAreaProps) {
     executor,
     placeholder,
   });
-  return { planActions, executor, composerProps };
+  const onRefusedSubmit = useRefusedSendHandler(panelState.session);
+  return { planActions, executor, composerProps: { ...composerProps, onRefusedSubmit } };
 }
 
 function blocksQueueAutoDelivery(
@@ -464,6 +484,7 @@ function blocksQueueAutoDelivery(
     managedConversationBlocksQueueDelivery(panelState.task) ||
     Boolean(panelState.task?.queuedForStepId) ||
     panelState.session?.route_state === "action_required" ||
+    readProviderWait(panelState.session?.metadata) !== null ||
     composerProps.needsRecovery ||
     composerProps.uncertainDelivery ||
     executor.unavailable ||
@@ -472,13 +493,27 @@ function blocksQueueAutoDelivery(
   );
 }
 
+/** Offers Send now under the rule of the queue rows: not while delivery is blocked. */
+function withSendNow(
+  props: ChatInputAreaProps,
+  derived: ReturnType<typeof useChatInputDerived>,
+  activeTurnId: string | null,
+) {
+  const canSendNow =
+    Boolean(activeTurnId) &&
+    !props.hostOwnsDelivery &&
+    !blocksQueueAutoDelivery(props.panelState, derived) &&
+    hasReplaceableTurn(props.panelState.session);
+  return { ...derived, composerProps: { ...derived.composerProps, canSendNow } };
+}
+
 function ChatInputAreaContents({
   props,
   derived,
   keyboardDocked,
 }: {
   props: ChatInputAreaProps;
-  derived: ReturnType<typeof useChatInputDerived>;
+  derived: ReturnType<typeof withSendNow>;
   keyboardDocked: boolean;
 }) {
   const {
@@ -496,21 +531,18 @@ function ChatInputAreaContents({
     showAgentStartHint = false,
   } = props;
   const { resolvedSessionId, taskId, isAgentBusy } = panelState;
+  const resolvedStatusTaskId = resolveStatusRowTaskId(taskId, statusTaskId);
   const disclosure = useComposerDisclosureContext();
   const { planActions, executor, composerProps } = derived;
   const { proceedStepName, proceed, isMoving } = planActions;
-  const disclosureRegionClassName = cn(
-    disclosure?.enabled && "px-2",
-    disclosure?.enabled && !keyboardDocked && "pb-2 pt-1",
+  const disclosureRegionClassName = getDisclosureRegionClassName(
+    Boolean(disclosure?.enabled),
+    keyboardDocked,
   );
   return (
     <>
       {disclosure?.enabled && (
-        <ComposerCIStatus
-          taskId={resolveStatusRowTaskId(taskId, statusTaskId)}
-          sessionId={resolvedSessionId}
-          standalone
-        />
+        <ComposerCIStatus taskId={resolvedStatusTaskId} sessionId={resolvedSessionId} standalone />
       )}
       <ComposerDisclosureRegion className={disclosureRegionClassName}>
         <ComposerStatusNotices
@@ -518,6 +550,7 @@ function ChatInputAreaContents({
           showAgentStartHint={showAgentStartHint}
           executorUnavailable={executor.unavailable}
           isRestarting={composerProps.isRestarting}
+          onSubmit={props.handleSubmit}
         />
         <QueueAffordance
           sessionId={resolvedSessionId}
@@ -527,7 +560,7 @@ function ChatInputAreaContents({
           renderStatusBar={(queueChip) => (
             <ChatStatusBar
               todoItems={panelState.todoItems}
-              taskId={resolveStatusRowTaskId(taskId, statusTaskId)}
+              taskId={resolvedStatusTaskId}
               sessionId={resolvedSessionId}
               detailActive={panelState.detailActive}
               sessionState={panelState.session?.state ?? null}
@@ -573,13 +606,22 @@ function ChatInputAreaContents({
   );
 }
 
+function getDisclosureRegionClassName(enabled: boolean, keyboardDocked: boolean): string {
+  return cn(enabled && "px-2", enabled && !keyboardDocked && "pb-2 pt-1");
+}
+
 export function ChatInputArea(props: ChatInputAreaProps) {
   const { panelState, surfaceClassName, keyboardDockedMaxHeight, keyboardBottomReservation } =
     props;
   const keyboardDockStyle = useMobileKeyboardDockStyle();
   const [inputAreaRef, inputAreaHeight] = useMeasuredHeight<HTMLDivElement>();
   const disclosure = useComposerDisclosureContext();
-  const derived = useChatInputDerived(props);
+  const activeTurnId = useAppStore((state) =>
+    props.panelState.session
+      ? (state.turns.activeBySession[props.panelState.session.id] ?? null)
+      : null,
+  );
+  const derived = withSendNow(props, useChatInputDerived(props), activeTurnId);
   const dockedLayout = resolveDockedChatInputLayout({
     dockStyle: keyboardDockStyle,
     taskId: panelState.taskId,

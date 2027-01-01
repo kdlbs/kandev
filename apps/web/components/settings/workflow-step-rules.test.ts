@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { WorkflowStep } from "@/lib/types/http";
 import { workflowId } from "@/lib/types/ids";
+import type { TransitionConfig } from "@/lib/types/workflow-actions";
 import {
+  changeMoveEvent,
   completionPolicyConflict,
-  transitionLabelKey,
+  signalMoveEligible,
   completionPolicyForPreset,
   setEventMove,
   type CompletionPreset,
@@ -182,25 +184,84 @@ describe("event move updates", () => {
   });
 });
 
-it("summarizes the actual event, signal and verification behind moves", () => {
-  const next = [{ type: "move_to_next" as const }];
-  const completion = { on_turn_complete: next };
-  expect(transitionLabelKey(makeStep())).toBe("workflows:transitionManual");
-  expect(transitionLabelKey(makeStep({ events: { on_turn_start: next } }))).toBe(
-    "workflows:transitionStart",
+it("keeps a move's destination and guards when its event changes", () => {
+  const guarded = {
+    type: "move_to_step" as const,
+    config: { step_id: "review", requires_approval: true },
+  };
+  const events = changeMoveEvent(
+    { on_turn_start: [guarded], on_pr_merged: [] },
+    "on_turn_start",
+    "on_pr_merged",
   );
-  expect(transitionLabelKey(makeStep({ events: { on_pr_closed: next, on_pr_merged: next } }))).toBe(
-    "workflows:transitionPRFinished",
-  );
-  expect(
-    transitionLabelKey(makeStep({ events: completion, auto_advance_requires_signal: true })),
-  ).toBe("workflows:transitionSignal");
-  expect(
-    transitionLabelKey(
-      makeStep({
-        events: completion,
-        completion_conditions: completionPolicyForPreset("ready_with_ci"),
-      }),
-    ),
-  ).toBe("workflows:transitionCI");
+  expect(events).toEqual({ on_turn_start: [], on_pr_merged: [guarded] });
+});
+
+it("only enables signals for reachable automatic destinations", () => {
+  const next = makeStep({ id: "next", position: 1 });
+  const step = makeStep({ events: { on_turn_complete: [{ type: "move_to_next" }] } });
+  expect(signalMoveEligible(step, [step])).toBe(false);
+  expect(signalMoveEligible(step, [step, next])).toBe(true);
+  for (const config of [
+    { step_id: step.id },
+    { step_id: "deleted" },
+    { step_id: next.id, requires_approval: true },
+  ]) {
+    const current = makeStep({ events: { on_turn_complete: [{ type: "move_to_step", config }] } });
+    expect(signalMoveEligible(current, [current, next])).toBe(false);
+  }
+});
+
+it("continues past an unreachable guarded neighbor to a valid move", () => {
+  for (const type of ["move_to_previous", "move_to_next"] as const) {
+    const target = makeStep({ id: "target", position: type === "move_to_next" ? -1 : 1 });
+    const step = makeStep({
+      position: 0,
+      events: {
+        on_turn_complete: [
+          {
+            type,
+            config: { if: { wait_for_quorum: { role: "review", threshold: "all" } } },
+          },
+          { type: "move_to_step", config: { step_id: target.id } },
+        ],
+      },
+    });
+    expect(signalMoveEligible(step, [step, target])).toBe(true);
+  }
+});
+
+it("falls back to a nested quorum guard when the top-level value is not an object", () => {
+  const target = makeStep({ id: "target", position: 1 });
+  const malformedLegacyConfig = {
+    wait_for_quorum: false,
+    if: { wait_for_quorum: { role: "reviewer", threshold: "all_approve" } },
+  } as unknown as TransitionConfig;
+  const step = makeStep({
+    events: {
+      on_turn_complete: [
+        {
+          type: "move_to_previous",
+          config: malformedLegacyConfig,
+        },
+        { type: "move_to_step", config: { step_id: target.id } },
+      ],
+    },
+  });
+
+  expect(signalMoveEligible(step, [step, target])).toBe(true);
+});
+
+it("skips an empty explicit target before checking later moves", () => {
+  const next = makeStep({ id: "next", position: 1 });
+  const step = makeStep({
+    events: {
+      on_turn_complete: [
+        { type: "move_to_step", config: { step_id: "" } },
+        { type: "move_to_next" },
+      ],
+    },
+  });
+
+  expect(signalMoveEligible(step, [step, next])).toBe(true);
 });

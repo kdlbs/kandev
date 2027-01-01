@@ -13,8 +13,8 @@ export type StorageRecoveryCopy = {
 };
 
 const STORAGE_TITLE_KEYS: Record<string, string> = {
-  disk_space_low: "task:storageRecoveryDiskTitle",
-  filesystem_full: "task:storageRecoveryFilesystemTitle",
+  disk_space_low: "chat:recoveryStorageNotEnoughSpaceTitle",
+  filesystem_full: "chat:recoveryStorageNotEnoughSpaceTitle",
   disk_quota_exceeded: "task:storageRecoveryQuotaTitle",
   journal_limit_reached: "task:storageRecoveryLimitTitle",
   stream_limit_reached: "task:storageRecoveryStreamLimitTitle",
@@ -23,16 +23,6 @@ const STORAGE_TITLE_KEYS: Record<string, string> = {
 };
 
 const STORAGE_BODY_KEYS: Record<string, { local: string; remote: string; unknown: string }> = {
-  disk_space_low: {
-    local: "task:storageRecoveryDiskBodyLocal",
-    remote: "task:storageRecoveryDiskBodyRemote",
-    unknown: "task:storageRecoveryDiskBodyUnknown",
-  },
-  filesystem_full: {
-    local: "task:storageRecoveryFilesystemBodyLocal",
-    remote: "task:storageRecoveryFilesystemBodyRemote",
-    unknown: "task:storageRecoveryFilesystemBodyUnknown",
-  },
   disk_quota_exceeded: {
     local: "task:storageRecoveryQuotaBodyLocal",
     remote: "task:storageRecoveryQuotaBodyRemote",
@@ -89,22 +79,46 @@ function storageMeasurementCopy(
   return null;
 }
 
+function isDiskFullCause(reason: string) {
+  return reason === "disk_space_low" || reason === "filesystem_full";
+}
+
+function diskFullReason(
+  cause: NonNullable<ReturnType<typeof storageCauseFromError>>,
+  t: StorageTranslate,
+) {
+  const measurements =
+    cause.diskAvailableBytes !== undefined && cause.diskRequiredBytes !== undefined
+      ? t("chat:recoveryStorageFreeNeeded", {
+          available: formatBytes(cause.diskAvailableBytes),
+          required: formatBytes(cause.diskRequiredBytes),
+        })
+      : null;
+  const executor = cause.executorLabel || t("task:storageAdvisoryExecutorFallback");
+  let guidance = t("chat:recoveryStorageFreeUnknown");
+  if (cause.location === "local_runtime") guidance = t("chat:recoveryStorageFreeLocal");
+  else if (cause.location === "executor_runtime")
+    guidance = t("chat:recoveryStorageFreeRemote", { executor });
+  return [measurements, guidance].filter(Boolean).join(" ");
+}
+
 export function storageFailureCopy(
   cause: NonNullable<ReturnType<typeof storageCauseFromError>>,
-  error: { occurredAt?: string } | null | undefined,
+  _error: { occurredAt?: string } | null | undefined,
   t: StorageTranslate,
 ): StorageRecoveryCopy {
   const executor = cause.executorLabel || t("task:storageAdvisoryExecutorFallback");
-  const parts = [t(storageBodyKey(cause.reason, cause.location), { executor })];
-  const measurements = storageMeasurementCopy(cause, t);
-  if (measurements) parts.push(measurements);
-  const occurredAt = error?.occurredAt ? new Date(error.occurredAt) : null;
-  if (occurredAt && !Number.isNaN(occurredAt.getTime())) {
-    parts.push(t("task:storageRecoveryReported", { time: formatDateTime(occurredAt) }));
-  }
+  const summary = isDiskFullCause(cause.reason)
+    ? diskFullReason(cause, t)
+    : [
+        t(storageBodyKey(cause.reason, cause.location), { executor }),
+        storageMeasurementCopy(cause, t),
+      ]
+        .filter(Boolean)
+        .join(" ");
   return {
     title: t(STORAGE_TITLE_KEYS[cause.reason] ?? "task:storageRecoveryGenericTitle"),
-    summary: parts.join(" "),
+    summary,
     showSummary: true,
   };
 }
@@ -113,6 +127,7 @@ export function storageFailureCopy(
 export function storageRecoveryDetailFields(
   cause: NonNullable<ReturnType<typeof storageCauseFromError>> | null,
   t: StorageTranslate,
+  occurredAt?: string,
 ): SessionErrorDetailsField[] {
   if (!cause) return [];
   const fields: SessionErrorDetailsField[] = [
@@ -146,5 +161,16 @@ export function storageRecoveryDetailFields(
     }
   }
   if (cause.executorLabel) add(t("task:storageDetailExecutor"), cause.executorLabel);
+  const reportedAt = occurredAt ? new Date(occurredAt) : null;
+  if (reportedAt && !Number.isNaN(reportedAt.getTime())) {
+    add(t("chat:recoveryStorageReported"), formatDateTime(reportedAt));
+  }
   return fields;
+}
+
+export function storageRecoveryDetailsNote(
+  cause: NonNullable<ReturnType<typeof storageCauseFromError>> | null,
+  t: StorageTranslate,
+) {
+  return cause?.reason === "filesystem_full" ? t("chat:recoveryStorageFilesystemInodes") : null;
 }

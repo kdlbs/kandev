@@ -106,6 +106,11 @@ func (a *Adapter) retainedACPApplicationError(err error) (*streams.ProviderError
 	if providerError == nil || !providerError.Valid() {
 		return nil, false
 	}
+	if a.dialect.promptErrorKind != nil {
+		if kind := a.dialect.promptErrorKind(err); kind != "" {
+			providerError.ErrorKind = kind
+		}
+	}
 	return providerError, true
 }
 
@@ -114,16 +119,15 @@ func (a *Adapter) retainedACPApplicationError(err error) (*streams.ProviderError
 func (a *Adapter) sendRetainedPromptError(
 	sessionID string,
 	promptGeneration uint64,
-	turn *promptTurnState,
-	notificationsDrained bool,
+	capacityContinuation *streams.CapacityContinuationSnapshot,
+	continuationSafety *streams.ContinuationSafetySnapshot,
 	disposition streams.PromptFailureDisposition,
 	providerError *streams.ProviderError,
 	syntheticReason string,
 	usage *streams.PromptUsage,
 ) {
-	var capacityContinuation *streams.CapacityContinuationSnapshot
-	if classified := routingerr.Classify(providerError.RoutingInput(routingerr.PhasePromptSend, a.agentID, providerError.Message)); classified.Code == routingerr.CodeModelCapacity {
-		capacityContinuation = a.capacityContinuationSnapshot(turn, notificationsDrained)
+	if classified := routingerr.Classify(providerError.RoutingInput(routingerr.PhasePromptSend, a.agentID, providerError.Message)); classified.Code != routingerr.CodeModelCapacity {
+		capacityContinuation = nil
 	}
 	a.cancelAsyncTurnComplete(sessionID)
 	a.sendUpdate(AgentEvent{
@@ -134,6 +138,7 @@ func (a *Adapter) sendRetainedPromptError(
 		Error:                    providerError.Message,
 		ProviderError:            providerError,
 		CapacityContinuation:     capacityContinuation,
+		ContinuationSafety:       continuationSafety,
 		PromptFailureDisposition: disposition,
 		Usage:                    usage,
 	})

@@ -46,12 +46,37 @@ func CommitCommandContext(
 	return command, nil
 }
 
+// InDirectory rebinds a prepared Git command so that it runs with directory as
+// its working directory, entered through the open descriptor instead of a path.
+// The command keeps git's arguments and environment; configure everything else
+// on the returned command.
+func InDirectory(ctx context.Context, git *exec.Cmd, directory *os.File) (*exec.Cmd, error) {
+	if git.Err != nil {
+		return nil, fmt.Errorf("find git: %w", git.Err)
+	}
+	environment := git.Env
+	if environment == nil {
+		environment = os.Environ()
+	}
+	return helperCommand(ctx, directory, git.Path, environment, git.Args[1:])
+}
+
 func commandContext(ctx context.Context, _ string, targetDirectory *os.File, gitArgs ...string) (*exec.Cmd, error) {
 	gitPath, err := subproc.GitExecutablePath()
 	if err != nil {
 		return nil, fmt.Errorf("find git: %w", err)
 	}
+	return helperCommand(ctx, targetDirectory, gitPath, os.Environ(), gitArgs)
+}
+
+func helperCommand(
+	ctx context.Context,
+	directory *os.File,
+	gitPath string,
+	environment, gitArgs []string,
+) (*exec.Cmd, error) {
 	if !filepath.IsAbs(gitPath) {
+		var err error
 		gitPath, err = filepath.Abs(gitPath)
 		if err != nil {
 			return nil, fmt.Errorf("resolve git executable: %w", err)
@@ -63,18 +88,18 @@ func commandContext(ctx context.Context, _ string, targetDirectory *os.File, git
 	}
 	commandArgs := append([]string{helperArgument, gitPath}, gitArgs...)
 	command := exec.CommandContext(ctx, executable, commandArgs...)
-	command.ExtraFiles = []*os.File{targetDirectory}
-	command.Env = withHelperEnvironment(os.Environ())
+	command.ExtraFiles = []*os.File{directory}
+	command.Env = withHelperEnvironment(environment)
 	return command, nil
 }
 
 func runInheritedDirectory(gitPath string, gitArgs []string) int {
 	if err := unix.Fchdir(inheritedDirectoryFD); err != nil {
-		fmt.Fprintf(os.Stderr, "git init helper: enter inherited directory: %v\n", err)
+		fmt.Fprintf(os.Stderr, "git directory helper: enter inherited directory: %v\n", err)
 		return 1
 	}
 	if err := subproc.ExecGit(gitPath, gitArgs, withoutHelperEnvironment(os.Environ())); err != nil {
-		fmt.Fprintf(os.Stderr, "git init helper: execute git: %v\n", err)
+		fmt.Fprintf(os.Stderr, "git directory helper: execute git: %v\n", err)
 		return 1
 	}
 	return 0

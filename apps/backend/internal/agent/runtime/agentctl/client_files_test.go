@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/worktree/copyfiles"
 )
@@ -25,7 +26,7 @@ func TestRequestFileTree_BuildsQueryAndDecodesNestedTree(t *testing.T) {
 		}
 	}`))
 
-	resp, err := newHTTPOnlyClient(srv.URL).RequestFileTree(context.Background(), "src/deep dir", 3)
+	resp, err := newHTTPOnlyClient(srv.URL).RequestFileTree(context.Background(), "src/deep dir", 3, false)
 	if err != nil {
 		t.Fatalf("RequestFileTree: %v", err)
 	}
@@ -71,7 +72,7 @@ func TestRequestFileTree_BuildsQueryAndDecodesNestedTree(t *testing.T) {
 func TestRequestFileTree_SurfacesResponseErrorField(t *testing.T) {
 	srv, _ := captureServer(t, jsonResponder(http.StatusOK, `{"error":"path escapes workspace"}`))
 
-	_, err := newHTTPOnlyClient(srv.URL).RequestFileTree(context.Background(), "../etc", 1)
+	_, err := newHTTPOnlyClient(srv.URL).RequestFileTree(context.Background(), "../etc", 1, false)
 	if err == nil {
 		t.Fatal("RequestFileTree returned nil error for error-bearing body")
 	}
@@ -83,7 +84,7 @@ func TestRequestFileTree_SurfacesResponseErrorField(t *testing.T) {
 func TestRequestFileTree_RejectsMalformedBody(t *testing.T) {
 	srv, _ := captureServer(t, jsonResponder(http.StatusOK, `{"root":`))
 
-	_, err := newHTTPOnlyClient(srv.URL).RequestFileTree(context.Background(), "src", 1)
+	_, err := newHTTPOnlyClient(srv.URL).RequestFileTree(context.Background(), "src", 1, false)
 	if err == nil {
 		t.Fatal("RequestFileTree returned nil error for truncated JSON")
 	}
@@ -98,7 +99,7 @@ func TestRequestFileTree_HonoursContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := newHTTPOnlyClient(srv.URL).RequestFileTree(ctx, "src", 1)
+	_, err := newHTTPOnlyClient(srv.URL).RequestFileTree(ctx, "src", 1, false)
 	if err == nil {
 		t.Fatal("RequestFileTree returned nil error for cancelled context")
 	}
@@ -116,7 +117,7 @@ func TestSearchFiles_BuildsQueryAndDecodesBothResultShapes(t *testing.T) {
 		]
 	}`))
 
-	resp, err := newHTTPOnlyClient(srv.URL).SearchFiles(context.Background(), "b.go&x", 25)
+	resp, err := newHTTPOnlyClient(srv.URL).SearchFiles(context.Background(), "b.go&x", 25, false)
 	if err != nil {
 		t.Fatalf("SearchFiles: %v", err)
 	}
@@ -148,7 +149,7 @@ func TestSearchFiles_BuildsQueryAndDecodesBothResultShapes(t *testing.T) {
 func TestSearchFiles_RejectsNonOKStatus(t *testing.T) {
 	srv, _ := captureServer(t, jsonResponder(http.StatusServiceUnavailable, `{"files":[]}`))
 
-	_, err := newHTTPOnlyClient(srv.URL).SearchFiles(context.Background(), "q", 5)
+	_, err := newHTTPOnlyClient(srv.URL).SearchFiles(context.Background(), "q", 5, false)
 	if err == nil {
 		t.Fatal("SearchFiles returned nil error for 503")
 	}
@@ -659,5 +660,26 @@ func TestMaterializeDiagnosticBundle_ContentTypeIsExactlyZip(t *testing.T) {
 	}
 	if mediaType != "application/zip" {
 		t.Errorf("media type = %q, want application/zip", mediaType)
+	}
+}
+
+func TestRequestFileContent_ReadsALegacyTooLargeResponseAsTooLarge(t *testing.T) {
+	// Helpers before the 413 status reported an over-limit file as a 400. Two message
+	// forms shipped: the one before the download route and the one with it.
+	for _, message := range []string{
+		"file too large to open (12000000 bytes, max 10MB)",
+		"file too large (max 10MB)",
+	} {
+		srv, _ := captureServer(t, jsonResponder(http.StatusBadRequest,
+			`{"path":"dump.sql","error":"`+message+`","size":12000000}`))
+
+		_, err := newHTTPOnlyClient(srv.URL).RequestFileContent(context.Background(), "dump.sql", "")
+		var tooLarge *types.FileTooLargeError
+		if !errors.As(err, &tooLarge) {
+			t.Fatalf("%q: error = %v, want FileTooLargeError", message, err)
+		}
+		if tooLarge.Size != 12000000 {
+			t.Fatalf("%q: size = %d, want 12000000", message, tooLarge.Size)
+		}
 	}
 }

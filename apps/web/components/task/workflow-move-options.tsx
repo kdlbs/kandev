@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useId, useState } from "react";
-import { IconInfoCircle } from "@tabler/icons-react";
+import { useCallback, useEffect, useId, useState } from "react";
+import { IconChevronRight, IconInfoCircle } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Checkbox } from "@kandev/ui/checkbox";
 import {
@@ -24,25 +24,43 @@ import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { createFocusReturnHandler } from "@/lib/dialog-focus-return";
-import type { WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
+import type {
+  WorkflowMoveEntryOptions,
+  WorkflowMovePreviewStepAgent,
+} from "@/lib/api/domains/kanban-api";
+import { useWorkflowMovePreview } from "@/hooks/domains/kanban/use-workflow-move-preview";
+import { useWorkflowMovePreviewRevision } from "@/hooks/domains/kanban/use-workflow-move-preview-revision";
 
-import { useWorkflowMoveSubmit, workflowMoveShortcutLabel } from "./use-workflow-move-submit";
-import { keepMoveOpenForPromptSuggestions } from "./workflow-move-surface";
+import { isStepAgentMoveError } from "./task-move-error-message";
 import {
-  WorkflowMovePreviewFooter,
-  type WorkflowMovePreviewTarget,
-} from "./workflow-move-preview-footer";
+  useRefreshPreviewAfterMoveError,
+  useWorkflowMoveSubmit,
+  workflowMoveShortcutLabel,
+} from "./use-workflow-move-submit";
+import { WorkflowMoveError } from "./workflow-move-error";
+import { keepMoveOpenForPromptSuggestions } from "./workflow-move-surface";
+import { WorkflowMovePreviewDisclosure } from "./workflow-move-preview";
+import type { WorkflowMovePreviewTarget } from "./workflow-move-preview-footer";
+import {
+  WorkflowStepAgentField,
+  type WorkflowStepAgentDraftValue,
+} from "./workflow-step-agent-field";
 
 export type WorkflowMoveOptionsDraft = {
   resetContext: boolean;
   instructions: string;
   skipStepPrompt: boolean;
+  moreOptionsOpen?: boolean;
+  /** undefined = untouched/omit, "" = reset, profile id = choose. */
+  stepAgentProfileId?: string;
 };
 
 const EMPTY_DRAFT: WorkflowMoveOptionsDraft = {
   resetContext: false,
   instructions: "",
   skipStepPrompt: false,
+  moreOptionsOpen: false,
+  stepAgentProfileId: undefined,
 };
 
 export function workflowMoveOptionsPayload(
@@ -53,6 +71,26 @@ export function workflowMoveOptionsPayload(
   if (draft.skipStepPrompt) payload.skip_step_prompt = true;
   if (draft.instructions.trim()) payload.instructions = draft.instructions.trim();
   return Object.keys(payload).length > 0 ? payload : undefined;
+}
+
+/**
+ * Whether a refused move is about the agent drafted here. The picker then shows
+ * the reason; every other refusal is shown by `WorkflowMoveError`.
+ */
+export function draftedAgentRejected(draft: WorkflowMoveOptionsDraft, error: unknown): boolean {
+  return Boolean(draft.stepAgentProfileId) && isStepAgentMoveError(error);
+}
+
+/**
+ * Whether an edit can resolve the refusal on screen. Only another agent answers
+ * an agent refusal, and opening More options changes nothing that is sent.
+ */
+export function editAnswersMoveError(
+  patch: Partial<WorkflowMoveOptionsDraft>,
+  error: unknown,
+): boolean {
+  if (isStepAgentMoveError(error)) return "stepAgentProfileId" in patch;
+  return Object.keys(patch).some((key) => key !== "moreOptionsOpen");
 }
 
 /**
@@ -80,7 +118,162 @@ type WorkflowMoveOptionsFieldsProps = {
   isTouchSurface: boolean;
   instructionsRows?: number;
   autoFocusInstructions?: boolean;
+  taskId?: string;
+  previewState?: ReturnType<typeof useWorkflowMovePreview>;
+  moveError?: unknown;
+  onPickerOpenChange?: (open: boolean) => void;
 };
+
+function useKnownStepAgent(
+  taskId: string | undefined,
+  liveStepAgent: WorkflowMovePreviewStepAgent | undefined,
+) {
+  const [known, setKnown] = useState<
+    { taskId: string; stepAgent: WorkflowMovePreviewStepAgent } | undefined
+  >();
+  useEffect(() => {
+    if (taskId && liveStepAgent) setKnown({ taskId, stepAgent: liveStepAgent });
+  }, [taskId, liveStepAgent]);
+  return liveStepAgent ?? (known && known.taskId === taskId ? known.stepAgent : undefined);
+}
+
+function WorkflowInstructionsField({
+  draft,
+  onDraftChange,
+  isTouchSurface,
+  instructionsRows,
+  autoFocusInstructions,
+}: Pick<
+  WorkflowMoveOptionsFieldsProps,
+  "draft" | "onDraftChange" | "isTouchSurface" | "instructionsRows" | "autoFocusInstructions"
+>) {
+  const { t } = useTranslation();
+  return (
+    <div className="grid min-w-0 gap-1.5">
+      <span className="font-medium">
+        {t("task:workflowMoveInstructionsLabel")}{" "}
+        <span className="font-normal text-muted-foreground">
+          {t("task:workflowMoveInstructionsOptional")}
+        </span>
+      </span>
+      <TaskPromptReferenceEditor
+        autoFocus={autoFocusInstructions}
+        value={draft.instructions}
+        onChange={(instructions) => onDraftChange({ instructions })}
+        placeholder={t("task:workflowMoveInstructionsPlaceholder")}
+        className={cn(
+          "rounded-md border border-input bg-transparent focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+          instructionsRows === 3 && "min-h-20",
+          isTouchSurface && "max-h-none overflow-visible text-base",
+        )}
+        promptSuggestions={{
+          label: t("task:workflowMoveInstructions"),
+          testId: "workflow-move-instructions",
+          inline: isTouchSurface,
+        }}
+      />
+    </div>
+  );
+}
+
+function WorkflowMoreOptions({
+  draft,
+  onDraftChange,
+  isTouchSurface,
+}: Pick<WorkflowMoveOptionsFieldsProps, "draft" | "onDraftChange" | "isTouchSurface">) {
+  const { t } = useTranslation();
+  const resetContextId = useId();
+  const skipStepPromptId = useId();
+  const rowClass = isTouchSurface
+    ? "flex items-center gap-2.5 min-h-11"
+    : "flex items-start gap-2.5";
+  const checkboxClass = cn(
+    "shrink-0",
+    isTouchSurface ? "after:-inset-x-3.5 after:-inset-y-3.5" : "mt-0.5",
+  );
+  const labelClass = cn(
+    "cursor-pointer leading-snug",
+    isTouchSurface && "flex min-h-11 min-w-0 flex-1 items-center",
+  );
+  const hintButtonClass = cn(
+    "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    isTouchSurface ? "size-11" : "mt-0.5 size-4",
+  );
+  const hasSelected = draft.resetContext || draft.skipStepPrompt;
+  const open = Boolean(draft.moreOptionsOpen) || hasSelected;
+  return (
+    <div className="grid gap-3">
+      <button
+        type="button"
+        className={cn(
+          "inline-flex cursor-pointer items-center gap-1.5 self-start rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          isTouchSurface && "min-h-11",
+        )}
+        aria-expanded={open}
+        aria-controls={`${resetContextId}-more`}
+        disabled={hasSelected}
+        onClick={() => onDraftChange({ moreOptionsOpen: !draft.moreOptionsOpen })}
+        data-testid="workflow-move-more-options"
+      >
+        <IconChevronRight
+          aria-hidden="true"
+          className={cn("size-3.5 transition-transform", open && "rotate-90")}
+        />
+        {t("task:workflowMoveMoreOptions")}
+      </button>
+      {open && (
+        <div id={`${resetContextId}-more`} className="grid gap-3">
+          <div className={rowClass}>
+            <Checkbox
+              className={checkboxClass}
+              checked={draft.resetContext}
+              onCheckedChange={(checked) => onDraftChange({ resetContext: checked === true })}
+              id={resetContextId}
+              data-testid="workflow-move-reset-context"
+            />
+            <label className={labelClass} htmlFor={resetContextId}>
+              {t("task:workflowMoveResetContext")}
+            </label>
+          </div>
+          <div className={rowClass}>
+            <div
+              className={cn(
+                "flex min-w-0 flex-1 gap-2.5",
+                isTouchSurface ? "items-center" : "items-start",
+              )}
+            >
+              <Checkbox
+                className={checkboxClass}
+                checked={draft.skipStepPrompt}
+                onCheckedChange={(checked) => onDraftChange({ skipStepPrompt: checked === true })}
+                id={skipStepPromptId}
+                data-testid="workflow-move-skip-step-prompt"
+              />
+              <label className={labelClass} htmlFor={skipStepPromptId}>
+                {t("task:workflowMoveSkipStepPrompt")}
+              </label>
+            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className={hintButtonClass}
+                  aria-label={t("workflows:moreInformation")}
+                  data-testid="workflow-move-skip-step-prompt-hint"
+                >
+                  <IconInfoCircle className="size-3.5" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="max-w-xs leading-relaxed">
+                {t("task:workflowMoveSkipStepPromptHint")}
+              </TooltipContent>
+            </Tooltip>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /**
  * Move fields own their typography because portaled menus do not share the
@@ -92,87 +285,50 @@ export function WorkflowMoveOptionsFields({
   isTouchSurface,
   instructionsRows = 4,
   autoFocusInstructions,
+  taskId,
+  previewState,
+  moveError,
+  onPickerOpenChange,
 }: WorkflowMoveOptionsFieldsProps) {
-  const { t } = useTranslation();
-  const resetContextId = useId();
-  const skipStepPromptId = useId();
-  const rowClass = isTouchSurface
-    ? "flex items-center gap-2.5 min-h-11"
-    : "flex items-start gap-2.5";
-  const checkboxClass = cn("shrink-0", !isTouchSurface && "mt-0.5");
-  const hintButtonClass = cn(
-    "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-    isTouchSurface ? "size-11" : "mt-0.5 size-4",
-  );
+  const liveStepAgent = previewState?.preview?.step_agent;
+  const stepAgent = useKnownStepAgent(taskId, liveStepAgent);
+  const showAgentPicker = Boolean(taskId && stepAgent?.mode === "choice");
   return (
     <div className={cn("grid min-w-0 gap-3 text-xs/relaxed", isTouchSurface && "text-sm/relaxed")}>
-      <div className={rowClass}>
-        <Checkbox
-          className={checkboxClass}
-          checked={draft.resetContext}
-          onCheckedChange={(checked) => onDraftChange({ resetContext: checked === true })}
-          id={resetContextId}
-          data-testid="workflow-move-reset-context"
+      {showAgentPicker && stepAgent && taskId && (
+        <WorkflowStepAgentField
+          taskId={taskId}
+          stepAgent={stepAgent}
+          draftValue={draft.stepAgentProfileId as WorkflowStepAgentDraftValue}
+          onDraftValueChange={(value) => onDraftChange({ stepAgentProfileId: value })}
+          isTouchSurface={isTouchSurface}
+          rejected={draftedAgentRejected(draft, moveError)}
+          onPickerOpenChange={onPickerOpenChange}
         />
-        <label className="cursor-pointer leading-snug" htmlFor={resetContextId}>
-          {t("task:workflowMoveResetContext")}
-        </label>
-      </div>
-      <div className={rowClass}>
-        <div className="flex min-w-0 flex-1 items-start gap-2.5">
-          <Checkbox
-            className={checkboxClass}
-            checked={draft.skipStepPrompt}
-            onCheckedChange={(checked) => onDraftChange({ skipStepPrompt: checked === true })}
-            id={skipStepPromptId}
-            data-testid="workflow-move-skip-step-prompt"
-          />
-          <label className="cursor-pointer leading-snug" htmlFor={skipStepPromptId}>
-            {t("task:workflowMoveSkipStepPrompt")}
-          </label>
-        </div>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              className={hintButtonClass}
-              aria-label={t("workflows:moreInformation")}
-              data-testid="workflow-move-skip-step-prompt-hint"
-            >
-              <IconInfoCircle className="size-3.5" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="top" className="max-w-xs leading-relaxed">
-            {t("task:workflowMoveSkipStepPromptHint")}
-          </TooltipContent>
-        </Tooltip>
-      </div>
-      <div className="grid min-w-0 gap-1.5">
-        <span className="font-medium">{t("task:workflowMoveInstructions")}</span>
-        <TaskPromptReferenceEditor
-          autoFocus={autoFocusInstructions}
-          value={draft.instructions}
-          onChange={(instructions) => onDraftChange({ instructions })}
-          placeholder={t("task:workflowMoveInstructionsPlaceholder")}
-          className={cn(
-            "rounded-md border border-input bg-transparent focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-            instructionsRows === 3 && "min-h-20",
-            isTouchSurface && "max-h-none overflow-visible text-base",
-          )}
-          promptSuggestions={{
-            label: t("task:workflowMoveInstructions"),
-            testId: "workflow-move-instructions",
-            inline: isTouchSurface,
-          }}
-        />
-      </div>
+      )}
+      <WorkflowInstructionsField
+        draft={draft}
+        onDraftChange={onDraftChange}
+        isTouchSurface={isTouchSurface}
+        instructionsRows={instructionsRows}
+        autoFocusInstructions={autoFocusInstructions}
+      />
+      <WorkflowMoreOptions
+        draft={draft}
+        onDraftChange={onDraftChange}
+        isTouchSurface={isTouchSurface}
+      />
     </div>
   );
 }
 
-/** Result contract for move-options submits: `false` keeps the form open. */
+/**
+ * Result contract for move-options submits. Rejecting keeps the form open and
+ * shows the reason in it; `false` keeps it open without a reason.
+ */
 export type WorkflowMoveOptionsSubmit = (
   options: WorkflowMoveEntryOptions | undefined,
+  stepAgentProfileId?: string,
 ) => boolean | void | Promise<boolean | void>;
 
 type WorkflowMoveOptionsFormProps = {
@@ -183,6 +339,7 @@ type WorkflowMoveOptionsFormProps = {
   autoFocusInstructions?: boolean;
   onSubmit: WorkflowMoveOptionsSubmit;
   onCancel?: () => void;
+  onPickerOpenChange?: (open: boolean) => void;
 };
 
 type WorkflowMoveOptionsStateProps = {
@@ -193,10 +350,19 @@ type WorkflowMoveOptionsStateProps = {
 function useWorkflowMoveOptionsFormState({ onSubmit, isMoving }: WorkflowMoveOptionsStateProps) {
   const { draft, patchDraft, resetDraft } = useWorkflowMoveOptionsForm();
   const submission = useWorkflowMoveSubmit(isMoving, async () => {
-    const result = await onSubmit(workflowMoveOptionsPayload(draft));
+    const payload = workflowMoveOptionsPayload(draft);
+    const agentProfileId = draft.stepAgentProfileId;
+    const result =
+      agentProfileId !== undefined
+        ? await onSubmit(payload, agentProfileId)
+        : await onSubmit(payload);
     if (result !== false) resetDraft();
   });
-  return { draft, patchDraft, ...submission };
+  const editDraft = (patch: Partial<WorkflowMoveOptionsDraft>) => {
+    if (editAnswersMoveError(patch, submission.error)) submission.clearError();
+    patchDraft(patch);
+  };
+  return { draft, patchDraft: editDraft, ...submission };
 }
 
 function WorkflowMoveOptionsActions({
@@ -213,8 +379,8 @@ function WorkflowMoveOptionsActions({
   const { t } = useTranslation();
   const touchTargetClass = isTouchSurface ? "min-h-11" : "h-7";
   return (
-    <div className="flex justify-end gap-2">
-      {onCancel && (
+    <div className={cn("flex gap-2", isTouchSurface ? "w-full" : "justify-end")}>
+      {onCancel && !isTouchSurface && (
         <Button
           type="button"
           variant="outline"
@@ -228,7 +394,7 @@ function WorkflowMoveOptionsActions({
       <Button
         type="button"
         size="sm"
-        className={touchTargetClass}
+        className={cn(touchTargetClass, isTouchSurface && "w-full text-base")}
         disabled={busy}
         onClick={onSubmit}
         data-testid="workflow-move-submit"
@@ -246,8 +412,81 @@ function WorkflowMoveOptionsActions({
 
 /**
  * Complete self-contained options form: fields plus the Move submit action.
- * A submit that resolves to `false` (failed move) keeps the draft and the
- * form open so nothing the user typed is lost.
+ * A failed move keeps the draft and the form open so nothing the user typed is
+ * lost.
+ */
+function WorkflowMoveOptionsPreviewedFields({
+  previewTarget,
+  draft,
+  patchDraft,
+  isTouchSurface,
+  instructionsRows,
+  autoFocusInstructions,
+  moveError,
+  onPickerOpenChange,
+}: {
+  previewTarget: WorkflowMovePreviewTarget;
+  draft: WorkflowMoveOptionsDraft;
+  patchDraft: (patch: Partial<WorkflowMoveOptionsDraft>) => void;
+  isTouchSurface: boolean;
+  instructionsRows?: number;
+  autoFocusInstructions?: boolean;
+  moveError: unknown;
+  onPickerOpenChange?: (open: boolean) => void;
+}) {
+  const entryOptions = workflowMoveOptionsPayload(draft);
+  const stepAgentProfileId = draft.stepAgentProfileId;
+  const invalidationKey = useWorkflowMovePreviewRevision(
+    previewTarget.taskId,
+    previewTarget.workflowId,
+    previewTarget.workflowStepId,
+    stepAgentProfileId,
+  );
+  const previewState = useWorkflowMovePreview({
+    taskId: previewTarget.taskId,
+    workflowId: previewTarget.workflowId,
+    workflowStepId: previewTarget.workflowStepId,
+    entryOptions,
+    stepAgentProfileId,
+    enabled: true,
+    invalidationKey,
+  });
+  useRefreshPreviewAfterMoveError(moveError, previewState.retry);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerShown = Boolean(
+    previewState.preview?.step_agent?.mode === "choice" ||
+    pickerOpen ||
+    draft.stepAgentProfileId !== undefined,
+  );
+  return (
+    <>
+      <WorkflowMoveOptionsFields
+        draft={draft}
+        onDraftChange={patchDraft}
+        isTouchSurface={isTouchSurface}
+        instructionsRows={instructionsRows}
+        autoFocusInstructions={autoFocusInstructions}
+        taskId={previewTarget.taskId}
+        previewState={previewState}
+        moveError={moveError}
+        onPickerOpenChange={(open) => {
+          setPickerOpen(open);
+          onPickerOpenChange?.(open);
+        }}
+      />
+      <WorkflowMovePreviewDisclosure
+        state={previewState}
+        isTouchSurface={isTouchSurface}
+        omitAgentName={pickerShown}
+      />
+    </>
+  );
+}
+
+/**
+ * Complete self-contained options form: fields plus the Move submit action.
+ * A failed move keeps the draft and the form open so nothing the user typed is
+ * lost.
  */
 export function WorkflowMoveOptionsForm({
   previewTarget,
@@ -257,33 +496,43 @@ export function WorkflowMoveOptionsForm({
   autoFocusInstructions,
   onSubmit,
   onCancel,
+  onPickerOpenChange,
 }: WorkflowMoveOptionsFormProps) {
-  const { draft, patchDraft, busy, submit, onKeyDown } = useWorkflowMoveOptionsFormState({
+  const { draft, patchDraft, busy, submit, onKeyDown, error } = useWorkflowMoveOptionsFormState({
     onSubmit,
     isMoving,
   });
   return (
-    <div className="grid gap-4" onKeyDownCapture={onKeyDown}>
-      <WorkflowMoveOptionsFields
-        draft={draft}
-        onDraftChange={patchDraft}
-        isTouchSurface={isTouchSurface}
-        instructionsRows={instructionsRows}
-        autoFocusInstructions={autoFocusInstructions}
-      />
+    <div className="grid gap-3" onKeyDownCapture={onKeyDown}>
+      {previewTarget ? (
+        <WorkflowMoveOptionsPreviewedFields
+          previewTarget={previewTarget}
+          draft={draft}
+          patchDraft={patchDraft}
+          isTouchSurface={isTouchSurface}
+          instructionsRows={instructionsRows}
+          autoFocusInstructions={autoFocusInstructions}
+          moveError={error}
+          onPickerOpenChange={onPickerOpenChange}
+        />
+      ) : (
+        <WorkflowMoveOptionsFields
+          draft={draft}
+          onDraftChange={patchDraft}
+          isTouchSurface={isTouchSurface}
+          instructionsRows={instructionsRows}
+          autoFocusInstructions={autoFocusInstructions}
+        />
+      )}
+      {!draftedAgentRejected(draft, error) && (
+        <WorkflowMoveError error={error} isTouchSurface={isTouchSurface} />
+      )}
       <WorkflowMoveOptionsActions
         busy={busy}
         isTouchSurface={isTouchSurface}
         onCancel={onCancel}
         onSubmit={() => void submit()}
       />
-      {previewTarget && (
-        <WorkflowMovePreviewFooter
-          target={previewTarget}
-          entryOptions={workflowMoveOptionsPayload(draft)}
-          isTouchSurface={isTouchSurface}
-        />
-      )}
     </div>
   );
 }
@@ -349,6 +598,7 @@ export function WorkflowMoveOptions({
 }: WorkflowMoveOptionsProps) {
   const { t } = useTranslation();
   const usesTouchDrawer = useTouchDrawer();
+  const descriptionId = useId();
   if (!usesTouchDrawer) return null;
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
@@ -357,12 +607,14 @@ export function WorkflowMoveOptions({
         onCloseAutoFocus={createFocusReturnHandler(focusReturnRef)}
         onEscapeKeyDown={keepMoveOpenForPromptSuggestions}
       >
-        <DrawerHeader className="shrink-0 text-left">
+        <DrawerHeader className="shrink-0 text-center">
           <DrawerTitle>{t("task:workflowMoveOptionsTitle", { step: targetStepName })}</DrawerTitle>
-          <DrawerDescription>{t("task:workflowMoveOptionsDescription")}</DrawerDescription>
+          <DrawerDescription id={descriptionId} className="sr-only">
+            {t("task:workflowMoveOptionsDescription")}
+          </DrawerDescription>
         </DrawerHeader>
         <div
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4"
           data-vaul-no-drag
           data-testid="workflow-move-options"
         >
@@ -372,7 +624,6 @@ export function WorkflowMoveOptions({
             isMoving={isMoving}
             isTouchSurface
             onSubmit={onSubmit}
-            onCancel={() => onOpenChange(false)}
           />
         </div>
       </DrawerContent>

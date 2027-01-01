@@ -23,6 +23,9 @@ import (
 // BackgroundBatchRows bounds event-retention writer leases under the configured candidate ceiling.
 const BackgroundBatchRows = 50
 
+// ProgressKind is the maintenance progress operation that delivery cleanup reports as.
+const ProgressKind = "delivery_cleanup"
+
 const (
 	defaultInterval = time.Minute
 	passBudget      = 5 * time.Second
@@ -34,6 +37,7 @@ const (
 )
 
 var (
+	retainedTotal    = expvar.NewMap("agent_delivery_retention_retained_total")
 	rowsTotal        = expvar.NewMap("agent_delivery_retention_rows_total")
 	bytesTotal       = expvar.NewMap("agent_delivery_retention_bytes_total")
 	batchesTotal     = expvar.NewMap("agent_delivery_retention_batches_total")
@@ -66,6 +70,11 @@ type Options struct {
 	Now          func() time.Time
 	Logger       *logger.Logger
 	OnSnapshot   func(Snapshot)
+	// Progress receives the run state of each pass. A nil operation records nothing.
+	Progress *maintenance.Operation
+	// Backlog counts the expired positions that cleanup still has to process.
+	// It is optional, and it is read once per pass of a run while the maintenance lease is free.
+	Backlog func(context.Context, models.AgentDeliveryRetentionBatchOptions) (int64, error)
 }
 
 // Snapshot contains only aggregate values. It never carries session or stream identity.
@@ -76,12 +85,15 @@ type Snapshot struct {
 	CommittedBatches         int
 	DiscoveryBatches         int
 	BusyBatches              int
+	DeadlineBatches          int
+	AdaptedBatches           int
 	FailedBatches            int
 	Candidates               int
 	ProtectedCandidates      int
 	EventPayloadsPruned      int
 	PromptPayloadsPruned     int
 	EventRowsRetired         int
+	EventRowsRetained        models.AgentDeliveryRetainedReceipts
 	RetirementRowsPurged     int
 	RetirementJobsCompleted  int
 	OrphanJobsScheduled      int
@@ -93,6 +105,7 @@ type Snapshot struct {
 	BacklogSampleRows        int
 	OldestEligibleAgeSeconds int64
 	FailureReason            string
+	FailureSource            string
 	StructuralFailure        bool
 	ReadinessRecovered       bool
 }
@@ -110,6 +123,9 @@ type Worker struct {
 	retryAttempt int
 	discovery    discoveryProgress
 	batchRows    map[string]int
+	// inRun is owned by the loop goroutine. It is true from the first pass that
+	// leaves work until a pass that leaves none.
+	inRun bool
 }
 
 func New(repo Repository, pool *db.Pool, options Options) *Worker {
@@ -192,6 +208,9 @@ func (w *Worker) loop(ctx context.Context) {
 			readiness := w.checkReadiness(ctx)
 			if !readiness.ReadinessRecovered {
 				w.report(readiness)
+				if w.inRun {
+					w.opts.Progress.Wait()
+				}
 				w.retryAttempt++
 				if !wait(ctx, w.opts.After, w.opts.RetryDelay(w.retryAttempt)) {
 					return
@@ -199,11 +218,13 @@ func (w *Worker) loop(ctx context.Context) {
 				continue
 			}
 		}
+		passStart := w.opts.Now()
 		snapshot := w.runPass(ctx)
 		if w.suspended && snapshot.FailedBatches == 0 && snapshot.CommittedBatches > 0 {
 			w.suspended = false
 			snapshot.ReadinessRecovered = true
 		}
+		w.reportProgress(ctx, passStart, snapshot)
 		w.report(snapshot)
 		delay := w.opts.Interval
 		switch {
@@ -212,6 +233,9 @@ func (w *Worker) loop(ctx context.Context) {
 			w.retryAttempt++
 			delay = w.opts.RetryDelay(w.retryAttempt)
 		case snapshot.FailedBatches > 0 || w.suspended:
+			if removedBeforeDeadline(snapshot) {
+				w.retryAttempt = 0
+			}
 			w.retryAttempt++
 			delay = w.opts.RetryDelay(w.retryAttempt)
 		default:
@@ -262,6 +286,7 @@ func (w *Worker) runPass(ctx context.Context) Snapshot {
 	deadline := started.Add(passBudget)
 	snapshot := Snapshot{OldestEligibleAgeSeconds: -1}
 	phases := []string{"retention", "orphans", "retirements"}
+	slowBatches := 0
 	for len(phases) > 0 {
 		if ctx.Err() != nil {
 			break
@@ -274,11 +299,23 @@ func (w *Worker) runPass(ctx context.Context) Snapshot {
 		phase := phases[0]
 		phases = phases[1:]
 		before := committedRetentionWork(snapshot)
+		discoveryBefore := snapshot.DiscoveryBatches
+		batchStart := w.opts.Now()
 		if !w.runPassBatch(ctx, phase, remaining, &snapshot) {
 			break
 		}
 		if committedRetentionWork(snapshot) > before {
 			phases = append(phases, phase)
+			// Yield only after relinquishing both the writer and maintenance lease.
+			if snapshot.DiscoveryBatches == discoveryBefore && w.opts.Now().Sub(batchStart) >= batchBudget*4/5 {
+				slowBatches++
+			} else {
+				slowBatches = 0
+			}
+			const yield = 25 * time.Millisecond
+			if slowBatches >= 2 && deadline.Sub(w.opts.Now()) >= batchBudget+yield && !wait(ctx, w.opts.After, yield) {
+				break
+			}
 		}
 	}
 	snapshot.Duration = w.opts.Now().Sub(started)
@@ -316,11 +353,15 @@ func (w *Worker) runPassBatch(ctx context.Context, phase string, remaining time.
 		snapshot.FailedBatches++
 		reason := classifyError(err)
 		snapshot.FailureReason = reason
-		w.recordBatchFailure(ctx, phase, reason, err)
+		snapshot.FailureSource = failureSource(err)
+		if w.recordBatchFailure(ctx, phase, reason, err) {
+			snapshot.AdaptedBatches++
+		}
 		if reason != failureDeadline {
 			errorsTotal.Add(reason, 1)
 		}
 		if reason == failureDeadline {
+			snapshot.DeadlineBatches++
 			batchesTotal.Add("deadline", 1)
 		} else {
 			batchesTotal.Add("error", 1)
@@ -360,7 +401,7 @@ func (w *Worker) runBatch(ctx context.Context, phase string, snapshot *Snapshot)
 		if err != nil {
 			return false, err
 		}
-		if w.discovery.advance(result.DiscoveryBefore, result.DiscoveryAfter) {
+		if w.discovery.advance(result) {
 			snapshot.DiscoveryBatches++
 		}
 		snapshot.Candidates += result.Candidates
@@ -373,6 +414,8 @@ func (w *Worker) runBatch(ctx context.Context, phase string, snapshot *Snapshot)
 		snapshot.EventPayloadsPruned += result.EventPayloadsPruned
 		snapshot.PromptPayloadsPruned += result.PromptPayloadsPruned
 		snapshot.EventRowsRetired += result.EventRowsRetired
+		snapshot.EventRowsRetained.Add(result.EventRowsRetained)
+		recordRetainedReceipts(result.EventRowsRetained)
 		snapshot.PayloadBytesPruned += result.PayloadBytesPruned
 		snapshot.PayloadBytesRead += result.PayloadBytesRead
 		snapshot.ProtectedCandidates += protectedCandidateCount(result.Candidates,
@@ -412,9 +455,86 @@ func (w *Worker) runBatch(ctx context.Context, phase string, snapshot *Snapshot)
 	return true, nil
 }
 
+// reportProgress mirrors one pass onto the progress operation. A run starts at
+// the first pass that leaves work and ends at the first that leaves no
+// continuation. A scan-only pass with no backlog starts nothing, but it does not
+// end a run that already started: a protected payload can still be found later
+// in the same sweep. Each pass that belongs to a run reads the backlog once. A
+// pass waits only when the loop sleeps before the next one: after a failure, or
+// when it was busy and leaves no work.
+func (w *Worker) reportProgress(ctx context.Context, passStart time.Time, snapshot Snapshot) {
+	if w.opts.Progress == nil {
+		return
+	}
+	disturbed := snapshot.FailedBatches > 0 || snapshot.BusyBatches > 0
+	if !w.inRun && !snapshot.ContinuationPending {
+		if !disturbed {
+			w.opts.Progress.Finish()
+		}
+		return
+	}
+	remaining := w.measureBacklog(ctx)
+	if !disturbed && (!snapshot.ContinuationPending || (!w.inRun && onlyScanned(snapshot, remaining))) {
+		w.inRun = false
+		w.opts.Progress.Finish()
+		return
+	}
+	if !w.inRun {
+		w.inRun = true
+		w.opts.Progress.Start(passStart)
+	}
+	w.opts.Progress.Report(processedRows(snapshot), remaining)
+	if snapshot.FailedBatches > 0 || !snapshot.ContinuationPending {
+		w.opts.Progress.Wait()
+	}
+}
+
+// onlyScanned reports a pass that changed nothing while no expired position
+// remains. Kept receipts are scanned again on every interval, and that scan is
+// not cleanup progress.
+func onlyScanned(snapshot Snapshot, remaining *int64) bool {
+	return remaining != nil && *remaining == 0 &&
+		committedRetentionWork(snapshot) == snapshot.DiscoveryBatches
+}
+
+// measureBacklog reads the expired-position count only while the maintenance
+// lease is free. It returns nil when the count is unavailable.
+func (w *Worker) measureBacklog(ctx context.Context) *int64 {
+	if w.opts.Backlog == nil {
+		return nil
+	}
+	release, acquired := maintenance.ForPool(w.pool).TryAcquire()
+	if !acquired {
+		return nil
+	}
+	defer release()
+	count, err := w.opts.Backlog(ctx, models.AgentDeliveryRetentionBatchOptions{
+		ReplayAge: w.opts.ReplayAge, ReplayEvents: w.opts.ReplayEvents,
+	})
+	if err != nil {
+		return nil
+	}
+	return &count
+}
+
+// processedRows counts the receipts that a pass removed or chose to keep.
+func processedRows(snapshot Snapshot) int64 {
+	return int64(snapshot.EventRowsRetired + snapshot.EventRowsRetained.Total())
+}
+
 func committedRetentionWork(snapshot Snapshot) int {
 	return snapshot.EventPayloadsPruned + snapshot.PromptPayloadsPruned + snapshot.EventRowsRetired +
+		snapshot.EventRowsRetained.Total() +
 		snapshot.RetirementRowsPurged + snapshot.OrphanJobsScheduled + snapshot.RetirementJobsCompleted + snapshot.DiscoveryBatches
+}
+
+// removedBeforeDeadline reports a pass that removed data and only then ran out
+// of batch time. Slow storage must not delay the remaining backlog. Progress
+// past retained rows frees nothing, so it does not count.
+func removedBeforeDeadline(snapshot Snapshot) bool {
+	removed := snapshot.EventPayloadsPruned + snapshot.PromptPayloadsPruned +
+		snapshot.EventRowsRetired + snapshot.RetirementRowsPurged
+	return removed > 0 && snapshot.FailedBatches == snapshot.DeadlineBatches
 }
 
 func (w *Worker) report(snapshot Snapshot) {
@@ -441,6 +561,14 @@ func (w *Worker) report(snapshot Snapshot) {
 		zap.Int("event_payloads_pruned", snapshot.EventPayloadsPruned),
 		zap.Int("prompt_payloads_pruned", snapshot.PromptPayloadsPruned),
 		zap.Int("event_rows_retired", snapshot.EventRowsRetired),
+		zap.Int("event_rows_retained", snapshot.EventRowsRetained.Total()),
+		zap.Int("retained_terminal", snapshot.EventRowsRetained.Terminal),
+		zap.Int("retained_permission", snapshot.EventRowsRetained.Permission),
+		zap.Int("retained_unsupported", snapshot.EventRowsRetained.Unsupported),
+		zap.Int("retained_submission", snapshot.EventRowsRetained.Submission),
+		zap.Int("retained_effect", snapshot.EventRowsRetained.Effect),
+		zap.Int("retained_accounting", snapshot.EventRowsRetained.Accounting),
+		zap.Int("retained_oversize", snapshot.EventRowsRetained.Oversize),
 		zap.Int("retirement_rows_purged", snapshot.RetirementRowsPurged),
 		zap.Int("retirement_jobs_completed", snapshot.RetirementJobsCompleted),
 		zap.Int("orphan_jobs_scheduled", snapshot.OrphanJobsScheduled),
@@ -451,8 +579,13 @@ func (w *Worker) report(snapshot Snapshot) {
 	}
 	if snapshot.FailureReason != "" {
 		fields = append(fields, zap.String("reason", snapshot.FailureReason))
-		w.opts.Logger.Warn("agent_delivery.retention.snapshot", fields...)
-		return
+		if snapshot.FailureSource != "" {
+			fields = append(fields, zap.String("source", snapshot.FailureSource))
+		}
+		if snapshot.AdaptedBatches < snapshot.FailedBatches {
+			w.opts.Logger.Warn("agent_delivery.retention.snapshot", fields...)
+			return
+		}
 	}
 	w.opts.Logger.Info("agent_delivery.retention.snapshot", fields...)
 }
@@ -464,6 +597,39 @@ func wait(ctx context.Context, after func(time.Duration) <-chan time.Time, delay
 	case <-after(delay):
 		return ctx.Err() == nil
 	}
+}
+
+func recordRetainedReceipts(retained models.AgentDeliveryRetainedReceipts) {
+	for _, reason := range []struct {
+		name  string
+		count int
+	}{
+		{"terminal", retained.Terminal}, {"permission", retained.Permission},
+		{"unsupported", retained.Unsupported}, {"submission", retained.Submission},
+		{"effect", retained.Effect}, {"accounting", retained.Accounting}, {"oversize", retained.Oversize},
+	} {
+		if reason.count > 0 {
+			retainedTotal.Add(reason.name, int64(reason.count))
+		}
+	}
+}
+
+func failureSource(err error) string {
+	var discovery *repoerrors.AgentDeliveryDiscoveryError
+	if errors.As(err, &discovery) {
+		return discovery.Source
+	}
+	return ""
+}
+
+// loggableBatchError drops the stream identity that a corrupt receipt carries.
+func loggableBatchError(err error) error {
+	for _, sentinel := range []error{repoerrors.ErrAgentDeliveryReceiptCorrupt, repoerrors.ErrAgentDeliveryHashVersion} {
+		if errors.Is(err, sentinel) {
+			return sentinel
+		}
+	}
+	return err
 }
 
 func classifyError(err error) string {

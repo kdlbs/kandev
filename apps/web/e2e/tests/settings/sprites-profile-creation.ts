@@ -26,7 +26,7 @@ async function capture(page: Page, state: string) {
 function keyPicker(page: Page) {
   return page
     .locator('[data-slot="card"]')
-    .filter({ has: page.getByText("API Key", { exact: true }) })
+    .filter({ has: page.getByText(/^(API Key|API token)$/) })
     .getByRole("combobox");
 }
 

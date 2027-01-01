@@ -21,15 +21,11 @@ legacy_specs: []
 
 ## Overview
 
-Make Office per-agent session identity, canvases, browser-independent LSP
-continuity, and dynamic agent routing permanent behavior. The final release has
-no live feature toggle for these four capabilities. Office session identity has
-been default-on since v0.94.0 and can enter its retirement work order now.
-The other three first ship default-on with their kill switches intact, then
-retire their flags in a later stable release. This follows the release sequence
-in [ADR 0007](../../decisions/0007-runtime-feature-flags.md) and preserves a
-working rollback path during first exposure. It is a delivery sequence, not a
-change to the requested final behavior.
+Office session identity and LSP continuity retired their release toggles. Canvases and dynamic routing retain their administrator off switches. Retirement orders 06 and 07 are cancelled.
+
+## Routing rollout
+
+[Order 04](task-04-dynamic-routing-default-on.md) owns the default-on change in all profiles. Complete [keyword consolidation](../runtime-control-rollout/task-05-keywords.md) first while routing is opt-in. Resolve the [base audit](../dynamic-agent-routing/plan.md#promotion-readiness-audit). Ship [account hold release](../runtime-control-rollout/task-07-account-holds.md) before or with promotion. Verify fixed-only installations can recover both timed waits and account holds. Honor existing opt-outs on upgrade.
 
 ## Scope
 
@@ -38,8 +34,8 @@ change to the requested final behavior.
 - Make Office participant-session binding and decision re-evaluation
   unconditional, while keeping `features.office` independent.
 - Promote canvases, LSP continuity, and dynamic routing to default-on in all
-  shipped profiles, then remove their release gates in later stable releases.
-- Retire all four exact key/environment identities, leave old SQLite overrides
+  shipped profiles, keeping the Canvases and routing switches.
+- Retire only Office session identity and LSP continuity identities, leave old SQLite overrides
   inert, and remove their active feature response and settings entries.
 - Preserve canvas grants and isolation, LSP resource/start policies, and dynamic
   routing fail-closed behavior; prove desktop and phone user outcomes.
@@ -57,12 +53,12 @@ change to the requested final behavior.
 
 ## Current evidence and dependencies
 
-| Capability | Current state | Required before retirement |
+| Capability | Current state | Release outcome |
 | --- | --- | --- |
 | Office session identity | The flag retired in v0.97.0. | Complete. |
 | LSP continuity | Stable releases enabled it by default from v0.97.0 through v0.103.1. Task 05 retired its flag. | Complete. |
-| Canvases | The [ACP authoring evaluation](../plugin-backed-canvases-ux-follow-up/task-07-authoring-bundle-and-scaffold.md#results) passed. Task 03 enables all shipped profiles and keeps the off switch. | Ship and exercise a default-on Stable release before Task 06. |
-| Dynamic routing | All profiles off. [Rollout blockers](../dynamic-agent-routing-rollout-blockers/plan.md) are complete, but the [base plan](../dynamic-agent-routing/plan.md) still records unfinished conductor, caller, Office, observability, and E2E work. | Reconcile and complete the base plan, then one default-on release. |
+| Canvases | The [ACP authoring evaluation](../plugin-backed-canvases-ux-follow-up/task-07-authoring-bundle-and-scaffold.md#results) passed. Task 03 enables all shipped profiles and keeps the off switch. | Keep the administrator switch permanently. |
+| Dynamic routing | All profiles off. [Rollout blockers](../dynamic-agent-routing-rollout-blockers/plan.md) are complete, but the [base plan](../dynamic-agent-routing/plan.md) still records unfinished conductor, caller, Office, observability, and E2E work. | Complete base gates, keyword fold and hold recovery. Promote with opt-out. |
 
 ## Technical approach
 
@@ -74,15 +70,11 @@ change to the requested final behavior.
    `apps/backend/internal/profiles/profiles.yaml`; retain their active registry
    entries, override precedence, and disabled paths. LSP can promote when its
    first stable release includes the implemented lease path.
-3. After a stable release has exercised each default-on path, remove that
-   flag's backend and frontend conditionals, legacy branch, typed field,
-   profile key, registry entry, and public setting. Feature retirements can
-   share a release after their individual evidence gates pass; they remain
-   separate work orders because their runtime boundaries differ.
+3. Limit retirement to Office session identity and LSP continuity. Verify Canvases and routing still honor explicit false after upgrade.
 
 ### Shared retirement contract
 
-For each exact identity, append its key and environment variable to
+For each of those two retired identities, append its key and environment variable to
 `retiredRuntimeFlagIdentities` in
 `apps/backend/internal/runtimeflags/registry.go`. Keep unknown
 `runtime_flag_overrides` rows. Remove active fields from
@@ -102,14 +94,8 @@ metadata. Other feature flags and settings remain unchanged.
 - **LSP:** always construct and use the bounded lease manager at the gateway;
   remove the browser-owned proxy/client branch. Retain separate editor
   auto-start, executor, authorization, capacity, and phone-viewer checks.
-- **Canvases:** always construct canvas services, authoring tools,
-  notifications, and routes. Keep authorization, package validation, grant
-  review, sandbox, and data-scope checks. Remove UI release-gate checks from
-  desktop and phone surfaces without changing their composition.
-- **Dynamic routing:** after the base plan is complete, always admit dynamic
-  profile CRUD, selection, execution, route actions, and recovery scheduling.
-  Remove only flag-dependent refusal paths; keep candidate validation,
-  pre-result evidence, generation fencing, and durable route state.
+- **Canvases:** retain service, tool, route and UI gates. Keep both environment and persisted opt-outs authoritative after restart.
+- **Dynamic routing:** keep the restart-required setting and backend and frontend gates. Preserve pre-result safeguards, fixed bindings and generation fencing. Include the [account release view](../runtime-control-rollout/plan.md#ascii-ui-preview) in the rollout.
 
 ## ASCII UI preview
 
@@ -158,7 +144,7 @@ one scroll owner; no new modal or compressed desktop panel is proposed.
 | Office 001/002/003/004 | Orchestrator, Office dashboard, session repository, and retired-identity contract tests. |
 | LSP graduation 001.1-001.5 | Profile/registry contracts, gateway lease tests, client reconnection tests, desktop/tablet/phone E2E. |
 | Canvas availability 001.1-001.5 | Profile/registry contracts, service/MCP/HTTP authorization and package tests, desktop/phone E2E. |
-| Dynamic graduation 001.1-001.5 | Base-plan completion evidence, profile/route/conductor/recovery tests, desktop/phone E2E. |
+| Dynamic graduation 001.1-001.7 | Base-plan completion evidence, profile/route/conductor/recovery tests, desktop/phone E2E. |
 
 Keep permanent enabled behavior tests when deleting disabled-path tests. Run
 the focused runtime registry, config, and profile contract checks after every
@@ -188,13 +174,10 @@ worker per guarded shard as documented in `apps/web/e2e/README.md`.
 - [x] [Task 03: Promote canvases](task-03-canvases-default-on.md)
 - [ ] [Task 04: Promote dynamic routing](task-04-dynamic-routing-default-on.md)
 - [x] [Task 05: Retire LSP continuity flag](task-05-lsp-retirement.md)
-- [ ] [Task 06: Retire canvas flag](task-06-canvases-retirement.md)
-- [ ] [Task 07: Retire dynamic routing flag](task-07-dynamic-routing-retirement.md)
+- [ ] [Task 06 cancelled: retain canvas control](task-06-canvases-retirement.md)
+- [ ] [Task 07 cancelled: retain routing switch](task-07-dynamic-routing-retirement.md)
 
-Execute sequentially in the primary conversation. A promotion and its
-retirement cannot ship in the same stable release. Task 04 waits for the base
-dynamic routing plan; Task 03 waits for the canvas authoring follow-up. Tasks
-05-07 wait for their own first default-on stable release and recorded evidence.
+Task 04 requires the dependencies above. Neither cancelled order is executable.
 
 ## Verification results
 
@@ -207,19 +190,17 @@ for command details.
 
 Task 03 promoted canvases and kept the restart-required off switch. Its
 work order records the external Codex ACP publication, desktop and phone
-flows, and production-profile opt-out evidence. Task 06 waits for this
-default-on behavior to ship in Stable.
+flows, and production-profile opt-out evidence. Task 06 is cancelled to preserve that switch.
 
 Task 05 retired the LSP continuity toggle after nine default-on Stable releases. Its
 work order records the stale override checks, desktop and tablet reattachment,
 phone viewer behavior, and Local Docker tests.
 
-Task 04 remains pending behind the dynamic-routing base plan. Task 07
-depends on the subsequent default-on Stable release.
+Task 04 remains open: the default was flipped by explicit user decision ahead of the open graduation gates. The base routing plan, keyword pilot, Office migration, and remaining restart/flag-matrix/legacy-row evidence remain listed as open gates rather than being marked done. Final verification on the default-on tree passed backend build, vet, full tests, and lint (0 issues); web typecheck, lint, and i18n check/parity; all four Vitest shards; public, specification, and plan validation; the dedicated `dynamic-routing` (7), `dynamic-routing-mobile` (2), and `routing` (9) Playwright projects; and the desktop, auth, and phone E2E suite (82/25/46 passed).
 
 ## Risks
 
-- Retiring an old false override intentionally turns the behavior on for that
+- For retiring flags only, superseding an old false override intentionally turns the behavior on for that
   installation. Release notes must call out this compatibility change.
 - Canvas default exposure increases the number of installations able to run
   agent-authored packaged code. Existing grants, isolation, and startup failure

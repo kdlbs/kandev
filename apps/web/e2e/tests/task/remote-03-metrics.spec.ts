@@ -322,8 +322,8 @@ test.describe("Remote task metrics", () => {
     await expect(machine).toHaveCount(0);
     await testPage.keyboard.press("Escape");
     await expect(disclosure).toBeHidden();
-    await status.getByLabel("CPU -").hover();
-    await expect(testPage.getByRole("tooltip")).toContainText(
+    await status.getByLabel("CPU -").click();
+    await expect(testPage.getByTestId("machine-metrics-popover")).toContainText(
       "This sample expired. Waiting for a fresh reading.",
     );
     socket.mark("two-interval-old remote readings are hidden and explained");
@@ -383,8 +383,8 @@ test.describe("Remote task metrics", () => {
     });
     await socket.publish("duplicate-source", duplicateSample);
     await expect(status.getByLabel("CPU -")).toBeVisible();
-    await status.getByLabel("CPU -").hover();
-    await expect(testPage.getByRole("tooltip")).toContainText(
+    await status.getByLabel("CPU -").click();
+    await expect(testPage.getByTestId("machine-metrics-popover")).toContainText(
       "Several matching samples were received, so readings are hidden.",
     );
     socket.mark("duplicate selected source is hidden");
@@ -398,8 +398,8 @@ test.describe("Remote task metrics", () => {
     });
     await socket.publish("collection-disabled", disabledSample);
     await expect(status.getByLabel("CPU -")).toBeVisible();
-    await status.getByLabel("CPU -").hover();
-    await expect(testPage.getByRole("tooltip")).toContainText(
+    await status.getByLabel("CPU -").click();
+    await expect(testPage.getByTestId("machine-metrics-popover")).toContainText(
       "Remote metrics collection is turned off in Appearance settings.",
     );
     socket.mark("collection-disabled remote placeholder is explained");
@@ -545,16 +545,10 @@ test.describe("Remote task metrics", () => {
       operating_system: "Controlled Linux 1.0",
       logical_cpu_count: 8,
     };
-    const partialSample = makeRemoteMetrics(partialRemote, partialExecutionId, { cpu: 0 });
     const partialEnvironment: RemoteEnvironmentFixture = {
       ...partialRemote,
       executionId: partialExecutionId,
-      remoteMetrics: scopedRemoteSnapshot(
-        partialRemote,
-        partialExecutionId,
-        partialSample,
-        partialMachine,
-      ),
+      remoteMetrics: null,
     };
     await installRemoteEnvironmentResponse(testPage, partialEnvironment);
     await installRemoteSessionStateResponse(testPage, partialEnvironment, partialExecutionId);
@@ -562,6 +556,16 @@ test.describe("Remote task metrics", () => {
     await testPage.goto(`/t/${partialRemote.taskId}`);
     await socket.waitForConnection();
     await selectMetricsSession(testPage, partialRemote, "sprites", partialExecutionId);
+    // Build the sample immediately before publishing it. Navigation and session
+    // selection can outlast two metrics intervals under CI load, which would
+    // make an earlier timestamp stale before the UI ever sees it.
+    const partialSample = makeRemoteMetrics(partialRemote, partialExecutionId, { cpu: 0 });
+    partialEnvironment.remoteMetrics = scopedRemoteSnapshot(
+      partialRemote,
+      partialExecutionId,
+      partialSample,
+      partialMachine,
+    );
     await socket.publish("desktop-partial-machine-selected", partialSample);
     await expect(status.getByLabel("CPU 0%")).toBeVisible();
     const partialButton = testPage.getByTestId("executor-settings-button");

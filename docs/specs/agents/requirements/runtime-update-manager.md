@@ -8,6 +8,8 @@ owners:
 
 # Agent runtime update manager requirements
 
+> [Agent readiness overview](agent-readiness-overview.md) proposes replacing the presentation part of AC-AGENTS-RUNTIME-MANAGER-001.1. The current text applies until that requirement is active.
+
 ## Overview
 
 Operators need a visible place to inspect and update agent runtimes without searching below their profiles.

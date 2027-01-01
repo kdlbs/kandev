@@ -30,39 +30,28 @@ test.describe("Workflow task completion", () => {
     const card = await settings.findWorkflowCard(workflow.name, { waitForName: true });
     await expect(card).toBeVisible();
 
-    await settings.selectStep(card, "Review");
-    await expect(settings.completeTaskOnEnterCheckbox(card, middle.id)).toHaveCount(0);
-    await expect(settings.completeTaskOnEnterHelp(card, middle.id)).toHaveCount(0);
+    await settings.openStepOptionMenu(card, "Review");
+    await expect(settings.stepOptionChoice("task-limit")).toBeVisible();
+    await expect(settings.stepOptionChoice("complete-task")).toHaveCount(0);
+    await testPage.keyboard.press("Escape");
 
-    await settings.openStepSettingsGroup(card, "Done", "Step behavior");
-    const checkbox = settings.completeTaskOnEnterCheckbox(card, done.id);
-    const help = settings.completeTaskOnEnterHelp(card, done.id);
-    await expect(checkbox).toBeChecked();
-    await expect(help).toBeVisible();
+    await settings.selectStep(card, "Done");
+    const option = settings.stepOption(card, done.id, "complete-task");
+    const remove = option.getByRole("button", { name: "Remove Complete the task" });
+    await expect(option).toContainText("Marks the task complete when it enters this step.");
 
-    await help.hover();
-    await expect(testPage.getByRole("tooltip")).toContainText(
-      "Marks the task complete when it enters this final step",
-    );
-    await help.focus();
-    await expect(testPage.getByRole("tooltip")).toContainText(
-      "Marks the task complete when it enters this final step",
-    );
-    await help.click();
-    await expect(checkbox).toBeChecked();
-
-    await checkbox.click();
-    await expect(checkbox).not.toBeChecked();
+    await remove.click();
+    await expect(option).toHaveCount(0);
     await settings.floatingSave.getByRole("button", { name: "Reset", exact: true }).click();
-    await expect(checkbox).toBeChecked();
+    await expect(option).toBeVisible();
 
-    await checkbox.click();
+    await remove.click();
     await settings.saveChanges();
     await testPage.reload();
     await settings.goto(seedData.workspaceId);
     const reloadedCard = await settings.findWorkflowCard(workflow.name, { waitForName: true });
-    await settings.openStepSettingsGroup(reloadedCard, "Done", "Step behavior");
-    await expect(settings.completeTaskOnEnterCheckbox(reloadedCard, done.id)).not.toBeChecked();
+    await settings.selectStep(reloadedCard, "Done");
+    await expect(settings.stepOption(reloadedCard, done.id, "complete-task")).toHaveCount(0);
 
     // Move the saved step away from the end and back. Its persisted value stays
     // attached to the step, while the control follows final position.
@@ -75,8 +64,9 @@ test.describe("Workflow task completion", () => {
     await testPage.reload();
     await settings.goto(seedData.workspaceId);
     const movedCard = await settings.findWorkflowCard(workflow.name, { waitForName: true });
-    await settings.selectStep(movedCard, "Done");
-    await expect(settings.completeTaskOnEnterCheckbox(movedCard, done.id)).toHaveCount(0);
+    await settings.openStepOptionMenu(movedCard, "Done");
+    await expect(settings.stepOptionChoice("task-limit")).toBeVisible();
+    await expect(settings.stepOptionChoice("complete-task")).toHaveCount(0);
 
     const restoreResponse = await apiClient.rawRequest(
       "PUT",
@@ -87,9 +77,8 @@ test.describe("Workflow task completion", () => {
     await testPage.reload();
     await settings.goto(seedData.workspaceId);
     const restoredCard = await settings.findWorkflowCard(workflow.name, { waitForName: true });
-    await settings.openStepSettingsGroup(restoredCard, "Done", "Step behavior");
-    await expect(settings.completeTaskOnEnterCheckbox(restoredCard, done.id)).toBeVisible();
-    await expect(settings.completeTaskOnEnterCheckbox(restoredCard, done.id)).not.toBeChecked();
+    await settings.openStepOptionMenu(restoredCard, "Done");
+    await expect(settings.stepOptionChoice("complete-task")).toBeVisible();
 
     const { steps } = await apiClient.listWorkflowSteps(workflow.id);
     expect(steps.find((step) => step.id === start.id)?.position).toBe(0);

@@ -80,3 +80,24 @@ func TestService_MoveTaskEventsUseTransactionalSourceWorkflow(t *testing.T) {
 	require.Equal(t, "wf-target", movedData["from_workflow_id"],
 		"task.moved must identify the workflow observed by the committing write")
 }
+
+func TestAdHocMove(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := t.Context()
+	seedMoveWorkflows(t, ctx, repo)
+	seedMoveSteps(svc)
+	createMoveTask(t, ctx, repo, "move", "wf-source", "step-source", nil)
+	require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{ID: "helper", TaskID: "move", IsPrimary: true, State: models.TaskSessionStateRunning, Metadata: map[string]any{models.SessionMetaKeyAdHoc: true}}))
+	session, absent := svc.resolvePrimaryOrActiveSessionWithEvidence(ctx, "move")
+	require.Nil(t, session)
+	require.True(t, absent)
+	require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{ID: "managed", TaskID: "move", AgentProfileID: "profile-a", State: models.TaskSessionStateWaitingForInput}))
+	session = svc.resolvePrimaryOrActiveSession(ctx, "move")
+	require.NotNil(t, session)
+	require.Equal(t, "managed", session.ID)
+	task, err := repo.GetTask(ctx, "move")
+	require.NoError(t, err)
+	initial, ok := models.LoadWorkflowInitialSessionSnapshot(task.Metadata)
+	require.True(t, ok)
+	require.Equal(t, session.ID, initial.SessionID)
+}

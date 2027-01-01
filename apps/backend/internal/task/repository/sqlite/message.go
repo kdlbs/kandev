@@ -260,14 +260,15 @@ func (r *Repository) ListMessages(ctx context.Context, sessionID string) ([]*mod
 	return msgs, err
 }
 
+const listMessagesByTurnIDQuery = `
+		SELECT id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at, updated_at
+		FROM task_session_messages WHERE turn_id = ? ORDER BY created_at ASC`
+
 // ListMessagesByTurnID returns all messages for a single turn ordered by
 // creation time. Backed by idx_messages_turn_id, so it reads only the turn's
 // own rows rather than the whole session's history.
 func (r *Repository) ListMessagesByTurnID(ctx context.Context, turnID string) ([]*models.Message, error) {
-	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
-		SELECT id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at, updated_at
-		FROM task_session_messages WHERE turn_id = ? ORDER BY created_at ASC
-	`), turnID)
+	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(listMessagesByTurnIDQuery), turnID)
 	if err != nil {
 		return nil, err
 	}
@@ -529,14 +530,17 @@ func buildMessagePageQuery(driverName, sessionID string, opts models.ListMessage
 		FROM task_session_messages
 		WHERE task_session_id = ?`
 	args := []interface{}{sessionID}
-	if len(opts.AuthorTypes) > 0 {
+	switch {
+	case userOnlyMessagesFilter(opts):
+		query += " AND " + userAuthorFilterSQL
+	case len(opts.AuthorTypes) > 0:
 		placeholders := make([]string, len(opts.AuthorTypes))
 		for index, author := range opts.AuthorTypes {
 			placeholders[index] = "?"
 			args = append(args, author)
 		}
 		query += " AND author_type IN (" + strings.Join(placeholders, ",") + ")"
-	} else if opts.AuthorType != "" {
+	case opts.AuthorType != "":
 		query += " AND author_type = ?"
 		args = append(args, opts.AuthorType)
 	}
@@ -676,19 +680,50 @@ func (r *Repository) DeleteMessage(ctx context.Context, id string) error {
 	return nil
 }
 
-func (r *Repository) getMessageByMetadataField(ctx context.Context, sessionID, fieldName, fieldValue, orderSuffix string) (*models.Message, error) {
+const (
+	userAuthorFilterSQL = "author_type = 'user'"
+	toolCallOrderSQL    = "AND type != 'permission_request' ORDER BY created_at ASC LIMIT 1"
+)
+
+func userOnlyMessagesFilter(opts models.ListMessagesOptions) bool {
+	if len(opts.AuthorTypes) > 0 {
+		for _, author := range opts.AuthorTypes {
+			if author != string(models.MessageAuthorUser) {
+				return false
+			}
+		}
+		return true
+	}
+	return opts.AuthorType == string(models.MessageAuthorUser)
+}
+
+func messageByMetadataFieldQuery(driver, fieldName, orderSuffix string) string {
+	expr := dialect.JSONExtract(driver, "metadata", fieldName)
+	return fmt.Sprintf(`
+		SELECT id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at, updated_at, payload_digest, payload_size
+		FROM task_session_messages WHERE task_session_id = ? AND %s = ? AND %s IS NOT NULL
+		%s
+	`, expr, expr, orderSuffix)
+}
+
+func toolCallMessageQuery(driver, sessionID, toolCallID string) (string, []interface{}) {
+	query := messageByMetadataFieldQuery(driver, "tool_call_id", toolCallOrderSQL)
+	return query, []interface{}{sessionID, toolCallID}
+}
+
+func pendingSessionMessageQuery(driver, sessionID, pendingID string) (string, []interface{}) {
+	query := messageByMetadataFieldQuery(driver, "pending_id", "")
+	return query, []interface{}{sessionID, pendingID}
+}
+
+func (r *Repository) scanMessageByMetadataQuery(ctx context.Context, query string, args ...interface{}) (*models.Message, error) {
 	message := &models.Message{}
 	var requestsInput int
 	var messageType string
 	var metadataJSON string
-	drv := r.ro.DriverName()
-	query := fmt.Sprintf(`
-		SELECT id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at, updated_at
-		FROM task_session_messages WHERE task_session_id = ? AND %s = ?
-		%s
-	`, dialect.JSONExtract(drv, "metadata", fieldName), orderSuffix)
-	err := r.ro.QueryRowContext(ctx, r.ro.Rebind(query), sessionID, fieldValue).Scan(&message.ID, &message.TaskSessionID, &message.TaskID, &message.TurnID, &message.AuthorType, &message.AuthorID,
-		&message.Content, &requestsInput, &messageType, &metadataJSON, &message.CreatedAt, &message.UpdatedAt)
+	err := r.ro.QueryRowContext(ctx, r.ro.Rebind(query), args...).Scan(&message.ID, &message.TaskSessionID, &message.TaskID, &message.TurnID, &message.AuthorType, &message.AuthorID,
+		&message.Content, &requestsInput, &messageType, &metadataJSON, &message.CreatedAt, &message.UpdatedAt,
+		&message.PayloadDigest, &message.PayloadSize)
 	if err != nil {
 		return nil, err
 	}
@@ -709,13 +744,14 @@ func (r *Repository) getMessageByMetadataField(ctx context.Context, sessionID, f
 // row — that would overwrite metadata.status (the user's approve/reject) and retype it to
 // tool_execute, making the prompt buttons reappear after the turn ends.
 func (r *Repository) GetMessageByToolCallID(ctx context.Context, sessionID, toolCallID string) (*models.Message, error) {
-	return r.getMessageByMetadataField(ctx, sessionID, "tool_call_id", toolCallID,
-		"AND type != 'permission_request' ORDER BY created_at ASC LIMIT 1")
+	query, args := toolCallMessageQuery(r.ro.DriverName(), sessionID, toolCallID)
+	return r.scanMessageByMetadataQuery(ctx, query, args...)
 }
 
 // GetMessageByPendingID retrieves a message by session ID and pending_id in metadata
 func (r *Repository) GetMessageByPendingID(ctx context.Context, sessionID, pendingID string) (*models.Message, error) {
-	return r.getMessageByMetadataField(ctx, sessionID, "pending_id", pendingID, "")
+	query, args := pendingSessionMessageQuery(r.ro.DriverName(), sessionID, pendingID)
+	return r.scanMessageByMetadataQuery(ctx, query, args...)
 }
 
 // GetPermissionMessageByIdentity retrieves a permission_request message by its
@@ -737,11 +773,12 @@ func (r *Repository) FindMessageByPendingID(ctx context.Context, pendingID strin
 	var messageType string
 	var metadataJSON string
 	drv := r.ro.DriverName()
+	pendingIDExpr := dialect.JSONExtract(drv, "metadata", "pending_id")
 	query := fmt.Sprintf(`
 		SELECT id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at, updated_at
-		FROM task_session_messages WHERE %s = ?
+		FROM task_session_messages WHERE %s = ? AND %s IS NOT NULL
 		ORDER BY created_at DESC LIMIT 1
-	`, dialect.JSONExtract(drv, "metadata", "pending_id"))
+	`, pendingIDExpr, pendingIDExpr)
 	err := r.ro.QueryRowContext(ctx, r.ro.Rebind(query), pendingID).Scan(&message.ID, &message.TaskSessionID, &message.TaskID, &message.TurnID, &message.AuthorType, &message.AuthorID,
 		&message.Content, &requestsInput, &messageType, &metadataJSON, &message.CreatedAt, &message.UpdatedAt)
 	if err != nil {
@@ -790,9 +827,9 @@ func (r *Repository) FindMessagesByPendingIDs(
 			SELECT id, task_session_id, task_id, turn_id, author_type, author_id, content,
 			       requests_input, type, metadata, created_at, updated_at
 			FROM task_session_messages
-			WHERE %s IN (%s)
+			WHERE %s IN (%s) AND %s IS NOT NULL
 			ORDER BY %s ASC, created_at ASC, id ASC
-		`, pendingExpr, placeholders, pendingExpr)
+		`, pendingExpr, placeholders, pendingExpr, pendingExpr)
 		rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(query), args...)
 		if err != nil {
 			return nil, err
@@ -815,11 +852,12 @@ func (r *Repository) FindMessagesByPendingIDs(
 // findMessagesByPendingIDQuery is shared with query-plan tests so the
 // production lookup and its planner witness cannot drift apart.
 func findMessagesByPendingIDQuery(driverName string) string {
+	pendingIDExpr := dialect.JSONExtract(driverName, "metadata", "pending_id")
 	return fmt.Sprintf(`
 		SELECT id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at, updated_at
-		FROM task_session_messages WHERE %s = ?
+		FROM task_session_messages WHERE %s = ? AND %s IS NOT NULL
 		ORDER BY created_at ASC, id ASC
-	`, dialect.JSONExtract(driverName, "metadata", "pending_id"))
+	`, pendingIDExpr, pendingIDExpr)
 }
 
 // FindActiveClarificationMessagesBySessionID returns pending clarification rows
@@ -980,33 +1018,18 @@ func pendingActionMessageOrder(driverName string, qualifier string) string {
 // the question id at metadata.question_id (flat, alongside metadata.question) so
 // the JSON path lookup works on both SQLite and Postgres.
 func (r *Repository) FindMessageByPendingIDAndQuestion(ctx context.Context, sessionID, pendingID, questionID string) (*models.Message, error) {
-	drv := r.ro.DriverName()
-	query := fmt.Sprintf(`
-		SELECT id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at, updated_at
+	query := pendingQuestionMessageQuery(r.ro.DriverName())
+	return r.scanMessageByMetadataQuery(ctx, query, sessionID, pendingID, questionID)
+}
+
+func pendingQuestionMessageQuery(driver string) string {
+	pendingIDExpr := dialect.JSONExtract(driver, "metadata", "pending_id")
+	return fmt.Sprintf(`
+		SELECT id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at, updated_at, payload_digest, payload_size
 		FROM task_session_messages
-		WHERE task_session_id = ? AND %s = ? AND %s = ?
+		WHERE task_session_id = ? AND %s = ? AND %s IS NOT NULL AND %s = ?
 		ORDER BY created_at ASC LIMIT 1
-	`,
-		dialect.JSONExtract(drv, "metadata", "pending_id"),
-		dialect.JSONExtract(drv, "metadata", "question_id"),
-	)
-	message := &models.Message{}
-	var requestsInput int
-	var messageType string
-	var metadataJSON string
-	err := r.ro.QueryRowContext(ctx, r.ro.Rebind(query), sessionID, pendingID, questionID).Scan(
-		&message.ID, &message.TaskSessionID, &message.TaskID, &message.TurnID, &message.AuthorType, &message.AuthorID,
-		&message.Content, &requestsInput, &messageType, &metadataJSON, &message.CreatedAt, &message.UpdatedAt,
-	)
-	if err != nil {
-		return nil, err
-	}
-	message.RequestsInput = requestsInput == 1
-	message.Type = models.MessageType(messageType)
-	if metadataJSON != "" {
-		_ = json.Unmarshal([]byte(metadataJSON), &message.Metadata)
-	}
-	return message, nil
+	`, pendingIDExpr, pendingIDExpr, dialect.JSONExtract(driver, "metadata", "question_id"))
 }
 
 // CompletePendingToolCallsForTurn marks non-terminal tool call messages for a turn as "complete".
@@ -1170,9 +1193,8 @@ func permissionJSONExtract(driver, column string, path ...string) string {
 	return fmt.Sprintf("json_extract(CASE WHEN json_valid(%s) THEN %s ELSE '{}' END, '$.%s')", column, column, strings.Join(path, "."))
 }
 
-func (r *Repository) getPermissionMessageByIdentity(ctx context.Context, taskID, sessionID, requestID, pendingID string) (*models.Message, error) {
-	driver := r.db.DriverName()
-	query := fmt.Sprintf(`
+func permissionMessageIdentityQuery(driver string) string {
+	return fmt.Sprintf(`
 		SELECT id, task_session_id, task_id, turn_id, author_type, author_id, content,
 		       requests_input, type, metadata, created_at, updated_at
 		FROM task_session_messages
@@ -1180,11 +1202,14 @@ func (r *Repository) getPermissionMessageByIdentity(ctx context.Context, taskID,
 		  AND %s = ? AND %s = ?
 		LIMIT 1
 	`, permissionJSONExtract(driver, "metadata", "request_id"), permissionJSONExtract(driver, "metadata", "pending_id"))
+}
+
+func (r *Repository) getPermissionMessageByIdentity(ctx context.Context, taskID, sessionID, requestID, pendingID string) (*models.Message, error) {
 	message := &models.Message{}
 	var requestsInput int
 	var messageType string
 	var metadataJSON string
-	err := r.db.QueryRowContext(ctx, r.db.Rebind(query), taskID, sessionID, requestID, pendingID).Scan(
+	err := r.db.QueryRowContext(ctx, r.db.Rebind(permissionMessageIdentityQuery(r.db.DriverName())), taskID, sessionID, requestID, pendingID).Scan(
 		&message.ID, &message.TaskSessionID, &message.TaskID, &message.TurnID,
 		&message.AuthorType, &message.AuthorID, &message.Content, &requestsInput,
 		&messageType, &metadataJSON, &message.CreatedAt, &message.UpdatedAt,

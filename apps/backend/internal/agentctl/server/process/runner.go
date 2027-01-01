@@ -38,6 +38,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kandev/kandev/internal/common/taskmemory"
 	"go.uber.org/zap"
 )
 
@@ -389,6 +391,7 @@ func (r *ProcessRunner) startAndActivate(
 		close(proc.done)
 		return fmt.Errorf("failed to start process: %w", err)
 	}
+	taskmemory.PreferOOMKill(cmd.Process.Pid)
 	lifecycle, err := installProcessLifecycle(cmd)
 	if err != nil {
 		if proc.stdin != nil {
@@ -918,6 +921,7 @@ func mergeEnv(env map[string]string) []string {
 }
 
 func mergeEnvWithStrip(env map[string]string, stripEnv []string) []string {
+	env = subproc.WithoutAutolaunchSessionBus(env)
 	base := make(map[string]string, len(os.Environ())+len(env))
 
 	// Parse parent environment into map, filtering out npm config variables

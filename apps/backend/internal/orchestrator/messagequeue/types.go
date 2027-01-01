@@ -62,6 +62,10 @@ const MetadataObservedTurnErrorStamp = "observed_turn_error_stamp"
 // transcript for bounded client reconciliation after dispatch.
 const MetadataQueueAdmissionIDs = "queue_admission_ids"
 
+// MetadataDirectUserInput positively identifies queue content submitted by a
+// person. Automated and peer-created queue entries must leave it unset.
+const MetadataDirectUserInput = "direct_user_input"
+
 // MetadataStepHandoff carries a completion-handoff carry token's claimed text
 // for a queued workflow auto-start prompt, so a dispatch path that defers
 // delivery through the queue (rather than sending it directly) still appends
@@ -72,6 +76,11 @@ const MetadataStepHandoff = "step_handoff"
 // MetadataContextFiles carries path/name references and optional directory
 // identity for queued user messages.
 const MetadataContextFiles = "context_files"
+
+// MetadataWorkflowEndpointHeld marks an automated step prompt that waits
+// because its conversation has no completion endpoint. Head selection skips it;
+// only an explicit send or a released hold dispatches it.
+const MetadataWorkflowEndpointHeld = "workflow_endpoint_held"
 
 // MetadataLifecycleDurable marks lifecycle entries that remain in persistent
 // queue storage until the executor accepts their prompt.
@@ -123,6 +132,10 @@ const DeliveryReservationTTL = 30 * time.Second
 // agent entries may only merge when their sender task ids match, so the merge
 // never mixes prompts issued by different agents.
 const MetadataSenderTaskID = "sender_task_id"
+
+// MetadataSenderSessionID identifies the session of the producing task. Sorted
+// folding groups by sender task and session together.
+const MetadataSenderSessionID = "sender_session_id"
 
 // MetadataDeferredMoveID identifies the hand-off prompt created for one
 // deferred workflow move. The orchestrator uses it to remove only stale move
@@ -319,6 +332,10 @@ type QueuedMessage struct {
 	deliveryProtocol     string
 	deliverySubmissionID string
 	deliveryPayloadHash  string
+
+	// ResumeStopID carries the Stop pause ID observed when a user message
+	// arrived. It is transient and never serialized.
+	ResumeStopID string `json:"-"`
 }
 
 const (
@@ -417,6 +434,15 @@ func queueOrderLess(a, b *QueuedMessage) bool {
 // owner records the exact accepted turn or explicitly acknowledges delivery.
 func (m *QueuedMessage) IsDurableDelivery() bool {
 	return m != nil && (m.IsDurableLifecycle() || m.IsDurablePlanComment() || isManagedInputQueueEntry(m))
+}
+
+// IsWorkflowEndpointHeld reports whether head selection must skip this entry.
+func (m *QueuedMessage) IsWorkflowEndpointHeld() bool {
+	if m == nil {
+		return false
+	}
+	held, _ := m.Metadata[MetadataWorkflowEndpointHeld].(bool)
+	return held
 }
 
 // IsReservedInFlight reports whether this row was retained for an in-flight

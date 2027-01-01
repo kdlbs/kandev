@@ -125,6 +125,8 @@ export type CleanupBackupResult = {
   size_bytes?: number;
   completed_at?: string;
   error?: string;
+  /** Old diffs already missing when the backup ran. */
+  unavailable_turns?: number;
 };
 
 export type CleanupShrinkResult = {

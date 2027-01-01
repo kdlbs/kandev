@@ -110,6 +110,7 @@ describe("settings menu shape", () => {
       "/settings/system/status",
       "/settings/system/data-storage",
       "/settings/system/storage",
+      "/settings/system/installation-controls",
       "/settings/system/feature-toggles",
       "/settings/system/updates",
       "/settings/changelog",

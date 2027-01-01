@@ -103,23 +103,24 @@ func (b bootStateBuilder) taskDetailSidebarTaskPage(
 		tasksByID[dtos[index].ID] = &dtos[index]
 	}
 	type sidebarPageEntry struct {
-		Kind             string           `json:"kind"`
-		TaskID           string           `json:"task_id,omitempty"`
-		Task             *taskdto.TaskDTO `json:"task,omitempty"`
-		GroupKey         string           `json:"group_key,omitempty"`
-		GroupLabel       string           `json:"group_label,omitempty"`
-		GroupColor       string           `json:"group_color,omitempty"`
-		WorkflowName     string           `json:"workflow_name,omitempty"`
-		StepName         string           `json:"workflow_step_name,omitempty"`
-		StepColor        string           `json:"workflow_step_color,omitempty"`
-		Depth            int              `json:"depth,omitempty"`
-		ParentID         string           `json:"parent_id,omitempty"`
-		ParentTitle      string           `json:"parent_title,omitempty"`
-		Continuation     bool             `json:"continuation,omitempty"`
-		MatchingCount    int              `json:"matching_count,omitempty"`
-		WIPQueuePosition int              `json:"wip_queue_position,omitempty"`
-		WIPQueueTotal    int              `json:"wip_queue_total,omitempty"`
-		SubtaskCount     int              `json:"subtask_count,omitempty"`
+		Kind                string           `json:"kind"`
+		TaskID              string           `json:"task_id,omitempty"`
+		Task                *taskdto.TaskDTO `json:"task,omitempty"`
+		GroupKey            string           `json:"group_key,omitempty"`
+		GroupLabel          string           `json:"group_label,omitempty"`
+		GroupColor          string           `json:"group_color,omitempty"`
+		WorkflowName        string           `json:"workflow_name,omitempty"`
+		StepName            string           `json:"workflow_step_name,omitempty"`
+		StepColor           string           `json:"workflow_step_color,omitempty"`
+		Depth               int              `json:"depth,omitempty"`
+		ParentID            string           `json:"parent_id,omitempty"`
+		ParentTitle         string           `json:"parent_title,omitempty"`
+		Continuation        bool             `json:"continuation,omitempty"`
+		MatchingCount       int              `json:"matching_count,omitempty"`
+		WIPQueuePosition    int              `json:"wip_queue_position,omitempty"`
+		WIPQueueTotal       int              `json:"wip_queue_total,omitempty"`
+		SubtaskCount        int              `json:"subtask_count,omitempty"`
+		RunningSubtaskCount int              `json:"running_subtask_count,omitempty"`
 	}
 	type sidebarPageResponse struct {
 		QueryKey           string             `json:"query_key"`
@@ -144,7 +145,7 @@ func (b bootStateBuilder) taskDetailSidebarTaskPage(
 			ParentID: entry.ParentID, ParentTitle: entry.ParentTitle,
 			Continuation: entry.Continuation, MatchingCount: entry.MatchingCount,
 			WIPQueuePosition: entry.WIPQueuePosition, WIPQueueTotal: entry.WIPQueueTotal,
-			SubtaskCount: entry.SubtaskCount,
+			SubtaskCount: entry.SubtaskCount, RunningSubtaskCount: entry.RunningSubtaskCount,
 		})
 	}
 	return sidebarPageResponse{
@@ -249,25 +250,64 @@ func resolveTaskDetailSessionID(task *taskmodels.Task, sessions []*taskmodels.Ta
 	if task == nil {
 		return ""
 	}
+	owned := make([]*taskmodels.TaskSession, 0, len(sessions))
 	for _, session := range sessions {
-		if session != nil && session.TaskID == task.ID && session.ID == requestedSessionID && requestedSessionID != "" {
+		if session == nil || session.TaskID != task.ID || session.ID == "" {
+			continue
+		}
+		owned = append(owned, session)
+	}
+	for _, session := range owned {
+		if session.ID == requestedSessionID && requestedSessionID != "" {
 			return session.ID
 		}
 	}
-	for _, session := range sessions {
-		if session != nil && session.TaskID == task.ID && session.IsPrimary {
-			if session.DefaultSessionID != "" {
-				return session.DefaultSessionID
-			}
-			return session.ID
+	var running, recent *taskmodels.TaskSession
+	for _, session := range owned {
+		if session.State == taskmodels.TaskSessionStateRunning && isMoreRecentlyActive(session, running) {
+			running = session
+		}
+		if session.LastActivityAt != nil && isMoreRecentlyActive(session, recent) {
+			recent = session
 		}
 	}
-	for _, session := range sessions {
-		if session != nil && session.TaskID == task.ID && session.ID != "" {
-			return session.ID
+	if running != nil {
+		return taskDetailSessionDestination(owned, running)
+	}
+	if recent != nil {
+		return taskDetailSessionDestination(owned, recent)
+	}
+	for _, session := range owned {
+		if session.IsPrimary {
+			return taskDetailSessionDestination(owned, session)
 		}
+	}
+	if len(owned) > 0 {
+		return taskDetailSessionDestination(owned, owned[0])
 	}
 	return ""
+}
+
+func taskDetailSessionDestination(sessions []*taskmodels.TaskSession, session *taskmodels.TaskSession) string {
+	for _, candidate := range sessions {
+		if candidate.ID == session.DefaultSessionID && candidate.TaskID == session.TaskID && session.DefaultSessionID != "" {
+			return candidate.ID
+		}
+	}
+	return session.ID
+}
+
+func isMoreRecentlyActive(candidate, current *taskmodels.TaskSession) bool {
+	if current == nil {
+		return true
+	}
+	if candidate.LastActivityAt == nil {
+		return current.LastActivityAt == nil && candidate.ID < current.ID
+	}
+	if current.LastActivityAt == nil || candidate.LastActivityAt.After(*current.LastActivityAt) {
+		return true
+	}
+	return candidate.LastActivityAt.Equal(*current.LastActivityAt) && candidate.ID < current.ID
 }
 
 func (b bootStateBuilder) taskDetailInitialState(

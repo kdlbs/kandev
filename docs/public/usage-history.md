@@ -12,8 +12,8 @@ Table pages change the visible rows. They do not limit those totals.
 ## Enabling retained usage
 
 Retained usage history is controlled by the `features.usageHistory` release toggle
-(`KANDEV_FEATURES_USAGE_HISTORY`). It is off in shipped production and development profiles
-and on in the end-to-end profile. Enabling or disabling it requires a restart.
+(`KANDEV_FEATURES_USAGE_HISTORY`). It is on by default in shipped production, development,
+and end-to-end profiles. Enabling or disabling it requires a restart.
 
 When it is off, Kandev does not start the retained-history worker, accept new retained rows,
 serve the Token Usage route, or expose the retained usage Host APIs.
@@ -23,7 +23,8 @@ Task deletion still detaches live links, and workspace or organization deletion 
 
 The effective setting has one precedence after a restart: an explicit environment value locks the toggle, a saved Settings override comes next, and configured or profile defaults come last.
 Saving the toggle in Settings does not change running behavior until the next restart.
-After upgrading, restart once with Usage history enabled; Kandev resumes interrupted adoption and publishes surviving eligible history without a toggle cycle, manual data repair, or plugin reinstall.
+Published usage also feeds the Conversation summary and task Workflow usage. The turn details describe the usage recorded for individual turns.
+After upgrading, restart once with Usage history enabled, which is the default unless an explicit false is saved or set in the environment. Kandev resumes interrupted adoption and publishes surviving eligible history in background batches without a toggle cycle, manual data repair, or plugin reinstall.
 Missing source data and erased history remain unavailable.
 While saved preparation is pending, the Session Cost toolbar prefers a still-authorized last saved result. With a compatible Session Cost plugin release that supports preparation estimates, it may otherwise show a clearly labeled live estimate that never becomes a saved charge; the automatic saved-history recovery described above does not require that plugin release.
 If saved usage is unavailable or times out, a compatible Session Cost plugin release says so and offers a bounded retry instead of appearing to prepare indefinitely.
@@ -40,8 +41,8 @@ ineligible, so their transcript totals are never attributed to the workspace.
 ## Importing existing session history
 
 > [!EXPERIMENTAL]
-> Historical import requires the Session Cost plugin and enabled retained usage history. It is not
-> available by default in the shipped production profile.
+> Historical import requires the Session Cost plugin and enabled retained usage history, which
+> ships enabled by default in production, development, and end-to-end profiles.
 
 Install the Session Cost plugin and enable **Collect statistics** in its settings. Open
 **Settings > Plugins > Session Cost**, select a workspace, and choose **Import historical usage**.

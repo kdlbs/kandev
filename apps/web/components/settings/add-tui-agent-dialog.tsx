@@ -44,6 +44,7 @@ type AddTUIAgentDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmit: (data: TUIAgentFormData) => Promise<void>;
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 type DialogHandlersParams = {
@@ -228,7 +229,12 @@ function CommandField({
   );
 }
 
-export function AddTUIAgentDialog({ open, onOpenChange, onSubmit }: AddTUIAgentDialogProps) {
+export function AddTUIAgentDialog({
+  open,
+  onOpenChange,
+  onSubmit,
+  onCloseAutoFocus,
+}: AddTUIAgentDialogProps) {
   const { t } = useTranslation();
   const [displayName, setDisplayName] = useState("");
   const [model, setModel] = useState("");
@@ -268,7 +274,7 @@ export function AddTUIAgentDialog({ open, onOpenChange, onSubmit }: AddTUIAgentD
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{t("agents:addTuiAgent")}</DialogTitle>
           <DialogDescription>{t("agents:addTuiAgentDescription")}</DialogDescription>

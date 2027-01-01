@@ -117,6 +117,27 @@ describe("formatMessageSessionConfig", () => {
       "gpt-5.6-sol · Reasoning effort: high",
     );
   });
+});
+
+describe("formatMessageSessionConfig provider labels and legacy metadata", () => {
+  it("renders the immutable provider label captured on the turn", () => {
+    const metadata = turnMetadata({
+      provider: "claude-acp",
+      model: "sonnet",
+      config_options: [],
+      config_baseline: {},
+    });
+    expect(formatMessageSessionConfig(undefined, metadata)).toBe("claude-acp · sonnet");
+    expect(
+      formatMessageSessionConfig(
+        { model: "sonnet" },
+        {
+          ...metadata,
+          runtime_config_snapshot: { ...metadata.runtime_config_snapshot, provider: "codex-acp" },
+        },
+      ),
+    ).toBe("codex-acp · sonnet");
+  });
 
   it("does not infer session options for legacy or malformed metadata", () => {
     expect(formatMessageSessionConfig({ model: LEGACY_MODEL }, {})).toBe(LEGACY_MODEL);

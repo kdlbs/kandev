@@ -15,7 +15,7 @@ import (
 
 func TestUndeliveredPromptWithoutClientRetainsProof(t *testing.T) {
 	sm := NewSessionManager(newSessionTestLogger(), newTestStopCh(t))
-	err := sm.dispatchPrompt(t.Context(), &AgentExecution{ID: "execution"}, "unsent", nil, 1, false, "submission")
+	err := sm.dispatchPrompt(t.Context(), &AgentExecution{ID: "execution"}, "unsent", nil, 1, "submission")
 	var notSent *agentctl.RequestNotSentError
 	require.ErrorAs(t, err, &notSent)
 }
@@ -69,7 +69,9 @@ func TestUndeliveredInitialPromptSettlesBeforeFailureCallback(t *testing.T) {
 					execution.agentctlLifecycleMu.Unlock()
 				}
 			}
-			_, err := sm.sendPrompt(t.Context(), execution, "initial instruction", false, nil, true, callbacks, false)
+			_, err := sm.sendPrompt(
+				t.Context(), execution, "initial instruction", false, nil, true, callbacks,
+			)
 			require.Error(t, err)
 			require.Equal(t, models.DeliverySubmissionFailed, observed)
 			row, err := repo.GetAgentDeliverySubmission(t.Context(), id)
@@ -102,7 +104,9 @@ func TestUndeliveredInitialPromptPreservesUncertainOrChangedReservation(t *testi
 					return mock.defaultHandler(message)
 				}
 			}
-			_, err := sm.sendPrompt(t.Context(), execution, "initial instruction", false, nil, true, sendPromptCallbacks{deliverySubmissionID: id}, false)
+			_, err := sm.sendPrompt(
+				t.Context(), execution, "initial instruction", false, nil, true, sendPromptCallbacks{deliverySubmissionID: id},
+			)
 			require.Error(t, err)
 			row, err := repo.GetAgentDeliverySubmission(t.Context(), id)
 			require.NoError(t, err)

@@ -50,6 +50,12 @@ export type ConnectionState = {
   generation?: number;
 };
 
+export type MobileKanbanFollowedTask = {
+  taskId: string;
+  workflowId: string;
+  stepId: string;
+};
+
 export type MobileKanbanState = {
   /** Last selected workflow step id, keyed by workflow id (phone board). */
   activeStepIdByWorkflowId: Record<string, string>;
@@ -60,6 +66,8 @@ export type MobileKanbanState = {
    * phone kanban.
    */
   focusedWorkflowId: string | null;
+  /** A created task whose first step change the phone board follows. */
+  followedTask?: MobileKanbanFollowedTask | null;
   isMenuOpen: boolean;
   isSearchOpen: boolean;
 };
@@ -75,7 +83,10 @@ export type MobileSessionCorePanel =
   | "terminal"
   | "review"
   | "background-work"
-  | "environment";
+  | "agents"
+  | "environment"
+  | "environment-setup"
+  | "subscriptions";
 
 /** A plugin task panel id on mobile, `plugin:<pluginId>:<panelKey>` — see
  *  lib/state/layout-manager/plugin-panels.ts's pluginPanelId. */
@@ -411,6 +422,7 @@ export type UISliceActions = {
   setMobileKanbanMenuOpen: (open: boolean) => void;
   setMobileKanbanSearchOpen: (open: boolean) => void;
   setMobileKanbanFocusedWorkflow: (workflowId: string | null) => void;
+  setMobileKanbanFollowedTask: (followedTask: MobileKanbanFollowedTask | null) => void;
   setMobileSessionPanel: (sessionId: string, panel: MobileSessionPanel) => void;
   setTabletSessionTab: (sessionId: string, tab: string) => void;
   setMobileSessionReview: (sessionId: string, reviewItemId: string | null) => void;

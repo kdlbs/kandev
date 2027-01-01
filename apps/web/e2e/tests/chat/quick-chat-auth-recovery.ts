@@ -70,20 +70,30 @@ export async function beginQuickChatAuthenticationRecovery({
     await expect
       .poll(
         async () => {
-          const { session } = await apiClient.getTaskSession(started.session_id);
+          const [{ session }, { messages }] = await Promise.all([
+            apiClient.getTaskSession(started.session_id),
+            apiClient.listSessionMessages(started.session_id),
+          ]);
           const error = session.metadata?.last_agent_error as
             | { causes?: Array<{ code?: string }> }
             | undefined;
-          return error?.causes?.some((cause) => cause.code === "authentication_required") ?? false;
+          const authenticationRequired =
+            error?.causes?.some((cause) => cause.code === "authentication_required") ?? false;
+          // The failure is persisted in steps: error metadata, then its recovery
+          // message, then the session leaves its starting states.
+          const recoveryMessagePersisted = messages.some(
+            (message) => message.metadata?.recovery_actions === true,
+          );
+          const settled = session.state !== "STARTING" && session.state !== "RUNNING";
+          return authenticationRequired && recoveryMessagePersisted && settled;
         },
         { timeout: 60_000 },
       )
       .toBe(true);
 
-    const freshStartButton = dialog.getByRole("button", {
-      name: "Start fresh session",
-      exact: true,
-    });
+    const freshStartButton = dialog
+      .getByTestId("recovery-fresh-button")
+      .or(dialog.getByTestId("recovery-restart-button"));
     await expect(freshStartButton).toBeVisible();
     await expect(freshStartButton).toBeEnabled();
     const { sessions } = await apiClient.listTaskSessionDetails(started.task_id);

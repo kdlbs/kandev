@@ -121,8 +121,8 @@ func captureRetentionScanPlans(t *testing.T, repo *Repository, fixture retention
 			query string
 			args  []any
 		} {
-			query, args := agentDeliveryReceiptCandidateQuery(
-				"", 0, limit, fixture.now.Add(-agentDeliveryRetentionCompactMaxAge), agentDeliveryRetentionCompactEventLimit,
+			query, args := agentDeliveryReceiptFrontierQuery(
+				"", limit, fixture.now.Add(-agentDeliveryRetentionCompactMaxAge), agentDeliveryRetentionCompactEventLimit,
 			)
 			return struct {
 				query string
@@ -162,8 +162,8 @@ func captureRetentionScanPlans(t *testing.T, repo *Repository, fixture retention
 				t.Fatalf("compaction discovery did not use its ordered partial index: %s", plan)
 			}
 		case "receipt-discovery":
-			if !strings.Contains(plan, "idx_agent_delivery_inbox_retention_receipts") {
-				t.Fatalf("receipt discovery did not use its ordered partial index: %s", plan)
+			if !strings.Contains(plan, "sqlite_autoindex_agent_delivery_cursors_1") || !strings.Contains(plan, "(stream_id=? AND sequence=?)") {
+				t.Fatalf("receipt discovery did not page checkpoints with exact inbox lookups: %s", plan)
 			}
 		case "selected-candidate-proof":
 			if !strings.Contains(plan, "sqlite_autoindex_agent_delivery_inbox_1") {

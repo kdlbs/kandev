@@ -20,7 +20,8 @@ func payloadScanFixture(t *testing.T) *sqlx.DB {
 	CREATE INDEX sessions_task ON task_sessions(task_id);
 	CREATE TABLE task_session_turns(id TEXT PRIMARY KEY,task_session_id TEXT,task_id TEXT,completed_at TIMESTAMP,updated_at TIMESTAMP,started_at TIMESTAMP,created_at TIMESTAMP,metadata TEXT DEFAULT '{}');
 	CREATE INDEX turns_task ON task_session_turns(task_id);
-	CREATE TABLE task_session_messages(id TEXT PRIMARY KEY,task_session_id TEXT,created_at TIMESTAMP,updated_at TIMESTAMP,type TEXT,metadata TEXT,requests_input INTEGER,task_id TEXT DEFAULT 'task',turn_id TEXT DEFAULT 'turn',author_type TEXT DEFAULT 'agent');
+	CREATE TABLE task_session_messages(id TEXT PRIMARY KEY,task_session_id TEXT,created_at TIMESTAMP,updated_at TIMESTAMP,type TEXT,metadata TEXT,requests_input INTEGER,task_id TEXT DEFAULT 'task',turn_id TEXT DEFAULT 'turn',author_type TEXT DEFAULT 'agent',payload_digest TEXT NOT NULL DEFAULT '',payload_size INTEGER NOT NULL DEFAULT 0);
+	CREATE TABLE task_message_payloads(digest TEXT PRIMARY KEY,compressed_content BLOB,uncompressed_size INTEGER NOT NULL DEFAULT 0,compressed_size INTEGER NOT NULL DEFAULT 0,created_at TIMESTAMP);
 	CREATE INDEX idx_messages_session_updated ON task_session_messages(task_session_id,updated_at);
 	CREATE INDEX idx_messages_session_created ON task_session_messages(task_session_id,created_at);
 	CREATE INDEX idx_messages_task_author_created ON task_session_messages(task_id,author_type,type,created_at DESC);

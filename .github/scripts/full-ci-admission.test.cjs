@@ -123,7 +123,7 @@ function request(github, overrides = {}) {
   });
 }
 
-test("only a fresh run-full-ci label event can request a full set", async () => {
+test("only the run-full-ci label event can request a full set", async () => {
   const { github, calls } = githubFixture();
 
   const result = await request(github, { eventLabel: "bug" });
@@ -133,8 +133,18 @@ test("only a fresh run-full-ci label event can request a full set", async () => 
   assert.equal(calls.runs, 0);
 });
 
+test("a push or reopen counts while the label is live", async (t) => {
+  for (const eventAction of ["synchronize", "reopened"]) {
+    await t.test(eventAction, async () => {
+      const { github } = githubFixture();
+      const result = await request(github, { eventAction, eventLabel: undefined });
+      assert.equal(result.admit, true);
+    });
+  }
+});
+
 test("label removal and other event actions never admit work", async (t) => {
-  for (const eventAction of ["unlabeled", "synchronize", "opened"]) {
+  for (const eventAction of ["unlabeled", "edited", "opened"]) {
     await t.test(eventAction, async () => {
       const { github, calls } = githubFixture();
       const result = await request(github, { eventAction });
@@ -147,7 +157,7 @@ test("label removal and other event actions never admit work", async (t) => {
 
 test("a live open main pull request with the exact label admits one set", async () => {
   const { github, calls } = githubFixture({
-    files: [{ filename: "apps/web/components/example.tsx", status: "modified" }],
+    files: [{ filename: "apps/backend/internal/auth/session.go", status: "modified" }],
   });
 
   const result = await request(github);
@@ -226,6 +236,44 @@ test("a run for the same PR head but an older base merge does not block admissio
 
   assert.equal(result.admit, true);
   assert.equal(result.reason, "admitted");
+});
+
+test("retries transient GitHub API failures during admission", async () => {
+  const prior = previousRun(152);
+  const { github } = githubFixture({
+    runs: [prior],
+    jobs: { [prior.id]: [suiteGate("Full CI Request Admitted")] },
+  });
+  let failures = 2;
+  const listJobs = github.rest.actions.listJobsForWorkflowRunAttempt;
+  github.rest.actions.listJobsForWorkflowRunAttempt = async (args) => {
+    if (failures > 0) {
+      failures -= 1;
+      const error = new Error("Server Error");
+      error.status = 502;
+      throw error;
+    }
+    return listJobs(args);
+  };
+
+  const result = await request(github, { retryDelaysMs: [0, 0] });
+
+  assert.equal(result.reason, "duplicate-completed");
+  assert.equal(failures, 0);
+});
+
+test("does not retry permanent GitHub API failures", async () => {
+  const { github } = githubFixture({ runs: [previousRun(153)] });
+  let attempts = 0;
+  github.rest.actions.listJobsForWorkflowRunAttempt = async () => {
+    attempts += 1;
+    const error = new Error("Not Found");
+    error.status = 404;
+    throw error;
+  };
+
+  await assert.rejects(request(github, { retryDelaysMs: [0, 0] }), /Not Found/);
+  assert.equal(attempts, 1);
 });
 
 test("a completed prior run without revision evidence does not establish a duplicate", async () => {
@@ -419,8 +467,24 @@ test("SSO path applicability mirrors the existing workflow filter", () => {
 
   assert.deepEqual(SSO_PATHS, workflowPaths);
   assert.equal(isSsoApplicable([{ filename: "apps/backend/internal/auth/session.go", status: "modified" }]), true);
-  assert.equal(isSsoApplicable([{ filename: "apps/web/components/example.tsx", status: "modified" }]), true);
-  assert.equal(isSsoApplicable([{ filename: "docs/ci-merge-queue.md", status: "modified" }]), false);
+  const applies = (filename) => isSsoApplicable([{ filename, status: "modified" }]);
+  for (const filename of [
+    "apps/backend/internal/backendapp/sso_refresh_test.go",
+    "apps/backend/internal/launcher/maintenance_auth_recovery_run.go",
+    "apps/backend/internal/plugins/sso_fence.go",
+    "apps/web/components/settings/sso/sso-settings.tsx",
+  ]) assert.equal(applies(filename), true, filename);
+  for (const filename of [
+    "apps/web/components/example.tsx",
+    "apps/web/e2e/tests/auth/org-secrets.spec.ts",
+    "apps/backend/internal/backendapp/main.go",
+    "apps/backend/internal/launcher/launcher.go",
+    "apps/backend/internal/task/service/service.go",
+    "apps/pnpm-lock.yaml",
+    "Makefile",
+    "docs/specs/auth/README.md",
+    "docs/ci-merge-queue.md",
+  ]) assert.equal(applies(filename), false, filename);
 });
 
 test("SSO path applicability includes both sides of renames and fails closed on incomplete metadata", async (t) => {

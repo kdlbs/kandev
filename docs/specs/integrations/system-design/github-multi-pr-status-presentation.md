@@ -18,7 +18,7 @@ projection, and the multi-PR popover/drawer presentation. This design unifies
 multi-PR winner selection across the Go status-summary projector and React PR
 status consumers, adds per-PR status glyphs to multi-PR popover tabs, removes
 horizontal scrolling from the multi-PR tab strip, and moves multi-PR popover
-unlinking to the shared `ChangeRequestPopoverHeader` action slot.
+unlinking to the selected PR actions menu and tab context menus.
 
 No new HTTP endpoints, WebSocket message types, database migrations, or GitHub
 provider requests are needed.
@@ -28,7 +28,7 @@ provider requests are needed.
 | Requirement | Design sections |
 | --- | --- |
 | `REQ-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001` | [Unified multi-PR winner selection](#unified-multi-pr-winner-selection), [Backend status-summary projection](#backend-status-summary-projection), [Frontend indicator consumers](#frontend-indicator-consumers) |
-| `REQ-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002` | [Multi-PR tab strip and header unlink](#multi-pr-tab-strip-and-header-unlink), [Desktop and phone composition](#desktop-and-phone-composition) |
+| `REQ-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002` | [Multi-PR tab strip and unlink actions](#multi-pr-tab-strip-and-unlink-actions), [Desktop and phone composition](#desktop-and-phone-composition) |
 
 ## Unified multi-PR winner selection
 
@@ -174,7 +174,7 @@ imports) and route every multi-PR consumer through it:
   `ciState`, `cornerHasProgress`, and `cornerHasFailure` directly, so compact
   and hydrated renders match identically.
 
-## Multi-PR tab strip and header unlink
+## Multi-PR tab strip and unlink actions
 
 Update `apps/web/components/github/multi-pr-ci-popover.tsx`,
 `apps/web/components/github/pr-ci-popover.tsx`, and
@@ -186,41 +186,23 @@ Update `apps/web/components/github/multi-pr-ci-popover.tsx`,
    - Each tab displays its own conflict triangle, CI failure mark, approval
      lock, attention mark, or running spinner without affecting sibling tabs.
 2. **Scrollbar-free wrapped tab strip**:
-   - Change the `role="tablist"` container in `MultiPRCIPopover` from
-     `overflow-x-auto` to `flex-wrap content-start overflow-x-hidden
-     overflow-y-auto overscroll-contain max-h-24` on desktop, retaining
-     `max-md:h-[min(8rem,20dvh)]` on phone so mobile drawers keep stable
-     header placement as PRs arrive.
-   - Remove `shrink-0` on the tab button's repo label and apply `min-w-0
-     max-w-[11rem] truncate` (desktop) / `max-md:max-w-full max-md:truncate`
-     (phone) to `pr.repo` while keeping `#{pr.pr_number}` `shrink-0`.
-   - Set `title={`${pr.owner ? `${pr.owner}/` : ""}${pr.repo} #${pr.pr_number}`}`
-     and an accessible label naming the full repository, PR number, and status
-     so truncated names remain discoverable via hover and assistive tech.
+   - The `role="tablist"` container in `MultiPRCIPopover` wraps, with
+     `max-h-24` on desktop and `max-md:h-[min(3.5rem,20dvh)]` on phone so
+     drawers keep stable header placement as PRs arrive.
+   - Each tab is a pill with the status glyph and `#number`. Its `title` and
+     accessible name carry the full repository, number, and status.
    - Keep WAI-ARIA roving `tabIndex` and `ArrowLeft`/`ArrowRight` keyboard
      navigation across the wrapped tab list.
-3. **Header unlink control**:
-   - Remove the inline `<button data-testid="pr-popover-remove-...">` from
-     `PRTab`, reclaiming 24px per tab on desktop and 48px per tab on phone.
-   - Extend `PRCIPopover` and `PRCIPopoverHeader` with optional unlink props
-     (`onRemovePR?: () => Promise<void>`, `removing?: boolean`,
-     `removeTestId?: string`, `removeLabel?: string`) forwarded to
-     `ChangeRequestPopoverHeader`.
-   - Update `ChangeRequestPopoverHeaderActions` in
-     `apps/web/components/integrations/change-request-ci-anatomy.tsx` so the
-     unlink icon button supports an optional `unlinkTestId`, optional custom
-     `unlinkLabel`, controlled `unlinking` state, `h-7 w-7` desktop sizing
-     (matching `Open PR`'s `h-7` height), and
-     `[@media(pointer:coarse)]:min-h-12 [@media(pointer:coarse)]:min-w-12
-     [@media(max-width:767px)]:min-h-12 [@media(max-width:767px)]:min-w-12`
-     touch sizing (matching `Open PR`'s 48px target on phones and coarse
-     pointers).
-   - `MultiPRCIPopover` passes these unlink props only when
-     `prs.length > 1 && Boolean(onRemovePR)` so single-PR popovers remain
-     unchanged. Preserves `data-testid="pr-popover-remove-${prIdentitySlug(selected)}"`,
-     duplicate-click guard (`removingId`), error toast with retry, adjacent-tab
-     focus when `prs.length > 2`, and `onCollapseFocus` when collapsing from 2
-     PRs to 1.
+3. **Unlink actions**:
+   - `components/integrations/change-request-link-menu.tsx` renders one item list (Open on GitHub, Copy link,
+     Unlink from task) for both the header actions menu and the context menus
+     on the header and tabs.
+   - `MultiPRCIPopover` passes unlink actions when `prs.length > 1`. A
+     single-PR `PRCIPopover` uses `useTaskPRUnlink` itself.
+   - The header menu runs unlink after it has returned focus to its trigger,
+     so the focus move after a successful unlink is not overridden.
+   - The duplicate-activation guard, error toast with retry, adjacent-tab
+     focus, and `onCollapseFocus` collapse remain in `MultiPRCIPopover`.
 
 ## Desktop and phone composition
 
@@ -235,7 +217,7 @@ Update `apps/web/components/github/multi-pr-ci-popover.tsx`,
   `apps/web/components/integrations/change-request-ci-anatomy.tsx`.
 - **Hierarchy and primary action**: Fixed wrapped tab strip at top (identifying
   every linked PR and its own status glyph) -> fixed selected PR header with
-  title, author, **Open PR**, and compact **Unlink** button -> single internal
+  title, author, **Open PR**, and actions menu -> single internal
   vertical scroll region (`pr-popover-scroll-body`) for checks, review,
   mergeability, and automation -> fixed merge action and status footer.
 - **Presentation choice and rationale**: Retaining the existing bottom `Drawer`
@@ -243,13 +225,13 @@ Update `apps/web/components/github/multi-pr-ci-popover.tsx`,
   in-context without leaving the active task session.
 - **Scroll owners, dynamic viewport, safe areas, and touch targets**:
   - Tab strip owns bounded vertical scroll only when PRs exceed 2–3 rows
-    (`max-h-24` desktop; `max-md:h-[min(8rem,20dvh)]` phone) with zero
+    (`max-h-24` desktop; `max-md:h-[min(3.5rem,20dvh)]` phone) with zero
     horizontal overflow (`scrollWidth === clientWidth`).
   - `pr-popover-scroll-body` remains the primary vertical scroll owner for PR
     details inside `80dvh` drawer / `PR_CI_DESKTOP_POPOVER_CLASS` bounds with
     existing safe-area clearance.
   - Phone/coarse-pointer tab buttons keep `min-h-12` (48px), and the header
-    **Open PR** and **Unlink** buttons share `min-h-12 min-w-12` (48px nominal,
+    **Open PR** and actions buttons share `min-h-12 min-w-12` (48px nominal,
     guaranteed >= 44px rendered `boundingBox`) while fine-pointer desktop
     retains compact `min-h-6` tabs and `h-7` header actions.
 - **Shared logic vs. mobile presentation**: `selectWinningTaskPR`,
@@ -280,14 +262,13 @@ Update `apps/web/components/github/multi-pr-ci-popover.tsx`,
   `pr-task-icon-conflicts.test.ts`, `pr-ci-state.test.ts`,
   `pr-topbar-button.ci-state.test.tsx`, `pr-status-chip.test.tsx`, and
   `pr-ci-popover.automation.test.tsx` verify winning-PR selection, per-tab
-  `PRStatusGlyph` rendering, default tab alignment, repo truncation, and header
-  unlink behavior.
+  `PRStatusGlyph` rendering, default tab alignment, and unlink menu behavior.
 - **Playwright E2E (`chromium` + `mobile-chrome`)**:
   `apps/web/e2e/tests/pr/pr-multi-popover.spec.ts` and
   `apps/web/e2e/tests/pr/mobile-pr-ci-chip.spec.ts` (plus
   `pr-ci-bubble.spec.ts` / `pr-status-badge.spec.ts` as needed) verify
   conflicted-draft + running-active coherence, mixed open PRs, zero horizontal
-  tab scrollbar with long repo names, header unlink + reload persistence +
+  tab scrollbar with long repo names, menu unlink + reload persistence +
   focus restoration, and >= 44px phone hit targets.
 
 ## Related designs

@@ -1,8 +1,14 @@
+import { openPhoneTaskContext, openPhoneTaskSwitcher } from "../helpers/phone-task-navigation";
 import { type Locator, type Page, errors, expect } from "@playwright/test";
 import { FileTreePage } from "./file-tree-page";
 import { NewSessionDialogPage } from "./new-session-dialog-page";
 import { ChangeWorkflowPage } from "./change-workflow-page";
 import { dwell } from "../helpers/causal-waits";
+import {
+  checkRecoveryNoticeAction,
+  expectRecoveryNoticeActionAbsent,
+  recoveryNoticeAction,
+} from "../helpers/recovery-notice";
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -49,8 +55,8 @@ export class SessionPage {
   get portForwardingMenuItem() {
     return this.page.getByTestId("port-forwarding-menu-item");
   }
-  get mobileSessionMenu() {
-    return this.page.getByTestId("mobile-task-picker-trigger");
+  openPhoneTaskSwitcher(action: "tap" | "click" = "tap") {
+    return openPhoneTaskSwitcher(this.page, action);
   }
   get mobilePanels() {
     return this.page.getByTestId("mobile-task-views-trigger");
@@ -726,14 +732,22 @@ export class SessionPage {
     return this.activeChat().getByTestId("session-recovery-error");
   }
 
-  /** Explicit action for continuing a conversation on a replacement branch. */
-  recoveryNewBranchButton(): Locator {
-    return this.activeChat().getByTestId("recovery-new-branch-button");
+  /**
+   * A recovery notice action, such as "Start fresh session" or the new-branch action. The
+   * notice keeps moved actions in its menu, which is opened first.
+   */
+  async recoveryAction(testId: string): Promise<Locator> {
+    return recoveryNoticeAction(this.page, this.page, testId);
   }
 
-  /** Read-only workspace restore action shown after a recovery failure. */
-  recoveryRestoreWorkspaceButton(): Locator {
-    return this.activeChat().getByTestId("recovery-restore-workspace-button");
+  /** Runs an assertion on a recovery notice action and closes the menu it opened. */
+  async checkRecoveryAction(testId: string, check: (action: Locator) => Promise<void>) {
+    await checkRecoveryNoticeAction(this.page, this.page, testId, check);
+  }
+
+  /** Asserts that a recovery notice offers the action neither inline nor in its menu. */
+  async expectRecoveryActionAbsent(testId: string) {
+    await expectRecoveryNoticeActionAbsent(this.page, this.page, testId);
   }
 
   /** Non-blocking notice shown after automatic read-only workspace restore. */
@@ -744,11 +758,6 @@ export class SessionPage {
   /** Persisted warning shown after the original branch is replaced. */
   branchRecreatedWarning(): Locator {
     return this.activeChat().getByTestId("branch-recreated-warning");
-  }
-
-  /** "Start fresh session" button shown after agent crash. */
-  recoveryFreshButton(): Locator {
-    return this.page.getByTestId("recovery-fresh-button").last();
   }
 
   /** Terminal-state banner shown when the active session has completed. */
@@ -1009,11 +1018,14 @@ export class SessionPage {
     );
   }
 
-  /** Header unlink control for the selected PR in the multi-PR popover. */
+  /** Actions menu button in the selected PR's popover header. */
+  prPopoverActions(): Locator {
+    return this.prTopbarPopoverAggregate().getByTestId("pr-popover-menu");
+  }
+
+  /** Unlink item in the selected PR's actions menu, which renders in a portal. */
   prMultiPopoverRemove(owner: string, repo: string, prNumber: number): Locator {
-    return this.prTopbarPopoverAggregate().getByTestId(
-      `pr-popover-remove-${owner}-${repo}-${prNumber}`,
-    );
+    return this.page.getByTestId(`pr-popover-remove-${owner}-${repo}-${prNumber}`);
   }
 
   /**
@@ -1179,7 +1191,11 @@ export class SessionPage {
   /** Open the Changes Diff action in its direct or width-aware overflow presentation. */
   async openChangesDiff(): Promise<void> {
     const direct = this.changes.getByRole("button", { name: "Diff", exact: true });
-    const overflow = this.changes.getByTestId("panel-header-overflow").first();
+    // The view settings button is also inline; it offers Diff only while overflowed.
+    const overflow = this.changes
+      .locator('[data-testid="changes-panel-toolbar"][data-panel-overflow="true"]')
+      .getByTestId("changes-view-settings")
+      .first();
     await expect
       .poll(async () => (await direct.isVisible()) || (await overflow.isVisible()), {
         timeout: 15_000,
@@ -1830,7 +1846,7 @@ export class SessionPage {
 
   /** Open handoff dialog via mobile session row actions menu. */
   async openMobileHandoffDialog(sessionId: string, profileId: string): Promise<void> {
-    await this.page.getByTestId("mobile-sessions-pill").click();
+    await openPhoneTaskContext(this.page, "click");
     const row = this.page.getByTestId(`mobile-session-row-${sessionId}`);
     await row.getByRole("button", { name: "Session actions" }).click();
     await this.handoffSubmenu().hover();
@@ -1839,9 +1855,10 @@ export class SessionPage {
 
   /** Open the New Agent dialog from the phone session controls. */
   async openMobileNewSessionDialog(): Promise<void> {
-    await this.page.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(this.page);
     const launchButton = this.page.getByTestId("mobile-launch-session");
     await expect(launchButton).toBeVisible();
+    expect((await launchButton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     await launchButton.tap();
     await expect(this.page.getByTestId("task-description-input")).toBeVisible();
   }

@@ -159,7 +159,7 @@ func installGitCaptureMutationShimForRepo(t *testing.T, targetRepo, path string,
 	if continuous {
 		mutateCondition = "true"
 	}
-	script := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in\n  *\" status --porcelain --untracked-files=no \"*)\n    printf '%%s\\n' \"$PWD\" >> %s\n    if %s && %s; then\n      : > %s\n      printf x >> %s\n      count=$(wc -c < %s)\n      printf 'mutation-%%s\\n' \"$count\" > %s\n      env -u GIT_INDEX_FILE %s add %s\n    fi\n    ;;\nesac\nexec %s \"$@\"\n",
+	script := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in\n  *\" status --porcelain --untracked-files=no \"*)\n    printf '%%s\\n' \"$PWD\" >> %s\n    if %s && %s; then\n      : > %s\n      printf x >> %s\n      count=$(( $(wc -c < %s) ))\n      printf 'mutation-%%s\\n' \"$count\" > %s\n      env -u GIT_INDEX_FILE %s add %s\n    fi\n    ;;\nesac\nexec %s \"$@\"\n",
 		shellQuote(calls), targetCondition, mutateCondition, shellQuote(marker), shellQuote(mutations), shellQuote(mutations), shellQuote(filePath), shellQuote(realGit), shellQuote(filePath), shellQuote(realGit))
 	shim := filepath.Join(binDir, "git")
 	if err := os.WriteFile(shim, []byte(script), 0o755); err != nil {

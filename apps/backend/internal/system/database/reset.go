@@ -78,19 +78,14 @@ func (s *Service) runFactoryReset(ctx context.Context) (map[string]interface{}, 
 		return nil, fmt.Errorf("pre-reset snapshot: %w", err)
 	}
 
-	// Delete the delivery-ledger and run-outcome activation keys BEFORE
-	// dropping any user table (docs/specs/task-delivery-ledger/spec.md,
-	// "Reset parity"). kandev_meta itself survives the drop loop below, so
-	// a stale activation key left behind would point at a boot instant
-	// before data that no longer exists — a post-reset task with no
-	// ledger row would then read as "observed as nothing" rather than
-	// "not observed". Ordering matters because the drop loop is not
-	// transactional: if key deletion fails, the reset fails here and no
-	// table is dropped, which is the fail-safe order — the alternative
-	// (drop first, delete keys second) can leave a present key pointing
-	// at data a later step just removed.
+	// Delete reset-sensitive metadata before dropping user tables. The
+	// delivery-ledger and run-outcome activation keys must not describe a
+	// state whose rows were removed, and the upgrade receipt must not point
+	// to a snapshot of the pre-reset database. The drop loop is not
+	// transactional, so a failed key deletion must abort before any table
+	// is dropped.
 	if err := persistence.DeleteKeys(s.pool.Writer(),
-		"telemetry.delivery_ledger.activated_at", "telemetry.run_outcome.activated_at",
+		"telemetry.delivery_ledger.activated_at", "telemetry.run_outcome.activated_at", persistence.PreMigrationBackupReceiptKey,
 	); err != nil {
 		return nil, fmt.Errorf("delete activation keys: %w", err)
 	}

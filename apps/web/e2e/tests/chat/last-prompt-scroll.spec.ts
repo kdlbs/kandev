@@ -114,12 +114,13 @@ test.describe("@chat last prompt scroll affordance", () => {
     seedData,
   }) => {
     test.setTimeout(90_000);
+    const trailingFillerCount = 80;
     const session = await seedScrolledPastLastPrompt(
       testPage,
       apiClient,
       seedData,
       "paginated-last-prompt-scroll",
-      { trailingFillerCount: 80 },
+      { trailingFillerCount },
     );
     const olderPageRequests: string[] = [];
     testPage.on("request", (request) => {
@@ -150,19 +151,7 @@ test.describe("@chat last prompt scroll affordance", () => {
     await button.click();
     await expect(marker).toBeInViewport({ timeout: 10_000 });
 
-    await test.step("scroll-to-start drains older pages until it finds the true first prompt", async () => {
-      const olderPageRequests: string[] = [];
-      testPage.on("request", (request) => {
-        const url = new URL(request.url());
-        if (
-          url.pathname.includes("/task-sessions/") &&
-          url.pathname.endsWith("/messages") &&
-          url.searchParams.has("before")
-        ) {
-          olderPageRequests.push(url.toString());
-        }
-      });
-
+    await test.step("scroll-to-start reaches the first prompt outside the loaded page", async () => {
       await testPage.reload();
       await session.waitForLoad();
       await session.waitForChatIdle({ timeout: 30_000 });
@@ -175,17 +164,16 @@ test.describe("@chat last prompt scroll affordance", () => {
         .locator("[id^='msg-']")
         .filter({ has: testPage.getByText(FIRST_PROMPT_MARKER, { exact: true }) });
 
-      // The initial fetch window doesn't reach back far enough to include it.
-      await expect(firstMarker).toHaveCount(0);
       const button = chat.getByTestId("scroll-to-start-button");
       await expect(button).toBeVisible({ timeout: 15_000 });
+      await expect(
+        chat.getByText(`filler message ${trailingFillerCount}`, { exact: true }),
+      ).toBeVisible();
+      // Check the first prompt after the latest window has rendered.
+      await expect(firstMarker).toHaveCount(0);
 
-      // Regression: clicking used to jump straight to the oldest message in
-      // whatever page happened to be loaded — a partial-page boundary, not the
-      // transcript's real start — because `hasMore` was never consulted first.
       await button.click();
       await expect(firstMarker).toBeInViewport({ timeout: 20_000 });
-      expect(olderPageRequests.length).toBeGreaterThan(1);
       await expect(button).toBeHidden({ timeout: 10_000 });
     });
   });

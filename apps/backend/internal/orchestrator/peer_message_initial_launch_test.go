@@ -146,7 +146,7 @@ func TestBeginPeerMessageStartAuthorizesPromptPairBeforeRepositoryRead(t *testin
 	svc := NewService(DefaultServiceConfig(), nil, &mockAgentManager{}, newMockTaskRepo(), newRepoDouble(repo), nil, nil, nil, testLogger())
 	denied := errors.New("prompt access denied")
 	svc.SetSessionPromptChecker(func(context.Context, string) error { return denied })
-	svc.SetTaskPromptChecker(func(context.Context, string) error { return denied })
+	svc.SetTaskPromptChecker(func(context.Context, string, string) error { return denied })
 
 	err := func() error {
 		_, beginErr := svc.BeginPeerMessageStart(ctx, messagequeue.QueueSessionIdentity{
@@ -171,7 +171,7 @@ func TestBeginPeerMessageStartUsesPromptScopeNotReadScope(t *testing.T) {
 	svc.SetSessionAccessChecker(func(context.Context, string) error { return readDenied })
 	svc.SetTaskAccessChecker(func(context.Context, string) error { return readDenied })
 	svc.SetSessionPromptChecker(func(context.Context, string) error { return nil })
-	svc.SetTaskPromptChecker(func(context.Context, string) error { return nil })
+	svc.SetTaskPromptChecker(func(context.Context, string, string) error { return nil })
 
 	admission, err := svc.BeginPeerMessageStart(ctx, messagequeue.QueueSessionIdentity{
 		TaskID: session.TaskID, SessionID: session.ID, SessionIncarnationID: session.QueueIncarnationID,

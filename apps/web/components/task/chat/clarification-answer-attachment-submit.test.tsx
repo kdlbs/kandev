@@ -17,6 +17,8 @@ vi.mock("@/lib/config", () => ({
 }));
 
 vi.mock("@/components/state-provider", () => ({
+  useAppStore: (selector: (state: unknown) => unknown) =>
+    selector({ userSettings: { chatSubmitKey: "enter" } }),
   useAppStoreApi: () => ({ getState: () => ({ updateMessage: API.updateMessage }) }),
 }));
 

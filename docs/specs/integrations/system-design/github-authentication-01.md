@@ -163,7 +163,8 @@ automation under different GitHub Apps without operating separate Kandev deploym
   `safe.directory` entry.
 - Under managed routing, App installation tokens are minted for the requested repository and cached
   only in memory. PAT/CLI tokens retain their provider-granted scope once delivered to a trusted
-  agent subprocess. GitHub HTTPS and the broker-aware `gh` shim fail closed rather than consulting
+  agent subprocess, including unattached repositories through the
+  [account scope](github-account-access.md). GitHub HTTPS and the broker-aware `gh` shim fail closed rather than consulting
   another ambient helper after a managed-helper failure.
 - A managed pre-PR fork destination must be writable by the same workspace automation source that
   supplies the task leases. Human PAT and named CLI automation actors may own or create their fork.

@@ -17,7 +17,7 @@ type agentDeliveryRetentionProgressOnlyPage struct {
 	progress       agentDeliveryRetentionProgress
 	selected       []agentDeliveryRetentionCandidate
 	promptSelected []agentDeliveryPromptRetentionCandidate
-	wrapped        bool
+	visit          agentDeliveryReceiptVisit
 	promptWrapped  bool
 	next           agentDeliveryRetentionProgress
 	result         models.AgentDeliveryRetentionBatchResult
@@ -29,13 +29,13 @@ func newAgentDeliveryRetentionProgressOnlyPage(
 	promptSelected []agentDeliveryPromptRetentionCandidate,
 	candidates []agentDeliveryRetentionCandidate,
 	prompts []agentDeliveryPromptRetentionCandidate,
-	wrapped, promptWrapped bool,
+	visit agentDeliveryReceiptVisit, promptWrapped bool,
 ) *agentDeliveryRetentionProgressOnlyPage {
 	if !agentDeliveryRetentionCandidatesMatch(selected, candidates) ||
 		!agentDeliveryRetentionPromptsMatch(promptSelected, prompts) {
 		return nil
 	}
-	next := nextAgentDeliveryRetentionProgress(progress, selected, promptSelected, wrapped, promptWrapped)
+	next := nextAgentDeliveryRetentionProgress(progress, selected, promptSelected, visit, promptWrapped)
 	if agentDeliveryDiscoveryVector(next) == agentDeliveryDiscoveryVector(progress) {
 		return nil
 	}
@@ -43,13 +43,13 @@ func newAgentDeliveryRetentionProgressOnlyPage(
 		progress:       progress,
 		selected:       selected,
 		promptSelected: promptSelected,
-		wrapped:        wrapped,
+		visit:          visit,
 		promptWrapped:  promptWrapped,
 		next:           next,
 		result: models.AgentDeliveryRetentionBatchResult{
 			DiscoveryBefore:          agentDeliveryDiscoveryVector(progress),
 			DiscoveryAfter:           agentDeliveryDiscoveryVector(next),
-			DiscoveryAdvanced:        agentDeliveryDiscoveryAdvanced(progress, selected, promptSelected, wrapped),
+			DiscoveryAdvanced:        agentDeliveryDiscoveryAdvanced(progress, selected, promptSelected, visit),
 			Candidates:               len(candidates) + len(prompts),
 			EligibleCandidates:       0,
 			OldestEligibleAgeSeconds: -1,
@@ -144,7 +144,7 @@ func (r *Repository) commitAgentDeliveryRetentionProgressOnly(
 	}
 	if err := r.writeAgentDeliveryRetentionProgress(
 		ctx, tx, locked.progress, locked.selected, locked.promptSelected, now,
-		locked.wrapped, locked.promptWrapped, locked.nextPhase,
+		locked.visit, locked.promptWrapped, locked.nextPhase,
 	); err != nil {
 		return models.AgentDeliveryRetentionBatchResult{}, false, err
 	}
@@ -161,7 +161,7 @@ type agentDeliveryRetentionLockedPage struct {
 	progress       agentDeliveryRetentionProgress
 	selected       []agentDeliveryRetentionCandidate
 	promptSelected []agentDeliveryPromptRetentionCandidate
-	wrapped        bool
+	visit          agentDeliveryReceiptVisit
 	promptWrapped  bool
 	nextPhase      string
 }
@@ -182,16 +182,16 @@ func (r *Repository) lockedAgentDeliveryProgressOnlyPage(
 	}
 	cutoff := now.Add(-options.PayloadGrace)
 	ageCutoff := now.Add(-options.ReplayAge)
-	selected, promptSelected, wrapped, promptWrapped, nextPhase, err := r.selectAgentDeliveryRetentionBatch(
+	selected, promptSelected, visit, promptWrapped, nextPhase, err := r.selectAgentDeliveryRetentionBatch(
 		ctx, tx, progress, options, cutoff, ageCutoff,
 	)
 	if err != nil {
 		return agentDeliveryRetentionLockedPage{}, false, err
 	}
-	if !agentDeliveryRetentionLockedPageMatches(page, selected, promptSelected, wrapped, promptWrapped) {
+	if !agentDeliveryRetentionLockedPageMatches(page, selected, promptSelected, visit, promptWrapped) {
 		return agentDeliveryRetentionLockedPage{}, false, nil
 	}
-	next := nextAgentDeliveryRetentionProgress(progress, selected, promptSelected, wrapped, promptWrapped)
+	next := nextAgentDeliveryRetentionProgress(progress, selected, promptSelected, visit, promptWrapped)
 	if !sameAgentDeliveryRetentionProgress(next, page.next) {
 		return agentDeliveryRetentionLockedPage{}, false, nil
 	}
@@ -199,7 +199,7 @@ func (r *Repository) lockedAgentDeliveryProgressOnlyPage(
 		progress:       progress,
 		selected:       selected,
 		promptSelected: promptSelected,
-		wrapped:        wrapped,
+		visit:          visit,
 		promptWrapped:  promptWrapped,
 		nextPhase:      nextPhase,
 	}, true, nil
@@ -209,9 +209,9 @@ func agentDeliveryRetentionLockedPageMatches(
 	page *agentDeliveryRetentionProgressOnlyPage,
 	selected []agentDeliveryRetentionCandidate,
 	promptSelected []agentDeliveryPromptRetentionCandidate,
-	wrapped, promptWrapped bool,
+	visit agentDeliveryReceiptVisit, promptWrapped bool,
 ) bool {
-	if wrapped != page.wrapped || promptWrapped != page.promptWrapped {
+	if visit != page.visit || promptWrapped != page.promptWrapped {
 		return false
 	}
 	return agentDeliveryRetentionCandidatesMatch(page.selected, selected) &&

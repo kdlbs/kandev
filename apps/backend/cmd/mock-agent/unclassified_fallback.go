@@ -15,11 +15,13 @@ import (
 const (
 	dynamicUnclassifiedFallbackStableDiagnostic    = "Mock unclassified terminal failure: stable diagnostic"
 	dynamicUnclassifiedFallbackAlternateDiagnostic = "Mock unclassified terminal failure: alternate diagnostic"
+	dynamicUnclassifiedFallbackKeywordDiagnostic   = "Error: capacity busy"
+	dynamicUnclassifiedFallbackAmbiguousDiagnostic = "Error: capacity busy quota renewal"
 	dynamicUnclassifiedFallbackSuccess             = "Dynamic fallback successor response."
 )
 
 var dynamicUnclassifiedFallbackCommand = regexp.MustCompile(
-	`(?i)/(?:e2e:)?dynamic-unclassified:(same|mixed|output|tool)(?::(\d+))?`,
+	`(?i)/(?:e2e:)?dynamic-unclassified:(same|mixed|output|tool|keyword|ambiguous)(?::(\d+))?`,
 )
 
 type dynamicUnclassifiedFallbackScenario struct {
@@ -46,8 +48,15 @@ func parseDynamicUnclassifiedFallbackScenario(prompt string) (dynamicUnclassifie
 }
 
 func dynamicUnclassifiedFallbackDiagnostic(variant string, attempt int) string {
-	if variant == "mixed" && attempt == 2 {
-		return dynamicUnclassifiedFallbackAlternateDiagnostic
+	switch variant {
+	case "keyword":
+		return dynamicUnclassifiedFallbackKeywordDiagnostic
+	case "ambiguous":
+		return dynamicUnclassifiedFallbackAmbiguousDiagnostic
+	case "mixed":
+		if attempt == 2 {
+			return dynamicUnclassifiedFallbackAlternateDiagnostic
+		}
 	}
 	return dynamicUnclassifiedFallbackStableDiagnostic
 }

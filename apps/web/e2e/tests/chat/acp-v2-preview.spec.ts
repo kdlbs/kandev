@@ -57,6 +57,19 @@ test("streams, cancels, and restores an ACP v2 chat", async ({
     const restored = await openTaskSession(testPage, task.id);
     await restored.composerReady();
     await restored.sendMessageViaButton("/e2e:acp-v2-after-restart");
+    // The restored turn is slow under load (resume, then prompt). Wait for the
+    // backend to persist its reply, then assert only the render with the default timeout.
+    await expect
+      .poll(
+        async () => {
+          const { messages } = await apiClient.listSessionMessages(sessionId);
+          return messages.filter(
+            (message) => message.author_type === "agent" && message.content.trim() === COMPLETED,
+          ).length;
+        },
+        { timeout: 30_000, message: "restored ACP v2 reply persisted" },
+      )
+      .toBe(2);
     await expect(restored.activeChat().getByText(COMPLETED, { exact: true })).toHaveCount(2);
     await waitForSessionDone(
       apiClient,

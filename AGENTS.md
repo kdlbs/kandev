@@ -141,15 +141,13 @@ relevant skills, especially `planner-orchestration`.
 
 Workflow-generated phase text such as `[IMPROVE PHASE]`, "implement the
 requested change", TDD checklists, verification commands, or commit steps does
-not opt a feature or behavior-changing fix out of spec-driven development. If
-the request neither references an existing reviewed package nor explicitly asks
-to implement a package created during a prior design turn, run
-`spec-driven-development` through the plan/work-order checkpoint and stop before
-production or permanent test changes. End that turn at the design-package
-handoff; do not ask for approval or a model switch. A generic implementation
-envelope is not an explicit opt-out; the user must either explicitly ask to
-implement the created package in a later turn or explicitly say to skip
-planning.
+not opt a feature or behavior-changing fix out of spec-driven development.
+Use the prompt-precedence gate in
+`.agents/skills/spec-driven-development/SKILL.md` to determine whether the
+current request authorizes implementation. If that gate fails, run the skill
+through the plan/work-order checkpoint and stop before production or permanent
+test changes. End that turn at the design-package handoff; do not ask for
+approval or a model switch.
 
 ### Kandev Task Creation
 

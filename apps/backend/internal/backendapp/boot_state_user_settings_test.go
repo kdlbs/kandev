@@ -373,6 +373,21 @@ func TestMapUserSettingsStateIncludesSystemMetricsDisplayPreference(t *testing.T
 	if simplified, ok := got["simplified"].(bool); !ok || !simplified {
 		t.Fatalf("simplified = %#v, want true", got["simplified"])
 	}
+	if indicator, ok := got["indicator"].(string); !ok || indicator != usermodels.SystemMetricsIndicatorIcons {
+		t.Fatalf("indicator = %#v, want icons", got["indicator"])
+	}
+	if rings, ok := got["rings"].(bool); !ok || rings {
+		t.Fatalf("rings = %#v, want false", got["rings"])
+	}
+	if values, ok := got["values"].(bool); !ok || !values {
+		t.Fatalf("values = %#v, want true by default", got["values"])
+	}
+	if trigger, ok := got["sessionDetailsTrigger"].(string); !ok || trigger != usermodels.SessionDetailsTriggerClick {
+		t.Fatalf("sessionDetailsTrigger = %#v, want click", got["sessionDetailsTrigger"])
+	}
+	if collectAll, ok := got["collectAllSessions"].(bool); !ok || !collectAll {
+		t.Fatalf("collectAllSessions = %#v, want true by default", got["collectAllSessions"])
+	}
 }
 
 // TestMapUserSettingsStateIncludesPromptSuggestions verifies boot state carries the prompt suggestion flag.
@@ -388,7 +403,10 @@ func TestMapUserSettingsStateIncludesPromptSuggestions(t *testing.T) {
 
 func TestMarkdownPreviewBootProjection(t *testing.T) {
 	for _, value := range []bool{true, false} {
-		state := mapUserSettingsState(userdto.UserSettingsResponse{Settings: userdto.UserSettingsDTO{MarkdownPreviewByDefault: value}}, "workspace-1")
+		state := mapUserSettingsState(userdto.UserSettingsResponse{Settings: userdto.UserSettingsDTO{MarkdownPreviewByDefault: value, MarkdownPreviewWidth: "full"}}, "workspace-1")
+		if state["markdownPreviewWidth"] != "full" {
+			t.Fatalf("width = %v", state["markdownPreviewWidth"])
+		}
 		if state["markdownPreviewByDefault"] != value {
 			t.Fatalf("boot = %#v", state["markdownPreviewByDefault"])
 		}

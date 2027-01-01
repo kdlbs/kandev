@@ -193,7 +193,7 @@ message (`MessageTypeStatus`, `metadata.kind` of `turn_ended_detached` or
 `paused_offline_budget`; no new `MessageType`). A terminal with `cancel_cause:
 offline_budget` writes only the paused record, at `cancel_decided_at`. Any
 other terminal with `detached_at_commit` writes the detached record at
-`committed_at`. A terminal with neither writes nothing. The idempotency key is `episode = <delivery stream id>:<journal sequence>`; one turn has exactly one terminal complete event, so the key identifies the turn terminal. Inside the projection transaction the projection looks up a status message whose metadata carries the key and inserts only if none exists; on PostgreSQL it first takes `pg_advisory_xact_lock(hashtextextended('turn_status_record:'+key, 0))`, and SQLite's single writer serializes the same step, so concurrent projections create one record (005.3). A stamped terminal with a missing or unparseable commit time writes its record at the projection time. The
+`committed_at`. A terminal with neither writes nothing. The idempotency key is `episode = <delivery stream id>:<journal sequence>`; one turn has exactly one terminal complete event, so the key identifies the turn terminal. Inside the projection transaction the projection looks up a status message whose metadata carries the key and inserts only if none exists; on PostgreSQL it first takes `pg_advisory_xact_lock(hashtextextended('turn_status_record:'+key, 0))`, and SQLite's single writer serializes the same step, so concurrent projections create one record (005.3). A stamped terminal with a missing or unparseable commit time writes its record at the projection time. With a valid commit time, the row follows its own turn at the [event time](agent-stream-continuity.md). The
 web renders the message through `t()` with localized copy in seven catalogs.
 No em dash appears. Desktop and phone use the existing status-message row; no
 banner or action is added.
@@ -207,4 +207,5 @@ launching an older agentctl gets the 5-second failure and no records, which is
 the pre-existing behaviour. Metrics: reuse the structured zap logs with
 bounded `reason` values (`waited_for_attach`, `budget_exhausted`,
 `outcome_unknown`, `budget_cancel_failed`); no task, session, or request ID
-is a label.
+is a label. The offline-budget
+decision log is warning-level only when it interrupts a turn.

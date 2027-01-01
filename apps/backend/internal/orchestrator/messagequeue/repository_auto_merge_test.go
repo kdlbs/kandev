@@ -147,6 +147,31 @@ func TestMergeEntryMetadataPreservesQueueAdmissionIDs(t *testing.T) {
 	}
 }
 
+func TestMergeEntryMetadataPreservesDirectUserInputFromEitherEntry(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		target map[string]interface{}
+		source map[string]interface{}
+	}{
+		{name: "target", target: map[string]interface{}{MetadataDirectUserInput: true}},
+		{name: "source", source: map[string]interface{}{MetadataDirectUserInput: true}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			merged, err := mergeEntryMetadata(test.target, test.source)
+			if err != nil {
+				t.Fatalf("merge metadata: %v", err)
+			}
+			if !directUserInput(merged) {
+				t.Fatalf("merged metadata lost direct user input: %v", merged)
+			}
+			autoMerged, ok := mergeAutoMetadata(test.target, test.source)
+			if !ok || !directUserInput(autoMerged) {
+				t.Fatalf("automatic merge lost direct user input: metadata=%v, ok=%t", autoMerged, ok)
+			}
+		})
+	}
+}
+
 func TestBuiltinIntentSurvivesQueueMerge(t *testing.T) {
 	for _, sourceIntent := range []string{"walkthrough", "invalid"} {
 		merged, err := mergeEntryMetadata(map[string]any{"keep": "target"}, map[string]any{"builtin_intent": sourceIntent})

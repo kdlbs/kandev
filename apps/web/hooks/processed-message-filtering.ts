@@ -79,12 +79,20 @@ export function buildChildrenByParentToolCallId(messages: Message[]): Map<string
   return map;
 }
 
+/** Messages that an agent's own view shows instead of a standalone chat row. */
 export function buildSubagentChildIds(
   childrenByParentToolCallId: Map<string, Message[]>,
+  toolCallIds: ReadonlySet<string>,
 ): Set<string> {
+  const children = [...childrenByParentToolCallId.values()].flat();
+  const nestedCallIds = new Set(children.map((child) => child.metadata?.tool_call_id));
   const set = new Set<string>();
-  for (const children of childrenByParentToolCallId.values()) {
-    for (const child of children) set.add(child.id);
+  for (const [parentId, messages] of childrenByParentToolCallId) {
+    // A chat row shows its own agent's request. A nested agent has no chat row.
+    const hasChatRow = toolCallIds.has(parentId) && !nestedCallIds.has(parentId);
+    for (const message of messages) {
+      if (message.type !== "permission_request" || hasChatRow) set.add(message.id);
+    }
   }
   return set;
 }
@@ -218,6 +226,32 @@ export function isSuccessfulAgentBootMessage(message: Message): boolean {
   if (!isAgentBootMessage(message)) return false;
   const metadata = message.metadata as AgentBootMetadata | undefined;
   return isSuccessfulScriptExecutionMetadata(metadata);
+}
+
+/** True when a resolved usage-limit row is still the last action in its resumed conversation. */
+export function canContinueAfterRecovery(
+  messages: readonly Message[] | undefined,
+  comment: Message,
+): boolean {
+  if (!messages) return false;
+  const failureIndex = messages.findIndex((message) => message.id === comment.id);
+  if (failureIndex === -1) return false;
+  const laterMessages = messages.slice(failureIndex + 1);
+  if (
+    laterMessages.some(
+      (message) =>
+        message.author_type === "user" || isRealAgentOutput(message) || isRecoveryMessage(message),
+    )
+  ) {
+    return false;
+  }
+  const laterBoots = laterMessages.filter(isAgentBootMessage);
+  const latestBoot = laterBoots[laterBoots.length - 1];
+  return (
+    latestBoot !== undefined &&
+    laterBoots.every(isAgentBootResumeMessage) &&
+    isSuccessfulAgentBootMessage(latestBoot)
+  );
 }
 
 /** True when a message is an agent boot row, whatever its outcome. */
@@ -464,6 +498,13 @@ function isClarificationVisible(
   return true;
 }
 
+/** A failed launch of a startup retry round. The retry bar or the recovery card
+ *  reports the round's outcome, so the attempt adds no row of its own. */
+function isFailedStartupRoundBoot(message: Message): boolean {
+  const metadata = message.metadata as Record<string, unknown> | undefined;
+  return metadata?.startup_round_attempt === true && metadata.status === "failed";
+}
+
 export function filterVisibleMessages(
   messages: Message[],
   toolCallIds: Set<string>,
@@ -476,6 +517,7 @@ export function filterVisibleMessages(
     if (isPassthrough && isEmptyTurnNotice(message)) return false;
     if (isDismissedGitPushErrorMessage(message)) return false;
     if (subagentChildIds.has(message.id) || isSetupScriptMessage(message)) return false;
+    if (isFailedStartupRoundBoot(message)) return false;
     if (message.type === "clarification_request") {
       return isClarificationVisible(message, activeClarification);
     }

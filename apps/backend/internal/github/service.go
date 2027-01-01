@@ -123,6 +123,20 @@ type WorkspaceGroupOwnerSessionResolver interface {
 	GetWorkspaceGroupOwnerTaskIDForSession(ctx context.Context, taskID, sessionID string) (string, error)
 }
 
+type SubscribedPRTarget struct {
+	WorkspaceID string
+	TaskID      string
+	GitHubHost  string
+	Owner       string
+	Repo        string
+	PRNumber    int
+	Events      []string
+}
+
+type SubscribedPRProvider interface {
+	ListSubscribedPRTargets(context.Context) ([]SubscribedPRTarget, error)
+}
+
 // Service coordinates GitHub integration operations.
 type Service struct {
 	teamManagement              workspacescope.Management
@@ -162,6 +176,7 @@ type Service struct {
 	workspaceGroupOwnerResolver WorkspaceGroupOwnerResolver
 	taskActivityProvider        TaskActivityProvider
 	inboxTaskReader             InboxTaskReader
+	subscribedPRProvider        SubscribedPRProvider
 	inboxHealthMu               sync.Mutex
 	inboxHealth                 map[string]InboxAttentionHealth
 	inboxRefreshCursor          map[string]string
@@ -314,7 +329,10 @@ func NewService(client Client, authMethod string, secrets SecretProvider, store 
 	}
 	if store != nil {
 		service.resolver = NewCredentialResolver(store, secrets)
-		service.resolver.SetWorkspacePATReadLock(func(workspaceID string) func() {
+		service.resolver.SetWorkspacePATReadLock(func(ctx context.Context, workspaceID string) func() {
+			if service.holdsWorkspaceMutation(ctx, workspaceID) {
+				return func() {}
+			}
 			lock := service.workspaceConnectionMutationLock(workspaceID)
 			lock.RLock()
 			return lock.RUnlock

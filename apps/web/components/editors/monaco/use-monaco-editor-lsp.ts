@@ -6,6 +6,7 @@ import { useLsp } from "@/hooks/use-lsp";
 import { lspClientManager } from "@/lib/lsp/lsp-client-manager";
 import { getLspUnavailableSetupHint } from "@/lib/lsp/lsp-json-rpc";
 import { computeLineDiffStats } from "@/lib/diff";
+import { patchLines } from "@/lib/diff/patch-lines";
 import { useToast } from "@/components/toast-provider";
 import { diffLines } from "diff";
 import { filePathToUri, joinFileUri, modelUriForDocument } from "@/lib/lsp/file-uri";
@@ -80,9 +81,12 @@ export function computeDiffGutterDecorations(
   return decorations;
 }
 
-function computePatchGutterDecorations(diffText: string): monacoEditor.IModelDeltaDecoration[] {
+/** Compute the same gutter decorations from a unified diff. */
+export function computePatchGutterDecorations(
+  diffText: string,
+): monacoEditor.IModelDeltaDecoration[] {
   const decorations: monacoEditor.IModelDeltaDecoration[] = [];
-  const lines = diffText.split("\n");
+  const lines = patchLines(diffText);
   let currentLine = 1;
   let removedCount = 0;
   let addedCount = 0;
@@ -136,14 +140,6 @@ function computePatchGutterDecorations(diffText: string): monacoEditor.IModelDel
       flushRun();
       const match = line.match(/^@@\s*-\d+(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s*@@/);
       if (match) currentLine = Number.parseInt(match[1], 10);
-      continue;
-    }
-    if (
-      line.startsWith("---") ||
-      line.startsWith("+++") ||
-      line.startsWith("diff --git") ||
-      line.startsWith("index ")
-    ) {
       continue;
     }
     if (line.startsWith("-")) {

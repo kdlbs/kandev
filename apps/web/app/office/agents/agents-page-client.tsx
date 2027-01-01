@@ -5,8 +5,6 @@ import { IconPlus } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { useAppStore } from "@/components/state-provider";
 import { selectOfficeAgentProfiles } from "@/lib/state/slices/office/selectors";
-import { useRoutingPreview } from "@/hooks/domains/office/use-routing-preview";
-import { useWorkspaceRouting } from "@/hooks/domains/office/use-workspace-routing";
 import type { AgentProfile } from "@/lib/state/slices/office/types";
 import { AgentCard } from "./components/agent-card";
 import { CreateAgentDialog } from "./components/create-agent-dialog";
@@ -26,10 +24,6 @@ export function AgentsPageClient({ initialAgents, initialWorkspaceId }: AgentsPa
   const setOfficeAgentProfiles = useAppStore((s) => s.setOfficeAgentProfiles);
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
   const [showCreate, setShowCreate] = useState(false);
-  // Mounting these hooks fetches workspace routing config + preview once;
-  // every agent card reads the resolved preview from the store.
-  useWorkspaceRouting(workspaceId);
-  useRoutingPreview(workspaceId);
 
   // Hydrate the SSR payload exactly once: it belongs to the workspace that was
   // active at SSR time, and re-running on a workspace switch would file it

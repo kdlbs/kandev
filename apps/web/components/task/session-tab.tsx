@@ -1,7 +1,7 @@
 "use client";
 import { isSessionShutdownRefreshAvailable } from "@/lib/session/session-shutdown-state";
 
-import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { DockviewDefaultTab, type IDockviewPanelHeaderProps } from "dockview-react";
 import { useTranslation } from "react-i18next";
 import { IconAlertCircle, IconStar } from "@tabler/icons-react";
@@ -21,7 +21,7 @@ import { TabRenameInput } from "./tab-rename-input";
 import { useTabMaximizeOnDoubleClick } from "./use-tab-maximize";
 import { SessionTabCloseAction } from "./session-tab-close-action";
 import { clearHiddenSessionPanel, hideSessionPanel } from "./dockview-hidden-session-panels";
-import { useSessionTabDelete, useSessionTabDeleteControls } from "./use-session-tab-delete";
+import { useSessionTabDelete } from "./use-session-tab-delete";
 import { useSessionTabUserActivationIntent } from "./use-session-tab-user-activation";
 import { limitSessionName, useSessionRenameCommitter } from "./use-session-rename";
 import {
@@ -245,7 +245,6 @@ function SessionTabTriggerContent({
   sessionState,
   isActive,
   showDeleteOnClose,
-  isDeleting,
   closeBehavior,
   onCloseTab,
   shutdownFeedback,
@@ -264,15 +263,15 @@ function SessionTabTriggerContent({
   sessionState: TaskSessionState | null;
   isActive: boolean;
   showDeleteOnClose: boolean;
-  isDeleting: boolean;
   closeBehavior: "delete_session" | "hide_panel";
-  onCloseTab: () => void;
+  onCloseTab: (anchor: HTMLElement) => void;
   shutdownFeedback?: ReturnType<typeof useSessionActions>["shutdownFeedback"];
   onRetryShutdown?: () => void | Promise<unknown>;
   onRefreshShutdown?: () => void | Promise<unknown>;
   recoveryIndicator?: ReturnType<typeof useSessionRecoveryIndicator>;
 }) {
   const { t } = useTranslation();
+  const isDeleting = shutdownFeedback?.feedback === "tab" && shutdownFeedback.phase === "pending";
   const sessionLabel = sessionName || t("task:sessionFallbackLabel");
   return (
     <div className="flex items-center">
@@ -299,7 +298,7 @@ function SessionTabTriggerContent({
           className="ml-2"
         />
       )}
-      {showDeleteOnClose && (
+      {(showDeleteOnClose || isDeleting) && (
         <SessionTabCloseAction
           sessionId={sessionId}
           isDeleting={isDeleting}
@@ -374,9 +373,8 @@ function SessionTabBody({
   sessionState: TaskSessionState | null;
   isActive: boolean;
   showDeleteOnClose: boolean;
-  isDeleting: boolean;
   closeBehavior: "delete_session" | "hide_panel";
-  onCloseTab: () => void;
+  onCloseTab: (anchor: HTMLElement) => void;
   shutdownFeedback?: ReturnType<typeof useSessionActions>["shutdownFeedback"];
   onRetryShutdown?: () => void | Promise<unknown>;
   onRefreshShutdown?: () => void | Promise<unknown>;
@@ -412,8 +410,7 @@ function useSessionTabTitleSync(api: IDockviewPanelHeaderProps["api"], tabTitle:
 type SessionTabDialogHostProps = {
   dialogs: ReturnType<typeof useSessionTabDialogState>;
   deleteState: ReturnType<typeof useSessionTabDelete>;
-  menuDeleteAnchorRef: RefObject<HTMLElement | null>;
-  menuDeleteFocusBoundaryRef: RefObject<HTMLElement | null>;
+  sessionState: TaskSessionState | null;
   isPrimary: boolean;
   sessionCount: number;
   targetName: string | null;
@@ -425,8 +422,7 @@ type SessionTabDialogHostProps = {
 function SessionTabDialogHost({
   dialogs,
   deleteState,
-  menuDeleteAnchorRef,
-  menuDeleteFocusBoundaryRef,
+  sessionState,
   isPrimary,
   sessionCount,
   targetName,
@@ -436,11 +432,11 @@ function SessionTabDialogHost({
 }: SessionTabDialogHostProps) {
   return (
     <SessionTabDialogs
-      confirmDelete={dialogs.confirmDelete && deleteState.deleteOrigin === "tab"}
-      menuDeleteOpen={dialogs.confirmDelete && deleteState.deleteOrigin === "menu"}
-      menuDeleteAnchorRef={menuDeleteAnchorRef}
-      menuDeleteFocusBoundaryRef={menuDeleteFocusBoundaryRef}
-      setConfirmDelete={deleteState.handleDeleteDialogOpenChange}
+      deleteOpen={dialogs.confirmDelete}
+      deleteAnchorRef={deleteState.deleteAnchorRef}
+      deleteFocusBoundaryRef={deleteState.deleteFocusBoundaryRef}
+      setConfirmDelete={dialogs.setConfirmDelete}
+      sessionState={sessionState}
       isPrimary={isPrimary}
       sessionCount={sessionCount}
       onConfirmDelete={deleteState.handleConfirmDelete}
@@ -492,13 +488,15 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
     isRestarting: actions.isRestarting,
     isBlocked: actions.isBlocked,
   });
-  const { deleteState, menuDeleteAnchorRef, menuDeleteFocusBoundaryRef, handleMenuDelete } =
-    useSessionTabDeleteControls(dialogs.setConfirmDelete, actions.handleDelete);
-  const { handleCloseTab, isDeletingFromTab } = deleteState;
-  const { handlePointerDownCapture, handleKeyDownCapture } = useSessionTabUserActivationIntent(
-    sessionId,
-    api,
+  const hasDeleteButton = showDeleteOnClose && agentTabCloseBehavior === "delete_session";
+  const deleteState = useSessionTabDelete(
+    dialogs.setConfirmDelete,
+    actions.handleDelete,
+    hasDeleteButton,
   );
+  const onCloseTab =
+    agentTabCloseBehavior === "hide_panel" ? actions.handleHide : deleteState.handleCloseTab;
+  const userActivationIntent = useSessionTabUserActivationIntent(sessionId, api);
 
   return (
     <>
@@ -506,8 +504,8 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
         <ContextMenuTrigger
           className="flex h-full items-center cursor-pointer select-none"
           data-testid={sessionId ? `session-tab-${sessionId}` : undefined}
-          onPointerDownCapture={handlePointerDownCapture}
-          onKeyDownCapture={handleKeyDownCapture}
+          onPointerDownCapture={userActivationIntent.handlePointerDownCapture}
+          onKeyDownCapture={userActivationIntent.handleKeyDownCapture}
           onDoubleClick={onDoubleClick}
         >
           <SessionTabBody
@@ -526,11 +524,8 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
             sessionState={sessionState}
             isActive={isActive}
             showDeleteOnClose={showDeleteOnClose}
-            isDeleting={isDeletingFromTab}
             closeBehavior={agentTabCloseBehavior}
-            onCloseTab={
-              agentTabCloseBehavior === "hide_panel" ? actions.handleHide : handleCloseTab
-            }
+            onCloseTab={onCloseTab}
             shutdownFeedback={actions.shutdownFeedback}
             onRetryShutdown={actions.handleRetryShutdown}
             onRefreshShutdown={actions.handleRefreshShutdown}
@@ -544,7 +539,7 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
           taskId={taskId}
           sessionId={sessionId}
           actions={actions}
-          onDelete={handleMenuDelete}
+          onDelete={deleteState.handleMenuDelete}
           onShare={() => dialogs.setShareOpen(true)}
           onHandoffProfile={dialogs.handleHandoffProfile}
           onStartRename={() => dialogs.setIsRenaming(true)}
@@ -553,8 +548,7 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
       <SessionTabDialogHost
         dialogs={dialogs}
         deleteState={deleteState}
-        menuDeleteAnchorRef={menuDeleteAnchorRef}
-        menuDeleteFocusBoundaryRef={menuDeleteFocusBoundaryRef}
+        sessionState={sessionState}
         isPrimary={isPrimary}
         sessionCount={sessionCount}
         targetName={tabTitle}

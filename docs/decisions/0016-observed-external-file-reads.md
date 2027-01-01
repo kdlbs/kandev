@@ -10,13 +10,13 @@ Agent CLIs can read files outside the configured task workspace, and those absol
 
 ## Decision
 
-`internal/agentctl/server/process.WorkspaceTracker.GetFileContent` remains workspace-scoped for relative paths and relative traversal attempts, but when the request path is absolute it resolves symlinks and reads the canonical file directly. The read path reuses the existing file-size cap and binary handling.
+The current-file content and download routes accept absolute paths outside the task workspace for read-only access. Both resolve symlinks before opening the file. The 10 MB content-read limit still applies to editors, previews, and diffs. The streaming download route has no Kandev size limit, including for files outside the workspace.
 
-Write operations, directory tree reads, search, git-ref reads, directories, missing files, and relative traversal remain rejected by their existing workspace-scoped path validation. Only the read-only current-file content endpoint accepts absolute paths.
+Relative paths that escape the workspace are rejected. Writes, directory tree reads, search, and Git ref reads stay workspace-scoped.
 
 ## Consequences
 
-The UI can display absolute files, including Sprite documentation files outside `/workspace`, without needing an ACP observation first. This intentionally makes the session file-content API a read-only host-file reader for any file the agentctl process can read. Deployments that expose Kandev beyond trusted users must account for that risk.
+Anyone with access to a session can download any regular file, of any size, that its agentctl process can read. The session can also read those files into the UI within the content-read limit. This includes files outside the workspace, such as Sprite documentation, without needing an ACP observation first.
 
 ## Alternatives Considered
 

@@ -1,9 +1,21 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { writeFile } from "node:fs/promises";
+import type { Locator } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import { watchWs } from "../../helpers/causal-waits";
+
+/** Vertical distance between the chevron's centre and the label text's centre. */
+function chevronOffset(summary: Locator) {
+  return summary.evaluate((button) => {
+    const text = document.createRange();
+    text.selectNodeContents(button.firstChild!);
+    const center = (box: DOMRect) => box.y + box.height / 2;
+    const chevron = button.querySelector("svg")!.getBoundingClientRect();
+    return center(chevron) - center(text.getBoundingClientRect());
+  });
+}
 
 // @covers AC-UI-COMPACT-ACTIVITY-004.2 AC-UI-COMPACT-ACTIVITY-005.1 AC-UI-COMPACT-ACTIVITY-005.2
 export function completedTurnCases(phone: boolean) {
@@ -61,6 +73,7 @@ export function completedTurnCases(phone: boolean) {
     await expect(summary).toHaveText(/Worked for 2m \d+s/);
     await expect(chat.getByText(final, { exact: true })).toBeVisible();
     await expect(chat.getByText(progress)).toBeHidden();
+    expect(Math.abs(await chevronOffset(summary))).toBeLessThanOrEqual(1);
     await prCapture.screenshot(phone ? "phone-fold" : "desktop-fold", {
       locator: chat,
       caption: "Final answer with completed work collapsed",

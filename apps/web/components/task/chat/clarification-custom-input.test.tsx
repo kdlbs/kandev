@@ -1,6 +1,8 @@
 import { createRef } from "react";
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { cleanup, render, fireEvent } from "@testing-library/react";
+import { SHORTCUTS } from "@/lib/keyboard/constants";
+import { formatShortcut } from "@/lib/keyboard/utils";
 import {
   CLARIFICATION_CUSTOM_TEXT_MAX_RUNES,
   ClarificationCustomInput,
@@ -15,15 +17,27 @@ vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => pointer,
 }));
 
+// The chat submit setting. Most cases use "enter", where plain Enter submits.
+const { userSettings } = vi.hoisted(() => ({
+  userSettings: { chatSubmitKey: "enter" as "enter" | "cmd_enter" },
+}));
+vi.mock("@/components/state-provider", () => ({
+  useAppStore: (selector: (state: unknown) => unknown) => selector({ userSettings }),
+}));
+
 afterEach(() => {
   cleanup();
   pointer.isFinePointer = true;
+  userSettings.chatSubmitKey = "enter";
 });
 
 const INPUT_TESTID = "clarification-input";
 const ROW_TESTID = "clarification-custom-input";
 const TOUCH_SUBMIT_TESTID = "clarification-custom-submit";
 const MULTILINE = "line one\nline two";
+const SUBMIT_CHORD = formatShortcut(SHORTCUTS.SUBMIT);
+
+type FinalProps = { showFinalSubmit?: boolean; finalSubmitDisabled?: boolean };
 
 function makeProps(overrides: Partial<Parameters<typeof ClarificationCustomInput>[0]> = {}) {
   return {
@@ -204,6 +218,95 @@ describe("ClarificationCustomInput multiline", () => {
     const notDefaulted = pressEnter(getByTestId(INPUT_TESTID), { isComposing: true });
     expect(notDefaulted).toBe(true); // default not prevented → IME confirms candidate
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe("ClarificationCustomInput with the Cmd/Ctrl+Enter submit setting", () => {
+  beforeEach(() => {
+    userSettings.chatSubmitKey = "cmd_enter";
+  });
+
+  function renderWithSpies(overrides: Partial<ReturnType<typeof makeProps>> & FinalProps = {}) {
+    const props = makeProps({ draft: "answer", ...overrides });
+    return { ...render(<ClarificationCustomInput {...props} />), props };
+  }
+
+  it("leaves plain Enter to the textarea as a newline", () => {
+    const { getByTestId, props } = renderWithSpies();
+    expect(pressEnter(getByTestId(INPUT_TESTID))).toBe(true); // default not prevented
+    expect(props.onSubmit).not.toHaveBeenCalled();
+    expect(props.onRequestFinalSubmit).not.toHaveBeenCalled();
+  });
+
+  it("leaves plain Enter as a newline in a single question too", () => {
+    const { getByTestId, props } = renderWithSpies({
+      showFinalSubmit: true,
+      finalSubmitDisabled: false,
+    });
+    expect(pressEnter(getByTestId(INPUT_TESTID))).toBe(true);
+    expect(props.onRequestFinalSubmit).not.toHaveBeenCalled();
+  });
+
+  it.each([{ ctrlKey: true }, { metaKey: true }])(
+    "saves the answer and moves on while other questions are open (%o)",
+    (modifier) => {
+      const { getByTestId, props } = renderWithSpies({ draft: "  answer  " });
+      expect(pressEnter(getByTestId(INPUT_TESTID), modifier)).toBe(false);
+      expect(props.onSubmit).toHaveBeenCalledExactlyOnceWith("answer", true);
+      expect(props.onRequestFinalSubmit).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([{ ctrlKey: true }, { metaKey: true }])(
+    "sends the form once every question has an answer (%o)",
+    (modifier) => {
+      const { getByTestId, props } = renderWithSpies({ finalSubmitDisabled: false });
+      expect(pressEnter(getByTestId(INPUT_TESTID), modifier)).toBe(false);
+      expect(props.onRequestFinalSubmit).toHaveBeenCalledOnce();
+      expect(props.onSubmit).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not save an empty, held or over-limit answer", () => {
+    const { getByTestId, props, rerender } = renderWithSpies({ draft: "   " });
+    pressEnter(getByTestId(INPUT_TESTID), { ctrlKey: true });
+    rerender(<ClarificationCustomInput {...props} draft="answer" />);
+    pressEnter(getByTestId(INPUT_TESTID), { ctrlKey: true, repeat: true });
+    const tooLong = "a".repeat(CLARIFICATION_CUSTOM_TEXT_MAX_RUNES + 1);
+    rerender(<ClarificationCustomInput {...props} draft={tooLong} />);
+    pressEnter(getByTestId(INPUT_TESTID), { ctrlKey: true });
+    expect(props.onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe("ClarificationCustomInput key hints", () => {
+  const hints = (overrides: FinalProps & { committedText?: string } = {}) => {
+    const view = render(<ClarificationCustomInput {...makeProps(overrides)} />);
+    const input = view.getByTestId(INPUT_TESTID) as HTMLTextAreaElement;
+    return { row: view.getByTestId(ROW_TESTID).textContent, placeholder: input.placeholder };
+  };
+
+  it("names Enter when Enter submits", () => {
+    const { row, placeholder } = hints({ committedText: "saved" });
+    expect(row).toBe("Enter⇧↵ newline");
+    expect(placeholder).toBe("Press Enter to update your answer…");
+  });
+
+  it("names Cmd/Ctrl+Enter when that is the submit key", () => {
+    userSettings.chatSubmitKey = "cmd_enter";
+    const { row, placeholder } = hints({ committedText: "saved" });
+    expect(row).toBe(`${SUBMIT_CHORD}↵ newline`);
+    expect(placeholder).toBe(`Press ${SUBMIT_CHORD} to update your answer…`);
+  });
+
+  it("names the key inside the single-question Send button", () => {
+    expect(hints({ showFinalSubmit: true }).row).toBe("Send");
+    cleanup();
+    userSettings.chatSubmitKey = "cmd_enter";
+    expect(hints({ showFinalSubmit: true }).row).toBe(`Send${SUBMIT_CHORD}`);
+    cleanup();
+    pointer.isFinePointer = false;
+    expect(hints({ showFinalSubmit: true }).row).toBe("Send");
   });
 });
 

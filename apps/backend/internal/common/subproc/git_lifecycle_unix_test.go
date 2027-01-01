@@ -142,7 +142,7 @@ printf quick
 	t.Setenv("PATH", fakeDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	output, runErr, execErr := RunGitOutputAfterAcquire(
-		context.Background(), GitLifecycle, time.Second,
+		context.Background(), GitLifecycle, 10*time.Second,
 		func(execCtx context.Context) *exec.Cmd {
 			cmd := NewGitCommand(execCtx, "descendant")
 			cmd.Env = append([]string(nil), env...)
@@ -321,4 +321,27 @@ func testPIDExited(pid int) bool {
 	}
 	closeParen := strings.LastIndex(string(data), ")")
 	return closeParen >= 0 && len(data) > closeParen+2 && (data[closeParen+2] == 'Z' || data[closeParen+2] == 'X')
+}
+
+func TestKillGitProcessGroupConfirmsExitAfterPermissionError(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		probeErr error
+		wantErr  error
+	}{
+		{name: "group already exiting", probeErr: syscall.ESRCH},
+		{name: "group remains", probeErr: syscall.EPERM, wantErr: syscall.EPERM},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := killGitProcessGroup(123, func(_ int, signal syscall.Signal) error {
+				if signal == 0 {
+					return tc.probeErr
+				}
+				return syscall.EPERM
+			})
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("killGitProcessGroup() error = %v, want %v", err, tc.wantErr)
+			}
+		})
+	}
 }

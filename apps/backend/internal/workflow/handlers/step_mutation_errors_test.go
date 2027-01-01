@@ -186,6 +186,7 @@ func TestStepMutationErrorClassification(t *testing.T) {
 		{name: "executor denial precedes wrapped profile miss", err: fmt.Errorf("%w: %w", taskmodels.ErrExecutorMutationDenied, repoerrors.ErrExecutorProfileNotFound), wantStatus: http.StatusForbidden, wantBody: `{"error":"executor mutation denied"}`},
 		{name: "recognized validation text", err: errors.New("pull cycle would be created"), wantStatus: http.StatusBadRequest, wantBody: `{"error":"pull cycle would be created"}`},
 		{name: "step order identity", err: models.ErrInvalidWorkflowStepOrder, wantStatus: http.StatusBadRequest, wantBody: `{"error":"invalid workflow step order"}`},
+		{name: "session target blocks delete", err: fmt.Errorf("%w: step a is the session target of b", models.ErrWorkflowStepIsSessionTarget), wantStatus: http.StatusConflict, wantBody: `{"error":"workflow step is a session target: step a is the session target of b"}`},
 		{name: "mixed case unknown miss", err: errors.New("Dependency NOT FOUND: private value"), wantStatus: http.StatusInternalServerError, wantBody: `{"error":"Failed to save step"}`},
 	}
 

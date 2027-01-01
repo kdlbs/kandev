@@ -78,6 +78,23 @@ func TestRepositoryCheckoutOptionsDockerPrimary(t *testing.T) {
 	if got := strings.TrimSpace(string(runIn(t, destination, "git", "rev-parse", "--is-shallow-repository"))); got != "false" {
 		t.Fatal("shallow checkout")
 	}
+	request := &ExecutorCreateRequest{Metadata: map[string]interface{}{
+		models.RepositoryCheckoutOptionsKey: options,
+		"repository_clone_url":              "file://" + source,
+		MetadataKeyBaseBranch:               "main",
+	}}
+	required, err := resolveDockerRequiredPrepareScript(request, "local_docker")
+	if err != nil {
+		t.Fatalf("resolveDockerRequiredPrepareScript: %v", err)
+	}
+	required = strings.NewReplacer(
+		"{{repository.clone_url}}", shellQuote("file://"+source),
+		"{{repository.branch}}", "main",
+	).Replace(required)
+	required = strings.ReplaceAll(required, "/workspace", destination)
+	if output, err := exec.Command("bash", "-e", "-c", required).CombinedOutput(); err != nil {
+		t.Fatalf("required setup did not reuse the sparse checkout: %v\n%s\nscript:\n%s", err, output, required)
+	}
 }
 
 func TestRepositoryCheckoutOptionsDockerValidatesBeforeSetup(t *testing.T) {

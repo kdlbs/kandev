@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { IconPlayerPause, IconPlayerStop, IconX } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
@@ -15,7 +15,7 @@ import { isActiveWorkload } from "@/lib/background-work/workload-views";
 import { turnProcessGroupStopData } from "@/lib/background-work/turn-process-groups";
 import { cn } from "@/lib/utils";
 import { BackgroundWorkOverview } from "./background-work-overview";
-
+import { WorkloadActivity } from "./workload-activity";
 import { WorkloadCommandCopy } from "./workload-command-copy";
 import { runWorkloadAction } from "./workload-action";
 import {
@@ -44,6 +44,7 @@ type BackgroundWorkMobileSurfaceProps = {
   workloads: WorkloadRunObservation[];
   isLoading: boolean;
   initialWorkId?: string;
+  history?: boolean;
   onBackToSummary?: (workId: string) => void;
   onClose: () => void;
   loadError?: boolean;
@@ -67,6 +68,7 @@ export function BackgroundWorkMobileSurface({
   workloads,
   isLoading,
   initialWorkId,
+  history,
   onBackToSummary,
   onClose,
   loadError = false,
@@ -85,8 +87,12 @@ export function BackgroundWorkMobileSurface({
   const [requestedTab, setRequestedTab] = useState<{
     tab: "active" | "history";
     token: number;
-  } | null>(null);
-  const inspected = workloads.find((w) => w.work_id === selected);
+  } | null>(history ? { tab: "history", token: 0 } : null);
+  const jobs = useMemo(
+    () => workloads.filter((workload) => workload.kind !== "subagent"),
+    [workloads],
+  );
+  const inspected = jobs.find((w) => w.work_id === selected);
   // A later snapshot can restore a missing job, but only a new selection reopens it.
   if (selected && !inspected && !isLoading && !loadError) {
     setSelected(undefined);
@@ -119,7 +125,7 @@ export function BackgroundWorkMobileSurface({
         aria-hidden={!!inspected}
       >
         <BackgroundWorkOverview
-          workloads={workloads}
+          workloads={jobs}
           isLoading={isLoading}
           loadError={loadError}
           processGroupsStatus={turnProcessGroupStatus}
@@ -138,6 +144,7 @@ export function BackgroundWorkMobileSurface({
       </div>
       {inspected && (
         <MobileWorkloadDetail
+          sessionId={sessionId}
           workload={inspected}
           processGroupHandle={turnProcessGroupHandlesByWorkId[inspected.work_id]}
           processGroupHoldRevision={turnProcessGroupHoldRevision}
@@ -282,6 +289,7 @@ function MobileWorkloadDetailHeader({
 }
 
 function MobileWorkloadDetail({
+  sessionId,
   workload,
   processGroupHandle,
   processGroupHoldRevision,
@@ -291,6 +299,7 @@ function MobileWorkloadDetail({
   onAction,
   onRefresh,
 }: {
+  sessionId: string | null;
   workload: WorkloadRunObservation;
   processGroupHandle?: string;
   processGroupHoldRevision?: string;
@@ -358,16 +367,22 @@ function MobileWorkloadDetail({
         className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
         data-testid="background-work-detail-scroll"
       >
-        <MobileWorkloadOutput workload={workload} unreportedProcessGroup={unreportedProcessGroup} />
+        <MobileWorkloadOutput
+          sessionId={sessionId}
+          workload={workload}
+          unreportedProcessGroup={unreportedProcessGroup}
+        />
       </div>
     </div>
   );
 }
 
 function MobileWorkloadOutput({
+  sessionId,
   workload,
   unreportedProcessGroup,
 }: {
+  sessionId: string | null;
   workload: WorkloadRunObservation;
   unreportedProcessGroup: boolean;
 }) {
@@ -391,6 +406,7 @@ function MobileWorkloadOutput({
           </p>
         </div>
       )}
+      <WorkloadActivity sessionId={sessionId} workload={workload} touchTargets />
       <div className="bg-black/95 p-3 font-mono text-xs text-green-400">
         {workload.output_truncated && (
           <div className="mb-2 text-[10px] text-amber-400">

@@ -2,25 +2,74 @@ package backups
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 )
+
+// @covers AC-SYSTEM-PAGE-DATABASE-CLEANUP-003.3
+func TestRetentionBackupFailureLeavesNoFiles(t *testing.T) {
+	s, _ := newTestService(t)
+	for name, sources := range map[string]*fakeRetentionSources{
+		"source check": {checkErr: errors.New("unreadable repository")},
+		"publication":  {publishErr: errors.New("pack failed")},
+		"verification": {verifyErr: errors.New("pack is incomplete")},
+	} {
+		s.RetentionSources = sources
+		if _, err := s.CreateForRetention(context.Background()); err == nil {
+			t.Fatalf("%s: failed backup reported success", name)
+		}
+		entries, err := os.ReadDir(s.backupsDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 0 {
+			t.Fatalf("%s: backups folder kept %v", name, entries)
+		}
+		if name == "source check" && len(sources.published) != 0 {
+			t.Fatalf("%s: database was copied before the check", name)
+		}
+	}
+}
 
 type fakeRetentionSources struct {
 	published []string
 	verified  []string
 	restored  []string
 	has       bool
+
+	unavailable          int
+	publishErr, checkErr error
+	verifyErr            error
 }
 
-func (f *fakeRetentionSources) PublishRetentionBackup(_ context.Context, snapshotPath, _ string) error {
+func (f *fakeRetentionSources) PublishRetentionBackup(ctx context.Context, snapshotPath, _ string) (int, error) {
 	f.published = append(f.published, snapshotPath)
 	f.has = true
-	return nil
+	if f.publishErr == nil {
+		return f.unavailable, nil
+	}
+	// Reading the snapshot creates SQLite side files before publication fails.
+	reader, err := openSnapshotReader(snapshotPath)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = reader.Close() }()
+	var tables int
+	if err := reader.GetContext(ctx, &tables, "SELECT COUNT(*) FROM sqlite_master"); err != nil {
+		return 0, err
+	}
+	return 0, f.publishErr
 }
+
+func (f *fakeRetentionSources) CheckRetentionSources(context.Context) error { return f.checkErr }
+
+func (f *fakeRetentionSources) RetentionContentBytes(context.Context) (int64, error) { return 0, nil }
 
 func (f *fakeRetentionSources) VerifyRetentionBackup(_ context.Context, snapshotPath, _ string) error {
 	f.verified = append(f.verified, snapshotPath)
-	return nil
+	return f.verifyErr
 }
 
 func (f *fakeRetentionSources) RestoreRetentionBackup(_ context.Context, snapshotPath string) error {
@@ -41,11 +90,22 @@ func TestRetentionPreparationPublishesAndVerifiesCheckpointSources(t *testing.T)
 	if len(sources.published) != 1 {
 		t.Fatalf("retention preparation published %d checkpoint sources, want one", len(sources.published))
 	}
+	if len(sources.verified) != 1 {
+		t.Fatalf("sidecar was verified %d times before publication, want one", len(sources.verified))
+	}
 	if err := s.VerifyRetentionBackupWithSources(context.Background(), receipt); err != nil {
 		t.Fatalf("verify combined retention backup: %v", err)
 	}
-	if len(sources.verified) != 1 {
-		t.Fatalf("combined verification checked %d checkpoint sidecars, want one", len(sources.verified))
+	if len(sources.verified) != 2 {
+		t.Fatalf("combined verification checked %d checkpoint sidecars, want two", len(sources.verified))
+	}
+	// A later failed check stops cleanup but keeps the published backup.
+	sources.verifyErr = errors.New("pack changed")
+	if err := s.VerifyRetentionBackupWithSources(context.Background(), receipt); err == nil {
+		t.Fatal("changed sidecar passed the recheck")
+	}
+	if _, err := os.Stat(filepath.Join(s.backupsDir(), receipt.Name)); err != nil {
+		t.Fatalf("recheck removed a published backup: %v", err)
 	}
 }
 

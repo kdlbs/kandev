@@ -145,7 +145,7 @@ function AgentRunningStatus({
     <div className="py-2" role="status" aria-label={config.label} aria-atomic="true">
       <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         {config.label}
-        <span aria-hidden="true">
+        <span className="inline-flex items-center" aria-hidden="true">
           <GridSpinner className="text-muted-foreground" />
         </span>
         <TurnElapsedTime sessionId={sessionId} />

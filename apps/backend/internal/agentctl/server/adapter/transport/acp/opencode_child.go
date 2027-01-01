@@ -82,6 +82,7 @@ type openCodeChild struct {
 	workID           string
 	cardEmitted      bool
 	resultText       string
+	output           openCodeChildOutput
 	followUpPending  bool
 	followUpLaunch   *openCodeLaunch
 }
@@ -130,6 +131,19 @@ func (a *Adapter) clearOpenCodeChildrenLocked() {
 	a.openCodeChildren = nil
 }
 
+func (a *Adapter) flushOpenCodeChildrenLocked() []AgentEvent {
+	if a.openCodeChildren == nil {
+		return nil
+	}
+	var events []AgentEvent
+	for _, child := range a.openCodeChildren.children {
+		if event, ok := child.output.flush(child); ok {
+			events = append(events, event)
+		}
+	}
+	return events
+}
+
 // retireOpenCodeChildrenLocked reports active children as unknown on native
 // session replacement: their prior root can no longer deliver terminal frames.
 // Each retired card and its job withdraw the running claim without fabricating
@@ -142,6 +156,13 @@ func (a *Adapter) retireOpenCodeChildrenLocked(replacementSessionID string) []Ag
 	for _, child := range a.openCodeChildren.children {
 		if !child.active || child.terminal || child.workID == "" {
 			continue
+		}
+		if event, ok := child.output.flush(child); ok {
+			event.SessionID = replacementSessionID
+			if event.BackgroundWorkOutput != nil {
+				event.BackgroundWorkOutput.SessionID = replacementSessionID
+			}
+			retired = append(retired, event)
 		}
 		event := a.openCodeChildCardEventLocked(child, openCodeChildStatusUnknown)
 		event.SessionID = replacementSessionID
@@ -178,8 +199,7 @@ func (a *Adapter) enqueueOpenCodeChildNotification(params json.RawMessage) {
 	root, generation := a.sessionID, a.nativeGeneration
 	ready := !a.closed && root != "" && generation != 0 && a.lifetimeCtx != nil
 	a.mu.RUnlock()
-	if !ready || frame.RootSessionID != root ||
-		!a.acquireNotificationBytes(a.chargeableNotificationBytes(len(params))) {
+	if !ready || frame.RootSessionID != root {
 		return
 	}
 	weight := a.chargeableNotificationBytes(len(params))
@@ -187,11 +207,7 @@ func (a *Adapter) enqueueOpenCodeChildNotification(params json.RawMessage) {
 		frame: frame, rootSessionID: root, nativeGeneration: generation,
 		promptGeneration: a.currentPromptGeneration(),
 	}
-	select {
-	case <-a.lifetimeCtx.Done():
-		a.releaseNotificationBytes(weight)
-	case a.notifQueue <- notifWork{openCodeChild: work, weight: weight}:
-	}
+	a.admitNotifWork(notifWork{openCodeChild: work, weight: weight})
 }
 
 func (a *Adapter) observeOpenCodeChildNotification(work openCodeChildNotification) {
@@ -462,6 +478,7 @@ func (a *Adapter) startOpenCodeChildRoundLocked(
 		child.followUpPending = false
 		child.followUpLaunch = nil
 		child.resultText = ""
+		child.output.reset()
 		if child.nextDescription != "" {
 			child.description = child.nextDescription
 		}
@@ -493,6 +510,9 @@ func (a *Adapter) finishOpenCodeChildLocked(
 	child.status = status
 	child.followUpPending = false
 	child.followUpLaunch = nil
+	if event, ok := child.output.flush(child); ok {
+		result.events = append(result.events, event)
+	}
 	result.events = append(result.events, a.openCodeChildCardEventLocked(child, status))
 }
 
@@ -511,7 +531,8 @@ func (a *Adapter) openCodeChildCardEventLocked(child *openCodeChild, status stri
 	terminal := openCodeChildStatusTerminal(status)
 	payload.SetBackgroundWorkIdentity(streams.BackgroundWorkKindSubagent, child.workID, true, terminal)
 	payload.SetBackgroundWorkRunID(child.workID)
-	payload.SetBackgroundWorkCapabilities(streams.InspectionOnlyWorkloadCapabilities())
+	capabilities := openCodeChildCapabilities()
+	payload.SetBackgroundWorkCapabilities(capabilities)
 	eventType := streams.EventTypeToolUpdate
 	if !child.cardEmitted {
 		eventType = streams.EventTypeToolCall
@@ -532,7 +553,7 @@ func (a *Adapter) openCodeChildCardEventLocked(child *openCodeChild, status stri
 		Title:        title,
 		State:        openCodeChildRunState(status),
 		SourceCallID: child.cardID,
-		Capabilities: streams.InspectionOnlyWorkloadCapabilities(),
+		Capabilities: capabilities,
 	}
 	if terminal {
 		finished := time.Now().UTC()
@@ -628,6 +649,9 @@ func (a *Adapter) processOpenCodeChildUpdateLocked(
 			text = update.AgentMessageChunk.Content.Text.Text
 		}
 		child.resultText = appendBoundedText(child.resultText, text, maxOpenCodeChildResultBytes)
+		if event, ok := child.output.append(child, text); ok {
+			result.events = append(result.events, event)
+		}
 	}
 }
 
@@ -645,6 +669,9 @@ func (a *Adapter) processOpenCodeChildToolCallLocked(
 	title := stripOpenCodeChildTitlePrefix(call.Title, child.title)
 	if !isOpenCodeChildUpdateMetaValid(call.Meta, child) {
 		return
+	}
+	if event, ok := child.output.afterTool(child); ok {
+		result.events = append(result.events, event)
 	}
 	if !isOpenCodeSubagentToolCall(call.Name, title, call.RawInput) {
 		copyCall := *call
@@ -672,6 +699,9 @@ func (a *Adapter) processOpenCodeChildToolUpdateLocked(
 	}
 	if !isOpenCodeChildUpdateMetaValid(call.Meta, child) {
 		return
+	}
+	if event, ok := child.output.afterTool(child); ok {
+		result.events = append(result.events, event)
 	}
 	key := openCodeLaunchKey{parentChildID: child.childID, toolCallID: strings.TrimSpace(string(call.ToolCallId))}
 	if _, pending := tracker.launches[key]; pending {

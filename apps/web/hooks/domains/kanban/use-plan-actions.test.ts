@@ -668,7 +668,7 @@ describe("usePlanActions proceed failures", () => {
     const { result } = renderHook(renderPlanActions);
 
     await act(async () => {
-      await result.current.proceed();
+      await expect(result.current.proceed()).rejects.toThrow("task has an active session");
     });
 
     expect(mockToast).toHaveBeenCalledWith(

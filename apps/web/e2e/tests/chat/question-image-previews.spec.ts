@@ -66,11 +66,12 @@ test("inspects images and submits one keyed question bundle after reload", async
       caption: "Clarification question with its image, choices, and text answer",
     });
   }
-  await inspectAndAnswerImages(testPage, session, false, () =>
-    prCapture.screenshot("desktop-question-image-viewer", {
-      caption: "Image inspection preserves the answer draft",
-    }),
-  );
+  await inspectAndAnswerImages(testPage, session, false, {
+    viewer: () =>
+      prCapture.screenshot("desktop-question-image-viewer", {
+        caption: "Image inspection preserves the answer draft",
+      }),
+  });
   const { messages } = await apiClient.listSessionMessages(task.session_id!);
   const questions = messages.filter((message) => message.type === "clarification_request");
   expect(questions).toHaveLength(3);

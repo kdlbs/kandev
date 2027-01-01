@@ -4,7 +4,11 @@
 // internal/github package, adapted to GitLab nouns and the REST v4 API.
 package gitlab
 
-import "time"
+import (
+	"time"
+
+	"github.com/kandev/kandev/internal/github"
+)
 
 // GitLabConfig is the workspace-owned GitLab connection metadata. Credentials
 // are stored separately under SecretKeyForWorkspace and never serialized.
@@ -89,6 +93,8 @@ type MR struct {
 	// marked as blocking; it is not the primary unresolved-discussion
 	// signal (see MRStatus.UnresolvedDiscussions).
 	BlockingDiscussionsResolved bool `json:"blocking_discussions_resolved"`
+	// HeadPipeline is the target project's pipeline GitLab attaches to the MR.
+	HeadPipeline *Pipeline `json:"-"`
 }
 
 // MRReviewer represents a reviewer or assignee on an MR.
@@ -153,9 +159,8 @@ type MRNote struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 }
 
-// Pipeline represents a CI pipeline run associated with an MR.
-// GitLab pipelines are richer than GitHub check runs — they have stages
-// and jobs — but the UI surface only needs the rolled-up status.
+// Pipeline represents a CI pipeline run associated with an MR. GitLab
+// exposes a rolled-up pipeline status and separate stage job details.
 type Pipeline struct {
 	ID          int64      `json:"id"`
 	IID         int        `json:"iid"`
@@ -168,11 +173,9 @@ type Pipeline struct {
 	JobsPassing int        `json:"jobs_passing"`
 	StartedAt   *time.Time `json:"started_at,omitempty"`
 	FinishedAt  *time.Time `json:"finished_at,omitempty"`
-	// Jobs is only populated for the latest pipeline in an MRFeedback
-	// response (GetMRFeedback) — fetching per-job detail for every historic
-	// pipeline in the list would be N+1 against the jobs API for no UI
-	// benefit. Empty for every other caller (e.g. GetMRStatus, which only
-	// needs JobsTotal/JobsPassing).
+	// Jobs is populated for the latest pipeline in an MRFeedback response and
+	// the latest head pipeline in MRStatus. Historical pipelines keep only
+	// rolled-up counts to avoid extra jobs API reads.
 	Jobs []PipelineJob `json:"jobs,omitempty"`
 }
 
@@ -187,18 +190,19 @@ type MRFeedback struct {
 
 // MRStatus contains lightweight MR state used by the background poller.
 // Unlike MRFeedback it skips discussions to reduce API calls — so
-// UnresolvedDiscussions is always 0 here. Automation-subscribed MRs get
-// their unresolved-discussion count from GetMRAutomationSnapshot instead,
-// which fetches discussions only for the subset of MRs that need it.
+// UnresolvedDiscussions is always 0 here. MRs with active feedback
+// subscriptions get the count from GetMRAutomationSnapshot instead.
 type MRStatus struct {
-	MR                  *MR    `json:"mr"`
-	ApprovalState       string `json:"approval_state"` // "approved", "changes_requested", "pending", ""
-	PipelineState       string `json:"pipeline_state"` // "success", "failure", "pending", ""
-	MergeStatus         string `json:"merge_status"`   // can_be_merged, cannot_be_merged, unchecked
-	ApprovalCount       int    `json:"approval_count"`
-	RequiredApprovals   int    `json:"required_approvals"`
-	PipelineJobsTotal   int    `json:"pipeline_jobs_total"`
-	PipelineJobsPassing int    `json:"pipeline_jobs_passing"`
+	ObservedAt          time.Time `json:"-"`
+	MR                  *MR       `json:"mr"`
+	LatestPipeline      *Pipeline `json:"-"`
+	ApprovalState       string    `json:"approval_state"` // "approved", "changes_requested", "pending", ""
+	PipelineState       string    `json:"pipeline_state"` // "success", "failure", "pending", ""
+	MergeStatus         string    `json:"merge_status"`   // can_be_merged, cannot_be_merged, unchecked
+	ApprovalCount       int       `json:"approval_count"`
+	RequiredApprovals   int       `json:"required_approvals"`
+	PipelineJobsTotal   int       `json:"pipeline_jobs_total"`
+	PipelineJobsPassing int       `json:"pipeline_jobs_passing"`
 	// DetailedMergeStatus mirrors MR.DetailedMergeStatus (free — already
 	// fetched as part of the MR object).
 	DetailedMergeStatus string `json:"detailed_merge_status,omitempty"`
@@ -209,7 +213,7 @@ type MRStatus struct {
 	// both already fetched by GetMRStatus).
 	UnapprovedReviewers int `json:"unapproved_reviewers"`
 	// UnresolvedDiscussions is always 0 from GetMRStatus (see type doc);
-	// populated separately for automation-subscribed MRs.
+	// feedback subscription evaluation persists it separately.
 	UnresolvedDiscussions int `json:"unresolved_discussions"`
 }
 
@@ -379,32 +383,34 @@ type Issue struct {
 //   - MergeStatus carries GitLab's own merge_status string verbatim
 //     (can_be_merged, cannot_be_merged, unchecked, …) for debugging.
 type TaskMR struct {
-	ID                string `json:"id" db:"id"`
-	TaskID            string `json:"task_id" db:"task_id"`
-	RepositoryID      string `json:"repository_id,omitempty" db:"repository_id"`
-	Host              string `json:"host" db:"host"`                 // gitlab base URL the MR lives on
-	ProjectPath       string `json:"project_path" db:"project_path"` // namespace/path
-	MRIID             int    `json:"mr_iid" db:"mr_iid"`             // GitLab per-project sequential id
-	MRURL             string `json:"mr_url" db:"mr_url"`
-	MRTitle           string `json:"mr_title" db:"mr_title"`
-	HeadBranch        string `json:"head_branch" db:"head_branch"`
-	HeadSHA           string `json:"head_sha" db:"head_sha"`
-	BaseBranch        string `json:"base_branch" db:"base_branch"`
-	BaseSHA           string `json:"base_sha" db:"base_sha"`
-	AuthorUsername    string `json:"author_username" db:"author_username"`
-	State             string `json:"state" db:"state"`                   // open, closed, merged, locked
-	ApprovalState     string `json:"approval_state" db:"approval_state"` // approved, pending, ""
-	PipelineState     string `json:"pipeline_state" db:"pipeline_state"` // success, failure, pending, ""
-	MergeStatus       string `json:"merge_status" db:"merge_status"`
-	Draft             bool   `json:"draft" db:"draft"`
-	ApprovalCount     int    `json:"approval_count" db:"approval_count"`
-	RequiredApprovals int    `json:"required_approvals" db:"required_approvals"`
-	PipelineJobsTotal int    `json:"pipeline_jobs_total" db:"pipeline_jobs_total"`
-	PipelineJobsPass  int    `json:"pipeline_jobs_pass" db:"pipeline_jobs_pass"`
+	ID                        string                  `json:"id" db:"id"`
+	TaskID                    string                  `json:"task_id" db:"task_id"`
+	RepositoryID              string                  `json:"repository_id,omitempty" db:"repository_id"`
+	Host                      string                  `json:"host" db:"host"`                 // gitlab base URL the MR lives on
+	ProjectPath               string                  `json:"project_path" db:"project_path"` // namespace/path
+	MRIID                     int                     `json:"mr_iid" db:"mr_iid"`             // GitLab per-project sequential id
+	MRURL                     string                  `json:"mr_url" db:"mr_url"`
+	MRTitle                   string                  `json:"mr_title" db:"mr_title"`
+	HeadBranch                string                  `json:"head_branch" db:"head_branch"`
+	HeadSHA                   string                  `json:"head_sha" db:"head_sha"`
+	BaseBranch                string                  `json:"base_branch" db:"base_branch"`
+	BaseSHA                   string                  `json:"base_sha" db:"base_sha"`
+	AuthorUsername            string                  `json:"author_username" db:"author_username"`
+	State                     string                  `json:"state" db:"state"`                   // open, closed, merged, locked
+	ApprovalState             string                  `json:"approval_state" db:"approval_state"` // approved, pending, ""
+	PipelineState             string                  `json:"pipeline_state" db:"pipeline_state"` // success, failure, pending, ""
+	MergeStatus               string                  `json:"merge_status" db:"merge_status"`
+	Draft                     bool                    `json:"draft" db:"draft"`
+	ApprovalCount             int                     `json:"approval_count" db:"approval_count"`
+	RequiredApprovals         int                     `json:"required_approvals" db:"required_approvals"`
+	PipelineJobsTotal         int                     `json:"pipeline_jobs_total" db:"pipeline_jobs_total"`
+	PipelineJobsPass          int                     `json:"pipeline_jobs_pass" db:"pipeline_jobs_pass"`
+	CheckSettlement           *github.CheckSettlement `json:"check_settlement,omitempty" db:"-"`
+	CheckSettlementJSON       string                  `json:"-" db:"check_settlement_json"`
+	CheckSettlementObservedAt *time.Time              `json:"-" db:"check_settlement_observed_at"`
 	// DetailedMergeStatus, ReviewerCount and UnapprovedReviewers back the
-	// "awaiting review" summary label (Q2) and the auto-merge readiness
-	// gate (Q3). UnresolvedDiscussions is only ever set for MRs with
-	// automation enabled (Q4) — it stays 0 for lifecycle-only links.
+	// "awaiting review" summary label and the auto-merge readiness gate.
+	// UnresolvedDiscussions is populated for active feedback subscriptions.
 	DetailedMergeStatus   string     `json:"detailed_merge_status,omitempty" db:"detailed_merge_status"`
 	ReviewerCount         int        `json:"reviewer_count" db:"reviewer_count"`
 	UnapprovedReviewers   int        `json:"unapproved_reviewers" db:"unapproved_reviewers"`

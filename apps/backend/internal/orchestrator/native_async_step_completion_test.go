@@ -541,10 +541,14 @@ func TestMaintenanceOnlyCompletion(t *testing.T) {
 		fixture.agentMgr.isAgentReadyFn = func(context.Context, string) bool { return true }
 		fixture.agentMgr.promptDone = make(chan struct{})
 		fixture.svc.messageCreator = &mockMessageCreator{}
+		log, logs := observingTestLogger(t)
+		fixture.svc.logger = log
 
 		terminal := fixture.terminal
 		terminal.MaintenanceOnlyCompletion = true
 		dispatchNativeAsyncTerminal(t, fixture, terminal)
+		require.Zero(t, logs.FilterMessage("failed to record non-workflow completion outcome").Len())
+		require.Zero(t, logs.FilterMessage("leaving delivery terminal pending because workflow identity is incomplete").Len())
 
 		stored, err := fixture.repo.GetTurn(t.Context(), fixture.turnID)
 		require.NoError(t, err)
@@ -601,4 +605,66 @@ func TestMaintenanceOnlyCompletion(t *testing.T) {
 		fixture.agentMgr.mu.Unlock()
 		require.Equal(t, []string{"next message"}, prompts)
 	})
+}
+
+func TestNativeAsyncStepCompletionNoAction(t *testing.T) {
+	f := newNativeAsyncBaseFixture(t, false)
+	f.stepGetter.steps["step-a"].Events.OnTurnComplete = nil
+	turnID, _ := projectNativeAsyncDeliveryTurn(t, f)
+	log, logs := observingTestLogger(t)
+	f.svc.logger = log
+	terminal := nativeAsyncTerminalData(f)
+	terminal.BackgroundActivity = "empty"
+	f.svc.setObservedDetachedLaunch(f.current.ID)
+	f.svc.handleAgentReady(t.Context(), terminal)
+	f.svc.handleAgentReady(t.Context(), terminal)
+	turn, err := f.svc.turnService.GetTurn(t.Context(), turnID)
+	require.NoError(t, err)
+	require.NotNil(t, turn.CompletedAt)
+	session, err := f.repo.GetTaskSession(t.Context(), f.current.ID)
+	require.NoError(t, err)
+	require.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+	task, err := f.repo.GetTask(t.Context(), "t1")
+	require.NoError(t, err)
+	require.Equal(t, "step-a", task.WorkflowStepID)
+	require.Zero(t, logs.FilterMessage("deferring workflow completion with incomplete delivery identity").Len())
+}
+
+func TestNativeAsyncStepCompletionUngatedStep(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		actions bool
+		want    int
+	}{{"without completion actions", false, 0}, {"with completion actions", true, 1}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newNativeAsyncBaseFixture(t, false)
+			f.stepGetter.steps["step-a"].AutoAdvanceRequiresSignal = false
+			if !tc.actions {
+				f.stepGetter.steps["step-a"].Events.OnTurnComplete = nil
+			}
+			turnID, _ := projectNativeAsyncDeliveryTurn(t, f)
+			log, logs := observingTestLogger(t)
+			f.svc.logger = log
+			f.svc.handleAgentReady(t.Context(), nativeAsyncTerminalData(f))
+			turn, err := f.svc.turnService.GetTurn(t.Context(), turnID)
+			require.NoError(t, err)
+			require.NotNil(t, turn.CompletedAt)
+			task, err := f.repo.GetTask(t.Context(), "t1")
+			require.NoError(t, err)
+			require.Equal(t, "step-a", task.WorkflowStepID)
+			require.Equal(t, tc.want, logs.FilterMessage("deferring workflow completion with incomplete delivery identity").Len())
+		})
+	}
+}
+
+func TestNativeAsyncStepCompletionIncompleteIdentityWarns(t *testing.T) {
+	f := newNativeAsyncBaseFixture(t, false)
+	f.stepGetter.steps["step-a"].Events.OnTurnComplete = nil
+	projectNativeAsyncDeliveryTurn(t, f)
+	log, logs := observingTestLogger(t)
+	f.svc.logger = log
+	terminal := nativeAsyncTerminalData(f)
+	terminal.DeliveryHarnessGeneration = 0
+	f.svc.handleAgentReady(t.Context(), terminal)
+	require.Equal(t, 1, logs.FilterMessage("deferring workflow completion with incomplete delivery identity").Len())
 }

@@ -2,20 +2,26 @@
 
 import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
-import { IconChevronDown, IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconChevronDown, IconPlus, IconX } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import type { WorkflowStep } from "@/lib/types/http";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { cn } from "@/lib/utils";
 import {
+  changeMoveEvent,
   completionPolicyConflict,
   setEventMove,
   type CompletionPolicyConflict,
   type MoveEventKey,
   type StepMove,
 } from "./workflow-step-rules";
-import { HelpTip, workflowPhraseControlClassName } from "./workflow-pipeline-editor-helpers";
+import {
+  HelpTip,
+  STEP_ICON_BUTTON_CLASS,
+  STEP_TEXT_ACTION_CLASS,
+  workflowPhraseControlClassName,
+} from "./workflow-pipeline-editor-helpers";
 import { CompletionConditionControl } from "./workflow-completion-condition-control";
 
 type WorkflowStepRulesEditorProps = {
@@ -25,6 +31,8 @@ type WorkflowStepRulesEditorProps = {
   readOnly: boolean;
   isFinalStep: boolean;
   agentSelector?: ReactNode;
+  /** Rules and overrides that refine the agent choice. */
+  agentConfiguration?: ReactNode;
   instructions?: ReactNode;
 };
 
@@ -65,6 +73,7 @@ function RuleDestinationSelect({
   label,
   isTouchPointer,
   onChange,
+  canStay = false,
 }: {
   move: StepMove | null;
   steps: WorkflowStep[];
@@ -72,6 +81,7 @@ function RuleDestinationSelect({
   label: string;
   isTouchPointer: boolean;
   onChange: (move: StepMove | null) => void;
+  canStay?: boolean;
 }) {
   const { t } = useTranslation();
   const value = moveSelectValue(move);
@@ -91,16 +101,16 @@ function RuleDestinationSelect({
         aria-label={label}
         className={workflowPhraseControlClassName(
           isTouchPointer,
-          "min-w-0 justify-between gap-1.5 text-left [&>svg]:hidden [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:whitespace-normal",
+          "min-w-0 justify-between gap-1.5 text-left md:w-full [&>svg]:hidden [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:whitespace-normal",
         )}
       >
-        <SelectValue placeholder={t("workflows:doNothingWaitForUser")} />
+        <SelectValue />
         <span className="flex shrink-0 items-center">
           <IconChevronDown className="size-3.5" aria-hidden="true" />
         </span>
       </SelectTrigger>
       <SelectContent align="start">
-        <SelectItem value="none">{t("workflows:doNothingWaitForUser")}</SelectItem>
+        {canStay && <SelectItem value="none">{t("workflows:stepRuleStay")}</SelectItem>}
         <SelectItem value="move_to_next">{t("workflows:stepRuleNextStep")}</SelectItem>
         <SelectItem value="move_to_previous">{t("workflows:stepRulePreviousStep")}</SelectItem>
         {move?.type === "move_to_step" &&
@@ -112,7 +122,7 @@ function RuleDestinationSelect({
         {steps.map((candidate) => (
           <SelectItem key={candidate.id} value={`${STEP_DESTINATION_PREFIX}${candidate.id}`}>
             <span className="flex items-center gap-2">
-              <span className={cn("size-2 shrink-0 rounded-full", candidate.color)} />
+              <span className={cn("size-2 shrink-0 rounded-full bg-slate-500", candidate.color)} />
               {candidate.name}
             </span>
           </SelectItem>
@@ -174,138 +184,241 @@ function EventHelp({ event, stepId }: { event: MoveEventKey; stepId: string }) {
   );
 }
 
-function ConfiguredEventMoveRow({
-  help,
-  eventLabel,
-  move,
-  steps,
+function EventSelect({
+  event,
+  events,
+  label,
   readOnly,
   isTouchPointer,
-  removeLabel,
-  destinationLabel,
   onChange,
-  onRemove,
 }: {
-  help: ReactNode;
-  eventLabel: string;
-  move: StepMove;
-  steps: WorkflowStep[];
+  event: MoveEventKey;
+  events: typeof RULE_EVENTS;
+  label: string;
   readOnly: boolean;
   isTouchPointer: boolean;
-  removeLabel: string;
-  destinationLabel: string;
-  onChange: (move: StepMove | null) => void;
-  onRemove: () => void;
+  onChange: (event: MoveEventKey) => void;
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-      <span className="inline-flex min-w-0 max-w-full items-center gap-2">
-        <span className="shrink-0 text-sm">{t("workflows:stepRuleWhen")}</span>
-        <span className="min-w-0 text-sm font-medium">{eventLabel}</span>
-        {help}
-      </span>
-      <span className="inline-flex min-w-0 max-w-full items-center gap-2">
-        <span className="shrink-0 text-sm">{t("workflows:stepRuleMoveTo")}</span>
-        <RuleDestinationSelect
-          move={move}
-          steps={steps}
-          readOnly={readOnly}
-          isTouchPointer={isTouchPointer}
-          label={destinationLabel}
-          onChange={onChange}
-        />
-      </span>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className={cn(
-          "ml-auto shrink-0 text-muted-foreground",
-          isTouchPointer ? "size-11" : "size-8",
+    <Select
+      value={event}
+      onValueChange={(next) => onChange(next as MoveEventKey)}
+      disabled={readOnly}
+    >
+      <SelectTrigger
+        aria-label={label}
+        className={workflowPhraseControlClassName(
+          isTouchPointer,
+          "min-w-0 justify-between gap-1.5 text-left md:w-full [&>svg]:hidden",
         )}
-        disabled={readOnly}
-        aria-label={removeLabel}
-        onClick={onRemove}
       >
-        <IconTrash className="size-4" aria-hidden="true" />
-      </Button>
+        <SelectValue />
+        <IconChevronDown className="!block size-3.5 shrink-0" aria-hidden="true" />
+      </SelectTrigger>
+      <SelectContent align="start">
+        {events.map((item) => (
+          <SelectItem key={item.key} value={item.key}>
+            {t(item.labelKey)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** One "When ... move to ..." sentence. Its parts share columns with the other moves. */
+function MoveRow({
+  trigger,
+  destination,
+  moves,
+  actions,
+  testId,
+}: {
+  trigger: ReactNode;
+  destination: ReactNode;
+  moves: boolean;
+  actions?: ReactNode;
+  testId?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:contents"
+      data-testid={testId}
+    >
+      <span className="flex min-w-0 items-center gap-2 md:contents">
+        <span className="shrink-0">{t("workflows:stepRuleWhen")}</span>
+        {trigger}
+      </span>
+      <span className="col-span-2 row-start-2 flex min-w-0 items-center gap-2 md:contents">
+        <span className={cn("shrink-0", !moves && "max-md:hidden")}>
+          {moves && t("workflows:stepRuleMoveTo")}
+        </span>
+        {destination}
+      </span>
+      <span className="flex items-center gap-1">{actions}</span>
     </div>
   );
 }
 
-function EventMoveRules({
+type MovesSectionProps = Pick<
+  WorkflowStepRulesEditorProps,
+  "step" | "steps" | "readOnly" | "onUpdate" | "isFinalStep"
+> & { isTouchPointer: boolean };
+
+function PrimaryMoveRow({
   step,
   steps,
   readOnly,
   onUpdate,
   isFinalStep,
   isTouchPointer,
-}: Pick<
-  WorkflowStepRulesEditorProps,
-  "step" | "steps" | "readOnly" | "onUpdate" | "isFinalStep"
-> & {
-  isTouchPointer: boolean;
-}) {
+}: MovesSectionProps) {
   const { t } = useTranslation();
-  const configured = RULE_EVENTS.filter((event) => moveFor(step, event.key));
-  const unconfigured = RULE_EVENTS.filter((event) => !moveFor(step, event.key));
-  const conflict = completionPolicyConflict(step, isFinalStep);
-  const updateMove = (eventKey: MoveEventKey, move: StepMove | null) => {
-    if (readOnly) return;
-    onUpdate({ events: setEventMove(step.events ?? {}, eventKey, move) });
-  };
-
+  const move = moveFor(step, "on_turn_complete");
   return (
-    <div className="space-y-2" data-testid="workflow-step-event-rules">
-      {configured.map((event) => {
-        const move = moveFor(step, event.key);
-        if (!move) return null;
-        const eventLabel = t(event.labelKey);
-        return (
-          <ConfiguredEventMoveRow
-            key={event.key}
-            help={<EventHelp event={event.key} stepId={step.id} />}
-            eventLabel={eventLabel}
-            move={move}
-            steps={steps.filter((candidate) => candidate.id !== step.id)}
-            readOnly={readOnly}
-            isTouchPointer={isTouchPointer}
-            destinationLabel={t("workflows:stepRuleDestinationLabel", { rule: eventLabel })}
-            removeLabel={t("workflows:stepRuleRemove", { rule: eventLabel })}
-            onChange={(next) => updateMove(event.key, next)}
-            onRemove={() => updateMove(event.key, null)}
-          />
-        );
-      })}
-      {unconfigured.length > 0 && (
-        <Select
-          value=""
-          onValueChange={(eventKey: MoveEventKey) => updateMove(eventKey, { type: "move_to_next" })}
-          disabled={readOnly}
-        >
-          <SelectTrigger
-            aria-label={t("workflows:stepRuleAdd")}
-            className={workflowPhraseControlClassName(
-              isTouchPointer,
-              "w-fit min-w-0 border-0 bg-transparent px-2 text-[13px] shadow-none hover:bg-primary/10 [&>svg]:hidden",
-            )}
-            data-testid="workflow-step-add-rule"
+    <MoveRow
+      testId="workflow-step-primary-rule"
+      moves={move !== null}
+      trigger={
+        <CompletionConditionControl
+          steps={steps}
+          step={step}
+          isFinalStep={isFinalStep}
+          onUpdate={onUpdate}
+          readOnly={readOnly}
+        />
+      }
+      destination={
+        <RuleDestinationSelect
+          move={move}
+          steps={steps.filter((candidate) => candidate.id !== step.id)}
+          readOnly={readOnly}
+          label={t("workflows:stepRulePrimaryDestination")}
+          isTouchPointer={isTouchPointer}
+          onChange={(next) =>
+            onUpdate({ events: setEventMove(step.events ?? {}, "on_turn_complete", next) })
+          }
+          canStay
+        />
+      }
+    />
+  );
+}
+
+function EventMoveRow({
+  event,
+  step,
+  steps,
+  readOnly,
+  onUpdate,
+  isTouchPointer,
+}: Omit<MovesSectionProps, "isFinalStep"> & { event: (typeof RULE_EVENTS)[number] }) {
+  const { t } = useTranslation();
+  const events = step.events ?? {};
+  const eventLabel = t(event.labelKey);
+  return (
+    <MoveRow
+      moves
+      trigger={
+        <EventSelect
+          event={event.key}
+          events={RULE_EVENTS.filter((item) => item.key === event.key || !moveFor(step, item.key))}
+          label={t("workflows:stepRuleTrigger", { rule: eventLabel })}
+          readOnly={readOnly}
+          isTouchPointer={isTouchPointer}
+          onChange={(next) => onUpdate({ events: changeMoveEvent(events, event.key, next) })}
+        />
+      }
+      destination={
+        <RuleDestinationSelect
+          move={moveFor(step, event.key)}
+          steps={steps.filter((candidate) => candidate.id !== step.id)}
+          readOnly={readOnly}
+          isTouchPointer={isTouchPointer}
+          label={t("workflows:stepRuleDestinationLabel", { rule: eventLabel })}
+          onChange={(next) => onUpdate({ events: setEventMove(events, event.key, next) })}
+        />
+      }
+      actions={
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={STEP_ICON_BUTTON_CLASS}
+            disabled={readOnly}
+            aria-label={t("workflows:stepRuleRemove", { rule: eventLabel })}
+            onClick={() => onUpdate({ events: setEventMove(events, event.key, null) })}
           >
-            <span className="flex items-center gap-1">
-              <IconPlus className="size-4" aria-hidden="true" />
-              <SelectValue placeholder={t("workflows:stepRuleAdd")} />
-            </span>
-          </SelectTrigger>
-          <SelectContent align="start">
-            {unconfigured.map((event) => (
-              <SelectItem key={event.key} value={event.key}>
-                {t(event.labelKey)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
+            <IconX className="size-4" aria-hidden="true" />
+          </Button>
+          <EventHelp event={event.key} stepId={step.id} />
+        </>
+      }
+    />
+  );
+}
+
+function AddMove({ step, readOnly, onUpdate }: MovesSectionProps) {
+  const { t } = useTranslation();
+  const unused = RULE_EVENTS.filter((event) => !moveFor(step, event.key));
+  if (unused.length === 0) return null;
+  return (
+    <Select
+      value=""
+      onValueChange={(event) =>
+        onUpdate({
+          events: setEventMove(step.events ?? {}, event as MoveEventKey, { type: "move_to_next" }),
+        })
+      }
+      disabled={readOnly}
+    >
+      <SelectTrigger
+        aria-label={t("workflows:stepRuleAdd")}
+        className={cn(
+          STEP_TEXT_ACTION_CLASS,
+          "w-fit gap-1 rounded-md border-0 bg-transparent font-medium shadow-none hover:bg-muted hover:text-foreground dark:bg-transparent [&>svg]:hidden",
+        )}
+        data-testid="workflow-step-add-rule"
+      >
+        <span className="flex items-center gap-1">
+          <IconPlus className="size-4" aria-hidden="true" />
+          {t("workflows:stepRuleAdd")}
+        </span>
+      </SelectTrigger>
+      <SelectContent position="popper" align="start">
+        {unused.map((event) => (
+          <SelectItem key={event.key} value={event.key}>
+            {t(event.labelKey)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function MovesSection(props: MovesSectionProps) {
+  const { t } = useTranslation();
+  const { step, isFinalStep } = props;
+  const conflict = completionPolicyConflict(step, isFinalStep);
+  return (
+    <section
+      className="space-y-2 text-sm"
+      aria-label={t("workflows:stepMovesTitle")}
+      data-testid="workflow-step-event-rules"
+    >
+      <h4 className="text-[13px] font-medium text-muted-foreground">
+        {t("workflows:stepMovesTitle")}
+      </h4>
+      <div className="grid min-w-0 gap-y-4 md:grid-cols-[max-content_minmax(0,max-content)_max-content_minmax(0,max-content)_max-content] md:items-center md:gap-x-2.5 md:gap-y-2">
+        <PrimaryMoveRow {...props} />
+        {RULE_EVENTS.filter((event) => moveFor(step, event.key)).map((event) => (
+          <EventMoveRow key={event.key} {...props} event={event} />
+        ))}
+      </div>
+      <AddMove {...props} />
       {conflict && (
         <div
           className="flex flex-wrap items-start justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[13px] text-amber-900 dark:text-amber-100"
@@ -318,7 +431,7 @@ function EventMoveRules({
           </span>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -380,9 +493,9 @@ export function WorkflowStepRulesEditor({
   readOnly,
   isFinalStep,
   agentSelector,
+  agentConfiguration,
   instructions,
 }: WorkflowStepRulesEditorProps) {
-  const { t } = useTranslation();
   const { isMobile, isTablet } = useResponsiveBreakpoint();
   const isTouchPointer = isMobile || isTablet;
   const startAutomatically = (step.events?.on_enter ?? []).some(
@@ -403,12 +516,6 @@ export function WorkflowStepRulesEditor({
       },
     });
   };
-  const primaryMove = moveFor(step, "on_turn_complete");
-  const updatePrimaryMove = (move: StepMove | null) => {
-    if (readOnly) return;
-    onUpdate({ events: setEventMove(step.events ?? {}, "on_turn_complete", move) });
-  };
-
   return (
     <div className="space-y-4 sm:space-y-[18px]" data-testid="workflow-step-rules-editor">
       <StepStartSentence
@@ -418,33 +525,9 @@ export function WorkflowStepRulesEditor({
         onStartModeChange={updateStartMode}
         agentSelector={agentSelector}
       />
+      {agentConfiguration}
       {instructions}
-      <div
-        className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 sm:gap-x-4"
-        data-testid="workflow-step-primary-rule"
-      >
-        <span className="inline-flex min-w-0 max-w-full items-center gap-2">
-          <span className="shrink-0 text-sm">{t("workflows:stepRuleWhen")}</span>
-          <CompletionConditionControl
-            step={step}
-            isFinalStep={isFinalStep}
-            onUpdate={onUpdate}
-            readOnly={readOnly}
-          />
-        </span>
-        <span className="inline-flex min-w-0 max-w-full items-center gap-2">
-          <span className="shrink-0 text-sm">{t("workflows:stepRuleMoveTo")}</span>
-          <RuleDestinationSelect
-            move={primaryMove}
-            steps={steps.filter((candidate) => candidate.id !== step.id)}
-            readOnly={readOnly}
-            label={t("workflows:stepRulePrimaryDestination")}
-            isTouchPointer={isTouchPointer}
-            onChange={updatePrimaryMove}
-          />
-        </span>
-      </div>
-      <EventMoveRules
+      <MovesSection
         step={step}
         steps={steps}
         onUpdate={onUpdate}

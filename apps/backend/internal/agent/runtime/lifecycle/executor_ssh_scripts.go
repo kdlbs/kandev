@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -196,25 +197,138 @@ func (r *SSHExecutor) runPrepareScriptWithResult(ctx context.Context, client *ss
 	if script == "" {
 		return false, nil
 	}
-	env := sshRemoteContributionEnv(req, agentctlBin)
-	command, envPayload, err := sshScriptCommand(shell, env, script)
+	if isPowerShellShell(shell) {
+		return r.runWindowsPrepareScriptWithResult(ctx, client, taskDir, req, shell, script)
+	}
+	requiredScript, err := r.resolveRequiredPrepareScript(req, taskDir, agentctlBin, false)
 	if err != nil {
+		return false, err
+	}
+	prepareInvocation, requiredInvocation, err := newSSHScriptRunnerInvocations(
+		script, requiredScript, shell, constants.SetupScriptTimeout,
+	)
+	if err != nil {
+		return false, err
+	}
+	env := sshRemoteContributionEnv(req, agentctlBin)
+	if _, _, err := sshScriptCommand(shell, env, ""); err != nil {
 		return false, fmt.Errorf("ssh: prepare script environment: %w", err)
 	}
 	r.report(req.OnProgress, "Running prepare script", PrepareStepRunning, "")
-	stepCtx, cancel := context.WithTimeout(preparationContext(ctx), constants.SetupScriptTimeout)
-	defer cancel()
-	stdout, stderr, runErr := runSSHCommandStdin(stepCtx, client, command, strings.NewReader(envPayload))
-	combinedOutput := stdout + "\n" + stderr
+	run := func(runCtx context.Context, command string) (string, error) {
+		wrapped, envPayload, commandErr := sshScriptCommand(shell, env, command)
+		if commandErr != nil {
+			return "", fmt.Errorf("ssh: prepare script environment: %w", commandErr)
+		}
+		stdout, stderr, runErr := runSSHCommandStdin(runCtx, client, wrapped, strings.NewReader(envPayload))
+		return stdout + "\n" + stderr, runErr
+	}
+	result, runErr := runSSHScriptWithTaskDirReservation(ctx, client, taskDir, []scriptRunnerInvocation{
+		prepareInvocation, requiredInvocation,
+	}, func() (scriptRunResult, error) {
+		return runScriptWithRequiredInvocations(preparationContext(ctx), prepareInvocation, requiredInvocation, run)
+	})
+	combinedOutput := result.output
 	branchCreated := strings.Contains(combinedOutput, generatedSSHBranchCreatedMarker)
 	combinedOutput = strings.ReplaceAll(combinedOutput, generatedSSHBranchCreatedMarker, "")
 	output := redactSSHScriptOutput(combinedOutput, env)
 	if runErr != nil {
 		r.report(req.OnProgress, "Running prepare script", PrepareStepFailed, output)
-		return false, fmt.Errorf("ssh: prepare script failed")
+		return false, fmt.Errorf("ssh: prepare script failed: %w", runErr)
+	}
+	if result.failed {
+		reportRecoveredPrepareScript(req.OnProgress, result, output)
+		return branchCreated, nil
 	}
 	r.report(req.OnProgress, "Running prepare script", PrepareStepCompleted, output)
 	return branchCreated, nil
+}
+
+func (r *SSHExecutor) runWindowsPrepareScriptWithResult(
+	ctx context.Context,
+	client *ssh.Client,
+	taskDir string,
+	req *ExecutorCreateRequest,
+	shell string,
+	script string,
+) (bool, error) {
+	requiredScript, err := r.resolveRequiredPrepareScript(req, taskDir, "", true)
+	if err != nil {
+		return false, err
+	}
+	prepareInvocation, requiredInvocation, err := newWindowsScriptRunnerInvocations(
+		script, requiredScript, shell, constants.SetupScriptTimeout,
+	)
+	if err != nil {
+		return false, err
+	}
+	env := sshRemoteContributionEnv(req, "")
+	if _, _, err := sshScriptCommand(shell, env, ""); err != nil {
+		return false, fmt.Errorf("ssh: prepare script environment: %w", err)
+	}
+	r.report(req.OnProgress, "Running prepare script", PrepareStepRunning, "")
+	run := func(runCtx context.Context, command string) (string, error) {
+		stdout, stderr, runErr := runPowerShellEnvelope(runCtx, client, shell, powerShellEnvelope{
+			Login: true, Env: env, Script: command,
+		})
+		return stdout + "\n" + stderr, runErr
+	}
+	result, runErr := runSSHScriptWithTaskDirReservation(ctx, client, taskDir, []scriptRunnerInvocation{
+		prepareInvocation, requiredInvocation,
+	}, func() (scriptRunResult, error) {
+		return runScriptWithRequiredInvocations(preparationContext(ctx), prepareInvocation, requiredInvocation, run)
+	})
+	branchCreated := strings.Contains(result.output, generatedSSHBranchCreatedMarker)
+	output := redactSSHScriptOutput(strings.ReplaceAll(result.output, generatedSSHBranchCreatedMarker, ""), env)
+	if runErr != nil {
+		r.report(req.OnProgress, "Running prepare script", PrepareStepFailed, output)
+		return false, fmt.Errorf("ssh: prepare script failed: %w", runErr)
+	}
+	if result.failed {
+		reportRecoveredPrepareScript(req.OnProgress, result, output)
+		return branchCreated, nil
+	}
+	r.report(req.OnProgress, "Running prepare script", PrepareStepCompleted, output)
+	return branchCreated, nil
+}
+
+func runSSHScriptWithTaskDirReservation(
+	ctx context.Context,
+	client *ssh.Client,
+	taskDir string,
+	invocations []scriptRunnerInvocation,
+	run func() (scriptRunResult, error),
+) (scriptRunResult, error) {
+	releaseActiveRoots := registerActiveScriptRunnerRoots(invocations)
+	defer releaseActiveRoots()
+	if err := reserveSSHTaskDir(ctx, client, taskDir, invocations...); err != nil {
+		return scriptRunResult{}, err
+	}
+	result, runErr := run()
+	if errors.Is(runErr, errEnvironmentScriptNotStopped) {
+		return result, preserveUnconfirmedSSHTaskDir(ctx, client, taskDir, runErr)
+	}
+	if releaseErr := releaseSSHTaskDirReservation(ctx, client, taskDir); releaseErr != nil {
+		return result, errors.Join(runErr, releaseErr)
+	}
+	return result, runErr
+}
+
+func reportRecoveredPrepareScript(callback PrepareProgressCallback, result scriptRunResult, output string) {
+	if callback == nil {
+		return
+	}
+	step := beginStep("Running prepare script")
+	step.Kind = PrepareStepKindPrepareScript
+	step.ExitCode = result.exitCode
+	completeStepSuccess(&step)
+	step.Output = output
+	step.Warning = prepareFailureWarning(result)
+	step.WarningDetail = output
+	if result.timedOut && step.WarningDetail == "" {
+		step.WarningDetail = prepareScriptTimedOutWarning
+	}
+	callback(step, 0, 0)
 }
 
 // sshStdinEnvImport imports the `KEY='value'` lines Kandev writes to the remote
@@ -241,7 +355,7 @@ func sshScriptCommand(shell string, env map[string]string, script string) (strin
 	if err != nil {
 		return "", "", err
 	}
-	return WrapLoginShell(shell, sshScriptWithEnvironment(script)), envPayload, nil
+	return WrapLoginShell(shell, sshPOSIXCommand(sshScriptWithEnvironment(script))), envPayload, nil
 }
 
 func redactSSHScriptOutput(output string, env map[string]string) string {

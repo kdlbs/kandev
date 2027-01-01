@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { IconChevronRight } from "@tabler/icons-react";
+import { SettingsRow } from "../settings-group";
 import { Button } from "@kandev/ui/button";
 import type { SSHRoute, SSHPreflight } from "@/lib/types/http-ssh-connections";
 import type { SSHManager } from "@/hooks/domains/settings/use-ssh-connections";
@@ -13,8 +13,6 @@ const setupHeadingId = "ssh-setup-checks-heading";
 
 export function focusSetupChecks() {
   const heading = document.getElementById(setupHeadingId);
-  const details = heading?.closest("details");
-  if (details) details.open = true;
   heading?.focus();
 }
 
@@ -67,64 +65,70 @@ export function PrerequisitePanel({
   };
   const current = report?.stamp === route.stamp ? report : undefined;
   return (
-    <details className="group/local-checks">
-      <LocalChecksSummary />
-      <div className="space-y-3 pb-2">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <p className="max-w-prose text-sm text-muted-foreground">
-            {t("settings:sshManager.experience.setupScope")}
-          </p>
-          <Button
-            variant="outline"
-            className={settingsActionClassName("max-md:w-full aria-disabled:opacity-50")}
-            aria-disabled={manager.busy || current?.state === "pending"}
-            onClick={() => void check()}
-          >
-            {t("settings:sshManager.preflight")}
-          </Button>
+    <SettingsRow
+      label={
+        <span id={setupHeadingId} tabIndex={-1}>
+          {t("settings:sshManager.setup.localChecks")}
+        </span>
+      }
+      className="md:items-start"
+      control={
+        <Button
+          variant="outline"
+          className={settingsActionClassName("max-md:w-full aria-disabled:opacity-50")}
+          aria-disabled={manager.busy || current?.state === "pending"}
+          onClick={() => void check()}
+        >
+          {t("settings:sshManager.preflight")}
+        </Button>
+      }
+      description={
+        <div className="space-y-3">
+          <p>{t("settings:sshManager.experience.setupScope")}</p>
+          <SetupCheckReport current={current} route={route} onRemedy={onRemedy} />
         </div>
-        {current?.state === "pending" && (
-          <AccessStatus pending title={t("settings:sshManager.experience.pending.preflight")} />
-        )}
-        {current?.state === "failed" && (
-          <AccessStatus tone="error" title={t("settings:sshManager.experience.failed.preflight")}>
-            {t("settings:sshManager.errors.ssh_operation_failed")}
-          </AccessStatus>
-        )}
-        {current?.result && (
-          <div className={cn("space-y-4", SSH_REVEAL_CLASS)}>
-            <AccessStatus
-              tone={current.result.checks.length ? "warning" : "neutral"}
-              title={
-                current.result.checks.length
-                  ? t("settings:sshManager.experience.issueCount", {
-                      count: current.result.checks.length,
-                    })
-                  : t("settings:sshManager.experience.noSetupIssues")
-              }
-            />
-            {current.result.checks.length > 0 && (
-              <DiagnosticIssues checks={current.result.checks} route={route} onRemedy={onRemedy} />
-            )}
-          </div>
-        )}
-      </div>
-    </details>
+      }
+    />
   );
 }
 
-function LocalChecksSummary() {
+function SetupCheckReport({
+  current,
+  route,
+  onRemedy,
+}: {
+  current?: { state: "pending" | "failed" | "done"; result?: SSHPreflight };
+  route: SSHRoute;
+  onRemedy?: RemedyAction;
+}) {
   const { t } = useTranslation();
   return (
-    <summary
-      id={setupHeadingId}
-      className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden"
-    >
-      <IconChevronRight
-        aria-hidden
-        className="size-4 shrink-0 rtl:rotate-180 group-open/local-checks:rotate-90 motion-safe:transition-transform"
-      />
-      {t("settings:sshManager.experience.localChecks")}
-    </summary>
+    <>
+      {current?.state === "pending" && (
+        <AccessStatus pending title={t("settings:sshManager.experience.pending.preflight")} />
+      )}
+      {current?.state === "failed" && (
+        <AccessStatus tone="error" title={t("settings:sshManager.experience.failed.preflight")}>
+          {t("settings:sshManager.errors.ssh_operation_failed")}
+        </AccessStatus>
+      )}
+      {current?.result && (
+        <div className={cn("space-y-4", SSH_REVEAL_CLASS)}>
+          <AccessStatus
+            tone={current.result.checks.length ? "warning" : "neutral"}
+            title={
+              current.result.checks.length
+                ? t("settings:sshManager.experience.issueCount", {
+                    count: current.result.checks.length,
+                  })
+                : t("settings:sshManager.experience.noSetupIssues")
+            }
+          />
+          {current.result.checks.length > 0 && (
+            <DiagnosticIssues checks={current.result.checks} route={route} onRemedy={onRemedy} />
+          )}
+        </div>
+      )}
+    </>
   );
 }

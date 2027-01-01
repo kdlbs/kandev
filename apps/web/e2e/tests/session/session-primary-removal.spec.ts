@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { test, expect } from "../../fixtures/test-base";
+import { test, expect, setupPage } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import { KanbanPage } from "../../pages/kanban-page";
 import { dwell, watchWs } from "../../helpers/causal-waits";
@@ -17,6 +17,7 @@ import {
   seedOlderRemovalSibling,
   seedRemovalChoiceTask,
 } from "../../helpers/session-removal";
+import { rememberSessionForEntry } from "../../helpers/session-entry";
 import { waitForActiveTaskSession, waitForTaskSessionsSettled } from "../../helpers/session-store";
 import {
   observeReadTraffic,
@@ -107,6 +108,8 @@ test("follows removal of the primary after a failed resume", async ({
     backend.tmpDir,
     "Remote retained failure removal",
   );
+  await rememberSessionForEntry(testPage, seeded.taskId, seeded.failingSessionId);
+  await rememberSessionForEntry(desktopTestPage, seeded.taskId, seeded.failingSessionId);
   try {
     const observer = new SessionPage(testPage);
     const deletingClient = new SessionPage(desktopTestPage);
@@ -188,6 +191,7 @@ test.describe("owned removal transcript visibility", () => {
         completedAt: new Date().toISOString(),
       });
       await apiClient.setPrimarySession(old.session_id);
+      await rememberSessionForEntry(testPage, task.task_id, old.session_id);
       const observer = new SessionPage(testPage);
       const watcher = watchWs(testPage);
       const traffic = observeReadTraffic(testPage);
@@ -417,22 +421,20 @@ test.describe("owned removal transcript visibility", () => {
   // @covers AC-TASKS-TASK-UNREAD-DOT-001.6, AC-TASKS-TASK-UNREAD-DOT-001.17
   test("uses the post-swap primary across independent initial HTTP legs", async ({
     testPage,
-    desktopTestPage,
     apiClient,
     seedData,
   }) => {
-    await expectPrimarySwapDuringRouteAdmission(testPage, desktopTestPage, apiClient, seedData);
+    await expectPrimarySwapDuringRouteAdmission(testPage, apiClient, seedData);
     await testPage.screenshot({ path: test.info().outputPath("primary-snapshot-reconciled.png") });
   });
 
   // @covers AC-TASKS-TASK-UNREAD-DOT-001.6, AC-TASKS-TASK-UNREAD-DOT-001.17
   test("uses a primary created after the initial membership snapshot", async ({
     testPage,
-    desktopTestPage,
     apiClient,
     seedData,
   }) => {
-    await expectPrimarySwapDuringRouteAdmission(testPage, desktopTestPage, apiClient, seedData, {
+    await expectPrimarySwapDuringRouteAdmission(testPage, apiClient, seedData, {
       createAfterMembership: true,
     });
     await testPage.screenshot({ path: test.info().outputPath("created-primary-reconciled.png") });
@@ -441,11 +443,10 @@ test.describe("owned removal transcript visibility", () => {
   // @covers AC-TASKS-TASK-UNREAD-DOT-001.6, AC-TASKS-TASK-UNREAD-DOT-001.17
   test("keeps a proven conversation despite unrelated primary refresh failure", async ({
     testPage,
-    desktopTestPage,
     apiClient,
     seedData,
   }) => {
-    await expectPrimarySwapDuringRouteAdmission(testPage, desktopTestPage, apiClient, seedData, {
+    await expectPrimarySwapDuringRouteAdmission(testPage, apiClient, seedData, {
       explicitMember: true,
     });
     await testPage.screenshot({ path: test.info().outputPath("explicit-member-primary-skew.png") });
@@ -467,6 +468,7 @@ test.describe("owned removal transcript visibility", () => {
       test.setTimeout(90_000);
       const { task, old, primary, other } = await seedRemovalChoiceTask(apiClient, seedData);
       await apiClient.setPrimarySession(old.session_id);
+      await rememberSessionForEntry(testPage, task.task_id, old.session_id);
       const proof = await holdRemovalMembership(testPage, task.task_id, old.session_id);
       const watcher = watchWs(testPage);
       const traffic = observeReadTraffic(testPage);
@@ -701,6 +703,7 @@ test.describe("owned removal transcript visibility", () => {
         seedData,
         parked !== "live",
       );
+      await rememberSessionForEntry(testPage, task.task_id, primary.session_id);
       const watcher = watchWs(testPage);
       const traffic = observeReadTraffic(testPage);
       const session = new SessionPage(testPage);
@@ -924,6 +927,7 @@ test.describe("owned removal transcript visibility", () => {
         old.session_id,
       );
       await apiClient.setPrimarySession(old.session_id);
+      await rememberSessionForEntry(testPage, task.task_id, old.session_id);
       const proof = await holdRemovalMembership(testPage, task.task_id, old.session_id);
       const watcher = watchWs(testPage);
       const traffic = observeReadTraffic(testPage);
@@ -1063,6 +1067,7 @@ test.describe("owned removal transcript visibility", () => {
     });
     const { task, old, primary, other } = await seedRemovalChoiceTask(apiClient, seedData);
     await apiClient.setPrimarySession(old.session_id);
+    await rememberSessionForEntry(testPage, task.task_id, old.session_id);
     const watcher = watchWs(testPage);
     const traffic = observeReadTraffic(testPage);
     const session = new SessionPage(testPage);
@@ -1147,6 +1152,7 @@ test.describe("owned removal transcript visibility", () => {
   // @covers AC-TASKS-TASK-UNREAD-DOT-001.6, AC-TASKS-TASK-UNREAD-DOT-001.11
   test("keeps a terminal passthrough fallback unread until explicit selection", async ({
     testPage,
+    backend,
     apiClient,
     seedData,
   }) => {
@@ -1155,6 +1161,7 @@ test.describe("owned removal transcript visibility", () => {
       isPassthrough: true,
     });
     await apiClient.setPrimarySession(old.session_id);
+    await rememberSessionForEntry(testPage, task.task_id, old.session_id);
     const proof = await holdRemovalMembership(testPage, task.task_id, old.session_id);
     const watcher = watchWs(testPage);
     const traffic = observeReadTraffic(testPage);
@@ -1223,13 +1230,20 @@ test.describe("owned removal transcript visibility", () => {
         "Preview must preserve its read-only policy for a terminal passthrough transcript",
       );
       expect((await sessionReadState(apiClient, fallback.id)).cursor).toBe(tail.messageId);
-      await testPage.goto(`/t/${task.task_id}`);
-      await expect(session.activeChat()).toHaveAttribute("data-session-id", primary.session_id);
-      await session.sessionTabBySessionId(fallback.id).click();
+      const freshPage = await testPage.context().newPage();
+      await setupPage(freshPage, backend);
+      const freshSession = new SessionPage(freshPage);
+      await freshPage.goto(`/t/${task.task_id}?sessionId=${primary.session_id}`);
+      await expect(freshSession.activeChat()).toHaveAttribute(
+        "data-session-id",
+        primary.session_id,
+      );
+      expect((await sessionReadState(apiClient, fallback.id)).cursor).toBe(tail.messageId);
+      await freshSession.sessionTabBySessionId(fallback.id).click();
       await expect
         .poll(async () => (await sessionReadState(apiClient, fallback.id)).cursor)
         .toBe(previewTail.messageId);
-      await testPage.screenshot({ path: test.info().outputPath("passthrough-explicit-read.png") });
+      await freshPage.screenshot({ path: test.info().outputPath("passthrough-explicit-read.png") });
     } finally {
       await proof.dispose();
     }

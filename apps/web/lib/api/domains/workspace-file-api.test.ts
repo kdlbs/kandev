@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../client";
-import { preflightWorkspaceUpload, uploadWorkspaceFile } from "./workspace-file-api";
+import {
+  checkWorkspaceFileDownload,
+  preflightWorkspaceUpload,
+  uploadWorkspaceFile,
+  workspaceFileDownloadUrl,
+} from "./workspace-file-api";
 
 const originalFetch = global.fetch;
 
@@ -141,5 +146,46 @@ describe("uploadWorkspaceFile", () => {
         file: new File(["bytes"], "a.txt"),
       }),
     ).rejects.toMatchObject({ status: 502 });
+  });
+});
+
+describe("checkWorkspaceFileDownload", () => {
+  it("sends a credentialed HEAD for the exact file", async () => {
+    const fetchSpy = vi.fn(async () => new Response(null, { status: 200 }));
+    global.fetch = fetchSpy as typeof global.fetch;
+
+    await checkWorkspaceFileDownload("sess-1", "a b/#1.dump");
+
+    const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toMatch(
+      /\/api\/v1\/task-sessions\/sess-1\/workspace\/files\/content\?path=a\+b%2F%231\.dump$/,
+    );
+    expect(init).toMatchObject({ method: "HEAD", credentials: "include" });
+  });
+
+  it("raises ApiError when the file cannot be served", async () => {
+    global.fetch = vi.fn(async () => new Response(null, { status: 404 })) as typeof global.fetch;
+
+    await expect(checkWorkspaceFileDownload("sess-1", "gone")).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+});
+
+describe("workspace file download version", () => {
+  it("returns the ETag of the representation it checked", async () => {
+    global.fetch = vi.fn(
+      async () => new Response(null, { status: 200, headers: { ETag: '"v1"' } }),
+    ) as typeof global.fetch;
+
+    await expect(checkWorkspaceFileDownload("sess-1", "dump.sql")).resolves.toEqual({
+      version: '"v1"',
+    });
+  });
+
+  it("carries the checked version in the download URL", () => {
+    expect(workspaceFileDownloadUrl("sess-1", "dump.sql", undefined, '"v1"')).toMatch(
+      /[?&]version=%22v1%22$/,
+    );
   });
 });

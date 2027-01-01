@@ -1,3 +1,4 @@
+import { TranscriptInspectionContext } from "./chat-motion";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createAppStore } from "@/lib/state/store";
@@ -14,6 +15,7 @@ import { ApiError } from "@/lib/api/client";
 
 const summary: ActivitySummary = {
   count: 300,
+  tool_count: 300,
   epoch: "epoch",
   last_id: "last",
   latest_action: "tool_read",
@@ -218,5 +220,118 @@ it("prompt navigation retains identical prompts separated by a collapsed run", a
     "repeat",
     "repeat",
   ]);
+  view.close();
+});
+
+// @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.5
+it("reloading an open group and subagent does not inspect them again", async () => {
+  const inspect = vi.fn();
+  vi.spyOn(api, "readTimelineMembers").mockImplementation(async () => page("member"));
+  const childToggle = "child-toggle";
+  const loaded = "Child loaded";
+  function Disclosure({ agent = false }: { agent?: boolean }) {
+    const [open, toggle] = useActivityDisclosure(agent ? "agent" : "group", "run");
+    return (
+      <div className="chat-message-list" id={agent ? "msg-agent" : "msg-run"}>
+        <button
+          data-testid={agent ? childToggle : "activity-toggle"}
+          aria-expanded={open}
+          onClick={toggle}
+        />
+        {open && (
+          <TimelineMembers kind={agent ? "children" : "activity"} owner="run" summary={summary}>
+            {() => (agent ? <span>Child loaded</span> : <Disclosure agent />)}
+          </TimelineMembers>
+        )}
+      </div>
+    );
+  }
+  const chat = (view: SessionTimeline | null) => (
+    <TranscriptInspectionContext.Provider value={inspect}>
+      <TimelineInspection.Provider value={view && { view, rows: [] }}>
+        <ActivityDisclosures sessionId="s" messages={[]}>
+          <Disclosure />
+        </ActivityDisclosures>
+      </TimelineInspection.Provider>
+    </TranscriptInspectionContext.Provider>
+  );
+  const first = new SessionTimeline(createAppStore(), "s");
+  const second = new SessionTimeline(createAppStore(), "s");
+  const { rerender } = render(chat(first));
+  fireEvent.click(screen.getByTestId("activity-toggle"));
+  fireEvent.click(await screen.findByTestId(childToggle));
+  await screen.findByText(loaded);
+  expect(inspect).toHaveBeenCalledTimes(3);
+  expect(inspect).toHaveBeenLastCalledWith({
+    anchor: screen.getByTestId(childToggle),
+    revealGroup: false,
+  });
+  rerender(chat(null));
+  first.close();
+  expect(screen.queryByText(loaded)).toBeNull();
+  rerender(chat(second));
+  await screen.findByText(loaded);
+  expect(inspect).toHaveBeenCalledTimes(3);
+  fireEvent.click(screen.getByTestId(childToggle));
+  expect(screen.queryByText(loaded)).toBeNull();
+  fireEvent.click(screen.getByTestId(childToggle));
+  await screen.findByText(loaded);
+  expect(inspect).toHaveBeenCalledTimes(5);
+  const group = screen.getByTestId("activity-toggle");
+  fireEvent.click(group);
+  fireEvent.click(group);
+  await screen.findByText(loaded);
+  expect(inspect).toHaveBeenCalledTimes(8);
+  expect(inspect).toHaveBeenLastCalledWith({ anchor: group, revealGroup: true });
+  fireEvent.click(group);
+  fireEvent.click(group);
+  fireEvent.wheel(group, { deltaY: -30 });
+  await screen.findByText(loaded);
+  expect(inspect).toHaveBeenCalledTimes(10);
+  fireEvent.click(group);
+  fireEvent.click(group);
+  rerender(chat(null));
+  second.close();
+  const third = new SessionTimeline(createAppStore(), "s");
+  rerender(chat(third));
+  await screen.findByText(loaded);
+  expect(inspect).toHaveBeenCalledTimes(12);
+  third.close();
+});
+
+it("keeps a standalone subagent header in view when children exceed the viewport", async () => {
+  vi.spyOn(api, "readTimelineMembers").mockImplementation(async () => page("member"));
+  const view = new SessionTimeline(createAppStore(), "s");
+  const inspect = vi.fn();
+  function Agent() {
+    const [open, toggle] = useActivityDisclosure("agent", "standalone");
+    return (
+      <div className="chat-message-list" style={{ height: 400, overflow: "auto" }}>
+        <div id="msg-standalone">
+          <button onClick={toggle} aria-expanded={open}>
+            Show agent
+          </button>
+          {open && (
+            <TimelineMembers kind="children" owner="standalone" summary={summary}>
+              {() => <div style={{ height: 1200 }}>Long output</div>}
+            </TimelineMembers>
+          )}
+        </div>
+      </div>
+    );
+  }
+  render(
+    <TranscriptInspectionContext.Provider value={inspect}>
+      <TimelineInspection.Provider value={{ view, rows: [] }}>
+        <ActivityDisclosures sessionId="s" messages={[]}>
+          <Agent />
+        </ActivityDisclosures>
+      </TimelineInspection.Provider>
+    </TranscriptInspectionContext.Provider>,
+  );
+  const anchor = screen.getByText("Show agent");
+  fireEvent.click(anchor);
+  await screen.findByText("Long output");
+  expect(inspect.mock.calls).toEqual([[{ anchor, revealGroup: false }]]);
   view.close();
 });

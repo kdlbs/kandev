@@ -50,6 +50,11 @@ type SessionRestoreOperationError struct {
 	Details map[string]interface{}
 }
 
+type SessionLoadResult struct {
+	AttachmentAttemptID       string
+	WorkflowEndpointConnected bool
+}
+
 func (e *SessionRestoreOperationError) Error() string {
 	if e == nil || e.Message == "" {
 		return "session restore failed"
@@ -177,18 +182,21 @@ type NewSessionResponse struct {
 	ModelState          *streams.SessionModelState `json:"model_state,omitempty"`
 	AttachmentAttemptID string                     `json:"attachment_attempt_id,omitempty"`
 	Error               string                     `json:"error,omitempty"`
+	// WorkflowEndpointConnected is set only when the request required proof.
+	WorkflowEndpointConnected bool `json:"workflow_endpoint_connected,omitempty"`
 }
 
 // createSessionRequest sends a session creation request and parses the response.
 // Used by both NewSession and ResetSession which share the same payload/response format.
 func (c *Client) createSessionRequest(ctx context.Context, action, cwd string, mcpServers []types.McpServer, additionalDirectories []string) (NewSessionResponse, error) {
 	payload := struct {
-		Cwd                   string                       `json:"cwd"`
-		McpServers            []types.McpServer            `json:"mcp_servers,omitempty"`
-		WorkflowInvocationID  string                       `json:"workflow_invocation_id,omitempty"`
-		AdditionalDirectories []string                     `json:"additional_directories,omitempty"`
-		MCPResolution         []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
-	}{Cwd: cwd, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), AdditionalDirectories: additionalDirectories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
+		Cwd                              string                       `json:"cwd"`
+		McpServers                       []types.McpServer            `json:"mcp_servers,omitempty"`
+		WorkflowInvocationID             string                       `json:"workflow_invocation_id,omitempty"`
+		RequireWorkflowEndpointConnected bool                         `json:"require_workflow_endpoint_connected,omitempty"`
+		AdditionalDirectories            []string                     `json:"additional_directories,omitempty"`
+		MCPResolution                    []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
+	}{Cwd: cwd, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), RequireWorkflowEndpointConnected: streams.WorkflowEndpointHandshakeRequiredFromContext(ctx), AdditionalDirectories: additionalDirectories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
 
 	c.setLastSessionModelState(nil)
 	resp, err := c.sendStreamRequest(ctx, action, payload)
@@ -298,6 +306,10 @@ func (c *Client) LoadSessionWithResultAndAdditionalDirectories(ctx context.Conte
 	return c.loadSessionRequest(ctx, sessionID, mcpServers, policy, directories)
 }
 
+func (c *Client) LoadSessionWithEndpointProofAndAdditionalDirectories(ctx context.Context, sessionID string, mcpServers []types.McpServer, policy streams.SessionSettingsPolicy, directories []string) (SessionLoadResult, error) {
+	return c.loadSessionRequestWithEndpointProof(ctx, sessionID, mcpServers, policy, directories)
+}
+
 // LoadSessionWithPolicyAndAdditionalDirectories applies the host-selected
 // settings policy and writable roots to a restored ACP session.
 func (c *Client) LoadSessionWithPolicyAndAdditionalDirectories(
@@ -318,17 +330,29 @@ func (c *Client) loadSessionRequest(
 	policy streams.SessionSettingsPolicy,
 	directories []string,
 ) (string, error) {
+	result, err := c.loadSessionRequestWithEndpointProof(ctx, sessionID, mcpServers, policy, directories)
+	return result.AttachmentAttemptID, err
+}
+
+func (c *Client) loadSessionRequestWithEndpointProof(
+	ctx context.Context,
+	sessionID string,
+	mcpServers []types.McpServer,
+	policy streams.SessionSettingsPolicy,
+	directories []string,
+) (SessionLoadResult, error) {
 	if policy != streams.SessionSettingsPolicyStrict && policy != streams.SessionSettingsPolicyProviderRestored {
-		return "", fmt.Errorf("unsupported session settings policy %q", policy)
+		return SessionLoadResult{}, fmt.Errorf("unsupported session settings policy %q", policy)
 	}
 	payload := struct {
-		SessionID             string                        `json:"session_id"`
-		McpServers            []types.McpServer             `json:"mcp_servers,omitempty"`
-		WorkflowInvocationID  string                        `json:"workflow_invocation_id,omitempty"`
-		MCPResolution         []streams.MCPResolutionEntry  `json:"mcp_resolution,omitempty"`
-		AdditionalDirectories []string                      `json:"additional_directories,omitempty"`
-		SessionSettingsPolicy streams.SessionSettingsPolicy `json:"session_settings_policy,omitempty"`
-	}{SessionID: sessionID, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), AdditionalDirectories: directories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
+		SessionID                        string                        `json:"session_id"`
+		McpServers                       []types.McpServer             `json:"mcp_servers,omitempty"`
+		WorkflowInvocationID             string                        `json:"workflow_invocation_id,omitempty"`
+		RequireWorkflowEndpointConnected bool                          `json:"require_workflow_endpoint_connected,omitempty"`
+		MCPResolution                    []streams.MCPResolutionEntry  `json:"mcp_resolution,omitempty"`
+		AdditionalDirectories            []string                      `json:"additional_directories,omitempty"`
+		SessionSettingsPolicy            streams.SessionSettingsPolicy `json:"session_settings_policy,omitempty"`
+	}{SessionID: sessionID, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), RequireWorkflowEndpointConnected: streams.WorkflowEndpointHandshakeRequiredFromContext(ctx), AdditionalDirectories: directories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
 	if policy != streams.SessionSettingsPolicyStrict {
 		payload.SessionSettingsPolicy = policy
 	}
@@ -336,42 +360,43 @@ func (c *Client) loadSessionRequest(
 	c.setLastSessionModelState(nil)
 	resp, err := c.sendStreamRequest(ctx, agentSessionLoadAction, payload)
 	if err != nil {
-		return "", fmt.Errorf("load session request failed: %w", err)
+		return SessionLoadResult{}, fmt.Errorf("load session request failed: %w", err)
 	}
 
 	if resp.Type == ws.MessageTypeError {
 		var errPayload ws.ErrorPayload
 		if err := resp.ParsePayload(&errPayload); err != nil {
-			return "", fmt.Errorf("load session failed: unable to parse error")
+			return SessionLoadResult{}, fmt.Errorf("load session failed: unable to parse error")
 		}
 		if errPayload.Code == "SESSION_RESTORE_REQUIRED" || errPayload.Code == "SESSION_RESTORE_BLOCKED" {
-			return "", &SessionRestoreOperationError{
+			return SessionLoadResult{}, &SessionRestoreOperationError{
 				Code:    errPayload.Code,
 				Message: errPayload.Message,
 				Details: errPayload.Details,
 			}
 		}
 		if authenticationError := sessionOperationAuthenticationError(agentSessionLoadAction, resp, errPayload); authenticationError != nil {
-			return "", authenticationError
+			return SessionLoadResult{}, authenticationError
 		}
-		return "", fmt.Errorf("load session failed: %s", errPayload.Message)
+		return SessionLoadResult{}, fmt.Errorf("load session failed: %s", errPayload.Message)
 	}
 
 	var result struct {
-		Success             bool                       `json:"success"`
-		ModelState          *streams.SessionModelState `json:"model_state,omitempty"`
-		AttachmentAttemptID string                     `json:"attachment_attempt_id,omitempty"`
-		Error               string                     `json:"error,omitempty"`
+		Success                   bool                       `json:"success"`
+		ModelState                *streams.SessionModelState `json:"model_state,omitempty"`
+		AttachmentAttemptID       string                     `json:"attachment_attempt_id,omitempty"`
+		WorkflowEndpointConnected bool                       `json:"workflow_endpoint_connected,omitempty"`
+		Error                     string                     `json:"error,omitempty"`
 	}
 	if err := resp.ParsePayload(&result); err != nil {
-		return "", fmt.Errorf("failed to parse load session response: %w", err)
+		return SessionLoadResult{}, fmt.Errorf("failed to parse load session response: %w", err)
 	}
 	if !result.Success {
-		return "", fmt.Errorf("load session failed: %s", result.Error)
+		return SessionLoadResult{}, fmt.Errorf("load session failed: %s", result.Error)
 	}
 	c.setSessionSetupModelState(sessionID, result.ModelState)
 	c.setLastAttachmentAttemptID(result.AttachmentAttemptID)
-	return result.AttachmentAttemptID, nil
+	return SessionLoadResult{AttachmentAttemptID: result.AttachmentAttemptID, WorkflowEndpointConnected: result.WorkflowEndpointConnected}, nil
 }
 
 // ResumeSession reconnects an existing ACP session without replaying its
@@ -526,6 +551,32 @@ func (c *Client) SetMode(ctx context.Context, sessionID, modeID string) (ModeRes
 	return result, nil
 }
 
+// SetSessionTitle forwards a local session label to the running capable agent.
+func (c *Client) SetSessionTitle(ctx context.Context, sessionID, title string) (string, error) {
+	payload := struct {
+		SessionID string `json:"session_id"`
+		Title     string `json:"title"`
+	}{SessionID: sessionID, Title: title}
+	resp, err := c.sendStreamRequest(ctx, "agent.session.set_title", payload)
+	if err != nil {
+		return "", fmt.Errorf("set session title request failed: %w", err)
+	}
+	if resp.Type == ws.MessageTypeError {
+		var errPayload ws.ErrorPayload
+		if err := resp.ParsePayload(&errPayload); err != nil {
+			return "", fmt.Errorf("set session title failed: unable to parse error")
+		}
+		return "", fmt.Errorf("set session title failed: %s", errPayload.Message)
+	}
+	var result struct {
+		Title string `json:"title"`
+	}
+	if err := resp.ParsePayload(&result); err != nil {
+		return "", nil
+	}
+	return result.Title, nil
+}
+
 // SetModel changes the agent's model via the agent WebSocket stream.
 func (c *Client) SetModel(ctx context.Context, modelID string) error {
 	_, err := c.SetModelWithResult(ctx, modelID)
@@ -558,6 +609,9 @@ func (c *Client) SetModelWithResult(ctx context.Context, modelID string) (stream
 	}
 	if result.Requested == "" {
 		result.Requested = modelID
+	}
+	if result.Confirmed && result.ModelState != nil {
+		c.setLastSessionModelState(result.ModelState)
 	}
 	return result, nil
 }
@@ -676,7 +730,7 @@ func (c *Client) Prompt(
 	attachments []v1.MessageAttachment,
 	promptGeneration uint64,
 ) error {
-	return c.prompt(ctx, text, attachments, promptGeneration, false, "")
+	return c.prompt(ctx, text, attachments, promptGeneration, "")
 }
 
 // PromptWithSubmissionID sends a prompt with a backend-owned durable delivery
@@ -688,31 +742,15 @@ func (c *Client) PromptWithSubmissionID(
 	promptGeneration uint64,
 	submissionID string,
 ) error {
-	return c.prompt(ctx, text, attachments, promptGeneration, false, submissionID)
+	return c.prompt(ctx, text, attachments, promptGeneration, submissionID)
 }
 
-// PromptSteer sends a prompt with the steer flag set, asking agentctl to deliver
-// it into a turn that is still generating rather than serializing behind it.
-// agentctl honors this only when its adapter can steer and the connected agent
-// advertised the capability; otherwise it falls back to an ordinary prompt.
-func (c *Client) PromptSteer(
-	ctx context.Context,
-	text string,
-	attachments []v1.MessageAttachment,
-	promptGeneration uint64,
-) error {
-	return c.prompt(ctx, text, attachments, promptGeneration, true, "")
-}
+type workflowPrefixKey struct{}
 
-// PromptSteerWithSubmissionID is the durable-identity variant of PromptSteer.
-func (c *Client) PromptSteerWithSubmissionID(
-	ctx context.Context,
-	text string,
-	attachments []v1.MessageAttachment,
-	promptGeneration uint64,
-	submissionID string,
-) error {
-	return c.prompt(ctx, text, attachments, promptGeneration, true, submissionID)
+// WithWorkflowPrefix identifies the backend-generated part of the outbound
+// prompt. Older executors still receive the complete text.
+func WithWorkflowPrefix(ctx context.Context, prefix string) context.Context {
+	return context.WithValue(ctx, workflowPrefixKey{}, prefix)
 }
 
 func (c *Client) promptOnce(
@@ -720,19 +758,19 @@ func (c *Client) promptOnce(
 	text string,
 	attachments []v1.MessageAttachment,
 	promptGeneration uint64,
-	steer bool,
 	submissionID string,
 ) error {
 	c.setLastDeliverySubmissionID("")
+	prefix, _ := ctx.Value(workflowPrefixKey{}).(string)
 	payload := struct {
+		WorkflowPrefix       string                 `json:"workflow_prefix,omitempty"`
 		Text                 string                 `json:"text"`
 		Attachments          []v1.MessageAttachment `json:"attachments,omitempty"`
 		PromptGeneration     uint64                 `json:"prompt_generation,omitempty"`
 		DeliverySubmissionID string                 `json:"delivery_submission_id,omitempty"`
-		Steer                bool                   `json:"steer,omitempty"`
 	}{
 		Text: text, Attachments: attachments, PromptGeneration: promptGeneration,
-		DeliverySubmissionID: submissionID, Steer: steer,
+		DeliverySubmissionID: submissionID, WorkflowPrefix: prefix,
 	}
 
 	resp, err := c.sendStreamRequest(ctx, "agent.prompt", payload)
@@ -812,7 +850,19 @@ func (c *Client) StreamUpdatesFromWithOwner(
 	after uint64,
 	onConnected func(ownerID uint64),
 ) error {
-	attempt, streamCtx, err := c.beginUpdatesStreamDial(ctx)
+	return c.StreamUpdatesFromWithDialContext(ctx, ctx, handler, mcpHandler, onDisconnect, after, onConnected)
+}
+
+// StreamUpdatesFromWithDialContext bounds the pending dial independently of the installed reader.
+func (c *Client) StreamUpdatesFromWithDialContext(
+	ctx, dialParent context.Context,
+	handler func(AgentEvent),
+	mcpHandler MCPHandler,
+	onDisconnect func(err error),
+	after uint64,
+	onConnected func(ownerID uint64),
+) error {
+	attempt, streamCtx, err := c.beginUpdatesStreamDialWithParent(ctx, dialParent)
 	if err != nil {
 		return err
 	}
@@ -827,6 +877,9 @@ func (c *Client) StreamUpdatesFromWithOwner(
 		return c.registerUpdatesStreamDialConn(attempt, conn)
 	})
 	if err != nil {
+		if ctxErr := updatesStreamDialContextError(attempt); ctxErr != nil {
+			err = ctxErr
+		}
 		c.retireUpdatesStreamDial(attempt)
 		return fmt.Errorf("failed to connect to updates stream: %w", err)
 	}
@@ -875,6 +928,14 @@ func (c *Client) HasAgentStream() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.agentStreamConn != nil
+}
+
+// HasPendingUpdatesStreamDial reports whether an updates-stream dial is in
+// progress, including one waiting for the WebSocket upgrade response.
+func (c *Client) HasPendingUpdatesStreamDial() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.updatesDial != nil
 }
 
 // readUpdatesStream is the read loop for the agent updates WebSocket stream.
@@ -982,8 +1043,10 @@ func (c *Client) readUpdatesStream(
 			if c.consumeUpdateStreamMetadata(stage, wsMsg) {
 				continue
 			}
-			// Check if this is a response/error to a pending request
-			if (wsMsg.Type == ws.MessageTypeResponse || wsMsg.Type == ws.MessageTypeError) && c.resolvePendingRequest(&wsMsg) {
+			// Reply frames never become agent events, including late replies
+			// for requests that already ended. Agent error events have no
+			// request ID and still fall through to event decoding.
+			if c.handleStreamReplyFrame(&wsMsg) {
 				continue
 			}
 
@@ -1326,6 +1389,23 @@ func (c *Client) CancelWithEvidence(ctx context.Context) (CancelEvidence, error)
 		return evidence, fmt.Errorf("cancel failed: %s", result.Error)
 	}
 	return evidence, nil
+}
+
+// BlockBackgroundRequests refuses later permission requests and questions from
+// the background subagents running now, until the next prompt.
+func (c *Client) BlockBackgroundRequests(ctx context.Context) error {
+	resp, err := c.sendStreamRequest(ctx, "agent.background.block_requests", nil)
+	if err != nil {
+		return fmt.Errorf("block background requests failed: %w", err)
+	}
+	if resp.Type == ws.MessageTypeError {
+		var payload ws.ErrorPayload
+		if err := resp.ParsePayload(&payload); err != nil {
+			return errors.New("block background requests failed: unable to parse error")
+		}
+		return fmt.Errorf("block background requests failed: %s", payload.Message)
+	}
+	return nil
 }
 
 // GetAgentStderr returns recent stderr lines from the agent process via the agent WebSocket stream.

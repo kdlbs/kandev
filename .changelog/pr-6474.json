@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "You can now delete a session while its agent is running or resuming. Kandev stops the agent gracefully first, so deleting no longer fails with a 'session changed' error."}

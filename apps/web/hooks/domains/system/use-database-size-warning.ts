@@ -15,8 +15,16 @@ function hashIdentity(identity: string): string {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
+export function userDatabaseStorageKey(
+  prefix: string,
+  userScope: string,
+  databaseIdentity: string,
+): string {
+  return `${prefix}:${encodeURIComponent(userScope)}:${hashIdentity(databaseIdentity)}`;
+}
+
 export function sizeWarningStorageKey(userScope: string, databaseIdentity: string): string {
-  return `${SIZE_WARNING_STORAGE_PREFIX}:${encodeURIComponent(userScope)}:${hashIdentity(databaseIdentity)}`;
+  return userDatabaseStorageKey(SIZE_WARNING_STORAGE_PREFIX, userScope, databaseIdentity);
 }
 
 function readThreshold(key: string): number | null {
