@@ -34,6 +34,8 @@ type CardStore struct {
 	epoch string
 	// hooks injects save-step failures in tests; production stores keep it nil.
 	hooks *cardStoreHooks
+	// refreshReadErrors prevents repeated logs when one owner's refresh file is unreadable.
+	refreshReadErrors map[string]struct{}
 }
 
 type cardDrafts interface {

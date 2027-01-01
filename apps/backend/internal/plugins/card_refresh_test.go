@@ -1,0 +1,270 @@
+package plugins
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+type cardRefreshTestFile struct {
+	Version         int                                `json:"version"`
+	Owner           draftOwner                         `json:"owner"`
+	DefaultTimezone string                             `json:"defaultTimezone"`
+	Cards           map[string]cardRefreshTestSchedule `json:"cards"`
+}
+
+type cardRefreshTestSchedule struct {
+	EveryMinutes int       `json:"everyMinutes"`
+	DailyAt      string    `json:"dailyAt"`
+	Timezone     string    `json:"timezone"`
+	Instruction  string    `json:"instruction"`
+	TaskID       string    `json:"taskId"`
+	SessionID    string    `json:"sessionId"`
+	NextAt       time.Time `json:"nextAt"`
+}
+
+func cardRefreshFixture(t *testing.T, module []byte) (*CardStore, *fakeCardDrafts, Author, string, *time.Time) {
+	t.Helper()
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("refresh-user", "refresh-workspace", false)
+	now := time.Date(2027, time.January, 1, 10, 0, 0, 0, time.UTC)
+	store.now = func() time.Time { return now }
+	_, candidate, _ := publishCard(t, store, drafts, author, "refresh-card", "Summary", module, 0)
+	return store, drafts, author, candidate.ID, &now
+}
+
+func refreshInterval(minutes int) *int { return &minutes }
+
+func callCardRefresh(store *CardStore, author Author, request CardRefreshRequest) (CardState, error) {
+	return store.SetRefresh(author, request)
+}
+
+func rememberCardRefreshTimezone(store *CardStore, author Author, timezone string) error {
+	return store.SetDefaultTimezone(author, timezone)
+}
+
+func readCardRefreshFile(t *testing.T, store *CardStore, author Author) cardRefreshTestFile {
+	t.Helper()
+	path := filepath.Join(store.cardDir(cardOwnerOf(author)), "refresh.json")
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var file cardRefreshTestFile
+	require.NoError(t, json.Unmarshal(data, &file))
+	return file
+}
+
+func TestCardRefreshSetPersistsTheResolvedTimezoneAndNextTime(t *testing.T) {
+	store, _, author, id, now := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+	require.NoError(t, rememberCardRefreshTimezone(store, author, "Europe/Lisbon"))
+	_, err := callCardRefresh(store, author, CardRefreshRequest{
+		ID: id, DailyAt: "08:00", Timezone: "America/New_York", Instruction: "Update the summary",
+	})
+	require.NoError(t, err)
+
+	file := readCardRefreshFile(t, store, author)
+	require.Equal(t, 1, file.Version)
+	require.Equal(t, cardOwnerOf(author), file.Owner)
+	require.Equal(t, "Europe/Lisbon", file.DefaultTimezone)
+	schedule := file.Cards[id]
+	require.Equal(t, "America/New_York", schedule.Timezone, "explicit timezone wins over the saved default")
+	require.Equal(t, "Update the summary", schedule.Instruction)
+	require.Equal(t, author.TaskID, schedule.TaskID)
+	require.Equal(t, author.SessionID, schedule.SessionID)
+	require.True(t, time.Date(2027, time.January, 1, 13, 0, 0, 0, time.UTC).Equal(schedule.NextAt))
+	require.Equal(t, time.Date(2027, time.January, 1, 10, 0, 0, 0, time.UTC), *now)
+}
+
+func TestCardRefreshTimezoneDefaultAndWriteOnlyWhenChanged(t *testing.T) {
+	store, _, author, id, _ := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+	writes := 0
+	store.hooks = &cardStoreHooks{after: func(step cardSaveStep) error {
+		if string(step) == "refresh" {
+			writes++
+		}
+		return nil
+	}}
+	require.NoError(t, rememberCardRefreshTimezone(store, author, "Europe/Lisbon"))
+	require.NoError(t, rememberCardRefreshTimezone(store, author, "Europe/Lisbon"))
+	require.Equal(t, 1, writes, "the same timezone does not rewrite refresh.json")
+
+	_, err := callCardRefresh(store, author, CardRefreshRequest{
+		ID: id, DailyAt: "08:00", Instruction: "Update it",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "Europe/Lisbon", readCardRefreshFile(t, store, author).Cards[id].Timezone)
+	require.NoError(t, rememberCardRefreshTimezone(store, author, "Europe/Paris"))
+	require.Equal(t, 3, writes)
+	require.Equal(t, "Europe/Paris", readCardRefreshFile(t, store, author).DefaultTimezone)
+}
+
+func TestCardRefreshDailyUsesServerTimezoneWhenNoUserDefaultExists(t *testing.T) {
+	store, _, author, id, _ := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+	_, err := callCardRefresh(store, author, CardRefreshRequest{
+		ID: id, DailyAt: "08:00", Instruction: "Update it",
+	})
+	require.NoError(t, err)
+	require.Equal(t, serverTimezoneName(), readCardRefreshFile(t, store, author).Cards[id].Timezone)
+}
+
+func TestCardRefreshFileReloadKeepsTheDefaultTimezone(t *testing.T) {
+	store, _, author, id, now := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+	require.NoError(t, rememberCardRefreshTimezone(store, author, "Europe/Lisbon"))
+	reopened := NewCardStore(filepath.Dir(store.dir), store.drafts, store.solo, nil)
+	reopened.now = func() time.Time { return *now }
+	_, err := callCardRefresh(reopened, author, CardRefreshRequest{
+		ID: id, DailyAt: "08:00", Instruction: "Update it",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "Europe/Lisbon", readCardRefreshFile(t, reopened, author).Cards[id].Timezone)
+}
+
+func TestCardRefreshIntervalBoundsAndCardScheduleLimit(t *testing.T) {
+	store, drafts, author, firstID, _ := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+	second := drafts.add(author, "refresh-card-2", 1, "Second", []byte("const note = useSaved('summary');"))
+	third := drafts.add(author, "refresh-card-3", 1, "Third", []byte("const note = useSaved('summary');"))
+	fourth := drafts.add(author, "refresh-card-4", 1, "Fourth", []byte("const note = useSaved('summary');"))
+	for _, candidate := range []DraftCandidate{second, third, fourth} {
+		state := applyCard(t, store, author, "apply-refresh-"+candidate.ID, candidate.ID, candidate.Revision, candidate.Digest, 0)
+		claim, _ := claimAndEnter(t, store, author, "sess-1", state.Pending.Operation)
+		_, err := store.Confirm(t.Context(), author, "sess-1", claim.Operation, claim.Handle)
+		require.NoError(t, err)
+	}
+
+	_, err := callCardRefresh(store, author, CardRefreshRequest{
+		ID: firstID, EveryMinutes: refreshInterval(29), Instruction: "Update it",
+	})
+	require.ErrorIs(t, err, ErrDraftValidation)
+	require.Contains(t, err.Error(), "30 minutes")
+
+	_, err = callCardRefresh(store, author, CardRefreshRequest{
+		ID: firstID, EveryMinutes: refreshInterval(30), Instruction: "Update it",
+	})
+	require.NoError(t, err)
+	require.True(t, time.Date(2027, time.January, 1, 10, 30, 0, 0, time.UTC).Equal(readCardRefreshFile(t, store, author).Cards[firstID].NextAt))
+	_, err = callCardRefresh(store, author, CardRefreshRequest{
+		ID: second.ID, EveryMinutes: refreshInterval(1440), Instruction: "Update it",
+	})
+	require.NoError(t, err)
+	_, err = callCardRefresh(store, author, CardRefreshRequest{
+		ID: third.ID, EveryMinutes: refreshInterval(1441), Instruction: "Update it",
+	})
+	require.ErrorIs(t, err, ErrDraftValidation)
+	_, err = callCardRefresh(store, author, CardRefreshRequest{
+		ID: third.ID, EveryMinutes: refreshInterval(60), Instruction: "Update it",
+	})
+	require.NoError(t, err)
+	_, err = callCardRefresh(store, author, CardRefreshRequest{
+		ID: fourth.ID, EveryMinutes: refreshInterval(60), Instruction: "Update it",
+	})
+	require.ErrorIs(t, err, ErrDraftValidation)
+	require.Contains(t, err.Error(), "3 scheduled cards")
+
+	_, err = callCardRefresh(store, author, CardRefreshRequest{
+		ID: firstID, EveryMinutes: refreshInterval(60), Instruction: "Replace it",
+	})
+	require.NoError(t, err, "replacing an existing schedule does not use a fourth slot")
+	_, err = callCardRefresh(store, author, CardRefreshRequest{ID: firstID, Off: true})
+	require.NoError(t, err)
+	require.NotContains(t, readCardRefreshFile(t, store, author).Cards, firstID)
+}
+
+func TestCardRefreshRejectsInvalidAndStaticScheduleRequests(t *testing.T) {
+	store, _, author, id, _ := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+	_, err := callCardRefresh(store, author, CardRefreshRequest{
+		ID: id, DailyAt: "8:00", Instruction: "Update it",
+	})
+	require.ErrorIs(t, err, ErrDraftValidation)
+	_, err = callCardRefresh(store, author, CardRefreshRequest{
+		ID: id, EveryMinutes: refreshInterval(60), DailyAt: "08:00", Instruction: "Update it",
+	})
+	require.ErrorIs(t, err, ErrDraftValidation)
+	_, err = callCardRefresh(store, author, CardRefreshRequest{
+		ID: id, EveryMinutes: refreshInterval(60), Timezone: "Europe/Lisbon", Instruction: "Update it",
+	})
+	require.ErrorIs(t, err, ErrDraftValidation)
+	_, err = callCardRefresh(store, author, CardRefreshRequest{
+		ID: id, DailyAt: "08:00", Timezone: "Mars/Olympus", Instruction: "Update it",
+	})
+	require.ErrorIs(t, err, ErrDraftValidation)
+	_, err = callCardRefresh(store, author, CardRefreshRequest{
+		ID: id, DailyAt: "08:00", Timezone: "Local", Instruction: "Update it",
+	})
+	require.ErrorIs(t, err, ErrDraftValidation, "Local is not an IANA timezone argument")
+	_, err = callCardRefresh(store, author, CardRefreshRequest{
+		ID: id, DailyAt: "08:00", Instruction: "   ",
+	})
+	require.ErrorIs(t, err, ErrDraftValidation)
+	_, err = callCardRefresh(store, author, CardRefreshRequest{ID: id, Instruction: "Update it"})
+	require.ErrorIs(t, err, ErrDraftValidation, "a schedule mode is required")
+	_, err = callCardRefresh(store, author, CardRefreshRequest{
+		ID: id, EveryMinutes: refreshInterval(60), Instruction: strings.Repeat("x", 501),
+	})
+	require.ErrorIs(t, err, ErrDraftValidation)
+	require.ErrorIs(t, rememberCardRefreshTimezone(store, author, "Mars/Olympus"), ErrDraftValidation)
+
+	staticStore, _, staticAuthor, staticID, _ := cardRefreshFixture(t, []byte("const title = 'useSaved';"))
+	_, err = callCardRefresh(staticStore, staticAuthor, CardRefreshRequest{
+		ID: staticID, EveryMinutes: refreshInterval(60), Instruction: "Update it",
+	})
+	require.ErrorIs(t, err, ErrDraftValidation)
+	require.Contains(t, err.Error(), "task lists are already live")
+}
+
+func TestCardRefreshDailyTimeFollowsDST(t *testing.T) {
+	store, _, author, id, now := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+	*now = time.Date(2027, time.March, 13, 12, 0, 0, 0, time.UTC)
+	_, err := callCardRefresh(store, author, CardRefreshRequest{
+		ID: id, DailyAt: "08:00", Timezone: "America/New_York", Instruction: "Update it",
+	})
+	require.NoError(t, err)
+	first := readCardRefreshFile(t, store, author).Cards[id].NextAt
+	require.True(t, time.Date(2027, time.March, 13, 13, 0, 0, 0, time.UTC).Equal(first))
+
+	*now = first
+	_, err = callCardRefresh(store, author, CardRefreshRequest{
+		ID: id, DailyAt: "08:00", Timezone: "America/New_York", Instruction: "Update it",
+	})
+	require.NoError(t, err)
+	second := readCardRefreshFile(t, store, author).Cards[id].NextAt
+	require.True(t, time.Date(2027, time.March, 14, 12, 0, 0, 0, time.UTC).Equal(second))
+	require.Equal(t, 23*time.Hour, second.Sub(first))
+}
+
+func TestCardRefreshCorruptFileCannotBeOverwritten(t *testing.T) {
+	store, _, author, id, _ := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+	path := filepath.Join(store.cardDir(cardOwnerOf(author)), "refresh.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"version":99}`), 0o600))
+	_, err := callCardRefresh(store, author, CardRefreshRequest{
+		ID: id, EveryMinutes: refreshInterval(30), Instruction: "Update it",
+	})
+	require.ErrorIs(t, err, errCardStorage)
+	data, readErr := os.ReadFile(path)
+	require.NoError(t, readErr)
+	require.JSONEq(t, `{"version":99}`, string(data))
+	state, stateErr := store.State(author)
+	require.NoError(t, stateErr, "a corrupt refresh file does not prevent cards from loading")
+	require.Len(t, state.Cards, 1)
+}
+
+func TestCardRefreshAtomicWriteFailureDoesNotPublishSchedule(t *testing.T) {
+	store, _, author, id, _ := cardRefreshFixture(t, []byte("const note = useSaved('summary');"))
+	store.hooks = &cardStoreHooks{after: func(step cardSaveStep) error {
+		if step == cardSaveRefresh {
+			return errors.New("test write failure")
+		}
+		return nil
+	}}
+	_, err := callCardRefresh(store, author, CardRefreshRequest{
+		ID: id, EveryMinutes: refreshInterval(30), Instruction: "Update it",
+	})
+	require.ErrorIs(t, err, errCardStorage)
+	_, statErr := os.Stat(filepath.Join(store.cardDir(cardOwnerOf(author)), "refresh.json"))
+	require.ErrorIs(t, statErr, os.ErrNotExist)
+}

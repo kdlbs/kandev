@@ -61,6 +61,7 @@ const (
 	cardSaveJournalTemp   cardSaveStep = "journal-temp"
 	cardSaveJournalRename cardSaveStep = "journal-rename"
 	cardSaveJournalDir    cardSaveStep = "journal-dir"
+	cardSaveRefresh       cardSaveStep = "refresh"
 	cardSavePrune         cardSaveStep = "prune"
 )
 
