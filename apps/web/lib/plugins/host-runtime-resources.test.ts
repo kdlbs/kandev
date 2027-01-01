@@ -136,11 +136,16 @@ describe("generationFencedHost card capabilities", () => {
     let current = true;
     const save = vi.fn();
     const run = vi.fn(async () => true);
+    let tickCallback: (() => void) | undefined;
     const cardV1: CardV1Api = {
       useSaved: (_key, initial) => [initial, save, { loading: false, saving: false, error: "" }],
       useWorkflows: () => ({ loading: false, error: "", workflows: [] }),
       useCreateTask: () => ({ run, pending: false, error: "", done: false }),
       useMoveTask: () => ({ run, pending: false, error: "", done: false }),
+      useInterval: (callback, delayMs) => {
+        tickCallback = delayMs === null ? undefined : callback;
+      },
+      useNow: () => 1_700_000_000_000,
     };
     const host = makeHost(vi.fn() as PluginHostApi["setIntegrationEnabled"]);
     host.cardV1 = cardV1;
@@ -153,12 +158,19 @@ describe("generationFencedHost card capabilities", () => {
     expect(fenced.cardV1).toBeDefined();
     const saved = renderHook(() => fenced.cardV1!.useSaved("notes.text", ""));
     const taskAction = renderHook(() => fenced.cardV1!.useCreateTask());
+    const tick = vi.fn();
+    const interval = renderHook(() => fenced.cardV1!.useInterval(tick, 1_000));
+    const now = renderHook(() => fenced.cardV1!.useNow(1_000));
+    expect(now.result.current).toBe(1_700_000_000_000);
 
     act(() => saved.result.current[1]("draft"));
+    act(() => tickCallback?.());
     await act(async () => {
       await taskAction.result.current.run({ title: "Create task" });
     });
     current = false;
+    interval.rerender();
+    act(() => tickCallback?.());
     act(() => saved.result.current[1]("stale draft"));
     await act(async () => {
       expect(await taskAction.result.current.run({ title: "Stale task" })).toBe(false);
@@ -166,6 +178,7 @@ describe("generationFencedHost card capabilities", () => {
 
     expect(save).toHaveBeenCalledExactlyOnceWith("draft");
     expect(run).toHaveBeenCalledExactlyOnceWith({ title: "Create task" });
+    expect(tick).toHaveBeenCalledTimes(1);
   });
 });
 

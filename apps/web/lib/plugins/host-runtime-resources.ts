@@ -189,6 +189,17 @@ function generationFencedCardV1(cardV1: CardV1Api, isCurrent: () => boolean): Ca
       );
       return [value, setIfCurrent, state];
     },
+    useInterval(callback, delayMs) {
+      cardV1.useInterval(
+        () => {
+          if (isCurrent()) callback();
+        },
+        isCurrent() ? delayMs : null,
+      );
+    },
+    useNow(intervalMs) {
+      return cardV1.useNow(intervalMs);
+    },
     useWorkflows() {
       return cardV1.useWorkflows();
     },

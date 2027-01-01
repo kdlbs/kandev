@@ -479,7 +479,7 @@ func TestRecipeCheckRejectsReservedViewNames(t *testing.T) {
 		"CardHeader", "CardTitle", "CardContent", "Badge", "Action", "Button", "Row", "myAgent", "a",
 		"TasksFrame", "TaskList", "TaskRow", "Columns", "Column", "tasksResource", "openTask",
 		"Stack", "Form", "Input", "Textarea", "Checkbox", "Select", "Progress", "EmptyState", "ListItem", "Chart",
-		"useState", "useSaved", "useWorkflows", "useCreateTask", "useMoveTask", "SaveState", "TaskAction",
+		"useState", "useSaved", "useInterval", "useNow", "useWorkflows", "useCreateTask", "useMoveTask", "SaveState", "TaskAction",
 	}
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
@@ -923,6 +923,75 @@ func realRecipeCases(t *testing.T) []realRecipeCase {
   return <Card><Button onClick={add}>{visible.length} {saved.error}</Button></Card>;
 }
 `
+	focusTimerCard := `export default function FocusTimer() {
+  const [running, setRunning] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(1500);
+  const [sessions, setSessions, saved] = useSaved<number>("focus.sessions", 0);
+  const now = useNow(1000);
+  useInterval(() => {
+    setSecondsLeft((previous) => {
+      if (previous <= 1) {
+        setRunning(false);
+        setSessions((count) => count + 1);
+        return 1500;
+      }
+      return previous - 1;
+    });
+  }, running ? 1000 : null);
+  const mins = Math.floor(secondsLeft / 60);
+  const secs = String(secondsLeft % 60).padStart(2, "0");
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Focus timer</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Stack>
+          <p>{mins}:{secs}</p>
+          <p>Completed: {sessions}</p>
+          <p>Now: {now}</p>
+          {saved.error ? <p role="alert">{saved.error}</p> : null}
+          <Row>
+            <Button onClick={() => setRunning((on) => !on)}>{running ? "Pause" : "Start"}</Button>
+            <Button variant="outline" onClick={() => { setRunning(false); setSecondsLeft(1500); }}>Reset</Button>
+          </Row>
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}
+`
+	dateFormCard := `export default function LaunchDate() {
+  const [date, setDate] = useSaved<string>("launch.date", "2027-03-15");
+  const [savedDate, setSavedDate] = useState(date);
+  return (
+    <Card>
+      <CardContent>
+        <Form onSubmit={() => setSavedDate(date)}>
+          <Input label="Launch date" type="date" value={date} onValueChange={setDate} />
+          <Button type="submit">Save</Button>
+        </Form>
+        <p>{savedDate}</p>
+      </CardContent>
+    </Card>
+  );
+}
+`
+	rawSetInterval := `export default function BadTimer() {
+  setInterval(() => {}, 1000);
+  return <Card>Bad</Card>;
+}
+`
+	rawSetTimeout := `export default function BadDelay() {
+  setTimeout(() => {}, 1000);
+  return <Card>Bad</Card>;
+}
+`
+	rawWindowTimer := `export default function BadWindow() {
+  window.setInterval(() => {}, 1000);
+  return <Card>Bad</Card>;
+}
+`
 	return []realRecipeCase{
 		{"valid", "status", starter, true, "", "", false},
 		{"wrong prop", "status", replaceSourceOnce(t, starter, `<Badge variant="secondary">`, `<Badge variant="loud">`), false, "type", "TS", false},
@@ -946,6 +1015,11 @@ func realRecipeCases(t *testing.T) []realRecipeCase {
 		{"p forbidden dangerouslySetInnerHTML", "status", `export default function Bad() { return <p dangerouslySetInnerHTML={{ __html: "" }} />; }`, false, "type", "TS", false},
 		{"untyped empty useSaved list", "status", untypedEmptySavedList, false, "type", "TS2339", true},
 		{"typed empty useSaved list", "status", typedEmptySavedList, true, "", "", false},
+		{"focus timer card", "status", focusTimerCard, true, "", "", false},
+		{"date input form", "status", dateFormCard, true, "", "", false},
+		{"raw setInterval rejected", "status", rawSetInterval, false, "type", "TS", true},
+		{"raw setTimeout rejected", "status", rawSetTimeout, false, "type", "TS", true},
+		{"raw window timer rejected", "status", rawWindowTimer, false, "type", "TS", true},
 		{"nbsp regex attack", "status", "export default function Evil() {\n  const a = \u00A0/'/; const b = \"'\\\"\";\n  return <Card>{String(a)}{b}</Card>;\n}\n", false, "", "", false},
 	}
 }

@@ -17,13 +17,15 @@ import {
 afterEach(cleanup);
 
 describe("recipe controls", () => {
-  it("keeps labelled text and number inputs controlled", () => {
+  it("keeps labelled text, number, and date inputs controlled", () => {
     const onTextChange = vi.fn();
     const onNumberChange = vi.fn();
+    const onDateChange = vi.fn();
     render(
       <>
         <Input label="Title" value="Draft" onValueChange={onTextChange} />
         <Input label="Count" type="number" value="2" onValueChange={onNumberChange} />
+        <Input label="Due date" type="date" value="2027-03-15" onValueChange={onDateChange} />
       </>,
     );
 
@@ -31,9 +33,13 @@ describe("recipe controls", () => {
       target: { value: "Updated" },
     });
     fireEvent.change(screen.getByLabelText("Count"), { target: { value: "3" } });
+    const dateInput = screen.getByLabelText("Due date") as HTMLInputElement;
+    expect(dateInput.type).toBe("date");
+    fireEvent.change(dateInput, { target: { value: "2027-04-01" } });
 
     expect(onTextChange).toHaveBeenCalledWith("Updated");
     expect(onNumberChange).toHaveBeenCalledWith("3");
+    expect(onDateChange).toHaveBeenCalledWith("2027-04-01");
   });
 
   it("keeps labelled multi-line input controlled", () => {
