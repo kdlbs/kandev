@@ -1,4 +1,5 @@
 import type { FileDiffData, DiffComment, AnnotationSide, CommentAnnotation } from "./types";
+import { patchLines } from "./patch-lines";
 
 /**
  * Format line range for display (e.g., "L10" or "L10-15")
@@ -156,10 +157,6 @@ export function commentsToAnnotations(comments: DiffComment[]): CommentAnnotatio
   }));
 }
 
-function isDiffHeader(line: string): boolean {
-  return line.startsWith("diff --git") || line.startsWith("---") || line.startsWith("+++");
-}
-
 function isInRange(lineNum: number, startLine: number, endLine: number): boolean {
   return lineNum >= startLine && lineNum <= endLine;
 }
@@ -219,13 +216,11 @@ export function extractCodeFromDiff(
   endLine: number,
   side: AnnotationSide,
 ): string {
-  const lines = diff.split("\n");
   const resultLines: string[] = [];
   const counters: DiffLineCounters = { currentOldLine: 0, currentNewLine: 0 };
 
-  for (const line of lines) {
+  for (const line of patchLines(diff)) {
     if (processHunkHeader(line, counters)) continue;
-    if (isDiffHeader(line)) continue;
     processDiffLine({ line, counters, startLine, endLine, side, resultLines });
   }
 

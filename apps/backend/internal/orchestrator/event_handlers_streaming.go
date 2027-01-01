@@ -5145,7 +5145,7 @@ func (s *Service) publishAgentPlanForTurn(ctx context.Context, payload *lifecycl
 }
 
 // usageEventIDFor derives the office cost subscriber's idempotency key from
-// immutable upstream identity — session, execution, and prompt generation —
+// immutable upstream identity — session, execution, turn, and prompt generation —
 // instead of minting a fresh random value on every call. A minted-per-call
 // key can only dedup literal redelivery of the identical *bus.Event object,
 // which neither event bus provides (see internal/events/bus/{memory,nats}.go
@@ -5154,6 +5154,11 @@ func (s *Service) publishAgentPlanForTurn(ctx context.Context, payload *lifecycl
 // the SAME underlying completion frame reaching publishPromptUsage twice —
 // e.g. a reconnecting WS client replaying a buffered stream event.
 //
+// A prompt generation is unique only within one backend process, while an
+// execution can outlive that process. turnID must be the turn captured on the
+// frame itself, never a turn resolved later, so a republished frame keeps its
+// id. Frames without a captured turn keep the id derived without one.
+//
 // promptGeneration==0 means this completion carries no generation tracking
 // at all (see claimPromptCompletion's early return in the lifecycle
 // package); deriving a key from (session, execution, 0) there would collide
@@ -5161,11 +5166,14 @@ func (s *Service) publishAgentPlanForTurn(ctx context.Context, payload *lifecycl
 // silently under-count cost, which is worse than the duplicate-row bug this
 // fixes. Fall back to a random id in that narrow case — unchanged from
 // prior behavior there.
-func usageEventIDFor(sessionID, executionID string, promptGeneration uint64) string {
+func usageEventIDFor(sessionID, executionID, turnID string, promptGeneration uint64) string {
 	if sessionID == "" || executionID == "" || promptGeneration == 0 {
 		return uuid.New().String()
 	}
 	name := fmt.Sprintf("%s\x00%s\x00%d", sessionID, executionID, promptGeneration)
+	if turnID != "" {
+		name += "\x00" + turnID
+	}
 	return uuid.NewSHA1(usageEventIDNamespace, []byte(name)).String()
 }
 
@@ -5231,7 +5239,7 @@ func (s *Service) publishPromptUsage(
 		TurnID:         turnID,
 		UsageBindingID: s.usageBindingIDForTurn(ctx, sessionID, turnID),
 		UsageEventID: usageEventIDFor(
-			sessionID, payload.ExecutionID, payload.Data.PromptGeneration,
+			sessionID, payload.ExecutionID, payload.Data.TurnID, payload.Data.PromptGeneration,
 		),
 	}
 	var publishErr error
@@ -5260,7 +5268,7 @@ func (s *Service) recordPromptUsageAdmissionLoss(ctx context.Context, payload *l
 	if s == nil || payload == nil || usage == nil {
 		return
 	}
-	eventID := usageEventIDFor(payload.SessionID, payload.ExecutionID, payload.Data.PromptGeneration)
+	eventID := usageEventIDFor(payload.SessionID, payload.ExecutionID, payload.Data.TurnID, payload.Data.PromptGeneration)
 	event := &models.TaskUsageEvent{
 		UsageEventID: eventID, TaskID: payload.TaskID, SessionID: payload.SessionID, TurnID: turnID,
 		Transport: usage.UsageTransport, Lifecycle: usage.UsageLifecycle,

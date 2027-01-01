@@ -101,6 +101,7 @@ jobs:
           python3 .github/scripts/full-ci-gate_test.py
           node --test .github/scripts/full-ci-admission.test.cjs
           python3 .github/scripts/ci-impact_test.py
+          python3 .github/scripts/ci-mobile-selection_test.py
           python3 .github/scripts/ci-dependencies_test.py
           node --test .github/scripts/ci-web-dependencies.test.mjs
           python3 .github/scripts/ci-reuse_test.py

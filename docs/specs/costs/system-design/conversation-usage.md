@@ -93,6 +93,10 @@ This makes reconnect replay idempotent without suppressing a distinct later resp
 Validate the native thread binding before the orchestrator publishes the accounting event.
 Never trust a provider string as a Kandev task or session ID.
 
+Prompt usage without native identity derives its observation identity from session, execution, prompt generation and the turn captured on the frame.
+The generation restarts with the backend while an execution can survive it, so the generation alone does not identify a turn.
+A frame without a captured turn keeps the identity without one, so a replay stays idempotent; such an identity can repeat after a restart.
+
 Root native turns bind to the actual Kandev turn at dispatch.
 Children inherit the original root-turn association at spawn and keep their own native turn IDs.
 Unbound events remain pending in a bounded buffer. On expiry, record a diagnostic gap instead of guessing attribution.

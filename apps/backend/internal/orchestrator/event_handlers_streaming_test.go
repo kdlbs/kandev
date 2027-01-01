@@ -1982,27 +1982,29 @@ func findAllPromptUsageEvents(t *testing.T, eb *recordingEventBus, sessionID str
 }
 
 // TestUsageEventIDFor is the unit-level regression test for F2: the id must
-// be a deterministic function of (session, execution, prompt generation),
+// be a deterministic function of (session, execution, turn, prompt generation),
 // not a value minted fresh per call.
 func TestUsageEventIDFor(t *testing.T) {
-	a := usageEventIDFor("s1", "exec-1", 3)
-	b := usageEventIDFor("s1", "exec-1", 3)
-	require.Equal(t, a, b, "same (session, execution, prompt generation) must derive the same id")
+	a := usageEventIDFor("s1", "exec-1", "turn-1", 3)
+	b := usageEventIDFor("s1", "exec-1", "turn-1", 3)
+	require.Equal(t, a, b, "same (session, execution, turn, prompt generation) must derive the same id")
 	require.NotEmpty(t, a)
 
-	require.NotEqual(t, a, usageEventIDFor("s1", "exec-1", 4),
+	require.NotEqual(t, a, usageEventIDFor("s1", "exec-1", "turn-1", 4),
 		"a different prompt generation must derive a different id")
-	require.NotEqual(t, a, usageEventIDFor("s1", "exec-2", 3),
+	require.NotEqual(t, a, usageEventIDFor("s1", "exec-2", "turn-1", 3),
 		"a different execution must derive a different id")
-	require.NotEqual(t, a, usageEventIDFor("s2", "exec-1", 3),
+	require.NotEqual(t, a, usageEventIDFor("s2", "exec-1", "turn-1", 3),
 		"a different session must derive a different id")
+	require.NotEqual(t, a, usageEventIDFor("s1", "exec-1", "turn-2", 3),
+		"a different turn must derive a different id")
 
 	// promptGeneration==0 means the completion carries no generation
 	// tracking at all (see claimPromptCompletion's early return in the
 	// lifecycle package). Deriving a fixed key there would collide across
 	// genuinely distinct turns on a generation-less transport and silently
 	// under-count cost, so it must keep falling back to a random id.
-	require.NotEqual(t, usageEventIDFor("s1", "exec-1", 0), usageEventIDFor("s1", "exec-1", 0),
+	require.NotEqual(t, usageEventIDFor("s1", "exec-1", "turn-1", 0), usageEventIDFor("s1", "exec-1", "turn-1", 0),
 		"promptGeneration==0 must not derive a stable id")
 }
 
@@ -2133,6 +2135,43 @@ func TestPublishPromptUsage_RepublishedCompletionReusesUsageEventID(t *testing.T
 		"prompt usage must resolve the immutable binding persisted with its turn")
 	require.Equal(t, published[0].UsageBindingID, published[1].UsageBindingID,
 		"republished prompt usage must preserve its turn binding")
+}
+
+// @covers AC-COSTS-CONVERSATION-USAGE-004.3
+func TestPublishPromptUsage_RestartedPromptGenerationIsRecorded(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "t1", "s1", "")
+
+	// The execution survives a backend restart, its prompt generation starts again.
+	for _, tokensIn := range []int64{10, 20} {
+		svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+		svc.turnService = &repoTurnService{repo: repo}
+		eb := &recordingEventBus{}
+		svc.eventBus = eb
+		turn, err := svc.turnService.StartTurn(ctx, "s1")
+		require.NoError(t, err)
+		svc.handleAgentStreamEvent(ctx, &lifecycle.AgentStreamEventPayload{
+			TaskID: "t1", SessionID: "s1", ExecutionID: "exec-1",
+			Data: &lifecycle.AgentStreamEventData{
+				Type: streams.EventTypePromptUsage, TurnID: turn.ID, PromptGeneration: 1,
+				Usage: &streams.PromptUsage{InputTokens: tokensIn},
+			},
+		})
+		svc.completeTurnForSession(ctx, "s1")
+
+		published := findAllPromptUsageEvents(t, eb, "s1")
+		require.Len(t, published, 1)
+		for _, wantStatus := range []string{models.UsageAcceptanceAccepted, models.UsageAcceptanceDuplicate} {
+			result, err := repo.AcceptTaskUsageEvent(ctx, &models.TaskUsageEvent{
+				UsageEventID: published[0].UsageEventID, TaskID: "t1", SessionID: "s1", TurnID: turn.ID,
+				TokensIn: tokensIn, TokensTotal: tokensIn, CostSource: "unpriced",
+				ContractVersion: 1, OccurredAt: time.Now().UTC(),
+			})
+			require.NoError(t, err)
+			require.Equal(t, wantStatus, result.Status, "usage of the turn with %d tokens", tokensIn)
+		}
+	}
 }
 
 // TestPublishPromptUsage_RepublishedCompletionWithoutPromptGenerationMintsDistinctUsageEventIDs

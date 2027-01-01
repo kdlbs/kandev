@@ -157,6 +157,11 @@ replays a prompt or a tool call.
   launch record owns the selected generation until admission becomes available.
   The launch replay starts that candidate or returns the route to manual
   recovery if launch fails.
+- A successor on another profile starts a new native conversation inside the
+  current harness generation. When its execution reports that conversation, the
+  orchestrator moves the generation and the resume token to it in one guarded
+  transaction. Recovery after a backend restart compares the live conversation
+  with the generation and refuses an agent that the generation does not name.
 - If a provider-capacity failure (the same five codes) leaves a task route in
   `action_required` or in `waiting` without an eligible candidate, and the
   driving dynamic profile enables `failed_route_auto_retry_enabled` (default

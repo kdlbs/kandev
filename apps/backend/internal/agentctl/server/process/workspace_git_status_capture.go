@@ -344,9 +344,11 @@ func (wt *WorkspaceTracker) validateBasicGitStatusRepository(ctx context.Context
 	if err != nil {
 		return err
 	}
-	if endStatus.Branch != status.Branch || endStatus.HeadCommit != status.HeadCommit || endStatus.RemoteBranch != status.RemoteBranch ||
-		endGitDir != seed.gitDir || filepath.Clean(workDir) != filepath.Clean(seed.canonicalWorkDir) {
-		return errGitStatusEvidenceChanged
+	if endStatus.Branch != status.Branch || endStatus.HeadCommit != status.HeadCommit || endStatus.RemoteBranch != status.RemoteBranch {
+		return gitStatusEvidenceChanged(gitStatusEvidenceHead)
+	}
+	if endGitDir != seed.gitDir || filepath.Clean(workDir) != filepath.Clean(seed.canonicalWorkDir) {
+		return gitStatusEvidenceChanged(gitStatusEvidenceWorkspace)
 	}
 	return nil
 }
@@ -357,14 +359,14 @@ func (wt *WorkspaceTracker) validateBasicGitStatusIndex(ctx context.Context, see
 		return fmt.Errorf("stat git index after status: %w", err)
 	}
 	if !os.SameFile(seed.indexSourceInfo, indexInfo) {
-		return errGitStatusEvidenceChanged
+		return gitStatusEvidenceChanged(gitStatusEvidenceIndex)
 	}
 	indexDigest, err := digestFile(ctx, wt.gitIndexPath)
 	if err != nil {
 		return fmt.Errorf("digest git index after status: %w", err)
 	}
 	if indexDigest != seed.indexDigest {
-		return errGitStatusEvidenceChanged
+		return gitStatusEvidenceChanged(gitStatusEvidenceIndex)
 	}
 	return nil
 }
@@ -389,10 +391,15 @@ func (wt *WorkspaceTracker) validateBasicGitStatusEvidence(
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if evidence != endEvidence ||
-		contentComplete != seed.contentComplete || !sameGitStatusFileEvidence(seed.fileEvidence, fileEvidence) ||
-		currentGeneration != comparisonGeneration || currentComparison != comparison || wt.gitEnvironmentVersion() != environmentGeneration {
-		return errGitStatusEvidenceChanged
+	switch {
+	case evidence != endEvidence:
+		return gitStatusEvidenceChanged(gitStatusEvidenceRefs)
+	case contentComplete != seed.contentComplete || !sameGitStatusFileEvidence(seed.fileEvidence, fileEvidence):
+		return gitStatusEvidenceChanged(gitStatusEvidenceFiles)
+	case currentGeneration != comparisonGeneration || currentComparison != comparison:
+		return gitStatusEvidenceChanged(gitStatusEvidenceComparison)
+	case wt.gitEnvironmentVersion() != environmentGeneration:
+		return gitStatusEvidenceChanged(gitStatusEvidenceEnvironment)
 	}
 	return nil
 }
@@ -630,7 +637,7 @@ func captureOneGitStatusFile(ctx context.Context, wt *WorkspaceTracker, root, pa
 	}
 	after, err := os.Lstat(fullPath)
 	if err != nil || !sameGitStatusFileInfo(before, after) {
-		return gitStatusFileEvidence{}, errGitStatusEvidenceChanged
+		return gitStatusFileEvidence{}, gitStatusEvidenceChanged(gitStatusEvidenceFiles)
 	}
 	return evidence, nil
 }
@@ -691,7 +698,7 @@ func captureGitSubmoduleHead(ctx context.Context, wt *WorkspaceTracker, relative
 	}
 	evidence.SubmoduleHead = strings.TrimSpace(string(out))
 	if !gitObjectIDPattern.MatchString(evidence.SubmoduleHead) {
-		return gitStatusFileEvidence{}, errGitStatusEvidenceChanged
+		return gitStatusFileEvidence{}, gitStatusEvidenceChanged(gitStatusEvidenceFiles)
 	}
 	return evidence, nil
 }

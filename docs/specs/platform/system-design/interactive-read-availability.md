@@ -251,7 +251,8 @@ details. Do not infer that an empty fallback session list is authoritative.
 Classify network failures and HTTP 429/502/503/504 as temporary. Recognize the
 existing persistence code through `ApiError.body.code`; `ApiError.errorCode`
 currently exposes only `error_code`. Do not change server envelopes or retry
-parse errors, aborts, authorization errors, or 404.
+parse errors, cancelled reads, authorization errors, or 404.
+Aborts by the browser count as network failures.
 
 ### Bounded recovery across a health cycle
 

@@ -1649,6 +1649,9 @@ func (s *Server) logGitStatusCaptureFailure(err error) {
 		zap.String("operation", diagnosticOperationGitInspection),
 		zap.String("error_class", diagnosticClassEvidenceChanged),
 	}
+	if evidence := process.GitStatusChangedEvidence(err); evidence != "" {
+		fields = append(fields, zap.String("evidence", evidence))
+	}
 	fields = append(fields, s.diagnosticIdentityFields()...)
 	s.logger.Warn("git status capture failed due to changing repository evidence", fields...)
 }

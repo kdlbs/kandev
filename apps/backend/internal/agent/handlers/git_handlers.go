@@ -29,6 +29,10 @@ import (
 // pin the singleflight slot indefinitely.
 const singleflightComputeTimeout = 60 * time.Second
 
+// historyResolveTimeout ends the execution lookup of a Git history read before
+// the web client gives up on the request after 30 seconds.
+const historyResolveTimeout = 20 * time.Second
+
 // PRCreatedCallback is called after a PR is successfully created. `repo` is
 // the multi-repo subpath (e.g. "kandev"); empty for single-repo workspaces.
 // The callback uses it to scope the resulting TaskPR / PRWatch rows to the
@@ -844,14 +848,23 @@ func (h *GitHandlers) resolveGitHistoryExecution(
 	if h.lifecycleMgr == nil {
 		return nil, fmt.Errorf("no agent running for session %s", sessionID)
 	}
-	historyCtx := lifecycle.WithAuthorizedWorkspaceHistoryRead(ctx)
+	// The lookup joins a running launch, which lasts as long as the environment
+	// preparation. Giving up does not cancel that launch.
+	readCtx, cancel := context.WithTimeout(ctx, historyResolveTimeout)
+	defer cancel()
+	historyCtx := lifecycle.WithAuthorizedWorkspaceHistoryRead(readCtx)
 	execution, handled, err := lifecycle.ResolveExistingReadOnlyWorkspaceExecution(
 		historyCtx, h.lifecycleMgr, sessionID,
 	)
-	if err != nil || handled {
-		return execution, err
+	if err == nil && !handled {
+		execution, err = h.lifecycleMgr.GetOrEnsureExecution(readCtx, sessionID)
 	}
-	return h.lifecycleMgr.GetOrEnsureExecution(ctx, sessionID)
+	// A deadline that readCtx did not reach comes from a dependency.
+	if errors.Is(err, context.DeadlineExceeded) && errors.Is(readCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+		h.logger.Debug("workspace still preparing at the git read limit", zap.String("session_id", sessionID))
+		return nil, lifecycle.ErrSessionWorkspaceNotReady
+	}
+	return execution, err
 }
 
 func gitHistoryNotReadyPayload(diff, terminal bool) map[string]any {
