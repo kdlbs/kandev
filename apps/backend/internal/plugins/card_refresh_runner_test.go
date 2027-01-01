@@ -236,6 +236,23 @@ func TestCardRefreshRunDueWaitsForIdleGraceAndTimesOutAtSixtyMinutes(t *testing.
 	require.Equal(t, sentAt.Add(90*time.Minute), schedule.NextAt)
 }
 
+func TestCardRefreshRunDueExpiresSentMarkerAfterClockRollback(t *testing.T) {
+	store, author, id, start := setupDueCardRefresh(t)
+	sentAt := start.Add(31*time.Minute + time.Hour)
+	updateCardRefreshForTest(t, store, author, id, func(schedule *cardRefreshSchedule) {
+		schedule.SentAt = &sentAt
+	})
+	runner := NewCardRefreshRunner(store, newCardRefreshRunnerTestDeps(author))
+
+	runner.RunDue(context.Background(), start.Add(31*time.Minute))
+	schedule := readCardRefreshFile(t, store, author).Cards[id]
+	require.Nil(t, schedule.SentAt, "a marker from a future wall clock time must be expired")
+	require.Equal(t, 1, schedule.Failures)
+	require.Equal(t, cardRefreshErrorNoUpdate, schedule.Error)
+	require.Equal(t, sentAt.Add(30*time.Minute), schedule.NextAt,
+		"clock rollback must not schedule another attempt before the marker's time")
+}
+
 func TestCardRefreshRunDueDistinguishesTransientAndGoneChecks(t *testing.T) {
 	store, author, id, start := setupDueCardRefresh(t)
 	deps := newCardRefreshRunnerTestDeps(author)

@@ -290,10 +290,14 @@ func (r *CardRefreshRunner) handleSentMarkerLocked(
 	record *cardRecord, id string, current cardRefreshSchedule, busy bool, now time.Time,
 ) {
 	age := now.Sub(*current.SentAt)
-	if age < 0 || (age < cardRefreshNoUpdateLimit && (busy || age < cardRefreshNoUpdateGrace)) {
+	if age >= 0 && age < cardRefreshNoUpdateLimit && (busy || age < cardRefreshNoUpdateGrace) {
 		return
 	}
-	r.failRefreshLocked(record, id, current, cardRefreshErrorNoUpdate, now)
+	failureAt := now
+	if age < 0 {
+		failureAt = *current.SentAt
+	}
+	r.failRefreshLocked(record, id, current, cardRefreshErrorNoUpdate, failureAt)
 }
 
 func (r *CardRefreshRunner) markRefreshDueLocked(
