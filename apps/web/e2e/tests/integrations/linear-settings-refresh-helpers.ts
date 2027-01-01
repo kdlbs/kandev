@@ -131,6 +131,8 @@ export async function exerciseLinearRefresh({
         !holding
       )
         return route.continue();
+      // Hold only the first read. A later one may start after the save and see the new connection.
+      holding = false;
       const pending = (async () => {
         try {
           const response = await route.fetch();
@@ -178,7 +180,6 @@ export async function exerciseLinearRefresh({
       predicate: (response) =>
         new URL(response.url()).searchParams.get("workspace_id") === workspaceId,
     });
-    holding = false;
     release.resolve();
     await Promise.all(held);
     const old = await stale;

@@ -99,6 +99,11 @@ test.describe("Database maintenance progress on phones", () => {
       "Kandev cannot save changes until this finishes, and you cannot cancel it.",
     );
     await prCapture.screenshot("phone-dialog");
+    await page
+      .getByTestId("database-shrink-dialog-drawer")
+      .evaluate((sheet) =>
+        Promise.allSettled(sheet.getAnimations().map((animation) => animation.finished)),
+      );
     // The confirmation is a bottom sheet sized to its content, with two equal buttons.
     const sheetBox = await page.getByTestId("database-shrink-dialog-drawer").boundingBox();
     expect(sheetBox?.height ?? Number.POSITIVE_INFINITY).toBeLessThan(844 * 0.5);
