@@ -28,8 +28,9 @@ usage saved from the earlier one.
 
 First confirm that Session Cost handles two targets for one session. Then list
 the committed source's binding beside the latest one when their transcripts
-differ. Keep snapshot grants, the completeness count and the current-target
-check consistent. Likely files, under
+differ. Keep snapshot grants and the completeness check consistent with the
+mutable candidate set: every currently required target needs a grant, while
+extra grants from a superseded generation are harmless. Likely files, under
 `apps/backend/internal/analytics/repository/sqlite/`:
 `usage_history_targets.go`, `usage_history_ownership_stage.go`,
 `usage_history_ownership_chunks.go`.
@@ -58,6 +59,8 @@ size guidance.
 ```bash
 cd apps/backend
 go test -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -run '^(TestUsageOwnership(Postgres)?RetainsPriorTranscriptSourceAfterTranscriptChange|TestUsageOwnership(Postgres)?TranscriptTargetsHonorErasureAndSourceScope)$' -count=1
+go test -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -run '^(TestUsageOwnership(Postgres)?SnapshotCompletenessIgnoresSupersededGrant|TestUsageOwnership(Postgres)?SnapshotCompletenessRejectsCandidateBehindCursor|TestUsageOwnership(Postgres)?SnapshotCompletenessRejectsUnreadPage)$' -count=1
+go test -trimpath -tags fts5 ./internal/plugins -run '^TestSessionCostHostAPIAcceptsTwoTranscriptTargetsForOneSession$' -count=1
 ```
 
 Run the PostgreSQL variants with the package's PostgreSQL test settings.
@@ -83,9 +86,21 @@ Run the PostgreSQL variants with the package's PostgreSQL test settings.
     "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_target_test.go",
     "apps/backend/internal/analytics/repository/sqlite/usage_history_current_fixture_test.go",
     "apps/backend/internal/analytics/repository/sqlite/usage_history_source_context.go",
-    "apps/backend/internal/analytics/repository/sqlite/usage_history_erasure.go"
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_erasure.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_snapshot_membership_test.go",
+    "apps/backend/internal/plugins/host_usage_ownership_multitarget_test.go"
   ],
   "scenarios": [
+    {
+      "id": "host-api-accepts-two-transcript-targets",
+      "owner": "02-transcript-change",
+      "ac": ["AC-COSTS-USAGE-HISTORY-004.8"],
+      "setup": "Publish an eligible session's old transcript source through the plugin Host API, then change the transcript while keeping the session incarnation and start time fixed.",
+      "action": "List targets through the Host gRPC API, then stage and seal a generation that preserves the old target and replaces the new one.",
+      "expected": "Both transcript targets for the same session are returned; only the earlier target carries prior-source metadata, and the Host accepts the preserve-plus-replace generation.",
+      "check": "Run `go test -trimpath -tags fts5 ./internal/plugins -run '^TestSessionCostHostAPIAcceptsTwoTranscriptTargetsForOneSession$' -count=1`; inspect both target session IDs and the committed receipt.",
+      "surfaces": []
+    },
     {
       "id": "transcript-change-preserves-and-deduplicates-sources",
       "owner": "02-transcript-change",
@@ -97,6 +112,16 @@ Run the PostgreSQL variants with the package's PostgreSQL test settings.
       "action": "Preserve the earlier source and replace the new source in one generation with shared and distinct usage keys, then publish another generation preserving both sources.",
       "expected": "The two targets seal and publish together; the rank-0 source's 40-token duplicate wins over rank 1's 80-token duplicate, yielding 90 tokens and 90 subcents after distinct claims are counted once. Repeated preservation leaves those totals unchanged.",
       "check": "Run `go test -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -run '^TestUsageOwnershipRetainsPriorTranscriptSourceAfterTranscriptChange$'`; inspect the snapshot targets, seal and publish receipts, and summary/session totals before and after the second publication.",
+      "surfaces": []
+    },
+    {
+      "id": "snapshot-completeness-handles-pagination-races",
+      "owner": "02-transcript-change",
+      "ac": ["AC-COSTS-USAGE-HISTORY-004.8"],
+      "setup": "Start a paginated snapshot containing an earlier transcript source and the latest target, then prepare a second snapshot to publish a generation that retires the earlier source.",
+      "action": "Finish the first snapshot after publication, leaving an extra grant for the retired source, then begin, seal, and publish an inventory containing the current target. Separately add a newly required prior binding behind a completed snapshot's cursor and begin with another snapshot whose second page remains unread.",
+      "expected": "Extra grants are ignored and the current inventory seals and publishes; a candidate that became required behind the cursor and an unread page each return incomplete.",
+      "check": "Run `go test -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -run '^(TestUsageOwnership(Postgres)?SnapshotCompletenessIgnoresSupersededGrant|TestUsageOwnership(Postgres)?SnapshotCompletenessRejectsCandidateBehindCursor|TestUsageOwnership(Postgres)?SnapshotCompletenessRejectsUnreadPage)$' -count=1`; inspect the generation receipts and incomplete statuses.",
       "surfaces": []
     },
     {
@@ -196,6 +221,76 @@ Run the PostgreSQL variants with the package's PostgreSQL test settings.
     "sha256": {
       "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/focused-release-note.txt": "f8210c32704b4fffa92e9d04078ac5c97a4f5a22fe6af8cc19cf8f1ce44d0733",
       "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/package-suite.txt": "cb62700d56bd8f65a2f59beda76f4bb6945fd86bca681cffa2c3c7b4e9ff2100"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "host-api-accepts-two-transcript-targets",
+    "attempt": 1,
+    "revision": "ed6103b5568db4f34c3a50f1fbf280b68a995124-dirty",
+    "digest": "4ef45a967fea1b8c9d587efeeac1caa53b1886f93a0147f2ac15e9641fdcfaa4",
+    "observed": "The Host API returned both transcript targets for one session, exposed prior-source metadata only on the earlier target, and accepted the preserve-plus-replace generation.",
+    "commands": [
+      "go test -v -trimpath -tags fts5 ./internal/plugins -run '^TestSessionCostHostAPIAcceptsTwoTranscriptTargetsForOneSession$' -count=1"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/task02-host-api.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/task02-host-api.txt": "6dba6f587354af342c168659362578308b8def6a1237128b343cca40b6e0f3aa"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "transcript-change-preserves-and-deduplicates-sources",
+    "attempt": 3,
+    "resolution": "Reran transcript preservation and deduplication after changing snapshot completion to a current-candidate subset check.",
+    "revision": "ed6103b5568db4f34c3a50f1fbf280b68a995124-dirty",
+    "digest": "4ef45a967fea1b8c9d587efeeac1caa53b1886f93a0147f2ac15e9641fdcfaa4",
+    "observed": "The prior transcript source and latest target publish together; the rank-0 duplicate wins, distinct claims yield 90 tokens and 90 subcents, and repeated preservation keeps totals unchanged. PostgreSQL variants skipped because KANDEV_TEST_POSTGRES_DSN is unset.",
+    "commands": [
+      "go test -v -trimpath -tags fts5 ./internal/analytics/repository/sqlite -run '^(TestUsageOwnership(Postgres)?RetainsPriorTranscriptSourceAfterTranscriptChange|TestUsageOwnership(Postgres)?TranscriptTargetsHonorErasureAndSourceScope|TestUsageOwnership(Postgres)?SnapshotCompletenessIgnoresSupersededGrant|TestUsageOwnership(Postgres)?SnapshotCompletenessRejectsCandidateBehindCursor|TestUsageOwnership(Postgres)?SnapshotCompletenessRejectsUnreadPage)$' -count=1"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/task02-transcript-snapshot-fences.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/task02-transcript-snapshot-fences.txt": "d3dc028379c1aecf7c9465e0c47b1b69cc82769e4ae4ef41d4d1484e83120c0b"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "snapshot-completeness-handles-pagination-races",
+    "attempt": 1,
+    "revision": "ed6103b5568db4f34c3a50f1fbf280b68a995124-dirty",
+    "digest": "4ef45a967fea1b8c9d587efeeac1caa53b1886f93a0147f2ac15e9641fdcfaa4",
+    "observed": "A superseded extra grant does not block begin, seal and publish; a newly required candidate behind the cursor and an unread page both return incomplete. PostgreSQL variants skipped because KANDEV_TEST_POSTGRES_DSN is unset.",
+    "commands": [
+      "go test -v -trimpath -tags fts5 ./internal/analytics/repository/sqlite -run '^(TestUsageOwnership(Postgres)?RetainsPriorTranscriptSourceAfterTranscriptChange|TestUsageOwnership(Postgres)?TranscriptTargetsHonorErasureAndSourceScope|TestUsageOwnership(Postgres)?SnapshotCompletenessIgnoresSupersededGrant|TestUsageOwnership(Postgres)?SnapshotCompletenessRejectsCandidateBehindCursor|TestUsageOwnership(Postgres)?SnapshotCompletenessRejectsUnreadPage)$' -count=1"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/task02-transcript-snapshot-fences.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/task02-transcript-snapshot-fences.txt": "d3dc028379c1aecf7c9465e0c47b1b69cc82769e4ae4ef41d4d1484e83120c0b"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "transcript-targets-respect-erasure-and-scope-fences",
+    "attempt": 3,
+    "resolution": "Reran erasure and source-scope fences after the snapshot completeness change.",
+    "revision": "ed6103b5568db4f34c3a50f1fbf280b68a995124-dirty",
+    "digest": "4ef45a967fea1b8c9d587efeeac1caa53b1886f93a0147f2ac15e9641fdcfaa4",
+    "observed": "Erasure rejects publication without advancing the generation or changing visible totals, and a transferred workspace receives no prior transcript target or snapshot grant. PostgreSQL variants skipped because KANDEV_TEST_POSTGRES_DSN is unset.",
+    "commands": [
+      "go test -v -trimpath -tags fts5 ./internal/analytics/repository/sqlite -run '^(TestUsageOwnership(Postgres)?RetainsPriorTranscriptSourceAfterTranscriptChange|TestUsageOwnership(Postgres)?TranscriptTargetsHonorErasureAndSourceScope|TestUsageOwnership(Postgres)?SnapshotCompletenessIgnoresSupersededGrant|TestUsageOwnership(Postgres)?SnapshotCompletenessRejectsCandidateBehindCursor|TestUsageOwnership(Postgres)?SnapshotCompletenessRejectsUnreadPage)$' -count=1"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/task02-transcript-snapshot-fences.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/task02-transcript-snapshot-fences.txt": "d3dc028379c1aecf7c9465e0c47b1b69cc82769e4ae4ef41d4d1484e83120c0b"
     },
     "verdict": "pass"
   }

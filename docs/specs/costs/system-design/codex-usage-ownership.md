@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: costs
 requirements:
   - REQ-COSTS-USAGE-HISTORY-004

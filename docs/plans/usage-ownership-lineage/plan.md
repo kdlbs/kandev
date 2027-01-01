@@ -56,10 +56,39 @@ does this. The alternative, keeping the earlier binding's attribution for
 preserved sources, would split one session between two actors depending on
 whether its file changed in that pass.
 
+## Review decision: snapshot completeness is a subset check
+
+`usageTargetSnapshotCandidateSQL` reads the latest committed ownership
+generation, so a publication between pages can drop a binding that was already
+granted. Comparing the candidate count with the grant count then never succeeds.
+
+- `usageOwnershipSnapshotCompleteTx` returns complete when no current candidate
+  at or below the snapshot upper bound lacks a grant for this snapshot. Extra
+  grants are allowed. No schema change.
+- A binding that becomes required behind the cursor still makes the snapshot
+  incomplete, which is correct: it is stale and a new snapshot is needed.
+- Rejected: pinning the generation ID (compaction deletes superseded
+  manifests), and freezing membership with a scope-generation check (any
+  publication during a long historical import would end it as incomplete).
+- No plugin change. After `incomplete`, the next explicit Import takes a new
+  snapshot.
+- Tests: a publication between pages that drops a granted binding stays
+  complete; one that adds a required binding behind the cursor is incomplete;
+  an unread page is incomplete. SQLite and PostgreSQL.
+
 ## Work orders
 
 - [x] [Task 01: Continue ownership across binding changes](task-01-lineage.md)
 - [x] [Task 02: Keep saved sources after a transcript change](task-02-transcript-change.md)
+
+## Verification results
+
+PostgreSQL 17.12, local temporary cluster, with `KANDEV_TEST_POSTGRES_DSN` set:
+103 PostgreSQL usage tests passed with none skipped, and
+`./internal/analytics/...` and `./internal/plugins/...` passed on both
+databases. This supersedes the skipped PostgreSQL observations in the task
+result records. The Host API test and an end-to-end run confirmed that Session
+Cost handles two targets for one session.
 
 ## Risks
 

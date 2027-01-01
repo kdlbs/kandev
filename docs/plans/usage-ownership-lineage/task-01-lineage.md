@@ -88,7 +88,7 @@ Run the PostgreSQL variant with the package's PostgreSQL test settings.
       "ac": ["AC-COSTS-USAGE-HISTORY-004.9"],
       "setup": "Publish a source for one eligible subject and transcript, then create a second subject using that transcript, move the first subject to a different transcript, and make another target ineligible.",
       "action": "Read a fresh target snapshot and inspect each target's prior-source metadata.",
-      "expected": "Only the eligible target binding with the same subject and transcript inherits the committed source. The other subject, latest target with a changed transcript, and ineligible target receive no prior-source metadata.",
+      "expected": "The three new targets receive no prior-source metadata: the second subject cannot inherit the first subject's source, the original subject cannot inherit it under the changed transcript, and the ineligible target cannot receive it.",
       "check": "Run `go test -trimpath -tags fts5 ./internal/analytics/repository/sqlite/ -run '^TestUsageOwnershipLineage(Postgres)?RejectsOtherSubjectsTranscriptsAndIneligibleSources$'` and assert each target's source handle and prior-source metadata.",
       "surfaces": []
     }
@@ -173,6 +173,42 @@ Run the PostgreSQL variant with the package's PostgreSQL test settings.
     "sha256": {
       "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/focused-final.txt": "a974078fd66ec58db993ad3423cd5553264d920f1dd02f4acd26165286cb84ee",
       "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/package-suite.txt": "cb62700d56bd8f65a2f59beda76f4bb6945fd86bca681cffa2c3c7b4e9ff2100"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "lineage-across-attribution-and-coverage",
+    "attempt": 3,
+    "resolution": "Refreshed the lineage and totals proof after changing snapshot completion to require every current candidate grant while allowing superseded extra grants.",
+    "revision": "ed6103b5568db4f34c3a50f1fbf280b68a995124-dirty",
+    "digest": "588d8afce6bd55b77a8cdd49d4ac5a8090a11810cf9bfac02dcff76275589ce9",
+    "observed": "The revised SQLite lineage regression preserves and publishes prior claims after attribution and coverage changes, and compaction plus another preserve keeps lifetime, session and daily totals stable. PostgreSQL variants skipped because KANDEV_TEST_POSTGRES_DSN is unset.",
+    "commands": [
+      "go test -v -trimpath -tags fts5 ./internal/analytics/repository/sqlite -run '^(TestUsageOwnershipLineage(Postgres)?AcrossAttributionAndCoverageChanges|TestUsageOwnershipLineage(Postgres)?RejectsOtherSubjectsTranscriptsAndIneligibleSources)$' -count=1"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/task01-final-fix.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/task01-final-fix.txt": "781422c51126243ef647563665e3e1a5ffd5a25651b9aeab2e03238122458bb4"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "lineage-stops-at-subject-transcript-and-eligibility",
+    "attempt": 3,
+    "resolution": "Reran the subject, transcript and eligibility rejection cases against the revised snapshot candidate check.",
+    "revision": "ed6103b5568db4f34c3a50f1fbf280b68a995124-dirty",
+    "digest": "588d8afce6bd55b77a8cdd49d4ac5a8090a11810cf9bfac02dcff76275589ce9",
+    "observed": "The different subject, changed transcript and ineligible targets still receive no prior ownership metadata. PostgreSQL variants skipped because KANDEV_TEST_POSTGRES_DSN is unset.",
+    "commands": [
+      "go test -v -trimpath -tags fts5 ./internal/analytics/repository/sqlite -run '^(TestUsageOwnershipLineage(Postgres)?AcrossAttributionAndCoverageChanges|TestUsageOwnershipLineage(Postgres)?RejectsOtherSubjectsTranscriptsAndIneligibleSources)$' -count=1"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/task01-final-fix.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/usage-ownership-lineage-20270101/task01-final-fix.txt": "781422c51126243ef647563665e3e1a5ffd5a25651b9aeab2e03238122458bb4"
     },
     "verdict": "pass"
   }
