@@ -109,6 +109,7 @@ This capability adds source-aware measurements and a statistics projection over 
 - **AC-COSTS-TOKEN-USAGE-006.2:** Count cache reads, cache writes and reasoning once. Price all output including reasoning once. Reject impossible or overflowing breakdowns without losing independent reported cost.
 - **AC-COSTS-TOKEN-USAGE-006.3:** Use the supplied model or, for model-less Codex frames, a single unambiguous model from that turn’s idle _meta.quota.model_usage entry. Preserve pricing provenance and leave unknown or ambiguous usage unpriced.
 - **AC-COSTS-TOKEN-USAGE-006.4:** Disabling the draft collector shall leave reported cost and context updates intact. Keep v1 tokenUsage advertisement off and exclude cumulativeUsage.
+- **AC-COSTS-TOKEN-USAGE-006.5:** When a turn of any agent reports cost without a token report, such as a context compaction, label it with the latest model known for the root conversation. A model named by a root token report takes precedence over _meta.quota.model_usage state metadata. Without one, newer metadata replaces older metadata. Agents without qualified token counting still supply model names, unless the operator disabled collection. Forget that model when the session or the selected model changes, and keep it across a resume that changes neither. Do not label a turn that reports no cost. Leave its token counts unavailable.
 
 ### REQ-COSTS-TOKEN-USAGE-007: Normalize legacy ACP usage by dialect
 

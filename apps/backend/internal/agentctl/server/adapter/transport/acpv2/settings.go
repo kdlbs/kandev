@@ -139,6 +139,7 @@ func configValue(option streams.ConfigOption, value string) (wire.ConfigValue, e
 func (a *Adapter) projectSettings(
 	options []wire.SessionConfigOption, policy streams.SessionSettingsPolicy, data map[string]any, batch *eventBatch,
 ) {
+	previousModel := optionForCategory(a.settings, modelOptionCategory).CurrentValue
 	a.settings = nil
 	for _, wireOption := range options {
 		if option := projectConfigOption(wireOption); option.ID != "" && option.Type != "" {
@@ -148,6 +149,9 @@ func (a *Adapter) projectSettings(
 	a.observeConfigurationCommandOptionsLocked(a.settings)
 	a.revision++
 	model, mode := optionForCategory(a.settings, modelOptionCategory), optionForCategory(a.settings, "mode")
+	if model.CurrentValue != previousModel {
+		a.state.model = rootModel{}
+	}
 	ids, valid := streams.ModelConfigOptionIDs(model.CurrentValue, a.settings)
 	a.settingsComplete = valid && len(ids) == len(options)
 	a.verifiedOptionIDs = nil
