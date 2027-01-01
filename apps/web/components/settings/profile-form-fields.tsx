@@ -268,7 +268,18 @@ export function useProfileFormModel({
   onModelConfigResolutionPendingChange,
   onCatalogChange,
   forceInitialProbe,
-}: ProfileFormFieldsProps) {
+}: Pick<
+  ProfileFormFieldsProps,
+  | "agentName"
+  | "profile"
+  | "baselineProfile"
+  | "onChange"
+  | "modelConfig"
+  | "capabilityProfileId"
+  | "onModelConfigResolutionPendingChange"
+  | "onCatalogChange"
+  | "forceInitialProbe"
+>) {
   const capabilityResult = useProfileFormCapabilities(agentName, profile, modelConfig, onChange, {
     profileId: capabilityProfileId,
     onPendingChange: onModelConfigResolutionPendingChange,

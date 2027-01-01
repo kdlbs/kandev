@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { confirmProfileDuplicate, openProfileRow } from "../../helpers/agent-profile-page";
 import { seededAgentProfile } from "../../helpers/seeded-agent-profile";
 
 /**
@@ -31,6 +32,7 @@ test.describe("Agent profile duplicate", () => {
       const row = testPage.getByTestId("agent-profile-row").filter({ hasText: profile.name });
       await expect(row).toBeVisible({ timeout: 15_000 });
       await row.getByTestId(`duplicate-profile-inline-${profile.id}`).click();
+      await confirmProfileDuplicate(testPage);
 
       // Backend state: the copy is a new row with the source's model. The
       // duplicate POST is synchronous, so listAgents reflects it immediately.
@@ -113,6 +115,7 @@ test.describe("Agent profile duplicate", () => {
       const headerDuplicate = testPage.getByTestId("duplicate-profile-header");
       await expect(headerDuplicate).toBeVisible({ timeout: 15_000 });
       await headerDuplicate.click();
+      await confirmProfileDuplicate(testPage);
 
       // The copy exists server-side and the SPA navigates to its page (no
       // full reload: the URL changes to the copy's profile route).
@@ -150,4 +153,137 @@ test.describe("Agent profile duplicate", () => {
       }
     }
   });
+});
+
+test("copies the chosen start values once and keeps the list open", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const { agent } = await seededAgentProfile(apiClient, seedData.agentProfileId);
+  const source = await apiClient.createAgentProfile(agent.id, "Dialog source", {
+    model: "mock-fast",
+  });
+  const copyName = "Dialog chosen copy";
+  const copies = async () => {
+    const { agents } = await apiClient.listAgents();
+    return agents.flatMap((item) => item.profiles).filter((item) => item.name === copyName);
+  };
+  try {
+    await testPage.goto("/settings/agents");
+    await testPage.getByTestId(`duplicate-profile-inline-${source.id}`).click();
+    const dialog = testPage.getByTestId("profile-duplicate-dialog");
+    const name = dialog.getByLabel("Profile name");
+    await expect(name).toHaveValue("Dialog source Copy");
+    await expect(name).toBeFocused();
+    await name.fill(copyName);
+    await dialog.getByRole("button", { name: "Profile start model settings" }).click();
+    await testPage.getByRole("option", { name: /Mock Smart/ }).click();
+    await testPage.keyboard.press("Escape");
+    await dialog.getByTestId("profile-duplicate-confirm").dblclick();
+
+    await expect(dialog).toHaveCount(0);
+    await expect(testPage).toHaveURL(/\/settings\/agents$/);
+    await expect(testPage.getByRole("link", { name: copyName, exact: true })).toBeFocused();
+    await testPage.reload();
+    await expect(testPage.getByRole("link", { name: copyName, exact: true })).toBeVisible();
+    expect((await copies()).map((item) => item.model)).toEqual(["mock-smart"]);
+  } finally {
+    for (const copy of await copies()) await apiClient.deleteAgentProfile(copy.id, true);
+    await apiClient.deleteAgentProfile(source.id, true);
+  }
+});
+
+test("gives unsaved page changes to the copy and leaves the source as saved", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const { agent } = await seededAgentProfile(apiClient, seedData.agentProfileId);
+  const source = await apiClient.createAgentProfile(agent.id, "Unsaved source", {
+    model: "mock-fast",
+  });
+  await apiClient.updateAgentProfileMcpConfig(source.id, {
+    enabled: true,
+    servers: { local: { type: "stdio", command: "local-mcp" } },
+  });
+  let copyId: string | undefined;
+  try {
+    // The legacy MCP editor is offered for a workspace that has not imported it.
+    await testPage.goto(
+      `/settings/agents/${agent.name}/profiles/${source.id}?workspaceId=${seedData.workspaceId}`,
+    );
+    await openProfileRow(testPage, "profile-cli-flags-row");
+    await testPage.getByTestId("cli-flag-new-flag-input").fill("--only-in-copy");
+    await testPage.getByTestId("cli-flag-add-button").click();
+    await openProfileRow(testPage, "profile-mcp-row");
+    await testPage.getByRole("button", { name: "Global profile legacy configuration" }).click();
+    await testPage.getByTestId("mcp-enabled").click();
+
+    await testPage.getByTestId("duplicate-profile-header").click();
+    const dialog = testPage.getByTestId("profile-duplicate-dialog");
+    await expect(dialog).toContainText("unsaved changes");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(testPage.getByTestId("settings-floating-save")).toBeVisible();
+    await expect(testPage.getByTestId("mcp-enabled")).toHaveAttribute("data-state", "unchecked");
+
+    await testPage.getByTestId("duplicate-profile-header").click();
+    await confirmProfileDuplicate(testPage);
+    await expect(testPage).not.toHaveURL(new RegExp(source.id), { timeout: 15_000 });
+    copyId = testPage.url().split("/profiles/")[1];
+
+    const flags = async (id: string) =>
+      (await apiClient.getAgentProfile(id)).cliFlags.map((flag) => flag.flag);
+    expect(await flags(copyId)).toContain("--only-in-copy");
+    expect(await flags(source.id)).not.toContain("--only-in-copy");
+    expect((await apiClient.getAgentProfileMcpConfig(copyId)).enabled).toBe(false);
+    expect((await apiClient.getAgentProfileMcpConfig(source.id)).enabled).toBe(true);
+  } finally {
+    if (copyId) await apiClient.deleteAgentProfile(copyId, true);
+    await apiClient.deleteAgentProfile(source.id, true);
+  }
+});
+
+test("keeps the values after a failed copy and creates one on retry", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const { agent } = await seededAgentProfile(apiClient, seedData.agentProfileId);
+  const source = await apiClient.createAgentProfile(agent.id, "Retry source", {
+    model: "mock-fast",
+  });
+  const copyName = "Retried copy";
+  let fail = true;
+  await testPage.route(`**/api/v1/agent-profiles/${source.id}/duplicate`, async (route) => {
+    if (!fail) return route.continue();
+    fail = false;
+    await route.fulfill({ status: 500, json: { error: "duplicate unavailable" } });
+  });
+  const copies = async () => {
+    const { agents } = await apiClient.listAgents();
+    return agents.flatMap((item) => item.profiles).filter((item) => item.name === copyName);
+  };
+  try {
+    await testPage.goto("/settings/agents");
+    await testPage.getByTestId(`duplicate-profile-inline-${source.id}`).click();
+    const dialog = testPage.getByTestId("profile-duplicate-dialog");
+    const name = dialog.getByLabel("Profile name");
+    const confirm = dialog.getByTestId("profile-duplicate-confirm");
+    await name.fill("");
+    await confirm.click();
+    await expect(dialog.getByText("Profile name is required.")).toBeVisible();
+
+    await name.fill(copyName);
+    await confirm.click();
+    await expect(dialog.getByRole("alert")).toContainText("duplicate unavailable");
+    await expect(name).toHaveValue(copyName);
+
+    await confirm.click();
+    await expect(dialog).toHaveCount(0);
+    expect(await copies()).toHaveLength(1);
+  } finally {
+    for (const copy of await copies()) await apiClient.deleteAgentProfile(copy.id, true);
+    await apiClient.deleteAgentProfile(source.id, true);
+  }
 });

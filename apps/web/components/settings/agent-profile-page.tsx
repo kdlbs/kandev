@@ -2,7 +2,14 @@
 
 import { SecretOptionsStatus } from "@/components/settings/secret-options-status";
 
-import { useCallback, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  useCallback,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { CursorMcpProfileSelection } from "@/components/settings/cursor-mcp-profile-selection";
 import { useTranslation } from "react-i18next";
 import { IconAlertTriangle } from "@tabler/icons-react";
@@ -15,7 +22,6 @@ import { useToast } from "@/components/toast-provider";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import {
   ProfileFormFields,
-  type ProfileFormData,
   type ProfileFormFieldsProps,
 } from "@/components/settings/profile-form-fields";
 import { ProfileLaunchRows } from "@/components/settings/profile-launch-rows";
@@ -23,7 +29,6 @@ import { ProfileEnabledRow, ProfilePageHeader } from "@/components/settings/prof
 import { SettingsDisclosureRow } from "@/components/settings/settings-disclosure-row";
 import { useSettingsTargetRegistration } from "@/components/settings/settings-target-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
-import { profilePermissionValues } from "@/lib/agent-permissions";
 import { toAgentProfilePatch } from "@/app/settings/agents/[agentId]/agent-save-helpers";
 import {
   AgentProfileDeleteConflictDialog,
@@ -43,6 +48,9 @@ import {
   useProfileDuplicateAction,
 } from "@/components/settings/agent-profile-duplicate-action";
 import { providerConfigInvalidReasonKey } from "@/lib/settings/provider-config-validation";
+import type { PendingMcpConfig } from "@/app/settings/agents/[agentId]/profile-mcp-config-card";
+import { ProfileDuplicateDialog } from "@/components/settings/profile-duplicate-dialog";
+import { toProfileFormData } from "@/components/settings/profile-form-data";
 import { useSecrets } from "@/hooks/domains/settings/use-secrets";
 import type {
   Agent,
@@ -66,35 +74,6 @@ export {
   ProfileEnvVarsSection,
 } from "@/components/settings/profile-edit/profile-env-vars-section";
 export { preserveNewerProfileDraft } from "@/components/settings/agent-profile-page-state";
-
-function toProfileFormData(
-  profile: AgentProfile & { devinSandboxInherited?: boolean },
-  permissionSettings: Record<string, PermissionSetting>,
-): ProfileFormData {
-  const pv = profilePermissionValues(profile, permissionSettings);
-  return {
-    name: profile.name,
-    model: profile.model,
-    fallback_model: profile.fallbackModel ?? "",
-    auto_fallback: profile.autoFallback ?? false,
-    require_exact_model: profile.requireExactModel ?? false,
-    mode: profile.mode ?? "",
-    config_options: profile.configOptions ?? {},
-    auto_approve: pv.auto_approve,
-    allow_indexing: pv.allow_indexing,
-    cli_passthrough: profile.cliPassthrough,
-    cursor_mcp_auth_enabled: profile.cursorMcpAuthEnabled ?? true,
-    cursor_plugins_mcp_enabled: profile.cursorPluginsMcpEnabled ?? true,
-    mcp_selection_mode: profile.mcpSelectionMode ?? "inherit",
-    mcp_selected_servers: profile.mcpSelectedServers ?? [],
-    copilot_selected_plugins: profile.copilotSelectedPlugins ?? [],
-    cli_flags: profile.cliFlags ?? [],
-    env_vars: profile.envVars ?? [],
-    devin_sandbox_inherited: profile.devinSandboxInherited,
-    command_prefix: profile.commandPrefix ?? "",
-    provider_kind: profile.providerKind ?? "",
-  };
-}
 
 function ProfilePreviewRow({
   agentName,
@@ -157,6 +136,7 @@ function ProfileEditorBody({
   passthroughConfig,
   secrets,
   initialMcpConfig,
+  pendingMcpRef,
   onToastError,
   onModelConfigResolutionPendingChange,
   enabledRow,
@@ -173,6 +153,7 @@ function ProfileEditorBody({
   passthroughConfig: PassthroughConfig | null;
   secrets: SecretListItem[];
   initialMcpConfig?: AgentProfileMcpConfig | null;
+  pendingMcpRef: RefObject<PendingMcpConfig | null>;
   onToastError: (error: unknown) => void;
   onModelConfigResolutionPendingChange: (pending: boolean) => void;
   enabledRow?: ReactNode;
@@ -212,6 +193,7 @@ function ProfileEditorBody({
               cliPassthrough: draft.cliPassthrough,
               mcpInjection: passthroughConfig?.mcp_injection,
               initialConfig: initialMcpConfig,
+              pendingRef: pendingMcpRef,
               onToastError,
             }}
             cursorMcp={
@@ -291,6 +273,7 @@ function ProfileEditor({
   const { toast } = useToast();
   const { isMobile } = useResponsiveBreakpoint();
   const [modelConfigResolutionPending, setModelConfigResolutionPending] = useState(false);
+  const pendingMcpRef = useRef<PendingMcpConfig | null>(null);
   const nativeCodexAvailable = useAppStore((state) => state.features?.codexAppServer ?? false);
   const nativeCodexUnavailable = agent.name === "codex-app-server" && !nativeCodexAvailable;
   const {
@@ -389,11 +372,12 @@ function ProfileEditor({
     onDeleted: handleProfileDeleted,
     toast,
   });
-  const { handleDuplicate: handleDuplicateProfile, duplicating } = useProfileDuplicateAction({
+  const { openDuplicate, dialog, duplicating } = useProfileDuplicateAction({
     agent,
     draft,
-    modelConfigResolutionPending,
-    translate: t,
+    savedProfile,
+    isDirty,
+    pendingMcpRef,
   });
 
   return (
@@ -428,7 +412,7 @@ function ProfileEditor({
         profile={savedProfile}
         enabled={draft.enabled ?? true}
         onEnabledChange={(next) => updateDraft({ enabled: next })}
-        onDuplicate={() => void handleDuplicateProfile()}
+        onDuplicate={openDuplicate}
         duplicating={duplicating}
         disabled={nativeCodexUnavailable}
         deleteOpen={deleteState.showDeleteConfirm}
@@ -449,6 +433,7 @@ function ProfileEditor({
           passthroughConfig={passthroughConfig}
           secrets={secrets}
           initialMcpConfig={initialMcpConfig}
+          pendingMcpRef={pendingMcpRef}
           onToastError={(error) => {
             if (isHandledApiError(error)) return;
             toast({
@@ -476,6 +461,7 @@ function ProfileEditor({
         />
       </fieldset>
 
+      {dialog && <ProfileDuplicateDialog {...dialog} key={dialog.session} />}
       <AgentProfileDisableConflictDialog
         agents={profileConflict.utilityAgents}
         dynamicProfiles={profileConflict.dynamicProfiles}

@@ -205,4 +205,9 @@ test("opens a launch row and the heading menu on a phone", async ({
   await menu.tap();
   await expect(testPage.getByTestId("duplicate-profile-header")).toBeVisible();
   await expect(testPage.getByTestId("profile-delete-trigger")).toBeVisible();
+
+  await testPage.getByTestId("duplicate-profile-header").tap();
+  const dialog = testPage.getByTestId("profile-duplicate-dialog");
+  await expect(dialog.getByTestId("profile-duplicate-confirm")).toBeVisible();
+  await assertNoDocumentHorizontalOverflow(testPage, "duplicate dialog");
 });

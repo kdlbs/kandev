@@ -459,7 +459,6 @@
   "dragProfile": "Reorder {{name}}",
   "profileSortable": "sortable profile",
   "profileOrderSaveFailed": "Could not save profile order",
-  "duplicateSaveBlocked": "Settings are still saving. Try again in a moment.",
   "failedToDuplicateProfile": "Failed to duplicate profile",
   "dynamicAgents": "Dynamic agents",
   "dynamicAgentsDescription": "Route one logical profile through an ordered list of concrete agent profiles.",
@@ -817,5 +816,9 @@
   "launchSetCount_other": "{{count}} set",
   "profileActions": "Profile actions",
   "mcpServers": "MCP servers",
-  "copilotPlugins": "Copilot plugins"
+  "copilotPlugins": "Copilot plugins",
+  "createCopy": "Create copy",
+  "duplicateDefaultName": "{{name}} Copy",
+  "duplicateCopyNote": "Everything else, including permissions, flags, variables and MCP configuration, is copied.",
+  "duplicateCopyNoteUnsaved": "The copy includes your unsaved changes. The original stays as saved."
 }

@@ -1,8 +1,6 @@
 "use client";
 
-import { useCallback, useRef } from "react";
-import { duplicateAgentProfileAction } from "@/app/actions/agents";
-import { isHandledApiError } from "@/lib/api/client";
+import { useCallback } from "react";
 import { useAppStoreApi } from "@/components/state-provider";
 import { useToast } from "@/components/toast-provider";
 import { t as translate } from "@/lib/i18n";
@@ -110,40 +108,18 @@ export function applyProfileDuplicated(
   };
 }
 
-/**
- * Duplicate a profile from the /settings/agents profile list. The returned
- * copy is merged into the store atomically so the new row appears without
- * waiting on the WebSocket round-trip.
- */
-export function useProfileDuplicate() {
+/** Shows a new copy at once, without waiting on the WebSocket round-trip. */
+export function useApplyProfileDuplicate() {
   const { toast } = useToast();
   const storeApi = useAppStoreApi();
-  // Per-profile in-flight guard: the row button stays clickable while the
-  // request runs, so a double-click must not issue two copies.
-  const pendingRef = useRef(new Set<string>());
-
   return useCallback(
-    async (agent: Agent, profile: AgentProfile) => {
-      if (pendingRef.current.has(profile.id)) return;
-      pendingRef.current.add(profile.id);
-      try {
-        const created = await duplicateAgentProfileAction(profile.id);
-        storeApi.setState((state) => applyProfileDuplicated(state, agent, created));
-        toast({
-          title: translate("agents:duplicateProfileSuccess"),
-          description: created.name,
-          variant: "success",
-        });
-      } catch (error) {
-        if (isHandledApiError(error)) return;
-        toast({
-          title: translate("agents:failedToDuplicateProfile"),
-          description: error instanceof Error ? error.message : translate("agents:requestFailed"),
-          variant: "error",
-        });
-      } finally {
-        pendingRef.current.delete(profile.id);
-      }
+    (agent: Agent, created: AgentProfile) => {
+      storeApi.setState((state) => applyProfileDuplicated(state, agent, created));
+      toast({
+        title: translate("agents:duplicateProfileSuccess"),
+        description: created.name,
+        variant: "success",
+      });
     },
     [storeApi, toast],
   );

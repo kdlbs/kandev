@@ -55,7 +55,8 @@ The page no longer calls `saveAll()` before duplication.
 
 After success the client merges the copy with `applyProfileDuplicated`. The list stays open and moves focus to the new row.
 The profile page navigates to the copy with the navigation guard bypassed.
-The page drafts are discarded because they now belong to the copy. If navigation fails, the copy stays in the list and the page keeps its drafts.
+The page drafts are discarded because they now belong to the copy.
+A draft the copy does not receive, an unsaved workspace MCP server selection, keeps the normal leave warning. If navigation fails, the copy stays in the list and the page keeps its drafts.
 
 The dialog loads model choices through the same capability hook as the profile page. While they load, or when they fail, the saved model stays selected and the user can still create the copy.
 

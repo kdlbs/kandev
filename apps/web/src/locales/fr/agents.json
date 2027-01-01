@@ -463,7 +463,6 @@
   "dragProfile": "Réorganiser {{name}}",
   "profileSortable": "profil réorganisable",
   "profileOrderSaveFailed": "Impossible d'enregistrer l'ordre des profils",
-  "duplicateSaveBlocked": "Les paramètres sont en cours d'enregistrement. Réessayez dans un instant.",
   "failedToDuplicateProfile": "Échec de la duplication du profil",
   "dynamicAgents": "Agents dynamiques",
   "dynamicAgentsDescription": "Acheminez un profil logique via une liste ordonnée de profils d'agent concrets.",
@@ -836,5 +835,9 @@
   "launchSetCount_other": "{{count}} définies",
   "profileActions": "Actions du profil",
   "mcpServers": "Serveurs MCP",
-  "copilotPlugins": "Plugins Copilot"
+  "copilotPlugins": "Plugins Copilot",
+  "createCopy": "Créer la copie",
+  "duplicateDefaultName": "{{name}} (copie)",
+  "duplicateCopyNote": "Tout le reste, dont les autorisations, les options, les variables et la configuration MCP, est copié.",
+  "duplicateCopyNoteUnsaved": "La copie inclut vos modifications non enregistrées. L’original reste tel qu’enregistré."
 }

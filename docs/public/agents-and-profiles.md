@@ -1100,6 +1100,8 @@ Select an agent, create a profile, then open **Settings > Agents > _Agent_ > _Pr
 
 **Enabled** and **Duplicate** are at the top of the page, and **Delete profile** is in the **...** menu beside them. On phones, **Duplicate** is also in that menu and **Enabled** is a row below the name.
 
+**Duplicate**, on the profile page or in the agent's profile list, opens a dialog where you set the copy's name, start model, and mode. Everything else is copied, including permissions, CLI flags, environment variables, and MCP configuration. From the profile page, unsaved changes go to the copy and the original stays as saved. Workspace MCP server selections are not copied; Kandev asks you to save or discard unsaved ones before it leaves the page.
+
 On **Settings > Agents**, administrators can reorder an agent's profiles using its drag handle with a pointer or touch. For keyboard control, focus the handle, press **Space** to pick up the profile, use the arrow keys to move it, and press **Space** again to save (or **Escape** to cancel). The order is saved for that agent, shared with other open Settings pages, and used in the Settings navigation tree. Creating or duplicating a profile places it first in that agent's Settings list.
 
 This order applies only to Settings. Task creation, in-task agents, handoff, and other profile selectors keep their existing option order, contextual recency, and default selection.

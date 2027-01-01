@@ -25,6 +25,7 @@ type UseProfileMcpConfigResult = {
   mcpBaselineEnabled: boolean;
   mcpBaselineServers: string;
   mcpError: string | null;
+  mcpMeta: Record<string, unknown>;
   mcpConflict: boolean;
   mcpDirty: boolean;
   mcpStatus: McpStatus;
@@ -57,7 +58,7 @@ function serializeServers(config: AgentProfileMcpConfig | null): string {
   return JSON.stringify({ mcpServers: config.servers }, null, 2);
 }
 
-function normalizeServers(value: unknown): Record<string, McpServerDef> {
+export function normalizeServers(value: unknown): Record<string, McpServerDef> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(t("agents:mcpConfigMustBeJsonObject"));
   }
@@ -380,6 +381,7 @@ export function useProfileMcpConfig({
     mcpServers,
     ...mcpBaseline(mcpConfig),
     mcpError,
+    mcpMeta: mcpConfig?.meta ?? {},
     mcpConflict,
     mcpDirty,
     mcpStatus,

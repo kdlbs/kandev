@@ -28,3 +28,11 @@ export async function chooseUnavailableModel(page: Page, name: string, { touch }
   await (touch ? option.tap() : option.click());
   await expect(trigger).toContainText(name);
 }
+
+/** Confirms the open Duplicate dialog. */
+export async function confirmProfileDuplicate(page: Page, { touch }: Gesture = {}) {
+  const dialog = page.getByTestId("profile-duplicate-dialog");
+  await expect(dialog).toBeVisible();
+  const confirm = dialog.getByTestId("profile-duplicate-confirm");
+  await (touch ? confirm.tap() : confirm.click());
+}

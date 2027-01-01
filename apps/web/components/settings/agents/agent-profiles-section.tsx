@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type RefObject, type ReactNode } from "react";
+import { useRef, useState, type RefObject, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { IconCopy, IconGripVertical, IconTrash } from "@tabler/icons-react";
 import {
@@ -33,7 +33,8 @@ import {
   AgentProfileDeleteConflictDialog,
 } from "@/components/settings/agent-profile-delete-dialog";
 import { useAgentProfileDelete } from "@/hooks/domains/settings/use-agent-profile-delete";
-import { useProfileDuplicate } from "@/hooks/domains/settings/use-profile-duplicate";
+import { ProfileDuplicateDialog } from "@/components/settings/profile-duplicate-dialog";
+import { useApplyProfileDuplicate } from "@/hooks/domains/settings/use-profile-duplicate";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useConfirmationBoundary } from "@/components/confirmation/mobile-action-confirmation";
@@ -325,6 +326,7 @@ function ProfileRowCard({
     <div
       className="relative flex items-center gap-2 py-2.5 pl-9 pr-3"
       data-testid="agent-profile-row"
+      data-profile-id={profile.id}
     >
       {/* Whole-row link as an overlay — the action buttons sit above it (z-10). */}
       <Link
@@ -364,6 +366,37 @@ function ProfileRowCard({
   );
 }
 
+/** The Duplicate dialog of one row; the list stays open and focuses the copy. */
+function useRowDuplicate(agent: Agent) {
+  const applyDuplicate = useApplyProfileDuplicate();
+  const [state, setState] = useState({ session: 0, open: false });
+  const copyId = useRef<string | null>(null);
+  const open = () => {
+    copyId.current = null;
+    setState((current) => ({ session: current.session + 1, open: true }));
+  };
+  const dialog =
+    state.session > 0
+      ? {
+          session: state.session,
+          open: state.open,
+          agent,
+          onOpenChange: (next: boolean) => setState((current) => ({ ...current, open: next })),
+          onDuplicated: (created: AgentProfile) => {
+            copyId.current = created.id;
+            applyDuplicate(agent, created);
+          },
+          getReturnFocus: () =>
+            copyId.current
+              ? document.querySelector<HTMLElement>(
+                  `[data-profile-id="${copyId.current}"] [data-testid="agent-profile-row-link"]`,
+                )
+              : null,
+        }
+      : null;
+  return { open, dialog };
+}
+
 /** One saved profile as a fully clickable row — shared by the Agents index and the agent page. */
 export function ProfileRow({
   agent,
@@ -378,7 +411,7 @@ export function ProfileRow({
   const { toast } = useToast();
   const { t } = useTranslation();
   const { isFinePointer } = useResponsiveBreakpoint();
-  const handleDuplicate = useProfileDuplicate();
+  const duplicate = useRowDuplicate(agent);
   const deleteAnchorRef = useRef<HTMLButtonElement>(null);
   const store = useAppStoreApi();
   const setSettingsAgents = useAppStore((state) => state.setSettingsAgents);
@@ -430,7 +463,7 @@ export function ProfileRow({
         href={href}
         canManage={canManage}
         deleteAnchorRef={deleteAnchorRef}
-        onDuplicate={() => void handleDuplicate(agent, profile)}
+        onDuplicate={duplicate.open}
         onConfirmDelete={deleteState.requestDelete}
         confirmationProps={confirmationProps}
         duplicateDisabled={agent.name === "codex-app-server" && !nativeCodexAvailable}
@@ -440,6 +473,13 @@ export function ProfileRow({
         }
         summary={profileSummary(profile, t)}
       />
+      {duplicate.dialog && (
+        <ProfileDuplicateDialog
+          {...duplicate.dialog}
+          key={duplicate.dialog.session}
+          source={profile}
+        />
+      )}
       {deleteState.conflict ? (
         <AgentProfileDeleteConflictDialog
           conflict={deleteState.conflict}

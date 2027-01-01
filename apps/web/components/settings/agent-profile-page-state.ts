@@ -280,7 +280,7 @@ function changedEnabledPreference(
   return draftEnabled !== savedEnabled ? draftEnabled : undefined;
 }
 
-function buildProfileUpdatePatch(
+export function buildProfileUpdatePatch(
   draft: AgentProfile,
   savedProfile: AgentProfile,
 ): Parameters<typeof updateAgentProfileAction>[1] {

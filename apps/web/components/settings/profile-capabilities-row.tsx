@@ -32,11 +32,16 @@ import type {
   ModelDiscovery,
 } from "@/lib/types/http";
 import {
+  SettingsField,
   SettingsFieldDescription,
   SettingsFieldLabel,
 } from "@/components/settings/settings-typography";
 import type { ProfileFormData } from "./profile-form-fields";
 import type { useProfileFormCapabilities } from "./profile-capability-helpers";
+
+const THOUGHT_LEVEL = "thought_level";
+const THINKING_LEVEL_KEY = "agents:thinkingLevel";
+const START_MODE_KEY = "agents:startMode";
 
 type CapabilitiesRowProps = {
   fusionTiers?: string[];
@@ -69,6 +74,8 @@ type CapabilitiesRowProps = {
   baselineProfile?: ProfileFormData;
   resolveConfigurationOptions?: ModelConfigResolver;
   onConfigurationApply?: ModelConfigApply;
+  /** Labels above the controls, for dialogs. */
+  stacked?: boolean;
 };
 
 type ModelConfigResolver = NonNullable<
@@ -161,10 +168,10 @@ function ProfileModeControl({
 }: FieldProps) {
   const { t } = useTranslation();
   if (fieldState) {
-    const thinking = configOptions.find((option) => option.category === "thought_level");
+    const thinking = configOptions.find((option) => option.category === THOUGHT_LEVEL);
     const value =
       agentName === "pi-acp"
-        ? thinkingProfileValue(profile, thinking?.id ?? "thought_level")
+        ? thinkingProfileValue(profile, thinking?.id ?? THOUGHT_LEVEL)
         : findActiveMode(modes, profile.mode, currentModeId)?.name || profile.mode || currentModeId;
     return (
       <Button
@@ -174,7 +181,7 @@ function ProfileModeControl({
         aria-busy={fieldState === "loading"}
         role="combobox"
         aria-expanded={false}
-        aria-label={t(agentName === "pi-acp" ? "agents:thinkingLevel" : "agents:startMode")}
+        aria-label={t(agentName === "pi-acp" ? THINKING_LEVEL_KEY : START_MODE_KEY)}
         className={settingsControlClassName(
           "w-full justify-between font-normal disabled:opacity-100 aria-busy:border-primary/50",
         )}
@@ -287,7 +294,7 @@ function ModelAndModePickers(props: FieldProps) {
             currentModelId={props.currentModelId}
             configOptions={
               isPi
-                ? configOptions.filter((option) => option.category !== "thought_level")
+                ? configOptions.filter((option) => option.category !== THOUGHT_LEVEL)
                 : configOptions
             }
             onChange={props.onChange}
@@ -313,7 +320,7 @@ function ModelAndModePickers(props: FieldProps) {
           data-settings-dirty-level="container"
         >
           <SettingsFieldLabel className={labelCls}>
-            {t(isPi ? "agents:thinkingLevel" : "agents:startMode")}
+            {t(isPi ? THINKING_LEVEL_KEY : START_MODE_KEY)}
           </SettingsFieldLabel>
           <ProfileModeControl {...props} />
         </div>
@@ -329,6 +336,84 @@ function ModelAndModePickers(props: FieldProps) {
   );
 }
 
+function StartModelControl({
+  fusion,
+  ...props
+}: FieldProps & { fusion: ReturnType<typeof useCopilotFusionPicker> }) {
+  const { t } = useTranslation();
+  const { configOptions, status, isLoading, onRefresh, error } = props;
+  const canRefresh = status !== "auth_required" && status !== "not_installed";
+  return (
+    <div className="flex w-full min-w-0 items-center gap-2">
+      <div className="min-w-0 flex-1">
+        <ModelPicker
+          fieldState={props.fieldState}
+          fusion={fusion}
+          requireModelChoice={props.requireModelChoice}
+          discovery={props.discovery}
+          profile={props.profile}
+          models={props.models}
+          currentModelId={props.currentModelId}
+          configOptions={
+            props.agentName === "pi-acp"
+              ? configOptions.filter((option) => option.category !== THOUGHT_LEVEL)
+              : configOptions
+          }
+          onChange={props.onChange}
+          ariaLabel={t("settings:startModelAria")}
+          goneModelLabel={t("settings:startModelUnavailable")}
+          disabled={props.disableUnverifiedModels}
+          configOptionsLoading={props.configIsLoading}
+          keepOpenOnModelChange={props.modelConfig.supports_dynamic_models}
+          resolveConfigurationOptions={props.resolveConfigurationOptions}
+          onConfigurationApply={props.onConfigurationApply}
+        />
+      </div>
+      {canRefresh && (
+        <RefreshCapabilitiesButton
+          onRefresh={onRefresh}
+          isLoading={isLoading}
+          error={props.fieldState === "failed" ? null : error}
+        />
+      )}
+    </div>
+  );
+}
+
+function StackedStartFields(props: FieldProps) {
+  const { t } = useTranslation();
+  const fusion = useCopilotFusionPicker(
+    props.profile,
+    props.fusionTiers,
+    props.onChange,
+    props.onRefresh,
+  );
+  return (
+    <div className="space-y-4" data-testid="profile-capabilities-model-row">
+      <SettingsField
+        label={t("agents:startModel")}
+        helper={props.discovery && <ModelDiscoveryNote discovery={props.discovery} />}
+      >
+        <StartModelControl {...props} fusion={fusion} />
+      </SettingsField>
+      {showModeField(props) && (
+        <div data-testid="profile-mode-field">
+          <SettingsField
+            label={t(props.agentName === "pi-acp" ? THINKING_LEVEL_KEY : START_MODE_KEY)}
+          >
+            <ProfileModeControl {...props} />
+          </SettingsField>
+        </div>
+      )}
+      {!props.isLoading && fusion.recovery}
+    </div>
+  );
+}
+
+function StartSelection(props: FieldProps) {
+  return props.stacked ? <StackedStartFields {...props} /> : <ModelAndModeRows {...props} />;
+}
+
 function ModelAndModeRows(props: FieldProps) {
   const { t } = useTranslation();
   const {
@@ -337,18 +422,13 @@ function ModelAndModeRows(props: FieldProps) {
     baselineProfile,
     modes,
     currentModeId,
-    disableUnverifiedModels,
-    configOptions,
     isLoading,
     onRefresh,
     discovery,
-    status,
-    error,
   } = props;
   const isPi = agentName === "pi-acp";
   const activeMode = findActiveMode(modes, profile.mode, currentModeId);
   const fusion = useCopilotFusionPicker(profile, props.fusionTiers, props.onChange, onRefresh);
-  const canRefresh = status !== "auth_required" && status !== "not_installed";
   return (
     <div className="divide-y divide-border/70" data-testid="profile-capabilities-model-row">
       <SettingsRow
@@ -357,46 +437,12 @@ function ModelAndModeRows(props: FieldProps) {
           discovery ? <ModelDiscoveryNote discovery={discovery} className="break-words" /> : null
         }
         isDirty={profileModelIsDirty(profile, baselineProfile)}
-        control={
-          <div className="flex w-full min-w-0 items-center gap-2">
-            <div className="min-w-0 flex-1">
-              <ModelPicker
-                fieldState={props.fieldState}
-                fusion={fusion}
-                requireModelChoice={props.requireModelChoice}
-                discovery={discovery}
-                profile={profile}
-                models={props.models}
-                currentModelId={props.currentModelId}
-                configOptions={
-                  isPi
-                    ? configOptions.filter((option) => option.category !== "thought_level")
-                    : configOptions
-                }
-                onChange={props.onChange}
-                ariaLabel={t("settings:startModelAria")}
-                goneModelLabel={t("settings:startModelUnavailable")}
-                disabled={disableUnverifiedModels}
-                configOptionsLoading={props.configIsLoading}
-                keepOpenOnModelChange={props.modelConfig.supports_dynamic_models}
-                resolveConfigurationOptions={props.resolveConfigurationOptions}
-                onConfigurationApply={props.onConfigurationApply}
-              />
-            </div>
-            {canRefresh && (
-              <RefreshCapabilitiesButton
-                onRefresh={onRefresh}
-                isLoading={isLoading}
-                error={props.fieldState === "failed" ? null : error}
-              />
-            )}
-          </div>
-        }
+        control={<StartModelControl {...props} fusion={fusion} />}
       />
       {showModeField(props) && (
         <SettingsRow
           data-testid="profile-mode-field"
-          label={t(isPi ? "agents:thinkingLevel" : "agents:startMode")}
+          label={t(isPi ? THINKING_LEVEL_KEY : START_MODE_KEY)}
           description={isPi ? undefined : activeMode?.description}
           isDirty={profileModeIsDirty(profile, baselineProfile)}
           control={
@@ -446,7 +492,7 @@ function CapabilitiesRowContent(props: CapabilitiesRowProps) {
       {isCompact ? (
         <ModelAndModePickers {...props} fieldState={fieldState(props)} />
       ) : (
-        <ModelAndModeRows {...props} fieldState={fieldState(props)} />
+        <StartSelection {...props} fieldState={fieldState(props)} />
       )}
       <ModelConfigResolutionStatus
         status={configStatus}
@@ -482,6 +528,7 @@ type ProfileCapabilitiesSectionProps = {
   result: ReturnType<typeof useProfileFormCapabilities>;
   resolveConfigurationOptions?: ModelConfigResolver;
   onConfigurationApply?: ModelConfigApply;
+  stacked?: boolean;
 };
 
 export function ProfileCapabilitiesSection({
@@ -495,6 +542,7 @@ export function ProfileCapabilitiesSection({
   result,
   resolveConfigurationOptions,
   onConfigurationApply,
+  stacked,
 }: ProfileCapabilitiesSectionProps) {
   const {
     capabilities,
@@ -542,6 +590,7 @@ export function ProfileCapabilitiesSection({
       baselineProfile={baselineProfile}
       resolveConfigurationOptions={resolveConfigurationOptions}
       onConfigurationApply={onConfigurationApply}
+      stacked={stacked}
     />
   );
 }

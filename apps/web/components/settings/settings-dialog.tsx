@@ -49,6 +49,8 @@ export type SettingsDialogProps = {
   onSubmit?: FormEventHandler<HTMLFormElement>;
   contentTestId?: string;
   bodyTestId?: string;
+  /** Focus goes here on close instead of the control that opened the dialog. */
+  getReturnFocus?: () => HTMLElement | null;
   children: ReactNode;
 };
 
@@ -120,11 +122,15 @@ function SettingsDialogLayout({
   );
 }
 
-function useSettingsDialogFocusHandlers(open: boolean, onOpenChange: (open: boolean) => void) {
+function useSettingsDialogFocusHandlers(
+  open: boolean,
+  onOpenChange: (open: boolean) => void,
+  getReturnFocus?: () => HTMLElement | null,
+) {
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const restoreOnCloseRef = useRef(false);
   const restoreFocus = () => {
-    const target = returnFocusRef.current;
+    const target = getReturnFocus?.() ?? returnFocusRef.current;
     returnFocusRef.current = null;
     if (target?.isConnected) target.focus();
   };
@@ -168,12 +174,13 @@ export function SettingsDialog({
   onSubmit,
   contentTestId,
   bodyTestId,
+  getReturnFocus,
   children,
 }: SettingsDialogProps) {
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
   const { handleOpenAutoFocus, handleCloseAutoFocus, handleOpenChange } =
-    useSettingsDialogFocusHandlers(open, onOpenChange);
+    useSettingsDialogFocusHandlers(open, onOpenChange, getReturnFocus);
   const widthClass = size === "wide" ? "sm:max-w-4xl" : "sm:max-w-lg";
   const layout = (
     <SettingsDialogLayout

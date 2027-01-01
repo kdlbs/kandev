@@ -183,7 +183,6 @@
   "dragProfile": "调整 {{name}} 的顺序",
   "profileSortable": "可排序的配置",
   "profileOrderSaveFailed": "无法保存配置顺序",
-  "duplicateSaveBlocked": "设置仍在保存，请稍后重试。",
   "dynamicAgents": "动态代理",
   "dynamicAgentsDescription": "通过有序的具体智能体配置列表路由一个逻辑配置。",
   "dynamicCandidatePickerDescription": "选择一个符合动态路由条件的具体配置。",
@@ -817,5 +816,9 @@
   "launchSetCount_other": "已设置 {{count}} 项",
   "profileActions": "配置操作",
   "mcpServers": "MCP 服务器",
-  "copilotPlugins": "Copilot 插件"
+  "copilotPlugins": "Copilot 插件",
+  "createCopy": "创建副本",
+  "duplicateDefaultName": "{{name}} 副本",
+  "duplicateCopyNote": "其余内容（包括权限、标志、变量和 MCP 配置）都会复制。",
+  "duplicateCopyNoteUnsaved": "副本包含未保存的更改。原配置文件保持已保存的状态。"
 }

@@ -459,7 +459,6 @@
   "dragProfile": "Ŕēōŕďēŕ {{name}}",
   "profileSortable": "śōŕţàƀĺē ƥŕōƒĩĺē",
   "profileOrderSaveFailed": "Ćōũĺď ńōţ śàvē ƥŕōƒĩĺē ōŕďēŕ",
-  "duplicateSaveBlocked": "Śēţţĩńĝś àŕē śţĩĺĺ śàvĩńĝ. Ţŕŷ àĝàĩń ĩń à ḿōḿēńţ.",
   "failedToDuplicateProfile": "Ƒàĩĺēď ţō ďũƥĺĩćàţē ƥŕōƒĩĺē",
   "dynamicAgents": "Ďŷńàḿĩć àĝēńţś",
   "dynamicAgentsDescription": "Ŕōũţē ōńē ĺōĝĩćàĺ ƥŕōƒĩĺē ţĥŕōũĝĥ àń ōŕďēŕēď ĺĩśţ ōƒ ćōńćŕēţē àĝēńţ ƥŕōƒĩĺēś.",
@@ -817,5 +816,9 @@
   "launchSetCount_other": "{{count}} śēţ",
   "profileActions": "Ƥŕōƒĩĺē àćţĩōńś",
   "mcpServers": "ḾĆƤ śēŕvēŕś",
-  "copilotPlugins": "Ćōƥĩĺōţ ƥĺũĝĩńś"
+  "copilotPlugins": "Ćōƥĩĺōţ ƥĺũĝĩńś",
+  "createCopy": "Ćŕēàţē ćōƥŷ",
+  "duplicateDefaultName": "{{name}} Ćōƥŷ",
+  "duplicateCopyNote": "Ēvēŕŷţĥĩńĝ ēĺśē, ĩńćĺũďĩńĝ ƥēŕḿĩśśĩōńś, ƒĺàĝś, vàŕĩàƀĺēś àńď ḾĆƤ ćōńƒĩĝũŕàţĩōń, ĩś ćōƥĩēď.",
+  "duplicateCopyNoteUnsaved": "Ţĥē ćōƥŷ ĩńćĺũďēś ŷōũŕ ũńśàvēď ćĥàńĝēś. Ţĥē ōŕĩĝĩńàĺ śţàŷś àś śàvēď."
 }

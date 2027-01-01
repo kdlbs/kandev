@@ -440,7 +440,6 @@
   "duplicate": "Duplicar",
   "duplicateProfileNamed": "Duplicar {{name}}",
   "duplicateProfileSuccess": "Perfil duplicado",
-  "duplicateSaveBlocked": "As definições ainda estão a ser guardadas. Tente novamente daqui a pouco.",
   "everythingInstalled": "Todos os agentes e ferramentas disponíveis já estão instalados.",
   "failedToDuplicateProfile": "Falha ao duplicar o perfil",
   "dragProfile": "Reordenar {{name}}",
@@ -817,5 +816,9 @@
   "launchSetCount_other": "{{count}} definidas",
   "profileActions": "Ações do perfil",
   "mcpServers": "Servidores MCP",
-  "copilotPlugins": "Plugins do Copilot"
+  "copilotPlugins": "Plugins do Copilot",
+  "createCopy": "Criar cópia",
+  "duplicateDefaultName": "{{name}} (cópia)",
+  "duplicateCopyNote": "Tudo o resto, incluindo permissões, opções, variáveis e configuração MCP, é copiado.",
+  "duplicateCopyNoteUnsaved": "A cópia inclui as alterações por guardar. O original mantém-se como foi guardado."
 }
