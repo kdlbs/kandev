@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -13,11 +14,12 @@ import (
 )
 
 type singleCallDrafts struct {
-	createReq plugins.DraftCreateRequest
-	checkReq  plugins.DraftCheckRequest
-	create    plugins.DraftCreateResult
-	check     plugins.DraftCheckResult
-	checkErr  error
+	createReq  plugins.DraftCreateRequest
+	checkReq   plugins.DraftCheckRequest
+	checkCalls int
+	create     plugins.DraftCreateResult
+	check      plugins.DraftCheckResult
+	checkErr   error
 }
 
 func (d *singleCallDrafts) CreateDraft(_ context.Context, _ plugins.Author, req plugins.DraftCreateRequest) (any, error) {
@@ -26,6 +28,7 @@ func (d *singleCallDrafts) CreateDraft(_ context.Context, _ plugins.Author, req 
 }
 
 func (d *singleCallDrafts) CheckDraft(_ context.Context, _ plugins.Author, req plugins.DraftCheckRequest) (any, error) {
+	d.checkCalls++
 	d.checkReq = req
 	return d.check, d.checkErr
 }
@@ -74,7 +77,7 @@ func TestCreateHomeCardChecksAndAppliesInOneCall(t *testing.T) {
 	source := "export default function MyView() { return <div>Ready</div>; }"
 	drafts := &singleCallDrafts{
 		create: plugins.DraftCreateResult{ID: id, Revision: 1, Title: "My view", Recipe: "todo", Source: source},
-		check:  plugins.DraftCheckResult{ID: id, Revision: 2, OK: true, Digest: "checked-digest"},
+		check:  plugins.DraftCheckResult{ID: id, Revision: 2, OK: true, Digest: "checked-digest", AutoApply: true},
 	}
 	pending := plugins.CardState{Cards: []plugins.CardView{{
 		ID: id, Revision: 7,
@@ -84,10 +87,7 @@ func TestCreateHomeCardChecksAndAppliesInOneCall(t *testing.T) {
 			NeedsApproval: true,
 		},
 	}}}
-	cards := &singleCallCards{
-		states: []plugins.CardState{{Cards: []plugins.CardView{{ID: id, Revision: 6}}}},
-		apply:  pending,
-	}
+	cards := &singleCallCards{apply: pending}
 	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(t, authorHandlerAuthorizer(), drafts, cards)
 	response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPCreatePlugin, map[string]any{
 		"requestId": "create-1", "title": "My view", "recipe": "todo", "source": source,
@@ -99,8 +99,9 @@ func TestCreateHomeCardChecksAndAppliesInOneCall(t *testing.T) {
 		RequestID: "create-1:check", ID: id, BaseDraft: 1, Title: "My view", Source: source,
 	}, drafts.checkReq)
 	require.Equal(t, plugins.CardApplyRequest{
-		RequestID: "create-1:apply", ID: id, Draft: 2, Digest: "checked-digest", BaseSelection: 6,
+		RequestID: "create-1:apply", ID: id, Draft: 2, Digest: "checked-digest", BaseSelection: 0, AutoApply: true,
 	}, cards.applyReq)
+	require.Equal(t, uint64(0), drafts.checkReq.BaseSelection)
 
 	var result struct {
 		State string `json:"state"`
@@ -168,7 +169,7 @@ func TestCreateHomeCardDraftOnlyKeepsDraftOffHome(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(response.Payload, &result))
 	require.Equal(t, "not_on_home", result.State)
-	require.Equal(t, "Draft saved. Call check_home_card_kandev with the complete source to put it on Home.", result.Next)
+	require.Equal(t, pluginHomeCardDraftOnlyNext, result.Next)
 	require.Empty(t, drafts.checkReq.ID)
 	require.Empty(t, cards.applyReq.ID)
 }
@@ -178,7 +179,8 @@ func TestCheckHomeCardAppliesCleanRevisionUnlessDraftOnly(t *testing.T) {
 	for _, draftOnly := range []bool{false, true} {
 		t.Run(map[bool]string{false: "auto applies", true: "draft only"}[draftOnly], func(t *testing.T) {
 			drafts := &singleCallDrafts{check: plugins.DraftCheckResult{
-				ID: id, Revision: 3, OK: true, Digest: "checked-digest",
+				ID: id, Revision: 3, BaseSelection: map[bool]uint64{false: 8, true: 0}[draftOnly],
+				DraftOnly: draftOnly, AutoApply: !draftOnly, OK: true, Digest: "checked-digest",
 			}}
 			live := plugins.CardState{Cards: []plugins.CardView{{
 				ID: id, Revision: 8,
@@ -186,33 +188,64 @@ func TestCheckHomeCardAppliesCleanRevisionUnlessDraftOnly(t *testing.T) {
 			}}}
 			cards := &singleCallCards{states: []plugins.CardState{{Cards: []plugins.CardView{{ID: id, Revision: 8}}}}, apply: live}
 			_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(t, authorHandlerAuthorizer(), drafts, cards)
-			response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPCheckPlugin, map[string]any{
+			payload := map[string]any{
 				"requestId": "check-one", "id": id, "baseDraft": 2, "title": "My view",
 				"source": "complete source", "draftOnly": draftOnly,
-			}))
+			}
+			response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPCheckPlugin, payload))
 			require.NoError(t, err)
 			require.Equal(t, draftOnly, drafts.checkReq.DraftOnly)
 			if draftOnly {
+				require.Zero(t, drafts.checkReq.BaseSelection)
 				require.Empty(t, cards.applyReq.ID)
+				var result struct {
+					Next string `json:"next"`
+				}
+				require.NoError(t, json.Unmarshal(response.Payload, &result))
+				require.Equal(t, pluginHomeCardDraftOnlyNext, result.Next)
 				return
 			}
 			require.Equal(t, plugins.CardApplyRequest{
 				RequestID: "check-one:apply", ID: id, Draft: 3, Digest: "checked-digest", BaseSelection: 8,
+				AutoApply: true,
 			}, cards.applyReq)
+			require.Equal(t, uint64(8), drafts.checkReq.BaseSelection)
 			var result struct {
 				State string `json:"state"`
 			}
 			require.NoError(t, json.Unmarshal(response.Payload, &result))
 			require.Equal(t, "live", result.State)
+			var fields map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal(response.Payload, &fields))
+			require.NotContains(t, fields, "baseSelection")
+			require.NotContains(t, fields, "autoApply")
 		})
 	}
 }
 
+func TestCheckHomeCardDoesNotAcceptCallerBaseSelection(t *testing.T) {
+	drafts := &singleCallDrafts{}
+	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(t, authorHandlerAuthorizer(), drafts, &singleCallCards{})
+	response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPCheckPlugin, map[string]any{
+		"requestId": "check-extra-base", "id": "chat-0123456789abcdef", "baseDraft": 1,
+		"title": "My view", "source": "complete source", "baseSelection": 8,
+	}))
+	require.NoError(t, err)
+	var result ws.ErrorPayload
+	require.NoError(t, json.Unmarshal(response.Payload, &result))
+	require.Equal(t, ws.ErrorCodeBadRequest, result.Code)
+	require.Contains(t, result.Message, "unexpected field")
+	require.Empty(t, drafts.checkReq.ID)
+}
+
 func TestCheckHomeCardRefusesAChangedLiveBase(t *testing.T) {
 	const id = "chat-0123456789abcdef"
-	drafts := &singleCallDrafts{check: plugins.DraftCheckResult{ID: id, Revision: 3, OK: true, Digest: "checked-digest"}}
+	drafts := &singleCallDrafts{check: plugins.DraftCheckResult{ID: id, Revision: 3, BaseSelection: 8, OK: true, Digest: "checked-digest", AutoApply: true}}
 	cards := &singleCallCards{
-		states:   []plugins.CardState{{Cards: []plugins.CardView{{ID: id, Revision: 8}}}},
+		states: []plugins.CardState{
+			{Cards: []plugins.CardView{{ID: id, Revision: 8}}},
+			{Cards: []plugins.CardView{{ID: id, Revision: 8}}},
+		},
 		applyErr: &plugins.DraftConflictError{Reason: "the card has changed; list and retry", CurrentRevision: 9},
 	}
 	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(t, authorHandlerAuthorizer(), drafts, cards)
@@ -230,6 +263,53 @@ func TestCheckHomeCardRefusesAChangedLiveBase(t *testing.T) {
 	require.Equal(t, "not_on_home", result.State)
 	require.Equal(t, "The live card changed. Read it again and call check again.", result.Next)
 	require.Equal(t, "the card has changed; list and retry", result.Message)
+}
+
+func TestCheckHomeCardRefusesRemovedCard(t *testing.T) {
+	const id = "chat-0123456789abcdef"
+	drafts := &singleCallDrafts{}
+	cards := &singleCallCards{
+		states: []plugins.CardState{{Cards: []plugins.CardView{{ID: id, Revision: 9, Removed: true, Last: &plugins.CardOutcome{Status: plugins.CardStatusRemoved}}}}},
+	}
+	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(t, authorHandlerAuthorizer(), drafts, cards)
+	response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPCheckPlugin, map[string]any{
+		"requestId": "check-removed", "id": id, "baseDraft": 2, "title": "My view", "source": "complete source",
+	}))
+	require.NoError(t, err)
+	require.Zero(t, cards.applyCalls)
+	require.Zero(t, drafts.checkCalls)
+	var result struct {
+		State string `json:"state"`
+		Next  string `json:"next"`
+	}
+	require.NoError(t, json.Unmarshal(response.Payload, &result))
+	require.Equal(t, "not_on_home", result.State)
+	require.Equal(t, pluginHomeCardRemovedCheckNext, result.Next)
+}
+
+func TestCheckHomeCardRemovalDuringCheckIsNotApplied(t *testing.T) {
+	const id = "chat-0123456789abcdef"
+	drafts := &singleCallDrafts{check: plugins.DraftCheckResult{
+		ID: id, Revision: 3, BaseSelection: 8, OK: true, Digest: "checked-digest", AutoApply: true,
+	}}
+	cards := &singleCallCards{states: []plugins.CardState{
+		{Cards: []plugins.CardView{{ID: id, Revision: 8, Card: &plugins.CardVersion{DraftID: id, DraftRevision: 2}}}},
+		{Cards: []plugins.CardView{{ID: id, Revision: 9, Removed: true, Last: &plugins.CardOutcome{Status: plugins.CardStatusRemoved}}}},
+	}}
+	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(t, authorHandlerAuthorizer(), drafts, cards)
+	response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPCheckPlugin, map[string]any{
+		"requestId": "remove-during-check", "id": id, "baseDraft": 2, "title": "My view", "source": "complete source",
+	}))
+	require.NoError(t, err)
+	require.Equal(t, 8, int(drafts.checkReq.BaseSelection))
+	require.Zero(t, cards.applyCalls)
+	var result struct {
+		State string `json:"state"`
+		Next  string `json:"next"`
+	}
+	require.NoError(t, json.Unmarshal(response.Payload, &result))
+	require.Equal(t, "not_on_home", result.State)
+	require.Equal(t, pluginHomeCardRemovedCheckNext, result.Next)
 }
 
 func TestCheckHomeCardFailureOnLiveCardExplainsPreviousVersion(t *testing.T) {
@@ -251,7 +331,7 @@ func TestCheckHomeCardFailureOnLiveCardExplainsPreviousVersion(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			drafts := &singleCallDrafts{check: tc.check, checkErr: tc.checkErr}
 			cards := &singleCallCards{states: []plugins.CardState{
-				{Cards: []plugins.CardView{{ID: id, Revision: 8}}},
+				{Cards: []plugins.CardView{{ID: id, Revision: 8, Card: oldVersion}}},
 				{Cards: []plugins.CardView{{ID: id, Revision: 8, Card: oldVersion}}},
 			}}
 			_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(t, authorHandlerAuthorizer(), drafts, cards)
@@ -312,7 +392,7 @@ func TestHomeCardPublicationStates(t *testing.T) {
 			state: plugins.CardState{Cards: []plugins.CardView{{ID: id, Pending: &plugins.CardPendingState{
 				Target: target,
 			}}}},
-			want: "waiting_for_window", wantNext: "Tell the user the card is saved and will appear on Home when Kandev is open.", done: false,
+			want: "waiting_for_window", wantNext: "Saved, but no open Kandev window has shown it yet. Ask the user to open Home; if it is not there, call check again.", done: false,
 		},
 		{
 			name:  "live",
@@ -334,7 +414,12 @@ func TestHomeCardPublicationStates(t *testing.T) {
 		{
 			name:  "expired",
 			state: plugins.CardState{Cards: []plugins.CardView{{ID: id, Last: &plugins.CardOutcome{Status: plugins.CardStatusExpired}}}},
-			want:  "not_on_home", wantNext: "The card was not confirmed in time. It may be sent again with the same call.", done: true,
+			want:  "not_on_home", wantNext: "The card was not confirmed in time. Ask the user to open Home; if it is not there, call check again.", done: true,
+		},
+		{
+			name:  "removed never-live card",
+			state: plugins.CardState{Leftovers: []plugins.CardView{{ID: id, Removed: true, Last: &plugins.CardOutcome{Status: plugins.CardStatusRemoved}}}},
+			want:  "not_on_home", wantNext: pluginHomeCardRemovedCheckNext, done: true,
 		},
 		{name: "not on home", state: plugins.CardState{}, want: "not_on_home", wantNext: "Not on Home yet. Fix this and call check again.", done: true},
 	}
@@ -344,6 +429,39 @@ func TestHomeCardPublicationStates(t *testing.T) {
 			require.Equal(t, tc.want, got)
 			require.Equal(t, tc.wantNext, next)
 			require.Equal(t, tc.done, done)
+		})
+	}
+}
+
+func TestHomeCardWaitReadsFinalStateAtTimeout(t *testing.T) {
+	const id = "chat-0123456789abcdef"
+	target := plugins.CardVersion{DraftID: id, DraftRevision: 3, Digest: "checked-digest"}
+	checked := plugins.DraftCheckResult{ID: id, Revision: target.DraftRevision, Digest: target.Digest}
+	initial := plugins.CardState{Cards: []plugins.CardView{{ID: id, Pending: &plugins.CardPendingState{Target: target}}}}
+	for _, tc := range []struct {
+		name  string
+		state plugins.CardState
+		want  string
+		next  string
+	}{
+		{
+			name:  "confirmed after last poll",
+			state: plugins.CardState{Cards: []plugins.CardView{{ID: id, Card: &target}}},
+			want:  pluginHomeCardLive, next: pluginHomeCardLiveNext,
+		},
+		{
+			name:  "expired at timeout",
+			state: plugins.CardState{Cards: []plugins.CardView{{ID: id, Last: &plugins.CardOutcome{Status: plugins.CardStatusExpired}}}},
+			want:  pluginHomeCardNotOnHome, next: pluginHomeCardExpiredNext,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cards := &singleCallCards{states: []plugins.CardState{tc.state}}
+			h, _ := newPluginAuthoringHandlersWithCardsForTest(t, authorHandlerAuthorizer(), &singleCallDrafts{}, cards)
+			got, next := h.waitForHomeCardWithTimeout(context.Background(), plugins.Author{UserID: "user-a", WorkspaceID: "ws-1"},
+				checked, initial, time.Millisecond, time.Hour)
+			require.Equal(t, tc.want, got)
+			require.Equal(t, tc.next, next)
 		})
 	}
 }

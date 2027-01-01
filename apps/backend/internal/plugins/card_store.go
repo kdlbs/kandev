@@ -248,7 +248,8 @@ func parseCardJournal(owner draftOwner, data []byte) (*cardRecord, error) {
 
 func entryFromRecord(r *cardRecord) cardEntry {
 	id := cardEntryID(r)
-	if r.Current == nil && r.Previous == nil && r.Pending == nil && leftoverStatus(r.Last) && r.Last.ID != "" {
+	if r.Current == nil && r.Previous == nil && r.Pending == nil && r.Last != nil &&
+		(leftoverStatus(r.Last) || r.Last.Status == CardStatusRemoved) && r.Last.ID != "" {
 		id = r.Last.ID
 	}
 	return cardEntry{

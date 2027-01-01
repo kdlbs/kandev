@@ -99,11 +99,14 @@ type DraftCreateResult struct {
 
 // DraftCheckResult is returned by CheckDraft and never carries module bytes.
 type DraftCheckResult struct {
-	ID          string            `json:"id"`
-	Revision    int64             `json:"revision"`
-	OK          bool              `json:"ok"`
-	Digest      string            `json:"digest,omitempty"`
-	Diagnostics []CheckDiagnostic `json:"diagnostics,omitempty"`
+	ID            string            `json:"id"`
+	Revision      int64             `json:"revision"`
+	BaseSelection uint64            `json:"baseSelection"`
+	DraftOnly     bool              `json:"draftOnly,omitempty"`
+	AutoApply     bool              `json:"autoApply,omitempty"`
+	OK            bool              `json:"ok"`
+	Digest        string            `json:"digest,omitempty"`
+	Diagnostics   []CheckDiagnostic `json:"diagnostics,omitempty"`
 }
 
 // DraftSummary describes one draft. Only a detail read carries Source and
@@ -132,6 +135,9 @@ type draftOwner struct {
 
 type draftCheckState struct {
 	OK              bool              `json:"ok"`
+	BaseSelection   uint64            `json:"baseSelection"`
+	DraftOnly       bool              `json:"draftOnly,omitempty"`
+	AutoApply       bool              `json:"autoApply,omitempty"`
 	Diagnostics     []CheckDiagnostic `json:"diagnostics,omitempty"`
 	Digest          string            `json:"digest,omitempty"`
 	Revision        int64             `json:"revision"`
@@ -214,9 +220,9 @@ func draftPayloadHash(operation string, parts ...string) string {
 }
 
 func draftCheckPayloadHash(req DraftCheckRequest) string {
-	parts := []string{req.ID, strconv.FormatInt(req.BaseDraft, 10), req.Title, req.Source}
-	if req.DraftOnly {
-		parts = append(parts, "true")
+	parts := []string{
+		req.ID, strconv.FormatInt(req.BaseDraft, 10), strconv.FormatUint(req.BaseSelection, 10),
+		req.Title, req.Source, strconv.FormatBool(req.DraftOnly),
 	}
 	return draftPayloadHash("check", parts...)
 }
@@ -383,7 +389,7 @@ func (s *DraftStore) CheckDraft(ctx context.Context, author Author, req DraftChe
 	if err != nil {
 		return nil, err
 	}
-	return s.commitCheck(author, req.RequestID, payloadHash, saved.ID, saved.Revision, checkResult)
+	return s.commitCheck(author, req, payloadHash, saved.ID, saved.Revision, checkResult)
 }
 
 func (s *DraftStore) saveCheckRevision(
@@ -452,7 +458,7 @@ func (s *DraftStore) replayCheck(author Author, id string, receipt draftReceipt,
 }
 
 func (s *DraftStore) commitCheck(
-	author Author, requestID, payloadHash, id string, revision int64, checkResult CheckResult,
+	author Author, req DraftCheckRequest, payloadHash, id string, revision int64, checkResult CheckResult,
 ) (any, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -466,7 +472,8 @@ func (s *DraftStore) commitCheck(
 		}
 	}
 	state := draftCheckState{
-		OK: checkResult.OK, Diagnostics: checkResult.Diagnostics, Revision: revision,
+		OK: checkResult.OK, BaseSelection: req.BaseSelection, DraftOnly: req.DraftOnly, AutoApply: !req.DraftOnly,
+		Diagnostics: checkResult.Diagnostics, Revision: revision,
 		CompilerVersion: checkResult.CompilerVersion, RecipeVersion: checkResult.RecipeVersion, Data: checkResult.Data,
 	}
 	if checkResult.OK {
@@ -486,9 +493,10 @@ func (s *DraftStore) commitCheck(
 		return nil, err
 	}
 	response := DraftCheckResult{
-		ID: id, Revision: revision, OK: state.OK, Digest: state.Digest, Diagnostics: state.Diagnostics,
+		ID: id, Revision: revision, BaseSelection: state.BaseSelection, DraftOnly: state.DraftOnly, AutoApply: state.AutoApply,
+		OK: state.OK, Digest: state.Digest, Diagnostics: state.Diagnostics,
 	}
-	if err := s.storeReceipt(author, "check", requestID, payloadHash, response); err != nil {
+	if err := s.storeReceipt(author, "check", req.RequestID, payloadHash, response); err != nil {
 		return nil, err
 	}
 	return response, nil

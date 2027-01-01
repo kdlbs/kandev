@@ -170,6 +170,77 @@ func TestCardRemoveDropsApprovalWait(t *testing.T) {
 	require.ErrorIs(t, err, ErrDraftNotFound)
 }
 
+func TestCardRemoveKeepsRemovedIDForAutoApplyFence(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-a", "ws-1", false)
+	_, _, _ = publishCard(t, store, drafts, author, "chat-status", "Status", []byte("module-status"), 0)
+	candidate := drafts.addTasks(author, "chat-board", 1, []byte("module-board"))
+	candidate.AutoApply = true
+	drafts.mu.Lock()
+	drafts.items[cardDraftKey{
+		author.UserID, author.Synthetic, author.WorkspaceID, candidate.ID, candidate.Revision, candidate.Digest,
+	}] = candidate
+	drafts.mu.Unlock()
+
+	applied, err := store.Apply(context.Background(), author, CardApplyRequest{
+		RequestID: "auto-apply", ID: candidate.ID, Draft: candidate.Revision,
+		Digest: candidate.Digest, AutoApply: true,
+	})
+	require.NoError(t, err)
+	removed := removeCard(t, store, author, "remove-pending", candidate.ID, applied.Revision)
+	var view CardView
+	for _, candidateView := range append(append([]CardView{}, removed.Cards...), removed.Leftovers...) {
+		if candidateView.ID == candidate.ID {
+			view = candidateView
+			break
+		}
+	}
+	require.Equal(t, candidate.ID, view.ID)
+	require.True(t, view.Removed)
+	require.False(t, view.CanUndo)
+	require.NotNil(t, view.Last)
+	require.Equal(t, CardStatusRemoved, view.Last.Status)
+	journal, err := store.load(author)
+	require.NoError(t, err)
+	index := journal.findEntryByID(candidate.ID)
+	require.NotEqual(t, -1, index)
+	require.Equal(t, candidate.ID, journal.entries[index].ID)
+
+	_, err = store.Apply(context.Background(), author, CardApplyRequest{
+		RequestID: "stale-auto-apply", ID: candidate.ID, Draft: candidate.Revision,
+		Digest: candidate.Digest, BaseSelection: 0, AutoApply: true,
+	})
+	require.ErrorIs(t, err, ErrDraftConflict, "a removed card must not be treated as a new card")
+}
+
+func TestCardRemoveStillAllowsExplicitDraftOnlyApply(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-a", "ws-1", false)
+	candidate := drafts.add(author, "chat-board", 1, "Board", []byte("module-board"))
+	candidate.DraftOnly = true
+	drafts.mu.Lock()
+	drafts.items[cardDraftKey{
+		author.UserID, author.Synthetic, author.WorkspaceID, candidate.ID, candidate.Revision, candidate.Digest,
+	}] = candidate
+	drafts.mu.Unlock()
+
+	applied, err := store.Apply(context.Background(), author, CardApplyRequest{
+		RequestID: "private-apply", ID: candidate.ID, Draft: candidate.Revision, Digest: candidate.Digest,
+	})
+	require.NoError(t, err)
+	removed := removeCard(t, store, author, "remove-pending", candidate.ID, applied.Revision)
+	require.Equal(t, CardStatusRemoved, removed.Last.Status)
+
+	restored, err := store.Apply(context.Background(), author, CardApplyRequest{
+		RequestID: "explicit-republish", ID: candidate.ID, Draft: candidate.Revision, Digest: candidate.Digest,
+		BaseSelection: 0,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, restored.Pending, "an explicit manual draft apply can publish after a removal")
+}
+
 func TestCardRemoveDropsLiveApprovalWaitAndClaimedApply(t *testing.T) {
 	t.Run("approval wait", func(t *testing.T) {
 		drafts := newFakeCardDrafts()

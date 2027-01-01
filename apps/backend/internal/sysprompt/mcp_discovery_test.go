@@ -65,6 +65,8 @@ func TestFormatKandevContext_HomeCardGuidanceFollowsCapability(t *testing.T) {
 		"list_home_cards_kandev", "create_home_card_kandev", "check_home_card_kandev",
 		"apply_home_card_kandev", "undo_home_card_kandev", "remove_home_card_kandev", "set_home_card_page_kandev",
 		"If a tool is missing, search your tools by its name",
+		"draftOnly keeps a draft private",
+		"apply_home_card_kandev only if the user later asks",
 		"say \"done\" only when state is live",
 		"ask the user to press Allow",
 		"Say clearly if the request cannot be made as a card",

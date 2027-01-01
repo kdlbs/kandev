@@ -23,8 +23,8 @@ const (
 	pluginBaseSelectionArg = "baseSelection"
 	pluginSourceArg        = "source"
 
-	pluginCreateDescription   = "Create a Home card for a to-do list, board, tracker, notes, form, helper, widget, dashboard, or small tool. Choose a starter or provide complete view source. Creates, checks and applies in one call. Set draftOnly true to save a draft. Returns types, state and next; follow next and say done only when state is live. Use todo/notes for private card data; board/tasks for Kandev tasks."
-	pluginCheckDescription    = "Check a Home card's complete source. Clean checks auto-apply unless draftOnly is true. Use one call to edit or rename. Returns state and next. Fix located diagnostics; check again. apply_home_card_kandev is only for drafts."
+	pluginCreateDescription   = "Create a Home card for a to-do list, board, tracker, notes, form, helper, widget, dashboard, or small tool. Choose a starter or provide complete view source. Creates, checks and applies in one call. Set draftOnly true to save a private draft; don't publish unless asked. Returns types, state and next; follow next and say done only when state is live. Use todo/notes for private card data; board/tasks for Kandev tasks."
+	pluginCheckDescription    = "Check a Home card's complete source. The server captures the current card revision; no revision argument is needed. A removed card cannot be auto-applied; restore it with Undo first. Clean checks auto-apply unless draftOnly is true. Use one call to edit or rename. A draftOnly check stays private; publish only if the user later asks. Returns state and next. Fix located diagnostics; check again. apply_home_card_kandev is only for drafts."
 	pluginListDescription     = "List Home cards and your drafts. Each card includes id, title, revision, canUndo, pending, removed, titleShared, latestFromThisChat, page, address, state and optional next. The top-level next only explains how to add or change a card. Use this when the user asks about a card, its page, wants to rename it, undo, or remove it. Change by id. ‘That card’ means latestFromThisChat. Ask which one if there is no latest from this chat and several cards exist, or if the named title is shared, even when one is latest. The list shows whether Undo can restore the previous card. Pass id to read a draft source, types and diagnostics."
 	pluginApplyDescription    = "Apply a checked Home card draft only after create_home_card_kandev or check_home_card_kandev with draftOnly true. Pass the checked revision and digest plus the current card revision from list_home_cards_kandev as baseSelection; use 0 for a new card. Returns pending; the open Kandev window makes it live. If pending.needsApproval is true, tell the user to press Allow and do not apply again. Home holds up to six cards."
 	pluginRollbackDescription = "Undo the last Home card change once. Use when the user asks to undo or revert it, or to restore a removed Home card. Restores the previous or removed card. If undo would remove the first card, this tool makes no change and returns a message; ask the user to confirm, then call remove_home_card_kandev. If the last change added or removed the card's page, Undo reverses that at once. Returns pending when it restores a card; the person's open Kandev window restores it without asking for Allow. Call list_home_cards_kandev to confirm."
@@ -52,7 +52,7 @@ func (s *Server) registerPluginDraftTools() {
 			mcp.WithString(pluginTitleArg, mcp.Required(), mcp.Description("Short Home card title.")),
 			mcp.WithString(pluginRecipeArg, mcp.Required(), mcp.Description("Starter name: status, tasks, board, todo, notes, summary or standup.")),
 			mcp.WithString(pluginSourceArg, mcp.Description("Optional complete view.tsx source to use instead of the selected starter.")),
-			mcp.WithBoolean("draftOnly", mcp.Description("Optional; save a draft without checking or applying it.")),
+			mcp.WithBoolean("draftOnly", mcp.Description("Optional; save a private draft without checking or applying it. Don't publish unless the user later asks.")),
 		),
 		s.wrapSensitiveHandler("create_home_card_kandev", s.createPluginHandler()),
 	)
@@ -68,7 +68,7 @@ func (s *Server) registerPluginDraftTools() {
 			mcp.WithNumber(pluginBaseDraftArg, mcp.Required(), mcp.Description("Current Home card draft revision from create_home_card_kandev or list_home_cards_kandev.")),
 			mcp.WithString(pluginTitleArg, mcp.Required(), mcp.Description("Home card title shown on Home.")),
 			mcp.WithString(pluginSourceArg, mcp.Required(), mcp.Description("Complete view.tsx source for the Home card.")),
-			mcp.WithBoolean("draftOnly", mcp.Description("Optional; check and save the draft without applying it.")),
+			mcp.WithBoolean("draftOnly", mcp.Description("Optional; check and save privately without applying. Apply only if the user later asks to publish.")),
 		),
 		s.wrapSensitiveHandler("check_home_card_kandev", s.checkPluginHandler()),
 	)

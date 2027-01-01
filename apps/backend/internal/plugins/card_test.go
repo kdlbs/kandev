@@ -554,7 +554,11 @@ func TestPrivateTrialRealDraftStoreChecks(t *testing.T) {
 		Digest: checked.Digest, BaseSelection: 0,
 	})
 	require.ErrorIs(t, err, ErrDraftConflict)
-	applied := applyCard(t, store, author, "apply-current", created.ID, checkedAgain.Revision, checkedAgain.Digest, 0)
+	applied, err := store.Apply(context.Background(), author, CardApplyRequest{
+		RequestID: "apply-current", ID: created.ID, Draft: checkedAgain.Revision,
+		Digest: checkedAgain.Digest, BaseSelection: checkedAgain.BaseSelection, AutoApply: checkedAgain.AutoApply,
+	})
+	require.NoError(t, err)
 	require.NotNil(t, applied.Pending)
 	claim, entry := claimAndEnter(t, store, author, "sess-1", applied.Pending.Operation)
 	require.Equal(t, []byte("module:"+string(statusRecipeStarter)+"\n"), entry)

@@ -37,16 +37,16 @@ func TestDefaultDraftRequestHashesKeepLegacyShape(t *testing.T) {
 		draftPayloadHash("create", "My view", "todo"),
 		draftCreatePayloadHash(create, "My view", "starter", ""),
 	)
+}
+
+func TestDraftCheckRequestHashIncludesBaseSelection(t *testing.T) {
 	check := DraftCheckRequest{ID: "chat-0123456789abcdef", BaseDraft: 1, Title: "My view", Source: "source"}
-	require.Equal(t,
-		draftPayloadHash("check", check.ID, "1", check.Title, check.Source),
-		draftCheckPayloadHash(check),
-	)
+	base := draftCheckPayloadHash(check)
+	check.BaseSelection = 9
+	require.NotEqual(t, base, draftCheckPayloadHash(check))
+
 	check.DraftOnly = true
-	require.NotEqual(t,
-		draftPayloadHash("check", check.ID, "1", check.Title, check.Source),
-		draftCheckPayloadHash(check),
-	)
+	require.NotEqual(t, base, draftCheckPayloadHash(check))
 }
 
 func ptrString(value string) *string { return &value }

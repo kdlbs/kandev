@@ -18,11 +18,14 @@ const (
 	pluginHomeCardNotOnHome        = "not_on_home"
 	pluginHomeCardFixAndCheck      = "Not on Home yet. Fix this and call check again."
 	pluginHomeCardNeedsAllowNext   = "Press Allow on Home to make the card live."
-	pluginHomeCardWaitingNext      = "Tell the user the card is saved and will appear on Home when Kandev is open."
+	pluginHomeCardWaitingNext      = "Saved, but no open Kandev window has shown it yet. Ask the user to open Home; if it is not there, call check again."
 	pluginHomeCardLiveNext         = "The card is live on Home and ready to use."
 	pluginHomeCardListNext         = "To add a card call create_home_card_kandev. To change one call check_home_card_kandev with its id and complete source."
 	pluginHomeCardDeclinedNext     = "The user chose Not now. Tell them; do not try again unless they ask."
-	pluginHomeCardExpiredNext      = "The card was not confirmed in time. It may be sent again with the same call."
+	pluginHomeCardExpiredNext      = "The card was not confirmed in time. Ask the user to open Home; if it is not there, call check again."
+	pluginHomeCardRemovedNext      = "This card was removed from Home. Tell the user; only restore it if they ask."
+	pluginHomeCardRemovedCheckNext = "This card was removed. Use undo to bring it back, or create a new one if the user asks."
+	pluginHomeCardDraftOnlyNext    = "Saved as a draft, not on Home. Publish it only when the user asks."
 	pluginHomeCardPreviousVersion  = "The change is not on Home. The previous version is still on Home. Fix the issues and call check again."
 	pluginHomeCardWait             = 5 * time.Second
 	pluginHomeCardPoll             = 100 * time.Millisecond
@@ -50,6 +53,28 @@ func pluginDraftCheckValue(result any) (plugins.DraftCheckResult, bool) {
 		}
 	}
 	return plugins.DraftCheckResult{}, false
+}
+
+func (h *Handlers) homeCardCheckBase(author plugins.Author, id string) (uint64, bool, error) {
+	if h.pluginCards == nil {
+		return 0, false, nil
+	}
+	state, err := h.pluginCards.State(author)
+	if err != nil {
+		return 0, false, err
+	}
+	cards := append(append([]plugins.CardView{}, state.Cards...), state.Leftovers...)
+	for _, card := range cards {
+		if card.ID == id && (card.Removed || card.Last != nil && card.Last.Status == plugins.CardStatusRemoved) {
+			return card.Revision, true, nil
+		}
+	}
+	for _, card := range cards {
+		if card.ID == id {
+			return card.Revision, false, nil
+		}
+	}
+	return 0, false, nil
 }
 
 func pluginHomeCardResultMap(results ...any) map[string]any {
@@ -90,9 +115,11 @@ func (h *Handlers) homeCardError(msg *ws.Message, result any, operationErr error
 
 func (h *Handlers) finishHomeCardCheck(
 	ctx context.Context, msg *ws.Message, author plugins.Author, requestID, cardID string,
-	created, result any, checkErr error, draftOnly bool, baseSelection uint64, hasBase bool,
+	created, result any, checkErr error, draftOnly bool,
 ) (*ws.Message, error) {
 	combined := pluginHomeCardResultMap(created, result)
+	delete(combined, "baseSelection")
+	delete(combined, "autoApply")
 	if checkErr != nil {
 		return h.homeCardError(msg, combined, checkErr, h.homeCardCheckFailureNext(author, cardID))
 	}
@@ -105,14 +132,17 @@ func (h *Handlers) finishHomeCardCheck(
 	}
 	if draftOnly {
 		return h.homeCardResult(msg, combined, pluginHomeCardNotOnHome,
-			"Draft checked. Call apply_home_card_kandev to put it on Home.")
+			pluginHomeCardDraftOnlyNext)
 	}
-	if h.pluginCards == nil || !hasBase {
+	if h.pluginCards == nil {
 		return h.homeCardError(msg, combined, errors.New("home card publishing is unavailable"), pluginHomeCardFixAndCheck)
 	}
 	current, err := h.pluginCards.State(author)
 	if err != nil {
 		return h.homeCardError(msg, combined, err, pluginHomeCardFixAndCheck)
+	}
+	if pluginCardWasRemoved(current, checked.ID) {
+		return h.homeCardResult(msg, combined, pluginHomeCardNotOnHome, pluginHomeCardRemovedCheckNext)
 	}
 	currentState, currentNext, currentDone := pluginHomeCardPublicationState(current, checked.ID, checked.Revision, checked.Digest)
 	if currentState != pluginHomeCardNotOnHome {
@@ -121,12 +151,23 @@ func (h *Handlers) finishHomeCardCheck(
 		}
 		return h.homeCardResult(msg, combined, currentState, currentNext)
 	}
-	state, err := h.applyCheckedHomeCard(ctx, author, requestID, checked, baseSelection)
+	state, err := h.applyCheckedHomeCard(ctx, author, requestID, checked)
 	if err != nil {
 		return h.homeCardError(msg, combined, err, pluginHomeCardFailureNext(err))
 	}
 	status, next := h.waitForHomeCard(ctx, author, checked, state)
 	return h.homeCardResult(msg, combined, status, next)
+}
+
+func pluginCardWasRemoved(state plugins.CardState, id string) bool {
+	for _, cards := range [][]plugins.CardView{state.Cards, state.Leftovers} {
+		for _, card := range cards {
+			if card.ID == id && (card.Removed || card.Last != nil && card.Last.Status == plugins.CardStatusRemoved) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (h *Handlers) homeCardCheckFailureNext(author plugins.Author, id string) string {
@@ -166,53 +207,46 @@ func pluginHomeCardFailureNext(err error) string {
 	}
 }
 
-func (h *Handlers) homeCardBaseSelection(author plugins.Author, id string) (uint64, bool, error) {
-	if h.pluginCards == nil {
-		return 0, false, nil
-	}
-	state, err := h.pluginCards.State(author)
-	if err != nil {
-		return 0, false, err
-	}
-	return pluginCardBaseSelection(state, id), true, nil
-}
-
 func (h *Handlers) applyCheckedHomeCard(
-	ctx context.Context, author plugins.Author, requestID string, checked plugins.DraftCheckResult, baseSelection uint64,
+	ctx context.Context, author plugins.Author, requestID string, checked plugins.DraftCheckResult,
 ) (plugins.CardState, error) {
 	return h.pluginCards.Apply(ctx, author, plugins.CardApplyRequest{
 		RequestID: requestID + ":apply", ID: checked.ID, Draft: checked.Revision,
-		Digest: checked.Digest, BaseSelection: baseSelection,
+		Digest: checked.Digest, BaseSelection: checked.BaseSelection, AutoApply: checked.AutoApply,
 	})
-}
-
-func pluginCardBaseSelection(state plugins.CardState, id string) uint64 {
-	for _, cards := range [][]plugins.CardView{state.Cards, state.Leftovers} {
-		for _, card := range cards {
-			if card.ID == id {
-				return card.Revision
-			}
-		}
-	}
-	return 0
 }
 
 func (h *Handlers) waitForHomeCard(
 	ctx context.Context, author plugins.Author, checked plugins.DraftCheckResult, initial plugins.CardState,
 ) (string, string) {
+	return h.waitForHomeCardWithTimeout(ctx, author, checked, initial, pluginHomeCardWait, pluginHomeCardPoll)
+}
+
+func (h *Handlers) waitForHomeCardWithTimeout(
+	ctx context.Context, author plugins.Author, checked plugins.DraftCheckResult, initial plugins.CardState,
+	wait, poll time.Duration,
+) (string, string) {
 	state, next, done := pluginHomeCardPublicationState(initial, checked.ID, checked.Revision, checked.Digest)
 	if done {
 		return state, next
 	}
-	timer := time.NewTimer(pluginHomeCardWait)
+	timer := time.NewTimer(wait)
 	defer timer.Stop()
-	ticker := time.NewTicker(pluginHomeCardPoll)
+	ticker := time.NewTicker(poll)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return pluginHomeCardWaitingForWindow, pluginHomeCardWaitingNext
 		case <-timer.C:
+			current, err := h.pluginCards.State(author)
+			if err != nil {
+				return pluginHomeCardWaitingForWindow, pluginHomeCardWaitingNext
+			}
+			state, next, done = pluginHomeCardPublicationState(current, checked.ID, checked.Revision, checked.Digest)
+			if done {
+				return state, next
+			}
 			return pluginHomeCardWaitingForWindow, pluginHomeCardWaitingNext
 		case <-ticker.C:
 			current, err := h.pluginCards.State(author)
@@ -284,6 +318,11 @@ func pluginHomeCardOutcomeState(card plugins.CardView) (string, string, bool) {
 		return pluginHomeCardNotOnHome, pluginHomeCardFailedNext(card.Last.Reason, card.Card != nil), true
 	case plugins.CardStatusExpired:
 		return pluginHomeCardNotOnHome, pluginHomeCardExpiredNext, true
+	case plugins.CardStatusRemoved:
+		if !card.CanUndo {
+			return pluginHomeCardNotOnHome, pluginHomeCardRemovedCheckNext, true
+		}
+		return "", "", false
 	default:
 		return "", "", false
 	}

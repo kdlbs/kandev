@@ -43,6 +43,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	for _, want := range []string{
 		"to-do list", "board", "tracker", "notes", "form", "helper", "widget", "dashboard", "small tool",
 		"types", "one call", "complete view source", "draftOnly true",
+		"private draft", "don't publish unless asked",
 		"todo/notes for private card data", "board/tasks for Kandev tasks",
 	} {
 		assert.Contains(t, create.Tool.Description, want)
@@ -54,10 +55,12 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	check := with.mcpServer.ListTools()["check_home_card_kandev"]
 	for _, want := range []string{
 		"complete source", "auto-apply unless", "draftOnly is true", "located diagnostics", "state and next",
-		"apply_home_card_kandev",
+		"server captures", "no revision argument", "removed card", "private", "only if the user later asks", "apply_home_card_kandev",
 	} {
 		assert.Contains(t, check.Tool.Description, want)
 	}
+	checkProps := toolInputProperties(t, with, "check_home_card_kandev")
+	assert.NotContains(t, checkProps, "baseSelection")
 	recipeProperty, ok := toolInputProperties(t, with, "create_home_card_kandev")["recipe"].(map[string]interface{})
 	require.True(t, ok)
 	assert.Contains(t, recipeProperty["description"], "status, tasks, board, todo, notes, summary or standup")

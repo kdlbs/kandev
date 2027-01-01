@@ -8,11 +8,13 @@ import (
 
 // DraftCandidate is one checked module, ready to be pinned by a card.
 type DraftCandidate struct {
-	ID       string
-	Revision int64
-	Title    string
-	Digest   string
-	Module   []byte
+	ID        string
+	Revision  int64
+	Title     string
+	Digest    string
+	Module    []byte
+	DraftOnly bool
+	AutoApply bool
 	// Data comes from the server's recipe, never from the request.
 	Data string
 }
@@ -41,6 +43,6 @@ func (s *DraftStore) Candidate(author Author, id string, revision int64, digest 
 	}
 	return DraftCandidate{
 		ID: record.ID, Revision: revision, Title: record.Title, Digest: digest, Module: module,
-		Data: check.Data,
+		DraftOnly: check.DraftOnly, AutoApply: check.AutoApply, Data: check.Data,
 	}, nil
 }

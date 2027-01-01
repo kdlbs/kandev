@@ -130,22 +130,18 @@ func (h *Handlers) handleCreatePlugin(ctx context.Context, msg *ws.Message) (*ws
 		return h.homeCardError(msg, created, callErr, "Not on Home yet. Fix this and call check again.")
 	}
 	if draftOnly {
-		return h.homeCardResult(msg, created, "not_on_home",
-			"Draft saved. Call check_home_card_kandev with the complete source to put it on Home.")
+		return h.homeCardResult(msg, created, pluginHomeCardNotOnHome, pluginHomeCardDraftOnlyNext)
 	}
 	draft, ok := pluginDraftCreateValue(created)
 	if !ok {
 		return h.homeCardError(msg, created, errors.New("draft creation returned an invalid result"),
 			"Not on Home yet. Fix this and call check again.")
 	}
-	baseSelection, hasBase, baseErr := h.homeCardBaseSelection(author, draft.ID)
-	if baseErr != nil {
-		return h.homeCardError(msg, created, baseErr, "Not on Home yet. Fix this and call check again.")
-	}
 	checked, checkErr := h.pluginDrafts.CheckDraft(ctx, author, plugins.DraftCheckRequest{
 		RequestID: requestID + ":check", ID: draft.ID, BaseDraft: draft.Revision, Title: draft.Title, Source: draft.Source,
+		BaseSelection: 0,
 	})
-	return h.finishHomeCardCheck(ctx, msg, author, requestID, draft.ID, created, checked, checkErr, false, baseSelection, hasBase)
+	return h.finishHomeCardCheck(ctx, msg, author, requestID, draft.ID, created, checked, checkErr, false)
 }
 
 func (h *Handlers) handleCheckPlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -187,14 +183,23 @@ func (h *Handlers) handleCheckPlugin(ctx context.Context, msg *ws.Message) (*ws.
 	if err != nil {
 		return canvasBadRequest(msg, err.Error())
 	}
-	baseSelection, hasBase, baseErr := h.homeCardBaseSelection(author, id)
-	if baseErr != nil && !draftOnly {
-		return h.homeCardError(msg, nil, baseErr, "Not on Home yet. Fix this and call check again.")
+	baseSelection := uint64(0)
+	if !draftOnly {
+		var removed bool
+		baseSelection, removed, err = h.homeCardCheckBase(author, id)
+		if err != nil {
+			return h.homeCardError(msg, nil, err, pluginHomeCardFixAndCheck)
+		}
+		if removed {
+			return h.homeCardResult(msg, map[string]any{"id": id}, pluginHomeCardNotOnHome,
+				pluginHomeCardRemovedCheckNext)
+		}
 	}
 	result, callErr := h.pluginDrafts.CheckDraft(ctx, author, plugins.DraftCheckRequest{
-		RequestID: requestID, ID: id, BaseDraft: baseDraft, Title: title, Source: source, DraftOnly: draftOnly,
+		RequestID: requestID, ID: id, BaseDraft: baseDraft, BaseSelection: baseSelection,
+		Title: title, Source: source, DraftOnly: draftOnly,
 	})
-	return h.finishHomeCardCheck(ctx, msg, author, requestID, id, nil, result, callErr, draftOnly, baseSelection, hasBase)
+	return h.finishHomeCardCheck(ctx, msg, author, requestID, id, nil, result, callErr, draftOnly)
 }
 
 func (h *Handlers) handleListPlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -223,6 +228,9 @@ func (h *Handlers) handleListPlugin(ctx context.Context, msg *ws.Message) (*ws.M
 		return h.pluginDraftResponse(msg, nil, cardErr)
 	}
 	card = pluginCardStateForMCP(card)
+	if id != "" {
+		card = pluginCardStateForMCPID(card, id)
+	}
 	listed := append(append([]plugins.CardView{}, card.Cards...), card.Leftovers...)
 	return ws.NewResponse(msg.ID, msg.Action, pluginListResult{
 		Drafts: pluginDraftsValue(result), Card: card, Cards: pluginCardSummaries(listed, author.SessionID), Next: pluginHomeCardListNext,
@@ -255,6 +263,37 @@ type pluginListResult struct {
 func pluginCardStateForMCP(state plugins.CardState) plugins.CardState {
 	state.Cards = pluginCardViewsWithoutSaved(state.Cards)
 	state.Leftovers = pluginCardViewsWithoutSaved(state.Leftovers)
+	return state
+}
+
+func pluginCardStateForMCPID(state plugins.CardState, id string) plugins.CardState {
+	state = pluginCardStateForMCP(state)
+	filter := func(cards []plugins.CardView) []plugins.CardView {
+		matched := make([]plugins.CardView, 0, 1)
+		for _, card := range cards {
+			if card.ID == id {
+				matched = append(matched, card)
+			}
+		}
+		return matched
+	}
+	state.Cards = filter(state.Cards)
+	state.Leftovers = filter(state.Leftovers)
+	var selected *plugins.CardView
+	if len(state.Cards) > 0 {
+		selected = &state.Cards[0]
+	} else if len(state.Leftovers) > 0 {
+		selected = &state.Leftovers[0]
+	}
+	if selected == nil {
+		state.Revision, state.Card, state.CanUndo, state.Pending, state.Last = 0, nil, false, nil, nil
+		return state
+	}
+	state.Revision = selected.Revision
+	state.Card = selected.Card
+	state.CanUndo = selected.CanUndo
+	state.Pending = selected.Pending
+	state.Last = selected.Last
 	return state
 }
 
