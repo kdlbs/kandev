@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"go.uber.org/zap"
@@ -534,14 +535,15 @@ func (s *jsScanState) allowsDivision(src string, pos int) bool {
 func (t *jsTokenizer) scan(inTemplate bool, braceDepth int) error {
 	var state jsScanState
 	for t.pos < len(t.src) {
-		c := t.src[t.pos]
-		if isJSSpace(c) {
-			if c == '\n' || c == '\r' {
+		r, width := utf8.DecodeRuneInString(t.src[t.pos:])
+		if isJSSpaceRune(r) {
+			if isJSLineTerminator(r) {
 				state.sawNewline = true
 			}
-			t.pos++
+			t.pos += width
 			continue
 		}
+		c := t.src[t.pos]
 		if c == '/' {
 			if state.allowsDivision(t.src, t.pos) {
 				t.add(jsPunctuation, "/", 1)
@@ -554,7 +556,7 @@ func (t *jsTokenizer) scan(inTemplate bool, braceDepth int) error {
 			t.pos++
 			return nil
 		}
-		if err := t.scanOne(c, &braceDepth, &state); err != nil {
+		if err := t.scanOne(c, r, width, &braceDepth, &state); err != nil {
 			return err
 		}
 	}
@@ -564,7 +566,7 @@ func (t *jsTokenizer) scan(inTemplate bool, braceDepth int) error {
 	return nil
 }
 
-func (t *jsTokenizer) scanOne(c byte, braceDepth *int, state *jsScanState) error {
+func (t *jsTokenizer) scanOne(c byte, r rune, width int, braceDepth *int, state *jsScanState) error {
 	switch {
 	case c == '{':
 		*braceDepth++
@@ -596,21 +598,26 @@ func (t *jsTokenizer) scanOne(c byte, braceDepth *int, state *jsScanState) error
 			return err
 		}
 		state.record(t.tokens[len(t.tokens)-1], false)
-	case isJSIdentStart(c) || (c == '\\' && strings.HasPrefix(t.src[t.pos:], `\u`)):
+	case isJSIdentStartRune(r) || (c == '\\' && strings.HasPrefix(t.src[t.pos:], `\u`)):
 		t.scanIdentifier()
 		state.record(t.tokens[len(t.tokens)-1], false)
 	case c >= '0' && c <= '9':
 		t.scanNumber()
 		state.record(t.tokens[len(t.tokens)-1], false)
 	default:
-		t.add(jsPunctuation, t.src[t.pos:t.pos+1], 1)
+		t.add(jsPunctuation, t.src[t.pos:t.pos+width], width)
 		state.record(t.tokens[len(t.tokens)-1], false)
 	}
 	return nil
 }
 
-func isJSSpace(c byte) bool {
-	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v'
+func isJSLineTerminator(r rune) bool {
+	return r == '\n' || r == '\r' || r == '\u2028' || r == '\u2029'
+}
+
+func isJSSpaceRune(r rune) bool {
+	return r == ' ' || r == '\t' || r == '\f' || r == '\v' || r == '\ufeff' ||
+		isJSLineTerminator(r) || unicode.Is(unicode.Zs, r)
 }
 
 func (t *jsTokenizer) add(kind jsTokenKind, text string, width int) {
@@ -636,11 +643,12 @@ func (t *jsTokenizer) scanIdentifier() {
 			t.pos += width
 			continue
 		}
-		if !isJSIdentPart(t.src[t.pos]) {
+		r, width := utf8.DecodeRuneInString(t.src[t.pos:])
+		if r == utf8.RuneError && width == 1 || !isJSIdentPartRune(r) {
 			break
 		}
-		name.WriteByte(t.src[t.pos])
-		t.pos++
+		name.WriteRune(r)
+		t.pos += width
 	}
 	t.tokens = append(t.tokens, jsToken{kind: jsIdentifier, text: name.String(), offset: start})
 }
@@ -708,12 +716,13 @@ func (t *jsTokenizer) scanTemplate() error {
 	return &jsTokenError{code: "invalid_view", message: "The view contains unfinished template text", offset: start}
 }
 
-func isJSIdentStart(c byte) bool {
-	return c == '_' || c == '$' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c >= 0x80
+func isJSIdentStartRune(r rune) bool {
+	return r == '_' || r == '$' || unicode.IsLetter(r)
 }
 
-func isJSIdentPart(c byte) bool {
-	return isJSIdentStart(c) || (c >= '0' && c <= '9')
+func isJSIdentPartRune(r rune) bool {
+	return isJSIdentStartRune(r) || unicode.IsDigit(r) ||
+		unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Mc, r) || unicode.Is(unicode.Pc, r)
 }
 
 func isJSNumberPart(c byte) bool {
