@@ -280,91 +280,121 @@ func (r *SpritesExecutor) runPrepareScript(
 	token string,
 	onOutput func(string),
 ) error {
+	_, err := r.runPrepareScriptWithResult(ctx, sprite, req, backend, token, onOutput)
+	return err
+}
+
+func (r *SpritesExecutor) runPrepareScriptWithResult(
+	ctx context.Context,
+	sprite *sprites.Sprite,
+	req *ExecutorCreateRequest,
+	backend spriteBackend,
+	token string,
+	onOutput func(string),
+) (scriptRunResult, error) {
 	script, err := r.resolvePrepareScript(req)
 	if err != nil {
-		return err
+		return scriptRunResult{}, err
 	}
 	if script == "" {
 		r.logger.Debug("no prepare script configured, skipping")
-		return nil
+		return scriptRunResult{}, nil
 	}
-
-	stepCtx, cancel := context.WithTimeout(preparationContext(ctx), constants.SetupScriptTimeout)
-	defer cancel()
+	requiredScript, err := r.resolveRequiredPrepareScript(req)
+	if err != nil {
+		return scriptRunResult{}, err
+	}
 
 	r.logger.Debug("running prepare script")
-	cmd := sprite.CommandContext(stepCtx, "bash", "-c", script)
-	cmd.Env = r.buildSpriteEnv(req.Env, req.AgentctlStartupConfig)
+	env := r.buildSpriteEnv(req.Env, req.AgentctlStartupConfig)
 	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
-		cmd.Env = append(cmd.Env, "AGENTCTL_AUTH_TOKEN="+getMetadataString(req.Metadata, MetadataKeySpritesControlToken))
+		env = append(env, "AGENTCTL_AUTH_TOKEN="+getMetadataString(req.Metadata, MetadataKeySpritesControlToken))
 	}
-	env := cmd.Env
-	var outputBuf strings.Builder
-	var outputMu sync.Mutex
-	emitOutput := func(chunk []byte) {
-		outputMu.Lock()
-		outputBuf.Write(chunk)
-		if onOutput != nil {
-			onOutput(spritePrepareProgress(outputBuf.String(), req))
-		}
-		outputMu.Unlock()
+	prepareInvocation, requiredInvocation, err := newScriptRunnerInvocations(
+		script, requiredScript, "bash", constants.SetupScriptTimeout,
+	)
+	if err != nil {
+		return scriptRunResult{}, err
 	}
-	if backend == spriteBackendV2 {
-		v2cmd := r.newSpritesV2Client(token).Sprites.Exec.Command(sprite.Name(), "bash", "-c", script)
-		v2cmd.Env = env
-		writer := spriteOutputWriter(emitOutput)
-		v2cmd.Stdout, v2cmd.Stderr = writer, writer
-		if err := v2cmd.RunStreaming(stepCtx); err != nil {
-			return prepareScriptFailureError(err)
+	progress := &spritePrepareProgressCollector{onOutput: onOutput}
+	run := func(runCtx context.Context, command string) (string, error) {
+		output, runErr := r.runSpriteCommandCombinedEnvStreaming(
+			runCtx, token, sprite, backend, req,
+			progress.callbackFor(command, prepareInvocation.confirmCommand, requiredInvocation.confirmCommand),
+			"bash", env, "-c", command,
+		)
+		return string(output), runErr
+	}
+	result, runErr := runScriptWithRequiredInvocations(
+		preparationContext(ctx), prepareInvocation, requiredInvocation, run,
+	)
+	if runErr != nil {
+		return result, prepareScriptFailureError(runErr)
+	}
+	return result, nil
+}
+
+type spritePrepareOutputStream struct {
+	mu       sync.Mutex
+	output   bytes.Buffer
+	req      *ExecutorCreateRequest
+	onOutput func(string)
+}
+
+type spritePrepareProgressCollector struct {
+	mu       sync.Mutex
+	runs     int
+	prepare  string
+	required string
+	onOutput func(string)
+}
+
+func (c *spritePrepareProgressCollector) callbackFor(command string, confirmCommands ...string) func(string) {
+	for _, confirmCommand := range confirmCommands {
+		if command == confirmCommand {
+			return nil
 		}
+	}
+	if c.onOutput == nil {
 		return nil
 	}
-	if backend != spriteBackendV1 {
-		return fmt.Errorf("sprite backend identity is required for command transport")
-	}
-	cmd = sprite.CommandContext(stepCtx, "bash", "-c", script)
-	cmd.Env = env
-
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return fmt.Errorf("failed to get stdout pipe: %w", err)
-	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		return fmt.Errorf("failed to get stderr pipe: %w", err)
-	}
-
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("failed to start prepare script: %w", err)
-	}
-
-	// Stream stdout and stderr concurrently (io.MultiReader is sequential,
-	// which blocks stderr until stdout EOF — bad for git progress output).
-	var wg sync.WaitGroup
-	readStream := func(rd io.Reader) {
-		defer wg.Done()
-		buf := make([]byte, 4096)
-		for {
-			n, readErr := rd.Read(buf)
-			if n > 0 {
-				emitOutput(buf[:n])
-			}
-			if readErr != nil {
-				break
-			}
+	c.mu.Lock()
+	required := c.runs > 0
+	c.runs++
+	c.mu.Unlock()
+	return func(output string) {
+		c.mu.Lock()
+		if required {
+			c.required = output
+		} else {
+			c.prepare = output
+		}
+		combined := strings.TrimSpace(c.prepare + "\n" + c.required)
+		c.mu.Unlock()
+		if combined != "" {
+			c.onOutput(combined)
 		}
 	}
-	wg.Add(2)
-	go readStream(stdout)
-	go readStream(stderr)
+}
 
-	waitErr := cmd.Wait()
-	wg.Wait() // ensure all output is collected
-
-	if waitErr != nil {
-		return prepareScriptFailureError(waitErr)
+func (s *spritePrepareOutputStream) Write(data []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.output.Write(data); err != nil {
+		return 0, err
 	}
-	return nil
+	if s.onOutput != nil {
+		if output := spritePrepareProgress(s.output.String(), s.req); output != "" {
+			s.onOutput(output)
+		}
+	}
+	return len(data), nil
+}
+
+func (s *spritePrepareOutputStream) Bytes() []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]byte(nil), s.output.Bytes()...)
 }
 
 func spritePrepareProgress(raw string, req *ExecutorCreateRequest) string {

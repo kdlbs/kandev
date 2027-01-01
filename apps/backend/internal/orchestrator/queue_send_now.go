@@ -47,7 +47,27 @@ func (s *Service) SendQueuedNowForSession(ctx context.Context, identity messageq
 	return s.sendQueuedNow(ctx, &identity, identity.SessionID, scope, entryID)
 }
 
+// SendQueuedNowForSessionAtTurn replaces only the turn observed by the caller.
+func (s *Service) SendQueuedNowForSessionAtTurn(
+	ctx context.Context,
+	identity messagequeue.QueueSessionIdentity,
+	scope, entryID, expectedTurnID string,
+) (int, error) {
+	if expectedTurnID == "" {
+		return 0, ErrSendNowTurnChanged
+	}
+	return s.sendQueuedNowAtTurn(ctx, &identity, identity.SessionID, scope, entryID, expectedTurnID)
+}
+
 func (s *Service) sendQueuedNow(ctx context.Context, identity *messagequeue.QueueSessionIdentity, sessionID, scope, entryID string) (int, error) {
+	return s.sendQueuedNowAtTurn(ctx, identity, sessionID, scope, entryID, "")
+}
+
+func (s *Service) sendQueuedNowAtTurn(
+	ctx context.Context,
+	identity *messagequeue.QueueSessionIdentity,
+	sessionID, scope, entryID, expectedTurnID string,
+) (int, error) {
 	// Dispatching a queued prompt puts an agent to work: session.prompt.
 	if err := s.authorizeSessionPrompt(ctx, sessionID); err != nil {
 		return 0, err
@@ -65,6 +85,9 @@ func (s *Service) sendQueuedNow(ctx context.Context, identity *messagequeue.Queu
 	turnBefore, err := s.captureSendNowTurn(ctx, sessionID)
 	if err != nil {
 		return 0, err
+	}
+	if expectedTurnID != "" && turnBefore != expectedTurnID {
+		return 0, ErrSendNowTurnChanged
 	}
 	return s.sendQueuedNowAfterCapture(ctx, identity, sessionID, scope, entryID, turnBefore)
 }

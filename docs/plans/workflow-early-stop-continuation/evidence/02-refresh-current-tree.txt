@@ -1,0 +1,6 @@
+Task 02 race checks refreshed on current base `dfd513564072af83630cb2f52ac0b41eb83f7faf`. Both commands passed.
+
+- Orchestrator early-stop, missing-signal and subscription tests: `cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'EarlyStop|MissingSignal|AgentSubscription'`.
+- SQLite early-stop repository tests: `cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'EarlyStop'`.
+
+The checks cover the one-continuation claim, hold conditions, limit routing and recovery behavior at the latest source revision.

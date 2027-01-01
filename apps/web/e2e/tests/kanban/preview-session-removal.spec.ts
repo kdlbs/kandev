@@ -288,15 +288,14 @@ test.describe("Preview owned deletion", () => {
       await waitForTaskSessionsSettled(testPage, task.task_id);
       const history = await observeRemovalSelection(testPage);
       try {
-        const expected = validLink ? other.session_id : primary.session_id;
         const chat = preview.locator('[data-testid="session-chat"]:visible');
-        await expect(chat).toHaveAttribute("data-session-id", expected);
-        await expect(
-          chat.getByText(validLink ? REMOVAL_OTHER_TEXT : REMOVAL_PRIMARY_TEXT, { exact: true }),
-        ).toBeVisible();
+        // A valid request opens its non-primary target; a removed request falls
+        // back to the most recently active owned session.
+        await expect(chat).toHaveAttribute("data-session-id", other.session_id);
+        await expect(chat.getByText(REMOVAL_OTHER_TEXT, { exact: true })).toBeVisible();
         await expect
           .poll(() => new URL(testPage.url()).searchParams.get("sessionId"))
-          .toBe(expected);
+          .toBe(other.session_id);
         expect((await history.read()).map((sample) => sample.pinnedSessionId)).not.toContain(
           old.session_id,
         );

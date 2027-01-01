@@ -98,7 +98,9 @@ export const componentProps = {
       .max(6),
   }),
   FilePreview: z.strictObject({
-    path: text(1, 1024),
+    path: text(1, 1024).describe(
+      "Path from the session working directory. Use .kandev-artifacts/<name> for files in KANDEV_TASK_ARTIFACTS_DIR.",
+    ),
     repo: text(0, 255).describe(repoDescription).optional(),
     title: text(0, 120).optional(),
     caption: text(0, 500).optional(),

@@ -75,6 +75,8 @@ export function EnvironmentSetupSection(props: EnvironmentSetupSectionProps) {
         editorOpen={model.editorOpen}
         onEditorOpenChange={model.setEditorOpen}
         editorInitial={model.editorInitial}
+        editorTarget={model.editorTarget}
+        missingRepositoryScript={model.missingRepositoryScript}
         profileId={profileId}
         profileName={profileName}
         isSSH={model.isSSH}

@@ -55,6 +55,7 @@ var (
 // Store is the environment setup slice of the task repository.
 type Store interface {
 	CreateEnvironmentSetupRevision(ctx context.Context, revision *taskmodels.EnvironmentSetupRevision) error
+	CreateEnvironmentSetupProposal(ctx context.Context, revision *taskmodels.EnvironmentSetupRevision, expectedActiveRevisionID string) error
 	GetEnvironmentSetupRevision(ctx context.Context, id string) (*taskmodels.EnvironmentSetupRevision, error)
 	GetOpenEnvironmentSetupRevision(ctx context.Context, profileID string) (*taskmodels.EnvironmentSetupRevision, error)
 	GetActiveEnvironmentSetupRevision(ctx context.Context, profileID string) (*taskmodels.EnvironmentSetupRevision, error)
@@ -300,6 +301,10 @@ type RevisionView struct {
 	ID                    string                                     `json:"id"`
 	ExecutorProfileID     string                                     `json:"executor_profile_id"`
 	RunID                 string                                     `json:"run_id,omitempty"`
+	SourceTaskID          string                                     `json:"source_task_id,omitempty"`
+	PrepareScript         *string                                    `json:"prepare_script,omitempty"`
+	BasePrepareScript     *string                                    `json:"base_prepare_script,omitempty"`
+	PrepareScriptChanged  bool                                       `json:"prepare_script_changed,omitempty"`
 	Source                string                                     `json:"source"`
 	Status                taskmodels.EnvironmentSetupRevisionStatus  `json:"status"`
 	SharedScript          string                                     `json:"shared_script"`
@@ -525,18 +530,23 @@ func (s *Service) revisionView(
 		ID:                revision.ID,
 		ExecutorProfileID: revision.ExecutorProfileID,
 		RunID:             revision.RunID,
-		Source:            revision.Source,
-		Status:            revision.Status,
-		SharedScript:      revision.SharedScript,
-		Repositories:      make([]RevisionRepositoryView, 0, len(revision.Repositories)),
-		RequiredSecrets:   make([]RequiredSecretView, 0, len(revision.RequiredSecrets)),
-		SecretBindings:    append([]taskmodels.EnvironmentSetupSecretBinding(nil), revision.SecretBindings...),
-		Summary:           revision.Summary,
-		Digest:            revision.Digest,
-		ApprovedBy:        revision.ApprovedBy,
-		ApprovedAt:        revision.ApprovedAt,
-		CreatedAt:         revision.CreatedAt,
-		UpdatedAt:         revision.UpdatedAt,
+		SourceTaskID:      revision.SourceTaskID,
+		PrepareScript:     cloneStringPointer(revision.PrepareScript),
+		BasePrepareScript: cloneStringPointer(revision.BasePrepareScript),
+		PrepareScriptChanged: revision.PrepareScript != nil && revision.BasePrepareScript != nil &&
+			*revision.BasePrepareScript != profile.PrepareScript,
+		Source:          revision.Source,
+		Status:          revision.Status,
+		SharedScript:    revision.SharedScript,
+		Repositories:    make([]RevisionRepositoryView, 0, len(revision.Repositories)),
+		RequiredSecrets: make([]RequiredSecretView, 0, len(revision.RequiredSecrets)),
+		SecretBindings:  append([]taskmodels.EnvironmentSetupSecretBinding(nil), revision.SecretBindings...),
+		Summary:         revision.Summary,
+		Digest:          revision.Digest,
+		ApprovedBy:      revision.ApprovedBy,
+		ApprovedAt:      revision.ApprovedAt,
+		CreatedAt:       revision.CreatedAt,
+		UpdatedAt:       revision.UpdatedAt,
 	}
 	configured := configuredProfileEnvKeys(profile)
 	bound := make(map[string]struct{}, len(revision.SecretBindings))

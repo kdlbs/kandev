@@ -13,6 +13,7 @@ import type {
   WorkflowSessionTarget,
   WorkflowAgentOverrides,
   WorkflowCompletionConditions,
+  WorkflowEarlyStopPolicy,
   WorkflowProfileSnapshot,
   WorkflowStep,
 } from "@/lib/types/http";
@@ -79,6 +80,7 @@ export type KanbanState = {
     disable_unclassified_fallback?: boolean;
     complete_task_on_enter?: boolean;
     completion_conditions?: WorkflowCompletionConditions | null;
+    early_stop?: WorkflowEarlyStopPolicy | null;
     cancel_triggers_turn_complete?: boolean;
     /** Maximum concurrent tasks allowed in this step. 0 or undefined means unlimited. */
     wip_limit?: number;

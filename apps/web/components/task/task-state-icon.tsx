@@ -520,6 +520,7 @@ export function getTaskStateIconLabelKey({
   const stateLabelKeys: Partial<Record<TaskState, string>> = {
     CREATED: "common:taskStateCreated",
     TODO: "common:taskStateTodo",
+    IN_PROGRESS: "common:taskStateInProgress",
     BLOCKED: "common:taskStateBlocked",
     FAILED: "common:taskStateFailed",
     CANCELLED: "common:taskStateCancelled",

@@ -14,7 +14,22 @@ import (
 
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 )
+
+func encodeWorkflowEarlyStop(policy *wfmodels.EarlyStopPolicy) (any, error) {
+	if policy == nil {
+		return nil, nil
+	}
+	if err := policy.Validate(); err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(policy)
+	if err != nil {
+		return nil, fmt.Errorf("marshal workflow early stop policy: %w", err)
+	}
+	return string(data), nil
+}
 
 var (
 	ErrWorkflowCompletionVersionConflict = repoerrors.ErrWorkflowCompletionVersionConflict

@@ -177,19 +177,22 @@ async function withPhoneViewport(run: () => Promise<void>) {
 }
 
 describe("combined activity chip", () => {
-  it("shows agent, background, and failed segments with the same accessible name", () => {
+  it("shows only running work when agents or jobs have also failed", () => {
     state.agents = [
       agent("running", "running", { title: LIST_TITLE }),
       agent("failed", "failed", { title: "Check migrations", finishedAt: LATER }),
     ];
-    state.workloads = [workload("job-1")];
+    state.workloads = [
+      workload("job-1"),
+      workload("failed-job", { state: "failed", finished_at: LATER }),
+    ];
     state.messages[SESSION_ID] = [userMessage()];
     renderChip();
 
     const chip = screen.getByTestId(CHIP_ID);
-    expect(chip.textContent).toBe("1 agent · 1 background · 1 failed");
-    expect(chip.getAttribute("aria-label")).toBe("1 agent · 1 background · 1 failed");
-    expect(screen.getByTestId("background-work-chip-failed-icon")).toBeTruthy();
+    expect(chip.textContent).toBe("1 agent · 1 background");
+    expect(chip.getAttribute("aria-label")).toBe("1 agent · 1 background");
+    expect(screen.queryByTestId("background-work-chip-failed-icon")).toBeNull();
   });
 
   it("keeps the old background chip wording when there are no agents or failures", () => {
@@ -216,21 +219,45 @@ describe("combined activity chip", () => {
     expect(chip.textContent).toBe("1 agent · 1 finished");
   });
 
-  it("hides the chip when nothing runs, nothing failed recently, and there is no wait", () => {
-    state.agents = [agent("done", "completed")];
-    state.workloads = [workload("done", { state: "completed" })];
+  it("hides the chip when only failed work remains", () => {
+    state.agents = [agent("failed", "failed", { finishedAt: LATER })];
+    state.workloads = [workload("failed-job", { state: "failed", finished_at: LATER })];
     state.messages[SESSION_ID] = [userMessage()];
     renderChip();
     expect(screen.queryByTestId(CHIP_ID)).toBeNull();
   });
 
-  it("clears the failed segment after a new user message", () => {
-    state.agents = [agent("failed", "failed", { finishedAt: LATER })];
-    state.messages[SESSION_ID] = [userMessage()];
-    const { rerender } = renderChip();
+  it("uses the activity icon for a failed command-wait result", () => {
+    state.workloads = [workload("job-1", { state: "failed", finished_at: LATER })];
+    renderChip({
+      commandWait: wait({
+        phase: "inspect",
+        active: 0,
+        failed: 1,
+        finished_work_ids: ["job-1"],
+        live_work_ids: [],
+      }),
+    });
+
+    const chip = screen.getByTestId(CHIP_ID);
+    expect(chip.textContent).toBe("1 failed");
+    expect(chip.querySelector(".tabler-icon-activity")).toBeTruthy();
+    expect(screen.queryByTestId("background-work-chip-failed-icon")).toBeNull();
+  });
+
+  it("hides the failed result when its command wait clears", () => {
+    state.workloads = [workload("job-1", { state: "failed", finished_at: LATER })];
+    const { rerender } = renderChip({
+      commandWait: wait({
+        phase: "inspect",
+        active: 0,
+        failed: 1,
+        finished_work_ids: ["job-1"],
+        live_work_ids: [],
+      }),
+    });
     expect(screen.getByTestId(CHIP_ID).textContent).toBe("1 failed");
 
-    state.messages[SESSION_ID] = [userMessage(), userMessage("2026-12-30T10:02:00Z")];
     rerender(<BackgroundWorkChip sessionId={SESSION_ID} />);
     expect(screen.queryByTestId(CHIP_ID)).toBeNull();
   });

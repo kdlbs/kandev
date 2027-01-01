@@ -714,6 +714,7 @@ function useDescriptionInput({
 type FormInputsToolbarProps = {
   onAttach: () => void;
   disabled?: boolean;
+  mobileWritingSpace?: boolean;
   quickChatComposer?: boolean;
   onEnhancePrompt?: () => void;
   isEnhancingPrompt?: boolean;
@@ -732,6 +733,7 @@ type FormInputsToolbarProps = {
 function FormInputsToolbar({
   onAttach,
   disabled,
+  mobileWritingSpace,
   quickChatComposer,
   onEnhancePrompt,
   isEnhancingPrompt,
@@ -748,7 +750,7 @@ function FormInputsToolbar({
 }: FormInputsToolbarProps) {
   return (
     <div
-      className="flex min-w-0 items-center p-1"
+      className={cn("flex min-w-0 items-center p-1", mobileWritingSpace && "shrink-0")}
       data-testid={quickChatComposer ? "quick-chat-composer-toolbar" : undefined}
     >
       {toolbarLeadingActions}
@@ -963,6 +965,16 @@ function DraggingOverlay({ isDragging }: { isDragging: boolean }) {
   );
 }
 
+function taskFormMobileLayout(mobileWritingSpace?: boolean) {
+  return {
+    root: mobileWritingSpace
+      ? "flex min-h-36 flex-1 flex-col [[data-keyboard-open=true]:not(:has(input:focus))_&]:min-h-[max(9rem,100%)]"
+      : undefined,
+    frame: mobileWritingSpace ? "flex min-h-0 flex-1 flex-col overflow-hidden" : undefined,
+    context: mobileWritingSpace ? "min-h-0 overflow-y-auto" : undefined,
+  };
+}
+
 type TaskDescriptionInputProps = {
   isLaunchPromptPreview: boolean;
   launchPromptPreview: string;
@@ -1015,7 +1027,8 @@ function TaskDescriptionInput({
         placeholder={descriptionPlaceholder}
         autoFocus={autoFocus}
         disabled={disabled}
-        className={mobileWritingSpace ? "min-h-[50dvh] max-h-[60dvh] overflow-y-auto" : undefined}
+        containerClassName={mobileWritingSpace ? "flex min-h-10 flex-1 flex-col" : undefined}
+        className={mobileWritingSpace ? "min-h-10 max-h-none flex-1 overflow-y-auto" : undefined}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
       />
@@ -1038,7 +1051,7 @@ function TaskDescriptionInput({
         isSessionMode
           ? "min-h-[120px] max-h-[240px] resize-none overflow-auto text-[13px]"
           : "min-h-[96px] max-h-[240px] resize-y overflow-auto text-[13px]",
-        mobileWritingSpace && "min-h-[50dvh] max-h-[50dvh] resize-none",
+        mobileWritingSpace && "min-h-10 max-h-none flex-1 resize-none overflow-y-auto",
       )}
       required={isSessionMode}
       disabled={disabled}
@@ -1082,6 +1095,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
   taskId = null,
 }: TaskFormInputsProps) {
   const { t } = useTranslation();
+  const mobileLayout = taskFormMobileLayout(mobileWritingSpace);
   const [isLaunchPromptPreview, setIsLaunchPromptPreview] = useState(false);
   const hasLaunchPromptPreview = Boolean(launchPreview?.stepPrompt.trim());
   useEffect(() => {
@@ -1202,19 +1216,26 @@ export const TaskFormInputs = memo(function TaskFormInputs({
 
   return (
     <div
-      className="relative min-w-0 max-w-full"
+      className={cn("relative min-w-0 max-w-full", mobileLayout.root)}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <div className="min-w-0 max-w-full rounded-md border border-input bg-transparent focus-within:border-ring">
-        <ContextZone
-          items={contextItems}
-          leadingContent={contextLeadingContent}
-          rowClassName={quickChatComposer ? "gap-2 px-3 py-2" : undefined}
-          scrollable={!quickChatComposer}
-          hideEmptyRow={hideEmptyContextRow}
-        />
+      <div
+        className={cn(
+          "min-w-0 max-w-full rounded-md border border-input bg-transparent focus-within:border-ring",
+          mobileLayout.frame,
+        )}
+      >
+        <div className={mobileLayout.context}>
+          <ContextZone
+            items={contextItems}
+            leadingContent={contextLeadingContent}
+            rowClassName={quickChatComposer ? "gap-2 px-3 py-2" : undefined}
+            scrollable={!quickChatComposer}
+            hideEmptyRow={hideEmptyContextRow}
+          />
+        </div>
         {validationError && (
           <p
             role="alert"
@@ -1246,6 +1267,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
         <FormInputsToolbar
           onAttach={handleAttachClick}
           disabled={disabled}
+          mobileWritingSpace={mobileWritingSpace}
           quickChatComposer={quickChatComposer}
           onEnhancePrompt={onEnhancePrompt}
           isEnhancingPrompt={isEnhancingPrompt}

@@ -413,6 +413,48 @@ describe("workflow step completion fields", () => {
   });
 });
 
+describe("workflow step early stop fields", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("preserves the policy and sends an explicit reset", async () => {
+    const policy = { max_continues: 3, then: "initial_agent" as const };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          id: "step-1",
+          workflow_id: "wf-1",
+          name: REVIEW_STEP_NAME,
+          position: 1,
+          color: STEP_COLOR,
+          early_stop: policy,
+          created_at: "",
+          updated_at: "",
+        }),
+      ),
+    );
+
+    const created = await createWorkflowStepAction({
+      workflow_id: "wf-1",
+      name: REVIEW_STEP_NAME,
+      position: 1,
+      color: STEP_COLOR,
+      early_stop: policy,
+    });
+    expect(created.early_stop).toEqual(policy);
+    await updateWorkflowStepAction("step-1", { early_stop: null });
+
+    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({
+      early_stop: policy,
+    });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({ early_stop: null });
+  });
+});
+
 describe("workflow step stage types", () => {
   beforeEach(() => {
     vi.stubGlobal(

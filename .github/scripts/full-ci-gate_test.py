@@ -437,7 +437,7 @@ class MergedCleanupApi(FakeApi):
             raise MODULE.GateError("unexpected tested revision")
         if path in self.blob_overrides:
             return self.blob_overrides[path]
-        return MODULE.CLEANUP_SAFE_DEFINITION_BLOBS[path]
+        return next(iter(MODULE.CLEANUP_SAFE_DEFINITION_BLOBS[path]))
 
     def expected_blob_mismatch(self, path):
         self.blob_overrides[path] = "unknown-definition"
@@ -1002,7 +1002,7 @@ class CleanupTests(MergedCleanupTestCases, unittest.TestCase):
                 usedforsecurity=False,
             ).hexdigest()
             with self.subTest(path=path):
-                self.assertEqual(blob, expected)
+                self.assertIn(blob, expected)
 
     def candidate(self, workflow="full-ci.yml", head=HEAD_B, association_head=None, **changes):
         item = run(workflow, MERGE_B, head=head, association_head=association_head,

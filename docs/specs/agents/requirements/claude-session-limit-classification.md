@@ -1,8 +1,8 @@
 ---
-status: draft
+status: active
 system: agents
 created: 2026-10-01
-updated: 2026-12-30
+updated: 2026-12-31
 owners:
   - kandev
 ---
@@ -86,6 +86,14 @@ Recognizing this notice lets existing policies distinguish exhausted quota from 
   The limit, its reset line and the sanitized diagnostics shall remain in the technical details. The bar shall not state that Kandev will retry.
   A refusal that cannot be repeated shall remove the session's recovery actions and keep **Use another agent**.
   The full recovery card shall replace the bar only when authentication, storage, branch, history or workspace recovery applies.
+- **AC-AGENTS-CLAUDE-SESSION-LIMIT-001.16:** After a non-retained `provider_quota_limited` failure of any provider moves into the transcript history, it shall show one quiet row in the failure's position.
+  The row shall name the provider's usage limit and say that the turn did not finish. It shall not show the generic agent error, a Resolved or Dismissed badge, or a warning surface.
+  **Show details** shall reveal the sanitized provider message, the model when known, and the existing time, attempt and execution identifiers. Details shall be closed at first.
+- **AC-AGENTS-CLAUDE-SESSION-LIMIT-001.17:** The row shall offer **Continue** when the failure's session was resumed with its conversation, the session accepts ordinary manual input, and no user message, agent output or newer failure follows the row.
+  Availability shall not depend on the reset time. One activation shall submit one visible `continue` message to that session and keep the composer draft. Repeated activation or another viewer shall not submit another one.
+  A rejected submission shall keep **Continue** and show localized feedback. If the limit still applies, the new failure shall show the usage-limit bar.
+  **Continue** shall be absent after a fresh start, on older failures, and once work follows the row. **Resume** shall keep its behavior and shall not submit a message.
+  Phone shall offer the same actions without horizontal overflow, with touch targets of at least 44 px.
 
 ## Out of scope
 
@@ -98,4 +106,5 @@ Recognizing this notice lets existing policies distinguish exhausted quota from 
 
 - [Claude session-limit fix](../../../plans/claude-session-limit-classification/plan.md).
 - [Dynamic handoff error retirement](../../../plans/dynamic-handoff-error-retirement/plan.md) plans criteria .13 through .15.
+- [Usage-limit history row](../../../plans/usage-limit-history-row/plan.md) plans criteria .16 and .17.
 - [Office mid-run quota notices](../../../plans/office-midrun-quota-classification/plan.md) extends the notice catalogue for issue #5222.

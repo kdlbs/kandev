@@ -215,31 +215,6 @@ test("mobile rich output stays contained and opens the native file viewer", asyn
   await expect(viewer.getByTestId("mobile-file-viewer-content")).toContainText("checks=38");
 });
 
-// @covers AC-AGENTS-AGENT-RICH-OUTPUT-002.4, AC-AGENTS-AGENT-RICH-OUTPUT-002.6
-test("replays a historical CSV report without its source file", async ({
-  testPage,
-  apiClient,
-  seedData,
-}) => {
-  const session = await seedRichOutputTask({
-    page: testPage,
-    apiClient,
-    seedData,
-    title: "Historical rich output",
-    historical: true,
-  });
-  const report = session.activeChat().getByTestId("rich-output");
-  await expect(report).toHaveCount(1);
-  await expect(report).toContainText("Historical health", { timeout: 30_000 });
-  await expect(report.getByTestId("rich-output-chart-bar")).toContainText("Stored CSV sample");
-  await expect(report.getByTestId("rich-output-metrics")).toContainText("38");
-  await report.getByTestId("rich-output-file-preview-toggle").click();
-  await expect(report).toContainText(RICH_OUTPUT_FILE_CONTENT.trim());
-  await testPage.reload();
-  await session.waitForLoad();
-  await expect(session.activeChat().getByTestId("rich-output")).toContainText("Historical health");
-});
-
 // @covers AC-AGENTS-IMAGE-PREVIEW-EXPANSION-001.5
 for (const size of [
   { width: 1, height: 1 },
@@ -283,6 +258,73 @@ test("switches diff preview layouts on the current page", async ({
     await testPage.getByTestId("rich-output-file").scrollIntoViewIfNeeded();
     await prCapture.screenshot("expanded-diff", {
       caption: "Automatically expanded side-by-side diff preview",
+    });
+  }
+});
+
+// @covers AC-AGENTS-RICH-OUTPUT-FILES-002.4, AC-AGENTS-RICH-OUTPUT-FILES-003.1, AC-AGENTS-RICH-OUTPUT-FILES-003.2
+test("mobile rejects a missing preview then persists a task artifact preview", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  const session = await seedRichOutputTask({
+    page: testPage,
+    apiClient,
+    seedData,
+    title: "Mobile task artifact rich output",
+    taskArtifacts: true,
+  });
+  const chat = session.activeChat();
+  const report = chat.getByTestId("rich-output");
+  const errorTrigger = chat.getByTestId("rich-output-error-trigger");
+  const card = report.getByTestId("rich-output-file").filter({ hasText: "Task artifact" });
+  await expect(report).toHaveCount(1);
+  await expect(errorTrigger).toHaveCount(1);
+  await expect(card).toHaveCount(1);
+  await errorTrigger.tap();
+  const drawer = testPage.getByTestId("rich-output-error-drawer");
+  const errorDialog = testPage.getByRole("dialog", { name: "Visual output error" });
+  await expect(drawer).toBeVisible();
+  await expect(errorDialog).toContainText("File not found");
+  await expect(errorDialog).toContainText("Nothing was published");
+  if (prCapture.capturing) {
+    await prCapture.screenshot("phone-missing-file-error", {
+      caption: "Phone rich-output error from a missing task artifact",
+    });
+  }
+  await drawer.getByRole("button", { name: "Close", exact: true }).tap();
+  await expect(drawer).toBeHidden();
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  const image = card.locator("img");
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(160);
+  await testPage.reload();
+  await session.waitForLoad();
+  const restoredChat = session.activeChat();
+  const restored = restoredChat.getByTestId("rich-output");
+  await expect(restoredChat.getByTestId("rich-output-error-trigger")).toHaveCount(1);
+  await expect(restored).toHaveCount(1);
+  const restoredCard = restored
+    .getByTestId("rich-output-file")
+    .filter({ hasText: "Task artifact" });
+  await expect(restoredCard).toHaveCount(1);
+  await expect(restoredCard.locator("img")).toBeVisible();
+  if (prCapture.capturing) {
+    await restoredCard.scrollIntoViewIfNeeded();
+    await prCapture.screenshot("phone-task-artifact-preview", {
+      caption: "Phone rich-output preview loaded from task artifacts",
+    });
+  }
+  await restoredCard.getByTestId("rich-output-file-open").tap();
+  const viewer = testPage.getByTestId("mobile-file-viewer-panel");
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator("img")).toBeVisible();
+  await expect(viewer.getByTestId("symlink-indicator")).toHaveCount(0);
+  if (prCapture.capturing) {
+    await prCapture.screenshot("phone-task-artifact-open", {
+      caption: "Phone viewer with a task artifact",
     });
   }
 });

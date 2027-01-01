@@ -186,7 +186,7 @@ function RemoteCredentialsHeader() {
   );
 }
 
-function useRemoteCredentialCatalog() {
+export function useRemoteCredentialCatalog() {
   const [authSpecs, setAuthSpecs] = useState<RemoteAuthSpec[]>([]);
   const [configBundles, setConfigBundles] = useState<AgentConfigBundle[]>([]);
   const [loading, setLoading] = useState(true);
@@ -204,7 +204,7 @@ function useRemoteCredentialCatalog() {
   return { authSpecs, configBundles, loading };
 }
 
-function hasRemoteCredentialsChanges({
+export function hasRemoteCredentialsChanges({
   authMode,
   baselineAuthMode,
   selectedIds,

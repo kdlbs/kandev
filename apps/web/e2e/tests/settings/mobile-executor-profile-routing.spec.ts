@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
@@ -14,6 +14,10 @@ const DOCKERFILE = "FROM busybox\nWORKDIR /workspace\n";
 
 function canonicalProfilePath(profileId: string): string {
   return `/settings/executors/${encodeURIComponent(profileId)}`;
+}
+
+function imageTag(page: Page) {
+  return page.getByRole("textbox", { name: "Image Tag" });
 }
 
 async function expectTouchTarget(locator: Locator, label: string) {
@@ -54,7 +58,7 @@ test("phone profile navigation reaches the complete Docker editor", async ({
     await profileCard.tap();
     await expect(testPage).toHaveURL(canonicalProfilePath(profile.id));
 
-    await expect(testPage.locator("#image-tag")).toBeVisible();
+    await expect(imageTag(testPage)).toBeVisible();
     await expect(testPage.getByText("Dockerfile", { exact: true })).toBeVisible();
     const buildButton = testPage.getByRole("button", { name: "Build Image" });
     await expect(buildButton).toBeVisible();
@@ -66,7 +70,7 @@ test("phone profile navigation reaches the complete Docker editor", async ({
     await buildResponse;
     await expect(testPage.getByText("Success", { exact: true })).toBeVisible();
 
-    await testPage.locator("#image-tag").fill(EDITED_IMAGE_TAG);
+    await imageTag(testPage).fill(EDITED_IMAGE_TAG);
     const floatingSave = testPage.getByTestId("settings-floating-save");
     const saveButton = floatingSave.getByRole("button", { name: "Save changes" });
     await expectTouchTarget(saveButton, "Mobile profile save button");
@@ -88,15 +92,23 @@ test("phone profile navigation reaches the complete Docker editor", async ({
       .toBe(EDITED_IMAGE_TAG);
 
     await testPage.reload();
-    await expect(testPage.locator("#image-tag")).toHaveValue(EDITED_IMAGE_TAG);
+    await testPage.getByRole("tab", { name: "General" }).tap();
+    await expect(imageTag(testPage)).toHaveValue(EDITED_IMAGE_TAG);
     await assertNoDocumentHorizontalOverflow(testPage, "mobile canonical executor profile editor");
 
+    const dockerTarget = `setting-executor-profile-${profile.id}-docker`;
     const legacyBookmark =
       `/settings/executor/${encodeURIComponent(executor.id)}/profile/${encodeURIComponent(profile.id)}` +
-      "?tab=advanced#docker";
+      `?tab=advanced#${dockerTarget}`;
     await testPage.goto(legacyBookmark);
-    await expect(testPage).toHaveURL(`${canonicalProfilePath(profile.id)}?tab=advanced#docker`);
-    await expect(testPage.locator("#image-tag")).toHaveValue(EDITED_IMAGE_TAG);
+    await expect(testPage).toHaveURL(
+      `${canonicalProfilePath(profile.id)}?tab=advanced#${dockerTarget}`,
+    );
+    await expect(testPage.getByRole("tab", { name: "General" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(imageTag(testPage)).toHaveValue(EDITED_IMAGE_TAG);
     await expect(testPage.getByRole("button", { name: "Build Image" })).toBeVisible();
     await assertNoDocumentHorizontalOverflow(testPage, "mobile legacy executor profile bookmark");
   } finally {

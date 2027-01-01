@@ -86,9 +86,16 @@ func (s *Service) admitAgentSubscription(
 	}
 	state, detail := "", ""
 	if includeState {
-		state, detail, err = s.AgentSubscriptionCurrentState(
-			ctx, candidate.TargetKind, candidate.TargetTaskID, candidate.TargetSessionID, candidate.TargetKey,
-		)
+		if candidate.TargetKind == models.AgentSubscriptionTargetTask &&
+			candidate.SubscriberTaskID == candidate.TargetTaskID {
+			state, detail, err = s.agentSubscriptionTaskCurrentStateExcludingSession(
+				ctx, candidate.TargetTaskID, candidate.SubscriberSessionID,
+			)
+		} else {
+			state, detail, err = s.AgentSubscriptionCurrentState(
+				ctx, candidate.TargetKind, candidate.TargetTaskID, candidate.TargetSessionID, candidate.TargetKey,
+			)
+		}
 		if err != nil {
 			return nil, false, "", "", err
 		}

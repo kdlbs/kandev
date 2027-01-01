@@ -127,6 +127,60 @@ func TestACPPreviewProcessPeer(t *testing.T) {
 	os.Exit(0)
 }
 
+// @covers AC-AGENTS-MCP-APPLY-001.7
+func TestProviderReplacementKeepsNegotiatedACPVersion(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		selected uint16
+		launches string
+	}{
+		{name: "v1 selection", selected: 1, launches: "2 exit 1 exit 1 "},
+		{name: "v2", selected: 2, launches: "2 exit 2 "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			workspace := t.TempDir()
+			path := filepath.Join(workspace, "launches.txt")
+			executable, err := os.Executable()
+			require.NoError(t, err)
+			manager := NewManager(&config.InstanceConfig{
+				WorkDir: workspace, Protocol: agent.ProtocolACP, AgentType: "mock-agent",
+				PreferACPV2: true,
+				AgentEnv:    append(os.Environ(), "KANDEV_ACP_PREVIEW_PEER="+tc.name, "KANDEV_ACP_PREVIEW_TRANSITIONS="+path),
+			}, newTestLogger(t))
+			t.Cleanup(func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				require.NoError(t, manager.StopForTeardown(ctx))
+			})
+			args := []string{executable, "-test.run=^TestACPPreviewProcessPeer$"}
+			require.NoError(t, manager.ConfigureRuntime("", args, true, nil, "", nil, false, false, true,
+				nil, nil, opencode.Runtime{}, launchwrapper.Spec{}))
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			generation, err := manager.StartWithGeneration(ctx)
+			require.NoError(t, err)
+			adapter, negotiatedGeneration, err := manager.InitializeAdapter(ctx, manager.GetAdapter(), generation)
+			require.NoError(t, err)
+			require.NotNil(t, adapter)
+			require.Equal(t, tc.selected, manager.ACPProtocolVersion())
+
+			source, err := manager.stopProviderForReplacement(ctx, negotiatedGeneration)
+			require.NoError(t, err)
+			source, err = manager.configureProviderForReplacement(source, args, nil)
+			require.NoError(t, err)
+			replacementGeneration, err := manager.startProviderForReplacement(ctx, source)
+			require.NoError(t, err)
+			require.Equal(t, source.processGeneration+1, replacementGeneration)
+			require.NoError(t, manager.GetAdapter().Initialize(ctx))
+			require.Equal(t, tc.selected, manager.ACPProtocolVersion())
+
+			body, err := os.ReadFile(path)
+			require.NoError(t, err)
+			require.Equal(t, tc.launches, string(body))
+		})
+	}
+}
+
 func previewInitializeReply(response map[string]any, scenario string, version int) map[string]any {
 	info := map[string]any{"name": "fixture", "version": "1"}
 	if version == 1 || scenario == "v1 selection" {

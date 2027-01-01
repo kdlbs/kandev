@@ -25,6 +25,10 @@ func (e *Executor) PrepareMCPLaunch(ctx context.Context, taskID string, session 
 	if err != nil {
 		return nil, err
 	}
+	profile, err = e.addEnvironmentSetupLaunchCapability(ctx, taskID, session, profile)
+	if err != nil {
+		return nil, err
+	}
 	value := preparedMCPContext{taskID: taskID, sessionID: session.ID, profile: p.Normalize(profile)}
 	return context.WithValue(ctx, preparedMCPContextKey{}, value), nil
 }

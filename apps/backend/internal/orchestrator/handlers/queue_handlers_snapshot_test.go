@@ -71,7 +71,7 @@ func (s *queueFullIdentityService) QueueMessageWithMetadataForSession(
 	return nil, messagequeue.ErrQueueFull
 }
 
-func (s *queueFullIdentityService) AppendContentForSession(
+func (s *queueFullIdentityService) AppendContentWithMetadataForSession(
 	context.Context,
 	messagequeue.QueueSessionIdentity,
 	string,
@@ -79,6 +79,7 @@ func (s *queueFullIdentityService) AppendContentForSession(
 	string,
 	bool,
 	[]messagequeue.MessageAttachment,
+	map[string]interface{},
 ) (*messagequeue.QueuedMessage, bool, error) {
 	return nil, false, messagequeue.ErrQueueFull
 }

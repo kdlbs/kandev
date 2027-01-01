@@ -4,10 +4,10 @@ import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import type { CommandWait, Message } from "@/lib/types/http";
 import { countAgents, type AgentView } from "@/lib/subagents/subagent-views";
 import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
-import { summarizeBackgroundWork } from "./command-wait-summary";
+import { outcomeLabel, summarizeBackgroundWork } from "./command-wait-summary";
 
 export type ActivityChipSegment = {
-  kind: "agents" | "background" | "failed";
+  kind: "agents" | "background";
   text: string;
 };
 
@@ -17,7 +17,6 @@ export type ActivitySummary = {
   background: BackgroundSummary;
   summaryAgents: AgentView[];
   runningAgents: number;
-  failed: number;
   segments: ActivityChipSegment[];
   label: string;
   visible: boolean;
@@ -33,48 +32,6 @@ export function latestUserMessageTime(messages: readonly (Message | undefined)[]
     if (at !== null && (latest === null || at > latest)) latest = at;
   }
   return latest;
-}
-
-function finishOrStartNs(
-  finishedAt: string | null | undefined,
-  startedAt: string | null | undefined,
-): bigint | null {
-  const finished = parseStrictRfc3339Timestamp(finishedAt ?? undefined);
-  if (finished !== null) return finished;
-  return parseStrictRfc3339Timestamp(startedAt ?? undefined);
-}
-
-function agentFailureTime(agent: AgentView): bigint | null {
-  return finishOrStartNs(agent.finishedAt, agent.startedAt);
-}
-
-function jobFailureTime(job: WorkloadRunObservation): bigint | null {
-  return finishOrStartNs(job.finished_at, job.started_at);
-}
-
-/** Recent failed agents and background jobs, measured after the newest user message. */
-export function countRecentFailures({
-  agents,
-  workloads,
-  newestUserMessageAt,
-}: {
-  agents: readonly AgentView[];
-  workloads: readonly WorkloadRunObservation[];
-  newestUserMessageAt: bigint | null;
-}): number {
-  if (newestUserMessageAt === null) return 0;
-  let failed = 0;
-  for (const agent of agents) {
-    if (agent.state !== "failed") continue;
-    const at = agentFailureTime(agent);
-    if (at !== null && at > newestUserMessageAt) failed++;
-  }
-  for (const job of workloads) {
-    if (job.kind === "subagent" || job.state !== "failed") continue;
-    const at = jobFailureTime(job);
-    if (at !== null && at > newestUserMessageAt) failed++;
-  }
-  return failed;
 }
 
 function agentWorkIds(agent: AgentView): string[] {
@@ -128,51 +85,34 @@ export function selectSummaryAgents({
   return [...active, ...finished];
 }
 
-function failedWaitOutcomeIsCovered(
-  wait: CommandWait | null | undefined,
-  failedCount: number,
-): boolean {
-  if (!wait || wait.active || failedCount === 0) return false;
-  if (wait.unconfirmed_work_ids?.length) return false;
-  return wait.failed > 0;
-}
-
 function buildChipSegments({
   runningAgents,
   background,
   commandWait,
-  failed,
   t,
 }: {
   runningAgents: number;
   background: BackgroundSummary;
   commandWait?: CommandWait | null;
-  failed: number;
   t: TFunction;
 }): ActivityChipSegment[] {
   const segments: ActivityChipSegment[] = [];
   if (runningAgents > 0) {
     segments.push({ kind: "agents", text: t("task:agentCount", { count: runningAgents }) });
   }
-  const splitFailedOutcome = failedWaitOutcomeIsCovered(commandWait, failed);
   let backgroundText: string | undefined;
-  if (splitFailedOutcome) {
-    if (background.count > 0) {
-      backgroundText = t("task:backgroundCount", { count: background.count });
-    }
-  } else if (background.label) {
+  if (background.label) {
     backgroundText = background.label;
   } else if (background.count > 0) {
     backgroundText = t("task:backgroundCount", { count: background.count });
   }
   if (backgroundText) segments.push({ kind: "background", text: backgroundText });
-  if (failed > 0) {
-    segments.push({ kind: "failed", text: t("task:commandWaitFailedCount", { count: failed }) });
-  }
   if (segments.length === 0 && commandWait) {
     segments.push({
       kind: "background",
-      text: t("task:backgroundCount", { count: background.count }),
+      text:
+        (commandWait.active ? undefined : outcomeLabel(commandWait, t)) ??
+        t("task:backgroundCount", { count: commandWait.active }),
     });
   }
   return segments;
@@ -197,26 +137,22 @@ export function summarizeActivity({
   const newestUserMessageAt = latestUserMessageTime(prompts);
   const background = summarizeBackgroundWork([...runningWorkloads], [...workloads], commandWait, t);
   const runningAgents = countAgents(agents).running;
-  const failed = countRecentFailures({ agents, workloads, newestUserMessageAt });
   const segments = buildChipSegments({
     runningAgents,
     background,
     commandWait,
-    failed,
     t,
   });
   return {
     background,
     summaryAgents: selectSummaryAgents({ agents, commandWait, newestUserMessageAt }),
     runningAgents,
-    failed,
     segments,
     label: segments.map((segment) => segment.text).join(" · "),
     visible:
       runningAgents > 0 ||
       background.count > 0 ||
       Boolean(background.label) ||
-      failed > 0 ||
       Boolean(commandWait),
     newestUserMessageAt,
   };

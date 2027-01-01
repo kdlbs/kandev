@@ -17,7 +17,7 @@ export type ExecutorProfileSavePayload = {
   name: string;
   mcp_policy?: string;
   config?: Record<string, string>;
-  prepare_script: string;
+  prepare_script?: string;
   cleanup_script: string;
   env_vars: ProfileEnvVar[];
 };
@@ -47,6 +47,7 @@ type ExecutorProfileSaveContributorOptions = {
   isKubernetes: boolean;
   canManageKubernetes: boolean;
   invalidReason?: string;
+  onInvalid?: () => void;
   save: (payload: ExecutorProfileSavePayload) => Promise<void>;
   discard: () => void;
 };
@@ -62,6 +63,7 @@ export function useExecutorProfileSaveContributor({
   isKubernetes,
   canManageKubernetes,
   invalidReason,
+  onInvalid,
   save,
   discard,
 }: ExecutorProfileSaveContributorOptions): boolean {
@@ -102,6 +104,7 @@ export function useExecutorProfileSaveContributor({
     isDirty: enabled && baselineReady && allowed && isDirty,
     canSave: enabled && baselineReady && allowed && !invalidReason,
     invalidReason,
+    onInvalid,
     save: handleSave,
     discard,
   });

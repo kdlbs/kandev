@@ -21,7 +21,9 @@ launch, and the evidence that it works. It uses these contracts without owning
 them: task and session launch, the message queue, agent profiles, workflow steps,
 the MCP profile resolver and secret storage.
 
-`prepare_script` stays executor bootstrap. See the
+`prepare_script` stays executor bootstrap. An approved proposal can replace it, as
+[failure recovery](environment-failure-recovery.md#prepare-script-proposals)
+defines. See the
 [stage decision](../../../decisions/2026-12-22-remote-environment-setup-stage.md).
 
 ## Requirement mapping
@@ -215,10 +217,9 @@ enclosing `AgentLaunchTimeout` stays valid. A timeout message names
 `tasks.preparationTimeout`.
 
 Progress uses `beginStep`, `completeStepSuccess`, `completeStepError` and the
-existing recorder, so current preparation UI renders it. A shared script failure
-follows the neighbouring rollback pattern: `stopLaunchRuntimeOnRollback`, then
-`publishLaunchPrepareCompleted` with failure. A repository script failure records
-a step warning and continues, which matches worktree repository setup.
+existing recorder, so current preparation UI renders it. A script failure in an
+ordinary launch records a step warning and continues. Strict check launches roll
+back. See [failure recovery](environment-failure-recovery.md#setup-stage).
 
 ### Setup run
 
@@ -381,8 +382,10 @@ discard late responses after a selection change.
   shows one short line and one Retry removal button. A launch-failed run can
   show both its launch reason and a cleanup error.
 - **Setup dialog:** the existing responsive dialog pattern, full height on
-  phone. Repositories and agents to test are multiple-choice selectors. The
-  setup agent uses the shared agent selector with its credential state.
+  phone, in one column: repositories with branches, setup agent, agents to
+  test, then a closed More options group with workspace and instructions. The
+  setup agent uses the shared agent selector with its credential state and
+  separate groups for workflow agents and other agents.
 - **Script editor:** one tab for the shared script and one per repository.
 - **Task page:** an Environment setup tab in the center group next to the agent
   session on desktop and a panel destination on phone, present for tasks with a
@@ -413,8 +416,7 @@ All copy is in every locale catalog.
 | Setup task launch fails | Run becomes `failed` and its environment is released; its reason, a Retry action and a link to the task remain on the profile card |
 | Setup launch is still running | Persisted `starting` state on the profile and task; the HTTP request is already complete |
 | Backend restarts before a setup session is recorded | Run becomes `failed`, its exact task is cleaned up, and the profile offers Retry |
-| Shared script fails in an ordinary launch | Launch fails, new environment rolled back, output kept |
-| Repository script fails in an ordinary launch | Warning, agent starts |
+| Shared or repository script fails in an ordinary launch | Warning, agent starts |
 | Script or repository check fails in a candidate | Revision `failed`, active setup unchanged, agent notified |
 | User stops a check | Runner context cancelled, owned process stopped, task deleted, revision `proposed` |
 | Backend restarts during a check | Startup marks it `interrupted`, returns the revision to `proposed`, deletes the check task |
@@ -452,8 +454,10 @@ re-run setup because the launch conditions exclude reused environments.
   access is checked while the task exists, and the read model replaces
   inaccessible entries with a count.
 - **Capability:** only `resolveTaskSessionMCPProfile` grants it, for a persisted
-  task with the setup origin and an active run. The handler repeats that check on
-  each call. Subtasks and copied tasks do not inherit it.
+  setup task with an active run or an ordinary task that meets the
+  [recovery rules](environment-failure-recovery.md#proposals-from-ordinary-tasks). The handler repeats that check on
+  each call. Subtasks and copied tasks do not inherit it;
+  each must meet the rule itself.
 - **Separation:** no MCP tool approves, checks or saves. The setup task has no
   profile configuration tools.
 - **Upgrade trust:** an active saved setup runs automatically in every new
@@ -488,3 +492,4 @@ steps. No new metric label contains an identifier.
 - [Remote environment setup](../../../plans/remote-environment-setup/plan.md)
 - [Remote environment setup review fixes](../../../plans/remote-environment-setup-review-fixes/plan.md)
 - [Environment setup flag retirement](../../../plans/environment-setup-flag-retirement/plan.md)
+- [Resilient executor setup](../../../plans/resilient-executor-setup/plan.md)

@@ -40,7 +40,7 @@ test.describe("Agent results table", () => {
         "Cannot be tested automatically",
       );
       await expect(testPage.getByTestId("environment-setup-agent-results")).toContainText(
-        "small amount of the agent's quota",
+        "uses a little quota",
       );
       const addCredentials = testPage
         .getByTestId("environment-setup-agent-add-credentials")

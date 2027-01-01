@@ -18,6 +18,7 @@ import { legacyRecoveryMessageMatchesError } from "@/lib/session-recovery-presen
 import type { Message } from "@/lib/types/http";
 import type { ActionMeta } from "./action-message-details";
 import { readableFailureSummary } from "./action-message-utils";
+import { UsageLimitHistoryRow } from "./usage-limit-history-row";
 
 export function isRecoveryMessageDismissed(
   comment: Message,
@@ -76,6 +77,17 @@ export function RecoveryHistory({
   );
   const status = recoveryHistoryStatus(comment, metadata, sessionMetadata, messages);
   const typed = historicalRecoveryPresentation(comment, metadata, t);
+  if (metadata?.failure_kind === "provider_quota_limited") {
+    return (
+      <UsageLimitHistoryRow
+        comment={comment}
+        metadata={metadata}
+        status={status}
+        messages={messages}
+        detailFields={typed?.detailFields ?? []}
+      />
+    );
+  }
   return (
     <RecoveryHistoryView comment={comment} metadata={metadata} status={status} typed={typed} />
   );

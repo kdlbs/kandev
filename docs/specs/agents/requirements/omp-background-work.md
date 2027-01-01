@@ -72,6 +72,9 @@ system owns OMP job identity and state. The
 - **AC-AGENTS-BACKGROUND-WORK-012.8:** A bash workload shall show the full command.
   An eval workload shall show its cell title, or its language and first code
   line when it has no title.
+- **AC-AGENTS-BACKGROUND-WORK-012.11:** A report about work of an earlier prompt shall
+  not change which prompt Kandev recovers after a connection loss. When the connection
+  supports recovery, the current prompt shall keep running and finish once.
 
 ## Known limits
 

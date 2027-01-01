@@ -4,3 +4,5 @@ generate:
   gin-server: true
   client: true
   models: true
+output-options:
+  nullable-type: true

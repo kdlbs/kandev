@@ -162,9 +162,14 @@ export function PluginExecutorProfileDialog({
   onSaved,
 }: PluginExecutorProfileDialogProps) {
   const { t } = useTranslation();
+  const schemaKey = JSON.stringify(provider?.profile_schema ?? null);
+  const profileSchema = useMemo(
+    () => JSON.parse(schemaKey) as Record<string, unknown> | null,
+    [schemaKey],
+  );
   const parsed = useMemo(
-    () => parseExecutorProfileSchema(provider?.profile_schema),
-    [provider?.profile_schema],
+    () => parseExecutorProfileSchema(profileSchema ?? undefined),
+    [profileSchema],
   );
   const [name, setName] = useState("");
   const [owner, setOwner] = useState("");

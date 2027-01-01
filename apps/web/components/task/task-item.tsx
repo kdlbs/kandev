@@ -29,7 +29,7 @@ import {
   type ResolvedTaskRowPresentation,
 } from "./task-row-presentation";
 import { TaskItemTrailing, type DiffStats } from "./task-item-trailing";
-import { TaskStateIcon } from "./task-state-icon";
+import { getTaskStateIconLabelKey, TaskStateIcon } from "./task-state-icon";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { TaskItemContent } from "./task-item-content";
 
@@ -268,6 +268,25 @@ type TaskItemStatusIconProps = Pick<
 > & { isMobile: boolean };
 
 function TaskItemStatusIcon({ isMobile, ...props }: TaskItemStatusIconProps) {
+  const { t } = useTranslation();
+  const accessibleLabel = isMobile
+    ? t(
+        getTaskStateIconLabelKey({
+          sessionState: props.sessionState,
+          state: props.state,
+          foregroundActivity: props.foregroundActivity,
+          parkedOnBackgroundWork: props.parkedOnBackgroundWork,
+          waitReason: props.waitReason,
+          hasPendingClarification: false,
+          hasPendingPermission: false,
+          suppressGenericPendingInput: true,
+          isOnLastWorkflowStep: props.isOnLastWorkflowStep,
+          interrupted: props.interrupted,
+          launchQueue: props.launchQueue,
+          quotaWait: props.quotaWait,
+        }),
+      )
+    : undefined;
   return (
     <TaskStateIcon
       sessionState={props.sessionState}
@@ -285,6 +304,7 @@ function TaskItemStatusIcon({ isMobile, ...props }: TaskItemStatusIconProps) {
       interrupted={props.interrupted}
       isOnLastWorkflowStep={props.isOnLastWorkflowStep}
       runningSubtaskCount={props.runningSubtaskCount}
+      accessibleLabel={accessibleLabel}
       showBackgroundTooltip
     />
   );

@@ -509,7 +509,16 @@ func (s *Service) expectedEnvForCheck(checkID string) ([]taskmodels.ProfileEnvVa
 func (s *Service) failCandidateActivation(ctx context.Context, check *taskmodels.EnvironmentSetupCheck, revision *taskmodels.EnvironmentSetupRevision, cause error) {
 	message := securityutil.SanitizeCredentialsUnbounded(cause.Error())
 	review := ""
-	if errors.Is(cause, taskmodels.ErrProfileCredentialSourcesChanged) || errors.Is(cause, taskmodels.ErrEnvironmentSetupRevisionChanged) {
+	switch {
+	case errors.Is(cause, taskmodels.ErrEnvironmentSetupPrepareScriptChanged):
+		if revision != nil {
+			_ = s.store.UpdateEnvironmentSetupRevisionStatus(context.WithoutCancel(ctx), revision.ID,
+				[]taskmodels.EnvironmentSetupRevisionStatus{taskmodels.EnvironmentSetupRevisionChecking},
+				taskmodels.EnvironmentSetupRevisionFailed)
+		}
+		review = " The profile prepare script changed. Read the current script and propose again."
+	case errors.Is(cause, taskmodels.ErrProfileCredentialSourcesChanged) ||
+		errors.Is(cause, taskmodels.ErrEnvironmentSetupRevisionChanged):
 		// The proposal returns to review unchanged; the user may re-approve
 		// the current content against the new profile state.
 		if revision != nil {
@@ -518,7 +527,7 @@ func (s *Service) failCandidateActivation(ctx context.Context, check *taskmodels
 				taskmodels.EnvironmentSetupRevisionProposed)
 		}
 		review = " The saved setup did not change; review the proposal and approve again."
-	} else if revision != nil {
+	case revision != nil:
 		_ = s.store.UpdateEnvironmentSetupRevisionStatus(context.WithoutCancel(ctx), revision.ID,
 			[]taskmodels.EnvironmentSetupRevisionStatus{taskmodels.EnvironmentSetupRevisionChecking},
 			taskmodels.EnvironmentSetupRevisionFailed)
@@ -553,7 +562,7 @@ func (s *Service) notifyCheckFailure(
 	message string,
 	steps []taskmodels.EnvironmentSetupCheckStep,
 ) {
-	if revision == nil || revision.RunID == "" {
+	if revision == nil || (revision.RunID == "" && revision.SourceSessionID == "") {
 		return
 	}
 	var b strings.Builder
@@ -561,10 +570,14 @@ func (s *Service) notifyCheckFailure(
 	b.WriteString(securityutil.SanitizeCredentialsUnbounded(message))
 	b.WriteString("\n")
 	for _, step := range steps {
-		if step.Status != taskmodels.EnvironmentSetupStepFailed {
+		if step.Status != taskmodels.EnvironmentSetupStepFailed && step.Error == "" {
 			continue
 		}
-		fmt.Fprintf(&b, "\nFailed step: %s\n", step.Name)
+		label := "Warning"
+		if step.Status == taskmodels.EnvironmentSetupStepFailed {
+			label = "Failed step"
+		}
+		fmt.Fprintf(&b, "\n%s: %s\n", label, step.Name)
 		if step.Command != "" {
 			fmt.Fprintf(&b, "Command: %s\n", step.Command)
 		}
@@ -576,7 +589,7 @@ func (s *Service) notifyCheckFailure(
 		}
 	}
 	b.WriteString("\nPropose a corrected setup with propose_environment_setup_kandev.")
-	if err := s.deliverSetupMessage(context.WithoutCancel(ctx), check.ExecutorProfileID, revision.RunID, b.String()); err != nil {
+	if err := s.deliverRevisionMessage(context.WithoutCancel(ctx), check.ExecutorProfileID, revision, b.String()); err != nil {
 		s.logger.Warn("failed to notify setup agent about check failure",
 			zap.String("profile_id", check.ExecutorProfileID), zap.String("run_id", revision.RunID), zap.Error(err))
 	}

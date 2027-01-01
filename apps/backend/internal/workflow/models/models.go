@@ -223,6 +223,7 @@ type StepDefinition struct {
 	// CompleteTaskOnEnter marks the final step as completing its task on entry.
 	CompleteTaskOnEnter  bool                  `json:"complete_task_on_enter" yaml:"complete_task_on_enter"`
 	CompletionConditions *CompletionConditions `json:"completion_conditions,omitempty" yaml:"completion_conditions,omitempty"`
+	EarlyStop            *EarlyStopPolicy      `json:"early_stop,omitempty" yaml:"early_stop,omitempty"`
 }
 
 // WorkflowStep represents a step in a workflow
@@ -264,6 +265,8 @@ type WorkflowStep struct {
 	CompleteTaskOnEnter     bool                  `json:"complete_task_on_enter"`
 	CompletionConditions    *CompletionConditions `json:"completion_conditions,omitempty"`
 	CompletionConditionsSet bool                  `json:"-"`
+	EarlyStop               *EarlyStopPolicy      `json:"early_stop,omitempty"`
+	EarlyStopSet            bool                  `json:"-"`
 	// OrderRevision is bumped by ReorderStepTasks (AC-TASKS-KANBAN-TASK-
 	// REORDERING-001.25/.37) each time this step's task order changes. A
 	// consumer that records the value it last saw can reject a WS event

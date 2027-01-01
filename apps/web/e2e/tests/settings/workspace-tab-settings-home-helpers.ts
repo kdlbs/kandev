@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 
 type WorkspaceTabSettingsHomeOptions = {
   page: Page;
@@ -64,11 +65,14 @@ async function selectWorkspace(page: Page, workspaceId: string, mobile: boolean)
 
 async function openSettings(page: Page, mobile: boolean): Promise<void> {
   if (mobile) {
-    await page.getByTestId("app-nav-trigger").click();
-    await page
-      .getByRole("dialog", { name: "Menu" })
-      .getByRole("link", { name: "Settings", exact: true })
-      .click();
+    const trigger = page.getByTestId("app-nav-trigger");
+    const menu = page.getByTestId("app-nav-sheet");
+    if (!(await menu.isVisible())) await trigger.tap();
+    await expect(menu).toBeVisible();
+    await waitForFiniteAnimations(menu);
+    const settings = menu.getByRole("link", { name: "Settings", exact: true });
+    await expect(settings).toBeVisible();
+    await settings.tap();
   } else {
     await page.getByTestId("sidebar-settings-gear").click();
   }

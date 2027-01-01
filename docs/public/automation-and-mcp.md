@@ -833,7 +833,7 @@ before you correct the call.
 | `StatusList`  | Up to 20 ordered, static verification findings with visible status labels and icons.                                                                                                                                                                                                                                                     |
 | `Callout`     | A static info, success, warning or error note with optional title and plain text.                                                                                                                                                                                                                                                        |
 | `Metrics`     | One to six label/value pairs with optional details.                                                                                                                                                                                                                                                                                      |
-| `FilePreview` | A workspace-relative file path with optional title, caption, and `sandboxUri` exact export alias. In a workspace with several repositories, set `repo` and make `path` relative to that repository. Prefer ordinary relative Markdown links. Use a path such as `reports/snapshots.diff` for a unified patch. Native previews for `.diff` and `.patch` expand automatically in side-by-side view and support switching to Unified. |
+| `FilePreview` | A workspace-relative file path with optional title, caption, and `sandboxUri` exact export alias. Paths start in the session working directory. For files saved in `KANDEV_TASK_ARTIFACTS_DIR`, use `.kandev-artifacts/<path>`. In a workspace with several repositories, set `repo` only for checkout files; omit it for task artifacts, whose path is relative to the task root. Prefer ordinary relative Markdown links. Use a path such as `reports/snapshots.diff` for a unified patch. Native previews for `.diff` and `.patch` expand automatically in side-by-side view and support switching to Unified. |
 
 Agents choose hierarchy and ordering from this catalog. Kandev owns styling,
 axes, legends, tooltips, and responsive behavior. HTML, Markdown, JavaScript,
@@ -962,9 +962,11 @@ For inline tables, replace `csv` with `rows`, for example
 `[["API", "00420"], ["Payments", "680"]]` for the two columns above.
 
 A generated image uses `FilePreview` with its workspace-relative path. Save the
-image in the current workspace before calling the tool. Prefer ordinary
-relative Markdown links; if an export URL must be referenced, declare its exact
-canonical `sandbox:/mnt/data/...` name in `sandboxUri`.
+image in the current workspace, or in the folder named by `KANDEV_TASK_ARTIFACTS_DIR`,
+before calling the tool. In multi-repository workspaces, omit `repo` for task
+artifacts and use it only for checkout paths. Prefer ordinary relative Markdown
+links. If an export URL must be referenced, declare its exact
+`sandbox:/mnt/data/...` name in `sandboxUri`.
 
 ```json
 {

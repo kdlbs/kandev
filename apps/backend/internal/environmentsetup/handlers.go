@@ -232,8 +232,13 @@ func (h *Handlers) writeError(c *gin.Context, err error) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error(), "code": "invalid_input", "error_code": "invalid_input"})
 	case errors.Is(err, ErrAgentCredentials):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error(), "code": "agent_credentials", "error_code": "agent_credentials"})
-	case errors.Is(err, ErrDigestMismatch), errors.Is(err, taskmodels.ErrEnvironmentSetupRevisionChanged):
+	case errors.Is(err, ErrDigestMismatch), errors.Is(err, taskmodels.ErrEnvironmentSetupRevisionChanged),
+		errors.Is(err, taskmodels.ErrEnvironmentSetupActiveRevisionChanged):
 		c.JSON(http.StatusConflict, gin.H{"error": "the proposal changed; reload it before approving", "code": "revision_changed", "error_code": "revision_changed"})
+	case errors.Is(err, taskmodels.ErrEnvironmentSetupPrepareScriptChanged):
+		c.JSON(http.StatusConflict, gin.H{"error": "prepare_script_changed: the profile prepare script changed; read the current script and propose again", "code": "prepare_script_changed", "error_code": "prepare_script_changed"})
+	case errors.Is(err, taskmodels.ErrEnvironmentSetupProposalOpen):
+		c.JSON(http.StatusConflict, gin.H{"error": "another environment setup proposal is open", "code": "proposal_open", "error_code": "proposal_open"})
 	case errors.Is(err, taskmodels.ErrEnvironmentSetupRunActive):
 		c.JSON(http.StatusConflict, gin.H{"error": "a setup task is already active for this profile", "code": "run_active", "error_code": "run_active"})
 	case errors.Is(err, taskmodels.ErrEnvironmentSetupCheckRunning):

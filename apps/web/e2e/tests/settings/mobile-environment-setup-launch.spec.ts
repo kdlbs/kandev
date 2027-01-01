@@ -54,6 +54,7 @@ test.describe("Mobile environment setup launch", () => {
       const editor = testPage.getByTestId("environment-setup-script-editor");
       await editor.getByTestId("environment-setup-add-repository-select").tap();
       await testPage.getByRole("option").first().tap();
+      await editor.getByTestId(`environment-setup-editor-tab-${seedData.repositoryId}`).tap();
       await expect(editor.getByTestId("environment-setup-editor-repository")).toBeVisible();
       await expectNoOverflow();
       await prCapture.screenshot("setup-script-editor-phone", {

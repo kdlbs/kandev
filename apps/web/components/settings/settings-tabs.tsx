@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 import { cn } from "@/lib/utils";
+import { SEGMENTED_FRAME_CLASS, SEGMENT_FACE_CLASS } from "./settings-segmented-control";
 import { emitSettingsTargetRequest, settingsTargetFromHash } from "@/lib/settings-discovery/target";
 
 export type SettingsTabOption = {
@@ -50,6 +51,47 @@ export function SettingsTabs({
         {children}
       </Tabs>
     </SettingsTabsContext.Provider>
+  );
+}
+
+/** Keeps the tabs in one scrollable row, 32 pixels high inside a 44 pixel phone target. */
+export function SettingsSegmentedTabsList({ ariaLabel }: { ariaLabel: string }) {
+  const context = useContext(SettingsTabsContext);
+  // i18n-exempt: programmer error for an invalid component composition.
+  if (!context) throw new Error("SettingsSegmentedTabsList must be used inside SettingsTabs");
+  return (
+    <div className="min-w-0 max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <TabsList
+        aria-label={ariaLabel}
+        className={cn(
+          SEGMENTED_FRAME_CLASS,
+          "w-max rounded-md bg-transparent py-0 group-data-horizontal/tabs:h-8 max-md:group-data-horizontal/tabs:h-11 [@media(pointer:coarse)]:group-data-horizontal/tabs:h-11",
+        )}
+      >
+        {context.tabs.map((tab) => (
+          <TabsTrigger
+            key={tab.id}
+            value={tab.id}
+            aria-label={tab.ariaLabel}
+            className={cn(
+              "group/segment h-full flex-none cursor-pointer border-0 px-0 text-muted-foreground hover:text-foreground",
+              "data-[state=active]:bg-transparent data-[state=active]:text-foreground dark:data-[state=active]:bg-transparent",
+              "focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-inset focus-visible:outline-none",
+            )}
+          >
+            <span
+              className={cn(
+                SEGMENT_FACE_CLASS,
+                "h-[26px] px-3",
+                "group-data-[state=active]/segment:bg-background group-data-[state=active]/segment:shadow-sm group-data-[state=active]/segment:ring-1 group-data-[state=active]/segment:ring-border dark:group-data-[state=active]/segment:bg-muted dark:group-data-[state=active]/segment:ring-foreground/15",
+              )}
+            >
+              {tab.label}
+            </span>
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </div>
   );
 }
 

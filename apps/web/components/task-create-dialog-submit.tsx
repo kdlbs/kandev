@@ -1136,6 +1136,7 @@ export function useTaskSubmitHandlers({
         taskSessionId: newSessionId,
         willNavigate,
         autoFocus: autoFocusNewTasks,
+        startedAgent: opts.withAgent,
       });
       clearDraft();
       queueTaskCreateLastUsedFromPayload(submittedPayload);
@@ -1490,7 +1491,10 @@ export function useTaskSubmitHandlers({
         const taskResponse = await createTaskWithFreshBranchRetry(buildPayload, consent);
         if (!taskResponse) return;
         notifyQueuedTask(taskResponse, toast);
-        onSuccess?.(taskResponse, "create", { autoFocus: autoFocusNewTasks });
+        onSuccess?.(taskResponse, "create", {
+          autoFocus: autoFocusNewTasks,
+          startedAgent: false,
+        });
         clearDraft();
         queueTaskCreateLastUsedFromPayload(submittedPayload);
         preserveTaskCreateLastUsedOnClose?.();

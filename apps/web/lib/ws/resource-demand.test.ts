@@ -4,8 +4,9 @@ import { ResourceDemandRegistry, type ResourceDemandPayload } from "./resource-d
 function setup(connected = true) {
   const state = { connected };
   const send = vi.fn<(payload: ResourceDemandPayload) => void>();
-  const registry = new ResourceDemandRegistry(send, () => state.connected);
-  return { registry, send, state };
+  const released = vi.fn<(sessionIds: string[]) => void>();
+  const registry = new ResourceDemandRegistry(send, () => state.connected, released);
+  return { registry, send, released, state };
 }
 
 const nextTick = () => Promise.resolve();
@@ -69,7 +70,7 @@ describe("ResourceDemandRegistry", () => {
   });
 
   it("sends nothing when releasing and reacquiring the same set in one tick", async () => {
-    const { registry, send } = setup();
+    const { registry, send, released } = setup();
     const ids = ["a", "b", "c"];
     const leases = ids.map((sessionId) => registry.acquire({ sessionId, active: true }));
     await nextTick();
@@ -80,6 +81,7 @@ describe("ResourceDemandRegistry", () => {
     await nextTick();
     expect(send).toHaveBeenCalledTimes(1);
     expect(registry.has("a")).toBe(true);
+    expect(released).not.toHaveBeenCalled();
 
     leases.forEach((release) => release());
     await nextTick();
@@ -100,4 +102,25 @@ describe("ResourceDemandRegistry", () => {
     expect(registry.has("a")).toBe(true);
     expect(registry.has("b")).toBe(false);
   });
+});
+
+it("reports released sessions once per flush, including while offline", async () => {
+  const { registry, send, released, state } = setup();
+  const releaseA = registry.acquire({ sessionId: "a" });
+  const releaseB = registry.acquire({ sessionId: "b" });
+  await nextTick();
+  expect(send).toHaveBeenCalledTimes(1);
+
+  state.connected = false;
+  releaseA();
+  releaseB();
+  await nextTick();
+  expect(released).toHaveBeenCalledOnce();
+  expect(released).toHaveBeenCalledWith(["a", "b"]);
+  expect(send).toHaveBeenCalledTimes(1);
+
+  releaseA();
+  releaseB();
+  await nextTick();
+  expect(released).toHaveBeenCalledOnce();
 });

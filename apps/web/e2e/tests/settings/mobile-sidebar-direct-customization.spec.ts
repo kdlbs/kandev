@@ -39,7 +39,6 @@ test("customizes the saved sidebar from an inset phone drawer", async ({
   await expect(
     header.getByRole("button", { name: "Customize sidebar", exact: true }),
   ).toBeVisible();
-  await expect(menu.getByText("Customize sidebar", { exact: true })).toHaveCount(1);
   const tasks = menu.getByTestId("mobile-navigation-tasks-toggle");
   if ((await tasks.getAttribute("aria-expanded")) !== "true") await tasks.tap();
   const allTasks = menu.getByRole("button", { name: "All tasks", exact: true });

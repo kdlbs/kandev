@@ -397,7 +397,9 @@ def inspect(folder, contracts=None, review_report=None, briefs=None, dependencie
     plans = Path("docs/plans").resolve()
     specs = Path("docs/specs").resolve()
     if folder.is_symlink() or folder.parent != plans or plans != Path.cwd() / "docs/plans" or specs != Path.cwd() / "docs/specs":
-        raise ValueError("Select one initiative directly under docs/plans")
+        raise ValueError("Select one initiative directly under docs/plans; pass <initiative> or docs/plans/<initiative>")
+    if not folder.is_dir() or not (folder / "plan.md").is_file():
+        raise ValueError("Unknown initiative; pass <initiative> or docs/plans/<initiative>")
     errors = []
     files = sorted(folder.glob("task-*.md"))
     graph = TopologicalSorter()
@@ -1073,6 +1075,13 @@ def add_dependency_argument(parser):
                         help="Revalidate a predecessor (repeat in dependency order)")
 
 
+def resolve_folder_argument(folder):
+    folder = Path(folder)
+    if not folder.is_absolute() and len(folder.parts) == 1:
+        folder = Path("docs/plans") / folder
+    return folder.absolute()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["validate", "next", "handoff", "context", "ci-evidence"])
@@ -1089,6 +1098,7 @@ def main():
     parser.add_argument("--only", action="append", help="Limit continuation to this authorized ID (repeatable)")
     add_dependency_argument(parser)
     args = parser.parse_args()
+    folder = resolve_folder_argument(args.folder)
     briefs = {}
     diagnostics, readiness = [], {phase: dict(ready=False, eligible=[], blockers=[]) for phase in PHASES}
     try:
@@ -1105,7 +1115,7 @@ def main():
             if args.only or args.report or args.phase:
                 raise ValueError("ci-evidence checks the entire package")
             contracts = {}
-            _, errors, _, _ = inspect(args.folder.absolute(), contracts, dependencies=dependencies)
+            _, errors, _, _ = inspect(folder, contracts, dependencies=dependencies)
             if errors:
                 raise ValueError(" / ".join(errors))
             checks = [c for c in carried_obligations(contracts) if c["verification_kind"] == "ci"]
@@ -1114,7 +1124,7 @@ def main():
         if args.command == "handoff":
             if args.only:
                 raise ValueError("handoff requires the entire package")
-            result = handoff(args.folder.absolute(), args.phase, args.base, args.report, dependencies,
+            result = handoff(folder, args.phase, args.base, args.report, dependencies,
                              check_format=args.check_format, pr=args.pr)
             if args.summary:
                 fields = ("action", "base", "identity", "reviewed_identity", "delivery_identity",
@@ -1128,11 +1138,11 @@ def main():
             raise ValueError("inspection requires --base and --report together")
         approved = read_review_report(args.report) if args.report else None
         if args.report:
-            handoff(args.folder.absolute(), "closure", args.base, dependencies=dependencies,
+            handoff(folder, "closure", args.base, dependencies=dependencies,
                     approved=approved)
         archived = set() if args.command == "validate" and not approved else None
         orders, errors, diagnostics, readiness = inspect(
-            args.folder.absolute(), archived=archived, review_report=approved, dependencies=dependencies,
+            folder, archived=archived, review_report=approved, dependencies=dependencies,
             briefs=briefs if args.command == "context" else None)
         if archived:
             diagnostics.append(dict(code="historical_receipts",

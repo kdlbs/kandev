@@ -89,7 +89,7 @@ export function SettingsPageHeader({
         <h2 className={SETTINGS_TYPOGRAPHY.pageTitle} data-testid={titleTestId}>
           {title}
         </h2>
-        {description && <p className={SETTINGS_TYPOGRAPHY.pageDescription}>{description}</p>}
+        {description && <div className={SETTINGS_TYPOGRAPHY.pageDescription}>{description}</div>}
       </div>
       {(tabs || actions) && (
         <div className="flex w-full min-w-0 shrink-0 flex-col gap-2 md:w-auto md:items-end">

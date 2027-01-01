@@ -400,7 +400,7 @@ func (m *Manager) reloadCursorMCPACPSession(ctx context.Context, target *cursorM
 	if acpSessionID == "" {
 		return ErrCursorMCPRecoveryUnavailable
 	}
-	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, target.execution)
+	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, target.execution, client)
 	if err := client.Stop(ctx); err != nil {
 		return ErrCursorMCPRecoveryUnavailable
 	}
@@ -432,6 +432,7 @@ func (m *Manager) reloadCursorMCPACPSession(ctx context.Context, target *cursorM
 	if target.setupCaptured {
 		m.recordAcceptedMCPSetupOperation(ctx, target.execution, target.setup, target.setupRevision, attemptID)
 	}
+	cacheSessionModelStateFromClient(target.execution, client)
 	if err := m.restoreSessionRuntimeConfigWithClient(ctx, target.execution, client, acpSessionID, runtimeConfig); err != nil {
 		return ErrCursorMCPRecoveryUnavailable
 	}

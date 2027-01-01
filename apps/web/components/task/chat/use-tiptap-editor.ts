@@ -85,6 +85,7 @@ type UseTipTapEditorOptions = {
   value: string;
   onChange: (value: string) => void;
   onSubmit?: () => void;
+  onSendNow?: () => void;
   placeholder: string;
   disabled: boolean;
   className?: string;
@@ -125,6 +126,7 @@ type UseTipTapEditorOptions = {
 
 function useTipTapRefs(opts: UseTipTapEditorOptions) {
   const onSubmitRef = useRef(opts.onSubmit);
+  const onSendNowRef = useRef(opts.onSendNow);
   const submitKeyRef = useRef(opts.submitKey);
   const disabledRef = useRef(opts.disabled);
   const onChangeRef = useRef(opts.onChange);
@@ -144,6 +146,7 @@ function useTipTapRefs(opts: UseTipTapEditorOptions) {
   const keyboardShortcutsRef = useRef(keyboardShortcuts);
   useLayoutEffect(() => {
     onSubmitRef.current = opts.onSubmit;
+    onSendNowRef.current = opts.onSendNow;
     submitKeyRef.current = opts.submitKey;
     disabledRef.current = opts.disabled;
     onChangeRef.current = opts.onChange;
@@ -162,6 +165,7 @@ function useTipTapRefs(opts: UseTipTapEditorOptions) {
   });
   return {
     onSubmitRef,
+    onSendNowRef,
     submitKeyRef,
     disabledRef,
     onChangeRef,
@@ -275,6 +279,7 @@ export function useTipTapEditor(opts: UseTipTapEditorOptions) {
     disabledRef: refs.disabledRef,
     submitKeyRef: refs.submitKeyRef,
     onSubmitRef: refs.onSubmitRef,
+    onSendNowRef: refs.onSendNowRef,
     planModeEnabledRef: refs.planModeEnabledRef,
     onPlanModeChangeRef: refs.onPlanModeChangeRef,
     isSuggestionMenuOpenRef: refs.isSuggestionMenuOpenRef,
