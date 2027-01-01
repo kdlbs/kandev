@@ -484,11 +484,14 @@ export async function selectSoloWorkspace(
     const menu = page.getByRole("dialog", { name: "Menu" });
     await menu.getByTestId("mobile-workspace-trigger").click();
     await page.getByTestId(`mobile-workspace-item-${workspaceId}`).click();
+    await expect(menu).toBeHidden();
   } else {
     const trigger = page.getByTestId("sidebar-workspace-trigger");
     if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
-    await expect(page.getByRole("menu")).toBeVisible();
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
     await page.getByTestId(`sidebar-workspace-item-${workspaceId}`).click();
+    await expect(menu).toBeHidden();
   }
   if (expectedStartPageId) {
     await expect(page).toHaveURL(
