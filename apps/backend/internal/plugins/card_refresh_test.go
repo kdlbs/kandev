@@ -29,6 +29,8 @@ type cardRefreshTestSchedule struct {
 	NextAt       time.Time  `json:"nextAt"`
 	SentAt       *time.Time `json:"sentAt"`
 	UpdatedAt    *time.Time `json:"updatedAt"`
+	Paused       bool       `json:"paused"`
+	PauseReason  string     `json:"pauseReason"`
 	Failures     int        `json:"failures"`
 	Error        string     `json:"error"`
 }
