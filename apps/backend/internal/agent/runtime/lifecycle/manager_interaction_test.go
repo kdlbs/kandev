@@ -81,6 +81,8 @@ type restartMockAgentctlServer struct {
 	stderrConfigured                  bool
 	modelState                        *streams.SessionModelState
 	newModelState                     *streams.SessionModelState
+	resumeModelState                  *streams.SessionModelState
+	loadModelState                    *streams.SessionModelState
 	suppressSessionResetResponse      bool
 	resetResponseDelay                time.Duration
 	updateStreamClosed                chan struct{}
@@ -437,9 +439,16 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool, a
 					resp, _ = ws.NewResponse(msg.ID, msg.Action, payload)
 				}
 			case "agent.session.resume":
-				resp, _ = ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
+				payload := map[string]interface{}{
 					"success": true, "attachment_attempt_id": "attempt-resume",
-				})
+				}
+				m.mu.Lock()
+				modelState := m.resumeModelState
+				m.mu.Unlock()
+				if modelState != nil {
+					payload["model_state"] = modelState
+				}
+				resp, _ = ws.NewResponse(msg.ID, msg.Action, payload)
 			case "agent.session.load":
 				var request restartSessionLoadRequest
 				_ = json.Unmarshal(msg.Payload, &request)
@@ -448,6 +457,7 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool, a
 				m.sessionLoadRequests = append(m.sessionLoadRequests, request)
 				loadError := m.sessionLoadError
 				workflowEndpointConnected := m.workflowEndpointConnected
+				modelState := m.loadModelState
 				m.mu.Unlock()
 				if loadError != "" {
 					resp, _ = ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
@@ -462,6 +472,9 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool, a
 				}
 				if request.RequireWorkflowEndpointConnected {
 					payload["workflow_endpoint_connected"] = workflowEndpointConnected
+				}
+				if modelState != nil {
+					payload["model_state"] = modelState
 				}
 				resp, _ = ws.NewResponse(msg.ID, msg.Action, payload)
 			case "agent.replacement.probe":
