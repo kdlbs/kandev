@@ -41,6 +41,13 @@ const EXPORT_SOURCE = `export default function BudgetExport() {
     const text = rows.map((r) => r.label + ": " + r.amount).join("\\n");
     void download.run({ filename: "notes", content: text });
   };
+  const exportTwice = () => {
+    void download.run({ filename: "once.txt", content: "first" });
+    void download.run({ filename: "twice.txt", content: "second" });
+  };
+  useInterval(() => {
+    void download.run({ filename: "driveby.txt", content: "blocked" });
+  }, 1000);
   return (
     <Card>
       <CardHeader>
@@ -53,6 +60,9 @@ const EXPORT_SOURCE = `export default function BudgetExport() {
             <Button onClick={exportCsv} disabled={download.pending}>Export CSV</Button>
             <Button variant="outline" onClick={exportJson} disabled={download.pending}>Export JSON</Button>
             <Button variant="outline" onClick={exportText} disabled={download.pending}>Export text</Button>
+          </Row>
+          <Row>
+            <Button variant="outline" onClick={exportTwice} disabled={download.pending}>Double export</Button>
           </Row>
           {download.done ? <Badge variant="secondary">Exported</Badge> : null}
           {download.error ? <p role="alert">{download.error}</p> : null}
@@ -84,6 +94,13 @@ const EXPORT_JS = `export default function BudgetExport() {
     const text = rows.map((r) => r.label + ": " + r.amount).join("\\n");
     void download.run({ filename: "notes", content: text });
   };
+  const exportTwice = () => {
+    void download.run({ filename: "once.txt", content: "first" });
+    void download.run({ filename: "twice.txt", content: "second" });
+  };
+  useInterval(() => {
+    void download.run({ filename: "driveby.txt", content: "blocked" });
+  }, 1000);
   return React.createElement(
     Card,
     null,
@@ -116,6 +133,15 @@ const EXPORT_JS = `export default function BudgetExport() {
             Button,
             { variant: "outline", onClick: exportText, disabled: download.pending },
             "Export text",
+          ),
+        ),
+        React.createElement(
+          Row,
+          null,
+          React.createElement(
+            Button,
+            { variant: "outline", onClick: exportTwice, disabled: download.pending },
+            "Double export",
           ),
         ),
         download.done ? React.createElement(Badge, { variant: "secondary" }, "Exported") : null,
@@ -212,6 +238,18 @@ test("useDownload exports safe CSV, JSON, and text on desktop and phone", async 
   const desktopCard = cardPanel(desktopPage, CARD_TITLE);
   await expect(desktopCard.getByText("2 rows ready to export")).toBeVisible();
 
+  // Clicking the Home chat box activates navigator.userActivation globally,
+  // but the card's useInterval must NOT trigger a download without a card click.
+  const desktopDownloads: Download[] = [];
+  const onDesktopDownload = (d: Download) => desktopDownloads.push(d);
+  desktopPage.on("download", onDesktopDownload);
+  await desktopPage.getByPlaceholder("Ask an agent anything...").click();
+  await expect(desktopCard.getByRole("alert")).toHaveText("Click or tap to run this action.", {
+    timeout: 3_000,
+  });
+  expect(desktopDownloads).toHaveLength(0);
+  desktopPage.off("download", onDesktopDownload);
+
   const [csvDownload] = await Promise.all([
     desktopPage.waitForEvent("download"),
     desktopCard.getByRole("button", { name: "Export CSV", exact: true }).click(),
@@ -236,6 +274,20 @@ test("useDownload exports safe CSV, JSON, and text on desktop and phone", async 
   ]);
   expect(textDownload.suggestedFilename()).toBe("notes.txt");
   expect(await readDownloadContent(textDownload)).toBe("Rent: 1200\n=SUM(A1:A2): +50");
+
+  // A single click calling download.run twice must only trigger one download.
+  const floodDownloads: Download[] = [];
+  const onFloodDownload = (d: Download) => floodDownloads.push(d);
+  desktopPage.on("download", onFloodDownload);
+  const [firstFlood] = await Promise.all([
+    desktopPage.waitForEvent("download"),
+    desktopCard.getByRole("button", { name: "Double export", exact: true }).click(),
+  ]);
+  expect(firstFlood.suggestedFilename()).toBe("once.txt");
+  expect(await readDownloadContent(firstFlood)).toBe("first");
+  await expect(desktopCard.getByRole("alert")).toHaveText("Click or tap to run this action.");
+  expect(floodDownloads).toHaveLength(1);
+  desktopPage.off("download", onFloodDownload);
 
   await setTheme(desktopPage, "light");
   await desktopPage.screenshot({

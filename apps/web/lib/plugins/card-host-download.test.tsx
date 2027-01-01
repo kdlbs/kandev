@@ -1,8 +1,10 @@
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppStore } from "@/lib/state/store";
 import { buildCardV1, type CardHostContext } from "./card-host";
 import { neutralizeCsvFormulas, sanitizeDownloadFilename } from "./card-download";
+import { CardUserGestureBoundary, CardUserGestureContext } from "./card-user-gesture";
 
 const OCTET_STREAM = "application/octet-stream";
 const MIME_TEXT = "text/plain";
@@ -68,8 +70,10 @@ describe("card download helpers", () => {
       ["...", MIME_CSV, "export.csv"],
       ["///", MIME_JSON, "export.json"],
       ["CON", MIME_TEXT, "export-CON.txt"],
+      ["CON.foo.txt", MIME_TEXT, "export-CON.foo.txt"],
       ["nul.csv", MIME_CSV, "export-nul.csv"],
       ["com1.json", MIME_JSON, "export-com1.json"],
+      ["console.txt", MIME_TEXT, "console.txt"],
       [".hidden", MIME_TEXT, "hidden.txt"],
     ];
 
@@ -90,6 +94,7 @@ describe("card download helpers", () => {
       '@cmd,\'safe,"\t=1+1"',
       '"\r=1+1"," =1+1","line1\n=1+1"',
       '"=1+1\nline2","hello, ""world""",plain',
+      '"\ufeff=SUM(A1:A2)","\ufeff\t=1+1",ok',
     ].join("\r\n");
 
     expect(neutralizeCsvFormulas(inputCsv)).toBe(
@@ -99,6 +104,7 @@ describe("card download helpers", () => {
         "'@cmd,'safe,\"'\t=1+1\"",
         '"\'\r=1+1","\' =1+1","line1\n=1+1"',
         '"\'=1+1\nline2","hello, ""world""",plain',
+        '"\'\ufeff=SUM(A1:A2)","\'\ufeff\t=1+1",ok',
       ].join("\r\n"),
     );
   });
@@ -157,6 +163,13 @@ function setupDownloadStubs() {
   };
 }
 
+const ALLOW_GESTURE = { consume: () => true };
+const gestureWrapper = ({ children }: { children: ReactNode }) => (
+  <CardUserGestureContext.Provider value={ALLOW_GESTURE}>
+    {children}
+  </CardUserGestureContext.Provider>
+);
+
 describe("card useDownload", () => {
   let stubs: ReturnType<typeof setupDownloadStubs>;
 
@@ -170,7 +183,7 @@ describe("card useDownload", () => {
 
   it("downloads text, csv, and json as application/octet-stream with matching extensions", async () => {
     const card = buildCardV1(makeContext(), createAppStore(), vi.fn());
-    const { result } = renderHook(() => card.useDownload());
+    const { result } = renderHook(() => card.useDownload(), { wrapper: gestureWrapper });
 
     await act(async () => {
       expect(await result.current.run({ filename: "notes", content: "hello\nworld" })).toBe(true);
@@ -210,7 +223,7 @@ describe("card useDownload", () => {
 
   it("leaves non-CSV text verbatim and neutralizes formula cells in downloaded CSV", async () => {
     const card = buildCardV1(makeContext(), createAppStore(), vi.fn());
-    const { result } = renderHook(() => card.useDownload());
+    const { result } = renderHook(() => card.useDownload(), { wrapper: gestureWrapper });
 
     await act(async () => {
       expect(
@@ -229,6 +242,90 @@ describe("card useDownload", () => {
   });
 });
 
+describe("CardUserGestureBoundary", () => {
+  let stubs: ReturnType<typeof setupDownloadStubs>;
+
+  beforeEach(() => {
+    stubs = setupDownloadStubs();
+  });
+
+  afterEach(() => {
+    stubs.restore();
+  });
+
+  it("blocks downloads without a trusted per-card gesture even when userActivation is active", async () => {
+    setUserActivation(true);
+    const card = buildCardV1(makeContext(), createAppStore(), vi.fn());
+    const { result } = renderHook(() => card.useDownload(), {
+      wrapper: ({ children }) => <CardUserGestureBoundary>{children}</CardUserGestureBoundary>,
+    });
+
+    await act(async () => {
+      expect(await result.current.run({ filename: "a.txt", content: "hi" })).toBe(false);
+    });
+    expect(result.current.error).toBe("Click or tap to run this action.");
+    expect(stubs.captured).toHaveLength(0);
+  });
+
+  it("allows only one download per click inside CardUserGestureBoundary", async () => {
+    const card = buildCardV1(makeContext(), createAppStore(), vi.fn());
+    const results: boolean[] = [];
+
+    function DoubleClickCard() {
+      const download = card.useDownload();
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            void download.run({ filename: "first.txt", content: "1" }).then((ok) => {
+              results.push(ok);
+            });
+            void download.run({ filename: "second.txt", content: "2" }).then((ok) => {
+              results.push(ok);
+            });
+          }}
+        >
+          Double export
+        </button>
+      );
+    }
+
+    const view = render(
+      <CardUserGestureBoundary>
+        <DoubleClickCard />
+      </CardUserGestureBoundary>,
+    );
+    const button = view.getByRole("button", { name: "Double export" });
+    await act(async () => {
+      button.click();
+    });
+    expect(stubs.captured).toHaveLength(0);
+
+    let armed = true;
+    const singleUse = {
+      consume() {
+        if (!armed) return false;
+        armed = false;
+        return true;
+      },
+    };
+    const { result } = renderHook(() => card.useDownload(), {
+      wrapper: ({ children }) => (
+        <CardUserGestureContext.Provider value={singleUse}>
+          {children}
+        </CardUserGestureContext.Provider>
+      ),
+    });
+    await act(async () => {
+      expect(await result.current.run({ filename: "first.txt", content: "1" })).toBe(true);
+      expect(await result.current.run({ filename: "second.txt", content: "2" })).toBe(false);
+    });
+    expect(stubs.captured).toHaveLength(1);
+    expect(stubs.captured[0]!.filename).toBe("first.txt");
+    expect(results).toEqual([false, false]);
+  });
+});
+
 describe("card useDownload abuse guards", () => {
   let stubs: ReturnType<typeof setupDownloadStubs>;
 
@@ -242,7 +339,7 @@ describe("card useDownload abuse guards", () => {
 
   it("blocks downloads without a real click or when the card is not live", async () => {
     const liveCard = buildCardV1(makeContext(), createAppStore(), vi.fn());
-    const liveHook = renderHook(() => liveCard.useDownload());
+    const liveHook = renderHook(() => liveCard.useDownload(), { wrapper: gestureWrapper });
 
     setUserActivation(false);
     await act(async () => {
@@ -252,7 +349,7 @@ describe("card useDownload abuse guards", () => {
 
     setUserActivation(true);
     const deadCard = buildCardV1(makeContext({ isLive: () => false }), createAppStore(), vi.fn());
-    const deadHook = renderHook(() => deadCard.useDownload());
+    const deadHook = renderHook(() => deadCard.useDownload(), { wrapper: gestureWrapper });
     await act(async () => {
       expect(await deadHook.result.current.run({ filename: "a.txt", content: "hi" })).toBe(false);
     });
@@ -262,7 +359,7 @@ describe("card useDownload abuse guards", () => {
 
   it("rejects disallowed mime types, prototype keys, and non-string content", async () => {
     const card = buildCardV1(makeContext(), createAppStore(), vi.fn());
-    const { result } = renderHook(() => card.useDownload());
+    const { result } = renderHook(() => card.useDownload(), { wrapper: gestureWrapper });
 
     const badMimes = [
       "text/html",
@@ -294,7 +391,7 @@ describe("card useDownload abuse guards", () => {
 
   it("enforces the 1 MiB UTF-8 size limit including after CSV formula quoting", async () => {
     const card = buildCardV1(makeContext(), createAppStore(), vi.fn());
-    const { result } = renderHook(() => card.useDownload());
+    const { result } = renderHook(() => card.useDownload(), { wrapper: gestureWrapper });
 
     const oneMiB = 1024 * 1024;
     await act(async () => {

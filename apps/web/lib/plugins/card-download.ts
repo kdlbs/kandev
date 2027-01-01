@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { CardUserGestureContext } from "./card-user-gesture";
 
 export type CardDownloadMime = "text/plain" | "text/csv" | "application/json";
 
@@ -22,7 +23,7 @@ const WINDOWS_RESERVED_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 const INVISIBLE_OR_CONTROL_CHARS =
   /[\u0000-\u001f\u007f\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 const FORBIDDEN_FILENAME_CHARS = /[<>:"|?*]/g;
-const CSV_FORMULA_PREFIX = /^[=+\-@\t\r]|^[ \t\r\n]*[=+\-@]/;
+const CSV_FORMULA_PREFIX = /^\ufeff?[=+\-@\t\r]|^[\ufeff \t\r\n]*[=+\-@]/;
 
 export function isAllowedDownloadMime(mime: unknown): mime is CardDownloadMime {
   return (
@@ -57,7 +58,8 @@ export function sanitizeDownloadFilename(rawName: unknown, mime: CardDownloadMim
   const lastDot = cleaned.lastIndexOf(".");
   let stem = lastDot > 0 ? cleaned.slice(0, lastDot).replace(/^[.\s-]+|[.\s-]+$/g, "") : cleaned;
   if (!stem) stem = DEFAULT_DOWNLOAD_STEM;
-  if (WINDOWS_RESERVED_NAME.test(stem)) stem = `${DEFAULT_DOWNLOAD_STEM}-${stem}`;
+  const firstSegment = stem.split(".")[0] ?? "";
+  if (WINDOWS_RESERVED_NAME.test(firstSegment)) stem = `${DEFAULT_DOWNLOAD_STEM}-${stem}`;
 
   const maxStemBytes = MAX_DOWNLOAD_FILENAME_BYTES - extension.length;
   stem = truncateUtf8(stem, maxStemBytes).replace(/^[.\s-]+|[.\s-]+$/g, "");
@@ -158,6 +160,7 @@ export function useCardDownload(
   readonly done: boolean;
 } {
   const { t } = useTranslation("plugins");
+  const userGesture = useContext(CardUserGestureContext);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
@@ -166,7 +169,7 @@ export function useCardDownload(
   const run = useCallback(
     async (input: CardDownloadInput): Promise<boolean> => {
       if (inFlight.current) return false;
-      if (!hasUserActivation()) {
+      if (!userGesture.consume() || !hasUserActivation()) {
         setError(t("chatCardTaskClickRequired"));
         setDone(false);
         return false;
@@ -210,7 +213,7 @@ export function useCardDownload(
         setPending(false);
       }
     },
-    [isLive, hasUserActivation, t],
+    [isLive, hasUserActivation, t, userGesture],
   );
 
   return { run, pending, error, done };

@@ -9,6 +9,7 @@ import { cn } from "@kandev/ui/utils";
 import type { ChatCardSnapshot } from "@/lib/plugins/chat-card";
 import { PluginActionSurfaceProvider } from "./plugin-action-surface";
 import { ChatCardErrorBoundary } from "./chat-card-error-boundary";
+import { CardUserGestureBoundary } from "@/lib/plugins/card-user-gesture";
 import { ChatCardExpand } from "./chat-card-expand";
 import { ChatCardRefreshFooter } from "./chat-card-refresh-footer";
 import { canShowMenu, CardActionsMenu } from "./chat-card-panel-actions-menu";
@@ -158,7 +159,9 @@ export function PanelBody({
               />
             )}
           >
-            <Component />
+            <CardUserGestureBoundary>
+              <Component />
+            </CardUserGestureBoundary>
           </ChatCardErrorBoundary>
           <ChatCardRefreshFooter id={snapshot.id} refresh={snapshot.refresh} offline={false} />
         </div>
