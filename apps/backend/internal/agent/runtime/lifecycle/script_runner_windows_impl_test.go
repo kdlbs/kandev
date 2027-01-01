@@ -100,25 +100,26 @@ func TestSSHWindowsScriptRunnerJobObject(t *testing.T) {
 				return string(output), err
 			}
 			result, err := runScriptWithConfirmation(context.Background(), invocation, run)
-			require.NoError(t, err, "runner and confirmation commands:\n%s", strings.Join(commandResults, "\n"))
+			diagnostics := fmt.Sprintf("runner and confirmation commands:\n%s", strings.Join(commandResults, "\n"))
+			require.NoError(t, err, "%s", diagnostics)
 			pidData, readErr := os.ReadFile(pidPath)
-			require.NoError(t, readErr)
+			require.NoError(t, readErr, "%s", diagnostics)
 			pid, parseErr := strconv.Atoi(strings.TrimSpace(string(pidData)))
-			require.NoError(t, parseErr)
+			require.NoError(t, parseErr, "%s", diagnostics)
 			t.Cleanup(func() { stopWindowsTestProcess(pid) })
 			if tc.wantRun {
-				require.False(t, result.failed)
+				require.False(t, result.failed, "result=%+v\n%s", result, diagnostics)
 				require.Eventually(t, func() bool {
 					_, err := os.Stat(markerPath)
 					return err == nil
-				}, 5*time.Second, 100*time.Millisecond)
-				require.Eventually(t, func() bool { return !windowsProcessAlive(pid) }, 5*time.Second, 100*time.Millisecond)
+				}, 5*time.Second, 100*time.Millisecond, "%s", diagnostics)
+				require.Eventually(t, func() bool { return !windowsProcessAlive(pid) }, 5*time.Second, 100*time.Millisecond, "%s", diagnostics)
 			} else {
-				require.True(t, result.failed)
-				require.True(t, result.timedOut)
-				require.Eventually(t, func() bool { return !windowsProcessAlive(pid) }, 5*time.Second, 100*time.Millisecond)
+				require.True(t, result.failed, "result=%+v\n%s", result, diagnostics)
+				require.True(t, result.timedOut, "result=%+v\n%s", result, diagnostics)
+				require.Eventually(t, func() bool { return !windowsProcessAlive(pid) }, 5*time.Second, 100*time.Millisecond, "%s", diagnostics)
 				_, statErr := os.Stat(markerPath)
-				require.True(t, os.IsNotExist(statErr), "timed-out child wrote after its parent stopped")
+				require.True(t, os.IsNotExist(statErr), "timed-out child wrote after its parent stopped\n%s", diagnostics)
 			}
 		})
 	}

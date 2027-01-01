@@ -405,3 +405,9 @@ runtime path; the local tests verify the resolved script and the shell selection
   }
 ]
 ```
+
+### PR fixup status
+
+- On `17ec54fa1ced4dbc3299348ebdabae9a3b169a07`, the Windows runner test failed before the runner started because the generated `-EncodedCommand` exceeded the Windows process command-line limit.
+- On `6c8c38be6a74dd481367dfc8cf96573869d01dba`, the temporary-file invocation removed that launch failure and the background-child success case passed. The timeout case still failed because `result.timedOut` was false.
+- The next fixup includes runner and confirmation output on every failing assertion. Native Windows CI must verify the remaining timeout behavior.
